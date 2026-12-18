@@ -33,6 +33,12 @@ export type VisibleFileWatchState = Pick<
   | 'floatingWorkspaceEnabledForWindow'
 >
 
+/** A shown file watched on its own, with the tab record a catch-up compares against. */
+export type VisibleFileWatchTarget = EditorExternalWatchTarget & {
+  documentPath: string
+  fileId: string
+}
+
 /** Whether a link watch already reports this tab's changes, so it needs no watch of its own. */
 export type LinkWatchCoverage = (file: OpenFile) => boolean
 
@@ -76,7 +82,7 @@ function uncoveredFileTarget(
   state: VisibleFileWatchState,
   file: OpenFile,
   isLinkWatched: LinkWatchCoverage
-): EditorExternalWatchTarget | null {
+): VisibleFileWatchTarget | null {
   if (
     (file.mode !== 'edit' && file.mode !== 'markdown-preview') ||
     isVirtualEditorFile(file) ||
@@ -109,19 +115,20 @@ function uncoveredFileTarget(
     connectionId: undefined,
     runtimeEnvironmentId: null,
     documentPath: file.filePath,
+    fileId: file.id,
     ...(access ? { access } : {})
   }
 }
 
 let cachedInputs: readonly unknown[] = []
-let cachedTargets: ReadonlyMap<string, EditorExternalWatchTarget> = new Map()
+let cachedTargets: ReadonlyMap<string, VisibleFileWatchTarget> = new Map()
 
 /** Files on screen in this window (each group's active tab in the active workspace and the floating panel) that need their own watch. */
 export function selectVisibleFileWatchTargets(
   state: VisibleFileWatchState,
   isLinkWatched: LinkWatchCoverage,
   linkCoverageVersion: number
-): ReadonlyMap<string, EditorExternalWatchTarget> {
+): ReadonlyMap<string, VisibleFileWatchTarget> {
   const floatingVisible = selectFloatingWorkspacePanelVisible(state)
   const workspaceIds = [
     ...(state.activeWorktreeId ? [state.activeWorktreeId] : []),
@@ -145,7 +152,7 @@ export function selectVisibleFileWatchTargets(
   cachedInputs = inputs
   // Why shown rows only: a tab switch re-selects, and its cost must follow the tabs on screen, not every open tab or file.
   const filesById = openFileIndex(state.openFiles)
-  const next = new Map<string, EditorExternalWatchTarget>()
+  const next = new Map<string, VisibleFileWatchTarget>()
   for (const id of workspaceIds) {
     const rows = state.unifiedTabsByWorktree[id] ?? []
     for (const group of state.groupsByWorktree[id] ?? []) {

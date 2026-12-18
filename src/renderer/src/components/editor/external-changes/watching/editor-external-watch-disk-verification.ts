@@ -82,7 +82,7 @@ function beginEchoVerificationRead(
 
 // Share burst echo reads, but queue one fresh read for later-task events that the in-flight disk snapshot may have missed.
 // Cross-worktree tabs read their own absolute paths; a file outside every workspace keeps its tab's access.
-function readFileForEchoVerification(
+export function readFileForEchoVerification(
   target: EditorExternalWatchTarget,
   file: OpenFile,
   runtimeEnvironmentId: string | null

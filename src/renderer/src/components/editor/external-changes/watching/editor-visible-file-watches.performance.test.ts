@@ -19,6 +19,7 @@ import type {
   FileWatchSnapshot
 } from '../../../../../../shared/file-watch/file-watch-types'
 import type { Tab } from '../../../../../../shared/workspace-layout/tab-groups/tab-types'
+import { getDiskBaselineSignature } from '../../../../../../shared/file-write/disk-baseline-signature'
 import { buildEditorExternalWatchEventHandler } from './editor-external-watch-event-reconciliation'
 import { selectVisibleFileWatchTargets } from './editor-visible-file-watch-targets'
 import { VisibleFileWatches } from './editor-visible-file-watches'
@@ -26,6 +27,10 @@ import { VisibleFileWatches } from './editor-visible-file-watches'
 const WORKSPACE = 'R1::/repo'
 const initial = useAppStore.getState()
 const io = countIo()
+const readFile = vi.hoisted(() => vi.fn(async () => ({ content: 'text', isBinary: false })))
+vi.mock('@/runtime/files/reads/runtime-file-read-client', () => ({
+  readRuntimeFileContent: readFile
+}))
 const disk = new Map<string, FileWatchSnapshot>()
 let listener: ((payload: FileChangedPayload) => void) | undefined
 let reloads: string[][] = []
@@ -202,6 +207,37 @@ describe('visible file watches', () => {
         otherTabReads: 0,
         coverageChecks: 1
       })
+      watches.sync(new Map(), [])
+    }
+  })
+
+  it('catches up a re-shown file by checking only that file, whatever the number of open files', async () => {
+    for (const size of [1, 1000]) {
+      useAppStore.setState(initial, true)
+      const paths = Array.from({ length: size + 1 }, (_, index) => `/outside/f${index}.md`)
+      openFiles(paths, [paths[0]])
+      // Hidden before its first watch answered, so the next show has no snapshot to compare.
+      show([paths[1]])
+      await settle()
+      useAppStore.getState().setLastKnownDiskSignature(paths[0], getDiskBaselineSignature('text'))
+      let fileReads = 0
+      useAppStore.setState({
+        openFiles: new Proxy(useAppStore.getState().openFiles, {
+          get(target, key, receiver) {
+            fileReads += typeof key === 'string' && /^\d+$/.test(key) ? 1 : 0
+            return Reflect.get(target, key, receiver)
+          }
+        })
+      })
+      show([paths[0]])
+      fileReads = 0
+      reloads = []
+      readFile.mockClear()
+      await settle()
+      expect(
+        { fileReads, reloads: reloads.length, diskReads: readFile.mock.calls.length },
+        `at size ${size}`
+      ).toEqual({ fileReads: 0, reloads: 0, diskReads: 1 })
       watches.sync(new Map(), [])
     }
   })

@@ -7,8 +7,9 @@ import type {
   FsChangeEvent
 } from '../../../../../../shared/file-watch/filesystem-change-event'
 import { normalizeRuntimePathForComparison } from '../../../../../../shared/file-access/cross-platform-path'
+import { getDiskBaselineSignature } from '../../../../../../shared/file-write/disk-baseline-signature'
 import { useAppStore } from '@/store'
-import { externalChangePathKeyFor } from '@/store/slices/editor/buffers/editor-buffer-identity'
+import { openFileIndex } from '@/store/slices/editor/tabs/workspace-editor-files'
 import type { AppState } from '@/store/types'
 import {
   forgetLocalWatchRoot,
@@ -16,10 +17,12 @@ import {
   setLocalWatchRequestFailed
 } from '../reload-from-disk/editor-watch-pause-store'
 import type { EditorExternalWatchTarget } from './editor-external-watch-targets'
+import { readFileForEchoVerification } from './editor-external-watch-disk-verification'
+import type { VisibleFileWatchTarget } from './editor-visible-file-watch-targets'
 
 type HeldFileWatch = {
   id: string
-  target: EditorExternalWatchTarget & { documentPath: string }
+  target: VisibleFileWatchTarget
   unavailable: boolean
 }
 
@@ -34,23 +37,6 @@ function sameSnapshot(a: FileWatchSnapshot | undefined, b: FileWatchSnapshot): b
 
 const documentKey = (worktreeId: string, filePath: string): string =>
   `${worktreeId}\0${normalizeRuntimePathForComparison(filePath)}`
-
-/** Whether a tab this watch reconciles (same path key and runtime owner) has unsaved edits with no disk baseline. */
-function hasUnbaselinedEdits(target: HeldFileWatch['target']): boolean {
-  const pathKey = externalChangePathKeyFor(target.worktreePath)
-  const documentPath = pathKey(target.documentPath)
-  return useAppStore
-    .getState()
-    .openFiles.some(
-      (file) =>
-        file.isDirty &&
-        file.lastKnownDiskSignature === undefined &&
-        file.mode !== 'diff' &&
-        file.worktreeId === target.worktreeId &&
-        (file.runtimeEnvironmentId?.trim() || null) === target.runtimeEnvironmentId &&
-        pathKey(file.filePath) === documentPath
-    )
-}
 
 /**
  * Holds one main file watch per visible uncovered file. A file shown again reconciles once when its
@@ -78,13 +64,13 @@ export class VisibleFileWatches {
   }
 
   sync(
-    targets: ReadonlyMap<string, EditorExternalWatchTarget>,
+    targets: ReadonlyMap<string, VisibleFileWatchTarget>,
     openFiles: AppState['openFiles']
   ): void {
     // Why acquire first: a path moving between two targets keeps main's shared watch armed.
     for (const [key, target] of targets) {
-      if (!this.held.has(key) && target.documentPath) {
-        this.acquire(key, { ...target, documentPath: target.documentPath })
+      if (!this.held.has(key)) {
+        this.acquire(key, target)
       }
     }
     for (const [key, held] of this.held) {
@@ -113,7 +99,7 @@ export class VisibleFileWatches {
     this.reconciled.clear()
   }
 
-  private acquire(key: string, target: HeldFileWatch['target']): void {
+  private acquire(key: string, target: VisibleFileWatchTarget): void {
     const held: HeldFileWatch = { id: `${this.owner}:${++this.nextId}`, target, unavailable: false }
     this.held.set(key, held)
     // Why only then: the tab has just read the file. A later show with no snapshot yet may have missed a change.
@@ -181,17 +167,38 @@ export class VisibleFileWatches {
     if (firstLook || sameSnapshot(previous, snapshot)) {
       return
     }
-    // Why: with no snapshot before, a clean tab re-reads, but unsaved edits with no disk baseline have nothing to verify against.
-    // A live event is a real change, so only the watch's own answer may skip.
+    // A live event is a real change, so only the watch's own answer may need proof.
     const unproven =
       source === 'shown-again' && previous === undefined && snapshot.state === 'bound'
-    if (!unproven || !hasUnbaselinedEdits(held.target)) {
+    if (unproven) {
+      void this.catchUp(held.target)
+    } else {
       this.reconcileAs(held.target, snapshot.state === 'missing' ? 'delete' : 'update')
     }
   }
 
+  /** No snapshot was seen before this show, so compare this one tab's disk text with its baseline. */
+  private async catchUp(target: VisibleFileWatchTarget): Promise<void> {
+    const file = openFileIndex(useAppStore.getState().openFiles).get(target.fileId)
+    const baseline = file?.lastKnownDiskSignature
+    // Why: unsaved edits with no disk baseline have nothing to verify against.
+    if (!file || (baseline === undefined && file.isDirty)) {
+      return
+    }
+    if (baseline !== undefined) {
+      const runtimeEnvironmentId = file.runtimeEnvironmentId?.trim() || target.runtimeEnvironmentId
+      const disk = await readFileForEchoVerification(target, file, runtimeEnvironmentId).catch(
+        () => null
+      )
+      if (disk && !disk.isBinary && getDiskBaselineSignature(disk.content) === baseline) {
+        return
+      }
+    }
+    this.reconcileAs(target, 'update')
+  }
+
   // Why one file event in its folder: the workspace pipeline then marks, reloads or tombstones only that tab.
-  private reconcileAs(target: HeldFileWatch['target'], kind: 'update' | 'delete'): void {
+  private reconcileAs(target: VisibleFileWatchTarget, kind: 'update' | 'delete'): void {
     const absolutePath = target.documentPath
     const event: FsChangeEvent =
       kind === 'update' ? { kind, absolutePath, isDirectory: false } : { kind, absolutePath }
