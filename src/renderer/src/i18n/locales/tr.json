@@ -656,7 +656,8 @@
         "pageChanged": "Bu sayfa içe aktarma sırasında kapandı veya profil değiştirdi. Tekrar deneyin.",
         "noCookiesForSites": "{{sites}} için çerez bulunamadı.",
         "serverCantImportSites": "Seçilen siteleri içe aktarmak için bu sunucudaki Orca'yı güncelleyin.",
-        "noRefreshSource": "Bu profil için yenilenecek bir tarayıcı içe aktarması yok."
+        "noRefreshSource": "Bu profil için yenilenecek bir tarayıcı içe aktarması yok.",
+        "blockedByTeamPolicy": "Çerez içe aktarma ekibiniz tarafından kapatıldı."
       },
       "notice": {
         "failed": "Çerezler içe aktarılamadı: {{reason}}",
@@ -17405,7 +17406,9 @@
             "operationRunChangedDescription": "İptal seçildikten sonra işlem değişti. Güncel durumunu kontrol edip tekrar deneyin.",
             "operationRunUnknown": "Hangi çalıştırmanın duraklatıldığı anlaşılamıyor, bu yüzden İptal burada kapalı. Kaynak Denetimi’ni yenileyin veya bir terminalde iptal edin.",
             "generateCommitFailed": "Commit mesajı oluşturulamadı",
-            "loadCommitsFailed": "Commit’ler yüklenemedi"
+            "loadCommitsFailed": "Commit’ler yüklenemedi",
+            "createPrIntentAutostashConflict": "Kaydedilmemiş değişiklikleriniz güncellenen dalla çakışıyor. Çakışmaları giderin, ardından PR oluşturmayı yeniden deneyin.",
+            "pullAutostashConflict": "Çekme tamamlandı. Kaydedilmemiş değişiklikleriniz temiz biçimde yeniden uygulanamadı; stash'e kaydedildi."
           },
           "SourceControlAgentActionDialog": {
             "8e856842d1": "Seçilen ajan başlatılamadı.",
@@ -20611,6 +20614,9 @@
           "transcribeFailed": "Yazıya dökülemedi. Kayıt saklandı.",
           "openSettings": "Ayarlar",
           "retry": "Yeniden dene"
+        },
+        "queued-send": {
+          "canceled": "Taslağı terk ettiğiniz için gönderim iptal edildi. Metniniz taslak olarak kaydedildi."
         }
       },
       "dashboard": {
@@ -22177,8 +22183,7 @@
         },
         "PluginListRow": {
           "official": "Resmi"
-        },
-        "PluginListGroup": {}
+        }
       },
       "terminalPane": {
         "useManualTerminalWorktreeParking": {
@@ -22193,7 +22198,15 @@
       "LinuxPackageInstallRecoveryCard": {
         "53c4b8e148": "Ayrıcalıklı kurulum isteğine yanıt veren kullanılabilir bir kimlik doğrulama ajanı yok.",
         "aa57fa4f80": "Komut kopyalandı. Orca'dan çıkın, {{value0}} paketini kurmak için bir sistem terminalinde çalıştırın, ardından Orca'yı yeniden açın.",
-        "b7e7c5bc95": "Orca, bu komutu oluşturduğu anda indirilen dosyayı sürüm meta verileriyle karşılaştırarak kontrol eder. Sistem paketinin kendisi imza kontrolünden geçirilmez ve Orca bu noktadan sonra dosya için garanti veremez."
+        "b7e7c5bc95": "Orca, bu komutu oluşturduğu anda indirilen dosyayı sürüm meta verileriyle karşılaştırarak kontrol eder. Sistem paketinin kendisi imza kontrolünden geçirilmez ve Orca bu noktadan sonra dosya için garanti veremez.",
+        "title": "Güncellemeyi elle yükle",
+        "body": "Orca'dan çıkın, ardından terminalde çalıştırın.",
+        "bodyCommandUnavailable": "Orca'dan çıkın, ardından paketi yükleyin.",
+        "copyCommand": "Komutu kopyala",
+        "showPackage": "Paketi göster",
+        "download": "İndir",
+        "downloadManually": "Elle indir",
+        "checking": "Kontrol ediliyor..."
       },
       "pr-check-counts": {
         "passingChip": "{{value0}} başarılı",
@@ -23592,7 +23605,12 @@
         "sendTemporarilyBlocked": "Şu anda gönderilemiyor — geçerli işlemin bitmesini bekleyin",
         "uploadNotSent": "Gönderilmedi: {{host}} ile bağlantı kurulamıyor.",
         "uploadHostUnreachable": "{{host}} ile bağlantı kurulamıyor.",
-        "uploadIncomplete": "{{name}} dosyasının yüklenmesi tamamlanmadı. {{reason}}"
+        "uploadIncomplete": "{{name}} dosyasının yüklenmesi tamamlanmadı. {{reason}}",
+        "uploadTooLarge": "{{name}} çok büyük (en fazla {{limit}})",
+        "uploadMissing": "{{name}} bulunamıyor",
+        "uploadUnreadable": "{{name}} okunamıyor",
+        "uploadOldHost": "{{host}} dosya alamıyor. Orca'yı bu bilgisayarda güncelleyin.",
+        "uploadMoreNotAttached": "{{count}} ek dosya eklenemedi"
       },
       "tool": {
         "exitCode": "çıkış {{value0}}",
@@ -25179,7 +25197,9 @@
         "continuesAt": "{{time}} itibarıyla devam eder",
         "switchAccountsAutomatically": "Hesapları otomatik olarak değiştir",
         "resumeOnReset": "Kullanım sıfırlandığında devam et",
-        "resumeOnResetAt": "Kullanım sıfırlandığında devam et ({{time}})"
+        "resumeOnResetAt": "Kullanım sıfırlandığında devam et ({{time}})",
+        "titleModelLimitHit": "{{model}} kullanım sınırına ulaşıldı",
+        "titleUnnamedModelLimitHit": "Model kullanım sınırına ulaşıldı"
       },
       "mcp": {
         "status": {
@@ -28243,7 +28263,17 @@
       "addExpired": "Önce süresi dolan hesaba yeniden oturum açın.",
       "addInstall": "Hesap eklemek için bu ana bilgisayara agy CLI kurun.",
       "addPlatform": "Bu ana bilgisayarda oturum açmak için bir terminalde agy kullanın.",
-      "addWsl": "Hesap eklemek için WSL terminalinizde agy ile oturum açın."
+      "addWsl": "Hesap eklemek için WSL terminalinizde agy ile oturum açın.",
+      "verificationTitle": "Hesap doğrulaması gerekli",
+      "verificationOpenedBody": "Tarayıcınızda doğrulamayı tamamladınız mı? Kurulumu tamamlamak için yeniden oturum açın veya yeni bir bağlantı isteyin.",
+      "verificationBody": "Google bu Antigravity planı için doğrulama istiyor. Tarayıcınızda Google'ın kontrolünü tamamlayın, ardından yeniden oturum açın.",
+      "verificationHelpBody": "Google bu Antigravity planı için doğrulama istiyor. Doğrudan doğrulama bağlantısı almak için agy CLI'ı güncelleyin veya Google doğrulama yardımına bakın, ardından yeniden oturum açın.",
+      "openVerificationAgain": "Doğrulama bağlantısını yeniden aç",
+      "verifyGoogleAccount": "Google hesabını doğrula",
+      "googleVerificationHelp": "Google doğrulama yardımı",
+      "copyVerificationLink": "Bağlantıyı kopyala",
+      "verificationLinkMeta": "{{host}} · Doğrulama bağlantılarının süresi birkaç dakika içinde dolar.",
+      "dismissVerification": "Kapat"
     },
     "claude": {
       "added": "Hesap eklendi. Başlatacağınız bir sonraki Claude'da kullanmak için bu hesabı seçin.",
@@ -28404,7 +28434,9 @@
       "historyCannotMove": "{{agent}} kullanım hakkı doldu ancak bu sohbet başka bir hesapta devam edemez. Başka bir hesap kullanmak için yeni bir sohbet başlatın.",
       "onwardMoved": "{{from}} hesabında oturum açık değil. {{to}} hesabına geçildi.",
       "onwardStopped": "{{from}} hesabında oturum açık değil ve kullanıma hazır başka bir {{agent}} hesabı yok. Devam etmek için {{from}} hesabında oturum açın.",
-      "staysOnProfile": "Bu sohbet {{from}} profilinde kalır. Yeni sohbetler {{to}} kullanır."
+      "staysOnProfile": "Bu sohbet {{from}} profilinde kalır. Yeni sohbetler {{to}} kullanır.",
+      "allCoolingDownModel": "Kayıtlı tüm {{agent}} hesaplarının {{model}} kullanım hakkı tükendi. Hesaplardan birinin hakkı yenilendiğinde bu sohbet devam edecek.",
+      "allCoolingDownUnnamedModel": "Kayıtlı tüm {{agent}} hesaplarının bu modeldeki kullanım hakkı tükendi. Hesaplardan birinin hakkı yenilendiğinde bu sohbet devam edecek."
     },
     "automaticSwitch": {
       "saveFailed": "Otomatik hesap değiştirme kaydedilemedi",
