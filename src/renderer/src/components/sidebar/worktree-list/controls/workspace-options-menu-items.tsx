@@ -227,7 +227,10 @@ export function WorkspaceOptionsMenuItems({
 }): JSX.Element {
   const t = useTranslate()
   const repoCount = useUserManagedRepos().length
-  const hasProjectFilter = useAppStoreKey('filterRepoIds', (filterRepoIds) => filterRepoIds.length > 0)
+  const hasProjectFilter = useAppStoreKey(
+    'filterRepoIds',
+    (filterRepoIds) => filterRepoIds.length > 0
+  )
   const groupBy = useAppStoreKey('groupBy')
   const showSleepingWorkspaces = useAppStoreKey('showSleepingWorkspaces')
   const hideWorkspacesFromOtherDevices = useAppStoreKey('hideWorkspacesFromOtherDevices')
