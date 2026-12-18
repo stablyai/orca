@@ -3,33 +3,28 @@ import { parseRuntimeRelayEndpoint } from '../pairing/runtime-relay-endpoint'
 import { RemoteRuntimeClientError } from '../remote-runtime-client-error'
 import { errorMessage } from '../../errors/error-message'
 import type { RelayClientPlatform } from '../relay/client/relay-client-platform'
-import { PairedE2EEAuthenticationError } from '../relay/client/paired-e2ee-v2-physical-channel'
-import { RelayE2eeLink, RelayOuterError } from '../relay/client/relay-e2ee-link'
+import { RelayE2eeLink } from '../relay/client/relay-e2ee-link'
 import {
   keepRelayResumeCredential,
-  withoutRefusedCredential,
   type SharedHostLinkEntry
 } from '../relay/client/shared-host-relay-link'
 import { RelayDialAbortedError } from '../relay/client/relay-director-fallback'
 import type { resolveRelayEndpoint } from '../relay/client/relay-director-resolve'
 import {
+  classifyRelayChannelError,
   dialRelayRuntimeLink,
+  relayCredentialUnavailableError,
   RelayRuntimeDialMemory,
-  relayCredentialRefused
+  relayCredentialRefused,
+  withoutRefusedDial,
+  type RelayRuntimeDial
 } from './remote-runtime-relay-dial-memory'
-import type { SharedHostRelayCredential } from '../relay/client/shared-host-relay-connection'
 import type {
   AuthenticatedRuntimeChannelEvents,
   AuthenticatedRuntimeChannelOpener
 } from './remote-runtime-authenticated-channel'
 import { createRelayCredentialCalls } from './remote-runtime-relay-credential-calls'
 import { pairedRuntimeConnectionToken } from '../pairing/paired-runtime-connection'
-
-/**
- * What a dial presents: the host's invite, the installed resume credential, or a resume credential
- * whose install may have committed before the link dropped (its version unknown until it answers).
- */
-type RelayRuntimeDial = SharedHostRelayCredential | { kind: 'pending-resume'; token: string }
 
 export type RuntimeRelayCredentialStore = {
   entry: () => SharedHostLinkEntry | undefined
@@ -59,7 +54,7 @@ export function relayRuntimeChannelOpener(
     const entry = config.store.entry()
     const dial = entry ? credentialToDial(entry, Date.now()) : null
     if (!entry || !dial) {
-      return { ok: false, error: credentialUnavailableError() }
+      return { ok: false, error: relayCredentialUnavailableError() }
     }
     return {
       ok: true,
@@ -145,22 +140,11 @@ function openRelayRuntimeChannel(
       }
       if (!next || !credentialToDial(next, Date.now())) {
         // Nothing left to present: say so now, so the connection stops instead of redialing.
-        end(credentialUnavailableError())
-        return
+        return end(relayCredentialUnavailableError())
       }
     }
-    if (error instanceof PairedE2EEAuthenticationError) {
-      // The host itself refused this device (revoked or unknown): its pairing owner recovers.
-      end(new RemoteRuntimeClientError('unauthorized', error.message))
-      return
-    }
-    const code = error instanceof RelayOuterError ? error.code : 1006
-    end(
-      new RemoteRuntimeClientError('remote_runtime_unavailable', error.message, {
-        closeCode: code
-      }),
-      { code, reason: error.message }
-    )
+    const { clientError, close } = classifyRelayChannelError(error)
+    end(clientError, close)
   }
   const openLink = (relay: { cellUrl: string; relayHostId: string }) =>
     new RelayE2eeLink({
@@ -297,20 +281,6 @@ function openRelayRuntimeChannel(
       ready && (link?.sendBinary(plaintext) ?? false),
     close: shut
   }
-}
-
-/** A refused pending resume never committed: drop it, so the next dial installs on the invite. */
-function withoutRefusedDial(entry: SharedHostLinkEntry, dial: RelayRuntimeDial) {
-  return dial.kind === 'pending-resume'
-    ? { ...entry, pendingResume: undefined }
-    : withoutRefusedCredential(entry, dial)
-}
-
-function credentialUnavailableError(): RemoteRuntimeClientError {
-  return new RemoteRuntimeClientError(
-    'relay_credential_unavailable',
-    'This server can be reached only over Relay, and its pairing has expired. Pair it again.'
-  )
 }
 
 /** The Relay reach a test-paired runtime's endpoint names, as a link entry with its first invite. */

@@ -8,7 +8,7 @@ import type { WorkspaceLineage } from '../../../src/shared/worktree/lineage-type
 import type { Translate } from '../i18n/mobile-i18n'
 import type { Worktree } from '../worktree/workspace-list/workspace-list-types'
 import { hostBotTreeKey } from './bot-chat-tree-reads'
-import { buildHostBotSections, type HostBotListing } from './host-bot-sections'
+import { buildHostBotSections, isProjectListRow, type HostBotListing } from './host-bot-sections'
 import { hostBotsKey } from './host-bots-read'
 import { drawnHostBotSections } from './host-bots-cap'
 
@@ -127,5 +127,142 @@ function drawn(): string[] {
 describe('drawHostBotEntries', () => {
   it('lists the reader’s own live worker from a chat with no tab under Home Chat, and no one else’s', () => {
     expect(drawn()).toEqual(['Bot', 'home', 'mine-live'])
+  })
+
+  it('hides only top-level stamped rows and lineage children on hideBotCreated, avoiding duplicates and invisible rows', () => {
+    const home = row('folder:home', {
+      displayName: 'Alpha',
+      workspaceKind: 'folder-workspace',
+      botHome: true
+    })
+    const topLocal = row('repo::/work/top-local', {
+      botOwner: {
+        installationId: 'inst-alpha',
+        botId: 'agent-alpha',
+        how: 'created',
+        placement: 'top-level'
+      }
+    })
+    const topPaired = row('repo-srv::/srv/top-paired', {
+      repoId: 'repo-srv',
+      hostId: 'runtime:env-srv',
+      botOwner: {
+        installationId: 'inst-alpha',
+        botId: 'agent-alpha',
+        how: 'created',
+        placement: 'top-level'
+      }
+    })
+    const stampedNoLineage = row('repo::/work/stamped-no-lineage', {
+      botOwner: {
+        installationId: 'inst-alpha',
+        botId: 'agent-alpha',
+        how: 'created'
+      }
+    })
+    const lineageForeign = row('repo::/work/lineage-foreign', {
+      botOwner: {
+        installationId: 'inst-alpha',
+        botId: 'agent-other',
+        how: 'created'
+      }
+    })
+    const lineageReleased = row('repo::/work/lineage-released', {
+      botOwner: {
+        installationId: 'inst-alpha',
+        botId: 'agent-alpha',
+        how: 'created',
+        released: true
+      }
+    })
+    const normal = row('repo::/work/normal')
+    const allRows = [
+      home,
+      topLocal,
+      topPaired,
+      stampedNoLineage,
+      lineageForeign,
+      lineageReleased,
+      normal
+    ]
+    const workspaceLineage: Record<string, WorkspaceLineage> = Object.fromEntries(
+      [lineageForeign, lineageReleased].map((r) => [
+        `worktree:${r.worktreeId}`,
+        {
+          childWorkspaceKey: `worktree:${r.worktreeId}`,
+          parentWorkspaceKey: 'folder:home',
+          origin: 'cli',
+          capture: { source: 'explicit-cli-flag', confidence: 'explicit' },
+          createdAt: 1
+        }
+      ])
+    )
+    const build = (hideBotCreated: boolean) =>
+      buildHostBotSections({
+        rows: allRows,
+        listings: [
+          {
+            kind: 'listed',
+            hostId: LOCAL_EXECUTION_HOST_ID,
+            hostLabel: 'Desk',
+            bots: [
+              {
+                id: 'agent-alpha',
+                name: 'Alpha',
+                folderWorkspaceId: 'home',
+                avatar: null,
+                paused: false,
+                chatSessionId: null
+              }
+            ],
+            hideBotCreated,
+            view: DEFAULT_BOT_SIDEBAR_VIEW,
+            workspaceLineage,
+            worktreeLineage: {}
+          }
+        ],
+        collapsedGroups: new Set(),
+        repoHostIdByRepoId: new Map(),
+        search: '',
+        drawRow: (r) => ({ row: r, view: {} }),
+        pairedHostId: 'paired',
+        chatTrees: new Map(),
+        chatFolds: {},
+        chatSteps: {},
+        lineageStores: {
+          ownInstallationId: 'inst-alpha',
+          servers: [{ hostId: 'runtime:env-srv', installationId: 'inst-srv' }]
+        },
+        t
+      })
+
+    const on = build(true)
+    // Top-level stamped rows and lineage children (even with foreign/released stamps) leave Projects;
+    // non-top-level stamped rows with no lineage stay reachable in Projects alongside normal rows.
+    expect(
+      allRows
+        .filter((r) => isProjectListRow(r, on.listedIdentities, new Map()))
+        .map((r) => r.worktreeId)
+    ).toEqual([stampedNoLineage.worktreeId, normal.worktreeId])
+    // Bot's own section stays lineage-only (never includes top-level rows).
+    expect(on.sections[0].data.map((item) => item.row.worktreeId)).toEqual([
+      home.worktreeId,
+      lineageForeign.worktreeId,
+      lineageReleased.worktreeId
+    ])
+
+    const off = build(false)
+    expect(
+      allRows
+        .filter((r) => isProjectListRow(r, off.listedIdentities, new Map()))
+        .map((r) => r.worktreeId)
+    ).toEqual([
+      topLocal.worktreeId,
+      topPaired.worktreeId,
+      stampedNoLineage.worktreeId,
+      lineageForeign.worktreeId,
+      lineageReleased.worktreeId,
+      normal.worktreeId
+    ])
   })
 })

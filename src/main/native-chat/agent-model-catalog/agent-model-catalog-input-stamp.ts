@@ -17,7 +17,7 @@ import {
 
 // Config files are small; anything larger keeps the cheaper file-identity stamp.
 export const MAX_HASHED_CONFIG_BYTES = 1024 * 1024
-const MAX_WRAPPER_BYTES = 4096
+const MAX_WRAPPER_BYTES = 16384
 const PACKAGE_SUBDIRS = new Set(['bundle', 'dist', 'bin', 'lib', 'cli', 'build', 'out'])
 const CATALOG_ENV =
   /^(OPENAI|CODEX|ANTHROPIC|CLAUDE|OPENCODE|PI|GROK|XAI|GEMINI|GOOGLE|AWS|AZURE|ANTIGRAVITY|AGY)_|_(API_KEY|AUTH_TOKEN|ACCESS_TOKEN|BASE_URL|ENDPOINT)$/i
@@ -51,19 +51,20 @@ async function readSmallTextFile(
 }
 
 function tokenizeSimpleShellLine(line: string): string[] {
-  const tokens: string[] = []
-  const pattern = /"([^"\\]*(?:\\.[^"\\]*)*)"|'([^']*)'|(\S+)/g
-  for (const match of line.matchAll(pattern)) {
-    tokens.push(match[1] ?? match[2] ?? match[3] ?? '')
-  }
-  return tokens
+  const part = /"([^"\\]*(?:\\.[^"\\]*)*)"|'([^']*)'|([^\s"']+)/g
+  return [...line.matchAll(/(?:"[^"\\]*(?:\\.[^"\\]*)*"|'[^']*'|[^\s"'])+/g)].map((m) =>
+    [...m[0].matchAll(part)].map((s) => s[1] ?? s[2] ?? s[3] ?? '').join('')
+  )
 }
 
 function expandWrapperBaseDir(token: string, wrapperDir: string): string | null {
   const fromCmd = /^(?:%~dp0|%dp0%)[\\/]?/i.test(token)
   const expanded = fromCmd
     ? join(wrapperDir, token.replace(/^(?:%~dp0|%dp0%)[\\/]?/i, '').replace(/\\/g, '/'))
-    : token.replace(/^(?:\$basedir|\$\{basedir\})(?=[\\/])/i, wrapperDir)
+    : token.replace(
+        /^(?:\$basedir(?:_abs|_win)?|\$\{basedir(?:_abs|_win)?\})(?=[\\/])/i,
+        wrapperDir
+      )
   if (/[`$%]/.test(expanded)) {
     return null
   }
@@ -83,7 +84,7 @@ function parseWrapperTarget(text: string, wrapperPath: string): string | null {
       if (tokens[0] !== 'exec' || tokens.length < 2) {
         continue
       }
-      let cursor = 1
+      let cursor = tokens[1] === '-a' && tokens.length > 3 ? 3 : 1
       if (tokens[cursor] === 'env' || tokens[cursor] === '/usr/bin/env') {
         cursor += 1
         while (tokens[cursor]?.startsWith('-')) {

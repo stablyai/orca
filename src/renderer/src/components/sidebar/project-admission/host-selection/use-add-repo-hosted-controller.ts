@@ -18,6 +18,8 @@ export type AddRepoDialogHostedController = {
   onProjectGroupImported?: (groupId: string) => boolean | Promise<boolean>
   /** Let the host redirect focus because the opening combobox row may already be unmounted. */
   onCloseAutoFocus?: (event: Event) => void
+  /** A pre-picked path can still open nested review or a WSL prompt. */
+  onDialogShown?: () => void
 }
 
 export type AddRepoDialogProps = {

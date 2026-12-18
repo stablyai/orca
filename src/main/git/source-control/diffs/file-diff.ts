@@ -1,10 +1,9 @@
 import * as path from 'node:path'
 import type { GitDiffResult } from '../../../../shared/git/diff/git-diff-compare-types'
-import { gitDiffEncodingKey } from '../../../../shared/git/diff/git-diff-encoding'
 import { resolveWorktreeHostPath } from '../../../../shared/git/metadata/git-metadata-path'
 import { stableInFlightKey } from '../../../../shared/concurrency/in-flight-promise-dedupe'
 import { gitReportedPath } from '../git-pathspec'
-import { gitRuntimeOptionsKey } from '../git-runtime-options-cache-key'
+import { gitDiffReadOptionsKey } from '../git-runtime-options-cache-key'
 import { gitDiffReadDedupe, settledDiffCache } from '../git-read-cache-invalidation'
 import { addGitattributesStampPaths } from '../input-stamps/gitattributes-stamp-paths'
 import { readStampedGitConfig } from '../input-stamps/stamped-git-config'
@@ -13,7 +12,7 @@ import {
   readWorktreePathsDiffStamp,
   type WorktreeDiffStamp
 } from '../input-stamps/worktree-diff-stamp'
-import { buildDiffResult } from './diff-result'
+import { buildBlobDiffResult } from './diff-result'
 import { isImageOrPdfPreviewPath } from './textconv-driver'
 import {
   blobConversion,
@@ -54,8 +53,7 @@ export async function getDiff(
     staged,
     compareAgainstHead,
     staged ? (options.oldPath ?? null) : null,
-    gitDiffEncodingKey(options),
-    ...gitRuntimeOptionsKey(options)
+    ...gitDiffReadOptionsKey(filePath, options)
   ])
   // Register before any await so concurrent reads also coalesce settled-cache lookup I/O.
   return gitDiffReadDedupe.run(readKey, () =>
@@ -226,14 +224,7 @@ async function loadDiff(
     }
   }
 
-  let originalContent = ''
-  let modifiedContent = ''
-  let originalIsBinary = false
-  let modifiedIsBinary = false
-  let modifiedDeleted = false
-  let readFailed = false
-  let tooLarge = false
-  let modifiedUtf8DiskSignature: GitBlobReadResult['utf8DiskSignature']
+  let blobs: [GitBlobReadResult, GitBlobReadResult]
   const conversion = blobConversion(
     worktreePath,
     filePath,
@@ -247,64 +238,51 @@ async function loadDiff(
       : conversion
 
   try {
-    if (staged) {
-      // HEAD and index blobs are independent; read them concurrently.
-      const [leftBlob, rightBlob] = await Promise.all([
-        readGitBlobAtOidPath(
-          worktreePath,
-          'HEAD',
-          options.oldPath ?? filePath,
-          options,
-          leftConversion
-        ),
-        readGitBlobAtIndexPath(worktreePath, filePath, options, conversion)
-      ])
-      originalContent = leftBlob.content
-      originalIsBinary = leftBlob.isBinary
-      modifiedContent = rightBlob.content
-      modifiedIsBinary = rightBlob.isBinary
-      modifiedDeleted = !rightBlob.exists && !rightBlob.failed
-      readFailed = leftBlob.failed === true || rightBlob.failed === true
-      tooLarge = leftBlob.tooLarge === true || rightBlob.tooLarge === true
-    } else {
-      // A path missing from the index (untracked, even if HEAD has it) has an empty left side.
-      const [leftBlob, workingTreeBlob] = await Promise.all([
-        compareAgainstHead
-          ? readGitBlobAtOidPath(worktreePath, 'HEAD', filePath, options, conversion)
-          : readGitBlobAtIndexPath(worktreePath, filePath, options, conversion),
-        readWorkingTreeSide(worktreePath, filePath, options)
-      ])
-      originalContent = leftBlob.content
-      originalIsBinary = leftBlob.isBinary
-      modifiedContent = workingTreeBlob.content
-      modifiedIsBinary = workingTreeBlob.isBinary
-      modifiedDeleted = !workingTreeBlob.exists
-      readFailed = leftBlob.failed === true || workingTreeBlob.failed === true
-      tooLarge = leftBlob.tooLarge === true || workingTreeBlob.tooLarge === true
-      modifiedUtf8DiskSignature = workingTreeBlob.utf8DiskSignature
-    }
+    // HEAD and index blobs are independent; read them concurrently.
+    // A path missing from the index (untracked, even if HEAD has it) has an empty left side.
+    blobs = await (staged
+      ? Promise.all([
+          readGitBlobAtOidPath(
+            worktreePath,
+            'HEAD',
+            options.oldPath ?? filePath,
+            options,
+            leftConversion
+          ),
+          readGitBlobAtIndexPath(worktreePath, filePath, options, conversion)
+        ])
+      : Promise.all([
+          compareAgainstHead
+            ? readGitBlobAtOidPath(worktreePath, 'HEAD', filePath, options, conversion)
+            : readGitBlobAtIndexPath(worktreePath, filePath, options, conversion),
+          readWorkingTreeSide(worktreePath, filePath, options)
+        ]))
   } catch {
-    readFailed = true
+    return notReusable(buildBlobDiffResult(undefined, undefined, filePath, options.maxContentBytes))
   }
 
-  const result = buildDiffResult(
-    originalContent,
-    modifiedContent,
-    originalIsBinary,
-    modifiedIsBinary,
+  const [leftBlob, rightBlob] = blobs
+  const result = buildBlobDiffResult(
+    leftBlob,
+    rightBlob,
     filePath,
-    tooLarge
+    options.maxContentBytes,
+    !rightBlob.exists && !rightBlob.failed
   )
-  // Converted output depends on config, keys and tools the stamp doesn't cover.
-  const reusable = !readFailed && !(await conversion.hasDriver) && !(await leftConversion.hasDriver)
-  // Mark proven deletions so previewers can distinguish them from failed empty reads.
-  if (result.kind === 'binary' && modifiedDeleted) {
-    return { result: { ...result, modifiedDeleted: true }, reusable }
-  }
-  if (result.kind === 'text' && !result.largeDiffRenderLimit && modifiedUtf8DiskSignature) {
-    result.modifiedUtf8DiskSignature = await modifiedUtf8DiskSignature()
+  // Converted output and the LFS store can change independently of the stamp.
+  const reusable =
+    canReuseBlob(leftBlob) &&
+    canReuseBlob(rightBlob) &&
+    !(await conversion.hasDriver) &&
+    !(await leftConversion.hasDriver)
+  if (result.kind === 'text' && !result.largeDiffRenderLimit && rightBlob.utf8DiskSignature) {
+    result.modifiedUtf8DiskSignature = await rightBlob.utf8DiskSignature()
   }
   return { result, reusable }
+}
+
+function canReuseBlob(blob: GitBlobReadResult): boolean {
+  return !blob.failed && !blob.lfsPointer
 }
 
 function notReusable(result: GitDiffResult): LoadedDiff {

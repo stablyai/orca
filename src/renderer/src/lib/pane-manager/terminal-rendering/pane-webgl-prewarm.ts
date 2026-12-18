@@ -74,7 +74,8 @@ function tryPrewarm(pane: ManagedPaneInternal, transferSlot?: () => boolean): bo
 function prewarmHiddenPaneRendering(
   managers: PrewarmManager[],
   lease: symbol,
-  focus: PrewarmFocus
+  focus: PrewarmFocus,
+  hovered: boolean
 ): boolean {
   const active: PrewarmCandidate[] = []
   const siblings: PrewarmCandidate[] = []
@@ -116,7 +117,7 @@ function prewarmHiddenPaneRendering(
   }
   // Focus can evict a warm sibling. Give it one last turn if the slot stays free.
   const candidates = [...active, ...siblings, ...warmSiblings]
-  reserveHiddenWebglPrewarm(candidates, tryPrewarm, lease, focus, managers)
+  reserveHiddenWebglPrewarm(candidates, tryPrewarm, lease, focus, managers, hovered)
   // Evicting a split can detach DOM leaves that never competed for a WebGL slot.
   let pending = false
   for (const owner of managers) {
@@ -139,6 +140,7 @@ export function createWorktreePanePrewarm(
   focusedTabId: string | null,
   readiness?: {
     targetTabIds: ReadonlySet<string>
+    isHovered: () => boolean
     onFocusedReady: (stillReady: () => boolean) => void
   }
 ): SchedulePanePrewarm {
@@ -197,7 +199,7 @@ export function createWorktreePanePrewarm(
         ordered.push(manager)
       }
     }
-    if (prewarmHiddenPaneRendering(ordered, lease, getFocus())) {
+    if (prewarmHiddenPaneRendering(ordered, lease, getFocus(), readiness?.isHovered() === true)) {
       cancelAddonWait ??= subscribeTerminalWebglAddonSettled(() => {
         cancelAddonWait = undefined
         flush()

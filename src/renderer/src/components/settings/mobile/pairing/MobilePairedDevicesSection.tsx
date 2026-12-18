@@ -3,6 +3,7 @@ import { Button } from '../../../ui/button'
 import { useIntlLocale, useTranslate } from '@/i18n/use-translate'
 import type { PairedMobileDevice } from '../../../mobile/paired-mobile-devices'
 import { LegacyEncryptionNotice } from '../../legacy-encryption-notice'
+import { SettingsGroupScrollRows } from '../../section-layout/SettingsGroup'
 
 type MobilePairedDevicesSectionProps = {
   devices: readonly PairedMobileDevice[]
@@ -17,11 +18,10 @@ export function MobilePairedDevicesSection({
 }: MobilePairedDevicesSectionProps): React.JSX.Element {
   const t = useTranslate()
   const intlLocale = useIntlLocale()
+  const title = t('auto.components.settings.MobilePane.5f539ff331', 'Paired devices')
   return (
     <div>
-      <h3 className="mb-2 text-sm font-medium">
-        {t('auto.components.settings.MobilePane.5f539ff331', 'Paired devices')}
-      </h3>
+      <h3 className="mb-2 text-sm font-medium">{title}</h3>
       {devices.length === 0 ? (
         <p className="text-muted-foreground text-sm">
           {hasQrCode
@@ -33,48 +33,59 @@ export function MobilePairedDevicesSection({
         </p>
       ) : (
         <div className="space-y-2">
-          {devices.map((device) => (
-            <div
-              key={device.deviceId}
-              className="flex items-center justify-between rounded-lg border border-border/60 px-3 py-2"
-            >
-              <div>
-                <div className="text-sm font-medium">{device.name}</div>
-                <div className="text-muted-foreground text-xs">
-                  {t('auto.components.settings.MobilePane.254a6d09e4', 'Paired')}{' '}
-                  {new Date(device.pairedAt).toLocaleDateString(intlLocale)}
-                  {device.keyFingerprint ? (
-                    <span className="ml-2 font-mono text-[11px]">{device.keyFingerprint}</span>
+          <SettingsGroupScrollRows
+            rowCount={devices.length}
+            label={title}
+            inset
+            rowsClassName="space-y-2"
+          >
+            {devices.map((device) => (
+              <div
+                key={device.deviceId}
+                className="flex items-center justify-between rounded-lg border border-border/60 px-3 py-2"
+              >
+                <div>
+                  <div className="text-sm font-medium">{device.name}</div>
+                  <div className="text-muted-foreground text-xs">
+                    {t('auto.components.settings.MobilePane.254a6d09e4', 'Paired')}{' '}
+                    {new Date(device.pairedAt).toLocaleDateString(intlLocale)}
+                    {device.keyFingerprint ? (
+                      <span className="ml-2 font-mono text-[11px]">{device.keyFingerprint}</span>
+                    ) : null}
+                  </div>
+                  {device.usesLegacyEncryption ? (
+                    <LegacyEncryptionNotice
+                      message={t(
+                        'auto.components.settings.MobilePane.legacyEncryption',
+                        'Uses older encryption. Update the Orca app on this device.'
+                      )}
+                    />
+                  ) : device.olderPairingMethod ? (
+                    <div className="text-muted-foreground text-xs">
+                      {t(
+                        'auto.components.settings.MobilePane.olderPairingMethod',
+                        'Uses an older pairing method. Update the Orca app on this phone.'
+                      )}
+                    </div>
                   ) : null}
                 </div>
-                {device.usesLegacyEncryption ? (
-                  <LegacyEncryptionNotice
-                    message={t(
-                      'auto.components.settings.MobilePane.legacyEncryption',
-                      'Uses older encryption. Update the Orca app on this device.'
-                    )}
-                  />
-                ) : device.olderPairingMethod ? (
-                  <div className="text-muted-foreground text-xs">
-                    {t(
-                      'auto.components.settings.MobilePane.olderPairingMethod',
-                      'Uses an older pairing method. Update the Orca app on this phone.'
-                    )}
-                  </div>
-                ) : null}
+                <Button
+                  variant="ghost-destructive"
+                  size="sm"
+                  onClick={() => onRevokeDevice(device.deviceId)}
+                  aria-label={t(
+                    'auto.components.mobile.MobileHero.34f878d04f',
+                    'Revoke {{value0}}',
+                    {
+                      value0: device.name
+                    }
+                  )}
+                >
+                  <Trash2 className="size-3.5" />
+                </Button>
               </div>
-              <Button
-                variant="ghost-destructive"
-                size="sm"
-                onClick={() => onRevokeDevice(device.deviceId)}
-                aria-label={t('auto.components.mobile.MobileHero.34f878d04f', 'Revoke {{value0}}', {
-                  value0: device.name
-                })}
-              >
-                <Trash2 className="size-3.5" />
-              </Button>
-            </div>
-          ))}
+            ))}
+          </SettingsGroupScrollRows>
         </div>
       )}
       {devices.length > 0 && (

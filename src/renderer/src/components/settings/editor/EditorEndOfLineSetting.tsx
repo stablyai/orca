@@ -13,10 +13,10 @@ import { translateSearchKeyword } from '../search/settings-search-keywords'
 
 export function getEndOfLineSearchEntry(t: Translate = translate) {
   return {
-    title: t('settings.editorEndOfLine.title', 'End of line'),
+    title: t('settings.editorEndOfLine.title', 'Line endings'),
     description: t(
       'settings.editorEndOfLine.description',
-      'Line ending for new files and files with no line breaks yet. Auto follows the system that runs the file’s workspace: LF for Linux, macOS, and WSL, CRLF for Windows. Files with line breaks keep theirs.'
+      'Auto uses the workspace host’s default (LF on Linux, macOS and WSL, CRLF on Windows). Existing line endings stay unchanged.'
     ),
     keywords: [
       ...translateSearchKeyword(

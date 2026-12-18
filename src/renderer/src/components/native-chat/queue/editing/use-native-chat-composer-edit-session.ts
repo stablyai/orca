@@ -96,19 +96,23 @@ export function useNativeChatComposerEditSession({
       return
     }
     const destination = captureNativeChatEditDraftDestination(draftScopeKey)
-    return registerDictationComposerTarget(element, (text) => {
-      if (destination?.active === false) {
-        return false
-      }
-      const focused = element.ownerDocument.activeElement
-      insertNativeChatComposerDraftText(destination?.scopeKey ?? draftScopeKey, text, {
-        // The mounted editor takes focus; don't pull it from a field the user moved to mid-dictation.
-        draftOnly:
-          !!focused && focused !== element.ownerDocument.body && !element.contains(focused),
-        dictated: true
-      })
-      return true
-    })
+    return registerDictationComposerTarget(
+      element,
+      (text) => {
+        if (destination?.active === false) {
+          return false
+        }
+        const focused = element.ownerDocument.activeElement
+        insertNativeChatComposerDraftText(destination?.scopeKey ?? draftScopeKey, text, {
+          // The mounted editor takes focus; don't pull it from a field the user moved to mid-dictation.
+          draftOnly:
+            !!focused && focused !== element.ownerDocument.body && !element.contains(focused),
+          dictated: true
+        })
+        return true
+      },
+      draftScopeKey
+    )
   }, [draftScopeKey, root])
 
   const refuseEditCommand = useCallback(
@@ -126,7 +130,7 @@ export function useNativeChatComposerEditSession({
     },
     [editSession, setNotice, acceptsText]
   )
-  const sendOrQueue = useSendAfterDictation(root, submission.send)
+  const sendOrQueue = useSendAfterDictation(root, submission.send, draftScopeKey)
   const send = useCallback(
     (intent?: NativeChatComposerSendIntent) => {
       if (!editSession) {
