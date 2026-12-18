@@ -1792,6 +1792,7 @@
     "components.native-chat.mcpApp.messageSend",
     "components.native-chat.mcpApp.messageTitle",
     "components.native-chat.mcpApp.messageTrust",
+    "components.native-chat.mcpApp.readOnly",
     "components.native-chat.mcpApp.show",
     "components.native-chat.mcpApp.stopped",
     "components.native-chat.mcpApp.title",
