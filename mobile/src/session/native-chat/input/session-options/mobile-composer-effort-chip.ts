@@ -22,7 +22,10 @@ export function composerEffortDescriptor(
   ) {
     return null
   }
-  return effort.kind.choices.filter((choice) => !choice.hidden).length > 1 ? effort : null
+  const { choices, currentValue } = effort.kind
+  // A hidden level that is running still counts: the visible ones are somewhere to switch to.
+  const pickable = choices.filter((choice) => !choice.hidden || choice.value === currentValue)
+  return pickable.length > 1 ? effort : null
 }
 
 /** The chip's short level text; an unreported effort names the option instead of claiming a level. */

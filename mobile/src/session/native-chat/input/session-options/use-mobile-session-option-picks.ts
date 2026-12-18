@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useRef } from 'react'
 import type {
   SessionOptionDescriptor,
   SessionOptionValue
@@ -25,14 +25,15 @@ export function useMobileSessionOptionPicks({
   onNavigate: (page: string | null) => void
 }) {
   // The page the composer's effort chip opened; a pick there closes the sheet instead of going home.
-  const [chipPage, setChipPage] = useState<string | null>(null)
+  // A ref: a confirmation that lands after Back or Done must see that the user left the page.
+  const chipPage = useRef<string | null>(null)
   const closePicker = (): void => onNavigate(null)
   const goHome = (): void => {
-    setChipPage(null)
+    chipPage.current = null
     onNavigate(SESSION_OPTIONS_HOME)
   }
   const afterPick = (descriptor: SessionOptionDescriptor): void =>
-    descriptor.id === chipPage ? closePicker() : goHome()
+    descriptor.id === chipPage.current ? closePicker() : goHome()
   const applyOption = (descriptor: SessionOptionDescriptor, value: SessionOptionValue): void => {
     if (switchingTarget && descriptor !== permission) {
       void setTargetOption?.(descriptor.id, value).then((applied) => {
@@ -50,7 +51,7 @@ export function useMobileSessionOptionPicks({
       descriptor.kind.type === 'select' &&
       (descriptor.fallbackModel ?? descriptor.kind.currentValue) === value
     ) {
-      if (descriptor.id === chipPage) {
+      if (descriptor.id === chipPage.current) {
         closePicker()
       }
       return
@@ -73,6 +74,8 @@ export function useMobileSessionOptionPicks({
     goHome,
     applyOption,
     invokeAction,
-    openedFromChip: (page: string | null): void => setChipPage(page)
+    openedFromChip: (page: string | null): void => {
+      chipPage.current = page
+    }
   }
 }

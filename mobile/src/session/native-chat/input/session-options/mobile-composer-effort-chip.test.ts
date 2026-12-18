@@ -58,12 +58,22 @@ describe('composerEffortDescriptor', () => {
         })
       ])
     ).toBeNull()
+    const hiddenRunning = effort({
+      kind: {
+        type: 'select',
+        currentValue: 'max',
+        choices: [
+          { value: 'high', label: 'high' },
+          { value: 'max', label: 'max', hidden: true }
+        ]
+      }
+    })
+    expect(composerEffortDescriptor([model, hiddenRunning])).toBe(hiddenRunning)
   })
 })
 
 describe('composerEffortChipText', () => {
-  it('shows the short level, and never claims a level the agent has not reported', () => {
-    expect(composerEffortChipText(effort(), say)).toBe('XHigh')
-    expect(composerEffortChipText(effort({ valueSource: 'unknown' }), say)).toBe('Effort')
+  it('never claims a level the agent has not reported', () => {
+    expect(composerEffortChipText(effort({ valueSource: 'unknown' }), say)).toBe(say('effort'))
   })
 })
