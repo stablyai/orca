@@ -40,6 +40,17 @@
     "refreshingDetails": "Actualizando los detalles de la comprobación…"
   },
   "settings": {
+    "java": {
+      "title": "Lenguajes · Java (JDT LS)",
+      "trust": "Activa el autocompletado, los diagnósticos y las correcciones rápidas en un proyecto local de confianza. Importar con Maven o Gradle puede ejecutar código. Requiere jdtls.",
+      "choose": "Elegir carpeta de confianza",
+      "off": "Desactivar",
+      "keyword": "autocompletar",
+      "pickerTitle": "Confiar en el proyecto Java",
+      "pickerWarning": "Elige solo un proyecto de confianza. Importar Maven o Gradle puede ejecutar código del proyecto.",
+      "directoryError": "Elige un directorio de proyecto",
+      "busy": "La asistencia de Java está activa en otro editor. Ciérralo para usarla aquí."
+    },
     "pages": {
       "groups": {
         "agents": "Agentes",

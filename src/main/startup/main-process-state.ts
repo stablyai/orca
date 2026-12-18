@@ -45,6 +45,10 @@ function createInitialProfileStateAdmission(): ProfileStateRuntimeAdmission | un
   return undefined
 }
 
+function createJavaLifecycle(): { stop?: () => Promise<void> } {
+  return {}
+}
+
 function createInitialBackendServices(): { backend: BackendSupervisor | null } {
   return { backend: null }
 }
@@ -63,6 +67,7 @@ export const mainProcessState = {
   core: new DesktopCore(),
   profileStateAdmission: createInitialProfileStateAdmission(),
   ...createInitialBackendServices(),
+  java: createJavaLifecycle(),
   // Advertise headless browser panes only when offscreen display initialization succeeds.
   headlessBrowserDisplayAvailable: false,
   agentAwakeService: null as AgentAwakeService | null,

@@ -41,6 +41,7 @@ const fixture = await vi.hoisted(async () => {
     hookUpdates: true,
     awake: true,
     saved: false,
+    javaStopped: false,
     relayStops: 0
   }
 })
@@ -59,6 +60,11 @@ vi.mock('electron', () => ({
 
 vi.mock('../main-process-state', () => ({
   mainProcessState: {
+    java: {
+      async stop() {
+        fixture.javaStopped = true
+      }
+    },
     isQuitting: false,
     initialProxyApplicationReady: Promise.resolve(),
     agentAwakeService: { dispose: () => (fixture.awake = false) },
@@ -220,6 +226,7 @@ beforeEach(() => {
   fixture.hookUpdates = true
   fixture.awake = true
   fixture.saved = false
+  fixture.javaStopped = false
   fixture.relayStops = 0
   wire = new FakeConnectorCloud()
   wire.forced.set('/quit-control', { status: 200, body: { live: true } })
@@ -325,6 +332,7 @@ it('keeps cloud and agent services through a quit veto and saves after a stop th
     fixture.ipcMain.emit('window:close-cancelled', { sender: webContents })
     expect(fixture).toMatchObject({
       sharesStopped: false,
+      javaStopped: false,
       relayStops: 0,
       hookUpdates: true,
       awake: true
@@ -361,6 +369,7 @@ it('keeps cloud and agent services through a quit veto and saves after a stop th
     expect(structuredAgentSessionTeardownTrigger()).toBe('update')
     fixture.app.emit('will-quit', { preventDefault: () => {} })
     expect(fixture.relayStops).toBe(1)
+    expect(fixture.javaStopped).toBe(true)
   } finally {
     disposeClose()
   }

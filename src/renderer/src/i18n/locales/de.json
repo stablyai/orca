@@ -1095,6 +1095,17 @@
     "refreshingDetails": "Check-Details werden aktualisiert…"
   },
   "settings": {
+    "java": {
+      "title": "Sprachen · Java (JDT LS)",
+      "trust": "Vervollständigung, Diagnose und Schnellkorrekturen für ein vertrauenswürdiges lokales Projekt aktivieren. Maven- oder Gradle-Importe können Code ausführen. Erfordert jdtls.",
+      "choose": "Vertrauenswürdigen Ordner wählen",
+      "off": "Deaktivieren",
+      "keyword": "Autovervollständigung",
+      "pickerTitle": "Java-Projekt vertrauen",
+      "pickerWarning": "Wählen Sie nur ein vertrauenswürdiges Projekt. Maven- oder Gradle-Importe können Projektcode ausführen.",
+      "directoryError": "Projektordner auswählen",
+      "busy": "Java-Unterstützung ist in einem anderen Editor aktiv. Schließen Sie ihn, um sie hier zu nutzen."
+    },
     "pages": {
       "groups": {
         "agents": "Agenten",

@@ -2138,6 +2138,17 @@
     }
   },
   "settings": {
+    "java": {
+      "title": "Linguagens · Java (JDT LS)",
+      "trust": "Ative o preenchimento automático, os diagnósticos e as correções rápidas em um projeto local confiável. Importações do Gradle e do Maven podem executar código. Requer jdtls.",
+      "choose": "Escolher pasta confiável",
+      "off": "Desativar",
+      "keyword": "preenchimento automático",
+      "pickerTitle": "Confiar no projeto Java",
+      "pickerWarning": "Escolha apenas um projeto confiável. Importar projetos Maven ou Gradle pode executar código do projeto.",
+      "directoryError": "Escolha a pasta de um projeto",
+      "busy": "A assistência Java está ativa em outro editor. Feche esse editor para usá-la aqui."
+    },
     "pages": {
       "groups": {
         "agents": "Agentes",

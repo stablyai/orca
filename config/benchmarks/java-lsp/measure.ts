@@ -36,12 +36,24 @@ async function measure() {
   const source = 'src/main/java/demo/Example.java'
   const idleMs = 12000
   let receivedDiagnostics = false
+  let cached = false
+  let replayed = false
+  let released = false
   const owner = new JavaOwner(
     '',
     join(dir, 'indexes'),
     (event) => {
+      if ('released' in event) {
+        released = true
+      }
       if ('diagnostics' in event && event.diagnostics.some((d) => d.severity === 1)) {
         receivedDiagnostics = true
+        if (event.buffer === 'fixture' && event.version === 2) {
+          cached = true
+        }
+        if (event.buffer === 'fixture' && event.version === 3) {
+          replayed = true
+        }
       }
     },
     idleMs
@@ -54,6 +66,7 @@ async function measure() {
     const line = `  void check(${type} value) { value.${prefix}`
     return {
       method: 'completion' as const,
+      buffer: 'fixture',
       file: join(root, source),
       text: `package demo;\nclass Example {\n${line}\n  }\n}`,
       version: 1,
@@ -152,6 +165,28 @@ async function measure() {
       ),
       'Missing import edit'
     )
+    const other = { ...request(main, 'StringBuilder', 'app'), buffer: 'second-window', version: 2 }
+    assert.equal((await owner.run(other)).busy, true)
+    await owner.run({ ...other, method: 'close' })
+    assert.equal(released, false)
+    const deadline = performance.now() + 8000
+    while (!cached && performance.now() < deadline) {
+      await wait(50)
+    }
+    await owner.run({
+      ...base,
+      method: 'sync',
+      version: 3,
+      text: base.text.replace('value.toU', 'ArrayLis')
+    })
+    assert(replayed, 'Expected cached diagnostics for the new revision')
+    await owner.run({ ...base, method: 'close' })
+    assert(released, 'Owner did not release the document')
+    const transferred = await owner.run(other)
+    assert(
+      transferred.completions?.some((c) => c.label.startsWith('append(')),
+      'Second window could not acquire released file'
+    )
     const [before] = await sample()
     const switched = owner.select(trees[0])
     writeFileSync(join(trees[0], source), request(trees[0], 'StringBuilder', 'app').text)
@@ -188,6 +223,8 @@ async function measure() {
           arch: process.arch,
           node: process.version,
           receivedDiagnostics,
+          diagnosticsReplayed: replayed,
+          ownershipTransferred: released,
           hoverVerified: true,
           autoImportVerified: true,
           linkedTreesDenied: trees.length,

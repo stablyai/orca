@@ -40,6 +40,17 @@
     "refreshingDetails": "チェックの詳細を更新中…"
   },
   "settings": {
+    "java": {
+      "title": "言語 · Java (JDT LS)",
+      "trust": "信頼できるローカルプロジェクトで入力補完、診断、クイックフィックスを有効にします。Maven や Gradle のインポート時にコードが実行される場合があります。jdtls が必要です。",
+      "choose": "信頼するフォルダーを選択",
+      "off": "無効にする",
+      "keyword": "自動補完",
+      "pickerTitle": "Java プロジェクトを信頼する",
+      "pickerWarning": "信頼できるプロジェクトのみ選択してください。Maven や Gradle のインポート時にプロジェクトのコードが実行される場合があります。",
+      "directoryError": "プロジェクトのフォルダーを選択してください",
+      "busy": "別のエディターで Java 支援が有効です。ここで使用するにはそちらを閉じてください。"
+    },
     "pages": {
       "groups": {
         "agents": "Agent",

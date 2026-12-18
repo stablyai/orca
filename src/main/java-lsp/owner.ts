@@ -25,6 +25,10 @@ export class JavaOwner {
     this.generation++
     this.root = root
     this.pending = 0
+    await this.retire()
+  }
+
+  private async retire(): Promise<void> {
     const previous = this.active
     this.active = undefined
     if (previous) {
@@ -53,7 +57,7 @@ export class JavaOwner {
     } finally {
       if (current === this.active && --this.pending === 0) {
         this.idle = setTimeout(() => {
-          void this.select(this.root)
+          void this.retire()
         }, this.idleMs)
       }
     }
@@ -63,12 +67,15 @@ export class JavaOwner {
     req: Extract<JavaRequest, { file: string }>,
     generation: number
   ): Promise<JavaSession | undefined> {
-    await this.closing
     if (
       generation !== this.generation ||
-      !(await isAuthorizedJavaFile(this.root, req.file)) ||
-      generation !== this.generation
+      (req.method !== 'close' && !(await isAuthorizedJavaFile(this.root, req.file)))
     ) {
+      return undefined
+    }
+    // Idle retirement can start while file authorization is in flight.
+    await this.closing
+    if (generation !== this.generation) {
       return undefined
     }
     if (!this.active) {

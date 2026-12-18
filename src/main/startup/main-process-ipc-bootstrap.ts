@@ -19,7 +19,7 @@ import { subscribeAgentSessionUploadRemoval } from '../native-chat/agent-session
 import { registerJava } from '../java-lsp/ipc'
 
 export function registerMainProcessIpcHandlers(): void {
-  registerJava()
+  state.java.stop = registerJava()
   ipcMain.handle('app:awaitFirstWindowStartupServices', async () => {
     await Promise.all([
       state.firstWindowStartupServicesReady,

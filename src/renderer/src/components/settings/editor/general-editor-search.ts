@@ -1,3 +1,4 @@
+import { getJavaSearchEntry } from './JavaSetting'
 import { getAutoSaveSearchEntry } from './GeneralAutoSaveSetting'
 import { GENERAL_SETTING_ANCHORS, generalSetting } from '../general/general-setting-anchors'
 import { translate } from '@/i18n/i18n'
@@ -52,6 +53,7 @@ export const getGeneralEditorSearchDescriptors = createLocalizedCatalog(() => [
   }),
   ...getVisibleEditorTypographySearchDescriptors(),
   generalSetting(GENERAL_SETTING_ANCHORS.editorKeybindings, getEditorKeybindingsSearchEntry()),
+  generalSetting(GENERAL_SETTING_ANCHORS.java, getJavaSearchEntry()),
   generalSetting(GENERAL_SETTING_ANCHORS.editorWrap, {
     title: translate(
       'auto.components.settings.general.search.e2947b3723',

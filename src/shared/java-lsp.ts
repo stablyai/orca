@@ -11,6 +11,7 @@ export type JavaRequest =
   | { method: 'status' | 'choose' | 'disable' }
   | {
       method: 'sync' | 'close' | 'completion' | 'hover' | 'signature' | 'fixes'
+      buffer: string
       file: string
       text: string
       position: Position
@@ -18,11 +19,13 @@ export type JavaRequest =
     }
 export type JavaResult = {
   root?: string
+  busy?: boolean
   completions?: CompletionItem[]
   hover?: Hover
   signature?: SignatureHelp
   fixes?: { title: string; edits: TextEdit[] }[]
 }
 export type JavaEvent =
-  | { file: string; diagnostics: Diagnostic[]; version?: number }
+  | { file: string; buffer: string; diagnostics: Diagnostic[]; version: number }
+  | { released: string }
   | { refresh: true }

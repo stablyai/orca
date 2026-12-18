@@ -26,7 +26,7 @@ export class JavaSession {
   private readonly ready: Promise<void>
   private readonly docs = new Map<
     string,
-    { text: string; version: number; revision: number; diagnostics: Diagnostic[] }
+    { buffer: string; text: string; version: number; revision: number; diagnostics: Diagnostic[] }
   >()
   private serial = 0
   private stopped = false
@@ -34,7 +34,7 @@ export class JavaSession {
   constructor(
     root: string,
     launch: Awaited<ReturnType<typeof javaLaunch>>,
-    emit: (event: JavaEvent) => void,
+    private readonly emit: (event: JavaEvent) => void,
     ended: () => void
   ) {
     const { executable, args } = launch
@@ -89,8 +89,9 @@ export class JavaSession {
           return
         }
         doc.diagnostics = params.diagnostics
-        emit({
+        this.emit({
           file,
+          buffer: doc.buffer,
           version: doc.revision,
           diagnostics: doc.diagnostics
         })
@@ -153,16 +154,27 @@ export class JavaSession {
     const key = javaPathKey(req.file)
     const textDocument = { uri }
     const old = this.docs.get(key)
+    // JDT LS accepts one live text snapshot per URI. Never overwrite a different model.
+    if (old && old.buffer !== req.buffer) {
+      return { busy: true }
+    }
     if (req.method === 'close') {
       if (old) {
         this.docs.delete(key)
         await this.rpc.sendNotification('textDocument/didClose', { textDocument })
+        this.emit({ released: req.file })
       }
       return {}
     }
     if (!old || old.text !== req.text) {
       const version = ++this.serial
-      this.docs.set(key, { text: req.text, version, revision: req.version, diagnostics: [] })
+      this.docs.set(key, {
+        buffer: req.buffer,
+        text: req.text,
+        version,
+        revision: req.version,
+        diagnostics: []
+      })
       await (!old
         ? this.rpc.sendNotification('textDocument/didOpen', {
             textDocument: { uri, languageId: 'java', version, text: req.text }
@@ -171,8 +183,14 @@ export class JavaSession {
             textDocument: { uri, version },
             contentChanges: [{ text: req.text }]
           }))
-    } else {
+    } else if (old.revision !== req.version) {
       old.revision = req.version
+      this.emit({
+        file: req.file,
+        buffer: old.buffer,
+        version: old.revision,
+        diagnostics: old.diagnostics
+      })
     }
     const params = { textDocument, position: req.position }
     switch (req.method) {

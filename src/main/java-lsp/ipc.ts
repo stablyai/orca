@@ -1,42 +1,67 @@
-import { app, dialog, ipcMain } from 'electron'
-import { readFile, writeFile, realpath } from 'node:fs/promises'
+import { app, dialog, ipcMain, webContents, type WebContents } from 'electron'
+import { realpath } from 'node:fs/promises'
 import { resolve, join } from 'node:path'
 import { isFullTrustRendererSender } from '../ipc/renderer-requests/main-renderer-sender-trust'
 import { sendToAllFullWindows } from '../window/app-window-routing'
 import type { JavaRequest, JavaResult } from '../../shared/java-lsp'
+import { translateMain } from '../i18n/main-i18n'
+import { JavaWorkspace } from './workspace'
 import { JavaOwner } from './owner'
 
-export function registerJava(): void {
-  const config = join(app.getPath('userData'), 'java-workspace.txt')
-  let root = ''
-  const owner = new JavaOwner(root, join(app.getPath('userData'), 'java-index'), (e) =>
-    sendToAllFullWindows('app:java-event', e)
-  )
-  let quitting = false
-  let selection = readFile(config, 'utf8')
-    .then(async (saved) => {
-      if (!quitting) {
-        root = saved
-        await owner.select(root)
+export function registerJava(): () => Promise<void> {
+  const owner = new JavaOwner('', join(app.getPath('userData'), 'java-index'), (event) => {
+    if ('buffer' in event) {
+      const [id, buffer] = event.buffer.split(':')
+      const target = webContents.fromId(Number(id))
+      if (target && isFullTrustRendererSender(target)) {
+        target.send('app:java-event', { ...event, buffer })
       }
-    })
-    .catch((error: unknown) => {
-      if (!(error instanceof Error && 'code' in error && error.code === 'ENOENT')) {
-        console.error('Could not load Java workspace settings', error)
-      }
-    })
-  app.once('before-quit', () => {
-    quitting = true
-    void owner.select('')
+    } else {
+      sendToAllFullWindows('app:java-event', event)
+    }
   })
+  const workspace = new JavaWorkspace(
+    join(app.getPath('userData'), 'java-workspace.txt'),
+    owner,
+    () => sendToAllFullWindows('app:java-event', { refresh: true })
+  )
+  const windows = new WeakMap<WebContents, Map<string, string>>()
+  function track(sender: WebContents): Map<string, string> {
+    const existing = windows.get(sender)
+    if (existing) {
+      return existing
+    }
+    const documents = new Map<string, string>()
+    windows.set(sender, documents)
+    const release = () => {
+      for (const [buffer, file] of documents) {
+        void owner
+          .run({
+            method: 'close',
+            buffer,
+            file,
+            text: '',
+            version: 0,
+            position: { line: 0, character: 0 }
+          })
+          .catch((error: unknown) => console.warn('Could not release Java document', error))
+      }
+      documents.clear()
+    }
+    sender.once('destroyed', release)
+    sender.on('render-process-gone', release)
+    sender.on('did-start-navigation', (event) => {
+      if (event.isMainFrame && !event.isSameDocument) {
+        release()
+      }
+    })
+    return documents
+  }
   ipcMain.handle('app:java', async (event, req: JavaRequest): Promise<JavaResult> => {
     if (!isFullTrustRendererSender(event.sender) || event.senderFrame !== event.sender.mainFrame) {
       throw new Error('Unauthorized Java request')
     }
-    await selection
-    if (quitting) {
-      return {}
-    }
+    const root = await workspace.status()
     if (req.method === 'status') {
       return { root }
     }
@@ -44,33 +69,30 @@ export function registerJava(): void {
       let next = ''
       if (req.method === 'choose') {
         const result = await dialog.showOpenDialog({
-          title: 'Trust Java project',
-          message:
-            'Only choose a trusted Java project. Importing Maven or Gradle can run project code.',
+          title: translateMain('settings.java.pickerTitle', 'Trust Java project'),
+          message: translateMain(
+            'settings.java.pickerWarning',
+            'Only choose a trusted Java project. Importing Maven or Gradle can run project code.'
+          ),
           properties: ['openDirectory']
         })
         if (result.canceled) {
-          return { root }
+          return { root: await workspace.status() }
         }
         next = await realpath(result.filePaths[0])
         if (resolve(next, '..') === next || next === app.getPath('home')) {
-          throw new Error('Choose a project directory')
+          throw new Error(
+            translateMain('settings.java.directoryError', 'Choose a project directory')
+          )
         }
       }
-      const change = selection.then(async () => {
-        await writeFile(config, next, { mode: 0o600 })
-        if (!quitting) {
-          root = next
-          await owner.select(next)
-          sendToAllFullWindows('app:java-event', { refresh: true })
-        }
-      })
-      selection = change.catch(() => undefined)
-      await change
-      return { root }
+      return { root: await workspace.select(next) }
     }
     if (
       !('file' in req) ||
+      typeof req.file !== 'string' ||
+      typeof req.buffer !== 'string' ||
+      !/^[a-f0-9-]{36}$/i.test(req.buffer) ||
       !['sync', 'close', 'completion', 'hover', 'signature', 'fixes'].includes(req.method) ||
       !Number.isSafeInteger(req.version) ||
       !Number.isSafeInteger(req.position?.line) ||
@@ -82,6 +104,17 @@ export function registerJava(): void {
     ) {
       return {}
     }
-    return owner.run(req)
+    const buffer = `${event.sender.id}:${req.buffer}`
+    const documents = track(event.sender)
+    if (req.method === 'close') {
+      if (documents.get(buffer) !== req.file) {
+        return {}
+      }
+      documents.delete(buffer)
+    } else {
+      documents.set(buffer, req.file)
+    }
+    return owner.run({ ...req, buffer })
   })
+  return () => workspace.stop()
 }
