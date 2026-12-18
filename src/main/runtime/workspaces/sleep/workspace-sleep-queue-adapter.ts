@@ -7,7 +7,10 @@ import {
   runWorkspaceLifecycleCommand,
   workspaceLifecycleKey
 } from '../lifecycle/workspace-lifecycle-commands'
-import type { RemoteWorkspaceCall } from './remote-workspace-terminal-sleep'
+import {
+  remoteTerminalLostContact,
+  type RemoteWorkspaceCall
+} from './remote-workspace-terminal-sleep'
 import type { WorkspaceSleepAttempt, WorkspaceSleepQueue } from './workspace-sleep-execution'
 import type { LifecycleCommand } from '../lifecycle/workspace-lifecycle-command'
 import type { WorkspaceSleepPlatform } from './workspace-sleep-platform'
@@ -43,11 +46,6 @@ export function createWorkspaceSleepQueue(
       const key = lifecycleKey(target)
       return key !== null && runtime.workspaceLifecycle?.pausedKeys().includes(key) === true
     },
-    blocksHostGone: (target) => {
-      const key = lifecycleKey(target)
-      const kind = key === null ? undefined : runtime.workspaceLifecycle?.pausedKind(key)
-      return kind === 'delete' || kind === 'close'
-    },
     submit: (target, command: LifecycleCommand<WorkspaceSleepAttempt>) => {
       const host = target.terminalHost
       const selector = `id:${target.worktreeId}`
@@ -61,7 +59,7 @@ export function createWorkspaceSleepQueue(
             try {
               await call('terminal.list', { worktree: selector, limit: 1 }, 15_000)
             } catch (error) {
-              if (!(error instanceof Error && 'code' in error)) {
+              if (remoteTerminalLostContact(error)) {
                 throw error
               }
             }

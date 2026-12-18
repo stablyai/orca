@@ -26,7 +26,7 @@ function deps(overrides: Partial<WorkspaceSleepDeps> = {}): WorkspaceSleepDeps {
 function batch() {
   return {
     chatsSettled: vi.fn(),
-    batchChatsSettled: Promise.resolve()
+    batchCanSuspend: Promise.resolve(true)
   }
 }
 
@@ -221,6 +221,47 @@ describe('sleepWorkspace hostGone', () => {
     expect(result.failure).toBeUndefined()
     expect(result.unverifiable).toBe(true)
     expect(suspendVm).toHaveBeenCalledTimes(1)
+  })
+
+  it('keeps the VM up when legacy verification answers with unusable evidence before losing contact', async () => {
+    vi.useFakeTimers()
+    try {
+      const suspendVm = vi.fn(async () => true)
+      let listed = false
+      const sleeping = sleepWorkspace(
+        deps({
+          suspendVm,
+          callEnvironment: () => async (method) => {
+            if (method === 'terminal.sleep') {
+              throw Object.assign(new Error('Unknown method'), { code: 'method_not_found' })
+            }
+            if (method === 'terminal.stop') {
+              return {}
+            }
+            if (!listed) {
+              listed = true
+              return { terminals: [], totalCount: 1, truncated: true }
+            }
+            throw Object.assign(new Error('Timed out'), { code: 'runtime_timeout' })
+          }
+        }),
+        target(),
+        true,
+        batch(),
+        () => false,
+        undefined,
+        undefined,
+        true
+      )
+      await vi.runAllTimersAsync()
+      expect(await sleeping).toMatchObject({
+        failure: 'terminal_list_invalid_response',
+        unverifiable: false
+      })
+      expect(suspendVm).not.toHaveBeenCalled()
+    } finally {
+      vi.useRealTimers()
+    }
   })
 
   it('with hostGone, keeps the workspace open when suspension is skipped', async () => {

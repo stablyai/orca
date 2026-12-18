@@ -1,4 +1,7 @@
-import type { LifecycleAttempt } from './workspace-lifecycle-command'
+import {
+  WORKSPACE_LIFECYCLE_PAUSED_ERROR,
+  type LifecycleAttempt
+} from './workspace-lifecycle-command'
 import type { WorkspaceLifecycleKind } from '../../../../shared/sidebar-list/feed-facts/workspace-lifecycle-hints'
 
 type Cancellable = {
@@ -90,7 +93,7 @@ export function cancelForcedSleepsBehindFence<T extends QueuedKind & Cancellable
   return cancelQueuedEntries(
     entries,
     (entry) => isQueuedForcedSleep(entry),
-    'workspace_lifecycle_paused'
+    WORKSPACE_LIFECYCLE_PAUSED_ERROR
   )
 }
 

@@ -11,10 +11,11 @@ import {
 import type { RuntimeWorktreeTerminalSleepResult } from '../../../../shared/terminal/runtime/runtime-terminal-contracts'
 import type { EphemeralVmRuntimeRecord } from '../../../../shared/remote-runtime/ephemeral-vm-store/ephemeral-vm-runtimes'
 import type { SleepingAgentSessionRecord } from '../../../../shared/agent-session/lifecycle/agent-session-resume'
-import type {
-  WorkspaceSleepNotice,
-  WorkspaceSleepOutcome,
-  WorkspaceSleepRequest
+import {
+  WorkspaceSleepFailure,
+  type WorkspaceSleepNotice,
+  type WorkspaceSleepOutcome,
+  type WorkspaceSleepRequest
 } from '../../../../shared/workspace/lifecycle/workspace-sleep'
 import { getStructuredAgentSessionHost } from '../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import type { RemoteWorkspaceCall } from './remote-workspace-terminal-sleep'
@@ -96,7 +97,7 @@ export class WorkspaceSleepCoordinator {
     for (const { worktreeId } of request.targets) {
       this.sleepRequests.noteRequested(worktreeId)
     }
-    return sleepWorkspaces(this.deps(), this.queue(), request, admit)
+    return sleepWorkspaces(this.deps(request), this.queue(), request, admit)
   }
 
   /** A phone is answered on acceptance: it ignores the result and chat stops can outlast its request timeout. */
@@ -123,9 +124,8 @@ export class WorkspaceSleepCoordinator {
       return { worktreeId }
     }
     const slept = (await sleeping)[0] ?? { worktreeId }
-    // Ordinary refusals stay on the error envelope; unverifiable returns for Sleep anyway.
-    if (slept.failure !== undefined && slept.unverifiable !== true) {
-      throw new Error(slept.failure)
+    if (slept.failure !== undefined) {
+      throw new WorkspaceSleepFailure({ ...slept, failure: slept.failure })
     }
     return slept
   }
@@ -153,7 +153,7 @@ export class WorkspaceSleepCoordinator {
    *  this wake brings back. */
   wakeVm(worktreeId: string): Promise<EphemeralVmRuntimeRecord | null> {
     const platform = this.runtime.workspaceSleepPlatform
-    if (!platform?.ownsVm(worktreeId)) {
+    if (!platform?.vmId(worktreeId)) {
       return Promise.resolve(null)
     }
     this.noteReopened(worktreeId)
@@ -207,7 +207,7 @@ export class WorkspaceSleepCoordinator {
    *  opened before its turn. */
   suspendVm(worktreeId: string): Promise<boolean> {
     const platform = this.runtime.workspaceSleepPlatform
-    if (!platform?.ownsVm(worktreeId)) {
+    if (!platform?.vmId(worktreeId)) {
       return Promise.resolve(false)
     }
     // A second Suspend VM while one is queued/running would re-suspend a VM already sleeping.
@@ -227,7 +227,8 @@ export class WorkspaceSleepCoordinator {
   private queueVmSuspend(
     platform: WorkspaceSleepPlatform,
     worktreeId: string,
-    wanted: () => boolean
+    wanted: () => boolean,
+    expectedVmId?: string
   ): Promise<boolean> {
     const operation: VmOperation = { kind: 'suspend', suspending: false }
     return this.trackVmOperation(
@@ -238,7 +239,7 @@ export class WorkspaceSleepCoordinator {
           return false
         }
         operation.suspending = true
-        return platform.suspendVm(worktreeId)
+        return platform.suspendVm(worktreeId, expectedVmId)
       })
     )
   }
@@ -274,9 +275,22 @@ export class WorkspaceSleepCoordinator {
     })
   }
 
-  private deps(): WorkspaceSleepDeps {
+  private deps(request: WorkspaceSleepRequest): WorkspaceSleepDeps {
     const { runtime } = this
     const platform = runtime.workspaceSleepPlatform
+    // Force applies to the VM bound when Sleep was requested, even if the lifecycle queue waits.
+    const forcedVmIds =
+      platform && request.hostGone === true
+        ? new Map(
+            request.targets.map(({ worktreeId, terminalHost }) => [
+              worktreeId,
+              platform.vmId(
+                worktreeId,
+                terminalHost.kind === 'environment' ? terminalHost.environmentId : undefined
+              )
+            ])
+          )
+        : null
     return {
       notify: (notice) => runtime.notifyWorkspaceSleep(notice),
       sleepOwnTerminals: (worktreeId) => runtime.sleepTerminalsForWorktree(`id:${worktreeId}`),
@@ -290,7 +304,13 @@ export class WorkspaceSleepCoordinator {
         return host.sleepWorkspace(worktreeId, markAsleep, admit)
       },
       suspendVm: platform
-        ? (worktreeId, wanted) => this.queueVmSuspend(platform, worktreeId, wanted)
+        ? (worktreeId, wanted) => {
+            const expectedVmId = forcedVmIds?.get(worktreeId)
+            if (forcedVmIds && expectedVmId === undefined) {
+              return Promise.resolve(false)
+            }
+            return this.queueVmSuspend(platform, worktreeId, wanted, expectedVmId)
+          }
         : null,
       vmWakeSettled: (worktreeId) =>
         pendingVmWake(this.pendingVmOperations.get(worktreeId) ?? []).catch(() => {}),

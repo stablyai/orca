@@ -15,6 +15,7 @@ import type {
   WorkspaceSleepTarget
 } from '../../../../shared/workspace/lifecycle/workspace-sleep'
 import {
+  remoteTerminalLostContact,
   requestRemoteWorktreeSleep,
   type RemoteWorkspaceCall
 } from './remote-workspace-terminal-sleep'
@@ -57,23 +58,9 @@ export type WorkspaceSleepQueue = {
   ) => Promise<WorkspaceSleepAttempt>
   /** Waits behind a pause: it will not stop its chats while this batch waits to suspend VMs. */
   paused: (target: WorkspaceSleepTarget) => boolean
-  /** hostGone cannot bypass delete/close observation; refuse so batch peers are not stalled. */
-  blocksHostGone: (target: WorkspaceSleepTarget) => boolean
 }
 
 const CHAT_STOP_TIMEOUT_MS = 120_000
-
-// A paired server that answered: a refusal carries its code, the rest name what it observed.
-const ANSWERED_ENVIRONMENT_FAILURES = new Set([
-  'terminal_worktree_sleep_still_live',
-  'terminal_worktree_sleep_invalid_response'
-])
-
-/** Legacy peers that still listed a live PTY after stop polls; that is not lost contact. */
-const LEGACY_LIVE_TERMINAL_FAILURES = new Set(['terminal_worktree_sleep_legacy_still_live'])
-
-/** Coded transport timeouts mean the paired host never answered, not a verified refusal. */
-const ENVIRONMENT_LOST_CONTACT_CODES = new Set(['runtime_timeout'])
 
 function messageOf(error: unknown): string {
   return error instanceof Error ? error.message : String(error)
@@ -83,50 +70,17 @@ function hasCode(error: unknown): boolean {
   return error instanceof Error && 'code' in error
 }
 
-function errorCode(error: unknown): string | undefined {
-  if (!(error instanceof Error) || !('code' in error)) {
-    return undefined
-  }
-  const code = (error as Error & { code?: unknown }).code
-  return typeof code === 'string' ? code : undefined
-}
-
 function executionHostOf(host: WorkspaceSleepHost): ExecutionHostId {
   return host.kind === 'self'
     ? LOCAL_EXECUTION_HOST_ID
     : toRuntimeExecutionHostId(host.environmentId)
 }
 
-function transportLostContact(error: unknown): boolean {
-  if (!(error instanceof Error) || !('data' in error)) {
-    return false
-  }
-  const data = (error as Error & { data?: unknown }).data
-  return (
-    typeof data === 'object' &&
-    data !== null &&
-    'lostContact' in data &&
-    (data as { lostContact?: unknown }).lostContact === true
-  )
-}
-
 /** Only lost contact is unconfirmed; an answer, even a refusal, is a plain failure. */
 function terminalLostContact(host: WorkspaceSleepHost, error: unknown): boolean {
-  const message = messageOf(error)
-  if (LEGACY_LIVE_TERMINAL_FAILURES.has(message)) {
-    return false
-  }
-  if (host.kind === 'self') {
-    return message === 'terminal_liveness_unavailable'
-  }
-  if (transportLostContact(error)) {
-    return true
-  }
-  const code = errorCode(error)
-  if (code !== undefined && ENVIRONMENT_LOST_CONTACT_CODES.has(code)) {
-    return true
-  }
-  return code === undefined && !ANSWERED_ENVIRONMENT_FAILURES.has(message)
+  return host.kind === 'self'
+    ? messageOf(error) === 'terminal_liveness_unavailable'
+    : remoteTerminalLostContact(error)
 }
 
 /** The terminal PTY ids the window binds, proven stopped; throws when the host cannot prove it. */
@@ -228,7 +182,7 @@ export async function sleepWorkspace(
   deps: WorkspaceSleepDeps,
   target: WorkspaceSleepTarget,
   markAsleep: boolean,
-  batch: { chatsSettled: () => void; batchChatsSettled: Promise<unknown> },
+  batch: { chatsSettled: () => void; batchCanSuspend: Promise<boolean> },
   reopened: () => boolean,
   projectMovePauseId?: string,
   admit?: WorkspaceChatStopAdmission,
@@ -269,8 +223,12 @@ export async function sleepWorkspace(
   const proceedDespiteUnverifiable = hostGone && unverifiable && failure !== undefined
   let hostGoneSuspended = false
   // A VM may carry another workspace's host: the whole batch's chats settle before any suspends.
-  if ((!failure || proceedDespiteUnverifiable) && !refused && deps.suspendVm) {
-    await batch.batchChatsSettled
+  if (
+    (!failure || proceedDespiteUnverifiable) &&
+    !refused &&
+    deps.suspendVm &&
+    (await batch.batchCanSuspend)
+  ) {
     try {
       // Reopened mid-sleep, even while the suspend waits its turn: it is the user's again, so
       // its VM keeps running.

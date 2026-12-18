@@ -56,6 +56,13 @@ export type WorkspaceSleepOutcome = {
   unverifiable?: boolean
 }
 
+export class WorkspaceSleepFailure extends Error {
+  constructor(readonly data: WorkspaceSleepOutcome & { failure: string }) {
+    super(data.failure)
+    this.name = 'WorkspaceSleepFailure'
+  }
+}
+
 /** Window notifications for main-owned sleep, regardless of requester. */
 export type WorkspaceSleepNotice =
   | { worktreeId: string; phase: 'started'; projectMovePauseId?: string }

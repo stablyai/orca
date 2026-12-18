@@ -31,11 +31,15 @@ export function desktopWorkspaceSleepPlatform(
         timeoutMs
       )
     },
-    ownsVm: (workspaceId) =>
-      findWorkspaceEphemeralVmRuntime(userDataPath(), workspaceId) !== undefined,
-    suspendVm: async (workspaceId) => {
+    vmId: (workspaceId, environmentId) => {
+      const vm = findWorkspaceEphemeralVmRuntime(userDataPath(), workspaceId)
+      return environmentId === undefined || vm?.runtimeEnvironmentId === environmentId
+        ? vm?.id
+        : undefined
+    },
+    suspendVm: async (workspaceId, expectedVmId) => {
       const { suspendEphemeralVmWorkspace } = await import('../../ephemeral-vm/workspace-suspend')
-      return (await suspendEphemeralVmWorkspace(store, workspaceId)) === true
+      return suspendEphemeralVmWorkspace(store, workspaceId, expectedVmId)
     },
     acceptWake: (workspaceId) => acceptEphemeralVmWorkspaceWake(workspaceId),
     resumeVm: async (workspaceId, request) => {
