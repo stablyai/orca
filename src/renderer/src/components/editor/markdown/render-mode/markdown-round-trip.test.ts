@@ -563,3 +563,25 @@ describe('rich markdown table cell pipes', () => {
     expect(roundTripMarkdown(once)).toBe(once)
   })
 })
+
+describe('rich markdown linked images', () => {
+  it.each([
+    [
+      '[![CI](b.svg)](https://a.b/ci) [![npm](n.svg)](<https://a.b/my pkg> "Say \\"hi\\"")',
+      '[![CI](b.svg)](https://a.b/ci) [![npm](n.svg)](<https://a.b/my pkg> "Say \\"hi\\"")'
+    ],
+    [
+      '[![a](i.png)x](<https://a.b/a b> "Say \\"hi\\"")',
+      '[![a](i.png)](<https://a.b/a b> "Say \\"hi\\"")[x](<https://a.b/a b> "Say \\"hi\\"")'
+    ],
+    ['[![a](i.png)](<1 \\\\©b>)', '[![a](i.png)](<1 \\\\©b>)'],
+    ['[![a](i.png)](<a\u0001b>)', '[![a](i.png)](<a\u0001b>)'],
+    [
+      '[text ![a](i.png)](https://a.b) plain',
+      '[text](https://a.b) [![a](i.png)](https://a.b) plain'
+    ]
+  ])('keeps the target of %j without linking its neighbours', (source, expected) => {
+    expect(roundTripMarkdown(source)).toBe(expected)
+    expect(roundTripMarkdown(expected)).toBe(expected)
+  })
+})
