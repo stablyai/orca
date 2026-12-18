@@ -36,7 +36,8 @@ export function usesModelSpecificAcpEfforts(agent: string): boolean {
     agent === 'dsh' ||
     agent === 'devin' ||
     agent === 'kimi' ||
-    agent === 'copilot'
+    agent === 'copilot' ||
+    agent === 'qoder'
   )
 }
 
