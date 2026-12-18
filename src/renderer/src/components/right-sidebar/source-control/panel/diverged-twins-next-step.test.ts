@@ -38,4 +38,15 @@ describe('resolveDivergedTwinsNextStep', () => {
       })
     ).toBe('pull')
   })
+
+  it('keeps Force Push after Orca rebased under pull.ff=only but drops the Pull step', () => {
+    const ffOnly = { ...twins, pullFastForwardOnly: true }
+    expect(resolveDivergedTwinsNextStep({ ...base, remoteStatus: ffOnly })).toBe('force_push')
+    expect(
+      resolveDivergedTwinsNextStep({
+        ...base,
+        remoteStatus: { ...ffOnly, pushesToUpstream: undefined }
+      })
+    ).toBeUndefined()
+  })
 })

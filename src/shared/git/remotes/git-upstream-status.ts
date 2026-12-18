@@ -36,8 +36,8 @@ export function preserveVerifiedDivergenceFields(
   return {
     ...next,
     behindCommitsArePatchEquivalent: prev.behindCommitsArePatchEquivalent,
-    // pull.ff is config, not tip state; drop the twin verdict rather than carry a stale setting.
-    ...(prev.hasPatchIdCollision && !prev.pullFastForwardOnly ? { hasPatchIdCollision: true } : {}),
+    ...(prev.hasPatchIdCollision ? { hasPatchIdCollision: true } : {}),
+    ...(prev.pullFastForwardOnly ? { pullFastForwardOnly: true } : {}),
     ...(prev.pushesToUpstream ? { pushesToUpstream: true } : {})
   }
 }
@@ -59,7 +59,6 @@ export function hasUpstreamPatchIdCollision(status: GitUpstreamStatus | undefine
     status.ahead > 0 &&
     status.behind > 0 &&
     status.hasPatchIdCollision === true &&
-    status.pullFastForwardOnly !== true &&
     status.behindCommitsArePatchEquivalent !== true
   )
 }

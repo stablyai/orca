@@ -251,8 +251,7 @@ describe('gitPull patch-id collision safety against real git', () => {
     const exact = { divergedProbeMode: 'exact' as const }
     expect(hasUpstreamPatchIdCollision(await getUpstreamStatus(work, undefined, exact))).toBe(true)
     git(work, ['config', 'pull.ff', 'only'])
-    // Pull refuses the twin merge, so the "Pull to merge both" advisory must not show.
-    expect(hasUpstreamPatchIdCollision(await getUpstreamStatus(work, undefined, exact))).toBe(false)
+    expect((await getUpstreamStatus(work, undefined, exact)).pullFastForwardOnly).toBe(true)
 
     const setups = [
       () => {},

@@ -43,7 +43,11 @@ export function resolveDivergedTwinsNextStep(args: {
       ?.action === 'force_push' &&
     // Status can observe a reset before the upstream probe catches up.
     (!args.statusHead || args.statusHead === args.orcaRebase?.headOid)
-  return forcePushResolves ? 'force_push' : 'pull'
+  if (forcePushResolves) {
+    return 'force_push'
+  }
+  // pull.ff=only makes Pull refuse the twin merge, so there is no Pull step to offer.
+  return args.remoteStatus?.pullFastForwardOnly ? undefined : 'pull'
 }
 
 export function useSourceControlPanelModel() {
