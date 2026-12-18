@@ -190,7 +190,7 @@ it('yields shifted-= and layout-rebuilt zoom.in to custom overrides and raw defa
     )
   ).toBe(true)
 
-  // Raw overrides win even when zoom.in itself has an explicit override, and unbinding zoom.in disables it.
+  // Raw overrides win over competing reconstructed actions, while disjoint leaf scopes do not block each other.
   expect(
     resolveWindowShortcutAction(
       { key: ';', code: 'Semicolon', meta: true, shift: true },
@@ -199,6 +199,23 @@ it('yields shifted-= and layout-rebuilt zoom.in to custom overrides and raw defa
       { keyboardLayout: JIS_LAYOUT }
     )
   ).toBeNull()
+  expect(
+    resolveWindowShortcutAction(
+      { key: '-', code: 'Minus', meta: true, shift: true },
+      'darwin',
+      { 'app.forceReload': ['Mod+Shift+Equal'], 'sidebar.right.toggle': ['Mod+Shift+Minus'] },
+      { keyboardLayout: JIS_LAYOUT }
+    )
+  ).toEqual({ type: 'toggleRightSidebar' })
+  expect(
+    keybindingMatchesAction(
+      'fileExplorer.toggleDotfiles',
+      { key: ';', code: 'Period', meta: true, shift: true },
+      'darwin',
+      { 'editor.toggleChangesView': ['Mod+Shift+Semicolon'] },
+      { keyboardLayout: { Period: { unmodified: ';', shifted: '.' } } }
+    )
+  ).toBe(true)
   expect(
     resolveWindowShortcutAction(
       { key: '-', code: 'Minus', meta: true, shift: true },
