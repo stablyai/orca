@@ -11,7 +11,7 @@ vi.mock('../../source-control/sync/worktree-git-owner-target', () => ({
   getWorktreeGitOwnerTarget: () => ({ kind: 'local' })
 }))
 
-const RELATIVE_PATHS = ['dist', 'src']
+const RELATIVE_PATHS = ['dist', 'build', 'src']
 
 function workspace(id: string): Parameters<typeof useFileExplorerIgnoredPaths>[0] {
   return {
