@@ -12,8 +12,10 @@ import {
 import { shareAndroidVideoSource } from '../../../shared/remote-runtime/requests/share-android-video-source'
 import { scrcpyVideoRegistry } from '../../emulator/scrcpy-video-registry'
 
+type DeviceShare = { environment: string | null; stop: AbortController }
+
 export function registerDeviceSharing(ipc: IpcHandleRegistrar) {
-  const shares = new Map<string, { environment: string | null; stop: AbortController }>()
+  const shares = new Map<string, DeviceShare>()
   ipc.handle('emulator:deviceShare', async (event, args) => {
     const owner = BrowserWindow.fromWebContents(event.sender)
     if (!owner || typeof args?.device !== 'string') {
@@ -25,7 +27,10 @@ export function registerDeviceSharing(ipc: IpcHandleRegistrar) {
       return active?.environment ?? null
     }
     if (action === 'stop') {
-      active?.stop.abort()
+      if (active) {
+        active.environment = null
+        active.stop.abort()
+      }
       return null
     }
     if (
@@ -41,7 +46,7 @@ export function registerDeviceSharing(ipc: IpcHandleRegistrar) {
       throw new Error('A share is already starting or running for this device.')
     }
     const stop = new AbortController()
-    const share = { environment: null as string | null, stop }
+    const share: DeviceShare = { environment: null, stop }
     shares.set(device, share)
     const cancel = () => stop.abort()
     const lifetime = abortWhenRendererGone(event.sender)
