@@ -329,7 +329,10 @@ it('publishes a distinct readable revision after a reader consumed the terminal 
       'running'
     )
     const saved = await saving
-    const published = trackMcpAppPublication(fallback.revision!)
+    const published = trackMcpAppPublication(fallback.viewId!)
+    expect((await resolveMcpAppCompletion({ ...app, previewState: 'running' })).previewState).toBe(
+      'running'
+    )
     expect((await resolveMcpAppCompletion(fallback)).previewState).toBe('running')
     published()
     if (!saved) {

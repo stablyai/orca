@@ -4,7 +4,6 @@
 // and the agent's own transcript stay.
 import { canForgetMcpAppCalls } from '../mcp-apps/mcp-app-call-record'
 import { tryLockMcpAppChats } from '../mcp-apps/mcp-app-admission'
-import { forgetMcpAppProofs } from '../mcp-apps/mcp-app-verified-documents'
 import { dropMcpAppModelContext } from '../mcp-apps/mcp-app-model-context'
 import type { AgentSessionRecord } from '../../../shared/agent-session/lifecycle/agent-session-record'
 import { isOrcaSessionId } from '../../../shared/agent-session/identity/orca-session-address'
@@ -307,7 +306,6 @@ export async function deleteOrcaChat(
     // An agent the terminal host still keeps for it (or its kept output) goes with it.
     dropListedProviderRelay(record.sessionId)
     dropMcpAppModelContext(record.sessionId)
-    forgetMcpAppProofs(record.sessionId)
   }
   // Remove Orca-owned per-chat files sequentially in the background to bound filesystem concurrency.
   void (async () => {
