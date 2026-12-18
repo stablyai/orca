@@ -204,7 +204,6 @@ export const AiVaultVirtualRow = memo(function AiVaultVirtualRow({
           worktree: { worktreeId: null, disabled: true },
           newTab: { worktreeId: null, disabled: true }
         }
-
   return (
     <div
       ref={measureElement}
@@ -282,8 +281,8 @@ export const AiVaultVirtualRow = memo(function AiVaultVirtualRow({
               : undefined
           }
           onResumeInWorktree={() => {
-            if (searchResumeAllowed && resumeActions?.worktree.worktreeId) {
-              onResume(row.session, resumeActions.worktree.worktreeId)
+            if (searchResumeAllowed && visibleResumeActions.worktree.worktreeId) {
+              onResume(row.session, visibleResumeActions.worktree.worktreeId)
             }
           }}
           onResumeInNewTab={() => {

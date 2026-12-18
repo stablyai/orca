@@ -1,5 +1,8 @@
 import { agentPaneConversationForEntry } from '@/store/slices/agent-status/conversation/agent-pane-conversation'
-import { resolveStructuredAgentSessionOwner } from '@/runtime/native-chat/session-ownership/structured-agent-session-owner'
+import {
+  resolveStructuredAgentSessionOwner,
+  structuredAgentSessionOwnerForTab
+} from '@/runtime/native-chat/session-ownership/structured-agent-session-owner'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../../../shared/execution-host/execution-host'
 import {
   aiVaultHistoryAgents,
@@ -26,7 +29,7 @@ export function findAllOriginalAiVaultSessionPanes(
 ): AiVaultOriginalPaneTarget[] {
   const panesByLeaf = new Map<string, AiVaultOriginalPaneTarget>()
   const add = (target: AiVaultOriginalPaneTarget | null): void => {
-    if (!target || !tabMatchesSessionHost(state, target, session)) {
+    if (!target || !aiVaultPaneMatchesSessionHost(state, target, session)) {
       return
     }
     const key = `${target.tabId}\0${target.leafId}`
@@ -87,12 +90,18 @@ export function findAllOriginalAiVaultSessionPanes(
   return [...panesByLeaf.values()]
 }
 
-function tabMatchesSessionHost(
+export function aiVaultPaneMatchesSessionHost(
   state: OriginalPaneState,
   target: AiVaultOriginalPaneTarget,
   session: Pick<AiVaultSession, 'executionHostId'>
 ): boolean {
-  const owner = resolveStructuredAgentSessionOwner(state, target.worktreeId)
+  // A twin workspace id names no single host, so the pane's tab stamp outranks the workspace owner.
+  const tab = state.unifiedTabsByWorktree?.[target.worktreeId]?.find(
+    (candidate) => candidate.id === target.tabId
+  )
+  const owner = tab
+    ? structuredAgentSessionOwnerForTab(state, tab)
+    : resolveStructuredAgentSessionOwner(state, target.worktreeId)
   return owner
     ? owner === session.executionHostId
     : session.executionHostId === LOCAL_EXECUTION_HOST_ID
