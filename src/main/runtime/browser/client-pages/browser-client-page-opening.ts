@@ -188,8 +188,8 @@ export async function createBrowserPageOnPairedHost(
   host: BrowserClientPageOpeningHost,
   params: Omit<BrowserClientPageCreateParams, 'placement'> & { worktree?: string },
   browserProfileId: string,
-  /** The server's own browser, used when no paired desktop takes the page. */
-  fallback?: () => Promise<{ browserPageId: string }>,
+  /** Handles a refusal when no paired desktop takes the page. */
+  fallback?: (error: BrowserError) => Promise<{ browserPageId: string }>,
   signal?: AbortSignal,
   /** The caller's own resolve of `params.worktree`, reused instead of resolving again. */
   resolvedWorktree?: Promise<ResolvedWorkspace>
@@ -210,7 +210,7 @@ export async function createBrowserPageOnPairedHost(
     if (fallback && error instanceof BrowserError && error.code === 'browser_host_unavailable') {
       // A caller gone while the desktop was asked must not open, or move every screen to, a page.
       signal?.throwIfAborted()
-      return fallback()
+      return fallback(error)
     }
     throw error
   }

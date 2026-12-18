@@ -18,6 +18,8 @@ import {
 } from '@/store/slices/runtime-status/views/runtime-status-subscriptions'
 import type { GlobalSettings } from '../../../../../../shared/settings/global-settings-types'
 import { translate } from '@/i18n/i18n'
+import { runtimeHostConnectionStateForEntry } from '../../../../../../shared/remote-runtime/host-status/runtime-host-connection-state'
+import { getRuntimeEnvironmentRevision } from '@/runtime/rpc/environment-revisions/runtime-environment-revision'
 
 function getManagedBrowserUnavailableMessage(): string {
   return translate(
@@ -129,6 +131,48 @@ export function getClientCreationActionPolicy(
         false,
         statuses
       )
+}
+
+/** Confirm an apparent desktop-only fallback before creating a page outside the paired runtime. */
+export async function resolveWorkspaceBrowserCreationPolicy(
+  getState: () => AppState,
+  worktreeId: string
+): Promise<ClientCreationActionAvailability> {
+  const state = getState()
+  const availability = getWorkspaceClientCreationActionPolicy(state, worktreeId)['managed-browser']
+  if (availability.state !== 'enabled' || availability.provider !== 'local-client') {
+    return availability
+  }
+  const environmentId = runtimeEnvironmentIdOrLocalUnlessTwin(state, worktreeId)
+  const environment = state.runtimeEnvironments?.find((entry) => entry.id === environmentId)
+  if (!environment || getOrcadSshDeployment(environment)) {
+    return availability
+  }
+  const unreachable = (): ClientCreationActionAvailability => ({
+    state: 'hidden',
+    reason: translate(
+      'auto.components.status.bar.RuntimeHostStatusRow.host_unreachable',
+      'Orca isn’t reachable on this host'
+    )
+  })
+  const entry = runtimeHostStatusEntry(readAppRuntimeStatuses(), environment.id)
+  if (runtimeHostConnectionStateForEntry(entry) === 'disconnected') {
+    return unreachable()
+  }
+  const revision = getRuntimeEnvironmentRevision(environment.id)
+  const refreshed = await state.refreshRuntimeEnvironmentStatus(environment.id, undefined, {
+    force: true
+  })
+  const current = getState()
+  if (
+    !refreshed ||
+    getRuntimeEnvironmentRevision(environment.id) !== revision ||
+    runtimeEnvironmentIdOrLocalUnlessTwin(current, worktreeId) !== environment.id ||
+    !hostStatusOf(readAppRuntimeStatuses(), environment.id)
+  ) {
+    return unreachable()
+  }
+  return getWorkspaceClientCreationActionPolicy(current, worktreeId)['managed-browser']
 }
 
 export function getWorkspaceClientCreationActionPolicy(

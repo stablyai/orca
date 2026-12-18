@@ -141,6 +141,10 @@ export async function createWebRuntimeSessionBrowserTabOnHost(
     if (stagedClosedByUser()) {
       throw new StagedWebRuntimeBrowserTabCancelledError()
     }
+    if (!context.frameDrawn && context.stageForLayoutFrames) {
+      // A server can answer before the resumed layout stream draws this workspace.
+      await waitForLayoutFrame(created.frameSeq, environmentId)
+    }
     if (context.frameDrawn) {
       // Keep the placeholder staged through the initial load so creation owns a close during it.
       if (placement.kind !== 'client' && navigateAfterCreate && args.initialNavigationSignal) {
@@ -259,7 +263,7 @@ export async function createWebRuntimeSessionBrowserTabOnHost(
         if (!closeResult.closed) {
           throw new Error('The paired runtime did not close the unreconciled browser tab.')
         }
-        if (context.frameDrawn) {
+        if (context.stageForLayoutFrames) {
           // The hold ends after the frame without the tab, so the closed placeholder never redraws.
           await waitForLayoutFrame(closeResult.frameSeq, environmentId)
         }

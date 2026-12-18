@@ -48,12 +48,9 @@ export async function createOrcadClientTab(
     }
     return created
   }
-  // Unstreamable engine tabs reach no client: this host's own agents get one only by asking (--headless).
-  const isAgentDefaultCreate = !(
-    params?.placement ||
-    caller?.pairedDeviceId ||
-    caller?.opensPageLink
-  )
+  // Unstreamable engine tabs require --headless from both local and paired CLI callers.
+  const isAgentDefaultCreate =
+    !params?.placement && !caller?.opensPageLink && (!caller?.pairedDeviceId || caller.agent)
   const refuseEngine = hasEngine && !streamableEngine && isAgentDefaultCreate
   const engineOr = (mismatch: string | null): (() => Promise<unknown>) =>
     refuseEngine ? () => Promise.reject(hiddenEngineTabRefusal(host, mismatch)) : createOnEngine
@@ -80,13 +77,17 @@ export async function createOrcadClientTab(
         return createOnEngine()
       }
     }
-    const fallback = engineOr(null)
     return createBrowserPageOnPairedHost(
       host,
       params ?? {},
       orcadBrowserProfileId(params?.profileId),
       hasEngine && (asked || streamableEngine)
-        ? async () => requireCreatedPage(await fallback())
+        ? async (error) => {
+            if (refuseEngine) {
+              throw hiddenEngineTabRefusal(host, null, error)
+            }
+            return requireCreatedPage(await createOnEngine())
+          }
         : undefined,
       caller?.signal,
       workspace

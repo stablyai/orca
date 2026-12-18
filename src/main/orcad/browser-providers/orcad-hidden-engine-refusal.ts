@@ -39,13 +39,20 @@ function noVisibleBrowserRefusal(host: RuntimeBrowserCommandHost): {
 /** Refuse an agent's tab that would land where nobody sees it; `mismatch` says why a desktop can't take it. */
 export function hiddenEngineTabRefusal(
   host: RuntimeBrowserCommandHost,
-  mismatch: string | null
+  mismatch: string | null,
+  hostFailure?: BrowserError
 ): BrowserError {
   if (mismatch) {
     return new BrowserError('invalid_argument', `${mismatch} ${HEADLESS_HINT}`)
   }
   const refusal = noVisibleBrowserRefusal(host)
-  return new BrowserError(refusal.code, `${refusal.message} ${HEADLESS_HINT}`)
+  const message =
+    refusal.code !== DESKTOP_BROWSER_BRIDGE_UNROUTED_CODE &&
+    hostFailure &&
+    hostFailure.message !== BROWSER_HOST_UNAVAILABLE_MESSAGE
+      ? hostFailure.message
+      : refusal.message
+  return new BrowserError(refusal.code, `${message} ${HEADLESS_HINT}`)
 }
 
 /** An engine with no tab here means no visible browser either, so say how to get one back. */

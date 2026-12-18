@@ -15,8 +15,7 @@ export type StagedWebRuntimeBrowserTab = {
   clientHosted: boolean
   /** Its tab-bar entry, once staging drew one. */
   tabId?: string
-  /** Frame-drawn server workspace: the placeholder is named by its page, and held as drawn until
-   *  the create's frame lists it; the release is idempotent. */
+  /** Keeps the placeholder drawn while creation and a layout frame can overlap. */
   releaseDrawn?: () => void
 }
 
@@ -33,8 +32,8 @@ export function stageWebRuntimeBrowserTab(args: {
   activate: boolean
   focusAddressBar?: boolean
   clientHosted?: boolean
-  /** The server's frames draw this workspace (layout owner). */
-  frameDrawn?: boolean
+  /** A layout frame may draw this workspace before the creation settles. */
+  stageForLayoutFrames?: boolean
 }): StagedWebRuntimeBrowserTab | null {
   const state = useAppStore.getState()
   try {
@@ -49,7 +48,7 @@ export function stageWebRuntimeBrowserTab(args: {
       ...(args.profileId !== undefined ? { sessionProfileId: args.profileId } : {}),
       ...(args.targetGroupId ? { targetGroupId: args.targetGroupId } : {}),
       ...(args.focusAddressBar !== undefined ? { focusAddressBar: args.focusAddressBar } : {}),
-      ...(args.frameDrawn ? { namedByPage: true as const } : {})
+      ...(args.stageForLayoutFrames ? { namedByPage: true as const } : {})
     })
     const pageId = useAppStore.getState().browserPagesByWorkspace[workspace.id]?.[0]?.id
     if (!pageId) {
@@ -74,7 +73,7 @@ export function stageWebRuntimeBrowserTab(args: {
       pageId,
       clientHosted: args.clientHosted === true,
       ...(tabId ? { tabId } : {}),
-      ...(args.frameDrawn
+      ...(args.stageForLayoutFrames
         ? {
             releaseDrawn: holdDrawnTabs([
               {

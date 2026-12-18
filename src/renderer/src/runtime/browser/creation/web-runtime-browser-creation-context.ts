@@ -5,6 +5,7 @@ import {
 } from '@/store/slices/runtime-status/views/runtime-status-owner'
 import { subscribeLinkOpenRequests } from '../../../lib/links/link-open-request'
 import { BROWSER_TAB_CREATE_KNOWN_ID_RUNTIME_CAPABILITY } from '../../../../../shared/browser/runtime/browser-runtime-capabilities'
+import { LAYOUT_REMOTE_CLIENT_CAPABILITY } from '../../../../../shared/workspace-layout/published-layout/layout-intents-capability'
 import { assertRuntimeManagedBrowserCreationAvailable } from '../../../lib/workspace/creation/surface-policy/client-creation-action-policy'
 import { createNonSecureContextUuid as createBrowserUuid } from '../../../../../shared/identifiers/non-secure-context-uuid'
 import { useAppStore } from '../../../store/index'
@@ -87,6 +88,7 @@ export type WebRuntimeBrowserCreationContext = {
   expectsClientHosting: boolean
   /** The server's frames draw this workspace: its main writes the tab before the page starts. */
   frameDrawn: boolean
+  stageForLayoutFrames: boolean
   unsubscribeFocusGuard: () => void
   guardedPageId: string
   createdPageId: string | null
@@ -102,8 +104,6 @@ export function createWebRuntimeBrowserCreationContext(
   environmentId: string
 ): WebRuntimeBrowserCreationContext {
   const intentOwner = captureWebSessionIntentOwner(environmentId)
-  const callEnvironment = captureRuntimeEnvironmentCall(environmentId, intentOwner.pairingRevision)
-  const shouldFocusOnCreate = args.focusOnCreate !== false
   const provisionalPageId = createBrowserUuid()
   const hostStatus = runtimeHostStatusEntry(readRuntimeStatuses(), environmentId)?.status
   const advertisedCapabilities = hostStatus?.capabilities ?? []
@@ -118,18 +118,24 @@ export function createWebRuntimeBrowserCreationContext(
     deviceScope: hostStatus?.deviceScope,
     capabilities: advertisedCapabilities
   })
+  const frameDrawn = isFrameDrawnServerWorkspace(environmentId, args.worktreeId)
   return {
     args,
     environmentId,
     intentOwner,
-    callEnvironment,
-    shouldFocusOnCreate,
+    callEnvironment: captureRuntimeEnvironmentCall(environmentId, intentOwner.pairingRevision),
+    shouldFocusOnCreate: args.focusOnCreate !== false,
     shouldSelectWorktree: args.selectWorktree !== false,
     provisionalPageId,
     hostSupportsKnownPageId,
     expectsClientHosting,
-    // Only a layout-owner build draws server workspaces from frames.
-    frameDrawn: isFrameDrawnServerWorkspace(environmentId, args.worktreeId),
+    get frameDrawn() {
+      return frameDrawn || isFrameDrawnServerWorkspace(environmentId, args.worktreeId)
+    },
+    // After a status refresh the server's first frame may arrive during this create.
+    stageForLayoutFrames:
+      frameDrawn ||
+      (hostSupportsKnownPageId && advertisedCapabilities.includes(LAYOUT_REMOTE_CLIENT_CAPABILITY)),
     unsubscribeFocusGuard: (): void => {},
     guardedPageId: provisionalPageId,
     createdPageId: null,
@@ -178,7 +184,7 @@ export function stageWebRuntimeBrowserCreation(context: WebRuntimeBrowserCreatio
       ? { focusAddressBar: args.stagedFocusAddressBar }
       : {}),
     clientHosted: context.expectsClientHosting,
-    frameDrawn: context.frameDrawn
+    stageForLayoutFrames: context.stageForLayoutFrames
   })
   context.releaseDrawn = context.staged?.releaseDrawn
   // Arm focus guard against staged state before awaiting; sampling later mistakes intervening navigation for the baseline and steals focus.

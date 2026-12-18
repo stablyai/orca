@@ -3,7 +3,7 @@ import { createNonSecureContextUuid as createBrowserUuid } from '../../../../../
 import { translate } from '@/i18n/i18n'
 import {
   assertManagedBrowserMaterializationAllowed,
-  getClientCreationActionPolicy
+  resolveWorkspaceBrowserCreationPolicy
 } from '@/lib/workspace/creation/surface-policy/client-creation-action-policy'
 import {
   assertBrowserPageIdUnused,
@@ -175,16 +175,14 @@ export function createBrowserTabActions(
     },
 
     openNewBrowserTabInActiveWorkspace: async (groupId, splitDirection) => {
-      const state = get()
       // Why: the invoking group owns its workspace; global selection may already point elsewhere.
-      const target = resolveCreationTarget(state, groupId)
+      const target = resolveCreationTarget(get(), groupId)
       const worktreeId = target.worktreeId
       if (!worktreeId) {
         return
       }
-      const browserAvailability = getClientCreationActionPolicy(state, worktreeId)[
-        'managed-browser'
-      ]
+      const browserAvailability = await resolveWorkspaceBrowserCreationPolicy(get, worktreeId)
+      const state = get()
       if (browserAvailability.state !== 'enabled') {
         throw new Error(browserAvailability.reason)
       }
@@ -233,14 +231,12 @@ export function createBrowserTabActions(
     },
 
     openBrowserProfileTabInActiveWorkspace: async (url, profileId) => {
-      const state = get()
-      const worktreeId = state.activeWorktreeId
+      const worktreeId = get().activeWorktreeId
       if (!worktreeId) {
         return false
       }
-      const browserAvailability = getClientCreationActionPolicy(state, worktreeId)[
-        'managed-browser'
-      ]
+      const browserAvailability = await resolveWorkspaceBrowserCreationPolicy(get, worktreeId)
+      const state = get()
       if (browserAvailability.state !== 'enabled') {
         return false
       }

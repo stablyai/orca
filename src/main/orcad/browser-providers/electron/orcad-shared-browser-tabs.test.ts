@@ -143,6 +143,31 @@ describe('orcad shared-workspace and isolated-profile agent browser tab placemen
       })
     ).rejects.toThrow(/rerun.*--headless/i)
 
+    await expect(
+      runtime.browserTabCreate(
+        { url: 'http://127.0.0.1:3000/', worktree: WORKSPACE.id },
+        { pairedDeviceId: 'paired-cli', agent: true }
+      )
+    ).rejects.toMatchObject({ code: 'browser_host_unavailable' })
+
+    const requests = getBrowserHostRequestRegistry(runtime)
+    const stopDeclining = requests.register({
+      pairedDeviceId: 'declining-desktop',
+      emit: (event) => {
+        requests.settle({ pairedDeviceId: 'declining-desktop' }, { requestId: event.requestId })
+      }
+    })
+    await expect(
+      runtime.browserTabCreate(
+        { url: 'http://127.0.0.1:3000/', worktree: WORKSPACE.id },
+        { pairedDeviceId: 'paired-cli', agent: true }
+      )
+    ).rejects.toMatchObject({
+      code: 'browser_host_unavailable',
+      message: expect.stringContaining('--headless')
+    })
+    stopDeclining()
+
     // Upgrade sidecar capability to include local-stream: now orcad advertises screencast and opens tabs on sidecar.
     processHandle['sidecarCapabilities'] = [
       'browser.headless.v1',
@@ -152,7 +177,6 @@ describe('orcad shared-workspace and isolated-profile agent browser tab placemen
     expect(runtime.getStatus().capabilities).toContain(BROWSER_SCREENCAST_RUNTIME_CAPABILITY)
 
     // Attach 1 owner desktop volunteer AND 1 online teammate lease.
-    const requests = getBrowserHostRequestRegistry(runtime)
     const askedRequestIds: string[] = []
     const unregisterVolunteer = requests.register({
       pairedDeviceId: 'owner-device-1',
