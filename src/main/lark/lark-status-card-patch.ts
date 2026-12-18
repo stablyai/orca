@@ -1,13 +1,9 @@
 // In-place Card JSON 2.0 patching, activity-patch serialization, and recall fallback for status cards.
-import type { AgentTurnOutcome } from '../../shared/agent-status/lifecycle/agent-turn-outcome'
-import { deliverLarkAnswer, type ActiveLarkTurnUi } from './lark-bridge-delivery'
-import { buildSettledStatusCard, type LarkCard2 } from './lark-cards'
-import { doneLarkTurnStepFields } from './lark-turn-progress'
+import type { LarkCard2 } from './lark-cards'
 import { isLarkTransientError } from './lark-http-transport'
 import type { LarkRestClient } from './lark-rest-client'
 import { pairKey, type LarkPendingStatusCard } from './lark-state-codec'
 import type { LarkStateStore } from './lark-state-store'
-import { recordLarkSentReply } from './lark-topic-history'
 
 // Coordinate DELETE and final PATCH ownership per card across concurrent inbound, activity, and drain paths.
 const recallsInFlight = new WeakMap<LarkStateStore, Set<string>>()
@@ -254,67 +250,4 @@ export async function deletePendingStatusCard(
     inFlight.delete(key)
   }
   stateStore.removePendingStatusCard(appId, messageId)
-}
-
-/** Settles a turn-ended status card: outbox turns drain/sweep, direct turns patch in place or recall. */
-export async function settleTurnEndStatusCard(params: {
-  client: LarkRestClient
-  stateStore: LarkStateStore
-  turn: ActiveLarkTurnUi
-  stateOnly: boolean
-  stopReason?: AgentTurnOutcome | null
-  markdown: string | undefined
-  nowMs: number
-  replyInThreadDisabled: Set<string>
-  drainOutbox?: () => void
-}): Promise<void> {
-  const { client, stateStore, turn, markdown, replyInThreadDisabled } = params
-  if (params.stateOnly) {
-    if (turn.statusMessageId) {
-      if (params.drainOutbox) {
-        params.drainOutbox()
-      } else {
-        const cardId = turn.statusMessageId
-        turn.statusMessageId = undefined
-        await deletePendingStatusCard(client, stateStore, turn.appId, cardId)
-      }
-    }
-    return
-  }
-  const cardId = turn.statusMessageId
-  turn.statusMessageId = undefined
-  const stopped = params.stopReason === 'cancellation'
-  if (!markdown && !stopped) {
-    if (cardId) {
-      await deletePendingStatusCard(client, stateStore, turn.appId, cardId)
-    }
-    return
-  }
-  const tookMs = Math.max(0, params.nowMs - turn.startedAt)
-  const { steps, stepCount, stepCountCapped } = doneLarkTurnStepFields(turn)
-  const kind = stopped
-    ? 'stopped'
-    : params.stopReason === 'failure' || params.stopReason === 'interruption'
-      ? 'failed'
-      : 'done'
-  const foldedCard = buildSettledStatusCard({
-    kind,
-    steps,
-    totalSteps: stepCount,
-    totalStepsCapped: stepCountCapped,
-    tookMs,
-    ...(stopped ? { footerText: `Stopped on Orca. · ${turn.botName}` } : {})
-  })
-  const folded = cardId
-    ? await updateOrRecallStatusCard(client, stateStore, turn.appId, cardId, foldedCard)
-    : false
-  if (stopped || !markdown) {
-    return
-  }
-  const tookSec = Math.max(1, Math.round(tookMs / 1_000))
-  const footerText =
-    folded || kind === 'failed' ? turn.botName : `${turn.botName} · Took ${tookSec}s`
-  await deliverLarkAnswer(client, turn, markdown, footerText, { replyInThreadDisabled })
-    .then((sentId) => recordLarkSentReply(sentId, markdown))
-    .catch((error: unknown) => console.warn('[lark-bridge] direct turn-end delivery failed', error))
 }

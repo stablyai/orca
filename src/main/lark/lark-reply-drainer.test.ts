@@ -1,11 +1,14 @@
 import { describe, expect, it, vi } from 'vitest'
 import type { JournalConnectorReplyRow } from '../../shared/agent-session/journal/journal-connector-reply'
+import { connectorReplyTurnOutcome } from '../../shared/agent-session/journal/journal-connector-reply-turn'
+import type { AgentTurnOutcome } from '../../shared/agent-status/lifecycle/agent-turn-outcome'
 import type { ConnectorReplyJournal } from '../connector-cloud/connector-reply-outbox'
 import { FakeLarkServer } from './__tests__/fake-lark-server'
 import { larkReplyAccount } from './lark-message-text'
 import { LarkReplyDrainer, type LarkReplyDrainerDeps } from './lark-reply-drainer'
 import { LarkRestClient } from './lark-rest-client'
 import { LarkStateStore } from './lark-state-store'
+import { acquireStatusCardUpdate, deletePendingStatusCard } from './lark-status-card-patch'
 
 const APP = 'cli_a1b2c3d4e5f60001'
 const OTHER_APP = 'cli_a1b2c3d4e5f60002'
@@ -558,87 +561,189 @@ describe('LarkReplyDrainer', () => {
     }
   })
 
-  it('folds direct turn-end status cards by outcome and posts nothing new on cancellation', async () => {
-    const patched: { messageId: string; card: unknown }[] = []
-    const sentCards: unknown[] = []
-    const client = new LarkRestClient({ appId: APP, appSecret: 'sec_test_1', region: 'lark' })
-    vi.spyOn(client, 'patchCardMessage').mockImplementation(async (messageId, card) => {
-      patched.push({ messageId, card })
-    })
-    vi.spyOn(client, 'sendMessage').mockImplementation(async (input) => {
-      sentCards.push(input.content)
-      return { messageId: `om_ans_${sentCards.length}` }
-    })
-    const store = new LarkStateStore(':memory:')
-    const drainer = new LarkReplyDrainer({
-      stateStore: store,
-      getClient: () => client,
-      listConnectedAppIds: () => [APP],
-      getBotNameForApp: () => 'Scout',
-      replyInThreadDisabled: new Set(),
-      recallStatusCard: async () => {}
-    })
-    const externalId = `${APP}:oc_dm_direct`
-    const runDirect = async (
-      cardId: string | undefined,
-      stopReason: 'failure' | 'success' | 'cancellation',
-      prose: string
-    ) => {
-      if (cardId) {
+  it.each([
+    ['success', 'Done · 7s', 'Final answer text.', false],
+    [
+      'failure',
+      'Failed after 7s',
+      'The agent on Orca stopped before it answered. Send again to retry.',
+      false
+    ],
+    [
+      'interruption',
+      'Failed after 7s',
+      'The agent on Orca stopped before it answered. Send again to retry.',
+      false
+    ],
+    [
+      'superseded',
+      'Failed after 7s',
+      'The agent on Orca stopped before it answered. Send again to retry.',
+      false
+    ],
+    [
+      'unconfirmed',
+      'Failed after 7s',
+      'The agent on Orca stopped before it answered. Send again to retry.',
+      false
+    ],
+    ['cancellation', 'Stopped after 7s', 'Stopped on Orca. · Scout', false],
+    [null, 'Done · 7s', 'Final answer text.', false],
+    ['cancellation', 'Stopped after 7s', 'Stopped on Orca. · Scout', true],
+    [
+      'superseded',
+      'Failed after 7s',
+      'The agent on Orca stopped before it answered. Send again to retry.',
+      true
+    ]
+  ] as const)(
+    'produces identical card outcomes on journalled and direct paths for stopReason=%s (patchFails=%s)',
+    async (stopReason: AgentTurnOutcome | null, expectedFold, expectedText, patchFails) => {
+      vi.spyOn(console, 'warn').mockImplementation(() => undefined)
+      const externalId = `${APP}:oc_dm_parity`
+      const startedAt = 1_700_000_000_000
+      const nowMs = 1_700_000_007_000
+      const prose =
+        stopReason === 'success' || stopReason === null
+          ? 'Final answer text.'
+          : 'Partial leaked text.'
+
+      const runPath = async (mode: 'journal' | 'direct') => {
+        const patched: unknown[] = []
+        const sent: unknown[] = []
+        const deleted: string[] = []
+        const client = new LarkRestClient({ appId: APP, appSecret: 'sec_test_1', region: 'lark' })
+        vi.spyOn(client, 'patchCardMessage').mockImplementation(async (_id, card) => {
+          if (patchFails) {
+            throw new Error('patch failed')
+          }
+          patched.push(card)
+        })
+        vi.spyOn(client, 'sendMessage').mockImplementation(async (input) => {
+          sent.push(input.content)
+          return { messageId: `om_out_${sent.length}` }
+        })
+        vi.spyOn(client, 'deleteMessage').mockImplementation(async (id) => {
+          deleted.push(id)
+        })
+        const store = new LarkStateStore(':memory:')
+        const cardId = 'om_status_1'
         store.upsertPendingStatusCard({
           appId: APP,
           externalId,
           messageId: cardId,
-          deliveryIds: [`d_${cardId}`],
-          createdAt: 1_700_000_000_000
+          deliveryIds: ['d_1'],
+          createdAt: startedAt
         })
+        const resolved = connectorReplyTurnOutcome({
+          outcome: stopReason ?? 'success',
+          prose,
+          bot: true
+        })
+        const rows: JournalConnectorReplyRow[] =
+          mode === 'journal'
+            ? [
+                {
+                  account: larkReplyAccount(APP),
+                  deliveryId: 'd_1',
+                  conversation: { source: 'lark', externalId },
+                  sessionId: 's1',
+                  epoch: 'e1',
+                  messageId: 'm1',
+                  queued: false,
+                  fill: {
+                    outcome: resolved.outcome,
+                    answerDeliveryId: 'd_1',
+                    ...(resolved.prose ? { prose: resolved.prose } : {}),
+                    ...(resolved.outcome === 'answered' ? { tookMs: nowMs - startedAt } : {}),
+                    filledAt: nowMs
+                  }
+                }
+              ]
+            : []
+        const journal: ConnectorReplyJournal = {
+          read: async () => rows,
+          readOwed: async () => rows,
+          fillOutcomes: async () => true,
+          sent: async () => {
+            rows.length = 0
+          }
+        }
+        const drainer = new LarkReplyDrainer({
+          stateStore: store,
+          getClient: () => client,
+          listConnectedAppIds: () => [APP],
+          getBotNameForApp: () => 'Scout',
+          replyJournal: () => (mode === 'journal' ? journal : null),
+          replyInThreadDisabled: new Set(),
+          claimStatusCard: async () => ({
+            messageId: cardId,
+            alreadyPatched: false,
+            createdAt: startedAt,
+            release: acquireStatusCardUpdate(store, APP, cardId)
+          }),
+          recallStatusCard: async (c) => {
+            await deletePendingStatusCard(c, store, APP, cardId)
+          }
+        })
+        try {
+          await (mode === 'journal'
+            ? drainer.drain(APP)
+            : drainer.handleTurnEnded(
+                APP,
+                {
+                  kind: 'turn-ended',
+                  conversation: { source: 'lark', externalId },
+                  worktreeId: 'ws-1',
+                  paneKey: 'pane:1',
+                  turnId: 1,
+                  stopReason,
+                  origin: 'delivery',
+                  lastAssistantMessage: prose,
+                  at: nowMs
+                },
+                {
+                  appId: APP,
+                  botName: 'Scout',
+                  chatId: 'oc_dm_parity',
+                  isGroup: false,
+                  deliveryIds: ['d_1'],
+                  statusMessageId: cardId,
+                  lastPatchedAt: startedAt,
+                  startedAt
+                },
+                nowMs
+              ))
+          return { patched, sent, deleted }
+        } finally {
+          drainer.stop()
+          store.close()
+        }
       }
-      await drainer.handleTurnEnded(
-        APP,
-        {
-          kind: 'turn-ended',
-          conversation: { source: 'lark', externalId },
-          worktreeId: 'ws-1',
-          paneKey: 'pane:1',
-          turnId: 1,
-          stopReason,
-          origin: 'delivery',
-          lastAssistantMessage: prose,
-          at: 1_700_000_007_000
-        },
-        cardId
-          ? {
-              appId: APP,
-              botName: 'Scout',
-              chatId: 'oc_dm_direct',
-              isGroup: false,
-              deliveryIds: [`d_${cardId}`],
-              statusMessageId: cardId,
-              lastPatchedAt: 1_700_000_000_000,
-              startedAt: 1_700_000_000_000
-            }
-          : undefined,
-        1_700_000_007_000
-      )
-    }
-    try {
-      await runDirect('om_card_fail', 'failure', 'Partial output before error.')
-      await runDirect('om_card_ok', 'success', 'Finished cleanly.')
-      await runDirect('om_card_stop', 'cancellation', 'Partial output before stop.')
-      await runDirect(undefined, 'cancellation', 'Partial output without card.')
 
-      expect(patched).toHaveLength(3)
-      expect(JSON.stringify(patched[0])).toContain('Failed after 7s')
-      expect(JSON.stringify(patched[0])).not.toContain('Done · 7s')
-      expect(JSON.stringify(patched[1])).toContain('Done · 7s')
-      expect(JSON.stringify(patched[2])).toContain('Stopped after 7s')
-      expect(JSON.stringify(patched[2])).toContain('Stopped on Orca. · Scout')
-      expect(sentCards).toHaveLength(2)
-      expect(JSON.stringify(sentCards[0])).toContain('Partial output before error.')
-      expect(JSON.stringify(sentCards[1])).toContain('Finished cleanly.')
-    } finally {
-      drainer.stop()
-      store.close()
+      const journalled = await runPath('journal')
+      const direct = await runPath('direct')
+      expect(direct).toEqual(journalled)
+
+      if (patchFails) {
+        expect(direct.patched).toEqual([])
+        expect(direct.deleted).toEqual(['om_status_1'])
+        expect(direct.sent).toHaveLength(1)
+        expect(JSON.stringify(direct.sent[0])).toContain(expectedText)
+        expect(JSON.stringify(direct.sent[0])).not.toContain('Partial leaked text.')
+      } else {
+        expect(direct.deleted).toEqual([])
+        expect(direct.patched).toHaveLength(1)
+        expect(JSON.stringify(direct.patched[0])).toContain(expectedFold)
+        if (stopReason === 'cancellation') {
+          expect(direct.sent).toEqual([])
+          expect(JSON.stringify(direct.patched[0])).toContain(expectedText)
+        } else {
+          expect(direct.sent).toHaveLength(1)
+          expect(JSON.stringify(direct.sent[0])).toContain(expectedText)
+          expect(JSON.stringify(direct.sent[0])).not.toContain('Partial leaked text.')
+        }
+      }
     }
-  })
+  )
 })

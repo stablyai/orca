@@ -3,13 +3,24 @@ import type { ConnectorAckReactions } from '../external-conversations/connector-
 import type { ConversationEvent } from '../external-conversations/external-conversation-events'
 import type { ExternalConversationHost } from '../external-conversations/external-conversation-host'
 import type { ExternalConversationSeam } from '../external-conversations/external-conversation-seam'
-import { deliverLarkAnswer, deliverLarkCard, type LarkDeliveryTarget } from './lark-bridge-delivery'
+import {
+  deliverLarkAnswer,
+  deliverLarkCard,
+  resolveLarkDeliveryTarget,
+  type ActiveLarkTurnUi,
+  type LarkDeliveryTarget
+} from './lark-bridge-delivery'
 import { buildNoteCard, buildSettledStatusCard, type LarkCard2 } from './lark-cards'
 import { larkConversationExternalId, parseLarkConversationExternalId } from './lark-message-text'
 import type { LarkReplyDrainer } from './lark-reply-drainer'
 import type { LarkRestClient } from './lark-rest-client'
+import { isLarkSendPermissionError, type LarkSendOutcome } from './lark-send-permission'
 import type { LarkStateStore } from './lark-state-store'
-import { updateOrRecallStatusCard } from './lark-status-card-patch'
+import {
+  acquireStatusCardUpdate,
+  deletePendingStatusCard,
+  updateOrRecallStatusCard
+} from './lark-status-card-patch'
 import {
   toActiveLarkTurnUi,
   type ClaimedLarkStatusCard,
@@ -17,6 +28,8 @@ import {
 } from './lark-status-cards'
 import { recordLarkSentReply } from './lark-topic-history'
 import {
+  buildDirectLarkTurnReply,
+  doneLarkTurnStepFields,
   resolveLarkAnswerFooter,
   resolveLarkSettledStatusKind,
   resolveLarkSettledTurnFields
@@ -26,7 +39,7 @@ export function buildLarkStatusCardUpdater(
   client: LarkRestClient,
   stateStore: LarkStateStore,
   appId: string,
-  answerDeliveryId: string,
+  answerDeliveryId: string | undefined,
   claimed: ClaimedLarkStatusCard | undefined,
   folded = false
 ): ((card: LarkCard2) => Promise<boolean>) | undefined {
@@ -41,7 +54,7 @@ export function buildLarkStatusCardUpdater(
       }
     : (card: LarkCard2) =>
         updateOrRecallStatusCard(client, stateStore, appId, claimed.messageId, card, {
-          answerDeliveryId,
+          ...(answerDeliveryId ? { answerDeliveryId } : {}),
           ...(folded ? { folded: true } : {}),
           releaseClaim: claimed.release
         })
@@ -57,13 +70,15 @@ export async function deliverLarkTurnReply(params: {
   markdown: string
   replyInThreadDisabled: Set<string>
   claimed?: ClaimedLarkStatusCard
+  persistPatch?: boolean
 }): Promise<void> {
   const { client, stateStore, appId, target, fill, markdown, replyInThreadDisabled, claimed } =
     params
   const { outcome, answerDeliveryId } = fill
+  const patchId = params.persistPatch === false ? undefined : answerDeliveryId
   const replyOpts = { replyInThreadDisabled, uuid: answerDeliveryId }
   const updater = (folded = false) =>
-    buildLarkStatusCardUpdater(client, stateStore, appId, answerDeliveryId, claimed, folded)
+    buildLarkStatusCardUpdater(client, stateStore, appId, patchId, claimed, folded)
   if (outcome === 'cancelled' || outcome === 'withdrawn') {
     const stoppedCard = buildSettledStatusCard({
       kind: 'stopped',
@@ -102,6 +117,85 @@ export async function deliverLarkTurnReply(params: {
     ...legacyInPlace
   })
   recordLarkSentReply(sentId, markdown)
+}
+
+/** Handles a direct (non-stateOnly) turn-ended event through the same outcome/delivery path as the outbox. */
+export async function deliverDirectLarkTurnEnd(params: {
+  client: LarkRestClient
+  stateStore: LarkStateStore
+  getBotNameForApp: (appId: string) => string
+  replyInThreadDisabled: Set<string>
+  appId: string
+  event: Extract<ConversationEvent, { kind: 'turn-ended' }>
+  ended: ActiveLarkTurnUi | undefined
+  nowMs: number
+  onSendOutcome?: (appId: string, outcome: LarkSendOutcome) => void
+  clearAckReactions?: (appId: string, messageIds: readonly string[]) => Promise<void>
+  drainOutbox?: () => Promise<void>
+}): Promise<void> {
+  const { client, stateStore, appId, event, ended, nowMs, replyInThreadDisabled } = params
+  const target =
+    ended ??
+    resolveLarkDeliveryTarget(
+      stateStore,
+      params.getBotNameForApp,
+      appId,
+      event.conversation.externalId
+    )
+  const direct = target
+    ? buildDirectLarkTurnReply(event, target.botName, ended?.startedAt, nowMs)
+    : null
+  const cardId = ended?.statusMessageId
+  if (ended) {
+    ended.statusMessageId = undefined
+  }
+  if (!target || !direct || direct.markdown === null) {
+    if (cardId && ended) {
+      await deletePendingStatusCard(client, stateStore, ended.appId, cardId)
+    }
+    if (ended) {
+      void params.clearAckReactions?.(appId, ended.deliveryIds)?.catch(() => undefined)
+    } else if (!direct && params.drainOutbox) {
+      await params.drainOutbox()
+    }
+    return
+  }
+  const claimed: ClaimedLarkStatusCard | undefined =
+    cardId && ended
+      ? {
+          messageId: cardId,
+          alreadyPatched: false,
+          createdAt: ended.startedAt,
+          ...doneLarkTurnStepFields(ended),
+          release: acquireStatusCardUpdate(stateStore, ended.appId, cardId)
+        }
+      : undefined
+  try {
+    await deliverLarkTurnReply({
+      client,
+      stateStore,
+      appId,
+      target,
+      fill: direct.fill,
+      markdown: direct.markdown,
+      replyInThreadDisabled,
+      claimed,
+      persistPatch: false
+    })
+    if (!ended) {
+      params.onSendOutcome?.(appId, 'sent')
+    }
+  } catch (err: unknown) {
+    if (!ended && isLarkSendPermissionError(err)) {
+      params.onSendOutcome?.(appId, 'missing_permission')
+    }
+    console.warn('[lark-bridge] direct turn-end delivery failed', err)
+  } finally {
+    claimed?.release()
+    if (ended) {
+      void params.clearAckReactions?.(appId, ended.deliveryIds)?.catch(() => undefined)
+    }
+  }
 }
 
 export async function cancelLarkConversation(

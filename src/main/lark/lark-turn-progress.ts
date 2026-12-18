@@ -1,5 +1,13 @@
 // Live turn-activity step tracking, bounded hash deduplication, and answer work-summary resolution.
+import type { JournalConnectorReplyOutcome } from '../../shared/agent-session/journal/journal-connector-reply'
+import { connectorReplyTurnOutcome } from '../../shared/agent-session/journal/journal-connector-reply-turn'
+import type { ConnectorFailure } from '../../shared/connectors/connector-cloud-contract'
 import type { ConnectorTurnActivityStep } from '../../shared/connectors/connector-turn-activity-contract'
+import type { ConversationEvent } from '../external-conversations/external-conversation-events'
+import {
+  localReplyText,
+  localTurnReplyDeliveryId
+} from '../external-conversations/local-connector-replies'
 import {
   LARK_MAX_EXACT_STEP_COUNT,
   LARK_STEP_TITLE_MAX_CHARS,
@@ -206,4 +214,48 @@ export function resolveLarkAnswerFooter(
   return !hasFoldedStatusCard && fill.outcome === 'answered' && fill.tookMs !== undefined
     ? `${botName} · Took ${Math.max(1, Math.round(fill.tookMs / 1_000))}s`
     : botName
+}
+
+/** Maps a direct (no-journal) turn-ended event through the same outcome/copy helpers as the outbox path. */
+export function buildDirectLarkTurnReply(
+  event: Extract<ConversationEvent, { kind: 'turn-ended' }>,
+  botName: string,
+  startedAt?: number,
+  nowMs = event.at
+): {
+  fill: {
+    outcome: JournalConnectorReplyOutcome
+    answerDeliveryId: string
+    prose?: string
+    failure?: ConnectorFailure
+    tookMs?: number
+    filledAt: number
+  }
+  markdown: string | null
+} | null {
+  if (event.stateOnly || event.origin !== 'delivery') {
+    return null
+  }
+  const resolved = connectorReplyTurnOutcome({
+    outcome: event.stopReason ?? 'success',
+    prose: event.lastAssistantMessage?.trim() ?? '',
+    bot: true
+  })
+  const tookMs = startedAt !== undefined ? Math.max(0, nowMs - startedAt) : undefined
+  const fill = {
+    outcome: resolved.outcome,
+    answerDeliveryId: localTurnReplyDeliveryId(
+      event.conversation.externalId,
+      event.turnId,
+      event.at,
+      resolved.prose ?? resolved.outcome
+    ),
+    ...(resolved.prose ? { prose: resolved.prose } : {}),
+    ...(event.failure && (resolved.outcome === 'failed' || resolved.outcome === 'interrupted')
+      ? { failure: event.failure }
+      : {}),
+    ...(resolved.outcome === 'answered' && tookMs !== undefined ? { tookMs } : {}),
+    filledAt: nowMs
+  }
+  return { fill, markdown: localReplyText(fill, botName) }
 }
