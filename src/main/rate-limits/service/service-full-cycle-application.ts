@@ -65,7 +65,6 @@ export abstract class RateLimitServiceFullCycleApplication extends RateLimitServ
     const {
       claudeTarget,
       claudeGeneration,
-      claudeProvenance,
       codexTarget,
       previousState,
       codexFetchGated,
@@ -112,8 +111,6 @@ export abstract class RateLimitServiceFullCycleApplication extends RateLimitServ
       deepseekTask.restoreIfAborted()
       return
     }
-    this.discardFormerClaudeDistro()
-    const latestClaudeProvenance = latestClaudeAuthPreparation?.provenance ?? 'system'
     // Skips have no provenance and must not reattribute in-flight usage to System Default (#STA-4422).
     const shouldApplyCodex =
       latestCodexHome !== null &&
@@ -127,9 +124,7 @@ export abstract class RateLimitServiceFullCycleApplication extends RateLimitServ
     const shouldApplyClaude =
       !prepared.claudeFetchGated &&
       isCurrent('claude') &&
-      claudeGeneration === this.claudeFetchGeneration &&
-      claudeProvenance === latestClaudeProvenance &&
-      this.isSameClaudeTarget(claudeTarget, this.claudeFetchTarget)
+      this.settleClaudeFetch(prepared, latestClaudeAuthPreparation, claude)
     const shouldApplyOpencode =
       !prepared.opencodeSkipped &&
       isCurrent('opencode-go') &&
@@ -140,15 +135,6 @@ export abstract class RateLimitServiceFullCycleApplication extends RateLimitServ
       isCurrent('minimax') &&
       prepared.miniMaxGeneration === this.minimaxFetchGeneration
 
-    if (shouldApplyClaude) {
-      this.trackWatchedProviderSettlement('claude', claude)
-      this.rememberUsageReadingAccount(
-        'claude',
-        claudeTarget,
-        prepared.claudeAuthPreparation?.configDir,
-        claudeProvenance
-      )
-    }
     if (shouldApplyCodex) {
       this.trackWatchedProviderSettlement('codex', codex)
       this.rememberUsageReadingAccount(

@@ -1,6 +1,9 @@
 import { isSameUsageSlot } from '../../../shared/agent-usage/rate-limits/account-usage-observations'
 import { usageSignedOutAt } from '../../../shared/agent-usage/rate-limits/usage-sign-out'
 import { RateLimitServiceClaudeAuth } from './service-claude-auth'
+import { matchesClaudeTarget, sameClaudeTarget } from './claude-usage-target'
+import type { FetchAllCyclePrepared } from './full-cycle-prepared'
+import type { ClaudeRuntimeAuthPreparation } from '../../claude-accounts/runtime-auth/runtime-auth-types'
 import {
   hasKnownProvenanceChange,
   hasUsageWindows,
@@ -157,6 +160,40 @@ export abstract class RateLimitServiceFetchPolicy extends RateLimitServiceClaude
     limits: ProviderRateLimits | null
   ): boolean {
     return (provider === 'claude' || provider === 'antigravity') && this.isRetryAfterActive(limits)
+  }
+
+  protected settleClaudeFetch(
+    attempt: Pick<
+      FetchAllCyclePrepared,
+      'claudeGeneration' | 'claudeTarget' | 'claudeAuthPreparation' | 'claudeProvenance'
+    >,
+    latest: ClaudeRuntimeAuthPreparation | undefined,
+    fresh: ProviderRateLimits
+  ): boolean {
+    // Both auth reads can name the old default if discovery changed during the last await.
+    const current = this.reconcileClaudeTarget()
+    const { claudeGeneration, claudeTarget, claudeAuthPreparation, claudeProvenance } = attempt
+    const account = claudeAuthPreparation?.readingAccount
+    const attempted =
+      fresh.usageMetadata?.attemptedAccount ?? fresh.usageMetadata?.readingAccount ?? account
+    if (
+      claudeGeneration !== this.claudeFetchGeneration ||
+      !sameClaudeTarget(claudeTarget, this.claudeFetchTarget) ||
+      claudeProvenance !== (latest?.provenance ?? 'system') ||
+      ((account || latest?.readingAccount) && !isSameUsageSlot(account, latest?.readingAccount)) ||
+      (attempted && !matchesClaudeTarget(current, attempted)) ||
+      (!attempted && fresh.status === 'ok' && !matchesClaudeTarget(current, claudeTarget))
+    ) {
+      return false
+    }
+    this.trackWatchedProviderSettlement('claude', fresh)
+    this.rememberUsageReadingAccount(
+      'claude',
+      claudeTarget,
+      claudeAuthPreparation?.configDir,
+      claudeProvenance
+    )
+    return true
   }
 
   protected resolveClaudeFetchApply(

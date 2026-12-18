@@ -2,8 +2,9 @@ const listeners = new Set<() => void>()
 let revision = 0
 
 /** Runtime resolution reads the WSL discovery caches, so a changed answer can move a repo's Git route. */
-export function onWslDiscoveryChanged(listener: () => void): void {
+export function onWslDiscoveryChanged(listener: () => void): () => void {
   listeners.add(listener)
+  return () => listeners.delete(listener)
 }
 
 export function getWslDiscoveryRevision(): number {

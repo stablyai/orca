@@ -5,10 +5,7 @@ import {
   normalizeCodexAccountSelectionTarget,
   type CodexAccountSelectionTarget
 } from '../../../shared/agent-accounts/codex/codex-selection-lane'
-import {
-  normalizeClaudeAccountSelectionTarget,
-  type ClaudeAccountSelectionTarget
-} from '../../claude-accounts/selection/runtime-selection'
+import type { ClaudeAccountSelectionTarget } from '../../claude-accounts/selection/runtime-selection'
 import type {
   ProviderRateLimits,
   RateLimitRuntimeTarget,
@@ -300,37 +297,31 @@ export abstract class RateLimitServiceAccountRefresh extends RateLimitServiceCur
   ): Promise<RateLimitState> {
     this.claudeUsageAbortController.abort()
     this.claudeUsageAbortController = new AbortController()
-    const nextTarget = normalizeClaudeAccountSelectionTarget(target)
-    const same = this.isSameClaudeTarget(this.claudeFetchTarget, nextTarget)
-    this.claudeFetchTarget = nextTarget
+    const { sameRuntime } = this.selectClaudeTarget(target)
     this.inactiveClaudeAccountsGeneration += 1
     this.pruneInactiveClaudeState()
-    this.claudeFetchGeneration += 1
     this.lastClaudeCheckCompletedAt = null
     this.lastInactiveClaudeFetchAt = 0
-    return this.finishAccountChange('claude', outgoingAccountId, same, options?.skipFetch)
+    return this.finishAccountChange('claude', outgoingAccountId, sameRuntime, options?.skipFetch)
   }
 
   async refreshClaudeForTarget(
     target?: ClaudeAccountSelectionTarget,
     explicit = false
   ): Promise<RateLimitState> {
-    const nextTarget = normalizeClaudeAccountSelectionTarget(target)
-    const targetChanged = !this.isSameClaudeTarget(this.claudeFetchTarget, nextTarget)
-    this.claudeFetchTarget = nextTarget
-    this.claudeFetchGeneration += 1
+    this.reconcileClaudeTarget()
+    const targetChanged = !this.selectClaudeTarget(target).sameAccount
     this.lastClaudeCheckCompletedAt = null
     this.activeFailureStreakByProvider.claude = 0
-    this.providerUsageGate.clearSuspendedReading('claude')
     if (targetChanged) {
-      // Outgoing target posts must not land on the incoming target during the switch.
+      this.providerUsageGate.clearSuspendedReading('claude')
       this.clearAccountObservationState('claude')
     }
     if (!explicit && !this.isProviderUsageEnabled('claude')) {
       this.updateState({ ...this.state, claude: providerDisabledUsageSnapshot('claude') })
       return this.getState()
     }
-    const previous = targetChanged ? null : this.claudeReadingForTarget(this.state.claude)
+    const previous = targetChanged ? null : this.claudeReadingForTarget(this.usageReading('claude'))
     this.updateState({ ...this.state, claude: this.withFetchingStatus(previous, 'claude') })
     await this.fetchClaudeOnly({ force: true, allowDisabled: explicit })
     return this.getState()

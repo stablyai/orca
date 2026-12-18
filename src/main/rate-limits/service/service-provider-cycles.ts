@@ -208,28 +208,18 @@ export abstract class RateLimitServiceProviderCycles extends RateLimitServiceFul
     ) {
       return
     }
-    this.discardFormerClaudeDistro()
-    const latestClaudeProvenance = latestClaudeAuthPreparation?.provenance ?? 'system'
-    const shouldApplyClaude =
-      claudeGeneration === this.claudeFetchGeneration &&
-      claudeProvenance === latestClaudeProvenance &&
-      this.isSameClaudeTarget(claudeTarget, this.claudeFetchTarget)
-
-    if (shouldApplyClaude) {
-      this.trackWatchedProviderSettlement('claude', claude)
-      this.rememberUsageReadingAccount(
-        'claude',
-        claudeTarget,
-        claudeAuthPreparation?.configDir,
-        claudeProvenance
+    if (
+      this.settleClaudeFetch(
+        { claudeGeneration, claudeTarget, claudeAuthPreparation, claudeProvenance },
+        latestClaudeAuthPreparation,
+        claude
       )
+    ) {
+      this.updateState({
+        ...this.state,
+        claude: this.resolveClaudeFetchApply(claude, previousState.claude)
+      })
     }
-    this.updateState({
-      ...this.state,
-      claude: shouldApplyClaude
-        ? this.resolveClaudeFetchApply(claude, previousState.claude)
-        : this.state.claude
-    })
   }
 
   protected async runFetchGrokOnlyCycle(

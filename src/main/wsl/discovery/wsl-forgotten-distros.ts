@@ -10,6 +10,10 @@ let lastCheckedAt = 0
 
 const keyOf = (distro: string): string => distro.trim().toLowerCase()
 
+export function isWslDistroForgotten(distro: string): boolean {
+  return forgotten.has(keyOf(distro))
+}
+
 /** The registry just confirmed it gone, so the next recheck waits a full interval. */
 export function noteWslDistroForgotten(distro: string, now = Date.now()): void {
   forgotten.add(keyOf(distro))

@@ -7,6 +7,7 @@ import {
   installClaudeProfileRouter,
   installClaudeWslProfileRouter
 } from '../../claude-accounts/profiles/routing/claude-profile-installed-router'
+import { notifyWslDiscoveryChanged } from '../../wsl/discovery/wsl-discovery-change'
 import { RateLimitService } from './rate-limit-service'
 
 const catalog = vi.hoisted((): { distro: string | null } => ({ distro: 'Ubuntu' }))
@@ -290,4 +291,24 @@ it('hides the former default while the new distro is stopped and replays its rec
     weekly: null,
     usageMetadata: { readingAccount: { wslDistro: 'Debian' } }
   })
+})
+
+it('withdraws live and queued usage when a default distro disappears and returns', async () => {
+  let running = true
+  start(async () => running)
+  await settle()
+  post('Ubuntu', 88, 97)
+  running = false
+  await limits.refreshClaudeForTarget(target, true)
+  post('Ubuntu', 92, 98)
+  await settle()
+  expect(limits.usageReading('claude')?.weekly?.usedPercent).toBe(97)
+  catalog.distro = 'Debian'
+  notifyWslDiscoveryChanged()
+  expect(limits.usageReading('claude')).toMatchObject({ session: null, weekly: null })
+  catalog.distro = 'Ubuntu'
+  notifyWslDiscoveryChanged()
+  running = true
+  await limits.refreshClaudeForTarget(target, true)
+  expect(limits.usageReading('claude')).toMatchObject({ session: null, weekly: null })
 })

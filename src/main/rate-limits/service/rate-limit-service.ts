@@ -1,4 +1,5 @@
 import type { BrowserWindow } from 'electron'
+import { onWslDiscoveryChanged } from '../../wsl/discovery/wsl-discovery-change'
 import { RateLimitServiceTargetUsageRead } from './service-target-usage-read'
 import {
   bindRateLimitWindowListeners,
@@ -223,8 +224,12 @@ export class RateLimitService extends RateLimitServiceTargetUsageRead {
     }
   }
 
+  private stopWslDiscovery?: () => void
+
   start(options: { fetchImmediately?: boolean } = {}): void {
     this.publicationStopped = false
+    this.stopWslDiscovery ??= onWslDiscoveryChanged(() => this.reconcileClaudeTarget())
+    this.reconcileClaudeTarget()
     this.pollScheduler.start()
     if (options.fetchImmediately !== false) {
       this.clearDeferredStartupRefresh()
@@ -243,6 +248,8 @@ export class RateLimitService extends RateLimitServiceTargetUsageRead {
 
   stop(): void {
     this.publicationStopped = true
+    this.stopWslDiscovery?.()
+    this.stopWslDiscovery = undefined
     this.pendingClaudeReceipts = undefined
     this.cursorRefresh = undefined
     this.usagePublication.clear()
