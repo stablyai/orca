@@ -33,7 +33,7 @@ import {
 import { RightSidebarPanelCard } from '@/components/right-sidebar/layout/right-sidebar-panel-card'
 import {
   RightSidebarResizeHandle,
-  useWidthReadout
+  useSizeReadout
 } from '@/components/right-sidebar/layout/right-sidebar-resize-handle'
 import {
   getRightSidebarTabLabel,
@@ -133,7 +133,7 @@ export function RightSidebarLoadingFallback({
   const maxWidth = computeMaxRightSidebarPanelWidth(viewportWidth, reservedWidth)
   const panelWidth = clampRightSidebarPanelWidth(savedWidth, viewportWidth, reservedWidth)
   const resizeHandleRef = useRef<HTMLDivElement | null>(null)
-  const announceDraftWidth = useWidthReadout(resizeHandleRef)
+  const announceDraftWidth = useSizeReadout(resizeHandleRef)
   const { containerRef, isResizing, onResizeStart } = useSidebarResize<HTMLDivElement>({
     isOpen: true,
     width: panelWidth,
@@ -216,13 +216,15 @@ export function RightSidebarLoadingFallback({
       <RightSidebarResizeHandle
         handleRef={resizeHandleRef}
         isResizing={isResizing}
-        width={panelWidth}
-        maxWidth={maxWidth}
+        stacked={false}
+        size={panelWidth}
+        minSize={RIGHT_SIDEBAR_MIN_WIDTH}
+        maxSize={maxWidth}
         onResizeStart={(event) => {
           onResizingChange?.(true)
           onResizeStart(event)
         }}
-        onWidthChange={setRightSidebarWidth}
+        onSizeChange={setRightSidebarWidth}
       />
       {activityBarPosition === 'side' ? (
         <div className="flex flex-col items-center w-10 min-w-[40px] bg-app-canvas side-activity-bar-windows-inset" />
