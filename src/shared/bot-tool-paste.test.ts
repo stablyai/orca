@@ -255,6 +255,29 @@ describe('parseMcpServersPaste', () => {
 })
 
 describe('parseBotToolPaste', () => {
+  it('refuses a start command that reads a shell variable instead of saving its name as the value', () => {
+    for (const line of [
+      'npx -y acme-mcp --api-key $ACME_API_KEY',
+      'npx -y acme-mcp --root "$HOME/notes"',
+      'ACME_API_KEY=$ACME_API_KEY npx -y acme-mcp'
+    ]) {
+      expect(() => parseBotToolPaste(line, 'darwin'), line).toThrow(/Shell expressions/)
+    }
+    // Why: Windows spawns shell-less too, so neither cmd nor PowerShell fills in `$KEY`.
+    expect(() => parseBotToolPaste('npx -y acme-mcp --api-key $ACME_API_KEY', 'win32')).toThrow(
+      /Shell expressions/
+    )
+    // A dollar sign the shell keeps as it is still reads.
+    expect(parseBotToolPaste("npx -y acme-mcp --match 'v$TAG'", 'darwin')).toMatchObject({
+      command: 'npx',
+      args: ['-y', 'acme-mcp', '--match', 'v$TAG']
+    })
+    expect(parseBotToolPaste('npx -y acme-mcp --price 5$', 'darwin')).toMatchObject({
+      command: 'npx',
+      args: ['-y', 'acme-mcp', '--price', '5$']
+    })
+  })
+
   it('reads one mcp add line as the server it adds, not as a claude or codex command', () => {
     expect(
       parseBotToolPaste(
