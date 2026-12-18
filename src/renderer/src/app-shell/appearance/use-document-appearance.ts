@@ -80,7 +80,10 @@ export function useDocumentAppearance(): void {
         : tolerantPluginThemeBackgroundRegistration.parse(registeredBackground),
     [registeredBackground]
   )
-  const singlePaneMaxWidth = useAppStore((s) => s.settings?.terminalSinglePaneMaxWidth)
+  const singlePaneMaxWidth = useAppStoreKey(
+    'settings',
+    (settings) => settings?.terminalSinglePaneMaxWidth
+  )
 
   useEffect(() => {
     if (theme === 'system') {

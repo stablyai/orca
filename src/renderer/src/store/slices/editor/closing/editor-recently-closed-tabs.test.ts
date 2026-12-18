@@ -37,8 +37,8 @@ describe('createEditorSlice recently closed editor tabs', () => {
     const store = createEditorTabsStore()
     // Why: upstream's main owns the layout; opens and closes land once its frames draw them.
     const drawn = await drawTabsFromMain(store)
-    const open = (filePath: string, options?: { placementFixed?: boolean }): string =>
-      store.getState().openFile(
+    const open = (filePath: string, options?: { placementFixed?: boolean }): string => {
+      const result = store.getState().openFile(
         {
           filePath,
           relativePath: filePath.split('/').pop() ?? filePath,
@@ -48,6 +48,11 @@ describe('createEditorSlice recently closed editor tabs', () => {
         },
         options
       )
+      if (typeof result !== 'string') {
+        throw new Error('Expected synchronous openFile id')
+      }
+      return result
+    }
     open('/repo/a.ts')
     await drawn.settle()
     const secondId = open('/repo/b.ts', { placementFixed: true })
