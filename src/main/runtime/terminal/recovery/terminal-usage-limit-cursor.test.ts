@@ -69,17 +69,38 @@ describe('Cursor terminal usage limits', () => {
     })
   })
 
+  it('reads reset timing from a later source when the first notice names none', () => {
+    const row = cursorRow({ lastAssistantMessage: 'Weekly usage limit reached.' })
+    const screen = 'Weekly usage limit reached. It resets in 2 days.'
+    expect(detectCursorTerminalUsageLimit(row, NOW, screen)).toEqual({
+      limit: { window: 'weekly', resetsAt: NOW + 2 * DAY_MS },
+      detail: screen
+    })
+  })
+
+  it('reads the notice from the latest same-turn row passed by the stop reporter', () => {
+    const stopRow = cursorRow()
+    const latest = cursorRow({
+      lastAssistantMessage: 'Weekly usage limit reached. It resets in 1 day.'
+    })
+    expect(terminalRequestError(stopRow, { cursorRow: latest })).toMatchObject({
+      kind: 'usageLimitReached',
+      usageLimit: { resetsAt: NOW + DAY_MS }
+    })
+  })
+
   it('ignores non-quota stops and quota wording from tool output', () => {
     const unrelated = cursorRow({ lastAssistantMessage: 'Finished the task.' })
     expect(detectCursorTerminalUsageLimit(unrelated, NOW)).toBeNull()
     expect(terminalRequestError(unrelated)).toBeNull()
 
+    const notice = 'Weekly usage limit reached. It resets in 1 day.'
     const toolOutput = cursorRow({
-      lastAssistantMessage: 'Weekly usage limit reached. It resets in 1 day.',
+      lastAssistantMessage: notice,
       lastAssistantMessageIsToolOutput: true
     })
-    expect(detectCursorTerminalUsageLimit(toolOutput, NOW)).toBeNull()
+    expect(detectCursorTerminalUsageLimit(toolOutput, NOW, notice)).toBeNull()
     expect(detectTerminalUsageLimit(toolOutput, NOW)).toBeNull()
-    expect(terminalRequestError(toolOutput)).toBeNull()
+    expect(terminalRequestError(toolOutput, { screenText: notice })).toBeNull()
   })
 })

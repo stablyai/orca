@@ -26,8 +26,9 @@ export function detectCursorTerminalUsageLimit(
   const texts = [
     row.mainAgent?.failure?.message,
     row.lastAssistantMessageIsToolOutput ? undefined : row.lastAssistantMessage,
-    screenText
+    row.lastAssistantMessageIsToolOutput ? undefined : screenText
   ]
+  let fallback: CursorTerminalUsageLimitMatch | null = null
   for (const text of texts) {
     if (!text) {
       continue
@@ -40,12 +41,20 @@ export function detectCursorTerminalUsageLimit(
       .slice(match.index, match.index + 160)
       .replace(/\s+/g, ' ')
       .trim()
-    const wait = providerResetWaitMs(detail)
-    const at = row.mainAgent?.stateStartedAt ?? now
-    const resetsAt = wait === undefined ? undefined : usageLimitResetsAt(Math.round(at + wait), at)
-    const window = /weekly\s+usage\s+limit\s+reached/i.test(detail)
+    const matchedWindow = /weekly\s+usage\s+limit\s+reached/i.test(detail)
       ? ('weekly' as const)
       : undefined
+    const wait = providerResetWaitMs(detail)
+    if (wait === undefined) {
+      fallback ??= {
+        limit: { ...(matchedWindow && { window: matchedWindow }) },
+        detail
+      }
+      continue
+    }
+    const at = row.mainAgent?.stateStartedAt ?? now
+    const resetsAt = usageLimitResetsAt(Math.round(at + wait), at)
+    const window = matchedWindow ?? fallback?.limit.window
     return {
       limit: {
         ...(window && { window }),
@@ -54,7 +63,7 @@ export function detectCursorTerminalUsageLimit(
       detail
     }
   }
-  return null
+  return fallback
 }
 
 export function detectCursorTerminalLimit(

@@ -184,6 +184,7 @@ export class TerminalWorkerTurnStops {
         ? terminalRequestError(stop.row, {
             adapterLimit: this.deps.classifyLimit?.(stop.row, at),
             reasonText: switchOutcome?.outcome === 'unmoved' ? switchOutcome.reasonText : undefined,
+            ...(stop.row.agentType === 'cursor' ? { cursorRow: latest } : {}),
             ...(screenText !== undefined ? { screenText } : {})
           })
         : null

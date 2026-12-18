@@ -28,14 +28,19 @@ export function terminalRequestError(
     adapterLimit?: TerminalAdapterLimitMatch | null
     reasonText?: string
     screenText?: string
+    cursorRow?: AgentStatusIpcPayload
   }
 ): WorkerRequestError | null {
   const adapterLimit = options?.adapterLimit
+  const cursorRow =
+    row.agentType === 'cursor' && options?.cursorRow?.agentType === 'cursor'
+      ? options.cursorRow
+      : row
   const cursorLimit =
-    !adapterLimit && row.agentType === 'cursor'
+    !adapterLimit && cursorRow.agentType === 'cursor'
       ? detectCursorTerminalUsageLimit(
-          row,
-          row.mainAgent?.stateStartedAt ?? Date.now(),
+          cursorRow,
+          cursorRow.mainAgent?.stateStartedAt ?? row.mainAgent?.stateStartedAt ?? Date.now(),
           options?.screenText
         )
       : null
