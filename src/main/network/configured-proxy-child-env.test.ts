@@ -237,4 +237,17 @@ describe('withSettingsProxyEnv', () => {
 
     expect(env?.NO_PROXY).toContain('corp.internal')
   })
+
+  it('does not global-bypass for a wildcard inside a longer inherited list', () => {
+    setNetworkProxySettingsSource(() => ({
+      httpProxyUrl: SETTINGS_PROXY,
+      httpProxyBypassRules: ''
+    }))
+
+    const env = withSettingsProxyEnv({ NO_PROXY: '*,corp.internal' })
+
+    expect(env?.NO_PROXY).toBe(
+      'corp.internal,localhost,127.0.0.1,127.0.0.0/8,::1,::ffff:127.0.0.0/104'
+    )
+  })
 })

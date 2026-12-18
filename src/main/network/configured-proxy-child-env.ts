@@ -152,9 +152,14 @@ export function withSettingsProxyEnv(
     return env
   }
   const baseEnv = { ...(env ?? process.env) }
+  const inheritedEntries = readInheritedBypassRules(baseEnv, platform)
+  const settingsEntries = chromiumBypassRulesToNoProxyEntries(settings?.httpProxyBypassRules)
+  // curl treats `*` as "never proxy" only on its own; inside a longer list it is just one entry.
+  const globalBypass =
+    settingsEntries.includes('*') || (inheritedEntries.length === 1 && inheritedEntries[0] === '*')
   const bypassEntries = [
-    ...readInheritedBypassRules(baseEnv, platform),
-    ...chromiumBypassRulesToNoProxyEntries(settings?.httpProxyBypassRules),
+    ...inheritedEntries.filter((entry) => entry !== '*'),
+    ...settingsEntries.filter((entry) => entry !== '*'),
     ...LOOPBACK_NO_PROXY_ENTRIES
   ]
   if (platform === 'win32') {
@@ -166,7 +171,6 @@ export function withSettingsProxyEnv(
       }
     }
   }
-  // curl reads a lone `*` as "never proxy"; combining it with names would lose that meaning.
-  const noProxy = bypassEntries.includes('*') ? '*' : [...new Set(bypassEntries)].join(',')
+  const noProxy = globalBypass ? '*' : [...new Set(bypassEntries)].join(',')
   return { ...baseEnv, ...proxyEnv, NO_PROXY: noProxy, no_proxy: noProxy }
 }
