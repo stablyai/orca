@@ -4,6 +4,7 @@ import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import {
   ensureGoogleSetupWaitingCard,
+  writeGoogleSetupCards,
   rewriteGoogleSetupWaitingCard
 } from './google-setup-chat-cards'
 import { GoogleSetupRuns } from './google-setup-runs'
@@ -154,12 +155,34 @@ describe('a Google setup card whose journal append fails afterwards', () => {
     state.failAppend = false
     ensureGoogleSetupWaitingCard('chat-B', named)
     await settle()
-    expect(state.bodies.at(-1)).toMatchObject({ googleSetup: { copy: 1 } })
     expect(runs.get('bot-copy')).toEqual(named)
   })
 
-  it('keeps the record of a card that landed when a newer write to the chat fails', async () => {
+  it('writes the copy the run names when a newer copy of a landed card failed', async () => {
     const run = runs.apply('bot-keep-landed', 'bot', {
+      action: 'start',
+      mode: 'guide-browser',
+      home: 'owner'
+    })
+    state.failAppend = false
+    writeGoogleSetupCards('chat-B', null, run)
+    await settle()
+    expect(state.appends).toEqual(['chat-B'])
+
+    // The card written again as copy 1, which fails: the run names it, so it is written again.
+    state.failAppend = true
+    writeGoogleSetupCards('chat-B', null, run)
+    await settle()
+
+    state.failAppend = false
+    ensureGoogleSetupWaitingCard('chat-B', runs.get('bot-keep-landed'))
+    await settle()
+    expect(state.appends).toEqual(['chat-B', 'chat-B'])
+    expect(state.bodies.at(-1)).toMatchObject({ googleSetup: { copy: 1 } })
+  })
+
+  it('writes the newer copy the run names after a put-back write failed, since the older one went quiet', async () => {
+    const run = runs.apply('bot-newer-copy', 'bot', {
       action: 'start',
       mode: 'guide-browser',
       home: 'owner'
@@ -167,17 +190,17 @@ describe('a Google setup card whose journal append fails afterwards', () => {
     state.failAppend = false
     ensureGoogleSetupWaitingCard('chat-B', run)
     await settle()
-    expect(state.appends).toEqual(['chat-B'])
+    expect(state.bodies).toHaveLength(1)
 
-    // A newer write (the card put back at the bottom) fails after the first one landed.
+    // The card put back at the bottom is copy 1, and its append fails.
     state.failAppend = true
-    runs.apply('bot-keep-landed', 'bot', { action: 'step', step: 'account', status: 'active' })
-    rewriteGoogleSetupWaitingCard('chat-B', runs.get('bot-keep-landed')!)
+    runs.apply('bot-newer-copy', 'bot', { action: 'step', step: 'account', status: 'active' })
+    rewriteGoogleSetupWaitingCard('chat-B', runs.get('bot-newer-copy')!)
     await settle()
 
     state.failAppend = false
-    ensureGoogleSetupWaitingCard('chat-B', runs.get('bot-keep-landed'))
+    ensureGoogleSetupWaitingCard('chat-B', runs.get('bot-newer-copy'))
     await settle()
-    expect(state.appends).toEqual(['chat-B'])
+    expect(state.bodies).toHaveLength(2)
   })
 })

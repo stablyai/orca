@@ -129,16 +129,21 @@ export function googleSetupWaitingCard(run: GoogleSetupRun): GoogleSetupCardRef 
 // Keyed by bot, so it holds one entry per bot rather than one per run ever started.
 const rewrittenAt = new Map<string, { runId: string; revision: number; chat: string }>()
 
-// The chat each bot's run last had a card written in, so a chat that never got one (a Home Chat
-// replaced mid-setup) is told apart from one that did. `landed`: an append to that chat and run
-// went through, so a later write failing does not take the record away. Not kept across a restart:
-// the first call then writes one copy, and older copies go quiet.
-const cardsIn = new Map<string, { runId: string; chat: string; write: number; landed: boolean }>()
+// The copy of each card written into the chat each bot's run is in, so a chat that never got one (a
+// Home Chat replaced mid-setup) is told apart from one that did, and a copy that did not land is
+// told apart from one that did. Not kept across a restart: the first call then writes one copy, and
+// older copies go quiet.
+type CardsIn = {
+  runId: string
+  chat: string
+  cards: Map<string, { copy: number; write: number }>
+}
+const cardsIn = new Map<string, CardsIn>()
 let writes = 0
 
-/** Writes a card and records it; one that didn't land is forgotten unless an earlier write to the
- *  same chat and run did, so the next call writes it again. Only the newest write of the bot answers
- *  for the record: a late failure of an older one, or of one card in a batch, leaves it as it is. */
+/** Writes a card and records its copy; one that didn't land is forgotten, back to the copy that did
+ *  before it, so the next call writes it again. A late failure of an older write leaves a newer
+ *  record as it is. */
 function writeCard(
   chatSessionId: string | undefined,
   card: GoogleSetupCardRef,
@@ -148,26 +153,27 @@ function writeCard(
   if (!chatSessionId) {
     return
   }
+  let record = cardsIn.get(botId)
+  if (record?.runId !== runId || record.chat !== chatSessionId) {
+    record = { runId, chat: chatSessionId, cards: new Map() }
+    cardsIn.set(botId, record)
+  }
+  const key = googleSetupCardKey(card)
   const write = ++writes
-  const before = cardsIn.get(botId)
-  const landedBefore = before?.runId === runId && before.chat === chatSessionId && before.landed
-  cardsIn.set(botId, { runId, chat: chatSessionId, write, landed: landedBefore })
+  const before = record.cards.get(key)
+  record.cards.set(key, { copy: card.copy ?? 0, write })
+  const mine = record
   void writeInChatChecked(chatSessionId, googleSetupCardBody(card), 'google-setup').then(
     (landed) => {
-      const record = cardsIn.get(botId)
-      if (!record) {
+      if (landed || mine.cards.get(key)?.write !== write) {
         return
       }
-      if (landed) {
-        if (record.runId === runId && record.chat === chatSessionId) {
-          record.landed = true
-        }
-        return
+      if (before) {
+        mine.cards.set(key, before)
+      } else {
+        mine.cards.delete(key)
       }
-      if (record.write === write && !record.landed) {
-        cardsIn.delete(botId)
-        rewrittenAt.delete(botId)
-      }
+      rewrittenAt.delete(botId)
     }
   )
 }
@@ -211,10 +217,6 @@ export function ensureGoogleSetupWaitingCard(
   if (!run || run.state !== 'running' || !chatSessionId) {
     return
   }
-  const there = cardsIn.get(run.botId)
-  if (there?.runId === run.id && there.chat === chatSessionId) {
-    return
-  }
   const card = googleSetupWaitingCard(run)
   if (!card) {
     return
@@ -222,6 +224,14 @@ export function ensureGoogleSetupWaitingCard(
   // At the copy the run already names: nothing is saved first, so an interruption cannot leave the
   // run naming a card the journal lacks, and the card an older copy of it keeps working.
   const copy = run.cardCopies?.[googleSetupCardKey(card)] ?? 0
+  const there = cardsIn.get(run.botId)
+  if (
+    there?.runId === run.id &&
+    there.chat === chatSessionId &&
+    there.cards.get(googleSetupCardKey(card))?.copy === copy
+  ) {
+    return
+  }
   writeCard(chatSessionId, copy > 0 ? { ...card, copy } : card, run.botId, run.id)
 }
 
