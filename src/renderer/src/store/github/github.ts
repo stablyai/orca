@@ -14,6 +14,7 @@ import { persistGitHubCacheChanges } from './cache/cache-persistence'
 import { createProjectRowContentAction } from './projects/project-row-content'
 import { createWorkItemFetchActions } from './work-items/work-item-fetch-actions'
 import { createWorkItemPrefetchAction } from './work-items/work-item-prefetch-action'
+import { createCommentCachePatchAction } from './comments/comment-cache-patch-action'
 import { deferAsyncActions } from '../lazy-async-slice-actions'
 import { gitHubAsyncActionFallbacks } from './github-async-action-fallbacks'
 import { createWorkItemMutationActions } from './work-items/work-item-mutation-actions'
@@ -81,6 +82,7 @@ export const createGitHubSlice: StateCreator<AppState, [], [], GitHubSlice> = (
   ...createProjectRowContentAction(set, get),
   ...createWorkItemFetchActions(set, get),
   ...createWorkItemPrefetchAction(get),
+  ...createCommentCachePatchAction(set, get),
   ...deferAsyncActions(
     () => import('./github-async-actions').then((m) => m.createGitHubAsyncActions(set, get)),
     [
