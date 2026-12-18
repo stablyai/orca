@@ -134,8 +134,15 @@ export function createStructuredChatNamingPromptWindow(): {
             1,
             STRUCTURED_CHAT_NAME_PROMPT_LIMIT - NAMING_PROMPT_NUMBER_SLACK
           )
-          head[0] = sliceAtCodeUnitLimit(head[0], maxOpeningChars)
-          headUnits = cost(head[0])
+          const opening = head[0]
+          const prefix = sliceAtCodeUnitLimit(opening, maxOpeningChars)
+          const remainder = opening.slice(prefix.length)
+          head[0] = prefix
+          headUnits = cost(prefix)
+          if (remainder) {
+            tail.unshift(remainder)
+            tailUnits += cost(remainder)
+          }
         }
       }
       tail.push(prompt)

@@ -144,4 +144,55 @@ describe('createStructuredChatNamingPromptWindow', () => {
     expect(joined.length).toBeLessThanOrEqual(STRUCTURED_CHAT_REGENERATE_NAME_PROMPT_LIMIT)
     expect(joined.length).toBeGreaterThan(10_000)
   })
+
+  it('retains the clipped opening suffix in the rolling tail when a long opening turn overflows with a short follow-up', () => {
+    const window = createStructuredChatNamingPromptWindow()
+    const headMarker = 'OPENING-HEAD-'
+    const endMarker = '-OPENING-END-REQUEST'
+    const first = `${headMarker}${'a'.repeat(11_000 - headMarker.length - endMarker.length)}${endMarker}`
+    const second = `FOLLOW-UP-${'b'.repeat(2_000 - 'FOLLOW-UP-'.length)}`
+    window.add(first)
+    window.add(second)
+    const prompts = window.prompts()
+    const joined = joinStructuredChatNamingPrompts(prompts)
+    expect(prompts).toHaveLength(3)
+    expect(prompts[0]?.startsWith(headMarker)).toBe(true)
+    expect(prompts[1]?.startsWith('…')).toBe(true)
+    expect(prompts[1]?.endsWith(endMarker)).toBe(true)
+    expect(prompts[2]).toBe(second)
+    expect(joined.includes(headMarker)).toBe(true)
+    expect(joined.includes(endMarker)).toBe(true)
+    expect(joined.includes('FOLLOW-UP-')).toBe(true)
+    expect(joined.length).toBeLessThanOrEqual(STRUCTURED_CHAT_REGENERATE_NAME_PROMPT_LIMIT)
+    expect(joined.length).toBeGreaterThan(10_000)
+  })
+
+  it('keeps an 11000-character opening turn and short follow-up unchanged when they fit the budget', () => {
+    const window = createStructuredChatNamingPromptWindow()
+    const first = `OPENING-${'a'.repeat(11_000 - 'OPENING-'.length)}`
+    const second = `SHORT-${'b'.repeat(900 - 'SHORT-'.length)}`
+    window.add(first)
+    window.add(second)
+    expect(window.prompts()).toEqual([first, second])
+  })
+
+  it('places the clipped opening suffix before moved turns in chronological order on multi-turn overflow', () => {
+    const window = createStructuredChatNamingPromptWindow()
+    const endMarker = '-OPENING-TAIL'
+    const first = `OPENING-${'a'.repeat(5_000 - 'OPENING-'.length - endMarker.length)}${endMarker}`
+    const second = `MIDDLE-${'b'.repeat(5_000 - 'MIDDLE-'.length)}`
+    const third = `LATEST-${'c'.repeat(2_000 - 'LATEST-'.length)}`
+    window.add(first)
+    window.add(second)
+    window.add(third)
+    const prompts = window.prompts()
+    const joined = joinStructuredChatNamingPrompts(prompts)
+    expect(prompts).toHaveLength(4)
+    expect(prompts[0]?.startsWith('OPENING-')).toBe(true)
+    expect(prompts[1]?.startsWith('…')).toBe(true)
+    expect(prompts[1]?.endsWith(endMarker)).toBe(true)
+    expect(prompts[2]).toBe(second)
+    expect(prompts[3]).toBe(third)
+    expect(joined.length).toBeLessThanOrEqual(STRUCTURED_CHAT_REGENERATE_NAME_PROMPT_LIMIT)
+  })
 })
