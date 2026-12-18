@@ -132,9 +132,6 @@ export const shouldDescendAntigravitySessionSlotDirectory = (name: string, depth
       ? name === 'brain'
       : shouldDescendAntigravityBrainDirectory(name, depth - 2)
 
-export const shouldDescendAntigravitySessionSlotLogsDirectory = (name: string, depth: number) =>
-  depth <= 4 && shouldDescendAntigravitySessionSlotDirectory(name, depth)
-
 export function antigravityHistoryPathForBrainDir(brainDir: string): string {
   return join(dirname(brainDir), 'history.jsonl')
 }

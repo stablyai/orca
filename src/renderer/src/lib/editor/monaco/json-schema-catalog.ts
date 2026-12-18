@@ -1,6 +1,6 @@
 import type * as Monaco from 'monaco-editor'
 
-export type JsonSchemaCatalog = { schemas: { url: string; fileMatch: string[] }[] }
+export type JsonSchemaCatalog = { schemas: { url: string; fileMatch: string[]; name?: string }[] }
 
 export function parseJsonSchemaCatalog(text: string): JsonSchemaCatalog {
   const parsed: unknown = JSON.parse(text)
@@ -28,7 +28,11 @@ export function parseJsonSchemaCatalog(text: string): JsonSchemaCatalog {
     ) {
       continue
     }
-    schemas.push({ url: entry.url, fileMatch: entry.fileMatch })
+    schemas.push({
+      url: entry.url,
+      fileMatch: entry.fileMatch,
+      ...(typeof entry.name === 'string' ? { name: entry.name } : {})
+    })
   }
   return { schemas }
 }
@@ -116,7 +120,11 @@ export function matchesSchemaStorePattern(uriPath: string, rawPattern: string): 
 }
 
 /** Selects the highest-specificity SchemaStore URL for `uriPath`, honoring `!` exclusions. */
-export function matchCatalogSchemaUrl(catalog: JsonSchemaCatalog, uriPath: string): string | null {
+export function matchCatalogSchemaUrl(
+  catalog: JsonSchemaCatalog,
+  uriPath: string,
+  matchingNames?: Map<string, string>
+): string | null {
   let bestUrl: string | null = null
   let bestScore = -1
   for (const schema of catalog.schemas) {
@@ -138,6 +146,9 @@ export function matchCatalogSchemaUrl(catalog: JsonSchemaCatalog, uriPath: strin
       if (score !== null && score > schemaBest) {
         schemaBest = score
       }
+    }
+    if (!excluded && schemaBest >= 0 && schema.name) {
+      matchingNames?.set(schema.name, schema.url)
     }
     if (!excluded && schemaBest > bestScore) {
       bestScore = schemaBest

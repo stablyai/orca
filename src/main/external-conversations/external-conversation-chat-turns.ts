@@ -16,9 +16,9 @@ import {
   endMirroredTurn,
   endRepliedTurn,
   readOnce,
-  turnFailure,
   type ChatTurnEnd
 } from './external-conversation-turn-ends'
+import { emitEndedTurn } from './local-turn-reply-queue'
 
 import { chatTurnFor, conversationOwnsTurn, leadOf } from './external-conversation-turn-state'
 export { conversationOwnsTurn, leadOf }
@@ -322,13 +322,14 @@ export class ChatTurns {
         return live() ? end.leave.settle() : undefined
       }
       // Owner words steered in and posted to the thread go before the answer.
-      ;(mirrored ? mirrored.release : this.deps.emit)({
-        ...ended,
-        ...end.turnFor(turn),
-        ...originEnd.endFields,
-        ...(words ? { lastAssistantMessage: words } : {}),
-        ...turnFailure(end, turn),
-        ...(workLinks.length > 0 ? { links: workLinks } : {})
+      await emitEndedTurn({
+        end,
+        turn,
+        endFields: originEnd.endFields,
+        words,
+        workLinks,
+        mirrored,
+        enqueueLocalTurnReply: this.deps.enqueueLocalTurnReply
       })
       end.leave.settle(mirrored ? 'held' : 'end')
     })

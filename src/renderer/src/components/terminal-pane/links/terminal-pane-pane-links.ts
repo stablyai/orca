@@ -32,6 +32,7 @@ import { installTerminalLinkifierClickPriming } from './gestures/terminal-linkif
 import { installTerminalLinkPointerGesture } from './gestures/terminal-link-pointer-gesture'
 import { installHttpLinkClickFallback } from './http/terminal-url-link-hit-testing'
 import { handleOscLink } from './terminal-osc-link-routing'
+import { resolveTerminalOscLinkText } from '../../../../../shared/terminal/links/recover-truncated-osc-link'
 import { refreshLocalHostnameForLink } from './terminal-local-hostname'
 import { copyTerminalSelectionFromUserInput } from '../clipboard/terminal-selection-copy'
 import { readTerminalClipboardSelection } from '../clipboard/terminal-clipboard-selection-text'
@@ -204,8 +205,9 @@ export function installTerminalPaneLinkHandling(context: PaneLinkContext): void 
   let oscTooltipHoverToken = 0
   pane.terminal.options.linkHandler = {
     allowNonHttpProtocols: true,
-    activate: (event, text) => {
-      const handled = handleOscLink(text, event as MouseEvent | undefined, {
+    activate: (event, text, range) => {
+      const resolvedText = resolveTerminalOscLinkText(text, pane.terminal.buffer?.active, range)
+      const handled = handleOscLink(resolvedText, event as MouseEvent | undefined, {
         ...linkDeps,
         startupCwd: getPaneLinkCwd(pane.id),
         runtimeEnvironmentId: linkDeps.getRuntimeEnvironmentIdForPane?.(pane.id) ?? null,
@@ -213,26 +215,29 @@ export function installTerminalPaneLinkHandling(context: PaneLinkContext): void 
         sourceOwner: getHttpLinkSourceOwnerForPane(pane.id),
         requestOpenLinksInAppPreference,
         linkActionContext: getLinkActionContext(pane.id),
-        actionDestinations: getHttpLinkActionDestinations(pane.id, text)
+        actionDestinations: getHttpLinkActionDestinations(pane.id, resolvedText)
       })
       if (handled) {
         pane.terminal.clearSelection()
       }
     },
-    hover: (_event, text) => {
-      refreshLocalHostnameForLink(text)
+    hover: (_event, text, range) => {
+      const resolvedText = resolveTerminalOscLinkText(text, pane.terminal.buffer?.active, range)
+      refreshLocalHostnameForLink(resolvedText)
       oscTooltipHoverToken += 1
       const hoverToken = oscTooltipHoverToken
       const hint = getUrlOpenLinkHint(pane.id)
-      pane.linkTooltip.textContent = `${text} (${hint})`
+      pane.linkTooltip.textContent = `${resolvedText} (${hint})`
       pane.linkTooltip.style.display = ''
-      void formatTerminalUrlTooltip(text, hint, getHttpLinkSourceOwnerForPane(pane.id)).then(
-        (nextText) => {
-          if (hoverToken === oscTooltipHoverToken && nextText) {
-            pane.linkTooltip.textContent = nextText
-          }
+      void formatTerminalUrlTooltip(
+        resolvedText,
+        hint,
+        getHttpLinkSourceOwnerForPane(pane.id)
+      ).then((nextText) => {
+        if (hoverToken === oscTooltipHoverToken && nextText) {
+          pane.linkTooltip.textContent = nextText
         }
-      )
+      })
     },
     leave: () => {
       oscTooltipHoverToken += 1

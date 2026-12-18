@@ -1,6 +1,7 @@
 import type { TabSplitTarget } from '../../../slices/tabs/tabs-slice-contract'
 import { FLOATING_TERMINAL_WORKTREE_ID } from '../../../../../../shared/workspace/identity/floating-workspace-id'
 import { parseWorkspaceKey } from '../../../../../../shared/workspace/identity/workspace-scope'
+import { claimMenuTerminalCreate } from '@/components/terminal-pane/input/focus/terminal-menu-handoff'
 import { focusTerminalTabSurface } from '@/components/terminal-pane/input/focus/focus-terminal-tab-surface'
 import { runtimeEnvironmentIdOrLocalUnlessTwin } from '@/lib/workspace/ownership/worktree-runtime-owner'
 import { resolveWorktreeOperationRouteResult } from '@/lib/workspace/ownership/worktree-operation-route'
@@ -13,10 +14,10 @@ export function createActiveWorkspaceTerminalActions(
   get: TerminalStoreGet
 ): Pick<TerminalSlice, 'openNewTerminalTabInActiveWorkspace'> {
   return {
-    openNewTerminalTabInActiveWorkspace: async (groupId) => {
+    openNewTerminalTabInActiveWorkspace: async (groupId, options) => {
       const worktreeId = get().activeWorktreeId
       if (worktreeId) {
-        await openNewTerminalTabInWorkspace(get, worktreeId, groupId)
+        await openNewTerminalTabInWorkspace(get, worktreeId, groupId, options)
       }
     }
   }
@@ -26,9 +27,9 @@ export async function openNewTerminalTabInWorkspace(
   get: TerminalStoreGet,
   worktreeId: string,
   groupId?: string,
-  options: { split?: TabSplitTarget; shell?: string } = {}
+  options: { split?: TabSplitTarget; shell?: string; autoFocus?: boolean } = {}
 ): Promise<void> {
-  const { split, shell } = options
+  const { split, shell, autoFocus } = options
   const state = get()
   const workspaceScope = parseWorkspaceKey(worktreeId)
   const worktreeRoute =
@@ -36,6 +37,9 @@ export async function openNewTerminalTabInWorkspace(
       ? null
       : resolveWorktreeOperationRouteResult(state, worktreeId)
   if (worktreeRoute && worktreeRoute.kind !== 'resolved') {
+    if (autoFocus === false) {
+      claimMenuTerminalCreate(worktreeId)?.(null)
+    }
     return
   }
   const runtimeEnvironmentId =
@@ -56,6 +60,7 @@ export async function openNewTerminalTabInWorkspace(
         get().closeEmptyGroup(worktreeId, splitGroupId)
       }
     }
+    const settleMenuFocus = autoFocus === false ? claimMenuTerminalCreate(worktreeId) : undefined
     try {
       const { createWebRuntimeSessionTerminal } =
         await import('@/runtime/hosted-terminals/creation/web-runtime-terminal-creation')
@@ -65,11 +70,16 @@ export async function openNewTerminalTabInWorkspace(
           environmentId: runtimeEnvironmentId,
           targetGroupId: splitGroupId ?? groupId,
           shell,
+          autoFocus,
+          settleMenuFocus,
           activate: true,
           selectWorktree: !split
         },
         { userAct: true }
       )
+    } catch (error) {
+      settleMenuFocus?.(null)
+      throw error
     } finally {
       // Host acceptance can settle before its tab is mirrored; keep only a populated split.
       closeEmptySplit()
@@ -79,7 +89,12 @@ export async function openNewTerminalTabInWorkspace(
   if (isWebClientLocation() && worktreeId !== FLOATING_TERMINAL_WORKTREE_ID) {
     return
   }
-  const terminal = get().createTab(worktreeId, groupId, shell, split ? { split } : undefined)
+  const terminal = get().createTab(
+    worktreeId,
+    groupId,
+    shell,
+    split || autoFocus === false ? { split, autoFocus } : undefined
+  )
   // Main-first creation selects and focuses once main's frame draws the tab.
   if (!(get().tabsByWorktree[worktreeId] ?? []).some((tab) => tab.id === terminal.id)) {
     return
@@ -108,5 +123,7 @@ export async function openNewTerminalTabInWorkspace(
   }
   // Why: Cmd+J shares the titlebar-button creation path, so append the new terminal after mixed editor/browser tabs, not first.
   get().setTabBarOrder(worktreeId, [...base.filter((id) => id !== terminal.id), terminal.id])
-  focusTerminalTabSurface(terminal.id)
+  if (autoFocus !== false) {
+    focusTerminalTabSurface(terminal.id)
+  }
 }

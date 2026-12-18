@@ -8,10 +8,14 @@ import {
   acpRunningPermission
 } from '../options/acp-live-permission-mode'
 import * as childState from '../session/children/acp-structured-child'
+import {
+  hasWindowsCwdShadowingLauncher,
+  parseAllowedAntigravityWorkerOrchestrationCommand
+} from './acp-antigravity-worker-orchestration-approval'
 import { isAcpEditInsideScratchFolder } from './acp-scratch-edit-approval'
 import type { AcpStructuredPrompts } from './acp-structured-prompts'
 
-/** Only explicitly enabled, bounded reviews may answer before the usual prompt in Ask mode. */
+/** Full access and narrow provider exceptions may answer before the usual interactive prompt. */
 export function acpStructuredPermissionHandler(
   session: () => childState.AcpStructuredChild | null,
   _spec: AcpLaunchSpec,
@@ -88,6 +92,68 @@ export function acpStructuredPermissionHandler(
           return { outcome: { outcome: 'cancelled' } }
         }
         if (insideScratch && canAutoApproveScratchEdit(current)) {
+          return { outcome: { outcome: 'selected', optionId: allow.optionId } }
+        }
+      }
+    }
+    const canAutoApproveAntigravityWorkerOrchestration = (
+      current: childState.AcpStructuredChild | null
+    ): current is typeof child => {
+      if (
+        !childState.isAcpReadySession(current) ||
+        current.turns?.acceptsRequests !== true ||
+        current.spec.agent !== 'antigravity' ||
+        current.permission !== 'auto' ||
+        acpRunningPermission(current) !== 'auto' ||
+        isDialectRequest() ||
+        current.spec.dialect.toolCallAgentId?.(request.sessionId, request.toolCall.toolCallId) !==
+          undefined
+      ) {
+        return false
+      }
+      const latestPick = acpLatestPermissionPick(current)
+      return latestPick === undefined || latestPick === 'auto' || latestPick === 'full-access'
+    }
+    const hasActiveWorkerDispatch = (current: typeof child): boolean => {
+      try {
+        return current.hasActiveWorkerDispatch?.() === true
+      } catch {
+        return false
+      }
+    }
+    if (canAutoApproveAntigravityWorkerOrchestration(child)) {
+      const allow = request.options.find((option) => option.kind === 'allow_once')
+      const parsedCommand = allow
+        ? parseAllowedAntigravityWorkerOrchestrationCommand(request, {
+            cwd: child.cwd,
+            orcaCliCommand: child.orcaCliCommand
+          })
+        : null
+      if (allow && parsedCommand && hasActiveWorkerDispatch(child)) {
+        if (parsedCommand.kind === 'ready') {
+          return { outcome: { outcome: 'selected', optionId: allow.optionId } }
+        }
+        const withdrawalGeneration = prompts.withdrawalGeneration
+        const shadowed = await hasWindowsCwdShadowingLauncher(
+          parsedCommand.directories,
+          parsedCommand.stem,
+          child.windowsPathext
+        )
+        const current = session()
+        if (
+          context.signal.aborted ||
+          prompts.withdrawalGeneration !== withdrawalGeneration ||
+          current !== child ||
+          !childState.isAcpReadySession(current) ||
+          !current.turns?.acceptsRequests
+        ) {
+          return { outcome: { outcome: 'cancelled' } }
+        }
+        if (
+          !shadowed &&
+          canAutoApproveAntigravityWorkerOrchestration(current) &&
+          hasActiveWorkerDispatch(current)
+        ) {
           return { outcome: { outcome: 'selected', optionId: allow.optionId } }
         }
       }

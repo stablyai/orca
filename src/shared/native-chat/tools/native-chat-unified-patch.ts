@@ -118,6 +118,7 @@ function visitUnifiedPatch(
 }
 
 const GIT_DIFF_HEADER = 'diff --git '
+const GIT_FILE_MODE = /^(new|deleted) file mode [0-7]{6}$/
 
 export type UnifiedPatchSection = {
   /** Null when the patch text named no file, leaving it to the caller. */
@@ -168,7 +169,7 @@ export function unifiedPatchSections(text: string): {
   for (let index = 0; index < rows.length; index += 1) {
     const raw = rows[index] ?? ''
     if (raw.startsWith(GIT_DIFF_HEADER)) {
-      const paths = gitHeaderPaths(raw)
+      const paths = gitHeaderPaths(rows, index)
       current = open()
       current.oldPath = paths.oldPath
       current.newPath = paths.newPath
@@ -243,7 +244,7 @@ function patchHeaderPath(value: string): string | null {
   return path === '' || path === '/dev/null' ? null : path.replace(/^[ab]\//, '')
 }
 
-function gitPathSeparator(paths: string): number {
+function gitPathSeparator(paths: string, rows: readonly string[], index: number): number {
   // Git escapes embedded quotes. Spaces and even ' b/' can occur inside a quoted path.
   const quotedDestination = paths.indexOf(' "b/')
   if (quotedDestination !== -1) {
@@ -252,18 +253,54 @@ function gitPathSeparator(paths: string): number {
   if (paths.startsWith('"')) {
     return paths.lastIndexOf('" b/') + 1
   }
-  return paths.lastIndexOf(' b/')
+  const last = paths.lastIndexOf(' b/')
+  if (last <= 0 || !paths.startsWith('a/') || paths.indexOf(' b/') === last) {
+    return last
+  }
+
+  // Unquoted paths may contain the separator. Trust rename metadata only if it reproduces the header.
+  const next = rows[index + 1] ?? ''
+  const modeChange =
+    /^old mode [0-7]{6}$/.test(next) && /^new mode [0-7]{6}$/.test(rows[index + 2] ?? '')
+  const similarity = index + (modeChange ? 3 : 1)
+  if (/^similarity index (?:100|\d{1,2})%$/.test(rows[similarity] ?? '')) {
+    const from = /^rename from (.+)$/s.exec(rows[similarity + 1] ?? '')?.[1]
+    const to = /^rename to (.+)$/s.exec(rows[similarity + 2] ?? '')?.[1]
+    if (from && to && paths === `a/${from} b/${to}`) {
+      return from.length + 2
+    }
+  } else if (
+    modeChange ||
+    GIT_FILE_MODE.test(next) ||
+    /^index [0-9a-f]+\.\.[0-9a-f]+(?: [0-7]{6})?$/.test(next)
+  ) {
+    const middle = (paths.length - 1) / 2
+    if (
+      Number.isInteger(middle) &&
+      paths.startsWith(' b/', middle) &&
+      paths.slice(2, middle) === paths.slice(middle + 3)
+    ) {
+      return middle
+    }
+  }
+  return last
 }
 
-function gitHeaderPaths(line: string): { oldPath: string | null; newPath: string | null } {
-  const rest = line.slice(GIT_DIFF_HEADER.length)
-  const split = gitPathSeparator(rest)
+function gitHeaderPaths(
+  rows: readonly string[],
+  index: number
+): { oldPath: string | null; newPath: string | null } {
+  const rest = (rows[index] ?? '').slice(GIT_DIFF_HEADER.length)
+  const split = gitPathSeparator(rest, rows, index)
   if (split <= 0) {
     return { oldPath: null, newPath: null }
   }
+  const oldPath = patchHeaderPath(rest.slice(0, split))
+  const newPath = patchHeaderPath(rest.slice(split + 1))
+  const mode = oldPath === newPath && GIT_FILE_MODE.exec(rows[index + 1] ?? '')?.[1]
   return {
-    oldPath: patchHeaderPath(rest.slice(0, split)),
-    newPath: patchHeaderPath(rest.slice(split + 1))
+    oldPath: mode === 'new' ? null : oldPath,
+    newPath: mode === 'deleted' ? null : newPath
   }
 }
 

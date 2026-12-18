@@ -1,5 +1,8 @@
 import { claudeRecord } from '../structured/journal/claude-structured-item-translation'
-import { ClaudeUsageLimits } from '../structured/journal/claude-usage-limits'
+import {
+  ClaudeUsageLimits,
+  type ClaudeUsageLimitRow
+} from '../structured/journal/claude-usage-limits'
 import {
   claudeMessageWithoutSyntheticText,
   isClaudeTranscriptErrorRow
@@ -12,6 +15,7 @@ export type ClaudeTranscriptTurnEnd = {
   at?: number
   durationMs?: number
   outcome?: 'success' | 'failure'
+  limitRow?: ClaudeUsageLimitRow
 }
 
 /** A final reply's text, which ends a turn where Claude wrote no turn-duration row (most of its
@@ -74,7 +78,7 @@ export function createClaudeRunningTurnTracker(initiallyInTurn: boolean) {
         const limit =
           at !== undefined && row.parent_tool_use_id == null ? limits.assistant(message, at) : null
         failed = true
-        end = limit ? { outcome: 'failure', at } : null
+        end = limit ? { outcome: 'failure', at, limitRow: limit } : null
         return
       }
       const ended = canEnd && isClaudeTranscriptFinalReply(row)

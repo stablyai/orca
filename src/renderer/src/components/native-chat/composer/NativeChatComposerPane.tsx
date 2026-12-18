@@ -119,7 +119,7 @@ export const NativeChatComposerPane = forwardRef<ComposerHandle, C.NativeChatCom
         mode: editSession ? 'edit' : launchPrompt || pending ? 'launch' : undefined,
         agent,
         terminalTabId,
-        draftScopeKey: paneKey,
+        draftScopeKey,
         draft,
         caret,
         recalledFromHistory: recall.active,
@@ -289,7 +289,7 @@ export const NativeChatComposerPane = forwardRef<ComposerHandle, C.NativeChatCom
       editSession,
       isWorking,
       canStop: hasPty && onStop !== undefined,
-      orcaCommand: !pending && !launchPrompt && orcaCommands.matchesDraft(draft),
+      orcaCommand: submission.orcaCommand,
       goalMode: goalMode.active,
       ...mentions.sendHold,
       sideChatOpening: !pending && !launchPrompt && sideChatOpening(draft),
@@ -343,6 +343,7 @@ export const NativeChatComposerPane = forwardRef<ComposerHandle, C.NativeChatCom
       hasAttachments: imageAttachments.length > 0,
       ...(!editSession && steerHead ? { steerHead } : {}),
       chordSteersHead: sendButton.chordSteersHead,
+      alternateSend: sendButton.alternateSend,
       setActiveSuggestion: picker.navigateSuggestion,
       setDraft,
       setCaret
@@ -411,10 +412,9 @@ export const NativeChatComposerPane = forwardRef<ComposerHandle, C.NativeChatCom
             onStop={interrupt}
             sessionOptionsSurface={sessionOptions.surface}
             sessionOptionsSnapshot={sessionOptions.snapshot}
-            contextUsage={contextUsage}
             sessionOptionsPickerRequest={structuredTransport?.optionPickerRequest ?? null}
             harnessSwitch={structuredTransport?.harnessSwitch ?? null}
-            {...{ agent, launchPrompt, workspaceFooter, imageAttachments }}
+            {...{ agent, launchPrompt, workspaceFooter, imageAttachments, contextUsage }}
             {...fieldOverrides}
           />
         </NativeChatComposerRoomProvider>

@@ -108,6 +108,7 @@ export const MobileNativeChatRowContent = memo(function MobileNativeChatRowConte
           <MobileNativeChatImageRowContext.Provider value={props.rowKey ?? props.message.id}>
             <MobileNativeChatMessage
               {...props}
+              foldedIntoRequest={folded}
               beforeActions={
                 diffBeforeActions ? (
                   <View style={{ paddingTop: MOBILE_NATIVE_CHAT_GAP.inTurn }}>

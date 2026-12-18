@@ -2,7 +2,7 @@ import { MobileBotAvatar } from '../../../../bots/MobileBotAvatar'
 import { MobileNativeChatBotIdentityContext } from '../../mobile-native-chat-bot-identity'
 import { useContext, useState } from 'react'
 import { Pressable, Text, View } from 'react-native'
-import { ChevronRight, Clock, ListChecks } from 'lucide-react-native'
+import { Activity, ChevronRight, Clock, ListChecks } from 'lucide-react-native'
 import {
   formatNativeChatDuration,
   nativeChatElapsedSeconds
@@ -16,7 +16,7 @@ import {
   nativeChatTurnStatusCopy
 } from './native-chat-turn-status-copy'
 import { useMobileTranslation } from '../../../../i18n/use-mobile-translation'
-import { LoadingSpinner } from '../../../../components/feedback/LoadingSpinner'
+import { MobileNativeChatBreathing } from './MobileNativeChatBreathing'
 import type { AgentTurnOutcome } from '../../../../../../src/shared/agent-status/lifecycle/agent-turn-outcome'
 import { feedback, layout, spacing, type } from '../../../../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../../../../theme/themed-styles'
@@ -77,7 +77,10 @@ export function MobileNativeChatTurnStatus({
   const elapsedSeconds = useElapsedSeconds(startedAt, !settled)
   // A failed or stopped turn keeps saying so; one that went through says what it did.
   const said =
-    summary && summary.clauses.length > 0 && workedSeconds != null && !UNFINISHED.has(verdict ?? '')
+    summary &&
+    (summary.clauses.length > 0 || summary.failed > 0 || summary.workers > 0) &&
+    workedSeconds != null &&
+    !UNFINISHED.has(verdict ?? '')
       ? mobileNativeChatTurnSummaryWords(summary, t)
       : null
   const label =
@@ -103,13 +106,22 @@ export function MobileNativeChatTurnStatus({
   const labelScale = bot?.showName ? chatMetaType(fontScale) : chatRowType(fontScale)
   // The failure never truncates away: the summary's words shrink before it does.
   const failure = said?.failed ? (
-    <Text style={[styles.failed, labelScale]} numberOfLines={1}>
-      {` · ${said.failed}`}
+    <Text
+      style={[styles.failed, bot?.showName && !words && styles.labelBesideName, labelScale]}
+      numberOfLines={1}
+    >
+      {words ? ` · ${said.failed}` : said.failed}
     </Text>
   ) : null
   const spinner =
     live && !settled ? (
-      <LoadingSpinner size={scaledTranscriptGlyphSize(fontScale, 14)} color={colors.textMuted} />
+      <MobileNativeChatBreathing active>
+        <Activity
+          size={scaledTranscriptGlyphSize(fontScale, 14)}
+          color={colors.textMuted}
+          strokeWidth={2}
+        />
+      </MobileNativeChatBreathing>
     ) : null
 
   const identity = bot ? (
@@ -148,7 +160,7 @@ export function MobileNativeChatTurnStatus({
         accessibilityState={{ expanded }}
         accessibilityLabel={[
           bot?.name,
-          label,
+          words || null,
           said?.failed,
           durationWords,
           nativeChatTurnStatusCopy(t).toggleDetails
@@ -162,12 +174,14 @@ export function MobileNativeChatTurnStatus({
             {bot.name}
           </Text>
         ) : null}
-        <Text
-          style={[styles.label, bot?.showName && styles.labelBesideName, labelScale]}
-          numberOfLines={1}
-        >
-          {words}
-        </Text>
+        {words ? (
+          <Text
+            style={[styles.label, bot?.showName && styles.labelBesideName, labelScale]}
+            numberOfLines={1}
+          >
+            {words}
+          </Text>
+        ) : null}
         {failure}
         {duration}
         <View style={[!duration && styles.rowEnd, expanded && styles.caretOpen]}>
@@ -190,12 +204,14 @@ export function MobileNativeChatTurnStatus({
           {bot.name}
         </Text>
       ) : null}
-      <Text
-        style={[styles.label, bot?.showName && styles.labelBesideName, labelScale]}
-        numberOfLines={1}
-      >
-        {words}
-      </Text>
+      {words ? (
+        <Text
+          style={[styles.label, bot?.showName && styles.labelBesideName, labelScale]}
+          numberOfLines={1}
+        >
+          {words}
+        </Text>
+      ) : null}
       {failure}
       {duration}
       {trailing ? <View style={styles.trailing}>{trailing}</View> : null}

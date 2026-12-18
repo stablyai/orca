@@ -15,18 +15,13 @@ function isSafeClaudeSessionId(sessionId: string): boolean {
   )
 }
 
-// A bucket this user can't read can't hold a transcript their Claude can resume (e.g. one left by `sudo claude`).
-function isAbsentForUserError(error: unknown): boolean {
-  return isMissingTranscriptPathError(error) || errnoCodeOrUnknown(error) === 'EACCES'
-}
-
 type ProbeOptions = { signal?: AbortSignal; strictErrors?: boolean; assertCurrent?: () => void }
 
 // lstat, like the discovery walk's Dirent checks: symlinked buckets and files can point outside this account.
 async function isEntry(
   path: string,
   kind: 'file' | 'directory',
-  options: ProbeOptions
+  options: ProbeOptions & { hint?: boolean }
 ): Promise<boolean> {
   options.signal?.throwIfAborted()
   options.assertCurrent?.()
@@ -37,7 +32,8 @@ async function isEntry(
     return kind === 'file' ? info.isFile() : info.isDirectory()
   } catch (error) {
     options.signal?.throwIfAborted()
-    if (options.strictErrors && !isAbsentForUserError(error)) {
+    const longHint = options.hint && errnoCodeOrUnknown(error) === 'ENAMETOOLONG'
+    if (options.strictErrors && !longHint && !isMissingTranscriptPathError(error)) {
       throw error
     }
     return false
@@ -59,7 +55,7 @@ export async function findClaudeSessionFile(
   const fileName = `${sessionId}.jsonl`
   // Encode the cwd as given, like Claude does; a hint that can't name a bucket (too long) only falls back.
   const preferred = options.cwd?.trim() ? encodeClaudeProjectPaths(options.cwd) : []
-  const hintOptions = { signal: options.signal, assertCurrent: options.assertCurrent }
+  const hintOptions = { ...options, hint: true }
   for (const bucket of preferred) {
     const bucketDir = join(projectsDir, bucket)
     if (
@@ -84,7 +80,6 @@ export async function findClaudeSessionFile(
   }
   for (const bucket of buckets) {
     options.assertCurrent?.()
-    // Hinted buckets are probed again so their real I/O errors still surface under strictErrors.
     if (!bucket.isDirectory()) {
       continue
     }

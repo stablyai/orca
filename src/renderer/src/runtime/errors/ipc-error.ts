@@ -42,6 +42,39 @@ export function unwrapIpcErrorMessage(
       return t('agentLaunch.opencode.invalidConfig', OPENCODE_MODEL_CONFIG_REFUSAL)
     case OPENCODE_MODEL_TRANSPORT_REFUSAL:
       return t('agentLaunch.opencode.unsupportedLaunch', OPENCODE_MODEL_TRANSPORT_REFUSAL)
+    // Folder-link and project-path refusals are English contract text from renderer and main.
+    case 'Project path must be an absolute path':
+      return t('projectSetup.absolutePath', 'Project path must be an absolute path')
+    case 'This folder is already linked to another project.':
+      return t(
+        'projectSetup.folderAlreadyLinked',
+        'This folder is already linked to another project.'
+      )
+    case 'A folder project must link to a folder on the selected host.':
+      return t(
+        'projectSetup.folderRequired',
+        'A folder project must link to a folder on the selected host.'
+      )
+    case 'Cannot identify a unique source folder. Select the project again.':
+      return t(
+        'projectSetup.ambiguousSourceFolder',
+        'Cannot identify a unique source folder. Select the project again.'
+      )
+    case 'Could not confirm the folder link on the destination host.':
+      return t(
+        'projectSetup.destinationLinkUnconfirmed',
+        'Could not confirm the folder link on the destination host.'
+      )
+    case 'The destination was added, but the source link could not be confirmed. Reconnect the source and retry this setup.':
+      return t(
+        'projectSetup.sourceLinkUnconfirmed',
+        'The destination was added, but the source link could not be confirmed. Reconnect the source and retry this setup.'
+      )
+    case 'Update Orca on this host to link folder projects.':
+      return t(
+        'projectSetup.folderLinkUpdateRequired',
+        'Update Orca on this host to link folder projects.'
+      )
     default: {
       // Main's offline-bridge refusal is English text (the IPC contract); show the locale's copy.
       const offlineDistro = wslBridgeOfflineRefusalDistro(unwrapped)
