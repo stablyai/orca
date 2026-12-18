@@ -5,70 +5,68 @@ export const MIN_WARM_JOURNAL_SQL_READERS = 1
 export const IDLE_BURST_READER_TTL_MS = 15_000
 export const IDLE_WARM_READER_TTL_MS = 75_000
 
-/** Schedules one-shot retirement of excess idle burst reader slots while preserving one warm reader. */
-export class JournalSqlReaderBurstShrink {
-  private timer: ReturnType<typeof setTimeout> | undefined
+/** A busy second reader must not keep the third and fourth readers alive. */
+export class JournalSqlReaderIdleShrink {
+  private readonly burstUntil = new WeakMap<ReaderSlot, number>()
+  private warmUntil = 0
+  private scheduledAt = 0
+  private timer: NodeJS.Timeout | undefined
 
   constructor(
-    private readonly onShrink: () => boolean,
-    private readonly ttlMs = IDLE_BURST_READER_TTL_MS
+    private readonly slots: readonly ReaderSlot[],
+    private readonly tryRetire: (index: number, fullyIdle: boolean) => void
   ) {}
 
-  schedule(): void {
-    this.clear()
-    this.timer = setTimeout(() => {
-      this.timer = undefined
-      if (this.onShrink()) {
-        this.schedule()
-      }
-    }, this.ttlMs)
-    this.timer.unref?.()
-  }
-
-  /** Arm the shrink timer if not already running, without resetting an in-progress countdown. */
-  ensureScheduled(): void {
-    if (this.timer === undefined) {
-      this.schedule()
-    }
+  onSlotUsed(slot: ReaderSlot): void {
+    const now = performance.now()
+    const deadline = now + IDLE_BURST_READER_TTL_MS
+    this.burstUntil.set(slot, deadline)
+    this.warmUntil = now + IDLE_WARM_READER_TTL_MS
+    this.schedule(this.slots.length > MIN_WARM_JOURNAL_SQL_READERS ? deadline : this.warmUntil)
   }
 
   clear(): void {
-    if (this.timer !== undefined) {
+    if (this.timer) {
       clearTimeout(this.timer)
       this.timer = undefined
     }
   }
-}
 
-/** Coordinates burst-reader shrinking and full idle retirement so the hosted UtilityProcess can exit. */
-export class JournalSqlReaderIdleShrink {
-  private readonly burst: JournalSqlReaderBurstShrink
-  private readonly warm: JournalSqlReaderBurstShrink
-
-  constructor(
-    callbacks: { onBurstShrink: () => boolean; onWarmShrink: () => boolean },
-    burstTtlMs = IDLE_BURST_READER_TTL_MS,
-    warmTtlMs = IDLE_WARM_READER_TTL_MS
-  ) {
-    this.burst = new JournalSqlReaderBurstShrink(callbacks.onBurstShrink, burstTtlMs)
-    this.warm = new JournalSqlReaderBurstShrink(callbacks.onWarmShrink, warmTtlMs)
+  private schedule(at: number): void {
+    if (this.timer && this.scheduledAt <= at) {
+      return
+    }
+    this.clear()
+    this.scheduledAt = at
+    this.timer = setTimeout(() => this.shrink(), Math.ceil(at - performance.now()))
+    this.timer.unref()
   }
 
-  onSlotUsed(slotCount: number, slotIndex: number, minWarm = MIN_WARM_JOURNAL_SQL_READERS): void {
-    if (slotCount > minWarm) {
-      // Only burst-slot usage extends the burst TTL; steady warm-slot reads must not starve excess reader retirement.
-      if (slotIndex >= minWarm) {
-        this.burst.schedule()
+  private shrink(): void {
+    this.timer = undefined
+    const now = performance.now()
+    const fullyIdle = now >= this.warmUntil
+    const keep = fullyIdle ? 0 : MIN_WARM_JOURNAL_SQL_READERS
+    let next = this.warmUntil
+    for (let index = this.slots.length - 1; index >= 0 && this.slots.length > keep; index--) {
+      const deadline = this.burstUntil.get(this.slots[index]!) ?? 0
+      if (!fullyIdle && deadline > now) {
+        next = Math.min(next, deadline)
       } else {
-        this.burst.ensureScheduled()
+        this.tryRetire(index, fullyIdle)
       }
     }
-    this.warm.schedule()
-  }
-
-  clear(): void {
-    this.burst.clear()
-    this.warm.clear()
+    if (this.slots.length === 0) {
+      return
+    }
+    // Retry busy and reserved slots even when no new requests arrive.
+    if (fullyIdle) {
+      this.schedule(now + IDLE_WARM_READER_TTL_MS)
+    } else if (this.slots.length > keep) {
+      this.schedule(Math.min(next, now + IDLE_BURST_READER_TTL_MS))
+    } else {
+      this.schedule(this.warmUntil)
+    }
   }
 }
 
@@ -91,23 +89,4 @@ export function retireJournalReaderSlot(
   replaced.creditWaitsExpired += stats.creditWaitsExpired
   const closed = retired!.close().finally(() => retiring.delete(closed))
   retiring.add(closed)
-}
-
-export function shrinkIdleBurstReaders(
-  slots: ReaderSlot[],
-  reserved: readonly (ReaderSlot | undefined)[],
-  replaced: ReplacedReaderTotals,
-  retiring: Set<Promise<void>>,
-  minWarm = MIN_WARM_JOURNAL_SQL_READERS,
-  onRetire?: (slot: ReaderSlot) => void
-): boolean {
-  for (let index = slots.length - 1; index >= 0 && slots.length > minWarm; index--) {
-    const candidate = slots[index]!
-    if (reserved.includes(candidate) || candidate.pendingCount > 0) {
-      continue
-    }
-    retireJournalReaderSlot(slots, index, replaced, retiring)
-    onRetire?.(candidate)
-  }
-  return slots.length > minWarm
 }

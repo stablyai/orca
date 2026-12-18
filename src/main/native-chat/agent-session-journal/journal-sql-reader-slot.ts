@@ -51,17 +51,17 @@ export class ReaderSlot {
   private closing?: Promise<void>
   private readonly credit: JournalReaderReplyCreditClaim | undefined
 
-  /** `unreleasedBytes`: relayed by a hosted reader, not yet released; in-process ones use credit. */
+  /** `outstandingBytes`: relayed by a hosted reader, not yet released; in-process ones use credit. */
   admissionStats() {
-    return { ...this.admission.stats(), unreleasedBytes: this.worker.unreleasedBytes ?? 0 }
+    return { ...this.admission.stats(), outstandingBytes: this.worker.unreleasedBytes ?? 0 }
   }
 
-  get openingDatabaseRead() {
-    if (!this.opening || this.pendingCount !== 1) {
-      return
-    }
-    const request = this.pending.values().next().value?.operation
-    return request?.kind === 'database' ? request.operation : undefined
+  get isOpening(): boolean {
+    return this.opening
+  }
+
+  get openingReads() {
+    return this.opening ? Array.from(this.pending.values(), (read) => read.operation) : undefined
   }
 
   get pendingCount(): number {
@@ -73,7 +73,8 @@ export class ReaderSlot {
     originalFilename: string,
     workerPath: string,
     private readonly admission = new JournalReaderAdmission(Infinity),
-    replyCredit?: JournalReaderReplyCredit
+    replyCredit?: JournalReaderReplyCredit,
+    private readonly onIdle?: () => void
   ) {
     this.credit = replyCredit?.claim()
     try {
@@ -99,10 +100,7 @@ export class ReaderSlot {
         release?.()
         this.ready.resolve()
         // A hosted reader that moved in-process now has a thread id.
-        this.recordRunning()
-        if (this.pending.size === 0) {
-          this.worker.unref()
-        }
+        this.updateActivity()
         return
       }
       if (reply.creditWaitExpired) {
@@ -252,7 +250,7 @@ export class ReaderSlot {
           }
         }
       })
-      this.recordRunning()
+      this.updateActivity()
       // A read withdrawn while its reader is still opening leaves at once.
       void waitForPromiseWithSignal(this.ready.promise, admits ? signal : undefined)
         .then(async () => {
@@ -310,18 +308,21 @@ export class ReaderSlot {
       pending.reject(error)
     }
     this.pending.clear()
-    this.recordRunning()
+    this.updateActivity()
   }
 
   private deletePending(id: number): void {
     this.pending.delete(id)
-    this.recordRunning()
-    if (this.pending.size === 0) {
-      this.worker.unref()
-    }
+    this.updateActivity()
   }
 
-  private recordRunning(): void {
+  private updateActivity(): void {
     this.running.update(this.pending, this.nextId, journalReaderThreadId(this.worker))
+    if (this.pending.size === 0 && !this.closing && !this.failed) {
+      this.worker.unref()
+      if (!this.opening && !this.conversions) {
+        this.onIdle?.()
+      }
+    }
   }
 }

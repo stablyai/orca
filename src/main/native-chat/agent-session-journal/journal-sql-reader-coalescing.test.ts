@@ -1,14 +1,13 @@
 import { EventEmitter } from 'node:events'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { isCoalescablePointRead, JournalSqlReaderCoalescing } from './journal-sql-reader-coalescing'
-import { JournalReaderAdmission } from './journal-sql-reader-admission'
 import type {
   JournalSqlReaderOperation,
   JournalSqlReaderReply,
   JournalSqlReaderRequest,
   JournalSqlReaderResult
 } from './journal-sql-reader-protocol'
-import { ReaderSlot } from './journal-sql-reader-slot'
+import { JournalSqlReaderPool } from './journal-sql-reader-pool'
 import * as readerSpawn from './journal-sql-reader-spawn'
 
 const metadataReply = (id: number, sequence = id): JournalSqlReaderResult => ({
@@ -51,11 +50,9 @@ const historyReply = (id: number, sequence = id): JournalSqlReaderResult => ({
 })
 
 class FakeReaderWorker extends EventEmitter {
-  readonly posted: JournalSqlReaderRequest[] = []
   onPost?: (message: JournalSqlReaderRequest) => void
 
   postMessage(message: JournalSqlReaderRequest): void {
-    this.posted.push(message)
     this.onPost?.(message)
   }
 
@@ -274,76 +271,47 @@ describe('JournalSqlReaderCoalescing', () => {
     expect(await c2).toEqual(metadataReply(10))
   })
 
-  it('invokes ReaderSlot onPosted synchronously before worker.postMessage so post-dispatch reads detach', async () => {
-    const worker = new FakeReaderWorker()
-    vi.spyOn(readerSpawn, 'spawnJournalSqlReader').mockReturnValue(
-      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: FakeReaderWorker implements the HostedWorkerThread event/postMessage surface exercised by ReaderSlot.
-      worker as unknown as readerSpawn.JournalSqlReaderWorker
-    )
-
-    const slot = new ReaderSlot('a.db', 'a.db', 'worker.js', new JournalReaderAdmission(1))
-    try {
-      const order: string[] = []
-      let postDispatchRead: Promise<JournalSqlReaderResult> | undefined
-      const coalescing = new JournalSqlReaderCoalescing(
-        (operation, options) =>
-          slot.request(operation, {
-            ...options,
-            onPosted: () => {
-              order.push('onPosted')
-              options.onPosted?.()
-            }
-          }),
-        () => {}
-      )
-
-      const op: JournalSqlReaderOperation = {
-        kind: 'point',
-        request: { sessionId: 'chat-1', operation: { kind: 'metadata' } }
-      }
-      worker.onPost = (message) => {
-        order.push(`postMessage:${message.id}`)
-        // Trigger a 3rd identical read synchronously during postMessage: it must NOT join the posted one.
-        if (message.id === 2) {
-          postDispatchRead = coalescing.requestOperation(op)
+  it('preserves a queued peer on cancellation and gives a later caller a fresh snapshot', async () => {
+    const pool = new JournalSqlReaderPool('a.db', 'a.db', 'worker.js')
+    const read = (sessionId: string, signal?: AbortSignal) =>
+      pool.point({ sessionId, operation: { kind: 'metadata' } }, { signal })
+    const blocked = Promise.withResolvers<() => void>()
+    let afterPost: ReturnType<typeof read> | undefined
+    let sequence = 0
+    vi.spyOn(readerSpawn, 'spawnJournalSqlReader').mockImplementation(() => {
+      const worker = new FakeReaderWorker()
+      worker.onPost = ({ id }) => {
+        const reply = metadataReply(id, ++sequence)
+        if (sequence === 1) {
+          blocked.resolve(() => worker.reply(reply))
+          return
         }
+        if (sequence === 2) {
+          afterPost = read('chat')
+        }
+        worker.reply(reply)
       }
+      queueMicrotask(() => worker.reply({ type: 'ready' }))
+      return worker
+    })
+    try {
+      const first = read('blocker')
+      const release = await blocked.promise
+      const abort = new AbortController()
+      const cancelled = read('chat', abort.signal)
+      const peer = read('chat')
+      abort.abort(new Error('cancelled'))
+      const queued = pool.retention()
+      release()
 
-      // Occupy the single admission slot so the coalesced pair waits in admission first.
-      const blocker = slot.request({
-        kind: 'point',
-        request: { sessionId: 'blocker', operation: { kind: 'metadata' } }
-      })
-      const r1 = coalescing.requestOperation(op)
-      const r2 = coalescing.requestOperation(op)
-
-      worker.reply({ type: 'ready' })
-      await vi.waitFor(() => expect(worker.posted).toHaveLength(1))
-      expect(worker.posted[0]!.id).toBe(1)
-
-      // Complete blocker so the coalesced pair is admitted and posted once.
-      worker.reply(metadataReply(1, 100))
-      expect(await blocker).toEqual(metadataReply(1, 100))
-
-      await vi.waitFor(() => expect(worker.posted).toHaveLength(2))
-      expect(order).toEqual(['postMessage:1', 'onPosted', 'postMessage:2'])
-
-      worker.reply(metadataReply(2, 200))
-      expect(await r1).toEqual(metadataReply(2, 200))
-      expect(await r2).toEqual(metadataReply(2, 200))
-
-      await vi.waitFor(() => expect(worker.posted).toHaveLength(3))
-      expect(order).toEqual([
-        'postMessage:1',
-        'onPosted',
-        'postMessage:2',
-        'onPosted',
-        'postMessage:3'
-      ])
-      worker.reply(metadataReply(3, 300))
-      expect(await postDispatchRead).toEqual(metadataReply(3, 300))
+      await expect(cancelled).rejects.toThrow('cancelled')
+      expect(await first).toMatchObject({ cursor: { sequence: 1 } })
+      expect(await peer).toMatchObject({ cursor: { sequence: 2 } })
+      expect(await afterPost).toMatchObject({ cursor: { sequence: 3 } })
+      expect(queued).toMatchObject({ inFlight: 1, waiting: 1 })
+      expect(pool.retention()).toMatchObject({ inFlight: 0, waiting: 0, unconsumed: 0 })
     } finally {
-      await slot.close()
+      await pool.close()
     }
   })
 

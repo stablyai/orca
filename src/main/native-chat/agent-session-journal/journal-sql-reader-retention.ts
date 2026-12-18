@@ -31,15 +31,21 @@ export function readJournalReaderRetention(): JournalReaderRetention {
       pools.delete(ref)
       continue
     }
-    const stats = pool.retention()
-    total.inFlight += stats.inFlight
-    total.unconsumed += stats.unconsumed
-    total.waiting += stats.waiting
-    total.oldestWaitMs = Math.max(total.oldestWaitMs, stats.oldestWaitMs)
-    total.receivedBytes += stats.receivedBytes
-    total.consumedBytes += stats.consumedBytes
-    total.creditWaitsExpired += stats.creditWaitsExpired
-    total.outstandingBytes += stats.outstandingBytes
+    addJournalReaderRetention(total, pool.retention())
   }
   return total
+}
+
+export function addJournalReaderRetention(
+  total: JournalReaderRetention,
+  stats: JournalReaderRetention
+): void {
+  total.inFlight += stats.inFlight
+  total.unconsumed += stats.unconsumed
+  total.waiting += stats.waiting
+  total.oldestWaitMs = Math.max(total.oldestWaitMs, stats.oldestWaitMs)
+  total.receivedBytes += stats.receivedBytes
+  total.consumedBytes += stats.consumedBytes
+  total.creditWaitsExpired += stats.creditWaitsExpired
+  total.outstandingBytes += stats.outstandingBytes
 }
