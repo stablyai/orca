@@ -28,6 +28,41 @@ it('adds the teammate mode to claude after its own folder assignment', () => {
   expect(isDirectClaudeCommand('CLAUDE_CONFIG_DIR=$(x) claude')).toBe(false)
 })
 
+it('handles quoted claude executable paths when adding teammate mode', () => {
+  const singleQuoted = "'/Users/Jane Doe/Application Support/Orca/claude' '--resume' 's-1'"
+  expect(isDirectClaudeCommand(singleQuoted)).toBe(true)
+  expect(addClaudeTeammateModeAuto(singleQuoted)).toBe(
+    "'/Users/Jane Doe/Application Support/Orca/claude' --teammate-mode auto '--resume' 's-1'"
+  )
+
+  const doubleQuoted = '"/Applications/Claude Code/claude" --model opus'
+  expect(isDirectClaudeCommand(doubleQuoted)).toBe(true)
+  expect(addClaudeTeammateModeInProcess(doubleQuoted)).toBe(
+    '"/Applications/Claude Code/claude" --teammate-mode in-process --model opus'
+  )
+
+  const withFolder = `CLAUDE_CONFIG_DIR='/opt/a' '/Users/Jane Doe/bin/claude' '--resume' 's-1'`
+  expect(isDirectClaudeCommand(withFolder)).toBe(true)
+  expect(addClaudeTeammateModeAuto(withFolder)).toBe(
+    `CLAUDE_CONFIG_DIR='/opt/a' '/Users/Jane Doe/bin/claude' --teammate-mode auto '--resume' 's-1'`
+  )
+})
+
+it('respects quoted --teammate-mode flags and ignores mentions inside prompts or after --', () => {
+  expect(addClaudeTeammateModeAuto("claude '--teammate-mode' 'in-process'")).toBe(
+    "claude '--teammate-mode' 'in-process'"
+  )
+  expect(addClaudeTeammateModeAuto("claude '--teammate-mode=in-process'")).toBe(
+    "claude '--teammate-mode=in-process'"
+  )
+  expect(addClaudeTeammateModeAuto("claude 'explain --teammate-mode behavior'")).toBe(
+    "claude --teammate-mode auto 'explain --teammate-mode behavior'"
+  )
+  expect(addClaudeTeammateModeAuto("claude -- '--teammate-mode'")).toBe(
+    "claude --teammate-mode auto -- '--teammate-mode'"
+  )
+})
+
 it('keeps a command led by any other assignment indirect, as before', () => {
   expect(isDirectClaudeCommand('FOO=bar claude')).toBe(false)
   expect(isDirectClaudeCommand("CLAUDE_CONFIG_DIR='/a' FOO=bar claude")).toBe(false)
