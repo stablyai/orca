@@ -200,6 +200,7 @@ export const ROOT_HELP_TEXT_PRIMARY = [
   '  orchestration dispatch-show Show dispatch context for a task',
   '  orchestration brief       Print the full dispatch brief for a Dispatch',
   '  orchestration worker-start Start a supervised worker locally or on a connected Orca server',
+  '  orchestration blind-review Review only the supplied artifacts in a single model request',
   '  orchestration worker-show Inspect one supervised worker',
   '  orchestration worker-read Read bounded output from one supervised worker',
   '  orchestration worker-stop Fence one Dispatch; stop its supervised worker and its helpers',

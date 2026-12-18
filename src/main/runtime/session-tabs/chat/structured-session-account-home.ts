@@ -280,10 +280,19 @@ export abstract class OrcaRuntimeWithStructuredSessionAccountHome extends OrcaRu
     return pushed ? getCompatibleSelectedCodexHomePath({ runtime: 'host' }, pushed) : null
   }
 
+  /** Resolve the login without preparing a workspace, trusting a repository or starting a chat. */
+  blindReviewDependencies() {
+    return {
+      ...this.structuredAgentCatalogDependencies(),
+      resolveAgentAccountHome: (agent: StructuredAgentId) =>
+        this.resolveStructuredAgentAccountHome(agent, agent === 'claude' ? 'identity' : 'catalog')
+    }
+  }
+
   /** Resolve account home through this host's agent registration when reading catalogs or switching harnesses. */
   async resolveStructuredAgentAccountHome(
     agent: StructuredAgentId,
-    purpose: 'read' | 'catalog' | 'launch' = 'read',
+    purpose: 'read' | 'catalog' | 'launch' | 'identity' = 'read',
     scope?: {
       worktree?: string
       location?: AgentSessionRecord['location'] | null

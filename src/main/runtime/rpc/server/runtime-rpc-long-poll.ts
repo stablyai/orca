@@ -4,10 +4,12 @@ import { ORCA_SESSION_ADDRESS_PREFIX } from '../../../../shared/agent-session/id
 
 export const KEEPALIVE_INTERVAL_MS = 10_000
 
-// Reserve half the 32 connections for short RPCs; overflow returns runtime_busy (design §7).
+// The socket transport reserves another 16 connections for short RPCs (design §7).
 export const LONG_POLL_CAP = 16
 // Agent waits keep their own bounded pool so waiting on chats cannot starve terminal/ask/browser-host polls.
 export const AGENT_WAIT_LONG_POLL_CAP = 16
+// Admit a pair of independent reviews without occupying other callers' wait slots.
+export const BLIND_REVIEW_LONG_POLL_CAP = 2
 
 // Ask may block for minutes; reserve half the long-poll budget so waiting workers cannot starve other clients.
 export const ASK_LONG_POLL_SHARE = 0.5
@@ -17,7 +19,7 @@ export const BROWSER_HOST_LONG_POLL_SHARE = 0.5
 export const SPECIALIZED_LONG_POLL_SHARE = 0.75
 
 // Ask shares abort/keepalive wiring with a sub-cap; agent-wait has its own pool and skips local keepalives.
-export type RuntimeLongPollClass = 'ask' | 'browser-host' | 'wait' | 'agent-wait'
+export type RuntimeLongPollClass = 'ask' | 'browser-host' | 'wait' | 'agent-wait' | 'blind-review'
 
 // One long-poll classifier owns admission, abort and keepalive (design §3.1).
 export function classifyRuntimeLongPoll(request: RpcRequest): RuntimeLongPollClass | null {
@@ -31,6 +33,9 @@ export function classifyRuntimeLongPoll(request: RpcRequest): RuntimeLongPollCla
     request.params.destroyHost === true
   ) {
     return 'wait'
+  }
+  if (request.method === 'agent.blindReview') {
+    return 'blind-review'
   }
   // Worker readiness plus prompt verification can take 90–110s; keep Unix and Windows pipe connections alive.
   if (request.method === 'orchestration.workerStart') {

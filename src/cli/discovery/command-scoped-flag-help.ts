@@ -203,6 +203,11 @@ const COMMAND_SCOPED_FLAG_HELP: Record<string, Record<string, string>> = {
   'orchestration dispatch-show': {
     from: '--from <handle>        Coordinator handle the --preamble preview names (defaults to this chat or terminal)'
   },
+  'orchestration blind-review': {
+    agent: '--agent <id>          Use the selected agent login or configured model connection',
+    model: '--model <id>          Exact provider model ID',
+    effort: '--effort <level>      Native provider reasoning effort for this model'
+  },
   'orchestration worker-start': {
     for: '--for <message_id>     Link the worker to a question you are starting it to answer',
     'retry-of':

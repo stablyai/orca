@@ -14,7 +14,7 @@ import {
   isKeepaliveFrame,
   RuntimeRpcEnvelopeSchema
 } from '../../../shared/remote-runtime/rpc/runtime-rpc-envelope'
-import { RuntimeClientError, RuntimeRpcFailureError } from './types'
+import { LocalRequestTooLargeError, RuntimeClientError, RuntimeRpcFailureError } from './types'
 
 import { MAX_TIMER_DELAY_MS, isSafeTimerDelayMs } from '../../../shared/concurrency/timer-delay'
 import { runtimeAccessDeniedError } from './runtime-access-denied'
@@ -252,7 +252,7 @@ export async function sendRequest<TResult>(
           expectedRuntimeSource
         })}\n`
         if (Buffer.byteLength(serialized, 'utf8') > MAX_LOCAL_RUNTIME_RPC_MESSAGE_BYTES) {
-          throw new RuntimeClientError(
+          throw new LocalRequestTooLargeError(
             'invalid_argument',
             `The serialized runtime request exceeds the ${MAX_LOCAL_RUNTIME_RPC_MESSAGE_BYTES}-byte local transport limit. Shorten the request before retrying.`,
             { effectsApplied: false, requestSent: false }

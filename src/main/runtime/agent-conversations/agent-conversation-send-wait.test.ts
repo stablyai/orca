@@ -34,6 +34,7 @@ import type { RpcDispatchStreamingOptions } from '../rpc/dispatch/dispatcher-str
 import { AGENT_CONVERSATION_METHODS } from '../rpc/methods/agent-conversations/agent-conversation-methods'
 import {
   AGENT_WAIT_LONG_POLL_CAP,
+  BLIND_REVIEW_LONG_POLL_CAP,
   classifyRuntimeLongPoll,
   LONG_POLL_CAP
 } from '../rpc/server/runtime-rpc-long-poll'
@@ -809,9 +810,10 @@ it('completes the orchestration receipt once, rejects non-UUID send IDs, and kee
 })
 
 it('preserves local short-RPC connection headroom and aborts queued receipt reads on disconnect or deadline', async () => {
-  // Both long-poll pools combined must leave at least 16 connections for short RPCs.
+  // All long-poll pools combined must leave at least 16 connections for short RPCs.
   expect(
-    MAX_RUNTIME_RPC_CONNECTIONS - (LONG_POLL_CAP + AGENT_WAIT_LONG_POLL_CAP)
+    MAX_RUNTIME_RPC_CONNECTIONS -
+      (LONG_POLL_CAP + AGENT_WAIT_LONG_POLL_CAP + BLIND_REVIEW_LONG_POLL_CAP)
   ).toBeGreaterThanOrEqual(16)
 
   const { send, dispatch, rig: current } = await start()
