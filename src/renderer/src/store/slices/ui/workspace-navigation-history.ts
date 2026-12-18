@@ -11,8 +11,8 @@ export type {
   WorktreeNavHistoryAutomationsPageEntry
 } from './workspace-navigation-entries'
 import { navigateHistoryStep } from '@/lib/workspace/activation/deferred-workspace-navigation'
-import { workspaceNavigationTarget } from '@/lib/workspace/activation/workspace-navigation-target'
-import { findKnownWorktreeById } from '../worktrees/listing/detected-worktree-meta'
+import { getWorktreeIdFromVisitKey } from '@/lib/workspace/activation/worktree-visit-recency'
+import type { ExecutionHostId } from '../../../../../shared/execution-host/execution-host'
 import { applyWorktreeNavViewEntry } from '@/lib/workspace/activation/worktree-nav-view-history-replay'
 import { previewWorkspaceHistory } from './app-rail-preview-history'
 import type { StateCreator, StoreApi } from 'zustand'
@@ -21,7 +21,11 @@ import { getTaskSourceCacheScope } from '../../../../../shared/work-items/task-s
 import { isPersonWorkspaceKey } from '../../../../../shared/workspace/identity/person-workspace-key'
 import { automationsPageLocationKey, isAutomationsHistoryEntry } from './automations-page-location'
 import type { WindowOwnershipSnapshot as OwnershipSnap } from '../../../../../shared/window-ownership/window-claims'
-import { isLiveWorkspaceHistoryEntry } from './workspace-navigation-live-entry'
+import {
+  resolveWorkspaceHistoryEntry,
+  workspaceVisitKey,
+  type WorkspaceCatalog
+} from './workspace-navigation-live-entry'
 
 // Why: bound per-session history growth; 50 keeps goBack/goForward's linear scans cheap yet is never hit in normal use.
 export const MAX_WORKSPACE_HISTORY = 50
@@ -34,14 +38,14 @@ const SIMPLE_VIEW_ENTRIES: readonly WorktreeNavHistorySimpleViewEntry[] = [
   'skills'
 ]
 export type WorktreeNavHistorySlice = {
-  // Linear history, oldest -> newest.
+  // Workspace visit keys (bare IDs in older entries) and pages, oldest first.
   worktreeNavHistory: WorktreeNavHistoryEntry[]
   // Index into worktreeNavHistory pointing at the active entry; -1 means empty.
   worktreeNavHistoryIndex: number
   // Why: true during goBack/goForward so recordWorktreeVisit skips re-recording a history-driven navigation.
   isNavigatingHistory: boolean
 
-  recordWorktreeVisit: (worktreeId: string) => void
+  recordWorktreeVisit: (worktreeId: string, hostId?: ExecutionHostId) => void
   recordViewVisit: (entry: WorktreeNavHistoryViewEntry) => void
   goBackWorktree: (signal?: AbortSignal) => void
   goForwardWorktree: (signal?: AbortSignal) => void
@@ -100,20 +104,23 @@ export function getHistoryEntryKey(entry: WorktreeNavHistoryEntry): string {
   return `view:task-detail:linear:${sourceScope}:${entry.issue.workspaceId ?? 'selected'}:${entry.issue.id}`
 }
 
-type WorkspaceCatalog = Pick<AppState, 'folderWorkspaces' | 'worktreesByRepo'>
-
 export function isLiveEntry(
   entry: WorktreeNavHistoryEntry,
   state: WorkspaceCatalog,
   snap?: OwnershipSnap
 ): boolean {
-  return isViewEntry(entry) || isLiveWorkspaceHistoryEntry(entry, state, snap)
+  return isViewEntry(entry) || !!resolveWorkspaceHistoryEntry(entry, state, snap)
 }
 
 // A duplicate returns the whole state, which would overwrite the activation's other changes.
-export function appendWorkspaceVisit(state: AppState, id: string): Partial<AppState> | null {
-  const next = appendHistoryEntry(state, id)
-  const preview = state.appRailPreview && previewWorkspaceHistory(state, id, appendHistoryEntry)
+export function appendWorkspaceVisit(
+  state: AppState,
+  id: string,
+  hostId?: ExecutionHostId | null
+): Partial<AppState> | null {
+  const entry = workspaceVisitKey(state, id, hostId)
+  const next = appendHistoryEntry(state, entry)
+  const preview = state.appRailPreview && previewWorkspaceHistory(state, entry, appendHistoryEntry)
   const patch = next === state ? null : next
   return preview?.appRailPreview ? { ...patch, ...preview } : patch
 }
@@ -122,7 +129,7 @@ export function appendHistoryEntry(
   s: { worktreeNavHistory: WorktreeNavHistoryEntry[]; worktreeNavHistoryIndex: number },
   entry: WorktreeNavHistoryEntry
 ): { worktreeNavHistory: WorktreeNavHistoryEntry[]; worktreeNavHistoryIndex: number } {
-  if (typeof entry === 'string' && isPersonWorkspaceKey(entry)) {
+  if (typeof entry === 'string' && isPersonWorkspaceKey(getWorktreeIdFromVisitKey(entry))) {
     return s
   }
   // Why: de-dup only against the current entry so A -> B -> A stays a valid stack.
@@ -142,7 +149,7 @@ export function appendHistoryEntry(
 }
 
 /** The most recent still-existing workspace at or before the current history entry, skipping pages. */
-export function findLastVisitedLiveWorkspaceId(
+export function findLastVisitedLiveWorkspaceEntry(
   history: readonly WorktreeNavHistoryEntry[],
   index: number,
   catalog: WorkspaceCatalog
@@ -233,7 +240,11 @@ export const createWorktreeNavHistorySlice: StateCreator<
   worktreeNavHistoryIndex: -1,
   isNavigatingHistory: false,
 
-  recordWorktreeVisit: (id) => set((s) => appendWorkspaceVisit(s, id) ?? s),
+  recordWorktreeVisit: (id, hostId) =>
+    set((s) => {
+      const host = hostId ?? (s.activeWorktreeId === id ? s.activeWorkspaceExecutionHostId : null)
+      return appendWorkspaceVisit(s, id, host) ?? s
+    }),
   recordViewVisit: (entry) => set((s) => appendHistoryEntry(s, entry)),
   goBackWorktree: (signal) => navigateToIndex(get, set, 'back', signal),
   goForwardWorktree: (signal) => navigateToIndex(get, set, 'forward', signal)
@@ -258,12 +269,10 @@ function navigateToIndex(
     if (isViewEntry(entry)) {
       return { index, view: entry }
     }
-    const row = findKnownWorktreeById(scheduled, entry)
-    if (!row) {
-      return
-    }
-    const target = workspaceNavigationTarget(get, entry, row.hostId ?? 'local')
-    return target.isLive() ? { index, target } : undefined
+    const target = resolveWorkspaceHistoryEntry(entry, scheduled)
+    return target && resolveWorkspaceHistoryEntry(entry, get())?.hostId === target.hostId
+      ? { index, target, entry }
+      : undefined
   }
   navigateHistoryStep(
     (activation): 'needs-activation' | void => {
@@ -283,12 +292,12 @@ function navigateToIndex(
           set({ worktreeNavHistoryIndex: index })
         } else if (
           activation &&
-          activation.activateAndRevealWorkspace(target.worktreeId, {
+          activation.activateAndRevealWorkspace(target.id, {
             navigationIntent: 'user-open',
-            executionHostId: target.executionHostId
+            executionHostId: target.hostId
           }) !== false
         ) {
-          const preview = previewWorkspaceHistory(get(), target.worktreeId, direction, index)
+          const preview = previewWorkspaceHistory(get(), destination.entry, direction, index)
           set({ worktreeNavHistoryIndex: index, ...preview })
         }
       } finally {

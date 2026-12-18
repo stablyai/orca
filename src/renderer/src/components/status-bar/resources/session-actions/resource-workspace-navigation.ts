@@ -4,10 +4,7 @@ import {
   invalidateWorkspaceNavigation
 } from '@/lib/workspace/activation/deferred-workspace-navigation'
 import type { Activation } from '@/lib/workspace/activation/lazy-worktree-activation'
-import {
-  findFolderWorkspaceOwner,
-  getExecutionHostIdForFolderWorkspace
-} from '@/lib/workspace/ownership/folder-workspace-runtime-owner'
+import { resolveQualifiedIndexedFolderWorkspace } from '@/store/folder-workspaces/folder-workspace-record-index'
 import { activateTabAndFocusPane } from '@/lib/workspace/tabs/activate-tab-and-focus-pane'
 import { ORPHAN_WORKTREE_ID } from '../../../../../../shared/terminal/pty/orphan-worktree-id'
 import { parseWorkspaceKey } from '../../../../../../shared/workspace/identity/workspace-scope'
@@ -21,20 +18,20 @@ import { getIndexedAllWorktrees } from '@/store/slices/worktrees/listing/worktre
 import { resolveResourceManagerWorktreeTarget } from './resource-manager-worktree-target'
 import { navigateResourceSessionToTab } from './resource-session-navigation'
 
+function isOrphan(worktreeId: string): boolean {
+  return worktreeId === ORPHAN_WORKTREE_ID || worktreeId.startsWith(`${UNATTRIBUTED_REPO_ID}::`)
+}
+
 function resolveTarget(worktreeId: string) {
-  if (worktreeId === ORPHAN_WORKTREE_ID || worktreeId.startsWith(`${UNATTRIBUTED_REPO_ID}::`)) {
+  if (isOrphan(worktreeId)) {
     return null
   }
   const physical = physicalWorkspaceOf(worktreeId)
   const state = useAppStore.getState()
   const scope = parseWorkspaceKey(physical)
   if (scope?.type === 'folder') {
-    return findFolderWorkspaceOwner(state, scope.folderWorkspaceId)
-      ? {
-          id: physical,
-          hostId: getExecutionHostIdForFolderWorkspace(state, scope.folderWorkspaceId)
-        }
-      : null
+    const result = resolveQualifiedIndexedFolderWorkspace(state, scope.folderWorkspaceId)
+    return result.kind === 'selected' ? { id: physical, hostId: result.value.hostId } : null
   }
   return resolveResourceManagerWorktreeTarget(
     worktreeId,
@@ -48,6 +45,9 @@ function navigationFor(worktreeId: string) {
     return null
   }
   const destination = workspaceNavigationTarget(useAppStore.getState, target.id, target.hostId)
+  if (!destination.isLive()) {
+    return null
+  }
   return {
     isCurrent: () => {
       const current = resolveTarget(worktreeId)
@@ -69,6 +69,9 @@ export function navigateToTab(tabId: string, paneKey: string | null): void {
   const owner = () => locateTerminalTab(useAppStore.getState().tabsByWorktree, tabId)?.worktreeId
   const worktreeId = owner()
   const navigation = worktreeId ? navigationFor(worktreeId) : null
+  if (worktreeId && !isOrphan(worktreeId) && !navigation) {
+    return
+  }
   const reveal = (activation?: Activation) => {
     const { tabsByWorktree, terminalLayoutsByTabId } = useAppStore.getState()
     navigateResourceSessionToTab(tabId, paneKey, {

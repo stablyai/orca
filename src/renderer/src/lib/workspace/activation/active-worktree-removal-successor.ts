@@ -2,7 +2,7 @@ import { useAppStore } from '@/store/index'
 import type { AppState } from '@/store/types'
 import { getRepoIdFromWorktreeId } from '../../../../../shared/worktree/id'
 import {
-  isAutomaticDeselection,
+  isAutomaticWorktreeClear,
   subscribeWorktreeDeselectionIntent,
   type EnclosingWorktreeRemoval
 } from '@/store/workspaces/selection/active-worktree-deselection-intent'
@@ -249,8 +249,7 @@ export function installActiveWorktreeRemovalSuccessor(store = useAppStore): () =
       return
     }
     const witnessListed = Boolean(findListedRow(next, witness.id, witness.hostId))
-    const rowDropped = Boolean(findListedRow(prev, witness.id, witness.hostId)) && !witnessListed
-    const userCleared = prev.activeWorktreeId !== null && !rowDropped && !isAutomaticDeselection()
+    const userCleared = prev.activeWorktreeId !== null && !isAutomaticWorktreeClear(next, prev)
     if (userCleared || !isSelectionEmptyTerminalView(next)) {
       witness = null
       generation += 1

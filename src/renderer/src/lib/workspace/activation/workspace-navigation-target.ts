@@ -7,12 +7,12 @@ import type { Worktree } from '../../../../../shared/worktree/types'
 import type { ExecutionHostId } from '../../../../../shared/execution-host/execution-host'
 
 export function canActivateWorktree(
-  state: Pick<AppState, 'deleteStateByWorktreeId'>,
+  state: Partial<Pick<AppState, 'deleteStateByWorktreeId'>>,
   row: Pick<Worktree, 'id' | 'hostId' | 'removing' | 'removalRecorded'>
 ): boolean {
   return (
     !isWorktreeRetiredByRemoval(row) &&
-    !getDeleteStateForWorktreeHost(row, state.deleteStateByWorktreeId)?.isDeleting
+    !getDeleteStateForWorktreeHost(row, state.deleteStateByWorktreeId ?? {})?.isDeleting
   )
 }
 

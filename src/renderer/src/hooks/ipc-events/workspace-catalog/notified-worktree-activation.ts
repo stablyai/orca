@@ -1,5 +1,6 @@
 import { beginNotifiedNavigation } from '@/lib/workspace/activation/deferred-workspace-navigation'
 import { loadWorktreeActivation } from '@/lib/workspace/activation/lazy-worktree-activation'
+import { canActivateWorktree } from '@/lib/workspace/activation/workspace-navigation-target'
 import { useAppStore } from '@/store/index'
 import type { WorktreeEventRuntime } from './worktree-event-runtime'
 
@@ -22,26 +23,40 @@ export function createNotifiedWorktreeActivator(
       () => !isDisposed() && options.isCurrent?.() !== false
     )
     try {
-      const existedBeforeFetch = Boolean(
-        useAppStore.getState().getKnownWorktreeById(worktreeId, options.executionHostId)
+      const executionHostId = options.executionHostId ?? 'local'
+      const isEligible = () => {
+        if (!isCurrent()) {
+          return false
+        }
+        const state = useAppStore.getState()
+        const row = state.getKnownWorktreeById(worktreeId, executionHostId)
+        return !!row && canActivateWorktree(state, row)
+      }
+      const state = useAppStore.getState()
+      const existedBeforeFetch = !!state.getKnownWorktreeById(worktreeId, executionHostId)
+      // Overlap loading with discovery. Only a discovered, still eligible owner may request recovery.
+      let discovered = false
+      const loading = loadWorktreeActivation(() => discovered && isEligible()).catch(
+        (error: unknown) => {
+          if (discovered) {
+            throw error
+          }
+          return null
+        }
       )
-      // Why: fetch first so activation can resolve the CLI-created worktree; it arrived from main, not yet in renderer state.
-      const [{ activateAndRevealWorktree }] = await Promise.all([
-        loadWorktreeActivation(isCurrent),
-        options.executionHostId
-          ? useAppStore
-              .getState()
-              .fetchWorktrees(repoId, { executionHostId: options.executionHostId })
-          : useAppStore.getState().fetchWorktrees(repoId)
+      const [loaded] = await Promise.all([
+        loading,
+        state
+          .fetchWorktrees(repoId, options.executionHostId ? { executionHostId } : undefined)
+          .then(() => {
+            discovered = true
+          })
       ])
-      // A connection or bridge replacement during discovery revokes this navigation.
-      if (!isCurrent()) {
+      if (!isEligible()) {
         return
       }
-      const existsAfterFetch = Boolean(
-        useAppStore.getState().getKnownWorktreeById(worktreeId, options.executionHostId)
-      )
-      if (options.executionHostId && !existsAfterFetch) {
+      const { activateAndRevealWorktree } = loaded ?? (await loadWorktreeActivation(isEligible))
+      if (!isEligible()) {
         return
       }
       // Canonical activation records CLI switches in back/forward history.
@@ -50,10 +65,10 @@ export function createNotifiedWorktreeActivator(
         ...(startup ? { startup } : {}),
         ...(defaultTabs ? { defaultTabs } : {}),
         ...(providesInitialSurface ? { providesInitialSurface } : {}),
-        ...(!existedBeforeFetch && existsAfterFetch ? { sidebarRevealBehavior: 'auto' } : {}),
+        ...(!existedBeforeFetch ? { sidebarRevealBehavior: 'auto' } : {}),
         // Do not echo runtime-stream activation back to its host or selection can loop.
         notifyHostRuntime: false,
-        ...(options.executionHostId ? { executionHostId: options.executionHostId } : {}),
+        executionHostId,
         ...(options.fromOwnerRouting ? { fromOwnerRouting: true } : {})
       })
       if (activated !== false) {

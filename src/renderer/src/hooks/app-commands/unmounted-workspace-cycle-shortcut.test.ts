@@ -84,7 +84,10 @@ describe('unmounted-workspace-cycle-shortcut (renderer#4)', () => {
     dispatchCycleKey('down')
     await loadWorktreeActivation()
     expect(useAppStore.getState().activeWorktreeId).toBe('repo::/w-idle')
-    expect(useAppStore.getState().worktreeNavHistory).toEqual(['repo::/w-working', 'repo::/w-idle'])
+    expect(useAppStore.getState().worktreeNavHistory).toEqual([
+      'local|repo::/w-working',
+      'local|repo::/w-idle'
+    ])
   })
 
   it('leaves the sequence to the viewport when both listeners are installed', async () => {

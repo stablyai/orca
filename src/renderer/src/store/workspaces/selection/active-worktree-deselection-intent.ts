@@ -1,3 +1,9 @@
+import {
+  findFirstIndexedWorktree,
+  findIndexedWorktreeOwnerForHost
+} from '@/lib/workspace/ownership/worktree-runtime-owner-index'
+import { selectWorktreesByRepo } from '../catalog/workspace-record-fields'
+import type { AppState } from '../../types'
 import type { ExecutionHostId } from '../../../../../shared/execution-host/execution-host'
 
 // Automatic process-exit deselection allows handoff; user-cleared selection must remain cleared.
@@ -14,6 +20,28 @@ export function runAsAutomaticDeselection<T>(clear: () => T): T {
 
 export function isAutomaticDeselection(): boolean {
   return automaticDeselectionDepth > 0
+}
+
+export function isAutomaticWorktreeClear(next: AppState, prev: AppState): boolean {
+  const id = prev.activeWorktreeId
+  if (
+    !id ||
+    next.activeWorktreeId !== null ||
+    (next.activeWorkspaceKey !== null && next.activeWorkspaceKey !== prev.activeWorkspaceKey) ||
+    (next.activeWorkspaceExecutionHostId !== null &&
+      next.activeWorkspaceExecutionHostId !== prev.activeWorkspaceExecutionHostId)
+  ) {
+    return false
+  }
+  if (isAutomaticDeselection()) {
+    return true
+  }
+  const host = prev.activeWorkspaceExecutionHostId
+  const listed = (state: AppState) =>
+    host
+      ? findIndexedWorktreeOwnerForHost(selectWorktreesByRepo(state), id, host)
+      : findFirstIndexedWorktree(selectWorktreesByRepo(state), id)
+  return !!listed(prev) && !listed(next)
 }
 
 export type EnclosingWorktreeRemoval = { hostId: ExecutionHostId; repoId?: string }

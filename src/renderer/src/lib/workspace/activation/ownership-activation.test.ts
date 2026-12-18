@@ -80,7 +80,7 @@ it.each([
       await loadWorktreeActivation()
       await Promise.resolve()
       expect(useAppStore.getState().activeWorktreeId).toBe(expected)
-      expect(useAppStore.getState().worktreeNavHistory).toEqual([expected])
+      expect(useAppStore.getState().worktreeNavHistory).toEqual([`local|${expected}`])
     } finally {
       unsubs.forEach((stop) => stop())
       setVisibleWorktreeShortcutTargets(null)

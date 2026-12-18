@@ -4,11 +4,9 @@ import type { BotsKeyboardCycleEntry } from './bots-keyboard-cycle-entries'
 import {
   getCyclableRowIdentity,
   getCyclableSidebarTargets,
-  resolveCycleAnchorExecutionHostId,
-  resolveCycleAnchorWorktreeId,
   resolveCycledSidebarTarget,
   type resolveCycledWorkspaceRow,
-  resolveCycledWorktreeId
+  resolveCycleTarget
 } from './worktree-keyboard-cycle'
 import type { RenderedWorkspaceRow } from './worktree-sidebar-row-preference'
 
@@ -18,7 +16,7 @@ export type SidebarCycleStop =
   | { section: 'project-window'; windowKey: string; key: string }
   | { section: 'bots'; entry: BotsKeyboardCycleEntry }
 
-type CycleCandidate = { identity: string; worktreeId: string; stop: SidebarCycleStop }
+type CycleCandidate = { identity: string; stop: SidebarCycleStop }
 
 /**
  * One keyboard step over both sidebar sections in screen order, wrapping at either end. Bots lists
@@ -51,19 +49,17 @@ export function resolveCycledSidebarStop(
         target.kind === 'project-window'
           ? {
               identity: target.key,
-              worktreeId: '',
               stop: { section: 'project-window', windowKey: target.windowKey, key: target.key }
             }
           : {
               identity: getCyclableRowIdentity(target.row),
-              worktreeId: target.row.worktree.id,
               stop: { section: 'projects', row: target.row }
             }
       )
     : []
   const botCandidates: CycleCandidate[] = args.botsEntries.map((entry) => {
     const stop: SidebarCycleStop = { section: 'bots', entry }
-    return { identity: getSidebarCycleStopIdentity(stop), worktreeId: entry.worktreeId, stop }
+    return { identity: getSidebarCycleStopIdentity(stop), stop }
   })
   const candidates: CycleCandidate[] = []
   const seen = new Set<string>()
@@ -76,44 +72,7 @@ export function resolveCycledSidebarStop(
       candidates.push(candidate)
     }
   }
-  const anchorWorktreeId = resolveCycleAnchorWorktreeId({
-    activeWorktreeId: args.activeWorktreeId,
-    navHistory: args.navHistory,
-    navHistoryIndex: args.navHistoryIndex,
-    worktreeIds: candidates
-      .map((candidate) => candidate.worktreeId)
-      .filter((worktreeId) => worktreeId.length > 0)
-  })
-  const anchorHostId = resolveCycleAnchorExecutionHostId({
-    anchorWorktreeId,
-    activeWorktreeId: args.activeWorktreeId,
-    activeWorkspaceExecutionHostId: args.activeWorkspaceExecutionHostId,
-    lastActiveWorkspace: args.lastActiveWorkspace
-  })
-  const activeIdentity =
-    anchorWorktreeId === null
-      ? null
-      : anchorHostId
-        ? composeWorktreeHostIdentity(anchorHostId, anchorWorktreeId)
-        : (candidates.find((candidate) => candidate.worktreeId === anchorWorktreeId)?.identity ??
-          null)
-  const identities = candidates.map((candidate) => candidate.identity)
-  let nextIdentity = activeIdentity
-  // A skipped row keeps its place, so a step from it still moves on from where it sits.
-  for (let tries = 0; tries < identities.length; tries += 1) {
-    nextIdentity = resolveCycledWorktreeId({
-      worktreeIds: identities,
-      activeWorktreeId: nextIdentity,
-      direction: args.direction
-    })
-    if (nextIdentity === null) {
-      return null
-    }
-    if (!args.skipIdentities?.has(nextIdentity)) {
-      return candidates.find((candidate) => candidate.identity === nextIdentity)?.stop ?? null
-    }
-  }
-  return null
+  return resolveCycleTarget(args, candidates, (candidate) => candidate.identity)?.stop ?? null
 }
 
 /** A stop's host identity, as `skipIdentities` names it. */

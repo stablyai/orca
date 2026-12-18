@@ -82,7 +82,7 @@ export function activateAndRevealWorktreeWithOutcome(
       repoId: wt.repoId,
       // Why: Cmd+J focus recency (docs/cmd-j-empty-query-ordering.md); a plain reselect must not restamp it.
       stampsVisit: !isPlainAlreadyActiveTerminal,
-      nextHostId: opts?.executionHostId ?? null
+      nextHostId: opts?.executionHostId ?? wt.hostId ?? null
     }),
     ...(opts?.fromOwnerRouting ? { fromOwnerRouting: true } : {})
   })

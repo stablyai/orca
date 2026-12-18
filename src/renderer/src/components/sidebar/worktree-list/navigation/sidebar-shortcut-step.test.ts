@@ -46,7 +46,11 @@ it('two separate steps advance through both rows before activation has loaded', 
     next()
     expect(useAppStore.getState().activeWorktreeId).toBe('repo::/a')
     await loadWorktreeActivation()
-    expect(useAppStore.getState().worktreeNavHistory).toEqual(['repo::/a', 'repo::/b', 'repo::/c'])
+    expect(useAppStore.getState().worktreeNavHistory).toEqual([
+      'repo::/a',
+      'local|repo::/b',
+      'local|repo::/c'
+    ])
     expect(useAppStore.getState().activeWorktreeId).toBe('repo::/c')
   } finally {
     useAppStore.setState(useAppStore.getInitialState(), true)

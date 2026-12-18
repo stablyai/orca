@@ -1,3 +1,5 @@
+import { runAsAutomaticDeselection } from '@/store/workspaces/selection/active-worktree-deselection-intent'
+import type { AppState } from '@/store/types'
 import { worktreeWorkspaceKey } from '../../../../../../shared/workspace/identity/workspace-scope'
 import { forgetCombinedDiffViewsForWorktrees } from '@/components/editor/combined-diff/remember-view/combined-diff-view-cache'
 import { forgetDisplayedPanesForWorktrees } from '@/components/sidebar/workspace-card/slots/worktree-card-slot-pane-index'
@@ -31,7 +33,7 @@ export function applyRemoveWorktreeSuccessState(
   forgetCombinedDiffViewsForWorktrees([worktreeId])
   forgetDisplayedPanesForWorktrees([{ id: worktreeId }])
   forgetDiffCommentFailureOwners([worktreeId])
-  set((s) => {
+  const cleanup = (s: AppState): Partial<AppState> => {
     const worktreeIds = [worktreeId]
     const omitByWorktree = <T>(m: Record<string, T> | undefined) => omitRecordKeys(m, worktreeIds)
     const omitByTabId = <T>(m: Record<string, T> | undefined) => omitRecordKeys(m, tabIds)
@@ -109,6 +111,12 @@ export function applyRemoveWorktreeSuccessState(
       defaultTerminalTabsAppliedByWorktreeId: omitByWorktree(
         s.defaultTerminalTabsAppliedByWorktreeId
       ),
+      activeWorkspaceKey:
+        removedActiveWorktree &&
+        (s.activeWorkspaceKey === worktreeWorkspaceKey(worktreeId) ||
+          s.activeWorkspaceKey === worktreeId)
+          ? null
+          : s.activeWorkspaceKey,
       activeWorktreeId: removedActiveWorktree ? null : s.activeWorktreeId,
       activeWorkspaceExecutionHostId: removedActiveWorktree
         ? null
@@ -159,5 +167,6 @@ export function applyRemoveWorktreeSuccessState(
       ...omitSleepingAgentSessionsForWorktrees(s, new Set(worktreeIds)),
       sortEpoch: s.sortEpoch + 1
     }
-  })
+  }
+  runAsAutomaticDeselection(() => set(cleanup))
 }

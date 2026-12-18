@@ -59,6 +59,9 @@ function didAvailabilityInputsChange(
     next.activePendingCreationId !== prev.activePendingCreationId ||
     next.pendingWorktreeCreations !== prev.pendingWorktreeCreations ||
     next.worktreeNavHistory !== prev.worktreeNavHistory ||
+    next.deleteStateByWorktreeId !== prev.deleteStateByWorktreeId ||
+    next.projectGroups !== prev.projectGroups ||
+    next.repos !== prev.repos ||
     next.worktreeNavHistoryIndex !== prev.worktreeNavHistoryIndex ||
     selectWorktreesByRepo(next) !== selectWorktreesByRepo(prev) ||
     selectFolderWorkspaces(next) !== selectFolderWorkspaces(prev)

@@ -81,7 +81,7 @@ it('retains sidebar workspace visits independently of pages opened during previe
   store.setState(visit!.stateTransition(store.getState()).patch)
   state.recordViewVisit('tasks')
   expect(store.getState().appRailPreview?.workspaceHistory).toEqual({
-    worktreeNavHistory: [a.id, b.id],
+    worktreeNavHistory: ['local|repo::/a', 'local|repo::/b'],
     worktreeNavHistoryIndex: 1
   })
 })

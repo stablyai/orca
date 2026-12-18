@@ -4,7 +4,11 @@ import {
 } from '@/store/slices/ui/workspace-navigation-history'
 import type { HostSectionRow } from '../../../../../../shared/sidebar-list/hosts/host-section-rows'
 import type { Worktree } from '../../../../../../shared/worktree/types'
-import { composeWorktreeHostIdentity } from '../../../../../../shared/worktree/host-qualified-identity'
+import { getWorktreeIdFromVisitKey } from '@/lib/workspace/activation/worktree-visit-recency'
+import {
+  composeWorktreeHostIdentity,
+  getExecutionHostIdFromWorktreeHostIdentity
+} from '../../../../../../shared/worktree/host-qualified-identity'
 import {
   getWorktreeExecutionHostId,
   type ExecutionHostId
@@ -28,23 +32,6 @@ export function getCyclableRowIdentity(row: RenderedWorkspaceRow): string {
     getWorktreeExecutionHostId(row.worktree, row.repo),
     row.worktree.id
   )
-}
-
-export function resolveActiveCycleIdentity(args: {
-  rows: readonly RenderedWorkspaceRow[]
-  activeWorktreeId: string | null
-  activeWorkspaceExecutionHostId: ExecutionHostId | null
-}): string | null {
-  const { rows, activeWorktreeId, activeWorkspaceExecutionHostId } = args
-  if (!activeWorktreeId) {
-    return null
-  }
-  if (activeWorkspaceExecutionHostId) {
-    return composeWorktreeHostIdentity(activeWorkspaceExecutionHostId, activeWorktreeId)
-  }
-  // Host-unqualified activation names no host; the row it landed on does.
-  const row = rows.find((candidate) => candidate.worktree.id === activeWorktreeId)
-  return row ? getCyclableRowIdentity(row) : null
 }
 
 /** Use rendered sidebar rows so collapsed groups and hosts also leave the keyboard cycle. */
@@ -72,30 +59,6 @@ export function getCyclableWorktrees(
   return getCyclableWorktreeRows(rows, pinnedDisplayPolicy).map((row) => row.worktree)
 }
 
-export function resolveCycleAnchorWorktreeId(args: {
-  activeWorktreeId: string | null
-  navHistory: readonly WorktreeNavHistoryEntry[]
-  navHistoryIndex: number
-  worktreeIds: readonly string[]
-}): string | null {
-  if (args.activeWorktreeId !== null) {
-    return args.activeWorktreeId
-  }
-  const cyclable = new Set(args.worktreeIds)
-  // Entries ahead of the cursor belong to forward navigation.
-  for (
-    let index = Math.min(args.navHistoryIndex, args.navHistory.length - 1);
-    index >= 0;
-    index--
-  ) {
-    const entry = args.navHistory[index]
-    if (entry !== undefined && !isViewEntry(entry) && cyclable.has(entry)) {
-      return entry
-    }
-  }
-  return null
-}
-
 export type SidebarWorkspacePreview = { row: RenderedWorkspaceRow; fromWorktreeId: string | null }
 
 export type LastActiveCycleWorkspace = {
@@ -103,80 +66,92 @@ export type LastActiveCycleWorkspace = {
   executionHostId: ExecutionHostId | null
 }
 
-export function resolveCycleAnchorExecutionHostId(args: {
-  anchorWorktreeId: string | null
+type CycleOrigin = {
   activeWorktreeId: string | null
   activeWorkspaceExecutionHostId: ExecutionHostId | null
-  lastActiveWorkspace: LastActiveCycleWorkspace | null
-}): ExecutionHostId | null {
-  if (args.anchorWorktreeId === null) {
-    return null
-  }
-  if (args.anchorWorktreeId === args.activeWorktreeId) {
-    return args.activeWorkspaceExecutionHostId
-  }
-  return args.lastActiveWorkspace?.worktreeId === args.anchorWorktreeId
-    ? args.lastActiveWorkspace.executionHostId
-    : null
-}
-
-export function resolveCycledWorktreeId(args: {
-  worktreeIds: readonly string[]
-  activeWorktreeId: string | null
-  direction: 'up' | 'down'
-}): string | null {
-  const { worktreeIds, direction } = args
-  if (worktreeIds.length === 0) {
-    return null
-  }
-
-  const currentIndex = args.activeWorktreeId ? worktreeIds.indexOf(args.activeWorktreeId) : -1
-  if (currentIndex === -1) {
-    // If collapse hides the active row, enter from the end appropriate to the navigation direction.
-    return (direction === 'down' ? worktreeIds[0] : worktreeIds.at(-1)) ?? null
-  }
-
-  const step = direction === 'down' ? 1 : -1
-  const nextIndex = (currentIndex + step + worktreeIds.length) % worktreeIds.length
-  return worktreeIds[nextIndex] ?? null
-}
-
-/** The rendered row one keyboard step lands on, in exact sidebar order. */
-export function resolveCycledWorkspaceRow(args: {
-  rows: readonly HostSectionRow[]
-  pinnedDisplayPolicy: PinnedWorktreeDisplayPolicy
-  activeWorktreeId: string | null
-  activeWorkspaceExecutionHostId: ExecutionHostId | null
-  lastActiveWorkspace: LastActiveCycleWorkspace | null
+  lastActiveWorkspace?: LastActiveCycleWorkspace | null
   navHistory: readonly WorktreeNavHistoryEntry[]
   navHistoryIndex: number
   direction: 'up' | 'down'
-}): RenderedWorkspaceRow | null {
-  const worktreeRows = getCyclableWorktreeRows(args.rows, args.pinnedDisplayPolicy)
-  const anchorWorktreeId = resolveCycleAnchorWorktreeId({
-    activeWorktreeId: args.activeWorktreeId,
-    navHistory: args.navHistory,
-    navHistoryIndex: args.navHistoryIndex,
-    worktreeIds: worktreeRows.map((row) => row.worktree.id)
-  })
-  const nextIdentity = resolveCycledWorktreeId({
-    worktreeIds: worktreeRows.map(getCyclableRowIdentity),
-    activeWorktreeId: resolveActiveCycleIdentity({
-      rows: worktreeRows,
-      activeWorktreeId: anchorWorktreeId,
-      activeWorkspaceExecutionHostId: resolveCycleAnchorExecutionHostId({
-        anchorWorktreeId,
-        activeWorktreeId: args.activeWorktreeId,
-        activeWorkspaceExecutionHostId: args.activeWorkspaceExecutionHostId,
-        lastActiveWorkspace: args.lastActiveWorkspace
-      })
-    }),
-    direction: args.direction
-  })
-  if (nextIdentity === null) {
-    return null
+  canOpen?: (id: string, hostId: ExecutionHostId) => boolean
+  skipIdentities?: ReadonlySet<string>
+}
+
+function cycleAnchor(args: CycleOrigin, keys: readonly string[]): string | null {
+  const { activeWorktreeId, activeWorkspaceExecutionHostId, lastActiveWorkspace } = args
+  if (activeWorktreeId !== null) {
+    return activeWorkspaceExecutionHostId
+      ? composeWorktreeHostIdentity(activeWorkspaceExecutionHostId, activeWorktreeId)
+      : (keys.find((key) => getWorktreeIdFromVisitKey(key) === activeWorktreeId) ?? null)
   }
-  return worktreeRows.find((row) => getCyclableRowIdentity(row) === nextIdentity) ?? null
+  const identities = new Set(keys)
+  let legacy: Map<string, string | null> | undefined
+  for (let i = Math.min(args.navHistoryIndex, args.navHistory.length - 1); i >= 0; i--) {
+    const entry = args.navHistory[i]
+    if (isViewEntry(entry)) {
+      continue
+    }
+    if (identities.has(entry)) {
+      return entry
+    }
+    if (getExecutionHostIdFromWorktreeHostIdentity(entry)) {
+      continue
+    }
+    // A legacy bare id cannot distinguish two computers in the cycle.
+    if (!legacy) {
+      legacy = new Map()
+      for (const key of identities) {
+        const id = getWorktreeIdFromVisitKey(key)
+        legacy.set(id, legacy.has(id) ? null : key)
+      }
+    }
+    const match = legacy.get(entry)
+    const lastHost =
+      lastActiveWorkspace?.worktreeId === entry && lastActiveWorkspace.executionHostId
+    if (match && (!lastHost || match === composeWorktreeHostIdentity(lastHost, entry))) {
+      return match
+    }
+  }
+  return null
+}
+
+// Preserve the anchor's position even when that row is no longer a candidate.
+export function resolveCycleTarget<T>(
+  args: CycleOrigin,
+  targets: readonly T[],
+  keyOf: (target: T) => string
+): T | null {
+  const keys = targets.map(keyOf)
+  const anchor = cycleAnchor(args, keys)
+  const current = anchor ? keys.indexOf(anchor) : -1
+  const step = args.direction === 'down' ? 1 : -1
+  let index = current === -1 && step === -1 ? 0 : current
+  for (let count = 0; count < keys.length; count++) {
+    index = (index + step + keys.length) % keys.length
+    const key = keys[index]
+    if (args.skipIdentities?.has(key)) {
+      continue
+    }
+    const host = getExecutionHostIdFromWorktreeHostIdentity(key)
+    if (!host || !args.canOpen || args.canOpen(getWorktreeIdFromVisitKey(key), host)) {
+      return targets[index]
+    }
+  }
+  return null
+}
+
+type SidebarCycleArgs = CycleOrigin & {
+  rows: readonly HostSectionRow[]
+  pinnedDisplayPolicy: PinnedWorktreeDisplayPolicy
+}
+
+/** The rendered row one keyboard step lands on, in exact sidebar order. */
+export function resolveCycledWorkspaceRow(args: SidebarCycleArgs): RenderedWorkspaceRow | null {
+  return resolveCycleTarget(
+    args,
+    getCyclableWorktreeRows(args.rows, args.pinnedDisplayPolicy),
+    getCyclableRowIdentity
+  )
 }
 
 /** All cyclable sidebar rows in exact rendered order, including collapsed popped-out project markers (W26). */
@@ -216,55 +191,12 @@ export function getCyclableSidebarTargets(
 }
 
 /** The rendered target (workspace or popped-out project marker) one keyboard step lands on. */
-export function resolveCycledSidebarTarget(args: {
-  rows: readonly HostSectionRow[]
-  pinnedDisplayPolicy: PinnedWorktreeDisplayPolicy
-  activeWorktreeId: string | null
-  activeWorkspaceExecutionHostId: ExecutionHostId | null
-  lastActiveWorkspace: LastActiveCycleWorkspace | null
-  navHistory: readonly WorktreeNavHistoryEntry[]
-  navHistoryIndex: number
-  direction: 'up' | 'down'
-}): CycledSidebarTarget | null {
-  const targets = getCyclableSidebarTargets(args.rows, args.pinnedDisplayPolicy)
-  if (targets.length === 0) {
-    return null
-  }
-  const workspaceRows: RenderedWorkspaceRow[] = []
-  for (const target of targets) {
-    if (target.kind === 'workspace') {
-      workspaceRows.push(target.row)
-    }
-  }
-  const anchorWorktreeId = resolveCycleAnchorWorktreeId({
-    activeWorktreeId: args.activeWorktreeId,
-    navHistory: args.navHistory,
-    navHistoryIndex: args.navHistoryIndex,
-    worktreeIds: workspaceRows.map((row) => row.worktree.id)
-  })
-  const activeIdentity = resolveActiveCycleIdentity({
-    rows: workspaceRows,
-    activeWorktreeId: anchorWorktreeId,
-    activeWorkspaceExecutionHostId: resolveCycleAnchorExecutionHostId({
-      anchorWorktreeId,
-      activeWorktreeId: args.activeWorktreeId,
-      activeWorkspaceExecutionHostId: args.activeWorkspaceExecutionHostId,
-      lastActiveWorkspace: args.lastActiveWorkspace
-    })
-  })
-  const targetKeys = targets.map((target) =>
-    target.kind === 'workspace' ? getCyclableRowIdentity(target.row) : target.key
+export function resolveCycledSidebarTarget(args: SidebarCycleArgs): CycledSidebarTarget | null {
+  return resolveCycleTarget(
+    args,
+    getCyclableSidebarTargets(args.rows, args.pinnedDisplayPolicy),
+    (target) => (target.kind === 'workspace' ? getCyclableRowIdentity(target.row) : target.key)
   )
-  const nextKey = resolveCycledWorktreeId({
-    worktreeIds: targetKeys,
-    activeWorktreeId: activeIdentity,
-    direction: args.direction
-  })
-  if (nextKey === null) {
-    return null
-  }
-  const nextIndex = targetKeys.indexOf(nextKey)
-  return nextIndex !== -1 ? (targets[nextIndex] ?? null) : null
 }
 
 /** A held arrow previews its row as active before the workspace switch commits. */

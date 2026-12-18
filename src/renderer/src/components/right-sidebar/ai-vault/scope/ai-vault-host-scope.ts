@@ -1,12 +1,13 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { getAiVaultResumeWorkspaceExecutionHostId } from '@/lib/agent-session/resume/history/ai-vault-resume-target'
+import { resolveWorkspaceHistoryEntry } from '@/store/slices/ui/workspace-navigation-live-entry'
 import { useAppStore } from '@/store/index'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import {
   readRuntimeHostContact,
   type RuntimeHostContact
 } from '@/runtime/hosts/connections/runtime-host-contact-regained'
-import { findLastVisitedLiveWorkspaceId } from '@/store/slices/ui/workspace-navigation-history'
+import { findLastVisitedLiveWorkspaceEntry } from '@/store/slices/ui/workspace-navigation-history'
 import {
   ALL_EXECUTION_HOSTS_SCOPE,
   getExecutionHostLabel,
@@ -41,6 +42,7 @@ export function aiVaultHostScopeLabel(
 
 export function useAiVaultExecutionHostScope(args: {
   activeWorktreeId: string | null
+  visitedHostId?: ExecutionHostId
   resumeTargetState: AiVaultSessionResumeTargetState
   availableExecutionHostScopes?: readonly ExecutionHostScope[]
 }): {
@@ -50,8 +52,10 @@ export function useAiVaultExecutionHostScope(args: {
 } {
   const userChangedHostScopeRef = useRef(false)
   const activeExecutionHostId = useMemo(
-    () => getAiVaultResumeWorkspaceExecutionHostId(args.resumeTargetState, args.activeWorktreeId),
-    [args.activeWorktreeId, args.resumeTargetState]
+    () =>
+      args.visitedHostId ??
+      getAiVaultResumeWorkspaceExecutionHostId(args.resumeTargetState, args.activeWorktreeId),
+    [args.visitedHostId, args.activeWorktreeId, args.resumeTargetState]
   )
   const { activeExecutionHostScope, defaultExecutionHostScope } = resolveAiVaultHostScopeDefaults(
     activeExecutionHostId,
@@ -118,15 +122,16 @@ export function useAiVaultPanelHostScope(
   // Why: closing the last tab leaves no workspace, which says nothing about the host; keep the last one's (#40727).
   const navHistory = useAppStoreKey('worktreeNavHistory')
   const navHistoryIndex = useAppStoreKey('worktreeNavHistoryIndex')
-  const lastVisitedWorkspaceId = useMemo(
-    () =>
+  const lastVisit = useMemo(() => {
+    const entry =
       workspaceId === null
-        ? findLastVisitedLiveWorkspaceId(navHistory, navHistoryIndex, resumeTargetState)
-        : null,
-    [navHistory, navHistoryIndex, resumeTargetState, workspaceId]
-  )
+        ? findLastVisitedLiveWorkspaceEntry(navHistory, navHistoryIndex, resumeTargetState)
+        : null
+    return entry ? resolveWorkspaceHistoryEntry(entry, resumeTargetState) : undefined
+  }, [navHistory, navHistoryIndex, resumeTargetState, workspaceId])
   const hostScope = useAiVaultExecutionHostScope({
-    activeWorktreeId: workspaceId ?? lastVisitedWorkspaceId,
+    activeWorktreeId: workspaceId ?? lastVisit?.id ?? null,
+    visitedHostId: lastVisit?.hostId,
     resumeTargetState,
     availableExecutionHostScopes
   })

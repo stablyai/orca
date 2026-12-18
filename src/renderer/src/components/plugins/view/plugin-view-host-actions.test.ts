@@ -47,13 +47,13 @@ describe('openFolderWorkspace', () => {
 
     const opened = useAppStore.getState()
     expect(opened.activeWorktreeId).toBe(folderWorkspaceKey(FOLDER))
-    expect(opened.worktreeNavHistory.at(-1)).toBe(folderWorkspaceKey(FOLDER))
+    expect(opened.worktreeNavHistory.at(-1)).toBe('local|folder:folder-f')
 
     opened.goBackWorktree()
 
     const back = useAppStore.getState()
     expect(back.activeWorktreeId).toBe(WORKTREE_B)
-    expect(back.worktreeNavHistory[back.worktreeNavHistoryIndex]).toBe(WORKTREE_B)
+    expect(back.worktreeNavHistory[back.worktreeNavHistoryIndex]).toBe('local|repo-1::/work/b')
   })
 
   it('fails the call when the folder path is blocked', async () => {

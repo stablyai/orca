@@ -81,6 +81,7 @@ function resolveSidebarStop(
     botsEntries: args.withBots ? readBotsKeyboardCycleEntries() : [],
     botsFirst: !state.sidebarProjectsFirst,
     projectsShown: selectSidebarProjectsShown(state),
+    canOpen: (id, hostId) => workspaceNavigationTarget(useAppStore.getState, id, hostId).isLive(),
     skipIdentities
   })
 }

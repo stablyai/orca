@@ -31,12 +31,14 @@ export function navigateResourceSessionToTab(
 ): void {
   for (const [worktreeId, tabs] of Object.entries(deps.tabsByWorktree)) {
     if (tabs.some((tab) => tab.id === tabId)) {
-      deps.activateAndRevealWorktree(worktreeId)
+      if (deps.activateAndRevealWorktree(worktreeId) === false) {
+        return
+      }
       break
     }
   }
 
-  // Always reveal terminal view because stale tab mappings can bypass the workspace navigation that normally switches it.
+  // An orphan tab has no workspace activation to reveal the terminal view.
   deps.setActiveView('terminal')
 
   // Stable leaf UUIDs identify panes; legacy numeric keys, and a pane the tab no longer has, fall back to tab activation.

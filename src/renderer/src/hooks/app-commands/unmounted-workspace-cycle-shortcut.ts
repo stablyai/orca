@@ -6,9 +6,8 @@ import {
   type VisibleWorktreeShortcutTarget
 } from '@/components/sidebar/worktree-list/listing/visible-worktrees'
 import {
-  resolveCycleAnchorWorktreeId,
-  resolveCycledSidebarTarget,
-  resolveCycledWorktreeId
+  resolveCycleTarget,
+  resolveCycledSidebarTarget
 } from '@/components/sidebar/worktree-list/navigation/worktree-keyboard-cycle'
 import { addAppKeyListener, removeAppKeyListener } from '@/lib/keyboard/app-keyboard-router'
 import { getShortcutPlatform } from '@/lib/keyboard/shortcut-platform'
@@ -21,7 +20,6 @@ import {
 } from '@/lib/workspace/activation/deferred-workspace-navigation'
 import { focusWindowByKey } from '@/lib/workspace/ownership/window-ownership-client'
 import { useAppStore } from '@/store/index'
-import type { WorktreeNavHistoryEntry } from '@/store/slices/ui/workspace-navigation-history'
 import {
   getWorktreeExecutionHostId,
   LOCAL_EXECUTION_HOST_ID,
@@ -43,44 +41,8 @@ function shortcutTargetKey(target: VisibleWorktreeShortcutTarget): string {
       )
 }
 
-function resolveCycledPublishedShortcutTarget(args: {
-  targets: readonly VisibleWorktreeShortcutTarget[]
-  activeWorktreeId: string | null
-  activeWorkspaceExecutionHostId: ExecutionHostId | null
-  navHistory: readonly WorktreeNavHistoryEntry[]
-  navHistoryIndex: number
-  direction: 'up' | 'down'
-}): VisibleWorktreeShortcutTarget | null {
-  if (args.targets.length === 0) {
-    return null
-  }
-  const workspaceTargets = args.targets.filter((target) => !target.focusWindowKey)
-  const anchorWorktreeId = resolveCycleAnchorWorktreeId({
-    activeWorktreeId: args.activeWorktreeId,
-    navHistory: args.navHistory,
-    navHistoryIndex: args.navHistoryIndex,
-    worktreeIds: workspaceTargets.map((target) => target.id)
-  })
-  let activeKey: string | null = null
-  if (anchorWorktreeId !== null) {
-    if (anchorWorktreeId === args.activeWorktreeId && args.activeWorkspaceExecutionHostId) {
-      activeKey = composeWorktreeHostIdentity(args.activeWorkspaceExecutionHostId, anchorWorktreeId)
-    } else {
-      const matched = workspaceTargets.find((target) => target.id === anchorWorktreeId)
-      activeKey = matched ? shortcutTargetKey(matched) : null
-    }
-  }
-  const targetKeys = args.targets.map(shortcutTargetKey)
-  const nextKey = resolveCycledWorktreeId({
-    worktreeIds: targetKeys,
-    activeWorktreeId: activeKey,
-    direction: args.direction
-  })
-  if (nextKey === null) {
-    return null
-  }
-  const nextIndex = targetKeys.indexOf(nextKey)
-  return nextIndex !== -1 ? (args.targets[nextIndex] ?? null) : null
+function canOpen(id: string, host: ExecutionHostId): boolean {
+  return workspaceNavigationTarget(useAppStore.getState, id, host).isLive()
 }
 
 /** W26: In windows without a mounted worktree viewport handler (bot windows or closed sidebars), prev/next workspace cycles published targets or unmounted rows. */
@@ -137,16 +99,20 @@ export function registerUnmountedWorkspaceCycleShortcutListener(): () => void {
         store.activeView === 'tasks' || store.activeView === 'activity'
           ? null
           : getActiveSidebarWorkspaceId(store.activeWorkspaceKey, store.activeWorktreeId)
-      const target = resolveCycledPublishedShortcutTarget({
-        targets: publishedTargets,
-        activeWorktreeId: pending?.worktreeId ?? activeSidebarWorkspaceId,
-        activeWorkspaceExecutionHostId: pending
-          ? pending.executionHostId
-          : store.activeWorkspaceExecutionHostId,
-        navHistory: store.worktreeNavHistory,
-        navHistoryIndex: store.worktreeNavHistoryIndex,
-        direction: cycleDirection
-      })
+      const target = resolveCycleTarget(
+        {
+          canOpen,
+          activeWorktreeId: pending?.worktreeId ?? activeSidebarWorkspaceId,
+          activeWorkspaceExecutionHostId: pending
+            ? pending.executionHostId
+            : store.activeWorkspaceExecutionHostId,
+          navHistory: store.worktreeNavHistory,
+          navHistoryIndex: store.worktreeNavHistoryIndex,
+          direction: cycleDirection
+        },
+        publishedTargets,
+        shortcutTargetKey
+      )
       if (!target) {
         return
       }
@@ -160,6 +126,7 @@ export function registerUnmountedWorkspaceCycleShortcutListener(): () => void {
       return
     }
     const target = resolveCycledSidebarTarget({
+      canOpen,
       rows: computeUnmountedSidebarRows(),
       pinnedDisplayPolicy: getPinnedWorktreeDisplayPolicy(store.settings),
       activeWorktreeId: pending?.worktreeId ?? store.activeWorktreeId,

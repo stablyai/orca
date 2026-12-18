@@ -15,6 +15,7 @@ import {
   captureWorkspaceNavigation,
   runWorkspaceFallback
 } from '@/lib/workspace/activation/deferred-workspace-navigation'
+import { canActivateWorktree } from '@/lib/workspace/activation/workspace-navigation-target'
 import { withWorktreeActivation } from '@/lib/workspace/activation/lazy-worktree-activation'
 import { findWorktreeById } from '@/store/github/refresh/worktree-refresh'
 import { findFolderWorkspaceOwner } from '@/lib/workspace/ownership/folder-workspace-runtime-owner'
@@ -47,11 +48,14 @@ export function restoreWslMoveFocus(progress: WslMoveProgressEvent): (() => void
     ) {
       return false
     }
-    return Boolean(
-      scope?.type === 'folder'
-        ? findFolderWorkspaceOwner(state, scope.folderWorkspaceId, LOCAL_EXECUTION_HOST_ID)
-        : findWorktreeById(state, workspaceId, LOCAL_EXECUTION_HOST_ID)
-    )
+    if (scope?.type === 'folder') {
+      return (
+        !!findFolderWorkspaceOwner(state, scope.folderWorkspaceId, LOCAL_EXECUTION_HOST_ID) &&
+        canActivateWorktree(state, { id: workspaceId, hostId: LOCAL_EXECUTION_HOST_ID })
+      )
+    }
+    const row = findWorktreeById(state, workspaceId, LOCAL_EXECUTION_HOST_ID)
+    return !!row && canActivateWorktree(state, row)
   })
   runWorkspaceFallback(isCurrent, () => {
     withWorktreeActivation(({ activateAndRevealWorkspace }) => {

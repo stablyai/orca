@@ -1,3 +1,4 @@
+import { runAsAutomaticDeselection } from '@/store/workspaces/selection/active-worktree-deselection-intent'
 import { captureWorkspaceTerminalNoticeRemoval } from '../../../terminals/retirement/terminal-notice-removal'
 import type { WorktreeSlice } from '../worktree-slice-contract'
 import type { WorktreeSliceGet, WorktreeSliceSet } from '../listing/worktree-slice-types'
@@ -161,8 +162,10 @@ export function createPurgeWorktreeTerminalState(
       )
     )
     settleAttentionRemovedBy(set, get, () =>
-      get().updateAgentStatusState((s, changedPaneKeys) =>
-        buildWorktreePurgeState(s, purgeableWorktreeTargets, changedPaneKeys)
+      runAsAutomaticDeselection(() =>
+        get().updateAgentStatusState((s, changedPaneKeys) =>
+          buildWorktreePurgeState(s, purgeableWorktreeTargets, changedPaneKeys)
+        )
       )
     )
     retireNotices(get())

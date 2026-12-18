@@ -1,4 +1,4 @@
-import { findLastVisitedLiveWorkspaceId } from './workspace-navigation-history'
+import { findLastVisitedLiveWorkspaceEntry } from './workspace-navigation-history'
 import type { UISlice, UISliceGet, UISliceSet } from './ui-slice-contract'
 import { getSetupScriptPromptDismissalKey } from '../../../runtime/repo-hooks/setup-script-prompt'
 import { syncPairedHostOrcaHookTrustMutation } from '../../../runtime/repo-hooks/remote-orca-hook-trust'
@@ -230,7 +230,7 @@ export function createUiTrustActions(set: UISliceSet, get: UISliceGet): Partial<
                 activeView: s.activeView,
                 sidebarOpen: s.sidebarOpen,
                 sidebarBody: s.sidebarBody,
-                workspaceIdAtCursor: findLastVisitedLiveWorkspaceId(
+                workspaceVisitAtCursor: findLastVisitedLiveWorkspaceEntry(
                   s.worktreeNavHistory,
                   s.worktreeNavHistoryIndex,
                   s
