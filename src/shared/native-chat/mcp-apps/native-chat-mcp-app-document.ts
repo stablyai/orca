@@ -150,11 +150,14 @@ customElements.define(marker,class extends HTMLElement {
 });
 // HTML parsers create declarative roots without calling attachShadow.
 var markTemplates=(${markClosedTemplates.toString()});
+function parsesText(node){
+  return node instanceof HTMLElement&&/^(textarea|title|style|script|xmp|iframe|noembed|noframes|plaintext|noscript)$/.test(node.localName);
+}
 function wrapParser(owner,name){
   var parse=owner[name];
   if(!parse)return;
   owner[name]=function(html){
-    if(typeof html==='string')arguments[0]=markTemplates(html,marker);
+    if(typeof html==='string'&&!parsesText(this))arguments[0]=markTemplates(html,marker);
     return parse.apply(this,arguments);
   };
 }

@@ -174,7 +174,7 @@ listen.call(window,'click',function(event){
     if(capturing===event)capturing=null;
     if(observer)observer.disconnect();
     if(event.defaultPrevented&&!blocked)url=null;
-    if(!url){mark('end');return;}
+    // Buttons and cancelled links can still open a URL in their own timer.
     mark('resume');
     afterInput(function(){mark('end');},0);
   },0);
