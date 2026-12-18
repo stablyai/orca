@@ -13,6 +13,7 @@ import { getRepoIdFromWorktreeId } from '../../../shared/worktree/id'
 import { isFloatingWorkspaceId } from '../../../shared/workspace/identity/floating-workspace-worktree'
 import { parseWorkspaceKey } from '../../../shared/workspace/identity/workspace-scope'
 import { isBackgroundLaunch } from '../activation/foreground-activation-policy'
+import { whenBrowserWindowReady } from '../../browser/guest-lifecycle/browser-main-window-readiness'
 import { safelyRevealWindow } from '../activation/focus-existing-window'
 import { appWindowByKey, isAppWindowRendererCrashed } from '../app-window-registry'
 import { ownerOfTab } from '../app-window-routing'
@@ -26,6 +27,7 @@ export type SelectWorkspaceOptions = {
   focus?: boolean
   /** Optional tab id to reveal inside the window that owns that tab (may be a tab window). */
   tabId?: string
+  portUrl?: string
   /** Route to the window that owns this tab without asking it to reveal the tab; when that tab
    *  window can't take the call (e.g. crashed), land in the workspace's window instead. */
   ownerTabId?: string
@@ -153,7 +155,11 @@ export async function selectWorkspace(
       }
     }
   }
-  if (created && !(await waitForMainFrameLoaded(window))) {
+  if (options.portUrl) {
+    if (!(await whenBrowserWindowReady(window.id, 10_000))) {
+      return false
+    }
+  } else if (created && !(await waitForMainFrameLoaded(window))) {
     return false
   }
   if (window.isDestroyed() || window.webContents.isDestroyed()) {
@@ -177,6 +183,7 @@ export async function selectWorkspace(
         worktreeId,
         ...(executionHostId ? { executionHostId } : {}),
         ...(options.tabId ? { tabId: options.tabId } : {}),
+        ...(options.portUrl ? { portUrl: options.portUrl } : {}),
         ...(options.setup ? { setup: options.setup } : {}),
         ...(options.startup ? { startup: options.startup } : {}),
         ...(options.defaultTabs ? { defaultTabs: options.defaultTabs } : {}),
