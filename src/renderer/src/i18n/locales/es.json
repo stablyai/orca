@@ -2458,15 +2458,15 @@
     "moveWorkspaceToNewWindow": "Mover espacio de trabajo a una ventana nueva",
     "moveTabToNewWindow": "Mover pestaña a una ventana nueva",
     "moveBackToMainWindow": "Devolver a la ventana principal",
-    "windowTitleFormat": "{{title}} — Orca"
+    "windowTitleFormat": "{{title}} — Quibo"
   },
   "tray": {
     "openOrca": "Abrir Orca",
     "quit": "Salir",
     "minimizeNotice": {
-      "body": "Orca sigue ejecutándose en la bandeja del sistema"
+      "body": "Quibo sigue ejecutándose en la bandeja del sistema"
     },
-    "activityWaiting": "Orca: actividad en espera",
+    "activityWaiting": "Quibo: actividad en espera",
     "activityWaitingSuffix": "activity waiting"
   },
   "worktreeJumpPalette": {
@@ -2563,7 +2563,7 @@
       "df1d56bf87": "La vista del espacio de trabajo tuvo un error.",
       "9e0b441a91": "Alternar barra lateral derecha",
       "e81217c1b7": "Ocultar nombre de la aplicación",
-      "5096cbbc86": "Orca",
+      "5096cbbc86": "Quibo",
       "8b0b8eb54f": "Menú de aplicaciones",
       "caea5b51b9": "Reiniciar ahora",
       "0a9e810705": "Hasta que reinicies, los cambios no se guardarán. Tus pestañas anteriores siguen guardadas en disco.",

@@ -2405,15 +2405,15 @@
     "moveWorkspaceToNewWindow": "将工作区移至新窗口",
     "moveTabToNewWindow": "将标签页移至新窗口",
     "moveBackToMainWindow": "移回主窗口",
-    "windowTitleFormat": "{{title}} — Orca"
+    "windowTitleFormat": "{{title}} — Quibo"
   },
   "tray": {
     "openOrca": "打开 Orca",
     "quit": "退出",
     "minimizeNotice": {
-      "body": "Orca 仍在系统托盘中运行"
+      "body": "Quibo 仍在系统托盘中运行"
     },
-    "activityWaiting": "Orca - 活动等待中",
+    "activityWaiting": "Quibo - 活动等待中",
     "activityWaitingSuffix": "有待处理活动"
   },
   "worktreeJumpPalette": {
@@ -2509,7 +2509,7 @@
       "df1d56bf87": "工作区界面遇到错误",
       "9e0b441a91": "切换右侧边栏",
       "e81217c1b7": "隐藏应用名称",
-      "5096cbbc86": "Orca",
+      "5096cbbc86": "Quibo",
       "8b0b8eb54f": "应用菜单",
       "caea5b51b9": "立即重启",
       "0a9e810705": "重新启动之前不会保存更改，你以前的选项卡在磁盘上是安全的",

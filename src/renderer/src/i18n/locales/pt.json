@@ -953,9 +953,9 @@
     "openOrca": "Abrir Orca",
     "quit": "Sair",
     "minimizeNotice": {
-      "body": "O Orca continua em execução na bandeja do sistema"
+      "body": "O Quibo continua em execução na bandeja do sistema"
     },
-    "activityWaiting": "Orca - atividade em espera",
+    "activityWaiting": "Quibo - atividade em espera",
     "activityWaitingSuffix": "atividade em espera"
   },
   "dashboard": {
@@ -1296,7 +1296,7 @@
     "moveWorkspaceToNewWindow": "Mover Espaço de Trabalho para Nova Janela",
     "moveTabToNewWindow": "Mover Aba para Nova Janela",
     "moveBackToMainWindow": "Mover de Volta para a Janela Principal",
-    "windowTitleFormat": "{{title}} — Orca"
+    "windowTitleFormat": "{{title}} — Quibo"
   },
   "sessionHistory": {
     "status": {
@@ -4531,7 +4531,7 @@
       "df1d56bf87": "A visualização do espaço de trabalho encontrou um erro.",
       "9e0b441a91": "Alternar barra lateral direita",
       "e81217c1b7": "Ocultar Nome do Aplicativo",
-      "5096cbbc86": "Orca",
+      "5096cbbc86": "Quibo",
       "8b0b8eb54f": "Menu do aplicativo",
       "caea5b51b9": "Reiniciar agora",
       "0a9e810705": "As alterações não serão salvas até reiniciar. Suas abas anteriores estão salvas no disco.",

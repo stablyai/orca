@@ -3460,15 +3460,15 @@
     "moveWorkspaceToNewWindow": "將工作區移至新視窗",
     "moveTabToNewWindow": "將分頁移至新視窗",
     "moveBackToMainWindow": "移回主視窗",
-    "windowTitleFormat": "{{title}} — Orca"
+    "windowTitleFormat": "{{title}} — Quibo"
   },
   "tray": {
     "openOrca": "開啟 Orca",
     "quit": "結束",
     "minimizeNotice": {
-      "body": "Orca 仍在系統匣中執行"
+      "body": "Quibo 仍在系統匣中執行"
     },
-    "activityWaiting": "Orca - 活動等待中",
+    "activityWaiting": "Quibo - 活動等待中",
     "activityWaitingSuffix": "活動等待中"
   },
   "worktreeJumpPalette": {
@@ -3564,7 +3564,7 @@
       "df1d56bf87": "工作區介面遇到錯誤。",
       "9e0b441a91": "切換右側邊欄",
       "e81217c1b7": "隱藏應用程式名稱",
-      "5096cbbc86": "Orca",
+      "5096cbbc86": "Quibo",
       "8b0b8eb54f": "應用程式選單",
       "caea5b51b9": "立即重新啟動",
       "0a9e810705": "重新啟動前不會儲存變更。先前的分頁已安全儲存在磁碟上。",

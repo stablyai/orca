@@ -3460,15 +3460,15 @@
     "moveWorkspaceToNewWindow": "Arbeitsbereich in neues Fenster verschieben",
     "moveTabToNewWindow": "Tab in neues Fenster verschieben",
     "moveBackToMainWindow": "Zurück ins Hauptfenster verschieben",
-    "windowTitleFormat": "{{title}} — Orca"
+    "windowTitleFormat": "{{title}} — Quibo"
   },
   "tray": {
     "openOrca": "Orca öffnen",
     "quit": "Beenden",
     "minimizeNotice": {
-      "body": "Orca läuft weiterhin im Infobereich"
+      "body": "Quibo läuft weiterhin im Infobereich"
     },
-    "activityWaiting": "Orca - Ausstehende Aktivität",
+    "activityWaiting": "Quibo - Ausstehende Aktivität",
     "activityWaitingSuffix": "ausstehende Aktivität"
   },
   "worktreeJumpPalette": {
@@ -3564,7 +3564,7 @@
       "df1d56bf87": "In der Arbeitsbereichs-Shell ist ein Fehler aufgetreten.",
       "9e0b441a91": "Rechte Seitenleiste ein-/ausblenden",
       "e81217c1b7": "App-Namen ausblenden",
-      "5096cbbc86": "Orca",
+      "5096cbbc86": "Quibo",
       "8b0b8eb54f": "Anwendungsmenü",
       "caea5b51b9": "Jetzt neu starten",
       "0a9e810705": "Änderungen werden erst nach einem Neustart gespeichert. Die bisherigen Tabs sind sicher auf dem Datenträger gespeichert.",

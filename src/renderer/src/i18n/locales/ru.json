@@ -3650,15 +3650,15 @@
     "moveWorkspaceToNewWindow": "Переместить рабочее пространство в новое окно",
     "moveTabToNewWindow": "Переместить вкладку в новое окно",
     "moveBackToMainWindow": "Вернуть в главное окно",
-    "windowTitleFormat": "{{title}} — Orca"
+    "windowTitleFormat": "{{title}} — Quibo"
   },
   "tray": {
     "openOrca": "Открыть Orca",
     "quit": "Выход",
     "minimizeNotice": {
-      "body": "Orca продолжает работать в системном трее"
+      "body": "Quibo продолжает работать в системном трее"
     },
-    "activityWaiting": "Orca — ожидает вашего ответа",
+    "activityWaiting": "Quibo — ожидает вашего ответа",
     "activityWaitingSuffix": "ожидает вашего ответа"
   },
   "worktreeJumpPalette": {
@@ -3756,7 +3756,7 @@
       "df1d56bf87": "Ошибка интерфейса рабочего пространства.",
       "9e0b441a91": "Показать или скрыть правую панель",
       "e81217c1b7": "Скрыть название приложения",
-      "5096cbbc86": "Orca",
+      "5096cbbc86": "Quibo",
       "8b0b8eb54f": "Меню приложения",
       "caea5b51b9": "Перезапустить сейчас",
       "0a9e810705": "Изменения не сохранятся до перезапуска. Предыдущие вкладки сохранены на диске.",
