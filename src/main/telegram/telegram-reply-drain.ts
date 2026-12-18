@@ -20,46 +20,13 @@ import {
 import { TelegramApiError } from './telegram-api-types'
 import type { TelegramBotApiClient } from './telegram-bot-api'
 import { deliverTelegramAnswer, telegramReplyAccount } from './telegram-bridge-delivery'
-export type TelegramFinishedSlot = { startedAt: number; meta: { replyToMessageId: number } }
+import type { AnswerProgress, TelegramFinishedSlot } from './telegram-answer-progress'
+import { TelegramAnswerProgress } from './telegram-answer-progress'
+
+export { TelegramAnswerProgress, type TelegramFinishedSlot }
 import type { TelegramStateStore } from './telegram-state-store'
 
 const PAGE_ROWS = 50
-const REMEMBERED_ANSWERS = 500
-
-/** One answer's progress, kept across drains so a retry neither resends what Telegram took nor
- *  closes another message's status. */
-type AnswerProgress = {
-  rows: Set<string>
-  slot?: TelegramFinishedSlot
-  chunksSent: number
-  posted: boolean
-}
-
-/** Progress per answer; oldest forgotten first. */
-export class TelegramAnswerProgress {
-  private readonly answers = new Map<string, AnswerProgress>()
-
-  get(key: string): AnswerProgress {
-    let entry = this.answers.get(key)
-    if (!entry) {
-      entry = { rows: new Set(), chunksSent: 0, posted: false }
-      this.answers.set(key, entry)
-      if (this.answers.size > REMEMBERED_ANSWERS) {
-        this.answers.delete(this.answers.keys().next().value!)
-      }
-    }
-    return entry
-  }
-
-  clearBot(telegramBotId?: string): void {
-    const prefix = telegramBotId ? `telegram:${telegramBotId}:` : ''
-    for (const key of this.answers.keys()) {
-      if (key.startsWith(prefix)) {
-        this.answers.delete(key)
-      }
-    }
-  }
-}
 
 function parseTelegramDeliveryMessageId(
   deliveryId: string,
@@ -203,6 +170,12 @@ async function drainAnswer(
   if (saved) {
     progress.chunksSent = Math.max(progress.chunksSent, saved.chunksSent)
     progress.posted = progress.posted || saved.posted
+    progress.acceptedMessageId ??= saved.acceptedMessageId
+    if (saved.pendingThreadMessageIds?.length) {
+      progress.pendingThreadMessageIds = [
+        ...new Set([...progress.pendingThreadMessageIds, ...saved.pendingThreadMessageIds])
+      ]
+    }
   }
   const first = group[0]!
   const externalId = first.conversation.externalId
@@ -226,11 +199,24 @@ async function drainAnswer(
   const ack = () =>
     p.journal.sent(group.map((r) => ({ account: r.account, deliveryId: r.deliveryId })))
   try {
-    const botName = p.getBot()?.name ?? 'Orca'
+    for (const messageId of progress.pendingThreadMessageIds) {
+      await p.stateStore.addMessageToThread(p.telegramBotId, externalId, messageId)
+    }
+    const saveProgress = (update: {
+      chunksSent: number
+      posted: boolean
+      acceptedMessageId?: number | null
+      pendingThreadMessageIds?: readonly number[]
+    }) =>
+      p.stateStore
+        .saveAnswerProgress(p.telegramBotId, answerKey, update, p.now())
+        .catch(() => undefined)
     const sentence =
-      progress.posted || leaveLineOutdated({ source: 'telegram', externalId }, first)
+      progress.posted ||
+      progress.acceptedMessageId !== undefined ||
+      leaveLineOutdated({ source: 'telegram', externalId }, first)
         ? null
-        : localReplyText(fill, botName, botName)
+        : localReplyText(fill, p.getBot()?.name ?? 'Orca', p.getBot()?.name ?? 'Orca')
     if (sentence) {
       const durationSec =
         fill.tookMs !== undefined
@@ -248,34 +234,58 @@ async function drainAnswer(
         externalId,
         target,
         markdown: !fill.prose?.trim() && fill.outcome === 'no_answer' ? `_${sentence}_` : sentence,
-        botName,
+        botName: p.getBot()?.name ?? 'Orca',
         replyToMessageId,
         durationSec,
         fromChunk: progress.chunksSent,
         onChunkSent: async () => {
           progress.chunksSent += 1
-          await p.stateStore
-            .saveAnswerProgress(
-              p.telegramBotId,
-              answerKey,
-              { chunksSent: progress.chunksSent, posted: false },
-              p.now()
-            )
-            .catch(() => undefined)
+          await saveProgress({
+            chunksSent: progress.chunksSent,
+            posted: false,
+            acceptedMessageId: progress.acceptedMessageId,
+            pendingThreadMessageIds: [...progress.pendingThreadMessageIds]
+          })
+        },
+        onMessageAccepted: async (messageId, wholeReply) => {
+          if (!progress.pendingThreadMessageIds.includes(messageId)) {
+            progress.pendingThreadMessageIds.push(messageId)
+          }
+          if (wholeReply) {
+            progress.acceptedMessageId = messageId
+          }
+          await saveProgress({
+            chunksSent: progress.chunksSent,
+            posted: false,
+            acceptedMessageId: progress.acceptedMessageId,
+            pendingThreadMessageIds: [...progress.pendingThreadMessageIds]
+          })
+          await p.stateStore.flush().catch(() => undefined)
         }
       })
     }
+    const shouldPersistCompletion =
+      sentence !== null ||
+      progress.acceptedMessageId !== undefined ||
+      progress.pendingThreadMessageIds.length > 0
     progress.posted = true
-    if (sentence) {
+    if (shouldPersistCompletion) {
       await p.stateStore
         .saveAnswerProgress(
           p.telegramBotId,
           answerKey,
-          { chunksSent: progress.chunksSent, posted: true },
+          {
+            chunksSent: progress.chunksSent,
+            posted: true,
+            acceptedMessageId: null,
+            pendingThreadMessageIds: []
+          },
           p.now()
         )
         .then(() => p.stateStore.flush())
         .catch(() => undefined)
+      progress.acceptedMessageId = undefined
+      progress.pendingThreadMessageIds = []
     }
     await ack()
     clearAcks()

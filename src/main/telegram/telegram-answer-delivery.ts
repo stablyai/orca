@@ -40,15 +40,18 @@ export async function deliverTelegramAnswer(p: {
   /** Chunks a failed earlier try already posted; they are not sent again. */
   fromChunk?: number
   onChunkSent?: () => void | Promise<void>
+  /** Called after Telegram accepts a send, before thread tracking indexes its message id. */
+  onMessageAccepted?: (messageId: number, wholeReply: boolean) => void | Promise<void>
 }): Promise<TelegramMessage[]> {
   const dur = p.durationSec !== undefined ? ` · ${p.durationSec}s` : ''
   const isPrivate = isPrivateTelegramChatId(p.target.chatId)
   const richFooter = isPrivate ? undefined : `${p.botName}${dur}`
   const footer = isPrivate ? '' : `\n\n<i>${escapeTelegramHtml(p.botName)}${dur}</i>`
-  const chunks = chunkTelegramHtml(
-    `${markdownToTelegramHtml(p.markdown)}${footer}`,
-    TELEGRAM_MAX_MESSAGE_CHARS
-  )
+  const htmlBody = markdownToTelegramHtml(p.markdown)
+  const html = `${
+    htmlBody.trim() || !p.markdown.trim() ? htmlBody : escapeTelegramHtml(p.markdown)
+  }${footer}`
+  const chunks = chunkTelegramHtml(html, TELEGRAM_MAX_MESSAGE_CHARS)
   const messageThreadId = p.target.kind === 'topic' ? p.target.threadId : undefined
   let chatId = p.target.chatId
   let replyId =
@@ -83,6 +86,7 @@ export async function deliverTelegramAnswer(p: {
       console.warn(`[telegram-bridge] ${label}; falling back:`, error.description)
       return null
     }
+    await p.onMessageAccepted?.(msg.message_id, true)
     // Mark every covered chunk first so a state-read failure during thread tracking never reposts.
     for (let i = 0; i < chunks.length; i += 1) {
       await p.onChunkSent?.()
@@ -136,6 +140,7 @@ export async function deliverTelegramAnswer(p: {
         replyToMessageId: i === 0 ? reply : undefined
       })
     )
+    await p.onMessageAccepted?.(msg.message_id, false)
     await p.onChunkSent?.()
     sent.push(msg)
     await p.stateStore.addMessageToThread(p.target.telegramBotId, p.externalId, msg.message_id)

@@ -194,4 +194,10 @@ describe('telegram-format', () => {
     expect(tinyChunks.length).toBeGreaterThan(1)
     expect(tinyChunks.every((c) => c.length <= 80)).toBe(true)
   })
+
+  it('preserves a trailing escaped pipe in overflow table cells', () => {
+    const html = markdownToTelegramHtml('| A | B |\n| --- | --- |\n| x | y | foo\\|')
+    expect(html).toContain('foo|')
+    expect(html).not.toContain('foo\\')
+  })
 })

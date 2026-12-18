@@ -2,7 +2,7 @@
 
 export const DIVIDER_RE = /^\s*(?:(?:-\s*){3,}|(?:\*\s*){3,}|(?:_\s*){3,})$/
 const UNORDERED_ITEM_RE = /^([ \t]*)[-*+]\s+(.+)$/
-const ORDERED_ITEM_RE = /^([ \t]*)(\d{1,9})\.\s+(.+)$/
+const ORDERED_ITEM_RE = /^([ \t]*)(\d{1,9})[.)]\s+(.+)$/
 
 /** Expands leading spaces and TABs using 4-column tab stops. */
 export function leadingIndent(line: string): number {

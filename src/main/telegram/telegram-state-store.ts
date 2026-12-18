@@ -261,7 +261,7 @@ export class TelegramStateStore {
   async saveAnswerProgress(
     telegramBotId: string,
     answerKey: string,
-    progress: { chunksSent: number; posted: boolean },
+    progress: Parameters<typeof recordSentAnswerProgress>[2],
     now = Date.now()
   ): Promise<void> {
     await this.load()
