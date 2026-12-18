@@ -11,6 +11,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { ClaudeConfigDirs } from '../../../../shared/agent-accounts/claude/claude-config-dirs'
+import { CLAUDE_PROFILE_SETUP_FAILED_MESSAGE } from '../../../../shared/agent-accounts/claude/claude-profile-routing'
 import {
   ClaudeAccountSelection,
   type ClaudeAccountSettings
@@ -347,6 +348,22 @@ describe('Managed account config folder', () => {
       return assertUsable(accountId)
     })
     await expect(router.prepareLaunch()).rejects.toThrow(`Folder not found: ${missing}`)
+  })
+
+  it('rejects a folder save and a launch while links into the old folder remain', async () => {
+    const { router, store, work, personal } = managedRouter(
+      async () => ({ outcome: 'prepared', switchPending: true, surfaces: {}, warnings: [] }),
+      { activeAccountId: 'acct' }
+    )
+    signIn(router)
+    installClaudeProfileRouter(router)
+    await expect(
+      saveClaudeConfigDir(store, () => ({ accounts: [], activeAccountId: null }), 'acct', personal)
+    ).rejects.toThrow()
+    expect(store.getSettings().claudeConfigDirs).toEqual({ accounts: { acct: work } })
+    await expect(router.prepareLaunch()).rejects.toThrow(CLAUDE_PROFILE_SETUP_FAILED_MESSAGE)
+    // Sign-in only needs a usable folder, not a finished switch.
+    await expect(router.prepareAccount('acct')).resolves.toBe(router.accountHome('acct'))
   })
 
   it('serializes concurrent saves for the same account so two failures restore the original folder', async () => {

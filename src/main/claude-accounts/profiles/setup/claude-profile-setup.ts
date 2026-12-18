@@ -31,7 +31,11 @@ import {
 } from '../claude-profile-report'
 
 /** `refused` means ownership validation failed before any writes. */
-export type ClaudeProfileSetupReport = ClaudeProfileReport & { outcome: 'refused' | 'prepared' }
+export type ClaudeProfileSetupReport = ClaudeProfileReport & {
+  outcome: 'refused' | 'prepared'
+  /** The profile is usable, but links into a previous folder remain, so its folder switch is unfinished. */
+  switchPending?: true
+}
 
 const ORCA_COPIES = { 'CLAUDE.md': Buffer.from(CLAUDE_PROFILE_MEMORY_IMPORT) }
 
@@ -277,6 +281,7 @@ export async function provisionClaudeAccountProfile(args: {
     }
     return 'merged'
   })
+  let switched = !switching && !previousRecord?.pendingSource
   try {
     // Leave the old folder recorded until all its links and settings are switched, so the next launch retries.
     if (released && report.surfaces['settings.json'] !== 'failed') {
@@ -284,6 +289,7 @@ export async function provisionClaudeAccountProfile(args: {
         ? copiedFiles
         : await mergeSurvivingCopiedFiles(home, previousCopiedFiles, copiedFiles)
       await writeClaudeProfileSource(home, source, platform, finalCopiedFiles)
+      switched = true
     } else {
       warnClaudeProfile(report, 'profile', new Error(`Some links into ${previous} remain`))
     }
@@ -292,5 +298,5 @@ export async function provisionClaudeAccountProfile(args: {
   }
   // Mark last so interrupted setup is retried before the next launch.
   markSetUp()
-  return { outcome: 'prepared', ...report }
+  return { outcome: 'prepared', ...report, ...(switched ? {} : { switchPending: true }) }
 }

@@ -23,7 +23,8 @@ export async function prepareClaudeProfileForLaunch(
     !existsSync(claudeProfileMarkerPath(profile))
   ) {
     const report = await setUp(profile).catch(() => null)
-    if (report?.outcome !== 'prepared') {
+    // A usable profile still holding links into its old folder has not finished switching.
+    if (report?.outcome !== 'prepared' || report.switchPending) {
       throw claudeProfileSetupFailed()
     }
     return
@@ -119,7 +120,8 @@ export async function prepareClaudeAccount(args: {
     }
   }
   const report = await args.setUp().catch(() => null)
-  if (report?.outcome !== 'prepared') {
+  // A repoint saves a folder choice, so it must not succeed while the old folder's links remain.
+  if (report?.outcome !== 'prepared' || (args.onlyIfExisting && report.switchPending)) {
     throw new Error(CLAUDE_PROFILE_SETUP_FAILED_MESSAGE)
   }
   return args.profile.home
