@@ -93,9 +93,12 @@ describe('rich markdown round trip', () => {
     expect(roundTripMarkdown(saved)).toBe(saved)
   })
 
-  it('keeps a link with inline code and a backtick after an escaped exclamation mark', () => {
+  it('keeps linked code separate from punctuation and a preceding URL', () => {
     const source = 'See \\![``a`b`` example](https://example.org).'
     expect(roundTripMarkdown(source)).toBe(source)
+    expect(roundTripMarkdown('https://example.org。[``a`b`` 例](a.md)')).toBe(
+      '[https://example.org](https://example.org)。[``a`b`` 例](a.md)'
+    )
   })
 
   it('preserves an image in a details summary across an edit', () => {

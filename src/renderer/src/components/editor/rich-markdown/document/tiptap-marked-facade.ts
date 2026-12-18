@@ -95,7 +95,7 @@ class RichMarkdownTokenizer extends Tokenizer {
       if (
         raw.endsWith('!') ||
         raw.lastIndexOf('![') > raw.lastIndexOf(']') ||
-        (before?.type === 'link' && !before.raw.startsWith('[') && !/\s/.test(raw))
+        (before?.type === 'link' && !before.raw.startsWith('[') && findProseUrlEnd(raw) === -1)
       ) {
         return
       }
