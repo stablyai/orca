@@ -24,6 +24,7 @@ class StubNotification {
   onclick: (() => void) | null = null
   onclose: (() => void) | null = null
   onerror: (() => void) | null = null
+  onshow: (() => void) | null = null
 
   constructor(title: string, options: NotificationOptions = {}) {
     if (StubNotification.constructorError) {
@@ -144,6 +145,18 @@ describe('web notifications capability', () => {
       state: 'delivered',
       authoritative: true
     })
+  })
+
+  it('waits for browser display confirmation on test notifications', async () => {
+    vi.useFakeTimers()
+    const api = createNotificationsApi()
+    const timedOut = api.dispatch({ source: 'test', requireDisplayConfirmation: true })
+    await vi.advanceTimersByTimeAsync(2500)
+    await expect(timedOut).resolves.toEqual({ delivered: false, reason: 'not-displayed' })
+
+    const shown = api.dispatch({ source: 'test', requireDisplayConfirmation: true })
+    StubNotification.instances[1]!.onshow?.()
+    await expect(shown).resolves.toEqual({ delivered: true })
   })
 
   it('rejects malformed requests and shows granted notifications with shared copy', async () => {
@@ -415,6 +428,54 @@ describe('web notification clicks and lifecycle', () => {
     } finally {
       unsubscribe()
     }
+  })
+
+  it('keeps viewed prompt banners until explicit acknowledgement or chat close', async () => {
+    setNotificationPreferences({ suppressWhenFocused: false })
+    const api = createNotificationsApi()
+    const scope = {
+      executionHostId: 'local' as const,
+      wslDistro: null,
+      workspaceId: 'ws-viewed',
+      workspaceKind: 'folder' as const
+    }
+    const sessionId = 'session-viewed'
+    const paneKey = chatPaneKey(sessionId)
+    const dispatchViewedPrompt = (notificationId: string, promptId: string) =>
+      api.dispatch({
+        source: 'agent-task-complete',
+        surface: 'agent-session',
+        notificationId,
+        attentionKey: notificationId,
+        worktreeId: 'ws-viewed',
+        paneKey,
+        agentState: 'blocked',
+        viewedPrompt: true,
+        structuredOrigin: {
+          scope,
+          sessionId,
+          cause: { kind: 'prompt', promptId },
+          journalCursor: { epoch: 'e1', sequence: 5 }
+        }
+      })
+    const read = {
+      paneKey,
+      sessionId,
+      scope,
+      observedCursor: { epoch: 'e1', sequence: 6 }
+    }
+
+    await expect(dispatchViewedPrompt('viewed-1', 'p1')).resolves.toEqual({ delivered: true })
+    await expect(api.dismiss([], [paneKey], [read])).resolves.toEqual({ dismissed: 0 })
+    await expect(api.acknowledgeAttention({ reads: [read] })).resolves.toEqual({ dismissed: 0 })
+    expect(StubNotification.instances[0]!.close).not.toHaveBeenCalled()
+    await expect(api.dismiss([], [paneKey], [{ ...read, intent: 'explicit' }])).resolves.toEqual({
+      dismissed: 1
+    })
+
+    await expect(dispatchViewedPrompt('viewed-2', 'p2')).resolves.toEqual({ delivered: true })
+    await expect(api.structuredChatClosed(paneKey)).resolves.toBeUndefined()
+    expect(StubNotification.instances[1]!.close).toHaveBeenCalledOnce()
   })
 
   it('dismisses by id or pane key and acknowledges read structured notifications', async () => {

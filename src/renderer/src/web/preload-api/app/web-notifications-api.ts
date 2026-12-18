@@ -19,15 +19,20 @@ import {
 } from '../../../../../shared/notifications/notification-burst-cooldown'
 import { notificationWasAcknowledged } from '../../../../../shared/notifications/notification-attention-acknowledgement'
 import { buildNotificationOptions } from '../../../../../shared/notifications/notification-options'
-import { isQuietBotResult } from '../../../../../shared/bot-quiet-result'
 import { translate } from '@/i18n/i18n'
 import {
   isBrowserNotificationSupported,
   wasBrowserNotificationPermissionRequested
 } from '@/lib/notifications/browser-notification-permission'
-import { getDefaultNotificationSettings } from '../../../../../shared/notifications/notification-settings-defaults'
-import { SETTINGS_STORAGE_KEY, noopUnsubscribe, getBrowserPlatform, readJson } from '../web-storage'
+import { noopUnsubscribe, getBrowserPlatform } from '../web-storage'
 import { handleWebNotificationClick } from './web-notification-click-routing'
+import {
+  dedupeKeyFor,
+  getStoredNotificationSettings,
+  isBrowserPageFocused,
+  isQuietBotReply,
+  isValidDispatchRequest
+} from './web-notification-dispatch-guards'
 
 type ActiveBrowserNotification = {
   notification: Notification
@@ -36,66 +41,7 @@ type ActiveBrowserNotification = {
   paneKey: string | undefined
 }
 
-const VALID_SOURCES: ReadonlySet<string> = new Set(['agent-task-complete', 'terminal-bell', 'test'])
-
-function isOptionalString(value: unknown): boolean {
-  return value === undefined || typeof value === 'string'
-}
-
-function getStoredNotificationSettings(): NotificationSettings {
-  const defaults = getDefaultNotificationSettings()
-  const stored = readJson<{ notifications?: Partial<NotificationSettings> }>(
-    SETTINGS_STORAGE_KEY,
-    {}
-  )
-  return { ...defaults, ...stored.notifications }
-}
-
-function isValidDispatchRequest(value: unknown): value is NotificationDispatchRequest {
-  if (!value || typeof value !== 'object') {
-    return false
-  }
-  const source = 'source' in value ? value.source : undefined
-  if (typeof source !== 'string' || !VALID_SOURCES.has(source)) {
-    return false
-  }
-  const worktreeId = 'worktreeId' in value ? value.worktreeId : undefined
-  const paneKey = 'paneKey' in value ? value.paneKey : undefined
-  const notificationId = 'notificationId' in value ? value.notificationId : undefined
-  if (
-    !isOptionalString(worktreeId) ||
-    !isOptionalString(paneKey) ||
-    !isOptionalString(notificationId)
-  ) {
-    return false
-  }
-  const isActiveWorktree = 'isActiveWorktree' in value ? value.isActiveWorktree : undefined
-  return isActiveWorktree === undefined || typeof isActiveWorktree === 'boolean'
-}
-
-function dedupeKeyFor(request: NotificationDispatchRequest): string {
-  return JSON.stringify([
-    request.executionHost,
-    request.attentionKey ?? request.worktreeId ?? request.worktreeLabel ?? 'global'
-  ])
-}
-
-function isBrowserPageFocused(): boolean {
-  return (
-    typeof document !== 'undefined' && document.visibilityState === 'visible' && document.hasFocus()
-  )
-}
-
-function isQuietBotReply(request: NotificationDispatchRequest): boolean {
-  return (
-    request.source === 'agent-task-complete' &&
-    request.agentBotSession === true &&
-    request.agentState === 'done' &&
-    (request.agentTurnOutcome === undefined || request.agentTurnOutcome === 'success') &&
-    typeof request.agentLastAssistantMessage === 'string' &&
-    isQuietBotResult(request.agentLastAssistantMessage)
-  )
-}
+const BROWSER_NOTIFICATION_DISPLAY_CONFIRMATION_TIMEOUT_MS = 2500
 
 export function createNotificationsApi(): NonNullable<Partial<PreloadApi>['notifications']> {
   const recentNotifications = new Map<string, number>()
@@ -120,7 +66,9 @@ export function createNotificationsApi(): NonNullable<Partial<PreloadApi>['notif
     return { dismissed }
   }
 
-  const dispatch = (raw: unknown): NotificationDispatchResult => {
+  const dispatch = (
+    raw: unknown
+  ): NotificationDispatchResult | Promise<NotificationDispatchResult> => {
     if (!isValidDispatchRequest(raw)) {
       return { delivered: false, reason: 'invalid-request' }
     }
@@ -201,8 +149,18 @@ export function createNotificationsApi(): NonNullable<Partial<PreloadApi>['notif
     }
     activeNotifications.add(entry)
     const remove = (): boolean => activeNotifications.delete(entry)
-    notification.onclose = remove
-    notification.onerror = remove
+    let settleDisplay: ((shown: boolean) => void) | undefined
+    const finishDisplay = (shown: boolean): void => {
+      settleDisplay?.(shown)
+    }
+    notification.onclose = () => {
+      remove()
+      finishDisplay(false)
+    }
+    notification.onerror = () => {
+      remove()
+      finishDisplay(false)
+    }
     notification.onclick = () => {
       try {
         window.focus()
@@ -216,6 +174,28 @@ export function createNotificationsApi(): NonNullable<Partial<PreloadApi>['notif
       }
       remove()
       handleWebNotificationClick(args)
+    }
+    if (args.requireDisplayConfirmation) {
+      return new Promise<NotificationDispatchResult>((resolve) => {
+        let settled = false
+        let timer: ReturnType<typeof setTimeout> | undefined
+        const settle = (shown: boolean): void => {
+          if (settled) {
+            return
+          }
+          settled = true
+          clearTimeout(timer)
+          notification.onshow = null
+          settleDisplay = undefined
+          resolve(shown ? { delivered: true } : { delivered: false, reason: 'not-displayed' })
+        }
+        settleDisplay = settle
+        notification.onshow = () => settle(true)
+        timer = setTimeout(
+          () => settle(false),
+          BROWSER_NOTIFICATION_DISPLAY_CONFIRMATION_TIMEOUT_MS
+        )
+      })
     }
     return { delivered: true }
   }
@@ -232,6 +212,9 @@ export function createNotificationsApi(): NonNullable<Partial<PreloadApi>['notif
       }
       return Promise.resolve(
         dismissMatching((entry) => {
+          if (entry.request.viewedPrompt && acknowledgement.worktree === undefined) {
+            return false
+          }
           if (
             notificationWasAcknowledged(
               { ...entry.request, origin: entry.request.structuredOrigin },
@@ -278,6 +261,7 @@ export function createNotificationsApi(): NonNullable<Partial<PreloadApi>['notif
           return structuredReads.some(
             (read) =>
               read.paneKey === entry.paneKey &&
+              (entry.request.viewedPrompt !== true || read.intent === 'explicit') &&
               notificationWasAcknowledged(
                 { ...entry.request, origin: entry.request.structuredOrigin },
                 { reads: [read] },
@@ -289,7 +273,12 @@ export function createNotificationsApi(): NonNullable<Partial<PreloadApi>['notif
     },
     // The browser client relays nothing to phones, so there is nothing to settle.
     settleStructuredPrompts: () => Promise.resolve(),
-    structuredChatClosed: () => Promise.resolve(),
+    structuredChatClosed: (paneKey: string) => {
+      if (typeof paneKey === 'string' && paneKey) {
+        dismissMatching((entry) => entry.paneKey === paneKey && entry.request.viewedPrompt === true)
+      }
+      return Promise.resolve()
+    },
     openSystemSettings: () => Promise.resolve(),
     getPermissionStatus: () => {
       const notificationAvailable = typeof Notification !== 'undefined'
