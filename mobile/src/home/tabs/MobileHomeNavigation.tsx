@@ -2,7 +2,7 @@ import { useRouter } from 'expo-router'
 import { useCallback, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { Alert } from 'react-native'
 import { MobileArtifacts } from '../../artifacts/MobileArtifacts'
-import { useArtifactHosts } from '../../artifacts/use-artifact-hosts'
+import { useArtifactHosts, type ArtifactOffer } from '../../artifacts/use-artifact-hosts'
 import { PickerModal } from '../../components/sheets/PickerModal'
 import type { HostProfile } from '../../host-catalog/host-profile'
 import { useConnectedHostPicker } from '../../host-catalog/selection/use-connected-host-picker'
@@ -35,20 +35,29 @@ export function MobileHomeNavigation(props: {
   const artifactsInBar = order.indexOf('artifacts') < HOME_BAR_SLOTS
   const artifactRequest = useRef(0)
   const artifacts = useArtifactHosts(connectedHosts, moreOpen)
-  const artifactPicker = useConnectedHostPicker(artifacts.hosts)
+  const artifactPicker = useConnectedHostPicker(artifacts.offer.hosts)
   const [artifactHostId, setArtifactHostId] = useState<string | null>(null)
   const badges = useMemo<HomeTabBadges>(
     () => ({ agents: agentsBadge, bots: botsBadge, activity: activityBadge }),
     [agentsBadge, botsBadge, activityBadge]
   )
 
-  const showArtifacts = (hosts: HostProfile[]) => {
-    if (hosts.length === 0) {
+  const showArtifacts = (offer: ArtifactOffer) => {
+    const unavailable = () => {
       Alert.alert(
         t('home.more.artifactsNeedsComputer', 'Connect a computer with Artifacts to see them')
       )
+    }
+    if (offer.hosts.length === 0) {
+      unavailable()
     } else {
-      artifactPicker.pickHost(setArtifactHostId, hosts)
+      artifactPicker.pickHost((id) => {
+        if (offer.isCurrent(id)) {
+          setArtifactHostId(id)
+        } else {
+          unavailable()
+        }
+      }, offer.hosts)
     }
   }
 
@@ -76,13 +85,13 @@ export function MobileHomeNavigation(props: {
       }
     } else if (id === 'artifacts') {
       if (artifactsInBar) {
-        void artifacts.refresh().then((hosts) => {
+        void artifacts.refresh().then((offer) => {
           if (request === artifactRequest.current) {
-            showArtifacts(hosts)
+            showArtifacts(offer)
           }
         })
       } else {
-        showArtifacts(artifacts.hosts)
+        showArtifacts(artifacts.offer)
       }
     } else {
       onSelect(id)
@@ -123,7 +132,7 @@ export function MobileHomeNavigation(props: {
         active={props.active}
         bottomInset={props.bottomInset}
         badges={badges}
-        showArtifacts={artifactsInBar || artifacts.hosts.length > 0}
+        showArtifacts={artifactsInBar || artifacts.offer.hosts.length > 0}
         onOpen={openFromMore}
         onClose={closeMore}
         onAfterClose={() => {

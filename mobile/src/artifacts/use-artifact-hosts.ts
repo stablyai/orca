@@ -13,10 +13,15 @@ const availability = defineRpcOperation({
   read: rpcResultVariant('artifact-availability', z.boolean())
 })
 
+export type ArtifactOffer = {
+  hosts: HostProfile[]
+  isCurrent: (id: string) => boolean
+}
+
 export function useArtifactHosts(
   hosts: HostProfile[],
   open: boolean
-): { hosts: HostProfile[]; refresh: () => Promise<HostProfile[]> } {
+): { offer: ArtifactOffer; refresh: () => Promise<ArtifactOffer> } {
   const context = useRpcClientContext()
   const getClients = () =>
     new Map(context.getAllClients().map((entry) => [entry.hostId, entry.client]))
@@ -37,21 +42,39 @@ export function useArtifactHosts(
         clients ??= getClients()
         const client = clients.get(id)
         if (!client) {
-          return false
+          return null
+        }
+        const session = {
+          clientId: context.getClientId(id),
+          connectedAt: client.getLastConnectedAt(),
+          generation: client.getGeneration?.()
         }
         const reply = await runRpcOperation(client, availability, undefined, {
           failWhenDisconnected: true,
           timeoutMs: 5000
         })
-        return reply.accepted && reply.value
+        return reply.accepted && reply.value ? session : null
       }
     }))
   })
-  const available = (replies: typeof results) =>
-    hosts.filter((_, index) => replies[index].isSuccess && replies[index].data === true)
+  const available = (replies: typeof results): ArtifactOffer => ({
+    hosts: hosts.filter((_, index) => replies[index]?.isSuccess && replies[index].data != null),
+    // A profile can reconnect while another computer is answering or the picker is open.
+    isCurrent: (id) => {
+      const session = replies[hosts.findIndex((host) => host.id === id)]?.data
+      const client = getClients().get(id)
+      return (
+        session != null &&
+        client?.getState() === 'connected' &&
+        session.clientId === context.getClientId(id) &&
+        session.connectedAt === client.getLastConnectedAt() &&
+        session.generation === client.getGeneration?.()
+      )
+    }
+  })
   return {
     // Wait for all computers before choosing one.
-    hosts: open && results.some((result) => result.isFetching) ? [] : available(results),
+    offer: available(open && results.some((result) => result.isFetching) ? [] : results),
     refresh: async () =>
       available(
         await Promise.all(results.map((result) => result.refetch({ cancelRefetch: false })))
