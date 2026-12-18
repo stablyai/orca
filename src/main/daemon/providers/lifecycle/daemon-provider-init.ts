@@ -45,11 +45,14 @@ import { isDegradedDaemonProvider } from '../routing/is-degraded-daemon-provider
 import { trackDaemonAdopted } from '../../observability/daemon-adoption-telemetry-event'
 import { readDaemonPidRecord } from '../../endpoint/identity/daemon-endpoint-incarnation'
 import { getMacDaemonTccAttributionHealth } from '../../permissions/daemon-tcc-attribution'
-import { createCurrentDaemonAdapter } from './daemon-current-adapter'
+import {
+  createCurrentDaemonAdapter,
+  noteDaemonIncarnationLeasedAtInit
+} from './daemon-current-adapter'
 import type { DaemonPtyAdapter } from '../adapter/daemon-pty-adapter'
 import { DaemonPtyRouter } from '../routing/daemon-pty-router'
 import { isDaemonRestartInFlight, isElevatedDaemonRestartInFlight } from './daemon-restart-state'
-import { requireFreshDaemonLaunch } from './daemon-restart-provider'
+import { requireFreshDaemonLaunch } from './daemon-restart-teardown'
 import { DaemonSpawner, getDaemonPidPath } from '../../launch/daemon-spawner'
 import { clearSeveredDaemon, installSeveredDaemonController } from './daemon-host-image-state'
 import {
@@ -127,6 +130,7 @@ export async function initDaemonPtyProvider(
     }
 
     newAdapter = createCurrentDaemonAdapter(newSpawner, info, runtimeDir, getHistoryDir())
+    noteDaemonIncarnationLeasedAtInit(newSpawner, handle?.observedIdentity)
     // Overlap temporary and permanent leases so adoption never leaves a gap.
     await newAdapter.establishLifecycleLease()
     releaseDaemonAdoptionLease(newSpawner.getHandle())
