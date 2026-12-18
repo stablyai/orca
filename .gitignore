@@ -112,6 +112,8 @@ docs/**
 !docs/mobile-terminal-shortcut-bar.md
 !docs/connectors/
 !docs/connectors/**
+!docs/quibo/
+!docs/quibo/**
 
 .stably/*
 !.stably/docs/
