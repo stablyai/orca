@@ -10,6 +10,7 @@ export type TspDraftNode = {
   parent: string | null
   settled: boolean
   receivedAt: number
+  ageOrigins: Readonly<Record<string, number>>
 }
 
 export class TspDocumentTransaction {

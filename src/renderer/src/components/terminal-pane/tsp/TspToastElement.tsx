@@ -25,21 +25,8 @@ function actionLabel(act: string): string {
 }
 
 export function TspToastElement({ node }: { node: TspDocNode }): React.JSX.Element | null {
-  const { props } = node
-  const { document } = useTspRenderContext()
-  const runAction = useTspRunAction(node)
   const [dismissedAt, setDismissedAt] = useState<number | null>(null)
-  const ttl = readNumber(props, 'ttl')
-  const text = readString(props, 'text') ?? ''
-  const sub = readString(props, 'sub')
-  const action = readString(props, 'action')
-  const click = readTspNodeAction(node, 'click')
-  const tone = readTone(props)
-  const Icon = tone ? TONE_ICON[tone] : undefined
-  const inLayer = node.parent !== null && node.parent === document.getRegionId('layer')
-  const rootRef = useRef<HTMLDivElement>(null)
-  // A layer toast floats above the composer, like Orca's own notices above the status bar.
-  const placement = useTspLayerPlacement(rootRef, inLayer ? { type: 'dock' } : undefined)
+  const ttl = readNumber(node.props, 'ttl')
 
   useEffect(() => {
     if (ttl === undefined || ttl <= 0) {
@@ -50,10 +37,33 @@ export function TspToastElement({ node }: { node: TspDocNode }): React.JSX.Eleme
     return () => window.clearTimeout(timer)
   }, [ttl, node.receivedAt])
 
-  // A re-sent toast (new `receivedAt`) shows again.
+  // A re-sent toast (new `receivedAt`) shows again, as a fresh card that places itself anew.
   if (dismissedAt === node.receivedAt) {
     return null
   }
+  return <ToastCard node={node} onDismiss={() => setDismissedAt(node.receivedAt)} />
+}
+
+function ToastCard({
+  node,
+  onDismiss
+}: {
+  node: TspDocNode
+  onDismiss: () => void
+}): React.JSX.Element {
+  const { props } = node
+  const { document } = useTspRenderContext()
+  const runAction = useTspRunAction(node)
+  const text = readString(props, 'text') ?? ''
+  const sub = readString(props, 'sub')
+  const action = readString(props, 'action')
+  const click = readTspNodeAction(node, 'click')
+  const tone = readTone(props)
+  const Icon = tone ? TONE_ICON[tone] : undefined
+  const inLayer = node.parent !== null && node.parent === document.getRegionId('layer')
+  const rootRef = useRef<HTMLDivElement>(null)
+  // A layer toast floats above the composer, like Orca's own notices above the status bar.
+  const placement = useTspLayerPlacement(rootRef, inLayer ? { type: 'dock' } : undefined)
   return (
     <div
       ref={rootRef}
@@ -85,7 +95,7 @@ export function TspToastElement({ node }: { node: TspDocNode }): React.JSX.Eleme
           onMouseDown={keepTerminalFocus}
           onClick={(event) => {
             event.stopPropagation()
-            setDismissedAt(node.receivedAt)
+            onDismiss()
             runAction(action)
           }}
         >

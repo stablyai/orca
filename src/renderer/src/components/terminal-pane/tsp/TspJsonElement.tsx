@@ -16,7 +16,46 @@ function JsonScalar({ value }: { value: unknown }): React.JSX.Element {
   if (typeof value === 'number' || typeof value === 'boolean') {
     return <span className="text-chat-foreground-strong">{String(value)}</span>
   }
+  // An empty root container reaches here with no entries to list.
+  if (Array.isArray(value) || isTspRecord(value)) {
+    return <span>{Array.isArray(value) ? '[]' : '{}'}</span>
+  }
   return <span className="text-chat-foreground-faint">null</span>
+}
+
+/** `value` as compact JSON, or undefined once it passes `limit` characters; iterative, so depth cannot overflow the stack. */
+export function tspCompactJson(value: unknown, limit: number): string | undefined {
+  let out = ''
+  const pending: ({ literal: string } | { value: unknown })[] = [{ value }]
+  for (let next = pending.pop(); next !== undefined; next = pending.pop()) {
+    if ('literal' in next) {
+      out += next.literal
+    } else if (Array.isArray(next.value)) {
+      out += '['
+      pending.push({ literal: ']' })
+      // Each item adds at least one character, so items past `limit` cannot fit.
+      for (let index = Math.min(next.value.length, limit) - 1; index >= 0; index--) {
+        pending.push({ value: next.value[index] })
+        if (index > 0) {
+          pending.push({ literal: ',' })
+        }
+      }
+    } else if (isTspRecord(next.value)) {
+      out += '{'
+      pending.push({ literal: '}' })
+      const entries = Object.entries(next.value).slice(0, limit)
+      for (let index = entries.length - 1; index >= 0; index--) {
+        pending.push({ value: entries[index][1] })
+        pending.push({ literal: `${index > 0 ? ',' : ''}${JSON.stringify(entries[index][0])}:` })
+      }
+    } else {
+      out += JSON.stringify(next.value) ?? 'null'
+    }
+    if (out.length > limit) {
+      return undefined
+    }
+  }
+  return out
 }
 
 function entriesOf(value: unknown): [string, unknown][] {
@@ -36,8 +75,8 @@ function JsonValue({
   open: number
 }): React.JSX.Element {
   const container = Array.isArray(value) || isTspRecord(value)
-  const compact = container ? JSON.stringify(value) : ''
-  const fitsInline = container && compact.length <= INLINE_LIMIT
+  const compact = container ? tspCompactJson(value, INLINE_LIMIT) : undefined
+  const fitsInline = compact !== undefined
   const [expanded, setExpanded] = useState(open > 0)
   const key =
     name !== undefined ? <span className="text-chat-foreground-faint">{name}: </span> : null
@@ -91,14 +130,14 @@ function TspJsonElement({ node }: { node: TspDocNode }): React.JSX.Element {
   const box = useTspBoxProps(node)
   const open = readNumber(node.props, 'open') ?? 0
   const value = node.props.value ?? null
-  const container = Array.isArray(value) || isTspRecord(value)
+  const entries = entriesOf(value)
   return (
     <div
       {...tspBoxDomProps(box)}
       className="scrollbar-sleek min-w-0 overflow-x-auto rounded-lg border border-chat-code-border bg-chat-code-surface py-2 pr-3 pl-7 font-mono text-chat-code leading-relaxed text-chat-code-foreground"
     >
-      {container ? (
-        entriesOf(value).map(([name, entry]) => (
+      {entries.length > 0 ? (
+        entries.map(([name, entry]) => (
           <JsonValue key={name} name={name} value={entry} open={open} />
         ))
       ) : (

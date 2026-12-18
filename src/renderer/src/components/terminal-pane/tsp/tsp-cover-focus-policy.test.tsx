@@ -33,6 +33,7 @@ function Cover({ terminal }: { terminal: ReturnType<typeof makeTerminal> }): Rea
 
 afterEach(() => {
   cleanup()
+  document.getSelection()?.removeAllRanges()
   document.body.innerHTML = ''
 })
 
@@ -92,6 +93,24 @@ describe('useTspCoverFocusPolicy', () => {
     document.body.dispatchEvent(copy)
     expect(copy.defaultPrevented).toBe(false)
     expect(terminal.focus).not.toHaveBeenCalled()
+  })
+
+  it('moves focus to xterm and keeps the native paste of a paste chord nothing there handled', () => {
+    const terminal = makeTerminal()
+    const view = render(<Cover terminal={terminal} />)
+    const range = document.createRange()
+    range.selectNodeContents(view.getByTestId('text'))
+    document.getSelection()?.addRange(range)
+    const paste = new KeyboardEvent('keydown', {
+      key: 'v',
+      code: 'KeyV',
+      ctrlKey: true,
+      bubbles: true,
+      cancelable: true
+    })
+    document.body.dispatchEvent(paste)
+    expect(paste.defaultPrevented).toBe(false)
+    expect(terminal.focus).toHaveBeenCalledTimes(1)
   })
 })
 

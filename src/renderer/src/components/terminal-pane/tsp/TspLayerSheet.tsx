@@ -134,12 +134,6 @@ export function TspLayerSheet({
         className
       )}
       style={style}
-      onMouseDown={(event) => {
-        // Text stays selectable; everything else keeps the terminal's keyboard focus.
-        if (!(event.target instanceof Element) || !event.target.closest('[data-tsp-selectable]')) {
-          event.preventDefault()
-        }
-      }}
     >
       {children}
     </div>
@@ -152,7 +146,12 @@ export function TspLayerSheet({
       data-tsp-id={nodeId}
       data-tsp-kind={kind}
       className="absolute inset-0 bg-black/20 dark:bg-black/40"
-      onMouseDown={(event) => event.preventDefault()}
+      // Presses inside the sheet are the cover's focus policy's: text may start a selection.
+      onMouseDown={(event) => {
+        if (event.target === event.currentTarget) {
+          event.preventDefault()
+        }
+      }}
       onClick={(event) => {
         if (event.target === event.currentTarget) {
           onOutside?.()

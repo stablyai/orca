@@ -1,7 +1,11 @@
 // @vitest-environment happy-dom
 import { afterEach, describe, expect, it } from 'vitest'
 import { cleanup, fireEvent, screen } from '@testing-library/react'
-import { renderTspFixture, type TspFixtureNode } from './tsp-static-document.test-fixture'
+import {
+  renderLiveTspFixture,
+  renderTspFixture,
+  type TspFixtureNode
+} from './tsp-static-document.test-fixture'
 import { TSP_CONTROL_ELEMENTS } from './tsp-control-elements'
 import { TSP_TRANSCRIPT_ELEMENTS } from './tsp-transcript-elements'
 import { TSP_AGENTS_TREE, TSP_CHECKLIST_TREE } from './tsp-agent-fixture-trees'
@@ -20,6 +24,9 @@ function tool(props: Record<string, unknown>, children: TspFixtureNode[] = []): 
 }
 
 const BODY: TspFixtureNode = { id: 'out', k: 'body-text', p: { text: 'tool output' } }
+const SHELL_PROPS = {
+  presentation: { rows: [{ id: 'r0', depth: 0, segments: [{ text: 'git status' }] }] }
+}
 
 describe('tool', () => {
   it('unfolds a collapsed call on a head click and reports the new state', () => {
@@ -115,6 +122,78 @@ describe('tool', () => {
 
     renderTspFixture(tool(props), ELEMENTS)
     expect(screen.getByTitle('git status').textContent).toBe('git status')
+  })
+
+  it('hides an ask choice the program sets to null', () => {
+    renderTspFixture(tool({ status: 'ask', ask: { allow: null, deny: 'Cancel' } }), ELEMENTS)
+    expect(screen.queryByRole('button', { name: 'Allow' })).toBeNull()
+    expect(screen.getByRole('button', { name: 'Cancel' })).toBeTruthy()
+  })
+
+  it('drops a picked scope the program no longer offers', () => {
+    const scopes = ['once', 'prefix']
+    const view = renderLiveTspFixture(tool({ status: 'ask', ask: { scopes } }), ELEMENTS)
+    fireEvent.click(screen.getByRole('radio', { name: 'prefix' }))
+    view.frame([['set', 'call', { ask: { scopes: ['once', 'folder'] } }]])
+    fireEvent.click(screen.getByRole('button', { name: 'Allow' }))
+    view.frame([['set', 'call', { ask: { scopes: ['once', 'folder'], scope: 'folder' } }]])
+    fireEvent.click(screen.getByRole('button', { name: 'Allow' }))
+    expect(view.events).toEqual([
+      { ev: 'action', id: 'call', act: 'allow', value: 'once' },
+      { ev: 'action', id: 'call', act: 'allow', value: 'folder' }
+    ])
+  })
+
+  it('takes a later program fold over an older local toggle', () => {
+    const view = renderLiveTspFixture(
+      tool({ collapsible: true, collapsed: false, preview: 'none' }, [BODY]),
+      ELEMENTS
+    )
+    fireEvent.click(screen.getByRole('button', { expanded: true }))
+    view.frame([['set', 'call', { collapsed: true }]])
+    view.frame([['set', 'call', { collapsed: false }]])
+    expect(screen.getByText('tool output')).toBeTruthy()
+  })
+
+  it('shows the head command again when the shell drawing it goes away', () => {
+    const props = { command: 'git status', target: 'Checking tree', targetKind: 'text' }
+    const view = renderLiveTspFixture(
+      tool(props, [{ id: 'run', k: 'col', c: [{ id: 'sh', k: 'shell', p: SHELL_PROPS }] }]),
+      ELEMENTS
+    )
+    expect(screen.queryByTitle('git status')).toBeNull()
+    view.frame([['set', 'sh', { hidden: true }]])
+    expect(screen.getByTitle('git status')).toBeTruthy()
+    view.frame([['set', 'sh', { hidden: null }]])
+    expect(screen.queryByTitle('git status')).toBeNull()
+    view.frame([['del', 'sh']])
+    expect(screen.getByTitle('git status')).toBeTruthy()
+    cleanup()
+
+    renderTspFixture(tool(props, [{ id: 'sh', k: 'shell', p: {} }]), ELEMENTS)
+    expect(screen.getByTitle('git status')).toBeTruthy()
+  })
+
+  it('follows the write head in a folded streaming shell preview', () => {
+    const rows = ['one', 'two', 'three', 'four', 'five'].map((text, index) => ({
+      id: `r${index}`,
+      depth: 0,
+      segments: [{ text }]
+    }))
+    const shell = (stream: boolean): TspFixtureNode => ({
+      id: 'sh',
+      k: 'shell',
+      p: { presentation: { rows }, stream, preview: { lines: 2 } }
+    })
+    const folded = { collapsible: true, collapsed: true, preview: 'children' }
+    renderTspFixture(tool(folded, [shell(true)]), ELEMENTS)
+    expect(screen.getByText('five')).toBeTruthy()
+    expect(screen.queryByText('one')).toBeNull()
+    cleanup()
+
+    renderTspFixture(tool(folded, [shell(false)]), ELEMENTS)
+    expect(screen.getByText('one')).toBeTruthy()
+    expect(screen.queryByText('five')).toBeNull()
   })
 
   it('drops the ask once the program reports a decision', () => {

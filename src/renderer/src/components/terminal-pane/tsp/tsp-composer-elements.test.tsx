@@ -46,6 +46,23 @@ describe('editor segments', () => {
       { type: 'caret' }
     ])
   })
+  it('keeps the listed order of overlapping decorations', () => {
+    const segments = buildTspEditorSegments({
+      text: 'abcd',
+      cursor: 0,
+      anchor: undefined,
+      decor: [
+        { from: 1, to: 4, s: 'later' },
+        { from: 0, to: 2, s: 'first', fx: 'pulse' }
+      ],
+      showCaret: false
+    })
+    expect(segments).toEqual([
+      { type: 'text', text: 'a', tokens: 'first', fx: 'pulse', selected: false },
+      { type: 'text', text: 'b', tokens: 'later first', fx: 'pulse', selected: false },
+      { type: 'text', text: 'cd', tokens: 'later', fx: undefined, selected: false }
+    ])
+  })
 })
 
 describe('editor element', () => {
@@ -104,6 +121,14 @@ describe('editor element', () => {
     })
     fireEvent.click(focused.getByRole('textbox'))
     expect(focused.events).toEqual([])
+  })
+
+  it('names the textbox from its placeholder when nothing else does', () => {
+    const view = renderTspFixture(
+      editor({ text: '', placeholder: 'Search settings' }),
+      TSP_COMPOSER_ELEMENTS
+    )
+    expect(view.getByRole('textbox', { name: 'Search settings' })).toBeTruthy()
   })
 
   it('draws no caret in a readonly editor', () => {

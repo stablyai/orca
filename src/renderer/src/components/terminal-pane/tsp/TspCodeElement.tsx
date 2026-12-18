@@ -86,16 +86,20 @@ function codePieces(
       run = null
     }
   }
+  // The closed fold the previous line sat in; `nums` may skip a fold's `from` line.
+  let inside: CodeFold | undefined
   for (let index = 0; index < lines.length; index++) {
     const number = numbers[index]
     const fold = folds.find((candidate) => number >= candidate.from && number <= candidate.to)
     if (fold && !opened.has(fold.from)) {
-      if (number === fold.from || index === 0) {
+      if (fold !== inside) {
         flush()
         pieces.push({ kind: 'fold', fold })
       }
+      inside = fold
       continue
     }
+    inside = undefined
     run ??= { first: index, numbers: [], lines: [] }
     run.numbers.push(number)
     run.lines.push(lines[index])
@@ -179,7 +183,10 @@ function TspCodeElement({ node }: { node: TspDocNode }): React.JSX.Element {
                   : `… [lines ${piece.fold.from}-${piece.fold.to}]`)}
             </button>
           ) : (
-            <div key={`lines:${piece.first}`} className="flex min-w-max">
+            <div
+              key={`lines:${piece.first}`}
+              className={cn('flex', wrap ? 'min-w-0' : 'min-w-max')}
+            >
               {gutter ? (
                 <div
                   aria-hidden

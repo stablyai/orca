@@ -67,6 +67,20 @@ describe('list', () => {
     fireEvent.doubleClick(row)
     expect(view.events).toEqual([{ ev: 'activate', id: 'files', item: 'a' }])
   })
+
+  it('still activates a double-clicked row right after another row activated', () => {
+    const view = renderTspFixture(LIST, TSP_CONTROL_ELEMENTS)
+    fireEvent.click(screen.getByText('Alpha'), { detail: 1 })
+    const beta = screen.getByText('Beta')
+    fireEvent.click(beta, { detail: 1 })
+    fireEvent.click(beta, { detail: 2 })
+    fireEvent.doubleClick(beta)
+    expect(view.events).toEqual([
+      { ev: 'activate', id: 'files', item: 'a' },
+      { ev: 'select', id: 'files', item: 'b' },
+      { ev: 'activate', id: 'files', item: 'b' }
+    ])
+  })
 })
 
 describe('tabs', () => {

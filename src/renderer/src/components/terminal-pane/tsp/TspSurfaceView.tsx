@@ -1,8 +1,9 @@
 // Draws one TSP surface: scrollable `main` transcript, `dock` pinned under it, `layer` overlays above both.
-import { useEffect, useLayoutEffect, useMemo, useRef } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import type {
   TspHostSessionView,
-  TspSurfaceSnapshot
+  TspSurfaceSnapshot,
+  TspViewCommand
 } from '../../../../../shared/tsp/tsp-document-contract'
 import { NATIVE_CHAT_TRANSCRIPT_COLUMN_CLASS } from '@/components/native-chat/appearance/native-chat-appearance-style'
 import { TspChildren } from './TspNodeView'
@@ -46,17 +47,35 @@ function TspSurfaceLayout({ surfaceId }: { surfaceId: string }): React.JSX.Eleme
     return () => observer.disconnect()
   }, [follow])
 
+  const runCommand = useCallback(
+    (command: TspViewCommand) => {
+      const root = rootRef.current
+      const scroller = scrollerRef.current
+      if (root && scroller) {
+        follow.noteCommandScroll()
+        runTspViewCommand(command, root, scroller)
+      }
+    },
+    [follow]
+  )
+  // Only the latest reveal applies; it runs once React has committed the nodes of its frame.
+  const [reveal, setReveal] = useState<TspViewCommand | null>(null)
+  useLayoutEffect(() => {
+    if (reveal) {
+      runCommand(reveal)
+    }
+  }, [reveal, runCommand])
+
   useEffect(
     () =>
       document.subscribeCommands((command) => {
-        const root = rootRef.current
-        const scroller = scrollerRef.current
-        if (root && scroller) {
-          follow.noteCommandScroll()
-          runTspViewCommand(command, root, scroller)
+        if (command.type === 'reveal') {
+          setReveal(command)
+        } else {
+          runCommand(command)
         }
       }),
-    [document, follow]
+    [document, runCommand]
   )
 
   return (

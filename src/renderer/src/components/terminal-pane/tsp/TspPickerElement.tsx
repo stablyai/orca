@@ -41,6 +41,8 @@ import { useTspDispatch, useTspRenderContext } from './tsp-render-context'
 
 const LAYOUTS = ['rows', 'cards', 'timeline', 'tree', 'tiles'] as const
 const COUNT_FORMAT = new Intl.NumberFormat('en')
+/** A second press on the same row within this many ms is a double click. */
+const DOUBLE_PRESS_MS = 500
 
 function readPickerAnchor(node: TspDocNode): TspSheetAnchor {
   if (node.props.anchor === 'composer') {
@@ -54,7 +56,7 @@ function readPickerAnchor(node: TspDocNode): TspSheetAnchor {
 function PickerBody({ node }: { node: TspDocNode }): React.JSX.Element {
   const { props } = node
   const dispatch = useTspDispatch()
-  const lastPressed = useRef<string | undefined>(undefined)
+  const lastPressed = useRef<{ item: string; at: number } | null>(null)
   const send: TspPickerSend = useCallback(
     (act, value) =>
       dispatch(
@@ -67,13 +69,16 @@ function PickerBody({ node }: { node: TspDocNode }): React.JSX.Element {
   const selected = readString(props, 'selected')
   const onPress = useCallback(
     (item: TspPickerItemView) => {
-      // A press on the highlighted row, or a second press on the same row (double click), accepts it.
-      if (item.id === selected || item.id === lastPressed.current) {
+      // A press on the highlighted row, or a double click on any row, accepts it.
+      const now = Date.now()
+      const last = lastPressed.current
+      const double = last !== null && last.item === item.id && now - last.at <= DOUBLE_PRESS_MS
+      if (item.id === selected || double) {
         dispatch({ ev: 'activate', id: node.id, item: item.id })
       } else {
         dispatch({ ev: 'select', id: node.id, item: item.id })
       }
-      lastPressed.current = item.id
+      lastPressed.current = double ? null : { item: item.id, at: now }
     },
     [dispatch, node.id, selected]
   )
@@ -216,7 +221,6 @@ function PickerBody({ node }: { node: TspDocNode }): React.JSX.Element {
         </div>
         {hasPreview ? (
           <div
-            data-tsp-selectable=""
             className={cn(
               'scrollbar-sleek min-h-0 shrink-0 overflow-y-auto p-3 text-sm',
               preview === 'below'

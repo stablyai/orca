@@ -120,6 +120,43 @@ describe('TSP text elements', () => {
     expect(container.textContent).toContain('two')
   })
 
+  it('draws a fold row when the line numbers skip the fold start', () => {
+    const { container } = renderTspFixture(
+      { id: 'c', k: 'code', p: { text: 'a\nb\nc', nums: [1, 3, 5], folds: [{ from: 2, to: 4 }] } },
+      TSP_TEXT_ELEMENTS
+    )
+    expect(container.textContent).not.toContain('b')
+    fireEvent.click(screen.getByText('… [lines 2-4]'))
+    expect(container.textContent).toContain('b')
+  })
+
+  it('keeps hunk lines that look like file headers', () => {
+    expect(tspDiffRowsFromText('@@ -1 +1 @@\n--- heading\n+++ heading')).toEqual([
+      { kind: 'del', text: '-- heading', line: 1 },
+      { kind: 'add', text: '++ heading', line: 1 }
+    ])
+  })
+
+  it('cuts truncated text at the requested side', () => {
+    const { container } = renderTspFixture(
+      {
+        id: 'root',
+        k: 'col',
+        c: [
+          { id: 's', k: 'text', p: { text: 'src/routes/users.ts', truncate: 'start' } },
+          { id: 'm', k: 'text', p: { text: 'src/routes/posts.ts', truncate: 'middle' } }
+        ]
+      },
+      TSP_TEXT_ELEMENTS
+    )
+    expect(container.querySelector('[data-tsp-id="s"] [dir="rtl"]')?.textContent).toBe(
+      'src/routes/users.ts'
+    )
+    expect(container.querySelector('[data-tsp-id="m"]')?.getAttribute('title')).toBe(
+      'src/routes/posts.ts'
+    )
+  })
+
   it('reads unified diffs with per-side line numbers and hunk gaps', () => {
     expect(
       tspDiffRowsFromText(
@@ -156,6 +193,7 @@ describe('TSP text elements', () => {
 
   it('draws ANSI colours and settles carriage returns like a terminal', () => {
     expect(settleCarriageControls('10%\r50%\r100%\nab\bc')).toBe('100%\nac')
+    expect(settleCarriageControls('\u001b[31m10%\r50%\u001b[0m')).toBe('\u001b[31m50%\u001b[0m')
     const { container } = renderTspFixture(
       {
         id: 'f',

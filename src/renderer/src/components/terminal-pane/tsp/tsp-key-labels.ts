@@ -49,6 +49,10 @@ const SHARED_LABELS: Readonly<Record<string, string>> = {
   insert: 'Ins'
 }
 
+// Maps, so a key like `__proto__` finds no inherited property.
+const MAC_KEY_LABELS = new Map(Object.entries({ ...SHARED_LABELS, ...MAC_LABELS }))
+const OTHER_KEY_LABELS = new Map(Object.entries({ ...SHARED_LABELS, ...OTHER_LABELS }))
+
 export function tspIsMacPlatform(): boolean {
   return typeof navigator !== 'undefined' && navigator.userAgent.includes('Mac')
 }
@@ -56,7 +60,7 @@ export function tspIsMacPlatform(): boolean {
 /** One key's cap label (`alt` → `⌥` on Mac, `Alt` elsewhere; `x` → `X`). */
 export function tspKeyLabel(key: string, isMac = tspIsMacPlatform()): string {
   const lower = key.toLowerCase()
-  const label = (isMac ? MAC_LABELS : OTHER_LABELS)[lower] ?? SHARED_LABELS[lower]
+  const label = (isMac ? MAC_KEY_LABELS : OTHER_KEY_LABELS).get(lower)
   if (label) {
     return label
   }

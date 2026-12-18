@@ -110,7 +110,25 @@ export function useTspLayerPlacement(
     if (dock) {
       observer.observe(dock)
     }
-    return () => observer.disconnect()
+    // Anchors also move without resizing: a scrolled region, a caret-only update, content shifting above.
+    let frame = 0
+    const schedule = (): void => {
+      if (frame === 0) {
+        frame = requestAnimationFrame(() => {
+          frame = 0
+          update()
+        })
+      }
+    }
+    surface.addEventListener('scroll', schedule, { capture: true, passive: true })
+    const mutations = new MutationObserver(schedule)
+    mutations.observe(surface, { subtree: true, childList: true, characterData: true })
+    return () => {
+      observer.disconnect()
+      mutations.disconnect()
+      surface.removeEventListener('scroll', schedule, { capture: true })
+      cancelAnimationFrame(frame)
+    }
     // oxlint-disable-next-line react-hooks/exhaustive-deps -- `key` is the target's identity
   }, [ref, key])
   return placement

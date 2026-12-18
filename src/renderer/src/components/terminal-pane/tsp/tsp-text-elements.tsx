@@ -21,6 +21,7 @@ import { TSP_CODE_ELEMENTS } from './TspCodeElement'
 import { tspComposerPartClass } from './tsp-composer-part-classes'
 import { tspDiffRowsFromHunks, tspDiffRowsFromText } from './tsp-diff-rows'
 import { tspWithContentKeys } from './tsp-content-keys'
+import { tspStripGlyphs } from './tsp-named-icon'
 import { useTspPreviewExpanded } from './use-tsp-disclosure'
 import { TSP_TONE_TEXT_CLASS } from './tsp-tone-classes'
 import { tspBoxDomProps, useTspBoxProps } from './use-tsp-box-props'
@@ -37,7 +38,7 @@ function TspTextElement({ node }: { node: TspDocNode }): React.JSX.Element | nul
   const spans = readText(node.props, 'spans')
   const shown = spans.length > 0 ? spans : readText(node.props, 'text')
   const wrap = readEnum(node.props, 'wrap', ['word', 'char', 'none'])
-  const truncate = readString(node.props, 'truncate') !== undefined
+  const truncate = readEnum(node.props, 'truncate', ['end', 'start', 'middle'])
   const lines = readNumber(node.props, 'lines')
   const tone = readTone(node.props)
   const role = readString(node.props, 'role')
@@ -49,9 +50,24 @@ function TspTextElement({ node }: { node: TspDocNode }): React.JSX.Element | nul
   if (costText && figure === '') {
     return null
   }
+  const rich = (
+    <TspRichText
+      spans={shown}
+      className={cn(
+        wrap === 'none' && 'whitespace-pre',
+        wrap === 'char' && '[overflow-wrap:anywhere]',
+        truncate && 'whitespace-pre',
+        truncate && truncate !== 'start' && 'block truncate'
+      )}
+    />
+  )
   return (
     <span
       {...tspBoxDomProps(box)}
+      // CSS cannot cut the middle: that cut falls back to the end one, with the whole text as tooltip.
+      title={
+        box.title ?? (truncate === 'middle' ? tspStripGlyphs(spansToPlainText(shown)) : undefined)
+      }
       // A bare `·` joins terminal cells; rows may hide it next to an icon.
       data-tsp-separator={spansToPlainText(shown).trim() === '·' || undefined}
       className={cn(
@@ -74,14 +90,14 @@ function TspTextElement({ node }: { node: TspDocNode }): React.JSX.Element | nul
           : box.style
       }
     >
-      <TspRichText
-        spans={shown}
-        className={cn(
-          wrap === 'none' && 'whitespace-pre',
-          wrap === 'char' && '[overflow-wrap:anywhere]',
-          truncate && 'block truncate whitespace-pre'
-        )}
-      />
+      {truncate === 'start' ? (
+        // Right-to-left flow overflows and ellipsizes at the left; the text itself stays left-to-right.
+        <span dir="rtl" className="block truncate whitespace-pre text-left">
+          <span dir="ltr">{rich}</span>
+        </span>
+      ) : (
+        rich
+      )}
     </span>
   )
 }

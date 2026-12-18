@@ -80,6 +80,26 @@ export function readTspShellRows(presentation: TspPropBag): ShellRow[] {
   return rows
 }
 
+/** True when a `shell` node draws anything: it renders nothing without rows. */
+export function tspShellHasRows(props: TspPropBag): boolean {
+  return readArray(readRecord(props, 'presentation') ?? {}, 'rows').some(isTspRecord)
+}
+
+/** The `lines` rows a clamped preview shows: the write head while streaming, then the running row, else the top. */
+function previewWindow(
+  rows: readonly ShellRow[],
+  lines: number,
+  stream: boolean,
+  running: boolean
+): ShellRow[] {
+  if (stream) {
+    return rows.slice(rows.length - lines)
+  }
+  const active = running ? rows.findIndex((row) => row.active) : -1
+  const start = active < lines ? 0 : Math.min(active - lines + 1, rows.length - lines)
+  return rows.slice(start, start + lines)
+}
+
 function RowGutter({ row, running }: { row: ShellRow; running: boolean }): React.JSX.Element {
   if (running && row.active) {
     return (
@@ -120,7 +140,7 @@ export function TspShellElement({ node }: { node: TspDocNode }): React.JSX.Eleme
   }
   const clamped =
     !expanded && !cardExpanded && previewLines !== undefined && rows.length > previewLines
-  const shown = clamped ? rows.slice(0, previewLines) : rows
+  const shown = clamped ? previewWindow(rows, previewLines, stream, running) : rows
   return (
     <div
       data-tsp-id={node.id}

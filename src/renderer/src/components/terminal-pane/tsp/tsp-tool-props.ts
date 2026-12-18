@@ -143,10 +143,10 @@ function readHeadActions(props: TspPropBag): TspToolHeadAction[] {
   return actions
 }
 
-/** An ask choice: a label string, `false` to hide it, anything else the default label. */
+/** An ask choice: a label string, `null` or `false` to hide it, omitted for the default label. */
 function readChoice(ask: TspPropBag, key: string, fallback: string | null): string | null {
   const value = ask[key]
-  if (value === false) {
+  if (value === null || value === false) {
     return null
   }
   return typeof value === 'string' && value.length > 0 ? value : fallback

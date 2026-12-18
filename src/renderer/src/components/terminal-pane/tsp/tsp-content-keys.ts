@@ -9,6 +9,7 @@ export function tspWithContentKeys<T>(
     const content = contentOf(item)
     const count = seen.get(content) ?? 0
     seen.set(content, count + 1)
-    return { item, key: count === 0 ? content : `${content}\u0000${count}` }
+    // The count's digits end at the first `:`, so distinct pairs never share a key.
+    return { item, key: `${count}:${content}` }
   })
 }

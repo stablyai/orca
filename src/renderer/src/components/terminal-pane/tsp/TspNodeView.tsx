@@ -15,7 +15,8 @@ export const TspNodeView = memo(function TspNodeView({
   if (!node || readBoolean(node.props, 'hidden') === true) {
     return null
   }
-  const Element = elements[node.kind] ?? TspFallbackElement
+  // Own keys only: a program-sent kind like `__proto__` must not reach Object.prototype.
+  const Element = Object.hasOwn(elements, node.kind) ? elements[node.kind] : TspFallbackElement
   return <Element node={node} />
 })
 

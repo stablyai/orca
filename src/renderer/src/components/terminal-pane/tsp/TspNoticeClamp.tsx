@@ -19,13 +19,27 @@ export function useTspNoticeClamp(
   const ref = useRef<HTMLDivElement | null>(null)
   const [open, setOpen] = useState(false)
   const [overflows, setOverflows] = useState(false)
-  // Re-measured when the notice's content changes while clamped.
+  // Watches the DOM, as child text updates skip this row; `content` covers a row that mounted empty.
   useLayoutEffect(() => {
-    if (!enabled || open) {
+    const root = ref.current
+    if (!enabled || open || !root) {
       return
     }
-    const text = ref.current?.querySelector('[data-tsp-kind="text"]')
-    setOverflows(text ? text.scrollHeight > text.clientHeight + 1 : false)
+    const measure = (): void =>
+      setOverflows(
+        Array.from(root.querySelectorAll('[data-tsp-kind="text"]')).some(
+          (text) => text.scrollHeight > text.clientHeight + 1
+        )
+      )
+    measure()
+    const mutations = new MutationObserver(measure)
+    mutations.observe(root, { subtree: true, childList: true, characterData: true })
+    const resizes = typeof ResizeObserver === 'undefined' ? undefined : new ResizeObserver(measure)
+    resizes?.observe(root)
+    return () => {
+      mutations.disconnect()
+      resizes?.disconnect()
+    }
   }, [enabled, open, content])
   return {
     ref,

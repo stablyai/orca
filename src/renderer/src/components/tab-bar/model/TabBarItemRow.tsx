@@ -106,10 +106,9 @@ function TabBarItemRow({
 }: TabBarItemRowProps): React.JSX.Element {
   const t = useTranslate()
   const terminalTabId = item.type === 'terminal' ? item.id : null
-  const liveTerminalTitle = useTspTabDisplayTitle(
-    terminalTabId,
-    useLiveTerminalTabTitle(terminalTabId, item.type === 'terminal' ? item.data.title : '')
-  )
+  const terminalTitle = item.type === 'terminal' ? item.data.title : ''
+  const liveRawTerminalTitle = useLiveTerminalTabTitle(terminalTabId, terminalTitle)
+  const liveTerminalTitle = useTspTabDisplayTitle(terminalTabId, liveRawTerminalTitle)
   const hasLiveLabel =
     item.type === 'agent-session' || item.type === 'room' || item.type === 'simulator'
   const liveTabLabel = useLiveTabLabel(
@@ -228,7 +227,7 @@ function TabBarItemRow({
           generatedTabTitlesEnabled,
           terminalDisambiguation
         )}
-        signalTitle={effectiveItem.data.title}
+        signalTitle={liveRawTerminalTitle}
         canToggleViewMode={canToggleViewMode}
         isChatView={isChatView}
         onToggleViewMode={viewModeTabId ? () => actions.toggleViewMode(viewModeTabId) : undefined}

@@ -40,7 +40,8 @@ describe('TspSurfaceDocument ops', () => {
       children: [],
       parent: null,
       settled: false,
-      receivedAt: 1
+      receivedAt: 1,
+      ageOrigins: {}
     })
     expect(doc.getRegionId('main')).toBeUndefined()
   })
@@ -60,6 +61,17 @@ describe('TspSurfaceDocument ops', () => {
     doc.applyFrame([['set', 't', { tone: 'error', text: null }]], 9)
     expect(doc.getNode('t')?.props).toEqual({ tone: 'error' })
     expect(doc.getNode('t')?.receivedAt).toBe(9)
+  })
+
+  it('keeps an age counting from when it was written while other props change', () => {
+    const doc = seeded()
+    const agent = { id: 'a', k: 'agent', p: { age: 500, stats: { age: 100 }, name: 'x' } }
+    doc.applyFrame([['add', 'a', 'main', null, agent]], 10)
+    expect(doc.getNode('a')?.ageOrigins).toEqual({ age: 10, stats: 10 })
+    doc.applyFrame([['set', 'a', { name: 'y', tool: { name: 'bash' } }]], 20)
+    expect(doc.getNode('a')?.ageOrigins).toEqual({ age: 10, stats: 10 })
+    doc.applyFrame([['set', 'a', { stats: { age: 0 }, tool: { name: 'bash', age: 5 } }]], 30)
+    expect(doc.getNode('a')?.ageOrigins).toEqual({ age: 10, stats: 30, tool: 30 })
   })
 
   it('appends, replaces and splices text in UTF-16 units', () => {

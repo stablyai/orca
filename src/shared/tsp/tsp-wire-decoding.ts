@@ -44,17 +44,19 @@ export function decodeTspOpen(body: string): TspDecoded<TspOpen> {
   if (!isTspId(id)) {
     return { ok: false, error: 'malformed o body: missing id' }
   }
-  if (!isMode(mode)) {
-    return { ok: false, error: `malformed o body: unknown mode ${String(mode)}` }
+  // `inline` is the default mode; an adopting `o` ignores `mode` (only inline surfaces are adopted).
+  const adopting = adopt === true
+  if (!adopting && mode !== undefined && !isMode(mode)) {
+    return { ok: false, error: 'malformed o body: unknown mode' }
   }
   return {
     ok: true,
     value: {
       id,
-      mode,
+      mode: !adopting && isMode(mode) ? mode : 'inline',
       title: optionalString(title),
       role: optionalString(role),
-      adopt: adopt === true,
+      adopt: adopting,
       listen: listen !== false
     }
   }

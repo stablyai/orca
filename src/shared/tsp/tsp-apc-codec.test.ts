@@ -102,6 +102,30 @@ describe('TspChunkAssembler', () => {
     expect(assembler.feed(raw('q;{}')).message?.verb).toBe('q')
   })
 
+  it('treats another verb with the same id as an interruption, handled on its own', () => {
+    const assembler = new TspChunkAssembler()
+    assembler.feed(raw('f;c=k7;m=1;{"sf":'))
+    expect(assembler.feed(raw('q;c=k7;{"q":"hello","v":[1]}'))).toEqual({
+      message: { verb: 'q', params: {}, body: '{"q":"hello","v":[1]}' },
+      errors: ['chunked f message c=k7 dropped: interrupted']
+    })
+  })
+
+  it('does not swallow another verb that reuses the id of a dropped oversized message', () => {
+    const assembler = new TspChunkAssembler()
+    assembler.feed(raw(`b;c=z;m=1;${'A'.repeat(TSP_MAX_MESSAGE_BYTES)}`))
+    assembler.feed(raw('b;c=z;m=1;AAAA'))
+    expect(assembler.feed(raw('q;c=z;{}')).message).toEqual({ verb: 'q', params: {}, body: '{}' })
+  })
+
+  it('joins any number of empty and tiny chunks into the whole body', () => {
+    const assembler = new TspChunkAssembler()
+    for (let i = 0; i < 10_000; i++) {
+      expect(assembler.feed(raw(`f;c=k;m=1;${i % 2 === 0 ? '' : 'x'}`)).message).toBeNull()
+    }
+    expect(assembler.feed(raw('f;c=k;y')).message?.body).toBe(`${'x'.repeat(5_000)}y`)
+  })
+
   it('forgets partial messages on clear without an error', () => {
     const assembler = new TspChunkAssembler()
     assembler.feed(raw('f;c=k7;m=1;{'))

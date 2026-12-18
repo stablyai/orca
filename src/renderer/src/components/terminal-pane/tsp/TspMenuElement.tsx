@@ -1,4 +1,4 @@
-import { useCallback, useRef, useState } from 'react'
+import { useCallback, useRef } from 'react'
 import { ChevronDown, MoreHorizontal } from 'lucide-react'
 import type { TspDocNode } from '../../../../../shared/tsp/tsp-document-contract'
 import {
@@ -30,6 +30,7 @@ import { tspBoxStyle } from './tsp-layout-styles'
 import { TspNamedIcon } from './tsp-named-icon'
 import { useTspDispatch } from './tsp-render-context'
 import { readTspDisabledReason } from './tsp-tool-props'
+import { useTspLocalOverride } from './use-tsp-local-override'
 
 type MenuSend = (act: string, checked?: boolean) => void
 
@@ -147,8 +148,7 @@ export function TspMenuElement({ node }: { node: TspDocNode }): React.JSX.Elemen
   const disabledReason = readTspDisabledReason(props)
   const programOpen = readBoolean(props, 'open') === true
   // The user's open/close holds until the program sends a different `open`.
-  const [local, setLocal] = useState<{ from: boolean; value: boolean } | null>(null)
-  const open = local && local.from === programOpen ? local.value : programOpen
+  const [open, setOpen] = useTspLocalOverride(programOpen)
   const restoreFocus = useRef<HTMLElement | null>(null)
   const onOpenChange = useCallback(
     (next: boolean) => {
@@ -156,10 +156,10 @@ export function TspMenuElement({ node }: { node: TspDocNode }): React.JSX.Elemen
         restoreFocus.current =
           document.activeElement instanceof HTMLElement ? document.activeElement : null
       }
-      setLocal({ from: programOpen, value: next })
+      setOpen(next)
       dispatch({ ev: 'toggle', id: node.id, open: next })
     },
-    [dispatch, node.id, programOpen]
+    [dispatch, node.id, setOpen]
   )
   const send = useCallback<MenuSend>(
     (act, checked) => {

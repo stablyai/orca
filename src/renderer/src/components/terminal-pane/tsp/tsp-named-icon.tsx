@@ -9,12 +9,19 @@ import { TSP_GLYPH_KEY_ICONS } from './tsp-glyph-key-icons'
 const PRIVATE_USE_RE = /[\u{E000}-\u{F8FF}\u{F0000}-\u{FFFFD}\u{100000}-\u{10FFFD}]/u
 const PRIVATE_USE_CHAR_RE = /[\u{E000}-\u{F8FF}\u{F0000}-\u{FFFFD}\u{100000}-\u{10FFFD}]/gu
 
+function ownIcon(
+  icons: Readonly<Record<string, LucideIcon>>,
+  name: string
+): LucideIcon | undefined {
+  return Object.hasOwn(icons, name) ? icons[name] : undefined
+}
+
 /** Lucide icon for a TSP symbol name; grouped names (`icon.x`, `status.x`) fall back to their last part. */
 export function tspLucideIcon(name: string): LucideIcon | undefined {
   return (
-    TSP_LUCIDE_SYMBOLS[name] ??
-    TSP_GLYPH_KEY_ICONS[name] ??
-    TSP_LUCIDE_SYMBOLS[name.slice(name.lastIndexOf('.') + 1)]
+    ownIcon(TSP_LUCIDE_SYMBOLS, name) ??
+    ownIcon(TSP_GLYPH_KEY_ICONS, name) ??
+    ownIcon(TSP_LUCIDE_SYMBOLS, name.slice(name.lastIndexOf('.') + 1))
   )
 }
 

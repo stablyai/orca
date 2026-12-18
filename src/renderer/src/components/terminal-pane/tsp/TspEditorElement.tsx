@@ -1,11 +1,12 @@
 // `editor` / `input`: display-only drafts; keys stay raw PTY input, so the program owns text, caret and selection.
-import { useLayoutEffect, useRef } from 'react'
+import { useLayoutEffect, useMemo, useRef } from 'react'
 import type { TspDocNode } from '../../../../../shared/tsp/tsp-document-contract'
 import {
   readBoolean,
   readNumber,
   readString,
-  readText
+  readText,
+  spansToPlainText
 } from '../../../../../shared/tsp/tsp-prop-readers'
 import { cn } from '@/lib/class-names'
 import { TspRichText } from './TspRichText'
@@ -74,13 +75,15 @@ function TspEditorView({
   const ghost = readString(props, 'ghost')
   const prompt = readText(props, 'prompt')
   const placeholder = readText(props, 'placeholder')
-  const segments = buildTspEditorSegments({
-    text,
-    cursor,
-    anchor,
-    decor: readTspEditorDecor(props.decor),
-    showCaret
-  })
+  const title = readString(props, 'title')
+  // Placeholder text drawn inside a `div` does not name it; `title` already does.
+  const label =
+    readString(props, 'aria') ?? (title ? undefined : spansToPlainText(placeholder) || undefined)
+  const decor = useMemo(() => readTspEditorDecor(props.decor), [props.decor])
+  const segments = useMemo(
+    () => buildTspEditorSegments({ text, cursor, anchor, decor, showCaret }),
+    [text, cursor, anchor, decor, showCaret]
+  )
   useCaretInView(bodyRef, [text, cursor, showCaret])
 
   return (
@@ -88,8 +91,8 @@ function TspEditorView({
       role="textbox"
       aria-multiline={!singleLine}
       aria-readonly={readonly}
-      aria-label={readString(props, 'aria')}
-      title={readString(props, 'title')}
+      aria-label={label}
+      title={title}
       data-tsp-id={node.id}
       data-tsp-kind={node.kind}
       data-focused={focused || undefined}
