@@ -217,15 +217,16 @@ fn run_watch(
         };
         let busy = last_settle.is_some_and(|t| t.elapsed() < window);
         window = (if busy { window * 2 } else { SETTLE }).min(MAX_SETTLE);
-        // No OS watch during the window: further writes cost this thread nothing, and the
-        // re-arm's stat still sees them.
-        watcher.disarm();
+        // Deaf to the file during the window: further writes cost this thread nothing, and the
+        // stat after `resume` still sees them.
+        watcher.pause();
         let mut rest = if removed {
             window.max(REMOVED_SETTLE)
         } else {
             window
         };
-        let settled = loop {
+        let mut lost = false;
+        let next = loop {
             let deadline = Instant::now() + rest;
             while let Some(remaining) = deadline.checked_duration_since(Instant::now()) {
                 let wake = watcher.wait(Some(remaining));
@@ -237,16 +238,32 @@ fn run_watch(
                 }
             }
             counts.settles.fetch_add(1, Ordering::Relaxed);
-            match arm(&mut watcher, path) {
-                Ok(Some(settled)) => break settled,
+            lost |= watcher.resume();
+            match stat_file(path) {
+                Ok(Some(next)) => break Some(next),
                 // Removal first seen here: give a delete-then-create save its full delay.
-                Ok(None) if !removed => (removed, rest) = (true, REMOVED_SETTLE),
+                Ok(None) if !removed => {
+                    (removed, rest) = (true, REMOVED_SETTLE);
+                    watcher.pause();
+                }
                 Ok(None) => return report(Report::Deleted),
+                Err(_) if !lost => break None,
                 Err(err) => return report(Report::Failed(format!("File watch failed: {err}"))),
             }
         };
         last_settle = Some(Instant::now());
-        if settled != last {
+        let Some(next) = next else { continue };
+        let settled = if lost || next.identity != last.identity {
+            match arm(&mut watcher, path) {
+                Ok(Some(armed)) => armed,
+                Ok(None) => return report(Report::Deleted),
+                Err(err) => return report(Report::Failed(format!("File watch failed: {err}"))),
+            }
+        } else {
+            next
+        };
+        // Windows has no identity, so a removed record alone proves a replacement.
+        if removed || settled != last {
             report(Report::Update);
         }
         last = settled;
@@ -282,6 +299,7 @@ mod os {
     pub struct Watcher {
         inotify: Inotify,
         wd: Option<WatchDescriptor>,
+        paused: bool,
         wake: Arc<OwnedFd>,
         buffer: Vec<u8>,
     }
@@ -301,6 +319,7 @@ mod os {
                 Self {
                     inotify,
                     wd: None,
+                    paused: false,
                     wake: wake.clone(),
                     buffer,
                 },
@@ -308,15 +327,23 @@ mod os {
             ))
         }
 
-        pub fn disarm(&mut self) {
-            if let Some(old) = self.wd.take() {
-                let _ = self.inotify.watches().remove(old);
-            }
+        /// Keeps the watch (re-adding it can fail on permissions or the watch limit) and only
+        /// stops polling it.
+        pub fn pause(&mut self) {
+            self.paused = true;
+        }
+
+        /// Discards what queued while paused; `true` when the watch no longer follows the path.
+        pub fn resume(&mut self) -> bool {
+            self.paused = false;
+            !matches!(self.drain(), Wake::Idle | Wake::Change(false))
         }
 
         /// Watches the file itself, so sibling writes never reach this thread.
         pub fn arm(&mut self, path: &Path) -> io::Result<bool> {
-            self.disarm();
+            if let Some(old) = self.wd.take() {
+                let _ = self.inotify.watches().remove(old);
+            }
             match self.inotify.watches().add(path, MASK) {
                 Ok(wd) => self.wd = Some(wd),
                 Err(err) if is_missing(&err) => return Ok(false),
@@ -333,11 +360,12 @@ mod os {
                 revents: 0,
             };
             let mut fds = [
-                pollfd(self.inotify.as_raw_fd()),
                 pollfd(self.wake.as_raw_fd()),
+                pollfd(self.inotify.as_raw_fd()),
             ];
+            let count = if self.paused { 1 } else { 2 };
             // SAFETY: fds is a valid 2-element array of descriptors owned by this watcher.
-            let ready = unsafe { libc::poll(fds.as_mut_ptr(), 2, ms) };
+            let ready = unsafe { libc::poll(fds.as_mut_ptr(), count, ms) };
             if ready < 0 {
                 let err = io::Error::last_os_error();
                 if err.kind() == io::ErrorKind::Interrupted {
@@ -345,24 +373,33 @@ mod os {
                 }
                 return Wake::Failed(format!("inotify poll failed: {err}"));
             }
-            if fds[1].revents != 0 {
+            if fds[0].revents != 0 {
                 return Wake::Stop;
             }
-            let events = match self.inotify.read_events(&mut self.buffer) {
-                Ok(events) => events,
-                Err(err) if err.kind() == io::ErrorKind::WouldBlock => return Wake::Idle,
-                Err(err) => return Wake::Failed(format!("inotify read failed: {err}")),
-            };
+            if self.paused {
+                return Wake::Idle;
+            }
+            self.drain()
+        }
+
+        /// Reads every queued event, so a burst costs one return.
+        fn drain(&mut self) -> Wake {
             let gone = EventMask::DELETE_SELF | EventMask::MOVE_SELF | EventMask::IGNORED;
             let mut wake = Wake::Idle;
-            for ev in events {
-                let mine = self.wd.as_ref() == Some(&ev.wd);
-                if mine || ev.mask.contains(EventMask::Q_OVERFLOW) {
-                    let was = matches!(wake, Wake::Change(true));
-                    wake = Wake::Change(was || (mine && ev.mask.intersects(gone)));
+            loop {
+                let events = match self.inotify.read_events(&mut self.buffer) {
+                    Ok(events) => events,
+                    Err(err) if err.kind() == io::ErrorKind::WouldBlock => return wake,
+                    Err(err) => return Wake::Failed(format!("inotify read failed: {err}")),
+                };
+                for ev in events {
+                    let mine = self.wd.as_ref() == Some(&ev.wd);
+                    if mine || ev.mask.contains(EventMask::Q_OVERFLOW) {
+                        let was = matches!(wake, Wake::Change(true));
+                        wake = Wake::Change(was || (mine && ev.mask.intersects(gone)));
+                    }
                 }
             }
-            wake
         }
     }
 }
@@ -378,9 +415,9 @@ mod os {
 
     const GONE: u32 = libc::NOTE_DELETE | libc::NOTE_RENAME | libc::NOTE_REVOKE;
 
-    fn kevent(kq: i32, filter: i16, flags: u16, fflags: u32) -> io::Result<()> {
+    fn kevent(kq: i32, ident: usize, filter: i16, flags: u16, fflags: u32) -> io::Result<()> {
         let kev = libc::kevent {
-            ident: 0,
+            ident,
             filter,
             flags,
             fflags,
@@ -399,7 +436,7 @@ mod os {
 
     impl Waker {
         pub fn wake(&self) {
-            let _ = kevent(self.0 .0, libc::EVFILT_USER, 0, libc::NOTE_TRIGGER);
+            let _ = kevent(self.0 .0, 0, libc::EVFILT_USER, 0, libc::NOTE_TRIGGER);
         }
     }
 
@@ -416,7 +453,7 @@ mod os {
                 return Err(io::Error::last_os_error());
             }
             let kq = Arc::new(OwnedFd(raw));
-            kevent(kq.0, libc::EVFILT_USER, libc::EV_ADD | libc::EV_CLEAR, 0)?;
+            kevent(kq.0, 0, libc::EVFILT_USER, libc::EV_ADD | libc::EV_CLEAR, 0)?;
             Ok((
                 Self {
                     kq: kq.clone(),
@@ -426,13 +463,29 @@ mod os {
             ))
         }
 
-        pub fn disarm(&mut self) {
-            self.file = None;
+        /// Keeps the descriptor and only stops the kqueue from returning its events.
+        pub fn pause(&mut self) {
+            if let Some(fd) = &self.file {
+                let flags = libc::EV_ADD | libc::EV_CLEAR | libc::EV_DISABLE;
+                let _ = kevent(
+                    self.kq.0,
+                    fd.0 as usize,
+                    libc::EVFILT_VNODE,
+                    flags,
+                    FILE_NOTES,
+                );
+            }
+        }
+
+        /// `true` when the watch no longer follows the path.
+        pub fn resume(&mut self) -> bool {
+            let on = |fd: &OwnedFd| register_vnode(self.kq.0, fd.0, FILE_NOTES).is_ok();
+            !self.file.as_ref().is_some_and(on)
         }
 
         /// A vnode watch on the file's own descriptor: no parent folder, no timer.
         pub fn arm(&mut self, path: &Path) -> io::Result<bool> {
-            self.disarm();
+            self.file = None;
             let fd = match open_evtonly(path, false, true) {
                 Ok(fd) => fd,
                 Err(err) if is_missing(&err) => return Ok(false),
@@ -560,8 +613,17 @@ mod os {
             Ok((watcher, Waker(stop_event)))
         }
 
+        pub fn pause(&mut self) {
+            self.disarm();
+        }
+
+        /// The folder handle is closed for the window, so every settle re-arms.
+        pub fn resume(&mut self) -> bool {
+            true
+        }
+
         /// Closes the parent handle at once so a build can delete and recreate the folder.
-        pub fn disarm(&mut self) {
+        fn disarm(&mut self) {
             if let Some(parent) = self.parent.take() {
                 if std::mem::take(&mut self.pending) {
                     let mut ignored = 0u32;
@@ -779,6 +841,28 @@ mod tests {
                 "{n} writes: {waits} waits"
             );
         }
+        assert!(watch.stop());
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn unreadable_file_keeps_its_watch() {
+        use std::os::unix::fs::PermissionsExt;
+        let root = temp_dir("unreadable");
+        let file = root.join("watched.txt");
+        std::fs::write(&file, "v1").unwrap();
+        let (tx, rx) = mpsc::channel();
+        let watch = spawn_watch(file.clone(), move |r| {
+            let _ = tx.send(r);
+        })
+        .unwrap();
+        for mode in [0o000, 0o644] {
+            std::fs::set_permissions(&file, std::fs::Permissions::from_mode(mode)).unwrap();
+            assert_eq!(rx.recv_timeout(Duration::from_secs(5)), Ok(Report::Update));
+        }
+        std::fs::write(&file, "v2").unwrap();
+        assert_eq!(rx.recv_timeout(Duration::from_secs(5)), Ok(Report::Update));
         assert!(watch.stop());
         let _ = std::fs::remove_dir_all(&root);
     }
