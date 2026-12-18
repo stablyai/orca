@@ -26,12 +26,10 @@ export function registerWslRunningWitness(distro: string, alive: () => boolean):
 /** A holder this process spawned witnesses until its wsl.exe exits, whatever the code. */
 export function witnessWslDistroUntilExit(
   distro: string,
-  child: { once(event: 'exit', listener: () => void): unknown }
+  child: { once(event: 'exit', listener: () => void): unknown },
+  running: () => boolean
 ): void {
-  child.once(
-    'exit',
-    registerWslRunningWitness(distro, () => true)
-  )
+  child.once('exit', registerWslRunningWitness(distro, running))
 }
 
 export function isWslDistroWitnessedRunning(distro: string): boolean {

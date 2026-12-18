@@ -167,6 +167,12 @@ export function assertNoBackgroundStopAtSpawn(distro: string): void {
   assertNoUnprovenWslStop(distro)
 }
 
+async function yieldTurns(turns: number): Promise<void> {
+  for (let turn = 0; turn < turns; turn += 1) {
+    await new Promise<void>((resolve) => setImmediate(resolve))
+  }
+}
+
 /**
  * `assertBackgroundStillRunning`, then a running list probed after `requestedAt`. Why: a stop
  * nothing reported yet (`wsl --terminate` with no Orca wsl.exe in the distro) leaves no note or mark
@@ -197,10 +203,21 @@ export async function proveFencedRunningSince(distro: string, requestedAt: numbe
  * in progress anyway. So a reconnect lists for its first loop start, then not while one lives.
  */
 async function assertListedRunningSince(distro: string, requestedAt: number): Promise<void> {
-  if (exempt(distro) || isWslDistroWitnessedRunning(distro)) {
+  if (exempt(distro)) {
     return
   }
-  const state = await readWslDistroRunningState(distro, { startedAfter: requestedAt })
+  const key = wslDistroHolderKey(distro)
+  if (isWslDistroWitnessedRunning(distro)) {
+    // A stalled main thread leaves a witness's exit queued: let it land (one turn can fall short
+    // from a poll-phase callback), then trust only a witness still alive with no death since.
+    await yieldTurns(2)
+    if (exempt(distro) || (isWslDistroWitnessedRunning(distro) && !unaskedDeaths.has(key))) {
+      return
+    }
+  }
+  const diedAt = unaskedDeaths.get(key)
+  const startedAfter = diedAt === undefined ? requestedAt : Math.max(requestedAt, diedAt)
+  const state = await readWslDistroRunningState(distro, { startedAfter })
   if (state === 'unverifiable') {
     throw new WslDistroUnverifiableConnectError(distro)
   }

@@ -162,7 +162,7 @@ export function createWslOrcadHostTransport(
         })
   // A live loop witnesses the distro runs while its unasked exit notes a stop: on a gated transport.
   const unregisterWitness = loops
-    ? registerWslRunningWitness(target.distro, () => spawnGates.size > 0 && loops.hasLiveLoop())
+    ? registerWslRunningWitness(target.distro, () => spawnGates.size > 0 && loops.hasWitnessLoop())
     : null
   const open = async (
     shellArgs: string[],

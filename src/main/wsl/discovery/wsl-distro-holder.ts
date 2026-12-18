@@ -106,13 +106,13 @@ export function createWslDistroHolder(dependencies: WslDistroHolderDependencies)
     const deadline = monotonicNow() + bootTimeoutMs
     const key = wslDistroHolderKey(distro)
     for (;;) {
+      const running = await listRunningDistros()
       const exit = observedExit()
       if (exit) {
         throw new Error(
           `WSL holder for ${distro} exited before the distro started (code ${exit.code}, signal ${exit.signal})`
         )
       }
-      const running = await listRunningDistros()
       if (running.some((candidate) => wslDistroHolderKey(candidate) === key)) {
         return
       }
@@ -125,7 +125,7 @@ export function createWslDistroHolder(dependencies: WslDistroHolderDependencies)
 
   async function spawnAndRecord(distro: string): Promise<WslDistroHolderRecord> {
     const child = spawnHolder(distro)
-    // Observe exit before async lookup/recording; invalid distro names can fail immediately.
+    // Observe exit from spawn (invalid names fail at once); kept as the witness's exit state.
     const observed: { exit: HolderExit | null } = { exit: null }
     const onExit = (code: number | null, signal: NodeJS.Signals | null): void => {
       observed.exit = { code, signal }
@@ -168,18 +168,18 @@ export function createWslDistroHolder(dependencies: WslDistroHolderDependencies)
         }
         throw error
       }
-      const { onHolderExit } = dependencies
-      witnessWslDistroUntilExit(distro, child)
+      witnessWslDistroUntilExit(distro, child, () => observed.exit === null)
       child.once('exit', (code, signal) => {
         // Unfiltered and bridge-independent: no cooldown or open socket can hide this stop.
         if (code === 1) {
           noteMayHaveStopped(distro)
         }
-        onHolderExit?.(distro, { code, signal })
+        dependencies.onHolderExit?.(distro, { code, signal })
       })
       return record
-    } finally {
+    } catch (error) {
       child.off('exit', onExit)
+      throw error
     }
   }
 

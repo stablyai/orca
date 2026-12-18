@@ -47,6 +47,7 @@ import type { OrcadHostTransport } from '../../managed-server/install/orcad-host
 import { WslDistroNotRunningError } from './wsl-orcad-connection-errors'
 import { withStopFencedWslLivenessTransport } from './wsl-orcad-liveness-transport'
 import { openWslOrcadWatch, unverifiableWslOrcadWatch } from './wsl-orcad-watch'
+import { createWslDistroHolder } from '../discovery/wsl-distro-holder'
 
 const describeOnPosix = process.platform === 'win32' ? describe.skip : describe
 
@@ -400,6 +401,54 @@ describeOnPosix('a background wsl.exe after a stop nothing reported yet', () => 
       fence.dispose()
       base.dispose()
       ungated.dispose()
+      await rm(tempDir, { recursive: true, force: true })
+    }
+  })
+
+  // A stop while the main thread stalls (a long sync task, a breakpoint) leaves the witness's exit
+  // queued behind the next fenced spawn: the witness looks alive, but only a list can answer.
+  it.each([
+    ['a loop witness, for the fenced transport', 'loop', 'fenced'],
+    ['a loop witness, for a listener dial', 'loop', 'dial'],
+    ['a holder witness, for a listener dial', 'holder', 'dial']
+  ] as const)('refuses past %s whose wsl.exe died in a stall', async (_case, witness, via) => {
+    const tempDir = await mkdtemp(join(tmpdir(), 'orca-wsl-witness-'))
+    const { target, spawned, loops, createTransport } = wslStandIn(distro, 'no-note', { tempDir })
+    const fence = openWslConnectStopFence(distro)
+    holdBackgroundStopFence(distro, fence)
+    const deploy = createTransport({ target })
+    const listener = createTransport({ target, commandLoops: false })
+    const holderChild: { current: ChildProcess | null } = { current: null }
+    try {
+      if (witness === 'loop') {
+        expect((await execCommand(fenceTransportOnStop(deploy, fence), 'echo up')).trim()).toBe(
+          'up'
+        )
+      } else {
+        const holder = createWslDistroHolder({
+          userDataPath: tempDir,
+          queryProcess: async () => ({ status: 'missing' }),
+          spawnHolder: () =>
+            (holderChild.current = spawnChild('sleep', ['30'], { stdio: 'ignore' })),
+          listRunningDistros: async () => [distro]
+        })
+        expect(await holder.ensureHeld(distro)).toMatchObject({ outcome: 'spawned' })
+      }
+      const before = [...spawned]
+      ;(witness === 'loop' ? loops[0] : holderChild.current)?.kill('SIGKILL')
+      wsl.listed = []
+      Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 300)
+      const spawn =
+        via === 'fenced'
+          ? fenceTransportOnStop(deploy, fence).exec('echo after')
+          : execCommand(gateTransportOnBackgroundStops(listener, distro), 'echo after')
+      await expect(spawn).rejects.toBeInstanceOf(WslDistroNotRunningError)
+      expect(spawned).toEqual(before)
+    } finally {
+      holderChild.current?.kill('SIGKILL')
+      fence.dispose()
+      deploy.dispose()
+      listener.dispose()
       await rm(tempDir, { recursive: true, force: true })
     }
   })
