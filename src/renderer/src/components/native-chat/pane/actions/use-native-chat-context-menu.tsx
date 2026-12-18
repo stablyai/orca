@@ -50,6 +50,7 @@ import {
   NativeChatContextMenuTargetItems,
   NativeChatFindMenuItem
 } from './NativeChatContextMenuItems'
+import { copyNativeChatSelectedText } from './native-chat-selection-clipboard'
 import type { NativeChatFileLinkContext } from '../../links/actions/native-chat-file-link-context'
 import type { NativeChatMessageListHandle } from '../../messages/actions/use-native-chat-reveal-latest'
 import type { NativeChatRewindSurface } from '../../messages/actions/use-native-chat-rewind-host'
@@ -293,9 +294,7 @@ export function useNativeChatContextMenu({
             </DropdownMenuItem>
           ) : null}
           {hasSelection ? (
-            <DropdownMenuItem
-              onSelect={() => void window.api.ui.writeClipboardText(state.selectedText)}
-            >
+            <DropdownMenuItem onSelect={() => void copyNativeChatSelectedText(state.selectedText)}>
               <Copy />
               {t('auto.components.nativeChat.contextMenu.copy', 'Copy')}
               <DropdownMenuShortcut>{isMacPlatform() ? '⌘C' : 'Ctrl+C'}</DropdownMenuShortcut>
