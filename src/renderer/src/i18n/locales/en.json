@@ -29767,6 +29767,8 @@
       "terminalEqualizePaneSizes": "Equalize pane sizes",
       "terminalExpandPane": "Expand / collapse pane",
       "chatFind": "Find in chat",
+      "chatPreviousAssistantResponse": "Previous assistant response",
+      "chatNextAssistantResponse": "Next assistant response",
       "terminalToggleNativeChat": "Switch between Chat UI and terminal",
       "terminalClosePane": "Close active pane",
       "terminalCopySessionId": "Copy Session ID",

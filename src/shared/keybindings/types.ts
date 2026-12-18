@@ -87,6 +87,8 @@ export type KeybindingActionId =
   | 'tab.openQuickCommandsMenu'
   | 'browser.find'
   | 'chat.find'
+  | 'chat.previousAssistantResponse'
+  | 'chat.nextAssistantResponse'
   | 'browser.back'
   | 'browser.forward'
   | 'browser.reload'

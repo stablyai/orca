@@ -47,6 +47,7 @@ import {
   useNativeChatNavigation,
   useNativeChatNavigationRequest
 } from './viewport/navigation/use-native-chat-transcript-navigation'
+import { useNativeChatAssistantResponseJump } from './viewport/navigation/use-native-chat-assistant-response-shortcuts'
 import { useNativeChatReaderScrollInput } from './viewport/scroll/native-chat-reader-scroll-input'
 import { useNativeChatMessageListHandle } from './messages/actions/use-native-chat-reveal-latest'
 import { NativeChatBotFindUnfoldedContext } from './viewport/find/native-chat-find-query'
@@ -300,12 +301,20 @@ export function NativeChatMessageList({
     onLeaveEnd: readerLeavesEnd,
     onScrollGesture: transcriptScroll.forwardedGesture
   })
+  const jumpAssistantResponse = useNativeChatAssistantResponseJump({
+    slots,
+    virtualItems: transcriptWindow.virtualItems,
+    scrollRef,
+    activeJumpMessageId: navigationRequest.railJump?.messageId ?? null,
+    jumpToMessage: navigation.jumpToMessage
+  })
   useNativeChatMessageListHandle(ref, {
     readerAtEnd,
     navigation,
     scrollToBottom,
     onSent: newRows.dismiss,
     revealFindMatch: readerInput.revealFindMatch,
+    jumpAssistantResponse,
     slots: allSlots
   })
 
