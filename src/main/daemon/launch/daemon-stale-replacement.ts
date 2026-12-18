@@ -178,7 +178,7 @@ export async function recoverUnresponsivePreflightIncumbent(params: {
     maySignal: () => boolean,
     onOwnerConfirmedAbsent: () => void
   ) => Promise<StaleDaemonKillOutcome>
-  reprobeOwner: () => Promise<DaemonProcessHandle>
+  reprobeOwner: (...owners: (DaemonPidOwner | null | undefined)[]) => Promise<DaemonProcessHandle>
   onIncumbentReplaced?: OnIncumbentReplacedCallback
 }): Promise<DaemonProcessHandle | null> {
   const { incumbent, attributedReason, mayReplace, ownershipError } = params
@@ -234,7 +234,7 @@ export async function recoverUnresponsivePreflightIncumbent(params: {
   }
   if (killOutcome.liveOwnerSurvived || callerStillUnproven) {
     try {
-      return await params.reprobeOwner()
+      return await params.reprobeOwner(killOutcome.observedLiveOwner)
     } catch {
       const incumbentStillUnproven =
         incumbent !== null &&

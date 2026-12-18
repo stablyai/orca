@@ -27,15 +27,8 @@ export const WEDGED_DAEMON_GRACE_RETRIES = 11
 export async function prepareDaemonReplacement(
   options: ReplacementPreflightOptions
 ): Promise<DaemonProcessHandle | null> {
-  const {
-    runtimeDir,
-    socketPath,
-    tokenPath,
-    recoveryDeadlineMs,
-    initialOwner: incumbent,
-    adoptionIdentity,
-    preserveDaemon
-  } = options
+  const { runtimeDir, socketPath, tokenPath, recoveryDeadlineMs, initialOwner: incumbent } = options
+  const { adoptionIdentity, preserveDaemon } = options
   const isAborted = () => options.signal?.aborted === true || options.isRestartCanceled?.() === true
   let blockedByRestart = false
   // A restart can join an ordinary startup while it is probing the incumbent.
@@ -44,9 +37,8 @@ export async function prepareDaemonReplacement(
       return false
     }
     if (options.restartOwner === undefined) {
-      const blocked = options.isRestartInFlight?.() === true
-      blockedByRestart ||= blocked
-      return !blocked
+      blockedByRestart ||= options.isRestartInFlight?.() === true
+      return !blockedByRestart
     }
     return (
       !options.restartOwnerStopped &&
@@ -78,23 +70,27 @@ export async function prepareDaemonReplacement(
       onIncumbentReplaced: options.onIncumbentReplaced
     })
   let pidRecord: Awaited<ReturnType<typeof incarnation.readDaemonPidRecordAsync>> = null
-  const retainOthers = (h: DaemonProcessHandle) =>
+  const retainOthers = (
+    h: DaemonProcessHandle,
+    extra?: readonly (incarnation.DaemonPidOwner | null | undefined)[]
+  ) =>
     preflightGuard.retainDifferingObservedOwners(
       h,
-      [...observedProbeOwners, adoptionIdentity, pidRecord, incumbent],
+      [...observedProbeOwners, ...(extra ?? []), adoptionIdentity, pidRecord, incumbent],
       options.onIncumbentReplaced
     )
   const preserveObserved: typeof preserveDaemon = async (mode, connectedClient) => {
     try {
       return retainOthers(await preserveDaemon(mode, connectedClient))
     } catch (error) {
-      const fallback =
+      return wrapPreserveError(error, [
+        ...observedProbeOwners,
         adoptionIdentity ??
-        pidRecord ??
-        incumbent ??
-        options.getKnownOwner?.() ??
-        options.knownOwner
-      return wrapPreserveError(error, [...observedProbeOwners, fallback])
+          pidRecord ??
+          incumbent ??
+          options.getKnownOwner?.() ??
+          options.knownOwner
+      ])
     }
   }
   const reprobeOwner = async (
@@ -105,7 +101,8 @@ export async function prepareDaemonReplacement(
       const currentHealth = await probeHealth()
       options.signal?.throwIfAborted()
       return retainOthers(
-        await preserveDaemon(currentHealth === 'healthy' ? undefined : 'degraded-new-pty-fallback')
+        await preserveDaemon(currentHealth === 'healthy' ? undefined : 'degraded-new-pty-fallback'),
+        unprovenOwners
       )
     } catch (error) {
       return wrapPreserveError(error, [...observedProbeOwners, ...unprovenOwners])
@@ -302,7 +299,7 @@ export async function prepareDaemonReplacement(
         ),
         onOwnerConfirmedAbsent
       }),
-    reprobeOwner: () => reprobeOwner(),
+    reprobeOwner,
     onIncumbentReplaced: options.onIncumbentReplaced
   })
 }

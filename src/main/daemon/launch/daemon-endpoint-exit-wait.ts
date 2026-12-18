@@ -31,12 +31,15 @@ export async function isDaemonProcessConfirmedExited(
   // and fenced-unlink any leftover exited record so publishDaemonPidFile (flag: 'wx') cannot hit EEXIST.
   try {
     const parsed = parseDaemonPidFile(await readFile(pidPath, 'utf8'))
-    if (!parsed) {
+    if (!parsed || !Number.isSafeInteger(parsed.pid) || parsed.pid <= 0) {
       return false
     }
     if (procInspect.inspectProcessLiveness(parsed.pid).status !== 'exited') {
       options?.onLiveOwner?.(parsed)
       return false
+    }
+    if (knownPid !== undefined && parsed.pid === knownPid) {
+      options?.onKnownPidExited?.()
     }
     return await claimAndUnlinkDaemonPidFile(pidPath, (contents) => {
       const claimed = parseDaemonPidFile(contents)
@@ -203,6 +206,9 @@ export async function waitForShutdownExitOrTakeover(
     targetExited: exited,
     ...(owner ? { observedLiveOwner: owner } : {})
   })
+  const markTargetExited = (): void => {
+    targetExitedConfirmed = true
+  }
   const checkDeadEndpoint = async (): Promise<ShutdownExitWaitResult | null> => {
     if (!options?.waitForProcessExit) {
       return { status: 'exited', targetExited: true }
@@ -213,9 +219,7 @@ export async function waitForShutdownExitOrTakeover(
       target,
       options.acceptUnlinkedAfterRetire,
       false,
-      () => {
-        targetExitedConfirmed = true
-      }
+      markTargetExited
     )
     if (first.status === 'exited') {
       return { status: 'exited', targetExited: true }
@@ -251,7 +255,12 @@ export async function waitForShutdownExitOrTakeover(
           ? replaced(await readDifferentLiveOwnerInPidFile(pidPath, observedPid, target), true)
           : null
       }
-      const liveOther = await readDifferentLiveOwnerInPidFile(pidPath, observedPid, target)
+      const liveOther = await readDifferentLiveOwnerInPidFile(
+        pidPath,
+        observedPid,
+        target,
+        markTargetExited
+      )
       if (liveOther) {
         return replaced(liveOther)
       }
