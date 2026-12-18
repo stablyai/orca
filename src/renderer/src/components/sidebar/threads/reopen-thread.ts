@@ -20,8 +20,13 @@ import type { SavedThread } from './thread-history'
 
 export async function reopenThread(row: SavedThread, cancelled: () => boolean) {
   const { workspace: worktreeId, host, chat, agent, provider } = row
+  const openChat = (session: Parameters<typeof openAiVaultSessionLazily>[0]): Promise<boolean> =>
+    openAiVaultSessionLazily(session, {
+      current: () => !cancelled(),
+      retry: () => openChat(session)
+    })
   if (chat) {
-    await openAiVaultSessionLazily({
+    await openChat({
       structuredSession: { sessionId: chat, workspaceId: worktreeId },
       executionHostId: host
     })
@@ -69,7 +74,7 @@ export async function reopenThread(row: SavedThread, cancelled: () => boolean) {
       )
     }
     if (session.structuredSession) {
-      await openAiVaultSessionLazily(session)
+      await openChat(session)
       return
     }
     const resolveTarget = () => {
@@ -114,7 +119,11 @@ export async function reopenThread(row: SavedThread, cancelled: () => boolean) {
       session: prepared,
       commandOverride: current.settings?.agentCmdOverrides?.[session.agent]
     })
-    await launchAiVaultSessionAndReveal({ agent: session.agent, worktreeId, ...startup })
+    await launchAiVaultSessionAndReveal(
+      { agent: session.agent, worktreeId, ...startup },
+      undefined,
+      () => !superseded()
+    )
   } finally {
     intent.stop()
   }

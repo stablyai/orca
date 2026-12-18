@@ -22,7 +22,7 @@ export function ThreadDoneButton({
 }: {
   done: boolean
   label: string
-  onClick: () => void
+  onClick: React.MouseEventHandler<HTMLButtonElement>
 }) {
   const Icon = done ? RotateCcw : Check
   return (
@@ -43,10 +43,12 @@ export const ThreadCard = memo(function ThreadCard({
   thread,
   selected,
   action,
+  home = false,
   open
 }: {
   thread: AgentPaneThread
   selected: boolean
+  home?: boolean
   action?: ReactNode
   open: (thread: AgentPaneThread) => void
 }) {
@@ -59,7 +61,7 @@ export const ThreadCard = memo(function ThreadCard({
     .filter(Boolean)
     .join(' · ')
   // Home is the default place for a thread, so only other places get a second line.
-  const folder = !thread.repo && workspaceLabel !== 'Home' ? workspaceLabel : null
+  const folder = !thread.repo && !home ? workspaceLabel : null
   const pending = !thread.latestEvent && !thread.currentAgentState && !thread.paneEntry
   const status = thread.saved
     ? t('threads.closed', 'Closed')
@@ -78,6 +80,7 @@ export const ThreadCard = memo(function ThreadCard({
       {/* A sibling of the action, since buttons cannot nest. */}
       <button
         type="button"
+        data-thread-target=""
         aria-current={selected || undefined}
         data-current={selected || undefined}
         aria-label={[taskTitle, agent, location, status].filter(Boolean).join(', ')}
@@ -153,6 +156,7 @@ export function DoneHeader({
   return (
     <button
       type="button"
+      data-thread-target=""
       aria-expanded={expanded}
       onClick={onToggle}
       className="worktree-agent-row-hover flex h-8 w-full items-center gap-1.5 rounded-md px-3 text-xs font-medium text-muted-foreground focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-worktree-sidebar-ring"

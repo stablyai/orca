@@ -1,3 +1,4 @@
+import type { RuntimeGroupFolderCreateInput } from '../workspaces/creation/runtime-group-folder-setup'
 import { mkdir, lstat } from 'node:fs/promises'
 import { join } from 'node:path'
 import { isRepoOnCatalogHost } from '../../../shared/execution-host/execution-host'
@@ -13,10 +14,32 @@ export function threadHomePath() {
 
 export function isThreadHomeGroup(group: ProjectGroup, path: string) {
   return (
-    group.createdFrom === 'thread-home' &&
+    // Older profile readers round-trip an unknown group origin as manual.
+    (group.createdFrom === 'thread-home' ||
+      (group.createdFrom === 'manual' &&
+        group.name === 'Home' &&
+        !group.parentGroupId &&
+        !group.hookSettings)) &&
     isRepoOnCatalogHost(group) &&
     typeof group.parentPath === 'string' &&
     normalizeRuntimePathForComparison(group.parentPath) === normalizeRuntimePathForComparison(path)
+  )
+}
+
+const allocationFields = new Set([
+  'projectGroupId',
+  'agentLaunchMode',
+  'creatorProvenance',
+  'rendererOwnsSetup',
+  'signal',
+  'terminalImageViewerSupported'
+])
+
+// Home only allocates. Refuse create-and-launch requests before committing a workspace.
+export function isThreadHomeAllocation(input: RuntimeGroupFolderCreateInput) {
+  return (
+    input.agentLaunchMode === 'structured' &&
+    Object.entries(input).every(([key, value]) => value === undefined || allocationFields.has(key))
   )
 }
 

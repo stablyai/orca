@@ -1,3 +1,5 @@
+import { projectGroupIdFromRepoId } from '../../../../../shared/folder-workspaces/folder-workspace-worktree'
+import { getRepoExecutionHostId } from '../../../../../shared/execution-host/execution-host'
 import { useStructuredChatTabNames } from '@/runtime/native-chat/naming/structured-chat-name-observation'
 import { watchChatOpenIntent } from '@/lib/agent-session/open/chat-open-intent'
 import { cancelPendingBotThreadOpen } from '@/lib/agent-session/open/bot-thread-open-lifecycle'
@@ -105,6 +107,17 @@ export default function SidebarThreads({
         : threads,
     [threads, doneThreads, expanded]
   )
+  const focusAfterMove = useRef<HTMLButtonElement | null>(null)
+  useEffect(() => {
+    const previous = focusAfterMove.current
+    focusAfterMove.current = null
+    if (previous && !previous.isConnected && document.activeElement === document.body) {
+      const target =
+        scrollElement?.querySelector<HTMLButtonElement>('[data-thread-target][aria-expanded]') ??
+        scrollElement?.querySelector<HTMLButtonElement>('[data-thread-target]')
+      target?.focus()
+    }
+  }, [rows, scrollElement])
   const selectedKey = terminal
     ? (focused ??
       live.find(
@@ -273,6 +286,15 @@ export default function SidebarThreads({
                 )
               }
               const record = history.records.get(thread.paneKey)
+              const groupId = projectGroupIdFromRepoId(thread.worktree.repoId)
+              const home = Boolean(
+                groupId &&
+                thread.worktree.displayName === 'Home' &&
+                !storeData.projectGroups.some(
+                  (group) =>
+                    group.id === groupId && getRepoExecutionHostId(group) === thread.worktree.hostId
+                )
+              )
               const done = Boolean(record?.done || record?.archived)
               const action = done
                 ? t('threads.reopen', 'Reopen thread')
@@ -280,14 +302,21 @@ export default function SidebarThreads({
               return (
                 <ThreadCard
                   thread={thread}
+                  home={home}
                   selected={selectedKey === thread.paneKey}
                   open={open}
                   action={
-                    record ? (
+                    record && history.canSetDone ? (
                       <ThreadDoneButton
                         done={done}
                         label={[action, thread.paneTitle].join(' ')}
-                        onClick={async () => {
+                        onClick={async (event) => {
+                          if (
+                            event.detail === 0 &&
+                            document.activeElement === event.currentTarget
+                          ) {
+                            focusAfterMove.current = event.currentTarget
+                          }
                           try {
                             await history.setDone(thread.paneKey, !done)
                           } catch {

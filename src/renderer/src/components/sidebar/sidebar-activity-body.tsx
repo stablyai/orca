@@ -74,7 +74,7 @@ export function ThreadsSection(props: {
       reportAsCrash={visible}
       fallback={visible ? undefined : () => null}
     >
-      <SidebarThreads.WithFallback {...props} fallback={null} />
+      <SidebarThreads.WithFallback {...props} recoveryEnabled={visible} fallback={null} />
     </RecoverableRenderErrorBoundary>
   )
 }

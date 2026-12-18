@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react'
+import { useState } from 'react'
 import { ChevronDown, Folder, House } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Popover, PopoverTrigger, PopoverContent } from '@/components/ui/popover'
@@ -46,7 +46,6 @@ type Props = {
 export function ThreadDestinationPicker({ store, busy, isBot, launch }: Props) {
   const t = useTranslate()
   const [open, setOpen] = useState(false)
-  const selected = useRef(false)
   const label = t('threads.location', 'New thread in…')
   const current = useAppStoreKey('activeWorktreeId')
   const currentHost = useAppStoreKey('activeWorkspaceExecutionHostId')
@@ -117,17 +116,23 @@ export function ThreadDestinationPicker({ store, busy, isBot, launch }: Props) {
     )
   }
   function select(target: ThreadDestination) {
-    selected.current = true
     setOpen(false)
     launch(target)
   }
   return (
-    <Popover open={open} onOpenChange={setOpen}>
+    <Popover
+      open={open}
+      onOpenChange={(next) => {
+        if (!busy || !next) {
+          setOpen(next)
+        }
+      }}
+    >
       <PopoverTrigger asChild>
         <Button
           variant="ghost-muted"
           size="icon-xs"
-          disabled={busy}
+          aria-disabled={busy}
           aria-label={label}
           title={label}
         >
@@ -138,9 +143,14 @@ export function ThreadDestinationPicker({ store, busy, isBot, launch }: Props) {
         align="end"
         className="w-80"
         onCloseAutoFocus={(event) => {
-          if (selected.current) {
+          const active = document.activeElement
+          if (
+            active &&
+            active !== document.body &&
+            event.target instanceof HTMLElement &&
+            !event.target.contains(active)
+          ) {
             event.preventDefault()
-            selected.current = false
           }
         }}
       >
