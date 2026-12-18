@@ -10,6 +10,7 @@ import { WORKSPACE_CLEANUP_RULE_GRACE_MS } from '../../../../shared/workspace-cl
 import { splitWorktreeId } from '../../../../shared/worktree/id'
 import { getStructuredAgentSessionHost } from '../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import { JournalIndeterminateWriteError } from '../../../native-chat/agent-session-journal/journal-sql-owner-worker'
+import { canForgetMcpAppCalls } from '../../../native-chat/mcp-apps/mcp-app-call-record'
 import { tryLockMcpAppChats } from '../../../native-chat/mcp-apps/mcp-app-admission'
 import { forgetHostChatFiles } from '../../../native-chat/chat-files/chat-file-cleanup'
 import { agentSessionRecordLastUsedAt } from '../../../runtime/agent-session/records/agent-session-record-forget'
@@ -133,7 +134,14 @@ export async function forgetHostNativeChats(
           return false
         }
         using lock = tryLockMcpAppChats([sessionId])
-        if (!lock) {
+        if (
+          !lock ||
+          !(await canForgetMcpAppCalls(host, [sessionId])) ||
+          host !== getStructuredAgentSessionHost() ||
+          host.deps.store.readOnly ||
+          host.hasSession(sessionId) ||
+          host.deps.hasOpenDispatch?.(chat)
+        ) {
           return false
         }
         const tabShown = host.isSessionTabVisible(sessionId)

@@ -5,6 +5,7 @@ import { useIntlLocale, useTranslate } from '@/i18n/use-translate'
 import { useStructuredAgentSessionHostCapability } from '@/runtime/native-chat/host-capabilities/structured-agent-session-host-capability'
 import { callStructuredAgentSession } from '@/runtime/native-chat/requests/structured-agent-session-call'
 import { runtimeEnvironmentCapabilityProof } from '@/runtime/rpc/compatibility/runtime-capability-proof'
+import { captureMcpAppPairing, pairingOptions, requirePairing } from './mcp-app-pairing'
 import { rowAccess, type McpAppRow } from './mcp-app-row'
 import {
   MCP_APP_CHAT_OUTCOMES_CAPABILITY,
@@ -17,7 +18,7 @@ import type {
 } from '../../../../../shared/rpc-contract/structured-agent-session/structured-agent-session-mcp-app-params'
 
 type Call = McpAppChatOutcomes['calls'][number]
-type Pin = { expectedEnvironmentPairingRevision?: number; expectedEnvironmentRuntimeId?: string }
+type Pin = { pairing: ReturnType<typeof captureMcpAppPairing>; runtimeId?: string }
 
 type Props = { target: RuntimeClientTarget; sessionId: string }
 
@@ -49,13 +50,16 @@ export function McpAppRowOutcomeReview({ row }: { row: McpAppRow }) {
 
 async function loadRowOutcome(row: McpAppRow): Promise<Page | undefined> {
   const access = await rowAccess(row, 'receipt')
-  const send = (params: { inspectOutcome: true } | { acknowledge: string }) =>
-    callStructuredAgentSession<AgentSessionMcpAppCallToolResult>(
+  const send = async (params: { inspectOutcome: true } | { acknowledge: string }) => {
+    const result = await callStructuredAgentSession<AgentSessionMcpAppCallToolResult>(
       row.target,
       'agentSession.mcpAppCallTool',
       { ...access.params, ...params },
       access.options()
     )
+    requirePairing(row)
+    return result
+  }
   const reply = await send({ inspectOutcome: true })
   if (reply.ok) {
     return { calls: [] }
@@ -86,7 +90,7 @@ async function loadOutcomes(
   // Acknowledgement and pagination belong to the host that supplied this page.
   let pin = previous
   if (!call && !after) {
-    pin = {}
+    pin = { pairing: captureMcpAppPairing(target) }
     if (target.kind === 'environment') {
       const proof = await runtimeEnvironmentCapabilityProof(
         target.environmentId,
@@ -95,22 +99,24 @@ async function loadOutcomes(
       if (!proof.supported || proof.pairingRevision === undefined) {
         return
       }
-      pin = {
-        expectedEnvironmentPairingRevision: proof.pairingRevision,
-        expectedEnvironmentRuntimeId: proof.runtimeId
-      }
+      requirePairing(pin)
+      pin.runtimeId = proof.runtimeId
     }
   }
   if (!pin) {
     return
   }
-  const send = (params: object) =>
-    callStructuredAgentSession<AgentSessionMcpAppCallToolResult>(
+  const current = pin
+  const send = async (params: object) => {
+    const result = await callStructuredAgentSession<AgentSessionMcpAppCallToolResult>(
       target,
       'agentSession.mcpAppCallTool',
       { sessionId, ...params },
-      pin
+      { ...pairingOptions(current), expectedEnvironmentRuntimeId: current.runtimeId }
     )
+    requirePairing(current)
+    return result
+  }
   if (call && !(await send({ acknowledgeChatOutcome: call.receipt, slot: call.slot })).ok) {
     return
   }

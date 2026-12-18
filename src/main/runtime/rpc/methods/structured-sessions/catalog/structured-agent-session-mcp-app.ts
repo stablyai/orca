@@ -29,20 +29,20 @@ import { reserveMcpAppAdmission } from '../../../../../native-chat/mcp-apps/mcp-
 import {
   acknowledgeMcpAppCall,
   checkMcpAppCall,
-  recoverMcpAppCalls,
   runMcpAppCall
 } from '../../../../../native-chat/mcp-apps/mcp-app-tool-outcome'
-import { answerMcpAppRequest } from './structured-agent-session-mcp-app-answer'
+import {
+  answerMcpAppRequest,
+  receiptAccess,
+  reviewChatOutcomes
+} from './structured-agent-session-mcp-app-answer'
 import {
   inspectMcpAppModelContext,
   MCP_APP_MODEL_CONTEXT_MAX_BYTES,
   setMcpAppModelContext
 } from '../../../../../native-chat/mcp-apps/mcp-app-model-context'
 import { defineMethod } from '../../../core'
-import {
-  requireInstalledStructuredHost,
-  requireStructuredSessionHost
-} from '../creation/structured-agent-session-gate'
+import { requireStructuredSessionHost } from '../creation/structured-agent-session-gate'
 
 // Only HTML is needed beyond page one. Retain at most four bounded documents, never tool data.
 const pagedHtml = new BoundedMap<string, string>({
@@ -144,35 +144,31 @@ export const STRUCTURED_AGENT_SESSION_MCP_APP_METHODS = [
     handler: async (params, ctx): Promise<AgentSessionMcpAppCallToolResult> => {
       const { sessionId } = params
       if ('inspectChatOutcomes' in params || 'acknowledgeChatOutcome' in params) {
-        const host = await requireInstalledStructuredHost(ctx, sessionId)
-        const outcomes = await recoverMcpAppCalls(sessionId, params, () => {
-          if (
-            host !== requireStructuredSessionHost(ctx, sessionId) ||
-            !host.deps.store.getRecord(sessionId) ||
-            host.deps.store.deletedChats.hasSession(sessionId)
-          ) {
-            notAnApp()
-          }
-        })
-        return { ok: true, value: { content: [] }, outcomes }
+        return reviewChatOutcomes(ctx, sessionId, params)
       }
       const { itemId, viewId } = params
       const reply = await answerMcpAppRequest(async () => {
-        // Receipts settle an existing effect even while new provider actions are paused.
+        const { mobile, mobileDeviceId, check } = await receiptAccess(
+          ctx,
+          sessionId,
+          'inspectOutcome' in params
+        )
         const viewKey = (legacyRow?: string) => ({
           sessionId,
+          mobileDeviceId,
           view: JSON.stringify([sessionId, itemId, viewId, legacyRow])
         })
         if ('acknowledge' in params || 'inspectOutcome' in params) {
           const app = (await appOfRow(ctx, sessionId, itemId, viewId)) ?? notAnApp()
-          requireStructuredSessionHost(ctx, sessionId)
+          check()
           if (params.legacyRow !== undefined && params.legacyRow !== app.legacyRow) {
             return notAnApp()
           }
           using _inspection = reserveMcpAppAdmission(viewKey().view, sessionId)
           await ('inspectOutcome' in params
             ? checkMcpAppCall(viewKey(app.legacyRow))
-            : acknowledgeMcpAppCall(viewKey(app.legacyRow), params.acknowledge))
+            : acknowledgeMcpAppCall(viewKey(app.legacyRow), params.acknowledge, check))
+          check()
           return { result: { content: [] }, receipt: undefined }
         }
         using _admission = reserveMcpAppAdmission(viewKey().view, sessionId)
@@ -185,12 +181,11 @@ export const STRUCTURED_AGENT_SESSION_MCP_APP_METHODS = [
           params.legacyRow
         )
         action.check()
-        requireStructuredSessionHost(ctx, sessionId)
+        check()
         if (toolsDisabled) {
           throw new Error('Tool calls require a new app view.')
         }
         const { name, arguments: args, confirmed } = params
-        const mobile = ctx.clientKind === 'mobile'
         if (confirmed && mobile) {
           throw new Error('This tool requires confirmation on a computer.')
         }
@@ -206,10 +201,7 @@ export const STRUCTURED_AGENT_SESSION_MCP_APP_METHODS = [
             }),
           () => {
             action.check()
-            const host = requireStructuredSessionHost(ctx, sessionId)
-            if (host.deps.store.deletedChats.hasSession(sessionId)) {
-              notAnApp()
-            }
+            check()
           },
           mobile || params.acknowledgesDelivery === true,
           params.attemptId

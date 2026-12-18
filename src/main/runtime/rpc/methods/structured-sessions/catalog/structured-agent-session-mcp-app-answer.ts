@@ -1,9 +1,61 @@
 import { McpAppConfirmationRequired } from '../../../../../native-chat/mcp-apps/mcp-app-confirmation'
-import { McpAppToolOutcomeUnknown } from '../../../../../native-chat/mcp-apps/mcp-app-tool-outcome'
+import type { RpcContext } from '../../../core'
+import {
+  requireInstalledStructuredHost,
+  requireStructuredSessionHost
+} from '../creation/structured-agent-session-gate'
+import type { ChatCallRequest } from '../../../../../native-chat/mcp-apps/mcp-app-call-record'
+import {
+  McpAppToolOutcomeUnknown,
+  recoverMcpAppCalls
+} from '../../../../../native-chat/mcp-apps/mcp-app-tool-outcome'
 import type {
   AgentSessionMcpAppCallToolResult,
   AgentSessionMcpAppRequestResult
 } from '../../../../../../shared/rpc-contract/structured-agent-session/structured-agent-session-mcp-app-params'
+
+export async function receiptAccess(ctx: RpcContext, sessionId: string, inspecting: boolean) {
+  const mobile = ctx.clientKind === 'mobile'
+  if (mobile && !ctx.pairedDeviceId) {
+    throw new Error('A paired device is required.')
+  }
+  const installed = await requireInstalledStructuredHost(ctx, sessionId)
+  return {
+    mobile,
+    mobileDeviceId: mobile ? ctx.pairedDeviceId : undefined,
+    check() {
+      if (
+        installed !== requireStructuredSessionHost(ctx, sessionId) ||
+        installed.deps.store.deletedChats.hasSession(sessionId) ||
+        (installed.deps.store.readOnly && !inspecting)
+      ) {
+        throw new Error('The chat is no longer available for app calls.')
+      }
+    }
+  }
+}
+
+export async function reviewChatOutcomes(
+  ctx: RpcContext,
+  sessionId: string,
+  request: ChatCallRequest
+): Promise<AgentSessionMcpAppCallToolResult> {
+  if (ctx.clientKind === 'mobile') {
+    return { ok: false, message: 'Check chat-wide tool calls on a computer.' }
+  }
+  const host = await requireInstalledStructuredHost(ctx, sessionId)
+  const outcomes = await recoverMcpAppCalls(sessionId, request, () => {
+    if (
+      host !== requireStructuredSessionHost(ctx, sessionId) ||
+      !host.deps.store.getRecord(sessionId) ||
+      host.deps.store.deletedChats.hasSession(sessionId) ||
+      ('acknowledgeChatOutcome' in request && host.deps.store.readOnly)
+    ) {
+      throw new Error('The chat is no longer available for review.')
+    }
+  })
+  return { ok: true, value: { content: [] }, outcomes }
+}
 
 export async function answerMcpAppRequest<T>(
   run: () => Promise<T>

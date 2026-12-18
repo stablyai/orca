@@ -12,6 +12,7 @@ import {
 import { nativeChatScratchFolderName } from '../conversation-files/native-chat-scratch-folder'
 import { z } from 'zod'
 import { lazyZodSchema } from '../../../shared/schema/lazy-zod-schema'
+import { agentSessionAttachmentStoreRoot } from '../agent-session-attachments/agent-session-attachment-references'
 import { getAgentSessionAttachmentStore } from '../agent-session-attachments/agent-session-attachment-store-registry'
 
 const pendingCall = lazyZodSchema(() =>
@@ -19,14 +20,44 @@ const pendingCall = lazyZodSchema(() =>
     receipt: z.string().uuid(),
     tool: z.string().min(1).max(512),
     startedAt: z.number().int().nonnegative().optional(),
-    attemptId: z.string().uuid().optional()
+    attemptId: z.string().uuid().optional(),
+    mobileOwner: z
+      .string()
+      .regex(/^[a-f0-9]{64}$/)
+      .optional()
   })
 )
 export type PendingCall = z.infer<typeof pendingCall> & { legacy?: boolean }
-export type McpAppCallKey = { sessionId: string; view: string }
+export type McpAppCallKey = { sessionId: string; view: string; mobileDeviceId?: string }
 
 const unavailable = () => new Error('Cannot verify stored tool calls. Check the host storage.')
-const MAX_PENDING = 4096
+const MAX_PENDING_PER_CHAT = 4096
+const hostRoots = new WeakMap<object, string>()
+
+export function bindMcpAppOutcomeStore(host: object, stateDirectory: string) {
+  hostRoots.set(host, agentSessionAttachmentStoreRoot(stateDirectory))
+}
+
+// Hold the lineage lock from this disk check through the tombstone, including after restart.
+export async function canForgetMcpAppCalls(host: object, sessionIds: readonly string[]) {
+  const storeRoot = hostRoots.get(host) ?? getAgentSessionAttachmentStore()?.rootDir
+  if (!storeRoot) {
+    return true
+  }
+  const owners = new Set(sessionIds.map((id) => nativeChatScratchFolderName(id)))
+  const root = mcpAppOutcomeRoot(storeRoot)
+  try {
+    for (const name of await files(root)) {
+      const owner = mcpAppCallOwner(name)
+      if (owner && owners.has(owner) && (await files(join(root, name))).length > 0) {
+        return false
+      }
+    }
+    return true
+  } catch {
+    return false
+  }
+}
 
 async function files(directory: string): Promise<string[]> {
   try {
@@ -131,7 +162,11 @@ export async function recoverChatCalls(
   return { calls, unreadable, next: slots.length > page.length ? page.at(-1) : undefined }
 }
 
-export function mcpAppCallRecord({ sessionId, view }: McpAppCallKey) {
+export function mcpAppCallRecord({ sessionId, view, mobileDeviceId }: McpAppCallKey) {
+  const mobileOwner =
+    mobileDeviceId === undefined
+      ? undefined
+      : createHash('sha256').update(mobileDeviceId).digest('hex')
   // Non-upload directories are outside the attachment sweep. No call arguments or results on disk.
   const storeRoot = attachmentRoot()
   const root = mcpAppOutcomeRoot(storeRoot)
@@ -142,26 +177,26 @@ export function mcpAppCallRecord({ sessionId, view }: McpAppCallKey) {
 
   async function persist(call: PendingCall) {
     // A crash after unlink may leave an empty directory. Windows cannot rename over it.
-    // View-only receipts have no provable owner. Check them by exact key without charging other chats.
-    const entries = (await files(root)).filter((name) => mcpAppCallOwner(name) !== undefined)
+    const owner = nativeChatScratchFolderName(sessionId)
+    const entries = (await files(root)).filter((name) => mcpAppCallOwner(name) === owner)
     if (entries.includes(id)) {
       await rmdir(directory).catch(() => {
         throw unavailable()
       })
       entries.splice(entries.indexOf(id), 1)
     }
-    if (entries.length >= MAX_PENDING) {
+    if (entries.length >= MAX_PENDING_PER_CHAT) {
       let count = entries.length
       for (const name of entries) {
         if ((await files(join(root, name))).length === 0) {
           await rmdir(join(root, name)).catch(() => {})
           count--
-          if (count < MAX_PENDING) {
+          if (count < MAX_PENDING_PER_CHAT) {
             break
           }
         }
       }
-      if (count >= MAX_PENDING) {
+      if (count >= MAX_PENDING_PER_CHAT) {
         throw new Error('Too many unconfirmed tool calls. Check their results first.')
       }
     }
@@ -195,15 +230,20 @@ export function mcpAppCallRecord({ sessionId, view }: McpAppCallKey) {
 
   return {
     async read() {
-      return (await readAt(directory)) ?? readAt(legacyDirectory, true)
+      const call = (await readAt(directory)) ?? (await readAt(legacyDirectory, true))
+      if (call && mobileOwner && call.mobileOwner !== mobileOwner) {
+        throw new Error('Check the previous app call on the original device or a computer.')
+      }
+      return call
     },
     hold(call: PendingCall) {
-      return updateMcpAppCalls(() => persist(pendingCall.parse(call)))
+      return updateMcpAppCalls(() => persist(pendingCall.parse({ ...call, mobileOwner })))
     },
-    release(call: PendingCall) {
+    release(call: PendingCall, check?: () => void) {
       // A late acknowledgement can only remove its own file.
       const folder = call.legacy ? legacyDirectory : directory
       return updateMcpAppCalls(async () => {
+        check?.()
         await releaseAt(folder, call.receipt, root)
       })
     }

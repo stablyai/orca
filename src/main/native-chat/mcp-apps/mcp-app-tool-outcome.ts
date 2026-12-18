@@ -53,7 +53,11 @@ function unknown(call: PendingCall, cause?: unknown) {
   return new McpAppToolOutcomeUnknown(cause, call.receipt, call.tool, call.attemptId)
 }
 
-export async function acknowledgeMcpAppCall(key: McpAppCallKey, receipt: string) {
+export async function acknowledgeMcpAppCall(
+  key: McpAppCallKey,
+  receipt: string,
+  check?: () => void
+) {
   requireSettled(key)
   const record = mcpAppCallRecord(key)
   const call = await record.read()
@@ -61,7 +65,7 @@ export async function acknowledgeMcpAppCall(key: McpAppCallKey, receipt: string)
     if (call.receipt !== receipt) {
       throw unknown(call)
     }
-    await record.release(call)
+    await record.release(call, check)
   }
 }
 

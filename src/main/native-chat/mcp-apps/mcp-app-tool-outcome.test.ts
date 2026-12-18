@@ -16,7 +16,7 @@ import {
   reserveMcpAppAdmission,
   tryLockMcpAppChats
 } from './mcp-app-admission'
-import { mcpAppCallRecord } from './mcp-app-call-record'
+import { canForgetMcpAppCalls, mcpAppCallRecord } from './mcp-app-call-record'
 import { assert, expect, it, beforeEach } from 'vitest'
 import {
   McpAppToolOutcomeUnknown,
@@ -226,6 +226,31 @@ it('excludes deletion across the full chat lineage until provider settlement', a
     using _other = reserveMcpAppAdmission('other', 'unrelated')
   }
   await expect(send()).resolves.toEqual({ result: { content: [] } })
+})
+
+it('retains settled calls across restart until the originating phone or desktop verifies them', async () => {
+  const owner = { ...viewKey('transfer'), mobileDeviceId: 'first' }
+  const other = { ...owner, mobileDeviceId: 'second' }
+  const { receipt } = await runMcpAppCall(
+    owner,
+    'send',
+    async () => ({ check: () => {}, invoke: async () => ({ content: [] }) }),
+    () => {}
+  )
+  assert.isDefined(receipt)
+  install(getAgentSessionAttachmentStore()!.rootDir)
+  const canForget = async (ids: string[]) => {
+    using lock = tryLockMcpAppChats(ids)
+    assert.isNotNull(lock)
+    return await canForgetMcpAppCalls({}, ids)
+  }
+  expect(await canForget(['parent', 'chat'])).toBe(false)
+  expect(await canForget(['other'])).toBe(true)
+  await expect(checkMcpAppCall(other)).rejects.toThrow(/original device/)
+  await expect(acknowledgeMcpAppCall(other, receipt)).rejects.toThrow(/original device/)
+  await expect(checkMcpAppCall(viewKey('transfer'))).rejects.toMatchObject({ receipt })
+  await acknowledgeMcpAppCall(owner, receipt)
+  expect(await canForget(['parent', 'chat'])).toBe(true)
 })
 
 it('releases legacy successes but keeps unknown effects inspectable without replay', async () => {

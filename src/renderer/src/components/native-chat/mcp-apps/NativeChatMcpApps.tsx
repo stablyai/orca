@@ -105,6 +105,7 @@ function NativeChatMcpApp({
 
   useEffect(() => {
     if (
+      disabled ||
       (!expanded && !loaded) ||
       !near ||
       !isVisible ||
@@ -136,7 +137,7 @@ function NativeChatMcpApp({
     return () => {
       current = false
     }
-  }, [expanded, failed, isVisible, loadedRevision, loaded, near, row])
+  }, [disabled, expanded, failed, isVisible, loadedRevision, loaded, near, row])
 
   useEffect(() => {
     if (!disabled && isVisible && loaded?.snapshot.preview && loadedRevision === row.revision) {
@@ -160,8 +161,14 @@ function NativeChatMcpApp({
     return undefined
   }, [disabled, isVisible, loaded, loadedRevision, read, row])
 
+  const controls = (
+    <>
+      <McpAppContextControl row={row} revision={contextRevision} />
+      <McpAppRowOutcomeReview row={row} />
+    </>
+  )
   if (disabled) {
-    return <McpAppContextControl row={row} revision={contextRevision} />
+    return controls
   }
   return (
     <div ref={boxRef} className="mt-1">
@@ -172,10 +179,7 @@ function NativeChatMcpApp({
           })}
         </Button>
       ) : null}
-      <McpAppContextControl row={row} revision={contextRevision} />
-      {loaded?.snapshot.toolsDisabled && !loaded.snapshot.requiresHostUpgrade ? (
-        <McpAppRowOutcomeReview row={row} />
-      ) : null}
+      {controls}
       {failed ? (
         <p className="flex items-center gap-2 text-xs text-chat-foreground-faint">
           {failed === 'upgrade'

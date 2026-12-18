@@ -2,6 +2,7 @@
 // /clear lineage and writes its tombstone. From then on nothing opens, sends to, lists or adopts it;
 // its journal rows page out in the background. Workers it started, memory, items, connector threads
 // and the agent's own transcript stay.
+import { canForgetMcpAppCalls } from '../mcp-apps/mcp-app-call-record'
 import { tryLockMcpAppChats } from '../mcp-apps/mcp-app-admission'
 import { dropMcpAppModelContext } from '../mcp-apps/mcp-app-model-context'
 import type { AgentSessionRecord } from '../../../shared/agent-session/lifecycle/agent-session-record'
@@ -252,8 +253,14 @@ export async function deleteOrcaChat(
   if (ownsOpenDispatch(host, chat.records)) {
     return { outcome: 'refused', reason: 'workers' }
   }
-  using lock = tryLockMcpAppChats(chat.records.map((record) => record.sessionId))
-  if (!lock) {
+  const lineage = chat.records.map((record) => record.sessionId)
+  using lock = tryLockMcpAppChats(lineage)
+  if (
+    !lock ||
+    !(await canForgetMcpAppCalls(host, lineage)) ||
+    host !== getStructuredAgentSessionHost() ||
+    host.deps.store.readOnly
+  ) {
     return { outcome: 'refused', reason: 'unavailable' }
   }
   let committed: Commit = 'reopened'
