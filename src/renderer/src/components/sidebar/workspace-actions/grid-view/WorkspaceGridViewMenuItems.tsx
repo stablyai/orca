@@ -12,9 +12,11 @@ import {
   resolveGridViewRowMembership,
   WORKSPACE_GRID_VIEW_MAX_MEMBERS
 } from '@/lib/workspace/grid-view/workspace-grid-view-membership'
-import { useAppStore } from '@/store'
 import { useAppStoreFields } from '@/store/use-app-store-keys'
-import { isKnownGridViewWorkspace } from '@/store/slices/workspace-grid-view/workspace-grid-view'
+import {
+  GRID_VIEW_CATALOG_FIELDS,
+  isKnownGridViewWorkspace
+} from '@/store/slices/workspace-grid-view/workspace-grid-view'
 import type { ExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
 
 export function WorkspaceGridViewMenuItems({
@@ -39,7 +41,8 @@ export function WorkspaceGridViewMenuItems({
       )
   )
   // Another host's copy reuses its member's cell, so a full grid view does not block it.
-  const isFull = useAppStore(
+  const isFull = useAppStoreFields(
+    [...GRID_VIEW_CATALOG_FIELDS, 'workspaceGridViewMemberIds'],
     (state) =>
       membership === 'none' &&
       isWorkspaceGridViewFull(state.workspaceGridViewMemberIds, (memberId) =>

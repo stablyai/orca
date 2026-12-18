@@ -21,7 +21,12 @@ vi.mock('@/store/use-app-store-keys', () => ({
   useAppStoreKey: (
     key: keyof typeof store.state,
     selector: (value: unknown) => unknown = (value) => value
-  ) => selector(store.state[key])
+  ) => selector(store.state[key]),
+  useAppStoreFields: (_keys: readonly string[], selector: (state: typeof store.state) => unknown) =>
+    selector(store.state)
+}))
+vi.mock('@/store/slices/worktrees/listing/detected-worktree-meta', () => ({
+  findKnownWorktreeById: () => store.state.getKnownWorktreeById()
 }))
 vi.mock('@/lib/workspace/grid-view/workspace-grid-view-actions', () => ({
   focusWorkspaceGridViewMember: vi.fn(),

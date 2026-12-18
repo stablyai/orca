@@ -1,7 +1,6 @@
 import { X } from 'lucide-react'
 import { parseWorkspaceKey } from '../../../../shared/workspace/identity/workspace-scope'
-import { useAppStore } from '../../store'
-import { useAppStoreKey } from '@/store/use-app-store-keys'
+import { useAppStoreFields, useAppStoreKey } from '@/store/use-app-store-keys'
 import type { AppState } from '../../store/types'
 import { getTabRootStateClasses } from '../tab-bar/strip/drop-indicator'
 import { Button } from '../ui/button'
@@ -12,6 +11,11 @@ import { cn } from '@/lib/class-names'
 import { removeWorkspaceFromGridViewKeepingFocus } from '@/lib/workspace/grid-view/workspace-grid-view-actions'
 import { resolveWorktreeDisplayName } from '@/lib/workspace/display/worktree-default-display-name'
 import { selectFolderWorkspaces } from '@/store/workspaces/catalog/workspace-record-fields'
+import { findKnownWorktreeById } from '@/store/slices/worktrees/listing/detected-worktree-meta'
+import {
+  GRID_VIEW_CATALOG_FIELDS,
+  type GridViewCatalogState
+} from '@/store/slices/workspace-grid-view/workspace-grid-view'
 import { WORKSPACE_GRID_VIEW_CELL_ACTION_ATTR } from './workspace-grid-view-cell-frame'
 
 // Why the tab-strip look: the focused cell reads like the focused tab, with the same tint and bar.
@@ -19,7 +23,7 @@ const FOCUSED_CELL_INDICATOR_CLASSES =
   'pointer-events-none absolute inset-x-0 top-0 h-[2px] bg-foreground'
 
 function selectWorkspaceGridViewCellTitle(
-  state: AppState,
+  state: GridViewCatalogState,
   workspaceId: string,
   workspacePath: string
 ): string {
@@ -28,15 +32,18 @@ function selectWorkspaceGridViewCellTitle(
     const folder = selectFolderWorkspaces(state).find((row) => row.id === scope.folderWorkspaceId)
     return folder?.name.trim() || basename(workspacePath)
   }
-  const worktree = state.getKnownWorktreeById(workspaceId)
+  const worktree = findKnownWorktreeById(state, workspaceId)
   return (worktree ? resolveWorktreeDisplayName(worktree) : '') || basename(workspacePath)
 }
 
-function selectWorkspaceGridViewCellRepoName(state: AppState, workspaceId: string): string | null {
+function selectWorkspaceGridViewCellRepoName(
+  state: Omit<GridViewCatalogState, 'repos'> & Pick<AppState, 'repos'>,
+  workspaceId: string
+): string | null {
   if (parseWorkspaceKey(workspaceId)?.type === 'folder') {
     return null
   }
-  const repoId = state.getKnownWorktreeById(workspaceId)?.repoId
+  const repoId = findKnownWorktreeById(state, workspaceId)?.repoId
   return state.repos.find((repo) => repo.id === repoId)?.displayName ?? null
 }
 
@@ -46,10 +53,12 @@ export function useWorkspaceGridViewCellName(
   workspacePath: string
 ): { title: string; repoName: string | null; spokenName: string } {
   const t = useTranslate()
-  const title = useAppStore((state) =>
+  const title = useAppStoreFields(GRID_VIEW_CATALOG_FIELDS, (state) =>
     selectWorkspaceGridViewCellTitle(state, workspaceId, workspacePath)
   )
-  const repoName = useAppStore((state) => selectWorkspaceGridViewCellRepoName(state, workspaceId))
+  const repoName = useAppStoreFields(GRID_VIEW_CATALOG_FIELDS, (state) =>
+    selectWorkspaceGridViewCellRepoName(state, workspaceId)
+  )
   // Why the project: two projects' `main` branches would otherwise announce the same name.
   const spokenName = repoName
     ? t(

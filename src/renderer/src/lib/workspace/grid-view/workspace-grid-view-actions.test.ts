@@ -16,6 +16,9 @@ const mocks = vi.hoisted(() => ({
   knownWorktreeIds: new Set<string>()
 }))
 
+vi.mock('@/store/slices/workspace-grid-view/workspace-grid-view', () => ({
+  isKnownGridViewWorkspace: (_state: unknown, id: string) => mocks.knownWorktreeIds.has(id)
+}))
 vi.mock('../activation/worktree-activation', () => ({
   activateAndRevealWorkspace: mocks.activate,
   activateAndRevealWorkspaceWithOutcome: mocks.activate

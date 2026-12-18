@@ -7,6 +7,7 @@ import {
 } from '@/lib/workspace/grid-view/workspace-grid-view-membership'
 import type { AppState } from '../../types'
 import { selectFolderWorkspaces } from '@/store/workspaces/catalog/workspace-record-fields'
+import { findKnownWorktreeById } from '../worktrees/listing/detected-worktree-meta'
 import {
   loadWorkspaceGridViewMemberIds,
   saveWorkspaceGridViewMemberIds
@@ -24,16 +25,28 @@ export type WorkspaceGridViewSlice = {
   rememberWorkspaceGridViewHost: (workspaceId: string, executionHostId: ExecutionHostId) => void
 }
 
+/** The catalog fields a grid view member is resolved from, for key-scoped subscriptions. */
+export const GRID_VIEW_CATALOG_FIELDS = [
+  'worktreesByRepo',
+  'folderWorkspaces',
+  'repos',
+  'projectGroups',
+  'detectedWorktreesByRepo',
+  'floatingWorkspacePath'
+] as const
+
+export type GridViewCatalogState = Parameters<typeof findKnownWorktreeById>[0]
+
 /** Whether a stored member still names a worktree or folder workspace this window knows. */
 export function isKnownGridViewWorkspace(
-  state: Pick<AppState, 'folderWorkspaces' | 'getKnownWorktreeById'>,
+  state: GridViewCatalogState,
   workspaceId: string
 ): boolean {
   const scope = parseWorkspaceKey(workspaceId)
   if (scope?.type === 'folder') {
     return selectFolderWorkspaces(state).some((row) => row.id === scope.folderWorkspaceId)
   }
-  return state.getKnownWorktreeById(workspaceId) !== undefined
+  return findKnownWorktreeById(state, workspaceId) !== undefined
 }
 
 export const createWorkspaceGridViewSlice: StateCreator<

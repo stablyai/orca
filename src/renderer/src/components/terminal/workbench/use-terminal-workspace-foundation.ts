@@ -3,7 +3,7 @@ import { MountedTerminalWorktrees } from '../workspace-mounting/split-group-moun
 import { parseWorkspaceKey } from '../../../../../shared/workspace/identity/workspace-scope'
 import type { TerminalTab } from '../../../../../shared/workspace-layout/terminal-tab-types'
 import { useAppStore } from '../../../store/index'
-import { useAppStoreKey } from '@/store/use-app-store-keys'
+import { useAppStoreFields, useAppStoreKey } from '@/store/use-app-store-keys'
 import { useWorktreeMap } from '../../../store/slices/worktrees/listing/use-worktree-catalog'
 import { getResolvedExecutionHostIdForWorktree } from '@/lib/workspace/ownership/resolved-worktree-execution-host'
 import { resolveVisibleWorkspaceIds } from '@/lib/workspace/grid-view/workspace-grid-view-membership'
@@ -89,7 +89,10 @@ export function useTerminalWorkspaceFoundation() {
   // Empty while only listed workspaces are shown, so ordinary switches keep the projection.
   const unlistedSurfacesKey = useAppStore(selectUnlistedSurfacesKey)
   // Grid view folder members keep their own host instead of falling back to another's path.
-  const gridViewFolderHostsKey = useAppStore(selectGridViewFolderHostsKey)
+  const gridViewFolderHostsKey = useAppStoreFields(
+    ['activeWorktreeId', 'workspaceGridViewMemberIds', 'workspaceGridViewHostIdById'],
+    selectGridViewFolderHostsKey
+  )
   const workspaceSurfaces = useMemo(() => {
     const surfaces = projectWorkspaceSurfaces({
       worktreesById,
