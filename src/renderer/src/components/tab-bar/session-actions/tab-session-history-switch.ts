@@ -29,7 +29,11 @@ import {
 } from '../../../../../shared/agent-session/view/structured-agent-cli-conversation-adoption'
 import { agentForksConversations } from '../../../../../shared/agent-launch/startup/agent-resume-argv'
 import type { TerminalTab } from '../../../../../shared/workspace-layout/terminal-tab-types'
-import type { AgentType } from '../../../../../shared/agent-status/contracts/agent-status-types'
+import {
+  hasActiveOrchestrationDispatch,
+  type AgentType
+} from '../../../../../shared/agent-status/contracts/agent-status-types'
+import { canonicalOrchestrationForRow } from '@/runtime/agent-orchestration/visible-agent-orchestration'
 import { resolveAiVaultSessionSurfaceSwitchTargets } from '../../right-sidebar/ai-vault/session-actions/ai-vault-session-surface-switch'
 import { resolveAiVaultHistoryRowResume } from '../../right-sidebar/ai-vault/session-actions/ai-vault-session-resume-in-chat-workspace'
 import { resolveAiVaultTargetWorkspacePath } from '../../right-sidebar/ai-vault/session-actions/ai-vault-session-launch-target'
@@ -90,6 +94,12 @@ export function resolvePaneResumeInNewChatOffer(
 ): PaneResumeInNewChatOffer {
   const conversation = resolvePaneLastAgentConversation(state, pane, adoptsCliConversations)
   if (!conversation) {
+    return null
+  }
+  const orchestration =
+    canonicalOrchestrationForRow(state, conversation.paneKey) ??
+    state.agentStatusByPaneKey.get(conversation.paneKey)?.orchestration
+  if (hasActiveOrchestrationDispatch(orchestration)) {
     return null
   }
   const hostScope = resolveAiVaultHostScopeDefaults(

@@ -9,6 +9,7 @@ import {
   type CliConversationRowAgent
 } from '../../../../../src/shared/agent-session/view/structured-agent-cli-conversation-adoption'
 import { SESSION_TABS_CONTINUE_TERMINAL_IN_CHAT_RUNTIME_CAPABILITY } from '../../../../../src/shared/remote-runtime/protocol/session-tabs-runtime-capabilities'
+import { hasActiveOrchestrationDispatch } from '../../../../../src/shared/agent-status/contracts/agent-status-types'
 
 type TerminalTab = Extract<MobileSessionTab, { type: 'terminal' }>
 
@@ -45,7 +46,8 @@ export function resolveMobileTerminalChatContinuation(args: {
     !adoptsCliConversations(agent) ||
     !hostSupportsCliConversationResume(agent, hostCapabilities) ||
     !providerSessionId ||
-    !status?.paneKey
+    !status?.paneKey ||
+    hasActiveOrchestrationDispatch(status.orchestration)
   ) {
     return null
   }

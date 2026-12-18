@@ -94,14 +94,31 @@ export abstract class OrcaRuntimeWithStructuredSessionCliWriterHost extends Orca
     providerSessionId: string,
     closingPaneKeys?: readonly string[]
   ): Promise<void> {
+    let identityContext: ReturnType<typeof this.createTerminalIdentityReadContext> | undefined
+    const getIdentityContext = () => (identityContext ??= this.createTerminalIdentityReadContext())
     await assertCliConversationWritersExited(
       {
         rows: () => this.getAgentProviderSessionRows(),
         observation: (row) => this.readHookCliWriterObservationFn?.(row) ?? null,
         ptyResolver: () => {
           // One identity read for every key, rather than a scan of all terminals per key.
-          const context = this.createTerminalIdentityReadContext()
+          const context = getIdentityContext()
           return (paneKey) => this.getPtyRecordForPaneKey(paneKey, context)?.ptyId ?? null
+        },
+        activeDispatchResolver: () => {
+          const db = this.getOrchestrationDbIfAvailable()
+          if (!db) {
+            return () => false
+          }
+          const context = getIdentityContext()
+          return (paneKey) => {
+            const pty = this.getPtyRecordForPaneKey(paneKey, context)
+            const handles = pty ? this.getExistingTerminalHandlesForPtyId(pty.ptyId) : []
+            return (
+              handles.some((handle) => Boolean(db.getActiveDispatchForTerminal(handle, paneKey))) ||
+              Boolean(db.getActiveDispatchForPane(paneKey))
+            )
+          }
         }
       },
       agent,

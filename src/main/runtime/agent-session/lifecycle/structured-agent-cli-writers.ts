@@ -14,6 +14,8 @@ export type CliWriterHost = {
   /** Resolves the host PTY a pane key names now, so a row under an older key still matches its
    *  pane. One resolver serves one synchronous read, sharing its look at the terminals. */
   ptyResolver?: () => (paneKey: string) => string | null
+  /** Whether a pane holds an open orchestration Dispatch (blocks closing/adopting a live worker). */
+  activeDispatchResolver?: () => (paneKey: string) => boolean
 }
 
 /** Only a live holder in the execution host's status store blocks continuation. `closingPaneKeys`
@@ -25,6 +27,16 @@ export async function assertCliConversationWritersExited(
   closingPaneKeys: readonly string[] = []
 ): Promise<void> {
   const closing = new Set(closingPaneKeys)
+  const hasActiveDispatch = host.activeDispatchResolver?.()
+  if (hasActiveDispatch) {
+    for (const paneKey of closing) {
+      if (hasActiveDispatch(paneKey)) {
+        throw agentSessionRefusalError('agent_session_operation_invalid', {
+          reason: 'workerTaskOpen'
+        })
+      }
+    }
+  }
   // Only a closing pane needs resolving: with none, no row can be left out.
   const ptyOf = closing.size > 0 ? host.ptyResolver?.() : undefined
   const closingPtyIds = new Set<string>()
@@ -41,6 +53,11 @@ export async function assertCliConversationWritersExited(
   const candidates = host.rows().flatMap((row) => {
     if (row.structuredHost || !namesCliConversation(row, agent, providerSessionId)) {
       return []
+    }
+    if (hasActiveDispatch?.(row.paneKey)) {
+      throw agentSessionRefusalError('agent_session_operation_invalid', {
+        reason: 'workerTaskOpen'
+      })
     }
     const observation = host.observation(row)
     // No recorded process admits. A tmux or shared server outlives the pane it started in, so
