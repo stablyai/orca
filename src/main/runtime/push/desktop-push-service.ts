@@ -134,7 +134,7 @@ export class DesktopPushService {
       client: this.client,
       registration: device?.pushRegistration,
       isMobile: device?.scope === 'mobile',
-      active: !this.stopped && this.mode.current() !== 'disabled'
+      active: () => !this.stopped && this.mode.current() !== 'disabled'
     })
   }
 

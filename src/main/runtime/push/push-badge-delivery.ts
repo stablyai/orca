@@ -39,7 +39,9 @@ export async function deliverBadgeBatches(args: {
         agentState: null,
         title: 'Orca',
         body: ''
-      }
+      },
+      // Also stops an attempt that starts after a session wait or 401 re-auth.
+      stillAllowed: () => !args.cancelled?.()
     })
     const cancelled = args.cancelled?.() === true
     if (!result.ok) {

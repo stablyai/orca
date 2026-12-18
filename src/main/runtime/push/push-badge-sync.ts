@@ -72,6 +72,8 @@ export class PushBadgeSync {
   start(): void {
     this.stopped = false
     this.generation++
+    // A count that finished after stop() may have seeded panes nobody watched while stopped.
+    this.waitingPanes.reset()
     this.refreshLiveTargetHorizon(Date.now())
     this.unsubscribe ??= subscribeNeedsYouBadgeChanges(this.runtime, {
       isActive: () => this.isActive(Date.now()),

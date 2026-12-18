@@ -53,7 +53,8 @@ sends to paired phones. The change applies to the next push; no restart is neede
   with no project names, paths, agent output or navigation identifiers.
 - **Off**: no alert, badge or test sends and no new push registration from this
   computer. Switching to Off sends one last badge update that zeroes this
-  computer's share of the phone's icon badge. Existing registration deletion and
+  computer's share of the phone's icon badge; it is not retried if it fails or Orca
+  quits first. Existing registration deletion and
   queued cleanup still run. This does not itself erase historical gateway/provider
   records or disable live in-app events.
 
