@@ -177,7 +177,9 @@ fn query_dir_identity(handle: *mut c_void) -> Option<WinDirIdentity> {
 
 /// Volume serial and file index: a replacement changes them even when size and times match.
 pub(crate) fn file_identity(path: &Path) -> Option<(u64, u64)> {
-    let handle = HandleGuard(open_dir_handle(path, 0, false).ok()?);
+    // Canonical paths carry the long-path prefix.
+    let native = std::fs::canonicalize(path).ok()?;
+    let handle = HandleGuard(open_dir_handle(&native, 0, false).ok()?);
     let id = query_dir_identity(handle.0)?;
     let index = (u64::from(id.index_high) << 32) | u64::from(id.index_low);
     Some((id.volume_serial.into(), index))

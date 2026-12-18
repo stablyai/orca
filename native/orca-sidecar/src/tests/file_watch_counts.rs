@@ -64,7 +64,12 @@ fn waits_stay_flat_as_sibling_and_watched_file_writes_grow_tenfold() {
         }
         drop(appender);
         assert_eq!(rx.recv_timeout(Duration::from_secs(5)), Ok(Report::Update));
-        while rx.recv_timeout(Duration::from_secs(2)).is_ok() {}
+        loop {
+            match rx.recv_timeout(Duration::from_secs(2)) {
+                Ok(report) => assert_eq!(report, Report::Update),
+                Err(err) => break assert_eq!(err, mpsc::RecvTimeoutError::Timeout),
+            }
+        }
         let (waits, settles) = (counts().0 - waits, counts().1 - settles);
         assert!(
             settles >= 1 && waits <= 4 * settles,

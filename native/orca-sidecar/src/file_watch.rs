@@ -260,8 +260,8 @@ fn run_watch(
                 // Removal first seen here: give a delete-then-create save its full delay.
                 Ok(None) if !removed => removed = true,
                 Ok(None) => return report(Report::Deleted),
-                // The watch is still in place, so a passing lookup error gets a few more tries.
-                Err(_) if !lost && retries < ARM_ATTEMPTS => retries += 1,
+                // A passing lookup or re-arm error gets a few more tries.
+                Err(_) if retries < ARM_ATTEMPTS => retries += 1,
                 Err(err) => return report(Report::Failed(format!("File watch failed: {err}"))),
             }
             rest = REMOVED_SETTLE;
