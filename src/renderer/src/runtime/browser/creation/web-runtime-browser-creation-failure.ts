@@ -1,4 +1,3 @@
-import { useAppStore } from '../../../store/index'
 import { hasRuntimeRpcErrorCode } from '../../../../../shared/remote-runtime/rpc/runtime-rpc-error-code'
 import {
   browserCreateFailureCode,
@@ -6,11 +5,7 @@ import {
 } from './web-runtime-browser-create-failure-code'
 import { recordRendererCrashBreadcrumb } from '@/diagnostics/crash-reporting/crash-breadcrumb-recorder'
 import { clearWebSessionFocusIntentIfMatches } from '../../web-session-tabs-sync/navigation/web-session-focus-intent'
-import {
-  claimWebSessionBrowserPlacementGroupCleanup,
-  forgetWebSessionBrowserPlacement,
-  releaseWebSessionBrowserPlacementGroup
-} from '../placement/web-session-browser-placement'
+import { forgetWebSessionBrowserPlacement } from '../placement/web-session-browser-placement'
 import {
   discardStagedWebRuntimeBrowserTab,
   StagedWebRuntimeBrowserTabCancelledError
@@ -27,7 +22,6 @@ function isDefinitiveBrowserCreateFailure(error: unknown): boolean {
 type WebRuntimeBrowserCreationFailure = {
   cleanupPageId: string | null
   createOutcomeUnknown: boolean
-  ownsClientGroupCleanup: boolean
   recoveryError: unknown
 }
 
@@ -48,23 +42,12 @@ export function prepareWebRuntimeBrowserCreationFailure(
       ? context.provisionalPageId
       : null)
   const createOutcomeUnknown = !cleanupPageId && !createFailureDefinitive
-  const ownsClientGroupCleanup = args.clientTargetGroupId
-    ? releaseWebSessionBrowserPlacementGroup({
-        environmentId,
-        worktreeId: args.worktreeId,
-        remotePageId: guardedPageId,
-        groupId: args.clientTargetGroupId,
-        callerCreatedGroup: args.clientTargetGroupCreated === true
-      })
-    : false
-  if (!args.clientTargetGroupId) {
-    forgetWebSessionBrowserPlacement({
-      environmentId,
-      worktreeId: args.worktreeId,
-      remotePageId: guardedPageId
-    })
-  }
-  return { cleanupPageId, createOutcomeUnknown, ownsClientGroupCleanup, recoveryError: null }
+  forgetWebSessionBrowserPlacement({
+    environmentId,
+    worktreeId: args.worktreeId,
+    remotePageId: guardedPageId
+  })
+  return { cleanupPageId, createOutcomeUnknown, recoveryError: null }
 }
 
 export function finishWebRuntimeBrowserCreationFailure(
@@ -75,16 +58,6 @@ export function finishWebRuntimeBrowserCreationFailure(
   const { args, intentOwner, guardedPageId } = context
   if (context.shouldFocusOnCreate) {
     clearWebSessionFocusIntentIfMatches(intentOwner, args.worktreeId, guardedPageId)
-  }
-  if (
-    args.clientTargetGroupId &&
-    claimWebSessionBrowserPlacementGroupCleanup({
-      worktreeId: args.worktreeId,
-      groupId: args.clientTargetGroupId,
-      ownsGroupCleanup: failure.ownsClientGroupCleanup
-    })
-  ) {
-    useAppStore.getState().closeEmptyGroup(args.worktreeId, args.clientTargetGroupId)
   }
   const cancelled = error instanceof StagedWebRuntimeBrowserTabCancelledError
   // Why: without stage and code a failed link open left only a generic toast (P0 "Unable to open URL").

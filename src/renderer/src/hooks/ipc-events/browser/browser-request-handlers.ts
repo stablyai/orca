@@ -150,12 +150,24 @@ export function createRequestedBrowserTab(
       title: data.url,
       browserPageId: naming.browserPageId,
       ...(naming.namedByPage ? { namedByPage: true } : {}),
-      ...(data.split && !browserPaneGroupId
-        ? { split: browserTabSplitTarget(store, worktreeId, data.split, data.splitFromTabId) }
-        : {
-            targetGroupId:
-              browserPaneGroupId ?? (data.activate ? undefined : activeBrowserUnifiedTab?.groupId)
-          }),
+      ...(data.groupSplit
+        ? {
+            split: {
+              sourceGroupId: data.groupSplit.besideGroupId,
+              ...(data.groupSplit.besideLastGroupId
+                ? { besideLastGroupId: data.groupSplit.besideLastGroupId }
+                : {}),
+              splitDirection: data.groupSplit.direction,
+              activate: false,
+              ...(data.targetGroupId ? { groupId: data.targetGroupId } : {})
+            }
+          }
+        : data.split && !browserPaneGroupId
+          ? { split: browserTabSplitTarget(store, worktreeId, data.split, data.splitFromTabId) }
+          : {
+              targetGroupId:
+                browserPaneGroupId ?? (data.activate ? undefined : activeBrowserUnifiedTab?.groupId)
+            }),
       // A split open asked to see the page beside the caller: show it there, keeping focus.
       ...(browserPaneGroupId ? { showInGroup: true } : {}),
       ...(data.afterTabId ? { afterTabId: data.afterTabId } : {}),

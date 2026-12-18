@@ -6,6 +6,7 @@ import { retireFailedBrowserClientPagePublication } from './browser-client-page-
 import '../../../browser/network/execution-routes/browser-network-execution-route'
 import { browserNetworkExecutionHostKey } from '../../../../shared/browser/client-hosting/browser-network-execution-host'
 import type { RuntimeNavigationTarget } from '../../../../shared/remote-runtime/session-graph/runtime-navigation'
+import type { NewGroupSplit } from '../../../../shared/workspace-layout/workspace-layout-command-types'
 import type { BrowserHostLease } from '../../browser-host/leases/browser-host-lease-records'
 import {
   publishCreatedBrowserSessionTab,
@@ -50,6 +51,7 @@ export type BrowserClientPageCreateParams = {
   activate?: boolean
   navigation?: RuntimeNavigationTarget
   targetGroupId?: string
+  groupSplit?: NewGroupSplit
   /** Layout owner: the server tab the new tab follows in its group. */
   afterTabId?: string
   placement: { kind: 'client'; browserHostClientId: string }

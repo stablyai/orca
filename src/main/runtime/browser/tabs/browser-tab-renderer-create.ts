@@ -7,6 +7,7 @@ import { browserSessionRegistry } from '../../../browser/sessions/profiles/brows
 import type { ExecutionHostId } from '../../../../shared/execution-host/execution-host'
 import type { BrowserTabSplitDirection } from '../../../../shared/browser/workspaces/browser-tab-split-direction'
 import type { BrowserTabCreateRequest } from '../../../../shared/browser/workspaces/browser-tab-create-request'
+import type { NewGroupSplit } from '../../../../shared/workspace-layout/workspace-layout-command-types'
 import {
   resolveReadyBrowserTargetWindow,
   type BrowserTargetWindowHost
@@ -19,6 +20,8 @@ const TAB_CREATE_TIMEOUT_MS = 10_000
 type BrowserTabCreatePlace = {
   browserTabId?: string
   afterTabId?: string
+  targetGroupId?: string
+  groupSplit?: NewGroupSplit
   hostId?: ExecutionHostId
   ownerPageId?: string
 }
@@ -73,7 +76,13 @@ export async function createBrowserTabInRenderer(
     ...(clientHostedSourcePageId ? { clientHostedSourcePageId } : {}),
     ...(split ? { split: split.direction, splitFromTabId: split.fromTabId } : {}),
     ...(place?.browserTabId ? { browserTabId: place.browserTabId } : {}),
-    ...(place?.afterTabId ? { afterTabId: place.afterTabId } : {})
+    ...(place?.afterTabId ? { afterTabId: place.afterTabId } : {}),
+    ...(place?.groupSplit
+      ? {
+          ...(place.targetGroupId ? { targetGroupId: place.targetGroupId } : {}),
+          groupSplit: place.groupSplit
+        }
+      : {})
   }
   const reply = await desktop.requestRenderer<{
     requestId: string

@@ -66,7 +66,8 @@ function windowlessServer(windowless = true) {
     }
   }
   const savedTabIds = () => (session.browserTabsByWorktree?.[WT] ?? []).map((tab) => tab.id)
-  return { serveBrowserTabs, hold, savedTabIds, closedPages }
+  const readSession = () => session
+  return { serveBrowserTabs, hold, savedTabIds, readSession, closedPages }
 }
 
 /** A page start the test settles by hand. */
@@ -202,5 +203,68 @@ describe('closing a served tab', () => {
     await server.serveBrowserTabs.closesSettled()
     expect(server.savedTabIds()).toEqual(['page-1'])
     expect(server.serveBrowserTabs.savedWorktreeOf('page-2')).toBe(WT)
+  })
+})
+
+describe('a served page opening into a new split group', () => {
+  it('creates the split group and tab atomically, collapses on start failure, and refuses a missing target', async () => {
+    const server = windowlessServer()
+    await server.serveBrowserTabs.openThenStart({ ...PAGE, pageId: 'base-page' }, async () => ({
+      browserPageId: 'base-page'
+    }))
+    const baseGroupId = server.readSession().tabGroups?.[WT]?.[0]?.id
+    expect(baseGroupId).toEqual(expect.any(String))
+
+    const splitPage = {
+      ...PAGE,
+      pageId: 'split-page',
+      groupId: 'split-group',
+      split: { besideGroupId: baseGroupId!, direction: 'right' as const }
+    }
+    await server.serveBrowserTabs.openThenStart(splitPage, async () => ({
+      browserPageId: 'split-page'
+    }))
+    expect(server.readSession().tabGroups?.[WT]?.map((g) => g.id)).toEqual([
+      baseGroupId,
+      'split-group'
+    ])
+    expect(
+      server.readSession().tabGroups?.[WT]?.find((g) => g.id === 'split-group')?.tabOrder
+    ).toEqual(['split-page'])
+
+    const failingSplit = {
+      ...PAGE,
+      pageId: 'failing-page',
+      groupId: 'failing-group',
+      split: { besideGroupId: baseGroupId!, direction: 'right' as const }
+    }
+    await expect(
+      server.serveBrowserTabs.openThenStart(failingSplit, async () => {
+        throw new Error('start failed')
+      })
+    ).rejects.toThrow('start failed')
+    await server.serveBrowserTabs.closesSettled()
+    expect(server.readSession().tabGroups?.[WT]?.map((g) => g.id)).toEqual([
+      baseGroupId,
+      'split-group'
+    ])
+
+    const start = vi.fn(async () => ({ browserPageId: 'missing-target-page' }))
+    await expect(
+      server.serveBrowserTabs.openThenStart(
+        {
+          ...PAGE,
+          pageId: 'missing-target-page',
+          groupId: 'orphan-group',
+          split: { besideGroupId: 'missing-group', direction: 'right' }
+        },
+        start
+      )
+    ).rejects.toMatchObject({ code: 'invalid_argument' })
+    expect(start).not.toHaveBeenCalled()
+    expect(server.readSession().tabGroups?.[WT]?.map((g) => g.id)).toEqual([
+      baseGroupId,
+      'split-group'
+    ])
   })
 })

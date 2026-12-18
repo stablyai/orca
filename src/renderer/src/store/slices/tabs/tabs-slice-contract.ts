@@ -17,9 +17,12 @@ export type TabSplitDirection = 'left' | 'right' | 'up' | 'down'
 /** A new group beside `sourceGroupId`, created in the same update as the tab that fills it. */
 export type TabSplitTarget = {
   sourceGroupId: string
+  besideLastGroupId?: string
   splitDirection: TabSplitDirection
   /** false leaves the worktree's active group where it was. */
   activate?: boolean
+  /** Caller-chosen id for the new split group; minted when absent. */
+  groupId?: string
 }
 
 export type TabDragActivationSnapshot = {

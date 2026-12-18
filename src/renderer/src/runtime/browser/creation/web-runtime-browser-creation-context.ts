@@ -16,10 +16,10 @@ import {
 } from '../../web-session-tabs-sync/navigation/web-session-focus-intent'
 import {
   forgetWebSessionBrowserPlacement,
-  markWebSessionBrowserPlacementGroupMaterialized,
   moveWebSessionBrowserPlacement,
   recordWebSessionBrowserPlacement
 } from '../placement/web-session-browser-placement'
+import type { TabSplitTarget } from '../../../store/slices/tabs/tabs-slice-contract'
 import {
   rehomeStagedWebRuntimeBrowserTab,
   restageWebRuntimeBrowserTabHostingIntent,
@@ -61,7 +61,8 @@ export type CreateWebRuntimeSessionBrowserTabArgs = {
   clientTargetGroupId?: string
   /** Client-only unified tab id the staged row follows; never sent to the host. */
   clientAfterTabId?: string
-  clientTargetGroupCreated?: boolean
+  /** Creates a new split group atomically with the staged placeholder and host tab. */
+  split?: TabSplitTarget
   focusOnCreate?: boolean
   /** Wait until a renderer-backed host can publish the new page in its session snapshot. */
   waitForRegistration?: boolean
@@ -92,6 +93,8 @@ export type WebRuntimeBrowserCreationContext = {
   createdPageId: string | null
   createAttempted: boolean
   staged: StagedWebRuntimeBrowserTab | null
+  /** Split group created when staging a split placeholder; kept if staging is later rehomed. */
+  stagedGroupId?: string
   /** Ends the placeholder's drawn hold; runs once the create settled, whatever its outcome. */
   releaseDrawn?: () => void
   expectedCurrentLocalTabId?: string | null
@@ -150,15 +153,6 @@ export function resolveWebRuntimeBrowserClientTargetGroupId(
 export function stageWebRuntimeBrowserCreation(context: WebRuntimeBrowserCreationContext): void {
   const { args, environmentId, intentOwner, provisionalPageId, shouldFocusOnCreate } = context
   assertRuntimeManagedBrowserCreationAvailable(useAppStore.getState(), environmentId)
-  if (args.clientTargetGroupId) {
-    recordWebSessionBrowserPlacement({
-      environmentId,
-      worktreeId: args.worktreeId,
-      remotePageId: provisionalPageId,
-      groupId: args.clientTargetGroupId,
-      callerCreatedGroup: args.clientTargetGroupCreated
-    })
-  }
   if (context.shouldSelectWorktree) {
     selectWebRuntimeSessionBrowserWorktree(args.worktreeId, environmentId)
   }
@@ -172,7 +166,11 @@ export function stageWebRuntimeBrowserCreation(context: WebRuntimeBrowserCreatio
     ...(args.url !== undefined ? { url: args.url } : {}),
     ...(args.stagedTitle !== undefined ? { title: args.stagedTitle } : {}),
     ...(args.profileId !== undefined ? { profileId: args.profileId } : {}),
-    ...(stagedTargetGroupId ? { targetGroupId: stagedTargetGroupId } : {}),
+    ...(args.split
+      ? { split: args.split }
+      : stagedTargetGroupId
+        ? { targetGroupId: stagedTargetGroupId }
+        : {}),
     ...(args.clientAfterTabId ? { afterTabId: args.clientAfterTabId } : {}),
     ...(args.stagedFocusAddressBar !== undefined
       ? { focusAddressBar: args.stagedFocusAddressBar }
@@ -180,6 +178,17 @@ export function stageWebRuntimeBrowserCreation(context: WebRuntimeBrowserCreatio
     clientHosted: context.expectsClientHosting,
     frameDrawn: context.frameDrawn
   })
+  context.stagedGroupId = args.split ? context.staged?.groupId : undefined
+  const placementGroupId =
+    args.clientTargetGroupId ?? (args.split ? context.staged?.groupId : undefined)
+  if (placementGroupId) {
+    recordWebSessionBrowserPlacement({
+      environmentId,
+      worktreeId: args.worktreeId,
+      remotePageId: provisionalPageId,
+      groupId: placementGroupId
+    })
+  }
   context.releaseDrawn = context.staged?.releaseDrawn
   // Arm focus guard against staged state before awaiting; sampling later mistakes intervening navigation for the baseline and steals focus.
   const initialFocusState = shouldFocusOnCreate ? useAppStore.getState() : null
@@ -299,12 +308,6 @@ export function completeWebRuntimeBrowserCreation(context: WebRuntimeBrowserCrea
     clearWebSessionFocusIntentIfMatches(intentOwner, args.worktreeId, guardedPageId)
   }
   context.unsubscribeFocusGuard()
-  if (args.clientTargetGroupId) {
-    markWebSessionBrowserPlacementGroupMaterialized({
-      worktreeId: args.worktreeId,
-      groupId: args.clientTargetGroupId
-    })
-  }
   forgetWebSessionBrowserPlacement({
     environmentId,
     worktreeId: args.worktreeId,

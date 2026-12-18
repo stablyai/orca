@@ -1,4 +1,5 @@
 import { useAppStore } from '../../../store/index'
+import type { TabSplitTarget } from '../../../store/slices/tabs/tabs-slice-contract'
 import { toRuntimeExecutionHostId } from '../../../../../shared/execution-host/execution-host'
 import { holdDrawnTabs } from '@/runtime/workspace-layout/intents/layout-owner-drawn-tab-holds'
 import {
@@ -15,6 +16,8 @@ export type StagedWebRuntimeBrowserTab = {
   clientHosted: boolean
   /** Its tab-bar entry, once staging drew one. */
   tabId?: string
+  /** The group staging placed the placeholder into (for a split, its newly created group). */
+  groupId?: string
   /** Frame-drawn server workspace: the placeholder is named by its page, and held as drawn until
    *  the create's frame lists it; the release is idempotent. */
   releaseDrawn?: () => void
@@ -29,6 +32,7 @@ export function stageWebRuntimeBrowserTab(args: {
   title?: string
   profileId?: string | null
   targetGroupId?: string
+  split?: TabSplitTarget
   afterTabId?: string
   activate: boolean
   focusAddressBar?: boolean
@@ -47,7 +51,11 @@ export function stageWebRuntimeBrowserTab(args: {
       ...(args.afterTabId ? { afterTabId: args.afterTabId } : {}),
       ...(args.title !== undefined ? { title: args.title } : {}),
       ...(args.profileId !== undefined ? { sessionProfileId: args.profileId } : {}),
-      ...(args.targetGroupId ? { targetGroupId: args.targetGroupId } : {}),
+      ...(args.split
+        ? { split: args.split }
+        : args.targetGroupId
+          ? { targetGroupId: args.targetGroupId }
+          : {}),
       ...(args.focusAddressBar !== undefined ? { focusAddressBar: args.focusAddressBar } : {}),
       ...(args.frameDrawn ? { namedByPage: true as const } : {})
     })
@@ -64,16 +72,19 @@ export function stageWebRuntimeBrowserTab(args: {
     if (!args.clientHosted && isRemoteBrowserInitialOpenUrl(args.url)) {
       markRemoteBrowserPendingInitialOpen(pageId)
     }
-    const tabId = useAppStore
+    const unifiedTab = useAppStore
       .getState()
       .unifiedTabsByWorktree[args.worktreeId]?.find(
         (tab) => tab.contentType === 'browser' && tab.entityId === workspace.id
-      )?.id
+      )
+    const tabId = unifiedTab?.id
+    const groupId = unifiedTab?.groupId
     const staged: StagedWebRuntimeBrowserTab = {
       workspaceId: workspace.id,
       pageId,
       clientHosted: args.clientHosted === true,
       ...(tabId ? { tabId } : {}),
+      ...(groupId ? { groupId } : {}),
       ...(args.frameDrawn
         ? {
             releaseDrawn: holdDrawnTabs([

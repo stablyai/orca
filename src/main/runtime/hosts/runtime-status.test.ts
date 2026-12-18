@@ -3,7 +3,8 @@ import * as gitBash from '../../pty/shell-startup/git-bash'
 import {
   BROWSER_CLIENT_PROFILE_SWITCH_RUNTIME_CAPABILITY,
   BROWSER_FLOATING_WORKSPACE_RUNTIME_CAPABILITY,
-  BROWSER_GOOGLE_COOKIE_CLEAR_CAPABILITY
+  BROWSER_GOOGLE_COOKIE_CLEAR_CAPABILITY,
+  BROWSER_TAB_CREATE_GROUP_SPLIT_RUNTIME_CAPABILITY
 } from '../../../shared/browser/runtime/browser-runtime-capabilities'
 import { DESKTOP_BROWSER_BRIDGE_RUNTIME_CAPABILITY } from '../../../shared/browser/client-hosting/desktop-browser-bridge-protocol'
 import { MCP_SERVERS_RUNTIME_CAPABILITY } from '../../../shared/mcp-servers/mcp-servers'
@@ -170,6 +171,67 @@ describe('OrcaRuntimeWithGetStatus capability cache', () => {
     floatingTerminalEnabled = true
     expect(runtime.getStatus().capabilities).toContain(
       BROWSER_FLOATING_WORKSPACE_RUNTIME_CAPABILITY
+    )
+  })
+
+  it('advertises browser.tab-create-group-split.v1 statically by host kind without flipping on engine health', () => {
+    const proxy = new Proxy(
+      {},
+      { get: (_target, prop) => (prop === 'then' ? undefined : () => {}) }
+    )
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: only capability flags are queried via getStatus().
+    const commands = proxy as never
+    const runtime = new OrcaRuntimeService(null)
+
+    expect(runtime.getStatus().capabilities).not.toContain(
+      BROWSER_TAB_CREATE_GROUP_SPLIT_RUNTIME_CAPABILITY
+    )
+
+    // orcad (headless provider) does not advertise groupSplit whether its engine is up or down.
+    let engineAvailable = true
+    setRuntimeBrowserCommandsFactory(() => commands, {
+      headless: true,
+      clientHostingWithoutEngine: true,
+      isAvailable: () => engineAvailable
+    })
+    expect(runtime.getStatus().capabilities).not.toContain(
+      BROWSER_TAB_CREATE_GROUP_SPLIT_RUNTIME_CAPABILITY
+    )
+
+    engineAvailable = false
+    expect(runtime.getStatus().capabilities).not.toContain(
+      BROWSER_TAB_CREATE_GROUP_SPLIT_RUNTIME_CAPABILITY
+    )
+
+    // Desktop without an open window only serves desktop-hosted pages through serveBrowserTabs.
+    setRuntimeBrowserCommandsFactory(() => commands, { clientHosting: true })
+    expect(runtime.getStatus().capabilities).toContain(
+      BROWSER_TAB_CREATE_GROUP_SPLIT_RUNTIME_CAPABILITY
+    )
+    expect(new OrcaRuntimeService(null).getStatus().capabilities).toEqual(
+      runtime.getStatus().capabilities
+    )
+
+    // Headless Electron offscreen runtime writes both server and client tabs through serveBrowserTabs.
+    setRuntimeBrowserCommandsFactory(null)
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: getStatus() only checks presence of offscreenBrowserBackend.
+    runtime.setOffscreenBrowserBackend({} as never)
+    expect(runtime.getStatus().capabilities).toContain(
+      BROWSER_TAB_CREATE_GROUP_SPLIT_RUNTIME_CAPABILITY
+    )
+
+    // Windowed desktop runtime honors groupSplit in the renderer and for client-hosted pages.
+    runtime.setOffscreenBrowserBackend(null)
+    setRuntimeDesktopSurface({
+      showNotification: () => false,
+      hasWindow: (id) => id === 1,
+      hasLiveRenderer: (id) => id === 1,
+      sendToWindow: () => true,
+      requestRenderer: () => Promise.reject(new Error('unexpected renderer request'))
+    })
+    runtime.attachWindow(1)
+    expect(runtime.getStatus().capabilities).toContain(
+      BROWSER_TAB_CREATE_GROUP_SPLIT_RUNTIME_CAPABILITY
     )
   })
 })

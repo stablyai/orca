@@ -31,7 +31,7 @@ export function createTabsCreateActions(
   return {
     createUnifiedTab: (worktreeId, contentType, init) => {
       const id = init?.id ?? createBrowserUuid()
-      const splitGroupId = init?.split ? createBrowserUuid() : undefined
+      const splitGroupId = init?.split ? (init.split.groupId ?? createBrowserUuid()) : undefined
       let replacedEditorId: string | undefined
       let created!: Tab
       set((current) => {

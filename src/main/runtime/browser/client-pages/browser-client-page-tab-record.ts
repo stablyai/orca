@@ -35,6 +35,7 @@ export function openClientPageTabFirst(
     url: params.url ?? 'about:blank',
     title: '',
     ...(params.targetGroupId ? { groupId: params.targetGroupId } : {}),
+    ...(params.groupSplit ? { split: params.groupSplit } : {}),
     ...(params.afterTabId ? { afterTabId: params.afterTabId } : {}),
     clientHost: {
       browserHostClientId: params.placement.browserHostClientId,

@@ -4,6 +4,7 @@ import { RUNTIME_NAVIGATION_TARGETS } from '../../remote-runtime/session-graph/r
 import { BrowserPageCreationPlacement } from '../../browser/client-hosting/browser-client-host-placement'
 import { OptionalString } from '../rpc-param-primitives'
 import { BROWSER_TAB_SPLIT_DIRECTIONS } from '../../browser/workspaces/browser-tab-split-direction'
+import { NewGroupSplit } from '../workspace-layout/workspace-layout-terminal-tab-params'
 
 export const BrowserTabCreateParams = lazyZodSchema(() =>
   z.object({
@@ -17,6 +18,8 @@ export const BrowserTabCreateParams = lazyZodSchema(() =>
     // Absent, a paired caller means 'caller' — one device's create must not steer every other UI.
     navigation: z.enum(RUNTIME_NAVIGATION_TARGETS).optional(),
     targetGroupId: OptionalString,
+    // Layout owner: creates targetGroupId beside this split target atomically with the tab.
+    groupSplit: NewGroupSplit,
     placement: BrowserPageCreationPlacement.optional(),
     // Why optional: older hosts drop unknown fields and fall back to a plain tab, which is safe.
     split: z.enum(BROWSER_TAB_SPLIT_DIRECTIONS).optional(),

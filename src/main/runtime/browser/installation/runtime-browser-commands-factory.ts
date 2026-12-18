@@ -94,6 +94,11 @@ export function runtimeBrowserCommandsFactoryIsHeadless(): boolean {
   return runtimeBrowserCommandsFactoryIsAvailable() && currentOptions.headless === true
 }
 
+/** True when the installed factory is an out-of-process headless provider (orcad), regardless of live engine health. */
+export function runtimeBrowserCommandsFactoryHasHeadlessProvider(): boolean {
+  return currentFactory !== null && currentOptions.headless === true
+}
+
 export function runtimeBrowserCommandsFactorySupportsClientHosting(): boolean {
   if (currentFactory && currentOptions.clientHostingWithoutEngine === true) {
     return true

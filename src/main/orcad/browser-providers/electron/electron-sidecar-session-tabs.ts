@@ -58,6 +58,7 @@ export const SIDECAR_CREATE_STRIPPED_KEYS = [
   'split',
   'splitFromTabId',
   'targetGroupId',
+  'groupSplit',
   'afterTabId',
   'browserTabId',
   'navigation',

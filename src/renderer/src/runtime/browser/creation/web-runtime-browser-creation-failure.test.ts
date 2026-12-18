@@ -33,7 +33,6 @@ it("reports the host's refusal and its stage, not the cleanup error that followe
       {
         cleanupPageId: 'page-1',
         createOutcomeUnknown: false,
-        ownsClientGroupCleanup: false,
         recoveryError: cleanupFailure
       },
       hostRefusal
