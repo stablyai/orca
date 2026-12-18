@@ -548,7 +548,13 @@
       "scheduling": "正在安排",
       "scheduled": "已安排",
       "opensDetails": "打开详情",
-      "loadedSkill": "已加载 {{value0}} 技能"
+      "loadedSkill": "已加载 {{value0}} 技能",
+      "checkingSubagents": "正在查看子智能体",
+      "checkedSubagents": "已查看子智能体",
+      "stoppingSubagent": "正在停止一个子智能体",
+      "stoppedSubagent": "已停止一个子智能体",
+      "stoppingSubagents": "正在停止所有子智能体",
+      "stoppedSubagents": "已停止所有子智能体"
     },
     "nativeChatUserMessageFold": {
       "loadFailed": "重试加载完整消息",
@@ -3056,7 +3062,8 @@
       "bots": "Bots",
       "chooseComputer": "{{desktop}}，选择其他电脑",
       "more": "更多",
-      "activity": "活动"
+      "activity": "活动",
+      "sessions": "会话"
     },
     "usage": {
       "active": "使用中",
@@ -4403,7 +4410,8 @@
       "securing": "正在建立安全连接"
     },
     "routeScreen": {
-      "openingWorkspace": "正在打开工作区"
+      "openingWorkspace": "正在打开工作区",
+      "openingItem": "正在打开项目"
     },
     "sheets": {
       "browser": "浏览器",
@@ -9814,16 +9822,10 @@
       "actions": "{{title}} 的操作",
       "workers_one": "{{count}} 个工作者",
       "workers_other": "{{count}} 个工作者",
-      "noMatches": "没有与“{{query}}”匹配的智能体",
-      "emptyTitle": "没有正在运行的智能体",
-      "emptyBody": "在任意工作区中启动智能体，它就会显示在这里",
       "unread": "未读",
       "hideWorkers": "隐藏 {{workers}}",
       "showWorkers": "显示 {{workers}}",
-      "pairComputer": "配对电脑后，即可在这里查看它的智能体",
       "noComputerTitle": "未连接电脑",
-      "noComputerBody": "连接电脑后，智能体会显示在这里",
-      "loading": "正在加载智能体…",
       "showMore": "再显示 {{shown}} 条",
       "remaining": "剩余 {{left}} 条",
       "showMoreWorkspaces_one": "再显示 {{count}} 个工作区",
@@ -9860,9 +9862,6 @@
       "markAllRead": "全部标记为已读",
       "clearFinished": "清除已完成",
       "more": "更多"
-    },
-    "search": {
-      "placeholder": "搜索智能体"
     },
     "sections": {
       "needsYou": "需要你",
@@ -10170,14 +10169,11 @@
   },
   "activity": {
     "access": {
-      "title": "{{person}} 想向 {{bot}} 提问",
-      "state": "访问申请"
+      "title": "{{person}} 想向 {{bot}} 提问"
     },
     "options": {
+      "localClear": "已在此设备上清除，尚未确认是否已同步到其他设备。",
       "clearRead": "清除已读"
-    },
-    "sections": {
-      "updates": "最新动态"
     },
     "empty": {
       "itemsFailed": "部分 bot 事项加载失败",
@@ -10190,9 +10186,32 @@
       "body": "需要你的智能体、已完成的轮次和 bot 发来的请求会显示在这里。"
     },
     "filter": {
-      "unread": "未读",
-      "all": "全部"
+      "unread": "未读"
     }
+  },
+  "homeSessions": {
+    "search": "搜索会话",
+    "noMatches": "没有与“{{query}}”匹配的会话",
+    "emptyTitle": "暂无会话",
+    "pairComputer": "配对电脑后可在此查看其会话。",
+    "loading": "正在加载会话…",
+    "noComputerBody": "电脑连接后,会话会显示在这里。",
+    "emptyBody": "启动智能体后,其会话会显示在这里。",
+    "segments": {
+      "workspaces": "工作区"
+    }
+  },
+  "homeWorkspaces": {
+    "groupByComputer": "电脑",
+    "noMatches": "没有与“{{query}}”匹配的工作区",
+    "emptyTitle": "暂无工作区",
+    "pairComputer": "配对电脑后可在此查看其工作区。",
+    "loading": "正在加载工作区…",
+    "noComputerBody": "电脑连接后,工作区会显示在这里。",
+    "filteredTitle": "没有符合这些筛选条件的工作区",
+    "clearFilters": "清除筛选",
+    "emptyBody": "创建工作区后会显示在这里。",
+    "search": "搜索工作区"
   },
   "crashReport": {
     "sent": "已发送错误报告",

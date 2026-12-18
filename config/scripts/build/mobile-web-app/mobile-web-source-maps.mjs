@@ -86,7 +86,17 @@ function mapForShippedScript(mapText, { file, droppedLines, edits, ...paths }) {
 }
 
 // esbuild mapped each script as it emitted it; shipping drops some banners and renames every import.
-export function shippedSourceMaps(result, outputFiles, renamed, projectDir) {
+/** The maps, or none with a warning: they are published for crash reports, and the page ships without them. */
+export function shippedSourceMapsOrNone(...args) {
+  try {
+    return shippedSourceMaps(...args)
+  } catch (error) {
+    console.warn(`[mobile-web-source-maps] no maps for this build: ${error.message}`)
+    return []
+  }
+}
+
+function shippedSourceMaps(result, outputFiles, renamed, projectDir) {
   const emitted = new Map(result.outputFiles.map((file) => [basename(file.path), file]))
   const outputImports = new Map(
     Object.entries(result.metafile.outputs).map(([output, { imports }]) => [
@@ -131,6 +141,9 @@ export async function writeMobileWebSourceMaps({ outDir, sourceMaps: maps, manif
   const { buildId, desktopVersion } = manifest
   const directory = join(outDir, '..', MOBILE_WEB_SOURCE_MAP_DIR_NAME)
   await rm(directory, { recursive: true, force: true })
+  if (maps.length === 0) {
+    return null
+  }
   await mkdir(directory, { recursive: true })
   const root = projectDir.replaceAll('\\', '/').replace(/\/$/, '')
   if (maps.some(({ text }) => text.includes(root))) {

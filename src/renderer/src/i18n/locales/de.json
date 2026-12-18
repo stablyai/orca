@@ -1800,7 +1800,7 @@
         }
       },
       "about": {
-        "title": "Orca-Updates",
+        "title": "Updates",
         "version": "Orca {{version}}"
       },
       "confirmations": {
@@ -1856,6 +1856,7 @@
           "indentation": "Einrückung",
           "long_lines": "lange Zeilen",
           "about": "über",
+          "orcaUpdates": "Orca-Updates",
           "aboutTitle": "Info",
           "nest": "verschachteln",
           "nonOrca": "Nicht-Orca",
@@ -3336,19 +3337,17 @@
       "bunAotRuntime": {
         "title": "Bun-AOT-Laufzeit",
         "description": "Eine native Laufzeit für schnelleren Start und geringeren Speicherverbrauch herunterladen.",
-        "copy": "Hintergrund-Hilfsprozesse in der nativen Bun-AOT-Laufzeit ausführen, um schneller und mit weniger Speicher zu starten. Zum Wechseln zurück zu Electron deaktivieren; dieser experimentelle Schalter wird nach dem Neustart ausgeblendet.",
+        "copy": "Bun AOT (~88 MB) herunterladen, um Hintergrund-Hilfsprozesse schneller und mit weniger Speicher zu starten. Zum Anwenden neu starten. Deaktivieren, um wieder Electron zu verwenden.",
         "active": "In dieser Sitzung aktiv.",
         "toggleLabel": "Bun-AOT-Laufzeit umschalten",
         "restartBanner": "Starte Orca neu, um die Laufzeitänderung anzuwenden.",
-        "restartDisableBanner": "Starte Orca neu, um zu Electron zurückzukehren. Dieser experimentelle Schalter wird nach dem Neustart ausgeblendet.",
-        "hiddenOnCloseBanner": "Dieses Experiment ist für neue Aktivierungen pausiert und dieser Schalter wird ausgeblendet, nachdem du die Einstellungen schließt.",
         "restarting": "Wird neu gestartet…",
         "restartNow": "Jetzt neu starten",
         "dialog": {
           "disableTitle": "Neu starten, um Standard-Laufzeit wiederherzustellen",
           "readyTitle": "Bun-AOT-Laufzeit bereit",
           "downloadTitle": "Bun-AOT-Laufzeit wird heruntergeladen",
-          "disableDesc": "Orca wechselt beim Neustart zurück zur Standard-Electron-Hilfslaufzeit. Dieses Experiment ist für neue Aktivierungen pausiert und der Schalter wird nach dem Neustart ausgeblendet.",
+          "disableDesc": "Orca wechselt beim Neustart zurück zur Standard-Electron-Hilfslaufzeit.",
           "readyDesc": "Starte Orca neu, um Hintergrund-Hilfsprozesse mit der kompilierten Bun-AOT-Laufzeit zu starten.",
           "downloadDesc": "Die native Bun-AOT-Hilfsdatei für dein System wird geladen. Du kannst jederzeit abbrechen, um bei der Standard-Laufzeit zu bleiben."
         },
@@ -23031,8 +23030,6 @@
       },
       "agentSurface": {
         "chat": {
-          "shortLabel": "Chat",
-          "shortDescription": "Formatierte Nachrichten und Diffs",
           "label": "Chat-Oberfläche",
           "description": "Agenten antworten in einem Chat mit formatierten Nachrichten und Diffs.",
           "recommended": "Empfohlen",
@@ -23040,7 +23037,6 @@
           "noneDetected": "Keiner deiner erkannten Agenten funktioniert in der Chat-Oberfläche."
         },
         "terminal": {
-          "shortDescription": "Die eigene CLI jedes Agenten",
           "label": "Terminal",
           "description": "Die eigene CLI jedes Agenten, genau so, wie sie ausgeliefert wird. Funktioniert mit jedem CLI-Agenten."
         },
@@ -23647,7 +23643,13 @@
           "triedSearchWeb": "Websuche versucht",
           "task": "Aufgabe",
           "scheduling": "Wird geplant",
-          "scheduled": "Geplant"
+          "scheduled": "Geplant",
+          "checkingSubagents": "Prüfe Unteragenten",
+          "checkedSubagents": "Unteragenten geprüft",
+          "stoppingSubagent": "Stoppe einen Unteragenten",
+          "stoppedSubagent": "Einen Unteragenten gestoppt",
+          "stoppingSubagents": "Stoppe alle Unteragenten",
+          "stoppedSubagents": "Alle Unteragenten gestoppt"
         },
         "runBrowserOne": "Browser verwendet",
         "runPlanOne": "Plan aktualisiert",
@@ -28276,7 +28278,6 @@
       "signIn": "Anmelden",
       "moreSignInOptions": "Weitere Anmeldeoptionen",
       "copySignInLink": "Stattdessen Anmeldelink kopieren",
-      "signInLinkCopied": "Anmeldelink kopiert. In einem privaten Fenster öffnen, um sich mit einem anderen Konto anzumelden.",
       "signInLinkCopyFailed": "Der Link konnte nicht kopiert werden.",
       "switchSessions": {
         "title": "Zu {{account}} gewechselt",
@@ -34590,7 +34591,12 @@
         "qrGeneric": "Verbindung zu {{service}} fehlgeschlagen.",
         "appAlreadyLinkedHost": "Diese {{service}}-App ist bereits auf {{host}} verbunden. Trenne sie dort oder verwende eine separate App.",
         "appAlreadyLinkedLocal": "Diese {{service}}-App ist bereits auf diesem Computer verbunden. Trenne sie zuerst oder verwende eine separate App.",
-        "appAlreadyLinked": "Diese {{service}}-App ist bereits auf einem anderen Computer verbunden. Trenne sie dort oder verwende eine separate App."
+        "appAlreadyLinked": "Diese {{service}}-App ist bereits auf einem anderen Computer verbunden. Trenne sie dort oder verwende eine separate App.",
+        "manualGeneric": "Verbindung zu {{service}} fehlgeschlagen. Versuche es erneut.",
+        "apiRefused": "{{service}} hat die Verbindung abgelehnt: {{reason}}",
+        "platformPolicy": "{{service}} hat diese App blockiert (Plattformrichtlinie).",
+        "botFeatureDisabled": "Aktiviere die Bot-Funktion für diese App in der {{service}} Developer Console.",
+        "network": "{{service}} konnte nicht erreicht werden (Netzwerk oder Proxy)."
       },
       "whoCanAsk": {
         "peopleIn": "Personen in {{org}}",

@@ -5,8 +5,11 @@ import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 
 export const CRASH_TEST_TAPS = 7
 
-function BrokenScreen(): never {
-  throw new Error('Orca crash test: screen render')
+// A repeat on one build is asked about once, so each test crash is its own.
+const testRun = (): string => Math.random().toString(36).slice(2, 6)
+
+function BrokenScreen({ run }: { run: string }): never {
+  throw new Error(`Orca crash test: screen render ${run}`)
 }
 
 /** Forces each kind of crash on a release build; opened by tapping About's version seven times. */
@@ -18,9 +21,9 @@ export function MobileCrashTestSheet({
   onClose: () => void
 }) {
   const t = useMobileTranslation()
-  const [broken, setBroken] = useState(false)
-  if (broken) {
-    return <BrokenScreen />
+  const [broken, setBroken] = useState<string | null>(null)
+  if (broken !== null) {
+    return <BrokenScreen run={broken} />
   }
   return (
     <ActionSheetModal
@@ -38,7 +41,7 @@ export function MobileCrashTestSheet({
           label: t('crashReport.test.screen', 'Break this screen'),
           destructive: true,
           closeBeforePress: true,
-          onPress: () => setBroken(true)
+          onPress: () => setBroken(testRun())
         },
         ...(OrcaCrashCapture
           ? [
@@ -57,7 +60,7 @@ export function MobileCrashTestSheet({
           onPress: () => {
             // Outside React, so no boundary catches it and React Native ends the process.
             setTimeout(() => {
-              throw new Error('Orca crash test: fatal JS error')
+              throw new Error(`Orca crash test: fatal JS error ${testRun()}`)
             }, 0)
           }
         }

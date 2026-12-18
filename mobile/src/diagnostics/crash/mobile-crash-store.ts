@@ -29,9 +29,11 @@ export type MobileCrashStoreFile = {
 
 export type MobileCrashStore = {
   /** Null for a crash this build was already asked about. */
-  record: (input: MobileCrashReportInput) => MobileCrashReport | null
-  /** Newest first. */
+  record: (input: MobileCrashReportInput, options?: { hold?: boolean }) => MobileCrashReport | null
+  /** Newest first, without the held ones. */
   pending: () => MobileCrashReport[]
+  /** Offers the reports recorded on hold: what they describe turned out not to recover. */
+  offerHeld: () => void
   dismiss: (id: string) => void
   markSent: (id: string) => void
   /** A send failed: ask again at the next launch. */
@@ -100,7 +102,7 @@ export function createMobileCrashStore(deps: {
   }
 
   return {
-    record(input) {
+    record(input, options) {
       const details = sanitizeCrashReportDetails(input.details)
       const report: MobileCrashReport = {
         ...deps.environment(),
@@ -113,7 +115,8 @@ export function createMobileCrashStore(deps: {
         ...(input.desktopVersion ? { desktopVersion: input.desktopVersion } : {}),
         ...(input.pageBuildId ? { pageBuildId: input.pageBuildId } : {}),
         signature: mobileCrashSignature({ ...input, details }),
-        details
+        details,
+        ...(options?.hold ? { held: true } : {})
       }
       const file = read()
       const seenKey =
@@ -137,14 +140,30 @@ export function createMobileCrashStore(deps: {
         } satisfies CrashFile)
       )
       // The process is ending after any other crash; it is offered at the next launch.
-      if (isContainedMobileCrash(report)) {
+      if (isContainedMobileCrash(report) && !report.held) {
         for (const listener of listeners) {
           listener(report)
         }
       }
       return report
     },
-    pending: () => read().reports.filter((report) => report.status === 'pending'),
+    pending: () => read().reports.filter((report) => report.status === 'pending' && !report.held),
+    offerHeld() {
+      const file = read()
+      const held = file.reports.filter((report) => report.held)
+      if (held.length === 0) {
+        return
+      }
+      for (const report of held) {
+        delete report.held
+      }
+      deps.file.write(JSON.stringify(file))
+      for (const report of held) {
+        for (const listener of listeners) {
+          listener(report)
+        }
+      }
+    },
     dismiss: (id) => setStatus(id, 'dismissed'),
     markSent: (id) => setStatus(id, 'sent'),
     markPending: (id) => setStatus(id, 'pending'),

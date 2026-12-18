@@ -4,7 +4,7 @@ import { Platform } from 'react-native'
 import { OrcaCrashCapture } from '../../../modules/orca-crash-capture/src'
 import { randomV4Uuid } from '../../platform/random-v4-uuid'
 import { postMobileFeedback, type MobileFeedbackPostResult } from '../mobile-feedback-post'
-import { crashMessageLine, crashRouteLabel } from './crash-message-line'
+import { crashErrorName, crashMessageLine, crashRouteLabel } from './crash-message-line'
 import { normalizeCrashStack } from './crash-stack-frames'
 import {
   formatMobileCrashReportText,
@@ -89,7 +89,7 @@ export function crashErrorDetails(error: unknown): Record<string, unknown> {
   try {
     if (error instanceof Error) {
       return {
-        error_name: error.name,
+        error_name: crashErrorName(error.name),
         // The name too: a connection error can keep its wording there and only a host in the message.
         error_message: crashMessageLine(error.message, error.name),
         error_stack: normalizeCrashStack(error.stack)
@@ -115,30 +115,42 @@ export function recordNativeScreenCrash(error: unknown, route: string): void {
   }
 }
 
-/** A page a desktop served failed to render; the shell is still running. */
+/** A page a desktop served failed to render. Saved on hold: the shell reloads the page once before it gives up. */
 export function recordPageCrash(
   error: { category: string; message: string },
   stacks: { stack?: string; componentStack?: string },
   page: { route: string; pageBuildId?: string; desktopVersion?: string | undefined }
 ): void {
   try {
-    mobileCrashStore.record({
-      source: 'mobile-page',
-      processType: 'webview-page',
-      reason: 'page-fault',
-      ...(page.desktopVersion ? { desktopVersion: page.desktopVersion } : {}),
-      ...(page.pageBuildId ? { pageBuildId: page.pageBuildId } : {}),
-      details: {
-        error_name: error.category,
-        error_message: crashMessageLine(error.message, error.category),
-        // Normalized again here: the page is the desktop's code, and this is the app's own boundary.
-        error_stack: normalizeCrashStack(stacks.stack) || undefined,
-        component_stack: normalizeCrashStack(stacks.componentStack) || undefined,
-        route: crashRouteLabel(page.route)
-      }
-    })
+    mobileCrashStore.record(
+      {
+        source: 'mobile-page',
+        processType: 'webview-page',
+        reason: 'page-fault',
+        ...(page.desktopVersion ? { desktopVersion: page.desktopVersion } : {}),
+        ...(page.pageBuildId ? { pageBuildId: page.pageBuildId } : {}),
+        details: {
+          error_name: crashErrorName(error.category),
+          error_message: crashMessageLine(error.message, error.category),
+          // Normalized again here: the page is the desktop's code, and this is the app's own boundary.
+          error_stack: normalizeCrashStack(stacks.stack) || undefined,
+          component_stack: normalizeCrashStack(stacks.componentStack) || undefined,
+          route: crashRouteLabel(page.route)
+        }
+      },
+      { hold: true }
+    )
   } catch (failure) {
     console.warn('[crash-report] could not record a page crash', failure)
+  }
+}
+
+/** The page did not recover: ask about the report its fault saved. */
+export function offerHeldPageCrashes(): void {
+  try {
+    mobileCrashStore.offerHeld()
+  } catch (failure) {
+    console.warn('[crash-report] could not offer a page crash', failure)
   }
 }
 
