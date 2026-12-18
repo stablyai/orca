@@ -7,13 +7,10 @@ import { bindTerminalToCallingWorker } from '../../../orchestration/workers/life
 import { terminalCreateFeatureRequirement } from '../../startup/agent-launch-feature-requirement'
 import { terminalImageViewerSupported } from '../../../terminal/launch/terminal-image-viewer-env'
 import { TERMINAL_WORKSPACE_STOP_METHODS } from './terminal-workspace-stop-methods'
+import { terminalFocus } from './terminal-focus'
 import { ORCA_SIDEBAR_INPUTS_IS_MAIN } from '../../../../../shared/sidebar-list/feed/sidebar-inputs-switch'
 import { notShared, defineMethod } from '../../core'
 import { defineLayoutWriteMethod } from '../../layout-write-method'
-import {
-  navigationTargetsHost,
-  resolveRuntimeNavigationTarget
-} from '../../../../../shared/remote-runtime/session-graph/runtime-navigation'
 import { withTerminalCloseAttribution } from '../../terminal/terminal-close-attribution'
 import {
   AgentTeamsPrepareLaunch,
@@ -230,13 +227,7 @@ export const TERMINAL_LIFECYCLE_METHODS = [
     name: 'terminal.focus',
     ...notShared('workspace'),
     params: TerminalFocus,
-    handler: async (params, { runtime, clientKind }) => ({
-      focus: await runtime.focusTerminal(params.terminal, {
-        navigateHost: navigationTargetsHost(
-          resolveRuntimeNavigationTarget({ navigation: params.navigation, clientKind })
-        )
-      })
-    })
+    handler: terminalFocus
   }),
   defineLayoutWriteMethod({
     // Keep reveal separate from host-side focus: only the desktop showing a remote pane can reveal it (#24688).

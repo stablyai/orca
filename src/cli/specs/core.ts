@@ -209,6 +209,7 @@ export const CORE_COMMAND_SPECS: CommandSpec[] = [
     allowedFlags: [...GLOBAL_FLAGS, 'terminal'],
     notes: [
       'It asks an Orca window to show the terminal; agents should run it only when the user asked to switch.',
+      'For an open local chat, --terminal also accepts structured-agent-session-<id> or agent-session:<id>. These ids do not target closed or reopened tabs.',
       "With --environment, Orca asks that server's window first, then this machine's desktop app if the server succeeds without confirming."
     ],
     examples: ['orca terminal switch --terminal term_abc123']
