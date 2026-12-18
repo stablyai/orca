@@ -106,7 +106,7 @@ export function usePendingSidebarReveal(
       const { worktreeId, executionHostId } = request
       supersedeVirtualizedScrollAnchorRestore(current.scrollRef.current)
       if (
-        !request.rowKey &&
+        !(request.rowKey || request.keepCollapsedGroups) &&
         current.agentSendTargetWorktreeId !== worktreeId &&
         !isPendingRevealOwnedOutsideProjects(request)
       ) {

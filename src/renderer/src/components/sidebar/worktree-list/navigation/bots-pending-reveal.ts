@@ -60,6 +60,7 @@ export function useDropInactiveBotsReveal(): void {
 export function isPendingBotsReveal(request: PendingSidebarWorktreeReveal): boolean {
   const state = useAppStore.getState()
   return (
+    !request.keepCollapsedGroups &&
     state.activeView === 'terminal' &&
     selectSidebarBotsShown(state) &&
     selectSidebarCycleOrigin(state) === request.worktreeId &&

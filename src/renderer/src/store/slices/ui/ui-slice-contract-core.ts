@@ -39,6 +39,8 @@ export type PendingSidebarWorktreeReveal = {
   behavior: 'auto' | 'smooth'
   highlight?: boolean
   beginRename?: boolean
+  /** Scroll to the row only if it is already visible; never expand a group the user collapsed. */
+  keepCollapsedGroups?: boolean
 }
 
 export type PendingSidebarRowReveal = {
@@ -263,6 +265,7 @@ export type UISliceCore = {
       highlight?: boolean
       beginRename?: boolean
       executionHostId?: ExecutionHostId
+      keepCollapsedGroups?: boolean
     }
   ) => void
   revealSidebarRow: (
