@@ -14,10 +14,19 @@ const PROFILE_WRITER_IDLE_STOP_MS = 60_000
 const PROFILE_WRITER_MAX_IDLE_MS = 120_000
 
 function orcadProfileWriterIdlePolicy() {
+  if (isWslHostOrcadProcess()) {
+    return { writerIdleStopMs: PROFILE_WRITER_IDLE_STOP_MS }
+  }
+  if (
+    desktopCoreWslStartup ||
+    (process.platform !== 'linux' && process.platform !== 'win32') ||
+    process.env.ORCA_ORCAD_IDLE_PROFILE_WRITER === '0'
+  ) {
+    return {}
+  }
   return {
     writerIdleStopMs: PROFILE_WRITER_IDLE_STOP_MS,
-    // Only extend after repeated short reopens on hosts without the WSL memory budget.
-    writerIdleStopMaxMs: isWslHostOrcadProcess() ? undefined : PROFILE_WRITER_MAX_IDLE_MS
+    writerIdleStopMaxMs: PROFILE_WRITER_MAX_IDLE_MS
   }
 }
 
