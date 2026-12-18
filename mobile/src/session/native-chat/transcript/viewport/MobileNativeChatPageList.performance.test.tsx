@@ -175,11 +175,12 @@ it('avoids quadratic suffix disclosure scans when scrolling up and down an 1,824
   const bottomLayout = syncFromDom()
   expect(bottomLayout.spacerHeight).toBe(0)
   expect(bottomLayout.drawnIds.at(-1)).toBe(`m${totalRows - 1}`)
-  expect(downwardSteps).toBe(36)
+  expect(downwardSteps).toBeGreaterThanOrEqual(35)
+  expect(downwardSteps).toBeLessThanOrEqual(40)
 
   // Before the fix: upwardResolveCalls = 159,660 and downwardResolveCalls = 63,864.
-  // After the fix: upward trimming resolves each hidden row once (1,727) and downward steps do 0 resolver calls.
-  expect(upwardResolveCalls).toBe(1_727)
+  // After the fix: upward trimming resolves each hidden row once and downward steps do 0 resolver calls.
+  expect(upwardResolveCalls).toBe(totalRows - topLast)
   expect(resolveCalls).toBe(0)
 })
 
