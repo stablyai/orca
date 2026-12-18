@@ -8,7 +8,7 @@ import type { HostProfile } from '../host-catalog/host-profile'
 import type { Translate } from '../i18n/mobile-i18n'
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
 import type { RpcClient } from '../transport/rpc/rpc-client-contract'
-import { isRpcDeliveryUnknown } from '../transport/rpc/rpc-delivery-ambiguity'
+import { isMethodNotFoundRefusal } from '../transport/rpc/rpc-acceptance-policies'
 import { useHostStatusGates } from '../transport/connection/host-status-gates'
 import {
   NATIVE_CHAT_IDLE_STOP_MINUTE_CHOICES,
@@ -119,13 +119,8 @@ export default function HostChatSettingsScreen({
   const [readFailed, setReadFailed] = useState(false)
   const [writeNotice, setWriteNotice] = useState<WriteNotice | null>(null)
   const [rereadPending, setRereadPending] = useState(false)
-  // Lost cleanup opt-outs outlive unrelated writes: a reread showing Off can't establish them.
+  // Unconfirmed cleanup opt-outs outlive unrelated writes: a reread showing Off can't establish them.
   const [cleanupRetries, setCleanupRetries] = useState<readonly HostChatSettingKey[]>([])
-  // Resends a refused change.
-  const [retryWrite, setRetryWrite] = useState<{
-    key: HostChatSettingKey
-    value: HostChatSettings[HostChatSettingKey]
-  } | null>(null)
   const [pendingWrites, setPendingWrites] = useState(0)
   const writeQueue = useRef<Promise<void>>(Promise.resolve())
   const writesStarted = useRef(0)
@@ -151,6 +146,12 @@ export default function HostChatSettingsScreen({
         const verdict = hostChatSettingsRead.interpret(reply)
         // A write that started after this read already replied with newer settings.
         if (!cancelled && writesAtStart === writesStarted.current) {
+          // Only a computer without settings.get is too old; any other refusal can be retried.
+          if (!verdict.accepted && !isMethodNotFoundRefusal(reply)) {
+            setReadFailed(true)
+            setRereadPending(false)
+            return
+          }
           showSettings(verdict.accepted ? (verdict.value ?? {}) : {})
           setRereadPending(false)
         }
@@ -171,19 +172,12 @@ export default function HostChatSettingsScreen({
     if (reportsSplitCleanup && cleanupRetries.includes('deleteChatHistoryWithWorkspace')) {
       setCleanupRetries(splitLegacyCleanupRetries)
     }
-    // Resending the combined key would overwrite split values another client may have set.
-    if (reportsSplitCleanup && retryWrite?.key === 'deleteChatHistoryWithWorkspace') {
-      setRetryWrite(null)
-      // Its "Try again" notice goes too; other pending opt-outs still show theirs.
-      setWriteNotice((notice) => (notice === 'failed' ? null : notice))
-    }
-  }, [reportsSplitCleanup, cleanupRetries, retryWrite])
+  }, [reportsSplitCleanup, cleanupRetries])
 
   // One change at a time, so a rollback snapshot never holds another pending change.
   function mutate(run: () => Promise<void>): Promise<void> {
     setPendingWrites((count) => count + 1)
     setWriteNotice(null)
-    setRetryWrite(null)
     writeQueue.current = writeQueue.current
       .then(run)
       .catch(() => {})
@@ -208,35 +202,23 @@ export default function HostChatSettingsScreen({
       // Only writes that reply with full settings make an earlier read stale.
       writesStarted.current += 1
       showSettings({ ...previous, [key]: value })
-      try {
-        const reply = await hostChatSettingWrite.request(client, { [key]: value })
-        const verdict = hostChatSettingWrite.interpret(reply)
-        if (!verdict.accepted || !verdict.value) {
-          throw new Error('refused')
-        }
-        showSettings(verdict.value)
+      const reply = await hostChatSettingWrite.request(client, { [key]: value }).catch(() => null)
+      const verdict = reply ? hostChatSettingWrite.interpret(reply) : null
+      const kept = verdict?.accepted ? verdict.value : undefined
+      // A queued write can replace an opt-out before it is saved; the reply then shows it still on.
+      if (kept && !(isCleanupOptOut(key, value) && kept[key] !== false)) {
+        showSettings(kept)
         setRereadPending(false)
         settleCleanupRetry()
-      } catch (error) {
-        if (isRpcDeliveryUnknown(error)) {
-          // The host may have saved it; show what it kept rather than guessing.
-          setWriteNotice('unconfirmed')
-          setRereadPending(true)
-          if (isCleanupOptOut(key, value)) {
-            setCleanupRetries((keys) => (keys.includes(key) ? keys : [...keys, key]))
-          }
-          setReadAttempt((attempt) => attempt + 1)
-          return
-        }
-        // Revert only this key, then reread: this write may have discarded a pending read.
-        showSettings({ ...(settingsRef.current ?? previous), [key]: previous[key] })
-        setWriteNotice('failed')
-        // A reread may have replaced the shown value, so only an opt-out is safe to resend.
-        if (isCleanupOptOut(key, value)) {
-          setRetryWrite({ key, value })
-        }
-        setReadAttempt((attempt) => attempt + 1)
+        return
       }
+      // A lost reply or an error the host sent after applying it: show what it kept, not a guess.
+      setWriteNotice('unconfirmed')
+      setRereadPending(true)
+      if (isCleanupOptOut(key, value)) {
+        setCleanupRetries((keys) => (keys.includes(key) ? keys : [...keys, key]))
+      }
+      setReadAttempt((attempt) => attempt + 1)
     })
   }
 
@@ -388,12 +370,7 @@ export default function HostChatSettingsScreen({
             rereadPending={rereadPending}
             readFailed={readFailed}
             saving={saving}
-            retries={[
-              ...(retryWrite ? [retryWrite] : []),
-              ...cleanupRetries
-                .filter((key) => key !== retryWrite?.key)
-                .map((key) => ({ key, value: false }))
-            ]}
+            retries={cleanupRetries.map((key) => ({ key, value: false }))}
             onRetry={(retries) => retries.forEach(({ key, value }) => void write(key, value))}
           />
         </>

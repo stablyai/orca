@@ -6,12 +6,11 @@ import {
 } from '../session/native-chat/preferences/mobile-native-chat-host-preference'
 import { nativeChatQueueFollowUpsWrite } from '../session/native-chat/preferences/mobile-native-chat-host-preference-operations'
 import type { RpcClient } from '../transport/rpc/rpc-client-contract'
-import { isRpcDeliveryUnknown } from '../transport/rpc/rpc-delivery-ambiguity'
 
 const unreported = (): boolean | null => null
 const noSubscription = (): (() => void) => () => {}
 
-/** Unconfirmed: the request may have reached the host, so its reported value decides. */
+/** Unconfirmed: the host may have applied it, even before an error reply, so its reported value decides. */
 export type HostChatQueueFollowUpsWriteResult = 'saved' | 'refused' | 'unconfirmed'
 
 /**
@@ -70,15 +69,12 @@ export function useHostChatQueueFollowUps(
           setPick(hostReported ? null : verdict.value)
         }
         return 'saved'
-      } catch (error) {
+      } catch {
         if (id === latestWrite.current) {
           setPick(null)
         }
-        if (isRpcDeliveryUnknown(error)) {
-          preference.refresh()
-          return 'unconfirmed'
-        }
-        return 'refused'
+        preference.refresh()
+        return 'unconfirmed'
       }
     },
     [client, preference]
