@@ -10,7 +10,7 @@ export type MobileNativeChatComposerFieldProps = Omit<
 > & {
   value: string
   skillToken: string | null
-  onKeyboardSubmit?: (alternate: boolean) => void
+  onKeyboardSubmit?: (afterDraftInHold?: boolean, hardwareReturn?: boolean) => boolean | void
   dictating?: boolean
   /** Accepts an active ghost prompt suggestion from a hardware keyboard (Tab / ArrowRight). */
   onAcceptSuggestion?: () => void

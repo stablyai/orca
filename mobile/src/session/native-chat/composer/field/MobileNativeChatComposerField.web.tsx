@@ -19,6 +19,7 @@ import { DictationCopy, FIELD_TEXT_STYLE } from './MobileNativeChatComposerDicta
 import * as promptDoc from './mobile-bot-prompt-document.web'
 import type { MobileNativeChatComposerFieldProps } from './mobile-native-chat-composer-field-skill'
 import { mobileNativeChatComposerFieldKeyAction } from './mobile-native-chat-composer-field-key'
+import { flushDomObserver, revealCaret } from './mobile-native-chat-composer-field-dom'
 import { useChatHardwareEnterToSend } from '../../preferences/mobile-chat-keyboard-settings'
 import {
   bindHardwareEnterField,
@@ -40,23 +41,6 @@ const DELETE_KEYS: Record<string, 'Backspace' | 'Delete'> = {
 // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: RN Web's TextInput instance is its DOM node; callers focus, blur, measure or register it.
 const asTextInput = (node: HTMLElement) => node as unknown as TextInputInstance
 
-function flushDomObserver(view: EditorView): void {
-  const obs: unknown = Reflect.get(view, 'domObserver')
-  const fn: unknown = obs && typeof obs === 'object' ? Reflect.get(obs, 'forceFlush') : null
-  if (typeof fn === 'function') {
-    Reflect.apply(fn, obs, [true])
-  }
-}
-
-function revealCaret(view: EditorView): void {
-  const box = view.dom.getBoundingClientRect()
-  if (box.bottom > box.top) {
-    const c = view.coordsAtPos(view.state.selection.head)
-    view.dom.scrollTop +=
-      c.top < box.top ? c.top - box.top : c.bottom > box.bottom ? c.bottom - box.bottom : 0
-  }
-}
-
 export function MobileNativeChatComposerField(props: MobileNativeChatComposerFieldProps) {
   const { value, skillToken, dictationPreview, placeholder, ref, mentionBots, draftScopeKey } =
     props
@@ -71,6 +55,7 @@ export function MobileNativeChatComposerField(props: MobileNativeChatComposerFie
   const [editor, setEditor] = useState<Editor | null>(null)
   const composingText = useRef('')
   const resettingComposition = useRef(false)
+  const submittedInHold = useRef(false)
   const draftScope = useRef(draftScopeKey)
   const initialValue = useRef(value)
 
@@ -115,23 +100,33 @@ export function MobileNativeChatComposerField(props: MobileNativeChatComposerFie
       props.onChangeText?.(promptDoc.promptText(view.state.doc))
     }
   })
-  const submit = useEffectEvent((alternate: boolean) => props.onKeyboardSubmit?.(alternate))
-  const hardwareReturn = useEffectEvent((view: EditorView) => {
-    sendHardwareComposerReturn({
-      enterToSend,
-      composing: view.composing || composingText.current !== '',
-      dictating,
-      submit
-    })
+  const hardwareReturnState = (view: EditorView) => ({
+    enterToSend,
+    composing: view.composing || composingText.current !== '',
+    dictating,
+    submit: () => {
+      flushSync(() => flushDomObserver(view))
+      props.onKeyboardSubmit?.(false, true)
+    }
   })
+  const hardwareReturn = useEffectEvent((view: EditorView) =>
+    sendHardwareComposerReturn(hardwareReturnState(view))
+  )
   const keyDown = useEffectEvent((view: EditorView, event: KeyboardEvent): void => {
-    const composing = view.composing || composingText.current !== ''
-    if (takeHardwareComposerKey(event, { enterToSend, composing, dictating, submit })) {
+    const primaryModifier = primaryModifierKey()
+    if (event.key === primaryModifier && !event.repeat) {
+      submittedInHold.current = false
+    }
+    if (
+      !event.metaKey &&
+      !event.ctrlKey &&
+      takeHardwareComposerKey(event, hardwareReturnState(view))
+    ) {
       return
     }
     const action = mobileNativeChatComposerFieldKeyAction(event, {
       composingText: composingText.current,
-      primaryModifier: primaryModifierKey(),
+      primaryModifier,
       canSubmit: props.onKeyboardSubmit !== undefined,
       canAcceptSuggestion: props.onAcceptSuggestion !== undefined && value === ''
     })
@@ -141,7 +136,9 @@ export function MobileNativeChatComposerField(props: MobileNativeChatComposerFie
     event.preventDefault()
     if (action === 'submit') {
       flushSync(() => flushDomObserver(view))
-      submit(true)
+      if (props.onKeyboardSubmit?.(submittedInHold.current) === true) {
+        submittedInHold.current = true
+      }
     } else if (action === 'accept-suggestion') {
       props.onAcceptSuggestion?.()
     }
