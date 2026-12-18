@@ -25,14 +25,26 @@ export type AlertsEnv = {
   CF_DO_NAMESPACE_IDS?: string
   CF_ERRORS_MIN?: string
   CF_ERRORS_PCT?: string
-  // Edge-native director (director.ts), per path (regions, assign, resolve, connect) per window:
-  // below DIRECTOR_MIN_VOLUME requests (default 20) the share rules stay quiet. director-5xx fires
-  // above DIRECTOR_5XX_PCT (default 2) percent 5xx, director-4xx above DIRECTOR_4XX_PCT (default 10)
-  // percent 4xx; director-assign-elsewhere at DIRECTOR_ELSEWHERE_MIN (default 5) 'assign:elsewhere'.
+  // Edge-native director (director.ts), per path (regions, assign, resolve, connect) per window,
+  // read by its own query (DIRECTOR_SQL) so a failure there never stops the rules above:
+  // - below DIRECTOR_MIN_VOLUME requests (default 20) the share rules stay quiet;
+  // - director-5xx: above DIRECTOR_5XX_PCT (default 2) percent 5xx;
+  // - director-401: above DIRECTOR_401_PCT_<PATH> percent 401 (defaults: ASSIGN 25, RESOLVE 40,
+  //   REGIONS 25, CONNECT 25), at least 10;
+  // - director-4xx (every 4xx but 401): above DIRECTOR_4XX_PCT (default 2) percent and at least
+  //   DIRECTOR_4XX_MIN (default 10);
+  // - director-assign-elsewhere: DIRECTOR_ELSEWHERE_MIN (default 5, at least 1) 'assign:elsewhere';
+  // - director-resolve-unassigned: DIRECTOR_UNASSIGNED_MIN (default 200, at least 1) 'resolve:unassigned'.
   DIRECTOR_MIN_VOLUME?: string
   DIRECTOR_5XX_PCT?: string
+  DIRECTOR_401_PCT_REGIONS?: string
+  DIRECTOR_401_PCT_ASSIGN?: string
+  DIRECTOR_401_PCT_RESOLVE?: string
+  DIRECTOR_401_PCT_CONNECT?: string
   DIRECTOR_4XX_PCT?: string
+  DIRECTOR_4XX_MIN?: string
   DIRECTOR_ELSEWHERE_MIN?: string
+  DIRECTOR_UNASSIGNED_MIN?: string
   // Comma-separated paths the clients' director hostname routes to this edge ('assign,resolve').
   // Only these can fire director-silent; empty (default) turns it off. Add a path when it moves,
   // remove it when it moves back, so a deliberate rollback does not page.
@@ -46,8 +58,11 @@ export type Thresholds = {
   cfErrorsPct: number
   directorMinVolume: number
   director5xxPct: number
+  director401Pct: Record<DirectorPath, number>
   director4xxPct: number
+  director4xxMin: number
   directorElsewhereMin: number
+  directorUnassignedMin: number
   directorRouted: readonly DirectorPath[]
 }
 
@@ -55,9 +70,10 @@ export type Thresholds = {
 export const DIRECTOR_PATHS = ['regions', 'assign', 'resolve', 'connect'] as const
 export type DirectorPath = (typeof DIRECTOR_PATHS)[number]
 // 'director' labels under a path prefix that are not a request's status: the host object's own
-// records of an assign (host-relay-director.ts). Each such request is also recorded 'assign:503'
-// or 'assign:200' by the Worker, so they are left out of the path's request count.
-export const DIRECTOR_NON_STATUS_LABELS = ['assign:elsewhere', 'assign:take_back']
+// records of an assign (host-relay-director.ts) and the Worker's of a resolve for a host not held
+// here (director.ts). Each such request is also recorded with its status ('assign:503',
+// 'assign:200', 'resolve:503'), so they are left out of the path's request count.
+export const DIRECTOR_NON_STATUS_LABELS = ['assign:elsewhere', 'assign:take_back', 'resolve:unassigned']
 
 function positive(value: string | undefined, fallback: number): number {
   const parsed = Number(value)
@@ -72,8 +88,17 @@ export function thresholds(env: AlertsEnv): Thresholds {
     cfErrorsPct: positive(env.CF_ERRORS_PCT, 1),
     directorMinVolume: positive(env.DIRECTOR_MIN_VOLUME, 20),
     director5xxPct: positive(env.DIRECTOR_5XX_PCT, 2),
-    director4xxPct: positive(env.DIRECTOR_4XX_PCT, 10),
-    directorElsewhereMin: positive(env.DIRECTOR_ELSEWHERE_MIN, 5),
+    director401Pct: {
+      regions: positive(env.DIRECTOR_401_PCT_REGIONS, 25),
+      assign: positive(env.DIRECTOR_401_PCT_ASSIGN, 25),
+      resolve: positive(env.DIRECTOR_401_PCT_RESOLVE, 40),
+      connect: positive(env.DIRECTOR_401_PCT_CONNECT, 25)
+    },
+    director4xxPct: positive(env.DIRECTOR_4XX_PCT, 2),
+    director4xxMin: positive(env.DIRECTOR_4XX_MIN, 10),
+    // Count rules: 0 would page on every run.
+    directorElsewhereMin: Math.max(1, positive(env.DIRECTOR_ELSEWHERE_MIN, 5)),
+    directorUnassignedMin: Math.max(1, positive(env.DIRECTOR_UNASSIGNED_MIN, 200)),
     directorRouted: routedPaths(env.DIRECTOR_ROUTED_PATHS)
   }
 }
@@ -96,7 +121,7 @@ const KEYS_UNAVAILABLE_REFRESH_MIN = 1500
 // Director share rules also need this many failing answers, so a handful at the volume floor
 // (1 of 20 is 5%) does not page.
 const DIRECTOR_5XX_MIN = 5
-const DIRECTOR_4XX_MIN = 10
+const DIRECTOR_401_MIN = 10
 // Admin labels that are an answer the director expects ('<op>:<outcome>'); anything else (a status
 // such as assign:401, or stale / conflict / error) is a failure.
 export const ADMIN_SUCCESS_LABELS = [
@@ -116,16 +141,25 @@ export type Counts = Record<string, number>
 export type Rule = { id: string; describe: (now: Counts) => string; breach: (c: Counts, t: Thresholds, prior?: Counts) => boolean }
 
 const quoted = (labels: string[]) => labels.map((l) => `'${l}'`).join(', ')
-// Per path: requests (every '<path>:<status>'), 4xx and 5xx; config problems; hosts not placed here.
-const DIRECTOR_SQL = [
-  ...DIRECTOR_PATHS.flatMap((path) => [
-    `sumIf(_sample_interval, blob1 = 'director' AND startsWith(blob2, '${path}:') AND blob2 NOT IN (${quoted(DIRECTOR_NON_STATUS_LABELS)})) AS director_${path},`,
-    `sumIf(_sample_interval, blob1 = 'director' AND startsWith(blob2, '${path}:4')) AS director_${path}_4xx,`,
-    `sumIf(_sample_interval, blob1 = 'director' AND startsWith(blob2, '${path}:5')) AS director_${path}_5xx,`
-  ]),
-  `sumIf(_sample_interval, blob1 = 'director' AND startsWith(blob2, 'config:')) AS director_config_invalid,`,
-  `sumIf(_sample_interval, blob1 = 'director' AND blob2 = 'assign:elsewhere') AS director_assign_elsewhere,`
-].map((line) => `  ${line}`).join('\n')
+
+// The director's counts per window: its own query, so a failure here never stops the edge's rules.
+// Per path: requests (every '<path>:<status>'), 401, 4xx (401 included) and 5xx; config problems
+// (the director's and the front door director's); hosts held elsewhere or not held here.
+export const DIRECTOR_SQL = (dataset: string, fromMin: number, toMin: number) => `
+SELECT
+${DIRECTOR_PATHS.flatMap((path) => [
+  `sumIf(_sample_interval, blob1 = 'director' AND startsWith(blob2, '${path}:') AND blob2 NOT IN (${quoted(DIRECTOR_NON_STATUS_LABELS)})) AS director_${path},`,
+  `sumIf(_sample_interval, blob1 = 'director' AND blob2 = '${path}:401') AS director_${path}_401,`,
+  `sumIf(_sample_interval, blob1 = 'director' AND startsWith(blob2, '${path}:4')) AS director_${path}_4xx,`,
+  `sumIf(_sample_interval, blob1 = 'director' AND startsWith(blob2, '${path}:5')) AS director_${path}_5xx,`
+]).map((line) => `  ${line}`).join('\n')}
+  sumIf(_sample_interval, blob1 = 'director' AND startsWith(blob2, 'config:')) AS director_config_invalid,
+  sumIf(_sample_interval, blob1 = 'front_door_director' AND startsWith(blob2, 'config:')) AS front_door_director_config_invalid,
+  sumIf(_sample_interval, blob1 = 'director' AND blob2 = 'assign:elsewhere') AS director_assign_elsewhere,
+  sumIf(_sample_interval, blob1 = 'director' AND blob2 = 'resolve:unassigned') AS director_resolve_unassigned
+FROM ${dataset}
+WHERE blob1 IN ('director', 'front_door_director') AND timestamp > NOW() - INTERVAL '${fromMin}' MINUTE AND timestamp <= NOW() - INTERVAL '${toMin}' MINUTE
+FORMAT JSON`
 
 // Counts per window, weighted by Analytics Engine sampling.
 export const SQL = (dataset: string, fromMin: number, toMin: number) => `
@@ -141,7 +175,6 @@ SELECT
   sumIf(_sample_interval, blob1 = 'auth_expired_held' AND blob2 = 'held') AS auth_held,
   sumIf(_sample_interval, blob1 = 'auth_refresh' AND blob2 = 'keys_unavailable') AS refresh_keys_unavailable,
   sumIf(_sample_interval, blob1 = 'admin' AND blob2 NOT IN (${ADMIN_SUCCESS_LABELS.map((l) => `'${l}'`).join(', ')})) AS admin_failures,
-${DIRECTOR_SQL}
   sum(_sample_interval) AS events
 FROM ${dataset}
 WHERE timestamp > NOW() - INTERVAL '${fromMin}' MINUTE AND timestamp <= NOW() - INTERVAL '${toMin}' MINUTE
@@ -158,41 +191,57 @@ const pct = (a: number, b: number) => (b > 0 ? (100 * a) / b : 0)
 const hellos = (c: Counts) => c.phone_open + c.control_active
 
 const directorRequests = (c: Counts, path: DirectorPath) => c[`director_${path}`] ?? 0
-// An assign for a host held elsewhere is answered 503 too; it has its own rule
-// (director-assign-elsewhere), so it is not counted as a failure here.
-const director5xx = (c: Counts, path: DirectorPath) =>
-  Math.max(0, (c[`director_${path}_5xx`] ?? 0) - (path === 'assign' ? (c.director_assign_elsewhere ?? 0) : 0))
-const director4xx = (c: Counts, path: DirectorPath) => c[`director_${path}_4xx`] ?? 0
+// An assign for a host held elsewhere and a resolve for a host not held here are answered 503 too;
+// each has its own count rule, so neither is counted as a failure here.
+const directorNot5xx: Partial<Record<DirectorPath, string>> = { assign: 'director_assign_elsewhere', resolve: 'director_resolve_unassigned' }
+const director5xx = (c: Counts, path: DirectorPath) => {
+  const own = directorNot5xx[path]
+  return Math.max(0, (c[`director_${path}_5xx`] ?? 0) - (own ? (c[own] ?? 0) : 0))
+}
+const director401 = (c: Counts, path: DirectorPath) => c[`director_${path}_401`] ?? 0
+const directorOther4xx = (c: Counts, path: DirectorPath) => Math.max(0, (c[`director_${path}_4xx`] ?? 0) - director401(c, path))
 
-function directorShareRule(path: DirectorPath, kind: '5xx' | '4xx'): Rule {
-  const failing = kind === '5xx' ? director5xx : director4xx
-  const minimum = kind === '5xx' ? DIRECTOR_5XX_MIN : DIRECTOR_4XX_MIN
+type DirectorKind = '5xx' | '401' | '4xx'
+const DIRECTOR_KINDS: Record<DirectorKind, { failing: (c: Counts, path: DirectorPath) => number; minimum: (t: Thresholds) => number; share: (t: Thresholds, path: DirectorPath) => number; what: string }> = {
+  '5xx': { failing: director5xx, minimum: () => DIRECTOR_5XX_MIN, share: (t) => t.director5xxPct, what: '5xx' },
+  '401': { failing: director401, minimum: () => DIRECTOR_401_MIN, share: (t, path) => t.director401Pct[path], what: '401' },
+  '4xx': { failing: directorOther4xx, minimum: (t) => t.director4xxMin, share: (t) => t.director4xxPct, what: '4xx other than 401' }
+}
+
+function directorShareRule(path: DirectorPath, kind: DirectorKind): Rule {
+  const { failing, minimum, share, what } = DIRECTOR_KINDS[kind]
   return {
     id: `director-${kind}-${path}`,
     breach: (c, t) =>
       directorRequests(c, path) >= t.directorMinVolume &&
-      failing(c, path) >= minimum &&
-      pct(failing(c, path), directorRequests(c, path)) > (kind === '5xx' ? t.director5xxPct : t.director4xxPct),
-    describe: (c) => `director /v1/${path} ${kind} ${failing(c, path)} = ${pct(failing(c, path), directorRequests(c, path)).toFixed(1)}% of ${directorRequests(c, path)} requests in ${WINDOW_MIN} min`
+      failing(c, path) >= minimum(t) &&
+      pct(failing(c, path), directorRequests(c, path)) > share(t, path),
+    describe: (c) => `director /v1/${path} ${what} ${failing(c, path)} = ${pct(failing(c, path), directorRequests(c, path)).toFixed(1)}% of ${directorRequests(c, path)} requests in ${WINDOW_MIN} min`
   }
 }
 
+const configProblems = (c: Counts) => (c.director_config_invalid ?? 0) + (c.front_door_director_config_invalid ?? 0)
+
 const DIRECTOR_RULES: Rule[] = [
   {
-    // A malformed DIRECTOR_* setting, recorded once per isolate that reads it (director-config.ts):
-    // the endpoints are then off (requests fall through to the relay's own routes: assign, resolve
-    // and regions answer 404) or a feature (authOrigin, an alias) is silently off. Never expected,
-    // so any one pages.
+    // A malformed DIRECTOR_* setting (director-config.ts) or FRONT_DOOR_DIRECTOR
+    // (front-door-director.ts), recorded once per isolate that reads it: the endpoints are then off
+    // (requests fall through to the relay's own routes: assign, resolve and regions answer 404) or a
+    // feature (authOrigin, an alias, a front door route) is silently off. Never expected, so any one pages.
     id: 'director-config-invalid',
-    breach: (c) => (c.director_config_invalid ?? 0) > 0,
-    describe: (c) => `${c.director_config_invalid ?? 0} director config problems recorded in ${WINDOW_MIN} min (relay_edge_director_config_invalid in the edge's logs names them)`
+    breach: (c) => configProblems(c) > 0,
+    describe: (c) =>
+      `director config problems recorded in ${WINDOW_MIN} min: ${c.director_config_invalid ?? 0} edge director, ${c.front_door_director_config_invalid ?? 0} front door director (relay_edge_director_config_invalid / relay_edge_front_door_director_config_invalid in the edge's logs name them)`
   },
   // 5xx: the edge failed (host object unreachable, no relay keys, unavailable assignment). Clients
   // retry, but a path that keeps failing is a path to move back.
   ...DIRECTOR_PATHS.map((path) => directorShareRule(path, '5xx')),
-  // 4xx: expired relay tokens (401, the desktop refreshes and retries), revoked phone credentials
-  // and rate limits are routine at a low share, unlike a 4401 (auth-refusals pages at 0.5%). A
-  // share well above that means the edge is refusing good clients (keys, schema, host identity).
+  // 401: expired relay tokens (assign: the desktop refreshes and retries) and revoked or stale
+  // resume tokens (resolve) are routine at a fair share, unlike a 4401 (auth-refusals pages at
+  // 0.5%). Well above that, the edge is refusing good credentials (keys, verification).
+  ...DIRECTOR_PATHS.map((path) => directorShareRule(path, '401')),
+  // Every other 4xx (400, 403, 404, 413, 426, 429): malformed or mismatched requests and rate
+  // limits, rare from shipped clients, so a small share means a contract or limiter problem.
   ...DIRECTOR_PATHS.map((path) => directorShareRule(path, '4xx')),
   {
     // An assign for a host whose row names another relay (host-relay-director.ts): the desktop is
@@ -200,6 +249,14 @@ const DIRECTOR_RULES: Rule[] = [
     id: 'director-assign-elsewhere',
     breach: (c, t) => (c.director_assign_elsewhere ?? 0) >= t.directorElsewhereMin,
     describe: (c) => `${c.director_assign_elsewhere ?? 0} assigns for hosts held elsewhere in ${WINDOW_MIN} min`
+  },
+  {
+    // A resolve for a host this edge does not hold (never placed, moved away, mid-move; director.ts):
+    // phones are told to retry. Routine while hosts are still placed by the legacy director, so the
+    // floor is generous; a flood means phones are polling for hosts the edge will not answer.
+    id: 'director-resolve-unassigned',
+    breach: (c, t) => (c.director_resolve_unassigned ?? 0) >= t.directorUnassignedMin,
+    describe: (c) => `${c.director_resolve_unassigned ?? 0} resolves for hosts not held here in ${WINDOW_MIN} min`
   },
   // A routed path (DIRECTOR_ROUTED_PATHS) that had traffic went silent while the edge's own traffic
   // carries on: its routing (DNS, the front door, a route rule) broke or moved without the list.
