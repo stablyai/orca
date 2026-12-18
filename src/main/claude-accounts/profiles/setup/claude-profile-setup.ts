@@ -1,7 +1,7 @@
 import { existsSync } from 'node:fs'
 import { checkClaudeConfigFolder, claudeConfigFolderProblemMessage } from '../claude-config-folder'
 import type { AgentHookInstallStatus } from '../../../../shared/agent-hook-listener/configuration/agent-hook-types'
-import { shareClaudeProfileHistory } from './claude-profile-history'
+import { configFailed, shareClaudeProfileHistory } from './claude-profile-history'
 import { bindClaudeProfileHistoryStaging } from './claude-profile-history-staging'
 import {
   claudeProfileMarkerPath,
@@ -296,7 +296,8 @@ export async function provisionClaudeAccountProfile(args: {
   let switched = !switching && !previousRecord?.pendingSource
   try {
     // Leave the old folder recorded until all its links and settings are switched, so the next launch retries.
-    if (released && report.surfaces['settings.json'] !== 'failed') {
+    const shared = switched ? report.surfaces['settings.json'] !== 'failed' : !configFailed(report)
+    if (released && shared) {
       const finalCopiedFiles = switching
         ? copiedFiles
         : await mergeSurvivingCopiedFiles(home, previousCopiedFiles, copiedFiles)

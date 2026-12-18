@@ -27,6 +27,20 @@ export const CLAUDE_PROFILE_HISTORY_DIRS = [
   'transcripts'
 ] as const
 
+const HISTORY_SURFACES: ReadonlySet<string> = new Set([
+  ...CLAUDE_PROFILE_HISTORY_DIRS,
+  'sessions',
+  'history.jsonl',
+  'hooks'
+])
+
+/** Whether a configuration surface (a link, copy, settings or state) failed; history may stay private. */
+export function configFailed(report: ClaudeProfileReport): boolean {
+  return Object.entries(report.surfaces).some(
+    ([name, outcome]) => outcome === 'failed' && !HISTORY_SURFACES.has(name)
+  )
+}
+
 /** Link the default home's `name` folder in place of the profile's, moving its entries there. */
 export function mergeClaudeProfileDirectory(
   profile: string,
