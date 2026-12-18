@@ -1,7 +1,7 @@
 import { homedir } from 'node:os'
 import { join } from 'node:path'
 import { readUserClaudeConfigDirAsSet } from '../../claude-accounts/profiles/claude-profile-paths'
-import { resolveHomeDirOverride } from '../../filesystem/home-path-expansion'
+import { resolveHomeDirOverride } from '../../../shared/file-access/home-path-expansion'
 import type { ClaudeCompatibleHookSettings } from './hook-settings'
 
 export function hookDefaultConfigDir(settings: ClaudeCompatibleHookSettings): string {

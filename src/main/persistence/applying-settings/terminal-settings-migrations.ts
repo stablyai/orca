@@ -13,7 +13,7 @@ import {
   normalizeTuiAgentArgsRecord,
   normalizeTuiAgentEnvRecord
 } from '../../../shared/agent-launch/choices/tui-agent-launch-defaults'
-import { expandLeadingHomePath } from '../../filesystem/home-path-expansion'
+import { expandLeadingHomePath } from '../../../shared/file-access/home-path-expansion'
 import { normalizeWorkspaceDirInput } from '../../../shared/worktree/paths/workspace-dir-input'
 
 /** A raw ~ or padded absolute path resolves inside each repo (#34944, STA-14308); normalize at the store boundary. */

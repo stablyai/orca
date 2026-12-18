@@ -36,7 +36,7 @@ import {
 } from './codex-project-config-isolation'
 import { applyCodexConfiguredLaunchDefaults } from '../launch/codex-configured-launch-defaults'
 import { readCodexTopLevelString } from '../../configuration/toml/config-toml-top-level-string'
-import { expandLeadingHomePath } from '../../../filesystem/home-path-expansion'
+import { expandLeadingHomePath } from '../../../../shared/file-access/home-path-expansion'
 import {
   resolveCodexStructuredInvocation,
   type CodexStructuredInvocationDeps

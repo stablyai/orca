@@ -1,5 +1,5 @@
 import { join } from 'node:path'
-import { resolveHomeDirOverride } from '../filesystem/home-path-expansion'
+import { resolveHomeDirOverride } from '../../shared/file-access/home-path-expansion'
 
 /** Global dir of published Qwen (0.29.x), which reads only QWEN_HOME; hooks live here. */
 export function qwenHomeConfigDir(env: Record<string, string | undefined>, home: string): string {

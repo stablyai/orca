@@ -1,4 +1,3 @@
-import path from 'node:path'
 import type { Bot } from '../../shared/bot-types'
 import {
   LOCAL_EXECUTION_HOST_ID,
@@ -22,9 +21,10 @@ import { RuntimeClient } from '../runtime/client'
 import { RuntimeClientError } from '../runtime/connection/types'
 import { normalizeWorktreeSelectorForCaller } from '../workspace-selection/workspace-selector'
 import {
+  expandPathSelector,
+  folderFallbackSelector,
   matchRepos,
   matchWorktrees,
-  maybeResolveLocalPath,
   stripBranchPrefix,
   throwAmbiguousRepos,
   throwAmbiguousWorktrees,
@@ -169,7 +169,12 @@ export async function resolveOpenNewWindowClaim(params: {
   }
 
   if (explicitWorktree) {
-    const shown = await tryResolveWorktreeShow(client, explicitWorktree, cwd, hostFilter)
+    const shown = await tryResolveWorktreeShow(
+      client,
+      expandPathSelector(explicitWorktree),
+      cwd,
+      hostFilter
+    )
     if (shown) {
       return { claim: toWorkspaceClaim(shown), label: labelOfWorktree(shown) }
     }
@@ -251,9 +256,7 @@ export async function resolveOpenNewWindowClaim(params: {
 
   const folderFallback = await tryResolveWorktreeShow(
     client,
-    maybeResolveLocalPath(positionalTarget, cwd)
-      ? `path:${path.resolve(cwd, positionalTarget)}`
-      : `name:${positionalTarget}`,
+    folderFallbackSelector(positionalTarget, cwd),
     cwd,
     hostFilter
   )
