@@ -27,6 +27,7 @@ export type LarkTurnUi = LocalTurnUi<LarkTurnContext, string>
 export type ClaimedLarkStatusCard = {
   messageId: string
   alreadyPatched: boolean
+  alreadyFolded?: boolean
   createdAt?: number
   steps?: LarkCardStep[]
   stepCount?: number
@@ -234,12 +235,15 @@ function collectAnswered(
         continue
       }
       const live = byId.get(card.messageId)
+      const confirmedMatch = Boolean(
+        card.patchConfirmed && answerId && card.patchedAnswerDeliveryId === answerId
+      )
+      const alreadyFolded = confirmedMatch && Boolean(card.patchFolded)
       byId.set(card.messageId, {
         appId: card.appId,
         messageId: card.messageId,
-        alreadyPatched: Boolean(
-          card.patchConfirmed && answerId && card.patchedAnswerDeliveryId === answerId
-        ),
+        alreadyPatched: confirmedMatch && !alreadyFolded,
+        ...(alreadyFolded ? { alreadyFolded: true } : {}),
         createdAt: card.createdAt,
         ...(card.steps?.length ? { steps: card.steps } : {}),
         ...(card.stepCount !== undefined ? { stepCount: card.stepCount } : {}),
@@ -280,7 +284,7 @@ export function bindStatusCardDrainerCallbacks(turnUi: LarkTurnUi, stateStore: L
       const cards = collectAnswered(turnUi, extId, ids, stateStore, answerId).filter(
         (c) => !isStatusCardRecalling(stateStore, c.appId, c.messageId)
       )
-      const primary = cards.findLast((c) => c.alreadyPatched) ?? cards.at(-1)
+      const primary = cards.findLast((c) => c.alreadyPatched || c.alreadyFolded) ?? cards.at(-1)
       if (!primary) {
         return undefined
       }

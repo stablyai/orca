@@ -1,5 +1,5 @@
 import { useTranslate } from '@/i18n/use-translate'
-import { useBotHostHas } from '@/lib/bot-host-status'
+import { botHostHas, useBotHostHas } from '@/lib/bot-host-status'
 import { BOTS_CONNECTORS_RUNTIME_CAPABILITY } from '../../../../shared/bot-runtime-capabilities'
 import {
   LOCAL_EXECUTION_HOST_ID,
@@ -253,3 +253,8 @@ export function useIMessageSupported(hostId: ExecutionHostId) {
     hostId === LOCAL_EXECUTION_HOST_ID ? local?.includes(IMESSAGE_HOST_CAPABILITY) : server
   return Boolean(supported)
 }
+
+export const readIMessageSupported = (hostId: ExecutionHostId) =>
+  hostId === LOCAL_EXECUTION_HOST_ID
+    ? readLocalRuntimeCapabilitiesOrUnknown()?.includes(IMESSAGE_HOST_CAPABILITY)
+    : botHostHas(hostId, IMESSAGE_HOST_CAPABILITY)

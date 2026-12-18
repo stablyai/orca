@@ -1,17 +1,18 @@
 // The desktop's reads of a bot's connectors, as the shared list (src/shared/bots/bot-connector-entries). Settings
 // and the bot page's Connectors tab list these rows; Needs you and the tab count the ones that need the owner.
 import { useMemo } from 'react'
-import { useIMessageSupported } from './bot-connectors'
+import { readIMessageSupported, useIMessageSupported } from './bot-connectors'
+import type { IMessageCard } from '../../../../shared/connector-imessage-contract'
 import { imessageState } from '@/lib/bot-imessage-state'
 import { botTarget, ownBotHost } from '@/lib/bot-hosts'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
-import { useBotDiscord, type BotDiscordView } from '@/lib/bot-discord-state'
-import { useBotGitHub } from '@/lib/bot-github-state'
-import { useBotLark, type BotLarkView } from '@/lib/bot-lark-state'
-import { useBotWechat, type BotWechatView } from '@/lib/bot-wechat-state'
-import { useBotLinear } from '@/lib/bot-linear-state'
-import { useBotSlack } from '@/lib/bot-slack-state'
-import { useBotTelegram, type BotTelegramView } from '@/lib/bot-telegram-state'
+import { readBotDiscord, useBotDiscord, type BotDiscordView } from '@/lib/bot-discord-state'
+import { readBotGitHub, useBotGitHub } from '@/lib/bot-github-state'
+import { readBotLark, useBotLark, type BotLarkView } from '@/lib/bot-lark-state'
+import { readBotWechat, useBotWechat, type BotWechatView } from '@/lib/bot-wechat-state'
+import { readBotLinear, useBotLinear } from '@/lib/bot-linear-state'
+import { readBotSlack, useBotSlack } from '@/lib/bot-slack-state'
+import { readBotTelegram, useBotTelegram, type BotTelegramView } from '@/lib/bot-telegram-state'
 import type { Bot } from '../../../../shared/bot-types'
 import {
   botConnectorEntries as sharedBotConnectorEntries,
@@ -22,11 +23,16 @@ import type { BotLinearView } from '@/lib/bot-linear-state'
 import type { BotSlackView } from '@/lib/bot-slack-state'
 import type { GoogleHostView } from './google/google-connect-client'
 import type { ComposioBotView } from './composio/composio-client'
-import { useComposioBot } from './composio/composio-client'
-import { useBotTools, type BotToolsCheck, type BotToolsView } from './bot-tool-checks'
+import { readComposioBot, useComposioBot } from './composio/composio-client'
+import {
+  readFinishedTools,
+  useBotTools,
+  type BotToolsCheck,
+  type BotToolsView
+} from './bot-tool-checks'
 import { discordCardFace } from './discord/use-discord-who-can-ask'
 import { gitHubCardFace } from './github/bot-github-card-face'
-import { useGoogleHost } from './google/google-connect-client'
+import { readGoogleHost, useGoogleHost } from './google/google-connect-client'
 import { larkCardFace } from './lark/bot-lark-card-face'
 import { linearCardFace } from './linear/bot-linear-card-face'
 import { slackCardFace } from './slack/bot-slack-card-face'
@@ -50,6 +56,7 @@ export type BotConnectorSources = {
   github: BotGitHubView
   google: GoogleHostView
   composio: ComposioBotView
+  imessage?: IMessageCard | null
   tools: BotToolsView
 }
 
@@ -114,18 +121,9 @@ export function useBotConnectorInventory(
     }
     const entries = botConnectorEntries(
       bot,
-      { slack, linear, discord, telegram, lark, wechat, github, google, composio, tools },
+      { slack, linear, discord, telegram, lark, wechat, github, google, composio, tools, imessage },
       t
     )
-    if (imessage) {
-      entries.push({
-        kind: 'imessage',
-        key: 'imessage',
-        imessage,
-        needsOwner: imessage.status !== 'connected' && imessage.status !== 'paused',
-        title: { service: t('bots.imessage.name', 'iMessage'), name: null }
-      })
-    }
     return { entries, unresolved }
   }, [
     bot,
@@ -157,11 +155,12 @@ export function botConnectorEntries(
     github,
     google,
     composio,
+    imessage,
     tools
   }: BotConnectorSources,
   t: Translate = translate
 ): BotConnectorEntry[] {
-  return sharedBotConnectorEntries(bot, {
+  const entries = sharedBotConnectorEntries(bot, {
     slack: (teamId) => {
       const face = slackCardFace(slack, teamId, null)
       return {
@@ -216,4 +215,33 @@ export function botConnectorEntries(
       titleSeparator: botConnectorTitleSeparator()
     }
   })
+  if (imessage) {
+    entries.push({
+      kind: 'imessage',
+      key: 'imessage',
+      imessage,
+      needsOwner: imessage.status !== 'connected' && imessage.status !== 'paused',
+      title: { service: t('bots.imessage.name', 'iMessage'), name: null }
+    })
+  }
+  return entries
+}
+
+export function readBotConnectorsNeedingOwner(bot: Bot): BotConnectorEntry[] {
+  const hostId = bot.hostId
+  const card = readIMessageSupported(hostId) ? imessageState.read(hostId) : null
+  const entries = botConnectorEntries(bot, {
+    imessage: card?.botId === bot.id ? card : null,
+    slack: readBotSlack(bot),
+    linear: readBotLinear(hostId),
+    discord: readBotDiscord(hostId),
+    lark: readBotLark(hostId),
+    telegram: readBotTelegram(hostId),
+    wechat: readBotWechat(hostId),
+    github: readBotGitHub(hostId),
+    google: readGoogleHost(botTarget(bot)),
+    composio: readComposioBot(bot),
+    tools: readFinishedTools(bot)
+  })
+  return entries.filter((entry) => entry.needsOwner)
 }

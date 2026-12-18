@@ -1,10 +1,17 @@
 // Live turn-activity step tracking, bounded hash deduplication, and answer work-summary resolution.
+import type { JournalConnectorReplyOutcome } from '../../shared/agent-session/journal/journal-connector-reply'
+import { connectorReplyTurnOutcome } from '../../shared/agent-session/journal/journal-connector-reply-turn'
+import type { ConnectorFailure } from '../../shared/connectors/connector-cloud-contract'
 import type { ConnectorTurnActivityStep } from '../../shared/connectors/connector-turn-activity-contract'
+import type { ConversationEvent } from '../external-conversations/external-conversation-events'
+import {
+  localReplyText,
+  localTurnReplyDeliveryId
+} from '../external-conversations/local-connector-replies'
 import {
   LARK_MAX_EXACT_STEP_COUNT,
   LARK_STEP_TITLE_MAX_CHARS,
   clipCardChars,
-  type LarkAnswerWorkSummary,
   type LarkCardStep
 } from './lark-progress-cards'
 
@@ -159,36 +166,100 @@ export function buildLarkTurnSteps(
   return steps
 }
 
-/** Resolves the folded work summary and footer text for a final answer card. */
-export function resolveLarkAnswerPresentation(
-  botName: string,
-  fill: { outcome: string; tookMs?: number; filledAt: number },
+export function resolveLarkSettledStatusKind(outcome: string): 'done' | 'failed' {
+  if (
+    outcome === 'failed' ||
+    outcome === 'interrupted' ||
+    outcome === 'cleared' ||
+    outcome === 'not_found'
+  ) {
+    return 'failed'
+  }
+  return 'done'
+}
+
+export function resolveLarkSettledTurnFields(
+  fill: { tookMs?: number; filledAt: number },
   claimed?: {
     createdAt?: number
     steps?: readonly LarkCardStep[]
     stepCount?: number
     stepCountCapped?: boolean
   }
-): { footerText: string; workSummary?: LarkAnswerWorkSummary } {
-  const steps = fill.outcome === 'answered' && claimed?.steps?.length ? claimed.steps : undefined
-  if (steps) {
-    const derivedMs =
-      claimed?.createdAt !== undefined && fill.filledAt > claimed.createdAt
-        ? fill.filledAt - claimed.createdAt
-        : undefined
-    return {
-      footerText: botName,
-      workSummary: {
-        steps,
-        ...(claimed?.stepCount !== undefined ? { totalSteps: claimed.stepCount } : {}),
-        ...(claimed?.stepCountCapped ? { totalStepsCapped: true } : {}),
-        tookMs: fill.tookMs ?? derivedMs
-      }
-    }
+): {
+  steps?: readonly LarkCardStep[]
+  totalSteps?: number
+  totalStepsCapped?: boolean
+  tookMs?: number
+} {
+  const derivedMs =
+    claimed?.createdAt !== undefined && fill.filledAt > claimed.createdAt
+      ? fill.filledAt - claimed.createdAt
+      : undefined
+  const tookMs = fill.tookMs ?? derivedMs
+  return {
+    ...(claimed?.steps?.length ? { steps: claimed.steps } : {}),
+    ...(claimed?.stepCount !== undefined ? { totalSteps: claimed.stepCount } : {}),
+    ...(claimed?.stepCountCapped ? { totalStepsCapped: true } : {}),
+    ...(tookMs !== undefined ? { tookMs } : {})
   }
-  const footerText =
-    fill.outcome === 'answered' && fill.tookMs !== undefined
-      ? `${botName} · Took ${Math.max(1, Math.round(fill.tookMs / 1_000))}s`
-      : botName
-  return { footerText }
+}
+
+/** Resolves the footer text for a new final answer card (omits duration when the folded card above shows it). */
+export function resolveLarkAnswerFooter(
+  botName: string,
+  fill: { outcome: string; tookMs?: number },
+  hasFoldedStatusCard: boolean
+): string {
+  return !hasFoldedStatusCard && fill.outcome === 'answered' && fill.tookMs !== undefined
+    ? `${botName} · Took ${Math.max(1, Math.round(fill.tookMs / 1_000))}s`
+    : botName
+}
+
+/** Maps a direct (no-journal) turn-ended event through the same outcome/copy helpers as the outbox path. */
+export function buildDirectLarkTurnReply(
+  event: Extract<ConversationEvent, { kind: 'turn-ended' }>,
+  botName: string,
+  startedAt?: number,
+  nowMs = event.at
+): {
+  fill: {
+    outcome: JournalConnectorReplyOutcome
+    answerDeliveryId: string
+    prose?: string
+    failure?: ConnectorFailure
+    tookMs?: number
+    filledAt: number
+  }
+  markdown: string | null
+} | null {
+  if (event.stateOnly || event.origin !== 'delivery') {
+    return null
+  }
+  const resolved = connectorReplyTurnOutcome({
+    outcome: event.stopReason ?? 'success',
+    prose: event.lastAssistantMessage?.trim() ?? '',
+    bot: true
+  })
+  const tookMs = startedAt !== undefined ? Math.max(0, nowMs - startedAt) : undefined
+  const fill = {
+    outcome: resolved.outcome,
+    answerDeliveryId: localTurnReplyDeliveryId(
+      event.conversation.externalId,
+      event.turnId,
+      event.at,
+      resolved.prose ?? resolved.outcome
+    ),
+    ...(resolved.prose ? { prose: resolved.prose } : {}),
+    ...(event.failure && (resolved.outcome === 'failed' || resolved.outcome === 'interrupted')
+      ? { failure: event.failure }
+      : {}),
+    ...(resolved.outcome === 'answered' && tookMs !== undefined ? { tookMs } : {}),
+    filledAt: nowMs
+  }
+  // On the direct path the emitter already strips quiet/already-posted turns to empty prose.
+  return {
+    fill,
+    markdown: resolved.outcome === 'no_answer' ? null : localReplyText(fill, botName)
+  }
 }
