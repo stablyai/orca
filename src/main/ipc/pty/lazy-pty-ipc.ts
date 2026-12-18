@@ -188,9 +188,10 @@ function installDesktopPtyIpc(args: InstallPtyIpcArgs, installCliShim: InstallTe
         control(id, (controller) => controller.stopAndWait(id, opts), false),
       retireRejectedPty: (...params) =>
         dispatch(({ controller }) => controller.retireRejectedPty(...params)),
-      clearBuffer: (id) => control(id, (controller) => controller.clearBuffer(id), undefined),
-      resetInputModes: (id) =>
-        control(id, (controller) => controller.resetInputModes(id), undefined),
+      clearBuffer: (id, apply) =>
+        control(id, (controller) => controller.clearBuffer(id, apply), false),
+      resetInputModes: (id, apply) =>
+        control(id, (controller) => controller.resetInputModes(id, apply), false),
       serializeBuffer: (id, opts) =>
         load().then(({ controller }) => controller.serializeBuffer(id, opts))
     },

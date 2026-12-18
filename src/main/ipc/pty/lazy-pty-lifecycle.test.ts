@@ -35,7 +35,7 @@ it.each(['import', 'startup'])(
     ])
     ptyIncarnationById.set(id, 'B')
     gate.resolve()
-    expect(await pending).toEqual([undefined, undefined, false])
+    expect(await pending).toEqual([false, false, false])
     expect([...effects, ...kills]).toEqual([])
     expect(ptyIncarnationById.get(id)).toBe('B')
   }
@@ -134,7 +134,7 @@ it('refuses deferred controls after an unrelated provider swap without a cached 
   ])
   setLocalPtyProvider(replacement.provider)
   rebindLocalProviderListeners()
-  expect(await pending).toEqual([undefined, undefined, false])
+  expect(await pending).toEqual([false, false, false])
   expect([...effects, ...replacement.kills]).toEqual([])
 })
 

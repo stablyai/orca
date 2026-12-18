@@ -11,14 +11,16 @@ import {
   KEEP_HISTORY_STOP_POLL_MS,
   KEEP_HISTORY_STOP_SETTLE_MS
 } from '../delivery/visibility-state'
-import { delay } from '../provider/liveness'
 import type { PtyRuntimeControllerDeps } from './controller-deps'
 import { errorMessage } from '../../../../shared/errors/error-message'
 import {
   OBSERVED_EXIT_RECORD_WAIT_MS,
-  retireUnreachableSshPty,
-  stopLegacyRelayPtyAndWait
+  legacyRelayStopForPty,
+  retireUnreachableSshPty
 } from './kill'
+import { publishSyntheticExit } from './synthetic-exit'
+import { ptyIncarnationById } from '../provider/ownership-state'
+import { PtyExitProof } from '../../../pty/process-retirement/pty-exit-proof'
 
 /** Reversible stops must not leave durable kill orders that could destroy a later-woken pane; return failure for retry. */
 export async function stopAndWaitPtyFromRuntimeController(
@@ -158,4 +160,48 @@ async function verifyPtyStopped(
     }
   }
   return true
+}
+
+function stopLegacyRelayPtyAndWait(
+  deps: PtyRuntimeControllerDeps,
+  ptyId: string,
+  current: () => boolean,
+  opts?: { keepHistory?: boolean; deadlineMs?: number }
+): Promise<boolean> | null {
+  const loadStop = legacyRelayStopForPty(ptyId)
+  if (!loadStop) {
+    return null
+  }
+  // A reversible stop must not leave the bridge's durable stop behind.
+  if (opts?.keepHistory) {
+    return Promise.resolve(false)
+  }
+  const stoppingIncarnationId = ptyIncarnationById.get(ptyId)
+  const deadline = opts?.deadlineMs ?? Date.now() + OBSERVED_EXIT_RECORD_WAIT_MS
+  return loadStop().then(async (stopLegacyRelayPaneAndWait) => {
+    const { finishPtyShutdown, store } = deps
+    if (!current()) {
+      return false
+    }
+    const stopped = await Promise.race([
+      stopLegacyRelayPaneAndWait(ptyId, deadline),
+      delay(Math.max(1, deadline - Date.now())).then(() => null)
+    ])
+    if (stopped) {
+      // The bridge retired the lease and holds no pane. An exit it saw already reached the runtime.
+      const proof = PtyExitProof.from('absent', stoppingIncarnationId)
+      const publishTo = stopped === 'reported' ? { ...deps, runtime: undefined } : deps
+      publishSyntheticExit(publishTo, ptyId, 0, finishPtyShutdown(ptyId, null, store, proof), proof)
+    }
+    return stopped !== null
+  })
+}
+
+function delay(ms: number): Promise<void> {
+  return new Promise((resolve) => {
+    const timer = setTimeout(resolve, ms)
+    if (typeof timer.unref === 'function') {
+      timer.unref()
+    }
+  })
 }

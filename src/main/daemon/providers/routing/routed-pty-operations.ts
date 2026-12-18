@@ -24,8 +24,11 @@ export abstract class RoutedPtyOperations<T extends IPtyProvider> {
     this.providerFor(id).getPtyAvailability?.(id) ?? null
 
   getPtyRoute(id: string) {
-    const owner = this.resolver.getVerifiedRoute(id)
+    const owner = this.resolver.getInputRoute(id)
     const route = owner?.getPtyRoute?.(id)
+    if (route === undefined && owner?.hasPty?.(id)) {
+      return undefined
+    }
     return route && route.incarnationId === this.resolver.getRouteIncarnation(id) ? route : null
   }
 

@@ -10,12 +10,12 @@ function inputRoute(id: string, store?: Store) {
   if (isHostShuttingDown()) {
     return null
   }
-  if (hasAttachedPtyIdentity(id)) {
-    return undefined
-  }
-  const saved = savedPtyBinding(id, store)
   const route = tryGetProviderForPty(id)?.getPtyRoute?.(id)
   const cached = ptyIncarnationById.get(id)
+  if (hasAttachedPtyIdentity(id)) {
+    return route && cached !== route.incarnationId ? null : route
+  }
+  const saved = savedPtyBinding(id, store)
   if (
     saved === null ||
     (saved?.incarnationId && saved.incarnationId !== route?.incarnationId) ||
@@ -63,17 +63,12 @@ export class PtyInputQueue {
 
   captureTarget(id: string, route = inputRoute(id, this.store)): () => boolean {
     const generation = this.generations.get(id)
-    const current = capturePtyControlTarget(id, undefined, this.store)
-    return () => {
-      if (isHostShuttingDown() || this.generations.get(id) !== generation || !current()) {
-        return false
-      }
-      if (!route) {
-        return route !== null
-      }
-      const live = tryGetProviderForPty(id)?.getPtyRoute?.(id)
-      return live?.provider === route.provider && live.incarnationId === route.incarnationId
-    }
+    const current = capturePtyControlTarget(id, undefined, this.store, route)
+    return () =>
+      route !== null &&
+      !isHostShuttingDown() &&
+      this.generations.get(id) === generation &&
+      current()
   }
 
   // Controls can interrupt a blocked write, but must retire with the same PTY.

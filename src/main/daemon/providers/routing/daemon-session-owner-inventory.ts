@@ -1,5 +1,5 @@
 import { awaitDaemonValueWithinCallerDeadline } from '../../launch/daemon-request-deadline'
-import type { IPtyProvider } from '../../../providers/pty/provider-contract'
+import type { IPtyProvider, PtyRoute } from '../../../providers/pty/provider-contract'
 import type { PtyProcessInfo } from '../../../providers/pty/process-info'
 import type { DaemonSessionOwnerResolution } from './daemon-session-owner-resolution'
 import { TerminalSessionOwnerUnverifiedError } from '../../protocol/daemon-errors'
@@ -87,6 +87,8 @@ export function indexDaemonOwnerInventory<T extends IPtyProvider>(
   currentEpoch: number,
   routes: Map<string, IPtyProvider>,
   incarnations: Map<string, string | undefined>,
+  uniqueOwners: Map<string, T>,
+  recordedRoutes: ReadonlyMap<string, PtyRoute>,
   replaceEstablishedRoutes = false
 ): OwnerInventory<T> {
   const candidatesBySessionId = new Map<string, OwnerCandidate<T>[]>()
@@ -116,19 +118,32 @@ export function indexDaemonOwnerInventory<T extends IPtyProvider>(
     epoch,
     failure: entries.find((entry) => entry.failure)?.failure
   }
+  uniqueOwners.clear()
+  for (const id of incarnations.keys()) {
+    if ((!complete || !candidatesBySessionId.has(id)) && !routes.get(id)?.hasPty?.(id)) {
+      incarnations.delete(id)
+    }
+  }
   if (complete) {
     for (const [sessionId, candidates] of candidatesBySessionId) {
       const route = routes.get(sessionId)
       const incarnation = incarnations.get(sessionId)
-      let owner = selectInventoryOwner(candidates, complete)
-      if (!owner) {
-        // Match the recorded incarnation to disambiguate ownership.
-        const exact = incarnation
-          ? selectInventoryOwner(candidates, complete, incarnation, true)
-          : undefined
-        if (exact?.provider === route) {
-          owner = exact
-        }
+      const recorded = recordedRoutes.get(sessionId)
+      let owner
+      if (candidates.length === 1) {
+        owner = candidates[0]
+        uniqueOwners.set(sessionId, owner.provider)
+      } else if (
+        incarnation &&
+        route &&
+        (route.hasPty?.(sessionId) ??
+          (recorded?.provider === route && recorded.incarnationId === incarnation))
+      ) {
+        // Providers without attachment lookup can still have an explicitly recorded display route.
+        owner = candidates.find(
+          (candidate) =>
+            candidate.provider === route && candidate.process.incarnationId === incarnation
+        )
       }
       if (owner && (!route || route === owner.provider || replaceEstablishedRoutes)) {
         routes.set(sessionId, owner.provider)

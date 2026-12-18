@@ -10,7 +10,7 @@ import {
   resumeLocalAutomaticWork
 } from '../../../daemon/providers/lifecycle/daemon-automatic-work-resume'
 import { makePaneKey } from '../../../../shared/workspace-layout/stable-pane-id'
-import { claimRuntimePaneCreate, makePaneSpawnReservationKey } from '../pane/spawn-reservation'
+import { claimRuntimePaneCreate, makePaneSpawnReservationKey } from '../pane/runtime-pane-create'
 import type { PtyRuntimeControllerDeps } from './controller-deps'
 import { requestRepaintFromRuntimeController } from './pty-repaint-request'
 import { killPtyFromRuntimeController, stopIfCurrent, type PtyRuntimeKillDeps } from './kill'
@@ -101,7 +101,7 @@ export function installPtyProviderController(
       )
     },
     probePtyLiveness: (ptyId) => probePtyLivenessFromRuntimeController(deps, ptyId),
-    stopIfCurrent: (id, current) => stopIfCurrent(deps, id, current),
+    stopIfCurrent: (id, current, incarnation) => stopIfCurrent(deps, id, current, incarnation),
     kill: (ptyId) => killPtyFromRuntimeController(deps, ptyId),
     getForegroundProcess: (ptyId) => getForegroundProcessFromRuntimeController(ptyId),
     supportsForegroundObservation: (ptyId) =>

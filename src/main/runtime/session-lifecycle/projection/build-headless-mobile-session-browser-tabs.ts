@@ -231,7 +231,8 @@ export abstract class OrcaRuntimeWithBuildHeadlessMobileSessionBrowserTabs exten
     const stopped = await stopMobileTerminalPane(
       this.ptyController,
       () => this.findPtyForMobileTerminalTab(worktreeId, tab),
-      () => (this.tabs.has(tabId) ? null : tab.ptyId)
+      () => tab.ptyId ?? tab.parentLayout?.ptyIdsByLeafId?.[leafId],
+      this.tabs.has(tabId)
     )
     if (!stopped) {
       return false

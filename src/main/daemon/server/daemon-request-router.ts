@@ -18,7 +18,10 @@ import { DaemonHealthRequests } from '../health/daemon-health-requests'
 import type { TerminalHistorySeedTransferRegistry } from '../history/seed-transfer/terminal-history-seed-transfer-registry'
 import type { TerminalHost } from '../terminal-host/terminal-host'
 import type { ProviderRelayHost } from '../provider-relay/provider-relay-host'
-import { SessionNotFoundError } from '../protocol/daemon-errors'
+import {
+  SessionNotFoundError,
+  TerminalSessionOwnerUnverifiedError
+} from '../protocol/daemon-errors'
 import { HOST_LOST_EXIT_CAUSE } from '../../../shared/terminal/pty/lifecycle/terminal-exit-cause'
 import type { DaemonRequest, GetSnapshotRequest } from '../protocol/daemon-rpc-contract'
 import { DaemonProcessInspections } from './daemon-process-inspections'
@@ -110,8 +113,19 @@ export class DaemonRequestRouter {
       case 'setColorQueryReplyColors':
         setPtyOwnerHostColors(request.payload.colors)
         return {}
-      case 'write':
-        return this.write(client, request.payload.sessionId, request.payload.data)
+      case 'write': {
+        const { sessionId, data, expectedIncarnationId } = request.payload
+        if (expectedIncarnationId !== undefined) {
+          const live = this.options.host.sessionIncarnation(sessionId)
+          if (live === undefined) {
+            this.sendSessionLostEvent(client, sessionId)
+          }
+          if (live !== expectedIncarnationId) {
+            throw new TerminalSessionOwnerUnverifiedError(sessionId)
+          }
+        }
+        return this.write(client, sessionId, data)
+      }
       case 'resize':
         return this.resize(
           client,

@@ -1,13 +1,37 @@
 type InventoryRequest = {
   sequence: number
+  requested?: ReadonlySet<string>
+  superseded: Set<string>
   transportEpoch: number
   owners: Map<string, string | undefined>
   replacements: Map<string, string | undefined>
   retirements: Map<string, Set<string | undefined>>
 }
 
+function mergeRows<T>(request: InventoryRequest, current: Map<string, T>, rows: Map<string, T>) {
+  const copy = (id: string, from: Map<string, T>, to: Map<string, T>) => {
+    if (from.has(id)) {
+      to.set(id, from.get(id)!)
+    } else {
+      to.delete(id)
+    }
+  }
+  if (!request.requested) {
+    for (const id of request.superseded) {
+      copy(id, current, rows)
+    }
+    return rows
+  }
+  for (const id of request.requested) {
+    if (!request.superseded.has(id)) {
+      copy(id, rows, current)
+    }
+  }
+  return current
+}
+
 export class DaemonPtyInventoryObservation {
-  private sessions: Map<string, string | undefined> | null = null
+  private sessions = new Map<string, string | undefined>()
   private wslIncarnations = new Map<string, string>()
   private sequence = 0
   private committedSequence = 0
@@ -20,22 +44,26 @@ export class DaemonPtyInventoryObservation {
   ) {}
 
   has(id: string): boolean {
-    return this.sessions?.has(id) ?? false
+    return this.sessions.has(id)
   }
 
   currentIncarnation(id: string): string | undefined {
     return this.activeIds.has(id)
       ? this.incarnations.get(id)
-      : (this.sessions?.get(id) ?? this.incarnations.get(id))
+      : (this.sessions.get(id) ?? this.incarnations.get(id))
+  }
+
+  hasUnversionedAttachment(id: string): boolean {
+    return this.activeIds.has(id) && !this.incarnations.has(id) && !this.sessions.get(id)
   }
 
   verifiedIncarnation(id: string): string | undefined {
-    const listed = this.sessions?.get(id)
+    const listed = this.sessions.get(id)
     if (!this.activeIds.has(id)) {
       return listed
     }
     const active = this.incarnations.get(id)
-    return !this.sessions?.has(id) || listed === active ? active : undefined
+    return !this.sessions.has(id) || listed === active ? active : undefined
   }
 
   hasProvenWslPty(id: string, expectedIncarnationId?: string): boolean {
@@ -43,15 +71,28 @@ export class DaemonPtyInventoryObservation {
     return (
       incarnation !== undefined &&
       (expectedIncarnationId === undefined || expectedIncarnationId === incarnation) &&
-      (this.incarnations.get(id) ?? this.sessions?.get(id)) === incarnation
+      (this.incarnations.get(id) ?? this.sessions.get(id)) === incarnation
     )
   }
 
   begin(): InventoryRequest {
+    return this.track([...this.activeIds])
+  }
+
+  beginTargeted(requested: ReadonlySet<string>): InventoryRequest {
+    return this.track(
+      [...requested].filter((id) => this.activeIds.has(id)),
+      requested
+    )
+  }
+
+  private track(ids: string[], requested?: ReadonlySet<string>): InventoryRequest {
     const request: InventoryRequest = {
       sequence: ++this.sequence,
       transportEpoch: this.transportEpoch,
-      owners: new Map([...this.activeIds].map((id) => [id, this.incarnations.get(id)])),
+      requested,
+      superseded: new Set(),
+      owners: new Map(ids.map((id) => [id, this.incarnations.get(id)])),
       replacements: new Map(),
       retirements: new Map()
     }
@@ -64,13 +105,13 @@ export class DaemonPtyInventoryObservation {
   }
 
   reset(): void {
-    this.sessions = null
+    this.sessions.clear()
     this.wslIncarnations.clear()
     this.transportEpoch += 1
   }
 
   spawned(id: string, incarnation: string | undefined, wslDistro: string | null | undefined): void {
-    this.sessions?.delete(id)
+    this.sessions.delete(id)
     if (incarnation && wslDistro?.trim()) {
       this.wslIncarnations.set(id, incarnation)
     } else if (wslDistro !== undefined || this.wslIncarnations.get(id) !== incarnation) {
@@ -86,9 +127,9 @@ export class DaemonPtyInventoryObservation {
     if (current !== undefined && current !== incarnation) {
       return false
     }
-    const listed = this.sessions?.get(id)
+    const listed = this.sessions.get(id)
     if (incarnation === undefined || listed === undefined || listed === incarnation) {
-      this.sessions?.delete(id)
+      this.sessions.delete(id)
     }
     this.wslIncarnations.delete(id)
     for (const request of this.pending) {
@@ -127,6 +168,7 @@ export class DaemonPtyInventoryObservation {
     }
     for (const [id, incarnation] of request.owners) {
       if (
+        !request.superseded.has(id) &&
         !alive.has(id) &&
         !request.retirements.has(id) &&
         !request.replacements.has(id) &&
@@ -151,9 +193,20 @@ export class DaemonPtyInventoryObservation {
           wslIncarnations.set(id, incarnation)
         }
       }
-      this.wslIncarnations = wslIncarnations
+      this.wslIncarnations = mergeRows(request, this.wslIncarnations, wslIncarnations)
     }
-    this.sessions = sessions
-    this.committedSequence = request.sequence
+    this.sessions = mergeRows(request, this.sessions, sessions)
+    if (!request.requested) {
+      this.committedSequence = request.sequence
+      return
+    }
+    // An older full listing can still refresh every other PTY.
+    for (const pending of this.pending) {
+      if (pending.sequence < request.sequence) {
+        for (const id of request.requested) {
+          pending.superseded.add(id)
+        }
+      }
+    }
   }
 }

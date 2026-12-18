@@ -1,6 +1,6 @@
 import { parsePtySessionId } from '../../../../shared/terminal/pty/lifecycle/pty-session-id-format'
 import { paneSessionPartition } from '../../../../shared/workspace-session/teammate-homes-session-partition'
-import { getPtySshConnectionId } from './registry'
+import { getPtySshConnectionId, tryGetProviderForPty } from './registry'
 import { TerminalSessionOwnerUnverifiedError } from '../../../daemon/protocol/daemon-errors'
 import type { Store } from '../../../persistence/loading-store/store'
 import type { IPtyProvider } from '../../../providers/pty/provider-contract'
@@ -8,7 +8,12 @@ import { indexPersistedPtySurfaceBindings } from '../../../runtime/terminal/iden
 import { ptyIncarnationById, ptyOwnership } from './ownership-state'
 
 export function hasAttachedPtyIdentity(id: string): boolean {
-  return ptyOwnership.has(id) && !!ptyIncarnationById.get(id)
+  // Agent discovery records host and incarnation without attaching an exit stream.
+  return (
+    ptyOwnership.has(id) &&
+    ptyIncarnationById.has(id) &&
+    tryGetProviderForPty(id)?.hasPty?.(id) === true
+  )
 }
 
 export function savedPtyBinding(id: string, store?: Store) {
@@ -34,7 +39,8 @@ export async function resolveRestoredPtyIncarnation(
     throw new TerminalSessionOwnerUnverifiedError(id)
   }
   const saved = binding?.incarnationId
-  const expected = ptyIncarnationById.get(id) ?? saved
+  const route = provider.getPtyRoute?.(id)
+  const expected = ptyIncarnationById.get(id) ?? saved ?? route?.incarnationId
   let rows
   try {
     rows = await provider.listProcesses({ ptyIds: [id], includeUnrouted: !routedOnly, deadlineMs })
@@ -48,6 +54,7 @@ export async function resolveRestoredPtyIncarnation(
     owners.length !== 1 ||
     !owners[0].incarnationId ||
     (saved && saved !== expected) ||
+    (route && route.incarnationId !== expected) ||
     (routedOnly && (candidates.length !== 1 || owners[0].routed === false))
   ) {
     throw new TerminalSessionOwnerUnverifiedError(id)

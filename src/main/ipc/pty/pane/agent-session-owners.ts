@@ -1,3 +1,5 @@
+import { agentSessionOwnerBindingsEqual } from '../../../../shared/agent-session/lifecycle/leases/claimed-agent-pty-owner-snapshot'
+import type { IPtyProvider } from '../../../providers/pty/provider-contract'
 import {
   classifyTerminalCreationFailure,
   terminalExitError
@@ -9,6 +11,7 @@ import type { OrcaRuntimeService } from '../../../runtime/orca-runtime'
 import type { PtySpawnResult } from '../../../providers/pty/spawn-result'
 import { ptyIncarnationById, ptyOwnership } from '../provider/ownership-state'
 import type { ExecutionHostId } from '../../../../shared/execution-host/execution-host'
+import { hasAttachedPtyIdentity } from '../provider/restored-shutdown'
 import { registeredPtyProviders, tryGetProviderForPty } from '../provider/registry'
 
 export { agentSessionOwners }
@@ -110,6 +113,13 @@ export async function reconcileAgentSessionOwnerListings(): Promise<void> {
           hasAdvertisedOwner = true
         }
         if (hasAdvertisedOwner && isPtyIncarnationId(incarnationId)) {
+          if (
+            hasAttachedPtyIdentity(session.id) &&
+            (ptyIncarnationById.get(session.id) !== incarnationId ||
+              ptyOwnership.get(session.id) !== hostId)
+          ) {
+            throw new Error('agent_session_ownership_unknown')
+          }
           advertisedOwnerSessions.push({ id: session.id, hostId, incarnationId })
         }
       }
@@ -134,4 +144,37 @@ export async function reconcileAgentSessionOwnerListings(): Promise<void> {
       agentSessionOwnerReconciliation = null
     }
   }
+}
+
+async function isProviderAgentSessionOwnerLive(
+  provider: IPtyProvider,
+  owner: AgentSessionOwnerBinding
+): Promise<boolean> {
+  const session = (await provider.listProcesses({ ptyIds: [owner.ptyId] })).find(
+    (candidate) => candidate.id === owner.ptyId
+  )
+  if (!session) {
+    return false
+  }
+  if (provider.providesAgentSessionOwnerListings?.(owner.ptyId) !== true) {
+    // In-process providers cannot list controller claims; exact incarnation liveness preserves their authority.
+    const expectedIncarnation = ptyIncarnationById.get(owner.ptyId)
+    return expectedIncarnation !== undefined && session.incarnationId === expectedIncarnation
+  }
+  return Boolean(
+    session.agentSessionOwners?.some((candidate) =>
+      agentSessionOwnerBindingsEqual(candidate, owner)
+    )
+  )
+}
+
+export async function isRegisteredAgentSessionOwnerLive(
+  owner: AgentSessionOwnerBinding
+): Promise<boolean> {
+  const ownerProvider = tryGetProviderForPty(owner.ptyId)
+  if (!ownerProvider) {
+    // Why: an owner on a host this process cannot reach is unknown, never absent.
+    throw new Error('execution_owner_unavailable')
+  }
+  return await isProviderAgentSessionOwnerLive(ownerProvider, owner)
 }

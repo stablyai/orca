@@ -181,30 +181,33 @@ export function installPtySession(
     sendPtyExitToRenderer: session.sendPtyExitToRenderer
   }
   installPtyLeafMoveIpcHandler({ store, runtime })
-  installPtySpawnIpcHandler({
-    runtime,
-    store,
-    ptyWindowHolders: session.ptyWindowHolders,
-    getSettings,
-    getSelectedCodexHomePath,
-    prepareClaudeAuth,
-    options,
-    ...startupPromises,
-    adoptStablePane: adoptStablePaneBound,
-    assertWorkspaceAcceptsNewPty,
-    resolvePtySpawnStartupCwd,
-    prepareCodexResumeHome: prepareCodexResumeHomeBound,
-    noCodexResumeLaunch,
-    resolveCodexResumeLaunch,
-    reconcileSharedRuntimeResumeHome,
-    stripSequencedStartupResumeArgv,
-    transitionSpawnHiddenRendererPtyDeliveryState:
-      session.transitionSpawnHiddenRendererPtyDeliveryState,
-    trustedTerminalHandleEnv: session.trustedTerminalHandleEnv,
-    sendPtySpawnedToRenderer: session.sendPtySpawnedToRenderer,
-    syncPtyBackgroundedDelivery: session.syncPtyBackgroundedDelivery,
-    stopReplacedPty: (id, options) => stopReplacedPanePty(killDeps, id, options)
-  })
+  installPtySpawnIpcHandler(
+    {
+      runtime,
+      store,
+      ptyWindowHolders: session.ptyWindowHolders,
+      getSettings,
+      getSelectedCodexHomePath,
+      prepareClaudeAuth,
+      options,
+      ...startupPromises,
+      adoptStablePane: adoptStablePaneBound,
+      assertWorkspaceAcceptsNewPty,
+      resolvePtySpawnStartupCwd,
+      prepareCodexResumeHome: prepareCodexResumeHomeBound,
+      noCodexResumeLaunch,
+      resolveCodexResumeLaunch,
+      reconcileSharedRuntimeResumeHome,
+      stripSequencedStartupResumeArgv,
+      transitionSpawnHiddenRendererPtyDeliveryState:
+        session.transitionSpawnHiddenRendererPtyDeliveryState,
+      trustedTerminalHandleEnv: session.trustedTerminalHandleEnv,
+      sendPtySpawnedToRenderer: session.sendPtySpawnedToRenderer,
+      syncPtyBackgroundedDelivery: session.syncPtyBackgroundedDelivery,
+      stopReplacedPty: (id, options) => stopReplacedPanePty(killDeps, id, options)
+    },
+    session.inputQueue
+  )
   installPtyWriteIpcHandlers(session)
   installPtyResizeVisibilityIpc(session, !!desktop, getLocalPtyProviderStartupPromise)
   installPtyCodexSharedServerIpcHandler({ getLocalPtyProviderStartupPromise })

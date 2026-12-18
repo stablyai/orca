@@ -43,7 +43,9 @@ export abstract class DaemonPtySessionInventory extends DaemonPtyProcessInspecti
         // A target read skips unrelated rows and never reconciles them as absent,
         // so it takes no snapshot of every terminal this adapter owns.
         const requested = opts?.targetOwnerOnly && opts.ptyIds ? new Set(opts.ptyIds) : undefined
-        const inventory = requested ? null : this.ptyInventory.begin()
+        const inventory = requested
+          ? this.ptyInventory.beginTargeted(requested)
+          : this.ptyInventory.begin()
         try {
           const target = requested && [...requested]
           const result = await this.client.request<ListSessionsResult>(
@@ -59,7 +61,7 @@ export abstract class DaemonPtySessionInventory extends DaemonPtyProcessInspecti
           const processes: PtyProcessInfo[] = []
           const aliveSessionIds = new Map<string, string | undefined>()
           const wslIncarnations =
-            inventory && process.platform === 'win32' ? new Map<string, string>() : undefined
+            process.platform === 'win32' ? new Map<string, string>() : undefined
           for (const session of result.sessions) {
             if (requested && !requested.has(session.sessionId)) {
               continue
@@ -98,17 +100,15 @@ export abstract class DaemonPtySessionInventory extends DaemonPtyProcessInspecti
               }
             }
           }
-          if (inventory) {
-            this.ptyInventory.commit(inventory, aliveSessionIds, wslIncarnations)
+          this.ptyInventory.commit(inventory, aliveSessionIds, wslIncarnations)
+          if (!requested) {
             this.publishAuditObservation(
               recordAuthenticatedInventory(this.auditContext, this.exactDaemonIncarnation)
             )
           }
           return processes
         } finally {
-          if (inventory) {
-            this.ptyInventory.end(inventory)
-          }
+          this.ptyInventory.end(inventory)
         }
       })
     } catch (error) {

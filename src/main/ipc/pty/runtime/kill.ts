@@ -3,22 +3,18 @@ import type { IPtyProvider } from '../../../providers/pty/provider-contract'
 import { SSH_PROVIDER_UNREGISTERED_REASON } from '../../../../shared/terminal/pty/lifecycle/pty-liveness-verdict'
 import { shutdownPtyTarget } from '../provider/shutdown-detect'
 import { beginPtyStop } from '../../../runtime/terminal/stop/pty-stop-attempt'
-import { isCurrentPtyExit, ptyIncarnationById, ptyOwnership } from '../provider/ownership-state'
+import { ptyIncarnationById, ptyOwnership } from '../provider/ownership-state'
 import {
   getProviderForPty,
   getPtySshConnectionId,
   resolvePtyExecutionHost,
   tryGetProviderForPty
 } from '../provider/registry'
-import { delay } from '../provider/liveness'
 import type { PtyRuntimeControllerDeps } from './controller-deps'
 import { TerminalSessionOwnerUnverifiedError } from '../../../daemon/protocol/daemon-errors'
 import { publishSyntheticExit, type SyntheticExitDelivery } from './synthetic-exit'
 import { errorMessage } from '../../../../shared/errors/error-message'
-import {
-  PtyExitProof,
-  PtyRetirementWithoutProof
-} from '../../../pty/process-retirement/pty-exit-proof'
+import { PtyRetirementWithoutProof } from '../../../pty/process-retirement/pty-exit-proof'
 import {
   isLegacyRelayBridgedPty,
   loadLegacyRelayBridge
@@ -71,15 +67,17 @@ export function killPtyFromRuntimeController(deps: PtyRuntimeKillDeps, ptyId: st
 export async function stopIfCurrent(
   deps: PtyRuntimeKillDeps,
   ptyId: string,
-  current: () => boolean
+  current: () => boolean,
+  expectedIncarnationId?: string
 ): Promise<boolean> {
-  return dispatchKill(deps, ptyId, current)
+  return dispatchKill(deps, ptyId, current, expectedIncarnationId)
 }
 
 function dispatchKill(
   deps: PtyRuntimeKillDeps,
   ptyId: string,
-  paneCurrent?: () => boolean
+  paneCurrent?: () => boolean,
+  expectedIncarnationId?: string
 ): false | Promise<boolean> {
   const { runtime, store, finishPtyShutdown, retiredRejectedPtyIds } = deps
   const connectionId = getPtySshConnectionId(ptyId)
@@ -91,7 +89,7 @@ function dispatchKill(
     }
     const support = tryGetProviderForPty(ptyId)?.supportsGracefulFencedShutdown?.(
       ptyId,
-      incarnation ?? saved?.incarnationId
+      expectedIncarnationId ?? incarnation ?? saved?.incarnationId
     )
     // Only callers awaiting the stop can handle a refusal after owner resolution.
     return support === null ? !!paneCurrent : support !== false
@@ -147,6 +145,7 @@ function dispatchKill(
     }
     return shutdownPtyTarget(deps, provider, ptyId, connectionId, {
       immediate: false,
+      expectedIncarnationId,
       validateOwner
     }).then((result) => complete(result !== 'failed'), reportStopFailure)
   }
@@ -157,37 +156,19 @@ function dispatchKill(
     : killWithCurrentProvider()
 }
 
-export function retireRejectedPtyFromRuntimeController(
+export function markRejectedPtyStopUnconfirmed(
   deps: PtyRuntimeControllerDeps,
   ptyId: string,
-  stopConfirmed: boolean,
   incarnationId: string | undefined
 ): void {
-  const { runtime, store, rememberRetiredRejectedPty, finishPtyShutdown } = deps
-  // A same-id respawn owns the record now; this verdict is about the rejected incarnation only.
-  if (!isCurrentPtyExit({ id: ptyId, incarnationId })) {
-    return
-  }
-  rememberRetiredRejectedPty(ptyId)
-  if (!stopConfirmed) {
-    const unproven = PtyRetirementWithoutProof.because(
-      'a follow-up stop was issued but its outcome could not be verified'
-    )
-    if (!ptyOwnership.has(ptyId)) {
-      runtime?.markPtyLivenessUnverifiable?.(ptyId, unproven.unverifiableReason)
-      return
-    }
-    publishSyntheticExit(deps, ptyId, -1, incarnationId, unproven)
-    return
-  }
-  // Avoid duplicate renderer exits, but finalize runtime exit so a permanently closed SSH pane is not preserved.
+  const unproven = PtyRetirementWithoutProof.because(
+    'a follow-up stop was issued but its outcome could not be verified'
+  )
   if (!ptyOwnership.has(ptyId)) {
-    runtime?.onPtyExit(ptyId, 0, incarnationId)
+    deps.runtime?.markPtyLivenessUnverifiable?.(ptyId, unproven.unverifiableReason)
     return
   }
-  const proof = PtyExitProof.from('stop-confirmed', incarnationId)
-  const connectionId = getPtySshConnectionId(ptyId)
-  publishSyntheticExit(deps, ptyId, 0, finishPtyShutdown(ptyId, connectionId, store, proof), proof)
+  publishSyntheticExit(deps, ptyId, -1, incarnationId, unproven)
 }
 
 export function retireUnreachableSshPty(
@@ -201,36 +182,9 @@ export function retireUnreachableSshPty(
   publishSyntheticExit(deps, ptyId, -1, incarnationId, unproven)
 }
 
-export function stopLegacyRelayPtyAndWait(
-  deps: PtyRuntimeControllerDeps,
-  ptyId: string,
-  current: () => boolean,
-  opts?: { keepHistory?: boolean; deadlineMs?: number }
-): Promise<boolean> | null {
+export function legacyRelayStopForPty(ptyId: string) {
   if (!getPtySshConnectionId(ptyId) || !isLegacyRelayBridgedPty(ptyId)) {
     return null
   }
-  // A reversible stop must not leave the bridge's durable stop behind.
-  if (opts?.keepHistory) {
-    return Promise.resolve(false)
-  }
-  const stoppingIncarnationId = ptyIncarnationById.get(ptyId)
-  const deadline = opts?.deadlineMs ?? Date.now() + OBSERVED_EXIT_RECORD_WAIT_MS
-  return loadLegacyRelayBridge().then(async ({ stopLegacyRelayPaneAndWait }) => {
-    const { finishPtyShutdown, store } = deps
-    if (!current()) {
-      return false
-    }
-    const stopped = await Promise.race([
-      stopLegacyRelayPaneAndWait(ptyId, deadline),
-      delay(Math.max(1, deadline - Date.now())).then(() => null)
-    ])
-    if (stopped) {
-      // The bridge retired the lease and holds no pane. An exit it saw already reached the runtime.
-      const proof = PtyExitProof.from('absent', stoppingIncarnationId)
-      const publishTo = stopped === 'reported' ? { ...deps, runtime: undefined } : deps
-      publishSyntheticExit(publishTo, ptyId, 0, finishPtyShutdown(ptyId, null, store, proof), proof)
-    }
-    return stopped !== null
-  })
+  return async () => (await loadLegacyRelayBridge()).stopLegacyRelayPaneAndWait
 }

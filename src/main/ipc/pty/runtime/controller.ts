@@ -1,4 +1,7 @@
-import type { RuntimePtyController } from '../../../runtime/terminal/lifecycle/runtime-pty-controller-contract'
+import type {
+  ApplyTerminalMirror,
+  RuntimePtyController
+} from '../../../runtime/terminal/lifecycle/runtime-pty-controller-contract'
 import { adoptMaterializedRuntimePtySpawn } from './spawn-early'
 import { createRuntimePtySpawnState } from './spawn-state'
 import {
@@ -7,10 +10,18 @@ import {
 } from '../host-env/codex-restart-runtime'
 import type { PtyRuntimeControllerDeps } from './controller-deps'
 import { spawnPtyFromRuntimeController } from './spawn'
-import { retireRejectedPtyFromRuntimeController } from './kill'
+import { isCurrentPtyExit, ptyOwnership } from '../provider/ownership-state'
+import { publishSyntheticExit } from './synthetic-exit'
+import { markRejectedPtyStopUnconfirmed } from './kill'
+import { PtyExitProof } from '../../../pty/process-retirement/pty-exit-proof'
 import { stopAndWaitPtyFromRuntimeController } from './stop-and-wait'
 import { dispatchRoutedPtyControl } from '../provider/routed-control'
-import { getProviderForPty, localProvider, resolvePtyExecutionHost } from '../provider/registry'
+import {
+  getProviderForPty,
+  getPtySshConnectionId,
+  localProvider,
+  resolvePtyExecutionHost
+} from '../provider/registry'
 import { windowHearsPty } from '../../../runtime/client/events/window-relay-guard'
 import type { IPtyProvider } from '../../../providers/pty/provider-contract'
 import { LocalPtyProvider } from '../../../providers/local-pty/local-pty-provider'
@@ -46,29 +57,38 @@ export function createPtySessionController(deps: PtyRuntimeControllerDeps): PtyS
   }
   const updateTerminal = async (
     ptyId: string,
-    operation: 'clearBuffer' | 'resetInputModes'
-  ): Promise<void> => {
+    operation: 'clearBuffer' | 'resetInputModes',
+    apply?: ApplyTerminalMirror
+  ): Promise<boolean> => {
     const startup = deps.getLocalPtyProviderStartupPromise(resolvePtyExecutionHost(ptyId))
     const { current, release } = deps.inputQueue.watchControl(ptyId, startup)
     try {
       if (startup) {
         await startup
       }
-      await dispatchRoutedPtyControl(ptyId, deps.store, current, async (provider) => {
-        // Reset both views so mobile resubscribe cannot restore stale state.
-        deps.invalidateHiddenRendererPtyTail?.(ptyId)
-        const window = deps.resolvePtyHolderWindow?.(ptyId)
-        if (window && !window.isDestroyed() && windowHearsPty(ptyId)) {
-          const channel =
-            operation === 'clearBuffer' ? 'pty:clearBuffer:request' : 'pty:resetInputModes:request'
-          window.webContents.send(channel, { ptyId })
-        }
-        try {
-          await provider[operation](ptyId)
-        } catch {
-          /* best effort: the renderer reset still applies with older providers */
-        }
-      })
+      return await dispatchRoutedPtyControl(
+        ptyId,
+        deps.store,
+        current,
+        async (provider) => {
+          // Reset both views so mobile resubscribe cannot restore stale state.
+          deps.invalidateHiddenRendererPtyTail?.(ptyId)
+          const window = deps.resolvePtyHolderWindow?.(ptyId)
+          if (window && !window.isDestroyed() && windowHearsPty(ptyId)) {
+            const channel =
+              operation === 'clearBuffer'
+                ? 'pty:clearBuffer:request'
+                : 'pty:resetInputModes:request'
+            window.webContents.send(channel, { ptyId })
+          }
+          try {
+            await provider[operation](ptyId)
+          } catch {
+            /* best effort: the renderer reset still applies with older providers */
+          }
+        },
+        apply
+      )
     } finally {
       release()
     }
@@ -122,8 +142,8 @@ export function createPtySessionController(deps: PtyRuntimeControllerDeps): PtyS
     retireRejectedPty: (ptyId, stopConfirmed, incarnationId) =>
       retireRejectedPtyFromRuntimeController(deps, ptyId, stopConfirmed, incarnationId),
     stopAndWait: (ptyId, opts) => stopAndWaitPtyFromRuntimeController(deps, ptyId, opts),
-    clearBuffer: (ptyId) => updateTerminal(ptyId, 'clearBuffer'),
-    resetInputModes: (ptyId) => updateTerminal(ptyId, 'resetInputModes'),
+    clearBuffer: (ptyId, apply) => updateTerminal(ptyId, 'clearBuffer', apply),
+    resetInputModes: (ptyId, apply) => updateTerminal(ptyId, 'resetInputModes', apply),
     serializeBuffer: (ptyId, opts) => {
       // Mobile needs exact screen state and geometry before rendering live TUI output.
       return requestSerializedBuffer(ptyId, opts)
@@ -170,4 +190,30 @@ async function attachPtyFromRuntimeController(
   } catch {
     return false
   }
+}
+
+function retireRejectedPtyFromRuntimeController(
+  deps: PtyRuntimeControllerDeps,
+  ptyId: string,
+  stopConfirmed: boolean,
+  incarnationId: string | undefined
+): void {
+  const { runtime, store, rememberRetiredRejectedPty, finishPtyShutdown } = deps
+  // A same-id respawn owns the record now; this verdict is about the rejected incarnation only.
+  if (!isCurrentPtyExit({ id: ptyId, incarnationId })) {
+    return
+  }
+  rememberRetiredRejectedPty(ptyId)
+  if (!stopConfirmed) {
+    markRejectedPtyStopUnconfirmed(deps, ptyId, incarnationId)
+    return
+  }
+  // Avoid duplicate renderer exits, but finalize runtime exit so a permanently closed SSH pane is not preserved.
+  if (!ptyOwnership.has(ptyId)) {
+    runtime?.onPtyExit(ptyId, 0, incarnationId)
+    return
+  }
+  const proof = PtyExitProof.from('stop-confirmed', incarnationId)
+  const connectionId = getPtySshConnectionId(ptyId)
+  publishSyntheticExit(deps, ptyId, 0, finishPtyShutdown(ptyId, connectionId, store, proof), proof)
 }

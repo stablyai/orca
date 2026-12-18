@@ -24,6 +24,22 @@ import {
 import type { RuledScreen } from '../wait/screen-input-veto'
 import type { AgentStatus } from '../../../../shared/agent-status/title/agent-title-core'
 
+type MainTerminalBuffer = {
+  data: string
+  frameRestoreAnsi?: string
+  cols: number
+  rows: number
+  seq?: number
+  cwd?: string | null
+  lastTitle?: string
+  source?: 'headless' | 'renderer'
+  oscLinks?: TerminalOscLinkRange[]
+  alternateScreen?: boolean
+  scrollbackAnsi?: string
+  pendingEscapeTailAnsi?: string
+  terminalOwner?: 'shell'
+} | null
+
 export abstract class OrcaRuntimeWithSerializeMainTerminalBuffer extends OrcaRuntimeWithNotifyRemoteTerminalViewPresenceChanged {
   protected abstract readCaughtUpRuledScreen(ptyId: string): RuledScreen | null
   protected abstract serializePreferredRestoredTerminalBuffer(
@@ -54,19 +70,9 @@ export abstract class OrcaRuntimeWithSerializeMainTerminalBuffer extends OrcaRun
   abstract serializeRendererTerminalBuffer(
     ptyId: string,
     opts?: { scrollbackRows?: number }
-  ): Promise<{
-    data: string
-    frameRestoreAnsi?: string
-    cols: number
-    rows: number
-    seq?: number
-    cwd?: string | null
-    lastTitle?: string
-    source?: 'renderer'
-    oscLinks?: TerminalOscLinkRange[]
-    pendingEscapeTailAnsi?: string
-    kittyKeyboardFlags?: number
-  } | null>
+  ): ReturnType<
+    OrcaRuntimeWithSerializeTerminalBufferFromAvailableState['serializeRendererTerminalBuffer']
+  >
   protected abstract serializeProviderTerminalBuffer(
     ptyId: string,
     opts?: { scrollbackRows?: number },
@@ -78,8 +84,8 @@ export abstract class OrcaRuntimeWithSerializeMainTerminalBuffer extends OrcaRun
     wait?: { timeoutMs?: number; retireOnTimeout?: boolean }
   ): Promise<ProviderTerminalBufferWait>
   abstract resolveLeafForHandle(handle: string): { ptyId: string | null } | null
-  abstract clearHeadlessTerminalBuffer(ptyId: string): Promise<void>
-  abstract resetHeadlessTerminalInputModes(ptyId: string): Promise<void>
+  abstract clearHeadlessTerminalBuffer(ptyId: string, current?: () => boolean): Promise<void>
+  abstract resetHeadlessTerminalInputModes(ptyId: string, current?: () => boolean): Promise<void>
   protected abstract createPtyHeadlessTerminalState(
     ptyId: string,
     dims: { cols: number; rows: number }
@@ -89,42 +95,14 @@ export abstract class OrcaRuntimeWithSerializeMainTerminalBuffer extends OrcaRun
   serializeMainTerminalBuffer(
     ptyId: string,
     opts: { scrollbackRows?: number } = {}
-  ): Promise<{
-    data: string
-    frameRestoreAnsi?: string
-    cols: number
-    rows: number
-    seq?: number
-    cwd?: string | null
-    lastTitle?: string
-    source?: 'headless' | 'renderer'
-    oscLinks?: TerminalOscLinkRange[]
-    alternateScreen?: boolean
-    scrollbackAnsi?: string
-    pendingEscapeTailAnsi?: string
-    terminalOwner?: 'shell'
-  } | null> {
+  ): Promise<MainTerminalBuffer> {
     return this.serializeHeadlessTerminalBuffer(ptyId, { ...opts, includeEmpty: true })
   }
 
   async serializeHiddenOutputRecoveryBuffer(
     ptyId: string,
     opts: { scrollbackRows?: number } = {}
-  ): Promise<{
-    data: string
-    frameRestoreAnsi?: string
-    cols: number
-    rows: number
-    cwd?: string | null
-    lastTitle?: string
-    seq?: number
-    source?: 'headless' | 'renderer'
-    oscLinks?: TerminalOscLinkRange[]
-    alternateScreen?: boolean
-    scrollbackAnsi?: string
-    pendingEscapeTailAnsi?: string
-    terminalOwner?: 'shell'
-  } | null> {
+  ): Promise<MainTerminalBuffer> {
     const restoredSnapshot = await this.serializePreferredRestoredTerminalBuffer(ptyId, opts)
     if (restoredSnapshot) {
       return restoredSnapshot
@@ -142,26 +120,47 @@ export abstract class OrcaRuntimeWithSerializeMainTerminalBuffer extends OrcaRun
   }
 
   async clearTerminalBuffer(handle: string): Promise<{ handle: string; cleared: boolean }> {
-    const leaf = this.resolveLeafForHandle(handle)
-    if (!leaf?.ptyId) {
+    const id = this.resolveLeafForHandle(handle)?.ptyId
+    if (!id) {
       throw new Error('terminal_not_found')
     }
-    // Clear is a UI action, not shell input; clear renderer/provider and headless history before mobile snapshots.
-    await this.ptyController?.clearBuffer?.(leaf.ptyId)
-    await this.clearHeadlessTerminalBuffer(leaf.ptyId)
-    // A phone must not resume onto the scrollback it showed before the clear.
-    this.resetPublishedTerminalOutputCoverage(leaf.ptyId)
-    return { handle, cleared: true }
+    const state = this.headlessTerminals.get(id)
+    const cleared = await this.ptyController?.clearBuffer?.(id, async (valid) => {
+      const current = () =>
+        valid() &&
+        this.headlessTerminals.get(id) === state &&
+        this.resolveLeafForHandle(handle)?.ptyId === id
+      if (!current()) {
+        return false
+      }
+      await this.clearHeadlessTerminalBuffer(id, current)
+      if (!current()) {
+        return false
+      }
+      this.resetPublishedTerminalOutputCoverage(id)
+      return true
+    })
+    return { handle, cleared: cleared === true }
   }
 
   async resetTerminalInputModes(handle: string): Promise<{ handle: string; reset: boolean }> {
-    const leaf = this.resolveLeafForHandle(handle)
-    if (!leaf?.ptyId) {
+    const id = this.resolveLeafForHandle(handle)?.ptyId
+    if (!id) {
       throw new Error('terminal_not_found')
     }
-    await this.ptyController?.resetInputModes?.(leaf.ptyId)
-    await this.resetHeadlessTerminalInputModes(leaf.ptyId)
-    return { handle, reset: true }
+    const state = this.headlessTerminals.get(id)
+    const reset = await this.ptyController?.resetInputModes?.(id, async (valid) => {
+      const current = () =>
+        valid() &&
+        this.headlessTerminals.get(id) === state &&
+        this.resolveLeafForHandle(handle)?.ptyId === id
+      if (!current()) {
+        return false
+      }
+      await this.resetHeadlessTerminalInputModes(id, current)
+      return current()
+    })
+    return { handle, reset: reset === true }
   }
 
   getTerminalSize(ptyId: string): { cols: number; rows: number } | null {

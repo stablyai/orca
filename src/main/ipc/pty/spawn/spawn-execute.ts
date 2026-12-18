@@ -6,6 +6,7 @@ import {
   agentSessionOwners,
   assertSpawnReplyWasLive,
   assertSpawnRegistrationAllowed,
+  isRegisteredAgentSessionOwnerLive,
   reconcileAgentSessionOwnerListings
 } from '../pane/agent-session-owners'
 import { resolveStablePaneOwner } from '../pane/stable-owner'
@@ -14,7 +15,6 @@ import {
   excludeAbsentOwnerReplay,
   PaneOwnerContentionError
 } from '../pane/pane-spawn-operation'
-import { isRegisteredAgentSessionOwnerLive } from '../provider/liveness'
 import type { AgentSessionClaimedSpawnResult } from '../../../../shared/agent-session/lifecycle/operations/agent-session-host-authority'
 import {
   resumeSpawnRefusal,

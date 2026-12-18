@@ -91,6 +91,7 @@ export type WriteRequest = {
   type: 'write'
   payload: {
     sessionId: string
+    expectedIncarnationId?: string
     data: string
   }
 }

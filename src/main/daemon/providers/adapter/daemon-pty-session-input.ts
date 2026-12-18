@@ -1,5 +1,6 @@
 import type { PtyCellSize } from '../../../../shared/terminal/pty/pty-cell-size'
 import { DaemonPtySessionSpawn } from './daemon-pty-session-spawn'
+import { FENCED_WRITE_PROTOCOL_VERSION } from '../../protocol/daemon-protocol-version'
 import type { PtyRoute } from '../../../providers/pty/provider-contract'
 import { PtyWriteUnavailableError } from '../../../providers/pty/write-unavailable-error'
 import {
@@ -20,25 +21,56 @@ export abstract class DaemonPtySessionInput extends DaemonPtySessionSpawn {
     return this.activeSessionIds.has(id) || this.ptyInventory.has(id)
   }
 
-  getPtyRoute(id: string): PtyRoute<this> | undefined {
-    const incarnationId = this.ptyInventory.verifiedIncarnation(id)
-    return incarnationId && this.client.isConnected()
-      ? { provider: this, incarnationId }
-      : undefined
+  private inputIncarnation(id: string): string | null | undefined {
+    const verified = this.ptyInventory.verifiedIncarnation(id)
+    if (verified) {
+      return verified
+    }
+    // Keep direct writes to attached legacy sessions that predate incarnation IDs.
+    return this.protocolVersion < FENCED_WRITE_PROTOCOL_VERSION &&
+      this.ptyInventory.hasUnversionedAttachment(id)
+      ? undefined
+      : null
+  }
+
+  getPtyRoute(id: string): PtyRoute<this> | null | undefined {
+    if (!this.client.isConnected()) {
+      return this.activeSessionIds.has(id) ? undefined : null
+    }
+    const incarnationId = this.inputIncarnation(id)
+    return typeof incarnationId === 'string' ? { provider: this, incarnationId } : incarnationId
+  }
+
+  private writePayload(sessionId: string, data: string) {
+    const expectedIncarnationId = this.inputIncarnation(sessionId)
+    if (expectedIncarnationId === null && this.client.isConnected()) {
+      return null
+    }
+    return this.protocolVersion >= FENCED_WRITE_PROTOCOL_VERSION && expectedIncarnationId
+      ? { sessionId, data, expectedIncarnationId }
+      : { sessionId, data }
   }
 
   write(id: string, data: string): boolean {
     // Remount recovery cannot reopen a live child's retired PTY master; refuse instead of dropping.
-    if (this.inputClosedIncarnations.isClosed(id, this.ptyInventory.currentIncarnation(id))) {
+    const payload = this.writePayload(id, data)
+    if (
+      !payload ||
+      this.inputClosedIncarnations.isClosed(id, this.ptyInventory.currentIncarnation(id))
+    ) {
       return false
     }
     const recoverable = this.prepareWrite(id)
-    return this.finishWrite(id, this.client.notify('write', { sessionId: id, data }), recoverable)
+    return this.finishWrite(id, this.client.notify('write', payload), recoverable)
   }
 
   /** Preserve ambiguous delivery as a settlement: throwing would look like proven refusal and permit replay. */
   async writeWithSettlement(id: string, data: string): Promise<WriteSettlement> {
-    if (this.inputClosedIncarnations.isClosed(id, this.ptyInventory.currentIncarnation(id))) {
+    const payload = this.writePayload(id, data)
+    if (
+      !payload ||
+      this.inputClosedIncarnations.isClosed(id, this.ptyInventory.currentIncarnation(id))
+    ) {
       return writeRefused('provider_refused_write')
     }
     let recoverable: boolean
@@ -51,7 +83,7 @@ export abstract class DaemonPtySessionInput extends DaemonPtySessionSpawn {
       }
       throw error
     }
-    const settlement = await this.client.notifyWithSettlement('write', { sessionId: id, data })
+    const settlement = await this.client.notifyWithSettlement('write', payload)
     if (settlement.outcome !== 'accepted' && recoverable) {
       this.armWriteRecovery(id)
     }

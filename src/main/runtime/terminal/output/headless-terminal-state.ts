@@ -255,18 +255,22 @@ export abstract class OrcaRuntimeWithCreatePtyHeadlessTerminalState extends Orca
 
   // Public: desktop-initiated clears (ipc/pty.ts) must also drop this mobile
   // mirror or a resubscribing mobile client resurrects the cleared scrollback.
-  async clearHeadlessTerminalBuffer(ptyId: string): Promise<void> {
+  async clearHeadlessTerminalBuffer(ptyId: string, current?: () => boolean): Promise<void> {
     const state = this.headlessTerminals.get(ptyId)
     if (!state) {
       return
     }
     // Queue clears after earlier output so it cannot repopulate cleared mobile scrollback.
-    state.writeChain = state.writeChain.then(() => state.emulator.clearScrollback())
+    state.writeChain = state.writeChain.then(() => {
+      if (this.headlessTerminals.get(ptyId) === state && current?.() !== false) {
+        state.emulator.clearScrollback()
+      }
+    })
     await state.writeChain
   }
 
   // Public: Reset Terminal must ground this model too; park/reveal and mobile restore from it.
-  async resetHeadlessTerminalInputModes(ptyId: string): Promise<void> {
+  async resetHeadlessTerminalInputModes(ptyId: string, current?: () => boolean): Promise<void> {
     // Why now, not on the chain: onPtyData scans live bytes into these on arrival.
     // Focus is outside their model, so the plain ground is exact.
     this.scanProviderModeTrackers(ptyId, PROCESS_BOUNDARY_GROUND)
@@ -276,8 +280,13 @@ export abstract class OrcaRuntimeWithCreatePtyHeadlessTerminalState extends Orca
     }
     // Why on the chain: the ground must land after every PTY chunk already queued.
     const completion = state.writeChain.then(async () => {
+      if (this.headlessTerminals.get(ptyId) !== state || current?.() === false) {
+        return
+      }
       await state.emulator.write(state.ownership.groundInputModes())
-      state.rendererSeedEscapeTail = undefined
+      if (this.headlessTerminals.get(ptyId) === state && current?.() !== false) {
+        state.rendererSeedEscapeTail = undefined
+      }
     })
     state.writeChain = completion.catch(() => {})
     await completion

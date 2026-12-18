@@ -55,14 +55,19 @@ export function createLazyPtyChannels(
       }
       if (channel === 'pty:spawn' && args[0]?.replacesPtyId !== undefined) {
         return (async () => {
-          const validate = captureReplacementAuthority(
+          const replacement = captureReplacementAuthority(
             { ...startup, runtime, store, ptyWindowHolders: windows.holders },
             event,
-            args[0]
+            args[0],
+            windows.inputQueue
           )
-          await load()
-          validate?.()
-          return handles.get(channel)!(event, ...args)
+          try {
+            await load()
+            replacement?.validate()
+            return await handles.get(channel)!(event, ...args)
+          } finally {
+            replacement?.release()
+          }
         })()
       }
       if (channel === 'pty:kill' || channel === 'pty:killFenced') {

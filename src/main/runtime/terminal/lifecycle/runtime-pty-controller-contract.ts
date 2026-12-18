@@ -46,6 +46,8 @@ export type PtyInventoryRefreshOptions = {
   supersedesPendingListings?: boolean
 }
 
+export type ApplyTerminalMirror = (current: () => boolean) => Promise<boolean>
+
 export type RuntimePtyController = {
   claimStablePaneCreate?(args: {
     worktreeId: string
@@ -184,7 +186,11 @@ export type RuntimePtyController = {
   /** Attach existing local daemon output without creating, resizing or focusing; refuse uncertain, SSH-scoped or non-daemon sessions. */
   attach?(ptyId: string): Promise<boolean>
   kill(ptyId: string): boolean
-  stopIfCurrent?(ptyId: string, current: () => boolean): Promise<boolean>
+  stopIfCurrent?(
+    ptyId: string,
+    current: () => boolean,
+    expectedIncarnationId?: string
+  ): Promise<boolean>
   /** `incarnationId` is the rejected spawn's; a same-id respawn since then is left alone. */
   retireRejectedPty?(ptyId: string, stopConfirmed: boolean, incarnationId: string | undefined): void
   stopAndWait?(
@@ -206,8 +212,8 @@ export type RuntimePtyController = {
   confirmShellForeground?(ptyId: string): Promise<boolean>
   setLaunchNote?(ptyId: string, change: DaemonLaunchNoteChange): void
   hasChildProcesses?(ptyId: string): Promise<boolean>
-  clearBuffer?(ptyId: string): Promise<void>
-  resetInputModes?(ptyId: string): Promise<void>
+  clearBuffer?(ptyId: string, apply?: ApplyTerminalMirror): Promise<boolean>
+  resetInputModes?(ptyId: string, apply?: ApplyTerminalMirror): Promise<boolean>
   reportFocusLost?(ptyId: string): Promise<void>
   resize?(ptyId: string, cols: number, rows: number): boolean
   /** Asks the foreground program to redraw itself, sending it no input; resolves false when a later ask could still reach its host. */

@@ -7,7 +7,11 @@ import {
   readDaemonOwnerInventory,
   withinInventoryDeadline
 } from './daemon-session-owner-inventory'
-import type { IPtyProvider, PtySpawnOptions } from '../../../providers/pty/provider-contract'
+import type {
+  IPtyProvider,
+  PtySpawnOptions,
+  PtyRoute
+} from '../../../providers/pty/provider-contract'
 import type { PtyProcessInfo } from '../../../providers/pty/process-info'
 import type { PtySpawnResult } from '../../../providers/pty/spawn-result'
 import { TerminalSessionOwnerUnverifiedError } from '../../protocol/daemon-errors'
@@ -27,6 +31,8 @@ export class DaemonSessionOwnerResolver<T extends IPtyProvider> {
   private inventoryInFlight: Promise<OwnerInventory<T>> | null = null
   private cachedInventory: { value: OwnerInventory<T>; expiresAt: number } | null = null
   private readonly failedProviderCooldowns = new Map<T, number>()
+  private readonly uniqueOwners = new Map<string, T>()
+  private readonly recordedRoutes = new Map<string, PtyRoute>()
   private readonly routeIncarnations = new Map<string, string | undefined>()
   private epoch = 0
 
@@ -185,6 +191,11 @@ export class DaemonSessionOwnerResolver<T extends IPtyProvider> {
   }
 
   recordRoute(sessionId: string, provider: T, incarnationId?: string): void {
+    if (incarnationId) {
+      this.recordedRoutes.set(sessionId, { provider, incarnationId })
+    } else {
+      this.recordedRoutes.delete(sessionId)
+    }
     if (
       incarnationId &&
       this.routes.get(sessionId) === provider &&
@@ -210,6 +221,15 @@ export class DaemonSessionOwnerResolver<T extends IPtyProvider> {
           provider.supportsGracefulFencedShutdown(id, incarnation)
       ) || null
     )
+  }
+
+  getInputRoute(sessionId: string) {
+    const provider = this.getVerifiedRoute(sessionId)
+    // An exact owner resolved for a fenced stop cannot authorize unrelated ID-only input.
+    return provider &&
+      (this.uniqueOwners.get(sessionId) === provider || provider.hasPty?.(sessionId))
+      ? provider
+      : undefined
   }
 
   getRouteIncarnation = (sessionId: string): string | undefined =>
@@ -244,6 +264,8 @@ export class DaemonSessionOwnerResolver<T extends IPtyProvider> {
   }
 
   private removeRoute(sessionId: string): void {
+    this.uniqueOwners.delete(sessionId)
+    this.recordedRoutes.delete(sessionId)
     this.routes.delete(sessionId)
     this.routeIncarnations.delete(sessionId)
   }
@@ -293,6 +315,8 @@ export class DaemonSessionOwnerResolver<T extends IPtyProvider> {
           this.epoch,
           this.routes,
           this.routeIncarnations,
+          this.uniqueOwners,
+          this.recordedRoutes,
           replaceEstablishedRoutes
         )
       )

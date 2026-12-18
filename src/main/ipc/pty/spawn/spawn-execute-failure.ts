@@ -5,7 +5,7 @@ import { classifyError } from '../../../telemetry/classify-error'
 import { track } from '../../../telemetry/client'
 import { getCohortAtEmit } from '../../../telemetry/cohort-classifier'
 import { agentKindSchema } from '../../../../shared/telemetry/schemas/telemetry-property-schemas'
-import { normalizeNodePtySpawnError } from '../provider/liveness'
+import { addNodePtyRecoveryHint } from '../../../daemon/pty-subprocess/node-pty-error-hints'
 import { restoreProvisionalPtySize, type PtySpawnSizeSeed } from './spawn-options-assembly'
 import { clearProviderPtyState } from '../provider/state-cleanup'
 import { LocalPtyProviderChangedError } from '../provider/local-startup-promises'
@@ -80,4 +80,18 @@ export function failPtySpawnExecute(
     })
   }
   return spawnError
+}
+
+function normalizeNodePtySpawnError(err: unknown): Error {
+  const rawMessage = err instanceof Error ? err.message : String(err)
+  const hintedMessage = addNodePtyRecoveryHint(rawMessage)
+  if (hintedMessage === rawMessage && err instanceof Error) {
+    return err
+  }
+  if (err instanceof Error) {
+    // Mutate only the message to retain stack, name and custom error fields.
+    err.message = hintedMessage
+    return err
+  }
+  return new Error(hintedMessage)
 }

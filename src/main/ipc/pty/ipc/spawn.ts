@@ -1,4 +1,5 @@
 import { formatTerminalStartFailure } from '../../../../shared/terminal/pty/lifecycle/terminal-start-failure'
+import type { PtyInputQueue } from '../input-queue'
 import { getPtyIpc } from '../pty-host-bindings'
 import { resolvePersistedStablePaneOwner } from '../pane/stable-owner'
 import { resolveEarlyPaneKey } from './spawn-begin'
@@ -26,7 +27,7 @@ function hasSavedOwner(deps: PtySpawnIpcDeps, args: PtySpawnIpcArgs): boolean {
   )
 }
 
-export function installPtySpawnIpcHandler(deps: PtySpawnIpcDeps): void {
+export function installPtySpawnIpcHandler(deps: PtySpawnIpcDeps, inputQueue: PtyInputQueue): void {
   const ipcMain = getPtyIpc()
   const { getLocalPtyStartupPromise } = deps
 
@@ -34,8 +35,9 @@ export function installPtySpawnIpcHandler(deps: PtySpawnIpcDeps): void {
     if (isActiveManagedAuthBlocked()) {
       throw new Error('Sign in is required by your organization before starting terminals.')
     }
-    const execute = async (): Promise<Awaited<ReturnType<typeof runPtyIpcSpawn>>> => {
-      const validateReplacement = captureReplacementAuthority(deps, event, args)
+    const replacement = captureReplacementAuthority(deps, event, args, inputQueue)
+    try {
+      const validateReplacement = replacement?.validate
       const mayAttach = (id: string) => mayAttachPty(deps, event, id, args)
       const sessionId = normalizePtySpawnSessionId(args.sessionId)
       if (sessionId && !mayAttach(sessionId)) {
@@ -67,23 +69,22 @@ export function installPtySpawnIpcHandler(deps: PtySpawnIpcDeps): void {
         }
         const attach = () => runPtyIpcSpawn(deps, args, undefined, mayAttach, validateReplacement)
         return sessionId && args.initiallyHidden !== true
-          ? attachViewAfterHiddenStart(
+          ? await attachViewAfterHiddenStart(
               sessionId,
               deps.transitionSpawnHiddenRendererPtyDeliveryState,
               attach
             )
-          : attach()
+          : await attach()
       }
       return await runPtyIpcSpawn(deps, args, undefined, mayAttach, validateReplacement)
-    }
-    try {
-      return await execute()
     } catch (error) {
       const message = formatTerminalStartFailure(error)
       if (message) {
         throw new Error(message)
       }
       throw error
+    } finally {
+      replacement?.release()
     }
   })
   ipcMain.handle('pty:attachPane', (event, request: unknown) =>

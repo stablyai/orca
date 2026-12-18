@@ -5,7 +5,7 @@ import { getPtyHostBindings } from '../pty-host-bindings'
 import { resolveStablePaneOwner } from '../pane/stable-owner-resolution'
 import { resolveEarlyPaneKey } from '../pane/spawn-pane-coordinates'
 import type { PtySpawnIpcDeps } from './spawn-types'
-import { capturePtyControlTarget } from '../provider/control-target'
+import type { PtyInputQueue } from '../input-queue'
 
 type PaneAuthorityDeps = Pick<
   PtySpawnIpcDeps,
@@ -55,8 +55,9 @@ export function mayAttachPty(
 export function captureReplacementAuthority(
   deps: PaneAuthorityDeps,
   event: IpcMainInvokeEvent,
-  pane: Pane & { replacesPtyId?: string }
-): (() => void) | undefined {
+  pane: Pane & { replacesPtyId?: string },
+  inputQueue: PtyInputQueue
+) {
   const id = pane.replacesPtyId
   if (id === undefined) {
     return
@@ -66,7 +67,6 @@ export function captureReplacementAuthority(
   }
   const slot = deps.ptyWindowHolders?.resolveSlotForSender(event.sender)
   const document = slot?.documentGeneration
-  const current = capturePtyControlTarget(id, deps.getLocalPtyProviderStartupPromise?.())
   const owner = () =>
     resolveStablePaneOwner(
       deps.runtime,
@@ -79,7 +79,11 @@ export function captureReplacementAuthority(
   if (original && original.ptyId !== id) {
     throw new Error('terminal_pane_owner_changed')
   }
-  return () => {
+  const { current, release } = inputQueue.watchControl(
+    id,
+    deps.getLocalPtyProviderStartupPromise?.()
+  )
+  const validate = () => {
     const live = owner()
     if (
       !current() ||
@@ -92,4 +96,5 @@ export function captureReplacementAuthority(
       throw new Error('terminal_pane_owner_changed')
     }
   }
+  return { validate, release }
 }

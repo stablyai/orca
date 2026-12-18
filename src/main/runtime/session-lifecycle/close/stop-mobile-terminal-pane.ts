@@ -6,16 +6,25 @@ import type { RuntimePtyWorktreeRecord } from '../../terminal/records/runtime-te
 export async function stopMobileTerminalPane(
   controller: RuntimePtyController | null,
   lookup: () => RuntimePtyWorktreeRecord | null,
-  dormantId: () => string | null | undefined
+  snapshotId: () => string | null | undefined,
+  rendererOwned = false
 ): Promise<boolean> {
   const pty = lookup()
-  if (!pty || pty.connectionId) {
+  const id = pty?.ptyId ?? snapshotId()
+  if (!id) {
+    return true
+  }
+  if (pty?.connectionId || parseAppSshPtyId(id)) {
     // Detached SSH close records a durable tombstone even when the relay is unreachable.
-    const id = pty?.ptyId ?? dormantId()
-    if (id && (pty || parseAppSshPtyId(id))) {
+    if (pty || !rendererOwned) {
       controller?.kill(id)
     }
     return true
+  }
+  if (!pty) {
+    // Snapshot IDs alone cannot authorize a kill or prove a missing pane's shell exited.
+    const live = await controller?.probePtyLiveness?.(id).catch(() => null)
+    return live === false && snapshotId() === id && !lookup()
   }
   if (!pty.connected && pty.lastExitCode != null && isProvenProcessExit(pty.lastExitCode)) {
     return true
@@ -24,8 +33,11 @@ export async function stopMobileTerminalPane(
   const matches = (live: ReturnType<typeof lookup>) =>
     live?.ptyId === ptyId && live.incarnationId === incarnationId
   // A graceful stop can still be refused after startup resolves the owning daemon.
-  const stopped = await (controller?.stopIfCurrent?.(ptyId, () => matches(lookup())) ??
-    controller?.kill(ptyId))
+  const stopped = await controller?.stopIfCurrent?.(
+    ptyId,
+    () => matches(lookup()),
+    incarnationId ?? undefined
+  )
   const live = lookup()
   return !!stopped && (!live || matches(live))
 }

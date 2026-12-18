@@ -1,6 +1,6 @@
 import { isTerminalLeafId, makePaneKey } from '../../../../shared/workspace-layout/stable-pane-id'
 import { isValidTerminalTabId } from '../../../../shared/workspace-layout/terminal-surfaces/terminal-tab-id'
-import { makePaneSpawnReservationKey } from './spawn-reservation'
+import { makePaneSpawnReservationKey } from './runtime-pane-create'
 
 type PtySpawnPaneCoordinates = {
   tabId?: unknown

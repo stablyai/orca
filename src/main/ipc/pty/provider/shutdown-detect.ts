@@ -91,6 +91,9 @@ export async function shutdownPtyTarget(
     const expectedIncarnationId = attached
       ? ptyIncarnationById.get(id)
       : await resolveRestoredPtyIncarnation(provider, id, deps.store, options.deadlineMs)
+    if (options.expectedIncarnationId && options.expectedIncarnationId !== expectedIncarnationId) {
+      throw new TerminalSessionOwnerUnverifiedError(id)
+    }
     const observed = () =>
       exits.seen.has(expectedIncarnationId) ||
       deps.hasPendingExit?.(id, expectedIncarnationId) === true
@@ -127,7 +130,7 @@ export async function shutdownPtyTarget(
       return 'failed'
     }
     const real = observed()
-    if (!current()) {
+    if (!current(true)) {
       return real ? 'observed' : 'failed'
     }
     const proof = PtyExitProof.from(

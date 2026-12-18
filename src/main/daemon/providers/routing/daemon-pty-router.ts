@@ -19,7 +19,10 @@ import { attachOrHold, routeSpawnOrHold } from './daemon-router-newer-daemon-hol
 import { findLegacySessionOwner } from './daemon-router-legacy-owner'
 import { retireExitedLegacyAdapter, type ExitedLegacyVerdict } from './daemon-router-exited-legacy'
 import { DaemonDrainedLegacyRetirement } from './daemon-router-drained-legacy'
-import type { WriteSettlement } from '../../../../shared/terminal/pty/lifecycle/pty-write-settlement'
+import {
+  writeRefused,
+  type WriteSettlement
+} from '../../../../shared/terminal/pty/lifecycle/pty-write-settlement'
 import type { TerminalOscColorQueryReplyColors } from '../../../../shared/terminal/protocol/queries/terminal-osc-color-reply'
 
 export class DaemonPtyRouter extends RoutedPtyOperations<DaemonPtyAdapter> implements IPtyProvider {
@@ -152,9 +155,12 @@ export class DaemonPtyRouter extends RoutedPtyOperations<DaemonPtyAdapter> imple
     return await this.resolver.probe(id)
   }
 
-  write = (id: string, data: string): boolean => this.providerFor(id).write(id, data)
+  write = (id: string, data: string): boolean =>
+    this.getPtyRoute(id) !== null && this.providerFor(id).write(id, data)
   writeWithSettlement = (id: string, data: string): Promise<WriteSettlement> =>
-    this.providerFor(id).writeWithSettlement(id, data)
+    this.getPtyRoute(id) === null
+      ? Promise.resolve(writeRefused('provider_refused_write'))
+      : this.providerFor(id).writeWithSettlement(id, data)
   protected shutdownOwner(
     id: string,
     opts: Parameters<IPtyProvider['shutdown']>[1],
