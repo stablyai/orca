@@ -35520,6 +35520,11 @@
   },
   "newWorkspace": {
     "memberBaseBranches": {
+      "selectAll": "すべて選択",
+      "clearAll": "選択をすべて解除",
+      "required": "リポジトリを少なくとも1つ選択してください。",
+      "search": "ブランチを検索または入力",
+      "useRef": "「{{ref}}」をそのまま使用",
       "title": "メンバーのベースブランチ（{{count}}）",
       "overrideCount": "{{count}} 件を上書き",
       "usingDefaults": "プロジェクトのデフォルト",

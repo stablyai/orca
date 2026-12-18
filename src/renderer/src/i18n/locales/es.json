@@ -36165,6 +36165,11 @@
   },
   "newWorkspace": {
     "memberBaseBranches": {
+      "selectAll": "Seleccionar todo",
+      "clearAll": "Desmarcar todo",
+      "required": "Selecciona al menos un repositorio.",
+      "search": "Buscar o escribir una rama",
+      "useRef": "Usar «{{ref}}» tal cual",
       "title": "Ramas base de los miembros ({{count}})",
       "overrideCount": "{{count}} anuladas",
       "usingDefaults": "Valores predeterminados del proyecto",

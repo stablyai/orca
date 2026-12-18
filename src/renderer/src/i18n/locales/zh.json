@@ -35520,6 +35520,11 @@
   },
   "newWorkspace": {
     "memberBaseBranches": {
+      "selectAll": "全选",
+      "clearAll": "取消全选",
+      "required": "请至少选择一个仓库。",
+      "search": "搜索或输入分支",
+      "useRef": "使用输入的“{{ref}}”",
       "title": "成员基准分支（{{count}}）",
       "overrideCount": "已覆盖 {{count}} 项",
       "usingDefaults": "项目默认",

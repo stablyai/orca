@@ -35547,6 +35547,11 @@
   },
   "newWorkspace": {
     "memberBaseBranches": {
+      "selectAll": "모두 선택",
+      "clearAll": "모두 해제",
+      "required": "저장소를 하나 이상 선택하세요.",
+      "search": "브랜치 검색 또는 입력",
+      "useRef": "입력한 “{{ref}}” 사용",
       "title": "구성원 기준 브랜치 ({{count}})",
       "overrideCount": "{{count}}개 재정의됨",
       "usingDefaults": "프로젝트 기본값",

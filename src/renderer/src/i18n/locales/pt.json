@@ -36172,6 +36172,11 @@
   },
   "newWorkspace": {
     "memberBaseBranches": {
+      "selectAll": "Selecionar todos",
+      "clearAll": "Desmarcar todos",
+      "required": "Selecione pelo menos um repositório.",
+      "search": "Buscar ou digitar uma branch",
+      "useRef": "Usar “{{ref}}” como digitado",
       "title": "Branches base dos membros ({{count}})",
       "overrideCount": "{{count}} sobrescrita(s)",
       "usingDefaults": "Padrões do projeto",

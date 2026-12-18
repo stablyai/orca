@@ -36878,6 +36878,11 @@
   },
   "newWorkspace": {
     "memberBaseBranches": {
+      "selectAll": "Выбрать все",
+      "clearAll": "Снять все",
+      "required": "Выберите хотя бы один репозиторий.",
+      "search": "Найти или ввести ветку",
+      "useRef": "Указать «{{ref}}» вручную",
       "title": "Базовые ветки компонентов ({{count}})",
       "overrideCount": "Переопределено: {{count}}",
       "usingDefaults": "По умолчанию для проекта",

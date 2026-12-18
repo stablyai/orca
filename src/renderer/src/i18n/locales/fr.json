@@ -36165,6 +36165,11 @@
   },
   "newWorkspace": {
     "memberBaseBranches": {
+      "selectAll": "Tout sélectionner",
+      "clearAll": "Tout désélectionner",
+      "required": "Sélectionnez au moins un dépôt.",
+      "search": "Rechercher ou saisir une branche",
+      "useRef": "Utiliser « {{ref}} » tel quel",
       "title": "Branches de base des membres ({{count}})",
       "overrideCount": "{{count}} remplacée(s)",
       "usingDefaults": "Valeurs par défaut du projet",

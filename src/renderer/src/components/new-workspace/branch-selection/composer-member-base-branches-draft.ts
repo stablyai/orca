@@ -1,4 +1,4 @@
-type MemberDraft = {
+export type MemberDraft = {
   memberBaseBranches?: Record<string, string>
   selectedGitMemberIds?: string[]
 }
@@ -22,6 +22,11 @@ export function subscribeComposerMemberBaseBranches(listener: () => void): () =>
 
 export function getComposerMemberDraft(projectId: string | null | undefined): MemberDraft {
   return (projectId && drafts.get(projectId)) || EMPTY_DRAFT
+}
+
+export function restoreComposerMemberDraft(projectId: string, draft: MemberDraft): void {
+  drafts.set(projectId, draft)
+  emitChange()
 }
 
 export function setComposerMemberBaseBranch(

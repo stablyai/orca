@@ -35609,6 +35609,11 @@
   },
   "newWorkspace": {
     "memberBaseBranches": {
+      "selectAll": "全選",
+      "clearAll": "取消全選",
+      "required": "請至少選取一個儲存庫。",
+      "search": "搜尋或輸入分支",
+      "useRef": "使用輸入的「{{ref}}」",
       "title": "成員基礎分支（{{count}}）",
       "overrideCount": "已覆寫 {{count}} 個",
       "usingDefaults": "專案預設值",

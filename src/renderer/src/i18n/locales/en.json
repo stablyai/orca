@@ -27282,6 +27282,11 @@
   },
   "newWorkspace": {
     "memberBaseBranches": {
+      "selectAll": "Select all",
+      "clearAll": "Deselect all",
+      "required": "Select at least one repository.",
+      "search": "Search or enter a branch",
+      "useRef": "Use “{{ref}}” as entered",
       "title": "Member base branches ({{count}})",
       "overrideCount": "{{count}} overridden",
       "usingDefaults": "Project defaults",

@@ -118,6 +118,7 @@ export type RepositoryApi = {
   }) => Promise<BaseRefDefaultResult>
   searchBaseRefs: (args: {
     repoId: string
+    memberId?: string
     query: string
     limit?: number
     hostId?: ExecutionHostId

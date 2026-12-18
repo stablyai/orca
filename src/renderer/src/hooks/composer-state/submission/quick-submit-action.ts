@@ -165,6 +165,9 @@ export function useQuickSubmitAction(input: QuickSubmitActionInput) {
           ?.projectId ??
         null
       const memberDraft = getComposerMemberDraft(activeProjectId)
+      if (memberDraft.selectedGitMemberIds?.length === 0) {
+        return
+      }
 
       setCreating(true)
       const handoff = scheduleComposerCreateHandoff({
