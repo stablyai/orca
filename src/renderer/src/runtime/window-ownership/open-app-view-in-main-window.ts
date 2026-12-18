@@ -19,7 +19,7 @@ function applyMainWindowViewRequest(request: OpenInMainWindowRequest): void {
     case 'tasks':
       store.openTaskPage({
         ...(request.taskPreselectedRepoId
-          ? { preselectedRepoId: request.taskPreselectedRepoId }
+          ? { preselectedRepoId: request.taskPreselectedRepoId, replaceRepoSelection: true }
           : {}),
         ...(request.taskSource ? { taskSource: request.taskSource } : {})
       })

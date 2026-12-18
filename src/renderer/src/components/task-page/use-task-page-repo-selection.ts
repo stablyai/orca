@@ -1,5 +1,5 @@
 import type { TaskPageStoreBindingsModel } from './use-task-page-store-bindings'
-import { useMemo, useState, useRef, useEffect, useCallback } from 'react'
+import { useMemo, useState, useRef, useEffect, useCallback, type SetStateAction } from 'react'
 import {
   getTaskEligibleRepos,
   normalizeTaskRepoSelection,
@@ -52,22 +52,16 @@ export function useTaskPageRepoSelection(model: TaskPageStoreBindingsModel) {
       ),
     [eligibleRepos, pageData.preselectedRepoId, settings?.defaultRepoSelection]
   )
-  const [repoSelection, setRepoSelection] = useState<ReadonlySet<string>>(resolvedInitialSelection)
+  const [repoSelection, setRepoSelectionState] =
+    useState<ReadonlySet<string>>(resolvedInitialSelection)
   const lastPageDataRef = useRef(pageData)
-  useEffect(() => {
-    if (pageData === lastPageDataRef.current) {
-      return
-    }
-    lastPageDataRef.current = pageData
-    const preselectedRepoId = pageData.preselectedRepoId
-    if (!preselectedRepoId || !eligibleRepos.some((repo) => repo.id === preselectedRepoId)) {
-      return
-    }
-    const nextSelection = new Set([preselectedRepoId])
-    setRepoSelection((current) =>
-      areStringSetsEqual(current, nextSelection) ? current : nextSelection
-    )
-  }, [eligibleRepos, pageData])
+  const pendingPreselectedRepoIdRef = useRef<string | null>(
+    pageData.replaceRepoSelection && pageData.preselectedRepoId ? pageData.preselectedRepoId : null
+  )
+  const setRepoSelection = useCallback((next: SetStateAction<ReadonlySet<string>>) => {
+    pendingPreselectedRepoIdRef.current = null
+    setRepoSelectionState(next)
+  }, [])
   const taskPickerGroups = useMemo(
     () => getTaskProjectPickerGroups(eligibleRepos, repoSelection),
     [eligibleRepos, repoSelection]
@@ -93,7 +87,7 @@ export function useTaskPageRepoSelection(model: TaskPageStoreBindingsModel) {
     if (wasAll) {
       const allNow = new Set(taskPickerRepos.map((repo) => repo.id))
       if (!areStringSetsEqual(allNow, repoSelection)) {
-        setRepoSelection(allNow)
+        setRepoSelectionState(allNow)
       }
       return
     }
@@ -102,9 +96,28 @@ export function useTaskPageRepoSelection(model: TaskPageStoreBindingsModel) {
     }
     const normalized = normalizeTaskRepoSelection(eligibleRepos, pruned)
     if (!areStringSetsEqual(normalized, repoSelection)) {
-      setRepoSelection(normalized)
+      setRepoSelectionState(normalized)
     }
   }, [eligibleRepos, repoSelection, taskPickerRepos])
+  // Run after catalog pruning so a delayed pending preselection wins over sticky-all/default normalization in the same commit.
+  useEffect(() => {
+    if (pageData !== lastPageDataRef.current) {
+      lastPageDataRef.current = pageData
+      pendingPreselectedRepoIdRef.current =
+        pageData.replaceRepoSelection && pageData.preselectedRepoId
+          ? pageData.preselectedRepoId
+          : null
+    }
+    const pendingRepoId = pendingPreselectedRepoIdRef.current
+    if (!pendingRepoId || !eligibleRepos.some((repo) => repo.id === pendingRepoId)) {
+      return
+    }
+    pendingPreselectedRepoIdRef.current = null
+    const nextSelection = new Set([pendingRepoId])
+    setRepoSelectionState((current) =>
+      areStringSetsEqual(current, nextSelection) ? current : nextSelection
+    )
+  }, [eligibleRepos, pageData])
   const selectedRepos = useMemo(
     () => eligibleRepos.filter((r) => repoSelection.has(r.id)),
     [eligibleRepos, repoSelection]
@@ -203,6 +216,7 @@ export function useTaskPageRepoSelection(model: TaskPageStoreBindingsModel) {
     resolvedInitialSelection: typeof resolvedInitialSelection
     repoSelection: typeof repoSelection
     setRepoSelection: typeof setRepoSelection
+    restoreRepoSelection: typeof setRepoSelectionState
     taskPickerGroups: typeof taskPickerGroups
     taskPickerRepos: typeof taskPickerRepos
     prevTaskPickerCountRef: typeof prevTaskPickerCountRef
@@ -235,6 +249,7 @@ export function useTaskPageRepoSelection(model: TaskPageStoreBindingsModel) {
   nextModel.resolvedInitialSelection = resolvedInitialSelection
   nextModel.repoSelection = repoSelection
   nextModel.setRepoSelection = setRepoSelection
+  nextModel.restoreRepoSelection = setRepoSelectionState
   nextModel.taskPickerGroups = taskPickerGroups
   nextModel.taskPickerRepos = taskPickerRepos
   nextModel.prevTaskPickerCountRef = prevTaskPickerCountRef

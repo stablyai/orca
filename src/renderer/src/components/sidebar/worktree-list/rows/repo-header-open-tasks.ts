@@ -1,4 +1,5 @@
 import { useAppStore } from '@/store'
+import { isGitHubBackedRepo } from '../../../../../../shared/project/host-setup/project-host-setup-projection'
 import type { Repo } from '../../../../../../shared/repository/repo-types'
 import type { TaskProvider } from '../../../../../../shared/work-items/task-providers'
 import {
@@ -42,7 +43,12 @@ export function resolveRepoTasksSource(
   const rawHost = repo.gitRemoteIdentity?.canonicalKey.split('/')[0]?.toLowerCase()
   const host = rawHost && rawHost.length > 0 ? rawHost : undefined
 
-  if (host === 'github.com' || host?.endsWith('.github.com') || repo.upstream != null) {
+  if (
+    isGitHubBackedRepo(repo) ||
+    host === 'github.com' ||
+    host?.endsWith('.github.com') ||
+    repo.upstream != null
+  ) {
     return 'github'
   }
   if (
@@ -72,6 +78,7 @@ export function openRepoTasks(repo: Repo, hostRepos?: ReadonlyMap<string, Repo>)
   })
   state.openTaskPage({
     preselectedRepoId: targetRepo.id,
+    replaceRepoSelection: true,
     ...(taskSource ? { taskSource } : {})
   })
 }

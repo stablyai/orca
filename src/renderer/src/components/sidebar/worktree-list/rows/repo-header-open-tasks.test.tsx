@@ -146,6 +146,39 @@ describe('resolveRepoTasksSource', () => {
     ).toBe('github')
   })
 
+  it('picks github for supported GHES host names without upstream even when default is gitlab', () => {
+    const ghesHosts = [
+      'github.company.com',
+      'github-ent.company.com',
+      'ghe.company.com',
+      'ghe-corp.example.com',
+      'enterprise.github.com'
+    ]
+    for (const host of ghesHosts) {
+      const repo = makeRepo({
+        gitRemoteIdentity: {
+          canonicalKey: `${host}/org/app`,
+          remoteName: 'origin',
+          remoteUrl: `https://${host}/org/app.git`
+        }
+      })
+      expect(
+        resolveRepoTasksSource(repo, { defaultTaskSource: 'gitlab', gitlabInstalled: true })
+      ).toBe('github')
+    }
+
+    const genericGitRepo = makeRepo({
+      gitRemoteIdentity: {
+        canonicalKey: 'git.company.com/org/app',
+        remoteName: 'origin',
+        remoteUrl: 'https://git.company.com/org/app.git'
+      }
+    })
+    expect(
+      resolveRepoTasksSource(genericGitRepo, { defaultTaskSource: 'gitlab', gitlabInstalled: true })
+    ).toBeUndefined()
+  })
+
   it('picks gitlab for gitlab hosts only when gitlabInstalled is true', () => {
     const gitlabComRepo = makeRepo({
       gitRemoteIdentity: {
@@ -246,6 +279,7 @@ describe('RepoHeaderProjectActionsMenuContent Open Tasks item', () => {
     expect(openTaskPage).toHaveBeenCalledTimes(1)
     expect(openTaskPage).toHaveBeenCalledWith({
       preselectedRepoId: 'repo-gh',
+      replaceRepoSelection: true,
       taskSource: 'github'
     })
   })

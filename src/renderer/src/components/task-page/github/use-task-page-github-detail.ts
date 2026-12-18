@@ -240,6 +240,7 @@ export function useTaskPageGitHubDetail<Model extends TaskPageGitHubDetailInput>
     useAppStore.setState((s) => ({
       taskPageData: {
         ...s.taskPageData,
+        replaceRepoSelection: undefined,
         openGitLabWorkItem: undefined,
         openGitLabSourceContext: undefined
       }
