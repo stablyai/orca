@@ -1,9 +1,8 @@
-import { createHistoryWriter, restoreCompletion } from './thread-history-writer'
+import { writerForProfile, restoreCompletion } from './thread-history-writer'
 import { useEffect, useMemo, useState } from 'react'
 import { isWebClientLocation } from '@/app-shell/platform/web-client-location'
 import { useNow } from '@/lib/window-activity/use-now'
 import {
-  readHistory,
   describe,
   closedThread,
   mergeThread,
@@ -33,19 +32,20 @@ export function useThreadHistory(
     rows: Map<string, SavedThread>
   }>(() => ({ profile, rows: new Map() }))
   const [loaded, setLoaded] = useState<{ profile: typeof profile; writable: boolean } | null>(null)
-  const pending = useMemo(() => createHistoryWriter(profile), [profile])
+
   const ready = !persistent || loaded?.profile === profile
   const writable = persistent && loaded?.profile === profile && loaded?.writable === true
   useEffect(() => {
     setLoaded(null)
     let disposed = false
     if (persistent) {
-      void readHistory(profile)
+      void writerForProfile(profile)
+        .load()
         .then((rows) => {
           if (disposed) {
             return
           }
-          setHistory({ profile, rows: new Map(rows.map((row) => [row.key, row])) })
+          setHistory({ profile, rows })
           setLoaded({ profile, writable: true })
         })
         .catch((error) => {
@@ -184,9 +184,11 @@ export function useThreadHistory(
   }, [history, profile, active, store, isBot, excluded, now])
   useEffect(() => {
     if (writable) {
-      void pending.flush().catch((error) => console.warn('Could not retry thread history', error))
+      void writerForProfile(profile)
+        .flush()
+        .catch((error) => console.warn('Could not retry thread history', error))
     }
-  }, [pending, writable, now])
+  }, [profile, writable, now])
   useEffect(() => {
     const { updates, removed } = merged
     if (!ready || (!updates.length && !removed.length)) {
@@ -203,11 +205,11 @@ export function useThreadHistory(
       return { profile, rows }
     })
     if (writable) {
-      void pending
+      void writerForProfile(profile)
         .write(updates, removed)
         .catch((error) => console.warn('Could not save thread history', error))
     }
-  }, [merged, profile, writable, ready, pending])
+  }, [merged, profile, writable, ready])
   async function setDone(paneKey: string, done: boolean) {
     const record = merged.records.get(paneKey)
     if (!ready || !record || (persistent && !writable)) {
@@ -217,7 +219,7 @@ export function useThreadHistory(
     setHistory((previous) => ({ ...previous, rows: new Map(previous.rows).set(row.key, row) }))
     if (writable) {
       try {
-        await pending.choose(row, record)
+        await writerForProfile(profile).choose(row, record)
       } catch (error) {
         setHistory((previous) => {
           const latest = previous.rows.get(row.key)
