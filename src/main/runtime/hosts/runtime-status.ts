@@ -11,7 +11,8 @@ import {
   BROWSER_HEADLESS_RUNTIME_CAPABILITY,
   BROWSER_IDENTITY_RUNTIME_CAPABILITY,
   BROWSER_FLOATING_WORKSPACE_RUNTIME_CAPABILITY,
-  BROWSER_TAB_CREATE_KNOWN_ID_RUNTIME_CAPABILITY
+  BROWSER_TAB_CREATE_KNOWN_ID_RUNTIME_CAPABILITY,
+  BROWSER_TAB_CREATE_TARGET_GROUP_RUNTIME_CAPABILITY
 } from '../../../shared/browser/runtime/browser-runtime-capabilities'
 import { PAGE_HOSTING_RUNTIME_CAPABILITIES } from '../../../shared/browser/runtime/page-hosting-runtime-capabilities'
 import { isBrowserEngineSidecarLaunch } from '../rpc/callers/browser-engine-sidecar-launch'
@@ -216,6 +217,7 @@ export abstract class OrcaRuntimeWithGetStatus extends RuntimeWorkspaceChangeEve
         // Advertise only installed blob kinds; senders refuse unsupported kinds instead of silently losing staged data.
         ...advertisedOrcadMigrationDestinationCapabilities(),
         ...(canBrowse ? PAGE_HOSTING_RUNTIME_CAPABILITIES : []),
+        ...(hasRenderer ? [BROWSER_TAB_CREATE_TARGET_GROUP_RUNTIME_CAPABILITY] : []),
         // Only an offscreen page swap keeps its viewers' streams; a window's webview remount does not yet.
         ...(hasOffscreen ? [BROWSER_TAB_PROFILE_SWITCH_RUNTIME_CAPABILITY] : []),
         ...(localStreamSidecar ? [BROWSER_SCREENCAST_LOCAL_STREAM_RUNTIME_CAPABILITY] : []),

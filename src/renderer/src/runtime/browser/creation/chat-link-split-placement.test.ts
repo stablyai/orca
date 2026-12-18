@@ -5,7 +5,11 @@ import {
   registerWorkspaceHttpLinkBrowserOpener
 } from '@/lib/browser/navigation/http-link-routing'
 import { provideServerLayoutApplyRoutes } from '@/runtime/workspace-layout/server/server-layout-apply-routes'
-import { noteLayoutFramePosition } from '@/runtime/workspace-layout/frames/layout-frame-position'
+import {
+  _resetLayoutFramePositionForTests,
+  beginLayoutFramePositions,
+  noteLayoutFramePosition
+} from '@/runtime/workspace-layout/frames/layout-frame-position'
 import { setFrameDrawnServerWorkspaces } from '@/runtime/web-session-tabs-sync/frame-drawn/frame-drawn-server-workspace-set'
 import { applyLayoutCommand } from '../../../../../shared/workspace-layout/workspace-layout-commands'
 import type { LayoutCommand } from '../../../../../shared/workspace-layout/workspace-layout-command-types'
@@ -19,6 +23,11 @@ vi.mock('@/runtime/rpc/calls/runtime-rpc-call', () => ({
 }))
 vi.mock('../../web-session-tabs-sync/identity/web-runtime-session-environment', () => ({
   isWebRuntimeSessionActive: () => true
+}))
+vi.mock('@/store/slices/runtime-status/views/runtime-status-owner', () => ({
+  readRuntimeStatuses: () => ({
+    get: () => ({ status: { capabilities: ['browser.tab-create-target-group.v1'] } })
+  })
 }))
 
 it.each(['room', 'agent-session'] as const)(
@@ -73,6 +82,7 @@ it.each(['room', 'agent-session'] as const)(
       splitWritten.resolve()
       return { ...reply, frameSeq: 1 }
     })
+    beginLayoutFramePositions(environmentId)
     setFrameDrawnServerWorkspaces(environmentId, new Set([worktreeId]))
     const releaseRoute = provideServerLayoutApplyRoutes(environmentId, () => ({
       environmentId,
@@ -149,6 +159,8 @@ it.each(['room', 'agent-session'] as const)(
         }
       )
       await Promise.race([splitWritten.promise, opened.promise])
+      // Give the opener every chance to run early; only the held frame may release it.
+      await new Promise((resolve) => setTimeout(resolve, 0))
       expect(model.workspaces[worktreeId]?.browserTabs).toBeUndefined()
       noteLayoutFramePosition(1, environmentId)
       await opened.promise
@@ -158,6 +170,7 @@ it.each(['room', 'agent-session'] as const)(
       registerWorkspaceHttpLinkBrowserOpener(null)
       setFrameDrawnServerWorkspaces(environmentId, new Set())
       releaseRoute()
+      _resetLayoutFramePositionForTests()
     }
   }
 )
