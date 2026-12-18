@@ -40,7 +40,6 @@ import {
 import {
   runGuardedWindowClosing,
   runReleaseWindowClaimItems,
-  runReleaseWindowClaims,
   runWindowClosedTransfer
 } from './window-ownership-close-release'
 import {
@@ -55,6 +54,7 @@ import {
   unbindWindowPty
 } from './window-ownership-pty-binding'
 import { WindowMembershipReconciler } from './window-ownership-created-worktree'
+import { runRelease } from './window-ownership-release-to-main'
 import {
   runFocusWindowOrReopenMain,
   runReleaseDeadSecondaryWindow
@@ -233,10 +233,11 @@ export class WindowOwnershipService {
     opts: ClaimOptions
   ): Promise<ClaimResult> => executeWindowClaimBatch({ ...this.claimCtx(), items, target, opts })
 
-  release = (windowKey: string, item?: WindowClaim): Promise<void> =>
+  /** `toMain` refuses unless releasing `item` lands it in Main rather than an enclosing window. */
+  release = (windowKey: string, item?: WindowClaim, toMain = false): Promise<ClaimResult> =>
     windowKey === MAIN_WINDOW_KEY
-      ? Promise.resolve()
-      : this.enqueueMutation(() => runReleaseWindowClaims({ ...this.claimCtx(), windowKey, item }))
+      ? Promise.resolve({ ok: true, windowKey })
+      : this.enqueueMutation(() => runRelease({ ...this.claimCtx(), windowKey, item, toMain }))
 
   releaseItems = (items: readonly WindowClaim[]): Promise<void> =>
     items.length === 0
@@ -332,7 +333,7 @@ export class WindowOwnershipService {
     const { targetReadyTimeoutMs, initialRowsWaitTimeoutMs } = this
     return { ...this.baseCtx(), targetReadyTimeoutMs, initialRowsWaitTimeoutMs }
   }
-  private enqueueMutation(task: () => Promise<void>): Promise<void> {
+  private enqueueMutation<T>(task: () => Promise<T>): Promise<T> {
     const next = this.mutationQueue.then(task, task)
     this.mutationQueue = next.then(
       () => {},

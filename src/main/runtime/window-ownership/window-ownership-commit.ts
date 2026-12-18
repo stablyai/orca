@@ -109,6 +109,8 @@ export function commitOwnershipTransferSync(params: {
   readonly state: WindowOwnershipState
   readonly ports: WindowOwnershipPorts
   readonly mutate: CommitMutationFn
+  /** True when the commit-time mutation no longer lands where the caller asked; refuses before any change. */
+  readonly refuseMutation?: (mutation: WindowClaimMutationResult) => boolean
   readonly heldInputByPty: ReadonlyMap<string, readonly MainHeldPtyInputSegment[]>
   readonly deliveredHeldPtys?: Set<string>
   readonly reason: TransferReason
@@ -138,6 +140,10 @@ export function commitOwnershipTransferSync(params: {
 
   // Re-compute next claims and diff synchronously against the live table (F1).
   const mutation = params.mutate(state.currentWindowClaims())
+  if (params.refuseMutation?.(mutation)) {
+    deliverHeldInputToCurrentOwners(state, ports, params.heldInputByPty, deliveredHeldPtys)
+    return { ok: false, code: 'target_failed' }
+  }
   const plan = state.planMutation(ports, mutation.windows)
   // Per-batch live check (F1/F2): skip changes targeting not-yet-open or closing windows instead of failing unrelated batches.
   const applicableChanges = plan.diff.changes.filter(

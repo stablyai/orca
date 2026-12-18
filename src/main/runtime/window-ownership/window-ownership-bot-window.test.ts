@@ -765,4 +765,53 @@ describe('WindowOwnershipService bot window invariants (B2 File 2)', () => {
     })
     expect(broadcast.at(-1)).toEqual({ [HOME_2_ID]: outer.windowKey })
   })
+  it('refuses a Move to Main that would land in an enclosing bot window nested after the snapshot', async () => {
+    const HOME_1 = folderWorkspaceKey('bot-home-1')
+    const HOME_2 = folderWorkspaceKey('bot-home-2')
+    const HOME_2_ID = workspaceIdentityOf(HOST, HOME_2)
+    const innerClaim: BotWindowClaim = {
+      kind: 'bot',
+      hostId: HOST,
+      homeWorkspaceKey: HOME_2,
+      botId: 'bot-2'
+    }
+    let nested = false
+    const h = createBotHarness({
+      rows: [
+        makeRow(HOME_1, { repoId: 'folder-group:bots' }),
+        makeRow(HOME_2, { repoId: 'folder-group:bots' })
+      ],
+      folderRecordOf: (row) =>
+        nested && row.id === HOME_2 ? { parentWorkspaceKey: HOME_1 } : null,
+      bots: [
+        { botId: 'bot-1', homeWorkspaceKey: HOME_1, name: 'Outer' },
+        { botId: 'bot-2', homeWorkspaceKey: HOME_2, name: 'Inner' }
+      ]
+    })
+    const outerClaim = { ...innerClaim, homeWorkspaceKey: HOME_1, botId: 'bot-1' }
+    const outer = await h.service.claim(outerClaim, 'new-window', { cause: 'user' })
+    const inner = await h.service.claim(innerClaim, 'new-window', { cause: 'user' })
+    if (!outer.ok || !inner.ok) {
+      throw new Error('setup claims failed')
+    }
+    // The renderer offered Main from this snapshot; bot 2 is nested under bot 1 before the RPC lands.
+    expect(h.service.claimsSnapshot().botReleaseOwnerByHome ?? {}).toEqual({})
+    nested = true
+
+    await expect(h.service.release(inner.windowKey, innerClaim, true)).resolves.toEqual({
+      ok: false,
+      code: 'target_failed'
+    })
+    expect(h.service.ownerOf(HOME_2_ID)).toBe(inner.windowKey)
+    expect(h.service.claimsSnapshot().claims).toContainEqual(
+      expect.objectContaining({ windowKey: inner.windowKey, claims: [innerClaim] })
+    )
+
+    nested = false
+    await expect(h.service.release(inner.windowKey, innerClaim, true)).resolves.toEqual({
+      ok: true,
+      windowKey: MAIN_WINDOW_KEY
+    })
+    expect(h.service.ownerOf(HOME_2_ID)).toBe(MAIN_WINDOW_KEY)
+  })
 })

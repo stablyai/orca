@@ -57,7 +57,9 @@ export const WindowReleaseParams = lazyZodSchema(() =>
   z.union([
     z.object({
       windowKey: z.string().min(1),
-      item: buildWindowClaimSchema().optional()
+      item: buildWindowClaimSchema().optional(),
+      // 'main': refuse unless releasing the item's claim lands it in Main rather than an enclosing window.
+      target: z.literal('main').optional()
     }),
     z.object({
       items: z.array(buildWindowClaimSchema()).min(1)

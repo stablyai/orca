@@ -1,4 +1,7 @@
-import { releaseWindowClaims } from '../../../shared/window-ownership/window-claim-mutations'
+import {
+  releaseWindowClaims,
+  type WindowClaimMutationResult
+} from '../../../shared/window-ownership/window-claim-mutations'
 import { releaseWindowClaimItems } from '../../../shared/window-ownership/window-claim-batch-mutations'
 import {
   MAIN_WINDOW_KEY,
@@ -105,7 +108,8 @@ export async function runReleaseWindowClaims(params: {
   readonly quiesceTimeoutMs: number
   readonly targetReadyTimeoutMs: number
   readonly groups?: WindowGroupOwnership
-}): Promise<void> {
+  readonly refuseMutation?: (mutation: WindowClaimMutationResult) => boolean
+}): Promise<boolean> {
   const { state, ports, windowKey, item, quiesceTimeoutMs, targetReadyTimeoutMs } = params
   if (params.groups?.isTabWindow(windowKey)) {
     const tabClaims = state.claimsByWindow.get(windowKey) ?? []
@@ -124,18 +128,18 @@ export async function runReleaseWindowClaims(params: {
           reason: 'target_not_ready'
         })
       }
-      return
+      return false
     }
     await params.groups.releaseNow(windowKey, item, 'release', false)
-    return
+    return true
   }
   const claims = state.claimsByWindow.get(windowKey)
   if (!claims || claims.length === 0) {
-    return
+    return true
   }
   const preview = releaseWindowClaims(state.currentWindowClaims(), windowKey, item)
   if (preview.affectedWindowKeys.length === 0) {
-    return
+    return true
   }
   const closesWindow = preview.windowsToClose.includes(windowKey)
   const targetItemId = item ? claimItemIdentity(item) : null
@@ -159,12 +163,13 @@ export async function runReleaseWindowClaims(params: {
         reason: 'target_not_ready'
       })
     }
-    return
+    return false
   }
-  await executeClaimMutationReconcile({
+  return await executeClaimMutationReconcile({
     state,
     ports,
     mutate: (current) => releaseWindowClaims(current, windowKey, item),
+    refuseMutation: params.refuseMutation,
     reason: 'release',
     quiesceTimeoutMs
   })

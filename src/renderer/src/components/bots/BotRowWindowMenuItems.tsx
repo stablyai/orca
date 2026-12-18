@@ -89,7 +89,9 @@ export function BotRowWindowMenuItems({
           toast.error(
             result.code === 'busy' || result.code === 'item_not_found'
               ? formatBotClaimRefusal(result.code, t)
-              : fallback
+              : target === 'new-window'
+                ? fallback
+                : t('tabWindow.failed', 'Could not move to that window.')
           )
         }
       })

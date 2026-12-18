@@ -15,7 +15,7 @@ import type {
   WindowDropPoint
 } from '../../../../../shared/window-ownership/window-ownership-contracts'
 import { formatWindowLabelFromSnapshot } from './window-label-format'
-import { claimWindowItem, releaseWindowItem } from './window-ownership-rpc'
+import { claimWindowItem, releaseWindowItemToMain } from './window-ownership-rpc'
 
 export type ExistingWindowMoveTarget = {
   readonly windowKey: string
@@ -127,7 +127,7 @@ export async function moveWindowItem(
     return true
   }
   if (target.windowKey === MAIN_WINDOW_KEY) {
-    return await releaseWindowItem(ownerWindowKey, item)
+    return await releaseWindowItemToMain(ownerWindowKey, item)
   }
   return await claimWindowItem(item, target, options)
 }

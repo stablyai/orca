@@ -1,5 +1,8 @@
 import { randomUUID } from 'node:crypto'
-import { assignWindowClaim } from '../../../shared/window-ownership/window-claim-mutations'
+import {
+  assignWindowClaim,
+  type WindowClaimMutationResult
+} from '../../../shared/window-ownership/window-claim-mutations'
 import {
   WINDOW_OWNERSHIP_PAYLOAD_VERSION,
   claimItemIdentity,
@@ -239,6 +242,7 @@ export async function executeClaimMutationReconcile(params: {
   readonly state: WindowOwnershipState
   readonly ports: WindowOwnershipPorts
   readonly mutate: CommitMutationFn
+  readonly refuseMutation?: (mutation: WindowClaimMutationResult) => boolean
   readonly reason: TransferReason
   readonly quiesceTimeoutMs: number
   readonly skipQuiesceForWindows?: ReadonlySet<string>
@@ -262,6 +266,7 @@ export async function executeClaimMutationReconcile(params: {
           state,
           ports,
           mutate,
+          refuseMutation: params.refuseMutation,
           heldInputByPty,
           deliveredHeldPtys,
           reason: params.reason,
