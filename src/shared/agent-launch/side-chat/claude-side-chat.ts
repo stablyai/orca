@@ -1,14 +1,16 @@
-import type { AgentProviderSessionMetadata } from '../../agent-session/lifecycle/agent-session-resume'
+import type {
+  AgentProviderSessionMetadata,
+  SleepingAgentLaunchConfig
+} from '../../agent-session/lifecycle/agent-session-resume'
 import { buildAiVaultResumeShellCommand } from '../../ai-vault/resume/ai-vault-resume-command'
 import type {
   AiVaultResumeHostShell,
   AiVaultResumeLaunchSettings
 } from '../../ai-vault/resume/ai-vault-resume-startup'
-import {
-  resolveTuiAgentLaunchArgs,
-  resolveTuiAgentLaunchEnv
-} from '../choices/tui-agent-launch-defaults'
+import { resolveResumeLaunchRecipe } from '../choices/resume-launch-recipe'
+import { dropRecordedAgentPermissionArgs } from '../permissions/tui-agent-permission-lift'
 import { buildAgentResumeStartupPlan } from '../startup/tui-agent-resume-startup'
+import { resolveStartupShell } from '../startup/tui-agent-startup-shell'
 import { isClaudeSideChatSessionId } from './claude-side-chat-session-id'
 import { SIDE_CHAT_CONTEXT, type SideChatStartup } from './side-chat'
 
@@ -57,9 +59,40 @@ export function buildClaudeSideChatForkArgs(args: {
   ]
 }
 
-/** The side chat runs where the parent's agent ran, with the user's Claude launch defaults. */
+/**
+ * The parent's recorded launch, under its live permission mode: a side chat never runs with more
+ * permission than the conversation it forks.
+ */
+function parentLaunchRecipe(
+  parentSession: AgentProviderSessionMetadata,
+  launchConfig: SleepingAgentLaunchConfig | undefined,
+  platform: NodeJS.Platform,
+  liveShell: AiVaultResumeHostShell['liveShell']
+): {
+  agentArgs?: string | null
+  agentEnv?: Record<string, string>
+  agentCommand?: string | null
+  permissionArgs: string[]
+} {
+  const recipe = resolveResumeLaunchRecipe(launchConfig, 'claude', parentSession)
+  const live = parentSession.permissionMode
+  // Bypass is the widest mode, so the recorded launch already matches it.
+  if (!live || live === 'bypassPermissions') {
+    return { ...recipe, permissionArgs: [] }
+  }
+  return {
+    ...recipe,
+    ...dropRecordedAgentPermissionArgs('claude', recipe, resolveStartupShell(platform, liveShell)),
+    // Hooks report Claude's implicit mode as `default`, which is no --permission-mode value.
+    permissionArgs: live === 'default' ? [] : ['--permission-mode', live]
+  }
+}
+
+/** The side chat runs where the parent's agent ran, with the parent's own launch. */
 export function buildClaudeSideChatStartup(args: {
   parentSession: AgentProviderSessionMetadata
+  /** The parent pane's recorded launch; undefined when it has none. */
+  launchConfig: SleepingAgentLaunchConfig | undefined
   sideSessionId: string
   host: Pick<AiVaultResumeHostShell, 'platform' | 'liveShell'>
   settings: AiVaultResumeLaunchSettings | null | undefined
@@ -70,22 +103,32 @@ export function buildClaudeSideChatStartup(args: {
   if (parentSession.key !== 'session_id' || isClaudeSideChatSessionId(parentSession.id)) {
     return null
   }
+  const { permissionArgs, ...recipe } = parentLaunchRecipe(
+    parentSession,
+    args.launchConfig,
+    host.platform,
+    host.liveShell
+  )
   const plan = buildAgentResumeStartupPlan({
     agent: 'claude',
     providerSession: parentSession,
     cmdOverrides: { ...settings?.agentCmdOverrides },
     platform: host.platform,
     shell: host.liveShell,
-    agentArgs: resolveTuiAgentLaunchArgs('claude', settings),
-    agentEnv: resolveTuiAgentLaunchEnv('claude', settings, host.platform),
+    agentArgs: recipe.agentArgs,
+    agentEnv: recipe.agentEnv,
+    agentCommand: recipe.agentCommand,
     resumeInLaunchCwd: true,
     fork: true,
-    forkArgs: buildClaudeSideChatForkArgs({
-      sideSessionId: args.sideSessionId,
-      effort: parentSession.effort,
-      model: args.model,
-      draftPrompt: args.draftPrompt
-    })
+    forkArgs: [
+      ...permissionArgs,
+      ...buildClaudeSideChatForkArgs({
+        sideSessionId: args.sideSessionId,
+        effort: parentSession.effort,
+        model: args.model,
+        draftPrompt: args.draftPrompt
+      })
+    ]
   })
   if (!plan) {
     return null

@@ -2,7 +2,7 @@ import { execFileSync } from 'node:child_process'
 import { describe, expect, it } from 'vitest'
 import { getAgentForkArgv, getAgentResumeArgv } from '../startup/agent-resume-argv'
 import { resumeRecordFromStatus } from '../../agent-session/lifecycle/resume/agent-resume-record-from-status'
-import { buildClaudeSideChatSettings } from './claude-side-chat'
+import { buildClaudeSideChatSettings, buildClaudeSideChatStartup } from './claude-side-chat'
 import { buildSideChatStartup } from './side-chat-startup'
 
 // Resuming, hibernating or forking a side chat would bring back a fork the user discarded.
@@ -62,6 +62,7 @@ it('forks a named-profile omp parent under that profile', () => {
       model: 'anthropic/claude',
       prompt: 'fix the build'
     },
+    launchConfig: undefined,
     sideChatId: 'side-1',
     host: { platform: 'linux', liveShell: undefined },
     settings: null
@@ -69,4 +70,46 @@ it('forks a named-profile omp parent under that profile', () => {
   expect(startup?.command).toBe(
     `omp '--profile' 'work' '--fork' '${parentPath}' '--session-dir' '/home/u/.omp/profiles/work/agent/sessions/p/.orca-side-chats/side-1'`
   )
+})
+
+// A side chat that ran with more permission than its parent would act where the user restricted it.
+describe('a Claude side chat never gets more permission than its parent', () => {
+  const claudeFork = (
+    permissionMode: string | undefined,
+    agentArgs: string | undefined
+  ): string | undefined =>
+    buildClaudeSideChatStartup({
+      parentSession: {
+        key: 'session_id',
+        id: '1b9d6bcd-bbfd-4b2d-9b5d-ab8dfbbd4bed',
+        ...(permissionMode ? { permissionMode } : {})
+      },
+      launchConfig: agentArgs === undefined ? undefined : { agentArgs, agentEnv: {} },
+      sideSessionId: '05ca51de-0d3b-8c5e-8f6a-1b2c3d4e5f60',
+      host: { platform: 'linux', liveShell: undefined },
+      // No saved settings: new terminals default to full access, which a parent may not have.
+      settings: null
+    })?.command
+
+  it.each([
+    ['a parent launched without bypass', undefined, ''],
+    ['a parent with no recorded launch', undefined, undefined],
+    ['a bypass launch the user moved to plan', 'plan', '--dangerously-skip-permissions'],
+    [
+      'a bypass launch the user moved to the default mode',
+      'default',
+      '--dangerously-skip-permissions'
+    ]
+  ])('%s', (_label, permissionMode, agentArgs) => {
+    const command = claudeFork(permissionMode, agentArgs)
+    expect(command).toContain("'--fork-session'")
+    expect(command).not.toContain('--dangerously-skip-permissions')
+    expect(command).not.toContain("'bypassPermissions'")
+  })
+
+  it('keeps the live restricted mode explicitly', () => {
+    expect(claudeFork('plan', '--dangerously-skip-permissions')).toContain(
+      "'--permission-mode' 'plan'"
+    )
+  })
 })

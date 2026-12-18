@@ -1,4 +1,7 @@
-import type { AgentProviderSessionMetadata } from '../../agent-session/lifecycle/agent-session-resume'
+import type {
+  AgentProviderSessionMetadata,
+  SleepingAgentLaunchConfig
+} from '../../agent-session/lifecycle/agent-session-resume'
 import type {
   AiVaultResumeHostShell,
   AiVaultResumeLaunchSettings
@@ -10,10 +13,7 @@ import {
 } from './omp-side-chat-session'
 import type { SideChatStartup } from './side-chat'
 import { TUI_AGENT_CONFIG } from '../catalog/tui-agent-config'
-import {
-  resolveTuiAgentLaunchArgs,
-  resolveTuiAgentLaunchEnv
-} from '../choices/tui-agent-launch-defaults'
+import { resolveResumeLaunchRecipe } from '../choices/resume-launch-recipe'
 import { buildAgentResumeStartupPlan } from '../startup/tui-agent-resume-startup'
 import { ompTranscriptProfileArgs } from '../startup/omp-profile'
 
@@ -24,6 +24,8 @@ import { ompTranscriptProfileArgs } from '../startup/omp-profile'
  */
 export function buildOmpSideChatStartup(args: {
   parentSession: AgentProviderSessionMetadata
+  /** The parent pane's recorded launch, replayed as a resume of it would be. */
+  launchConfig: SleepingAgentLaunchConfig | undefined
   sideChatId: string
   host: Pick<AiVaultResumeHostShell, 'platform' | 'liveShell'>
   settings: AiVaultResumeLaunchSettings | null | undefined
@@ -43,14 +45,16 @@ export function buildOmpSideChatStartup(args: {
   if (!sideChatDir) {
     return null
   }
+  const recipe = resolveResumeLaunchRecipe(args.launchConfig, 'omp', parentSession)
   const plan = buildAgentResumeStartupPlan({
     agent: 'omp',
     providerSession: parentSession,
     cmdOverrides: { ...settings?.agentCmdOverrides },
     platform: host.platform,
     shell: host.liveShell,
-    agentArgs: resolveTuiAgentLaunchArgs('omp', settings),
-    agentEnv: resolveTuiAgentLaunchEnv('omp', settings, host.platform),
+    agentArgs: recipe.agentArgs,
+    agentEnv: recipe.agentEnv,
+    agentCommand: recipe.agentCommand,
     fork: true,
     // Same profile as the parent: OMP reads it from the flag, never from the forked path.
     forkArgv: [

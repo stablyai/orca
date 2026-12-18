@@ -138,6 +138,7 @@ export function toggleSideChatFromPane(
   })
   const startup = buildSideChatStartup({
     parent: status,
+    launchConfig: state.getAgentLaunchConfigForStatusEntry(status),
     sideChatId: createBrowserUuid(),
     host,
     settings: state.settings,

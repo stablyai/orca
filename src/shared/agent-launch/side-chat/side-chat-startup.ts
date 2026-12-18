@@ -1,4 +1,7 @@
-import type { AgentProviderSessionMetadata } from '../../agent-session/lifecycle/agent-session-resume'
+import type {
+  AgentProviderSessionMetadata,
+  SleepingAgentLaunchConfig
+} from '../../agent-session/lifecycle/agent-session-resume'
 import type { AgentStatusEntry } from '../../agent-status/contracts/agent-status-types'
 import type {
   AiVaultResumeHostShell,
@@ -25,6 +28,8 @@ export function sideChatParentSession(
 
 export function buildSideChatStartup(args: {
   parent: SideChatParent
+  /** The parent pane's recorded launch, whose permission the side chat keeps. */
+  launchConfig: SleepingAgentLaunchConfig | undefined
   /** Random UUID naming the side chat. */
   sideChatId: string
   host: Pick<AiVaultResumeHostShell, 'platform' | 'liveShell'>
@@ -38,6 +43,7 @@ export function buildSideChatStartup(args: {
   if (args.parent.agentType === 'omp') {
     return buildOmpSideChatStartup({
       parentSession,
+      launchConfig: args.launchConfig,
       sideChatId: args.sideChatId,
       host: args.host,
       settings: args.settings,
@@ -46,6 +52,7 @@ export function buildSideChatStartup(args: {
   }
   return buildClaudeSideChatStartup({
     parentSession,
+    launchConfig: args.launchConfig,
     sideSessionId: createClaudeSideChatSessionId(args.sideChatId),
     host: args.host,
     settings: args.settings,
