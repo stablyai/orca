@@ -2,6 +2,7 @@ import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
 import { emulatorRuntimeTarget } from '@/lib/simulator/runtime/emulator-runtime-target'
 import { emulatorOpeningMessage } from './session/emulator-opening-message'
 import type { Tab } from '../../../../shared/workspace-layout/tab-groups/tab-types'
+import { AndroidDeviceShare } from './devices/AndroidDeviceShare'
 import { EmulatorPaneToolbar } from './devices/emulator-pane-toolbar'
 import { EmulatorDeviceFrame } from './frame/emulator-device-frame'
 import { MobileEmulatorAgentSetupGuideLayer } from './agent-setup/MobileEmulatorAgentSetupGuideLayer'
@@ -99,6 +100,9 @@ export default function EmulatorPane({ tab, worktreeId, isActive = true }: Emula
         onRotate={deviceId?.startsWith('shared-android:') ? undefined : () => void sendRotate()}
       />
 
+      {isLive && deviceId && scrcpyDeviceIdFromStreamUrl(previewUrl) && (
+        <AndroidDeviceShare key={deviceId} device={deviceId} />
+      )}
       {selectionRequired && (
         <p role="status" className="border-b border-border px-3 py-2 text-xs text-muted-foreground">
           {emulatorOpeningMessage(selectionRequired, t, serverLabel)}
