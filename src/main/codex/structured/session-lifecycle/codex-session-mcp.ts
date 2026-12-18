@@ -6,6 +6,7 @@ import {
 } from '../../../../shared/agent-session/options/protocol/agent-session-mcp'
 import { requireLegacyAgentSessionAccountHome } from '../../../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
 import type { AgentSessionRecord } from '../../../../shared/agent-session/lifecycle/agent-session-record'
+import { hostCopyEnglish } from '../../../../shared/host-copy/host-copy'
 import {
   resolveCodexHomeProcessLockKey,
   withCodexHomeProcessLock
@@ -49,6 +50,17 @@ export type CodexSessionMcpManager = NonNullable<StructuredAgentSessionAdapter['
 }
 
 type CodexLogin = { authorizationUrl: string }
+
+function savedToggle(profile: 'chat' | 'source', error?: unknown): AgentSessionMcpResult {
+  const code = profile === 'chat' ? 'mcpSettingSaved' : 'mcpSourceSettingSaved'
+  const detail = agentSessionMcpFailureMessage(error) ?? ''
+  return {
+    status: 'failed',
+    ...(profile === 'chat' ? { settingSaved: true } : {}),
+    saveNotice: { code, detail },
+    message: agentSessionMcpFailureMessage(hostCopyEnglish(code, { detail }))
+  }
+}
 
 /** The `/mcp` panel's reads and actions: on the chat's own app-server while it runs, otherwise on
  *  a short-lived one launched as the chat is, without resuming the thread. */
@@ -140,7 +152,7 @@ export function manageCodexSessionMcp(
         async (request, cwd) => {
           await save(request)
           if (!cwd) {
-            throw new Error("Refresh the server list when the chat's folder is accessible.")
+            return savedToggle('chat')
           }
           return ok(await listCold(request, cwd))
         },
@@ -150,16 +162,7 @@ export function manageCodexSessionMcp(
       if (!saved) {
         throw error
       }
-      const summary =
-        saved === 'chat'
-          ? 'The setting was saved.'
-          : 'Codex saved the setting in the source profile. Retry to sync it to this chat.'
-      const detail = error instanceof Error ? error.message : typeof error === 'string' ? error : ''
-      return {
-        status: 'failed',
-        ...(saved === 'chat' ? { settingSaved: true } : {}),
-        message: agentSessionMcpFailureMessage(`${summary} ${detail}`)
-      }
+      return savedToggle(saved, error)
     }
   }
 

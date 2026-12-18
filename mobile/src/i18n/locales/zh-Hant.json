@@ -10132,6 +10132,8 @@
   "hostCopy": {
     "transcriptUnavailable": "無法取得對話紀錄",
     "mcpServerRemoved": "Orca 已移除此伺服器。你的下一則訊息將在不含此伺服器的情況下重新啟動聊天。",
+    "mcpSettingSaved": "已儲存設定。請重新整理伺服器清單以查看狀態。{{detail}}",
+    "mcpSourceSettingSaved": "Codex 已將設定儲存至來源設定檔。請重試以將其同步到此聊天。{{detail}}",
     "antigravitySigningInSelectLater": "Antigravity 正在登入。請在登入完成後再選擇帳戶。",
     "antigravityIdentifyUnreachable": "無法連線至 Google 以識別 Antigravity 帳戶；未儲存任何內容。",
     "antigravityKeychainUnanswered": "鑰匙圈沒有回應。請解鎖後再試一次。",

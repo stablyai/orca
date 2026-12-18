@@ -208,7 +208,7 @@ export function NativeChatMcpServerRow({
               ? t('components.native-chat.mcp.stillFailing', 'Still failing after reconnecting.')
               : refusal.message === null
                 ? t('components.native-chat.mcp.actionFailed', 'Couldn’t do that. Try again.')
-                : hostCopyMessageText(refusal.message, t)}
+                : hostCopyMessageText(refusal.message, t, failure?.saveNotice)}
         </p>
       ) : null}
     </li>

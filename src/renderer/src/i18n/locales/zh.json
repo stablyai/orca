@@ -35694,6 +35694,8 @@
   "hostCopy": {
     "transcriptUnavailable": "无法获取对话记录",
     "mcpServerRemoved": "Orca 已移除此服务器。你的下一条消息将在不含此服务器的情况下重启聊天。",
+    "mcpSettingSaved": "设置已保存。请刷新服务器列表以查看状态。{{detail}}",
+    "mcpSourceSettingSaved": "Codex 已将设置保存到源配置文件。请重试以将其同步到此聊天。{{detail}}",
     "skillSourceRepo": "仓库 {{name}}",
     "skillSourceClaudePlugin": "Claude 插件 {{plugin}}",
     "skillSourceAntigravityPlugin": "Antigravity 插件 {{plugin}}",

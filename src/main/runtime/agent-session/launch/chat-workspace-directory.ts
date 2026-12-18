@@ -141,13 +141,36 @@ async function matchesLegacyDirectory(directory: string, folder: string): Promis
   return true
 }
 
+async function containsChatFolder(base: string, folder: string) {
+  if (!isCanonicalPathContained(folder, base)) {
+    return false
+  }
+  if (process.platform !== 'win32' || folder.startsWith(base)) {
+    return true
+  }
+  if (isWslUncPath(base)) {
+    return false
+  }
+  // win32.relative folds case even under a case-sensitive parent.
+  const relative = win32.relative(base, folder)
+  let ancestor = folder
+  for (let i = relative ? relative.split(win32.sep).length : 0; i > 0; i--) {
+    ancestor = win32.dirname(ancestor)
+  }
+  const [root, candidate] = await Promise.all([
+    stat(base, { bigint: true }),
+    stat(ancestor, { bigint: true })
+  ])
+  return root.ino !== 0n && root.dev === candidate.dev && root.ino === candidate.ino
+}
+
 export async function canonicalWorkspaceDirectory(
   root: string,
   directory: string,
   mode: 'select' | 'pinned' | 'legacy'
 ): Promise<ChatLaunchDirectory | null> {
   const [base, folder] = await Promise.all([realpath(root), realpath(directory)])
-  if (!isCanonicalPathContained(folder, base)) {
+  if (!(await containsChatFolder(base, folder))) {
     return null
   }
   if (

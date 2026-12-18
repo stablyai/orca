@@ -35694,6 +35694,8 @@
   "hostCopy": {
     "transcriptUnavailable": "Döküm kullanılamıyor",
     "mcpServerRemoved": "Orca bu sunucuyu kaldırdı. Bir sonraki mesajınız sohbeti bu sunucu olmadan yeniden başlatacaktır.",
+    "mcpSettingSaved": "Ayar kaydedildi. Durumu kontrol etmek için sunucu listesini yenileyin. {{detail}}",
+    "mcpSourceSettingSaved": "Codex ayarı kaynak profilde kaydetti. Bu sohbetle eşitlemek için yeniden deneyin. {{detail}}",
     "skillSourceRepo": "Depo {{name}}",
     "skillSourceClaudePlugin": "Claude eklentisi {{plugin}}",
     "skillSourceAntigravityPlugin": "Antigravity eklentisi {{plugin}}",

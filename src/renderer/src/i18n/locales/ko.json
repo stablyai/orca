@@ -35762,6 +35762,8 @@
   "hostCopy": {
     "transcriptUnavailable": "대화 기록을 사용할 수 없음",
     "mcpServerRemoved": "Orca가 이 서버를 제거했습니다. 다음 메시지를 보내면 이 서버 없이 채팅이 다시 시작됩니다.",
+    "mcpSettingSaved": "설정을 저장했습니다. 서버 목록을 새로 고쳐 상태를 확인하세요. {{detail}}",
+    "mcpSourceSettingSaved": "Codex가 원본 프로필에 설정을 저장했습니다. 이 채팅에 동기화하려면 다시 시도하세요. {{detail}}",
     "skillSourceRepo": "저장소 {{name}}",
     "skillSourceClaudePlugin": "Claude 플러그인 {{plugin}}",
     "skillSourceAntigravityPlugin": "Antigravity 플러그인 {{plugin}}",

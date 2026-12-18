@@ -35694,6 +35694,8 @@
   "hostCopy": {
     "transcriptUnavailable": "トランスクリプトを利用できません",
     "mcpServerRemoved": "Orca はこのサーバーを削除しました。次のメッセージでこのサーバーなしでチャットが再起動されます。",
+    "mcpSettingSaved": "設定を保存しました。サーバー一覧を更新して状態を確認してください。{{detail}}",
+    "mcpSourceSettingSaved": "Codex が元のプロファイルに設定を保存しました。このチャットに同期するには、もう一度お試しください。{{detail}}",
     "skillSourceRepo": "リポジトリ {{name}}",
     "skillSourceClaudePlugin": "Claude プラグイン {{plugin}}",
     "skillSourceAntigravityPlugin": "Antigravity プラグイン {{plugin}}",

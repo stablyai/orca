@@ -1,4 +1,4 @@
-import { lstat, realpath } from 'node:fs/promises'
+import { lstat } from 'node:fs/promises'
 import path from 'node:path'
 import { fsErrorCode } from './git-checkpoint-attributes-guard'
 import {
@@ -14,7 +14,6 @@ import {
 import { snapshotDirectoryTree, snapshotPolicyFilesForPath } from './git-checkpoint-file-identity'
 import { chunkPathspecs, listUnionLfsFilteredPaths } from './git-checkpoint-lfs-filters'
 import {
-  isHostPathContainedIn,
   isSafeWslHostPosixPath,
   resolveContainedHostTarget
 } from './git-checkpoint-path-containment'
@@ -22,7 +21,8 @@ import type { ApprovedDirectorySnapshot } from './git-checkpoint-raw-backup'
 import { resolveCheckpointCommit } from './git-checkpoint-repo-probe'
 import {
   listCheckpointGitlinkPaths,
-  listPopulatedSubmodules
+  listPopulatedSubmodules,
+  scopedSubmodules
 } from './git-checkpoint-restore-inspect'
 import { CHECKPOINT_DIRECTORY_SUFFIX } from './rewind-checkpoint-schema'
 
@@ -271,25 +271,16 @@ export async function preflightSubmoduleCheckpoints(
   checkpointRef: string
 ): Promise<{ cwd: string; required: boolean; commitOid: string }[]> {
   const wslDistro = checkpointWslDistro(target.cwd, target.wslDistro)
+  const scoped = CHECKPOINT_DIRECTORY_SUFFIX.test(checkpointRef)
   const [submodules, expectedGitlinks] = await Promise.all([
-    listPopulatedSubmodules(target),
-    listCheckpointGitlinkPaths(target, commitOid)
+    scoped ? scopedSubmodules(target, commitOid) : listPopulatedSubmodules(target),
+    scoped ? new Set<string>() : listCheckpointGitlinkPaths(target, commitOid)
   ])
   const allSubmodules = new Set([...submodules, ...expectedGitlinks])
-  const scoped = CHECKPOINT_DIRECTORY_SUFFIX.test(checkpointRef)
   const submodulesToRestore: { cwd: string; required: boolean; commitOid: string }[] = []
   for (const subCwd of allSubmodules) {
     if (wslDistro && subCwd.startsWith('/') && !isSafeWslHostPosixPath(subCwd)) {
       throw new Error(`Cannot restore checkpoint: unsafe WSL submodule path "${subCwd}".`)
-    }
-    if (scoped) {
-      // An uninitialized submodule resolves its parent's ref. The binding detects lost checkouts.
-      if (!(await hasGitEntry(subCwd))) {
-        continue
-      }
-      if (!isHostPathContainedIn(target.cwd, subCwd) || (await realpath(subCwd)) !== subCwd) {
-        throw new Error(`Unsafe submodule checkout: ${subCwd}`)
-      }
     }
     const required = scoped || expectedGitlinks.has(subCwd)
     const child = { ...target, cwd: subCwd }
@@ -301,7 +292,7 @@ export async function preflightSubmoduleCheckpoints(
       submodulesToRestore.push({ cwd: subCwd, required, commitOid: subCommitOid })
       if (scoped) {
         // The live index can omit any level of the saved tree.
-        for (const nested of await listCheckpointGitlinkPaths(child, subCommitOid)) {
+        for (const nested of await scopedSubmodules(child, subCommitOid)) {
           allSubmodules.add(nested)
         }
       }

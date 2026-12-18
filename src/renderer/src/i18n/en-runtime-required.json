@@ -3416,6 +3416,8 @@
     "googleSignInRefused": "Google didn’t finish the sign-in. Start again in Orca.",
     "googleSignInSaveFailed": "Orca couldn’t save the Google account on this computer. Try again.",
     "mcpServerRemoved": "Orca removed this server. Your next message restarts the chat without it.",
+    "mcpSettingSaved": "The setting was saved. Refresh the server list to check its status. {{detail}}",
+    "mcpSourceSettingSaved": "Codex saved the setting in the source profile. Retry to sync it to this chat. {{detail}}",
     "noMergeInProgress": "There is no merge in progress.",
     "orcaAccountCertificateFailed": "Orca couldn’t verify the sign-in server’s certificate ({{code}}). Check your network or proxy settings.",
     "orcaAccountOrgNotApproved": "This device is managed by your organization. Sign in with an account belonging to an approved organization.",

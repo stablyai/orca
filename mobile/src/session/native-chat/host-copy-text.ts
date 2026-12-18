@@ -1,9 +1,26 @@
-import { HOST_COPY, hostCopyStatusRowCode } from '../../../../src/shared/host-copy/host-copy'
+import {
+  HOST_COPY,
+  hostCopyStatusRowCode,
+  type McpSaveNotice
+} from '../../../../src/shared/host-copy/host-copy'
 import { translate, type Translate } from '../../i18n/mobile-i18n'
 import { googleHostCopyText } from '../../bots/connectors/google-host-copy-text'
 
 /** A host's fixed sentence in the phone's language; any other text is shown as the host sent it. */
-export function hostCopyMessageText(message: string, t: Translate = translate): string {
+export function hostCopyMessageText(
+  message: string,
+  t: Translate = translate,
+  notice?: McpSaveNotice
+): string {
+  if (notice) {
+    const params = { detail: notice.detail }
+    switch (notice.code) {
+      case 'mcpSettingSaved':
+        return t('hostCopy.mcpSettingSaved', HOST_COPY.mcpSettingSaved, params).trim()
+      case 'mcpSourceSettingSaved':
+        return t('hostCopy.mcpSourceSettingSaved', HOST_COPY.mcpSourceSettingSaved, params).trim()
+    }
+  }
   switch (message) {
     case HOST_COPY.transcriptUnavailable:
       return t('hostCopy.transcriptUnavailable', HOST_COPY.transcriptUnavailable)

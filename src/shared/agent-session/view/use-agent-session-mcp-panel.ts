@@ -24,11 +24,11 @@ export type AgentSessionMcpPanelState = {
   failure: AgentSessionMcpFailure | null
 }
 
-export type AgentSessionMcpFailure = {
+export type AgentSessionMcpFailure = Omit<
+  Extract<AgentSessionMcpResult, { status: 'failed' }>,
+  'status'
+> & {
   server: string
-  message: string | null
-  /** The toggle succeeded but the server list still needs a refresh. */
-  settingSaved?: true
   /** A reconnect that left the server failed: the row says so even when the reason is unchanged. */
   stillFailing?: true
 }
@@ -114,7 +114,12 @@ export function createAgentSessionMcpPanelHook({
               return {
                 ...current,
                 pending,
-                failure: { server: operation.server, message: reply.message, settingSaved: true },
+                failure: {
+                  server: operation.server,
+                  message: reply.message,
+                  settingSaved: true,
+                  saveNotice: reply.saveNotice
+                },
                 servers: current.servers.map<AgentSessionMcpServer>((row) =>
                   row.name === operation.server && row.canToggle
                     ? {
@@ -141,7 +146,8 @@ export function createAgentSessionMcpPanelHook({
                   pending,
                   failure: stillFailing(operation, reply) ?? {
                     server,
-                    message: reply.message
+                    message: reply.message,
+                    saveNotice: reply.saveNotice
                   }
                 }
               : {

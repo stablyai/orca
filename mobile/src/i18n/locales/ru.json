@@ -10483,6 +10483,8 @@
   "hostCopy": {
     "transcriptUnavailable": "Расшифровка недоступна",
     "mcpServerRemoved": "Orca удалил этот сервер. Следующее сообщение перезапустит чат без него.",
+    "mcpSettingSaved": "Настройка сохранена. Обновите список серверов, чтобы проверить статус. {{detail}}",
+    "mcpSourceSettingSaved": "Codex сохранил настройку в исходном профиле. Повторите попытку, чтобы применить её в этом чате. {{detail}}",
     "antigravitySigningInSelectLater": "Antigravity выполняет вход. Выберите аккаунт после завершения.",
     "antigravityIdentifyUnreachable": "Не удалось связаться с Google для определения аккаунта Antigravity; ничего не сохранено.",
     "antigravityKeychainUnanswered": "Связка ключей не ответила. Разблокируйте её и повторите попытку.",

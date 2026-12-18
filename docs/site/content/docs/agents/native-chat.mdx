@@ -148,7 +148,9 @@ Sending a prompt can wait for a file rewind on the same host. An active chat in 
 
 Pause other chats, editor saves, builds and sync tools that can change the checkout. Keep them paused until the rewind and any rollback finish. Orca checks paths before writing, but another process can still redirect a folder between a check and a write. If you cannot stop other writers, clear **Also rewind files in this chat’s starting folder**.
 
-For chats started with `--cwd` and older local chats pinned to a workspace subfolder, Orca checks the starting folder, its worktree root and its Git metadata directories. These directories also need stable identities in populated submodules inside the starting folder. Replacing a directory at the same path or redirecting it through a link can make a checkpoint unavailable.
+For chats started with `--cwd` and older local chats pinned to a workspace subfolder, Orca checks the starting folder, its worktree root and its Git metadata directories. It checks the same directories in each populated submodule recorded in the snapshot. Replacing a directory at the same path or redirecting it through a link can make a checkpoint unavailable.
+
+Rewind preserves edits in repositories added later in new folders. If a new checkout overlaps files from the snapshot, file restore can fail. Orca skips creating a snapshot when two checkouts in its scope share the same Git repository because their checkpoint refs would collide.
 
 On Linux, a missing creation time or a blocked `statx` call can prevent new file checkpoints even when the chat opens normally. Restoring workspace registration alone cannot recover a missing checkpoint. You can still rewind the conversation.
 

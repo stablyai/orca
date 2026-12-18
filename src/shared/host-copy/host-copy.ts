@@ -9,6 +9,9 @@ import { GOOGLE_HOST_COPY } from './google-host-copy'
 export const HOST_COPY = {
   transcriptUnavailable: 'Transcript unavailable',
   mcpServerRemoved: 'Orca removed this server. Your next message restarts the chat without it.',
+  mcpSettingSaved: 'The setting was saved. Refresh the server list to check its status. {{detail}}',
+  mcpSourceSettingSaved:
+    'Codex saved the setting in the source profile. Retry to sync it to this chat. {{detail}}',
   claudeUnrenderableContent: 'Claude sent content Orca cannot display yet',
   commandNotStarted: 'The command has not started yet.',
   piDialogTooLarge:
@@ -31,6 +34,11 @@ export const HOST_COPY = {
 } as const
 
 export type HostCopyCode = keyof typeof HOST_COPY
+
+export type McpSaveNotice = {
+  code: Extract<HostCopyCode, 'mcpSettingSaved' | 'mcpSourceSettingSaved'>
+  detail: string
+}
 
 /** A code's English with its params filled in one pass; a missing param keeps its slot. */
 export function hostCopyEnglish(code: HostCopyCode, params: Record<string, string> = {}): string {

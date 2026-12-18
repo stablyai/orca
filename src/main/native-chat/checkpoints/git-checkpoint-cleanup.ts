@@ -12,7 +12,7 @@ import {
   resolveLocalGitCommonDir,
   resolveLocalGitTopLevel
 } from './git-checkpoint-repo-probe'
-import { listPopulatedSubmodules } from './git-checkpoint-restore-inspect'
+import { listPopulatedSubmodules, scopedSubmodules } from './git-checkpoint-restore-inspect'
 import { CHECKPOINT_DIRECTORY_SUFFIX } from './rewind-checkpoint-schema'
 import {
   captureIndexFingerprint,
@@ -82,17 +82,17 @@ export async function copyGitCheckpointRefIfUnchanged(
   if (!unchanged) {
     return false
   }
-  if (
-    includeSubmodules &&
-    (CHECKPOINT_DIRECTORY_SUFFIX.test(toCheckpointRef) ||
-      (await pathExists(path.join(topLevel, '.gitmodules'))))
-  ) {
-    for (const subCwd of await listPopulatedSubmodules(target)) {
+  const scoped = CHECKPOINT_DIRECTORY_SUFFIX.test(toCheckpointRef)
+  if (includeSubmodules && (scoped || (await pathExists(path.join(topLevel, '.gitmodules'))))) {
+    const children = scoped
+      ? await scopedSubmodules(target, commit)
+      : await listPopulatedSubmodules(target)
+    for (const subCwd of children) {
       const subCopied = await copyGitCheckpointRefIfUnchanged(
         { ...target, cwd: subCwd },
         fromCheckpointRef,
         toCheckpointRef,
-        false
+        scoped
       )
       if (!subCopied) {
         return false
@@ -250,26 +250,32 @@ export async function deleteGitCheckpointRefs(
   if (options.includeSubmodules === false || gitDirArgs.length > 0) {
     return
   }
-  if (!wslDistro && ![...refs].some((ref) => CHECKPOINT_DIRECTORY_SUFFIX.test(ref))) {
+  const scoped = [...refs].some((ref) => CHECKPOINT_DIRECTORY_SUFFIX.test(ref))
+  if (!scoped && !wslDistro) {
     const modulesRoot = (await resolveLocalGitTopLevel(cleanupTarget.cwd)) ?? cleanupTarget.cwd
     if (!(await pathExists(path.join(modulesRoot, '.gitmodules')))) {
       return
     }
   }
   // Git 2.25+ safe gitlink check (avoids ls-files --format from Git 2.38+).
-  const hasGitlinks = await runCheckpointGit(cleanupTarget, ['ls-files', '--stage', '-z'], {
-    allowNonZeroExit: true
-  })
-    .then(
-      (result) =>
-        result.exitCode === 0 &&
-        result.stdout.split('\0').some((entry) => entry.startsWith('160000 '))
-    )
-    .catch(() => false)
+  const hasGitlinks =
+    scoped ||
+    (await runCheckpointGit(cleanupTarget, ['ls-files', '--stage', '-z'], {
+      allowNonZeroExit: true
+    })
+      .then(
+        (result) =>
+          result.exitCode === 0 &&
+          result.stdout.split('\0').some((entry) => entry.startsWith('160000 '))
+      )
+      .catch(() => false))
   if (!hasGitlinks) {
     return
   }
-  for (const subCwd of await listPopulatedSubmodules(cleanupTarget)) {
+  const children = scoped
+    ? await scopedSubmodules(cleanupTarget)
+    : await listPopulatedSubmodules(cleanupTarget)
+  for (const subCwd of children) {
     await deleteGitCheckpointRefs({ ...cleanupTarget, cwd: subCwd }, [...refs], {
       ...(options.sweepScopePrefix ? { sweepScopePrefix: options.sweepScopePrefix } : {}),
       includeSubmodules: false

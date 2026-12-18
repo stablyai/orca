@@ -10063,6 +10063,8 @@
   "hostCopy": {
     "transcriptUnavailable": "トランスクリプトを利用できません",
     "mcpServerRemoved": "Orca はこのサーバーを削除しました。次のメッセージでこのサーバーなしでチャットが再起動されます。",
+    "mcpSettingSaved": "設定を保存しました。サーバー一覧を更新して状態を確認してください。{{detail}}",
+    "mcpSourceSettingSaved": "Codex が元のプロファイルに設定を保存しました。このチャットに同期するには、もう一度お試しください。{{detail}}",
     "antigravitySigningInSelectLater": "Antigravity にサインインしています。完了してからアカウントを選択してください。",
     "antigravityIdentifyUnreachable": "Google に接続できず Antigravity アカウントを特定できなかったため、何も保存されませんでした。",
     "antigravityKeychainUnanswered": "キーチェーンから応答がありませんでした。ロックを解除してからもう一度お試しください。",

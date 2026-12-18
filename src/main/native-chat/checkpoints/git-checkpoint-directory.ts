@@ -26,7 +26,7 @@ import {
 } from './git-checkpoint-file-identity'
 import { isHostPathContainedIn } from './git-checkpoint-path-containment'
 import { resolveCheckpointCommit } from './git-checkpoint-repo-probe'
-import { listPopulatedSubmodules } from './git-checkpoint-restore-inspect'
+import { scopedSubmodules } from './git-checkpoint-restore-inspect'
 import { preflightSubmoduleCheckpoints } from './git-checkpoint-restore-preflight'
 import { CHECKPOINT_DIRECTORY_SUFFIX } from './rewind-checkpoint-schema'
 
@@ -224,21 +224,23 @@ async function checkoutIdentity(cwd: string, savedRoot: string | null = null) {
   }
   const git = repo && (await gitIdentity(repo.gitDir))
   const common = repo && repo.commonDir !== repo.gitDir ? await gitIdentity(repo.commonDir) : git
-  return { worktreeRoot, marker, identity: [folder, root, git, common] }
+  return { worktreeRoot, marker, common, identity: [folder, root, git, common] }
 }
 
 async function checkpointBinding(target: CheckpointGitTarget, modules?: readonly string[]) {
   const root = await checkoutIdentity(target.cwd)
   const { worktreeRoot } = root
   const folders = new Map([[target.cwd, root]])
-  // Git can still find populated submodules after .gitmodules is removed.
-  modules ??= await listPopulatedSubmodules(target)
+  // Linked worktrees in one repository would overwrite each other's checkpoint ref.
+  const repositories = new Set([root.common])
+  modules ??= await scopedSubmodules(target)
   for (const cwd of modules.toSorted()) {
     target.signal?.throwIfAborted()
     const child = await checkoutIdentity(cwd)
-    if (child.worktreeRoot !== cwd) {
+    if (child.worktreeRoot !== cwd || repositories.has(child.common)) {
       throw new Error('Cannot verify the submodule checkout for file rewind.')
     }
+    repositories.add(child.common)
     folders.set(cwd, child)
   }
   const identity = [...folders.values()].flatMap((checkout) => checkout.identity)

@@ -1,3 +1,4 @@
+import type { McpSaveNotice } from '../../../host-copy/host-copy'
 import { sliceAtCodeUnitLimit } from '../../../text/surrogate-safe-text-slice'
 
 /** The chat's agent connects these MCP servers; the `/mcp` panel lists and manages them. */
@@ -58,7 +59,7 @@ export type AgentSessionMcpResult =
   | { status: 'not-running'; servers?: AgentSessionMcpServer[] }
   | { status: 'unsupported' }
   /** A saved toggle needs only a status refresh when the project becomes available. */
-  | { status: 'failed'; message: string | null; settingSaved?: true }
+  | { status: 'failed'; message: string | null; settingSaved?: true; saveNotice?: McpSaveNotice }
 
 /** A sign-in page the client may open: providers pass on URLs from server-controlled metadata. */
 export function agentSessionMcpWebUrl(url: unknown): string | null {

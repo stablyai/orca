@@ -123,7 +123,9 @@ function McpTrayBody(props: MobileNativeChatMcpPanelProps & { t: Translate }) {
             />
           }
         />
-        {props.failure?.settingSaved && servers.length > 0 ? <McpServerList {...props} /> : null}
+        {(props.failure?.settingSaved || props.failure?.saveNotice) && servers.length > 0 ? (
+          <McpServerList {...props} />
+        ) : null}
       </>
     )
   }
@@ -348,7 +350,7 @@ function McpServerRow({
               ? t('chat.mcp.stillFailing', 'Still failing after reconnecting.')
               : refusal.message === null
                 ? t('chat.mcp.actionFailed', "Couldn't do that. Try again.")
-                : hostCopyMessageText(refusal.message, t)}
+                : hostCopyMessageText(refusal.message, t, failure?.saveNotice)}
         </Text>
       ) : null}
       {signingIn?.finish === 'callback' ? (

@@ -1,6 +1,10 @@
 import { translate } from '@/i18n/i18n'
 import type { Translate } from '@/i18n/use-translate'
-import { HOST_COPY, hostCopyStatusRowCode } from '../../../../shared/host-copy/host-copy'
+import {
+  HOST_COPY,
+  hostCopyStatusRowCode,
+  type McpSaveNotice
+} from '../../../../shared/host-copy/host-copy'
 import type { SkillDiscoverySource } from '../../../../shared/skills/discovery/skills'
 import { hostCopyDataCode } from '../../../../shared/host-copy/host-copy-error'
 import { RuntimeRpcCallError } from '@/runtime/rpc/calls/runtime-rpc-result'
@@ -9,7 +13,20 @@ import { orcaAccountRefusalText } from '@/components/orca-profiles/orca-account-
 import { googleHostCopyText } from '@/components/bots/google/google-host-copy-text'
 
 /** A host's fixed sentence in the UI language; any other text is shown as the host sent it. */
-export function hostCopyMessageText(message: string, t: Translate = translate): string {
+export function hostCopyMessageText(
+  message: string,
+  t: Translate = translate,
+  notice?: McpSaveNotice
+): string {
+  if (notice) {
+    const params = { detail: notice.detail }
+    switch (notice.code) {
+      case 'mcpSettingSaved':
+        return t('hostCopy.mcpSettingSaved', HOST_COPY.mcpSettingSaved, params).trim()
+      case 'mcpSourceSettingSaved':
+        return t('hostCopy.mcpSourceSettingSaved', HOST_COPY.mcpSourceSettingSaved, params).trim()
+    }
+  }
   switch (message) {
     case HOST_COPY.transcriptUnavailable:
       return t('hostCopy.transcriptUnavailable', HOST_COPY.transcriptUnavailable)

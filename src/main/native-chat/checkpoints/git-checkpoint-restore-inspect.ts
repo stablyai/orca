@@ -1,7 +1,9 @@
-import { stat } from 'node:fs/promises'
+import { realpath, stat } from 'node:fs/promises'
 import path from 'node:path'
 import { toWindowsWslUncPath } from '../../../shared/file-access/wsl-paths'
 import { gitStreamStdout } from '../../git/command-runner/git-stream-stdout'
+import { statIfPresent } from './git-checkpoint-attributes-guard'
+import { resolveCheckpointCommit } from './git-checkpoint-repo-probe'
 import {
   buildCheckpointEnv,
   checkpointWslDistro,
@@ -161,6 +163,67 @@ export async function listManualSparseSkipWorktreeEntries(
   } catch {
     return []
   }
+}
+
+/** The staging index can be seeded from HEAD. An unindexed checkout can also be added as a gitlink. */
+async function workspaceGitlinks(target: CheckpointGitTarget) {
+  const [{ stdout }, paths] = await Promise.all([
+    runCheckpointGit(target, [
+      'ls-files',
+      '-t',
+      '--stage',
+      '--others',
+      '--exclude-standard',
+      '-z',
+      '--',
+      '.'
+    ]),
+    listCheckpointGitlinkPaths(target, 'HEAD')
+  ])
+  for (const entry of stdout.split('\0')) {
+    const embedded = entry.startsWith('? ') && entry.endsWith('/')
+    if (embedded || /^[HSM] 160000 /.test(entry)) {
+      const name = entry.slice(embedded ? 2 : entry.indexOf('\t') + 1)
+      paths.add(path.resolve(target.cwd, name))
+    }
+  }
+  return paths
+}
+
+/** Bind the live checkout tree before capture. Once saved, follow only each snapshot's own gitlinks. */
+export async function scopedSubmodules(
+  target: CheckpointGitTarget,
+  tree?: string
+): Promise<string[]> {
+  const paths = tree
+    ? await listCheckpointGitlinkPaths(target, tree)
+    : await workspaceGitlinks(target)
+  const children: string[] = []
+  for (const cwd of paths) {
+    if (
+      cwd.includes('\uFFFD') ||
+      cwd === target.cwd ||
+      !isPathWithinCheckpointRoot(target.cwd, cwd, false)
+    ) {
+      throw new Error(`Unsafe submodule checkout: ${cwd}`)
+    }
+    const marker = await statIfPresent(path.join(cwd, '.git'))
+    if (!marker) {
+      continue
+    }
+    if (!(marker.isDirectory() || marker.isFile()) || (await realpath(cwd)) !== cwd) {
+      throw new Error(`Unsafe submodule checkout: ${cwd}`)
+    }
+    const child = { ...target, cwd }
+    if (!tree && !(await resolveCheckpointCommit(child, 'HEAD'))) {
+      continue
+    }
+    children.push(cwd)
+    if (!tree) {
+      children.push(...(await scopedSubmodules(child)))
+    }
+  }
+  return children
 }
 
 export async function listCheckpointGitlinkPaths(

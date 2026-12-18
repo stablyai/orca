@@ -173,6 +173,9 @@ export class RawWorkspaceBackup {
         await this.capturePath(baseDir, current, wslDistro, undefined, undefined, true)
         return true
       }
+      if (this.verifyDirectory && (await statIfPresent(path.join(ancestor.hostPath, '.git')))) {
+        throw new Error(`Refused to rewind through a nested checkout: ${current}`)
+      }
     }
     return false
   }

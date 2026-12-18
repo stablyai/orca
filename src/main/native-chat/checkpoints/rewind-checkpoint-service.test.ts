@@ -182,7 +182,7 @@ describe('RewindCheckpointService', () => {
     expect(result).toEqual({ ok: false, reason: 'checkpoint-unavailable' })
   })
 
-  it('restores nested checkouts without .gitmodules after index-only changes and skips empty modules', async () => {
+  it('rewinds unindexed nested checkouts without touching submodules added later', async () => {
     const cwd = await realpath(await createRepo())
     if (!(await hasStableFolderIdentity(await stat(cwd, { bigint: true })))) {
       return
@@ -197,6 +197,7 @@ describe('RewindCheckpointService', () => {
     await git(cwd, ['commit', '-m', 'submodules'])
     await git(cwd, ['submodule', 'deinit', '-f', 'empty'])
     await git(cwd, [...modules, 'update', '--init', '--recursive', 'lib'])
+    await git(cwd, ['rm', '--cached', 'lib'])
     await rm(path.join(cwd, '.gitmodules'))
     const service = new RewindCheckpointService(createSqliteStorage().storage, silentLogger)
     const input = { sessionId: 'scoped', itemId: 'turn', isWorkspaceBusy: notBusy }
@@ -204,11 +205,17 @@ describe('RewindCheckpointService', () => {
     const lib = path.join(cwd, 'lib')
     const file = path.join(lib, 'nested', 'tracked.txt')
     await git(lib, ['rm', '--cached', 'nested'])
+    await git(cwd, ['restore', '--', '.gitmodules'])
+    await git(cwd, [...modules, 'add', child, 'later'])
+    const later = path.join(cwd, 'later', 'tracked.txt')
+    await writeFile(later, 'keep edits')
     await writeFile(file, 'after')
     expect(await service.restoreForRewind({ ...input, operationId: 'rewind' })).toEqual({
       ok: true
     })
     expect(await readFile(file, 'utf8')).toBe('v1\n')
+    expect(await readFile(later, 'utf8')).toBe('keep edits')
+    expect(await git(cwd, ['ls-files', 'lib'])).toBe('')
     expect(await git(lib, ['ls-files', 'nested'])).toBe('')
   })
 
