@@ -177,6 +177,7 @@ it('blocks host unified-session usage probes below agy 1.5.30 and allows 1.5.30+
       opts: {
         extraEnv?: Record<string, string>
         beforeUsage?: () => Promise<boolean | void>
+        onVersion?: () => Promise<void>
       } = {}
     ) => {
       const spawned: string[][] = []
@@ -194,6 +195,7 @@ it('blocks host unified-session usage probes below agy 1.5.30 and allows 1.5.30+
         runCommand: async (spec) => {
           spawned.push([...(spec.args ?? [])])
           if (spec.args?.[0] === '--version') {
+            await opts.onVersion?.()
             return { code: 0, signal: null, stdout: versionStdout, stderr: '', timedOut: false }
           }
           return {
@@ -240,6 +242,17 @@ it('blocks host unified-session usage probes below agy 1.5.30 and allows 1.5.30+
     expect(updated.spawned).toEqual([['--version'], [...ANTIGRAVITY_USAGE_SUBCOMMAND_ARGS]])
     expect(updated.limits.status).toBe('ok')
     expect(updated.limits.weekly?.usedPercent).toBe(20)
+
+    // Legacy -> unified switch during `--version` is caught on host even without `beforeUsage`.
+    await rm(unifiedFlag)
+    const racedWithoutCallback = await probeHost('1.5.29\n', {
+      onVersion: async () => {
+        await writeFile(unifiedFlag, '', { mode: 0o600 })
+      }
+    })
+    expect(racedWithoutCallback.spawned).toEqual([['--version']])
+    expect(racedWithoutCallback.limits.status).toBe('unavailable')
+    expect(racedWithoutCallback.limits.usageMetadata?.failureKind).toBe('usage-unavailable')
 
     // Deferred beforeUsage catches a legacy -> unified switch before spawning agy usage.
     await rm(unifiedFlag)

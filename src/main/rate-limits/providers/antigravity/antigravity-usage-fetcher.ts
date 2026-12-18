@@ -262,17 +262,15 @@ async function readAntigravityUsage(
     return versionGate.limits
   }
 
-  if (options.beforeUsage) {
-    const beforeBlocked = await checkAntigravityBeforeUsageGate({
-      beforeResult: await options.beforeUsage(target),
-      detectedVersion: versionGate.version,
-      hostSlotLocation,
-      signal: options.signal,
-      now
-    })
-    if (beforeBlocked) {
-      return beforeBlocked
-    }
+  const beforeBlocked = await checkAntigravityBeforeUsageGate({
+    beforeResult: options.beforeUsage ? await options.beforeUsage(target) : undefined,
+    detectedVersion: versionGate.version,
+    hostSlotLocation,
+    signal: options.signal,
+    now
+  })
+  if (beforeBlocked) {
+    return beforeBlocked
   }
   const result = await run(
     antigravityUsageArgsForVersion(versionGate.version),
