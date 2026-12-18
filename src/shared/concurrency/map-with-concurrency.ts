@@ -121,15 +121,15 @@ export function forEachFairlyWithConcurrency<T>(
   keyOf: (item: T) => string,
   fn: (item: T) => Promise<void>
 ): Promise<void> {
-  const groups = new Map<string, { queued: T[]; running: number }>()
+  const groups = new Map<string, { queued: { value: T }[]; running: number }>()
   for (const item of items) {
     const key = keyOf(item)
     const group = groups.get(key) ?? { queued: [], running: 0 }
-    group.queued.push(item)
+    group.queued.push({ value: item })
     groups.set(key, group)
   }
   const nextGroup = () => {
-    let best: { queued: T[]; running: number } | undefined
+    let best: { queued: { value: T }[]; running: number } | undefined
     for (const group of groups.values()) {
       if (group.queued.length > 0 && (!best || group.running < best.running)) {
         best = group
@@ -140,10 +140,13 @@ export function forEachFairlyWithConcurrency<T>(
   return Promise.all(
     Array.from({ length: concurrencyWorkerCount(limit, items.length) }, async () => {
       for (let group = nextGroup(); group; group = nextGroup()) {
-        const item = group.queued.shift() as T
+        const entry = group.queued.shift()
+        if (!entry) {
+          continue
+        }
         group.running += 1
         try {
-          await fn(item)
+          await fn(entry.value)
         } finally {
           group.running -= 1
         }
