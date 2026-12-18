@@ -1,4 +1,5 @@
 /** Journal durably before mutation so interrupted deploys can finish or recover. Release the fence only once the host is provably settled on one slot. */
+import { describeOrcadLaunchCheck, OrcadLaunchBlockedError } from './orcad-launch-blocked'
 import { orcadRemoteBaseDir } from '../install/orcad-remote-windows-node'
 import { randomUUID } from 'node:crypto'
 import type { OrcadDeployOptions, OrcadDeployResult } from '../install/orcad-remote-deploy'
@@ -251,7 +252,10 @@ export async function activateInstalledOrcad(
         ? [verdict.code, verdict.reason]
         : [
             orcadCandidateLaunchFailureCode(launchError),
-            `The candidate failed while starting: ${errorMessage(launchError)}`
+            // A guard refusal says which check refused; its connect-again advice is for launches.
+            launchError instanceof OrcadLaunchBlockedError
+              ? `The candidate did not start because ${describeOrcadLaunchCheck(launchError.reason)} (launch check ${launchError.reason}).`
+              : `The candidate failed while starting: ${errorMessage(launchError)}`
           ]
     const restored = await restoreAfterRejectedCandidate(options, lock, {
       launchedDir: orcadSlotDir(options, transaction.candidateVersion),
