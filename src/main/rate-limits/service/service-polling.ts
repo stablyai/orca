@@ -72,10 +72,8 @@ export abstract class RateLimitServicePolling extends RateLimitServiceFetchQueue
   }
 
   protected clearDeferredStartupRefresh(): void {
-    if (this.deferredStartupRefreshTimer) {
-      clearTimeout(this.deferredStartupRefreshTimer)
-      this.deferredStartupRefreshTimer = null
-    }
+    clearTimeout(this.deferredStartupRefreshTimer ?? undefined)
+    this.deferredStartupRefreshTimer = null
   }
 
   protected canBootstrapVisibleWindow(): boolean {
@@ -139,13 +137,10 @@ export abstract class RateLimitServicePolling extends RateLimitServiceFetchQueue
     }
     if (plan.kind === 'full') {
       const now = Date.now()
-      for (const { provider, limits } of this.getActiveProviderState()) {
-        if (
-          limits?.status === 'error' &&
-          !this.shouldSkipAutomatedFetch(provider, limits) &&
-          (provider === 'antigravity' ? !this.isAntigravityLaneBusy() : !this.isFetching)
-        ) {
-          this.lastActiveFailureRetryAtByProvider[provider] = now
+      for (const { provider: p, limits } of this.getActiveProviderState()) {
+        const ready = p === 'antigravity' ? !this.isAntigravityLaneBusy() : !this.isFetching
+        if (ready && limits?.status === 'error' && !this.shouldSkipAutomatedFetch(p, limits)) {
+          this.lastActiveFailureRetryAtByProvider[p] = now
         }
       }
       await this.fetchAll({ startedAt: now })
@@ -157,12 +152,15 @@ export abstract class RateLimitServicePolling extends RateLimitServiceFetchQueue
       void this.fetchAntigravityOnly().catch(() => {})
     }
     if (sharedProviders.length === 0 || this.isFetching) {
+      if (this.isFetching && sharedProviders.includes('kimi') && this.state.kimi === null) {
+        void this.fetchMissingKimiUsage().catch(() => {})
+      }
       return
     }
     const now = Date.now()
-    for (const provider of sharedProviders) {
+    sharedProviders.forEach((provider) => {
       this.lastActiveFailureRetryAtByProvider[provider] = now
-    }
+    })
     const singleFetchers: Partial<Record<ActiveRateLimitProvider, () => Promise<void>>> = {
       claude: () => this.fetchClaudeOnly(),
       codex: () => this.fetchCodexOnly(),
@@ -175,71 +173,75 @@ export abstract class RateLimitServicePolling extends RateLimitServiceFetchQueue
   }
 
   reconcileProviderUsage(options: { triggerRefresh?: boolean } = {}): boolean {
-    return this.reconcileProviderUsageInternal(options).reEnabled
+    return this.reconcileProviderUsageInternal({ ...options, queueKimiWhileFetching: false })
+      .reEnabled
   }
 
-  protected reconcileProviderUsageInternal(options: { triggerRefresh?: boolean } = {}): {
-    reEnabled: boolean
-    sharedReEnabled: boolean
-    antigravityReEnabled: boolean
-  } {
-    const {
-      nextState,
-      stateChanged,
-      reEnabled,
-      sharedReEnabled,
-      antigravityReEnabled,
-      configuredOnlyChanged
-    } = this.providerUsageGate.reconcileState(this.state, this.usageViewers > 0, (provider) => {
-      this.activeFailureStreakByProvider[provider] = 0
-      if (provider === 'antigravity') {
+  protected reconcileProviderUsageInternal(
+    options: { triggerRefresh?: boolean; queueKimiWhileFetching?: boolean } = {}
+  ): { reEnabled: boolean; sharedReEnabled: boolean; antigravityReEnabled: boolean } {
+    const res = this.providerUsageGate.reconcileState(this.state, this.usageViewers > 0, (p) => {
+      this.activeFailureStreakByProvider[p] = 0
+      if (p === 'kimi') {
+        this.clearQueuedKimiFetch()
+      } else if (p === 'antigravity') {
         this.antigravityFetchQueued = null
         this.antigravityFetchStartedAt = 0
         this.antigravityTargetUsageReads.abortAll()
-        if (this.isAntigravityFetching) {
-          this.antigravityInFlightAborted = true
-        }
+        this.antigravityInFlightAborted ||= this.isAntigravityFetching
       }
     })
-
-    if (stateChanged) {
-      this.updateState(nextState)
+    if (res.stateChanged) {
+      this.updateState(res.nextState)
     }
     this.syncPollTimer()
-    if (
-      options.triggerRefresh !== false &&
-      (reEnabled || configuredOnlyChanged) &&
-      this.shouldBackgroundPoll()
-    ) {
+    if (this.shouldBackgroundPoll()) {
       const now = Date.now()
-      if (antigravityReEnabled) {
+      const trigger = options.triggerRefresh !== false
+      if (trigger && res.antigravityReEnabled) {
         this.triggerAntigravityLaneRefresh(now)
       }
-      if (sharedReEnabled || configuredOnlyChanged) {
+      if (trigger && (res.sharedReEnabled || res.configuredOnlyChanged)) {
         if (this.isFetching) {
-          if (configuredOnlyChanged || this.getActiveWindowRefreshPlan(now).kind !== 'none') {
+          if (res.configuredOnlyChanged || this.getActiveWindowRefreshPlan(now).kind !== 'none') {
             this.fullFetchQueued ??= { force: false }
           }
-        } else if (configuredOnlyChanged) {
-          void this.fetchAll().catch(() => {})
         } else {
-          void this.refreshIfWatched()
+          void (res.configuredOnlyChanged ? this.fetchAll() : this.refreshIfWatched()).catch(
+            () => {}
+          )
         }
+      } else if (
+        !res.sharedReEnabled &&
+        !res.configuredOnlyChanged &&
+        res.kimiReEnabled &&
+        (trigger || (options.queueKimiWhileFetching !== false && this.isFetching)) &&
+        this.shouldRefreshProviderNow('kimi', now)
+      ) {
+        void this.fetchMissingKimiUsage().catch(() => {})
       }
     }
-    return { reEnabled, sharedReEnabled, antigravityReEnabled }
+    return res
+  }
+
+  protected override canRunQueuedKimiFetch(): boolean {
+    return this.shouldBackgroundPoll() && this.shouldRefreshProviderNow('kimi', Date.now())
   }
 
   protected shouldRefreshAntigravityNow(now: number): boolean {
-    const limits = this.state.antigravity
+    return this.shouldRefreshProviderNow('antigravity', now)
+  }
+
+  private shouldRefreshProviderNow(provider: 'antigravity' | 'kimi', now: number): boolean {
+    const limits = this.state[provider]
     return shouldRefreshAntigravityReading({
-      active: this.isProviderActiveForPolling('antigravity'),
+      active: this.isProviderActiveForPolling(provider),
       limits,
       now,
-      shouldSkipAutomatedFetch: this.shouldSkipAutomatedFetch('antigravity', limits),
-      checkedAt: limits ? this.providerCheckedAt('antigravity', limits) : null,
+      shouldSkipAutomatedFetch: this.shouldSkipAutomatedFetch(provider, limits),
+      checkedAt: limits ? this.providerCheckedAt(provider, limits) : null,
       isRetryAfterActive: this.isRetryAfterActive(limits),
-      failureRetryDue: this.failureRetryDue('antigravity', now)
+      failureRetryDue: this.failureRetryDue(provider, now)
     })
   }
 

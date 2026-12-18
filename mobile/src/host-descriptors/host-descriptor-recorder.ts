@@ -11,6 +11,6 @@ export function recordHostDescriptorFromStatus(hostId: string, status: HostStatu
     machine: status.hostMachine ?? null
   }
   recordHostDescriptor(hostId, descriptor)
-  recordHostInstallation(hostId, status.hostDescriptor?.installationId ?? null)
+  recordHostInstallation(hostId, status.hostDescriptor?.installationId ?? null, status.runtimeId)
   void updateHostDescriptor(hostId, descriptor)
 }

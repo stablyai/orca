@@ -86,6 +86,7 @@ type LayoutCommandPersistenceContext = {
   sessions: SessionHostPartitionOperations
   /** Retry failed profile writes later in layout-owner builds. */
   writeLater?: () => void
+  leadChatOf?: LayoutLiveContext['leadChatOf']
 }
 
 export class LayoutCommandPersistence {
@@ -94,9 +95,10 @@ export class LayoutCommandPersistence {
   constructor(
     runtime: LayoutCommandRuntime,
     sessions: SessionHostPartitionOperations,
-    writeLater?: () => void
+    writeLater?: () => void,
+    leadChatOf?: LayoutLiveContext['leadChatOf']
   ) {
-    this[layoutCommandPersistenceContext] = { runtime, sessions, writeLater }
+    this[layoutCommandPersistenceContext] = { runtime, sessions, writeLater, leadChatOf }
   }
 
   /** Apply to every holder, routed first (local fallback); report routed effects only through onEffects. */
@@ -122,7 +124,7 @@ export class LayoutCommandPersistence {
       resolved,
       (hostId) => context.sessions.getWorkspaceSession(hostId),
       applyLayout(resolved, command, topologyCommitContext(context), {
-        live: { ...run.live, visibility: run.visibility },
+        live: { leadChatOf: context.leadChatOf, ...run.live, visibility: run.visibility },
         stopBeforeWrite: run.stopBeforeWrite,
         noteEffects: (noted) => (effects = noted),
         onApplied: run.onApplied

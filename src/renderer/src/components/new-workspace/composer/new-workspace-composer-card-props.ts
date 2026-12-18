@@ -22,6 +22,7 @@ import type { SshConnectionStatus } from '../../../../../shared/remote-runtime/s
 import type { TaskSourceContext } from '../../../../../shared/work-items/task-source-context'
 import type { AddRepoDialogEntryRequest } from '@/components/sidebar/project-admission/dialog/add-repo-dialog-types'
 import type { TuiAgent } from '../../../../../shared/agent-launch/catalog/tui-agent'
+import type { GlobalSettings } from '../../../../../shared/settings/global-settings-types'
 import type { ExecutionHostId } from '../../../../../shared/execution-host/execution-host'
 
 import type { EphemeralVmRecipeOption } from '../run-target/run-target-options'
@@ -49,6 +50,9 @@ export type NewWorkspaceComposerCardProps = {
   quickAgent: TuiAgent | null
   agentSurfaceRows?: AgentComboboxSurfaceRows
   disabledTuiAgents?: readonly TuiAgent[]
+  /** The Default the picker marks, from the same preferences that preselect the agent. */
+  defaultTuiAgent: GlobalSettings['defaultTuiAgent'] | undefined
+  onSetDefaultAgent: (next: TuiAgent | 'blank') => void
   agentPickerDraft?: AgentPickerDraft
   agentSetupDisabled?: boolean
   onQuickAgentChange: (

@@ -56,11 +56,11 @@ export function TerminalInteractionSection({
   const rightClickPasteDescription = isMac
     ? t(
         'auto.components.settings.TerminalInteractionSection.567633ff50',
-        'Right-click pastes the clipboard into the terminal. Control-click to open the context menu.'
+        'Right-click pastes. Control-click opens the menu.'
       )
     : t(
         'auto.components.settings.TerminalPane.af0c3b6e39',
-        'Right-click pastes the clipboard into the terminal. Use Ctrl+right-click to open the context menu.'
+        'Right-click pastes. Ctrl+right-click opens the menu.'
       )
   const rightClickPasteSwitchDescription = isMac
     ? t(
@@ -84,7 +84,7 @@ export function TerminalInteractionSection({
         title={t('auto.components.settings.TerminalPane.scrollSpeed.f7b030e015', 'Scroll speed')}
         description={t(
           'auto.components.settings.TerminalPane.scrollSpeed.description',
-          'Tune normal terminal scrollback, fast modifier scrolling, and full-screen TUI wheel speed.'
+          'Adjust normal, fast and full-screen terminal scrolling.'
         )}
         keywords={searchKeywords(
           [
@@ -105,7 +105,7 @@ export function TerminalInteractionSection({
           t
         )}
       >
-        <div className="space-y-3 py-3">
+        <div className="@container space-y-3 py-3">
           <div className="flex flex-wrap items-start justify-between gap-3">
             <div className="space-y-0.5">
               <Label>
@@ -114,7 +114,7 @@ export function TerminalInteractionSection({
               <p className="max-w-xl text-xs text-muted-foreground">
                 {t(
                   'auto.components.settings.TerminalPane.scrollSpeed.helper',
-                  'Adjust how wheel input feels in scrollback and in mouse-aware terminal apps.'
+                  'Set wheel speed for scrollback and interactive apps.'
                 )}
               </p>
             </div>
@@ -134,7 +134,7 @@ export function TerminalInteractionSection({
               {t('auto.components.settings.TerminalPane.scrollSpeed.reset', 'Reset')}
             </Button>
           </div>
-          <div className="grid gap-3 md:grid-cols-3">
+          <div className="grid gap-3 @min-[540px]:grid-cols-3">
             <ScrollSpeedSlider
               label={t('auto.components.settings.TerminalPane.scrollSpeed.normal', 'Normal')}
               description={t(
@@ -200,7 +200,7 @@ export function TerminalInteractionSection({
           )}
           description={t(
             'components.settings.TerminalInteraction.scrollOnUserInputDescription',
-            'Typing or pasting while scrolled up jumps to the latest output. Turn off to keep your place.'
+            'Jump to the latest output when you type or paste.'
           )}
           checked={resolveTerminalScrollOnUserInput(settings.terminalScrollOnUserInput)}
           onChange={() =>
@@ -312,7 +312,7 @@ export function TerminalInteractionSection({
         title={t('auto.components.settings.TerminalPane.8f3e7bc91f', 'Copy on select')}
         description={t(
           'components.settings.TerminalInteraction.copyOnSelectDescription',
-          'Automatically copy text you select in a terminal or chat to the clipboard.'
+          'Copy selected text in terminals and chats automatically.'
         )}
         keywords={copyOnSelectEntry?.keywords}
       >
@@ -320,7 +320,7 @@ export function TerminalInteractionSection({
           label={t('auto.components.settings.TerminalPane.8f3e7bc91f', 'Copy on select')}
           description={t(
             'components.settings.TerminalInteraction.copyOnSelectDescription',
-            'Automatically copy text you select in a terminal or chat to the clipboard.'
+            'Copy selected text in terminals and chats automatically.'
           )}
           checked={settings.terminalClipboardOnSelect}
           onChange={() =>
@@ -332,18 +332,21 @@ export function TerminalInteractionSection({
       </SearchableSetting>
 
       <SearchableSetting
-        title={t('components.settings.TerminalInteraction.4ed43d5060', 'Trim gutter on copy')}
+        title={t('components.settings.TerminalInteraction.4ed43d5060', 'Trim indentation on copy')}
         description={t(
           'components.settings.TerminalInteraction.copyTrimsGutterDescription',
-          'Drop the left gutter agent output is painted behind, so copied text is not indented. Only the indent every selected line shares is removed.'
+          'Remove only the leading spaces shared by all selected lines.'
         )}
         keywords={trimGutterEntry?.keywords}
       >
         <SettingsSwitchRow
-          label={t('components.settings.TerminalInteraction.4ed43d5060', 'Trim gutter on copy')}
+          label={t(
+            'components.settings.TerminalInteraction.4ed43d5060',
+            'Trim indentation on copy'
+          )}
           description={t(
             'components.settings.TerminalInteraction.copyTrimsGutterDescription',
-            'Drop the left gutter agent output is painted behind, so copied text is not indented. Only the indent every selected line shares is removed.'
+            'Remove only the leading spaces shared by all selected lines.'
           )}
           checked={settings.terminalCopyTrimsGutter}
           onChange={() =>
@@ -358,22 +361,22 @@ export function TerminalInteractionSection({
         id={OSC52_CLIPBOARD_SETTING_ID}
         title={t(
           'auto.components.settings.TerminalPane.d54811df09',
-          'Allow TUI clipboard writes (OSC 52)'
+          'Allow clipboard writes (OSC 52)'
         )}
         description={t(
           'auto.components.settings.TerminalPane.69c64a479c',
-          'Let Zellij, tmux, Neovim, fzf, and Grok copy to the system clipboard over the PTY (including over SSH).'
+          'Let terminal apps write to your system clipboard, including over SSH.'
         )}
         keywords={osc52Entry?.keywords}
       >
         <SettingsSwitchRow
           label={t(
             'auto.components.settings.TerminalPane.d54811df09',
-            'Allow TUI clipboard writes (OSC 52)'
+            'Allow clipboard writes (OSC 52)'
           )}
           description={t(
             'auto.components.settings.TerminalPane.6e6480a7df',
-            'Let programs in the terminal (Zellij, tmux, Neovim, fzf, Grok, SSH) copy to your system clipboard.'
+            'Let terminal apps write to your system clipboard, including over SSH.'
           )}
           checked={settings.terminalAllowOsc52Clipboard}
           onChange={() =>

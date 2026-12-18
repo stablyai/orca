@@ -80,8 +80,7 @@ export abstract class UpdaterBuildSelection extends UpdaterMenuChecks {
       updater.disableDifferentialDownload = true
       updater.setFeedURL(getGenericUpdateFeedOptions(feed.url))
       const attemptId = this.beginUpdateCheckAttempt()
-      this.markUpdateCheckLaunched(attemptId)
-      await updater.checkForUpdates()
+      await this.launchUpdateCheck(attemptId)
       this.handleSettledUpdateCheckPromise(attemptId)
     } catch (error) {
       this.userInitiatedCheck = false
@@ -187,8 +186,7 @@ export abstract class UpdaterBuildSelection extends UpdaterMenuChecks {
         })
       )
       this.availableReleaseUrl = target.feedUrl
-      this.markUpdateCheckLaunched(attemptId)
-      await updater.checkForUpdates()
+      await this.launchUpdateCheck(attemptId)
       this.handleSettledUpdateCheckPromise(attemptId)
     } catch (error) {
       this.userInitiatedCheck = false

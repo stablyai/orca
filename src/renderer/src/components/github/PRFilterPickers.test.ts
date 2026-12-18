@@ -1,5 +1,10 @@
 import { describe, expect, it } from 'vitest'
-import { filterPullRequestPickerOptions, type PickerOption } from './PRFilterPickers'
+import {
+  customPickerValue,
+  filterPullRequestPickerOptions,
+  getPullRequestPickerQueryState,
+  type PickerOption
+} from './PRFilterPickers'
 
 describe('filterPullRequestPickerOptions', () => {
   it('finds a display name stored decomposed (NFD) when it is typed composed', () => {
@@ -34,5 +39,31 @@ describe('filterPullRequestPickerOptions', () => {
       'octocat'
     ])
     expect(filterPullRequestPickerOptions(options, 'nobody')).toEqual([])
+  })
+
+  it('finds a login typed with a leading @ only in login pickers', () => {
+    const options: PickerOption[] = [
+      { key: 'octocat', primary: 'octocat' },
+      { key: '@me', primary: '@me' }
+    ]
+    expect(
+      filterPullRequestPickerOptions(options, '@octocat', true).map((option) => option.key)
+    ).toEqual(['octocat'])
+    expect(filterPullRequestPickerOptions(options, '@octocat')).toEqual([])
+  })
+
+  it('keeps @me as the signed-in-user alias in login pickers', () => {
+    const options: PickerOption[] = [
+      { key: '@me', primary: '@me' },
+      { key: 'me', primary: 'me' },
+      { key: 'octocat', primary: 'octocat' }
+    ]
+    for (const query of ['@me', ' @ME ']) {
+      const filtered = filterPullRequestPickerOptions(options, query, true)
+      expect(filtered.map((option) => option.key)).toEqual(['@me'])
+      expect(
+        customPickerValue(filtered, getPullRequestPickerQueryState(query, true), true)
+      ).toBeNull()
+    }
   })
 })

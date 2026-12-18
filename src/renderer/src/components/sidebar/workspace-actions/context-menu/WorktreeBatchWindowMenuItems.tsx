@@ -4,7 +4,7 @@ import { toast } from 'sonner'
 import { DropdownMenuItem, DropdownMenuSeparator } from '@/components/ui/dropdown-menu'
 import { useTranslate } from '@/i18n/use-translate'
 import { useBots } from '@/lib/bot-catalog'
-import { useAppStore } from '@/store/index'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import {
   claimWindowItems,
   currentWindowKey,
@@ -32,7 +32,7 @@ export function WorktreeBatchWindowMenuItems({
     typeof window !== 'undefined' &&
     Boolean(window.api?.ownership) &&
     typeof window.api?.runtime?.call === 'function'
-  const repos = useAppStore((s) => s.repos)
+  const repos = useAppStoreKey('repos')
   const repoMap = useMemo(() => new Map(repos.map((repo) => [repo.id, repo])), [repos])
   const defaultHostId = LOCAL_EXECUTION_HOST_ID
   const snapshot = useWindowOwnershipSnapshot()

@@ -1,4 +1,5 @@
 import { isRecord } from '../agent-status/child-work/agent-status-child-work-value-guards'
+import { beginPatchFirstPath } from '../native-chat/tools/native-chat-begin-patch'
 import type { ToolSnapshot } from './listener-event'
 
 // Why a Map: tool names are untrusted, so 'toString' or '__proto__' must not resolve to Object.prototype members.
@@ -10,7 +11,7 @@ const TOOL_INPUT_KEYS_BY_TOOL: ReadonlyMap<string, readonly string[]> = new Map(
     Edit: ['file_path', 'filePath', 'path'],
     Execute: ['command'],
     MultiEdit: ['file_path', 'filePath', 'path'],
-    NotebookEdit: ['file_path', 'filePath', 'path'],
+    NotebookEdit: ['notebook_path', 'file_path', 'filePath', 'path'],
     Bash: ['command'],
     Glob: ['pattern'],
     Grep: ['pattern'],
@@ -63,6 +64,10 @@ const TOOL_INPUT_KEYS_BY_TOOL: ReadonlyMap<string, readonly string[]> = new Map(
     browser_type: ['text', 'target', 'selector'],
     session_search: ['query'],
     skill_manage: ['action', 'name', 'file_path'],
+    // Claude Code's Skill and Qwen Code's skill send `skill`; Gemini's activate_skill sends `name`.
+    Skill: ['skill'],
+    skill: ['skill'],
+    activate_skill: ['name'],
     delegate_task: ['task', 'prompt', 'description'],
     view_file: ['AbsolutePath', 'path', 'file_path'],
     replace_file_content: ['TargetFile', 'path', 'file_path'],
@@ -150,7 +155,10 @@ export function deriveToolInputPreview(
       return questions
     }
   }
-  return undefined
+  // Codex apply_patch hooks send the whole patch envelope as `command`.
+  return toolName === 'apply_patch' && typeof record.command === 'string'
+    ? (beginPatchFirstPath(record.command) ?? undefined)
+    : undefined
 }
 
 export function deriveFallbackToolInputPreview(toolInput: unknown): string | undefined {

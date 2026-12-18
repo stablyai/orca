@@ -120,6 +120,11 @@ export function createBotOwnerMatcher<T extends BotOwnerMatchTarget>(
   }
 }
 
+/** True when a stamped workspace was explicitly placed top-level under its project rather than its bot. */
+export function isTopLevelBotWorkspace(row: Pick<Worktree, 'botOwner'>): boolean {
+  return row.botOwner?.placement === 'top-level'
+}
+
 export type BotWorkerStampedInput = {
   rows: readonly Worktree[]
   owner: BotOwnerMatchTarget
@@ -138,13 +143,16 @@ export function getBotWorkerWorktrees(
   }
   const matchOwner = createBotOwnerMatcher([stamped.owner])
   const belongsToBot = (row: Worktree): boolean =>
-    !row.isArchived && (!row.botOwner || Boolean(matchOwner(row)))
+    !row.isArchived && !isTopLevelBotWorkspace(row) && (!row.botOwner || Boolean(matchOwner(row)))
   const childrenOf = (parent: Pick<Worktree, 'id' | 'hostId'>): Worktree[] =>
     (childrenByParentIdentity.get(getWorktreeHostIdentity(parent)) ?? []).filter(belongsToBot)
   const homeChildren = (childrenByParentIdentity.get(homeIdentity) ?? []).filter(belongsToBot)
   const stampedRows = stamped.rows.filter(
     (row) =>
-      !row.isArchived && getWorktreeHostIdentity(row) !== homeIdentity && Boolean(matchOwner(row))
+      !row.isArchived &&
+      !isTopLevelBotWorkspace(row) &&
+      getWorktreeHostIdentity(row) !== homeIdentity &&
+      Boolean(matchOwner(row))
   )
   if (stampedRows.length === 0) {
     return buildWorktreeLineageTree(homeChildren, childrenOf)
@@ -191,8 +199,8 @@ export function getBotWorkerWorktrees(
   return buildWorktreeLineageTree(roots, childrenOf)
 }
 
-/** Host identities of the worktrees the Bots section lists: stamped owners first, then the legacy chain walk. */
-export function getBotListedWorktreeIdentities(
+/** Host identities hidden from Projects while Hide bot workspaces is on: bot-listed rows plus top-level creates. */
+export function getBotHiddenWorktreeIdentities(
   homes: readonly BotHomeWorkspace[],
   childrenByParentIdentity: ReadonlyMap<string, readonly Worktree[]>,
   stamped?: { rows: readonly Worktree[]; owners: readonly BotOwnerMatchTarget[] }

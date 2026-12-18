@@ -31,6 +31,8 @@ import { typedOnAnotherDevice } from '../bots/bot-typed-in-orca'
 export type EndedChatTurn = {
   opener?: AgentJournalRenderItem | null
   originOpener?: AgentJournalRenderItem | null
+  /** The background-task origin turn accepted a steer or paired-device send: never reuse its delivery id. */
+  originAttributionSuppressed?: boolean
   lastAssistantMessage?: string
   /** Why the turn failed, as the chat's typed failure says, when it did. */
   failure?: AgentSessionFailureFact
@@ -94,10 +96,30 @@ export async function endedTurn(
   const items = journal.items.filter((item) => item.sequence <= cursor.sequence)
   const opener = await readEndedChatTurnOpener(() => chat.journalReads(sessionId), items, turnId)
   const originId = readAgentJournalTurn(endedChatTurnRow(items, turnId)?.body)?.originTurnItemId
-  const originOpener = originId
-    ? ((await readEndedChatTurnOpener(() => chat.journalReads(sessionId), items, originId)) ??
-      (await turnOpenerOf(chat, sessionId, originId)))
+  const originInWindow = originId
+    ? await readEndedChatTurnOpener(() => chat.journalReads(sessionId), items, originId)
     : undefined
+  const originRead =
+    originId && !originInWindow
+      ? await chat
+          .journalReads(sessionId)
+          .then((reads) => reads.turnAttribution(originId, Number.MAX_SAFE_INTEGER))
+          .catch(() => null)
+      : null
+  const originOpener = originId ? (originInWindow ?? originRead?.opener) : undefined
+  const originRow = originId && originInWindow ? endedChatTurnRow(items, originId) : undefined
+  const originMessages = originRow
+    ? journalTurnAnsweredMessages(
+        { items, submissions: journal.submissions },
+        originInWindow,
+        originRow.itemId
+      )
+    : originRead?.messages
+  const originAttributionSuppressed = Boolean(
+    originOpener &&
+    originMessages &&
+    (originMessages.length > 1 || originMessages.some(typedOnAnotherDevice))
+  )
   const lastAssistantMessage = latestStructuredAgentSessionAssistantMessage(items)
   const failure = latestStructuredAgentSessionFailure(items, journal.submissions)
   return {
@@ -106,6 +128,7 @@ export async function endedTurn(
     latestOpener: latestTurnOpener(items),
     ...(opener === undefined ? {} : { opener }),
     ...(originOpener === undefined ? {} : { originOpener }),
+    ...(originAttributionSuppressed ? { originAttributionSuppressed: true } : {}),
     ...outboxTurn(items, journal, opener, turnId)
   }
 }

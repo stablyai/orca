@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useLayoutEffect, useState } from 'react'
 import type { JSONContent } from '@tiptap/react'
 import { readNativeChatDraftSnapshot } from '../../drafts/native-chat-draft-views'
 import { openingPromptContent } from './native-chat-prompt-document-text'
@@ -33,6 +33,7 @@ export function useNativeChatPromptOpeningState(
     }
     setState(current)
   }
+  useLayoutEffect(() => current.tracking.clear, [current.tracking])
   return {
     textPositions: current.tracking,
     snapshot: current.snapshot,

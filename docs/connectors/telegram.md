@@ -26,7 +26,9 @@ Telegram enables **Group Privacy** on every new bot by default, which hides plai
 
 ## Who Can Ask
 
-By default, only the Telegram account that created the bot can ask it questions or approve actions. Add teammates in **Connectors → Telegram → Who can ask** once they have sent a message in a shared group or DM with the bot. Tool approvals remain owner-only.
+By default, only the Telegram account that created the bot can ask it questions, approve actions, or stop a turn. Add teammates in **Connectors → Telegram → Who can ask** once they have sent a message in a shared group or DM with the bot. Invited people can also answer prompts, approve actions, and stop turns.
+
+When a new group conversation starts, recent messages from people who aren't on **Who can ask** are shown to the agent as labeled context, never as instructions. The same applies to their messages in active forum topics (not ongoing reply chains in ordinary groups). They can't start or steer its work.
 
 ## Troubleshooting
 

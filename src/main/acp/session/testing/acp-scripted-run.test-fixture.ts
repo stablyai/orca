@@ -9,6 +9,7 @@ import type { AcpLaunchSpec } from '../../launch/acp-launch-contract'
 import { FakeAcpChild } from '../../process/testing/acp-scripted-connection.test-fixture'
 import { acquireAcpStructuredSession } from '../acp-structured-acquire'
 import { AcpStructuredChildren } from '../children/acp-structured-child-lifecycle'
+import type { StructuredAgentSessionLifecycleEvent } from '../../../native-chat/agent-session-wire/providers/structured-agent-session-adapter'
 
 const ConfigOption = lazyZodSchema(() => z.object({ configId: z.string(), value: z.string() }))
 const folders: string[] = []
@@ -30,6 +31,7 @@ export async function acquireScriptedAcpRun(input: {
   folders.push(dataDirectory, botFolder)
   const settled: unknown[] = []
   const steps: unknown[] = []
+  const lifecycleEvents: StructuredAgentSessionLifecycleEvent[] = []
   const deps = {
     spec,
     resolveLaunch: async () => ({
@@ -46,7 +48,8 @@ export async function acquireScriptedAcpRun(input: {
     }),
     dataDirectory,
     connect: (spawn: never, options: never) => (child = new FakeAcpChild(spawn, options)),
-    readProcessStartTime: async () => 1
+    readProcessStartTime: async () => 1,
+    onEvent: (event: StructuredAgentSessionLifecycleEvent) => lifecycleEvents.push(event)
   }
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the scripted run reads only these deps
   const children = new AcpStructuredChildren(deps as never)
@@ -59,6 +62,7 @@ export async function acquireScriptedAcpRun(input: {
       spawnToken: 'token',
       ...(input.permissionMode ? { permissionMode: input.permissionMode } : {}),
       events: {
+        publish: () => {},
         tryAppendTransition: (transition: { steps: unknown[] }) => {
           steps.push(...transition.steps)
           return { accepted: true }
@@ -99,5 +103,15 @@ export async function acquireScriptedAcpRun(input: {
     })
   })
   await session.open(new AbortController().signal)
-  return { session, child: child!, agent, botFolder, runFolder, settled, configured, steps }
+  return {
+    session,
+    child: child!,
+    agent,
+    botFolder,
+    runFolder,
+    settled,
+    configured,
+    steps,
+    lifecycleEvents
+  }
 }

@@ -235,4 +235,190 @@ describe('cold-open current-requests retention', () => {
         qualifyRequestMarker({ ...openingBatch(makeMarker()), sessionId: 'other' }, SID)
     ).toBe(false)
   })
+
+  it('does not poison current-requests loading when a stale batch carries a marker before an admitted batch does', async () => {
+    const question: AgentJournalRenderItem = {
+      itemId: 'question-1',
+      sequence: 6,
+      revision: 1,
+      observedAt: 1000,
+      body: {
+        kind: 'question',
+        question: 'How would you like to proceed?',
+        options: [
+          { id: 'o1', label: 'Option A' },
+          { id: 'o2', label: 'Option B' }
+        ],
+        resolution: { state: 'pending', selectedOptionId: null, resolvedBy: null, resolvedAt: null }
+      }
+    }
+    const openingMarker = makeMarker({ revision: 1, version: 'ver-1' })
+    const marker = makeMarker({ revision: 2, version: 'ver-2' })
+    let emitStream!: (event: AgentSessionSubscribeEvent) => void
+    let state: StructuredAgentSessionState = reduceStructuredAgentSession(
+      EMPTY_STRUCTURED_AGENT_SESSION,
+      {
+        type: 'history-page',
+        page: makePage([], {
+          window: {
+            oldest: { epoch: EPOCH, sequence: 5 },
+            newest: { epoch: EPOCH, sequence: 5 },
+            nextCursor: { epoch: EPOCH, sequence: 5 }
+          }
+        })
+      }
+    )
+    const apply = (action: Parameters<typeof reduceStructuredAgentSession>[1]) => {
+      state = reduceStructuredAgentSession(state, action, 1000)
+    }
+
+    const live = startStructuredAgentSessionLiveRead({
+      sessionId: SID,
+      applyRequests: apply,
+      applyEvent: (event, options) => apply({ type: 'event', event, ...options }),
+      applyError: (message, refusal) => apply({ type: 'error', message, refusal }),
+      getCursor: () => state.cursor,
+      onContactLost: () => {},
+      onHistoryReadInvalidated: () => {},
+      subscribe: async (_params, onEvent) => {
+        emitStream = onEvent
+        return { unsubscribe: () => {} }
+      },
+      readCurrentRequests: async (request) =>
+        request.version === openingMarker.version
+          ? { marker: openingMarker, json: '[]', nextCursor: null }
+          : { marker, json: JSON.stringify([question]), nextCursor: null },
+      subscribeRetryNow: () => () => {}
+    })
+
+    await Promise.resolve()
+    await Promise.resolve()
+    // Opening batch at current cursor (admitted, empty currentRequests).
+    emitStream({
+      type: 'batch',
+      sessionId: SID,
+      fence: FENCE,
+      batch: {
+        cursor: { epoch: EPOCH, sequence: 5 },
+        items: [],
+        removedItemIds: [],
+        submissions: []
+      },
+      currentRequests: openingMarker
+    })
+    // Stale/out-of-order batch (seq 4 < 5) rejected by reducer must not advance requestReader to ver-2.
+    emitStream({
+      type: 'batch',
+      sessionId: SID,
+      fence: FENCE,
+      batch: {
+        cursor: { epoch: EPOCH, sequence: 4 },
+        items: [],
+        removedItemIds: [],
+        submissions: []
+      },
+      currentRequests: marker
+    })
+    await Promise.resolve()
+    await Promise.resolve()
+
+    // Admitted batch at seq 6 carrying ver-2 must load and display the question card.
+    emitStream({
+      type: 'batch',
+      sessionId: SID,
+      fence: FENCE,
+      batch: {
+        cursor: { epoch: EPOCH, sequence: 6 },
+        items: [question],
+        removedItemIds: [],
+        submissions: []
+      },
+      currentRequests: marker
+    })
+    await Promise.resolve()
+    await Promise.resolve()
+    await Promise.resolve()
+
+    expect(state.status).toBe('ready')
+    expect(shownIds(state)).toEqual(['question-1'])
+    live.dispose()
+  })
+
+  it('observes a batch current-requests marker arriving after a cold-open snapshot before getCursor catches up', async () => {
+    const question: AgentJournalRenderItem = {
+      itemId: 'question-mobile-1',
+      sequence: 6,
+      revision: 1,
+      observedAt: 1000,
+      body: {
+        kind: 'question',
+        question: 'How would you like to proceed?',
+        options: [
+          { id: 'o1', label: 'Option A' },
+          { id: 'o2', label: 'Option B' }
+        ],
+        resolution: { state: 'pending', selectedOptionId: null, resolvedBy: null, resolvedAt: null }
+      }
+    }
+    const marker = makeMarker({ revision: 2, version: 'ver-2' })
+    let emitStream!: (event: AgentSessionSubscribeEvent) => void
+    let state = EMPTY_STRUCTURED_AGENT_SESSION
+    const apply = (action: Parameters<typeof reduceStructuredAgentSession>[1]) => {
+      state = reduceStructuredAgentSession(state, action, 1000)
+    }
+
+    const live = startStructuredAgentSessionLiveRead({
+      sessionId: SID,
+      applyRequests: apply,
+      applyEvent: (event, options) => apply({ type: 'event', event, ...options }),
+      applyError: (message, refusal) => apply({ type: 'error', message, refusal }),
+      // Simulate mobile's layout-effect ref lagging behind a cold-open snapshot commit.
+      getCursor: () => null,
+      onContactLost: () => {},
+      onHistoryReadInvalidated: () => {},
+      subscribe: async (_params, onEvent) => {
+        emitStream = onEvent
+        return { unsubscribe: () => {} }
+      },
+      readCurrentRequests: async () => ({
+        marker,
+        json: JSON.stringify([question]),
+        nextCursor: null
+      }),
+      subscribeRetryNow: () => () => {}
+    })
+
+    await Promise.resolve()
+    await Promise.resolve()
+    emitStream({
+      type: 'snapshot',
+      sessionId: SID,
+      fence: FENCE,
+      page: makePage([], {
+        window: {
+          oldest: { epoch: EPOCH, sequence: 5 },
+          newest: { epoch: EPOCH, sequence: 5 },
+          nextCursor: { epoch: EPOCH, sequence: 5 }
+        }
+      })
+    })
+    emitStream({
+      type: 'batch',
+      sessionId: SID,
+      fence: FENCE,
+      batch: {
+        cursor: { epoch: EPOCH, sequence: 6 },
+        items: [question],
+        removedItemIds: [],
+        submissions: []
+      },
+      currentRequests: marker
+    })
+    await Promise.resolve()
+    await Promise.resolve()
+    await Promise.resolve()
+
+    expect(shownIds(state)).toEqual(['question-mobile-1'])
+    live.dispose()
+  })
 })

@@ -1,3 +1,4 @@
+import type { PtyCellSize } from '../../../shared/terminal/pty/pty-cell-size'
 import type { PtyMainBufferSnapshot } from '../../../shared/terminal/replay/pty-main-buffer-snapshot'
 import type { TerminalColdRestore } from '../../../shared/terminal/runtime/runtime-terminal-create-contract'
 import type { RuntimeTerminalAttention } from '../../../shared/terminal/runtime/runtime-terminal-contracts'
@@ -38,6 +39,7 @@ import type { TerminalViewAttributes } from '../../../shared/terminal/protocol/q
 import type { TuiAgent } from '../../../shared/agent-launch/catalog/tui-agent'
 import type { TerminalPanePlacement } from '../../../shared/workspace-layout/terminal-topology/terminal-pane-placement'
 import type { AgentPaneLaunchRequest } from '../../../shared/agent-launch/contracts/agent-pane-launch-request'
+import type { SessionOptionValue } from '../../../shared/native-chat/input/native-chat-session-options'
 import type { PtyManagementApi } from './pty-management-api'
 import type { PtyPaneAttachApi } from './pty-pane-attach-api'
 import type { PtyStreamEventsApi } from './pty-stream-events-api'
@@ -53,6 +55,7 @@ export type PtyApi = PtyPaneAttachApi &
     spawn: (opts: {
       cols: number
       rows: number
+      cell?: PtyCellSize
       cwd?: string
       env?: Record<string, string>
       envToDelete?: string[]
@@ -88,6 +91,8 @@ export type PtyApi = PtyPaneAttachApi &
       // A restore no user act asked for; main holds it for a stopped WSL distro. Older mains ignore it.
       wslPassiveRestore?: true
       agentLaunch?: AgentPaneLaunchRequest
+      // The options `command` applies; older mains ignore it.
+      launchSessionOptions?: Record<string, SessionOptionValue>
       // Main emits agent_started only after a successful spawn.
       telemetry?: { agent_kind: AgentKind; launch_source: LaunchSource; request_kind: RequestKind }
     }) => Promise<
@@ -95,6 +100,7 @@ export type PtyApi = PtyPaneAttachApi &
         id: string
         /** Which lifetime of `id` this reply named; absent when the execution host predates the field. */
         incarnationId?: string
+        appliedCell?: PtyCellSize
         snapshot?: string
         snapshotCols?: number
         snapshotRows?: number
@@ -132,7 +138,7 @@ export type PtyApi = PtyPaneAttachApi &
       enter: boolean
     ) => Promise<{ allowed: true; text: string; enter: boolean } | { allowed: false }>
     onWriteUnavailable?: (callback: (payload: { id: string }) => void) => () => void
-    resize: (id: string, cols: number, rows: number) => void
+    resize: (id: string, cols: number, rows: number, cell?: PtyCellSize) => void
     claimViewport: (id: string, cols: number, rows: number) => void
     /** Who besides this window is viewing or typing into these PTYs; empty for unknown ids. */
     getTerminalAttention: (ids: string[]) => Promise<Record<string, RuntimeTerminalAttention>>
@@ -163,6 +169,8 @@ export type PtyApi = PtyPaneAttachApi &
     reportRendererDeliveryState: (
       report: PtyRendererDeliveryStateReport
     ) => Promise<PtyRendererDeliveryHealthReply>
+    onDeliveryReset?: (listener: () => void) => () => void
+    onReconnected?: (listener: () => void) => () => void
     /** Distinguishes a detached pty:data listener from a dead push channel. */
     getPtyDataListenerCount: () => number
     /** Releases sends main held until this page registered its pty:data dispatcher. */

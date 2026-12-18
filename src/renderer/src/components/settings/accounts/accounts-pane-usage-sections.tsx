@@ -67,6 +67,7 @@ export function renderAccountsUsageSections(options: {
       >
         <MiniMaxAccountsSection
           host={usageCredentialHost}
+          hostNamed={usageCredentialHostNamed}
           usageSettings={usageHostSettings}
           miniMaxRateLimits={isRemoteAccountScope ? null : miniMaxRateLimits}
           recordFeatureInteraction={recordFeatureInteraction}
@@ -119,7 +120,11 @@ export function renderAccountsUsageSections(options: {
         key={`zcode:${accountOwnerKey}`}
         entries={getAccountsZcodePlanSearchEntries()}
       >
-        <ZcodePlanAccountsSection host={usageCredentialHost} usageSettings={usageHostSettings} />
+        <ZcodePlanAccountsSection
+          host={usageCredentialHost}
+          hostNamed={usageCredentialHostNamed}
+          usageSettings={usageHostSettings}
+        />
       </SettingsSearchScope>
     ) : null,
     matchesSettingsSearch(searchQuery, [

@@ -4,6 +4,7 @@ import type { Repo } from '../../../shared/repository/repo-types'
 import type { ArchiveHookOverride } from '../../../shared/worktree/removal/archive-hook-removal-gate'
 import { removeFolderSetupRunnerFiles } from '../../workspace-hooks/folder-setup-runner-files'
 import { getEffectiveHooksAsync, runHook } from '../../workspace-hooks/hooks'
+import type { ArchiveProjectStore } from '../../workspace-hooks/archive-project-env'
 import type { HookRuntimeTarget } from '../../workspace-hooks/hook-runtime-target'
 import { gateWorktreeRemovalOnArchiveHook } from './worktree-archive-hook-gate'
 import { blockedWslDistroForPath } from '../../wsl/filesystem/wsl-unc-access-gate'
@@ -14,6 +15,7 @@ import { wslBridgeOfflineDistroOfPath } from '../../wsl/host-lifecycle/wsl-bridg
  * Only the host holding the folder runs it; others own no files there.
  */
 export async function gateFolderWorkspaceRemovalOnArchiveHook(args: {
+  store?: ArchiveProjectStore
   repo: WorkspaceHookOwner
   worktreeId: string
   displayName: string
@@ -42,7 +44,8 @@ export async function gateFolderWorkspaceRemovalOnArchiveHook(args: {
       displayName: args.displayName,
       ...(args.workspacePath !== undefined ? { workspacePath: args.workspacePath } : {})
     },
-    hooks
+    hooks,
+    projectStore: args.store
   })
   return gateWorktreeRemovalOnArchiveHook({
     worktreePath: hookCwd,

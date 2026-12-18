@@ -1,6 +1,9 @@
 // Agents of the servers a desktop relays to on Home, listed under that desktop and labelled with the server.
 // Its own WSL hosts also add their workspace counts to its card.
 import type { MobileRelayHost } from '../../../src/shared/remote-runtime/relay/mobile-relay-hosts-contract'
+import { liveHostAgents } from '../agents/agent-list-rows'
+import type { DirectPairing } from '../host-descriptors/direct-pairing-installations'
+import type { ConnectionState } from '../transport/connection/connection-state'
 import {
   homeAgentEntries,
   type HomeAgentEntry,
@@ -69,7 +72,10 @@ export function pickHomeWslHosts(
   return picks
 }
 
-function sameProcess(picked: MobileRelayHost | undefined, host: MobileRelayHost): boolean {
+function sameProcess(
+  picked: Pick<MobileRelayHost, 'runtimeId'> | undefined,
+  host: MobileRelayHost
+): boolean {
   return (
     picked?.runtimeId === undefined ||
     host.runtimeId === undefined ||
@@ -104,18 +110,51 @@ type Added = {
   tooLargeHosts?: { hostId: string; label: string }[]
 }
 
+/** The phone's direct pairings by host, and each host's connection state. */
+export type HomeDirectPairings = {
+  pairings: ReadonlyMap<string, DirectPairing>
+  hostStates: Readonly<Record<string, ConnectionState>>
+}
+
+/**
+ * Pairings whose agents Home lists live under the phone's own connection.
+ * Their relayed copies stay out, so an agent lists once; while that connection redials, the relayed copy shows.
+ */
+function directlyListedPairings(
+  worktreeInfo: Readonly<Record<string, HostWorktreeInfo>>,
+  direct: HomeDirectPairings | undefined
+): ReadonlyMap<string, DirectPairing[]> {
+  const listed = new Map<string, DirectPairing[]>()
+  if (!direct) {
+    return listed
+  }
+  for (const [hostId, pairing] of direct.pairings) {
+    if (liveHostAgents(worktreeInfo[hostId], direct.hostStates[hostId]) !== undefined) {
+      listed.set(pairing.installationId, [...(listed.get(pairing.installationId) ?? []), pairing])
+    }
+  }
+  return listed
+}
+
 /** Each desktop's live agents with its relayed hosts' added, and its WSL hosts' counts; unchanged when none. */
 export function withWslHostAgents(
   worktreeInfo: Readonly<Record<string, HostWorktreeInfo>>,
   picks: readonly HomeWslHostPick[],
-  rows: readonly (HomeWslHostRows | undefined)[]
+  rows: readonly (HomeWslHostRows | undefined)[],
+  direct?: HomeDirectPairings
 ): Readonly<Record<string, HostWorktreeInfo>> {
   const added = new Map<string, Added>()
+  const directlyListed = directlyListedPairings(worktreeInfo, direct)
   for (const [at, { desktopHostId, host }] of picks.entries()) {
     const info = worktreeInfo[desktopHostId]
     const hostRows = rows[at]
     // Only beside the desktop's own live list: an offline desktop shows what it last counted.
     if (!info?.agents || !hostRows?.length) {
+      continue
+    }
+    const listedDirectly =
+      host.installationId !== undefined ? directlyListed.get(host.installationId) : undefined
+    if (listedDirectly?.some((pairing) => sameProcess(pairing, host))) {
       continue
     }
     const sum = added.get(desktopHostId) ?? {

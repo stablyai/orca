@@ -177,11 +177,16 @@ describe('layout command refusals', () => {
       isBindingLive: () => false,
       isStartConsumed: (key: string) => key === paneKey
     }
-    // A view's miss never runs a settled start's startup from tab facts again.
+    // A view's miss never runs a settled start's startup from tab facts again, and hears it exited.
     expect(applyLayoutCommand(exited, start, consumed)).toMatchObject({
       ok: true,
+      result: { exited: true },
       effects: { startPaneKeys: [] }
     })
+    // A live binding is attached as it is, whatever its start's history.
+    const live = applyLayoutCommand(exited, start, { ...consumed, isBindingLive: () => true })
+    expect(live).toMatchObject({ ok: true, effects: { startPaneKeys: [] } })
+    expect(live.ok && live.result).toEqual({})
     expect(
       applyLayoutCommand(exited, start, { ...consumed, isStartConsumed: () => false })
     ).toMatchObject({ ok: true, effects: { startPaneKeys: [paneKey] } })

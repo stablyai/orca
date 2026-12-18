@@ -176,6 +176,8 @@ export function applyTerminalAppearance(
     applyTerminalScrollbarSettings(pane.terminal, pane.container, settings)
     // Why only 'true': 'left'/'right' are handled in the keydown policy, which needs Option composable at the xterm level.
     pane.terminal.options.macOptionIsMeta = effectiveMacOptionAsAlt === 'true'
+    // Why: xterm reads this on each double-click; undefined restores its default, as at creation.
+    pane.terminal.options.wordSeparator = settings.terminalWordSeparator
     manager.setPaneLigaturesEnabled(pane.id, ligaturesEnabled)
     manager.setPaneInlineImagesEnabled(
       pane.id,

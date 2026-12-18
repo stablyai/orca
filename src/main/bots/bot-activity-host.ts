@@ -14,6 +14,7 @@ import {
   type BotWorkerObservation
 } from '../../shared/bots/bot-activity-model'
 import { worktreesUnderHomes } from './bot-handed-workspaces'
+import { readLocalWorkspaceOriginChats } from './bot-workspace-origin-chats'
 import { readPairedHandedAgents } from './bot-paired-handed-agents'
 import type { BotHandedAgentObservation } from '../../shared/bots/bot-activity-handed-agents'
 import type { ExternalConversationLink } from '../../shared/connectors/external-conversation-link'
@@ -57,6 +58,8 @@ export type BotActivityHost = {
   pairedHandedAgents?: (bot: Bot) => Promise<readonly BotHandedAgentObservation[]>
   /** The bot's Up next; undefined while Look around is off. */
   upNext?: (bot: Bot) => BotUpNext | undefined
+  /** Origin chat sessions stamped on local workspaces under the bot's home. */
+  workspaceOriginChats?: (bot: Bot, workspaceIds: ReadonlySet<string>) => Record<string, string>
 }
 
 export function activityStatus(row: AgentStatusIpcPayload | undefined): BotActivityStatus | null {
@@ -264,6 +267,7 @@ export function runtimeBotActivityHost(runtime: OrcaRuntimeService): BotActivity
         worktreesUnderHomes(await runtime.listWorkspaceLineage(), [home]).get(home) ?? new Set()
       )
     },
+    workspaceOriginChats: (bot, ids) => readLocalWorkspaceOriginChats(runtime, bot, ids),
     upNext: (bot) => {
       const now = Date.now()
       const setting = botLookAround(bot)

@@ -1,3 +1,4 @@
+import { journalChatEpoch } from './journal-sql-read-transaction'
 import type Database from '../../sqlite/sync-database'
 import { readPRWatchStorage } from '../../github/pr-watch/pr-watch-storage'
 import { readRewindCheckpointStorage } from '../checkpoints/rewind-checkpoint-sqlite'
@@ -20,7 +21,11 @@ import {
   readOwedJournalConnectorReplies
 } from './connector-replies/journal-connector-replies-read'
 import { prepareOversizedStoredOutputRow } from './journal-stored-output-oversized'
-import { readJournalSqlUsageLimitChats } from './journal-sql-usage-limit-lookup'
+import {
+  readJournalSqlRunningRootChats,
+  readJournalSqlUsageLimitChats
+} from './journal-sql-usage-limit-lookup'
+import { readJournalSqlBotPeer } from './journal-sql-bot-peer-reads'
 import { journalRowSizeExpression } from './journal-domain-import-discard'
 import { JOURNAL_EPOCH_TABLES } from './journal-domain-maintenance'
 import type {
@@ -120,16 +125,7 @@ function read(
         )
       }
     case 'epoch':
-      return {
-        kind: 'epoch',
-        epoch:
-          db
-            .prepare(
-              'SELECT epoch FROM journal_chat_state WHERE session_id=? AND epoch IS NOT NULL'
-            )
-            .get(operation.sessionId)
-            ?.epoch?.toString() ?? null
-      }
+      return { kind: 'epoch', epoch: journalChatEpoch(db, operation.sessionId) }
     case 'legacy-compares':
       return {
         kind: 'legacy-compares',
@@ -147,14 +143,20 @@ function read(
         operation.after === null
           ? db
               .prepare(
-                `SELECT session_id FROM journal_chat_state c WHERE ${UNFAILED_COPY} ORDER BY session_id LIMIT 32`
+                `SELECT session_id,epoch FROM journal_chat_state c WHERE ${UNFAILED_COPY} ORDER BY session_id LIMIT 32`
               )
               .all()
           : db
-              .prepare(`SELECT session_id FROM journal_chat_state c
+              .prepare(`SELECT session_id,epoch FROM journal_chat_state c
                 WHERE session_id>? AND ${UNFAILED_COPY} ORDER BY session_id LIMIT 32`)
               .all(operation.after)
-      return { kind: 'sessions', sessionIds: rows.map((row) => String(row.session_id)) }
+      return {
+        kind: 'sessions',
+        sessions: rows.map((row) => ({
+          sessionId: String(row.session_id),
+          epoch: row.epoch == null ? null : String(row.epoch)
+        }))
+      }
     }
     case 'retired-heads': {
       // A pass ends at the highest key pending when it began, so later arrivals can't extend it.
@@ -237,6 +239,15 @@ function read(
         kind: 'usage-limit-chats',
         sessionIds: readJournalSqlUsageLimitChats(db, operation.sessionIds)
       }
+    case 'running-root-chats':
+      return {
+        kind: 'running-root-chats',
+        sessionIds: readJournalSqlRunningRootChats(db, operation.sessionIds)
+      }
+    case 'turn-overlaps':
+    case 'turns-ran-since':
+    case 'bot-memory-sources-batch':
+      return readJournalSqlBotPeer(db, operation)
   }
 }
 

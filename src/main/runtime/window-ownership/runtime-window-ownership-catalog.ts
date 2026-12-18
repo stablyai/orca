@@ -34,6 +34,7 @@ import {
 } from './runtime-window-ownership-bot-catalog'
 import {
   collectUnfilteredCatalogRows,
+  findCatalogWorkspaceRow,
   indexCatalogRowsByIdentity,
   lookupCatalogWorkspaceRow,
   rowHostOf
@@ -200,9 +201,7 @@ export function createRuntimeWindowOwnershipCatalog(
 
     findWorkspaceRow: (hostId, workspaceKey) =>
       lookupCatalogWorkspaceRow(deps, hostId, workspaceKey, () =>
-        collectUnfilteredCatalogRows(deps).rows.find(
-          (row) => rowHostOf(row.hostId) === hostId && row.id === workspaceKey
-        )
+        findCatalogWorkspaceRow(deps, hostId, workspaceKey)
       ),
 
     createWorkspaceRowLookup() {

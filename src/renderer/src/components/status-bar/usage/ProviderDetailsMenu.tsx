@@ -1,4 +1,4 @@
-import React, { createContext, useContext, useRef } from 'react'
+import React, { createContext, useContext } from 'react'
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -8,7 +8,7 @@ import {
   DropdownMenuSubTrigger,
   DropdownMenuTrigger
 } from '@/components/ui/dropdown-menu'
-import { useAppStore } from '../../../store'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import type { ProviderRateLimits } from '../../../../../shared/agent-usage/rate-limits/rate-limit-types'
 import { normalizeUsagePercentageDisplay } from '../../../../../shared/agent-usage/display/usage-percentage-display'
 import { ProviderPanel } from './provider-usage-panel'
@@ -20,13 +20,7 @@ import { ProviderLetterBadge, ProviderSegment } from './StatusBarProviderSegment
 import { STATUS_BAR_CONTEXT_MENU_EXEMPT_PROPS } from '../composition/status-bar-context-menu-policy'
 import { canRefreshProviderUsage } from './usage-row-actions'
 import { appStoreActions } from '@/store/actions'
-
-export function isUsageDialogTarget(target: EventTarget | null): boolean {
-  return (
-    target instanceof Element &&
-    target.closest('[data-slot="dialog-content"], [data-slot="dialog-overlay"]') !== null
-  )
-}
+import { isUsageDialogTarget, useStatusBarMenuFocusHandoff } from './status-bar-menu-handoff'
 
 export type UsageProviderRefresh = {
   onRefreshProvider: (provider: ProviderRateLimits['provider']) => void
@@ -74,7 +68,7 @@ export function ProviderDetailsMenu({
 }): React.JSX.Element {
   const recordFeatureInteraction = appStoreActions.recordFeatureInteraction
   const usagePercentageDisplay = normalizeUsagePercentageDisplay(
-    useAppStore((s) => s.usagePercentageDisplay)
+    useAppStoreKey('usagePercentageDisplay')
   )
   const menuFocusHandoff = useStatusBarMenuFocusHandoff()
   const refreshContext = useContext(UsageProviderRefreshContext)
@@ -209,28 +203,4 @@ export function ProviderDetailsMenu({
       {dialog}
     </DropdownMenu>
   )
-}
-
-export function useStatusBarMenuFocusHandoff(): {
-  reset: () => void
-  onPointerDownOutside: () => void
-  onCloseAutoFocus: (event: Event) => void
-} {
-  const skipCloseAutoFocusRef = useRef(false)
-  return {
-    reset: () => {
-      skipCloseAutoFocusRef.current = false
-    },
-    onPointerDownOutside: () => {
-      skipCloseAutoFocusRef.current = true
-    },
-    onCloseAutoFocus: (event) => {
-      if (!skipCloseAutoFocusRef.current) {
-        return
-      }
-      skipCloseAutoFocusRef.current = false
-      // Why: Radix trigger restoration steals the first click from surfaces such as xterm.
-      event.preventDefault()
-    }
-  }
 }

@@ -26,6 +26,9 @@ import {
 
 export type { RustPtySpawnOptions }
 
+// Keep claim-retry worst case (2 attempts) under HANDOVER_RPC_TIMEOUT_MS (15s); cold-start connect passes 8s explicitly.
+const DEFAULT_DETACHED_HELLO_TIMEOUT_MS = 5_000
+
 export class RustPtyHostClient {
   readonly endpoint: RustPtyHostEndpoint | null
   readonly isDetachedHost: boolean
@@ -105,6 +108,7 @@ export class RustPtyHostClient {
     endpoint: RustPtyHostEndpoint
     binaryPath?: string
     claimController?: boolean
+    handoverId?: string
     startBuffered?: boolean
     timeoutMs?: number
     onClosed: () => void
@@ -120,9 +124,10 @@ export class RustPtyHostClient {
           op: 'hello',
           token,
           claimController: params.claimController === true,
+          handoverId: params.handoverId,
           startBuffered: params.startBuffered === true
         },
-        params.timeoutMs ?? 3_000
+        params.timeoutMs ?? DEFAULT_DETACHED_HELLO_TIMEOUT_MS
       )
       const hello = parseDetachedHelloResult(raw)
       if (!hello) {
@@ -149,13 +154,13 @@ export class RustPtyHostClient {
     return isRecord(payload) && payload.pong === true
   }
 
-  async prepareHandover(timeoutMs = 5_000): Promise<{ controllerEpoch: number }> {
-    const payload = await this.rpc.call({ op: 'prepareHandover' }, timeoutMs)
+  async prepareHandover(handoverId: string): Promise<boolean> {
+    const payload = await this.rpc.call({ op: 'prepareHandover', handoverId }, 5_000)
     if (!isRecord(payload) || typeof payload.controllerEpoch !== 'number') {
       throw new Error('Invalid prepareHandover response from orca-terminal-host')
     }
     this.handoverPrepared = true
-    return { controllerEpoch: payload.controllerEpoch }
+    return payload.handoverId === handoverId
   }
 
   async abortHandover(timeoutMs = 5_000): Promise<void> {

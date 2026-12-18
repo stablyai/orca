@@ -11,7 +11,8 @@ export function ensurePostMigrationColumns(db: Database.Database): void {
     // reply_to: the message a reply answers, when its sender named one.
     ['messages', ['answer_sender_snapshot', 'reply_to', 'whole_offer_operation_id']],
     ['federation_relay_items', ['answer_sender_report']],
-    ['message_dispatch_provenance', ['sender_snapshot']]
+    ['message_dispatch_provenance', ['sender_snapshot']],
+    ['dispatch_contexts', ['creator_answer_delivery_id']]
   ] as const) {
     const existing = new Set(
       db

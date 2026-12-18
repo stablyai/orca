@@ -123,6 +123,8 @@ describe('orcad shared-workspace and isolated-profile agent browser tab placemen
     const runtime = makeWorkspaceRuntime({
       getBots: () => [bot],
       getRepos: () => [],
+      getRepo: () => undefined,
+      getWorkspaceSession: () => ({ tabsByWorktree: {} }),
       getFolderWorkspace: (id: string) =>
         id === 'shared-ws' && sharedWorkspace
           ? {
@@ -186,6 +188,9 @@ describe('orcad shared-workspace and isolated-profile agent browser tab placemen
         isActive: true
       })
     ])
+    // Clients get the row too: projection keeps it as a live page, not a stale one.
+    const listed = await runtime.listMobileSessionTabs(`id:${WORKSPACE.id}`)
+    expect(listed.tabs).toEqual([expect.objectContaining({ browserPageId: 'sidecar-1' })])
 
     const createdProfile = await runtime.browserTabCreate({
       url: 'http://localhost:3000/admin',

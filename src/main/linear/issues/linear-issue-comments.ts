@@ -1,4 +1,6 @@
 import { taskProviderFailure } from '../../../shared/work-items/task-provider-failure'
+import { LINEAR_COMMENTS_CAP } from '../../../shared/linear/agent-access'
+import { readConnectionPages } from './context/linear-connection-pages'
 import type { LinearClient } from '../requests/linear-sdk'
 import type { LinearComment } from '../../../shared/linear/issue-types'
 import { acquire, release } from '../requests/linear-request-concurrency'
@@ -261,33 +263,51 @@ export async function getIssueComments(
   }
 
   await acquire()
+  // Why: collected per page so a later-page failure still returns the pages already read.
+  const comments: LinearComment[] = []
   try {
-    const result = await getPublicFileUrlClient(entry).client.rawRequest<
-      LinearIssueCommentsResponse,
-      LinearRawVariables
-    >(ISSUE_COMMENTS_QUERY, { id: issueId })
-    const nodes = result.data?.issue?.comments?.nodes ?? []
-    const comments = nodes.map((node) => ({
-      id: node.id,
-      body: node.body ?? '',
-      createdAt: node.createdAt ?? '',
-      user: node.user
-        ? {
-            displayName: node.user.displayName ?? '',
-            avatarUrl: node.user.avatarUrl ?? undefined
-          }
-        : undefined
-    }))
-    // Why: Linear sends newest first; oldest-first matches linear.app and where new comments land.
-    return comments.sort((a, b) => a.createdAt.localeCompare(b.createdAt))
+    const client = getPublicFileUrlClient(entry).client
+    // Why: like the agent issue-context read, walk every page (to its cap) rather than drop the oldest.
+    await readConnectionPages(
+      LINEAR_COMMENTS_CAP,
+      async (page) => {
+        const result = await client.rawRequest<LinearIssueCommentsResponse, LinearRawVariables>(
+          ISSUE_COMMENTS_QUERY,
+          { id: issueId, ...page }
+        )
+        const connection = result.data?.issue?.comments
+        for (const node of connection?.nodes ?? []) {
+          comments.push({
+            id: node.id,
+            body: node.body ?? '',
+            createdAt: node.createdAt ?? '',
+            user: node.user
+              ? {
+                  displayName: node.user.displayName ?? '',
+                  avatarUrl: node.user.avatarUrl ?? undefined
+                }
+              : undefined
+          })
+        }
+        return connection
+      },
+      {
+        // Requeue between pages so a long thread cannot hold a shared request slot.
+        beforeNextPage: async () => {
+          release()
+          await acquire()
+        }
+      }
+    )
   } catch (error) {
     if (isAuthError(error)) {
       await clearToken(entry.workspace.id)
       throw error
     }
     console.warn('[linear] getIssueComments failed:', error)
-    return []
   } finally {
     release()
   }
+  // Why: Linear sends newest first; oldest-first matches linear.app and where new comments land.
+  return comments.sort((a, b) => a.createdAt.localeCompare(b.createdAt))
 }

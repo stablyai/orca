@@ -1,3 +1,4 @@
+import { effectiveHandoverExecutionOptions } from '../delivery/structured-agent-session-handover-dispatch'
 import { structuredMessageSteeringOptionsDiffer } from '../../../../shared/agent-session/options/codex-message-compiler'
 import type { AgentJournalSubmission } from '../../../../shared/agent-session/journal/agent-session-journal-types'
 import type { AgentSessionJournalReads } from '../../agent-session-journal/journal-reads'
@@ -8,7 +9,7 @@ import type { AgentSessionExecutionOptions } from '../../../../shared/agent-sess
 
 /** A different Codex control needs a new turn: steer has no choice parameters. */
 export async function waitsForCodexTurnOptions(
-  record: Pick<AgentSessionRecord, 'provider' | 'sessionId'> | null,
+  record: Pick<AgentSessionRecord, 'provider' | 'sessionId' | 'providerSwitchedAtFence'> | null,
   journal: { reads: Pick<AgentSessionJournalReads, 'messageOptions'> },
   next: AgentJournalSubmission,
   child: StructuredAgentSessionProviderChild,
@@ -21,7 +22,12 @@ export async function waitsForCodexTurnOptions(
   if (!options.ordinaryMessage || !options.runningTurn) {
     return false
   }
-  return codexTurnOptionsDiffer(record, next.options, child, adapter)
+  return codexTurnOptionsDiffer(
+    record,
+    effectiveHandoverExecutionOptions(record, next),
+    child,
+    adapter
+  )
 }
 
 export function codexTurnOptionsDiffer(

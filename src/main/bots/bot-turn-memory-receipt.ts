@@ -64,8 +64,7 @@ export async function writeBotTurnMemoryReceipt(
     !writeNote ||
     !turn.before ||
     !turn.edited ||
-    record.changedBesides(turn.botId, turn.sessionId, turn.before.version) ||
-    !(await alone())
+    record.changedBesides(turn.botId, turn.sessionId, turn.before.version)
   ) {
     return
   }
@@ -75,10 +74,11 @@ export async function writeBotTurnMemoryReceipt(
     turn.memory ?? turn.before.memory,
     turn.topics
   )
-  if (receipt) {
-    await writeNote?.(
-      `bot-memory-updated:${turn.turnId}:${turn.items.at(-1)?.sequence ?? 0}`,
-      receipt
-    )?.catch(() => {})
+  if (!receipt || !(await alone())) {
+    return
   }
+  await writeNote(
+    `bot-memory-updated:${turn.turnId}:${turn.items.at(-1)?.sequence ?? 0}`,
+    receipt
+  )?.catch(() => {})
 }

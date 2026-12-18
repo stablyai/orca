@@ -1,0 +1,94 @@
+// Shared types for FakeLarkServer HTTP routes and recorded traffic.
+import type { FakeLarkListMessagesRequest } from './fake-lark-messages'
+
+export type FakeLarkAppConfig = {
+  appId: string
+  appSecret: string
+  botOpenId: string
+  botName: string
+  activateStatus?: number
+  groupMsgMissing?: boolean
+  sendAsBotMissing?: boolean
+  scopes?: { scope_name: string; grant_status: number }[]
+  scopesError?: { httpStatus: number; code: number; msg: string }
+  replyInThreadUnsupported?: boolean
+  recalledMessageIds?: string[]
+  reactionError?: { httpStatus: number; code: number; msg: string }
+  deleteReactionError?: { httpStatus: number; code: number; msg: string }
+  patchError?: { httpStatus: number; code: number; msg: string }
+  sendErrors?: {
+    msgType?: string
+    httpStatus: number
+    code: number | null
+    msg: string
+    rawBody?: string
+  }[]
+  fileUploadErrors?: { httpStatus: number; code: number; msg: string }[]
+  imageUploadErrors?: { httpStatus: number; code: number; msg: string }[]
+  chats?: { chatId: string; name: string; members: { openId: string; name: string }[] }[]
+  chatMembersPageSize?: number
+  chatMembersError?: { httpStatus: number; code: number; msg: string }
+  threadMessages?: Record<string, Record<string, unknown>[]>
+  listMessagesError?: { httpStatus: number; code: number; msg: string; delayMs?: number }
+  listMessagesDelayMs?: number
+}
+
+export type RecordedMessageOp = {
+  kind: 'send' | 'reply' | 'patch' | 'delete'
+  messageId: string
+  targetId?: string
+  receiveIdType?: string
+  msgType?: string
+  content?: string
+  replyInThread?: boolean
+  uuid?: string
+}
+
+export type FakeLarkWsClientConfig = {
+  PingInterval: number
+  ReconnectCount: number
+  ReconnectInterval: number
+  ReconnectNonce: number
+}
+
+export type FakeLarkEndpointOverride =
+  | { httpStatus: number; body?: unknown }
+  | { code: number; msg?: string }
+
+export type FakeLarkPushAck = {
+  ackCode: number
+  ackData: unknown
+  latencyMs: number
+  bizRt?: string
+  seqId: bigint
+  logId: bigint
+  payloadEncoding?: string
+  payloadType?: string
+}
+
+export type FakeLarkResource = {
+  bytes: Buffer
+  contentType?: string
+  status?: number
+  headers?: Record<string, string>
+}
+
+export type FakeLarkHttpState = {
+  baseUrl: string
+  port: number
+  apps: Map<string, FakeLarkAppConfig>
+  tokens: Map<string, string>
+  ops: RecordedMessageOp[]
+  reactions: { messageId: string; emojiType: string }[]
+  deletedReactions: { messageId: string; reactionId: string }[]
+  uploads: { fileName: string; fileKey: string; fileType?: string }[]
+  imageUploads: { fileName: string; imageKey: string }[]
+  resources: Map<string, FakeLarkResource>
+  resourceRequests: { messageId: string; fileKey: string; type?: string }[]
+  nextMessageId: (prefix: string) => string
+  wsClientConfig: FakeLarkWsClientConfig
+  endpointOverrides: FakeLarkEndpointOverride[]
+  endpointCalls: { appId: string; locale?: string }[]
+  listMessagesRequests: FakeLarkListMessagesRequest[]
+  chatMemberRequests: { appId: string; chatId: string }[]
+}

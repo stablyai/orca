@@ -19,6 +19,11 @@ import { hookIdOfActor, hookIdOfRule } from './webhook-names.js'
 import { WEBHOOK_NOTICE_CONDITIONS, WebhookHookIdSchema } from './webhook-messages.js'
 import { PrEventSchema } from './pr-event-messages.js'
 import {
+  ConnectorItemAskConversationSchema,
+  ItemAnswerFields,
+  isValidItemAnswer
+} from './item-ask-messages.js'
+import {
   ShareAcceptFields,
   ShareDeclinedFields,
   ShareResolvedFields,
@@ -282,7 +287,17 @@ export const ConnectorDeliverySchema = z.discriminatedUnion('kind', [
     .refine(isOnItsShare),
   z
     .object({ ...ShareDelivery, kind: z.literal('share_declined'), ...ShareDeclinedFields })
-    .refine(isOnItsShare)
+    .refine(isOnItsShare),
+  // Sent only to a machine that lists item.ask.card, on an isolated Slack delivery conversation key
+  // with the real Slack thread/DM carried in originConversation (item-ask-messages.ts).
+  z
+    .object({
+      ...DeliveryBase,
+      conversation: ConnectorItemAskConversationSchema,
+      kind: z.literal('item_answer'),
+      ...ItemAnswerFields
+    })
+    .refine(isValidItemAnswer)
 ])
 
 const absent = z.never().optional()

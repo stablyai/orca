@@ -58,11 +58,11 @@ function dshInstallDirectories(input: {
   return [join(homePath, '.local', 'bin'), '/usr/local/bin']
 }
 
-/** Redirects a listing session's persistence to Orca's temp folder so user history stays untouched. */
-async function dshListingSessionFolderArgs(folder: string, args: string[]): Promise<string[]> {
+/** Keeps a listing or tool-free session's files in its own Orca run folder, out of user history. */
+async function dshSessionFolderArgs(folder: string, args: string[]): Promise<string[]> {
   const sessionsRoot = join(folder, 'sessions')
   await mkdir(sessionsRoot, { recursive: true, mode: 0o700 })
-  const patchPath = join(folder, 'listing-persistence.patch.json')
+  const patchPath = join(folder, 'session-persistence.patch.json')
   const patch = JSON.stringify([
     { id: 'session-persistence-jsonl', config: { root: sessionsRoot } },
     { id: 'session-query-sqlite', disabled: true }
@@ -120,7 +120,7 @@ export const DSH_LAUNCH_SPEC: AcpLaunchSpec = {
     listingNamesConfiguredModel: false,
     inPrivateFolder: true,
     listsOnDemand: true,
-    argsInSessionFolder: dshListingSessionFolderArgs
+    argsInSessionFolder: dshSessionFolderArgs
   },
   modelConfigFiles: ({ env, homePath }) => {
     const dshHome = resolveDshHomeForEnv(env, homePath)
@@ -144,5 +144,6 @@ export const DSH_LAUNCH_SPEC: AcpLaunchSpec = {
   sessionHistory: DSH_SESSION_HISTORY,
   // DSH ACP implements session/resume without transcript replay and has no session/delete.
   resumePreference: 'resume',
-  keepsEverySession: true
+  keepsEverySession: true,
+  toolFreeSessionStoreArgs: (folder) => dshSessionFolderArgs(folder, [])
 }
