@@ -70,6 +70,8 @@ export type BotSidebarRowProps = {
   /** Rename and Mark Read/Unread lead the menu; these follow. */
   menuItems: React.ReactNode
   menuFooter: React.ReactNode
+  /** Host-qualified sidebar id, so Move to folder can file this row. */
+  entryId?: string
   /** Multi-selection state and handlers from the Bots sidebar list. */
   selection?: BotSidebarRowSelection
 }
@@ -135,6 +137,7 @@ export function BotSidebarRow({
   menuHeader = null,
   menuItems,
   menuFooter,
+  entryId,
   selection
 }: BotSidebarRowProps): React.JSX.Element {
   const [renameRequested, setRenameRequested] = useState(false)
@@ -311,6 +314,7 @@ export function BotSidebarRow({
           menuClassName={windowMarkerKey ? 'w-56' : 'w-52'}
           menuItems={menuItems}
           menuFooter={menuFooter}
+          entryId={entryId}
         />
       )}
     </ContextMenu>

@@ -21,6 +21,8 @@ import type { WindowListUIStore } from '../window/window-list/window-list-metada
 import { scheduleRebuildAppMenu } from '../menu/app-menu-rebuild-scheduler'
 import type { Store } from '../persistence/loading-store/store'
 import type { PersistedUIState } from '../../shared/orca-profiles/persisted-ui-state-types'
+import type { BotSidebarFolders } from '../../shared/bots/bot-sidebar-folders'
+import { heldUiWriteRefusal } from './ui-held-folder-write'
 import { isFeatureInteractionId } from '../../shared/feature-education/interactions/feature-interactions'
 import { isWslMoveWindowWriteHeld } from '../persistence/moving-wsl-projects/quiescence/wsl-move-window-write-hold'
 import {
@@ -113,44 +115,68 @@ export function registerUIHandlers(
     return sharedUI
   })
 
-  ipcMain.handle('ui:set', async (event, args: Partial<PersistedUIState>) => {
-    // A window a WSL move rewrote under is stale until main reloads it.
-    if (!isWslMoveWindowWriteHeld()) {
-      const senderWindow = windowOfSender(event.sender)
-      if (senderWindow && senderWindow.windowKey !== MAIN_WINDOW_KEY) {
-        const { perWindow, shared } = partitionSecondaryUIUpdates(args)
-        // Update this window's own chrome before shared updates so any resulting broadcast preserves it.
-        if (Object.keys(perWindow).length > 0) {
-          if (!windowUIStore.get(senderWindow.windowKey)) {
-            windowUIStore.seed(
-              senderWindow.windowKey,
-              resolveSecondaryBaseChrome(store, store.getUI(), senderWindow.kind)
-            )
-          }
-          windowUIStore.update(senderWindow.windowKey, perWindow)
-          if ('statusBarVisible' in perWindow) {
-            scheduleRebuildAppMenu()
-          }
-          if ('uiZoomLevel' in perWindow) {
-            // Undo Electron copying the secondary window's UI zoom onto its embedded browser webviews.
-            getLoadedBrowserHub()?.browserSiteDisplayController.reapplyZoom(
-              senderWindow.webContentsId
-            )
-          }
-        }
-        if (Object.keys(shared).length > 0) {
-          store.updateUI(shared)
-        }
-        return
+  ipcMain.handle(
+    'ui:set',
+    async (
+      event,
+      args: Partial<PersistedUIState> & { botSidebarFoldersBase?: BotSidebarFolders }
+    ) => {
+      const folderResult = () =>
+        args.botSidebarFolders !== undefined
+          ? { botSidebarFolders: store.getUI().botSidebarFolders }
+          : undefined
+      // A window a WSL move rewrote under is stale until main reloads it.
+      const refusal = heldUiWriteRefusal({
+        held: isWslMoveWindowWriteHeld(),
+        appRailIntroSeen: args.appRailIntroSeen === true,
+        hasFolderLayout: args.botSidebarFolders !== undefined
+      })
+      if (refusal === 'intro') {
+        throw new Error('Cannot record App rail intro while moving workspaces')
       }
-      store.updateUI(args)
-      if (args.appRailIntroSeen === true) {
-        await store.flushPendingOrThrowAsync({ drainToStableGeneration: false, trackedOnly: true })
+      if (refusal === 'folders') {
+        throw new Error('Cannot save the folder layout while moving workspaces')
       }
-    } else if (args.appRailIntroSeen === true) {
-      throw new Error('Cannot record App rail intro while moving workspaces')
+      if (!isWslMoveWindowWriteHeld()) {
+        const senderWindow = windowOfSender(event.sender)
+        if (senderWindow && senderWindow.windowKey !== MAIN_WINDOW_KEY) {
+          const { perWindow, shared } = partitionSecondaryUIUpdates(args)
+          // Update this window's own chrome before shared updates so any resulting broadcast preserves it.
+          if (Object.keys(perWindow).length > 0) {
+            if (!windowUIStore.get(senderWindow.windowKey)) {
+              windowUIStore.seed(
+                senderWindow.windowKey,
+                resolveSecondaryBaseChrome(store, store.getUI(), senderWindow.kind)
+              )
+            }
+            windowUIStore.update(senderWindow.windowKey, perWindow)
+            if ('statusBarVisible' in perWindow) {
+              scheduleRebuildAppMenu()
+            }
+            if ('uiZoomLevel' in perWindow) {
+              // Undo Electron copying the secondary window's UI zoom onto its embedded browser webviews.
+              getLoadedBrowserHub()?.browserSiteDisplayController.reapplyZoom(
+                senderWindow.webContentsId
+              )
+            }
+          }
+          if (Object.keys(shared).length > 0) {
+            store.updateUI(shared)
+          }
+          return folderResult()
+        }
+        store.updateUI(args)
+        if (args.appRailIntroSeen === true) {
+          await store.flushPendingOrThrowAsync({
+            drainToStableGeneration: false,
+            trackedOnly: true
+          })
+        }
+        return folderResult()
+      }
+      return undefined
     }
-  })
+  )
 
   // The window's Activity marks go per key, so a paired device's change to another key is never overwritten.
   ipcMain.handle('ui:patchActivityMarks', (_event, patch: ActivityMarkPatch, live?: unknown) => {

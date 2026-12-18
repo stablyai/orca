@@ -34885,6 +34885,18 @@
       "footnote": "Slack messages aren’t affected. You can change this anytime in Settings › Bots.",
       "usePrevious": "Use previous",
       "keepNew": "Keep new default"
+    },
+    "folders": {
+      "actions": "Folder actions for {{name}}",
+      "toggle": "{{name}}, {{total}} bots",
+      "rename": "Rename folder",
+      "delete": "Delete folder",
+      "name": "Folder name",
+      "moveTo": "Move to folder",
+      "noFolder": "No folder",
+      "new": "New folder",
+      "newName": "New folder",
+      "saveFailed": "Could not save the folder layout."
     }
   },
   "plugins": {

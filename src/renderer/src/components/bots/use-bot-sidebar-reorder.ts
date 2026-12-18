@@ -24,12 +24,44 @@ import { readBotHostState } from '@/lib/bot-catalog-snapshot'
 import { callBotRpc } from '@/lib/bot-hosts'
 import { botErrorMessage } from './bot-presentation'
 import type { BotSidebarSelectionEntry } from './use-bot-sidebar-selection'
+import { folderIdOfBotSidebarEntry } from '../../../../shared/bots/bot-sidebar-folders'
+import { useAppStore } from '@/store'
+import { appStoreActions } from '@/store/actions'
+
+/** A drop on a folder row. `null` is the top level, outside every folder. */
+export function readBotSidebarFolderDropTarget(event: {
+  clientX: number
+  clientY: number
+}): string | null | undefined {
+  if (typeof document === 'undefined') {
+    return undefined
+  }
+  const node = document.elementFromPoint(event.clientX, event.clientY)
+  if (!(node instanceof Element)) {
+    return undefined
+  }
+  const target = node.closest('[data-bot-sidebar-folder-target]')
+  const value = target?.getAttribute('data-bot-sidebar-folder-target')
+  if (!value) {
+    return undefined
+  }
+  return value === 'root' ? null : value
+}
+
+export function moveBotSidebarEntryOnFolderDrop(entryId: string, folderId: string | null): boolean {
+  if (folderIdOfBotSidebarEntry(useAppStore.getState().botSidebarFolders, entryId) === folderId) {
+    return false
+  }
+  appStoreActions.moveBotSidebarEntryToFolder(entryId, folderId)
+  return true
+}
 
 /** Drag-reorder controller for the Bots sidebar's single root bucket. */
 export function useBotSidebarReorder(
   entries: readonly BotSidebarSelectionEntry[],
   listRef: React.RefObject<HTMLDivElement | null>,
-  canReorder: boolean
+  canReorder: boolean,
+  onFolderDrop?: (entryId: string, folderId: string | null) => boolean
 ) {
   const botIdsByBucket = useMemo(
     () => new Map([[ROOT_PROJECT_GROUP_HEADER_BUCKET, entries.map(({ id }) => id)]]),
@@ -74,34 +106,40 @@ export function useBotSidebarReorder(
     sidebarProjectGroupHeaderIdsByBucket: botIdsByBucket,
     projectGroupById: dragItemById,
     onCommitProjectGroupTabOrder: canReorder ? commitOrder : () => {},
-    onWindowDrop: window.api?.ownership?.dropTarget
-      ? (event, id) =>
-          dropOutsideWindow(event, (target, dropPoint) => {
-            const entry = entries.find((candidate) => candidate.id === id)
-            if (entry?.kind !== 'bot' || readBotHostState(entry.bot.hostId) !== 'live') {
-              return
-            }
-            const { bot, home } = entry
-            const claim: BotWindowClaim = {
-              kind: 'bot',
-              hostId: bot.hostId,
-              homeWorkspaceKey: folderWorkspaceKey(home.id),
-              botId: bot.id
-            }
-            if (
-              ownerWindowKeyOfWorkspace(claim.homeWorkspaceKey, claim.hostId) !== currentWindowKey()
-            ) {
-              return
-            }
-            if (target === null && isMainWindow()) {
-              return claimWindowItem(claim, 'new-window', { dropPoint })
-            }
-            if (target === MAIN_WINDOW_KEY && !isMainWindow()) {
-              return releaseWindowItem(currentWindowKey(), claim)
-            }
-            return undefined
-          })
-      : undefined,
+    onWindowDrop: (event, id) => {
+      const folderId = readBotSidebarFolderDropTarget(event)
+      if (canReorder && folderId !== undefined && onFolderDrop?.(id, folderId)) {
+        return true
+      }
+      if (!window.api?.ownership?.dropTarget) {
+        return false
+      }
+      return dropOutsideWindow(event, (target, dropPoint) => {
+        const entry = entries.find((candidate) => candidate.id === id)
+        if (entry?.kind !== 'bot' || readBotHostState(entry.bot.hostId) !== 'live') {
+          return
+        }
+        const { bot, home } = entry
+        const claim: BotWindowClaim = {
+          kind: 'bot',
+          hostId: bot.hostId,
+          homeWorkspaceKey: folderWorkspaceKey(home.id),
+          botId: bot.id
+        }
+        if (
+          ownerWindowKeyOfWorkspace(claim.homeWorkspaceKey, claim.hostId) !== currentWindowKey()
+        ) {
+          return
+        }
+        if (target === null && isMainWindow()) {
+          return claimWindowItem(claim, 'new-window', { dropPoint })
+        }
+        if (target === MAIN_WINDOW_KEY && !isMainWindow()) {
+          return releaseWindowItem(currentWindowKey(), claim)
+        }
+        return undefined
+      })
+    },
     getScrollContainer: () => listRef.current
   })
   return { ...drag, offsets: canReorder ? drag.state.previewOffsetsById : undefined }

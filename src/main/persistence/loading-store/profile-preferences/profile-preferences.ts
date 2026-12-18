@@ -203,7 +203,7 @@ export class ProfilePreferences {
     )
   }
 
-  updateUI(updates: Partial<PersistedState['ui']>): void {
+  updateUI(updates: Parameters<typeof updatePersistedUI>[1]): void {
     updatePersistedUI(getUIUpdateOperations(this), updates)
   }
 

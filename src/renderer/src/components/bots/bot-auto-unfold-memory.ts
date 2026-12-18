@@ -15,6 +15,16 @@ export function observeBotActiveLine(
   return changed
 }
 
+/** Remember each open line before a collapse-all, so remounting does not unfold it again. */
+export function rememberOpenBotLines(
+  lines: readonly { homeId: string; lineId: string }[],
+  groupKey: (homeId: string) => string
+): void {
+  for (const { homeId, lineId } of lines) {
+    observeBotActiveLine(groupKey(homeId), lineId, true)
+  }
+}
+
 /** Forgets bots no longer listed. */
 export function pruneBotAutoUnfoldMemory(liveGroupKeys: ReadonlySet<string>): void {
   for (const key of observed.keys()) {

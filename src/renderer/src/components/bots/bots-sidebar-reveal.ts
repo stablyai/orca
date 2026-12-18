@@ -22,6 +22,7 @@ import {
   wantedDepth,
   type BotsRevealEntry
 } from './bots-sidebar-reveal-dom'
+import { expandCollapsedBotSidebarFolder, unfoldCollapsedGroups } from './reveal-bot-sidebar-row'
 import { startBotsRevealGlow, type BotsRevealGlow } from './bots-sidebar-reveal-glow'
 import type { BotsRevealContextValue, BotsRevealRequest } from './bots-sidebar-reveal-context'
 import { seekDistantBotSidebarRow } from './bot-sidebar-virtual-scroll'
@@ -52,7 +53,9 @@ export function useBotsSidebarReveal(
   entries: readonly BotsRevealEntry[],
   homeWorkers: readonly BotHomeWorkersEntry[],
   /** Runs as a request starts: a search hiding the list ends, so the revealed row shows. */
-  beforeReveal: () => void
+  beforeReveal: () => void,
+  /** False when this sidebar lists bots flat, so Reveal current must not open a shared folder. */
+  rendersFolders = true
 ): BotsRevealContextValue {
   const [request, setRequest] = useState<BotsRevealRequest | null>(null)
   const live = useRef<LiveRequest | null>(null)
@@ -60,9 +63,11 @@ export function useBotsSidebarReveal(
   const nonceRef = useRef(0)
   const entriesRef = useRef(entries)
   const beforeRevealRef = useRef(beforeReveal)
+  const rendersFoldersRef = useRef(rendersFolders)
   useLayoutEffect(() => {
     entriesRef.current = entries
     beforeRevealRef.current = beforeReveal
+    rendersFoldersRef.current = rendersFolders
   })
 
   const stop = useCallback((entry: LiveRequest | null) => {
@@ -200,6 +205,7 @@ export function useBotsSidebarReveal(
     [attempt, finish]
   )
 
+  // oxlint-disable-next-line react-doctor/effect-needs-cleanup -- Cleanup clears the reveal timer and drops the listener.
   useEffect(() => {
     const onRequest = (event: Event): void => {
       const detail =
@@ -216,11 +222,8 @@ export function useBotsSidebarReveal(
       beforeRevealRef.current()
       const store = useAppStore.getState()
       const plan = planBotsRevealTarget(target, entriesRef.current)
-      for (const key of plan.toUnfold) {
-        if (store.collapsedGroups.has(key)) {
-          store.toggleCollapsedGroup(key)
-        }
-      }
+      unfoldCollapsedGroups(plan.toUnfold, store)
+      expandCollapsedBotSidebarFolder(plan.target.entryKey, rendersFoldersRef.current)
       stop(live.current)
       nonceRef.current += 1
       const next: BotsRevealRequest = {
@@ -254,6 +257,8 @@ export function useBotsSidebarReveal(
     window.addEventListener(SCROLL_TO_CURRENT_WORKSPACE_REVEAL_REQUEST_EVENT, onRequest)
     return () => {
       window.removeEventListener(SCROLL_TO_CURRENT_WORKSPACE_REVEAL_REQUEST_EVENT, onRequest)
+      live.current?.timers.forEach((timer) => window.clearTimeout(timer))
+      stop(live.current)
     }
   }, [attempt, finish, stop])
 

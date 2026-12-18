@@ -1,4 +1,6 @@
 import { useAppStore } from '@/store'
+import { appStoreActions } from '@/store/actions'
+import { collapsedBotSidebarFolderToExpand } from '../../../../shared/bots/bot-sidebar-folders'
 import { BOTS_GROUP_KEY } from '../../../../shared/sidebar-list/sections/group-keys'
 import { readBotsEnabled } from '@/lib/bot-catalog'
 import { botSidebarVirtualScrollers } from './bot-sidebar-virtual-scroll'
@@ -50,6 +52,7 @@ export function revealBotSidebarRow({
   isCurrent,
   focusName,
   defer = true,
+  rendersFolders = true,
   getList = () => document.querySelector<HTMLElement>('[data-bot-sidebar-list]')
 }: {
   /** `botSidebarEntryKey`: the row's `data-bot-sidebar-entry`, host-qualified. */
@@ -58,6 +61,8 @@ export function revealBotSidebarRow({
   focusName: boolean
   /** Sidebar search has already committed its list with flushSync. */
   defer?: boolean
+  /** False in a popped-out sidebar that lists bots flat and must not change shared folders. */
+  rendersFolders?: boolean
   /** The scrolling list; read at the frame, after the unfold has mounted it. */
   getList?: () => HTMLElement | null
 }): () => void {
@@ -77,7 +82,9 @@ export function revealBotSidebarRow({
   if (store.collapsedGroups.has(BOTS_GROUP_KEY)) {
     store.toggleCollapsedGroup(BOTS_GROUP_KEY)
   }
-  let retries = defer ? 1 : 0
+  // Search commits its list first, then this expands the folder, so the row is not mounted yet.
+  const expandedFolder = expandCollapsedBotSidebarFolder(sidebarKey, rendersFolders)
+  let retries = defer || expandedFolder ? 8 : 0
   let seekDeadline: number | null = null
   const step = (): void => {
     frame = null
@@ -103,7 +110,7 @@ export function revealBotSidebarRow({
         ?.focus({ preventScroll: true })
     }
   }
-  if (defer) {
+  if (defer || expandedFolder) {
     frame = requestAnimationFrame(step)
   } else {
     step()
@@ -113,6 +120,34 @@ export function revealBotSidebarRow({
 
 // The sidebar's bot search hides the list while it shows results; a reveal then has nothing to show.
 let sidebarSearchHasQuery = false
+
+export function unfoldCollapsedGroups(
+  keys: Iterable<string>,
+  store: {
+    collapsedGroups: { has: (key: string) => boolean }
+    toggleCollapsedGroup: (key: string) => void
+  }
+): void {
+  for (const key of keys) {
+    if (store.collapsedGroups.has(key)) {
+      store.toggleCollapsedGroup(key)
+    }
+  }
+}
+
+/** Opens a collapsed folder that contains this sidebar row. Returns whether it changed. */
+export function expandCollapsedBotSidebarFolder(entryId: string, rendersFolders = true): boolean {
+  const folderId = collapsedBotSidebarFolderToExpand(
+    useAppStore.getState().botSidebarFolders,
+    entryId,
+    rendersFolders
+  )
+  if (!folderId) {
+    return false
+  }
+  appStoreActions.setBotSidebarFolderCollapsed(folderId, false)
+  return true
+}
 
 export function setBotSidebarSearchHasQuery(hasQuery: boolean): void {
   sidebarSearchHasQuery = hasQuery
@@ -181,7 +216,8 @@ export function revealBotSidebarRowAfterOpen({
   sidebarKey,
   readEntry,
   generation,
-  destinationTabId
+  destinationTabId,
+  rendersFolders = true
 }: {
   sidebarKey: string
   /** The entry as it is now: null once removed. */
@@ -189,6 +225,8 @@ export function revealBotSidebarRowAfterOpen({
   generation: number
   /** The tab the open showed: the bot's chat, the group's room, or the home's active tab. */
   destinationTabId: string
+  /** False in a popped-out sidebar that lists bots flat and must not change shared folders. */
+  rendersFolders?: boolean
 }): void {
   const deadline = performance.now() + READY_DEADLINE_MS
   const live = (): boolean =>
@@ -209,7 +247,8 @@ export function revealBotSidebarRowAfterOpen({
       sidebarKey,
       // Checked right before the unfold and in each deferred frame: nothing changes once any fails.
       isCurrent: () => live() && destinationTabHasFocus(destinationTabId) && eligible(),
-      focusName: false
+      focusName: false,
+      rendersFolders
     })
   }
   requestAnimationFrame(wait)

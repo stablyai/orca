@@ -11,10 +11,54 @@ vi.mock('../../runtime/client/web-runtime-calls', async (importOriginal) => ({
 }))
 
 import { createWebUiApi } from './web-ui-api'
+import { BOT_SIDEBAR_FOLDERS_STORAGE_KEY } from './web-ui-folder-record'
+import { UI_STORAGE_KEY } from '../web-storage'
 
 afterEach(() => {
   callRuntimeResult.mockReset()
   window.localStorage.clear()
+})
+
+it('settles a folder-only write before the paired host answers', async () => {
+  callRuntimeResult.mockImplementation(() => new Promise<void>(() => {}))
+  const ui = createWebUiApi()
+  await ui.set({
+    botSidebarFolders: {
+      folders: [{ id: 'work', name: 'Work', collapsed: false }],
+      membership: {}
+    },
+    botSidebarFoldersBase: { folders: [], membership: {} }
+  })
+  expect(callRuntimeResult).not.toHaveBeenCalled()
+  expect(window.localStorage.getItem(UI_STORAGE_KEY)).toBeNull()
+  expect(JSON.parse(window.localStorage.getItem(BOT_SIDEBAR_FOLDERS_STORAGE_KEY) ?? '{}')).toEqual({
+    folders: [{ id: 'work', name: 'Work', collapsed: false }],
+    membership: {}
+  })
+})
+
+it('does not let a host refresh write back an older folder layout', async () => {
+  window.localStorage.setItem(
+    UI_STORAGE_KEY,
+    JSON.stringify({ sidebarWidth: 200, botSidebarFolders: { folders: [], membership: {} } })
+  )
+  window.localStorage.setItem(
+    BOT_SIDEBAR_FOLDERS_STORAGE_KEY,
+    JSON.stringify({
+      folders: [{ id: 'home', name: 'Home', collapsed: false }],
+      membership: {}
+    })
+  )
+  callRuntimeResult.mockResolvedValue({ ui: { sidebarWidth: 280 } })
+  const ui = createWebUiApi()
+  await ui.get()
+  expect(JSON.parse(window.localStorage.getItem(BOT_SIDEBAR_FOLDERS_STORAGE_KEY) ?? '{}')).toEqual({
+    folders: [{ id: 'home', name: 'Home', collapsed: false }],
+    membership: {}
+  })
+  const blob = JSON.parse(window.localStorage.getItem(UI_STORAGE_KEY) ?? '{}')
+  expect(blob.botSidebarFolders.folders).toEqual([{ id: 'home', name: 'Home', collapsed: false }])
+  expect(blob.sidebarWidth).toBe(280)
 })
 
 it("keeps a paired browser's UI zoom in the browser", async () => {

@@ -31,7 +31,9 @@ import {
 } from './web-ui-state'
 import { callRuntimeResult } from '../../runtime/client/web-runtime-calls'
 import { requireActiveEnvironmentOrNull } from '../../runtime/client/web-runtime-session'
-import { UI_STORAGE_KEY, noopUnsubscribe, writeJson } from '../web-storage'
+import { noopUnsubscribe } from '../web-storage'
+import { writeStampedWebUi } from './web-ui-folder-record'
+import { isFolderOnlyUiWrite, saveLocalFolderLayout } from './web-ui-folder-write'
 import { writeWebChatReadMarkEdits, type WebChatReadMarks } from './web-chat-read-mark-storage'
 import { withClientReadMarkKeys } from '@/runtime/activity-marks/activity-mark-client-pane-key'
 
@@ -65,11 +67,13 @@ export function createWebUiApi(): WebUiApi {
       throw new Error('Explorer root preference is pending host support')
     }
   }
-  let zoomLevel = readLocalWebUIState().uiZoomLevel
-  const persistLocalUpdates = (updates: UIUpdates): void => {
-    const next = mergeWebUIState(readLocalWebUIState(), updates)
-    writeJson(UI_STORAGE_KEY, next)
+  const readStoredUi = () => readLocalWebUIState()
+  let zoomLevel = readStoredUi().uiZoomLevel
+  const persistLocalUpdates = (updates: UIUpdates) => {
+    const next = mergeWebUIState(readStoredUi(), updates)
+    writeStampedWebUi(next)
     zoomLevel = next.uiZoomLevel
+    return next
   }
   const persistHostState = (hostUI: PairedUiState) => {
     const incoming = withClientReadMarkKeys(hostUI, requireActiveEnvironmentOrNull()?.id)
@@ -86,7 +90,7 @@ export function createWebUiApi(): WebUiApi {
         incoming.contextualToursSeenIds
       )
     }
-    writeJson(UI_STORAGE_KEY, next)
+    writeStampedWebUi(next)
     zoomLevel = next.uiZoomLevel
     return next
   }
@@ -111,7 +115,10 @@ export function createWebUiApi(): WebUiApi {
     },
     /** Persists locally first and attempts the host write without propagating offline failures to fire-and-forget callers. */
     set: async (updates) => {
-      persistLocalUpdates(updates)
+      if (isFolderOnlyUiWrite(updates)) {
+        return saveLocalFolderLayout(updates, readStoredUi)
+      }
+      const next = persistLocalUpdates(updates)
       // Older hosts lack stripping; sending browser runtime:web-* keys would overwrite desktop order.
       const { environmentId, hostUpdates } = prepareHostUpdates(updates)
       try {
@@ -120,6 +127,11 @@ export function createWebUiApi(): WebUiApi {
       } catch {
         // Why: unpaired/offline web clients still need local UI persistence.
       }
+      if (updates.botSidebarFolders === undefined) {
+        return
+      }
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: ui.set stays Promise<void> for every other writer; this reply is the layout main or browser storage kept.
+      return { botSidebarFolders: next.botSidebarFolders } as unknown as void
     },
     /** Rejects failed or stripped host updates so the diff writer cannot acknowledge preferences the host never received. */
     setWithAck: async (updates) => {
@@ -153,7 +165,7 @@ export function createWebUiApi(): WebUiApi {
           }
         }
       })
-      writeJson(UI_STORAGE_KEY, optimistic)
+      writeStampedWebUi(optimistic)
       try {
         const result = await callRuntimeResult<{ ui: PairedUiState }>(
           'ui.recordFeatureInteraction',
@@ -294,9 +306,6 @@ export function createWebUiApi(): WebUiApi {
     // Why: paired web is a full renderer that wakes on activation; mobile wake is desktop-host-scoped and never reaches web.
     onResumeSleepingAgents: () => noopUnsubscribe,
     onSleepingMailChanged: () => noopUnsubscribe,
-    replySleepingAgentWake: () => {},
-    notifySleepingMailAvailability: () => {},
-    requestSleepingMailSnapshot: () => {},
     onTerminalZoom: () => noopUnsubscribe,
     ...createWebUiNativeWindowApi()
   }

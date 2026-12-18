@@ -1,5 +1,6 @@
 import { normalizeGitGraphFilters } from '../../../shared/git/history/git-graph-filters'
 import { normalizeExplorerDisplayRootByWorktree } from '../../../shared/file-listing/file-explorer-display-root'
+import type { BotSidebarFolders } from '../../../shared/bots/bot-sidebar-folders'
 import type { PersistedState } from '../../../shared/orca-profiles/persisted-state-types'
 import { getDefaultUIState } from '../../../shared/orca-profiles/constants'
 import { capActivityReadMarks } from '../../../shared/agent-status/activity-marks/activity-mark-patch'
@@ -16,6 +17,10 @@ import { normalizeStatusBarUsageMode } from '../../../shared/status-bar/status-b
 import { normalizeUsageMachine } from '../../../shared/agent-usage/display/usage-machine'
 import { normalizeStatusBarUsageFormat } from '../../../shared/status-bar/status-bar-usage-format'
 import { clampMarkdownTocPanelWidth } from '../../../shared/editor/markdown/markdown-toc-panel-width'
+import {
+  botSidebarFoldersFromUpdate,
+  withoutBotSidebarFoldersBase
+} from '../../../shared/bots/bot-sidebar-folders-rebase'
 import { normalizeSidebarBotsHeight } from '../../../shared/sidebar-bots-height'
 import { clampCombinedDiffFileTreeWidth } from '../../../shared/source-control/diff/combined-diff-file-tree-width'
 import {
@@ -61,14 +66,20 @@ export type UIUpdateOperations = {
 
 export function updatePersistedUI(
   operations: UIUpdateOperations,
-  updates: Partial<PersistedState['ui']>
+  updates: Partial<PersistedState['ui']> & { botSidebarFoldersBase?: BotSidebarFolders }
 ): void {
   const clearsProtectedSecret =
     'browserKagiSessionLink' in updates && !updates.browserKagiSessionLink
   if (clearsProtectedSecret) {
     operations.removeRetainedBlob(PROTECTED_SECRET_SLOT.browserKagiSessionLink)
   }
-  const sanitizedUpdates = stripMainOwnedTelemetryMarkerFromUI(updates)
+  const nextBotSidebarFolders = botSidebarFoldersFromUpdate(
+    operations.state.ui?.botSidebarFolders,
+    updates
+  )
+  const sanitizedUpdates = stripMainOwnedTelemetryMarkerFromUI(
+    withoutBotSidebarFoldersBase(updates)
+  )
   const { activeView, ...durableUpdates } = sanitizedUpdates
   // Read and clear stamps live in the host's clock; a whole-record write from a fast device is bounded too.
   // Lower values pass, so Undo can still lower a clear.
@@ -168,6 +179,7 @@ export function updatePersistedUI(
       ) ?? undefined,
     sidebarProjectsFirst:
       (sanitizedUpdates.sidebarProjectsFirst ?? operations.state.ui?.sidebarProjectsFirst) === true,
+    ...(nextBotSidebarFolders !== undefined ? { botSidebarFolders: nextBotSidebarFolders } : {}),
     syncTaskStatusFromWorkspaceBoard:
       sanitizedUpdates.syncTaskStatusFromWorkspaceBoard !== undefined
         ? sanitizedUpdates.syncTaskStatusFromWorkspaceBoard === true

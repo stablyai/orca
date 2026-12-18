@@ -17,7 +17,7 @@ import { botErrorMessage } from './bot-presentation'
 import { pruneBotSidebarChildren } from './bot-sidebar-child-presence'
 import { pruneBotSidebarPaging } from './bot-sidebar-paging'
 import { pruneBotSidebarOlderChats } from './use-bot-sidebar-older-chats'
-import { revealBotSidebarRow } from './reveal-bot-sidebar-row'
+import { expandCollapsedBotSidebarFolder, revealBotSidebarRow } from './reveal-bot-sidebar-row'
 
 type RowFocusRequest = {
   entryId: string
@@ -58,7 +58,8 @@ export function useBotSidebarSearch({
   listRef,
   savedEntries,
   onOpenBot,
-  enabled = true
+  enabled = true,
+  rendersFolders = true
 }: {
   listRef: React.RefObject<HTMLDivElement | null>
   savedEntries: readonly (
@@ -67,6 +68,8 @@ export function useBotSidebarSearch({
   )[]
   onOpenBot: () => void
   enabled?: boolean
+  /** False when this sidebar lists bots flat and must not open a shared folder. */
+  rendersFolders?: boolean
 }): BotSidebarSearchState {
   const [open, setOpen] = useState(false)
   const [hasQuery, setHasQuery] = useState(false)
@@ -139,6 +142,10 @@ export function useBotSidebarSearch({
       // Closing takes the field and results away; move focus to the row only if it would go with them.
       const focused = document.activeElement
       const moveFocus = focusIsNowhere() || !!regionRef.current?.contains(focused)
+      // A collapsed folder omits its rows, so expand it before the mount-dependent focus request.
+      if (moveFocus) {
+        expandCollapsedBotSidebarFolder(entryId, rendersFolders)
+      }
       flushSync(() => {
         const { collapsedGroups, toggleCollapsedGroup } = useAppStore.getState()
         if (collapsedGroups.has(BOTS_GROUP_KEY)) {
@@ -159,6 +166,7 @@ export function useBotSidebarSearch({
                 (focusIsNowhere() || document.activeElement === focused),
               focusName: true,
               defer: false,
+              rendersFolders,
               getList: () => listRef.current
             })
           }
@@ -166,7 +174,7 @@ export function useBotSidebarSearch({
         }
       })
     },
-    [listRef]
+    [listRef, rendersFolders]
   )
 
   const select = useCallback(

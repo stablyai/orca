@@ -23,22 +23,44 @@ import { normalizeStatusBarUsageFormat } from '../../../../../shared/status-bar/
 import { normalizeUsagePercentageDisplay } from '../../../../../shared/agent-usage/display/usage-percentage-display'
 import { mergeWorkspaceCleanupUIState } from '../../../../../shared/workspace-cleanup/workspace-cleanup-ui-state'
 import { getDefaultUIState } from '../../../../../shared/orca-profiles/constants'
+import {
+  normalizeBotSidebarFolders,
+  type BotSidebarFolders
+} from '../../../../../shared/bots/bot-sidebar-folders'
+import { rebaseBotSidebarFolders } from '../../../../../shared/bots/bot-sidebar-folders-rebase'
 import { pinnedBotUiState } from './paired-bot-ui-state'
+import { readStoredBotSidebarFolders } from './web-ui-folder-record'
 import { getStoredSettings } from './web-preferences-store'
 import { UI_STORAGE_KEY, readJson } from '../web-storage'
 
+type WebUIMergeUpdates = Partial<PersistedUIState> & {
+  botSidebarFoldersBase?: BotSidebarFolders
+  featureInteractionTelemetryBuckets?: unknown
+}
+
 export function mergeWebUIState(
   base: PersistedUIState,
-  updates: Partial<PersistedUIState>
+  updates: WebUIMergeUpdates
 ): PersistedUIState {
-  const { featureInteractionTelemetryBuckets: _reserved, ...safeUpdates } =
-    updates as Partial<PersistedUIState> & {
-      featureInteractionTelemetryBuckets?: unknown
-    }
+  const {
+    featureInteractionTelemetryBuckets: _reserved,
+    botSidebarFoldersBase,
+    botSidebarFolders,
+    ...safeUpdates
+  } = updates
   void _reserved
+  const folders =
+    botSidebarFolders === undefined
+      ? undefined
+      : rebaseBotSidebarFolders(
+          normalizeBotSidebarFolders(base.botSidebarFolders),
+          normalizeBotSidebarFolders(botSidebarFoldersBase ?? base.botSidebarFolders),
+          botSidebarFolders
+        )
   return {
     ...base,
     ...safeUpdates,
+    ...(folders !== undefined ? { botSidebarFolders: folders } : {}),
     workspaceCleanup: mergeWorkspaceCleanupUIState(
       base.workspaceCleanup,
       safeUpdates.workspaceCleanup
@@ -174,13 +196,16 @@ export function readLocalWebUIState<T>(
       storedSettings.compactWorktreeCards ? 'Compact' : 'Default'
     )
   }
-  const project: ProjectLocalWebUIState = (stored) =>
-    mergeWebUIState(base, {
+  const project: ProjectLocalWebUIState = (stored) => {
+    const folders = readStoredBotSidebarFolders()
+    return mergeWebUIState(base, {
       ...stored,
+      ...(folders === undefined ? {} : { botSidebarFolders: folders }),
       rightSidebarOpen:
         typeof stored.rightSidebarOpen === 'boolean'
           ? stored.rightSidebarOpen
           : storedSettings.rightSidebarOpenByDefault
     })
+  }
   return read ? read(project) : project(readJson<Partial<PersistedUIState>>(UI_STORAGE_KEY, {}))
 }

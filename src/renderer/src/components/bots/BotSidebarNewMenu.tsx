@@ -1,5 +1,13 @@
-import React from 'react'
-import { Bot as BotIcon, Download, LayoutTemplate, Link2, Plus, Users } from 'lucide-react'
+import React, { useRef } from 'react'
+import {
+  Bot as BotIcon,
+  Download,
+  FolderPlus,
+  LayoutTemplate,
+  Link2,
+  Plus,
+  Users
+} from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import {
   DropdownMenu,
@@ -26,7 +34,8 @@ export function BotSidebarNewMenu({
   hideNewGroupWhenUnavailable = false,
   onNewBot,
   onImport,
-  onNewGroup
+  onNewGroup,
+  onNewFolder
 }: {
   open: boolean
   onOpenChange: (open: boolean) => void
@@ -35,8 +44,10 @@ export function BotSidebarNewMenu({
   onNewBot: () => void
   onImport: () => void
   onNewGroup: () => void
+  onNewFolder?: () => void
 }): React.JSX.Element {
   const t = useTranslate()
+  const retainNameFocus = useRef(false)
   const newBotLabel = t('bots.section.newBot', 'New bot')
   const newLabel = t('bots.section.new', 'New bot or group')
   return (
@@ -59,7 +70,18 @@ export function BotSidebarNewMenu({
           {newLabel}
         </TooltipContent>
       </Tooltip>
-      <DropdownMenuContent side="bottom" align="start" sideOffset={6}>
+      <DropdownMenuContent
+        side="bottom"
+        align="start"
+        sideOffset={6}
+        onCloseAutoFocus={(event) => {
+          if (!retainNameFocus.current) {
+            return
+          }
+          retainNameFocus.current = false
+          event.preventDefault()
+        }}
+      >
         {/* New bot opens its dialog on click or Enter; hover or › shows the other ways to add one. */}
         <DropdownMenuSub>
           <DropdownMenuSubTrigger
@@ -116,6 +138,19 @@ export function BotSidebarNewMenu({
             </span>
           </DropdownMenuItem>
         )}
+        {onNewFolder ? (
+          <DropdownMenuItem
+            onSelect={() => {
+              retainNameFocus.current = true
+              onNewFolder?.()
+            }}
+          >
+            <span className={BOT_MENU_ROW}>
+              <FolderPlus className="size-3.5" />
+              {t('bots.folders.new', 'New folder')}
+            </span>
+          </DropdownMenuItem>
+        ) : null}
       </DropdownMenuContent>
     </DropdownMenu>
   )

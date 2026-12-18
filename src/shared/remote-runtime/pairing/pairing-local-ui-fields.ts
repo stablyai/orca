@@ -33,6 +33,7 @@ export const PAIRING_LOCAL_UI_FIELDS = [
   // Bots run on this computer; old hosts reject the unknown key.
   'hideBotCreatedWorkspaces',
   'botSidebarView',
+  'botSidebarFolders',
   'botsVisibleHostIds',
   'botChatFolds',
   'botItemActivityMarks',
@@ -59,7 +60,11 @@ export type PairingLocalUiField = (typeof PAIRING_LOCAL_UI_FIELDS)[number]
 // Omit pairing-local fields from host response types so accidental reads fail compilation.
 export type PairedUiState = Omit<PersistedUIState, PairingLocalUiField>
 
-const PAIRING_LOCAL_UI_FIELD_SET: ReadonlySet<string> = new Set(PAIRING_LOCAL_UI_FIELDS)
+const PAIRING_LOCAL_UI_FIELD_SET: ReadonlySet<string> = new Set([
+  ...PAIRING_LOCAL_UI_FIELDS,
+  // The layout a folder edit started from. It is not persisted, and old hosts reject unknown ui.set keys.
+  'botSidebarFoldersBase'
+])
 
 // Accept arbitrary objects because ui.set’s Zod-inferred optionality differs from persisted state.
 export function omitPairingLocalUiFields<T extends object>(state: T): Omit<T, PairingLocalUiField> {

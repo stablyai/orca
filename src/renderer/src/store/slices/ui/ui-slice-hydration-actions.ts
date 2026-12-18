@@ -237,7 +237,7 @@ export function createUiHydrationActions(set: UISliceSet, _get: UISliceGet): Par
           localBaseRefSuggestionFirstSkipped: ui.localBaseRefSuggestionFirstSkipped !== false,
           ...hydrateOneShotNoticesSeen(ui),
           ...hydrateWslMovedSection(ui),
-          ...hydrateReadAndBotState(ui, s.botItemActivityMarks, s.activityMarkSeeds),
+          ...hydrateReadAndBotState(ui, s, source),
           workspaceCleanupDismissals: sanitizeWorkspaceCleanupDismissals(
             ui.workspaceCleanup?.dismissals
           ),
