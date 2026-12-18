@@ -1,3 +1,4 @@
+import type { StructuredAgentSessionProviderRemoteControlEvent } from './structured-agent-session-provider-remote-control-event'
 import type { McpAppToolResult } from '../../../../shared/native-chat/mcp-apps/native-chat-mcp-app'
 import type { StructuredMessageSteeringInputs } from '../../../../shared/agent-session/options/codex-message-compiler'
 import type * as McpOpt from '../../../../shared/agent-session/options/protocol/agent-session-mcp'
@@ -128,6 +129,7 @@ export type StructuredAgentSessionLifecycleEvent =
   | StructuredAgentSessionEndedEvent
   | StructuredAgentSessionOptionsReportedEvent
   | StructuredAgentSessionRetiringEvent
+  | StructuredAgentSessionProviderRemoteControlEvent
 
 /** A logical failure stops input immediately; only a later ended event proves writer death. */
 export type StructuredAgentSessionRetiringEvent = {
@@ -183,6 +185,9 @@ export type StructuredAgentSessionAdapter = AdapterControls & {
   ): Promise<McpOpt.AgentSessionMcpResult>
   /** An MCP App's requests, answered by the running agent that ran its tool; never starts one. */
   mcpApps?: StructuredAgentSessionMcpApps
+  /** Connects or disconnects the running child's own remote link at once; false when no child runs,
+   *  and its next start follows the saved choice. */
+  setProviderRemoteControl?(sessionId: string, enabled: boolean): boolean
   /** Records the person's approval of one action the agent's automatic review denied; the retry is
    *  still reviewed. False: no running agent to record it. */
   approveAutoReviewDenial?(input: {

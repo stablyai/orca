@@ -1070,6 +1070,7 @@ import {
   ReadVisualImageParams,
   ReadVisualParams
 } from './structured-agent-session/agent-session-visual-params'
+import { ProviderRemoteControlParams } from './structured-agent-session/provider-remote-control-params'
 import { SkipAsyncQuestionsParams } from './structured-agent-session/skip-async-questions-params'
 import { AutoReviewApprovalParams } from './structured-agent-session/structured-agent-session-auto-review-params'
 import { ContinueInterruptedParams } from './structured-agent-session/structured-agent-session-continue-params'
@@ -1406,6 +1407,7 @@ export const RPC_PARAMS_BY_METHOD = {
   'agentSession.mcpAppSetModelContext': AgentSessionMcpAppModelContextParams,
   'agentSession.modelCatalog': ModelCatalogParams,
   'agentSession.options': OptionsParams,
+  'agentSession.providerRemoteControl': ProviderRemoteControlParams,
   'agentSession.queuedMessageDelete': QueuedMessageActionParams,
   'agentSession.queuedMessageEditHold': QueuedMessageEditHoldParams,
   'agentSession.queuedMessageMove': QueuedMessageMoveParams,

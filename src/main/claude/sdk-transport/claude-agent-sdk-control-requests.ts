@@ -8,7 +8,9 @@ import {
   providerDiagnostic,
   withProviderDiagnostic
 } from '../../../shared/agent-session/failures/agent-session-failure'
+import * as claudeRemoteControl from './claude-remote-control-request'
 import * as appControls from './claude-agent-sdk-mcp-app-controls'
+import type { RunControl } from './claude-agent-sdk-mcp-app-controls'
 
 export class ClaudeControlRequestError extends Error {
   constructor(
@@ -188,12 +190,6 @@ function claudeQueryMcpCallbackSubmitter(
 const missingClaudeControl = (subtype: string): Promise<never> =>
   Promise.reject(new ClaudeControlRequestError(subtype, `this SDK exposes no ${subtype} request`))
 
-type RunControl = <T>(
-  subtype: string,
-  invoke: (query: ClaudeControlQuery) => Promise<T>,
-  timeoutMs?: number | null
-) => Promise<T>
-
 function createClaudeMcpControls(run: RunControl): ClaudeMcpControls {
   return {
     ...appControls.createClaudeMcpAppControls(run, missingClaudeControl),
@@ -253,6 +249,9 @@ export type ClaudeControlSurface = {
   renameSession: (title: string, sessionId: string, options?: ClaudeControlOptions) => Promise<void>
   /** The `/mcp` panel's requests; test connections leave it out. */
   mcp?: ClaudeMcpControls
+  /** Connects or disconnects this session's Remote Control (claude.ai/code and the Claude apps);
+   * test connections leave it out. */
+  remoteControl?: claudeRemoteControl.ClaudeRemoteControlRequest
   /** Stops or restarts the CLI generating prompt suggestions; a new process starts unpaused. */
   setPromptSuggestionsPaused?: (paused: boolean, options?: ClaudeControlOptions) => Promise<void>
 }
@@ -348,6 +347,7 @@ export function createClaudeControlSurface(query: ClaudeControlQuery): ClaudeCon
           return read ? read() : missingClaudeControl('get_settings')
         },
         options?.timeoutMs
-      )
+      ),
+    remoteControl: claudeRemoteControl.createRequest(run, missingClaudeControl)
   }
 }

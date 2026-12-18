@@ -21,7 +21,7 @@ import type { AgentSessionOrcaStop } from '../agent-session/lifecycle/stopping/a
 import type { AgentSessionFailureFact } from '../agent-session/failures/agent-session-failure'
 import type {
   AgentJournalBoundedPayload,
-  AgentJournalMessageSendMode,
+  AgentJournalMessageItem,
   AgentJournalMessageState,
   AgentJournalPosition,
   AgentJournalToolCallEnding,
@@ -278,7 +278,9 @@ export type NativeChatMessage = NativeChatJournalRowFields & {
   /** Provider conversation-tree predecessor id; older hosts omit it. */
   parentId?: string
   /** How a user message was delivered when it was not an ordinary prompt. */
-  sentAs?: AgentJournalMessageSendMode
+  sentAs?: AgentJournalMessageItem['sentAs']
+  /** Where the person sent a user message from when it was not Orca. */
+  sentFrom?: AgentJournalMessageItem['sentFrom']
   /** Its text was shortened to fit the copy sent to this client; the host keeps it whole. */
   shortened?: true
   /** The journal row's own lifecycle; absent means unknown, never live. */

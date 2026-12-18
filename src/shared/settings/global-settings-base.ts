@@ -48,6 +48,7 @@ import type { GiteaGlobalSettings } from '../source-control/gitea-settings'
 import type { ManagedAccountNameSettings } from '../agent-accounts/managed-account-display-names'
 import type { NewTabMenuSettings } from '../new-tab-menu/new-tab-menu-layout'
 import type { UiLanguageSettings } from '../i18n/ui-language-settings'
+import type { NativeChatClaudeRemoteControlSettings } from '../native-chat/settings/native-chat-claude-remote-control'
 import type { ChatDeleteSettings } from '../agent-session/chat-deletion/orca-chat-delete'
 import type { MobilePairingRelaySettings } from '../remote-runtime/pairing/mobile-pairing-relay-settings'
 import type { UpdateGlobalSettings } from '../updater/automatic-update-mode'
@@ -89,6 +90,7 @@ export type GlobalSettingsBase = AntigravityChatAuthSettings &
   ClaudeAgentViewSettings &
   NativeChatGlobalSettings &
   NativeChatIdleStopSettings &
+  NativeChatClaudeRemoteControlSettings &
   SharedCodexServersSettings &
   NativeChatUsageLimitAutoContinueSettings &
   WorktreeDeletionPreferences &

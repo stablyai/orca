@@ -20,6 +20,7 @@ import { pressedStyle, radii, spacing, typography } from '../../../../theme/mobi
 import { themedStyleSheet, useThemedStyles } from '../../../../theme/themed-styles'
 import { useMobileColors } from '../../../../theme/use-mobile-color-scheme'
 import { MobileSlackMirrorPostLine } from '../../slack-mirror/MobileSlackMirrorPost'
+import { MobileNativeChatSentViaRemoteControl } from '../../remote-control/MobileNativeChatSentViaRemoteControl'
 import { useMobileSlackMirrorContext } from '../../slack-mirror/use-mobile-slack-mirror'
 import { slackMirrorPostedAsker } from '../../../../../../src/shared/connectors/slack-mirror-state'
 import {
@@ -227,6 +228,9 @@ export function MobileNativeChatUserMessageNotes({
       <MobileSlackMirrorPostLine messageId={message.id} />
       <MobileNativeChatMessageDelivery message={message} />
       {message.sentAs === 'goal' ? <MobileNativeChatSentAsGoal /> : null}
+      {message.sentFrom === 'provider-remote-control' ? (
+        <MobileNativeChatSentViaRemoteControl />
+      ) : null}
     </>
   )
 }

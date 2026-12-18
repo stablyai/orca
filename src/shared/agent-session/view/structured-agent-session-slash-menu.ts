@@ -30,6 +30,20 @@ export const STRUCTURED_AGENT_SESSION_MCP_COMMAND: SlashCommandSuggestion = {
   orcaOwned: true
 }
 
+/** Orca's Remote Control switch for a Claude chat; Claude's own command refuses there. */
+export const STRUCTURED_AGENT_SESSION_REMOTE_CONTROL_COMMAND: SlashCommandSuggestion = {
+  name: 'remote-control',
+  description: 'Connect or disconnect Remote Control',
+  orcaOwned: true
+}
+
+/** Claude's own short name for /remote-control, listed so typing /rc picks it, not a fuzzy match. */
+export const STRUCTURED_AGENT_SESSION_REMOTE_CONTROL_ALIAS_COMMAND: SlashCommandSuggestion = {
+  name: 'rc',
+  description: 'Short for /remote-control',
+  orcaOwned: true
+}
+
 /** Session options remain available on hosts predating conversation commands. */
 export const STRUCTURED_AGENT_SESSION_SLASH_COMMANDS: readonly SlashCommandSuggestion[] = [
   { name: 'model', description: 'Choose the model' },
@@ -70,11 +84,13 @@ export function structuredSessionSlashCommands(
     compactInstructions,
     interactionModeSupported = false,
     mcpPanel = false,
+    remoteControl = false,
     menuAgent = agent
   }: {
     compactInstructions?: boolean
     interactionModeSupported?: boolean
     mcpPanel?: boolean
+    remoteControl?: boolean
     /** The agent the next send runs on; differs from `agent` while a switch is pending. */
     menuAgent?: AgentType
   } = {}
@@ -94,7 +110,13 @@ export function structuredSessionSlashCommands(
   const orcaOwned = [
     ...modeCommands,
     ...(mcpPanel ? [STRUCTURED_AGENT_SESSION_MCP_COMMAND] : []),
-    ...newCommands
+    ...newCommands,
+    ...(agent === 'claude' && remoteControl
+      ? [
+          STRUCTURED_AGENT_SESSION_REMOTE_CONTROL_COMMAND,
+          STRUCTURED_AGENT_SESSION_REMOTE_CONTROL_ALIAS_COMMAND
+        ]
+      : [])
   ]
   const hostOwned = [
     ...orcaOwned,

@@ -1,6 +1,8 @@
 import type { GlobalSettings } from '../../../../../shared/settings/global-settings-types'
 import { useTranslate } from '@/i18n/use-translate'
 import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
+import { AGENT_SESSION_PROVIDER_REMOTE_CONTROL_RUNTIME_CAPABILITY } from '../../../../../shared/agent-session/capabilities/agent-session-runtime-capabilities'
+import { ClaudeRemoteControlSettingRow } from './ClaudeRemoteControlSettingRow'
 import { AGENT_SESSION_USAGE_LIMIT_AUTO_CONTINUE_RUNTIME_CAPABILITY } from '../../../../../shared/agent-session/lifecycle/operations/agent-session-create-capabilities'
 import {
   useChatSettingsOwnPermissions,
@@ -53,6 +55,11 @@ export function ChatBehaviorSetting({
       hostScope.target,
       AGENT_SESSION_USAGE_LIMIT_AUTO_CONTINUE_RUNTIME_CAPABILITY
     ) === 'supported'
+  const hostConnectsRemoteControl =
+    useStructuredAgentSessionHostCapabilityState(
+      STRUCTURED_CHAT_HOST,
+      AGENT_SESSION_PROVIDER_REMOTE_CONTROL_RUNTIME_CAPABILITY
+    ) === 'supported'
   // Only force-on locally; older remote hosts may still treat switching and auto-continue separately.
   const automaticSwitchingOn =
     hostScope.target.kind === 'local' && settings.automaticAccountSwitching === true
@@ -64,6 +71,7 @@ export function ChatBehaviorSetting({
     entries.resumeOnRestart,
     entries.idleStop,
     ...(hostContinuesUsageLimits ? [entries.autoContinueAfterUsageLimit] : []),
+    ...(hostConnectsRemoteControl ? [entries.claudeRemoteControl] : []),
     entries.idleCompaction,
     entries.backgroundCompaction,
     entries.claudeArtifactTool,
@@ -163,6 +171,21 @@ export function ChatBehaviorSetting({
               )}
             />
           )}
+        </SearchableSetting>
+      ) : null}
+      {hostConnectsRemoteControl ? (
+        <SearchableSetting
+          {...entries.claudeRemoteControl}
+          id={entries.claudeRemoteControl.targetSectionId}
+          forceVisible={forceVisible}
+          className="max-w-none"
+        >
+          <ClaudeRemoteControlSettingRow
+            title={entries.claudeRemoteControl.title}
+            description={entries.claudeRemoteControl.description}
+            value={settings.nativeChatClaudeRemoteControl}
+            updateSettings={updateSettings}
+          />
         </SearchableSetting>
       ) : null}
       <SearchableSetting

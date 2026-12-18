@@ -127,6 +127,7 @@ export function useSharedAgentChat(args: {
     files,
     threadGoal: controller.nativeChatThreadGoal,
     mcpPanel: controller.nativeChatMcpPanel,
+    remoteControl: controller.nativeChatRemoteControl,
     accountUsage: controller.nativeChatAccountUsage,
     onCommandNotice: sendError.show
   })

@@ -1,3 +1,4 @@
+import { NATIVE_CHAT_CLAUDE_REMOTE_CONTROL_VALUES } from '../../native-chat/settings/native-chat-claude-remote-control'
 import * as z from 'zod'
 import { lazyZodSchema } from '../../schema/lazy-zod-schema'
 import { isTaskProvider } from '../../work-items/task-providers'
@@ -162,6 +163,7 @@ export const SettingsUpdate = lazyZodSchema(() =>
         .transform((value) => normalizePRBotAuthorOverrides(value))
         .optional(),
       nativeChatResumeWorkOnRestart: z.boolean().optional(),
+      nativeChatClaudeRemoteControl: z.enum(NATIVE_CHAT_CLAUDE_REMOTE_CONTROL_VALUES).optional(),
       nativeChatPermissionMode: z.enum(AGENT_CHAT_PERMISSION_MODES).optional(),
       botFollowUps: z.enum(['queue', 'steer']).optional(),
       nativeChatQueueFollowUps: z.boolean().optional(),

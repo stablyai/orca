@@ -57,11 +57,12 @@ import { NativeChatWorkerAutoCloseBanner } from '@/components/native-chat/worker
 import { structuredAgentSessionReadFailureNotice } from '@/components/native-chat/messages/notices/structured-agent-session-read-failure-notice'
 import { useStructuredAgentSessionDeliveryNotices } from '@/components/native-chat/session/structured/delivery/use-structured-agent-session-delivery-notices'
 import { dispatchWasWithdrawn } from '../../../../shared/agent-session/requests/structured-agent-session-dispatch-rejection'
+import { useStructuredAgentSessionStartFailureFacts } from '@/components/native-chat/messages/notices/use-structured-agent-session-start-failure-facts'
 import { useNativeChatHostOutage } from '@/components/native-chat/host-access/use-native-chat-host-outage'
 import { useNativeChatHostOutageNotice } from '@/components/native-chat/host-access/use-native-chat-host-outage-notice'
+import { useNativeChatRemoteControlNotice } from '@/components/native-chat/remote-control/use-native-chat-remote-control-notice'
 import { useBotForWorkspace } from '@/components/bots/bot-workspace'
 import { useNativeChatHostSendGate } from '@/components/native-chat/host-access/use-native-chat-host-send-gate'
-import { useStructuredAgentSessionStartFailureFacts } from '@/components/native-chat/messages/notices/use-structured-agent-session-start-failure-facts'
 import { pendingPromptsAllUnanswerableHere } from '../../../../shared/agent-session/requests/prompts/agent-session-approval-subject'
 import { NativeChatHostSetupContext } from '@/components/native-chat/host-access/native-chat-host-setup'
 import {
@@ -88,6 +89,7 @@ export function NativeChatStructuredSession(props: Omit<NativeChatStructuredView
   const historyPhase = structuredChatHistoryPhase(provisionalLaunch, controller)
   const hostOutage = useNativeChatHostOutage(props.target)
   const hostNotice = useNativeChatHostOutageNotice(hostOutage)
+  const remoteControlNotice = useNativeChatRemoteControlNotice(props)
   const { composerError, reportComposerError } = useNativeChatComposerError(
     controller.commandRefusalCauses,
     props.sessionId,
@@ -236,6 +238,7 @@ export function NativeChatStructuredSession(props: Omit<NativeChatStructuredView
     sessionActive,
     hostSendGate,
     hostNotice: botServerDown ? null : hostNotice,
+    remoteControlNotice,
     kickoffSignIn: bot.signInOwed
   })
   const usageProviderProps = {

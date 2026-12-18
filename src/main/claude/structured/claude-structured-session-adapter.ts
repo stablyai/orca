@@ -1,3 +1,4 @@
+import { setClaudeSessionRemoteControl } from './remote-control/claude-remote-control-link'
 import { dispatchClaudeCommand } from './turns/claude-structured-command-dispatch'
 import { isKillDeliveredExitReceipt } from './lifecycle/claude-kill-delivered-exit-receipt'
 import * as mcpSkills from './mcp-skills/claude-mcp-skill-session'
@@ -226,6 +227,8 @@ export class ClaudeStructuredSessionAdapter implements StructuredAgentSessionAda
   holdsLiveProviderProcess = liveChild.claudeHoldsLiveProviderProcess(this.sessions)
   answerPrompt: StructuredAgentSessionAdapter['answerPrompt'] = (request) =>
     settleClaudePromptFreeingChild(this.asker(request), answerClaudeStructuredPrompt)
+  setProviderRemoteControl = (id: string, on: boolean): boolean =>
+    setClaudeSessionRemoteControl(this.sessions.get(id), on, id, this.deps, this.emit.bind(this))
   setOption: StructuredAgentSessionAdapter['setOption'] = (input) =>
     claudeOptions.setClaudeStructuredSessionOption(
       this.session(input.sessionId),

@@ -277,6 +277,7 @@ export type RuntimeStore = {
     botFollowUps?: GlobalSettings['botFollowUps']
     nativeChatCiResultLines?: GlobalSettings['nativeChatCiResultLines']
     nativeChatAutoContinueAfterUsageLimit?: GlobalSettings['nativeChatAutoContinueAfterUsageLimit']
+    nativeChatClaudeRemoteControl?: GlobalSettings['nativeChatClaudeRemoteControl']
     nativeChatIdleStopMinutes?: GlobalSettings['nativeChatIdleStopMinutes']
     nativeChatIdleCompaction?: GlobalSettings['nativeChatIdleCompaction']
     nativeChatBackgroundCompaction?: GlobalSettings['nativeChatBackgroundCompaction']

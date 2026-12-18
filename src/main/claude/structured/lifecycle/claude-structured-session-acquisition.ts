@@ -1,3 +1,4 @@
+import { observeClaudeBridgeState } from '../remote-control/claude-remote-control-link'
 import type { ClaudeLateDispatchOutcome } from '../claude-structured-dispatch-state'
 import type { AgentSessionAcquisition } from '../../../native-chat/agent-session-wire/providers/structured-agent-session-adapter'
 import { claudeChatConnectionOpener } from '../../relay/claude-kept-agent-connection'
@@ -93,9 +94,7 @@ export async function acquireClaudeSession({
     }
     launched?.reportUsage?.(message)
     if (message.type === 'system' && message.subtype === 'init' && isRootClaudeFrame(message)) {
-      firstRootInit ??= {
-        permissionMode: proof.readClaudeFrameString(message, 'permissionMode')
-      }
+      firstRootInit ??= { permissionMode: proof.readClaudeFrameString(message, 'permissionMode') }
       observeClaudeRootInit(liveSession, firstRootInit)
     }
     const permissionChanged = proof.observeClaudeReportedPermissionMode(observedOptions, message)
@@ -114,6 +113,7 @@ export async function acquireClaudeSession({
     if (liveSession) {
       liveSession.leafUuid = observedLeafUuid
       observations.observeClaudeSessionFrameFacts(liveSession, message)
+      observeClaudeBridgeState(liveSession, message, sessionId, deps, callbacks, input.events)
       if (message.type === 'result' && sessions.get(sessionId) === liveSession) {
         reportClaudeOptions(liveSession, sessions, input, deps.requestTimeoutMs, attempt, callbacks)
       }

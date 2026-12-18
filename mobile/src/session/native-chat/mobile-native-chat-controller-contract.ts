@@ -1,3 +1,4 @@
+import type { MobileStructuredRemoteControl } from './remote-control/use-mobile-structured-remote-control'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
 import type { StructuredAgentSessionTargetSelection } from '../../../../src/shared/agent-session/requests/structured-agent-session-send-mutation'
 import type { WorkerDockEntry } from '../../../../src/shared/orchestration/dock/worker-dock'
@@ -120,6 +121,8 @@ export type MobileNativeChatController = {
   nativeChatInterruptedContinue: MobileStructuredInterruptedContinue | null
   nativeChatThreadGoal: MobileStructuredThreadGoal | null
   nativeChatMcpPanel: MobileStructuredMcpPanel | null
+  /** Null unless the host saves a Claude chat's Remote Control choice. */
+  nativeChatRemoteControl: MobileStructuredRemoteControl | null
   nativeChatAccountUsage: MobileStructuredAccountUsage | null
   nativeChatRewind: AgentSessionRewindSurface | undefined
   nativeChatRewindUnavailable?: MobileNativeChatRewindUnavailable | null

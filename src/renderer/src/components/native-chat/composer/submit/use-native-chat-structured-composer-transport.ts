@@ -1,3 +1,6 @@
+import { useNativeChatRemoteControl } from '../../remote-control/use-native-chat-remote-control'
+import { setNativeChatRemoteControl } from '../../remote-control/native-chat-remote-control-actions'
+import { agentSessionProviderRemoteControlIsOn } from '../../../../../../shared/agent-session/remote-control/agent-session-provider-remote-control'
 import { openNativeChatAccountUsageModal } from '@/components/native-chat/usage/native-chat-account-usage-modal'
 import { useNativeChatMcpTray } from '@/components/native-chat/mcp/use-native-chat-mcp-tray'
 import { useStructuredAgentSessionHostCapabilityState } from '@/runtime/native-chat/host-capabilities/structured-agent-session-host-capability'
@@ -136,6 +139,7 @@ export function useNativeChatStructuredComposerTransport(args: {
     hostAgent?.capabilities.mcpServers === true &&
     (props.target.kind === 'local' || remoteManagesMcp)
   const mcpTray = useNativeChatMcpTray(props.sessionId, props.isVisible)
+  const remoteControl = useNativeChatRemoteControl(props.target, props.sessionId)
   const { fork, sideChat } = forks
   // Turned off while one shows: the read restarts without asking, and this hides what it held.
   const showsPromptSuggestions = useAppStoreKey('settings', (settings) =>
@@ -168,6 +172,7 @@ export function useNativeChatStructuredComposerTransport(args: {
             }
           : undefined,
       mcpPanel,
+      ...(props.agent === 'claude' && remoteControl.set ? { remoteControl: true as const } : {}),
       fork: nativeChatForkCommand({ fork, sideChat }, controller.isWorking, props.agent),
       capturePresentation: controller.capturePresentation,
       ...(sideChat ? { sideChat } : {}),
@@ -220,7 +225,16 @@ export function useNativeChatStructuredComposerTransport(args: {
                     (await changeThreadGoal(change)) === 'accepted'
                 }
               : {}),
-            ...(mcpPanel ? { openMcpPanel: mcpPanel.open } : {})
+            ...(mcpPanel ? { openMcpPanel: mcpPanel.open } : {}),
+            ...(props.agent === 'claude' && remoteControl.set
+              ? {
+                  toggleRemoteControl: () =>
+                    setNativeChatRemoteControl(
+                      remoteControl,
+                      !agentSessionProviderRemoteControlIsOn(remoteControl)
+                    )
+                }
+              : {})
           },
           onSent,
           options
@@ -269,6 +283,7 @@ export function useNativeChatStructuredComposerTransport(args: {
     controller,
     managesMcp,
     mcpTray,
+    remoteControl,
     fork,
     sideChat,
     worktreeId,

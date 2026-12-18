@@ -1,3 +1,4 @@
+import { MobileNativeChatRemoteControlStrip } from '../remote-control/MobileNativeChatRemoteControlStrip'
 import { MobileSlackMirrorItem } from '../slack-mirror/MobileSlackMirrorItem'
 import { getNativeChatAgentProfile } from '../../../../../src/shared/native-chat/input/commands/native-chat-agent-profiles'
 import { recordMobileNativeChatSkillPick } from './drafts/mobile-native-chat-draft-store'
@@ -285,6 +286,9 @@ export function MobileNativeChatComposer({
       />
       <View style={styles.composerInset} testID="native-chat-composer-inset">
         {editSession ? null : <MobileNativeChatMcpTray panel={structured?.mcpPanel} />}
+        {editSession ? null : (
+          <MobileNativeChatRemoteControlStrip remoteControl={structured?.remoteControl} />
+        )}
         {orca.usageSheet}
         {goal.strip}
         <MobileNativeChatEdgeTabs {...{ value, onChangeText, fieldRef, hidden, editSession }} />

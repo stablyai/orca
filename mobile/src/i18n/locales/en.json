@@ -4780,6 +4780,22 @@
       "needsNewerOrca": "Update Orca on {{host}} to manage MCP servers here.",
       "pasteHintCopyLink": "The browser couldn't open automatically. Tap Copy link, open it in your browser, then paste the final address back here."
     },
+    "remoteControl": {
+      "changeFailed": "couldn't change it",
+      "onByDefault": "on by default",
+      "openOnClaudeAi": "Open on claude.ai",
+      "retry": "Retry",
+      "disconnect": "Disconnect",
+      "sentFrom": "Sent via Remote Control",
+      "turnOff": "Turn off",
+      "stateOnNextMessage": "on next message",
+      "stateConnected": "connected",
+      "stateConnecting": "connecting…",
+      "stateFailedWithDetail": "failed: {{detail}}",
+      "stateFailed": "failed",
+      "stateOffByOrganization": "off by your organization",
+      "label": "Remote Control"
+    },
     "selectionQuote": {
       "action": "Quote",
       "hint": "Adds the selected text to your message as a quote"

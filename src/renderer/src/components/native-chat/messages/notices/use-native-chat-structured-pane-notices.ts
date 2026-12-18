@@ -51,6 +51,7 @@ export function useNativeChatStructuredPaneNotices({
   sessionActive = false,
   hostSendGate,
   hostNotice,
+  remoteControlNotice,
   kickoffSignIn
 }: {
   props: Omit<NativeChatStructuredViewProps, 'mode'>
@@ -71,6 +72,7 @@ export function useNativeChatStructuredPaneNotices({
   /** The account a new bot's refused kickoff needs signed in, which its setup card offers. */
   kickoffSignIn?: { account?: AgentSessionAccountKind } | null
   hostNotice: NativeChatComposerNotice | null
+  remoteControlNotice: NativeChatComposerNotice | null
 }) {
   const t = useTranslate()
   const launch = { ...provisionalLaunch, retry: submits.retryLaunch }
@@ -185,6 +187,9 @@ export function useNativeChatStructuredPaneNotices({
   )
   if (hostNotice) {
     notices.push(hostNotice)
+  }
+  if (remoteControlNotice) {
+    notices.push(remoteControlNotice)
   }
   // One Sign in on screen: while the composer's notice or Antigravity's sign-in strip has it,
   // transcript rows only say what wasn't sent.

@@ -8,7 +8,7 @@ export type ClaudeMcpAppControls = {
   callTool: (tool: string, args: Record<string, unknown>) => Promise<unknown>
 }
 
-type RunControl = <T>(
+export type RunControl = <T>(
   subtype: string,
   invoke: (query: ClaudeControlQuery) => Promise<T>,
   timeoutMs?: number | null

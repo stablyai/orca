@@ -1,4 +1,5 @@
 import { isAgentStatusHooksEnabledForAgent } from '../../../../shared/agent-hook-listener/configuration/agent-status-hooks-setting'
+import { nativeChatClaudeRemoteControl } from '../../../../shared/native-chat/settings/native-chat-claude-remote-control'
 import { preModeChatGetsFullAccess } from '../../../../shared/agent-launch/permissions/agent-chat-permission-mode'
 import { isTuiAgent } from '../../../../shared/agent-launch/catalog/tui-agent-config'
 import type { StructuredAgentSessionRuntimeDeps } from '../installation/structured-agent-session-runtime-contract'
@@ -15,6 +16,7 @@ export function structuredAgentSettingGates(
   | 'nativeChatClaudeArtifactTool'
   | 'nativeChatBackgroundCompaction'
   | 'piManagedExtensionsEnabled'
+  | 'resolveClaudeRemoteControl'
   | 'nativeChatPromptSuggestions'
   | 'sharedCodexServers'
 > {
@@ -25,6 +27,8 @@ export function structuredAgentSettingGates(
     nativeChatBackgroundCompaction: () => getSettings().nativeChatBackgroundCompaction === true,
     piManagedExtensionsEnabled: () => isAgentStatusHooksEnabledForAgent(getSettings(), 'pi'),
     nativeChatPromptSuggestions: () => nativeChatShowsPromptSuggestions(getSettings()),
+    resolveClaudeRemoteControl: () =>
+      nativeChatClaudeRemoteControl(getSettings().nativeChatClaudeRemoteControl),
     // Offered for this computer's chats only: a remote or WSL server runs plain Node, not Electron.
     sharedCodexServers: () =>
       process.versions.electron !== undefined && sharedCodexServersEnabled(getSettings())

@@ -32,7 +32,7 @@ export type NativeChatComposerNotice = NativeChatComposerNoticeContent & {
   signInDetails?: string
 } & (
     | { kind: 'error' | 'attachment' | 'device' | 'hidden-characters' }
-    | { kind: 'host'; tone: 'warning' | 'muted' }
+    | { kind: 'host' | 'remote-control'; tone: 'warning' | 'muted' }
   )
 
 /** Keep external errors apart from headline; localErrorIsOrcaWords identifies already-worded renderer errors. */

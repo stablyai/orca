@@ -1,3 +1,4 @@
+import { providerRemoteControl } from './structured-agent-session-provider-remote-control-read'
 import { optionCatalogAgent } from '../../../../shared/agent-session/options/option-catalog-agent'
 import { agentSessionLeaseOwnerVerdict } from '../../../../shared/agent-session/lifecycle/leases/agent-session-lease-adjudication'
 import { holdStructuredMailSources } from '../observations/structured-agent-session-mail-sources'
@@ -37,7 +38,7 @@ import {
 import { agentSessionRecordShownName } from '../../../runtime/agent-session/records/agent-session-record-shown-name'
 import type { RemoteServerUpdateStoppedChat } from '../../../../shared/remote-runtime/host-catalog/remote-server-update'
 
-type ReadContext = {
+export type ReadContext = {
   deps: StructuredAgentSessionHostDeps
   sessions: Map<string, StructuredAgentSessionHostSession> &
     Pick<StructuredAgentSessionConversations, 'observeConversationPublications'>
@@ -187,6 +188,10 @@ export function createStructuredAgentSessionConversationReads(context: () => Rea
         publishStatus(sessionId)
       })
     },
+    providerRemoteControl: (
+      sessionId: string,
+      choice: Parameters<typeof providerRemoteControl>[2]
+    ) => providerRemoteControl(context, sessionId, choice),
     holdMailSources: (attempts: readonly JournalMailAttempt[], signal: AbortSignal) => {
       const { serialize, sessions, deps, conversation, seal } = context()
       return holdStructuredMailSources(

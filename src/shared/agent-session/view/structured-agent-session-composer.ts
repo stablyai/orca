@@ -12,6 +12,7 @@ import {
   NEW_COMMAND_AGENTS,
   STRUCTURED_AGENT_SESSION_SLASH_COMMANDS
 } from './structured-agent-session-slash-menu'
+import * as remoteControl from './structured-agent-session-remote-control-composer'
 import type { AgentSessionConversationCommand } from '../conversation-context/agent-session-conversation-command'
 import type { AgentSessionThreadGoalChange } from '../thread-goals/agent-session-thread-goal-wire'
 import type { AgentSessionSlashCommand } from '../agent-session-wire'
@@ -44,6 +45,8 @@ export type StructuredAgentSessionComposerOptions = {
   changeThreadGoal?: (change: AgentSessionThreadGoalChange) => Promise<boolean>
   /** Without it, /mcp remains agent-handled text. */
   openMcpPanel?: () => void
+  /** Flips Claude's Remote Control; false when the host refused. Without it, the host is refused. */
+  toggleRemoteControl?: () => Promise<boolean>
 }
 
 /** Visible condition holding a refusal: agent/prompt/background work, an in-flight send or a Retry card. */
@@ -75,7 +78,10 @@ function commandParts(text: string, agent?: AgentType) {
   }
   const typed = match[1]!.toLowerCase()
   // Agents in NEW_COMMAND_AGENTS do not parse /new, so resolve it to the host clear command.
-  const name = agent && NEW_COMMAND_AGENTS.has(agent) && typed === 'new' ? 'clear' : typed
+  const name =
+    agent && NEW_COMMAND_AGENTS.has(agent) && typed === 'new'
+      ? 'clear'
+      : remoteControl.commandName(typed, agent)
   const argument = match[2]?.trim() ?? ''
   // Other commands take one line; a longer message that starts with their name is for the agent.
   return /[\n\r\u2028\u2029]/.test(argument) &&
@@ -116,6 +122,7 @@ export function isStructuredAgentSessionComposerCommand(
   const command = commandParts(text, agent)
   return Boolean(
     (command && structuredRecognizedCommands().some((entry) => entry.name === command.name)) ||
+    remoteControl.isClaudeCommand(command, agent) ||
     (agentSessionInteractionCommand(agent ?? '', text) !== null &&
       snapshot.some((entry) => entry.id === 'interactionMode'))
   )
@@ -151,7 +158,7 @@ export function prepareStructuredAgentSessionComposerCommand(
   const names = new Set(structuredRecognizedCommands().map((entry) => entry.name))
   return (text) => {
     const command = commandParts(text, agent)
-    return command !== null && names.has(command.name)
+    return names.has(command?.name ?? '') || remoteControl.isClaudeCommand(command, agent)
   }
 }
 
@@ -263,6 +270,9 @@ export async function dispatchStructuredAgentSessionComposerCommand(
     !isStructuredAgentSessionComposerCommand(text, controller.agent, controller.snapshot)
   ) {
     return { handled: false, accepted: false, error: null }
+  }
+  if (remoteControl.isClaudeCommand(command, controller.agent)) {
+    return remoteControl.dispatch(command, controller.toggleRemoteControl)
   }
   if (command.name === 'clear' || command.name === 'compact') {
     if (isAgentOwnedCompact(command.typed, controller)) {

@@ -83,6 +83,20 @@ const SHARED_SLASH_COMMAND_DESCRIPTIONS: SlashCommandDescriptionCopy = {
   config: {
     'Open settings in Terminal': (t) =>
       t('components.native-chat.slashCommandDescriptions.settings', 'Open settings in Terminal')
+  },
+  rc: {
+    'Short for /remote-control': (t) =>
+      t(
+        'components.native-chat.slashCommandDescriptions.remoteControlAlias',
+        'Short for /remote-control'
+      )
+  },
+  'remote-control': {
+    'Connect or disconnect Remote Control': (t) =>
+      t(
+        'components.native-chat.slashCommandDescriptions.remoteControlToggle',
+        'Connect or disconnect Remote Control'
+      )
   }
 }
 

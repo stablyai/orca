@@ -43,6 +43,8 @@ export type MobileComposerStructuredCatalog = {
   compactInstructions?: boolean
   /** `/mcp` opens the chat's MCP tray. */
   mcpPanel?: boolean
+  /** `/rc` toggles the chat's Remote Control. */
+  remoteControl?: boolean
   /** `/fork` forks the chat, and `/side` and `/btw` are Orca's, as on desktop. */
   fork?: boolean
   /** `/usage` opens the chat's account usage. */
@@ -83,7 +85,8 @@ export function mobileComposerCatalog({
       ? structuredSessionSlashCommands(agent, structured.conversationCommands, reported, {
           compactInstructions: structured.compactInstructions,
           interactionModeSupported,
-          mcpPanel: structured.mcpPanel
+          mcpPanel: structured.mcpPanel,
+          remoteControl: structured.remoteControl
         })
       : getAgentAnsweredNativeChatCommands(agent),
     discovery.skills

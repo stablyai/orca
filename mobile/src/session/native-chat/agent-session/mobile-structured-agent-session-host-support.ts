@@ -28,6 +28,7 @@ import {
   AGENT_SESSION_PHONE_USAGE_LIMIT_CONTINUE_CANCEL_RUNTIME_CAPABILITY,
   AGENT_SESSION_PHONE_USAGE_LIMIT_CONTINUE_RESUME_RUNTIME_CAPABILITY,
   AGENT_SESSION_SKIP_ASYNC_QUESTIONS_RUNTIME_CAPABILITY,
+  AGENT_SESSION_PROVIDER_REMOTE_CONTROL_RUNTIME_CAPABILITY,
   AGENT_SESSION_SUBSCRIBE_INSTALLS_HOST_RUNTIME_CAPABILITY,
   AGENT_SESSION_QUEUED_MESSAGE_SKILLS_EDIT_RUNTIME_CAPABILITY,
   AGENT_SESSION_SWITCH_PROVIDER_CAPABILITY,
@@ -119,6 +120,8 @@ export type StructuredAgentSessionHostSupport = {
   sendUsageLimitContinuation: boolean
   /** The host saves Skip on an async question card for every device. */
   skipAsyncQuestions?: boolean
+  /** The host saves and applies a Claude chat's Remote Control choice. */
+  providerRemoteControl?: boolean
   /** The host keeps its own MCP server list, which its chats' `/mcp` tray links to. */
   mcpServers?: boolean
   /** The host takes a phone's switch between its saved Antigravity accounts. */
@@ -220,6 +223,9 @@ export function structuredAgentSessionHostSupport(
     ),
     skipAsyncQuestions: capabilities.includes(
       AGENT_SESSION_SKIP_ASYNC_QUESTIONS_RUNTIME_CAPABILITY
+    ),
+    providerRemoteControl: capabilities.includes(
+      AGENT_SESSION_PROVIDER_REMOTE_CONTROL_RUNTIME_CAPABILITY
     ),
     mcpServers: capabilities.includes(MCP_SERVERS_RUNTIME_CAPABILITY),
     phoneProviderAccountSwitch: capabilities.includes(

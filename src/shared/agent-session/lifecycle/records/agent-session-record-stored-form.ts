@@ -6,6 +6,7 @@ import {
   type PersistedAgentSessionRecord,
   type PersistedAgentSessionObservationLease
 } from '../leases/agent-session-legacy-handoff-lease'
+import { isAgentSessionProviderRemoteControlChoice } from '../../remote-control/agent-session-provider-remote-control'
 import {
   decodePersistedAgentSessionProviderHandleChain,
   encodePersistedAgentSessionProviderHandleChain
@@ -83,6 +84,7 @@ export function decodePersistedAgentSessionRecord<L extends PersistedAgentSessio
     instructionsKey,
     botContextKeys: rawContextKeys,
     asyncQuestionsSkippedThrough: skipped,
+    providerRemoteControl,
     pendingProviderSwitch: _retiredPendingProviderSwitch,
     ...rest
   }: typeof record & { pendingProviderSwitch?: unknown } = record
@@ -101,6 +103,9 @@ export function decodePersistedAgentSessionRecord<L extends PersistedAgentSessio
       ...(botContextKeys ? { botContextKeys } : {}),
       ...(isAgentSessionLastTurn(lastTurn) ? { lastTurn } : {}),
       ...(typeof skipped === 'string' && skipped ? { asyncQuestionsSkippedThrough: skipped } : {}),
+      ...(isAgentSessionProviderRemoteControlChoice(providerRemoteControl)
+        ? { providerRemoteControl }
+        : {}),
       providerHandleChain,
       lease: { ...lease, deathEvidence: decodeDeathEvidence(lease.deathEvidence) }
     },
