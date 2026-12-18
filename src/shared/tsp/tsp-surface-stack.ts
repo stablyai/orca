@@ -158,7 +158,7 @@ export class TspSurfaceStack {
     entry.snapshot = { ...entry.snapshot, closed: true }
   }
 
-  /** Drops the oldest closed surfaces over the retention budget; returns their ids. */
+  /** Drops the oldest closed surfaces over the retention budget; returns the ids to report (`listen:false` ones hear nothing). */
   #evictClosed(): string[] {
     const closed = this.#entries.filter((entry) => entry.snapshot.closed)
     let nodes = closed.reduce((sum, entry) => sum + entry.document.nodeCount, 0)
@@ -175,7 +175,7 @@ export class TspSurfaceStack {
     if (evicted.size > 0) {
       this.#entries = this.#entries.filter((entry) => !evicted.has(entry))
     }
-    return [...evicted].map((entry) => entry.snapshot.id)
+    return [...evicted].filter((entry) => entry.listen).map((entry) => entry.snapshot.id)
   }
 
   /** Bottom to top: screen surfaces cover the others. */

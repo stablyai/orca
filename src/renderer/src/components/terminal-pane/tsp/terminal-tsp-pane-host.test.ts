@@ -81,17 +81,16 @@ describe('TerminalTspPaneHost', () => {
     const { terminal, order, host, enabled } = setup()
     await write(terminal, `\x1b_tsp;q;${HELLO}\x1b\\${OPEN_SURFACE}`)
     enabled.value = false
-    // The running program keeps its surface and even a repeated hello.
-    await write(terminal, HELLO_THEN_DA1)
+    // The running program keeps its surface.
+    await write(terminal, OPEN_SURFACE)
     expect(host.session.hasLiveSurface()).toBe(true)
-    expect(order).toEqual(['hello', 'hello', 'da1'])
-    host.handlePtyExit()
+    // A hello marks a successor program, even before any reset: it is not answered and the old surface goes.
     await write(terminal, `${HELLO_THEN_DA1}${OPEN_SURFACE}`)
-    expect(order).toEqual(['hello', 'hello', 'da1', 'da1'])
+    expect(order).toEqual(['hello', 'da1'])
     expect(host.session.hasLiveSurface()).toBe(false)
     enabled.value = true
     await write(terminal, HELLO_THEN_DA1)
-    expect(order).toEqual(['hello', 'hello', 'da1', 'da1', 'hello', 'da1'])
+    expect(order).toEqual(['hello', 'da1', 'hello', 'da1'])
   })
 
   it('drops the surfaces on RIS, the next prompt and PTY exit', async () => {
