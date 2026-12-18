@@ -1,6 +1,7 @@
 import { realpath, stat } from 'node:fs/promises'
 import { waitForPromiseWithSignal } from '../../../shared/concurrency/abort-signal-reason'
 import { agentSessionOperationDirectory } from '../../runtime/agent-session/launch/agent-session-launch-directory'
+import { isFloatingWorkspaceId } from '../../../shared/workspace/identity/floating-workspace-worktree'
 import { agentJournalSubmissionKey } from '../../../shared/agent-session/journal/agent-session-journal-item-key'
 import type { AgentSessionRewindCheckpointAvailability } from '../../../shared/agent-session/lifecycle/rewind/agent-session-rewind'
 import type { AgentSessionRewindReason } from '../../../shared/agent-session/lifecycle/rewind/agent-session-rewind-reasons'
@@ -22,7 +23,7 @@ import {
 } from './rewind-checkpoint-workspace-scope'
 
 export type StructuredAgentSessionRewindCheckpoints = {
-  rememberLaunchDirectory: (sessionId: string, cwd: string) => void
+  rememberLaunchDirectory: (sessionId: string, cwd: string, workspaceRoot: string) => void
   captureTurnBaseline: (
     sessionId: string,
     clientMessageId: string,
@@ -64,8 +65,8 @@ export function createStructuredAgentSessionRewindCheckpoints(
   }
 ): StructuredAgentSessionRewindCheckpoints {
   let service: RewindCheckpointService | null = null
-  // Legacy pins may be aliases. Only trust the target verified for this launch.
-  const launchAliases = new Map<string, string>()
+  // A scoped chat snapshots its own checkout but can write anywhere in the workspace.
+  const launches = new Map<string, { cwd: string; workspaceRoot: string }>()
   const getService = (): RewindCheckpointService => {
     if (!service) {
       const { deps, now } = readHost()
@@ -82,7 +83,7 @@ export function createStructuredAgentSessionRewindCheckpoints(
     sessionId: string,
     signal?: AbortSignal,
     failClosedOnRestoreTimeout = false
-  ): Promise<{ cwd: string; wslDistro: string | null } | null> => {
+  ): Promise<{ cwd: string; workspaceRoot: string; wslDistro: string | null } | null> => {
     if (signal?.aborted) {
       return null
     }
@@ -96,20 +97,18 @@ export function createStructuredAgentSessionRewindCheckpoints(
       ? createRestoreFenceDeadline(signal, ACTIVE_RESTORE_SCOPE_TIMEOUT_MS)
       : null
     try {
-      const resolved = agentSessionOperationDirectory(deps, record).catch(async () => {
-        // A running chat can outlive a catalog scan. Never follow a redirected pin.
-        const pin = record.launchDirectory
-        if (!pin) {
-          return null
-        }
-        const cwd = await realpath(pin)
-        return cwd === (launchAliases.get(sessionId) ?? pin) && (await stat(cwd)).isDirectory()
-          ? cwd
-          : null
-      })
+      const pin = record.launchDirectory
+      const launch = pin ? launches.get(sessionId) : undefined
+      // A running provider already has a verified folder. Don't wait for another catalog scan.
+      const resolved =
+        pin && !isFloatingWorkspaceId(record.location.workspaceId)
+          ? realpath(pin).then(async (cwd) =>
+              cwd === (launch?.cwd ?? pin) && (await stat(cwd)).isDirectory() ? cwd : null
+            )
+          : agentSessionOperationDirectory(deps, record)
       const waitSignal = deadline?.signal ?? signal
       const cwd = await (waitSignal ? waitForPromiseWithSignal(resolved, waitSignal) : resolved)
-      return cwd ? { cwd, wslDistro } : null
+      return cwd ? { cwd, workspaceRoot: launch?.workspaceRoot ?? cwd, wslDistro } : null
     } catch {
       if (deadline?.timedOut() && !signal?.aborted && service?.hasActiveRestore(sessionId)) {
         throw new WorkspaceRestoreWaitTimeoutError()
@@ -156,12 +155,12 @@ export function createStructuredAgentSessionRewindCheckpoints(
         const otherDir = await resolveSessionDirectory(otherId, signal)
         if (
           otherDir &&
-          normalizeWorkspaceWslDistro(otherDir.cwd, otherDir.wslDistro) !== targetDistro
+          normalizeWorkspaceWslDistro(otherDir.workspaceRoot, otherDir.wslDistro) !== targetDistro
         ) {
           continue
         }
         // An unresolved folder can still have a live writer.
-        if (!otherDir || otherDir.cwd === cwd) {
+        if (!otherDir || otherDir.workspaceRoot === cwd) {
           overlaps = true
         } else {
           targetScope ??= await resolveWorkspaceScope(cwd, wslDistro, {
@@ -169,10 +168,14 @@ export function createStructuredAgentSessionRewindCheckpoints(
             resolveWslRealPath: true,
             ...(signal ? { signal } : {})
           })
-          const otherScope = await resolveWorkspaceScope(otherDir.cwd, otherDir.wslDistro, {
-            resolveWslRealPath: true,
-            ...(signal ? { signal } : {})
-          })
+          const otherScope = await resolveWorkspaceScope(
+            otherDir.workspaceRoot,
+            otherDir.wslDistro,
+            {
+              resolveWslRealPath: true,
+              ...(signal ? { signal } : {})
+            }
+          )
           overlaps = workspaceScopesOverlap(targetScope, otherScope)
         }
       }
@@ -199,13 +202,8 @@ export function createStructuredAgentSessionRewindCheckpoints(
   }
 
   return {
-    rememberLaunchDirectory: (sessionId, cwd) => {
-      const pin = readHost().deps.store.getRecord(sessionId)?.launchDirectory
-      if (pin && pin !== cwd) {
-        launchAliases.set(sessionId, cwd)
-      } else {
-        launchAliases.delete(sessionId)
-      }
+    rememberLaunchDirectory: (sessionId, cwd, workspaceRoot) => {
+      launches.set(sessionId, { cwd, workspaceRoot })
     },
     captureTurnBaseline: async (sessionId, clientMessageId, signal, skipSnapshot) => {
       const { deps } = readHost()
@@ -221,7 +219,7 @@ export function createStructuredAgentSessionRewindCheckpoints(
             return
           }
           await service.waitForWorkspaceRestore(
-            dir?.cwd ?? null,
+            dir?.workspaceRoot ?? null,
             dir?.wslDistro ?? null,
             signal,
             sessionId,
@@ -248,6 +246,7 @@ export function createStructuredAgentSessionRewindCheckpoints(
         sessionId,
         itemId: agentJournalSubmissionKey(clientMessageId),
         cwd: dir.cwd,
+        workspaceRoot: dir.workspaceRoot,
         wslDistro: dir.wslDistro,
         ...(workspaceId !== undefined ? { workspaceId } : {}),
         signal
@@ -287,7 +286,7 @@ export function createStructuredAgentSessionRewindCheckpoints(
       }
     },
     deleteSessionCheckpoints: (sessionId) => {
-      launchAliases.delete(sessionId)
+      launches.delete(sessionId)
       return getService().deleteSessionCheckpoints(sessionId)
     }
   }

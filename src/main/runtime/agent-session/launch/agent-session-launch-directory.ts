@@ -1,15 +1,18 @@
-import { stat } from 'node:fs/promises'
+import { realpath, stat } from 'node:fs/promises'
 import type { AgentSessionRecord } from '../../../../shared/agent-session/lifecycle/agent-session-record'
 import { isDefinitiveAbsence } from '../../../../shared/errors/definitive-filesystem-absence'
 import { AgentSessionPreSpawnError } from '../../../native-chat/agent-session-wire/providers/structured-agent-session-adapter-errors'
 import type { AgentSessionRecordStore } from '../records/agent-session-record-store'
 import { agentSessionPinnedLaunchDirectory } from '../records/agent-session-record-launch-directory'
-import { LOCAL_EXECUTION_HOST_ID } from '../../../../shared/execution-host/execution-host'
+import {
+  isNativeLocalLocation,
+  LOCAL_EXECUTION_HOST_ID
+} from '../../../../shared/execution-host/execution-host'
 import { isFloatingWorkspaceId } from '../../../../shared/workspace/identity/floating-workspace-worktree'
 import { isLocalBotHomeDirectory } from '../../../workspaces/cleanup/chat-history/deleted-bot-home-paths'
 import { getStructuredAgentSessionHost } from '../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import { WORKSPACE_SELECTOR_NOT_FOUND } from '../../workspaces/catalog/workspace-selector-candidates'
-import { canonicalWorkspaceDirectory } from './chat-workspace-directory'
+import { canonicalWorkspaceDirectory, type ChatLaunchDirectory } from './chat-workspace-directory'
 
 /** Resuming a chat elsewhere would change its project context. */
 export function agentSessionLaunchFolderMissing(
@@ -24,19 +27,27 @@ export function agentSessionLaunchFolderMissing(
 export type AgentSessionLaunchDirectoryDeps = {
   store: Pick<AgentSessionRecordStore, 'pinLaunchDirectory'>
   /** Absolute path of a workspace on this host, by the workspace's current directory policy. */
-  resolveWorkspacePath: (workspaceId: string) => Promise<string>
+  resolveWorkspacePath: (workspaceId: string, fallback?: 'saved') => Promise<string>
 }
 
 type WorkspacePathSource = Partial<Pick<AgentSessionLaunchDirectoryDeps, 'resolveWorkspacePath'>>
 type SessionFolder = Pick<AgentSessionRecord, 'location' | 'launchDirectory'>
+type DirectoryOptions = { workspaceOptional?: boolean; allowSavedRoot?: boolean }
 
 async function sessionWorkspaceRoot(
   deps: WorkspacePathSource,
   record: SessionFolder,
-  options?: { workspaceOptional?: boolean }
+  options?: DirectoryOptions
 ): Promise<string | null> {
   const { workspaceId, executionHostId } = record.location
   try {
+    if (
+      options?.allowSavedRoot &&
+      record.launchDirectory &&
+      isNativeLocalLocation(record.location)
+    ) {
+      return (await deps.resolveWorkspacePath?.(workspaceId, 'saved')) ?? null
+    }
     return (await deps.resolveWorkspacePath?.(workspaceId)) ?? null
   } catch (error) {
     if (options?.workspaceOptional) {
@@ -65,11 +76,11 @@ async function sessionWorkspaceRoot(
 }
 
 /** Only floating pins are independent. A bot's registered folder is itself a valid root. */
-export async function existingAgentSessionDirectory(
+async function existingSessionFolders(
   deps: WorkspacePathSource,
   record: SessionFolder,
-  options?: { workspaceOptional?: boolean }
-): Promise<string | null> {
+  options?: DirectoryOptions
+): Promise<ChatLaunchDirectory | null> {
   const pinned = agentSessionPinnedLaunchDirectory(record)
   const floatingPin = pinned !== undefined && isFloatingWorkspaceId(record.location.workspaceId)
   const root = floatingPin ? pinned : await sessionWorkspaceRoot(deps, record, options)
@@ -80,7 +91,7 @@ export async function existingAgentSessionDirectory(
     if (pinned !== undefined && !floatingPin) {
       return await canonicalWorkspaceDirectory(root, pinned)
     }
-    return (await stat(root)).isDirectory() ? root : null
+    return (await stat(root)).isDirectory() ? { cwd: root, workspaceRoot: root } : null
   } catch (error) {
     // Only absence means the folder is gone; a permission or I/O failure is reported as itself.
     if (isDefinitiveAbsence(error)) {
@@ -90,28 +101,44 @@ export async function existingAgentSessionDirectory(
   }
 }
 
+export async function existingAgentSessionDirectory(
+  deps: WorkspacePathSource,
+  record: SessionFolder,
+  options?: DirectoryOptions
+): Promise<string | null> {
+  return (await existingSessionFolders(deps, record, options))?.cwd ?? null
+}
+
 /** Revalidate saved folders without pinning or changing the policy for unpinned workspaces. */
 export async function agentSessionOperationDirectory(
   deps: WorkspacePathSource,
-  record: SessionFolder
+  record: SessionFolder,
+  options?: Pick<DirectoryOptions, 'allowSavedRoot'>
 ): Promise<string | null> {
   return record.launchDirectory === undefined
     ? sessionWorkspaceRoot(deps, record)
-    : existingAgentSessionDirectory(deps, record)
+    : existingAgentSessionDirectory(deps, record, options)
 }
 
 /** Launch also repairs legacy unpinned floating chats and bot homes. */
 export async function resolveAgentSessionLaunchDirectory(
   deps: AgentSessionLaunchDirectoryDeps,
-  record: AgentSessionRecord
+  record: AgentSessionRecord,
+  remember?: (sessionId: string, cwd: string, workspaceRoot: string) => void
 ): Promise<string> {
-  const resolved = await agentSessionOperationDirectory(deps, record)
+  const pinned = record.launchDirectory !== undefined
+  const folders = pinned ? await existingSessionFolders(deps, record) : null
+  const resolved = pinned ? (folders?.cwd ?? null) : await sessionWorkspaceRoot(deps, record)
   if (resolved === null) {
     throw agentSessionLaunchFolderMissing(record.launchDirectory ?? record.location.workspaceId)
   }
+  const floating = isFloatingWorkspaceId(record.location.workspaceId)
+  if (folders && !floating) {
+    remember?.(record.sessionId, folders.cwd, folders.workspaceRoot)
+  }
   const shouldPin =
-    record.launchDirectory === undefined &&
-    (isFloatingWorkspaceId(record.location.workspaceId) ||
+    !pinned &&
+    (floating ||
       (record.location.workspaceKind === 'folder' &&
         record.location.executionHostId === LOCAL_EXECUTION_HOST_ID &&
         record.location.wslDistro === null &&
@@ -119,6 +146,10 @@ export async function resolveAgentSessionLaunchDirectory(
   if (shouldPin) {
     try {
       await deps.store.pinLaunchDirectory(record.sessionId, resolved)
+      if (remember && !floating) {
+        const home = await realpath(resolved)
+        remember(record.sessionId, home, home)
+      }
     } catch (error) {
       // Pin failure cannot block launch; a later launch can retry.
       console.warn('[agent-session] launch directory pin failed', record.sessionId, error)

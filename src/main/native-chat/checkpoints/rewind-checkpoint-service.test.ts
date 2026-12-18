@@ -70,8 +70,8 @@ async function git(cwd: string, args: string[]): Promise<string> {
   return stdout.trim()
 }
 
-async function createRepo(): Promise<string> {
-  const dir = await mkdtemp(path.join(tmpdir(), 'orca-rewind-test-'))
+async function createRepo(parent = tmpdir()): Promise<string> {
+  const dir = await mkdtemp(path.join(parent, 'orca-rewind-test-'))
   cleanupDirs.push(dir)
   await git(dir, ['init', '-b', 'main'])
   await writeFile(path.join(dir, 'tracked.txt'), 'v1\n', 'utf8')
@@ -131,7 +131,9 @@ async function fileExists(target: string): Promise<boolean> {
 
 describe('RewindCheckpointService', () => {
   it('keeps a pinned writer visible to rewind during a cold workspace scan', async () => {
-    const repo = await realpath(await createRepo())
+    const workspace = await realpath(await mkdtemp(path.join(tmpdir(), 'orca-multi-')))
+    onTestFinished(() => rm(workspace, { recursive: true, force: true }))
+    const repo = await realpath(await createRepo(workspace))
     const pin = path.join(repo, 'api')
     await mkdir(pin)
     const writer = agentSessionRecordFixture({
@@ -178,11 +180,13 @@ describe('RewindCheckpointService', () => {
     const alias = path.join(separate, 'legacy')
     await symlink(pin, alias, 'junction')
     writer.launchDirectory = alias
-    const launched = await resolveAgentSessionLaunchDirectory(
-      { store: rig.store, resolveWorkspacePath: async () => repo },
-      writer
-    )
-    checkpoints.rememberLaunchDirectory('writer', launched)
+    const launch = (root: string) =>
+      resolveAgentSessionLaunchDirectory(
+        { store: rig.store, resolveWorkspacePath: async () => root },
+        writer,
+        checkpoints.rememberLaunchDirectory
+      )
+    await launch(repo)
     await checkpoints.captureTurnBaseline('writer', 'legacy')
     expect(
       await checkpoints.preflightRestoreForRewind('writer', agentJournalSubmissionKey('legacy'))
@@ -195,8 +199,18 @@ describe('RewindCheckpointService', () => {
     ).toMatchObject({ reason: 'no-checkpoint' })
     expect(await checkpoints.preflightRestoreForRewind('target', item)).toBe('workspace-busy')
     writer.launchDirectory = separate
-    checkpoints.rememberLaunchDirectory('writer', separate)
+    await launch(separate)
     expect(await checkpoints.preflightRestoreForRewind('target', item)).toBeNull()
+
+    // A starting folder inside one member doesn't restrict writes to its sibling.
+    const sibling = await realpath(await createRepo(workspace))
+    writer.launchDirectory = sibling
+    await launch(workspace)
+    await checkpoints.captureTurnBaseline('writer', 'scoped')
+    expect(
+      await checkpoints.preflightRestoreForRewind('writer', agentJournalSubmissionKey('scoped'))
+    ).toBeNull()
+    expect(await checkpoints.preflightRestoreForRewind('target', item)).toBe('workspace-busy')
   })
 
   it('captures and restores tracked edits, deletions, untracked files, and gitignore-hidden files without mutating HEAD or user index', async () => {

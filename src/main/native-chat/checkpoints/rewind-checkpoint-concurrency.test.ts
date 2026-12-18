@@ -413,6 +413,7 @@ describe('RewindCheckpointService restore concurrency fence (STA-23198)', () => 
 describe('RewindCheckpointService bounded restore fence wait and abort-aware scope checks (STA-23231)', () => {
   it('fails closed at the bounded deadline on a stalled restore without releasing the fence early', async () => {
     const repo = await createRepo()
+    const sibling = await createRepo()
     const { storage } = createSqliteStorage()
     const service = new RewindCheckpointService(storage, silentLogger)
 
@@ -447,9 +448,10 @@ describe('RewindCheckpointService bounded restore fence wait and abort-aware sco
       .captureTurnBaseline({
         sessionId: 'sess-fresh',
         itemId: 'orca:send:f1',
-        cwd: repo,
+        cwd: sibling,
+        workspaceRoot: path.dirname(repo),
         wslDistro: null,
-        workspaceId: 'ws-stalled'
+        workspaceId: 'ws-parent'
       })
       .then(
         () => {

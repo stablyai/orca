@@ -38,7 +38,7 @@ export type StructuredAgentSessionRuntimeDeps = StructuredAgentSessionTransportO
   hostId: string
   /** Key id this host's claims are minted under. */
   claimKeyId: string
-  resolveWorkspacePath: (workspaceId: string) => Promise<string>
+  resolveWorkspacePath: (workspaceId: string, fallback?: 'saved') => Promise<string>
   resolveCodexCommand?: (options?: {
     pathEnv?: string | null
     homePath?: string

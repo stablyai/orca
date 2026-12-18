@@ -17,6 +17,11 @@ import {
 import { codexProviderProbeCwd } from '../../../../codex/structured/session-lifecycle/codex-provider-session-rename'
 import { resolveHiddenProbeCwd } from '../../../../lib/hidden-probe-cwd'
 import { resolveAgentSessionLaunchDirectory } from '../../../agent-session/launch/agent-session-launch-directory'
+import { chatWorkspacePathResolver } from '../../../agent-session/launch/chat-workspace-directory'
+import {
+  partialRuntimeStore,
+  storeFolderWorkspace
+} from '../../../construction/test-context/runtime-store-partial-fixture'
 import type { OrcaRuntimeService } from '../../../orca-runtime'
 import { resolveUnlaunchedIntent } from './agent-launch-intent-resolution'
 
@@ -103,15 +108,40 @@ describe('workspace-relative chat launches', () => {
     await expect(resume()).rejects.toMatchObject({ reason: 'launchFolderMissing' })
   })
 
-  it('keeps at-rest Codex probes out of a folder redirected outside the workspace', async () => {
+  it('rechecks cold Codex probes against the saved local workspace after a scan miss', async () => {
     const { root, api, sibling } = await workspace()
-    const record = { ...agentSessionRecordFixture(), launchDirectory: api }
+    const folder = storeFolderWorkspace({
+      id: 'parent',
+      projectGroupId: 'g',
+      folderPath: root,
+      executionHostId: 'local'
+    })
+    const catalog = partialRuntimeStore({ getFolderWorkspaces: () => [folder] })
+    const resolveWorkspacePath = chatWorkspacePathResolver(
+      () => catalog,
+      async () => {
+        throw new Error('selector_not_found')
+      }
+    )
+    const fixture = agentSessionRecordFixture()
+    const record = {
+      ...fixture,
+      location: {
+        ...fixture.location,
+        workspaceKind: 'folder' as const,
+        workspaceId: 'folder:parent'
+      },
+      launchDirectory: api
+    }
     const probe = () =>
       codexProviderProbeCwd(record, {
-        resolveWorkspacePath: async () => root,
+        resolveWorkspacePath,
         resolveLaunchArgs: () => []
       })
     await expect(probe()).resolves.toEqual({ cwd: api, workspaceCwd: api })
+    folder.executionHostId = 'ssh:elsewhere'
+    await expect(probe()).rejects.toThrow('selector_not_found')
+    folder.executionHostId = 'local'
     await rm(api, { recursive: true })
     await symlink(sibling, api, 'junction')
     await expect(probe()).resolves.toEqual({ cwd: resolveHiddenProbeCwd(), workspaceCwd: null })

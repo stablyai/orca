@@ -34,7 +34,10 @@ export async function codexProviderProbeCwd(
   deps: CodexProviderInvocationDeps,
   options?: { workspaceOptional?: boolean }
 ): Promise<CodexProbeDirectory> {
-  const workspaceCwd = await existingAgentSessionDirectory(deps, record, options)
+  const workspaceCwd = await existingAgentSessionDirectory(deps, record, {
+    ...options,
+    allowSavedRoot: true
+  })
   return { cwd: workspaceCwd ?? resolveHiddenProbeCwd(), workspaceCwd }
 }
 

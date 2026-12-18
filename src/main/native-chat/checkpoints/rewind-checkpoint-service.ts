@@ -55,11 +55,13 @@ export class RewindCheckpointService {
     sessionId: string
     itemId: string
     cwd: string
+    /** A narrower starting folder doesn't restrict where a provider may write. */
+    workspaceRoot?: string
     wslDistro: string | null
     workspaceId?: string
     signal?: AbortSignal
   }): Promise<void> {
-    const { sessionId, itemId, cwd, wslDistro, workspaceId, signal } = input
+    const { sessionId, itemId, cwd, workspaceRoot = cwd, wslDistro, workspaceId, signal } = input
     if (signal?.aborted) {
       return
     }
@@ -71,7 +73,7 @@ export class RewindCheckpointService {
         resolvedScopeHasWslRealPath = hasWslRealPath
       }
     }
-    await this.waitForWorkspaceRestore(cwd, wslDistro, signal, sessionId, workspaceId, {
+    await this.waitForWorkspaceRestore(workspaceRoot, wslDistro, signal, sessionId, workspaceId, {
       onScope: (scope) => recordResolvedScope(scope, true)
     })
     if (this.storage.readOnly || this.storage.isClosed || signal?.aborted) {
@@ -105,8 +107,12 @@ export class RewindCheckpointService {
         now,
         baseRow,
         signal: budget.signal,
-        scope: resolvedScope,
-        onScope: (scope) => recordResolvedScope(scope, false),
+        scope: workspaceRoot === cwd ? resolvedScope : null,
+        onScope: (scope) => {
+          if (workspaceRoot === cwd) {
+            recordResolvedScope(scope, false)
+          }
+        },
         onScheduleExcessPrune: () => this.cleaner.scheduleExcessPrune(sessionId)
       })
     } catch (error) {
@@ -117,7 +123,7 @@ export class RewindCheckpointService {
       if (budget.timedOut()) {
         try {
           blockedByRestore = await this.workspaceLocks.hasOverlappingActiveRestore(
-            cwd,
+            workspaceRoot,
             wslDistro,
             sessionId,
             {
@@ -167,10 +173,17 @@ export class RewindCheckpointService {
       budget.cleanup()
       // Re-fence on every non-aborted exit (cap, backoff, timeout, or capture) against restores started mid-flight.
       if (!signal?.aborted && !fenceTimedOut) {
-        await this.waitForWorkspaceRestore(cwd, wslDistro, signal, sessionId, workspaceId, {
-          scope: resolvedScope,
-          scopeHasWslRealPath: resolvedScopeHasWslRealPath
-        })
+        await this.waitForWorkspaceRestore(
+          workspaceRoot,
+          wslDistro,
+          signal,
+          sessionId,
+          workspaceId,
+          {
+            scope: resolvedScope,
+            scopeHasWslRealPath: resolvedScopeHasWslRealPath
+          }
+        )
       }
     }
   }

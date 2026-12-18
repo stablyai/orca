@@ -10,6 +10,7 @@ import {
 import { ensureStructuredAgentModelCatalogOwner } from '../model-catalog/structured-agent-model-catalog-wiring'
 import type { StructuredAgentModelCatalogDeps } from './structured-agent-runtime-registration-types'
 import { resolveStructuredCodexAccountKind } from '../environment/structured-agent-account-home'
+import { chatWorkspacePathResolver } from '../launch/chat-workspace-directory'
 import { nativeChatShellEnvironmentPolicy } from '../../../../shared/native-chat/settings/native-chat-shell-environment'
 import { claudeStructuredAuthPolicyForSettings } from '../../../claude-accounts/runtime-auth/claude-structured-auth-policy'
 import { resolveStructuredAgentCommandAsync } from '../../../native-chat/agent-launch/structured-agent-command-resolution'
@@ -96,10 +97,10 @@ export abstract class RuntimeStructuredAgentHost extends OrcaRuntimeWithStartTui
     return {
       stateDirectory: getProfileUserDataPath(),
       // Resolve plain folder workspaces as well as git worktrees (using TaskFolder root for multi-repo workspaces).
-      resolveWorkspacePath: async (workspaceId) => {
-        const resolved = await this.resolveRuntimeFileTarget(`id:${workspaceId}`)
-        return resolved.worktree.taskFolderRoot ?? resolved.worktree.path
-      },
+      resolveWorkspacePath: chatWorkspacePathResolver(
+        () => this.requireStore(),
+        (id) => this.resolveRuntimeFileTarget(`id:${id}`)
+      ),
       resolveClaudeCommand: (options) =>
         resolveStructuredAgentCommandAsync('claude', this.requireStore().getSettings(), options),
       resolveCodexCommand: (options) =>
