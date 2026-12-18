@@ -6,6 +6,7 @@ import { homedir } from 'node:os'
 import type { AgentSessionAccountHome } from '../../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
 import type { resolveCliCommand } from '../../../shared/shell/command-resolution/node-cli-command-resolution'
 import { hasExplicitTuiLaunchCommand } from '../../../shared/agent-launch/startup/tui-agent-launch-command-override'
+import { readEnvironmentVariable } from '../../../shared/shell/launch/environment-overlay'
 import {
   resolveStructuredAgentCommand,
   resolveStructuredAgentCommandAsync,
@@ -34,6 +35,12 @@ import type {
   AcpLaunchSpec
 } from './acp-launch-contract'
 
+const launchHomePath = (env: Readonly<Record<string, string>>) =>
+  readEnvironmentVariable(env, 'HOME') ?? readEnvironmentVariable(env, 'USERPROFILE')
+
+const launchPathEnv = (env: Readonly<Record<string, string>>) =>
+  readEnvironmentVariable(env, 'PATH')
+
 const withCommandSettingArgs = (spec: AcpLaunchSpec, resolved: StructuredAgentCommand) =>
   spec.commandSettingArgs
     ? { ...resolved, prefixArgs: spec.commandSettingArgs(resolved.prefixArgs) }
@@ -50,8 +57,8 @@ export function resolveAcpLaunchCommand(
     dataDirectory: string | null
   }
 ): StructuredAgentCommand & { version?: string } {
-  const homePath = env.HOME ?? env.USERPROFILE ?? options.homePath ?? homedir()
-  const pathEnv = [env.PATH ?? env.Path, ...spec.installDirectories({ env, homePath })]
+  const homePath = launchHomePath(env) ?? options.homePath ?? homedir()
+  const pathEnv = [launchPathEnv(env), ...spec.installDirectories({ env, homePath })]
     .filter((entry): entry is string => Boolean(entry))
     .join(delimiter)
   const settings = spec.ignoreAgentCommandSetting ? {} : (options.commandSettings ?? {})
@@ -94,8 +101,8 @@ export async function resolveAcpLaunchCommandAsync(
     dataDirectory: string | null
   }
 ): Promise<StructuredAgentCommand & { version?: string }> {
-  const homePath = env.HOME ?? env.USERPROFILE ?? options.homePath ?? homedir()
-  const pathEnv = [env.PATH ?? env.Path, ...spec.installDirectories({ env, homePath })]
+  const homePath = launchHomePath(env) ?? options.homePath ?? homedir()
+  const pathEnv = [launchPathEnv(env), ...spec.installDirectories({ env, homePath })]
     .filter((entry): entry is string => Boolean(entry))
     .join(delimiter)
   const settings = spec.ignoreAgentCommandSetting ? {} : (options.commandSettings ?? {})
@@ -155,8 +162,8 @@ export function selectAcpHostAccountHomeForCatalog(
     stateDirectory,
     settings,
     spec.hostBackend?.selectionRevision?.(),
-    shellEnv.PATH ?? shellEnv.Path,
-    shellEnv.HOME ?? shellEnv.USERPROFILE
+    launchPathEnv(shellEnv),
+    launchHomePath(shellEnv)
   ])
   const remembered = catalogSelections.get(spec.agent)
   if (remembered?.key === key && now - remembered.at < CATALOG_SELECTION_MS) {
@@ -203,8 +210,8 @@ export async function findHostProgram(
     resolveCommand?: typeof resolveCliCommandAsync
   }
 ): Promise<string | null> {
-  const homePath = env.HOME ?? env.USERPROFILE
-  const path = env.PATH ?? env.Path ?? null
+  const homePath = launchHomePath(env)
+  const path = launchPathEnv(env) ?? null
   const combinedPath =
     installDirectories.length > 0
       ? [path, ...installDirectories].filter(Boolean).join(delimiter)
@@ -247,7 +254,7 @@ export async function acpHostBackendInput(
     ...(backend.spec.scrubEnvironment?.(env, inherited) ?? [])
   ]
   Object.assign(env, backend.spec.env)
-  const homePath = env.HOME ?? env.USERPROFILE ?? homedir()
+  const homePath = launchHomePath(env) ?? homedir()
   const { command } = backend.spec
   let resolvedCommand = command
   let prefixArgs: string[] = []
