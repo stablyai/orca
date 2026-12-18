@@ -14,10 +14,23 @@ const record = {
   }
 } as const
 
-function commit(body: AgentJournalToolCallItem, revision: number): JournalWriterCommit {
+function commit(
+  body: AgentJournalToolCallItem,
+  revision: number,
+  itemId = 'tool:1'
+): JournalWriterCommit {
   return {
     publication: {
-      items: [{ itemId: 'tool:1', revision, body, sequence: revision, observedAt: revision }],
+      items: [
+        {
+          itemId,
+          revision,
+          body,
+          sequence: revision,
+          observedAt: revision,
+          turnScope: { kind: 'turn', turnItemId: 'turn-1' }
+        }
+      ],
       cards: [],
       receipts: []
     },
@@ -64,4 +77,23 @@ it('reports the arguments an ACP call received after it started', async () => {
       }
     ]
   ])
+})
+
+it('reports a live call first seen finished once, and never a later revision of it', async () => {
+  const seen: string[] = []
+  setPluginHookRunner({
+    wants: () => true,
+    run: (event, payload) => {
+      seen.push(event)
+      return Promise.resolve({ kind: 'continue', payload })
+    }
+  })
+  const hooks = createChatToolPluginHooks(() => record)
+  const done = { kind: 'tool-call', name: 'read', input: {}, state: 'completed' } as const
+
+  hooks.observe('chat-1', commit(done, 1, 'tool:2'))
+  hooks.observe('chat-1', commit(done, 2, 'tool:2'))
+  await new Promise((resolve) => setTimeout(resolve, 0))
+
+  expect(seen).toEqual(['agent.tool.before', 'agent.tool.after'])
 })

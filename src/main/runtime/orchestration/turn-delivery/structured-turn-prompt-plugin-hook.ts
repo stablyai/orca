@@ -24,22 +24,29 @@ function textOf(body: AgentJournalMessageItem): string | null {
   return body.blocks.some((block) => block.type === 'text') ? messageWords(body) : null
 }
 
-/** Each quoted part found once, in order, in the rewrite; null when one was changed, dropped or
- *  repeated, since a copy left unmarked would read as the sender's own request. */
+function occurrences(text: string, part: string): number {
+  let count = 0
+  for (let at = text.indexOf(part); at !== -1; at = text.indexOf(part, at + 1)) {
+    count++
+  }
+  return count
+}
+
+/** Each quoted part found, in order, in the rewrite; null when one was changed or dropped, or the
+ *  rewrite holds a copy no span marks, since an unmarked copy reads as the sender's own request. */
 export function remapQuotedSpans(
   original: string,
   rewritten: string,
   quoted: QuotedSpans
 ): QuotedSpans | null {
+  const parts = quoted.map(([start, end]) => original.slice(start, end)).filter(Boolean)
+  const marked = new Map<string, number>()
+  parts.forEach((part) => marked.set(part, (marked.get(part) ?? 0) + 1))
   const spans: (readonly [number, number])[] = []
   let from = 0
-  for (const [start, end] of quoted) {
-    const part = original.slice(start, end)
-    if (!part) {
-      continue
-    }
+  for (const part of parts) {
     const at = rewritten.indexOf(part, from)
-    if (at === -1 || rewritten.indexOf(part) !== at || rewritten.includes(part, at + 1)) {
+    if (at === -1 || occurrences(rewritten, part) !== marked.get(part)) {
       return null
     }
     spans.push([at, at + part.length])
@@ -109,6 +116,8 @@ export function structuredTurnPromptPluginHook(input: {
   operationId: string
   body: AgentJournalMessageItem
   personsMessage?: true
+  /** The agent this send switches the chat to, when it does. */
+  agent?: string
   readRecord: (sessionId: string) => ChatRecord | null
 }): Promise<AgentJournalMessageItem> {
   const { body, sessionId } = input
@@ -128,7 +137,12 @@ export function structuredTurnPromptPluginHook(input: {
   if (prompt === null || !record || Buffer.byteLength(prompt, 'utf8') > TERMINAL_INPUT_MAX_BYTES) {
     return Promise.resolve(body)
   }
-  const next = decide(sessionId, record, body, prompt)
+  const next = decide(
+    sessionId,
+    input.agent ? { ...record, provider: input.agent } : record,
+    body,
+    prompt
+  )
   if (decided.size >= MAX_REMEMBERED_SENDS) {
     decided.delete(decided.keys().next().value ?? '')
   }

@@ -7,6 +7,7 @@ import { notifyPluginHook, pluginHookWanted } from './plugin-hook-dispatch'
 // Why: Claude chats answer through Claude Code's own hooks, which can also deny.
 const HOOKED_BY_CLAUDE = 'claude'
 const MAX_OPEN_CALLS_PER_CHAT = 512
+const MAX_CHATS_WITH_OPEN_CALLS = 256
 
 type ChatRecord = Pick<AgentSessionRecord, 'provider' | 'location'>
 type ToolCallPayload = PluginHookPayload<'agent.tool.before'>
@@ -50,6 +51,7 @@ export function createChatToolPluginHooks(readRecord: (chatId: string) => ChatRe
     }
     const record = readRecord(chatId)
     if (!record || record.provider === HOOKED_BY_CLAUDE) {
+      open.delete(chatId)
       return
     }
     for (const item of items) {
@@ -71,12 +73,25 @@ export function createChatToolPluginHooks(readRecord: (chatId: string) => ChatRe
           next.delete(next.keys().next().value ?? '')
         }
         next.set(item.itemId, event)
+        if (!calls && open.size >= MAX_CHATS_WITH_OPEN_CALLS) {
+          open.delete(open.keys().next().value ?? '')
+        }
         open.set(chatId, next)
         notifyPluginHook('agent.tool.before', event)
         continue
       }
       const started = calls?.get(item.itemId)
       if (!calls || !started) {
+        // An ACP call can arrive already finished: its first live row is its whole life.
+        const whole = payload(chatId, record, item)
+        if (whole && item.revision === 1 && item.turnScope && item.turnScope.kind !== 'unknown') {
+          notifyPluginHook('agent.tool.before', whole)
+          const output = item.body.kind === 'tool-call' ? item.body.output : undefined
+          notifyPluginHook('agent.tool.after', {
+            ...whole,
+            ...(output !== undefined ? { output } : {})
+          })
+        }
         continue
       }
       calls.delete(item.itemId)

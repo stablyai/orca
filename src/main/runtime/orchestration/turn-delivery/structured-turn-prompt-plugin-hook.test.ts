@@ -115,5 +115,42 @@ describe('structuredTurnPromptPluginHook', () => {
     await expect(send(quoting, 'op-6')).rejects.toBeInstanceOf(PluginHookDeniedError)
     rewrite = (prompt) => `/plan ${prompt}`
     await expect(send(quoting, 'op-7')).rejects.toBeInstanceOf(PluginHookDeniedError)
+
+    const twice: AgentJournalMessageItem = {
+      ...quoting,
+      blocks: [{ type: 'text', text: '/plan x /plan' }],
+      quoted: [
+        [0, 5],
+        [8, 13]
+      ]
+    }
+    rewrite = (prompt) => `Context: ${prompt}`
+    await expect(send(twice, 'op-8')).resolves.toMatchObject({
+      quoted: [
+        [9, 14],
+        [17, 22]
+      ]
+    })
+  })
+
+  it('names the agent a send switches the chat to', async () => {
+    const agents: unknown[] = []
+    setPluginHookRunner({
+      wants: () => true,
+      run: (_event, payload) => {
+        agents.push(typeof payload === 'object' && payload && 'agent' in payload && payload.agent)
+        return Promise.resolve({ kind: 'continue', payload })
+      }
+    })
+
+    await structuredTurnPromptPluginHook({
+      sessionId: 'chat-1',
+      operationId: 'op-9',
+      body: slackMessage,
+      agent: 'codex',
+      readRecord: () => record
+    })
+
+    expect(agents).toEqual(['codex'])
   })
 })
