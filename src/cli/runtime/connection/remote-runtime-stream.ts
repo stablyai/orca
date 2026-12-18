@@ -69,6 +69,9 @@ export async function openRemoteRuntimeStream(
     ended,
     close: () => finish({ kind: 'closed' }),
     request: async (requestMethod: string, requestParams: unknown, timeoutMs?: number) => {
+      if (done) {
+        throw new RuntimeClientError('runtime_unavailable', 'The Orca connection closed.')
+      }
       if (!sendRequest) {
         return await fallbackCall(requestMethod, requestParams, timeoutMs)
       }

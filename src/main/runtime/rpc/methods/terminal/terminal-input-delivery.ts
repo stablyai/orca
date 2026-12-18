@@ -65,10 +65,11 @@ export function canonicalMobileViewportClient<T extends TerminalViewportClient>(
   return client
 }
 
-/** A reply the PTY must not get: one the agent's reply policy suppresses, a phone's without reply authority, or a desktop view's while the host pane answers (#9156). */
+/** A reply the PTY must not get: one the agent's reply policy suppresses, a phone's without reply authority, or a desktop view's while the host pane or a phone answers (#9156). */
 export function isDroppedTerminalQueryReply(
   runtime: Pick<
     OrcaRuntimeService,
+    | 'getDriver'
     | 'isHostPaneTerminalQueryOwner'
     | 'isMobileTerminalQueryReplyAuthority'
     | 'shouldForwardTerminalQueryReply'
@@ -81,7 +82,7 @@ export function isDroppedTerminalQueryReply(
   const lacksAuthority =
     client?.type === 'mobile'
       ? !runtime.isMobileTerminalQueryReplyAuthority(ptyId, clientId)
-      : runtime.isHostPaneTerminalQueryOwner(ptyId)
+      : runtime.isHostPaneTerminalQueryOwner(ptyId) || runtime.getDriver(ptyId).kind === 'mobile'
   // Every remote reply obeys the per-agent policy the host's own panes apply.
   return lacksAuthority || !runtime.shouldForwardTerminalQueryReply(ptyId, text)
 }

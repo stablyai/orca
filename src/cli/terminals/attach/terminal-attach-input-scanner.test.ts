@@ -41,3 +41,16 @@ it('separates query replies from keys across reads, sends a held lone Escape as 
   expect(scanner.scan(paste.slice(12, -2)).parts).toEqual([keys(paste.slice(12, -6))])
   expect(scanner.scan(paste.slice(-2)).parts).toEqual([keys(paste.slice(-6))])
 })
+
+it('keeps a paste end marker and a reply fragment whole across the flush delay, and detaches on kitty q', () => {
+  const scanner = new AttachInputScanner()
+  expect(scanner.scan('\u001b[200~x\u001b[20').parts).toEqual([keys('\u001b[200~x')])
+  expect(scanner.holding).toBe(false)
+  expect(scanner.scan('1~\u001c').parts).toEqual([keys('\u001b[201~')])
+  expect(scanner.scan('\u001b[113;2u').detach).toBe(true)
+
+  const split = new AttachInputScanner()
+  expect(split.scan('\u001b[1;4').parts).toEqual([])
+  expect(split.scan('', true).parts).toEqual([])
+  expect(split.scan('0R').parts).toEqual([reply('\u001b[1;40R')])
+})

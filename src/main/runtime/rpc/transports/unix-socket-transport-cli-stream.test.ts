@@ -61,14 +61,19 @@ it('streams a CLI subscription and aborts it only when its socket closes', async
   await vi.waitFor(() => expect(aborted).toBe(true))
 })
 
-it('releases a refused CLI subscription without waiting for its socket to close', async () => {
-  let aborted = false
-  const refusal = '{"id":"a","ok":false,"error":{"code":"forbidden","message":"no"}}'
-  const endpoint = await startTransport(() => {
-    aborted = true
-  }, [refusal])
-  const socket = createConnection(endpoint)
-  socket.write(`${JSON.stringify({ id: 'a', method: 'terminal.subscribe', stream: true })}\n`)
-  await vi.waitFor(() => expect(aborted).toBe(true))
-  socket.destroy()
-})
+it.each([
+  '{"id":"a","ok":false,"error":{"code":"forbidden","message":"no"}}',
+  '{"id":"a","ok":true,"result":{"type":"end"},"_meta":{},"streaming":true}'
+])(
+  'releases a refused or ended CLI subscription without waiting for its socket to close',
+  async (last) => {
+    let aborted = false
+    const endpoint = await startTransport(() => {
+      aborted = true
+    }, [last])
+    const socket = createConnection(endpoint)
+    socket.write(`${JSON.stringify({ id: 'a', method: 'terminal.subscribe', stream: true })}\n`)
+    await vi.waitFor(() => expect(aborted).toBe(true))
+    socket.destroy()
+  }
+)

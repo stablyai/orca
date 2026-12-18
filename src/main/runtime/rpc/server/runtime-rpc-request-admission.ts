@@ -107,7 +107,8 @@ export class RuntimeRpcRequestAdmission extends RuntimeRpcBinaryRouting {
     }
     await this.dispatcher.dispatchStreaming(request, reply, {
       connectionId: context?.connectionId,
-      sendBinary: context?.sendBinary,
+      // CLI streams are JSON-only: binary output on the local socket has no backlog bound.
+      sendBinary: request.method === 'browser.screencast' ? context?.sendBinary : undefined,
       signal: context?.signal,
       connectionSignal: context?.signal,
       caller: LOCAL_CLI_RPC_CALLER,

@@ -5,6 +5,9 @@ const PREFIX = '\u001c'
 // The attached program's keyboard modes reach this terminal too: kitty CSI-u and xterm modifyOtherKeys re-encode Ctrl-\.
 const PREFIX_ENCODINGS = [PREFIX, '\u001b[92;5u', '\u001b[27;5;92~'] as const
 const ESC = '\u001b'
+// q or Q (Shift) as kitty's report-all-keys mode encodes it, press events only.
+// oxlint-disable-next-line no-control-regex -- matches the ESC that starts the key
+const KITTY_Q_RE = /\u001b\[113(?::[0-9]*)*(?:;[12](?::1)?)?u/y
 const PASTE_START = '\u001b[200~'
 const PASTE_END = '\u001b[201~'
 // A read can stop inside a CSI, OSC, DCS or APC sequence; the rest may arrive with the next read.
@@ -14,6 +17,8 @@ const UNFINISHED_SEQUENCE_RE = new RegExp(
 )
 /* oxlint-enable no-control-regex */
 const MAX_HELD = 512
+// A lone Escape or Alt with one key; anything longer held came from the terminal in one read.
+const LONGEST_TYPED_ESCAPE = 2
 /** How long an unfinished sequence waits for the next read; a lone Escape goes out after this, as with tmux's escape-time. */
 export const HELD_INPUT_FLUSH_MS = 10
 
@@ -27,11 +32,12 @@ export class AttachInputScanner {
   private pasting = false
   private held = ''
 
+  /** Whether held input may be a typed Escape and needs a `final` scan after the flush delay. */
   get holding(): boolean {
-    return this.held !== ''
+    return !this.pasting && this.held !== '' && this.held.length <= LONGEST_TYPED_ESCAPE
   }
 
-  /** `final` sends a held, unfinished sequence as typed keys. */
+  /** `final` sends a held lone Escape or Alt key as typed keys; longer fragments keep waiting for their rest. */
   scan(input: string, final = false): AttachInputScan {
     const text = this.held + input
     this.held = ''
@@ -55,10 +61,14 @@ export class AttachInputScanner {
           continue
         }
         // Paste goes out as it arrives; only a possible start of its end marker waits.
-        const keep = final ? 0 : partialSuffix(text, index)
+        const keep = partialSuffix(text, index)
         emit('keys', text.slice(index, text.length - keep))
         this.held = text.slice(text.length - keep)
         break
+      }
+      KITTY_Q_RE.lastIndex = index
+      if (this.armed && KITTY_Q_RE.test(text)) {
+        return { parts, detach: true }
       }
       const token = this.tokenAt(text, index, final)
       if (!token) {
@@ -103,7 +113,9 @@ export class AttachInputScanner {
       return { kind: 'reply', text: text.slice(index, replyEnd) }
     }
     const rest = text.slice(index)
-    return !final && rest.length <= MAX_HELD && UNFINISHED_SEQUENCE_RE.test(rest)
+    return (!final || rest.length > LONGEST_TYPED_ESCAPE) &&
+      rest.length <= MAX_HELD &&
+      UNFINISHED_SEQUENCE_RE.test(rest)
       ? null
       : { kind: 'key', text: ESC }
   }

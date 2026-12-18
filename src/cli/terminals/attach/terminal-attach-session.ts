@@ -50,6 +50,9 @@ const CTRL_C = '\u0003'
 // An attached program leaving its alternate screen must not leave ours, or the rest lands in the user's own screen and scrollback.
 // oxlint-disable-next-line no-control-regex -- matches the ESC that starts the mode change
 const ALT_SCREEN_LEAVE_RE = /\u001b\[\?(?:1049|1047|47)l/g
+// A leave split across frames: the start that ends one frame, never a whole leave.
+// oxlint-disable-next-line no-control-regex -- matches the ESC that starts the mode change
+const ALT_SCREEN_LEAVE_START_RE = /\u001b(?:\[(?:\?(?:1(?:0(?:4[79]?)?)?|47?)?)?)?$/
 
 /** Mirrors one terminal into this one until detach, process exit, a lost link or an error. */
 export async function runTerminalAttach(
@@ -75,12 +78,17 @@ export async function runTerminalAttach(
     settled = true
     resolveOutcome(next)
   }
+  let outputTail = ''
   const onFrame = (raw: unknown): void => {
     const type = text(raw, 'type')
     const chunk = text(raw, 'chunk')
     if (type === 'data' && chunk !== undefined) {
-      process.stdout.write(chunk.replace(ALT_SCREEN_LEAVE_RE, '$&\u001b[?1049h'))
+      const joined = outputTail + chunk
+      const written = outputTail.length
+      outputTail = ALT_SCREEN_LEAVE_START_RE.exec(joined)?.[0] ?? ''
+      process.stdout.write(joined.replace(ALT_SCREEN_LEAVE_RE, '$&\u001b[?1049h').slice(written))
     } else if (type === 'scrollback') {
+      outputTail = ''
       process.stdout.write('\u001b[0m\u001b[H\u001b[2J\u001b[3J')
       process.stdout.write(text(raw, 'serialized') ?? lines(raw).join('\r\n'))
       showScreen()
@@ -207,10 +215,8 @@ export async function runTerminalAttach(
       input.push(part)
     }
     const result = await outcome
-    if (result.kind === 'detached') {
-      // Keys typed just before the detach still go out, within a bound.
-      await input.flush(DETACH_FLUSH_LIMIT_MS)
-    }
+    // Keys typed just before a detach still go out, within a bound; on any other end, pending keys are counted, not sent.
+    await input.flush(result.kind === 'detached' ? DETACH_FLUSH_LIMIT_MS : 0)
     return {
       outcome: result,
       refusedKeys: input.refusedKeys,

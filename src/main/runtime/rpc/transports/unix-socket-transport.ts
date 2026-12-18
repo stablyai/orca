@@ -12,8 +12,9 @@ import { WS_OUTBOUND_DEFAULT_MAX_QUEUED_BYTES } from '../../../../shared/network
 const RUNTIME_RPC_SOCKET_IDLE_TIMEOUT_MS = 30_000
 // Drop non-critical streaming binary frames when the local socket buffer backs up.
 const UNIX_STREAM_BINARY_HIGH_WATER_BYTES = 512 * 1024
-// JSON.stringify of an RpcFailure starts with its id and ok:false; nested data cannot match at the start.
-const RPC_FAILURE_PREFIX_RE = /^\{"id":"(?:[^"\\]|\\.)*","ok":false,/
+// A failure or an end frame finishes a held stream; JSON.stringify puts id, ok and result first, so nested data cannot match.
+const STREAM_OVER_PREFIX_RE =
+  /^\{"id":"(?:[^"\\]|\\.)*","ok":(?:false,|true,"result":\{"type":"end"\})/
 import { AGENT_WAIT_LONG_POLL_CAP } from '../server/runtime-rpc-long-poll'
 
 // 32 baseline connections (16 shared long polls + 16 short RPCs) plus the separate agent-wait pool.
@@ -232,8 +233,8 @@ export class UnixSocketTransport implements RpcTransport {
         return
       }
       socket.write(`${response}\n`)
-      // A refused subscription is over: free its idle timer and abort like a finished unary call.
-      if (heldUntilClose && RPC_FAILURE_PREFIX_RE.test(response)) {
+      // A refused or ended subscription is over: free its idle timer and abort like a finished unary call.
+      if (heldUntilClose && STREAM_OVER_PREFIX_RE.test(response)) {
         cleanupDispatch(true)
       }
     }
