@@ -18,6 +18,7 @@ import {
   normalizePullRequestLookupData,
   PR_BRANCH_LIST_JSON_FIELDS,
   mapRestPullRequest,
+  pullRequestHeadRepository,
   pullRequestMatchesHeadRepository,
   type PullRequestLookupData,
   type PullRequestLookupPolicy,
@@ -72,9 +73,11 @@ export async function getRestPRForBranch(
 
 export async function getFallbackPRListForBranch(
   prRepo: GitHubApiRepository,
+  headOwner: string | null,
   branchName: string,
-  ghOptions: ReturnType<typeof ghRepoExecOptions>
-): Promise<PullRequestLookupData | null> {
+  ghOptions: ReturnType<typeof ghRepoExecOptions>,
+  headOid?: string | null
+): Promise<{ data: PullRequestLookupData; headRepo: GitHubApiRepository } | null> {
   const read = async (state: 'all' | 'open', limit: number): Promise<PullRequestLookupData[]> => {
     await assertRateLimitBudget('graphql', prRepo, ghOptions)
     noteRepositoryRateLimitSpend(prRepo, 'graphql', 1, ghOptions)
@@ -97,14 +100,42 @@ export async function getFallbackPRListForBranch(
     )
     return parseBranchList<PullRequestLookupData>(stdout)
   }
-  const pr = await selectBranchReview({
-    readRecent: () => read('all', BRANCH_PR_LOOKUP_PAGE_SIZE),
-    readActive: async () => (await read('open', 1))[0] ?? null,
-    isActive: (row) => row.state.toLowerCase() === 'open',
-    pageSize: BRANCH_PR_LOOKUP_PAGE_SIZE
-  })
-  // Branch lists paginate PRs, not their nested check contexts.
-  return pr ? { ...pr, statusCheckRollup: [], checksUnavailable: true } : null
+  const matchesExpectedHead = (row: PullRequestLookupData) => {
+    if (headOwner) {
+      return (
+        row.headRepositoryOwner?.login?.trim().toLowerCase() ===
+        headOwner.trim().toLowerCase()
+      )
+    }
+    return Boolean(headOid && row.headRefOid?.trim().toLowerCase() === headOid.trim().toLowerCase())
+  }
+  const recentMatches = (await read('all', 100)).filter(matchesExpectedHead)
+  let match: PullRequestLookupData | null = null
+  if (headOwner) {
+    match = recentMatches.find((row) => row.state.toLowerCase() === 'open') ?? recentMatches[0] ?? null
+    if (!match || match.state.toLowerCase() !== 'open') {
+      const activeMatches = (await read('open', 100)).filter(matchesExpectedHead)
+      match = activeMatches.find((row) => row.state.toLowerCase() === 'open') ?? match
+    }
+  } else if (headOid) {
+    const activeMatches = (await read('open', 100)).filter(matchesExpectedHead)
+    if (activeMatches.length === 1) {
+      match = activeMatches[0]
+    } else if (activeMatches.length === 0 && recentMatches.length === 1) {
+      match = recentMatches[0]
+    }
+  }
+  const actualHeadOwner = match?.headRepositoryOwner?.login?.trim()
+  if (!match || !actualHeadOwner) {
+    return null
+  }
+  const headRepo = pullRequestHeadRepository(match, prRepo) ?? { ...prRepo, owner: actualHeadOwner }
+  return {
+    // Branch lists paginate PRs, not their nested check contexts.
+    data: { ...match, statusCheckRollup: [], checksUnavailable: true },
+    // Why: PR details belong to the base repo, but branch tracking belongs to its actual fork.
+    headRepo
+  }
 }
 
 export async function hydrateBranchLookupWithExactPR(
@@ -135,7 +166,9 @@ export async function hydrateBranchLookupWithExactPR(
 export async function lookupPRByBranchName(args: {
   candidates: OwnerRepo[]
   headRepo: OwnerRepo | null
+  headRepoInferred: boolean
   branchName: string
+  currentHeadOid?: string | null
   ghOptions: GhExecOptions
   executionScope: string
   policy?: PullRequestLookupPolicy
@@ -143,6 +176,7 @@ export async function lookupPRByBranchName(args: {
 }): Promise<{
   data: PullRequestLookupData | null
   dataRepo: OwnerRepo | null
+  dataHeadRepo: GitHubApiRepository | null
   pendingError?: unknown
 }> {
   if (args.candidates.length > 0) {
@@ -157,14 +191,46 @@ export async function lookupPRByBranchName(args: {
         continue
       }
       try {
-        const branchData = args.headRepo
-          ? await getRestPRForBranch(
+        let dataHeadRepo = args.headRepo
+        let branchData: PullRequestLookupData | null
+        let matchedByCurrentHeadOid = false
+        if (args.headRepo) {
+          branchData = await getRestPRForBranch(
+            candidate,
+            args.headRepo.owner,
+            args.branchName,
+            args.ghOptions
+          )
+        } else {
+          const fallback = await getFallbackPRListForBranch(
+            candidate,
+            candidate.owner,
+            args.branchName,
+            args.ghOptions
+          )
+          branchData = fallback?.data ?? null
+          dataHeadRepo = fallback?.headRepo ?? null
+        }
+        if (!branchData && args.headRepo && args.headRepoInferred && args.currentHeadOid) {
+          // Why: origin may be canonical while a same-name branch PR lives on a separately named fork.
+          try {
+            const fallback = await getFallbackPRListForBranch(
               candidate,
-              args.headRepo.owner,
+              null,
               args.branchName,
-              args.ghOptions
+              args.ghOptions,
+              args.currentHeadOid
             )
-          : await getFallbackPRListForBranch(candidate, args.branchName, args.ghOptions)
+            branchData = fallback?.data ?? null
+            dataHeadRepo = fallback?.headRepo ?? null
+            matchedByCurrentHeadOid = Boolean(fallback)
+          } catch (err) {
+            if (!hasPendingError) {
+              pendingError = err
+              hasPendingError = true
+            }
+          }
+        }
         // Cheap branch discovery needs exact hydration for review, queue and auto-merge metadata.
         const data = await hydrateBranchLookupWithExactPR(
           candidate,
@@ -173,12 +239,20 @@ export async function lookupPRByBranchName(args: {
           args.executionScope,
           args.reads
         )
-        if (
-          data &&
-          (!args.policy || (await args.policy.accepts(data, candidate))) &&
-          pullRequestMatchesHeadRepository(data, candidate, args.headRepo)
-        ) {
-          return { data, dataRepo: candidate }
+        if (data) {
+          const expectedHeadRepo = dataHeadRepo ?? args.headRepo
+          const resolvedHeadRepo = pullRequestHeadRepository(data, candidate) ?? expectedHeadRepo
+          const stillMatchesCurrentHead =
+            !matchedByCurrentHeadOid ||
+            (typeof args.currentHeadOid === 'string' &&
+              data.headRefOid?.trim().toLowerCase() === args.currentHeadOid.trim().toLowerCase())
+          if (
+            stillMatchesCurrentHead &&
+            (!args.policy || (await args.policy.accepts(data, candidate))) &&
+            pullRequestMatchesHeadRepository(data, candidate, expectedHeadRepo)
+          ) {
+            return { data, dataRepo: candidate, dataHeadRepo: resolvedHeadRepo }
+          }
         }
       } catch (err) {
         if (args.headRepo) {
@@ -202,12 +276,14 @@ export async function lookupPRByBranchName(args: {
             args.executionScope,
             args.reads
           )
-          if (
-            data &&
-            (!args.policy || (await args.policy.accepts(data, candidate))) &&
-            pullRequestMatchesHeadRepository(data, candidate, args.headRepo)
-          ) {
-            return { data, dataRepo: candidate }
+          if (data) {
+            const dataHeadRepo = pullRequestHeadRepository(data, candidate) ?? candidate
+            if (
+              (!args.policy || (await args.policy.accepts(data, candidate))) &&
+              pullRequestMatchesHeadRepository(data, candidate, dataHeadRepo)
+            ) {
+              return { data, dataRepo: candidate, dataHeadRepo }
+            }
           }
         } catch (retryErr) {
           if (!hasPendingError) {
@@ -219,8 +295,8 @@ export async function lookupPRByBranchName(args: {
     }
     // Ambiguous fork-list failures still permit exact fallback-number recovery.
     return hasPendingError
-      ? { data: null, dataRepo: null, pendingError }
-      : { data: null, dataRepo: null }
+      ? { data: null, dataRepo: null, dataHeadRepo: null, pendingError }
+      : { data: null, dataRepo: null, dataHeadRepo: null }
   }
 
   try {
@@ -244,13 +320,13 @@ export async function lookupPRByBranchName(args: {
           statusCheckRollup: [],
           checksUnavailable: true
         }
-    const lookup = { data, dataRepo: null }
+    const lookup = { data, dataRepo: null, dataHeadRepo: null }
     return !args.policy || (await args.policy.accepts(lookup.data, null))
       ? lookup
-      : { data: null, dataRepo: null }
+      : { data: null, dataRepo: null, dataHeadRepo: null }
   } catch (err) {
     if (isNoPullRequestError(err)) {
-      return { data: null, dataRepo: null }
+      return { data: null, dataRepo: null, dataHeadRepo: null }
     }
     throw err
   }

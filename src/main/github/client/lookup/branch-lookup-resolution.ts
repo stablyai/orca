@@ -165,10 +165,13 @@ export async function resolvePRForBranchOutcome(input: {
     const branchLookup = await lookupPRByBranchName({
       ...implicitLookupOptions,
       headRepo,
-      branchName
+      headRepoInferred: true,
+      branchName,
+      currentHeadOid: explicitCurrentHeadOid
     })
     data = branchLookup.data
     dataRepo = branchLookup.dataRepo
+    dataHeadRepo = branchLookup.dataHeadRepo ?? headRepo
     if ('pendingError' in branchLookup) {
       pendingBranchLookupError = branchLookup.pendingError
       hasPendingBranchLookupError = true
@@ -196,6 +199,7 @@ export async function resolvePRForBranchOutcome(input: {
       const headLookup = await lookupPRByBranchName({
         ...implicitLookupOptions,
         headRepo: head.headRepo,
+        headRepoInferred: false,
         branchName: head.branch.branchName
       })
       data = headLookup.data
@@ -205,7 +209,7 @@ export async function resolvePRForBranchOutcome(input: {
         hasPendingBranchLookupError = true
       }
       if (data) {
-        dataHeadRepo = head.headRepo
+        dataHeadRepo = headLookup.dataHeadRepo ?? head.headRepo
       }
     }
   }
