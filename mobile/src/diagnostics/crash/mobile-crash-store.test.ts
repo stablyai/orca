@@ -145,6 +145,15 @@ describe('mobile crash reports', () => {
     store.dismiss(first!.id)
     expect(store.record(page)).toBeNull()
     expect(store.pending()).toEqual([])
+    // A fault saved on hold is not asked about until the page is known not to recover.
+    const held = store.record({ ...page, pageBuildId: 'build-held' }, { hold: true })
+    const offered: string[] = []
+    store.subscribe((report) => offered.push(report.id))
+    expect(store.pending()).toEqual([])
+    store.offerHeld()
+    expect(offered).toEqual([held!.id])
+    expect(store.pending().map((report) => report.id)).toEqual([held!.id])
+    store.dismiss(held!.id)
     // The same crash from a page the desktop rebuilt is a new one.
     expect(store.record({ ...page, pageBuildId: 'build-b' })).not.toBeNull()
   })
