@@ -21,7 +21,10 @@ import {
   type MainLayoutClose
 } from '../../session-tabs/layout/main-layout-close-command'
 import type { ExplicitCloseStop } from '../../session-tabs/terminal-retirement/explicit-terminal-close-pty-stops'
-import { retireHeadlessMobileSessionEditorTab } from '../../session-tabs/restoration/headless-editor-tabs'
+import {
+  closeMobileEditorSessionTab,
+  type MobileEditorSessionTab
+} from './close-mobile-editor-session-tab'
 import { retireTerminalSurfacesFromSnapshot } from '../../terminal/surface/mobile-session-terminal-retirement'
 
 export abstract class OrcaRuntimeWithCloseMobileRowInMainLayout extends OrcaRuntimeWithRefuseUnattributedMobileSessionTabClose {
@@ -72,17 +75,25 @@ export abstract class OrcaRuntimeWithCloseMobileRowInMainLayout extends OrcaRunt
     return close
   }
 
-  /** A headless editor or diff row: main's layout closes it by id (a diff has no saved file to
-   *  retire by path); otherwise it retires through the host-owned session. An unsaved draft refuses
-   *  unless forced. False when nothing held it. */
-  protected async closeHeadlessEditorRow(
+  protected async closeMobileEditorSessionTab(
     worktreeId: string,
-    tab: { id: string; type: string; filePath?: string; isDirty?: boolean },
+    tab: MobileEditorSessionTab,
     force: boolean | undefined
-  ): Promise<boolean> {
-    return (
-      (await this.closeEditorRowInMainLayout(worktreeId, tab, force)) ??
-      retireHeadlessMobileSessionEditorTab(this, worktreeId, tab, force)
+  ): Promise<void> {
+    const notifier = this.notifier
+    await closeMobileEditorSessionTab(
+      this,
+      {
+        ...(notifier?.closeSessionTab
+          ? { closeSessionTabInWindow: (tabId, wt) => notifier.closeSessionTab!(tabId, wt) }
+          : {}),
+        ownsMainLayoutWorkspace: (id) =>
+          startedMainTerminalSurfaces(this)?.ownsWorkspace(id) === true,
+        applyLayoutCommand: (command) => this.applyLayoutCommand(command)
+      },
+      worktreeId,
+      tab,
+      force
     )
   }
 
@@ -222,27 +233,6 @@ export abstract class OrcaRuntimeWithCloseMobileRowInMainLayout extends OrcaRunt
       this.retireRuntimeOwnedBrowserSessionTab(worktreeId, retiredPageId, { skipSavedClose: true })
     }
     await this.serveBrowserTabs.closesSettled()
-    return true
-  }
-
-  private async closeEditorRowInMainLayout(
-    worktreeId: string,
-    tab: { id: string; isDirty?: boolean },
-    force: boolean | undefined
-  ): Promise<true | null> {
-    if (!startedMainTerminalSurfaces(this)?.ownsWorkspace(worktreeId)) {
-      return null
-    }
-    const reply = await this.applyLayoutCommand({
-      type: 'closeTabs',
-      workspace: worktreeId,
-      tabIds: [tab.id],
-      ...(force ? { force: true } : tab.isDirty ? { dirtyTabIds: [tab.id] } : {})
-    })
-    const refusal = reply.ok ? reply.result.refused?.[0]?.code : reply.code
-    if (refusal) {
-      throw new Error(refusal)
-    }
     return true
   }
 
