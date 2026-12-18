@@ -27027,6 +27027,19 @@
           "approvalScope": "Scope",
           "copyCommand": "Copy command",
           "exitCode": "exit {{code}}"
+        },
+        "doc": {
+          "comment": "Comment",
+          "addComment": "Add a comment…",
+          "cancel": "Cancel",
+          "quoteMissing": "This text is no longer in the document",
+          "showQuote": "Show the commented text",
+          "save": "Save",
+          "editComment": "Edit comment",
+          "deleteComment": "Delete comment",
+          "comments": "Comments",
+          "editDocument": "Edit document",
+          "done": "Done"
         }
       }
     }

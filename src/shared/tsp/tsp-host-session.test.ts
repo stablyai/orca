@@ -342,6 +342,26 @@ describe('TspHostSession events', () => {
     expect(take()).toEqual([{ e: { ev: 'action', id: 'main', act: 'copy', sf: 's1' } }])
   })
 
+  it('encodes doc comment, edit and editing events in omp’s shapes', () => {
+    const { session, take, send } = opened()
+    const doc = 'main/doc'
+    session.dispatch('s1', { ev: 'editing', id: doc, on: true })
+    session.dispatch('s1', { ev: 'change', id: doc, text: '# Plan\n' })
+    session.dispatch('s1', { ev: 'comment', id: doc, quote: 'Plan', at: 2, note: 'why?' })
+    session.dispatch('s1', { ev: 'comment', id: doc, comment: 'c1', note: 'edited' })
+    session.dispatch('s1', { ev: 'uncomment', id: doc, comment: 'c1' })
+    expect(take()).toEqual([
+      { e: { ev: 'editing', id: doc, on: true, sf: 's1' } },
+      { e: { ev: 'change', id: doc, text: '# Plan\n', sf: 's1' } },
+      { e: { ev: 'comment', id: doc, quote: 'Plan', at: 2, note: 'why?', sf: 's1' } },
+      { e: { ev: 'comment', id: doc, comment: 'c1', note: 'edited', sf: 's1' } },
+      { e: { ev: 'uncomment', id: doc, comment: 'c1', sf: 's1' } }
+    ])
+    send('x', { id: 's1' })
+    session.dispatch('s1', { ev: 'editing', id: doc, on: false })
+    expect(take()).toEqual([])
+  })
+
   it('sends `send` only when the program announced it', () => {
     const { session, send, take } = opened()
     session.dispatch('s1', { ev: 'send', id: 'main', text: 'hi' })

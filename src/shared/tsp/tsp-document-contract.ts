@@ -80,6 +80,15 @@ export type TspInteractionEvent =
     }
   | { ev: 'focus'; id: string }
   | { ev: 'send'; id: string; text: string }
+  /** A `doc`'s full new source, ~300 ms after typing pauses and when editing ends. */
+  | { ev: 'change'; id: string; text: string }
+  /** A new comment on `quote` (`at`: its UTF-16 offset in the source the user saw). */
+  | { ev: 'comment'; id: string; quote: string; at: number; note: string }
+  /** The edited note of existing comment `comment`. */
+  | { ev: 'comment'; id: string; comment: string; note: string }
+  | { ev: 'uncomment'; id: string; comment: string }
+  /** In-place editing of a `doc` started (`on`) or ended. */
+  | { ev: 'editing'; id: string; on: boolean }
 
 export type TspHostSessionView = {
   /** Surfaces to draw, bottom to top (a screen surface covers an inline one). */
