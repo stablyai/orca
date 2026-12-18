@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { NOTIFICATION_COOLDOWN_MS } from '../../../shared/notifications/notification-burst-cooldown'
+import { NOTIFICATION_PUSH_COVERAGE_MAX_DIGESTS } from '../../../shared/rpc-contract/notifications/notifications-params'
 import { PushBurstSlots, pushBurstHolder } from './push-burst-slots'
 
 describe('PushBurstSlots', () => {
@@ -48,7 +49,7 @@ describe('PushBurstSlots', () => {
     ])
 
     // A new turn past the burst cooldown can claim forwarding again.
-    expect(await slots.coveredDigests(devices, request, 10_000 + NOTIFICATION_COOLDOWN_MS)).toEqual(
+    expect(await slots.coveredDigests(devices, request, 10_200 + NOTIFICATION_COOLDOWN_MS)).toEqual(
       []
     )
   })
@@ -86,5 +87,61 @@ describe('PushBurstSlots', () => {
     expect(await slots.coveredDigests([], request, 10_000)).toEqual([])
     expect(await slots.coveredDigests([], request, 10_100)).toEqual(['digest'])
     expect(await slots.coveredDigests([], request, 10_000 + NOTIFICATION_COOLDOWN_MS)).toEqual([])
+  })
+
+  it('retains all forwarding claims for a full max-size coverage request without self-eviction', async () => {
+    const slots = new PushBurstSlots()
+    const tokenDigests = Array.from(
+      { length: NOTIFICATION_PUSH_COVERAGE_MAX_DIGESTS },
+      (_, index) => `digest-${index}`
+    )
+    const request = { subject: 'subject', tokenDigests }
+
+    expect(await slots.coveredDigests([], request, 10_000)).toEqual([])
+    expect(await slots.coveredDigests([], request, 10_000)).toEqual(tokenDigests)
+  })
+
+  it('starts forwarding claim cooldown from grant time rather than the earlier host reservation', async () => {
+    const holder = pushBurstHolder('phone', 'digest')
+    const devices = [{ deviceId: 'phone', pushRegistration: { tokenDigest: 'digest' } }]
+    const request = { subject: 'subject', tokenDigests: ['digest'] }
+
+    // Immediate boundary: host reserved at 10_000, desktop A wins at 14_999, desktop B asks at 15_000.
+    const immediateSlots = new PushBurstSlots()
+    const immediateSlot = immediateSlots.reserve(holder, 'subject', 10_000)
+    if (!immediateSlot) {
+      throw new Error('the host push must hold its slot')
+    }
+    immediateSlots.recordDelivery(immediateSlot, Promise.resolve(undefined))
+
+    expect(await immediateSlots.coveredDigests(devices, request, 14_999)).toEqual([])
+    expect(await immediateSlots.coveredDigests(devices, request, 15_000)).toEqual(['digest'])
+    expect(
+      await immediateSlots.coveredDigests(devices, request, 14_999 + NOTIFICATION_COOLDOWN_MS)
+    ).toEqual([])
+
+    // Awaited delivery boundary: delivery settles after clock advances from 10_500 to 13_000.
+    const awaitedSlots = new PushBurstSlots()
+    const awaitedSlot = awaitedSlots.reserve(holder, 'subject', 10_000)
+    if (!awaitedSlot) {
+      throw new Error('the host push must hold its slot')
+    }
+    let finishDelivery: ((digest: string | undefined) => void) | undefined
+    awaitedSlots.recordDelivery(
+      awaitedSlot,
+      new Promise<string | undefined>((resolve) => {
+        finishDelivery = resolve
+      })
+    )
+    let currentNow = 10_500
+    const pendingAsk = awaitedSlots.coveredDigests(devices, request, currentNow, () => currentNow)
+    currentNow = 13_000
+    finishDelivery?.(undefined)
+
+    expect(await pendingAsk).toEqual([])
+    expect(await awaitedSlots.coveredDigests(devices, request, 16_000)).toEqual(['digest'])
+    expect(
+      await awaitedSlots.coveredDigests(devices, request, 13_000 + NOTIFICATION_COOLDOWN_MS)
+    ).toEqual([])
   })
 })

@@ -153,7 +153,7 @@ export class PushDispatcher {
       return []
     }
     const devices = this.deliveryMode === 'disabled' ? [] : this.registry.listDevices()
-    return this.slots.coveredDigests(devices, request, Date.now())
+    return this.slots.coveredDigests(devices, request, Date.now(), Date.now)
   }
 
   private send(event: MobileNotificationEvent, covered: ReadonlySet<string>): void {

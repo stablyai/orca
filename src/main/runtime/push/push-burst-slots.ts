@@ -2,7 +2,10 @@ import {
   isNotificationCooldownActive,
   reserveNotificationCooldown
 } from '../../../shared/notifications/notification-burst-cooldown'
-import type { NotificationPushCoverageRequest } from '../../../shared/rpc-contract/notifications/notifications-params'
+import {
+  NOTIFICATION_PUSH_COVERAGE_MAX_DIGESTS,
+  type NotificationPushCoverageRequest
+} from '../../../shared/rpc-contract/notifications/notifications-params'
 
 // Keyed news is announced once by its producer, so only its own repeat may collapse it.
 export function pushBurstSubject(event: { attentionKey?: string; worktreeId?: string }): string {
@@ -17,6 +20,8 @@ const digestHolder = (tokenDigest: string): string => `digest:${tokenDigest}`
 
 /** Room for a host's 2 s send retry after a fast failure; the asker adds network headroom on top. */
 export const PUSH_COVERAGE_ANSWER_BUDGET_MS = 3_000
+
+const MAX_FORWARDED_CLAIMS = NOTIFICATION_PUSH_COVERAGE_MAX_DIGESTS * 4
 
 /** A phone's re-paired rows share its token digest, so they share one slot; a legacy row holds its own. */
 export function pushBurstHolder(deviceId: string, tokenDigest: string | undefined): string {
@@ -66,11 +71,35 @@ export class PushBurstSlots {
     this.deliveries.set(slot, deliveredDigest)
   }
 
+  private claimForwarding(slot: string, at: number): boolean {
+    if (isNotificationCooldownActive(this.forwardedClaims.get(slot), at)) {
+      return false
+    }
+    this.forwardedClaims.delete(slot)
+    this.forwardedClaims.set(slot, at)
+    if (this.forwardedClaims.size > MAX_FORWARDED_CLAIMS) {
+      for (const [key, ts] of this.forwardedClaims) {
+        if (!isNotificationCooldownActive(ts, at)) {
+          this.forwardedClaims.delete(key)
+        }
+      }
+      while (this.forwardedClaims.size > MAX_FORWARDED_CLAIMS) {
+        const oldest = this.forwardedClaims.keys().next()
+        if (oldest.done) {
+          break
+        }
+        this.forwardedClaims.delete(oldest.value)
+      }
+    }
+    return true
+  }
+
   /** Of the asked phones, those already pushed by this host or claimed by another mirroring desktop. */
   async coveredDigests(
     devices: readonly SlotDevice[],
     request: NotificationPushCoverageRequest,
-    now: number
+    now: number,
+    readNow: () => number = () => now
   ): Promise<string[]> {
     const registered = new Set(
       devices.flatMap(({ pushRegistration }) => pushRegistration?.tokenDigest ?? [])
@@ -81,14 +110,13 @@ export class PushBurstSlots {
       const at = registered.has(digest) ? this.reservedAt.get(slot) : undefined
       const held = isNotificationCooldownActive(at, now)
       const delivery = held ? this.deliveries.get(slot) : undefined
-      return { digest, slot, at, held, delivery }
+      return { digest, slot, delivery }
     })
     const hasPendingDelivery = entries.some(({ delivery }) => delivery !== undefined)
     if (!hasPendingDelivery) {
-      return entries.flatMap(({ digest, slot, at, held }) => {
-        const claimAt = held && at !== undefined ? at : now
-        return reserveNotificationCooldown(this.forwardedClaims, slot, claimAt) ? [] : [digest]
-      })
+      return entries.flatMap(({ digest, slot }) =>
+        this.claimForwarding(slot, now) ? [] : [digest]
+      )
     }
     // Answer before the asker gives up, so one stalled retry doesn't cost the other phones their coverage.
     let answerNow = (): void => {}
@@ -98,12 +126,11 @@ export class PushBurstSlots {
     const timer = setTimeout(answerNow, PUSH_COVERAGE_ANSWER_BUDGET_MS)
     timer.unref?.()
     try {
-      const answers = entries.map(async ({ digest, slot, at, held, delivery }) => {
+      const answers = entries.map(async ({ digest, slot, delivery }) => {
         if (delivery !== undefined && (await Promise.race([delivery, late])) === digest) {
           return [digest]
         }
-        const claimAt = held && at !== undefined ? at : now
-        return reserveNotificationCooldown(this.forwardedClaims, slot, claimAt) ? [] : [digest]
+        return this.claimForwarding(slot, readNow()) ? [] : [digest]
       })
       return (await Promise.all(answers)).flat()
     } finally {
