@@ -3130,7 +3130,10 @@
           "aboutTitle": "Sobre",
           "nest": "aninhar",
           "nonOrca": "fora do Orca",
-          "force_push": "force push"
+          "force_push": "force push",
+          "lineNumbers": "números de linha",
+          "gutter": "margem",
+          "codeBlock": "bloco de código"
         }
       },
       "cli": {
@@ -3209,7 +3212,15 @@
         "keywordSsh": "ssh"
       },
       "diffEncodingKeywordGbk": "GBK",
-      "diffEncodingKeywordGb18030": "GB18030"
+      "diffEncodingKeywordGb18030": "GB18030",
+      "markdownSourceLineNumbers": {
+        "title": "Números de linha da origem",
+        "description": "Mostra a linha do arquivo de origem de cada bloco na pré-visualização de Markdown e no editor avançado."
+      },
+      "markdownCodeBlockLineNumbers": {
+        "title": "Números de linha em blocos de código",
+        "description": "Numera as linhas dos blocos de código na pré-visualização de Markdown e no editor avançado."
+      }
     },
     "openInApp": {
       "preset": {

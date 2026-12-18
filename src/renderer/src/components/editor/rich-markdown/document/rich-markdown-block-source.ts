@@ -146,6 +146,52 @@ function readSourceDocument(
   return { source, leading, blocks }
 }
 
+export type RichMarkdownTopLevelSource = {
+  /** Exact block source; empty for the parser's blank-line paragraphs. */
+  source: string
+  /** One-based line where `source` begins. */
+  line: number
+}
+
+/** Source of each serialized top-level block, index-aligned with the editor document. */
+export function readRichMarkdownTopLevelSources(
+  editor: Editor,
+  source: string
+): RichMarkdownTopLevelSource[] | null {
+  const context = contexts.get(editor)
+  if (!context) {
+    return null
+  }
+  try {
+    const document = readSourceDocument(
+      editor,
+      context,
+      source,
+      getRichMarkdownSerializationDocument(editor)
+    )
+    if (!document) {
+      return null
+    }
+    const sources: RichMarkdownTopLevelSource[] = []
+    let line = 1 + countLineBreaks(document.leading)
+    for (const block of document.blocks) {
+      sources.push({ source: block.source, line })
+      line += countLineBreaks(block.source) + countLineBreaks(block.separator)
+    }
+    return sources
+  } catch {
+    return null
+  }
+}
+
+function countLineBreaks(text: string): number {
+  let count = 0
+  for (let index = text.indexOf('\n'); index !== -1; index = text.indexOf('\n', index + 1)) {
+    count += 1
+  }
+  return count
+}
+
 /** Reuse exact source for equal blocks, even when character-level reconciliation cannot match. */
 export function reconcileRichMarkdownBlockSource(
   editor: Editor,

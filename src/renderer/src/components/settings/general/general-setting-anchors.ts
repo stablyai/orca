@@ -33,7 +33,9 @@ export const GENERAL_SETTING_ANCHORS = {
   diffTree: 'general-editor-diff-tree',
   markdownView: 'general-editor-markdown-view',
   spellcheck: 'general-editor-spellcheck',
-  reviewNotes: 'general-editor-review-notes'
+  reviewNotes: 'general-editor-review-notes',
+  markdownSourceLineNumbers: 'general-editor-markdown-source-line-numbers',
+  markdownCodeBlockLineNumbers: 'general-editor-markdown-code-block-line-numbers'
 } as const
 
 // A search result for a General sub-page opens that page at this row.
@@ -79,6 +81,8 @@ const GENERAL_SETTING_OWNER_MAP = {
   [GENERAL_SETTING_ANCHORS.markdownView]: 'editor',
   [GENERAL_SETTING_ANCHORS.spellcheck]: 'editor',
   [GENERAL_SETTING_ANCHORS.reviewNotes]: 'editor',
+  [GENERAL_SETTING_ANCHORS.markdownSourceLineNumbers]: 'editor',
+  [GENERAL_SETTING_ANCHORS.markdownCodeBlockLineNumbers]: 'editor',
   'general-editor-settings': 'editor'
 } satisfies Record<GeneralSettingAnchor | 'general-editor-settings', GeneralSubPage | null>
 

@@ -10,6 +10,7 @@ import { getEndOfLineSearchEntry } from './EditorEndOfLineSetting'
 import { getEditorKeybindingsSearchEntry } from './EditorKeybindingsSetting'
 import { getJsonSchemasSearchEntry } from './EditorJsonSchemasSetting'
 import { getDiffEncodingSearchEntries } from './DiffFileEncodingSettings'
+import { getMarkdownLineNumberSearchDescriptors } from './markdown-line-number-search'
 
 export const getGeneralEditorSearchDescriptors = createLocalizedCatalog(() => [
   generalSetting(GENERAL_SETTING_ANCHORS.formatOnSave, getFormatOnSaveSearchEntry()),
@@ -220,6 +221,7 @@ export const getGeneralEditorSearchDescriptors = createLocalizedCatalog(() => [
       ...translateSearchKeyword('auto.components.settings.general.search.baa263d6d8', 'agents')
     ]
   }),
+  ...getMarkdownLineNumberSearchDescriptors(),
   generalSetting(GENERAL_SETTING_ANCHORS.diffWhitespace, {
     title: translate(
       'auto.components.settings.GeneralEditorSettingsSection.0971ef5c63',

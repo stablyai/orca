@@ -1135,7 +1135,10 @@
           "aboutTitle": "关于",
           "nest": "嵌套",
           "nonOrca": "非 Orca",
-          "force_push": "强制推送"
+          "force_push": "强制推送",
+          "lineNumbers": "行号",
+          "gutter": "行号栏",
+          "codeBlock": "代码块"
         }
       },
       "cli": {
@@ -1218,7 +1221,15 @@
         "keywordSsh": "ssh"
       },
       "diffEncodingKeywordGbk": "GBK",
-      "diffEncodingKeywordGb18030": "GB18030"
+      "diffEncodingKeywordGb18030": "GB18030",
+      "markdownSourceLineNumbers": {
+        "title": "源文件行号",
+        "description": "在 Markdown 预览和富文本编辑器中显示每个块在源文件中的行号。"
+      },
+      "markdownCodeBlockLineNumbers": {
+        "title": "代码块行号",
+        "description": "在 Markdown 预览和富文本编辑器中为代码块的每一行编号。"
+      }
     },
     "openInApp": {
       "preset": {

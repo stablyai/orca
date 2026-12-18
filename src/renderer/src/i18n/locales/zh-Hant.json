@@ -2850,7 +2850,10 @@
           "aboutTitle": "關於",
           "nest": "巢狀",
           "nonOrca": "非 Orca",
-          "force_push": "強制推送"
+          "force_push": "強制推送",
+          "lineNumbers": "行號",
+          "gutter": "行號欄",
+          "codeBlock": "程式碼區塊"
         }
       },
       "cli": {
@@ -2933,7 +2936,15 @@
         "keywordSsh": "ssh"
       },
       "diffEncodingKeywordGbk": "GBK",
-      "diffEncodingKeywordGb18030": "GB18030"
+      "diffEncodingKeywordGb18030": "GB18030",
+      "markdownSourceLineNumbers": {
+        "title": "原始檔行號",
+        "description": "在 Markdown 預覽和富文字編輯器中顯示每個區塊在原始檔中的行號。"
+      },
+      "markdownCodeBlockLineNumbers": {
+        "title": "程式碼區塊行號",
+        "description": "在 Markdown 預覽和富文字編輯器中為程式碼區塊的每一行編號。"
+      }
     },
     "openInApp": {
       "preset": {

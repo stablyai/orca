@@ -2532,7 +2532,10 @@
           "aboutTitle": "О приложении",
           "nest": "вложить",
           "nonOrca": "вне Orca",
-          "force_push": "force push"
+          "force_push": "force push",
+          "lineNumbers": "номера строк",
+          "gutter": "поле нумерации",
+          "codeBlock": "блок кода"
         }
       },
       "cli": {
@@ -2615,7 +2618,15 @@
         "keywordSsh": "ssh"
       },
       "diffEncodingKeywordGbk": "GBK",
-      "diffEncodingKeywordGb18030": "GB18030"
+      "diffEncodingKeywordGb18030": "GB18030",
+      "markdownSourceLineNumbers": {
+        "title": "Номера строк исходного файла",
+        "description": "Показывает в предпросмотре Markdown и визуальном редакторе номер строки исходного файла для каждого блока."
+      },
+      "markdownCodeBlockLineNumbers": {
+        "title": "Номера строк в блоках кода",
+        "description": "Нумерует строки блоков кода в предпросмотре Markdown и визуальном редакторе."
+      }
     },
     "openInApp": {
       "preset": {
