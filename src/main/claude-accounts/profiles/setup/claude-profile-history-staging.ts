@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto'
-import { readdir } from 'node:fs/promises'
-import { join, resolve } from 'node:path'
+import { readFile, readdir, writeFile } from 'node:fs/promises'
+import { dirname, join, resolve } from 'node:path'
 import { isDefinitiveAbsence } from '../../../../shared/errors/definitive-filesystem-absence'
 import { renameFileWithWindowsRetryAsync } from '../../../../shared/file-write/windows-retry-file-operations'
 import { MERGE_PENDING_SUFFIX, lstatIfPresent } from '../../../filesystem/merged-directory-link'
@@ -94,19 +94,35 @@ async function bringBack(home: string, tag: string, report: ClaudeProfileReport)
 /**
  * Unfinished merges stay bound to the folder they were waiting for: set aside when sharing moves
  * to another folder, brought back when their folder is shared again, never drained into another.
- * Returns `destination`, the folder they wait for from now on.
+ * The folder they wait for is recorded beside the profile, so an interrupted switch never guesses.
  */
 export async function bindClaudeProfileHistoryStaging(args: {
   profileHome: string
-  waitingFor: string
+  /** The folder staging waits for when nothing was recorded: the one last shared from. */
+  fallback: string
   destination: string
   platform: NodeJS.Platform
   report: ClaudeProfileReport
-}): Promise<string> {
-  const { profileHome, waitingFor, destination, platform } = args
+}): Promise<void> {
+  const { profileHome, destination, platform } = args
+  const marker = join(dirname(profileHome), 'history-staging-for')
+  const recorded = await readFile(marker, 'utf8').catch((error: unknown) => {
+    if (!isDefinitiveAbsence(error)) {
+      throw error
+    }
+    return ''
+  })
+  const waitingFor = recorded.trim() || args.fallback
+  const unrecorded =
+    !recorded.trim() || !sameClaudeProfilePath(recorded.trim(), destination, platform)
   if (!sameClaudeProfilePath(waitingFor, destination, platform)) {
     await setAside(profileHome, Date.now(), folderTag(waitingFor, platform))
   }
+  // Recorded before anything drains into `destination`, so later runs know where staging belongs.
+  if (unrecorded) {
+    const staged = `${marker}.${process.pid}.tmp`
+    await writeFile(staged, `${resolve(destination)}\n`, { mode: 0o600 })
+    await renameFileWithWindowsRetryAsync(staged, marker)
+  }
   await bringBack(profileHome, folderTag(destination, platform), args.report)
-  return destination
 }

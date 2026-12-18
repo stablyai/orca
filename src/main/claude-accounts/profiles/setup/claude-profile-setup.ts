@@ -187,8 +187,6 @@ export async function provisionClaudeAccountProfile(args: {
     }
     rollingBack = true
   }
-  // The folder unfinished history merges wait for; an unfinished switch may have shared the pending one.
-  let waitingFor = previousRecord?.pendingSource ?? previous
   // Pass 0 provisions `source`; on a post-teardown switch failure, pass 1 restores `previous`.
   for (let pass = 0; pass < 2; pass++) {
     const passCopies = rollingBack ? {} : copiedFiles
@@ -201,9 +199,9 @@ export async function provisionClaudeAccountProfile(args: {
     let passOk = rollingBack ? settingsRestored : true
     for (const step of [
       async () => {
-        waitingFor = await bindClaudeProfileHistoryStaging({
+        await bindClaudeProfileHistoryStaging({
           profileHome: home,
-          waitingFor,
+          fallback: previous,
           destination: rollingBack ? previous : source,
           platform,
           report

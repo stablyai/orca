@@ -515,6 +515,23 @@ describe('Claude account config folder', () => {
     ).toEqual([])
   })
 
+  it("keeps the old folder's staging out of the new one when an interrupted switch is retried", async () => {
+    const { work, personal, home, setUp } = fixture()
+    mkdirSync(join(home, 'projects', '-repo'), { recursive: true })
+    writeFileSync(join(home, 'projects', '-repo', 'chat.jsonl'), 'account chat\n')
+    expect((await setUp()).outcome).toBe('prepared')
+    expect(existsSync(join(home, 'projects.orca-profile-merge', '-repo', 'chat.jsonl'))).toBe(true)
+    // What a quit right after the switch was recorded leaves behind.
+    await writeClaudeProfileSource(home, work, process.platform, {}, { source: personal })
+
+    expect((await setUp(personal)).outcome).toBe('prepared')
+    expect(existsSync(join(personal, 'projects', '-repo'))).toBe(false)
+    expect((await setUp()).outcome).toBe('prepared')
+    expect(
+      readFileSync(join(home, 'projects.orca-profile-merge', '-repo', 'chat.jsonl'), 'utf8')
+    ).toBe('account chat\n')
+  })
+
   it('does not recreate a disappeared chosen folder during history setup or directory merge', async () => {
     const { userHome, home } = fixture()
     const missing = join(userHome, '.claude-gone')
