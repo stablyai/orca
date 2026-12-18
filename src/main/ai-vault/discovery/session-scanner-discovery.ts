@@ -56,6 +56,7 @@ export async function discoverFiles(args: {
   selectFiles?: (files: readonly FileWithMtime[]) => FileWithMtime[]
   contentDependencyPath?: (path: string) => string | undefined | Promise<string | undefined>
   directoryPredicate?: (name: string, depth: number) => boolean
+  onFileObserved?: (file: Omit<FileWithMtime, 'modifiedAt'>) => void
   // Sees each listing the walk already made, so callers can read layout without another readdir.
   onDirectoryEntries?: (dirPath: string, entries: readonly Dirent[]) => void
   // A scoped scan walks every file this agent has, not only the newest `limit`.
@@ -80,12 +81,10 @@ export async function discoverFiles(args: {
     throwIfAiVaultScanCancelled(args.signal)
     for (const observation of observations) {
       if ('issue' in observation) {
-        recordSessionScanIssue(args.issues, {
-          agent: args.agent,
-          ...observation.issue
-        })
+        recordSessionScanIssue(args.issues, { agent: args.agent, ...observation.issue })
         continue
       }
+      args.onFileObserved?.(observation.file)
       noteAiVaultScanFileFound(args.signal, args.agent, observation.file)
       if (observation.file.sidecar === 'unknown' && !refusedSidecar) {
         refusedSidecar = true

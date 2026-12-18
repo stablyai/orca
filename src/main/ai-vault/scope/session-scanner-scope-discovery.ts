@@ -16,7 +16,11 @@ import {
   toWindowsWslUncPathSpellings
 } from '../../../shared/file-access/wsl-paths'
 import { throwIfAiVaultScanCancelled } from '../scan-lifecycle/ai-vault-scan-cancellation'
-import { BoundedMap } from '../../../shared/collections/bounded-map'
+import {
+  projectDirCwdCache,
+  sampleTranscript,
+  type SampleFile
+} from './session-scanner-claude-project-cache'
 import { yieldToEventLoop } from '../../../shared/concurrency/event-loop-yield'
 import type { FileWithMtime } from '../session-scanner-types'
 import { extractString } from '../../../shared/text/trimmed-string'
@@ -27,13 +31,9 @@ import { noteAiVaultScanFileFound } from '../scan-lifecycle/ai-vault-scan-progre
 
 // Limit representative probing when a bucket contains transcripts without cwd records.
 const REPRESENTATIVE_CWD_LINE_LIMIT = 200
-const REPRESENTATIVE_FILE_LIMIT = 3
 const MIXED_CWD_PROBE_BYTES = 8 * 1024
 const TRANSCRIPT_EXTENSIONS = new Set(['.jsonl'])
 
-// Bucket encodings are lossy; retain Claude’s cache and verify other transcripts individually.
-type ProjectDirSample = { cwd: string; remaining: string[]; mixed: boolean }
-const projectDirCwdCache = new BoundedMap<string, ProjectDirSample>({ maxEntries: 2048 })
 export type IssueSink = (issue: AiVaultScanIssue, error?: unknown) => void
 
 export function resetProjectDirCwdCacheForTests(): void {
@@ -63,12 +63,13 @@ export async function cachedProjectDirCwd(
     return cached.cwd
   }
   const files = await newestTranscriptsInDir(projectDir, issues, agent, signal)
-  for (const [index, file] of files.entries()) {
-    const cwd = await readFirstCwd(file, issues, agent, signal)
+  for (const file of files) {
+    const cwd = await readFirstCwd(file.path, issues, agent, signal)
+    file.cwd = cwd
     if (!cwd) {
       continue
     }
-    projectDirCwdCache.set(projectDir, { cwd, remaining: files.slice(index + 1), mixed: false })
+    projectDirCwdCache.set(projectDir, { cwd, files })
     return cwd
   }
   return null
@@ -140,15 +141,15 @@ export async function hasMixedProjectCwds(
   if (!sample) {
     return false
   }
-  for (const file of sample.remaining) {
-    const cwd = await readFirstCwd(file, issues, agent, signal, MIXED_CWD_PROBE_BYTES)
-    if (cwd && cwd !== sample.cwd) {
-      sample.mixed = true
-      break
+  for (const file of sample.files) {
+    if (file.cwd === undefined) {
+      file.cwd = await readFirstCwd(file.path, issues, agent, signal, MIXED_CWD_PROBE_BYTES)
+    }
+    if (file.cwd && file.cwd !== sample.cwd) {
+      return true
     }
   }
-  sample.remaining.length = 0
-  return sample.mixed
+  return false
 }
 
 async function newestTranscriptsInDir(
@@ -156,7 +157,7 @@ async function newestTranscriptsInDir(
   issues: IssueSink,
   agent: AiVaultAgent,
   signal?: AbortSignal
-): Promise<string[]> {
+): Promise<SampleFile[]> {
   let entries
   try {
     entries = await wslGatedReaddir(projectDir, 'scan', signal)
@@ -166,7 +167,7 @@ async function newestTranscriptsInDir(
     recordRefusal(issues, projectDir, err, agent)
     return []
   }
-  const newest: { path: string; mtimeMs: number }[] = []
+  const newest: SampleFile[] = []
   for (const [index, entry] of entries.entries()) {
     if (index % 256 === 0) {
       await yieldToEventLoop()
@@ -177,16 +178,14 @@ async function newestTranscriptsInDir(
     }
     const path = join(projectDir, entry.name)
     try {
-      addBoundedPath(newest, REPRESENTATIVE_FILE_LIMIT, {
-        path,
-        mtimeMs: (await wslGatedStat(path, 'scan', signal)).mtimeMs
-      })
+      const stat = await wslGatedStat(path, 'scan', signal)
+      sampleTranscript(newest, { path, mtimeMs: stat.mtimeMs, sizeBytes: stat.size })
     } catch (err) {
       throwIfAiVaultScanCancelled(signal)
       recordRefusal(issues, path, err, agent)
     }
   }
-  return newest.sort((left, right) => right.mtimeMs - left.mtimeMs).map((value) => value.path)
+  return newest.sort((left, right) => right.mtimeMs - left.mtimeMs)
 }
 
 async function readFirstCwd(
@@ -230,7 +229,7 @@ export async function collectBucketFiles(args: {
   inScope?: ReturnType<typeof createAiVaultScopeCwdMatcher>
   issues: IssueSink
   collected: Map<string, FileWithMtime>
-  supplemental?: Map<string, FileWithMtime>
+  onFileObserved?: (file: FileWithMtime) => void
   // Files whose first lines name no cwd go here, bounded on their own, instead of being dropped.
   unknown?: Map<string, FileWithMtime>
   limit: number
@@ -270,9 +269,7 @@ export async function collectBucketFiles(args: {
         sizeBytes: fileStat.size
       }
       addBoundedFile(collected, args.limit, file)
-      if (args.supplemental) {
-        addBoundedFile(args.supplemental, args.limit, file)
-      }
+      args.onFileObserved?.(file)
     } catch (err) {
       throwIfAiVaultScanCancelled(args.signal)
       args.issues({ agent: args.agent, path, ...scanIssueTextFromError(err) })
@@ -280,7 +277,7 @@ export async function collectBucketFiles(args: {
   }
 }
 
-function addBoundedFile(
+export function addBoundedFile(
   collected: Map<string, FileWithMtime>,
   limit: number,
   file: FileWithMtime
@@ -299,22 +296,5 @@ function addBoundedFile(
   if (oldest && file.mtimeMs > oldest.mtimeMs) {
     collected.delete(oldest.path)
     collected.set(file.path, file)
-  }
-}
-
-function addBoundedPath<T extends { mtimeMs: number }>(items: T[], limit: number, item: T): void {
-  if (items.length < limit) {
-    items.push(item)
-    return
-  }
-
-  let oldestIndex = 0
-  for (let index = 1; index < items.length; index++) {
-    if (items[index].mtimeMs < items[oldestIndex].mtimeMs) {
-      oldestIndex = index
-    }
-  }
-  if (item.mtimeMs > items[oldestIndex].mtimeMs) {
-    items[oldestIndex] = item
   }
 }

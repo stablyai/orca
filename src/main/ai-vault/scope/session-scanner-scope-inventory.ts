@@ -1,4 +1,5 @@
 import { basename, extname, join } from 'node:path'
+import { ClaudeProjectSamples } from './session-scanner-claude-project-cache'
 import { claudeProjectBuckets } from '../scanners/claude/claude-project-dir-encoding'
 import { yieldToEventLoop } from '../../../shared/concurrency/event-loop-yield'
 import type { AiVaultScanIssue } from '../../../shared/ai-vault/contracts/ai-vault-types'
@@ -10,6 +11,7 @@ import { createAiVaultScopeCwdMatcher } from '../../../shared/ai-vault/scanning/
 import type { CwdBucketLayout } from './session-cwd-bucket-layouts'
 import type { FileWithMtime } from '../session-scanner-types'
 import {
+  addBoundedFile,
   cachedProjectDirCwd,
   hasMixedProjectCwds,
   cwdBucketScopePrefixes,
@@ -174,23 +176,36 @@ export async function selectCwdBucketFiles(
       break
     }
     const { match } = bucket
-    const reserve =
-      crowded &&
-      match !== 'confirmed' &&
-      (match !== 'unknown' ||
-        (await hasMixedProjectCwds(bucket.directory, record, layout.agent, args.signal)))
+    const uncertain =
+      crowded && match === 'unknown'
+        ? { samples: new ClaudeProjectSamples(), files: new Map<string, FileWithMtime>() }
+        : undefined
+    const reserve = crowded && match !== 'confirmed'
     await collectBucketFiles({
       paths: bucket.paths,
       agent: layout.agent,
       inScope: layout.agent !== 'claude' ? inScope : undefined,
       issues: record,
       collected: targets[match],
-      ...(reserve ? { supplemental } : {}),
+      onFileObserved: reserve
+        ? (file) => {
+            uncertain?.samples.observe(file)
+            addBoundedFile(uncertain?.files ?? supplemental, args.limit, file)
+          }
+        : undefined,
       ...(inventory.scopeOnly ? { unknown: unverified } : {}),
       limit: args.limit,
       excludedFilePaths: args.excludedFilePaths,
       signal: args.signal
     })
+    if (uncertain) {
+      uncertain.samples.commit()
+      if (await hasMixedProjectCwds(bucket.directory, record, layout.agent, args.signal)) {
+        for (const file of uncertain.files.values()) {
+          addBoundedFile(supplemental, args.limit, file)
+        }
+      }
+    }
   }
   inventory.directories.length = 0
   inventory.issues.length = 0

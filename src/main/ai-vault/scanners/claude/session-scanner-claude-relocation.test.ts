@@ -52,20 +52,23 @@ it('finds an older project session when the newest transcript shares its encoded
       timestamp: '2026-09-01T10:00:00.000Z',
       message: { role: 'user', content: 'hello' }
     }
-    const older = join(project, 'older.jsonl')
-    await writeJsonlFile(older, [{ ...user, cwd: '/repo/app' }])
-    await utimes(older, 1765000000, 1765000000)
     const newer = join(project, 'newer.jsonl')
     await writeJsonlFile(newer, [
       { ...user, cwd: '/repo-app', timestamp: '2026-09-02T10:00:00.000Z' }
     ])
     await utimes(newer, 1766000000, 1766000000)
-    const { sessions } = await scanAiVaultSessions({
-      ...roots,
-      platform: 'linux',
-      limit: 1,
-      scopePaths: ['/repo']
-    })
+    const scan = () =>
+      scanAiVaultSessions({
+        ...roots,
+        platform: 'linux',
+        limit: 1,
+        scopePaths: ['/repo']
+      })
+    await scan()
+    const older = join(project, 'older.jsonl')
+    await writeJsonlFile(older, [{ ...user, cwd: '/repo/app' }])
+    await utimes(older, 1765000000, 1765000000)
+    const { sessions } = await scan()
     expect(sessions.find((session) => session.sessionId === 'older')?.cwd).toBe('/repo/app')
   } finally {
     await rm(root, { recursive: true, force: true })
