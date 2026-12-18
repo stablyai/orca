@@ -24,6 +24,22 @@ export type McpAppHostExtras = {
   requestDisplayMode?: (mode: McpAppDisplayMode) => Promise<McpAppDisplayMode>
 }
 
+export function readerExtras(extras: McpAppHostExtras = {}): McpAppHostExtras {
+  const { sendMessage, requestDisplayMode, downloadFile } = extras
+  return {
+    sendMessage,
+    requestDisplayMode,
+    downloadFile: downloadFile
+      ? async (files) => {
+          if (files.some((file) => file.kind === 'link')) {
+            throw new Error('Update the Orca host to download linked resources.')
+          }
+          await downloadFile(files)
+        }
+      : undefined
+  }
+}
+
 type Reply = {
   answer: (run: () => Promise<unknown>) => void
   fail: (code: number, message: string) => void

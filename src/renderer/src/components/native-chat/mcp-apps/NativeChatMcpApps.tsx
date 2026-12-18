@@ -18,6 +18,7 @@ import {
 import { observeTranscriptVisibility } from '../media/images/native-chat-image-visibility'
 import { useNativeChatPaneVisible } from '../pane/ownership/native-chat-pane-lifetime'
 import { MCP_APP_RESERVED_HEIGHT, NativeChatMcpAppFrame } from './NativeChatMcpAppFrame'
+import { captureMcpAppPairing } from './mcp-app-pairing'
 import { McpAppHostUpgradeRequired, readMcpAppDocument, type McpAppRow } from './mcp-app-requests'
 
 let appVersion: Promise<string> | null = null
@@ -54,15 +55,17 @@ function NativeChatMcpApp({
   if (!isVisible && typeof loaded === 'string') {
     setLoaded(null)
   }
+  const [pairing] = useState(() => captureMcpAppPairing(owner.target))
   const row = useMemo<McpAppRow>(
     () => ({
       target: owner.target,
+      pairing,
       sessionId: owner.sessionId,
       itemId: app.itemId,
       legacyRow: app.legacyRow,
       tabId: owner.tabId
     }),
-    [app.itemId, app.legacyRow, owner.tabId, owner.sessionId, owner.target]
+    [app.itemId, app.legacyRow, owner.tabId, owner.sessionId, owner.target, pairing]
   )
 
   useEffect(() => {
