@@ -132,6 +132,7 @@ export const ORCHESTRATION_WORKER_COMMAND_SPECS: CommandSpec[] = [
     usage:
       'orca orchestration worker-move --dispatch <dispatch_id> (--to <server|here> [--repo <selector>] [--force | --lost] | --cancel) [--json]',
     allowedFlags: [...GLOBAL_FLAGS, 'dispatch', 'to', 'repo', 'force', 'lost', 'cancel', 'from'],
+    booleanFlags: ['lost', 'cancel'],
     identityFlagRoles: { from: 'caller' },
     notes: [
       'Stops the worker where it runs, archives its last turn (unpushed commits, uncommitted and untracked files, the agent conversation, unread mail) and resumes it on --to as a retry of the same Task.',

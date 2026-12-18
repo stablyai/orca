@@ -60,16 +60,15 @@ export function runtimeWakeHolds(
   // Work held after this host restarted is answered the same way, whether or not the freeze runs.
   const restarted = restartHoldsForHome(runtime, callerFingerprint)
   const freeze = freezes.get(runtime)
-  if (!freeze || !callerFingerprint) {
+  const db = freeze && callerFingerprint ? runtime.getExistingOrchestrationDb() : null
+  if (!freeze || !callerFingerprint || !db) {
     return restarted
   }
   freeze.holds()
-  const woken = listWakeHoldsForHome(runtime.getOrchestrationDb(), callerFingerprint).map(
-    (hold) => ({
-      dispatchId: hold.dispatchId,
-      wokeAt: hold.wokeAt
-    })
-  )
+  const woken = listWakeHoldsForHome(db, callerFingerprint).map((hold) => ({
+    dispatchId: hold.dispatchId,
+    wokeAt: hold.wokeAt
+  }))
   return [...woken, ...restarted]
 }
 

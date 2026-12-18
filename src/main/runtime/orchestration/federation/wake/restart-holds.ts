@@ -89,13 +89,15 @@ export function answerRestartHold(
 
 /** Unanswered restart holds the calling home should answer, as status reports wake holds. */
 export function restartHoldsForHome(
-  runtime: HoldRuntime,
+  runtime: { getExistingOrchestrationDb(): OrchestrationDb | null },
   homeFingerprint: string | undefined
 ): { dispatchId: string; wokeAt: string }[] {
-  if (!homeFingerprint) {
+  // Status must not create the database or wait on its load: none open means nothing is held.
+  const db = homeFingerprint ? runtime.getExistingOrchestrationDb() : null
+  if (!db || !homeFingerprint) {
     return []
   }
-  return listRestartHoldsForHome(runtime.getOrchestrationDb(), homeFingerprint).map((hold) => ({
+  return listRestartHoldsForHome(db, homeFingerprint).map((hold) => ({
     dispatchId: hold.dispatchId,
     wokeAt: hold.heldAt
   }))
