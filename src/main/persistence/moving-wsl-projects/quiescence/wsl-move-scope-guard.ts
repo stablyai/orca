@@ -21,11 +21,13 @@ export type WslMoveProjectRef = { repoId: string } | { folderWorkspaceId: string
 export class WslMoveProjectFencedError extends Error {
   readonly code = 'wsl_move_in_progress'
   /** `hostDistro`: the move already committed, so the host, not a retry, is the way forward. */
-  constructor(hostDistro?: string | null) {
+  constructor(hostDistro?: string | null, action: 'terminal' | 'edit' = 'terminal') {
     super(
-      hostDistro
-        ? `This project now runs on its ${hostDistro} WSL host, so its terminals open there. Use it on this computer again to open one here.`
-        : 'This project is moving to its WSL host. Try again when the move finishes.'
+      !hostDistro
+        ? 'This project is moving to its WSL host. Try again when the move finishes.'
+        : action === 'edit'
+          ? `This project now runs on its ${hostDistro} WSL host, so make this change there. Its copy on this computer stays read-only.`
+          : `This project now runs on its ${hostDistro} WSL host, so its terminals open there. Use it on this computer again to open one here.`
     )
     this.name = 'WslMoveProjectFencedError'
   }
@@ -157,8 +159,17 @@ export function assertWslMoveProjectWritable(
   ref: WslMoveProjectRef | null
 ): void {
   if (isWslMoveProjectBlocked(store, ref)) {
-    throw new WslMoveProjectFencedError()
+    throw wslMoveEditRefusal(store, ref)
   }
+}
+
+// A row can be committed by one move and fenced by another; the move in flight decides the wording.
+function wslMoveEditRefusal(
+  store: ProjectStore | undefined,
+  ref: WslMoveProjectRef | null
+): WslMoveProjectFencedError {
+  const hostDistro = isWslMoveProjectFenced(store, ref) ? null : wslMoveHostDistro(ref)
+  return new WslMoveProjectFencedError(hostDistro, 'edit')
 }
 
 // Background bookkeeping can defer quietly; user edits must refuse.
@@ -249,7 +260,7 @@ export function shouldDropWslMoveProjectUpdate(
     return false
   }
   if (!isPassiveWorkspaceUpdate(updates)) {
-    throw new WslMoveProjectFencedError()
+    throw wslMoveEditRefusal(store, ref)
   }
   return true
 }
@@ -303,8 +314,8 @@ export function assertWslMoveWorkspaceWritable(
   store: ProjectStore | undefined,
   workspaceId: string | null | undefined
 ): void {
-  if (isWslMoveWorkspaceBlocked(store, workspaceId)) {
-    throw new WslMoveProjectFencedError()
+  if (workspaceId) {
+    assertWslMoveProjectWritable(store, wslMoveProjectRefForWorkspace(workspaceId))
   }
 }
 
