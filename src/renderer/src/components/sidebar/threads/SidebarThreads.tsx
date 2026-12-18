@@ -5,7 +5,7 @@ import { useBots } from '@/lib/bot-catalog'
 import { useBotGroups } from '@/lib/bot-group-list'
 import { findBotByWorkspace } from '../../bots/bot-workspace'
 import { botOfFolders, selectFolderAncestorsByIdentity } from '../../bots/use-worktree-bot'
-import { useAppStoreWithHostStatuses } from '@/store/slices/runtime-status/views/use-runtime-status-view'
+import { useRuntimeStatusByEnvironmentId } from '@/store/slices/runtime-status/views/use-runtime-status-view'
 import { getWorktreeHostIdentity } from '../../../../../shared/worktree/host-qualified-identity'
 import { botOfHomeWorkspace } from '../../../../../shared/bots/bot-homes'
 import { physicalWorkspaceOf } from '../../../../../shared/workspace/identity/person-workspace-key'
@@ -31,6 +31,8 @@ import { useActivityThreadActionBindings } from '../../activity/thread-list/use-
 import { createThreadOwnerChangeCheck, startThread } from './start-thread'
 
 import { sidebarThreads } from './sidebar-threads'
+
+const loadReopener = () => import('./reopen-thread')
 
 const threadKey = (thread: AgentPaneThread | 'done') =>
   thread === 'done' ? 'done' : thread.paneKey
@@ -60,7 +62,19 @@ export default function SidebarThreads({
   )
   const bots = useBots()
   const groups = useBotGroups()
-  const ancestors = useAppStoreWithHostStatuses(selectFolderAncestorsByIdentity)
+  const statuses = useRuntimeStatusByEnvironmentId()
+  const ancestors = useAppStoreFields(
+    [
+      'worktreesByRepo',
+      'worktreeLineageById',
+      'crossStoreLineageByStoreKey',
+      'ownLineageInstallationId',
+      'removedRuntimeEnvironmentIds',
+      'workspaceLineageByChildKey',
+      'folderWorkspaces'
+    ],
+    (state) => selectFolderAncestorsByIdentity(state, statuses)
+  )
   const isBotWorkspace = useCallback(
     (workspace: Worktree) =>
       Boolean(
@@ -130,22 +144,21 @@ export default function SidebarThreads({
     onOpen()
     cancelPendingBotThreadOpen()
     const intent = watchChatOpenIntent()
-    try {
-      await startThread(destination, () => controller.signal.aborted || intent.moved())
-    } catch (error) {
-      if (controller.signal.aborted || intent.moved()) {
-        return
-      }
-      toast.error(
-        error instanceof Error ? error.message : t('threads.error', 'Could not start thread')
-      )
-    } finally {
-      intent.stop()
-      if (pending.current === controller) {
-        pending.current = null
-        setBusy(false)
-      }
-    }
+    await startThread(destination, () => controller.signal.aborted || intent.moved())
+      .catch((error) => {
+        if (!controller.signal.aborted && !intent.moved()) {
+          toast.error(
+            error instanceof Error ? error.message : t('threads.error', 'Could not start thread')
+          )
+        }
+      })
+      .finally(() => {
+        intent.stop()
+        if (pending.current === controller) {
+          pending.current = null
+          setBusy(false)
+        }
+      })
   }
   useEffect(
     () => () => {
@@ -165,7 +178,7 @@ export default function SidebarThreads({
         const intent = watchChatOpenIntent()
         const stale = createThreadOwnerChangeCheck(saved.host)
         const cancelled = () => token !== request.current || stale()
-        void import('./reopen-thread')
+        void loadReopener()
           .then(({ reopenThread }) =>
             cancelled() || intent.moved() ? undefined : reopenThread(saved, cancelled)
           )

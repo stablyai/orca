@@ -52,17 +52,15 @@ export const destinations = defineFixture({
   render: () => (
     <div className="flex h-80 justify-end bg-worktree-sidebar p-2">
       <ThreadDestinationPicker
-        store={
-          {
-            repos,
-            repoMap: new Map(repos.map((repo) => [repo.id, repo])),
-            worktreesByRepo: Object.fromEntries(
-              repos.map((repo) => [repo.id, worktrees.filter((tree) => tree.repoId === repo.id)])
-            ),
-            folderWorkspaces: [],
-            projectGroups: []
-          } as unknown as Parameters<typeof ThreadDestinationPicker>[0]['store']
-        }
+        store={{
+          repos,
+          repoMap: new Map(repos.map((repo) => [repo.id, repo])),
+          worktreesByRepo: Object.fromEntries(
+            repos.map((repo) => [repo.id, worktrees.filter((tree) => tree.repoId === repo.id)])
+          ),
+          folderWorkspaces: [],
+          projectGroups: []
+        }}
         busy={false}
         isBot={() => false}
         launch={() => {}}

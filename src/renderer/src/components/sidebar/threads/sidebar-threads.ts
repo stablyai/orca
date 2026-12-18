@@ -1,3 +1,4 @@
+import { getTerminalTabOwners } from '@/store/terminals/ownership/terminal-tab-owner-index'
 import { parseAgentStatusPaneIdentity } from '../../../../../shared/agent-status/identity/agent-status-worktree-attribution'
 import type { Worktree } from '../../../../../shared/worktree/types'
 import { structuredTabPaneKey } from '@/components/native-chat/session/status/structured-agent-session-tabs'
@@ -16,15 +17,12 @@ export function sidebarThreads(
   newTitle: string,
   isBotWorkspace: (workspace: Worktree) => boolean
 ) {
-  const terminalIds = new Map<string, Set<string>>()
-  for (const [workspace, tabs] of Object.entries(storeData.tabsByWorktree)) {
-    terminalIds.set(workspace, new Set(tabs.map((tab) => tab.id)))
-  }
+  const owners = getTerminalTabOwners(storeData.tabsByWorktree)
   const threads = allThreads.filter(
     (thread) =>
       chatPaneKeySessionId(thread.paneKey) ||
       thread.currentAgentState ||
-      terminalIds.get(thread.worktree.id)?.has(thread.tab.id)
+      owners.get(thread.tab.id) === thread.worktree.id
   )
   const represented = new Set(threads.map((thread) => thread.tab.id))
   const keys = new Set(threads.map((thread) => thread.paneKey))
@@ -71,7 +69,8 @@ export function sidebarThreads(
       chat.executionHostId ?? names.get(chat)?.owner ?? undefined
     )
   }
-  for (const [worktreeId, tabs] of Object.entries(storeData.tabsByWorktree)) {
+  for (const worktreeId of new Set(owners.values())) {
+    const tabs = storeData.tabsByWorktree[worktreeId]
     const hosts = new Map<string, ExecutionHostId | undefined>()
     for (const item of storeData.activityTabs[worktreeId] ?? []) {
       if (item.contentType === 'terminal') {

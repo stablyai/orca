@@ -16,7 +16,6 @@ import { useShallow } from '@/store/shallow'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { getWorktreeExecutionHostId } from '../../../../../shared/execution-host/execution-host'
 import type { Worktree } from '../../../../../shared/worktree/types'
-import { useAgentPaneThreadsDefaultHostId } from '../../activity/threads/use-agent-pane-thread-store-data'
 import type { AgentPaneThread } from '../../activity/threads/activity-thread-types'
 import type { ActivityThreadSnapshot } from '../../activity/threads/activity-thread-projection'
 
@@ -27,7 +26,6 @@ export function useThreadHistory(
   allThreads: AgentPaneThread[]
 ) {
   const now = useNow(60000)
-  const defaultHost = useAgentPaneThreadsDefaultHostId()
   const profile = useAppStoreKey('activeOrcaProfileId')
   const persistent = !!profile && !isWebClientLocation() && typeof indexedDB !== 'undefined'
   const [history, setHistory] = useState<{
@@ -68,7 +66,7 @@ export function useThreadHistory(
         return identity?.worktreeId === thread.worktree.id &&
           identity.agent === thread.agentType &&
           identity.executionHostId ===
-            getWorktreeExecutionHostId(thread.worktree, thread.repo ?? undefined, defaultHost)
+            getWorktreeExecutionHostId(thread.worktree, thread.repo ?? undefined)
           ? identity.providerSession?.id
           : undefined
       })
@@ -78,7 +76,7 @@ export function useThreadHistory(
     const conversations = new Set<string>()
     const entries: { thread: AgentPaneThread; row: SavedThread | null }[] = []
     for (const [index, thread] of live.entries()) {
-      const row = describe(thread, reported[index], defaultHost)
+      const row = describe(thread, reported[index])
       if (row) {
         if (conversations.has(row.key)) {
           continue
@@ -88,7 +86,7 @@ export function useThreadHistory(
       entries.push({ thread, row })
     }
     return entries
-  }, [live, reported, defaultHost])
+  }, [live, reported])
   const excluded = useMemo(() => {
     const keys = new Set<string>()
     for (const thread of allThreads) {
@@ -99,14 +97,14 @@ export function useThreadHistory(
         thread.latestEvent?.entry.orchestration ||
         thread.events.some((event) => event.entry.orchestration)
       ) {
-        const row = describe(thread, undefined, defaultHost)
+        const row = describe(thread, undefined)
         if (row) {
           keys.add(row.key)
         }
       }
     }
     return keys
-  }, [allThreads, store.runtimeAgentOrchestrationByPaneKey, defaultHost])
+  }, [allThreads, store.runtimeAgentOrchestrationByPaneKey])
 
   const merged = useMemo(() => {
     const rows = history.profile === profile ? history.rows : new Map<string, SavedThread>()
