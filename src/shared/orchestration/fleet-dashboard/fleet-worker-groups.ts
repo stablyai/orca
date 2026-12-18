@@ -148,7 +148,7 @@ export function groupFleetWorkers(
   return {
     machines: [...machines.values()].sort(byLabel),
     pooled: [...pooled.values()].sort(byLabel),
-    remote: remote.toSorted((a, b) => fleetHostName(a.host).localeCompare(fleetHostName(b.host)))
+    remote: [...remote].sort((a, b) => fleetHostName(a.host).localeCompare(fleetHostName(b.host)))
   }
 }
 

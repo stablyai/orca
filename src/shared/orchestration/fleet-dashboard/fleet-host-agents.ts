@@ -95,7 +95,7 @@ export function readFleetHostAgents(reply: unknown): FleetHostAgents | null {
       since: agent.stateStartedAt ?? 0
     }))
   )
-  const sorted = agents.toSorted(
+  const sorted = [...agents].sort(
     (a, b) => ORDER[a.activity] - ORDER[b.activity] || b.since - a.since
   )
   const count = (activity: FleetAgentActivity): number =>

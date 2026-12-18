@@ -112,7 +112,7 @@ export function workerStartChoices(
   const hosts = workers
     .filter((target) => target.id !== HERE)
     .map((target) => hostChoice(t, target))
-    .toSorted((a, b) => Number(a.disabled !== null) - Number(b.disabled !== null))
+    .sort((a, b) => Number(a.disabled !== null) - Number(b.disabled !== null))
   return [
     {
       key: 'any',
