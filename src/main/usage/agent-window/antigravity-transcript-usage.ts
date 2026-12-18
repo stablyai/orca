@@ -105,9 +105,10 @@ export async function readAntigravityWindowUsage(
   // One source per conversation: a full transcript repeats the compact one's steps.
   // Bounded too: a stalled read would hold the single-flight usage pass until restart.
   const signal = AbortSignal.timeout(TRANSCRIPT_READ_TIMEOUT_MS)
-  const parts = await Promise.all(found.source.files.map((path) => readFile(path, { encoding: 'utf8', signal })))
-  return sumAntigravityTranscriptUsage(parts.join('
-'), from, to, takeFirstSecond, afterStep)
+  const parts = await Promise.all(
+    found.source.files.map((path) => readFile(path, { encoding: 'utf8', signal }))
+  )
+  return sumAntigravityTranscriptUsage(parts.join('\n'), from, to, takeFirstSecond, afterStep)
 }
 
 // The newest step each conversation's last bot turn counted. A chat's turns are back to back and agy
