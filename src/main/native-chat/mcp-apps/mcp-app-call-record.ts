@@ -1,3 +1,4 @@
+import type { McpAppChatOutcomes } from '../../../shared/rpc-contract/structured-agent-session/structured-agent-session-mcp-app-params'
 import { createHash } from 'node:crypto'
 import { mkdir, readFile, readdir, rename, rmdir, unlink, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
@@ -89,7 +90,7 @@ export async function recoverChatCalls(
   request: ChatCallRequest,
   active: ReadonlySet<string>,
   check: () => void
-) {
+): Promise<McpAppChatOutcomes> {
   const root = mcpAppOutcomeRoot(attachmentRoot())
   const owner = nativeChatScratchFolderName(sessionId)
   if ('acknowledgeChatOutcome' in request) {
@@ -114,7 +115,7 @@ export async function recoverChatCalls(
     .filter((slot) => !request.after || slot > request.after)
     .sort()
   const page = slots.slice(0, 12)
-  const calls = []
+  const calls: McpAppChatOutcomes['calls'] = []
   let unreadable = false
   for (const slot of page) {
     const call = await readAt(join(root, mcpAppCallDirectoryName(sessionId, slot))).catch(() => {

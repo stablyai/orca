@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { Button } from '@/components/ui/button'
+import { getIntlLocale } from '@/i18n/i18n'
 import { useTranslate } from '@/i18n/use-translate'
 import { useStructuredAgentSessionHostCapability } from '@/runtime/native-chat/host-capabilities/structured-agent-session-host-capability'
 import { callStructuredAgentSession } from '@/runtime/native-chat/requests/structured-agent-session-call'
@@ -27,9 +28,52 @@ export function McpAppOutcomeReview({ target, sessionId }: Props) {
   ) : null
 }
 
+type Page = { outcomes: McpAppChatOutcomes; pin: Pin }
+
+async function loadOutcomes(
+  { target, sessionId }: Props,
+  previous: Pin | undefined,
+  call?: Call,
+  after?: string
+): Promise<Page | undefined> {
+  // Acknowledgement and pagination belong to the host that supplied this page.
+  let pin = previous
+  if (!call && !after) {
+    pin = {}
+    if (target.kind === 'environment') {
+      const proof = await runtimeEnvironmentCapabilityProof(
+        target.environmentId,
+        MCP_APP_CHAT_OUTCOMES_CAPABILITY
+      )
+      if (!proof.supported || proof.pairingRevision === undefined) {
+        return
+      }
+      pin = {
+        expectedEnvironmentPairingRevision: proof.pairingRevision,
+        expectedEnvironmentRuntimeId: proof.runtimeId
+      }
+    }
+  }
+  if (!pin) {
+    return
+  }
+  const send = (params: object) =>
+    callStructuredAgentSession<AgentSessionMcpAppCallToolResult>(
+      target,
+      'agentSession.mcpAppCallTool',
+      { sessionId, ...params },
+      pin
+    )
+  if (call && !(await send({ acknowledgeChatOutcome: call.receipt, slot: call.slot })).ok) {
+    return
+  }
+  const reply = await send({ inspectChatOutcomes: true, after })
+  return reply.ok && reply.outcomes ? { outcomes: reply.outcomes, pin } : undefined
+}
+
 function ChatOutcomes({ target, sessionId }: Props) {
   const t = useTranslate()
-  const [page, setPage] = useState<{ outcomes: McpAppChatOutcomes; pin: Pin }>()
+  const [page, setPage] = useState<Page>()
   const [confirm, setConfirm] = useState<string>()
   const [busy, setBusy] = useState(false)
   const [failed, setFailed] = useState(false)
@@ -38,54 +82,12 @@ function ChatOutcomes({ target, sessionId }: Props) {
     setBusy(true)
     setFailed(false)
     setConfirm(undefined)
-    try {
-      const send = (params: object, pin: Pin) =>
-        callStructuredAgentSession<AgentSessionMcpAppCallToolResult>(
-          target,
-          'agentSession.mcpAppCallTool',
-          { sessionId, ...params },
-          pin
-        )
-      // Acknowledgement and pagination belong to the host that supplied this page.
-      let pin = page?.pin
-      if (!call && !after) {
-        pin = {}
-        if (target.kind === 'environment') {
-          const proof = await runtimeEnvironmentCapabilityProof(
-            target.environmentId,
-            MCP_APP_CHAT_OUTCOMES_CAPABILITY
-          )
-          if (!proof.supported || proof.pairingRevision === undefined) {
-            setPage(undefined)
-            setFailed(true)
-            return
-          }
-          pin = {
-            expectedEnvironmentPairingRevision: proof.pairingRevision,
-            expectedEnvironmentRuntimeId: proof.runtimeId
-          }
-        }
-      }
-      if (
-        !pin ||
-        (call && !(await send({ acknowledgeChatOutcome: call.receipt, slot: call.slot }, pin)).ok)
-      ) {
-        setFailed(true)
-        return
-      }
-      const reply = await send({ inspectChatOutcomes: true, after }, pin)
-      if (!reply.ok || !reply.outcomes) {
-        setFailed(true)
-        setPage(undefined)
-        return
-      }
-      setPage({ outcomes: reply.outcomes, pin })
-    } catch {
-      setPage(undefined)
-      setFailed(true)
-    } finally {
-      setBusy(false)
-    }
+    const next = await loadOutcomes({ target, sessionId }, page?.pin, call, after).catch(
+      () => undefined
+    )
+    setPage(next)
+    setFailed(!next)
+    setBusy(false)
   }
   const outcomes = page?.outcomes
   return (
@@ -108,7 +110,7 @@ function ChatOutcomes({ target, sessionId }: Props) {
         <div key={call.receipt} className="border-t border-border py-1">
           <div className="break-all">
             <bdi>{call.tool}</bdi>{' '}
-            {call.startedAt ? new Date(call.startedAt).toLocaleString() : null}
+            {call.startedAt ? new Date(call.startedAt).toLocaleString(getIntlLocale()) : null}
           </div>
           <div className="break-all text-muted-foreground">{call.receipt}</div>
           {call.running ? (
