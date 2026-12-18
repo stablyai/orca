@@ -231,10 +231,13 @@ export function MultiSelectList({
   renderOption,
   allowCustomValue,
   stripLeadingAt,
+  clearable = true,
   onChange
 }: {
   options: PickerOption[]
   selected: string[]
+  /** Filters offer "Clear"; editors that save each toggle don't. */
+  clearable?: boolean
   loading: boolean
   error: string | null
   searchPlaceholder: string
@@ -280,7 +283,7 @@ export function MultiSelectList({
         {customValue ? (
           <CustomValueItem value={customValue} onSelect={() => toggle(customValue)} />
         ) : null}
-        {selected.length > 0 ? (
+        {clearable && selected.length > 0 ? (
           <CommandItem
             value="__clear__"
             onSelect={() => onChange([])}

@@ -1,16 +1,17 @@
 import React from 'react'
-import { ArrowRight, FileText, GitBranch, RotateCw, Tag } from 'lucide-react'
-import { Button } from '@/components/ui/button'
+import { ArrowRight, FileText, GitBranch } from 'lucide-react'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { SkeletonBar } from '@/components/ui/skeleton-bar'
-import { ProjectLabelChip } from '@/components/github-project/cells/ProjectCellValueEditors'
 import { useTranslate } from '@/i18n/use-translate'
+import { githubProjectHost } from '../../../../../../shared/github/projects/project-identity'
 import type { GitHubWorkItemDetails } from '../../../../../../shared/github/work-items/work-item-types'
 import { ChecksPropertyRow } from './pull-request-checks-property-row'
 import { ConflictsPropertyRow } from './pull-request-conflicts-row'
 import { ReviewersPropertyRow } from './pull-request-reviewers-row'
-import { COUNT_PILL_STATIC, PropertyGrid, PropertyRow } from './pull-request-property-grid'
-import { useWrapFit } from './use-wrap-fit'
+import { LabelsPropertyRow } from './pull-request-labels-row'
+import type { HostedReviewAccess } from '../review-data/use-hosted-review-access'
+import type { HostedReviewLabel } from '../../../../../../shared/rpc-contract/source-control/hosted-review-params'
+import { PropertyGrid, PropertyRow } from './pull-request-property-grid'
 import { copyText } from '../review-data/use-pull-request-sidebar-details'
 import type { ChecksPanelActiveContentModel } from './active-content-props'
 
@@ -23,6 +24,11 @@ type Props = {
   coldChecks: boolean
   onReloadDetails: () => void
   statusRow?: React.ReactNode
+  access: HostedReviewAccess | null
+  accessError: boolean
+  accessLoading: boolean
+  onReloadAccess: () => void
+  onLabelsSaved: (labels: HostedReviewLabel[]) => void
 }
 // The whole branch line, stats included, is one face, size and color; its icons stay muted.
 const BRANCH_TEXT = 'font-mono text-xs text-foreground tabular-nums'
@@ -90,60 +96,17 @@ function BranchRow({ model, details, detailsLoading }: Props) {
   )
 }
 
-function LabelsRow({ details, detailsLoading, detailsError, onReloadDetails }: Props) {
-  const t = useTranslate()
-  const labels = details?.item.labels ?? []
-  const { measureRef, fit } = useWrapFit(2, labels.join('\n'))
-  const label = t('pullRequestSidebar.labelsLabel', 'Labels')
-  if (!details) {
-    return detailsLoading || detailsError ? (
-      <PropertyRow icon={<Tag />} label={label}>
-        {detailsLoading ? (
-          <SkeletonBar tone="muted" className="h-3 w-[88px]" />
-        ) : (
-          <>
-            <span className="text-muted-foreground">
-              {t('pullRequestSidebar.labelsLoadFailed', "Couldn't load labels")}
-            </span>
-            <Button type="button" variant="ghost" size="xs" onClick={onReloadDetails}>
-              <RotateCw className="size-3" />
-              {t('pullRequestSidebar.retry', 'Retry')}
-            </Button>
-          </>
-        )}
-      </PropertyRow>
-    ) : null
-  }
-  if (!labels.length) {
-    return null
-  }
-  // Two lines at most; the last slot left on line two holds the +N pill.
-  const visible =
-    fit === null || fit >= labels.length ? labels : labels.slice(0, Math.max(1, fit - 1))
-  const hidden = labels.slice(visible.length)
-  return (
-    <PropertyRow icon={<Tag />} label={label}>
-      <span className="relative flex min-w-0 flex-1 flex-wrap items-center gap-x-1">
-        <span
-          ref={measureRef}
-          aria-hidden
-          className="pointer-events-none invisible absolute inset-x-0 top-0 flex flex-wrap items-center gap-x-1"
-        >
-          {labels.map((name) => (
-            <ProjectLabelChip key={name} data-fit-item size="md" label={{ name, color: '' }} />
-          ))}
-        </span>
-        {visible.map((name) => (
-          <ProjectLabelChip key={name} size="md" title={name} label={{ name, color: '' }} />
-        ))}
-        {hidden.length > 0 && (
-          <span className={COUNT_PILL_STATIC} title={hidden.join(', ')}>
-            +{hidden.length}
-          </span>
-        )}
-      </span>
-    </PropertyRow>
-  )
+/** One label edit owner per exact review: the same number in another repository is another owner. */
+function labelsOwnerKey(model: Model): string {
+  const review = model.activeReview
+  const prRepo = review?.githubRepository ?? model.pr?.prRepo
+  const where = review?.gitlabProject
+    ? `${review.gitlabProject.host}/${review.gitlabProject.path}`
+    : prRepo
+      ? `${githubProjectHost(prRepo.host)}/${prRepo.owner}/${prRepo.repo}`
+      : ''
+  // Writes bind to the repo and target known at mount; access changes never rebuild the owner.
+  return `labels:${model.repo?.id}:${review?.provider}:${where}:${review?.number}`
 }
 
 export function PullRequestProperties(p: Props): React.JSX.Element {
@@ -171,7 +134,21 @@ export function PullRequestProperties(p: Props): React.JSX.Element {
           onReviewersChanged={p.onReloadDetails}
         />
       )}
-      <LabelsRow {...p} />
+      {model.activeReview && (
+        <LabelsPropertyRow
+          key={labelsOwnerKey(model)}
+          repo={model.repo}
+          review={model.activeReview}
+          prRepo={model.activeReview.githubRepository ?? model.pr?.prRepo ?? null}
+          access={p.access}
+          fallbackNames={p.details?.item.labels ?? null}
+          loading={p.detailsLoading || p.accessLoading}
+          error={Boolean(p.detailsError) || p.accessError}
+          onRetry={p.onReloadAccess}
+          onSaved={p.onLabelsSaved}
+          onSaveFailed={p.onReloadAccess}
+        />
+      )}
     </PropertyGrid>
   )
 }

@@ -27,7 +27,7 @@ afterEach(() => {
   mocks.read.mockReset()
 })
 
-it('reads access once per review state, never again for visibility or merged reviews', async () => {
+it('reads access once per review state, never again for visibility toggles', async () => {
   mocks.read.mockResolvedValue({ canClose: true, canReopen: true, canChangeDraft: true })
   const initial: { state: HostedReviewState; visible: boolean } = { state: 'open', visible: true }
   const { rerender, result } = renderHook(
@@ -47,13 +47,21 @@ it('reads access once per review state, never again for visibility or merged rev
 
   rerender({ state: 'merged', visible: true })
   await act(async () => {})
-  expect(mocks.read).toHaveBeenCalledTimes(1)
-
-  rerender({ state: 'closed', visible: true })
-  await act(async () => {})
   expect(mocks.read).toHaveBeenCalledTimes(2)
 
   act(() => result.current.reload())
   await act(async () => {})
   expect(mocks.read).toHaveBeenCalledTimes(3)
+})
+
+it('reports loading again while a failed access read is retried', async () => {
+  mocks.read.mockRejectedValueOnce(new Error('offline'))
+  const { result } = renderHook(() =>
+    useHostedReviewAccess(repo, { provider: 'github', number: 7, state: 'open' }, prRepo, true)
+  )
+  await act(async () => {})
+  expect([result.current.error, result.current.loading]).toEqual([true, false])
+  mocks.read.mockReturnValueOnce(new Promise(() => {}))
+  act(() => result.current.reload())
+  expect([result.current.error, result.current.loading]).toEqual([false, true])
 })

@@ -4,6 +4,7 @@ import { githubProjectHost } from '../../../../../../shared/github/projects/proj
 import type { GitHubRepositoryIdentity } from '../../../../../../shared/github/repositories/repository-identity'
 import type { Repo } from '../../../../../../shared/repository/repo-types'
 import type {
+  HostedReviewLabel,
   HostedReviewPropertiesParams,
   HostedReviewPropertiesResult
 } from '../../../../../../shared/rpc-contract/source-control/hosted-review-params'
@@ -48,15 +49,20 @@ export function useHostedReviewAccess(
   > | null,
   prRepo: GitHubRepositoryIdentity | null | undefined,
   visible: boolean
-): { access: HostedReviewAccess | null; error: boolean; reload: () => void } {
+): {
+  access: HostedReviewAccess | null
+  error: boolean
+  loading: boolean
+  reload: () => void
+  setLabels: (labels: HostedReviewLabel[]) => void
+} {
   const target = accessTarget(review, prRepo)
   const reviewKey =
     repo && target && repo.kind !== 'folder'
       ? JSON.stringify([getRepoExecutionHostId(repo), repo.id, target])
       : null
-  // Merged reviews offer no status actions, so their access is never read.
-  const reqKey =
-    visible && reviewKey && review?.state !== 'merged' ? `${reviewKey}:${review?.state}` : null
+  // Merged reviews still read it: their labels stay editable.
+  const reqKey = visible && reviewKey ? `${reviewKey}:${review?.state}` : null
   const [st, setSt] = useState<{
     key: string | null
     access: HostedReviewAccess | null
@@ -65,6 +71,8 @@ export function useHostedReviewAccess(
   const [nonce, setNonce] = useState(0)
   const live = useRef({ repo, target })
   const fetched = useRef<string | null>(null)
+  // Bumped synchronously by reload and setLabels, so a read already in flight can't land after them.
+  const generation = useRef(0)
   useEffect(() => {
     live.current = { repo, target }
   })
@@ -76,15 +84,16 @@ export function useHostedReviewAccess(
       return
     }
     let off = false
+    const started = generation.current
     readHostedReviewProperties(r, t).then(
       (access) => {
-        if (!off) {
+        if (!off && generation.current === started) {
           fetched.current = tok
           setSt({ key: reqKey, access, error: false })
         }
       },
       (error: unknown) => {
-        if (off) {
+        if (off || generation.current !== started) {
           return
         }
         fetched.current = tok
@@ -97,8 +106,16 @@ export function useHostedReviewAccess(
     }
   }, [reqKey, nonce])
   const reload = useCallback(() => {
+    generation.current += 1
     setSt((x) => ({ ...x, error: false }))
     setNonce((n) => n + 1)
+  }, [])
+  // A confirmed save folds into the accepted answer; the re-read that follows replaces it.
+  const setLabels = useCallback((labels: HostedReviewLabel[]) => {
+    generation.current += 1
+    setSt((x) =>
+      x.access && x.access !== 'legacy' ? { ...x, access: { ...x.access, labels } } : x
+    )
   }, [])
   const sameReview = Boolean(reviewKey && st.key?.startsWith(`${reviewKey}:`))
   // A state change re-reads access; the previous answer stands until the new one lands.
@@ -108,6 +125,8 @@ export function useHostedReviewAccess(
   return {
     access: unresolved ? 'legacy' : sameReview ? st.access : null,
     error: st.key === reqKey && st.error,
-    reload
+    loading: Boolean(reqKey) && (!sameReview || !st.access) && !(st.key === reqKey && st.error),
+    reload,
+    setLabels
   }
 }

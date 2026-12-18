@@ -216,6 +216,17 @@ export function ChecksPanelActiveContent({
         detailsError={detailsError}
         coldChecks={coldChecks}
         onReloadDetails={reloadDetails}
+        access={access.access}
+        accessError={access.error}
+        accessLoading={access.loading}
+        onReloadAccess={() => {
+          access.reload()
+          reloadDetails()
+        }}
+        onLabelsSaved={(labels) => {
+          access.setLabels(labels)
+          access.reload()
+        }}
         statusRow={
           <PullRequestStatusRow
             review={activeReview}
