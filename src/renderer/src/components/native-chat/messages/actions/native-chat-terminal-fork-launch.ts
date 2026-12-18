@@ -1,6 +1,7 @@
 import { toast } from 'sonner'
 import { translate } from '@/i18n/i18n'
 import { useAppStore } from '@/store'
+import { subscribeAppStoreKeys } from '@/store/use-app-store-keys'
 import {
   LOCAL_EXECUTION_HOST_ID,
   type ExecutionHostId
@@ -49,7 +50,7 @@ function leaveDraftInNewTab(tabId: string, draft: string): void {
   }
   // place() writes the store, which notifies this listener again; the nested call must not recurse.
   let placing = false
-  const stop = useAppStore.subscribe(() => {
+  const stop = subscribeAppStoreKeys(['terminalLayoutsByTabId'], () => {
     if (placing) {
       return
     }
