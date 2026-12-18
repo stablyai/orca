@@ -48,12 +48,12 @@ describe('runCodeBlockScript', () => {
       const mark = `__orca_run_${'a'.repeat(32)}`
       const replies: Record<string, unknown> = {
         'terminal.runCodeBlock': { terminal: { handle: 'term-1' }, mark },
-        // Still running and quiet: neither mark is in the window.
+        // Still running and quiet: neither mark is in the window, and the host dropped lines unread.
         'terminal.read': {
           terminal: {
             tail: ['line 999', 'line 1000'],
             status: 'running',
-            truncated: false,
+            truncated: true,
             limited: true
           }
         }
@@ -82,7 +82,7 @@ describe('runCodeBlockScript', () => {
 })
 
 describe('runCodeBlockScript before the block starts', () => {
-  it('offers no Stop, reply or terminal until the start mark shows', async () => {
+  it('offers no Stop, reply or terminal until the start mark shows, past long startup output', async () => {
     vi.useFakeTimers()
     try {
       const mark = `__orca_run_${'b'.repeat(32)}`
@@ -92,7 +92,7 @@ describe('runCodeBlockScript before the block starts', () => {
           JSON.stringify(
             method === 'terminal.runCodeBlock'
               ? { terminal: { handle: 'term-1', ptyId: 'pty-1' }, mark }
-              : { terminal: { tail, status: 'running', truncated: false, limited: false } }
+              : { terminal: { tail, status: 'running', truncated: false, limited: true } }
           )
         )
       const states: CodeBlockRunState[] = []

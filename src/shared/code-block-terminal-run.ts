@@ -52,12 +52,13 @@ export function codeBlockRunWaiting(output: string, quietMs: number): boolean {
 }
 
 // Runs the block in its own shell, so an `exit` in it still lets the wrapper print the status.
-// The INT trap keeps the wrapper alive through Stop's Ctrl+C; the block itself gets the default handler back.
+// The INT trap keeps the wrapper alive through Stop's Ctrl+C and records it, so a Stop that lands
+// after the start mark but before the launch skips the block; the block gets the default handler back.
 // The screen and scrollback clear first and the start mark prints concealed, so the run's terminal
 // shows the block's output, not the typed wrapper.
 // Done, the wrapper holds the terminal until it closes, so nothing typed late reaches the parent shell.
 const WRAPPER =
-  'trap : INT; printf "\\033[3J\\033[H\\033[2J\\033[8m%s_start\\033[0m\\n" "$2"; s=$(printf "%b" "$1"); "$3" -c "$s"; printf "\\n%s_done_%s\\n" "$2" "$?"; [ -t 0 ] || exit 0; trap "" INT QUIT TSTP; while :; do sleep 3600; done'
+  'i=; trap i=1 INT; printf "\\033[3J\\033[H\\033[2J\\033[8m%s_start\\033[0m\\n" "$2"; s=$(printf "%b" "$1"); r=130; [ -n "$i" ] || { "$3" -c "$s"; r=$?; }; printf "\\n%s_done_%s\\n" "$2" "$r"; [ -t 0 ] || exit 0; trap "" INT QUIT TSTP; while :; do sleep 3600; done'
 
 // oxlint-disable-next-line no-control-regex -- Why: raw output carries the wrapper's own screen escapes.
 const CSI = /\x1b\[[0-9;?]*[A-Za-z]/g
@@ -156,10 +157,20 @@ export async function runCodeBlockScript(args: {
       (waiting || Date.now() - changedAt < QUIET_TIMEOUT_MS)
     ) {
       await new Promise((resolve) => setTimeout(resolve, POLL_MS))
+      if (!started) {
+        // Every line the host still holds, so the shell's startup output can't stand in for the mark;
+        // only lines dropped unread (more than the host's whole buffer) count as the run's own.
+        const all = await call<TerminalRead>('terminal.read', {
+          terminal: handle,
+          cursor: 0,
+          limit: 2000
+        })
+        started =
+          all.terminal.truncated === true ||
+          all.terminal.tail.some((line) => line.replace(CSI, '').trimEnd() === `${mark}_start`)
+      }
       const read = await call<TerminalRead>('terminal.read', { terminal: handle, limit: 1000 })
-      // A read that dropped older lines of this fresh terminal lost the start mark to the run's own output.
-      const scrolled = read.terminal.limited === true || read.terminal.truncated === true
-      const result = codeBlockRunOutput(read.terminal.tail, mark, started || scrolled)
+      const result = codeBlockRunOutput(read.terminal.tail, mark, started)
       if (result.output !== output) {
         changedAt = Date.now()
       }
