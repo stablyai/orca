@@ -7,6 +7,7 @@ import {
   mkdirSync,
   mkdtempSync,
   readFileSync,
+  readdirSync,
   realpathSync,
   rmSync,
   symlinkSync,
@@ -466,6 +467,34 @@ describe('Claude account config folder', () => {
     })
     expect(await restoreClaudeProfileSettings(absentSnapshot, untouchedWrite)).toBe(true)
     expect(existsSync(settingsPath)).toBe(false)
+  })
+
+  it('keeps history merges left unfinished for the old folder out of a newly chosen one', async () => {
+    const { work, personal, home, setUp } = fixture()
+    // The account's own transcript conflicts with work's, so the merge into work keeps it staged.
+    mkdirSync(join(home, 'projects', '-repo'), { recursive: true })
+    writeFileSync(join(home, 'projects', '-repo', 'chat.jsonl'), 'account chat\n')
+    writeFileSync(join(home, 'history.jsonl'), 'account prompt\n')
+    expect((await setUp()).outcome).toBe('prepared')
+    expect(existsSync(join(home, 'projects.orca-profile-merge', '-repo', 'chat.jsonl'))).toBe(true)
+    // A writer still holding the old prompt file appends after it was drained into work.
+    writeFileSync(join(home, 'history.jsonl.orca-profile-merge'), 'account prompt\nlate prompt\n')
+
+    expect((await setUp(personal)).outcome).toBe('prepared')
+    expect(existsSync(join(personal, 'projects', '-repo'))).toBe(false)
+    expect(readFileSync(join(personal, 'history.jsonl'), 'utf8')).not.toContain('prompt')
+    expect(readFileSync(join(work, 'projects', '-repo', 'chat.jsonl'), 'utf8')).toBe('work chat\n')
+    const kept = readdirSync(home)
+    expect(kept).not.toContain('projects.orca-profile-merge')
+    expect(kept).not.toContain('history.jsonl.orca-profile-merge')
+    expect(kept).not.toContain('history.jsonl.orca-profile-merge.offset')
+    const transcripts = kept.find((name) => /^projects\.\d+\.orca-profile-merge$/.test(name))
+    const prompts = kept.find((name) => /^history\.jsonl\.\d+\.orca-profile-merge$/.test(name))
+    expect(readFileSync(join(home, transcripts!, '-repo', 'chat.jsonl'), 'utf8')).toBe(
+      'account chat\n'
+    )
+    expect(readFileSync(join(home, prompts!), 'utf8')).toContain('late prompt')
+    expect(existsSync(join(home, `${prompts}.offset`))).toBe(true)
   })
 
   it('does not recreate a disappeared chosen folder during history setup or directory merge', async () => {

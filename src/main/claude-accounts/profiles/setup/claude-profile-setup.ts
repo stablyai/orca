@@ -1,7 +1,10 @@
 import { existsSync } from 'node:fs'
 import { checkClaudeConfigFolder, claudeConfigFolderProblemMessage } from '../claude-config-folder'
 import type { AgentHookInstallStatus } from '../../../../shared/agent-hook-listener/configuration/agent-hook-types'
-import { shareClaudeProfileHistory } from './claude-profile-history'
+import {
+  isolateClaudeProfileHistoryStaging,
+  shareClaudeProfileHistory
+} from './claude-profile-history'
 import {
   claudeProfileMarkerPath,
   prepareClaudeProfileDirectory,
@@ -197,12 +200,20 @@ export async function provisionClaudeAccountProfile(args: {
     const createRoot = rollingBack ? false : !args.accountConfigDir
     let passOk = rollingBack ? settingsRestored : true
     for (const step of [
-      () =>
-        shareClaudeProfileHistory({
+      async () => {
+        // Unfinished merges stay bound to the folder they began for, never drained into this one.
+        if (switching || previousRecord?.pendingSource) {
+          await isolateClaudeProfileHistoryStaging(home).catch((error: unknown) => {
+            released = false
+            throw error
+          })
+        }
+        return shareClaudeProfileHistory({
           ...passShared,
           createDefaultHome: createRoot,
           platform
-        }),
+        })
+      },
       () =>
         provisionClaudeProfile({
           ...passShared,

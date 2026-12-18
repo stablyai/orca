@@ -15,10 +15,14 @@ import {
   type BigIntStats,
   type Stats
 } from 'node:fs'
+import { readdir } from 'node:fs/promises'
 import { join } from 'node:path'
 import { isDefinitiveAbsence } from '../../../../shared/errors/definitive-filesystem-absence'
 import { writeFileAtomically } from '../../../filesystem/atomic-file-publication'
-import { renameFileWithWindowsRetry } from '../../../../shared/file-write/windows-retry-file-operations'
+import {
+  renameFileWithWindowsRetry,
+  renameFileWithWindowsRetryAsync
+} from '../../../../shared/file-write/windows-retry-file-operations'
 import { MERGE_PENDING_SUFFIX } from '../../../filesystem/merged-directory-link'
 import {
   ClaudeProfileSurfaceError,
@@ -106,6 +110,34 @@ function pendingGeneration(name: string): number | null {
   }
   const suffix = name.slice(PENDING.length + 1)
   return name.startsWith(`${PENDING}-`) && /^\d+$/.test(suffix) ? Number(suffix) : null
+}
+
+/** Set pending prompt files aside under names no drain reads, each cursor first so none goes stale. */
+export async function isolateClaudeProfilePromptHistoryPending(
+  profile: string,
+  stamp: number
+): Promise<void> {
+  for (const name of await readdir(profile)) {
+    const generation = pendingGeneration(name)
+    if (generation === null) {
+      continue
+    }
+    const from = join(profile, name)
+    const aside = join(
+      profile,
+      `${HISTORY}.${stamp}${MERGE_PENDING_SUFFIX}${generation ? `-${generation}` : ''}`
+    )
+    await renameUnlessAbsent(`${from}.offset`, `${aside}.offset`)
+    await renameFileWithWindowsRetryAsync(from, aside)
+  }
+}
+
+export async function renameUnlessAbsent(from: string, to: string): Promise<void> {
+  await renameFileWithWindowsRetryAsync(from, to).catch((error: unknown) => {
+    if (!isDefinitiveAbsence(error)) {
+      throw error
+    }
+  })
 }
 
 function nextFreePath(base: string): string {
