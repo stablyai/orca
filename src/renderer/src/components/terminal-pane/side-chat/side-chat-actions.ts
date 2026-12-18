@@ -11,6 +11,7 @@ import {
   findSideChatBySide,
   findSideChatForParent,
   isSideChatPending,
+  noteSideChatSplitFailed,
   registerSideChat,
   unregisterSideChat
 } from '@/lib/agent-session/side-chat/side-chat-registry'
@@ -126,7 +127,7 @@ export function toggleSideChatFromPane(
       }
       return
     }
-    // Main is still drawing it; asking again must not fork a second one.
+    // Main is still drawing it, or keeps it to show a failed start; asking again must not fork a second one.
     if (isSideChatPending(existing)) {
       if (args.draftPrompt?.trim()) {
         toast.info(
@@ -138,7 +139,7 @@ export function toggleSideChatFromPane(
       }
       return
     }
-    // Its pane was drawn and is gone; the next sync drops the pairing, so drop it now.
+    // Main refused the split and drew no pane.
     unregisterSideChat(existing)
   }
 
@@ -202,8 +203,8 @@ export function toggleSideChatFromPane(
     ...(startup.env ? { env: startup.env } : {}),
     newLeafId: sideLeafId,
     telemetry: { source: 'context_menu' },
-    // A refused split leaves no pane, so the next request starts a new side chat.
-    onFailed: () => unregisterSideChat(sideChat)
+    // A refusal that left no pane lets the next request start a new side chat.
+    onFailed: () => noteSideChatSplitFailed(sideChat)
   }
   // Main starts the side pane and its frame draws it; a window-owned workspace splits here.
   const splitInWindow = (): void => {

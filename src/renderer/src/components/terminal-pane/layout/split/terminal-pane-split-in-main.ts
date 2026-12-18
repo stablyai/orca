@@ -27,7 +27,7 @@ export type SplitInMainRequest = {
   newLeafId?: TerminalLeafId
   /** The user's split; startup splits record no interaction. */
   telemetry?: { source: TerminalPaneSplitSource }
-  /** Main refused the split and left no pane; a refusal the caller's window split took over is not one. */
+  /** Main refused the split, possibly keeping a pane that shows why; a refusal the caller's window split took over is not one. */
   onFailed?: () => void
   /** Focus stays on the source pane when the new pane mounts, as a startup split's does. */
   keepSourceFocused?: true

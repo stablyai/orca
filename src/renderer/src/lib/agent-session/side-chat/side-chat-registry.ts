@@ -26,7 +26,7 @@ export type SideChat = {
   parentSessionId: string
 }
 
-type TrackedSideChat = SideChat & { mounted: boolean; title: string | null }
+type TrackedSideChat = SideChat & { mounted: boolean; title: string | null; startFailed: boolean }
 
 // Why in memory only: side chats are ephemeral, so a restart must not bring the pairing back.
 const sideChatsBySideKey = new Map<string, TrackedSideChat>()
@@ -51,14 +51,23 @@ export function registerSideChat(sideChat: SideChat): void {
   sideChatsBySideKey.set(makePaneKey(sideChat.tabId, sideChat.sideLeafId), {
     ...sideChat,
     mounted: false,
-    title: null
+    title: null,
+    startFailed: false
   })
 }
 
-/** Not drawn yet and its split not refused: main is still starting its pane. */
+/** Main refused the split; a pane it kept to show the failure still mounts and stays paired. */
+export function noteSideChatSplitFailed(sideChat: SideChat): void {
+  const tracked = sideChatsBySideKey.get(makePaneKey(sideChat.tabId, sideChat.sideLeafId))
+  if (tracked) {
+    tracked.startFailed = true
+  }
+}
+
+/** Its pane is in the layout or still on its way; only a refused split that drew none is not. */
 export function isSideChatPending(sideChat: SideChat): boolean {
   const tracked = sideChatsBySideKey.get(makePaneKey(sideChat.tabId, sideChat.sideLeafId))
-  return tracked !== undefined && !tracked.mounted
+  return tracked !== undefined && (tracked.mounted || !tracked.startFailed)
 }
 
 export function unregisterSideChat(sideChat: SideChat): void {
