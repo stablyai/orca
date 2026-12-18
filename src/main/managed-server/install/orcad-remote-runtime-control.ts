@@ -130,7 +130,7 @@ export async function launchOrcadAndAwaitReadiness(
 ): Promise<OrcadLaunchReadinessResult> {
   let reusedIncumbent = false
   let reusedPid: number | null = null
-  const launchBlocks = orcadLaunchBlockTracker(target.conn, spec.activationRoot)
+  const launchBlocks = orcadLaunchBlockTracker(target.conn, spec.activationRoot, target.host.os)
   if (isWindowsRemoteHost(target.host)) {
     const slotAnswer = await execOrcadRemote(
       target,

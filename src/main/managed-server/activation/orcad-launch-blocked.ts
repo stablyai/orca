@@ -42,17 +42,29 @@ const CHECKS: Record<string, string> = {
 /**
  * Another launch, a probe that timed out, a process mid-exit or a scan that raced process churn
  * can clear on its own; wake paths reprobe on the retried code, so a retry is the right answer.
+ * A probe answer counts only where the guard has a branch that can still pass with it
+ * (orcad-remote-pid-marker.ts, orcad-relaunch-probe-verdict.ts); any other stays lasting.
  */
-export function orcadLaunchBlockClearsItself(reason: string): boolean {
-  const probe = /^[FU]:([A-Z_]*)/u.exec(reason)?.[1]
+export function orcadLaunchBlockClearsItself(reason: string, os = 'linux'): boolean {
+  if (/^M[1-3]$/u.test(reason) || reason === 'P1' || reason === 'S1') {
+    return true
+  }
+  const [prefix, probe, flags] = reason.split(':')
+  if (prefix === 'U') {
+    // The next probe may answer CLEAN. BAD_META passes by itself only on its local-lock branch
+    // (once orcad.lock is over 30 s old with a dead holder); its other branches wait on a reboot.
+    return probe === 'UNKNOWN' || probe === 'BUSY' || (probe === 'BAD_META' && flags === 'LOCK')
+  }
+  if (prefix !== 'F') {
+    return false
+  }
+  // F flags are <local fs><data root owned>. Unowned, no later answer passes; a busy or timed-out
+  // probe can answer CLEAN next. BAD_META passes on Linux only, local and owned, with a lock that
+  // names its PID namespace and is over 30 s old with a dead holder (the code can't show the
+  // namespace, so a lock without one refuses until a reboot).
   return (
-    /^M[1-3]$/u.test(reason) ||
-    reason === 'P1' ||
-    reason === 'S1' ||
-    probe === 'UNKNOWN' ||
-    probe === 'BUSY' ||
-    // Both BAD_META checks pass by themselves once orcad.lock is old enough and its holder is dead.
-    probe === 'BAD_META'
+    ((probe === 'UNKNOWN' || probe === 'BUSY') && flags?.[1] === '1') ||
+    (probe === 'BAD_META' && flags === '11' && os !== 'darwin')
   )
 }
 
@@ -79,7 +91,7 @@ export const ORCAD_LAUNCH_BLOCK_RETRY_FLOOR_MS = 35_000
 const RESTART_WSL =
   'for WSL, run wsl --shutdown, which also stops every other distro and Docker Desktop'
 
-const streaks = new Map<string, { count: number; firstAt: number }>()
+const streaks = new Map<string, { count: number; firstAt: number; lastAt: number }>()
 // Monotonic, so a wall-clock jump can neither end a streak early nor stretch it.
 let streakClock = (): number => performance.now()
 
@@ -110,13 +122,18 @@ export function orcadLaunchBlockStreakKey(
  * M2) have refused since the host's last settled start AND the first of them is at least
  * ORCAD_LAUNCH_BLOCK_RETRY_FLOOR_MS old.
  */
-export function retryOrcadLaunchBlock(hostKey: string, reason: string): boolean {
-  if (!orcadLaunchBlockClearsItself(reason)) {
+export function retryOrcadLaunchBlock(hostKey: string, reason: string, os?: string): boolean {
+  if (!orcadLaunchBlockClearsItself(reason, os)) {
     return false
   }
   const now = streakClock()
-  const prior = streaks.get(hostKey)
-  const streak = { count: (prior?.count ?? 0) + 1, firstAt: prior?.firstAt ?? now }
+  // A quiet gap longer than the floor (say, after the advised wsl --shutdown) starts a new streak;
+  // a reconnect ladder's longest pause stays well inside it.
+  const prior = (() => {
+    const last = streaks.get(hostKey)
+    return last && now - last.lastAt <= ORCAD_LAUNCH_BLOCK_RETRY_FLOOR_MS ? last : undefined
+  })()
+  const streak = { count: (prior?.count ?? 0) + 1, firstAt: prior?.firstAt ?? now, lastAt: now }
   streaks.set(hostKey, streak)
   return (
     streak.count < ORCAD_LAUNCH_BLOCK_RETRY_LIMIT ||
@@ -162,9 +179,10 @@ export type OrcadLaunchBlockedContext = 'recovery' | 'launch'
 export function describeOrcadLaunchBlocked(
   reason: string,
   retried = true,
-  context: OrcadLaunchBlockedContext = 'recovery'
+  context: OrcadLaunchBlockedContext = 'recovery',
+  os?: string
 ): string {
-  const transient = orcadLaunchBlockClearsItself(reason)
+  const transient = orcadLaunchBlockClearsItself(reason, os)
   const since = context === 'recovery' ? 'a recovery' : 'a successful start'
   const repeated = transient
     ? `Launch checks that usually clear by themselves kept refusing for over ${ORCAD_LAUNCH_BLOCK_RETRY_FLOOR_MS / 1000} seconds (${ORCAD_LAUNCH_BLOCK_RETRY_LIMIT} times or more) without ${since} in between, so this is not clearing by itself. `
@@ -194,9 +212,12 @@ export class OrcadLaunchBlockedError extends Error {
   constructor(
     readonly reason: string,
     readonly retry: boolean,
-    options?: { cause?: unknown; context?: OrcadLaunchBlockedContext }
+    options?: { cause?: unknown; context?: OrcadLaunchBlockedContext; os?: string }
   ) {
-    super(describeOrcadLaunchBlocked(reason, retry, options?.context ?? 'launch'), options)
+    super(
+      describeOrcadLaunchBlocked(reason, retry, options?.context ?? 'launch', options?.os),
+      options
+    )
     this.name = 'OrcadLaunchBlockedError'
   }
 }
@@ -204,12 +225,13 @@ export class OrcadLaunchBlockedError extends Error {
 /** One launch's view of its host's refusal streak: a refusal is typed and counted, a ready start ends the run. */
 export function orcadLaunchBlockTracker(
   conn: Parameters<typeof orcadLaunchBlockStreakKey>[0],
-  activationRoot: string
+  activationRoot: string,
+  os?: string
 ): { refusal: (error: unknown) => unknown; settle: (state: string) => void } {
   const key = orcadLaunchBlockStreakKey(conn, activationRoot)
   return {
     // A guard refusal reads as its check, never as the command dump, on every launch path.
-    refusal: (error) => toOrcadLaunchBlockedError(error, key) ?? error,
+    refusal: (error) => toOrcadLaunchBlockedError(error, key, os) ?? error,
     settle: (state) => {
       if (state === 'ready') {
         endOrcadLaunchBlockStreak(key)
@@ -221,7 +243,8 @@ export function orcadLaunchBlockTracker(
 /** Counts a refused launch on its host's streak; null when `error` is no guard refusal. */
 export function toOrcadLaunchBlockedError(
   error: unknown,
-  hostKey: string
+  hostKey: string,
+  os?: string
 ): OrcadLaunchBlockedError | null {
   const reason = orcadLaunchBlockedReason(error)
   if (reason === null) {
@@ -229,5 +252,8 @@ export function toOrcadLaunchBlockedError(
   }
   return error instanceof OrcadLaunchBlockedError
     ? error
-    : new OrcadLaunchBlockedError(reason, retryOrcadLaunchBlock(hostKey, reason), { cause: error })
+    : new OrcadLaunchBlockedError(reason, retryOrcadLaunchBlock(hostKey, reason, os), {
+        cause: error,
+        os
+      })
 }

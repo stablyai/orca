@@ -54,7 +54,7 @@ export function wslAccountFactsCommand(sources: Partial<FactsSources> = {}): str
     'case "$_orca_rt" in ("" | *" -"* | *" /"*) continue;; (/*) ;; (*" "*) continue;; esac;',
     // The guard also accepts its own exact runtime path; a peer's is unknown here, so an
     // executable runtime path (such as node-22) stands in for it.
-    `case "\${_orca_rt##*/}" in (${ORCAD_RUNTIMES}) ;; (*) case "$_orca_rt" in (/*) [ -x "$_orca_rt" ] || continue;; (*) continue;; esac;; esac;`,
+    `case "\${_orca_rt##*/}" in (${ORCAD_RUNTIMES}) ;; (*) case "$_orca_rt" in (/*) { [ -f "$_orca_rt" ] && [ -x "$_orca_rt" ]; } || continue;; (*) continue;; esac;; esac;`,
     'printf %s "$_orca_uid"; break; done);',
     `printf '${PEER_MARKER}%s %s\\n' "$_orca_peer" "$([ -n "$_orca_peer" ] && getent passwd "$_orca_peer" | cut -d: -f1)"`
   ].join(' ')

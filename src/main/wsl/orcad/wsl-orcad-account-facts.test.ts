@@ -114,6 +114,18 @@ describe.skipIf(process.platform === 'win32')('WSL account facts probe', () => {
     expect(facts?.otherServerAccount?.uid).toBe(executable ? '65534' : undefined)
   })
 
+  // A server whose args start with its entry (no runtime word) leaves the entry's directory as
+  // the "runtime": a directory is searchable (-x) but runs nothing, so it never counts.
+  it('does not take a directory for an executable runtime', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'orca-wsl-facts-'))
+    dirs.push(dir)
+    mkdirSync(join(dir, 'slot-dir'))
+    const orcad = `${dir}/slot-dir/orcad.js --json --bind 127.0.0.1 --port 6768`
+    writeFileSync(join(dir, 'ps'), `65534 ${orcad}\n`)
+    const facts = run(wslAccountFactsCommand({ processes: `cat '${join(dir, 'ps')}'` }))
+    expect(facts?.otherServerAccount).toBeUndefined()
+  })
+
   // #65477: stock Fedora WSL has no awk and no procps; the scan reads /proc there instead.
   it.each([
     ['with awk and ps', ''],

@@ -104,13 +104,16 @@ export function wakeExpectedOrcadUnderOneFence(
   })
 }
 
-/** A slot proven live or started on this wake. */
-function isLiveWake(result: unknown): boolean {
+/**
+ * A slot this wake started and saw ready. 'serving' is only a LIVE PID, which doesn't prove the
+ * server answers; callers that then probe it end the streak themselves.
+ */
+function isStartedWake(result: unknown): boolean {
   return (
     typeof result === 'object' &&
     result !== null &&
     'outcome' in result &&
-    (result.outcome === 'serving' || result.outcome === 'started')
+    result.outcome === 'started'
   )
 }
 
@@ -124,7 +127,7 @@ function serializedWake<T>(
   const wake = (async (): Promise<T> => {
     await prior?.catch(() => {})
     const result = await run(host)
-    if (isLiveWake(result)) {
+    if (isStartedWake(result)) {
       endOrcadLaunchBlockStreaksOn(options.conn)
     }
     return result

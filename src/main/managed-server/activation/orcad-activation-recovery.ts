@@ -138,10 +138,11 @@ async function recoverOnce(
       const retry =
         error instanceof OrcadLaunchBlockedError
           ? error.retry
-          : retryOrcadLaunchBlock(launchBlockStreakKey(options), blocked)
+          : retryOrcadLaunchBlock(launchBlockStreakKey(options), blocked, options.host.os)
       const launchBlocked = new OrcadLaunchBlockedError(blocked, retry, {
         cause: error,
-        context: 'recovery'
+        context: 'recovery',
+        os: options.host.os
       })
       return {
         outcome: 'refused',

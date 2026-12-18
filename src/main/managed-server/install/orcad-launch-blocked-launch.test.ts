@@ -112,7 +112,7 @@ describe('a launch the slot guard refuses, outside any activation recovery', () 
   it('keeps retrying self-clearing checks until 35 s have passed since the first', async () => {
     expect((await refusal('M2')).retry).toBe(true)
     expect((await refusal('M1', 1)).retry).toBe(true)
-    const third = await refusal('U:BAD_META', 2)
+    const third = await refusal('U:BAD_META:LOCK', 2)
     expect(third.retry).toBe(true)
     expect(third.message).toContain('This usually clears by itself')
     expect((await refusal('M1', 31.9)).retry).toBe(true)
@@ -125,8 +125,22 @@ describe('a launch the slot guard refuses, outside any activation recovery', () 
 
   it('needs 3 refusals even after 35 s', async () => {
     expect((await refusal('M2')).retry).toBe(true)
-    expect((await refusal('M2', 60)).retry).toBe(true)
+    expect((await refusal('M2', 35)).retry).toBe(true)
     expect((await refusal('M2', 1)).retry).toBe(false)
+  })
+
+  // After a tripped streak the user follows the advice (wsl --shutdown); the next connect's
+  // parallel pane meets M1 once. A quiet gap longer than the floor starts a new streak.
+  it('starts a new streak after a quiet gap longer than 35 s', async () => {
+    expect((await refusal('M1')).retry).toBe(true)
+    expect((await refusal('M1', 20)).retry).toBe(true)
+    expect((await refusal('M1', 20)).retry).toBe(false)
+    const fresh = await refusal('M1', 35.001)
+    expect(fresh.retry).toBe(true)
+    expect(fresh.message).toContain('This usually clears by itself')
+    expect((await refusal('M1', 35)).retry).toBe(true)
+    // Within the gap the streak goes on, and the time still counts from its first strike.
+    expect((await refusal('M1', 1)).retry).toBe(false)
   })
 
   // Every WSL and SSH connect runs recovery right before it launches; with nothing to recover
@@ -152,7 +166,7 @@ describe('a launch the slot guard refuses, outside any activation recovery', () 
 
   it('starts counting again after a connect that found the active server live and ready', async () => {
     expect((await refusal('M1')).retry).toBe(true)
-    expect((await refusal('M1', 40)).retry).toBe(true)
+    expect((await refusal('M1', 30)).retry).toBe(true)
     const installDir = '/home/u/.orca-remote/orcad-0.1.0+aa01'
     host.liveness = orcadLivenessProbeCommand(getRemoteHostPlatform('linux-x64'), installDir)
     await probeActiveOrcadReadiness(
@@ -160,12 +174,12 @@ describe('a launch the slot guard refuses, outside any activation recovery', () 
       { fullVersion: '0.1.0+aa01', buildHash: 'abc123def4567890' }
     )
     // Without the reset this third refusal, 40 s after the first, would surface.
-    expect((await refusal('M1', 1)).retry).toBe(true)
+    expect((await refusal('M1', 10)).retry).toBe(true)
   })
 
   it('starts counting again after a launch that became ready', async () => {
     expect((await refusal('M2')).retry).toBe(true)
-    expect((await refusal('M2', 40)).retry).toBe(true)
+    expect((await refusal('M2', 30)).retry).toBe(true)
     await expect(launch(null)).resolves.toMatchObject({ state: 'ready' })
     // Both the count and the time start again: 3 refusals within 20 s of the new first one retry.
     expect((await refusal('M2', 10)).retry).toBe(true)
