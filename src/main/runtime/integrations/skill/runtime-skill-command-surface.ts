@@ -140,10 +140,11 @@ export class RuntimeSkillCommands
             throw error
           })
         preparationId = preview.preparationId
+        await assertWritable()
+        // Checked after the account read: an abort during it finds no upload to cancel.
         if (signal?.aborted) {
           throw signal.reason ?? new Error('skill-share-cancelled')
         }
-        await assertWritable()
         const published = await preparations.publish({
           preparationId,
           releaseNotes: request.releaseNotes
