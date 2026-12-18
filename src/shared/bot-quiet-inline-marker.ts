@@ -254,9 +254,14 @@ function hasLocalMarkerBoundary(line: string, lastNeedle: number, maxAfterNeedle
  *  returning the cut offset that preserves the punctuation, or -1 when none matches. */
 export function trailingInlineMarkerCut(
   line: string,
-  options: { marker: string; streamingLine: boolean; matchesMarker: (text: string) => boolean }
+  options: {
+    marker: string
+    streamingLine: boolean
+    matchesMarker: (text: string) => boolean
+    isCodeLine?: () => boolean
+  }
 ): number {
-  const { marker, streamingLine, matchesMarker } = options
+  const { marker, streamingLine, matchesMarker, isCodeLine } = options
   const lastNeedle = line.lastIndexOf(streamingLine ? marker[0]! : marker)
   const maxAfterNeedle = marker.length + MAX_GLUED_TAIL_UTF16
   if (
@@ -304,7 +309,8 @@ export function trailingInlineMarkerCut(
     return matchesMarker(token) &&
       isBalancedInlineMarker(token, marker, streamingLine) &&
       hasGluedSentencePrefix(line, tokenStart, punctIndex, marker) &&
-      !insideInlineCode(line, punctIndex, streamingLine)
+      !insideInlineCode(line, punctIndex, streamingLine) &&
+      !isCodeLine?.()
       ? punctIndex + 1
       : -1
   }

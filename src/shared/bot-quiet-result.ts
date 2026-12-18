@@ -1,4 +1,9 @@
 import { trailingInlineMarkerCut } from './bot-quiet-inline-marker'
+import {
+  createMarkdownFenceTracker,
+  findMarkdownLineEnd,
+  skipMarkdownLineBreak
+} from './markdown/markdown-fence-scanner'
 import { isTextBlock, type NativeChatBlock } from './native-chat/native-chat-types'
 
 /** A bot's whole final reply can be this marker to stay silent. */
@@ -35,6 +40,44 @@ function withoutLeadingMarker(message: string): string {
   return prefix ? start.slice(prefix[0].length) : message
 }
 
+function isIndentedCodeLine(line: string): boolean {
+  let col = 0
+  for (let i = 0; i < line.length; i += 1) {
+    const code = line.charCodeAt(i)
+    if (code === 32) {
+      col += 1
+    } else if (code === 9) {
+      col += 4 - (col % 4)
+    } else {
+      return false
+    }
+    if (col >= 4) {
+      return true
+    }
+  }
+  return false
+}
+
+function isLineInCodeBlock(message: string, start: number, line: string): boolean {
+  if (isIndentedCodeLine(line)) {
+    return true
+  }
+  if (!message.includes('```') && !message.includes('~~~')) {
+    return false
+  }
+  const fences = createMarkdownFenceTracker()
+  for (let pos = 0; pos < start;) {
+    const end = findMarkdownLineEnd(message, pos)
+    fences.consumeRange(message, pos, Math.min(end, start))
+    const next = skipMarkdownLineBreak(message, end)
+    if (next <= pos) {
+      break
+    }
+    pos = next
+  }
+  return fences.insideFence || fences.consume(line)
+}
+
 function withoutTrailingMarker(message: string, streaming: boolean): string {
   let end = message.trimEnd().length
   const streamLastLine = streaming && !message.includes('\n', end)
@@ -54,7 +97,8 @@ function withoutTrailingMarker(message: string, streaming: boolean): string {
     const cut = trailingInlineMarkerCut(line, {
       marker: BOT_QUIET_MARKER,
       streamingLine,
-      matchesMarker
+      matchesMarker,
+      isCodeLine: () => isLineInCodeBlock(message, start, line)
     })
     if (cut !== -1) {
       return message.slice(0, start + cut)
