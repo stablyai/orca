@@ -281,19 +281,18 @@ export class StructuredAgentSessionStatusFeed {
     sessionId: string,
     evidence: AgentChildWorkEvidence[],
     producer?: StructuredAgentSessionChildWorkProducer,
-    observed?: StatusProjectionObserver
+    observed?: StatusProjectionObserver,
+    onDrained?: () => void
   ): void {
-    this.ownership.publishChildWorkAfterWrites(
-      this.deps,
-      sessionId,
-      evidence,
-      producer,
-      (session) => {
-        if (this.ownership.admitChildWork(this.deps, sessionId, session, evidence, producer)) {
-          this.publish(sessionId, session.journal, undefined, observed)
+    const publish = (session: StatusFeedSession, drained: boolean): void => {
+      if (this.ownership.admitChildWork(this.deps, sessionId, session, evidence, producer)) {
+        this.publish(sessionId, session.journal, undefined, observed)
+        if (drained) {
+          onDrained?.()
         }
       }
-    )
+    }
+    this.ownership.publishChildWorkAfterWrites(this.deps, sessionId, evidence, producer, publish)
   }
 
   drainChildWork = (sessionId?: string): Promise<void> =>

@@ -94,3 +94,22 @@ it('keeps the text of mentions, emoji and links in a paragraph field on Jira Ser
   })
   expect(fields.customfield_1).toBe('Ask @Alice :tada: https://example.com/a')
 })
+
+it('keeps the text of date nodes in a paragraph field on Jira Server', async () => {
+  const fields = await createdFields('server', {
+    customfield_1: {
+      type: 'doc',
+      content: [
+        {
+          type: 'paragraph',
+          content: [
+            { type: 'text', text: 'Due ' },
+            { type: 'date', attrs: { timestamp: '0' } },
+            { type: 'text', text: ' tomorrow' }
+          ]
+        }
+      ]
+    }
+  })
+  expect(fields.customfield_1).toBe('Due 1970-01-01 tomorrow')
+})

@@ -106,6 +106,15 @@ export function isNativeChatViewTabLive(tab: NativeChatViewTab): boolean {
   )
 }
 
+export function hasNativeChatViewMemoryPrefix(tab: NativeChatViewTab, prefix: string): boolean {
+  for (const key of records.get(tab.tabId)?.keys() ?? []) {
+    if (key.startsWith(prefix)) {
+      return true
+    }
+  }
+  return false
+}
+
 export function readNativeChatViewMemory<T>(tab: NativeChatViewTab, key: string): T | undefined {
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: each key is written only by the hook that reads it with this T.
   return records.get(tab.tabId)?.get(key) as T | undefined

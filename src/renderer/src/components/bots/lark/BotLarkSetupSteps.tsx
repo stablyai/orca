@@ -164,11 +164,11 @@ export function LarkRegionAndQrSteps(
   const manualLabel = t('bots.lark.setup.manualShort', 'Set up manually')
   const showQrLabel = t('bots.lark.setup.showQr', 'Show QR code')
   if (p.step.kind === 'qr') {
-    const qrUrl = p.step.session.verificationUriComplete
+    const qrUrl = p.step.session?.verificationUriComplete ?? null
     // "Expired" only once it is: a link with time left still works.
-    const expired = p.step.expired || p.remainingMs <= 0
+    const expired = p.step.expired || (p.step.session !== null && p.remainingMs <= 0)
     const dead = expired || p.step.error !== null
-    const countdown = dead ? null : formatQrCountdown(p.remainingMs)
+    const countdown = dead || !p.step.session ? null : formatQrCountdown(p.remainingMs)
     const retry = (
       <Button type="button" variant="link" size="inlineText" disabled={p.busy} onClick={p.onShowQr}>
         {t('bots.lark.setup.getNewCode', 'Get a new code')}
@@ -209,7 +209,7 @@ export function LarkRegionAndQrSteps(
         )}
         status={status}
         alternative={{ label: manualLabel, onClick: p.onManual }}
-        activeLink={dead ? '' : qrUrl}
+        activeLink={dead ? '' : (qrUrl ?? '')}
         openLabel={t('bots.lark.setup.openInBrowser', 'Open in browser')}
         onOpenLink={openAppHttpLink}
         copyLabel={t('bots.lark.setup.copyLink', 'Copy link')}

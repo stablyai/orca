@@ -23,8 +23,12 @@ import { trackIndexedWorktreeMetaState } from './worktree-metadata/worktree-meta
 import { dropInvalidWorkspaceLayoutsAtLoad } from '../restoring-sessions/invalid-workspace-layout-purge'
 import { repairPersistedTabTerminalPanes } from '../restoring-sessions/tab-terminal-pane-binding-repair'
 import { enqueuePrimaryStateOperation } from './profile-writing/primary-state-writes'
+import { isMissingWorkerBundleError } from '../profile-state/writer/profile-state-writer-errors'
 import { scheduleFullProfileSave, scheduleSave } from './profile-writing/write-scheduling'
-import { initializeLoadedDurableSessionDomains } from './profile-writing/primary-state-write-runtime'
+import {
+  initializeLoadedDurableSessionDomains,
+  retireWorkerAuthorityForMissingBundle
+} from './profile-writing/primary-state-write-runtime'
 import {
   migrateLegacyOpenCodeGoApiKey,
   type OpenCodeGoApiKeyTarget
@@ -216,7 +220,19 @@ export class Store {
       if (!authority?.assertCurrentRevision || this.runtime.writesFrozen) {
         throw new Error('Profile revision unavailable')
       }
-      await authority.assertCurrentRevision()
+      try {
+        await authority.assertCurrentRevision()
+      } catch (error) {
+        if (
+          authority.asynchronous &&
+          isMissingWorkerBundleError(error) &&
+          (await retireWorkerAuthorityForMissingBundle(this.runtime, authority))
+        ) {
+          // initializeFromRevision() already verified the on-disk revision during retirement.
+          return
+        }
+        throw error
+      }
     })
   }
 

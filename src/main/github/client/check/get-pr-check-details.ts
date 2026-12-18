@@ -15,6 +15,7 @@ import {
   mapWorkflowJobs,
   getWorkflowRunIdFromCheckRun
 } from './check-detail-field-mapping'
+import { readWorkflowJobs } from './check-workflow-jobs'
 import {
   createCheckDetailsAbortError,
   rethrowCheckDetailsAbort,
@@ -129,11 +130,15 @@ export async function getPRCheckDetails(
     let jobs: PRCheckRunDetails['jobs'] = []
     if (workflowRunId) {
       try {
-        const { stdout } = await fetchMetadata([
-          'api',
-          `repos/${ownerRepo.owner}/${ownerRepo.repo}/actions/runs/${workflowRunId}/jobs?per_page=100`
-        ])
-        jobs = mapWorkflowJobs(JSON.parse(stdout), args.checkName)
+        // Why: a refused check-run read already fetched the opened job itself.
+        jobs = checkRunReadRefused
+          ? mapWorkflowJobs({ jobs: [checkRun] })
+          : await readWorkflowJobs(
+              async (path) => JSON.parse((await fetchMetadata(['api', path])).stdout),
+              `repos/${ownerRepo.owner}/${ownerRepo.repo}`,
+              workflowRunId,
+              { checkRunId: args.checkRunId, checkName: args.checkName }
+            )
         await waitPrevious()
         await attachFailedJobLogTails(jobs, ownerRepo, ghOptions, {
           deadlineAt,

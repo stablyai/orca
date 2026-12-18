@@ -22,6 +22,12 @@ export type AcpStructuredSession = {
   cwd: string
   /** This chat's own inline visuals scratch folder on the agent's host, when visuals are enabled. */
   visualsScratchFolder?: string
+  /** This host's sealed `ORCA_CLI_COMMAND` path for the child process, when resolved. */
+  orcaCliCommand?: string
+  /** The child process's `PATHEXT` value on Windows, when present. */
+  windowsPathext?: string
+  /** Whether this chat currently holds an active orchestration worker dispatch. */
+  hasActiveWorkerDispatch?: () => boolean
   /** Session modes this launch reports as Orca's permission modes. */
   permissionModes: Readonly<Partial<Record<AgentChatPermissionMode, string>>> | undefined
   /** The chat's permission choice this agent applies now; a pick moves it once applied. */

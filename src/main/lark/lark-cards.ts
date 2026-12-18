@@ -1,17 +1,25 @@
-// Card JSON 2.0 templates for live-patched status cards, interactive prompts, and final answers.
+// Card JSON 2.0 templates for interactive prompts, notes, and final answers.
+import {
+  LARK_CARD_MAX_BYTES,
+  buildStepsPanel,
+  escapeCardHtml,
+  formatWorkSummaryTitle,
+  makeCard,
+  markdownSummaryPreview,
+  serializedCardByteLength,
+  truncateUtf8,
+  type LarkAnswerWorkSummary,
+  type LarkCard2
+} from './lark-progress-cards'
 
-/** Safe margin below Feishu/Lark's 30 KB interactive card limit. */
-export const LARK_CARD_MAX_BYTES = 24 * 1024
-
-export type LarkCard2 = {
-  schema: '2.0'
-  config: { wide_screen_mode: true; update_multi: true; summary?: { content: string } }
-  header?: {
-    title: { tag: 'plain_text'; content: string }
-    template?: 'blue' | 'wathet' | 'turquoise' | 'green' | 'yellow' | 'orange' | 'red' | 'grey'
-  }
-  body: { elements: Record<string, unknown>[] }
-}
+export {
+  LARK_CARD_MAX_BYTES,
+  buildStatusCard,
+  serializedCardByteLength,
+  type LarkAnswerWorkSummary,
+  type LarkCard2,
+  type LarkCardStep
+} from './lark-progress-cards'
 
 export type LarkCardButtonOption = {
   id: string
@@ -23,56 +31,13 @@ export type LarkAnswerDelivery =
   | { mode: 'card'; card: LarkCard2 }
   | { mode: 'file_upload'; summaryCard: LarkCard2; fileName: string; fileBytes: Buffer }
 
-function makeCard(
-  elements: Record<string, unknown>[],
-  header?: LarkCard2['header'],
-  summary?: string
-): LarkCard2 {
-  return {
-    schema: '2.0',
-    config: {
-      wide_screen_mode: true,
-      update_multi: true,
-      ...(summary ? { summary: { content: summary } } : {})
-    },
-    ...(header ? { header } : {}),
-    body: { elements }
-  }
-}
-
 function footerElement(text: string): Record<string, unknown> {
-  const escaped = text.replace(/[<>&]/g, (c) => (c === '<' ? '&lt;' : c === '>' ? '&gt;' : '&amp;'))
-  return { tag: 'markdown', content: `<font color="grey">${escaped}</font>` }
+  return { tag: 'markdown', content: `<font color="grey">${escapeCardHtml(text)}</font>` }
 }
 
 /** Compact Card JSON 2.0 grey subtext note (Lark has no unboxed context line). */
 export function buildNoteCard(text: string): LarkCard2 {
   return makeCard([footerElement(text)], undefined, text)
-}
-
-export function buildStatusCard(input: {
-  statusText: string
-  stepLabel?: string
-  botName?: string
-  canStop?: boolean
-  stopValue?: Record<string, string>
-}): LarkCard2 {
-  const lines = [input.stepLabel ? `**${input.stepLabel}**` : null, input.statusText].filter(
-    (line): line is string => Boolean(line)
-  )
-  const elements: Record<string, unknown>[] = [{ tag: 'markdown', content: lines.join('\n') }]
-  if (input.canStop && input.stopValue) {
-    elements.push({
-      tag: 'button',
-      type: 'default',
-      text: { tag: 'plain_text', content: 'Stop' },
-      behaviors: [{ type: 'callback', value: input.stopValue }]
-    })
-  }
-  if (input.botName) {
-    elements.push(footerElement(input.botName))
-  }
-  return makeCard(elements)
 }
 
 const LARK_CARD_TITLE_MAX_BYTES = 256
@@ -95,10 +60,6 @@ function fitCardBodyToLimit(
     card = make(truncateUtf8(text, budget))
   }
   return serializedCardByteLength(card) <= LARK_CARD_MAX_BYTES ? card : make(emptyFallback)
-}
-
-function escapeLegendText(text: string): string {
-  return text.replace(/[<>&]/g, (c) => (c === '<' ? '&lt;' : c === '>' ? '&gt;' : '&amp;'))
 }
 
 export function buildPromptCard(input: {
@@ -128,7 +89,7 @@ export function buildPromptCard(input: {
     ? [
         input.body.trim(),
         input.options
-          .map((option, index) => `${index + 1}. ${escapeLegendText(option.label)}`)
+          .map((option, index) => `${index + 1}. ${escapeCardHtml(option.label)}`)
           .join('\n')
       ]
         .filter(Boolean)
@@ -186,37 +147,61 @@ export function buildResolvedPromptCard(input: {
   return fitCardBodyToLimit(input.resolutionText, make, 'Answered.')
 }
 
-export function buildAnswerCard(input: { markdown: string; footerText?: string }): LarkCard2 {
-  return makeCard([
-    { tag: 'markdown', content: input.markdown },
-    ...(input.footerText ? [footerElement(input.footerText)] : [])
-  ])
-}
-
-export function serializedCardByteLength(card: LarkCard2): number {
-  return Buffer.byteLength(JSON.stringify(card), 'utf-8')
+export function buildAnswerCard(input: {
+  markdown: string
+  footerText?: string
+  workSummary?: LarkAnswerWorkSummary
+}): LarkCard2 {
+  const steps = input.workSummary?.steps.filter((step) => step.title.trim().length > 0) ?? []
+  const elements: Record<string, unknown>[] = []
+  if (input.workSummary && steps.length > 0) {
+    elements.push(
+      buildStepsPanel({
+        title: formatWorkSummaryTitle({ ...input.workSummary, steps }),
+        steps,
+        expanded: false
+      })
+    )
+  }
+  elements.push({ tag: 'markdown', content: input.markdown })
+  if (input.footerText) {
+    elements.push(footerElement(input.footerText))
+  }
+  return makeCard(elements, undefined, markdownSummaryPreview(input.markdown, input.footerText))
 }
 
 /** Returns a single Card JSON 2.0 when <=24 KB, else a preview card plus a `reply.md` upload. */
 export function prepareAnswerDelivery(input: {
   markdown: string
   footerText?: string
+  workSummary?: LarkAnswerWorkSummary
 }): LarkAnswerDelivery {
   const fullCard = buildAnswerCard(input)
   if (serializedCardByteLength(fullCard) <= LARK_CARD_MAX_BYTES) {
     return { mode: 'card', card: fullCard }
   }
+  if (input.workSummary && input.workSummary.steps.length > 0) {
+    const withoutSummary = buildAnswerCard({
+      markdown: input.markdown,
+      footerText: input.footerText
+    })
+    if (serializedCardByteLength(withoutSummary) <= LARK_CARD_MAX_BYTES) {
+      return { mode: 'card', card: withoutSummary }
+    }
+  }
   const notice = '\n\n*(Full response attached as `reply.md`.)*'
   let budget = Math.max(1024, LARK_CARD_MAX_BYTES - 2048)
   let summaryCard = buildAnswerCard({
     markdown: `${truncateUtf8(input.markdown, budget)}${notice}`,
-    footerText: input.footerText
+    footerText: input.footerText,
+    workSummary: input.workSummary
   })
   while (serializedCardByteLength(summaryCard) > LARK_CARD_MAX_BYTES && budget > 256) {
     budget = Math.floor(budget * 0.75)
     summaryCard = buildAnswerCard({
       markdown: `${truncateUtf8(input.markdown, budget)}${notice}`,
-      footerText: input.footerText
+      footerText: input.footerText,
+      workSummary: input.workSummary
     })
   }
   if (serializedCardByteLength(summaryCard) > LARK_CARD_MAX_BYTES) {
@@ -228,16 +213,4 @@ export function prepareAnswerDelivery(input: {
     fileName: 'reply.md',
     fileBytes: Buffer.from(input.markdown, 'utf-8')
   }
-}
-
-function truncateUtf8(text: string, maxBytes: number): string {
-  const buf = Buffer.from(text, 'utf-8')
-  if (buf.length <= maxBytes) {
-    return text
-  }
-  let end = maxBytes
-  while (end > 0 && (buf[end]! & 0xc0) === 0x80) {
-    end -= 1
-  }
-  return `${buf.subarray(0, end).toString('utf-8').trimEnd()}…`
 }

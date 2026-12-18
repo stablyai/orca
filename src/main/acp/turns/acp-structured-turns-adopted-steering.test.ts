@@ -1,6 +1,6 @@
 import { expect, it, vi } from 'vitest'
 import { createStructuredAgentSessionLogger } from '../../native-chat/agent-session-wire/host/structured-agent-session-logger'
-import { OMP_ACP_DIALECT } from '../acp-dialects/omp-dialect'
+import { OMP_ACP_DIALECT, OMP_SESSION_STEERING } from '../acp-dialects/omp-dialect'
 import { AcpStructuredLane } from '../journal/acp-structured-lane'
 import { acpSessionNotRestoredRow } from '../session/start/acp-session-reopen-failure'
 import { AcpStructuredTurns } from './acp-structured-turns'
@@ -28,7 +28,7 @@ it('injects mail into an adopted prompt turn that a kept agent carries on after 
   const turns = new AcpStructuredTurns({
     connection: { prompt, cancel, requestExtension },
     lane,
-    steeringSessionId: 'omp-session',
+    steering: { sessionId: 'omp-session', protocol: OMP_SESSION_STEERING },
     withdrawRequests: () => {},
     withdrawPromptRequests: () => {},
     agentName: 'OMP',
@@ -94,7 +94,7 @@ it('adopts a saved prompt turn once journal backpressure drains so mail still in
   const turns = new AcpStructuredTurns({
     connection: { prompt, cancel, requestExtension },
     lane,
-    steeringSessionId: 'omp-session',
+    steering: { sessionId: 'omp-session', protocol: OMP_SESSION_STEERING },
     withdrawRequests: () => {},
     withdrawPromptRequests: () => {},
     agentName: 'OMP',

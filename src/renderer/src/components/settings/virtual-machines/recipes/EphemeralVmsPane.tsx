@@ -22,6 +22,8 @@ import {
   pickEnvironmentSetupRepo
 } from '@/lib/agent-session/launch/environment-setup-agent-launch'
 import { appStoreActions } from '@/store/actions'
+import { cn } from '@/lib/class-names'
+import { SETTINGS_GROUP_SCROLL_ROW_LIMIT } from '../../section-layout/SettingsGroup'
 
 type RecipeCatalogEntry = Awaited<
   ReturnType<typeof window.api.ephemeralVm.listRecipeCatalog>
@@ -285,7 +287,7 @@ export function EphemeralVmsPane(): React.JSX.Element {
             <p className="text-xs text-muted-foreground">
               {t(
                 'auto.components.settings.EphemeralVmsPane.recipesHelp',
-                'Recipes from orca.yaml and enabled plugins show up here, ready to launch a workspace on.'
+                'Launch workspaces with recipes from orca.yaml or enabled plugins.'
               )}
             </p>
           </div>
@@ -312,7 +314,14 @@ export function EphemeralVmsPane(): React.JSX.Element {
                 : t('auto.components.settings.EphemeralVmsPane.none', 'No recipes found yet.')}
             </div>
           ) : (
-            <div className="divide-y divide-border/50">
+            <div
+              className={cn(
+                'divide-y divide-border/50',
+                // Past five recipes the list scrolls in its card; the cap shows about five and a half rows.
+                recipes.length > SETTINGS_GROUP_SCROLL_ROW_LIMIT &&
+                  'max-h-[21rem] scrollbar-sleek scrollbar-sleek-persistent overflow-y-auto overscroll-contain'
+              )}
+            >
               {recipes.map(({ entry, recipe }) => (
                 <EphemeralVmRecipeRow
                   key={`${entry.repoId}:${recipe.id}`}
