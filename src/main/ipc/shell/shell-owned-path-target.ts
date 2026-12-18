@@ -2,6 +2,7 @@ import { isAbsolute, normalize, resolve, win32 } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { parseRoutableExecutionHostId } from '../../../shared/execution-host/execution-host'
 import { isPathInsideOrEqual } from '../../../shared/file-access/cross-platform-path'
+import { toWindowsWslDrivePath } from '../../../shared/file-access/wsl-paths'
 import { extractUncShareHost } from '../../../shared/file-access/unc-host'
 import { statWithoutArchiveLock } from '../../filesystem/asar-transparent-fs'
 import type { ShellOpenLocalPathFailureReason } from '../../../shared/shell/opening/shell-open-types'
@@ -74,11 +75,12 @@ export function isLocallyOwned(ownerHostId: unknown): boolean {
   )
 }
 
-/** Resolve local paths or WSL-owner UNC paths; refuse other owners. */
+/** External editors use the distro share to choose the WSL remote. */
 export async function resolveOwnedPathTarget(
   pathValue: string,
   ownerHostId: unknown,
-  store?: RuntimeStore
+  store: RuntimeStore | undefined,
+  target: 'shell' | 'editor'
 ): Promise<{ ok: true; path: string } | { ok: false; reason: ShellOpenLocalPathFailureReason }> {
   if (isLocallyOwned(ownerHostId)) {
     return validateLocalPathTarget(pathValue, { normalize, isAbsolute }, store)
@@ -87,10 +89,12 @@ export async function resolveOwnedPathTarget(
   if (!access) {
     return { ok: false, reason: 'remote-runtime-unsupported' }
   }
-  const windowsPath = access.toWindows(pathValue)
-  return windowsPath
-    ? validateLocalPathTarget(windowsPath, win32, store)
-    : { ok: false, reason: 'not-absolute' }
+  const uncPath = access.toWindows(pathValue)
+  if (!uncPath) {
+    return { ok: false, reason: 'not-absolute' }
+  }
+  const drivePath = target === 'shell' ? toWindowsWslDrivePath(pathValue) : null
+  return validateLocalPathTarget(drivePath ?? uncPath, win32, store)
 }
 
 /** The path of a `file:` URI on this computer; null for other schemes and remote hosts. */
