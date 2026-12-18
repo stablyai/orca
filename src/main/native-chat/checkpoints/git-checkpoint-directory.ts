@@ -89,15 +89,18 @@ function logCleanupFailure(error: unknown) {
 
 export async function restoreMovedPath(backupPath: string, hostPath: string) {
   const info = await lstat(backupPath)
-  if (info.isDirectory()) {
+  if (info.isDirectory() || (process.platform === 'win32' && info.isSymbolicLink())) {
     // POSIX rename can replace an empty directory. Claim the name first.
     if (process.platform !== 'win32') {
       await mkdir(hostPath, { mode: 0o700 })
+    } else if (!(await lstat(hostPath).then(() => false, isDefinitiveAbsence))) {
+      throw new Error(`Rollback destination already exists: ${hostPath}`)
     }
+    // Moving the original Windows reparse point keeps junctions and their permissions intact.
     await rename(backupPath, hostPath)
   } else {
     await (info.isSymbolicLink()
-      ? symlink(await readlink(backupPath), hostPath)
+      ? symlink(await readlink(backupPath, { encoding: 'buffer' }), hostPath)
       : link(backupPath, hostPath))
     await rm(backupPath).catch(logCleanupFailure)
   }

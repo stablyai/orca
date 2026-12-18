@@ -59,6 +59,8 @@ Orca checks the workspace before resuming a chat saved in a subfolder, including
 2. Check `orca repo list --json` and `orca worktree list --repo id:<repoId> --json` on that host. For a Git worktree, also run `git worktree list` in its owning repository. Confirm the original workspace is listed once and points to the right checkout.
 3. If the registration was lost or duplicated, stop the host and back up its current profile. Check a copy of the last working profile backup for the original project and workspace IDs before restoring it. Adding a project with the same name can give it a different ID. Once the host can identify the workspace, reopen the original chat.
 
+**An older chat saved a link inside the workspace.** Even an unchanged link can block resume if the chat saved the link’s name without its original destination. Orca cannot tell whether it now points to a different project. If the project layout allows it, stop the host and other writers, back up the profile and checkout, and restore the intended folder as a real directory at the exact saved path. Verify its contents before reopening the same chat. Previous file checkpoints may remain unavailable. If the link must stay, keep it and start a new chat with `--cwd` pointing to the real folder. A new chat saves the resolved destination.
+
 If Orca cannot recover a unique registration, the old chat stays unavailable even if its folder still exists. This also applies to older imported chats. You cannot resume or fork that conversation until Orca can verify its workspace. To continue working, start a new chat in a verified workspace.
 
 ## Fork a response and use Plan mode
@@ -163,7 +165,7 @@ Keep other writers paused. Copy the backup directory and the current checkout to
 **With a recovery map** — Orca records the original destinations for both workspace-root and subfolder rewinds.
 
 1. Use `recovery.json` as a checklist of unresolved entries. If missing or incomplete, check the numbered `recovery-*.json` plans. Orca writes plans before making changes, so some actions may never have run.
-2. Verify each mapped `hostPath` against the original checkout. For files and moved directories, compare the saved item at `backupPath` with the current destination and merge the edits you want to keep. For a link, verify its recorded target first. An `absent` entry had no file before rewind. Check for later edits before removing anything.
+2. Verify each mapped `hostPath` against the original checkout. For files and moved directories, compare the saved item at `backupPath` with the current destination and merge the edits you want to keep. For a link, verify its recorded target first. If the target has type `Buffer`, its `data` array contains the original bytes. Preserve those bytes when recreating the link. An `absent` entry had no file before rewind. Check for later edits before removing anything.
 3. Mark completed entries on your copy of the checklist. If you resume later, recheck each remaining destination.
 
 **Without a recovery map** — For any item without a readable map, compare the saved `blob-*` or `clean-*` contents with a known copy or editor history. The numbers give no destination information. Recover only edits whose original path you can verify independently. Keep uncertain items in the backup.

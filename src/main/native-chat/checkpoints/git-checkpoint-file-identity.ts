@@ -174,7 +174,7 @@ async function hashDiskAsGitBlob(hostPath: string, oidLength: number): Promise<s
   try {
     const info = await lstat(hostPath)
     if (info.isSymbolicLink()) {
-      const bytes = Buffer.from(await readlink(hostPath), 'utf8')
+      const bytes = await readlink(hostPath, { encoding: 'buffer' })
       const algorithm = oidLength === 64 ? 'sha256' : 'sha1'
       return createHash(algorithm).update(`blob ${bytes.byteLength}\0`).update(bytes).digest('hex')
     }

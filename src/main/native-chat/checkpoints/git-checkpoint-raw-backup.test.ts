@@ -4,6 +4,7 @@ import {
   mkdir,
   mkdtemp,
   readFile,
+  readlink,
   realpath,
   rename,
   rm,
@@ -114,6 +115,28 @@ it('keeps the live file when the original cannot be staged for rollback', async 
   const pending = await readFile(path.join(backup.backupDir, 'recovery.json'), 'utf8')
   expect(JSON.parse(pending)).toEqual([entry])
 })
+
+it.skipIf(process.platform === 'win32')(
+  'preserves non-UTF-8 symlink targets during rollback',
+  async () => {
+    const root = await mkdtemp(path.join(tmpdir(), 'orca-raw-backup-'))
+    roots.push(root)
+    const moved = path.join(root, 'untracked')
+    const tracked = path.join(root, 'tracked')
+    const target = Buffer.from('746172ff', 'hex')
+    await symlink(target, moved)
+    await symlink(target, tracked)
+    const backup = await RawWorkspaceBackup.create(root, 'op')
+    await backup.moveOutPath(root, 'untracked')
+    await backup.capturePath(root, 'tracked', null, checkpointBlob)
+    await backup.verifyPreRestoreUnchanged()
+    await rm(tracked)
+    await symlink('checkpoint', tracked)
+    expect((await backup.rollback()).failed).toBe(0)
+    expect(await readlink(moved, { encoding: 'buffer' })).toEqual(target)
+    expect(await readlink(tracked, { encoding: 'buffer' })).toEqual(target)
+  }
+)
 
 it('keeps a late arrival when rolling back an untracked file', async () => {
   const root = await mkdtemp(path.join(tmpdir(), 'orca-raw-backup-'))

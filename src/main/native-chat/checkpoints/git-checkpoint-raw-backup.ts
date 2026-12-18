@@ -1,3 +1,4 @@
+import { isUtf8 } from 'node:buffer'
 import { lstat, mkdir, readlink, rename, rm, symlink } from 'node:fs/promises'
 import path from 'node:path'
 import { isAbsentFsError } from './git-checkpoint-attributes-guard'
@@ -35,7 +36,7 @@ type BackupEntry =
   | (EntryLocation & { kind: 'absent' })
   | (EntryLocation & { kind: 'file'; backupPath: string; mode: number; preFingerprint: string })
   | (EntryLocation & { kind: 'moved'; backupPath: string })
-  | (EntryLocation & { kind: 'symlink'; target: string; preFingerprint: string })
+  | (EntryLocation & { kind: 'symlink'; target: string | Buffer; preFingerprint: string })
 
 /**
  * Byte-for-byte working-tree backup taken right before files are overwritten or cleaned.
@@ -116,7 +117,8 @@ export class RawWorkspaceBackup {
     }
     const preFingerprint = `${info.dev}:${info.ino}:${info.mode}:${info.size}:${info.mtimeNs}:${info.ctimeNs}`
     if (info.isSymbolicLink()) {
-      const target = await readlink(hostPath)
+      const bytes = await readlink(hostPath, { encoding: 'buffer' })
+      const target = isUtf8(bytes) ? bytes.toString() : bytes
       this.entries.set(hostPath, { ...loc, kind: 'symlink', target, preFingerprint })
       return
     }
