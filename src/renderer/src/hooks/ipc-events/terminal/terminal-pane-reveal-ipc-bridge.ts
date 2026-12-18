@@ -1,9 +1,8 @@
 import { beginWorkspaceNavigation } from '@/lib/workspace/activation/deferred-workspace-navigation'
-import { workspaceRevealGuard } from '@/lib/workspace/activation/workspace-navigation-target'
+import { workspaceRevealTarget } from '@/lib/workspace/activation/workspace-navigation-target'
 import { loadChunkWithRetry } from '@/app-shell/startup/lazy-with-retry'
-import { runtimeEnvironmentIdUnlessTwin } from '@/lib/workspace/ownership/resolve-owner'
+import { runtimeEnvironmentIdForWorkspaceOwner } from '@/lib/workspace/ownership/resolve-owner'
 import { useAppStore } from '../../../store/index'
-import { parseExecutionHostId } from '../../../../../shared/execution-host/execution-host'
 import type { TerminalPaneRevealTarget } from '../../../../../shared/workspace-layout/terminal-surfaces/terminal-pane-reveal'
 import {
   isWebTerminalSurfaceTabId,
@@ -12,14 +11,13 @@ import {
 
 /** Map host terminal IDs to prefixed client mirrors before reveal; leaf IDs remain stable. */
 function toWindowTabId(target: TerminalPaneRevealTarget): string {
-  const host = parseExecutionHostId(target.executionHostId)
-  const environmentId = host
-    ? host.kind === 'runtime'
-      ? host.environmentId
-      : null
-    : // Why: reveal only focuses a tab; a twin keeps the id the caller named.
-      runtimeEnvironmentIdUnlessTwin(useAppStore.getState(), target.worktreeId)
-  return environmentId && !isWebTerminalSurfaceTabId(target.tabId)
+  const owner = runtimeEnvironmentIdForWorkspaceOwner(useAppStore.getState(), {
+    workspaceId: target.worktreeId,
+    hostId: target.executionHostId ?? undefined
+  })
+  return owner.kind === 'resolved' &&
+    owner.environmentId &&
+    !isWebTerminalSurfaceTabId(target.tabId)
     ? toWebTerminalSurfaceTabId(target.tabId)
     : target.tabId
 }
@@ -29,16 +27,21 @@ export function registerTerminalPaneRevealIpcBridge(unsubs: (() => void)[]): voi
   unsubs.push(
     () => controller.abort(),
     window.api.ui.onRevealTerminalPane(async ({ requestId, ...target }) => {
-      const isCurrent = beginWorkspaceNavigation(controller.signal)
       let revealed = false
       try {
-        const isLive = workspaceRevealGuard(useAppStore.getState, target)
+        const { executionHostId, isLive } = workspaceRevealTarget(
+          useAppStore.getState,
+          target,
+          controller.signal
+        )
+        const tabId = toWindowTabId({ ...target, executionHostId })
+        const isCurrent = beginWorkspaceNavigation(() => isLive(tabId))
         const { revealTerminalPane } = await loadChunkWithRetry(
           () => import('@/lib/workspace/activation/reveal-terminal-pane'),
-          { reloadKey: 'reveal-terminal-pane', canRecover: () => isCurrent() && isLive() }
+          { reloadKey: 'reveal-terminal-pane', canRecover: isCurrent }
         )
         if (isCurrent()) {
-          revealed = revealTerminalPane({ ...target, tabId: toWindowTabId(target) })
+          revealed = revealTerminalPane({ ...target, executionHostId, tabId })
         }
       } catch (error) {
         console.error('Failed to reveal terminal pane:', error)

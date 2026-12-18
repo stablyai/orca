@@ -32,13 +32,6 @@ export function createRemoveWorktree(
     if (!start.ok) {
       return { ok: false, error: start.error }
     }
-    const {
-      removalRoute,
-      hostId,
-      removalGenerationGuard,
-      sameIdSurvivingHostId: catalogSurvivorHostId
-    } = start
-    const sameIdSurvivingHostId = catalogSurvivorHostId ?? options?.sameIdSurvivingHostId ?? null
     const deleteStateKey = getWorktreeDeleteStateKey(get(), worktreeId, requiredExecutionHostId)
     set((s) => ({
       deleteStateByWorktreeId: {
@@ -60,10 +53,7 @@ export function createRemoveWorktree(
         requiredExecutionHostId,
         options,
         policy,
-        removalRoute,
-        hostId,
-        removalGenerationGuard,
-        sameIdSurvivingHostId,
+        ...start,
         deleteStateKey
       })
     } catch (err) {

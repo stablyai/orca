@@ -54,6 +54,7 @@ export function findWorktreeOnConfirmedHost(
       (entry) =>
         entry.id === worktreeId &&
         (!requiredExecutionHostId ||
+          entry.hostId === requiredExecutionHostId ||
           worktreeMatchesHost(
             entry,
             requiredExecutionHostId,

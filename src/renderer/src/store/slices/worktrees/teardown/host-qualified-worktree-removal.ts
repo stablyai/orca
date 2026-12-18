@@ -8,7 +8,7 @@ import {
 } from '@/lib/workspace/ownership/worktree-operation-route'
 import { captureWorktreeOperationGenerationGuard } from '@/lib/workspace/ownership/worktree-operation-generation'
 import { getWorktreeRemovalHostChangedError } from '../listing/worktree-slice-constants'
-import { resolveSameIdSurvivingHostId } from './host-qualified-worktree-row-removal'
+import { removalHostIds, resolveSameIdSurvivingHostId } from './host-qualified-worktree-row-removal'
 import { ambiguousWorkspaceOwnerMessage } from '@/lib/workspace/ownership/duplicate-paired-servers'
 
 /** Resolve confirmed host when given, otherwise use focus-free owner routing. */
@@ -29,6 +29,7 @@ export type HostQualifiedRemovalStart =
       removalRoute: WorktreeOperationRoute | null
       hostId: ExecutionHostId | undefined
       removalGenerationGuard: ReturnType<typeof captureWorktreeOperationGenerationGuard> | null
+      removedHosts: ReadonlySet<ExecutionHostId>
       sameIdSurvivesOnAnotherHost: boolean
       sameIdSurvivingHostId: ExecutionHostId | null
     }
@@ -61,11 +62,13 @@ export function beginHostQualifiedRemoval(
     get().clearWorktreeDeleteState(worktreeId)
     return { ok: false, error: getWorktreeRemovalHostChangedError() }
   }
+  const removedHosts = removalHostIds(get(), worktreeId, requiredExecutionHostId)
   const sameIdSurvivingHostId = resolveSameIdSurvivingHostId(
     get(),
     worktreeId,
     requiredExecutionHostId,
-    ignoreWorkspaceCleanupScanSurvivors
+    ignoreWorkspaceCleanupScanSurvivors,
+    removedHosts
   )
   return {
     ok: true,
@@ -86,6 +89,7 @@ export function beginHostQualifiedRemoval(
           resolveRemovalRoute
         )
       : null,
+    removedHosts,
     sameIdSurvivesOnAnotherHost: sameIdSurvivingHostId !== null,
     sameIdSurvivingHostId
   }

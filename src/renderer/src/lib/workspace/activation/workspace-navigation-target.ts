@@ -1,3 +1,4 @@
+import { isTabOwnedByThisWindow } from '../ownership/window-ownership-client'
 import { worktreeOwnerHostIds } from '../ownership/workspace-catalog-owner-index'
 import { getDeleteStateForWorktreeHost } from '@/components/sidebar/workspace-actions/deletion/worktree-delete-state-host-match'
 import type { AppState } from '@/store/types'
@@ -49,22 +50,38 @@ export function workspaceNavigationTarget(
   }
 }
 
+function implicitRevealHost(state: AppState, worktreeId: string): ExecutionHostId {
+  const row = state.getKnownWorktreeById(worktreeId)
+  if (!row?.runtimeOwnerEnvironmentId) {
+    return row?.hostId ?? 'local'
+  }
+  // Detected-only paired rows can be indexed solely under their runtime.
+  const aliases = worktreeOwnerHostIds(row)
+  return aliases.find((host) => state.getKnownWorktreeById(worktreeId, host) === row) ?? aliases[0]
+}
+
 // IPC reveals can also address detected checkouts, teammate views and the floating panel.
-export function workspaceRevealGuard(
+export function workspaceRevealTarget(
   get: () => AppState,
   { worktreeId, executionHostId }: { worktreeId: string; executionHostId?: ExecutionHostId | null },
   signal?: AbortSignal
-): () => boolean {
-  const host = executionHostId ?? get().getKnownWorktreeById(worktreeId)?.hostId ?? 'local'
-  return () => {
-    if (signal?.aborted) {
-      return false
+) {
+  const host = executionHostId ?? implicitRevealHost(get(), worktreeId)
+  return {
+    executionHostId: host,
+    isLive: (tabId?: string) => {
+      if (signal?.aborted) {
+        return false
+      }
+      if (isFloatingWorkspaceId(worktreeId)) {
+        return host === 'local'
+      }
+      const state = get()
+      const row = state.getKnownWorktreeById(worktreeId, host)
+      // A popped-out tab can still be forwarded to its owner without a local catalog row.
+      return row
+        ? canActivateWorktree(state, row)
+        : !!tabId && !isTabOwnedByThisWindow(worktreeId, tabId, host)
     }
-    if (isFloatingWorkspaceId(worktreeId)) {
-      return host === 'local'
-    }
-    const state = get()
-    const row = state.getKnownWorktreeById(worktreeId, host)
-    return !!row && canActivateWorktree(state, row)
   }
 }

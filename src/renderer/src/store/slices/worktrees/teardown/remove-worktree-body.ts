@@ -15,7 +15,8 @@ import {
 } from './host-qualified-worktree-removal-completion'
 import {
   resolveSameIdSurvivingHostId,
-  prepareHostScopedRemovalCompletion
+  dropConfirmedHostRow,
+  removalHostIds
 } from './host-qualified-worktree-row-removal'
 import '../../../../../../shared/git/branches/preserved-branch-cleanup'
 import { keepReplaced } from './worktree-delete-state'
@@ -44,7 +45,7 @@ import type { RemoveWorktreeResult } from '../../../../../../shared/worktree/cre
 /** Removal state removeWorktree settles synchronously (delete mark, route, generation guard) before this runs. */
 export type AdmittedWorktreeRemoval = Pick<
   Extract<HostQualifiedRemovalStart, { ok: true }>,
-  'removalRoute' | 'hostId' | 'removalGenerationGuard' | 'sameIdSurvivingHostId'
+  'removalRoute' | 'hostId' | 'removalGenerationGuard' | 'removedHosts' | 'sameIdSurvivingHostId'
 > & {
   worktreeId: string
   requiredExecutionHostId: Parameters<WorktreeSlice['removeWorktree']>[0]['executionHostId']
@@ -70,6 +71,7 @@ export function createCompleteWorktreeRemoval(
     hostId,
     removalGenerationGuard,
     sameIdSurvivingHostId,
+    removedHosts: admittedHosts,
     deleteStateKey
   }) => {
     const repoId = getRepoIdFromWorktreeId(worktreeId)
@@ -166,38 +168,43 @@ export function createCompleteWorktreeRemoval(
     }
 
     // Same-ID survivor keeps shared surfaces; remove only confirmed host row, but still clean its unshared VM (completeSameIdHostScopedRemoval).
+    const removedHosts = removalHostIds(get(), worktreeId, targetHostId, admittedHosts)
     if (requiredExecutionHostId) {
-      const currentSameIdSurvivingHostId = resolveSameIdSurvivingHostId(
+      const ignoreScan = options?.ignoreWorkspaceCleanupScanSurvivors === true
+      const survivor = resolveSameIdSurvivingHostId(
         get(),
         worktreeId,
         requiredExecutionHostId,
-        options?.ignoreWorkspaceCleanupScanSurvivors === true
+        ignoreScan,
+        removedHosts,
+        sameIdSurvivingHostId,
+        options?.sameIdSurvivingHostId
       )
-      const confirmedSurvivingHostId = currentSameIdSurvivingHostId ?? sameIdSurvivingHostId
-      if (confirmedSurvivingHostId) {
-        const sameIdStillSurvives = prepareHostScopedRemovalCompletion(
+      if (
+        survivor &&
+        dropConfirmedHostRow(
           set,
           worktreeId,
           requiredExecutionHostId,
-          confirmedSurvivingHostId,
-          options?.ignoreWorkspaceCleanupScanSurvivors === true
+          survivor,
+          ignoreScan,
+          removedHosts
         )
-        if (sameIdStillSurvives) {
-          const scopedResult = await completeSameIdHostScopedRemoval({
-            set,
-            get,
-            worktreeId,
-            requiredExecutionHostId,
-            removalResult,
-            removalRoute,
-            target,
-            worktreeBeforeRemoval,
-            suppressPreservedBranchToast: options?.suppressPreservedBranchToast === true,
-            rowAlreadyDropped: true
-          })
-          archiveHook.warn(removalResult)
-          return scopedResult
-        }
+      ) {
+        const scopedResult = await completeSameIdHostScopedRemoval({
+          set,
+          get,
+          worktreeId,
+          requiredExecutionHostId,
+          removalResult,
+          removalRoute,
+          target,
+          worktreeBeforeRemoval,
+          suppressPreservedBranchToast: options?.suppressPreservedBranchToast === true,
+          rowAlreadyDropped: true
+        })
+        archiveHook.warn(removalResult)
+        return scopedResult
       }
     }
 
@@ -229,6 +236,7 @@ export function createCompleteWorktreeRemoval(
       worktreeId,
       hostId,
       requiredExecutionHostId,
+      removedHosts,
       beforeRemoval,
       catalogVersion: removalResult?.catalogVersion,
       confirmedDiscards: options?.confirmedDiscards

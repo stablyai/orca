@@ -5,7 +5,7 @@ import {
   beginWorkspaceNavigation,
   navigateWithActivation
 } from '@/lib/workspace/activation/deferred-workspace-navigation'
-import { workspaceRevealGuard } from '@/lib/workspace/activation/workspace-navigation-target'
+import { workspaceRevealTarget } from '@/lib/workspace/activation/workspace-navigation-target'
 import {
   pickSpaceWindowState,
   spaceWindowStateChanged,
@@ -17,15 +17,14 @@ import type { WorkspaceSpaceChange } from '../../../../shared/workspace-disk-spa
 
 async function revealWorkspaceSpaceChangeLazy(
   worktreeId: string,
-  executionHostId: ExecutionHostId | undefined,
-  change: WorkspaceSpaceChange,
-  signal: AbortSignal
+  target: ReturnType<typeof workspaceRevealTarget>,
+  change: WorkspaceSpaceChange
 ): Promise<void> {
-  const isCurrent = beginWorkspaceNavigation(signal)
+  const isCurrent = beginWorkspaceNavigation(target.isLive)
   const { revealWorkspaceSpaceChange } =
     await import('../status-bar/workspace-storage/table/workspace-space-open-change')
   if (isCurrent()) {
-    await revealWorkspaceSpaceChange(worktreeId, executionHostId, change, 'owner', isCurrent)
+    await revealWorkspaceSpaceChange(worktreeId, target.executionHostId, change, 'owner', isCurrent)
   }
 }
 
@@ -93,20 +92,21 @@ export function SpaceWindowStatePublisher(): null {
     })
     const controller = new AbortController()
     const offReveal = api.onRevealWorktree?.((worktreeId, executionHostId, change) => {
+      const target = workspaceRevealTarget(
+        useAppStore.getState,
+        { worktreeId, executionHostId },
+        controller.signal
+      )
       if (change) {
-        void revealWorkspaceSpaceChangeLazy(worktreeId, executionHostId, change, controller.signal)
+        void revealWorkspaceSpaceChangeLazy(worktreeId, target, change)
         return
       }
-      navigateWithActivation(
-        ({ activateAndRevealWorktree }) => {
-          activateAndRevealWorktree(worktreeId, { navigationIntent: 'user-open', executionHostId })
-        },
-        workspaceRevealGuard(
-          useAppStore.getState,
-          { worktreeId, executionHostId },
-          controller.signal
-        )
-      )
+      navigateWithActivation(({ activateAndRevealWorktree }) => {
+        activateAndRevealWorktree(worktreeId, {
+          navigationIntent: 'user-open',
+          executionHostId: target.executionHostId
+        })
+      }, target.isLive)
     })
     const offRefresh = api.onWorktreeRefreshRequested?.(() => {
       void useAppStore.getState().fetchAllWorktrees()

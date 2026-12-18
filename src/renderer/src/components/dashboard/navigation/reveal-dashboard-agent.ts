@@ -1,9 +1,10 @@
 import { revealTerminalPane } from '@/lib/workspace/activation/reveal-terminal-pane'
+import { isExecutionHostForWorktree } from '@/lib/workspace/ownership/qualified-worktree-execution-owner'
 import { activateAndRevealWorkspace } from '@/lib/workspace/activation/worktree-activation'
 import { activateStructuredAgentSessionTab } from '@/lib/agent-session/structured-agent-session-tab-activation'
 import {
   structuredAgentSessionOwnerForTab,
-  structuredAgentSessionTargetForTab
+  structuredAgentSessionTargetForHost
 } from '@/runtime/native-chat/session-ownership/structured-agent-session-owner'
 import { useAppStore } from '@/store/index'
 import type { DashboardRevealAgentArgs } from '../../../../../shared/agent-status/presentation/dashboard-snapshot'
@@ -17,17 +18,18 @@ export function revealDashboardAgent(args: DashboardRevealAgentArgs): boolean {
       candidate.contentType === 'agent-session'
   )
   if (tab) {
-    const owner = structuredAgentSessionOwnerForTab(state, tab)
-    const target = structuredAgentSessionTargetForTab(state, tab)
-    if (!target) {
+    const owner =
+      tab.executionHostId ?? args.executionHostId ?? structuredAgentSessionOwnerForTab(state, tab)
+    const target = structuredAgentSessionTargetForHost(owner)
+    const executionHostId = args.executionHostId ?? owner
+    if (
+      !target ||
+      !executionHostId ||
+      !isExecutionHostForWorktree(state, args.worktreeId, executionHostId, owner)
+    ) {
       return false
     }
-    if (
-      activateAndRevealWorkspace(
-        args.worktreeId,
-        owner ? { executionHostId: owner } : undefined
-      ) === false
-    ) {
+    if (activateAndRevealWorkspace(args.worktreeId, { executionHostId }) === false) {
       return false
     }
     return activateStructuredAgentSessionTab({

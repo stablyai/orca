@@ -15,7 +15,7 @@ import {
 } from '@/runtime/native-chat/naming/structured-chat-name-observation'
 import { loadChunkWithRetry } from '@/app-shell/startup/lazy-with-retry'
 import { beginWorkspaceNavigation } from '@/lib/workspace/activation/deferred-workspace-navigation'
-import { workspaceRevealGuard } from '@/lib/workspace/activation/workspace-navigation-target'
+import { workspaceRevealTarget } from '@/lib/workspace/activation/workspace-navigation-target'
 import type { RepoIcon } from '../../../../../shared/repository/appearance/repo-icon'
 import {
   buildDashboardSnapshot,
@@ -117,15 +117,19 @@ export function useDashboardPopoutBridge(enabled: boolean): void {
     }
     const controller = new AbortController()
     const unsubscribe = window.api.dashboard.onRevealAgent(async (args) => {
-      const isCurrent = beginWorkspaceNavigation(controller.signal)
       try {
-        const isLive = workspaceRevealGuard(useAppStore.getState, args)
+        const { executionHostId, isLive } = workspaceRevealTarget(
+          useAppStore.getState,
+          args,
+          controller.signal
+        )
+        const isCurrent = beginWorkspaceNavigation(() => isLive(args.tabId))
         const { revealDashboardAgent } = await loadChunkWithRetry(loadDashboardReveal, {
           reloadKey: 'reveal-dashboard-agent',
-          canRecover: () => isCurrent() && isLive()
+          canRecover: isCurrent
         })
         if (isCurrent()) {
-          revealDashboardAgent(args)
+          revealDashboardAgent({ ...args, executionHostId })
         }
       } catch (error) {
         console.error('Failed to reveal dashboard agent', error)

@@ -1,5 +1,5 @@
 import {
-  workspaceVisitKey,
+  resolveWorkspaceHistoryEntry,
   type WorkspaceCatalog
 } from '@/store/slices/ui/workspace-navigation-live-entry'
 import {
@@ -95,18 +95,20 @@ function cycleAnchor(args: CycleOrigin, keys: readonly string[]): string | null 
     if (isViewEntry(entry)) {
       continue
     }
-    // A collapsed host can still make a legacy visit ambiguous.
-    const match = getExecutionHostIdFromWorktreeHostIdentity(entry)
-      ? entry
-      : args.catalog && workspaceVisitKey(args.catalog, entry, null)
+    if (getExecutionHostIdFromWorktreeHostIdentity(entry)) {
+      if (identities.has(entry)) {
+        return entry
+      }
+      continue
+    }
+    const target = args.catalog && resolveWorkspaceHistoryEntry(entry, args.catalog)
     const lastHost =
       lastActiveWorkspace?.worktreeId === entry && lastActiveWorkspace.executionHostId
-    if (
-      match &&
-      identities.has(match) &&
-      (!lastHost || match === composeWorktreeHostIdentity(lastHost, entry))
-    ) {
-      return match
+    if (target && (!lastHost || target.hostId === lastHost)) {
+      const match = composeWorktreeHostIdentity(target.hostId, target.id)
+      if (identities.has(match)) {
+        return match
+      }
     }
   }
   return null

@@ -28,6 +28,7 @@ export async function tearDownRemovedWorktreeRendererState(args: {
   worktreeId: string
   hostId: ExecutionHostId | undefined
   requiredExecutionHostId: ExecutionHostId | null
+  removedHosts: ReadonlySet<ExecutionHostId>
   beforeRemoval: WorktreeStateBeforeRemoval
   /** The catalog the host's removal produced, when the host stamps it. */
   catalogVersion?: WorktreeCatalogVersion
@@ -100,7 +101,8 @@ export async function tearDownRemovedWorktreeRendererState(args: {
     worktreeId,
     tabIds,
     requiredExecutionHostId ?? hostId,
-    args.confirmedDiscards
+    args.confirmedDiscards,
+    args.removedHosts
   )
   retireRemovedWorktreeTerminalNotices(beforeRemoval.terminalNotices)
   // Purge destroyed-target projects after row removal so selection clears with the row, not earlier.

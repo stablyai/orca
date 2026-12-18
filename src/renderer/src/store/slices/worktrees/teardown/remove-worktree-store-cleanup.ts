@@ -25,7 +25,8 @@ export function applyRemoveWorktreeSuccessState(
   worktreeId: string,
   tabIds: Set<string>,
   executionHostId?: ExecutionHostId,
-  confirmedDiscards?: ConfirmedUnsavedDiscards
+  confirmedDiscards?: ConfirmedUnsavedDiscards,
+  removedHosts?: ReadonlySet<ExecutionHostId>
 ): void {
   // Clear module caches outside store state; reused IDs must re-arm ambiguity warnings.
   forgetAmbiguousOwnerWarnings([worktreeId])
@@ -62,7 +63,7 @@ export function applyRemoveWorktreeSuccessState(
         tabIds,
         activeFileCleared
       }),
-      ...removeWorktreeCatalogRows(s, worktreeId, executionHostId),
+      ...removeWorktreeCatalogRows(s, worktreeId, executionHostId, removedHosts),
       worktreeLineageById: omitByWorktree(s.worktreeLineageById),
       workspaceLineageByChildKey: omitRecordKeys(s.workspaceLineageByChildKey, [
         worktreeWorkspaceKey(worktreeId)
