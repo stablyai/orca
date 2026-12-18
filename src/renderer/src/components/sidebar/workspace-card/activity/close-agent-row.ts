@@ -7,6 +7,7 @@ import { probePtyRunningWork } from '@/components/terminal/tab-lifecycle/pty-run
 import { RUNNING_CLOSE_PROBE_TIMEOUT_MS } from '@/components/terminal/tab-lifecycle/terminal-close-ptys'
 import { useRunningTerminalCloseConfirmStore } from '@/store/slices/tabs/closing/running-terminal-close-confirm'
 import { createTerminalPtyOwnershipIndex } from '@/store/terminals/retirement/terminal-pty-ownership-index'
+import { closeTerminalTab } from '@/components/terminal/tab-lifecycle/terminal-tab-actions'
 import {
   closeUnmountedTerminalSplitPane,
   collectTerminalTabLeafIds
@@ -59,6 +60,17 @@ function closeSplitPaneWithConsent(
   ptyId: string | undefined
 ): void {
   const close = (): void => {
+    const liveLeafIds = collectTerminalTabLeafIds(
+      useAppStore.getState().terminalLayoutsByTabId[tabId]
+    )
+    if (!liveLeafIds.has(leafId)) {
+      return
+    }
+    // A sibling closed while we asked; a plain tab close keeps the pinned-tab prompt.
+    if (liveLeafIds.size === 1) {
+      closeTerminalTab(tabId, { reason: 'user', skipRunningProcessConfirm: true })
+      return
+    }
     if (closeMountedTerminalLeaf(tabId, leafId)) {
       return
     }
@@ -74,18 +86,21 @@ function closeSplitPaneWithConsent(
     close()
     return
   }
-  void probePtyRunningWork([ptyId], { timeoutMs: RUNNING_CLOSE_PROBE_TIMEOUT_MS }).then(
-    (probes) => {
+  const confirm = (): void =>
+    useRunningTerminalCloseConfirmStore.getState().requestRunningTerminalCloseConfirm({
+      terminalTabId: tabId,
+      worktreeId,
+      copyKind: resolveLeafCloseCopyKind(tabId, leafId),
+      onConfirm: close
+    })
+  void probePtyRunningWork([ptyId], { timeoutMs: RUNNING_CLOSE_PROBE_TIMEOUT_MS })
+    .then((probes) => {
       if (probes[0]?.verdict === 'exited' || skipConfirm()) {
         close()
         return
       }
-      useRunningTerminalCloseConfirmStore.getState().requestRunningTerminalCloseConfirm({
-        terminalTabId: tabId,
-        worktreeId,
-        copyKind: resolveLeafCloseCopyKind(tabId, leafId),
-        onConfirm: close
-      })
-    }
-  )
+      confirm()
+    })
+    // A failed check must not drop the click silently or kill work unasked.
+    .catch(confirm)
 }
