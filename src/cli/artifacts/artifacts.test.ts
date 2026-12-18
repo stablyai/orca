@@ -41,11 +41,11 @@ it('shares an HTML file that Windows PowerShell saved as UTF-16', async () => {
 it('keeps the device wording on a desktop and names a headless server when publishing is off', async () => {
   const path = join(dir, 'report.md')
   await writeFile(path, '# Report\n')
-  const refusal = async (authoritativeWindowId: number) => {
+  const refusal = async (headlessServer?: true) => {
     const call = vi.fn().mockImplementation(async (method: string) => ({
       result:
         method === 'status.get'
-          ? { authoritativeWindowId, machineName: 'build-box' }
+          ? { headlessServer, machineName: 'build-box' }
           : { settings: { artifactSharingEnabled: false } }
     }))
     return ARTIFACT_HANDLERS['artifacts share']({
@@ -57,7 +57,7 @@ it('keeps the device wording on a desktop and names a headless server when publi
     }).catch((error: Error & { data?: unknown }) => ({ message: error.message, data: error.data }))
   }
 
-  await expect(refusal(1)).resolves.toEqual({
+  await expect(refusal()).resolves.toEqual({
     message:
       'Publishing artifacts is off for this device. Nothing running here — agents or the orca CLI — can mint public artifact links until you allow it.',
     data: {
@@ -68,7 +68,7 @@ it('keeps the device wording on a desktop and names a headless server when publi
       ]
     }
   })
-  await expect(refusal(0)).resolves.toEqual({
+  await expect(refusal(true)).resolves.toEqual({
     message: 'Publishing is off for build-box.',
     data: {
       nextSteps: [

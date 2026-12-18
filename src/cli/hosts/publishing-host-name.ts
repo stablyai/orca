@@ -5,31 +5,32 @@ import {
   sharingUnavailableOnHostError,
   type SharingFeature
 } from '../../shared/remote-runtime/host-status/sharing-unavailable-on-host'
-import {
-  HEADLESS_RUNTIME_WINDOW_ID,
-  type RuntimeStatus
-} from '../../shared/remote-runtime/session-graph/runtime-session-contracts'
+import type { RuntimeStatus } from '../../shared/remote-runtime/session-graph/runtime-session-contracts'
 
-/** Names the publishing host when it is a headless server; null for a desktop, whose agents keep the device wording. */
-export async function readPublishingServerName(ctx: HandlerContext): Promise<string | null> {
+async function readHostStatus(
+  ctx: HandlerContext
+): Promise<Pick<RuntimeStatus, 'headlessServer' | 'machineName'> | undefined> {
   try {
-    const { result } =
-      await ctx.client.call<Pick<RuntimeStatus, 'authoritativeWindowId' | 'machineName'>>(
-        'status.get'
-      )
-    if (result.authoritativeWindowId !== HEADLESS_RUNTIME_WINDOW_ID) {
-      return null
-    }
-    return result.machineName || 'this host'
+    return (
+      await ctx.client.call<Pick<RuntimeStatus, 'headlessServer' | 'machineName'>>('status.get')
+    ).result
   } catch {
-    return null
+    return undefined
   }
+}
+
+/** The name a headless server reports for itself; null for a desktop; undefined when status is unreadable. */
+export async function readPublishingServerName(
+  ctx: HandlerContext
+): Promise<string | null | undefined> {
+  const status = await readHostStatus(ctx)
+  return status && (status.headlessServer ? status.machineName || 'this host' : null)
 }
 
 /** Not-signed-in recovery: a server is named with its Settings and CLI steps. */
 export async function publishingHostSignInError(ctx: HandlerContext): Promise<RuntimeClientError> {
   const server = await readPublishingServerName(ctx)
-  if (server === null) {
+  if (server == null) {
     return new RuntimeClientError('authentication_required', 'Sign in to Orca and try again.')
   }
   return new RuntimeClientError('authentication_required', `${server} isn't signed in to Orca.`, {
@@ -56,7 +57,8 @@ export function withOldHostRecovery(
       }
       const { message, nextSteps } = sharingUnavailableOnHostError(
         feature,
-        (await readPublishingServerName(ctx)) ?? 'this host'
+        // Only a host predating cloud services refuses this way, so it is named whatever its kind.
+        (await readHostStatus(ctx))?.machineName || 'this host'
       )
       if (error instanceof RuntimeRpcFailureError) {
         throw new RuntimeRpcFailureError({

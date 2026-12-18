@@ -35,7 +35,11 @@ function id(value: string): string {
 }
 
 export class SkillCloudService {
-  constructor(private readonly userDataPath: string) {}
+  constructor(
+    private readonly userDataPath: string,
+    /** Names a headless publishing server in refusals; null keeps a desktop's device wording. */
+    readonly publishingServerName: () => string | null = () => null
+  ) {}
 
   async publish(
     request: SkillCloudPublishRequest

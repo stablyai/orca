@@ -30,8 +30,8 @@ export class AgentSkillSharingDisabledError extends Error {
   readonly code = AGENT_SKILL_SHARING_DISABLED_CODE
   readonly data: { nextSteps: string[] }
 
-  constructor() {
-    const { message, nextSteps } = agentSkillSharingDisabledError(null)
+  constructor(server: string | null) {
+    const { message, nextSteps } = agentSkillSharingDisabledError(server)
     super(message)
     this.data = { nextSteps }
     this.name = 'AgentSkillSharingDisabledError'
@@ -44,8 +44,11 @@ export function isAgentSkillSharingEnabled(
   return settings?.agentSkillSharingEnabled === true
 }
 
-export function assertAgentSkillSharingAllowed(isEnabled: () => boolean): void {
+export function assertAgentSkillSharingAllowed(
+  isEnabled: () => boolean,
+  server: string | null
+): void {
   if (!isEnabled()) {
-    throw new AgentSkillSharingDisabledError()
+    throw new AgentSkillSharingDisabledError(server)
   }
 }

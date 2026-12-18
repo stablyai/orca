@@ -69,7 +69,9 @@ export class ArtifactCloudService {
   /** Read the publish gate per request; revoking old links remains available when publishing is disabled. */
   constructor(
     private readonly userDataPath: string,
-    private readonly isSharingEnabled: () => boolean
+    private readonly isSharingEnabled: () => boolean,
+    /** Names a headless publishing server in refusals; null keeps a desktop's device wording. */
+    private readonly publishingServerName: () => string | null = () => null
   ) {
     this.publisher = new ArtifactPublisher(userDataPath)
   }
@@ -211,7 +213,7 @@ export class ArtifactCloudService {
       if (isTeamFeatureBlocked(ORCA_CLOUD_TEAM_POLICY_FLAGS.artifactSharing)) {
         throw new ArtifactSharingBlockedByTeamError()
       }
-      assertArtifactSharingAllowed(this.isSharingEnabled)
+      assertArtifactSharingAllowed(this.isSharingEnabled, this.publishingServerName())
     }
     assertAllowed()
     return this.withAuth(options, (token, apiUrl, auth) => {

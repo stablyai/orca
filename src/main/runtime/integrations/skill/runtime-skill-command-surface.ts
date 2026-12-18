@@ -49,8 +49,11 @@ export class RuntimeSkillCommands
   }
   assertAgentSkillSharingAllowed(): void {
     // A host with no sharing service must not blame the device setting it cannot change.
-    this.requireCloud()
-    assertAgentSkillSharingAllowed(() => isAgentSkillSharingEnabled(this.host.getSettings()))
+    const cloud = this.requireCloud()
+    assertAgentSkillSharingAllowed(
+      () => isAgentSkillSharingEnabled(this.host.getSettings()),
+      cloud.publishingServerName()
+    )
   }
   private async activeCloudAccount(): Promise<string> {
     const cloud = await readActiveProfileCloud(this.userDataPath())

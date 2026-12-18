@@ -61,10 +61,10 @@ async function preflightPublishCapability(ctx: HandlerContext): Promise<void> {
   } catch {
     return
   }
-  if (enabled === false) {
-    const { message, nextSteps } = agentSkillSharingDisabledError(
-      await readPublishingServerName(ctx)
-    )
+  // Without status the runtime's own gate refuses with its host's wording.
+  const server = enabled === false ? await readPublishingServerName(ctx) : undefined
+  if (server !== undefined) {
+    const { message, nextSteps } = agentSkillSharingDisabledError(server)
     throw new RuntimeClientError(AGENT_SKILL_SHARING_DISABLED_CODE, message, { nextSteps })
   }
 }

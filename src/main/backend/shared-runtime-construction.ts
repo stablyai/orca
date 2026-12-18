@@ -119,6 +119,10 @@ export function createSharedOrcaRuntime(
 ): SharedRuntimeConstructionResult {
   const { deps, observedPaneIdentities } = buildSharedRuntimeConstructionDeps(options)
   const runtime = new OrcaRuntimeService(options.store, options.stats, deps)
+  // Fixed at startup: orcad has no desktop host, and Electron serve says so.
+  if (!options.desktopHost || options.desktopHost.headlessServer) {
+    runtime.markHeadlessServer()
+  }
   if (options.ptyHost?.awaitLocalPtyProviderStartup) {
     runtime.setLocalPtyProviderStartupAwaiter(options.ptyHost.awaitLocalPtyProviderStartup)
   }
@@ -180,9 +184,15 @@ export function configureSharedCloudServices(
 ): void {
   const { userDataPath, isPackaged, getSettings } = options
   runtime.setArtifactService(
-    new ArtifactCloudService(userDataPath, () => isArtifactSharingEnabled(getSettings()))
+    new ArtifactCloudService(
+      userDataPath,
+      () => isArtifactSharingEnabled(getSettings()),
+      () => runtime.publishingServerName()
+    )
   )
-  runtime.setSkillCloudService(new SkillCloudService(userDataPath))
+  runtime.setSkillCloudService(
+    new SkillCloudService(userDataPath, () => runtime.publishingServerName())
+  )
   runtime.setBotShareClient(
     async () =>
       (await import('../bots/sharing/bot-share-client')).BotShareClient.forProfile(userDataPath),

@@ -45,8 +45,8 @@ export class ArtifactSharingDisabledError extends Error {
   readonly code = ARTIFACT_SHARING_DISABLED_CODE
   readonly data: { nextSteps: string[] }
 
-  constructor() {
-    const { message, nextSteps } = artifactSharingDisabledError(null)
+  constructor(server: string | null) {
+    const { message, nextSteps } = artifactSharingDisabledError(server)
     super(message)
     this.data = { nextSteps }
     this.name = 'ArtifactSharingDisabledError'
@@ -60,8 +60,11 @@ export function isArtifactSharingEnabled(
   return settings?.artifactSharingEnabled === true
 }
 
-export function assertArtifactSharingAllowed(isEnabled: () => boolean): void {
+export function assertArtifactSharingAllowed(
+  isEnabled: () => boolean,
+  server: string | null
+): void {
   if (!isEnabled()) {
-    throw new ArtifactSharingDisabledError()
+    throw new ArtifactSharingDisabledError(server)
   }
 }

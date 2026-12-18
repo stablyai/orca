@@ -75,7 +75,10 @@ export class LazyRuntimeSkillCommands implements RuntimeSkillCommandOwner {
     if (!state.skillCloudService) {
       throw new SharingUnavailableOnHostError('skills')
     }
-    assertAgentSkillSharingAllowed(() => isAgentSkillSharingEnabled(state.host.getSettings()))
+    assertAgentSkillSharingAllowed(
+      () => isAgentSkillSharingEnabled(state.host.getSettings()),
+      state.skillCloudService.publishingServerName()
+    )
   }
 
   async publishDiscoveredSkillsFromAgent(

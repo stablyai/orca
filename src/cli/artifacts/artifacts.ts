@@ -62,7 +62,7 @@ async function rejectArtifactRemoteSelectionFlags(ctx: HandlerContext): Promise<
   const server = await readPublishingServerName(ctx)
   rejectRemoteSelectionFlags(
     ctx.flags,
-    server === null
+    server == null
       ? 'artifact commands; artifacts use the signed-in desktop account.'
       : `artifact commands. Publishes as the Orca account signed in on ${server}.`
   )
@@ -113,7 +113,12 @@ async function preflightPublishCapability(ctx: HandlerContext): Promise<void> {
   if (settings.artifactSharingEnabled !== false) {
     return
   }
-  const { message, nextSteps } = artifactSharingDisabledError(await readPublishingServerName(ctx))
+  const server = await readPublishingServerName(ctx)
+  // Without status the runtime's own gate refuses with its host's wording.
+  if (server === undefined) {
+    return
+  }
+  const { message, nextSteps } = artifactSharingDisabledError(server)
   throw new RuntimeClientError(ARTIFACT_SHARING_DISABLED_CODE, message, { nextSteps })
 }
 
