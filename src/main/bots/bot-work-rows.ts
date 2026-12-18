@@ -3,7 +3,7 @@ import { createHash, randomUUID } from 'node:crypto'
 import type SyncDatabase from '../sqlite/sync-database'
 import type { SqliteRow } from '../sqlite/sqlite-statement'
 import { CONNECTOR_SOURCES } from '../../shared/connectors/external-conversation-link'
-import type { BotWorkAddress, BotWorkRow } from './bot-work-store'
+import type { BotWorkAddress, BotWorkRef, BotWorkRow } from './bot-work-store'
 
 export const BOT_WORK_CLOSE_REASONS = [
   'stopped',
@@ -162,4 +162,28 @@ export function forgetBotWork(
     }
     throw error
   }
+}
+
+export function openBotWorkRefs(db: SyncDatabase, refs: readonly BotWorkRef[]): boolean[] {
+  if (refs.length === 0) {
+    return []
+  }
+  const open = new Set(
+    db
+      .prepare(
+        `SELECT bot_work.id, bot_work.generation, bot_work.source
+             FROM json_each(?) AS wanted
+             JOIN bot_work
+               ON bot_work.id = json_extract(wanted.value, '$.rowId')
+              AND bot_work.generation = json_extract(wanted.value, '$.generation')
+            WHERE bot_work.closed_at IS NULL`
+      )
+      .all(JSON.stringify(refs))
+      .flatMap((row) =>
+        isKnownBotWorkSource(row.source)
+          ? [`${text(row, 'id')}\0${integer(row, 'generation') ?? 0}`]
+          : []
+      )
+  )
+  return refs.map((ref) => open.has(`${ref.rowId}\0${ref.generation}`))
 }

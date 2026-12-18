@@ -13,8 +13,7 @@ import {
   resetKey,
   BOT_WORK_SCHEMA,
   RECENT_CLOSED_WORK,
-  integer,
-  isKnownBotWorkSource,
+  openBotWorkRefs,
   rowOf,
   text,
   type BotWorkCloseReason
@@ -141,6 +140,25 @@ export class BotWorkStore {
       .flatMap((row) => rowOf(row) ?? [])
   }
 
+  /** Both sides of --all must reflect the same close or forget, including across connections. */
+  historySnapshot(
+    botId: string,
+    refs: readonly BotWorkRef[]
+  ): { open: boolean[]; closed: BotWorkRow[] } {
+    this.db.exec('BEGIN')
+    try {
+      const open = this.isOpenBatch(refs)
+      const closed = this.recentClosedRows(botId)
+      this.db.exec('COMMIT')
+      return { open, closed }
+    } catch (error) {
+      if (this.db.isTransaction) {
+        this.db.exec('ROLLBACK')
+      }
+      throw error
+    }
+  }
+
   /** Still live, as this generation. */
   isOpen(ref: BotWorkRef): boolean {
     return (
@@ -151,27 +169,7 @@ export class BotWorkStore {
 
   /** Still live, as each ref's generation, aligned with `refs`; one SQL query for any batch size. */
   isOpenBatch(refs: readonly BotWorkRef[]): boolean[] {
-    if (refs.length === 0) {
-      return []
-    }
-    const open = new Set(
-      this.db
-        .prepare(
-          `SELECT bot_work.id, bot_work.generation, bot_work.source
-             FROM json_each(?) AS wanted
-             JOIN bot_work
-               ON bot_work.id = json_extract(wanted.value, '$.rowId')
-              AND bot_work.generation = json_extract(wanted.value, '$.generation')
-            WHERE bot_work.closed_at IS NULL`
-        )
-        .all(JSON.stringify(refs))
-        .flatMap((row) =>
-          isKnownBotWorkSource(row.source)
-            ? [`${text(row, 'id')}\0${integer(row, 'generation') ?? 0}`]
-            : []
-        )
-    )
-    return refs.map((ref) => open.has(`${ref.rowId}\0${ref.generation}`))
+    return openBotWorkRefs(this.db, refs)
   }
 
   /** A new generation for this address as its current row, unless one is: storage refuses a second. */

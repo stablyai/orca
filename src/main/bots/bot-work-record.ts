@@ -213,14 +213,16 @@ export class BotWorkRecord {
     includeHistory: boolean
   ): Promise<BotWorkerSummary[]> {
     const candidates = await this.listRows(botId, mode)
+    if (includeHistory) {
+      return readBotWorkHistory(this.deps, botId, candidates)
+    }
     const items = candidates.map((entry) => summarizeBotWork(this.deps, entry))
-    const history = includeHistory ? await readBotWorkHistory(this.deps, botId) : []
     if (!candidates.length) {
-      return history
+      return items
     }
     // A concurrent close can fall outside the history window. Check every generation last.
     const open = await this.deps.store().isOpenBatch(candidates.map((entry) => entry.row))
-    return items.filter((_, i) => open[i]).concat(history)
+    return items.filter((_, i) => open[i])
   }
 
   /** Live work first, then recent closed work when requested. */

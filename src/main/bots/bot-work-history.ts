@@ -37,12 +37,11 @@ export function summarizeBotWork(
   }
 }
 
-export async function readBotWorkHistory(
+async function enrichHistory(
   deps: BotWorkRecordDeps,
-  botId: string
-): Promise<BotWorkerSummary[]> {
-  const rows = await deps.store().recentClosedRows(botId)
-  if (rows.length === 0) {
+  rows: BotWorkCheck['row'][]
+): Promise<BotWorkCheck[]> {
+  if (!rows.length) {
     return []
   }
   const workers = await deps
@@ -57,10 +56,33 @@ export async function readBotWorkHistory(
     // Never attribute a later retry's state or PR to an older closed record.
     const worker = read?.dispatchId === row.dispatchId && read.host === row.host ? read : null
     const workspace = worker ? await readWorkspace(worker).catch(() => null) : null
+    return { row, worker, workspace: workspace === 'gone' ? null : workspace }
+  })
+}
+
+export async function readBotWorkHistory(
+  deps: BotWorkRecordDeps,
+  botId: string,
+  live: readonly BotWorkCheck[]
+): Promise<BotWorkerSummary[]> {
+  const liveSummaries = live.map((check) => summarizeBotWork(deps, check))
+  const store = deps.store()
+  const enriched = await enrichHistory(deps, await store.recentClosedRows(botId))
+  const metadata = new Map(enriched.map((check) => [check.row.rowId, check]))
+  // Never hold the DB transaction across worker or workspace reads.
+  const { open, closed } = await store.historySnapshot(
+    botId,
+    live.map((check) => check.row)
+  )
+  const items = liveSummaries.filter((_, i) => open[i])
+  for (const row of closed) {
+    const prior = metadata.get(row.rowId)
+    // A newly closed dispatch has no verified historical metadata yet.
+    const read = prior?.row.generation === row.generation ? prior : null
     const item = summarizeBotWork(deps, {
       row,
-      worker,
-      workspace: workspace === 'gone' ? null : workspace
+      worker: read?.worker ?? null,
+      workspace: read?.workspace ?? null
     })
     if (item.state !== 'completed' && item.state !== 'failed' && item.state !== 'stopped') {
       item.state =
@@ -70,6 +92,7 @@ export async function readBotWorkHistory(
             ? 'failed'
             : null
     }
-    return item
-  })
+    items.push(item)
+  }
+  return items
 }

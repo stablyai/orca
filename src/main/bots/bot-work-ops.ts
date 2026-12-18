@@ -8,6 +8,7 @@ export const BOT_WORK_OPS = [
   'addressRows',
   'liveRows',
   'recentClosedRows',
+  'historySnapshot',
   'isOpen',
   'isOpenBatch',
   'bind',

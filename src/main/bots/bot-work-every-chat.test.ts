@@ -81,6 +81,31 @@ describe('the work record across a bot chats', () => {
     return { store, record, start }
   }
 
+  it('keeps a late close but drops a forgotten address while history metadata is loading', async () => {
+    const { store, start } = setup()
+    await start(HOME, 'private')
+    const [previous] = await store.liveRows(BOT.id)
+    expect(await store.close(previous!, 'stopped', 7)).toBe(true)
+    await start(ROOM, 'closing')
+    const [live] = await store.liveRows(BOT.id)
+    const record = new BotWorkRecord({
+      store: () => store,
+      workers: async (ids, selection) => {
+        if (selection === 'exact') {
+          await store.forgetAddress(BOT.id, previous!.address, 8)
+          await store.close(live!, 'stopped', 9)
+        }
+        return new Map(ids.map((id) => [id, worker(id)]))
+      },
+      workspaces: () => async () => null,
+      conversationTitle: () => null,
+      turnAddress: async () => null
+    })
+    const rows = await record.list(BOT.id, true)
+    expect(rows.map((item) => item.dispatchId)).toEqual(['closing'])
+    expect(rows[0]).toMatchObject({ closedAt: 9, state: 'stopped', pr: null })
+  })
+
   it('does not report closed work past the history limit as live', async () => {
     const { record, store } = setup()
     for (let i = 0; i < 52; i++) {
