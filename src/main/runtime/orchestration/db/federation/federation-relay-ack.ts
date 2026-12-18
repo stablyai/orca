@@ -26,6 +26,25 @@ export function acknowledgeFederationRelay(
   try {
     this.settleRemoteReportsInRelayAcknowledgment(params)
     if (params.direction === 'to_home') {
+      // A peer Run's only consumer is the paired Orca; once it acks relayed worker mail, mark it
+      // read so unread-report triggers and indexes stop holding the finished workspace active.
+      this.db
+        .prepare(
+          `UPDATE messages
+           SET read = 1, delivered_at = COALESCE(delivered_at, datetime('now'))
+           WHERE id IN (
+             SELECT message_id FROM federation_relay_items
+             WHERE dispatch_id = ?1 AND direction = 'to_home'
+               AND acked_at IS NULL AND sequence <= ?2
+               AND kind = 'worker_mail'
+           )
+             AND read = 0
+             AND EXISTS (
+               SELECT 1 FROM peer_runs pr
+               WHERE pr.conversation_id = ?1 AND messages.to_handle = 'run:' || pr.run_id
+             )`
+        )
+        .run(params.dispatchId, params.throughSequence)
       // A pending snapshot's replacement has a newer sequence, so an older ACK leaves it queued.
       this.db
         .prepare(

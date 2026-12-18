@@ -70,6 +70,24 @@ const TRIGGERS_SQL = `
   END;
 `
 
+// Repair peer-Run worker mail already acknowledged before ack paths marked messages read;
+// runs after triggers are installed so `unread_worker_report_dispatches` clears in lockstep.
+const BACKFILL_ACKED_PEER_RUN_MAIL_SQL = `
+  UPDATE messages
+     SET read = 1, delivered_at = COALESCE(delivered_at, datetime('now'))
+   WHERE id IN (
+     SELECT m.id
+       FROM peer_runs AS pr
+       CROSS JOIN messages AS m INDEXED BY idx_inbox
+         ON m.to_handle = 'run:' || pr.run_id AND m.read = 0
+       JOIN federation_relay_items AS r
+         ON r.dispatch_id = pr.conversation_id
+        AND r.direction = 'to_home'
+        AND r.message_id = m.id
+      WHERE r.kind = 'worker_mail' AND r.acked_at IS NOT NULL
+   );
+`
+
 /** Installs and backfills `unread_worker_report_dispatches` once using the partial unread-reports index. */
 export function installUnreadWorkerReportDispatchesSchema(db: Database.Database): void {
   const exists = Boolean(
@@ -96,6 +114,7 @@ export function installUnreadWorkerReportDispatchesSchema(db: Database.Database)
            AND m.delivery_contract <> 'audit_only'
            AND m.type IN ${REPORT_TYPES};
         ${TRIGGERS_SQL}
+        ${BACKFILL_ACKED_PEER_RUN_MAIL_SQL}
       `)
       db.exec('COMMIT')
     } catch (error) {
@@ -104,5 +123,5 @@ export function installUnreadWorkerReportDispatchesSchema(db: Database.Database)
     }
     return
   }
-  db.exec(TRIGGERS_SQL)
+  db.exec(`${TRIGGERS_SQL}${BACKFILL_ACKED_PEER_RUN_MAIL_SQL}`)
 }
