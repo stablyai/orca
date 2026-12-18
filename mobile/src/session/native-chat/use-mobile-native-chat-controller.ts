@@ -95,10 +95,11 @@ export function useMobileNativeChatController(args: ControllerArgs): MobileNativ
     hostId,
     worktreeId,
     tabId: activeSessionTabId,
+    notificationTab: args.activeSessionTab,
     sessionId: activeChatSessionId,
     messages: nativeChatSession.messages,
-    launchDraft: activeSessionTab?.launchDraft ?? null,
-    launchDraftCreatedAt: activeSessionTab?.launchDraftCreatedAt ?? null,
+    launchDraft: args.activeSessionTab?.launchDraft ?? null,
+    launchDraftCreatedAt: args.activeSessionTab?.launchDraftCreatedAt ?? null,
     // Off-chat null would look like host retraction and permanently decline launch prefill; preserve the draft plus visibility.
     chatActive: showNativeChat,
     transcriptLoading: nativeChatSession.transcriptLoading,
@@ -223,7 +224,7 @@ export function useMobileNativeChatController(args: ControllerArgs): MobileNativ
       hostCapabilities: args.hostCapabilities,
       isTabChatView,
       isWorking: activeTurn.isWorking,
-      reportedStatus: activeSessionTab?.agentStatus,
+      reportedStatus: args.activeSessionTab?.agentStatus,
       structured: {
         optionPickerRequest: structuredNativeChat.optionPickerRequest,
         optionSurface: structuredNativeChat.optionSurface,
