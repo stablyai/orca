@@ -14,7 +14,8 @@ import {
   type ProviderExecutionNamespace
 } from '../../agent-session/ownership/agent-session-claim-identity'
 import { agentSessionClaimKey } from '../../../../shared/agent-session/lifecycle/leases/claimed-agent-pty-owner-snapshot'
-import { runKeyedSerializedOperation } from '../../../../shared/concurrency/keyed-serialized-operations'
+import { PrioritySemaphore } from '../../../../shared/concurrency/priority-semaphore'
+import { createIdempotentCallback } from '../../terminal/launch/pty-spawn-commit-callback'
 import type { TerminalCreateOptions } from '../../terminal/launch/terminal-create-options'
 import { isTuiAgentEnabled } from '../../../../shared/agent-launch/catalog/tui-agent-selection'
 import { buildAgentResumeStartupPlan } from '../../../../shared/agent-launch/startup/tui-agent-resume-startup'
@@ -127,7 +128,7 @@ export abstract class OrcaRuntimeWithGetAgentSessionExecutionNamespace extends O
     })
   }
 
-  private readonly sessionResumes = new Map<string, Promise<void>>()
+  private readonly sessionResumes = new Map<string, PrioritySemaphore>()
 
   async ensureAgentSession(
     request: RuntimeEnsureAgentSessionRequest,
@@ -229,20 +230,33 @@ export abstract class OrcaRuntimeWithGetAgentSessionExecutionNamespace extends O
       ...(request.spawnIntent ? { spawnIntent: request.spawnIntent } : {}),
       signal: _caller.signal
     }
-    // A claim can be live before its pane is registered. Let the first caller finish publishing it.
-    const terminal = await runKeyedSerializedOperation(
-      this.sessionResumes,
-      agentSessionClaimKey(claim),
-      () => {
-        if (options.signal?.aborted) {
-          throw new Error('client_disconnected')
-        }
-        return this.createTerminal(`id:${workspace.id}`, options)
+    // A second client can see the claim before its pane is registered. Only wait for registration.
+    const key = agentSessionClaimKey(claim)
+    const queue = this.sessionResumes.get(key) ?? new PrioritySemaphore(1)
+    this.sessionResumes.set(key, queue)
+    const release = await queue.acquire(0, options.signal).catch((error: unknown) => {
+      throw options.signal?.aborted ? new Error('client_disconnected') : error
+    })
+    const onAgentSessionRegistered = createIdempotentCallback(() => {
+      if (queue.pendingCount === 0) {
+        this.sessionResumes.delete(key)
       }
-    )
-    return {
-      terminal,
-      disposition: terminal.agentSessionDisposition ?? 'created'
+      release()
+    })
+    try {
+      if (options.signal?.aborted) {
+        throw new Error('client_disconnected')
+      }
+      const terminal = await this.createTerminal(`id:${workspace.id}`, {
+        ...options,
+        onAgentSessionRegistered
+      })
+      return {
+        terminal,
+        disposition: terminal.agentSessionDisposition ?? 'created'
+      }
+    } finally {
+      onAgentSessionRegistered()
     }
   }
 }
