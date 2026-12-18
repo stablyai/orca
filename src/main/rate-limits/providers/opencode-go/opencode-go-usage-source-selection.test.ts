@@ -63,7 +63,7 @@ let nextResponse: { status: number; body: string }
 
 beforeEach(() => {
   root = realpathSync(mkdtempSync(join(tmpdir(), 'orca-opencode-go-console-')))
-  environment = { XDG_DATA_HOME: root }
+  environment = { XDG_DATA_HOME: root, PI_CODING_AGENT_DIR: root }
   mkdirSync(join(root, 'opencode'))
   requests = []
   readerWorker.crash = false
@@ -116,6 +116,21 @@ async function fetchUsage(
   return fetchOpenCodeGoUsage({ environment, backend: 'v2', cookie: '', ...options })
 }
 
+it('fetches all three quota windows with a Pi key even when no OpenCode backend is detected', async () => {
+  writeFileSync(
+    join(root, 'auth.json'),
+    '{"opencode-go":{"type":"api_key","key":"fixture-pi-key"}}'
+  )
+  await expect(fetchOpenCodeGoUsage({ environment, cookie: '' })).resolves.toMatchObject({
+    status: 'ok',
+    session: { usedPercent: 12.5 },
+    weekly: { usedPercent: 40 },
+    monthly: { usedPercent: 7 },
+    usageMetadata: { credentialSource: 'pi-auth-file' }
+  })
+  expect(requests[0].get('authorization')).toBe('Bearer fixture-pi-key')
+})
+
 describe('fetchOpenCodeGoUsage with an OpenCode 2 Console sign-in', () => {
   it('reads Go usage for the signed-in org when no Go key exists', async () => {
     writeConsoleLogin('org_go')
@@ -146,6 +161,26 @@ describe('fetchOpenCodeGoUsage with an OpenCode 2 Console sign-in', () => {
     environment.OPENCODE_API_KEY = 'fixture-env-key'
     await fetchUsage()
     expect(requests[0].get('authorization')).toBe('Bearer fixture-env-key')
+  })
+
+  it('prefers the Pi Go key to a Console login and can use it when the DB is unreadable', async () => {
+    writeConsoleLogin('org_with_pi_key')
+    writeFileSync(
+      join(root, 'auth.json'),
+      '{"opencode-go":{"type":"api_key","key":"fixture-pi-key"}}'
+    )
+    await expect(fetchUsage()).resolves.toMatchObject({
+      status: 'ok',
+      usageMetadata: { credentialSource: 'pi-auth-file' }
+    })
+    expect(requests[0].has('x-opencode-org-id')).toBe(false)
+
+    environment.OPENCODE_API_KEY = 'fixture-possibly-zen-key'
+    readerWorker.crash = true
+    await expect(fetchUsage()).resolves.toMatchObject({
+      status: 'ok',
+      usageMetadata: { credentialSource: 'pi-auth-file' }
+    })
   })
 
   // Most OpenCode 2 users have a Zen-only sign-in; it must look exactly like no Go credential.
