@@ -23,6 +23,8 @@ export function MobileNativeChatComposerField({
   onWebPaste: _onWebPaste,
   minHeight,
   maxHeight,
+  mentionBots: _mentionBots,
+  draftScopeKey: _draftScopeKey,
   ...props
 }: MobileNativeChatComposerFieldProps) {
   const styles = useThemedStyles(mobileNativeChatComposerSkillStylesSheet)

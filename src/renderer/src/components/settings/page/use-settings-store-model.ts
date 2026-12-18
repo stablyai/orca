@@ -5,7 +5,7 @@ import type { GeneralSubPage } from '../general/general-sub-pages'
 import type { McpServerSubPage } from '../mcp-servers/mcp-server-sub-page'
 import type { ProjectSettingsSubpage } from '../repository/project/ProjectSettingsHub'
 import { useCallback, useMemo, useState } from 'react'
-import type { OrcaHooks } from '../../../../../shared/workspace-setup/orca-yaml-hook-types'
+import type { SettingsRepoHooksMap } from '../navigation/use-settings-repo-hooks-inspection'
 import type { ProjectHostSetup } from '../../../../../shared/project/project-types'
 import { DEFAULT_APP_FONT_FAMILY } from '../../../../../shared/app-lifecycle/appearance/app-font-family'
 import { useAppStore } from '../../../store/index'
@@ -119,9 +119,7 @@ export function useSettingsStoreModel() {
     [removeProject]
   )
 
-  const [repoHooksMap, setRepoHooksMap] = useState<
-    Record<string, { hasHooks: boolean; hooks: OrcaHooks | null; mayNeedUpdate: boolean }>
-  >({})
+  const [repoHooksMap, setRepoHooksMap] = useState<SettingsRepoHooksMap>({})
   const systemPrefersDark = useSystemPrefersDark()
   const isWindows = isWindowsUserAgent()
   const isMac = isMacUserAgent()
