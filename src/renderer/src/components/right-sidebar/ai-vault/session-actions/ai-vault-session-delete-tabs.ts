@@ -140,23 +140,21 @@ export function closeAiVaultSessionTabs(
     }
     const tabHost = aiVaultTerminalTabHost(current, row.worktreeId, tabId)
     const plan = buildTerminalTabRetirementPlan(current, tabId)
-    if (
-      plan.worktreeId !== row.worktreeId ||
-      (tabHost && tabHost !== session.executionHostId) ||
-      !plan.ptyIds.every(
-        (id) =>
-          plan.sharedPtyIds.includes(id) ||
-          canRetireSessionPty(current, session, row.worktreeId, id)
-      )
-    ) {
+    if (plan.worktreeId !== row.worktreeId || (tabHost && tabHost !== session.executionHostId)) {
       continue
     }
+    const canRetire = (id: string): boolean =>
+      canRetireSessionPty(current, session, row.worktreeId, id)
     closeTerminalTab(tabId, {
       reason: 'user',
       force: true,
       skipRunningProcessConfirm: true,
-      precomputedRetirementPlan: plan,
-      beforeClose: (destination) => host.isCurrent() && destination === environmentId,
+      precomputedRetirementPlan: { ...plan, allowedLegacyRelayHost: session.executionHostId },
+      beforeClose: (destination, remoteCloseOwnedByHost) =>
+        host.isCurrent() &&
+        destination === environmentId &&
+        plan.localOrSshPtyIds.every(canRetire) &&
+        (remoteCloseOwnedByHost || plan.runtimeTerminals.every(({ ptyId }) => canRetire(ptyId))),
       onClosed: () => {
         closedTabs++
       }

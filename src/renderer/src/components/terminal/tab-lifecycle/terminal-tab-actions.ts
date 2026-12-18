@@ -54,7 +54,7 @@ type CloseTerminalTabOptions = {
   consentedPtyId?: string
   /** Keep the worktree selected when this empties it, for a caller about to open its replacement. */
   preserveWorktreeSelection?: boolean
-  beforeClose?: (runtimeEnvironmentId: string | null) => boolean
+  beforeClose?: (runtimeEnvironmentId: string | null, remoteCloseOwnedByHost: boolean) => boolean
   onClosed?: () => void
   onCancel?: () => void
 } & (
@@ -134,12 +134,14 @@ export function closeTerminalTab(tabId: string, options: CloseTerminalTabOptions
   }
 
   const runtimeEnvironmentId = worktreeRoute?.runtimeEnvironmentId ?? null
-  if (options?.beforeClose && !options.beforeClose(runtimeEnvironmentId)) {
+  const remoteCloseOwnedByHost =
+    !!runtimeEnvironmentId && isWebRuntimeSessionActive(runtimeEnvironmentId)
+  if (options?.beforeClose && !options.beforeClose(runtimeEnvironmentId, remoteCloseOwnedByHost)) {
     options.onCancel?.()
     return
   }
 
-  if (runtimeEnvironmentId && isWebRuntimeSessionActive(runtimeEnvironmentId)) {
+  if (remoteCloseOwnedByHost) {
     if (options?.reason === 'pty-exit') {
       // Why: stream exit is not host-tab closure; the HUB snapshot decides whether reconnect restores or removes this tab.
       return
@@ -167,7 +169,7 @@ export function closeTerminalTab(tabId: string, options: CloseTerminalTabOptions
       ...(options?.captureRecentlyClosed !== undefined
         ? { captureRecentlyClosed: options.captureRecentlyClosed }
         : {}),
-      remoteCloseOwnedByHost: true,
+      remoteCloseOwnedByHost,
       ...(options?.preserveWorktreeSelection ? { preserveWorktreeSelection: true } : {}),
       ...(options?.localPtyTeardownOwnedExternally
         ? { localPtyTeardownOwnedExternally: true }

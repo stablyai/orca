@@ -2,6 +2,7 @@ import {
   isRemoteRuntimePtyId,
   parseRemoteRuntimePtyId
 } from '../../../../../shared/remote-runtime/remote-runtime-pty-id'
+import type { ExecutionHostId } from '../../../../../shared/execution-host/execution-host'
 import type { SleepingAgentSessionRecord } from '../../../../../shared/agent-session/lifecycle/agent-session-resume'
 import type { AppState } from '../../types'
 import type { WorktreeRuntimeOwnerState } from '@/lib/workspace/ownership/worktree-runtime-owner-state'
@@ -41,6 +42,7 @@ export type TerminalTabRetirementPlan = {
   }[]
   cleanupOnlyPtyIds: string[]
   sharedPtyIds: string[]
+  allowedLegacyRelayHost?: ExecutionHostId
   unroutablePtyIds: string[]
 }
 
