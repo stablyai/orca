@@ -1,5 +1,5 @@
 // The RFC 5322 message a Gmail draft carries: plain-text body, optional attachments, and the
-// threading headers that keep a reply in its conversation. Gmail fills in From and Date.
+// threading headers that keep a reply in its conversation. Gmail fills in Date and a missing From.
 import { randomBytes } from 'node:crypto'
 import { filePreviewForPath } from '../../shared/file-preview/file-preview-kind'
 import { mailboxAddress, withoutAddressComments } from '../../shared/google/email-address-list'
@@ -9,6 +9,8 @@ import { GoogleToolError } from './google-api-client'
 export type MimeAttachment = { name: string; type?: string; data: Buffer }
 
 export type MimeDraft = {
+  /** A verified, formatted alias or the unchanged From header of a saved Gmail draft. */
+  from?: string
   to: string[]
   cc: string[]
   bcc: string[]
@@ -152,6 +154,7 @@ export function buildMimeMessage(
   boundary = randomBytes(12).toString('hex')
 ): string {
   const headers = [
+    ...(draft.from ? [`From: ${oneLine(draft.from)}`] : []),
     ...(draft.to.length > 0 ? [`To: ${draft.to.map(formatAddress).join(', ')}`] : []),
     ...(draft.cc.length > 0 ? [`Cc: ${draft.cc.map(formatAddress).join(', ')}`] : []),
     ...(draft.bcc.length > 0 ? [`Bcc: ${draft.bcc.map(formatAddress).join(', ')}`] : []),

@@ -120,6 +120,7 @@ export const GOOGLE_WRITE_HANDLERS: Record<string, CommandHandler> = {
     const draft = getPresentStringFlag(flags, 'draft')
     const forward = getPresentStringFlag(flags, 'forward')
     const replyTo = getPresentStringFlag(flags, 'reply-to')
+    const from = getPresentStringFlag(flags, 'from')
     if (body === undefined && draft === undefined) {
       throw new RuntimeClientError('invalid_argument', 'Missing --body or --body-file')
     }
@@ -140,6 +141,7 @@ export const GOOGLE_WRITE_HANDLERS: Record<string, CommandHandler> = {
       cc: addressList(flags, 'cc'),
       bcc: addressList(flags, 'bcc'),
       ...optional(flags, ['subject']),
+      ...(from === undefined ? {} : { from }),
       ...(draft === undefined ? {} : { draft }),
       ...(forward === undefined ? {} : { forward }),
       ...(replyTo === undefined ? {} : { replyTo }),

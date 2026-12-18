@@ -15,6 +15,7 @@ import { resolveInvokedCliCommand } from '../orchestration/recovery/runtime-comp
 /** The mail's subject and people, as Google holds them, fenced. */
 function mailContent(view: {
   subject: string
+  from?: string
   to: string[]
   cc: string[]
   bcc: string[]
@@ -26,6 +27,7 @@ function mailContent(view: {
     'the subject and people as the mail has them',
     [
       `Subject: ${view.subject || '(no subject)'}`,
+      ...(view.from ? [`From: ${view.from}`] : []),
       ...list('To', view.to),
       ...list('Cc', view.cc),
       ...list('Bcc', view.bcc),
