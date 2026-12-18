@@ -24,6 +24,14 @@ export function nativeChatAnnotationCopy(translate: Translate) {
     originalUnavailable: translate(
       'components.native-chat.annotations.originalUnavailable',
       'Original text is not currently displayed.'
+    ),
+    unconfirmedSend: translate(
+      'components.native-chat.annotations.unconfirmedSend',
+      'Previous annotated send could not be confirmed.'
+    ),
+    restoreUnconfirmed: translate(
+      'components.native-chat.annotations.restoreUnconfirmed',
+      'Restore annotations'
     )
   }
 }

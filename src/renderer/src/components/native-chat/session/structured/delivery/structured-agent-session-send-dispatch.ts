@@ -30,12 +30,15 @@ async function attempt(entry: StructuredAgentSessionPendingSend): Promise<void> 
     entry,
     target: runtime.target,
     reconcile: runtime.activity.settle,
-    beforeIssue: () => {
+    beforeIssue: (effectiveBody) => {
+      if (entry.onIssued?.(effectiveBody) === false) {
+        return false
+      }
       runtime.activity.issue()
       updateStructuredAgentSessionPendingSend(entry.sessionId, entry.clientMessageId, {
         issued: true
       })
-      entry.onIssued?.(entry.body)
+      return true
     },
     abandoned: () => runtime.abort.signal.aborted || runtimes.get(entry.clientMessageId) !== runtime
   })
@@ -88,15 +91,17 @@ export function createStructuredAgentSessionCreateSend(
   return {
     ...sending,
     message: { clientMessageId: current.clientMessageId, body: current.body },
-    issue: () => {
+    issue: (effectiveBody) => {
       if (!runtimes.has(current.clientMessageId)) {
+        return false
+      }
+      if (current.onIssued?.(effectiveBody ?? current.body) === false) {
         return false
       }
       activity?.issue()
       updateStructuredAgentSessionPendingSend(current.sessionId, current.clientMessageId, {
         issued: true
       })
-      current.onIssued?.(current.body)
       return true
     },
     settle: (result) => {

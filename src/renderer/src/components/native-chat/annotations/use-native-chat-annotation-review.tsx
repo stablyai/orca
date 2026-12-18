@@ -108,7 +108,9 @@ export function useNativeChatAnnotationReview({
     hasAnnotations: count > 0 || Boolean(editor?.comment.trim()),
     begin: scopeKey ? begin : undefined,
     tray:
-      scopeKey && enabled && (count > 0 || editor || review.persistenceError) ? (
+      scopeKey &&
+      enabled &&
+      (count > 0 || editor || review.persistenceError || review.hasUnconfirmedDelivery) ? (
         <div
           ref={attachTray}
           data-native-chat-annotations=""
@@ -180,6 +182,16 @@ export function useNativeChatAnnotationReview({
               </p>
               {iconButton(copy.retry, <RotateCw />, () => {
                 review.retryPersistence()
+              })}
+            </div>
+          ) : null}
+          {review.hasUnconfirmedDelivery ? (
+            <div className="flex items-center gap-1 py-1 text-xs text-chat-warning">
+              <p role="status" className="min-w-0 flex-1">
+                {copy.unconfirmedSend}
+              </p>
+              {iconButton(copy.restoreUnconfirmed, <RotateCw />, () => {
+                review.restoreUnconfirmedDeliveries()
               })}
             </div>
           ) : null}

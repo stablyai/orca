@@ -1,16 +1,34 @@
-import type {
-  NativeChatAnnotation,
-  NativeChatAnnotationEditor
+import {
+  getNativeChatAnnotationsStore,
+  type NativeChatAnnotation,
+  type NativeChatAnnotationAnchor,
+  type NativeChatAnnotationEditor
 } from './native-chat-annotations-store'
+import { nativeChatAnnotationEditorRevision } from './native-chat-annotation-storage'
+
+function sameAnchor(a: NativeChatAnnotationAnchor, b: NativeChatAnnotationAnchor): boolean {
+  return (
+    a.messageId === b.messageId &&
+    a.startOffset === b.startOffset &&
+    a.endOffset === b.endOffset &&
+    a.quote === b.quote
+  )
+}
 
 export type NativeChatPtyAnnotationRetry = {
   scopeKey: string
   notes: readonly NativeChatAnnotation[]
   editor?: NativeChatAnnotationEditor
+  annotationText?: string
+}
+
+type StoredRetryEntry = {
+  record: NativeChatPtyAnnotationRetry
+  text: string
 }
 
 const MAX_RETRY_ENTRIES = 32
-const retryByPendingId = new Map<string, NativeChatPtyAnnotationRetry>()
+const retryByPendingId = new Map<string, StoredRetryEntry>()
 const retryByText = new Map<string, NativeChatPtyAnnotationRetry[]>()
 
 function textKey(scopeKey: string, text: string): string {
@@ -35,7 +53,7 @@ export function rememberNativeChatPtyAnnotationRetry(
   text: string
 ): void {
   if (pendingId) {
-    setBounded(retryByPendingId, pendingId, record)
+    setBounded(retryByPendingId, pendingId, { record, text })
   }
   const key = textKey(record.scopeKey, text)
   const queue = retryByText.get(key) ?? []
@@ -48,7 +66,7 @@ export function findNativeChatPtyAnnotationRetry(
   pendingId?: string
 ): NativeChatPtyAnnotationRetry | undefined {
   if (pendingId) {
-    const byId = retryByPendingId.get(pendingId)
+    const byId = retryByPendingId.get(pendingId)?.record
     if (byId && byId.scopeKey === scopeKey) {
       return byId
     }
@@ -61,11 +79,18 @@ export function clearNativeChatPtyAnnotationRetry(
   scopeKey?: string,
   text?: string
 ): void {
+  let effectiveScope = scopeKey
+  let effectiveText = text
   if (pendingId) {
+    const stored = retryByPendingId.get(pendingId)
     retryByPendingId.delete(pendingId)
+    if (stored && effectiveScope === undefined && effectiveText === undefined) {
+      effectiveScope = stored.record.scopeKey
+      effectiveText = stored.text
+    }
   }
-  if (scopeKey !== undefined && text !== undefined) {
-    const key = textKey(scopeKey, text)
+  if (effectiveScope !== undefined && effectiveText !== undefined) {
+    const key = textKey(effectiveScope, effectiveText)
     const queue = retryByText.get(key)
     if (!queue || queue.length <= 1) {
       retryByText.delete(key)
@@ -73,4 +98,32 @@ export function clearNativeChatPtyAnnotationRetry(
       retryByText.set(key, queue.slice(1))
     }
   }
+}
+
+export function restoreNativeChatPtyAnnotationMessage(pendingId: string, text: string): string {
+  const stored = retryByPendingId.get(pendingId)
+  const record = stored?.record
+  if (!record?.annotationText || !text.trimEnd().endsWith(record.annotationText)) {
+    return text
+  }
+  const snapshot = getNativeChatAnnotationsStore(record.scopeKey).getSnapshot()
+  const editorRetained =
+    record.editor !== undefined &&
+    ((snapshot.editor !== undefined &&
+      (nativeChatAnnotationEditorRevision(snapshot.editor) ===
+        nativeChatAnnotationEditorRevision(record.editor) ||
+        (record.editor.id !== undefined && snapshot.editor.id === record.editor.id) ||
+        sameAnchor(snapshot.editor.anchor, record.editor.anchor))) ||
+      snapshot.notes.some(
+        (note) =>
+          (record.editor?.id !== undefined && note.id === record.editor.id) ||
+          sameAnchor(note, record.editor!.anchor)
+      ))
+  const retainedInStore =
+    record.notes.some((note) => snapshot.notes.some((current) => current.id === note.id)) ||
+    editorRetained
+  if (!retainedInStore) {
+    return text
+  }
+  return text.trimEnd().slice(0, -record.annotationText.length).trimEnd()
 }

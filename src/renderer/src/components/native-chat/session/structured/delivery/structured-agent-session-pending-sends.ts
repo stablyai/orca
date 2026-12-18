@@ -46,7 +46,7 @@ export type StructuredAgentSessionPendingSend = {
    *  the chat's reply since; otherwise the words keep their quote. */
   replyCustody?: () => number | null
   /** Fires right before the send RPC leaves the renderer with the final prepared body. */
-  onIssued?: (body: ReturnType<typeof structuredAgentSessionSendBody>) => void
+  onIssued?: (body: ReturnType<typeof structuredAgentSessionSendBody>) => boolean | void
 }
 
 type SessionSends = {

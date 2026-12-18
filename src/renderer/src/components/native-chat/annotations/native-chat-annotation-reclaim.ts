@@ -13,50 +13,62 @@ export function parseStoredAnnotationRecord<T>(
   }
 }
 
-function removeIfUnchanged(key: string, expected: string): void {
-  if (localStorage.getItem(key) === expected) {
-    localStorage.removeItem(key)
-  }
-}
-
 export function reclaimConsumedSlot<T>(args: {
   legacyKey: string
-  liveKey: string
+  revisionKey: string
+  sharedKey: string
   seedKey: string
+  retiredSeedKey: string
   markerKey: string
   revision: string
   validate: (value: unknown) => value is T
   matches: (value: T) => boolean
   revisionOf: (value: T) => string
 }): void {
-  const { legacyKey, liveKey, seedKey, markerKey, revision, validate, matches, revisionOf } = args
+  const {
+    legacyKey,
+    revisionKey,
+    sharedKey,
+    seedKey,
+    retiredSeedKey,
+    markerKey,
+    revision,
+    validate,
+    matches,
+    revisionOf
+  } = args
   if (localStorage.getItem(legacyKey) !== null) {
     return
   }
   const seedRaw = localStorage.getItem(seedKey)
   const seed = parseStoredAnnotationRecord(seedRaw, validate)
+  const seedMatches = seed !== null && matches(seed) && revisionOf(seed) === revision
   if (
     seedRaw !== null &&
-    (localStorage.getItem(liveKey) !== null ||
-      (seed !== null && matches(seed) && revisionOf(seed) === revision))
+    (localStorage.getItem(revisionKey) !== null ||
+      localStorage.getItem(sharedKey) !== null ||
+      seedMatches)
   ) {
-    removeIfUnchanged(seedKey, seedRaw)
+    // Fence retired v1 seeds so a paused concurrent migrator cannot resurrect them.
+    localStorage.setItem(retiredSeedKey, '1')
+    localStorage.removeItem(seedKey)
   }
-  const liveRaw = localStorage.getItem(liveKey)
-  const live = parseStoredAnnotationRecord(liveRaw, validate)
-  if (
-    liveRaw !== null &&
-    live !== null &&
-    matches(live) &&
-    revisionOf(live) === revision &&
-    localStorage.getItem(seedKey) === null
-  ) {
-    removeIfUnchanged(liveKey, liveRaw)
+  // Revision keys are immutable per revision, so removal cannot delete a newer write.
+  if (localStorage.getItem(seedKey) === null) {
+    localStorage.removeItem(revisionKey)
+    const shared = parseStoredAnnotationRecord(localStorage.getItem(sharedKey), validate)
+    // Shared v2 keys are read-only legacy slots; new writes always target revision keys.
+    if (shared !== null && matches(shared) && revisionOf(shared) === revision) {
+      localStorage.removeItem(sharedKey)
+    }
   }
-  const remainingLive = parseStoredAnnotationRecord(localStorage.getItem(liveKey), validate)
+  const remainingShared = parseStoredAnnotationRecord(localStorage.getItem(sharedKey), validate)
   const remainingSeed = parseStoredAnnotationRecord(localStorage.getItem(seedKey), validate)
   if (
-    (remainingLive === null || !matches(remainingLive) || revisionOf(remainingLive) !== revision) &&
+    localStorage.getItem(revisionKey) === null &&
+    (remainingShared === null ||
+      !matches(remainingShared) ||
+      revisionOf(remainingShared) !== revision) &&
     (remainingSeed === null || !matches(remainingSeed) || revisionOf(remainingSeed) !== revision)
   ) {
     localStorage.removeItem(markerKey)

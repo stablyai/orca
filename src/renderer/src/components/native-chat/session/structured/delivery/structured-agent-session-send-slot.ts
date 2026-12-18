@@ -60,7 +60,7 @@ export type StructuredAgentSessionSendInput = {
     clientMessageId: string,
     body?: ReturnType<typeof structuredAgentSessionSendBody>
   ) => boolean | void
-  onIssued?: (body: ReturnType<typeof structuredAgentSessionSendBody>) => void
+  onIssued?: (body: ReturnType<typeof structuredAgentSessionSendBody>) => boolean | void
   /** Read when the message comes back to the chat's composer: the reply custody its send took the
    *  reply under, or null if it took none. Its reply strip returns only while nothing has decided
    *  the chat's reply since; otherwise the words keep their quote. */
@@ -106,7 +106,7 @@ export type StructuredAgentSessionReservedSend = {
 
 export type StructuredAgentSessionCreateSend = StructuredAgentSessionSent & {
   message: StructuredAgentSessionFirstMessage
-  issue: () => boolean
+  issue: (body?: StructuredAgentSessionFirstMessage['body']) => boolean
   settle: (
     result:
       | { kind: 'recorded'; submission: AgentJournalSubmission; cursor?: AgentJournalCursor }

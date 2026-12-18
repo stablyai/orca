@@ -58,7 +58,7 @@ it.each(['before', 'after'] as const)(
     vi.spyOn(localStorage, 'setItem').mockImplementation((key, value) => {
       const intercept =
         !interleaved &&
-        (when === 'before' ? key.includes(':consumed-note:') : key.endsWith(`:note:${note.id}`))
+        (when === 'before' ? key.includes(':consumed-note:') : key.includes(`:note:${note.id}:`))
       if (intercept) {
         interleaved = true
       }
@@ -201,4 +201,43 @@ it('does not replay transferred but previously unsaved edits over a newer window
   const restored = (await reload(scope)).getSnapshot()
   expect(restored.notes[0]?.comment).toBe('New other-window note')
   expect(restored.editor?.comment).toBe('New other-window editor')
+})
+
+it('preserves newer note and editor revisions saved right before reclamation removes old keys', async () => {
+  const scope = 'reclaim-remove-interleaving'
+  const { a } = await contexts(scope)
+  const { nativeChatAnnotationStorage } = await import('./native-chat-annotation-storage')
+  const otherStorage = nativeChatAnnotationStorage(scope)
+  const note = a.add(anchor, 'Old note before reclaim')
+  if (!note) {
+    throw new Error('Missing note')
+  }
+  a.setEditor({ anchor, comment: 'Old editor before reclaim' })
+  const transferred = a.getSnapshot()
+  const remove = localStorage.removeItem.bind(localStorage)
+  let noteInterleaved = false
+  let editorInterleaved = false
+  vi.spyOn(localStorage, 'removeItem').mockImplementation((key) => {
+    if (!noteInterleaved && key.includes(`:note:${note.id}:`)) {
+      noteInterleaved = true
+      otherStorage.writeNote(
+        { ...note, comment: 'Newer note written mid-reclaim', revision: 'newer-note-rev' },
+        note.revision
+      )
+    }
+    if (!editorInterleaved && key.includes(':editor:')) {
+      editorInterleaved = true
+      otherStorage.writeEditor(
+        { anchor, comment: 'Newer editor written mid-reclaim', revision: 'newer-editor-rev' },
+        transferred.editor?.revision
+      )
+    }
+    remove(key)
+  })
+  expect(a.consume(transferred.notes, transferred.editor)).toBe(true)
+  expect(noteInterleaved).toBe(true)
+  expect(editorInterleaved).toBe(true)
+  const restored = (await reload(scope)).getSnapshot()
+  expect(restored.notes.map((entry) => entry.comment)).toEqual(['Newer note written mid-reclaim'])
+  expect(restored.editor?.comment).toBe('Newer editor written mid-reclaim')
 })

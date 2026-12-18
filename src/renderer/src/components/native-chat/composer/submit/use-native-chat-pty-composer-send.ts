@@ -143,6 +143,7 @@ export function useNativeChatPtyComposerSend(args: {
           ? {
               scopeKey: args.annotationScopeKey,
               notes: annotated.notes,
+              annotationText: annotated.annotationText,
               ...(annotated.editor ? { editor: annotated.editor } : {})
             }
           : retryAnnotations

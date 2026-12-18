@@ -37,8 +37,15 @@ async function open() {
     reconcile: (
       submissions: AgentJournalSubmission[],
       cards: { messageId: string; state: 'waiting' | 'returned'; text?: string }[] = [],
-      journalItems?: AgentJournalRenderItem[]
-    ) => reconcileNativeChatAnnotationDeliveries(scope, { submissions, cards, journalItems }),
+      journalItems?: AgentJournalRenderItem[],
+      hostSynced?: boolean
+    ) =>
+      reconcileNativeChatAnnotationDeliveries(scope, {
+        submissions,
+        cards,
+        journalItems,
+        hostSynced
+      }),
     stored: nativeChatAnnotationStorage(scope),
     useDelivery: useNativeChatAnnotationDelivery
   }
@@ -356,14 +363,14 @@ it('preserves original annotations when a queued card edit removes the annotatio
   expect(prepared.reserve('queue-send', { payloadFingerprint: originalFp })).toBe(true)
   expect(context.store.getSnapshot().notes).toEqual([])
 
-  // Editing the waiting card to strip the annotation block immediately restores the annotations.
+  // Editing the waiting card to strip the annotation block keeps the reservation held while waiting,
+  // preventing duplicate attachment if the card is edited back before settlement.
   context.reconcile(
     [],
     [{ messageId: 'queue-send', state: 'waiting', text: 'Edited prompt only.' }]
   )
-  expect(context.store.getSnapshot().notes.map((n) => n.comment)).toEqual([
-    'Keep me if edited out.'
-  ])
+  expect(context.store.getSnapshot().notes).toEqual([])
+  expect(context.prepare('Second message.').text).toBe('Second message.')
 
   // Accepting the edited card with the new fingerprint and body must not consume original annotations.
   const editedBody = structuredAgentSessionSendBody('Edited prompt only.', [])
@@ -429,4 +436,190 @@ it('consumes original annotations when a queued card edit keeps the annotation b
   )
   expect(context.stored.read().notes).toEqual([])
   expect(context.store.getSnapshot().notes).toEqual([])
+})
+
+it('prevents duplicate attachment when a waiting card removes and later restores its annotation block', async () => {
+  const sessionId = 'queue-edit-restore-session'
+  const context = await open()
+  context.store.add(anchor, 'Single delivery only.')
+  const prepared = context.prepare('Original prompt.')
+  const originalBody = structuredAgentSessionSendBody(prepared.text, [])
+  const originalFp = agentSessionSendBodyFingerprint(sessionId, originalBody)
+  expect(prepared.reserve('queue-send', { payloadFingerprint: originalFp })).toBe(true)
+
+  // Stripping while still waiting does not re-expose the revision for a second send.
+  context.reconcile([], [{ messageId: 'queue-send', state: 'waiting', text: 'Stripped prompt.' }])
+  expect(context.prepare('Another send.').hasAnnotations).toBe(false)
+
+  // Restoring the annotation block on the waiting card and accepting consumes it once.
+  context.reconcile([], [{ messageId: 'queue-send', state: 'waiting', text: prepared.text }])
+  context.reconcile(
+    [
+      submission('accepted', {
+        clientMessageId: 'provider-restored',
+        queuedMessageId: 'queue-send',
+        payloadFingerprint: originalFp
+      })
+    ],
+    []
+  )
+  expect(context.stored.read().notes).toEqual([])
+  expect(context.store.getSnapshot().notes).toEqual([])
+})
+
+it('tracks saved editor slot separately from visible editor and recovers queued editor on return', async () => {
+  const first = await open()
+  const secondAnchor = { messageId: 'reply-2', quote: 'Other passage.', startOffset: 0 }
+  first.store.setEditor({ anchor, comment: 'Queued editor draft.' })
+  expect(first.prepare('Queued prompt.').reserve('queue-send')).toBe(true)
+  expect(first.store.getSnapshot().editor).toBeUndefined()
+
+  // Annotating another passage while the queued send waits must not hit a false conflict.
+  expect(first.store.setEditor({ anchor: secondAnchor, comment: 'New active draft.' })).toBe(true)
+  expect(first.store.getSnapshot().persistenceError).toBeUndefined()
+  expect(first.store.getSnapshot().editor?.comment).toBe('New active draft.')
+
+  // Returning the queued send preserves the newer editor and recovers the queued draft as a note.
+  first.reconcile([], [{ messageId: 'queue-send', state: 'returned' }])
+  expect(first.store.getSnapshot().editor?.comment).toBe('New active draft.')
+  expect(first.store.getSnapshot().notes.map((n) => n.comment)).toEqual(['Queued editor draft.'])
+
+  vi.resetModules()
+  const reopened = await open()
+  expect(reopened.store.getSnapshot().editor?.comment).toBe('New active draft.')
+  expect(reopened.store.getSnapshot().notes.map((n) => n.comment)).toEqual(['Queued editor draft.'])
+
+  // Retrying and accepting the returned card consumes the recovered note cleanly.
+  reopened.reconcile([], [{ messageId: 'queue-send', state: 'waiting' }])
+  reopened.reconcile([submission('accepted')])
+  expect(reopened.store.getSnapshot().notes).toEqual([])
+  expect(reopened.store.getSnapshot().editor?.comment).toBe('New active draft.')
+})
+
+it('settles an accepted delivery cleanly even when an unrelated pending edit conflicts', async () => {
+  const first = await open()
+  const noteA = first.store.add(anchor, 'Note A for delivery')
+  const noteB = first.store.add(
+    { messageId: 'reply-b', quote: 'Passage B', startOffset: 0 },
+    'Note B initial'
+  )
+  if (!noteA || !noteB) {
+    throw new Error('Missing notes')
+  }
+  expect(
+    first.store.reserve({
+      messageId: 'send-a',
+      notes: [noteA],
+      annotationText: '> Selected passage.\n\nNote A for delivery'
+    })
+  ).toBe(true)
+
+  // Fail a local edit to unrelated Note B, then advance Note B from another window.
+  const blocked = vi.spyOn(localStorage, 'setItem').mockImplementation(() => {
+    throw new Error('Temporary full')
+  })
+  first.store.update(noteB.id, 'Conflicting local edit B')
+  blocked.mockRestore()
+
+  vi.resetModules()
+  const other = await open()
+  other.store.update(noteB.id, 'Other window edit B')
+
+  // Accepting send-a must consume A and retire send-a receipt while keeping B's conflict visible.
+  first.reconcile([
+    submission('accepted', { clientMessageId: 'send-a', queuedMessageId: undefined })
+  ])
+  expect(first.store.getSnapshot().persistenceError).toBe(
+    'Saved annotations changed in another window.'
+  )
+  expect(first.store.getSnapshot().notes.map((n) => n.comment)).toEqual([
+    'Conflicting local edit B'
+  ])
+  const deliveryKeys = Array.from({ length: localStorage.length }, (_, i) =>
+    localStorage.key(i)
+  ).filter((key) => key?.includes(':delivery:'))
+  expect(deliveryKeys).toEqual([])
+
+  vi.resetModules()
+  const reloaded = await open()
+  expect(reloaded.store.getSnapshot().notes.map((n) => n.comment)).toEqual(['Other window edit B'])
+})
+
+it('reports an unreadable receipt on markIssued while keeping missing receipts idempotent', async () => {
+  const context = await open()
+  context.store.add(anchor, 'Keep me.')
+  const prepared = context.prepare('Prompt')
+  expect(prepared.reserve('corrupt-send', { unissued: true })).toBe(true)
+  const deliveryKey = Array.from({ length: localStorage.length }, (_, i) =>
+    localStorage.key(i)
+  ).find((key) => key?.endsWith(':delivery:corrupt-send'))
+  expect(deliveryKey).toBeDefined()
+  localStorage.setItem(deliveryKey!, '{unreadable')
+
+  expect(prepared.markIssued('corrupt-send')).toBe(false)
+  expect(context.store.getSnapshot().persistenceError).toBe('Saved annotations could not be read.')
+  // Absent receipt remains a clean idempotent no-op.
+  expect(prepared.markIssued('missing-send')).toBe(true)
+})
+
+it('surfaces prior-boot attempted deliveries for explicit restore after host sync without silent double-send', async () => {
+  const first = await open()
+  first.store.add(anchor, 'Attempted before reload.')
+  const prepared = first.prepare('Prompt')
+  expect(prepared.reserve('attempted-send', { unissued: true })).toBe(true)
+  expect(prepared.markIssued('attempted-send')).toBe(true)
+
+  // Reload before host confirms admission.
+  vi.resetModules()
+  const reopened = await open()
+  // Before host sync completes, keep waiting without surfacing unconfirmed warning.
+  reopened.reconcile([], [], undefined, false)
+  expect(reopened.store.getSnapshot().notes).toEqual([])
+  expect(reopened.store.getSnapshot().hasUnconfirmedDelivery).toBeUndefined()
+
+  // Once host sync completes with no card or submission, offer explicit restore without auto-attaching.
+  reopened.reconcile([], [], undefined, true)
+  expect(reopened.store.getSnapshot().notes).toEqual([])
+  expect(reopened.store.getSnapshot().hasUnconfirmedDelivery).toBe(true)
+
+  expect(reopened.store.restoreUnconfirmedDeliveries()).toBe(true)
+  expect(reopened.store.getSnapshot().hasUnconfirmedDelivery).toBeUndefined()
+  expect(reopened.store.getSnapshot().notes.map((n) => n.comment)).toEqual([
+    'Attempted before reload.'
+  ])
+
+  // Once admitted by host, a reload waits for host settlement without flagging unconfirmed.
+  const second = reopened.prepare('Admitted prompt')
+  expect(second.reserve('admitted-send', { unissued: true })).toBe(true)
+  expect(second.markIssued('admitted-send')).toBe(true)
+  expect(second.markAdmitted('admitted-send')).toBe(true)
+  vi.resetModules()
+  const afterAdmitted = await open()
+  afterAdmitted.reconcile([], [], undefined, true)
+  expect(afterAdmitted.store.getSnapshot().notes).toEqual([])
+  expect(afterAdmitted.store.getSnapshot().hasUnconfirmedDelivery).toBeUndefined()
+})
+
+it('surfaces stale cross-tab unissued deliveries only for explicit restore after host sync', async () => {
+  const now = 1_000_000
+  vi.spyOn(Date, 'now').mockReturnValue(now)
+  const first = await open()
+  first.store.add(anchor, 'Other tab unissued.')
+  expect(first.prepare('Prompt').reserve('other-tab-send', { unissued: true })).toBe(true)
+
+  // Reopen in a brand-new tab (different sessionStorage tabId).
+  sessionStorage.clear()
+  vi.resetModules()
+  const otherTab = await open()
+  otherTab.reconcile([], [], undefined, true)
+  expect(otherTab.store.getSnapshot().notes).toEqual([])
+  expect(otherTab.store.getSnapshot().hasUnconfirmedDelivery).toBeUndefined()
+
+  // Once stale threshold elapses with no host record, allow explicit restore without auto-releasing.
+  vi.spyOn(Date, 'now').mockReturnValue(now + 61_000)
+  otherTab.reconcile([], [], undefined, true)
+  expect(otherTab.store.getSnapshot().notes).toEqual([])
+  expect(otherTab.store.getSnapshot().hasUnconfirmedDelivery).toBe(true)
+  expect(otherTab.store.restoreUnconfirmedDeliveries()).toBe(true)
+  expect(otherTab.store.getSnapshot().notes.map((n) => n.comment)).toEqual(['Other tab unissued.'])
 })

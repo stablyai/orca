@@ -1,13 +1,49 @@
+import type { NativeChatAnnotationAnchor } from './native-chat-annotation-anchor'
+import type { NativeChatAnnotationDelivery } from './native-chat-annotation-delivery-records'
 import {
   nativeChatAnnotationEditorRevision,
   nativeChatAnnotationRevision
 } from './native-chat-annotation-storage'
-import type {
-  NativeChatAnnotation,
-  NativeChatAnnotationEditor,
-  NativeChatAnnotationsSnapshot,
-  NativeChatAnnotationsStore
-} from './native-chat-annotations-store'
+
+export type NativeChatAnnotation = NativeChatAnnotationAnchor & {
+  id: string
+  comment: string
+  createdAt: number
+  revision?: string
+}
+
+export type NativeChatAnnotationEditor = {
+  anchor: NativeChatAnnotationAnchor
+  id?: string
+  comment: string
+  revision?: string
+}
+
+export type NativeChatAnnotationsSnapshot = {
+  notes: readonly NativeChatAnnotation[]
+  editor?: NativeChatAnnotationEditor
+  persistenceError?: string
+  hasUnconfirmedDelivery?: boolean
+}
+
+export type NativeChatAnnotationsStore = {
+  getSnapshot: () => NativeChatAnnotationsSnapshot
+  subscribe: (listener: () => void) => () => void
+  add: (anchor: NativeChatAnnotationAnchor, comment: string) => NativeChatAnnotation | null
+  update: (id: string, comment: string) => boolean
+  remove: (id: string) => boolean
+  setEditor: (editor: NativeChatAnnotationEditor | undefined) => boolean
+  consume: (notes: readonly NativeChatAnnotation[], editor?: NativeChatAnnotationEditor) => boolean
+  clear: () => boolean
+  retryPersistence: () => boolean
+  reserve: (delivery: NativeChatAnnotationDelivery) => boolean
+  markDeliveryIssued: (messageId: string, payloadFingerprint?: string) => boolean
+  markDeliveryAdmitted: (messageId: string) => boolean
+  settleDelivery: (messageId: string, outcome: 'accepted' | 'returned' | 'waiting') => boolean
+  setUnconfirmedDeliveries: (messageIds: readonly string[]) => void
+  restoreUnconfirmedDeliveries: () => boolean
+  reportReadError: (message: string) => void
+}
 
 export const EMPTY_ANNOTATIONS_SNAPSHOT: NativeChatAnnotationsSnapshot = { notes: [] }
 
@@ -23,7 +59,10 @@ export const DISABLED_ANNOTATIONS_STORE: NativeChatAnnotationsStore = {
   retryPersistence: () => false,
   reserve: () => false,
   markDeliveryIssued: () => false,
+  markDeliveryAdmitted: () => false,
   settleDelivery: () => false,
+  setUnconfirmedDeliveries: () => {},
+  restoreUnconfirmedDeliveries: () => false,
   reportReadError: () => {}
 }
 
@@ -39,9 +78,17 @@ export function overlayPendingAnnotationState(
   pending: ReadonlyMap<string, PendingNoteEdit>,
   pendingEditor: PendingEditorEdit | undefined,
   consumedNotes: ReadonlyMap<string, NativeChatAnnotation>,
-  consumedEditors: ReadonlyMap<string, NativeChatAnnotationEditor>
+  consumedEditors: ReadonlyMap<string, NativeChatAnnotationEditor>,
+  deletedNotes: ReadonlyMap<string, string>,
+  deletedEditorRevision: string | undefined
 ): NativeChatAnnotationsSnapshot {
   const notes = new Map(saved.notes.map((note) => [note.id, note]))
+  for (const [id, expectedRevision] of deletedNotes) {
+    const current = notes.get(id)
+    if (current && nativeChatAnnotationRevision(current) === expectedRevision) {
+      notes.delete(id)
+    }
+  }
   for (const [id, entry] of pending) {
     notes.set(id, entry.note)
   }
@@ -52,7 +99,12 @@ export function overlayPendingAnnotationState(
     }
   }
   const hasPending =
-    pending.size > 0 || pendingEditor || consumedNotes.size > 0 || consumedEditors.size > 0
+    pending.size > 0 ||
+    pendingEditor !== undefined ||
+    consumedNotes.size > 0 ||
+    consumedEditors.size > 0 ||
+    deletedNotes.size > 0 ||
+    deletedEditorRevision !== undefined
   const next: NativeChatAnnotationsSnapshot = {
     ...saved,
     notes: [...notes.values()].sort(
@@ -63,7 +115,10 @@ export function overlayPendingAnnotationState(
   }
   if (
     next.editor === undefined ||
-    consumedEditors.has(nativeChatAnnotationEditorRevision(next.editor))
+    consumedEditors.has(nativeChatAnnotationEditorRevision(next.editor)) ||
+    (!pendingEditor &&
+      deletedEditorRevision !== undefined &&
+      nativeChatAnnotationEditorRevision(next.editor) === deletedEditorRevision)
   ) {
     delete next.editor
   }
@@ -76,13 +131,20 @@ export function flushPendingAnnotationEdits(args: {
   pendingEditor: PendingEditorEdit | undefined
   consumedNotes: Map<string, NativeChatAnnotation>
   consumedEditors: Map<string, NativeChatAnnotationEditor>
-  writeNote: (note: NativeChatAnnotation) => void
-  writeEditor: (editor: NativeChatAnnotationEditor) => void
+  deletedNotes: Map<string, string>
+  deletedEditorRevision: string | undefined
+  writeNote: (note: NativeChatAnnotation, supersedes?: string) => void
+  writeEditor: (editor: NativeChatAnnotationEditor, supersedes?: string) => void
   consumeNote: (note: NativeChatAnnotation) => void
   consumeEditor: (editor: NativeChatAnnotationEditor) => void
-}): { pendingEditor: PendingEditorEdit | undefined; conflicted: boolean } {
-  const { saved, pending, consumedNotes, consumedEditors } = args
-  let { pendingEditor } = args
+}): {
+  pendingEditor: PendingEditorEdit | undefined
+  deletedEditorRevision: string | undefined
+  conflicted: boolean
+} {
+  const { saved, pending, consumedNotes, consumedEditors, deletedNotes } = args
+  let { pendingEditor, deletedEditorRevision } = args
+  const savedById = new Map(saved.notes.map((note) => [note.id, note]))
   const savedRevisions = new Map(
     saved.notes.map((note) => [note.id, nativeChatAnnotationRevision(note)])
   )
@@ -92,8 +154,24 @@ export function flushPendingAnnotationEdits(args: {
       conflicted = true
       continue
     }
-    args.writeNote(entry.note)
+    args.writeNote(entry.note, entry.baseRevision)
     pending.delete(id)
+  }
+  for (const [id, expectedRevision] of deletedNotes) {
+    const savedNote = savedById.get(id)
+    if (savedNote && nativeChatAnnotationRevision(savedNote) === expectedRevision) {
+      args.consumeNote(savedNote)
+    }
+    deletedNotes.delete(id)
+  }
+  if (deletedEditorRevision !== undefined) {
+    if (
+      saved.editor &&
+      nativeChatAnnotationEditorRevision(saved.editor) === deletedEditorRevision
+    ) {
+      args.consumeEditor(saved.editor)
+    }
+    deletedEditorRevision = undefined
   }
   for (const [revision, note] of consumedNotes) {
     args.consumeNote(note)
@@ -110,11 +188,11 @@ export function flushPendingAnnotationEdits(args: {
     if (savedEditorRev !== pendingEditor.baseRevision) {
       conflicted = true
     } else {
-      args.writeEditor(pendingEditor.editor)
+      args.writeEditor(pendingEditor.editor, pendingEditor.baseRevision)
       pendingEditor = undefined
     }
   }
-  return { pendingEditor, conflicted }
+  return { pendingEditor, deletedEditorRevision, conflicted }
 }
 
 export function stageConsumedAnnotations(
@@ -146,4 +224,43 @@ export function stageConsumedAnnotations(
       : pendingEditor
   consumedEditors.set(nativeChatAnnotationEditorRevision(editor), editor)
   return nextPendingEditor
+}
+
+export function stageExplicitAnnotationDeletions(
+  notes: readonly NativeChatAnnotation[],
+  editor: NativeChatAnnotationEditor | undefined,
+  pending: Map<string, PendingNoteEdit>,
+  pendingEditor: PendingEditorEdit | undefined,
+  deletedNotes: Map<string, string>,
+  deletedEditorRevision: string | undefined
+): { pendingEditor: PendingEditorEdit | undefined; deletedEditorRevision: string | undefined } {
+  for (const note of notes) {
+    const existing = pending.get(note.id)
+    if (
+      existing &&
+      nativeChatAnnotationRevision(existing.note) === nativeChatAnnotationRevision(note)
+    ) {
+      pending.delete(note.id)
+      if (existing.baseRevision !== undefined) {
+        deletedNotes.set(note.id, existing.baseRevision)
+      }
+    } else {
+      deletedNotes.set(note.id, nativeChatAnnotationRevision(note))
+    }
+  }
+  if (!editor) {
+    return { pendingEditor, deletedEditorRevision }
+  }
+  if (
+    pendingEditor &&
+    nativeChatAnnotationEditorRevision(pendingEditor.editor) ===
+      nativeChatAnnotationEditorRevision(editor)
+  ) {
+    const nextDeleted = pendingEditor.baseRevision ?? deletedEditorRevision
+    return { pendingEditor: undefined, deletedEditorRevision: nextDeleted }
+  }
+  return {
+    pendingEditor,
+    deletedEditorRevision: nativeChatAnnotationEditorRevision(editor)
+  }
 }

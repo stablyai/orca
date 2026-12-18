@@ -34,7 +34,11 @@ export type NativeChatSurfaceTranscript = Pick<NativeChatMessageListHandle, 'rev
   Partial<
     Pick<
       NativeChatMessageListHandle,
-      'messageCopyText' | 'messageReplyBot' | 'revealFindRow' | 'revealMessageRow'
+      | 'cancelNavigation'
+      | 'messageCopyText'
+      | 'messageReplyBot'
+      | 'revealFindRow'
+      | 'revealMessageRow'
     >
   >
 

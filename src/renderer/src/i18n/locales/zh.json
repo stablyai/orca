@@ -21893,7 +21893,9 @@
         "expand": "展开批注",
         "notSaved": "批注未能保存到本机。",
         "originalUnavailable": "对应原文目前未显示。",
-        "retry": "重试保存批注"
+        "restoreUnconfirmed": "恢复批注",
+        "retry": "重试保存批注",
+        "unconfirmedSend": "无法确认上次带批注的消息是否已发送。"
       },
       "install": {
         "checking": "正在检查 {{agent}} 是否已在此主机上就绪…",

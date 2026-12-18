@@ -1,144 +1,34 @@
 import { createNonSecureContextUuid as createBrowserUuid } from '../../../../../shared/identifiers/non-secure-context-uuid'
-import { readNativeChatAnnotationRecord } from './native-chat-annotation-quarantine'
 import { getNativeChatAnnotationsStore } from './native-chat-annotations-store'
 import { formatNativeChatQuote } from '../../../../../shared/native-chat/input/quotes/native-chat-quote-selection'
 import {
-  isNativeChatAnnotation,
-  isNativeChatAnnotationEditor,
-  isValidAnnotationKeyPart,
   nativeChatAnnotationEditorRevision,
   nativeChatAnnotationRevision,
-  nativeChatAnnotationStorageError
+  type nativeChatAnnotationStorage
 } from './native-chat-annotation-storage'
+import {
+  currentNativeChatAnnotationTabBoot,
+  isStaleUnissuedNativeChatAnnotationDelivery,
+  isUnconfirmedPriorNativeChatAnnotationDelivery,
+  nativeChatAnnotationDeliveryStorage,
+  STALE_CROSS_TAB_DELIVERY_MS,
+  type NativeChatAnnotationDelivery,
+  type NativeChatAnnotationDeliveryOwner
+} from './native-chat-annotation-delivery-records'
 import type {
   NativeChatAnnotation,
   NativeChatAnnotationEditor,
   NativeChatAnnotationsSnapshot
 } from './native-chat-annotations-store'
 
-export type NativeChatAnnotationUnissuedOwner = {
-  tabId: string
-  bootId: string
-}
-
-export type NativeChatAnnotationDelivery = {
-  messageId: string
-  notes: readonly NativeChatAnnotation[]
-  editor?: NativeChatAnnotationEditor
-  annotationText: string
-  payloadFingerprint?: string
-  unissued?: NativeChatAnnotationUnissuedOwner
-  returned?: true
-}
-
-const TAB_ID_KEY = 'orca:native-chat-annotations:tab-id'
-const currentBootId = createBrowserUuid()
-
-export function currentNativeChatAnnotationTabBoot():
-  | NativeChatAnnotationUnissuedOwner
-  | undefined {
-  try {
-    if (typeof sessionStorage === 'undefined') {
-      return undefined
-    }
-    let tabId = sessionStorage.getItem(TAB_ID_KEY)
-    if (!tabId) {
-      tabId = createBrowserUuid()
-      sessionStorage.setItem(TAB_ID_KEY, tabId)
-    }
-    return { tabId, bootId: currentBootId }
-  } catch {
-    return undefined
-  }
-}
-
-export function isStaleUnissuedNativeChatAnnotationDelivery(
-  delivery: NativeChatAnnotationDelivery
-): boolean {
-  if (!delivery.unissued) {
-    return false
-  }
-  const current = currentNativeChatAnnotationTabBoot()
-  return (
-    current !== undefined &&
-    delivery.unissued.tabId === current.tabId &&
-    delivery.unissued.bootId !== current.bootId
-  )
-}
-
-function isUnissuedOwner(value: unknown): value is NativeChatAnnotationUnissuedOwner {
-  return (
-    typeof value === 'object' &&
-    value !== null &&
-    'tabId' in value &&
-    typeof value.tabId === 'string' &&
-    value.tabId.length > 0 &&
-    'bootId' in value &&
-    typeof value.bootId === 'string' &&
-    value.bootId.length > 0
-  )
-}
-
-function isDelivery(value: unknown): value is NativeChatAnnotationDelivery {
-  return (
-    typeof value === 'object' &&
-    value !== null &&
-    'messageId' in value &&
-    isValidAnnotationKeyPart(value.messageId) &&
-    'notes' in value &&
-    Array.isArray(value.notes) &&
-    value.notes.every(isNativeChatAnnotation) &&
-    'annotationText' in value &&
-    typeof value.annotationText === 'string' &&
-    (!('payloadFingerprint' in value) ||
-      value.payloadFingerprint === undefined ||
-      typeof value.payloadFingerprint === 'string') &&
-    (!('unissued' in value) || value.unissued === undefined || isUnissuedOwner(value.unissued)) &&
-    (!('returned' in value) || value.returned === true) &&
-    (!('editor' in value) || isNativeChatAnnotationEditor(value.editor))
-  )
-}
-
-export function nativeChatAnnotationDeliveryStorage(
-  scopeKey: string,
-  onReadError?: (message: string) => void
-) {
-  const prefix = `orca:native-chat-annotations:v2:${encodeURIComponent(scopeKey)}:delivery:`
-  const quarantinePrefix = `orca:native-chat-annotations:v2:${encodeURIComponent(scopeKey)}:quarantine:`
-  const keyFor = (id: string): string => `${prefix}${encodeURIComponent(id)}`
-  return {
-    read: (): NativeChatAnnotationDelivery[] => {
-      const keys = Array.from({ length: localStorage.length }, (_, index) =>
-        localStorage.key(index)
-      )
-      const deliveries: NativeChatAnnotationDelivery[] = []
-      for (const key of keys) {
-        if (!key?.startsWith(prefix)) {
-          continue
-        }
-        const value = readNativeChatAnnotationRecord(
-          key,
-          quarantinePrefix,
-          (entry): entry is NativeChatAnnotationDelivery =>
-            isDelivery(entry) && key === keyFor(entry.messageId),
-          (error) => {
-            onReadError?.(
-              error
-                ? nativeChatAnnotationStorageError(error)
-                : 'Saved annotations could not be read.'
-            )
-          }
-        )
-        if (value) {
-          deliveries.push(value)
-        }
-      }
-      return deliveries
-    },
-    write: (delivery: NativeChatAnnotationDelivery): void =>
-      localStorage.setItem(keyFor(delivery.messageId), JSON.stringify(delivery)),
-    remove: (messageId: string): void => localStorage.removeItem(keyFor(messageId))
-  }
+export {
+  currentNativeChatAnnotationTabBoot,
+  isStaleUnissuedNativeChatAnnotationDelivery,
+  isUnconfirmedPriorNativeChatAnnotationDelivery,
+  nativeChatAnnotationDeliveryStorage,
+  STALE_CROSS_TAB_DELIVERY_MS,
+  type NativeChatAnnotationDelivery,
+  type NativeChatAnnotationDeliveryOwner
 }
 
 export function restoreNativeChatAnnotationMessage(
@@ -148,9 +38,10 @@ export function restoreNativeChatAnnotationMessage(
 ): string {
   const store = getNativeChatAnnotationsStore(scopeKey)
   try {
-    const delivery = nativeChatAnnotationDeliveryStorage(scopeKey, store.reportReadError)
-      .read()
-      .find((entry) => entry.messageId === messageId)
+    const { delivery } = nativeChatAnnotationDeliveryStorage(
+      scopeKey,
+      store.reportReadError
+    ).readOne(messageId)
     if (
       delivery?.annotationText &&
       text.trimEnd().endsWith(delivery.annotationText) &&
@@ -225,28 +116,62 @@ export function markNativeChatAnnotationDeliveryIssued(
   storage: ReturnType<typeof nativeChatAnnotationDeliveryStorage>,
   messageId: string,
   payloadFingerprint?: string
-): void {
-  const delivery = storage.read().find((entry) => entry.messageId === messageId)
+): { ok: true } | { ok: false; error: string } {
+  const { delivery, readError } = storage.readOne(messageId)
+  if (readError) {
+    return { ok: false, error: readError }
+  }
   if (!delivery) {
-    return
+    return { ok: true }
   }
   const { unissued: _unissued, ...rest } = delivery
+  const attempted = delivery.attempted ?? currentNativeChatAnnotationTabBoot()
   const next: NativeChatAnnotationDelivery = {
     ...rest,
+    ...(attempted ? { attempted } : {}),
     ...(payloadFingerprint !== undefined ? { payloadFingerprint } : {})
   }
-  if (delivery.unissued !== undefined || next.payloadFingerprint !== delivery.payloadFingerprint) {
+  if (
+    delivery.unissued !== undefined ||
+    delivery.attempted !== next.attempted ||
+    next.payloadFingerprint !== delivery.payloadFingerprint
+  ) {
     storage.write(next)
   }
+  return { ok: true }
+}
+
+export function markNativeChatAnnotationDeliveryAdmitted(
+  storage: ReturnType<typeof nativeChatAnnotationDeliveryStorage>,
+  messageId: string
+): { ok: true } | { ok: false; error: string } {
+  const { delivery, readError } = storage.readOne(messageId)
+  if (readError) {
+    return { ok: false, error: readError }
+  }
+  if (!delivery) {
+    return { ok: true }
+  }
+  if (delivery.unissued !== undefined || delivery.attempted !== undefined) {
+    const { unissued: _unissued, attempted: _attempted, ...admitted } = delivery
+    storage.write(admitted)
+  }
+  return { ok: true }
 }
 
 export function settleNativeChatAnnotationDeliveryRecord(
   storage: ReturnType<typeof nativeChatAnnotationDeliveryStorage>,
   messageId: string,
   outcome: 'accepted' | 'returned' | 'waiting',
-  consume: (notes: readonly NativeChatAnnotation[], editor?: NativeChatAnnotationEditor) => boolean
+  consume: (notes: readonly NativeChatAnnotation[], editor?: NativeChatAnnotationEditor) => boolean,
+  recoverReturnedEditor?: (
+    delivery: NativeChatAnnotationDelivery
+  ) => Pick<NativeChatAnnotationDelivery, 'notes' | 'editor'>
 ): boolean {
-  const delivery = storage.read().find((entry) => entry.messageId === messageId)
+  const { delivery, readError } = storage.readOne(messageId)
+  if (readError) {
+    throw new Error(readError)
+  }
   if (!delivery) {
     return true
   }
@@ -257,12 +182,83 @@ export function settleNativeChatAnnotationDeliveryRecord(
     removeSupersededNativeChatAnnotationDeliveries(storage, delivery)
   } else if (
     (delivery.returned === true) !== (outcome === 'returned') ||
-    (outcome === 'returned' && delivery.unissued !== undefined)
+    delivery.unissued !== undefined ||
+    delivery.attempted !== undefined
   ) {
-    const { returned: _returned, unissued: _unissued, ...waiting } = delivery
-    storage.write(outcome === 'returned' ? { ...waiting, returned: true } : waiting)
+    const { returned: _returned, unissued: _unissued, attempted: _attempted, ...base } = delivery
+    if (outcome === 'returned') {
+      const recovered =
+        !delivery.returned && delivery.editor ? recoverReturnedEditor?.(delivery) : null
+      const { editor: _origEditor, ...withoutEditor } = base
+      storage.write({
+        ...withoutEditor,
+        ...(recovered
+          ? { notes: recovered.notes, ...(recovered.editor ? { editor: recovered.editor } : {}) }
+          : delivery.editor
+            ? { editor: delivery.editor }
+            : {}),
+        returned: true
+      })
+    } else {
+      storage.write(base)
+    }
   }
   return true
+}
+
+export function recoverReturnedNativeChatAnnotationEditor(args: {
+  delivery: NativeChatAnnotationDelivery
+  storage: ReturnType<typeof nativeChatAnnotationStorage>
+  hasPendingEditor: boolean
+  clearDeletedEditor: () => void
+}): Pick<NativeChatAnnotationDelivery, 'notes' | 'editor'> {
+  const { delivery, storage, hasPendingEditor, clearDeletedEditor } = args
+  const returned = delivery.editor
+  if (!returned) {
+    return { notes: delivery.notes }
+  }
+  const saved = storage.read()
+  const returnedRev = nativeChatAnnotationEditorRevision(returned)
+  if (
+    !hasPendingEditor &&
+    saved.editor &&
+    nativeChatAnnotationEditorRevision(saved.editor) === returnedRev
+  ) {
+    return { notes: delivery.notes, editor: returned }
+  }
+  if (!hasPendingEditor && !saved.editor) {
+    storage.writeEditor(returned)
+    clearDeletedEditor()
+    return { notes: delivery.notes, editor: returned }
+  }
+  const comment = returned.comment.trim()
+  if (!comment) {
+    return { notes: delivery.notes }
+  }
+  const orig = returned.id ? delivery.notes.find((note) => note.id === returned.id) : undefined
+  const savedMatch = returned.id ? saved.notes.find((note) => note.id === returned.id) : undefined
+  if (
+    orig &&
+    savedMatch &&
+    nativeChatAnnotationRevision(savedMatch) === nativeChatAnnotationRevision(orig)
+  ) {
+    const updated: NativeChatAnnotation = {
+      ...savedMatch,
+      comment,
+      revision: createBrowserUuid()
+    }
+    storage.writeNote(updated, nativeChatAnnotationRevision(orig))
+    return { notes: delivery.notes.map((note) => (note.id === updated.id ? updated : note)) }
+  }
+  const recovered: NativeChatAnnotation = {
+    ...returned.anchor,
+    id: createBrowserUuid(),
+    revision: createBrowserUuid(),
+    comment,
+    createdAt: Math.max(Date.now(), ...saved.notes.map((entry) => entry.createdAt + 1))
+  }
+  storage.writeNote(recovered)
+  return { notes: [...delivery.notes, recovered] }
 }
 
 export function prepareNativeChatAnnotatedMessage(scopeKey: string | undefined, text: string) {
@@ -277,6 +273,7 @@ export function prepareNativeChatAnnotatedMessage(scopeKey: string | undefined, 
   const annotations = formatNativeChatAnnotations(entries)
   return {
     hasAnnotations: entries.length > 0,
+    annotationText: annotations,
     text: annotations ? [text.trim(), annotations].filter(Boolean).join('\n\n') : text,
     notes,
     editor,
@@ -294,6 +291,7 @@ export function prepareNativeChatAnnotatedMessage(scopeKey: string | undefined, 
     },
     markIssued: (messageId: string, payloadFingerprint?: string) =>
       store.markDeliveryIssued(messageId, payloadFingerprint),
+    markAdmitted: (messageId: string) => store.markDeliveryAdmitted(messageId),
     release: (messageId: string) => store.settleDelivery(messageId, 'returned'),
     persistenceError: () => store.getSnapshot().persistenceError
   }

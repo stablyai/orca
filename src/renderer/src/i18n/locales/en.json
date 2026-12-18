@@ -23103,7 +23103,9 @@
         "expand": "Expand annotations",
         "notSaved": "Annotations could not be saved on this device.",
         "originalUnavailable": "Original text is not currently displayed.",
-        "retry": "Retry saving annotations"
+        "restoreUnconfirmed": "Restore annotations",
+        "retry": "Retry saving annotations",
+        "unconfirmedSend": "Previous annotated send could not be confirmed."
       },
       "install": {
         "checking": "Checking whether {{agent}} is ready on this host…",

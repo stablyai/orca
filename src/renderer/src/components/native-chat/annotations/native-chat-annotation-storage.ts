@@ -1,137 +1,53 @@
 import { readNativeChatAnnotationRecord } from './native-chat-annotation-quarantine'
 import {
+  parseStoredAnnotationRecord,
   reclaimConsumedAnnotationMarkers,
   reclaimConsumedSlot
 } from './native-chat-annotation-reclaim'
+import {
+  isLegacyAnnotationSnapshot,
+  isNativeChatAnnotation,
+  isNativeChatAnnotationAnchor,
+  isNativeChatAnnotationEditor,
+  isValidAnnotationKeyPart,
+  nativeChatAnnotationEditorRevision,
+  nativeChatAnnotationRevision,
+  nativeChatAnnotationStorageError,
+  readAnnotationRevisionCandidate,
+  selectLatestAnnotationRevision,
+  writeRevisionRecord,
+  type RevisionCandidate
+} from './native-chat-annotation-records'
 import type {
   NativeChatAnnotation,
-  NativeChatAnnotationAnchor,
   NativeChatAnnotationEditor,
   NativeChatAnnotationsSnapshot
 } from './native-chat-annotations-store'
 
-export function nativeChatAnnotationStorageError(error: unknown): string {
-  return error instanceof Error ? error.message : 'Annotations could not be saved.'
-}
-
-export function isValidAnnotationKeyPart(value: unknown): value is string {
-  if (typeof value !== 'string' || value.length === 0) {
-    return false
-  }
-  try {
-    encodeURIComponent(value)
-    return true
-  } catch {
-    return false
-  }
-}
-
-function hasValidRevision(value: object): boolean {
-  return !('revision' in value) || isValidAnnotationKeyPart(value.revision)
-}
-
-export function nativeChatAnnotationRevision(note: NativeChatAnnotation): string {
-  return (
-    note.revision ??
-    JSON.stringify([
-      note.id,
-      note.createdAt,
-      note.messageId,
-      note.startOffset,
-      note.quote,
-      note.comment,
-      ...(note.endOffset !== undefined ? [note.endOffset] : [])
-    ])
-  )
-}
-
-export function nativeChatAnnotationEditorRevision(editor: NativeChatAnnotationEditor): string {
-  return (
-    editor.revision ??
-    JSON.stringify([
-      editor.id,
-      editor.anchor.messageId,
-      editor.anchor.startOffset,
-      editor.anchor.quote,
-      editor.comment,
-      ...(editor.anchor.endOffset !== undefined ? [editor.anchor.endOffset] : [])
-    ])
-  )
-}
-
-export function isNativeChatAnnotationAnchor(value: unknown): value is NativeChatAnnotationAnchor {
-  return (
-    typeof value === 'object' &&
-    value !== null &&
-    'quote' in value &&
-    typeof value.quote === 'string' &&
-    value.quote.trim().length > 0 &&
-    'messageId' in value &&
-    typeof value.messageId === 'string' &&
-    value.messageId.length > 0 &&
-    'startOffset' in value &&
-    typeof value.startOffset === 'number' &&
-    Number.isSafeInteger(value.startOffset) &&
-    value.startOffset >= 0 &&
-    (!('endOffset' in value) ||
-      value.endOffset === undefined ||
-      (typeof value.endOffset === 'number' &&
-        Number.isSafeInteger(value.endOffset) &&
-        value.endOffset > value.startOffset))
-  )
-}
-
-export function isNativeChatAnnotation(value: unknown): value is NativeChatAnnotation {
-  return (
-    isNativeChatAnnotationAnchor(value) &&
-    'id' in value &&
-    isValidAnnotationKeyPart(value.id) &&
-    'comment' in value &&
-    typeof value.comment === 'string' &&
-    value.comment.trim().length > 0 &&
-    'createdAt' in value &&
-    typeof value.createdAt === 'number' &&
-    Number.isFinite(value.createdAt) &&
-    hasValidRevision(value)
-  )
-}
-
-export function isNativeChatAnnotationEditor(value: unknown): value is NativeChatAnnotationEditor {
-  return (
-    typeof value === 'object' &&
-    value !== null &&
-    'anchor' in value &&
-    isNativeChatAnnotationAnchor(value.anchor) &&
-    'comment' in value &&
-    typeof value.comment === 'string' &&
-    hasValidRevision(value) &&
-    (!('id' in value) || value.id === undefined || isValidAnnotationKeyPart(value.id))
-  )
-}
-
-function isLegacySnapshot(value: unknown): value is NativeChatAnnotationsSnapshot & { version: 1 } {
-  return (
-    typeof value === 'object' &&
-    value !== null &&
-    'version' in value &&
-    value.version === 1 &&
-    'notes' in value &&
-    Array.isArray(value.notes) &&
-    value.notes.every(isNativeChatAnnotation) &&
-    new Set(value.notes.map((note) => note.id)).size === value.notes.length &&
-    (!('editor' in value) ||
-      value.editor === undefined ||
-      isNativeChatAnnotationEditor(value.editor))
-  )
+export {
+  isNativeChatAnnotation,
+  isNativeChatAnnotationAnchor,
+  isNativeChatAnnotationEditor,
+  isValidAnnotationKeyPart,
+  nativeChatAnnotationEditorRevision,
+  nativeChatAnnotationRevision,
+  nativeChatAnnotationStorageError
 }
 
 export function nativeChatAnnotationStorage(scopeKey: string) {
   const legacyKey = `orca:native-chat-annotations:v1:${scopeKey}`
   const prefix = `orca:native-chat-annotations:v2:${encodeURIComponent(scopeKey)}:`
-  const noteKey = (id: string): string => `${prefix}note:${encodeURIComponent(id)}`
-  const editorKey = `${prefix}editor`
+  const sharedNoteKey = (id: string): string => `${prefix}note:${encodeURIComponent(id)}`
+  const noteRevisionKey = (id: string, revision: string): string =>
+    `${prefix}note:${encodeURIComponent(id)}:${encodeURIComponent(revision)}`
+  const sharedEditorKey = `${prefix}editor`
+  const editorRevisionKey = (revision: string): string =>
+    `${prefix}editor:${encodeURIComponent(revision)}`
   const legacyNoteKey = (id: string): string => `${prefix}legacy-note:${encodeURIComponent(id)}`
   const legacyEditorKey = `${prefix}legacy-editor`
+  const retiredNoteKey = (id: string): string =>
+    `${prefix}legacy-retired-note:${encodeURIComponent(id)}`
+  const retiredEditorKey = `${prefix}legacy-retired-editor`
   const consumedNoteKey = (note: NativeChatAnnotation): string =>
     `${prefix}consumed-note:${encodeURIComponent(note.id)}:${encodeURIComponent(nativeChatAnnotationRevision(note))}`
   const consumedEditorKey = (editor: NativeChatAnnotationEditor): string =>
@@ -146,8 +62,10 @@ export function nativeChatAnnotationStorage(scopeKey: string) {
   const reclaimNote = (id: string, revision: string, markerKey: string): void =>
     reclaimConsumedSlot({
       legacyKey,
-      liveKey: noteKey(id),
+      revisionKey: noteRevisionKey(id, revision),
+      sharedKey: sharedNoteKey(id),
       seedKey: legacyNoteKey(id),
+      retiredSeedKey: retiredNoteKey(id),
       markerKey,
       revision,
       validate: isNativeChatAnnotation,
@@ -157,18 +75,18 @@ export function nativeChatAnnotationStorage(scopeKey: string) {
   const reclaimEditor = (revision: string, markerKey: string): void =>
     reclaimConsumedSlot({
       legacyKey,
-      liveKey: editorKey,
+      revisionKey: editorRevisionKey(revision),
+      sharedKey: sharedEditorKey,
       seedKey: legacyEditorKey,
+      retiredSeedKey: retiredEditorKey,
       markerKey,
       revision,
       validate: isNativeChatAnnotationEditor,
       matches: () => true,
       revisionOf: nativeChatAnnotationEditorRevision
     })
-  const reclaimMarkers = (keys: readonly (string | null)[]): void =>
-    reclaimConsumedAnnotationMarkers(keys, legacyKey, prefix, reclaimNote, reclaimEditor)
   const migrate = (): NativeChatAnnotationsSnapshot => {
-    const value = readRecord(legacyKey, isLegacySnapshot)
+    const value = readRecord(legacyKey, isLegacyAnnotationSnapshot)
     if (!value) {
       return { notes: [] }
     }
@@ -179,20 +97,18 @@ export function nativeChatAnnotationStorage(scopeKey: string) {
         : {})
     }
     try {
-      // Migration writes only seed records, never the slots edited by live windows.
       for (const note of legacy.notes) {
-        localStorage.setItem(legacyNoteKey(note.id), JSON.stringify(note))
+        if (localStorage.getItem(retiredNoteKey(note.id)) === null) {
+          localStorage.setItem(legacyNoteKey(note.id), JSON.stringify(note))
+        }
       }
-      if (legacy.editor) {
+      if (legacy.editor && localStorage.getItem(retiredEditorKey) === null) {
         localStorage.setItem(legacyEditorKey, JSON.stringify(legacy.editor))
       }
       localStorage.removeItem(legacyKey)
       return legacy
     } catch (error) {
-      return {
-        ...legacy,
-        persistenceError: nativeChatAnnotationStorageError(error)
-      }
+      return { ...legacy, persistenceError: nativeChatAnnotationStorageError(error) }
     }
   }
   return {
@@ -206,56 +122,132 @@ export function nativeChatAnnotationStorage(scopeKey: string) {
       const keys = Array.from({ length: localStorage.length }, (_, index) =>
         localStorage.key(index)
       )
-      const inherited = new Map(legacy.notes.map((note) => [note.id, note]))
-      const current = new Map<string, NativeChatAnnotation>()
-      for (const key of keys) {
-        if (
-          !key ||
-          (!key.startsWith(`${prefix}note:`) && !key.startsWith(`${prefix}legacy-note:`))
-        ) {
-          continue
-        }
-        const note = readRecord(
-          key,
-          (value): value is NativeChatAnnotation =>
-            isNativeChatAnnotation(value) &&
-            (key === noteKey(value.id) || key === legacyNoteKey(value.id))
-        )
-        if (!note) {
-          continue
-        }
-        if (key === noteKey(note.id)) {
-          current.set(note.id, note)
-        } else {
+      const legacyGone = localStorage.getItem(legacyKey) === null
+      const inherited = new Map<string, NativeChatAnnotation>()
+      for (const note of legacy.notes) {
+        if (localStorage.getItem(retiredNoteKey(note.id)) === null) {
           inherited.set(note.id, note)
         }
       }
-      // A consumed current record still takes precedence over its old migration seed.
-      for (const [id, note] of current) {
-        inherited.set(id, note)
+      const noteCandidates = new Map<string, RevisionCandidate<NativeChatAnnotation>[]>()
+      const editorCandidates: RevisionCandidate<NativeChatAnnotationEditor>[] = []
+      for (const key of keys) {
+        if (!key) {
+          continue
+        }
+        if (key.startsWith(`${prefix}legacy-note:`)) {
+          const note = readRecord(
+            key,
+            (value): value is NativeChatAnnotation =>
+              isNativeChatAnnotation(value) && key === legacyNoteKey(value.id)
+          )
+          if (!note) {
+            continue
+          }
+          if (localStorage.getItem(retiredNoteKey(note.id)) !== null) {
+            if (legacyGone) {
+              localStorage.removeItem(key)
+            }
+          } else {
+            inherited.set(note.id, note)
+          }
+        } else if (key.startsWith(`${prefix}note:`)) {
+          const revisionScoped = key.slice(`${prefix}note:`.length).includes(':')
+          const candidate = readAnnotationRevisionCandidate({
+            key,
+            revisionScoped,
+            validate: isNativeChatAnnotation,
+            matchesKey: (note) =>
+              key ===
+              (revisionScoped
+                ? noteRevisionKey(note.id, nativeChatAnnotationRevision(note))
+                : sharedNoteKey(note.id)),
+            revisionOf: nativeChatAnnotationRevision,
+            readRecord
+          })
+          if (candidate) {
+            const list = noteCandidates.get(candidate.record.id) ?? []
+            list.push(candidate)
+            noteCandidates.set(candidate.record.id, list)
+          }
+        } else if (key === sharedEditorKey || key.startsWith(`${prefix}editor:`)) {
+          const revisionScoped = key !== sharedEditorKey
+          const candidate = readAnnotationRevisionCandidate({
+            key,
+            revisionScoped,
+            validate: isNativeChatAnnotationEditor,
+            matchesKey: (editor) =>
+              !revisionScoped ||
+              key === editorRevisionKey(nativeChatAnnotationEditorRevision(editor)),
+            revisionOf: nativeChatAnnotationEditorRevision,
+            readRecord
+          })
+          if (candidate) {
+            editorCandidates.push(candidate)
+          }
+        }
       }
-      const notes = [...inherited.values()].filter(
-        (note) => localStorage.getItem(consumedNoteKey(note)) === null
-      )
+      const notes: NativeChatAnnotation[] = []
+      for (const [id, candidates] of noteCandidates) {
+        inherited.delete(id)
+        const winner = selectLatestAnnotationRevision(
+          candidates,
+          (note) => localStorage.getItem(consumedNoteKey(note)) !== null
+        )
+        if (winner) {
+          notes.push(winner)
+        }
+      }
+      for (const note of inherited.values()) {
+        if (localStorage.getItem(consumedNoteKey(note)) === null) {
+          notes.push(note)
+        }
+      }
       notes.sort((a, b) => a.createdAt - b.createdAt || a.id.localeCompare(b.id))
-      const editor =
-        readRecord(editorKey, isNativeChatAnnotationEditor) ??
-        readRecord(legacyEditorKey, isNativeChatAnnotationEditor) ??
-        legacy.editor
-      const editorConsumed =
-        editor !== undefined && localStorage.getItem(consumedEditorKey(editor)) !== null
-      reclaimMarkers(keys)
+      let editor: NativeChatAnnotationEditor | undefined
+      if (editorCandidates.length > 0) {
+        editor = selectLatestAnnotationRevision(
+          editorCandidates,
+          (entry) => localStorage.getItem(consumedEditorKey(entry)) !== null
+        )
+      } else if (localStorage.getItem(retiredEditorKey) !== null) {
+        if (legacyGone) {
+          localStorage.removeItem(legacyEditorKey)
+        }
+      } else {
+        const legacyEditor =
+          readRecord(legacyEditorKey, isNativeChatAnnotationEditor) ?? legacy.editor
+        if (
+          legacyEditor !== undefined &&
+          localStorage.getItem(consumedEditorKey(legacyEditor)) === null
+        ) {
+          editor = legacyEditor
+        }
+      }
+      reclaimConsumedAnnotationMarkers(keys, legacyKey, prefix, reclaimNote, reclaimEditor)
       return {
         notes,
         ...(legacy.persistenceError || readError
           ? { persistenceError: legacy.persistenceError ?? readError }
           : {}),
-        ...(editor === undefined || editorConsumed ? {} : { editor })
+        ...(editor !== undefined ? { editor } : {})
       }
     },
-    writeNote: (note: NativeChatAnnotation): void =>
-      localStorage.setItem(noteKey(note.id), JSON.stringify(note)),
-    // A revision marker never removes a different window's newer value.
+    writeNote: (note: NativeChatAnnotation, supersedes?: string): void =>
+      writeRevisionRecord({
+        record: note,
+        revision: nativeChatAnnotationRevision(note),
+        revisionKey: (rev) => noteRevisionKey(note.id, rev),
+        sharedKey: sharedNoteKey(note.id),
+        legacyKey,
+        seedKey: legacyNoteKey(note.id),
+        retiredSeedKey: retiredNoteKey(note.id),
+        supersedes,
+        validate: isNativeChatAnnotation,
+        matches: (entry) => entry.id === note.id,
+        revisionOf: nativeChatAnnotationRevision,
+        parseStored: parseStoredAnnotationRecord
+      }),
     consumeNote: (note: NativeChatAnnotation): void => {
       const markerKey = consumedNoteKey(note)
       localStorage.setItem(markerKey, '1')
@@ -266,7 +258,20 @@ export function nativeChatAnnotationStorage(scopeKey: string) {
       localStorage.setItem(markerKey, '1')
       reclaimEditor(nativeChatAnnotationEditorRevision(editor), markerKey)
     },
-    writeEditor: (editor: NativeChatAnnotationEditor): void =>
-      localStorage.setItem(editorKey, JSON.stringify(editor))
+    writeEditor: (editor: NativeChatAnnotationEditor, supersedes?: string): void =>
+      writeRevisionRecord({
+        record: editor,
+        revision: nativeChatAnnotationEditorRevision(editor),
+        revisionKey: editorRevisionKey,
+        sharedKey: sharedEditorKey,
+        legacyKey,
+        seedKey: legacyEditorKey,
+        retiredSeedKey: retiredEditorKey,
+        supersedes,
+        validate: isNativeChatAnnotationEditor,
+        matches: () => true,
+        revisionOf: nativeChatAnnotationEditorRevision,
+        parseStored: parseStoredAnnotationRecord
+      })
   }
 }

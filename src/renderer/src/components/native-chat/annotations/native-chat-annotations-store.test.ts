@@ -66,8 +66,11 @@ describe('native chat annotation storage', () => {
     storage.mockRestore()
     expect(store.retryPersistence()).toBe(true)
     expect(store.getSnapshot().persistenceError).toBeUndefined()
+    const savedNote = store.getSnapshot().notes.find((entry) => entry.id === note.id)
     expect(
-      localStorage.getItem(`orca:native-chat-annotations:v2:write-failure:note:${note.id}`)
+      localStorage.getItem(
+        `orca:native-chat-annotations:v2:write-failure:note:${note.id}:${savedNote?.revision}`
+      )
     ).toContain('edited while full')
   })
 
@@ -358,6 +361,81 @@ describe('native chat annotation storage', () => {
     const remainingKeys = Array.from({ length: localStorage.length }, (_, index) =>
       localStorage.key(index)
     ).filter((key) => key?.startsWith(prefix))
-    expect(remainingKeys).toEqual([])
+    // Only one-time v1 migration retirement fences remain; all v2 payloads, seeds and markers are reclaimed.
+    expect(remainingKeys.sort()).toEqual([
+      `${prefix}legacy-retired-editor`,
+      `${prefix}legacy-retired-note:seed`
+    ])
+    const pureV2Scope = 'reclaim-v2-only'
+    const pureV2Prefix = `orca:native-chat-annotations:v2:${pureV2Scope}:`
+    const pureStore = getNativeChatAnnotationsStore(pureV2Scope)
+    const transient = pureStore.add(anchor, 'pure v2 note')
+    if (!transient) {
+      throw new Error('Missing transient note')
+    }
+    expect(pureStore.remove(transient.id)).toBe(true)
+    const pureRemaining = Array.from({ length: localStorage.length }, (_, index) =>
+      localStorage.key(index)
+    ).filter((key) => key?.startsWith(pureV2Prefix))
+    expect(pureRemaining).toEqual([])
+  })
+
+  it('deletes the saved base revision on remove, editor close, and clear after a failed edit recovers', async () => {
+    const scope = 'explicit-delete-after-failed-edit'
+    const store = getNativeChatAnnotationsStore(scope)
+    const first = store.add(anchor, 'Saved note A')
+    const second = store.add(anchor, 'Saved note B')
+    if (!first || !second) {
+      throw new Error('Missing notes')
+    }
+    expect(store.setEditor({ anchor, comment: 'Saved editor A' })).toBe(true)
+
+    const blocked = vi.spyOn(localStorage, 'setItem').mockImplementation(() => {
+      throw new Error('Temporary full')
+    })
+    expect(store.update(first.id, 'Unsaved edit A2')).toBe(true)
+    expect(store.update(second.id, 'Unsaved edit B2')).toBe(true)
+    expect(store.setEditor({ anchor, comment: 'Unsaved editor B' })).toBe(true)
+    blocked.mockRestore()
+
+    expect(store.remove(first.id)).toBe(true)
+    expect(store.setEditor(undefined)).toBe(true)
+    expect(store.getSnapshot().notes.map((n) => n.id)).toEqual([second.id])
+    expect(store.getSnapshot().editor).toBeUndefined()
+
+    expect(store.clear()).toBe(true)
+    expect(store.getSnapshot()).toEqual({ notes: [] })
+
+    vi.resetModules()
+    const reloaded = (
+      await import('./native-chat-annotations-store')
+    ).getNativeChatAnnotationsStore(scope)
+    expect(reloaded.getSnapshot()).toEqual({ notes: [] })
+  })
+
+  it('preserves another window newer revision when deleting a stale failed edit', async () => {
+    const scope = 'explicit-delete-stale-base'
+    vi.resetModules()
+    const a = (await import('./native-chat-annotations-store')).getNativeChatAnnotationsStore(scope)
+    vi.resetModules()
+    const b = (await import('./native-chat-annotations-store')).getNativeChatAnnotationsStore(scope)
+    const note = a.add(anchor, 'Saved A')
+    if (!note) {
+      throw new Error('Missing note')
+    }
+    const blocked = vi.spyOn(localStorage, 'setItem').mockImplementation(() => {
+      throw new Error('Temporary full')
+    })
+    expect(a.update(note.id, 'Unsaved B')).toBe(true)
+    blocked.mockRestore()
+
+    expect(b.update(note.id, 'Newer saved C from B')).toBe(true)
+    expect(a.remove(note.id)).toBe(true)
+
+    vi.resetModules()
+    const reloaded = (
+      await import('./native-chat-annotations-store')
+    ).getNativeChatAnnotationsStore(scope)
+    expect(reloaded.getSnapshot().notes.map((n) => n.comment)).toEqual(['Newer saved C from B'])
   })
 })

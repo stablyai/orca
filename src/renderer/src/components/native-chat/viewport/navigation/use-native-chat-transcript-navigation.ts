@@ -1,6 +1,7 @@
 // One navigation at a time — a rail pick or a diff reveal — pinned until it lands; rail picks and a subagent view's history page through one cancellable history loop.
 
 import { useCallback, useEffect } from 'react'
+import { useNativeChatDeferredLiveReveal } from './use-native-chat-deferred-live-reveal'
 import { latestAgentSessionContextClearSequence } from '../../../../../../shared/agent-session/conversation-context/agent-session-context-clear'
 import type { AgentJournalRenderItem } from '../../../../../../shared/agent-session/journal/agent-session-journal-types'
 import type { StructuredAgentSubagentRoster } from '../../../../../../shared/agent-session/view/structured-agent-session-subagent-roster'
@@ -177,10 +178,15 @@ export function useNativeChatNavigation({
     loadEarlier
   })
   const { start: startHistoryJump, abort: abortHistoryJump } = historyJump
-  const beginNavigation = useCallback(() => {
-    abortHistoryJump()
-    cancelRailJump()
-  }, [abortHistoryJump, cancelRailJump])
+  const { beginNavigation, revealItem } = useNativeChatDeferredLiveReveal({
+    ownerKey: request.ownerKey,
+    isVisible,
+    returnToLive,
+    startHistoryJump,
+    abortHistoryJump,
+    cancelRailJump,
+    readerLeavesEnd
+  })
   // Abort paging navigation before any new jump so late history cannot pull the reader back.
   const selectRailItem = useCallback(
     (item: Pick<NativeChatRailItem, 'id' | 'slotIndex'>) => {
@@ -262,22 +268,6 @@ export function useNativeChatNavigation({
     releaseHistory,
     scrollToBottom
   })
-  // A Find hit's loaded row; older history pages from the live tail, never from an older window.
-  const revealItem = useCallback(
-    (id: string, onFailed?: () => void, maxPages = 0) => {
-      beginNavigation()
-      readerLeavesEnd()
-      if (maxPages > 0) {
-        returnToLive?.()
-      }
-      startHistoryJump({ kind: 'item', id, budget: { pages: maxPages } }, (result) => {
-        if (result !== 'landed') {
-          onFailed?.()
-        }
-      })
-    },
-    [beginNavigation, readerLeavesEnd, returnToLive, startHistoryJump]
-  )
   const jumpToLatest = useCallback(() => {
     returnToLive?.()
     beginNavigation()

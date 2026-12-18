@@ -136,6 +136,51 @@ describe('useNativeChatAnnotationLocate', () => {
     expect(revealItem).toHaveBeenLastCalledWith('msg-2', onFailed, expect.any(Number))
     expect(revealItem.mock.calls[1]?.[2]).toBeGreaterThan(0)
   })
+
+  it('cancels a pending history jump when locating an already-visible annotation', () => {
+    const beginNavigation = vi.fn()
+    const revealItem = vi.fn()
+    const handleRef: { current: NativeChatMessageListHandle | null } = { current: null }
+    renderHook(() =>
+      useNativeChatMessageListHandle(handleRef, {
+        readerAtEnd: () => true,
+        navigation: { beginNavigation, revealItem },
+        scrollToBottom: () => {},
+        onSent: () => {},
+        revealFindMatch: () => {},
+        slots: []
+      })
+    )
+    handleRef.current?.cancelNavigation?.()
+    expect(beginNavigation).toHaveBeenCalledOnce()
+
+    const root = document.createElement('div')
+    document.body.append(root)
+    createReplyDom(root, 'visible-reply', 'Visible passage text')
+    const cancelNavigation = vi.fn()
+    const revealFindMatch = vi.fn()
+    const revealMessageRow = vi.fn()
+    const { result } = renderHook(() =>
+      useNativeChatAnnotationLocate({ current: root }, 'locate-cancel-pending', true, {
+        current: { cancelNavigation, revealFindMatch, revealMessageRow }
+      })
+    )
+    // Start paging for an off-screen annotation A, then locate already-visible annotation B.
+    act(() => {
+      result.current.locate({ messageId: 'older-reply', quote: 'Old quote', startOffset: 0 })
+    })
+    expect(revealMessageRow).toHaveBeenCalledWith('older-reply', expect.any(Function))
+    act(() => {
+      result.current.locate({
+        messageId: 'visible-reply',
+        quote: 'Visible passage',
+        startOffset: 0
+      })
+    })
+    expect(cancelNavigation).toHaveBeenCalledOnce()
+    expect(revealFindMatch).toHaveBeenCalledOnce()
+    expect(revealFindMatch.mock.calls[0]?.[0].toString()).toBe('Visible passage')
+  })
 })
 
 describe('useNativeChatAnnotationReview', () => {
