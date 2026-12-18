@@ -7,6 +7,7 @@ import {
   collectChatTurnUsage,
   unavailableAgentUsage
 } from '../usage/agent-window/agent-window-usage'
+import { chatProviderSessionIds } from '../usage/agent-window/agent-window-usage-core'
 import { CHAT_RESPONSE_LEDGER_STARTED_AT } from '../usage/agent-window/chat-response-usage-ledger'
 import { writeBotTurnUsage } from '../runtime/orchestration/db/bot-turn-usage/bot-turn-usage-store'
 import { orchestrationReader } from '../runtime/orchestration/db/reader-worker/orchestration-reader-client'
@@ -132,9 +133,12 @@ export async function recordBotTurnUsage(
     return
   }
   const endedAt = Date.now()
+  // Read now: a queued turn must keep the provider it ran on after the chat switches.
+  const provider = agentUsageProvider(record.provider)
+  const providerSessionIds = chatProviderSessionIds(sessionId, provider)
   unfinishedTurns += 1
   const recording = (chatRecordings.get(sessionId) ?? Promise.resolve()).then(() =>
-    recordTurn(runtime, sessionId, turnId, bot, record, endedAt)
+    recordTurn(runtime, sessionId, turnId, bot, record, endedAt, provider, providerSessionIds)
   )
   const settled = recording.then(
     () => undefined,
@@ -157,7 +161,9 @@ async function recordTurn(
   turnId: string,
   bot: NonNullable<ReturnType<typeof botOfSession>>,
   record: ChatRecord,
-  endedAt: number
+  endedAt: number,
+  provider: ReturnType<typeof agentUsageProvider>,
+  providerSessionIds: readonly string[]
 ): Promise<void> {
   const session = record.providerHandleChain.at(-1)
   // Read before this turn's end replaces it, then set before awaiting, so the next turn starts here.
@@ -172,11 +178,18 @@ async function recordTurn(
     start === null
       ? unavailableAgentUsage(
           Date.now(),
-          agentUsageProvider(record.provider),
+          provider,
           'scan_failed',
           "Orca could not read where this chat's previous turn ended."
         )
-      : await collectChatTurnUsage(sessionId, start, endedAt)
+      : provider
+        ? await collectChatTurnUsage(record, provider, providerSessionIds, start, endedAt)
+        : unavailableAgentUsage(
+            Date.now(),
+            null,
+            'provider_unsupported',
+            'This agent does not report usage to Orca yet.'
+          )
   // The provider session this turn ran on was known before the turn, so its prompt may be cached;
   // a session the provider made fresh in this turn (a new chat, or a replacement) is a first turn. A
   // link keeps its id when its resume point moves, which also moves observedAt.

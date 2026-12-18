@@ -250,6 +250,10 @@ export async function findAntigravityTranscriptSource(
   for (const logs of logDirs) {
     const result = await probeLogsDir(logs, providerSessionId, false, false, signal, ioErrors)
     if (result?.kind === 'found') {
+      // A full transcript that could not be read may hold steps this compact one lacks.
+      if (ioErrors?.first !== undefined) {
+        throw ioErrors.first
+      }
       return result
     }
     if (result?.kind === 'too-large' && !oversizedCompact) {

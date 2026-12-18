@@ -198,23 +198,15 @@ async function antigravityWindowUsage(input: AgentWindowUsageInput): Promise<Aut
   return antigravityTranscriptWindowUsage(chat, ids, startedAt, to)
 }
 
-/** One chat turn's tokens: each provider's per-response meter, kept live or in agy's transcript. */
+/** One chat turn's tokens: each provider's per-response meter, kept live or in agy's transcript.
+ *  The provider and its session ids are the ones the turn ran on, read when it ended. */
 export async function collectChatTurnUsage(
-  chatSessionId: string,
+  record: AgentSessionConversationView,
+  provider: NonNullable<AutomationRunUsage['provider']>,
+  ids: readonly string[],
   from: number,
   to: number
 ): Promise<AutomationRunUsage> {
-  const record = readAgentSessionRecordStore()?.getRecord(chatSessionId)
-  const provider = agentUsageProvider(record?.provider)
-  if (!record || !provider) {
-    return unavailableAgentUsage(
-      Date.now(),
-      null,
-      'provider_unsupported',
-      'This agent does not report usage to Orca yet.'
-    )
-  }
-  const ids = chatProviderSessionIds(chatSessionId, provider)
   // A chat's turns are back to back: a step belongs to the turn whose window holds its stamp.
   return provider === 'antigravity'
     ? antigravityTranscriptWindowUsage(record, ids, from, to, 'turn')
