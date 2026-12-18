@@ -1,5 +1,6 @@
 // A shared visual must stand alone: its local images go in as data: URLs, read and checked on its host.
 
+import { canonicalArtifactFilePath } from '@/lib/files/artifacts/file-artifact-source-key'
 import { translate } from '@/i18n/i18n'
 import { chatScratchFileAddress } from '@/runtime/files/addressing/runtime-chat-scratch-file-address'
 import type { RuntimeClientTarget } from '../../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
@@ -23,16 +24,23 @@ import {
 // Room in the shared copy for placeholders standing in for images that don't fit.
 const PLACEHOLDER_ROOM_BYTES = 512 * 1024
 
-/**
- * The request with a chat visual's images filled in, for an HTML file in a chat's scratch folder;
- * anything else unchanged. Images left out show as placeholders, and the notice says so before
- * anything is published.
- */
+// Chat visuals use host-scoped image grants. Local HTML files have a separate public-file review.
 export async function withSharedVisualImages(
   request: ArtifactWriteRequest,
   file: { target: RuntimeClientTarget; path: string; sessionId?: string }
 ): Promise<ArtifactWriteRequest | PreparedArtifactRequest> {
   const address = chatScratchFileAddress(file.path)
+  if (
+    request.contentType === 'text/html' &&
+    !address &&
+    file.target.kind === 'local' &&
+    !file.sessionId &&
+    !/^[\\/]{2}/.test(file.path) &&
+    request.sourceKey === canonicalArtifactFilePath(file.path)
+  ) {
+    const { prepareLocalHtmlArtifact } = await import('@/components/artifacts/local-html-artifact')
+    return prepareLocalHtmlArtifact(request, request.sourceKey)
+  }
   // Visuals sit directly in the folder; their relative names resolve there.
   if (request.contentType !== 'text/html' || !address || /[\\/]/.test(address.relativePath)) {
     return request

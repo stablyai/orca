@@ -546,6 +546,7 @@ orca artifacts delete <id> --json
 
 - Accepted files: `.html`, `.htm`, `.md`, `.markdown`.
 - Shared artifact content is limited to **10 MiB** per file.
+- If a share loses its response, retry with the same content to recover the link. If the file changed, `--recover-pending <confirmation>` resends the saved version and updates that same link with the revised file in one command. The saved version may be public until the update succeeds. Check `orca artifacts list` and revoke the earlier link if needed. Use `--discard-pending <confirmation>` with the code from the error only to abandon recovery and share the revised file. Discarding recovery leaves any earlier public link active.
 - `share` stores the edit token in the active Orca profile and does not print it. `update` / `unshare` resolve by the same local path and profile that originally shared the file.
 - `list` is paged (`nextCursor` → `--cursor`). `delete` takes the artifact id from `list` and does not need the original file.
 - Relative HTML assets are not uploaded — share self-contained HTML or absolute asset URLs.

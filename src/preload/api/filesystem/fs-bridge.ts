@@ -1,3 +1,4 @@
+import type { ArtifactAssetRead } from '../../../shared/artifacts/artifact-asset'
 import type { PathExistenceResult } from '../../../shared/file-access/path-existence-batch'
 import type { PathStat } from '../../../shared/file-access/path-stat'
 import { ipcRenderer, webUtils } from 'electron'
@@ -41,6 +42,7 @@ export const fsApi = {
   getPathForFile: (file: File): string => webUtils.getPathForFile(file),
   prepareDroppedPaths: (args: PrepareDroppedPathsRequest): Promise<PreparedDroppedPaths> =>
     ipcRenderer.invoke('fs:prepareDroppedPaths', args),
+  readArtifactAsset: (args: ArtifactAssetRead) => ipcRenderer.invoke('fs:readArtifactAsset', args),
   readFileChunk: (args: {
     filePath: string
     connectionId?: string

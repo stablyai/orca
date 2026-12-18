@@ -5,11 +5,9 @@ import type {
   ArtifactWriteRequest
 } from '../../../../shared/artifacts/artifacts'
 import {
-  ARTIFACT_MAX_CONTENT_BYTES,
-  ARTIFACT_MAX_REQUEST_BYTES,
   ARTIFACT_RATE_LIMITED_CODE,
-  artifactContentByteLength,
-  artifactWriteRequestByteLength
+  ARTIFACT_RECOVERY_REQUIRED_CODE,
+  artifactWriteFits
 } from '../../../../shared/artifacts/artifacts'
 import { translate } from '@/i18n/i18n'
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
@@ -38,31 +36,44 @@ export function validateArtifactPublishRequest(
   if (!request.content) {
     throw new ArtifactPublishPreparationError('empty')
   }
-  if (
-    artifactContentByteLength(request.content) > ARTIFACT_MAX_CONTENT_BYTES ||
-    artifactWriteRequestByteLength(request) > ARTIFACT_MAX_REQUEST_BYTES
-  ) {
+  if (!artifactWriteFits(request)) {
     throw new ArtifactPublishPreparationError('too-large')
   }
   return request
 }
 
 /** A request the sharer should hear about first: `notice` says what the shared copy leaves out. */
-export type PreparedArtifactRequest = { request: ArtifactWriteRequest; notice: string }
+export type PreparedArtifactRequest = {
+  request: ArtifactWriteRequest
+  notice: string
+  recoveryConfirmation?: string
+  assetReview?: {
+    originalOnly?: boolean
+    applyBase?: (base: string) => Promise<ArtifactWriteRequest | PreparedArtifactRequest>
+  }
+}
 
 export type ArtifactRequestSource = () => Promise<ArtifactWriteRequest | PreparedArtifactRequest>
 
 /** With `hold`, a request that carries a notice goes to it instead of publishing, for the sharer to confirm. */
 export async function publishArtifactFromSurface(
   createRequest: ArtifactRequestSource,
-  hold?: (prepared: PreparedArtifactRequest) => void
+  hold?: (prepared: PreparedArtifactRequest) => void,
+  recovery?: { slug: string; onStale: () => void }
 ): Promise<ArtifactPublishResult | null> {
+  let request: ArtifactWriteRequest | undefined
   try {
     // Why first and once: the click captures what is shared; a sign-in or retry must not re-read it.
     const created = await createRequest()
-    const request = validateArtifactPublishRequest('notice' in created ? created.request : created)
+    const revision = 'notice' in created ? created.request : created
+    request = validateArtifactPublishRequest(
+      recovery ? { ...revision, recoveredSlug: recovery.slug } : revision
+    )
+    if ('notice' in created && created.assetReview && !hold) {
+      return null
+    }
     if ('notice' in created && hold) {
-      hold({ request, notice: created.notice })
+      hold({ ...created, request })
       return null
     }
     if (!(await ensureArtifactAccountConnected())) {
@@ -100,6 +111,33 @@ export async function publishArtifactFromSurface(
       return null
     }
   } catch (error) {
+    if (
+      request &&
+      hold &&
+      error instanceof RuntimeRpcCallError &&
+      error.code === ARTIFACT_RECOVERY_REQUIRED_CODE
+    ) {
+      const confirmation = error.response.error.data
+      if (typeof confirmation === 'string' && /^[a-f0-9]{64}$/.test(confirmation)) {
+        hold({
+          request,
+          recoveryConfirmation: confirmation,
+          notice: translate(
+            'auto.components.artifacts.ArtifactPublishButton.pendingWarning',
+            'Recovering the link resends the saved version and may make it public. Share again to update it. Discarding recovery shares the new version and leaves any earlier link active. You can revoke links in Artifacts.'
+          )
+        })
+        return null
+      }
+      recovery?.onStale()
+      toast.error(
+        translate(
+          'auto.components.artifacts.ArtifactPublishButton.staleConfirmation',
+          'The pending share changed. Check the current link and try again.'
+        )
+      )
+      return null
+    }
     console.error('Failed to publish artifact:', error)
     toast.error(
       translate(

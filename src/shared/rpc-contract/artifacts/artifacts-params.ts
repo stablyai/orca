@@ -1,11 +1,6 @@
 import { z } from 'zod'
 import { lazyZodSchema } from '../../schema/lazy-zod-schema'
-import {
-  ARTIFACT_MAX_CONTENT_BYTES,
-  ARTIFACT_MAX_REQUEST_BYTES,
-  artifactContentByteLength,
-  artifactWriteRequestByteLength
-} from '../../artifacts/artifacts'
+import { ARTIFACT_MAX_CONTENT_BYTES, artifactWriteFits } from '../../artifacts/artifacts'
 
 export const CloudOptions = {
   apiUrl: z.string().max(2_048).optional(),
@@ -34,20 +29,17 @@ export const WriteRequest = lazyZodSchema(() =>
   z
     .object({
       sourceKey: z.string().min(1).max(32_768),
-      content: z
-        .string()
-        .min(1)
-        .max(ARTIFACT_MAX_CONTENT_BYTES)
-        .refine((content) => artifactContentByteLength(content) <= ARTIFACT_MAX_CONTENT_BYTES, {
-          message: 'Artifact content exceeds the 10 MiB limit.'
-        }),
+      content: z.string().min(1).max(ARTIFACT_MAX_CONTENT_BYTES),
       contentType: z.enum(['text/html', 'text/markdown']),
       fileName: z.string().min(1).max(512),
       title: z.string().max(512).optional(),
+      discardPendingCreate: z.string().length(64).optional(),
+      recoverPendingCreate: z.string().length(64).optional(),
+      recoveredSlug: z.string().min(1).max(512).optional(),
       ...CloudOptions
     })
-    .refine((request) => artifactWriteRequestByteLength(request) <= ARTIFACT_MAX_REQUEST_BYTES, {
-      message: 'Artifact request exceeds the supported size.'
+    .refine(artifactWriteFits, {
+      message: 'Invalid recovery confirmation or oversized artifact request.'
     })
 )
 

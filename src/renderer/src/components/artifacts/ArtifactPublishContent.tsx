@@ -4,6 +4,7 @@ import { Button } from '@/components/ui/button'
 import { useTranslate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
 import { OrcaSignInButton, OrcaSignInWaitNotice } from '../orca-profiles/OrcaSignInProgress'
+import { ArtifactAssetReview } from './ArtifactAssetReview'
 import { ArtifactPublishedLinkPanel } from './ArtifactPublishedLinkPanel'
 import type { PreparedArtifactRequest } from './artifact-publish-flow'
 
@@ -31,7 +32,7 @@ export function ArtifactPublishContent({
   currentLookup: PublishedLinkLookup | null
   held: PreparedArtifactRequest | null
   onRetry: () => void
-  onPublish: () => void
+  onPublish: (base?: string, choice?: 'recover' | 'discard') => void
   openArtifactsSettings: () => void
 }): React.JSX.Element {
   const t = useTranslate()
@@ -145,26 +146,18 @@ export function ArtifactPublishContent({
             </Button>
           </div>
         ) : held ? (
-          <div className="space-y-2">
-            <p className="text-xs leading-5 text-muted-foreground">{held.notice}</p>
-            <Button
-              type="button"
-              size="sm"
-              className="w-full"
-              disabled={!signedIn || !sharingEnabled || publishing}
-              onClick={onPublish}
-            >
-              {publishing ? <Loader2 className="animate-spin" /> : <Share2 />}
-              {t('auto.components.artifacts.ArtifactPublishButton.shareAnyway', 'Share anyway')}
-            </Button>
-          </div>
+          <ArtifactAssetReview
+            held={held}
+            disabled={!signedIn || !sharingEnabled || publishing}
+            onConfirm={onPublish}
+          />
         ) : publishedLink ? (
           <ArtifactPublishedLinkPanel
             key={publishedLink}
             shareUrl={publishedLink}
             publishing={publishing}
             sharingEnabled={sharingEnabled}
-            onUpdate={onPublish}
+            onUpdate={() => onPublish()}
           />
         ) : (
           <Button
@@ -172,7 +165,7 @@ export function ArtifactPublishContent({
             size="sm"
             className="w-full"
             disabled={!signedIn || !sharingEnabled || publishing}
-            onClick={onPublish}
+            onClick={() => onPublish()}
           >
             {publishing ? <Loader2 className="animate-spin" /> : <Share2 />}
             {publishing

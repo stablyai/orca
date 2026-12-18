@@ -1,11 +1,13 @@
 /** Maximum UTF-8 bytes accepted for a manually shared artifact. */
 export const ARTIFACT_MAX_CONTENT_BYTES = 10 * 1024 * 1024
 
-/** Legacy CLI/SSH envelope cap; those transports still have ~1 MiB control frames. */
+/** CLI/SSH artifact budget. One bounded local confirmation also fits within the 1 MiB control frame. */
 export const ARTIFACT_CLI_MAX_RPC_BYTES = 800 * 1024
 
 /** Allows JSON escaping while staying below the cloud API's 11 MiB body budget. */
 export const ARTIFACT_MAX_REQUEST_BYTES = 11 * 1024 * 1024
+
+export const ARTIFACT_RECOVERY_REQUIRED_CODE = 'artifact_recovery_required'
 
 /** RPC error code for an artifact API 429; `data` carries the reset time and limit. */
 export const ARTIFACT_RATE_LIMITED_CODE = 'artifact_rate_limited'
@@ -38,7 +40,40 @@ export function artifactContentByteLength(content: string): number {
 }
 
 export function artifactWriteRequestByteLength(request: ArtifactWriteRequest): number {
-  return new TextEncoder().encode(JSON.stringify(request)).byteLength
+  // Bounded local confirmations never go in a cloud body or a persisted write.
+  return artifactContentByteLength(
+    JSON.stringify({
+      ...request,
+      discardPendingCreate: undefined,
+      recoverPendingCreate: undefined,
+      recoveredSlug: undefined
+    })
+  )
+}
+
+export function validArtifactConfirmation(request: ArtifactWriteRequest): boolean {
+  const { discardPendingCreate, recoverPendingCreate, recoveredSlug } = request
+  if (recoveredSlug !== undefined) {
+    return (
+      recoveredSlug.length > 0 &&
+      recoveredSlug.length <= 512 &&
+      discardPendingCreate === undefined &&
+      recoverPendingCreate === undefined
+    )
+  }
+  if (discardPendingCreate !== undefined && recoverPendingCreate !== undefined) {
+    return false
+  }
+  const token = discardPendingCreate ?? recoverPendingCreate
+  return token === undefined || /^[a-f0-9]{64}$/.test(token)
+}
+
+export function artifactWriteFits(request: ArtifactWriteRequest): boolean {
+  return (
+    validArtifactConfirmation(request) &&
+    artifactContentByteLength(request.content) <= ARTIFACT_MAX_CONTENT_BYTES &&
+    artifactWriteRequestByteLength(request) <= ARTIFACT_MAX_REQUEST_BYTES
+  )
 }
 
 export type ArtifactMetadata = {
@@ -71,6 +106,11 @@ export type ArtifactWriteRequest = {
   contentType: 'text/html' | 'text/markdown'
   fileName: string
   title?: string
+  /** Local consent for this specific pending create and revision. Never sent to the cloud. */
+  discardPendingCreate?: string
+  recoverPendingCreate?: string
+  /** Desktop follow-up only. A reviewed update must address this recovered link or fail. */
+  recoveredSlug?: string
   apiUrl?: string
   authToken?: string
 }

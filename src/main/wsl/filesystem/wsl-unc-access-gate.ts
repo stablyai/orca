@@ -139,12 +139,15 @@ export function noteWslDistroWokenForPath(
  * `wsl --terminate` must not keep touching the share: a 9P touch after the stop boots it again.
  * A user act may start the distro, so a check made inside one for that distro never throws.
  */
-export function wslStopTripwireForPath(path: string, wslDistro?: string | null): () => void {
+export function wslStopTripwireForPath(
+  path: string,
+  wslDistro?: string | null,
+  since = performance.now()
+): () => void {
   const distros = wslDistrosForPath(path, wslDistro)
   if (distros.length === 0) {
     return () => {}
   }
-  const since = performance.now()
   return () => {
     const stopped = distros.find(
       (distro) => !isWslUserActFor(distro) && wasWslDistroMayHaveStoppedSince(distro, since)
