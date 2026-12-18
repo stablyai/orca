@@ -119,17 +119,23 @@ export type RelayedPhoneWorktrees = {
   worktrees: MobileRelayServerWorktreeRow[] | null
   /** True when rows come from / were normalized for a sleeping recipe VM. */
   asleep: boolean
+  /** Live host still blocked by an oversized server reply (asleep hosts may bypass). */
+  tooLarge?: true
 }
 
 /**
  * Resolve phone worktree rows from the live cache, or from recipe VM records when that
  * environment's record is suspended / resume_failed. Transport `host.health` is not used:
  * describePairedServerHosts never reports suspended (#71635).
+ *
+ * When `tooLarge` is set, the live cache is ignored so a suspended host can still rebuild
+ * from the VM record; live hosts keep the oversized-response guard.
  */
 export function resolveRelayedWorktreesForPhone(
   cached: readonly MobileRelayServerWorktreeRow[] | null | undefined,
   environmentId: string,
-  runtimes: (() => readonly AsleepRecipeRuntime[]) | readonly AsleepRecipeRuntime[]
+  runtimes: (() => readonly AsleepRecipeRuntime[]) | readonly AsleepRecipeRuntime[],
+  options?: { tooLarge?: boolean }
 ): RelayedPhoneWorktrees {
   let listed: readonly AsleepRecipeRuntime[] = []
   try {
@@ -138,22 +144,33 @@ export function resolveRelayedWorktreesForPhone(
     listed = []
   }
   const asleep = isRecipeEnvironmentAsleep(environmentId, listed)
+  const source = options?.tooLarge ? null : cached
   // A successful empty worktree.ps is a miss for asleep hosts (need the VM record), not for live ones.
-  const hasCachedRows = cached != null && cached.length > 0
+  const hasCachedRows = source != null && source.length > 0
+  let resolved: RelayedPhoneWorktrees
   if (!hasCachedRows) {
     if (!asleep) {
-      return { worktrees: cached == null ? null : [], asleep: false }
+      resolved = { worktrees: source == null ? null : [], asleep: false }
+    } else {
+      const fromRecord = asleepRecipeWorktreeRows(environmentId, listed)
+      resolved = {
+        worktrees: fromRecord.length > 0 ? fromRecord : null,
+        asleep: true
+      }
     }
-    const fromRecord = asleepRecipeWorktreeRows(environmentId, listed)
-    return {
-      worktrees: fromRecord.length > 0 ? fromRecord : null,
-      asleep: true
+  } else {
+    resolved = {
+      worktrees: asleep
+        ? markRelayedWorktreesAsleep(source)
+        : (source as MobileRelayServerWorktreeRow[]),
+      asleep
     }
   }
-  return {
-    worktrees: asleep
-      ? markRelayedWorktreesAsleep(cached)
-      : (cached as MobileRelayServerWorktreeRow[]),
-    asleep
+  if (
+    options?.tooLarge &&
+    !(resolved.asleep && resolved.worktrees != null && resolved.worktrees.length > 0)
+  ) {
+    return { worktrees: null, asleep: false, tooLarge: true }
   }
+  return resolved
 }

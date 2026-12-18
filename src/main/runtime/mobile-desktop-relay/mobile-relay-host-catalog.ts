@@ -48,31 +48,16 @@ import {
   withinFetchBound
 } from './mobile-relay-server-project-catalogs'
 import { resolveRelayedWorktreesForPhone } from './asleep-recipe-worktree-rows'
-import type { EphemeralVmRuntimeRecord } from '../../../shared/remote-runtime/ephemeral-vm-store/ephemeral-vm-runtimes'
+import {
+  PAIRED_WORKSPACE_CONTEXT_FETCH_TIMEOUT_MS,
+  PAIRED_WORKSPACE_CONTEXT_MISS_REFETCH_MS,
+  RELAYED_ROWS_REUSE_MS,
+  type MobileRelayAsleepRuntimesLookup,
+  type MobileRelayRecipeEnvironmentLookup,
+  type PairedWorkspaceContext
+} from './mobile-relay-host-catalog-options'
 
-export type MobileRelayRecipeEnvironmentLookup = (
-  hostId: string
-) => ReadonlyMap<string, RecipeEnvironmentDescription>
-export type MobileRelayAsleepRuntimesLookup = (
-  environmentId: string
-) => readonly EphemeralVmRuntimeRecord[]
 export type { ServerRowsMode, ServerWorktreeRows } from './mobile-relay-host-rows-reads'
-
-/** A paired server's workspace as the plugin host's active-workspace context needs it. */
-export type PairedWorkspaceContext = {
-  worktreeId: string
-  path: string
-  branch: string
-  displayName: string
-}
-
-/** Reuse quiet rows briefly after receipt (spans a phone's 3 s signal floor + RTT); watched changes still invalidate via sentAt > quietSince. */
-export const RELAYED_ROWS_REUSE_MS = 6_000
-
-/** Below a plugin's 2 s readContext poll; a miss answers null instead of holding the call. */
-export const PAIRED_WORKSPACE_CONTEXT_FETCH_TIMEOUT_MS = 1_500
-/** A workspace the server does not list must not turn every poll into a worktree.ps. */
-export const PAIRED_WORKSPACE_CONTEXT_MISS_REFETCH_MS = 10_000
 
 /** Desktop-known health and workspace rows remain listable for offline/old servers; never inspect relayed replies. */
 export class MobileRelayHostCatalog {
@@ -309,22 +294,26 @@ export class MobileRelayHostCatalog {
     const current = environments.find((environment) => environment.id === host.environmentId)
     // The request belongs to the pairing that admitted its fetch. Rows held from before the server
     // outgrew one reply would show agents that no longer update.
-    const tooLarge = this.options.serverRows.tooLarge?.(host.environmentId, postListing) === true
-    if (!current || relayHostFence(current) !== relayHostFence(host.identity) || tooLarge) {
-      return tooLarge ? { worktrees: null, tooLarge } : { worktrees: null }
+    if (!current || relayHostFence(current) !== relayHostFence(host.identity)) {
+      return { worktrees: null }
     }
+    const tooLarge = this.options.serverRows.tooLarge?.(host.environmentId, postListing) === true
     const fence = relayHostFence(current)
     // A snapshot poll takes the newer of the exact and coarse rows, so its list never steps back.
     const cached = snapshotPoll
       ? newerServerRows(this.options.serverRows, host.environmentId, fence)
       : this.options.serverRows.rows(host.environmentId, fence)
-    // Asleep comes from the VM record lifecycle, not transport health (never 'suspended' here).
+    // Asleep from VM lifecycle (not transport health). tooLarge may still yield asleep record rows.
     const resolved = resolveRelayedWorktreesForPhone(
       cached,
       host.environmentId,
-      () => this.options.asleepRuntimesFor?.(host.environmentId) ?? []
+      () => this.options.asleepRuntimesFor?.(host.environmentId) ?? [],
+      { tooLarge }
     )
-    if (!current || !resolved.worktrees) {
+    if (resolved.tooLarge) {
+      return { worktrees: null, tooLarge: true }
+    }
+    if (!resolved.worktrees) {
       return { worktrees: null }
     }
     const desktopDeviceIds = getPairedDeviceIdsByEnvironment([current], statusByEnvironmentId)

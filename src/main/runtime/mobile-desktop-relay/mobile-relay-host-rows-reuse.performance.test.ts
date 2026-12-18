@@ -8,7 +8,8 @@ import type {
   MobileDesktopRelayHosts,
   MobileDesktopRelayListing
 } from './mobile-desktop-relay-hosts'
-import { MobileRelayHostCatalog, RELAYED_ROWS_REUSE_MS } from './mobile-relay-host-catalog'
+import { MobileRelayHostCatalog } from './mobile-relay-host-catalog'
+import { RELAYED_ROWS_REUSE_MS } from './mobile-relay-host-catalog-options'
 import { OnDemandServerWorktreeRows } from './on-demand-server-worktree-rows'
 
 type WatchCallbacks = Parameters<MobileDesktopRelayHosts['watchChanges']>[2]

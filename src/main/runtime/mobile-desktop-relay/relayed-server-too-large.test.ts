@@ -12,7 +12,11 @@ import type {
   MobileDesktopRelayHosts,
   MobileDesktopRelayListing
 } from './mobile-desktop-relay-hosts'
-import { MobileRelayHostCatalog, RELAYED_ROWS_REUSE_MS } from './mobile-relay-host-catalog'
+import { MobileRelayHostCatalog } from './mobile-relay-host-catalog'
+import {
+  RELAYED_ROWS_REUSE_MS,
+  type MobileRelayAsleepRuntimesLookup
+} from './mobile-relay-host-catalog-options'
 import { describeRelayHost, relayHostFence } from './mobile-relay-host-descriptions'
 import { OnDemandServerWorktreeRows } from './on-demand-server-worktree-rows'
 
@@ -33,7 +37,10 @@ function frameError(frame: string): Error {
   return parsed.error
 }
 
-function relayedServer(first: Answer) {
+function relayedServer(
+  first: Answer,
+  options?: { asleepRuntimesFor?: MobileRelayAsleepRuntimesLookup }
+) {
   let answer = first
   let runtimeId = 'rt-1'
   let capabilities: string[] = [WORKTREE_ROWS_CHANGED_EVENT_RUNTIME_CAPABILITY]
@@ -114,7 +121,8 @@ function relayedServer(first: Answer) {
     hosts,
     serverRows,
     hostLabelOverrides: () => new Map(),
-    getWorkspaceSession: () => null
+    getWorkspaceSession: () => null,
+    asleepRuntimesFor: options?.asleepRuntimesFor
   })
   const changed = vi.fn()
   catalog.publishRowChanges(changed)
@@ -328,5 +336,31 @@ describe('a relayed server too large for one reply', () => {
     expect(server.changed).toHaveBeenCalledTimes(1)
     const host = describeRelayHost(server.listing(), 'env-1')!
     expect(server.serverRows.rows('env-1', relayHostFence(host.identity), 'coarse')).toHaveLength(1)
+  })
+
+  it('still lists asleep recipe rows from the VM record when a prior reply was too large', async () => {
+    const server = relayedServer('too-large', {
+      asleepRuntimesFor: () => [
+        {
+          runtimeEnvironmentId: 'env-1',
+          workspaceId: 'repo::/wt',
+          workspaceName: 'payments',
+          repoId: 'repo',
+          recipeId: 'linux-box',
+          status: 'suspended'
+        }
+      ]
+    })
+    const result = await server.noticeRead()
+    expect(result.tooLarge).toBeUndefined()
+    expect(result.worktrees).toEqual([
+      expect.objectContaining({
+        worktreeId: 'repo::/wt',
+        displayName: 'payments',
+        path: '',
+        status: 'inactive',
+        isActive: false
+      })
+    ])
   })
 })
