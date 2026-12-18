@@ -161,11 +161,11 @@ function turnHasReportBeforeMarker(newestFirst: readonly NativeChatMessage[]): b
     return report === 'prose' || report === 'teardown'
   }
   for (const row of newestFirst) {
-    if (isAgentSessionReplyBoundary(row)) {
-      if (checkStep()) {
-        return true
-      }
-    } else {
+    const boundary = isAgentSessionReplyBoundary(row)
+    if ((boundary || row.beforeDelivery) && checkStep()) {
+      return true
+    }
+    if (!boundary) {
       step.push(row)
     }
   }
