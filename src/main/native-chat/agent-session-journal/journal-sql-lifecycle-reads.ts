@@ -11,6 +11,7 @@ import { agentJournalSubmissionKey } from '../../../shared/agent-session/journal
 import { journalDomainContextHead } from './journal-sql-continuation-context'
 import { newestJournalDomainTurnOrClear } from './journal-sql-item-reads'
 import type {
+  JournalExecutionOutputProbe,
   JournalOutgrownChild,
   JournalOutgrownChildRead,
   JournalRestartProgress
@@ -21,11 +22,13 @@ export type JournalSqlLifecycleRead =
   | { kind: 'latest-prompt' }
   | { kind: 'restart-progress'; cursor: AgentJournalCursor }
   | { kind: 'outgrown-child'; input: JournalOutgrownChildRead }
+  | { kind: 'execution-output-matches'; probe: JournalExecutionOutputProbe }
 
 export type JournalSqlLifecycleReadResult =
   | { kind: 'latest-prompt'; prompt: string }
   | { kind: 'restart-progress'; progress: JournalRestartProgress }
   | { kind: 'outgrown-child'; child: JournalOutgrownChild }
+  | { kind: 'execution-output-matches'; matchedIndices: readonly number[] }
 
 /** Runs synchronously in the caller's existing reader snapshot. */
 export function readJournalDomainLifecycle(
@@ -59,6 +62,45 @@ export function readJournalDomainLifecycle(
           .map((row) => JSON.parse(String(row.payload_json)))
       }
     }
+  }
+  if (operation.kind === 'execution-output-matches') {
+    const { afterSequence: floor, scopedTurns, unscopedSpans } = operation.probe
+    const kinds = "('tool-call','diff','approval','question')"
+    const matched = new Set<number>()
+    if (scopedTurns.length) {
+      const stmt = db.prepare(`SELECT 1 FROM journal_items INDEXED BY journal_items_stop_turn
+        WHERE session_id=? AND epoch=? AND hidden=0 AND turn_item_id=? AND turn_item_id IS NOT NULL
+          AND sequence>? AND kind IN ${kinds} LIMIT 1`)
+      for (const t of scopedTurns) {
+        if (!matched.has(t.index) && stmt.get(...prefix, t.turnItemId, floor)) {
+          matched.add(t.index)
+        }
+      }
+    }
+    if (unscopedSpans.some((s) => !matched.has(s.index))) {
+      const head =
+        'SELECT 1 FROM journal_items INDEXED BY journal_items_root_position WHERE session_id=? AND epoch=? AND hidden=0 AND root=1 AND (sequence,sequence_index)>=(?,?)'
+      const tail = `AND turn_item_id IS NULL AND kind IN ${kinds} LIMIT 1`
+      const bounded = db.prepare(`${head} AND (sequence,sequence_index)<(?,?) ${tail}`)
+      const unbounded = db.prepare(`${head} ${tail}`)
+      for (const s of unscopedSpans) {
+        if (matched.has(s.index)) {
+          continue
+        }
+        const loSeq = Math.max(s.startSequence, floor + 1)
+        const loIdx = s.startSequence > floor ? s.startSequenceIndex : -2_147_483_648
+        const endIdx = s.endSequenceIndex ?? 0
+        if (
+          s.endSequence !== undefined
+            ? (loSeq < s.endSequence || (loSeq === s.endSequence && loIdx < endIdx)) &&
+              bounded.get(...prefix, loSeq, loIdx, s.endSequence, endIdx)
+            : unbounded.get(...prefix, loSeq, loIdx)
+        ) {
+          matched.add(s.index)
+        }
+      }
+    }
+    return { kind: 'execution-output-matches', matchedIndices: [...matched] }
   }
   const { fence, nextClientMessageId } = operation.input
   const signedOut = Boolean(
