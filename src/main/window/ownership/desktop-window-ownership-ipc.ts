@@ -25,6 +25,7 @@ import { resolveWindowDropTarget } from './window-drop-target'
 import { registerBotOpenRoutingIpc, resetBotOpenRoutingState } from './bot-open-routing'
 import type { DesktopWindowOwnershipCore } from './desktop-window-ownership-core'
 import { createWorkspaceAgentLaunchRouter } from './workspace-agent-launch-router'
+import { safelyRevealWindow } from '../activation/focus-existing-window'
 import { openMainWindowIfAvailable, selectWorkspace } from './workspace-selection'
 
 const FOLLOW_UP_RELEASE_TTL_MS = 10_000
@@ -84,7 +85,12 @@ export function installDesktopWindowOwnershipIpc(deps: {
       return {
         webContentsId: entry.webContentsId,
         isDestroyed: () => win.isDestroyed() || contents.isDestroyed(),
-        send: (channel, payload) => contents.send(channel, payload),
+        send: (channel, request) => {
+          if (request.payload.kind === 'foreground') {
+            safelyRevealWindow(win)
+          }
+          contents.send(channel, request)
+        },
         onceGone: (listener) => {
           win.once('closed', listener)
           contents.once('destroyed', listener)
