@@ -1,5 +1,3 @@
-import { createOwnershipActivation } from '@/lib/workspace/activation/lazy-worktree-activation'
-import { getWorktreeVisitTimestamp } from '@/lib/workspace/activation/worktree-visit-recency'
 import {
   isWorkspaceOwnedByThisWindow,
   currentWindowWorkspaceRef,
@@ -14,61 +12,16 @@ import {
   selectFolderWorkspaces,
   selectWorktreesByRepo
 } from '@/store/workspaces/catalog/workspace-record-fields'
-import { getDeleteStateForWorktreeHost } from '@/components/sidebar/workspace-actions/deletion/worktree-delete-state-host-match'
 import { getRepoIdFromWorktreeId } from '../../../../shared/worktree/id'
-import { isWorktreeRetiredByRemoval } from '../../../../shared/worktree/removal/removal-visibility'
-import type { Worktree } from '../../../../shared/worktree/types'
 import { folderWorkspaceKey } from '../../../../shared/workspace/identity/workspace-scope'
-import type { ExecutionHostId } from '../../../../shared/execution-host/execution-host'
+import { createOwnershipActivation, pickOwnedWorktree } from './owned-worktree-successor'
 import { rekeyActiveSelectionForMigratedLocalWorktrees } from './rekey-migrated-local-selection'
 
-type OwnedSuccessor = {
-  readonly id: string
-  readonly hostId: ExecutionHostId | null
-}
-
-function pickOwnedSuccessorWorkspace(state: AppState, departedId: string): OwnedSuccessor | null {
-  const worktreesByRepo = selectWorktreesByRepo(state)
-  const departedRepoId = departedId.includes('::') ? getRepoIdFromWorktreeId(departedId) : null
-  const lastVisited = state.lastVisitedAtByWorktreeId
-  const isEligibleWorktree = (worktree: Worktree): boolean =>
-    worktree.id !== departedId &&
-    !worktree.isArchived &&
-    !isWorktreeRetiredByRemoval(worktree) &&
-    !getDeleteStateForWorktreeHost(worktree, state.deleteStateByWorktreeId)?.isDeleting &&
-    isWorkspaceOwnedByThisWindow(worktree.id, worktree.hostId)
-
-  const pickBest = (
-    candidates: readonly { id: string; hostId?: ExecutionHostId; isMainWorktree?: boolean }[]
-  ): OwnedSuccessor | null => {
-    if (candidates.length === 0) {
-      return null
-    }
-    const sorted = [...candidates].sort((a, b) => {
-      const timeDiff =
-        (getWorktreeVisitTimestamp(lastVisited, b) ?? 0) -
-        (getWorktreeVisitTimestamp(lastVisited, a) ?? 0)
-      if (timeDiff !== 0) {
-        return timeDiff
-      }
-      return Number(Boolean(a.isMainWorktree)) - Number(Boolean(b.isMainWorktree))
-    })
-    const best = sorted[0]
-    return best ? { id: best.id, hostId: best.hostId ?? null } : null
-  }
-
-  if (departedRepoId) {
-    const siblings = (worktreesByRepo[departedRepoId] ?? []).filter(isEligibleWorktree)
-    const sibling = pickBest(siblings)
-    if (sibling) {
-      return sibling
-    }
-  }
-
-  const allOwned = Object.values(worktreesByRepo).flat().filter(isEligibleWorktree)
-  const anyWorktree = pickBest(allOwned)
-  if (anyWorktree) {
-    return anyWorktree
+function pickOwnedSuccessorWorkspace(state: AppState, departedId: string) {
+  const repoId = departedId.includes('::') ? getRepoIdFromWorktreeId(departedId) : null
+  const worktree = pickOwnedWorktree(state, departedId, repoId)
+  if (worktree) {
+    return worktree
   }
 
   for (const folder of selectFolderWorkspaces(state)) {
@@ -88,6 +41,7 @@ function pickOwnedSuccessorWorkspace(state: AppState, departedId: string): Owned
  * - source windows switch to an owned successor (else empty) when their active workspace moves out.
  */
 export function installWindowOwnershipSelectionSync(unsubs: (() => void)[]): void {
+  const tabWindow = isTabWindow()
   const pendingTabClaim = (state: AppState) => {
     const claim = currentWindowWorkspaceRef()
     return claim &&
@@ -99,7 +53,7 @@ export function installWindowOwnershipSelectionSync(unsubs: (() => void)[]): voi
   const departedSelection = (state: AppState) =>
     state.activeWorktreeId !== null &&
     !isWorkspaceOwnedByThisWindow(state.activeWorktreeId, state.activeWorkspaceExecutionHostId)
-  const activateAndRevealWorkspace = createOwnershipActivation(
+  const { activate, isPending } = createOwnershipActivation(
     unsubs,
     () => reconcileSelection(),
     () => {
@@ -107,9 +61,10 @@ export function installWindowOwnershipSelectionSync(unsubs: (() => void)[]): voi
       return (
         state.workspaceSessionReady &&
         state.activeView === 'terminal' &&
-        (isTabWindow() ? !!pendingTabClaim(state) : departedSelection(state))
+        (tabWindow ? !!pendingTabClaim(state) : departedSelection(state))
       )
-    }
+    },
+    tabWindow
   )
   let syncing = false
   const reconcileSelection = (): void => {
@@ -123,15 +78,13 @@ export function installWindowOwnershipSelectionSync(unsubs: (() => void)[]): voi
       if (!state.workspaceSessionReady) {
         return
       }
-      if (isTabWindow()) {
+      if (tabWindow) {
         if (state.activeView !== 'terminal') {
           state.setActiveView('terminal')
         }
         const claim = pendingTabClaim(state)
         if (claim) {
-          activateAndRevealWorkspace(claim.workspaceKey, {
-            executionHostId: claim.hostId,
-            revealInSidebar: false,
+          activate(claim.workspaceKey, claim.hostId, {
             fromOwnerRouting: true,
             providesInitialSurface: true
           })
@@ -146,10 +99,7 @@ export function installWindowOwnershipSelectionSync(unsubs: (() => void)[]): voi
       if (state.activeView === 'terminal' && activeId !== null && departedSelection(state)) {
         const successor = pickOwnedSuccessorWorkspace(state, activeId)
         if (successor) {
-          activateAndRevealWorkspace(successor.id, {
-            ...(successor.hostId ? { executionHostId: successor.hostId } : {}),
-            revealInSidebar: false
-          })
+          activate(successor.id, successor.hostId)
         } else {
           state.setActiveWorktree(null)
         }
@@ -164,9 +114,11 @@ export function installWindowOwnershipSelectionSync(unsubs: (() => void)[]): voi
     if (
       next.workspaceSessionReady &&
       (!prev.workspaceSessionReady ||
-        (isTabWindow() &&
+        ((tabWindow || isPending()) &&
           (next.activeWorktreeId !== prev.activeWorktreeId ||
+            next.activeWorkspaceExecutionHostId !== prev.activeWorkspaceExecutionHostId ||
             next.activeView !== prev.activeView ||
+            next.deleteStateByWorktreeId !== prev.deleteStateByWorktreeId ||
             selectWorktreesByRepo(next) !== selectWorktreesByRepo(prev) ||
             selectFolderWorkspaces(next) !== selectFolderWorkspaces(prev))))
     ) {

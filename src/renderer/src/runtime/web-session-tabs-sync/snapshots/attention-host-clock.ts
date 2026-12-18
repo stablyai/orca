@@ -56,13 +56,19 @@ export function observeAttentionHostClock(frame: HostSessionMirrorPatchFrame): v
   }
 }
 
-export function isFreshLegacyAttention(environmentId: string, row: AgentStatusEntry): boolean {
+export function isFreshLegacyAttention(
+  environmentId: string,
+  row: AgentStatusEntry,
+  knownTransition = false
+): boolean {
   const at = attentionStamp(row)
   const clock = clocks.get(environmentId)
   if (at === undefined || !clock || clock.latest - at >= ATTENTION_HOLD_MS) {
     return false
   }
   return (
+    // A known transition can establish freshness across clock skew, but never override a newer peer.
+    knownTransition ||
     Math.abs(Date.now() - at) < ATTENTION_HOLD_MS ||
     (performance.now() - clock.observedAt < ATTENTION_HOLD_MS &&
       Math.abs(clock.independent - at) < ATTENTION_HOLD_MS)

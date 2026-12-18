@@ -99,7 +99,7 @@ export type AgentCompletionCoordinator = {
   /** Whether a turn end observed now could be announced (live, with agent evidence, not re-arming). */
   canAnnounceCompletion: () => boolean
   /** The host attested a turn end or needs-input this window saw only on a wake: an agent ran. */
-  establishHostAttestedAgentEvidence: () => void
+  establishHostAttestedAgentEvidence: (rearming: boolean) => void
   resetCompletionState: (options?: { requireFreshWorking?: boolean }) => void
   dispose: () => void
 }

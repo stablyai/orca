@@ -15,8 +15,9 @@ export function registerLoadedWorktreeActivation(loaded: Activation): void {
 }
 
 export function loadWorktreeActivation(isCurrent?: () => boolean): Promise<Activation> {
-  if (activation && !pending) {
-    return Promise.resolve(activation)
+  const loaded = loadedWorktreeActivation()
+  if (loaded) {
+    return Promise.resolve(loaded)
   }
   if (isCurrent) {
     consumers.push(isCurrent)
@@ -44,8 +45,9 @@ export function withWorktreeActivation(
       run(loaded)
     }
   }
-  if (activation && !pending) {
-    commit(activation)
+  const loaded = loadedWorktreeActivation()
+  if (loaded) {
+    commit(loaded)
     return
   }
   void loadWorktreeActivation(isCurrent).then(commit, (error: unknown) => {
@@ -56,32 +58,6 @@ export function withWorktreeActivation(
   })
 }
 
-// Ownership may have moved again while loading. Reconcile against the latest claims before opening.
-export function createOwnershipActivation(
-  unsubs: (() => void)[],
-  reconcile: () => void,
-  needsActivation: () => boolean
-): (...args: Parameters<Activation['activateAndRevealWorkspace']>) => void {
-  let disposed = false
-  let waiting = false
-  unsubs.push(() => {
-    disposed = true
-  })
-  return (...args) => {
-    if (disposed || waiting) {
-      return
-    }
-    if (activation && !pending) {
-      activation.activateAndRevealWorkspace(...args)
-      return
-    }
-    waiting = true
-    withWorktreeActivation(
-      reconcile,
-      () => !disposed && needsActivation(),
-      () => {
-        waiting = false
-      }
-    )
-  }
+export function loadedWorktreeActivation(): Activation | undefined {
+  return pending ? undefined : activation
 }

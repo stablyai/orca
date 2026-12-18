@@ -212,7 +212,8 @@ export function observeAgentHookCompletionForNotification({
   seedOnly,
   observeOnly,
   ownerWindowClosed,
-  hostAttestedEdge
+  hostAttestedEdge,
+  onUnannouncedAttention
 }: {
   paneKey: string
   worktreeId: string
@@ -222,6 +223,7 @@ export function observeAgentHookCompletionForNotification({
   ownerWindowClosed?: boolean
   /** A hidden window's woken mirror saw the host end this turn or ask for input since the hide. */
   hostAttestedEdge?: boolean
+  onUnannouncedAttention?: () => void
 }): void {
   if (observeOnly === true) {
     // Main reopened or another window owns this pane now: drop any stale closed-owner delegate coordinator.
@@ -235,6 +237,7 @@ export function observeAgentHookCompletionForNotification({
     pruneClosedPaneCoordinators()
     if (ownerWindowClosed !== true && !paneCanReceiveHookCompletion(paneKey)) {
       finishDrops.recordFinishOnPaneNotLive(worktreeId, paneKey, payload.state)
+      onUnannouncedAttention?.()
       return
     }
   }
@@ -263,21 +266,16 @@ export function observeAgentHookCompletionForNotification({
   }
   entry.ownerWindowClosed = ownerWindowClosed === true
   entry.ptyId = getPtyIdForPaneKey(paneKey) ?? entry.ptyId
-  // Suppressed alerts still require accepted hooks to release pane-owned cursor/cache effects after quiet time.
-  // Why: the fresh-working gate keeps turns that ended before tracking began from announcing. A
-  // wake edge the host attests ended (or asked) after this window last saw the pane, which a window
-  // minimized before the turn began can learn no other way.
-  if (
+  // A host-attested edge can be the first evidence of work in a window hidden before the turn.
+  if (trackingEnabled && hostAttestedEdge === true && seedOnly !== true) {
+    const rearming = paneKeysRequiringFreshWorking.delete(paneKey)
+    entry.coordinator.establishHostAttestedAgentEvidence(rearming && payload.state !== 'done')
+  } else if (
     trackingEnabled &&
-    ((payload.state === 'working' && payload.turnCompletedAt === undefined) ||
-      (hostAttestedEdge === true && seedOnly !== true))
+    payload.state === 'working' &&
+    payload.turnCompletedAt === undefined
   ) {
     paneKeysRequiringFreshWorking.delete(paneKey)
-  }
-  // Why: a host can project a turn end or needs-input without naming its agent, and a window that
-  // never saw the turn has no other agent evidence; the host's attested edge is that evidence.
-  if (trackingEnabled && hostAttestedEdge === true && seedOnly !== true) {
-    entry.coordinator.establishHostAttestedAgentEvidence()
   }
   // Why: on a legacy pane the host's end facts must not change main's done identity or replay guard.
   const { turnEndedAt: _turnEndedAt, turnEndDisposition: _disposition, ...legacyPayload } = payload
@@ -287,6 +285,9 @@ export function observeAgentHookCompletionForNotification({
     entry.coordinator.seedHookStatus(observed)
   } else {
     entry.coordinator.observeHookStatus(observed)
+    if (onUnannouncedAttention && !hookLaneCanAnnouncePaneTurnEnd(paneKey)) {
+      onUnannouncedAttention()
+    }
   }
 }
 

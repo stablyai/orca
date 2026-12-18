@@ -108,10 +108,6 @@ export function createAgentCompletionCoordinator(
     return notification.dispatchCompletion(source, title, override)
   }
 
-  function dispatchAttention(payload: AgentCompletionStatusSnapshot): void {
-    notification.dispatchAttention(payload)
-  }
-
   const completionIdentityFor = (state: string, agentType: string | undefined, timestamp: number) =>
     notification.completionIdentityFor(state, agentType, timestamp)
   const hookCompletionIdentity = (payload: AgentCompletionStatusSnapshot) =>
@@ -266,7 +262,7 @@ export function createAgentCompletionCoordinator(
     recordPaneActivity,
     clearPendingHookDone,
     clearPendingAuthAttention: notification.clearPendingAuthAttention,
-    dispatchAttention,
+    dispatchAttention: notification.dispatchAttention,
     dispatchCompletion: (source, title, override) =>
       dispatchCompletion(
         source,
@@ -323,7 +319,13 @@ export function createAgentCompletionCoordinator(
     observeForegroundAgentProcess: processMonitor.observeRecognizedProcess,
     hasPendingHookDoneCompletion: lifecycle.hasPendingHookDoneCompletion,
     canAnnounceCompletion: notification.canAnnounceCompletion,
-    establishHostAttestedAgentEvidence: establishAgentEvidence,
+    establishHostAttestedAgentEvidence: (rearming) => {
+      // A disabled lane consumed the lifecycle token without sending the alert.
+      if (rearming) {
+        completionState.lastAttentionToken = null
+      }
+      establishAgentEvidence()
+    },
     resetCompletionState: lifecycle.resetCompletionState,
     dispose: lifecycle.dispose
   }

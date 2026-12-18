@@ -1,5 +1,3 @@
-import { createOwnershipActivation } from '@/lib/workspace/activation/lazy-worktree-activation'
-import { getWorktreeVisitTimestamp } from '@/lib/workspace/activation/worktree-visit-recency'
 import {
   currentWindowBotClaims,
   currentWindowKey,
@@ -26,51 +24,9 @@ import {
   selectFolderWorkspaces,
   selectWorktreesByRepo
 } from '@/store/workspaces/catalog/workspace-record-fields'
-import { getDeleteStateForWorktreeHost } from '@/components/sidebar/workspace-actions/deletion/worktree-delete-state-host-match'
-import { isWorktreeRetiredByRemoval } from '../../../../shared/worktree/removal/removal-visibility'
-import {
-  LOCAL_EXECUTION_HOST_ID,
-  type ExecutionHostId
-} from '../../../../shared/execution-host/execution-host'
-import type { Worktree } from '../../../../shared/worktree/types'
+import { LOCAL_EXECUTION_HOST_ID } from '../../../../shared/execution-host/execution-host'
+import { createOwnershipActivation, pickOwnedWorktree } from './owned-worktree-successor'
 import { rekeyActiveSelectionForMigratedLocalWorktrees } from './rekey-migrated-local-selection'
-
-function pickOwnedWorktree(
-  state: AppState,
-  excludedId: string | null
-): { readonly id: string; readonly hostId: ExecutionHostId | null } | null {
-  const worktreesByRepo = selectWorktreesByRepo(state)
-  const lastVisited = state.lastVisitedAtByWorktreeId
-  const candidates: Worktree[] = []
-  for (const list of Object.values(worktreesByRepo)) {
-    for (const worktree of list) {
-      if (
-        worktree.id === excludedId ||
-        worktree.isArchived ||
-        isWorktreeRetiredByRemoval(worktree) ||
-        getDeleteStateForWorktreeHost(worktree, state.deleteStateByWorktreeId)?.isDeleting ||
-        !isWorkspaceOwnedByThisWindow(worktree.id, worktree.hostId)
-      ) {
-        continue
-      }
-      candidates.push(worktree)
-    }
-  }
-  if (candidates.length === 0) {
-    return null
-  }
-  candidates.sort((a, b) => {
-    const timeDiff =
-      (getWorktreeVisitTimestamp(lastVisited, b) ?? 0) -
-      (getWorktreeVisitTimestamp(lastVisited, a) ?? 0)
-    if (timeDiff !== 0) {
-      return timeDiff
-    }
-    return Number(Boolean(a.isMainWorktree)) - Number(Boolean(b.isMainWorktree))
-  })
-  const best = candidates[0]
-  return best ? { id: best.id, hostId: best.hostId ?? null } : null
-}
 
 /**
  * Keep a set window (project, bot, or lineage-rooted workspace) pointed at a workspace it owns on boot or when
@@ -87,7 +43,7 @@ export function installSetWindowSelectionSync(unsubs: (() => void)[]): void {
     state.activeWorktreeId !== null &&
     isWorkspaceOwnedByThisWindow(state.activeWorktreeId, state.activeWorkspaceExecutionHostId)
   let hasDestination = false
-  const requestActivation = createOwnershipActivation(
+  const { activate: requestActivation } = createOwnershipActivation(
     unsubs,
     () => reconcile(),
     () => {
@@ -95,7 +51,7 @@ export function installSetWindowSelectionSync(unsubs: (() => void)[]): void {
       return hasDestination && state.workspaceSessionReady && !ownsSelection(state)
     }
   )
-  const activateAndRevealWorkspace = (...args: Parameters<typeof requestActivation>): void => {
+  const activate = (...args: Parameters<typeof requestActivation>): void => {
     hasDestination = true
     requestActivation(...args)
   }
@@ -162,9 +118,7 @@ export function installSetWindowSelectionSync(unsubs: (() => void)[]): void {
           }
           const homeKnown = state.getKnownWorktreeById(claim.homeWorkspaceKey, claim.hostId)
           if (homeKnown) {
-            activateAndRevealWorkspace(claim.homeWorkspaceKey, {
-              executionHostId: claim.hostId,
-              revealInSidebar: false,
+            activate(claim.homeWorkspaceKey, claim.hostId, {
               // Home Chat is opened by BotHomeChat; never seed a bare terminal in a bot's home.
               providesInitialSurface: true
             })
@@ -195,9 +149,7 @@ export function installSetWindowSelectionSync(unsubs: (() => void)[]): void {
             isWorkspaceOwnedByThisWindow(rootClaim.workspaceKey, rootClaim.hostId) &&
             state.getKnownWorktreeById(rootClaim.workspaceKey, rootClaim.hostId)
           ) {
-            activateAndRevealWorkspace(rootClaim.workspaceKey, {
-              executionHostId: rootClaim.hostId,
-              revealInSidebar: false,
+            activate(rootClaim.workspaceKey, rootClaim.hostId, {
               fromOwnerRouting: true
             })
             return
@@ -207,10 +159,7 @@ export function installSetWindowSelectionSync(unsubs: (() => void)[]): void {
 
       const successor = pickOwnedWorktree(state, activeId)
       if (successor) {
-        activateAndRevealWorkspace(successor.id, {
-          ...(successor.hostId ? { executionHostId: successor.hostId } : {}),
-          revealInSidebar: false
-        })
+        activate(successor.id, successor.hostId)
       } else if (activeId !== null) {
         state.setActiveWorktree(null)
       }

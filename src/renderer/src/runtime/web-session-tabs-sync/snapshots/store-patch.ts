@@ -176,10 +176,10 @@ export function applyWebSessionTabsStorePatch(
           const hostRow = surface.agentStatus
           const retained =
             hostRow && retainedSilentAttention(frame, hostRow.paneKey, priorRow, notificationStatus)
-          const wakeEdge =
-            transition &&
-            ((hostRow && attention.matchTransition(hostRow, knownPane)) || backgroundUpdate)
+          const match = transition && hostRow && attention.matchTransition(hostRow, knownPane)
+          const wakeEdge = match === 'attested' || (transition && backgroundUpdate)
           const notifyCompletion =
+            match !== 'stale' &&
             !retained &&
             ((allowCompletionNotification === true && (knownPane || clientOwnedNotification)) ||
               backgroundUpdate ||
@@ -214,6 +214,12 @@ export function applyWebSessionTabsStorePatch(
             worktreeId: notificationStatus.worktreeId ?? snapshot.worktree,
             ...(!notifyCompletion ? { seedOnly: true as const } : {}),
             ...(wakeEdge ? { hostAttestedEdge: true as const } : {}),
+            ...(frame && hostRow && transition && !wakeEdge && notificationStatus.state !== 'done'
+              ? {
+                  onUnannouncedAttention: () =>
+                    rememberSilentAttention(frame, hostRow.paneKey, notificationStatus, false)
+                }
+              : {}),
             payload: {
               ...mirrorNotificationPayload(notificationStatus, turnCompletedAt),
               ...(clientOwnedNotification ? { localStateStartedAt } : {})

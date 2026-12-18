@@ -1,4 +1,7 @@
 import { afterEach, expect, it, vi } from 'vitest'
+import { installWindowOwnershipSelectionSync } from '@/runtime/window-ownership/window-ownership-selection-sync'
+import { setWindowOwnershipSnapshot } from '@/lib/workspace/ownership/window-ownership-client'
+import { workspaceIdentityOf } from '../../../../../shared/window-ownership/window-claims'
 import { useAppStore } from '@/store'
 import { makeWorktree } from '@/store/slices/worktrees/worktree.test-fixture'
 import { buildComposerCardProps } from '@/hooks/composer-state/card-projection/composer-card-props'
@@ -61,6 +64,54 @@ it.each([false, true])(
 
 const row = makeWorktree({ id: 'repo::/feature', repoId: 'repo', hostId: 'local' })
 const sibling = makeWorktree({ id: 'repo::/sibling', repoId: 'repo', hostId: 'local' })
+
+it.each(['catalog', 'deletion', 'ownership'])(
+  'withdraws main recovery when %s removes the last local successor',
+  async (change) => {
+    const effects = interceptRecovery()
+    const unsubs: (() => void)[] = []
+    const departed = { [workspaceIdentityOf('local', row.id)]: 'elsewhere' }
+    setWindowOwnershipSnapshot({ claims: [], ownerByWorkspace: departed }, { hydrated: true })
+    useAppStore.setState({
+      workspaceSessionReady: true,
+      activeView: 'terminal',
+      activeWorktreeId: row.id,
+      activeWorkspaceExecutionHostId: 'local',
+      worktreesByRepo: { repo: [row, sibling] }
+    })
+    installWindowOwnershipSelectionSync(unsubs)
+    try {
+      await Promise.resolve()
+      expect(useAppStore.getState().activeWorktreeId).toBe(row.id)
+      if (change === 'catalog') {
+        useAppStore.setState({ worktreesByRepo: { repo: [row] } })
+      } else if (change === 'deletion') {
+        useAppStore.setState({
+          deleteStateByWorktreeId: {
+            [sibling.id]: {
+              isDeleting: true,
+              error: null,
+              canForceDelete: false,
+              forceDeleteReason: null
+            }
+          }
+        })
+      } else {
+        const ownerByWorkspace = {
+          ...departed,
+          [workspaceIdentityOf('local', sibling.id)]: 'elsewhere'
+        }
+        setWindowOwnershipSnapshot({ claims: [], ownerByWorkspace }, { hydrated: true })
+      }
+      expect(useAppStore.getState().activeWorktreeId).toBeNull()
+      await expect(loadWorktreeActivation()).rejects.toThrow()
+      expect(effects).toEqual([])
+    } finally {
+      unsubs.forEach((stop) => stop())
+      setWindowOwnershipSnapshot({ claims: [], ownerByWorkspace: {} }, { hydrated: false })
+    }
+  }
+)
 
 it('clears a retired selection and withdraws recovery when its last sibling disappears', async () => {
   const effects = interceptRecovery()

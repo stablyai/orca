@@ -288,6 +288,92 @@ describe('a window minimized before the first prompt', () => {
     })
   const announcedPanes = () => dispatch.mock.calls.map(([, event]) => event.paneKey)
 
+  it.each(['live', 'inventory', 'exact'])(
+    'keeps a workspace wake past a known stale transition (%s)',
+    async (source) => {
+      const dispose = installMirror()
+      const stream = mirrorStreams()[0]!
+      const peer = surface({ state: 'working' }, 'peer')
+      inventory(stream, 1, surface(doneAt(NOW - 3_605_000), 'other'), peer)
+      await vi.advanceTimersByTimeAsync(100)
+      await hostRaisesAttention()
+      if (source === 'exact') {
+        await hostRaisesAttention({ ...edge, paneKey: `other:${LEAF_ID}`, at: NOW - 3_600_000 })
+      }
+      if (source === 'inventory') {
+        inventory(stream, 2, stale())
+      } else {
+        liveUpdate(stream, 2, stale(), peer)
+      }
+      await vi.advanceTimersByTimeAsync(100)
+      liveUpdate(stream, 3, stale(), waiting())
+      await vi.advanceTimersByTimeAsync(11_000)
+      const other = `${toWebTerminalSurfaceTabId('other')}:${LEAF_ID}`
+      expect(announcedPanes()).toEqual(source === 'exact' ? [other, PANE_KEY] : [PANE_KEY])
+      dispose()
+    }
+  )
+
+  it.each(['before', 'after', 'expired'])(
+    'accepts exact evidence for a live wait during hide grace only within its original hold (%s)',
+    async (order) => {
+      const dispose = installMirror()
+      const stream = mirrorStreams()[0]!
+      inventory(stream, 1, surface(doneAt(PRIOR_END)))
+      await vi.advanceTimersByTimeAsync(100)
+      setVisible(false)
+      if (order === 'before') {
+        await hostRaisesAttention(edge)
+      }
+      liveUpdate(stream, 2, waiting())
+      await vi.advanceTimersByTimeAsync(100)
+      if (order === 'after') {
+        await hostRaisesAttention(edge)
+      }
+      liveUpdate(stream, 3, surface({ ...waiting().agentStatus, updatedAt: NOW + 250 }))
+      await vi.advanceTimersByTimeAsync(order === 'expired' ? 9_901 : 100)
+      await hostRaisesAttention(edge)
+      await vi.advanceTimersByTimeAsync(11_000)
+      expect(announcedPanes()).toEqual(order === 'expired' ? [] : [PANE_KEY])
+      dispose()
+    }
+  )
+
+  it.each(['live', 'confirmation'])(
+    'spends one workspace notice per distinct edge on %s',
+    async (source) => {
+      const dispose = installMirror()
+      const stream = mirrorStreams()[0]!
+      const peer = surface({ state: 'working' }, 'peer')
+      if (source === 'live') {
+        inventory(stream, 1, peer)
+      } else {
+        bootstrapWith(waiting(), peer)
+      }
+      await vi.advanceTimersByTimeAsync(100)
+      await hostRaisesAttention()
+      await vi.advanceTimersByTimeAsync(100)
+      await hostRaisesAttention()
+      if (source === 'live') {
+        liveUpdate(stream, 2, waiting())
+      } else {
+        inventory(stream, 1, waiting(), peer)
+      }
+      await vi.advanceTimersByTimeAsync(200)
+      const second = surface(
+        { state: 'waiting', stateStartedAt: NOW + 150, updatedAt: NOW + 150 },
+        'second'
+      )
+      liveUpdate(stream, 3, waiting(), second)
+      await vi.advanceTimersByTimeAsync(11_000)
+      expect(announcedPanes()).toEqual([
+        PANE_KEY,
+        `${toWebTerminalSurfaceTabId('second')}:${LEAF_ID}`
+      ])
+      dispose()
+    }
+  )
+
   it('keeps a legacy wake when the only pane confirming listAll has no fresh evidence', async () => {
     const dispose = installMirror()
     const stream = mirrorStreams()[0]!

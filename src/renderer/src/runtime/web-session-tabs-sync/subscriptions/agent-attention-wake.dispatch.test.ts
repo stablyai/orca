@@ -2,6 +2,7 @@
 // notifier: a done the window saw live is not re-announced by the wake's inventory, and the host's
 // restatement adding the reply and verdict on the woken stream refreshes that one banner (#70636).
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { trackSessionMirrorVisibility } from './session-mirror-attention-wake'
 import { getRuntimeEnvironmentConnectionGeneration } from '@/store/slices/runtime-status/runtime-status-connection-generation'
 import type { RuntimeRpcResponse } from '../../../../../shared/remote-runtime/rpc/runtime-rpc-envelope'
 import type { AgentStatusEntry } from '../../../../../shared/agent-status/contracts/agent-status-types'
@@ -217,6 +218,7 @@ describe('one Stop is one banner while the window is minimized', () => {
     dispatch.mockClear()
     TURN_END += 60_000
     DONE = doneAt(TURN_END)
+    return trackSessionMirrorVisibility()
   })
   afterEach(() => {
     vi.useRealTimers()

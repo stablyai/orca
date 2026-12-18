@@ -123,9 +123,13 @@ export function prepareSessionMirrorAttention(
       observeAttentionHostClock(frame)
     }
   }
-  const matches = new Map<AgentStatusEntry, PendingWake[]>()
-  const confirmations = new Map<AgentStatusEntry, PendingWake[]>()
-  const committed: PendingWake[] = []
+  type Match = {
+    frame: HostSessionMirrorPatchFrame
+    legacy?: PendingWake
+    exact: PendingWake[]
+    accepted?: boolean
+  }
+  const matches = new Map<AgentStatusEntry, Match>()
   for (const wake of pending) {
     if ((mode === 'replay' && !wake.edge) || remaining(wake) <= 0) {
       continue
@@ -144,61 +148,61 @@ export function prepareSessionMirrorAttention(
     if (!row) {
       continue
     }
-    if (frame.decision.apply) {
-      const wakes = matches.get(row) ?? []
-      wakes.push(wake)
-      matches.set(row, wakes)
+    const match: Match = matches.get(row) ?? { frame, exact: [] }
+    if (wake.edge) {
+      match.exact.push(wake)
+    } else {
+      // Reserve only the oldest live workspace notice for this edge.
+      match.legacy ??= wake
     }
-    // An equal-version stream receipt can attest listAll without applying the inventory twice.
-    if (
-      !wake.edge &&
-      mode !== 'bootstrap' &&
-      (verdict.fullInventory
-        ? verdict.fullInventory.authoritative && (frame.decision.apply || isCurrentReceipt(frame))
-        : frame.decision.apply) &&
-      isFreshLegacyAttention(wake.environmentId, row)
-    ) {
-      const wakes = confirmations.get(row) ?? []
-      wakes.push(wake)
-      confirmations.set(row, wakes)
-    }
+    matches.set(row, match)
   }
 
-  function matchTransition(row: AgentStatusEntry, knownPane: boolean): boolean {
-    const wakes = matches.get(row)
-    if (!wakes) {
-      return false
+  function matchTransition(row: AgentStatusEntry, knownPane: boolean) {
+    const match = matches.get(row)
+    if (!match?.frame.decision.apply) {
+      return
     }
-    const eligible = knownPane
-      ? wakes
-      : wakes.filter(
-          (wake) =>
-            wake.edge || (mode !== 'bootstrap' && isFreshLegacyAttention(wake.environmentId, row))
-        )
-    committed.push(...eligible)
-    return eligible.length > 0
+    if (!match.exact.length) {
+      if (!knownPane && mode === 'bootstrap') {
+        return
+      }
+      if (!isFreshLegacyAttention(match.frame.environmentId, row, knownPane)) {
+        return 'stale'
+      }
+    }
+    match.accepted = true
+    return 'attested'
   }
 
   function commit(): void {
-    committed.forEach(acceptSessionMirrorAttention)
-    for (const [row, wakes] of confirmations) {
-      const wake = wakes.find((wake) => pending.has(wake) && remaining(wake) > 0)
+    for (const [row, { frame, legacy, exact, accepted }] of matches) {
+      if (accepted && exact.length) {
+        exact.forEach(acceptSessionMirrorAttention)
+        continue
+      }
+      if (!legacy || remaining(legacy) <= 0) {
+        continue
+      }
+      // An equal-version stream receipt can attest listAll without applying the inventory twice.
       const at = attentionStamp(row)
       if (
-        wake &&
-        at !== undefined &&
-        announceSilentAttention(
-          wake.environmentId,
-          wake.worktreeId,
-          {
-            paneKey: row.paneKey,
-            phase: row.state === 'done' ? 'done' : 'needs-you',
-            at
-          },
-          true
-        )
+        accepted ||
+        (mode !== 'bootstrap' &&
+          at !== undefined &&
+          (verdict.fullInventory
+            ? verdict.fullInventory.authoritative &&
+              (frame.decision.apply || isCurrentReceipt(frame))
+            : frame.decision.apply) &&
+          isFreshLegacyAttention(frame.environmentId, row) &&
+          announceSilentAttention(
+            frame.environmentId,
+            frame.worktreeId,
+            { paneKey: row.paneKey, phase: row.state === 'done' ? 'done' : 'needs-you', at },
+            true
+          ))
       ) {
-        wakes.forEach(acceptSessionMirrorAttention)
+        acceptSessionMirrorAttention(legacy)
       }
     }
   }
