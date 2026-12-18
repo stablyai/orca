@@ -89,6 +89,63 @@ it('continues the worker as its coordinator when the unanswered notice is still 
   }
 })
 
+it('continues the worker as its coordinator with a reply the Run sent to its other mail', async () => {
+  const fixture = createWorkerReleaseFixture()
+  const { taskId, dispatchId } = await fixture.startWorker()
+  const { db } = fixture
+  try {
+    const sent = await fixture.call('orchestration.send', {
+      from: 'term_worker',
+      to: `run:${fixture.activeRunId}`,
+      subject: 'Blocked',
+      body: 'The bucket is missing.',
+      type: 'escalation',
+      payload: JSON.stringify({ taskId, dispatchId })
+    })
+    const message = sent && typeof sent === 'object' && 'message' in sent ? sent.message : undefined
+    const id = message && typeof message === 'object' && 'id' in message ? String(message.id) : ''
+    await fixture.call('orchestration.reply', { id, body: ANSWER })
+    await fixture.call('orchestration.send', {
+      from: 'term_worker',
+      subject: 'Completed',
+      type: 'worker_done',
+      payload: JSON.stringify({ taskId, dispatchId, outcome: 'succeeded' })
+    })
+
+    await vi.waitFor(() => expect(getFollowUpDispatch(db, dispatchId)).toBeDefined())
+    const followUp = getFollowUpDispatch(db, dispatchId)
+    expect(
+      followUp && db.getAllMessages(`dispatch:${followUp.id}`).map(({ body }) => body)
+    ).toContain(ANSWER)
+  } finally {
+    db.close()
+  }
+})
+
+it('does not continue the worker for the unanswered notice alone', async () => {
+  const { db, runtime, dispatchId, questionId, finish } = await askingWorker()
+  try {
+    workerAskNotices(
+      runtime,
+      'shell'
+    )({ messageId: questionId, taker: 'shell', kind: 'worker-ask' })
+    await finish()
+
+    const runMail = `run:${db.getDispatchContextById(dispatchId)?.run_id}`
+    // Settled either way: Orca tells the coordinator it did not continue, or a follow-up started.
+    await vi.waitFor(
+      () =>
+        expect(
+          getFollowUpDispatch(db, dispatchId) ??
+            db.getAllMessages(runMail).find(({ type }) => type === 'escalation')
+        ).toBeDefined(),
+      { timeout: 5000 }
+    )
+    expect(getFollowUpDispatch(db, dispatchId)).toBeUndefined()
+  } finally {
+    db.close()
+  }
+})
 it.each([
   ['a failed report', 'failed'],
   ['its Dispatch completed over the worker', 'completed'],
