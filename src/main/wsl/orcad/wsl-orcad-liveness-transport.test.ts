@@ -38,7 +38,11 @@ import {
 } from './wsl-orcad-host-transport'
 import type { WslOrcadHostTarget } from './wsl-orcad-host-target'
 import { execCommand } from '../../ssh/remote-exec/remote-exec-command'
-import { fenceTransportOnStop, openWslConnectStopFence } from './wsl-orcad-connect-stop-fence'
+import {
+  fenceTransportOnStop,
+  openWslConnectStopFence,
+  wslConnectDeploySpawns
+} from './wsl-orcad-connect-stop-fence'
 import {
   gateTransportOnBackgroundStops,
   holdBackgroundStopFence
@@ -379,6 +383,32 @@ describeOnPosix('a background wsl.exe after a stop nothing reported yet', () => 
     } finally {
       fence.dispose()
       base.dispose()
+      await rm(tempDir, { recursive: true, force: true })
+    }
+  })
+
+  it("keeps a no-boot connect's loop past its deploy, as its listener dials' witness", async () => {
+    const tempDir = await mkdtemp(join(tmpdir(), 'orca-wsl-witness-'))
+    const { target, spawned, createTransport } = wslStandIn(distro, 'no-note', { tempDir })
+    const transport = createTransport({ target })
+    const spawns = wslConnectDeploySpawns(
+      distro,
+      transport,
+      {},
+      { requireRunning: async () => true }
+    )
+    try {
+      const deploy = spawns.options.createTransport!(target)
+      expect((await execCommand(deploy, 'echo deploy')).trim()).toBe('deploy')
+      deploy.dispose?.()
+      // A list read now would refuse: the dial passes only on the deploy's loop, still alive.
+      wsl.listed = []
+      const dial = await gateTransportOnBackgroundStops(transport, distro).exec('echo dial')
+      dial.resume()
+      await once(dial, 'close')
+      expect(spawned).toEqual(['loop', 'sh -c echo dial'])
+    } finally {
+      spawns.dispose()
       await rm(tempDir, { recursive: true, force: true })
     }
   })
