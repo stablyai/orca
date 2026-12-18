@@ -1,6 +1,7 @@
 // The item page's header: the item's number as its title until the page's own title scrolls away, then
 // that title; its status under it, and "4 of 6" too while the step row under the box is hidden. Back
 // returns to the list; tapping the title goes back to the top.
+import type { ReactNode } from 'react'
 import {
   formatBotItemNumber,
   isBotItemLive,
@@ -17,7 +18,8 @@ export function MobileBotItemPageHeader({
   stepper,
   titleScrolledAway = false,
   onBack,
-  onTitlePress
+  onTitlePress,
+  trailingButtons
 }: {
   /** Null while it loads or when it couldn't be read. */
   item: BotItem | null
@@ -26,6 +28,7 @@ export function MobileBotItemPageHeader({
   titleScrolledAway?: boolean
   onBack: () => void
   onTitlePress?: () => void
+  trailingButtons?: ReactNode
 }) {
   const t = useMobileTranslation()
   const subtitle = [
@@ -60,6 +63,7 @@ export function MobileBotItemPageHeader({
         label: t('bots.panel.backTo', 'Back to {{name}}', { name: t('bots.items.tab', 'Items') }),
         onPress: onBack
       }}
+      trailingButtons={trailingButtons}
     />
   )
 }
