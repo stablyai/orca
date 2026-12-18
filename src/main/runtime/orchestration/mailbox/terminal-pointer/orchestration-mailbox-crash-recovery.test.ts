@@ -73,6 +73,7 @@ async function reattachedCodex(
     sessionBoundary?: boolean
     turnEndedAt?: number
     hookEventName?: string
+    hostTurn?: { currentTurnKey: string; completed?: { turnKey: string } }
   } | null,
   retainedText?: string
 ) {
@@ -272,6 +273,45 @@ describe('orchestration mailbox crash recovery', () => {
     )
     const run = createBoundRun(db, 'Codex session start Run')
     insertDirectRunMessage(db, run.id, 'While a new session starts')
+    runtime.deliverPendingMessagesForHandle(TERMINAL_HANDLE)
+    await vi.advanceTimersByTimeAsync(10_000)
+    expect(pointerCount(write)).toBe(0)
+    expect(runtime.readTerminalMailHold(TERMINAL_HANDLE)?.kind).toBe('unverified')
+    db.close()
+  })
+
+  it('does not adopt a carried end without its own completed turn', async () => {
+    // A restatement can drop hookEventName; the host turn proves the end belongs to another turn.
+    const { db, runtime, write } = await reattachedCodex(
+      {
+        state: 'done',
+        sessionBoundary: true,
+        turnEndedAt: Date.now() - 60_000,
+        hostTurn: { currentTurnKey: 'turn:2', completed: { turnKey: 'turn:1' } }
+      },
+      CODEX_READY_SCREEN
+    )
+    const run = createBoundRun(db, 'Codex carried Run')
+    insertDirectRunMessage(db, run.id, 'While a carried rest is shown')
+    runtime.deliverPendingMessagesForHandle(TERMINAL_HANDLE)
+    await vi.advanceTimersByTimeAsync(10_000)
+    expect(pointerCount(write)).toBe(0)
+    expect(runtime.readTerminalMailHold(TERMINAL_HANDLE)?.kind).toBe('unverified')
+    db.close()
+  })
+
+  it('does not adopt a session-end rest for an agent without trusted-screen rules', async () => {
+    const { db, runtime, write } = await reattachedCodex(
+      {
+        state: 'done',
+        sessionBoundary: true,
+        turnEndedAt: Date.now() - 60_000,
+        hookEventName: 'agent_end'
+      },
+      CODEX_READY_SCREEN
+    )
+    const run = createBoundRun(db, 'Codex agent-end Run')
+    insertDirectRunMessage(db, run.id, 'While a session end is shown')
     runtime.deliverPendingMessagesForHandle(TERMINAL_HANDLE)
     await vi.advanceTimersByTimeAsync(10_000)
     expect(pointerCount(write)).toBe(0)

@@ -41,6 +41,7 @@ function doneRow(): AgentStatusIpcPayload {
 
 type ProbeInternals = {
   ptysById: Map<string, { lastAgentStatus: string | null; lastAgentStatusObservedLive: boolean }>
+  agentPromptExplicitStatusFloorByPtyId: Map<string, number>
 }
 
 /** A live Claude pane whose title left a non-input status, at an idle composer. */
@@ -134,6 +135,24 @@ describe('parked mail input probe', () => {
 
     expect(db.getMessageById(msgA.id)?.delivered_at).toEqual(expect.any(String))
     expect(db.getMessageById(msgB.id)?.delivered_at).toEqual(expect.any(String))
+    db.close()
+  })
+
+  it('does not adopt a rest older than the provider generation', async () => {
+    // A same-PTY provider reset raises the floor; a row from the predecessor must not be adopted.
+    const predecessor = doneRow()
+    const { db, runtime, write } = await livePaneWithStaleStatus(() => [predecessor])
+    const internals = runtime as unknown as ProbeInternals
+    internals.agentPromptExplicitStatusFloorByPtyId.set(PTY_ID, predecessor.receivedAt + 1)
+    const run = createBoundRun(db, 'Generation Run')
+    const message = insertDirectRunMessage(db, run.id, 'After a provider reset')
+    runtime.deliverPendingMessagesForHandle(TERMINAL_HANDLE)
+    await vi.advanceTimersByTimeAsync(
+      10_000 + PARKED_MAIL_PROBE_DELAYS_MS.reduce((sum, delay) => sum + delay, 0)
+    )
+
+    expect(pointerCount(write)).toBe(0)
+    expect(db.getMessageById(message.id)?.delivered_at).toBeFalsy()
     db.close()
   })
 
