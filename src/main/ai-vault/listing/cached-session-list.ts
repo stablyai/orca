@@ -76,12 +76,12 @@ export async function listAiVaultSessions(
   const depth = requestedAiVaultSessionDepth(args)
   const scanKey = aiVaultLocalScanKey(args)
   const now = Date.now()
-  if (args?.force === true) {
+  const transient = args?.transientLocalList === true
+  if (args?.force === true && !(transient && args.background)) {
     clearAiVaultBackgroundRestartCircuit()
   }
   // A full list for the same paths holds every row a scope-only one would, so All -> Project needs no rescan.
   const fullKey = args?.scopeOnly ? aiVaultLocalScanScopeKey({ ...args, scopeOnly: false }) : key
-  const transient = args?.transientLocalList === true
   const cachedList =
     transient || args?.force === true
       ? undefined
@@ -117,6 +117,10 @@ export async function listAiVaultSessions(
       const scanProgressWithAliases: LocalAiVaultScanProgressHandle = {
         ...scanProgress,
         partialSessions: (sessions) => {
+          // A reopened sidebar can subscribe before its new scan takes over this key.
+          if (transient && startGeneration !== cacheGeneration) {
+            return
+          }
           const aliased = attachAiVaultScopeCwdAliases(
             { sessions, issues: [], scannedAt: '' },
             scope

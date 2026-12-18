@@ -10,7 +10,11 @@ import {
 import type { AiVaultSessionLimit } from '../session-list/ai-vault-session-limit'
 import { AiVaultSessionPublicationGate } from './ai-vault-session-publication-gate'
 import { EMPTY_AI_VAULT_SESSIONS } from '../session-list/ai-vault-session-identity'
-import { createAiVaultAppliedScanBuilder, useAppliedAiVaultScan } from './ai-vault-applied-scan'
+import {
+  createAiVaultAppliedScanBuilder,
+  useAppliedAiVaultScan,
+  type AiVaultSessionRefreshResult
+} from './ai-vault-applied-scan'
 import { useAiVaultSessionHostRefreshEvents } from '../scope/ai-vault-host-refresh-events'
 import { isAiVaultScopeListAskedByPerson } from '../scope/ai-vault-host-scope-choice'
 import { AiVaultPendingRefresh, type AiVaultRefreshArgs } from './ai-vault-pending-refresh'
@@ -29,7 +33,6 @@ import { createNonSecureContextUuid as createBrowserUuid } from '../../../../../
 import { claimAiVaultForcedRescan, type AiVaultListMode } from './ai-vault-forced-rescan-budget'
 import {
   type AiVaultListResult,
-  type AiVaultSession,
   isAiVaultScanCancelledError as isAiVaultScanCancellation
 } from '../../../../../../shared/ai-vault/contracts/ai-vault-types'
 
@@ -45,20 +48,12 @@ export function useAiVaultSessionRefresh(
   sessionLimit: AiVaultSessionLimit,
   scopeOnly = false,
   mode: AiVaultListMode = 'history'
-): {
-  error: string | null
-  loading: boolean
-  scopePending: boolean
-  refresh: (args?: AiVaultRefreshArgs) => Promise<void>
-  scanResult: AiVaultListResult | null
-  sessions: readonly AiVaultSession[]
-  /** The depth the sessions on screen came from, which trails the selected one during a rescan. */
-  loadedSessionLimit: AiVaultSessionLimit | null
-} {
+): AiVaultSessionRefreshResult {
   const transient = mode === 'transient-local'
   const scanScopeKey = `${aiVaultSessionResultCacheKey(executionHostScope, scopePaths, scopeOnly)}\n${sessionLimit}`
   // A return to the panel opens on the list this scope already holds instead of a skeleton.
-  const { scan, applyScan } = useAppliedAiVaultScan(() => {
+  const refreshIdRef = useRef(0)
+  const { scan, applyScan, acceptScan } = useAppliedAiVaultScan(transient, refreshIdRef, () => {
     const request = { scopePaths, scopeOnly, executionHostScope, sessionLimit }
     const result = readCachedAiVaultSessionList({ ...request, transientLocalList: transient })
     return result && { result, limit: sessionLimit, scopeKey: scanScopeKey, scopeOnly }
@@ -70,7 +65,6 @@ export function useAiVaultSessionRefresh(
   const [terminalScopeKey, setTerminalScopeKey] = useState<string | null>(null)
   const requestTokenRef = useRef<string>(undefined!)
   requestTokenRef.current ??= createBrowserUuid()
-  const refreshIdRef = useRef(0)
   const refreshInFlightRef = useRef(false)
   // One queue per mount; created once, never replaced.
   const [pending] = useState(() => new AiVaultPendingRefresh())
@@ -222,6 +216,9 @@ export function useAiVaultSessionRefresh(
         cacheAiVaultSessionList(request, result, { replaceHostEntries: args.force === true })
         publicationGateRef.current.publish(result, (published) => {
           if (requestCurrent()) {
+            if (transient) {
+              acceptScan(refreshId)
+            }
             applyListed(published, true)
           }
         })
@@ -248,22 +245,21 @@ export function useAiVaultSessionRefresh(
       }
       // Read changing scope through refs; recursion requires a stable refresh identity.
     },
-    [applyScan, currentScanScopeKey, pending, transient, mode]
+    [acceptScan, applyScan, currentScanScopeKey, pending, transient, mode]
   )
 
   useEffect(() => {
     mountedRef.current = true
     const publicationGate = publicationGateRef.current
-    const requestToken = requestTokenRef.current
     return () => {
       mountedRef.current = false
       partialStateRef.current = null
       publicationGate.cancel()
       pending.clear()
       refreshIdRef.current += 1
-      // History lets its scan warm the cache. A transient reader only owns its own waiter.
+      // Passive collapse must not retire the shared scanner. A remount can join the scan.
       if (transient && refreshInFlightRef.current) {
-        cancelSessionList(requestToken)
+        requestTokenRef.current = createBrowserUuid()
       }
       refreshInFlightRef.current = false
     }
