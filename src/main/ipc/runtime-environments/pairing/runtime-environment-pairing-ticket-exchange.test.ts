@@ -2,7 +2,7 @@
 import { mkdtempSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { afterAll, afterEach, beforeEach, expect, it, vi } from 'vitest'
+import { afterAll, afterEach, beforeAll, beforeEach, expect, it, vi } from 'vitest'
 import { removeTempDirs } from '../../../../shared/testing/remove-temp-dirs.test-support'
 import {
   addEnvironmentFromPairingCode,
@@ -71,8 +71,11 @@ function serveFrom(registry: DeviceRegistry): void {
   })
 }
 
-beforeEach(() => {
+beforeAll(() => {
   useInlineEnvironmentStoreForCli()
+})
+
+beforeEach(() => {
   send.mockReset()
 })
 
