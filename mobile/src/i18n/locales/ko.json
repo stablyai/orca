@@ -10215,5 +10215,17 @@
       "unread": "읽지 않음",
       "all": "전체"
     }
+  },
+  "crashReport": {
+    "sent": "크래시 보고서가 전송되었습니다.",
+    "uiErrorTitle": "Orca에서 복구 가능한 UI 오류가 발생했습니다",
+    "closedTitle": "Orca가 예기치 않게 종료되었습니다",
+    "uiErrorDescription": "개인정보를 보호하는 진단 보고서를 보내 실패한 UI 영역을 파악하는 데 도움을 주세요.",
+    "closedSummary": "문제를 해결할 수 있도록 개인정보를 보호하는 보고서를 보내 주세요.",
+    "uiErrorNotesPlaceholder": "선택 사항: 이 UI 오류가 발생하기 전에 무엇을 하고 있었나요?",
+    "closedNotesQuestion": "무엇을 하고 있었나요? (선택 사항)",
+    "details": "세부 정보",
+    "sendReport": "보고서 보내기",
+    "dontSend": "보내지 않음"
   }
 }

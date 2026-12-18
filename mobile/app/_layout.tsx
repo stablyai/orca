@@ -51,6 +51,7 @@ import { FEED_PREVIEW_LAYOUT_KEY, seedFeedPreviewLayout } from '../src/home/feed
 import { subscribeMobileUiLanguage } from '../src/i18n/mobile-i18n'
 import { startDeviceStore } from '../src/device-store/device-store'
 import { startJsStallWatch } from '../src/diagnostics/js-stall-watch'
+import { MobileCrashReportPrompt } from '../src/diagnostics/crash/MobileCrashReportPrompt'
 import {
   NativeScreenErrorBoundary,
   NativeScreenRecovery
@@ -274,7 +275,6 @@ export default function RootLayout() {
                       options={{ headerShown: false, presentation: 'modal', gestureEnabled: false }}
                     />
                     <Stack.Screen name="settings" options={{ headerShown: false }} />
-                    <Stack.Screen name="host-settings" options={{ headerShown: false }} />
                     <Stack.Screen name="appearance-settings" options={{ headerShown: false }} />
                     <Stack.Screen name="terminal-settings" options={{ headerShown: false }} />
                     <Stack.Screen name="terminal-font-settings" options={{ headerShown: false }} />
@@ -310,6 +310,8 @@ export default function RootLayout() {
             </ThemeProvider>
             {isRetiredGithubAndroidApp ? <AppMoveScreen /> : null}
           </NativeScreenErrorBoundary>
+          {/* Outside the boundary: it asks over the recovery screen a failed render leaves. */}
+          <MobileCrashReportPrompt />
         </View>
       </OrcaQueryProvider>
     </RpcClientProvider>

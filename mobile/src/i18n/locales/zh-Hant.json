@@ -10215,5 +10215,17 @@
       "unread": "未讀",
       "all": "全部"
     }
+  },
+  "crashReport": {
+    "sent": "已傳送當機報告。",
+    "uiErrorTitle": "Orca 遇到可復原的介面錯誤",
+    "closedTitle": "Orca 意外關閉",
+    "uiErrorDescription": "傳送保護隱私的診斷報告，協助我們了解發生錯誤的介面。",
+    "closedSummary": "傳送保護隱私的報告，協助我們修正問題。",
+    "uiErrorNotesPlaceholder": "選填：介面發生此錯誤前，正在進行什麼操作？",
+    "closedNotesQuestion": "你當時在做什麼？（選填）",
+    "details": "詳情",
+    "sendReport": "傳送報告",
+    "dontSend": "不要傳送"
   }
 }

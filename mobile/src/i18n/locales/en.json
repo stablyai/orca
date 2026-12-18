@@ -10250,5 +10250,24 @@
     "expired": "Link expired",
     "offline": "Computer disconnected",
     "reconnect": "Reconnect your computer to see its artifacts."
+  },
+  "crashReport": {
+    "sent": "Crash report sent.",
+    "uiErrorTitle": "Orca hit a recoverable UI error",
+    "closedTitle": "Orca closed unexpectedly",
+    "uiErrorDescription": "Send a privacy-safe diagnostic report to help us understand the failed UI surface.",
+    "closedSummary": "Send a privacy-safe report so we can fix it.",
+    "uiErrorNotesPlaceholder": "Optional: what were you doing before this UI error?",
+    "closedNotesQuestion": "What were you doing? (optional)",
+    "notSent": "Crash report wasn’t sent. Check your connection and try again.",
+    "details": "Details",
+    "sendReport": "Send report",
+    "dontSend": "Don’t send",
+    "test": {
+      "title": "Crash test",
+      "message": "For checking crash reports. Each one breaks the app on purpose.",
+      "screen": "Break this screen",
+      "app": "Crash the app"
+    }
   }
 }

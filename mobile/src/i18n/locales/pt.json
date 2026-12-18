@@ -10410,5 +10410,17 @@
       "unread": "Não lidas",
       "all": "Todas"
     }
+  },
+  "crashReport": {
+    "sent": "Relatório de falha enviado.",
+    "uiErrorTitle": "O Orca encontrou um erro de UI recuperável",
+    "closedTitle": "O Orca foi fechado inesperadamente",
+    "uiErrorDescription": "Envie um relatório de diagnóstico que preserva sua privacidade para nos ajudar a entender a parte da UI que falhou.",
+    "closedSummary": "Envie um relatório que protege sua privacidade para podermos corrigir isso.",
+    "uiErrorNotesPlaceholder": "Opcional: o que você estava fazendo antes deste erro de UI?",
+    "closedNotesQuestion": "O que você estava fazendo? (opcional)",
+    "details": "Detalhes",
+    "sendReport": "Enviar relatório",
+    "dontSend": "Não enviar"
   }
 }

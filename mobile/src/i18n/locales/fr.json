@@ -10410,5 +10410,17 @@
       "unread": "Non lus",
       "all": "Tout"
     }
+  },
+  "crashReport": {
+    "sent": "Rapport de plantage envoyé.",
+    "uiErrorTitle": "Orca a rencontré une erreur d'interface récupérable",
+    "closedTitle": "Orca s'est fermé de manière inattendue",
+    "uiErrorDescription": "Envoyez un rapport de diagnostic respectueux de la vie privée pour nous aider à comprendre la partie de l'interface qui a échoué.",
+    "closedSummary": "Envoyez un rapport respectueux de la confidentialité pour que nous puissions corriger le problème.",
+    "uiErrorNotesPlaceholder": "Facultatif : que faisiez-vous avant cette erreur d'interface ?",
+    "closedNotesQuestion": "Que faisiez-vous ? (facultatif)",
+    "details": "Détails",
+    "sendReport": "Envoyer le rapport",
+    "dontSend": "Ne pas envoyer"
   }
 }
