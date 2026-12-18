@@ -185,9 +185,14 @@ export async function runForEvent(
   }
   // Admit one event at a time, so two on one subject cannot both miss the run to fold into.
   const startGate = gate && 'reserve' in gate ? gate : undefined
-  const admitted = await ctx.inLane(automationId, () =>
-    admitEvent(ctx, automationId, event, startGate)
-  )
+  // The binding gate is re-checked inside the lane: a disconnect while the event waits for the
+  // lane must still stop admission, not only the pre-lane check.
+  const admitted = await ctx.inLane(automationId, async () => {
+    if (gate && 'live' in gate && !gate.live()) {
+      return null
+    }
+    return admitEvent(ctx, automationId, event, startGate)
+  })
   if (!admitted?.launch) {
     return admitted?.run ?? null
   }

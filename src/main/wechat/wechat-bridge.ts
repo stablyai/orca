@@ -1,5 +1,5 @@
 // Bridges WechatRouter events to ExternalConversationSeam and delegates reply outbox draining.
-// v1 is owner DM plus explicitly listed members: no status cards, no threads, no prompt cards.
+// v1 is one owner plus explicitly listed members: no status cards, no threads, no prompt cards.
 import type { ConnectorReplyJournal } from '../connector-cloud/connector-reply-outbox'
 import type { ExternalConversationHost } from '../external-conversations/external-conversation-host'
 import type { ExternalConversationSeam } from '../external-conversations/external-conversation-seam'
@@ -143,8 +143,8 @@ export class WechatBridge {
     const client = this.deps.getClient(app.wechatBotId)
     let prompt = message.text
     let images: string[] | undefined
-    // v1 is owner DM only: a listed member's attachments are never fetched, so the download
-    // stays behind the owner check.
+    // v1 reads the owner's media only: a listed member's attachments are never fetched, so the
+    // download stays behind the owner check.
     if (client && message.media?.length && role === 'owner') {
       const resolved = await resolveInboundAttachments(
         new WechatAttachmentAdapter(client, message.media),

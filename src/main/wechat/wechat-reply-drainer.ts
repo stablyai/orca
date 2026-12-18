@@ -14,6 +14,7 @@ const OUTBOX_RETRY_BASE_MS = 1_000
 const OUTBOX_RETRY_MAX_MS = 30_000
 
 type FilledRow = JournalConnectorReplyRow & { fill: NonNullable<JournalConnectorReplyRow['fill']> }
+type Filled = FilledRow
 
 export type WechatReplyDrainerDeps = {
   stateStore: WechatStateStore
@@ -32,6 +33,9 @@ export class WechatReplyDrainer {
   private readonly retryAttempts = new Map<string, number>()
   /** Bumped on stop or clear so a drain still in flight knows its account is gone. */
   private readonly generations = new Map<string, number>()
+  /** Answer groups a page boundary split: their rows are held until the last row is seen, so
+   *  one answer is never sent twice from two pages. */
+  private readonly pendingGroups = new Map<string, Filled[]>()
 
   constructor(deps: WechatReplyDrainerDeps) {
     this.deps = deps
@@ -40,6 +44,7 @@ export class WechatReplyDrainer {
 
   stop(): void {
     this.again.clear()
+    this.pendingGroups.clear()
     for (const timer of this.retryTimers.values()) {
       clearTimeout(timer)
     }
@@ -52,6 +57,11 @@ export class WechatReplyDrainer {
 
   clearBot(wechatBotId: string): void {
     this.again.delete(wechatBotId)
+    for (const key of this.pendingGroups.keys()) {
+      if (key.startsWith(`${wechatBotId}\0`)) {
+        this.pendingGroups.delete(key)
+      }
+    }
     const timer = this.retryTimers.get(wechatBotId)
     if (timer) {
       clearTimeout(timer)
@@ -118,11 +128,35 @@ export class WechatReplyDrainer {
         return
       }
       after = page.at(-1)?.deliveryId ?? after
+      // Rows of one answer can straddle a page boundary: hold a group whose head row is not
+      // the page's first row until its remaining rows arrive, so it sends once, whole.
+      const complete: Filled[] = []
+      const held: Filled[] = []
+      const byGroup = new Map<string, Filled[]>()
+      for (const row of page) {
+        if (row.account !== account || row.conversation.source !== 'wechat' || !row.fill) {
+          continue
+        }
+        const key = `${wechatBotId}\0${row.conversation.externalId}\0${row.fill.answerDeliveryId}`
+        byGroup.set(key, [...(byGroup.get(key) ?? []), { ...row, fill: row.fill }])
+      }
+      for (const [key, rows] of byGroup) {
+        const pending = this.pendingGroups.get(key)
+        if (pending) {
+          complete.push(...pending, ...rows)
+          this.pendingGroups.delete(key)
+        } else if (page.length === OUTBOX_PAGE_SIZE && rows[0].deliveryId !== page[0].deliveryId) {
+          held.push(...rows)
+          this.pendingGroups.set(key, rows)
+        } else {
+          complete.push(...rows)
+        }
+      }
       await drainLocalReplies(
         journal,
         account,
         'wechat',
-        page,
+        [...complete, ...held],
         async (first, ids) => {
           if (stale()) {
             return false
