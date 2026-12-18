@@ -84,6 +84,33 @@ export function recordNativeScreenCrash(error: unknown, route: string): void {
   }
 }
 
+/** A page a desktop served failed to render; the shell is still running. */
+export function recordPageCrash(
+  error: { category: string; message: string },
+  stacks: { stack?: string; componentStack?: string },
+  page: { route: string; pageBuildId?: string; desktopVersion?: string | undefined }
+): void {
+  try {
+    mobileCrashStore.record({
+      source: 'mobile-page',
+      processType: 'webview-page',
+      reason: 'page-fault',
+      ...(page.desktopVersion ? { desktopVersion: page.desktopVersion } : {}),
+      ...(page.pageBuildId ? { pageBuildId: page.pageBuildId } : {}),
+      details: {
+        error_name: error.category,
+        error_message: crashMessageLine(error.message),
+        // Normalized again here: the page is the desktop's code, and this is the app's own boundary.
+        error_stack: normalizeCrashStack(stacks.stack) || undefined,
+        component_stack: normalizeCrashStack(stacks.componentStack) || undefined,
+        route: crashRouteLabel(page.route)
+      }
+    })
+  } catch (failure) {
+    console.warn('[crash-report] could not record a page crash', failure)
+  }
+}
+
 /** Saves a fatal JS error before React Native's own handler ends the process. */
 export function installFatalJsCrashCapture(): void {
   const previous = ErrorUtils.getGlobalHandler()
