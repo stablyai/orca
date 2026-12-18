@@ -365,6 +365,7 @@ export function EmulatorDeviceFrame({
         >
           {showStream && !streamSize && previewUrl?.endsWith('/stream.scrcpy') && (
             <Button
+              variant="theme-accent"
               className="absolute left-1/2 top-1/2 z-10 -translate-x-1/2 -translate-y-1/2"
               disabled={!controlStream.connected}
               onClick={() => controlStream.scrcpyKeyboard?.sendKey('wake', false)}
