@@ -11,9 +11,10 @@ import { useMobileTranslation } from '../../../i18n/use-mobile-translation'
 import type { QueuedMessageCard } from '../../../../../src/shared/agent-session/view/structured-agent-session-queued-cards'
 import {
   QUEUE_BATCH_METHOD,
+  createQueueBatchOffer,
   queueBatchAttempt,
   queueBatchClientBlock,
-  queueBatchOffer,
+  queueBatchLive,
   type QueueBatchAttempt,
   type QueueBatchControl
 } from '../../../../../src/shared/agent-session/view/structured-agent-session-queue-batch'
@@ -82,6 +83,14 @@ export function useMobileStructuredAgentMutate(args: {
   )
 }
 
+/** The running turn Send all may join on a host that takes it, and this phone's own sends. */
+export type MobileQueuedBatchTurn = {
+  turnId: string | null
+  queueSendsNext: boolean
+  sendsOut: { sending: () => boolean }
+  sends: { unconfirmed: boolean }
+}
+
 export function useMobileQueuedBatch(
   args: Parameters<typeof useMobileStructuredQueuedMessageControls>[0],
   {
@@ -98,21 +107,31 @@ export function useMobileQueuedBatch(
 ): QueueBatchControl | undefined {
   const { queuedMessages, sessionKey, mutate, onSendError } = args
   const t = useMobileTranslation()
+  const turn = args.batchTurn
+  const live = queueBatchLive(
+    args.batchLiveCapable === true,
+    turn?.turnId,
+    turn?.queueSendsNext === true
+  )
+  const joinsTurn = live !== undefined
+  const sending = turn?.sendsOut.sending() === true
   const batchBlock = queueBatchClientBlock({
     stopping: args.batchStopping,
     prompt: args.batchPromptOpen,
     editing,
-    working: args.batchWorking,
+    // A send in flight or with an unknown outcome may already be in the running turn: wait rather than join it.
+    working:
+      (args.batchWorking === true && !joinsTurn) || sending || turn?.sends.unconfirmed === true,
     unavailable: !current
   })
   const batchShown = args.batchCapable === true && cards.length >= 2
-  const batchOffer = useMemo(
-    () => (batchShown ? queueBatchOffer(queuedMessages, cards, batchBlock) : undefined),
-    [batchShown, queuedMessages, cards, batchBlock]
-  )
+  const offer = useMemo(() => createQueueBatchOffer(), [])
+  // Below two cards, or on another chat without a batch, the last queue is let go.
+  const batchOffer = batchShown ? offer(queuedMessages, cards, batchBlock, live) : offer.clear()
   const attemptRef = useRef<{ sessionKey: string; attempt: QueueBatchAttempt } | null>(null)
   const sendAll = useCallback(async (): Promise<boolean> => {
-    const batch = batchOffer?.batch
+    // Built here, never in render: a disabled control must not allocate its payload.
+    const batch = sending ? undefined : batchOffer?.buildBatch?.()
     if (!batch) {
       return false
     }
@@ -136,6 +155,6 @@ export function useMobileQueuedBatch(
       }
     }
     return resolved(result.status === 'accepted')
-  }, [batchOffer, mutate, onSendError, resolved, sessionKey, t])
+  }, [batchOffer, mutate, onSendError, resolved, sending, sessionKey, t])
   return batchOffer ? { block: batchOffer.block, send: sendAll } : undefined
 }
