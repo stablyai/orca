@@ -1,8 +1,25 @@
 // Bot API calls that read a chat or change a message already in it: captions, pins and getChat.
-import type { TelegramChat, TelegramMessage } from './telegram-api-types'
+import { TelegramApiError, type TelegramChat, type TelegramMessage } from './telegram-api-types'
 import type { TelegramHttpTransport } from './telegram-http-transport'
 
 type MessageAddress = { chatId: number | string; messageId: number; signal?: AbortSignal }
+
+export type TelegramMessageBody = { text: string; parseMode?: 'HTML' }
+
+/** Sends the HTML, or the same words plain when Telegram can't read it. */
+export async function withHtmlFallback<T>(
+  { html, plainFallback }: { html: string; plainFallback: string },
+  send: (body: TelegramMessageBody) => Promise<T>
+): Promise<T> {
+  try {
+    return await send({ text: html, parseMode: 'HTML' })
+  } catch (error) {
+    if (error instanceof TelegramApiError && error.kind === 'entity_parse') {
+      return send({ text: plainFallback })
+    }
+    throw error
+  }
+}
 
 export class TelegramChatActionsApi {
   constructor(protected readonly transport: TelegramHttpTransport) {}

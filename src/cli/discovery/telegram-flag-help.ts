@@ -1,5 +1,5 @@
 const TARGET = '--ref <target|ref>     owner (the default), an @username, name or chat id, or a ref'
-const MESSAGE = '--ref <ref>            The message’s ref, as `orca telegram post` printed it'
+const MESSAGE = "--ref <ref>            The message's ref, as `orca telegram post` printed it"
 const TOPIC = '--topic <id>           Post in this topic of the chat'
 const TEXT_FILE = '--text-file <path|->   Read the text from a file, or - for stdin'
 
@@ -22,8 +22,8 @@ export const TELEGRAM_FLAG_HELP: Record<string, Record<string, string>> = {
   },
   'telegram react': {
     ref: MESSAGE,
-    emoji: '--emoji <emoji>        One of Telegram’s reaction emoji, such as 👍',
-    remove: '--remove               Clear the bot’s reaction'
+    emoji: "--emoji <emoji>        One of Telegram's reaction emoji, such as 👍",
+    remove: "--remove               Clear the bot's reaction"
   },
   'telegram edit': {
     ref: MESSAGE,

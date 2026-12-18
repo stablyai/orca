@@ -6,7 +6,7 @@ import type {
   TelegramRefView
 } from '../../shared/telegram-actions-contract'
 
-const line = ({ ref, label }: TelegramRefView) => `${ref}  ${label}`
+export const line = ({ ref, label }: TelegramRefView) => `${ref}  ${label}`
 
 export const formatTelegramPost = (result: TelegramPostResult): string =>
   [

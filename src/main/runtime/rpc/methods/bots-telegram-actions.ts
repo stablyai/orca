@@ -17,7 +17,6 @@ import { prepareOutboundFiles } from '../../../local-connectors/outbound-files'
 import { checkTelegram, findInTelegram } from '../../../telegram/telegram-action-reads'
 import {
   resolveTelegramPlace,
-  telegramActionLinks,
   telegramNotConnected,
   type TelegramPlace
 } from '../../../telegram/telegram-action-target'
@@ -60,9 +59,9 @@ function callingBot({ runtime, orchestrationCaller }: RpcContext, reads: boolean
 async function asCallingBot<T>(
   context: RpcContext,
   act: (host: TelegramHostService, bot: Bot) => Promise<T>,
-  options: { reads?: true } = {}
+  { reads = false }: { reads?: boolean } = {}
 ): Promise<T> {
-  const bot = callingBot(context, options.reads === true)
+  const bot = callingBot(context, reads)
   if (!bot.telegramBots?.length) {
     throw telegramNotConnected()
   }
@@ -85,10 +84,7 @@ const atPlace = <T>(
   context: RpcContext,
   { target, topic }: { target?: string; topic?: number },
   act: (host: TelegramHostService, place: TelegramPlace) => Promise<T>
-) =>
-  asCallingBot(context, (host, bot) =>
-    act(host, resolveTelegramPlace(host, bot, telegramActionLinks(host, bot), target, topic))
-  )
+) => asCallingBot(context, (host, bot) => act(host, resolveTelegramPlace(host, bot, target, topic)))
 
 export const BOT_TELEGRAM_ACTION_METHODS = [
   defineMethod({

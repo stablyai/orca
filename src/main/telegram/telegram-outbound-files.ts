@@ -41,8 +41,8 @@ function classify(err: unknown): OutboundFileRefusalReason {
     : 'unknown_outcome'
 }
 
-export type TelegramUpload = { photo: boolean; blob: Blob; reopen: () => Promise<Blob> }
-export type TelegramFileOutcome =
+type TelegramUpload = { photo: boolean; blob: Blob; reopen: () => Promise<Blob> }
+type TelegramFileOutcome =
   | { message: TelegramMessage }
   | { reason: OutboundFileRefusalReason; error: unknown }
 

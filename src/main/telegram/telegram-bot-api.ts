@@ -11,7 +11,7 @@ import {
   type TelegramUserProfilePhotos,
   type TelegramWebhookInfo
 } from './telegram-api-types'
-import { TelegramChatActionsApi } from './telegram-chat-actions-api'
+import { TelegramChatActionsApi, withHtmlFallback } from './telegram-chat-actions-api'
 import {
   buildTelegramReplyParameters,
   DEFAULT_TELEGRAM_REQUEST_TIMEOUT_MS,
@@ -169,14 +169,7 @@ export class TelegramBotApiClient extends TelegramChatActionsApi {
       plainFallback: string
     }
   ): Promise<TelegramMessage> {
-    try {
-      return await this.sendMessage({ ...params, text: params.html, parseMode: 'HTML' })
-    } catch (error) {
-      if (error instanceof TelegramApiError && error.kind === 'entity_parse') {
-        return this.sendMessage({ ...params, text: params.plainFallback })
-      }
-      throw error
-    }
+    return withHtmlFallback(params, (body) => this.sendMessage({ ...params, ...body }))
   }
 
   editMessageText(params: {

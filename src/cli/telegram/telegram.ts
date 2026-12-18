@@ -23,7 +23,8 @@ import { localFile } from '../slack/slack-action-files'
 import {
   formatTelegramCheck,
   formatTelegramFind,
-  formatTelegramPost
+  formatTelegramPost,
+  line
 } from './telegram-action-format'
 
 type TelegramMethod = (typeof BOT_TELEGRAM_ACTION_METHOD_NAMES)[number]
@@ -101,18 +102,13 @@ const attach: CommandHandler = async (context) => {
 /** The verbs on one message, named by the ref `post` or `attach` printed. */
 function onMessage(
   method: TelegramMethod,
-  done: (flags: HandlerContext['flags']) => string,
-  args: (context: HandlerContext) => Promise<Record<string, unknown>> | Record<string, unknown>
+  args: (context: HandlerContext) => Promise<Record<string, unknown>> | Record<string, unknown>,
+  format: (value: TelegramRefView) => string
 ): CommandHandler {
   return async (context) => {
     requireBotChat()
     const ref = getRequiredStringFlag(context.flags, 'ref')
-    await act<TelegramRefView>(
-      context,
-      method,
-      { ref, ...(await args(context)) },
-      (value) => `${done(context.flags)}: ${value.ref}`
-    )
+    await act<TelegramRefView>(context, method, { ref, ...(await args(context)) }, format)
   }
 }
 
@@ -121,30 +117,30 @@ export const TELEGRAM_HANDLERS: Record<string, CommandHandler> = {
   'telegram attach': attach,
   'telegram react': onMessage(
     'bots.telegram.react',
-    (flags) => (flags.get('remove') === true ? 'Reaction removed' : 'Reacted'),
     ({ flags }) => ({
       emoji: getRequiredStringFlag(flags, 'emoji'),
       ...(flags.get('remove') === true ? { remove: true } : {})
-    })
+    }),
+    line
   ),
   'telegram edit': onMessage(
     'bots.telegram.edit',
-    () => 'Edited',
-    async ({ flags, cwd }) => ({ text: await readMessageText(flags, cwd, true) })
+    async ({ flags, cwd }) => ({ text: await readMessageText(flags, cwd, true) }),
+    ({ ref }) => `Edited: ${ref}`
   ),
   'telegram delete': onMessage(
     'bots.telegram.delete',
-    () => 'Deleted',
-    () => ({})
+    () => ({}),
+    ({ ref }) => `Deleted: ${ref}`
   ),
   'telegram pin': onMessage(
     'bots.telegram.pin',
-    (flags) => (flags.get('unpin') === true ? 'Unpinned' : 'Pinned'),
-    ({ flags }) => (flags.get('unpin') === true ? { unpin: true } : {})
+    ({ flags }) => (flags.get('unpin') === true ? { unpin: true } : {}),
+    line
   ),
   'telegram check': async (context) => {
     requireBotChat()
-    const { target } = destination(context.flags)
+    const target = getPresentNonBlankStringFlag(context.flags, 'ref')
     await act<TelegramCheckResult>(
       context,
       'bots.telegram.check',

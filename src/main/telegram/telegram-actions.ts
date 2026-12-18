@@ -15,6 +15,7 @@ import {
 } from './telegram-action-target'
 import { TelegramApiError, type TelegramMessage } from './telegram-api-types'
 import { TELEGRAM_UPLOAD_TIMEOUT_MS } from './telegram-bot-api'
+import { withHtmlFallback, type TelegramMessageBody } from './telegram-chat-actions-api'
 import {
   chunkTelegramHtml,
   markdownToTelegramHtml,
@@ -24,32 +25,26 @@ import {
 } from './telegram-format'
 import { sendAsPhotoOrDocument } from './telegram-outbound-files'
 
-type Formatted = { text: string; parseMode?: 'HTML' }
+type Words = { html: string; plainFallback: string }
 
 const invalid = (message: string) => new ConnectorActError('connector_invalid_request', message)
+const emptyText = () => invalid('The text is empty.')
 
-/** Telegram HTML, or the same words plain when Telegram can't read the HTML. */
-async function withPlainFallback<T>(html: string, send: (body: Formatted) => Promise<T>) {
-  try {
-    return await send({ text: html, parseMode: 'HTML' })
-  } catch (error) {
-    if (error instanceof TelegramApiError && error.kind === 'entity_parse') {
-      return send({ text: stripTelegramHtml(html) })
-    }
-    throw error
+function requireLength({ plainFallback: { length } }: Words, maxChars: number, what: string) {
+  if (length > maxChars) {
+    throw invalid(`${what} takes up to ${maxChars} characters; this has ${length}.`)
   }
 }
 
-function formatted(text: string, maxChars: number, tooLong: string): string {
+/** Markdown for one message or caption, which Telegram can't split. */
+function oneMessage(text: string, maxChars: number, what: string): Words {
   const html = markdownToTelegramHtml(text)
-  const { length } = stripTelegramHtml(html)
-  if (length === 0) {
-    throw invalid('The text is empty.')
+  const words = { html, plainFallback: stripTelegramHtml(html) }
+  if (words.plainFallback.length === 0) {
+    throw emptyText()
   }
-  if (length > maxChars) {
-    throw invalid(`${tooLong} takes up to ${maxChars} characters; this has ${length}.`)
-  }
-  return html
+  requireLength(words, maxChars, what)
+  return words
 }
 
 const destination = (place: TelegramPlace) => ({
@@ -66,7 +61,7 @@ async function recordPost(
   place: TelegramPlace,
   message: TelegramMessage
 ): Promise<TelegramPostedMessage> {
-  const { link, chatId, label } = place
+  const { link, chatId } = place
   const messageId = message.message_id
   // A reply lands in its message's topic; in a plain group the id names a reply chain, not a topic.
   const threadId = message.is_topic_message === true ? message.message_thread_id : place.threadId
@@ -74,7 +69,7 @@ async function recordPost(
     .recordPostedMessage(link.telegramBotId, chatId, messageId)
     .catch((error: unknown) => console.warn('[telegram] could not record a post', error))
   return {
-    ...telegramPlaceView({ link, chatId, label, threadId, messageId }),
+    ...telegramPlaceView({ ...place, threadId, messageId }),
     chatId,
     messageId,
     ...(threadId === undefined ? {} : { threadId })
@@ -89,7 +84,7 @@ export async function postTelegramText(
 ): Promise<TelegramPostResult> {
   const chunks = chunkTelegramHtml(markdownToTelegramHtml(text), TELEGRAM_MAX_MESSAGE_CHARS)
   if (chunks.length === 0) {
-    throw invalid('The text is empty.')
+    throw emptyText()
   }
   const sent: TelegramPostedMessage[] = []
   const sentFiles: { name: string; ref: string }[] = []
@@ -144,7 +139,7 @@ export async function attachTelegramFile(
   const caption =
     text === undefined
       ? undefined
-      : formatted(
+      : oneMessage(
           text,
           TELEGRAM_MAX_CAPTION_CHARS,
           "Nothing was posted: post longer words with `orca telegram post --file`. A file's text"
@@ -160,11 +155,11 @@ async function sendTelegramFile(
   host: TelegramActionHost,
   place: TelegramPlace,
   file: OutboundFileItem,
-  caption?: string
+  caption?: Words
 ) {
   const { client } = place.link
   const outcome = await sendAsPhotoOrDocument(file, ({ photo, blob }) => {
-    const send = (body?: Formatted) => {
+    const send = (body?: TelegramMessageBody) => {
       const upload = {
         ...destination(place),
         filename: file.name,
@@ -175,7 +170,7 @@ async function sendTelegramFile(
         ? client.sendPhoto({ ...upload, photo: blob })
         : client.sendDocument({ ...upload, document: blob })
     }
-    return caption === undefined ? send() : withPlainFallback(caption, send)
+    return caption ? withHtmlFallback(caption, send) : send()
   })
   if ('reason' in outcome) {
     throw outcome.error ?? invalid(`${file.name} can't be read.`)
@@ -199,37 +194,41 @@ function requireOwnPost(host: TelegramActionHost, target: TelegramPlace, verb: s
 const apiFailure = (error: unknown, description: RegExp) =>
   error instanceof TelegramApiError && description.test(error.description)
 
+/** A file's words are its caption, which Telegram edits by a method of its own. */
+async function replaceWords(
+  { link: { client }, chatId, messageId }: TelegramPlace & { messageId: number },
+  words: Words
+): Promise<void> {
+  const address = { chatId, messageId }
+  try {
+    await withHtmlFallback(words, (body) =>
+      client.editMessageText({ ...address, ...body, disableWebPagePreview: true })
+    )
+  } catch (error) {
+    if (!apiFailure(error, /no text in the message to edit/i)) {
+      throw error
+    }
+    requireLength(words, TELEGRAM_MAX_CAPTION_CHARS, "A file's text")
+    await withHtmlFallback(words, ({ text: caption, parseMode }) =>
+      client.editMessageCaption({ ...address, caption, parseMode })
+    )
+  }
+}
+
 export async function editTelegramMessage(
   host: TelegramActionHost,
   target: TelegramPlace,
   text: string
 ): Promise<TelegramRefView> {
   const place = requireOwnPost(host, target, 'edit')
-  const { chatId, messageId } = place
-  const { client } = place.link
-  const html = formatted(text, TELEGRAM_MAX_MESSAGE_CHARS, 'An edited message')
+  const words = oneMessage(text, TELEGRAM_MAX_MESSAGE_CHARS, 'An edited message')
   try {
-    await withPlainFallback(html, (body) =>
-      client.editMessageText({ chatId, messageId, ...body, disableWebPagePreview: true })
-    )
-      .catch((error: unknown) => {
-        if (!apiFailure(error, /no text in the message to edit/i)) {
-          throw error
-        }
-        // A file's words are its caption.
-        formatted(text, TELEGRAM_MAX_CAPTION_CHARS, "A file's text")
-        return withPlainFallback(html, ({ text: caption, parseMode }) =>
-          client.editMessageCaption({ chatId, messageId, caption, parseMode })
-        )
-      })
-      .catch((error: unknown) => {
-        // It already says that.
-        if (!apiFailure(error, /message is not modified/i)) {
-          throw error
-        }
-      })
+    await replaceWords(place, words)
   } catch (error) {
-    throw telegramActionFailure(error, { at: place, kind: 'change', what: 'the edit' })
+    // Editing a message to the words it already has is done, not refused.
+    if (!apiFailure(error, /message is not modified/i)) {
+      throw telegramActionFailure(error, { at: place, kind: 'change', what: 'the edit' })
+    }
   }
   return telegramPlaceView(place)
 }
@@ -239,7 +238,7 @@ export async function deleteTelegramMessage(
   target: TelegramPlace
 ): Promise<TelegramRefView> {
   const place = requireOwnPost(host, target, 'delete')
-  return onMessage(place, 'the delete', ({ client }, address) => client.deleteMessage(address))
+  return actOnMessage(place, 'the delete', ({ client }, address) => client.deleteMessage(address))
 }
 
 export function reactInTelegram(
@@ -248,18 +247,18 @@ export function reactInTelegram(
 ): Promise<TelegramRefView> {
   // Telegram names its reactions without the emoji variation selector (❤, not ❤️).
   const reaction = emoji?.replaceAll('\uFE0F', '')
-  return onMessage(target, 'the reaction', ({ client }, address) =>
+  return actOnMessage(target, 'the reaction', ({ client }, address) =>
     client.setMessageReaction({ ...address, emoji: reaction })
   )
 }
 
 export function pinInTelegram(target: TelegramPlace, unpin: boolean): Promise<TelegramRefView> {
-  return onMessage(target, unpin ? 'the unpin' : 'the pin', ({ client }, address) =>
+  return actOnMessage(target, unpin ? 'the unpin' : 'the pin', ({ client }, address) =>
     unpin ? client.unpinChatMessage(address) : client.pinChatMessage(address)
   )
 }
 
-async function onMessage(
+async function actOnMessage(
   target: TelegramPlace,
   what: string,
   act: (

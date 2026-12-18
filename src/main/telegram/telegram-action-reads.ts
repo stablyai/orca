@@ -14,7 +14,6 @@ import {
   telegramActionLinks,
   telegramContactLabel,
   telegramContacts,
-  telegramNotConnected,
   telegramPlaceView,
   type TelegramActionHost,
   type TelegramActionLink
@@ -55,15 +54,12 @@ export async function checkTelegram(
   bot: Bot,
   target: string | undefined
 ): Promise<TelegramCheckResult> {
-  const links = telegramActionLinks(host, bot)
-  if (links.length === 0) {
-    throw telegramNotConnected()
-  }
   if (target === undefined) {
+    const links = telegramActionLinks(host, bot)
     return { bots: await Promise.all(links.map((link) => checkLink(host, link))) }
   }
   // Resolved first: Telegram is asked only about a chat the owner allowed.
-  const place = resolveTelegramPlace(host, bot, links, target)
+  const place = resolveTelegramPlace(host, bot, target)
   const [checked, access] = await Promise.all([
     checkLink(host, place.link),
     place.link.client.getChat(place.chatId).then(
@@ -105,9 +101,6 @@ export async function findInTelegram(
   query: string
 ): Promise<TelegramFindResult> {
   const links = telegramActionLinks(host, bot)
-  if (links.length === 0) {
-    throw telegramNotConnected()
-  }
   const claimed = links.filter((link) => link.owner)
   const found = await Promise.all(
     claimed.map(async (link) => {

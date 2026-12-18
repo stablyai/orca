@@ -9,7 +9,7 @@ const Text = lazyZodSchema(() => z.string().min(1).max(40_000))
 const Topic = lazyZodSchema(() => z.number().int().positive().max(Number.MAX_SAFE_INTEGER))
 // Read from this host's disk, as `orca bot reply --file` is.
 const LocalFile = lazyZodSchema(() =>
-  z.object({ path: z.string().min(1), name: z.string().min(1).max(255) })
+  z.object({ path: z.string().min(1), name: z.string().min(1) })
 )
 
 export const BotTelegramPost = lazyZodSchema(() =>
@@ -31,7 +31,7 @@ export const BotTelegramAttach = lazyZodSchema(() =>
 export const BotTelegramReact = lazyZodSchema(() =>
   z.object({
     ref: Target,
-    emoji: z.string().trim().min(1).max(32),
+    emoji: z.string().trim().min(1).max(100),
     remove: z.literal(true).optional()
   })
 )

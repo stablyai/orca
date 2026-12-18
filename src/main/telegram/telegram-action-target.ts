@@ -1,7 +1,7 @@
 // Whom `orca telegram` may write to: each of the bot's own Telegram links, its claimed owner, and the
 // people and groups listed under that link's Who can ask. A chat the bot only happened to see is never
 // one of them: anyone can add a bot to a group.
-import { botMemberSource, botTelegramBots, type Bot } from '../../shared/bot-types'
+import { botMembersFrom, botTelegramBots, type Bot } from '../../shared/bot-types'
 import { normalizeTelegramUsername } from '../../shared/connector-bot-telegram-contract'
 import { inlineUntrusted } from '../../shared/quoted-text-fence'
 import type { TelegramRefView } from '../../shared/telegram-actions-contract'
@@ -23,7 +23,7 @@ export type TelegramActionLink = {
   client: TelegramBotApiClient
 }
 
-export type TelegramContact = {
+type TelegramContact = {
   link: TelegramActionLink
   chatId: number
   kind: 'owner' | 'member' | 'group'
@@ -53,8 +53,9 @@ export const telegramNotConnected = () =>
 
 const invalid = (message: string) => new ConnectorActError('connector_invalid_request', message)
 
+/** The bot's links this host can send through; refused when it has none. */
 export function telegramActionLinks(host: TelegramActionHost, bot: Bot): TelegramActionLink[] {
-  return botTelegramBots(bot).flatMap(({ telegramBotId }) => {
+  const links = botTelegramBots(bot).flatMap(({ telegramBotId }) => {
     const cred = host.getCredential(telegramBotId)
     const client = host.getClient(telegramBotId)
     if (!cred || !client || cred.botId !== bot.id) {
@@ -72,6 +73,10 @@ export function telegramActionLinks(host: TelegramActionHost, bot: Bot): Telegra
       }
     ]
   })
+  if (links.length === 0) {
+    throw telegramNotConnected()
+  }
+  return links
 }
 
 /** Everyone the link may write to; no one until its owner has claimed it. */
@@ -97,18 +102,17 @@ export function telegramContacts(
       lastSeenAt: person?.lastSeenAt ?? 0
     }
   }
-  const listed = bot.members.flatMap(({ id, name, kind, ...member }) => {
-    const mine =
-      botMemberSource({ id, name, ...member }) === 'telegram' &&
-      member.workspaceId === telegramBotId &&
+  const members = botMembersFrom(bot.members, 'telegram').filter(
+    ({ id, kind, workspaceId }) =>
+      workspaceId === telegramBotId &&
       id !== owner.userId &&
-      CHAT_ID.test(id)
-    // A person's id is their DM's, above zero; a group's is below.
-    const isGroup = id.startsWith('-')
-    return mine && kind === (isGroup ? 'group' : undefined)
-      ? [contact(id, isGroup ? 'group' : 'member', name)]
-      : []
-  })
+      CHAT_ID.test(id) &&
+      // A person's id is their DM's, above zero; a group's is below.
+      kind === (id.startsWith('-') ? 'group' : undefined)
+  )
+  const listed = members.map(({ id, name, kind }) =>
+    contact(id, kind === 'group' ? 'group' : 'member', name)
+  )
   return CHAT_ID.test(owner.userId)
     ? [contact(owner.userId, 'owner', owner.name, owner.username), ...listed]
     : listed
@@ -134,14 +138,12 @@ export const telegramPlaceView = (place: TelegramPlace): TelegramRefView => ({
 export function resolveTelegramPlace(
   host: TelegramActionHost,
   bot: Bot,
-  links: readonly TelegramActionLink[],
   target: string | undefined,
   topic?: number
 ): TelegramPlace {
-  if (links.length === 0) {
-    throw telegramNotConnected()
-  }
-  const contacts = links.flatMap((link) => telegramContacts(host, bot, link))
+  const contacts = telegramActionLinks(host, bot).flatMap((link) =>
+    telegramContacts(host, bot, link)
+  )
   if (contacts.length === 0) {
     throw new ConnectorActError(
       'connector_not_connected',
@@ -195,16 +197,19 @@ function oneContact(
       return owners.reduce((best, next) => (next.lastSeenAt > best.lastSeenAt ? next : best))
     }
   }
-  const found = contacts.filter((contact) =>
-    ref
-      ? contact.chatId === ref.chatId &&
-        (ref.telegramBotId === undefined || ref.telegramBotId === contact.link.telegramBotId)
-      : name.startsWith('@')
-        ? contact.username?.toLowerCase() === normalizeTelegramUsername(name)
-        : CHAT_ID.test(name)
-          ? contact.chatId === Number(name)
-          : contact.name.toLowerCase() === name
-  )
+  const isMeant = (contact: TelegramContact): boolean => {
+    if (ref) {
+      const { telegramBotId = contact.link.telegramBotId } = ref
+      return contact.chatId === ref.chatId && contact.link.telegramBotId === telegramBotId
+    }
+    if (name.startsWith('@')) {
+      return contact.username?.toLowerCase() === normalizeTelegramUsername(name)
+    }
+    return CHAT_ID.test(name)
+      ? contact.chatId === Number(name)
+      : contact.name.toLowerCase() === name
+  }
+  const found = contacts.filter(isMeant)
   const shown = inlineUntrusted(wanted, 80)
   if (found.length === 0) {
     throw new ConnectorActError(
