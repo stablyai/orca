@@ -1,5 +1,5 @@
 import { useAppStateViewActive, useAppStateValue } from '@/store/retained-views/app-state-view'
-import { useCallback, useEffect, useMemo } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useAppStore } from '@/store/index'
 import { useRuntimeHostStatusViewSelector } from '@/store/slices/runtime-status/views/use-runtime-status-view'
 import { getLocalAgentPreflightContext } from '@/runtime/hosts/preflight/local-preflight-context'
@@ -147,6 +147,10 @@ export function useDetectedAgents(
       ? (s.localDetectedAgentIdsByContext[localContextKey] ?? null)
       : s.detectedAgentIds
   })
+  // The complete local inventory caches for the session; remember whether this mount
+  // already had one so a stale list gets one background refresh instead of a re-probe.
+  const [hadCachedCompleteLocalInventory] = useState(() => includeDisabled && detectedIds !== null)
+  const refreshedCachedCompleteLocalInventory = useRef(false)
   const isLoading = useAppStateValue((s) => {
     if (isUnknown) {
       return true
@@ -257,6 +261,14 @@ export function useDetectedAgents(
         void (includeDisabled
           ? state.ensureAllDetectedAgents(localWorktreeId)
           : state.ensureDetectedAgents(localWorktreeId))
+      } else if (
+        hadCachedCompleteLocalInventory &&
+        detectedIds !== null &&
+        !refreshedCachedCompleteLocalInventory.current
+      ) {
+        // Why: a CLI installed while the app ran must appear without a restart; no wake so a stopped WSL distro stays stopped.
+        refreshedCachedCompleteLocalInventory.current = true
+        void state.refreshAllDetectedAgents(localWorktreeId)
       }
     }
   }, [
@@ -275,7 +287,8 @@ export function useDetectedAgents(
     localProbePending,
     localWorktreeId,
     runtimeWorktreeId,
-    localContextKey
+    localContextKey,
+    hadCachedCompleteLocalInventory
   ])
 
   return {
