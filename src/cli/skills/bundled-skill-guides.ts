@@ -634,7 +634,7 @@ const ORCA_CLI_MARKDOWN = [
   "",
   "When the user leaves review notes on source files, run `ORCA file annotations` in the workspace. For another workspace or a remote host, pass `--worktree <selector>`. Add `--json` to read `result.annotations`.",
   "",
-  "The command reads source-file notes and unsent Markdown notes across files without a Git diff. Compare any captured text with the current file before editing. If the note has no excerpt, use its path, line range, and comment to find the code. Source-file notes stay available until the reviewer clears them.",
+  "The command reads unsent source-file and Markdown notes across the workspace. Notes marked as sent are excluded, even if they are still saved. Compare any captured text with the current file before editing. If the note has no excerpt, use its path, line range, and comment to find the code.",
   "",
   "## Conditional references",
   "",

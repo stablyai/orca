@@ -66,7 +66,7 @@ To set up dictation in the desktop app, go to **Settings → Chat & voice → Vo
 
 Orca saves notes with the workspace, not in the source files. Notes remain when you close a tab or restart Orca. Orca captures the selection or the current line when it contains text. Line numbers can become stale after edits. Use the captured text to find the original code.
 
-Orca keeps source-file notes after you send them. A terminal can accept the input without adding it to the agent's conversation. Check the conversation before you clear the notes or send them again.
+The desktop editor keeps source-file notes after you send them. A terminal can accept the input without adding it to the agent's conversation. Check the conversation before you clear the notes or send them again.
 
 Orca sends notes to an existing terminal only when it can confirm the agent is idle. If Orca cannot confirm this, wait until the agent is ready and try again, or copy the batch and paste it into the agent yourself.
 
@@ -74,7 +74,7 @@ This works with local and remote workspaces, including folder workspaces without
 
 ### Read notes from an agent
 
-Run `orca file annotations` in the workspace, or use `orca file annotations --worktree <selector> --json`. The command returns source-file notes and unsent Markdown notes across files. It does not open files, send notes, or clear them.
+Run `orca file annotations` in the workspace, or use `orca file annotations --worktree <selector> --json`. The command lists unsent source-file and Markdown notes across files. It excludes notes marked as sent, even if they are still saved. It does not open files, send notes, or clear them.
 
 ## Word wrap
 

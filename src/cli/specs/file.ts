@@ -7,13 +7,13 @@ export const FILE_OPEN_SYMLINK_HINT =
 export const FILE_COMMAND_SPECS: CommandSpec[] = [
   {
     path: ['file', 'annotations'],
-    summary: 'Read source-file notes and unsent Markdown review notes across a workspace',
+    summary: 'Read unsent source-file and Markdown review notes across a workspace',
     usage: 'orca file annotations [--worktree <selector>] [--json]',
     allowedFlags: [...GLOBAL_FLAGS, 'worktree'],
     notes: [
       'Reads saved notes without opening a file or requiring a git diff. Includes paths, line ranges, user comments, and captured text when available.',
       'Works with folder workspaces and remote hosts. Remote calls require --worktree.',
-      'Reading does not send, clear, or acknowledge notes. Source-file notes stay available until the reviewer clears them.'
+      'Excludes notes marked as sent, even if they are still saved. Reading does not change any notes.'
     ],
     examples: ['orca file annotations', 'orca file annotations --worktree active --json']
   },
