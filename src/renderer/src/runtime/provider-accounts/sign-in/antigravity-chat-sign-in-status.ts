@@ -26,6 +26,7 @@ import {
   endedSignInFlowKey as endedFlowKey,
   NO_SIGN_IN_NOTES as NO_NOTES,
   reconcileSignInNotes,
+  startRejectionNotesPatch,
   type SignInHostStatus as HostStatus,
   type SignInNotes as Notes
 } from './antigravity-chat-sign-in-notes'
@@ -175,6 +176,7 @@ export async function startAntigravityChatSignIn(
   const baseline = stateFor(owner)
   const attempt = {
     intent,
+    hadBaseline: baseline !== null,
     previousFlow: baseline?.flow?.flowId,
     previousRuntime: baseline?.runtimeId
   }
@@ -211,14 +213,10 @@ export async function startAntigravityChatSignIn(
     }
   } catch (cause) {
     if (ticket === local.starts) {
-      const currentObserved = observed(owner)
-      note(local, {
-        attempt: null,
-        failedIntent: intent,
-        error: message(cause),
-        errorSource: 'start',
-        errorFlow: currentObserved ? (currentObserved.flow?.flowId ?? null) : undefined
-      })
+      const patch = startRejectionNotesPatch(local.notes, observed(owner), intent, message(cause))
+      if (patch) {
+        note(local, patch)
+      }
     }
   }
 }
@@ -247,7 +245,12 @@ export async function cancelAntigravityChatSignIn(owner: RuntimeClientTarget): P
     await callAntigravityChatSignIn(owner, 'Cancel', { flowId }).catch((cause: unknown) => {
       const current = flowOf(owner)
       if (antigravityChatSignInRunning(current) && current.flowId === flowId) {
-        note(localFor(owner), { error: message(cause), errorSource: 'cancel', errorFlow: flowId })
+        note(localFor(owner), {
+          error: message(cause),
+          errorSource: 'cancel',
+          errorFlow: flowId,
+          failedIntent: null
+        })
       }
     })
   }
@@ -299,15 +302,17 @@ export function readAntigravityChatSignIn(owner: RuntimeClientTarget): Antigravi
   if (cached?.snapshot === snapshot && cached.notes === notes) {
     return cached.view
   }
+  const visibleFlow =
+    notes.dismissedFlow && endedFlowKey(flow) === notes.dismissedFlow ? null : flow
   const view = {
     status: known ? ('known' as const) : snapshot.kind,
-    flow: notes.dismissedFlow && endedFlowKey(flow) === notes.dismissedFlow ? null : flow,
+    flow: visibleFlow,
     auth: known?.auth ?? 'unknown',
     error: notes.error,
     openFailed: notes.openFailed,
     retryIntent: notes.attempt?.receipt
       ? (notes.attempt.receipt.flow?.intent ?? 'signIn')
-      : (notes.attempt?.intent ?? notes.failedIntent ?? known?.flow?.intent ?? 'signIn')
+      : (notes.attempt?.intent ?? notes.failedIntent ?? visibleFlow?.intent ?? 'signIn')
   }
   views.set(hostKey(owner), { snapshot, notes, view })
   return view

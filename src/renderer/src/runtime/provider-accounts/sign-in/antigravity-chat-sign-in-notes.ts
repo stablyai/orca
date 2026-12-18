@@ -8,6 +8,7 @@ export type SignInHostStatus = AntigravityChatSignInStatus & { runtimeId?: strin
 
 export type SignInAttempt = {
   intent: AntigravityChatSignInIntent
+  hadBaseline: boolean
   previousFlow: string | null | undefined
   previousRuntime: string | undefined
   accepted?: { flowId: string; runtimeId: string }
@@ -17,7 +18,7 @@ export type SignInAttempt = {
 export type SignInNotes = {
   error: string | null
   errorSource?: 'start' | 'cancel' | null
-  /** The observed flowId when `error` was recorded; supersedes stale local errors cleanly. */
+  /** FlowId (for cancel) or startErrorFlowKey (for start) when `error` was recorded. */
   errorFlow?: string | null
   /** The intent of a rejected Start, preserved for retry until a new attempt or host flow replaces it. */
   failedIntent?: AntigravityChatSignInIntent | null
@@ -39,6 +40,56 @@ export const NO_SIGN_IN_NOTES: SignInNotes = {
 
 const isSignInFlowRunning = (flow: AntigravityChatSignInState | null | undefined): boolean =>
   flow?.phase === 'starting' || flow?.phase === 'waiting' || flow?.phase === 'verifying'
+
+export const startErrorFlowKey = (flow: AntigravityChatSignInState | null | undefined): string => {
+  if (!flow) {
+    return ''
+  }
+  const state = isSignInFlowRunning(flow) ? 'running' : `${flow.phase}|${flow.error ?? ''}`
+  return `${flow.flowId ?? ''}|${state}`
+}
+
+const preservesVisibleChangeAccount = (
+  intent: AntigravityChatSignInIntent | null | undefined,
+  flow: AntigravityChatSignInState | null | undefined,
+  dismissedFlow: string | null | undefined
+): boolean => {
+  const endedKey = endedSignInFlowKey(flow)
+  return (
+    intent === 'signIn' &&
+    flow?.intent === 'changeAccount' &&
+    endedKey !== null &&
+    endedKey !== dismissedFlow
+  )
+}
+
+/** Builds the note patch for a rejected Start RPC, or null when a live flow already superseded it. */
+export function startRejectionNotesPatch(
+  notes: SignInNotes,
+  currentObserved: SignInHostStatus | null,
+  intent: AntigravityChatSignInIntent,
+  error: string
+): Partial<SignInNotes> | null {
+  const superseded = notes.attempt === null
+  const currentFlow = currentObserved?.flow ?? null
+  if (
+    superseded &&
+    currentFlow?.flowId != null &&
+    (isSignInFlowRunning(currentFlow) || currentFlow.phase === 'signedIn')
+  ) {
+    return null
+  }
+  return {
+    attempt: null,
+    failedIntent:
+      superseded || preservesVisibleChangeAccount(intent, currentFlow, notes.dismissedFlow)
+        ? null
+        : intent,
+    error,
+    errorSource: 'start',
+    errorFlow: currentObserved ? startErrorFlowKey(currentFlow) : undefined
+  }
+}
 
 export const endedSignInFlowKey = (
   flow: AntigravityChatSignInState | null | undefined
@@ -67,7 +118,9 @@ export function reconcileSignInNotes(
       ? state.runtimeId === receipt.runtimeId && state.revision >= receipt.revision
       : state.flow?.flowId &&
         (state.flow.flowId === attempt.accepted?.flowId ||
-          state.flow.flowId !== attempt.previousFlow)
+          (attempt.hadBaseline
+            ? state.flow.flowId !== attempt.previousFlow
+            : isSignInFlowRunning(state.flow)))
     if (displaced || incorporated) {
       next.attempt = null
       attemptCleared = true
@@ -79,26 +132,48 @@ export function reconcileSignInNotes(
     return changed ? { ...notes, ...next } : notes
   }
   const nextFlowId = effectiveState.flow?.flowId ?? null
-  if (notes.errorSource === 'start' && notes.errorFlow === undefined) {
-    // Latch the first observed flow after an unknown-state Start failure so it doesn't look newer.
-    next.errorFlow = nextFlowId
-    changed = true
-  } else {
-    const differentNonNullFlow = nextFlowId !== null && nextFlowId !== (notes.errorFlow ?? null)
-    if (notes.error !== null) {
-      const cancelSettled =
-        notes.errorSource === 'cancel' &&
-        (nextFlowId !== (notes.errorFlow ?? null) || !isSignInFlowRunning(effectiveState.flow))
-      if (cancelSettled || (notes.errorSource !== 'cancel' && differentNonNullFlow)) {
+  if (notes.errorSource === 'cancel') {
+    if (
+      notes.error !== null &&
+      (nextFlowId !== (notes.errorFlow ?? null) || !isSignInFlowRunning(effectiveState.flow))
+    ) {
+      next.error = null
+      next.errorSource = null
+      next.errorFlow = null
+      next.failedIntent = null
+      changed = true
+    }
+  } else if (notes.errorSource === 'start' && notes.errorFlow === undefined) {
+    // An owned running flow supersedes an unknown-state Start failure (e.g. lost Start reply);
+    // otherwise latch the first observed flow so an old ended flow does not look newer.
+    if (effectiveState.flow?.flowId != null && isSignInFlowRunning(effectiveState.flow)) {
+      next.error = null
+      next.errorSource = null
+      next.errorFlow = null
+      next.failedIntent = null
+      changed = true
+    } else {
+      next.errorFlow = startErrorFlowKey(effectiveState.flow)
+      if (
+        preservesVisibleChangeAccount(notes.failedIntent, effectiveState.flow, notes.dismissedFlow)
+      ) {
+        next.failedIntent = null
+      }
+      changed = true
+    }
+  } else if (effectiveState.flow) {
+    const nextKey = startErrorFlowKey(effectiveState.flow)
+    if (nextKey !== (notes.errorFlow ?? '')) {
+      if (notes.error !== null) {
         next.error = null
         next.errorSource = null
         next.errorFlow = null
         changed = true
       }
-    }
-    if (notes.failedIntent && differentNonNullFlow) {
-      next.failedIntent = null
-      changed = true
+      if (notes.failedIntent) {
+        next.failedIntent = null
+        changed = true
+      }
     }
   }
   return changed ? { ...notes, ...next } : notes

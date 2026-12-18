@@ -40,6 +40,25 @@ import {
 const openUrl = vi.fn<() => Promise<void>>()
 let seq = 0
 
+function deferCall() {
+  let resolve!: (value: unknown) => void
+  let reject!: (reason: unknown) => void
+  const promise = new Promise((res, rej) => {
+    resolve = res
+    reject = rej
+  })
+  callMock.mockReturnValueOnce(promise)
+  return { resolve, reject }
+}
+
+function observeHost(environmentId: string) {
+  const host: RuntimeClientTarget = { kind: 'environment', environmentId }
+  const release = observeAntigravityChatSignIn(host)
+  const emit = (payload: Record<string, unknown>) =>
+    streamHandlers.get(environmentId)?.onEvent({ runtimeId: `rt-${environmentId}`, ...payload })
+  return { host, emit, release }
+}
+
 async function startWaiting(
   owner: RuntimeClientTarget,
   { hostOpenedBrowser, webClient }: { hostOpenedBrowser?: true; webClient?: true } = {}
@@ -187,10 +206,7 @@ it('bumps authVersion and forgets cached Antigravity catalogs on settled sign-in
 })
 
 it('dismisses a prior failed flow immediately on retry, preserves retryIntent if Start fails, and re-enables display on the next flow', async () => {
-  const host: RuntimeClientTarget = { kind: 'environment', environmentId: 'retry-host' }
-  const release = observeAntigravityChatSignIn(host)
-  const emit = (payload: Record<string, unknown>) =>
-    streamHandlers.get('retry-host')?.onEvent({ runtimeId: 'rt-retry', ...payload })
+  const { host, emit, release } = observeHost('retry-host')
 
   emit({
     revision: 1,
@@ -199,21 +215,13 @@ it('dismisses a prior failed flow immediately on retry, preserves retryIntent if
   })
 
   // Starting Attempt 2 hides flow-1 immediately while Start RPC is in flight.
-  let resolveStart!: (value: unknown) => void
-  let rejectStart!: (reason: unknown) => void
-  callMock.mockImplementationOnce(
-    () =>
-      new Promise((resolve, reject) => {
-        resolveStart = resolve
-        rejectStart = reject
-      })
-  )
+  const d2 = deferCall()
   const attempt2 = startAntigravityChatSignIn(host, 'changeAccount')
   expect(readAntigravityChatSignIn(host).flow).toBeNull()
   expect(readAntigravityChatSignIn(host).error).toBeNull()
 
   // If Start fails, flow-1 stays hidden, the Start error shows, and retryIntent stays changeAccount.
-  rejectStart(new Error('Could not save current account'))
+  d2.reject(new Error('Could not save current account'))
   await attempt2
   expect(readAntigravityChatSignIn(host)).toMatchObject({
     flow: null,
@@ -230,14 +238,9 @@ it('dismisses a prior failed flow immediately on retry, preserves retryIntent if
   })
 
   // Attempt 3 succeeds in starting and fails with the same error text: dismissal has lapsed so it shows.
-  callMock.mockImplementationOnce(
-    () =>
-      new Promise((resolve) => {
-        resolveStart = resolve
-      })
-  )
+  const d3 = deferCall()
   const attempt3 = startAntigravityChatSignIn(host, 'changeAccount')
-  resolveStart({
+  d3.resolve({
     result: {
       flowId: 'flow-2',
       status: {
@@ -246,7 +249,7 @@ it('dismisses a prior failed flow immediately on retry, preserves retryIntent if
         flow: { flowId: 'flow-2', phase: 'starting', intent: 'changeAccount' }
       }
     },
-    _meta: { runtimeId: 'rt-retry' }
+    _meta: { runtimeId: 'rt-retry-host' }
   })
   await attempt3
   emit({
@@ -286,10 +289,7 @@ it('dismisses a prior failed flow immediately on retry, preserves retryIntent if
 })
 
 it('clears a Start error on a new host flow and drops Cancel errors once their flow settles', async () => {
-  const host: RuntimeClientTarget = { kind: 'environment', environmentId: 'cancel-host' }
-  const release = observeAntigravityChatSignIn(host)
-  const emit = (payload: Record<string, unknown>) =>
-    streamHandlers.get('cancel-host')?.onEvent({ runtimeId: 'rt-cancel', ...payload })
+  const { host, emit, release } = observeHost('cancel-host')
 
   emit({ revision: 1, auth: 'signedIn', flow: null })
   callMock.mockRejectedValueOnce(new Error('start failed'))
@@ -297,11 +297,7 @@ it('clears a Start error on a new host flow and drops Cancel errors once their f
   expect(readAntigravityChatSignIn(host).error).toBe('start failed')
 
   // A new non-null flow from the host clears the stale local Start error.
-  emit({
-    revision: 2,
-    auth: 'signedIn',
-    flow: { flowId: 'flow-1', phase: 'waiting', url: URL }
-  })
+  emit({ revision: 2, auth: 'signedIn', flow: { flowId: 'flow-1', phase: 'waiting', url: URL } })
   expect(readAntigravityChatSignIn(host).error).toBeNull()
 
   // A Cancel error recorded while running clears as soon as flow-1 settles with its real error.
@@ -319,25 +315,15 @@ it('clears a Start error on a new host flow and drops Cancel errors once their f
   })
 
   // A late Cancel rejection after flow-2 already settled is ignored.
-  emit({
-    revision: 4,
-    auth: 'signedIn',
-    flow: { flowId: 'flow-2', phase: 'waiting', url: URL }
-  })
-  let rejectCancel!: (reason: unknown) => void
-  callMock.mockImplementationOnce(
-    () =>
-      new Promise((_resolve, reject) => {
-        rejectCancel = reject
-      })
-  )
+  emit({ revision: 4, auth: 'signedIn', flow: { flowId: 'flow-2', phase: 'waiting', url: URL } })
+  const cancelCall = deferCall()
   const cancelling = cancelAntigravityChatSignIn(host)
   emit({
     revision: 5,
     auth: 'signedIn',
     flow: { flowId: 'flow-2', phase: 'failed', error: 'dial tcp: reset' }
   })
-  rejectCancel(new Error('This sign-in is no longer active in this client.'))
+  cancelCall.reject(new Error('This sign-in is no longer active in this client.'))
   await cancelling
   expect(readAntigravityChatSignIn(host)).toMatchObject({
     error: null,
@@ -354,7 +340,7 @@ it('clears a Start error on a new host flow and drops Cancel errors once their f
         flow: { flowId: 'flow-3', phase: 'starting', intent: 'changeAccount' }
       }
     },
-    _meta: { runtimeId: 'rt-cancel' }
+    _meta: { runtimeId: 'rt-cancel-host' }
   })
   await startAntigravityChatSignIn(host, 'changeAccount')
   callMock.mockRejectedValueOnce(new Error('cancel transport failed'))
@@ -372,11 +358,8 @@ it('clears a Start error on a new host flow and drops Cancel errors once their f
   release()
 })
 
-it('retains a Start failure recorded before the first status snapshot when that snapshot reports an old flow', async () => {
-  const host: RuntimeClientTarget = { kind: 'environment', environmentId: 'cold-start-host' }
-  const release = observeAntigravityChatSignIn(host)
-  const emit = (payload: Record<string, unknown>) =>
-    streamHandlers.get('cold-start-host')?.onEvent({ runtimeId: 'rt-cold', ...payload })
+it('reconciles cold-start, overlapping, and other-client Start rejections without losing retryIntent', async () => {
+  const { host, emit, release } = observeHost('cold-start-host')
 
   callMock.mockRejectedValueOnce(new Error('The last Antigravity sign-in is still stopping.'))
   await startAntigravityChatSignIn(host, 'changeAccount')
@@ -385,11 +368,11 @@ it('retains a Start failure recorded before the first status snapshot when that 
     retryIntent: 'changeAccount'
   })
 
-  // First snapshot arrives carrying the previous flow: keep the Start rejection and retryIntent.
+  // First snapshot carrying an old flow latches without clearing the Start rejection or retryIntent.
   emit({
     revision: 1,
     auth: 'signedIn',
-    flow: { flowId: 'old-flow', phase: 'failed', error: 'previous error' }
+    flow: { flowId: 'old-flow', phase: 'failed', intent: 'signIn', error: 'previous error' }
   })
   expect(readAntigravityChatSignIn(host)).toMatchObject({
     error: 'The last Antigravity sign-in is still stopping.',
@@ -406,5 +389,120 @@ it('retains a Start failure recorded before the first status snapshot when that 
     error: null,
     flow: { flowId: 'new-flow', phase: 'starting' }
   })
+
+  // A rejected plain sign-in overlapping an observed changeAccount flow must not downgrade retryIntent.
+  const plainCall = deferCall()
+  const plainAttempt = startAntigravityChatSignIn(host, 'signIn')
+  emit({
+    revision: 3,
+    auth: 'signedIn',
+    flow: { flowId: 'add-flow', phase: 'failed', intent: 'changeAccount', error: 'stopping' }
+  })
+  plainCall.reject(new Error('The last Antigravity sign-in is still stopping.'))
+  await plainAttempt
+  expect(readAntigravityChatSignIn(host)).toMatchObject({
+    flow: { flowId: 'add-flow', intent: 'changeAccount' },
+    retryIntent: 'changeAccount'
+  })
+
+  // Overlapping Start rejection after a superseding running flow must not mask its later outcome.
+  const overlapCall = deferCall()
+  const overlapAttempt = startAntigravityChatSignIn(host, 'signIn')
+  emit({
+    revision: 4,
+    auth: 'signedIn',
+    flow: { flowId: 'live-flow', phase: 'starting', intent: 'changeAccount' }
+  })
+  overlapCall.reject(new Error('stale transport error'))
+  await overlapAttempt
+  expect(readAntigravityChatSignIn(host)).toMatchObject({
+    error: null,
+    flow: { flowId: 'live-flow', phase: 'starting', intent: 'changeAccount' }
+  })
+  emit({
+    revision: 5,
+    auth: 'signedIn',
+    flow: { flowId: 'live-flow', phase: 'failed', error: 'invalid_grant' }
+  })
+  expect(readAntigravityChatSignIn(host)).toMatchObject({
+    error: null,
+    flow: { flowId: 'live-flow', phase: 'failed', error: 'invalid_grant' }
+  })
+
+  // Another client's running flow (flowId: null) clears a Start rejection once it settles.
+  emit({ revision: 6, auth: 'signedOut', flow: { flowId: null, phase: 'waiting' } })
+  callMock.mockRejectedValueOnce(new Error('Antigravity sign-in is already in progress.'))
+  await startAntigravityChatSignIn(host, 'signIn')
+  expect(readAntigravityChatSignIn(host).error).toBe('Antigravity sign-in is already in progress.')
+  emit({ revision: 7, auth: 'signedIn', flow: { flowId: null, phase: 'signedIn' } })
+  expect(readAntigravityChatSignIn(host).error).toBeNull()
+
+  // Start rejections while signed in or after external logout preserve the caller's retryIntent.
+  emit({
+    revision: 8,
+    auth: 'signedIn',
+    flow: { flowId: 'signed-in-flow', phase: 'signedIn', intent: 'signIn' }
+  })
+  callMock.mockRejectedValueOnce(new Error('Could not save current account'))
+  await startAntigravityChatSignIn(host, 'changeAccount')
+  expect(readAntigravityChatSignIn(host)).toMatchObject({
+    error: 'Could not save current account',
+    retryIntent: 'changeAccount'
+  })
+
+  emit({
+    revision: 9,
+    auth: 'signedOut',
+    flow: { flowId: 'added-flow', phase: 'signedIn', intent: 'changeAccount' }
+  })
+  callMock.mockRejectedValueOnce(new Error('network unavailable'))
+  await startAntigravityChatSignIn(host, 'signIn')
+  expect(readAntigravityChatSignIn(host)).toMatchObject({
+    error: 'network unavailable',
+    retryIntent: 'signIn'
+  })
   release()
+})
+
+it('handles cold-start Start rejections across owned running flows and historical settled snapshots', async () => {
+  const lost = observeHost('lost-reply-host')
+  callMock.mockRejectedValueOnce(new Error('socket closed'))
+  await startAntigravityChatSignIn(lost.host, 'signIn')
+  expect(readAntigravityChatSignIn(lost.host).error).toBe('socket closed')
+
+  lost.emit({
+    revision: 1,
+    auth: 'signedOut',
+    flow: { flowId: 'created-flow', phase: 'waiting', url: URL, intent: 'signIn' }
+  })
+  expect(readAntigravityChatSignIn(lost.host)).toMatchObject({
+    error: null,
+    flow: { flowId: 'created-flow', phase: 'waiting' }
+  })
+  lost.emit({
+    revision: 2,
+    auth: 'signedOut',
+    flow: { flowId: 'created-flow', phase: 'failed', error: 'token exchange failed' }
+  })
+  expect(readAntigravityChatSignIn(lost.host)).toMatchObject({
+    error: null,
+    flow: { flowId: 'created-flow', phase: 'failed', error: 'token exchange failed' }
+  })
+  lost.release()
+
+  const cold = observeHost('cold-settled-host')
+  const coldCall = deferCall()
+  const coldAttempt = startAntigravityChatSignIn(cold.host, 'changeAccount')
+  cold.emit({
+    revision: 1,
+    auth: 'signedIn',
+    flow: { flowId: 'prior-flow', phase: 'signedIn', intent: 'signIn' }
+  })
+  coldCall.reject(new Error('Could not save current account'))
+  await coldAttempt
+  expect(readAntigravityChatSignIn(cold.host)).toMatchObject({
+    error: 'Could not save current account',
+    retryIntent: 'changeAccount'
+  })
+  cold.release()
 })
