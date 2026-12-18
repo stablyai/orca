@@ -25,7 +25,8 @@ async function themeReferencePatch(
   rawTheme: string | string[] | undefined,
   explicit: Partial<GlobalSettings>,
   pickedConfigDir: string | undefined,
-  currentSettings: GlobalSettings
+  currentSettings: GlobalSettings,
+  themeIncludeRoot?: string
 ): Promise<ThemeReferencePatch> {
   if (rawTheme === undefined) {
     return { diff: {}, unsupportedKeys: [] }
@@ -33,7 +34,8 @@ async function themeReferencePatch(
   const { diff, themeNames, unsupportedKeys } = await importGhosttyTheme(
     Array.isArray(rawTheme) ? (rawTheme.at(-1) ?? '') : rawTheme,
     pickedConfigDir,
-    currentSettings.terminalCustomThemes
+    currentSettings.terminalCustomThemes,
+    themeIncludeRoot
   )
   if (themeNames.dark === undefined && themeNames.light === undefined) {
     return { diff: {}, unsupportedKeys }
@@ -63,12 +65,18 @@ const GHOSTTY_IMPORTER: TerminalConfigImporter<GhosttyConfig> = {
   discover: findGhosttyConfigPaths,
   load: loadGhosttyConfig,
   map: async (
-    { settings, includeWarnings },
+    { settings, includeWarnings, themeIncludeRoot },
     { currentSettings, pickedConfigDir }
   ): Promise<TerminalConfigMapping> => {
     const { theme: rawTheme, ...configKeys } = settings
     const mapped = mapGhosttyToOrca(configKeys, platform() === 'darwin')
-    const theme = await themeReferencePatch(rawTheme, mapped.diff, pickedConfigDir, currentSettings)
+    const theme = await themeReferencePatch(
+      rawTheme,
+      mapped.diff,
+      pickedConfigDir,
+      currentSettings,
+      themeIncludeRoot
+    )
     return {
       diff: { ...mapped.diff, ...theme.diff },
       unsupportedKeys: [...mapped.unsupportedKeys, ...theme.unsupportedKeys, ...includeWarnings],

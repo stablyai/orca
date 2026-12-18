@@ -1,6 +1,7 @@
 import { homedir, platform } from 'node:os'
 import path from 'node:path'
-import { readFile, stat } from 'node:fs/promises'
+import { readFile, realpath, stat } from 'node:fs/promises'
+import { isDescendantOrEqualExact } from '../filesystem/local-file-io/filesystem-path-containment'
 import { ghosttyConfigHome } from './discovery'
 import { parseGhosttyConfig } from './parser'
 
@@ -94,14 +95,18 @@ function themeColorsFromContent(content: string): ThemeColors {
   return colors
 }
 
-async function readThemeColors(themePath: string): Promise<ThemeReadResult> {
+async function readThemeColors(themePath: string, allowedRoot?: string): Promise<ThemeReadResult> {
   let content: string
   try {
-    const info = await stat(themePath)
+    const filePath = allowedRoot ? await realpath(themePath) : themePath
+    if (allowedRoot && !isDescendantOrEqualExact(filePath, allowedRoot)) {
+      return { status: 'invalid' }
+    }
+    const info = await stat(filePath)
     if (!info.isFile() || info.size > MAX_THEME_BYTES) {
       return { status: 'invalid' }
     }
-    content = await readFile(themePath, 'utf-8')
+    content = await readFile(filePath, 'utf-8')
   } catch (err) {
     return { status: isMissingThemeError(err) ? 'missing' : 'invalid' }
   }
@@ -111,13 +116,17 @@ async function readThemeColors(themePath: string): Promise<ThemeReadResult> {
 
 export async function resolveGhosttyThemeColors(
   rawName: string,
-  pickedConfigDir?: string
+  pickedConfigDir?: string,
+  includeRoot?: string
 ): Promise<ThemeColors | null> {
   const paths = pathFor(platform())
   // Ghostty expands a leading `~/` before deciding whether a theme value is absolute.
   const name = rawName.startsWith('~/') ? paths.join(homedir(), rawName.slice(2)) : rawName
   if (paths.isAbsolute(name)) {
-    const result = await readThemeColors(name)
+    if (includeRoot && !isDescendantOrEqualExact(name, includeRoot)) {
+      return null
+    }
+    const result = await readThemeColors(name, includeRoot)
     return result.status === 'found' ? result.colors : null
   }
 
@@ -126,8 +135,17 @@ export async function resolveGhosttyThemeColors(
     return null
   }
 
-  for (const dir of getGhosttyThemeSearchDirs(pickedConfigDir)) {
-    const result = await readThemeColors(paths.join(dir, name))
+  for (const dir of getGhosttyThemeSearchDirs(includeRoot ?? pickedConfigDir)) {
+    // An included theme may use Ghostty's standard theme dirs or the config's own tree.
+    const allowedRoot = includeRoot
+      ? dir === paths.join(includeRoot, 'themes')
+        ? includeRoot
+        : await realpath(dir).catch(() => null)
+      : undefined
+    if (allowedRoot === null) {
+      continue
+    }
+    const result = await readThemeColors(paths.join(dir, name), allowedRoot)
     if (result.status === 'found') {
       return result.colors
     }

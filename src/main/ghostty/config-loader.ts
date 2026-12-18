@@ -1,19 +1,24 @@
 import { realpath } from 'node:fs/promises'
 import { homedir, platform } from 'node:os'
 import path from 'node:path'
+import { isDefinitiveAbsence } from '../../shared/errors/definitive-filesystem-absence'
+import { isDescendantOrEqualExact } from '../filesystem/local-file-io/filesystem-path-containment'
 import { readConfigFile } from '../terminal-config-import/config-file-reader'
 import type { LoadedTerminalConfig } from '../terminal-config-import/preview'
+import { GHOSTTY_IMPORT_SETTING_KEYS } from './mapper'
 import { parseGhosttyConfig } from './parser'
 
 const MAX_INCLUDE_FILES = 64
 const MAX_INCLUDE_BYTES = 4_000_000
+const INCLUDED_CONFIG_KEYS = new Set([...GHOSTTY_IMPORT_SETTING_KEYS, 'config-file', 'theme'])
 
 export type GhosttyConfig = {
   settings: Record<string, string | string[]>
   includeWarnings: string[]
+  themeIncludeRoot?: string
 }
 
-type ConfigInclude = { filePath: string; optional: boolean }
+type ConfigInclude = { filePath: string; optional: boolean; root: string }
 
 function asArray(value: string | string[] | undefined): string[] {
   if (value === undefined) {
@@ -36,7 +41,11 @@ function mergeParsedConfig(
   }
 }
 
-function resolveConfigInclude(value: string, containingFile: string): ConfigInclude | null {
+function resolveConfigInclude(
+  value: string,
+  containingFile: string,
+  root: string
+): ConfigInclude | null {
   const optional = value.startsWith('?')
   let filePath = optional ? value.slice(1) : value
   if (filePath.startsWith('"') && filePath.endsWith('"')) {
@@ -48,13 +57,13 @@ function resolveConfigInclude(value: string, containingFile: string): ConfigIncl
   if (platform() !== 'win32' && filePath.startsWith('~/')) {
     filePath = path.join(homedir(), filePath.slice(2))
   }
-  return { filePath: path.resolve(path.dirname(containingFile), filePath), optional }
+  return { filePath: path.resolve(path.dirname(containingFile), filePath), optional, root }
 }
 
 export async function loadGhosttyConfig(
   configPaths: string[]
 ): Promise<LoadedTerminalConfig<GhosttyConfig>> {
-  const settings: GhosttyConfig['settings'] = {}
+  const settings: GhosttyConfig['settings'] = Object.create(null)
   const includeWarnings = new Set<string>()
   const readPaths: string[] = []
   const loadedPaths = new Set<string>()
@@ -62,9 +71,21 @@ export async function loadGhosttyConfig(
   let nextInclude = 0
   let includedBytes = 0
   let firstError: string | null = null
+  let themeIncludeRoot: string | undefined
 
-  function mergeConfigFile(filePath: string, canonicalPath: string, content: string): void {
-    const { 'config-file': directives, ...parsed } = parseGhosttyConfig(content)
+  function mergeConfigFile(
+    filePath: string,
+    canonicalPath: string,
+    content: string,
+    includeRoot?: string
+  ): void {
+    const { 'config-file': directives, ...parsed } = parseGhosttyConfig(
+      content,
+      includeRoot ? INCLUDED_CONFIG_KEYS : undefined
+    )
+    if (parsed.theme !== undefined) {
+      themeIncludeRoot = includeRoot
+    }
     mergeParsedConfig(settings, parsed)
     readPaths.push(filePath)
     for (const value of asArray(directives)) {
@@ -72,7 +93,11 @@ export async function loadGhosttyConfig(
         includes.length = nextInclude
         continue
       }
-      const include = resolveConfigInclude(value, canonicalPath)
+      const include = resolveConfigInclude(
+        value,
+        canonicalPath,
+        includeRoot ?? path.dirname(canonicalPath)
+      )
       if (include) {
         if (includes.length === MAX_INCLUDE_FILES) {
           includeWarnings.add('config-file (too many included files)')
@@ -86,6 +111,9 @@ export async function loadGhosttyConfig(
   // Ghostty reads all default configs before draining its queue of includes.
   for (const configPath of configPaths) {
     const canonicalPath = await realpath(configPath).catch(() => path.resolve(configPath))
+    if (loadedPaths.has(canonicalPath)) {
+      continue
+    }
     const read = await readConfigFile(canonicalPath)
     if (!read.ok) {
       firstError ??= read.error
@@ -96,16 +124,32 @@ export async function loadGhosttyConfig(
   }
 
   while (nextInclude < includes.length) {
-    const { filePath, optional } = includes[nextInclude++]
-    const canonicalPath = await realpath(filePath).catch(() => filePath)
+    const { filePath, optional, root } = includes[nextInclude++]
+    if (root === path.parse(root).root || !isDescendantOrEqualExact(filePath, root)) {
+      includeWarnings.add('config-file (outside the config folder)')
+      continue
+    }
+    let canonicalPath: string
+    try {
+      canonicalPath = await realpath(filePath)
+    } catch (error) {
+      if (!(optional && isDefinitiveAbsence(error))) {
+        includeWarnings.add('config-file (could not read an included file)')
+      }
+      continue
+    }
+    if (!isDescendantOrEqualExact(canonicalPath, root)) {
+      includeWarnings.add('config-file (outside the config folder)')
+      continue
+    }
     if (loadedPaths.has(canonicalPath)) {
-      includeWarnings.add(`config-file (${path.basename(filePath)} already read)`)
+      includeWarnings.add('config-file (included file already read)')
       continue
     }
     const read = await readConfigFile(canonicalPath)
     if (!read.ok) {
       if (!(optional && read.missing)) {
-        includeWarnings.add(`config-file (${path.basename(filePath)} could not be read)`)
+        includeWarnings.add('config-file (could not read an included file)')
       }
       continue
     }
@@ -115,7 +159,11 @@ export async function loadGhosttyConfig(
       break
     }
     loadedPaths.add(canonicalPath)
-    mergeConfigFile(filePath, canonicalPath, read.content)
+    mergeConfigFile(filePath, canonicalPath, read.content, root)
   }
-  return { config: { settings, includeWarnings: [...includeWarnings] }, readPaths, firstError }
+  return {
+    config: { settings, includeWarnings: [...includeWarnings], themeIncludeRoot },
+    readPaths,
+    firstError
+  }
 }

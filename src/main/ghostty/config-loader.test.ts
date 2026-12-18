@@ -4,6 +4,7 @@ import path from 'node:path'
 import { expect, it } from 'vitest'
 import { loadGhosttyConfig } from './config-loader'
 import { mapGhosttyToOrca } from './mapper'
+import { importGhosttyTheme } from './theme-mapping'
 
 it('imports nested Ghostty configs after the default configs in Ghostty load order', async () => {
   const directory = await realpath(await mkdtemp(path.join(tmpdir(), 'orca-ghostty-config-')))
@@ -39,7 +40,7 @@ it('imports nested Ghostty configs after the default configs in Ghostty load ord
       diff: { terminalFontSize: 21, terminalColorOverrides: { foreground: '#123456' } },
       unsupportedKeys: []
     })
-    expect(config.includeWarnings).toEqual(['config-file (config.ghostty already read)'])
+    expect(config.includeWarnings).toEqual(['config-file (included file already read)'])
   } finally {
     await rm(directory, { recursive: true, force: true })
   }
@@ -52,8 +53,8 @@ it.skipIf(process.platform === 'win32')(
     const chosen = path.join(directory, 'config.ghostty')
     const main = path.join(directory, 'dotfiles', 'main')
     const linkedProfile = path.join(directory, 'dotfiles', 'appearance')
-    const profile = path.join(directory, 'theme', 'profile')
-    const colors = path.join(directory, 'theme', 'colors')
+    const profile = path.join(directory, 'dotfiles', 'theme', 'profile')
+    const colors = path.join(directory, 'dotfiles', 'theme', 'colors')
 
     try {
       await mkdir(path.dirname(main))
@@ -71,6 +72,58 @@ it.skipIf(process.platform === 'win32')(
         terminalColorOverrides: { foreground: '#123456' }
       })
       expect(config.includeWarnings).toEqual([])
+    } finally {
+      await rm(directory, { recursive: true, force: true })
+    }
+  }
+)
+
+it.skipIf(process.platform === 'win32')(
+  'reads a canonical root once and keeps included settings inside its config tree',
+  async () => {
+    const directory = await realpath(await mkdtemp(path.join(tmpdir(), 'orca-ghostty-scope-')))
+    const configDir = path.join(directory, 'ghostty')
+    const otherDir = path.join(directory, 'ghostty-backup')
+    const configPath = path.join(configDir, 'config')
+    const otherFile = path.join(otherDir, 'appearance')
+    const profile = path.join(configDir, 'profile')
+
+    try {
+      await mkdir(configDir)
+      await mkdir(otherDir)
+      await writeFile(
+        configPath,
+        'config-file = profile\nconfig-file = ../ghostty-backup/appearance\nconfig-file = outside\n'
+      )
+      await symlink(configPath, path.join(configDir, 'config.ghostty'))
+      await symlink(otherFile, path.join(configDir, 'outside'))
+      await writeFile(otherFile, 'font-size = 99\n')
+      await writeFile(
+        profile,
+        [
+          'font-size = 21',
+          'example unrelated field = synthetic text',
+          'config-file = missing-filename',
+          `theme = ${otherFile}`
+        ].join('\n')
+      )
+
+      const { config, readPaths } = await loadGhosttyConfig([
+        configPath,
+        path.join(configDir, 'config.ghostty')
+      ])
+      expect(readPaths).toEqual([configPath, profile])
+      expect(config.settings).toEqual({ 'font-size': '21', theme: otherFile })
+      expect(config.themeIncludeRoot).toBe(configDir)
+      expect(config.includeWarnings).toEqual([
+        'config-file (outside the config folder)',
+        'config-file (could not read an included file)'
+      ])
+      expect(await importGhosttyTheme(otherFile, configDir, [], config.themeIncludeRoot)).toEqual({
+        diff: {},
+        themeNames: {},
+        unsupportedKeys: ['theme (included theme not found)']
+      })
     } finally {
       await rm(directory, { recursive: true, force: true })
     }
