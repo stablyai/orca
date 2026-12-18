@@ -235,12 +235,11 @@ export function configureRuntimeServices(
   configureSharedBotShareClient(runtime, { userDataPath, isPackaged })
   runtime.setAccountServices({ claudeAccounts, codexAccounts, rateLimits })
   // A banner here and a phone push when away, as other owner notices are.
-  rateLimits.onStateChange(
-    createClaudeUsageLimitNotices({
-      settings: () => store.getSettings(),
-      notify: (notice) => runtime.dispatchOwnerNotice(notice, store.getSettings().notifications)
-    })
-  )
+  const claudeUsageLimitNotices = createClaudeUsageLimitNotices({
+    settings: () => store.getSettings(),
+    notify: (notice) => runtime.dispatchOwnerNotice(notice, store.getSettings().notifications)
+  })
+  rateLimits.onStateChange((update) => claudeUsageLimitNotices(update.rateLimits))
   installWslOrcadAccountShim(store)
   runtime.setCommitMessageAgentEnvironmentResolvers({
     // Resolve every Codex launch through runtime-home, including default-account hooks/auth.
