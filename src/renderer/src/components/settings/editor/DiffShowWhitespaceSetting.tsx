@@ -21,7 +21,7 @@ export function DiffShowWhitespaceSetting({
       id={GENERAL_SETTING_ANCHORS.diffWhitespace}
       title={t(
         'auto.components.settings.GeneralEditorSettingsSection.0971ef5c63',
-        'Diff show whitespace'
+        'Show whitespace in diffs'
       )}
       description={t(
         'auto.components.settings.GeneralEditorSettingsSection.94a479cef3',
@@ -34,7 +34,7 @@ export function DiffShowWhitespaceSetting({
         <Label>
           {t(
             'auto.components.settings.GeneralEditorSettingsSection.0971ef5c63',
-            'Diff show whitespace'
+            'Show whitespace in diffs'
           )}
         </Label>
         <p className="text-xs text-muted-foreground">
@@ -47,7 +47,7 @@ export function DiffShowWhitespaceSetting({
       <SettingsSegmentedControl
         ariaLabel={t(
           'auto.components.settings.GeneralEditorSettingsSection.0971ef5c63',
-          'Diff show whitespace'
+          'Show whitespace in diffs'
         )}
         value={settings.diffShowWhitespace ? 'on' : 'off'}
         onChange={(option) => updateSettings({ diffShowWhitespace: option === 'on' })}

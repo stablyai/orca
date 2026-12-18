@@ -1,3 +1,4 @@
+import { mobileTaskFilePath } from './mobile-task-file-path'
 import {
   mobileFileMedia,
   mobileImageFileMedia,
@@ -61,6 +62,7 @@ export async function resolveMobileFileTabDoc(
       if (result.modifiedDeleted !== true) {
         const media = playableMobileFileMedia(request.worktreeId, relativePath)
         if (media) {
+          media.relativePath = await mobileTaskFilePath(client, request.worktreeId, relativePath)
           return { status: 'ready', kind: 'media', media }
         }
       }

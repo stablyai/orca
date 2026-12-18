@@ -15,7 +15,7 @@ import {
   type AppWindowKind
 } from '../window/app-window-registry'
 import { resolveSenderWindow, sendToMainWindow } from '../window/app-window-routing'
-import { browserSiteDisplayController } from '../browser/site-settings/display/browser-site-display-controller'
+import { getLoadedBrowserHub } from '../browser/hub/browser-hub-loader'
 import { appWindowList } from '../window/window-list/app-window-list-coordinator'
 import type { WindowListUIStore } from '../window/window-list/window-list-metadata'
 import { scheduleRebuildAppMenu } from '../menu/app-menu-rebuild-scheduler'
@@ -113,7 +113,7 @@ export function registerUIHandlers(
     return sharedUI
   })
 
-  ipcMain.handle('ui:set', (event, args: Partial<PersistedUIState>) => {
+  ipcMain.handle('ui:set', async (event, args: Partial<PersistedUIState>) => {
     // A window a WSL move rewrote under is stale until main reloads it.
     if (!isWslMoveWindowWriteHeld()) {
       const senderWindow = windowOfSender(event.sender)
@@ -133,7 +133,9 @@ export function registerUIHandlers(
           }
           if ('uiZoomLevel' in perWindow) {
             // Undo Electron copying the secondary window's UI zoom onto its embedded browser webviews.
-            browserSiteDisplayController.reapplyZoom(senderWindow.webContentsId)
+            getLoadedBrowserHub()?.browserSiteDisplayController.reapplyZoom(
+              senderWindow.webContentsId
+            )
           }
         }
         if (Object.keys(shared).length > 0) {
@@ -142,6 +144,11 @@ export function registerUIHandlers(
         return
       }
       store.updateUI(args)
+      if (args.appRailIntroSeen === true) {
+        await store.flushPendingOrThrowAsync({ drainToStableGeneration: false, trackedOnly: true })
+      }
+    } else if (args.appRailIntroSeen === true) {
+      throw new Error('Cannot record App rail intro while moving workspaces')
     }
   })
 

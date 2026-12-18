@@ -4,6 +4,7 @@ import { getRuntimeGitStatus } from '@/runtime/source-control/git/runtime-git-st
 import { getRuntimeGitUpstreamStatus } from '@/runtime/source-control/git/runtime-git-sync-client'
 import { resolveWorktreeGitCopyNow } from '@/lib/workspace/ownership/worktree-git-copy'
 import { useAppStore } from '@/store/index'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import {
   buildChecksPanelEligibilityGitFingerprint,
   buildNextChecksPanelGitStatusSnapshot,
@@ -132,8 +133,8 @@ export function useChecksPanelGitStatusEffects(model: ChecksPanelGitStatusEffect
 
   // Why primitives: the poller replaces the entries array on every line-count change, which the panel never reads.
   const storeDirty = (gitStatusInvalidation?.length ?? 0) > 0
-  const storeHead = useAppStore((s) =>
-    activeWorktreeId ? s.gitStatusHeadByWorktree[activeWorktreeId] : undefined
+  const storeHead = useAppStoreKey('gitStatusHeadByWorktree', (gitStatusHeadByWorktree) =>
+    activeWorktreeId ? gitStatusHeadByWorktree[activeWorktreeId] : undefined
   )
   const committedSnapshotStoreRef = useRef(gitStatusInvalidation)
   const storeSeenRef = useRef({ storeDirty, storeHead })

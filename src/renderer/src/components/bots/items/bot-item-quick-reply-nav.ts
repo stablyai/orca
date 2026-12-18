@@ -1,5 +1,5 @@
 import { useEffect, useEffectEvent } from 'react'
-import { isEditableTarget } from '@/lib/text-input/focus/editable-target'
+import { focusAtEnd, isEditableTarget } from '@/lib/text-input/focus/editable-target'
 import { isImeOwnedKeyboardEvent } from '@/lib/text-input/ime/ime-composition-keyboard-event'
 import type { BotItemQuickReply } from '../../../../../shared/bots/bot-item-ask'
 
@@ -55,9 +55,7 @@ export function stepQuickReplyOptionFocus({
         : totalStops - 1
       : (currentIndex + direction + totalStops) % totalStops
   if (nextIndex === optionButtons.length && otherField) {
-    otherField.focus({ preventScroll: true })
-    const end = otherField.value.length
-    otherField.setSelectionRange(end, end)
+    focusAtEnd(otherField, { preventScroll: true })
     otherField.scrollIntoView({ block: 'nearest', inline: 'nearest' })
   } else {
     const target = optionButtons[nextIndex]
@@ -74,8 +72,7 @@ export function useQuickReplyPaneKeys({
   isMac,
   replies,
   onPick,
-  onAnswerInBox,
-  onStepped
+  onAnswerInBox
 }: {
   rows: React.RefObject<HTMLDivElement | null>
   optionButtons: React.RefObject<(HTMLButtonElement | null)[]>
@@ -84,7 +81,6 @@ export function useQuickReplyPaneKeys({
   replies: readonly BotItemQuickReply[]
   onPick: (reply: BotItemQuickReply) => void
   onAnswerInBox: (words: string) => void
-  onStepped: () => void
 }): void {
   const onPaneKey = useEffectEvent((event: KeyboardEvent): void => {
     const node = rows.current
@@ -111,16 +107,12 @@ export function useQuickReplyPaneKeys({
       return
     }
     if (isNavCandidate) {
-      if (
-        stepQuickReplyOptionFocus({
-          event,
-          isMac,
-          optionButtons: optionButtons.current.slice(0, replies.length),
-          otherField: field.current
-        })
-      ) {
-        onStepped()
-      }
+      stepQuickReplyOptionFocus({
+        event,
+        isMac,
+        optionButtons: optionButtons.current.slice(0, replies.length),
+        otherField: field.current
+      })
       return
     }
     if (isEditableTarget(event.target)) {
@@ -136,7 +128,7 @@ export function useQuickReplyPaneKeys({
       if (replies.length === 0) {
         onAnswerInBox('')
       } else {
-        field.current?.focus()
+        focusAtEnd(field.current)
       }
     }
   })

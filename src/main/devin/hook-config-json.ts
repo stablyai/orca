@@ -1,11 +1,12 @@
 import { existsSync, readFileSync } from 'node:fs'
-import { applyEdits, modify, parse as parseJsonc, type ParseError } from 'jsonc-parser'
+import { parse as parseJsonc, type ParseError } from 'jsonc-parser'
 import { isPlainObject } from '../agent-hooks/installation/configuration/hooks-json-read'
 import {
   readCrashNulFilledHookConfigBackup,
   toHookConfigSource
 } from '../agent-hooks/installation/configuration/crash-nul-filled-hook-config-backup'
 import type { HooksConfig } from '../agent-hooks/installation/configuration/hook-config-schema'
+import { editJsoncPath } from '../../shared/json/jsonc-edit'
 import { withoutByteOrderMark } from '../../shared/text/byte-order-mark'
 
 /** Devin documents config.json as JSONC; stock JSON.parse rejects comments. */
@@ -42,8 +43,9 @@ export function serializeDevinHooksConfig(
     return `${JSON.stringify(nextConfig, null, 2)}\n`
   }
 
-  const previous = parseJsonc(originalText) as HooksConfig | undefined
-  const previousHooks = isPlainObject(previous?.hooks) ? (previous.hooks ?? {}) : {}
+  const previous: unknown = parseJsonc(withoutByteOrderMark(originalText))
+  const previousHooks =
+    isPlainObject(previous) && isPlainObject(previous.hooks) ? previous.hooks : {}
   const nextHooks = nextConfig.hooks ?? {}
 
   let text = originalText
@@ -53,13 +55,7 @@ export function serializeDevinHooksConfig(
     if (JSON.stringify(previousHooks[eventName]) === JSON.stringify(nextValue)) {
       continue
     }
-    text = applyEdits(
-      text,
-      // jsonc-parser removes a key when its replacement is undefined.
-      modify(text, ['hooks', eventName], nextValue, {
-        formattingOptions: { insertSpaces: true, tabSize: 2 }
-      })
-    )
+    text = editJsoncPath(text, ['hooks', eventName], nextValue)
   }
   return text
 }

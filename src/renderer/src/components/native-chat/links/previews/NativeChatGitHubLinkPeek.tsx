@@ -7,7 +7,7 @@ import {
   useSyncExternalStore,
   type ReactNode
 } from 'react'
-import { useAppStore } from '@/store/index'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { Button } from '@/components/ui/button'
 import { GitHubIcon } from '@/components/icons/GitHubIcon'
 import { GitHubUserAvatar } from '@/components/github/github-user-avatar'
@@ -106,7 +106,7 @@ function useGitHubPeekLookup(
   link: GitHubIssueOrPRLink | null
 ): PeekLookup | null {
   // Select the catalog itself so unrelated store updates don't rescan it for a route.
-  const routeRepos = useAppStore((state) => (source?.kind === 'routed' ? state.repos : null))
+  const routeRepos = useAppStoreKey('repos', (repos) => (source?.kind === 'routed' ? repos : null))
   const route = useMemo(
     () =>
       source?.kind === 'routed' && link

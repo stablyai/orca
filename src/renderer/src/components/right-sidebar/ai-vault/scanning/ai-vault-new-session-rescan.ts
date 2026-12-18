@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef } from 'react'
-import { useAppStore } from '@/store/index'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { getAgentSessionIdsKey } from './ai-vault-agent-session-refresh-key'
 import { claimAiVaultForcedRescan, aiVaultForcedRescanDelay } from './ai-vault-forced-rescan-budget'
 
@@ -37,7 +37,9 @@ export function useAiVaultNewSessionRescan(
     []
   )
 
-  const agentSessionIdsKey = useAppStore((s) => getAgentSessionIdsKey(s.agentStatusByPaneKey))
+  const agentSessionIdsKey = useAppStoreKey('agentStatusByPaneKey', (agentStatusByPaneKey) =>
+    getAgentSessionIdsKey(agentStatusByPaneKey)
+  )
   const seenAgentSessionIdsRef = useRef<Set<string> | null>(null)
   useEffect(() => {
     const ids = agentSessionIdsKey === '' ? [] : agentSessionIdsKey.split('\n')

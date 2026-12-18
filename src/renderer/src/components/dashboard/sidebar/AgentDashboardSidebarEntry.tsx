@@ -1,5 +1,5 @@
 import { LayoutDashboard } from 'lucide-react'
-import { useAppStore } from '@/store/index'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { cn } from '@/lib/class-names'
 import { SIDEBAR_NAV_DIMMED_ICON_CLASS_NAME } from '@/components/sidebar/chrome/sidebar-nav-controls'
 import { AgentQuestionIcon } from '@/components/agent/status/AgentQuestionIcon'
@@ -69,9 +69,15 @@ function DashboardBucketCounts({
 export default function AgentDashboardSidebarEntry(): React.JSX.Element {
   const t = useTranslate()
   const dashboardBucketCounts = useAgentBucketCounts()
-  const showIdle = useAppStore((s) => s.settings?.experimentalAgentDashboardShowIdle === true)
-  const openAsPopout = useAppStore((s) => resolveAgentDashboardMode(s.settings) === 'popout')
-  const drawerOpen = useAppStore((s) => s.agentDashboardDrawerOpen)
+  const showIdle = useAppStoreKey(
+    'settings',
+    (settings) => settings?.experimentalAgentDashboardShowIdle === true
+  )
+  const openAsPopout = useAppStoreKey(
+    'settings',
+    (settings) => resolveAgentDashboardMode(settings) === 'popout'
+  )
+  const drawerOpen = useAppStoreKey('agentDashboardDrawerOpen')
   const setAgentDashboardDrawerOpen = appStoreActions.setAgentDashboardDrawerOpen
 
   return (

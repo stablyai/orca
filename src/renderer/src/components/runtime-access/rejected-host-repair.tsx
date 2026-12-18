@@ -1,5 +1,5 @@
 import React, { useCallback, useState } from 'react'
-import { useAppStore } from '@/store/index'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { translate } from '@/i18n/i18n'
 import type { Translate } from '@/i18n/use-translate'
 import { useRuntimeHostStatusSelector } from '@/store/slices/runtime-status/views/use-runtime-status-view'
@@ -49,10 +49,8 @@ export function useFailedSetupRepair(
 ): FailedSetupRepair {
   const parsed = hostId ? parseExecutionHostId(hostId) : null
   const environmentId = parsed?.kind === 'runtime' ? parsed.environmentId : null
-  const environment = useAppStore((s) =>
-    environmentId
-      ? (s.runtimeEnvironments.find((entry) => entry.id === environmentId) ?? null)
-      : null
+  const environment = useAppStoreKey('runtimeEnvironments', (runtimeEnvironments) =>
+    environmentId ? (runtimeEnvironments.find((entry) => entry.id === environmentId) ?? null) : null
   )
   const refusedRevision = useRuntimeHostStatusSelector(environmentId, refusedPairingRevision)
   const [openFor, setOpenFor] = useState<string | null>(null)

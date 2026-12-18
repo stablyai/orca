@@ -2,6 +2,11 @@ import { EventEmitter } from 'node:events'
 import { resolve } from 'node:path'
 import type { BrowserWindow } from 'electron'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { createEmptyRateLimitState } from '../../../../../shared/agent-usage/rate-limits/rate-limit-state-factory'
+import { getDefaultSettings } from '../../../../../shared/orca-profiles/constants'
+import type { GlobalSettings } from '../../../../../shared/settings/global-settings-types'
+import { applyAutomaticAccountSwitchSettingsUpdate } from '../../../../persistence/applying-settings/automatic-account-switch-settings-update'
+import type { RuntimeAccountsStreamSnapshot } from '../../../agent-session/environment/runtime-account-snapshot'
 import type { ProviderRateLimits } from '../../../../../shared/agent-usage/rate-limits/rate-limit-types'
 import { hasMiniMaxSessionCookie } from '../../../../minimax/minimax-cookie-store'
 import { RuntimeAccountController } from '../../../agent-session/environment/runtime-account-controller'
@@ -273,6 +278,164 @@ it('sends one usage row for one change with 1,000 cached accounts per provider',
     vi.restoreAllMocks()
     vi.useRealTimers()
   }
+})
+
+it('publishes committed pause replacements without rebuilding the roster', async () => {
+  expect(ACCOUNT_SUBSCRIPTION_METHOD).toMatchObject({
+    permission: 'workspace',
+    share: 'not-shared'
+  })
+  let settings = { ...getDefaultSettings('/fixture'), automaticAccountSwitching: false }
+  type SettingsListener = (updates: Partial<GlobalSettings>, settings: GlobalSettings) => void
+  const listeners = new Set<SettingsListener>()
+  const readIds = vi.fn(() => settings.pausedAccounts)
+  const commit = (
+    requested: Partial<GlobalSettings> & { experimentalAccountSwitching?: boolean }
+  ) => {
+    const updates = { ...requested }
+    applyAutomaticAccountSwitchSettingsUpdate(settings, requested, updates)
+    settings = { ...settings, ...updates }
+    listeners.forEach((listener) =>
+      listener(updates, {
+        ...settings,
+        get pausedAccounts() {
+          return readIds()
+        }
+      })
+    )
+  }
+  const cleanups = new Map<string, () => void>()
+  const snapshot = Promise.withResolvers<RuntimeAccountsStreamSnapshot>()
+  const getRoster = vi.fn(() => snapshot.promise)
+  const refresh = vi.fn(async () => {})
+  const fullProjection = vi.fn()
+  const release = (id: string) => {
+    const cleanup = cleanups.get(id)
+    cleanups.delete(id)
+    cleanup?.()
+  }
+  const runtime = {
+    onAccountsChanged: () => () => {},
+    getUsageRateLimits: () => ({
+      accountUsageDeltasEnabled: () => true,
+      getAccountRefreshGenerations: () => [0, 0]
+    }),
+    getAccountsStreamSnapshot: getRoster,
+    refreshAccountsForMobileSubscriber: refresh,
+    registerSubscriptionCleanup: (id: string, cleanup: () => void) => cleanups.set(id, cleanup),
+    cleanupSubscription: release,
+    getClientSettings: fullProjection
+  }
+  const store = {
+    getSettings: () => ({
+      automaticAccountSwitching: settings.automaticAccountSwitching,
+      get pausedAccounts() {
+        return readIds()
+      }
+    }),
+    onSettingsChanged(listener: SettingsListener) {
+      listeners.add(listener)
+      return () => listeners.delete(listener)
+    }
+  }
+  type Frame = { type: string; subscriptionId?: string }
+  const streams: Promise<void>[] = []
+  const abort = new AbortController()
+  const subscribe = (requireStore?: () => typeof store) => {
+    const frames: Frame[] = []
+    streams.push(
+      ACCOUNT_SUBSCRIPTION_METHOD.handler(
+        undefined,
+        {
+          // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the fixture implements the stream boundary.
+          runtime: {
+            ...runtime,
+            ...(requireStore ? { requireStore } : {})
+          } as unknown as RpcContext['runtime'],
+          signal: abort.signal,
+          clientCapabilities: ['accounts.usage-updates.v1']
+        },
+        (frame) => {
+          // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the handler emits typed frames.
+          frames.push(frame as Frame)
+        }
+      )
+    )
+    return frames
+  }
+  try {
+    const enabled = subscribe(() => store)
+    const missing = subscribe()
+    const throwing = subscribe(() => {
+      throw new Error('Store unavailable')
+    })
+    commit({
+      automaticAccountSwitching: true,
+      pausedAccounts: { codex: ['saved', 'saved'], claude: ['other'] }
+    })
+    expect(listeners.size).toBe(0)
+    const empty = { accounts: [], activeAccountId: null }
+    snapshot.resolve({
+      snapshot: { claude: empty, codex: empty, rateLimits: createEmptyRateLimitState() },
+      generations: [0, 0],
+      usageRevision: 0
+    })
+    await Promise.resolve()
+    expect(enabled[0]).toMatchObject({
+      type: 'ready',
+      rosterRevision: 1,
+      switching: {
+        automaticAccountSwitching: true,
+        pausedAccounts: { codex: ['saved'], claude: ['other'] }
+      }
+    })
+    for (const frames of [missing, throwing]) {
+      expect(frames[0]).toMatchObject({ type: 'ready', rosterRevision: 1 })
+      expect(frames[0]).not.toHaveProperty('switching')
+    }
+    readIds.mockClear()
+    commit({ machineName: 'Fixture' })
+    expect(readIds).not.toHaveBeenCalled()
+    commit({ automaticAccountSwitching: true, pausedAccounts: { codex: ['saved'] } })
+    expect(enabled).toHaveLength(1)
+    commit({ claudeManagedAccounts: [] })
+    commit({ pausedAccounts: { codex: ['edited'] } })
+    commit({ experimentalAccountSwitching: false })
+    expect(enabled.slice(1)).toEqual([
+      {
+        type: 'switching',
+        switching: { automaticAccountSwitching: true, pausedAccounts: { codex: ['saved'] } }
+      },
+      {
+        type: 'switching',
+        switching: { automaticAccountSwitching: true, pausedAccounts: { codex: ['edited'] } }
+      },
+      { type: 'switching', switching: null }
+    ])
+    readIds.mockClear()
+    const disabled = subscribe(() => store)
+    await Promise.resolve()
+    expect(disabled[0]).toMatchObject({ type: 'ready' })
+    expect(disabled[0]).not.toHaveProperty('switching')
+    commit({ pausedAccounts: { codex: ['retained'] } })
+    expect(readIds).not.toHaveBeenCalled()
+    expect(disabled).toHaveLength(1)
+    release(disabled[0]?.subscriptionId ?? '')
+    expect(listeners.size).toBe(1)
+    commit({ automaticAccountSwitching: true })
+    expect(enabled.at(-1)).toEqual({
+      type: 'switching',
+      switching: { automaticAccountSwitching: true, pausedAccounts: { codex: ['retained'] } }
+    })
+    expect(getRoster).toHaveBeenCalledTimes(4)
+    expect(refresh).toHaveBeenCalledTimes(4)
+    expect(fullProjection).not.toHaveBeenCalled()
+  } finally {
+    abort.abort()
+    await Promise.all(streams)
+  }
+  expect(listeners.size).toBe(0)
+  expect(cleanups.size).toBe(0)
 })
 
 describe('recovering account usage after a full snapshot fails', () => {

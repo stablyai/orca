@@ -6,7 +6,8 @@ import type { GitUpstreamDivergedProbeMode } from '../../../../../shared/git/rem
 import type {
   GitAbortOperationRequest,
   GitUpstreamStatus,
-  RebaseFromBaseResult
+  RebaseFromBaseResult,
+  GitPullResult
 } from '../../../../../shared/git/status/git-status-types'
 import { GIT_WRITE_RPC_RESPONSE_TIMEOUT_MS } from '../../../../../shared/git/commands/git-write-rpc-timeout'
 import { REBASE_FROM_BASE_RPC_TIMEOUT_MS } from '../../../../../shared/git/remotes/git-rebase-source'
@@ -95,7 +96,8 @@ export async function getRuntimeGitUpstreamStatus(
 
 export async function fetchRuntimeGit(
   context: RuntimeGitContext,
-  pushTarget?: GitPushTarget
+  pushTarget?: GitPushTarget,
+  forSync?: boolean
 ): Promise<void> {
   const target = context.target
   if (target.kind === 'local' || !context.worktreeId) {
@@ -103,6 +105,7 @@ export async function fetchRuntimeGit(
       worktreePath: resolveLocalWorktreePath(context),
       connectionId: context.connectionId,
       ...(context.worktreeId ? { worktreeId: context.worktreeId } : {}),
+      ...(forSync ? { forSync } : {}),
       ...(pushTarget ? { pushTarget } : {})
     })
     return
@@ -112,6 +115,7 @@ export async function fetchRuntimeGit(
     'git.fetch',
     {
       worktree: toRuntimeWorktreeSelector(context.worktreeId),
+      ...(forSync ? { forSync } : {}),
       ...(pushTarget ? { pushTarget } : {})
     },
     { timeoutMs: 30_000, responseTimeoutMs: GIT_WRITE_RPC_RESPONSE_TIMEOUT_MS }
@@ -140,23 +144,25 @@ export async function syncRuntimeGitForkDefaultBranch(
 
 export async function pullRuntimeGit(
   context: RuntimeGitContext,
-  pushTarget?: GitPushTarget
-): Promise<void> {
+  pushTarget?: GitPushTarget,
+  afterFetch?: boolean
+): Promise<GitPullResult> {
   const target = context.target
   if (target.kind === 'local' || !context.worktreeId) {
-    await window.api.git.pull({
+    return window.api.git.pull({
       worktreePath: resolveLocalWorktreePath(context),
       connectionId: context.connectionId,
       ...(context.worktreeId ? { worktreeId: context.worktreeId } : {}),
+      ...(afterFetch ? { afterFetch } : {}),
       ...(pushTarget ? { pushTarget } : {})
     })
-    return
   }
-  await callRuntimeRpc(
+  return callRuntimeRpc<GitPullResult>(
     target,
     'git.pull',
     {
       worktree: toRuntimeWorktreeSelector(context.worktreeId),
+      ...(afterFetch ? { afterFetch } : {}),
       ...(pushTarget ? { pushTarget } : {})
     },
     { timeoutMs: 30_000, responseTimeoutMs: GIT_WRITE_RPC_RESPONSE_TIMEOUT_MS }
@@ -166,18 +172,17 @@ export async function pullRuntimeGit(
 export async function fastForwardRuntimeGit(
   context: RuntimeGitContext,
   pushTarget?: GitPushTarget
-): Promise<void> {
+): Promise<GitPullResult> {
   const target = context.target
   if (target.kind === 'local' || !context.worktreeId) {
-    await window.api.git.fastForward({
+    return window.api.git.fastForward({
       worktreePath: resolveLocalWorktreePath(context),
       connectionId: context.connectionId,
       ...(context.worktreeId ? { worktreeId: context.worktreeId } : {}),
       ...(pushTarget ? { pushTarget } : {})
     })
-    return
   }
-  await callRuntimeRpc(
+  return callRuntimeRpc<GitPullResult>(
     target,
     'git.fastForward',
     {

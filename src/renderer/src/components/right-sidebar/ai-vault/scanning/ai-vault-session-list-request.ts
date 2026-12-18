@@ -24,7 +24,7 @@ export type AiVaultSessionListRequest = {
   sessionLimit: AiVaultSessionLimit
 }
 
-/** `poll`: a list nobody asked for (focus, a new session, navigation); it never wakes a host. */
+/** `poll`: a list nobody asked for (focus, gesture-less navigation); it never wakes a host. */
 type AiVaultSessionListOptions = { force?: boolean; poll?: boolean; requestToken: string }
 
 export function aiVaultSessionListArgs(
@@ -39,7 +39,12 @@ export function aiVaultSessionListArgs(
     ...(request.scopeOnly === true ? { scopeOnly: true } : {}),
     executionHostScope: request.executionHostScope,
     force: options.force,
-    ...(options.poll === true ? { background: true } : {}),
+    // A list that isn't a poll is a person's (Refresh, a host pick): it may start an idle host.
+    ...(options.poll === true
+      ? { background: true }
+      : options.poll === false
+        ? { wake: true }
+        : {}),
     requestToken: options.requestToken
   }
 }

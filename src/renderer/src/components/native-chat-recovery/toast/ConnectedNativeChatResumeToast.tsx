@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { toast } from 'sonner'
-import { useAppStore } from '../../../store/index'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { activateAiVaultStructuredSession } from '@/lib/agent-session/open/activate-ai-vault-structured-session'
 import { getStructuredAgentSessionStatusFeed } from '@/runtime/native-chat/status/structured-agent-session-status-feed'
 import { structuredChatShownName } from '@/runtime/native-chat/naming/structured-chat-shown-name'
@@ -62,10 +62,10 @@ export function ConnectedNativeChatResumeToast({
   const openSettingsTarget = appStoreActions.openSettingsTarget
   // Read here, so a server renamed while its report is open updates in place.
   const environmentId = store.target.kind === 'environment' ? store.target.environmentId : null
-  const machineName = useAppStore((state) =>
+  const machineName = useAppStoreKey('runtimeEnvironments', (runtimeEnvironments) =>
     environmentId === null
       ? undefined
-      : state.runtimeEnvironments.find((environment) => environment.id === environmentId)?.name
+      : runtimeEnvironments.find((environment) => environment.id === environmentId)?.name
   )
   const close = useCallback(() => snoozeResumeToast(store), [store])
 

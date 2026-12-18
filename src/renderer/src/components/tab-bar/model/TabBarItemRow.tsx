@@ -1,5 +1,4 @@
 import { memo } from 'react'
-import { useTranslation } from 'react-i18next'
 import { shallow } from '@/store/shallow'
 import type { GitFileStatus } from '../../../../../shared/git/status/git-status-types'
 import type { OpenFile } from '../../../store/slices/editor/types/open-file'
@@ -25,6 +24,7 @@ import {
 import { stripLeadingAgentTitleDecoration } from '../../../../../shared/agent-status/title/agent-title-decoration'
 import { defaultAgentChatLabel } from '../../../../../shared/agent-session/conversation-naming/agent-session-chat-label'
 import { useAppStore } from '../../../store/index'
+import { useAppStoreFields, useAppStoreKey } from '@/store/use-app-store-keys'
 import {
   useLiveTabLabel,
   useLiveTerminalTabTitle
@@ -104,8 +104,6 @@ function TabBarItemRow({
   gitStatus
 }: TabBarItemRowProps): React.JSX.Element {
   const t = useTranslate()
-  // Why: the tabs' labels come from `translate()`, which a skipped render would leave in the old language.
-  useTranslation()
   const liveTerminalTitle = useLiveTerminalTabTitle(
     item.type === 'terminal' ? item.id : null,
     item.type === 'terminal' ? item.data.title : ''
@@ -153,9 +151,7 @@ function TabBarItemRow({
           : item.type === 'simulator' && liveTabLabel !== item.data.label
             ? { ...item, data: { ...item.data, label: liveTabLabel } }
             : item
-  const ruledHome = useAppStore(
-    (state) => state.workspaceSessionReady && pinRule !== null && isBotChat
-  )
+  const ruledHome = useAppStoreKey('workspaceSessionReady') && pinRule !== null && isBotChat
   const ruledSideChat = useAppStore(
     (state) =>
       item.type === 'agent-session' &&
@@ -164,7 +160,8 @@ function TabBarItemRow({
   )
   const roomMembers = useBotGroupTabMembers(item.type === 'room' ? item.data.entityId : null)
   // A room is unread while one of its own members' replies is; a sibling thread's stays on that tab.
-  const roomUnread = useAppStore(
+  const roomUnread = useAppStoreFields(
+    ['unreadTerminalTabs', 'unreadAgentCompletionPanes'],
     (s) =>
       item.type === 'room' &&
       botGroupRoomSessions(item.data.entityId).some((session) =>

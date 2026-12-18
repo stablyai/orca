@@ -4,6 +4,7 @@ import {
   CLAUDE_PROFILE_POINTER_ENV,
   CLAUDE_USER_CONFIG_DIR_ENV
 } from '../../../shared/agent-accounts/claude/claude-profile-routing'
+import type { ClaudeRuntimeAuthPreparation } from './runtime-auth-types'
 
 export const CLAUDE_AUTH_ENV_VARS = [
   'ANTHROPIC_API_KEY',
@@ -81,6 +82,26 @@ export function applyClaudeEnvPatch(
   }
 
   return baseEnv
+}
+
+/** Routes a launch to its prepared account. A saved account drops only the inherited
+ *  CLAUDE_CODE_OAUTH_TOKEN, which outranks its login; other Anthropic auth (API key, gateway,
+ *  Bedrock, custom headers) stays, as in the terminal claude function. Returns the dropped keys. */
+export function applyClaudeLaunchPreparation(
+  env: Record<string, string | undefined>,
+  preparation: Pick<ClaudeRuntimeAuthPreparation, 'envPatch' | 'provenance'>,
+  platform: NodeJS.Platform = process.platform
+): string[] {
+  const dropped = preparation.provenance.startsWith('profile:')
+    ? Object.keys(env).filter(
+        (key) => (platform === 'win32' ? key.toUpperCase() : key) === 'CLAUDE_CODE_OAUTH_TOKEN'
+      )
+    : []
+  for (const key of dropped) {
+    delete env[key]
+  }
+  applyClaudeEnvPatch(env, preparation.envPatch, { platform })
+  return dropped
 }
 
 /** Missing account metadata defaults to the host runtime. */

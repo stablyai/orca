@@ -2,7 +2,7 @@ import type { AutomationPageBack } from '../AutomationsPageFrame'
 import React, { useEffect, useMemo, useRef, type CSSProperties } from 'react'
 import { ArrowUpRight, ChevronLeft, ChevronRight, KeyRound, Monitor } from 'lucide-react'
 import { useShallow } from '@/store/shallow'
-import { useAppStore } from '@/store'
+import { useAppStoreFields } from '@/store/use-app-store-keys'
 import { resolveNativeChatFontSizes } from '../../../../../shared/native-chat/settings/native-chat-appearance-settings'
 import { withWindowNativeChatFontSize } from '../../native-chat/appearance/native-chat-appearance-style'
 import { Button } from '@/components/ui/button'
@@ -85,7 +85,8 @@ export function AutomationRunDetailsPage({
 }): React.JSX.Element {
   const t = useTranslate()
   const intlLocale = useIntlLocale()
-  const { nativeChatAppearance, windowNativeChatFontSize, terminalFontSize } = useAppStore(
+  const { nativeChatAppearance, windowNativeChatFontSize, terminalFontSize } = useAppStoreFields(
+    ['settings', 'nativeChatFontSize'],
     useShallow((state) => ({
       nativeChatAppearance: state.settings?.nativeChatAppearance,
       windowNativeChatFontSize: state.nativeChatFontSize,

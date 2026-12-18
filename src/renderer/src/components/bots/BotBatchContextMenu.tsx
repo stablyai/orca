@@ -32,7 +32,7 @@ import {
 } from '@/lib/workspace/ownership/window-ownership-client'
 import { sharedBotHostOf } from '@/runtime/hosts/shared-bot-hosts/shared-bot-host-catalog'
 import { formatBotClaimRefusal } from '@/runtime/window-ownership/window-ownership-toast-labels'
-import { useAppStore } from '@/store'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { appStoreActions } from '@/store/actions'
 import type { Bot } from '../../../../shared/bot-types'
 import type { ExecutionHostId } from '../../../../shared/execution-host/execution-host'
@@ -70,8 +70,9 @@ export function BotBatchContextMenuContent({
   const t = useTranslate()
   const confirm = useConfirmationDialog()
   const snapshot = useWindowOwnershipSnapshot()
-  const notificationsMutedByWorktree = useAppStore(
-    (s) => s.notificationsMutedByWorktree ?? EMPTY_MUTED_MAP
+  const notificationsMutedByWorktree = useAppStoreKey(
+    'notificationsMutedByWorktree',
+    (notificationsMutedByWorktree) => notificationsMutedByWorktree ?? EMPTY_MUTED_MAP
   )
   const setWorkspaceUnreadByUser = appStoreActions.setWorkspaceUnreadByUser
   const toggleWorktreeNotificationsMuted = appStoreActions.toggleWorktreeNotificationsMuted

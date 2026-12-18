@@ -14,6 +14,7 @@ import type {
   AiVaultSession
 } from '../../../shared/ai-vault/contracts/ai-vault-types'
 import type { AiVaultPrepareSessionResumeRequest } from '../../../shared/ai-vault/resume/ai-vault-resume-preparation'
+import { RELAYED_WSL_WAKE_BUDGET_MS } from '../../../shared/remote-runtime/relay/relayed-wsl-wake-budget'
 import type { RuntimeAiVaultScanOptions } from '../../ai-vault/runtime-hosts/ai-vault-runtime-scan'
 
 const { snapshots, relayed, resolved } = vi.hoisted(() => ({
@@ -22,7 +23,8 @@ const { snapshots, relayed, resolved } = vi.hoisted(() => ({
     method: string
     params: unknown
     envelope: unknown
-    send: { idlePassive?: boolean }
+    timeoutMs: number
+    send: { idlePassive?: boolean; responseTimeoutMs?: number }
   }>(),
   resolved: new Array<string>()
 }))
@@ -39,12 +41,12 @@ vi.mock('../runtime-environments/relayed-wsl/relayed-wsl-host-connection', () =>
     request: async (
       method: string,
       params: unknown,
-      _timeoutMs: number,
+      timeoutMs: number,
       envelope: unknown,
       _signal: AbortSignal | undefined,
-      send: { idlePassive?: boolean }
+      send: { idlePassive?: boolean; responseTimeoutMs?: number }
     ) => {
-      relayed.push({ method, params, envelope, send })
+      relayed.push({ method, params, envelope, timeoutMs, send })
       const meta = { runtimeId: 'wsl-runtime' }
       if (method === 'aiVault.listSessions') {
         return {
@@ -218,7 +220,7 @@ describe('Agent Session History for a WSL host relayed through a paired machine'
     ])
   })
 
-  it('never wakes a host its machine listed idle, even on a person’s list', async () => {
+  it('never wakes a host its machine listed idle on a list nobody tagged', async () => {
     noteRelayedWslHostsListed('windows', [idleHost])
     await list({ force: true })
     expect(listed()).toEqual([
@@ -315,5 +317,66 @@ describe('Agent Session History for a WSL host relayed through a paired machine'
       _internals.deleteAiVaultSession({ ...args, expectedEnvironmentPairingRevision: 2 })
     ).resolves.toMatchObject({ outcome: 'failed' })
     expect(relayed).toEqual([])
+  })
+})
+
+// QA: Refresh, a host pick, Resume and Delete on an idle-stopped relayed host were refused ("can't
+// reach this WSL host"). Each is a person's: it goes as a call, which the machine wakes the host for.
+describe('a person’s action on a relayed WSL host its machine listed idle', () => {
+  const row = { ...session(), executionHostId }
+  const wakes = () => relayed.map(({ method, send }) => [method, send.idlePassive === true])
+
+  beforeEach(() => noteRelayedWslHostsListed('windows', [idleHost]))
+
+  it('lists the host as a call for a person’s Refresh or host pick', async () => {
+    await list({ wake: true, force: true })
+    expect(wakes()).toEqual([['aiVault.listSessions', false]])
+    // It waits through the host's start rather than timing out first.
+    expect(relayed[0]!.timeoutMs).toBeGreaterThanOrEqual(RELAYED_WSL_WAKE_BUDGET_MS)
+    expect(relayed[0]!.send.responseTimeoutMs).toBeGreaterThanOrEqual(RELAYED_WSL_WAKE_BUDGET_MS)
+  })
+
+  it('still lists it as a poll for an automatic refresh, whatever else it carries', async () => {
+    await list({ background: true, wake: true })
+    expect(wakes()).toEqual([['aiVault.listSessions', true]])
+  })
+
+  it('never wakes it from an All-hosts list', async () => {
+    registerAiVaultHandlers(
+      {
+        ...options,
+        getActiveRuntimeAiVaultHostInfos: () => [{ environmentId, executionHostId }]
+      },
+      { handle: () => {} }
+    )
+    await list({ executionHostScope: 'all', wake: true })
+    expect(wakes()).toEqual([['aiVault.listSessions', true]])
+  })
+
+  it('resumes as a call', async () => {
+    await prepareAiVaultSessionResume(
+      {
+        agent: row.agent,
+        sessionId: row.sessionId,
+        filePath: row.filePath,
+        codexHome: row.codexHome,
+        executionHostId
+      },
+      options
+    )
+    expect(wakes()).toEqual([['aiVault.prepareSessionResume', false]])
+  })
+
+  it('deletes as a call', async () => {
+    await expect(
+      _internals.deleteAiVaultSession({
+        agent: row.agent,
+        sessionId: row.sessionId,
+        filePath: row.filePath,
+        executionHostId,
+        expectedEnvironmentPairingRevision: 3
+      })
+    ).resolves.toEqual({ outcome: 'deleted' })
+    expect(wakes()).toEqual([['aiVault.deleteSession', false]])
   })
 })

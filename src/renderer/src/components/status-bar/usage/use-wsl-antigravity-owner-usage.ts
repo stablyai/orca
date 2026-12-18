@@ -14,7 +14,7 @@ import type {
   RateLimitRuntimeTarget,
   RateLimitState
 } from '../../../../../shared/agent-usage/rate-limits/rate-limit-types'
-import { useAppStore } from '../../../store/index'
+import { useAppStoreFields } from '@/store/use-app-store-keys'
 import type { WslProviderState } from './wsl-owner-rate-limits'
 import { USAGE_PROVIDER_KEYS } from './owner-usage-rate-limits'
 
@@ -74,7 +74,8 @@ export function useWslAntigravityOwnerUsage(
   accounts: AntigravityAccountUsage[]
   triggerRefresh: () => void
 } {
-  const enabled = useAppStore(
+  const enabled = useAppStoreFields(
+    ['statusBarVisible', 'settings', 'statusBarItems'],
     (s) =>
       active &&
       s.statusBarVisible !== false &&

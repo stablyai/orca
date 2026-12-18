@@ -4,6 +4,7 @@ import { toOpenConflictMetadata } from '@/store/slices/editor/git/git-status-rec
 import { detectLanguage } from '../../../../../shared/editor-language/editor-language-detect'
 import { joinGitFilePath } from '@/lib/path'
 import { useAppStore } from '@/store/index'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import type { OpenFile } from '@/store/slices/editor/types/open-file'
 import type { PendingEditorReveal } from '@/store/slices/editor/types/pending-editor-reveal'
 import type { GitStatusEntry } from '../../../../../shared/git/status/git-status-types'
@@ -57,7 +58,7 @@ export function EditorConflictReviewSurface({
   const openConflictReview = appStoreActions.openConflictReview
   const closeFile = appStoreActions.closeFile
   // Follow shared-record view ownership changes even when no other selector updates.
-  useAppStore((s) => s.editorBufferViews)
+  useAppStoreKey('editorBufferViews')
   const setRightSidebarTab = appStoreActions.setRightSidebarTab
   const selectedConflictReviewFile = activeFile.conflictReview?.selectedFileId
     ? (openFiles.find((file) => file.id === activeFile.conflictReview?.selectedFileId) ?? null)

@@ -314,13 +314,17 @@ export function redactSpan(span: RedactableSpan, mode: RedactorMode = 'client'):
   }
 }
 
+/** Drops the body of a key block the text starts inside, as its cut BEGIN marker leaves the body
+ *  unrecognisable to any pattern. */
+export function dropPemBodyCutFromBegin(text: string): string {
+  const end = /-----END [A-Z ]+-----/.exec(text)
+  return end && text.lastIndexOf('-----BEGIN ', end.index) === -1
+    ? text.slice(end.index + end[0].length)
+    : text
+}
+
 /** Redacts the end of a longer text, which may begin inside a credential: drops the partial first
- *  line and a key block cut from its BEGIN marker, which no pattern could recognise any more. */
+ *  line and a key block cut from its BEGIN marker. */
 export function redactTextTail(tail: string): string {
-  const lines = tail.slice(tail.indexOf('\n') + 1 || tail.length)
-  const end = /-----END [A-Z ]+-----/.exec(lines)
-  const begin = lines.indexOf('-----BEGIN ')
-  return redactString(
-    end && (begin === -1 || begin > end.index) ? lines.slice(end.index + end[0].length) : lines
-  )
+  return redactString(dropPemBodyCutFromBegin(tail.slice(tail.indexOf('\n') + 1 || tail.length)))
 }

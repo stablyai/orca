@@ -149,3 +149,123 @@ it('a chat closed while its transcript stat hangs ends the flight and writes not
   expect(fsCalls).toEqual({ stat: 1, readdir: 0, open: 0, readFile: 0 })
   expect(opened.journal.cursor()).toEqual(cursor)
 })
+
+it('does not stamp duplicate continued-outside dividers across consecutive external turns, but adds one after a new Orca turn', async () => {
+  const sessionId = 'perf-no-dup-divider'
+  const harness = await chatWithExternalTurn(sessionId)
+  const opened = await harness.openAtRest()
+  const countDividers = async () =>
+    (await harness.readItems(opened.journal)).filter(
+      (item) =>
+        item.body.kind === 'status' &&
+        (item.body.presentation === 'continued-outside' ||
+          item.body.presentation === 'continued-outside-rewound')
+    ).length
+
+  expect(await countDividers()).toBe(1)
+
+  // Second consecutive external turn with a focus/reconcile between them keeps a single divider.
+  const transcript = join(
+    antigravitySessionSlotDir(getProfileUserDataPath(), sessionId),
+    'brain',
+    TEST_PROVIDER_SESSION_ID,
+    '.system_generated',
+    'logs',
+    'transcript_full.jsonl'
+  )
+  await writeFile(
+    transcript,
+    `${[
+      line(0, 'USER_EXPLICIT', 'USER_INPUT', '<USER_REQUEST>Inspect the layout</USER_REQUEST>', 1),
+      line(1, 'MODEL', 'PLANNER_RESPONSE', 'Layout looks clean.', 2),
+      line(2, 'USER_EXPLICIT', 'USER_INPUT', '<USER_REQUEST>Continue outside</USER_REQUEST>', 10),
+      line(3, 'MODEL', 'PLANNER_RESPONSE', 'Continued in the terminal.', 11),
+      line(
+        4,
+        'USER_EXPLICIT',
+        'USER_INPUT',
+        '<USER_REQUEST>Second outside turn</USER_REQUEST>',
+        20
+      ),
+      line(5, 'MODEL', 'PLANNER_RESPONSE', 'Second terminal reply.', 21)
+    ].join('\n')}\n`
+  )
+  const stamp2 = new Date(TEST_NOW + 30_000)
+  await utimes(transcript, stamp2, stamp2)
+  await harness.refreshAtRest(opened)
+  expect(await countDividers()).toBe(1)
+
+  // A new Orca-authored turn followed by another external turn emits a fresh divider.
+  await opened.journal.close()
+  const live = await harness.openForWrite()
+  await seedCompletedNativeTurn(live, {
+    sessionId,
+    clientMessageId: 'msg-orca-2',
+    prompt: 'Back in Orca',
+    reply: 'Handled in Orca.',
+    turnIndex: 2
+  })
+  await live.close()
+  await writeFile(
+    transcript,
+    `${[
+      line(0, 'USER_EXPLICIT', 'USER_INPUT', '<USER_REQUEST>Inspect the layout</USER_REQUEST>', 1),
+      line(1, 'MODEL', 'PLANNER_RESPONSE', 'Layout looks clean.', 2),
+      line(2, 'USER_EXPLICIT', 'USER_INPUT', '<USER_REQUEST>Continue outside</USER_REQUEST>', 10),
+      line(3, 'MODEL', 'PLANNER_RESPONSE', 'Continued in the terminal.', 11),
+      line(
+        4,
+        'USER_EXPLICIT',
+        'USER_INPUT',
+        '<USER_REQUEST>Second outside turn</USER_REQUEST>',
+        20
+      ),
+      line(5, 'MODEL', 'PLANNER_RESPONSE', 'Second terminal reply.', 21),
+      line(6, 'USER_EXPLICIT', 'USER_INPUT', '<USER_REQUEST>Back in Orca</USER_REQUEST>', 30),
+      line(7, 'MODEL', 'PLANNER_RESPONSE', 'Handled in Orca.', 31),
+      line(8, 'USER_EXPLICIT', 'USER_INPUT', '<USER_REQUEST>Third outside turn</USER_REQUEST>', 40),
+      line(9, 'MODEL', 'PLANNER_RESPONSE', 'Third terminal reply.', 41)
+    ].join('\n')}\n`
+  )
+  const stamp3 = new Date(TEST_NOW + 50_000)
+  await utimes(transcript, stamp3, stamp3)
+  const reopened = await harness.openAtRest()
+  const finalDividers = (await harness.readItems(reopened.journal)).filter(
+    (item) =>
+      item.body.kind === 'status' &&
+      (item.body.presentation === 'continued-outside' ||
+        item.body.presentation === 'continued-outside-rewound')
+  )
+  expect(finalDividers).toHaveLength(2)
+})
+
+// Perf contract: repeat focus must skip filesystem probes for a missing transcript during cooldown (#69397).
+it('caches missing transcript ENOENT under the 30 s cooldown with zero FS calls on repeat focus', async () => {
+  vi.useFakeTimers({ toFake: ['Date', 'setTimeout', 'clearTimeout'] })
+  try {
+    const sessionId = 'perf-missing-cooldown'
+    const harness = await setupAntigravityReconcileHarness(sessionId)
+    const live = await harness.openForWrite()
+    await seedCompletedNativeTurn(live, {
+      sessionId,
+      clientMessageId: 'msg-missing-1',
+      prompt: 'No transcript on disk',
+      reply: 'Still works.',
+      turnIndex: 1
+    })
+    await live.close()
+
+    const opened = await harness.openAtRest()
+    expect(getReconcileCacheEntry(sessionId)).toMatchObject({
+      outcome: 'cooldown',
+      cacheKey: 'missing'
+    })
+
+    resetCounts()
+    await harness.refreshAtRest(opened)
+    await harness.refreshAtRest(opened)
+    expect(fsCalls).toEqual({ stat: 0, readdir: 0, open: 0, readFile: 0 })
+  } finally {
+    vi.useRealTimers()
+  }
+})

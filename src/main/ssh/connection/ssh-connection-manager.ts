@@ -1,5 +1,5 @@
 import type { SshTarget, SshConnectionState } from '../../../shared/remote-runtime/ssh/ssh-types'
-import { SshConnection, type SshCachedCredentials } from './ssh-connection'
+import type { SshConnection, SshCachedCredentials } from './ssh-connection'
 import type { SshConnectionCallbacks } from './ssh-connection-callbacks'
 import { recordSshConnectionOpened, recordSshConnectionReused } from './ssh-connection-attribution'
 import {
@@ -86,13 +86,15 @@ export class SshConnectionManager {
     this.connectingTargets.set(target.id, attempt)
 
     try {
+      // Lazy: the transport stack loads on the first connect instead of at boot.
+      const { SshConnection } = await import('./ssh-connection')
       if (existing) {
         this.retainSignIn(target.id, existing)
         await existing.disconnect()
-        // A Disconnect/Remove during old close must not let this attempt revive the host.
-        if (this.connectingTargets.get(target.id) !== attempt) {
-          throw new Error(`Connection to ${target.label} was cancelled`)
-        }
+      }
+      // A Disconnect/Remove during the load or the old close must not let this attempt revive the host.
+      if (this.connectingTargets.get(target.id) !== attempt) {
+        throw new Error(`Connection to ${target.label} was cancelled`)
       }
 
       const conn = new SshConnection(target, this.callbacks, this.takeRetainedSignIn(target))

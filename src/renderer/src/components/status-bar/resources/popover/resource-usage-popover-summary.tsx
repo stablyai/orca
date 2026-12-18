@@ -15,6 +15,7 @@ import type { DaemonActionsApi } from '../../../shared/useDaemonActions'
 import { formatMemoryCompact } from './resource-usage-metrics'
 import type { ResourceOwnerSplit } from './resource-owner-split'
 import { resourceOwnerLabels, type ResourceOwnerKey } from './resource-owner-labels'
+import { UNKNOWN_MEMORY_STYLE } from './resource-usage-host-notice-row'
 
 /** The header's trailing actions beside the tabs: stale status, Refresh, and a menu for the daemon actions. */
 export function renderResourceUsagePopoverHeaderActions(
@@ -22,9 +23,13 @@ export function renderResourceUsagePopoverHeaderActions(
     daemonActions,
     onRefresh,
     stale,
-    staleSince
+    staleSince,
+    serverShown = false,
+    beforeMenu
   }: {
     daemonActions: DaemonActionsApi
+    serverShown?: boolean
+    beforeMenu?: React.ReactNode
     onRefresh?: () => void
     /** The terminal list failed to refresh while memory numbers stayed live; Refresh retries it. */
     stale: boolean
@@ -89,6 +94,7 @@ export function renderResourceUsagePopoverHeaderActions(
           </TooltipContent>
         </Tooltip>
       )}
+      {beforeMenu}
       <DropdownMenu modal={false}>
         <Tooltip>
           <TooltipTrigger asChild>
@@ -121,7 +127,9 @@ export function renderResourceUsagePopoverHeaderActions(
             onSelect={() => daemonActions.setPending('killAll')}
           >
             <Trash2 className="size-3.5" />
-            {t('resourceManager.killAllSessionsMenu', 'Kill all sessions…')}
+            {serverShown
+              ? t('resourceManager.killAllLocalSessionsMenu', 'Kill all local sessions…')
+              : t('resourceManager.killAllSessionsMenu', 'Kill all sessions…')}
           </DropdownMenuItem>
         </DropdownMenuContent>
       </DropdownMenu>
@@ -235,25 +243,39 @@ function getResourceMemoryBar(split: ResourceOwnerSplit, hostTotalMemory?: numbe
   }
 }
 
+const UNKNOWN_SPLIT: ResourceOwnerSplit = {
+  orca: { memory: 0 },
+  agents: { memory: 0 },
+  yourProcesses: { memory: 0 }
+}
+
 export function renderResourceUsageSummary(
   {
     ownerSplit,
     hostTotalMemory,
     commitBadgeLabel,
-    commitToneClass
+    commitToneClass,
+    agentsUnknown = false,
+    unknownReason
   }: {
-    ownerSplit: ResourceOwnerSplit
+    /** Null when the shown server can't be sampled: same layout, every value unknown. */
+    ownerSplit: ResourceOwnerSplit | null
     hostTotalMemory?: number
     commitBadgeLabel: string | null
     commitToneClass: string | null
+    /** The server predates sending agents, so its Agents value is unknown, not zero. */
+    agentsUnknown?: boolean
+    unknownReason?: string
   },
   t: Translate = translate
 ): React.JSX.Element {
   const labels = resourceOwnerLabels(t)
-  const owners = visibleOwners(ownerSplit)
-  const { trackedBytes, hostBytes, widths } = getResourceMemoryBar(ownerSplit, hostTotalMemory)
-  const trackedLabel = formatMemoryCompact(trackedBytes)
-  const hostTotalLabel = hostBytes > 0 ? formatMemoryCompact(hostBytes, 'capacity') : null
+  const split = ownerSplit ?? UNKNOWN_SPLIT
+  const owners = visibleOwners(split)
+  const { trackedBytes, hostBytes, widths } = getResourceMemoryBar(split, hostTotalMemory)
+  const trackedLabel = ownerSplit ? formatMemoryCompact(trackedBytes) : '—'
+  const hostTotalLabel =
+    ownerSplit && hostBytes > 0 ? formatMemoryCompact(hostBytes, 'capacity') : null
   const privateLabel = t(
     'resourceManager.owner.privateBytes',
     'Committed by Orca, browser, agents and terminals'
@@ -271,6 +293,7 @@ export function renderResourceUsageSummary(
           <span className="text-foreground">{trackedLabel}</span>
           {hostTotalLabel ? ` / ${hostTotalLabel}` : null}
         </span>
+        {!ownerSplit && unknownReason && <span className="sr-only">{unknownReason}</span>}
         {hostTotalLabel && (
           <span className="sr-only">
             {t(
@@ -301,13 +324,23 @@ export function renderResourceUsageSummary(
                 {labels[owner]}
               </span>
             </span>
-            <span className="whitespace-nowrap text-foreground">
-              {formatMemoryCompact(ownerSplit[owner]?.memory ?? 0)}
-            </span>
+            {owner === 'agents' && agentsUnknown && ownerSplit ? (
+              <span className="my-[3px] block h-2.5 w-12 rounded-sm" style={UNKNOWN_MEMORY_STYLE}>
+                <span className="sr-only">{t('resourceManager.unknownValue', 'Unknown')}</span>
+              </span>
+            ) : (
+              <span className="whitespace-nowrap text-foreground">
+                {ownerSplit ? formatMemoryCompact(split[owner]?.memory ?? 0) : '—'}
+              </span>
+            )}
           </div>
         ))}
       </div>
-      <div className="mt-2 flex h-1 overflow-hidden rounded-sm bg-foreground/[0.08]" aria-hidden>
+      <div
+        className="mt-2 flex h-1 overflow-hidden rounded-sm bg-foreground/[0.08]"
+        style={ownerSplit ? undefined : { ...UNKNOWN_MEMORY_STYLE, backgroundColor: 'transparent' }}
+        aria-hidden
+      >
         {owners.map((owner) => (
           <span
             key={owner}

@@ -1,4 +1,5 @@
-import { Loader2 } from 'lucide-react'
+import { useState } from 'react'
+import { ChevronRight, Loader2 } from 'lucide-react'
 import { Switch } from '@/components/ui/switch'
 import { useTranslate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
@@ -22,8 +23,9 @@ type BrowserDataImportCategoryListProps = {
   effectiveSelection: BrowserDataImportSelection
   activeCategories: BrowserDataImportSelection
   onToggle: (category: BrowserImportCategory, checked: boolean) => void
-  /** Shown under the Cookies row while cookies are selected. */
+  /** Opened under the Cookies row by its summary button while cookies are selected. */
   cookiesDetail?: React.ReactNode
+  cookiesSummary?: string
 }
 
 export function BrowserDataImportCategoryList({
@@ -36,9 +38,16 @@ export function BrowserDataImportCategoryList({
   effectiveSelection,
   activeCategories,
   onToggle,
-  cookiesDetail
+  cookiesDetail,
+  cookiesSummary
 }: BrowserDataImportCategoryListProps): React.JSX.Element {
   const t = useTranslate()
+  const [cookiesDetailOpen, setCookiesDetailOpen] = useState(false)
+  const hasCookiesDetail = Boolean(cookiesDetail && effectiveSelection.cookies)
+  if (cookiesDetailOpen && !hasCookiesDetail) {
+    setCookiesDetailOpen(false)
+  }
+  const cookiesDetailId = `${idPrefix}-cookies-detail`
 
   return (
     <div className="rounded-xl border border-border/80 bg-card/60 divide-y divide-border/60">
@@ -52,14 +61,32 @@ export function BrowserDataImportCategoryList({
         const checked = effectiveSelection[category]
         const switchId = `${idPrefix}-${category}`
         const isRunningRow = importing && activeCategories[category]
+        const showCookiesSummary = category === 'cookies' && hasCookiesDetail && cookiesSummary
 
         const rowContent = (
           <>
             <div className="flex min-w-0 items-center gap-2.5">
               <BrowserDataImportCategoryIcon category={category} />
               <div className="min-w-0">
-                <span className="block text-sm font-medium text-foreground">
-                  {browserImportCategoryLabel(category, t)}
+                <span className="flex min-w-0 items-center gap-1.5 text-sm font-medium text-foreground">
+                  <span id={`${switchId}-name`} className="shrink-0">
+                    {browserImportCategoryLabel(category, t)}
+                  </span>
+                  {showCookiesSummary ? (
+                    <button
+                      type="button"
+                      aria-expanded={cookiesDetailOpen}
+                      aria-controls={cookiesDetailId}
+                      onClick={() => setCookiesDetailOpen((open) => !open)}
+                      className="group/sites inline-flex min-w-0 cursor-pointer items-center gap-0.5 rounded-sm text-xs font-normal text-muted-foreground outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring"
+                    >
+                      <span className="truncate">{cookiesSummary}</span>
+                      <ChevronRight
+                        aria-hidden
+                        className="size-3 shrink-0 transition-transform group-aria-expanded/sites:rotate-90 motion-reduce:transition-none"
+                      />
+                    </button>
+                  ) : null}
                 </span>
                 {blockedByRemote ? (
                   <span className="block text-2xs text-muted-foreground">
@@ -70,7 +97,10 @@ export function BrowserDataImportCategoryList({
                     {t('browser.import.chromiumOnly', 'Chromium browsers only')}
                   </span>
                 ) : category === 'cookies' && cookiesHostLabel ? (
-                  <span className="block truncate text-2xs text-muted-foreground">
+                  <span
+                    id={`${switchId}-host`}
+                    className="block truncate text-2xs text-muted-foreground"
+                  >
                     {t('browser.import.cookiesHost', 'Imports into {{host}}', {
                       host: cookiesHostLabel
                     })}
@@ -91,6 +121,10 @@ export function BrowserDataImportCategoryList({
                 id={switchId}
                 checked={checked}
                 disabled={disabled}
+                // Keeps the summary button's text out of the switch's name.
+                aria-labelledby={
+                  showCookiesSummary ? `${switchId}-name ${switchId}-host` : undefined
+                }
                 onCheckedChange={(next) => onToggle(category, next)}
               />
             )}
@@ -115,7 +149,11 @@ export function BrowserDataImportCategoryList({
         return (
           <div key={category}>
             {row}
-            {category === 'cookies' && checked ? cookiesDetail : null}
+            {category === 'cookies' && hasCookiesDetail ? (
+              <div id={cookiesDetailId} hidden={!cookiesDetailOpen}>
+                {cookiesDetail}
+              </div>
+            ) : null}
           </div>
         )
       })}

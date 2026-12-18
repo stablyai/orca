@@ -12,10 +12,12 @@ const PAUSED = { reason: 'failed' } as const
 /** Messages sent while the desktop was out, drawn as today's queued box: they go when it's back. */
 export function MobileNativeChatOfflineQueue({
   queue,
-  agent
+  agent,
+  sessionId
 }: {
   queue: Queue
   agent?: string | null
+  sessionId: string | null
 }): React.JSX.Element | null {
   const t = useMobileTranslation()
   const { hostName } = useContext(MobileNativeChatNoticeContext)
@@ -72,7 +74,7 @@ export function MobileNativeChatOfflineQueue({
         hold: send.paused ? 'paused' : 'turn',
         // Its own Send can't reach the desktop yet.
         ...(ready ? {} : { waitsForAgent: true as const }),
-        // A goal can't be taken back into the composer as a goal, so it offers no Edit.
+        // Goals are commands and use a different submission path.
         ...(send.goal ? { command: true as const } : {}),
         line: line.trim() ? line : send.files.map((file) => file.name).join(', '),
         needsAttention: send.paused === 'failed',
@@ -92,6 +94,7 @@ export function MobileNativeChatOfflineQueue({
       onClearAll={queue.remove}
       clearable
       onEdit={queue.edit}
+      editor={queue.editor && { ...queue.editor, sessionId }}
       pause={cards.some((card) => card.hold === 'paused') ? PAUSED : null}
       onResume={queue.resume}
     />

@@ -2,6 +2,7 @@ import { useEffect, useId, useRef, useState } from 'react'
 import { RefreshCw } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { useAppStore } from '../../../store/index'
+import { useAppStoreEntry } from '@/store/use-app-store-keys'
 import { useTranslate } from '@/i18n/use-translate'
 import type { CodexRestartNotice } from '@/store/terminals/terminal-contracts'
 import { shouldFocusMobileDriverAction } from '../mobile-driver/mobile-driver-overlay-focus'
@@ -38,7 +39,7 @@ export default function CodexRestartChip({
   shouldFocus?: boolean
 }): React.JSX.Element | null {
   // Select by PTY in O(1) so split panes ignore unrelated map churn without per-pane workspace scans.
-  const restartNotice = useAppStore((state) => state.codexRestartNoticeByPtyId[ptyId])
+  const restartNotice = useAppStoreEntry('codexRestartNoticeByPtyId', ptyId)
   if (!restartNotice || restartNotice.dismissed) {
     return null
   }

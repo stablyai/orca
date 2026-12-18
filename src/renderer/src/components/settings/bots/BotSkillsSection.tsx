@@ -14,7 +14,7 @@ import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { BotConnectorRowFrame } from '@/components/bots/BotConnectorRow'
 import { searchRepos } from '@/lib/workspace/catalog/repo-search'
-import { useAppStore } from '@/store'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { translate } from '@/i18n/i18n'
 import { useIntlLocale, useTranslate } from '@/i18n/use-translate'
 import { namesLine } from '@/components/bots/bot-settings-row-states'
@@ -32,6 +32,7 @@ import {
 import type { BotAgentSkillsFolder } from '../../../../../shared/bots/bot-package'
 import type { Repo } from '../../../../../shared/repository/repo-types'
 import { SettingsSubsectionHeader } from '../form-controls/SettingsFormControls'
+import { SettingsGroupScrollRows } from '../section-layout/SettingsGroup'
 import { botSkillSourceNames, useBotOwnSkills, useBotSkillProjects } from './use-bot-skill-projects'
 import { FolderLine, PlainRow, SkillList, skillCount, type ListedSkill } from './BotSkillRowParts'
 
@@ -52,7 +53,7 @@ function RemoveButton({ onRemove }: { onRemove: () => void }): React.JSX.Element
 
 /** The SSH host a project is on, by the name the owner gave it; null for any other host. */
 function useSshHostLabel(repo: Repo | undefined): string | null {
-  const labels = useAppStore((state) => state.sshTargetLabels)
+  const labels = useAppStoreKey('sshTargetLabels')
   const parsed = repo ? parseExecutionHostId(getRepoExecutionHostId(repo)) : null
   return parsed?.kind === 'ssh' ? (labels.get(parsed.targetId) ?? parsed.targetId) : null
 }
@@ -341,10 +342,11 @@ export function BotSkillsSection({
   const listsSkills =
     BOT_AGENTS_LISTING_LINKED_SKILLS.includes(bot.agent) &&
     linked.some((id) => (views?.get(id)?.skills.length ?? 0) > 0)
+  const title = t('settings.bots.skills.title', 'Skills')
   return (
     <section className="space-y-3">
       <SettingsSubsectionHeader
-        title={t('settings.bots.skills.title', 'Skills')}
+        title={title}
         description={namesLine(
           botSkillSourceNames(
             own,
@@ -373,17 +375,24 @@ export function BotSkillsSection({
             </span>
           </p>
         ) : null}
-        {own === null ? null : <OwnSkillsRow bot={bot} own={own} />}
-        {linked.map((repoId) => (
-          <ProjectRow
-            key={repoId}
-            bot={bot}
-            repo={repos.find((repo) => repo.id === repoId)}
-            name={repos.find((repo) => repo.id === repoId)?.displayName ?? repoId}
-            view={views?.get(repoId)}
-            onRemove={() => onChange(linked.filter((id) => id !== repoId))}
-          />
-        ))}
+        <SettingsGroupScrollRows
+          rowCount={(own === null ? 0 : 1) + linked.length}
+          label={title}
+          inset
+          rowsClassName="divide-y divide-border"
+        >
+          {own === null ? null : <OwnSkillsRow bot={bot} own={own} />}
+          {linked.map((repoId) => (
+            <ProjectRow
+              key={repoId}
+              bot={bot}
+              repo={repos.find((repo) => repo.id === repoId)}
+              name={repos.find((repo) => repo.id === repoId)?.displayName ?? repoId}
+              view={views?.get(repoId)}
+              onRemove={() => onChange(linked.filter((id) => id !== repoId))}
+            />
+          ))}
+        </SettingsGroupScrollRows>
         <LinkProjectRow bot={bot} repos={repos} linked={linked} onChange={onChange} />
       </div>
     </section>

@@ -21,7 +21,7 @@ import { hasGitHubLinkPeek } from '@/components/native-chat/links/previews/Nativ
 import { NativeChatLinkPeekContext } from '@/components/native-chat/links/previews/native-chat-link-peek-context'
 import { useSectionOnScreen } from '@/components/right-sidebar/source-control/panel/section-viewport-presence'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
-import { useAppStore } from '@/store'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import type { AppState } from '@/store/types'
 import {
   getTaskPageGitHubPRIconTone,
@@ -32,7 +32,6 @@ import type { BotItemLinkView } from '../../../../../shared/bots/bot-items'
 import { ActivityRowButton } from '../ActivityRowButton'
 import { BotAppBrandLogo } from '../apps/BotAppBrandLogo'
 import { BotChatTreeWorkerRow } from '../BotChatTreeWorkerRow'
-import { useBotGroupFileContexts } from '../BotGroupTranscriptOwner'
 import {
   BOT_ITEM_LINK_ROWS,
   botItemLinkPage,
@@ -40,8 +39,8 @@ import {
   type BotItemGitHubRow,
   type BotItemLinkRow
 } from '../../../../../shared/bots/bot-item-link-rows'
-import type { RoutableBotHome } from '@/lib/workspace/ownership/route-bot-open'
-import { createBotItemOwnerRoute, type BotItemFileContext } from './bot-item-file-open'
+import type { BotItemFileContext } from './bot-item-file-open'
+import { useBotItemFileContext } from './bot-item-link-context'
 import { useBotItemLinkOpened, useOpenBotItemFile, useOpenWeb } from './bot-item-link-opened'
 import { useBotItemLivePr } from './use-bot-item-live-pr'
 import { itemAutomationLabel, useItemAutomation } from './ItemAutomationChip'
@@ -50,8 +49,6 @@ import {
   GITHUB_RETRY_KEY,
   useGitHubLinkPeekFallback
 } from './bot-item-github-peek-content'
-
-const noFolders: never[] = []
 
 /** One line per link; what a second line would say (domain, folder, repo, state) is on hover. */
 function LinkRow({
@@ -136,8 +133,8 @@ function linearTitles(cache: AppState['linearIssueCache']): ReadonlyMap<string, 
 
 /** A Linear issue's title, when Orca's Linear cache has read it; never a fetch of its own. */
 export function useLinearTitle(identifier: string | null): string | null {
-  return useAppStore((state) =>
-    identifier ? (linearTitles(state.linearIssueCache).get(identifier) ?? null) : null
+  return useAppStoreKey('linearIssueCache', (linearIssueCache) =>
+    identifier ? (linearTitles(linearIssueCache).get(identifier) ?? null) : null
   )
 }
 
@@ -406,21 +403,4 @@ export function BotItemLinkRowList({
       ) : null}
     </div>
   )
-}
-
-export function useBotItemFileContext(bot: RoutableBotHome, sourceTabId = '') {
-  const context = useBotGroupFileContexts(noFolders, bot, sourceTabId).get(bot.id)
-  const { id, hostId, folderWorkspaceId } = bot
-  return useMemo(() => {
-    if (!context) {
-      return undefined
-    }
-    const ownerBot = { id, hostId, folderWorkspaceId }
-    const openInOwnerWindow = createBotItemOwnerRoute(ownerBot, false)
-    return {
-      ...context,
-      ownerBot,
-      fileLinkContext: { ...context.fileLinkContext, openInOwnerWindow }
-    }
-  }, [context, id, hostId, folderWorkspaceId])
 }

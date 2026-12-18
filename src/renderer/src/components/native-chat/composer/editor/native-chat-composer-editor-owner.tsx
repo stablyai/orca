@@ -12,6 +12,10 @@ import {
   isNativeChatEditDraft
 } from '../../drafts/native-chat-composer-draft-memory'
 import type { NativeChatComposerDraft } from '../../drafts/native-chat-composer-draft-storage'
+import {
+  buildDelegatedComposerEditorProps,
+  syncComposerEditorPropsInLayout
+} from './native-chat-composer-editor-props'
 import { createNativeChatPastedTextHistory } from './native-chat-pasted-text-history'
 import { mountedEditorView } from './native-chat-mounted-editor-view'
 import { promptTextOffset, promptTextPosition } from './native-chat-prompt-document'
@@ -31,6 +35,7 @@ type OwnedEditor = {
   historyPaths: HistoryPaths
   selection: EditorSelection
   options: Options
+  appliedEditorProps: EditorOptions['editorProps'] | undefined
   swapping: boolean
   release: () => void
 }
@@ -159,12 +164,17 @@ class ComposerEditors {
     const entry: OwnedEditor = {
       scope,
       options,
+      appliedEditorProps: options.editorProps ?? {},
       swapping: false,
       release: () => {},
       historyPaths: createNativeChatPastedTextHistory(scope),
       selection: saved?.selection ?? new EditorSelection(),
       editor: new Editor({
         ...options,
+        editorProps: buildDelegatedComposerEditorProps(
+          () => entry.options,
+          options.editorProps?.attributes
+        ),
         // A view exists only while its composer is shown; see NativeChatComposerEditorView.
         element: null,
         onTransaction: (event) => {
@@ -425,25 +435,12 @@ export function useNativeChatComposerEditor(
   const local = useMemo(() => ({ scope, editors: new ComposerEditors() }), [scope])
   const entry = (owner ?? local.editors).get(scope, options)
   useEffect(() => (owner ? undefined : local.editors.retain()), [local, owner])
-  useLayoutEffect(() => {
-    if (isNativeChatComposerEditorDisposed(entry.editor)) {
-      return undefined
-    }
-    const view = mountedEditorView(entry.editor)
-    if (view?.composing) {
-      // Defer TipTap's setOptions/updateState until composition ends so Linux IBus/Fcitx5 preedit is not cut (#63011).
-      const flush = (): void => {
-        if (!isNativeChatComposerEditorDisposed(entry.editor) && !entry.editor.isDestroyed) {
-          syncCommittedSelectionBeforeOptions(entry.editor)
-          entry.editor.setOptions({ editorProps: entry.options.editorProps })
-        }
-      }
-      view.dom.addEventListener('compositionend', flush, { once: true })
-      return () => view.dom.removeEventListener('compositionend', flush)
-    }
-    syncCommittedSelectionBeforeOptions(entry.editor)
-    entry.editor.setOptions({ editorProps: entry.options.editorProps })
-    return undefined
-  })
+  useLayoutEffect(() =>
+    syncComposerEditorPropsInLayout(
+      entry,
+      isNativeChatComposerEditorDisposed,
+      syncCommittedSelectionBeforeOptions
+    )
+  )
   return entry
 }

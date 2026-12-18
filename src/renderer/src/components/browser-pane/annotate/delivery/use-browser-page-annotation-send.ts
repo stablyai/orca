@@ -1,6 +1,7 @@
 // @protected-copy scope=file
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { useAppStore } from '@/store/index'
+import { useAppStoreEntry, useAppStoreKey } from '@/store/use-app-store-keys'
 import { translate } from '@/i18n/i18n'
 import type {
   BrowserAnnotationIntent,
@@ -73,10 +74,9 @@ export function useBrowserPageAnnotationSend({
   canSendBrowserAnnotations: () => boolean
   activeGroupId: string | undefined
 } {
-  const browserAnnotations = useAppStore(
-    (s) => s.browserAnnotationsByPageId[browserTabId] ?? EMPTY_BROWSER_ANNOTATIONS
-  )
-  const activeGroupId = useAppStore((s) => s.activeGroupIdByWorktree[worktreeId])
+  const browserAnnotations =
+    useAppStoreEntry('browserAnnotationsByPageId', browserTabId) ?? EMPTY_BROWSER_ANNOTATIONS
+  const activeGroupId = useAppStoreEntry('activeGroupIdByWorktree', worktreeId)
   const browserAnnotationsRef = useRef(browserAnnotations)
   const [browserAnnotationsCopied, setBrowserAnnotationsCopied] = useState(false)
   const annotationCopyTimerRef = useRef<ReturnType<typeof setTimeout>>(undefined)
@@ -104,15 +104,13 @@ export function useBrowserPageAnnotationSend({
       }),
     [sendableAnnotations, includePageDetails]
   )
-  const openAgentSendPopoverTargetMode = appStoreActions.openAgentSendPopoverTargetMode
-  const closeAgentSendPopoverTargetMode = appStoreActions.closeAgentSendPopoverTargetMode
-  const activeAgentSendTargetModeId = useAppStore((s) => s.agentSendPopoverTargetMode?.id ?? null)
+  const { openAgentSendPopoverTargetMode, closeAgentSendPopoverTargetMode } = appStoreActions
+  const activeSendModeId = useAppStoreKey('agentSendPopoverTargetMode', (mode) => mode?.id) ?? null
   const annotationBannerSendModeId = `browser-annotations:${browserTabId}:banner`
   const annotationTraySendModeId = `browser-annotations:${browserTabId}:tray`
-  const annotationBannerSendOpen = activeAgentSendTargetModeId === annotationBannerSendModeId
-  const annotationTraySendOpen = activeAgentSendTargetModeId === annotationTraySendModeId
-  const deleteBrowserPageAnnotation = appStoreActions.deleteBrowserPageAnnotation
-  const updateBrowserPageAnnotation = appStoreActions.updateBrowserPageAnnotation
+  const annotationBannerSendOpen = activeSendModeId === annotationBannerSendModeId
+  const annotationTraySendOpen = activeSendModeId === annotationTraySendModeId
+  const { deleteBrowserPageAnnotation, updateBrowserPageAnnotation } = appStoreActions
   const clearBrowserPageAnnotations = appStoreActions.clearBrowserPageAnnotations
   const removeDeliveredBrowserPageAnnotations =
     appStoreActions.removeDeliveredBrowserPageAnnotations
@@ -244,7 +242,7 @@ export function useBrowserPageAnnotationSend({
     (include: boolean): void => {
       setIncludePageDetails(include)
       const openModeId =
-        annotationBannerSendOpen || annotationTraySendOpen ? activeAgentSendTargetModeId : null
+        annotationBannerSendOpen || annotationTraySendOpen ? activeSendModeId : null
       // The sidebar agent picker holds the prompt it was opened with.
       if (openModeId && sendableAnnotations.length > 0) {
         openAnnotationSendTargetMode(
@@ -254,7 +252,7 @@ export function useBrowserPageAnnotationSend({
       }
     },
     [
-      activeAgentSendTargetModeId,
+      activeSendModeId,
       annotationBannerSendOpen,
       annotationTraySendOpen,
       openAnnotationSendTargetMode,
