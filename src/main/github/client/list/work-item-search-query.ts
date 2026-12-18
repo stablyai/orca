@@ -2,11 +2,15 @@ import type { ParsedTaskQuery } from '../../../../shared/work-items/task-query'
 // Creation order aligns rich PR rows with numbered Search API issue pages.
 export const WORK_ITEM_NUMBER_SORT_QUALIFIER = 'sort:created-desc'
 
+/** A null repository searches every repository the account can see. `advanced` targets
+ *  ISSUE_ADVANCED, which ANDs repeated author: terms and splits the whole query at a bare OR;
+ *  its callers pass only free text that canGroupSearchText accepts. */
 export function buildSearchQueryString(
-  ownerRepo: { owner: string; repo: string },
-  query: ParsedTaskQuery
+  ownerRepo: { owner: string; repo: string } | null,
+  query: ParsedTaskQuery,
+  { advanced = false }: { advanced?: boolean } = {}
 ): string {
-  const parts: string[] = [`repo:${ownerRepo.owner}/${ownerRepo.repo}`]
+  const parts: string[] = ownerRepo ? [`repo:${ownerRepo.owner}/${ownerRepo.repo}`] : []
   if (query.scope === 'pr') {
     parts.push('is:pull-request')
   } else if (query.scope === 'issue') {
@@ -29,9 +33,11 @@ export function buildSearchQueryString(
   if (query.assignee) {
     parts.push(`assignee:${quoteGitHubSearchValue(query.assignee)}`)
   }
-  for (const author of query.authors) {
-    parts.push(`author:${quoteGitHubSearchValue(author)}`)
-  }
+  const authorTerms = query.authors.map((author) => `author:${quoteGitHubSearchValue(author)}`)
+  // Legacy search already ORs repeated author: terms and finds nothing for a group.
+  parts.push(
+    ...(advanced && authorTerms.length > 1 ? [`(${authorTerms.join(' OR ')})`] : authorTerms)
+  )
   if (query.reviewRequested) {
     parts.push(`review-requested:${quoteGitHubSearchValue(query.reviewRequested)}`)
   }
@@ -42,7 +48,8 @@ export function buildSearchQueryString(
     parts.push(`label:${quoteGitHubSearchValue(label)}`)
   }
   if (query.freeText) {
-    parts.push(query.freeText)
+    // Legacy search keeps a typed OR among the text terms but reads parentheses around qualifiers as text.
+    parts.push(advanced ? `(${query.freeText})` : query.freeText)
   }
   return parts.join(' ')
 }

@@ -11,7 +11,8 @@ export function useTaskPageGitHubLandingRefresh(model: TaskPageGitHubSearchPagin
     appliedTaskSearch,
     taskRefreshNonce,
     githubWorkItemMutationQueryKey,
-    unreachableTaskSourceHostKey
+    unreachableTaskSourceHostKey,
+    githubAllOfGitHubActive
   } = model
   useEffect(() => {
     return runTaskPageGitHubLandingRefresh(model)
@@ -26,7 +27,8 @@ export function useTaskPageGitHubLandingRefresh(model: TaskPageGitHubSearchPagin
     workItemsInvalidationNonce,
     taskResumeApplied,
     githubWorkItemMutationQueryKey,
-    unreachableTaskSourceHostKey
+    unreachableTaskSourceHostKey,
+    githubAllOfGitHubActive
   ])
 
   // Nonce rerenders must not cancel shared in-flight/trailing bookkeeping; only true unmount does.

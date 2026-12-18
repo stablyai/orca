@@ -594,6 +594,7 @@ import {
 import {
   IssuesList,
   RateLimit,
+  ViewerPullRequestsList,
   WorkItem,
   WorkItemByOwnerRepo,
   WorkItemDetails,
@@ -1989,6 +1990,7 @@ export const RPC_PARAMS_BY_METHOD = {
   'github.listBindableAccounts': BindableAccounts,
   'github.listIssues': IssuesList,
   'github.listLabels': RepoWithGitHubAccountExpectation,
+  'github.listViewerPullRequests': ViewerPullRequestsList,
   'github.listWorkItems': WorkItemsList,
   'github.markPRDraft': MarkPrDraft,
   'github.markPRReadyForReview': MarkPrReadyForReview,

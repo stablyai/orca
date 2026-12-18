@@ -11,6 +11,7 @@ import {
   WorkItem,
   WorkItemByOwnerRepo,
   WorkItemDetails,
+  ViewerPullRequestsList,
   WorkItemsCount,
   WorkItemsList
 } from '../../../../../../shared/rpc-contract/github/github-repo-work-item-params'
@@ -61,6 +62,19 @@ export const GITHUB_REPO_WORK_ITEM_METHODS = [
         params.page,
         params.noCache
       )
+  }),
+  defineMethod({
+    name: 'github.listViewerPullRequests',
+    permission: 'workspace',
+    share: 'not-shared',
+    params: ViewerPullRequestsList,
+    handler: async (params, { runtime }) =>
+      runtime.listRepoViewerPullRequests(params.repo, {
+        query: params.query,
+        limit: params.limit,
+        page: params.page,
+        noCache: params.noCache
+      })
   }),
   defineMethod({
     name: 'github.listIssues',

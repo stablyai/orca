@@ -54,7 +54,8 @@ export function PRFilterValueMenu({
   onChange,
   onPick,
   onClearAll,
-  onSetDefaultPreset
+  onSetDefaultPreset,
+  viewerOnly = false
 }: {
   parsed: ParsedTaskQuery
   reviewerActive: string | null
@@ -63,6 +64,8 @@ export function PRFilterValueMenu({
   onPick: (s: SectionKey) => void
   onClearAll: (() => void) | null
   onSetDefaultPreset?: (preset: TaskViewPresetId) => void
+  /** Everyone is unavailable when the list spans all of GitHub. */
+  viewerOnly?: boolean
 }): React.JSX.Element {
   const t = useTranslate()
   const stateOptions = getGitHubPRStateChips()
@@ -137,6 +140,7 @@ export function PRFilterValueMenu({
                 key={id}
                 value={id}
                 indicator="check"
+                disabled={viewerOnly && id === 'everyone'}
                 onSelect={(event) => event.preventDefault()}
                 onContextMenu={
                   activeState === 'open' && onSetDefaultPreset

@@ -9,6 +9,8 @@ import { listAssignableUsers, listLabels } from '../../../github/issues/issue-fi
 import { resolveIssueGitHubApiRepositorySource } from '../../../github/repositories/github-api-repository'
 import { listIssues } from '../../../github/issues/issues'
 import { listWorkItems } from '../../../github/client/list/list-work-items'
+import { listViewerPullRequests } from '../../../github/client/list/viewer-pull-requests'
+import type { ViewerPullRequestsResult } from '../../../../shared/github/work-items/viewer-pull-requests'
 import type { MainWorkItem } from '../../../github/client/map/work-item-field-coercion'
 import {
   listGhAccountBindingInventory,
@@ -47,6 +49,20 @@ export class RuntimeGitHubRepositoryQueryCommands {
       repo.issueSourcePreference,
       getRepoRoutingConnectionId(repo),
       noCache,
+      ...this.deps.getLocalGitArgs(repo)
+    )
+  }
+
+  async listRepoViewerPullRequests(
+    repoSelector: string,
+    args: { query: string; limit?: number; page?: number; noCache?: boolean }
+  ): Promise<ViewerPullRequestsResult> {
+    const repo = await this.deps.resolveRepo(repoSelector)
+    return listViewerPullRequests(
+      repo.path,
+      args,
+      repo.issueSourcePreference,
+      getRepoRoutingConnectionId(repo),
       ...this.deps.getLocalGitArgs(repo)
     )
   }

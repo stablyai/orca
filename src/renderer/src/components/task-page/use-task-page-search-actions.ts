@@ -1,4 +1,4 @@
-import type { TaskPageGitHubQuietRefreshModel } from './github/refresh/use-task-page-github-quiet-refresh'
+import type { TaskPageGitHubViewerPullRequestsModel } from './github/viewer-pull-requests/use-task-page-github-viewer-pull-requests'
 import React, { useCallback } from 'react'
 import type { PRFilterChange } from '@/components/github/PRFilterSections'
 import {
@@ -12,7 +12,7 @@ import { translate } from '@/i18n/i18n'
 import type { GitHubTaskKind } from '@/components/task-page/task-page-localized-options'
 import { getTaskPresetQuery } from '../../../../shared/work-items/task-preset-query'
 import { shouldSuppressEnterSubmit } from '@/lib/workspace/creation/new-workspace-enter-guard'
-export function useTaskPageSearchActions(model: TaskPageGitHubQuietRefreshModel) {
+export function useTaskPageSearchActions(model: TaskPageGitHubViewerPullRequestsModel) {
   const {
     setTaskResumeState,
     updateSettings,
@@ -24,7 +24,8 @@ export function useTaskPageSearchActions(model: TaskPageGitHubQuietRefreshModel)
     setActiveTaskPreset,
     setTasksFiltering,
     setTaskRefreshNonce,
-    activeGithubTaskKind
+    activeGithubTaskKind,
+    githubPRScope
   } = model
   const applyPRFilterChange = useCallback(
     (change: PRFilterChange): void => {
@@ -117,7 +118,11 @@ export function useTaskPageSearchActions(model: TaskPageGitHubQuietRefreshModel)
   )
   const handleSelectGithubTaskKind = useCallback(
     (kind: GitHubTaskKind): void => {
-      const preset = getDefaultPresetForGitHubTaskKind(kind)
+      // All of GitHub lists only the viewer's pull requests, so it lands on review requests.
+      const preset =
+        kind === 'prs' && githubPRScope === 'github'
+          ? 'review'
+          : getDefaultPresetForGitHubTaskKind(kind)
       const query = getTaskPresetQuery(preset)
       filteredDraftResumeRef.current = null
       setTaskSearchInput(query)
@@ -132,6 +137,7 @@ export function useTaskPageSearchActions(model: TaskPageGitHubQuietRefreshModel)
     },
     [
       filteredDraftResumeRef,
+      githubPRScope,
       setTaskResumeState,
       setActiveTaskPreset,
       setTasksFiltering,

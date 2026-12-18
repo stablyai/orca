@@ -70,14 +70,17 @@ export function runTaskPageGitHubLandingRefresh(model: TaskPageGitHubLandingRefr
     setRetryingSourceKeys,
     githubWorkItemMutationQueryKey,
     unreachableTaskSourceHostIds,
-    recheckUnreachableTaskSourceHosts
+    recheckUnreachableTaskSourceHosts,
+    githubAllOfGitHubActive
   } = model
   if (!taskResumeApplied) {
     return
   }
   // Clear retry keys on early returns because no promise handler will run to release Retry.
   // An empty selection is unreachable (the multi-combobox forbids it) but still settles here.
-  if (taskSource !== 'github' || githubMode !== 'items' || selectedRepos.length === 0) {
+  // All of GitHub lists PRs without the project fan-out.
+  const projectListHidden = githubMode !== 'items' || githubAllOfGitHubActive
+  if (taskSource !== 'github' || projectListHidden || selectedRepos.length === 0) {
     setRetryingSourceKeys(new Set())
     setTasksRefreshing(false)
     setTasksFiltering(false)

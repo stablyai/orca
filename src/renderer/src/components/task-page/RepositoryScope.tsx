@@ -7,6 +7,8 @@ import { Tooltip, TooltipTrigger, TooltipContent } from '@/components/ui/tooltip
 import { Button } from '@/components/ui/button'
 import { ExternalLink } from 'lucide-react'
 import { openAppHttpLink } from '@/lib/browser/navigation/app-http-link-open'
+import { isViewerPullRequestQuery } from '../../../../shared/github/work-items/viewer-pull-requests'
+import { gitHubPRWhoChange } from './github/listing/task-page-pr-chips'
 type Props = { model: TaskPageComposerActionsModel }
 
 export function TaskPageRepositoryScope({ model }: Props): React.JSX.Element {
@@ -21,8 +23,33 @@ export function TaskPageRepositoryScope({ model }: Props): React.JSX.Element {
     getTaskPickerRepoHostLabel,
     selectedGitHubRepoExternalLink,
     taskSource,
-    taskSourceContextSummary
+    taskSourceContextSummary,
+    githubMode,
+    activeGithubTaskKind,
+    githubPRScope,
+    setGithubPRScope,
+    githubAllOfGitHubActive,
+    appliedTaskQuery,
+    applyPRFilterChange
   } = model
+  const allOfGitHubOption =
+    taskSource === 'github' && githubMode === 'items' && activeGithubTaskKind === 'prs'
+      ? {
+          label: t('auto.components.TaskPage.allOfGitHub', 'All of GitHub'),
+          detail: t(
+            'auto.components.TaskPage.allOfGitHubDetail',
+            'Your pull requests and review requests in any repository'
+          ),
+          selected: githubPRScope === 'github',
+          onSelect: () => {
+            setGithubPRScope('github')
+            // Everyone has no meaning across all of GitHub; review requests are the useful landing.
+            if (!isViewerPullRequestQuery(appliedTaskQuery)) {
+              applyPRFilterChange(gitHubPRWhoChange('reviewing'))
+            }
+          }
+        }
+      : undefined
   return (
     <>
       {/* Repository-backed Project rows follow this selection in both GitHub modes. */}
@@ -31,7 +58,11 @@ export function TaskPageRepositoryScope({ model }: Props): React.JSX.Element {
           groups={taskPickerGroups}
           selected={repoSelection}
           getRepoHostLabel={getTaskPickerRepoHostLabel}
+          scopeOption={allOfGitHubOption}
           onChange={(next) => {
+            if (allOfGitHubOption?.selected) {
+              setGithubPRScope('projects')
+            }
             const normalized = normalizeTaskRepoSelection(eligibleRepos, next)
             setRepoSelection(normalized)
             void updateSettings({
@@ -43,6 +74,9 @@ export function TaskPageRepositoryScope({ model }: Props): React.JSX.Element {
             })
           }}
           onSelectAll={() => {
+            if (allOfGitHubOption?.selected) {
+              setGithubPRScope('projects')
+            }
             const allIds = new Set(taskPickerRepos.map((r) => r.id))
             setRepoSelection(allIds)
             void updateSettings({
@@ -56,7 +90,7 @@ export function TaskPageRepositoryScope({ model }: Props): React.JSX.Element {
           triggerClassName="h-7"
         />
       </div>
-      {taskSource === 'github' ? (
+      {taskSource === 'github' && !githubAllOfGitHubActive ? (
         <Tooltip>
           <TooltipTrigger asChild>
             <Button
