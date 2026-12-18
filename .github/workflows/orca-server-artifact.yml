@@ -105,6 +105,14 @@ jobs:
       # Without a release template, build this runner's slot the way the desktop template does.
       - uses: ./.github/actions/build-mobile-web-bundle
         if: steps.supported.outputs.supported == 'true' && inputs.template_artifact == ''
+      - name: Build the paired browser client the slot ships
+        if: steps.supported.outputs.supported == 'true' && inputs.template_artifact == '' && !inputs.standalone_bun && hashFiles('config/scripts/orcad-distribution/server-bundle/orcad-web-client-bundle.mjs') != ''
+        env:
+          ORCA_ELECTRON_VITE_TARGET: renderer
+        run: |
+          pnpm run build:packages
+          node config/scripts/desktop-build/execution/run-electron-vite-build.mjs --config config/electron-vite-target.config.cts --ignoreConfigWarning
+          pnpm run build:web-from-renderer:manifest
       - name: Ensure Rust toolchain for host-slot build
         if: steps.supported.outputs.supported == 'true' && inputs.template_artifact == ''
         run: |

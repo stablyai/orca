@@ -7,9 +7,14 @@ import {
   ORCAD_MOBILE_WEB_MANIFEST,
   ORCAD_SERVER_TARGET_FILENAME,
   ORCAD_VERSION,
+  compareCodeUnits,
   orcadArtifactFilenames,
   orcadMobileWebAssetFilenames
 } from '../../../shared/remote-runtime/orcad-distribution/orcad-artifacts'
+import {
+  ORCAD_WEB_CLIENT_FILES,
+  orcadWebClientFilenames
+} from '../../../shared/remote-runtime/orcad-distribution/orcad-web-client-artifacts'
 import { orcadStandaloneArtifactFilenames } from '../../../shared/remote-runtime/orcad-distribution/orcad-standalone-artifacts'
 import {
   COMPAT_SERVER_TARGETS,
@@ -88,9 +93,18 @@ export async function listOrcadArtifactFilenames(directory: string): Promise<str
     target.split('-')[1] ?? '',
     target.endsWith('-musl') ? 'musl' : 'glibc'
   )
+  // Slots built before the browser client moved into the server have no web file list.
+  const webClient = (await pathExists(ORCAD_WEB_CLIENT_FILES))
+    ? orcadWebClientFilenames(await readFile(join(directory, ORCAD_WEB_CLIENT_FILES), 'utf8'))
+    : []
   const filenames = orcadArtifactFilenames(
     target,
-    orcadMobileWebAssetFilenames(await readFile(join(directory, ORCAD_MOBILE_WEB_MANIFEST), 'utf8'))
+    [
+      ...orcadMobileWebAssetFilenames(
+        await readFile(join(directory, ORCAD_MOBILE_WEB_MANIFEST), 'utf8')
+      ),
+      ...webClient
+    ].sort(compareCodeUnits)
   )
   if (existsSync(join(directory, browser))) {
     filenames.push(browser)

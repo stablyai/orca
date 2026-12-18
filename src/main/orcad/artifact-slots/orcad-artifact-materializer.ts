@@ -16,6 +16,11 @@ import {
   isOrcadMobileWebAssetPath
 } from '../../../shared/remote-runtime/orcad-distribution/orcad-artifacts'
 import {
+  ORCAD_WEB_CLIENT_DIR,
+  ORCAD_WEB_CLIENT_FILES,
+  isWebClientFilePath
+} from '../../../shared/remote-runtime/orcad-distribution/orcad-web-client-artifacts'
+import {
   pinnedNodeRuntimeAsset,
   type NodeRuntimeTarget
 } from '../../../shared/node-runtime/node-runtime-pin'
@@ -101,14 +106,14 @@ export async function assembleOrcadArtifact(args: {
 }): Promise<string> {
   const trust = args.trustVerificationRecord === true
   const manifest = args.manifest ?? (await readTemplateManifest(args.templateDir))
-  const mobileWebAssets = templateMobileWebAssets(manifest)
+  const pageAssets = templatePageAssets(manifest)
   const sources = resolveTemplateArtifactSources(
     args.templateDir,
     args.target,
     manifest,
-    mobileWebAssets
+    pageAssets
   )
-  const expected = resolveExpectedTemplateSha256(args.target, manifest, mobileWebAssets)
+  const expected = resolveExpectedTemplateSha256(args.target, manifest, pageAssets)
   const targetRoot = join(args.cacheRoot, args.target)
   const nowMs = (args.now ?? Date.now)()
   const record = trust
@@ -190,14 +195,20 @@ export async function assembleOrcadArtifact(args: {
 }
 
 /** Read asset names from the verified template manifest without extra WSL-wake file reads. */
-function templateMobileWebAssets(manifest: OrcadTemplateManifest): string[] {
+function templatePageAssets(manifest: OrcadTemplateManifest): string[] {
   const prefix = `${ORCAD_MOBILE_WEB_DIR}/`
+  const webPrefix = `${ORCAD_WEB_CLIENT_DIR}/`
   const assets = Object.keys(manifest.commonSha256).filter(
-    (filename) => filename.startsWith(prefix) && filename !== ORCAD_MOBILE_WEB_MANIFEST
+    (filename) =>
+      (filename.startsWith(prefix) && filename !== ORCAD_MOBILE_WEB_MANIFEST) ||
+      filename.startsWith(webPrefix)
   )
   // Asset names become slot copy destinations; reject paths that escape.
-  const unsafe = assets.find(
-    (filename) => !isOrcadMobileWebAssetPath(filename.slice(prefix.length))
+  const unsafe = assets.find((filename) =>
+    filename.startsWith(webPrefix)
+      ? filename !== ORCAD_WEB_CLIENT_FILES &&
+        !isWebClientFilePath(filename.slice(webPrefix.length))
+      : !isOrcadMobileWebAssetPath(filename.slice(prefix.length))
   )
   if (unsafe) {
     throw new Error(`Packaged orcad template names an unsafe page asset: ${unsafe}`)

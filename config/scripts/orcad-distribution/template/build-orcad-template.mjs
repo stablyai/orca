@@ -45,7 +45,7 @@ import {
 } from '../prebuilds/orcad-prebuild-slot-contents.mjs'
 import { runProcess } from '@orca/process-host'
 import { verifyPackagedOrcadTemplate } from './verify-packaged-orcad-template.cjs'
-import { readOrcadMobileWebAssetFilenames } from '../server-bundle/orcad-mobile-web-bundle.mjs'
+import { readOrcadPageAssetFilenames } from '../server-bundle/orcad-web-client-bundle.mjs'
 import { assertNotDarkBuild, darkBuildMarkers } from '../../../dark-build-switches.cjs'
 import { verifyNativeBinaryFormat } from '../../native-build/native-binary-format.mjs'
 import glibcVerification from '../../native-build/linux/verify-linux-glibc-floor.cjs'
@@ -258,10 +258,10 @@ async function main() {
   mkdirSync(outputDir, { recursive: true })
   const [firstTarget] = templateTargets
   // Every package carries the same page: its manifest is a common file, checked byte for byte below.
-  const mobileWebAssets = readOrcadMobileWebAssetFilenames(packages[firstTarget])
+  const pageAssets = readOrcadPageAssetFilenames(packages[firstTarget])
   const commonArtifacts = isStandaloneBunMode
-    ? orcadStandaloneTemplateCommonFilenames(mobileWebAssets)
-    : orcadTemplateCommonFilenames(mobileWebAssets)
+    ? orcadStandaloneTemplateCommonFilenames(pageAssets)
+    : orcadTemplateCommonFilenames(pageAssets)
   for (const filename of commonArtifacts) {
     const source = join(packages[firstTarget], ...filename.split('/'))
     // Why check every target: the template keeps one copy, so a per-target difference would ship wrong bytes.

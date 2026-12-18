@@ -873,6 +873,36 @@ jobs:
           retention-days: 7
           overwrite: true
 
+  # The Node template ships the browser client the desktop serves, built the same way; Bun slots don't carry it.
+  orcad_web_client:
+    needs: changes
+    if: ${{ !cancelled() && inputs.build_template && !inputs.standalone_bun }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          ref: ${{ inputs.ref }}
+          persist-credentials: false
+      - uses: ./.github/actions/install-node-dependencies
+      - name: Build the renderer and its web file list
+        if: hashFiles('config/scripts/orcad-distribution/server-bundle/orcad-web-client-bundle.mjs') != ''
+        env:
+          ORCA_ELECTRON_VITE_TARGET: renderer
+        run: |
+          pnpm run build:packages
+          node config/scripts/desktop-build/execution/run-electron-vite-build.mjs --config config/electron-vite-target.config.cts --ignoreConfigWarning
+          pnpm run build:web-from-renderer:manifest
+      - if: hashFiles('config/scripts/orcad-distribution/server-bundle/orcad-web-client-bundle.mjs') != ''
+        uses: actions/upload-artifact@v7
+        with:
+          name: orcad-web-client
+          path: out/renderer/
+          include-hidden-files: true
+          if-no-files-found: error
+          retention-days: 1
+          overwrite: true
+
   # Design D2: the desktop ships every target's addons, merged from the lanes that qualified them.
   # Depend directly on every qualification lane via needs: instead of polling the GitHub API for ~8m
   # (which burned idle runner minutes and hit installation rate limits during busy hours).
@@ -881,6 +911,7 @@ jobs:
       - changes
       - persistence
       - mobile_web_bundle
+      - orcad_web_client
       - linux_glibc_floor
       - linux_glibc217_compat
       - linux_musl
@@ -888,6 +919,7 @@ jobs:
       ${{ !cancelled() && inputs.build_template &&
       needs.persistence.result == 'success' &&
       needs.mobile_web_bundle.result == 'success' &&
+      (needs.orcad_web_client.result == 'success' || inputs.standalone_bun) &&
       needs.linux_glibc_floor.result == 'success' &&
       needs.linux_glibc217_compat.result == 'success' &&
       needs.linux_musl.result == 'success' }}
@@ -940,6 +972,11 @@ jobs:
         with:
           name: orcad-mobile-web-bundle
           path: out/mobile-web
+      - if: ${{ !inputs.standalone_bun && hashFiles('config/scripts/orcad-distribution/server-bundle/orcad-web-client-bundle.mjs') != '' }}
+        uses: actions/download-artifact@v8
+        with:
+          name: orcad-web-client
+          path: out/renderer
       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
         if: inputs.standalone_bun
         with:

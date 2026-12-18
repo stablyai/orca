@@ -7,12 +7,17 @@ const {
   ORCAD_SERVER_TARGET_FILENAME,
   ORCAD_TEMPLATE_MANIFEST_FILENAME,
   ORCAD_TEMPLATE_TARGETS_DIR,
+  compareCodeUnits,
   isSafeOrcadPackagedCommonPath,
   orcadMobileWebAssetFilenames,
   orcadTemplateCommonFilenames,
   orcadTemplatePackagedRipgrep,
   orcadTemplateTargetFilenames
 } = require('../../../../src/shared/remote-runtime/orcad-distribution/orcad-artifacts.ts')
+const {
+  ORCAD_WEB_CLIENT_FILES,
+  orcadWebClientFilenames
+} = require('../../../../src/shared/remote-runtime/orcad-distribution/orcad-web-client-artifacts.ts')
 const { verifyNativeBinaryFormat } = require('../../native-build/native-binary-format.mjs')
 const {
   COMPAT_SLOT_GLIBC_FLOOR,
@@ -309,10 +314,21 @@ function verifyPackagedOrcadTemplate(resourcesDir, targets = ORCAD_TEMPLATE_TARG
     requireSha256(commonSha256[ORCAD_MOBILE_WEB_MANIFEST], `${ORCAD_MOBILE_WEB_MANIFEST} checksum`),
     ORCAD_MOBILE_WEB_MANIFEST
   )
-  const mobileWebAssets = orcadMobileWebAssetFilenames(readFileSync(pageManifest, 'utf8'))
+  const pageAssets = orcadMobileWebAssetFilenames(readFileSync(pageManifest, 'utf8'))
+  // The browser client is optional in a template, but once listed every file it names is required.
+  if (Object.hasOwn(commonSha256, ORCAD_WEB_CLIENT_FILES)) {
+    const webClientFiles = resolveCommonPath(ORCAD_WEB_CLIENT_FILES)
+    verifyFile(
+      webClientFiles,
+      requireSha256(commonSha256[ORCAD_WEB_CLIENT_FILES], `${ORCAD_WEB_CLIENT_FILES} checksum`),
+      ORCAD_WEB_CLIENT_FILES
+    )
+    pageAssets.push(...orcadWebClientFilenames(readFileSync(webClientFiles, 'utf8')))
+    pageAssets.sort(compareCodeUnits)
+  }
   const commonFilenames = standalone
-    ? orcadStandaloneTemplateCommonFilenames(mobileWebAssets)
-    : orcadTemplateCommonFilenames(mobileWebAssets)
+    ? orcadStandaloneTemplateCommonFilenames(pageAssets)
+    : orcadTemplateCommonFilenames(pageAssets)
   requireExactNames(Object.keys(commonSha256), commonFilenames, 'common manifest inventory')
   const commonSet = new Set(commonFilenames)
   for (const filename of Object.keys(packagedCommonPaths)) {

@@ -5,6 +5,9 @@ import { getServeOptionValidationError } from '../../../shared/remote-runtime/se
 import { existsSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import { WEB_CLIENT_INDEX_FILENAME } from '../../../shared/web-client/bundled-web-client-root'
+import { WEB_CLIENT_FILES_FILENAME } from '../../../shared/web-client/bundled-web-client-manifest'
+import { ORCAD_WEB_CLIENT_DIR } from '../../../shared/remote-runtime/orcad-distribution/orcad-web-client-artifacts'
+import { resolveOrcadInstallRoot } from '../host-runtime/orcad-app-paths'
 
 export const ORCAD_USAGE = `orcad — the Orca runtime served without Electron.
 
@@ -126,18 +129,29 @@ export function parseArgs(argv: string[]): OrcadCommandArguments {
   return options
 }
 
-/** Reject web roots without an index before pairing can advertise a broken URL. */
+/**
+ * The slot's own listed browser client (hashed with the slot, so it matches this version), else the
+ * launcher's; rejects a launcher root without an index before pairing can advertise a broken URL.
+ */
 export function resolveOrcadWebClientRoot(
   requested: string | undefined,
-  warn: (message: string) => void = console.warn
+  warn: (message: string) => void = console.warn,
+  slot: string = resolveOrcadInstallRoot()
 ): string | undefined {
-  if (!requested) {
-    return undefined
+  const candidates = [
+    {
+      root: join(slot, ...ORCAD_WEB_CLIENT_DIR.split('/')),
+      markers: [WEB_CLIENT_FILES_FILENAME, WEB_CLIENT_INDEX_FILENAME]
+    },
+    ...(requested ? [{ root: resolve(requested), markers: [WEB_CLIENT_INDEX_FILENAME] }] : [])
+  ]
+  const found = candidates.find(({ root, markers }) =>
+    markers.every((marker) => existsSync(join(root, marker)))
+  )
+  if (!found && requested) {
+    warn(
+      `[orcad] no ${WEB_CLIENT_INDEX_FILENAME} in ${resolve(requested)}; serving without the browser client`
+    )
   }
-  const root = resolve(requested)
-  if (!existsSync(join(root, WEB_CLIENT_INDEX_FILENAME))) {
-    warn(`[orcad] no ${WEB_CLIENT_INDEX_FILENAME} in ${root}; serving without the browser client`)
-    return undefined
-  }
-  return root
+  return found?.root
 }

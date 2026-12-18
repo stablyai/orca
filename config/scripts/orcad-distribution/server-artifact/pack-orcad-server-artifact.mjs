@@ -28,6 +28,10 @@ import {
   orcadTemplateTargetFilenames
 } from '../../../../src/shared/remote-runtime/orcad-distribution/orcad-artifacts.ts'
 import {
+  ORCAD_WEB_CLIENT_FILES,
+  orcadWebClientFilenames
+} from '../../../../src/shared/remote-runtime/orcad-distribution/orcad-web-client-artifacts.ts'
+import {
   orcadStandaloneTemplateCommonFilenames,
   orcadStandaloneTemplateTargetFilenames
 } from '../../../../src/shared/remote-runtime/orcad-distribution/orcad-standalone-artifacts.ts'
@@ -118,10 +122,14 @@ function stageSlot(templateDir, target, slotDir, expectedRuntime = null) {
   const mobileWebAssets = Object.keys(manifest.commonSha256).filter((name) =>
     name.startsWith('out/mobile-web/')
   )
+  const pageAssets = [
+    ...mobileWebAssets,
+    ...(standalone ? [] : webClientFilenames(templateDir, manifest))
+  ]
   const common = standalone
     ? orcadStandaloneTemplateCommonFilenames([])
     : orcadTemplateCommonFilenames([])
-  const commonFiles = [...new Set([...common, ...mobileWebAssets])]
+  const commonFiles = [...new Set([...common, ...pageAssets])]
   for (const filename of commonFiles) {
     const expected = manifest.commonSha256[filename]
     if (!expected) {
@@ -157,6 +165,19 @@ function stageSlot(templateDir, target, slotDir, expectedRuntime = null) {
   })
   writeFileSync(join(slotDir, ORCAD_VERSION_FILENAME), `${version}\n`)
   return { version, standalone }
+}
+
+/** The browser client files the template's own checked list names; a server-only install has no desktop to borrow it from. */
+function webClientFilenames(templateDir, manifest) {
+  const expected = manifest.commonSha256[ORCAD_WEB_CLIENT_FILES]
+  if (!expected) {
+    throw new Error(`${templateDir} has no paired browser client; build the renderer first`)
+  }
+  const listPath = join(templateDir, ...ORCAD_WEB_CLIENT_FILES.split('/'))
+  if (sha256(listPath) !== expected) {
+    throw new Error(`${listPath} does not match the template manifest`)
+  }
+  return orcadWebClientFilenames(readFileSync(listPath, 'utf8'))
 }
 
 // Why sh: it must run before any Node exists on the host. ELECTRON_RUN_AS_NODE=1 is how the packaged
