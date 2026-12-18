@@ -87,10 +87,17 @@ export async function createCloudLinkedOrcaProfileRecord(
   cloud: OrcaProfileCloudSummary,
   args: { name?: string; capabilities?: OrcaCloudCapabilities },
   userDataPath: string,
+  saveSession: (profileId: string) => void,
   initialize?: (profileId: string) => void | Promise<void>
 ): Promise<CreateCloudLinkedOrcaProfileRecordResult> {
   const id = `cloud-${randomUUID()}`
-  await initialize?.(id)
+  // The cloud already issued this profile, so a local setup failure must not discard it.
+  let initializationFailure: { error: unknown } | undefined
+  try {
+    await initialize?.(id)
+  } catch (error) {
+    initializationFailure = { error }
+  }
   const index = loadOrCreateProfileIndex(userDataPath)
   const now = Date.now()
   const fallbackName = cloud.activeOrgName ?? cloud.displayName ?? cloud.email
@@ -115,6 +122,10 @@ export async function createCloudLinkedOrcaProfileRecord(
   }
   mkdirSync(getOrcaProfileDirectory(profile.id, userDataPath), { recursive: true })
   writeProfileIndex(getOrcaProfileIndexPath(userDataPath), nextIndex)
+  saveSession(id)
+  if (initializationFailure) {
+    throw initializationFailure.error
+  }
   return {
     activeProfileId: nextIndex.activeProfileId,
     profiles: nextIndex.profiles,

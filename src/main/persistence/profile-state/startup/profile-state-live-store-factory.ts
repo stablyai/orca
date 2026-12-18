@@ -93,7 +93,7 @@ export async function createLiveProfileStateStore(
         storageAuthority: options.storageAuthority,
         initialHomeProject:
           options.initializeHomeWorkspace && parsed === undefined && serializedState === undefined
-            ? await createInitialHomeProject()
+            ? await createInitialHomeProject(`${options.databaseFile}.initial-home`)
             : undefined,
         // The loader enrolls only a profile with no stored document, minting its identity on this
         // launch; a first boot that published its empty database but never committed counts.

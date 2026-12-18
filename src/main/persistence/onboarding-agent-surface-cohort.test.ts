@@ -16,6 +16,7 @@ import { installFakeAppEnvironment } from '../../../config/scripts/test-runtime/
 import { getDefaultWorkspaceSession } from '../../shared/orca-profiles/constants'
 import { profileStateDatabaseFile } from '../../shared/orca-profiles/profile-state-storage-paths'
 import { getOrcaProfileDataFile } from '../orca-profiles/profile-storage-paths'
+import { createInitialHomeProject } from './loading-store/profile-loading/initial-home-workspace'
 import { initializeNewOrcaProfileState } from '../orca-profiles/storage/new-profile-state'
 import { sanitizeRendererSettingsUpdate } from '../ipc/settings/renderer-settings-update'
 import { experimentCohortProps } from '../telemetry/experiment-cohort-props'
@@ -113,6 +114,33 @@ it('reserves a new Home without adopting existing files or reseeding on restart'
   const reopened = await start(options)
   expect(reopened.getWorkspaceSession('local').activeWorktreeId).toBe(`${repo.id}::${path}`)
   expect(readdirSync(projects).sort()).toEqual(['Home', 'Home 2'])
+})
+
+it('reuses the Home a launch reserved before it died without saving', async () => {
+  const options = { ...profile(), initializeHomeWorkspace: true }
+  const projects = join(dirname(options.dataFile), 'orca', 'projects')
+  const reservation = `${options.databaseFile}.initial-home`
+  const first = await createInitialHomeProject(reservation)
+  expect(first?.path).toBe(join(projects, 'Home'))
+
+  const relaunched = await start(options)
+  expect(relaunched.getRepos()[0]?.path).toBe(first?.path)
+  expect(readdirSync(projects)).toEqual(['Home'])
+
+  // A reserved folder that gained files is never adopted.
+  writeFileSync(join(projects, 'Home', 'private.txt'), 'existing')
+  expect((await createInitialHomeProject(reservation))?.path).toBe(join(projects, 'Home 2'))
+})
+
+it('opens the home directory when no Home folder can be created', async () => {
+  const home = join(dirname(profile().dataFile), 'missing')
+  installFakeAppEnvironment({ getPath: () => home })
+  expect(await createInitialHomeProject()).toMatchObject({
+    kind: 'folder',
+    path: home,
+    displayName: '~'
+  })
+  expect(existsSync(home)).toBe(false)
 })
 
 it('keeps a fresh workspace outside a redirected projects directory', async () => {

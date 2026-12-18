@@ -242,9 +242,9 @@ export async function createCloudLinkedOrcaProfile(
       created.cloud,
       { name: args.name, capabilities: created.capabilities },
       userDataPath,
+      (profileId) => signInCloudSession(profileId, userDataPath, created),
       initialize
     )
-    signInCloudSession(list.profile.id, userDataPath, created)
     return {
       status: 'created',
       auth: currentAuth(),

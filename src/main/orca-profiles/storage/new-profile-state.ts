@@ -4,7 +4,10 @@ import { getDefaultPersistedState } from '../../../shared/orca-profiles/constant
 import type { GlobalSettings } from '../../../shared/settings/global-settings-types'
 import { isWorkspaceBoardAvailable } from '../../../shared/settings/workspace-board-availability'
 import { createInitialFolderWorkspaceState } from '../../../shared/folder-workspaces/initial-folder-workspace-state'
-import { createInitialHomeProject } from '../../persistence/loading-store/profile-loading/initial-home-workspace'
+import {
+  createInitialHomeProject,
+  discardInitialHomeProject
+} from '../../persistence/loading-store/profile-loading/initial-home-workspace'
 import { LoadedCohortMigrationOperations } from '../../persistence/loading-store/profile-loading/loaded-cohort-migrations'
 import { acquireProfileStateRuntimeAdmission } from '../../persistence/profile-state/access/profile-state-access'
 import '../../persistence/profile-state/database/profile-state-database'
@@ -56,16 +59,24 @@ export async function initializeNewOrcaProfileState(
     )
     const home = await createInitialHomeProject()
     const initialState = home ? createInitialFolderWorkspaceState(seeded, home) : seeded
-    const migrated = migrateProfileStateToSqlite({
-      dataFile,
-      databaseFile,
-      profileId,
-      expectedLegacyJson: undefined,
-      serializedState: JSON.stringify({
-        ...initialState,
-        chatUiLaunchTipAudience: cohorts.captureChatUiLaunchTipAudience(undefined)
+    let migrated: ReturnType<typeof migrateProfileStateToSqlite>
+    try {
+      migrated = migrateProfileStateToSqlite({
+        dataFile,
+        databaseFile,
+        profileId,
+        expectedLegacyJson: undefined,
+        serializedState: JSON.stringify({
+          ...initialState,
+          chatUiLaunchTipAudience: cohorts.captureChatUiLaunchTipAudience(undefined)
+        })
       })
-    })
+    } catch (error) {
+      if (home) {
+        await discardInitialHomeProject(home)
+      }
+      throw error
+    }
     migrated.authority.close()
   } finally {
     admission.release()
