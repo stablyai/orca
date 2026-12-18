@@ -5,7 +5,6 @@ import {
 } from './worker-dock-focus-return'
 import { useEffect, useState } from 'react'
 import { useTranslate } from '@/i18n/use-translate'
-import { restoreFocusOnClose } from '@/lib/overlay-interaction/overlay-focus-ownership'
 import {
   Dialog,
   DialogContent,
@@ -102,11 +101,10 @@ export function WorkerDockProviderDetailsDialog({
     >
       <DialogContent
         scrollable
-        onCloseAutoFocus={(event) =>
-          restoreFocusOnClose(event, () =>
-            returnWorkerDockFocus(currentWorkerDockOpener(opener, pane, held.id), pane)
-          )
-        }
+        onCloseAutoFocus={(event) => {
+          event.preventDefault()
+          returnWorkerDockFocus(currentWorkerDockOpener(opener, pane, held.id), pane)
+        }}
       >
         <DialogHeader>
           <DialogTitle>{row.name}</DialogTitle>
