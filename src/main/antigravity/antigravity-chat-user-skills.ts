@@ -15,6 +15,7 @@ import {
 import { homedir } from 'node:os'
 import { dirname, join, resolve } from 'node:path'
 import { ANTIGRAVITY_ACP_HOME } from '../../shared/agent-session/lifecycle/provider-handles/antigravity-session-origin'
+import { readEnvironmentVariable } from '../../shared/shell/launch/environment-overlay'
 
 type SkillFolder = readonly [link: readonly string[], target: readonly string[]]
 
@@ -50,10 +51,13 @@ export function antigravityUserHome(
   platform: NodeJS.Platform = process.platform
 ): string {
   if (platform === 'win32') {
-    if (env.USERPROFILE) {
-      return env.USERPROFILE
+    const userProfile = readEnvironmentVariable(env, 'USERPROFILE', platform)
+    if (userProfile) {
+      return userProfile
     }
-    return env.HOMEDRIVE && env.HOMEPATH ? `${env.HOMEDRIVE}${env.HOMEPATH}` : homedir()
+    const homeDrive = readEnvironmentVariable(env, 'HOMEDRIVE', platform)
+    const homePath = readEnvironmentVariable(env, 'HOMEPATH', platform)
+    return homeDrive && homePath ? `${homeDrive}${homePath}` : homedir()
   }
   return env.HOME || homedir()
 }
