@@ -39,6 +39,7 @@ import { MobileBotRowAge } from './items/MobileBotItemRow'
 import { MobileBotChatSearchNotes } from './MobileBotChatSearchNotes'
 import { MobileBotChatMenu } from './MobileBotChatDelete'
 import { MobileBotWorkerRow, type TreeBot } from './MobileBotWorkerRow'
+import type { MobileResolvedSessionHost } from '../session/native-chat/agent-session/mobile-paired-server-redirect'
 
 const useBotChatSearch = createBotChatSearchHook({ useCallback, useEffect, useMemo, useState })
 
@@ -51,7 +52,7 @@ export type BotChatTreeActions = {
   openChat: (chat: BotChatTreeChat) => void
   /** False for a chat that can't open now: its row shows disabled, as a worker's that can't. */
   opens?: (chat: BotChatTreeChat) => boolean
-  openWorker: (worker: BotChatTreeWorker) => void
+  openWorker: (worker: BotChatTreeWorker, resolvedHost?: MobileResolvedSessionHost) => void
   /** Asks, then deletes the chat; absent where the host can't. */
   deleteChat?: (chat: BotChatTreeChat) => void
 }

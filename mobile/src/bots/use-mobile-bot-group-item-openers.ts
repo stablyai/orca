@@ -17,6 +17,7 @@ import { botHomeWorktreeId } from './host-bots-read'
 import type { PhoneBot } from './host-bots-operations'
 import { openBotItemWorker } from './items/bot-item-worker-open'
 import { useOpenBotHome } from './use-open-bot-home'
+import { useRpcClientContext } from '../transport/connection/client-context'
 
 export function useMobileBotGroupItemOpeners({
   client,
@@ -37,6 +38,7 @@ export function useMobileBotGroupItemOpeners({
 }) {
   const openMobileSession = useOpenMobileSession()
   const openBotHome = useOpenBotHome()
+  const rpcClients = useRpcClientContext()
   const chatOpener = useMemo(
     () =>
       botCardChatOpener({
@@ -89,25 +91,30 @@ export function useMobileBotGroupItemOpeners({
     worker: (worker: BotChatTreeWorker, current: () => boolean) => {
       chatOpener.cancel()
       const relayedGroup = executionHost !== undefined && executionHost !== LOCAL_EXECUTION_HOST_ID
-      const isOtherRemoteHost = (candidateHostId: string | undefined) =>
-        relayedGroup &&
-        Boolean(candidateHostId) &&
-        candidateHostId !== LOCAL_EXECUTION_HOST_ID &&
-        candidateHostId !== executionHost
-      // Refuse a worker on a different server before dispatch resolution when already inside a relayed group.
-      if (isOtherRemoteHost(worker.hostId)) {
-        return
-      }
       openBotItemWorker(worker, {
         client,
         loaded: [],
-        open: (target) => {
+        hostContext: {
+          hostId,
+          executionHost,
+          getAllClients: rpcClients.getAllClients
+        },
+        open: (target, resolvedHost) => {
           if (target.worktreeId) {
-            if (isOtherRemoteHost(target.hostId)) {
+            onClose()
+            if (resolvedHost) {
+              openMobileSession({
+                hostId: resolvedHost.hostId,
+                worktreeId: target.worktreeId,
+                ...(target.paneKey ? { paneKey: target.paneKey } : {}),
+                ...(resolvedHost.executionHost &&
+                resolvedHost.executionHost !== LOCAL_EXECUTION_HOST_ID
+                  ? { executionHost: resolvedHost.executionHost }
+                  : {})
+              })
               return
             }
             const workerHost = parseExecutionHostId(target.hostId)
-            onClose()
             const targetHost =
               workerHost?.kind === 'runtime'
                 ? workerHost.id

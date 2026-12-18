@@ -54,6 +54,10 @@ vi.mock(
   () => new Proxy({}, { get: (_, name) => String(name), has: () => true })
 )
 
+vi.mock('../transport/connection/client-context', () => ({
+  useRpcClientContext: () => ({ getAllClients: () => [] })
+}))
+
 vi.mock('../platform/haptics/haptics', () => ({
   triggerError: vi.fn()
 }))
