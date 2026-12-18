@@ -1,6 +1,7 @@
 import { BotFailureError } from '../../shared/bots/bot-failure-copy'
 import type { z } from 'zod'
 import type { BotGroupMessage, BotGroupSend, BotGroupTurn } from '../../shared/bots/bot-group'
+import { isBotGroupPersonPost } from '../../shared/bots/bot-group-turn-takeovers'
 import { botGroupAudience } from '../../shared/bots/bot-group-mentions'
 import { titleThread } from './bot-group-thread-rename'
 import { stripSentImagePromptMarkers } from '../../shared/native-chat/transcript/images/native-chat-sent-image-prompt-markers'
@@ -187,7 +188,7 @@ export async function deliverTurn(
         operationId: turn.operationId,
         expectedRuntimeFence: host.deps.store.requireWritableRecord(turn.sessionId).lease
           .runtimeFence,
-        personsMessage: true,
+        ...(!run && isBotGroupPersonPost(message) ? { personsMessage: true } : {}),
         beforeRun,
         admitting: beforeRun,
         ...botRunAdmission(run, beforeRun, turn.sessionId, turn.operationId, body)
