@@ -1,7 +1,12 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { isGhAuthenticated, isGlabAuthenticated } from './hosted-cli-auth-probe'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import {
+  isGhAuthenticated,
+  isGlabAuthenticated,
+  probeGhAuthentication
+} from './hosted-cli-auth-probe'
 
-const { execLocal } = vi.hoisted(() => ({ execLocal: vi.fn() }))
+const { execLocal, readLock } = vi.hoisted(() => ({ execLocal: vi.fn(), readLock: vi.fn() }))
+vi.mock('../macos-keychain/lock-state', () => ({ readMacOSKeychainLock: readLock }))
 vi.mock('../ipc/preflight/preflight-command-exec', () => ({
   execLocalPreflightCommandOrThrow: execLocal,
   execCommandInWslOrThrow: vi.fn()
@@ -21,6 +26,20 @@ function answer(responses: Record<string, () => Promise<{ stdout: string; stderr
 
 beforeEach(() => {
   execLocal.mockReset()
+  readLock.mockReset().mockResolvedValue('unlocked')
+  for (const name of [
+    'GH_HOST',
+    'GH_TOKEN',
+    'GITHUB_TOKEN',
+    'GH_ENTERPRISE_TOKEN',
+    'GITHUB_ENTERPRISE_TOKEN'
+  ]) {
+    vi.stubEnv(name, undefined)
+  }
+})
+
+afterEach(() => {
+  vi.unstubAllEnvs()
 })
 
 describe('isGhAuthenticated', () => {
@@ -32,12 +51,93 @@ describe('isGhAuthenticated', () => {
     await expect(isGhAuthenticated({ binary: 'gh' })).resolves.toBe(true)
   })
 
+  it('preserves the last auth result while the keychain is locked and no env token is available', async () => {
+    vi.stubEnv('GH_HOST', 'github.com')
+    readLock.mockResolvedValue('locked')
+    answer({
+      'auth status': () => Promise.reject(timedOut()),
+      'auth token': async () => {
+        if (!process.env.GH_TOKEN) {
+          throw failed('no oauth token found for github.com')
+        }
+        return { stdout: 'fake-environment-token\n', stderr: '' }
+      }
+    })
+
+    await expect(isGhAuthenticated({ binary: 'gh' }, true)).resolves.toBe(true)
+
+    vi.stubEnv('GH_TOKEN', 'fake-environment-token')
+    await expect(isGhAuthenticated({ binary: 'gh' })).resolves.toBe(true)
+  })
+
+  it.each([
+    ['GH_TOKEN', 'GITHUB_TOKEN', 'GITHUB_ENTERPRISE_TOKEN'],
+    ['GH_ENTERPRISE_TOKEN', 'GITHUB_ENTERPRISE_TOKEN', 'GITHUB_TOKEN']
+  ])(
+    'lets gh select %s without treating a locked store as a login',
+    async (primary, alias, other) => {
+      readLock.mockResolvedValue('locked')
+      execLocal.mockImplementation(
+        async (_binary: string, args: string[], options: { extraEnv?: Record<string, string> }) => {
+          if (args[1] === 'status') {
+            throw timedOut()
+          }
+          const env = { ...process.env, ...options.extraEnv }
+          // An unguarded lookup would reach a stored credential and incorrectly confirm the login.
+          return { stdout: env[primary] || env[alias] || 'stored-credential', stderr: '' }
+        }
+      )
+      vi.stubEnv(other, 'other-host')
+      await expect(probeGhAuthentication({}, { authenticated: false })).resolves.toEqual({
+        authenticated: false,
+        authUnconfirmed: true
+      })
+      await expect(probeGhAuthentication({}, { authenticated: true })).resolves.toEqual({
+        authenticated: true,
+        authUnconfirmed: true
+      })
+      vi.stubEnv(other, undefined)
+      vi.stubEnv(alias, 'this-host')
+      await expect(probeGhAuthentication({}, { authenticated: false })).resolves.toBe(true)
+    }
+  )
+
   it('reports signed out when auth status times out and gh has no token', async () => {
     answer({
       'auth status': () => Promise.reject(timedOut()),
       'auth token': () => Promise.reject(failed('no oauth token found for github.com'))
     })
     await expect(isGhAuthenticated({ binary: 'gh' }, true)).resolves.toBe(false)
+  })
+
+  it('recovers a launcher token during a locked retry only after online verification', async () => {
+    const previous = { authenticated: false, authUnconfirmed: true } as const
+    readLock.mockResolvedValue('locked')
+    let valid = false
+    answer({
+      'auth token': async () => ({ stdout: 'launcher-token\n', stderr: '' }),
+      'api user --jq .login != null': async () => {
+        if (!valid) {
+          throw failed('Bad credentials (HTTP 401)')
+        }
+        return { stdout: 'true\n', stderr: '' }
+      }
+    })
+    await expect(probeGhAuthentication({}, previous)).resolves.toEqual(previous)
+    valid = true
+    await expect(probeGhAuthentication({}, previous)).resolves.toBe(true)
+  })
+
+  it('does not certify an invalid local token when a locked retry cannot verify it online', async () => {
+    const previous = { authenticated: false, authUnconfirmed: true } as const
+    answer({
+      'auth status': () => Promise.reject(failed('The token is invalid')),
+      'auth token': async () => ({ stdout: 'revoked-token\n', stderr: '' })
+    })
+    readLock.mockResolvedValue('locked')
+    await expect(probeGhAuthentication({}, previous)).resolves.toEqual(previous)
+    readLock.mockResolvedValue('unlocked')
+    await expect(probeGhAuthentication({}, previous)).resolves.toBe(false)
   })
 
   it('reports signed out when auth status times out and the stored token has expired', async () => {

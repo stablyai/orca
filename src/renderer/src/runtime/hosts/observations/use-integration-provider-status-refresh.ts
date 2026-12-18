@@ -61,14 +61,17 @@ export function useIntegrationProviderStatusRefresh(
     (pickedIdentity === null || !providerRuntimeContextKey.startsWith(`${pickedIdentity}#`))
 
   useEffect(() => {
-    // Reopening re-asks only while a CLI is not signed in, so an outside sign-in shows up and a ready card never re-probes.
+    // A carried-forward login still needs a fresh answer when Integrations reopens.
     const status = useAppStore.getState().preflightStatus
     if (
       usesStorePreflight &&
       status &&
-      (!status.gh.authenticated || (status.glab?.installed && !status.glab.authenticated))
+      (!status.gh.authenticated ||
+        status.gh.authUnconfirmed ||
+        status.gh.authRetryAt !== undefined ||
+        (status.glab?.installed && !status.glab.authenticated))
     ) {
-      void refreshPreflightStatus()
+      void refreshPreflightStatus({ force: status.gh.authUnconfirmed === true })
     }
   }, [expectedPreflightContextKey, refreshPreflightStatus, usesStorePreflight])
 

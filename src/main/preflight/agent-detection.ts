@@ -18,11 +18,7 @@ import {
   type PreflightRuntimeContext
 } from '../ipc/preflight/preflight-runtime-target'
 import { defaultWslCliDistroAsync } from '../git/command-runner/host-routing/wsl-command-resolution'
-import {
-  isGhAuthenticated,
-  isGlabAuthenticated,
-  probeGhAuthentication
-} from './hosted-cli-auth-probe'
+import { isGlabAuthenticated, probeGhAuthentication } from './hosted-cli-auth-probe'
 
 export type { PreflightRuntimeContext }
 import { refreshAgentCommandSearchPath } from '../ipc/command-path/agent-detection-shell-path'
@@ -159,6 +155,10 @@ export async function refreshShellPathAndDetectAgents(
   }
 }
 
+function confirmedLogin(status: ProviderCliStatus): boolean {
+  return status.authenticated && !status.authUnconfirmed && status.authRetryAt === undefined
+}
+
 async function readProviderCliStatus(
   command: 'gh' | 'glab',
   isAuthenticated: (probe: CommandRuntime) => ReturnType<typeof probeGhAuthentication>,
@@ -166,7 +166,11 @@ async function readProviderCliStatus(
   previous: ProviderCliStatus | undefined
 ): Promise<{ status: ProviderCliStatus; absent?: boolean }> {
   // A refreshed PATH can invalidate the selected executable for a signed-in CLI.
-  if (previous?.authenticated && (process.platform === 'win32' || !isCliSelectionStale(command))) {
+  if (
+    previous &&
+    confirmedLogin(previous) &&
+    (process.platform === 'win32' || !isCliSelectionStale(command))
+  ) {
     return { status: previous }
   }
   const probe = await detectCommandRuntime(command, context)
@@ -262,7 +266,7 @@ async function readPreflightStatus(
         cachedLocal = {
           result,
           expiresAt:
-            result.gh.authenticated && result.glab?.authenticated
+            confirmedLogin(result.gh) && result.glab?.authenticated
               ? Infinity
               : Date.now() + LOCAL_UNREADY_PREFLIGHT_TTL_MS
         }
@@ -297,19 +301,16 @@ async function executePreflightCheck(
     _resetKnownHostsCache()
   }
 
-  const previousGhAuthenticated = wslTarget
-    ? cachedByWslDistro.get(preflightCacheKey(wslTarget))?.result.gh.authenticated
-    : cachedLocal?.result.gh.authenticated
+  const previousGh = wslTarget
+    ? cachedByWslDistro.get(preflightCacheKey(wslTarget))?.result.gh
+    : cachedLocal?.result.gh
 
   // Preserve unrelated integration results on an automatic retry.
   const [git, gh, glab, bitbucket, azureDevOps, gitea] = await Promise.all([
     previousLocalStatus?.git ?? detectCommandRuntime('git', context),
     readProviderCliStatus(
       'gh',
-      (probe) =>
-        probe.wslTarget
-          ? probeGhAuthentication(probe, previousGhAuthenticated)
-          : isGhAuthenticated(probe, previousGhAuthenticated),
+      (probe) => probeGhAuthentication(probe, previousGh),
       context,
       previousLocalStatus?.gh
     ),
