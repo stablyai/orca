@@ -166,7 +166,10 @@ export const createWorkItemFetchActions = (
         break
       }
       waitedForUpgrade = true
-      await existing.promise.catch(() => {})
+      await waitForWorkItems(existing, options?.signal).catch(() => {})
+      if (options?.signal?.aborted) {
+        return undefined
+      }
     }
 
     const requestId = nextProviderRequestId()

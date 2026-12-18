@@ -9,6 +9,7 @@ import {
 import type { ExecutionHostId } from '../../../../shared/execution-host/execution-host'
 import type { Repo } from '../../../../shared/repository/repo-types'
 import { getDefaultSettings } from '../../../../shared/orca-profiles/constants'
+import { getTaskPageRepoSourceContext } from '../../lib/work-items/task-repo-source-context'
 import { EMPTY_PALETTE_FILTER } from './palette-filter'
 import { createCmdJTaskSearchRequests } from './task-search-requests'
 
@@ -98,6 +99,14 @@ it('a hung host neither delays healthy rows nor keeps its requests once the quer
       signal
     })
 
+  // A weaker same-key fetch (no requireComplete) is already pending for the first hung repo.
+  const weaker = new AbortController()
+  const weakerFetch = useAppStore
+    .getState()
+    .fetchWorkItems(HUNG[0].id, HUNG[0].path, 12, 'is:issue is:open widget', {
+      sourceContext: getTaskPageRepoSourceContext(HUNG[0], 'github'),
+      signal: weaker.signal
+    })
   const first = new AbortController()
   const requests = search(first.signal)
   expect(requests.map((request) => request.id)).toEqual([
@@ -118,6 +127,11 @@ it('a hung host neither delays healthy rows nor keeps its requests once the quer
 
   first.abort()
   await Promise.allSettled(hung)
+  await vi.advanceTimersByTimeAsync(0)
+  // The upgrading search left without waiting for the weaker fetch, which still runs for its caller.
+  expect([...openRemoteCalls]).toEqual([HUNG[0].id])
+  weaker.abort()
+  await weakerFetch
   await vi.advanceTimersByTimeAsync(0)
   expect(openRemoteCalls.size).toBe(0)
   expect(await freeProviderSlots()).toBe(8)
