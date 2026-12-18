@@ -8,7 +8,7 @@ Settings are grouped into panes. Everything here is searchable with `Cmd-,` then
 ## General
 
 - **Orca CLI** — register the bundled command-line tool for shells and agents.
-- **Update behavior** — under **General → Orca Updates**, choose **Off**, **Check**, or **Install**. Check is the default for existing installs; Install downloads, installs, and relaunches automatically. Off stops background checks but still allows a manual check, subject to team policy. See [Install → Updates](/docs/install#updates).
+- **Update behavior** — under **General → Updates**, choose **Off**, **Check**, or **Install**. Check is the default for existing installs; Install downloads, installs, and relaunches automatically. Off stops background checks but still allows a manual check, subject to team policy. See [Install → Updates](/docs/install#updates).
 - **Updates** — check for and install updates. **Update Delay** waits None (the default), 1, 3, 7, 14, or 30 days after a release is published before offering it. A held update shows when it becomes available; choose **Skip Delay Once** to check without waiting. With a 14- or 30-day delay, a release may leave the feed before it becomes eligible. Modifier clicks on **Check for Updates**:
 
 | Modifier                                               | Effect                                                                                                                                         |
@@ -89,6 +89,7 @@ Choose whether agents open as chats under **Settings → Chat** or **Settings �
 - Startup hooks per agent.
 - **Agent status hooks** — show working / waiting / done states in Orca. Toggle takes effect without restarting the app (including the Windows WSL hook relay). CLI: `orca agent hooks on|off|status`.
 - **Keep computer awake** — **On** (stay awake continuously), **Agent** (stay awake while an agent is working), or **Off**. The same control lives on the desktop status bar as **Caffeinate** (coffee icon). Hidden on paired web clients.
+- **Keep the screen on** — off by default, so the screen can turn off and lock while the computer stays awake. Turn it on if a locked screen gets in an agent's way, such as a password manager that locks its SSH agent, or if a MacBook on battery with the lid closed goes to sleep when its external display does. Windows PCs with Modern Standby and Linux systems with systemd older than 257 can sleep once the screen turns off, so Orca always keeps their screen on while it keeps them awake. Also in the coffee menu.
 - **Skill freshness** — the Agents pane and skill cards still show full status. Sidebar navigation only badges skills that need action (**Update available**, **Needs attention** / review); healthy, loading, and optional not-installed rows stay quiet. Use **Update** in the dialog to refresh global skills in the background (no terminal). Progress appears on the status bar; closing the dialog does not cancel the run. See [Orca skills](/docs/cli/skills#keep-skills-up-to-date).
 
 ## MCP servers

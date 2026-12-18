@@ -39,6 +39,8 @@ import {
 import type { WslOrcadHostTarget } from './wsl-orcad-host-target'
 import { execCommand } from '../../ssh/remote-exec/remote-exec-command'
 import { fenceTransportOnStop, openWslConnectStopFence } from './wsl-orcad-connect-stop-fence'
+import { holdBackgroundStopFence } from './wsl-orcad-background-stop-fences'
+import type { OrcadHostTransport } from '../../managed-server/install/orcad-host-transport'
 import { WslDistroNotRunningError } from './wsl-orcad-connection-errors'
 import { withStopFencedWslLivenessTransport } from './wsl-orcad-liveness-transport'
 import { openWslOrcadWatch, unverifiableWslOrcadWatch } from './wsl-orcad-watch'
@@ -101,6 +103,54 @@ describeOnPosix('WSL liveness transport and the stop fence', () => {
   beforeEach(() => {
     distro = `LivenessFence${++distroId}`
     wsl.listed = [distro]
+  })
+
+  it('refuses the next read under a held background fence once a read died unasked', async () => {
+    const { target, spawned, createTransport } = wslStandIn(distro)
+    // Recovery's arm: its fence is held, and `wsl --terminate` kills its identity read first.
+    const fence = openWslConnectStopFence(distro)
+    holdBackgroundStopFence(distro, fence)
+    const read = (transport: OrcadHostTransport) =>
+      execCommand(transport, 'exit 3').then(
+        () => 'ran',
+        (error: unknown) => (error instanceof WslDistroNotRunningError ? 'refused' : 'failed')
+      )
+    try {
+      expect(
+        await withStopFencedWslLivenessTransport(target, read, () => 'gone', createTransport)
+      ).toBe('failed')
+      // The stop has no note yet; the list read past the death no longer names the distro, so the
+      // next read is refused before its transport exists.
+      wsl.listed = []
+      expect(
+        await withStopFencedWslLivenessTransport(target, read, () => 'gone', createTransport)
+      ).toBe('gone')
+      expect(spawned).toHaveLength(1)
+    } finally {
+      fence.dispose()
+    }
+  })
+
+  it('proves the distro runs past a death marked under a fence released since (a verify)', async () => {
+    const { target, spawned, createTransport } = wslStandIn(distro)
+    // A no-boot connect's arm: its fence is held while `wsl --terminate` kills its read.
+    const fence = openWslConnectStopFence(distro)
+    holdBackgroundStopFence(distro, fence)
+    const read = (transport: OrcadHostTransport) =>
+      execCommand(transport, 'exit 3').then(
+        () => 'ran',
+        () => 'failed'
+      )
+    expect(
+      await withStopFencedWslLivenessTransport(target, read, () => 'gone', createTransport)
+    ).toBe('failed')
+    // The connect failed and released its fence; liveness's verify then reads with none held.
+    fence.dispose()
+    wsl.listed = []
+    expect(
+      await withStopFencedWslLivenessTransport(target, read, () => 'gone', createTransport)
+    ).toBe('gone')
+    expect(spawned).toHaveLength(1)
   })
 
   it('reads identity with exactly one wsl.exe and no command loop', async () => {
