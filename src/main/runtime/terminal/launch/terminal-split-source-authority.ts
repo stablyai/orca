@@ -126,29 +126,45 @@ export abstract class OrcaRuntimeWithResolveTerminalSplitSourceAuthority extends
   }
 
   async handleAgentTeamsTmuxCompat(
-    request: AgentTeamsTmuxCompatRequest
+    request: AgentTeamsTmuxCompatRequest,
+    signal?: AbortSignal
   ): Promise<AgentTeamsTmuxCompatResponse> {
-    return await this.claudeAgentTeams.handleTmuxCompat(request, {
-      splitTerminal: (handle, opts) => this.splitTerminal(handle, opts),
-      allocateTerminalHandle: () => this.createPreAllocatedTerminalHandle(),
-      readTerminal: (handle, opts) => this.readTerminal(handle, opts),
-      sendTerminal: (handle, action, options) => this.sendTerminal(handle, action, options),
-      focusTerminal: (handle) => this.focusTerminal(handle),
-      closeTerminal: (handle) => this.closeTerminal(handle),
-      showTerminal: (handle) => this.showTerminal(handle),
-      isTerminalLive: (handle) => {
-        const livePty = this.getLivePtyForHandle(handle)
-        if (livePty) {
-          return livePty.pty.connected
+    return await this.claudeAgentTeams.handleTmuxCompat(
+      request,
+      {
+        splitTerminal: (handle, opts) => this.splitTerminal(handle, opts),
+        allocateTerminalHandle: () => this.createPreAllocatedTerminalHandle(),
+        readTerminal: (handle, opts) => this.readTerminal(handle, opts),
+        sendTerminal: (handle, action, options) => this.sendTerminal(handle, action, options),
+        focusTerminal: (handle) => this.focusTerminal(handle),
+        closeTerminal: (handle) => this.closeTerminal(handle),
+        showTerminal: (handle) => this.showTerminal(handle),
+        probeTerminalSource: (handle) => {
+          const livePty = this.getLivePtyForHandle(handle)
+          if (livePty) {
+            if (livePty.pty.connected) {
+              return 'live'
+            }
+            return this.getPtyLivenessVerdict(livePty.pty.ptyId)?.status === 'exited'
+              ? 'exited'
+              : 'unavailable'
+          }
+          const retainedPtyId = this.handles.get(handle)?.ptyId
+          if (retainedPtyId && this.getPtyLivenessVerdict(retainedPtyId)?.status === 'exited') {
+            return 'exited'
+          }
+          try {
+            this.getLiveLeafForHandle(handle)
+            return 'live'
+          } catch (error) {
+            return error instanceof Error && error.message === TERMINAL_HANDLE_STALE_ERROR
+              ? 'unavailable'
+              : 'live'
+          }
         }
-        try {
-          this.getLiveLeafForHandle(handle)
-          return true
-        } catch (error) {
-          return !(error instanceof Error && error.message === TERMINAL_HANDLE_STALE_ERROR)
-        }
-      }
-    })
+      },
+      signal
+    )
   }
 
   async prepareClaudeAgentTeamsLeader(args: {

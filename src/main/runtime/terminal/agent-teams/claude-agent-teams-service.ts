@@ -161,13 +161,17 @@ export class ClaudeAgentTeamsService {
 
   async handleTmuxCompat(
     request: AgentTeamsTmuxCompatRequest,
-    api: AgentTeamsTerminalApi
+    api: AgentTeamsTerminalApi,
+    signal?: AbortSignal
   ): Promise<AgentTeamsTmuxCompatResponse> {
     try {
       const team = this.resolveAuthorizedTeam(request)
       const { command, args } = splitTmuxCommand(request.argv)
       const dispatcher = await this.getDispatcher()
       const run = async (): Promise<string> => {
+        if (signal?.aborted) {
+          throw new Error('command aborted')
+        }
         if (this.teams.get(request.teamId) !== team) {
           throw new Error('stale or unauthorized agent team')
         }
@@ -178,7 +182,7 @@ export class ClaudeAgentTeamsService {
       }
       const stdout = UNSERIALIZED_TMUX_COMMANDS.has(command)
         ? await run()
-        : await this.enqueueTeamCommand(team, run)
+        : await this.enqueueTeamCommand(team, run, signal)
       return { ok: true, stdout, stderr: '', exitCode: 0 }
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error)
@@ -194,12 +198,48 @@ export class ClaudeAgentTeamsService {
     return team
   }
 
-  private enqueueTeamCommand<T>(team: AgentTeam, run: () => Promise<T>): Promise<T> {
-    const next = team.queue.then(run, run)
-    team.queue = next.then(
+  private enqueueTeamCommand<T>(
+    team: AgentTeam,
+    run: () => Promise<T>,
+    signal?: AbortSignal
+  ): Promise<T> {
+    if (signal?.aborted) {
+      return Promise.reject(new Error('command aborted'))
+    }
+    const previous = team.queue
+    const execute = (): Promise<T> => {
+      if (signal?.aborted) {
+        return Promise.reject(new Error('command aborted'))
+      }
+      return run()
+    }
+    const queued = previous.then(execute, execute)
+    team.queue = queued.then(
       () => undefined,
       () => undefined
     )
-    return next
+    if (!signal) {
+      return queued
+    }
+    return new Promise<T>((resolve, reject) => {
+      const onAbort = (): void => {
+        reject(new Error('command aborted'))
+      }
+      if (signal.aborted) {
+        onAbort()
+        return
+      }
+      signal.addEventListener('abort', onAbort, { once: true })
+      queued.then(
+        (value) => {
+          signal.removeEventListener('abort', onAbort)
+          resolve(value)
+        },
+        (error: unknown) => {
+          signal.removeEventListener('abort', onAbort)
+          reject(error)
+        }
+      )
+    })
   }
 }

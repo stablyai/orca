@@ -15,22 +15,6 @@ function errorCode(error: unknown): string {
   return error instanceof Error ? error.message : String(error)
 }
 
-function isSplitSourceRetryable(
-  error: unknown,
-  api: AgentTeamsTerminalApi,
-  handle: string
-): 'prune' | 'skip' | false {
-  const code = errorCode(error)
-  const confirmedDead = api.isTerminalLive?.(handle) === false
-  if (code === 'terminal_split_source_not_found') {
-    return confirmedDead ? 'prune' : 'skip'
-  }
-  if ((code === 'terminal_exited' || code === 'terminal_handle_stale') && confirmedDead) {
-    return 'prune'
-  }
-  return false
-}
-
 /** Starts a teammate under a handle the team holds before its process runs, so nothing can take
  *  it for a lone agent while the split starts; `adopt` records it before that hold ends. */
 export async function splitTeammate<T>(
@@ -81,7 +65,7 @@ export async function closeTeammatePane(
       (mode === 'kill' &&
         !pane.respawnBlockedReason &&
         code === 'terminal_handle_stale' &&
-        api.isTerminalLive?.(pane.handle) === false)
+        api.probeTerminalSource?.(pane.handle) === 'exited')
     if (!confirmedGone) {
       throw error
     }
@@ -94,77 +78,39 @@ export async function closeTeammatePane(
   return { ok: true }
 }
 
-/** Skips/prunes dead non-leader split sources without ever retrying a live source on child exit. */
-export async function splitTeammateWithFallback<T>(
+/** Selects a live split source BEFORE spawning: prunes confirmed-exited non-leader panes and skips
+ *  unobserved/unavailable or stop-blocked ones without losing their team membership. Never retries
+ *  a split after `splitTerminal` has been called, so a launched command cannot execute twice. */
+function resolveLiveSplitTarget(
   team: AgentTeam,
   api: AgentTeamsTerminalApi,
   initialTarget: SplitTarget,
-  opts: {
-    command?: string
-    fakePaneId: string
-    extraEnv?: Record<string, string>
-    excludePaneId?: string
-    leaderFallbackDirection: 'horizontal' | 'vertical'
-  },
-  adopt: (split: RuntimeTerminalSplit, usedTarget: SplitTarget) => T
-): Promise<{ result: T; usedTarget: SplitTarget }> {
+  opts: { excludePaneId?: string; leaderFallbackDirection: 'horizontal' | 'vertical' }
+): SplitTarget {
   const skipped = new Set<string>(opts.excludePaneId ? [opts.excludePaneId] : [])
-  const nextTarget = (): SplitTarget => {
+  let current = initialTarget
+  const maxSteps = team.paneOrder.length + 1
+  for (let step = 0; step < maxSteps; step += 1) {
+    if (current.pane.fakePaneId === team.leaderPane) {
+      return current
+    }
+    const state = current.pane.respawnBlockedReason
+      ? 'unavailable'
+      : (api.probeTerminalSource?.(current.pane.handle) ?? 'live')
+    if (state === 'live') {
+      return current
+    }
+    if (state === 'exited') {
+      removeTeamPane(team, current.pane.fakePaneId)
+    } else {
+      skipped.add(current.pane.fakePaneId)
+    }
     const fallback = findFallbackTeammatePane(team, skipped)
-    return fallback
+    current = fallback
       ? { pane: fallback, direction: 'horizontal' }
       : { pane: team.panes.get(team.leaderPane)!, direction: opts.leaderFallbackDirection }
   }
-  const retireOrSkip = (pane: TeamPane): void => {
-    if (pane.respawnBlockedReason) {
-      skipped.add(pane.fakePaneId)
-    } else {
-      removeTeamPane(team, pane.fakePaneId)
-    }
-  }
-
-  let current = initialTarget
-  const maxAttempts = team.paneOrder.length + 1
-  for (let attempt = 0; attempt < maxAttempts; attempt += 1) {
-    while (
-      current.pane.fakePaneId !== team.leaderPane &&
-      (Boolean(current.pane.respawnBlockedReason) ||
-        api.isTerminalLive?.(current.pane.handle) === false)
-    ) {
-      retireOrSkip(current.pane)
-      current = nextTarget()
-    }
-    try {
-      const result = await splitTeammate(
-        team,
-        api,
-        current.pane.handle,
-        {
-          direction: current.direction,
-          command: opts.command,
-          fakePaneId: opts.fakePaneId,
-          extraEnv: opts.extraEnv
-        },
-        (split) => adopt(split, current)
-      )
-      return { result, usedTarget: current }
-    } catch (error) {
-      const action =
-        current.pane.fakePaneId === team.leaderPane
-          ? false
-          : isSplitSourceRetryable(error, api, current.pane.handle)
-      if (!action) {
-        throw error
-      }
-      if (action === 'prune') {
-        retireOrSkip(current.pane)
-      } else {
-        skipped.add(current.pane.fakePaneId)
-      }
-      current = nextTarget()
-    }
-  }
-  throw new Error('terminal_split_source_not_found')
+  return { pane: team.panes.get(team.leaderPane)!, direction: opts.leaderFallbackDirection }
 }
 
 export async function createSplitPane(
@@ -175,32 +121,39 @@ export async function createSplitPane(
 ): Promise<TeamPane> {
   const fakePaneId = `%${team.nextPaneNumber}`
   team.nextPaneNumber += 1
-  const splitTarget = resolveSplitTarget(team, targetPane, opts.horizontal)
-  const { result: pane, usedTarget } = await splitTeammateWithFallback(
+  const splitTarget = resolveLiveSplitTarget(
     team,
     api,
-    splitTarget,
+    resolveSplitTarget(team, targetPane, opts.horizontal),
     {
-      command: opts.command,
-      fakePaneId,
-      extraEnv: opts.extraEnv,
       leaderFallbackDirection:
         opts.horizontal || Boolean(team.mainVertical) ? 'vertical' : 'horizontal'
+    }
+  )
+  const pane = await splitTeammate(
+    team,
+    api,
+    splitTarget.pane.handle,
+    {
+      direction: splitTarget.direction,
+      command: opts.command,
+      fakePaneId,
+      extraEnv: opts.extraEnv
     },
-    (split, actualTarget) => {
+    (split) => {
       const added: TeamPane = {
         fakePaneId,
         handle: split.handle,
         index: team.paneOrder.length,
-        splitFromPane: actualTarget.pane.fakePaneId,
-        splitDirection: actualTarget.direction
+        splitFromPane: splitTarget.pane.fakePaneId,
+        splitDirection: splitTarget.direction
       }
       team.panes.set(fakePaneId, added)
       team.paneOrder.push(fakePaneId)
       return added
     }
   )
-  updateMainVerticalAfterSplit(team, fakePaneId, usedTarget)
+  updateMainVerticalAfterSplit(team, fakePaneId, splitTarget)
   return pane
 }
 
@@ -215,22 +168,25 @@ export async function respawnTeamPane(
   if (!closed.ok) {
     throw new Error(closed.reason)
   }
+  const splitTarget = resolveLiveSplitTarget(team, api, initialTarget, {
+    excludePaneId: pane.fakePaneId,
+    leaderFallbackDirection
+  })
   try {
-    await splitTeammateWithFallback(
+    await splitTeammate(
       team,
       api,
-      initialTarget,
+      splitTarget.pane.handle,
       {
+        direction: splitTarget.direction,
         command: opts.command,
         fakePaneId: pane.fakePaneId,
-        extraEnv: opts.extraEnv,
-        excludePaneId: pane.fakePaneId,
-        leaderFallbackDirection
+        extraEnv: opts.extraEnv
       },
-      (split, actualTarget) => {
+      (split) => {
         pane.handle = split.handle
-        pane.splitFromPane = actualTarget.pane.fakePaneId
-        pane.splitDirection = actualTarget.direction
+        pane.splitFromPane = splitTarget.pane.fakePaneId
+        pane.splitDirection = splitTarget.direction
       }
     )
   } catch (error) {

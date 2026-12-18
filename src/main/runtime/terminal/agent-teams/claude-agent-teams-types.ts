@@ -30,6 +30,8 @@ export type AgentTeamsLaunchEnv = {
   env: Record<string, string>
 }
 
+export type TerminalSourceState = 'live' | 'unavailable' | 'exited'
+
 export type AgentTeamsTerminalApi = {
   splitTerminal(
     handle: string,
@@ -53,8 +55,8 @@ export type AgentTeamsTerminalApi = {
   focusTerminal(handle: string): Promise<RuntimeTerminalFocus>
   closeTerminal(handle: string): Promise<RuntimeTerminalClose>
   showTerminal(handle: string): Promise<RuntimeTerminalShow>
-  /** Synchronous liveness check so dead non-leader split sources are skipped before spawning. */
-  isTerminalLive?(handle: string): boolean
+  /** Distinguishes confirmed exit from temporary unavailability before choosing a split source. */
+  probeTerminalSource?(handle: string): TerminalSourceState
 }
 
 export type TeamPane = {
