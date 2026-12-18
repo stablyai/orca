@@ -28,6 +28,6 @@ describe('bot automation precheck session', () => {
   })
 
   it('omits env when the bot has no Home yet', () => {
-    expect(botAutomationPrecheckEnv({}, {})).toBeUndefined()
+    expect(botAutomationPrecheckEnv({ chatSessionId: null }, {})).toBeUndefined()
   })
 })
