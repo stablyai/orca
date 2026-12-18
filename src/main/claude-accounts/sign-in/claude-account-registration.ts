@@ -256,22 +256,20 @@ export class ClaudeAccountRegistration {
     }
   }
 
-  /** Cleans up only once the identity check passes, so a refused removal keeps a pending re-auth. */
+  /** Cleans up only once the removal commits, so a refused or failed removal keeps a pending re-auth. */
   async removeWithStagedCleanup(
     accountId: string,
     expectedEmail: string | undefined
   ): Promise<ClaudeRateLimitAccountsState> {
-    let stagedLeft = false
-    const cleanupStaged = (): Promise<void> =>
-      this.cleanupStagedReauth(accountId).then(
-        () => undefined,
+    try {
+      const state = await this.deps.selection.remove(accountId, expectedEmail)
+      const stagedLeft = await this.cleanupStagedReauth(accountId).then(
+        () => false,
         (error: unknown) => {
-          stagedLeft = true
           console.warn('[claude-accounts] Could not delete staged re-auth folder:', error)
+          return true
         }
       )
-    try {
-      const state = await this.deps.selection.remove(accountId, expectedEmail, cleanupStaged)
       // The next re-auth sweeps leftover staging folders, so reporting it is enough.
       return stagedLeft
         ? { ...state, cleanupWarning: state.cleanupWarning ?? CLAUDE_STAGED_FOLDER_LEFT_MESSAGE }

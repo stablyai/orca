@@ -86,20 +86,30 @@ export const CLAUDE_ACCOUNT_FOLDER_IN_USE_MESSAGE =
 export const CLAUDE_WSL_FOLDER_LEFT_MESSAGE =
   'Removed the account, but Orca could not delete its Claude folder in WSL. Delete it there to remove its sign-in.'
 
+// No folder was checked, so a folder found there later may hold another sign-in.
+export const CLAUDE_WSL_FOLDER_UNCHECKED_MESSAGE =
+  "Removed the account. Orca couldn't find its Claude folder in WSL to check who is signed in there, so it deleted nothing in WSL. Don't delete anything there unless you know whose sign-in it is."
+
 export const CLAUDE_SELECTION_NOT_RESTORED_MESSAGE =
   'Orca also could not select it again, so new Claude launches may use System default; check the selected account.'
 
-/** Deletes the account's folder; false when a WSL folder may stay. If deletion throws, the account
- *  stays, so `restore` puts back the selection removal moved before the in-use error is thrown. */
+/** Deletes the account's folder; 'left' when a WSL folder may stay, 'unchecked' when no WSL folder
+ *  was checked (null) so none is deleted. If deletion throws, the account stays, so `restore` puts
+ *  back the selection removal moved before the in-use error is thrown. */
 export async function removeClaudeAccountFolderOrRestore(
   runtimeAuth: Pick<ClaudeAccountRuntime, 'removeAccountFolder'>,
   accountId: string,
   target: ClaudeAccountSelectionTarget,
   restore: false | (() => Promise<void>),
   verifiedWslHome?: string | null
-): Promise<boolean> {
+): Promise<'removed' | 'left' | 'unchecked'> {
+  if (verifiedWslHome === null) {
+    return 'unchecked'
+  }
   try {
-    return await runtimeAuth.removeAccountFolder(accountId, target, verifiedWslHome)
+    return (await runtimeAuth.removeAccountFolder(accountId, target, verifiedWslHome))
+      ? 'removed'
+      : 'left'
   } catch (error) {
     console.warn('[claude-accounts] Could not delete the account folder:', error)
     const restored =

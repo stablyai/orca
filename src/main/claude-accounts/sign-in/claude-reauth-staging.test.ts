@@ -57,6 +57,10 @@ it('isolates refused/failed re-auth and merges mcpOAuth only on same-account re-
     claudeManagedAccounts: [row('a'), row('b')]
   }
   const runLogin = vi.fn<typeof runClaudeCommandProcess>(async () => '')
+  const removeAccountFolder = vi.fn(async (id: string) => {
+    rmSync(join(root, 'claude-profiles', id), { recursive: true, force: true })
+    return true
+  })
   const router = new ClaudeProfileRouter({
     getSettings: () => settings,
     dataRoot: root,
@@ -77,10 +81,7 @@ it('isolates refused/failed re-auth and merges mcpOAuth only on same-account re-
         mkdirSync(home(id), { recursive: true })
         return { configDir: home(id), readPath: home(id) }
       }),
-      removeAccountFolder: vi.fn(async (id: string) => {
-        rmSync(join(root, 'claude-profiles', id), { recursive: true, force: true })
-        return true
-      }),
+      removeAccountFolder,
       getRuntimeConfigDir: () => join(root, '.claude')
     },
     runLogin
@@ -168,6 +169,13 @@ it('isolates refused/failed re-auth and merges mcpOAuth only on same-account re-
   expect(readJson(join(home('b'), '.credentials.json')).claudeAiOauth).toEqual({
     accessToken: 'tok-b3'
   })
+  // A removal whose folder deletion fails keeps the pending re-auth's staged login.
+  const staged = await service.beginSignIn({ accountId: 'b', runtime: 'host' })
+  writeLogin(staged.configDir, oauth('b'), { claudeAiOauth: { accessToken: 'tok-b4' } })
+  removeAccountFolder.mockRejectedValueOnce(new Error('in use'))
+  await expect(service.removeAccount('b', 'b@example.test')).rejects.toThrow()
+  await service.finishSignIn({ accountId: 'b', runtime: 'host' })
+  expect(readJson(join(home('b'), '.credentials.json')).claudeAiOauth.accessToken).toBe('tok-b4')
   // A split re-auth outliving its row's removal must neither delete nor publish under that ID.
   await service.beginSignIn({ accountId: 'b', runtime: 'host' })
   await service.removeAccount('b', 'b@example.test')

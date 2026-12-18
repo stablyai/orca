@@ -26,6 +26,7 @@ import { CLAUDE_ACCOUNT_NEEDS_SIGN_IN_MESSAGE } from '../../../shared/agent-acco
 import {
   accountHoldsNoLogin,
   CLAUDE_WSL_FOLDER_LEFT_MESSAGE,
+  CLAUDE_WSL_FOLDER_UNCHECKED_MESSAGE,
   claudeAccountRemovalPatch,
   claudeSelectionApplier,
   removeClaudeAccountFolderOrRestore,
@@ -137,18 +138,13 @@ export class ClaudeAccountSelection {
     )
   }
 
-  async remove(
-    accountId: string,
-    expectedEmail?: string,
-    afterVerified?: () => Promise<void>
-  ): Promise<ClaudeRateLimitAccountsState> {
+  async remove(accountId: string, expectedEmail?: string): Promise<ClaudeRateLimitAccountsState> {
     const account = this.requireAccount(accountId)
     const verifiedWslHome = await assertClaudeRemovalEmail(
       expectedEmail,
       account,
       this.runtimeAuth.router.accountHome(accountId)
     )
-    await afterVerified?.()
     const settings = this.store.getSettings()
     const target = getClaudeSelectionTargetForAccount(account)
     const wasSelected = getSelectedClaudeAccountIdForTarget(settings, target) === accountId
@@ -162,7 +158,7 @@ export class ClaudeAccountSelection {
       activeClaudeManagedAccountIdsByRuntime: nextSelection
     })
     this.selectionApplied(wasSelected ? 'moved' : 'unchanged')
-    const folderRemoved = await removeClaudeAccountFolderOrRestore(
+    const folder = await removeClaudeAccountFolderOrRestore(
       this.runtimeAuth,
       accountId,
       target,
@@ -180,7 +176,14 @@ export class ClaudeAccountSelection {
     this.refreshUsage(wasSelected ? accountId : undefined, target)
     this.rateLimits.deleteAccountReadings?.('claude', accountId)
     const state = this.list()
-    return folderRemoved ? state : { ...state, cleanupWarning: CLAUDE_WSL_FOLDER_LEFT_MESSAGE }
+    if (folder === 'removed') {
+      return state
+    }
+    return {
+      ...state,
+      cleanupWarning:
+        folder === 'left' ? CLAUDE_WSL_FOLDER_LEFT_MESSAGE : CLAUDE_WSL_FOLDER_UNCHECKED_MESSAGE
+    }
   }
 
   /** Names only; the account's record, sign-in and selection stay untouched. */

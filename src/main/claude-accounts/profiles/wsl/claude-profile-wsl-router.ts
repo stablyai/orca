@@ -193,16 +193,9 @@ export class ClaudeWslProfileRouter {
   }
 
   /** Wait for setup so it cannot recreate the folder; guest rm preserves linked history.
-   *  A defined verifiedHome deletes only that profile home; null deletes nothing. */
-  async removeAccount(
-    distro: string,
-    accountId: string,
-    verifiedHome?: string | null
-  ): Promise<void> {
+   *  A defined verifiedHome deletes only that profile home. */
+  async removeAccount(distro: string, accountId: string, verifiedHome?: string): Promise<void> {
     await this.setups.get(accountId)?.catch(() => {})
-    if (verifiedHome === null) {
-      throw new Error('No Claude folder in WSL was checked for this removal.')
-    }
     const { home } = await this.resolve(distro)
     const profileHome = wslClaudeProfile(home, distro, accountId).profile.home
     if (verifiedHome !== undefined && verifiedHome !== profileHome) {
