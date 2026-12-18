@@ -57,7 +57,9 @@ describe('withOpenedEntry', () => {
   it('keeps an opened running row a progress row while its chat still runs', () => {
     const base = agent(thread({ currentAgentState: 'working', unread: true }))
     const opened = base.kind === 'agent' ? { ...base, running: true as const } : base
-    const [kept] = withOpenedEntry([], opened, [thread({ currentAgentState: 'working', unread: true })])
+    const [kept] = withOpenedEntry([], opened, [
+      thread({ currentAgentState: 'working', unread: true })
+    ])
     expect(kept).toMatchObject({ key: 'agent:a', running: true, read: true })
     const [done] = withOpenedEntry([], opened, [thread({ currentAgentState: null, unread: true })])
     expect(done).not.toHaveProperty('running')
