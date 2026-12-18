@@ -10,7 +10,8 @@ const {
   electronFuseFlipConfig,
   electronFuseProblems,
   packagedElectronFuseProblems,
-  readElectronFuseWires
+  readElectronFuseWires,
+  windowsAsarIntegrityProblems
 } = require('./electron-fuse-policy.cjs')
 // The libraries electron-builder flips fuses and writes the Windows integrity resource with.
 const builderRequire = createRequire(require.resolve('app-builder-lib'))
@@ -20,6 +21,8 @@ const { NtExecutable, NtExecutableResource } = builderRequire('resedit')
 const SENTINEL = 'dL7pKGdnNz796PbbjQWNKmHXBZaB9tsX'
 // Electron 45's shipped wire: version 1, nine fuses.
 const STOCK_WIRE = '101100011'
+// Orca's wire on Windows while its builds carry no asar hash: the integrity fuse stays off.
+const WINDOWS_WIRE = '101001011'
 
 function binaryWith(...wires) {
   return Buffer.concat(
@@ -102,6 +105,14 @@ describe('electronFuseProblems', () => {
       'EnableNodeOptionsEnvironmentVariable is Disabled, expected Enabled'
     ])
   })
+
+  it('expects the integrity fuse off on Windows, whose Orca.exe carries no asar hash for now', () => {
+    expect(electronFuseProblems(binaryWith(WINDOWS_WIRE), 'win32')).toEqual([])
+    // Electron aborts at launch with the fuse on and no hash to check app.asar against.
+    expect(electronFuseProblems(binaryWith('101011011'), 'win32')).toEqual([
+      'EnableEmbeddedAsarIntegrityValidation is Enabled, expected Disabled'
+    ])
+  })
 })
 
 describe('packagedElectronFuseProblems', () => {
@@ -146,16 +157,26 @@ describe('packagedElectronFuseProblems', () => {
 
   function writeOrcaExe(options) {
     const exe = join(directory, 'Orca.exe')
-    writeFileSync(exe, orcaExe({ wire: '101011011', ...options }))
+    writeFileSync(exe, orcaExe({ wire: WINDOWS_WIRE, ...options }))
     return exe
   }
+  // The check Orca.exe gets once WINDOWS_ASAR_INTEGRITY is back on.
+  const exeIntegrityProblems = (options) =>
+    windowsAsarIntegrityProblems(orcaExe({ wire: WINDOWS_WIRE, ...options }))
+
+  it('passes an Orca.exe without an asar hash only with the integrity fuse off', () => {
+    expect(packagedElectronFuseProblems(writeOrcaExe({}))).toEqual([])
+    expect(packagedElectronFuseProblems(writeOrcaExe({ wire: '101011011' }))).toEqual([
+      'EnableEmbeddedAsarIntegrityValidation is Enabled, expected Disabled'
+    ])
+  })
 
   it('needs the resources\\app.asar entry of the integrity resource builder writes into Orca.exe', () => {
     const appAsar = { file: 'resources\\app.asar', alg: 'SHA256', value: 'abc123' }
-    expect(packagedElectronFuseProblems(writeOrcaExe({ integrity: [appAsar] }))).toEqual([])
+    expect(exeIntegrityProblems({ integrity: [appAsar] })).toEqual([])
     // Electron lowercases both sides before it compares.
     const upperCase = { ...appAsar, file: 'Resources\\App.asar', alg: 'sha256' }
-    expect(packagedElectronFuseProblems(writeOrcaExe({ integrity: [upperCase] }))).toEqual([])
+    expect(exeIntegrityProblems({ integrity: [upperCase] })).toEqual([])
   })
 
   it('fails an Orca.exe whose integrity resource has no usable app.asar entry', () => {
@@ -170,7 +191,7 @@ describe('packagedElectronFuseProblems', () => {
       // The right JSON under another resource name is not the one Electron loads.
       { integrity: [appAsar], resourceName: 'OTHER' }
     ]) {
-      expect(packagedElectronFuseProblems(writeOrcaExe(options))).toEqual(missing)
+      expect(exeIntegrityProblems(options)).toEqual(missing)
     }
   })
 
@@ -191,12 +212,11 @@ describe('packagedElectronFuseProblems', () => {
     signed.writeUInt32LE(certificate.length, securityDirectory + 4)
     writeFileSync(exe, signed)
     expect(packagedElectronFuseProblems(exe)).toEqual([])
+    expect(windowsAsarIntegrityProblems(signed)).toEqual([])
   })
 
   it('fails an Orca.exe that is not a PE executable', () => {
-    const exe = join(directory, 'Orca.exe')
-    writeFileSync(exe, binaryWith('101011011'))
-    expect(packagedElectronFuseProblems(exe)).toEqual([
+    expect(windowsAsarIntegrityProblems(binaryWith(WINDOWS_WIRE))).toEqual([
       expect.stringMatching(/^the executable's resources could not be read: /)
     ])
   })
@@ -235,8 +255,8 @@ describe('applyElectronFuses', () => {
     const appOutDir = join(directory, 'win-unpacked')
     const exe = join(appOutDir, 'Orca.exe')
     mkdirSync(appOutDir)
-    const integrity = [{ file: 'resources\\app.asar', alg: 'SHA256', value: 'abc123' }]
-    const stockExe = orcaExe({ wire: STOCK_WIRE, integrity })
+    // Builder writes no asar hash into Orca.exe while WINDOWS_ASAR_INTEGRITY is off.
+    const stockExe = orcaExe({ wire: STOCK_WIRE })
     const x64 = 1
     // Builder keys the cache on app.asar, icon and signing config, none of which the fuses change.
     const cacheKey = 'same app, icon and signing config'

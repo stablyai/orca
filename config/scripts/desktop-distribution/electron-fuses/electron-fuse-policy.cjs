@@ -22,6 +22,11 @@ const FUSE_NAMES = [
   'LoadBrowserProcessSpecificV8Snapshot',
   'GrantFileProtocolExtraPrivileges'
 ]
+// Temporary while on SignPath quota: Windows builds leave builder's asar hash out of Orca.exe so it
+// stays byte-identical across patch releases and hits the signed PE cache. Turn it back on, with its
+// fuse and check, once Windows signing moves to Azure Artifact Signing.
+const WINDOWS_ASAR_INTEGRITY = false
+const ASAR_INTEGRITY_FUSE = 4
 const ORCA_ELECTRON_FUSES = [
   // The `orca` CLI and plugin workers run Orca's binary with ELECTRON_RUN_AS_NODE.
   { index: 0, enabled: true },
@@ -30,16 +35,27 @@ const ORCA_ELECTRON_FUSES = [
   { index: 2, enabled: true },
   // Another program could otherwise attach a debugger to Orca, at launch or through SIGUSR1.
   { index: 3, enabled: false },
-  // macOS and Windows check app.asar against the hash builder writes; Linux ignores this fuse.
-  { index: 4, enabled: true },
+  // macOS checks app.asar against the hash builder writes, Windows per WINDOWS_ASAR_INTEGRITY;
+  // Linux ignores this fuse.
+  { index: ASAR_INTEGRITY_FUSE, enabled: true },
   { index: 5, enabled: true }
 ]
 
+/** The fuses Orca ships on `platform` ('darwin', 'win32' or 'linux'). */
+function orcaElectronFuses(platform) {
+  // Electron aborts at launch when this fuse is on and the exe carries no asar hash.
+  return ORCA_ELECTRON_FUSES.map((fuse) =>
+    fuse.index === ASAR_INTEGRITY_FUSE && platform === 'win32'
+      ? { ...fuse, enabled: WINDOWS_ASAR_INTEGRITY }
+      : fuse
+  )
+}
+
 /** The config electron-builder's `addElectronFuses` takes; unlisted fuses keep Electron's default. */
-function electronFuseFlipConfig() {
+function electronFuseFlipConfig(platform) {
   return {
     version: String(FUSE_WIRE_VERSION),
-    ...Object.fromEntries(ORCA_ELECTRON_FUSES.map(({ index, enabled }) => [index, enabled]))
+    ...Object.fromEntries(orcaElectronFuses(platform).map(({ index, enabled }) => [index, enabled]))
   }
 }
 
@@ -67,7 +83,7 @@ function fuseStateName(state) {
   return FUSE_STATE_NAMES.get(state) ?? `unknown (${state})`
 }
 
-function electronFuseProblems(binary) {
+function electronFuseProblems(binary, platform) {
   const wires = readElectronFuseWires(binary)
   if (wires.length === 0) {
     return ['no Electron fuse wire found']
@@ -77,7 +93,7 @@ function electronFuseProblems(binary) {
     if (version !== FUSE_WIRE_VERSION) {
       return [`${where}fuse wire version is ${version}, expected ${FUSE_WIRE_VERSION}`]
     }
-    return ORCA_ELECTRON_FUSES.flatMap(({ index, enabled }) => {
+    return orcaElectronFuses(platform).flatMap(({ index, enabled }) => {
       const expected = enabled ? 'Enabled' : 'Disabled'
       const actual = index < states.length ? fuseStateName(states[index]) : 'missing'
       return actual === expected
@@ -85,6 +101,13 @@ function electronFuseProblems(binary) {
         : [`${where}${fuseName(index)} is ${actual}, expected ${expected}`]
     })
   })
+}
+
+function packagedPlatform(packagedPath) {
+  if (packagedPath.endsWith('.app')) {
+    return 'darwin'
+  }
+  return packagedPath.toLowerCase().endsWith('.exe') ? 'win32' : 'linux'
 }
 
 /** The file holding the fuse wire for a packaged `.app`, `.exe` or Linux executable. */
@@ -177,11 +200,12 @@ function packagedElectronFuseProblems(packagedPath) {
     return [`missing ${fuseFile}`]
   }
   const fuseBinary = readFileSync(fuseFile)
-  const problems = electronFuseProblems(fuseBinary)
+  const platform = packagedPlatform(packagedPath)
+  const problems = electronFuseProblems(fuseBinary, platform)
   // With the integrity fuse on, Electron aborts at launch when builder's asar hash is missing.
-  if (packagedPath.endsWith('.app')) {
+  if (platform === 'darwin') {
     problems.push(...macAsarIntegrityProblems(packagedPath))
-  } else if (packagedPath.toLowerCase().endsWith('.exe')) {
+  } else if (platform === 'win32' && WINDOWS_ASAR_INTEGRITY) {
     problems.push(...windowsAsarIntegrityProblems(fuseBinary))
   }
   return problems
@@ -212,7 +236,10 @@ function packagedElectronPath(context) {
 /** afterPack: flips the fuses before signing, then fails the build unless the binary carries them. */
 async function applyElectronFuses(context) {
   const packagedPath = packagedElectronPath(context)
-  await context.packager.addElectronFuses(context, electronFuseFlipConfig())
+  await context.packager.addElectronFuses(
+    context,
+    electronFuseFlipConfig(context.electronPlatformName)
+  )
   if (context.electronPlatformName === 'darwin') {
     // The flip breaks the framework's ad hoc signature and arm64 kills it, but identity-less
     // builds skip signing. Release signing replaces this signature.
@@ -242,10 +269,12 @@ async function applyElectronFuses(context) {
 }
 
 module.exports = {
+  WINDOWS_ASAR_INTEGRITY,
   applyElectronFuses,
   describeElectronFuses,
   electronFuseFlipConfig,
   electronFuseProblems,
   packagedElectronFuseProblems,
-  readElectronFuseWires
+  readElectronFuseWires,
+  windowsAsarIntegrityProblems
 }

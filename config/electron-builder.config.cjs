@@ -17,6 +17,7 @@ const {
   giveMacExecutableUniqueUuid
 } = require('./scripts/desktop-distribution/macos/macos-executable-uuid.cjs')
 const {
+  WINDOWS_ASAR_INTEGRITY,
   applyElectronFuses
 } = require('./scripts/desktop-distribution/electron-fuses/electron-fuse-policy.cjs')
 const electronBuilderNativeRebuild = require('./scripts/desktop-distribution/runtime-verification/electron-builder-native-rebuild.cjs')
@@ -352,11 +353,9 @@ module.exports = {
   protocols: [{ name: 'Orca', schemes: ['orca'] }],
   releaseInfo: createUpdateManifestReleaseInfo(),
   toolsets: { appimage: '1.0.3' },
-  // Temporary while on SignPath quota: omit the INTEGRITY/ELECTRONASAR resource from Orca.exe
-  // so Orca.exe stays byte-identical across patch releases and hits the signed PE cache.
-  // Re-enable once Windows signing moves to Azure Artifact Signing.
+  // WINDOWS_ASAR_INTEGRITY says why Orca.exe omits the INTEGRITY/ELECTRONASAR resource for now.
   // electron-builder only accepts disableAsarIntegrity at top level, so scope it to Windows builds.
-  ...(isWindowsBuild ? { disableAsarIntegrity: true } : {}),
+  ...(isWindowsBuild && !WINDOWS_ASAR_INTEGRITY ? { disableAsarIntegrity: true } : {}),
   ...(Object.keys(extraMetadata).length > 0 ? { extraMetadata } : {}),
   directories: {
     buildResources: 'resources/build'
