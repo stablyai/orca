@@ -1,23 +1,42 @@
 import { useAppStore } from '@/store/index'
 import { runtimeEnvironmentIdUnlessTwin } from '@/lib/workspace/ownership/resolve-owner'
-import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../../../shared/workspace-layout/layout-owner-switch'
+import { isRemoteClientLayoutWorkspace } from '@/runtime/workspace-layout/server/server-layout-apply-routes'
 import type { ConnectPanePtySession } from '../connect-pane-pty-session'
 import { paneStartOwner } from '@/store/terminals/tabs/creation/pane-start-owner'
 import { tabStartRunsInMain } from '@/store/terminals/tabs/creation/window-tab-start-in-main'
 
-/** Whether main starts this pane's terminal: a layout-owner build, and main owns the workspace. */
+/** True when this pane belongs to a paired server advertising layout.remoteClient.v1 (server main owns starts/sleep). */
+export function isPureClientPairedPane(session: {
+  deps: ConnectPanePtySession['deps']
+  cacheKey?: string
+  runtimeEnvironmentId?: string | null
+}): boolean {
+  if (session.cacheKey !== undefined && paneStartOwner(session.cacheKey) === 'window') {
+    return false
+  }
+  const envId =
+    session.runtimeEnvironmentId ??
+    runtimeEnvironmentIdUnlessTwin(useAppStore.getState(), session.deps.worktreeId)
+  return Boolean(envId && isRemoteClientLayoutWorkspace(envId, session.deps.worktreeId))
+}
+
+/** Whether main (local or layout.remoteClient.v1 server) starts this pane's terminal. */
 export function mainStartsPane(session: {
   deps: ConnectPanePtySession['deps']
   cacheKey?: string
   runtimeEnvironmentId?: string | null
 }): boolean {
-  return (
-    ORCA_LAYOUT_OWNER_IS_MAIN &&
-    !session.runtimeEnvironmentId &&
-    // Main handed a twin's start back: the window starts it as today from then on.
-    (session.cacheKey === undefined || paneStartOwner(session.cacheKey) !== 'window') &&
-    !runtimeEnvironmentIdUnlessTwin(useAppStore.getState(), session.deps.worktreeId)
-  )
+  // Main handed a twin's start back: the window starts it as today from then on.
+  if (session.cacheKey !== undefined && paneStartOwner(session.cacheKey) === 'window') {
+    return false
+  }
+  const envId =
+    session.runtimeEnvironmentId ??
+    runtimeEnvironmentIdUnlessTwin(useAppStore.getState(), session.deps.worktreeId)
+  if (envId) {
+    return isRemoteClientLayoutWorkspace(envId, session.deps.worktreeId)
+  }
+  return true
 }
 
 /**
@@ -30,10 +49,13 @@ export function mainStartsLocalPane(
   session: ConnectPanePtySession,
   startup: ConnectPanePtySession['paneStartup'] = session.paneStartup
 ): boolean {
-  if (!ORCA_LAYOUT_OWNER_IS_MAIN) {
-    return false
-  }
-  if (!mainStartsPane(session) || session.unservedSshTargetId || session.legacyRelayBridgePtyId) {
+  if (
+    session.runtimeEnvironmentId ||
+    !mainStartsPane(session) ||
+    session.unservedSshTargetId ||
+    session.legacyRelayBridgePtyId ||
+    runtimeEnvironmentIdUnlessTwin(useAppStore.getState(), session.deps.worktreeId)
+  ) {
     return false
   }
   if (paneStartOwner(session.cacheKey) === 'main') {
@@ -59,18 +81,12 @@ export function mainStartsLocalPane(
 
 /** A window tab main was asked to start: its view only attaches, whatever its captured startup. */
 export function mainRunsPaneStart(paneKey: string): boolean {
-  if (!ORCA_LAYOUT_OWNER_IS_MAIN) {
-    return false
-  }
   const owner = paneStartOwner(paneKey)
   return owner === 'asking' || owner === 'main'
 }
 
 /** A hidden pane's start through main waits for its first view, as a hidden agent resume does (#29459). */
 export function startMainPaneOnFirstView(session: ConnectPanePtySession, start: () => void): void {
-  if (!ORCA_LAYOUT_OWNER_IS_MAIN) {
-    return
-  }
   session.mainPaneStartOnReveal = () => {
     session.mainPaneStartOnReveal = null
     start()

@@ -2,12 +2,13 @@ import type { GitGraphHistoryView } from './git-graph-history-view'
 import { GitGraphCommitActionsController } from './git-graph-commit-actions-controller'
 import { gitGraphOwnerKey, switchGitGraphWorkspace } from './git-graph-workspace-navigation'
 import { createStore } from 'zustand/vanilla'
-import { shallow } from 'zustand/shallow'
+import { shallow } from '@/store/shallow'
 import { useAppStore } from '@/store'
 import { gitGraphScope, gitGraphScopeInputs } from '@/lib/source-control/graph/git-graph-tab'
 import { GIT_GRAPH_REFRESH_EVENT } from '@/lib/source-control/graph/git-graph-refresh-event'
 import { getRuntimeGitHistory } from '@/runtime/source-control/git/runtime-git-status-client'
 import { translate } from '@/i18n/i18n'
+import { readGitCommandFailureMessage } from '@/components/right-sidebar/source-control/commit/git-command-failure-message'
 import type {
   GitHistoryRefs,
   GitHistoryResult
@@ -261,9 +262,8 @@ export class GitGraphHistoryController {
         } while (current())
       } catch (cause) {
         error =
-          cause instanceof Error
-            ? cause.message
-            : translate('gitGraph.loadFailed', 'Failed to load Git history')
+          readGitCommandFailureMessage(cause) ??
+          translate('gitGraph.loadFailed', 'Failed to load Git history')
       }
       if (!current()) {
         return undefined

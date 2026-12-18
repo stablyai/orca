@@ -2,6 +2,7 @@
 import { act, renderHook } from '@testing-library/react'
 import { afterEach, expect, it, vi } from 'vitest'
 import { basename } from '@/lib/path'
+import { useAppStore } from '@/store'
 import {
   initialContentForNewFile,
   NEW_IPYNB_CONTENT
@@ -24,6 +25,7 @@ vi.mock('./fileExplorerUndoRedo', async (importOriginal) => {
 
 afterEach(() => {
   clearFileExplorerUndoHistory()
+  useAppStore.setState(useAppStore.getInitialState(), true)
   vi.mocked(commitFileExplorerOp).mockClear()
   vi.unstubAllGlobals()
 })
@@ -112,6 +114,36 @@ it('undoes a New File or New Folder only while it is still empty', async () => {
   await create('file', 'empty.png')
   await undoFileExplorer()
   expect(files.has('/repo/empty.png')).toBe(false)
+})
+
+it('keeps a New File whose open tab holds an unsaved draft', async () => {
+  const { files, create } = renderInlineInput()
+
+  await create('file', 'clean.md')
+  await undoFileExplorer()
+  expect(files.has('/repo/clean.md')).toBe(false)
+
+  await create('file', 'draft.md')
+  // Main owns tab layout, so seed the open, unsaved tab its editor would hold.
+  useAppStore.setState((state) => ({
+    openFiles: [
+      ...state.openFiles.filter((f) => f.filePath !== '/repo/draft.md'),
+      {
+        id: `${FLOATING_TERMINAL_WORKTREE_ID}::/repo/draft.md`,
+        filePath: '/repo/draft.md',
+        relativePath: 'draft.md',
+        worktreeId: FLOATING_TERMINAL_WORKTREE_ID,
+        language: 'markdown',
+        isDirty: true,
+        mode: 'edit'
+      }
+    ]
+  }))
+
+  await expect(undoFileExplorer()).rejects.toThrow(
+    "'draft.md' has content added after it was created, so Undo kept it."
+  )
+  expect(files.get('/repo/draft.md')).toBe('')
 })
 
 it('undoes a New File already deleted outside the explorer and keeps Redo', async () => {

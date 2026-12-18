@@ -1,7 +1,7 @@
+import type { JournalReopenFloor } from './queued-message-pause-marks'
 import type { JournalSubmissionConsume } from '../journal-store-contracts'
 import { QueuedMessageNotConsumableError } from './queued-message-consume-error'
 import { orchestrationMailNotice } from '../../../../shared/agent-session/journal/agent-session-message-source'
-import type { AgentJournalCursor } from '../../../../shared/agent-session/journal/agent-session-journal-identity'
 import { journalInputOrder } from '../input-order/journal-input-order'
 import type { JournalReducerState } from '../projection/journal-reducer'
 import { journalManualStop } from './queued-message-pause-marks'
@@ -13,7 +13,7 @@ const walks = new WeakMap<object, Map<string, QueueWalk>>()
 /** Automatic claim skips held rows; only an edit lease is a barrier. Mail keeps its owner's order. */
 export function nextEligibleQueuedCard(input: {
   state: JournalReducerState
-  floor: AgentJournalCursor | null
+  floor: JournalReopenFloor | null
   get: (messageId: string) => QueuedMessageRow | null
   editHeld: (messageId: string) => boolean
   revisions: readonly unknown[]
@@ -35,10 +35,13 @@ export function nextEligibleQueuedCard(input: {
     journalManualStop(marks)?.sequence,
     marks.resumedSequence,
     marks.reopenedSequence,
+    marks.heldSequence,
+    marks.restartReleasedSequence,
     marks.cleared?.sequence,
     marks.cleared?.lifted,
     input.floor?.epoch,
-    input.floor?.sequence
+    input.floor?.sequence,
+    input.floor?.held
   ].join(':')
   let modes = walks.get(order.cards)
   if (!modes) {

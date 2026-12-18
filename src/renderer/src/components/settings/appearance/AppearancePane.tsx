@@ -9,6 +9,7 @@ import { SearchableSetting } from '../section-layout/SearchableSetting'
 import { SettingsGroup } from '../section-layout/SettingsGroup'
 import { matchesSettingsSearch } from '../search/settings-search'
 import { useAppStore } from '../../../store/index'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import {
   isWorktreeCardStyleInSettings,
   selectDrawsNewWorktreeCards
@@ -27,13 +28,21 @@ import {
   getTypographyEntries,
   getZoomEntries
 } from './appearance-search'
-import { getMenuBarIconEntries, getSystemTrayEntries } from './appearance-system-presence-search'
+import {
+  getMenuBarIconEntries,
+  getSystemTrayEntries,
+  getTrayAgentPanelEntries
+} from './appearance-system-presence-search'
 import {
   getSidebarEntries,
   getLeftSidebarAppearanceEntry,
   getWorkspaceCardLayoutEntry
 } from './appearance-sidebar-search'
 import { getReduceVisualEffectsEntries } from './appearance-reduce-visual-effects-search'
+import {
+  getPluginIconThemeSearchEntry,
+  getThemeSlotSearchEntries
+} from './appearance-theme-slot-search'
 import { getTerminalAppearanceSearchEntries } from '../terminal/terminal-search'
 import { TerminalAppearanceSection } from '../terminal/appearance/TerminalAppearanceSection'
 import type { UseTerminalConfigImportReturn } from '../terminal/configuration/useTerminalConfigImport'
@@ -48,6 +57,8 @@ import {
   LOCAL_SETTINGS_HOST_SCOPE,
   type SettingsHostScope
 } from '../host-scope/settings-host-scope'
+import { appStoreActions } from '@/store/actions'
+import { usePluginIconThemeStore } from '@/store/plugins/appearance/plugin-icon-themes'
 
 type AppearancePaneProps = {
   settings: GlobalSettings
@@ -75,15 +86,14 @@ export function AppearancePane({
   hostScope = LOCAL_SETTINGS_HOST_SCOPE
 }: AppearancePaneProps): React.JSX.Element {
   const t = useTranslate()
-  const searchQuery = useAppStore((state) => state.settingsSearchQuery)
-  const appearanceAccordionDeepLink = useAppStore((state) => state.appearanceAccordionDeepLink)
-  const clearAppearanceAccordionDeepLink = useAppStore(
-    (state) => state.clearAppearanceAccordionDeepLink
-  )
+  const searchQuery = useAppStoreKey('settingsSearchQuery')
+  const appearanceAccordionDeepLink = useAppStoreKey('appearanceAccordionDeepLink')
+  const clearAppearanceAccordionDeepLink = appStoreActions.clearAppearanceAccordionDeepLink
   const isWebClient = isWebClientLocation()
-  // Windows web clients have no local system tray; require desktop Electron.
-  const isDesktopWindows = getRendererAppPlatform() === 'win32' && !isWebClient
+  // Web clients have no local system tray; require desktop Electron.
+  const supportsSystemTray = ['win32', 'linux'].includes(getRendererAppPlatform()) && !isWebClient
   const isDesktopMac = getRendererAppPlatform() === 'darwin' && !isWebClient
+  const isDesktopWindows = getRendererAppPlatform() === 'win32' && !isWebClient
   const tilingWindowModeEntry =
     getRendererAppPlatform() === 'linux' && !isWebClient ? getTilingWindowModeEntry(t) : undefined
   // The new card style ignores the layout, and switching it would reset the user's card picks.
@@ -92,6 +102,7 @@ export function AppearancePane({
   const worktreeCardStyleEntry = isWorktreeCardStyleInSettings(settings)
     ? getWorktreeCardStyleEntry()
     : undefined
+  const hasPluginIconThemes = usePluginIconThemeStore((state) => state.entries.length > 0)
 
   useLayoutEffect(() => {
     if (!appearanceAccordionDeepLink) {
@@ -121,13 +132,16 @@ export function AppearancePane({
   const interfaceSearchEntries = [
     { title: interfaceTitle },
     ...getThemeEntries(),
+    ...Object.values(getThemeSlotSearchEntries()),
+    ...(hasPluginIconThemes ? [getPluginIconThemeSearchEntry()] : []),
     ...getCodeEditorThemeEntries(),
     ...getZoomEntries(),
     ...getTypographyEntries(),
     ...(SHOW_UI_LANGUAGE_SETTING ? getLanguageEntries() : []),
     ...getTitlebarEntries(),
     ...getReduceVisualEffectsEntries(),
-    ...getSystemTrayEntries({ showSystemTray: isDesktopWindows }),
+    ...getSystemTrayEntries({ showSystemTray: supportsSystemTray }),
+    ...getTrayAgentPanelEntries({ showTrayAgentPanel: isDesktopWindows }),
     ...getMenuBarIconEntries({ showMenuBarIcon: isDesktopMac })
   ]
   const terminalSearchEntries = [
@@ -172,6 +186,7 @@ export function AppearancePane({
             fontSuggestions={fontSuggestions}
             onRequestFontSuggestions={onRequestFontSuggestions}
             isDesktopMac={isDesktopMac}
+            supportsSystemTray={supportsSystemTray}
             isDesktopWindows={isDesktopWindows}
             forceVisiblePrimary={interfaceLabelMatches}
           />
@@ -214,7 +229,7 @@ export function AppearancePane({
             title={t('auto.components.settings.AppearancePane.907888cd09', 'App icon')}
             description={t(
               'auto.components.settings.AppearancePane.0cd9b8228f',
-              'Choose the app icon shown in the Dock and window switcher.'
+              'Appears in the Dock and window switcher.'
             )}
             keywords={getAppIconEntries().flatMap((entry) => [
               entry.title,

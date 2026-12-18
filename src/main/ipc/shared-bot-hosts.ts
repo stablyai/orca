@@ -6,6 +6,7 @@ import { z } from 'zod'
 import { BotShareIdSchema } from '../../shared/bots/bot-team-shares'
 import type { SharedBotHostsState } from '../../shared/bots/shared-bot-hosts'
 import type { ConnectorCloud } from '../connector-cloud/connector-cloud'
+import type { InviteWake, InviteWakeEvent } from '../connector-cloud/connector-invite-wake'
 import type { SharedBotHosts } from '../bots/shared-with-me/shared-bot-hosts'
 import { SwitchedSharedBotHosts } from '../bots/shared-with-me/switched-shared-bot-hosts'
 import { sharedBotsCloud } from '../bots/shared-with-me/shared-bots-cloud'
@@ -32,9 +33,36 @@ const SendAgainArgs = lazyZodSchema(() =>
   })
 )
 
+/** The running connector's invite wake; one installed after these handlers is taken up on next use. */
+function runningConnectorInvites(
+  cloud: () => ConnectorCloud | null
+): Pick<InviteWake, 'up' | 'listen'> {
+  const listeners = new Set<(event: InviteWakeEvent) => void>()
+  let heard: InviteWake | null = null
+  const current = (): InviteWake | null => {
+    const invites = cloud()?.invites ?? null
+    if (invites && invites !== heard) {
+      heard = invites
+      invites.listen((event) => listeners.forEach((listener) => listener(event)))
+    }
+    return invites
+  }
+  return {
+    get up() {
+      return current()?.up ?? false
+    },
+    listen: (listener) => {
+      listeners.add(listener)
+      current()
+      return () => listeners.delete(listener)
+    }
+  }
+}
+
 export function registerSharedBotHostsHandlers(args: {
   userDataPath: string
   cloud: () => ConnectorCloud | null
+  isFenced: () => boolean
   homes: Pick<SharedBotHomeCleanupDeps, 'folderWorkspaceIds' | 'deleteFolderWorkspace'>
   /** The list this computer's phones read (sharedBots.phone.list) changed. */
   phoneSharesChanged: () => void
@@ -56,7 +84,7 @@ export function registerSharedBotHostsHandlers(args: {
         return cloud ? reportingSharedBotsCloud(sharedBotsCloud(cloud), failures) : null
       },
       failures,
-      invites: args.cloud()?.invites ?? null,
+      invites: runningConnectorInvites(args.cloud),
       account: () => args.cloud()?.signedInAccount() ?? null,
       connectorOrigin: () => args.cloud()?.origin() ?? null,
       publish: send
@@ -120,10 +148,13 @@ export function registerSharedBotHostsHandlers(args: {
         )
         .catch((error: unknown) => console.warn('[shared-agents] old home cleanup failed', error))
     )
-  if (teamSharingOn()) {
+  if (!args.isFenced() && teamSharingOn()) {
     start()
   }
   onTeamSharingSwitched((on) => {
+    if (args.isFenced()) {
+      return
+    }
     if (on) {
       start()
     } else {

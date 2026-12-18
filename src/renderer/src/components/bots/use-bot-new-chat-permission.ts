@@ -1,16 +1,25 @@
-import { useShallow } from 'zustand/react/shallow'
+import { useShallow } from '@/store/shallow'
 import { isWebClientLocation } from '@/app-shell/platform/web-client-location'
 import { useBotHostOffline } from '@/lib/bot-host-views'
-import { useAppStore } from '@/store'
+import { useAppStoreFields, useAppStoreKey } from '@/store/use-app-store-keys'
 import { useHostAgentPermissionSettings } from '@/runtime/agent-launch-settings/use-host-agent-permission-settings'
 import {
   resolveNewChatPermissionForSettings,
   type AgentChatPermissionChoice,
-  type AgentChatPermissionMode
+  type AgentChatPermissionMode,
+  type NewChatPermissionSettings
 } from '../../../../shared/agent-launch/permissions/agent-chat-permission-mode'
 import { chatAsksNoApprovals } from '../../../../shared/agent-launch/permissions/agent-chat-permission-support'
 import type { Bot } from '../../../../shared/bot-types'
-import { parseExecutionHostId } from '../../../../shared/execution-host/execution-host'
+import {
+  parseExecutionHostId,
+  type ExecutionHostId
+} from '../../../../shared/execution-host/execution-host'
+
+export type BotHostPermissionState =
+  | { status: 'ready'; settings: NewChatPermissionSettings | null }
+  | { status: 'offline' }
+  | { status: 'unknown' }
 
 export type BotDefaultPermission =
   | {
@@ -20,31 +29,30 @@ export type BotDefaultPermission =
     }
   | { status: 'unknown' }
 
-/** The new-chat permission the bot's own host starts its conversations in, plus any fallback when
- *  the agent lacks the configured mode. Never falls back to this computer's settings for a paired host. */
-export function useBotDefaultPermission(
-  bot: Pick<Bot, 'agent' | 'hostId' | 'permissionMode'>,
-  options?: { readWhenPinned?: boolean }
-): BotDefaultPermission {
-  const host = parseExecutionHostId(bot.hostId)
+/** A host's own Agent Permissions via the shared per-host read. Never falls back to this computer's
+ *  settings for a paired host. */
+export function useBotHostPermissionSettings(
+  hostId: ExecutionHostId,
+  enabled = true
+): BotHostPermissionState {
+  const host = parseExecutionHostId(hostId)
   // This computer's setting only for its own bots; a paired web window's local host is its server.
   const ownComputer = host?.kind === 'local' && !isWebClientLocation()
-  const shouldRead =
-    (options?.readWhenPinned || !bot.permissionMode) && !chatAsksNoApprovals(bot.agent)
-  const offline = useBotHostOffline(bot.hostId)
-  const environmentId = useAppStore((state) =>
-    !shouldRead || ownComputer || offline
+  const offline = useBotHostOffline(hostId)
+  const environmentId = useAppStoreKey('runtimeEnvironments', (runtimeEnvironments) =>
+    !enabled || ownComputer || offline
       ? null
       : host?.kind === 'runtime'
         ? host.environmentId
         : host?.kind === 'local'
-          ? (state.runtimeEnvironments[0]?.id ?? null)
+          ? (runtimeEnvironments[0]?.id ?? null)
           : null
   )
   const hostSettings = useHostAgentPermissionSettings(environmentId)
-  const localSettings = useAppStore(
+  const localSettings = useAppStoreFields(
+    ['settings'],
     useShallow((state) =>
-      ownComputer
+      enabled && ownComputer
         ? {
             agentPermissionDefault: state.settings?.agentPermissionDefault,
             agentPermissionOverrides: state.settings?.agentPermissionOverrides,
@@ -53,14 +61,34 @@ export function useBotDefaultPermission(
         : null
     )
   )
-  if (ownComputer) {
-    const resolved = resolveNewChatPermissionForSettings(bot.agent, localSettings)
-    return resolved ? { status: 'ready', ...resolved } : { status: 'unknown' }
-  }
-  if (offline || !hostSettings) {
+  if (!enabled) {
     return { status: 'unknown' }
   }
-  const resolved = resolveNewChatPermissionForSettings(bot.agent, hostSettings)
+  if (ownComputer) {
+    return { status: 'ready', settings: localSettings }
+  }
+  if (offline) {
+    return { status: 'offline' }
+  }
+  if (!hostSettings) {
+    return { status: 'unknown' }
+  }
+  return { status: 'ready', settings: hostSettings }
+}
+
+/** The new-chat permission the bot's own host starts its conversations in, plus any fallback when
+ *  the agent lacks the configured mode. Never falls back to this computer's settings for a paired host. */
+export function useBotDefaultPermission(
+  bot: Pick<Bot, 'agent' | 'hostId' | 'permissionMode'>,
+  options?: { readWhenPinned?: boolean }
+): BotDefaultPermission {
+  const shouldRead =
+    (options?.readWhenPinned || !bot.permissionMode) && !chatAsksNoApprovals(bot.agent)
+  const hostPermission = useBotHostPermissionSettings(bot.hostId, shouldRead)
+  if (hostPermission.status !== 'ready') {
+    return { status: 'unknown' }
+  }
+  const resolved = resolveNewChatPermissionForSettings(bot.agent, hostPermission.settings)
   return resolved ? { status: 'ready', ...resolved } : { status: 'unknown' }
 }
 

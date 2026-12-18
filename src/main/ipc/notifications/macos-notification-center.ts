@@ -21,7 +21,7 @@ export function macosNotificationIdentity(
   return { groupId: paneGroupId(request.paneKey) }
 }
 
-// Remove without a live object; close cannot work after retention expiry or restart.
+// Remove without a live object; close cannot work after eviction or restart.
 export function removeReadMacosNotifications(
   paneKey: string,
   retired: readonly AnnouncedNotification[],

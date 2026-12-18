@@ -1,8 +1,8 @@
 import { useTranslate } from '@/i18n/use-translate'
 import { useGitHubTaskItems } from '@/lib/work-items/github/useGitHubTaskItems'
 import { useEffect, useEffectEvent, useMemo, useState } from 'react'
-import { useAppStore } from '@/store/index'
-import { useShallow } from 'zustand/react/shallow'
+import { useAppStoreFields } from '@/store/use-app-store-keys'
+import { useShallow } from '@/store/shallow'
 import { forEachWithConcurrency } from '../../../../../shared/concurrency/map-with-concurrency'
 import { createCmdJTaskSearchRequests } from '../../cmd-j/task-search-requests'
 import {
@@ -22,8 +22,8 @@ import { translateHostDisplayLabel } from '../../../runtime/hosts/display/execut
 const TASK_SEARCH_DEBOUNCE_MS = 600
 
 type Input = Pick<WorktreeJumpPaletteStoreState, 'visible' | 'repos' | 'settings'> &
-  Pick<WorktreeJumpPaletteLocalState, 'query' | 'filter'> &
-  Pick<WorktreeJumpPaletteFilter, 'hostOptions' | 'filterModel' | 'defaultHostId'>
+  Pick<WorktreeJumpPaletteLocalState, 'query'> &
+  Pick<WorktreeJumpPaletteFilter, 'filter' | 'hostOptions' | 'filterModel' | 'defaultHostId'>
 type SearchSnapshot = {
   key: string
   session: object
@@ -48,7 +48,8 @@ export function useWorktreeJumpPaletteTaskSearch({
   defaultHostId
 }: Input) {
   const t = useTranslate()
-  const connectionScope = useAppStore(
+  const connectionScope = useAppStoreFields(
+    ['jiraConnectionRevisions', 'linearStatus', 'linearStatusContextKey'],
     useShallow((state) => ({
       jira: state.jiraConnectionRevisions,
       linear: state.linearStatus,

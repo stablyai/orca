@@ -134,6 +134,8 @@ export class TrayAgentPanelRemoteRows {
   // The newest worktree.ps request per server; older or pre-removal replies are dropped.
   private readonly latestRequest = new Map<string, number>()
   private requestCount = 0
+  // Listings can overlap; only the newest may say which servers are live.
+  private syncCount = 0
   // Servers the newest listing called available; a follow or fetch for any other server stops.
   private live = new Set<string>()
   private stopListening: (() => void) | null = null
@@ -180,7 +182,11 @@ export class TrayAgentPanelRemoteRows {
     if (!hosts || !this.onChange) {
       return
     }
+    const sync = ++this.syncCount
     const servers = describeRelayHostListing(await hosts.list())
+    if (sync !== this.syncCount) {
+      return
+    }
     const reachable = servers.filter((server) => server.health === 'available')
     const live = new Set(reachable.map((server) => server.environmentId))
     this.live = live

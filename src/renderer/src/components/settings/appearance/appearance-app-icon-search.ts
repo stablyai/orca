@@ -8,7 +8,7 @@ export const getAppIconEntries = createLocalizedCatalog((): SettingsSearchEntry[
     title: translate('auto.components.settings.appearance.search.19aa904233', 'App icon'),
     description: translate(
       'auto.components.settings.appearance.search.e80c2af428',
-      'Choose the app icon shown in the Dock and window switcher.'
+      'Appears in the Dock and window switcher.'
     ),
     keywords: [
       ...translateSearchKeyword(

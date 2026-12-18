@@ -180,9 +180,12 @@ export type ProjectsApi = {
     worktreeId: string
     memberRootPath: string
     message: string
+    selectedPaths?: string[]
+    expectedStatus?: string
     stageAllIfIndexEmpty?: boolean
   }) => Promise<{ commitHash: string; committedStagedOnly: boolean }>
   pushCompanionMember: (args: {
+    expectedStatus?: string
     worktreeId: string
     memberRootPath: string
   }) => Promise<{ branch: string; remote: string; compareUrl: string | null }>
@@ -214,9 +217,13 @@ export type ProjectGroupsApi = {
     mutations: readonly ProjectGroupMutation[]
   }) => Promise<ProjectGroup[] | null>
   delete: (args: { groupId: string }) => Promise<boolean>
-  upgradeToMultiRepoProject: (args: {
-    groupId: string
-  }) => Promise<{ upgraded: boolean; projectId?: string; repoId?: string }>
+  upgradeToMultiRepoProject: (args: { groupId: string }) => Promise<{
+    upgraded: boolean
+    projectId?: string
+    repoId?: string
+    migratedWorktreeIds?: readonly (readonly [string, string])[]
+    sessionRekeyFailed?: boolean
+  }>
   moveProject: (args: {
     projectId: string
     groupId: string | null

@@ -1,8 +1,14 @@
-import { EventEmitter } from 'node:events'
+import type { BackendDocumentDirect } from './backend-document-peers'
+import type { PtyIpcSession, PtyRendererDelivery } from '../ipc/pty/session'
+import {
+  BackendTerminalDocumentRegistry,
+  sendTerminalSideEffects
+} from './backend-terminal-document-registry'
 import type {
   BackendRuntimeTerminalInvokeParams,
   BackendRuntimeTerminalNotifyParams
 } from '../../shared/backend/backend-runtime-contract'
+import { createBackendSyntheticSenderRegistry } from './backend-core-ipc-host'
 import { setPtyHostBindings, type PtyIpcSurface } from '../ipc/pty/pty-host-bindings'
 import {
   createRuntimeTerminalFitHandlers,
@@ -15,15 +21,15 @@ type PtyInvokeListener = Parameters<PtyIpcSurface['handle']>[1]
 type PtyOnListener = Parameters<PtyIpcSurface['on']>[1]
 type PtyInvokeEvent = Parameters<PtyInvokeListener>[0]
 type PtyOnEvent = Parameters<PtyOnListener>[0]
-type SyntheticSender = PtyInvokeEvent['sender']
-
-type SyntheticSenderEntry = {
-  emitter: EventEmitter
-  sender: SyntheticSender
-  destroyed: boolean
-}
+type SyntheticSender = PtyRendererDelivery['webContents']
+type Direct = Required<BackendDocumentDirect>
 
 export type BackendTerminalIpcHost = {
+  direct: Direct
+  desktopTerminal: {
+    onInstalled(session: PtyIpcSession): void
+    sendTerminalSideEffects: typeof sendTerminalSideEffects
+  }
   attachRuntime(runtime: OrcaRuntimeService): void
   invoke(params: BackendRuntimeTerminalInvokeParams, signal: AbortSignal): Promise<unknown>
   notify(params: BackendRuntimeTerminalNotifyParams): void
@@ -39,7 +45,7 @@ export type BackendTerminalIpcHost = {
 export function createBackendTerminalIpcHost(): BackendTerminalIpcHost {
   const invokeHandlers = new Map<string, PtyInvokeListener>()
   const onListeners = new Map<string, PtyOnListener[]>()
-  const syntheticSenders = new Map<number, SyntheticSenderEntry>()
+  const syntheticSenders = createBackendSyntheticSenderRegistry()
   const admittedResourceViewCounts = new Map<number, number>()
   const activeResourceViewRevokers = new Map<number, Set<() => void>>()
   const activeWorkCancellations = new Set<() => void>()
@@ -66,7 +72,13 @@ export function createBackendTerminalIpcHost(): BackendTerminalIpcHost {
     }
   }
 
-  setPtyHostBindings({ ipc: ipcSurface })
+  let documents: BackendTerminalDocumentRegistry | undefined
+  setPtyHostBindings({
+    ipc: ipcSurface,
+    windowKeyOfSender: (sender) => documents?.windowKeyOfSender(sender) ?? null,
+    resolveFullTrustWindowOfSender: (sender) =>
+      documents?.resolveFullTrustWindowOfSender(sender) ?? null
+  })
   setRuntimeDesktopSurface({
     showNotification: () => false,
     hasWindow: () => false,
@@ -75,43 +87,6 @@ export function createBackendTerminalIpcHost(): BackendTerminalIpcHost {
     requestRenderer: () => Promise.reject(new Error('No renderer window available')),
     isResourceViewVisible: (rendererId) => (admittedResourceViewCounts.get(rendererId) ?? 0) > 0
   })
-
-  const createEphemeralSender = (senderId: number): SyntheticSender =>
-    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: Notify handlers only read sender.id or ignore event; ephemeral proxy never allocates cached listeners.
-    ({
-      id: senderId,
-      isDestroyed: () => true,
-      on: () => undefined,
-      once: () => undefined,
-      off: () => undefined,
-      removeListener: () => undefined
-    }) as unknown as SyntheticSender
-
-  const getSyntheticSender = (senderId: number): SyntheticSender => {
-    const existing = syntheticSenders.get(senderId)
-    if (existing && !existing.destroyed) {
-      return existing.sender
-    }
-    const emitter = new EventEmitter()
-    const entry: SyntheticSenderEntry = {
-      emitter,
-      destroyed: false,
-      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: Backend PTY handlers only read sender.id, isDestroyed(), and EventEmitter hooks via abortWhenRendererGone.
-      sender: {
-        id: senderId,
-        isDestroyed: () => entry.destroyed,
-        on: (event: string, listener: (...args: unknown[]) => void) => emitter.on(event, listener),
-        once: (event: string, listener: (...args: unknown[]) => void) =>
-          emitter.once(event, listener),
-        off: (event: string, listener: (...args: unknown[]) => void) =>
-          emitter.off(event, listener),
-        removeListener: (event: string, listener: (...args: unknown[]) => void) =>
-          emitter.removeListener(event, listener)
-      } as unknown as SyntheticSender
-    }
-    syntheticSenders.set(senderId, entry)
-    return entry.sender
-  }
 
   const createSyntheticEvent = (
     sender: SyntheticSender,
@@ -128,9 +103,7 @@ export function createBackendTerminalIpcHost(): BackendTerminalIpcHost {
     if (!listeners?.length) {
       return
     }
-    const existing = syntheticSenders.get(senderId)
-    const sender =
-      existing && !existing.destroyed ? existing.sender : createEphemeralSender(senderId)
+    const sender = documents?.sender(senderId) ?? syntheticSenders.getExistingOrEphemeral(senderId)
     const event = createSyntheticEvent(sender)
     for (const listener of listeners.slice()) {
       listener(event, ...args)
@@ -150,18 +123,47 @@ export function createBackendTerminalIpcHost(): BackendTerminalIpcHost {
 
   const cleanupSender = (senderId: number): void => {
     revokeAllResourceViewsForSender(senderId)
-    const entry = syntheticSenders.get(senderId)
-    if (!entry) {
-      return
-    }
-    syntheticSenders.delete(senderId)
-    entry.destroyed = true
-    entry.emitter.emit('destroyed')
-    entry.emitter.removeAllListeners()
+    syntheticSenders.cleanup(senderId)
   }
 
   return {
+    desktopTerminal: {
+      sendTerminalSideEffects,
+      onInstalled(session) {
+        documents = new BackendTerminalDocumentRegistry(session)
+      }
+    },
+    direct: {
+      onAdmit: (binding, send) => documents?.admit(binding, send),
+      onRetire: (binding, reason) => documents?.onRetire(binding, reason),
+      closeRetired: (id) => documents?.closeRetired(id),
+      onStream(binding, frame) {
+        const sender = documents?.sender(binding.webContentsId, binding)
+        if (frame.t !== 'pty' || !sender) {
+          return
+        }
+        const listeners = onListeners.get(frame.c)
+        if (!listeners) {
+          return
+        }
+        const event = createSyntheticEvent(sender)
+        for (const listener of listeners) {
+          listener(event, frame.p)
+        }
+      },
+      async invoke(binding, method, params, signal) {
+        const sender = documents?.sender(binding.webContentsId, binding)
+        const handler = invokeHandlers.get(method)
+        if (!sender || !method.startsWith('pty:') || !handler || signal.aborted) {
+          throw new Error('Terminal operation is unavailable.')
+        }
+        return handler(createSyntheticEvent(sender, binding.windowKey === 'main'), params)
+      }
+    },
     attachRuntime(runtime: OrcaRuntimeService): void {
+      if (documents) {
+        runtime.windowOwnership.setPorts({ ptys: documents })
+      }
       terminalFitHandlers = createRuntimeTerminalFitHandlers(runtime)
     },
 
@@ -262,7 +264,10 @@ export function createBackendTerminalIpcHost(): BackendTerminalIpcHost {
       }
 
       try {
-        const event = createSyntheticEvent(getSyntheticSender(params.senderId), params.isMainWindow)
+        const event = createSyntheticEvent(
+          documents?.sender(params.senderId) ?? syntheticSenders.get(params.senderId),
+          params.isMainWindow
+        )
         return await handler(event, ...params.args)
       } finally {
         if (onAbort) {
@@ -286,7 +291,7 @@ export function createBackendTerminalIpcHost(): BackendTerminalIpcHost {
     cleanupSender,
 
     syntheticSenderCount(): number {
-      return syntheticSenders.size
+      return syntheticSenders.count()
     },
 
     dispose(): void {
@@ -301,9 +306,8 @@ export function createBackendTerminalIpcHost(): BackendTerminalIpcHost {
       for (const senderId of Array.from(activeResourceViewRevokers.keys())) {
         revokeAllResourceViewsForSender(senderId)
       }
-      for (const senderId of Array.from(syntheticSenders.keys())) {
-        cleanupSender(senderId)
-      }
+      documents?.dispose()
+      syntheticSenders.dispose()
       admittedResourceViewCounts.clear()
       invokeHandlers.clear()
       onListeners.clear()

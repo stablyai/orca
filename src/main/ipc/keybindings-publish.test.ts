@@ -37,6 +37,9 @@ vi.mock('../browser/guest-lifecycle/input/shortcuts/browser-guest-grab-shortcuts
   refreshGrabShortcutPolicies: vi.fn()
 }))
 vi.mock('../menu/register-app-menu', () => ({ rebuildAppMenu: vi.fn() }))
+vi.mock('../system-default-open-path', () => ({
+  openPathWithSystemDefault: electron.openPath
+}))
 
 function plugin(id: string, action: string): ValidDiscoveredPlugin {
   const manifest = pluginManifestSchema.parse({

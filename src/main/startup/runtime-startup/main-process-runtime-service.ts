@@ -17,9 +17,9 @@ import { LOCAL_EXECUTION_HOST_ID } from '../../../shared/execution-host/executio
 import { sessionSearchScopeCatalogFromStore } from '../../ai-vault-search/scope/session-search-store-scope-catalog'
 import { getCanonicalUserDataPath } from '../../persistence/loading-store/user-data-path'
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
+import { setWindowOwnershipReader } from '../../runtime/window-ownership/window-ownership-reader'
 import { clearProviderPtyState } from '../../ipc/pty/provider/state-cleanup'
 import { agentHookServer } from '../../agent-hooks/server/agent-hook-server'
-import { toAgentStatusIpcPayload } from '../../agent-hooks/server/server-status-identity'
 import { loadAgentSessionClaimSigner } from '../../runtime/agent-session/ownership/agent-session-claim-identity'
 import { getProfileUserDataPath } from '../../orca-profiles/profile-storage-paths'
 import type { Store } from '../../persistence/loading-store/store'
@@ -27,9 +27,13 @@ import { startTrayAgentPanelSource } from '../../tray/tray-agent-panel-startup'
 import { createStoreNativeSettingsProjection } from '../../core-desktop/native-settings-projection'
 import type { StatsCollector } from '../../stats/collector'
 import type { DesktopCore } from '../../core-desktop/desktop-core'
-import { getDaemonProvider } from '../../daemon/providers/lifecycle/daemon-provider-state'
+import {
+  daemonOwnsFreshPersistentPtys,
+  canRecoverPersistentLocalPtys
+} from '../../daemon/providers/lifecycle/daemon-provider-state'
 import { resolveTuiAgentLaunchEnv } from '../../../shared/agent-launch/choices/tui-agent-launch-defaults'
 import { createOrchestrationEnvironmentTransport } from '../../ipc/runtime-environments/requests/orchestration-environment-transport'
+import { createRemoteServerLayoutTransport } from '../../ipc/runtime-environments/workspace-layout/remote-server-layout-transport'
 import { trackRuntimeEnvironmentVerifiedTransitions } from '../../ipc/runtime-environments/status/runtime-environment-verified-transitions'
 import { onRuntimeEnvironmentStatusPublished } from '../../ipc/runtime-environments/status/runtime-environment-status-owner'
 import { installWslOrcadAccountShim } from '../wsl-startup/wsl-orcad-account-env-wiring'
@@ -38,10 +42,10 @@ import { recordObservedAgentStatusPaneIdentity } from '../../runtime/terminal/id
 import { bindTerminalPaneStatusLifecycle } from '../../ipc/pty/pane/terminal-pane-status-lifecycle'
 import { startAgentStateRulesLiveUpdates } from '../../runtime/agent-state-rules/agent-state-rules-live-update'
 import { recordDurableCrashBreadcrumb } from '../../crash-reporting/breadcrumbs/durable-crash-breadcrumb'
-import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../shared/workspace-layout/layout-owner-switch'
 import { installLegacyJournalRetirementReporting } from '../../native-chat/agent-session-journal/journal-legacy-retirement-reporting'
 import { providePairedDesktopComputerName } from '../../ipc/runtime-environments/connections/paired-desktop-account-declaration'
 import type { RuntimeDesktopHostPorts } from '../../backend/runtime-desktop-host-ports'
+import { fullAppWindows, onAppWindowsChanged } from '../../window/app-window-registry'
 import {
   attachSharedRuntimeHostPorts,
   bindSharedRuntimeAgentHooks,
@@ -56,6 +60,7 @@ export type DesktopRuntimeServiceDeps = {
   isPackaged: boolean
   servedOrcaProfileId: string | undefined
   desktopHost: RuntimeDesktopHostPorts
+  awaitLocalPtyProviderStartup?: () => Promise<void>
   registerCleanup: (cleanup: () => void) => void
 }
 
@@ -84,7 +89,11 @@ export function initializeMainProcessRuntime(
     desktopHost: deps.desktopHost,
     ptyHost: {
       onPtyStopped: clearProviderPtyState,
-      canRecoverPersistentLocalPtys: () => getDaemonProvider() !== null
+      canRecoverPersistentLocalPtys,
+      areFreshLocalPtysPersistent: () => daemonOwnsFreshPersistentPtys(),
+      ...(deps.awaitLocalPtyProviderStartup
+        ? { awaitLocalPtyProviderStartup: deps.awaitLocalPtyProviderStartup }
+        : {})
     },
     pairedEnvironments: {
       // Resolve per call: the RPC server/device registry is constructed later with this runtime.
@@ -147,6 +156,9 @@ export function initializeMainProcessRuntime(
   deps.registerCleanup(disposeIssueLinkTitleFill)
   bindTerminalPaneStatusLifecycle(runtime, store)
   core.runtime = runtime
+  // Wire the single ownership reader at runtime creation so desktop, serve, and no-profile paths never run unwired (N1).
+  setWindowOwnershipReader(runtime.windowOwnership)
+  deps.registerCleanup(() => setWindowOwnershipReader(null))
   deps.registerCleanup(
     startTrayAgentPanelSource(runtime, {
       nativeSettings: createStoreNativeSettingsProjection(store),
@@ -159,18 +171,43 @@ export function initializeMainProcessRuntime(
   agentHookServer.subscribeEnrichedStatus((enriched) =>
     recordObservedAgentStatusPaneIdentity(observedPaneIdentities, enriched, runtime)
   )
-  bindSharedRuntimeAgentHooks(runtime, agentHookServer, observedPaneIdentities)
-  // Main records pane resume state from accepted status.
-  if (ORCA_LAYOUT_OWNER_IS_MAIN) {
-    agentHookServer.subscribeEnrichedStatus((enriched) =>
-      runtime.recordHookStatusResume(toAgentStatusIpcPayload(enriched))
-    )
-    agentHookServer.subscribePaneStatusClear((clear) => runtime.forgetHookStatusResume(clear))
-    agentHookServer.subscribeStatusDrop((paneKey) => runtime.forgetHookStatusResume({ paneKey }))
-  }
+  deps.registerCleanup(
+    bindSharedRuntimeAgentHooks(runtime, agentHookServer, observedPaneIdentities)
+  )
+  // Main owns paired-server upstream layout streams.
+  runtime.remoteServerLayouts.partitions.initialize(getProfileUserDataPath(), {
+    getLiveWindowKeys: () => fullAppWindows().map((entry) => entry.windowKey),
+    readStoredSession: (hostId) => store.getWorkspaceSession(hostId),
+    onHandBackToStore: (hostId, session) => {
+      store.handBackDowngradedRuntimeSession(hostId, session)
+    },
+    onFreezeChanged: (environmentId, frozen) => {
+      for (const entry of fullAppWindows()) {
+        if (!entry.window.isDestroyed() && !entry.window.webContents.isDestroyed()) {
+          entry.window.webContents.send('session:pure-client-frozen-changed', {
+            environmentId,
+            frozen
+          })
+        }
+      }
+    }
+  })
+  const detachWindowWatch = onAppWindowsChanged((event) => {
+    if (event.type === 'unregistered' && event.entry.trust === 'full') {
+      runtime.remoteServerLayouts.onWindowClosed(event.entry.windowKey)
+    }
+  })
+  const detachRemoteLayouts = runtime.remoteServerLayouts.attachTransport(
+    createRemoteServerLayoutTransport(() => userDataPath)
+  )
+  deps.registerCleanup(() => {
+    detachWindowWatch()
+    detachRemoteLayouts()
+    runtime.remoteServerLayouts.dispose()
+  })
+
   attachSharedRuntimeHostPorts(runtime, {
-    desktopHost: deps.desktopHost,
-    followSystemAppearance: ORCA_LAYOUT_OWNER_IS_MAIN
+    desktopHost: deps.desktopHost
   })
   runtime.startupWorkerAuthority.begin()
   const pairedServerAskRemoval = () =>
@@ -179,9 +216,10 @@ export function initializeMainProcessRuntime(
   setBeforeRuntimeEnvironmentRemoval(async (environmentId) =>
     (await pairedServerAskRemoval()).settlePairedServerAsksOnRemoval(runtime, environmentId)
   )
-  setAfterRuntimeEnvironmentRemoval(async (environmentId) =>
-    (await pairedServerAskRemoval()).settleRemovedPairedServerAsks(runtime, environmentId)
-  )
+  setAfterRuntimeEnvironmentRemoval(async (environmentId) => {
+    runtime.remoteServerLayouts.forgetEnvironment(environmentId, { removeLastSeen: true })
+    ;(await pairedServerAskRemoval()).settleRemovedPairedServerAsks(runtime, environmentId)
+  })
   return runtime
 }
 

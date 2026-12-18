@@ -19,6 +19,8 @@ import type { HomeAgentEntry, HostWorktreeInfo } from '../../worktree/catalog/ho
 import type { HomeComputerBots } from './home-bots-query'
 import {
   agentsByHome,
+  homeAgentsKey,
+  ownAgentsByPane,
   botRow,
   workersByHome,
   groupRow,
@@ -253,7 +255,9 @@ export function homeBotRows(input: HomeBotRowsInput): HomeBots {
       rows.push(...keptRows(place, answer, entry.mode, groups, lastActivity, input.now, input.t))
     } else {
       const homes = homesOf(pairedHostId)
-      const workersOf = own ? workersByHome(input.worktreeInfo[pairedHostId]) : null
+      const workersOf = own
+        ? workersByHome(input.worktreeInfo[pairedHostId], entry.installationId)
+        : null
       const access = input.botsByHost[pairedHostId]?.accessRequests[entry.key] ?? []
       // Only the paired computer's own agents answered its own-work read.
       const ownWork = own ? input.ownWorkByHost?.[pairedHostId] : undefined
@@ -264,10 +268,10 @@ export function homeBotRows(input: HomeBotRowsInput): HomeBots {
             place,
             answer,
             bot,
-            homes.get(home) ?? NO_AGENTS,
+            homes.get(homeAgentsKey(entry.executionHost, home)) ?? NO_AGENTS,
             input.now,
             {
-              workers: workersOf?.(home, ownWork?.othersWork?.[bot.id]),
+              workers: workersOf?.(home, bot, ownWork?.othersWork?.[bot.id]),
               access,
               ...(ownWork
                 ? { own: { chats: ownWork.chats[bot.id], others: ownWork.othersWork?.[bot.id] } }
@@ -279,9 +283,7 @@ export function homeBotRows(input: HomeBotRowsInput): HomeBots {
       }
       if (groups.length > 0) {
         const botsById = new Map(groupBots.map((bot) => [bot.id, bot]))
-        const byPane = own
-          ? new Map([...homes.values()].flat().map((home) => [home.agent.paneKey, home.agent]))
-          : null
+        const byPane = own ? ownAgentsByPane(homes) : null
         // A member's finished reply marks the room's hidden home unread, as on the computer's list.
         const unread = own
           ? new Set(input.worktreeInfo[pairedHostId]?.unreadWorktreeIds ?? [])

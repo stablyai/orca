@@ -1,3 +1,4 @@
+import { connectionHostSettingsRead } from '../../query/host-settings-query'
 import { bindDeferredRpcOperation, defineRpcOperation } from '../../transport/rpc/rpc-operation'
 import type { RpcCompatibleReader } from '../../transport/rpc/rpc-operation-contract'
 import { settingsMember, settingsField } from '../../settings/mobile-settings-projection'
@@ -28,7 +29,7 @@ const hostListSettingsReader: RpcCompatibleReader<
   }
 }
 
-export const hostListSettingsRead = bindDeferredRpcOperation(
+const rawHostListSettingsRead = bindDeferredRpcOperation(
   defineRpcOperation({
     name: 'settings.host-list-settings-or-skip',
     method: 'settings.get',
@@ -37,3 +38,4 @@ export const hostListSettingsRead = bindDeferredRpcOperation(
     read: hostListSettingsReader
   })
 )
+export const hostListSettingsRead = connectionHostSettingsRead(rawHostListSettingsRead, 'in-flight')

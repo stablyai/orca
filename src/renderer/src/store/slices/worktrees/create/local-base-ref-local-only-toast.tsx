@@ -201,7 +201,10 @@ function runSync(ctx: LocalOnlyToastContext): void {
       ...operationParams(ctx, operationId),
       localBranch: ctx.localBranch,
       localOid: ctx.localOnly.localOid,
-      remoteOid: ctx.localOnly.remoteOid
+      remoteOid: ctx.localOnly.remoteOid,
+      ...(ctx.localOnly.remoteTrackingRef
+        ? { remoteTrackingRef: ctx.localOnly.remoteTrackingRef }
+        : {})
     },
     { timeoutMs: 60_000, wake: true }
   )

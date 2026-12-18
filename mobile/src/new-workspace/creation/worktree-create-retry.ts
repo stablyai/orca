@@ -31,7 +31,7 @@ import {
   uncertainCreateMessage
 } from './runtime/new-workspace-create-copy'
 import { WORKTREE_CREATE_TIMEOUT_MS } from './workspace-create-timeout'
-import type { WorkspaceCreateParams } from './workspace-create-params'
+import type { RepoChoices, WorkspaceCreateParams } from './workspace-create-params'
 import type {
   WorktreeCreateIdempotencyProbe,
   WorktreeCreateIdempotencySupport
@@ -71,6 +71,7 @@ export type CreateWorktreeWithNameRetryArgs = {
   agentLaunch?: WorktreeCreateAgentLaunch
   maxAttempts?: number
   /** The workspace the new worktree is attached to, on every attempt. */
+  repoChoices?: RepoChoices
   parent?: WorktreeCreateParent
   /** Pins setup to the content the user approved; repo trust sends none. */
   approvedSetupHash?: string
@@ -98,6 +99,7 @@ export async function createWorktreeWithNameRetry(
       : getClientWorktreeCreateCandidate(baseName, attempt)
     const candidateParams = {
       ...buildParams(candidateName, attempt),
+      ...args.repoChoices,
       ...args.parent,
       ...(args.approvedSetupHash ? { approvedSetupHash: args.approvedSetupHash } : {})
     }

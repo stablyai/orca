@@ -84,6 +84,15 @@ const message = (
   turnScope: { kind: 'turn', turnItemId: 'turn-1' }
 })
 
+const turnRecord: AgentJournalRenderItem = {
+  itemId: 'turn-1',
+  revision: 1,
+  body: { kind: 'turn', turnId: 'prov-1', state: 'completed', userItemId: 'i-0' },
+  sequence: -1,
+  observedAt: 10,
+  turnScope: { kind: 'thread' }
+}
+
 describe('withoutAgentSessionAttachmentUploads', () => {
   const root = '/Users/me/Library/Application Support/orca/agent-session-attachments'
 
@@ -117,14 +126,18 @@ describe('a Tidy-up prompt from chats naming a swept upload', () => {
         {
           title: 'Release',
           lines: ownerChatLines(
-            [
-              message(
-                'user',
-                `Remember /x: ${formatNativeChatFileReference(join(root, SWEPT, 'release notes.txt'))}`,
-                0
-              ),
-              message('assistant', `Noted; ${join(root, KEPT, 'logo.png')} stays too.`, 1)
-            ],
+            {
+              items: [
+                turnRecord,
+                message(
+                  'user',
+                  `Remember /x: ${formatNativeChatFileReference(join(root, SWEPT, 'release notes.txt'))}`,
+                  0
+                ),
+                message('assistant', `Noted; ${join(root, KEPT, 'logo.png')} stays too.`, 1)
+              ],
+              submissions: []
+            },
             0
           )
         }

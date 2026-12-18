@@ -12,22 +12,24 @@ import type { TaskFolderMemberCheckout } from '../../../../shared/project/task-f
 import type { WorktreeMeta } from '../../../../shared/worktree/meta-types'
 import { parseWslUncPath } from '../../../../shared/file-access/wsl-paths'
 import { deleteBranchAfterWorktreeRemoval } from '../../../git/worktrees/removal/worktree-branch-removal'
+import { getGitCurrentBranchName } from '../../../../shared/git/refs/git-current-branch'
 import {
   preserveStagedWorktreeDetachedHead,
   removeMissingWorktreeRegistration
 } from '../../../git/worktrees/removal/missing-worktree-registration-removal'
 import { readWorktreeMetaForHost } from '../../../persistence/host-qualified-worktree-meta'
+import { errorMessage } from '../../../../shared/errors/error-message'
+import { companionMarkerInodeMatches } from './companion-marker-identity'
 import { isTaskFolderGitDirty, runTaskFolderGit } from './task-folder-git'
 import {
   assertPathContainedWithoutIntermediateSymlinks,
   assertRealTaskFolderRoot,
   cleanupLinkedRootEntriesAndEmptyParents,
   finalizeTaskFolderRootRemoval,
+  patchRealManifestFile,
   readPendingManifestState,
-  readRealManifestFile,
   removeSymlinkOrJunction,
-  verifyGitMemberCheckoutDir,
-  writeRealManifestFile
+  verifyGitMemberCheckoutDir
 } from './task-folder-symlink'
 
 type WorktreeMetaStore = {
@@ -113,6 +115,7 @@ export async function assertCompanionMembersCleanForRemoval(args: {
       continue
     }
     if (!(await pathExists(member.checkoutPath))) {
+      unreadableMembers.push(member.displayName)
       continue
     }
     try {
@@ -196,7 +199,6 @@ export async function cleanupCompanionMembersForWorktree(args: {
           ).trim()
           const liveGitDir = rawLiveGitDir ? path.resolve(member.checkoutPath, rawLiveGitDir) : null
           const liveStat = await fs.lstat(path.join(member.checkoutPath, '.git')).catch(() => null)
-          const liveInode = liveStat ? `${liveStat.dev}:${liveStat.ino}` : null
 
           if (member.gitdirPath) {
             if (!liveGitDir || liveGitDir !== path.resolve(member.gitdirPath)) {
@@ -205,23 +207,21 @@ export async function cleanupCompanionMembersForWorktree(args: {
               )
             }
           }
-          if (!liveInode || liveInode !== member.gitMarkerInode) {
+          if (!liveStat || !companionMarkerInodeMatches(member.gitMarkerInode, liveStat.ino)) {
             throw new Error(
               `Checkout marker identity mismatch for companion "${member.displayName}"; preserving replacement checkout`
             )
           }
-          checkedOutBranch =
-            (
-              await runTaskFolderGit(member.checkoutPath, [
-                'rev-parse',
-                '--abbrev-ref',
-                'HEAD'
-              ]).catch(() => '')
-            ).trim() || null
+          checkedOutBranch = await getGitCurrentBranchName(async (gitArgs) => ({
+            stdout: await runTaskFolderGit(member.checkoutPath, gitArgs)
+          }))
           const removeArgs = args.force
             ? ['worktree', 'remove', '--force', '--', member.checkoutPath]
             : ['worktree', 'remove', '--', member.checkoutPath]
           await runTaskFolderGit(member.sourcePath, removeArgs)
+        } else if (!args.force) {
+          // A moved checkout can still depend on its original registration and index.
+          throw new Error('Missing companion checkout')
         } else if (await pathExists(member.sourcePath)) {
           const wslDistro = parseWslUncPath(member.sourcePath)?.distro
           const companionGitOptions = wslDistro ? { wslDistro } : {}
@@ -261,37 +261,33 @@ export async function cleanupCompanionMembersForWorktree(args: {
           }
         }
       }
-    } catch {
+    } catch (error) {
       remainingMembers.push(member)
-      failedMembers.push(member.displayName)
+      failedMembers.push(`${member.displayName} (${errorMessage(error)})`)
     }
   }
 
   if (failedMembers.length > 0) {
     args.onRemainingMembers?.(remainingMembers)
     if (rootIdentity) {
-      const existingRaw = await readRealManifestFile(manifestPath)
-      if (existingRaw) {
-        try {
-          const parsed: unknown = JSON.parse(existingRaw)
-          if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
-            const updated = {
-              ...parsed,
-              members: remainingMembers,
-              cleanupPending: true,
-              updatedAt: Date.now()
-            }
-            await writeRealManifestFile(
-              rootIdentity,
-              manifestPath,
-              `${JSON.stringify(updated, null, 2)}\n`
-            )
-          }
-        } catch {
-          // Keep existing manifest intact on write failure.
-        }
+      try {
+        await patchRealManifestFile(rootIdentity, manifestPath, {
+          members: remainingMembers,
+          cleanupPending: true
+        })
+      } catch {
+        // Keep existing manifest intact on write failure.
       }
     }
+    // Retried removals only retain failed checkouts, so prune empty parents of completed ones now.
+    await cleanupLinkedRootEntriesAndEmptyParents(
+      rootIdentity,
+      args.taskFolderRoot,
+      [],
+      targetMembers
+        .filter((member) => !remainingMembers.includes(member))
+        .map((member) => member.checkoutPath)
+    ).catch(() => undefined)
     throw new Error(
       `Failed to remove companion checkouts: ${failedMembers.join(', ')}. Retry removal to clean up remaining members.`
     )

@@ -1,6 +1,15 @@
+import { spawnProcess } from '@orca/process-host'
+import { dirname } from 'node:path'
 import { MessageChannelMain, utilityProcess, type UtilityProcess } from 'electron'
 import { recordDurableCrashBreadcrumb } from '../crash-reporting/breadcrumbs/durable-crash-breadcrumb'
 import { BackendPortRpc } from '../../shared/backend/backend-port-rpc'
+import {
+  desktopAppResourcesPathEnv,
+  resolveDesktopBunAotRuntimePath
+} from '../../shared/runtime/desktop-bun-aot-runtime'
+import { deleteEnvKeys } from '../../shared/runtime/install-sibling-require'
+import { buildOrcaInternalChildArgs } from '../../shared/runtime/orcad-internal-child'
+import { createBackendParentIpcBridge } from '../backend/backend-ipc-port'
 import {
   BACKEND_UTILITY_PROCESS_NAME,
   type BackendSupervisorRole
@@ -21,12 +30,14 @@ import {
   type BackendChildMessage
 } from './backend-desktop-capabilities'
 import { sendBackendBootstrap } from './backend-bootstrap'
+import { withInheritedWorkerCompileCacheEnv } from '../worker-threads/worker-compile-cache-env'
 import {
   backendRoleMessages,
   createChildExitWatcher,
   createResettableTimer,
   type BackendSupervisorOptions
 } from './backend-supervisor-state'
+import { startBunAotHelperHealthProbe } from '../runtime/bun-aot-runtime-health'
 import type { UsageWorktreeSource } from '../usage/worktree-attribution/usage-worktree-metadata'
 
 export function spawnBackendChild(args: {
@@ -45,14 +56,45 @@ export function spawnBackendChild(args: {
 }) {
   const msg = backendRoleMessages(args.role)
   const { port1, port2 } = new MessageChannelMain()
+  const desktopAotRuntime = resolveDesktopBunAotRuntimePath()
   const entry = resolveWorkerThreadEntryPath(
     currentWorkerEntryLayout(__dirname),
     'backend-entry.js'
   )
-  const child = utilityProcess.fork(entry, [], {
-    serviceName: BACKEND_UTILITY_PROCESS_NAME,
-    stdio: ['ignore', 'ignore', 'pipe']
-  })
+  const bridge = desktopAotRuntime
+    ? createBackendParentIpcBridge(
+        spawnProcess({
+          program: desktopAotRuntime,
+          args: buildOrcaInternalChildArgs('backend-entry'),
+          cwd: dirname(desktopAotRuntime),
+          stdio: ['ignore', 'ignore', 'pipe', 'ipc'],
+          env: (() => {
+            const env = {
+              ...process.env,
+              ...withInheritedWorkerCompileCacheEnv().env,
+              ...desktopAppResourcesPathEnv()
+            }
+            deleteEnvKeys(env, ['BUN_OPTIONS', 'BUN_BE_BUN'])
+            return env
+          })()
+        })
+      )
+    : null
+  const child = bridge
+    ? // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: createBackendParentIpcBridge implements every UtilityProcess method and event consumed by the supervisor.
+      (bridge as unknown as UtilityProcess)
+    : utilityProcess.fork(entry, [], {
+        serviceName: BACKEND_UTILITY_PROCESS_NAME,
+        // Cap V8 young-gen semi-spaces via --js-flags (Electron utilityProcess ignores bare V8 flags): 4 MB for usage, 8 MB for runtime (matches ORCAD_RUNTIME_V8_FLAGS).
+        execArgv: [
+          args.role === 'usage'
+            ? '--js-flags=--max-semi-space-size=4'
+            : '--js-flags=--max-semi-space-size=8'
+        ],
+        ...withInheritedWorkerCompileCacheEnv(),
+        stdio: ['ignore', 'ignore', 'pipe']
+      })
+  const healthProbe = startBunAotHelperHealthProbe('backend', bridge !== null)
   let isReady = false,
     settled = false,
     disposed = false,
@@ -154,6 +196,7 @@ export function spawnBackendChild(args: {
         incarnation = message.incarnation
         settled = true
         startupTimer.clear()
+        healthProbe.markReady(childPid ?? child.pid)
         control.notePeerActivity()
         args.onReady(child, incarnation)
         resolve()

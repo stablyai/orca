@@ -77,6 +77,9 @@ export function TaskPageJiraFilters({
     : jiraSearchInput || model.jiraFavouriteFilter || jiraActiveSavedFilterId
       ? null
       : activeJiraPreset
+  const searchPlaceholder = jiraHasWorkspace
+    ? t('jira.workspace.search', 'Search linked issues')
+    : t('auto.components.TaskPage.99c2755218', 'Search issues or enter JQL, e.g. project = ABC')
   return (
     <TaskPageListBands
       model={model}
@@ -218,14 +221,8 @@ export function TaskPageJiraFilters({
                     }
                   }
                 }}
-                placeholder={
-                  jiraHasWorkspace
-                    ? t('jira.workspace.search', 'Search linked issues')
-                    : t(
-                        'auto.components.TaskPage.99c2755218',
-                        'Search issues or enter JQL, e.g. project = ABC'
-                      )
-                }
+                aria-label={searchPlaceholder}
+                placeholder={searchPlaceholder}
                 density="compact"
                 surface="background"
                 inset="leadingIcon"

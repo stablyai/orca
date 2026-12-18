@@ -95,6 +95,8 @@ export type AntigravityNativeCredential = {
   refreshToken: string | null
   /** When the stored access token stops working (agy's `expiry`); null when agy saved none. */
   accessTokenExpiresAt: number | null
+  /** agy 1.5.30+ unified sign-in, kept apart from the legacy login in its own slot. */
+  unified: boolean
 }
 
 // agy writes Go's zero time ("0001-01-01T00:00:00Z") for a token with no expiry.
@@ -111,6 +113,7 @@ export function projectAntigravityNativeCredential(
     refreshToken: string | null
     idToken: unknown
     expiry?: unknown
+    unified?: boolean
   }
 ): AntigravityNativeCredential {
   if (Buffer.byteLength(contents) > MAX_CREDENTIAL_BYTES || !token.accessToken.trim()) {
@@ -122,7 +125,8 @@ export function projectAntigravityNativeCredential(
     identity: readIdentity(token.idToken),
     accessToken: token.accessToken,
     refreshToken: token.refreshToken || null,
-    accessTokenExpiresAt: readExpiry(token.expiry)
+    accessTokenExpiresAt: readExpiry(token.expiry),
+    unified: token.unified === true
   }
 }
 
@@ -140,11 +144,16 @@ export function parseAntigravityNativeCredential(contents: string): AntigravityN
     throw invalidCredential()
   }
   // agy's legacy OAuth grants retain an empty auth method when rewritten as StoredToken.
-  const legacy = !('token' in value) && !('auth_method' in value)
+  // A unified marker makes it a StoredToken even without its nested token, which then fails.
+  const legacy = !('token' in value) && !('auth_method' in value) && value.unified !== true
   const token = legacy ? value : value.token
   const authMethod = value.auth_method ?? ''
   if (
     typeof authMethod !== 'string' ||
+    (!legacy &&
+      value.unified !== undefined &&
+      value.unified !== null &&
+      typeof value.unified !== 'boolean') ||
     !isRecord(token) ||
     typeof token.access_token !== 'string' ||
     !token.access_token.trim()
@@ -157,7 +166,8 @@ export function parseAntigravityNativeCredential(contents: string): AntigravityN
     accessToken: token.access_token,
     refreshToken:
       typeof token.refresh_token === 'string' && token.refresh_token ? token.refresh_token : null,
-    expiry: token.expiry
+    expiry: token.expiry,
+    unified: value.unified === true
   })
 }
 
@@ -181,7 +191,7 @@ function isDisplayEmail(email: string): boolean {
   return atIndex > 0 && atIndex < email.length - 1
 }
 
-// Display-only fallback for saved credentials whose id_token was stripped on refresh.
+// Display-only fallback for credentials whose id_token was omitted or stripped on refresh.
 export function readAgyCredentialEmail(contents: string): string | null {
   if (Buffer.byteLength(contents) > MAX_CREDENTIAL_BYTES) {
     return null
@@ -192,9 +202,42 @@ export function readAgyCredentialEmail(contents: string): string | null {
   } catch {
     return null
   }
-  if (!isRecord(value) || typeof value.id_token_email !== 'string') {
+  if (!isRecord(value)) {
     return null
   }
-  const email = value.id_token_email.trim()
+  const rawEmail =
+    value.id_token_email ?? (isRecord(value.token) ? value.token.id_token_email : undefined)
+  if (typeof rawEmail !== 'string') {
+    return null
+  }
+  const email = rawEmail.trim()
   return isDisplayEmail(email) ? email : null
+}
+
+// Display-only fallback for saved accounts without a verified email or subject.
+export function resolveStoredAntigravityEmail(account: {
+  email: string | null
+  subject: string | null
+  credentials: string
+}): string | null {
+  return account.email ?? (account.subject ? null : readAgyCredentialEmail(account.credentials))
+}
+
+// Display-only email for the active agy login: verified identity/saved email wins; id_token_email is used only when neither has a verified subject.
+export function resolveAntigravityLoginEmail(
+  current: Pick<AntigravityNativeCredential, 'identity' | 'contents'>,
+  matched?: { email: string | null; subject: string | null; credentials: string }
+): string | null {
+  if (current.identity) {
+    return current.identity.email ?? matched?.email ?? null
+  }
+  if (matched) {
+    return (
+      matched.email ??
+      (matched.subject
+        ? null
+        : (readAgyCredentialEmail(current.contents) ?? readAgyCredentialEmail(matched.credentials)))
+    )
+  }
+  return readAgyCredentialEmail(current.contents)
 }

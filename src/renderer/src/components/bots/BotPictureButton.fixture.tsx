@@ -54,7 +54,7 @@ function Picture({
       initial.kind === 'mascot'
         ? mascotAvatar(PICKABLE_BOT_MASCOT_IDS[initial.index])
         : custom.src
-          ? 'upload:1'
+          ? 'upload:404b8bf5b9ba134c'
           : custom.fallback
   }
   const [value, setValue] = useState(initial)
@@ -69,8 +69,7 @@ function Picture({
     pickColor: setColor,
     outfit: null,
     pickOutfit: () => {},
-    beginIntake: () => () => {},
-    uploads: () => 0
+    beginIntake: () => () => {}
   }
   return (
     <div className="flex h-[380px] items-start gap-4 p-6">

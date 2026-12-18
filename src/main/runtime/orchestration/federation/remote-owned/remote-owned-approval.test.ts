@@ -113,7 +113,11 @@ async function createPairedApprovalRig() {
     pairedRuntimeConnectionIdentity(connection)
   )
 
-  const sentApprovalEnvelopes: { method: string; hasPeerRun: boolean }[] = []
+  const sentApprovalEnvelopes: {
+    method: string
+    hasPeerRun: boolean
+    coordinatorApprovalsEnabled?: boolean
+  }[] = []
   const transport: OrchestrationEnvironmentTransport = {
     resolve: () => ({
       environmentId: REMOTE_ENV_ID,
@@ -127,7 +131,13 @@ async function createPairedApprovalRig() {
       if (method === 'orchestration.approvalAnswer') {
         sentApprovalEnvelopes.push({
           method,
-          hasPeerRun: envelope?.orchestrationPeerRun !== undefined
+          hasPeerRun: envelope?.orchestrationPeerRun !== undefined,
+          ...(envelope?.orchestrationPeerRun?.coordinatorApprovalsEnabled !== undefined
+            ? {
+                coordinatorApprovalsEnabled:
+                  envelope.orchestrationPeerRun.coordinatorApprovalsEnabled
+              }
+            : {})
         })
       }
       return sendRemoteRuntimeRequestOnSocket(
@@ -348,6 +358,11 @@ async function createPairedApprovalRig() {
   return {
     localDb,
     remoteDb,
+    localRuntime,
+    remoteRuntime,
+    localRun,
+    link,
+    connection,
     localDispatcher,
     remoteDispatch,
     sentApprovalEnvelopes,
@@ -494,6 +509,172 @@ describe('remote-owned worker approval cards across real E2EE pairing', () => {
     expect(closed.approval.outcome).toMatchObject({ by: 'worker-ended', decision: null })
     expect(readCrewAssignmentIds(rig.localDb, [rig.remoteDispatch.id])).toMatchObject([
       { id: rig.remoteDispatch.id, host_label: REMOTE_SERVER_NAME, status: 'failed' }
+    ])
+  })
+
+  it('lets a coordinator Allow a remote worker when only the coordinating computer switch is on', async () => {
+    const rig = await createPairedApprovalRig()
+    const localSwitch = vi.spyOn(rig.localRuntime, 'coordinatorApprovalsEnabled')
+    const remoteSwitch = vi.spyOn(rig.remoteRuntime, 'coordinatorApprovalsEnabled')
+
+    // 1. A's switch ON, B's switch OFF -> coordinator Allow with reason succeeds and delivers reason.
+    localSwitch.mockReturnValue(true)
+    remoteSwitch.mockReturnValue(false)
+    const first = await rig.triggerRemoteApproval('toolu_coord_allow_1', 'pnpm check')
+    await rig.waitForCard(
+      (c) => c.approval.approvalId === first.approvalId && c.approval.state === 'open'
+    )
+    const coordAllow = await rig.localDispatcher.dispatch(
+      {
+        id: 'rpc_coord_allow_1',
+        authToken: '',
+        method: 'orchestration.approvalAnswer',
+        orchestrationContractVersion: ORCHESTRATION_CONTRACT_VERSION,
+        params: {
+          dispatch: rig.remoteDispatch.id,
+          prompt: first.approvalId,
+          decision: 'allow',
+          reason: 'Approved to run verification.'
+        }
+      },
+      { caller: LOCAL_CLI_RPC_CALLER }
+    )
+    expect(coordAllow).toMatchObject({
+      ok: true,
+      result: { decision: 'allow', reasonMessageId: expect.any(String) }
+    })
+    expect(await first.answered).toEqual({ behavior: 'allow' })
+    const closedFirst = await rig.waitForCard(
+      (c) => c.approval.approvalId === first.approvalId && c.approval.state === 'answered'
+    )
+    expect(closedFirst.approval.outcome).toMatchObject({
+      by: 'coordinator',
+      decision: 'allow',
+      reason: 'Approved to run verification.'
+    })
+    if (coordAllow.ok) {
+      const result = coordAllow.result
+      const reasonId =
+        result &&
+        typeof result === 'object' &&
+        'reasonMessageId' in result &&
+        typeof result.reasonMessageId === 'string'
+          ? result.reasonMessageId
+          : null
+      expect(reasonId && rig.remoteDb.getMessageById(reasonId)?.body).toBe(
+        'Approved to run verification.'
+      )
+    }
+
+    // 2. Both switches OFF -> coordinator Allow is refused, while a person's click is unchanged.
+    localSwitch.mockReturnValue(false)
+    remoteSwitch.mockReturnValue(false)
+    const second = await rig.triggerRemoteApproval('toolu_both_off_1', 'pnpm build')
+    await rig.waitForCard(
+      (c) => c.approval.approvalId === second.approvalId && c.approval.state === 'open'
+    )
+    const refused = await rig.localDispatcher.dispatch(
+      {
+        id: 'rpc_both_off_allow_1',
+        authToken: '',
+        method: 'orchestration.approvalAnswer',
+        orchestrationContractVersion: ORCHESTRATION_CONTRACT_VERSION,
+        params: {
+          dispatch: rig.remoteDispatch.id,
+          prompt: second.approvalId,
+          decision: 'allow',
+          reason: 'Trying without switch.'
+        }
+      },
+      { caller: LOCAL_CLI_RPC_CALLER }
+    )
+    expect(refused.ok).toBe(false)
+    if (!refused.ok) {
+      expect(refused.error.code).toBe('approval_requires_person')
+    }
+    const personAllow = await rig.localDispatcher.dispatch(
+      {
+        id: 'rpc_person_allow_unchanged_1',
+        authToken: '',
+        method: 'orchestration.approvalAnswer',
+        orchestrationContractVersion: ORCHESTRATION_CONTRACT_VERSION,
+        params: {
+          dispatch: rig.remoteDispatch.id,
+          prompt: second.approvalId,
+          decision: 'allow'
+        }
+      },
+      { caller: DESKTOP_RPC_CALLER }
+    )
+    expect(personAllow).toMatchObject({ ok: true })
+    expect(await second.answered).toEqual({ behavior: 'allow' })
+    const closedSecond = await rig.waitForCard(
+      (c) => c.approval.approvalId === second.approvalId && c.approval.state === 'answered'
+    )
+    expect(closedSecond.approval.outcome).toMatchObject({ by: 'person', decision: 'allow' })
+
+    // 3. Old A sends no coordinatorApprovalsEnabled flag -> new B falls back to B's own switch.
+    const third = await rig.triggerRemoteApproval('toolu_old_a_1', 'pnpm lint')
+    await rig.waitForCard(
+      (c) => c.approval.approvalId === third.approvalId && c.approval.state === 'open'
+    )
+    const oldPeerRun = {
+      runId: rig.localRun.id,
+      conversationId: rig.link.conversation_id,
+      label: 'Local Desktop'
+    }
+    const oldRefused = await sendRemoteRuntimeRequestOnSocket(
+      rig.connection,
+      'orchestration.approvalAnswer',
+      {
+        dispatch: rig.remoteDispatch.id,
+        prompt: third.approvalId,
+        decision: 'allow',
+        reason: 'Old A while B is off.'
+      },
+      15_000,
+      {
+        orchestrationContractVersion: ORCHESTRATION_CONTRACT_VERSION,
+        orchestrationPeerRun: oldPeerRun
+      },
+      undefined,
+      undefined,
+      ELECTRON_REMOTE_RUNTIME_CLIENT_CAPABILITIES
+    )
+    expect(oldRefused).toMatchObject({
+      ok: false,
+      error: { code: 'approval_requires_person' }
+    })
+
+    remoteSwitch.mockReturnValue(true)
+    const oldAccepted = await sendRemoteRuntimeRequestOnSocket(
+      rig.connection,
+      'orchestration.approvalAnswer',
+      {
+        dispatch: rig.remoteDispatch.id,
+        prompt: third.approvalId,
+        decision: 'allow',
+        reason: 'Old A while B is on.'
+      },
+      15_000,
+      {
+        orchestrationContractVersion: ORCHESTRATION_CONTRACT_VERSION,
+        orchestrationPeerRun: oldPeerRun
+      },
+      undefined,
+      undefined,
+      ELECTRON_REMOTE_RUNTIME_CLIENT_CAPABILITIES
+    )
+    expect(oldAccepted).toMatchObject({ ok: true, result: { decision: 'allow' } })
+    expect(await third.answered).toEqual({ behavior: 'allow' })
+
+    expect(rig.sentApprovalEnvelopes).toEqual([
+      {
+        method: 'orchestration.approvalAnswer',
+        hasPeerRun: true,
+        coordinatorApprovalsEnabled: true
+      },
+      { method: 'orchestration.approvalAnswer', hasPeerRun: false }
     ])
   })
 })

@@ -54,8 +54,9 @@ export type TrayAgentPanelInput = {
   worktrees: readonly TrayAgentPanelWorktreeRow[]
   /** Finished turns the user has not looked at; other finished agents are left out. */
   unreadPaneKeys: ReadonlySet<string>
-  /** Panes this desktop has a verdict for; for them, its read state wins over a server's. */
-  listedPaneKeys: ReadonlySet<string>
+  /** Panes this desktop has a verdict for, with the newest turn start that verdict saw. For the turns it
+   *  saw, its read state wins over a server's. */
+  listedPanes: ReadonlyMap<string, number>
   collapsedProjectKeys: ReadonlySet<string>
   /** Display name for a remote host; null for this machine. */
   hostLabel: (hostId: string | null) => string | null
@@ -71,16 +72,30 @@ export function trayAgentPanelProjectKey(repoId: string, hostId: string | null):
   return `${hostId ?? 'local'}::${repoId}`
 }
 
+function isUnreadFinish(
+  row: TrayAgentPanelAgentRow,
+  input: Pick<TrayAgentPanelInput, 'unreadPaneKeys' | 'listedPanes'>
+): boolean {
+  const key = row.localPaneKey ?? row.paneKey
+  const seenThrough = input.listedPanes.get(key)
+  // A verdict speaks only for the turns it saw; the window may have closed before this one finished.
+  if (seenThrough !== undefined && row.stateStartedAt <= seenThrough) {
+    return input.unreadPaneKeys.has(key)
+  }
+  // A server row this desktop has not judged keeps the server window's own verdict.
+  if (row.serverUnread !== undefined) {
+    return row.serverUnread
+  }
+  // A local turn that finished after the last verdict has not been seen.
+  return seenThrough !== undefined
+}
+
 function laneOf(
   row: TrayAgentPanelAgentRow,
-  input: Pick<TrayAgentPanelInput, 'unreadPaneKeys' | 'listedPaneKeys' | 'now'>
+  input: Pick<TrayAgentPanelInput, 'unreadPaneKeys' | 'listedPanes' | 'now'>
 ): TrayAgentPanelLane | null {
   if (row.state === 'done') {
-    const key = row.localPaneKey ?? row.paneKey
-    const unread = input.listedPaneKeys.has(key)
-      ? input.unreadPaneKeys.has(key)
-      : row.serverUnread === true
-    return unread ? 'done' : null
+    return isUnreadFinish(row, input) ? 'done' : null
   }
   // Silent or unconfirmed rows would claim work nobody can see; the dashboard drops them the same way.
   if (!isFreshNonDoneAgentStatus(row, input.now)) {

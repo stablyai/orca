@@ -1,7 +1,11 @@
-import { app, ipcMain } from 'electron'
-import { getTrustedUIRendererWindow, isTrustedUIRenderer } from '../ipc/ui'
-import { safelyRevealWindow } from '../window/activation/focus-existing-window'
-import { isBackgroundLaunch } from '../window/activation/foreground-activation-policy'
+import { ipcMain } from 'electron'
+import { isFullTrustUIRenderer } from '../ipc/ui'
+import { mainWindowWebContents } from '../window/app-window-registry'
+import { ownerWindow } from '../window/app-window-routing'
+import { selectWorkspace } from '../window/ownership/workspace-selection'
+import { mainProcessState as state } from '../startup/main-process-state'
+import { workspaceIdentityFor } from '../runtime/window-ownership/workspace-identity-resolution'
+import { normalizeExecutionHostId } from '../../shared/execution-host/execution-host'
 import {
   closeTrayAgentPanel,
   isTrayAgentPanelOpen,
@@ -36,22 +40,22 @@ const MAX_PROJECT_KEY_LENGTH = 1024
 let pendingReveal: { intent: TrayAgentPanelRevealIntent; expiresAt: number } | null = null
 
 function sendReveal(intent: TrayAgentPanelRevealIntent): void {
-  const mainWindow = getTrustedUIRendererWindow()
-  if (!mainWindow) {
-    // The recreated window pulls this once its listeners are mounted.
+  const { worktreeId } = intent.target
+  const executionHostId = normalizeExecutionHostId(intent.target.hostId) ?? undefined
+  const workspace =
+    state.core.runtime?.resolveWorkspaceIdentity(worktreeId, executionHostId) ??
+    workspaceIdentityFor(worktreeId, executionHostId)
+  if (!ownerWindow(workspace)) {
+    // The recreated main window pulls this once its listeners are mounted.
     pendingReveal = { intent, expiresAt: Date.now() + PENDING_REVEAL_TTL_MS }
     readTrayAgentPanelHost().showMainWindow()
     return
   }
-  safelyRevealWindow(mainWindow)
-  mainWindow.webContents.send('ui:trayPanelReveal', intent)
-  if (!isBackgroundLaunch()) {
-    try {
-      app.focus({ steal: true })
-    } catch {
-      // Best-effort; revealing the window above may already bring it forward.
-    }
-  }
+  // Same routing as a dashboard reveal: the window that owns the workspace takes it, focused.
+  void selectWorkspace(workspace, {
+    focus: true,
+    deliver: (window) => window.webContents.send('ui:trayPanelReveal', intent)
+  })
 }
 
 export function registerTrayAgentPanelIpc(): void {
@@ -100,10 +104,11 @@ export function registerTrayAgentPanelIpc(): void {
   })
   // A main window that mounts while the panel is open learns it here, not only from later changes.
   ipcMain.handle('trayPanel:isOpen', (event) =>
-    isTrustedUIRenderer(event.sender) ? isTrayAgentPanelOpen() : false
+    isFullTrustUIRenderer(event.sender) ? isTrayAgentPanelOpen() : false
   )
   ipcMain.handle('ui:consumePendingTrayPanelReveal', (event) => {
-    if (!isTrustedUIRenderer(event.sender) || !pendingReveal) {
+    // Only a recreated main window is waiting for one; a workspace window opening meanwhile is not.
+    if (mainWindowWebContents() !== event.sender || !pendingReveal) {
       return null
     }
     const { intent, expiresAt } = pendingReveal

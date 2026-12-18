@@ -4,7 +4,12 @@ import {
   type ParsedExecutionHost
 } from '../../shared/execution-host/execution-host'
 import type { RuntimeListingHostScope } from '../../shared/execution-host/runtime-listing-host-scope'
+import { quoteCliCommandArgument } from '../arguments/shell-command-quote'
 import { findEnvironmentByName } from './host-selector-alternatives'
+import { toRelayedWslHostEnvironmentId } from '../../shared/remote-runtime/relay/relayed-wsl-host-id'
+
+// A desktop's WSL hosts are `wsl:<distro>` (wsl-orcad-environment-id.ts).
+const WSL_HOST_ENVIRONMENT_ID_PREFIX = 'wsl:'
 
 export type OmittedHostScopeSelector = {
   hostId: ExecutionHostId
@@ -23,7 +28,9 @@ export type WithAnnotatedHostScope<TResult> = Omit<TResult, 'hostScope'> & {
 
 // Preserve unreachable hosts as coverage gaps; pairing proves selectability, not liveness.
 export async function resolveOmittedHostScopeSelectors(
-  omittedHostIds: readonly ExecutionHostId[]
+  omittedHostIds: readonly ExecutionHostId[],
+  /** The paired server that answered, as the caller selected it; null for this machine. */
+  answeringSelector: string | null = null
 ): Promise<OmittedHostScopeSelector[]> {
   const parsed = omittedHostIds.map((hostId) => ({
     hostId,
@@ -32,9 +39,12 @@ export async function resolveOmittedHostScopeSelectors(
   const environments = parsed.some((entry) => entry.host?.kind === 'runtime')
     ? await listPairedEnvironments()
     : []
+  const answering = answeringSelector
+    ? findEnvironmentByName(environments, answeringSelector)
+    : undefined
   return parsed.map(({ hostId, host }) => ({
     hostId,
-    selector: resolveSelector(host, environments)
+    selector: resolveSelector(host, environments, answering?.id ?? null)
   }))
 }
 
@@ -52,11 +62,23 @@ async function listPairedEnvironments(): Promise<{ id: string; name: string }[]>
 
 function resolveSelector(
   host: ParsedExecutionHost | null,
-  environments: readonly { id: string; name: string }[]
+  environments: readonly { id: string; name: string }[],
+  answeringEnvironmentId: string | null
 ): string | null {
   if (host?.kind === 'runtime') {
     const environment = findEnvironmentByName(environments, host.environmentId)
-    return environment ? `--environment ${environment.name}` : null
+    if (environment) {
+      return `--environment ${quoteCliCommandArgument(environment.name)}`
+    }
+    // The answering server's own WSL host is reached through that server, as the desktop does.
+    if (answeringEnvironmentId && host.environmentId.startsWith(WSL_HOST_ENVIRONMENT_ID_PREFIX)) {
+      const relayed = toRelayedWslHostEnvironmentId({
+        pairedEnvironmentId: answeringEnvironmentId,
+        hostEnvironmentId: host.environmentId
+      })
+      return `--environment ${quoteCliCommandArgument(relayed)}`
+    }
+    return null
   }
   // Listings take no --host flag; local and SSH hosts are reached through the answering runtime.
   return null
@@ -90,12 +112,16 @@ export function formatListingHostScope(scope: ListingHostScopeWithSelectors | un
   return `scope: ${covered} — not covered: ${omitted.join(', ')}`
 }
 
-export async function annotateOmittedHostScope(result: {
-  hostScope?: ListingHostScopeWithSelectors
-}): Promise<void> {
+export async function annotateOmittedHostScope(
+  result: { hostScope?: ListingHostScopeWithSelectors },
+  answeringSelector: string | null = null
+): Promise<void> {
   const scope = result.hostScope
   if (!scope || scope.omittedHostIds.length === 0) {
     return
   }
-  scope.omittedHostSelectors = await resolveOmittedHostScopeSelectors(scope.omittedHostIds)
+  scope.omittedHostSelectors = await resolveOmittedHostScopeSelectors(
+    scope.omittedHostIds,
+    answeringSelector
+  )
 }

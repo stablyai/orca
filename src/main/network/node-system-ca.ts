@@ -1,0 +1,178 @@
+import { delimiter, isAbsolute } from 'node:path'
+import process from 'node:process'
+import * as tls from 'node:tls'
+import type { Agent as UndiciAgent } from 'undici'
+
+// Keep in sync with src/shared/network/os-ca-policy.ts (zero relative imports so Node 24 can import directly).
+const ORCA_OS_CA_POLICY_SET_ENV = 'ORCA_OS_CA_POLICY_SET'
+const CA_POLICY_FLAG_RE =
+  /(?:^|[\s"'])--(?:(?:no[-_])?use[-_](?:system|bundled|openssl)[-_]ca|experimental[-_](?:default[-_])?config[-_]file)(?=$|[\s="'])/
+const UNDICI_GLOBAL_DISPATCHER_SYMBOLS = [
+  Symbol.for('undici.globalDispatcher.2'),
+  Symbol.for('undici.globalDispatcher.1')
+] as const
+
+let initialized = false
+let enabled = false
+let startupGlobalDispatchers: readonly unknown[] = []
+let sysCerts: readonly string[] | null = null
+let sysFailed = false
+let mergedCa: readonly string[] | undefined
+let dispatcherP: Promise<UndiciAgent> | null = null
+let dispatcherCa: readonly string[] | null = null
+
+function hasExplicitCaPolicy(env: NodeJS.ProcessEnv): boolean {
+  if (
+    env.NODE_USE_SYSTEM_CA !== undefined ||
+    Boolean(env.NODE_EXTRA_CA_CERTS) ||
+    env[ORCA_OS_CA_POLICY_SET_ENV] === '1'
+  ) {
+    return true
+  }
+  if (
+    [env.NODE_OPTIONS, env.ORCA_NODE_OPTIONS, env.BUN_OPTIONS].some((v) =>
+      Boolean(v && CA_POLICY_FLAG_RE.test(v.replaceAll('"', '')))
+    )
+  ) {
+    return true
+  }
+  if (
+    process.execArgv.some((a) => CA_POLICY_FLAG_RE.test(a)) ||
+    process.argv.slice(2).some((a) => CA_POLICY_FLAG_RE.test(a))
+  ) {
+    return true
+  }
+  const { SSL_CERT_FILE: f, SSL_CERT_DIR: d } = env
+  return Boolean(
+    (f && !isAbsolute(f)) || (d && d.split(delimiter).some((p) => p && !isAbsolute(p)))
+  )
+}
+
+function isSameCertSet(a: readonly string[], b: readonly string[]): boolean {
+  const s = new Set(b)
+  return new Set(a).size === s.size && a.every((c) => s.has(c))
+}
+
+function readGlobalDispatchers(): readonly unknown[] {
+  return UNDICI_GLOBAL_DISPATCHER_SYMBOLS.map((sym) => Reflect.get(globalThis, sym))
+}
+
+function hasCustomGlobalDispatcher(): boolean {
+  const current = readGlobalDispatchers()
+  return current.some((value, index) => value !== startupGlobalDispatchers[index])
+}
+
+function resolveOsTrustCa(): readonly string[] | undefined {
+  if (hasExplicitCaPolicy(process.env) || typeof tls.getCACertificates !== 'function') {
+    return undefined
+  }
+  try {
+    const defaultCerts = tls.getCACertificates('default')
+    if (defaultCerts.length === 0) {
+      return undefined
+    }
+    const bundledCerts = tls.getCACertificates('bundled')
+    if (!isSameCertSet(defaultCerts, bundledCerts)) {
+      return undefined
+    }
+    if (sysFailed) {
+      return undefined
+    }
+    sysCerts ??= tls.getCACertificates('system')
+    if (sysCerts.length === 0) {
+      return undefined
+    }
+    mergedCa ??= Array.from(new Set([...bundledCerts, ...sysCerts]))
+    return mergedCa
+  } catch (error) {
+    if (!sysFailed) {
+      sysFailed = true
+      console.warn('[network] Failed to load OS CA certificates', error)
+    }
+    return undefined
+  }
+}
+
+/** Opt Orca's headless HTTP client into per-request OS CA trust; never mutates Node TLS defaults. */
+export function enableOsTrustForOrcaRequests(): void {
+  if (initialized) {
+    return
+  }
+  initialized = true
+  if (!('bun' in process.versions)) {
+    // Skip process-wide if any global fetch dispatcher is already installed before Orca starts.
+    if (readGlobalDispatchers().some((value) => value !== undefined)) {
+      return
+    }
+    // Trigger Node's built-in lazy global dispatcher so later setGlobalDispatcher() calls are detectable by identity.
+    // On any throw or rejection from a custom global fetch, fail safe and skip Orca OS trust.
+    if (typeof globalThis.fetch === 'function') {
+      try {
+        void Promise.resolve(globalThis.fetch('data:,')).catch(() => {
+          enabled = false
+        })
+      } catch {
+        return
+      }
+    }
+    startupGlobalDispatchers = readGlobalDispatchers()
+  }
+  enabled = true
+}
+
+/** Check policy on every call and return the memoized default+system CA list for Orca's own HTTPS requests. */
+export function getOsTrustCa(): Promise<readonly string[] | undefined> {
+  return enabled ? Promise.resolve(resolveOsTrustCa()) : Promise.resolve(undefined)
+}
+
+function isHttpsUrl(input: string | URL): boolean {
+  return input instanceof URL ? input.protocol === 'https:' : /^https:/i.test(input.trim())
+}
+
+function getNodeOsTrustDispatcher(ca: readonly string[]): Promise<UndiciAgent> {
+  if (!dispatcherP || dispatcherCa !== ca) {
+    const previous = dispatcherP
+    dispatcherCa = ca
+    // Import Agent directly so bundlers skip undici's optional node:sqlite cache store.
+    dispatcherP = import('undici/lib/dispatcher/agent.js')
+      .then((mod) => new mod.default({ connect: { ca: [...ca] } }))
+      .catch((error) => {
+        dispatcherP = null
+        dispatcherCa = null
+        throw error
+      })
+    if (previous) {
+      void previous.then((agent) => agent.close()).catch(() => undefined)
+    }
+  }
+  return dispatcherP
+}
+
+/** Direct fetch that attaches per-request OS CA trust on HTTPS calls when enabled for orcad. */
+export async function directFetchWithOsTrust(
+  input: string | URL,
+  init?: RequestInit,
+  beforeSend?: () => void
+): Promise<Response> {
+  let requestInit = init
+  if (
+    isHttpsUrl(input) &&
+    !(
+      init &&
+      (('dispatcher' in init && init.dispatcher !== undefined) ||
+        ('tls' in init && init.tls !== undefined))
+    ) &&
+    ('bun' in process.versions || !hasCustomGlobalDispatcher())
+  ) {
+    const ca = await getOsTrustCa()
+    if (ca) {
+      const trust =
+        'bun' in process.versions
+          ? { tls: { ca: [...ca] } }
+          : { dispatcher: await getNodeOsTrustDispatcher(ca) }
+      requestInit = { ...init, ...trust }
+    }
+  }
+  beforeSend?.()
+  return globalThis.fetch(input, requestInit)
+}

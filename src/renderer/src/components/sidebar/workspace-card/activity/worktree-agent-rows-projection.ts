@@ -1,11 +1,16 @@
-import { shallow } from 'zustand/shallow'
+import { SEAM_TAB_MAP_FIELDS } from '@/store/workspace-layout/seam-record-fields'
+import { shallow } from '@/store/shallow'
 import { structuredAgentSessionOwnerInputs } from '@/runtime/native-chat/session-ownership/structured-agent-session-owner'
 import type { DashboardAgentRow } from '@/components/dashboard/rows/dashboard-agent-row'
 import { applyAgentRowLineage } from '@/components/dashboard/rows/agent-row-lineage'
 import type { AppState } from '@/store/types'
 import type { ExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
 import { reuseArrayIfEqual } from './worktree-agent-row-selectors'
-import { createWorktreeAgentHostOwnership } from './worktree-agent-host-ownership'
+import {
+  agentRowFields,
+  createWorktreeAgentHostOwnership,
+  type AgentRowState
+} from './worktree-agent-host-ownership'
 
 export const EMPTY_AGENT_ROWS: DashboardAgentRow[] = []
 
@@ -30,7 +35,7 @@ export function createWorktreeAgentRowsSelector(worktreeId: string, hostId?: Exe
   const ownership = hostId ? createWorktreeAgentHostOwnership(worktreeId, hostId) : null
   let previous: DashboardAgentRow[] | undefined
   let result = EMPTY_AGENT_ROWS
-  return (state: AppState): DashboardAgentRow[] => {
+  return (state: AgentRowState): DashboardAgentRow[] => {
     // The keyed projection owns the workspace's rows; a host only filters them.
     const rows = state.agentStatusByPaneKey.projection.list(worktreeId)
     if (!ownership || rows.length === 0) {
@@ -60,7 +65,7 @@ export function createWorktreeAgentHostKeysSelector(worktreeId: string, hostId: 
   let prevProjection: AppState['agentStatusByPaneKey']['projection'] | undefined
   let prevRevision = -1
   let result: readonly string[] = []
-  return (state: AppState, keys: readonly string[]): readonly string[] => {
+  return (state: AgentRowState, keys: readonly string[]): readonly string[] => {
     const projection = state.agentStatusByPaneKey.projection
     const revision = projection.revision(worktreeId)
     if (keys.length === 0) {
@@ -117,7 +122,20 @@ export function getSharedWorktreeAgentRowsSelector(worktreeId: string, hostId?: 
 }
 
 /** Structural ownership, live status, and acknowledgements used by lineage summaries. */
-export function worktreeAgentProjectionInputs(state: AppState): readonly unknown[] {
+export const lineageFields = [
+  ...agentRowFields,
+  SEAM_TAB_MAP_FIELDS[0],
+  'migrationUnsupportedByPtyId',
+  'runtimeAgentOrchestrationByPaneKey',
+  'remoteAgentOrchestrationByHost',
+  'paneForegroundAgentByPaneKey',
+  'runtimePaneTitlesByTabId',
+  'agentStatusEpoch',
+  'acknowledgedAgentsByPaneKey'
+] as const
+export type LineageState = Pick<AppState, (typeof lineageFields)[number]>
+
+export function worktreeAgentProjectionInputs(state: LineageState): readonly unknown[] {
   return [
     state.tabsByWorktree,
     state.unifiedTabsByWorktree,

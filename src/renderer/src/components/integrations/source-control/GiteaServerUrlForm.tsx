@@ -6,7 +6,7 @@ import { useMountedRef } from '@/hooks/useMountedRef'
 import { i18n } from '@/i18n/i18n'
 import { useTranslate } from '@/i18n/use-translate'
 import { readIpcErrorMessage } from '@/runtime/errors/ipc-error'
-import { useAppStore } from '@/store/index'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import {
   useServerSettingValue,
   type HostSettingsReply
@@ -16,6 +16,7 @@ import {
   readHostOwnedSetting
 } from '../../../../../shared/settings/host-owned-settings'
 import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
+import { appStoreActions } from '@/store/actions'
 
 const GITEA_BASE_URL_ENV = { baseUrlEnv: 'ORCA_GITEA_API_BASE_URL' }
 const GITEA_BASE_URL_ENV_COMPONENTS = {
@@ -56,10 +57,10 @@ export function GiteaServerUrlForm({
   const t = useTranslate()
   const mountedRef = useMountedRef()
   const environmentId = target?.kind === 'environment' ? target.environmentId : null
-  const localSavedUrl = useAppStore((s) =>
-    typeof s.settings?.giteaApiBaseUrl === 'string' ? s.settings.giteaApiBaseUrl : ''
+  const localSavedUrl = useAppStoreKey('settings', (settings) =>
+    typeof settings?.giteaApiBaseUrl === 'string' ? settings.giteaApiBaseUrl : ''
   )
-  const updateSettingsOrThrow = useAppStore((s) => s.updateSettingsOrThrow)
+  const updateSettingsOrThrow = appStoreActions.updateSettingsOrThrow
   const saveFailedMessage = t(
     'settings.integrations.gitea.saveFailed',
     'Failed to save Gitea server URL.'

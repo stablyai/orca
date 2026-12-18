@@ -2,7 +2,11 @@ import { buildTerminalHttpLogicalLines, hasHardWrappedRows } from './terminal-ht
 import { extractTerminalHttpLinks } from './terminal-http-url-extraction'
 import { dedupeLogicalLines } from './terminal-link-logical-line-deduplication'
 import { rangeForParsedLinkOnRow } from './terminal-link-row-range'
-import { extractTerminalFileLinkReadings, type ParsedTerminalFileLink } from './terminal-links'
+import {
+  extractTerminalFileLinkReadings,
+  type ParsedTerminalFileLink,
+  type TerminalFileLinkReadings
+} from './terminal-links'
 import { terminalLogicalLinkHasOscLink } from './terminal-osc-link-cells'
 import {
   buildHardWrappedPathLogicalLineCandidates,
@@ -92,9 +96,10 @@ export function findTerminalFileLinksAtBufferPosition(
   position: TerminalLinkBufferPosition,
   terminalColumns: number,
   windowsHost = false
-): { links: TerminalFileLinkAtBufferPosition[]; guesses: TerminalFileLinkAtBufferPosition[] } {
+): Record<keyof TerminalFileLinkReadings, TerminalFileLinkAtBufferPosition[]> {
   const links: TerminalFileLinkAtBufferPosition[] = []
   const guesses: TerminalFileLinkAtBufferPosition[] = []
+  const repoRootGuesses: TerminalFileLinkAtBufferPosition[] = []
   for (const logicalLine of buildCandidateLogicalLinesForBufferPosition(buffer, position.y)) {
     const readings = extractTerminalFileLinkReadings(logicalLine.text, windowsHost)
     const covering = (parsed: ParsedTerminalFileLink): boolean => {
@@ -107,8 +112,11 @@ export function findTerminalFileLinksAtBufferPosition(
     for (const parsed of readings.guesses.filter(covering)) {
       guesses.push({ ...parsed, logicalLine })
     }
+    for (const parsed of readings.repoRootGuesses.filter(covering)) {
+      repoRootGuesses.push({ ...parsed, logicalLine })
+    }
   }
-  return { links, guesses }
+  return { links, guesses, repoRootGuesses }
 }
 
 function rangeContainsBufferPosition(

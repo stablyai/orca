@@ -40,18 +40,7 @@ export function buildLinearIssueUrl(args: {
 }
 
 export function getLinearOrganizationUrlKeyFromIssueUrl(issueUrl?: string | null): string | null {
-  if (!issueUrl) {
-    return null
-  }
-  try {
-    const parsed = new URL(issueUrl)
-    if (parsed.hostname !== 'linear.app') {
-      return null
-    }
-    return parsed.pathname.split('/').find(Boolean) ?? null
-  } catch {
-    return null
-  }
+  return issueUrl ? (parseLinearIssueInput(issueUrl)?.organizationUrlKey ?? null) : null
 }
 
 export type ParsedLinearIssueInput = {
@@ -93,18 +82,20 @@ export function parseLinearIssueInput(input: string): ParsedLinearIssueInput | n
     }
     const parts = parsed.pathname.split('/').filter(Boolean)
     const issueIndex = parts.indexOf('issue')
-    const organizationUrlKey = parts[0]
     const rawIdentifier = issueIndex !== -1 ? parts[issueIndex + 1] : undefined
-    if (!organizationUrlKey || !rawIdentifier) {
+    if (!rawIdentifier) {
       return null
     }
     const identifier = decodeURIComponent(rawIdentifier).split(/[/?#]/)[0]
     if (!LINEAR_IDENTIFIER_PATTERN.test(identifier)) {
       return null
     }
+    if (issueIndex === 0) {
+      return { identifier: identifier.toUpperCase() }
+    }
     return {
       identifier: identifier.toUpperCase(),
-      organizationUrlKey: decodeURIComponent(organizationUrlKey)
+      organizationUrlKey: decodeURIComponent(parts[0])
     }
   } catch {
     return null

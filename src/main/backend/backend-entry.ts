@@ -11,6 +11,7 @@ import { BackendPortRpc } from '../../shared/backend/backend-port-rpc'
 import { setAppEnvironment } from '../../shared/app-lifecycle/app-environment'
 import { agentTokenUsageDailySchema } from '../../shared/telemetry/schemas/telemetry-agent-token-usage-schema'
 import { backendMessagePort, type BackendNativePort } from './backend-message-port'
+import { createBackendChildIpcParent, type BackendParentChannel } from './backend-ipc-port'
 import { createDesktopBackendEnvironment } from './node-service-environment'
 import { BackendDocumentPeers } from './backend-document-peers'
 import { BackendServiceLifetime, activateBackendServices } from './service-composition'
@@ -25,24 +26,20 @@ import type { createUsageService } from './usage-service'
 import type { DesktopBackendRuntimeHost } from './backend-runtime-host'
 import type { UsageWorktreeCatalog } from '../usage/usage-store-host'
 import { installFatalSignalListenerGuard } from '../crash-reporting/fatal-signal-listener-guard'
+import { stripElectronJsFlagsFromExecArgv } from '../worker-threads/strip-electron-js-flags'
+import { stripInternalCompileCacheEnv } from '../worker-threads/worker-compile-cache-env'
 import { DESKTOP_OWNER_POLL_MS, watchDesktopOwner } from './backend-desktop-owner-watch'
 
 // A fatal V8 trap must crash, never spin on a JS fault-signal listener.
 installFatalSignalListenerGuard()
+stripElectronJsFlagsFromExecArgv()
+stripInternalCompileCacheEnv()
 dropE2eSpawnLogOutsideE2e()
 clearWindowsStdHandleInheritance()
 installWindowsIsolatedSpawner()
 ignoreInheritedWslHostsGateState()
 
-const parent:
-  | {
-      on(
-        event: 'message',
-        listener: (event: { data: unknown; ports: BackendNativePort[] }) => void
-      ): unknown
-      postMessage(message: unknown): void
-    }
-  | undefined = process.parentPort
+const parent: BackendParentChannel | undefined = process.parentPort ?? createBackendChildIpcParent()
 if (!parent) {
   throw new Error('Backend must be launched by its desktop supervisor.')
 }
@@ -52,13 +49,25 @@ const abort = new AbortController()
 let control: BackendPortRpc | undefined
 let usage: ReturnType<typeof createUsageService> | undefined
 let runtimeHost: DesktopBackendRuntimeHost | undefined
-const documents = new BackendDocumentPeers(incarnation, async (binding, method, params, signal) => {
-  if (runtimeHost) {
-    return runtimeHost.invokeDocument(binding, method, params, signal)
+const documents = new BackendDocumentPeers(
+  incarnation,
+  async (binding, method, params, signal) => {
+    if (runtimeHost) {
+      return runtimeHost.invokeDocument(binding, method, params, signal)
+    }
+    await usage!.ready
+    return usage!.invoke(method, params, false, signal)
+  },
+  undefined,
+  {
+    onAdmit: (binding, send) => runtimeHost!.terminal.onAdmit(binding, send),
+    onRetire: (binding, reason) => runtimeHost!.terminal.onRetire(binding, reason),
+    closeRetired: (id) => runtimeHost?.terminal.closeRetired(id),
+    onStream: (binding, frame) => runtimeHost!.terminal.onStream(binding, frame),
+    invoke: (binding, method, params, signal) =>
+      runtimeHost!.terminal.invoke(binding, method, params, signal)
   }
-  await usage!.ready
-  return usage!.invoke(method, params, false, signal)
-})
+)
 let stopping: Promise<void> | undefined
 let booting = false
 let startup: Promise<void> | undefined
@@ -246,7 +255,12 @@ async function bootstrap(raw: unknown, port: BackendNativePort): Promise<void> {
 
 parent.on('message', (event) => {
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: Only the owning desktop can send parent messages; every consumed field is validated below.
-  const message = event.data as { type?: unknown; config?: unknown; document?: unknown }
+  const message = event.data as {
+    type?: unknown
+    config?: unknown
+    document?: unknown
+    reason?: unknown
+  }
   const [port, ...surplus] = event.ports
   for (const extra of surplus) {
     extra.close()
@@ -262,13 +276,17 @@ parent.on('message', (event) => {
     })
     return
   }
-  if (message?.type === 'retire' && typeof message.document === 'string') {
-    documents.retire(message.document)
+  if (
+    message?.type === 'retire' &&
+    typeof message.document === 'string' &&
+    (message.reason === 'replaced' || message.reason === 'closed')
+  ) {
+    documents.retire(message.document, message.reason)
     port?.close()
     return
   }
   if (message?.type === 'client' && port && (usage || runtimeHost) && !stopping) {
-    documents.admit(message, backendMessagePort(port))
+    documents.admit(message, backendMessagePort(port), !!runtimeHost)
     return
   }
   port?.close()

@@ -145,3 +145,78 @@ describe('PaneStarter.startWith', () => {
     await expect(starter.ensureStarted(pane)).resolves.toBeNull()
   })
 })
+
+describe('PaneStarter stale sleeping status on a live pane', () => {
+  it('clears sleeping status instead of leaving startPane in a noop loop when the bound terminal is live', async () => {
+    const statuses = new PaneStartStatuses(() => {})
+    statuses.set(paneKey, { status: 'sleeping' })
+    const starts: string[] = []
+    const starter = new PaneStarter({
+      boundPtyId: () => 'pty-live',
+      isLive: (id) => id === 'pty-live',
+      starting: () => statuses.set(paneKey, { status: 'starting' }),
+      clearStatus: () => statuses.clear(paneKey),
+      start: async () => {
+        starts.push('spawn')
+        return { id: 'pty-new' }
+      }
+    })
+
+    await expect(starter.ensureStarted(pane, { byLayoutCommand: true })).resolves.toEqual({
+      id: 'pty-live'
+    })
+    expect(starts).toEqual([])
+    expect(statuses.peek(paneKey)).toBeNull()
+  })
+
+  it('ends starting status when ensureStarted adopts an existing bound terminal without rebinding', async () => {
+    const statuses = new PaneStartStatuses(() => {})
+    statuses.set(paneKey, { status: 'sleeping' })
+    const live = new Set<string>()
+    const starter = new PaneStarter({
+      boundPtyId: () => 'pty-surviving',
+      isLive: (id) => live.has(id),
+      starting: () => statuses.set(paneKey, { status: 'starting' }),
+      failed: (_pane, error) => statuses.set(paneKey, paneStartFailure(error)),
+      startEnded: () => {
+        if (statuses.peek(paneKey)?.status === 'starting') {
+          statuses.clear(paneKey)
+        }
+      },
+      clearStatus: () => statuses.clear(paneKey),
+      start: async () => {
+        live.add('pty-surviving')
+        return { id: 'pty-surviving' }
+      }
+    })
+
+    await expect(starter.ensureStarted(pane, { byLayoutCommand: true })).resolves.toEqual({
+      id: 'pty-surviving'
+    })
+    expect(statuses.peek(paneKey)).toBeNull()
+  })
+
+  it('preserves failed status when ensureStarted rejects', async () => {
+    const statuses = new PaneStartStatuses(() => {})
+    const starter = new PaneStarter({
+      boundPtyId: () => 'pty-dead',
+      isLive: () => false,
+      starting: () => statuses.set(paneKey, { status: 'starting' }),
+      failed: (_pane, error) => statuses.set(paneKey, paneStartFailure(error)),
+      startEnded: () => {
+        if (statuses.peek(paneKey)?.status === 'starting') {
+          statuses.clear(paneKey)
+        }
+      },
+      clearStatus: () => statuses.clear(paneKey),
+      start: async () => {
+        throw new Error('spawn ENOENT')
+      }
+    })
+
+    await expect(starter.ensureStarted(pane, { byLayoutCommand: true })).rejects.toThrow(
+      'spawn ENOENT'
+    )
+    expect(statuses.peek(paneKey)).toEqual({ status: 'failed', reason: 'spawn ENOENT' })
+  })
+})
