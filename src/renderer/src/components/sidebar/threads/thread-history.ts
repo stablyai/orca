@@ -210,16 +210,26 @@ export function useThreadHistory(
         .catch((error) => console.warn('Could not save thread history', error))
     }
   }, [merged, profile, writable, ready])
+  const [saving, setSaving] = useState<ReadonlySet<string>>(() => new Set())
   async function setDone(paneKey: string, done: boolean) {
     const record = merged.records.get(paneKey)
-    if (!ready || !record || (persistent && !writable)) {
+    if (!ready || !record || saving.has(record.key) || (persistent && !writable)) {
       return
     }
     const row = { ...record, archived: undefined, done, reopenedAt: done ? undefined : Date.now() }
     setHistory((previous) => ({ ...previous, rows: new Map(previous.rows).set(row.key, row) }))
     if (writable) {
+      setSaving((keys) => new Set(keys).add(row.key))
       try {
-        await writerForProfile(profile).choose(row, record)
+        await writerForProfile(profile)
+          .choose(row, record)
+          .finally(() => {
+            setSaving((keys) => {
+              const remaining = new Set(keys)
+              remaining.delete(row.key)
+              return remaining
+            })
+          })
       } catch (error) {
         setHistory((previous) => {
           const latest = previous.rows.get(row.key)
@@ -244,7 +254,7 @@ export function useThreadHistory(
     doneThreads: merged.doneThreads,
     records: merged.records,
     ready,
-    canSetDone: !persistent || writable,
+    canSetDone: (key: string) => (!persistent || writable) && !saving.has(key),
     setDone
   }
 }
