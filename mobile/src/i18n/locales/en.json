@@ -4129,6 +4129,7 @@
       "workingAnnouncement": "Agent is working. Model settings unlock when this turn finishes.",
       "title": "Chat options",
       "modelFullAccessLabel": "Model, {{value}}, full access",
+      "effortChipLabel": "Effort, {{value}}",
       "modelLabel": "Model, {{value}}",
       "permissionsLabel": "Permissions, {{value}}",
       "settingsLocked": "Model settings unlock when this turn finishes.",

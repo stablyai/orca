@@ -769,6 +769,7 @@
     "sessionOptionPickers": {
       "dispatchUnconfirmed": "Отправлено агенту — получение не подтверждено",
       "modelFullAccessLabel": "Модель: {{value}}, полный доступ",
+      "effortChipLabel": "Усилие: {{value}}",
       "modelLabel": "Модель: {{value}}",
       "permissions": "Разрешения",
       "permissionsLabel": "Разрешения: {{value}}",

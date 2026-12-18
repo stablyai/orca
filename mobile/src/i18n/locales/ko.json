@@ -1110,6 +1110,7 @@
     "sessionOptionPickers": {
       "dispatchUnconfirmed": "에이전트에 전송됨 — 확인되지 않음",
       "modelFullAccessLabel": "모델, {{value}}, 전체 액세스",
+      "effortChipLabel": "추론 수준, {{value}}",
       "modelLabel": "모델, {{value}}",
       "permissions": "권한",
       "applying": "적용 중…",

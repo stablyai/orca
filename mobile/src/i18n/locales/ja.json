@@ -766,6 +766,7 @@
     "sessionOptionPickers": {
       "dispatchUnconfirmed": "Agent に送信済み — 未確認",
       "modelFullAccessLabel": "モデル、{{value}}、フルアクセス",
+      "effortChipLabel": "推論レベル、{{value}}",
       "modelLabel": "モデル、{{value}}",
       "permissions": "権限",
       "applying": "適用中…",

@@ -766,6 +766,7 @@
     "sessionOptionPickers": {
       "dispatchUnconfirmed": "An den Agenten gesendet — nicht bestätigt",
       "modelFullAccessLabel": "Modell, {{value}}, Vollzugriff",
+      "effortChipLabel": "Denkaufwand, {{value}}",
       "modelLabel": "Modell, {{value}}",
       "permissions": "Berechtigungen",
       "applying": "Wird angewendet…",

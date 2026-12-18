@@ -760,6 +760,7 @@
     "sessionOptionPickers": {
       "dispatchUnconfirmed": "Ajana gönderildi, onaylanmadı",
       "modelFullAccessLabel": "Model, {{value}}, tam erişim",
+      "effortChipLabel": "Çaba, {{value}}",
       "modelLabel": "Model, {{value}}",
       "permissions": "İzinler",
       "permissionsLabel": "İzinler, {{value}}",

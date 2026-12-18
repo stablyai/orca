@@ -766,6 +766,7 @@
     "sessionOptionPickers": {
       "dispatchUnconfirmed": "已傳送給代理程式 — 尚未確認",
       "modelFullAccessLabel": "模型，{{value}}，完整存取權",
+      "effortChipLabel": "推理強度，{{value}}",
       "modelLabel": "模型，{{value}}",
       "permissions": "權限",
       "applying": "正在套用…",

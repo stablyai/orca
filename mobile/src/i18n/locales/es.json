@@ -759,6 +759,7 @@
     "sessionOptionPickers": {
       "dispatchUnconfirmed": "Enviado al agente — sin confirmar",
       "modelFullAccessLabel": "Modelo, {{value}}, acceso total",
+      "effortChipLabel": "Esfuerzo, {{value}}",
       "modelLabel": "Modelo, {{value}}",
       "permissions": "Permisos",
       "permissionsLabel": "Permisos, {{value}}",

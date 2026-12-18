@@ -766,6 +766,7 @@
     "sessionOptionPickers": {
       "dispatchUnconfirmed": "已发送给智能体 — 尚未确认",
       "modelFullAccessLabel": "模型，{{value}}，完全访问权限",
+      "effortChipLabel": "推理强度，{{value}}",
       "modelLabel": "模型，{{value}}",
       "permissions": "权限",
       "applying": "正在应用…",
