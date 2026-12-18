@@ -60,7 +60,53 @@ function isListToken(token: Tokens.Generic | undefined): token is Tokens.List {
   return token?.type === 'list' && Array.isArray(token.items)
 }
 
+const CODE_LINK_PREFIX = /^\[([\p{L}\p{M}\p{N} .,:-]*)(?=`)/u
+const CODE_LINK_SUFFIX = /^([\p{L}\p{M}\p{N} .,:-]*)\]\(([^\s<>\\[\]()`]+)\)/u
+const CODE_WITH_PAIRED_BRACKETS = /^(?:[^\r\n[\]]|\[[^[\]\r\n]*\])+$/
+
 class RichMarkdownTokenizer extends Tokenizer {
+  inlineSource?: string
+
+  // Marked pairs runs of different widths inside link labels. Retry only plain text around one code span.
+  link(source: string): Tokens.Link | Tokens.Image | undefined {
+    const original = super.link(source)
+    const block = this.inlineSource
+    if (original || !block || source[0] !== '[' || this.lexer.state.inLink) {
+      return original
+    }
+    const offset = block.length - source.length
+    if (offset > 0 && /[!(]/.test(block[offset - 1])) {
+      return
+    }
+
+    const prefix = CODE_LINK_PREFIX.exec(source)
+    if (!prefix) {
+      return
+    }
+    const code = this.codespan(source.slice(prefix[0].length))
+    if (!code?.text.includes('`') || !CODE_WITH_PAIRED_BRACKETS.test(code.raw)) {
+      return
+    }
+    const suffix = CODE_LINK_SUFFIX.exec(source.slice(prefix[0].length + code.raw.length))
+    if (!suffix || /&[#a-z]\w*;/i.test(suffix[2])) {
+      return
+    }
+
+    const plain = (text: string): Tokens.Text => ({ type: 'text', raw: text, text })
+    return {
+      type: 'link',
+      raw: prefix[0] + code.raw + suffix[0],
+      href: suffix[2],
+      title: null,
+      text: prefix[1] + code.raw + suffix[1],
+      tokens: [
+        ...(prefix[1] ? [plain(prefix[1])] : []),
+        code,
+        ...(suffix[1] ? [plain(suffix[1])] : [])
+      ]
+    }
+  }
+
   // Marked v18 lazy quotes call list directly then read raw, bypassing Tiptap’s no-break-space list tokenizer.
   list(source: string): Tokens.List | undefined {
     const token = super.list(source)
@@ -91,6 +137,21 @@ export function createTiptapMarkedFacade(): typeof marked {
   // Tiptap 3.22.5 parses via new instance.Lexer, so that constructor must retain the injected private registry.
   class RegistryLexer extends Lexer {
     private readonly registeredExtensions = this.options.extensions
+    inlineTokens(source: string, tokens?: Token[]): Token[] {
+      const parser = this.options.tokenizer
+      if (!(parser instanceof RichMarkdownTokenizer)) {
+        return super.inlineTokens(source, tokens)
+      }
+      // Nested labels have already been unescaped. Retrying those can invent a second link.
+      const parent = parser.inlineSource
+      parser.inlineSource = parent === undefined ? source : ''
+      try {
+        return super.inlineTokens(source, tokens)
+      } finally {
+        parser.inlineSource = parent
+      }
+    }
+
     blockTokens(source: string, tokens?: TokensList, lastParagraphClipped?: boolean): TokensList
     blockTokens(source: string, tokens?: Token[], lastParagraphClipped?: boolean): Token[]
     blockTokens(source: string, tokens?: Token[], lastParagraphClipped?: boolean): Token[] {

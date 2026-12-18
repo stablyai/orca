@@ -93,6 +93,11 @@ describe('rich markdown round trip', () => {
     expect(roundTripMarkdown(saved)).toBe(saved)
   })
 
+  it('keeps a backtick in the code part of a longer link label', () => {
+    const source = 'See [``a`b`` example](https://example.org).'
+    expect(roundTripMarkdown(source)).toBe(source)
+  })
+
   it('preserves an image in a details summary across an edit', () => {
     expect(
       markdownAfterTextReplace(
