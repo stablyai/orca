@@ -1,6 +1,7 @@
 import { OrcaShortcuts } from '../../modules/orca-shortcuts/src/index'
 import { readAllListedHostBots, subscribeHostBots } from '../bots/host-bot-store'
 import { loadStoredHostProfiles } from '../host-catalog/host-metadata-store'
+import { loadConnectedHostBots, type ConnectedHosts } from './load-connected-host-bots'
 import {
   shortcutBot,
   shortcutBotSnapshotSchema,
@@ -55,10 +56,10 @@ async function nextShortcutBots(): Promise<ShortcutBot[] | null> {
 }
 
 /** Saves each computer's bots for the Shortcuts bot picker and List Bots, which run without JS. */
-export function startShortcutBotSnapshot(): { schedule: () => void; stop: () => void } {
+export function startShortcutBotSnapshot(hosts: ConnectedHosts): () => void {
   const native = OrcaShortcuts
   if (!native) {
-    return { schedule: () => {}, stop: () => {} }
+    return () => {}
   }
   let timer: ReturnType<typeof setTimeout> | null = null
   let saving = Promise.resolve()
@@ -80,16 +81,18 @@ export function startShortcutBotSnapshot(): { schedule: () => void; stop: () => 
       timer = setTimeout(save, SAVE_DELAY_MS)
     }
   }
-  const unsubscribe = subscribeHostBots(schedule)
+  const stops = [
+    subscribeHostBots(schedule),
+    // An unpaired computer's client closes; nothing else says its bots should leave the list.
+    hosts.subscribeAllHosts(schedule),
+    loadConnectedHostBots(hosts)
+  ]
   // Also on launch, so a computer unpaired while Orca was closed leaves the list.
   schedule()
-  return {
-    schedule,
-    stop: () => {
-      unsubscribe()
-      if (timer !== null) {
-        clearTimeout(timer)
-      }
+  return () => {
+    stops.forEach((stop) => stop())
+    if (timer !== null) {
+      clearTimeout(timer)
     }
   }
 }

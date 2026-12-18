@@ -150,13 +150,7 @@ export function ShortcutSendRouter() {
       },
       finished: tellFinished
     })
-    const snapshot = startShortcutBotSnapshot()
-    const stops = [
-      // An unpaired computer's client closes; nothing else says its bots should leave the list.
-      app.current.clients.subscribeAllHosts(snapshot.schedule),
-      snapshot.stop,
-      stopRunner
-    ]
+    const stopSnapshot = startShortcutBotSnapshot(app.current.clients)
     const queued = OrcaShortcuts.addListener('onSendQueued', refreshShortcutSends)
     const foreground = AppState.addEventListener('change', (state) => {
       if (state === 'active') {
@@ -165,7 +159,8 @@ export function ShortcutSendRouter() {
     })
     refreshShortcutSends()
     return () => {
-      stops.forEach((stop) => stop())
+      stopSnapshot()
+      stopRunner()
       queued.remove()
       foreground.remove()
     }
