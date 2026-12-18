@@ -1,92 +1,151 @@
 import { EventEmitter } from 'node:events'
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import type { ChildProcessWithoutNullStreams } from 'node:child_process'
-
-const handlers = new Map<string, (_event: unknown, args: unknown) => unknown>()
-const { spawnMock, handleMock, resolveAuthorizedPathMock } = vi.hoisted(() => ({
-  spawnMock: vi.fn(),
-  handleMock: vi.fn((channel: string, handler: (event: unknown, args: unknown) => unknown) => {
-    handlers.set(channel, handler)
-  }),
-  resolveAuthorizedPathMock: vi.fn()
-}))
-
-vi.mock('child_process', () => ({
-  spawn: spawnMock
-}))
-
-vi.mock('electron', () => ({
-  ipcMain: {
-    handle: handleMock
-  }
-}))
-
-vi.mock('./filesystem-auth', () => ({
-  resolveAuthorizedPath: resolveAuthorizedPathMock
-}))
-
+import { mkdtemp, rm, writeFile } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import type { IpcMainInvokeEvent } from 'electron'
+import { describe, expect, it, vi } from 'vitest'
+import type { Store } from '../persistence/loading-store/store'
+import type { IpcHandleListener } from './lazy-ipc-handle-group'
+import { shutdownNotebookKernelsUnder } from '../notebook/running-notebook-kernels'
 import { registerNotebookHandlers } from './notebook'
 
-function createMockProcess(pid = 1234): ChildProcessWithoutNullStreams {
-  const proc = new EventEmitter() as ChildProcessWithoutNullStreams
-  Object.assign(proc, {
-    pid,
-    stdout: new EventEmitter(),
-    stderr: new EventEmitter(),
-    kill: vi.fn(),
-    unref: vi.fn()
+const { resolveUserNamedRegularFile, startNotebookKernel } = vi.hoisted(() => ({
+  resolveUserNamedRegularFile: vi.fn(),
+  startNotebookKernel: vi.fn()
+}))
+
+vi.mock('electron', () => ({ ipcMain: {} }))
+vi.mock('./filesystem/access/local-file-access-resolution', () => ({
+  resolveUserNamedRegularFile,
+  resolveDesktopAuthorizedPath: vi.fn()
+}))
+vi.mock('../notebook/notebook-kernel', () => ({ startNotebookKernel }))
+
+function registerHandlers() {
+  const listeners = new Map<string, IpcHandleListener>()
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the store only reaches the mocked path resolution.
+  const store = {} as Store
+  registerNotebookHandlers(store, {
+    handle: (channel, listener) => listeners.set(channel, listener)
   })
-  return proc
+  const sender = Object.assign(new EventEmitter(), {
+    id: 1,
+    isDestroyed: () => false,
+    send: vi.fn()
+  })
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the handlers read only the sender members the fake provides.
+  const event = { sender } as unknown as IpcMainInvokeEvent
+  return { listeners, sender, event }
 }
 
-describe('notebook IPC', () => {
-  let processKillSpy: ReturnType<typeof vi.spyOn>
-
-  beforeEach(() => {
-    handlers.clear()
-    vi.useFakeTimers()
-    vi.clearAllMocks()
-    resolveAuthorizedPathMock.mockResolvedValue('/repo/notebook.ipynb')
-    processKillSpy = vi.spyOn(process, 'kill').mockImplementation(() => true)
-  })
-
-  afterEach(() => {
-    processKillSpy.mockRestore()
-    vi.useRealTimers()
-  })
-
-  it('kills the Python process group when a cell times out', async () => {
-    const proc = createMockProcess(4321)
-    const killerProc = createMockProcess(4322)
-    spawnMock.mockReturnValueOnce(proc).mockReturnValue(killerProc)
-    registerNotebookHandlers({} as never)
-
-    const handler = handlers.get('notebook:runPythonCell')
-    expect(handler).toBeDefined()
-    const resultPromise = handler?.(null, {
-      filePath: '/repo/notebook.ipynb',
-      code: 'while True: pass'
-    }) as Promise<unknown>
-
-    await vi.advanceTimersByTimeAsync(60_000)
-    await expect(resultPromise).resolves.toMatchObject({
-      exitCode: null,
-      error: 'Python cell timed out.'
-    })
-    expect(proc.stdout.listenerCount('data')).toBe(0)
-    expect(proc.stderr.listenerCount('data')).toBe(0)
-    expect(proc.listenerCount('error')).toBe(0)
-    expect(proc.listenerCount('close')).toBe(0)
-
-    if (process.platform !== 'win32') {
-      expect(spawnMock).toHaveBeenCalledWith(
-        'python3',
-        expect.any(Array),
-        expect.objectContaining({ detached: true })
+describe('notebook:startKernel', () => {
+  it('does not let a superseded start replace the newer kernel', async () => {
+    const notebookPath = import.meta.filename
+    const { listeners, event } = registerHandlers()
+    let releaseOlderPath: (path: string) => void = () => {}
+    resolveUserNamedRegularFile
+      .mockImplementationOnce(
+        () =>
+          new Promise<string>((resolve) => {
+            releaseOlderPath = resolve
+          })
       )
-      expect(processKillSpy).toHaveBeenCalledWith(-4321, 'SIGTERM')
-      await vi.advanceTimersByTimeAsync(2000)
-      expect(processKillSpy).toHaveBeenCalledWith(-4321, 'SIGKILL')
+      .mockResolvedValue(notebookPath)
+    const newer = { execute: vi.fn(), interrupt: vi.fn(), shutdown: vi.fn() }
+    startNotebookKernel.mockReturnValue({
+      kernel: newer,
+      ready: Promise.resolve({ status: 'ready' }),
+      exited: new Promise<void>(() => {})
+    })
+    const start = listeners.get('notebook:startKernel')
+
+    const older = start?.(event, { filePath: notebookPath, python: '/envs/a/bin/python' })
+    await expect(
+      start?.(event, { filePath: notebookPath, python: '/envs/b/bin/python' })
+    ).resolves.toEqual({ status: 'ready' })
+    releaseOlderPath(notebookPath)
+
+    await expect(older).resolves.toMatchObject({ status: 'failed' })
+    expect(startNotebookKernel).toHaveBeenCalledTimes(1)
+    expect(startNotebookKernel).toHaveBeenCalledWith(
+      expect.objectContaining({ python: '/envs/b/bin/python' })
+    )
+    expect(newer.shutdown).not.toHaveBeenCalled()
+  })
+
+  it('lets a workspace removal stop the kernel and tells the window it is gone', async () => {
+    const workspace = await mkdtemp(join(tmpdir(), 'orca-notebook-'))
+    try {
+      const notebookPath = join(workspace, 'a.ipynb')
+      await writeFile(notebookPath, '{}')
+      resolveUserNamedRegularFile.mockResolvedValue(notebookPath)
+      const { listeners, sender, event } = registerHandlers()
+      let exit: () => void = () => {}
+      const kernel = {
+        execute: vi.fn(),
+        interrupt: vi.fn(),
+        shutdown: vi.fn(() => exit())
+      }
+      startNotebookKernel.mockReturnValue({
+        kernel,
+        ready: Promise.resolve({ status: 'ready' }),
+        exited: new Promise<void>((resolve) => {
+          exit = resolve
+        })
+      })
+      await listeners.get('notebook:startKernel')?.(event, {
+        filePath: notebookPath,
+        python: 'python3'
+      })
+
+      await shutdownNotebookKernelsUnder(workspace)
+
+      expect(kernel.shutdown).toHaveBeenCalledTimes(1)
+      expect(sender.send).toHaveBeenCalledWith('notebook:kernelFrame', {
+        filePath: notebookPath,
+        frame: { type: 'exit', detail: '' }
+      })
+    } finally {
+      await rm(workspace, { recursive: true, force: true })
+    }
+  })
+
+  it('does not mark the replacement kernel dead when removal stops the one it superseded', async () => {
+    const base = await mkdtemp(join(tmpdir(), 'orca-notebook-'))
+    try {
+      const notebookPath = join(base, 'a.ipynb')
+      await writeFile(notebookPath, '{}')
+      resolveUserNamedRegularFile.mockResolvedValue(notebookPath)
+      const { listeners, sender, event } = registerHandlers()
+      let exitOlder: () => void = () => {}
+      const older = { execute: vi.fn(), interrupt: vi.fn(), shutdown: vi.fn() }
+      const newer = { execute: vi.fn(), interrupt: vi.fn(), shutdown: vi.fn() }
+      startNotebookKernel
+        .mockReturnValueOnce({
+          kernel: older,
+          ready: Promise.resolve({ status: 'ready' }),
+          exited: new Promise<void>((resolve) => {
+            exitOlder = resolve
+          })
+        })
+        .mockReturnValueOnce({
+          kernel: newer,
+          ready: Promise.resolve({ status: 'ready' }),
+          exited: new Promise<void>(() => {})
+        })
+      const start = listeners.get('notebook:startKernel')
+      const workspace = join(base, 'wt')
+      await start?.(event, { filePath: notebookPath, python: join(workspace, '.venv/bin/python') })
+      await start?.(event, { filePath: notebookPath, python: 'python3' })
+      older.shutdown.mockImplementation(() => exitOlder())
+
+      await shutdownNotebookKernelsUnder(workspace)
+
+      expect(older.shutdown).toHaveBeenCalledTimes(2)
+      expect(newer.shutdown).not.toHaveBeenCalled()
+      expect(sender.send).not.toHaveBeenCalled()
+    } finally {
+      await rm(base, { recursive: true, force: true })
     }
   })
 })

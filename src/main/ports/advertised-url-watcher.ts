@@ -1,11 +1,7 @@
-// Watches PTY output for HTTP(S) URLs dev servers print on startup, caching the
-// advertised origin per {worktreeId, port} for the ports panel (vs the kernel bind).
-// Why a separate stateful buffer per PTY: ANSI sequences and URLs can straddle PTY
-// write boundaries, so we accumulate raw bytes and strip-and-scan only at newlines.
+// Per-PTY buffers preserve split ANSI/URLs; cache printed dev-server origins rather than kernel bind addresses.
 import {
   MAX_CACHE_ENTRIES,
-  MAX_PENDING_ENTRIES,
-  PENDING_PRE_BIND_LIMIT,
+  bufferPendingPtyOutput,
   PtyBuffer,
   cacheKey,
   dedupeChangeEvents,
@@ -15,14 +11,21 @@ import {
   type CacheKey,
   type ListenerScanState
 } from './advertised-url-parsing'
-import { considerAdvertisedUrl } from './advertised-url-cache-update'
+import { WorkspacePortScanOrder } from './workspace-port-scan-order'
+import { considerAdvertisedUrl, type CachedAdvertisedUrl } from './advertised-url-cache-update'
 import {
+  collectTrackedAdvertisedUrlWorktreeIds,
+  listenerScanState,
   lookupBestAdvertisedUrl,
-  shouldEvictAdvertisedUrlAfterScan
+  pruneOrphanedLocalSnapshots,
+  shouldEvictAdvertisedUrlAfterScan,
+  updateAdvertisedUrlScanSnapshots,
+  type AdvertisedUrlScanSnapshot
 } from './advertised-url-reconciliation'
-import { ownRetainedString } from '../../shared/own-retained-string'
+import { physicalWorkspaceOf } from '../../shared/workspace/identity/person-workspace-key'
+import { getPtyExecutionHost } from '../../shared/terminal/pty/lifecycle/terminal-execution-host'
+import type { WorkspacePortAdvertisedUrlChangedEvent } from '../../shared/workspace/ports/workspace-ports'
 
-export const MAX_ADVERTISED_URL_SCAN_SNAPSHOTS = 512
 export type HostKind = 'custom' | 'loopback' | 'private-ip' | 'public-ip'
 
 export type AdvertisedUrl = {
@@ -54,12 +57,14 @@ export type AdvertisedUrlWatcherOptions = {
 export class AdvertisedUrlWatcher {
   private readonly buffers = new Map<string, PtyBuffer>()
   private readonly ptyToWorktree = new Map<string, string>()
+  private readonly localPtys = new Set<string>()
   private readonly pending = new Map<string, string>()
-  private readonly cache = new Map<CacheKey, AdvertisedUrl>()
-  private readonly scanSnapshots = new Map<string, Map<number, number | undefined>>()
+  private readonly cache = new Map<CacheKey, CachedAdvertisedUrl>()
+  readonly localScans = new WorkspacePortScanOrder()
+  private readonly scanSnapshots = new Map<string, AdvertisedUrlScanSnapshot>()
   private readonly validationBaselines = new Map<CacheKey, ListenerScanState>()
   private readonly startupAbsentAllowances = new Set<CacheKey>()
-  private readonly listeners = new Set<(event: AdvertisedUrlChangeEvent) => void>()
+  private readonly listeners = new Set<(event: WorkspacePortAdvertisedUrlChangedEvent) => void>()
   private readonly now: () => number
   private readonly maxCacheEntries: number
 
@@ -68,19 +73,26 @@ export class AdvertisedUrlWatcher {
     this.maxCacheEntries = options.maxCacheEntries ?? MAX_CACHE_ENTRIES
   }
 
-  onDidChange(listener: (event: AdvertisedUrlChangeEvent) => void): () => void {
+  onDidChange(listener: (event: WorkspacePortAdvertisedUrlChangedEvent) => void): () => void {
     this.listeners.add(listener)
     return () => {
       this.listeners.delete(listener)
     }
   }
 
-  bindPty(ptyId: string, worktreeId: string): void {
+  bindPty(ptyId: string, worktreeId: string, connectionId: string | null = null): void {
+    const local = connectionId === null && getPtyExecutionHost(ptyId) === null
     const pending = this.pending.get(ptyId)
-    if (this.ptyToWorktree.get(ptyId) === worktreeId && pending === undefined) {
-      return
-    }
     this.ptyToWorktree.set(ptyId, worktreeId)
+    if (local) {
+      const first = this.localPtys.size === 0
+      this.localPtys.add(ptyId)
+      if (first) {
+        this.emitChange({ kind: 'first-local-pty' })
+      }
+    } else {
+      this.localPtys.delete(ptyId)
+    }
     if (pending !== undefined) {
       this.pending.delete(ptyId)
       this.ingest(ptyId, pending)
@@ -89,6 +101,7 @@ export class AdvertisedUrlWatcher {
 
   unbindPty(ptyId: string): void {
     this.ptyToWorktree.delete(ptyId)
+    this.localPtys.delete(ptyId)
     this.buffers.delete(ptyId)
     this.pending.delete(ptyId)
     const removedEvents: AdvertisedUrlChangeEvent[] = []
@@ -96,7 +109,7 @@ export class AdvertisedUrlWatcher {
       if (entry.ptyId !== ptyId) {
         continue
       }
-      // Why: SSH forward enrichment has no listener PID, so PTY teardown is the only reliable expiry signal.
+      // SSH forwards lack listener PIDs; PTY teardown supplies expiry evidence.
       this.cache.delete(key)
       this.validationBaselines.delete(key)
       this.startupAbsentAllowances.delete(key)
@@ -109,12 +122,15 @@ export class AdvertisedUrlWatcher {
   }
 
   forgetWorktree(worktreeId: string): void {
-    // Why: worktree IDs are reused, so a removed worktree must not leave scan baselines for a future one.
+    this.localScans.forgetWorktree(worktreeId)
+    // Reused worktree IDs must not inherit removed-worktree scan baselines. A teammate's own
+    // terminals (bound under their key) go with the Home they run in.
     for (const [ptyId, boundWorktreeId] of this.ptyToWorktree) {
-      if (boundWorktreeId !== worktreeId) {
+      if (physicalWorkspaceOf(boundWorktreeId) !== worktreeId) {
         continue
       }
       this.ptyToWorktree.delete(ptyId)
+      this.localPtys.delete(ptyId)
       this.buffers.delete(ptyId)
     }
 
@@ -122,13 +138,13 @@ export class AdvertisedUrlWatcher {
     const removedEvents: AdvertisedUrlChangeEvent[] = []
     for (const [key, entry] of this.cache) {
       const entryWorktreeId = worktreeIdFromCacheKey(key, entry.port)
-      if (entryWorktreeId !== worktreeId) {
+      if (physicalWorkspaceOf(entryWorktreeId) !== worktreeId) {
         continue
       }
       this.cache.delete(key)
       this.validationBaselines.delete(key)
       this.startupAbsentAllowances.delete(key)
-      removedEvents.push({ worktreeId, port: entry.port })
+      removedEvents.push({ worktreeId: entryWorktreeId, port: entry.port })
     }
     for (const event of dedupeChangeEvents(removedEvents)) {
       this.emitChange(event)
@@ -141,23 +157,8 @@ export class AdvertisedUrlWatcher {
     }
     const worktreeId = this.ptyToWorktree.get(ptyId)
     if (!worktreeId) {
-      // Why: daemon PTY data can arrive before the spawn handler resolves the worktreeId (src/main/ipc/pty.ts:1318-1323); buffer until bindPty replays.
-      const prior = this.pending.get(ptyId) ?? ''
-      const combined = prior + chunk
-      const merged =
-        combined.length > PENDING_PRE_BIND_LIMIT
-          ? ownRetainedString(combined.slice(-PENDING_PRE_BIND_LIMIT))
-          : combined
-      // Why: drop+reinsert refreshes Map insertion order (LRU) so the eviction below drops the oldest unbound PTY.
-      this.pending.delete(ptyId)
-      this.pending.set(ptyId, merged)
-      while (this.pending.size > MAX_PENDING_ENTRIES) {
-        const oldest = this.pending.keys().next().value
-        if (oldest === undefined) {
-          break
-        }
-        this.pending.delete(oldest)
-      }
+      // Daemon data can precede spawn-handler workspace binding; replay on bindPty.
+      bufferPendingPtyOutput(this.pending, ptyId, chunk)
       return
     }
     let buffer = this.buffers.get(ptyId)
@@ -171,6 +172,8 @@ export class AdvertisedUrlWatcher {
     }
     const timestamp = now ?? this.now()
     for (const url of extractUrlCandidates(finalized)) {
+      const listeners = this.scanSnapshots.get(worktreeId)?.listeners
+      const port = url.port ? Number(url.port) : url.protocol === 'https:' ? 443 : 80
       const events = considerAdvertisedUrl({
         url,
         ptyId,
@@ -179,10 +182,7 @@ export class AdvertisedUrlWatcher {
         cache: this.cache,
         validationBaselines: this.validationBaselines,
         startupAbsentAllowances: this.startupAbsentAllowances,
-        currentScanState: this.currentScanStateFor(
-          worktreeId,
-          url.port ? Number(url.port) : url.protocol === 'https:' ? 443 : 80
-        ),
+        currentScanState: listeners && listenerScanState(listeners, port),
         maxCacheEntries: this.maxCacheEntries
       })
       for (const event of events) {
@@ -191,7 +191,7 @@ export class AdvertisedUrlWatcher {
     }
   }
 
-  private emitChange(event: AdvertisedUrlChangeEvent): void {
+  private emitChange(event: WorkspacePortAdvertisedUrlChangedEvent): void {
     for (const listener of this.listeners) {
       try {
         listener(event)
@@ -202,27 +202,20 @@ export class AdvertisedUrlWatcher {
   }
 
   lookup(worktreeId: string, port: number, currentListenerPid?: number): AdvertisedUrl | undefined {
-    const key = cacheKey(worktreeId, port)
-    const entry = this.cache.get(key)
-    if (!entry) {
-      return undefined
-    }
-    if (currentListenerPid !== undefined) {
-      if (entry.validatedListenerPid === undefined) {
+    const entry = this.cache.get(cacheKey(worktreeId, port))
+    if (entry && currentListenerPid !== undefined) {
+      if (entry.validatedListenerPid === undefined || entry.pendingReprint) {
         entry.validatedListenerPid = currentListenerPid
+        entry.pendingReprint = false
       } else if (entry.validatedListenerPid !== currentListenerPid) {
-        // Why: a different process now listens on this port, so the captured banner may be unrelated — drop it.
-        this.cache.delete(key)
-        this.validationBaselines.delete(key)
-        this.startupAbsentAllowances.delete(key)
-        this.emitChange({ worktreeId, port })
+        // A changed listener PID invalidates the old banner.
+        this.invalidate(worktreeId, port)
         return undefined
       }
     }
     return entry
   }
 
-  /** Drop a single cached entry. */
   invalidate(worktreeId: string, port: number): void {
     const key = cacheKey(worktreeId, port)
     this.validationBaselines.delete(key)
@@ -232,24 +225,42 @@ export class AdvertisedUrlWatcher {
     }
   }
 
-  /** Reconcile the URL cache with a scanner snapshot. Unvalidated URLs stay tied to the
-   *  listener state seen at capture, so a later absent port or changed PID can't lazily bless them. */
+  /** Bind unvalidated URLs to capture-time listener state; later absent/changed listeners cannot bless them. */
   reconcileScan(
     worktreeIds: readonly string[],
     observations: readonly AdvertisedUrlListenerObservation[]
   ): void {
     const observedByPort = observedListenersByPort(observations)
-    const worktreeSet = new Set(worktreeIds)
+    this.reconcileObservedWorkspaces('ssh', new Map(worktreeIds.map((id) => [id, observedByPort])))
+  }
+
+  reconcileWorkspaces(
+    observations: ReadonlyMap<string, readonly AdvertisedUrlListenerObservation[]>,
+    fullScan = false,
+    isCurrent?: (worktreeId: string) => boolean
+  ): void {
+    if (fullScan) {
+      pruneOrphanedLocalSnapshots(this.scanSnapshots, observations, isCurrent)
+    }
+    this.reconcileObservedWorkspaces(
+      'local',
+      new Map([...observations].map(([id, listeners]) => [id, observedListenersByPort(listeners)]))
+    )
+  }
+
+  private reconcileObservedWorkspaces(
+    source: AdvertisedUrlScanSnapshot['source'],
+    observations: ReadonlyMap<string, Map<number, number | undefined>>
+  ): void {
     const removedEvents: AdvertisedUrlChangeEvent[] = []
 
     for (const [key, entry] of this.cache) {
       const worktreeId = worktreeIdFromCacheKey(key, entry.port)
-      if (!worktreeSet.has(worktreeId)) {
+      const observedByPort = observations.get(worktreeId)
+      if (!observedByPort) {
         continue
       }
-      const current = observedByPort.has(entry.port)
-        ? ({ kind: 'present', pid: observedByPort.get(entry.port) } as const)
-        : ({ kind: 'absent' } as const)
+      const current = listenerScanState(observedByPort, entry.port)
 
       if (
         shouldEvictAdvertisedUrlAfterScan({
@@ -269,26 +280,26 @@ export class AdvertisedUrlWatcher {
       }
     }
 
-    for (const worktreeId of worktreeSet) {
-      this.scanSnapshots.delete(worktreeId)
-      this.scanSnapshots.set(worktreeId, new Map(observedByPort))
-      while (this.scanSnapshots.size > MAX_ADVERTISED_URL_SCAN_SNAPSHOTS) {
-        const oldest = this.scanSnapshots.keys().next()
-        if (oldest.done || oldest.value === worktreeId) {
-          break
-        }
-        this.scanSnapshots.delete(oldest.value)
-      }
-    }
+    updateAdvertisedUrlScanSnapshots(this.scanSnapshots, source, observations)
     for (const event of removedEvents) {
       this.emitChange(event)
     }
   }
 
-  /** Find the best advertised URL for `port` across worktrees, scored via `shouldReplace`.
-   *  Scans all worktrees on the connection because an SSH port scanner reports ports for the
-   *  whole connection, not per-worktree. With `currentListenerPid`, mismatched pinned entries
-   *  are evicted and only the winner is pinned. */
+  hasLocalScanEvidence(): boolean {
+    // Local banners always have a bound local PTY. Unbinding evicts its cached URLs.
+    return (
+      this.localPtys.size > 0 ||
+      Array.from(this.pending.keys()).some((id) => getPtyExecutionHost(id) === null) ||
+      Array.from(this.scanSnapshots.values()).some((snapshot) => snapshot.source === 'local')
+    )
+  }
+
+  getTrackedWorktreeIds(): Set<string> {
+    return collectTrackedAdvertisedUrlWorktreeIds(this.cache, this.scanSnapshots)
+  }
+
+  /** SSH scans span workspaces; evict mismatched listener PIDs and pin only the winning URL. */
   lookupBest(
     worktreeIds: readonly string[],
     port: number,
@@ -306,21 +317,15 @@ export class AdvertisedUrlWatcher {
   }
 
   clear(): void {
+    this.localScans.clear()
     this.buffers.clear()
     this.ptyToWorktree.clear()
+    this.localPtys.clear()
     this.pending.clear()
     this.cache.clear()
     this.scanSnapshots.clear()
     this.validationBaselines.clear()
     this.startupAbsentAllowances.clear()
-  }
-
-  private currentScanStateFor(worktreeId: string, port: number): ListenerScanState | undefined {
-    const snapshot = this.scanSnapshots.get(worktreeId)
-    if (!snapshot) {
-      return undefined
-    }
-    return snapshot.has(port) ? { kind: 'present', pid: snapshot.get(port) } : { kind: 'absent' }
   }
 }
 

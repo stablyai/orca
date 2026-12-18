@@ -1,30 +1,50 @@
-import type { BrowserWindow } from 'electron'
-import { ipcMain } from 'electron'
+import type { IpcHandleRegistrar } from '../lazy-ipc-handle-group'
+import type { BroadcastableWindow } from '../../host/full-window-broadcast-port'
 import { randomUUID } from 'node:crypto'
-import type { Store } from '../../persistence'
+import type { Store } from '../../persistence/loading-store/store'
 import type { SparsePreset } from '../../../shared/worktree/create-types'
-import { normalizeSparseDirectories } from '../sparse-checkout-directories'
+import {
+  normalizeSparsePresetDirectories,
+  normalizeSparsePresetName
+} from './sparse-preset-validation'
+import {
+  SparsePresetValidationError,
+  type SparsePresetFailure
+} from '../../../shared/worktree/creation/sparse-preset-failure'
+import { assertWslMoveProjectWritable } from '../../persistence/moving-wsl-projects/quiescence/wsl-move-scope-guard'
+import { broadcastToFullWindowsOrFallback } from '../../host/full-window-broadcast-port'
 
-export function registerSparsePresetHandlers(mainWindow: BrowserWindow, store: Store): void {
-  // ── Sparse presets ─────────────────────────────────────────────
-  // Why: repo-scoped reusable directory lists for the new-workspace composer; broadcast on change so open composers refresh.
-
-  ipcMain.handle('sparsePresets:list', (_event, args: { repoId: string }) => {
+export function registerSparsePresetHandlers(
+  mainWindow: BroadcastableWindow | null,
+  store: Store,
+  ipc: IpcHandleRegistrar
+): void {
+  ipc.handle('sparsePresets:list', (_event, args: { repoId: string }) => {
     return store.getSparsePresets(args.repoId)
   })
 
-  ipcMain.handle(
+  ipc.handle(
     'sparsePresets:save',
     (
       _event,
       args: { repoId: string; id?: string; name: string; directories: string[] }
-    ): SparsePreset => {
+    ): SparsePreset | SparsePresetFailure => {
       const repo = store.getRepo(args.repoId)
       if (!repo) {
         throw new Error(`Repo "${args.repoId}" not found`)
       }
-      const name = normalizeSparsePresetName(args.name)
-      const directories = normalizeSparsePresetDirectories(args.directories)
+      assertWslMoveProjectWritable(store, { repoId: args.repoId })
+      let name: string
+      let directories: string[]
+      try {
+        name = normalizeSparsePresetName(args.name)
+        directories = normalizeSparsePresetDirectories(args.directories)
+      } catch (error) {
+        if (error instanceof SparsePresetValidationError) {
+          return error.data
+        }
+        throw error
+      }
       const now = Date.now()
       const existing = args.id
         ? store.getSparsePresets(args.repoId).find((preset) => preset.id === args.id)
@@ -43,48 +63,17 @@ export function registerSparsePresetHandlers(mainWindow: BrowserWindow, store: S
     }
   )
 
-  ipcMain.handle('sparsePresets:remove', (_event, args: { repoId: string; presetId: string }) => {
+  ipc.handle('sparsePresets:remove', (_event, args: { repoId: string; presetId: string }) => {
     const repo = store.getRepo(args.repoId)
     if (!repo) {
       throw new Error(`Repo "${args.repoId}" not found`)
     }
+    assertWslMoveProjectWritable(store, { repoId: args.repoId })
     store.removeSparsePreset(args.repoId, args.presetId)
     notifySparsePresetsChanged(mainWindow, args.repoId)
   })
 }
 
-function notifySparsePresetsChanged(mainWindow: BrowserWindow, repoId: string): void {
-  if (!mainWindow.isDestroyed()) {
-    mainWindow.webContents.send('sparsePresets:changed', { repoId })
-  }
-}
-
-function normalizeSparsePresetName(name: string): string {
-  const trimmed = name.trim()
-  if (!trimmed) {
-    throw new Error('Preset name is required.')
-  }
-  if (trimmed.length > 80) {
-    throw new Error('Preset name is too long.')
-  }
-  return trimmed
-}
-
-function normalizeSparsePresetDirectories(directories: string[]): string[] {
-  let normalized: string[]
-  try {
-    normalized = normalizeSparseDirectories(directories)
-  } catch (err) {
-    if (
-      err instanceof Error &&
-      err.message === 'Sparse checkout directories must be repo-relative paths.'
-    ) {
-      throw new Error('Preset directories must be repo-relative paths.')
-    }
-    throw err
-  }
-  if (normalized.length === 0) {
-    throw new Error('Preset must have at least one directory.')
-  }
-  return normalized
+function notifySparsePresetsChanged(mainWindow: BroadcastableWindow | null, repoId: string): void {
+  broadcastToFullWindowsOrFallback(mainWindow, 'sparsePresets:changed', { repoId })
 }

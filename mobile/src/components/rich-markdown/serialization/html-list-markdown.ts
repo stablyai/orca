@@ -1,0 +1,203 @@
+import { codeBlockMarkdown } from './html-code-block-markdown'
+import { endsSourceBreak } from './html-emphasis-delimiter'
+import { inlineNodesMarkdown, LINE_BREAK_TAG, trailingLineBreaks } from './html-inline-markdown'
+import { escapeFenceLikeLines } from './markdown-code-fence'
+import {
+  BLANK_BEFORE_ATTRIBUTE,
+  ITEM_BLOCKS_ATTRIBUTE,
+  WRAP_INDENT_ATTRIBUTE
+} from './markdown-inline-render'
+import { escapeBulletRuleText } from './markdown-list-parse'
+
+// Only a wrap break writes a newline here; an empty line between two would end the item, so it is dropped.
+function itemInlineMarkdown(nodes: Iterable<Node>): string {
+  const markdown = escapeFenceLikeLines(
+    inlineNodesMarkdown(nodes, 'item')
+      .replace(/\n\s*\n/g, '\n')
+      .trim()
+  )
+  // A lone trailing <br> not from the source is the browser's invisible caret placeholder; a run of two draws an empty line.
+  const trailing = trailingLineBreaks(markdown)
+  return trailing.count === 1 && trailing.start > 0 && !endsSourceBreak(nodes)
+    ? markdown.slice(0, trailing.start).trimEnd()
+    : markdown
+}
+
+// Remove checkbox label/nested lists on clone only: live checkbox must remain, nested lists serialize at own indentation.
+export function listItemText(item: Element): string {
+  const clone = item.cloneNode(true)
+  // `cloneNode` is typed as returning a `Node`; an element's deep copy is an element.
+  if (!(clone instanceof Element)) {
+    return ''
+  }
+  clone.querySelectorAll('label').forEach((label) => label.remove())
+  clone.querySelectorAll('ul, ol').forEach((list) => list.remove())
+  return itemInlineMarkdown(clone.childNodes)
+}
+
+function hasOwnedCodeBlock(item: Element): boolean {
+  const pending = Array.from(item.children)
+  for (let node = pending.pop(); node; node = pending.pop()) {
+    const tag = node.tagName.toLowerCase()
+    if (tag === 'pre') {
+      return true
+    }
+    if (tag === 'p' || tag === 'div') {
+      pending.push(...Array.from(node.children))
+    }
+  }
+  return false
+}
+
+// An item's paragraphs and code blocks as Markdown lines, or null when the one-line writer applies.
+// Headings, quotes, tables and rules also fall back to that writer rather than lose their markers here.
+function listItemBlockMarkdown(item: Element, isTask: boolean): string | null {
+  if (!item.hasAttribute(ITEM_BLOCKS_ATTRIBUTE) && !hasOwnedCodeBlock(item)) {
+    return null
+  }
+  let body = ''
+  let previousCode: boolean | null = null
+  let firstCode = false
+  // A fence needs no blank line beside it, so tight README items stay tight; paragraphs need one.
+  const push = (markdown: string, code: boolean) => {
+    if (previousCode === null) {
+      firstCode = code
+    } else {
+      body += previousCode || code ? '\n' : '\n\n'
+    }
+    body += markdown
+    previousCode = code
+  }
+  let inline: Node[] = []
+  let nested = false
+  const flush = () => {
+    const nodes = inline
+    const markdown = itemInlineMarkdown(nodes)
+    inline = []
+    // A paragraph holding only the caret placeholder saves as nothing, as it does outside lists; an authored <br> stays.
+    if (markdown && (markdown !== LINE_BREAK_TAG || endsSourceBreak(nodes))) {
+      push(markdown, false)
+    }
+  }
+  const pending: (Node | null)[] = []
+  const pushChildren = (parent: Node) => {
+    for (let index = parent.childNodes.length - 1; index >= 0; index -= 1) {
+      const child = parent.childNodes.item(index)
+      if (child) {
+        pending.push(child)
+      }
+    }
+  }
+  pushChildren(item)
+  while (pending.length) {
+    const node = pending.pop()
+    if (!node) {
+      flush()
+      continue
+    }
+    if (node instanceof Element) {
+      const tag = node.tagName.toLowerCase()
+      if (tag === 'ul' || tag === 'ol' || tag === 'label') {
+        nested ||= tag !== 'label'
+        continue
+      }
+      if (nested || /^(h[1-6]|blockquote|table|hr)$/.test(tag)) {
+        return null
+      }
+      if (tag === 'pre') {
+        flush()
+        push(codeBlockMarkdown(node), true)
+        continue
+      }
+      if (tag === 'p' || tag === 'div') {
+        flush()
+        pending.push(null)
+        pushChildren(node)
+        continue
+      }
+    }
+    if (nested && node.textContent?.trim()) {
+      return null
+    }
+    inline.push(node)
+  }
+  flush()
+  if (!body) {
+    return null
+  }
+  // The task reader cannot open a fence after the checkbox, so an empty first line holds the place.
+  return isTask && firstCode ? `${LINE_BREAK_TAG}\n${body}` : body
+}
+
+/** The lists directly inside an item, rather than every list anywhere beneath it. */
+export function directNestedLists(item: Element): Element[] {
+  return Array.from(item.querySelectorAll('ul, ol')).filter((list) => list.closest('li') === item)
+}
+
+// Non-li-owned lists are standalone blocks wherever engine placed them, including inside p; li-owned nested lists serialize at own indentation.
+export function holdsUnownedList(element: Element): boolean {
+  return Array.from(element.querySelectorAll('ul, ol')).some((list) => list.closest('li') === null)
+}
+
+// An empty task saves as a bare `- [ ]` rather than leaving trailing whitespace on its line.
+function itemLine(prefix: string, text: string, isTask: boolean): string {
+  return isTask && !text ? prefix.trimEnd() : prefix + text
+}
+
+// Blank separator lines stay empty; every other line after the first takes the indent.
+function indentFollowingLines(text: string, indent: string): string {
+  return text.replace(/\n(?=[^\n])/g, `\n${indent}`)
+}
+
+function wrappedLineIndent(item: Element, continuation: string): string {
+  const offset = Number(
+    item.querySelector(`br[${WRAP_INDENT_ATTRIBUTE}]`)?.getAttribute(WRAP_INDENT_ATTRIBUTE) ?? 0
+  )
+  return ' '.repeat(Math.max(0, continuation.length + offset))
+}
+
+// Nested lines are left as written because the reader keeps indented rule lines as items.
+function escapeRuleText(marker: string, text: string, indent: string): string {
+  return !indent && marker === '- ' ? escapeBulletRuleText(text) : text
+}
+
+// Children start at the parent's content column; prefer markup item number over position to keep pasted/split renumbering.
+// legacyChildIndent writes older builds' two-space children under numbered items without code, for comparing saved sources.
+export function listMarkdown(element: Element, indent = '', legacyChildIndent = false): string {
+  const tag = element.tagName.toLowerCase()
+  const isTask = element.getAttribute('data-type') === 'taskList'
+  const parsedStart = tag === 'ol' ? Number.parseInt(element.getAttribute('start') ?? '1', 10) : 1
+  const orderedStart = Number.isFinite(parsedStart) ? parsedStart : 1
+  return Array.from(element.children)
+    .map((item, index) => {
+      if (item.tagName.toLowerCase() !== 'li') {
+        return ''
+      }
+      let marker: string
+      if (isTask) {
+        const input = item.querySelector<HTMLInputElement>('input[type="checkbox"]')
+        marker = `- [${input && input.checked ? 'x' : ' '}] `
+      } else {
+        // `||` rather than `??`: an empty attribute is no number, and the next source answers.
+        const listNumber = item.getAttribute('data-list-number') || item.getAttribute('value')
+        marker = tag === 'ol' ? `${listNumber || orderedStart + index}. ` : '- '
+      }
+      const blockMarkdown = listItemBlockMarkdown(item, isTask)
+      const continuation = indent + ' '.repeat(tag === 'ol' ? marker.length : 2)
+      const text = escapeRuleText(marker, blockMarkdown ?? listItemText(item), indent)
+      // Outside a code block only a wrap break writes a newline, so a one-line item skips the lookup.
+      const followingIndent =
+        !blockMarkdown && text.includes('\n') ? wrappedLineIndent(item, continuation) : continuation
+      const line = itemLine(indent + marker, indentFollowingLines(text, followingIndent), isTask)
+      const childIndent =
+        legacyChildIndent && tag === 'ol' && !blockMarkdown ? `${indent}  ` : continuation
+      const nested = directNestedLists(item)
+        .map((list) => listMarkdown(list, childIndent, legacyChildIndent))
+        .filter(Boolean)
+        .join('\n')
+      const gap = indent && item.hasAttribute(BLANK_BEFORE_ATTRIBUTE) ? '\n' : ''
+      return gap + (nested ? `${line}\n${nested}` : line)
+    })
+    .filter(Boolean)
+    .join('\n')
+}

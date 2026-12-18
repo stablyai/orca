@@ -1,34 +1,45 @@
 import type { ManagedPaneInternal } from './pane-manager-types'
-import { safeFit } from './pane-tree-ops'
+import './pane-layout/pane-tree-ops'
+import { safeFit } from './terminal-fit/pane-fit'
 import {
   attachPaneFitResizeObserver,
   detachPaneFitResizeObserver
-} from './pane-fit-resize-observer'
-import { clearPendingSplitScrollRestore } from './pane-split-scroll'
-import { cancelDeferredScrollRestore } from './pane-scroll'
-import { activateOrcaTerminalUnicodeProvider } from '../../../../shared/terminal-unicode-provider'
-import { attachTerminalMouseWheelMultiplier } from './pane-terminal-mouse-wheel'
-import { attachTerminalScrollIntentTracking } from './terminal-scroll-intent-dom-tracking'
+} from './terminal-fit/pane-fit-resize-observer'
+import { clearPendingSplitScrollRestore } from './terminal-scroll/pane-split-scroll'
+import { cancelDeferredScrollRestore } from './terminal-scroll/pane-scroll'
+import { activateOrcaTerminalUnicodeProvider } from '../../../../shared/terminal/appearance/terminal-unicode-provider'
+import { attachTerminalMouseWheelMultiplier } from './terminal-input/pane-terminal-mouse-wheel'
+import { attachTerminalScrollIntentTracking } from './terminal-scroll/terminal-scroll-intent-dom-tracking'
 import {
   installTerminalLinkifierHoverResetOnMouseLeave,
   installTerminalLinkifierHoverResetOnWindowBlur
-} from './terminal-linkifier-hover-reset-on-mouseleave'
-import { installTerminalLinkifierHoverResetOnWrite } from './terminal-linkifier-hover-reset-on-write'
-import { attachDomRendererFocusClassSync } from './pane-dom-focus-class-sync'
-import { attachWebgl, cancelPendingWebglRefresh, disposeWebgl } from './pane-webgl-renderer'
-import { rebuildAttachedWebgl } from './pane-webgl-reattach'
-import { configureLazyArabicShapingJoiner } from './terminal-arabic-shaping-joiner'
-import { TerminalLigaturesAddon } from './terminal-ligatures-addon'
-import { attachInlineImages, detachInlineImages } from './pane-inline-images'
-import { installTerminalImeCandidateAnchor } from './terminal-ime-candidate-anchor'
+} from './terminal-input/terminal-linkifier-hover-reset-on-mouseleave'
+import { installTerminalLinkifierHoverResetOnWrite } from './terminal-input/terminal-linkifier-hover-reset-on-write'
+import { attachDomRendererFocusClassSync } from './pane-focus/pane-dom-focus-class-sync'
+import { attachDomBlockFill } from './terminal-rendering/terminal-dom-block-fill'
+import { detachHiddenDomRenderer } from './terminal-rendering/terminal-hidden-dom-renderer'
+import {
+  attachWebgl,
+  cancelPendingWebglRefresh,
+  disposeWebgl
+} from './terminal-rendering/pane-webgl-renderer'
+import { rebuildAttachedWebgl } from './terminal-rendering/pane-webgl-reattach'
+import { configureLazyArabicShapingJoiner } from './terminal-rendering/terminal-arabic-shaping-joiner'
+import {
+  getTerminalLigaturesAddonConstructor,
+  primeTerminalLigaturesAddon,
+  rearmTerminalLigaturesAddonLoad,
+  setTerminalLigaturesAddonLoadHandlers
+} from './terminal-rendering/terminal-ligatures-addon-loader'
+import { attachInlineImages, detachInlineImages } from './terminal-rendering/pane-inline-images'
+import { installTerminalImeCandidateAnchor } from './terminal-input/terminal-ime-candidate-anchor'
+import { cancelPendingTerminalViewportPresents } from './terminal-rendering/pane-viewport-present'
+import { cancelPendingTerminalImeInputContextRefocusIn } from '@/components/terminal-pane/input/ime/terminal-ime-input-context-refresh'
+import { releaseReplayGuardsForDisposedTerminal } from '@/components/terminal-pane/snapshots/replay-guard'
 
-// ---------------------------------------------------------------------------
-// Pane creation, terminal open/close, addon management
-// ---------------------------------------------------------------------------
+import './pane-dom-creation'
 
-export { createPaneDOM } from './pane-dom-creation'
-
-/** Open terminal into its container and load addons. Must be called after the container is in the DOM. */
+/** Open after DOM insertion; named options prevent silently swapped adjacent booleans. */
 export function openTerminal(
   pane: ManagedPaneInternal,
   // Named rather than positional: two adjacent optional booleans swap silently.
@@ -41,22 +52,16 @@ export function openTerminal(
     linkTooltip,
     terminalTuiScrollSensitivity,
     fitAddon,
-    searchAddon,
-    serializeAddon,
     unicode11Addon,
     webLinksAddon
   } = pane
 
-  // Open terminal into DOM
   terminal.open(xtermContainer)
-  // Why: terminal.element sits under the padded xterm container. Pane-level
-  // placement keeps the hover URL on the true bottom-left window corner.
+  // Pane-level tooltips reach the true corner; terminal.element sits inside xterm padding.
   container.appendChild(linkTooltip)
 
-  // Load addons (order matters: WebGL must be after open())
+  // WebGL must load after open(). SearchAddon and SerializeAddon load lazily on first access.
   terminal.loadAddon(fitAddon)
-  terminal.loadAddon(searchAddon)
-  terminal.loadAddon(serializeAddon)
   terminal.loadAddon(unicode11Addon)
   terminal.loadAddon(webLinksAddon)
   attachTerminalMouseWheelMultiplier(terminal, {
@@ -67,10 +72,7 @@ export function openTerminal(
     xtermContainer,
     pane.leafId
   )
-  // Why: a link streamed into a visible pane under a stationary pointer would
-  // otherwise stay un-underlined/un-clickable until the mouse crosses to a new
-  // line; invalidate the linkifier hover cache when output lands so the next
-  // pointer move re-linkifies it.
+  // Invalidate hover cache on output so streamed links under a stationary pointer relink on its next move.
   pane.linkifierHoverResetDisposable = installTerminalLinkifierHoverResetOnWrite(terminal)
   pane.linkifierMouseLeaveResetDisposable = installTerminalLinkifierHoverResetOnMouseLeave(
     terminal,
@@ -81,29 +83,19 @@ export function openTerminal(
     linkTooltip
   )
 
-  // Activate Orca's Unicode 11 width shim *before* any caller-driven write. CJK / emoji /
-  // ZWJ codepoints get baked into the buffer at the active unicode version on
-  // write — if a restore (snapshot, scrollback, cold-restore) writes bytes
-  // through xterm while the default v6 width tables are still active, wide
-  // chars lay out as single cells and any subsequent re-measurement breaks
-  // pairing (visible as broken `?`-style glyphs). All restore paths
-  // (replayTerminalLayout → splitPane/createInitialPane → openTerminal,
-  // restoreScrollbackBuffers, handleReattachResult) run after openTerminal,
-  // so the activation must stay at this position.
+  // Activate Unicode v11 before every restore/write path: xterm bakes widths into cells, and default v6 mismeasures CJK/emoji/ZWJ into broken glyphs.
   activateOrcaTerminalUnicodeProvider(terminal)
 
-  // Why: any xterm character joiner makes every repaint scan the whole grid.
-  // Defer registration until the first RTL write; replay and live paths both
-  // ensure it before parsing, so restored Arabic still shapes immediately.
+  // Any joiner scans the whole grid each repaint; register lazily before the first live/replayed RTL parse.
   pane.arabicShapingJoinerCleanup = configureLazyArabicShapingJoiner(
     terminal,
     () => pane.webglAddon != null
   )
 
-  // Store so disposePane() can remove it and avoid a memory leak.
-  pane.compositionHandler = installTerminalImeCandidateAnchor(terminal)
+  pane.imeCandidateAnchorCleanup = installTerminalImeCandidateAnchor(terminal)
 
   pane.focusClassSyncCleanup = attachDomRendererFocusClassSync(terminal.element)
+  pane.domBlockFillCleanup = attachDomBlockFill(terminal)
 
   // Configure the first atlas with ligatures instead of immediately rebuilding it.
   if (ligatures) {
@@ -115,11 +107,12 @@ export function openTerminal(
   }
   if (pane.gpuRenderingEnabled) {
     attachWebgl(pane)
+  } else if (pane.webglAttachmentDeferred) {
+    detachHiddenDomRenderer(pane.terminal)
   }
 
   attachPaneFitResizeObserver(pane)
 
-  // Initial fit (deferred to ensure layout has settled)
   if (pane.pendingInitialFitRafId != null) {
     cancelAnimationFrame(pane.pendingInitialFitRafId)
   }
@@ -129,13 +122,27 @@ export function openTerminal(
   })
 }
 
+const panesAwaitingLigaturesAddon = new Set<ManagedPaneInternal>()
+
+setTerminalLigaturesAddonLoadHandlers({
+  onLoaded: () => {
+    for (const pane of panesAwaitingLigaturesAddon) {
+      try {
+        attachLigatures(pane)
+      } catch (err) {
+        panesAwaitingLigaturesAddon.delete(pane)
+        console.warn('[terminal] deferred ligatures attach failed for pane', pane.id, err)
+      }
+    }
+  }
+})
+
 export function disposeLigatures(pane: ManagedPaneInternal): void {
+  panesAwaitingLigaturesAddon.delete(pane)
   if (pane.ligaturesAddon) {
     try {
       pane.ligaturesAddon.dispose()
-    } catch {
-      /* ignore */
-    }
+    } catch {}
     pane.ligaturesAddon = null
   }
 }
@@ -144,20 +151,22 @@ export function attachLigatures(pane: ManagedPaneInternal): void {
   if (pane.ligaturesAddon) {
     return
   }
+  const LigaturesAddonConstructor = getTerminalLigaturesAddonConstructor()
+  if (!LigaturesAddonConstructor) {
+    panesAwaitingLigaturesAddon.add(pane)
+    void primeTerminalLigaturesAddon()
+    return
+  }
+  panesAwaitingLigaturesAddon.delete(pane)
   try {
-    const ligaturesAddon = new TerminalLigaturesAddon()
+    const ligaturesAddon = new LigaturesAddonConstructor()
     pane.terminal.loadAddon(ligaturesAddon)
     pane.ligaturesAddon = ligaturesAddon
-    // Why: ligatures can be enabled after rows already rendered, especially
-    // from Settings. Force existing glyph runs to be recomputed immediately.
+    // Recompute existing glyph runs when ligatures are enabled after rendering, including Settings toggles.
     if (!pane.webglAttachmentDeferred) {
       pane.terminal.refresh(0, pane.terminal.rows - 1)
     }
-    // Why: the WebGL renderer builds its glyph texture atlas at activation
-    // time, so `font-feature-settings` applied after WebGL loaded won't
-    // reach the GPU-rendered cells until the atlas is rebuilt. The upstream
-    // docs call this out explicitly — reactivating WebGL after ligatures
-    // forces a fresh atlas that includes the ligated glyphs.
+    // WebGL samples font features at atlas creation; rebuild after enabling ligatures so GPU cells reflect them.
     rebuildAttachedWebgl(pane)
   } catch (err) {
     console.warn('[terminal] ligatures addon failed to attach for pane', pane.id, err)
@@ -165,17 +174,17 @@ export function attachLigatures(pane: ManagedPaneInternal): void {
   }
 }
 
-/** Enable or disable ligatures in-place, reusing the running terminal so the
- *  setting can be toggled without dropping scrollback or the PTY binding. */
 export function setLigaturesEnabled(pane: ManagedPaneInternal, enabled: boolean): void {
   if (enabled) {
+    rearmTerminalLigaturesAddonLoad()
     attachLigatures(pane)
-  } else if (pane.ligaturesAddon) {
+  } else {
+    const hadLigatures = pane.ligaturesAddon !== null
     disposeLigatures(pane)
-    // Why: ligatures lived inside the WebGL atlas, so after disposing the
-    // addon the atlas still holds the ligated glyphs. Rebuild it so text
-    // renders as the non-ligated fallback immediately.
-    rebuildAttachedWebgl(pane)
+    if (hadLigatures) {
+      // Disposed ligatures remain baked into the WebGL atlas; rebuild for immediate non-ligated rendering.
+      rebuildAttachedWebgl(pane)
+    }
   }
 }
 
@@ -183,6 +192,8 @@ export function disposePane(
   pane: ManagedPaneInternal,
   panes: Map<number, ManagedPaneInternal>
 ): void {
+  cancelPendingTerminalImeInputContextRefocusIn(pane.container)
+  cancelPendingTerminalViewportPresents(pane.terminal)
   if (pane.pendingInitialFitRafId != null) {
     cancelAnimationFrame(pane.pendingInitialFitRafId)
     pane.pendingInitialFitRafId = null
@@ -201,8 +212,12 @@ export function disposePane(
   pane.paneDragCleanup = null
   pane.focusClassSyncCleanup?.()
   pane.focusClassSyncCleanup = null
+  pane.domBlockFillCleanup?.()
+  pane.domBlockFillCleanup = null
   pane.terminalScrollIntentDisposable?.dispose()
   pane.terminalScrollIntentDisposable = null
+  pane.mouseEncodingTrackerDisposable?.dispose()
+  pane.mouseEncodingTrackerDisposable = null
   pane.linkifierHoverResetDisposable?.dispose()
   pane.linkifierHoverResetDisposable = null
   pane.linkifierMouseLeaveResetDisposable?.dispose()
@@ -212,71 +227,49 @@ export function disposePane(
   // Deregister the RTL shaping joiner: terminal.dispose() below does not.
   try {
     pane.arabicShapingJoinerCleanup?.()
-  } catch {
-    /* ignore */
-  }
+  } catch {}
   pane.arabicShapingJoinerCleanup = null
-  if (pane.compositionHandler) {
-    pane.terminal.element?.removeEventListener('compositionstart', pane.compositionHandler)
-    pane.terminal.element?.removeEventListener('compositionupdate', pane.compositionHandler)
-    pane.compositionHandler = null
-  }
+  pane.imeCandidateAnchorCleanup?.()
+  pane.imeCandidateAnchorCleanup = null
   try {
     clearPendingSplitScrollRestore(pane)
-  } catch {
-    /* ignore */
-  }
+  } catch {}
   try {
-    // Why: fit retries own xterm markers and frame callbacks independently of
-    // split restoration; both must be released before terminal disposal.
+    // Fit retries own markers/frames independently of split restoration; release both before terminal disposal.
     cancelDeferredScrollRestore(pane.terminal)
-  } catch {
-    /* ignore */
-  }
-  try {
-    pane.ligaturesAddon?.dispose()
-  } catch {
-    /* ignore */
-  }
-  // Detach removes the pane from the deferred-attach set and disposes the addon
-  // (canvas layers + parser handlers) before the terminal surface goes away.
+  } catch {}
+  disposeLigatures(pane)
+  // Detach pending and live image addons before terminal teardown, including their canvases/parser handlers.
   detachInlineImages(pane)
+  pane.webglReparentReattachPending = false
+  pane.pendingReparentScrollRestore = false
   disposeWebgl(pane)
-  try {
-    pane.searchAddon.dispose()
-  } catch {
-    /* ignore */
-  }
-  try {
-    pane.serializeAddon.dispose()
-  } catch {
-    /* ignore */
+  if (pane.disposeLazyAddons) {
+    pane.disposeLazyAddons()
+  } else {
+    try {
+      pane.searchAddon.dispose()
+    } catch {}
+    try {
+      pane.serializeAddon.dispose()
+    } catch {}
   }
   try {
     pane.unicode11Addon.dispose()
-  } catch {
-    /* ignore */
-  }
+  } catch {}
   try {
     pane.webLinksAddon.dispose()
-  } catch {
-    /* ignore */
-  }
+  } catch {}
   try {
     pane.fitAddon.dispose()
-  } catch {
-    /* ignore */
-  }
+  } catch {}
   try {
     // Drop renderer selection state before a recovery remount replaces the surface.
     pane.terminal.clearSelection()
-  } catch {
-    /* ignore */
-  }
+  } catch {}
   try {
     pane.terminal.dispose()
-  } catch {
-    /* ignore */
-  }
+  } catch {}
+  releaseReplayGuardsForDisposedTerminal(pane.terminal)
   panes.delete(pane.id)
 }

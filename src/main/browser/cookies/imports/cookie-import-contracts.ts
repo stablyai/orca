@@ -1,0 +1,29 @@
+import type { EncryptionKeyResult } from '../sources/chromium-encryption-key-contract'
+import type { CookieClearStore, CookieImportWriteStore } from '../storage/cookie-store-contracts'
+
+export type CookieImportSessionStore = CookieClearStore &
+  CookieImportWriteStore & { dispose: () => void }
+
+export type CookieImportTarget = {
+  partition: string
+  // Reuse the Electron Session as the lock key across import paths; a fresh adapter would not serialize.
+  mutationLockOwner: object
+  openWriteStore: () => CookieImportSessionStore
+  flushStore?: () => Promise<void>
+}
+
+export type CookieImportOptions = {
+  canReportPartitionSkippedCookies?: boolean
+  /** Optional shared key resolver so multi-category imports avoid prompting the OS keychain twice. */
+  getEncryptionKey?: () => Promise<EncryptionKeyResult | null>
+  /** Optional abort signal checked before persistent cookie-store writes begin. */
+  signal?: AbortSignal
+  /** Set false when the caller saves session cookies itself after checking route continuity. */
+  saveSessionCookies?: boolean
+  /** Sites (registrable domains, from parseCookieImportSites) to import; undefined imports all. */
+  sites?: readonly string[]
+  /** Re-import the jar's recorded sites from their recorded source instead of a normal import. */
+  refresh?: { includeChanged: boolean }
+  /** Optional fence checked inside the jar mutation lock right before writing cookies. */
+  shouldWrite?: () => boolean
+}

@@ -1,54 +1,108 @@
-import { Suspense } from 'react'
-import { lazyWithRetry as lazy } from '@/lib/lazy-with-retry'
-import type { ActiveRightSidebarTab } from '@/store/slices/editor'
-import { isPluginPanelTabKey } from '../../../../shared/plugins/plugin-manifest'
+import { useCallback, useState } from 'react'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
+import { EmptyFileExplorer } from './file-explorer/panel/EmptyFileExplorer'
+import { lazyWithPreload as lazy } from '@/app-shell/startup/lazy-with-retry'
+import type { ActiveRightSidebarTab } from '../../../../shared/ui-chrome/ui-chrome-types'
+import { physicalWorkspaceOf } from '../../../../shared/workspace/identity/person-workspace-key'
+import { FileExplorer, rightSidebarPanelLoaders } from './right-sidebar-panel-loaders'
+import { RightSidebarPanelLoadingState } from './RightSidebarPanelLoadingState'
 
-const FileExplorer = lazy(() => import('./FileExplorer'))
-const SourceControl = lazy(() => import('./SourceControl'))
-const ChecksPanel = lazy(() => import('./ChecksPanel'))
-const PortsPanel = lazy(() => import('./PortsPanel'))
-const AiVaultPanel = lazy(() => import('./AiVaultPanel'))
-const FolderWorkspaceWorktreesPanel = lazy(() => import('./FolderWorkspaceWorktreesPanel'))
-const FolderWorkspacePrChecksPanel = lazy(() => import('./FolderWorkspacePrChecksPanel'))
-const PluginPanel = lazy(() => import('./PluginPanel'))
+const FolderWorkspaceSourceControl = lazy(rightSidebarPanelLoaders.folderSourceControl)
+const SourceControl = lazy(rightSidebarPanelLoaders.sourceControl)
+const ChecksPanel = lazy(rightSidebarPanelLoaders.checks)
+const PortsPanel = lazy(rightSidebarPanelLoaders.ports)
+const AiVaultSidebarPanel = lazy(rightSidebarPanelLoaders.vault)
+const FolderWorkspaceWorktreesPanel = lazy(rightSidebarPanelLoaders.workspaces)
+const FolderWorkspacePrChecksPanel = lazy(rightSidebarPanelLoaders.prChecks)
+const BotActivityPanel = lazy(rightSidebarPanelLoaders.botActivity)
+const BotConnectorsPanel = lazy(rightSidebarPanelLoaders.botConnectors)
+const BotChatsPanel = lazy(rightSidebarPanelLoaders.botChats)
+const BotPeoplePanel = lazy(rightSidebarPanelLoaders.botPeople)
+
+function ExplorerPanel({
+  fallback,
+  recoveryEnabled
+}: {
+  fallback: React.ReactNode
+  recoveryEnabled: boolean
+}): React.JSX.Element {
+  const hasWorkspace = useAppStoreKey('activeWorktreeId', (id) => id !== null)
+  // Only a committed explorer has SSH generations and cache guards to retain across ownership gaps.
+  const [mounted, setMounted] = useState(false)
+  const onMount = useCallback(() => setMounted(true), [])
+  return hasWorkspace || mounted ? (
+    <FileExplorer.WithFallback
+      onMount={onMount}
+      fallback={fallback}
+      recoveryEnabled={recoveryEnabled && hasWorkspace}
+    />
+  ) : (
+    <EmptyFileExplorer />
+  )
+}
 
 type RightSidebarPanelContentProps = {
   effectiveTab: ActiveRightSidebarTab
+  tabTitle: string | undefined
   rightSidebarOpen: boolean
+  focusVaultSearch: boolean
+  onVaultSearchFocusHandled: () => void
 }
 
 export function RightSidebarPanelContent({
   effectiveTab,
-  rightSidebarOpen
+  tabTitle,
+  rightSidebarOpen,
+  focusVaultSearch,
+  onVaultSearchFocusHandled
 }: RightSidebarPanelContentProps): React.JSX.Element {
+  const isFolderWorkspace = useAppStoreKey('activeWorkspaceKey', (activeWorkspaceKey) =>
+    activeWorkspaceKey ? physicalWorkspaceOf(activeWorkspaceKey).startsWith('folder:') : false
+  )
+  const loading = {
+    fallback: <RightSidebarPanelLoadingState tab={effectiveTab} title={tabTitle} />,
+    recoveryEnabled: rightSidebarOpen
+  }
   return (
-    <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
-      <Suspense fallback={null}>
-        {effectiveTab === 'explorer' && <FileExplorer />}
-        {effectiveTab === 'source-control' && <SourceControl />}
-        {effectiveTab === 'checks' && <ChecksPanel />}
-        {/* Why: SSH port forwarding still depends on the raw ports.detect data,
-            which the workspace-scoped status bar popover intentionally does not
-            expose. Keep this panel reachable only for SSH worktrees. */}
-        {effectiveTab === 'ports' && (
-          <PortsPanel isVisible={rightSidebarOpen && effectiveTab === 'ports'} />
-        )}
-        {effectiveTab === 'vault' && <AiVaultPanel />}
-        {effectiveTab === 'workspaces' && <FolderWorkspaceWorktreesPanel />}
-        {effectiveTab === 'pr-checks' && (
-          <FolderWorkspacePrChecksPanel
-            isVisible={rightSidebarOpen && effectiveTab === 'pr-checks'}
-          />
-        )}
-        {/* Plugin-contributed tabs route by key prefix; the panel itself
-            handles plugins that have since been uninstalled or disabled.
-            Why key: switching plugin tabs must remount the sandboxed iframe —
-            a reused frame could keep posting messages while the bridge is
-            rebound under the next plugin's identity. */}
-        {isPluginPanelTabKey(effectiveTab) && (
-          <PluginPanel key={effectiveTab} tabKey={effectiveTab} />
-        )}
-      </Suspense>
+    <div
+      className="flex min-h-0 flex-1 flex-col overflow-hidden"
+      // Bot panel rows open their hover cards outside this rect's left edge, covering nothing in it.
+      data-right-sidebar-panel=""
+    >
+      {effectiveTab === 'explorer' && <ExplorerPanel {...loading} />}
+      {effectiveTab === 'source-control' &&
+        (isFolderWorkspace ? (
+          rightSidebarOpen && <FolderWorkspaceSourceControl.WithFallback {...loading} />
+        ) : (
+          <SourceControl.WithFallback {...loading} />
+        ))}
+      {effectiveTab === 'checks' && <ChecksPanel.WithFallback {...loading} />}
+      {/* SSH forwarding needs raw ports.detect data absent from the workspace-scoped status popover. */}
+      {effectiveTab === 'ports' && (
+        <PortsPanel.WithFallback
+          {...loading}
+          isVisible={rightSidebarOpen && effectiveTab === 'ports'}
+        />
+      )}
+      {effectiveTab === 'vault' && (
+        <AiVaultSidebarPanel.WithFallback
+          {...loading}
+          focusSearch={focusVaultSearch}
+          onFocusSearchHandled={onVaultSearchFocusHandled}
+        />
+      )}
+      {effectiveTab === 'workspaces' && <FolderWorkspaceWorktreesPanel.WithFallback {...loading} />}
+      {effectiveTab === 'pr-checks' && (
+        <FolderWorkspacePrChecksPanel.WithFallback
+          {...loading}
+          isVisible={rightSidebarOpen && effectiveTab === 'pr-checks'}
+        />
+      )}
+      {effectiveTab === 'bot-activity' && <BotActivityPanel.WithFallback {...loading} />}
+      {effectiveTab === 'bot-connectors' && <BotConnectorsPanel.WithFallback {...loading} />}
+      {effectiveTab === 'bot-chats' && <BotChatsPanel.WithFallback {...loading} />}
+      {effectiveTab === 'bot-people' && <BotPeoplePanel.WithFallback {...loading} />}
+      {/* Plugin panels render in RetainedPluginPanels, which can keep one alive while hidden. */}
     </div>
   )
 }

@@ -1,4 +1,5 @@
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { getTaskSourceCacheScope } from '../../../../../shared/work-items/task-source-context'
+import React, { useCallback, useEffect, useMemo, useState } from 'react'
 import {
   CircleDot,
   GitMerge,
@@ -7,65 +8,71 @@ import {
   GitPullRequestDraft
 } from 'lucide-react'
 import { toast } from 'sonner'
-import { useAppStore } from '@/store'
-import { useAllWorktrees } from '@/store/selectors'
-import { canUseGitHubRepoContext } from '@/lib/github-source-runtime-context'
-import { findGithubPrWorkspaceAttachment } from '@/lib/github-work-item-workspace-attachment'
-import { activateAndRevealWorktree } from '@/lib/worktree-activation'
-import { getWorktreeAttachmentLabel } from '@/lib/worktree-attachment-label'
-import {
-  clearGitHubLinkCopied,
-  createGitHubLinkCopyState,
-  markGitHubLinkCopied,
-  resolveGitHubLinkCopyState
-} from '@/components/github-link-copy-state'
-import { normalizeItemDialogTab } from '@/components/github/github-work-item-identity'
+import { useAppStore } from '@/store/index'
+import { useAllWorktrees } from '@/store/slices/worktrees/listing/use-worktree-catalog'
+import { findGithubPrWorkspaceAttachment } from '@/lib/work-items/github/github-work-item-workspace-attachment'
+import { activateAndRevealWorktreeWithOutcome } from '@/lib/workspace/activation/worktree-activation'
+import { workspaceNavigationRequested } from '@/lib/workspace/activation/worktree-activation-outcome'
+import { getWorktreeAttachmentLabel } from '@/lib/workspace/display/worktree-attachment-label'
 import { translate } from '@/i18n/i18n'
-import type { GitHubWorkItem } from '../../../../../shared/github/work-item-types'
+import { useTranslate } from '@/i18n/use-translate'
+import type { GitHubWorkItem } from '../../../../../shared/github/work-items/work-item-types'
 import type { PullRequestPageProps } from '../page-types'
-import {
-  invalidateWorkItemDetailsCacheByMatch,
-  invalidateWorkItemDetailsCacheForKey
-} from '../cache/work-item-details'
+import { GitHubWorkItemTargetContext } from '@/components/github-item-dialog/load-item-details/github-work-item-target-context'
+import { useGitHubWorkItemDetails } from '@/components/github-item-dialog/load-item-details/use-github-work-item-details'
 import { GHEditSection } from '../edit/section'
-import { usePullRequestDetails } from './use-details'
+import { usePullRequestStateActions } from '../actions/pull-request-state-actions'
+import { PRStatusStrip } from '../actions/status-strip'
 import { PullRequestPageHeader } from './header'
 import { PullRequestPageTabs } from './tabs-shell'
-import { syncPullRequestFileViewed } from './viewed-sync'
 
-export default function PullRequestPage({
+export default function PullRequestPage(props: PullRequestPageProps): React.JSX.Element {
+  const { workItem, sourceContext } = props
+  const key = [
+    props.repoId ?? workItem?.repoId,
+    props.repoPath,
+    workItem?.url,
+    workItem?.type,
+    workItem?.number,
+    sourceContext ? getTaskSourceCacheScope(sourceContext) : ''
+  ].join('\0')
+  if (!workItem) {
+    return <div className="h-full bg-background" />
+  }
+  return <PullRequestPageItem key={key} {...props} workItem={workItem} />
+}
+
+function PullRequestPageItem({
   workItem,
   repoPath,
   repoId,
   sourceContext,
   initialTab,
-  backLabel = 'Pull requests',
+  backLabel: backLabelOverride,
   projectOrigin,
   onUse,
   onReviewRequestsChange,
   onClose
-}: PullRequestPageProps): React.JSX.Element {
-  // Why: this component is page-only — the sheet variant lives in GitHubItemDialog.
+}: PullRequestPageProps & { workItem: GitHubWorkItem }): React.JSX.Element {
+  const t = useTranslate()
+  const backLabel =
+    backLabelOverride ?? t('auto.components.TaskPage.backToPullRequests', 'Pull requests')
   const workItemId = workItem?.id
-  const [tab, setTab] = useState(() => normalizeItemDialogTab(workItem, initialTab))
   const [localState, setLocalState] = useState<GitHubWorkItem['state']>(workItem?.state ?? 'open')
   const [localLabels, setLocalLabels] = useState<string[]>(workItem?.labels ?? [])
-  const [linkCopyState, setLinkCopyState] = useState(() => createGitHubLinkCopyState(workItemId))
-  const resolvedLinkCopyState = resolveGitHubLinkCopyState(linkCopyState, workItemId)
-  if (resolvedLinkCopyState !== linkCopyState) {
-    // Why: reconcile before paint so switching items doesn't flash the previous item's copied indicator.
-    setLinkCopyState(resolvedLinkCopyState)
-  }
-  const linkCopied = resolvedLinkCopyState.copied
   const workItemState = workItem?.state
   const workItemLabels = workItem?.labels
-  const workItemType = workItem?.type
   const effectiveRepoId = repoId ?? workItem?.repoId ?? null
   const allWorktrees = useAllWorktrees()
   const attachedWorkspace = useMemo(
     () =>
       workItem?.type === 'pr'
-        ? findGithubPrWorkspaceAttachment(allWorktrees, effectiveRepoId, workItem.number)
+        ? findGithubPrWorkspaceAttachment(
+            allWorktrees,
+            effectiveRepoId,
+            workItem.number,
+            workItem.url
+          )
         : null,
     [allWorktrees, effectiveRepoId, workItem]
   )
@@ -73,37 +80,59 @@ export default function PullRequestPage({
     ? getWorktreeAttachmentLabel(attachedWorkspace)
     : null
 
-  // Why: key must include issue source preference so origin/upstream toggles for the same issue number don't read back the wrong repo's details.
-  const issueSourcePreference = useAppStore((s) => {
-    if (!repoPath && !effectiveRepoId) {
-      return undefined
-    }
-    return s.repos.find((r) => (effectiveRepoId ? r.id === effectiveRepoId : r.path === repoPath))
-      ?.issueSourcePreference
+  const {
+    targetContext,
+    tab,
+    setTab,
+    details,
+    error,
+    detailsLoaded,
+    detailsPending,
+    detailsCacheKey,
+    appendOptimisticComment,
+    canUseDetailsRepoContext,
+    displayWorkItem,
+    pendingViewedPaths,
+    invalidateCurrentDetailsCache,
+    handlePRFileViewedChange
+  } = useGitHubWorkItemDetails({
+    workItem,
+    repoPath,
+    effectiveRepoId,
+    sourceContext,
+    initialTab,
+    projectOrigin,
+    onReviewRequestsChange
   })
-  const canUseDetailsRepoContext = canUseGitHubRepoContext(repoPath, sourceContext)
-  const { details, loading, error, detailsLoaded, detailsCacheKey, appendOptimisticComment } =
-    usePullRequestDetails({
-      workItem,
-      repoPath,
-      effectiveRepoId,
-      sourceContext,
-      issueSourcePreference,
-      canUseDetailsRepoContext
-    })
 
-  // Why: reset lifted edit state on item switch or when the same item gets an optimistic cache patch from the table.
-  useEffect(() => {
-    if (workItemState && workItemLabels) {
+  const detailsState = details?.item.state
+  // Sync lifted edit state during render so each refresh commits once instead of twice.
+  const [syncedFrom, setSyncedFrom] = useState<{
+    workItemId: typeof workItemId
+    workItemState: typeof workItemState
+    workItemLabels: typeof workItemLabels
+    detailsState: typeof detailsState
+  } | null>(null)
+  const itemChanged = syncedFrom === null || syncedFrom.workItemId !== workItemId
+  const workItemChanged =
+    syncedFrom === null ||
+    itemChanged ||
+    syncedFrom.workItemState !== workItemState ||
+    syncedFrom.workItemLabels !== workItemLabels
+  const detailsChanged =
+    syncedFrom === null || itemChanged || syncedFrom.detailsState !== detailsState
+  if (workItemChanged || detailsChanged) {
+    setSyncedFrom({ workItemId, workItemState, workItemLabels, detailsState })
+    // Why: reset on item switch or when the same item gets an optimistic cache patch from the table.
+    if (workItemChanged && workItemState && workItemLabels) {
       setLocalState(workItemState)
       setLocalLabels(workItemLabels)
     }
-  }, [workItemId, workItemState, workItemLabels])
-
-  useEffect(() => {
-    const nextTab = workItemType === 'pr' ? (initialTab ?? 'conversation') : 'conversation'
-    setTab(nextTab)
-  }, [workItemId, workItemType, initialTab])
+    // Why: post-write rereads land in details, not the workItem prop; follow a changed details state so actions and header show what the host has (even after a failed write).
+    if (detailsChanged && detailsState) {
+      setLocalState(detailsState)
+    }
+  }
 
   const handleUseWorkItem = useCallback((): void => {
     if (!workItem) {
@@ -125,15 +154,18 @@ export default function PullRequestPage({
     const currentAttached = findGithubPrWorkspaceAttachment(
       useAppStore.getState().allWorktrees(),
       targetRepoId,
-      workItem.number
+      workItem.number,
+      workItem.url
     )
     if (!currentAttached) {
       handleUseWorkItem()
       return
     }
 
-    const result = activateAndRevealWorktree(currentAttached.id)
-    if (result === false) {
+    const result = activateAndRevealWorktreeWithOutcome(currentAttached.id, {
+      navigationIntent: 'user-open'
+    })
+    if (!workspaceNavigationRequested(result)) {
       toast.error(
         translate(
           'auto.components.PullRequestPage.61bfc81ada',
@@ -172,7 +204,6 @@ export default function PullRequestPage({
     }
   }, [workItem])
 
-  // Why: icon must track resolved state so a merged PR reads as merged, not as the open-PR glyph.
   const Icon =
     workItem?.type === 'pr'
       ? localState === 'merged'
@@ -183,60 +214,11 @@ export default function PullRequestPage({
             ? GitPullRequestDraft
             : GitPullRequest
       : CircleDot
-  const displayWorkItem = useMemo<GitHubWorkItem | null>(() => {
-    if (!workItem) {
-      return null
-    }
-    if (!details?.item) {
-      return workItem
-    }
-    return { ...workItem, ...details.item, repoId: workItem.repoId }
-  }, [details?.item, workItem])
-
-  const workItemRepoId = workItem?.repoId
-  useEffect(() => {
-    if (
-      workItemId === undefined ||
-      workItemRepoId === undefined ||
-      details?.item.reviewRequests === undefined
-    ) {
-      return
-    }
-    // Why: PR details can carry fresher reviewer metadata than the list row; push it back so the Tasks review chip isn't stale.
-    // Why: keyed on identity, not the whole item, so replacing the same PR object doesn't repush unchanged reviewers.
-    onReviewRequestsChange?.(
-      { id: workItemId, repoId: workItemRepoId },
-      details.item.reviewRequests
-    )
-  }, [details?.item.reviewRequests, onReviewRequestsChange, workItemId, workItemRepoId])
-
   const body = details?.body ?? ''
   const comments = details?.comments ?? []
   const files = details?.files ?? []
   const filesUnavailable = details?.filesUnavailable ?? false
   const checks = details?.checks ?? []
-  const [pendingViewedPaths, setPendingViewedPaths] = useState<Set<string>>(() => new Set())
-  // Why: clipboard IPC can resolve after unmount; skip copied-state feedback rather than start a reset timer on a stale surface.
-  const linkCopyMountedRef = useRef(false)
-  const linkCopiedResetTimerRef = useRef<number | null>(null)
-  const clearLinkCopiedResetTimer = useCallback((): void => {
-    if (linkCopiedResetTimerRef.current === null) {
-      return
-    }
-    window.clearTimeout(linkCopiedResetTimerRef.current)
-    linkCopiedResetTimerRef.current = null
-  }, [])
-  const setLinkCopyButtonRef = useCallback(
-    (node: HTMLButtonElement | null) => {
-      linkCopyMountedRef.current = node !== null
-      if (node === null) {
-        // Why: clear the copied-state timer on ref detach instead of via a passive cleanup Effect.
-        clearLinkCopiedResetTimer()
-      }
-    },
-    [clearLinkCopiedResetTimer]
-  )
-
   const handleCopyWorkItemLink = useCallback(async (): Promise<void> => {
     if (!workItem) {
       return
@@ -244,79 +226,38 @@ export default function PullRequestPage({
     try {
       // Why: Electron clipboard IPC works even when browser clipboard APIs lose focus/activation in nested overlays.
       await window.api.ui.writeClipboardText(workItem.url)
-      if (!linkCopyMountedRef.current) {
-        return
-      }
-      clearLinkCopiedResetTimer()
-      const copiedWorkItemId = workItem.id
-      setLinkCopyState(markGitHubLinkCopied(copiedWorkItemId))
-      linkCopiedResetTimerRef.current = window.setTimeout(() => {
-        linkCopiedResetTimerRef.current = null
-        setLinkCopyState((current) => clearGitHubLinkCopied(current, copiedWorkItemId))
-      }, 1500)
       toast.success(translate('auto.components.PullRequestPage.992e799227', 'GitHub link copied'))
     } catch {
       toast.error(
         translate('auto.components.PullRequestPage.e0b15c793f', 'Failed to copy GitHub link')
       )
     }
-  }, [clearLinkCopiedResetTimer, workItem])
+  }, [workItem])
 
-  const invalidateCurrentDetailsCache = useCallback((): void => {
-    if (!workItem) {
-      return
-    }
-    // Why: local repos invalidate all source-preference variants; runtime-only entries need their exact source-scoped key (no local path).
-    if (repoPath) {
-      invalidateWorkItemDetailsCacheByMatch({
-        repoPath,
-        repoId: effectiveRepoId ?? undefined,
-        type: workItem.type,
-        number: workItem.number
-      })
-      return
-    }
-    if (detailsCacheKey) {
-      invalidateWorkItemDetailsCacheForKey(detailsCacheKey)
-    }
-  }, [detailsCacheKey, effectiveRepoId, repoPath, workItem])
+  const statusItem = displayWorkItem ?? workItem
+  const stateActions = usePullRequestStateActions({
+    item: statusItem,
+    headSha: details?.headSha,
+    repoPath,
+    repoId: effectiveRepoId,
+    sourceContext,
+    projectOrigin,
+    localState,
+    onStateChange: setLocalState,
+    onMutated: invalidateCurrentDetailsCache
+  })
+  // Why: Fix checks opens the Checks tab's own dialog, so the bar leaves a request for that tab to take on mount.
+  const [fixChecksRequested, setFixChecksRequested] = useState(false)
+  const [fixingChecks, setFixingChecks] = useState(false)
+  const showStatusStrip = workItem.type === 'pr' && !error
 
-  const handlePRFileViewedChange = useCallback(
-    async (path: string, viewed: boolean): Promise<boolean> =>
-      syncPullRequestFileViewed({
-        canUseDetailsRepoContext,
-        pullRequestId: details?.pullRequestId,
-        workItem,
-        effectiveRepoId,
-        path,
-        viewed,
-        detailsCacheKey,
-        repoPath,
-        sourceContext,
-        projectOrigin,
-        setPendingViewedPaths
-      }),
-    [
-      canUseDetailsRepoContext,
-      details?.pullRequestId,
-      detailsCacheKey,
-      effectiveRepoId,
-      projectOrigin,
-      repoPath,
-      sourceContext,
-      workItem
-    ]
-  )
-
-  const content = workItem ? (
+  const content = (
     <div className="flex h-full min-h-0 flex-col">
       <PullRequestPageHeader
         workItem={workItem}
         displayWorkItem={displayWorkItem}
         backLabel={backLabel}
         onClose={onClose}
-        linkCopied={linkCopied}
-        setLinkCopyButtonRef={setLinkCopyButtonRef}
         onCopyLink={() => {
           void handleCopyWorkItemLink()
         }}
@@ -324,13 +265,14 @@ export default function PullRequestPage({
         attachedWorkspaceLabel={attachedWorkspaceLabel}
         localState={localState}
         Icon={Icon}
+        stateActions={stateActions}
         onOpenOrUsePR={handleOpenOrUsePR}
         onUseWorkItem={handleUseWorkItem}
       />
 
       {(canUseDetailsRepoContext || projectOrigin) && (
         <GHEditSection
-          item={workItem}
+          item={displayWorkItem ?? workItem}
           repoPath={repoPath}
           repoId={effectiveRepoId}
           sourceContext={sourceContext}
@@ -347,38 +289,69 @@ export default function PullRequestPage({
 
       <div className="min-h-0 flex-1">
         {error ? (
-          <div className="px-4 py-6 text-[12px] text-destructive">{error}</div>
+          <div className="px-4 py-6 text-[12px] text-destructive wrap-anywhere">{error}</div>
         ) : (
           <PullRequestPageTabs
             tab={tab}
-            onTabChange={setTab}
-            workItem={workItem}
+            onTabChange={(nextTab) => {
+              // Why: a Fix checks request belongs to that one trip to Checks; leaving drops it.
+              if (nextTab !== 'checks') {
+                setFixChecksRequested(false)
+              }
+              setTab(nextTab)
+            }}
+            workItem={displayWorkItem ?? workItem}
             displayWorkItem={displayWorkItem}
             repoPath={repoPath}
             effectiveRepoId={effectiveRepoId}
             sourceContext={sourceContext}
             projectOrigin={projectOrigin}
             body={body}
+            bodyImageUrls={details?.bodyImageUrls}
             comments={comments}
             files={files}
             filesUnavailable={filesUnavailable}
             checks={checks}
-            loading={loading}
+            // Why: includes the first commit before the read is marked pending, so tabs never paint empty copy early.
+            loading={detailsPending}
             detailsLoaded={detailsLoaded}
             details={details}
-            localState={localState}
-            setLocalState={setLocalState}
             detailsCacheKey={detailsCacheKey}
             pendingViewedPaths={pendingViewedPaths}
             invalidateCurrentDetailsCache={invalidateCurrentDetailsCache}
             appendOptimisticComment={appendOptimisticComment}
             handlePRFileViewedChange={handlePRFileViewedChange}
             onReviewRequestsChange={onReviewRequestsChange}
+            statusStrip={
+              showStatusStrip ? (
+                <PRStatusStrip
+                  item={statusItem}
+                  localState={localState}
+                  checks={checks}
+                  actions={stateActions}
+                  canFixChecks={Boolean(effectiveRepoId)}
+                  fixChecksPending={fixChecksRequested || fixingChecks}
+                  onFixChecks={() => {
+                    setFixChecksRequested(true)
+                    setTab('checks')
+                  }}
+                />
+              ) : null
+            }
+            fixChecksRequested={fixChecksRequested}
+            onFixChecksRequestHandled={() => setFixChecksRequested(false)}
+            onFixingChecksChange={setFixingChecks}
           />
         )}
       </div>
     </div>
-  ) : null
+  )
 
-  return <div className="flex h-full min-h-0 flex-col overflow-hidden bg-background">{content}</div>
+  return (
+    <GitHubWorkItemTargetContext.Provider value={targetContext}>
+      <div className="@container flex h-full min-h-0 flex-col overflow-hidden bg-background">
+        {content}
+      </div>
+    </GitHubWorkItemTargetContext.Provider>
+  )
 }

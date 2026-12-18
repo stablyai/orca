@@ -1,59 +1,29 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { describe, expect, it } from 'vitest'
+import { formatUiNarrowDurationFromSeconds, formatUiRelativeTime } from './relative-time-format'
 
-const { mockIntlLocale } = vi.hoisted(() => ({ mockIntlLocale: { value: 'en' } }))
+const DAY_MS = 86_400_000
 
-vi.mock('./i18n', () => ({ getIntlLocale: () => mockIntlLocale.value }))
-
-import {
-  formatUiRelativeTime,
-  formatUiRelativeTimeFromDate,
-  getUiRelativeTimeFormatter
-} from './relative-time-format'
-
-beforeEach(() => {
-  mockIntlLocale.value = 'en'
-})
-
-describe('getUiRelativeTimeFormatter', () => {
-  it('formats with the configured UI language instead of the OS locale', () => {
-    expect(getUiRelativeTimeFormatter().format(-1, 'day')).toBe('yesterday')
-  })
-
-  it('reuses the cached formatter while the language is unchanged', () => {
-    expect(getUiRelativeTimeFormatter()).toBe(getUiRelativeTimeFormatter())
-  })
-
-  it('rebuilds the formatter after a runtime language switch', () => {
-    const english = getUiRelativeTimeFormatter()
-    mockIntlLocale.value = 'ko'
-    const korean = getUiRelativeTimeFormatter()
-    expect(korean).not.toBe(english)
-    expect(korean.format(-1, 'day')).toBe('어제')
-  })
-
-  // getIntlLocale() already maps the synthetic plugin<hex> resource language to a real BCP-47 tag,
-  // so the constructor never sees a value Intl would reject.
-  it('formats in the tag a plugin language pack resolves to', () => {
-    mockIntlLocale.value = 'ja'
-    expect(getUiRelativeTimeFormatter().format(-1, 'day')).toBe('昨日')
+describe('formatUiNarrowDurationFromSeconds', () => {
+  it.each([
+    [30, '30s'],
+    [120, '2m'],
+    [3599, '1h'],
+    [3600, '1h'],
+    [5400, '2h'],
+    [84600, '1d']
+  ])('formats %i seconds as %s', (seconds, expected) => {
+    expect(formatUiNarrowDurationFromSeconds(seconds, 'en')).toBe(expected)
   })
 })
 
 describe('formatUiRelativeTime', () => {
-  it('picks the minute/hour/day unit from the signed millisecond delta', () => {
-    expect(formatUiRelativeTime(-5 * 60_000)).toBe('5 minutes ago')
-    expect(formatUiRelativeTime(-3 * 3_600_000)).toBe('3 hours ago')
-    expect(formatUiRelativeTime(-2 * 86_400_000)).toBe('2 days ago')
-  })
-
-  it('formats future deltas', () => {
-    expect(formatUiRelativeTime(2 * 86_400_000)).toBe('in 2 days')
-  })
-})
-
-describe('formatUiRelativeTimeFromDate', () => {
-  it('returns the fallback for an invalid date', () => {
-    expect(formatUiRelativeTimeFromDate('not-a-date')).toBe('recently')
-    expect(formatUiRelativeTimeFromDate('not-a-date', 'unknown')).toBe('unknown')
+  it.each([
+    [-29 * DAY_MS, '29 days ago'],
+    [-29.6 * DAY_MS, 'last month'],
+    [-95 * DAY_MS, '3 months ago'],
+    [-3 * 365 * DAY_MS, '3 years ago'],
+    [95 * DAY_MS, 'in 3 months']
+  ])('rolls %i ms up to %s', (diffMs, expected) => {
+    expect(formatUiRelativeTime(diffMs, 'en')).toBe(expected)
   })
 })

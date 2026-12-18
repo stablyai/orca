@@ -1,0 +1,84 @@
+import type { SessionOptionDescriptor } from '../../../native-chat/input/native-chat-session-options'
+import type { StructuredAgentSessionOptionState } from '../structured-agent-session-options'
+
+export type AgentSessionInteractionMode = 'default' | 'plan'
+
+export function isAgentSessionInteractionMode(
+  value: unknown
+): value is AgentSessionInteractionMode {
+  return value === 'default' || value === 'plan'
+}
+
+export function structuredAgentSessionInteractionDescriptor(
+  state: StructuredAgentSessionOptionState
+): SessionOptionDescriptor | null {
+  if (!state.interactionModeSupported) {
+    return null
+  }
+  const tracked = state.record.values.interactionMode
+  return {
+    id: 'interactionMode',
+    label: 'Mode',
+    description: 'Applies to the next turn',
+    category: 'mode',
+    kind: {
+      type: 'select',
+      currentValue: isAgentSessionInteractionMode(tracked?.value) ? tracked.value : 'default',
+      choices: [
+        { value: 'default', label: 'Build' },
+        { value: 'plan', label: 'Plan' }
+      ]
+    },
+    valueSource: state.acceptedInputSources?.interactionMode
+      ? (tracked?.source ?? 'dispatched')
+      : 'default',
+    transport: 'agent-session',
+    settable: true
+  }
+}
+
+export type AgentSessionInteractionCommand = {
+  mode: AgentSessionInteractionMode
+  token: '/plan' | '/default'
+  prompt: string
+}
+
+/** Line-leading `/plan` (and Codex `/default`) with optional prompt text. */
+export function parseAgentSessionInteractionCommand(
+  agent: string,
+  draft: string
+): AgentSessionInteractionCommand | null {
+  if (!draft.startsWith('/')) {
+    return null
+  }
+  const match = /^\/([^\s]+)(?:[^\S\r\n]*\r?\n([\s\S]*)|[^\S\r\n]+([\s\S]*))?$/.exec(
+    draft.trimEnd()
+  )
+  if (!match) {
+    return null
+  }
+  const command = match[1]!.toLowerCase()
+  const mode: AgentSessionInteractionMode | null =
+    command === 'plan' ? 'plan' : command === 'default' && agent === 'codex' ? 'default' : null
+  if (mode === null) {
+    return null
+  }
+  const prompt =
+    match[2] !== undefined
+      ? match[2].replace(/^(?:[^\S\r\n]*\r?\n)+/, '')
+      : (match[3]?.trimStart() ?? '')
+  return {
+    mode,
+    token: mode === 'plan' ? '/plan' : '/default',
+    prompt
+  }
+}
+
+/** Exact commands only; skill picks and unsupported hosts are classified by the caller. */
+export function agentSessionInteractionCommand(
+  agent: string,
+  draft: string
+): AgentSessionInteractionMode | null {
+  const parsed = parseAgentSessionInteractionCommand(agent, draft)
+  return parsed !== null && parsed.prompt === '' ? parsed.mode : null
+}

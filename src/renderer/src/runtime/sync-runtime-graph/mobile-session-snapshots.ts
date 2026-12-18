@@ -1,23 +1,14 @@
-import { getSystemPrefersDark } from '@/lib/terminal-theme'
-import type { AppState } from '@/store/types'
-import type {
-  RuntimeMobileSessionSnapshotTab,
-  RuntimeMobileSessionTabsSnapshot
-} from '../../../../shared/runtime-types'
-import { parseWorkspaceKey } from '../../../../shared/workspace-scope'
+import { getSystemPrefersDark } from '@/lib/terminal/appearance/terminal-theme'
+import { parseWorkspaceKey } from '../../../../shared/workspace/identity/workspace-scope'
 import {
   collectAmbiguousTerminalTabIds,
+  getLiveFolderWorkspaceIds,
   graphState,
   jsonContentEquals,
   mobilePublicationEpoch
 } from './graph-state'
-import {
-  buildMobileSessionAgentStatusByWorktree,
-  buildMobileSessionWorktreeInputs,
-  getOpenFileIndexes
-} from './mobile-session-inputs'
-import { getEditorDraftVersionByFileId } from './sync-projections'
-import { getMobileTerminalTheme } from './mobile-terminal-theme'
+import { buildMobileSessionWorktreeInputs } from './mobile-session-inputs'
+import { mobileSessionPublicationInputs } from './mobile-session-publication-inputs'
 import {
   isMobilePublishableBrowserWorkspace,
   isMobilePublishableOpenFile,
@@ -28,61 +19,99 @@ import {
   buildMobileSessionGroupProjection,
   pruneTabGroupLayout
 } from './mobile-session-group-projection'
+import { disambiguatePlainShellTabTitles } from '../../../../shared/workspace-layout/tab-groups/tab-title-resolution'
 import { buildMobileTerminalSurfaceTabs } from './mobile-session-terminal-tabs'
 import { buildMobileMarkdownTab, buildMobileFileTab } from './mobile-session-editor-tabs'
 import { buildMobileBrowserTab } from './mobile-session-browser-tabs'
-import type { MobileSessionPublicationInputs } from './types'
-import { canReuseMobileSessionSnapshot } from './mobile-session-capture'
+import { buildBrowserPageInventory } from './browser-page-inventory'
+import {
+  canReuseBrowserPageInventory,
+  canReuseMobileSessionSnapshot
+} from './mobile-session-capture'
+import {
+  collectDirtyMobileSessionWorkspacesWithScanHint,
+  mobileSessionWorkspaceSourcesUnchanged,
+  readMobileSessionWorkspaceSources
+} from './mobile-session-dirty-workspaces'
+import { hostSessionTabMappingRevision } from '../web-session-tabs-sync/state'
+import { resolveNonMainMobileWorkspaces } from './main-listed-mobile-workspaces'
+import type { AppState } from '@/store/types'
+import type { RuntimeMobileSessionTabsSnapshot } from '../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
+import type { RuntimeMobileSessionSnapshotTab } from '../../../../shared/remote-runtime/session-graph/runtime-mobile-session-tab-contracts'
 
 export function buildMobileSessionTabSnapshots(
   state: AppState,
   systemPrefersDark = getSystemPrefersDark(),
   ambiguousTerminalTabIds: ReadonlySet<string> = collectAmbiguousTerminalTabIds(
     state.tabsByWorktree
-  )
+  ),
+  precomputedPublicationInputs?: ReturnType<typeof mobileSessionPublicationInputs>
 ): RuntimeMobileSessionTabsSnapshot[] {
-  const openFileIndexes = getOpenFileIndexes(state.openFiles)
-  const browserTabsByWorktree = state.browserTabsByWorktree ?? {}
-  const publicationInputs: MobileSessionPublicationInputs = {
-    browserTabsByWorktree,
-    openFileIndexes,
-    editorDraftVersionByFileId: getEditorDraftVersionByFileId(state.editorDrafts),
-    agentStatusByWorktreeId: buildMobileSessionAgentStatusByWorktree(
-      state.agentStatusByPaneKey ?? {},
-      state.tabsByWorktree
-    ),
-    generatedTitlesEnabled: state.settings?.tabAutoGenerateTitle === true,
-    terminalTheme: getMobileTerminalTheme(state, systemPrefersDark)
-  }
-  const liveFolderWorkspaceIds = new Set(
-    (state.folderWorkspaces ?? []).map((workspace) => workspace.id)
+  const publicationInputs =
+    precomputedPublicationInputs ?? mobileSessionPublicationInputs(state, systemPrefersDark)
+  const { browserTabsByWorktree, openFileIndexes } = publicationInputs
+  const sources = { state, publication: publicationInputs, ambiguousTerminalTabIds }
+  const worktreeIds: ReadonlySet<string> = resolveNonMainMobileWorkspaces(
+    state,
+    browserTabsByWorktree
   )
-  const worktreeIds = new Set<string>([
-    ...Object.keys(state.tabsByWorktree),
-    ...Object.keys(state.groupsByWorktree),
-    ...Object.keys(state.unifiedTabsByWorktree),
-    ...Object.keys(browserTabsByWorktree),
-    ...state.openFiles.map((file) => file.worktreeId)
-  ])
+  if (worktreeIds.size === 0) {
+    graphState.mobileSessionSnapshotCacheByWorktree.clear()
+    graphState.mobileSessionPublicationSources = sources
+    return []
+  }
+
+  const liveFolderWorkspaceIds = getLiveFolderWorkspaceIds(state)
   const snapshots: RuntimeMobileSessionTabsSnapshot[] = []
+  const { dirty: dirtyWorkspaces, workspaceKeyedSourcesNeedScan } =
+    collectDirtyMobileSessionWorkspacesWithScanHint(
+      graphState.mobileSessionPublicationSources,
+      sources
+    )
 
   for (const worktreeId of worktreeIds) {
-    const workspaceScope = parseWorkspaceKey(worktreeId)
+    if (worktreeId.startsWith('folder:')) {
+      const scope = parseWorkspaceKey(worktreeId)
+      if (scope?.type === 'folder' && !liveFolderWorkspaceIds.has(scope.folderWorkspaceId)) {
+        graphState.mobileSessionSnapshotCacheByWorktree.delete(worktreeId)
+        continue
+      }
+    }
+    const cached = graphState.mobileSessionSnapshotCacheByWorktree.get(worktreeId)
     if (
-      workspaceScope?.type === 'folder' &&
-      !liveFolderWorkspaceIds.has(workspaceScope.folderWorkspaceId)
+      cached &&
+      dirtyWorkspaces !== 'all' &&
+      !dirtyWorkspaces.has(worktreeId) &&
+      cached.inputs.mountedSurfaceCaptureByTabId.size === 0 &&
+      (!workspaceKeyedSourcesNeedScan
+        ? cached.mappingRevision === hostSessionTabMappingRevision(worktreeId)
+        : mobileSessionWorkspaceSourcesUnchanged(
+            cached.sources,
+            state,
+            worktreeId,
+            publicationInputs,
+            openFileIndexes.crossPlacedWorkspaces
+          ))
     ) {
-      graphState.mobileSessionSnapshotCacheByWorktree.delete(worktreeId)
+      snapshots.push(cached.snapshot)
       continue
     }
+    const worktreeSources = readMobileSessionWorkspaceSources(
+      state,
+      worktreeId,
+      publicationInputs,
+      openFileIndexes.crossPlacedWorkspaces
+    )
+    const mappingRevision = hostSessionTabMappingRevision(worktreeId)
     const inputs = buildMobileSessionWorktreeInputs(
       state,
       worktreeId,
       publicationInputs,
       ambiguousTerminalTabIds
     )
-    const cached = graphState.mobileSessionSnapshotCacheByWorktree.get(worktreeId)
     if (cached && canReuseMobileSessionSnapshot(cached.inputs, inputs)) {
+      cached.sources = worktreeSources
+      cached.mappingRevision = mappingRevision
       snapshots.push(cached.snapshot)
       continue
     }
@@ -109,6 +138,10 @@ export function buildMobileSessionTabSnapshots(
         .filter(isMobilePublishableBrowserWorkspace)
         .map((workspace) => workspace.id)
     })
+    const disambiguatedTerminals = disambiguatePlainShellTabTitles(
+      [...terminalTabById.values()],
+      inputs.generatedTitlesEnabled
+    )
     const tabs: RuntimeMobileSessionSnapshotTab[] = []
     const emittedEditorFileIds = new Set<string>()
     const emittedEditorTabIds = new Set<string>()
@@ -122,7 +155,14 @@ export function buildMobileSessionTabSnapshots(
         ) {
           continue
         }
-        tabs.push(...buildMobileTerminalSurfaceTabs(inputs, terminal, item.tabId))
+        tabs.push(
+          ...buildMobileTerminalSurfaceTabs(
+            inputs,
+            terminal,
+            item.tabId,
+            disambiguatedTerminals.get(terminal.id)
+          )
+        )
       } else if (item.type === 'editor') {
         const file = openFilesForWorktree?.get(item.id)
         if (!file || !isMobilePublishableOpenFile(file)) {
@@ -155,7 +195,6 @@ export function buildMobileSessionTabSnapshots(
       const unifiedEditorTabs = inputs.unifiedTabs.filter(
         (tab) => tab.contentType === 'editor' || tab.contentType === 'diff'
       )
-      const unifiedEditorFileIds = new Set(unifiedEditorTabs.map((tab) => tab.entityId))
       for (const unifiedTab of unifiedEditorTabs) {
         if (emittedEditorTabIds.has(unifiedTab.id)) {
           continue
@@ -171,19 +210,6 @@ export function buildMobileSessionTabSnapshots(
         fallbackEditorTabs.push({ tabId: fallbackTab.id, groupId: unifiedTab.groupId })
         emittedEditorTabIds.add(unifiedTab.id)
       }
-      for (const file of openFilesForWorktree.values()) {
-        if (!isMobilePublishableOpenFile(file) || emittedEditorFileIds.has(file.id)) {
-          continue
-        }
-        if (unifiedEditorFileIds.has(file.id)) {
-          emittedEditorFileIds.add(file.id)
-          continue
-        }
-        const fallbackTab = buildMobileMarkdownTab(inputs, file) ?? buildMobileFileTab(inputs, file)
-        tabs.push(fallbackTab)
-        fallbackEditorTabs.push({ tabId: fallbackTab.id, groupId: null })
-        emittedEditorFileIds.add(file.id)
-      }
     }
 
     const active = tabs.find((tab) => tab.isActive) ?? null
@@ -198,44 +224,44 @@ export function buildMobileSessionTabSnapshots(
       tabGroups && tabGroups.length > 0
         ? pruneTabGroupLayout(inputs.tabGroupLayout, new Set(tabGroups.map((group) => group.id)))
         : groupProjection.tabGroupLayout
+    const hasCrossPlacedTabs = openFileIndexes.crossPlacedWorkspaces.has(worktreeId)
     const content = {
-      activeGroupId: inputs.activeGroupId,
+      activeGroupId:
+        hasCrossPlacedTabs && !tabGroups?.some((group) => group.id === inputs.activeGroupId)
+          ? null
+          : inputs.activeGroupId,
       activeTabId: active?.id ?? null,
       activeTabType: active?.type ?? null,
       ...(tabGroups && tabGroups.length > 0 ? { tabGroups } : {}),
       ...(tabGroupLayout ? { tabGroupLayout } : {}),
+      // Same array object: equality checks and the wire base stop at identity, not at N rows.
+      browserPageInventory:
+        cached?.content.browserPageInventory && canReuseBrowserPageInventory(cached.inputs, inputs)
+          ? cached.content.browserPageInventory
+          : buildBrowserPageInventory(inputs),
       tabs
     }
     const candidateVersion = ++graphState.mobileSessionSnapshotVersion
-    if (cached && jsonContentEquals(cached.content, content)) {
-      const snapshot =
-        cached.snapshot.worktreeInstanceId === inputs.worktreeInstanceId
-          ? cached.snapshot
-          : {
-              worktree: worktreeId,
-              ...(inputs.worktreeInstanceId
-                ? { worktreeInstanceId: inputs.worktreeInstanceId }
-                : {}),
-              publicationEpoch: mobilePublicationEpoch,
-              snapshotVersion: candidateVersion,
-              ...content
-            }
-      graphState.mobileSessionSnapshotCacheByWorktree.set(worktreeId, {
-        inputs,
-        content,
-        snapshot
-      })
-      snapshots.push(snapshot)
-      continue
-    }
-    const snapshot: RuntimeMobileSessionTabsSnapshot = {
+    const makeSnapshot = (): RuntimeMobileSessionTabsSnapshot => ({
       worktree: worktreeId,
       ...(inputs.worktreeInstanceId ? { worktreeInstanceId: inputs.worktreeInstanceId } : {}),
       publicationEpoch: mobilePublicationEpoch,
       snapshotVersion: candidateVersion,
       ...content
-    }
-    graphState.mobileSessionSnapshotCacheByWorktree.set(worktreeId, { inputs, content, snapshot })
+    })
+    const snapshot =
+      cached &&
+      jsonContentEquals(cached.content, content) &&
+      cached.snapshot.worktreeInstanceId === inputs.worktreeInstanceId
+        ? cached.snapshot
+        : makeSnapshot()
+    graphState.mobileSessionSnapshotCacheByWorktree.set(worktreeId, {
+      sources: worktreeSources,
+      mappingRevision,
+      inputs,
+      content,
+      snapshot
+    })
     snapshots.push(snapshot)
   }
   for (const worktreeId of graphState.mobileSessionSnapshotCacheByWorktree.keys()) {
@@ -243,5 +269,7 @@ export function buildMobileSessionTabSnapshots(
       graphState.mobileSessionSnapshotCacheByWorktree.delete(worktreeId)
     }
   }
+  // Recorded last: a build that throws midway leaves the next one comparing against older sources.
+  graphState.mobileSessionPublicationSources = sources
   return snapshots
 }

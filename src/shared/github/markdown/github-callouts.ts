@@ -1,0 +1,69 @@
+import type { Blockquote, Nodes } from 'mdast'
+
+const GITHUB_CALLOUT_KINDS = ['note', 'tip', 'important', 'warning', 'caution'] as const
+export type GitHubCalloutKind = (typeof GITHUB_CALLOUT_KINDS)[number]
+
+// rehype-sanitize allowlist entry for <blockquote>; without it the attribute is stripped.
+export const GITHUB_CALLOUT_SANITIZE_ATTRIBUTE: [string, ...string[]] = [
+  'dataCallout',
+  ...GITHUB_CALLOUT_KINDS
+]
+
+// GitHub only reads a marker that has its line to itself: `> [!NOTE] aside` stays a quote.
+const GITHUB_CALLOUT_MARKER = /^\[!([a-z]+)\](?:[ \t]*\r?\n|$)/i
+// GitHub reads the marker past leading comment-only HTML: `> <!-- c -->\n> [!NOTE]` is an alert.
+const HTML_COMMENTS_ONLY = /^\s*(?:<!--(?:(?!-->)[\s\S])*-->\s*)+$/
+
+export function readGitHubCalloutKind(value: unknown): GitHubCalloutKind | null {
+  return GITHUB_CALLOUT_KINDS.find((kind) => kind === value) ?? null
+}
+
+/** Strips a callout marker from a blockquote and returns its kind, or null when it has none. */
+function takeGitHubCalloutMarker(node: Blockquote): GitHubCalloutKind | null {
+  const markerIndex = node.children.findIndex(
+    (child) => child.type !== 'html' || !HTML_COMMENTS_ONLY.test(child.value)
+  )
+  const paragraph = node.children[markerIndex]
+  if (paragraph?.type !== 'paragraph') {
+    return null
+  }
+  const text = paragraph.children[0]
+  if (text?.type !== 'text') {
+    return null
+  }
+  const match = GITHUB_CALLOUT_MARKER.exec(text.value)
+  const kind = readGitHubCalloutKind(match?.[1]?.toLowerCase())
+  if (!match || !kind) {
+    return null
+  }
+
+  const remainder = text.value.slice(match[0].length)
+  const markerEndsLine = match[0].endsWith('\n') || paragraph.children.length === 1
+  if (remainder) {
+    text.value = remainder
+  } else if (markerEndsLine || paragraph.children[1]?.type === 'break') {
+    paragraph.children.splice(0, markerEndsLine ? 1 : 2)
+    if (paragraph.children.length === 0) {
+      node.children.splice(markerIndex, 1)
+    }
+  } else {
+    // `[!NOTE]*aside*`: an inline sibling shares the marker's line.
+    return null
+  }
+  return kind
+}
+
+/** Mark alerts while keeping markers inside Markdown lists and quoted examples literal. */
+export function forEachGitHubCallout(
+  node: Nodes,
+  mark: (quote: Blockquote, kind: GitHubCalloutKind) => void
+): void {
+  if (node.type === 'blockquote') {
+    const kind = takeGitHubCalloutMarker(node)
+    if (kind) {
+      mark(node, kind)
+    }
+  } else if (node.type !== 'list' && 'children' in node) {
+    node.children.forEach((child) => forEachGitHubCallout(child, mark))
+  }
+}

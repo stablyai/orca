@@ -1,15 +1,15 @@
 import { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from 'react'
-import { View, Text, Pressable } from 'react-native'
 import { useLocalSearchParams, useRouter } from 'expo-router'
 import * as Clipboard from 'expo-clipboard'
-import { loadHosts } from '../src/transport/host-store'
-import { connectionLogStore } from '../src/transport/persisted-connection-log-store'
-import { useHostClient, useRpcClientContext } from '../src/transport/client-context'
+import { loadHosts } from '../src/host-catalog/host-store'
+import { connectionLogStore } from '../src/diagnostics/connection/persisted-connection-log-store'
+import { useRpcClientContext } from '../src/transport/connection/client-context'
+import { useHostClient } from '../src/transport/connection/host-client-hooks'
 import {
   useConnectionPathStatus,
   useReconnectAttempt
-} from '../src/transport/client-context-connection-metrics'
-import { useHostStatusGates } from '../src/transport/host-status-gates'
+} from '../src/transport/connection/client-context-connection-metrics'
+import { useHostStatusGates } from '../src/transport/connection/host-status-gates'
 import { ConnectionDiagnosticsScreen } from '../src/diagnostics/connection-diagnostics-screen'
 import { createNativeDiagnosticsOperations } from '../src/diagnostics/native-diagnostics-operations'
 import {
@@ -17,21 +17,23 @@ import {
   resolveDiagnosticsHostId,
   type DiagnosticsHostSelection
 } from '../src/diagnostics/connection-diagnostics-screen-data'
-import { connectionDiagnosticsScreenStyles as styles } from '../src/diagnostics/connection-diagnostics-screen-styles'
-import type { ConnectionLogEntry, HostProfile } from '../src/transport/types'
+import { recomputeOn } from '../src/hooks/recompute-on'
+import { NATIVE_APP_LOG_ID } from '../src/diagnostics/native-render-log'
+import type { ConnectionLogEntry } from '../src/diagnostics/connection/connection-log-types'
+import type { HostProfile } from '../src/host-catalog/host-profile'
 
-// Why: getSnapshot must be referentially stable when there's no data —
-// a fresh [] per call would make useSyncExternalStore re-render forever.
+// Keep empty snapshot identity stable or useSyncExternalStore rerenders forever.
 const EMPTY_ENTRIES: readonly ConnectionLogEntry[] = []
+const subscribeAppLog = (listener: () => void) =>
+  connectionLogStore.subscribe(NATIVE_APP_LOG_ID, listener)
+const getAppLog = () => connectionLogStore.get(NATIVE_APP_LOG_ID)
 
-// Why: reading the log is most needed while a host is failing, so this
-// route also *acquires* the host client — opening it kicks a dial and the
-// log fills live instead of showing a stale tail.
+// Acquire client here so opening logs during host failure starts dialing and live logging.
 export default function NativeConnectionLogRoute() {
   const clientContext = useRpcClientContext()
   const router = useRouter()
   const params = useLocalSearchParams<{ hostId?: string }>()
-  const routeKey = useMemo(() => ({}), [params.hostId])
+  const routeKey = useMemo(() => recomputeOn([params.hostId], () => ({})), [params.hostId])
   const [hosts, setHosts] = useState<HostProfile[]>([])
   const [manualSelection, setManualSelection] = useState<DiagnosticsHostSelection | null>(null)
 
@@ -50,7 +52,7 @@ export default function NativeConnectionLogRoute() {
   const selectedId = resolveDiagnosticsHostId(hosts, params.hostId, manualSelection, routeKey)
   const selected = hosts.find((host) => host.id === selectedId) ?? null
   const { client, state } = useHostClient(selected?.id)
-  const { desktopAppVersion } = useHostStatusGates({
+  const { desktopAppVersion, statusPending } = useHostStatusGates({
     hostId: selected?.id,
     client,
     connState: state
@@ -59,6 +61,7 @@ export default function NativeConnectionLogRoute() {
   const { activePath, pendingPath } = useConnectionPathStatus(selected?.id)
 
   useEffect(() => {
+    void readHydratedConnectionLog(connectionLogStore, NATIVE_APP_LOG_ID)
     if (selectedId) {
       void readHydratedConnectionLog(connectionLogStore, selectedId)
     }
@@ -73,13 +76,20 @@ export default function NativeConnectionLogRoute() {
     () => (selectedId ? connectionLogStore.get(selectedId) : EMPTY_ENTRIES),
     [selectedId]
   )
-  const entries = useSyncExternalStore(subscribe, getSnapshot)
+  const hostEntries = useSyncExternalStore(subscribe, getSnapshot)
+  const appEntries = useSyncExternalStore(subscribeAppLog, getAppLog)
+  const entries = useMemo(
+    () => [...hostEntries, ...appEntries].sort((a, b) => a.ts - b.ts),
+    [hostEntries, appEntries]
+  )
   const device = useMemo(
     () =>
-      selected
-        ? createNativeDiagnosticsOperations(selected, clientContext, desktopAppVersion)
-        : null,
-    [selected, clientContext, desktopAppVersion]
+      createNativeDiagnosticsOperations(
+        selected,
+        clientContext,
+        statusPending ? null : desktopAppVersion
+      ),
+    [selected, clientContext, desktopAppVersion, statusPending]
   )
 
   return (
@@ -93,27 +103,9 @@ export default function NativeConnectionLogRoute() {
       entries={entries}
       writeClipboard={(report) => Clipboard.setStringAsync(report)}
       onBack={() => router.back()}
-      hostPicker={
-        hosts.length > 1 ? (
-          <View style={styles.hostPicker}>
-            {hosts.map((host) => (
-              <Pressable
-                key={host.id}
-                style={[styles.hostChip, host.id === selectedId && styles.hostChipActive]}
-                onPress={() =>
-                  setManualSelection({ hostId: host.id, requestedHostId: params.hostId, routeKey })
-                }
-              >
-                <Text
-                  style={[styles.hostChipText, host.id === selectedId && styles.hostChipTextActive]}
-                  numberOfLines={1}
-                >
-                  {host.name}
-                </Text>
-              </Pressable>
-            ))}
-          </View>
-        ) : null
+      hosts={hosts}
+      onSelectHost={(hostId) =>
+        setManualSelection({ hostId, requestedHostId: params.hostId, routeKey })
       }
     />
   )

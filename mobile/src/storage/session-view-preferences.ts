@@ -1,25 +1,29 @@
 import AsyncStorage from '@react-native-async-storage/async-storage'
+import { persistMirrored } from './mirrored-storage-keys'
+import type { AgentLaunchSurface } from '../../../src/shared/agent-launch/contracts/agent-launch-surface'
+import { isNativeChatSupportedAgent } from '../../../src/shared/native-chat/native-chat-agent-support'
+import { PAGE_STORAGE_MAX_VALUE_CHARS } from '../mobile-web-shell/page-storage/page-storage-keys'
 
-/** How a supported agent session opens: the raw terminal or the native chat view. */
 export type MobileSessionView = 'terminal' | 'chat'
 
-const DEFAULT_SESSION_VIEW_KEY = 'orca:defaultSessionView'
+export const DEFAULT_SESSION_VIEW_KEY = 'orca:defaultSessionView'
 const NATIVE_CHAT_TABS_PREFIX = 'orca:nativeChatTabs:'
+const MAX_SESSION_VIEW_OVERRIDES = 100
 
-// Why: default stays terminal so native chat remains strictly opt-in.
+// Default to terminal; native chat is opt-in.
 export const DEFAULT_SESSION_VIEW: MobileSessionView = 'terminal'
 
-let defaultViewWriteBarrier: Promise<void> | null = null
+let defaultViewWriteBarrier = Promise.resolve()
 const overrideUpdateBarriers = new Map<string, Promise<void>>()
 
 function sessionViewOverridesKey(hostId: string, worktreeId: string): string {
   return `${NATIVE_CHAT_TABS_PREFIX}${encodeURIComponent(hostId)}:${encodeURIComponent(worktreeId)}`
 }
 
-function clearDefaultViewWriteBarrier(barrier: Promise<void>): void {
-  if (defaultViewWriteBarrier === barrier) {
-    defaultViewWriteBarrier = null
-  }
+function enqueueDefaultViewWrite(save: () => Promise<void>): Promise<void> {
+  const write = defaultViewWriteBarrier.then(save)
+  defaultViewWriteBarrier = write.catch(() => undefined)
+  return write
 }
 
 export type DefaultSessionViewPreference = {
@@ -28,7 +32,6 @@ export type DefaultSessionViewPreference = {
   readonly hasStoredValue: boolean
 }
 
-/** Reads the raw per-device default and whether its storage key exists. */
 export async function readDefaultSessionViewPreference(): Promise<DefaultSessionViewPreference> {
   await defaultViewWriteBarrier
   try {
@@ -43,21 +46,50 @@ export async function readDefaultSessionViewPreference(): Promise<DefaultSession
   }
 }
 
-/** Global (per-device) default for how supported agent sessions open. */
 export async function loadDefaultSessionView(): Promise<MobileSessionView> {
   return (await readDefaultSessionViewPreference()).value ?? DEFAULT_SESSION_VIEW
 }
 
+/** The view to ask the host for on an agent tab this phone starts, so a chat here opens as a chat on the desktop too. */
+export async function hostViewModeForNewAgentTab(
+  agent: string | null | undefined
+): Promise<'chat' | undefined> {
+  if (!isNativeChatSupportedAgent(agent)) {
+    return undefined
+  }
+  return (await loadDefaultSessionView()) === 'chat' ? 'chat' : undefined
+}
+
 export function saveDefaultSessionView(view: MobileSessionView): Promise<void> {
-  // Why: callers can outlive their route; a shared barrier keeps remounted
-  // Settings screens from letting an older write land after a newer choice.
-  const write = (defaultViewWriteBarrier ?? Promise.resolve()).then(() =>
-    AsyncStorage.setItem(DEFAULT_SESSION_VIEW_KEY, view)
-  )
-  const barrier = write.catch(() => undefined)
-  defaultViewWriteBarrier = barrier
-  void barrier.then(() => clearDefaultViewWriteBarrier(barrier))
-  return write
+  return enqueueDefaultViewWrite(() => persistMirrored(DEFAULT_SESSION_VIEW_KEY, view))
+}
+
+export const NEW_AGENT_SURFACE_KEY = 'orca:newAgentSurface'
+
+/** An unset launch pick inherits the host's defaults. */
+export async function loadNewAgentSurface(): Promise<AgentLaunchSurface | null> {
+  await defaultViewWriteBarrier
+  try {
+    const raw = await AsyncStorage.getItem(NEW_AGENT_SURFACE_KEY)
+    return raw === 'chat' || raw === 'terminal' ? raw : null
+  } catch {
+    return null
+  }
+}
+
+export function saveNewAgentSurface(surface: AgentLaunchSurface | null): Promise<void> {
+  return enqueueDefaultViewWrite(() => persistMirrored(NEW_AGENT_SURFACE_KEY, surface))
+}
+
+export async function loadSettingsDefaultSessionView(): Promise<MobileSessionView> {
+  return (await loadNewAgentSurface()) ?? loadDefaultSessionView()
+}
+
+export function saveSettingsDefaultSessionView(view: MobileSessionView): Promise<void> {
+  return enqueueDefaultViewWrite(async () => {
+    await persistMirrored(NEW_AGENT_SURFACE_KEY, view)
+    await persistMirrored(DEFAULT_SESSION_VIEW_KEY, view)
+  })
 }
 
 export type SessionViewOverridesPreference = {
@@ -81,10 +113,8 @@ async function readSessionViewOverridesStorage(
   try {
     parsed = JSON.parse(raw) as unknown
   } catch {
-    // Invalid preference data is safe to replace on the next user mutation.
     return { overrides: new Map(), loaded: true }
   }
-  // Legacy format: an array of tab ids that were showing native chat.
   if (Array.isArray(parsed)) {
     return {
       overrides: new Map(
@@ -105,9 +135,33 @@ async function readSessionViewOverridesStorage(
   return { overrides: new Map(), loaded: true }
 }
 
-/** Per-tab session-view overrides that win over the global default, scoped to the
- *  paired host and worktree so colliding remote ids cannot activate a transcript
- *  watcher on another host. */
+// Closed tabs never clear their entries, so the oldest choices go first to stay under the page-storage cap.
+function boundedSessionViewOverrides(
+  overrides: Map<string, MobileSessionView>,
+  tabId: string,
+  view: MobileSessionView
+): string {
+  // Re-inserted so the map's order is oldest choice first, which is what the cap drops.
+  overrides.delete(tabId)
+  overrides.set(tabId, view)
+  const dropOldest = () => {
+    const oldest = overrides.keys().next().value
+    if (oldest !== undefined) {
+      overrides.delete(oldest)
+    }
+  }
+  while (overrides.size > MAX_SESSION_VIEW_OVERRIDES) {
+    dropOldest()
+  }
+  let value = JSON.stringify(Object.fromEntries(overrides))
+  while (overrides.size > 1 && value.length > PAGE_STORAGE_MAX_VALUE_CHARS) {
+    dropOldest()
+    value = JSON.stringify(Object.fromEntries(overrides))
+  }
+  return value
+}
+
+// Scope overrides by host/worktree so colliding tab ids cannot activate another host’s transcript watcher.
 export async function loadSessionViewOverrides(
   hostId: string,
   worktreeId: string
@@ -115,7 +169,7 @@ export async function loadSessionViewOverrides(
   return (await readSessionViewOverridesPreference(hostId, worktreeId)).overrides
 }
 
-/** Reads overrides without conflating an empty preference with unavailable storage. */
+// Distinguish empty preferences from unavailable storage.
 export async function readSessionViewOverridesPreference(
   hostId: string,
   worktreeId: string
@@ -125,7 +179,7 @@ export async function readSessionViewOverridesPreference(
   return readSessionViewOverridesStorage(key)
 }
 
-/** Persists one user mutation without replacing sibling overrides from another mount. */
+// Apply one mutation without replacing another mount’s sibling overrides.
 export async function updateSessionViewOverride(
   hostId: string,
   worktreeId: string,
@@ -136,13 +190,11 @@ export async function updateSessionViewOverride(
   const previous = overrideUpdateBarriers.get(key) ?? Promise.resolve()
   const update = previous.then(async () => {
     const current = await readSessionViewOverridesStorage(key)
-    // Why: a transient read failure must not replace valid saved siblings with
-    // a partial map containing only the latest tab.
+    // Read failure must not replace saved siblings with a partial map containing only this tab.
     if (!current.loaded) {
       throw new Error('Session view overrides could not be read')
     }
-    current.overrides.set(tabId, view)
-    await AsyncStorage.setItem(key, JSON.stringify(Object.fromEntries(current.overrides)))
+    await persistMirrored(key, boundedSessionViewOverrides(current.overrides, tabId, view))
   })
   const barrier = update.catch(() => undefined)
   overrideUpdateBarriers.set(key, barrier)

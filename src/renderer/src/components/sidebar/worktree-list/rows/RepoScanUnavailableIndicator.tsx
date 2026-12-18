@@ -1,153 +1,107 @@
 import React from 'react'
-import { TriangleAlert } from 'lucide-react'
-import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip'
-import { cn } from '@/lib/utils'
-import { translate } from '@/i18n/i18n'
-import { useAppStore } from '@/store'
-import type { Repo } from '../../../../../../shared/repo-types'
-import { getRepoExecutionHostId } from '../../../../../../shared/execution-host'
+import { lazyWithRetry } from '@/app-shell/startup/lazy-with-retry'
+import { useAppStore } from '@/store/index'
+import type { Repo } from '../../../../../../shared/repository/repo-types'
 import {
-  classifyWorktreeScanFailure,
-  type WorktreeScanFailureKind
-} from '../../../../../../shared/worktree-scan-failure'
+  isLocalToolchainFailure,
+  resolveRepoScanFailure
+} from '../../../repo/toolchain/repo-scan-failure'
+import { selectDetectedWorktreesByRepo } from '@/store/workspaces/catalog/workspace-record-fields'
+import { wslHostsAvailable } from '@/runtime/hosts/wsl/use-wsl-hosts-enabled'
 import {
-  handleRepoHeaderActionPointerDown,
-  stopRepoHeaderKeyboardToggle
-} from './header-event-guards'
+  selectRepoOnTurnedOffWslHost,
+  selectRepoStoppedWslHostDistro,
+  selectRepoWslHostEnvironmentId
+} from './repo-wsl-hosts-turned-off'
+import {
+  getRepoExecutionHostId,
+  parseExecutionHostId
+} from '../../../../../../shared/execution-host/execution-host'
+import { useWslBridgeOfflineDistro } from '@/components/wsl-move/use-wsl-bridge-offline-distro'
 
-const WORKTREE_SCAN_FIX_COMMANDS = {
-  'xcode-license': 'sudo xcodebuild -license',
-  'developer-tools': 'xcode-select --install'
-} as const satisfies Partial<Record<WorktreeScanFailureKind, string>>
+const LazyRepoWslDistroStoppedIndicator = lazyWithRetry(
+  () =>
+    import('./RepoWslDistroStoppedIndicator').then((module) => ({
+      default: module.RepoWslDistroStoppedIndicator
+    })),
+  { reloadKey: 'repo-wsl-distro-stopped-indicator' }
+)
 
-function fixCommandForFailureKind(kind: WorktreeScanFailureKind): string | undefined {
-  return WORKTREE_SCAN_FIX_COMMANDS[kind]
-}
+const LazyRepoWslHostsTurnedOffIndicator = lazyWithRetry(
+  () =>
+    import('./RepoWslHostsTurnedOffIndicator').then((module) => ({
+      default: module.RepoWslHostsTurnedOffIndicator
+    })),
+  { reloadKey: 'repo-wsl-hosts-turned-off-indicator' }
+)
 
-/**
- * Marks a repo whose worktree scan failed, so its rows are retained but cannot be trusted.
- * Click re-runs the scan: the failure is otherwise re-tried only by the next incidental refresh.
- */
+const LazyRepoWslBridgeOfflineIndicator = lazyWithRetry(
+  () =>
+    import('./RepoWslBridgeOfflineIndicator').then((module) => ({
+      default: module.RepoWslBridgeOfflineIndicator
+    })),
+  { reloadKey: 'repo-wsl-bridge-offline-indicator' }
+)
+
+const LazyRepoScanUnavailableBadge = lazyWithRetry(
+  () =>
+    import('./RepoScanUnavailableBadge').then((module) => ({
+      default: module.RepoScanUnavailableBadge
+    })),
+  { reloadKey: 'repo-scan-unavailable-badge' }
+)
+
+/** Retain failed-scan rows with a warning and explicit retry instead of waiting for an incidental refresh. */
 export function RepoScanUnavailableIndicator({ repo }: { repo: Repo }): React.JSX.Element | null {
-  const detected = useAppStore((s) => s.detectedWorktreesByRepo[repo.id])
-  const fetchWorktrees = useAppStore((s) => s.fetchWorktrees)
-  const [pending, setPending] = React.useState(false)
-  if (!detected || detected.authoritative || !detected.unavailableReason) {
-    return null
-  }
-  const title = translate(
-    'auto.components.sidebar.RepoScanUnavailableIndicator.title',
-    'Worktree scan failed for {{value0}}',
-    { value0: repo.displayName }
-  )
-  const retryLabel = translate(
-    'auto.components.sidebar.RepoScanUnavailableIndicator.retry',
-    'Retry scan'
-  )
-  const executionHostId = getRepoExecutionHostId(repo)
-  const isLocalHost = executionHostId === 'local' && !repo.connectionId
-  const isLocalMac = isLocalHost && navigator.userAgent.includes('Mac')
-  const failureKind: WorktreeScanFailureKind =
-    detected.failureKind ??
-    (isLocalMac ? classifyWorktreeScanFailure(detected.unavailableReason) : 'unknown')
-  const failureMessageByKind: Partial<Record<WorktreeScanFailureKind, string>> = {
-    'xcode-license': translate(
-      'auto.components.sidebar.RepoScanUnavailableIndicator.xcodeLicense',
-      'Apple developer tools require license acceptance before Git can run.'
-    ),
-    'developer-tools': translate(
-      'auto.components.sidebar.RepoScanUnavailableIndicator.developerTools',
-      'Apple command-line developer tools are missing or unavailable.'
-    ),
-    'architecture-mismatch': translate(
-      'auto.components.sidebar.RepoScanUnavailableIndicator.architectureMismatch',
-      'A Git-related executable could not run because its CPU architecture is incompatible with this execution host. Install Git and related tools for the host architecture.'
+  const detected = useAppStore((s) => selectDetectedWorktreesByRepo(s)[repo.id])
+  const wslHostsTurnedOff = useAppStore((s) => selectRepoOnTurnedOffWslHost(s, repo))
+  const hostId = useAppStore((s) => selectRepoWslHostEnvironmentId(s, repo))
+  const stoppedHostDistro = useAppStore((s) => selectRepoStoppedWslHostDistro(s, repo))
+  const offlineDistro = useWslBridgeOfflineDistro(repo)
+  const host = parseExecutionHostId(getRepoExecutionHostId(repo))
+  // Offline outranks a stopped distro: starting it would bring nothing back.
+  if (offlineDistro) {
+    return (
+      <React.Suspense fallback={null}>
+        <LazyRepoWslBridgeOfflineIndicator repo={repo} distro={offlineDistro} />
+      </React.Suspense>
     )
   }
-  const failureMessage = failureMessageByKind[failureKind] ?? detected.unavailableReason
-  const fixCommand = isLocalMac ? fixCommandForFailureKind(failureKind) : undefined
-  const diagnosticText = [
-    `Repository: ${repo.displayName}`,
-    ...(isLocalMac
-      ? [`Path: ${repo.path}`, 'Client platform: macOS']
-      : [`Execution host: ${executionHostId}`]),
-    `Failure: ${detected.unavailableReason}`
-  ].join('\n')
-  const copyText = async (value: string): Promise<void> => {
-    await window.api.ui.writeClipboardText(value)
+  if (detected && !detected.authoritative && detected.wslDistroStopped) {
+    return (
+      <React.Suspense fallback={null}>
+        <LazyRepoWslDistroStoppedIndicator repo={repo} notRunning={detected.wslDistroStopped} />
+      </React.Suspense>
+    )
+  }
+  // Why: a WSL host project's stop comes from main's host status; the local scanner never sees it.
+  if (hostId && stoppedHostDistro) {
+    return (
+      <React.Suspense fallback={null}>
+        <LazyRepoWslDistroStoppedIndicator
+          repo={repo}
+          notRunning={{ distro: stoppedHostDistro, state: 'stopped' }}
+          hostEnvironmentId={hostId}
+        />
+      </React.Suspense>
+    )
+  }
+  // Why: a stopped distro is the more specific explanation, so it wins over the turned-off hint.
+  if (wslHostsTurnedOff && host?.kind === 'runtime' && wslHostsAvailable()) {
+    return (
+      <React.Suspense fallback={null}>
+        <LazyRepoWslHostsTurnedOffIndicator environmentId={host.environmentId} />
+      </React.Suspense>
+    )
+  }
+  const failure = resolveRepoScanFailure(repo, detected)
+  // Why: machine-wide failures are explained once by the sidebar banner, not on every repo.
+  if (!failure || isLocalToolchainFailure(failure)) {
+    return null
   }
   return (
-    <TooltipProvider disableHoverableContent={false}>
-      <Tooltip delayDuration={400}>
-        <TooltipTrigger asChild>
-          <button
-            type="button"
-            data-repo-header-action=""
-            className={cn(
-              'inline-flex size-4 shrink-0 items-center justify-center rounded-[4px] text-destructive',
-              pending && 'opacity-60'
-            )}
-            aria-label={`${title}. ${retryLabel}`}
-            aria-busy={pending}
-            disabled={pending}
-            onKeyDown={stopRepoHeaderKeyboardToggle}
-            onPointerDown={handleRepoHeaderActionPointerDown}
-            onClick={(event) => {
-              event.preventDefault()
-              event.stopPropagation()
-              setPending(true)
-              void fetchWorktrees(repo.id, {
-                executionHostId
-              }).finally(() => setPending(false))
-            }}
-          >
-            <TriangleAlert className="size-3.5" aria-hidden="true" />
-          </button>
-        </TooltipTrigger>
-        <TooltipContent side="bottom" sideOffset={6} className="pointer-events-auto max-w-72">
-          <div className="space-y-1">
-            <div className="font-medium">{title}</div>
-            <div className="break-words text-muted-foreground">{failureMessage}</div>
-            {fixCommand ? (
-              <div>
-                <div className="break-words font-mono text-xs text-muted-foreground">
-                  {fixCommand}
-                </div>
-              </div>
-            ) : null}
-            <div className="text-muted-foreground">
-              {translate(
-                'auto.components.sidebar.RepoScanUnavailableIndicator.retained',
-                'Existing worktrees are kept until a scan succeeds. Click to retry.'
-              )}
-            </div>
-            <div className="flex items-center justify-start gap-3 border-t border-border/60 pt-1">
-              {fixCommand ? (
-                <button
-                  type="button"
-                  className="text-xs underline"
-                  onClick={() => void copyText(fixCommand)}
-                >
-                  {translate(
-                    'auto.components.sidebar.RepoScanUnavailableIndicator.copyCommand',
-                    'Copy command'
-                  )}
-                </button>
-              ) : null}
-              <button
-                type="button"
-                className="text-xs underline"
-                onClick={() => void copyText(diagnosticText)}
-              >
-                {translate(
-                  'auto.components.sidebar.RepoScanUnavailableIndicator.copyDiagnostics',
-                  'Copy diagnostics'
-                )}
-              </button>
-            </div>
-          </div>
-        </TooltipContent>
-      </Tooltip>
-    </TooltipProvider>
+    <React.Suspense fallback={null}>
+      <LazyRepoScanUnavailableBadge repo={repo} failure={failure} />
+    </React.Suspense>
   )
 }

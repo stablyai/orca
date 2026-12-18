@@ -4,14 +4,15 @@ import { once } from 'node:events'
 import { mkdtemp, writeFile, rm } from 'node:fs/promises'
 import { createServer } from 'node:http'
 import { createRequire } from 'node:module'
-import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { build } from 'esbuild'
+import { runProcess } from '@orca/process-host'
 
 const piRoot = resolve(process.argv[2] || '')
 assert.ok(process.argv[2], 'Pass an installed pi-coding-agent package directory')
-const scratch = await mkdtemp(join(tmpdir(), 'orca-pi-owner-'))
+// Inside the repo's node_modules, so the bundle's external packages (zod) resolve from the repo.
+const scratch = await mkdtemp(join(process.cwd(), 'node_modules', '.orca-pi-owner-'))
 const received = []
 const server = createServer(async (request, response) => {
   let body = ''
@@ -25,10 +26,8 @@ try {
   const bundle = join(scratch, 'orca.cjs')
   await build({
     stdin: {
-      contents: [
-        "export { getPiAgentStatusExtensionSource } from './src/main/pi/agent-status-extension-source';",
-        "export { runProcess } from './src/shared/child-process/run-process';"
-      ].join('\n'),
+      contents:
+        "export { getPiAgentStatusExtensionSource } from './src/main/pi/managed-extensions/agent-status/agent-status-extension-source';",
       resolveDir: process.cwd()
     },
     bundle: true,
@@ -37,7 +36,7 @@ try {
     outfile: bundle,
     packages: 'external'
   })
-  const { getPiAgentStatusExtensionSource, runProcess } = createRequire(import.meta.url)(bundle)
+  const { getPiAgentStatusExtensionSource } = createRequire(import.meta.url)(bundle)
   server.listen(0, '127.0.0.1')
   await once(server, 'listening')
   const dead = await runProcess({

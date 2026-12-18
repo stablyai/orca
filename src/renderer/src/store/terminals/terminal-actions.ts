@@ -1,39 +1,47 @@
-import type { AgentAttentionUnreadReason } from '@/attention/agent-attention-contract'
+import type { FreshWorkspaceAgentLaunch } from '@/lib/workspace/creation/worktree-startup-payload'
 import type { TerminalState } from './terminal-state'
-import type { Tab } from '../../../../shared/tab-types'
-import type { TerminalLayoutSnapshot, TerminalTab } from '../../../../shared/terminal-tab-types'
-import type { TuiAgent } from '../../../../shared/tui-agent'
-import type { WorkspaceSessionState } from '../../../../shared/workspace-session-state-types'
-import type { SetupSplitDirection } from '../../../../shared/worktree/launch-types'
+import type {
+  TerminalLayoutSnapshot,
+  TerminalTab
+} from '../../../../shared/workspace-layout/terminal-tab-types'
+import type { TuiAgent } from '../../../../shared/agent-launch/catalog/tui-agent'
+import type { WorkspaceSessionState } from '../../../../shared/workspace-session/workspace-session-state-types'
 import type {
   AgentProviderSessionMetadata,
-  SleepingAgentLaunchConfig
-} from '../../../../shared/agent-session-resume'
-import type { DirectSshAuthority } from '../../../../shared/ssh-types'
-import type { StartupCommandDelivery } from '../../../../shared/codex-startup-delivery'
-import type { SessionOptionValue } from '../../../../shared/native-chat-session-options'
-import type { AgentStartedTelemetry } from '../../lib/worktree-startup-payload'
-import type { AiVaultSessionTitle } from '../../../../shared/ai-vault-session-title'
+  SleepingAgentLaunchConfig,
+  SleepingAgentSessionRecord
+} from '../../../../shared/agent-session/lifecycle/agent-session-resume'
+import type { StartupCommandDelivery } from '../../../../shared/agent-launch/startup/codex-startup-delivery'
+import type { SessionOptionValue } from '../../../../shared/native-chat/input/native-chat-session-options'
+import type { AgentStartedTelemetry } from '../../lib/workspace/creation/worktree-startup-payload'
+import type { AiVaultSessionTitle } from '../../../../shared/ai-vault/contracts/ai-vault-session-title'
 import type {
   GeneratedTabTitleUpdate,
+  RuntimePaneTitleOptions,
   TerminalTabTitleUpdate
-} from '../slices/terminal-tab-title-batch'
+} from './tabs/presentation/terminal-tab-title-batch'
 import type {
-  DirectSshPaneRetryAttemptId,
-  DirectSshPaneRetryResult
-} from '../slices/direct-ssh-terminal-recovery'
-import type { NativeChatLaunchDraft, NativeChatLaunchPrompt } from '@/lib/native-chat-launch-prompt'
-import type { AgentStatusWorktreeShutdownReason } from '../slices/agent-status'
+  NativeChatLaunchDraft,
+  NativeChatLaunchPrompt
+} from '@/components/native-chat/drafts/native-chat-launch-prompt'
+import type { AgentStatusWorktreeShutdownReason } from '../slices/agent-status/contracts/agent-status-contract'
 import type {
   TerminalTabCloseReason,
   TerminalTabRetirementPlan
-} from '../slices/terminal-tab-retirement'
+} from './retirement/terminal-tab-retirement'
 import type {
+  AccountRestartAgent,
+  TerminalTabCreateOptions,
   AutomaticAgentResumeClaim,
+  CodexRestartConsent,
   CodexRestartNotice,
-  HydrateWorkspaceSessionOptions,
-  ReconnectPersistedTerminalsOptions
+  HydrateWorkspaceSessionOptions
 } from './terminal-contracts'
+
+/** Main's answer to a sleep it ran; on success, the wake records it keeps (null: another host's). */
+export type HostTerminalStop =
+  | { failed: false; records: readonly SleepingAgentSessionRecord[] | null }
+  | { failed: true; stoppedPtyIds: readonly string[] }
 
 export type TerminalActions = {
   setTerminalStartupRestorationReady: (value: boolean) => void
@@ -66,26 +74,12 @@ export type TerminalActions = {
     worktreeId: string,
     targetGroupId?: string,
     shellOverride?: string,
-    options?: {
-      pendingActivationSpawn?: boolean
-      initialPtyId?: string
-      /** Stable leaf identity for adopting an already-live pane without changing its pane key. */
-      initialLeafId?: string
-      /** Published atomically with the tab so its first mount cannot spawn a bare shell. */
-      pendingStartup?: TerminalState['pendingStartupByTabId'][string]
-      /** Published atomically with pendingStartup for automatic resume ownership. */
-      automaticResumeClaim?: AutomaticAgentResumeClaim
-      activate?: boolean
-      recordInteraction?: boolean
-      id?: string
-      launchAgent?: TuiAgent
-      quickCommandLabel?: string | null
-      viewMode?: Tab['viewMode']
-      startupCwd?: string
-      forceHostRuntime?: boolean
-    }
+    options?: TerminalTabCreateOptions
   ) => TerminalTab
-  openNewTerminalTabInActiveWorkspace: (groupId: string) => Promise<void>
+  openNewTerminalTabInActiveWorkspace: (
+    groupId: string,
+    options?: { autoFocus?: boolean }
+  ) => Promise<void>
   /** Synchronous retirement: provider teardown starts before state removal but is never awaited. */
   closeTab: (
     tabId: string,
@@ -94,6 +88,8 @@ export type TerminalActions = {
       reason?: TerminalTabCloseReason
       captureRecentlyClosed?: boolean
       remoteCloseOwnedByHost?: boolean
+      /** See closeUnifiedTab. */
+      preserveWorktreeSelection?: boolean
       localPtyTeardownOwnedExternally?: boolean
       precomputedRetirementPlan?: TerminalTabRetirementPlan
     }
@@ -116,13 +112,14 @@ export type TerminalActions = {
   ) => void
   setGeneratedTabTitlesFromAgentPrompts: (updates: readonly GeneratedTabTitleUpdate[]) => void
   clearTabLaunchAgent: (tabId: string) => void
-  setRuntimePaneTitle: (tabId: string, paneId: number, title: string) => void
+  /** alsoTabTitle applies updateTabTitle in the same store update. */
+  setRuntimePaneTitle: (
+    tabId: string,
+    paneId: number,
+    title: string,
+    options?: RuntimePaneTitleOptions
+  ) => void
   clearRuntimePaneTitle: (tabId: string, paneId: number) => void
-  markTerminalTabUnread: (tabId: string, reason: AgentAttentionUnreadReason) => void
-  markTerminalPaneUnread: (paneKey: string, reason: AgentAttentionUnreadReason) => void
-  markAgentCompletionPaneUnread: (paneKey: string, reason: AgentAttentionUnreadReason) => void
-  clearTerminalTabUnread: (tabId: string) => void
-  clearTerminalPaneUnread: (paneKey: string) => void
   setTabCustomTitle: (
     tabId: string,
     title: string | null,
@@ -130,24 +127,26 @@ export type TerminalActions = {
       recordInteraction?: boolean
     }
   ) => void
-  setTabColor: (tabId: string, color: string | null) => void
-  /** Binds only live tabs and migrates replacement identity state before publishing ownership. */
-  updateTabPtyId: (
+  setTabColor: (tabId: string, color: string | null, opts?: { recordInteraction?: boolean }) => void
+  /** What the tab keeps about the launch that laid out one of its panes; undefined clears it.
+   *  `remount` remounts the tab's panes, so one whose spawn was refused spawns again. */
+  setTabAgentLaunchPane: (
     tabId: string,
-    ptyId: string,
-    replacedPtyId?: string,
-    directSshRetryAttemptId?: DirectSshPaneRetryAttemptId
+    launchPane: TerminalTab['agentLaunchPane'],
+    options?: { remount?: boolean }
   ) => void
+  /** Binds only live tabs and migrates replacement identity state before publishing ownership. */
+  updateTabPtyId: (tabId: string, ptyId: string, replacedPtyId?: string) => void
   /** Reconciles exact exits; bulk clear intentionally retains relay-grace identity. */
-  clearTabPtyId: (tabId: string, ptyId?: string) => void
+  clearTabPtyId: (
+    tabId: string,
+    ptyId?: string,
+    options?: { preserveSharedPtyState?: boolean; skipActivityBump?: boolean }
+  ) => void
   /** Protects a tab from orphan cleanup after an unverified PTY loss. */
   markUnverifiedPtyLoss: (tabId: string) => void
   /** Records the relay's own answer that a PTY id is gone; the one `exited` a respawn may act on. */
   markPtySourceDisowned: (ptyId: string) => void
-  clearDirectSshTargetPtyBindings: (targetId: string) => number
-  invalidateStaleDirectSshTargetPtyBindings: (authority: DirectSshAuthority) => number
-  retryDirectSshTargetPanes: (authority: DirectSshAuthority, now?: number) => number
-  settleDirectSshPaneRetry: (result: DirectSshPaneRetryResult, now?: number) => void
   /** Awaited verified shutdown; unlike closeTab, physical teardown gates the state commit. */
   shutdownWorktreeTerminals: (
     worktreeId: string,
@@ -157,6 +156,9 @@ export type TerminalActions = {
       sleepingPaneKeys?: string[]
       expectedRuntimePtyIds?: string[]
       backendOwnsPtyTeardown?: boolean
+      /** Main stops these terminals itself: the window only guards and then commits its panes. */
+      hostStop?: Promise<HostTerminalStop>
+      onAdmitted?: () => void
     }
   ) => Promise<void>
   /** Captures resumable pane evidence and publishes suppression before exact physical teardown. */
@@ -168,22 +170,42 @@ export type TerminalActions = {
       leafId: string
       ptyId: string
       expectedRuntimePtyId?: string
+      /** Re-checked after main's sleep admission: the user may have come back to the pane meanwhile. */
+      stillEligible?: () => Promise<boolean>
     }
   ) => Promise<void>
   suppressPtyExit: (ptyId: string) => void
   consumeSuppressedPtyExit: (ptyId: string) => boolean
   isPtyShutdownPending: (ptyId: string) => boolean
-  queueCodexPaneRestarts: (ptyIds: string[]) => void
-  consumePendingCodexPaneRestart: (ptyId: string) => boolean
+  /** Codex also marks its restart notices answered. */
+  queuePaneAccountRestarts: (
+    ptyIds: string[],
+    agent: AccountRestartAgent,
+    options?: {
+      codexConsentByPtyId?: Readonly<Record<string, CodexRestartConsent>>
+    }
+  ) => void
+  discardPendingPaneAccountRestarts: (
+    agent: AccountRestartAgent,
+    keepPtyIds?: ReadonlySet<string>
+  ) => void
+  consumePendingPaneAccountRestart: (ptyId: string) => AccountRestartAgent | null
   markCodexRestartNotices: (
     notices: (Pick<CodexRestartNotice, 'previousAccountLabel' | 'nextAccountLabel'> &
-      Partial<Pick<CodexRestartNotice, 'previousAccountId' | 'nextAccountId'>> & {
-        homeRouteChanged?: boolean
+      Partial<Pick<CodexRestartNotice, 'previousAccountId' | 'nextAccountId' | 'laneKey'>> & {
         ptyId: string
       })[]
   ) => string[]
   clearCodexRestartNotice: (ptyId: string) => void
   dismissCodexRestartNotices: (ptyIds: string[]) => void
+  /** Atomically cancels and dismisses a queued Codex restart only while it is still pending (unclaimed). */
+  cancelPendingCodexRestart: (ptyId: string) => boolean
+  /** Synchronously invalidates or retargets matched-lane Codex notices before an async switch scan runs. */
+  invalidateCodexNoticesForAccountChange: (args: {
+    isLaneInScope: (laneKey: string) => boolean
+    nextAccountId?: string | null
+    nextAccountLabel: string
+  }) => void
   reopenCodexRestartPrompt: (ptyId: string) => void
   replaceTerminalLayoutPanePtyId: (tabId: string, leafId: string, ptyId: string) => void
   setTabPaneExpanded: (tabId: string, expanded: boolean) => void
@@ -201,15 +223,17 @@ export type TerminalActions = {
   queueTabStartupCommand: (
     tabId: string,
     startup: {
-      command: string
+      command?: string
       delivery?: 'terminal-paste'
       startupCommandDelivery?: StartupCommandDelivery
       env?: Record<string, string>
       envToDelete?: string[]
       launchConfig?: SleepingAgentLaunchConfig
       resumeProviderSession?: AgentProviderSessionMetadata
+      resumeOrigin?: 'saved'
       launchToken?: string
       launchAgent?: TuiAgent
+      freshAgentLaunch?: FreshWorkspaceAgentLaunch
       agentArgsOverride?: string | null
       draftPrompt?: string
       sessionOptions?: Record<string, SessionOptionValue>
@@ -227,15 +251,17 @@ export type TerminalActions = {
     tabId: string,
     expected?: TerminalState['pendingStartupByTabId'][string]
   ) => {
-    command: string
+    command?: string
     delivery?: 'terminal-paste'
     startupCommandDelivery?: StartupCommandDelivery
     env?: Record<string, string>
     envToDelete?: string[]
     launchConfig?: SleepingAgentLaunchConfig
     resumeProviderSession?: AgentProviderSessionMetadata
+    resumeOrigin?: 'saved'
     launchToken?: string
     launchAgent?: TuiAgent
+    freshAgentLaunch?: FreshWorkspaceAgentLaunch
     agentArgsOverride?: string | null
     draftPrompt?: string
     sessionOptions?: Record<string, SessionOptionValue>
@@ -245,19 +271,6 @@ export type TerminalActions = {
     }
     showSessionRestoredBanner?: boolean
     telemetry?: AgentStartedTelemetry
-  } | null
-  queueTabSetupSplit: (
-    tabId: string,
-    startup: {
-      command: string
-      env?: Record<string, string>
-      direction: SetupSplitDirection
-    }
-  ) => void
-  consumeTabSetupSplit: (tabId: string) => {
-    command: string
-    env?: Record<string, string>
-    direction: SetupSplitDirection
   } | null
   queueTabIssueCommandSplit: (
     tabId: string,
@@ -282,8 +295,5 @@ export type TerminalActions = {
     options?: HydrateWorkspaceSessionOptions
   ) => void
   /** Publishes wake hints without spawning; global completion alone opens the readiness gate. */
-  reconnectPersistedTerminals: (
-    signal?: AbortSignal,
-    options?: ReconnectPersistedTerminalsOptions
-  ) => Promise<void>
+  reconnectPersistedTerminals: (signal?: AbortSignal) => Promise<void>
 }

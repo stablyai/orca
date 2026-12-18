@@ -48,7 +48,11 @@ function copyAssets(root: string, outputDir: string): void {
     if (!existsSync(source)) {
       throw new Error(`[pdfjs-viewer-assets] missing ${source}`)
     }
-    cpSync(source, join(outputDir, directory), { recursive: true })
+    cpSync(source, join(outputDir, directory), {
+      recursive: true,
+      // Electron and modern browsers always support WebAssembly; skip JS fallback bundles.
+      filter: (src) => !src.endsWith('_nowasm_fallback.js')
+    })
   }
 }
 
@@ -76,6 +80,9 @@ export function createPdfjsViewerAssetsPlugin(root = pdfjsRoot()): Plugin {
           next()
           return
         }
+        if (response.destroyed) {
+          return
+        }
         response.statusCode = 200
         response.setHeader('Content-Length', size)
         response.setHeader(
@@ -86,7 +93,18 @@ export function createPdfjsViewerAssetsPlugin(root = pdfjsRoot()): Plugin {
           response.end()
           return
         }
-        createReadStream(filePath).pipe(response)
+        const stream = createReadStream(filePath)
+        const stopReading = (): void => {
+          stream.destroy()
+        }
+        response.once('close', stopReading)
+        response.once('error', stopReading)
+        stream.once('close', () => {
+          response.off('close', stopReading)
+          response.off('error', stopReading)
+        })
+        stream.once('error', () => response.destroy())
+        stream.pipe(response)
       })
     },
     writeBundle(options) {

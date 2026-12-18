@@ -8,13 +8,32 @@
   "scripts": {
     "build": "tsc -p tsconfig.build.json",
     "clean": "node -e \"require('fs').rmSync('dist', { recursive: true, force: true })\"",
-    "lint": "tsc -p tsconfig.json --noEmit",
+    "lint": "node ../../scripts/typecheck.mjs -p tsconfig.json",
     "test": "pnpm build && vitest run",
-    "typecheck": "tsc -p tsconfig.json --noEmit"
+    "typecheck": "node ../../scripts/typecheck.mjs -p tsconfig.json"
   },
   "devDependencies": {
-    "@types/node": "^24.10.0",
-    "typescript": "^5.9.3",
-    "vitest": "^4.1.11"
+    "@types/node": "^24.19.5",
+    "typescript": "^7.0.2",
+    "vitest": "^5.1.2"
+  },
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    },
+    "./apply-postgres-schema": {
+      "types": "./dist/apply-postgres-schema.d.ts",
+      "default": "./dist/apply-postgres-schema.js"
+    },
+    "./catalog-object-precheck": {
+      "types": "./dist/catalog-object-precheck.d.ts",
+      "default": "./dist/catalog-object-precheck.js"
+    },
+    "./schema-lock-target": {
+      "types": "./dist/schema-lock-target.d.ts",
+      "default": "./dist/schema-lock-target.js"
+    },
+    "./*": "./*"
   }
 }

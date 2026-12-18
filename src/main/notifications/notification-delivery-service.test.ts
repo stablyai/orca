@@ -1,163 +1,93 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest'
-import type { BrowserWindow } from 'electron'
+import { expect, it, vi } from 'vitest'
+import { getDefaultNotificationSettings } from '../../shared/notifications/notification-settings-defaults'
+import type { NotificationDispatchRequest } from '../../shared/notifications/notification-settings-types'
+import { createAnnouncedNotificationRegistry } from './announced-notification-registry'
 import { createNotificationDeliveryService } from './notification-delivery-service'
-import type { NotificationDeliveryDependencies } from './notification-delivery-service'
-import type {
-  NotificationDispatchRequest,
-  NotificationSettings
-} from '../../shared/notification-settings-types'
 
-function makeSettings(overrides: Partial<NotificationSettings> = {}): NotificationSettings {
-  return {
-    enabled: true,
-    agentTaskComplete: true,
-    terminalBell: true,
-    suppressWhenFocused: false,
-    customSoundId: 'system',
-    customSoundPath: null,
-    customSoundVolume: 1,
-    ...overrides
+const scope = {
+  executionHostId: 'local',
+  wslDistro: null,
+  workspaceId: 'ws',
+  workspaceKind: 'folder'
+} as const
+const request: NotificationDispatchRequest = {
+  source: 'agent-task-complete',
+  agentState: 'blocked',
+  notificationId: 'prompt:p1',
+  paneKey: 'chat:s1',
+  worktreeId: 'ws',
+  isActiveWorktree: true,
+  viewedPrompt: true,
+  structuredOrigin: {
+    scope,
+    sessionId: 's1',
+    cause: { kind: 'prompt', promptId: 'p1' },
+    journalCursor: { epoch: 'e1', sequence: 5 }
   }
 }
-
-function makeRequest(
-  overrides: Partial<NotificationDispatchRequest> = {}
-): NotificationDispatchRequest {
-  return {
-    source: 'agent-task-complete',
-    worktreeId: 'wt-1',
-    worktreeLabel: 'wt-1',
-    ...overrides
-  }
+const view = {
+  paneKey: 'chat:s1',
+  sessionId: 's1',
+  scope,
+  observedCursor: { epoch: 'e1', sequence: 9 }
 }
 
-type Harness = {
-  deps: NotificationDeliveryDependencies
-  order: string[]
-  setTrayAttention: ReturnType<typeof vi.fn>
-  dispatchMobileNotification: ReturnType<typeof vi.fn>
-  deliverNative: ReturnType<typeof vi.fn>
-}
-
-let now = 1_000
-
-/** The delivery policy only asks a window whether it is focused. */
-function makeFocusedWindowStub(): BrowserWindow {
-  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the service reads only isFocused(); a full BrowserWindow cannot be constructed outside Electron.
-  return { isFocused: () => true } as unknown as BrowserWindow
-}
-
-function makeHarness(settings: NotificationSettings, windowVisible = false): Harness {
-  const order: string[] = []
-  const setTrayAttention = vi.fn(() => order.push('tray'))
-  const dispatchMobileNotification = vi.fn(() => order.push('mobile'))
-  const deliverNative = vi.fn(() => {
-    order.push('native')
-    return { delivered: true } as const
-  })
-  return {
-    order,
-    setTrayAttention,
+// #55144: the user's view read already covers the prompt raised in the active workspace.
+function viewedPromptDelivery(suppressWhenFocused: boolean) {
+  const announced = createAnnouncedNotificationRegistry()
+  announced.take('chat:s1', view)
+  const deliverNative = vi.fn(() => ({ delivered: true }) as const)
+  const dispatchMobileNotification = vi.fn()
+  const service = createNotificationDeliveryService({
+    readNotificationSettings: () => ({ ...getDefaultNotificationSettings(), suppressWhenFocused }),
+    findActiveWindow: () => null,
+    isWindowVisible: () => true,
+    setTrayAttention: () => {},
+    isNotificationSupported: () => true,
     dispatchMobileNotification,
+    readAuthorizationStatus: async () => 'authorized',
+    recordDeliveryOutcome: () => {},
     deliverNative,
-    deps: {
-      readNotificationSettings: () => settings,
-      findActiveWindow: () => null,
-      isWindowVisible: () => windowVisible,
-      setTrayAttention,
-      isNotificationSupported: () => true,
-      dispatchMobileNotification,
-      readAuthorizationStatus: () => Promise.resolve('authorized'),
-      recordDeliveryOutcome: vi.fn(),
-      deliverNative,
-      platform: 'linux',
-      now: () => now
+    platform: 'linux',
+    now: () => 1,
+    wasRead: announced.wasRead,
+    promptWasSettled: announced.promptWasSettled,
+    reserveNative: (dispatched) =>
+      announced.reserveNative('chat:s1', 'prompt:p1', dispatched.structuredOrigin, dispatched),
+    recordAnnounced: (dispatched) => {
+      if (dispatched.viewedPrompt || !announced.wasRead(dispatched)) {
+        announced.record('chat:s1', 'prompt:p1', dispatched.structuredOrigin, dispatched)
+      }
     }
-  }
+  })
+  return { announced, service, deliverNative, dispatchMobileNotification }
 }
 
-beforeEach(() => {
-  now += 60_000
+it('alerts this desktop, not phones, on a viewed prompt when focus suppression is off', () => {
+  const { announced, service, deliverNative, dispatchMobileNotification } =
+    viewedPromptDelivery(false)
+  expect(service.dispatch(request)).toEqual({ delivered: true })
+  expect(deliverNative).toHaveBeenCalledOnce()
+  expect(dispatchMobileNotification).not.toHaveBeenCalled()
+  // The next view of the chat leaves the banner up.
+  expect(announced.take('chat:s1', view)).toEqual([])
 })
 
-describe('createNotificationDeliveryService', () => {
-  it('lights the tray dot before the enabled/cooldown gates can reject the event', () => {
-    const harness = makeHarness(makeSettings({ enabled: false }))
-    const result = createNotificationDeliveryService(harness.deps).dispatch(makeRequest())
+it('treats a viewed prompt as read when focus suppression is on', () => {
+  const { service, deliverNative } = viewedPromptDelivery(true)
+  expect(service.dispatch(request)).toEqual({ delivered: false, reason: 'already-read' })
+  expect(deliverNative).not.toHaveBeenCalled()
+})
 
-    expect(harness.setTrayAttention).toHaveBeenCalledWith(true)
-    expect(result).toEqual({ delivered: false, reason: 'disabled' })
-    expect(harness.deliverNative).not.toHaveBeenCalled()
-    expect(harness.order[0]).toBe('tray')
+it('keeps no banner for a prompt answered before its dispatch arrived', () => {
+  const { announced, service, deliverNative } = viewedPromptDelivery(false)
+  announced.takeSettledPrompts({
+    scope,
+    sessionId: 's1',
+    pendingPromptIds: [],
+    journalCursor: { epoch: 'e1', sequence: 7 }
   })
-
-  it('leaves the tray dot alone while the window is visible', () => {
-    const harness = makeHarness(makeSettings(), true)
-    createNotificationDeliveryService(harness.deps).dispatch(makeRequest())
-    expect(harness.setTrayAttention).not.toHaveBeenCalled()
-  })
-
-  it('fans out to mobile before the desktop-disabled early return', () => {
-    const harness = makeHarness(makeSettings({ agentTaskComplete: false }))
-    const result = createNotificationDeliveryService(harness.deps).dispatch(makeRequest())
-
-    expect(result).toEqual({ delivered: false, reason: 'source-disabled' })
-    expect(harness.dispatchMobileNotification).toHaveBeenCalledWith(
-      expect.objectContaining({ desktopAllowed: false, source: 'agent-task-complete' })
-    )
-    expect(harness.order).toEqual(['tray', 'mobile'])
-  })
-
-  it('keeps the desktop source gates distinct per source', () => {
-    const harness = makeHarness(makeSettings({ terminalBell: false }))
-    const service = createNotificationDeliveryService(harness.deps)
-    expect(service.dispatch(makeRequest({ source: 'terminal-bell' }))).toEqual({
-      delivered: false,
-      reason: 'source-disabled'
-    })
-    expect(service.dispatch(makeRequest({ worktreeId: 'wt-2', worktreeLabel: 'wt-2' }))).toEqual({
-      delivered: true
-    })
-  })
-
-  it('suppresses a focused active workspace without touching mobile delivery', () => {
-    const harness = makeHarness(makeSettings({ suppressWhenFocused: true }))
-    const focusedWindow = makeFocusedWindowStub()
-    harness.deps.findActiveWindow = () => focusedWindow
-    const result = createNotificationDeliveryService(harness.deps).dispatch(
-      makeRequest({ isActiveWorktree: true })
-    )
-
-    expect(result).toEqual({ delivered: false, reason: 'suppressed-focus' })
-    expect(harness.dispatchMobileNotification).toHaveBeenCalledTimes(1)
-  })
-
-  it('dedupes desktop bursts per workspace but still reports the first delivery', () => {
-    const harness = makeHarness(makeSettings())
-    const service = createNotificationDeliveryService(harness.deps)
-    expect(service.dispatch(makeRequest())).toEqual({ delivered: true })
-    expect(service.dispatch(makeRequest({ source: 'terminal-bell' }))).toEqual({
-      delivered: false,
-      reason: 'cooldown'
-    })
-  })
-
-  it('skips mobile fan-out entirely when no runtime is paired', () => {
-    const harness = makeHarness(makeSettings())
-    harness.deps.dispatchMobileNotification = null
-    expect(createNotificationDeliveryService(harness.deps).dispatch(makeRequest())).toEqual({
-      delivered: true
-    })
-    expect(harness.dispatchMobileNotification).not.toHaveBeenCalled()
-  })
-
-  it('reports blocked-by-system on macOS when permission is undecided', async () => {
-    const harness = makeHarness(makeSettings())
-    harness.deps.platform = 'darwin'
-    harness.deps.readAuthorizationStatus = () => Promise.resolve('not-determined')
-    await expect(
-      createNotificationDeliveryService(harness.deps).dispatch(makeRequest())
-    ).resolves.toEqual({ delivered: false, reason: 'blocked-by-system' })
-    expect(harness.deliverNative).not.toHaveBeenCalled()
-  })
+  expect(service.dispatch(request)).toEqual({ delivered: false, reason: 'already-read' })
+  expect(deliverNative).not.toHaveBeenCalled()
+  expect(announced.hasAnnouncement(request)).toBe(false)
 })

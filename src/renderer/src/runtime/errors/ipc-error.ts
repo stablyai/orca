@@ -1,0 +1,116 @@
+import { translate } from '../../i18n/i18n'
+import type { Translate } from '../../i18n/use-translate'
+import {
+  OPENCODE_MODEL_CONFIG_REFUSAL,
+  OPENCODE_MODEL_NOT_FOUND_REFUSAL,
+  OPENCODE_MODEL_TRANSPORT_REFUSAL,
+  OPENCODE_MODEL_VERSION_REFUSAL,
+  OPENCODE_MODEL_VERSION_UNREADABLE_REFUSAL
+} from '../../../../shared/agent-launch/choices/opencode-model-refusals'
+import { wslBridgeOfflineRefusalDistro } from '../../../../shared/remote-runtime/wsl-hosts/wsl-distro-not-running-refusal'
+
+// Unanchored so caller-owned context around an Electron wrapper survives; strips bare class names from empty Error().
+const IPC_INVOKE_PREFIX =
+  /Error invoking remote method '[^']*':\s*(?:(?:[A-Za-z_$][\w$]*)?Error(?::\s*|\s*$))?/
+const IPC_INVOKE_REJECTION = /^Error invoking remote method '[^']*': /
+const IPC_HANDLER_PREFIX =
+  /Error occurred in handler for '[^']*':\s*(?:(?:[A-Za-z_$][\w$]*)?Error(?::\s*|\s*$))?/
+// Remove unwrapped main-process class names so they cannot push actionable text off the toast’s first line (#19334).
+const ERROR_CLASS_PREFIX = /^(?:[A-Za-z_$][\w$]*)?Error:\s*/
+
+/** True when the message starts with the wrapper ipcRenderer.invoke adds when a main handler throws. */
+export function isIpcInvokeRejection(message: string): boolean {
+  return IPC_INVOKE_REJECTION.test(message)
+}
+
+export function unwrapIpcErrorMessage(
+  message: string,
+  t: Translate = translate
+): string | undefined {
+  const wrapped = IPC_INVOKE_PREFIX.test(message) || IPC_HANDLER_PREFIX.test(message)
+  const detail = message.replace(IPC_INVOKE_PREFIX, '').replace(IPC_HANDLER_PREFIX, '').trim()
+  // Strip class names only from unwrapped main errors; preserve local TypeError identity.
+  const unwrapped = wrapped ? detail.replace(ERROR_CLASS_PREFIX, '').trim() : detail
+  switch (unwrapped) {
+    case OPENCODE_MODEL_VERSION_REFUSAL:
+      return t('agentLaunch.opencode.updateRequired', OPENCODE_MODEL_VERSION_REFUSAL)
+    case OPENCODE_MODEL_VERSION_UNREADABLE_REFUSAL:
+      return t('agentLaunch.opencode.versionUnreadable', OPENCODE_MODEL_VERSION_UNREADABLE_REFUSAL)
+    case OPENCODE_MODEL_NOT_FOUND_REFUSAL:
+      return t('agentLaunch.opencode.notFound', OPENCODE_MODEL_NOT_FOUND_REFUSAL)
+    case OPENCODE_MODEL_CONFIG_REFUSAL:
+      return t('agentLaunch.opencode.invalidConfig', OPENCODE_MODEL_CONFIG_REFUSAL)
+    case OPENCODE_MODEL_TRANSPORT_REFUSAL:
+      return t('agentLaunch.opencode.unsupportedLaunch', OPENCODE_MODEL_TRANSPORT_REFUSAL)
+    // Folder-link and project-path refusals are English contract text from renderer and main.
+    case 'Project path must be an absolute path':
+      return t('projectSetup.absolutePath', 'Project path must be an absolute path')
+    case 'This folder is already linked to another project.':
+      return t(
+        'projectSetup.folderAlreadyLinked',
+        'This folder is already linked to another project.'
+      )
+    case 'A folder project must link to a folder on the selected host.':
+      return t(
+        'projectSetup.folderRequired',
+        'A folder project must link to a folder on the selected host.'
+      )
+    case 'Cannot identify a unique source folder. Select the project again.':
+      return t(
+        'projectSetup.ambiguousSourceFolder',
+        'Cannot identify a unique source folder. Select the project again.'
+      )
+    case 'Could not confirm the folder link on the destination host.':
+      return t(
+        'projectSetup.destinationLinkUnconfirmed',
+        'Could not confirm the folder link on the destination host.'
+      )
+    case 'The destination was added, but the source link could not be confirmed. Reconnect the source and retry this setup.':
+      return t(
+        'projectSetup.sourceLinkUnconfirmed',
+        'The destination was added, but the source link could not be confirmed. Reconnect the source and retry this setup.'
+      )
+    case 'Update Orca on this host to link folder projects.':
+      return t(
+        'projectSetup.folderLinkUpdateRequired',
+        'Update Orca on this host to link folder projects.'
+      )
+    default: {
+      // Main's offline-bridge refusal is English text (the IPC contract); show the locale's copy.
+      const offlineDistro = wslBridgeOfflineRefusalDistro(unwrapped)
+      if (offlineDistro) {
+        return t(
+          'wslMove.offline.refusal',
+          'Projects in {{distro}} opened from Windows are offline. Move them to the {{distro}} host, or remove them from Orca.',
+          { distro: offlineDistro }
+        )
+      }
+      return unwrapped || undefined
+    }
+  }
+}
+
+export function compactIpcErrorMessage(message: string, t?: Translate): string | undefined {
+  return unwrapIpcErrorMessage(message, t)?.split('\n')[0]?.trim() || undefined
+}
+export function readIpcErrorDetail(error: unknown): string | undefined {
+  return error instanceof Error ? unwrapIpcErrorMessage(error.message) : undefined
+}
+
+export function readIpcErrorMessage(error: unknown): string | undefined {
+  return error instanceof Error ? compactIpcErrorMessage(error.message) : undefined
+}
+
+// Preserve the legacy contract: wrapped errors are compact, while plain errors retain detail.
+export function extractIpcErrorMessage(err: unknown, fallback: string): string {
+  return (err instanceof Error ? displayIpcErrorMessage(err.message) : undefined) ?? fallback
+}
+
+export function displayIpcErrorMessage(message: string, t?: Translate): string | undefined {
+  const detail = unwrapIpcErrorMessage(message, t)
+  if (!detail) {
+    return undefined
+  }
+  const wrapped = IPC_INVOKE_PREFIX.test(message) || IPC_HANDLER_PREFIX.test(message)
+  return wrapped ? detail.split('\n')[0]?.trim() || undefined : detail
+}

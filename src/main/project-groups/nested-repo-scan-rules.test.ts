@@ -4,50 +4,72 @@ import {
   readNestedRepoGitignoreRules
 } from './nested-repo-scan-rules'
 
-async function readRules(content: string, baseSegments: string[] = []) {
-  return readNestedRepoGitignoreRules({
-    folderPath: '/workspace',
+async function isIgnoredByGitignore(gitignore: string, path: string): Promise<boolean> {
+  const rules = await readNestedRepoGitignoreRules({
+    folderPath: '/root',
     entries: [{ name: '.gitignore', isDirectory: false }],
-    baseSegments,
     filesystem: {
       readDirectory: async () => [],
-      readTextFile: async () => content,
-      joinPath: (parent, child) => `${parent}/${child}`,
-      basename: (path) => path.split('/').at(-1) ?? '',
+      readTextFile: async () => `${gitignore}\n`,
+      joinPath: (parentPath, childName) => `${parentPath}/${childName}`,
+      basename: (filePath) => filePath.split('/').at(-1) ?? filePath,
       hasGitMarker: () => false,
       isSelectedPathGitRepo: () => false
-    }
+    },
+    baseSegments: []
   })
+  const segments = path.split('/')
+  return isIgnoredNestedRepoDirectory(segments.at(-1) ?? path, segments, rules)
 }
 
-describe('nested repository ignore rules', () => {
+// Expected values come from `git check-ignore` with the same .gitignore line.
+describe('nested repo gitignore bracket expressions', () => {
   it.each([
-    ['cache*', ['parent', 'cache-data', 'child'], true],
-    ['cache*\n!cache-keep', ['parent', 'cache-keep'], false],
-    ['/cache*', ['parent', 'cache-data'], false],
-    ['/cache*', ['cache-data'], true],
-    ['packages/*/output?', ['packages', 'app', 'output1'], true],
-    ['packages/*/output?', ['packages', 'app', 'nested', 'output1'], false],
-    ['packages/**/output?', ['packages', 'output1'], true],
-    ['packages/**/output?', ['packages', 'app', 'nested', 'output1'], true],
-    ['**', ['anything', 'child'], true],
-    ['/**', ['anything', 'child'], true],
-    ['**\n!**', ['anything', 'child'], false],
-    ['[literal]+.*', ['[literal]+.suffix'], true],
-    ['[literal]+.*', ['literal-suffix'], false]
-  ])('matches %s against %j', async (content, segments, expected) => {
-    const rules = await readRules(content)
-    for (let repeat = 0; repeat < 3; repeat++) {
-      expect(isIgnoredNestedRepoDirectory(segments.at(-1)!, segments, rules)).toBe(expected)
-    }
+    ['cache/[ab]/', 'cache/a', true],
+    ['cache/[ab]/', 'cache/c', false],
+    ['[!a-c]x', 'dx', true],
+    ['[\\]]', ']', true],
+    ['[[:digit:]]x', '7x', true],
+    ['\\[ab]', '[ab]', true],
+    ['foo[', 'foo[', false],
+    ['[0-\\9]', '5', true],
+    ['foo[/bar', 'foo[/bar', false],
+    ['[[:constructor:]]', 'a', false],
+    ['[[:valueOf:]]', 'a', false],
+    ['[Bb]in/', 'Bin', true],
+    ['[!a]/', 'b', true],
+    ['[a-c]/', 'c', true],
+    ['[]a]/', ']', true],
+    // git matches UTF-8 bytes, so a class or ? covers one byte of a multi-byte char.
+    ['[é]/', 'é', false],
+    ['caf[éè]/', 'café', false],
+    ['caf[éè]?', 'café', true],
+    ['[a-é]', 'b', true],
+    ['[a-é]', 'é', false],
+    ['[!a]', 'é', false],
+    ['?', 'é', false],
+    ['??', 'é', true],
+    ['café', 'café', true]
+  ])('%s ignores %s: %s', async (gitignore, path, ignored) => {
+    expect(await isIgnoredByGitignore(gitignore, path)).toBe(ignored)
   })
+})
 
-  it('scopes inherited anchored patterns to the directory that declared them', async () => {
-    const rules = await readRules('/cache*', ['parent'])
-    expect(isIgnoredNestedRepoDirectory('cache-data', ['parent', 'cache-data'], rules)).toBe(true)
-    expect(
-      isIgnoredNestedRepoDirectory('cache-data', ['parent', 'child', 'cache-data'], rules)
-    ).toBe(false)
-    expect(isIgnoredNestedRepoDirectory('parent', ['parent'], rules)).toBe(false)
+describe('nested repo gitignore ** and name-only rules', () => {
+  it.each([
+    // A trailing /** matches what is inside the folder, never the folder itself.
+    ['workspaces/**\n!workspaces/alpha', 'workspaces', false],
+    ['workspaces/**\n!workspaces/alpha', 'workspaces/alpha', false],
+    ['workspaces/**\n!workspaces/alpha', 'workspaces/beta', true],
+    ['**/a/**', 'x/a', false],
+    ['**/a/**', 'x/a/b', true],
+    ['a/**/b', 'a/b', true],
+    // A rule without a slash tests the folder's own name; ignored parents are never walked.
+    ['*\n!apps', 'apps', false],
+    ['*\n!apps', 'apps/foo', true],
+    ['*\n!apps\n!apps/**', 'apps/foo', false],
+    ['cache\n!/cache', 'cache/sub', false]
+  ])('%j ignores %s: %s', async (gitignore, path, ignored) => {
+    expect(await isIgnoredByGitignore(gitignore, path)).toBe(ignored)
   })
 })

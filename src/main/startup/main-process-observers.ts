@@ -1,74 +1,195 @@
-import { app } from 'electron'
-import { join } from 'node:path'
-import { AgentAwakeService } from '../agent-awake-service'
-import { normalizeComputerAwakeMode } from '../../shared/computer-awake-mode'
-import { registerSystemResumeBroadcast } from '../system-resume-broadcast'
-import { agentHookServer } from '../agent-hooks/server'
-import { installHookStatusSessionTabsRepublish } from '../agent-hooks/hook-status-session-tabs-republish'
-import { initTelemetry, track } from '../telemetry/client'
-import { setCodexTrustGrantTelemetry } from '../codex/codex-trust-grant-telemetry'
-import { initObservability } from '../observability'
-import { recordDurableCrashBreadcrumb } from '../crash-reporting/durable-crash-breadcrumb'
-import { recoverPendingSkillTransactions } from '../skills/skill-transaction-startup-recovery'
-import { initCohortClassifier } from '../telemetry/cohort-classifier'
-import { initOnboardingCohortClassifier } from '../telemetry/onboarding-cohort-classifier'
-import { StatsCollector } from '../stats/collector'
-import { AgentSessionTransitionRecorder } from '../stats/agent-session-transition-recorder'
-import { ClaudeUsageStore } from '../claude-usage/store'
-import { CodexUsageStore } from '../codex-usage/store'
-import { OpenCodeUsageStore } from '../opencode-usage/store'
-import { installRepoMaintenanceIdleGate } from '../repo-maintenance-idle-gate'
+import { app, powerMonitor } from 'electron'
+import type { Store } from '../persistence/loading-store/store'
+import type { UsageWorktreeHistory } from '../usage/worktree-attribution/usage-worktree-history'
+import type { AutomationUsageClient } from '../../shared/backend/backend-service-contract'
+import { BackendSupervisor } from '../backend-desktop/backend-supervisor'
+import { provideHostUsageAnalytics } from '../usage/host-usage-analytics'
+import { BACKEND_PUBLIC_USAGE_METHOD } from '../../shared/backend/backend-service-contract'
+import { AgentAwakeService } from '../power/agent-awake-service'
+import { bindAgentAwakeToHookStatus } from '../power/agent-awake-hook-status-binding'
+import { normalizeComputerAwakeMode } from '../../shared/app-lifecycle/computer-awake-mode'
+import { registerSystemResumeBroadcast } from '../power/system-resume-broadcast'
+import { recordWakeSignal } from '../power/wake-signal-clock'
+import { installBackgroundRunAwakeHold } from '../power/background-run-awake-hold'
+import { holdPowerSaveBlocker } from '../power/power-save-blocker-hold'
+import { holdWindowsAwakeWithFallback } from '../power/windows-power-request'
+import { isKeepAwakeBlockedByTeam } from '../power/keep-awake-team-policy'
+import { ORCA_CLOUD_TEAM_POLICY_FLAGS } from '../../shared/orca-profiles/orca-cloud-team-policy'
+import { onTeamFeatureBlockChanged } from '../orca-profiles/cloud-auth/active-team-capabilities'
+import { readDesktopAwayState } from '../notifications/desktop-away-state'
+import {
+  listCapableSharedControlSockets,
+  startDesktopPresenceReporter
+} from '../notifications/desktop-presence-reporter'
+import { agentHookServer } from '../agent-hooks/server/agent-hook-server'
+import { initTelemetry, isTelemetryEnabled, track } from '../telemetry/client'
+import { setBunAotRuntimeHealthSink } from '../runtime/bun-aot-runtime-health'
+import { trackRustNativeDaemonLaunch } from '../telemetry/rust-native-daemon-telemetry'
+import {
+  getLastRustPtyHostLaunchStatus,
+  setRustPtyHostLaunchObserver,
+  type RustPtyHostLaunchStatus
+} from '../pty/rust-pty-host/pty-backend'
+import { setCodexTrustGrantTelemetry } from '../codex/trust/grants/codex-trust-grant-telemetry'
+import {
+  dedupeCodexSharedServerProblemTelemetry,
+  setCodexServerLaunchTelemetry,
+  setCodexSharedServerProblemTelemetry
+} from '../codex/app-server/codex-server-launch-telemetry'
+import { initObservability } from '../observability/index'
+import { recordDurableCrashBreadcrumb } from '../crash-reporting/breadcrumbs/durable-crash-breadcrumb'
+import { reportPreviousHangDetection } from '../hang-watchdog/previous-hang-detection'
+import type { NativeHangTelemetry } from '../hang-watchdog/previous-native-hang-telemetry'
+import { getCanonicalUserDataPath } from '../persistence/loading-store/user-data-path'
 import { mainProcessState as state } from './main-process-state'
+import { runAfterFirstWindowShown } from './main-window/first-window-deferral'
+import { initializeSyntheticTitleRuntime } from './main-window/synthetic-title-runtime'
 
-export function initializeMainProcessObservers(): void {
-  const store = state.store
-  if (!store) {
-    throw new Error('Store must be initialized before observers')
+const TELEMETRY_CLIENT_START_FALLBACK_MS = 15_000
+
+function feedWakeSignalClock(): () => void {
+  const onResume = (): void => recordWakeSignal('resume')
+  const onUnlock = (): void => recordWakeSignal('unlock-screen')
+  const onUserActive = (): void => recordWakeSignal('user-did-become-active')
+  powerMonitor.on('resume', onResume)
+  powerMonitor.on('unlock-screen', onUnlock)
+  powerMonitor.on('user-did-become-active', onUserActive)
+  return () => {
+    powerMonitor.off('resume', onResume)
+    powerMonitor.off('unlock-screen', onUnlock)
+    powerMonitor.off('user-did-become-active', onUserActive)
   }
+}
+
+/** Main's power, presence, awake, telemetry and hang observers; core observers start in composition. */
+export function initializeMainProcessObservers(store: Store): void {
   state.unsubscribeSystemResumeBroadcast = registerSystemResumeBroadcast()
+  if (process.platform === 'darwin') {
+    state.unsubscribeWakeSignalClock = feedWakeSignalClock()
+  }
+  // Bots' Tidy-up and Look around hold off idle sleep while they run; display sleep is fine where the OS allows it.
+  installBackgroundRunAwakeHold(() => {
+    if (isKeepAwakeBlockedByTeam()) {
+      return () => {}
+    }
+    return process.platform === 'win32'
+      ? holdWindowsAwakeWithFallback('An Orca bot is working')
+      : holdPowerSaveBlocker('prevent-app-suspension')
+  })
+  state.stopDesktopPresenceReporter = startDesktopPresenceReporter({
+    readAway: () => readDesktopAwayState(powerMonitor),
+    listTargets: listCapableSharedControlSockets,
+    subscribePowerEvents: ({ away, back }) => {
+      powerMonitor.on('suspend', away)
+      powerMonitor.on('lock-screen', away)
+      powerMonitor.on('resume', back)
+      powerMonitor.on('unlock-screen', back)
+      return () => {
+        powerMonitor.off('suspend', away)
+        powerMonitor.off('lock-screen', away)
+        powerMonitor.off('resume', back)
+        powerMonitor.off('unlock-screen', back)
+      }
+    }
+  })
+  if (process.platform === 'linux') {
+    // Chromium 156 lazily sends ext_idle_notifier_v1.get_idle_notification(5000) without calling
+    // connection_->Flush(); warming up before window creation lets first-window Wayland traffic flush it.
+    try {
+      powerMonitor.getSystemIdleTime()
+    } catch {
+      // Best-effort warmup must never fail startup.
+    }
+  }
   state.agentAwakeService = new AgentAwakeService()
+  state.agentAwakeService.setBlockedByTeam(isKeepAwakeBlockedByTeam())
+  state.agentAwakeService.setKeepScreenOn(store.getSettings().keepScreenOn === true)
   state.agentAwakeService.setMode(
     normalizeComputerAwakeMode(
       store.getSettings().computerAwakeMode,
       store.getSettings().keepComputerAwakeWhileAgentsRun
     )
   )
-  // Why: start from empty — disk-hydrated status rows are UI continuity only; only this runtime's hook events keep the computer awake.
+  // Hydrated rows preserve UI only; only this runtime's live hook events may keep the machine awake.
   state.agentAwakeService.setStatuses([])
-  state.uninstallRepoMaintenanceIdleGate = installRepoMaintenanceIdleGate({
-    isQuitting: () => state.isQuitting,
-    getWorkingAgentCount: () => state.agentAwakeService?.getWorkingAgentCount() ?? 0
-  })
-  const unsubscribeStatusChanges = agentHookServer.subscribeStatusChanges((statuses) => {
-    state.agentAwakeService?.setStatuses(statuses)
-  })
-  const unsubscribeStatusFreshness = agentHookServer.subscribeStatusFreshness((status) => {
-    state.agentAwakeService?.observeStatusFreshness(status)
-  })
-  const uninstallHookStatusRepublish = installHookStatusSessionTabsRepublish(
-    agentHookServer,
-    () => state.runtime
+  const unsubscribeHookStatus = bindAgentAwakeToHookStatus(agentHookServer, state.agentAwakeService)
+  initializeSyntheticTitleRuntime()
+  const unsubscribeKeepAwakePolicy = onTeamFeatureBlockChanged(
+    ORCA_CLOUD_TEAM_POLICY_FLAGS.keepAwake,
+    (blocked) => state.agentAwakeService?.setBlockedByTeam(blocked)
   )
-  state.unsubscribeAgentAwakeStatusChanges = () => {
-    unsubscribeStatusChanges()
-    unsubscribeStatusFreshness()
-    uninstallHookStatusRepublish()
+  // WSL-host agents never reach the hook server; their host's own stream reports them on Windows.
+  let stopWslHostAgentAwake: (() => void) | null = null
+  let wslAwakeDisposed = false
+  if (process.platform === 'win32') {
+    const awakeService = state.agentAwakeService
+    void import('../ipc/wsl/wsl-host-agent-awake-wiring')
+      .then(({ startWslHostAgentAwake }) => {
+        if (wslAwakeDisposed) {
+          return
+        }
+        stopWslHostAgentAwake = startWslHostAgentAwake(awakeService)
+      })
+      .catch((error: unknown) =>
+        console.warn('[power] Could not load WSL host agent-awake wiring:', error)
+      )
   }
-  // Why: telemetry must init before any IPC handler/renderer can call track(); it's a no-op in dev and while TELEMETRY_ENABLED is false, so it's safe early.
-  initTelemetry(store)
-  // Why: the breadcrumb alone never leaves the machine — it rides crash reports, and a hang is not
-  // a crash (the app is force-quit, so no report is ever generated). Without this the incidence
-  // number the watchdog exists to produce would sit unread on the user's disk. Must run after
-  // initTelemetry: track() drops silently until the client and store are wired.
-  if (state.hangDetection) {
-    track('main_thread_hang_detected', {
-      unresponsive_ms: Math.round(state.hangDetection.unresponsiveMs),
-      self_recovered: state.hangDetection.selfRecovered
+  state.unsubscribeAgentAwakeStatusChanges = () => {
+    wslAwakeDisposed = true
+    unsubscribeHookStatus()
+    unsubscribeKeepAwakePolicy()
+    stopWslHostAgentAwake?.()
+    stopWslHostAgentAwake = null
+  }
+  // Initialize before IPC/renderers can track; the telemetry client gates dev/disabled cases itself.
+  // Load the SDK after first paint (#35752); headless serve and GPU failures never show a window.
+  initTelemetry(store, (start) =>
+    runAfterFirstWindowShown(start, TELEMETRY_CLIENT_START_FALLBACK_MS)
+  )
+  setBunAotRuntimeHealthSink({
+    isEnabled: isTelemetryEnabled,
+    track: (payload) => track('bun_aot_runtime_health', payload)
+  })
+  // Inject tracking because plain-Node daemon/CLI imports of pty-backend cannot load Electron telemetry.
+  const reportMainRustPtyHostLaunch = (status: RustPtyHostLaunchStatus): void => {
+    trackRustNativeDaemonLaunch({
+      daemon: 'terminal_host',
+      outcome: status.outcome,
+      reason: status.reason,
+      ...(status.detail ? { detail: status.detail } : {})
     })
   }
-  // Why: the trust-grant module is bundled into plain-node CLI entries where
-  // the telemetry client cannot load, so the tracker is injected here instead
-  // of imported there.
+  setRustPtyHostLaunchObserver(reportMainRustPtyHostLaunch)
+  const existingRustPtyHostLaunch = getLastRustPtyHostLaunchStatus()
+  if (existingRustPtyHostLaunch) {
+    reportMainRustPtyHostLaunch(existingRustPtyHostLaunch)
+  }
+  const codexModesTracked = new Set<string>()
+  setCodexServerLaunchTelemetry((mode, reason) => {
+    const key = reason ? `${mode}:${reason}` : mode
+    if (
+      !codexModesTracked.has(key) &&
+      track('codex_server_launched', reason ? { mode, reason } : { mode })
+    ) {
+      codexModesTracked.add(key)
+    }
+  })
+  setCodexSharedServerProblemTelemetry(
+    dedupeCodexSharedServerProblemTelemetry(isTelemetryEnabled, (props) =>
+      track('codex_shared_server_problem', props)
+    )
+  )
+  const profileStateStartup = state.profileStateStartup
+  if (profileStateStartup) {
+    track('profile_state_authority_selected', {
+      backend: profileStateStartup.backend,
+      classification: profileStateStartup.classification,
+      authority_mode: 'sqlite-established',
+      runtime: profileStateStartup.runtime,
+      migrated: profileStateStartup.migrated
+    })
+  }
+  // Inject tracking because plain-Node CLI imports cannot load the telemetry client.
   setCodexTrustGrantTelemetry(({ outcome, hostKind, lane, reason, errorClass, verifyClass }) => {
     track('codex_trust_grant', {
       outcome,
@@ -79,49 +200,73 @@ export function initializeMainProcessObservers(): void {
       ...(verifyClass !== undefined ? { verify_class: verifyClass } : {})
     })
   })
-  // Why: the error-tracking lane (telemetry-error-tracking.md) is its own
-  // composition root — independent of product telemetry — and must
-  // initialize before any IPC handler / runtime span is created so the
-  // tracer's active sink is populated at the moment the first span fires.
-  // Honors DO_NOT_TRACK / ORCA_TELEMETRY_DISABLED / ORCA_DIAGNOSTICS_DISABLED
-  // / CI internally; those gates do not need to be re-checked here.
+  // Initialize the independent error-tracking sink before any IPC/runtime span; it enforces diagnostics/privacy gates internally.
   initObservability()
   recordDurableCrashBreadcrumb('main_process_lifecycle_started', {
     packaged: app.isPackaged,
     platform: process.platform
   })
-  state.skillTransactionRecovery = recoverPendingSkillTransactions(
-    join(app.getPath('userData'), 'skill-installs')
+  const previousHang = reportPreviousHangDetection(getCanonicalUserDataPath())
+  state.hangDetection = previousHang.marker
+  const { unrecoveredStall } = previousHang
+  if (unrecoveredStall && state.crashReports) {
+    const store = state.crashReports
+    void import('../hang-watchdog/previous-unrecovered-stall-import')
+      .then(({ trackUnrecoveredStallImport }) => {
+        trackUnrecoveredStallImport(
+          import('../hang-watchdog/unrecovered-stall-report')
+            .then(async ({ importUnrecoveredStallReport }) =>
+              (await importUnrecoveredStallReport(store, unrecoveredStall))
+                ? unrecoveredStall.detectedAt
+                : null
+            )
+            .catch((error) => {
+              console.warn('[hang-watchdog] Failed to record unrecovered stall:', error)
+              return null
+            })
+        )
+      })
+      .catch((error) => {
+        console.warn('[hang-watchdog] Failed to load unrecovered stall tracker:', error)
+      })
+  }
+  if (state.hangDetection) {
+    const marker = state.hangDetection
+    const report = (details: NativeHangTelemetry): void => {
+      track('main_thread_hang_detected', {
+        unresponsive_ms: Math.round(marker.unresponsiveMs),
+        self_recovered: marker.selfRecovered,
+        ...(marker.appVersion ? { detected_app_version: marker.appVersion } : {}),
+        ...details
+      })
+    }
+    if (process.platform === 'darwin') {
+      void import('../hang-watchdog/previous-native-hang-telemetry')
+        .then(({ readPreviousNativeHangTelemetry }) =>
+          readPreviousNativeHangTelemetry(getCanonicalUserDataPath(), marker)
+        )
+        .then(report, () => report({}))
+    } else {
+      report({})
+    }
+  }
+}
+
+/** The usage utility process stays a main-owned child; core supplies its worktree history. */
+export function startUsageBackend(usageWorktrees: UsageWorktreeHistory): {
+  claudeUsage: AutomationUsageClient
+  codexUsage: AutomationUsageClient
+} {
+  // Main owns the core here, serve mode included: never a runtime child, whatever the env switch says.
+  const backend = new BackendSupervisor(usageWorktrees, { role: 'usage' })
+  state.backend = backend
+  // Paired clients get a renderer's usage privileges, never the automation-only methods.
+  provideHostUsageAnalytics(
+    (call) => backend.callControl(BACKEND_PUBLIC_USAGE_METHOD, call),
+    () => app.getPath('userData')
   )
-  void state.skillTransactionRecovery
-    .then((report) => {
-      const result = report as {
-        scanned: number
-        recovered: number
-        failures: { code: string }[]
-        truncated: boolean
-      }
-      if (result.scanned || result.failures.length || result.truncated) {
-        console.info('[skills] startup transaction recovery:', {
-          scanned: result.scanned,
-          recovered: result.recovered,
-          failures: result.failures.map((failure) => failure.code),
-          truncated: result.truncated
-        })
-      }
-    })
-    .catch((error) => console.warn('[skills] startup transaction recovery failed:', error))
-  // Why: cohort-classifier reads repo count synchronously at every emit, so hydrate it here — before any IPC handler or window can trigger track().
-  initCohortClassifier(store)
-  initOnboardingCohortClassifier(store)
-  state.stats = new StatsCollector()
-  // Agent-session stats come from hook status transitions, the same truth the
-  // sidebar and dashboard read — never from OSC terminal titles, which miss
-  // hook-only agents and count any spinner TUI as an agent (#10201).
-  const agentSessionRecorder = new AgentSessionTransitionRecorder(state.stats)
-  agentHookServer.subscribeEnrichedStatus((enriched) => agentSessionRecorder.onStatus(enriched))
-  agentHookServer.subscribePaneStatusClear((clear) => agentSessionRecorder.onCleared(clear))
-  state.claudeUsage = new ClaudeUsageStore(store)
-  state.codexUsage = new CodexUsageStore(store)
-  state.openCodeUsage = new OpenCodeUsageStore(store)
+  return {
+    claudeUsage: backend.automationClient('claudeUsage'),
+    codexUsage: backend.automationClient('codexUsage')
+  }
 }

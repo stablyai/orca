@@ -1,106 +1,187 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import type { GlobalSettings } from '../../../../shared/global-settings-types'
-import type { Project } from '../../../../shared/project-types'
-import type { Repo } from '../../../../shared/repo-types'
+import type { Project } from '../../../../shared/project/project-types'
+import type { Repo } from '../../../../shared/repository/repo-types'
 
-const { warningMock } = vi.hoisted(() => ({ warningMock: vi.fn() }))
-
-vi.mock('sonner', () => ({ toast: { warning: warningMock } }))
-vi.mock('@/i18n/i18n', () => ({
-  translate: (_key: string, fallback: string, vars?: Record<string, string>) =>
-    fallback.replace(/\{\{(\w+)\}\}/g, (_match, name: string) => vars?.[name] ?? '')
-}))
+const warning = vi.hoisted(() => vi.fn())
+vi.mock('sonner', () => ({ toast: { warning } }))
 
 import { warnIfProjectCrossesWslFilesystemBoundary } from './project-wsl-filesystem-boundary-advisory'
 
-const WSL_DEFAULT = {
-  localWindowsRuntimeDefault: { kind: 'wsl', distro: 'Ubuntu-24.04' }
-} as unknown as GlobalSettings
+const repo: Repo = {
+  id: 'r',
+  path: 'C:\\code\\app',
+  displayName: 'app',
+  badgeColor: '',
+  addedAt: 0
+}
+const settings = { localWindowsRuntimeDefault: { kind: 'wsl', distro: 'Ubuntu' } } as const
 
-function makeRepo(overrides: Partial<Repo> = {}): Repo {
-  return { id: 'repo-1', path: 'C:\\Users\\alice\\orca', ...overrides } as Repo
+function project(preference?: Project['localWindowsRuntimePreference']): Project {
+  return {
+    id: 'p',
+    displayName: 'app',
+    badgeColor: '',
+    sourceRepoIds: ['r'],
+    createdAt: 0,
+    updatedAt: 0,
+    ...(preference ? { localWindowsRuntimePreference: preference } : {})
+  }
 }
 
-function makeProject(overrides: Partial<Project> = {}): Project {
-  return { id: 'project-1', sourceRepoIds: ['repo-1'], ...overrides } as Project
-}
+describe('WSL filesystem boundary advisory on add', () => {
+  beforeEach(() => warning.mockClear())
 
-describe('warnIfProjectCrossesWslFilesystemBoundary', () => {
-  beforeEach(() => {
-    warningMock.mockReset()
-  })
-
-  it('warns and names the distro when a Windows-drive project runs WSL git', () => {
-    warnIfProjectCrossesWslFilesystemBoundary(makeRepo(), [makeProject()], WSL_DEFAULT)
-
-    expect(warningMock).toHaveBeenCalledTimes(1)
-    expect(warningMock.mock.calls[0]?.[1]?.description).toContain('Ubuntu-24.04')
-  })
-
-  // The project override is what actually routes git, so it must beat the global default here too.
-  it('respects a project override that pins the project back to the Windows host', () => {
-    warnIfProjectCrossesWslFilesystemBoundary(
-      makeRepo(),
-      [makeProject({ localWindowsRuntimePreference: { kind: 'windows-host' } })],
-      WSL_DEFAULT
+  it('stays quiet for a new drive project main pinned to Git for Windows', async () => {
+    await warnIfProjectCrossesWslFilesystemBoundary(
+      repo,
+      async () => [project({ kind: 'wsl', distro: 'Ubuntu', git: 'windows-host' })],
+      settings
     )
-
-    expect(warningMock).not.toHaveBeenCalled()
+    expect(warning).not.toHaveBeenCalled()
   })
 
-  it('warns from a project override even when the global default is the Windows host', () => {
-    warnIfProjectCrossesWslFilesystemBoundary(
-      makeRepo(),
-      [makeProject({ localWindowsRuntimePreference: { kind: 'wsl', distro: 'Debian' } })],
-      { localWindowsRuntimeDefault: { kind: 'windows-host' } } as unknown as GlobalSettings
-    )
-
-    expect(warningMock.mock.calls[0]?.[1]?.description).toContain('Debian')
+  it('warns when the drive project’s Git runs in WSL', async () => {
+    await warnIfProjectCrossesWslFilesystemBoundary(repo, async () => [project()], settings)
+    expect(warning).toHaveBeenCalledOnce()
   })
 
-  it('stays silent for a project already inside the distro', () => {
-    warnIfProjectCrossesWslFilesystemBoundary(
-      makeRepo({ path: '\\\\wsl.localhost\\Ubuntu-24.04\\home\\alice\\orca' }),
-      [makeProject()],
-      WSL_DEFAULT
-    )
+  describe('a drive letter mapped into a distro', () => {
+    const mappedRepo: Repo = { ...repo, path: 'W:\\home\\qa\\mapapp3' }
+    const open = vi.fn()
+    function deps(share: string | null, hosted = true) {
+      return {
+        driveShare: vi.fn(async (_letter: string) => share),
+        moveToHost: vi.fn((_repo: Repo, distro: string) => (hosted ? { distro, open } : null))
+      }
+    }
+    const OLD_TITLE = 'This project is stored on a Windows drive'
 
-    expect(warningMock).not.toHaveBeenCalled()
-  })
+    it('classified as the distro’s share: says so, and offers the existing move, only on click', async () => {
+      const injected = deps('\\\\wsl.localhost\\orca-qa-g16')
+      await warnIfProjectCrossesWslFilesystemBoundary(
+        mappedRepo,
+        async () => [project()],
+        settings,
+        injected
+      )
+      expect(injected.driveShare).toHaveBeenCalledWith('W')
+      const [title, options] = warning.mock.calls[0]
+      expect(title).toBe("app is orca-qa-g16's own files, opened through a drive letter")
+      expect(options.description).toBe(
+        'W: maps to orca-qa-g16 over a network share. Git for this project runs in Ubuntu through /mnt/w, which is slow, and fails if that drive is not mounted there.'
+      )
+      expect(options.action.label).toBe('Move to orca-qa-g16 host…')
+      expect(injected.moveToHost).toHaveBeenCalledWith(mappedRepo, 'orca-qa-g16')
+      expect(open).not.toHaveBeenCalled()
+      options.action.onClick()
+      expect(open).toHaveBeenCalledOnce()
+    })
 
-  // Why: the Windows runtime preference governs local projects only; an SSH path that happens to
-  // look Windows-shaped is a different host's filesystem.
-  it('stays silent for a repo on a remote execution host', () => {
-    warnIfProjectCrossesWslFilesystemBoundary(
-      makeRepo({ connectionId: 'ssh-1' }),
-      [makeProject()],
-      WSL_DEFAULT
-    )
+    it('with no host for that distro, points to the distro path instead of offering a move', async () => {
+      await warnIfProjectCrossesWslFilesystemBoundary(
+        mappedRepo,
+        async () => [project()],
+        settings,
+        deps('\\\\wsl$\\orca-qa-g16', false)
+      )
+      const [, options] = warning.mock.calls[0]
+      expect(options.action).toBeUndefined()
+      expect(options.description).toContain('Add it from \\\\wsl.localhost\\orca-qa-g16 instead')
+    })
 
-    expect(warningMock).not.toHaveBeenCalled()
-  })
-
-  it('stays silent when the WSL default has no distro to repair to', () => {
-    warnIfProjectCrossesWslFilesystemBoundary(makeRepo(), [makeProject()], {
-      localWindowsRuntimeDefault: { kind: 'wsl', distro: null }
-    } as unknown as GlobalSettings)
-
-    expect(warningMock).not.toHaveBeenCalled()
-  })
-
-  it('never throws when the advisory itself fails', () => {
-    const repo = makeRepo()
-    Object.defineProperty(repo, 'path', {
-      get: () => {
-        throw new Error('unreadable path')
+    it('unclassified, or mapped to another machine, keeps today’s advisory', async () => {
+      for (const share of [null, '\\\\files\\team']) {
+        warning.mockClear()
+        await warnIfProjectCrossesWslFilesystemBoundary(
+          mappedRepo,
+          async () => [project()],
+          settings,
+          deps(share)
+        )
+        expect(warning.mock.calls[0]?.[0]).toBe(OLD_TITLE)
+        expect(warning.mock.calls[0]?.[1].action).toBeUndefined()
       }
     })
-    const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {})
 
-    expect(() =>
-      warnIfProjectCrossesWslFilesystemBoundary(repo, [makeProject()], WSL_DEFAULT)
-    ).not.toThrow()
-    expect(warningMock).not.toHaveBeenCalled()
-    warnSpy.mockRestore()
+    it('a real Windows drive is unchanged, and its letter is never asked about', async () => {
+      const injected = deps('\\\\wsl.localhost\\orca-qa-g16')
+      await warnIfProjectCrossesWslFilesystemBoundary(
+        repo,
+        async () => [project()],
+        settings,
+        injected
+      )
+      expect(warning.mock.calls[0]?.[0]).toBe(OLD_TITLE)
+      expect(injected.driveShare).not.toHaveBeenCalled()
+    })
+
+    it('a share of a distro’s own /mnt/<x> is a Windows drive again: today’s advisory', async () => {
+      await warnIfProjectCrossesWslFilesystemBoundary(
+        mappedRepo,
+        async () => [project()],
+        settings,
+        deps('\\\\wsl.localhost\\orca-qa-g16\\mnt\\d')
+      )
+      expect(warning.mock.calls[0]?.[0]).toBe(OLD_TITLE)
+    })
+
+    it('falls back to today’s advisory when the lookup or the move check fails', async () => {
+      const failingLookup = {
+        driveShare: vi.fn(async () => {
+          throw new Error('lazy import failed')
+        }),
+        moveToHost: vi.fn(() => null)
+      }
+      await warnIfProjectCrossesWslFilesystemBoundary(
+        mappedRepo,
+        async () => [project()],
+        settings,
+        failingLookup
+      )
+      expect(warning.mock.calls[0]?.[0]).toBe(OLD_TITLE)
+
+      warning.mockClear()
+      const failingMove = {
+        driveShare: vi.fn(async () => '\\\\wsl.localhost\\orca-qa-g16'),
+        moveToHost: vi.fn((): null => {
+          throw new Error('store not ready')
+        })
+      }
+      await warnIfProjectCrossesWslFilesystemBoundary(
+        mappedRepo,
+        async () => [project()],
+        settings,
+        failingMove
+      )
+      expect(warning).toHaveBeenCalledOnce()
+      expect(warning.mock.calls[0]?.[0]).toBe(OLD_TITLE)
+    })
+
+    it('names each project and keeps one toast per project, so stacked adds never collide', async () => {
+      const second: Repo = { ...mappedRepo, id: 'r2', displayName: 'mapapp4' }
+      const opened: string[] = []
+      const injected = {
+        driveShare: vi.fn(async () => '\\\\wsl.localhost\\orca-qa-g16'),
+        moveToHost: vi.fn((added: Repo, distro: string) => ({
+          distro,
+          open: () => opened.push(added.id)
+        }))
+      }
+      for (const added of [mappedRepo, second]) {
+        await warnIfProjectCrossesWslFilesystemBoundary(
+          added,
+          async () => [project()],
+          settings,
+          injected
+        )
+      }
+      const [first, next] = warning.mock.calls
+      expect(first[0]).toBe("app is orca-qa-g16's own files, opened through a drive letter")
+      expect(next[0]).toBe("mapapp4 is orca-qa-g16's own files, opened through a drive letter")
+      expect(first[1].id).not.toBe(next[1].id)
+      // The older toast's button moves the project it names, not the newer one.
+      first[1].action.onClick()
+      expect(opened).toEqual([mappedRepo.id])
+    })
   })
 })

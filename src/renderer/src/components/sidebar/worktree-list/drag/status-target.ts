@@ -2,9 +2,11 @@ import type {
   WorkspaceStatus,
   WorkspaceStatusDefinition
 } from '../../../../../../shared/worktree/types'
-import { getWorkspaceStatusFromGroupKey } from '../../workspace-status'
-import { getWorktreeLineageDropTargetId } from '../../worktree-lineage-drag-drop'
-import type { WorktreeSidebarStatusDropTarget } from '../../worktree-sidebar-drop-preview'
+import '../../workspace-status/presentation/workspace-status'
+import { getWorkspaceStatusFromGroupKey } from '../../../../../../shared/workspace/status/workspace-statuses'
+import { getDragGroupSectionKey } from './groups'
+import { getWorktreeLineageDropTargetIdentity } from './worktree-lineage-drag-drop'
+import type { WorktreeSidebarStatusDropTarget } from './worktree-sidebar-drop-preview'
 import { NO_WORKTREE_SIDEBAR_DROP_TARGET, type WorktreeSidebarLineageDropTarget } from './row-state'
 
 export function getPointerDropStatusTarget(args: {
@@ -18,9 +20,9 @@ export function getPointerDropStatusTarget(args: {
   }
   const pinTarget = target.closest<HTMLElement>('[data-workspace-pin-drop-target]')
   if (pinTarget && args.container.contains(pinTarget)) {
-    return { status: null, isPinDrop: true, lineageParentId: null }
+    return { status: null, isPinDrop: true, lineageParentIdentity: null }
   }
-  const lineageParentId = getWorktreeLineageDropTargetId({
+  const lineageParentIdentity = getWorktreeLineageDropTargetIdentity({
     container: args.container,
     target,
     pointerY: args.y
@@ -32,7 +34,7 @@ export function getPointerDropStatusTarget(args: {
         ? ((statusTarget.dataset.workspaceStatus as WorkspaceStatus | undefined) ?? null)
         : null,
     isPinDrop: false,
-    lineageParentId
+    lineageParentIdentity
   }
 }
 
@@ -47,7 +49,9 @@ export function shouldPreferSidebarStatusDropTarget(args: {
   if (!args.target.status) {
     return false
   }
-  const sourceStatus = getWorkspaceStatusFromGroupKey(args.sourceGroupKey, args.workspaceStatuses)
-  // Why: overlapping edge zones — the section under the pointer must win so guide and drop agree.
+  const sourceStatus = getWorkspaceStatusFromGroupKey(
+    getDragGroupSectionKey(args.sourceGroupKey),
+    args.workspaceStatuses
+  )
   return sourceStatus !== null && args.target.status !== sourceStatus
 }

@@ -1,28 +1,29 @@
+import { noteProviderCacheAnswer } from '../source-control/hosted-review-provider-read'
 import type { RawGiteaPullRequest } from './pull-request-mappers'
 
 export type GiteaPullRequestPageFetcher = (page: number) => Promise<RawGiteaPullRequest[] | null>
 
+type GiteaPullRequestScanResult = {
+  pullRequests: RawGiteaPullRequest[]
+  status: 'complete' | 'capped' | 'failed'
+}
+
 type GiteaPullRequestScanEntry = {
   expiresAt: number
   expirationTimer: ReturnType<typeof setTimeout>
-  pullRequests: RawGiteaPullRequest[]
+  result: GiteaPullRequestScanResult
 }
 
-// Why: long enough to absorb a push-event burst that refreshes every worktree
-// card at once, short enough that a PR opened outside Orca shows up promptly.
+// Absorb card-refresh bursts while promptly discovering externally created PRs.
 const SCAN_TTL_MS = 30_000
-// Why: a short failure cooldown still coalesces rapid card retries without
-// turning a transient outage into a 30-second authoritative "no PR" result.
+// Retry failures sooner than successful listings so outages do not look like durable misses.
 const FAILED_SCAN_RETRY_MS = 3_000
-// Why: each entry can retain hundreds of full PR payloads, so TTL alone is not
-// enough protection when many repositories are opened during one app session.
+// Each payload can retain hundreds of PRs; TTL alone does not bound session memory.
 const MAX_SCAN_CACHE_ENTRIES = 32
 
 const scanCache = new Map<string, GiteaPullRequestScanEntry>()
-const inFlightScans = new Map<string, Promise<RawGiteaPullRequest[]>>()
-// Why: an invalidation (PR just created) must also defeat a scan already in
-// flight — otherwise that scan finishes afterwards and re-caches a listing
-// from before the mutation, hiding the new PR for a full TTL.
+const inFlightScans = new Map<string, Promise<GiteaPullRequestScanResult>>()
+// Fence in-flight scans so invalidation cannot recache pre-create listings.
 const scanGenerations = new Map<string, number>()
 const activeScanCounts = new Map<string, number>()
 
@@ -35,11 +36,8 @@ function removeScanCacheEntry(repoKey: string, expected?: GiteaPullRequestScanEn
   scanCache.delete(repoKey)
 }
 
-function rememberScanCacheEntry(
-  repoKey: string,
-  pullRequests: RawGiteaPullRequest[],
-  ttlMs: number
-): void {
+function rememberScanCacheEntry(repoKey: string, result: GiteaPullRequestScanResult): void {
+  const ttlMs = result.status === 'failed' ? FAILED_SCAN_RETRY_MS : SCAN_TTL_MS
   removeScanCacheEntry(repoKey)
   let entry!: GiteaPullRequestScanEntry
   const expirationTimer = setTimeout(() => removeScanCacheEntry(repoKey, entry), ttlMs)
@@ -47,7 +45,7 @@ function rememberScanCacheEntry(
   entry = {
     expiresAt: Date.now() + ttlMs,
     expirationTimer,
-    pullRequests
+    result
   }
   scanCache.set(repoKey, entry)
   while (scanCache.size > MAX_SCAN_CACHE_ENTRIES) {
@@ -68,55 +66,51 @@ function reusableScanCacheEntry(repoKey: string): GiteaPullRequestScanEntry | nu
     removeScanCacheEntry(repoKey, entry)
     return null
   }
-  // Keep the cap useful for users actively switching among several repositories.
+  // Refresh recency for users switching among repositories.
   scanCache.delete(repoKey)
   scanCache.set(repoKey, entry)
   return entry
 }
 
-/**
- * Why: every worktree card resolves its branch by paginating the same
- * /repos/{repo}/pulls listing — Gitea/Forgejo have no head-branch filter.
- * Self-hosted forges serve that endpoint slowly, and a push event refreshes
- * all cards at once, so per-card scans multiplied one page walk into hundreds
- * of requests and OOM-killed a small Forgejo pod (#8807). All concurrent
- * callers share one in-flight scan per repo, and the result is cached briefly
- * so a burst costs a single page walk.
- */
+/** Share unfiltered pages so card refresh bursts cannot overload self-hosted servers. */
 export async function scanGiteaPullRequests(
   repoKey: string,
   fetchPage: GiteaPullRequestPageFetcher,
   pageLimit: number,
   maxPages: number
-): Promise<RawGiteaPullRequest[]> {
+): Promise<GiteaPullRequestScanResult> {
   const cached = reusableScanCacheEntry(repoKey)
   if (cached) {
-    return cached.pullRequests
+    noteProviderCacheAnswer()
+    return cached.result
   }
   const running = inFlightScans.get(repoKey)
   if (running) {
+    noteProviderCacheAnswer()
     return running
   }
   const generation = scanGenerations.get(repoKey) ?? 0
   activeScanCounts.set(repoKey, (activeScanCounts.get(repoKey) ?? 0) + 1)
   const scan = (async () => {
     const pullRequests: RawGiteaPullRequest[] = []
-    let completed = true
+    let status: GiteaPullRequestScanResult['status'] = 'capped'
     for (let page = 1; page <= maxPages; page++) {
       const list = await fetchPage(page)
       if (!list) {
-        completed = false
+        status = 'failed'
         break
       }
       pullRequests.push(...list)
       if (list.length < pageLimit) {
+        status = 'complete'
         break
       }
     }
+    const result = { pullRequests, status }
     if ((scanGenerations.get(repoKey) ?? 0) === generation) {
-      rememberScanCacheEntry(repoKey, pullRequests, completed ? SCAN_TTL_MS : FAILED_SCAN_RETRY_MS)
+      rememberScanCacheEntry(repoKey, result)
     }
-    return pullRequests
+    return result
   })()
   inFlightScans.set(repoKey, scan)
   try {
@@ -135,8 +129,7 @@ export async function scanGiteaPullRequests(
   }
 }
 
-/** Drop the cached scan after a mutation Orca itself performed (PR create),
- *  so the next card refresh sees the new PR instead of a stale miss. */
+/** Invalidate after mutations to prevent stale missing-review results. */
 export function invalidateGiteaPullRequestScan(repoKey: string): void {
   removeScanCacheEntry(repoKey)
   inFlightScans.delete(repoKey)

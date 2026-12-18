@@ -1,27 +1,39 @@
 import React from 'react'
-import type { Badge } from '@/components/ui/badge'
-import { cn } from '@/lib/utils'
-import type { AutomationRun } from '../../../../shared/automations-types'
+import { Button } from '@/components/ui/button'
+import { cn } from '@/lib/class-names'
+import type { AutomationRun } from '../../../../shared/automations/history/automation-run'
+import type { PendingAutomationSetupReview } from './authoring/automation-setup-review'
+import { translate } from '@/i18n/i18n'
+import { useTranslate, type Translate } from '@/i18n/use-translate'
+import { formatUiNarrowRelativeTime } from '@/i18n/relative-time-format'
+import { uiDateTimeFormat } from '@/i18n/ui-intl-formatters'
+import { automationRunVisibleProviderDetail } from '../../../../shared/automations/history/automation-run-content'
+import { NativeChatDetailsDisclosure } from '../native-chat/messages/diagnostics/NativeChatProviderDetails'
 
-// Frozen at module scope: every run row formats a date, and constructing a
-// DateTimeFormat per cell dominates the render of a long runs table.
-const automationDateTimeFormatter = new Intl.DateTimeFormat(undefined, {
+// Reuse one formatter across run cells; per-cell construction dominates large-history rendering.
+const AUTOMATION_DATE_TIME_OPTIONS: Intl.DateTimeFormatOptions = {
   month: 'short',
   day: 'numeric',
   hour: 'numeric',
   minute: '2-digit'
-})
+}
 
-export function formatAutomationDateTime(value: number | null | undefined): string {
+export function formatAutomationDateTime(
+  value: number | null | undefined,
+  t: Translate = translate,
+  intlLocale?: string
+): string {
   if (!value) {
-    return 'Never'
+    return t('auto.components.automations.automationPageParts.never', 'Never')
   }
-  return automationDateTimeFormatter.format(value)
+  return uiDateTimeFormat(AUTOMATION_DATE_TIME_OPTIONS, intlLocale).format(value)
 }
 
 export function formatAutomationRelativeTime(
   value: number | null | undefined,
-  now = Date.now()
+  now = Date.now(),
+  t: Translate = translate,
+  intlLocale?: string
 ): string | null {
   if (!value) {
     return null
@@ -31,67 +43,81 @@ export function formatAutomationRelativeTime(
   const minuteMs = 60 * 1000
   const hourMs = 60 * minuteMs
   const dayMs = 24 * hourMs
-  const format = (amount: number, unit: string): string => `${amount}${unit}`
-  let text: string
+  const sign = diffMs >= 0 ? 1 : -1
   if (absMs < minuteMs) {
-    text = 'now'
-  } else if (absMs < hourMs) {
-    text = format(Math.round(absMs / minuteMs), 'm')
-  } else if (absMs < dayMs) {
-    text = format(Math.round(absMs / hourMs), 'h')
-  } else {
-    text = format(Math.round(absMs / dayMs), 'd')
+    return t('auto.components.automations.automationPageParts.now', 'now')
   }
-  if (text === 'now') {
-    return text
+  const minutes = Math.round(absMs / minuteMs)
+  if (minutes < 60) {
+    return formatUiNarrowRelativeTime(sign * minutes, 'minute', intlLocale)
   }
-  return diffMs >= 0 ? `in ${text}` : `${text} ago`
+  const hours = Math.round(absMs / hourMs)
+  if (hours < 24) {
+    return formatUiNarrowRelativeTime(sign * hours, 'hour', intlLocale)
+  }
+  return formatUiNarrowRelativeTime(sign * Math.round(absMs / dayMs), 'day', intlLocale)
+}
+
+/** Compact list form: relative when known, else the date; the full date belongs in a tooltip. */
+export function formatAutomationNextRun(
+  value: number | null | undefined,
+  now = Date.now(),
+  t: Translate = translate,
+  intlLocale?: string
+): string {
+  // Why: a passed next run waits on its scheduler; "20h ago" would read as history.
+  if (value && now - value >= 60 * 1000) {
+    return t('auto.components.automations.automationPageParts.nextRunDue', 'Due')
+  }
+  return (
+    formatAutomationRelativeTime(value, now, t, intlLocale) ??
+    formatAutomationDateTime(value, t, intlLocale)
+  )
 }
 
 export function formatAutomationDateTimeWithRelative(
   value: number | null | undefined,
-  now = Date.now()
+  now = Date.now(),
+  t?: Translate,
+  intlLocale?: string
 ): string {
-  const absolute = formatAutomationDateTime(value)
-  const relative = formatAutomationRelativeTime(value, now)
+  const absolute = formatAutomationDateTime(value, t, intlLocale)
+  const relative = formatAutomationRelativeTime(value, now, t, intlLocale)
   return relative ? `${absolute} (${relative})` : absolute
 }
 
-export function getAutomationRunStatusVariant(
-  status: AutomationRun['status']
-): React.ComponentProps<typeof Badge>['variant'] {
-  if (status === 'dispatched' || status === 'completed') {
-    return 'secondary'
-  }
-  if (status.startsWith('skipped')) {
-    return 'outline'
-  }
-  if (status === 'dispatch_failed') {
-    return 'destructive'
-  }
-  return 'dot'
-}
-
-export function getAutomationRunStatusLabel(status: AutomationRun['status']): string {
+export function getAutomationRunStatusLabel(
+  status: AutomationRun['status'],
+  t: Translate = translate
+): string {
   switch (status) {
     case 'pending':
-      return 'Queued'
+      return t('auto.components.automations.automationPageParts.runStatusPending', 'Queued')
     case 'dispatching':
-      return 'Starting'
+      return t('auto.components.automations.automationPageParts.runStatusDispatching', 'Starting')
     case 'dispatched':
-      return 'Launched'
+      return t('auto.components.automations.automationPageParts.runStatusDispatched', 'Launched')
     case 'completed':
-      return 'Done'
+      return t('auto.components.automations.automationPageParts.runStatusCompleted', 'Done')
     case 'skipped_precheck':
-      return 'Precheck skipped'
+      return t(
+        'auto.components.automations.automationPageParts.runStatusSkippedPrecheck',
+        'Precheck skipped'
+      )
     case 'skipped_missed':
-      return 'Skipped'
+      return t('auto.components.automations.automationPageParts.runStatusSkippedMissed', 'Skipped')
     case 'skipped_unavailable':
-      return 'Unavailable'
+      return t(
+        'auto.components.automations.automationPageParts.runStatusSkippedUnavailable',
+        'Unavailable'
+      )
     case 'skipped_needs_interactive_auth':
-      return 'Needs credentials'
+      return t(
+        'auto.components.automations.automationPageParts.runStatusSkippedNeedsInteractiveAuth',
+        'Needs credentials'
+      )
     case 'dispatch_failed':
-      return 'Failed'
+      return t('auto.components.automations.automationPageParts.runStatusDispatchFailed', 'Failed')
   }
 }
 
@@ -113,6 +139,114 @@ export function Field({
     <div className={cn('min-w-0 space-y-1.5', className)}>
       <div className={cn('text-xs text-muted-foreground', labelClassName)}>{label}</div>
       {children}
+    </div>
+  )
+}
+
+export function AutomationRunErrorNotice({
+  label,
+  error,
+  action,
+  details,
+  className
+}: {
+  label: string
+  error: string
+  /** The one step that fixes this failure, when there is one. */
+  action?: React.ReactNode
+  /** More about the failure, collapsed under its sentence. */
+  details?: React.ReactNode
+  className?: string
+}): React.JSX.Element {
+  return (
+    <div
+      role="alert"
+      className={cn(
+        'flex flex-col gap-2 rounded-md border border-destructive/30 bg-destructive/10 px-3 py-2 text-sm text-destructive',
+        className
+      )}
+    >
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
+        <span className="min-w-0 flex-1 wrap-anywhere">
+          <span className="font-medium">{label}</span> {error}
+        </span>
+        {action}
+      </div>
+      {details}
+    </div>
+  )
+}
+
+/** A failed run's provider error, collapsed under its banner; nothing when the banner or Output
+ *  already shows it. */
+export function AutomationRunProviderDetails({
+  run,
+  shown
+}: {
+  run: Pick<AutomationRun, 'providerDetail' | 'outputSnapshot' | 'precheckResult'>
+  shown: string | null
+}): React.JSX.Element | null {
+  const t = useTranslate()
+  const detail = automationRunVisibleProviderDetail(run, shown)
+  if (!detail) {
+    return null
+  }
+  return (
+    <div className="min-w-0">
+      <NativeChatDetailsDisclosure
+        summary={t('components.native-chat.notices.details', 'Details')}
+        bodyClassName="break-words"
+      >
+        {/^(?:api\s+)?error\b/i.test(detail)
+          ? detail
+          : t('automations.runFailures.providerDetail', 'Error: {{detail}}', { detail })}
+      </NativeChatDetailsDisclosure>
+    </div>
+  )
+}
+
+/** The run's new workspace skipped setup because its branch's setup differs from the approved one. */
+export function AutomationRunSetupSkippedNotice({
+  review,
+  onReview,
+  className
+}: {
+  /** Null once the automation approved setup again. */
+  review: PendingAutomationSetupReview | null
+  onReview?: () => void
+  className?: string
+}): React.JSX.Element {
+  const t = useTranslate()
+  const canReview = Boolean(review?.content && onReview)
+  return (
+    <div
+      role="status"
+      className={cn(
+        'flex flex-wrap items-center gap-x-3 gap-y-2 rounded-md border border-status-warning-border bg-status-warning-background px-3 py-2 text-sm text-status-warning-text',
+        className
+      )}
+    >
+      <span className="min-w-0 flex-1">
+        {!review
+          ? t(
+              'automations.setupTrust.skippedSinceApproved',
+              "Setup didn't run for this run because its branch's orca.yaml setup commands changed. They've since been approved, so later runs run them."
+            )
+          : canReview
+            ? t(
+                'automations.setupTrust.skippedReview',
+                "Setup didn't run: this run's branch has different orca.yaml setup commands than the ones approved for this automation. Review them to run setup in later runs."
+              )
+            : t(
+                'auto.components.automations.AutomationsPage.setupSkippedChanged',
+                "Setup didn't run: this run's branch has different orca.yaml setup commands than the ones approved when the automation was saved. Save the automation again to review the current commands."
+              )}
+      </span>
+      {canReview ? (
+        <Button type="button" variant="outline" size="xs" onClick={onReview}>
+          {t('automations.setupTrust.reviewAction', 'Review setup')}
+        </Button>
+      ) : null}
     </div>
   )
 }

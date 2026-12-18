@@ -1,0 +1,149 @@
+import { runProcess } from '@orca/process-host'
+import { resolveCommandOnLocalPath } from '../../ipc/command-path/command-path-resolver'
+import {
+  installedManagedAgentVersion,
+  launchReleasesPending,
+  managedAgentCli
+} from '../../managed-agent-cli/managed-agent-cli-registry'
+import { resolveInstalledRuntimeReleaseAsync } from '../../node-runtime/managed-runtime-release-async'
+import { getProfileUserDataPath } from '../../orca-profiles/profile-storage-paths'
+import { readInstalledManagedAgents } from '../../preflight/managed-agent-detection'
+import { createHash } from 'node:crypto'
+import { stat } from 'node:fs/promises'
+
+export type OpenCodeCredentialBackend = 'v1' | 'v2'
+
+// Native runtime processes own separate execution-host caches.
+const probes = new Map<
+  string,
+  { result: Promise<OpenCodeCredentialBackend | null>; expiresAt: number }
+>()
+const MAX_PROBES = 32
+// mise and aqua shims may install a pinned-but-missing tool on first run; a background probe must not.
+const NO_SHIM_AUTO_INSTALL_ENV = {
+  MISE_AUTO_INSTALL: '0',
+  MISE_EXEC_AUTO_INSTALL: '0',
+  MISE_NOT_FOUND_AUTO_INSTALL: '0',
+  AQUA_DISABLE_LAZY_INSTALL: 'true'
+}
+
+export function resetOpenCodeCredentialBackendProbes(): void {
+  probes.clear()
+}
+
+/** managedCopy: no CLI on this host's PATH, so Orca's own copy answered. */
+type OpenCodeCredentialBackendDetection = {
+  backend: OpenCodeCredentialBackend
+  managedCopy: boolean
+}
+
+export async function detectOpenCodeCredentialBackend(
+  environment: NodeJS.ProcessEnv = process.env,
+  cwd = process.cwd()
+): Promise<OpenCodeCredentialBackendDetection | null> {
+  // The execution host's default CLI owns this lookup; table presence proves neither backend.
+  const program =
+    (await resolveCommandOnLocalPath('opencode', { env: environment, cwd })) ??
+    (await resolveCommandOnLocalPath('opencode2', { env: environment, cwd }))
+  const backend = program
+    ? await cachedProbe(program, environment, cwd)
+    : await managedOpenCodeBackend()
+  return backend && { backend, managedCopy: !program }
+}
+
+// Orca's copies serve hosts without one; only child launches get them on PATH. Install proved each
+// release answers its folder's version, so nothing runs here.
+async function managedOpenCodeBackend(): Promise<OpenCodeCredentialBackend | null> {
+  // Until launch reclaim records the releases, read the ones it will record instead of waiting.
+  const onDisk = launchReleasesPending() && (await readInstalledManagedAgents())
+  const [openCode, openCode2] = await Promise.all(
+    (['opencode', 'opencode2'] as const).map(async (agent) => {
+      if (!onDisk) {
+        return installedManagedAgentVersion(agent)
+      }
+      if (!onDisk.includes(agent)) {
+        return null
+      }
+      const { runtime } = managedAgentCli(agent)
+      const root = runtime.root(getProfileUserDataPath())
+      const { release } = await resolveInstalledRuntimeReleaseAsync(root, runtime.pin())
+      return release?.version ?? null
+    })
+  )
+  // With both copies installed, which one the user runs is unknown.
+  return openCode && openCode2
+    ? null
+    : backendForMajorVersion((openCode ?? openCode2)?.split('.')[0])
+}
+
+function backendForMajorVersion(major: string | undefined): OpenCodeCredentialBackend | null {
+  return major === '1' ? 'v1' : major === '2' ? 'v2' : null
+}
+
+async function cachedProbe(
+  program: string,
+  environment: NodeJS.ProcessEnv,
+  cwd: string
+): Promise<OpenCodeCredentialBackend | null> {
+  try {
+    // Run the PATH entry itself: mise/Volta/aqua shims link to a manager that dispatches on argv[0].
+    const identity = await stat(program)
+    const environmentDigest = createHash('sha256')
+      .update(JSON.stringify(Object.entries(environment).sort(([a], [b]) => a.localeCompare(b))))
+      .digest('hex')
+    const key = JSON.stringify([
+      program,
+      identity.dev,
+      identity.ino,
+      identity.size,
+      identity.mtimeMs,
+      identity.ctimeMs,
+      cwd,
+      environmentDigest
+    ])
+    const cached = probes.get(key)
+    if (cached && cached.expiresAt > Date.now()) {
+      return await cached.result
+    }
+    const result = probeBackend(program, environment, cwd)
+    const entry = { result, expiresAt: Number.POSITIVE_INFINITY }
+    probes.set(key, entry)
+    if (probes.size > MAX_PROBES) {
+      const oldest = probes.keys().next().value
+      if (oldest !== undefined) {
+        probes.delete(oldest)
+      }
+    }
+    const backend = await result
+    entry.expiresAt = Date.now() + (backend ? 60_000 : 5_000)
+    return backend
+  } catch {
+    return null
+  }
+}
+
+async function probeBackend(
+  program: string,
+  environment: NodeJS.ProcessEnv,
+  cwd: string
+): Promise<OpenCodeCredentialBackend | null> {
+  try {
+    const result = await runProcess({
+      program,
+      args: ['--version'],
+      env: { ...environment, ...NO_SHIM_AUTO_INSTALL_ENV },
+      cwd,
+      timeoutMs: 5_000,
+      maxOutputBytes: 1_024
+    })
+    if (result.code !== 0 || result.timedOut || result.outputTruncated) {
+      return null
+    }
+    const version = /^(?:opencode\s+)?v?([12])\.\d+\.\d+(?:[-+][\w.-]+)?$/i.exec(
+      result.stdout.trim()
+    )
+    return backendForMajorVersion(version?.[1])
+  } catch {
+    return null
+  }
+}

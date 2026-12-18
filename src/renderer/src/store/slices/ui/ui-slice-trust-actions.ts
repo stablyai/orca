@@ -1,41 +1,38 @@
+import { findLastVisitedLiveWorkspaceId } from './workspace-navigation-history'
 import type { UISlice, UISliceGet, UISliceSet } from './ui-slice-contract'
-import { getSetupScriptPromptDismissalKey } from '../../../lib/setup-script-prompt'
+import { getSetupScriptPromptDismissalKey } from '../../../runtime/repo-hooks/setup-script-prompt'
+import { syncPairedHostOrcaHookTrustMutation } from '../../../runtime/repo-hooks/remote-orca-hook-trust'
+import {
+  withOrcaHookRepoAlwaysTrusted,
+  withOrcaHookScriptConfirmed
+} from '../../../../../shared/workspace-setup/hooks/orca-hook-trust-entries'
 
-export function createUiTrustActions(set: UISliceSet, _get: UISliceGet): Partial<UISlice> {
+export function createUiTrustActions(set: UISliceSet, get: UISliceGet): Partial<UISlice> {
   return {
     trustedOrcaHooks: {},
-    markOrcaHookScriptConfirmed: (repoId, kind, contentHash) =>
+    markOrcaHookScriptConfirmed: (repoId, kind, contentHash, hostId) => {
       set((s) => {
-        const existing = s.trustedOrcaHooks[repoId]
-        const currentEntry = existing?.[kind]
-        if (currentEntry?.contentHash === contentHash) {
+        const next = withOrcaHookScriptConfirmed(s.trustedOrcaHooks, repoId, kind, contentHash)
+        if (next === s.trustedOrcaHooks) {
           return s
-        }
-        const nextRepo = {
-          ...existing,
-          [kind]: { contentHash, approvedAt: Date.now() }
-        }
-        const next = { ...s.trustedOrcaHooks, [repoId]: nextRepo }
-        window.api.ui.set({ trustedOrcaHooks: next }).catch(console.error)
-        return { trustedOrcaHooks: next }
-      }),
-    markOrcaHookRepoAlwaysTrusted: (repoId) =>
-      set((s) => {
-        const existing = s.trustedOrcaHooks[repoId]
-        if (existing?.all) {
-          return s
-        }
-        const next = {
-          ...s.trustedOrcaHooks,
-          [repoId]: {
-            ...existing,
-            all: { approvedAt: Date.now() }
-          }
         }
         window.api.ui.set({ trustedOrcaHooks: next }).catch(console.error)
         return { trustedOrcaHooks: next }
-      }),
-    clearOrcaHookTrustForRepo: (repoId) =>
+      })
+      syncPairedHostOrcaHookTrustMutation(hostId, { action: 'confirm', repoId, kind, contentHash })
+    },
+    markOrcaHookRepoAlwaysTrusted: (repoId, hostId) => {
+      set((s) => {
+        const next = withOrcaHookRepoAlwaysTrusted(s.trustedOrcaHooks, repoId)
+        if (next === s.trustedOrcaHooks) {
+          return s
+        }
+        window.api.ui.set({ trustedOrcaHooks: next }).catch(console.error)
+        return { trustedOrcaHooks: next }
+      })
+      syncPairedHostOrcaHookTrustMutation(hostId, { action: 'alwaysTrust', repoId })
+    },
+    clearOrcaHookTrustForRepo: (repoId, hostId, options) => {
       set((s) => {
         if (!(repoId in s.trustedOrcaHooks)) {
           return s
@@ -44,7 +41,9 @@ export function createUiTrustActions(set: UISliceSet, _get: UISliceGet): Partial
         delete next[repoId]
         window.api.ui.set({ trustedOrcaHooks: next }).catch(console.error)
         return { trustedOrcaHooks: next }
-      }),
+      })
+      syncPairedHostOrcaHookTrustMutation(hostId, { action: 'clear', repoId }, options)
+    },
     setupScriptPromptDismissedRepoIds: [],
     dismissSetupScriptPrompt: (repoHostIdentity) =>
       set((s) => {
@@ -130,6 +129,17 @@ export function createUiTrustActions(set: UISliceSet, _get: UISliceGet): Partial
           .catch(console.error)
         return { usagePercentageDisplayChangeNoticeDismissed: true }
       }),
+    statusBarCompactChangeNoticeDismissed: true,
+    dismissStatusBarCompactChangeNotice: () =>
+      set((s) => {
+        if (s.statusBarCompactChangeNoticeDismissed) {
+          return s
+        }
+        window.api.ui.set({ statusBarCompactChangeNoticeDismissed: true }).catch(console.error)
+        return { statusBarCompactChangeNoticeDismissed: true }
+      }),
+    // Why default false: no later nudge may show before hydration reads the persisted flag.
+    onboardingSettled: false,
     usageEmptyStateDismissed: false,
     dismissUsageEmptyState: () =>
       set((s) => {
@@ -138,6 +148,154 @@ export function createUiTrustActions(set: UISliceSet, _get: UISliceGet): Partial
         }
         window.api.ui.set({ usageEmptyStateDismissed: true }).catch(console.error)
         return { usageEmptyStateDismissed: true }
+      }),
+    // Why default true: nothing may toast before hydration reads the persisted flag.
+    codexTerminalServerIsolationNoticeSeen: true,
+    markCodexTerminalServerIsolationNoticeSeen: () =>
+      set((s) => {
+        if (s.codexTerminalServerIsolationNoticeSeen) {
+          return s
+        }
+        window.api.ui.set({ codexTerminalServerIsolationNoticeSeen: true }).catch(console.error)
+        return { codexTerminalServerIsolationNoticeSeen: true }
+      }),
+    botFollowUpsChangeNoticeSeen: true,
+    markBotFollowUpsChangeNoticeSeen: () =>
+      set((s) => {
+        if (s.botFollowUpsChangeNoticeSeen) {
+          return s
+        }
+        window.api.ui.set({ botFollowUpsChangeNoticeSeen: true }).catch(console.error)
+        return { botFollowUpsChangeNoticeSeen: true }
+      }),
+    // Why default true: only a hydrated new profile's explicit false holds back the first prompt.
+    localBaseRefSuggestionFirstSkipped: true,
+    markLocalBaseRefSuggestionFirstSkipped: () =>
+      set((s) => {
+        if (s.localBaseRefSuggestionFirstSkipped) {
+          return s
+        }
+        window.api.ui.set({ localBaseRefSuggestionFirstSkipped: true }).catch(console.error)
+        return { localBaseRefSuggestionFirstSkipped: true }
+      }),
+    codexSharedSettingsNoticeSeen: true,
+    markCodexSharedSettingsNoticeSeen: () =>
+      set((s) => {
+        if (s.codexSharedSettingsNoticeSeen) {
+          return s
+        }
+        window.api.ui.set({ codexSharedSettingsNoticeSeen: true }).catch(console.error)
+        return { codexSharedSettingsNoticeSeen: true }
+      }),
+    worktreeCardsIntroNoticeSeen: true,
+    markWorktreeCardsIntroNoticeSeen: () =>
+      set((s) => {
+        if (s.worktreeCardsIntroNoticeSeen) {
+          return s
+        }
+        window.api.ui.set({ worktreeCardsIntroNoticeSeen: true }).catch(console.error)
+        return { worktreeCardsIntroNoticeSeen: true }
+      }),
+    worktreeCardsV2IntroNoticeSeen: true,
+    markWorktreeCardsV2IntroNoticeSeen: () =>
+      set((s) => {
+        if (s.worktreeCardsV2IntroNoticeSeen) {
+          return s
+        }
+        window.api.ui.set({ worktreeCardsV2IntroNoticeSeen: true }).catch(console.error)
+        return { worktreeCardsV2IntroNoticeSeen: true }
+      }),
+    worktreeCardsMinimalDisplayIntroSeen: true,
+    markWorktreeCardsMinimalDisplayIntroSeen: () =>
+      set((s) => {
+        if (s.worktreeCardsMinimalDisplayIntroSeen) {
+          return s
+        }
+        window.api.ui.set({ worktreeCardsMinimalDisplayIntroSeen: true }).catch(console.error)
+        return { worktreeCardsMinimalDisplayIntroSeen: true }
+      }),
+    appRailIntroSeen: true,
+    markAppRailIntroSeen: async () => {
+      await window.api.ui.set({ appRailIntroSeen: true })
+      set({ appRailIntroSeen: true })
+    },
+    appRailIntroStage: null,
+    appRailPreview: null,
+    setAppRailIntroStage: (stage) =>
+      set((s) => ({
+        appRailIntroStage: stage,
+        appRailPreview:
+          stage === 'preview'
+            ? {
+                activeView: s.activeView,
+                sidebarOpen: s.sidebarOpen,
+                sidebarBody: s.sidebarBody,
+                workspaceIdAtCursor: findLastVisitedLiveWorkspaceId(
+                  s.worktreeNavHistory,
+                  s.worktreeNavHistoryIndex,
+                  s
+                ),
+                history: {
+                  worktreeNavHistory: s.worktreeNavHistory,
+                  worktreeNavHistoryIndex: s.worktreeNavHistoryIndex
+                },
+                page: {
+                  previousViewBeforeTasks: s.previousViewBeforeTasks,
+                  previousViewBeforeAutomations: s.previousViewBeforeAutomations,
+                  previousViewBeforeSettings: s.previousViewBeforeSettings,
+                  previousViewBeforeActivity: s.previousViewBeforeActivity,
+                  previousViewBeforeSpace: s.previousViewBeforeSpace,
+                  previousViewBeforeMobile: s.previousViewBeforeMobile,
+                  previousViewBeforeSkills: s.previousViewBeforeSkills,
+                  previousViewBeforePlugins: s.previousViewBeforePlugins,
+                  previousViewBeforeArtifacts: s.previousViewBeforeArtifacts,
+                  taskPageData: s.taskPageData,
+                  githubTaskDrawerWorkItem: s.githubTaskDrawerWorkItem,
+                  automationsPageBotFilterRequest: s.automationsPageBotFilterRequest,
+                  automationsPageLocationRequest: s.automationsPageLocationRequest,
+                  pendingAutomationRunNavigation: s.pendingAutomationRunNavigation
+                },
+                startedAt: Date.now(),
+                saving: false,
+                preferences: {},
+                preferenceEdits: new Map<string, symbol>()
+              }
+            : null
+      })),
+    updateAppRailPreferences: (updates) => {
+      const state = get()
+      const preview = state.appRailPreview
+      if (!preview) {
+        void state.updateSettings(updates)
+      } else if (!preview.saving) {
+        const preferenceEdits = new Map(preview.preferenceEdits)
+        for (const key of Object.keys(updates)) {
+          preferenceEdits.set(key, Symbol())
+        }
+        set({
+          appRailPreview: {
+            ...preview,
+            preferenceEdits,
+            preferences: { ...preview.preferences, ...updates }
+          }
+        })
+      }
+    },
+    worktreeCardsIntroChoice: null,
+    setWorktreeCardsIntroChoice: (choice) => set({ worktreeCardsIntroChoice: choice }),
+    worktreeCardsMinimalDisplayIntroOpen: false,
+    setWorktreeCardsMinimalDisplayIntroOpen: (open) =>
+      set({ worktreeCardsMinimalDisplayIntroOpen: open }),
+    worktreeCardsIntroKeptHintOpen: false,
+    setWorktreeCardsIntroKeptHintOpen: (open) => set({ worktreeCardsIntroKeptHintOpen: open }),
+    claudeDiffPanelNoticeSeen: true,
+    markClaudeDiffPanelNoticeSeen: () =>
+      set((s) => {
+        if (s.claudeDiffPanelNoticeSeen) {
+          return s
+        }
+        window.api.ui.set({ claudeDiffPanelNoticeSeen: true }).catch(console.error)
+        return { claudeDiffPanelNoticeSeen: true }
       })
   }
 }

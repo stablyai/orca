@@ -1,18 +1,15 @@
 import type { StateCreator } from 'zustand'
 import type { AppState } from '../types'
-import type { FolderWorkspacePathStatus } from '../../../../shared/folder-workspace-path-status'
-import { callRuntimeRpc, getActiveRuntimeTarget } from '../../runtime/runtime-rpc-client'
 import type { RepoSlice } from '../repos/repo-state'
 import {
-  getFolderWorkspacePathStatusRequestSnapshotForRead,
   getFolderWorkspaceStatusRequestSnapshot,
   getFreshFolderWorkspacePathStatusFromCache
 } from './folder-path-status'
 import {
-  getFolderWorkspacePathStatusRouteSettings,
   getFolderWorkspacePathStatusScopeKey,
-  getRuntimeTargetCachePrefix
+  getPathStatusOwnerCachePrefix
 } from './folder-workspace-routing'
+import { readFolderWorkspacePathStatus } from './folder-workspace-path-status-read'
 
 export function createFolderPathStatusActions(
   set: Parameters<StateCreator<AppState>>[0],
@@ -25,48 +22,33 @@ export function createFolderPathStatusActions(
 > {
   return {
     getFolderWorkspacePathStatusCacheKey: (request, options) =>
-      `${getRuntimeTargetCachePrefix(
-        getFolderWorkspacePathStatusRouteSettings(options, get().settings)
-      )}:${getFolderWorkspacePathStatusScopeKey(request)}`,
+      `${getPathStatusOwnerCachePrefix(options)}:${getFolderWorkspacePathStatusScopeKey(request)}`,
 
     getFreshFolderWorkspacePathStatus: (request, options) => {
       const state = get()
       const cacheKey = get().getFolderWorkspacePathStatusCacheKey(request, options)
       const cached = state.folderWorkspacePathStatuses[cacheKey]
-      const requestSnapshot = getFolderWorkspacePathStatusRequestSnapshotForRead(state, request)
+      const requestSnapshot = getFolderWorkspaceStatusRequestSnapshot(state, request, options)
       return getFreshFolderWorkspacePathStatusFromCache({ entry: cached, requestSnapshot })
     },
 
     fetchFolderWorkspacePathStatus: async (request, options) => {
       const cacheKey = get().getFolderWorkspacePathStatusCacheKey(request, options)
-      const requestSnapshot = getFolderWorkspaceStatusRequestSnapshot(get(), request)
+      const requestSnapshot = getFolderWorkspaceStatusRequestSnapshot(get(), request, options)
       const cached = get().folderWorkspacePathStatuses[cacheKey]
       const freshCachedStatus = getFreshFolderWorkspacePathStatusFromCache({
         entry: cached,
         requestSnapshot
       })
-      if (!options?.force && freshCachedStatus) {
+      if (!options.force && freshCachedStatus) {
         return freshCachedStatus
       }
       try {
-        const target = getActiveRuntimeTarget(
-          getFolderWorkspacePathStatusRouteSettings(options, get().settings)
-        )
-        const status =
-          target.kind === 'local'
-            ? await window.api.folderWorkspaces.getPathStatus(request)
-            : (
-                await callRuntimeRpc<{ status: FolderWorkspacePathStatus }>(
-                  target,
-                  'folderWorkspace.getPathStatus',
-                  request,
-                  { timeoutMs: 15_000 }
-                )
-              ).status
+        const status = await readFolderWorkspacePathStatus(request, options.runtimeEnvironmentId)
         set((state) => ({
           folderWorkspacePathStatuses:
             requestSnapshot !== null &&
-            getFolderWorkspaceStatusRequestSnapshot(state, request) === requestSnapshot
+            getFolderWorkspaceStatusRequestSnapshot(state, request, options) === requestSnapshot
               ? {
                   ...state.folderWorkspacePathStatuses,
                   [cacheKey]: { status, checkedAt: Date.now(), requestSnapshot }

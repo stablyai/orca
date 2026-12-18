@@ -1,20 +1,44 @@
-import type {
-  WorktreeDeleteState,
-  WorktreeDeleteStateTarget,
-  WorktreeSlice
-} from '../../worktree-helpers'
+import type { WorktreeDeleteState, WorktreeDeleteStateTarget } from './worktree-delete-state-types'
+import type { WorktreeSlice } from '../worktree-slice-contract'
 import type { WorktreeSliceGet, WorktreeSliceSet } from '../listing/worktree-slice-types'
 import {
   composeWorktreeHostIdentity,
-  getWorktreeHostIdentity
+  getWorktreeIdFromHostIdentity,
+  isWorktreeHostIdentity
 } from '../../../../../../shared/worktree/host-qualified-identity'
-import type { ExecutionHostId } from '../../../../../../shared/execution-host'
+import type { ExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
+import { findKnownWorktreeById } from '../listing/detected-worktree-meta'
+import {
+  keptForCheckoutAtPath,
+  type KeptForCheckoutAtPath,
+  type RemoveWorktreeResult
+} from '../../../../../../shared/worktree/create-types'
 
-function getDeleteStateTargetKey(target: string | WorktreeDeleteStateTarget): string {
-  if (typeof target === 'string') {
-    return target
+type DeleteStateKeyState = Parameters<typeof findKnownWorktreeById>[0]
+
+/** The one key every delete-state write uses: the identity the sidebar card for that row reads. */
+export function getWorktreeDeleteStateKey(
+  state: DeleteStateKeyState,
+  worktreeId: string,
+  executionHostId?: ExecutionHostId | null
+): string {
+  if (!executionHostId) {
+    return worktreeId
   }
-  return target.hostId ? getWorktreeHostIdentity(target) : target.id
+  // Why: a card whose record carries no host reads the bare id, even when the caller names its host.
+  const record = findKnownWorktreeById(state, worktreeId, executionHostId)
+  return record && !record.hostId
+    ? worktreeId
+    : composeWorktreeHostIdentity(executionHostId, worktreeId)
+}
+
+function getDeleteStateTargetKey(
+  state: DeleteStateKeyState,
+  target: string | WorktreeDeleteStateTarget
+): string {
+  return typeof target === 'string'
+    ? target
+    : getWorktreeDeleteStateKey(state, target.id, target.hostId)
 }
 
 function getDeleteStateTargetHostId(
@@ -24,23 +48,22 @@ function getDeleteStateTargetHostId(
 }
 
 export function removeDeleteStatesForWorktreeIds(
-  states: Readonly<Record<string, WorktreeDeleteState>>,
+  states: Readonly<Record<string, WorktreeDeleteState>> | undefined,
   worktreeIds: ReadonlySet<string>
 ): Record<string, WorktreeDeleteState> {
-  const next = { ...states }
-  for (const [key, state] of Object.entries(states)) {
-    for (const worktreeId of worktreeIds) {
-      if (
-        key === worktreeId ||
-        (state.executionHostId != null &&
-          key === composeWorktreeHostIdentity(state.executionHostId, worktreeId))
-      ) {
-        delete next[key]
-        break
-      }
+  if (!states) {
+    return {}
+  }
+  let next: Record<string, WorktreeDeleteState> | null = null
+  for (const key of Object.keys(states)) {
+    const bareId = isWorktreeHostIdentity(key) ? getWorktreeIdFromHostIdentity(key) : key
+    if (worktreeIds.has(key) || (isWorktreeHostIdentity(key) && worktreeIds.has(bareId))) {
+      next ??= { ...states }
+      delete next[key]
     }
   }
-  return next
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: unchanged read-only record returned as-is to preserve identity.
+  return next ?? (states as Record<string, WorktreeDeleteState>)
 }
 export function createMarkWorktreesDeleting(
   set: WorktreeSliceSet,
@@ -53,10 +76,9 @@ export function createMarkWorktreesDeleting(
     set((s) => {
       const nextDeleteState = { ...s.deleteStateByWorktreeId }
       let changed = false
-      for (const target of new Map(
-        worktrees.map((item) => [getDeleteStateTargetKey(item), item])
-      ).values()) {
-        const key = getDeleteStateTargetKey(target)
+      for (const [key, target] of new Map(
+        worktrees.map((item) => [getDeleteStateTargetKey(s, item), item])
+      )) {
         const executionHostId = getDeleteStateTargetHostId(target)
         const current = nextDeleteState[key]
         // Phase-aware: a queued row must still be promoted to deleting.
@@ -94,10 +116,9 @@ export function createMarkWorktreesQueuedForDeletion(
     set((s) => {
       const nextDeleteState = { ...s.deleteStateByWorktreeId }
       let changed = false
-      for (const target of new Map(
-        worktrees.map((item) => [getDeleteStateTargetKey(item), item])
-      ).values()) {
-        const key = getDeleteStateTargetKey(target)
+      for (const [key, target] of new Map(
+        worktrees.map((item) => [getDeleteStateTargetKey(s, item), item])
+      )) {
         const executionHostId = getDeleteStateTargetHostId(target)
         const current = nextDeleteState[key]
         if (current?.isDeleting && current.error === null && !current.canForceDelete) {
@@ -123,10 +144,8 @@ export function createClearWorktreeDeleteState(
   _get: WorktreeSliceGet
 ): WorktreeSlice['clearWorktreeDeleteState'] {
   return (worktreeId, executionHostId) => {
-    const key = executionHostId
-      ? composeWorktreeHostIdentity(executionHostId, worktreeId)
-      : worktreeId
     set((s) => {
+      const key = getWorktreeDeleteStateKey(s, worktreeId, executionHostId)
       if (!s.deleteStateByWorktreeId[key]) {
         return s
       }
@@ -135,4 +154,21 @@ export function createClearWorktreeDeleteState(
       return { deleteStateByWorktreeId: next }
     })
   }
+}
+
+/** A kept checkout path keeps its row; only clear the pending deletion state. */
+export function keepReplaced(
+  set: WorktreeSliceSet,
+  deleteStateKey: string,
+  kept: Pick<RemoveWorktreeResult, 'replacementCheckoutUnconfirmed'>
+): { ok: true } & KeptForCheckoutAtPath {
+  set((s) => {
+    if (!s.deleteStateByWorktreeId[deleteStateKey]) {
+      return s
+    }
+    const next = { ...s.deleteStateByWorktreeId }
+    delete next[deleteStateKey]
+    return { deleteStateByWorktreeId: next }
+  })
+  return { ok: true, ...keptForCheckoutAtPath(kept) }
 }

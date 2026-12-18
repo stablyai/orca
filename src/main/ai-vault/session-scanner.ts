@@ -2,150 +2,304 @@ import type {
   AiVaultListResult,
   AiVaultScanIssue,
   AiVaultSession
-} from '../../shared/ai-vault-types'
-import { LOCAL_EXECUTION_HOST_ID, type ExecutionHostId } from '../../shared/execution-host'
+} from '../../shared/ai-vault/contracts/ai-vault-types'
+import { LOCAL_EXECUTION_HOST_ID } from '../../shared/execution-host/execution-host'
 import { withSpan } from '../observability/tracer'
-import { sessionSortTime } from './session-scanner-accumulator'
-import { ScannedSessionCollection, dedupeScannedSessions } from './session-root-dedup'
+import { sortSessionsByRecency } from './parsing/session-scanner-accumulator'
+import { dedupeScannedSessions } from './parsing/session-root-dedup'
+import { withAntigravityWorkspaceScan } from './scanners/antigravity/antigravity-workspace-scan'
+import { sessionCandidatesFromDiscoveries } from './discovery/session-scanner-candidates'
+import { parseSessionCandidates } from './parsing/session-scanner-candidate-parse'
+import { createSessionParseStats } from './parse-cache/session-scanner-parse-cache'
+import { withSessionParseCacheTrace } from './parse-cache/session-parse-cache-trace'
+import { recordSessionScanIssue } from './parsing/session-scan-issues'
 import {
-  createAntigravityWorkspaceResolver,
-  readLocalAntigravityHistory,
-  type AntigravityWorkspaceResolver
-} from './session-scanner-antigravity-history'
-import { sessionCandidatesFromDiscoveries } from './session-scanner-candidates'
+  aiVaultScanWorkload,
+  noteAiVaultScanReading
+} from './scan-lifecycle/ai-vault-scan-progress'
+import { yieldScanInventory } from './scope/session-scanner-scope-inventory'
+import { prepareScopeScan, scanInScopeSessions } from './scope/session-scanner-scope-walk'
+import { discoverAiVaultSessionSources } from './discovery/session-scanner-source-discovery'
+import { withAntigravityArtifactPaths } from './scanners/antigravity/antigravity-session-artifacts'
 import {
-  ensureSessionParseCacheLoaded,
-  scheduleSessionParseCachePersist
-} from './session-parse-cache-persistence'
+  cursorChatMetaRefusals,
+  withCursorChatMetaScan
+} from './scanners/cursor/session-scanner-cursor-chat-meta'
+import type { AiVaultScanOptions, SessionFileChoice } from './session-scanner-types'
+import type { AntigravityWorkspaceResolver } from './scanners/antigravity/session-scanner-antigravity-history'
+import { UnlimitedSessionIndex } from './scan-paging/unlimited-session-index'
 import {
-  createSessionParseStats,
-  parseAgentSessionFileCached,
-  type SessionParseStats
-} from './session-scanner-parse-cache'
-import { recordSessionScanIssue } from './session-scan-issues'
-import { getSessionParseCacheEntry } from './session-parse-cache-store'
-import { describeSkippedTranscriptRecords } from './session-transcript-record-budget'
-import { canStopParsingSessions } from './session-scan-cutoff'
-import { discoverInScopeClaudeFiles } from './session-scanner-scope-discovery'
-import { discoverAiVaultSessionSources } from './session-scanner-source-discovery'
-import { cursorChatMetaRefusals, withCursorChatMetaScan } from './session-scanner-cursor-chat-meta'
-import type {
-  AiVaultScanOptions,
-  SessionFileCandidate,
-  SessionFileDiscovery,
-  SessionParseResult
-} from './session-scanner-types'
-import { clampPositiveInteger, errorMessage } from './session-scanner-values'
-import { throwIfAiVaultScanCancelled } from './ai-vault-scan-cancellation'
-import { DEFAULT_AI_VAULT_SCAN_LIMIT } from '../../shared/ai-vault-session-depth'
-import { withDevinSessionsDbScan } from './session-scanner-devin-db'
+  sessionParseCacheLostWrites,
+  withSessionParseCacheDatabase
+} from './parse-cache/session-parse-cache-persistence'
+import { completeUnlimitedSessionIndex } from './scan-paging/unlimited-session-scan'
 
-const SESSION_PARSE_CONCURRENCY = 8
+import { scopeOnlyScan } from './scope/session-scope-cwd'
+import {
+  createAiVaultScanCancelledError,
+  throwIfAiVaultScanCancelled
+} from './scan-lifecycle/ai-vault-scan-cancellation'
+import { DEFAULT_AI_VAULT_SCAN_LIMIT } from '../../shared/ai-vault/scanning/ai-vault-session-depth'
+import { withDevinSessionsDbScan } from './scanners/devin/session-scanner-devin-db'
+import { withOpenCodeSqliteScanScope } from './scanners/opencode/sqlite/session-scanner-opencode-sqlite-scan-scope'
+
 const SESSION_PARSE_CANDIDATE_MULTIPLIER = 2
 
-/**
- * Scan all supported AI agent session stores and return a unified, sorted,
- * deduplicated list of sessions for the AI Vault panel. Discovers sessions
- * from file-based stores (Claude, Codex, Gemini, etc.) and SQLite-based
- * stores (OpenCode 1.17.x). Results are sorted by session sort time DESC
- * and truncated to `limit`.
- * @param options - Optional scan configuration (limits, custom dirs, platform).
- * @returns The list of sessions, scan issues, and a timestamp.
- */
+export type AiVaultPagedScan = {
+  result: AiVaultListResult
+  // Unlimited lists arrive page by page; `result.sessions` is then empty.
+  pages?: (pageSize: number) => AsyncGenerator<AiVaultSession[]>
+  unconfirmed?: true
+}
+
+/** Return recency-capped sessions plus recovered in-scope sessions (only those for scopeOnly), deduplicated and sorted. */
 export async function scanAiVaultSessions(
   options: AiVaultScanOptions = {}
 ): Promise<AiVaultListResult> {
-  // The span makes scan cost visible in the local trace file: STA-1278-style
-  // "one core pegged" reports need to show whether transcript scanning is the
-  // subsystem burning CPU, and how much of each scan the cache absorbed.
-  // The Cursor chat-meta scope spans discovery AND parse: its sibling meta.json
-  // is looked up in both phases, and one scan must read the chats tree once.
+  return (await withOpenCodeSqliteScanScope(() => scanAiVaultSessionStores(options, false))).result
+}
+
+/** Scanner child form: an Unlimited list is kept as a small sorted index and read back in pages. */
+export async function scanAiVaultSessionsPaged(
+  options: AiVaultScanOptions
+): Promise<AiVaultPagedScan> {
+  const scan = await withOpenCodeSqliteScanScope(() => scanAiVaultSessionStores(options, true))
+  if (!scan.unconfirmed) {
+    return scan
+  }
+  // Rows reload from the database; with a write lost, only the whole list is trustworthy. A derived
+  // signal keeps cancellation but leaves the finished progress tally alone instead of counting twice.
+  const signal = options.signal ? AbortSignal.any([options.signal]) : undefined
+  return withOpenCodeSqliteScanScope(() => scanAiVaultSessionStores({ ...options, signal }, false))
+}
+
+async function scanAiVaultSessionStores(
+  options: AiVaultScanOptions,
+  paged: boolean
+): Promise<AiVaultPagedScan> {
+  // Keep Cursor metadata scoped across discovery and parsing to read the chats tree only once.
   return withSpan('aiVault.scan', (span) =>
     withDevinSessionsDbScan(() =>
-      withCursorChatMetaScan(async () => {
-        const limit = options.unlimited
-          ? Number.POSITIVE_INFINITY
-          : clampPositiveInteger(options.limit, DEFAULT_AI_VAULT_SCAN_LIMIT)
-        const limitPerAgent = options.unlimited
-          ? Number.POSITIVE_INFINITY
-          : clampPositiveInteger(options.limitPerAgent, limit * SESSION_PARSE_CANDIDATE_MULTIPLIER)
-        const platform = options.platform ?? process.platform
-        const executionHostId = options.executionHostId ?? LOCAL_EXECUTION_HOST_ID
-        const issues: AiVaultScanIssue[] = []
-        const parseStats = createSessionParseStats()
-        const antigravityWorkspaceResolver = createAntigravityWorkspaceResolver(
-          readLocalAntigravityHistory
-        )
-        // Why: persisted entries must be seeded before any candidate is parsed, or
-        // the cold scan gains nothing from the cache file (#9210).
-        throwIfAiVaultScanCancelled(options.signal)
-        await ensureSessionParseCacheLoaded()
-        const discoveries = await discoverAiVaultSessionSources({ options, limitPerAgent, issues })
-        throwIfAiVaultScanCancelled(options.signal)
+      withCursorChatMetaScan(options, () =>
+        withSessionParseCacheTrace('scan', async () => {
+          const limit = options.unlimited
+            ? Number.POSITIVE_INFINITY
+            : clampPositiveInteger(options.limit, DEFAULT_AI_VAULT_SCAN_LIMIT)
+          const limitPerAgent = options.unlimited
+            ? Number.POSITIVE_INFINITY
+            : clampPositiveInteger(
+                options.limitPerAgent,
+                limit * SESSION_PARSE_CANDIDATE_MULTIPLIER
+              )
+          const platform = options.platform ?? process.platform
+          const executionHostId = options.executionHostId ?? LOCAL_EXECUTION_HOST_ID
+          const issues: AiVaultScanIssue[] = []
+          const parseStats = createSessionParseStats()
+          throwIfAiVaultScanCancelled(options.signal)
+          const workload = aiVaultScanWorkload(options.signal)
+          const parseUnlimited = async (
+            candidates: SessionFileChoice[],
+            antigravityWorkspaceResolver?: AntigravityWorkspaceResolver,
+            onSessionFound = options.onSessionFound
+          ): Promise<AiVaultSession[]> => {
+            for (const [index, candidate] of candidates.entries()) {
+              await yieldScanInventory(index, options.signal)
+              workload?.register(candidate, 'global')
+            }
+            return parseSessionCandidates({
+              candidates,
+              limit,
+              platform,
+              executionHostId,
+              issues,
+              parseStats,
+              signal: options.signal,
+              antigravityWorkspaceResolver,
+              keepUnlisted: true,
+              settled: (candidate, parsed) => workload?.settle(candidate, 'global', parsed),
+              onSessionFound
+            })
+          }
+          // Rows reload from the cache database, so paging needs it open; without it, keep today's whole list.
+          const unlimitedIndex =
+            paged &&
+            options.unlimited &&
+            !scopeOnlyScan(options) &&
+            withSessionParseCacheDatabase(() => true, false)
+              ? new UnlimitedSessionIndex(
+                  async (batch) =>
+                    parseUnlimited(await sessionCandidatesFromDiscoveries(batch, options)),
+                  Boolean(options.orcaJournalDbPath)
+                )
+              : undefined
+          // The index stops pinning invalidations on any failure; a returned list disposes it after paging.
+          const disposeIndexOnFailure = (error: unknown): never => {
+            unlimitedIndex?.dispose()
+            throw error
+          }
+          const lostWritesAtStart = sessionParseCacheLostWrites()
+          const discoveries = await discoverAiVaultSessionSources({
+            options,
+            limitPerAgent,
+            issues,
+            unlimitedIndex
+          }).catch(disposeIndexOnFailure)
+          if (options.signal?.aborted) {
+            disposeIndexOnFailure(createAiVaultScanCancelledError())
+          }
+          return withAntigravityWorkspaceScan(
+            {
+              discoveries,
+              signal: options.signal,
+              onIssue: (issue) => recordSessionScanIssue(issues, issue)
+            },
+            async ({ resolver: antigravityWorkspaceResolver, sawPreparingReader }) => {
+              const scopeOnly = scopeOnlyScan(options)
+              const emitSession = options.onSessionFound
+                ? (session: AiVaultSession): void => {
+                    const enriched =
+                      session.agent === 'antigravity'
+                        ? (withAntigravityArtifactPaths([session], discoveries)[0] ?? session)
+                        : session
+                    options.onSessionFound?.(enriched)
+                  }
+                : undefined
+              const finishUnlimitedIndex = async (
+                index: UnlimitedSessionIndex
+              ): Promise<AiVaultPagedScan> => {
+                const confirmed = await completeUnlimitedSessionIndex({
+                  index,
+                  discoveries,
+                  options,
+                  lostWritesAtStart,
+                  parse: (candidates) =>
+                    parseUnlimited(candidates, antigravityWorkspaceResolver, emitSession),
+                  scanScope: async (alreadyParsedFilePaths) =>
+                    scanInScopeSessions({
+                      prepared: await prepareScopeScan({ discoveries, options, limit }),
+                      discoveries,
+                      options,
+                      limit,
+                      alreadyParsedFilePaths,
+                      platform,
+                      executionHostId,
+                      issues,
+                      parseStats,
+                      antigravityWorkspaceResolver,
+                      onSessionFound: emitSession
+                    })
+                })
+                if (!confirmed) {
+                  index.dispose()
+                  return { result: { sessions: [], issues: [], scannedAt: '' }, unconfirmed: true }
+                }
+                recordCursorChatMetaRefusals(issues)
+                span.setAttribute('candidates', index.size)
+                return {
+                  result: {
+                    sessions: [],
+                    issues: issues.map((issue) => ({ executionHostId, ...issue })),
+                    ...(sawPreparingReader() ? { wslReaderPreparing: true as const } : {}),
+                    scannedAt: new Date().toISOString()
+                  },
+                  pages: (pageSize) => index.pages(pageSize, discoveries, options.signal)
+                }
+              }
+              if (unlimitedIndex) {
+                noteAiVaultScanReading(options.signal)
+                return finishUnlimitedIndex(unlimitedIndex)
+              }
+              // Scope-only skips the global recency pass; bucket and scope-walk passes cover every agent.
+              const candidates = scopeOnly
+                ? []
+                : await sessionCandidatesFromDiscoveries(discoveries, options)
+              const parseCandidates = scopeOnly
+                ? []
+                : candidates.slice(0, limit * SESSION_PARSE_CANDIDATE_MULTIPLIER)
 
-        const candidates = await sessionCandidatesFromDiscoveries(discoveries, options)
+              if (workload && parseCandidates.length > 0) {
+                for (const [index, candidate] of parseCandidates.entries()) {
+                  await yieldScanInventory(index, options.signal)
+                  workload.register(candidate, 'global')
+                }
+              }
+              const preparedScope = await prepareScopeScan({ discoveries, options, limit })
+              const walkCandidateCount = preparedScope.walkCandidates.length
+              throwIfAiVaultScanCancelled(options.signal)
+              noteAiVaultScanReading(options.signal)
 
-        const parsedSessions = await parseSessionCandidates({
-          candidates: candidates.slice(0, limit * SESSION_PARSE_CANDIDATE_MULTIPLIER),
-          limit,
-          platform,
-          executionHostId,
-          issues,
-          parseStats,
-          signal: options.signal,
-          antigravityWorkspaceResolver
+              let cappedSessions: AiVaultSession[] = []
+              let alreadyParsedFilePaths: ReadonlySet<string> = new Set<string>()
+              if (!scopeOnly) {
+                const parsedSessions = await parseSessionCandidates({
+                  candidates: parseCandidates,
+                  limit,
+                  platform,
+                  executionHostId,
+                  issues,
+                  parseStats,
+                  signal: options.signal,
+                  antigravityWorkspaceResolver,
+                  settled: (candidate, parsed) => workload?.settle(candidate, 'global', parsed),
+                  onSessionFound: emitSession
+                })
+                const recentSessions = sortSessionsByRecency(dedupeScannedSessions(parsedSessions))
+                cappedSessions = recentSessions.slice(0, limit)
+                alreadyParsedFilePaths = new Set(cappedSessions.map((session) => session.filePath))
+              }
+
+              const scopeSessions = await scanInScopeSessions({
+                prepared: preparedScope,
+                discoveries,
+                options,
+                limit,
+                alreadyParsedFilePaths,
+                platform,
+                executionHostId,
+                issues,
+                parseStats,
+                antigravityWorkspaceResolver,
+                onSessionFound: emitSession
+              })
+              // Scope discovery may parse nothing; check cancellation before returning a completed scan.
+              throwIfAiVaultScanCancelled(options.signal)
+              recordCursorChatMetaRefusals(issues)
+
+              span.setAttribute('candidates', scopeOnly ? walkCandidateCount : candidates.length)
+              span.setAttribute('reused', parseStats.reused)
+              span.setAttribute('incremental', parseStats.incremental)
+              span.setAttribute('fullParses', parseStats.fullParses)
+              span.setAttribute('earlyStopped', parseStats.earlyStopped)
+              span.setAttribute('bytesRead', parseStats.bytesRead)
+              span.setAttribute('issues', issues.length)
+
+              return {
+                result: {
+                  sessions: withAntigravityArtifactPaths(
+                    mergeSessions(cappedSessions, scopeSessions),
+                    discoveries
+                  ),
+                  issues: issues.map((issue) => ({ executionHostId, ...issue })),
+                  ...(sawPreparingReader() ? { wslReaderPreparing: true as const } : {}),
+                  scannedAt: new Date().toISOString()
+                }
+              }
+            }
+          ).catch(disposeIndexOnFailure)
         })
-
-        const cappedSessions = dedupeScannedSessions(parsedSessions)
-          .sort((left, right) => sessionSortTime(right) - sessionSortTime(left))
-          .slice(0, limit)
-
-        const scopeSessions = await scanInScopeSessions({
-          discoveries,
-          scopePaths: options.scopePaths ?? [],
-          limit,
-          alreadyParsedFilePaths: new Set(cappedSessions.map((session) => session.filePath)),
-          platform,
-          executionHostId,
-          issues,
-          parseStats,
-          signal: options.signal
-        })
-        // Scope discovery can return without parsing anything, so an abort landing
-        // here would otherwise persist and return a cancelled scan as complete.
-        throwIfAiVaultScanCancelled(options.signal)
-        for (const refusal of cursorChatMetaRefusals()) {
-          // One issue per refused chats root, not one per Cursor transcript.
-          recordSessionScanIssue(issues, {
-            agent: 'cursor',
-            path: refusal.chatsRoot,
-            message: refusal.message
-          })
-        }
-
-        span.setAttribute('candidates', candidates.length)
-        span.setAttribute('reused', parseStats.reused)
-        span.setAttribute('incremental', parseStats.incremental)
-        span.setAttribute('fullParses', parseStats.fullParses)
-        span.setAttribute('earlyStopped', parseStats.earlyStopped)
-        span.setAttribute('bytesRead', parseStats.bytesRead)
-        span.setAttribute('issues', issues.length)
-
-        scheduleSessionParseCachePersist(parseStats)
-
-        return {
-          sessions: mergeSessions(cappedSessions, scopeSessions),
-          issues: issues.map((issue) => ({ executionHostId, ...issue })),
-          scannedAt: new Date().toISOString()
-        }
-      })
+      )
     )
   )
 }
 
-// In-scope sessions are guaranteed regardless of the recency cap, so the global
-// (already capped) result and the scope result are unioned and de-duplicated by
-// session id, then re-sorted DESC.
+function recordCursorChatMetaRefusals(issues: AiVaultScanIssue[]): void {
+  for (const refusal of cursorChatMetaRefusals()) {
+    // Report each refused chats root once across its Cursor transcripts.
+    recordSessionScanIssue(issues, { agent: 'cursor', path: refusal.chatsRoot, ...refusal.text })
+  }
+}
+
+// Merge scope recovery without applying the global recency cap again.
 function mergeSessions(
   cappedSessions: AiVaultSession[],
   scopeSessions: AiVaultSession[]
@@ -160,165 +314,9 @@ function mergeSessions(
   for (const session of scopeSessions) {
     byId.set(session.id, session)
   }
-  return [...byId.values()].sort((left, right) => sessionSortTime(right) - sessionSortTime(left))
+  return sortSessionsByRecency(dedupeScannedSessions([...byId.values()]))
 }
 
-async function scanInScopeSessions(args: {
-  discoveries: SessionFileDiscovery[]
-  scopePaths: readonly string[]
-  limit: number
-  alreadyParsedFilePaths: ReadonlySet<string>
-  platform: NodeJS.Platform
-  executionHostId: ExecutionHostId
-  issues: AiVaultScanIssue[]
-  parseStats: SessionParseStats
-  signal?: AbortSignal
-}): Promise<AiVaultSession[]> {
-  if (args.scopePaths.length === 0) {
-    return []
-  }
-  const claudeRootDirs = args.discoveries
-    .filter((discovery) => discovery.agent === 'claude')
-    .map((discovery) => discovery.rootDir)
-  const files = await discoverInScopeClaudeFiles({
-    rootDirs: claudeRootDirs,
-    scopePaths: args.scopePaths,
-    limit: args.limit,
-    excludedFilePaths: args.alreadyParsedFilePaths,
-    issues: args.issues
-  })
-  const candidates = files.map((file): SessionFileCandidate => ({
-    agent: 'claude',
-    file,
-    codexHome: null
-  }))
-  if (candidates.length === 0) {
-    return []
-  }
-  // Parse every in-scope candidate (limit === candidate count never early-stops).
-  return parseSessionCandidates({
-    candidates,
-    limit: candidates.length,
-    platform: args.platform,
-    executionHostId: args.executionHostId,
-    issues: args.issues,
-    parseStats: args.parseStats,
-    signal: args.signal
-  })
-}
-
-async function parseSessionCandidates(args: {
-  candidates: SessionFileCandidate[]
-  limit: number
-  platform: NodeJS.Platform
-  executionHostId: ExecutionHostId
-  issues: AiVaultScanIssue[]
-  parseStats: SessionParseStats
-  signal?: AbortSignal
-  antigravityWorkspaceResolver?: AntigravityWorkspaceResolver
-}): Promise<AiVaultSession[]> {
-  const sessions = new ScannedSessionCollection()
-  let index = 0
-
-  while (index < args.candidates.length) {
-    throwIfAiVaultScanCancelled(args.signal)
-    if (canStopParsingSessions(sessions, args.limit, args.candidates[index]?.file.mtimeMs)) {
-      break
-    }
-
-    const remaining = args.candidates.length - index
-    const needed = Math.max(args.limit - sessions.size, 1)
-    const batchSize = Math.min(SESSION_PARSE_CONCURRENCY, needed, remaining)
-    const batch = args.candidates.slice(index, index + batchSize)
-    const results = await Promise.all(
-      batch.map((candidate) =>
-        parseSessionCandidate(
-          candidate,
-          args.platform,
-          args.executionHostId,
-          args.parseStats,
-          args.antigravityWorkspaceResolver
-        )
-      )
-    )
-
-    for (const result of results) {
-      if (result.issue) {
-        recordSessionScanIssue(args.issues, result.issue)
-      }
-      if (result.session) {
-        sessions.add(result.session)
-      }
-    }
-
-    index += batchSize
-  }
-
-  // An abort can land while the final batch settles; observe it here so a
-  // partial parse is never cached or returned as a complete scan.
-  throwIfAiVaultScanCancelled(args.signal)
-  return [...sessions.values()]
-}
-
-async function parseSessionCandidate(
-  candidate: SessionFileCandidate,
-  platform: NodeJS.Platform,
-  executionHostId: ExecutionHostId,
-  parseStats: SessionParseStats,
-  antigravityWorkspaceResolver?: AntigravityWorkspaceResolver
-): Promise<SessionParseResult> {
-  try {
-    let session = await parseAgentSessionFileCached(candidate, platform, parseStats)
-    if (session && candidate.antigravityHistoryPath && antigravityWorkspaceResolver) {
-      session = await antigravityWorkspaceResolver.enrich(session, candidate.antigravityHistoryPath)
-    }
-    return {
-      session: session ? withSessionExecutionHost(session, executionHostId) : null,
-      issue: skippedRecordIssue(candidate, executionHostId)
-    }
-  } catch (err) {
-    return {
-      session: null,
-      issue: {
-        executionHostId,
-        agent: candidate.agent,
-        path: candidate.file.path,
-        message: errorMessage(err)
-      }
-    }
-  }
-}
-
-// The session still listed, but part of it did not: report the loss as a notice
-// so the panel does not count it as a skipped transcript file.
-function skippedRecordIssue(
-  candidate: SessionFileCandidate,
-  executionHostId: ExecutionHostId
-): AiVaultScanIssue | null {
-  const skipped = getSessionParseCacheEntry(candidate.file.path)?.resume?.skippedRecords
-  const message = skipped ? describeSkippedTranscriptRecords(skipped) : null
-  if (message === null) {
-    return null
-  }
-  return {
-    executionHostId,
-    agent: candidate.agent,
-    kind: 'notice',
-    path: candidate.file.path,
-    message
-  }
-}
-
-function withSessionExecutionHost(
-  session: AiVaultSession,
-  executionHostId: ExecutionHostId
-): AiVaultSession {
-  if (session.executionHostId === executionHostId) {
-    return session
-  }
-  return {
-    ...session,
-    executionHostId,
-    id: `${executionHostId}:${session.agent}:${session.sessionId}:${session.filePath}`
-  }
+function clampPositiveInteger(value: number | undefined, fallback: number): number {
+  return typeof value === 'number' && Number.isInteger(value) && value > 0 ? value : fallback
 }

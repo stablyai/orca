@@ -1,408 +1,472 @@
 [
   {
-    "filePath": "src/renderer/src/components/automations/automations-page-fixtures.ts",
-    "kind": "object-property:title",
-    "text": "Nightly #1",
-    "dynamic": false,
-    "count": 1
-  },
-  {
-    "filePath": "src/renderer/src/components/automations/automations-page-fixtures.ts",
-    "kind": "object-property:label",
-    "text": "Hermes",
-    "dynamic": false,
-    "count": 1
-  },
-  {
-    "filePath": "src/renderer/src/components/sidebar/worktree-card-meta-row.tsx",
-    "kind": "jsx-attribute:label",
-    "text": "sidebar",
-    "dynamic": false,
-    "count": 1
-  },
-  {
-    "filePath": "src/renderer/src/components/settings/appearance-search.ts",
-    "kind": "object-property:keywords",
-    "text": "语言",
-    "dynamic": false,
-    "count": 1
-  },
-  {
-    "filePath": "src/renderer/src/components/settings/appearance-search.ts",
-    "kind": "object-property:keywords",
-    "text": "語言",
-    "dynamic": false,
-    "count": 1
-  },
-  {
-    "filePath": "src/renderer/src/components/settings/appearance-search.ts",
-    "kind": "object-property:keywords",
-    "text": "언어",
-    "dynamic": false,
-    "count": 1
-  },
-  {
-    "filePath": "src/renderer/src/components/settings/appearance-search.ts",
-    "kind": "object-property:keywords",
-    "text": "言語",
-    "dynamic": false,
-    "count": 1
-  },
-  {
-    "filePath": "src/renderer/src/components/settings/appearance-search.ts",
+    "filePath": "src/renderer/src/components/settings/appearance/appearance-search.ts",
     "kind": "object-property:keywords",
     "text": "Idioma",
     "dynamic": false,
     "count": 1
   },
   {
-    "filePath": "src/renderer/src/components/settings/appearance-search.ts",
+    "filePath": "src/renderer/src/components/settings/appearance/appearance-search.ts",
     "kind": "object-property:keywords",
     "text": "Langue",
     "dynamic": false,
     "count": 1
   },
   {
-    "filePath": "src/renderer/src/components/settings/terminal-advanced-platform-search.ts",
+    "filePath": "src/renderer/src/components/settings/appearance/appearance-search.ts",
     "kind": "object-property:keywords",
-    "text": "Ghostty",
+    "text": "Dil",
     "dynamic": false,
-    "count": 2
+    "count": 1
   },
   {
-    "filePath": "src/renderer/src/components/settings/terminal-advanced-platform-search.ts",
+    "filePath": "src/renderer/src/components/settings/appearance/appearance-search.ts",
+    "kind": "object-property:keywords",
+    "text": "Sprache",
+    "dynamic": false,
+    "count": 1
+  },
+  {
+    "filePath": "src/renderer/src/components/settings/appearance/appearance-search.ts",
+    "kind": "object-property:keywords",
+    "text": "언어",
+    "dynamic": false,
+    "count": 1
+  },
+  {
+    "filePath": "src/renderer/src/components/settings/appearance/appearance-search.ts",
+    "kind": "object-property:keywords",
+    "text": "言語",
+    "dynamic": false,
+    "count": 1
+  },
+  {
+    "filePath": "src/renderer/src/components/settings/appearance/appearance-search.ts",
+    "kind": "object-property:keywords",
+    "text": "語言",
+    "dynamic": false,
+    "count": 1
+  },
+  {
+    "filePath": "src/renderer/src/components/settings/appearance/appearance-search.ts",
+    "kind": "object-property:keywords",
+    "text": "语言",
+    "dynamic": false,
+    "count": 1
+  },
+  {
+    "filePath": "src/renderer/src/components/settings/terminal/platform/terminal-advanced-platform-search.ts",
     "kind": "object-property:keywords",
     "text": "ghostty",
     "dynamic": false,
-    "count": 2
-  },
-  {
-    "filePath": "src/renderer/src/components/settings/terminal-pane-appearance-search.ts",
-    "kind": "object-property:keywords",
-    "text": "Ghostty",
-    "dynamic": false,
     "count": 1
   },
   {
-    "filePath": "src/renderer/src/components/settings/terminal-pane-appearance-search.ts",
+    "filePath": "src/renderer/src/components/settings/terminal/configuration/terminal-config-import-search.ts",
     "kind": "object-property:keywords",
     "text": "ghostty",
     "dynamic": false,
     "count": 1
   },
   {
-    "filePath": "src/renderer/src/components/settings/TerminalPane.tsx",
-    "kind": "object-property:title",
-    "text": "Default shell",
-    "dynamic": false,
-    "count": 1
-  },
-  {
-    "filePath": "src/renderer/src/components/settings/TerminalPane.tsx",
-    "kind": "object-property:description",
-    "text": "Shell used for new terminal panes",
-    "dynamic": false,
-    "count": 1
-  },
-  {
-    "filePath": "src/renderer/src/components/settings/TerminalPane.tsx",
+    "filePath": "src/renderer/src/components/settings/terminal/platform/terminal-advanced-platform-search.ts",
     "kind": "object-property:keywords",
-    "text": "shell",
+    "text": "Ghostty",
     "dynamic": false,
     "count": 1
   },
   {
-    "filePath": "src/renderer/src/components/settings/TerminalPane.tsx",
+    "filePath": "src/renderer/src/components/settings/terminal/configuration/terminal-config-import-search.ts",
     "kind": "object-property:keywords",
-    "text": "terminal",
+    "text": "Ghostty",
     "dynamic": false,
     "count": 1
   },
   {
-    "filePath": "src/renderer/src/components/settings/TerminalPane.tsx",
+    "filePath": "src/renderer/src/components/settings/terminal/configuration/terminal-config-import-search.ts",
     "kind": "object-property:keywords",
-    "text": "fish",
+    "text": "Kitty",
     "dynamic": false,
     "count": 1
   },
   {
-    "filePath": "src/renderer/src/components/settings/TerminalPane.tsx",
+    "filePath": "src/renderer/src/components/settings/terminal/configuration/terminal-config-import-search.ts",
     "kind": "object-property:keywords",
-    "text": "zsh",
+    "text": "kitty",
     "dynamic": false,
     "count": 1
   },
   {
-    "filePath": "src/renderer/src/components/settings/TerminalPane.tsx",
+    "filePath": "src/renderer/src/components/settings/terminal/configuration/terminal-config-import-search.ts",
     "kind": "object-property:keywords",
-    "text": "bash",
+    "text": "kitty.conf",
     "dynamic": false,
     "count": 1
   },
   {
-    "filePath": "src/renderer/src/components/settings/TerminalPane.tsx",
+    "filePath": "src/renderer/src/components/settings/terminal/appearance/terminal-pane-appearance-search.ts",
     "kind": "object-property:keywords",
-    "text": "nushell",
+    "text": "ghostty",
     "dynamic": false,
     "count": 1
   },
   {
-    "filePath": "src/renderer/src/components/settings/TerminalPane.tsx",
+    "filePath": "src/renderer/src/components/settings/terminal/appearance/terminal-pane-appearance-search.ts",
     "kind": "object-property:keywords",
-    "text": "default",
+    "text": "Ghostty",
     "dynamic": false,
     "count": 1
   },
   {
-    "filePath": "src/renderer/src/components/settings/TerminalPane.tsx",
-    "kind": "jsx-attribute:title",
-    "text": "Terminal shell",
+    "filePath": "src/renderer/src/components/onboarding/OnboardingLanguageSwitcher.tsx",
+    "kind": "jsx-text",
+    "text": "Language",
     "dynamic": false,
     "count": 1
   },
   {
-    "filePath": "src/renderer/src/components/settings/TerminalPane.tsx",
-    "kind": "jsx-attribute:description",
-    "text": "Choose what Orca opens for new local terminal panes.",
+    "filePath": "src/renderer/src/component-fixtures/component-fixture-explorer.tsx",
+    "kind": "jsx-text",
+    "text": "Component fixtures",
     "dynamic": false,
     "count": 1
   },
   {
-    "filePath": "src/renderer/src/components/settings/TerminalPane.tsx",
-    "kind": "jsx-attribute:ariaLabel",
-    "text": "Terminal shell",
+    "filePath": "src/renderer/src/component-fixtures/component-fixture-explorer.tsx",
+    "kind": "jsx-text",
+    "text": "fixtures · files named *.fixture.tsx under src/renderer/src",
     "dynamic": false,
     "count": 1
   },
   {
-    "filePath": "src/renderer/src/components/settings/TerminalPane.tsx",
+    "filePath": "src/renderer/src/component-fixtures/fixture-bot-picture.tsx",
+    "kind": "object-property:error",
+    "text": "unavailable",
+    "dynamic": false,
+    "count": 1
+  },
+  {
+    "filePath": "src/renderer/src/component-fixtures/fixture-bot-picture.tsx",
+    "kind": "object-property:error",
+    "text": "usage-limit",
+    "dynamic": false,
+    "count": 1
+  },
+  {
+    "filePath": "src/renderer/src/component-fixtures/fixture-bot-picture.tsx",
+    "kind": "object-property:error",
+    "text": "timed-out",
+    "dynamic": false,
+    "count": 1
+  },
+  {
+    "filePath": "src/renderer/src/components/settings/appearance/chat/ChatFontFamilySetting.tsx",
+    "kind": "jsx-text",
+    "text": "fontFamily",
+    "dynamic": false,
+    "count": 1
+  },
+  {
+    "filePath": "src/renderer/src/components/bots/bot-connectors.ts",
     "kind": "object-property:label",
-    "text": "System shell (",
+    "text": "Slack",
+    "dynamic": false,
+    "count": 1
+  },
+  {
+    "filePath": "src/renderer/src/components/bots/bot-connectors.ts",
+    "kind": "object-property:label",
+    "text": "Discord",
+    "dynamic": false,
+    "count": 1
+  },
+  {
+    "filePath": "src/renderer/src/components/bots/bot-connectors.ts",
+    "kind": "object-property:label",
+    "text": "Google",
+    "dynamic": false,
+    "count": 1
+  },
+  {
+    "filePath": "src/renderer/src/components/bots/bot-connectors.ts",
+    "kind": "object-property:label",
+    "text": "Linear",
+    "dynamic": false,
+    "count": 1
+  },
+  {
+    "filePath": "src/renderer/src/components/bots/bot-connectors.ts",
+    "kind": "object-property:label",
+    "text": "GitHub",
+    "dynamic": false,
+    "count": 1
+  },
+  {
+    "filePath": "src/renderer/src/components/settings/bots/BotMemoryList.tsx",
+    "kind": "jsx-text",
+    "text": "MEMORY.md",
+    "dynamic": false,
+    "count": 1
+  },
+  {
+    "filePath": "src/renderer/src/components/agent/launch-settings/AgentDefaultSurfacePreviews.tsx",
+    "kind": "jsx-attribute:title",
+    "text": "Claude",
+    "dynamic": false,
+    "count": 1,
+    "reason": "Canonical agent brand in the approved Claude CLI still; preserve the exact brand."
+  },
+  {
+    "filePath": "src/renderer/src/components/agent/launch-settings/AgentDefaultSurfacePreviews.tsx",
+    "kind": "jsx-text",
+    "text": "Claude Code",
+    "dynamic": false,
+    "count": 1,
+    "reason": "Canonical CLI product name in the approved terminal still; preserve the exact brand."
+  },
+  {
+    "filePath": "src/renderer/src/components/agent/launch-settings/AgentDefaultSurfacePreviews.tsx",
+    "kind": "jsx-text",
+    "text": "· ~/projects/acme-web",
+    "dynamic": false,
+    "count": 1,
+    "reason": "Literal sample workspace path and CLI separator in the terminal still; paths are not translated."
+  },
+  {
+    "filePath": "src/renderer/src/components/agent/launch-settings/AgentDefaultSurfacePreviews.tsx",
+    "kind": "jsx-text",
+    "text": "&gt;",
+    "dynamic": false,
+    "count": 1,
+    "reason": "Literal Claude CLI prompt marker in the terminal still; preserve command-line syntax."
+  },
+  {
+    "filePath": "src/renderer/src/components/agent/launch-settings/AgentDefaultSurfacePreviews.tsx",
+    "kind": "jsx-text",
+    "text": "Read",
+    "dynamic": false,
+    "count": 1,
+    "reason": "Actual Claude CLI tool label in the terminal still; preserve the external interface text."
+  },
+  {
+    "filePath": "src/renderer/src/components/agent/launch-settings/AgentDefaultSurfacePreviews.tsx",
+    "kind": "jsx-text",
+    "text": "(src/",
+    "dynamic": false,
+    "count": 1,
+    "reason": "Literal tool-argument path prefix in the terminal still; preserve path and CLI syntax."
+  },
+  {
+    "filePath": "src/renderer/src/components/agent/launch-settings/AgentDefaultSurfacePreviews.tsx",
+    "kind": "jsx-text",
+    "text": "⎿ Read 84 lines",
+    "dynamic": false,
+    "count": 1,
+    "reason": "Actual Claude CLI tool-result line in the terminal still; preserve the illustrative output and line count."
+  },
+  {
+    "filePath": "src/renderer/src/components/emulator-pane/streaming/use-emulator-video-stream.ts",
+    "kind": "object-property:error",
+    "text": "This build does not support WebCodecs H.264 decoding.",
+    "dynamic": false,
+    "count": 1
+  },
+  {
+    "filePath": "src/renderer/src/components/sidebar/workspace-card/identity/worktree-card-header-items.tsx",
+    "kind": "jsx-attribute:label",
+    "text": "sidebar",
+    "dynamic": false,
+    "count": 1
+  },
+  {
+    "filePath": "src/renderer/src/components/sidebar/workspace-card/template/card-primitives.tsx",
+    "kind": "object-property:title",
+    "text": "text-[13px] leading-5",
+    "dynamic": false,
+    "count": 1
+  },
+  {
+    "filePath": "src/renderer/src/components/languages/LanguagePickerView.tsx",
+    "kind": "jsx-text",
+    "text": "Switch back to",
+    "dynamic": false,
+    "count": 1
+  },
+  {
+    "filePath": "src/renderer/src/components/languages/LanguagePackDiscoverySummary.tsx",
+    "kind": "jsx-expression",
+    "text": "Community translation by",
     "dynamic": true,
     "count": 1
   },
   {
-    "filePath": "src/renderer/src/components/settings/TerminalPane.tsx",
-    "kind": "object-property:label",
-    "text": "Custom shell",
-    "dynamic": false,
-    "count": 1
-  },
-  {
-    "filePath": "src/renderer/src/components/settings/TerminalPane.tsx",
-    "kind": "jsx-attribute:placeholder",
-    "text": "fish, nu, or /bin/zsh",
-    "dynamic": false,
-    "count": 1
-  },
-  {
-    "filePath": "src/renderer/src/components/settings/TerminalPane.tsx",
-    "kind": "jsx-attribute:aria-label",
-    "text": "Custom shell executable",
-    "dynamic": false,
-    "count": 1
-  },
-  {
-    "filePath": "src/renderer/src/components/settings/TerminalPane.tsx",
-    "kind": "jsx-text",
-    "text": "Enter a shell name on PATH or an executable path. Orca starts it as a login shell.",
-    "dynamic": false,
-    "count": 1
-  },
-  {
-    "filePath": "src/renderer/src/components/settings/TerminalPane.tsx",
-    "kind": "jsx-text",
-    "text": ". Switch to System shell or choose an executable on this host.",
-    "dynamic": false,
-    "count": 1
-  },
-  {
-    "filePath": "src/renderer/src/components/settings/TerminalPane.tsx",
-    "kind": "object-property:keywords",
-    "text": "arguments",
-    "dynamic": false,
-    "count": 1
-  },
-  {
-    "filePath": "src/renderer/src/components/settings/TerminalPane.tsx",
-    "kind": "object-property:keywords",
-    "text": "args",
-    "dynamic": false,
-    "count": 1
-  },
-  {
-    "filePath": "src/renderer/src/components/settings/TerminalPane.tsx",
-    "kind": "object-property:keywords",
-    "text": "login",
-    "dynamic": false,
-    "count": 1
-  },
-  {
-    "filePath": "src/renderer/src/components/settings/TerminalPane.tsx",
-    "kind": "object-property:keywords",
-    "text": "wrapper",
-    "dynamic": false,
-    "count": 1
-  },
-  {
-    "filePath": "src/renderer/src/components/settings/TerminalPane.tsx",
-    "kind": "object-property:keywords",
-    "text": "rcfile",
-    "dynamic": false,
-    "count": 1
-  },
-  {
-    "filePath": "src/renderer/src/components/settings/TerminalPane.tsx",
-    "kind": "jsx-text",
-    "text": "Advanced",
-    "dynamic": false,
-    "count": 1
-  },
-  {
-    "filePath": "src/renderer/src/components/settings/TerminalPane.tsx",
-    "kind": "jsx-text",
-    "text": "Shell arguments",
-    "dynamic": false,
-    "count": 1
-  },
-  {
-    "filePath": "src/renderer/src/components/settings/TerminalPane.tsx",
+    "filePath": "src/renderer/src/components/languages/LanguagePackDiscoverySummary.tsx",
     "kind": "jsx-expression",
-    "text": "Starts the shell as a login shell with -l.",
+    "text": "Community translation.",
     "dynamic": false,
     "count": 1
   },
   {
-    "filePath": "src/renderer/src/components/settings/TerminalPane.tsx",
-    "kind": "jsx-expression",
-    "text": "Enter one argument per line. Leave it empty to pass no arguments.",
+    "filePath": "src/renderer/src/components/languages/LanguagePackDiscoverySummary.tsx",
+    "kind": "jsx-text",
+    "text": "Switch back to",
     "dynamic": false,
     "count": 1
   },
   {
-    "filePath": "src/renderer/src/components/settings/TerminalPane.tsx",
-    "kind": "jsx-attribute:ariaLabel",
-    "text": "Shell argument mode",
-    "dynamic": false,
-    "count": 1
-  },
-  {
-    "filePath": "src/renderer/src/components/settings/TerminalPane.tsx",
+    "filePath": "src/shared/bots/bot-create-offer-view.ts",
     "kind": "object-property:label",
-    "text": "-l (default)",
+    "text": "watches",
     "dynamic": false,
     "count": 1
   },
   {
-    "filePath": "src/renderer/src/components/settings/TerminalPane.tsx",
+    "filePath": "src/shared/bots/bot-create-offer-view.ts",
     "kind": "object-property:label",
-    "text": "Custom args",
+    "text": "does",
     "dynamic": false,
     "count": 1
   },
   {
-    "filePath": "src/renderer/src/components/settings/TerminalPane.tsx",
-    "kind": "jsx-attribute:placeholder",
-    "text": "--rcfile /path/to/rcfile",
+    "filePath": "src/shared/bots/bot-create-offer-view.ts",
+    "kind": "object-property:label",
+    "text": "reports",
     "dynamic": false,
     "count": 1
   },
   {
-    "filePath": "src/renderer/src/components/settings/TerminalPane.tsx",
-    "kind": "jsx-attribute:aria-label",
-    "text": "Shell arguments, one per line",
+    "filePath": "src/shared/bots/bot-create-offer-view.ts",
+    "kind": "object-property:label",
+    "text": "willPropose",
     "dynamic": false,
     "count": 1
   },
   {
-    "filePath": "src/renderer/src/components/settings/terminal-search.ts",
-    "kind": "object-property:title",
-    "text": "Terminal shell",
+    "filePath": "src/shared/bots/bot-create-offer-view.ts",
+    "kind": "object-property:label",
+    "text": "takesOver",
     "dynamic": false,
     "count": 1
   },
   {
-    "filePath": "src/renderer/src/components/settings/terminal-search.ts",
+    "filePath": "src/shared/bots/bot-create-offer-view.ts",
+    "kind": "object-property:label",
+    "text": "template",
+    "dynamic": false,
+    "count": 1
+  },
+  {
+    "filePath": "src/shared/bots/bot-mcp-apps.ts",
+    "kind": "object-property:label",
+    "text": "Datadog site",
+    "dynamic": false,
+    "count": 1
+  },
+  {
+    "filePath": "src/shared/bots/bot-mcp-apps.ts",
+    "kind": "object-property:label",
+    "text": "GitLab address (optional)",
+    "dynamic": false,
+    "count": 1
+  },
+  {
+    "filePath": "src/shared/bots/bot-mcp-apps.ts",
+    "kind": "object-property:label",
+    "text": "Intercom region",
+    "dynamic": false,
+    "count": 1
+  },
+  {
+    "filePath": "src/shared/bots/bot-mcp-apps.ts",
+    "kind": "object-property:placeholder",
+    "text": "gitlab.example.com",
+    "dynamic": false,
+    "count": 1
+  },
+  {
+    "filePath": "src/shared/bots/bot-sidebar-view.ts",
+    "kind": "object-property:label",
+    "text": "Manual",
+    "dynamic": false,
+    "count": 1
+  },
+  {
+    "filePath": "src/shared/bots/bot-sidebar-view.ts",
     "kind": "object-property:description",
-    "text": "Shell and arguments used for new local interactive terminal panes",
+    "text": "Drag bots to arrange them. New bots go on top.",
     "dynamic": false,
     "count": 1
   },
   {
-    "filePath": "src/renderer/src/components/settings/terminal-search.ts",
-    "kind": "object-property:keywords",
-    "text": "shell",
+    "filePath": "src/shared/bots/bot-sidebar-view.ts",
+    "kind": "object-property:label",
+    "text": "Agent Activity",
     "dynamic": false,
     "count": 1
   },
   {
-    "filePath": "src/renderer/src/components/settings/terminal-search.ts",
-    "kind": "object-property:keywords",
-    "text": "terminal",
+    "filePath": "src/shared/bots/bot-sidebar-view.ts",
+    "kind": "object-property:description",
+    "text": "Bots that need you, then most recent activity.",
     "dynamic": false,
     "count": 1
   },
   {
-    "filePath": "src/renderer/src/components/settings/terminal-search.ts",
-    "kind": "object-property:keywords",
-    "text": "fish",
+    "filePath": "src/shared/bots/bot-sidebar-view.ts",
+    "kind": "object-property:label",
+    "text": "Recent",
     "dynamic": false,
     "count": 1
   },
   {
-    "filePath": "src/renderer/src/components/settings/terminal-search.ts",
-    "kind": "object-property:keywords",
-    "text": "zsh",
+    "filePath": "src/shared/bots/bot-sidebar-view.ts",
+    "kind": "object-property:label",
+    "text": "Name",
     "dynamic": false,
     "count": 1
   },
   {
-    "filePath": "src/renderer/src/components/settings/terminal-search.ts",
-    "kind": "object-property:keywords",
-    "text": "bash",
+    "filePath": "src/shared/bots/webhook-card-view.ts",
+    "kind": "object-property:title",
+    "text": "Webhook",
     "dynamic": false,
     "count": 1
   },
   {
-    "filePath": "src/renderer/src/components/settings/terminal-search.ts",
-    "kind": "object-property:keywords",
-    "text": "nushell",
-    "dynamic": false,
-    "count": 1
+    "filePath": "src/shared/bots/bot-connector-offer.ts",
+    "reason": "Agent-facing: the RPC result the bot reads after offering a card."
   },
   {
-    "filePath": "src/renderer/src/components/settings/terminal-search.ts",
-    "kind": "object-property:keywords",
-    "text": "arguments",
-    "dynamic": false,
-    "count": 1
+    "filePath": "src/shared/bots/bot-connectors-view.ts",
+    "reason": "CLI and agent text for orca bot connectors."
   },
   {
-    "filePath": "src/renderer/src/components/settings/terminal-search.ts",
-    "kind": "object-property:keywords",
-    "text": "args",
-    "dynamic": false,
-    "count": 1
+    "filePath": "src/shared/bots/bot-work-list.ts",
+    "reason": "CLI and agent text."
   },
   {
-    "filePath": "src/renderer/src/components/settings/terminal-search.ts",
-    "kind": "object-property:keywords",
-    "text": "login",
-    "dynamic": false,
-    "count": 1
+    "filePath": "src/shared/bots/bot-item-ask.ts",
+    "reason": "Agent mail for item asks."
   },
   {
-    "filePath": "src/renderer/src/components/settings/terminal-search.ts",
-    "kind": "object-property:keywords",
-    "text": "wrapper",
-    "dynamic": false,
-    "count": 1
+    "filePath": "src/shared/bots/bot-item-ask-advice.ts",
+    "reason": "Agent mail for item asks."
   },
   {
-    "filePath": "src/renderer/src/components/settings/terminal-search.ts",
-    "kind": "object-property:keywords",
-    "text": "rcfile",
+    "filePath": "src/renderer/src/components/bots/telegram/BotTelegramSetupSteps.tsx",
+    "kind": "jsx-text",
+    "text": "@BotFather",
     "dynamic": false,
-    "count": 1
+    "count": 1,
+    "reason": "Telegram account handle; the link must read exactly as it does in Telegram."
+  },
+  {
+    "filePath": "src/renderer/src/components/bots/telegram/BotTelegramSetupSteps.tsx",
+    "kind": "jsx-attribute:placeholder",
+    "text": "123456789:ABC…",
+    "dynamic": false,
+    "count": 1,
+    "reason": "Shape of a Telegram bot token, not prose."
   }
 ]

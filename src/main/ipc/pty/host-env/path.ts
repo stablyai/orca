@@ -1,13 +1,15 @@
 import { delimiter } from 'node:path'
-import { isLegacyTerminalShimPathEntry } from '../../../pty/legacy-terminal-shim-dir'
-import { resolvePathEnvKey } from '../../../pty/windows-environment-path'
+import { isLegacyTerminalShimPathEntry } from '../../../pty/shell-startup/legacy-terminal-shim-dir'
+import { resolvePathEnvKey } from '../../../pty/environment/windows-path-segment-merge'
+import { removeOwnAppImageMountFromPath } from '../../../pty/shell-startup/appimage-terminal-env'
 
 export function readInheritedPath(
   baseEnv: Record<string, string>,
   platform: NodeJS.Platform = process.platform
 ): string {
   const pathKey = resolvePathEnvKey(baseEnv, platform)
-  return baseEnv[pathKey] ?? process.env[pathKey] ?? ''
+  // Daemon PTYs only strip the daemon's own mount, so main's must go before PATH is sent.
+  return baseEnv[pathKey] ?? removeOwnAppImageMountFromPath(process.env[pathKey] ?? '')
 }
 
 export function firstPathEntry(pathValue: string | undefined): string | null {
@@ -23,8 +25,7 @@ export function promoteAgentTeamsShimPath(
     return
   }
   const shimPath = firstPathEntry(requestedPath)
-  // Why: requestedPath is captured before buildPtyHostEnv scrubs, so a legacy entry that
-  // reached the front would be re-prepended here and outlive the scrub.
+  // requestedPath predates cleanup; re-prepending a legacy entry would undo the scrub.
   if (!shimPath || isLegacyTerminalShimPathEntry(shimPath)) {
     return
   }
@@ -33,7 +34,7 @@ export function promoteAgentTeamsShimPath(
   const remaining = currentPath
     .split(delimiter)
     .filter((entry) => entry.length > 0 && entry !== shimPath)
-  // Why: host env injection prepends Orca's shims; Claude Agent Teams must still resolve our fake tmux before any real tmux.
+  // Agent Teams must resolve Orca's tmux shim before any real tmux, including after host prepends.
   env[currentPathKey] = [shimPath, ...remaining].join(delimiter)
 }
 

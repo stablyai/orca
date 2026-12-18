@@ -1,0 +1,232 @@
+import { isFloatingWorkspaceWorktreeId } from '../../session/floating-workspace'
+import { mobileTaskFilePath } from './mobile-task-file-path'
+import { useOptionalRouteCapability } from '../../worktree/execution-hosts/use-route-capability'
+import { useCallback, useEffect, useRef } from 'react'
+import type { RpcFailure } from '../../transport/rpc/rpc-wire-types'
+import { translate } from '../../i18n/mobile-i18n'
+import { resolveMobileFileTabDoc } from './mobile-file-tab-doc'
+import { shouldIgnoreTrimWhitespace } from '../../../../src/shared/source-control/diff/diff-whitespace'
+import { useMobileSourceControlSettings } from '../../source-control/settings/mobile-source-control-settings'
+import { filePreviewTextRead } from '../preview/mobile-file-preview-operations'
+import { markdownTabRead } from './mobile-markdown-tab-operations'
+import {
+  buildMarkdownDiskFallbackDoc,
+  shouldReadMarkdownFromDiskAfterReadTabFailure
+} from './mobile-markdown-disk-fallback'
+import {
+  claimDocumentRead,
+  commitDocumentRead,
+  documentReadIsCurrent,
+  installDocumentReadPlaceholder,
+  keepFileVisibleDuringRead,
+  keepMarkdownVisibleDuringRead,
+  settleFileRead,
+  settleMarkdownRead
+} from './mobile-session-document-read-settlement'
+import type { FileDocState, MarkdownDocState } from './session-document-state'
+import type { MobileSessionTab } from '../../session/tabs/mobile-session-tabs'
+import type { MobileSessionTabApplicationModel } from '../../session/tabs/use-mobile-session-tab-application'
+
+export function useMobileSessionDocumentReaders(scope: MobileSessionTabApplicationModel) {
+  const {
+    hostId,
+    worktreeId,
+    client,
+    connState,
+    markdownDocsRef,
+    setMarkdownDocs,
+    setFileDocs,
+    sessionTabsRef
+  } = scope
+  const { diffShowWhitespace } = useMobileSourceControlSettings(hostId, client, connState).settings
+  const taskFolders = useOptionalRouteCapability('mobile.task-folders.v1')
+  // Restored desktop tabs may still carry checkout-relative names. Git diffs keep that spelling.
+  const tabPath = useCallback(
+    async (tab: Extract<MobileSessionTab, { type: 'file' | 'markdown' }>) => {
+      if (
+        !client ||
+        !taskFolders ||
+        isFloatingWorkspaceWorktreeId(worktreeId) ||
+        (tab.type === 'file' && tab.diffSource)
+      ) {
+        return tab.relativePath
+      }
+      return mobileTaskFilePath(client, worktreeId, tab.relativePath, tab.filePath)
+    },
+    [client, taskFolders, worktreeId]
+  )
+  const markdownReadSeqRef = useRef(new Map<string, number>())
+  // Diffs built or loading under the old whitespace choice are dropped so the open tab reads them again.
+  const builtWhitespaceRef = useRef(diffShowWhitespace)
+  useEffect(() => {
+    if (builtWhitespaceRef.current === diffShowWhitespace) {
+      return
+    }
+    builtWhitespaceRef.current = diffShowWhitespace
+    setFileDocs((prev) => {
+      const next = new Map(prev)
+      for (const [tabId, doc] of prev) {
+        if (doc.status === 'loading' || (doc.status === 'ready' && doc.kind === 'diff')) {
+          next.delete(tabId)
+        }
+      }
+      return next
+    })
+  }, [diffShowWhitespace, setFileDocs])
+  const fileReadSeqRef = useRef(new Map<string, number>())
+  useEffect(() => {
+    const fileReadSeqs = fileReadSeqRef.current
+    // Unmounting retires every read still in flight.
+    return () => fileReadSeqs.clear()
+  }, [])
+  const readMarkdownTab = useCallback(
+    async (tab: Extract<MobileSessionTab, { type: 'markdown' }>) => {
+      if (!client) {
+        return
+      }
+      const seq = claimDocumentRead(markdownReadSeqRef.current, tab.id)
+      const visibleAtStart = markdownDocsRef.current.get(tab.id)
+      // Retain visible documents during refresh so WebView unmount cannot drop the caret.
+      const loading: MarkdownDocState = { status: 'loading' }
+      setMarkdownDocs((prev) =>
+        installDocumentReadPlaceholder(prev, tab.id, loading, keepMarkdownVisibleDuringRead)
+      )
+      const publish = (nextDoc: MarkdownDocState) => {
+        setMarkdownDocs((prev) => {
+          if (!documentReadIsCurrent(markdownReadSeqRef.current, tab.id, seq)) {
+            return prev
+          }
+          return commitDocumentRead(
+            prev,
+            tab.id,
+            loading,
+            nextDoc,
+            (current, placeholder, result) =>
+              settleMarkdownRead(current, placeholder, result, visibleAtStart)
+          )
+        })
+      }
+      try {
+        const response = await markdownTabRead.request(client, {
+          worktree: `id:${worktreeId}`,
+          tabId: tab.id
+        })
+        if (response.ok) {
+          const result = markdownTabRead.interpret(response)
+          publish({
+            status: 'ready',
+            content: result.content,
+            localContent: result.content,
+            baseVersion: result.version,
+            isDirty: false,
+            editable: result.editable === true,
+            stale: result.isDirty,
+            readOnlyReason: result.readOnlyReason,
+            ...(result.truncated === true ? { truncated: true, byteLength: result.byteLength } : {})
+          })
+          return
+        }
+        if (!shouldReadMarkdownFromDiskAfterReadTabFailure(response as RpcFailure)) {
+          throw new Error((response as RpcFailure).error.message)
+        }
+        // Why: a headless host fails markdown.readTab (renderer_unavailable); fall back to the on-disk file for read-only render.
+        const fallback = filePreviewTextRead.interpret(
+          await filePreviewTextRead.request(client, {
+            worktree: `id:${worktreeId}`,
+            relativePath: await tabPath(tab)
+          })
+        )
+        if (!fallback.accepted) {
+          throw new Error('Unable to read markdown')
+        }
+        const fileResult = fallback.value
+        publish(
+          buildMarkdownDiskFallbackDoc({
+            content: fileResult.content,
+            truncated: fileResult.truncated,
+            byteLength: fileResult.byteLength,
+            tabIsDirty: tab.isDirty
+          })
+        )
+      } catch (err) {
+        publish({
+          status: 'error',
+          message: documentReadErrorMessage(
+            err,
+            translate('session.documentReaders.markdownFailed', "Couldn't load markdown")
+          )
+        })
+      }
+    },
+    [client, worktreeId, tabPath]
+  )
+
+  const readFileTab = useCallback(
+    async (tab: Extract<MobileSessionTab, { type: 'file' }>) => {
+      if (!client) {
+        return
+      }
+      const seq = claimDocumentRead(fileReadSeqRef.current, tab.id)
+      const loading: FileDocState = { status: 'loading' }
+      setFileDocs((prev) =>
+        installDocumentReadPlaceholder(prev, tab.id, loading, keepFileVisibleDuringRead)
+      )
+      const publish = (nextDoc: FileDocState) => {
+        setFileDocs((prev) => {
+          if (!documentReadIsCurrent(fileReadSeqRef.current, tab.id, seq)) {
+            return prev
+          }
+          return commitDocumentRead(prev, tab.id, loading, nextDoc, settleFileRead)
+        })
+      }
+      try {
+        const doc = await resolveMobileFileTabDoc(client, {
+          worktreeId,
+          relativePath: await tabPath(tab),
+          diffSource: tab.diffSource,
+          ...(tab.oldPath ? { oldPath: tab.oldPath } : {}),
+          ignoreTrimWhitespace: shouldIgnoreTrimWhitespace(diffShowWhitespace),
+          isCurrent: () =>
+            documentReadIsCurrent(fileReadSeqRef.current, tab.id, seq) &&
+            sessionTabsRef.current.some((open) => open.id === tab.id)
+        })
+        publish(doc)
+      } catch (err) {
+        const previewMessage = documentReadErrorMessage(
+          err,
+          tab.diffSource === 'staged' || tab.diffSource === 'unstaged'
+            ? translate('session.documentReaders.diffFailed', "Couldn't load diff preview")
+            : translate('session.documentReaders.fileFailed', "Couldn't load file preview")
+        )
+        publish({ status: 'error', message: previewMessage })
+      }
+    },
+    [client, diffShowWhitespace, sessionTabsRef, worktreeId, tabPath]
+  )
+  return {
+    readMarkdownTab,
+    readFileTab
+  }
+}
+
+// Why: older desktops refuse oversize markdown as a bare runtime_error whose message is the code.
+function documentReadErrorMessage(err: unknown, fallback: string): string {
+  const message = err instanceof Error ? err.message : ''
+  if (message === 'binary_file') {
+    return translate('files.filePreviewResponse.binaryUnavailable', 'Binary preview unavailable')
+  }
+  if (message === 'file_too_large') {
+    return translate('files.filePreviewResponse.fileTooLarge', 'File too large for mobile preview')
+  }
+  // Why: the host only serves workspace-relative paths; a desktop tab of an external file has none.
+  if (message === 'invalid_relative_path') {
+    return translate(
+      'session.documentReaders.outsideWorkspace',
+      'This file is outside the workspace. Open it on desktop to view it.'
+    )
+  }
+  return fallback
+}
+
+export type MobileSessionDocumentReadersModel = MobileSessionTabApplicationModel &
+  ReturnType<typeof useMobileSessionDocumentReaders>
