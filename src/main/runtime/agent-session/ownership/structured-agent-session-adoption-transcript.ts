@@ -1,4 +1,5 @@
 import { stat } from 'node:fs/promises'
+import { resolveCodexAdoptionRollout } from '../../../codex/history/rollouts/codex-adoption-rollout'
 import type { NativeCodexResumePreparation } from '../../../codex/history/resume/codex-ai-vault-session-resume'
 import type { StructuredAgentCliSourceLocator } from '../../../native-chat/conversation-adoption/structured-agent-cli-source'
 import type { AgentSessionAccountHome } from '../../../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
@@ -120,5 +121,16 @@ export async function findStructuredAgentSessionAdoptionTranscript(
     launchEnv: input.launchEnv,
     workspaceCwd: input.workspaceCwd
   })
+  if (input.agent === 'codex') {
+    const store = storeOf(adoption.accountHome)
+    if (store) {
+      adoption.transcriptPath = await resolveCodexAdoptionRollout(
+        store,
+        input.providerSessionId,
+        adoption.transcriptPath,
+        input.launchEnv.CODEX_SQLITE_HOME?.trim() || null
+      )
+    }
+  }
   return { adoption, candidates }
 }
