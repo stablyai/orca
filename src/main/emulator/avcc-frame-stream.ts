@@ -37,7 +37,6 @@ export class AvccFrameStream {
         response.destroy()
         return
       }
-      request.setTimeout(0)
       if (response.statusCode !== 200) {
         response.resume()
         this.fail(
@@ -48,10 +47,11 @@ export class AvccFrameStream {
         return
       }
       const stall = response.headers['x-orca-heartbeat'] === '1' ? 45_000 : this.stallMs
-      if (stall > 0 && url.pathname.endsWith('/stream.scrcpy')) {
-        this.lastDataAt = Date.now()
-        this.watchForStall(response.socket, stall)
-      }
+      // Headers alone do not prove a working tunnel. A sleeping handset sends heartbeat bytes.
+      response.once('data', () => {
+        request.setTimeout(0)
+        request.off('timeout', onConnectTimeout)
+      })
       response.on('data', (chunk: Buffer) => {
         // serve-sim sends nothing until capture starts; the renderer's first-frame timeout covers that wait.
         if (this.lastDataAt === 0 && stall > 0) {
@@ -78,7 +78,6 @@ export class AvccFrameStream {
     const onConnectTimeout = () =>
       this.fail('The device host did not respond. Check its connection and reconnect.')
     request.setTimeout(20_000, onConnectTimeout)
-    request.once('response', () => request.off('timeout', onConnectTimeout))
     request.end()
   }
 

@@ -180,6 +180,25 @@ export async function lock(
     throw createLockError(`Lock file is already being held: ${lockPath}`, 'ELOCKED', filePath)
   }
 
+  return maintainDirectoryLock(lockPath, {
+    filePath,
+    updateMs,
+    onCompromised: options.onCompromised,
+    remove: () => rm(lockPath, { recursive: true, force: true, maxRetries: 3, retryDelay: 25 })
+  })
+}
+
+/** Refresh a directory already acquired by the caller, using its ownership-aware release. */
+export async function maintainDirectoryLock(
+  lockPath: string,
+  options: {
+    filePath: string
+    updateMs: number
+    onCompromised?: (error: Error) => void
+    remove: () => Promise<void>
+  }
+): Promise<FileLockRelease> {
+  const { filePath, updateMs } = options
   let released = false
   let compromised = false
   const initialStat = await stat(lockPath)
@@ -254,6 +273,6 @@ export async function lock(
     if (compromised) {
       return
     }
-    await rm(lockPath, { recursive: true, force: true, maxRetries: 3, retryDelay: 25 })
+    await options.remove()
   }
 }

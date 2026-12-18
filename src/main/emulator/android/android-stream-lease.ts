@@ -1,3 +1,4 @@
+import { maintainDirectoryLock } from '../../../shared/filesystem/file-lock'
 import { randomUUID } from 'node:crypto'
 import { mkdtemp, readdir, rename, rm, rmdir, stat, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
@@ -33,7 +34,7 @@ async function reclaimIfStale(directory: string) {
     if (Date.now() - info.mtimeMs <= STREAM_LOCK_STALE_MS) {
       throw new Error(STREAM_BUSY)
     }
-    // Only unlink the observed generation. A replacement or a heartbeat leaves a nonempty directory.
+    // Only unlink the observed generation. A replacement leaves a nonempty directory.
     await removeLease(directory, marker)
   } catch (error) {
     if (errnoCodeOrUnknown(error) !== 'ENOENT') {
@@ -45,7 +46,7 @@ async function reclaimIfStale(directory: string) {
 export async function acquireStreamLease(directory: string, lost: () => void) {
   await reclaimIfStale(directory)
   const staging = await mkdtemp(`${directory}-`)
-  let marker = `${randomUUID()}.lease`
+  const marker = `${randomUUID()}.lease`
   try {
     await writeFile(join(staging, marker), '', { mode: 0o600 })
     await rename(staging, directory)
@@ -57,31 +58,15 @@ export async function acquireStreamLease(directory: string, lost: () => void) {
     throw error
   }
 
-  let stopped = false
-  let heartbeat: Promise<void> | undefined
-  const renew = async () => {
-    const next = `${randomUUID()}.lease`
-    await rename(join(directory, marker), join(directory, next))
-    marker = next
-  }
-  const timer = setInterval(() => {
-    if (!heartbeat && !stopped) {
-      heartbeat = renew()
-        .catch(() => {
-          clearInterval(timer)
-          if (!stopped) {
-            lost()
-          }
-        })
-        .finally(() => {
-          heartbeat = undefined
-        })
-    }
-  }, STREAM_LOCK_STALE_MS / 3).unref()
-  return async () => {
-    stopped = true
-    clearInterval(timer)
-    await heartbeat
+  try {
+    return await maintainDirectoryLock(directory, {
+      filePath: directory,
+      updateMs: STREAM_LOCK_STALE_MS / 3,
+      onCompromised: lost,
+      remove: () => removeLease(directory, marker)
+    })
+  } catch (error) {
     await removeLease(directory, marker)
+    throw error
   }
 }
