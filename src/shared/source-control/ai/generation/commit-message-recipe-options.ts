@@ -31,6 +31,37 @@ const MISTRAL_VIBE_BOOLEAN_POLICY_FLAGS = [
   '--check-upgrade'
 ] as const
 
+function isMistralVibeExecutable(token: string): boolean {
+  const base = (token.split(/[\\/]/).pop() ?? '').toLowerCase()
+  return (
+    base === 'vibe' ||
+    base === 'vibe.exe' ||
+    base === 'vibe.cmd' ||
+    base === 'vibe.bat' ||
+    base === 'vibe.ps1'
+  )
+}
+
+function mistralVibeArgStart(args: readonly string[], binary?: string): number {
+  if (binary === undefined || isMistralVibeExecutable(binary)) {
+    return 0
+  }
+  let fallbackVibeIndex = -1
+  for (let index = 0; index < args.length; index++) {
+    if (!isMistralVibeExecutable(args[index])) {
+      continue
+    }
+    if (fallbackVibeIndex === -1) {
+      fallbackVibeIndex = index
+    }
+    const prev = index > 0 ? args[index - 1] : undefined
+    if (!prev || !prev.startsWith('-') || prev.includes('=') || prev === '--') {
+      return index + 1
+    }
+  }
+  return fallbackVibeIndex !== -1 ? fallbackVibeIndex + 1 : args.length
+}
+
 export function taskPolicyRecipeArgs(
   agent: string,
   args: string[],
@@ -48,8 +79,14 @@ export function taskPolicyRecipeArgs(
     return compactRecipeOptions(args, ['--tool-profile', '--tools'])
   }
   if (agent === 'mistral-vibe') {
+    const vibeArgStart = options.isPrefix ? mistralVibeArgStart(args, options.binary) : 0
+    const launcherArgs = args.slice(0, vibeArgStart)
+    const vibeArgs = args.slice(vibeArgStart)
+    if (vibeArgs.length === 0) {
+      return args
+    }
     const withoutRequired = compactRecipeOptions(
-      args,
+      vibeArgs,
       MISTRAL_VIBE_REQUIRED_POLICY_FLAGS,
       MISTRAL_VIBE_VALUE_OPTIONS,
       false,
@@ -62,13 +99,14 @@ export function taskPolicyRecipeArgs(
       false,
       true
     )
-    return compactRecipeOptions(
+    const filteredVibeArgs = compactRecipeOptions(
       withoutOptional,
       MISTRAL_VIBE_BOOLEAN_POLICY_FLAGS,
       MISTRAL_VIBE_VALUE_OPTIONS,
       false,
       false
     )
+    return [...launcherArgs, ...filteredVibeArgs]
   }
   if (agent === 'codex') {
     const result = compactRecipeOptions(args, ['--sandbox', '-s']).filter(

@@ -153,6 +153,135 @@ describe('planCommitMessageGeneration', () => {
     })
   })
 
+  it('preserves launcher wrapper flags while stripping Mistral Vibe policy flags in command overrides', () => {
+    const prompt = 'Generate commit message.'
+    const generatedVibeFlags = [
+      '--prompt=',
+      '--output',
+      'text',
+      '--max-turns',
+      '1',
+      '--approval-policy',
+      'ask',
+      '--disabled-tools',
+      '*'
+    ]
+
+    const bashWrapper = planCommitMessageGeneration(
+      {
+        agentId: 'mistral-vibe',
+        model: 'default',
+        agentCommandOverride: `bash -c 'exec vibe "$@"' vibe`,
+        agentArgs: '-c --auto-approve --model devstral-2'
+      },
+      prompt
+    )
+    expect(bashWrapper).toMatchObject({
+      ok: true,
+      plan: {
+        binary: 'bash',
+        args: ['-c', 'exec vibe "$@"', 'vibe', ...generatedVibeFlags, '--model', 'devstral-2']
+      }
+    })
+
+    const bashWrapperWithTrailingVibeFlags = planCommitMessageGeneration(
+      {
+        agentId: 'mistral-vibe',
+        model: 'default',
+        agentCommandOverride: `bash -c 'exec vibe "$@"' vibe -c --auto-approve --output json`
+      },
+      prompt
+    )
+    expect(bashWrapperWithTrailingVibeFlags).toMatchObject({
+      ok: true,
+      plan: {
+        binary: 'bash',
+        args: ['-c', 'exec vibe "$@"', 'vibe', ...generatedVibeFlags]
+      }
+    })
+
+    const shWrapper = planCommitMessageGeneration(
+      {
+        agentId: 'mistral-vibe',
+        model: 'default',
+        agentCommandOverride: `sh -c 'exec vibe "$@"'`
+      },
+      prompt
+    )
+    expect(shWrapper).toMatchObject({
+      ok: true,
+      plan: {
+        binary: 'sh',
+        args: ['-c', 'exec vibe "$@"', ...generatedVibeFlags]
+      }
+    })
+
+    const envShWrapper = planCommitMessageGeneration(
+      {
+        agentId: 'mistral-vibe',
+        model: 'default',
+        agentCommandOverride: `env -u FOO -- sh -c 'exec vibe "$@"'`
+      },
+      prompt
+    )
+    expect(envShWrapper).toMatchObject({
+      ok: true,
+      plan: {
+        binary: 'env',
+        args: ['-u', 'FOO', '--', 'sh', '-c', 'exec vibe "$@"', ...generatedVibeFlags]
+      }
+    })
+
+    const dockerWrapper = planCommitMessageGeneration(
+      {
+        agentId: 'mistral-vibe',
+        model: 'default',
+        agentCommandOverride:
+          'docker exec -w /src/vibe -i -p 8080 ctr vibe -c -p override --auto-approve'
+      },
+      prompt
+    )
+    expect(dockerWrapper).toMatchObject({
+      ok: true,
+      plan: {
+        binary: 'docker',
+        args: ['exec', '-w', '/src/vibe', '-i', '-p', '8080', 'ctr', 'vibe', ...generatedVibeFlags]
+      }
+    })
+
+    const sudoWrapper = planCommitMessageGeneration(
+      {
+        agentId: 'mistral-vibe',
+        model: 'default',
+        agentCommandOverride: 'sudo -E vibe -c --auto-approve'
+      },
+      prompt
+    )
+    expect(sudoWrapper).toMatchObject({
+      ok: true,
+      plan: {
+        binary: 'sudo',
+        args: ['-E', 'vibe', ...generatedVibeFlags]
+      }
+    })
+
+    const pathQualifiedBinary = planCommitMessageGeneration(
+      {
+        agentId: 'mistral-vibe',
+        model: 'default',
+        agentCommandOverride: '/usr/local/bin/vibe -c --auto-approve'
+      },
+      prompt
+    )
+    expect(pathQualifiedBinary).toMatchObject({
+      ok: true,
+      plan: {
+        binary: '/usr/local/bin/vibe',
+        args: generatedVibeFlags
+      }
+    })
+  })
+
   it('removes Mistral Vibe model and thinking flags while preserving --workdir values', () => {
     const spec = getCommitMessageAgentSpec('mistral-vibe')
     expect(spec).toBeDefined()
