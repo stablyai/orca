@@ -9,6 +9,7 @@ import { useTranslate } from '@/i18n/use-translate'
 
 type EmulatorPaneToolbarProps = {
   displayName: string
+  disconnect?: boolean
   isLive: boolean
   loading: boolean
   devices: SimulatorDeviceRow[]
@@ -24,6 +25,7 @@ type EmulatorPaneToolbarProps = {
 
 export function EmulatorPaneToolbar({
   displayName,
+  disconnect,
   isLive,
   loading,
   devices,
@@ -43,6 +45,9 @@ export function EmulatorPaneToolbar({
     : loading
       ? t('auto.components.emulator.pane.emulator.pane.toolbar.868c0f2938', 'Working…')
       : t('auto.components.emulator.pane.emulator.pane.toolbar.statusNotConnected', 'Not connected')
+  const shutdownLabel = disconnect
+    ? t('emulator.share.disconnect', 'Disconnect from device')
+    : t('auto.components.emulator.pane.emulator.pane.toolbar.06e10d7356', 'Shut down emulator')
   const subtleStatus = isLive || loading
   const statusClassName = subtleStatus
     ? 'text-muted-foreground'
@@ -122,19 +127,13 @@ export function EmulatorPaneToolbar({
               className="size-7 text-muted-foreground hover:text-destructive"
               onClick={onShutdown}
               disabled={loading}
-              aria-label={t(
-                'auto.components.emulator.pane.emulator.pane.toolbar.06e10d7356',
-                'Shut down emulator'
-              )}
+              aria-label={shutdownLabel}
             >
               <Power className="size-3.5" />
             </Button>
           </TooltipTrigger>
           <TooltipContent side="bottom" sideOffset={4}>
-            {t(
-              'auto.components.emulator.pane.emulator.pane.toolbar.06e10d7356',
-              'Shut down emulator'
-            )}
+            {shutdownLabel}
           </TooltipContent>
         </Tooltip>
       ) : (

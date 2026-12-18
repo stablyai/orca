@@ -1,3 +1,4 @@
+import type { AndroidProjectRule } from '../emulator/android-project-sharing'
 import type { AgentLaunchChoices } from '../agent-launch/choices/agent-launch-choices'
 import type { TelemetrySettings } from '../telemetry/telemetry-settings-types'
 import type { BrowserProfileScope } from '../browser/profiles/browser-profile-scope'
@@ -420,6 +421,7 @@ export type GlobalSettings = GlobalSettingsBase & {
   terminalJISYenToBackslash: boolean
   experimentalMobile: boolean
   /** Why: iOS Simulator is default-on for capable macOS hosts; this is the durable off switch (hides UI, blocks CLI attach). */
+  androidProjectDevices?: Record<string, AndroidProjectRule>
   mobileEmulatorEnabled?: boolean
   /** Preferred iOS Simulator UDID for UI auto-attach and agent CLI attach. */
   mobileEmulatorDefaultDeviceUdid?: string | null

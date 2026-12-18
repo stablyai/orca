@@ -77,7 +77,7 @@ export function useEmulatorPaneSession({
     sendRotate,
     visualOrientation,
     resetVisualOrientation
-  } = useEmulatorPaneControls(worktreeId, refreshStreamKey)
+  } = useEmulatorPaneControls(worktreeId, refreshStreamKey, session?.info?.deviceUdid)
 
   const applySession = useCallback(
     (info: EmulatorPaneSession['info'], attached = true, deviceRows = devices) => {

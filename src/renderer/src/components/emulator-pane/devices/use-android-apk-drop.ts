@@ -1,3 +1,4 @@
+import { pairedAndroidRoute } from '@/lib/simulator/runtime/paired-android-project'
 import { useEffect, useRef } from 'react'
 import { toast } from 'sonner'
 import { useOsFileDropOwner } from '@/lib/files/drop/use-os-file-drop-owner'
@@ -41,13 +42,14 @@ export function useAndroidApkDrop(worktreeId: string, device: string | undefined
       }
       const controller = new AbortController()
       active.current = controller
-      const target = emulatorRuntimeTarget(worktreeId)
+      const route = pairedAndroidRoute(device)
+      const target = route?.target ?? emulatorRuntimeTarget(worktreeId)
       const id = createNonSecureContextUuid()
       const send = (part: AndroidApkPart) =>
         callRuntimeRpc(
           target,
           'emulator.androidApkUpload',
-          { device, id, part },
+          { device: route?.device ?? device, id, part },
           {
             signal: part.action === 'cancel' ? undefined : controller.signal,
             timeoutMs: 100_000
@@ -77,9 +79,8 @@ export function useAndroidApkDrop(worktreeId: string, device: string | undefined
         } else {
           toast.error(error instanceof Error ? error.message : String(error), { id: status })
         }
-      } finally {
-        active.current = null
       }
+      active.current = null
     }
   })
 }

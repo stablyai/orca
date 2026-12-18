@@ -38,9 +38,9 @@ export function EmulatorDevicePicker({
   const [otherOpen, setOtherOpen] = useState(false)
   const [unavailableOpen, setUnavailableOpen] = useState(false)
   const [sharedOpen, setSharedOpen] = useState(false)
-  const shared = devices.filter((device) => device.runtime === 'shared')
+  const shared = devices.filter((device) => device.runtime === 'shared' || device.environmentId)
   const groups = groupEmulatorDevices(
-    devices.filter((device) => device.runtime !== 'shared'),
+    devices.filter((device) => device.runtime !== 'shared' && !device.environmentId),
     selectedUdid
   )
   const localHost = serverLabel || t('emulator.share.thisHost', 'this computer')
@@ -55,12 +55,12 @@ export function EmulatorDevicePicker({
     const host =
       device.runtime === 'shared'
         ? device.ownerHost || t('emulator.share.unknownHost', 'another paired computer')
-        : localHost
+        : device.viaHost || localHost
     const location =
       device.runtime === 'shared'
         ? t('emulator.share.relayed', 'Hosted on {{host}} · shared through {{hub}}', {
             host,
-            hub: localHost
+            hub: device.viaHost || localHost
           })
         : t('emulator.share.hosted', 'Hosted on {{host}}', { host })
     const description = emulatorDeviceDescription(device)

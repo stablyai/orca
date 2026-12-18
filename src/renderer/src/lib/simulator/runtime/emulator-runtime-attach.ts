@@ -1,11 +1,15 @@
+import {
+  serverAndroidUnsupportedError,
+  assertServerStreamForwardable
+} from './server-stream-compatibility'
+import {
+  androidProjectContext,
+  pairedAndroidRoute,
+  pairedAndroidId
+} from './paired-android-project'
 import { EMULATOR_ANDROID_VIDEO_CAPABILITY } from '../../../../../shared/remote-runtime/protocol/emulator-runtime-capabilities'
-import { translate } from '@/i18n/i18n'
-import { useAppStore } from '@/store/index'
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
 import { runtimeEnvironmentSupportsCapability } from '@/runtime/rpc/compatibility/runtime-capability-proof'
-import { selectExecutionHostDisplayLabel } from '@/runtime/hosts/display/execution-host-display-label'
-import { NETWORK_PORT_FORWARD_RUNTIME_CAPABILITY } from '../../../../../shared/remote-runtime/protocol/workspace-ports-runtime-capabilities'
-import { toRuntimeExecutionHostId } from '../../../../../shared/execution-host/execution-host'
 import { isLoopbackBrowserUrl } from '../../../../../shared/browser/navigation/loopback-browser-url'
 import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import type {
@@ -19,45 +23,10 @@ import { EMULATOR_ATTACH_RPC_TIMEOUT_MS } from '../../../../../shared/emulator/e
 import { hasRuntimeRpcErrorCode } from '../../../../../shared/remote-runtime/rpc/runtime-rpc-error-code'
 import { createNonSecureContextUuid } from '../../../../../shared/identifiers/non-secure-context-uuid'
 
-function serverLabel(environmentId: string): string {
-  return selectExecutionHostDisplayLabel(
-    useAppStore.getState(),
-    toRuntimeExecutionHostId(environmentId)
-  )
-}
-
-/** Android on a paired server streams over scrcpy, which has no port to forward here yet. */
-function serverAndroidUnsupportedError(environmentId: string): Error {
-  return new Error(
-    translate(
-      'auto.lib.simulator.runtime.emulatorRuntimeAttach.serverAndroid',
-      "Android emulators on {{host}} aren't supported yet. Pick an iOS simulator.",
-      { host: serverLabel(environmentId) }
-    )
-  )
-}
-
-async function assertServerStreamForwardable(environmentId: string): Promise<void> {
-  const supported =
-    window.api?.runtimeEnvironments?.portForwards !== undefined &&
-    (await runtimeEnvironmentSupportsCapability(
-      environmentId,
-      NETWORK_PORT_FORWARD_RUNTIME_CAPABILITY
-    ))
-  if (!supported) {
-    throw new Error(
-      translate(
-        'auto.lib.simulator.runtime.emulatorRuntimeAttach.updateServer',
-        "Couldn't show {{host}}'s simulator here. Update Orca on {{host}} and try again.",
-        { host: serverLabel(environmentId) }
-      )
-    )
-  }
-}
-
 type AcceptedStream = {
   session: string
   environmentId: string
+  androidViewer: boolean
   /** Each forward's local port, which the pane's URLs name. */
   forwards: Map<string, number>
   deviceUdid?: string
@@ -150,7 +119,13 @@ async function forwardServerStreamInfo(
       return { ...info, streamUrl: undefined, url: undefined, wsUrl: undefined }
     }
     const previous = stream.accepted
-    stream.accepted = { session, environmentId, forwards, deviceUdid: info.deviceUdid }
+    stream.accepted = {
+      session,
+      environmentId,
+      forwards,
+      deviceUdid: info.deviceUdid,
+      androidViewer: streamUrl?.endsWith('/stream.scrcpy') === true
+    }
     if (previous) {
       endStreamSession(previous.session)
     }
@@ -168,6 +143,10 @@ async function forwardServerStreamInfo(
 /** The stream session this desktop accepted for a server workspace, if any. */
 export function acceptedEmulatorStreamSession(worktreeId: string): string | undefined {
   return workspaceStreams.get(worktreeId)?.accepted?.session
+}
+
+export function isPairedAndroidViewer(worktreeId: string): boolean {
+  return workspaceStreams.get(worktreeId)?.accepted?.androidViewer === true
 }
 
 /** The device of the server session this desktop started (or took over), which it may stop, and the
@@ -227,6 +206,33 @@ export async function attachEmulatorOnRuntime<TResult extends { info?: EmulatorS
   params: Record<string, unknown>,
   target: RuntimeClientTarget = emulatorRuntimeTarget(worktreeId)
 ): Promise<TResult> {
+  const route = pairedAndroidRoute(typeof params.device === 'string' ? params.device : undefined)
+  if (route) {
+    const stream = workspaceStream(worktreeId)
+    const generation = ++stream.generation
+    const { environmentId } = route.target
+    await assertServerStreamForwardable(environmentId)
+    const result = await callRuntimeRpc<TResult>(
+      route.target,
+      'emulator.openProjectDevice',
+      {
+        ...androidProjectContext(worktreeId),
+        device: route.device
+      },
+      { timeoutMs: EMULATOR_ATTACH_RPC_TIMEOUT_MS }
+    )
+    if (!result.info) {
+      return result
+    }
+    const info = await forwardServerStreamInfo(environmentId, worktreeId, result.info, generation)
+    return {
+      ...result,
+      info: {
+        ...info,
+        deviceUdid: pairedAndroidId(environmentId, result.info.deviceUdid ?? route.device)
+      }
+    }
+  }
   const shared = typeof params.device === 'string' && params.device.startsWith('shared-android:')
   if (shared) {
     const stream = workspaceStream(worktreeId)
@@ -244,7 +250,14 @@ export async function attachEmulatorOnRuntime<TResult extends { info?: EmulatorS
     }
   }
   if (target.kind === 'local') {
-    return callRuntimeRpc<TResult>(target, 'emulator.attach', { ...params, worktree: worktreeId })
+    const result = await callRuntimeRpc<TResult>(target, 'emulator.attach', {
+      ...params,
+      worktree: worktreeId
+    })
+    if (result.info) {
+      releaseEmulatorStream(worktreeId)
+    }
+    return result
   }
   // Checked first, so a server that can't stream here never boots a simulator for this pane.
   await assertServerStreamForwardable(target.environmentId)

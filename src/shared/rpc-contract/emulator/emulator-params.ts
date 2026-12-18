@@ -214,3 +214,15 @@ export const AndroidApkUploadParams = lazyZodSchema(() =>
 export const AndroidApkReceiptParams = lazyZodSchema(() =>
   z.object({ device: z.string(), request: z.uuid(), error: z.string().max(1024).optional() })
 )
+
+export const AndroidProjectParams = lazyZodSchema(() =>
+  z.object({
+    workspace: z.string().min(1).max(4096),
+    project: z.string().min(1).max(1024).optional()
+  })
+)
+export const AndroidProjectOpenParams = lazyZodSchema(() =>
+  AndroidProjectParams.extend({
+    device: z.string().min(1)
+  })
+)

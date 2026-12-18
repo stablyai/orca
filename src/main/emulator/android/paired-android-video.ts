@@ -21,6 +21,14 @@ export async function listenForPairedAndroidVideo(
       return
     }
     req.socket.setKeepAlive(true, 15_000)
+    // Send an ignored preview packet only when this viewer's socket has been idle.
+    res.setTimeout(15_000, () => {
+      if (res.writableNeedDrain) {
+        res.destroy()
+      } else {
+        res.write(Buffer.from([0, 0, 0, 2, 4, 0]))
+      }
+    })
     viewers.add(res)
     res.writeHead(200, {
       'Content-Type': 'application/octet-stream',
@@ -64,21 +72,9 @@ export async function listenForPairedAndroidVideo(
     })
     server.listen(0, '127.0.0.1', resolve)
   })
-  // Tag 4 is a preview packet ignored by the H.264 parser. Sleeping phones emit no frames.
-  const heartbeat = Buffer.from([0, 0, 0, 2, 4, 0])
-  const timer = setInterval(() => {
-    for (const viewer of viewers) {
-      if (viewer.writableNeedDrain) {
-        viewer.destroy()
-      } else {
-        viewer.write(heartbeat)
-      }
-    }
-  }, 15_000).unref()
   server.unref()
   const address = server.address()
   if (!address || typeof address === 'string') {
-    clearInterval(timer)
     closeControl()
     server.close()
     throw new Error('The Android video listener has no TCP address.')
@@ -88,7 +84,6 @@ export async function listenForPairedAndroidVideo(
     port,
     url: `http://127.0.0.1:${port}${path}`,
     close() {
-      clearInterval(timer)
       closeControl()
       server.close()
       server.closeAllConnections()

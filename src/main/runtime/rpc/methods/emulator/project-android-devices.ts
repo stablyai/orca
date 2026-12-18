@@ -1,0 +1,100 @@
+import {
+  offersAndroidDevice,
+  type AndroidProjectContext
+} from '../../../../../shared/emulator/android-project-sharing'
+import {
+  AndroidProjectOpenParams,
+  AndroidProjectParams
+} from '../../../../../shared/rpc-contract/emulator/emulator-params'
+import { defineMethod, type RpcContext } from '../../core'
+import { emulatorViewerOf } from '../../../emulator/emulator-viewers'
+import { sharedAndroidDevices } from '../../../../emulator/android/shared-android-devices'
+
+const recentWorkspaces = new Map<string, AndroidProjectContext & { peer: string }>()
+
+async function inventory(context: RpcContext, project: AndroidProjectContext) {
+  const peer = context.pairedDeviceId
+  if (!peer) {
+    throw new Error('Project device discovery requires a paired host.')
+  }
+  const key = JSON.stringify([peer, project.workspace])
+  recentWorkspaces.delete(key)
+  recentWorkspaces.set(key, { ...project, peer })
+  if (recentWorkspaces.size > 128) {
+    const oldest = recentWorkspaces.keys().next().value
+    if (oldest) {
+      recentWorkspaces.delete(oldest)
+    }
+  }
+  const store = context.runtime.requireStore()
+  const settings = store.getSettings()
+  const projects = new Set(
+    store
+      .getRepos()
+      .filter(
+        (repo) => !repo.connectionId && (!repo.executionHostId || repo.executionHostId === 'local')
+      )
+      .map((repo) => repo.gitRemoteIdentity?.canonicalKey)
+      .filter((key): key is string => !!key)
+  )
+  const devices = await context.runtime.emulatorListDevices({})
+  return [...devices, ...sharedAndroidDevices.list()].filter((device) => {
+    const key = device.detail === 'avd' || device.detail === 'emulator' ? device.name : device.id
+    return (
+      device.backend === 'android' &&
+      offersAndroidDevice(settings.androidProjectDevices?.[key], project, peer, projects)
+    )
+  })
+}
+
+export const PROJECT_ANDROID_METHODS = [
+  defineMethod({
+    name: 'emulator.requestingWorkspaces',
+    permission: 'host-admin',
+    share: 'not-shared',
+    params: null,
+    handler: (_, context) => {
+      if (context.pairedDeviceId) {
+        throw new Error('Manage workspace sharing on the device host.')
+      }
+      return [...recentWorkspaces.values()]
+    }
+  }),
+  defineMethod({
+    name: 'emulator.projectDevices',
+    permission: 'host-admin',
+    share: 'not-shared',
+    params: AndroidProjectParams,
+    handler: (project, context) => inventory(context, project)
+  }),
+  defineMethod({
+    name: 'emulator.openProjectDevice',
+    permission: 'host-admin',
+    share: 'not-shared',
+    params: AndroidProjectOpenParams,
+    handler: async ({ device, ...project }, context) => {
+      const row = (await inventory(context, project)).find((d) => d.id === device)
+      if (!row) {
+        throw new Error(
+          'The device host does not offer this device to this workspace. Check Mobile Emulator settings on its host.'
+        )
+      }
+      if (row.detail === 'shared') {
+        const streamUrl = await sharedAndroidDevices.get(device).open()
+        return {
+          attached: true,
+          info: {
+            deviceUdid: device,
+            backend: 'android',
+            streamUrl,
+            wsUrl: streamUrl.replace(/^http:/, 'ws:').replace('/stream.scrcpy', '/control.scrcpy')
+          }
+        }
+      }
+      return context.runtime.emulatorAttach(
+        { device, backend: 'android', pairedAndroidVideo: true, focus: false },
+        emulatorViewerOf(context)
+      )
+    }
+  })
+]

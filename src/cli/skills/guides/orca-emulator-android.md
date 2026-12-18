@@ -53,6 +53,12 @@ Orca returns a clear message when the SDK is missing
 
 A paired server lists its own authorized USB devices in its workspace’s device picker. Select a device there to connect. To relay a client device to other desktops through a server, attach it on its owner, choose the destination in the emulator pane, and confirm **Share device**. Choose **Stop sharing** to disconnect relay viewers.
 
+From a local workspace, open the emulator picker and expand **Shared devices**. Each entry names its device host. Selecting a device opens a viewer over the paired connection. Drop a local APK on the viewer to install it. **Disconnect from device** closes your viewer while other desktops can keep using theirs.
+
+On the device host, open **Settings → Mobile Emulator → Android devices in paired workspaces**. By default, paired local checkouts qualify when their canonical Git remote matches a project registered on the device host. Each device can instead be offered to selected Git projects, to exact workspaces on named paired hosts, or hidden from these pickers. For a folder without a Git remote, first open its picker, refresh requesting workspaces on the device host, and select the host and workspace. These preferences control discovery in paired local workspaces. Existing host administrator permissions still apply.
+
+For agent discovery run `ORCA emulator devices --environment <device-host> --from-workspace <full-local-worktree-id> --json`. For a directly attached phone, address the reported device on its host, for example `ORCA emulator button home --environment <device-host> --device <id>`. Use the viewer for touch on a relayed phone.
+
 For an explicit CLI share on the device owner, run
 `ORCA emulator share --environment <hub> --device <local-id> --name "Test phone"`.
 Choose a label that other users can see. Authorized desktops paired with that hub can open

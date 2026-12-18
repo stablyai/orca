@@ -1,3 +1,4 @@
+import { AndroidProjectDeviceSettings } from './AndroidProjectDeviceSettings'
 import { useCallback, useEffect, useState } from 'react'
 import { Loader2, RefreshCw } from 'lucide-react'
 import type { GlobalSettings } from '../../../../../../shared/settings/global-settings-types'
@@ -234,6 +235,13 @@ export function MobileEmulatorSettingsPane({
             ) : null}
           </div>
 
+          {enabled && (
+            <AndroidProjectDeviceSettings
+              settings={settings}
+              devices={devices}
+              updateSettings={updateSettings}
+            />
+          )}
           <EmulatorOpeningSettings
             settings={settings}
             devices={devices}

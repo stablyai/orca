@@ -1,6 +1,7 @@
 import { emulatorRuntimeTarget } from '@/lib/simulator/runtime/emulator-runtime-target'
 import {
   acceptedEmulatorStreamSession,
+  isPairedAndroidViewer,
   emulatorSessionStartedHere,
   noteEmulatorSessionStopped,
   releaseEmulatorStream
@@ -44,12 +45,14 @@ export function useEmulatorPaneShutdown({
         const target = emulatorRuntimeTarget(worktreeId)
         const session = acceptedEmulatorStreamSession(worktreeId)
         const started = emulatorSessionStartedHere(worktreeId)
-        const res = deviceTarget?.startsWith('shared-android:')
-          ? { deviceUdid: deviceTarget }
-          : await callRuntimeRpc<{ deviceUdid?: string } | null>(target, 'emulator.shutdown', {
-              ...(deviceTarget ? { device: deviceTarget } : {}),
-              worktree: worktreeId
-            })
+        const disconnect = isPairedAndroidViewer(worktreeId)
+        const res =
+          disconnect || deviceTarget?.startsWith('shared-android:')
+            ? { deviceUdid: deviceTarget }
+            : await callRuntimeRpc<{ deviceUdid?: string } | null>(target, 'emulator.shutdown', {
+                ...(deviceTarget ? { device: deviceTarget } : {}),
+                worktree: worktreeId
+              })
         if (started) {
           noteEmulatorSessionStopped(worktreeId, started.generation)
         }
@@ -59,7 +62,7 @@ export function useEmulatorPaneShutdown({
         const shutdownTarget = res?.deviceUdid || deviceTarget
         window.dispatchEvent(
           new CustomEvent(EMULATOR_SESSION_ENDED_EVENT, {
-            detail: { worktreeId, deviceUdid: shutdownTarget }
+            detail: { worktreeId, deviceUdid: shutdownTarget, deviceStopped: !disconnect }
           })
         )
         void refreshDevices()

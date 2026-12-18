@@ -47,9 +47,8 @@ export function AndroidDeviceShare({ device }: { device: string }) {
           ? cause.message
           : t('emulator.share.failure', 'Device sharing failed.')
       )
-    } finally {
-      setBusy(false)
     }
+    setBusy(false)
   }
   return (
     <div className="flex flex-wrap items-center gap-2 border-b border-border px-3 py-2 text-xs">

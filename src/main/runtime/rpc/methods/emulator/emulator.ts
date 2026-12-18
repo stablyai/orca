@@ -1,3 +1,4 @@
+import { PROJECT_ANDROID_METHODS } from './project-android-devices'
 import { sharedAndroidDevices } from '../../../../emulator/android/shared-android-devices'
 import { SHARED_ANDROID_METHODS } from './shared-android-devices'
 import { defineMethod } from '../../core'
@@ -40,6 +41,7 @@ const InstallParams = lazyZodSchema(() =>
 )
 
 export const EMULATOR_METHODS = [
+  ...PROJECT_ANDROID_METHODS,
   ...SHARED_ANDROID_METHODS,
   defineMethod({
     name: 'emulator.list',

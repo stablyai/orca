@@ -1,4 +1,5 @@
-import { WebSocketServer, type WebSocket } from 'ws'
+import { startRemoteRuntimeSocketLiveness } from '../../../shared/remote-runtime/remote-runtime-socket-liveness'
+import { WebSocketServer } from 'ws'
 import type { Server } from 'node:http'
 import { z } from 'zod'
 import { lazyZodSchema } from '../../../shared/schema/lazy-zod-schema'
@@ -33,17 +34,6 @@ export function servePairedAndroidControl(
     maxPayload: 512 * 1024,
     perMessageDeflate: false
   })
-  const awaitingPong = new WeakSet<WebSocket>()
-  const timer = setInterval(() => {
-    for (const ws of sockets.clients) {
-      if (awaitingPong.has(ws)) {
-        ws.terminate()
-      } else {
-        awaitingPong.add(ws)
-        ws.ping()
-      }
-    }
-  }, 20_000).unref()
   server.on('upgrade', (req, socket, head) => {
     if (req.url !== path || req.headers.origin || sockets.clients.size >= 8) {
       socket.destroy()
@@ -51,7 +41,15 @@ export function servePairedAndroidControl(
     }
     sockets.handleUpgrade(req, socket, head, (ws) => {
       let held: Extract<z.infer<typeof input>, { type: string }> | undefined
-      ws.on('pong', () => awaitingPong.delete(ws))
+      const monitor = startRemoteRuntimeSocketLiveness({
+        ping: () => {
+          ws.ping()
+          return true
+        },
+        onDead: () => ws.terminate()
+      })
+      ws.on('pong', monitor.notePong)
+      ws.once('close', monitor.stop)
       ws.on('error', () => ws.terminate())
       ws.on('close', () => {
         const point = held
@@ -99,7 +97,6 @@ export function servePairedAndroidControl(
     })
   })
   return () => {
-    clearInterval(timer)
     for (const ws of sockets.clients) {
       ws.terminate()
     }

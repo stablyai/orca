@@ -17,8 +17,9 @@ export const EMULATOR_COMMAND_SPECS: CommandSpec[] = [
   {
     path: ['emulator', 'devices'],
     summary: 'List all emulator devices/AVDs across iOS and Android',
-    usage: 'orca emulator devices [--worktree <selector>] [--json]',
-    allowedFlags: [...GLOBAL_FLAGS, 'worktree']
+    usage:
+      'orca emulator devices [--worktree <selector> | --environment <host> --from-workspace <local-worktree-id>] [--json]',
+    allowedFlags: [...GLOBAL_FLAGS, 'worktree', 'from-workspace']
   },
   {
     path: ['emulator', 'attach'],

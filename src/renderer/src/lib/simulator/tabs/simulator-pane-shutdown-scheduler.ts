@@ -9,6 +9,7 @@ import { runtimeEnvironmentIdUnlessTwin } from '@/lib/workspace/ownership/resolv
 import { emulatorRuntimeTarget } from '@/lib/simulator/runtime/emulator-runtime-target'
 import {
   acceptedEmulatorStreamSession,
+  isPairedAndroidViewer,
   emulatorSessionStartedHere,
   noteEmulatorSessionStopped,
   releaseEmulatorStream
@@ -85,6 +86,9 @@ async function shutdownManagedSimulator(worktreeId: string): Promise<void> {
   const session = acceptedEmulatorStreamSession(worktreeId)
   const started = emulatorSessionStartedHere(worktreeId)
   try {
+    if (isPairedAndroidViewer(worktreeId)) {
+      return
+    }
     // On a server only the session this desktop started is its to stop; an agent's may run there too.
     if (target.kind === 'environment' && !started) {
       return

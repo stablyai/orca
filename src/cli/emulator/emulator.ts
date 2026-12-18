@@ -1,4 +1,4 @@
-import { formatEmulatorDevices } from './emulator-device-format'
+import { listEmulatorDevices } from './list-emulator-devices'
 import { installClientApk } from './install-client-apk'
 import type { CommandHandler } from '../dispatch/dispatch'
 import { formatLogcat } from './emulator-logcat-format'
@@ -109,14 +109,7 @@ export const EMULATOR_HANDLERS: Record<string, CommandHandler> = {
       getRequiredStringFlag(flags, 'name')
     )
   },
-  'emulator devices': async ({ flags, client, cwd, json }) => {
-    const target = await getEmulatorCommandTarget(flags, cwd, client)
-    const res = await client.call('emulator.listDevices', {
-      worktree: target.worktree,
-      includeShared: true
-    })
-    printResult(res, json, formatEmulatorDevices)
-  },
+  'emulator devices': listEmulatorDevices,
   'emulator attach': async ({ flags, client, cwd, json }) => {
     const { device, worktree } = await getEmulatorCommandTarget(flags, cwd, client)
     const focus = flags.get('focus') === true

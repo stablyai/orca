@@ -30721,7 +30721,8 @@
       "stop": "Stop sharing",
       "start": "Share device",
       "pair": "Pair a host in Settings → Remote Orca Servers.",
-      "failure": "Device sharing failed."
+      "failure": "Device sharing failed.",
+      "disconnect": "Disconnect from device"
     },
     "opening": {
       "when": "When opening",
@@ -30795,6 +30796,15 @@
       "starting": "Starting",
       "stopped": "Stopped",
       "otherOnServer": "Other devices on {{host}}"
+    },
+    "project": {
+      "heading": "Android devices in paired workspaces",
+      "description": "By default, offer devices to checkouts of Git projects registered on this computer. Open the device picker on a paired desktop to make its workspace available here.",
+      "refresh": "Refresh requesting workspaces",
+      "match": "Matching Git projects",
+      "select": "Selected Git projects",
+      "exact": "Specific hosts and workspaces",
+      "hidden": "Hidden from paired workspace pickers"
     }
   },
   "ephemeralVm": {
