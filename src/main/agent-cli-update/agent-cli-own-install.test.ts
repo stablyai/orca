@@ -621,9 +621,9 @@ describe.skipIf(process.platform === 'win32')('where an updater starts', () => {
     await mkdir(dirname(join(dir, at)), { recursive: true })
     await symlink(target, join(dir, at))
   }
-  async function file(at: string): Promise<void> {
+  async function file(at: string, content = ''): Promise<void> {
     await mkdir(dirname(join(dir, at)), { recursive: true })
-    await writeFile(join(dir, at), '', { mode: 0o755 })
+    await writeFile(join(dir, at), content, { mode: 0o755 })
   }
   beforeAll(async () => {
     const actual = await vi.importActual<{ resolveCliCommandAsync: (name: string) => unknown }>(
@@ -689,6 +689,37 @@ describe.skipIf(process.platform === 'win32')('where an updater starts', () => {
     await link(join(dir, 'native/bin/omp'), 'home/native-link/omp')
   })
   afterAll(() => rm(dir, { recursive: true, force: true }))
+
+  it('keeps a linked desktop Codex off the standalone release before and after caching it', async () => {
+    const { checkAgentCliUpdates } = await import('./agent-cli-update-service')
+    const bundled = 'ChatGPT.app/Contents/Resources/codex-cli/bin/codex'
+    const standalone = 'packages/standalone/releases/0.178.0-alpha.5/codex'
+    const script = '#!/bin/sh\necho codex-cli 0.178.0-alpha.5\n'
+    await file(bundled, script)
+    await file(standalone, script)
+    await link(join(dir, bundled), 'bin/codex')
+    const model = { id: 'next', name: 'Next', minVersion: '0.179.0' }
+    fetchMock.mockImplementation(async (url: string) =>
+      Response.json(
+        url === 'https://api.github.com/repos/openai/codex/releases/latest'
+          ? { tag_name: 'rust-v0.179.0' }
+          : { models: [{ agent: 'codex', ...model }] }
+      )
+    )
+
+    launchEnv.PATH = join(dir, 'bin')
+    const desktop = await checkAgentCliUpdates({}, ['codex'])
+    expect(desktop).toMatchObject({
+      updates: [],
+      channelLags: [{ agent: 'codex', installedVersion: '0.178.0-alpha.5', models: [model] }]
+    })
+    launchEnv.PATH = dirname(join(dir, standalone))
+    expect(await checkAgentCliUpdates({}, ['codex'])).toMatchObject({
+      updates: [{ agent: 'codex', latestVersion: '0.179.0', runnable: true }]
+    })
+    launchEnv.PATH = join(dir, 'bin')
+    expect(await checkAgentCliUpdates({}, ['codex'])).toEqual(desktop)
+  })
 
   const OTHER = 'other/bin'
   it.each([
