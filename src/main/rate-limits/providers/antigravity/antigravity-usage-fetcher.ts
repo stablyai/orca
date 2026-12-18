@@ -17,6 +17,7 @@ import {
 import type { resolveCommandOnLocalPath } from '../../../ipc/command-path/command-path-resolver'
 import type { ProviderRateLimits } from '../../../../shared/agent-usage/rate-limits/rate-limit-types'
 import type { NetworkProxySettings } from '../../../../shared/network/network-proxy'
+import type { AntigravityCredentialSlot } from '../../../antigravity/native-credential-slot'
 import {
   ANTIGRAVITY_MIN_USAGE_VERSION,
   ANTIGRAVITY_SIGN_IN_HOLD_RETRY_AT_MS,
@@ -24,7 +25,8 @@ import {
   ANTIGRAVITY_VERSION_ARGS,
   ANTIGRAVITY_VERSION_TIMEOUT_MS,
   antigravityCommandName,
-  antigravityUsageArgsForVersion
+  antigravityUsageArgsForVersion,
+  antigravityUsageVersionGateError
 } from './antigravity-usage-command'
 import {
   antigravityUsageCancelled as cancelled,
@@ -34,6 +36,8 @@ import {
   antigravityUsageUnavailable as unavailable,
   checkHostAntigravityUsageCredentials,
   checkWslAntigravityUsageCredentials,
+  wslLoginEnvUnavailable,
+  type AntigravityActiveSlotResolver,
   type AntigravityCredentialPresenceCheck,
   type WslAntigravityRunner
 } from './antigravity-usage-credential-gate'
@@ -72,6 +76,7 @@ export type AntigravityUsageDependencies = {
   resolveCommand?: typeof resolveCommandOnLocalPath
   resolveEnvironment?: () => Promise<NodeJS.ProcessEnv>
   checkCredentialPresence?: AntigravityCredentialPresenceCheck
+  resolveActiveSlot?: AntigravityActiveSlotResolver
   runWslCommand?: WslAntigravityRunner
   isWslDistroRunning?: typeof isWslDistroRunningForBackgroundWork
   platform?: NodeJS.Platform
@@ -152,6 +157,10 @@ async function readAntigravityUsage(
   let run: AgyRun
   let runWslVersion: AgyRun | null = null
   let verifyVersion: HostAntigravityRunner['verifyVersion'] | null = null
+  let activeSlot: AntigravityCredentialSlot = 'legacy'
+  const onSlot = (slot: AntigravityCredentialSlot): void => {
+    activeSlot = slot
+  }
   const wslDistro = wsl?.wslDistro
   if (wsl) {
     const checkWslDistroRunning = options.isWslDistroRunning ?? isWslDistroRunningForBackgroundWork
@@ -168,6 +177,7 @@ async function readAntigravityUsage(
       distro: wslDistro,
       wslLabel,
       runWsl,
+      onSlot,
       signal: options.signal,
       now
     })
@@ -201,6 +211,8 @@ async function readAntigravityUsage(
       env: hostRunner.env,
       platform: hostRunner.platform,
       checkCredentialPresence: options.checkCredentialPresence,
+      resolveActiveSlot: options.resolveActiveSlot,
+      onSlot,
       signal: options.signal,
       now
     })
@@ -238,11 +250,7 @@ async function readAntigravityUsage(
     // Exit 127 proves absence only after the guest login PATH was resolved.
     if (wsl && versionRun.code === 127) {
       return versionRun.environmentResolved === false
-        ? failed(
-            `Antigravity usage is not available. The login environment in ${wslLabel} could not be read. Try refreshing again.`,
-            'cli-unavailable',
-            now()
-          )
+        ? wslLoginEnvUnavailable(wslLabel, now())
         : notFound()
     }
     detectedVersion =
@@ -255,14 +263,13 @@ async function readAntigravityUsage(
         ? detectedVersion
         : null
   }
-  if (supportedVersion === null) {
-    return unavailable(
-      detectedVersion
-        ? `Antigravity usage needs agy ${ANTIGRAVITY_MIN_USAGE_VERSION} or newer (found ${detectedVersion}). Update the agy CLI to show quota in the status bar.`
-        : `Antigravity usage is unavailable because the agy CLI version could not be read. Update agy to ${ANTIGRAVITY_MIN_USAGE_VERSION} or newer.`,
-      'usage-unavailable',
-      now()
-    )
+  const versionError = antigravityUsageVersionGateError(
+    detectedVersion,
+    supportedVersion,
+    activeSlot
+  )
+  if (versionError || supportedVersion === null) {
+    return unavailable(versionError ?? '', 'usage-unavailable', now())
   }
 
   if (options.beforeUsage) {
@@ -286,11 +293,7 @@ async function readAntigravityUsage(
     return cancelled(now())
   }
   if (wsl && result.environmentResolved === false) {
-    return failed(
-      `Antigravity usage is not available. The login environment in ${wslLabel} could not be read. Try refreshing again.`,
-      'cli-unavailable',
-      now()
-    )
+    return wslLoginEnvUnavailable(wslLabel, now())
   }
   if (result.proxyError) {
     return failed(result.proxyError, 'network', now())

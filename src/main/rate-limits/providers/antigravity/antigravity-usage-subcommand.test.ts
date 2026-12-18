@@ -1,5 +1,10 @@
+import { spawnSync } from 'node:child_process'
+import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import path from 'node:path'
 import { expect, it } from 'vitest'
 import { readingNeedsSignIn } from '../../../../shared/agent-usage/rate-limits/usage-sign-out'
+import { getProviderUsageErrorMessage } from '../../../../shared/agent-usage/status-copy/usage-error-copy'
 import { dueScheduledFailureRetryProviders } from '../../service/service-poll-scheduler'
 import {
   ANTIGRAVITY_USAGE_ARGS,
@@ -143,4 +148,121 @@ it('reports an agy 1.5.22+ missing quota summary like the empty groups of agy -p
       failureRetryDue: () => true
     })
   ).toEqual([])
+})
+
+it('blocks unified-session usage probes on agy < 1.5.30 (host and WSL) and allows 1.5.30+', async () => {
+  const probeHost = async (version: string) => {
+    const spawned: string[][] = []
+    const limits = await fetchAntigravityRateLimits({
+      ...hostProbe,
+      resolveActiveSlot: async () => 'unified',
+      resolveCommand: async () => '/usr/local/bin/agy',
+      runCommand: async (spec) => {
+        spawned.push([...(spec.args ?? [])])
+        if (spec.args?.[0] === '--version') {
+          return { code: 0, signal: null, stdout: `${version}\n`, stderr: '', timedOut: false }
+        }
+        return {
+          code: 0,
+          signal: null,
+          stdout: `${okUsageEnvelope(0.8)}\n`,
+          stderr: '',
+          timedOut: false
+        }
+      }
+    })
+    return { limits, spawned }
+  }
+
+  const stale = await probeHost('1.5.27')
+  expect(stale.spawned).toEqual([['--version']])
+  expect(stale.limits.status).toBe('unavailable')
+  expect(stale.limits.usageMetadata?.failureKind).toBe('usage-unavailable')
+  expect(stale.limits.error).toContain('1.5.30')
+  expect(stale.limits.error).toContain('1.5.27')
+  expect(stale.limits.error).toContain('agy update')
+  expect(readingNeedsSignIn(stale.limits)).toBe(false)
+  expect(getProviderUsageErrorMessage(stale.limits, (_key, fallback) => fallback)).toBe(
+    stale.limits.error
+  )
+  expect(
+    dueScheduledFailureRetryProviders({
+      activeProviders: [{ provider: 'antigravity', limits: stale.limits }],
+      isRetryAfterActive: () => false,
+      shouldSkipAutomatedFetch: () => false,
+      failureRetryDue: () => true
+    })
+  ).toEqual([])
+
+  const updated = await probeHost('1.5.30')
+  expect(updated.spawned).toEqual([['--version'], [...ANTIGRAVITY_USAGE_SUBCOMMAND_ARGS]])
+  expect(updated.limits.status).toBe('ok')
+  expect(updated.limits.weekly?.usedPercent).toBe(20)
+
+  if (process.platform === 'win32') {
+    return
+  }
+  const home = await mkdtemp(path.join(tmpdir(), 'agy-wsl-unified-version-'))
+  try {
+    const cliDir = path.join(home, '.gemini', 'antigravity-cli')
+    await mkdir(cliDir, { recursive: true })
+    await writeFile(path.join(cliDir, 'antigravity-oauth-token-unified'), '{}', { mode: 0o600 })
+    await writeFile(path.join(cliDir, 'antigravity-oauth-token-unified-session'), '', {
+      mode: 0o600
+    })
+
+    const probeWsl = async (version: string) => {
+      const spawned: string[][] = []
+      const limits = await fetchAntigravityRateLimits({
+        target: { runtime: 'wsl', wslDistro: 'Ubuntu' },
+        now: () => 1_700_000_000_000,
+        isWslDistroRunning: async () => true,
+        runWslCommand: async (spec) => {
+          if (spec.script) {
+            const res = spawnSync('sh', ['-c', spec.script], {
+              env: { HOME: home },
+              encoding: 'utf8'
+            })
+            return {
+              environmentResolved: true,
+              code: res.status,
+              stdout: res.stdout,
+              stderr: res.stderr,
+              timedOut: false
+            }
+          }
+          spawned.push([...(spec.args ?? [])])
+          if (spec.args?.[0] === '--version') {
+            return {
+              environmentResolved: true,
+              code: 0,
+              stdout: `${version}\n`,
+              stderr: '',
+              timedOut: false
+            }
+          }
+          return {
+            environmentResolved: true,
+            code: 0,
+            stdout: `${okUsageEnvelope(0.75)}\n`,
+            stderr: '',
+            timedOut: false
+          }
+        }
+      })
+      return { limits, spawned }
+    }
+
+    const wslStale = await probeWsl('1.5.29')
+    expect(wslStale.spawned).toEqual([['--version']])
+    expect(wslStale.limits.status).toBe('unavailable')
+    expect(wslStale.limits.usageMetadata?.failureKind).toBe('usage-unavailable')
+    expect(wslStale.limits.error).toContain('1.5.30')
+
+    const wslUpdated = await probeWsl('1.5.30')
+    expect(wslUpdated.spawned).toEqual([['--version'], [...ANTIGRAVITY_USAGE_SUBCOMMAND_ARGS]])
+    expect(wslUpdated.limits.status).toBe('ok')
+  } finally {
+    await rm(home, { recursive: true, force: true })
+  }
 })

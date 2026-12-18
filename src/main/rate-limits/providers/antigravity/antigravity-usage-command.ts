@@ -1,5 +1,6 @@
 import { TUI_AGENT_CONFIG } from '../../../../shared/agent-launch/catalog/tui-agent-config'
 import { hasReachedAppVersion } from '../../../../shared/app-lifecycle/identity/app-version'
+import type { AntigravityCredentialSlot } from '../../../antigravity/native-credential-slot'
 
 // agy 1.5.22+ `usage` uses silent auth only; print mode can fall back to browser OAuth (#65208).
 const MIN_USAGE_SUBCOMMAND_VERSION = '1.5.22'
@@ -39,6 +40,9 @@ export const ANTIGRAVITY_PROBE_ENV = { AGY_CLI_DISABLE_AUTO_UPDATE: 'true' } as 
 // Before agy 1.1.11, `/usage` in print mode spends a model turn (agy's bundled changelog).
 export const ANTIGRAVITY_MIN_USAGE_VERSION = '1.1.11'
 
+// agy 1.5.30 introduced unified sign-in and its separate login slot.
+export const ANTIGRAVITY_MIN_UNIFIED_SESSION_VERSION = '1.5.30'
+
 // Version probe spends no quota and starts no conversation.
 export const ANTIGRAVITY_VERSION_ARGS: readonly string[] = ['--version']
 
@@ -67,4 +71,23 @@ export function supportsInactiveAntigravityUsageOnPlatform(
   platform: NodeJS.Platform = process.platform
 ): boolean {
   return platform !== 'win32' && platform !== 'darwin'
+}
+
+export function antigravityUsageVersionGateError(
+  detectedVersion: string | null,
+  supportedVersion: string | null,
+  activeSlot: AntigravityCredentialSlot
+): string | null {
+  if (supportedVersion === null) {
+    return detectedVersion
+      ? `Antigravity usage needs agy ${ANTIGRAVITY_MIN_USAGE_VERSION} or newer (found ${detectedVersion}). Update the agy CLI to show quota in the status bar.`
+      : `Antigravity usage is unavailable because the agy CLI version could not be read. Update agy to ${ANTIGRAVITY_MIN_USAGE_VERSION} or newer.`
+  }
+  if (
+    activeSlot === 'unified' &&
+    !hasReachedAppVersion(supportedVersion, ANTIGRAVITY_MIN_UNIFIED_SESSION_VERSION)
+  ) {
+    return `Antigravity usage needs agy ${ANTIGRAVITY_MIN_UNIFIED_SESSION_VERSION} or newer for the active unified session (found ${supportedVersion}). Run \`agy update\` to show accurate quota.`
+  }
+  return null
 }

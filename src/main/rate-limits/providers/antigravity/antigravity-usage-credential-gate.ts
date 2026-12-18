@@ -6,6 +6,12 @@ import {
   agyCredentialPresence,
   type AgyCredentialPresence
 } from '../../../antigravity/agy-credential-presence'
+import {
+  resolveActiveAntigravitySlot,
+  type AntigravityActiveSlot,
+  type AntigravityCredentialSlot
+} from '../../../antigravity/native-credential-slot'
+import { antigravityUsesFileStoreAsync } from '../../../antigravity/native-file-credentials'
 import type { WslResult, WslSpec } from '../../../wsl/execution/wsl-runner'
 
 export const ANTIGRAVITY_SIGNED_OUT_REASON =
@@ -30,7 +36,7 @@ const WSL_CREDENTIAL_CHECK_SCRIPT = [
   'u=${u#"${u%%[![:space:]]*}"}',
   'u=${u%"${u##*[![:space:]]}"}',
   'case "$u" in \'\'|1|[Tt][Rr][Uu][Ee]|[Oo][Nn]) unified=1 ;; *) unified=0 ;; esac',
-  'if [ "$unified" = 1 ] && [ -e "$cli/antigravity-oauth-token-unified-session" ]; then test -e "$cli/antigravity-oauth-token-unified"; else test -e "$cli/antigravity-oauth-token"; fi'
+  'if [ "$unified" = 1 ] && [ -e "$cli/antigravity-oauth-token-unified-session" ]; then test -e "$cli/antigravity-oauth-token-unified" && printf unified; else test -e "$cli/antigravity-oauth-token" && printf legacy; fi'
 ].join('\n')
 
 export type AntigravityCredentialPresenceCheck = (options: {
@@ -39,6 +45,12 @@ export type AntigravityCredentialPresenceCheck = (options: {
   platform: NodeJS.Platform
   signal?: AbortSignal
 }) => Promise<AgyCredentialPresence>
+
+export type AntigravityActiveSlotResolver = (options: {
+  homePath: string
+  env: NodeJS.ProcessEnv
+  platform: NodeJS.Platform
+}) => Promise<AntigravityActiveSlot>
 
 export type WslAntigravityRunner = (spec: WslSpec) => Promise<WslResult>
 
@@ -87,6 +99,14 @@ export function antigravityUsageTimedOut(now: number): ProviderRateLimits {
   )
 }
 
+export function wslLoginEnvUnavailable(wslLabel: string, now: number): ProviderRateLimits {
+  return antigravityUsageFailed(
+    `Antigravity usage is not available. The login environment in ${wslLabel} could not be read. Try refreshing again.`,
+    'cli-unavailable',
+    now
+  )
+}
+
 export function antigravityUsageSignInHold(retryAtMs: number, now: number): ProviderRateLimits {
   return {
     ...antigravityUsageUnavailable(
@@ -109,6 +129,8 @@ export async function checkHostAntigravityUsageCredentials(options: {
   env: NodeJS.ProcessEnv
   platform: NodeJS.Platform
   checkCredentialPresence?: AntigravityCredentialPresenceCheck
+  resolveActiveSlot?: AntigravityActiveSlotResolver
+  onSlot?: (slot: AntigravityCredentialSlot) => void
   signal?: AbortSignal
   now: () => number
 }): Promise<ProviderRateLimits | null> {
@@ -158,6 +180,35 @@ export async function checkHostAntigravityUsageCredentials(options: {
   if (presence === 'locked') {
     return antigravityUsageUnavailable(LOCKED_KEYRING_REASON, 'keychain-unavailable', options.now())
   }
+  const resolveSlot =
+    options.resolveActiveSlot ??
+    (options.checkCredentialPresence
+      ? null
+      : async ({ homePath, env, platform }: Parameters<AntigravityActiveSlotResolver>[0]) =>
+          resolveActiveAntigravitySlot({
+            userHome: homePath,
+            keyringBypassed: await antigravityUsesFileStoreAsync(env, platform),
+            env,
+            platform
+          }))
+  if (resolveSlot) {
+    const slot = await resolveSlot({
+      homePath: options.homePath,
+      env: options.env,
+      platform: options.platform
+    })
+    if (options.signal?.aborted) {
+      return antigravityUsageCancelled(options.now())
+    }
+    if (slot === 'unreadable') {
+      return antigravityUsageUnavailable(
+        LOCKED_KEYRING_REASON,
+        'keychain-unavailable',
+        options.now()
+      )
+    }
+    options.onSlot?.(slot)
+  }
   return null
 }
 
@@ -166,6 +217,7 @@ export async function checkWslAntigravityUsageCredentials(options: {
   distro: string
   wslLabel: string
   runWsl: WslAntigravityRunner
+  onSlot?: (slot: AntigravityCredentialSlot) => void
   signal?: AbortSignal
   now: () => number
 }): Promise<ProviderRateLimits | null> {
@@ -186,11 +238,7 @@ export async function checkWslAntigravityUsageCredentials(options: {
   }
   // Fail closed when the login environment could not be resolved so default `$HOME` never mismatches `agy`'s login `$HOME`.
   if (!check.environmentResolved) {
-    return antigravityUsageFailed(
-      `Antigravity usage is not available. The login environment in ${options.wslLabel} could not be read. Try refreshing again.`,
-      'cli-unavailable',
-      options.now()
-    )
+    return wslLoginEnvUnavailable(options.wslLabel, options.now())
   }
   if (check.code === 1) {
     return antigravityUsageUnavailable(
@@ -206,5 +254,6 @@ export async function checkWslAntigravityUsageCredentials(options: {
       options.now()
     )
   }
+  options.onSlot?.(check.stdout.trim() === 'unified' ? 'unified' : 'legacy')
   return null
 }
