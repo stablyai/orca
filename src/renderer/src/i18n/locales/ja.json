@@ -2282,19 +2282,17 @@
       "bunAotRuntime": {
         "title": "Bun AOT ランタイム",
         "description": "ネイティブランタイムをダウンロードし、起動を高速化してメモリ使用量を減らします。",
-        "copy": "バックグラウンドヘルパーをネイティブの Bun AOT ランタイムで実行し、起動の高速化とメモリ使用量の削減を行います。オフにすると Electron に戻ります。この実験的スイッチは再起動後に非表示になります。",
+        "copy": "Bun AOT（約 88 MB）をダウンロードし、バックグラウンドヘルパーの起動を高速化してメモリ使用量を減らします。再起動後に適用します。オフにすると Electron に戻ります。",
         "active": "このセッションで有効です。",
         "toggleLabel": "Bun AOT ランタイムを切り替え",
         "restartBanner": "ランタイムの変更を適用するには Orca を再起動してください。",
-        "restartDisableBanner": "Electron に戻すには Orca を再起動してください。この実験的スイッチは再起動後に非表示になります。",
-        "hiddenOnCloseBanner": "この実験的機能は新規オプトインが一時停止されており、設定を閉じるとこのスイッチは非表示になります。",
         "restarting": "再起動中…",
         "restartNow": "今すぐ再起動",
         "dialog": {
           "disableTitle": "再起動して標準ランタイムに戻す",
           "readyTitle": "Bun AOT ランタイムの準備完了",
           "downloadTitle": "Bun AOT ランタイムをダウンロード中",
-          "disableDesc": "再起動後、標準の Electron ヘルパーランタイムに戻ります。この実験的機能は新規オプトインが一時停止されており、再起動後にこのスイッチは非表示になります。",
+          "disableDesc": "再起動後、標準の Electron ヘルパーランタイムに戻ります。",
           "readyDesc": "Orca を再起動すると、コンパイル済みの Bun AOT ランタイムでバックグラウンドヘルパーが起動します。",
           "downloadDesc": "このマシン用のネイティブ Bun AOT ヘルパーバイナリを取得しています。いつでもキャンセルして標準ランタイムのまま利用できます。"
         },
