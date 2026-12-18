@@ -1,3 +1,4 @@
+import { spawn, type ChildProcess } from 'node:child_process'
 import { tmpdir } from 'node:os'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { isBackgroundTaskBlock } from '../../../shared/native-chat/native-chat-types'
@@ -605,5 +606,102 @@ describe('OpenCode reactive wakeups', () => {
       )
     })
     expect(adapter.hasOwnedAcquisition(HOST_TEST_SESSION)).toBe(true)
+
+    // 5. Real local child processes settle at turn end once exited (same turn and later turn)
+    // while still-running local children stay working across end_turn.
+    const spawnHold = (): ChildProcess =>
+      spawn(process.execPath, ['-e', 'setTimeout(() => {}, 60_000)'], { stdio: 'ignore' })
+    const stopAndWait = (child: ChildProcess) =>
+      new Promise<void>((resolve) => {
+        if (child.exitCode !== null || child.signalCode !== null) {
+          resolve()
+          return
+        }
+        child.once('exit', () => resolve())
+        child.kill()
+      })
+    const shortChild = spawnHold()
+    const longChild = spawnHold()
+    try {
+      expect(shortChild.pid).toBeGreaterThan(0)
+      expect(longChild.pid).toBeGreaterThan(0)
+
+      const p6 = await promptFor('Run two real background shells.', 3)
+      sendUpdate({
+        sessionUpdate: 'tool_call',
+        toolCallId: 'call_real_short',
+        title: 'shell',
+        kind: 'execute',
+        status: 'in_progress',
+        rawInput: { command: 'short-job', background: true }
+      })
+      sendUpdate({
+        sessionUpdate: 'tool_call_update',
+        toolCallId: 'call_real_short',
+        status: 'completed',
+        rawOutput: {
+          metadata: { status: 'running', shellID: 'sh_real_short', pid: shortChild.pid }
+        }
+      })
+      sendUpdate({
+        sessionUpdate: 'tool_call',
+        toolCallId: 'call_real_long',
+        title: 'shell',
+        kind: 'execute',
+        status: 'in_progress',
+        rawInput: { command: 'dev-server', background: true }
+      })
+      sendUpdate({
+        sessionUpdate: 'tool_call_update',
+        toolCallId: 'call_real_long',
+        status: 'completed',
+        rawOutput: { metadata: { status: 'running', shellID: 'sh_real_long', pid: longChild.pid } }
+      })
+      await eventually(async () => {
+        const tasks = await backgroundTasks()
+        expect(tasks).toContainEqual(
+          expect.objectContaining({ taskId: 'sh_real_short', state: 'working' })
+        )
+        expect(tasks).toContainEqual(
+          expect.objectContaining({ taskId: 'sh_real_long', state: 'working' })
+        )
+      })
+
+      await stopAndWait(shortChild)
+      agent().reply(p6, { stopReason: 'end_turn' })
+      await eventually(() => expect(completions).toHaveLength(6))
+
+      await eventually(async () => {
+        const tasks = await backgroundTasks()
+        expect(tasks).toContainEqual(
+          expect.objectContaining({ taskId: 'sh_real_short', state: 'unverifiable' })
+        )
+        expect(tasks).toContainEqual(
+          expect.objectContaining({ taskId: 'sh_real_long', state: 'working' })
+        )
+      })
+      expect(adapter.relayOpenWork(HOST_TEST_SESSION)).toEqual({
+        task: [],
+        'wake-task': [['sh_real_long']],
+        subagent: []
+      })
+
+      const p7 = await promptFor('Second turn while dev-server stops.', 3)
+      await stopAndWait(longChild)
+      agent().reply(p7, { stopReason: 'end_turn' })
+      await eventually(() => expect(completions).toHaveLength(7))
+
+      await eventually(async () => {
+        expect(await backgroundTasks()).toContainEqual(
+          expect.objectContaining({ taskId: 'sh_real_long', state: 'unverifiable' })
+        )
+      })
+      expect(adapter.relayOpenWork(HOST_TEST_SESSION)).toEqual({ task: [], subagent: [] })
+      expect(host.collaboratorsForTests().clientDelivery.childWorkOpen(HOST_TEST_SESSION)).toBe(
+        false
+      )
+    } finally {
+      await Promise.all([stopAndWait(shortChild), stopAndWait(longChild)])
+    }
   })
 })

@@ -27,6 +27,12 @@ export function isSshOrcadHostTarget(target: OrcadHostTarget): target is SshTarg
 
 export type OrcadHostTransport = RemoteInstallTransport & {
   readonly cleanupTransport?: OrcadHostTransport
+  /** Verify bytes in a new private payload. The caller owns publication and cleanup. */
+  readonly uploadPrivatePayload?: (
+    source: string,
+    destination: string,
+    signal?: AbortSignal
+  ) => Promise<void>
   getTarget(): OrcadHostTarget
   /** Absent on SSH, which detaches with nohup. */
   readonly orcadLaunchDetach?: OrcadLaunchDetach

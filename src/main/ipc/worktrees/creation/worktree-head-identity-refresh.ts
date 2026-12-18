@@ -4,7 +4,7 @@ import {
   type BroadcastableWindow
 } from '../../../host/full-window-broadcast-port'
 import type { WorktreeHeadIdentity } from '../../../../shared/worktree/types'
-import { notifyWorktreeHeadIdentitiesChanged } from '../worktree-remote'
+import { notifyWorktreeHeadIdentitiesChanged } from '../worktree-change-notifications'
 import {
   createWorktreeHeadIdentityCache,
   readGitCommonHeadIdentities,

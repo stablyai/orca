@@ -4,32 +4,46 @@ import {
   isSubagentGroupBlock,
   isToolCallBlock,
   type NativeChatBlock,
-  type NativeChatMessage
+  type NativeChatMessage,
+  type NativeChatToolCallBlock
 } from '../../../../../../src/shared/native-chat/native-chat-types'
 import {
   nativeChatToolRunClauses,
   type NativeChatToolRunClause
 } from '../../../../../../src/shared/native-chat/tools/native-chat-tool-run-sentence'
-import { withoutCompanionDiffs } from '../../../../../../src/shared/native-chat/tools/native-chat-companion-diff'
-import { buildEditCards } from '../../../../../../src/shared/native-chat/tools/native-chat-edit-cards'
+import {
+  companionDiffCallId,
+  withoutCompanionDiffs
+} from '../../../../../../src/shared/native-chat/tools/native-chat-companion-diff'
+import { buildEditSummaries } from '../../../../../../src/shared/native-chat/tools/native-chat-edit-cards'
+import { pairToolBlocks } from '../../../../../../src/shared/native-chat/tools/native-chat-tool-pairs'
 import { nativeChatToolRunOutcome } from '../../../../../../src/shared/native-chat/tools/native-chat-tool-run-outcome'
+import { agentJournalToolCallLifecycle } from '../../../../../../src/shared/agent-session/journal/agent-journal-tool-call-lifecycle'
 import { normalizeBackgroundTaskState } from '../../../../../../src/shared/native-chat/input/task-lists/native-chat-background-task-row'
 import { normalizeSubagentState } from '../../../../../../src/shared/native-chat/transcript/subagents/native-chat-subagent-summary'
 import { isNativeChatOrcaCard } from '../../../../../../src/shared/native-chat/native-chat-orca-card'
 import { isStoppedBeforeStartBlock } from '../../../../../../src/shared/native-chat/transcript/pending-sends/native-chat-stopped-before-start'
-import type { NativeChatToolCategory } from '../../../../../../src/shared/native-chat/tools/native-chat-tool-icon'
+import {
+  nativeChatToolCategory,
+  type NativeChatToolCategory
+} from '../../../../../../src/shared/native-chat/tools/native-chat-tool-icon'
 import type { Translate } from '../../../../i18n/mobile-i18n'
 
 export type MobileNativeChatTurnSummary = {
   /** Kinds of step and their counts: edits first, then in the order the turn first used them. */
   clauses: readonly NativeChatToolRunClause[]
   failed: number
+  /** Orca workers the turn started; their start rows fold into the turn like its steps. */
+  workers: number
 }
 
-/** A background command or subagent group that finished fine says nothing the turn's answer doesn't. */
+/** A background command or subagent group that finished fine folds with its settled turn. */
 function finishedFine(block: NativeChatBlock): boolean {
+  // Stopped is as finished as done: only work still running, or failed, has news after the turn.
   if (isBackgroundTaskBlock(block)) {
-    return normalizeBackgroundTaskState(block.state) === 'done'
+    // Status unavailable is lost contact, not an outcome: it stays out where it can be seen.
+    const state = normalizeBackgroundTaskState(block.state)
+    return state === 'done' || state === 'idle'
   }
   return (
     isSubagentGroupBlock(block) &&
@@ -38,10 +52,14 @@ function finishedFine(block: NativeChatBlock): boolean {
   )
 }
 
-/** On a phone a finished background command or subagent folds with its turn; one still running,
- *  failed or stopped stays out of the fold, as Orca cards always do. */
+/** On a phone a finished or stopped background command or subagent folds with its turn; one still
+ *  running or failed stays out of the fold, as Orca cards always do. */
 export function mobileNativeChatOutlivesTurn(message: NativeChatMessage, shared: boolean): boolean {
-  if (!shared || isNativeChatOrcaCard(message)) {
+  // A worker's start is a step of its turn: the live rail reaches it while it runs, its report after.
+  if (!shared || message.agentStart) {
+    return false
+  }
+  if (isNativeChatOrcaCard(message)) {
     return shared
   }
   // An MCP app or a send stopped before it started outlives for its own reason.
@@ -58,39 +76,167 @@ export function mobileNativeChatOutlivesTurn(message: NativeChatMessage, shared:
   )
 }
 
+const EMPTY_TURN_SUMMARIES: ReadonlyMap<string, MobileNativeChatTurnSummary> = new Map()
+const toolBlocksByRow = new WeakMap<readonly NativeChatBlock[], readonly NativeChatBlock[]>()
+const summaryByLastRow = new WeakMap<
+  NativeChatMessage,
+  { rows: readonly NativeChatMessage[]; summary: MobileNativeChatTurnSummary }
+>()
+
+function rowToolBlocks(blocks: readonly NativeChatBlock[]): readonly NativeChatBlock[] {
+  const cached = toolBlocksByRow.get(blocks)
+  if (cached !== undefined) {
+    return cached
+  }
+  const tools = blocks.filter((block) => block.type === 'tool-call' || block.type === 'tool-result')
+  toolBlocksByRow.set(blocks, tools)
+  return tools
+}
+
+export function sameMobileNativeChatTurnSummary(
+  a: MobileNativeChatTurnSummary | undefined,
+  b: MobileNativeChatTurnSummary | undefined
+): boolean {
+  return (
+    a === b ||
+    (!!a &&
+      !!b &&
+      a.failed === b.failed &&
+      a.workers === b.workers &&
+      a.clauses.length === b.clauses.length &&
+      a.clauses.every(
+        (clause, index) =>
+          clause.category === b.clauses[index]!.category && clause.count === b.clauses[index]!.count
+      ))
+  )
+}
+
+function summarizeTurn(turnRows: readonly NativeChatMessage[]): MobileNativeChatTurnSummary {
+  const blocks: NativeChatBlock[] = []
+  const toolCalls: NativeChatToolCallBlock[] = []
+  for (const row of turnRows) {
+    for (const block of rowToolBlocks(row.blocks)) {
+      blocks.push(block)
+      if (isToolCallBlock(block)) {
+        toolCalls.push(block)
+      }
+    }
+  }
+  const unlandedCalls = new Set<NativeChatToolCallBlock>()
+  for (const pair of pairToolBlocks(blocks)) {
+    if (!pair.call) {
+      continue
+    }
+    const lifecycle = agentJournalToolCallLifecycle(pair.call)
+    if (
+      lifecycle === 'failed' ||
+      lifecycle === 'interrupted' ||
+      lifecycle === 'running' ||
+      (lifecycle !== 'completed' && pair.result === undefined) ||
+      pair.result?.isError === true
+    ) {
+      unlandedCalls.add(pair.call)
+    }
+  }
+  const unlandedCallIds = new Set<string>()
+  for (const call of unlandedCalls) {
+    if (call.callId !== undefined) {
+      unlandedCallIds.add(call.callId)
+    }
+  }
+  const visibleCalls = withoutCompanionDiffs(toolCalls)
+  const clauses = nativeChatToolRunClauses(visibleCalls)
+  // Edits count files, as the turn's diff does: a write and then an edit to one file is one file.
+  const editedPaths = new Set<string>()
+  for (const [call, edit] of buildEditSummaries(blocks)) {
+    if (nativeChatToolCategory(call.name, call.mcpIdentity, call.input) !== 'fileChange') {
+      continue
+    }
+    const owner = companionDiffCallId(call)
+    if (owner !== null && unlandedCallIds.has(owner)) {
+      continue
+    }
+    for (const file of edit.files) {
+      editedPaths.add(file.path)
+    }
+  }
+  let succeededFileChanges = 0
+  for (const call of visibleCalls) {
+    if (
+      !unlandedCalls.has(call) &&
+      nativeChatToolCategory(call.name, call.mcpIdentity, call.input) === 'fileChange'
+    ) {
+      succeededFileChanges += 1
+    }
+  }
+  const editCount = editedPaths.size > 0 ? editedPaths.size : succeededFileChanges
+  const edits: NativeChatToolRunClause[] =
+    editCount > 0 ? [{ category: 'fileChange', count: editCount }] : []
+  return {
+    clauses: [...edits, ...clauses.filter((clause) => clause.category !== 'fileChange')],
+    failed: nativeChatToolRunOutcome(blocks, { activeTurnIsWorking: false }).failedCallCount,
+    workers: 0
+  }
+}
+
 export function mobileNativeChatTurnSummaries(
   rows: readonly NativeChatMessage[],
-  turnKeys: readonly (string | undefined)[]
+  turnKeys: readonly (string | undefined)[],
+  settledTurnKeys?: ReadonlySet<string>
 ): ReadonlyMap<string, MobileNativeChatTurnSummary> {
-  const blocksByTurn = new Map<string, NativeChatBlock[]>()
-  rows.forEach((row, index) => {
+  if (settledTurnKeys !== undefined && settledTurnKeys.size === 0) {
+    return EMPTY_TURN_SUMMARIES
+  }
+  const rowsByTurn = new Map<string, NativeChatMessage[]>()
+  const workersByTurn = new Map<string, Set<string>>()
+  for (let index = 0; index < rows.length; index += 1) {
     const turnKey = turnKeys[index]
-    if (turnKey === undefined || row.role !== 'assistant') {
-      return
+    const row = rows[index]!
+    if (turnKey === undefined || (settledTurnKeys !== undefined && !settledTurnKeys.has(turnKey))) {
+      continue
     }
-    const tools = row.blocks.filter(
-      (block) => block.type === 'tool-call' || block.type === 'tool-result'
-    )
-    if (tools.length > 0) {
-      blocksByTurn.set(turnKey, [...(blocksByTurn.get(turnKey) ?? []), ...tools])
+    // A handoff starts an agent of its own, not a worker.
+    if (row.agentStart && !row.agentHandoff) {
+      const started = workersByTurn.get(turnKey) ?? new Set<string>()
+      started.add(row.agentStartDispatchId ?? row.id)
+      workersByTurn.set(turnKey, started)
     }
-  })
+    if (row.role !== 'assistant') {
+      continue
+    }
+    if (rowToolBlocks(row.blocks).length === 0) {
+      continue
+    }
+    let turnRows = rowsByTurn.get(turnKey)
+    if (!turnRows) {
+      turnRows = []
+      rowsByTurn.set(turnKey, turnRows)
+    }
+    turnRows.push(row)
+  }
+  if (rowsByTurn.size === 0 && workersByTurn.size === 0) {
+    return EMPTY_TURN_SUMMARIES
+  }
   const summaries = new Map<string, MobileNativeChatTurnSummary>()
-  for (const [turnKey, blocks] of blocksByTurn) {
-    const clauses = nativeChatToolRunClauses(withoutCompanionDiffs(blocks.filter(isToolCallBlock)))
-    // Edits count files, as the turn's diff does: a write and then an edit to one file is one file.
-    const editedPaths = new Set(
-      [...buildEditCards(blocks).editCards.values()].flatMap((card) =>
-        card.files.map((file) => file.path)
-      )
-    )
-    const edits = clauses
-      .filter((clause) => clause.category === 'fileChange')
-      .map((clause) => (editedPaths.size > 0 ? { ...clause, count: editedPaths.size } : clause))
-    summaries.set(turnKey, {
-      clauses: [...edits, ...clauses.filter((clause) => clause.category !== 'fileChange')],
-      failed: nativeChatToolRunOutcome(blocks, { activeTurnIsWorking: false }).failedCallCount
-    })
+  for (const [turnKey, turnRows] of rowsByTurn) {
+    const lastRow = turnRows.at(-1)!
+    const cached = summaryByLastRow.get(lastRow)
+    if (
+      cached &&
+      cached.rows.length === turnRows.length &&
+      cached.rows.every((row, index) => row === turnRows[index])
+    ) {
+      summaries.set(turnKey, cached.summary)
+      continue
+    }
+    const summary = summarizeTurn(turnRows)
+    summaryByLastRow.set(lastRow, { rows: turnRows, summary })
+    summaries.set(turnKey, summary)
+  }
+  // Orca workers the turn started count beside its steps.
+  for (const [turnKey, started] of workersByTurn) {
+    const steps = summaries.get(turnKey) ?? { clauses: [], failed: 0, workers: 0 }
+    summaries.set(turnKey, { ...steps, workers: started.size })
   }
   return summaries
 }
@@ -144,7 +290,7 @@ function clauseWords(category: NativeChatToolCategory, count: number, t: Transla
   }
 }
 
-/** "1 file edited · 4 commands", with any failures said apart so they can stand out. */
+/** "1 file edited · 4 commands", with any failures said apart ("· 1 failed") so they can stand out. */
 export function mobileNativeChatTurnSummaryWords(
   summary: MobileNativeChatTurnSummary,
   t: Translate
@@ -154,6 +300,15 @@ export function mobileNativeChatTurnSummaryWords(
       summary.failed > 0
         ? t('chat.turnSummary.failed', '{{value0}} failed', { value0: summary.failed })
         : null,
-    words: summary.clauses.map(({ category, count }) => clauseWords(category, count, t)).join(' · ')
+    words: [
+      ...summary.clauses.map(({ category, count }) => clauseWords(category, count, t)),
+      ...(summary.workers > 0
+        ? [
+            summary.workers === 1
+              ? t('chat.turnSummary.worker', '1 worker')
+              : t('chat.turnSummary.workers', '{{value0}} workers', { value0: summary.workers })
+          ]
+        : [])
+    ].join(' · ')
   }
 }

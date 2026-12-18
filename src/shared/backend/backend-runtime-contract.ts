@@ -1,3 +1,8 @@
+import {
+  BACKEND_CATALOG_IPC_INVOKE_CHANNELS,
+  CATALOG_BROADCASTS
+} from './backend-worktree-ipc-channels'
+import { OWNERSHIP_CREATED_ELSEWHERE_CHANNEL } from '../window-ownership/window-ownership-contracts'
 import { z } from 'zod'
 import { lazyZodSchema } from '../schema/lazy-zod-schema'
 import {
@@ -31,31 +36,7 @@ export {
   type BackendTerminalNotifyChannel
 } from './backend-terminal-ipc-channels'
 
-export const BACKEND_CATALOG_IPC_INVOKE_CHANNELS = (
-  [
-    ['repos:list', 'repos:listWslMoved', 'repos:listHostCatalogSnapshots'],
-    ['repos:add', 'repos:create', 'repos:update', 'repos:removeForHost'],
-    ['repos:reorder', 'repos:reorderForHost', 'repos:isGitAvailable'],
-    ['repos:clone', 'repos:checkCloneTarget', 'repos:cloneAbort'],
-    ['repos:getDefaultCreateProjectParent', 'repos:getBaseRefDefault'],
-    ['repos:searchBaseRefs', 'repos:searchBaseRefDetails'],
-    ['projects:list', 'projects:create', 'projects:deleteStandalone', 'projects:update'],
-    ['projects:getMultiRepoStatus', 'projects:getCompanionFileDiff', 'projects:probeMemberPath'],
-    ['projects:listSecretBindings', 'projects:checkSecretsReadiness'],
-    ['projects:setSecretBinding', 'projects:deleteSecretBinding'],
-    ['projects:commitCompanionMember', 'projects:pushCompanionMember'],
-    ['projectHostSetups:list', 'projectHostSetups:create', 'projectHostSetups:setupExistingFolder'],
-    ['projectHostSetups:update', 'projectHostSetups:delete'],
-    ['projectGroups:list', 'projectGroups:create', 'projectGroups:delete'],
-    ['projectGroups:update', 'projectGroups:updateMany', 'projectGroups:moveProject'],
-    ['projectGroups:scanNested', 'projectGroups:cancelNestedScan', 'projectGroups:importNested'],
-    ['projectGroups:checkHooks', 'projectGroups:upgradeToMultiRepoProject'],
-    ['folderWorkspaces:list', 'folderWorkspaces:get', 'folderWorkspaces:getPathStatus'],
-    ['folderWorkspaces:create', 'folderWorkspaces:update', 'folderWorkspaces:delete'],
-    ['sparsePresets:list', 'sparsePresets:save', 'sparsePresets:remove']
-  ] as const
-).flat()
-
+export { BACKEND_CATALOG_IPC_INVOKE_CHANNELS } from './backend-worktree-ipc-channels'
 export const BACKEND_CORE_IPC_INVOKE_CHANNELS = [
   ...BACKEND_CATALOG_IPC_INVOKE_CHANNELS,
   'stats:summary',
@@ -92,7 +73,7 @@ export const BACKEND_CORE_IPC_INVOKE_CHANNELS = [
 export type BackendCoreIpcInvokeChannel = (typeof BACKEND_CORE_IPC_INVOKE_CHANNELS)[number]
 
 /** One-way notify channels forwarded from Electron main to the desktop backend. */
-export const BACKEND_CORE_IPC_NOTIFY_CHANNELS = [
+export const BACKEND_RENDERER_NOTIFY_CHANNELS = [
   'agentStatus:drop',
   'agentStatus:reconcileEndedProcess',
   'agentStatus:dropByTabPrefix',
@@ -102,9 +83,13 @@ export const BACKEND_CORE_IPC_NOTIFY_CHANNELS = [
   'agentStatus:listVerdicts'
 ] as const
 
+export const BACKEND_CORE_IPC_NOTIFY_CHANNELS = [
+  ...BACKEND_RENDERER_NOTIFY_CHANNELS,
+  'window:visibility'
+] as const
+
 export type BackendCoreIpcNotifyChannel = (typeof BACKEND_CORE_IPC_NOTIFY_CHANNELS)[number]
 
-const CATALOG_BROADCASTS = ['repos:changed', 'sparsePresets:changed', 'worktrees:changed'] as const
 export function isCatalogBroadcast(
   channel: string
 ): channel is (typeof CATALOG_BROADCASTS)[number] {
@@ -114,8 +99,11 @@ export function isCatalogBroadcast(
 /** Allow-listed renderer push channels the backend may ask main to deliver via `runtime-ipc.host`. */
 export const BACKEND_CORE_IPC_HOST_SEND_CHANNELS = [
   ...CATALOG_BROADCASTS,
+  OWNERSHIP_CREATED_ELSEWHERE_CHANNEL,
   'repos:clone-progress',
   'projectGroups:scanNestedProgress',
+  'workspaceCleanup:scanProgress',
+  'workspaceSpace:progress',
   'aiVault:scanProgress',
   'aiVault:scanPartialSessions',
   'gh:prRefreshEvent',
@@ -142,6 +130,7 @@ export const BackendRuntimeCallParamsSchema = lazyZodSchema(() =>
       method: z.string().min(1).max(256),
       params: z.unknown().optional(),
       connectionId: z.string().min(1).max(256),
+      windowKey: z.string().min(1).optional(),
       orchestration: z
         .object({
           contractVersion: z.number().int().nonnegative(),
@@ -158,6 +147,7 @@ export const BackendRuntimeSubscribeParamsSchema = lazyZodSchema(() =>
   z
     .object({
       subscriptionId: z.string().min(1).max(256),
+      windowKey: z.string().min(1).optional(),
       method: z.string().min(1).max(256),
       params: z.unknown().optional(),
       connectionId: z.string().min(1).max(256)
@@ -211,7 +201,19 @@ export const BackendRuntimeTerminalNotifyParamsSchema = ipcParams(BACKEND_TERMIN
 export type BackendRuntimeTerminalNotifyParams = z.infer<
   typeof BackendRuntimeTerminalNotifyParamsSchema
 >
-export const BackendRuntimeCoreIpcInvokeParamsSchema = ipcParams(BACKEND_CORE_IPC_INVOKE_CHANNELS)
+export const BackendRuntimeCoreIpcInvokeParamsSchema = lazyZodSchema(() =>
+  z.object({
+    channel: z.enum(BACKEND_CORE_IPC_INVOKE_CHANNELS),
+    args: z.array(z.unknown()).max(4),
+    senderId: z.number().int().nonnegative(),
+    senderWindow: z
+      .object({
+        windowKey: z.string().min(1),
+        kind: z.enum(['main', 'workspace', 'tab', 'project', 'bot'])
+      })
+      .optional()
+  })
+)
 export type BackendRuntimeCoreIpcInvokeParams = z.infer<
   typeof BackendRuntimeCoreIpcInvokeParamsSchema
 >
@@ -262,6 +264,7 @@ export const BackendRuntimeCoreIpcHostParamsSchema = lazyZodSchema(() =>
       channel: z.enum(BACKEND_CORE_IPC_HOST_SEND_CHANNELS),
       args: z.array(z.unknown()).max(4)
     }),
+    z.object({ op: z.literal('rewatchMountedPaths'), paths: z.array(z.string()) }),
     z.object({ op: z.literal('trash'), path: z.string().min(1) }),
     z.object({
       op: z.literal('jiraGrant'),
