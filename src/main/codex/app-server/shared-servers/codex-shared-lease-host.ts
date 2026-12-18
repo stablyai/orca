@@ -147,9 +147,17 @@ export function dispatchCodexLeaseFrame(
   }
 }
 
+export function forgetCodexAbandonments(lease: CodexSharedServerLease): void {
+  for (const observation of lease.abandoning.values()) {
+    observation?.forget()
+  }
+  lease.abandoning.clear()
+}
+
 /** The chat left stopping nothing of its run. What it never saw is dropped (Codex has it), and its
  *  unanswered requests wait for the thread's next chat. */
 export function endCodexLeaseQuietly(lease: CodexSharedServerLease): void {
+  forgetCodexAbandonments(lease)
   lease.unregister()
   lease.queue.take()
   for (const giveUp of lease.outstanding) {

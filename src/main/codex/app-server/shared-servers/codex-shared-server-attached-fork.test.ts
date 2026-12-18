@@ -115,3 +115,81 @@ it('does not reclaim an unsubscribed source from an older close snapshot', async
   peer.markOutdated?.()
   await peer.close()
 })
+
+it.each([
+  ['before failure', 'exited'],
+  ['during release', 'exited'],
+  ['missing', 'live'],
+  ['other thread', 'live'],
+  ['one of two', 'live'],
+  ['terminal check failed', 'live'],
+  ['replay', 'live'],
+  ['before fork', 'live']
+] as const)(
+  'uses only a matching live close after a lost fork unsubscribe reply (%s)',
+  async (when, expected) => {
+    let child = 'rejected-child'
+    const failed = Promise.withResolvers<void>()
+    let replay: CodexAppServerConnection['relay']
+    const { creator, peer, server } = await pair((physical) => {
+      if (when === 'replay') {
+        Object.defineProperty(physical, 'relay', { get: () => replay })
+      }
+      const request = physical.request
+      physical.request = async (method, params, options) => {
+        if (method === 'thread/fork') {
+          const reply = { thread: { id: child } }
+          options?.onReply?.(reply)
+          return reply
+        }
+        if (method === 'thread/unsubscribe' && params?.threadId === child) {
+          if (when === 'before failure') {
+            server.finishUnload(child)
+          }
+          failed.resolve()
+          throw new Error('lost unsubscribe reply')
+        }
+        if (method === 'thread/backgroundTerminals/list' && when === 'terminal check failed') {
+          throw new Error('cannot list terminals')
+        }
+        if (method === 'thread/backgroundTerminals/list' && when === 'during release') {
+          server.finishUnload(child)
+        }
+        return request(method, params, options)
+      }
+    })
+    if (when === 'before fork') {
+      server.finishUnload(child)
+    }
+    await creator.request('thread/fork', { threadId: 'parent', attachToSource: true })
+    await failed.promise
+    if (when === 'one of two' || when === 'terminal check failed') {
+      server.finishUnload(child)
+    }
+    if (when === 'one of two') {
+      child = 'second-rejected-child'
+      await creator.request('thread/fork', { threadId: 'parent', attachToSource: true })
+    }
+    if (when === 'other thread') {
+      server.finishUnload('unrelated')
+    }
+    if (when === 'replay') {
+      replay = {
+        reattached: true,
+        ownServer: false,
+        releaseOutput: () => {},
+        endedWork: () => undefined,
+        openWork: () => undefined,
+        recordSeq: () => 1,
+        replayThrough: () => 1
+      }
+      server.finishUnload(child)
+      replay = undefined
+    }
+    await creator.close()
+    expect(creator.closeResult?.tree).toBe(expected)
+    expect(peer.closed).toBe(false)
+    peer.markOutdated?.()
+    await peer.close()
+  }
+)

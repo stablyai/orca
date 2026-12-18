@@ -36,12 +36,27 @@ export function trackCodexLeaseRelease(threadIds: string[], released: Promise<vo
   }
 }
 
+export type CodexCloseObservation = { confirmed: () => boolean; forget: () => void }
+
 export class CodexThreadClosings {
+  private readonly observations = new Map<string, Set<() => void>>()
   private readonly finishByThread = new Map<string, (confirmed?: boolean) => void>()
   private readonly promiseByThread = new Map<string, Promise<boolean>>()
   private readonly unconfirmed = new Map<string, () => void>()
   private readonly groups = new Set<ThreadGroup>()
   private disposed = false
+
+  /** A failed unsubscribe may still be proven by a later live close on this server. */
+  observeClose(threadId: string): CodexCloseObservation | null {
+    if (this.disposed) {
+      return null
+    }
+    let confirmed = false
+    const forget = trackPending(this.observations, threadId, () => {
+      confirmed = true
+    })
+    return { confirmed: () => confirmed, forget }
+  }
 
   linkGroup(owners: string[], targets: string[], extra: string[] = []): void {
     const active = extra.filter((id) => this.finishByThread.has(id) || this.unconfirmed.has(id))
@@ -96,6 +111,9 @@ export class CodexThreadClosings {
   }
 
   closed(threadId: string): void {
+    for (const confirm of this.observations.get(threadId) ?? []) {
+      confirm()
+    }
     this.unconfirmed.get(threadId)?.()
     this.unconfirmed.delete(threadId)
     for (const entry of this.groups) {
@@ -108,6 +126,7 @@ export class CodexThreadClosings {
 
   dispose(): void {
     this.disposed = true
+    this.observations.clear()
     for (const finish of this.finishByThread.values()) {
       finish()
     }

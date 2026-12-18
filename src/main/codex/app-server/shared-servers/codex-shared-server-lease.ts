@@ -6,6 +6,7 @@ import type {
   CodexAppServerRequestOptions,
   CodexAppServerConnectionHandlers
 } from '../codex-app-server-connection-types'
+import type { CodexCloseObservation } from '../codex-thread-closings'
 import type { CodexSharedServerFrame } from './codex-shared-server-frames'
 import { CodexSharedLeaseQueue } from './codex-shared-lease-queue'
 import { sendCodexLeaseRequest } from './codex-shared-server-lease-requests'
@@ -41,7 +42,7 @@ export class CodexSharedServerLease implements CodexAppServerConnection {
   readonly outstanding = new Set<(error: Error) => void>()
   /** Threads that opened after this chat left, and the server letting each go. */
   readonly abandonedThreads = new Set<string>()
-  readonly abandoning = new Set<Promise<boolean>>()
+  readonly abandoning = new Map<Promise<boolean>, CodexCloseObservation | null>()
   private workload: (() => DescendantTreeVerdict) | null = null
   private state: 'open' | 'closing' | 'ended' = 'open'
   /** Quit handed its part to the daemon: it dispatches nothing more and stops nothing. */
@@ -165,9 +166,7 @@ export class CodexSharedServerLease implements CodexAppServerConnection {
   heldByOther = (threadId: string): boolean => this.host.router.heldByOther(threadId, this)
   unclaim = (threadId: string): void => this.host.router.unclaim(threadId, this)
 
-  releaseDispatchParent(threadId: string): void {
-    this.host.router.unclaim(threadId, this, true)
-  }
+  releaseDispatchParent = (threadId: string): void => this.host.router.unclaim(threadId, this, true)
 
   abandon(threadId: string): void {
     void this.host.abandon(threadId, this)

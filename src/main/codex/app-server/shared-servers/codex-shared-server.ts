@@ -12,7 +12,11 @@ import type { CodexSharedServerFrame } from './codex-shared-server-frames'
 import type { DescendantTreeVerdict } from '../../../pty/process-retirement/pty-descendant-exit-verification'
 import type { CodexSharedServerSpec } from './codex-shared-server-key'
 import type { CodexSharedServerLease } from './codex-shared-server-lease'
-import type { CodexLeaseRelease, CodexSharedLeaseHost } from './codex-shared-lease-host'
+import {
+  forgetCodexAbandonments,
+  type CodexLeaseRelease,
+  type CodexSharedLeaseHost
+} from './codex-shared-lease-host'
 import { CodexSharedServerBacklog } from './codex-shared-server-backlog'
 import { CodexSharedServerKeep } from './codex-shared-server-keep'
 import { codexSharedRelayAs } from './codex-shared-server-relay'
@@ -201,6 +205,7 @@ export class CodexSharedServer implements CodexSharedLeaseHost {
         this.releases.delete(lease)
       } else {
         this.leases.delete(lease)
+        forgetCodexAbandonments(lease)
         if (lease.sessionId !== null && result.writerStopped && result.workloadGone) {
           this.keep.partEnded(lease.sessionId, lease.id)
         }
@@ -231,16 +236,18 @@ export class CodexSharedServer implements CodexSharedLeaseHost {
     }
     this.router.retire(threadId)
     lease.abandonedThreads.add(threadId)
-    const letGo =
-      !this.physicalConnection || this.closed
-        ? Promise.resolve(false)
-        : unsubscribeCodexThreads(
-            this.physicalConnection,
-            [threadId],
-            RELEASE_REQUEST_TIMEOUT_MS,
-            this.threadClosings
-          )
-    lease.abandoning.add(letGo)
+    const connection = this.closed ? null : this.physicalConnection
+    const observation =
+      connection && lease.routable ? this.threadClosings.observeClose(threadId) : null
+    const letGo = !connection
+      ? Promise.resolve(false)
+      : unsubscribeCodexThreads(
+          connection,
+          [threadId],
+          RELEASE_REQUEST_TIMEOUT_MS,
+          this.threadClosings
+        )
+    lease.abandoning.set(letGo, observation)
     return letGo
   }
 
