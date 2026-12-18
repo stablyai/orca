@@ -5994,7 +5994,10 @@
         },
         "shownCount_one": "{{count}} shown",
         "gitlabSearchIssues": "Search GitLab issues or #123",
-        "gitlabSearchMrs": "Search GitLab merge requests"
+        "gitlabSearchMrs": "Search GitLab merge requests",
+        "blockedBadge": "Blocked",
+        "blockedByOpenIssues_one": "Blocked by {{count}} open issue",
+        "blockedByOpenIssues_other": "Blocked by {{count}} open issues"
       },
       "Terminal": {
         "73768427cf": "Close",

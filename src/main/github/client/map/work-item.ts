@@ -14,10 +14,21 @@ import {
   deriveWorkItemCheckSummary,
   type MainWorkItem
 } from './work-item-field-coercion'
+function openBlockerCountFromUnknown(item: Record<string, unknown>): number | undefined {
+  const summary = item.issue_dependencies_summary ?? item.issueDependenciesSummary
+  const count =
+    typeof summary === 'object' && summary !== null
+      ? ((summary as Record<string, unknown>).blocked_by ??
+        (summary as Record<string, unknown>).blockedBy)
+      : undefined
+  return typeof count === 'number' && count > 0 ? count : undefined
+}
+
 export function mapIssueWorkItem(
   item: Record<string, unknown>,
   ownerRepo: OwnerRepo | null = null
 ): MainWorkItem {
+  const openBlockerCount = openBlockerCountFromUnknown(item)
   return {
     id: `issue:${String(item.number)}`,
     type: 'issue',
@@ -42,6 +53,7 @@ export function mapIssueWorkItem(
     ...authorFieldsFromUnknown(item),
     ...(typeof item.comments === 'number' ? { commentCount: item.comments } : {}),
     ...(item.assignees !== undefined ? { assignees: usersFromUnknown(item.assignees) } : {}),
+    ...(openBlockerCount ? { openBlockerCount } : {}),
     // GHES web URLs can name another host than the API; owner/repo stay URL-derived for renamed repos.
     ...(ownerRepo?.host && !isDefaultGitHubHost(ownerRepo.host) ? { apiHost: ownerRepo.host } : {})
   }
