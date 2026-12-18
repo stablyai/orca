@@ -30,6 +30,7 @@ import {
   reattachLocalPty,
   reserveLocalPtySpawn
 } from './local-pty-spawn-state'
+import { loadHeadlessEmulator } from '../../daemon/emulation/headless-emulator-loader'
 import { loadLocalPtyRuntimeSpawn } from './local-pty-runtime-spawn'
 import { destroyPtyProcess } from './local-pty-termination'
 import { updateHistoryEnvForFallback } from '../../pty/history/terminal-history'
@@ -68,6 +69,9 @@ export async function spawnLocalPty(
       throw new SessionNotFoundError(args.sessionId ?? '')
     }
     throwIfCanceled()
+    const emulatorReady = loadHeadlessEmulator()
+    // Preflight can fail or be canceled before the native launch awaits this promise.
+    void emulatorReady.catch(() => {})
     const jcodeRuntimeDir = args.env?.[JCODE_RUNTIME_DIR_ENV_KEY]
     if (jcodeRuntimeDir) {
       try {
@@ -118,7 +122,11 @@ export async function spawnLocalPty(
     })
 
     const fallbackHistory = historyResult?.historyDir ? historyResult : undefined
-    const [spawn] = await Promise.all([loadLocalPtyRuntimeSpawn(), prepareMacosTccLoginShell()])
+    const [spawn] = await Promise.all([
+      loadLocalPtyRuntimeSpawn(),
+      prepareMacosTccLoginShell(),
+      emulatorReady
+    ])
     return reserveLocalPtySpawn(id, async () => {
       const checkCanceled = (): void => {
         throwIfCanceled()

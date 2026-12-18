@@ -1,12 +1,9 @@
-// The host's shared command servers, as the relay reaches them: each runs while some agent session
-// uses it, starts again when its command, args or env change, and stops once nothing uses it, it
-// stops being shared, or it's removed. Checked against the host list on every request, so an edit
-// made anywhere (another client, a plugin sync, the file itself) applies on the next one.
+// Sessions share a server until its launch configuration changes or the server is removed.
 import { createHash } from 'node:crypto'
 import { homedir } from 'node:os'
 import { isAbsolute, resolve as resolvePath } from 'node:path'
 import type { IncomingMessage, ServerResponse } from 'node:http'
-import { dropInheritedOrcaIdentityEnv } from '../../ipc/pty/host-env/inherited-orca-identity-env'
+import { stripInheritedOrcaIdentityEnv } from '../../ipc/pty/host-env/inherited-orca-identity-env'
 import { removeAppImageRuntimeEnv } from '../../pty/shell-startup/appimage-terminal-env'
 import { resolveCommandOnLocalPath } from '../../ipc/command-path/command-path-resolver'
 import {
@@ -55,10 +52,8 @@ const FAILED_START_MS = 10_000
 /** How long a new child waits for the one it replaces to exit (its port, its lock), at most. */
 const REPLACED_EXIT_MS = 5_000
 
-/** What the relay hands its requests for a shared server to. */
 export type RelayProcesses = Pick<SharedMcpProcesses, 'handle' | 'close'>
 
-/** One agent request for the shared server `serverId` in the host list kept in `folder`. */
 export type SharedMcpProcessRequest = {
   folder: string
   serverId: string
@@ -73,7 +68,6 @@ export type SharedMcpProcessRequest = {
 
 /** Where the server comes from and how its launch is built: the host list and the login shell. */
 type Deps = {
-  /** The list's shared command servers, by id. */
   servers: (folder: string) => Promise<ReadonlyMap<string, McpCommandServer>>
   prepare: (server: McpCommandServer) => Promise<SharedMcpLaunch>
 }
@@ -88,12 +82,12 @@ export async function prepareMcpCommandLaunch(
   server: Pick<McpCommandServer, 'command' | 'args' | 'env'>,
   cwd = homedir()
 ): Promise<SharedMcpLaunch> {
-  const env = structuredAgentBaseEnvironment({
+  const baseEnv = structuredAgentBaseEnvironment({
     shellEnv: await hostShellEnvironment(),
     policy: { inheritAll: true, names: [] }
   })
   // It serves every session, so it carries none's identity or AppImage mount environment.
-  dropInheritedOrcaIdentityEnv(env)
+  const env = stripInheritedOrcaIdentityEnv(baseEnv)
   removeAppImageRuntimeEnv(env)
   // Case-insensitive on Windows, so the server's `Path` replaces the shell's `PATH`.
   const withServer = overlayEnvironmentVariables(env, server.env ?? {}, process.platform)
@@ -102,7 +96,6 @@ export async function prepareMcpCommandLaunch(
     (process.platform === 'win32' && server.command.startsWith('~\\'))
       ? resolvePath(homedir(), server.command.slice(2))
       : server.command
-  // A relative path (`./bin/server`) is from the folder it runs in, as an agent's is from its workspace.
   const command =
     isAbsolute(expanded) || !/[\\/]/.test(expanded) ? expanded : resolvePath(cwd, expanded)
   const program = await resolveCommandOnLocalPath(command, { env: withServer, cwd })
@@ -303,5 +296,4 @@ function parseJson(body: Buffer): unknown {
   }
 }
 
-/** The shared children for this process's relay. */
 export const sharedMcpProcesses = new SharedMcpProcesses()

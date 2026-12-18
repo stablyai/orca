@@ -34,9 +34,7 @@ export const WorkItemByOwnerRepo = lazyZodSchema(() =>
     number: z.number().int().positive(),
     type: z.enum(['issue', 'pr']),
     // Older hosts strip it and answer with the full lookup.
-    preview: z.boolean().optional(),
-    // An automatic re-check: read only within the host's PR refresh budget and cadence.
-    budgeted: z.boolean().optional()
+    preview: z.boolean().optional()
   })
 )
 

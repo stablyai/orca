@@ -42,6 +42,7 @@ import { MobileHomeAgentsBottomBar } from './MobileHomeAgentsBottomBar'
 import { MobileHomeTabEmpty } from './MobileHomeTabEmpty'
 import { useHomeTabComputer } from './MobileHomeTabComputer'
 import { MobileHomeTabHeader, useMobileHomeTabTitle } from './MobileHomeTabHeader'
+import { useWhileActive } from './use-while-active'
 
 // The field answers every keystroke; the list filters once typing pauses.
 const SEARCH_DEBOUNCE_MS = 250
@@ -348,15 +349,6 @@ export function MobileHomeAgentsTab(props: {
 
 // The picker's value for every computer at once; host ids are never empty.
 const ALL_COMPUTERS = ''
-
-/** `value` while `active`; hidden, the last shown one, so a hidden tab's list stays idle. */
-function useWhileActive<T>(value: T, active: boolean): T {
-  const [kept, setKept] = useState(value)
-  if (active && kept !== value) {
-    setKept(value)
-  }
-  return active ? value : kept
-}
 
 function AgentsEmpty(props: { title: string; message?: string }) {
   return <MobileHomeTabEmpty icon={SquareTerminal} {...props} />

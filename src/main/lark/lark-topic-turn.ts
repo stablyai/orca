@@ -4,10 +4,8 @@ import type { ConnectorContextItem } from '../../shared/connectors/connector-clo
 import type { ExternalConversationHost } from '../external-conversations/external-conversation-host'
 import type { ExternalConversationSeam } from '../external-conversations/external-conversation-seam'
 import type { Delivery } from '../external-conversations/external-conversation-types'
-import {
-  deliverLocalMessage,
-  localConnectorContextItem
-} from '../external-conversations/local-connector-admission'
+import { deliverLocalMessage } from '../external-conversations/local-connector-admission'
+import { localConnectorContextItem } from '../local-connectors/admission'
 import { buildConnectorAsker, openLarkGroupThread } from './lark-bridge-delivery'
 import { larkReplyAccount } from './lark-message-text'
 import type { LarkRestClient } from './lark-rest-client'
@@ -137,7 +135,16 @@ export async function resolveLarkTopicTurnContext(params: {
     const history = await readLarkTopicHistory({ ...params, watermarkCreateTime })
     if (history.status === 'ok') {
       loggedHistoryFailure.delete(routed.app.appId)
-      context = history.items
+      const buffered = routed.teammateContext.filter(
+        (line) =>
+          !history.items.some(
+            (item) =>
+              (item.kind === 'earlier' || item.kind === 'no_access') &&
+              item.userId === line.userId &&
+              item.text === line.text
+          )
+      )
+      context = [...history.items, ...buffered.map((line) => localConnectorContextItem(line, null))]
       senderName = history.senderName ?? senderName
     } else {
       historyFailed = true

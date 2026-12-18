@@ -88,6 +88,7 @@
 1 src/main/bots/bot-look-around-store.ts
 1 src/main/bots/bot-memory-history.ts
 1 src/main/bots/bot-package-apply.ts
+1 src/main/bots/bot-subsystems.ts # one-shot installConnectorHost, moved from orcad-connector.ts and main-process-connector-startup.ts (1 each); net -1
 14 src/main/bots/bot-tool-credentials.ts # +1 botToolCredentialFingerprints: botToolCredentialsFingerprint split so one store read serves every credential; +1 botToolCredentialsReader: one store read serves every sign-in and saved-value lookup of a list, check or write
 5 src/main/bots/bot-tool-details.ts # +1 botToolDetailsOf: readBotToolDetails split so the host MCP list masks one id-keyed read; +2 withSavedBotToolHeaders moved from bot-tool-credentials.ts (its row went 16 to 14), read per edit
 2 src/main/bots/bot-tool-secret-scrub.ts
@@ -101,10 +102,10 @@
 1 src/main/bots/sharing/bot-share-picks-store.ts
 3 src/main/bots/sharing/bot-share-sources.ts
 1 src/main/bots/team-share/bot-share-phone-credentials.ts # per phone key removal writeSecureFileAsync keeps only its renameSync, as bot-share-device-store does
-4 src/main/bots/tool-oauth/bot-tool-credential-source.ts
+5 src/main/bots/tool-oauth/bot-tool-credential-source.ts # +1: endRefusedBotToolSignIn, once per sign-in the app refuses right after a refresh
 1 src/main/bots/tool-oauth/bot-tool-oauth-revoke.ts
 4 src/main/bots/tool-oauth/bot-tool-oauth-sign-in.ts
-12 src/main/bots/tool-oauth/bot-tool-oauth-tokens.ts
+14 src/main/bots/tool-oauth/bot-tool-oauth-tokens.ts # +2: loseGrant, the existing lost-grant commit shared with the refused-fresh-token path (failure only)
 3 src/main/bots/tool-oauth/bot-tool-owned-sign-in.ts # +1 botOwnTool now reads the credential store in its own file; it always did, through botToolSignInState
 3 src/main/bots/tool-oauth/bot-tool-sign-in-attempts.ts
 7 src/main/bots/tool-oauth/bot-tool-sign-in-flows.ts
@@ -134,8 +135,6 @@
 5 src/main/browser/cookies/sources/browser-cookie-key.ts
 5 src/main/browser/cookies/sources/browser-cookie-safari-import.ts
 1 src/main/browser/cookies/sources/resolve-cookie-import-browser.ts # source profile lookup moved here from browser-route-partition-cookie-import.ts, shared with the site-list worker
-6 src/main/browser/cookies/staging/browser-cookie-staged-import.ts
-16 src/main/browser/cookies/staging/browser-session-cookie-staging.ts
 3 src/main/browser/extensions/api-runtime/browser-extension-worker-shim-source.ts
 3 src/main/browser/extensions/browser-extension-management.ts
 6 src/main/browser/extensions/installation/browser-extension-load-directory.ts
@@ -154,12 +153,10 @@
 1 src/main/browser/import/import-browser-data.ts # user-initiated import looks up one browser family and shares one keychain lookup across categories
 1 src/main/browser/network/execution-routes/ssh-browser-network-execution-route.ts
 4 src/main/browser/routing/partitions/browser-route-partition-binding-store.ts
-5 src/main/browser/routing/partitions/browser-route-partition-pending-deletes.ts
-1 src/main/browser/routing/partitions/browser-route-partition-storage-runtime.ts
 1 src/main/browser/sessions/browser-session-frame-preloads.ts
 1 src/main/browser/sessions/profiles/browser-session-meta-store.ts
 1 src/main/browser/sessions/profiles/browser-session-profile-retirement.ts
-5 src/main/browser/sessions/profiles/browser-session-registry.ts
+3 src/main/browser/sessions/profiles/browser-session-registry.ts
 1 src/main/browser/site-settings/browser-profile-site-store.ts
 1 src/main/browser/site-settings/display/browser-site-display-store.ts
 1 src/main/browser/site-settings/permissions/browser-site-permission-store.ts
@@ -397,7 +394,7 @@
 1 src/main/daemon/launch/daemon-protocol-cleanup.ts
 7 src/main/daemon/launch/daemon-replacement-preflight.ts
 6 src/main/daemon/launch/daemon-spawner.ts
-2 src/main/daemon/launch/daemon-stale-kill.ts
+1 src/main/daemon/launch/daemon-stale-kill.ts
 1 src/main/daemon/launch/local-terminal-daemon-stop.ts
 1 src/main/daemon/observability/daemon-file-log.ts
 2 src/main/daemon/permissions/daemon-tcc-attribution.ts
@@ -855,7 +852,6 @@
 2 src/main/orcad/native-runtime/node-pty-precondition.ts
 4 src/main/orcad/native-runtime/orcad-native-preflight.ts # +1 one-shot: evaluateOrcadNativePreflightReport is the `--orcad-native-preflight` probe process's node-pty fallback, moved here from main.ts
 9 src/main/orcad/native-runtime/orcad-runtime-native-preflight.ts
-1 src/main/orcad/orcad-connector.ts
 2 src/main/orcad/profile-state/orcad-host-identity-reset.ts
 3 src/main/orcad/profile-state/orcad-profile-state-startup.ts
 6 src/main/orcad/runtime-launch/orcad-bundled-runtime.ts
@@ -1247,7 +1243,6 @@
 3 src/main/ssh/targets/ssh-target-route-resolution.ts
 1 src/main/startup/agent-accounts/codex-launch-preparation.ts
 1 src/main/startup/agent-accounts/codex-session-resume-launch.ts
-1 src/main/startup/cloud-startup/main-process-connector-startup.ts
 7 src/main/startup/configure-process.ts
 1 src/main/startup/diagnostics/event-loop-stall-probe.ts
 2 src/main/startup/diagnostics/startup-diagnostics.ts
@@ -1412,7 +1407,7 @@
 1 src/main/wsl/orcad/wsl-orcad-failed-install-removal.ts
 2 src/main/wsl/orcad/wsl-orcad-host-transport.ts
 5 src/main/wsl/orcad/wsl-orcad-instance-adoption.ts
-1 src/main/wsl/orcad/wsl-orcad-liveness-wiring.ts
+1 src/main/wsl/orcad/wsl-orcad-liveness-transport.ts # moved from wsl-orcad-liveness-wiring.ts (its row is gone): the liveness transport's only sync step is the cached wsl.exe existsSync
 1 src/main/wsl/orcad/wsl-orcad-pairing-repair.ts
 1 src/main/zcode/hook-config-json.ts # the .bak is read only when a crash NUL-filled the hook config (#53927)
 7 src/main/zcode/hook-service.ts # zcode-app-cli setting.json is read on the same one-shot startup, toggle and uninstall paths as config.json

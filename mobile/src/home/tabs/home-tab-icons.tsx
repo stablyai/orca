@@ -1,6 +1,6 @@
 // Bottom tab bar glyphs only: outline when idle, solid when active. Row avatars keep their own icons.
-import Svg, { Ellipse, Path } from 'react-native-svg'
-import type { HomeTabId } from './home-tabs'
+import Svg, { Circle, Ellipse, Path } from 'react-native-svg'
+import type { HomeBarTabId } from './home-tabs'
 
 export type HomeTabIconProps = { size: number; color: string; active: boolean }
 
@@ -11,21 +11,24 @@ const OUTLINE = {
   strokeLinejoin: 'round'
 } as const
 
+const TRAY =
+  'M2.25 13.838V18a2.25 2.25 0 0 0 2.25 2.25h15A2.25 2.25 0 0 0 21.75 18v-4.162c0-.224-.034-.447-.1-.661L19.24 5.338a2.25 2.25 0 0 0-2.15-1.588H6.911a2.25 2.25 0 0 0-2.15 1.588L2.35 13.177a2.25 2.25 0 0 0-.1.661Z'
+const TRAY_NOTCH =
+  'M2.25 13.5h3.86a2.25 2.25 0 0 1 2.012 1.244l.256.512a2.25 2.25 0 0 0 2.013 1.244h3.218a2.25 2.25 0 0 0 2.013-1.244l.256-.512a2.25 2.25 0 0 1 2.013-1.244h3.859'
+
+// Why solid only below the notch: a fully filled tray reads as a blob at 24 pt.
 function FeedIcon({ size, color, active }: HomeTabIconProps) {
   return (
     <Svg width={size} height={size} viewBox="0 0 24 24">
       {active ? (
         <Path
           fill={color}
-          d="M5.625 3.75a2.625 2.625 0 1 0 0 5.25h12.75a2.625 2.625 0 0 0 0-5.25H5.625ZM3.75 11.25a.75.75 0 0 0 0 1.5h16.5a.75.75 0 0 0 0-1.5H3.75ZM3 15.75a.75.75 0 0 1 .75-.75h16.5a.75.75 0 0 1 0 1.5H3.75a.75.75 0 0 1-.75-.75ZM3.75 18.75a.75.75 0 0 0 0 1.5h16.5a.75.75 0 0 0 0-1.5H3.75Z"
+          d={`${TRAY_NOTCH}V18a2.25 2.25 0 0 1-2.25 2.25h-15A2.25 2.25 0 0 1 2.25 18Z`}
         />
       ) : (
-        <Path
-          {...OUTLINE}
-          stroke={color}
-          d="M3.75 12h16.5m-16.5 3.75h16.5M3.75 19.5h16.5M5.625 4.5h12.75a1.875 1.875 0 0 1 0 3.75H5.625a1.875 1.875 0 0 1 0-3.75Z"
-        />
+        <Path {...OUTLINE} stroke={color} d={TRAY_NOTCH} />
       )}
+      <Path {...OUTLINE} stroke={color} d={TRAY} />
     </Svg>
   )
 }
@@ -72,46 +75,38 @@ function AgentsIcon({ size, color, active }: HomeTabIconProps) {
   )
 }
 
-function UsageIcon({ size, color, active }: HomeTabIconProps) {
-  return (
-    <Svg width={size} height={size} viewBox="0 0 256 256">
-      <Path
-        fill={color}
-        d={
-          active
-            ? 'M240,152v24a16,16,0,0,1-16,16H115.93a4,4,0,0,1-3.24-6.35L174.27,101a8.21,8.21,0,0,0-1.37-11.3,8,8,0,0,0-11.37,1.61l-72,99.06A4,4,0,0,1,86.25,192H32a16,16,0,0,1-16-16V153.13c0-1.79,0-3.57.13-5.33a4,4,0,0,1,4-3.8H48a8,8,0,0,0,8-8.53A8.17,8.17,0,0,0,47.73,128H23.92a4,4,0,0,1-3.87-5c12-43.84,49.66-77.13,95.52-82.28a4,4,0,0,1,4.43,4V72a8,8,0,0,0,8.53,8A8.17,8.17,0,0,0,136,71.73V44.67a4,4,0,0,1,4.43-4A112.18,112.18,0,0,1,236.23,123a4,4,0,0,1-3.88,5H208.27a8.17,8.17,0,0,0-8.25,7.47,8,8,0,0,0,8,8.53h27.92a4,4,0,0,1,4,3.86C240,149.23,240,150.61,240,152Z'
-            : 'M207.06,72.67A111.24,111.24,0,0,0,128,40h-.4C66.07,40.21,16,91,16,153.13V176a16,16,0,0,0,16,16H224a16,16,0,0,0,16-16V152A111.25,111.25,0,0,0,207.06,72.67ZM224,176H119.71l54.76-75.3a8,8,0,0,0-12.94-9.42L99.92,176H32V153.13c0-3.08.15-6.12.43-9.13H56a8,8,0,0,0,0-16H35.27c10.32-38.86,44-68.24,84.73-71.66V80a8,8,0,0,0,16,0V56.33A96.14,96.14,0,0,1,221,128H200a8,8,0,0,0,0,16h23.67c.21,2.65.33,5.31.33,8Z'
-        }
-      />
-    </Svg>
-  )
-}
+const GAUGE_ARC = 'M4.206 18.75A9 9 0 1 1 19.794 18.75'
+const GAUGE_NEEDLE = 'M12 14.25L16.066 10.184'
+const GAUGE_NEEDLE_CUTOUT =
+  'M12.718 12.118L15.359 9.477A1 1 0 0 1 16.773 10.891L14.132 13.532A2.25 2.25 0 1 1 12.718 12.118Z'
 
-function AutomationsIcon({ size, color, active }: HomeTabIconProps) {
+function UsageIcon({ size, color, active }: HomeTabIconProps) {
   return (
     <Svg width={size} height={size} viewBox="0 0 24 24">
       {active ? (
-        <Path
-          fill={color}
-          fillRule="evenodd"
-          clipRule="evenodd"
-          d="M14.615 1.595a.75.75 0 0 1 .359.852L12.982 9.75h7.268a.75.75 0 0 1 .548 1.262l-10.5 11.25a.75.75 0 0 1-1.272-.71l1.992-7.302H3.75a.75.75 0 0 1-.548-1.262l10.5-11.25a.75.75 0 0 1 .913-.143Z"
-        />
+        <>
+          <Path fill={color} fillRule="evenodd" d={`${GAUGE_ARC}Z${GAUGE_NEEDLE_CUTOUT}`} />
+          <Path {...OUTLINE} stroke={color} d={`${GAUGE_ARC}Z`} />
+        </>
       ) : (
-        <Path
-          {...OUTLINE}
-          stroke={color}
-          d="m3.75 13.5 10.5-11.25L12 10.5h8.25L9.75 21.75 12 13.5H3.75Z"
-        />
+        <>
+          <Path {...OUTLINE} stroke={color} d={GAUGE_ARC + GAUGE_NEEDLE} />
+          <Circle cx={12} cy={14.25} r={1.5} fill={color} />
+        </>
       )}
     </Svg>
   )
 }
 
-export const HOME_TAB_ICONS: Record<HomeTabId, (props: HomeTabIconProps) => React.JSX.Element> = {
-  feed: FeedIcon,
-  bots: BotsIcon,
-  agents: AgentsIcon,
-  usage: UsageIcon,
-  automations: AutomationsIcon
+/** The Bots tab's glyph, for rows that start or name a bot. */
+export function HomeBotIcon({ size, color }: { size: number; color: string }) {
+  return <BotsIcon size={size} color={color} active={false} />
 }
+
+export const HOME_TAB_ICONS: Record<HomeBarTabId, (props: HomeTabIconProps) => React.JSX.Element> =
+  {
+    feed: FeedIcon,
+    bots: BotsIcon,
+    agents: AgentsIcon,
+    usage: UsageIcon
+  }
