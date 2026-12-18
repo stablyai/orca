@@ -10,11 +10,10 @@ import { ConnectorAckReactions } from '../external-conversations/connector-ack-r
 import { rewatchLocal } from '../external-conversations/external-conversation-watch-audiences'
 import type { OutboundFileItem } from '../local-connectors/outbound-files'
 import { clearTrailingPatchTimer, dispatchLarkActivityPatch } from './lark-activity-patch'
-import { hasLarkMessageAttachments, prepareLarkInboundMessage } from './lark-attachments'
 import { notifyLarkDispatchFailed } from './lark-bridge-delivery'
 import { isLarkQuotaExceededError } from './lark-http-transport'
 import { isLarkSendPermissionError, type LarkSendOutcome } from './lark-send-permission'
-import { expandLarkMergeForward } from './lark-merge-forward'
+import { prepareLarkDispatchInput } from './lark-quoted-message'
 import { larkConversationExternalId, parseLarkConversationExternalId } from './lark-message-text'
 import { sendLarkFiles } from './lark-outbound-files'
 import { answerLarkPrompt, handleLarkPromptSeamEvent } from './lark-prompt-delivery'
@@ -163,17 +162,13 @@ export class LarkBridge {
     if (!seam || !client) {
       return
     }
-    const { event, text, bot } = routed
-    const ensureChat = () => this.deps.host().chat?.ensure()
-    const hasAttachments =
-      event.msgType !== 'merge_forward' && hasLarkMessageAttachments(event.msgType, event.content)
-    const prepared =
-      event.msgType === 'merge_forward'
-        ? await expandLarkMergeForward({ ...this.deps, client, routed, ensureChat })
-        : hasAttachments
-          ? await prepareLarkInboundMessage({ client, event, text, agent: bot.agent, ensureChat })
-          : { text, images: [] }
-    if (hasAttachments && !prepared.text) {
+    const prepared = await prepareLarkDispatchInput({
+      ...this.deps,
+      client,
+      routed,
+      ensureChat: () => this.deps.host().chat?.ensure()
+    })
+    if (!prepared) {
       return
     }
     const { appId } = routed.app
