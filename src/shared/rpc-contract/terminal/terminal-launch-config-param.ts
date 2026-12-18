@@ -1,6 +1,9 @@
 import * as z from 'zod'
 import { lazyZodSchema } from '../../schema/lazy-zod-schema'
-import { launchConfigClaudeAccountIdSchema } from '../../workspace-session/workspace-session-sleeping-agents'
+import {
+  forkParentSessionIdSchema,
+  launchConfigClaudeAccountIdSchema
+} from '../../workspace-session/workspace-session-sleeping-agents'
 
 export const TerminalLaunchConfigParam = lazyZodSchema(() =>
   z.object({
@@ -12,6 +15,7 @@ export const TerminalLaunchConfigParam = lazyZodSchema(() =>
       .min(1)
       .max(32 * 1024)
       .optional(),
-    claudeAccountId: launchConfigClaudeAccountIdSchema
+    claudeAccountId: launchConfigClaudeAccountIdSchema,
+    forkParentSessionId: forkParentSessionIdSchema.optional()
   })
 )

@@ -7,6 +7,8 @@ export type SleepingAgentLaunchConfig = {
   ompResumeFilePath?: string
   /** Account this launch was pinned to, or ACTIVE_CLAUDE_ACCOUNT; replayed on resume. */
   claudeAccountId?: string
+  /** Claude only: the session its fork opened from; a fork nothing was sent in writes no transcript to resume (#72389). */
+  forkParentSessionId?: string
 }
 
 export function buildSleepingAgentLaunchConfig(args: {
@@ -15,6 +17,7 @@ export function buildSleepingAgentLaunchConfig(args: {
   agentEnv?: Record<string, string> | null
   ompResumeFilePath?: string | null
   claudeAccountId?: string | null
+  forkParentSessionId?: string | null
 }): SleepingAgentLaunchConfig {
   return {
     ...(args.agentCommand?.trim() ? { agentCommand: args.agentCommand } : {}),
@@ -22,6 +25,9 @@ export function buildSleepingAgentLaunchConfig(args: {
     // Startup env may contain prompt/pane transport; persist only Orca-managed launch inputs.
     agentEnv: args.agentEnv ? { ...args.agentEnv } : {},
     ...(args.ompResumeFilePath?.trim() ? { ompResumeFilePath: args.ompResumeFilePath.trim() } : {}),
+    ...(args.forkParentSessionId?.trim()
+      ? { forkParentSessionId: args.forkParentSessionId.trim() }
+      : {}),
     ...(isLaunchConfigClaudeAccountId(args.claudeAccountId)
       ? { claudeAccountId: args.claudeAccountId }
       : {})
