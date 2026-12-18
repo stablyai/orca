@@ -1,6 +1,6 @@
 // Perf contract (#63257): the Tasks page searched each local repo in its own gh process because batches were keyed by cwd.
 import { resolve } from 'node:path'
-import { expect, it, vi } from 'vitest'
+import { afterEach, expect, it, vi } from 'vitest'
 import { requestWorkItemSearch } from './work-item-search-batch'
 
 const ghExecFileAsync = vi.hoisted(() =>
@@ -12,8 +12,13 @@ const ghExecFileAsync = vi.hoisted(() =>
 )
 vi.mock('../../../git/command-runner/hosted-cli/gh-exec-file', () => ({ ghExecFileAsync }))
 
+afterEach(() => {
+  vi.useRealTimers()
+})
+
 it('batches searches from different local repos of one gh config into one GraphQL call per 10', async () => {
-  const env = { ...process.env, GH_CONFIG_DIR: resolve('/gh-config') }
+  vi.useFakeTimers()
+  const env = { ...process.env, GH_CONFIG_DIR: resolve('/gh-config'), PATH: resolve('/bin') }
   const search = (cwd: string, repo: string) =>
     requestWorkItemSearch<{ issueCount: number }>({
       search: `repo:fixture/${repo} is:issue is:open`,
@@ -22,11 +27,13 @@ it('batches searches from different local repos of one gh config into one GraphQ
       options: { cwd, env },
       noCache: true
     })
-  await Promise.all([
+  const searches = Promise.all([
     ...Array.from({ length: 12 }, (_, index) => search(`/work/repo-${index}`, `repo-${index}`)),
     // Another WSL distro runs another gh, so it must stay out of the native batches.
     search('//wsl.localhost/Ubuntu/home/me/wsl-repo', 'wsl-repo')
   ])
+  await vi.runAllTimersAsync()
+  await searches
 
   expect(ghExecFileAsync).toHaveBeenCalledTimes(3)
 })
