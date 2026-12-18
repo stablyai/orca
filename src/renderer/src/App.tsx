@@ -88,7 +88,7 @@ function App(): React.JSX.Element {
       isManagedAuthBlocked(orcaProfileAuthStatus) ||
       (window.api.orcaProfiles?.initialManagedDevice === true && orcaProfileAuthStatus === null)
   )
-  const nativeControls = useWindowControlsOverlay()
+  const nativeControls = useWindowControlsOverlay(layout.isFullScreen)
   // A native overlay was fixed at window creation; tiling's close-only chrome applies to frameless windows only.
   const tilingControls = tilingWindowMode && !nativeControls.active
   const windowControlsWidth = nativeControls.active
@@ -98,9 +98,13 @@ function App(): React.JSX.Element {
       : WINDOW_CONTROLS_WIDTH
   const leadingWindowControlsWidth = `${nativeControls.leading}px`
   const compactWorkspaceChrome = tilingControls && layout.workspaceChromeActive
-  const windowControlsHeight = compactWorkspaceChrome
-    ? 'var(--workspace-tab-row-height)'
-    : WINDOW_CONTROLS_HEIGHT
+  // Fullscreen paints no caption buttons, so the side activity strip needs no offset below them.
+  const windowControlsHeight =
+    nativeControls.active && layout.isFullScreen
+      ? '0px'
+      : compactWorkspaceChrome
+        ? 'var(--workspace-tab-row-height)'
+        : WINDOW_CONTROLS_HEIGHT
   const layoutStyle: React.CSSProperties & Record<`--${string}`, string> = compactWorkspaceChrome
     ? { '--app-header-height': windowControlsHeight }
     : {}

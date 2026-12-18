@@ -1,5 +1,4 @@
 import { useEffect, useState } from 'react'
-import { useAppStoreKey } from '@/store/use-app-store-keys'
 
 // Chromium's Window Controls Overlay API; not yet in TypeScript's DOM lib.
 type WindowControlsOverlayLike = Pick<EventTarget, 'addEventListener' | 'removeEventListener'> & {
@@ -68,8 +67,7 @@ function sameState(a: WindowControlsOverlayState, b: WindowControlsOverlayState)
 }
 
 /** Track where the native window buttons sit; the desktop's button layout decides the side on Linux. */
-export function useWindowControlsOverlay(): WindowControlsOverlayState {
-  const isFullScreen = useAppStoreKey('isFullScreen')
+export function useWindowControlsOverlay(isFullScreen: boolean): WindowControlsOverlayState {
   const [state, setState] = useState(() =>
     resolveInitialWindowControlsOverlayState(
       readOverlay(),
