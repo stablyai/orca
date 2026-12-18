@@ -5,8 +5,7 @@ import { RecoverableRenderErrorBoundary } from '@/components/error-boundaries/Re
 import { DropdownMenuContent } from '@/components/ui/dropdown-menu'
 import { STATUS_BAR_CONTEXT_MENU_EXEMPT_PROPS } from '../composition/status-bar-context-menu-policy'
 import type { StatusBarController } from '../composition/use-status-bar-controller'
-import { isUsageDialogTarget } from './status-bar-menu-handoff'
-import { isUsageOptionsMenuTarget } from './UsageOptionsMenu'
+import { isUsageDialogTarget, isUsageOptionsMenuTarget } from './status-bar-menu-handoff'
 
 type Side = 'top' | 'right' | 'bottom' | 'left'
 type DropdownMenuContentProps = React.ComponentProps<typeof DropdownMenuContent>
