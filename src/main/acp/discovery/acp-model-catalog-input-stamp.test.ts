@@ -74,6 +74,12 @@ describe('ACP model catalog stamp follows the files an agent lists models from',
         ['config.yaml', '.env'].map((name) => join(home, '.hermes', 'profiles', 'work', name))
     },
     {
+      name: 'kimi',
+      agent: 'kimi',
+      env: (): Record<string, string> => ({ HOME: home, KIMI_CODE_HOME: join(home, '.kimi-code') }),
+      files: () => [join(home, '.kimi-code', 'config.toml')]
+    },
+    {
       name: 'dsh',
       agent: 'dsh',
       env: (): Record<string, string> => ({ HOME: home, DSH_HOME: join(home, '.dsh') }),
