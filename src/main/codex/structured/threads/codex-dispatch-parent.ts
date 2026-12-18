@@ -1,10 +1,12 @@
 import { randomUUID } from 'node:crypto'
-import { readFile, writeFile, rm } from 'node:fs/promises'
+import { chmod, mkdir, readFile, writeFile, rm } from 'node:fs/promises'
 import { basename, dirname, join } from 'node:path'
 import { throwIfSignalAborted } from '../../../../shared/concurrency/abort-signal-reason'
 import { isDefinitiveAbsence } from '../../../../shared/errors/definitive-filesystem-absence'
 import { renameWithWindowsRetry } from '../../../filesystem/windows-rename-retry'
-import { withFileTransactionLock } from '../../../filesystem/file-transaction-lock'
+import { withManagedHookInstallLock } from '../../../agent-hooks/installation/locking/managed-hook-install-lock'
+import { inspectProcessSignal } from '../../../daemon/endpoint/identity/daemon-process-inspection'
+import { DEFAULT_CODEX_REQUEST_TIMEOUT_MS } from '../../app-server/codex-app-server-connection'
 import { getSystemCodexHomePath } from '../../configuration/homes/codex-home-paths'
 import { isCodexAppServerRequestError } from '../../app-server/codex-app-server-request-error'
 import type { CodexAppServerConnection } from '../../app-server/codex-app-server-connection-types'
@@ -12,6 +14,7 @@ import { readRecord } from '../../app-server/codex-item-field-readers'
 import { readCodexThreadId } from '../../app-server/codex-structured-thread-facts'
 
 const PARENT_SOURCE = 'orca_dispatch_parent'
+const UNSUBSCRIBE_TIMEOUT_MS = 5_000
 type Request = (method: string, params: Record<string, unknown>) => Promise<unknown>
 
 async function cleanParent(request: Request, threadId: string): Promise<boolean> {
@@ -47,7 +50,12 @@ async function cleanParent(request: Request, threadId: string): Promise<boolean>
   return Array.isArray(page.data) && page.data.length === 0 && !page.nextCursor
 }
 
-async function dispatchParent(marker: string, request: Request): Promise<string> {
+async function dispatchParent(
+  marker: string,
+  request: Request,
+  assertCurrent: () => Promise<void>,
+  unsubscribe: (threadId: string) => Promise<unknown>
+): Promise<string> {
   const saved = await readFile(marker, 'utf8').catch((error: unknown) => {
     if (isDefinitiveAbsence(error)) {
       return null
@@ -86,13 +94,13 @@ async function dispatchParent(marker: string, request: Request): Promise<string>
     const temporary = `${marker}.${randomUUID()}.tmp`
     try {
       await writeFile(temporary, threadId, { mode: 0o600, flag: 'wx' })
-      await renameWithWindowsRetry(temporary, marker)
+      await renameWithWindowsRetry(temporary, marker, assertCurrent)
     } finally {
       await rm(temporary, { force: true })
     }
     return threadId
   } finally {
-    await request('thread/unsubscribe', { threadId })
+    await unsubscribe(threadId)
   }
 }
 
@@ -107,19 +115,44 @@ export async function openAttachedDispatch(
     throwIfSignalAborted(signal)
     return connection.request(method, params, { timeoutMs })
   }
-  const marker = join(home || getSystemCodexHomePath(), '.orca-dispatch', 'parent')
-  // Codex also takes the source writer lock when forking an unloaded parent.
-  return withFileTransactionLock(marker, async () => {
-    const threadId = await dispatchParent(marker, request)
-    const result = await request('thread/fork', {
-      ...settings,
-      threadId,
-      attachToSource: true,
-      excludeTurns: true
-    })
-    if (readRecord(readRecord(result).thread).attachedToThreadId !== threadId) {
-      throw new Error('Codex did not attach the worker to its dispatch parent')
+  // An aborted start can still own a subscription on a shared server.
+  const unsubscribe = (threadId: string) =>
+    connection.request('thread/unsubscribe', { threadId }, { timeoutMs: UNSUBSCRIBE_TIMEOUT_MS })
+  const directory = join(home || getSystemCodexHomePath(), '.orca-dispatch')
+  await mkdir(directory, { recursive: true, mode: 0o700 })
+  await chmod(directory, 0o700)
+  // A process-owned lock survives suspensions. Codex also needs the source writer during fork.
+  return withManagedHookInstallLock(
+    directory,
+    signal,
+    async (assertOwned) => {
+      const assertCurrent = async () => {
+        await assertOwned()
+        throwIfSignalAborted(signal)
+      }
+      const threadId = await dispatchParent(
+        join(directory, 'parent'),
+        request,
+        assertCurrent,
+        unsubscribe
+      )
+      await assertCurrent()
+      const result = await request('thread/fork', {
+        ...settings,
+        threadId,
+        attachToSource: true,
+        excludeTurns: true
+      })
+      if (readRecord(readRecord(result).thread).attachedToThreadId !== threadId) {
+        throw new Error('Codex did not attach the worker to its dispatch parent')
+      }
+      return result
+    },
+    undefined,
+    {
+      waitTimeoutMs: signal ? Infinity : (timeoutMs ?? DEFAULT_CODEX_REQUEST_TIMEOUT_MS),
+      // A different boot or command probe result alone cannot prove the writer is gone.
+      canReclaim: (pid) => inspectProcessSignal(pid) === 'missing'
     }
-    return result
-  })
+  )
 }

@@ -156,10 +156,14 @@ export async function readBootIdentity(): Promise<string | undefined> {
 
   if (process.platform === 'darwin') {
     try {
-      const { stdout } = await promisify(execFile)('sysctl', ['-n', 'kern.bootsessionuuid'], {
-        encoding: 'utf8',
-        timeout: 1_000
-      })
+      const { stdout } = await promisify(execFile)(
+        '/usr/sbin/sysctl',
+        ['-n', 'kern.bootsessionuuid'],
+        {
+          encoding: 'utf8',
+          timeout: 1_000
+        }
+      )
       const bootSessionId = stdout.trim()
       return bootSessionId || undefined
     } catch {

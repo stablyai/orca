@@ -18,6 +18,16 @@ import {
 const LOCK_WAIT_TIMEOUT_MS = 10_000
 const LOCK_RETRY_MS = 20
 
+type InstallLock = {
+  assertOwned: () => Promise<void>
+  release: () => Promise<void>
+}
+
+type InstallLockOptions = {
+  waitTimeoutMs?: number
+  canReclaim?: (pid: number) => boolean
+}
+
 async function releaseInstallLock(
   lockPath: string,
   lockParent: string,
@@ -47,8 +57,8 @@ async function acquireInstallLock(
   home: string,
   signal?: AbortSignal,
   suppliedHostIdentity?: string,
-  waitTimeoutMs = LOCK_WAIT_TIMEOUT_MS
-): Promise<() => Promise<void>> {
+  { waitTimeoutMs = LOCK_WAIT_TIMEOUT_MS, canReclaim }: InstallLockOptions = {}
+): Promise<InstallLock> {
   const lockParent = join(home, '.orca')
   const lockPath = join(lockParent, 'managed-hook-install.lock')
   await mkdir(lockParent, { recursive: true })
@@ -69,8 +79,16 @@ async function acquireInstallLock(
       processIdentity
     )
     if (owner) {
-      return async () =>
-        await releaseInstallLock(lockPath, lockParent, owner, hostIdentity, processIdentity)
+      return {
+        async assertOwned() {
+          const current = await inspectManagedHookLock(lockPath)
+          if (current.kind !== 'owned' || current.owner.token !== owner.token) {
+            throw new Error(`Lost ownership of ${lockPath}`)
+          }
+        },
+        release: () =>
+          releaseInstallLock(lockPath, lockParent, owner, hostIdentity, processIdentity)
+      }
     }
 
     const state = await inspectManagedHookLock(lockPath)
@@ -83,7 +101,7 @@ async function acquireInstallLock(
       throw new Error('Managed-hook install lock belongs to another host')
     }
 
-    if (state.kind === 'owned') {
+    if (state.kind === 'owned' && (!canReclaim || canReclaim(state.owner.pid))) {
       const currentIdentity = await readManagedHookProcessIdentity(state.owner.pid)
       if (currentIdentity === undefined) {
         throw new Error('Could not verify the managed-hook lock owner process')
@@ -121,7 +139,13 @@ async function acquireInstallLock(
     if (Date.now() >= deadline) {
       throw new Error('Timed out waiting for another managed-hook install to finish')
     }
-    await delay(LOCK_RETRY_MS, undefined, { signal })
+    try {
+      await delay(LOCK_RETRY_MS, undefined, { signal })
+    } catch (error) {
+      // timers/promises wraps the startup's cancellation reason in an AbortError.
+      signal?.throwIfAborted()
+      throw error
+    }
   }
 }
 
@@ -129,20 +153,15 @@ async function acquireInstallLock(
 export async function withManagedHookInstallLock<T>(
   home: string,
   signal: AbortSignal | undefined,
-  run: () => Promise<T>,
+  run: (assertOwned: InstallLock['assertOwned']) => Promise<T>,
   hostIdentity?: string,
-  options?: { waitTimeoutMs?: number }
+  options?: InstallLockOptions
 ): Promise<T> {
-  const release = await acquireInstallLock(
-    home,
-    signal,
-    hostIdentity,
-    options?.waitTimeoutMs ?? LOCK_WAIT_TIMEOUT_MS
-  )
+  const lock = await acquireInstallLock(home, signal, hostIdentity, options)
   try {
     signal?.throwIfAborted()
-    return await run()
+    return await run(lock.assertOwned)
   } finally {
-    await release()
+    await lock.release()
   }
 }
