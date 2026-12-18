@@ -33,8 +33,8 @@ function redactSensitiveJsonValues(text: string): string {
 }
 
 // Why: the pairing parser also takes "pair/", "#code", extra params and base64/percent characters.
-// The last class leaves sentence punctuation in place; the "[redacted]" tail keeps reruns stable.
-const PAIRING_URL_PATTERN = /orca:\/\/pair\/?[?#][\w.~:%+/=&?#-]*[\w%+/=-](?:\[redacted\])?/gi
+// A valueless "code=" is a placeholder or already redacted; trailing punctuation stays.
+const PAIRING_URL_PATTERN = /orca:\/\/pair\/?[?#](?!code=(?![\w%+/-]))[\w.~:%+/=&?#*-]*[\w%+/=-]/gi
 
 // Kept apart from the result diagnostics so browser bundles can redact without the pairing codec.
 export function redactEphemeralVmRecipeDiagnosticText(text: string): string {

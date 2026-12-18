@@ -41,10 +41,12 @@ describe('redactEphemeralVmRecipeDiagnosticText', () => {
     'ORCA://PAIR?code=eyJzZWNyZXQ',
     'orca://pair?code=eyJ+c2Vj/cmV0==',
     'orca://pair?code=eyJzZWNyZXQ%2B%2F%3D',
-    'orca://pair?v=1.2&code=eyJzZWNyZXQ'
+    'orca://pair?v=1.2&code=eyJzZWNyZXQ',
+    'orca://pair?scope=*&code=eyJzZWNyZXQ'
   ])('redacts the pairing URL %s and leaves the surrounding text', (url) => {
     const prose =
-      'Expected an orca://pair?... URL, not orca://pairing?code=abc or orca://pair?code=[redacted]'
+      'Expected orca://pair?... or orca://pair?code=... or orca://pair?code=<code>, ' +
+      'not orca://pairing?code=abc or orca://pair?code=[redacted]'
 
     expect(
       redactEphemeralVmRecipeDiagnosticText(
