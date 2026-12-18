@@ -5,6 +5,7 @@ import {
 import type { HookListenerState } from '../../listener-state'
 import { resolvePrompt, resolveToolState } from '../../prompt-fields'
 import { extractToolFields, isNewTurnEvent } from '../../provider-event-routing'
+import { readString } from '../../tool-input-preview'
 
 export function normalizeGeminiEvent(
   state: HookListenerState,
@@ -13,13 +14,18 @@ export function normalizeGeminiEvent(
   paneKey: string,
   hookPayload: Record<string, unknown>
 ): ParsedAgentStatusPayload | null {
+  // Why: Gemini CLI fires BeforeTool before ask_user opens its question dialog, so that tool blocks on a human.
+  const isAskUser =
+    (eventName === 'BeforeTool' || eventName === 'PreToolUse') &&
+    readString(hookPayload, 'tool_name') === 'ask_user'
   // Why: Gemini CLI's native pre-tool event is BeforeTool; PreToolUse/PostToolUse still accepted for legacy Antigravity-compatible payloads.
-  const stateName =
-    eventName === 'BeforeAgent' ||
-    eventName === 'BeforeTool' ||
-    eventName === 'AfterTool' ||
-    eventName === 'PreToolUse' ||
-    eventName === 'PostToolUse'
+  const stateName = isAskUser
+    ? 'waiting'
+    : eventName === 'BeforeAgent' ||
+        eventName === 'BeforeTool' ||
+        eventName === 'AfterTool' ||
+        eventName === 'PreToolUse' ||
+        eventName === 'PostToolUse'
       ? 'working'
       : eventName === 'AfterAgent'
         ? 'done'
