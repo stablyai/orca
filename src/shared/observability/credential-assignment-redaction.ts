@@ -37,20 +37,29 @@ function credentialValueSpan(
   return { end, quoteSize, closed: false }
 }
 
-export function redactCredentialAssignments(input: string): string {
-  const parts: string[] = []
-  let copiedThrough = 0
-  CREDENTIAL_ASSIGNMENT.lastIndex = 0
-  for (
-    let match = CREDENTIAL_ASSIGNMENT.exec(input);
-    match;
-    match = CREDENTIAL_ASSIGNMENT.exec(input)
-  ) {
+/** Each credential assignment: where its label starts, where its value starts, and its value. */
+export function* credentialAssignments(input: string): Generator<{
+  match: RegExpExecArray
+  start: number
+  span: ReturnType<typeof credentialValueSpan>
+}> {
+  // Its own copy, so a caller still reading one list cannot move another's position.
+  const assignment = new RegExp(CREDENTIAL_ASSIGNMENT)
+  for (let match = assignment.exec(input); match; match = assignment.exec(input)) {
     if (!CREDENTIAL_NAME.test(match[1]!.replace(/[-_]/g, ''))) {
       continue
     }
-    const start = CREDENTIAL_ASSIGNMENT.lastIndex
+    const start = assignment.lastIndex
     const span = credentialValueSpan(input, start)
+    yield { match, start, span }
+    assignment.lastIndex = span.end
+  }
+}
+
+export function redactCredentialAssignments(input: string): string {
+  const parts: string[] = []
+  let copiedThrough = 0
+  for (const { match, start, span } of credentialAssignments(input)) {
     const quote = input.slice(start, start + span.quoteSize)
     // Compound labels retain quotes and .env ownership across repeated sink passes.
     const preserveLabel = !BARE_CREDENTIAL_NAME.test(match[1]!)
@@ -61,7 +70,6 @@ export function redactCredentialAssignments(input: string): string {
       preserveLabel && span.closed ? quote : ''
     )
     copiedThrough = span.end
-    CREDENTIAL_ASSIGNMENT.lastIndex = span.end
   }
   if (parts.length === 0) {
     return input
