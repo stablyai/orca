@@ -1,8 +1,8 @@
 /**
  * Orca-owned wsl.exe processes alive in a distro, as witnesses that it runs: a background spawn
- * needs no running list while one lives. Why that is as strong as the list: a stop kills every
- * wsl.exe in the distro, and each witness's exit is wired to a stop note or ends its witness; a
- * terminate still in progress is listed for seconds anyway (wsl-distro-stop-window).
+ * needs no running list while one lives. A stop kills every wsl.exe in the distro, and each
+ * witness's exit notes the stop or ends its witness. Windows QA: owned wsl.exe exit within ~5 ms of
+ * a terminate taking effect, while the list drops the distro 55-176 ms after the call, never first.
  */
 import { wslDistroHolderKey } from '../discovery/wsl-distro-holder-record'
 

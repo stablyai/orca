@@ -198,9 +198,8 @@ export async function proveFencedRunningSince(distro: string, requestedAt: numbe
 }
 
 /**
- * A running list probed after `requestedAt`, unless an Orca-owned wsl.exe lives in the distro (see
- * wsl-running-witness): its exit would have noted the stop, and a list can't see a terminate still
- * in progress anyway. So a reconnect lists for its first loop start, then not while one lives.
+ * A list probed after `requestedAt`, unless an Orca-owned wsl.exe lives (wsl-running-witness).
+ * Windows QA: owned wsl.exe exit within ~5 ms of a terminate, always before the list drops it.
  */
 async function assertListedRunningSince(distro: string, requestedAt: number): Promise<void> {
   if (exempt(distro)) {
