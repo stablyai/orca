@@ -203,8 +203,8 @@ export const WORKTREE_HANDLERS: Record<string, CommandHandler> = {
     const created = {
       ...result,
       result: {
-        ...(await withFolderSetupSupportWarning(client, result.result, create)),
-        ...(await muteCreated(client, result.result.worktree?.id, flags))
+        ...(await muteCreated(client, result.result.worktree?.id, flags)),
+        ...(await withFolderSetupSupportWarning(client, result.result, create))
       }
     }
     printHookWarning(created.result, json)
@@ -249,7 +249,7 @@ export const WORKTREE_HANDLERS: Record<string, CommandHandler> = {
         ? worktreeSetSelectorNextSteps(worktree, parentSelector, flags)
         : []
     )
-    await muteAfterSet(client, flags, result.result.worktree.id)
+    Object.assign(result.result, await muteAfterSet(client, flags, result.result.worktree.id))
     if (!json) {
       for (const warning of result.result.warnings ?? []) {
         console.error(`warning: ${warning.message}`)
