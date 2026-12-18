@@ -4,10 +4,12 @@ import { randomUUID } from 'node:crypto'
 import { lstat, mkdir, readdir, rename, rm, rmdir, unlink, writeFile } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
 import { z } from 'zod'
+import { hasReachedAppVersion } from '../../../shared/app-lifecycle/identity/app-version'
+import { AgentCliInstallationError } from '../../native-chat/agent-launch/agent-cli-installation-error'
 import { nativeChatScratchFolderName } from '../../native-chat/conversation-files/native-chat-scratch-folder'
 import { nativeChatVisualsScratchNote } from '../../native-chat/conversation-files/native-chat-visuals-delivery'
 import { withOpenCodeInstructionsFile } from '../../opencode/opencode-inline-config'
-import type { AcpLaunchSpec } from './acp-launch-contract'
+import type { AcpKeptLaunch, AcpLaunchSpec } from './acp-launch-contract'
 import type { InitializeResponse } from '../generated/acp-protocol.generated'
 import { acpAgentName } from '../session/acp-structured-agent-definitions'
 import { placeCursorOpeningRule } from '../../cursor/cursor-opening-rule'
@@ -57,6 +59,7 @@ export async function withAcpSessionOpen<T>(
 }
 
 export type AcpInstructionsDelivery = {
+  minimumVersion?: string
   /** Every start of the agent gives it the current text, a reopened conversation included;
    *  otherwise a reopened one keeps the text it began with. */
   eachStart: boolean
@@ -369,11 +372,21 @@ export async function acpLaunchInstructions(
     env: Readonly<Record<string, string>>
     cwd: string
     version?: string | null
+    kept?: AcpKeptLaunch
   }
 ): Promise<AcpInstructionsLaunch | null> {
-  const { text } = input
+  const { text, version = null, kept } = input
   if (!text) {
     return null
+  }
+  const minimumVersion = spec.instructions?.minimumVersion
+  if (minimumVersion && !kept && (!version || !hasReachedAppVersion(version, minimumVersion))) {
+    if (version) {
+      throw AgentCliInstallationError.tooOld(spec.agent, { version, minimumVersion })
+    }
+    throw new Error(
+      `Could not verify the ${acpAgentName(spec.agent)} CLI version. This chat's instructions require ${minimumVersion} or later.`
+    )
   }
   const delivered = await spec.instructions?.launch({
     text,
@@ -383,7 +396,7 @@ export async function acpLaunchInstructions(
     folder: (path, content) =>
       writeAcpInstructionsFolder(dataDirectory, input.sessionId, path, content),
     emptyFolder: () => makeAcpInstructionsFolder(dataDirectory, input.sessionId),
-    version: input.version ?? null
+    version
   })
   if (!delivered) {
     throw new Error(

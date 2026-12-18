@@ -93,7 +93,9 @@ export async function resolveAcpVersionedSpec(
             env: invocation.env,
             chat: context.chat
           },
-          context.wantVersion || spec.permissionModeConfig?.minimumVersion !== undefined,
+          context.wantVersion ||
+            spec.permissionModeConfig?.minimumVersion !== undefined ||
+            spec.instructions?.minimumVersion !== undefined,
           read
         )
   if (checked.status === 'tooOld') {

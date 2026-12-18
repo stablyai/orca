@@ -110,7 +110,7 @@ export const LUMO_LAUNCH_SPEC: AcpLaunchSpec = {
     listingNamesConfiguredModel: false
   },
   modelConfigFiles: (input) => [lumoConfigPath(input)],
-  instructions: deliverAppendSystemPromptFileInstructions,
+  instructions: { ...deliverAppendSystemPromptFileInstructions, minimumVersion: '0.6.10' },
   transcriptImport: LUMO_TRANSCRIPT_IMPORT,
   sessionHistory: LUMO_SESSION_HISTORY,
   keepsEverySession: true
