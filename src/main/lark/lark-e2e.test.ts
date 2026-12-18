@@ -17,7 +17,7 @@ import type {
 } from '../external-conversations/external-conversation-events'
 import type { ExternalConversationSeam } from '../external-conversations/external-conversation-seam'
 import { FakeLarkServer } from './__tests__/fake-lark-server'
-import { larkReplyAccount } from './lark-bridge'
+import { larkReplyAccount } from './lark-message-text'
 import { LarkCredentialStore } from './lark-credential-store'
 import { LarkHostService } from './lark-host-service'
 import { beginLarkRegistration, pollLarkRegistration } from './lark-register-client'

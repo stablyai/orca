@@ -8,7 +8,7 @@ import type { ExecutionHostId } from '../../../../shared/execution-host/executio
 import type { BrowserTabSplitDirection } from '../../../../shared/browser/workspaces/browser-tab-split-direction'
 import type { BrowserTabCreateRequest } from '../../../../shared/browser/workspaces/browser-tab-create-request'
 import {
-  resolveReadyBrowserTargetWindowId,
+  resolveReadyBrowserTargetWindow,
   type BrowserTargetWindowHost
 } from './browser-target-window'
 
@@ -39,7 +39,10 @@ export async function createBrowserTabInRenderer(
   const assertNotRevoked = captureRemoteCliBrowserRevocation()
   const desktop = getRuntimeDesktopSurface()
   const ownerPageId = clientHostedSourcePageId ?? place?.browserTabId ?? place?.ownerPageId
-  const windowId = await resolveReadyBrowserTargetWindowId(
+  const totalTimeoutMs = clientHostedSourcePageId
+    ? CLIENT_HOSTED_TAB_CREATE_TIMEOUT_MS
+    : TAB_CREATE_TIMEOUT_MS
+  const targetWindow = await resolveReadyBrowserTargetWindow(
     host,
     {
       worktreeId,
@@ -47,9 +50,13 @@ export async function createBrowserTabInRenderer(
       browserPageId: ownerPageId,
       tabId: ownerPageId ? undefined : (split?.fromTabId ?? place?.afterTabId)
     },
-    TAB_CREATE_TIMEOUT_MS
+    totalTimeoutMs
   )
   assertNotRevoked()
+  if (targetWindow.remainingMs <= 0) {
+    throw new Error('Tab creation timed out')
+  }
+  const windowId = targetWindow.windowId
   if (profileId !== undefined && !browserSessionRegistry.resolveKnownPartition(profileId)) {
     throw new BrowserError('invalid_argument', `Browser profile ${profileId} was not found`)
   }
@@ -76,9 +83,7 @@ export async function createBrowserTabInRenderer(
     channel: 'browser:requestTabCreate',
     replyChannel: 'browser:tabCreateReply',
     payload: request,
-    timeoutMs: clientHostedSourcePageId
-      ? CLIENT_HOSTED_TAB_CREATE_TIMEOUT_MS
-      : TAB_CREATE_TIMEOUT_MS,
+    timeoutMs: targetWindow.remainingMs,
     timeoutMessage: 'Tab creation timed out'
   })
   if (reply.error) {

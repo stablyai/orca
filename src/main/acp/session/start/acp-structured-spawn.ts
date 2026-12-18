@@ -2,9 +2,8 @@ import { sharedLaunchAccountKey, restartSpawnGuard } from './acp-restart-account
 export { restartKeptAccount } from './acp-restart-account'
 import { directProviderSpawnAdmission } from '../../../provider-relay/provider-relay-route'
 import type { StructuredAgentSessionAcquireInput } from '../../../native-chat/agent-session-wire/providers/structured-agent-session-adapter'
-import type { AcpLoadHistory } from '../../history/acp-history-replay'
 import { asReattachHistory } from '../../history/acp-reattach-history'
-import type { AcpStructuredLane } from '../../journal/acp-structured-lane'
+import type { AcpSessionLaneSlot } from '../acp-session-lane-slot'
 import { acpClientInfo } from '../../launch/acp-client-info'
 import { acpSpawnWindowKey, withAcpSpawnWindow } from '../../launch/acp-launch-gate'
 import {
@@ -30,12 +29,8 @@ import { acpRunRequests } from '../acp-tool-free-run'
 import type { AcpStructuredChild } from '../children/acp-structured-child'
 import type { AcpSharedServerPool } from '../../shared-server/acp-shared-server-pool'
 
-type SpawnSlot = {
-  lane: AcpStructuredLane | null
-  reattaching: boolean
-  history: AcpLoadHistory | null
-  disposeChildObserver?: () => void
-}
+type SpawnSlot = Pick<AcpSessionLaneSlot, 'lane' | 'reattaching' | 'history'> &
+  Partial<Pick<AcpSessionLaneSlot, 'disposeChildObserver'>>
 
 /** Acquires the account's startup window, spawns (or reattaches) the ACP connection, and hands
  *  window ownership to `track` once the connection is created. */

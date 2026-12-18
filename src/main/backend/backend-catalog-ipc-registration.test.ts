@@ -4,7 +4,7 @@ import {
 } from '../window/visibility/main-window-visibility'
 import { hasLiveFullWindowOrFallback } from '../host/full-window-broadcast-port'
 import { notifyWatchedWorktreeCatalogChanged } from '../ipc/worktrees/listing/watched-worktree-catalog-notification'
-import { notifyWorktreeGitStatusMetadataChanged } from '../ipc/worktrees/worktree-remote'
+import { notifyWorktreeGitStatusMetadataChanged } from '../ipc/worktrees/worktree-change-notifications'
 import { mkdir, mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'

@@ -78,15 +78,17 @@ describe('selectThread', () => {
     })
   })
 
-  it('opens a chat with no tab, without seeding a terminal in its empty workspace', () => {
+  it('opens a chat with no tab, without seeding a terminal in its empty workspace', async () => {
     selectThread(thread(chatPaneKey('chat-1'), 'structured-agent-session-chat-1'))
 
     expect(useAppStore.getState().activeWorktreeId).toBe(WORKSPACE)
     expect(useAppStore.getState().tabsByWorktree[WORKSPACE] ?? []).toEqual([])
-    expect(openChat).toHaveBeenCalledWith(
-      expect.objectContaining({
-        structuredSession: { workspaceId: WORKSPACE, sessionId: 'chat-1' }
-      })
+    await vi.waitFor(() =>
+      expect(openChat).toHaveBeenCalledWith(
+        expect.objectContaining({
+          structuredSession: { workspaceId: WORKSPACE, sessionId: 'chat-1' }
+        })
+      )
     )
   })
 

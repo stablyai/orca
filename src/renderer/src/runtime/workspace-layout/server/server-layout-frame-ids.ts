@@ -172,7 +172,9 @@ export function createServerLayoutFrameTranslator(
     handleWaitDeadline: handleWaits.deadline,
     markHydrated: (keys) => {
       for (const key of keys) {
-        hydrated.add(key)
+        if (server.has(key)) {
+          hydrated.add(key)
+        }
       }
     },
     rebind: (key) => {

@@ -1,4 +1,5 @@
 // Waiting asks what it waits on; every other move, Cancel too, happens at once.
+import { useSubmitAttempt, useFieldError } from '@/components/ui/field-error'
 import { createContext, useContext, useState } from 'react'
 import { Button } from '@/components/ui/button'
 import {
@@ -85,7 +86,10 @@ function BotItemStatusNoteDialog({
   const note = shown?.text ?? ''
   const count = shown?.items.length ?? 0
   const title = shown?.items[0]?.title ?? ''
+  const [attempted, setAttempted] = useSubmitAttempt(noting !== null)
+  const noteError = useFieldError(attempted && !note.trim())
   const submit = (): void => {
+    setAttempted(true)
     if (noting && note.trim()) {
       onDone(noting, note.trim())
     }
@@ -101,6 +105,7 @@ function BotItemStatusNoteDialog({
           </DialogTitle>
         </DialogHeader>
         <form
+          className="space-y-1.5"
           onSubmit={(event) => {
             event.preventDefault()
             submit()
@@ -108,17 +113,19 @@ function BotItemStatusNoteDialog({
         >
           <Input
             autoFocus
+            {...noteError.props}
             value={note}
             maxLength={BOT_ITEM_LIMITS.wait}
             placeholder={t('bots.items.wait.placeholder', 'Waiting on')}
             onChange={(event) => onChange(event.target.value)}
           />
+          {noteError.hint}
         </form>
         <DialogFooter>
           <Button variant="ghost" size="sm" onClick={onClose}>
             {t('bots.items.wait.keep', 'Cancel')}
           </Button>
-          <Button size="sm" disabled={!note.trim()} onClick={submit}>
+          <Button size="sm" onClick={submit}>
             {t('bots.items.wait.confirm', 'Set Waiting')}
           </Button>
         </DialogFooter>

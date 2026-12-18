@@ -1,5 +1,5 @@
 import { useLayoutEffect, useState, type RefObject } from 'react'
-import { watchPendingSidebarRename } from '@/components/sidebar/worktree-list/navigation/use-pending-reveal'
+import { watchPendingSidebarRename } from '@/components/sidebar/worktree-list/navigation/watch-pending-sidebar-rename'
 import { botSidebarVirtualScrollers } from './bot-sidebar-virtual-scroll'
 import { useBotsSidebarReveal } from './bots-sidebar-reveal'
 import type { BotsRevealRequest } from './bots-sidebar-reveal-context'

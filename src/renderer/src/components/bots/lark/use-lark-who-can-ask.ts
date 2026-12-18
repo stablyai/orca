@@ -13,7 +13,10 @@ export function useLarkWhoCanAsk(bot: Bot, app: BotLarkApp): BotWhoCanAskService
   const view = useBotLark(bot.hostId)
   const face = larkCardFace(app, view)
   const ready =
-    face.kind === 'connected' || face.kind === 'pending-admin' || face.kind === 'pending-enable'
+    face.kind === 'connected' ||
+    face.kind === 'pending-admin' ||
+    face.kind === 'pending-enable' ||
+    face.kind === 'missing-send-permission'
   const service =
     app.region === 'feishu'
       ? t('bots.lark.service.feishu', 'Feishu')
