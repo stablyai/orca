@@ -28,14 +28,10 @@ export function allowBotChatRestartWake(outsideCut: ((sessionId: string) => bool
   botChatOutsideLastRunCut = outsideCut
 }
 
-/** The record of a chat no agent holds, that its owner has not closed, in a workspace that is awake
- *  and still exists: a removed workspace's chat can never start again. */
-function releasedOpenAwakeRecord(
-  host: Pick<StructuredAgentSessionHost, 'deps'>,
-  sessionId: string
-) {
+/** A chat its owner has not closed, in a workspace that is awake and still exists. */
+function openAwakeRecord(host: Pick<StructuredAgentSessionHost, 'deps'>, sessionId: string) {
   const rec = host.deps.store.getRecord(sessionId)
-  return rec?.lease.claimStatus === 'released' &&
+  return rec &&
     !host.deps.store.isSessionExplicitlyClosed(sessionId) &&
     !host.deps.usageLimitAutoContinue?.isWorkspaceAsleep(
       rec.location.workspaceId,
@@ -44,6 +40,16 @@ function releasedOpenAwakeRecord(
     !host.deps.isWorkspaceGone?.(rec.location.workspaceId, rec.location.executionHostId)
     ? rec
     : null
+}
+
+/** The record of a chat no agent holds, that its owner has not closed, in a workspace that is awake
+ *  and still exists: a removed workspace's chat can never start again. */
+function releasedOpenAwakeRecord(
+  host: Pick<StructuredAgentSessionHost, 'deps'>,
+  sessionId: string
+) {
+  const rec = openAwakeRecord(host, sessionId)
+  return rec?.lease.claimStatus === 'released' ? rec : null
 }
 
 /** Only an open, awake, cleanly idle-evicted worker (`dispatch:`) or coordinator (`run:`) chat may resume at launch. */
@@ -126,10 +132,14 @@ export async function wakeStructuredMailQueue(
     restoredMailNeedsRunningAgent(mailboxHandle) &&
     canResumeEvictedIdleChat(host, sessionId, mailboxHandle)
   if (!host || !mailboxHandle || (!evictedIdle && !canWakeRestartHeldBotChat(host, sessionId))) {
+    // After the restart-cut allowlist is installed: attach open/awake chats that still have a
+    // conversation record. Before that, launch settlement must stay a plain wake.
     if (
       options?.attachCold &&
       host &&
       mailboxHandle &&
+      botChatOutsideLastRunCut !== null &&
+      openAwakeRecord(host, sessionId) &&
       host.deps.store.getConversation(sessionId)
     ) {
       try {

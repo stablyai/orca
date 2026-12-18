@@ -73,7 +73,9 @@ it('lifts a bot chat restart hold on its lane after opening it, and delivers aft
   expect(chat.writes).toEqual([{ kind: 'queue-resume', fence: 3, onlyRestarted: true }])
 })
 
-it('attaches a cold reachable chat when wakeQueue asks for attachCold', async () => {
+it('attaches a cold reachable chat when wakeQueue asks for attachCold after the cut allowlist', async () => {
+  // Allowlist installed, but this session is not restart-wake eligible → attachCold path.
+  allowBotChatRestartWake(() => false)
   const chat = botChat({ pauses: [] })
   await wakeStructuredMailQueue(chat.host as never, SESSION, MAILBOX, { attachCold: true })
   expect(chat.steps).toEqual(['open', 'plain wake'])
@@ -81,8 +83,23 @@ it('attaches a cold reachable chat when wakeQueue asks for attachCold', async ()
 })
 
 it('falls back to a plain wake for attachCold when the chat has no conversation record', async () => {
+  allowBotChatRestartWake(() => false)
   const chat = botChat({ pauses: [] })
   chat.host.deps.store.getConversation = () => null
+  await wakeStructuredMailQueue(chat.host as never, SESSION, MAILBOX, { attachCold: true })
+  expect(chat.steps).toEqual(['plain wake'])
+})
+
+it('does not attachCold before the restart-cut allowlist is installed', async () => {
+  const chat = botChat({ pauses: [] })
+  await wakeStructuredMailQueue(chat.host as never, SESSION, MAILBOX, { attachCold: true })
+  expect(chat.steps).toEqual(['plain wake'])
+})
+
+it('does not attachCold a closed chat', async () => {
+  allowBotChatRestartWake(() => false)
+  const chat = botChat({ pauses: [] })
+  chat.host.deps.store.isSessionExplicitlyClosed = () => true
   await wakeStructuredMailQueue(chat.host as never, SESSION, MAILBOX, { attachCold: true })
   expect(chat.steps).toEqual(['plain wake'])
 })
