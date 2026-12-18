@@ -134,4 +134,76 @@ describe('Home bot dots by host-qualified home', () => {
     expect(desktopBusy['desk-bot']).toBe('working')
     expect(desktopBusy['server-bot']).toEqual(dots([], [desktopBot, serverBot])['server-bot'])
   })
+
+  it('counts a working top-level stamped workspace in the Home row line just like a nested worker', () => {
+    const read: HomeComputerBots = {
+      answers: [
+        {
+          ...answer(LOCAL_EXECUTION_HOST_ID, desktopBot),
+          installationId: 'inst-desk'
+        }
+      ],
+      groupsByKey: {},
+      accessRequests: {},
+      epoch: 'epoch-1',
+      readAt: 1000
+    }
+    const { rows } = homeBotRows({
+      hosts: [{ id: 'mac-1', name: 'My Mac' }],
+      hostStates: { 'mac-1': 'connected' },
+      unreachableHosts: new Set(),
+      botsByHost: { 'mac-1': read },
+      freshHosts: new Set(['mac-1']),
+      kept: {},
+      hydrated: new Set(['mac-1']),
+      worktreeInfo: {
+        'mac-1': {
+          hostId: 'mac-1',
+          totalWorktrees: 2,
+          activeCount: 1,
+          agents: [],
+          rows: [
+            {
+              worktreeId: home,
+              repoId: 'bots',
+              repo: 'bots',
+              branch: '',
+              displayName: desktopBot.name,
+              path: '/bots/desk-bot',
+              workspaceKind: 'folder-workspace',
+              liveTerminalCount: 0,
+              hasAttachedPty: false,
+              unread: false,
+              isPinned: false,
+              linkedPR: null
+            },
+            {
+              worktreeId: 'repo::/work/top-worker',
+              repoId: 'repo',
+              repo: 'repo',
+              branch: 'feat/top',
+              displayName: 'top-worker',
+              path: '/work/top-worker',
+              status: 'working',
+              botOwner: {
+                installationId: 'inst-desk',
+                botId: desktopBot.id,
+                how: 'created',
+                placement: 'top-level'
+              },
+              liveTerminalCount: 1,
+              hasAttachedPty: true,
+              unread: false,
+              isPinned: false,
+              linkedPR: null
+            }
+          ]
+        }
+      },
+      now: NOW,
+      t
+    })
+    const row = rows.find((entry) => entry.kind === 'bot' && entry.bot.id === desktopBot.id)
+    expect(row?.kind === 'bot' ? row.line : null).toEqual({ kind: 'workingElsewhere', count: 1 })
+  })
 })
