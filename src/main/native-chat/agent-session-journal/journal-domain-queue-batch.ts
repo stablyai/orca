@@ -33,6 +33,7 @@ import {
   visibleResumableQueuePause
 } from './queued-messages/queued-message-pause'
 import {
+  PENDING_AUDIO_SQL,
   publishedQueuedBodyBytes,
   queuedMessagePublishedBytesRefusal
 } from './queued-messages/queued-message-published-bytes'
@@ -199,7 +200,14 @@ export function admitJournalQueueBatch(
           : t + publishedQueuedBodyBytes(card.body),
       0
     )
-    const remaining = later.reduce((t, e) => t + publishedQueuedBodyBytes(e.body), otherBytes)
+    const pendingAudioBytes = db
+      .prepare(PENDING_AUDIO_SQL)
+      .all(target.sessionId, target.epoch)
+      .reduce((t, row) => t + publishedQueuedBodyBytes(JSON.parse(String(row.body))), 0)
+    const remaining = later.reduce(
+      (t, e) => t + publishedQueuedBodyBytes(e.body),
+      otherBytes + pendingAudioBytes
+    )
     if (queuedMessagePublishedBytesRefusal(remaining, true)) {
       refuseBatch('limits')
     }
