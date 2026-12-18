@@ -157,11 +157,12 @@ export function withWslHostAgents(
     }
     const listedDirectly =
       host.installationId !== undefined ? directlyListed.get(host.installationId) : undefined
-    // Same running process, or a relay still naming a process id the direct pairing replaced (#71906).
-    // A clone store with its own live process id stays listed (#63444).
+    // Same running process, or (while a live direct list exists) a relay still naming a process
+    // id that pairing replaced (#71906). Stale history alone must not hide B when A is gone —
+    // Home still needs the relay fallback. A clone with its own live process id stays (#63444).
     if (
       listedDirectly?.some((pairing) => sameProcess(pairing, host)) ||
-      isStaleRelayedRuntimeId(host.installationId, host.runtimeId)
+      (!!listedDirectly?.length && isStaleRelayedRuntimeId(host.installationId, host.runtimeId))
     ) {
       continue
     }

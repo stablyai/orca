@@ -321,6 +321,27 @@ describe('Home WSL host agents', () => {
       .map((r) => r.key)
       .sort()
     expect(keys).toEqual(['A:pane-1', 'B:pane-b'])
+
+    // After A disconnects, stale history must not suppress B's still-usable relay.
+    const disconnectedStates = { A: 'disconnected' as const, B: 'connected' as const }
+    const afterDisconnect = withWslHostAgents(
+      { A: live('A', [agent]), B: live('B', [{ ...agent, paneKey: 'pane-b' }]) },
+      picks,
+      rows,
+      { pairings, hostStates: disconnectedStates }
+    )
+    const viaB = selectActiveAgents(
+      {
+        hosts: [{ id: 'A' }, { id: 'B' }],
+        hostStates: disconnectedStates,
+        worktreeInfo: afterDisconnect,
+        now: 0
+      },
+      (hostId) => hostId !== 'A'
+    )
+      .map((r) => r.key)
+      .sort()
+    expect(viaB).toEqual(['B:pane-b', 'B:runtime:a:pane-1'])
   })
 
   it('names a server too large for one reply on its desktop’s card, with no agents or counts', () => {
