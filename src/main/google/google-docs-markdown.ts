@@ -120,7 +120,8 @@ export function markdownToDocText(markdown: string): MarkdownText {
   const spans: Span[] = []
   const out: string[] = []
   let length = 0
-  let inCode = false
+  // A fence nested in a list item is indented; its code lines drop that indent.
+  let codeIndent: RegExp | null = null
   // A soft-wrapped line continues the paragraph above it.
   let open = false
   const push = (line: string, style: Omit<Paragraph, 'start' | 'end'> = {}, raw = false) => {
@@ -136,12 +137,12 @@ export function markdownToDocText(markdown: string): MarkdownText {
   }
   for (const line of lines) {
     if (/^\s*```/.test(line)) {
-      inCode = !inCode
+      codeIndent = codeIndent ? null : new RegExp(`^[ \t]{0,${line.search(/[^ \t]/)}}`)
       open = false
       continue
     }
-    if (inCode) {
-      push(line, {}, true)
+    if (codeIndent) {
+      push(line.replace(codeIndent, ''), {}, true)
       continue
     }
     const trimmed = line.trim()
