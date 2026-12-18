@@ -1,5 +1,4 @@
 import { writeClaudeTerminalFailure } from './claude-terminal-failure'
-import { claudeApiErrorDetail } from './claude-auth-error-classification'
 import { agentSessionFailureWords } from '../../../../shared/agent-session/failures/agent-session-failure-words'
 import {
   agentJournalItemKey,
@@ -131,7 +130,7 @@ export function journalClaudeMessage(
           kind: 'status' as const,
           tone: 'error' as const,
           ...agentSessionFailureWords(
-            { kind: 'providerRejected', detail: claudeApiErrorDetail(message, message.api_error) },
+            { kind: 'providerRejected' },
             { agentName: 'Claude', provider: 'claude', surface: 'row' }
           )
         }

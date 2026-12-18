@@ -51,11 +51,86 @@ export function structuredAgentSessionTurnFailure(
 // Redact before bounding; the provider's full text stays in the Chat's disclosure.
 function failureLine(text: string): string {
   return sanitizeCrashReportString(
-    stripAnsiControlSequences(text).split(/\r?\n/)[0] ?? '',
+    stripAnsiControlSequences(text).trim().split(/\r?\n/)[0] ?? '',
     MAX_FAILURE_LINE_LENGTH
   )
     .replace(/[\p{Cc}\p{Cf}]/gu, ' ')
     .trim()
+}
+
+const FRAME_MESSAGE_KEYS = [
+  'additionalDetails',
+  'message',
+  'text',
+  'warning',
+  'detail',
+  'description',
+  'reason',
+  'error'
+] as const
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value)
+}
+
+function directReadableMessage(value: unknown): string | undefined {
+  if (typeof value === 'string') {
+    return value.trim() || undefined
+  }
+  if (!isRecord(value)) {
+    return undefined
+  }
+  for (const key of FRAME_MESSAGE_KEYS) {
+    const entry = value[key]
+    if (typeof entry === 'string' && entry.trim().length > 0) {
+      return entry.trim()
+    }
+  }
+  return undefined
+}
+
+function readableFramePayloadText(payload: unknown, allowTurn = true): string | undefined {
+  const direct = directReadableMessage(payload)
+  if (direct || !isRecord(payload)) {
+    return direct
+  }
+  for (const key of FRAME_MESSAGE_KEYS) {
+    const nested = directReadableMessage(payload[key])
+    if (nested) {
+      return nested
+    }
+  }
+  if (allowTurn && isRecord(payload.turn)) {
+    return readableFramePayloadText(payload.turn, false)
+  }
+  return undefined
+}
+
+function providerFrameReadableText(
+  frame: AgentJournalStatusItem['providerFrame']
+): string | undefined {
+  const head = frame?.payload?.head
+  if (typeof head !== 'string') {
+    return undefined
+  }
+  const trimmed = head.trim()
+  if (!trimmed) {
+    return undefined
+  }
+  try {
+    return readableFramePayloadText(JSON.parse(trimmed))
+  } catch {
+    return trimmed.startsWith('{') || trimmed.startsWith('[') ? undefined : trimmed
+  }
+}
+
+function rawProviderErrorText(body: AgentJournalStatusItem): string | undefined {
+  if (body.tone !== 'error' || !body.providerFrame) {
+    return undefined
+  }
+  return stripAnsiControlSequences(body.text).trim()
+    ? body.text
+    : providerFrameReadableText(body.providerFrame)
 }
 
 /** One redacted line saying why one turn failed: its typed failure, or the provider's own error. */
@@ -68,11 +143,7 @@ export function structuredAgentSessionTurnFailureLine(
     if (fact?.kind === 'providerRetrying') {
       continue
     }
-    const text = fact
-      ? agentSessionFailureSentence(fact, 'row')
-      : body.tone === 'error' && body.providerFrame
-        ? body.text
-        : undefined
+    const text = fact ? agentSessionFailureSentence(fact, 'row') : rawProviderErrorText(body)
     const line = text ? failureLine(text) : ''
     if (line) {
       return line
@@ -91,11 +162,16 @@ export function structuredAgentSessionTurnFailureDetail(
     if (fact?.kind === 'providerRetrying') {
       continue
     }
-    const line = fact
-      ? structuredAgentSessionFailureDetail(fact)
-      : body.tone === 'error' && body.providerFrame
-        ? detailLine(body.text)
-        : undefined
+    if (fact) {
+      if (fact.kind === 'notSignedIn') {
+        return undefined
+      }
+      const text =
+        agentSessionFailureDetailText(fact) ?? providerFrameReadableText(body.providerFrame)
+      return text ? detailLine(text) : undefined
+    }
+    const text = rawProviderErrorText(body)
+    const line = text ? detailLine(text) : undefined
     if (line) {
       return line
     }
@@ -106,7 +182,10 @@ export function structuredAgentSessionTurnFailureDetail(
 /** The provider's own words behind one failure fact, redacted and on one line. */
 export function structuredAgentSessionFailureDetail(failure: unknown): string | undefined {
   const fact = readAgentSessionFailureFact(failure)
-  const text = fact?.kind === 'providerRetrying' ? undefined : agentSessionFailureDetailText(fact)
+  const text =
+    fact?.kind === 'providerRetrying' || fact?.kind === 'notSignedIn'
+      ? undefined
+      : agentSessionFailureDetailText(fact)
   return text ? detailLine(text) : undefined
 }
 
