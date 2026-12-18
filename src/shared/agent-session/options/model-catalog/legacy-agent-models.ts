@@ -4,7 +4,7 @@ type ListedModel = { id: string; resolvedModel?: string | null; isDefault?: bool
 
 const VERSIONED_MODEL_ID = /^([a-z]+)-(\d+(?:\.\d+)*)(?:-([a-z][a-z0-9-]*))?$/
 const CLAUDE_ALIAS_ID = /^([a-z]+)(\[1m\])?$/
-const CLAUDE_VERSIONED_ID = /^claude-([a-z]+)-\d[\d-]*(\[1m\])?$/
+const CLAUDE_VERSIONED_ID = /^claude-([a-z]+)-(\d[\d-]*)(\[1m\])?$/
 
 type VersionedModelId = { prefix: string; version: number[]; family: string }
 
@@ -100,7 +100,35 @@ function coveredClaudeAliases(models: readonly ListedModel[]): (model: ListedMod
 
 function claudeVersionedFamily(id: string): string | null {
   const versioned = CLAUDE_VERSIONED_ID.exec(id)
-  return versioned ? `${versioned[1]}${versioned[2] ?? ''}` : null
+  return versioned ? `${versioned[1]}${versioned[3] ?? ''}` : null
+}
+
+// Superseded versioned Claude ids: only the highest version of each family stays listed
+// (claude-opus-4-8 by claude-opus-5-5). A [1m] row is the same model, so it is compared with its
+// base family: claude-opus-5-5[1m] stays, claude-opus-4-6[1m] folds.
+function supersededClaudeModels(
+  models: readonly ListedModel[]
+): (model: ListedModel) => ModelClass {
+  const parsed = new Map<string, { family: string; version: number[] }>()
+  const newestInFamily = new Map<string, number[]>()
+  for (const { id } of models) {
+    const match = CLAUDE_VERSIONED_ID.exec(id)
+    if (!match) {
+      continue
+    }
+    const own = { family: match[1], version: match[2].split('-').map(Number) }
+    parsed.set(id, own)
+    const newest = newestInFamily.get(own.family)
+    if (!newest || compareVersions(own.version, newest) > 0) {
+      newestInFamily.set(own.family, own.version)
+    }
+  }
+  return ({ id }) => {
+    const own = parsed.get(id)
+    return own && compareVersions(newestInFamily.get(own.family) ?? [], own.version) > 0
+      ? 'legacy'
+      : null
+  }
 }
 
 type ModelClass = 'legacy' | 'hidden' | null
@@ -126,8 +154,21 @@ export function classifyAgentModels(
   if (cached) {
     return cached
   }
-  const classOf =
-    catalogAgent === 'claude' ? coveredClaudeAliases(models) : supersededCodexModels(models)
+  // Claude folds three ways: covered aliases, superseded versioned Claude families, and the
+  // superseded gpt-* ids a gateway-backed Claude catalog lists (only those: other providers'
+  // ids keep their place); hidden beats legacy.
+  const classifiers =
+    catalogAgent === 'claude'
+      ? [
+          coveredClaudeAliases(models),
+          supersededClaudeModels(models),
+          supersededCodexModels(models.filter(({ id }) => id.startsWith('gpt-')))
+        ]
+      : [supersededCodexModels(models)]
+  const classOf = (model: ListedModel): ModelClass => {
+    const classes = classifiers.map((classify) => classify(model))
+    return classes.includes('hidden') ? 'hidden' : classes.includes('legacy') ? 'legacy' : null
+  }
   const classes = { legacy: new Set<string>(), hidden: new Set<string>() }
   for (const model of models) {
     const modelClass = model.isDefault ? null : classOf(model)
