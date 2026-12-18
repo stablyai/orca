@@ -4,6 +4,7 @@ import {
   applyWaitForSetupOutcome,
   type WorkerSetupReceipt
 } from '../../rpc/methods/orchestration/worker/start/placement/worker-placement-topology'
+import { recordCreatedFederatedTerminalCustody } from './federation-attachment-authority'
 import { isFederationResidualEffect, type FederationEffect } from './federation-effects'
 
 type FederationSetupStageArgs = {
@@ -25,6 +26,19 @@ function recordStage(args: FederationSetupStageArgs, stage: string): void {
     effects: args.effects,
     residualResources: args.effects.filter(isFederationResidualEffect)
   })
+}
+
+export function beginFederatedReadinessStage(
+  runtime: OrcaRuntimeService,
+  args: FederationSetupStageArgs,
+  created: boolean
+): boolean {
+  recordCreatedFederatedTerminalCustody(runtime, args, created)
+  if (persistFederatedSetupSpawnFailure(args)) {
+    return false
+  }
+  persistFederatedReadinessStage(args)
+  return true
 }
 
 export function persistFederatedReadinessStage(args: FederationSetupStageArgs): void {
