@@ -18,6 +18,7 @@ import {
 } from '../../../native-chat/conversation-files/native-chat-visuals-delivery'
 import { resolveAgentSessionLaunchDirectory } from './agent-session-launch-directory'
 import { admittedRecord } from './structured-agent-launch-record-admission'
+import { withLaunchRelease } from './structured-agent-launch-release'
 import type { AgentSessionRecordStore } from '../records/agent-session-record-store'
 import type { StructuredAgentAdapterContext } from '../installation/structured-agent-runtime-registration-types'
 import {
@@ -256,13 +257,13 @@ async function composedPart<L>(
   pin(null)
   await sources.prepareLaunch?.(record, await launchDirectory())
   const composed = await part(basis, identity)
-  return {
+  return withLaunchRelease(composed.launch, async () => ({
     ...composed,
     // Why: applied once here so no agent can opt out of stripping the launching pane's identity.
     inheritedEnvToDelete: [...STRUCTURED_CHILD_ENV_TO_DELETE, ...composed.inheritedEnvToDelete],
     cwd: await basis.launchDirectory(),
     explicitLaunchEnv: launchEnv()
-  }
+  }))
 }
 
 export function composeStructuredLaunch<L>(
@@ -273,28 +274,30 @@ export function composeStructuredLaunch<L>(
   return async (input) => {
     const { identity, spawnToken } = input
     const resolved = await composedPart(definition, sources, part, input)
-    const record = admittedRecord(definition, sources.store, identity.sessionId)
-    const sessionEnv = sources.resolveSessionEnv ? await sources.resolveSessionEnv(record) : null
-    const child = await sealStructuredLaunchChildAsync({
-      agent: definition.agent,
-      sessionId: identity.sessionId,
-      spawnToken,
-      env: resolved.env,
-      inheritedEnvToDelete: resolved.inheritedEnvToDelete,
-      explicitLaunchEnv: resolved.explicitLaunchEnv,
-      sessionEnv,
-      cliRuntimeCommand: resolved.cliRuntimeCommand,
-      prepareSelectedCodexHomeForChat: sources.prepareSelectedCodexHomeForChat,
-      logger: sources.logger
+    return withLaunchRelease(resolved.launch, async () => {
+      const record = admittedRecord(definition, sources.store, identity.sessionId)
+      const sessionEnv = sources.resolveSessionEnv ? await sources.resolveSessionEnv(record) : null
+      const child = await sealStructuredLaunchChildAsync({
+        agent: definition.agent,
+        sessionId: identity.sessionId,
+        spawnToken,
+        env: resolved.env,
+        inheritedEnvToDelete: resolved.inheritedEnvToDelete,
+        explicitLaunchEnv: resolved.explicitLaunchEnv,
+        sessionEnv,
+        cliRuntimeCommand: resolved.cliRuntimeCommand,
+        prepareSelectedCodexHomeForChat: sources.prepareSelectedCodexHomeForChat,
+        logger: sources.logger
+      })
+      admittedRecord(definition, sources.store, identity.sessionId)
+      return {
+        ...resolved.launch,
+        cwd: resolved.cwd,
+        env: child.env,
+        envToDelete: child.envToDelete,
+        commandEnv: { ...resolved.commandEnv, ...child.commandEnv }
+      }
     })
-    admittedRecord(definition, sources.store, identity.sessionId)
-    return {
-      ...resolved.launch,
-      cwd: resolved.cwd,
-      env: child.env,
-      envToDelete: child.envToDelete,
-      commandEnv: { ...resolved.commandEnv, ...child.commandEnv }
-    }
   }
 }
 
@@ -304,14 +307,12 @@ export function composeStructuredLaunchRead<L>(
   part: StructuredAgentLaunchPartResolver<L>
 ): StructuredAgentLaunchReader<L> {
   return async (identity) => {
-    const { launch, cwd, env, inheritedEnvToDelete } = await composedPart(
-      definition,
-      sources,
-      part,
-      { identity }
-    )
-    admittedRecord(definition, sources.store, identity.sessionId)
-    return { ...launch, cwd, env, envToDelete: [...inheritedEnvToDelete] }
+    const resolved = await composedPart(definition, sources, part, { identity })
+    return withLaunchRelease(resolved.launch, () => {
+      admittedRecord(definition, sources.store, identity.sessionId)
+      const { launch, cwd, env, inheritedEnvToDelete } = resolved
+      return { ...launch, cwd, env, envToDelete: [...inheritedEnvToDelete] }
+    })
   }
 }
 

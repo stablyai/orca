@@ -211,6 +211,30 @@ describe('Devin inline visuals launch delivery', () => {
       })
     ).rejects.toThrow('instructions failed')
 
+    let vanished = false
+    const vanishedRecord = agentSessionRecordFixture({
+      sessionId: 'devin-fail-post-part',
+      provider: 'devin',
+      accountHome: { variable: DEVIN_ACCOUNT_VAR, path: fx.accountPath },
+      location: { workspaceId: 'ws-devin' }
+    })
+    await expect(
+      resolverFor(fx, 'devin-fail-post-part', {
+        store: {
+          getRecord: (id) => (!vanished && id === vanishedRecord.sessionId ? vanishedRecord : null),
+          pinLaunchDirectory: async () => vanishedRecord
+        },
+        resolveInstructions: async () => {
+          vanished = true
+          return null
+        }
+      })({
+        identity: identityFor('devin-fail-post-part'),
+        spawnToken: TEST_SPAWN_TOKEN,
+        permissionMode: 'accept-edits'
+      })
+    ).rejects.toThrow()
+
     const remaining = await readdir(join(fx.dataDirectory, 'acp-instructions-folders')).catch(
       () => []
     )
