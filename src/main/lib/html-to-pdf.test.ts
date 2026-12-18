@@ -4,6 +4,9 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { PROXY_ENV_KEYS } from '../../shared/network/network-proxy'
+import { setNetworkProxySettingsSource } from '../browser/network/execution-routes/browser-network-proxy-settings-source'
+import { isProxySessionRetired } from '../network/proxy-settings'
 
 type WindowOpenHandler = (details: { url: string }) => { action: 'allow' | 'deny' }
 type PermissionRequestHandler = (
@@ -12,6 +15,15 @@ type PermissionRequestHandler = (
   callback: (granted: boolean) => void
 ) => void
 type PermissionCheckHandler = (webContents: unknown, permission: string) => boolean
+type BeforeRequestListener = (
+  details: object,
+  callback: (response: { cancel?: boolean }) => void
+) => void
+type ProxyConfig = {
+  mode?: 'system' | 'fixed_servers'
+  proxyRules?: string
+  proxyBypassRules?: string
+}
 
 type RecordedExportWindow = {
   options: { webPreferences?: { partition?: string } }
@@ -19,17 +31,28 @@ type RecordedExportWindow = {
   windowOpenHandlerAtLoad: WindowOpenHandler | null
   permissionRequestHandlerAtLoad: PermissionRequestHandler | null
   permissionCheckHandlerAtLoad: PermissionCheckHandler | null
+  proxyConfigsAtLoad: ProxyConfig[]
   emitter: EventEmitter
+  appliedProxyConfigs: ProxyConfig[]
   clearStorageData: ReturnType<typeof vi.fn<() => Promise<void>>>
   clearCache: ReturnType<typeof vi.fn<() => Promise<void>>>
+  closeAllConnections: ReturnType<typeof vi.fn<() => Promise<void>>>
   destroy: ReturnType<typeof vi.fn<() => void>>
+  hasBeforeRequestGuard: () => boolean
+  probeRequest: () => { settled: boolean; response: { cancel?: boolean } | null }
+  session: {
+    resolveProxy: (url: string) => Promise<string>
+    setProxy: (config: ProxyConfig) => Promise<void>
+    closeAllConnections: () => Promise<void>
+  }
 }
 
 type MockState = {
   tempDir: string
   windows: RecordedExportWindow[]
   clearStorageDataError: Error | null
-  onLoad: ((window: RecordedExportWindow, filePath: string) => void) | null
+  onSetProxy: ((config: ProxyConfig, window: RecordedExportWindow) => Promise<void> | void) | null
+  onLoad: ((window: RecordedExportWindow, filePath: string) => Promise<void> | void) | null
 }
 
 const mockState = vi.hoisted(() => {
@@ -37,6 +60,7 @@ const mockState = vi.hoisted(() => {
     tempDir: '',
     windows: [],
     clearStorageDataError: null,
+    onSetProxy: null,
     onLoad: null
   }
   return state
@@ -52,7 +76,28 @@ vi.mock('electron', () => ({
     private windowOpenHandler: WindowOpenHandler | null = null
     private permissionRequestHandler: PermissionRequestHandler | null = null
     private permissionCheckHandler: PermissionCheckHandler | null = null
+    private beforeRequestListener: BeforeRequestListener | null = null
     private readonly record: RecordedExportWindow
+    readonly webContents: {
+      isDestroyed: () => boolean
+      session: {
+        setPermissionRequestHandler: (handler: PermissionRequestHandler) => void
+        setPermissionCheckHandler: (handler: PermissionCheckHandler) => void
+        resolveProxy: () => Promise<string>
+        setProxy: (config: ProxyConfig) => Promise<void>
+        closeAllConnections: () => Promise<void>
+        webRequest: { onBeforeRequest: (listener: BeforeRequestListener) => void }
+        clearStorageData: () => Promise<void>
+        clearCache: () => Promise<void>
+      }
+      setWindowOpenHandler: (handler: WindowOpenHandler) => void
+      on: (event: string, listener: (...args: unknown[]) => void) => void
+      once: (event: string, listener: (...args: unknown[]) => void) => void
+      off: (event: string, listener: (...args: unknown[]) => void) => void
+      removeListener: (event: string, listener: (...args: unknown[]) => void) => void
+      mainFrame: { executeJavaScript: () => Promise<void> }
+      printToPDF: () => Promise<Buffer>
+    }
 
     constructor(options: { webPreferences?: { partition?: string } }) {
       const clearStorageData = vi.fn<() => Promise<void>>(async () => {
@@ -61,9 +106,32 @@ vi.mock('electron', () => ({
         }
       })
       const clearCache = vi.fn<() => Promise<void>>(async () => undefined)
+      const closeAllConnections = vi.fn<() => Promise<void>>(async () => undefined)
       const destroy = vi.fn<() => void>(() => {
         this.destroyed = true
       })
+      const appliedProxyConfigs: ProxyConfig[] = []
+      const session = {
+        setPermissionRequestHandler: (handler: PermissionRequestHandler): void => {
+          this.permissionRequestHandler = handler
+        },
+        setPermissionCheckHandler: (handler: PermissionCheckHandler): void => {
+          this.permissionCheckHandler = handler
+        },
+        resolveProxy: async (): Promise<string> => 'DIRECT',
+        setProxy: async (config: ProxyConfig): Promise<void> => {
+          appliedProxyConfigs.push(config)
+          await mockState.onSetProxy?.(config, this.record)
+        },
+        closeAllConnections,
+        webRequest: {
+          onBeforeRequest: (listener: BeforeRequestListener): void => {
+            this.beforeRequestListener = listener
+          }
+        },
+        clearStorageData: (): Promise<void> => this.record.clearStorageData(),
+        clearCache: (): Promise<void> => this.record.clearCache()
+      }
 
       this.record = {
         options,
@@ -71,45 +139,56 @@ vi.mock('electron', () => ({
         windowOpenHandlerAtLoad: null,
         permissionRequestHandlerAtLoad: null,
         permissionCheckHandlerAtLoad: null,
+        proxyConfigsAtLoad: [],
         emitter: this.emitter,
+        appliedProxyConfigs,
         clearStorageData,
         clearCache,
-        destroy
+        closeAllConnections,
+        destroy,
+        hasBeforeRequestGuard: () => this.beforeRequestListener !== null,
+        probeRequest: () => {
+          const result: { settled: boolean; response: { cancel?: boolean } | null } = {
+            settled: false,
+            response: null
+          }
+          if (!this.beforeRequestListener) {
+            result.settled = true
+            result.response = {}
+            return result
+          }
+          this.beforeRequestListener({}, (response) => {
+            result.settled = true
+            result.response = response
+          })
+          return result
+        },
+        session
+      }
+      this.webContents = {
+        isDestroyed: (): boolean => this.destroyed,
+        session,
+        setWindowOpenHandler: (handler: WindowOpenHandler): void => {
+          this.windowOpenHandler = handler
+        },
+        on: (event: string, listener: (...args: unknown[]) => void): void => {
+          this.emitter.on(event, listener)
+        },
+        once: (event: string, listener: (...args: unknown[]) => void): void => {
+          this.emitter.once(event, listener)
+        },
+        off: (event: string, listener: (...args: unknown[]) => void): void => {
+          this.emitter.off(event, listener)
+        },
+        removeListener: (event: string, listener: (...args: unknown[]) => void): void => {
+          this.emitter.removeListener(event, listener)
+        },
+        mainFrame: {
+          executeJavaScript: async (): Promise<void> => undefined
+        },
+        printToPDF: async (): Promise<Buffer> => Buffer.from('%PDF-1.4')
       }
       mockState.windows.push(this.record)
-    }
-
-    webContents = {
-      isDestroyed: (): boolean => this.destroyed,
-      session: {
-        setPermissionRequestHandler: (handler: PermissionRequestHandler): void => {
-          this.permissionRequestHandler = handler
-        },
-        setPermissionCheckHandler: (handler: PermissionCheckHandler): void => {
-          this.permissionCheckHandler = handler
-        },
-        clearStorageData: (): Promise<void> => this.record.clearStorageData(),
-        clearCache: (): Promise<void> => this.record.clearCache()
-      },
-      setWindowOpenHandler: (handler: WindowOpenHandler): void => {
-        this.windowOpenHandler = handler
-      },
-      on: (event: string, listener: (...args: unknown[]) => void): void => {
-        this.emitter.on(event, listener)
-      },
-      once: (event: string, listener: (...args: unknown[]) => void): void => {
-        this.emitter.once(event, listener)
-      },
-      off: (event: string, listener: (...args: unknown[]) => void): void => {
-        this.emitter.off(event, listener)
-      },
-      removeListener: (event: string, listener: (...args: unknown[]) => void): void => {
-        this.emitter.removeListener(event, listener)
-      },
-      mainFrame: {
-        executeJavaScript: async (): Promise<void> => undefined
-      },
-      printToPDF: async (): Promise<Buffer> => Buffer.from('%PDF-1.4')
     }
 
     loadFile = async (filePath: string): Promise<void> => {
@@ -117,7 +196,8 @@ vi.mock('electron', () => ({
       this.record.windowOpenHandlerAtLoad = this.windowOpenHandler
       this.record.permissionRequestHandlerAtLoad = this.permissionRequestHandler
       this.record.permissionCheckHandlerAtLoad = this.permissionCheckHandler
-      mockState.onLoad?.(this.record, filePath)
+      this.record.proxyConfigsAtLoad = [...this.record.appliedProxyConfigs]
+      await mockState.onLoad?.(this.record, filePath)
       this.emitter.emit('did-finish-load')
     }
 
@@ -128,7 +208,11 @@ vi.mock('electron', () => ({
   }
 }))
 
-import { htmlToPdf, isAllowedPdfExportNavigationUrl } from './html-to-pdf'
+import {
+  applyProxyToPdfExportSessions,
+  htmlToPdf,
+  isAllowedPdfExportNavigationUrl
+} from './html-to-pdf'
 
 function dispatchMainNavigation(
   emitter: EventEmitter,
@@ -243,14 +327,23 @@ describe('isAllowedPdfExportNavigationUrl', () => {
 
 describe('htmlToPdf window hardening', () => {
   beforeEach(async () => {
+    for (const key of PROXY_ENV_KEYS) {
+      vi.stubEnv(key, undefined)
+    }
+    setNetworkProxySettingsSource(null)
     mockState.tempDir = await mkdtemp(join(tmpdir(), 'orca-html-to-pdf-test-'))
     mockState.windows = []
     mockState.clearStorageDataError = null
+    mockState.onSetProxy = null
     mockState.onLoad = null
   })
 
   afterEach(async () => {
+    mockState.onSetProxy = null
     mockState.onLoad = null
+    setNetworkProxySettingsSource(null)
+    vi.useRealTimers()
+    vi.unstubAllEnvs()
     await rm(mockState.tempDir, { recursive: true, force: true })
     vi.restoreAllMocks()
   })
@@ -278,6 +371,7 @@ describe('htmlToPdf window hardening', () => {
     expect(first.destroy).toHaveBeenCalledOnce()
     expect(first.clearStorageData).toHaveBeenCalledOnce()
     expect(first.clearCache).toHaveBeenCalledOnce()
+    expect(isProxySessionRetired(first.session)).toBe(true)
     expect(await readdir(mockState.tempDir)).toEqual([])
   })
 
@@ -337,5 +431,146 @@ describe('htmlToPdf window hardening', () => {
     expect(win.emitter.listenerCount('will-navigate')).toBe(0)
     expect(win.emitter.listenerCount('will-redirect')).toBe(0)
     expect(win.emitter.listenerCount('will-frame-navigate')).toBe(0)
+  })
+
+  it('guards and applies configured proxy before load, answers proxy login, and retires proxy', async () => {
+    setNetworkProxySettingsSource(() => ({
+      httpProxyUrl: 'http://alice:secret@corp-proxy.test:8080',
+      httpProxyBypassRules: 'localhost'
+    }))
+
+    const setProxyStarted = Promise.withResolvers<void>()
+    const finishSetProxy = Promise.withResolvers<void>()
+    let loginCallbackArgs: (string | undefined)[] = []
+    let loginPrevented = false
+
+    mockState.onSetProxy = async (config) => {
+      if (config.mode === 'fixed_servers') {
+        setProxyStarted.resolve()
+        await finishSetProxy.promise
+      }
+    }
+    mockState.onLoad = (win) => {
+      expect(win.hasBeforeRequestGuard()).toBe(true)
+      expect(win.proxyConfigsAtLoad).toEqual([
+        {
+          mode: 'fixed_servers',
+          proxyRules: 'http://corp-proxy.test:8080',
+          proxyBypassRules: 'localhost'
+        }
+      ])
+      expect(win.probeRequest()).toEqual({ settled: true, response: {} })
+
+      const event = {
+        defaultPrevented: false,
+        preventDefault: () => {
+          event.defaultPrevented = true
+          loginPrevented = true
+        }
+      }
+      win.emitter.emit(
+        'login',
+        event,
+        { url: 'https://images.example.test/pic.png' },
+        { isProxy: true, host: 'corp-proxy.test', port: 8080, scheme: 'basic', realm: '' },
+        (username?: string, password?: string) => {
+          loginCallbackArgs = [username, password]
+        }
+      )
+    }
+
+    const exportPromise = htmlToPdf('<img src="https://images.example.test/pic.png" />')
+    await setProxyStarted.promise
+
+    const win = mockState.windows[0]
+    expect(win.loadedPath).toBeNull()
+    expect(win.hasBeforeRequestGuard()).toBe(true)
+    const heldProbe = win.probeRequest()
+    expect(heldProbe.settled).toBe(false)
+
+    finishSetProxy.resolve()
+    await exportPromise
+
+    expect(heldProbe).toEqual({ settled: true, response: {} })
+    expect(loginPrevented).toBe(true)
+    expect(loginCallbackArgs).toEqual(['alice', 'secret'])
+    expect(win.emitter.listenerCount('login')).toBe(0)
+    expect(isProxySessionRetired(win.session)).toBe(true)
+    expect(win.appliedProxyConfigs.at(-1)).toEqual({ mode: 'system' })
+    expect(win.closeAllConnections).toHaveBeenCalled()
+  })
+
+  it('keeps export requests fail-closed when proxy application fails', async () => {
+    vi.useFakeTimers()
+    const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    setNetworkProxySettingsSource(() => ({ httpProxyUrl: 'http://broken-proxy.test:8080' }))
+
+    const firstAttempt = Promise.withResolvers<void>()
+    let probeAtLoad: { settled: boolean; response: { cancel?: boolean } | null } | null = null
+    mockState.onSetProxy = async (config) => {
+      if (config.mode === 'fixed_servers') {
+        firstAttempt.resolve()
+        throw new Error('proxy setup failed')
+      }
+    }
+    mockState.onLoad = (win) => {
+      probeAtLoad = win.probeRequest()
+    }
+
+    const exportPromise = htmlToPdf('<h1>Offline</h1>')
+    await firstAttempt.promise
+    await vi.advanceTimersByTimeAsync(200)
+    const pdf = await exportPromise
+
+    expect(pdf.toString('utf8')).toBe('%PDF-1.4')
+    expect(probeAtLoad).toEqual({ settled: true, response: { cancel: true } })
+    expect(warnSpy).toHaveBeenCalledWith(
+      '[export] failed to apply network proxy settings to PDF export session'
+    )
+  })
+
+  it('applies live proxy updates to active export sessions and holds traffic during transitions', async () => {
+    setNetworkProxySettingsSource(() => ({ httpProxyUrl: 'http://proxy-1.test:8080' }))
+
+    const loadEntered = Promise.withResolvers<void>()
+    const finishLoad = Promise.withResolvers<void>()
+    const secondProxyStarted = Promise.withResolvers<void>()
+    const finishSecondProxy = Promise.withResolvers<void>()
+
+    mockState.onSetProxy = async (config) => {
+      if (config.proxyRules === 'http://proxy-2.test:8080') {
+        secondProxyStarted.resolve()
+        await finishSecondProxy.promise
+      }
+    }
+    mockState.onLoad = async () => {
+      loadEntered.resolve()
+      await finishLoad.promise
+    }
+
+    const exportPromise = htmlToPdf('<h1>In flight</h1>')
+    await loadEntered.promise
+
+    const win = mockState.windows[0]
+    const updatePromise = applyProxyToPdfExportSessions({
+      httpProxyUrl: 'http://proxy-2.test:8080'
+    })
+    const heldProbe = win.probeRequest()
+    expect(heldProbe.settled).toBe(false)
+
+    await secondProxyStarted.promise
+    finishSecondProxy.resolve()
+    await updatePromise
+    await Promise.resolve()
+
+    expect(heldProbe).toEqual({ settled: true, response: {} })
+    expect(win.appliedProxyConfigs.map((config) => config.proxyRules)).toEqual([
+      'http://proxy-1.test:8080',
+      'http://proxy-2.test:8080'
+    ])
+
+    finishLoad.resolve()
+    await exportPromise
+    expect(isProxySessionRetired(win.session)).toBe(true)
   })
 })

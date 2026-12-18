@@ -3,6 +3,18 @@ import { randomUUID } from 'node:crypto'
 import { writeFile, unlink } from 'node:fs/promises'
 import path from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
+import type { NetworkProxySettings } from '../../shared/network/network-proxy'
+import { readNetworkProxySettings } from '../browser/network/execution-routes/browser-network-proxy-settings-source'
+import { handleElectronProxyLogin } from '../network/electron-proxy-credentials'
+import { installElectronProxyRequestGuard } from '../network/electron-proxy-request-guard'
+import {
+  applyProxySettingsToSession,
+  awaitProxySessionApplication,
+  clearProxySessionCredentials,
+  getProxySessionApplicationReadiness,
+  isProxySessionRetired,
+  retireProxySessionApplication
+} from '../network/proxy-settings'
 
 export class ExportTimeoutError extends Error {
   constructor(message = 'Export timed out') {
@@ -12,6 +24,29 @@ export class ExportTimeoutError extends Error {
 }
 
 const EXPORT_TIMEOUT_MS = 60_000
+const activeExportSessions = new Set<Electron.Session>()
+
+/** Reapply app proxy settings to every live PDF export partition without yielding before queuing. */
+export async function applyProxyToPdfExportSessions(settings: NetworkProxySettings): Promise<void> {
+  if (activeExportSessions.size === 0) {
+    return
+  }
+  const results = await Promise.allSettled(
+    Array.from(activeExportSessions, (exportSession) =>
+      applyProxySettingsToSession(exportSession, settings).catch((error: unknown) => {
+        if (isProxySessionRetired(exportSession)) {
+          return
+        }
+        clearProxySessionCredentials(exportSession)
+        throw error
+      })
+    )
+  )
+  const rejected = results.find((result) => result.status === 'rejected')
+  if (rejected && rejected.status === 'rejected') {
+    throw rejected.reason
+  }
+}
 
 // Printing captures the current paint; wait for remote images and image-backed diagrams to load.
 const WAIT_FOR_IMAGES_SCRIPT = `
@@ -63,20 +98,18 @@ export function isAllowedPdfExportNavigationUrl(
     return false
   }
   const expectedPath = pathApi.resolve(tempPath)
-  let expectedUrl: URL
-  let targetPath: string
   try {
-    expectedUrl = pathToFileURL(expectedPath, { windows: isWindows })
+    const expectedUrl = pathToFileURL(expectedPath, { windows: isWindows })
     if (targetUrl.hostname !== expectedUrl.hostname) {
       return false
     }
-    targetPath = pathApi.resolve(fileURLToPath(targetUrl, { windows: isWindows }))
+    const targetPath = pathApi.resolve(fileURLToPath(targetUrl, { windows: isWindows }))
+    return isWindows
+      ? targetPath.toLowerCase() === expectedPath.toLowerCase()
+      : targetPath === expectedPath
   } catch {
     return false
   }
-  return isWindows
-    ? targetPath.toLowerCase() === expectedPath.toLowerCase()
-    : targetPath === expectedPath
 }
 
 export async function htmlToPdf(html: string, signal?: AbortSignal): Promise<Buffer> {
@@ -119,15 +152,38 @@ export async function htmlToPdf(html: string, signal?: AbortSignal): Promise<Buf
     let timer: NodeJS.Timeout | undefined
     let removeAbortListener: (() => void) | undefined
     let removeLoadListeners: (() => void) | undefined
-    let removeNavigationListeners: (() => void) | undefined
+    let removeWindowGuards: (() => void) | undefined
 
     try {
-      // Isolated partitions do not inherit the default session's deny-by-default permission policy.
+      // Isolated partitions do not inherit the default session's deny-by-default permission policy or proxy barrier.
       exportSession.setPermissionRequestHandler((_contents, _permission, callback) =>
         callback(false)
       )
       exportSession.setPermissionCheckHandler(() => false)
+      installElectronProxyRequestGuard(exportSession)
+      activeExportSessions.add(exportSession)
+      const initialProxySettings = readNetworkProxySettings() ?? {}
+      // Start synchronously so the request guard holds outbound traffic before the first await.
+      void applyProxySettingsToSession(exportSession, initialProxySettings).then(
+        () => undefined,
+        () => {
+          if (!isProxySessionRetired(exportSession)) {
+            clearProxySessionCredentials(exportSession)
+            console.warn('[export] failed to apply network proxy settings to PDF export session')
+          }
+        }
+      )
 
+      const handleProxyLogin = (
+        event: Electron.Event,
+        details: Electron.AuthenticationResponseDetails,
+        authInfo: Electron.AuthInfo,
+        callback: (username?: string, password?: string) => void
+      ): void => {
+        if (!event.defaultPrevented) {
+          handleElectronProxyLogin(event, win.webContents, details, authInfo, callback)
+        }
+      }
       // Block popups and any navigation/redirect away from this export's temp HTML document before loading.
       win.webContents.setWindowOpenHandler(() => ({ action: 'deny' }))
       const guardNavigation = (event: Electron.Event, url: string): void => {
@@ -141,18 +197,19 @@ export async function htmlToPdf(html: string, signal?: AbortSignal): Promise<Buf
         url: string
         preventDefault: () => void
       }): void => {
-        if (details.isMainFrame || isAllowedPdfExportNavigationUrl(details.url, tempPath)) {
-          return
+        if (!details.isMainFrame && !isAllowedPdfExportNavigationUrl(details.url, tempPath)) {
+          details.preventDefault()
         }
-        details.preventDefault()
       }
+      win.webContents.on('login', handleProxyLogin)
       win.webContents.on('will-navigate', guardNavigation)
       win.webContents.on('will-redirect', guardNavigation)
       win.webContents.on('will-frame-navigate', guardFrameNavigation)
-      removeNavigationListeners = () => {
+      removeWindowGuards = () => {
         if (win.isDestroyed() || win.webContents.isDestroyed()) {
           return
         }
+        win.webContents.off('login', handleProxyLogin)
         win.webContents.off('will-navigate', guardNavigation)
         win.webContents.off('will-redirect', guardNavigation)
         win.webContents.off('will-frame-navigate', guardFrameNavigation)
@@ -175,6 +232,8 @@ export async function htmlToPdf(html: string, signal?: AbortSignal): Promise<Buf
       })
 
       const loadAndPrint = (async (): Promise<Buffer> => {
+        signal?.throwIfAborted()
+        await awaitProxySessionApplication(exportSession)
         signal?.throwIfAborted()
         const loadPromise = new Promise<void>((resolve, reject) => {
           const finish = (): void => resolve()
@@ -203,20 +262,16 @@ export async function htmlToPdf(html: string, signal?: AbortSignal): Promise<Buf
         return win.webContents.printToPDF({
           printBackground: true,
           pageSize: 'A4',
-          margins: {
-            top: 0.75,
-            bottom: 0.75,
-            left: 0.75,
-            right: 0.75
-          }
+          margins: { top: 0.75, bottom: 0.75, left: 0.75, right: 0.75 }
         })
       })()
 
       return await Promise.race([loadAndPrint, timeoutPromise, abortPromise])
     } finally {
+      activeExportSessions.delete(exportSession)
       removeAbortListener?.()
       removeLoadListeners?.()
-      removeNavigationListeners?.()
+      removeWindowGuards?.()
       if (timer) {
         clearTimeout(timer)
       }
@@ -225,7 +280,9 @@ export async function htmlToPdf(html: string, signal?: AbortSignal): Promise<Buf
           win.destroy()
         }
       } finally {
-        await clearExportSession(exportSession)
+        const waitForRetirement =
+          typeof getProxySessionApplicationReadiness(exportSession) === 'boolean'
+        await cleanupExportSession(exportSession, waitForRetirement)
       }
     }
   } finally {
@@ -246,9 +303,18 @@ async function removeOwnTempDocument(tempPath: string): Promise<void> {
   }
 }
 
-async function clearExportSession(
-  exportSession: Pick<Electron.Session, 'clearStorageData' | 'clearCache'>
+async function cleanupExportSession(
+  exportSession: Electron.Session,
+  waitForRetirement: boolean
 ): Promise<void> {
+  try {
+    const retirement = retireProxySessionApplication(exportSession).catch(() => undefined)
+    if (waitForRetirement) {
+      await retirement
+    }
+  } catch {
+    // Best-effort proxy teardown must not mask export results or errors.
+  }
   try {
     await Promise.allSettled([exportSession.clearStorageData(), exportSession.clearCache()])
   } catch {
