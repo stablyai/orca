@@ -548,3 +548,27 @@ describe('rich markdown table cell pipes', () => {
     expect(roundTripMarkdown(once)).toBe(once)
   })
 })
+
+describe('rich markdown link and image destinations', () => {
+  it('keeps a destination with a pipe inside a table cell', () => {
+    const once = roundTripMarkdown('| a | b |\n| --- | --- |\n| [x](<a [[b\\|c]].md>) | d |\n')
+    expect(once).toContain('[x](<a [[b\\|c]].md>)')
+    expect(roundTripMarkdown(once)).toBe(once)
+  })
+
+  it.each([
+    ['[x](<my file.pdf> "t") ![a](<my pic.png>)', '[x](<my file.pdf> "t") ![a](<my pic.png>)'],
+    ['[x](https://a.b/x\\)) ![a](y\\(.png)', '[x](<https://a.b/x)>) ![a](<y(.png>)'],
+    [
+      '[x](<my [[doc]].pdf>) ![a](<my [[pic]].png>)',
+      '[x](<my [[doc]].pdf>) ![a](<my [[pic]].png>)'
+    ],
+    ['[x](<a \\\\©b>) ![a](<a \\\\©b>)', '[x](<a \\\\©b>) ![a](<a \\\\©b>)'],
+    ['[x](<a\u0001b>)', '[x](<a\u0001b>)'],
+    ['[x](a_(b).md) [y](C:\\docs\\a.md)', '[x](a_(b).md) [y](C:\\docs\\a.md)']
+  ])('keeps the destinations of %j across two saves', (source, expected) => {
+    expect(roundTripMarkdown(source)).toBe(expected)
+    expect(roundTripMarkdown(expected)).toBe(expected)
+    expect(getMarkdownRichModeUnsupportedReason(expected)).toBeNull()
+  })
+})

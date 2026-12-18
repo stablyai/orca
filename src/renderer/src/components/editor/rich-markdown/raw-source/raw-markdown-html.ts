@@ -4,6 +4,7 @@ import {
   parseMarkdownDocLink,
   type ParsedMarkdownDocLink
 } from '../../markdown/documents/markdown-doc-links'
+import { findLineContentEnd, findLineEnd, matchBlockHtml } from './raw-markdown-html-lines'
 import { normalizeMarkdownReferenceLinks } from '../../markdown/source-scanning/markdown-reference-link-normalization'
 import type { RichMarkdownEditorCodec } from '../document/rich-markdown-source-transport'
 import { isReservedRichMarkdownTransportBody } from '../document/rich-markdown-source-transport'
@@ -19,43 +20,14 @@ import {
 
 const INLINE_HTML_PATTERN = /^<!--[\s\S]*?-->|^<\/?[A-Za-z][\w.:-]*(?:\s[^<>]*?)?\/?>/
 
+const LINK_DESTINATION_PATTERN = /^\]\((<(?:[^<>\n\\]|\\.)*>)(?=[ \t]*\)|[ \t]+["'(])/
+
 function isEscaped(content: string, index: number): boolean {
   let backslashCount = 0
   for (let i = index - 1; i >= 0 && content[i] === '\\'; i -= 1) {
     backslashCount += 1
   }
   return backslashCount % 2 === 1
-}
-
-function findLineEnd(content: string, start: number): number {
-  const newlineIndex = content.indexOf('\n', start)
-  return newlineIndex === -1 ? content.length : newlineIndex
-}
-
-// The line's content without a CRLF's trailing \r.
-function findLineContentEnd(content: string, start: number): number {
-  const lineEnd = findLineEnd(content, start)
-  return content[lineEnd - 1] === '\r' ? lineEnd - 1 : lineEnd
-}
-
-function isLineOnlyHtml(line: string): boolean {
-  const trimmed = line.trim()
-  if (!trimmed.startsWith('<')) {
-    return false
-  }
-
-  if (trimmed.startsWith('<!--')) {
-    return trimmed.includes('-->')
-  }
-
-  return /^<\/?[A-Za-z][\w.:-]*(?:\s[^<>]*?)?\/?>$/.test(trimmed)
-}
-
-function matchBlockHtml(content: string, start: number): string | null {
-  // Keep a CRLF's CR outside the envelope so CRLF and LF sources parse to the same node.
-  const lineEnd = findLineContentEnd(content, start)
-  const line = content.slice(start, lineEnd)
-  return isLineOnlyHtml(line) ? line : null
 }
 
 type RawMarkdownHtmlEncodeOptions = { htmlSuperscriptLinks?: boolean }
@@ -69,6 +41,7 @@ type RawMarkdownAtomScan = {
 type RawMarkdownAtom =
   | { kind: 'html-superscript-link'; end: number; superscriptLink: HtmlSuperscriptLinkSource }
   | { kind: 'inline-html'; end: number }
+  | { kind: 'link-destination'; end: number }
   | { kind: 'document-link'; end: number; link: ParsedMarkdownDocLink }
 
 export function createRawMarkdownAtomScan(
@@ -98,6 +71,12 @@ export function matchRawMarkdownAtomAt(
     // An unterminated comment cannot match; later tags must still be encoded.
     if (source.startsWith('<!--', index) && index + 4 > scan.lastCommentClose) {
       return null
+    }
+    const destination = source.startsWith('](', index - 2)
+      ? source.slice(index - 2).match(LINK_DESTINATION_PATTERN)?.[1]
+      : undefined
+    if (destination) {
+      return { kind: 'link-destination', end: index + destination.length }
     }
     const inlineHtml = source.slice(index).match(INLINE_HTML_PATTERN)?.[0]
     return inlineHtml ? { kind: 'inline-html', end: index + inlineHtml.length } : null
@@ -141,7 +120,11 @@ export function encodeRawMarkdownHtmlWithEnvelopeEnds(
   return { encoded: encodeMarkdownSource(content, codec, options, envelopeEnds), envelopeEnds }
 }
 
-function formatRawMarkdownAtomBody(source: string, start: number, atom: RawMarkdownAtom): string {
+function formatRawMarkdownAtomBody(
+  source: string,
+  start: number,
+  atom: Exclude<RawMarkdownAtom, { kind: 'link-destination' }>
+): string {
   switch (atom.kind) {
     case 'html-superscript-link':
       return JSON.stringify(atom.superscriptLink)
@@ -334,6 +317,12 @@ function encodeMarkdownSource(
 
     // Match atoms only after excluding fenced and inline code from semantic preprocessing.
     const atom = matchRawMarkdownAtomAt(source, index, atomScan)
+    if (atom?.kind === 'link-destination') {
+      // Copied whole, so a `[[doc]]` or tag inside it stays part of the address.
+      result += source.slice(index, atom.end)
+      index = atom.end
+      continue
+    }
     if (atom) {
       result += transport.create(atom.kind, formatRawMarkdownAtomBody(source, index, atom))
       index = atom.end
