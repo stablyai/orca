@@ -60,6 +60,17 @@ describe('asleepRecipeWorktreeRows', () => {
     ])
     expect(rows.map((row) => row.worktreeId)).toEqual(['a'])
   })
+
+  it('takes the VM repository from the attached workspace id, not the recipe source repo', () => {
+    const rows = asleepRecipeWorktreeRows('env-1', [
+      { ...suspended, repoId: 'source-repo', workspaceId: 'vm-repo::/home/me/payments' }
+    ])
+    expect(rows[0]).toMatchObject({
+      worktreeId: 'vm-repo::/home/me/payments',
+      repoId: 'vm-repo',
+      path: ''
+    })
+  })
 })
 
 describe('markRelayedWorktreesAsleep', () => {

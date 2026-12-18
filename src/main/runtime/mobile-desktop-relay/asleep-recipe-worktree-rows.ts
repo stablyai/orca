@@ -7,6 +7,7 @@ import { isEphemeralVmSuspended } from '../../../shared/remote-runtime/ephemeral
 import type { EphemeralVmRuntimeRecord } from '../../../shared/remote-runtime/ephemeral-vm-store/ephemeral-vm-runtimes'
 import type { MobileRelayServerWorktreeRow } from '../../../shared/remote-runtime/relay/mobile-relay-hosts-contract'
 import { DEFAULT_WORKSPACE_STATUS_ID } from '../../../shared/workspace/status/workspace-statuses'
+import { splitWorktreeId } from '../../../shared/worktree/id'
 
 /** Fields a phone's worktree list always expects on a relayed row. */
 type AsleepRecipeRuntime = Pick<
@@ -63,7 +64,9 @@ export function asleepRecipeWorktreeRows(
     }
     const displayName =
       runtime.workspaceName ?? runtime.recipe?.name ?? runtime.recipeId ?? runtime.workspaceId
-    const repoId = runtime.repoId ?? runtime.workspaceId
+    // `runtime.repoId` is the recipe's source repo; the attached workspace id names the VM repo.
+    const repoId =
+      splitWorktreeId(runtime.workspaceId)?.repoId || runtime.repoId || runtime.workspaceId
     rows.push({
       hostId,
       worktreeId: runtime.workspaceId,
