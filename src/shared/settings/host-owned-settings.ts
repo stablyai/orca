@@ -3,7 +3,10 @@ import type { GlobalSettings } from './global-settings-types'
 import { lazyZodSchema } from '../schema/lazy-zod-schema'
 import { HOST_OWNED_INTEGRATIONS, type HostOwnedIntegration } from './host-owned-integrations'
 import { AUTOMATIC_ACCOUNT_SWITCH_PROVIDERS } from '../agent-accounts/automatic-switch-providers'
-import { mergeAutomaticAccountSwitchHandledCuts } from './automatic-switch-walk-cuts'
+import {
+  finiteTimestamp,
+  mergeAutomaticAccountSwitchHandledCuts
+} from './automatic-switch-walk-cuts'
 export * from './automatic-switch-walk-cuts'
 import {
   ProviderAccountOrderSchema,
@@ -61,9 +64,6 @@ export function automaticAccountSwitchAfter(
     finiteTimestamp(settings.automaticAccountSwitchFloors?.[provider])
   )
 }
-function finiteTimestamp(value: unknown): number {
-  return typeof value === 'number' && Number.isFinite(value) ? value : 0
-}
 /** A person decided what the host runs: quota stops that ended by `now` no longer move it. */
 export function dismissAutomaticAccountSwitchCuts(
   settings: Pick<AutomaticAccountSwitchSettings, 'automaticAccountSwitchFloors'>,
@@ -111,21 +111,19 @@ export function nextAutomaticAccountSwitchState(
   now: number,
   extraCooldowns?: Readonly<Record<string, number>>
 ): Pick<AutomaticAccountSwitchSettings, 'accountCooldowns' | 'automaticAccountSwitchHandledCuts'> {
-  const existing = settings.accountCooldowns?.[provider]
   const nextCooldowns: Record<string, number> = {}
-  for (const [key, until] of Object.entries(existing ?? {})) {
-    if (Number.isFinite(until) && until > now) {
-      nextCooldowns[key] = until
+  const addCooldowns = (source: Readonly<Record<string, number>> | undefined) => {
+    for (const [key, until] of Object.entries(source ?? {})) {
+      if (Number.isFinite(until) && until > now) {
+        nextCooldowns[key] = Math.max(nextCooldowns[key] ?? 0, until)
+      }
     }
   }
+  addCooldowns(settings.accountCooldowns?.[provider])
   if (cooldownKey && Number.isFinite(resetAt) && resetAt > now) {
     nextCooldowns[cooldownKey] = Math.max(nextCooldowns[cooldownKey] ?? 0, resetAt)
   }
-  for (const [key, until] of Object.entries(extraCooldowns ?? {})) {
-    if (Number.isFinite(until) && until > now) {
-      nextCooldowns[key] = Math.max(nextCooldowns[key] ?? 0, until)
-    }
-  }
+  addCooldowns(extraCooldowns)
   const seen = readAutomaticAccountSwitchHandledCuts(settings, provider)
   return {
     accountCooldowns: { ...settings.accountCooldowns, [provider]: nextCooldowns },
@@ -155,6 +153,7 @@ const HostOwnedSettingsSchema = z.object({
   nativeChatAutoContinueAfterUsageLimit: z.boolean(),
   nativeChatIdleStopMinutes: z.number().min(0),
   nativeChatIdleCompaction: z.boolean(),
+  nativeChatBackgroundCompaction: z.boolean(),
   nativeChatClaudeArtifactTool: z.boolean(),
   nativeChatInheritShellEnvironment: z.boolean(),
   // Names are filtered when a chat starts (normalizeNativeChatShellEnvironmentVariables).
@@ -175,6 +174,7 @@ const HostOwnedSettingsSchema = z.object({
   orchestrationWorkerAutoReleaseEnabled: z.boolean(),
   // The host that runs a worker answers its permission prompts, so the value must live there.
   orchestrationCoordinatorApprovalsEnabled: z.boolean(),
+  experimentalSlackQuestionCards: z.boolean(),
   giteaApiBaseUrl: z.string().nullable()
 } satisfies { [K in keyof GlobalSettings]?: z.ZodType<Exclude<GlobalSettings[K], undefined>> })
 
@@ -200,6 +200,7 @@ const HOST_OWNED_SETTING_FALLBACKS: HostOwnedSettings = {
   nativeChatAutoContinueAfterUsageLimit: true,
   nativeChatIdleStopMinutes: DEFAULT_NATIVE_CHAT_IDLE_STOP_MINUTES,
   nativeChatIdleCompaction: true,
+  nativeChatBackgroundCompaction: false,
   nativeChatClaudeArtifactTool: false,
   nativeChatInheritShellEnvironment: true,
   nativeChatShellEnvironmentVariables: [],
@@ -215,6 +216,7 @@ const HOST_OWNED_SETTING_FALLBACKS: HostOwnedSettings = {
   nestedWorkerMaxDepth: NESTED_WORKER_MAX_DEPTH_DEFAULT,
   orchestrationWorkerAutoReleaseEnabled: true,
   orchestrationCoordinatorApprovalsEnabled: false,
+  experimentalSlackQuestionCards: false,
   giteaApiBaseUrl: null
 }
 

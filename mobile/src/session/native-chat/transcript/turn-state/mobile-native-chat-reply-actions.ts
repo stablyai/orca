@@ -39,3 +39,28 @@ export function mobileNativeChatReplyActionIndices(
   }
   return indices
 }
+
+/** While the agent still works, its newest reply is not the end of its work, even past its turn. */
+export function mobileNativeChatSettledReplyActions(
+  rows: readonly NativeChatMessage[],
+  turnKeys: readonly (string | undefined)[],
+  inLiveWorkingTurn: (index: number) => boolean,
+  isWorking: boolean
+): ReadonlySet<number> {
+  const indices = mobileNativeChatReplyActionIndices(rows, turnKeys, inLiveWorkingTurn)
+  const newest = Math.max(-1, ...indices)
+  // A person's message or a newer reply after it means the live reply is past it, and keeps it settled.
+  const passed = rows
+    .slice(newest + 1)
+    .some(
+      (row) =>
+        row.role === 'user' ||
+        (row.role === 'assistant' && deriveNativeChatRowContent(row.blocks).hasText)
+    )
+  if (!isWorking || newest < 0 || passed) {
+    return indices
+  }
+  const settled = new Set(indices)
+  settled.delete(newest)
+  return settled
+}

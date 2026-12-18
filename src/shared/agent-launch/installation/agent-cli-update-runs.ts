@@ -7,7 +7,7 @@ import {
   type AgentCliUpdateRunResult
 } from './agent-cli-update'
 
-// Above the host's longest updater limit plus its waits before and after; a later answer still settles the row.
+// Above the host's updater limit; one queued there behind other clients' updates can pass it, and its later answer still settles the row.
 export const AGENT_CLI_UPDATE_RUN_TIMEOUT_MS = 32 * 60_000
 // The host runs three --version probes (5s cap each, some read twice) at a time; 17 agents plus
 // release lookups can approach a minute.

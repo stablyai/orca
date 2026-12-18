@@ -21,14 +21,16 @@ export function providerRelayStopFlags(
 export function providerRelayExit(
   exit: ProviderProcessExit,
   failure: ProviderRelayFailure | null,
-  stop: ProviderRelayStop
+  stop: ProviderRelayStop,
+  closeRequested = false
 ): ProviderRelayExit {
   return {
     code: exit.code,
     signal: exit.signal,
     ...(exit.ownerLost ? { ownerLost: true as const } : {}),
     ...(failure ? { error: failure } : {}),
-    ...providerRelayStopFlags(stop)
+    ...providerRelayStopFlags(stop),
+    ...(closeRequested ? { closed: true as const } : {})
   }
 }
 
