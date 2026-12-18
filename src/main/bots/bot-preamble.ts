@@ -234,7 +234,9 @@ export async function readBotPreamble(
 ): Promise<string> {
   const [files, topics] = await Promise.all([
     readBotHomeFiles(fs, folder),
-    fs.listNames ? readBotMemoryTopics(fs, folder) : Promise.resolve(undefined)
+    fs.listNames
+      ? readBotMemoryTopics(fs, folder).catch(() => undefined)
+      : Promise.resolve(undefined)
   ])
   onRead?.(files, topics)
   return buildBotPreamble({ name: bot.name, agent: bot.agent, ...files, topics })

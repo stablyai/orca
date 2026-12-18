@@ -132,6 +132,26 @@ describe('bot memory topic index', () => {
     files.delete(join(FOLDER, 'memory', 'errors.md'))
     const withoutTopics = await botSessionPreamble([bot], session, fs)
     expect(withoutTopics).not.toContain('## Memory topics')
+
+    // A failing topic directory scan must not fail startup preamble loading.
+    let readTopics: BotMemoryTopics | undefined = new Map()
+    const degraded = await botSessionPreamble(
+      [bot],
+      session,
+      {
+        readText: fs.readText,
+        listNames: async () => {
+          throw new Error('EACCES')
+        }
+      },
+      (_bot, _files, _agent, topics) => {
+        readTopics = topics
+      }
+    )
+    expect(degraded).toContain('Be brief.')
+    expect(degraded).toContain('ships on Fridays')
+    expect(degraded).not.toContain('## Memory topics')
+    expect(readTopics).toBeUndefined()
   })
 
   // File links need the Windows symlink privilege, which stock hosts lack.
@@ -143,10 +163,12 @@ describe('bot memory topic index', () => {
       await mkdir(join(home, 'memory'), { recursive: true })
       await writeFile(outside, '# Secret outside home\n')
       await writeFile(join(home, 'memory', 'real.md'), '# Real topic\n')
+      await writeFile(join(home, 'memory', 'back\\slash.md'), '# POSIX backslash\n')
       await symlink(outside, join(home, 'memory', 'escape.md'))
 
       const topics = await readBotMemoryTopics(localBotHomeFilesystem, home)
-      expect([...topics.keys()]).toEqual(['real.md'])
+      expect([...topics.keys()]).toEqual(['back\\slash.md', 'real.md'])
+      expect(topics.get('back\\slash.md')?.text).toBe('# POSIX backslash\n')
       expect(topics.get('real.md')?.text).toBe('# Real topic\n')
     } finally {
       await rm(root, { recursive: true, force: true })

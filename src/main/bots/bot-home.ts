@@ -74,10 +74,16 @@ export const localBotHomeFilesystem: BotHomeFilesystem = {
       () => null
     ),
   readContainedText: async (root, segments, maxBytes) => {
+    const pathSep = process.platform === 'win32' ? /[/\\]/ : /\//
     if (
       segments.length === 0 ||
       segments.some(
-        (segment) => !segment || segment === '.' || segment === '..' || /[/\\]/.test(segment)
+        (segment) =>
+          !segment ||
+          segment === '.' ||
+          segment === '..' ||
+          segment.includes('\0') ||
+          pathSep.test(segment)
       )
     ) {
       return null
