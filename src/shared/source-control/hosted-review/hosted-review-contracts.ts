@@ -1,3 +1,4 @@
+import type { BitbucketBuilds } from '../../bitbucket/build-status'
 import type { GitLabProjectRef } from '../../gitlab/gitlab-types'
 import type { StackedReviewFailureReason } from './stacked-hosted-review-failure-copy'
 import type {
@@ -36,6 +37,7 @@ export type HostedReviewInfo = {
   state: HostedReviewState
   url: string
   status: CheckStatus
+  bitbucketBuilds?: BitbucketBuilds
   checksSummary?: ProviderCheckSummary
   updatedAt: string
   mergeable: PRMergeableState

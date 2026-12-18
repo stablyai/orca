@@ -4,6 +4,11 @@ import type {
   PRMergeableState,
   ProviderCheckSummary
 } from '../../shared/github/pull-requests/pull-request-types'
+import {
+  bitbucketBuildWebUrl,
+  type BitbucketBuild,
+  type BitbucketBuilds
+} from '../../shared/bitbucket/build-status'
 
 export type RawBitbucketPullRequest = {
   id?: number
@@ -40,13 +45,38 @@ export type BitbucketPullRequestInfo = {
   url: string
   status: CheckStatus
   checksSummary?: ProviderCheckSummary
+  bitbucketBuilds?: BitbucketBuilds
   updatedAt: string
   mergeable: PRMergeableState
   headSha?: string
 }
 
 export type RawBitbucketBuildStatus = {
+  uuid?: string | null
+  key?: string | null
+  name?: string | null
+  url?: string | null
   state?: string | null
+}
+
+export function mapBitbucketBuild(raw: RawBitbucketBuildStatus): BitbucketBuild {
+  const state = raw.state?.trim().toUpperCase()
+  const name = (raw.name?.trim() || raw.key?.trim() || 'Build').slice(0, 256)
+  const url = bitbucketBuildWebUrl(raw.url)
+  return {
+    id: (raw.uuid?.trim() || raw.key?.trim())?.slice(0, 256) || `${name}:${url ?? ''}`,
+    name,
+    state:
+      state === 'SUCCESSFUL' ||
+      state === 'FAILED' ||
+      state === 'ERROR' ||
+      state === 'STOPPED' ||
+      state === 'INPROGRESS' ||
+      state === 'PENDING'
+        ? state
+        : 'UNKNOWN',
+    url
+  }
 }
 
 export function mapBitbucketPullRequestState(
@@ -107,7 +137,8 @@ export function summarizeBitbucketBuildStatuses(
 export function mapBitbucketPullRequest(
   raw: RawBitbucketPullRequest,
   status: CheckStatus,
-  checksSummary?: ProviderCheckSummary
+  checksSummary?: ProviderCheckSummary,
+  bitbucketBuilds?: BitbucketBuilds
 ): BitbucketPullRequestInfo | null {
   if (typeof raw.id !== 'number' || !raw.title || !raw.links?.html?.href) {
     return null
@@ -121,6 +152,7 @@ export function mapBitbucketPullRequest(
     url: raw.links.html.href,
     status,
     ...(checksSummary ? { checksSummary } : {}),
+    ...(bitbucketBuilds ? { bitbucketBuilds } : {}),
     updatedAt: raw.updated_on ?? '',
     mergeable: 'UNKNOWN',
     ...(headSha ? { headSha } : {})

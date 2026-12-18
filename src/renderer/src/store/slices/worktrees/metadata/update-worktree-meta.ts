@@ -184,6 +184,9 @@ export function createUpdateWorktreeMeta(
         return s
       }
       didApply = true
+      if (!deferUpdate && hasHostedReviewLinkUpdates(enriched)) {
+        bumpHostedReviewLinkMutationGeneration(worktreeId, worktreeForUpdate)
+      }
       return buildWorktreeMetaStateUpdate(s, {
         worktreeId,
         updates: enriched,
@@ -198,7 +201,7 @@ export function createUpdateWorktreeMeta(
     if (!deferUpdate && shouldApplyUpdate && !didApply) {
       return { ok: true }
     }
-    if (hasHostedReviewLinkUpdates(enriched)) {
+    if (deferUpdate && hasHostedReviewLinkUpdates(enriched)) {
       bumpHostedReviewLinkMutationGeneration(worktreeId, worktreeForUpdate)
     }
 

@@ -1,3 +1,17 @@
+import {
+  doesNotSupersedeBitbucketRead,
+  retainNewerBitbucketSpecificData,
+  type BitbucketReadScope
+} from './bitbucket-cache-ownership'
+import {
+  retainUnavailableBitbucketBuilds,
+  isRetainedBitbucketReadinessUpdate
+} from './bitbucket-build-retention'
+import {
+  withHostedReviewRefreshGuard,
+  type HostedReviewRefreshGuard,
+  type HostedReviewRefreshIdentity
+} from './hosted-review-refresh-guard'
 import type { LinkedReviewHints } from './hosted-review-cache-identity'
 import {
   type CreateHostedReviewInput,
@@ -29,6 +43,7 @@ export type HostedReviewCacheEntry<T> = {
 export type HostedReviewCache = Record<string, HostedReviewCacheEntry<HostedReviewInfo>>
 
 export type HostedReviewFetchOptions = {
+  expectedReview?: HostedReviewRefreshIdentity
   taskFolderRoute?: { target: RuntimeClientTarget; worktreeId: string }
   /** Source-qualified exact lookup; does not replace the branch’s selected review. */
   exactReviewKey?: string
@@ -192,14 +207,18 @@ export function hasNewerHostedReviewCacheEntry(
   cache: HostedReviewCache,
   cacheKey: string,
   requestStartedAt: number,
-  requestStartedEntry: HostedReviewCacheEntry<HostedReviewInfo> | undefined
+  requestStartedEntry: HostedReviewCacheEntry<HostedReviewInfo> | undefined,
+  scope?: BitbucketReadScope
 ): boolean {
   // Refresh broadcasts can update shared cache mid-lookup; stale results must not resurrect older reviews.
   const entry = cache[cacheKey]
   return (
     entry !== undefined &&
+    !doesNotSupersedeBitbucketRead(entry, requestStartedEntry, scope) &&
     (entry.fetchedAt > requestStartedAt ||
-      (entry.fetchedAt === requestStartedAt && entry !== requestStartedEntry))
+      (entry.fetchedAt === requestStartedAt &&
+        entry !== requestStartedEntry &&
+        !isRetainedBitbucketReadinessUpdate(entry, requestStartedEntry)))
   )
 }
 
@@ -208,7 +227,13 @@ export function withHostedReviewCacheEntry(
   cacheKey: string,
   entry: HostedReviewCacheEntry<HostedReviewInfo>
 ): HostedReviewCache {
-  const next = { ...cache, [cacheKey]: entry }
+  const next = {
+    ...cache,
+    [cacheKey]: retainUnavailableBitbucketBuilds(
+      retainNewerBitbucketSpecificData(entry, cache[cacheKey]),
+      cache[cacheKey]
+    )
+  }
   const keys = Object.keys(next)
   if (keys.length <= HOSTED_REVIEW_CACHE_MAX) {
     return next
@@ -270,18 +295,23 @@ export async function requestHostedReviewForBranch(
   target: RuntimeClientTarget,
   runtimeParams: Record<string, unknown>,
   ipcArgs: HostedReviewForBranchArgs,
-  background?: boolean
+  background?: boolean,
+  guard?: HostedReviewRefreshGuard
 ): Promise<HostedReviewForBranchOutcome> {
-  return hostedReviewForBranchOutcome(
-    target.kind === 'environment'
-      ? await callRuntimeRpc<HostedReviewForBranchReply>(
-          target,
-          'hostedReview.forBranch',
-          runtimeParams,
-          // Remote git/gh, especially Windows paths, can be slow; main queue bounds concurrency so longer timeout cannot cause stampedes.
-          { timeoutMs: 30_000, background }
-        )
-      : await window.api.hostedReview.forBranch(ipcArgs)
+  return withHostedReviewRefreshGuard(
+    async () =>
+      hostedReviewForBranchOutcome(
+        target.kind === 'environment'
+          ? await callRuntimeRpc<HostedReviewForBranchReply>(
+              target,
+              'hostedReview.forBranch',
+              runtimeParams,
+              // Remote git/gh, especially Windows paths, can be slow; main queue bounds concurrency so longer timeout cannot cause stampedes.
+              { timeoutMs: 30_000, background }
+            )
+          : await window.api.hostedReview.forBranch(ipcArgs)
+      ),
+    guard
   )
 }
 

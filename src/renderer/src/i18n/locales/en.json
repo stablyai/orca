@@ -412,6 +412,24 @@
       "webDescription": "Retry the web client or reconnect to the paired runtime."
     }
   },
+  "bitbucketChecks": {
+    "review": "Bitbucket PR #{{number}}",
+    "refreshing": "Refreshing…",
+    "refresh": "Refresh",
+    "refreshFailed": "Could not refresh builds. Showing the last reported results.",
+    "incomplete": "Build results are incomplete. More builds may be pending or failing.",
+    "empty": "No builds reported for this commit.",
+    "success": "Passed",
+    "failure": "Failed",
+    "error": "Error",
+    "stopped": "Stopped",
+    "running": "Running",
+    "pending": "Pending",
+    "unknown": "Unknown",
+    "refreshUnavailable": "Fresh build results are unavailable. Showing the last reported results.",
+    "buildReadRetained": "Could not load builds. Showing the last reported builds for this commit.",
+    "buildReadUnavailable": "Builds could not be loaded for this commit."
+  },
   "browser": {
     "googleCookieClear": {
       "signInKeyword": "sign-in",

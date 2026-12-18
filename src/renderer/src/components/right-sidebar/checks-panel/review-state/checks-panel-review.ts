@@ -27,9 +27,16 @@ export function selectChecksPanelReview({
   linkedAzureDevOpsPR,
   linkedGiteaPR
 }: ChecksPanelReviewSelectionInput): ChecksPanelReview | null {
-  const gitLabHostedReview = hostedReview?.provider === 'gitlab' ? hostedReview : null
-  if (gitLabHostedReview) {
-    return gitLabHostedReview
+  if (hostedReview?.provider === 'bitbucket') {
+    return linkedBitbucketPR !== null && hostedReview.number !== linkedBitbucketPR
+      ? null
+      : hostedReview
+  }
+  if (hostedReview?.provider === 'gitlab') {
+    return hostedReview
+  }
+  if (hostedReview && hostedReview.provider !== 'github') {
+    return null
   }
   const hasNonGitHubLinkedReview =
     linkedGitLabMR !== null ||

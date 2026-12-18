@@ -38,11 +38,15 @@ import { clearHostedReviewConflictingPrCache } from './hosted-review-pr-cache'
 import {
   canJoinHostedReviewFlight,
   hostedReviewRequestKey,
-  hostedReviewRequestGenerations as requestGenerations,
+  hostedReviewRequestGenerations,
   inflightHostedReviewRequests,
   queueHostedReviewRevalidation,
-  registerInflightHostedReviewRequest
+  registerInflightHostedReviewRequest,
+  guardedHostedReviewRequestGenerations
 } from './hosted-review-request-state'
+
+import { requiresBitbucketBranchRead } from './bitbucket-cache-ownership'
+import { captureBitbucketLinkRead } from './bitbucket-link-read'
 
 export type HostedReviewSlice = {
   hostedReviewCache: Record<string, HostedReviewCacheEntry<HostedReviewInfo>>
@@ -141,15 +145,25 @@ export const createHostedReviewSlice: StateCreator<AppState, [], [], HostedRevie
       )
     const cached = get().hostedReviewCache[cacheKey]
     const hintKey = linkedReviewHintKey(options)
-    const requestKey = hostedReviewRequestKey(cacheKey, hintKey)
+    const requestKey = hostedReviewRequestKey(cacheKey, hintKey, options?.expectedReview)
+    const requestGenerations = options?.expectedReview
+      ? guardedHostedReviewRequestGenerations
+      : hostedReviewRequestGenerations
     const linkedRefetch = shouldRefetchForLinkedHint(cached, hintKey)
-    const scopedResultRefetch = shouldRefetchGitHubScopedResultForNoHint(cached, hintKey)
+    const scopedResultRefetch =
+      shouldRefetchGitHubScopedResultForNoHint(cached, hintKey) ||
+      requiresBitbucketBranchRead(cached, hintKey)
     const staleMergedHeadRefetch = isStaleMergedGitHubReviewForHead(cached, options?.currentHeadOid)
     const needsRefetch = linkedRefetch || scopedResultRefetch || staleMergedHeadRefetch
     if (!options?.userRefresh && !options?.force && !needsRefetch && isFreshHostedReview(cached)) {
       return cached.data
     }
 
+    const bitbucketLinksCurrent = captureBitbucketLinkRead(get(), repo, branch)
+    const bitbucketRead =
+      cached?.data?.provider === 'bitbucket' ||
+      options?.expectedReview?.provider === 'bitbucket' ||
+      options?.linkedBitbucketPR != null
     const currentHeadOid = options?.currentHeadOid ?? null
     const inflightRequest = inflightHostedReviewRequests.get(requestKey)
     const settleForCaller = hostedReviewCallerSettlement(
@@ -176,16 +190,35 @@ export const createHostedReviewSlice: StateCreator<AppState, [], [], HostedRevie
             target,
             { repo: repo?.id ?? options?.repoId ?? repoPath, repoPath, ...args },
             { repoPath, ...hostedReviewOwnerIpcArgs(options), ...args },
-            options?.background
+            options?.background,
+            options?.expectedReview
+              ? {
+                  expected: options.expectedReview,
+                  isCurrent: () =>
+                    requestGenerations.get(cacheKey) === generation &&
+                    (options.expectedReview?.provider !== 'bitbucket' ||
+                      bitbucketLinksCurrent(get())) &&
+                    !hasNewerHostedReviewCacheEntry(
+                      get().hostedReviewCache,
+                      cacheKey,
+                      requestStartedAt,
+                      requestStartedEntry,
+                      { hintKey, expectedReview: options?.expectedReview }
+                    )
+                }
+              : undefined
           )
           if (requestGenerations.get(cacheKey) === generation) {
             set((state) => {
               if (
+                ((bitbucketRead || review?.provider === 'bitbucket') &&
+                  !bitbucketLinksCurrent(state)) ||
                 hasNewerHostedReviewCacheEntry(
                   state.hostedReviewCache,
                   cacheKey,
                   requestStartedAt,
-                  requestStartedEntry
+                  requestStartedEntry,
+                  { hintKey, expectedReview: options?.expectedReview }
                 )
               ) {
                 return state
@@ -248,7 +281,8 @@ export const createHostedReviewSlice: StateCreator<AppState, [], [], HostedRevie
         options,
         currentHeadOid,
         generation,
-        startedAt: requestStartedAt
+        startedAt: requestStartedAt,
+        bitbucketLinksCurrent: () => bitbucketLinksCurrent(get())
       })
       return request
     }

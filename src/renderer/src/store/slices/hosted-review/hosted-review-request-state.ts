@@ -1,3 +1,7 @@
+import {
+  hostedReviewRefreshIdentity,
+  type HostedReviewRefreshIdentity
+} from './hosted-review-refresh-guard'
 import type { HostedReviewInfo } from '../../../../../shared/source-control/hosted-review/hosted-review-contracts'
 import { slowTaskRequiredIdleMs } from '@/lib/source-control/refresh/coalesced-poll-runner'
 
@@ -13,6 +17,7 @@ export const inflightHostedReviewRequests = new Map<
     wakeWslDistro: boolean
     /** A timer's flight is refused by an idle-stopped WSL host; a counted read must not join it. */
     background: boolean
+    bitbucketLinksCurrent?: () => boolean
     currentHeadOid: string | null
     generation: number
     startedAt: number
@@ -20,6 +25,7 @@ export const inflightHostedReviewRequests = new Map<
 >()
 
 export const hostedReviewRequestGenerations = new Map<string, number>()
+export const guardedHostedReviewRequestGenerations = new Map<string, number>()
 type HostedReviewRevalidationLane = {
   inFlight: Promise<HostedReviewInfo | null> | null
   lastRunDurationMs: number
@@ -29,8 +35,12 @@ type HostedReviewRevalidationLane = {
 }
 const hostedReviewRevalidationLanes = new Map<string, HostedReviewRevalidationLane>()
 
-export function hostedReviewRequestKey(cacheKey: string, hintKey: string): string {
-  return `${cacheKey}\0${hintKey}`
+export function hostedReviewRequestKey(
+  cacheKey: string,
+  hintKey: string,
+  expected?: HostedReviewRefreshIdentity
+): string {
+  return `${cacheKey}\0${hintKey}${expected ? `\0guard:${hostedReviewRefreshIdentity(expected)}` : ''}`
 }
 
 function requiredHostedReviewRevalidationIdleMs(lane: HostedReviewRevalidationLane): number {
@@ -168,6 +178,7 @@ export function canJoinHostedReviewFlight(
     wakeWslDistro: boolean
     background?: boolean
     currentHeadOid?: string | null
+    bitbucketLinksCurrent?: () => boolean
   },
   options:
     | {
@@ -182,6 +193,7 @@ export function canJoinHostedReviewFlight(
 ): boolean {
   return (
     !options?.userRefresh &&
+    (inflight.bitbucketLinksCurrent?.() ?? true) &&
     !(
       options?.currentHeadOid != null &&
       inflight.currentHeadOid != null &&
@@ -217,6 +229,7 @@ export function registerInflightHostedReviewRequest(
           admissionTier?: string
         }
       | undefined
+    bitbucketLinksCurrent?: () => boolean
     currentHeadOid: string | null
     generation: number
     startedAt: number
