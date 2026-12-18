@@ -13,6 +13,9 @@ import {
   canonicalizeAgentSessionIdentity,
   type ProviderExecutionNamespace
 } from '../../agent-session/ownership/agent-session-claim-identity'
+import { agentSessionClaimKey } from '../../../../shared/agent-session/lifecycle/leases/claimed-agent-pty-owner-snapshot'
+import { runKeyedSerializedOperation } from '../../../../shared/concurrency/keyed-serialized-operations'
+import type { TerminalCreateOptions } from '../../terminal/launch/terminal-create-options'
 import { isTuiAgentEnabled } from '../../../../shared/agent-launch/catalog/tui-agent-selection'
 import { buildAgentResumeStartupPlan } from '../../../../shared/agent-launch/startup/tui-agent-resume-startup'
 import {
@@ -124,6 +127,8 @@ export abstract class OrcaRuntimeWithGetAgentSessionExecutionNamespace extends O
     })
   }
 
+  private readonly sessionResumes = new Map<string, Promise<void>>()
+
   async ensureAgentSession(
     request: RuntimeEnsureAgentSessionRequest,
     _caller: RuntimeAgentSessionRpcCaller = {}
@@ -200,7 +205,7 @@ export abstract class OrcaRuntimeWithGetAgentSessionExecutionNamespace extends O
     if (_caller.signal?.aborted) {
       throw new Error('client_disconnected')
     }
-    const terminal = await this.createTerminal(`id:${workspace.id}`, {
+    const options: TerminalCreateOptions = {
       ...(_caller.holder ? { holder: _caller.holder } : {}),
       // Only the agent-session RPC reaches here: the caller's own act.
       wslUserAct: true,
@@ -223,7 +228,18 @@ export abstract class OrcaRuntimeWithGetAgentSessionExecutionNamespace extends O
       agentSessionClaim: claim,
       ...(request.spawnIntent ? { spawnIntent: request.spawnIntent } : {}),
       signal: _caller.signal
-    })
+    }
+    // A claim can be live before its pane is registered. Let the first caller finish publishing it.
+    const terminal = await runKeyedSerializedOperation(
+      this.sessionResumes,
+      agentSessionClaimKey(claim),
+      () => {
+        if (options.signal?.aborted) {
+          throw new Error('client_disconnected')
+        }
+        return this.createTerminal(`id:${workspace.id}`, options)
+      }
+    )
     return {
       terminal,
       disposition: terminal.agentSessionDisposition ?? 'created'
