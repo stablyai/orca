@@ -19,12 +19,12 @@ export const TERMINAL_RUN_CODE_BLOCK_METHODS = [
     params: TerminalRunCodeBlock,
     handler: async (params, { runtime }) => {
       const store = runtime.requireStore()
-      // A Play press is the user's act, so a stopped WSL distro may start, as the terminal below would.
+      // Read only: a refused run must not prepare a push target; createTerminal below does that for an accepted one.
       const workspace = await runtime.resolveTerminalWorkspaceLaunchScope(
         params.worktree,
         undefined,
         {
-          wslUserAct: true
+          readOnly: true
         }
       )
       // A \\wsl$ cwd opens wsl.exe whatever the project runtime or Terminal shell says.

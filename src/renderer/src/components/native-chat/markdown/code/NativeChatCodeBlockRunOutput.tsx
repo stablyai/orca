@@ -80,8 +80,10 @@ export function NativeChatCodeBlockRunOutput({
   // The terminal opens at a prompt or on Interact and stays until the run ends; plain runs keep the text.
   if (live && waiting && !opened) {
     setOpened(true)
-  } else if (!live && opened) {
+  } else if (!live && (opened || focusRequest > 0)) {
+    // A finished run's Interact must not focus the next run's terminal when it opens itself.
     setOpened(false)
+    setFocusRequest(0)
   }
   const showTerminal = live && opened && !hidden
   const interact = (): void => {
