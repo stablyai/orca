@@ -118,7 +118,9 @@ export function useNativeChatPtyComposerSend(args: {
       if (reply) {
         text = withNativeChatReplyContext(text, reply, formatAgentTypeLabel(args.agent))
       }
-      if (!retry) text = withConversationReferenceInstructions(text)
+      if (!retry) {
+        text = withConversationReferenceInstructions(text)
+      }
       const { sendOptions: launchSendOptions } = resolveNativeChatLaunchDraftSend({
         launchDraft: args.launchDraft,
         launchDraftResolved: args.launchDraftResolved,

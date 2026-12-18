@@ -1,4 +1,3 @@
-import { withConversationReferenceInstructions } from '../../../../../../shared/conversation-reference'
 import { serializeNativeChatAgentReferences } from '../pickers/native-chat-agent-reference-send'
 import {
   readNativeChatReplyTarget,
@@ -168,7 +167,6 @@ export function useNativeChatStructuredComposerSend({
       }
       const submission = captureNativeChatComposerSubmission(draftScopeKey)
       let consumed = false
-      text = withConversationReferenceInstructions(text)
       let replyTakenAt: number | undefined
       let completeAddition = false
       submission.stopObserving = subscribeToNativeChatComposerDraftAppend(

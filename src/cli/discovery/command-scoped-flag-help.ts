@@ -1,3 +1,4 @@
+import { CONVERSATION_FLAG_HELP } from '../specs/conversation'
 import { COMPUTER_WAIT_DEFAULT_TIMEOUT_MS } from '../../shared/computer/computer-wait-timeout'
 
 // File focus differs from terminal create's shared --focus help.
@@ -16,18 +17,7 @@ const SKILLS_FORCE_FLAG_HELP =
   '--force                Replace skipped copies where possible, moving each to ~/.agents/.orca-skill-backups first.'
 
 const COMMAND_SCOPED_FLAG_HELP: Record<string, Record<string, string>> = {
-  'conversation read': {
-    from: '--from <index>         Start at this messageIndex (zero-based, as returned by search)',
-    reference: '--reference <uri>      Conversation link attached to a message',
-    cursor: '--cursor <cursor>      Opaque nextCursor returned by the previous read',
-    limit: '--limit <n>            Message slices per page (default 20, maximum 100)'
-  },
-  'conversation search': {
-    reference: '--reference <uri>      Conversation link attached to a message',
-    query: '--query <text>         Literal text to find inside this conversation',
-    cursor: '--cursor <cursor>      Opaque nextCursor returned by the same search',
-    limit: '--limit <n>            Matching message slices per page (default 20, maximum 100)'
-  },
+  ...CONVERSATION_FLAG_HELP,
   'bot item add': {
     title: BOT_ITEM_TITLE_HELP,
     for: '--for bot:<name>       Make the item for another bot'

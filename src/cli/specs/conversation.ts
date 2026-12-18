@@ -1,4 +1,5 @@
-import { GLOBAL_FLAGS, type CommandSpec } from '../arguments/args'
+import { CLI_GLOBAL_FLAGS as GLOBAL_FLAGS } from '../../shared/cli/cli-argument-boundary'
+import type { CommandSpec } from '../discovery/command-spec'
 
 export const CONVERSATION_COMMAND_SPECS: CommandSpec[] = [
   {
@@ -24,3 +25,18 @@ export const CONVERSATION_COMMAND_SPECS: CommandSpec[] = [
     ]
   }
 ]
+
+export const CONVERSATION_FLAG_HELP = {
+  'conversation read': {
+    from: '--from <index>         Start at this messageIndex (zero-based, as returned by search)',
+    reference: '--reference <uri>      Conversation link attached to a message',
+    cursor: '--cursor <cursor>      Opaque nextCursor returned by the previous read',
+    limit: '--limit <n>            Message slices per page (default 20, maximum 100)'
+  },
+  'conversation search': {
+    reference: '--reference <uri>      Conversation link attached to a message',
+    query: '--query <text>         Literal text to find inside this conversation',
+    cursor: '--cursor <cursor>      Opaque nextCursor returned by the same search',
+    limit: '--limit <n>            Matching message slices per page (default 20, maximum 100)'
+  }
+}

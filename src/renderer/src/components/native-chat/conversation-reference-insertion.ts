@@ -7,7 +7,7 @@ import {
   type ConversationReferenceCreate
 } from '../../../../shared/conversation-reference'
 import type { NativeChatComposerInput } from './composer/editor/native-chat-composer-input'
-import { appendNativeChatDraftCache } from './native-chat-draft-cache'
+import { appendNativeChatDraftCache } from './drafts/native-chat-draft-views'
 import { nativeChatComposerDraftWriteSettled } from './drafts/native-chat-composer-draft-persistence'
 import { focusedNativeChatRoot } from './composer/focus/use-native-chat-root-input-routing'
 

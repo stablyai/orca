@@ -1,9 +1,9 @@
+// @vitest-environment happy-dom
 import {
   conversationReferenceToken,
   conversationReferenceUri,
   withConversationReferenceInstructions
 } from '../../../../../../../shared/conversation-reference'
-// @vitest-environment happy-dom
 import type { JSONContent } from '@tiptap/react'
 import { beforeEach, describe, expect, it } from 'vitest'
 import { FILE_REFERENCE_NODE } from '../../../composer/editor/native-chat-prompt-document-text'
@@ -95,11 +95,10 @@ it('returns a conversation reference without exposing its agent reading instruct
     title: 'Earlier work',
     agent: 'codex'
   })
-  const body = structuredAgentSessionSendBody(withConversationReferenceInstructions(prompt), [])
   expect(
-    handBackStructuredAgentSessionMessage('session-reference', 'reference-message', body)
+    returnMessageToComposer('agent-session:reference', 'msg-reference', [
+      { type: 'text', text: withConversationReferenceInstructions(prompt) }
+    ])
   ).toBe(true)
-  expect(
-    readNativeChatComposerDraft(structuredAgentSessionDraftScopeKey('session-reference')).text
-  ).toBe(prompt)
+  expect(readNativeChatComposerDraft('agent-session:reference').text).toBe(prompt)
 })

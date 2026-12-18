@@ -1,4 +1,7 @@
-import {copyConversationReference,referenceConversationInFocusedChat} from '@/components/native-chat/conversation-reference-insertion'
+import {
+  copyConversationReference,
+  referenceConversationInFocusedChat
+} from '@/components/native-chat/conversation-reference-insertion'
 import {
   orcaChatGroupDeleteReason,
   useOrcaChatDeleteHostReason
@@ -8,7 +11,7 @@ import { isAntigravityReferenceSession } from '../../../../../../shared/agent-se
 import { writeConversationReferenceDrag } from '@/lib/conversation-reference-drag'
 import { aiVaultConversationReference } from '@/lib/ai-vault-conversation-reference'
 import type { AiVaultSubagentResumeActions } from './AiVaultSessionSubagents'
-import { useCallback,useRef } from 'react'
+import { useCallback, useRef } from 'react'
 import type React from 'react'
 import { ContextMenu, ContextMenuContent, ContextMenuTrigger } from '@/components/ui/context-menu'
 import { cn } from '@/lib/class-names'
@@ -159,7 +162,7 @@ export function VaultSessionRow({
   const detailsTooltip = detailsExpanded
     ? t('auto.components.right.sidebar.AiVaultSessionRow.hideDetails', 'Hide Details')
     : t('auto.components.right.sidebar.AiVaultSessionRow.showDetails', 'Show Details')
-  const pressedActionsRef=useRef(false)
+  const pressedActionsRef = useRef(false)
   const startResumeDrag = useCallback(
     (event: React.DragEvent<HTMLElement>): void => {
       event.stopPropagation()

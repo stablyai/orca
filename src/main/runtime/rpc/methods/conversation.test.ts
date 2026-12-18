@@ -17,7 +17,10 @@ import type { AgentJournalRenderItem } from '../../../../shared/agent-session/jo
 import type * as ScannerService from '../../../ai-vault/scan-service/session-scanner-service-spawn'
 import type { readConversationTranscript } from '../../../ai-vault/conversation-transcript-reader'
 import { parseAgentSessionFile } from '../../../ai-vault/parsing/session-scanner-agent-parser'
-import { getRuntimeDesktopSurface, setRuntimeDesktopSurface } from '../../construction/runtime-desktop-surface'
+import {
+  getRuntimeDesktopSurface,
+  setRuntimeDesktopSurface
+} from '../../construction/runtime-desktop-surface'
 import {
   ConversationReferenceSchema,
   ConversationReferencePageSchema
@@ -94,12 +97,15 @@ describe('conversation reference RPC', () => {
       })
     )
     vi.spyOn(host.deps.store, 'getRecord').mockReturnValue(record)
-    vi.spyOn(host, 'journalSnapshot').mockResolvedValue({
-      sessionId: record.sessionId,
-      cursor: { epoch: 'native-epoch', sequence: 2 },
-      items,
-      submissions: []
-    })
+    const reads: Pick<Awaited<ReturnType<typeof host.journalReads>>, 'cursor' | 'visitItems'> = {
+      cursor: async () => ({ epoch: 'native-epoch', sequence: 2 }),
+      visitItems: async (_filter, visit) => {
+        for (const item of items) {
+          visit(item.itemId, item.sequence, item.body, {}, item)
+        }
+      }
+    }
+    Object.assign(host, { journalReads: async () => reads })
     setStructuredAgentSessionHost(host)
     const dispatcher = structuredDispatcher(
       { ensureStructuredAgentSessionHost: async () => {} },

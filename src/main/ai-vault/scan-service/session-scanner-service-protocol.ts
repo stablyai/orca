@@ -1,3 +1,4 @@
+import { isAiVaultTitleAgent } from '../../../shared/ai-vault/contracts/ai-vault-session-title'
 import type { ConversationReferencePage } from '../../../shared/conversation-reference'
 import type { ConversationTranscriptRead } from '../conversation-transcript-reader'
 import type {
@@ -253,5 +254,21 @@ export function cacheServiceTitle(
       break
     }
     titleIndex.delete(oldest)
+  }
+}
+
+export function cacheServiceSessionTitles(
+  titleIndex: Map<string, CachedAiVaultSessionTitle>,
+  sessions: readonly AiVaultSession[]
+): void {
+  for (const session of sessions) {
+    if (isAiVaultTitleAgent(session.agent) && session.title.trim()) {
+      cacheServiceTitle(titleIndex, {
+        agent: session.agent,
+        sessionId: session.sessionId,
+        title: session.title.trim(),
+        ...(session.titleKind ? { kind: session.titleKind } : { transcriptPath: session.filePath })
+      })
+    }
   }
 }

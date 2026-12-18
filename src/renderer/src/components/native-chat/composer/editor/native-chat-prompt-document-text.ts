@@ -1,4 +1,8 @@
-import { CONVERSATION_REFERENCE_NODE,splitConversationReferences,conversationReferenceToken } from '../../../../../../shared/conversation-reference'
+import {
+  CONVERSATION_REFERENCE_NODE,
+  splitConversationReferences,
+  conversationReferenceToken
+} from '../../../../../../shared/conversation-reference'
 import type { JSONContent } from '@tiptap/react'
 import type { AgentJournalSkillRef } from '../../../../../../shared/agent-session/journal/agent-session-journal-types'
 import { agentReferenceToken } from '../../../../../../shared/orchestration/mailbox/orchestration-agent-reference'
@@ -81,21 +85,27 @@ export function openingPromptContent(document: JSONContent | undefined, text: st
 export function promptTextContent(text: string): JSONContent {
   return promptDocument(text, (line) =>
     splitConversationReferences(line).flatMap((reference): JSONContent[] =>
-    typeof reference !== 'string'
-    ? [{type:CONVERSATION_REFERENCE_NODE,attrs:{...reference,token:conversationReferenceToken(reference)}}]
-    : splitImageReferences(reference).flatMap((part) =>
-      typeof part === 'string'
-        ? part
-            .split(NATIVE_CHAT_PASTED_TEXT_TOKEN)
-            .flatMap((piece, index): JSONContent[] =>
-              piece === ''
-                ? []
-                : index % 2 === 1
-                  ? [{ type: FILE_REFERENCE_NODE, attrs: { token: piece, path: '' } }]
-                  : botMentionContent(piece)
-            )
-        : [{ type: IMAGE_REFERENCE_NODE, attrs: { attachmentId: part.attachmentId } }]
-    ))
+      typeof reference !== 'string'
+        ? [
+            {
+              type: CONVERSATION_REFERENCE_NODE,
+              attrs: { ...reference, token: conversationReferenceToken(reference) }
+            }
+          ]
+        : splitImageReferences(reference).flatMap((part) =>
+            typeof part === 'string'
+              ? part
+                  .split(NATIVE_CHAT_PASTED_TEXT_TOKEN)
+                  .flatMap((piece, index): JSONContent[] =>
+                    piece === ''
+                      ? []
+                      : index % 2 === 1
+                        ? [{ type: FILE_REFERENCE_NODE, attrs: { token: piece, path: '' } }]
+                        : botMentionContent(piece)
+                  )
+              : [{ type: IMAGE_REFERENCE_NODE, attrs: { attachmentId: part.attachmentId } }]
+          )
+    )
   )
 }
 

@@ -88,19 +88,13 @@ export function SessionActionMenuItems({
       {onReferenceConversation ? (
         <Item onSelect={onReferenceConversation}>
           <MessageSquareQuote className="size-3.5" />
-          {t(
-            'components.native-chat.conversationReference.reference',
-            'Reference conversation'
-          )}
+          {t('components.native-chat.conversationReference.reference', 'Reference conversation')}
         </Item>
       ) : null}
       {onCopyReference ? (
         <Item onSelect={onCopyReference}>
           <MessageCircle className="size-3.5" />
-          {t(
-            'components.native-chat.conversationReference.copy',
-            'Copy conversation reference'
-          )}
+          {t('components.native-chat.conversationReference.copy', 'Copy conversation reference')}
         </Item>
       ) : null}
       {onJumpToOriginalPane ? (

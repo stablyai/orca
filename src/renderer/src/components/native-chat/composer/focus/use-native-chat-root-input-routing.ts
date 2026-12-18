@@ -94,8 +94,10 @@ export function useNativeChatRootInputRouting(
     })
     return () => {
       revealedChatRoots.delete(root)
-      if(lastFocusedChatRoot===root) lastFocusedChatRoot=null
-      root.removeEventListener('focusin',onFocusIn)
+      if (lastFocusedChatRoot === root) {
+        lastFocusedChatRoot = null
+      }
+      root.removeEventListener('focusin', onFocusIn)
       root.ownerDocument.removeEventListener('keydown', onKeyDown)
       releaseDictation()
     }

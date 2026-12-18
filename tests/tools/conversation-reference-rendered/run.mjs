@@ -42,9 +42,13 @@ const app = await electron.launch({
 try {
   const page = await app.firstWindow()
   const cdp = await page.context().newCDPSession(page)
+  await page.emulateMedia({ reducedMotion: 'reduce' })
   page.setDefaultTimeout(15000)
   const errors = []
-  page.on('pageerror', (error) => errors.push(error.message))
+  page.on('pageerror', (error) => {
+    console.error(error)
+    errors.push(error.message)
+  })
   await page.goto(pathToFileURL(path.join(output, 'renderer/index.html')).href)
   const input = page.getByRole('textbox')
   const sourceRow = page.getByTestId('source').locator('.compact-agent-row')
@@ -72,7 +76,7 @@ try {
   await expect(
     page.getByRole('menuitem', { name: 'Reference conversation', exact: true })
   ).toBeVisible()
-  await expect(page.getByTestId('workspace-menus')).toHaveText('0')
+  await expect(page.getByRole('menuitem', { name: 'Open', exact: true })).toBeVisible()
   await capture('sidebar-menu')
   await page.getByRole('menuitem', { name: 'Reference conversation', exact: true }).click()
   await expect(references).toHaveCount(1)
@@ -115,11 +119,23 @@ try {
   await page.getByRole('button', { name: 'Send', exact: true }).click()
   await expect(page.getByTestId('sent')).toContainText('orca-conversation://reference/')
   await expect(page.getByTestId('sent')).toContainText('orca conversation read')
+  const markdownChip = page
+    .getByTestId('markdown')
+    .locator('[data-native-chat-conversation-reference]')
+  await expect(markdownChip).toHaveText('Fix foo and parser')
+  await markdownChip.click()
+  await expect(page.getByRole('dialog')).toContainText('Fix foo and parser')
+  await page.getByRole('dialog').getByRole('button', { name: 'Close', exact: true }).click()
   await chip.click()
   await expect(page.getByRole('dialog')).toContainText(
     'The earlier conversation contains this source answer.'
   )
   await page.getByRole('dialog').getByRole('button', { name: 'Close', exact: true }).click()
+  await input.press('ControlOrMeta+End')
+  await input.press('Backspace')
+  await input.press('Backspace')
+  await expect(input.locator('[data-native-chat-conversation-reference]')).toHaveCount(5)
+  await expect(input).toContainText('Keep the existing draft.')
   for (const theme of ['dark', 'light']) {
     await page.evaluate(
       (value) => document.documentElement.classList.toggle('dark', value === 'dark'),

@@ -11,7 +11,10 @@ import {
 import { listAiVaultSessions } from '../ai-vault/listing/cached-session-list'
 import { forwardConversationReference } from '../ai-vault/conversation-reference-routing'
 
-export function registerConversationReferenceHandlers(ipc: IpcHandleRegistrar, ensureHost?: () => Promise<void>): void {
+export function registerConversationReferenceHandlers(
+  ipc: IpcHandleRegistrar,
+  ensureHost?: () => Promise<void>
+): void {
   ipc.handle('conversation:createReference', async (_event, input: unknown) => {
     const request = ConversationReferenceCreateParams.parse(input)
     const host = parseExecutionHostId(request.executionHostId)

@@ -1,3 +1,4 @@
+import { markdownChildText } from '../markdown-child-text'
 // @protected-copy: preserve code controls used by approval prompts.
 import React, { useContext, useEffect, useRef, useState } from 'react'
 import { WrapText } from 'lucide-react'
@@ -30,7 +31,7 @@ export function NativeChatCodeBlock({
   deferHighlight?: boolean
 }): React.JSX.Element {
   const t = useTranslate()
-  const code = extractCodeText(children)
+  const code = markdownChildText(children)
   const { rowKey, growing } = useContext(NativeChatMarkdownCodeBlockContext)
   // Keep wrap state in the transcript store so windowing and streaming block recuts cannot reset it; never persist it.
   const blockKey =
@@ -188,17 +189,4 @@ export function NativeChatPlainCodeBlock(props: {
   sourceLine?: number
 }): React.JSX.Element {
   return <NativeChatCodeBlock {...props} plain />
-}
-
-function extractCodeText(node: React.ReactNode): string {
-  if (typeof node === 'string' || typeof node === 'number') {
-    return String(node)
-  }
-  if (Array.isArray(node)) {
-    return node.map(extractCodeText).join('')
-  }
-  if (React.isValidElement<{ children?: React.ReactNode }>(node)) {
-    return extractCodeText(node.props.children)
-  }
-  return ''
 }

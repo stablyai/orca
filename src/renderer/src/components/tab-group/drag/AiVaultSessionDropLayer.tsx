@@ -1,6 +1,5 @@
 import { getAiVaultResumeWorkspaceWslDistro } from '@/lib/agent-session/resume/history/ai-vault-resume-shell'
 import { useCallback, useEffect, useRef, useState } from 'react'
-import type { CSSProperties } from 'react'
 import { toast } from 'sonner'
 import { canResumeAiVaultSessionOnTarget } from '../../../../../shared/ai-vault/resume/ai-vault-resume-target'
 import {
@@ -31,7 +30,6 @@ import {
 } from './ai-vault-pane-drop-target'
 import { translate } from '@/i18n/i18n'
 import { activateAiVaultStructuredSession } from '@/lib/agent-session/open/activate-ai-vault-structured-session'
-import type { TabDropZone } from './tab-drag-data'
 
 export default function AiVaultSessionDropLayer({
   worktreeId,

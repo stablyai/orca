@@ -93,7 +93,6 @@ export function structuredAgentSessionMessageText(body: AgentJournalMessageItem)
   return withoutConversationReferenceInstructions(
     body.blocks.flatMap((block) => (block.type === 'text' ? [block.text] : [])).join('\n')
   )
-
 }
 
 /** Append returned input without replacing later typing; return true once durable. */

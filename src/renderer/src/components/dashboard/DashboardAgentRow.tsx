@@ -7,7 +7,10 @@ import {
 import { useClaudeAgentRowView } from './rows/use-claude-agent-row-view'
 import { useAgentSendTargetRow } from './rows/use-agent-send-target-row'
 import { writeConversationReferenceDrag } from '@/lib/conversation-reference-drag'
-import { agentRowConversationReference, canReferenceAgentRow } from '@/lib/agent-row-conversation-reference'
+import {
+  agentRowConversationReference,
+  canReferenceAgentRow
+} from '@/lib/agent-row-conversation-reference'
 import {
   AgentStateDot,
   agentStateLabel,
@@ -272,10 +275,7 @@ const DashboardAgentRow = React.memo(function DashboardAgentRow({
   return (
     // Why: no role="button" — nested interactive children (buttons, tooltip triggers) would violate ARIA nesting rules.
     <div
-      draggable={
-        !sendTargetStatus &&
-        canReferenceAgentRow(agent)
-      }
+      draggable={!sendTargetStatus && canReferenceAgentRow(agent)}
       onDragStart={(event) => {
         event.stopPropagation()
         const reference = agentRowConversationReference(agent, displayLabel)

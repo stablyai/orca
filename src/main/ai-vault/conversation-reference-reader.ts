@@ -1,5 +1,8 @@
-import type { AiVaultListResult, AiVaultSession } from '../../shared/ai-vault/contracts/ai-vault-types'
-import type { AgentJournalSnapshot } from '../../shared/agent-session/journal/agent-session-journal-types'
+import type {
+  AiVaultListResult,
+  AiVaultSession
+} from '../../shared/ai-vault/contracts/ai-vault-types'
+import type { AgentJournalRenderItem } from '../../shared/agent-session/journal/agent-session-journal-types'
 import type {
   ConversationReferenceCreate,
   ConversationReferenceRead,
@@ -66,23 +69,15 @@ export async function createLocalConversationReference(
 }
 
 function feedJournal(
-  snapshot: AgentJournalSnapshot,
+  item: AgentJournalRenderItem,
   push: ReturnType<typeof collectConversationReferencePage>['push']
 ): void {
-  const truncated = new Set(
-    snapshot.items
-      .filter(({ body }) =>
-        body.kind === 'tool-call'
-          ? body.output?.truncated
-          : body.kind === 'diff' && body.patch.truncated
-      )
-      .map((item) => item.itemId)
-  )
-  for (const message of projectStructuredAgentSessionMessages(
-    snapshot.items,
-    [],
-    snapshot.submissions
-  )) {
+  const { body } = item
+  const truncated =
+    body.kind === 'tool-call'
+      ? body.output?.truncated
+      : body.kind === 'diff' && body.patch.truncated
+  for (const message of projectStructuredAgentSessionMessages([item], [], [])) {
     if (
       message.unsent ||
       (message.role !== 'user' && message.role !== 'assistant' && message.role !== 'tool')
@@ -111,7 +106,7 @@ function feedJournal(
         role: message.role,
         text,
         timestamp: message.timestamp === null ? null : new Date(message.timestamp).toISOString(),
-        ...(truncated.has(message.id) ? { textTruncated: true } : {})
+        ...(truncated ? { textTruncated: true } : {})
       })
     }
   }
@@ -138,10 +133,18 @@ export async function readLocalConversationReference(
     if (!host || !record || record.location.workspaceId !== stored.source.workspaceId) {
       throw new Error('The source chat is unavailable.')
     }
-    const snapshot = await host.journalSnapshot(record.sessionId)
-    const version = `${snapshot.cursor.epoch}:${snapshot.cursor.sequence}`
+    const reads = await host.journalReads(record.sessionId)
+    const cursor = await reads.cursor()
+    const version = `${cursor.epoch}:${cursor.sequence}`
     const page = collectConversationReferencePage(identity.id, version, request)
-    feedJournal(snapshot, page.push)
+    await reads.visitItems(
+      { kinds: ['message', 'tool-call', 'diff'], signal },
+      (_id, _sequence, _body, _attribution, item) => feedJournal(item, page.push)
+    )
+    const after = await reads.cursor()
+    if (cursor.epoch !== after.epoch || cursor.sequence !== after.sequence) {
+      throw new Error('The conversation changed while reading it. Retry without --cursor.')
+    }
     return { reference, ...page.finish() }
   }
   const source = stored.source

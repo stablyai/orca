@@ -3,7 +3,6 @@ import type { AiVaultSession } from '../../../shared/ai-vault/contracts/ai-vault
 import { setActiveSink } from '../../observability/tracer'
 import { stripInternalCompileCacheEnv } from '../../worker-threads/worker-compile-cache-env'
 import { requestSessionSearchRoots } from './session-scanner-service-root-request'
-import { isAiVaultTitleAgent } from '../../../shared/ai-vault/contracts/ai-vault-session-title'
 import { runScanReportingProgress } from './session-scanner-service-partial-stream'
 import { readAiVaultFirstUserPrompt } from '../prompts/session-first-user-prompt-read'
 import {
@@ -20,6 +19,7 @@ import {
   AI_VAULT_SERVICE_PROTOCOL_VERSION,
   aiVaultServiceLane,
   cacheServiceTitle,
+  cacheServiceSessionTitles,
   isAiVaultServiceRequest,
   type AiVaultServiceChildMessage,
   type AiVaultServiceParentMessage,
@@ -128,16 +128,7 @@ function cacheSessionTitles(sessions: readonly AiVaultSession[], generation: num
   if (generation !== titleIndexGeneration) {
     return
   }
-  for (const session of sessions) {
-    if (isAiVaultTitleAgent(session.agent) && session.title.trim()) {
-      cacheServiceTitle(titleIndex, {
-        agent: session.agent,
-        sessionId: session.sessionId,
-        title: session.title.trim(),
-        ...(session.titleKind ? { kind: session.titleKind } : { transcriptPath: session.filePath })
-      })
-    }
-  }
+  cacheServiceSessionTitles(titleIndex, sessions)
 }
 
 async function computeRequest(
@@ -147,12 +138,12 @@ async function computeRequest(
   if (sessionSearch.handles(request)) {
     return await sessionSearch.execute(request, signal)
   }
-    if (request.operation === 'conversationRead') {
-      return {
-        operation: 'conversationRead',
-        value: await readConversationTranscript(request.request, signal)
-      }
+  if (request.operation === 'conversationRead') {
+    return {
+      operation: 'conversationRead',
+      value: await readConversationTranscript(request.request, signal)
     }
+  }
   if (request.operation === 'titles') {
     if (request.wslOpenCodeReaders) {
       mergeOpenCodeWslReaders(request.wslOpenCodeReaders)

@@ -93,9 +93,7 @@ let scanCoordinator = createAiVaultListScanCoordinator()
 let handlerOptions: AiVaultHandlerOptions = {}
 const listCancellations = createSenderScopedRequestCancellations()
 // Keep IPC and test deletion wired to this module's multi-host cache.
-const aiVaultDeleteDeps = {
-  invalidateMultiHostListCache: invalidateAiVaultHostLegCache
-}
+const aiVaultDeleteDeps = { invalidateMultiHostListCache: invalidateAiVaultHostLegCache }
 
 const resolveAiVaultSessionTitles = (
   args: AiVaultSessionTitlesArgs

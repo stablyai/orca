@@ -7,7 +7,6 @@ import {
   type ConversationReferenceCreate,
   type ConversationReferenceRead
 } from '../../shared/conversation-reference'
-import { callRuntimeEnvironment } from '../ipc/runtime-environments/requests/runtime-environment-transport-routing'
 
 export async function forwardConversationReference(
   method: 'conversation.createReference' | 'conversation.read',
@@ -23,6 +22,8 @@ export async function forwardConversationReference(
       'The referenced conversation is not available on this host. Reconnect its source host.'
     )
   }
+  const { callRuntimeEnvironment } =
+    await import('../ipc/runtime-environments/requests/runtime-environment-transport-routing')
   const response = await callRuntimeEnvironment(
     getAppEnvironment().getPath('userData'),
     host.environmentId,

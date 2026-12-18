@@ -1,16 +1,22 @@
 import { randomUUID } from 'node:crypto'
 import { mkdirSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { test, expect } from './helpers/orca-app'
-import { ensureTerminalVisible, waitForActiveWorktree, waitForSessionReady } from './helpers/store'
-import { waitForActivePaneHookDescriptor, waitForActiveTerminalManager } from './helpers/terminal'
-import { claudeTranscriptLines } from './helpers/native-chat-transcript-fixture'
+import { test, expect } from './desktop/electron-fixtures/orca-app'
+import {
+  ensureTerminalVisible,
+  waitForActiveWorktree,
+  waitForSessionReady
+} from './desktop/renderer-probes/store'
+import { waitForActivePaneHookDescriptor } from './terminal/input/terminal-active-pane'
+import { waitForActiveTerminalManager } from './terminal/layout/terminal-pane-operations'
+import { claudeTranscriptLines } from './agents/session-fixtures/native-chat-transcript-fixture'
 
 test('real sidebar and history menus insert readable references without sending or resuming', async ({
   orcaPage,
   electronApp
 }, testInfo) => {
   test.setTimeout(180_000)
+  await orcaPage.emulateMedia({ reducedMotion: 'reduce' })
   await waitForSessionReady(orcaPage)
   await electronApp.evaluate(({ BrowserWindow }) => {
     for (const window of BrowserWindow.getAllWindows()) {
@@ -36,7 +42,7 @@ test('real sidebar and history menus insert readable references without sending 
   await orcaPage.evaluate(
     async ({ paneKey, worktreeId, sessionId, transcriptPath, tabId, sourceTitle }) => {
       const settings = await window.api.settings.set({
-        experimentalNativeChat: true,
+        nativeChatProviders: { claude: true, codex: true },
         uiLanguage: 'en',
         theme: 'dark'
       })

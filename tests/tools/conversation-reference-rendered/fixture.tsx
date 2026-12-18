@@ -1,3 +1,4 @@
+import { NativeChatMarkdown } from '@/components/native-chat/markdown/NativeChatMarkdown'
 import React, { useRef, useState } from 'react'
 import { createRoot } from 'react-dom/client'
 import { NativeChatPromptEditor } from '@/components/native-chat/composer/editor/NativeChatPromptEditor'
@@ -8,9 +9,14 @@ import type { NativeChatComposerInput } from '../../../src/renderer/src/componen
 import { CompactAgentRow } from '@/components/sidebar/workspace-card/activity/worktree-card-compact-agent-row'
 import { VaultSessionRow } from '@/components/right-sidebar/ai-vault/session-list/AiVaultSessionRow'
 import AiVaultSessionDropLayer from '@/components/tab-group/drag/AiVaultSessionDropLayer'
-import type { DashboardAgentRow } from '@/components/dashboard/useDashboardData'
+import type { DashboardAgentRow } from '@/components/dashboard/rows/dashboard-agent-row'
 import type { AiVaultSession } from '../../../src/shared/ai-vault/contracts/ai-vault-types'
-import { shouldIgnoreNestedWorktreeContextMenuScope } from '@/components/sidebar/workspace-actions/context-menu/worktree-context-menu-policy'
+import { AgentRowAwareMenuContent } from '@/components/sidebar/workspace-actions/context-menu/AgentRowMenuItems'
+import {
+  AgentRowMenuTargetContext,
+  type AgentRowMenuTarget
+} from '@/components/sidebar/workspace-actions/context-menu/agent-row-menu-target'
+import { DropdownMenu, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { useAppStore } from '@/store'
 import {
   conversationReferenceUri,
@@ -117,7 +123,7 @@ function Fixture() {
   const [sent, setSent] = useState('')
   const [detailsExpanded, setDetailsExpanded] = useState(false)
   const [resumed, setResumed] = useState(0)
-  const [workspaceMenus, setWorkspaceMenus] = useState(0)
+  const [target, setTarget] = useState<AgentRowMenuTarget | null>(null)
   const drop = useConversationReferenceDrop({
     scope: 'rendered-reference',
     input,
@@ -128,18 +134,29 @@ function Fixture() {
     <TooltipProvider>
       <main className="grid min-h-screen grid-cols-1 bg-background text-foreground lg:grid-cols-[256px_minmax(0,1fr)_288px]">
         <aside className="min-w-0 border-r border-border p-4">
-          <div
-            data-testid="source"
-            data-worktree-context-menu-scope="worktree"
-            onContextMenuCapture={(event) => {
-              if (!shouldIgnoreNestedWorktreeContextMenuScope(event.currentTarget, event.target)) {
-                event.preventDefault()
-                setWorkspaceMenus((count) => count + 1)
-              }
-            }}
-          >
-            <CompactAgentRow agent={sourceAgent} now={2000} onActivate={() => {}} />
-          </div>
+          <AgentRowMenuTargetContext.Provider value={setTarget}>
+            <DropdownMenu
+              open={target !== null}
+              onOpenChange={(open) => {
+                if (!open) {
+                  setTarget(null)
+                }
+              }}
+            >
+              <DropdownMenuTrigger asChild>
+                <div data-testid="source" onContextMenu={(event) => event.preventDefault()}>
+                  <CompactAgentRow agent={sourceAgent} now={2000} onActivate={() => {}} />
+                </div>
+              </DropdownMenuTrigger>
+              <AgentRowAwareMenuContent
+                worktreeId={workspaceId}
+                agentRow={target}
+                openedFromKeyboard={false}
+                onClose={() => setTarget(null)}
+                onCloseAutoFocus={() => {}}
+              />
+            </DropdownMenu>
+          </AgentRowMenuTargetContext.Provider>
         </aside>
         <section
           ref={root}
@@ -174,6 +191,15 @@ function Fixture() {
           <output data-testid="sent" className="max-h-24 overflow-auto whitespace-pre-wrap text-xs">
             {sent}
           </output>
+          {sent && (
+            <div data-testid="markdown">
+              <NativeChatMarkdown
+                content={`[Fix \`foo\` and **parser**](${conversationReferenceUri(
+                  '12345678-1234-4234-8234-123456789abc'
+                )})`}
+              />
+            </div>
+          )}
           <AiVaultSessionDropLayer worktreeId={workspaceId} enabled />
         </section>
         <aside className="min-w-0 border-l border-border" data-testid="history">
@@ -200,7 +226,6 @@ function Fixture() {
           />
         </aside>
         <output data-testid="resumed">{resumed}</output>
-        <output data-testid="workspace-menus">{workspaceMenus}</output>
       </main>
     </TooltipProvider>
   )

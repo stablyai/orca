@@ -1,11 +1,11 @@
+import { useWordFadeArmed } from './use-word-fade-armed'
+import { markdownChildText } from './markdown-child-text'
 import {
   Children,
   cloneElement,
   isValidElement,
   useContext,
-  useEffect,
   useMemo,
-  useState,
   type ComponentProps,
   type ReactNode
 } from 'react'
@@ -61,20 +61,6 @@ import {
   withoutConversationReferenceInstructions
 } from '../../../../../shared/conversation-reference'
 import { NativeChatConversationReference } from '../NativeChatConversationReference'
-
-/** Existing words stay opaque when a reply first starts growing. */
-function useWordFadeArmed(fading: boolean): boolean {
-  const [armed, setArmed] = useState(false)
-  useEffect(() => {
-    if (!fading) {
-      setArmed(false)
-      return
-    }
-    const frame = requestAnimationFrame(() => setArmed(true))
-    return () => cancelAnimationFrame(frame)
-  }, [fading])
-  return armed && fading
-}
 
 type NativeChatMarkdownProps = Omit<
   ComponentProps<typeof CommentMarkdown>,
@@ -296,7 +282,8 @@ function createNativeChatImageExtension(
         ),
       a: (props) => {
         if (props.href && parseConversationReferenceUri(props.href)) {
-          return <NativeChatConversationReference uri={props.href} title={Children.toArray(props.children).join('')} />
+          const title = markdownChildText(props.children)
+          return <NativeChatConversationReference uri={props.href} title={title} />
         }
         const renderAnchor = (children: ReactNode): ReactNode => {
           const anchor =

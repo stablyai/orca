@@ -1,5 +1,8 @@
 import { writeConversationReferenceDrag } from '@/lib/conversation-reference-drag'
-import { agentRowConversationReference, canReferenceAgentRow } from '@/lib/agent-row-conversation-reference'
+import {
+  agentRowConversationReference,
+  canReferenceAgentRow
+} from '@/lib/agent-row-conversation-reference'
 import React, { useCallback, useState } from 'react'
 import { DashboardAgentChildDisclosure } from '@/components/dashboard/rows/DashboardAgentChildDisclosure'
 import { AGENT_ROW_TITLE_BESIDE_MODEL_CHIP } from '@/components/dashboard/rows/agent-row-title-floor'
@@ -322,10 +325,7 @@ export const CompactAgentRow = React.memo(function CompactAgentRow({
 
   return (
     <div
-      draggable={
-        !sendTargetStatus &&
-        canReferenceAgentRow(agent)
-      }
+      draggable={!sendTargetStatus && canReferenceAgentRow(agent)}
       className={cn(
         'compact-agent-row agent-disclosure-row group/compact-agent-row min-w-0 cursor-pointer rounded-sm px-1 text-[11px] leading-none',
         'text-muted-foreground worktree-agent-row-hover',

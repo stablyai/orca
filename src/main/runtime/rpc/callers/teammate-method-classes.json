@@ -916,6 +916,8 @@
     "connector.slackMirror.set",
     "connector.slackMirror.status",
     "connector.wakeReplyPlace",
+    "conversation.createReference",
+    "conversation.read",
     "desktop.openMobilePairing",
     "desktop.openWindowInBackground",
     "desktopBrowserBridge.attach",

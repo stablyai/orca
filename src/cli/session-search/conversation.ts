@@ -36,7 +36,7 @@ function readHandler(search: boolean): CommandHandler {
         `${page.reference.title} (${page.reference.agent})`,
         ...page.messages.map(
           (message) =>
-            `[${message.messageIndex + 1} ${message.role}${message.textOffset ? ` +${message.textOffset}` : ''}]\n${message.text}`
+            `[${message.messageIndex} ${message.role}${message.textOffset ? ` +${message.textOffset}` : ''}]\n${message.text}`
         ),
         ...page.warnings.map((warning) => `Warning: ${warning}`),
         page.nextCursor ? `Continue with --cursor '${page.nextCursor}'` : 'End of results.'

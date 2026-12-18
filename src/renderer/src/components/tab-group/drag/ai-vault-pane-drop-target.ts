@@ -1,6 +1,6 @@
 import type { CSSProperties } from 'react'
 import { resolveDropZone } from './tab-drop-zone'
-import type { TabDropZone } from './useTabDragSplit'
+import type { TabDropZone } from './tab-drag-data'
 
 export type PaneDropTarget = { groupId: string; zone: TabDropZone; overlayStyle: CSSProperties }
 
