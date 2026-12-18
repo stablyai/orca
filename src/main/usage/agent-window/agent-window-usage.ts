@@ -82,7 +82,8 @@ function grokWindowUsage(input: AgentWindowUsageInput): AutomationRunUsage {
       'This window began before Orca started, and Grok responses are kept only while Orca runs.'
     )
   }
-  const sum = sumChatResponseUsage(ids, input.startedAt, windowEnd(input, input.completedAt))
+  const startedAt = input.startedAt
+  const sum = sumChatResponseUsage(ids, startedAt, windowEnd(input, input.completedAt))
   if (!sum.complete) {
     return unavailableAgentUsage(
       Date.now(),
@@ -99,7 +100,10 @@ function grokWindowUsage(input: AgentWindowUsageInput): AutomationRunUsage {
       'Orca saw no Grok responses in this window (usage is kept only while Orca runs).'
     )
   }
-  return knownUsage('grok', null, ids.at(-1) ?? null, {
+  const to = windowEnd(input, input.completedAt)
+  // The last session with a response in this window, not the chain's last link.
+  const contributing = ids.findLast((id) => sumChatResponseUsage([id], startedAt, to).responses > 0)
+  return knownUsage('grok', null, contributing ?? null, {
     input: sum.inputTokens,
     cacheRead: sum.cacheReadInputTokens,
     cacheWrite: sum.cacheCreationInputTokens,
@@ -123,12 +127,25 @@ async function antigravityWindowUsage(input: AgentWindowUsageInput): Promise<Aut
     )
   }
   const sums = await Promise.all(
-    ids.map((id) => readAntigravityWindowUsage(chat, id, startedAt, windowEnd(input, completedAt)))
+    ids.map((id) =>
+      readAntigravityWindowUsage(chat, id, startedAt, windowEnd(input, completedAt)).catch(
+        () => 'failed' as const
+      )
+    )
   )
+  // A transcript that could not be read may hold steps, so the run stays retryable.
+  if (sums.includes('failed')) {
+    return unavailableAgentUsage(
+      Date.now(),
+      'antigravity',
+      'scan_failed',
+      'An Antigravity transcript could not be read for this window.'
+    )
+  }
   // Keep each sum beside its conversation so the result names one that wrote steps.
   const found = ids.flatMap((id, index) => {
     const sum = sums[index]
-    return sum && sum.steps > 0 ? [{ id, sum }] : []
+    return sum && sum !== 'failed' && sum.steps > 0 ? [{ id, sum }] : []
   })
   if (found.length === 0) {
     return unavailableAgentUsage(
