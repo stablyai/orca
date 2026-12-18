@@ -42,6 +42,7 @@ import {
   useDiffModelLineEnding
 } from './diff-model-line-ending'
 import { useOpenFileNewModelLineEnding } from '../../model-lifetime/buffer-text/editor-new-model-line-ending'
+import { withOverflowWidgets } from '../../monaco/use-monaco-overflow-widgets'
 import { useDiffViewerEditorOptions } from './use-diff-viewer-editor-options'
 import { useDiffViewerOptionSync } from './use-diff-viewer-option-sync'
 import { diffModelContents } from './diff-model-file-text'
@@ -405,7 +406,7 @@ export default function DiffViewer({
             modified={contents.modelText}
             theme={monacoTheme}
             loading={t('auto.components.editor.EditorContent.b2735221f5', 'Loading...')}
-            onMount={handleMount}
+            onMount={withOverflowWidgets(editorOptions, handleMount)}
             // Tab-owned models preserve modified undo across Changes-mode HEAD rotations.
             originalModelPath={currentDiffModelPaths.originalModelPath}
             modifiedModelPath={currentDiffModelPaths.modifiedModelPath}

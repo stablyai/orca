@@ -18,6 +18,10 @@ import {
   buildDiffEditorWordWrapOptions,
   syncDiffEditorOriginalWordWrap
 } from '../monaco-view/diff-editor-word-wrap-options'
+import {
+  useMonacoOverflowWidgetOptions,
+  withOverflowWidgets
+} from '../../monaco/use-monaco-overflow-widgets'
 import { monacoFindOptions } from '../../monaco/monaco-find-options'
 import { buildEditorUnicodeHighlightOptions } from '../../monaco/editor-unicode-highlight-options'
 import { installDiffEditorHorizontalWheelScroll } from '../monaco-view/diff-editor-horizontal-wheel-scroll'
@@ -81,6 +85,7 @@ export function DiffSectionBody({
   const wordWrapOptionsSubRef = useRef<{ dispose: () => void } | null>(null)
   const wordWrapMountFrameRef = useRef(0)
   const diffWordWrapRef = useRef(diffWordWrap)
+  const widgetOptions = useMonacoOverflowWidgetOptions()
   // Why: @monaco-editor/react calls updateOptions whenever this object's identity changes.
   const editorOptions = useMemo<editor.IDiffEditorConstructionOptions>(
     () => ({
@@ -101,10 +106,11 @@ export function DiffSectionBody({
       renderOverviewRuler: false,
       scrollbar: combinedDiffSectionScrollbarOptions,
       hideUnchangedRegions: { enabled: true },
+      ...widgetOptions,
       find: monacoFindOptions,
       unicodeHighlight: buildEditorUnicodeHighlightOptions(language)
     }),
-    [isEditable, sideBySide, typography, diffWordWrap, diffShowWhitespace, language]
+    [widgetOptions, isEditable, sideBySide, typography, diffWordWrap, diffShowWhitespace, language]
   )
   useLayoutEffect(() => {
     diffWordWrapRef.current = diffWordWrap
@@ -267,7 +273,7 @@ export function DiffSectionBody({
           modified={modified}
           theme={monacoTheme}
           loading={t('auto.components.editor.EditorContent.b2735221f5', 'Loading...')}
-          onMount={handleEditorMount}
+          onMount={withOverflowWidgets(editorOptions, handleEditorMount)}
           // The React wrapper may dispose models before widgets; retain them through teardown and dispose unattached models next tick.
           originalModelPath={`${modelPathBase}:original`}
           modifiedModelPath={`${modelPathBase}:modified`}

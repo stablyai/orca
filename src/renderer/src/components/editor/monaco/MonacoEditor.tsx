@@ -31,7 +31,8 @@ import { useMonacoMarkdownAnnotations } from '../markdown-source-tools/monaco/us
 import { useMonacoEditorDecorations } from './use-monaco-editor-decorations'
 import { useMonacoGitBlame } from '../blame/use-monaco-git-blame'
 import { useMonacoEditorMount } from './use-monaco-editor-mount'
-import { useMonacoWidgetOptions } from './use-monaco-widget-options'
+import { monacoFindOptions } from './monaco-find-options'
+import { useMonacoOverflowWidgetOptions, withOverflowWidgets } from './use-monaco-overflow-widgets'
 import { snapshotMonacoViewState } from './monaco-view-state-persistence'
 import { useEditorAutoFocusOwnerRef } from '../commands/editor-command-owner-context'
 import { useMountedEditorPendingFocus } from '../commands/pending-editor-focus-request'
@@ -156,11 +157,9 @@ export default function MonacoEditor({
     }
     return getMonacoAutoHeightForContent(content, autoHeightLineHeight)
   }, [autoHeight, content, autoHeightLineHeight])
-  const renderedEditorHeight = autoHeight
-    ? (autoHeightContentHeight ?? estimatedAutoHeight ?? 80)
-    : null
+  const editorHeight = autoHeight ? (autoHeightContentHeight ?? estimatedAutoHeight ?? 80) : null
   const autoHeightUsesInternalScroll =
-    autoHeight && isMonacoAutoHeightCapped(renderedEditorHeight, autoHeightLineHeight)
+    autoHeight && isMonacoAutoHeightCapped(editorHeight, autoHeightLineHeight)
   // The React wrapper skips first post-remount value sync; reconcile retained models from live contentRef, never the possibly stale lastSyncedContentRef.
   const contentRef = useRef(content)
   // Refresh before this component's later layout effects and paint so sync bridges and event handlers read current props.
@@ -325,12 +324,13 @@ export default function MonacoEditor({
     viewStateId
   ])
 
-  const widgetOptions = useMonacoWidgetOptions()
+  const widgetOptions = useMonacoOverflowWidgetOptions()
   // Memoize options so @monaco-editor/react does not call editor.updateOptions() on every keystroke.
   const editorOptions = useMemo(
     () => ({
       dropIntoEditor: { enabled: false },
       ...widgetOptions,
+      find: monacoFindOptions,
       // This global option also affects diff and Peek; it is defense in depth, not protection from Monarch embedding recursion below the cap.
       maxTokenizationLineLength: MAX_TOKENIZATION_LINE_LENGTH,
       // Monaco 0.55 forcibly disables diff sub-editor minimaps; only file editors honor this setting.
@@ -380,7 +380,7 @@ export default function MonacoEditor({
           ? 'relative'
           : `relative grid h-full grid-cols-1 grid-rows-[minmax(0,1fr)_auto] ${MONACO_CARD_INSET_CLASS}`
       }
-      style={renderedEditorHeight === null ? undefined : { height: renderedEditorHeight }}
+      style={editorHeight === null ? undefined : { height: editorHeight }}
     >
       <MonacoMarkdownAnnotationOverlay
         shouldShowMarkdownAnnotations={annotations.shouldShowMarkdownAnnotations}
@@ -392,13 +392,13 @@ export default function MonacoEditor({
       />
       <Editor
         key={modelUri}
-        height={renderedEditorHeight === null ? '100%' : `${renderedEditorHeight}px`}
+        height={editorHeight === null ? '100%' : `${editorHeight}px`}
         language={language}
         // Use defaultValue because Orca owns later content sync; controlled values would duplicate setValue.
         defaultValue={content}
         theme={monacoTheme}
         loading={t('auto.components.editor.EditorContent.b2735221f5', 'Loading...')}
-        onMount={handleMount}
+        onMount={withOverflowWidgets(editorOptions, handleMount)}
         options={editorOptions}
         // Build a model URI because the React wrapper’s Uri.parse treats Windows drive letters as schemes.
         path={modelUri}
