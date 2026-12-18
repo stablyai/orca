@@ -34867,8 +34867,6 @@
     "catalogSignInToLoad": "Melde dich bei {{agent}} an, um die Modelle zu laden.",
     "catalogInstallToLoad": "Installiere {{agent}} auf diesem Host, um die Modelle zu laden.",
     "catalogNotLoaded": "Die Modelle für {{agent}} wurden nicht geladen.",
-    "catalogCommandExited": "Der Befehl von {{agent}} wurde beim Auflisten der Modelle mit Code {{code}} beendet. Prüfe ihn unter Einstellungen → Agenten.",
-    "catalogListingExited": "{{agent}} wurde beim Auflisten der Modelle mit Code {{code}} beendet.",
     "retryModels": "Erneut versuchen",
     "searchAgents": "Agenten suchen…",
     "agentNotInstalled": "{{agent}} ist auf diesem Computer nicht installiert.",

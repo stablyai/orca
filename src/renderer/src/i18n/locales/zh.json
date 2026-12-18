@@ -29868,8 +29868,6 @@
     "catalogSignInToLoad": "登录 {{agent}} 以加载其模型",
     "catalogInstallToLoad": "在此主机上安装 {{agent}} 以加载其模型",
     "catalogNotLoaded": "{{agent}} 模型尚未加载",
-    "catalogCommandExited": "{{agent}} 的命令在列出模型时以代码 {{code}} 退出。请在“设置 → 智能体”中检查。",
-    "catalogListingExited": "{{agent}} 在列出模型时以代码 {{code}} 退出。",
     "retryModels": "重试",
     "catalogEmpty": "{{agent}} 没有可用模型",
     "search": "搜索，例如 Opus 5.5…",

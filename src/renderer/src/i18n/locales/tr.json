@@ -34791,8 +34791,6 @@
     "catalogSignInToLoad": "Modelleri yüklemek için {{agent}} oturumunuzu açın.",
     "catalogInstallToLoad": "Modelleri yüklemek için bu bilgisayara {{agent}} kurun.",
     "catalogNotLoaded": "{{agent}} modelleri henüz yüklenmedi.",
-    "catalogCommandExited": "{{agent}} komutu modeller listelenirken {{code}} koduyla çıktı. Ayarlar → Ajanlar bölümünden kontrol edin.",
-    "catalogListingExited": "{{agent}}, modeller listelenirken {{code}} koduyla çıktı.",
     "retryModels": "Yeniden dene",
     "searchAgents": "Ajan ara…",
     "agentNotInstalled": "Bu makinede {{agent}} kurulu değil.",

@@ -36058,8 +36058,6 @@
     "catalogSignInToLoad": "Войдите в {{agent}}, чтобы загрузить его модели.",
     "catalogInstallToLoad": "Установите {{agent}} на этом сервере, чтобы загрузить его модели.",
     "catalogNotLoaded": "Модели {{agent}} не загружены.",
-    "catalogCommandExited": "Команда {{agent}} завершилась с кодом {{code}} при получении списка моделей. Проверьте её в разделе «Настройки → Агенты».",
-    "catalogListingExited": "{{agent}} завершился с кодом {{code}} при получении списка моделей.",
     "retryModels": "Повторить",
     "catalogEmpty": "У {{agent}} нет доступных моделей.",
     "setByArguments": "Задано аргументами",
