@@ -73,7 +73,12 @@ export function useHostChatQueueFollowUps(
           // Still unverified: the lock stays until the computer reports.
         })
     }
-    return preference.onReport(settleOnReport)
+    const stopReports = preference.onReport(settleOnReport)
+    const stopUnverified = preference.onUnverified(() => setUnverified(preference.isUnverified()))
+    return () => {
+      stopReports()
+      stopUnverified()
+    }
   }, [client, preference])
 
   const write = useCallback(

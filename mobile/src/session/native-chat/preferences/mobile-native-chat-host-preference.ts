@@ -76,6 +76,7 @@ class MobileNativeChatHostPreference {
   private value: boolean | null = null
   private readonly listeners = new Set<() => void>()
   private readonly reportListeners = new Set<() => void>()
+  private readonly unverifiedListeners = new Set<() => void>()
   private stopState?: () => void
   private stopStream?: () => void
   private readVersion = 0
@@ -132,6 +133,15 @@ class MobileNativeChatHostPreference {
   /** Holds a write as unverified until a report sent after it lands; pass `reportedSince()` from its start. */
   holdUnverified = (reportedAfterWrite: () => boolean): void => {
     this.unverifiedWrite = reportedAfterWrite
+    for (const listener of this.unverifiedListeners) {
+      listener()
+    }
+  }
+
+  /** Hears a write become unverified, so an editor opened while it was pending locks too. */
+  onUnverified = (listener: () => void): (() => void) => {
+    this.unverifiedListeners.add(listener)
+    return () => this.unverifiedListeners.delete(listener)
   }
 
   isUnverified = (): boolean => {
