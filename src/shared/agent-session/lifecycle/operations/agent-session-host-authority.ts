@@ -96,6 +96,7 @@ export type AgentLaunchPreferences = {
   model?: string
   effort?: string
   mode?: string
+  profile?: string
 }
 
 export const OPENCODE_RESUME_PREFERENCES_REFUSAL =

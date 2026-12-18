@@ -96,6 +96,7 @@ export function agentLaunchSetupState(
   const options = agentPickerEntryOptions(entry, currentModel, draft.surface)
   return {
     argumentsView,
+    effectiveChoices: effective,
     models,
     currentModel,
     ...catalog,

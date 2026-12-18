@@ -26,6 +26,10 @@ import './structured-agent-session-launch-abandon'
 import './structured-agent-session-launch-create-call'
 import type { StructuredLaunchSurfaceAddress } from './structured-agent-session-launch-record'
 import type { TuiAgent } from '../../../../../shared/agent-launch/catalog/tui-agent'
+import {
+  AGENT_PROFILE_OPTION_ID,
+  supportsAgentProfileChat
+} from '../../../../../shared/agent-launch/profiles/agent-profiles'
 import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import type { ExecutionHostId } from '../../../../../shared/execution-host/execution-host'
 
@@ -60,7 +64,9 @@ function launchSeedOptions(
   owner: Pick<StructuredAgentSessionLaunchIntent, 'target'>,
   agent: TuiAgent,
   hostSeedOptions: LaunchSeed,
-  resumeFrom?: StructuredAgentSessionResumeSource
+  resumeFrom?: StructuredAgentSessionResumeSource,
+  explicitLaunchOptions?: Readonly<Record<string, string>>,
+  forkFrom?: StructuredAgentSessionForkSource
 ): { seedOptions?: Readonly<Record<string, string>> } {
   const seedOptions =
     owner.target.kind === 'local'
@@ -72,7 +78,22 @@ function launchSeedOptions(
       : resumeFrom
         ? undefined
         : hostSeedOptions
-  return seedOptions ? { seedOptions } : {}
+  if (
+    !seedOptions ||
+    forkFrom ||
+    explicitLaunchOptions?.[AGENT_PROFILE_OPTION_ID] === undefined ||
+    !supportsAgentProfileChat(agent)
+  ) {
+    return seedOptions ? { seedOptions } : {}
+  }
+  const {
+    model: _model,
+    effort: _effort,
+    fastMode: _fastMode,
+    serviceTier: _serviceTier,
+    ...rest
+  } = seedOptions
+  return Object.keys(rest).length > 0 ? { seedOptions: rest } : {}
 }
 
 function structuredAgentSessionOwnerTarget(
@@ -94,7 +115,8 @@ export function createStructuredAgentSessionLaunchIntent(
   resumeFrom?: StructuredAgentSessionResumeSource,
   hostSeedOptions?: LaunchSeed,
   activate = true,
-  forkFrom?: StructuredAgentSessionForkSource
+  forkFrom?: StructuredAgentSessionForkSource,
+  explicitLaunchOptions?: Readonly<Record<string, string>>
 ): StructuredAgentSessionLaunchIntent {
   const owner = structuredAgentSessionOwnerTarget(
     worktreeId,
@@ -119,7 +141,8 @@ export function createStructuredAgentSessionLaunchIntent(
     hostSeedOptions,
     forkFrom,
     // New chats keep the legacy id until pane keys address the tab by its own id.
-    undefined
+    undefined,
+    explicitLaunchOptions
   )
 }
 
@@ -131,7 +154,8 @@ function buildStructuredAgentSessionLaunchIntent(
   resumeFrom: StructuredAgentSessionResumeSource | undefined,
   hostSeedOptions: LaunchSeed,
   forkFrom: StructuredAgentSessionForkSource | undefined,
-  tabId: string | undefined
+  tabId: string | undefined,
+  explicitLaunchOptions?: Readonly<Record<string, string>>
 ): StructuredAgentSessionLaunchIntent {
   const state = useAppStore.getState()
   return {
@@ -149,7 +173,18 @@ function buildStructuredAgentSessionLaunchIntent(
       ...(tabId ? { tabId } : {}),
       randomUuid: createNonSecureContextUuid
     }),
-    ...(forkFrom ? {} : launchSeedOptions(state, owner, agent, hostSeedOptions, resumeFrom))
+    ...(forkFrom
+      ? {}
+      : launchSeedOptions(
+          state,
+          owner,
+          agent,
+          hostSeedOptions,
+          resumeFrom,
+          explicitLaunchOptions,
+          forkFrom
+        )),
+    ...(explicitLaunchOptions ? { explicitLaunchOptions } : {})
   }
 }
 
@@ -182,7 +217,8 @@ export function retryStructuredAgentSessionLaunchIntent(
       fresh ? undefined : intent.params.resumeFrom,
       intent.seedOptions,
       intent.params.forkFrom,
-      intent.params.tabId
+      intent.params.tabId,
+      intent.explicitLaunchOptions
     ),
     forkRequiresInheritedOriginal: intent.forkRequiresInheritedOriginal,
     explicitLaunchOptions: intent.explicitLaunchOptions
@@ -245,6 +281,14 @@ export function restoreStructuredAgentSessionLaunchIntent(args: {
         ? args.seedOptions
           ? { seedOptions: args.seedOptions }
           : {}
-        : launchSeedOptions(state, { target }, args.agent, args.seedOptions, args.resumeFrom))
+        : launchSeedOptions(
+            state,
+            { target },
+            args.agent,
+            args.seedOptions,
+            args.resumeFrom,
+            args.explicitLaunchOptions,
+            args.forkFrom
+          ))
   }
 }

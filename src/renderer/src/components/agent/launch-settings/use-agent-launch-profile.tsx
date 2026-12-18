@@ -1,0 +1,75 @@
+import type { ReactNode } from 'react'
+import {
+  AGENT_PROFILE_OPTION_ID,
+  supportsAgentProfileChat,
+  supportsAgentProfiles
+} from '../../../../../shared/agent-launch/profiles/agent-profiles'
+import type { AgentDedicatedChoices } from '../../../../../shared/agent-launch/choices/agent-launch-choices'
+import type { AgentPickerEdit } from '../../../../../shared/agent-launch/picker/agent-launch-picker-edits'
+import type { AgentPickerEntry } from '../../../../../shared/agent-launch/picker/agent-launch-picker'
+import { AgentLaunchProfileRow } from './AgentLaunchProfileRow'
+import { useAgentProfiles } from './use-agent-profiles'
+
+export type AgentLaunchProfileControl = {
+  profileRow: ReactNode
+  launchEntry: AgentPickerEntry
+}
+
+export function useAgentLaunchProfile({
+  entry,
+  state,
+  disabled,
+  browsing,
+  switcher,
+  installed,
+  searching,
+  optionWriteInFlight,
+  onEdit
+}: {
+  entry: AgentPickerEntry
+  state: {
+    effectiveChoices: AgentDedicatedChoices
+    argumentsView: { choices: AgentDedicatedChoices }
+  }
+  disabled?: boolean
+  browsing: boolean
+  switcher: boolean
+  installed: boolean
+  searching: boolean
+  optionWriteInFlight?: boolean
+  onEdit: (edit: AgentPickerEdit) => void
+}): AgentLaunchProfileControl {
+  const profileAgent = supportsAgentProfiles(entry.agent) ? entry.agent : undefined
+  const enabled = Boolean(profileAgent && !switcher && !browsing)
+  const profiles = useAgentProfiles(entry, enabled)
+  const selectedProfile = profileAgent
+    ? (state.argumentsView.choices.options?.[AGENT_PROFILE_OPTION_ID] ??
+      state.effectiveChoices.options?.[AGENT_PROFILE_OPTION_ID])
+    : undefined
+  const launchEntry: AgentPickerEntry =
+    profileAgent &&
+    selectedProfile &&
+    !supportsAgentProfileChat(profileAgent) &&
+    entry.surfaces.includes('terminal')
+      ? { ...entry, surfaces: ['terminal'], defaultSurface: 'terminal' }
+      : entry
+  const profileRow =
+    profileAgent &&
+    enabled &&
+    installed &&
+    !searching &&
+    (profiles.length > 0 || selectedProfile) ? (
+      <AgentLaunchProfileRow
+        profiles={profiles}
+        selected={selectedProfile}
+        disabled={disabled || Boolean(optionWriteInFlight)}
+        onSelect={(profile) =>
+          onEdit({
+            kind: 'choice',
+            patch: { options: { [AGENT_PROFILE_OPTION_ID]: profile } }
+          })
+        }
+      />
+    ) : null
+  return { profileRow, launchEntry }
+}

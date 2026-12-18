@@ -30302,6 +30302,8 @@
     "launchTerminal": "Launch terminal",
     "sameAsTextDefault": "Same as default · {{value0}}",
     "effortDefault": "Default",
+    "profile": "Profile",
+    "profileDefault": "Default",
     "useAgentDefault": "{{agent}} default",
     "setByArguments": "Set by your Arguments",
     "searchModels": "Search models",

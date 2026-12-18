@@ -6,6 +6,7 @@ import {
 } from '../../../../preflight/installed-agent-detection'
 import { resolveQualifiedAgentDetectionHost } from './preflight-workspace-target'
 import { listInstalledWorkspaceAgents } from './installed-agents'
+import { readWorkspaceAgentProfiles } from './workspace-agent-profiles'
 import { runPreflightCheck } from '../../../../preflight/agent-detection'
 import { detectRemoteWindowsTerminalCapabilities } from '../../../../ipc/preflight/preflight-remote-windows-terminal-capabilities'
 
@@ -21,7 +22,8 @@ import {
   PreflightCheck,
   PreflightDetectRemoteAgents,
   PreflightDetectRemoteWindowsTerminalCapabilities,
-  PreflightAgentModels
+  PreflightAgentModels,
+  PreflightAgentProfiles
 } from '../../../../../shared/rpc-contract/preflight/preflight-params'
 
 /** This host's command overrides, so a configured CLI outside PATH is listed like a detected one. */
@@ -53,6 +55,13 @@ export const PREFLIGHT_METHODS = [
     params: PreflightAgentModels,
     handler: async (params, ctx) =>
       (await import('./workspace-agent-models')).readWorkspaceAgentModels(params, ctx)
+  }),
+  defineMethod({
+    name: 'preflight.agentProfiles',
+    permission: 'workspace',
+    share: 'not-shared',
+    params: PreflightAgentProfiles,
+    handler: (params, ctx) => readWorkspaceAgentProfiles(params, ctx)
   }),
   defineMethod({
     name: 'preflight.check',
