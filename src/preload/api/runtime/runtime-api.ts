@@ -21,6 +21,7 @@ import type {
   RuntimeEnvironmentRemoval
 } from '../../../shared/remote-runtime/host-catalog/runtime-environments'
 import type {
+  PairingVerificationCancelResult,
   PairingVerificationStage,
   VerifyAndAddRuntimeEnvironmentResult
 } from '../../../shared/remote-runtime/pairing/remote-pairing-verification'
@@ -134,7 +135,9 @@ export type RuntimeApi = {
       }
     ) => Promise<VerifyAndAddRuntimeEnvironmentResult>
     /** Aborts an in-flight verifyAndAddFromPairingCode by its requestId; AbortSignal cannot cross contextBridge. */
-    cancelVerifyAndAddFromPairingCode: (args: { requestId: string }) => Promise<boolean>
+    cancelVerifyAndAddFromPairingCode: (args: {
+      requestId: string
+    }) => Promise<PairingVerificationCancelResult>
     /** Replaces a revoked pairing in place; refuses a link for a different server. */
     repairFromPairingCode: (args: {
       selector: string

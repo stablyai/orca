@@ -19,7 +19,9 @@ function randomHexToken(): string {
 /**
  * Swap an access link's pairing token for one generated here, returning the pairing code to save.
  * The host keeps accepting the link until this client first signs in with the new token, so any
- * failure (older host, refusal, timeout) returns the original code unchanged.
+ * failure (older host, refusal, timeout) returns the original code unchanged. Once the host
+ * accepts the replacement it must be saved even if cancellation arrives, so callers pass
+ * `onReplacementAccepted` and treat that as their commit point.
  */
 export async function exchangeRemotePairingTicket(args: {
   pairingCode: string
@@ -28,6 +30,7 @@ export async function exchangeRemotePairingTicket(args: {
   send?: typeof sendRemoteRuntimeRequestOnSocket
   timeoutMs?: number
   signal?: AbortSignal
+  onReplacementAccepted?: () => void
 }): Promise<string> {
   throwIfSignalAborted(args.signal)
   if (!args.hostCapabilities?.includes(PAIRING_TICKET_EXCHANGE_RUNTIME_CAPABILITY)) {
@@ -35,44 +38,41 @@ export async function exchangeRemotePairingTicket(args: {
   }
   const deviceToken = randomHexToken()
   const send = args.send ?? sendRemoteRuntimeRequestOnSocket
-  try {
-    const response = await send(
-      pairedRuntimeConnectionFromOffer(args.offer),
-      EXCHANGE_PAIRING_TICKET_METHOD,
-      { deviceToken },
-      args.timeoutMs ?? EXCHANGE_TIMEOUT_MS,
-      undefined,
-      undefined,
-      args.signal,
-      undefined,
-      undefined,
-      undefined
-    )
-    if (!response.ok) {
-      return args.pairingCode
-    }
-    const exchanged = { ...args.offer, deviceToken }
-    // Sign in once now so the host retires the link immediately; a host downgraded before this
-    // client's first later use would not know the new token. The host already stored it, so a
-    // failure here still leaves the new token working.
-    await send(
-      pairedRuntimeConnectionFromOffer(exchanged),
-      'status.get',
-      undefined,
-      args.timeoutMs ?? EXCHANGE_TIMEOUT_MS,
-      undefined,
-      undefined,
-      args.signal,
-      undefined,
-      undefined,
-      undefined
-    ).catch(() => undefined)
-    throwIfSignalAborted(args.signal)
-    return encodePairingOffer(exchanged)
-  } catch {
+  const response = await send(
+    pairedRuntimeConnectionFromOffer(args.offer),
+    EXCHANGE_PAIRING_TICKET_METHOD,
+    { deviceToken },
+    args.timeoutMs ?? EXCHANGE_TIMEOUT_MS,
+    undefined,
+    undefined,
+    args.signal,
+    undefined,
+    undefined,
+    undefined
+  ).catch(() => null)
+  if (!response?.ok) {
     if (args.signal?.aborted) {
       throw abortSignalReason(args.signal)
     }
     return args.pairingCode
   }
+  // Why: the host durably accepted the replacement; it must reach the store even if cancel arrives.
+  args.onReplacementAccepted?.()
+  const exchanged = { ...args.offer, deviceToken }
+  // Sign in once now so the host retires the link immediately; a host downgraded before this
+  // client's first later use would not know the new token. The host already stored it, so a
+  // failure here still leaves the new token working.
+  await send(
+    pairedRuntimeConnectionFromOffer(exchanged),
+    'status.get',
+    undefined,
+    args.timeoutMs ?? EXCHANGE_TIMEOUT_MS,
+    undefined,
+    undefined,
+    args.signal,
+    undefined,
+    undefined,
+    undefined
+  ).catch(() => undefined)
+  return encodePairingOffer(exchanged)
 }

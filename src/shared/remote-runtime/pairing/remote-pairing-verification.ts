@@ -41,6 +41,9 @@ export type VerifyAndAddRuntimeEnvironmentResult =
 /** Stages of a pairing verification the UI can show while it waits. */
 export type PairingVerificationStage = 'verifying' | 'saving' | 'connecting'
 
+/** Outcome of a cancel attempt: accepted, refused because the handoff is already durable, or unknown. */
+export type PairingVerificationCancelResult = 'cancelled' | 'committed' | 'not-found'
+
 /** Main reports each stage of an in-flight pairing verification for one request id. */
 export const PAIRING_VERIFICATION_STAGE_CHANNEL = 'runtimeEnvironments:pairingVerificationStage'
 export const PAIRING_VERIFICATION_CANCEL_CHANNEL =

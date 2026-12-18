@@ -9,6 +9,7 @@ import {
 import {
   PAIRING_VERIFICATION_CANCEL_CHANNEL,
   PAIRING_VERIFICATION_STAGE_CHANNEL,
+  type PairingVerificationCancelResult,
   type PairingVerificationStageEvent,
   type VerifyAndAddRuntimeEnvironmentResult
 } from '../../../shared/remote-runtime/pairing/remote-pairing-verification'
@@ -111,7 +112,9 @@ export const runtimeEnvironmentsApi = {
       }
     }
   },
-  cancelVerifyAndAddFromPairingCode: (args: { requestId: string }): Promise<boolean> =>
+  cancelVerifyAndAddFromPairingCode: (args: {
+    requestId: string
+  }): Promise<PairingVerificationCancelResult> =>
     ipcRenderer.invoke(PAIRING_VERIFICATION_CANCEL_CHANNEL, { requestId: args.requestId }),
   repairFromPairingCode: (args: {
     selector: string

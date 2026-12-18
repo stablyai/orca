@@ -7,7 +7,10 @@ import type { GlobalSettings } from '../../../../../../shared/settings/global-se
 import type { PublicKnownRuntimeEnvironment } from '../../../../../../shared/remote-runtime/host-catalog/runtime-environments'
 import type { RuntimeStatus } from '../../../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
 import type { PairingVerificationStage } from '../../../../../../shared/remote-runtime/pairing/remote-pairing-verification'
-import { verifyAndAddFromPairingCodeWithStages } from '@/lib/remote-pairing/verify-and-add-from-pairing-code'
+import {
+  startPairingVerification,
+  type PairingVerificationSession
+} from '@/lib/remote-pairing/verify-and-add-from-pairing-code'
 import { isRuntimeEnvironmentRemovalBlocked } from './runtime-environment-host-details'
 import { defaultServerNameForAccessLink } from '../../../../../../shared/remote-runtime/host-catalog/runtime-host-default-name'
 import { forgetCachedRuntimeHostDetails } from './use-runtime-environment-catalog'
@@ -32,7 +35,10 @@ export function useRuntimeEnvironmentMutationActions({
 }: RuntimeEnvironmentMutationActionParams) {
   const t = useTranslate()
   const [saveStage, setSaveStage] = useState<PairingVerificationStage | null>(null)
-  const saveRequest = useRef<AbortController | null>(null)
+  const saveRequest = useRef<{
+    generation: number
+    session: PairingVerificationSession
+  } | null>(null)
   const saveGeneration = useRef(0)
   const isSaving = saveStage !== null
   const [removingId, setRemovingId] = useState<string | null>(null)
@@ -44,20 +50,32 @@ export function useRuntimeEnvironmentMutationActions({
   useEffect(
     () => () => {
       saveGeneration.current += 1
-      const controller = saveRequest.current
+      const active = saveRequest.current
       saveRequest.current = null
-      controller?.abort()
+      void active?.session.cancel()
     },
     []
   )
 
   const closeAddServerForm = (): void => {
-    const controller = saveRequest.current
-    if (controller) {
-      saveRequest.current = null
-      saveGeneration.current += 1
-      controller.abort()
-      setSaveStage(null)
+    const active = saveRequest.current
+    if (active) {
+      void active.session.cancel().then((outcome) => {
+        // A committed handoff must still report its saved or failed result instead of closing silently.
+        if (outcome !== 'cancelled' || saveRequest.current !== active) {
+          return
+        }
+        saveRequest.current = null
+        saveGeneration.current += 1
+        if (mountedRef.current) {
+          setSaveStage(null)
+        }
+        setAddServerFormOpen(false)
+        setName('')
+        setPairingCode('')
+        setAddServerFailure(null)
+      })
+      return
     }
     setAddServerFormOpen(false)
     setName('')
@@ -80,31 +98,30 @@ export function useRuntimeEnvironmentMutationActions({
       return
     }
     setAddServerFailure(null)
-    const controller = new AbortController()
     const generation = saveGeneration.current + 1
     saveGeneration.current = generation
-    saveRequest.current = controller
-    const isCurrent = (): boolean =>
-      generation === saveGeneration.current && !controller.signal.aborted
+    const isCurrent = (): boolean => generation === saveGeneration.current
     setSaveStage('verifying')
-    try {
-      // Main distinguishes duplicate names from refreshing the same saved server.
-      const result = await verifyAndAddFromPairingCodeWithStages(
-        window.api.runtimeEnvironments,
-        {
-          name: trimmedName,
-          pairingCode: trimmedPairingCode,
-          allowLoopback
-        },
-        {
-          signal: controller.signal,
-          onStage: (stage) => {
-            if (generation === saveGeneration.current) {
-              setSaveStage(stage)
-            }
+    const session = startPairingVerification(
+      window.api.runtimeEnvironments,
+      {
+        name: trimmedName,
+        pairingCode: trimmedPairingCode,
+        allowLoopback
+      },
+      {
+        onStage: (stage) => {
+          if (generation === saveGeneration.current) {
+            setSaveStage(stage)
           }
         }
-      )
+      }
+    )
+    const active = { generation, session }
+    saveRequest.current = active
+    try {
+      // Main distinguishes duplicate names from refreshing the same saved server.
+      const result = await session.result
       if (!isCurrent()) {
         return
       }
@@ -167,7 +184,9 @@ export function useRuntimeEnvironmentMutationActions({
       }
     } finally {
       if (generation === saveGeneration.current) {
-        saveRequest.current = null
+        if (saveRequest.current === active) {
+          saveRequest.current = null
+        }
         if (mountedRef.current) {
           setSaveStage(null)
         }

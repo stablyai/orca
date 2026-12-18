@@ -1,5 +1,5 @@
-// IPC entry points for proven pairing links: staged progress reaches the requesting window and Cancel
-// aborts verification over this request id before any persistence.
+// IPC entry points for proven pairing links: staged progress reaches the requesting window and only
+// that window may cancel over this request id, until the handoff commits.
 import { ipcMain } from 'electron'
 import {
   PAIRING_VERIFICATION_CANCEL_CHANNEL,
@@ -38,12 +38,16 @@ export function registerRuntimeEnvironmentPairingVerificationHandlers({
         }
         event.sender.send(PAIRING_VERIFICATION_STAGE_CHANNEL, { requestId, stage })
       }
-      const pending = beginPairingVerification(requestId, sendStage)
+      const pending = beginPairingVerification(requestId, event.sender.id, sendStage)
       try {
         const result = await verifyAndAddRuntimeEnvironmentFromPairingCode(
           getUserDataPath(),
           args,
-          { ...(pending.signal ? { signal: pending.signal } : {}), onStage: pending.reportStage }
+          {
+            ...(pending.signal ? { signal: pending.signal } : {}),
+            onStage: pending.reportStage,
+            onCommit: pending.markCommitted
+          }
         )
         if (result.ok) {
           await publishVerifiedPairing(
@@ -58,10 +62,10 @@ export function registerRuntimeEnvironmentPairingVerificationHandlers({
       }
     }
   )
-  ipcMain.handle(PAIRING_VERIFICATION_CANCEL_CHANNEL, (_event, args: { requestId?: unknown }) => {
+  ipcMain.handle(PAIRING_VERIFICATION_CANCEL_CHANNEL, (event, args: { requestId?: unknown }) => {
     if (typeof args?.requestId === 'string') {
-      return cancelPairingVerification(args.requestId)
+      return cancelPairingVerification(args.requestId, event.sender.id)
     }
-    return false
+    return 'not-found'
   })
 }

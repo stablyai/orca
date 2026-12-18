@@ -107,14 +107,19 @@ export function AddRemoteHostDialog({
   const busy =
     isSaving || isBulkImporting || resolvingConfigAlias !== null || serverSave.stage !== null
 
-  const close = () => {
+  const close = async (): Promise<void> => {
     // A stuck resolve must not block closing; reset invalidates it.
     if (isBulkImporting) {
       return
     }
-    if (serverSave.cancel()) {
+    const serverCancel = await serverSave.cancel()
+    if (serverCancel === 'cancelled') {
       reset()
       onOpenChange(null)
+      return
+    }
+    // Committed or already settled: let the save report its own outcome instead of closing silently.
+    if (serverCancel !== null) {
       return
     }
     if (isSaving) {

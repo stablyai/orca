@@ -44,7 +44,7 @@ describe('runtimeEnvironmentsApi pairing verification over contextBridge', () =>
           settle = resolve
         })
       }
-      return Promise.resolve(true)
+      return Promise.resolve('cancelled')
     })
     const stages: string[] = []
     const pending = runtimeEnvironmentsApi.verifyAndAddFromPairingCode(
@@ -71,7 +71,7 @@ describe('runtimeEnvironmentsApi pairing verification over contextBridge', () =>
       runtimeEnvironmentsApi.cancelVerifyAndAddFromPairingCode(
         copyAcrossContextBridge({ requestId: 'req-1' })
       )
-    ).resolves.toBe(true)
+    ).resolves.toBe('cancelled')
     expect(ipc.invoke).toHaveBeenCalledWith(PAIRING_VERIFICATION_CANCEL_CHANNEL, {
       requestId: 'req-1'
     })

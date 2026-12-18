@@ -46,6 +46,8 @@ type VerifiedPairingCode = {
 type VerifyAndAddOptions = {
   signal?: AbortSignal
   onStage?: (stage: PairingVerificationStage) => void
+  /** Fires once cancellation can no longer prevent the save (replacement accepted or store write dispatched). */
+  onCommit?: () => void
 }
 
 /** Proves a pairing link reaches a compatible host that accepts it, without saving anything. */
@@ -108,6 +110,14 @@ export async function verifyAndAddRuntimeEnvironmentFromPairingCode(
   options: VerifyAndAddOptions = {}
 ): Promise<VerifyAndAddRuntimeEnvironmentResult> {
   const { signal } = options
+  let committed = false
+  const markCommitted = (): void => {
+    if (committed) {
+      return
+    }
+    committed = true
+    options.onCommit?.()
+  }
   options.onStage?.('verifying')
   const verified = await verifyPairingCode(args.pairingCode, args.allowLoopback, signal)
   if (!verified.ok) {
@@ -125,17 +135,24 @@ export async function verifyAndAddRuntimeEnvironmentFromPairingCode(
       pairingCode: args.pairingCode,
       offer: link.pairing,
       hostCapabilities: runtimeStatus.capabilities,
-      ...(signal ? { signal } : {})
+      ...(signal ? { signal } : {}),
+      onReplacementAccepted: markCommitted
     })
-  } catch {
+  } catch (error) {
+    if (committed) {
+      throw error
+    }
     if (signal?.aborted) {
       return cancelledPairingVerificationResult()
     }
     pairingCode = args.pairingCode
   }
-  // A cancelled add must never persist a pairing, even if the exchange finished as abort arrived.
-  if (signal?.aborted) {
-    return cancelledPairingVerificationResult()
+  if (!committed) {
+    if (signal?.aborted) {
+      return cancelledPairingVerificationResult()
+    }
+    // Cancellation stops being effective once the store write is dispatched, so the result stays reportable.
+    markCommitted()
   }
   options.onStage?.('saving')
   let outcome: Awaited<ReturnType<typeof addOrUpdateEnvironmentFromPairingCode>>

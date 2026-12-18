@@ -3,8 +3,14 @@ import { useEffect, useRef, useState } from 'react'
 import { toast } from 'sonner'
 import { useTranslate } from '@/i18n/use-translate'
 import type { ParseHostAccessLinkResult } from '../../../../../../shared/remote-runtime/pairing/remote-pairing-address'
-import type { PairingVerificationStage } from '../../../../../../shared/remote-runtime/pairing/remote-pairing-verification'
-import { verifyAndAddFromPairingCodeWithStages } from '@/lib/remote-pairing/verify-and-add-from-pairing-code'
+import type {
+  PairingVerificationCancelResult,
+  PairingVerificationStage
+} from '../../../../../../shared/remote-runtime/pairing/remote-pairing-verification'
+import {
+  startPairingVerification,
+  type PairingVerificationSession
+} from '@/lib/remote-pairing/verify-and-add-from-pairing-code'
 import {
   translateHostAccessLinkError,
   translateRemotePairingFailureDescription
@@ -32,12 +38,12 @@ export function useAddRemoteHostServerSave({
   close
 }: AddRemoteHostServerSaveInputs): {
   stage: PairingVerificationStage | null
-  cancel: () => boolean
+  cancel: () => Promise<PairingVerificationCancelResult | null>
   save: () => Promise<void>
 } {
   const t = useTranslate()
   const [stage, setStage] = useState<PairingVerificationStage | null>(null)
-  const request = useRef<AbortController | null>(null)
+  const request = useRef<{ generation: number; session: PairingVerificationSession } | null>(null)
   const generationRef = useRef(0)
   const setRuntimeEnvironments = appStoreActions.setRuntimeEnvironments
   const readRuntimeHostStatusSnapshots = appStoreActions.readRuntimeHostStatusSnapshots
@@ -45,23 +51,25 @@ export function useAddRemoteHostServerSave({
   useEffect(
     () => () => {
       generationRef.current += 1
-      const controller = request.current
+      const active = request.current
       request.current = null
-      controller?.abort()
+      void active?.session.cancel()
     },
     []
   )
 
-  const cancel = (): boolean => {
-    const controller = request.current
-    if (!controller) {
-      return false
+  const cancel = async (): Promise<PairingVerificationCancelResult | null> => {
+    const active = request.current
+    if (!active) {
+      return null
     }
-    request.current = null
-    generationRef.current += 1
-    controller.abort()
-    setStage(null)
-    return true
+    const outcome = await active.session.cancel()
+    if (outcome === 'cancelled' && request.current === active) {
+      request.current = null
+      generationRef.current += 1
+      setStage(null)
+    }
+    return outcome
   }
 
   const save = async (): Promise<void> => {
@@ -81,32 +89,31 @@ export function useAddRemoteHostServerSave({
       return
     }
 
-    const controller = new AbortController()
     const generation = generationRef.current + 1
     generationRef.current = generation
-    request.current = controller
-    const isCurrent = (): boolean =>
-      generation === generationRef.current && !controller.signal.aborted
+    const isCurrent = (): boolean => generation === generationRef.current
     setStage('verifying')
+    const session = startPairingVerification(
+      window.api.runtimeEnvironments,
+      {
+        name: trimmedName,
+        pairingCode: trimmedPairingCode,
+        allowLoopback
+      },
+      {
+        onStage: (next) => {
+          if (generation === generationRef.current) {
+            setStage(next)
+          }
+        }
+      }
+    )
+    const active = { generation, session }
+    request.current = active
     await runWithFinally(
       async () => {
         try {
-          const result = await verifyAndAddFromPairingCodeWithStages(
-            window.api.runtimeEnvironments,
-            {
-              name: trimmedName,
-              pairingCode: trimmedPairingCode,
-              allowLoopback
-            },
-            {
-              signal: controller.signal,
-              onStage: (next) => {
-                if (generation === generationRef.current) {
-                  setStage(next)
-                }
-              }
-            }
-          )
+          const result = await session.result
           if (!isCurrent()) {
             return
           }
@@ -160,7 +167,9 @@ export function useAddRemoteHostServerSave({
       },
       () => {
         if (generation === generationRef.current) {
-          request.current = null
+          if (request.current === active) {
+            request.current = null
+          }
           setStage(null)
         }
       }

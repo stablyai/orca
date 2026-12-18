@@ -10,6 +10,7 @@ import { parseHostAccessLink } from '../../../../../shared/remote-runtime/pairin
 import {
   cancelledPairingVerificationResult,
   verifyRemotePairingRuntimeStatus,
+  type PairingVerificationCancelResult,
   type PairingVerificationStage,
   type VerifyAndAddRuntimeEnvironmentResult
 } from '../../../../../shared/remote-runtime/pairing/remote-pairing-verification'
@@ -42,12 +43,17 @@ import {
   resolveEnvironment,
   webRuntimeState
 } from '../../runtime/client/web-runtime-session'
-const pendingVerifications = new Map<string, AbortController>()
+type PendingWebVerification = {
+  controller: AbortController
+  committed: boolean
+}
+const pendingVerifications = new Map<string, PendingWebVerification>()
 
 async function verifyAndAddFromPairingCodeInWeb(
   args: { name: string; pairingCode: string; allowLoopback?: boolean },
   signal: AbortSignal,
-  onStage?: (stage: PairingVerificationStage) => void
+  onStage?: (stage: PairingVerificationStage) => void,
+  onCommitted?: () => void
 ): Promise<VerifyAndAddRuntimeEnvironmentResult> {
   if (signal.aborted) {
     return cancelledPairingVerificationResult()
@@ -144,6 +150,7 @@ async function verifyAndAddFromPairingCodeInWeb(
   if (signal.aborted) {
     return cancelledPairingVerificationResult()
   }
+  onCommitted?.()
   // Why: a browser storage failure must leave the currently active host usable.
   try {
     saveStoredWebRuntimeEnvironment(nextEnvironment)
@@ -199,25 +206,38 @@ export function createRuntimeEnvironmentsApi(): PreloadApi['runtimeEnvironments'
     },
     verifyAndAddFromPairingCode: async (args, options) => {
       const controller = new AbortController()
+      const entry: PendingWebVerification = { controller, committed: false }
       if (args.requestId) {
-        pendingVerifications.set(args.requestId, controller)
+        pendingVerifications.set(args.requestId, entry)
       }
       try {
-        return await verifyAndAddFromPairingCodeInWeb(args, controller.signal, options?.onStage)
+        return await verifyAndAddFromPairingCodeInWeb(
+          args,
+          controller.signal,
+          options?.onStage,
+          () => {
+            entry.committed = true
+          }
+        )
       } finally {
-        if (args.requestId && pendingVerifications.get(args.requestId) === controller) {
+        if (args.requestId && pendingVerifications.get(args.requestId) === entry) {
           pendingVerifications.delete(args.requestId)
         }
       }
     },
-    cancelVerifyAndAddFromPairingCode: async ({ requestId }) => {
-      const controller = pendingVerifications.get(requestId)
-      if (!controller) {
-        return false
+    cancelVerifyAndAddFromPairingCode: async ({
+      requestId
+    }): Promise<PairingVerificationCancelResult> => {
+      const entry = pendingVerifications.get(requestId)
+      if (!entry) {
+        return 'not-found'
+      }
+      if (entry.committed) {
+        return 'committed'
       }
       pendingVerifications.delete(requestId)
-      controller.abort()
-      return true
+      entry.controller.abort()
+      return 'cancelled'
     },
     // Why: the browser keeps a single paired server; pairing it again replaces that one.
     repairFromPairingCode: async () => ({
