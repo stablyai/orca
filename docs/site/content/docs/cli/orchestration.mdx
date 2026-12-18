@@ -226,17 +226,18 @@ Use `orca orchestration run-create` + tasks + workers when you want a durable Ru
 
 ## Blind review
 
-Use `orca orchestration blind-review` to send just a brief and selected text to an independent reviewer. Run it directly on the machine with your Orca login. Choose an exact model ID from `orca agent models --agent codex` or `orca agent models --agent claude`. Both use your active account without a separate endpoint.
+Use `orca orchestration blind-review` to send just a brief and selected text to an independent reviewer. Run it directly on the machine with your Orca login. Choose an exact model ID from `orca agent models --agent codex`, `claude` or `antigravity`. Each uses your active account without a separate endpoint.
 
 ```bash
 printf '%s' '{"brief":"Check bounds","artifacts":[{"name":"change.diff","text":"+if (n >= 0)"}]}' > review.json
 orca orchestration blind-review --agent codex --model "$CODEX_MODEL" --effort high --json < review.json
 orca orchestration blind-review --agent claude --model "$CLAUDE_MODEL" --effort high --json < review.json
+orca orchestration blind-review --agent antigravity --model gemini-4-neon --effort xhigh --json < review.json
 ```
 
-Set the two model variables first. Compare `result.inputSha256` to verify both reviewers received the same user message. Keep prior verdicts and private traces out of the packet. The selected provider sees the whole packet. Names are labels, and each review runs in a fresh empty directory with tools disabled.
+Set the model variables for Codex or Claude before using those examples. Compare `result.inputSha256` to verify reviewers received the same user message. Keep prior verdicts and private traces out of the packet. The selected provider sees the whole packet. Names are labels, and each review runs in a fresh empty directory.
 
-Codex must confirm isolated mode before receiving evidence. Standalone Claude Code requires safe mode and reports its tool inventory after submission. Both rely on trusted providers and managed policies. Unsupported agents and remote selections fail without a fallback.
+Codex must confirm isolated mode before receiving evidence. Standalone Claude Code requires safe mode and reports its tool inventory after submission. Antigravity supports Neon on Linux with agy 1.5.30, bubblewrap, unprivileged user namespaces and a current personal Google login. Its private home excludes host history and rules. The CLI can still query its own empty task list. Orca rejects any run with tool steps. Network access remains available to the provider. Use trusted providers and managed policies. Unsupported configurations fail without a fallback.
 
 ## Full guide
 

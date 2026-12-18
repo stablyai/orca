@@ -15,6 +15,7 @@ import type {
   StructuredAgentModelCatalogContext,
   StructuredAgentModelCatalogDeps
 } from '../installation/structured-agent-runtime-registration-types'
+import { reviewWithAntigravity } from './antigravity-review'
 import { reviewWithClaude } from './claude-review'
 import { reviewWithCodex } from './codex-review'
 
@@ -58,7 +59,11 @@ export async function runNativeReview(
         model: params.model,
         effort: params.effort
       }
-      const review = { codex: reviewWithCodex, claude: reviewWithClaude }[params.agent]
+      const review = {
+        codex: reviewWithCodex,
+        claude: reviewWithClaude,
+        antigravity: reviewWithAntigravity
+      }[params.agent]
       const report = await review(launch)
       signal.throwIfAborted()
       if (!report.trim() || Buffer.byteLength(report) > BLIND_REVIEW_BYTES) {

@@ -33,26 +33,25 @@ async function requestReview({ flags, client }: HandlerContext): Promise<ReviewR
 
   const agent = getRequiredStringFlag(flags, 'agent')
   const effort = flags.has('effort') ? getRequiredStringFlag(flags, 'effort') : undefined
-  const selection = AgentBlindReviewParams.omit({ packet: true }).safeParse({
+  const { packet, inputSha256 } = snapshot(
+    await readStdin('blind review packet', BLIND_REVIEW_BYTES)
+  )
+  const selection = AgentBlindReviewParams.safeParse({
     agent,
     model,
-    effort
+    effort,
+    packet
   })
   if (!selection.success) {
     throw new RuntimeClientError(
       'invalid_argument',
-      'Blind review requires --agent codex or claude, an exact model ID and an optional supported --effort. Other agents cannot guarantee isolation.'
+      'Choose codex or claude with an exact model ID, or antigravity with gemini-4-neon on Linux. Check the requested effort.'
     )
   }
-  const { packet, inputSha256 } = snapshot(
-    await readStdin('blind review packet', BLIND_REVIEW_BYTES)
-  )
   try {
-    const { result } = await client.call<ReviewReceipt>(
-      'agent.blindReview',
-      { ...selection.data, packet },
-      { timeoutMs: BLIND_REVIEW_TIMEOUT_MS + 15_000 }
-    )
+    const { result } = await client.call<ReviewReceipt>('agent.blindReview', selection.data, {
+      timeoutMs: BLIND_REVIEW_TIMEOUT_MS + 15_000
+    })
     if (
       result.model === model &&
       result.inputSha256 === inputSha256 &&

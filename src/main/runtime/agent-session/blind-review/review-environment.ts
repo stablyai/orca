@@ -1,5 +1,3 @@
-import type { NativeReview } from '../../../../shared/rpc-contract/agent-blind-review-params'
-
 // Copy only launch essentials and the selected provider's connection settings.
 // In particular, omit all Orca channels, chat stamps, team flags and project variables.
 const hostKeys = new Set([
@@ -58,7 +56,7 @@ function usesCloudAccount(base: NodeJS.ProcessEnv, name: string): boolean {
 }
 
 export function reviewEnvironment(
-  agent: NativeReview['agent'],
+  agent: keyof typeof connectionKeys,
   base: NodeJS.ProcessEnv,
   cwd: string
 ): Record<string, string> {

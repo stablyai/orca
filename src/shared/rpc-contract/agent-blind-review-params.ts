@@ -19,15 +19,23 @@ export const BlindReviewPacket = lazyZodSchema(() => {
 
 // No session, account, cwd, command, environment, history or tool overrides.
 export const AgentBlindReviewParams = lazyZodSchema(() =>
-  z.strictObject({
-    agent: z.enum(['codex', 'claude']),
-    model: z
-      .string()
-      .max(256)
-      .regex(/^[a-zA-Z0-9][a-zA-Z0-9._:/+-]*$/),
-    effort: z.enum(['low', 'medium', 'high', 'xhigh', 'max']).optional(),
-    packet: BlindReviewPacket
-  })
+  z.discriminatedUnion('agent', [
+    z.strictObject({
+      agent: z.enum(['codex', 'claude']),
+      model: z
+        .string()
+        .max(256)
+        .regex(/^[a-zA-Z0-9][a-zA-Z0-9._:/+-]*$/),
+      effort: z.enum(['low', 'medium', 'high', 'xhigh', 'max']).optional(),
+      packet: BlindReviewPacket
+    }),
+    z.strictObject({
+      agent: z.literal('antigravity'),
+      model: z.literal('gemini-4-neon'),
+      effort: z.enum(['low', 'medium', 'high', 'xhigh']).optional(),
+      packet: BlindReviewPacket
+    })
+  ])
 )
 export type NativeReview = z.infer<typeof AgentBlindReviewParams>
 export type ReviewReceipt = { model: string; inputSha256: string; report: string }
