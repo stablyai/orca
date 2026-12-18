@@ -17,6 +17,10 @@ import {
   detectOpenCodeCredentialBackend,
   type OpenCodeCredentialBackend
 } from '../../../opencode/accounts/opencode-credential-backend'
+import {
+  createAuthFilesystemOperation,
+  type SharedAuthFilesystemOperation
+} from '../auth-filesystem-operation'
 
 const OPENCODE_GO_INTEGRATION_ID = 'opencode-go'
 // models.dev shares this variable between OpenCode and Go.
@@ -24,6 +28,24 @@ const OPENCODE_API_KEY_ENV = 'OPENCODE_API_KEY'
 const PI_AGENT_DIR_ENV = 'PI_CODING_AGENT_DIR'
 const AUTH_FILE_NAME = 'auth.json'
 const MAX_AUTH_FILE_BYTES = 1_000_000
+const PI_AUTH_READ_TIMEOUT_MS = 1_000
+const piAuthReads = new Map<string, SharedAuthFilesystemOperation<string | null>>()
+
+function readPiGoKey(accountDir: string, signal?: AbortSignal): Promise<string | null> {
+  const path = join(accountDir, AUTH_FILE_NAME)
+  let read = piAuthReads.get(path)
+  if (!read) {
+    // Keep one read per path until the native I/O settles, even if all callers stop waiting.
+    const pending = createAuthFilesystemOperation(path, (readSignal) =>
+      piStoredApiKey(accountDir, OPENCODE_GO_INTEGRATION_ID, readSignal)
+    )
+    piAuthReads.set(path, pending)
+    const clearRead = () => piAuthReads.delete(path)
+    void pending.result.then(clearRead, clearRead)
+    read = pending
+  }
+  return read.wait(signal, PI_AUTH_READ_TIMEOUT_MS).catch(() => null)
+}
 
 /** Nonsecret source label, safe to log. */
 export type OpenCodeGoApiKeyTier =
@@ -189,6 +211,7 @@ export async function resolveOpenCodeGoApiKey(input: {
   backend?: OpenCodeCredentialBackend
   cwd?: string
   skipPi?: boolean
+  signal?: AbortSignal
 }): Promise<OpenCodeGoApiKeyResolution> {
   const override = trimmedKey(input.settingsOverride)
   if (override) {
@@ -245,11 +268,11 @@ export async function resolveOpenCodeGoApiKey(input: {
     ...consoleLogin,
     tier: 'opencode-console-login'
   }
-  if (!input.skipPi) {
+  if (!input.skipPi && !input.signal?.aborted) {
     const home = homedir()
-    const fromPi = await piStoredApiKey(
+    const fromPi = await readPiGoKey(
       piAgentDir ? expandLeadingHomePath(piAgentDir, home) : join(home, '.pi', 'agent'),
-      OPENCODE_GO_INTEGRATION_ID
+      input.signal
     )
     if (fromPi) {
       return {

@@ -16,8 +16,8 @@ type QueuedWslOperation<T> = {
   state: 'queued' | 'running' | 'settled'
 }
 
-function getAbortReason(signal: AbortSignal): unknown {
-  return signal.reason ?? new Error('Auth filesystem operation aborted')
+function getAbortReason(signal?: AbortSignal): unknown {
+  return signal?.reason ?? new Error('Auth filesystem operation aborted')
 }
 
 function finishWslOperation<T>(task: QueuedWslOperation<T>, settle: () => void): void {
@@ -122,26 +122,28 @@ function scheduleAuthFilesystemOperation<T>(
 
 export type SharedAuthFilesystemOperation<T> = {
   result: Promise<T>
-  wait: (signal: AbortSignal) => Promise<T>
+  wait: (signal?: AbortSignal, timeoutMs?: number) => Promise<T>
 }
 
 /** Share each raw auth-path operation; WSL distro serialization bounds stuck UNC requests in the libuv fs pool. */
 export function createAuthFilesystemOperation<T>(
   authPath: string,
-  operation: () => Promise<T>
+  operation: (signal: AbortSignal) => Promise<T>
 ): SharedAuthFilesystemOperation<T> {
   const neededController = new AbortController()
   const waiters = new Set<symbol>()
   let settled = false
-  const result = scheduleAuthFilesystemOperation(authPath, neededController.signal, operation)
+  const result = scheduleAuthFilesystemOperation(authPath, neededController.signal, () =>
+    operation(neededController.signal)
+  )
   const settlementWaiters = new PromiseSettlementWaiters(result, () => {
     settled = true
   })
 
   return {
     result,
-    wait(signal) {
-      if (signal.aborted) {
+    wait(signal, timeoutMs) {
+      if (signal?.aborted) {
         if (!settled && waiters.size === 0) {
           neededController.abort(getAbortReason(signal))
         }
@@ -153,6 +155,7 @@ export function createAuthFilesystemOperation<T>(
       return settlementWaiters
         .wait({
           signal,
+          timeoutMs,
           abortInMicrotask: true,
           createAbortError: () => getAbortReason(signal)
         })

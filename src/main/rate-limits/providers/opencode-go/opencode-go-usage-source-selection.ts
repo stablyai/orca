@@ -185,6 +185,7 @@ export async function fetchOpenCodeGoUsage(
   const hasCookie = Boolean(normalizeCookieInput(input.cookie))
   const apiKeyResolution = await resolveOpenCodeGoApiKey({
     settingsOverride: input.settingsApiKey,
+    signal: input.signal,
     // Pi has no workspace ID to match the cookie's Go usage and Zen balance.
     skipPi: hasCookie,
     ...context

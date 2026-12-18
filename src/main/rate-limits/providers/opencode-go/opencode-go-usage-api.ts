@@ -28,8 +28,8 @@ const TRANSIENT_NODE_CODES = new Set([
   'EHOSTUNREACH',
   'EAI_AGAIN'
 ])
-// A persistently blocked network would retry every poll and delay the shared usage cycle, so only an isolated blip gets retries.
-let previousRequestFailedInTransport = false
+// Limit repeated failures per source so a failed key leaves Console's retry budget available.
+const previousTransportFailure = { apiKey: false, consoleLogin: false }
 
 /** Unauthorized/no-subscription are definitive key verdicts; failed means no usable answer. */
 export type OpenCodeGoUsageApiOutcome =
@@ -122,6 +122,7 @@ export async function fetchOpenCodeGoUsageWithApiKey(
   signal?: AbortSignal,
   orgId?: string
 ): Promise<OpenCodeGoUsageApiOutcome> {
+  const source = orgId === undefined ? 'apiKey' : 'consoleLogin'
   await ensureElectronProxyFromEnvironment({
     probeUrl: OPENCODE_GO_USAGE_API_URL
   }).catch(() => {})
@@ -133,12 +134,12 @@ export async function fetchOpenCodeGoUsageWithApiKey(
       apiKey,
       orgId,
       abortSignalWithTimeout(signal, API_TIMEOUT_MS),
-      previousRequestFailedInTransport ? 1 : FETCH_ATTEMPTS
+      previousTransportFailure[source] ? 1 : FETCH_ATTEMPTS
     )
-    previousRequestFailedInTransport = false
+    previousTransportFailure[source] = false
   } catch (error) {
     if (!signal?.aborted) {
-      previousRequestFailedInTransport = true
+      previousTransportFailure[source] = true
     }
     // Exception messages may embed the authenticated request; return a fixed prefix.
     return {

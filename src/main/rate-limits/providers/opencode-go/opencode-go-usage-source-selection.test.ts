@@ -6,6 +6,7 @@ import { setMainHttpClient } from '../../../network/http-client'
 import SyncDatabase from '../../../sqlite/sync-database'
 import type { OpenCodeGoApiKeyResolution } from './opencode-go-api-key-source'
 import { fetchOpenCodeGoUsage } from './opencode-go-usage-source-selection'
+import type * as BoundedFileReader from '../../../../shared/file-content/node-bounded-file-reader'
 
 const readerWorker = vi.hoisted(() => ({ crash: false }))
 
@@ -35,6 +36,19 @@ vi.mock('./opencode-go-request-session', () => ({
   clearOpenCodeSessionCookies: async () => {}
 }))
 
+vi.mock('../../../../shared/file-content/node-bounded-file-reader', async (importOriginal) => {
+  const actual = await importOriginal<typeof BoundedFileReader>()
+  return {
+    ...actual,
+    async readNodeFileWithinLimit(...args: Parameters<typeof actual.readNodeFileWithinLimit>) {
+      if (args[0] === join(root, 'auth.json')) {
+        await pausePiRead?.()
+      }
+      return actual.readNodeFileWithinLimit(...args)
+    }
+  }
+})
+
 // OpenCode 2's credential table (packages/core/src/database/migration/20260611192811_lush_chimera.ts).
 const CREDENTIAL_TABLE = `
   CREATE TABLE credential (
@@ -61,6 +75,7 @@ let requests: Headers[]
 let nextResponse: { status: number; body: string }
 let unscopedResponse: typeof nextResponse | undefined
 let cookieFetch: typeof fetch
+let pausePiRead: (() => Promise<void>) | undefined
 
 beforeEach(() => {
   root = realpathSync(mkdtempSync(join(tmpdir(), 'orca-opencode-go-console-')))
@@ -70,6 +85,7 @@ beforeEach(() => {
   readerWorker.crash = false
   nextResponse = { status: 200, body: USAGE_BODY }
   unscopedResponse = undefined
+  pausePiRead = undefined
   cookieFetch = async (url) => {
     const pathname = new URL(String(url)).pathname
     if (pathname === '/_server') {
@@ -100,6 +116,7 @@ beforeEach(() => {
 })
 
 afterEach(() => {
+  vi.useRealTimers()
   setMainHttpClient(null)
   rmSync(root, { recursive: true, force: true })
 })
@@ -132,11 +149,22 @@ function writePiKey(): void {
   )
 }
 
+function stallPiRead() {
+  const started = Promise.withResolvers<void>()
+  const blocked = Promise.withResolvers<void>()
+  pausePiRead = () => {
+    started.resolve()
+    return blocked.promise
+  }
+  return { started: started.promise, release: blocked.resolve }
+}
+
 async function fetchUsage(
   options: {
     force?: boolean
     cookie?: string
     workspaceIdOverride?: string
+    signal?: AbortSignal
     onApiKeyResolved?: (resolution: OpenCodeGoApiKeyResolution) => void
   } = {}
 ) {
@@ -244,6 +272,73 @@ describe('fetchOpenCodeGoUsage with an OpenCode 2 Console sign-in', () => {
     unscopedResponse = { status, body }
 
     await expect(fetchUsage()).resolves.toMatchObject({
+      status: 'ok',
+      weekly: { usedPercent: 40 },
+      usageMetadata: { credentialSource: 'opencode-console-login' }
+    })
+  })
+
+  it('reads Console quota after an unresponsive Pi auth file reaches its read deadline', async () => {
+    writeConsoleLogin('org_read_deadline')
+    writePiKey()
+    const stalled = stallPiRead()
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+    try {
+      const reading = fetchUsage()
+      await stalled.started
+      await vi.runOnlyPendingTimersAsync()
+      await expect(reading).resolves.toMatchObject({
+        status: 'ok',
+        weekly: { usedPercent: 40 },
+        usageMetadata: { credentialSource: 'opencode-console-login' }
+      })
+    } finally {
+      stalled.release()
+    }
+  })
+
+  it('returns cancellation while a Pi auth read is still stalled', async () => {
+    writeConsoleLogin('org_read_cancel')
+    writePiKey()
+    const stalled = stallPiRead()
+    const controller = new AbortController()
+    try {
+      const reading = fetchUsage({ signal: controller.signal })
+      await stalled.started
+      controller.abort()
+      await expect(reading).resolves.toMatchObject({
+        status: 'unavailable',
+        error: 'OpenCode Go usage request cancelled'
+      })
+    } finally {
+      stalled.release()
+    }
+  })
+
+  it('retries the first Console transport error after Pi fails in transport', async () => {
+    writeConsoleLogin('org_transport_retry')
+    writePiKey()
+    const firstConsoleAttempt = Promise.withResolvers<void>()
+    let consoleAttempted = false
+    setMainHttpClient({
+      fetch: async (_url, init) => {
+        if (!new Headers(init?.headers).has('x-opencode-org-id')) {
+          throw new Error('net::ERR_INTERNET_DISCONNECTED')
+        }
+        if (!consoleAttempted) {
+          consoleAttempted = true
+          firstConsoleAttempt.resolve()
+          throw new Error('net::ERR_CONNECTION_RESET')
+        }
+        return new Response(USAGE_BODY)
+      },
+      proxySession: () => null
+    })
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+    const reading = fetchUsage()
+    await firstConsoleAttempt.promise
+    await vi.advanceTimersByTimeAsync(1_000)
+    await expect(reading).resolves.toMatchObject({
       status: 'ok',
       weekly: { usedPercent: 40 },
       usageMetadata: { credentialSource: 'opencode-console-login' }
