@@ -5,6 +5,7 @@ import { cn } from '@/lib/class-names'
 import { WINDOW_MARKER_ROW_SURFACE_CLASS_NAME } from '@/components/window-ownership/WindowMarkerBadge'
 import WorktreeContextMenu from '../../workspace-actions/context-menu/WorktreeContextMenu'
 import { useIsSleepingWorktree } from '../../workspace-actions/sleep/use-worktree-sleep-state'
+import { useHasSleepingMail } from '@/attention/sleeping-mail-worktrees'
 import {
   getWorktreeCardFrameGeometry,
   WORKTREE_CARD_SURFACE_CLASS_NAME
@@ -21,18 +22,24 @@ import { WORKTREE_CARD_SURFACE_LEFT_INSET } from '../../worktree-list/rows/inden
 // Mix tokens for background-independent dimming; scope to the parent so awake children stay bright.
 // Toggle the attributes, not the wrapper: waking or reading must not remount the title mid-rename.
 function WorktreeCardReadDim({
+  worktreeId,
   ownUnread,
+  countSleepingMail,
   sleeping,
   dimRead,
   children
 }: {
+  worktreeId: string
   ownUnread: boolean
+  countSleepingMail: boolean
   sleeping: boolean
   dimRead: boolean
   children: React.ReactNode
 }): React.JSX.Element {
+  // PR focused cards show held mail as the lane's unread dot; Minimal already rolls it into unread.
+  const sleepingMail = useHasSleepingMail(worktreeId, countSleepingMail)
   // Unread stays at full brightness, even asleep, so it stands out against dimmed read cards.
-  const unread = useWorktreeCardRolledUpUnread() || ownUnread
+  const unread = useWorktreeCardRolledUpUnread() || ownUnread || sleepingMail
   return (
     <div
       data-worktree-sleeping-dim={sleeping && !unread ? '' : undefined}
@@ -100,7 +107,9 @@ export function WorktreeCardSurface({ card }: { card: WorktreeCardController }):
     // One roll-up per card feeds the status lane, the title and the title's right-hand slot.
     <WorktreeCardTitleStatusProvider card={card} sleeping={isSleeping}>
       <WorktreeCardReadDim
+        worktreeId={worktree.id}
         ownUnread={card.showUnreadEmphasis && !isWindowMarker}
+        countSleepingMail={!newCardStyleV2 && !isWindowMarker}
         sleeping={isSleeping && !isDeleting}
         dimRead={!isActiveSurface && !isDeleting && !isWindowMarker}
       >
