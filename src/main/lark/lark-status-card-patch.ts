@@ -1,4 +1,5 @@
 // In-place Card JSON 2.0 patching, activity-patch serialization, and recall fallback for status cards.
+import type { AgentTurnOutcome } from '../../shared/agent-status/lifecycle/agent-turn-outcome'
 import { deliverLarkAnswer, type ActiveLarkTurnUi } from './lark-bridge-delivery'
 import { buildSettledStatusCard, type LarkCard2 } from './lark-cards'
 import { doneLarkTurnStepFields } from './lark-turn-progress'
@@ -261,25 +262,17 @@ export async function settleTurnEndStatusCard(params: {
   stateStore: LarkStateStore
   turn: ActiveLarkTurnUi
   stateOnly: boolean
+  stopReason?: AgentTurnOutcome | null
   markdown: string | undefined
   nowMs: number
   replyInThreadDisabled: Set<string>
   drainOutbox?: () => void
 }): Promise<void> {
-  const {
-    client,
-    stateStore,
-    turn,
-    stateOnly,
-    markdown,
-    nowMs,
-    replyInThreadDisabled,
-    drainOutbox
-  } = params
-  if (stateOnly) {
+  const { client, stateStore, turn, markdown, replyInThreadDisabled } = params
+  if (params.stateOnly) {
     if (turn.statusMessageId) {
-      if (drainOutbox) {
-        drainOutbox()
+      if (params.drainOutbox) {
+        params.drainOutbox()
       } else {
         const cardId = turn.statusMessageId
         turn.statusMessageId = undefined
@@ -296,25 +289,23 @@ export async function settleTurnEndStatusCard(params: {
     }
     return
   }
-  const tookMs = Math.max(0, nowMs - turn.startedAt)
+  const tookMs = Math.max(0, params.nowMs - turn.startedAt)
   const tookSec = Math.max(1, Math.round(tookMs / 1_000))
   const { steps, stepCount, stepCountCapped } = doneLarkTurnStepFields(turn)
+  const kind =
+    params.stopReason === 'failure' || params.stopReason === 'interruption' ? 'failed' : 'done'
+  const foldedCard = buildSettledStatusCard({
+    kind,
+    steps,
+    totalSteps: stepCount,
+    totalStepsCapped: stepCountCapped,
+    tookMs
+  })
   const folded = cardId
-    ? await updateOrRecallStatusCard(
-        client,
-        stateStore,
-        turn.appId,
-        cardId,
-        buildSettledStatusCard({
-          kind: 'done',
-          steps,
-          totalSteps: stepCount,
-          totalStepsCapped: stepCountCapped,
-          tookMs
-        })
-      )
+    ? await updateOrRecallStatusCard(client, stateStore, turn.appId, cardId, foldedCard)
     : false
-  const footerText = folded ? turn.botName : `${turn.botName} · Took ${tookSec}s`
+  const footerText =
+    folded || kind === 'failed' ? turn.botName : `${turn.botName} · Took ${tookSec}s`
   await deliverLarkAnswer(client, turn, markdown, footerText, { replyInThreadDisabled })
     .then((sentId) => recordLarkSentReply(sentId, markdown))
     .catch((error: unknown) => console.warn('[lark-bridge] direct turn-end delivery failed', error))

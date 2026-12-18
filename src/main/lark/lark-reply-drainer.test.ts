@@ -557,4 +557,76 @@ describe('LarkReplyDrainer', () => {
       store.close()
     }
   })
+
+  it('folds direct turn-end status cards as failed on failure/interruption and done on success', async () => {
+    const patched: { messageId: string; card: unknown }[] = []
+    const sentCards: unknown[] = []
+    const client = new LarkRestClient({ appId: APP, appSecret: 'sec_test_1', region: 'lark' })
+    vi.spyOn(client, 'patchCardMessage').mockImplementation(async (messageId, card) => {
+      patched.push({ messageId, card })
+    })
+    vi.spyOn(client, 'sendMessage').mockImplementation(async (input) => {
+      sentCards.push(input.content)
+      return { messageId: `om_ans_${sentCards.length}` }
+    })
+    const store = new LarkStateStore(':memory:')
+    const drainer = new LarkReplyDrainer({
+      stateStore: store,
+      getClient: () => client,
+      listConnectedAppIds: () => [APP],
+      getBotNameForApp: () => 'Scout',
+      replyInThreadDisabled: new Set(),
+      recallStatusCard: async () => {}
+    })
+    const externalId = `${APP}:oc_dm_direct`
+    const runDirect = async (cardId: string, stopReason: 'failure' | 'success', prose: string) => {
+      store.upsertPendingStatusCard({
+        appId: APP,
+        externalId,
+        messageId: cardId,
+        deliveryIds: [`d_${cardId}`],
+        createdAt: 1_700_000_000_000
+      })
+      await drainer.handleTurnEnded(
+        APP,
+        {
+          kind: 'turn-ended',
+          conversation: { source: 'lark', externalId },
+          worktreeId: 'ws-1',
+          paneKey: 'pane:1',
+          turnId: 1,
+          stopReason,
+          origin: 'delivery',
+          lastAssistantMessage: prose,
+          at: 1_700_000_007_000
+        },
+        {
+          appId: APP,
+          botName: 'Scout',
+          chatId: 'oc_dm_direct',
+          isGroup: false,
+          deliveryIds: [`d_${cardId}`],
+          statusMessageId: cardId,
+          lastPatchedAt: 1_700_000_000_000,
+          startedAt: 1_700_000_000_000
+        },
+        1_700_000_007_000
+      )
+    }
+    try {
+      await runDirect('om_card_fail', 'failure', 'Partial output before error.')
+      await runDirect('om_card_ok', 'success', 'Finished cleanly.')
+
+      expect(patched).toHaveLength(2)
+      expect(JSON.stringify(patched[0])).toContain('Failed after 7s')
+      expect(JSON.stringify(patched[0])).not.toContain('Done · 7s')
+      expect(JSON.stringify(patched[1])).toContain('Done · 7s')
+      expect(sentCards).toHaveLength(2)
+      expect(JSON.stringify(sentCards[0])).toContain('Partial output before error.')
+      expect(JSON.stringify(sentCards[1])).toContain('Finished cleanly.')
+    } finally {
+      drainer.stop()
+      store.close()
+    }
+  })
 })

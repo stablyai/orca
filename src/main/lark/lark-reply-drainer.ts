@@ -241,6 +241,7 @@ export class LarkReplyDrainer {
         stateStore,
         turn: ended,
         stateOnly: Boolean(event.stateOnly),
+        stopReason: event.stopReason,
         markdown,
         nowMs,
         replyInThreadDisabled,
