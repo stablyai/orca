@@ -217,7 +217,7 @@ export abstract class OrcaRuntimeWithGetStatus extends RuntimeWorkspaceChangeEve
         // Advertise only installed blob kinds; senders refuse unsupported kinds instead of silently losing staged data.
         ...advertisedOrcadMigrationDestinationCapabilities(),
         ...(canBrowse ? PAGE_HOSTING_RUNTIME_CAPABILITIES : []),
-        ...(hasRenderer ? [BROWSER_TAB_CREATE_TARGET_GROUP_RUNTIME_CAPABILITY] : []),
+        ...(canBrowse ? [BROWSER_TAB_CREATE_TARGET_GROUP_RUNTIME_CAPABILITY] : []),
         // Only an offscreen page swap keeps its viewers' streams; a window's webview remount does not yet.
         ...(hasOffscreen ? [BROWSER_TAB_PROFILE_SWITCH_RUNTIME_CAPABILITY] : []),
         ...(localStreamSidecar ? [BROWSER_SCREENCAST_LOCAL_STREAM_RUNTIME_CAPABILITY] : []),

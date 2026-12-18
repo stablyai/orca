@@ -14,7 +14,7 @@ export const BROWSER_GRAB_NAVIGATE_RUNTIME_CAPABILITY = 'browser.grab.navigate.v
 // Older hosts drop tabCreate.page; trust preallocated IDs only when advertised.
 export const BROWSER_TAB_CREATE_KNOWN_ID_RUNTIME_CAPABILITY =
   'browser.tab-create-known-id.v1' as const
-// Older hosts create the page in their own group and ignore tabCreate's targetGroupId; only a desktop window honors it.
+// Older windowed hosts create the page in their own group and ignore tabCreate's targetGroupId.
 export const BROWSER_TAB_CREATE_TARGET_GROUP_RUNTIME_CAPABILITY =
   'browser.tab-create-target-group.v1' as const
 export const BROWSER_CLIENT_HOST_RUNTIME_CAPABILITY = 'browser.clientHost.v1' as const
