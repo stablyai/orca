@@ -224,12 +224,27 @@ export async function openBotHomeTab(bot: Bot, options?: BotHomeOpenOptions): Pr
   // host decides whose: a shared agent's opens this account's own Home there.
   try {
     const chatSessionId = await readChatSessionId()
+    if (options?.requireHome && !chatSessionId) {
+      // The early workspace switch isn't proof that Home is shown. The catalog can already
+      // know the exact Home even when this open's host lookup did not return a session.
+      const cachedBot = readHostBots(bot.hostId).find((entry) => entry.id === bot.id) ?? bot
+      const cachedHomeId = cachedBot.chatSessionId
+      pickFence.setSessionId(cachedHomeId)
+      const state = useAppStore.getState()
+      const active = selectActiveTabForWorktree(state, worktreeId)
+      return (
+        homeOpened &&
+        cachedHomeId !== null &&
+        stillWanted(cachedHomeId) &&
+        state.activeWorktreeId === worktreeId &&
+        active?.contentType === 'agent-session' &&
+        active.entityId === cachedHomeId &&
+        isTabOwnedByThisWindow(worktreeId, active.id, bot.hostId)
+      )
+    }
     pickFence.setSessionId(chatSessionId)
     if (!stillWanted(chatSessionId)) {
       return false
-    }
-    if (options?.requireHome && !chatSessionId) {
-      return activatedSessionId !== null
     }
     if (!homeOpened) {
       // The home must be in the catalog before it can open.
