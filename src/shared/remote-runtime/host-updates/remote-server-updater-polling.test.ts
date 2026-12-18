@@ -364,6 +364,33 @@ describe('inspectRemoteServerUpdate bounded idle polling', () => {
   })
 })
 
+describe('inspectRemoteServerUpdate offer without a check', () => {
+  it('offers only targets with a server build unless the desktop deploys over SSH', async () => {
+    const hourly = '1.4.316-hourly.202612181100'
+    const inspect = (clientVersion: string, environment = ENVIRONMENT) =>
+      inspectRemoteServerUpdate(
+        environment,
+        clientVersion,
+        createClockedTransport({
+          getRuntimeStatus: vi.fn(async () => ({ ...RUNTIME_STATUS, appVersion: '1.4.300' })),
+          getManagedStatus: vi.fn(),
+          updateManaged: vi.fn()
+        }).transport
+      )
+    const sshManaged = {
+      ...ENVIRONMENT,
+      orcadDeployment: { sshTargetId: 't', sshTargetGeneration: 1, localPort: 1, remotePort: 2 }
+    }
+
+    expect(await inspect(hourly)).toMatchObject({ phase: 'current', targetVersion: '1.4.300' })
+    expect(await inspect('1.4.316')).toMatchObject({ phase: 'available', targetVersion: '1.4.316' })
+    expect(await inspect(hourly, sshManaged)).toMatchObject({
+      phase: 'available',
+      targetVersion: hourly
+    })
+  })
+})
+
 describe('downloadRemoteServerUpdate bounded idle polling', () => {
   it('fails immediately with zero polls when check returns a standing idle reply', async () => {
     const { transport, wait, download, getUpdaterStatus } = createClockedTransport({
