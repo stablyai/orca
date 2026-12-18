@@ -256,28 +256,6 @@ export function selectActiveAgents(
     .sort(byStatusThenRecent)
 }
 
-/**
- * Active rows a computer will likely bring once its first read lands: the workspaces an earlier launch's
- * stored counts last called active. No agent is stored (K1), so a cold launch keeps only this much room;
- * counts read since `launchedAt`, or a read that failed, settle it.
- */
-export function storedActiveCount(
-  input: AgentListInput,
-  reaching: (hostId: string) => boolean,
-  launchedAt: number
-): number {
-  return input.hosts.reduce((total, host) => {
-    const info = input.worktreeInfo[host.id]
-    const stored =
-      info !== undefined &&
-      info.agents === undefined &&
-      info.lastSeenAgents === undefined &&
-      info.catalogUnavailable !== true &&
-      (info.countsProvenAt ?? launchedAt) < launchedAt
-    return stored && reaching(host.id) ? total + info.activeCount : total
-  }, 0)
-}
-
 export function countAgentsNeedingYouByHost(
   rows: readonly AgentListRow[]
 ): Readonly<Record<string, number>> {
