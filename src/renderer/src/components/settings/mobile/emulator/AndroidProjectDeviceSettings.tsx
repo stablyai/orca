@@ -1,3 +1,4 @@
+import { isRepoOnCatalogHost } from '../../../../../../shared/execution-host/execution-host'
 import { useEffect, useState } from 'react'
 import { Button } from '../../../ui/button'
 import { Label } from '../../../ui/label'
@@ -83,9 +84,7 @@ export function AndroidProjectDeviceSettings({ devices, settings, updateSettings
         const projects = [
           ...new Set([
             ...repos
-              .filter(
-                (r) => !r.connectionId && (!r.executionHostId || r.executionHostId === 'local')
-              )
+              .filter(isRepoOnCatalogHost)
               .map((r) => r.gitRemoteIdentity?.canonicalKey)
               .filter((k): k is string => !!k),
             ...(rule?.mode === 'projects' ? rule.projects : [])

@@ -1,3 +1,4 @@
+import { isRepoOnCatalogHost } from '../../shared/execution-host/execution-host'
 import { RuntimeClient } from '../runtime/client'
 import type { Repo } from '../../shared/repository/repo-types'
 import { getRepoIdFromWorktreeId } from '../../shared/worktree/id'
@@ -19,10 +20,7 @@ export const listEmulatorDevices: CommandHandler = async ({ flags, client, cwd, 
       result: { repos }
     } = await local.call<{ repos: Repo[] }>('repo.list')
     const repo = repos.find(
-      (r) =>
-        r.id === getRepoIdFromWorktreeId(workspace) &&
-        !r.connectionId &&
-        (!r.executionHostId || r.executionHostId === 'local')
+      (r) => r.id === getRepoIdFromWorktreeId(workspace) && isRepoOnCatalogHost(r)
     )
     if (!repo) {
       throw new RuntimeClientError(

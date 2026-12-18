@@ -1,3 +1,4 @@
+import { isRepoOnCatalogHost } from '../../../../../shared/execution-host/execution-host'
 import {
   offersAndroidDevice,
   type AndroidProjectContext
@@ -31,9 +32,7 @@ async function inventory(context: RpcContext, project: AndroidProjectContext) {
   const projects = new Set(
     store
       .getRepos()
-      .filter(
-        (repo) => !repo.connectionId && (!repo.executionHostId || repo.executionHostId === 'local')
-      )
+      .filter(isRepoOnCatalogHost)
       .map((repo) => repo.gitRemoteIdentity?.canonicalKey)
       .filter((key): key is string => !!key)
   )
