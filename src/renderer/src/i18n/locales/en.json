@@ -27817,6 +27817,8 @@
       "showFewer": "Show fewer",
       "openInSidebar": "Open in the sidebar",
       "openInSidebarCopy": "Type what you remember, or ask an agent: “find the session where we fixed the login timeout.”",
+      "jumpSearchAllHosts": "Search all hosts by default",
+      "jumpSearchAllHostsCopy": "Open Jump to... across every host, not only the current workspace’s host.",
       "open": "Open",
       "enableOnAll": "Enable everywhere",
       "wslHostNotRunning": "Not running. Start it to change session search.",

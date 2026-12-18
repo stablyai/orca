@@ -109,6 +109,13 @@ export function buildWorkflowSettingsSections(
             'sessionHistory.settings.searchDescription',
             'Turn on session search for this computer and paired servers, or clear search data.'
           )
+        },
+        {
+          title: t('sessionHistory.settings.jumpSearchAllHosts', 'Search all hosts by default'),
+          description: t(
+            'sessionHistory.settings.jumpSearchAllHostsCopy',
+            'Open Jump to... across every host, not only the current workspace’s host.'
+          )
         }
       ],
       group: 'workflows'

@@ -3,6 +3,7 @@ import { stampBotGroupHost } from '@/lib/bot-group-catalog-snapshot'
 import { useAppStore } from '@/store'
 import type { AppState } from '@/store/types'
 import type { BotGroup } from '../../../../shared/bots/bot-group'
+import { createGlobalSettingsFixture } from '../../../../shared/settings/global-settings-test-fixture'
 import type { ExecutionHostId } from '../../../../shared/execution-host/execution-host'
 import { personWorkspaceKey } from '../../../../shared/workspace/identity/person-workspace-key'
 import { worktreeWorkspaceKey } from '../../../../shared/workspace/identity/workspace-scope'
@@ -106,4 +107,41 @@ it('seeds the focused workspace machine, or the sidebar on a global view', () =>
   expect(filter({}, [], hosts, true)).toEqual(empty)
   expect(filter({ activeView: 'tasks' }, [], hosts.slice(0, 1))).toEqual(empty)
   expect(resolvePaletteFilterSelection(sidebar, hosts, hosts.slice(0, 1))).toBe(sidebar)
+})
+
+it('opens across every host when search all hosts by default is on', () => {
+  const workspaceId = 'repo::/project'
+  const hosts: { id: ExecutionHostId }[] = [{ id: 'local' }, { id: 'runtime:remote' }]
+  const state = (searchAllHosts: boolean, overrides: Partial<AppState> = {}): AppState => ({
+    ...useAppStore.getInitialState(),
+    settings: createGlobalSettingsFixture({ jumpPaletteSearchAllHostsByDefault: searchAllHosts }),
+    activeView: 'terminal',
+    activeWorkspaceKey: worktreeWorkspaceKey(workspaceId),
+    activeWorktreeId: workspaceId,
+    activeWorkspaceExecutionHostId: 'runtime:remote',
+    visibleWorkspaceHostIds: ['local'],
+    filterRepoIds: [],
+    ...overrides
+  })
+  const filter = (searchAllHosts: boolean, overrides: Partial<AppState> = {}) =>
+    paletteFilterForResolvedSelection(
+      resolvePaletteFilterSelection(
+        worktreeJumpPaletteOpeningFilter(state(searchAllHosts, overrides), false, []),
+        hosts,
+        hosts
+      )
+    )
+  const empty = { hostIds: [], repoIds: [] }
+  const globalView = { activeView: 'tasks' } as const
+
+  expect(filter(false)).toEqual({ hostIds: ['runtime:remote'], repoIds: [] })
+  expect(filter(false, globalView)).toEqual({ hostIds: ['local'], repoIds: [] })
+  expect(filter(true)).toEqual(empty)
+  expect(filter(true, globalView)).toEqual(empty)
+  expect(filter(true, { modalData: { floatingWorkspaceFocused: true } })).toEqual(empty)
+  // A project filter is not a host scope, so it survives.
+  expect(filter(true, { ...globalView, filterRepoIds: ['project'] })).toEqual({
+    hostIds: [],
+    repoIds: ['project']
+  })
 })

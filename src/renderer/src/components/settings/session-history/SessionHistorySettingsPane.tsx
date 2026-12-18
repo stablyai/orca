@@ -15,7 +15,7 @@ import { translateLocalExecutionHostLabel } from '@/runtime/hosts/display/execut
 import { isWebClientLocation } from '@/app-shell/platform/web-client-location'
 import { translate } from '@/i18n/i18n'
 import { useIntlLocale, useTranslate } from '@/i18n/use-translate'
-import { SettingsRow } from '../form-controls/SettingsFormControls'
+import { SettingsRow, SettingsSwitchRow } from '../form-controls/SettingsFormControls'
 import { SettingsGroup } from '../section-layout/SettingsGroup'
 import { SessionSearchAdvancedSection } from './SessionSearchAdvancedSection'
 import { SessionHistoryComputerRow } from './SessionHistoryComputerRow'
@@ -269,6 +269,19 @@ export function SessionHistorySettingsPane({
           }
         />
       )}
+      <SettingsSwitchRow
+        label={t('sessionHistory.settings.jumpSearchAllHosts', 'Search all hosts by default')}
+        description={t(
+          'sessionHistory.settings.jumpSearchAllHostsCopy',
+          'Open Jump to... across every host, not only the current workspace’s host.'
+        )}
+        checked={settings.jumpPaletteSearchAllHostsByDefault === true}
+        onChange={() =>
+          void updateSettings({
+            jumpPaletteSearchAllHostsByDefault: settings.jumpPaletteSearchAllHostsByDefault !== true
+          }).catch(() => setError(saveErrorMessage()))
+        }
+      />
       <SessionSearchAdvancedSection
         enabled={policy.enabled}
         disabled={isWebClient}

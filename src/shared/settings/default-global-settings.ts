@@ -74,6 +74,7 @@ export function buildDefaultSettings(args: {
     editorFontFamily: '',
     editorWordWrap: true,
     editorRemoteJsonSchemas: true,
+    jumpPaletteSearchAllHostsByDefault: false,
     richMarkdownSpellcheckEnabled: true,
     markdownDefaultViewMode: 'rich',
     markdownReviewToolsEnabled: true,

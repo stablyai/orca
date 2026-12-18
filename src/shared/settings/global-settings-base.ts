@@ -141,6 +141,8 @@ export type GlobalSettingsBase = AntigravityChatAuthSettings &
     nativeChatIdleCompaction?: boolean
     /** Off by default: prepare context summaries while an agent works where supported. */
     nativeChatBackgroundCompaction?: boolean
+    /** Off by default: Jump to... opens across every host, not scoped to the current workspace's host. */
+    jumpPaletteSearchAllHostsByDefault?: boolean
     /** Claude chats this host starts get Claude's Artifact tool, which adds context to every request. Absent means off. */
     nativeChatClaudeArtifactTool?: boolean
     providerAccountOrder?: ProviderAccountOrder

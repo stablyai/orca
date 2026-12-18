@@ -51,7 +51,30 @@ function workspaceViewHost(
   return rooms.length === 1 ? rooms[0].hostId : null
 }
 
+function withoutHostScope(selection: PaletteFilterSelection): PaletteFilterSelection {
+  if ('hostId' in selection) {
+    return EMPTY_PALETTE_FILTER
+  }
+  if (!('sidebar' in selection) || selection.sidebar.hostIds.length === 0) {
+    return selection
+  }
+  // Keeps the sidebar's project filter; only the host scope is dropped.
+  const { repoIds } = selection.sidebar
+  return repoIds.length > 0 ? { sidebar: { hostIds: [], repoIds } } : EMPTY_PALETTE_FILTER
+}
+
 export function worktreeJumpPaletteOpeningFilter(
+  state: AppState,
+  sharedBotPending: boolean,
+  groups: readonly BotGroup[]
+): PaletteFilterSelection {
+  const selection = workspaceOpeningFilter(state, sharedBotPending, groups)
+  return state.settings?.jumpPaletteSearchAllHostsByDefault === true
+    ? withoutHostScope(selection)
+    : selection
+}
+
+function workspaceOpeningFilter(
   state: AppState,
   sharedBotPending: boolean,
   groups: readonly BotGroup[]
