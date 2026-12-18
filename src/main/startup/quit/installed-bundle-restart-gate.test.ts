@@ -5,23 +5,19 @@ import {
   type InstalledBundleTerminalKind
 } from './installed-bundle-restart-gate'
 
-afterEach(() => {
-  vi.useRealTimers()
-})
+afterEach(() => vi.useRealTimers())
 
 function setup({
   inspect = () => Promise.resolve({ status: 'replaced' as const }),
   quitting = () => false,
   registerRelaunch = () => undefined,
   quitForRelaunch = () => Promise.resolve(),
-  showTerminalPrompt = () => Promise.resolve(),
   checkTimeoutMs
 }: {
   inspect?: () => Promise<InstalledBundleRecoveryVerdict>
   quitting?: () => boolean
   registerRelaunch?: () => void
   quitForRelaunch?: () => Promise<void>
-  showTerminalPrompt?: (kind: InstalledBundleTerminalKind) => Promise<void>
   checkTimeoutMs?: number
 } = {}) {
   const counts = { relaunches: 0, quits: 0, resumes: 0, inspects: 0 }
@@ -42,10 +38,10 @@ function setup({
     },
     showTerminalPrompt: (kind) => {
       prompts.push(kind)
-      return showTerminalPrompt(kind)
+      return Promise.resolve()
     },
     recordRendererExitBreadcrumb: () => undefined,
-    ...(checkTimeoutMs === undefined ? {} : { checkTimeoutMs })
+    checkTimeoutMs
   })
   gate.onReloadHoldReleased(() => {
     counts.resumes += 1
@@ -174,15 +170,41 @@ it('keeps terminalHold latched on quit veto and routes failed requestRestart rev
   expect(await gate.canRecoverRenderer()).toBe(false)
   expect(prompts).toEqual(['incomplete', 'incomplete'])
 
-  // requestRestart latches quitting before revalidation and routes incomplete installs to Quit.
-  let resolveReval: (verdict: InstalledBundleRecoveryVerdict) => void = () => undefined
-  const restart = setup({
-    inspect: () => new Promise((resolve) => (resolveReval = resolve))
+  // requestRestart requires positive replaced revalidation; incomplete, stale, and timeout route to Quit.
+  for (const scenario of ['incomplete', 'stale', 'timeout'] as const) {
+    vi.useFakeTimers()
+    let resolveReval: (verdict: InstalledBundleRecoveryVerdict) => void = () => undefined
+    const restart = setup({
+      checkTimeoutMs: 1_000,
+      inspect: () => new Promise((resolve) => (resolveReval = resolve))
+    })
+    const clicks = Promise.all([restart.gate.requestRestart(), restart.gate.requestRestart()])
+    if (scenario === 'timeout') {
+      await vi.advanceTimersByTimeAsync(1_000)
+    } else {
+      resolveReval(
+        scenario === 'stale'
+          ? { status: 'stale' }
+          : { status: 'incomplete', reason: 'missing-files' }
+      )
+    }
+    await clicks
+    expect(restart.counts).toEqual({ relaunches: 0, quits: 0, resumes: 0, inspects: 1 })
+    expect(restart.gate.getTerminalHold()).toBe('incomplete')
+    expect(restart.prompts).toEqual(['incomplete'])
+    vi.useRealTimers()
+  }
+
+  // Invalidating pending checks on load success / window replacement drops delayed verdicts.
+  let resolveDelayed: (verdict: InstalledBundleRecoveryVerdict) => void = () => undefined
+  const invalidated = setup({
+    inspect: () => new Promise((resolve) => (resolveDelayed = resolve))
   })
-  const clicks = Promise.all([restart.gate.requestRestart(), restart.gate.requestRestart()])
-  resolveReval({ status: 'incomplete', reason: 'missing-files' })
-  await clicks
-  expect(restart.counts).toEqual({ relaunches: 0, quits: 0, resumes: 0, inspects: 1 })
-  expect(restart.gate.getTerminalHold()).toBe('incomplete')
-  expect(restart.prompts).toEqual(['incomplete'])
+  const pending = invalidated.gate.onRendererFailure(() => true)
+  invalidated.gate.invalidatePendingChecks()
+  resolveDelayed({ status: 'replaced' })
+  expect(await pending).toBe(true)
+  expect(invalidated.counts).toMatchObject({ relaunches: 0, quits: 0 })
+  expect(invalidated.gate.getTerminalHold()).toBeNull()
+  expect(invalidated.prompts).toEqual([])
 })

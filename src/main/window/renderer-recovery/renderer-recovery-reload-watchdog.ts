@@ -239,7 +239,7 @@ export function createRendererRecoveryReloadWatchdog({
     gateRecovery(
       subject.details,
       latest,
-      () => start({ attempt: 1, ...subject }, 'manual-retry'),
+      () => start({ ...subject, attempt: 1 }, 'manual-retry'),
       true
     )
   }

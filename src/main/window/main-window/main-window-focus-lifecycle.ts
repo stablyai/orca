@@ -108,7 +108,7 @@ export function installMainWindowFocusLifecycle(args: {
       rendererRecoveryDispatching = true
       void (async () => {
         try {
-          const canStillRecover = (): boolean =>
+          const stillActive = (): boolean =>
             !disposed &&
             recoveryEpoch === epoch &&
             !isWindowClosing() &&
@@ -116,18 +116,16 @@ export function installMainWindowFocusLifecycle(args: {
             opts?.shouldRecoverRenderer?.(details, rendererWebContentsId) !== false &&
             !mainWindow.isDestroyed()
 
-          if (!canStillRecover()) {
-            return
-          }
-          // Defer the lazy watchdog import until recovery is approved so missing app.asar never imports it.
-          if (opts?.canRecoverRenderer && !(await opts.canRecoverRenderer())) {
-            return
-          }
-          if (!canStillRecover()) {
+          // Defer lazy watchdog import until recovery is approved so missing app.asar never imports it.
+          if (
+            !stillActive() ||
+            (opts?.canRecoverRenderer && !(await opts.canRecoverRenderer())) ||
+            !stillActive()
+          ) {
             return
           }
           const watchdog = await recoveryReloadWatchdog.load()
-          if (!canStillRecover()) {
+          if (!stillActive()) {
             return
           }
           rendererRecoveryDispatching = false

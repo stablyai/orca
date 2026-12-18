@@ -37,26 +37,10 @@ vi.mock('electron', () => ({
 
 const dirs: string[] = []
 
-function writeUnpackedBundle(
-  dir: string,
-  options: { indexHtml?: boolean; version?: string } = {}
-): void {
-  const unpackedOut = join(dir, 'app.asar.unpacked', 'out')
-  if (options.indexHtml !== false) {
-    mkdirSync(join(unpackedOut, 'renderer'), { recursive: true })
-    writeFileSync(join(unpackedOut, 'renderer', 'index.html'), '<!doctype html>')
-  }
-  if (options.version !== undefined) {
-    mkdirSync(unpackedOut, { recursive: true })
-    writeFileSync(join(unpackedOut, 'package.json'), JSON.stringify({ version: options.version }))
-  }
-}
-
 // The launch identity is module state; each case starts from a fresh launch.
 async function launchFromBundle(
   contents: string | Buffer | null,
   options: {
-    isPackaged?: boolean
     runningVersion?: string
     unpackedVersion?: string
     indexHtml?: boolean
@@ -66,26 +50,28 @@ async function launchFromBundle(
   vi.resetModules()
   const dir = mkdtempSync(join(tmpdir(), 'orca-bundle-'))
   dirs.push(dir)
-  appState.isPackaged = options.isPackaged ?? true
   appState.version = options.runningVersion ?? '1.4.255'
   appState.appPath = join(dir, 'app.asar')
   if (contents !== null) {
     writeFileSync(appState.appPath, contents)
   }
-  writeUnpackedBundle(dir, {
-    indexHtml: options.indexHtml,
-    version: options.unpackedVersion
-  })
+  const unpackedOut = join(dir, 'app.asar.unpacked', 'out')
+  if (options.indexHtml !== false) {
+    mkdirSync(join(unpackedOut, 'renderer'), { recursive: true })
+    writeFileSync(join(unpackedOut, 'renderer', 'index.html'), '<!doctype html>')
+  }
+  if (options.unpackedVersion !== undefined) {
+    mkdirSync(unpackedOut, { recursive: true })
+    writeFileSync(
+      join(unpackedOut, 'package.json'),
+      JSON.stringify({ version: options.unpackedVersion })
+    )
+  }
   const bundle = await import('./installed-bundle-replacement')
   if (options.recordLaunch !== false) {
     bundle.recordLaunchBundleIdentity()
   }
-  return {
-    dir,
-    isInstalledBundleReplaced: bundle.isInstalledBundleReplaced,
-    readInstalledBundleChange: bundle.readInstalledBundleChange,
-    inspectInstalledBundleForRecovery: bundle.inspectInstalledBundleForRecovery
-  }
+  return { dir, ...bundle }
 }
 
 afterEach(() => {
@@ -159,6 +145,15 @@ it('reports missing files (including missing at launch, missing HTML, or missing
   })
   expect(
     await intact.inspectInstalledBundleForRecovery({ execPath: join(intact.dir, 'missing.exe') })
+  ).toEqual({ status: 'incomplete', reason: 'missing-files' })
+
+  // Immediate ENOENT on app.asar short-circuits without waiting on hung sibling stats.
+  const enoent = Object.assign(new Error('ENOENT'), { code: 'ENOENT' })
+  expect(
+    await intact.inspectInstalledBundleForRecovery({
+      lstat: (filePath) =>
+        filePath === appState.appPath ? Promise.reject(enoent) : new Promise(() => {})
+    })
   ).toEqual({ status: 'incomplete', reason: 'missing-files' })
 })
 

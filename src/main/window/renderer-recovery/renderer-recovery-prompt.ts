@@ -11,11 +11,14 @@ export type RendererRecoveryPromptFailure = RecoveryExhaustionCause
 export type InstalledBundleTerminalPromptKind = 'incomplete' | 'stale'
 
 /** Tracks single-window packaged Windows pre-document 0x80000003 + ERR_FAILED streaks. */
-export function createWindowsPreDocumentCrashSignatureTracker(options: {
+export function createWindowsPreDocumentCrashSignatureTracker({
+  isPackaged,
+  platform
+}: {
   isPackaged: boolean
   platform: NodeJS.Platform
 }) {
-  const enabled = options.isPackaged && options.platform === 'win32'
+  const enabled = isPackaged && platform === 'win32'
   let streak = 0
   let sawErrFailed = false
   const reset = (): void => {
@@ -23,25 +26,23 @@ export function createWindowsPreDocumentCrashSignatureTracker(options: {
     sawErrFailed = false
   }
   return {
-    recordLoadError: (errorCode: string): void => {
-      if (enabled && errorCode === 'ERR_FAILED') {
-        sawErrFailed = true
-      }
+    recordLoadError: (code: string): void => {
+      sawErrFailed ||= enabled && code === 'ERR_FAILED'
     },
     recordLoadSucceeded: reset,
     recordRendererDeath: (
-      details: Pick<Electron.RenderProcessGoneDetails, 'reason' | 'exitCode'>,
-      liveness: Pick<RendererLivenessAtDeath, 'rendererDocumentLoaded'>
+      d: Pick<Electron.RenderProcessGoneDetails, 'reason' | 'exitCode'>,
+      l: Pick<RendererLivenessAtDeath, 'rendererDocumentLoaded'>
     ): void => {
       if (!enabled) {
         return
       }
-      const isPreDocBreakpoint =
-        details.reason === 'crashed' &&
-        typeof details.exitCode === 'number' &&
-        details.exitCode >>> 0 === WINDOWS_STATUS_BREAKPOINT &&
-        !liveness.rendererDocumentLoaded
-      if (isPreDocBreakpoint) {
+      if (
+        d.reason === 'crashed' &&
+        typeof d.exitCode === 'number' &&
+        d.exitCode >>> 0 === WINDOWS_STATUS_BREAKPOINT &&
+        !l.rendererDocumentLoaded
+      ) {
         streak += 1
       } else {
         reset()
@@ -49,7 +50,7 @@ export function createWindowsPreDocumentCrashSignatureTracker(options: {
     },
     matchesExhaustedSignature: (cause: RecoveryExhaustionCause | undefined): boolean =>
       enabled &&
-      (cause === undefined || cause === 'crash-loop' || cause === 'reload-stalled') &&
+      (!cause || cause === 'crash-loop' || cause === 'reload-stalled') &&
       streak >= 2 &&
       sawErrFailed
   }
@@ -97,7 +98,7 @@ export type RendererRecoveryPromptDeps = {
   failure?: RendererRecoveryPromptFailure
   /** Shown with failure 'low-commit'. */
   availableCommitMB?: number
-  windowsPreDocumentCrashSignature?: boolean
+  windowsPreDocumentCrashSignature?: boolean | (() => boolean)
   isQuitting: () => boolean
   diagnose: () => InstallDirAclPoisonDiagnosis | null
   isInstallDirAclSuspect?: () => boolean
@@ -116,18 +117,22 @@ export async function presentRendererRecoveryPrompt(
   const stalled = deps.failure === 'reload-stalled'
   const launchFailed = deps.failure === 'launch-failed'
   const lowCommit = deps.failure === 'low-commit'
+  const matchesCrashSignature = (): boolean =>
+    typeof deps.windowsPreDocumentCrashSignature === 'function'
+      ? deps.windowsPreDocumentCrashSignature()
+      : deps.windowsPreDocumentCrashSignature === true
   if (deps.isQuitting()) {
     return
   }
-  if (deps.windowsPreDocumentCrashSignature && !launchFailed && !lowCommit) {
+  if (matchesCrashSignature() && !launchFailed && !lowCommit) {
     if (deps.isInstallDirAclSuspect?.()) {
       await deps.waitForInstallDirAclVerdict?.()
     }
     if (deps.isQuitting()) {
       return
     }
-    // Keep ACL Copy Commands and post-repair Reload whenever install-dir ACL is poisoned or suspect.
-    if (deps.diagnose() === null && !deps.isInstallDirAclSuspect?.()) {
+    // Re-check live signature after ACL wait; keep Copy Commands and post-repair Reload if ACL is poisoned/suspect.
+    if (matchesCrashSignature() && deps.diagnose() === null && !deps.isInstallDirAclSuspect?.()) {
       await presentInstalledBundleTerminalPrompt({ ...deps, kind: 'stale' })
       return
     }

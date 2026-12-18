@@ -27,22 +27,35 @@ import { quitFromUserCommand, showMessageBoxOnMainWindow } from './main-window-a
 
 // Serialize recovery and terminal bundle prompts so native dialogs never stack.
 let promptQueue: Promise<void> = Promise.resolve()
-const enqueuePrompt = (run: () => Promise<void>): Promise<void> => {
-  const next = promptQueue.then(run, run)
-  promptQueue = next.catch(() => undefined)
-  return next
-}
-const isPromptSuppressed = (): boolean => isQuittingOrUpdating() || isWindowlessLaunch()
+let activeGen = 0
+let activeWebContentsId: number | null = null
 
-export function showInstalledBundleTerminalPrompt(
-  kind: InstalledBundleTerminalPromptKind
-): Promise<void> {
-  return isPromptSuppressed()
+const enqueuePrompt = (run: () => Promise<void>): Promise<void> =>
+  (promptQueue = promptQueue.then(run, run).catch(() => undefined))
+const isPromptSuppressed = (): boolean => isQuittingOrUpdating() || isWindowlessLaunch()
+const isGenActive = (gen: number, id: number | null): boolean =>
+  gen === activeGen && (id === null || isCurrentRecoveryMainWindow(id))
+
+function invalidateRecovery(id?: number): void {
+  if (id !== undefined && activeWebContentsId !== id) {
+    return
+  }
+  activeGen += 1
+  if (id !== undefined && !isCurrentRecoveryMainWindow(id)) {
+    activeWebContentsId = null
+  }
+  installedBundleRestart.invalidatePendingChecks()
+}
+
+function showInstalledBundleTerminalPrompt(kind: InstalledBundleTerminalPromptKind): Promise<void> {
+  const [gen, targetId] = [activeGen, activeWebContentsId]
+  const inactive = (): boolean => isPromptSuppressed() || !isGenActive(gen, targetId)
+  return inactive()
     ? Promise.resolve()
     : enqueuePrompt(() =>
         presentInstalledBundleTerminalPrompt({
           kind,
-          isQuitting: isPromptSuppressed,
+          isQuitting: inactive,
           showMessageBox: showMessageBoxOnMainWindow,
           quit: quitFromUserCommand
         })
@@ -55,39 +68,44 @@ export async function showRendererRecoveryPrompt(
   failure: RendererRecoveryPromptFailure | undefined,
   retry: () => void,
   availableCommitMB?: number,
-  windowsPreDocumentCrashSignature?: boolean
+  windowsCrashSignature?: () => boolean,
+  webContentsId?: number
 ): Promise<void> {
+  const [gen, targetId] = [activeGen, webContentsId ?? activeWebContentsId]
+  const stale = (): boolean =>
+    isPromptSuppressed() ||
+    installedBundleRestart.isReloadSuppressed() ||
+    !isGenActive(gen, targetId)
   if (
-    windowsPreDocumentCrashSignature &&
+    windowsCrashSignature?.() &&
     failure !== 'launch-failed' &&
     failure !== 'low-commit' &&
     isInstallDirAclSuspect()
   ) {
-    // Wait outside the queue so a confirmed missing-bundle Quit dialog is never delayed.
     await waitForInstallDirAclVerdict()
+  }
+  if (stale()) {
+    return
   }
   await enqueuePrompt(() =>
     presentRendererRecoveryPrompt({
       recentRecoveryCount,
       failure,
       availableCommitMB,
-      windowsPreDocumentCrashSignature,
-      isQuitting: () => isPromptSuppressed() || installedBundleRestart.isReloadSuppressed(),
+      windowsPreDocumentCrashSignature: windowsCrashSignature,
+      isQuitting: stale,
       diagnose: describeInstallDirAclPoison,
       isInstallDirAclSuspect,
-      waitForInstallDirAclVerdict,
-      probeLaunchCapacity: () => probeRendererLaunchCapacity(),
+      probeLaunchCapacity: probeRendererLaunchCapacity,
       showMessageBox: showMessageBoxOnMainWindow,
       copyToClipboard: (text) => clipboard.writeText(text),
       reload: () => {
-        if (isQuittingOrUpdating()) {
+        if (isPromptSuppressed() || !isGenActive(gen, targetId)) {
           return
         }
         if (installedBundleRestart.isReloadSuppressed()) {
           void installedBundleRestart.canRecoverRenderer()
-          return
-        }
-        if (mainWindow()) {
+        } else {
           recordDurableCrashBreadcrumb('renderer_recovery_manual_retry')
           retry()
         }
@@ -97,64 +115,64 @@ export async function showRendererRecoveryPrompt(
   )
 }
 
-export function isCurrentRecoveryMainWindow(webContentsId: number): boolean {
-  const current = mainWindow()
-  return Boolean(
-    current &&
-    !current.isDestroyed() &&
-    current.webContents.id === webContentsId &&
-    !isQuittingOrUpdating()
-  )
+export function isCurrentRecoveryMainWindow(id: number): boolean {
+  const win = mainWindow()
+  return Boolean(win && !win.isDestroyed() && win.webContents.id === id && !isQuittingOrUpdating())
 }
 
 /** Per-window evidence and bundle-failure observer shared across initial load, reloads, and death. */
 export function createMainWindowBundleRecovery() {
+  invalidateRecovery()
+  activeWebContentsId = null
   setInstalledBundleTerminalPromptHandler(showInstalledBundleTerminalPrompt)
-  const signature = createWindowsPreDocumentCrashSignatureTracker({
+  const sig = createWindowsPreDocumentCrashSignatureTracker({
     isPackaged: app.isPackaged,
     platform: process.platform
   })
-  const noteFailureError = (webContentsId: number, errorCode: string): void => {
-    if (!isCurrentRecoveryMainWindow(webContentsId) || errorCode === 'ERR_ABORTED') {
-      return
-    }
-    signature.recordLoadError(errorCode)
-    if (app.isPackaged) {
-      void installedBundleRestart.onRendererFailure()
+  let boundId: number | null = null
+  const probe = (id: number): void => {
+    if (app.isPackaged && isCurrentRecoveryMainWindow(id)) {
+      void installedBundleRestart.onRendererFailure(() => isCurrentRecoveryMainWindow(id))
     }
   }
+  const onErrorCode = (id: number, code: string): void => {
+    if (isCurrentRecoveryMainWindow(id) && code !== 'ERR_ABORTED') {
+      sig.recordLoadError(code)
+      probe(id)
+    }
+  }
+  const onLoaded = (id: number): void => {
+    sig.recordLoadSucceeded()
+    invalidateRecovery(id)
+  }
   return {
-    matchesExhaustedSignature: signature.matchesExhaustedSignature,
+    bindWindow: (id: number): void => {
+      boundId = activeWebContentsId = id
+    },
+    dispose: invalidateRecovery,
+    matchesExhaustedSignature: sig.matchesExhaustedSignature,
+    canRecoverRenderer: (): Promise<boolean> =>
+      installedBundleRestart.canRecoverRenderer(
+        () => boundId !== null && isCurrentRecoveryMainWindow(boundId)
+      ),
     onUnplannedDeath: (
       details: Electron.RenderProcessGoneDetails,
-      webContentsId: number,
+      id: number,
       liveness: RendererLivenessAtDeath
     ): void => {
-      signature.recordRendererDeath(details, liveness)
-      if (app.isPackaged && isCurrentRecoveryMainWindow(webContentsId)) {
-        void installedBundleRestart.onRendererFailure()
+      sig.recordRendererDeath(details, liveness)
+      probe(id)
+    },
+    onReloadOutcome: (id: number, status: 'loaded' | 'timeout' | 'failed', code?: string): void => {
+      if (status === 'loaded' && isCurrentRecoveryMainWindow(id)) {
+        onLoaded(id)
+      } else if (status === 'failed' && code) {
+        onErrorCode(id, code)
       }
     },
-    onReloadOutcome: (
-      webContentsId: number,
-      status: 'loaded' | 'timeout' | 'failed',
-      errorCode?: string
-    ): void => {
-      if (!isCurrentRecoveryMainWindow(webContentsId)) {
-        return
-      }
-      if (status === 'loaded') {
-        signature.recordLoadSucceeded()
-      } else if (status === 'failed' && errorCode) {
-        noteFailureError(webContentsId, errorCode)
-      }
-    },
-    wrapLoadObserver: (
-      webContentsId: number,
-      observer?: MainWindowLoadObserver
-    ): MainWindowLoadObserver => {
+    wrapLoadObserver: (id: number, observer?: MainWindowLoadObserver): MainWindowLoadObserver => {
       let settled = false
-      const settleOnce = (fn: () => void): void => {
+      const once = (fn: () => void): void => {
         if (!settled) {
           settled = true
           fn()
@@ -162,14 +180,14 @@ export function createMainWindowBundleRecovery() {
       }
       return {
         onLoaded: () =>
-          settleOnce(() => {
-            signature.recordLoadSucceeded()
+          once(() => {
+            onLoaded(id)
             observer?.onLoaded?.()
           }),
-        onError: (error) =>
-          settleOnce(() => {
-            observer?.onError?.(error)
-            noteFailureError(webContentsId, mainWindowLoadErrorCode(error))
+        onError: (err) =>
+          once(() => {
+            observer?.onError?.(err)
+            onErrorCode(id, mainWindowLoadErrorCode(err))
           })
       }
     }

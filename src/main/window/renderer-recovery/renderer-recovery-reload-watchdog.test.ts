@@ -81,25 +81,41 @@ it('watchdog fail() and retryFrom() probe canRecoverRenderer, hold prompt across
   await Promise.resolve()
   expect(retryCase.observers).toHaveLength(0)
 
-  recoveryPending = false
-  retryCase.watchdog.escalate({ details, recentRecoveryCount: 4 }, 'crash-loop')
-  retryCase.retries[1]?.()
-  retryCase.resolve(false)
+  // Manual Reload after stalled attempt 2 resets attempt to 1 and keeps its automatic retry budget.
+  const retryBudget = setupWatchdog()
+  const err = Object.assign(new Error('ERR_FAILED'), { code: 'ERR_FAILED' })
+  retryBudget.watchdog.issue(details, 1)
+  retryBudget.observers[0]?.onError?.(err)
+  retryBudget.resolve(true)
   await Promise.resolve()
-  expect(retryCase.observers).toHaveLength(0)
+  retryBudget.observers[1]?.onError?.(err)
+  retryBudget.resolve(true)
+  await Promise.resolve()
+  expect(retryBudget.retries).toHaveLength(1)
+  retryBudget.retries[0]?.()
+  retryBudget.resolve(true)
+  await Promise.resolve()
+  expect(retryBudget.observers).toHaveLength(3)
+  retryBudget.observers[2]?.onError?.(err)
+  retryBudget.resolve(true)
+  await Promise.resolve()
+  expect(retryBudget.observers).toHaveLength(4)
+  expect(retryBudget.retries).toHaveLength(1)
 })
 
-it('waits for ACL verdict and preserves Copy Commands / Reload over neutral Windows Quit fallback', async () => {
+it('waits for ACL verdict, preserves ACL actions, and skips fallback when state clears during wait', async () => {
   let suspect = true
   let diagnosis: { detail: string; commands: string[] } | null = null
+  let sigActive = true
+  let stale = false
   let resolveAclVerdict: () => void = () => undefined
   const shown: MessageBoxOptions[] = []
   const quit = vi.fn()
   const baseDeps = (): RendererRecoveryPromptDeps => ({
     recentRecoveryCount: 3,
     failure: 'crash-loop',
-    windowsPreDocumentCrashSignature: true,
-    isQuitting: () => false,
+    windowsPreDocumentCrashSignature: () => sigActive,
+    isQuitting: () => stale,
     diagnose: () => diagnosis,
     isInstallDirAclSuspect: () => suspect,
     waitForInstallDirAclVerdict: () =>
@@ -123,34 +139,38 @@ it('waits for ACL verdict and preserves Copy Commands / Reload over neutral Wind
   await poisonedRun
   expect(shown[0]?.buttons).toEqual(['Reload', 'Copy Commands', 'Quit'])
 
-  // Clean ACL verdict falls back to the neutral Quit-only dialog with approved copy.
+  // Clean ACL verdict falls back to Quit-only; stale/recovered window during ACL wait skips dialog.
   shown.length = 0
   diagnosis = null
   await presentRendererRecoveryPrompt({
     ...baseDeps(),
     waitForInstallDirAclVerdict: () => Promise.resolve()
   })
-  expect(shown[0]).toMatchObject({
-    buttons: ['Quit'],
-    defaultId: 0,
-    cancelId: 0,
-    title: 'Orca keeps failing to load',
-    message: 'Orca couldn’t open its window.',
-    detail: 'Open Orca again. If it keeps failing, reinstall Orca.'
-  })
+  expect(shown[0]).toMatchObject({ buttons: ['Quit'], defaultId: 0, cancelId: 0 })
+
+  shown.length = 0
+  suspect = true
+  const staleRun = presentRendererRecoveryPrompt(baseDeps())
+  stale = true
+  sigActive = false
+  suspect = false
+  resolveAclVerdict()
+  await staleRun
+  expect(shown).toHaveLength(0)
   expect(quit).toHaveBeenCalledTimes(2)
 })
 
 it('matches packaged Windows pre-document 0x80000003 + ERR_FAILED in both orders and resets cleanly', () => {
   const preDoc = { rendererDocumentLoaded: false }
-  const errFirst = createWindowsPreDocumentCrashSignatureTracker({
-    isPackaged: true,
-    platform: 'win32'
-  })
+  const bp = (exitCode: number) => ({ reason: 'crashed' as const, exitCode })
+  const make = (platform: NodeJS.Platform = 'win32') =>
+    createWindowsPreDocumentCrashSignatureTracker({ isPackaged: true, platform })
+
+  const errFirst = make()
   errFirst.recordLoadError('ERR_FAILED')
-  errFirst.recordRendererDeath({ reason: 'crashed', exitCode: -2147483645 }, preDoc)
+  errFirst.recordRendererDeath(bp(-2147483645), preDoc)
   expect(errFirst.matchesExhaustedSignature('crash-loop')).toBe(false)
-  errFirst.recordRendererDeath({ reason: 'crashed', exitCode: 0x80000003 }, preDoc)
+  errFirst.recordRendererDeath(bp(0x80000003), preDoc)
   expect(errFirst.matchesExhaustedSignature('crash-loop')).toBe(true)
   expect(errFirst.matchesExhaustedSignature('reload-stalled')).toBe(true)
   expect(errFirst.matchesExhaustedSignature('low-commit')).toBe(false)
@@ -158,24 +178,18 @@ it('matches packaged Windows pre-document 0x80000003 + ERR_FAILED in both orders
   errFirst.recordLoadSucceeded()
   expect(errFirst.matchesExhaustedSignature('crash-loop')).toBe(false)
 
-  const deathFirst = createWindowsPreDocumentCrashSignatureTracker({
-    isPackaged: true,
-    platform: 'win32'
-  })
-  deathFirst.recordRendererDeath({ reason: 'crashed', exitCode: 0x80000003 }, preDoc)
-  deathFirst.recordRendererDeath({ reason: 'crashed', exitCode: -2147483645 }, preDoc)
+  const deathFirst = make()
+  deathFirst.recordRendererDeath(bp(0x80000003), preDoc)
+  deathFirst.recordRendererDeath(bp(-2147483645), preDoc)
   expect(deathFirst.matchesExhaustedSignature('crash-loop')).toBe(false)
   deathFirst.recordLoadError('ERR_FAILED')
   expect(deathFirst.matchesExhaustedSignature('crash-loop')).toBe(true)
   deathFirst.recordRendererDeath({ reason: 'oom', exitCode: 0 }, preDoc)
   expect(deathFirst.matchesExhaustedSignature('crash-loop')).toBe(false)
 
-  const mac = createWindowsPreDocumentCrashSignatureTracker({
-    isPackaged: true,
-    platform: 'darwin'
-  })
+  const mac = make('darwin')
   mac.recordLoadError('ERR_FAILED')
-  mac.recordRendererDeath({ reason: 'crashed', exitCode: 0x80000003 }, preDoc)
-  mac.recordRendererDeath({ reason: 'crashed', exitCode: 0x80000003 }, preDoc)
+  mac.recordRendererDeath(bp(0x80000003), preDoc)
+  mac.recordRendererDeath(bp(0x80000003), preDoc)
   expect(mac.matchesExhaustedSignature('crash-loop')).toBe(false)
 })

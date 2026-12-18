@@ -17,8 +17,10 @@ export type InstalledBundleRestartGateDeps = {
 }
 
 export type InstalledBundleRestartGate = {
-  onRendererFailure: () => Promise<boolean>
-  canRecoverRenderer: () => Promise<boolean>
+  onRendererFailure: (isStillValid?: () => boolean) => Promise<boolean>
+  canRecoverRenderer: (isStillValid?: () => boolean) => Promise<boolean>
+  /** Invalidates pending failure verdicts after a successful load, window close, or window replacement. */
+  invalidatePendingChecks: () => void
   requestRestart: () => Promise<void>
   /** Releases replaced-bundle reload hold; keeps terminalHold latched. */
   onQuitAborted: () => void
@@ -36,6 +38,7 @@ export function createInstalledBundleRestartGate(
   deps: InstalledBundleRestartGateDeps
 ): InstalledBundleRestartGate {
   let inFlightCheck: Promise<boolean> | null = null
+  let checkGeneration = 0
   let relaunchRegistered = false
   let quitting = false
   // Only a confirmed replacement or terminal bundle fault holds back reloads.
@@ -62,13 +65,13 @@ export function createInstalledBundleRestartGate(
     void deps.showTerminalPrompt(kind).catch((error: unknown) => {
       terminalPromptShown = false
       console.warn(
-        '[app] Failed to show installed bundle recovery prompt:',
+        '[app] Bundle prompt failed:',
         error instanceof Error ? error.name : typeof error
       )
     })
   }
 
-  const latchTerminalHold = (kind: InstalledBundleTerminalKind): void => {
+  const latchTerminal = (kind: InstalledBundleTerminalKind): void => {
     terminalHold = kind
     reloadSuppressed = true
     deps.recordRendererExitBreadcrumb(kind)
@@ -79,12 +82,11 @@ export function createInstalledBundleRestartGate(
     new Promise((resolve) => {
       let settled = false
       const finish = (verdict: InstalledBundleRecoveryVerdict): void => {
-        if (settled) {
-          return
+        if (!settled) {
+          settled = true
+          clearTimeout(timer)
+          resolve(verdict)
         }
-        settled = true
-        clearTimeout(timer)
-        resolve(verdict)
       }
       const timer = setTimeout(
         () => finish({ status: 'ok' }),
@@ -94,52 +96,50 @@ export function createInstalledBundleRestartGate(
       void deps.inspectInstalledBundle().then(finish, () => finish({ status: 'ok' }))
     })
 
+  const onAutoRestartFailed = (error: unknown): void => {
+    quitting = false
+    releaseReloadHold()
+    console.warn(
+      '[app] Replaced-bundle restart failed:',
+      error instanceof Error ? error.name : typeof error
+    )
+  }
+
   const applyVerdict = (verdict: InstalledBundleRecoveryVerdict): boolean => {
     if (verdict.status === 'ok') {
       return true
     }
-    if (terminalHold) {
-      triggerTerminalPrompt(terminalHold)
-      return false
-    }
-    if (quitting || deps.isQuitting()) {
+    if (terminalHold || quitting || deps.isQuitting()) {
+      if (terminalHold) {
+        triggerTerminalPrompt(terminalHold)
+      }
       return false
     }
     if (verdict.status === 'incomplete' || verdict.status === 'stale') {
-      latchTerminalHold(verdict.status)
+      latchTerminal(verdict.status)
       return false
     }
     if (relaunchRegistered) {
       return true
     }
-    reloadSuppressed = true
+    reloadSuppressed = quitting = true
     deps.recordRendererExitBreadcrumb('replaced')
-    quitting = true
     try {
       deps.registerRelaunch()
       relaunchRegistered = true
     } catch (error) {
-      quitting = false
-      releaseReloadHold()
-      console.warn(
-        '[app] Failed to restart for replaced bundle after renderer exit:',
-        error instanceof Error ? error.name : typeof error
-      )
+      onAutoRestartFailed(error)
       return true
     }
     // Resolve from disk verdict without awaiting cleanup so a quit veto is never dropped.
-    void deps.quitForRelaunch().catch((error: unknown) => {
-      quitting = false
-      releaseReloadHold()
-      console.warn(
-        '[app] Failed to restart for replaced bundle after renderer exit:',
-        error instanceof Error ? error.name : typeof error
-      )
-    })
+    void deps.quitForRelaunch().catch(onAutoRestartFailed)
     return false
   }
 
-  const runFailureCheck = (): Promise<boolean> => {
+  const runFailureCheck = (isStillValid?: () => boolean): Promise<boolean> => {
+    if (isStillValid?.() === false) {
+      return Promise.resolve(true)
+    }
     if (terminalHold) {
       triggerTerminalPrompt(terminalHold)
       return Promise.resolve(false)
@@ -150,11 +150,15 @@ export function createInstalledBundleRestartGate(
     if (inFlightCheck) {
       return inFlightCheck
     }
+    const generation = checkGeneration
     const checkPromise = inspectBounded().then((verdict) => {
       if (inFlightCheck === checkPromise) {
         inFlightCheck = null
       }
-      return applyVerdict(verdict)
+      // Drop verdicts whose recovery generation was superseded by load success, close, or a new window.
+      return generation !== checkGeneration || isStillValid?.() === false
+        ? true
+        : applyVerdict(verdict)
     })
     inFlightCheck = checkPromise
     return checkPromise
@@ -171,25 +175,21 @@ export function createInstalledBundleRestartGate(
     // Latch before async revalidation so concurrent clicks or deaths cannot race.
     quitting = true
     const verdict = await inspectBounded()
-    if (verdict.status === 'incomplete') {
+    // Require positive replaced revalidation; never relaunch on timeout, ok, stale, or incomplete.
+    if (verdict.status !== 'replaced') {
       quitting = false
-      latchTerminalHold('incomplete')
+      latchTerminal('incomplete')
       return
     }
     if (deps.isQuitting()) {
       quitting = false
       return
     }
-    if (!relaunchRegistered) {
-      try {
-        deps.registerRelaunch()
-      } catch (error) {
-        quitting = false
-        throw error
-      }
-      relaunchRegistered = true
-    }
     try {
+      if (!relaunchRegistered) {
+        deps.registerRelaunch()
+        relaunchRegistered = true
+      }
       await deps.quitForRelaunch()
     } catch (error) {
       quitting = false
@@ -200,6 +200,13 @@ export function createInstalledBundleRestartGate(
   return {
     onRendererFailure: runFailureCheck,
     canRecoverRenderer: runFailureCheck,
+    invalidatePendingChecks: () => {
+      checkGeneration += 1
+      inFlightCheck = null
+      if (terminalHold && !quitting) {
+        terminalPromptShown = false
+      }
+    },
     requestRestart,
     onQuitAborted: () => {
       quitting = false

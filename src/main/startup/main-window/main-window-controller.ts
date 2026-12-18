@@ -153,7 +153,7 @@ export async function openMainWindow(options: MainWindowOpenOptions = {}): Promi
         reason: details.reason,
         expectedTeardown: getExpectedTeardownScope(webContentsId, false)
       }),
-    ...(app.isPackaged ? { canRecoverRenderer: installedBundleRestart.canRecoverRenderer } : {}),
+    ...(app.isPackaged ? { canRecoverRenderer: bundleRecovery.canRecoverRenderer } : {}),
     subscribeRendererRecoveryResume: installedBundleRestart.onReloadHoldReleased,
     onRendererRecoveryExhausted: ({ details, recentRecoveryCount, cause, lowCommit, retry }) => {
       // Name non-breaker failures separately so diagnostics do not misreport an opened breaker.
@@ -177,7 +177,8 @@ export async function openMainWindow(options: MainWindowOpenOptions = {}): Promi
         cause,
         retry,
         lowCommit?.availableCommitMB,
-        bundleRecovery.matchesExhaustedSignature(cause)
+        () => bundleRecovery.matchesExhaustedSignature(cause),
+        rendererWebContentsId
       )
     },
     deferLoad: true,
@@ -224,6 +225,7 @@ export async function openMainWindow(options: MainWindowOpenOptions = {}): Promi
   const trayCreateFallback = setTimeout(createTray, TRAY_CREATE_FALLBACK_MS)
   trayCreateFallback.unref?.()
   const rendererWebContentsId = window.webContents.id
+  bundleRecovery.bindWindow(rendererWebContentsId)
   const onFirstWindowLoad = (): void => {
     clearExpectedRendererReload(rendererWebContentsId)
     recordCrashBreadcrumb('main_window_loaded')
@@ -244,6 +246,7 @@ export async function openMainWindow(options: MainWindowOpenOptions = {}): Promi
         applyBackgroundActivationPolicy({ serveWithoutDesktopWindow: true, warn: console.warn })
       }
     }
+    bundleRecovery.dispose(rendererWebContentsId)
     clearExpectedRendererReload(rendererWebContentsId)
     if (!hasFullTrustWindow()) {
       stopSyntheticTitleSpinnerTimer()

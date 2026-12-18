@@ -23,17 +23,17 @@ type IdentitySample = { status: 'present'; identity: string } | { status: 'missi
 // lives in app.asar.unpacked, but those installers replace app.asar with it, so app.asar stands in.
 let launchIdentity: Promise<IdentitySample> | undefined
 
-async function readPathIdentity(filePath: string): Promise<IdentitySample> {
+async function readPathIdentity(
+  filePath: string,
+  stat: typeof lstatBigInt = lstatBigInt
+): Promise<IdentitySample> {
   if (!filePath) {
     return { status: 'unknown' }
   }
   try {
     // Why original-fs: patched fs reports app.asar as a directory with a fixed inode.
-    const stats = await lstatBigInt(filePath)
-    return {
-      status: 'present',
-      identity: `${stats.dev}:${stats.ino}:${stats.size}:${stats.mtimeNs}`
-    }
+    const s = await stat(filePath)
+    return { status: 'present', identity: `${s.dev}:${s.ino}:${s.size}:${s.mtimeNs}` }
   } catch (error) {
     const code = typeof error === 'object' && error !== null && 'code' in error ? error.code : null
     return { status: code === 'ENOENT' || code === 'ENOTDIR' ? 'missing' : 'unknown' }
@@ -43,16 +43,43 @@ async function readPathIdentity(filePath: string): Promise<IdentitySample> {
 async function readUnpackedPackageVersion(manifestPath: string): Promise<string | null> {
   try {
     const manifest: unknown = JSON.parse(await readUtf8File(manifestPath))
-    return typeof manifest === 'object' &&
-      manifest !== null &&
-      'version' in manifest &&
-      typeof manifest.version === 'string' &&
-      manifest.version.length > 0
-      ? manifest.version
-      : null
+    const version =
+      typeof manifest === 'object' && manifest !== null && 'version' in manifest
+        ? manifest.version
+        : null
+    return typeof version === 'string' && version.length > 0 ? version : null
   } catch {
     return null
   }
+}
+
+// Short-circuit immediately on any required ENOENT so a hung sibling stat cannot mask missing files.
+function statRequiredPaths(
+  paths: readonly [string, string, string],
+  stat: typeof lstatBigInt
+): Promise<IdentitySample | 'missing'> {
+  return new Promise((resolve) => {
+    let left: number = paths.length
+    let asar: IdentitySample = { status: 'unknown' }
+    paths.forEach((filePath, i) => {
+      void readPathIdentity(filePath, stat).then((sample) => {
+        if (left === 0) {
+          return
+        }
+        if (sample.status === 'missing') {
+          left = 0
+          resolve('missing')
+        } else {
+          if (i === 0) {
+            asar = sample
+          }
+          if (--left === 0) {
+            resolve(asar)
+          }
+        }
+      })
+    })
+  })
 }
 
 /** Call once at startup, before any renderer can ask; later calls keep the first identity. */
@@ -92,22 +119,22 @@ export async function readInstalledBundleChange(): Promise<InstalledBundleChange
 /** Recovery-only disk check for packaged app.asar; zero extra I/O on healthy launches. */
 export async function inspectInstalledBundleForRecovery(options?: {
   execPath?: string
+  lstat?: typeof lstatBigInt
 }): Promise<InstalledBundleRecoveryVerdict> {
   const appPath = app.getAppPath()
   if (!app.isPackaged || !appPath.endsWith('.asar')) {
     return { status: 'ok' }
   }
   const unpackedDir = `${appPath}.unpacked`
-  const [currentAsar, rendererHtml, executable] = await Promise.all([
-    readPathIdentity(appPath),
-    readPathIdentity(path.join(unpackedDir, 'out', 'renderer', 'index.html')),
-    readPathIdentity(options?.execPath ?? process.execPath)
-  ])
-  if (
-    currentAsar.status === 'missing' ||
-    rendererHtml.status === 'missing' ||
-    executable.status === 'missing'
-  ) {
+  const currentAsar = await statRequiredPaths(
+    [
+      appPath,
+      path.join(unpackedDir, 'out', 'renderer', 'index.html'),
+      options?.execPath ?? process.execPath
+    ],
+    options?.lstat ?? lstatBigInt
+  )
+  if (currentAsar === 'missing') {
     return { status: 'incomplete', reason: 'missing-files' }
   }
   const [atLaunch, asarVersion, unpackedVersion] = await Promise.all([
@@ -125,13 +152,7 @@ export async function inspectInstalledBundleForRecovery(options?: {
   ) {
     return { status: 'replaced' }
   }
-  if (
-    asarVersion !== null &&
-    unpackedVersion !== null &&
-    asarVersion === unpackedVersion &&
-    asarVersion !== app.getVersion()
-  ) {
-    return { status: 'stale' }
-  }
-  return { status: 'ok' }
+  return asarVersion !== null && asarVersion === unpackedVersion && asarVersion !== app.getVersion()
+    ? { status: 'stale' }
+    : { status: 'ok' }
 }
