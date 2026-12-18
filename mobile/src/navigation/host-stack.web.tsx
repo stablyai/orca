@@ -76,8 +76,10 @@ function transitionBetween(previous: Shown, next: Routes): Transition | null {
 
 // A page opened only for its item replaces its bot's loading screen in place rather than sliding over it.
 function showsAtOnce(top: Routes[number] | undefined, previous: Routes): boolean {
-  const params = top?.params as Record<string, unknown> | undefined
-  return params?.[ITEM_ONLY_PARAM] === '1' && !previous.some((route) => route.key === top?.key)
+  if (!top?.params || !(ITEM_ONLY_PARAM in top.params)) {
+    return false
+  }
+  return top.params[ITEM_ONLY_PARAM] === '1' && !previous.some((route) => route.key === top.key)
 }
 
 function HostStackView({ animation }: { animation: HostStackAnimation }) {
