@@ -1,5 +1,6 @@
 import { useAppStore } from '@/store/index'
 import { dispatchDictationControl } from '../../dictation/dictation-control-events'
+import { isDictationUnderway } from '../../dictation/dictation-session-machine'
 import { showDictationDisabledToast } from '../../dictation/dictation-toasts'
 
 export function focusReviewNoteDraft(container: ParentNode | null): void {
@@ -21,6 +22,10 @@ export function dictateReviewNote(event: KeyboardEvent, open: () => boolean): bo
     } else {
       showDictationDisabledToast()
     }
+    return true
+  }
+  if (isDictationUnderway(dictationState)) {
+    dispatchDictationControl('stop')
     return true
   }
   if (!settings?.voice?.enabled) {

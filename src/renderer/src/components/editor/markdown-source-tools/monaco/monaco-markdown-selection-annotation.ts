@@ -14,6 +14,7 @@ export type MonacoMarkdownSelectionAnnotationTarget = {
 
 type MonacoMarkdownSelectionModel = {
   getLineCount: () => number
+  getLineContent: (lineNumber: number) => string
   getValueInRange: (range: IRange) => string
 }
 
@@ -47,14 +48,16 @@ export function getMonacoMarkdownSelectionAnnotationTarget(
   if (!model) {
     return null
   }
-  const selectedText = model.getValueInRange(selection).trim()
-  if (!selectedText && !isCaret) {
-    return null
-  }
   const textEndLine = getSelectionEndLine(selection)
   const startLine = Math.min(selection.startLineNumber, textEndLine)
   const lineNumber = Math.max(selection.startLineNumber, textEndLine)
   if (startLine < 1 || lineNumber > model.getLineCount()) {
+    return null
+  }
+  const selectedText = (
+    isCaret ? model.getLineContent(lineNumber) : model.getValueInRange(selection)
+  ).trim()
+  if (!selectedText && !isCaret) {
     return null
   }
   const top =

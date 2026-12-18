@@ -11,7 +11,7 @@ export const FILE_COMMAND_SPECS: CommandSpec[] = [
     usage: 'orca file annotations [--worktree <selector>] [--json]',
     allowedFlags: [...GLOBAL_FLAGS, 'worktree'],
     notes: [
-      'Reads saved notes without opening a file or requiring a git diff. Includes file paths, line ranges, captured text, and user comments.',
+      'Reads saved notes without opening a file or requiring a git diff. Includes paths, line ranges, user comments, and captured text when available.',
       'Works with folder workspaces and remote hosts. Remote calls require --worktree.',
       'Reading does not send, clear, or acknowledge notes. Source-file notes stay available until the reviewer clears them.'
     ],

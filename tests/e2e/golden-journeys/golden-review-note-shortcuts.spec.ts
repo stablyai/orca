@@ -11,20 +11,27 @@ test('@golden adds and dictates a Markdown review note from the keyboard', async
   await waitForSessionReady(orcaPage)
   await orcaPage.evaluate(
     async (filePath) => {
+      let recordingDraft: HTMLTextAreaElement | null = null
       document.addEventListener(
         'dictation:control',
         (event) => {
           event.stopImmediatePropagation()
-          const input = document.activeElement
-          if (!(input instanceof HTMLTextAreaElement) || !(event instanceof CustomEvent)) {
+          if (!(event instanceof CustomEvent)) {
             return
           }
           const action = event.detail
-          if (action === 'toggle' && input.dataset.voiceAction !== 'start') {
+          const input = document.activeElement
+          const state = window.__store!.getState()
+          if (action === 'toggle' && input instanceof HTMLTextAreaElement && !recordingDraft) {
+            recordingDraft = input
             input.dataset.voiceAction = 'start'
-          } else if (action === 'toggle') {
-            input.dataset.voiceAction = 'stop'
+            state.setDictationState('listening')
+          } else if (action === 'stop' && recordingDraft) {
+            recordingDraft.focus()
+            recordingDraft.dataset.voiceAction = 'stop'
             document.execCommand('insertText', false, 'Check this heading')
+            recordingDraft = null
+            state.setDictationState('idle')
           }
         },
         true
@@ -59,6 +66,7 @@ test('@golden adds and dictates a Markdown review note from the keyboard', async
   await expect(draft).toBeVisible()
   await orcaPage.keyboard.press('Shift+F2')
   await expect(draft).toHaveAttribute('data-voice-action', 'start')
+  await editor.focus()
   await orcaPage.keyboard.press('Shift+F2')
   await expect(draft).toHaveAttribute('data-voice-action', 'stop')
   await expect(draft).toHaveValue('Check this heading')

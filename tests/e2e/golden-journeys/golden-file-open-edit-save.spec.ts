@@ -40,10 +40,12 @@ test('@golden batches source-file annotations without changing tracked files', a
     await expect(orcaPage.locator('.editor-header-path').first()).toContainText(relativePath)
     await expect(orcaPage.locator('.monaco-editor').first()).toBeVisible()
   }
-  const addNote = async (body: string): Promise<void> => {
+  const addNote = async (body: string, selectText = true): Promise<void> => {
     await orcaPage.getByRole('textbox', { name: 'Editor content' }).focus()
     await orcaPage.keyboard.press('ControlOrMeta+Home')
-    await orcaPage.keyboard.press('Shift+End')
+    if (selectText) {
+      await orcaPage.keyboard.press('Shift+End')
+    }
     await orcaPage.keyboard.press('Shift+F1')
     const draft = orcaPage.getByPlaceholder('Add note for the AI', { exact: true })
     await draft.fill(body)
@@ -53,7 +55,13 @@ test('@golden batches source-file annotations without changing tracked files', a
   }
 
   await openSource('src/index.ts')
-  await addNote('Check how callers handle missing input.')
+  await addNote('Check how callers handle missing input.', false)
+  expect(
+    await orcaPage.evaluate(() => {
+      const state = window.__store!.getState()
+      return state.getDiffComments(state.activeWorktreeId)[0]?.selectedText
+    })
+  ).toBe('export const hello = "world"')
   await openSource('package.json')
   await addNote('Document the supported runtime.')
   await orcaPage.getByRole('button', { name: '2 file notes', exact: true }).press('Enter')
