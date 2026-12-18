@@ -254,6 +254,8 @@ struct ServerHubState {
     exited_unacked: HashMap<u32, ExitedUnackedEntry>,
     last_idle_since: Option<Instant>,
     shutting_down: bool,
+    /// PTYs left by a controller whose stream broke without detach or handover, keyed by when.
+    crash_orphans: HashMap<u32, Instant>,
 }
 
 pub struct OutboundHub(HubInner);
@@ -416,6 +418,7 @@ impl OutboundHub {
                 exited_unacked: HashMap::new(),
                 last_idle_since: None,
                 shutting_down: false,
+                crash_orphans: HashMap::new(),
             })),
             shutdown_flag,
             shutdown_cvar,
@@ -677,13 +680,42 @@ impl OutboundHub {
         }
     }
 
-    pub fn disconnect_epoch(&self, epoch: u64) {
+    /// A stream that ends while still active broke without detach: the daemon died. Its live PTYs
+    /// become crash orphans unless a handover window is carrying them.
+    pub fn disconnect_epoch(&self, epoch: u64, live_pty_ids: Vec<u32>) {
         if let HubInner::Server { state, .. } = &self.0 {
             let mut guard = state.lock().unwrap_or_else(|e| e.into_inner());
             if guard.active.as_ref().is_some_and(|c| c.epoch == epoch) {
                 guard.active = None;
+                if matches!(guard.handover, HandoverWindow::Closed) {
+                    let now = Instant::now();
+                    for pty_id in live_pty_ids {
+                        guard.crash_orphans.entry(pty_id).or_insert(now);
+                    }
+                }
             }
         }
+    }
+
+    /// Crash orphans unclaimed for `ttl`; none while a handover window is open.
+    pub fn take_due_crash_orphans(&self, ttl: Duration) -> Vec<u32> {
+        let HubInner::Server { state, .. } = &self.0 else {
+            return Vec::new();
+        };
+        let mut guard = state.lock().unwrap_or_else(|e| e.into_inner());
+        if !matches!(guard.handover, HandoverWindow::Closed) {
+            return Vec::new();
+        }
+        let now = Instant::now();
+        let mut due = Vec::new();
+        guard.crash_orphans.retain(|pty_id, since| {
+            let keep = now.duration_since(*since) < ttl;
+            if !keep {
+                due.push(*pty_id);
+            }
+            keep
+        });
+        due
     }
 
     pub fn get_replay_buffer(&self, target_epoch: u64, id: Option<u64>, pty_id: u32) {
@@ -696,7 +728,7 @@ impl OutboundHub {
             return;
         };
         let (snapshot, truncated, data_seq_watermark, dropped_at_snapshot) = {
-            let guard = state.lock().unwrap_or_else(|e| e.into_inner());
+            let mut guard = state.lock().unwrap_or_else(|e| e.into_inner());
             if !guard
                 .active
                 .as_ref()
@@ -704,6 +736,8 @@ impl OutboundHub {
             {
                 return;
             }
+            // Reading the replay is how a reconnecting daemon adopts a PTY (#63405).
+            guard.crash_orphans.remove(&pty_id);
             let (bytes, truncated) = match guard.replay_buffers.get(&pty_id) {
                 Some(buf) => (buf.snapshot(), buf.truncated),
                 None => (Vec::new(), false),
@@ -758,6 +792,7 @@ impl OutboundHub {
             guard.pending.remove(&pty_id);
             guard.exited_unacked.remove(&pty_id);
             guard.replay_buffers.remove(&pty_id);
+            guard.crash_orphans.remove(&pty_id);
         }
     }
 

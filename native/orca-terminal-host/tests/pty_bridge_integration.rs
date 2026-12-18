@@ -1075,3 +1075,163 @@ fn listen_preserves_meta_512k_replay_ring_and_pending_exit_across_controller_dro
     assert_eq!(shut["ok"], true);
     let _ = host.child.wait();
 }
+
+#[cfg(unix)]
+const LISTEN_TOKEN: &str = "0123456789abcdef0123456789abcdef";
+
+/// A `--listen` host whose crash orphans become due after 200 ms.
+#[cfg(unix)]
+fn start_listen_host(tag: &str) -> (ListenHostGuard, std::path::PathBuf) {
+    let tmp_dir = std::path::PathBuf::from(format!("/tmp/oh-{tag}-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&tmp_dir);
+    std::fs::create_dir_all(&tmp_dir).expect("create temp dir");
+    let socket_path = tmp_dir.join("h.sock");
+    let token_path = tmp_dir.join("h.tok");
+    std::fs::write(&token_path, format!("{LISTEN_TOKEN}\n")).expect("write token");
+    let child = Command::new(env!("CARGO_BIN_EXE_orca-terminal-host"))
+        .args([
+            "--listen",
+            socket_path.to_str().unwrap(),
+            "--token-file",
+            token_path.to_str().unwrap(),
+            "--crash-orphan-ttl-ms",
+            "200",
+        ])
+        .stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .stderr(Stdio::inherit())
+        .spawn()
+        .expect("spawn --listen host");
+    let guard = ListenHostGuard {
+        child,
+        dir: tmp_dir,
+    };
+    let deadline = Instant::now() + Duration::from_secs(5);
+    while !socket_path.exists() {
+        assert!(Instant::now() < deadline, "host socket never appeared");
+        std::thread::sleep(Duration::from_millis(20));
+    }
+    (guard, socket_path)
+}
+
+#[cfg(unix)]
+fn hello(client: &mut ListenClient, claim: bool) -> Value {
+    let reply = client.call(json!({
+        "op": "hello",
+        "token": LISTEN_TOKEN,
+        "claimController": claim,
+        "startBuffered": claim
+    }));
+    assert_eq!(reply["ok"], true, "hello failed: {reply}");
+    reply
+}
+
+#[cfg(unix)]
+fn spawn_sleeper(client: &mut ListenClient, pty_id: u32) -> i32 {
+    let reply = client.call(json!({
+        "op": "spawn",
+        "ptyId": pty_id,
+        "file": "/bin/sh",
+        "args": ["-c", "sleep 60"],
+        "cols": 80,
+        "rows": 24
+    }));
+    assert_eq!(reply["ok"], true, "spawn {pty_id} failed: {reply}");
+    reply["payload"]["pid"].as_i64().unwrap() as i32
+}
+
+#[cfg(unix)]
+fn pid_alive(pid: i32) -> bool {
+    // SAFETY: kill(pid, 0) only probes process liveness.
+    unsafe { libc::kill(pid, 0) == 0 }
+}
+
+/// A dead daemon's PTYs are unreachable until crash adoption ships; without reaping they leak.
+#[cfg(unix)]
+#[test]
+fn listen_reaps_unclaimed_ptys_of_a_crashed_controller_and_keeps_adopted_ones() {
+    let (_host, socket_path) = start_listen_host("crash");
+    let (orphan_pid, adopted_pid) = {
+        let mut crashed = ListenClient::connect(&socket_path);
+        hello(&mut crashed, false);
+        (
+            spawn_sleeper(&mut crashed, 1),
+            spawn_sleeper(&mut crashed, 2),
+        )
+        // Dropped without detach: the daemon died.
+    };
+    let mut successor = ListenClient::connect(&socket_path);
+    let deadline = Instant::now() + Duration::from_secs(5);
+    loop {
+        // The successor's hello may race the host noticing the broken stream.
+        let reply = successor.call(json!({
+            "op": "hello", "token": LISTEN_TOKEN, "claimController": false
+        }));
+        if reply["ok"] == true {
+            break;
+        }
+        assert!(
+            Instant::now() < deadline,
+            "successor hello never succeeded: {reply}"
+        );
+        std::thread::sleep(Duration::from_millis(20));
+        successor = ListenClient::connect(&socket_path);
+    }
+    let replay = successor.call(json!({ "op": "getReplayBuffer", "ptyId": 2 }));
+    assert_eq!(replay["ok"], true, "replay failed: {replay}");
+
+    let deadline = Instant::now() + Duration::from_secs(10);
+    while pid_alive(orphan_pid) {
+        assert!(
+            Instant::now() < deadline,
+            "crashed controller's pty 1 was never reaped"
+        );
+        std::thread::sleep(Duration::from_millis(50));
+    }
+    assert!(
+        pid_alive(adopted_pid),
+        "pty 2 was adopted through its replay and must survive"
+    );
+}
+
+/// Detached or handover-carried PTYs belong to a successor, so no TTL may reap them.
+#[cfg(unix)]
+#[test]
+fn listen_never_reaps_ptys_left_by_detach_or_an_open_handover() {
+    let (_host, socket_path) = start_listen_host("keep");
+    let detached_pid = {
+        let mut ctrl = ListenClient::connect(&socket_path);
+        hello(&mut ctrl, false);
+        let pid = spawn_sleeper(&mut ctrl, 1);
+        assert_eq!(ctrl.call(json!({ "op": "detach" }))["ok"], true);
+        pid
+    };
+    let handed_over_pid = {
+        let mut ctrl = ListenClient::connect(&socket_path);
+        hello(&mut ctrl, false);
+        let pid = spawn_sleeper(&mut ctrl, 2);
+        assert_eq!(ctrl.call(json!({ "op": "prepareHandover" }))["ok"], true);
+        // Dropped mid-handover without detach: the importer still owns these PTYs.
+        pid
+    };
+    // Several reaper ticks past the 200 ms TTL.
+    std::thread::sleep(Duration::from_millis(2_500));
+    assert!(pid_alive(detached_pid), "detached pty 1 must survive");
+    assert!(
+        pid_alive(handed_over_pid),
+        "handover-carried pty 2 must survive"
+    );
+
+    let mut importer = ListenClient::connect(&socket_path);
+    let reply = hello(&mut importer, true);
+    let sessions = reply["payload"]["sessions"].as_array().unwrap();
+    assert!(
+        sessions.iter().any(|s| s["ptyId"] == 1),
+        "pty 1 missing: {sessions:?}"
+    );
+    assert!(
+        sessions.iter().any(|s| s["ptyId"] == 2),
+        "pty 2 missing: {sessions:?}"
+    );
+    assert_eq!(importer.call(json!({ "op": "shutdown" }))["ok"], true);
+}
