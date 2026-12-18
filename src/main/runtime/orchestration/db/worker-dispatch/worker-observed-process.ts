@@ -9,19 +9,36 @@ const PRE_BIND_OBSERVATION_STATES: ReadonlySet<string> = new Set([
   'abandoned'
 ])
 
-/** True when another active local dispatch or remote attachment already owns this pane. */
-function hasCompetingActivePaneOwner(
+/** True when another local dispatch or remote attachment owns this pane or already bound this process incarnation. */
+function hasCompetingPaneOwner(
   db: OrchestrationDb,
   dispatchId: string,
   terminalHandle: string,
-  paneKey: string
+  paneKey: string,
+  processIncarnation: string
 ): boolean {
   const activeLocal = db.findActiveDispatchForAssignee(terminalHandle, paneKey)
   if (activeLocal && activeLocal.id !== dispatchId) {
     return true
   }
   const activeRemote = db.findActiveRemoteAttachmentForPane(paneKey)
-  return Boolean(activeRemote && activeRemote.dispatch_id !== dispatchId)
+  if (activeRemote && activeRemote.dispatch_id !== dispatchId) {
+    return true
+  }
+  const latestLocal = db.getLatestDispatchForTerminal(terminalHandle, paneKey)
+  if (
+    latestLocal &&
+    latestLocal.id !== dispatchId &&
+    latestLocal.process_incarnation === processIncarnation
+  ) {
+    return true
+  }
+  const latestRemote = db.findLatestRemoteAttachmentForPane(paneKey)
+  return Boolean(
+    latestRemote &&
+    latestRemote.dispatch_id !== dispatchId &&
+    latestRemote.process_incarnation === processIncarnation
+  )
 }
 
 /** Match owned created-terminal custody for an unbound pre-handover worker without granting bound reporting authority. */
@@ -44,11 +61,12 @@ export function matchesPreBindWorkerCustody(
     return false
   }
   if (
-    hasCompetingActivePaneOwner(
+    hasCompetingPaneOwner(
       db,
       params.dispatchId,
       params.recordedTerminalHandle,
-      params.paneKey
+      params.paneKey,
+      params.processIncarnation
     )
   ) {
     return false
