@@ -7,7 +7,8 @@ export const RESERVED_PLUGIN_PUBLISHERS: readonly string[] = [
   'official',
   'anthropic',
   'openai',
-  'github'
+  'github',
+  'quibo'
 ]
 export const RESERVED_PLUGIN_PUBLISHER_PREFIX = 'orca'
 
