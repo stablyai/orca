@@ -26,6 +26,7 @@ export async function forwardConversationReference(
     )
   }
   const userDataPath = getAppEnvironment().getPath('userData')
+  let expectedPairingRevision: number | undefined
   if (options?.ownWslHostsOnly) {
     const { findRelayableEnvironment } =
       await import('../ipc/runtime-environments/mobile-relay/relayable-runtime-environments')
@@ -35,6 +36,7 @@ export async function forwardConversationReference(
     if (relayable?.reach == null) {
       throw new Error('The referenced conversation is not available on this host.')
     }
+    expectedPairingRevision = relayable.environment.pairingRevision
   }
   const { callRuntimeEnvironment } =
     await import('../ipc/runtime-environments/requests/runtime-environment-transport-routing')
@@ -42,27 +44,33 @@ export async function forwardConversationReference(
     options?.ownWslHostsOnly || options?.signal
       ? {
           ...(options.signal ? { signal: options.signal } : {}),
-          ...(options.ownWslHostsOnly ? { preparation: { wslStart: 'never' as const } } : {})
+          ...(options.ownWslHostsOnly
+            ? {
+                background: true,
+                preparation: { wslStart: 'never' as const, background: true }
+              }
+            : {})
         }
       : undefined
-  const response = callOptions
-    ? await callRuntimeEnvironment(
-        userDataPath,
-        host.environmentId,
-        method,
-        method === 'conversation.read' ? { ...request, localOnly: true } : request,
-        60_000,
-        undefined,
-        undefined,
-        callOptions
-      )
-    : await callRuntimeEnvironment(
-        userDataPath,
-        host.environmentId,
-        method,
-        method === 'conversation.read' ? { ...request, localOnly: true } : request,
-        60_000
-      )
+  const response =
+    callOptions || expectedPairingRevision !== undefined
+      ? await callRuntimeEnvironment(
+          userDataPath,
+          host.environmentId,
+          method,
+          method === 'conversation.read' ? { ...request, localOnly: true } : request,
+          60_000,
+          expectedPairingRevision,
+          undefined,
+          callOptions
+        )
+      : await callRuntimeEnvironment(
+          userDataPath,
+          host.environmentId,
+          method,
+          method === 'conversation.read' ? { ...request, localOnly: true } : request,
+          60_000
+        )
   if (!response.ok) {
     throw new Error(
       response.error.code === 'method_not_found'

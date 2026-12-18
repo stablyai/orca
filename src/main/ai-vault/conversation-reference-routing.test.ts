@@ -64,7 +64,10 @@ describe('remote conversation references', () => {
     ).rejects.toThrow('not available on this host')
     expect(remote.call).not.toHaveBeenCalled()
 
-    remote.findRelayable.mockResolvedValue({ environment: { id: 'source-host' }, reach: 'ready' })
+    remote.findRelayable.mockResolvedValue({
+      environment: { id: 'source-host', pairingRevision: 42 },
+      reach: 'ready'
+    })
     remote.call.mockResolvedValue({
       ok: true,
       result: {
@@ -83,9 +86,9 @@ describe('remote conversation references', () => {
       'conversation.read',
       { reference, localOnly: true },
       60_000,
+      42,
       undefined,
-      undefined,
-      { preparation: { wslStart: 'never' } }
+      { background: true, preparation: { wslStart: 'never', background: true } }
     )
   })
 })

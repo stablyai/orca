@@ -29,8 +29,7 @@ import {
   type AiVaultFirstUserPromptArgs,
   type AiVaultListArgs,
   type AiVaultListResult,
-  type AiVaultSubagentListArgs,
-  type AiVaultSubagentListResult
+  type AiVaultSubagentListArgs
 } from '../../../shared/ai-vault/contracts/ai-vault-types'
 import { handleAiVaultGetFirstUserPrompt } from '../../ai-vault/prompts/session-first-user-prompt-handler'
 import { registerAiVaultResumeHandler, type AiVaultResumeHandlerOptions } from './ai-vault-resume'
@@ -83,6 +82,7 @@ type AiVaultHandlerOptions = AiVaultSessionSources &
       | Promise<readonly RuntimeAiVaultHostInfo[]>
     scanRuntimeAiVaultSessions?: RuntimeAiVaultScanner
     resolveRuntimeAiVaultSessionTitles?: RuntimeAiVaultSessionTitleResolver
+    assertStructuredSessionAccess?: (sessionId: string) => void | Promise<void>
   }
 
 type AiVaultScanHostScope =
@@ -251,7 +251,7 @@ export function registerAiVaultHandlers(
   options: AiVaultHandlerOptions,
   ipc: IpcHandleRegistrar
 ): void {
-  registerConversationReferenceHandlers(ipc, options.ensureStructuredSessionOwnership)
+  registerConversationReferenceHandlers(ipc, options)
   handlerOptions = options
   // Configure the same source/cache instance used by runtime RPC and headless serve.
   configureAiVaultSessionSources(options)
@@ -275,10 +275,8 @@ export function registerAiVaultHandlers(
       listCancellations.finish(event, requestToken, controller)
     }
   })
-  ipc.handle(
-    'aiVault:resolveSessionTitles',
-    (_event, args: AiVaultSessionTitlesArgs): Promise<AiVaultSessionTitlesResult> =>
-      resolveAiVaultSessionTitles(args)
+  ipc.handle('aiVault:resolveSessionTitles', (_event, args: AiVaultSessionTitlesArgs) =>
+    resolveAiVaultSessionTitles(args)
   )
   ipc.handle(
     'aiVault:cancelListSessions',
@@ -289,10 +287,8 @@ export function registerAiVaultHandlers(
     }
   )
   registerAiVaultResumeHandler(options, ipc, invalidateAiVaultHostLegCache)
-  ipc.handle(
-    'aiVault:listSubagentSessions',
-    (_event, args?: AiVaultSubagentListArgs): Promise<AiVaultSubagentListResult> =>
-      listAiVaultSubagentSessions(args)
+  ipc.handle('aiVault:listSubagentSessions', (_event, args?: AiVaultSubagentListArgs) =>
+    listAiVaultSubagentSessions(args)
   )
   ipc.handle('aiVault:getFirstUserPrompt', (_event, args?: AiVaultFirstUserPromptArgs) =>
     handleAiVaultGetFirstUserPrompt(args)

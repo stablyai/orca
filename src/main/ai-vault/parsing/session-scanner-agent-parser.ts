@@ -43,7 +43,6 @@ import { parseOpenCodeSessionFile } from '../scanners/opencode/session-scanner-o
 import type { SqliteReaderAgent } from '../scanners/opencode/reader-transport/session-scanner-opencode-sqlite-worker-protocol'
 import type { SessionFileCandidate } from '../session-scanner-types'
 import type { TranscriptMessageSink } from '../transcripts/session-transcript-consumers'
-import { isFullTranscriptTextEnabled } from '../transcripts/session-transcript-message-content'
 import type { SkippedTranscriptRecord } from '../transcripts/session-transcript-record-budget'
 
 /** Listing needs only a preview; active message sinks require the full transcript. */
@@ -61,13 +60,7 @@ async function readOpenCodeSqliteCandidate(
     throwIfAiVaultScanCancelled(signal)
     return session
   }
-  const result = await waitForAiVaultScan(
-    captureForHost({
-      ...request,
-      ...(isFullTranscriptTextEnabled() ? { fullTranscriptText: true } : {})
-    }),
-    signal
-  )
+  const result = await waitForAiVaultScan(captureForHost(request), signal)
   if (result.incomplete) {
     messages.markIncomplete?.()
     return result.session
@@ -103,14 +96,15 @@ export async function parseAgentSessionFile(
     case 'codebuddy':
       return parseCodebuddySessionFile(candidate.file, platform, messages)
     case 'claude':
-      return parseClaudeSessionFile(candidate.file, platform, messages)
+      return parseClaudeSessionFile(candidate.file, platform, messages, signal)
     case 'codex':
       return parseCodexSessionFile(
         candidate.file,
         platform,
         candidate.codexHome,
         undefined,
-        messages
+        messages,
+        signal
       )
     case 'gemini':
       return parseGeminiSessionFile(candidate.file, platform, messages, signal)
@@ -123,11 +117,11 @@ export async function parseAgentSessionFile(
         onSkippedRecords
       )
     case 'copilot':
-      return parseCopilotSessionFile(candidate.file, platform, messages)
+      return parseCopilotSessionFile(candidate.file, platform, messages, signal)
     case 'cursor':
       return isCursorAcpSessionStorePath(candidate.file.path)
         ? parseCursorAcpSessionFile(candidate.file, platform, signal)
-        : parseCursorSessionFile(candidate.file, platform, messages)
+        : parseCursorSessionFile(candidate.file, platform, messages, signal)
     case 'opencode': {
       // Synthetic db#id paths identify SQLite sessions; real paths retain the legacy JSON parser.
       const sqliteCandidate = splitOpenCodeSqliteCandidate(candidate.file.path)

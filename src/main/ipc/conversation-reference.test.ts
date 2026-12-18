@@ -3,7 +3,8 @@ import { registerConversationReferenceHandlers } from './conversation-reference'
 
 const mocks = vi.hoisted(() => ({
   listAiVaultSessions: vi.fn(),
-  createLocalConversationReference: vi.fn()
+  createLocalConversationReference: vi.fn(),
+  readLocalConversationReference: vi.fn()
 }))
 
 vi.mock('../ai-vault/listing/cached-session-list', () => ({
@@ -12,7 +13,7 @@ vi.mock('../ai-vault/listing/cached-session-list', () => ({
 
 vi.mock('../ai-vault/conversation-reference-reader', () => ({
   createLocalConversationReference: mocks.createLocalConversationReference,
-  readLocalConversationReference: vi.fn()
+  readLocalConversationReference: mocks.readLocalConversationReference
 }))
 
 describe('conversation reference IPC handlers', () => {
@@ -51,5 +52,63 @@ describe('conversation reference IPC handlers', () => {
       unlimited: true,
       includeAntigravityIdeSessions: true
     })
+  })
+
+  it('enforces structured session access checks on IPC create and forwards them on IPC read', async () => {
+    const handlers = new Map<string, (event: unknown, input: unknown) => Promise<unknown>>()
+    const ensureHost = vi.fn(async () => {})
+    const assertAccess = vi.fn((sessionId: string) => {
+      if (sessionId === 'bot-group-member-removed') {
+        throw new Error('This bot is no longer a member of the group.')
+      }
+    })
+    registerConversationReferenceHandlers(
+      {
+        handle: (channel, handler) => {
+          handlers.set(channel, handler as (event: unknown, input: unknown) => Promise<unknown>)
+        }
+      },
+      { ensureStructuredSessionOwnership: ensureHost, assertStructuredSessionAccess: assertAccess }
+    )
+
+    const create = handlers.get('conversation:createReference')!
+    await expect(
+      create(null, {
+        source: {
+          kind: 'structured',
+          sessionId: 'bot-group-member-removed',
+          workspaceId: 'ws-1'
+        },
+        title: 'Removed group member',
+        executionHostId: 'local'
+      })
+    ).rejects.toThrow('This bot is no longer a member of the group.')
+    expect(ensureHost).not.toHaveBeenCalled()
+
+    const page = {
+      reference: {
+        uri: 'orca-conversation://reference/12345678-1234-4234-8234-123456789abc?host=local',
+        title: 'Group chat',
+        agent: 'claude'
+      },
+      messages: [],
+      nextCursor: null,
+      warnings: []
+    }
+    mocks.readLocalConversationReference.mockResolvedValueOnce(page)
+    const read = handlers.get('conversation:read')!
+    await expect(
+      read(null, {
+        reference: 'orca-conversation://reference/12345678-1234-4234-8234-123456789abc?host=local'
+      })
+    ).resolves.toEqual(page)
+    expect(mocks.readLocalConversationReference).toHaveBeenCalledWith(
+      {
+        reference: 'orca-conversation://reference/12345678-1234-4234-8234-123456789abc?host=local'
+      },
+      undefined,
+      ensureHost,
+      assertAccess
+    )
   })
 })

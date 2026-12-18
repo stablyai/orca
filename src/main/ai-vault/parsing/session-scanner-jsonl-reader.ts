@@ -1,3 +1,5 @@
+import { createInterface } from 'node:readline'
+import { setImmediate as yieldToEventLoop } from 'node:timers/promises'
 import {
   throwIfAiVaultScanCancelled,
   waitForAiVaultScan
@@ -211,5 +213,82 @@ export async function consumeCompleteJsonlLines(args: {
     bytesRead,
     skippedRecords,
     ...(hash ? { prefixHash: committedHash ?? hash } : {})
+  }
+}
+
+const STREAMING_LINE_YIELD_COUNT = 200
+const STREAMING_LINE_YIELD_CHARS = 256 * 1024
+
+export async function consumeStreamingSessionLines(args: {
+  lines: AsyncIterable<string> | Iterable<string>
+  onLine: (line: string) => void
+  shouldStop?: () => boolean
+  signal?: AbortSignal
+}): Promise<void> {
+  throwIfAiVaultScanCancelled(args.signal)
+  if (args.shouldStop?.()) {
+    return
+  }
+  let linesSinceYield = 0
+  let charsSinceYield = 0
+  for await (const line of args.lines) {
+    throwIfAiVaultScanCancelled(args.signal)
+    args.onLine(line)
+    if (args.shouldStop?.()) {
+      return
+    }
+    if (args.signal) {
+      linesSinceYield++
+      charsSinceYield += line.length
+      if (
+        linesSinceYield >= STREAMING_LINE_YIELD_COUNT ||
+        charsSinceYield >= STREAMING_LINE_YIELD_CHARS
+      ) {
+        await yieldToEventLoop()
+        throwIfAiVaultScanCancelled(args.signal)
+        linesSinceYield = 0
+        charsSinceYield = 0
+      }
+    }
+  }
+  throwIfAiVaultScanCancelled(args.signal)
+}
+
+type DestroyableStream = {
+  destroy: () => void
+  on: (event: string, listener: () => void) => unknown
+}
+
+export async function readStreamingSessionFile<T>(args: {
+  stream: NodeJS.ReadableStream & DestroyableStream
+  extraStream?: DestroyableStream
+  signal?: AbortSignal
+  read: (lines: AsyncIterable<string>) => Promise<T>
+}): Promise<T> {
+  throwIfAiVaultScanCancelled(args.signal)
+  const lines = createInterface({ input: args.stream, crlfDelay: Infinity })
+  let closed = false
+  const close = (): void => {
+    if (closed) {
+      return
+    }
+    closed = true
+    args.stream.on('error', () => {})
+    lines.close()
+    args.stream.destroy()
+    if (args.extraStream && args.extraStream !== args.stream) {
+      args.extraStream.on('error', () => {})
+      args.extraStream.destroy()
+    }
+  }
+  args.signal?.addEventListener('abort', close, { once: true })
+  try {
+    return await args.read(lines)
+  } catch (error) {
+    throwIfAiVaultScanCancelled(args.signal)
+    throw error
+  } finally {
+    args.signal?.removeEventListener('abort', close)
+    close()
   }
 }

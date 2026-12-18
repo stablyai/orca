@@ -338,11 +338,9 @@ export default function AiVaultSessionDropLayer({
         x: event.clientX,
         y: event.clientY
       })
-      // Why: the layer stands over a composer until it re-renders; a drop there is forwarded to it.
+      // Why: the layer stands over a composer until it re-renders; a drop there is forwarded or explained.
       event.dataTransfer.dropEffect =
-        nextTarget ||
-        (hasConversationReferenceDragData(event.dataTransfer) &&
-          conversationReferenceDropTarget({ x: event.clientX, y: event.clientY }))
+        nextTarget || conversationReferenceDropTarget({ x: event.clientX, y: event.clientY })
           ? 'copy'
           : 'none'
     },

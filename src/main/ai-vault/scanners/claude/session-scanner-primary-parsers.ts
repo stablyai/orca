@@ -3,7 +3,10 @@ import {
   type RemoteSessionContent
 } from '../../transcripts/remote-session-content-lines'
 import { openTranscriptReadStream } from '../../../native-chat/transcript-filesystem/wsl-transcript-fs-access'
-import { createInterface } from 'node:readline'
+import {
+  consumeStreamingSessionLines,
+  readStreamingSessionFile
+} from '../../parsing/session-scanner-jsonl-reader'
 import type { AiVaultSession } from '../../../../shared/ai-vault/contracts/ai-vault-types'
 import {
   LOCAL_EXECUTION_HOST_ID,
@@ -96,20 +99,9 @@ export function cloneClaudeSessionParseState(
 
 // Every top-level field consumeClaudeSessionRecord reads; keep in sync when it reads another.
 const CLAUDE_RECORD_FIELDS: ReadonlySet<string> = new Set([
-  'type',
-  'sessionId',
-  'timestamp',
-  'cwd',
-  'gitBranch',
-  'customTitle',
-  'aiTitle',
-  'agentName',
-  'operation',
-  'content',
-  'lastPrompt',
-  'isMeta',
-  'requestId',
-  'message',
+  ...'type sessionId timestamp cwd gitBranch customTitle aiTitle agentName operation content lastPrompt isMeta requestId message'.split(
+    ' '
+  ),
   ...CLAUDE_SYNTHETIC_METADATA_FIELDS
 ])
 
@@ -291,13 +283,15 @@ function claudeResumeStateFromParseState(
 export async function parseClaudeSessionFile(
   file: FileWithMtime,
   platform: NodeJS.Platform = process.platform,
-  messages?: TranscriptMessageSink
+  messages?: TranscriptMessageSink,
+  signal?: AbortSignal
 ): Promise<AiVaultSession | null> {
-  const lines = createInterface({
-    input: openTranscriptReadStream(file.path, { encoding: 'utf-8' }, 'scan'),
-    crlfDelay: Infinity
+  return readStreamingSessionFile({
+    stream: openTranscriptReadStream(file.path, { encoding: 'utf-8' }, 'scan', signal),
+    signal,
+    read: (lines) =>
+      parseClaudeSessionLines(file, lines, platform, signal ? { signal } : undefined, messages)
   })
-  return parseClaudeSessionLines({ file, lines, platform, messages })
 }
 
 export async function parseClaudeSessionContent(
@@ -307,24 +301,28 @@ export async function parseClaudeSessionContent(
   options: ParserSessionOptions = {},
   signal?: AbortSignal
 ): Promise<AiVaultSession | null> {
-  return parseClaudeSessionLines({
+  const effectiveSignal = signal ?? options.signal
+  return parseClaudeSessionLines(
     file,
-    lines: remoteSessionContentLines(content, signal),
+    remoteSessionContentLines(content, effectiveSignal),
     platform,
-    options
-  })
+    effectiveSignal ? { ...options, signal: effectiveSignal } : options
+  )
 }
 
-async function parseClaudeSessionLines(args: {
-  file: FileWithMtime
-  lines: AsyncIterable<string> | Iterable<string>
-  platform: NodeJS.Platform
-  options?: ParserSessionOptions
+async function parseClaudeSessionLines(
+  file: FileWithMtime,
+  lines: AsyncIterable<string> | Iterable<string>,
+  platform: NodeJS.Platform,
+  options?: ParserSessionOptions,
   messages?: TranscriptMessageSink
-}): Promise<AiVaultSession | null> {
-  const state = createClaudeSessionParseState(args.file, args.messages)
-  for await (const line of args.lines) {
-    consumeClaudeSessionLine(state, line)
-  }
-  return finalizeClaudeSessionParseState(state, args.platform, args.options)
+): Promise<AiVaultSession | null> {
+  const state = createClaudeSessionParseState(file, messages)
+  await consumeStreamingSessionLines({
+    lines,
+    onLine: (line) => consumeClaudeSessionLine(state, line),
+    shouldStop: messages?.shouldStop,
+    signal: options?.signal
+  })
+  return finalizeClaudeSessionParseState(state, platform, options)
 }

@@ -80,4 +80,24 @@ describe('conversation reference text', () => {
     ])
     expect(performance.now() - start).toBeLessThan(200)
   })
+
+  it('scans repeated malformed reference markers in linear time and still parses trailing valid links', () => {
+    const repeatedMarkers = '](orca-conversation://reference/'.repeat(8000)
+    const token = conversationReferenceToken({ uri, title: 'Valid tail', agent: 'claude' })
+    const start = performance.now()
+    expect(splitConversationReferences(repeatedMarkers)).toEqual([repeatedMarkers])
+    expect(splitConversationReferences(`${repeatedMarkers}${token}`)).toEqual([
+      repeatedMarkers,
+      { uri, title: 'Valid tail', agent: '' }
+    ])
+    expect(
+      splitConversationReferences(
+        `[bad](orca-conversation://reference/not-a-uuid?host=local) ${token}`
+      )
+    ).toEqual([
+      '[bad](orca-conversation://reference/not-a-uuid?host=local) ',
+      { uri, title: 'Valid tail', agent: '' }
+    ])
+    expect(performance.now() - start).toBeLessThan(200)
+  })
 })

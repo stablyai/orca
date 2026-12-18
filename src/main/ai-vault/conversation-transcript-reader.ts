@@ -8,7 +8,6 @@ import { wslGatedStat } from '../native-chat/transcript-filesystem/wsl-transcrip
 import { parseAgentSessionFile } from './parsing/session-scanner-agent-parser'
 import {
   splitOpenCodeSqliteCandidate,
-  buildOpenCodeSqliteCandidatePath,
   type SqliteSessionAgent
 } from '../../shared/agent-session/lifecycle/provider-handles/opencode-sqlite-session-path'
 import { isMissingTranscriptPathError } from './discovery/session-path-absence'
@@ -16,7 +15,8 @@ import { collectConversationReferencePage } from './conversation-reference-page'
 import { withOpenCodeSqliteScanScope } from './scanners/opencode/sqlite/session-scanner-opencode-sqlite-scan-scope'
 import { withDevinSessionsDbScan } from './scanners/devin/session-scanner-devin-db'
 import { withFullTranscriptText } from './transcripts/session-transcript-message-content'
-import { configureOpenCodeWslReaders } from './scanners/opencode/reader-transport/session-scanner-opencode-wsl-client'
+import { mergeOpenCodeWslReaders } from './scanners/opencode/reader-transport/session-scanner-opencode-wsl-client'
+import { readReferencePageForHost } from './scanners/opencode/reader-transport/session-scanner-opencode-sqlite-worker-spawn'
 import type { OpenCodeWslRuntime } from './scanners/opencode/reader-transport/session-scanner-opencode-wsl-runtime'
 import { toHostReadableTranscriptPath } from '../native-chat/transcript-discovery/host-readable-transcript-path'
 
@@ -75,7 +75,7 @@ export async function readConversationTranscript(
 ): Promise<Omit<ConversationReferencePage, 'reference'>> {
   const { source, request, id } = input
   if (input.wslOpenCodeReaders) {
-    configureOpenCodeWslReaders(input.wslOpenCodeReaders)
+    mergeOpenCodeWslReaders(input.wslOpenCodeReaders)
   }
   if (!source.filePath) {
     throw new Error('The reference has no saved source location. Attach it again.')
@@ -89,27 +89,47 @@ export async function readConversationTranscript(
   const isSqlite = Boolean(sqlite || (sqliteAgent !== null && /\.(db|sqlite)$/i.test(path)))
   const before = await statTranscriptRevision(path, isSqlite, signal)
   const version = createHash('sha256').update(before.signature).digest('hex')
-  const page = collectConversationReferencePage(id, version, request)
-  const candidatePath = isSqlite ? buildOpenCodeSqliteCandidatePath(path, source.sessionId) : path
-  const session = await withFullTranscriptText(() =>
-    withDevinSessionsDbScan(() =>
+  if (isSqlite && sqliteAgent) {
+    const result = await withDevinSessionsDbScan(() =>
       withOpenCodeSqliteScanScope(() =>
-        parseAgentSessionFile(
-          {
-            agent: source.agent,
-            codexHome: source.codexHome ?? null,
-            file: {
-              path: candidatePath,
-              mtimeMs: before.main.mtimeMs,
-              modifiedAt: before.main.mtime.toISOString(),
-              sizeBytes: before.main.size
-            }
-          },
-          process.platform,
-          { active: true, push: page.push, reset: page.reset },
+        readReferencePageForHost({
+          dbPath: path,
+          sessionId: source.sessionId,
+          platform: process.platform,
+          ...(sqliteAgent === 'opencode' ? {} : { agent: sqliteAgent }),
+          referenceId: id,
+          version,
+          request,
           signal
-        )
+        })
       )
+    )
+    signal?.throwIfAborted()
+    if (!result.session || result.session.sessionId !== source.sessionId) {
+      throw new Error('The source file no longer matches the referenced conversation.')
+    }
+    const after = await statTranscriptRevision(path, isSqlite, signal)
+    if (before.signature !== after.signature) {
+      throw new Error('The conversation changed while reading it. Retry without --cursor.')
+    }
+    return result.page
+  }
+  const page = collectConversationReferencePage(id, version, request)
+  const session = await withFullTranscriptText(() =>
+    parseAgentSessionFile(
+      {
+        agent: source.agent,
+        codexHome: source.codexHome ?? null,
+        file: {
+          path,
+          mtimeMs: before.main.mtimeMs,
+          modifiedAt: before.main.mtime.toISOString(),
+          sizeBytes: before.main.size
+        }
+      },
+      process.platform,
+      { active: true, push: page.push, reset: page.reset, shouldStop: page.done },
+      signal
     )
   )
   signal?.throwIfAborted()

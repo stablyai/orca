@@ -29,6 +29,7 @@ export const AI_VAULT_IPC_CHANNELS = [
 
 export type LazyAiVaultHandlerOptions = {
   ensureStructuredSessionOwnership: () => Promise<void>
+  assertStructuredSessionAccess?: (sessionId: string) => void | Promise<void>
   getAdditionalCodexHomePaths?: () => readonly string[]
   getFolderWorkspacePathsById?: () => Readonly<Record<string, string>>
   prepareSessionResume?: AiVaultSessionResumePreparation
@@ -104,6 +105,7 @@ export function registerLazyAiVaultHandlers(options: LazyAiVaultHandlerOptions):
           }
         },
         ensureStructuredSessionOwnership: options.ensureStructuredSessionOwnership,
+        assertStructuredSessionAccess: options.assertStructuredSessionAccess,
         getAdditionalCodexHomePaths: options.getAdditionalCodexHomePaths,
         getFolderWorkspacePathsById: options.getFolderWorkspacePathsById,
         prepareSessionResume: options.prepareSessionResume,

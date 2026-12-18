@@ -7,6 +7,7 @@ import {
   createLocalConversationReference,
   readLocalConversationReference
 } from '../../../ai-vault/conversation-reference-reader'
+import { assertBotGroupSessionAccess } from '../../../bots/bot-group-session-access'
 import { getRuntimeDesktopSurface } from '../../construction/runtime-desktop-surface'
 
 export const CONVERSATION_METHODS = [
@@ -16,14 +17,20 @@ export const CONVERSATION_METHODS = [
     share: 'not-shared',
     params: ConversationReferenceCreateParams,
     handler: async (params, { runtime, signal }) => {
+      const assertStructuredAccess = (sessionId: string): void =>
+        assertBotGroupSessionAccess(runtime, sessionId)
       if (params.source.kind === 'structured') {
+        assertStructuredAccess(params.source.sessionId)
         await runtime.ensureStructuredAgentSessionHost()
       }
-      return createLocalConversationReference(params, () =>
-        runtime.listAiVaultSessions(
-          { unlimited: true, includeAntigravityIdeSessions: true },
-          signal
-        )
+      return createLocalConversationReference(
+        params,
+        () =>
+          runtime.listAiVaultSessions(
+            { unlimited: true, includeAntigravityIdeSessions: true },
+            signal
+          ),
+        assertStructuredAccess
       )
     }
   }),
@@ -33,8 +40,11 @@ export const CONVERSATION_METHODS = [
     share: 'not-shared',
     params: ConversationReferenceReadParams,
     handler: async (params, { runtime, signal, callerScope, pairedDeviceParentId }) => {
-      const page = await readLocalConversationReference(params, signal, () =>
-        runtime.ensureStructuredAgentSessionHost()
+      const page = await readLocalConversationReference(
+        params,
+        signal,
+        () => runtime.ensureStructuredAgentSessionHost(),
+        (sessionId) => assertBotGroupSessionAccess(runtime, sessionId)
       )
       if (page) {
         return page

@@ -4,7 +4,7 @@ import type {
 } from './session-scanner-service-protocol'
 
 export const AI_VAULT_SERVICE_MAX_CALLS = 16
-// Reserve shared admission headroom so bursts of reference reads cannot starve unrelated AI Vault work.
+// Keep conversation reference reads on a dedicated admission budget outside the general pool.
 export const AI_VAULT_SERVICE_MAX_CONVERSATION_READ_CALLS = 4
 
 export function createAiVaultServiceLanes(): Record<AiVaultServiceLane, Promise<void>> {
@@ -20,13 +20,13 @@ export function aiVaultServiceAdmissionMessage(
   totalPending: number,
   pendingConversationReads: number
 ): string | null {
-  if (
-    lane === 'conversationRead' &&
-    pendingConversationReads >= AI_VAULT_SERVICE_MAX_CONVERSATION_READ_CALLS
-  ) {
-    return 'Too many conversation reference reads are already running.'
+  if (lane === 'conversationRead') {
+    return pendingConversationReads >= AI_VAULT_SERVICE_MAX_CONVERSATION_READ_CALLS
+      ? 'Too many conversation reference reads are already running.'
+      : null
   }
-  return totalPending >= AI_VAULT_SERVICE_MAX_CALLS ? 'AI Vault service queue is full.' : null
+  const pendingGeneral = Math.max(0, totalPending - pendingConversationReads)
+  return pendingGeneral >= AI_VAULT_SERVICE_MAX_CALLS ? 'AI Vault service queue is full.' : null
 }
 
 export function aiVaultServiceClientAdmissionError(

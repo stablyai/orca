@@ -1,5 +1,6 @@
 import { isMainThread, parentPort } from 'node:worker_threads'
 import { spawnWorkerThread } from '../../../../worker-threads/worker-thread-spawn'
+import { asRecord } from '../../../parsing/session-record-fields'
 import { handleOpenCodeSqliteRequest } from './session-scanner-opencode-sqlite-dispatch'
 import type { OpenCodeSqliteWorkerRequest } from './session-scanner-opencode-sqlite-worker-protocol'
 import {
@@ -9,6 +10,51 @@ import {
   OPENCODE_SQLITE_REQUEST_MAX_BYTES,
   OPENCODE_SQLITE_RESPONSE_MAX_BYTES
 } from './session-scanner-opencode-sqlite-process-framing'
+
+const ALLOWED_PLATFORMS = [
+  'aix',
+  'android',
+  'darwin',
+  'freebsd',
+  'haiku',
+  'linux',
+  'openbsd',
+  'sunos',
+  'win32',
+  'cygwin',
+  'netbsd'
+]
+
+function isValidReferenceRead(value: unknown): boolean {
+  const record = asRecord(value)
+  if (!record) {
+    return false
+  }
+  return (
+    typeof record.reference === 'string' &&
+    (record.cursor === undefined || typeof record.cursor === 'string') &&
+    (record.query === undefined || typeof record.query === 'string') &&
+    (record.limit === undefined ||
+      (typeof record.limit === 'number' &&
+        Number.isSafeInteger(record.limit) &&
+        record.limit >= 1 &&
+        record.limit <= 100)) &&
+    (record.fromMessage === undefined ||
+      (typeof record.fromMessage === 'number' &&
+        Number.isSafeInteger(record.fromMessage) &&
+        record.fromMessage >= 0)) &&
+    (record.localOnly === undefined || typeof record.localOnly === 'boolean')
+  )
+}
+
+function isBaseSessionRequest(record: Record<string, unknown>): boolean {
+  return (
+    typeof record.dbPath === 'string' &&
+    typeof record.sessionId === 'string' &&
+    typeof record.platform === 'string' &&
+    ALLOWED_PLATFORMS.includes(record.platform)
+  )
+}
 
 function validRequest(value: unknown): value is OpenCodeSqliteWorkerRequest {
   if (
@@ -91,29 +137,22 @@ function validRequest(value: unknown): value is OpenCodeSqliteWorkerRequest {
         (typeof value.limit === 'number' && Number.isSafeInteger(value.limit) && value.limit >= 0))
     )
   }
+  const record = asRecord(value)
+  if (!record) {
+    return false
+  }
+  if (value.kind === 'reference-page') {
+    return (
+      isBaseSessionRequest(record) &&
+      typeof record.referenceId === 'string' &&
+      typeof record.version === 'string' &&
+      isValidReferenceRead(record.request)
+    )
+  }
   return (
     (value.kind === 'parse' || value.kind === 'capture') &&
-    'dbPath' in value &&
-    typeof value.dbPath === 'string' &&
-    'sessionId' in value &&
-    typeof value.sessionId === 'string' &&
-    'platform' in value &&
-    typeof value.platform === 'string' &&
-    [
-      'aix',
-      'android',
-      'darwin',
-      'freebsd',
-      'haiku',
-      'linux',
-      'openbsd',
-      'sunos',
-      'win32',
-      'cygwin',
-      'netbsd'
-    ].includes(value.platform) &&
-    (!('fullFirstUserPrompt' in value) || typeof value.fullFirstUserPrompt === 'boolean') &&
-    (!('fullTranscriptText' in value) || typeof value.fullTranscriptText === 'boolean')
+    isBaseSessionRequest(record) &&
+    (!('fullFirstUserPrompt' in value) || typeof value.fullFirstUserPrompt === 'boolean')
   )
 }
 

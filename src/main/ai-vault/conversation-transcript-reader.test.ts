@@ -4,6 +4,12 @@ import { join } from 'node:path'
 import { tmpdir } from 'node:os'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import SyncDatabase from '../sqlite/sync-database'
+import { isAiVaultScanCancelledError } from '../../shared/ai-vault/contracts/ai-vault-types'
+import { handleOpenCodeSqliteRequest } from './scanners/opencode/reader-transport/session-scanner-opencode-sqlite-dispatch'
+import {
+  encodeOpenCodeSqliteFrame,
+  OPENCODE_SQLITE_RESPONSE_MAX_BYTES
+} from './scanners/opencode/reader-transport/session-scanner-opencode-sqlite-process-framing'
 import { openDevinSessionsFixture } from './scanners/devin/session-scanner-devin-sqlite.test-fixture'
 import { writeOpenCodeSqliteDatabase } from './scanners/opencode/sqlite/session-scanner-opencode-sqlite-fixture'
 import { readConversationTranscript } from './conversation-transcript-reader'
@@ -386,5 +392,113 @@ describe('cross-agent source conversation reads', () => {
       cursor = page.nextCursor ?? undefined
     } while (cursor)
     expect(output.join('')).toBe(largeText)
+  })
+
+  it('stops parsing a Claude transcript once the requested page is already full', async () => {
+    const texts = Array.from({ length: 1000 }, (_, index) => `claude message ${index}`)
+    const source = await transcript('claude', texts)
+    const parseSpy = vi.spyOn(JSON, 'parse')
+    try {
+      const page = await readConversationTranscript({
+        ...source,
+        request: { ...source.request, limit: 1 }
+      })
+      expect(page.messages.map((message) => message.text)).toEqual(['claude message 0'])
+      expect(page.nextCursor).not.toBeNull()
+      // Only the records needed to fill limit: 1 and discover the next cursor should be parsed.
+      expect(parseSpy.mock.calls.length).toBeLessThan(40)
+    } finally {
+      parseSpy.mockRestore()
+    }
+  })
+
+  it('cancels an in-flight Claude transcript parse promptly when its AbortSignal fires', async () => {
+    const texts = Array.from({ length: 3000 }, (_, index) => `claude line ${index}`)
+    const source = await transcript('claude', texts)
+    const controller = new AbortController()
+    const originalParse = JSON.parse
+    const parseSpy = vi.spyOn(JSON, 'parse')
+    let aborted = false
+    parseSpy.mockImplementation((...args: Parameters<typeof JSON.parse>) => {
+      if (!aborted && parseSpy.mock.calls.length >= 250) {
+        aborted = true
+        controller.abort()
+      }
+      return originalParse.apply(JSON, args)
+    })
+    try {
+      let caught: unknown
+      try {
+        await readConversationTranscript(
+          { ...source, request: { ...source.request, query: 'never-matches' } },
+          controller.signal
+        )
+      } catch (error) {
+        caught = error
+      }
+      expect(isAiVaultScanCancelledError(caught)).toBe(true)
+      expect(parseSpy.mock.calls.length).toBeLessThan(1000)
+    } finally {
+      parseSpy.mockRestore()
+    }
+  })
+
+  it('keeps >32 MiB UTF-8 CJK OpenCode SQLite transcripts within the WSL response frame limit', async () => {
+    const root = await mkdtemp(join(tmpdir(), 'orca-opencode-cjk-wsl-'))
+    roots.push(root)
+    const dbPath = join(root, 'opencode.db')
+    // 11.5 Mi CJK code units = 34.5 MiB UTF-8, exceeding the 32 MiB WSL response frame cap if unpaginated.
+    const cjkPayload = `${'汉'.repeat(11_500_000)}末尾标记`
+    expect(Buffer.byteLength(cjkPayload, 'utf8')).toBeGreaterThan(
+      OPENCODE_SQLITE_RESPONSE_MAX_BYTES
+    )
+    writeOpenCodeSqliteDatabase(dbPath, [
+      {
+        id: 'oc-cjk-large',
+        turns: [{ role: 'assistant', parts: [cjkPayload] }]
+      }
+    ])
+    const referenceId = '12345678-1234-4234-8234-123456789ab7'
+    const reference = `orca-conversation://reference/${referenceId}?host=local`
+    const firstResponse = await handleOpenCodeSqliteRequest({
+      id: 1,
+      kind: 'reference-page',
+      dbPath,
+      sessionId: 'oc-cjk-large',
+      platform: 'linux',
+      referenceId,
+      version: 'v1',
+      request: { reference, limit: 1 }
+    })
+    expect(firstResponse.ok).toBe(true)
+    const firstFrame = encodeOpenCodeSqliteFrame(firstResponse, OPENCODE_SQLITE_RESPONSE_MAX_BYTES)
+    expect(Buffer.byteLength(firstFrame, 'utf8')).toBeLessThan(256 * 1024)
+    if (!firstResponse.ok) {
+      throw new Error(firstResponse.error)
+    }
+    const firstValue = firstResponse.value as {
+      page: { messages: { text: string; continued: boolean }[]; nextCursor: string | null }
+    }
+    expect(firstValue.page.messages).toHaveLength(1)
+    expect(firstValue.page.messages[0]!.text).toBe('汉'.repeat(24 * 1024))
+    expect(firstValue.page.messages[0]!.continued).toBe(true)
+    expect(firstValue.page.nextCursor).not.toBeNull()
+
+    const searchResponse = await handleOpenCodeSqliteRequest({
+      id: 2,
+      kind: 'reference-page',
+      dbPath,
+      sessionId: 'oc-cjk-large',
+      platform: 'linux',
+      referenceId,
+      version: 'v1',
+      request: { reference, query: '末尾标记' }
+    })
+    expect(searchResponse.ok).toBe(true)
+    const searchFrame = encodeOpenCodeSqliteFrame(
+      searchResponse,
+      OPENCODE_SQLITE_RESPONSE_MAX_BYTES
+    )
+    expect(Buffer.byteLength(searchFrame, 'utf8')).toBeLessThan(256 * 1024)
   })
 })

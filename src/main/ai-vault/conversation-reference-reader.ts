@@ -52,10 +52,12 @@ async function resolveTranscript(
 
 export async function createLocalConversationReference(
   request: ConversationReferenceCreate,
-  list: ListSessions
+  list: ListSessions,
+  assertStructuredSessionAccess?: (sessionId: string) => void | Promise<void>
 ): Promise<ConversationReference> {
   const source = request.source
   if (source.kind === 'structured') {
+    await assertStructuredSessionAccess?.(source.sessionId)
     const record = getStructuredAgentSessionHost()?.deps.store.getRecord(source.sessionId)
     if (!record || record.location.workspaceId !== source.workspaceId) {
       throw new Error('The source chat is unavailable.')
@@ -168,7 +170,8 @@ function feedJournalItems(
 export async function readLocalConversationReference(
   request: ConversationReferenceRead,
   signal?: AbortSignal,
-  ensureHost?: () => Promise<void>
+  ensureHost?: () => Promise<void>,
+  assertStructuredSessionAccess?: (sessionId: string) => void | Promise<void>
 ): Promise<ConversationReferencePage | null> {
   const identity = parseConversationReferenceUri(request.reference)
   if (!identity) {
@@ -180,7 +183,9 @@ export async function readLocalConversationReference(
   }
   const reference = { uri: request.reference, title: stored.title, agent: stored.agent }
   if (stored.source.kind === 'structured') {
+    await assertStructuredSessionAccess?.(stored.source.sessionId)
     await ensureHost?.()
+    await assertStructuredSessionAccess?.(stored.source.sessionId)
     const host = getStructuredAgentSessionHost()
     const record = host?.deps.store.getRecord(stored.source.sessionId)
     if (!host || !record || record.location.workspaceId !== stored.source.workspaceId) {

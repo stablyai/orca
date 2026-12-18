@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 import { afterEach, expect, it, vi } from 'vitest'
-import { render, cleanup } from '@testing-library/react'
+import { render, cleanup, fireEvent } from '@testing-library/react'
 import { toast } from 'sonner'
 import { addConversationReferenceToComposer } from './conversation-reference-insertion'
 import {
@@ -173,6 +173,7 @@ it('shows the terminal pane notice for session-only drags dropped over a compose
   try {
     const sessionOnlyTransfer = {
       types: [AI_VAULT_SESSION_DRAG_TYPE],
+      dropEffect: 'none',
       getData: (type: string) =>
         type === AI_VAULT_SESSION_DRAG_TYPE
           ? JSON.stringify({ agent: 'claude', sessionId: 'ssh-only', command: 'claude' })
@@ -195,6 +196,15 @@ it('shows the terminal pane notice for session-only drags dropped over a compose
     ) as HTMLElement
     layer.getBoundingClientRect = () =>
       ({ left: 0, right: 400, top: 0, bottom: 400, width: 400, height: 400 }) as DOMRect
+
+    const dragOverEvent = new Event('dragover', { bubbles: true, cancelable: true }) as DragEvent
+    Object.defineProperties(dragOverEvent, {
+      clientX: { value: 50 },
+      clientY: { value: 50 },
+      dataTransfer: { value: sessionOnlyTransfer }
+    })
+    fireEvent(layer, dragOverEvent)
+    expect(sessionOnlyTransfer.dropEffect).toBe('copy')
 
     window.dispatchEvent(dropEvent)
     expect(errorToast).toHaveBeenCalledWith('Drop onto a terminal pane to resume this session.')

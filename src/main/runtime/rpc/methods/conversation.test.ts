@@ -4,6 +4,9 @@ import { join } from 'node:path'
 import { tmpdir } from 'node:os'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { installFakeAppEnvironment } from '../../../../../config/scripts/test-runtime/environment/vitest-host-ports-setup'
+import SyncDatabase from '../../../sqlite/sync-database'
+import { BotGroupStore } from '../../../bots/bot-group-store'
+import { loadBotSubsystems } from '../../construction/bot-subsystems-slot'
 import { RpcDispatcher } from '../dispatcher'
 import type { OrcaRuntimeService } from '../../orca-runtime'
 import { CONVERSATION_METHODS } from './conversation'
@@ -11,7 +14,10 @@ import {
   hostStub,
   dispatcher as structuredDispatcher
 } from './structured-sessions/protocol/structured-agent-session-rpc.test-fixture'
-import { agentSessionRecordFixture } from '../../../../shared/agent-session/lifecycle/records/agent-session-record.test-fixture'
+import {
+  agentSessionLeaseFixture,
+  agentSessionRecordFixture
+} from '../../../../shared/agent-session/lifecycle/records/agent-session-record.test-fixture'
 import { setStructuredAgentSessionHost } from '../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import type {
   AgentJournalRenderItem,
@@ -398,5 +404,162 @@ describe('conversation reference RPC', () => {
     expect((await read({ query: 'needle' })).messages.map((message) => message.text)).toEqual([
       'answer with needle'
     ])
+  })
+
+  it('rechecks structured bot-group membership on reference creation and read', async () => {
+    await loadBotSubsystems()
+    const root = await mkdtemp(join(tmpdir(), 'orca-group-member-ref-'))
+    roots.push(root)
+    installFakeAppEnvironment({ getPath: () => root })
+    const db = new SyncDatabase(':memory:')
+    try {
+      const activeSessionId = 'bot-group-member-active'
+      const removedSessionId = 'bot-group-member-removed'
+      const store = new BotGroupStore(db)
+      const group = {
+        id: 'group-1',
+        name: 'Release',
+        hostId: 'local' as const,
+        revision: 1,
+        folder: '/work/release',
+        folderWorkspaceId: 'folder:release',
+        createdAt: 0,
+        members: [{ botId: 'bot-1', sessionId: activeSessionId }],
+        formerSessionIds: [removedSessionId],
+        replyMode: { kind: 'all' as const }
+      }
+      store.put(group)
+      const activeRecord = agentSessionRecordFixture(
+        agentSessionLeaseFixture({ sessionId: activeSessionId })
+      )
+      const removedRecord = agentSessionRecordFixture(
+        agentSessionLeaseFixture({ sessionId: removedSessionId })
+      )
+      const host = hostStub()
+      vi.spyOn(host.deps.store, 'getRecord').mockImplementation((sessionId) =>
+        sessionId === activeSessionId
+          ? activeRecord
+          : sessionId === removedSessionId
+            ? removedRecord
+            : null
+      )
+      const items: AgentJournalRenderItem[] = [
+        {
+          itemId: 'group-item-1',
+          sequence: 1,
+          revision: 1,
+          observedAt: 1000,
+          body: {
+            kind: 'message',
+            role: 'assistant',
+            blocks: [{ type: 'text', text: 'group journal content' }]
+          }
+        }
+      ]
+      const journalReads = vi.fn(async () => ({
+        cursor: async () => ({ epoch: 'group-epoch', sequence: 1 }),
+        visitItems: async (
+          _filter: unknown,
+          visit: (
+            id: string,
+            seq: number,
+            body: AgentJournalRenderItem['body'],
+            attr: unknown,
+            item: AgentJournalRenderItem
+          ) => void
+        ) => {
+          for (const item of items) {
+            visit(item.itemId, item.sequence, item.body, {}, item)
+          }
+        }
+      }))
+      Object.assign(host, { journalReads })
+      setStructuredAgentSessionHost(host)
+      const ensureHost = vi.fn(async () => {})
+      const dispatcher = structuredDispatcher(
+        {
+          getOrchestrationDb: () => ({ db }),
+          ensureStructuredAgentSessionHost: ensureHost
+        },
+        CONVERSATION_METHODS
+      )
+
+      // A removed member cannot create a new reference.
+      await expect(
+        dispatcher.dispatch({
+          id: 'create-removed',
+          authToken: 'test',
+          method: 'conversation.createReference',
+          params: {
+            source: {
+              kind: 'structured',
+              sessionId: removedSessionId,
+              workspaceId: removedRecord.location.workspaceId
+            },
+            title: 'Removed bot chat'
+          }
+        })
+      ).resolves.toMatchObject({
+        ok: false,
+        error: { message: 'This bot is no longer a member of the group.' }
+      })
+      expect(ensureHost).not.toHaveBeenCalled()
+
+      // An active member can create and read its structured group journal reference.
+      const created = await dispatcher.dispatch({
+        id: 'create-active',
+        authToken: 'test',
+        method: 'conversation.createReference',
+        params: {
+          source: {
+            kind: 'structured',
+            sessionId: activeSessionId,
+            workspaceId: activeRecord.location.workspaceId
+          },
+          title: 'Active bot chat'
+        }
+      })
+      if (!created.ok) {
+        throw new Error(created.error.message)
+      }
+      const reference = ConversationReferenceSchema.parse(created.result)
+      const activeRead = await dispatcher.dispatch({
+        id: 'read-active',
+        authToken: 'test',
+        method: 'conversation.read',
+        params: { reference: reference.uri }
+      })
+      if (!activeRead.ok) {
+        throw new Error(activeRead.error.message)
+      }
+      expect(
+        ConversationReferencePageSchema.parse(activeRead.result).messages.map((m) => m.text)
+      ).toEqual(['group journal content'])
+
+      // Removing the bot from the group invalidates reads through the previously saved reference.
+      store.put({
+        ...group,
+        revision: 2,
+        members: [],
+        formerSessionIds: [removedSessionId, activeSessionId]
+      })
+      journalReads.mockClear()
+      ensureHost.mockClear()
+      await expect(
+        dispatcher.dispatch({
+          id: 'read-after-removal',
+          authToken: 'test',
+          method: 'conversation.read',
+          params: { reference: reference.uri }
+        })
+      ).resolves.toMatchObject({
+        ok: false,
+        error: { message: 'This bot is no longer a member of the group.' }
+      })
+      expect(ensureHost).not.toHaveBeenCalled()
+      expect(journalReads).not.toHaveBeenCalled()
+    } finally {
+      db.close()
+    }
   })
 })
