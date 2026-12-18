@@ -1,5 +1,6 @@
 import { readTaskFolderReview } from '../../../../../source-control/task-folder-review'
 import { defineMethod } from '../../../core'
+import { negotiatedHostedReviewDraft } from '../../../../../../shared/source-control/hosted-review/bitbucket-draft-negotiation'
 import { supportsHostedReviewCreation } from '../../../../../../shared/source-control/hosted-review/hosted-review-creation-providers'
 import { UNSUPPORTED_HOSTED_REVIEW_PROVIDER } from '../../../../../source-control/hosted-review-creation'
 import {
@@ -82,7 +83,8 @@ export const HOSTED_REVIEW_METHODS = [
     permission: 'workspace',
     share: 'not-shared',
     params: HostedReviewCreate,
-    handler: async (params, { runtime }) => {
+    handler: async (request, { runtime }) => {
+      const params = { ...request, draft: negotiatedHostedReviewDraft(request) }
       // Refuse an unknown host-issued provider token here; schema rejection would be unreadable to the client.
       if (!supportsHostedReviewCreation(params.provider)) {
         return UNSUPPORTED_HOSTED_REVIEW_PROVIDER
@@ -105,7 +107,8 @@ export const HOSTED_REVIEW_METHODS = [
     permission: 'workspace',
     share: 'not-shared',
     params: HostedReviewCreate,
-    handler: async (params, { runtime }) => {
+    handler: async (request, { runtime }) => {
+      const params = { ...request, draft: negotiatedHostedReviewDraft(request) }
       if (!supportsHostedReviewCreation(params.provider)) {
         return UNSUPPORTED_HOSTED_REVIEW_PROVIDER
       }

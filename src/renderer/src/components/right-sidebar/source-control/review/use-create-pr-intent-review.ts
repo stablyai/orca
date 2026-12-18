@@ -9,7 +9,10 @@ import { useAppStore } from '@/store'
 import { operationGitContext } from '../listing/operation-target'
 import { translate } from '@/i18n/i18n'
 import { generateRuntimePullRequestFields } from '@/runtime/source-control/git/runtime-git-generation-client'
-import type { HostedReviewCreationEligibility } from '../../../../../../shared/source-control/hosted-review/hosted-review-contracts'
+import {
+  hostedReviewProviderSupportsDraft,
+  type HostedReviewCreationEligibility
+} from '../../../../../../shared/source-control/hosted-review/hosted-review-contracts'
 import {
   localizedCreateFailure,
   localizedCreateException
@@ -37,6 +40,8 @@ import {
 } from '../panel/worktree-operation-store'
 import { openAppHttpLink } from '@/lib/browser/navigation/app-http-link-open'
 import { runWithFinally } from '@/lib/run-with-finally'
+import { createPrIntentDraftSupportNotice } from './create-pr-intent-draft-support-notice'
+import { notifyHostedReviewCandidate } from '../../hosted-review/provider-actions/notify-hosted-review-candidate'
 
 /** Resolve unattended review fields without a composer; reveal only while the run owns the foreground worktree. */
 export function useSourceControlCreatePrIntentReview({
@@ -107,6 +112,14 @@ export function useSourceControlCreatePrIntentReview({
                 .getKnownWorktreeById(token.worktreeId, getRepoExecutionHostId(activeRepo))
             )
           : null
+      const canDraft = hostedReviewProviderSupportsDraft(
+        eligibility.provider,
+        eligibility.bitbucketDraftCreationSupported
+      )
+      if (currentDefaults.draft && !canDraft) {
+        setCreatePrIntentNotice(operationStore, createPrIntentDraftSupportNotice())
+        return false
+      }
       let fields = {
         base,
         title: resolveCreateReviewSeedText({ branch: token.branch, eligibility, jiraIssueKey })
@@ -151,7 +164,7 @@ export function useSourceControlCreatePrIntentReview({
             })
             return false
           }
-          const resolved = resolveCreatePrIntentGeneratedReviewFields(fields, generated)
+          const resolved = resolveCreatePrIntentGeneratedReviewFields(fields, generated, canDraft)
           if (!resolved.ok) {
             setCreatePrIntentNotice(operationStore, {
               tone: 'destructive',
@@ -241,6 +254,7 @@ export function useSourceControlCreatePrIntentReview({
               return true
             }
 
+            notifyHostedReviewCandidate(result, token.worktreeId)
             if (result.existingReview?.number && result.existingReview.url) {
               const openChecks = createPrIntentIsForeground()
               await handlePullRequestCreated(

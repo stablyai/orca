@@ -11,7 +11,6 @@ import {
 } from '../../../../platform/haptics/haptics'
 import { SheetHeader } from '../../../../components/nav-bar/SheetHeader'
 import { ListGroup, ListRow } from '../../../../components/list/ListGroup'
-import { MobileSwitch } from '../../../../components/controls/MobileSwitch'
 import {
   hostedReviewBaseLabel,
   normalizeHostedReviewHeadRef
@@ -42,6 +41,8 @@ import { textGenerationErrorText } from '../../../commits/text-generation-failur
 import type { MobilePrTab } from '../use-mobile-pr-tab'
 import { prSheetStylesSheet as sheetStylesSheet } from '../pr-tab-styles'
 import { PrBasePicker } from './PrBasePicker'
+import { PrCreateDraftRow, PrCreateDraftWarning } from './PrCreateDraftField'
+import { PrCreateReviewMessage, type PrCreateReviewMessageState } from './PrCreateReviewMessage'
 import { MessageBox } from '../../../../components/composer-input/MessageBox'
 import { groupFieldStylesSheet } from '../../../../components/composer-input/composer-input-styles'
 import { workspaceDraftRowKey } from '../../../../drafts/durable-draft-rows'
@@ -50,6 +51,8 @@ import {
   useDurableDraftField
 } from '../../../../drafts/durable-draft-fields'
 import { useWorkspaceExecutionHost } from '../../../../navigation/workspace-execution-host'
+import { useRouteCapability } from '../../../../worktree/execution-hosts/use-workspace-client'
+import { BITBUCKET_DRAFT_CREATION_RUNTIME_CAPABILITY } from '../../../../../../src/shared/source-control/runtime/source-control-runtime-capabilities'
 
 // The provider rides along so a kept draft reopens without asking the host again.
 type Fields = { title: string; body: string; base: string; draft: boolean; provider: string }
@@ -86,6 +89,9 @@ export function PrCreateSheet({ tab }: { tab: MobilePrTab }) {
   const t = useMobileTranslation()
   const { client, hostId, worktreeId, gitBranch } = tab
   const executionHost = useWorkspaceExecutionHost()
+  const bitbucketDraftCreationSupported = useRouteCapability(
+    BITBUCKET_DRAFT_CREATION_RUNTIME_CAPABILITY
+  )
   const creating = tab.creatingPr
   const setCreating = tab.setCreatingPr
   // What was typed waits, per workspace branch, through Cancel and the app being killed.
@@ -96,9 +102,14 @@ export function PrCreateSheet({ tab }: { tab: MobilePrTab }) {
   const [seeded, setSeeded] = useState<Fields | null>(null)
   const [seedError, setSeedError] = useState<string | null>(null)
   const fields = kept ?? seeded
+  const supportsDraft = hostedReviewProviderSupportsDraft(
+    fields?.provider ?? '',
+    bitbucketDraftCreationSupported
+  )
+  const draftUnavailable = fields?.draft === true && !supportsDraft
   const [pickingBase, setPickingBase] = useState(false)
   const [generating, setGenerating] = useState(false)
-  const [message, setMessage] = useState<{ text: string; error: boolean } | null>(null)
+  const [message, setMessage] = useState<PrCreateReviewMessageState | null>(null)
   const [commitFailure, setCommitFailure] = useState<MobileCommitFailureRecovery | null>(null)
   const commitFailureAction = useMobileCommitFailureRecovery({
     client,
@@ -223,7 +234,8 @@ export function PrCreateSheet({ tab }: { tab: MobilePrTab }) {
   // A second tap can land before `creating` re-renders, so a ref guards the push-and-create.
   const createInFlightRef = useRef(false)
   const create = async () => {
-    if (!client || !gitBranch || !fields || creating || createInFlightRef.current) {
+    const blocked = creating || createInFlightRef.current || draftUnavailable
+    if (!client || !gitBranch || !fields || blocked) {
       return
     }
     createInFlightRef.current = true
@@ -259,7 +271,7 @@ export function PrCreateSheet({ tab }: { tab: MobilePrTab }) {
             )
           })
         }
-        setMessage({ text: outcome.error, error: true })
+        setMessage({ text: outcome.error, error: true, inspectUrl: outcome.inspectUrl })
         return
       }
       triggerSuccess()
@@ -317,7 +329,11 @@ export function PrCreateSheet({ tab }: { tab: MobilePrTab }) {
                 label: t('pullRequest.createSheet.create', 'Create'),
                 onPress: () => void create(),
                 busy: creating,
-                disabled: fields.title.trim().length === 0 || !fields.base.trim() || generating
+                disabled:
+                  fields.title.trim().length === 0 ||
+                  !fields.base.trim() ||
+                  generating ||
+                  draftUnavailable
               }
             }
           : {})}
@@ -383,25 +399,19 @@ export function PrCreateSheet({ tab }: { tab: MobilePrTab }) {
               // Generated text describes the base it was asked about, so the base waits for it.
               disabled={creating || generating}
             />
-            {hostedReviewProviderSupportsDraft(fields.provider) ? (
-              <ListRow
-                key="draft"
-                title={t('pullRequest.createSheet.draft', 'Create as draft')}
-                accessory={
-                  <MobileSwitch
-                    value={fields.draft}
-                    onValueChange={(value) => update({ draft: value })}
-                    disabled={creating}
-                    accessibilityLabel={t('pullRequest.createSheet.draft', 'Create as draft')}
-                  />
-                }
+            {supportsDraft || fields.draft ? (
+              <PrCreateDraftRow
+                draft={fields.draft}
+                disabled={creating}
+                onChange={(draft) => update({ draft })}
               />
             ) : null}
           </ListGroup>
+          <PrCreateDraftWarning visible={draftUnavailable} />
           {commitFailure ? (
             <MobileCommitFailurePanel failure={commitFailure} action={commitFailureAction} />
           ) : message ? (
-            <Text style={message.error ? sheetStyles.error : sheetStyles.note}>{message.text}</Text>
+            <PrCreateReviewMessage message={message} />
           ) : null}
         </View>
       )}

@@ -94,6 +94,7 @@ export function ChecksPanelEmptyContent({
     prNumber,
     prRepoDefaultBaseRef,
     prStackedCreationSupported,
+    prBitbucketDraftCreationSupported,
     prTitle,
     prRefreshState,
     publishActionHasUncommittedChanges,
@@ -305,6 +306,7 @@ export function ChecksPanelEmptyContent({
               draft={prDraft}
               setDraft={setPrDraft}
               stackedCreationSupported={prStackedCreationSupported}
+              bitbucketDraftCreationSupported={prBitbucketDraftCreationSupported}
               stackParentReview={stackParentReview}
               baseQuery={prBaseQuery}
               setBaseQuery={setPrBaseQuery}

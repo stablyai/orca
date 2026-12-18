@@ -21,6 +21,14 @@ import { mapBitbucketPullRequest, type RawBitbucketPullRequest } from './pull-re
 import { getBitbucketRepoRef, type BitbucketRepoRef } from './repository-ref'
 import type { HostedReviewExecutionOptions } from '../source-control/hosted-review-git-options'
 import { getHostedReviewLocalGitOptions } from '../source-control/hosted-review-git-options'
+import {
+  assertBitbucketDraftCreationBudget,
+  boundBitbucketDraftCreation
+} from './draft-creation-budget'
+import {
+  reconcileBitbucketDraftCreation,
+  verifyExistingBitbucketDraft
+} from './draft-pull-request-recovery'
 
 const CREATE_REQUEST_TIMEOUT_MS = 60_000
 
@@ -101,7 +109,7 @@ async function findExistingPullRequest(
   head: string,
   connectionId?: string | null,
   options: HostedReviewExecutionOptions = {}
-): Promise<{ number: number; url: string } | null> {
+) {
   const existing = await getBitbucketPullRequestForBranch(
     repoPath,
     head,
@@ -109,10 +117,24 @@ async function findExistingPullRequest(
     connectionId,
     options
   )
-  return existing ? { number: existing.number, url: existing.url } : null
+  return existing
 }
 
-export async function createBitbucketPullRequest(
+function confirmedCreationResult(
+  review: { number: number; url: string; state: string },
+  draft: boolean
+): CreateHostedReviewResult {
+  if (draft && review.state !== 'draft') {
+    return {
+      ok: false,
+      code: 'unknown_completion',
+      error: `Bitbucket did not confirm a draft pull request. Check ${review.url} before trying again.`
+    }
+  }
+  return { ok: true, number: review.number, url: review.url }
+}
+
+async function createBitbucketPullRequestInternal(
   repoPath: string,
   input: CreateHostedReviewInput,
   executionHostId: ExecutionHostId,
@@ -174,7 +196,6 @@ export async function createBitbucketPullRequest(
       reason: 'same_base_branch'
     }
   }
-  // Ignore saved draft defaults because Bitbucket's composer has no control to clear them.
   const description =
     input.useTemplate && !input.body?.trim()
       ? await readHostedPullRequestTemplate(repoPath, connectionId)
@@ -182,11 +203,13 @@ export async function createBitbucketPullRequest(
   const requestBody = {
     title,
     description,
+    draft: input.draft === true,
     source: { branch: { name: head } },
     destination: { branch: { name: base } }
   }
 
   try {
+    assertBitbucketDraftCreationBudget(options)
     const raw = await requestHostedReviewJson<RawBitbucketPullRequest>(
       new URL(
         `${config.baseUrl.replace(/\/+$/, '')}/repositories/${encodedRepoPath(repo)}/pullrequests`
@@ -200,17 +223,34 @@ export async function createBitbucketPullRequest(
         },
         body: JSON.stringify(requestBody)
       },
-      CREATE_REQUEST_TIMEOUT_MS
+      options.bitbucketDraftDeadline === undefined
+        ? CREATE_REQUEST_TIMEOUT_MS
+        : Math.min(
+            CREATE_REQUEST_TIMEOUT_MS,
+            Math.max(1, options.bitbucketDraftDeadline - Date.now())
+          )
     )
-    const created = mapBitbucketPullRequest(raw, 'neutral')
-    if (created) {
-      return { ok: true, number: created.number, url: created.url }
+    const created = raw && mapBitbucketPullRequest(raw, 'neutral')
+    if (created && !(input.draft && raw.draft == null)) {
+      return confirmedCreationResult(created, input.draft === true)
+    }
+    if (input.draft) {
+      assertBitbucketDraftCreationBudget(options)
+      return await reconcileBitbucketDraftCreation(
+        config,
+        repo,
+        head,
+        base,
+        raw,
+        () => findExistingPullRequest(repoPath, head, connectionId, options),
+        options.bitbucketDraftDeadline
+      )
     }
     const found = await findExistingPullRequest(repoPath, head, connectionId, options).catch(
       () => null
     )
     return found
-      ? { ok: true, ...found }
+      ? confirmedCreationResult(found, false)
       : {
           ok: false,
           code: 'unknown_completion',
@@ -219,6 +259,23 @@ export async function createBitbucketPullRequest(
         }
   } catch (error) {
     const classified = classifyCreateError(error)
+    if (!classified.ok && input.draft && classified.code === 'unknown_completion') {
+      if (
+        options.bitbucketDraftDeadline !== undefined &&
+        Date.now() >= options.bitbucketDraftDeadline
+      ) {
+        return classified
+      }
+      return reconcileBitbucketDraftCreation(
+        config,
+        repo,
+        head,
+        base,
+        undefined,
+        () => findExistingPullRequest(repoPath, head, connectionId, options),
+        options.bitbucketDraftDeadline
+      )
+    }
     if (
       !classified.ok &&
       (classified.code === 'already_exists' || classified.code === 'unknown_completion')
@@ -227,15 +284,33 @@ export async function createBitbucketPullRequest(
         () => null
       )
       if (existing) {
+        if (input.draft) {
+          return verifyExistingBitbucketDraft(
+            config,
+            repo,
+            head,
+            base,
+            existing,
+            options.bitbucketDraftDeadline
+          )
+        }
         return {
           ok: false,
           code: 'already_exists',
           error: 'A pull request already exists for this branch.',
           reason: 'existing_review',
-          existingReview: existing
+          existingReview: {
+            number: existing.number,
+            url: existing.url,
+            ...(input.draft ? { state: existing.state } : {})
+          }
         }
       }
     }
     return classified
   }
 }
+
+export const createBitbucketPullRequest = boundBitbucketDraftCreation(
+  createBitbucketPullRequestInternal
+)

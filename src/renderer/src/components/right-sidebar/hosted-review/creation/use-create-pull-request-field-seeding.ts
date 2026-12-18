@@ -1,6 +1,9 @@
 import { useEffect, type Dispatch, type RefObject, type SetStateAction } from 'react'
 import { cancelRuntimeGeneratePullRequestFields } from '@/runtime/source-control/git/runtime-git-generation-client'
-import type { HostedReviewCreationEligibility } from '../../../../../../shared/source-control/hosted-review/hosted-review-contracts'
+import {
+  hostedReviewProviderSupportsDraft,
+  type HostedReviewCreationEligibility
+} from '../../../../../../shared/source-control/hosted-review/hosted-review-contracts'
 import type { SourceControlAiPrCreationDefaults } from '../../../../../../shared/source-control/ai/settings/source-control-ai-settings-types'
 import type {
   PullRequestFieldName,
@@ -145,7 +148,13 @@ export function useCreatePullRequestFieldSeeding({
     const seedText = resolveCreateReviewSeedText({ branch, eligibility, jiraIssueKey })
     setTitle(seedText.title)
     setBody(seedText.body)
-    setDraft(resolvedPrDefaults.draft)
+    setDraft(
+      resolvedPrDefaults.draft &&
+        hostedReviewProviderSupportsDraft(
+          eligibility.provider,
+          eligibility.bitbucketDraftCreationSupported
+        )
+    )
     setBaseQuery('')
     setBaseResults([])
     setBaseSearchError(null)

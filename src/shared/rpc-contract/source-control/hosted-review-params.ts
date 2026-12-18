@@ -58,6 +58,7 @@ export const HostedReviewCreate = lazyZodSchema(() =>
     worktree: z.string().min(1, 'Missing worktree selector').optional(),
     // Keep provider open: clients echo a newer host’s eligibility token; the handler refuses unsupported providers.
     provider: z.string(),
+    bitbucketDraftOptIn: z.boolean().optional(),
     base: requiredString('Missing base branch'),
     head: z.string().optional(),
     title: requiredString('Missing title'),

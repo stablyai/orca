@@ -10,6 +10,9 @@ export const GITHUB_MARK_PR_READY_RUNTIME_CAPABILITY = 'github.markPRReadyForRev
 export const GITHUB_EXACT_WORK_ITEM_TARGET_RUNTIME_CAPABILITY =
   'github.exact-work-item-target.v1' as const
 export const HOSTED_REVIEW_EXACT_BASE_RUNTIME_CAPABILITY = 'hostedReview.exact-base.v1' as const
+export const BITBUCKET_DRAFT_CREATION_RUNTIME_CAPABILITY = 'bitbucket.create-draft.v2' as const
+export const BITBUCKET_DRAFT_CREATION_UPDATE_REQUIRED_MESSAGE =
+  'Creating a Bitbucket draft pull request requires a newer Orca server. Update the server and try again.'
 export const HOSTED_REVIEW_EXACT_BASE_UPDATE_REQUIRED_MESSAGE =
   'This branch name requires a newer Orca server. Update the server and try again.'
 // Hosts with this capability let mobile call github.markPRReadyForReview.
@@ -60,5 +63,6 @@ export const SOURCE_CONTROL_RUNTIME_CAPABILITIES = [
   GITLAB_READY_FOR_REVIEW_RUNTIME_CAPABILITY,
   GITLAB_MR_INVOLVEMENT_RUNTIME_CAPABILITY,
   GITLAB_ISSUE_SEARCH_RUNTIME_CAPABILITY,
-  BITBUCKET_CREDENTIALS_RUNTIME_CAPABILITY
+  BITBUCKET_CREDENTIALS_RUNTIME_CAPABILITY,
+  BITBUCKET_DRAFT_CREATION_RUNTIME_CAPABILITY
 ] as const

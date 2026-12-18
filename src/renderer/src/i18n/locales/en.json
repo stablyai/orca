@@ -27313,6 +27313,11 @@
     }
   },
   "sourceControl": {
+    "inspectMatchingDraft": "Inspect pull request",
+    "bitbucketDraftExistingUnconfirmed": "A pull request already exists, but Orca could not verify that it is the requested draft. Check {{url}} before trying again.",
+    "bitbucketDraftRelayUnavailable": "Draft creation cannot safely reach this WSL host through another computer. Open Orca on that computer or pair directly with the WSL host to create a draft.",
+    "createPrIntentDraftSupportUnconfirmed": "Draft support could not be confirmed. Refresh or update the host and retry, or use the PR composer to create a regular PR.",
+    "bitbucketDraftUnavailable": "This host cannot create a Bitbucket draft. Update the host, or clear Create as draft to create a regular PR.",
     "sectionAgentStarted": "Started in {{value0}}",
     "actionSaveFailed": "Could not save this action. Try saving it again in Settings.",
     "discard": {

@@ -42,8 +42,14 @@ import { isRuntimeHostContactRevoked } from '../../../../shared/remote-runtime/h
 import { isRuntimeEnvironmentManuallyDisconnected } from '../connectivity/runtime-environment-manual-disconnect'
 import { englishTranslate } from '../../../../shared/i18n/english-translate'
 import { getRuntimeDesktopSurface } from '../../../runtime/construction/runtime-desktop-surface'
+import { normalizeLegacyBitbucketDraftRequest } from '../../../../shared/source-control/hosted-review/bitbucket-draft-negotiation'
+import {
+  isBitbucketDraftCreation,
+  relayedBitbucketDraftCreationError
+} from '../../../../shared/source-control/hosted-review/bitbucket-draft-creation-safety'
 
 const DEFAULT_TIMEOUT_MS = 15_000
+export const RELAYED_WSL_UNSUPPORTED_CALL = 'relayed_wsl_unsupported_call'
 
 /** Why a call to a relayed host may not go out; null when it may. An older paired machine ignores
  *  `executionHost` and would run the call on itself, so a relay it never vouched for is refused. */
@@ -128,6 +134,17 @@ export async function callRelayedWslHost<TResult = unknown>(
   call: RelayedCall
 ): Promise<RuntimeRpcResponse<TResult>> {
   const { method } = call
+  const params =
+    method === 'hostedReview.create'
+      ? normalizeLegacyBitbucketDraftRequest(call.params)
+      : call.params
+  if (method === 'hostedReview.create' && isBitbucketDraftCreation(params)) {
+    return {
+      id: method,
+      ok: false,
+      error: { code: RELAYED_WSL_UNSUPPORTED_CALL, message: relayedBitbucketDraftCreationError() }
+    }
+  }
   if (isPersonStatusWakeOfIdleHost(target, call)) {
     // The machine wakes an idle host for a status read at most once per 15 minutes (a phone's
     // screen polls it); a person's wake goes out as a call first, as Connect's does. Its answer, or
@@ -191,7 +208,7 @@ export async function callRelayedWslHost<TResult = unknown>(
   try {
     response = await connection.request<TResult>(
       method,
-      call.params,
+      params,
       budgets.timeoutMs,
       {
         executionHost: relayedWslExecutionHost(target),

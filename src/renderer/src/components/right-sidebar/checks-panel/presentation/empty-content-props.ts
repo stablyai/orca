@@ -78,6 +78,7 @@ export type ChecksPanelEmptyContentModel = Pick<
     | 'prGenerating'
     | 'prRepoDefaultBaseRef'
     | 'prStackedCreationSupported'
+    | 'prBitbucketDraftCreationSupported'
     | 'prTitle'
     | 'setPrBaseQuery'
     | 'setPrBaseResults'

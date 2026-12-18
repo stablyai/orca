@@ -1,11 +1,13 @@
 // callRuntimeEnvironment for a relayed WSL host: a paired machine's own WSL host, reached only
 // through that machine's relay (relayed-wsl-host-calls.ts). Each option maps explicitly; one the
 // relay can't honour is refused before anything is sent, never silently dropped.
-import { relayedWslHostCall } from '../relayed-wsl/relayed-wsl-host-calls'
+import {
+  relayedWslHostCall,
+  RELAYED_WSL_UNSUPPORTED_CALL
+} from '../relayed-wsl/relayed-wsl-host-calls'
 import type * as Rpc from '../../../../shared/remote-runtime/rpc/runtime-rpc-envelope'
 import type { CallOptions } from './runtime-environment-transport-routing'
-
-export const RELAYED_WSL_UNSUPPORTED_CALL = 'relayed_wsl_unsupported_call'
+export { RELAYED_WSL_UNSUPPORTED_CALL }
 
 /** Options whose meaning names the machine's own socket or runtime: the relay can't keep them. */
 function unsupportedRelayedOption(

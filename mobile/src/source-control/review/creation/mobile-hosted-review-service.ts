@@ -1,8 +1,8 @@
 import { translate } from '../../../i18n/mobile-i18n'
+import { rejectUnconfirmedBitbucketDraftResult } from '../../../../../src/shared/source-control/hosted-review/bitbucket-draft-creation-safety'
 import type { MobileHostedReviewEligibilityReply } from './hosted-review-reply-schema'
 import { getRepoIdFromWorktreeId } from '../../../../../src/shared/worktree/id'
 import type { RpcSendParams } from '../../../../../src/shared/rpc-contract/rpc-send-params'
-import { hostedReviewProviderSupportsDraft } from '../../../../../src/shared/source-control/hosted-review/hosted-review-contracts'
 import { refusedRpcMessageOrFallback } from '../../../transport/rpc/rpc-refusal-message'
 import { hostedReviewCopy } from './hosted-review-copy'
 import {
@@ -161,14 +161,14 @@ export function buildMobileHostedReviewCreateParams(
     ...(input.head && input.head.trim().length > 0 ? { head: input.head.trim() } : {}),
     title: input.title.trim(),
     ...(input.body.trim().length > 0 ? { body: input.body.trim() } : {}),
-    draft: input.draft && hostedReviewProviderSupportsDraft(input.provider),
+    draft: input.draft,
     ...(input.useTemplate !== undefined ? { useTemplate: input.useTemplate } : {})
   }
 }
 
 export type MobileHostedReviewCreateOutcome =
   | { ok: true; url: string; number?: number; existing?: boolean; linkError?: string }
-  | { ok: false; error: string }
+  | { ok: false; error: string; inspectUrl?: string }
 
 // The form intentionally uses one actionable fallback for all push failures.
 async function pushMobileBranchBeforeCreate(
@@ -246,7 +246,16 @@ export async function createMobileHostedReview(
     )
     let result: MobileHostedReviewCreateReply
     try {
-      result = hostedReviewCreateRun.interpret(reply)
+      result = rejectUnconfirmedBitbucketDraftResult(
+        input,
+        hostedReviewCreateRun.interpret(reply),
+        (_key, _fallback, values) =>
+          translate(
+            'sourceControl.bitbucketDraftExistingUnconfirmed',
+            'A pull request already exists, but Orca could not verify that it is the requested draft. Check {{url}} before trying again.',
+            values
+          )
+      )
     } catch (error) {
       return {
         ok: false,
@@ -281,6 +290,7 @@ export async function createMobileHostedReview(
     }
     return {
       ok: false,
+      ...(result.candidateReview?.url ? { inspectUrl: result.candidateReview.url } : {}),
       error:
         formatMobileHostedReviewCreateError(result, pushed, input.provider) ||
         translate('sourceControl.hostedReviewService.createFailed', 'Failed to create pull request')

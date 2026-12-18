@@ -1,3 +1,4 @@
+import { boundBitbucketDraftRequest } from '../../../bitbucket/draft-creation-budget'
 import {
   preparePRBranchRead,
   readRecentPhonePROutcome
@@ -23,7 +24,6 @@ import {
 import { HOSTED_PR_COMPLETION_WAIT_MS } from '../../../github/pull-requests/refresh/hosted-pr-read-jobs'
 import {
   type CreateHostedReviewInput,
-  type CreateHostedReviewResult,
   type CreateStackedHostedReviewInput,
   type CreateStackedHostedReviewResult,
   type HostedReviewCreationEligibility,
@@ -58,6 +58,8 @@ type RuntimeHostedReviewCommandsDeps = {
   recordCreated: (repoId: string, number: number, url: string) => void
   recordPROutcome?: HostPROutcomeRecorder
 }
+
+type ReviewCreateArgs = CreateHostedReviewInput & HostedReviewTargetArgs
 
 export class RuntimeHostedReviewCommands {
   constructor(private readonly deps: RuntimeHostedReviewCommandsDeps) {}
@@ -261,11 +263,9 @@ export class RuntimeHostedReviewCommands {
     )
   }
 
-  async createHostedReview(
-    args: CreateHostedReviewInput & HostedReviewTargetArgs
-  ): Promise<CreateHostedReviewResult> {
+  createHostedReview = boundBitbucketDraftRequest(async (args: ReviewCreateArgs, budget) => {
     const { repo, repoPath } = await this.deps.resolveTarget(args)
-    const executionOptions = this.deps.getExecutionOptions(repo, 'interactive')
+    const executionOptions = { ...this.deps.getExecutionOptions(repo, 'interactive'), ...budget }
     const input = {
       provider: args.provider,
       base: args.base,
@@ -276,14 +276,12 @@ export class RuntimeHostedReviewCommands {
       ...(args.useTemplate !== undefined ? { useTemplate: args.useTemplate } : {})
     }
     const executionHostId = getStoredRepoExecutionHostId(repo)
-    const result = executionOptions
-      ? await createHostedReview(repoPath, input, executionHostId, executionOptions)
-      : await createHostedReview(repoPath, input, executionHostId)
+    const result = await createHostedReview(repoPath, input, executionHostId, executionOptions)
     if (result.ok) {
       this.deps.recordCreated(repo.id, result.number, result.url)
     }
     return result
-  }
+  })
 
   async createStackedHostedReview(
     args: CreateStackedHostedReviewInput & HostedReviewTargetArgs

@@ -68,6 +68,7 @@ export type CreateHostedReviewComposerProps = {
   draft: boolean
   setDraft: (value: boolean) => void
   stackedCreationSupported: boolean
+  bitbucketDraftCreationSupported?: boolean
   stackParentReview: HostedReviewStackParent | null
   baseQuery: string
   setBaseQuery: (value: string) => void
@@ -107,6 +108,7 @@ export function CreateHostedReviewComposer({
   draft,
   setDraft,
   stackedCreationSupported,
+  bitbucketDraftCreationSupported = false,
   stackParentReview,
   baseQuery,
   setBaseQuery,
@@ -131,9 +133,7 @@ export function CreateHostedReviewComposer({
 }: CreateHostedReviewComposerProps): React.JSX.Element {
   const t = useTranslate()
   const copy = localizedHostedReviewCopy(resolveSupportedHostedReviewCopyProvider(provider), t)
-  // Providers without draft reviews must not carry a stale draft flag into submit.
-  const supportsDraft = hostedReviewProviderSupportsDraft(provider)
-  const effectiveDraft = supportsDraft && draft
+  const supportsDraft = hostedReviewProviderSupportsDraft(provider, bitbucketDraftCreationSupported)
   const ReviewIcon = provider === 'gitlab' ? GitMerge : GitPullRequestArrow
   const stackedModeAvailable = provider === 'github' && stackedCreationSupported
   const normalizedBase = hostedReviewBaseLabel(base)
@@ -152,6 +152,7 @@ export function CreateHostedReviewComposer({
   const strippedBranch = normalizeHostedReviewHeadRef(branch)
   const baseSameAsBranch = hostedReviewBaseMatchesHead(base, branch)
   const createDisabled =
+    (draft && !supportsDraft) ||
     imageUploadPending ||
     primaryAction.disabled ||
     generating ||
@@ -317,7 +318,7 @@ export function CreateHostedReviewComposer({
                 {
                   isCreating: showCreatingProgress,
                   pushBeforeCreate,
-                  draft: effectiveDraft,
+                  draft,
                   stacked: effectiveStacked,
                   shortLabel: copy.shortLabel
                 },

@@ -1,22 +1,28 @@
+import { boundBitbucketDraftCreation } from '../bitbucket/draft-creation-budget'
+import { verifyExistingDraftForCreation } from '../bitbucket/verify-existing-draft'
+import {
+  supportsStackedCreation,
+  type HostedReviewCreationEligibilityInput
+} from './hosted-review-creation-capabilities'
 import type { ExecutionHostId } from '../../shared/execution-host/execution-host'
 import type {
   CreateHostedReviewInput,
   CreateHostedReviewResult,
   HostedReviewCreationEligibility,
-  HostedReviewCreationEligibilityArgs,
   HostedReviewLookupOutcome
 } from '../../shared/source-control/hosted-review/hosted-review-contracts'
 import { supportsHostedReviewCreation } from '../../shared/source-control/hosted-review/hosted-review-creation-providers'
 import { normalizeHostedReviewBaseRef } from '../../shared/source-control/hosted-review/hosted-review-refs'
-import { getRepoSlug } from '../github/client/fetch/repo-slug-upstream'
-import { isDefaultGitHubHost } from '../../shared/github/repositories/repository-identity-key'
 import {
   detectHostedReviewProvider,
   getForgeProviderForRepository
 } from './forge-provider-detection'
 import { invalidateHostedReviewBranchCache } from './hosted-review-branch-cache'
 import { getHostedReviewForBranch } from './hosted-review'
-import { blockedEligibilityToCreateResult } from './hosted-review-creation-blocking'
+import {
+  blockedEligibilityToCreateResult,
+  UNSUPPORTED_HOSTED_REVIEW_PROVIDER
+} from './hosted-review-creation-blocking'
 import {
   getCurrentBranchAndHead,
   getDefaultBaseRef,
@@ -30,19 +36,9 @@ import {
 import { isProviderAuthenticated, reviewCopy } from './hosted-review-creation-provider'
 import { hostedReviewSshConnectionId } from './hosted-review-execution-host'
 import {
-  getHostedReviewLocalGitOptions,
+  hasHostedReviewLocalGitOptions,
   type HostedReviewExecutionOptions
 } from './hosted-review-git-options'
-
-// Ignore legacy wire connectionId; only the resolved execution host authorizes routing.
-type HostedReviewCreationEligibilityInput = Omit<
-  HostedReviewCreationEligibilityArgs,
-  'connectionId'
-> & {
-  executionHostId: ExecutionHostId
-  // Create enforces submitted base; renderer preview may correct a local-only parent.
-  enforceBaseOnRemote?: boolean
-} & HostedReviewExecutionOptions
 
 async function prepareHostedReviewBase(
   repoPath: string,
@@ -104,6 +100,15 @@ async function prepareHostedReviewBase(
         error: `Create ${copy.shortLabel} failed: Orca could not confirm whether this branch already has a ${copy.reviewLabel}. Retry once the ${copy.providerName} lookup succeeds.`,
         reason: 'review_lookup_unavailable'
       }
+    }
+    if (input.provider === 'bitbucket' && input.draft && eligibility.review) {
+      return await verifyExistingDraftForCreation(
+        repoPath,
+        input,
+        eligibility.review,
+        executionHostId,
+        options
+      )
     }
     return blocked ?? baseProbe.ref
   } catch (error) {
@@ -175,25 +180,22 @@ export async function getHostedReviewCreationEligibility(
     : lookupFailed
       ? 'unavailable'
       : 'not_found'
-  const githubRepository =
-    provider === 'github'
-      ? await getRepoSlug(
-          args.repoPath,
-          hostedReviewSshConnectionId(args.executionHostId),
-          args
-        ).catch(() => null)
-      : null
+  const connectionId = hostedReviewSshConnectionId(args.executionHostId)
+  const stackedCreationSupported = await supportsStackedCreation(provider, args, connectionId)
   const baseResult = {
     provider,
     review: review ? { number: review.number, url: review.url } : null,
     reviewLookupOutcome,
     defaultBaseRef,
     head: branch || null,
-    ...(githubRepository && isDefaultGitHubHost(githubRepository.host)
-      ? { stackedCreationSupported: true }
-      : {})
+    ...(provider === 'bitbucket'
+      ? { bitbucketDraftCreationSupported: true, bitbucketDraftOptInSupported: true }
+      : {}),
+    ...(stackedCreationSupported ? { stackedCreationSupported: true } : {})
   }
-
+  if (provider === 'bitbucket' && review && baseResult.review) {
+    Object.assign(baseResult.review, { state: review.state })
+  }
   if (!branch || branch === 'HEAD') {
     return { ...baseResult, canCreate: false, blockedReason: 'detached_head', nextAction: null }
   }
@@ -263,15 +265,9 @@ export async function getHostedReviewCreationEligibility(
   }
 }
 
-/** Consistent refusal for provider types this build cannot create. */
-export const UNSUPPORTED_HOSTED_REVIEW_PROVIDER: CreateHostedReviewResult = {
-  ok: false,
-  code: 'unsupported_provider',
-  error: 'Creating reviews for this provider is not supported yet.',
-  reason: 'provider_not_supported'
-}
+export { UNSUPPORTED_HOSTED_REVIEW_PROVIDER } from './hosted-review-creation-blocking'
 
-export async function createHostedReview(
+async function createHostedReviewInternal(
   repoPath: string,
   input: CreateHostedReviewInput,
   executionHostId: ExecutionHostId,
@@ -299,9 +295,8 @@ export async function createHostedReview(
     return base
   }
   const resolvedInput = { ...input, base }
-  const localGitOptions = getHostedReviewLocalGitOptions(options)
   const result =
-    Object.keys(localGitOptions).length > 0
+    hasHostedReviewLocalGitOptions(options) || options.bitbucketDraftDeadline !== undefined
       ? await provider.createReview(repoPath, resolvedInput, executionHostId, options)
       : await provider.createReview(repoPath, resolvedInput, executionHostId)
   if (result.ok) {
@@ -310,3 +305,5 @@ export async function createHostedReview(
   }
   return result
 }
+
+export const createHostedReview = boundBitbucketDraftCreation(createHostedReviewInternal)

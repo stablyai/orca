@@ -4023,6 +4023,8 @@
     }
   },
   "sourceControl": {
+    "bitbucketDraftExistingUnconfirmed": "A pull request already exists, but Orca could not verify that it is the requested draft. Check {{url}} before trying again.",
+    "bitbucketDraftRelayUnavailable": "Draft creation cannot safely reach this WSL host through another computer. Open Orca on that computer or pair directly with the WSL host to create a draft.",
     "branchPicker": {
       "dirty_one": "Commit or discard {{count}} changed file before switching branches.",
       "dirty_other": "Commit or discard {{count}} changed files before switching branches."

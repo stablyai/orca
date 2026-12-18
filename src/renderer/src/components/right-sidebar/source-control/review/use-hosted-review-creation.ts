@@ -1,6 +1,7 @@
 import { useAppStore } from '@/store'
 import { resolveSourceControlAiPrCreationDefaults } from '../../../../../../shared/source-control/ai/source-control-ai-operation-policy'
 import { useCallback } from 'react'
+import { notifyHostedReviewCandidate } from '../../hosted-review/provider-actions/notify-hosted-review-candidate'
 import { toast } from 'sonner'
 import { translate } from '@/i18n/i18n'
 import {
@@ -185,6 +186,7 @@ export function useSourceControlHostedReviewCreation({
           return
         }
 
+        notifyHostedReviewCandidate(result, activeWorktreeId)
         if ('existingReview' in result && result.existingReview?.url) {
           const number = result.existingReview.number
           toast.success(
