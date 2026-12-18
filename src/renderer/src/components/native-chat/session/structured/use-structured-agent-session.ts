@@ -105,6 +105,7 @@ export function useStructuredAgentSession(args: StructuredAgentSessionViewArgs) 
     ...(launch ? { launch } : {})
   })
   // Only a capable host may see `delivery`; a card any host publishes shows, with its actions.
+  const queueCapability = useStructuredAgentSessionHostQueuesMessagesState(target)
   const queuedMessageIds = useQueuedMessageIds(transportState.queuedMessages)
   const stopControl = useStructuredAgentSessionStop({
     sessionId,
@@ -118,7 +119,7 @@ export function useStructuredAgentSession(args: StructuredAgentSessionViewArgs) 
   // Resolved per send, so a send's alternate flips the setting before the queue's own rules.
   // Harnesses whose steer cancels the active turn always queue plain follow-ups instead of interrupting.
   const queue = {
-    capability: useStructuredAgentSessionHostQueuesMessagesState(target),
+    capability: queueCapability,
     followUpsQueue: queueFollowUps || options.sessionSupport.steerInterrupts,
     isWorking,
     stopping: stopControl.stopping,
@@ -157,7 +158,6 @@ export function useStructuredAgentSession(args: StructuredAgentSessionViewArgs) 
     enabled: providerVisible && args.readRailOutline !== false
   })
 
-  const agentName = structuredAgentLabel(agent)
   const sending = sends.pending.some((entry) => entry.phase === 'sending')
   // What the host refuses a rewind behind; a command's own hold is the runner's below.
   const conversationBusy = transportState.conversationBusy || prompts.length > 0 || sending
@@ -178,7 +178,7 @@ export function useStructuredAgentSession(args: StructuredAgentSessionViewArgs) 
     target,
     sessionId,
     epoch: state.epoch,
-    agentName,
+    agentName: structuredAgentLabel(agent),
     live: {
       chat: transportState,
       sends: sends.pending,
@@ -208,7 +208,7 @@ export function useStructuredAgentSession(args: StructuredAgentSessionViewArgs) 
   const liveQueue = transportEnabled && readCurrent && state.status === 'ready'
   const queuedController = useStructuredAgentSessionQueuedMessages({
     ...transportState,
-    enabled: queue.capability === 'supported' && transportState.fence !== null,
+    enabled: queueCapability === 'supported' && transportState.fence !== null,
     batchCurrent: readCurrent && !conversationBusy,
     nextWhileMonitoring:
       liveQueue && transportState.backgroundTasks.isMonitoring ? state.nextQueuedMessageId : null,
@@ -237,11 +237,11 @@ export function useStructuredAgentSession(args: StructuredAgentSessionViewArgs) 
     accountUsage: options.accountUsage,
     compactInstructions: options.compactInstructions,
     ...structuredConversationCommandRunner({
-      agentName,
+      agentName: structuredAgentLabel(agent),
       pending: commandPending,
       // A /compact waits in line only where its card renders.
       commandsWait:
-        useStructuredAgentSessionHostQueuesCommands(target) && queue.capability === 'supported',
+        useStructuredAgentSessionHostQueuesCommands(target) && queueCapability === 'supported',
       chat: transportState,
       prompts,
       rewindInFlight: rewind.blockedRef,
