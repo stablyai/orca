@@ -1,6 +1,7 @@
 import { open, readdir, readFile, stat } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
 import { writePluginFileAtomically } from '../../../plugins/installation/plugin-atomic-file-write'
+import { writeFileAtomically } from '../../../filesystem/atomic-file-publication'
 import { SYSTEM_DEFAULT_ACCOUNT_PIN } from '../../../../shared/agent-accounts/agent-account-pin'
 import type { ClaudeProjectPinRouter } from './claude-profile-project-pin'
 import { isDefinitiveAbsence } from '../../../../shared/errors/definitive-filesystem-absence'
@@ -105,6 +106,7 @@ export async function refreshPinnedClaudePointers(
     const pointer = join(profilesDir, name)
     await serializePointer(pointer, async () => {
       try {
+        const epoch = pointerEpochs.get(pointer)
         const current = await readFile(pointer, 'utf8')
         // Coverage by System default is unknown until the login shell resolves.
         if (current === UNREFRESHED_POINTER && !router.shellEnvResolved) {
@@ -116,15 +118,11 @@ export async function refreshPinnedClaudePointers(
             reconcileRetired &&
             (await retiredByUnfinishedRemoval(router, accountId, reconcileRetired))
           )
-        let epoch = pointerEpochs.get(pointer)
-        let home = await refreshedHome(router, accountId)
-        let changed = !retired && current !== home
-        while (changed) {
-          await writePluginFileAtomically(pointer, home, { mode: 0o600 })
-          // A launch published meanwhile; rewrite what it found current, which this write replaced.
-          changed = pointerEpochs.get(pointer) !== epoch
-          epoch = pointerEpochs.get(pointer)
-          home = await refreshedHome(router, accountId)
+        const home = await refreshedHome(router, accountId)
+        // Checked and written in one synchronous step, so a launch's newer publication is never
+        // replaced, not even until a repair.
+        if (!retired && current !== home && pointerEpochs.get(pointer) === epoch) {
+          writeFileAtomically(pointer, home, { mode: 0o600 })
         }
       } catch (error) {
         complete = false
