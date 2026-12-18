@@ -5,7 +5,10 @@ import {
   activateAndRevealWorkspace,
   activateAndRevealWorkspaceWithOutcome
 } from '../activation/worktree-activation'
-import { isUnfocusedGridViewMember } from './workspace-grid-view-membership'
+import {
+  isUnfocusedGridViewMember,
+  resolveGridViewRowMembership
+} from './workspace-grid-view-membership'
 
 /** Activates a member on the host its cell shows; a host that no longer lists it falls back to the default owner. */
 function activateGridViewMember(workspaceId: string, executionHostId: ExecutionHostId | undefined) {
@@ -23,10 +26,24 @@ export function addWorkspaceToGridViewAndShow(
   workspaceId: string,
   executionHostId?: ExecutionHostId
 ): void {
-  useAppStore.getState().addWorkspaceToGridView(workspaceId, executionHostId)
+  const before = useAppStore.getState()
+  // Another host's copy of the focused member: the cell switches only once that copy is active.
+  const switchesFocusedCopy =
+    before.activeWorktreeId === workspaceId &&
+    resolveGridViewRowMembership(
+      before.workspaceGridViewMemberIds,
+      before.workspaceGridViewHostIdById,
+      workspaceId,
+      executionHostId
+    ) === 'other-host-copy'
+  before.addWorkspaceToGridView(workspaceId, executionHostId)
   const { workspaceGridViewMemberIds, activeWorktreeId } = useAppStore.getState()
   // Why: the grid view shows only while one of its members is active.
-  if (!activeWorktreeId || !workspaceGridViewMemberIds.includes(activeWorktreeId)) {
+  if (
+    switchesFocusedCopy ||
+    !activeWorktreeId ||
+    !workspaceGridViewMemberIds.includes(activeWorktreeId)
+  ) {
     activateGridViewMember(workspaceId, executionHostId)
   }
 }

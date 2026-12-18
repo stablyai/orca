@@ -9,10 +9,11 @@ import {
 } from '@/lib/workspace/grid-view/workspace-grid-view-actions'
 import {
   isWorkspaceGridViewFull,
+  resolveGridViewRowMembership,
   WORKSPACE_GRID_VIEW_MAX_MEMBERS
 } from '@/lib/workspace/grid-view/workspace-grid-view-membership'
 import { useAppStore } from '@/store'
-import { useAppStoreKey } from '@/store/use-app-store-keys'
+import { useAppStoreFields } from '@/store/use-app-store-keys'
 import { isKnownGridViewWorkspace } from '@/store/slices/workspace-grid-view/workspace-grid-view'
 import type { ExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
 
@@ -27,14 +28,26 @@ export function WorkspaceGridViewMenuItems({
   disabled: boolean
 }): JSX.Element {
   const t = useTranslate()
-  const isMember = useAppStoreKey('workspaceGridViewMemberIds', (ids) => ids.includes(workspaceId))
-  const isFull = useAppStore((state) =>
-    isWorkspaceGridViewFull(state.workspaceGridViewMemberIds, (memberId) =>
-      isKnownGridViewWorkspace(state, memberId)
-    )
+  const membership = useAppStoreFields(
+    ['workspaceGridViewMemberIds', 'workspaceGridViewHostIdById'],
+    (state) =>
+      resolveGridViewRowMembership(
+        state.workspaceGridViewMemberIds,
+        state.workspaceGridViewHostIdById,
+        workspaceId,
+        executionHostId
+      )
+  )
+  // Another host's copy reuses its member's cell, so a full grid view does not block it.
+  const isFull = useAppStore(
+    (state) =>
+      membership === 'none' &&
+      isWorkspaceGridViewFull(state.workspaceGridViewMemberIds, (memberId) =>
+        isKnownGridViewWorkspace(state, memberId)
+      )
   )
 
-  if (isMember) {
+  if (membership === 'member') {
     return (
       <DropdownMenuItem
         onSelect={() => removeWorkspaceFromGridViewKeepingFocus(workspaceId)}

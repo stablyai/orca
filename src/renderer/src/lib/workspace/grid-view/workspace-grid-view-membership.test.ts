@@ -5,6 +5,7 @@ import {
   isUnfocusedGridViewMember,
   isWorkspaceGridViewFull,
   removeWorkspaceGridViewMember,
+  resolveGridViewRowMembership,
   resolveVisibleWorkspaceIds
 } from './workspace-grid-view-membership'
 
@@ -155,5 +156,18 @@ describe('isUnfocusedGridViewMember', () => {
     expect(isUnfocusedGridViewMember(['a', 'b'], 'a', 'c')).toBe(false)
     expect(isUnfocusedGridViewMember(['a', 'b'], null, 'b')).toBe(false)
     expect(isUnfocusedGridViewMember(['a', 'b'], 'a', undefined)).toBe(false)
+  })
+})
+
+describe('resolveGridViewRowMembership', () => {
+  const hosts = { shared: 'runtime:b' }
+
+  it("treats another host's copy of a member as taking its cell over, not as the member", () => {
+    expect(resolveGridViewRowMembership(['shared'], hosts, 'shared', 'runtime:b')).toBe('member')
+    expect(resolveGridViewRowMembership(['shared'], hosts, 'shared', 'runtime:a')).toBe(
+      'other-host-copy'
+    )
+    expect(resolveGridViewRowMembership(['shared'], {}, 'shared', 'runtime:a')).toBe('member')
+    expect(resolveGridViewRowMembership(['shared'], hosts, 'other', 'runtime:a')).toBe('none')
   })
 })

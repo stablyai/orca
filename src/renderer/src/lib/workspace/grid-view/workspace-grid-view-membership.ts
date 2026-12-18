@@ -43,6 +43,24 @@ export function removeWorkspaceGridViewMember(
   return remaining.length < 2 ? [] : remaining
 }
 
+/**
+ * How a sidebar row relates to the grid view. Ids repeat across hosts (STA-4343) and the workbench
+ * mounts one copy per id, so another host's copy of a member takes its cell over instead of
+ * removing it. An unknown host on either side counts as the member itself.
+ */
+export function resolveGridViewRowMembership(
+  memberIds: readonly string[],
+  memberHostIdById: Readonly<Record<string, string>>,
+  workspaceId: string,
+  rowHostId: string | undefined
+): 'member' | 'other-host-copy' | 'none' {
+  if (!memberIds.includes(workspaceId)) {
+    return 'none'
+  }
+  const memberHostId = memberHostIdById[workspaceId]
+  return memberHostId && rowHostId && memberHostId !== rowHostId ? 'other-host-copy' : 'member'
+}
+
 /** Counts only members that still resolve, so removed workspaces never block adding. */
 export function isWorkspaceGridViewFull(
   memberIds: readonly string[],
