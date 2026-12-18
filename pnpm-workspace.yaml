@@ -73,6 +73,10 @@ allowBuilds:
   msw: false
   node-pty: true
   ssh2: false
+  # Orca loads only the prebuilt Solidity wasm; the native addon and Yarn bin are unused.
+  tree-sitter: false
+  tree-sitter-solidity: false
+  yarn: false
   '@orca/windows-notifications': false
   '@orca/windows-power': false
   '@orca/windows-registry': false
