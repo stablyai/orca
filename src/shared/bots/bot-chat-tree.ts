@@ -177,6 +177,13 @@ export function botChatOffersDelete(chat: BotChatTreeChat): boolean {
   return !chat.run && !((chat.origin === 'home' || chat.homeOf !== undefined) && !chat.closed)
 }
 
+/** "Open in center pane": a closed chat's row opens Session History, so this reopens the conversation
+ *  itself. An open chat's own Open already brings its tab to the center, and a terminal-only run has
+ *  no conversation to reopen. */
+export function botChatOffersOpenInCenter(chat: BotChatTreeChat): boolean {
+  return chat.closed && !chat.run
+}
+
 /** Each client's `t`: the desktop's and the phone's both fit. */
 export type BotChatTranslate = (
   key: string,

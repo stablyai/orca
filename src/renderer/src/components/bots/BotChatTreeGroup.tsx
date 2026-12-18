@@ -32,6 +32,7 @@ import { BotChatPaging, FOLD_TOGGLE_CLASS, MENU_TAKES_PLACE } from './BotChatRow
 import { BotChatTreeWorkerRow } from './BotChatTreeWorkerRow'
 import { BotChatContextMenu, BotChatMoreButton, botChatHasMenu } from './BotChatRowMenu'
 import { openWorkspaceChatRow } from './bot-session-open'
+import { openBotChatInCenter } from './bot-chat-open-in-center'
 
 /** A chat row's second line, as the Chats tab shows it (the `@` list's chat rows too). With
  *  `liveAtEnd`, the chat's live state is left to the line's end (`ChatRowLive`), so the preview stays. */
@@ -250,12 +251,14 @@ export function BotChatTreeGroup({
       openWorkspaceChatRow(bot, chat, workspaceId)
     }
   }
+  const openInCenter = (): void => openBotChatInCenter(bot, chat, workspaceId)
   return (
     <div className="flex flex-col">
       <BotChatContextMenu
         bot={bot}
         chat={chat}
         onOpen={() => openWorkspaceChatRow(bot, chat, workspaceId)}
+        onOpenInCenter={openInCenter}
       >
         <div className="group/bot-chat relative flex w-full min-w-0 items-start gap-1 rounded-md py-1.5 pr-2 pl-2 hover:bg-accent">
           <button
@@ -340,6 +343,7 @@ export function BotChatTreeGroup({
                   bot={bot}
                   chat={chat}
                   onOpen={() => openWorkspaceChatRow(bot, chat, workspaceId)}
+                  onOpenInCenter={openInCenter}
                   className="absolute top-1/2 right-0 -translate-y-1/2"
                 />
               </span>

@@ -33726,6 +33726,7 @@
       "readFailed": "Couldn't read this bot's chats.",
       "delete": "Delete chat",
       "open": "Open",
+      "openInCenter": "Open in center pane",
       "actions": "Chat actions",
       "needsYouCount": "{{count}} needs you",
       "personHome": "{{name}}’s Home",
