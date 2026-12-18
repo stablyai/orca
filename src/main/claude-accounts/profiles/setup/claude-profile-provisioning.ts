@@ -1,6 +1,7 @@
 import { createHash, randomUUID } from 'node:crypto'
 import { readdirSync, rmSync, statSync, writeFileSync } from 'node:fs'
-import { readFile, writeFile } from 'node:fs/promises'
+import { readFile, rm, writeFile } from 'node:fs/promises'
+import { renameFileWithWindowsRetryAsync } from '../../../../shared/file-write/windows-retry-file-operations'
 import { dirname, join, resolve } from 'node:path'
 import { isDefinitiveAbsence } from '../../../../shared/errors/definitive-filesystem-absence'
 import { updateClaudeGlobalConfig } from '../../../claude/configuration/claude-folder-trust-file'
@@ -25,6 +26,7 @@ import {
   mergeClaudeProfileState,
   recordClaudeProfileState,
   retireClaudeProfileState,
+  unionClaudeProfileStateRecords,
   selectSharedClaudeProfileState,
   type ClaudeProfileStateRecord
 } from './claude-profile-state'
@@ -172,10 +174,24 @@ async function copyState(
     return 'absent'
   }
   const shared = input.kind === 'present' ? selectSharedClaudeProfileState(input.value) : {}
-  const record = `${JSON.stringify(recordClaudeProfileState(shared))}\n`
+  const record = recordClaudeProfileState(shared)
+  const writeRecord = async (value: ClaudeProfileStateRecord): Promise<void> => {
+    const staged = `${recordPath}.${process.pid}.${randomUUID()}.tmp`
+    try {
+      await writeFile(staged, `${JSON.stringify(value)}\n`, { mode: 0o600 })
+      await renameFileWithWindowsRetryAsync(staged, recordPath)
+    } finally {
+      await rm(staged, { force: true })
+    }
+  }
+  // Recorded before the merge, so an interruption still lets a later switch retire either source.
+  const pending = previous ? unionClaudeProfileStateRecords(previous, record) : record
+  if (JSON.stringify(previous) !== JSON.stringify(pending)) {
+    await writeRecord(pending)
+  }
   const saveRecord = async (outcome: ClaudeProfileSurfaceOutcome) => {
-    if (JSON.stringify(previous) !== JSON.stringify(JSON.parse(record))) {
-      await writeFile(recordPath, record, { mode: 0o600 })
+    if (JSON.stringify(pending) !== JSON.stringify(record)) {
+      await writeRecord(record)
     }
     return outcome
   }

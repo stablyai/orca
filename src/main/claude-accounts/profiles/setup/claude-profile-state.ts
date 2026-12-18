@@ -256,3 +256,19 @@ export function retireClaudeProfileState(
   }
   return config
 }
+
+/** What either record names; where both name an entry, the newer source's digest. */
+export function unionClaudeProfileStateRecords(
+  previous: ClaudeProfileStateRecord,
+  next: ClaudeProfileStateRecord
+): ClaudeProfileStateRecord {
+  const projects: Record<string, Record<string, string>> = { ...previous.projects }
+  for (const [path, entry] of Object.entries(next.projects)) {
+    projects[path] = { ...projects[path], ...entry }
+  }
+  return {
+    keys: { ...previous.keys, ...next.keys },
+    mcpServers: { ...previous.mcpServers, ...next.mcpServers },
+    projects
+  }
+}

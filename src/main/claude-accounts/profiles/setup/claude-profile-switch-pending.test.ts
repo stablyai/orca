@@ -1,15 +1,19 @@
-import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
 import type * as NodeFs from 'node:fs'
 import type * as NodeFsPromises from 'node:fs/promises'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { dirname, join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { describeClaudeProfile } from '../claude-profile-paths'
 import { provisionClaudeAccountProfile } from './claude-profile-setup'
 import { claudeProfileSourceChanged } from './claude-profile-source'
 
 // A link that cannot be removed, as a Windows junction held open by another process.
-const blocked = vi.hoisted(() => ({ path: null as string | null }))
+const blocked = vi.hoisted(() => ({
+  path: null as string | null,
+  // Fails writes of the state record once .claude.json holds this text, as an interruption would.
+  record: null as { path: string; state: string; text: string } | null
+}))
 
 vi.mock('node:fs/promises', async (importOriginal) => {
   const actual = await importOriginal<typeof NodeFsPromises>()
@@ -27,6 +31,20 @@ vi.mock('node:fs/promises', async (importOriginal) => {
     rmdir: async (path: string) => {
       refuse(path)
       return actual.rmdir(path)
+    },
+    writeFile: async (
+      path: string,
+      ...rest: Parameters<typeof actual.writeFile> extends [unknown, ...infer R] ? R : never
+    ) => {
+      const record = blocked.record
+      if (
+        record &&
+        String(path).startsWith(record.path) &&
+        (await actual.readFile(record.state, 'utf8').catch(() => '')).includes(record.text)
+      ) {
+        throw Object.assign(new Error('interrupted'), { code: 'EIO' })
+      }
+      return actual.writeFile(path, ...rest)
     }
   }
 })
@@ -49,6 +67,7 @@ let root: string | undefined
 
 afterEach(() => {
   blocked.path = null
+  blocked.record = null
   if (root) {
     rmSync(root, { recursive: true, force: true })
     root = undefined
@@ -93,6 +112,23 @@ describe('Claude account folder switch', () => {
     const retried = await setUp(personal)
     expect(retried.switchPending).toBeUndefined()
     expect(realpathSync(join(home, 'agents'))).toBe(join(personal, 'agents'))
+  })
+
+  it("retires the new folder's MCP servers after an interruption before its state record", async () => {
+    const { personal, home, setUp } = fixture()
+    writeFileSync(
+      join(personal, '.claude.json'),
+      JSON.stringify({ mcpServers: { mine: { command: 'b' } } })
+    )
+    expect((await setUp()).outcome).toBe('prepared')
+    const state = join(home, '.claude.json')
+    blocked.record = { path: join(dirname(home), 'state-sync.json'), state, text: '"mine"' }
+    await setUp(personal)
+    expect(readFileSync(state, 'utf8')).toContain('"mine"')
+
+    blocked.record = null
+    expect((await setUp()).outcome).toBe('prepared')
+    expect(readFileSync(state, 'utf8')).not.toContain('"mine"')
   })
 
   it('reports the switch unfinished while a link into the old folder survives', async () => {
