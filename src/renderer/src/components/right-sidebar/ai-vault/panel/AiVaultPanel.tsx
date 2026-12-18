@@ -205,6 +205,7 @@ export default function AiVaultPanel({
   )
   const effectiveActiveWorktreeId = activeWorktreeId ?? activeWorktree?.id ?? null
   const {
+    sessionWorktreeById,
     getSessionWorktreeInfo,
     getSessionResumeState,
     getSessionResumeActions,
@@ -241,6 +242,7 @@ export default function AiVaultPanel({
     activeWorktreePaths,
     activeProjectKey,
     sessionProjectById,
+    sessionWorktreeById: group === 'workspace' ? sessionWorktreeById : undefined,
     projectLabelByKey,
     hideEmptySessions,
     alwaysHideEmptySessions,

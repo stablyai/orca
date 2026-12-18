@@ -4,6 +4,7 @@ import {
   ArchiveRestore,
   ChevronRight,
   FolderOpen,
+  Layers,
   ListFilter,
   PanelsTopLeft,
   Server
@@ -33,6 +34,7 @@ import type { ExecutionHostScope } from '../../../../../../shared/execution-host
 import '../session-list/ai-vault-session-filters'
 import {
   agentLabel,
+  UNASSIGNED_WORKSPACE_GROUP_KEY,
   type AiVaultSessionGroup
 } from '../../../../../../shared/ai-vault/session-display/ai-vault-session-filters'
 import { useTranslate } from '@/i18n/use-translate'
@@ -61,6 +63,7 @@ export function VaultGroupHeader({
   collapsed: boolean
   onToggle: () => void
 }): React.JSX.Element {
+  const t = useTranslate()
   return (
     <button
       type="button"
@@ -68,7 +71,11 @@ export function VaultGroupHeader({
       onClick={onToggle}
       aria-expanded={!collapsed}
     >
-      <span className="min-w-0 flex-1 truncate">{group.label}</span>
+      <span className="min-w-0 flex-1 truncate">
+        {group.key === UNASSIGNED_WORKSPACE_GROUP_KEY
+          ? t('common.unassigned', 'Unassigned')
+          : group.label}
+      </span>
       <span className="rounded-md border border-sidebar-border bg-background px-2 py-0.5 text-[11px] font-semibold tabular-nums leading-none text-foreground shadow-xs">
         {group.sessions.length}
       </span>
@@ -337,6 +344,13 @@ export function VaultViewMenu({
               <DropdownMenuRadioItem value="project">
                 <PanelsTopLeft className="size-3.5" />
                 {t('auto.components.right.sidebar.AiVaultPanelControls.project', 'Project')}
+              </DropdownMenuRadioItem>
+              <DropdownMenuRadioItem value="workspace">
+                <Layers className="size-3.5" />
+                {t(
+                  'auto.components.right.sidebar.AiVaultPanelControls.workspaceScope',
+                  'Workspace'
+                )}
               </DropdownMenuRadioItem>
               <DropdownMenuRadioItem value="folder">
                 <FolderOpen className="size-3.5" />
