@@ -1840,6 +1840,25 @@ body[data-modal-overlay-open]
   background-color: var(--shell-frame);
 }
 
+/* Square card corners keep the pane dividers and bottom border continuous. */
+.app-shell-frame[data-shell-card][data-shell-card-square] {
+  --shell-card-radius: 0px;
+}
+
+/* Square mode goes flush: drop the 6px frame inset so the sidebars and card sit on the window edge. */
+[data-shell-card][data-shell-card-square] {
+  --shell-card-inset: 0px;
+}
+
+/* Flush square card: carry its bottom hairline across the sidebars above the status bar. */
+[data-shell-card][data-shell-card-square]:not([data-shell-card-no-status-bar])
+  [data-app-left-column],
+[data-shell-card][data-shell-card-square]:not([data-shell-card-no-status-bar])
+  [data-right-sidebar-open]
+  > :is([data-right-sidebar-panel-column], .side-activity-bar-windows-inset) {
+  border-bottom: 1px solid var(--sidebar-border);
+}
+
 /* The card paints its own fill so pane overlays stay above body-mounted client-hosted webviews. */
 [data-shell-card] [data-workspace-shell-content] {
   position: relative;

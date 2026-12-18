@@ -206,6 +206,10 @@ export function AppWorkspaceShell(props: {
   const { setOpenWithFocus } = floatingWorkspace
   // `orca plugin shot` captures the right sidebar, which the parked launcher floats over.
   const capturingPluginShot = usePluginViewCaptureStore((s) => s.capturing)
+  const squareWorkspaceCorners = useAppStoreKey(
+    'settings',
+    (settings) => settings?.roundedWorkspaceCorners === false
+  )
   const toggleFloatingWorkspace = useCallback(
     () => setOpenWithFocus((open) => !open),
     [setOpenWithFocus]
@@ -239,6 +243,7 @@ export function AppWorkspaceShell(props: {
       <div
         className="app-shell-frame flex flex-row flex-1 min-h-0 overflow-hidden"
         data-shell-card=""
+        data-shell-card-square={squareWorkspaceCorners ? '' : undefined}
         data-shell-card-no-status-bar={layout.statusBarShown === false ? '' : undefined}
         data-workspace-window={layout.workspaceWindowMode ? '' : undefined}
         data-bot-window={layout.botWindowMode ? '' : undefined}

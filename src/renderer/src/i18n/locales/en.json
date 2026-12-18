@@ -1323,6 +1323,18 @@
         },
         "08c854149e": "Reduce visual effects"
       },
+      "roundedWorkspaceCorners": {
+        "title": "Rounded workspace corners",
+        "description": "Round the workspace card's outer corners. Turn off so the pane dividers and bottom border meet at right angles.",
+        "keywords": {
+          "continuous": "continuous",
+          "square": "square",
+          "border": "border",
+          "divider": "divider",
+          "corner": "corner",
+          "pane": "pane"
+        }
+      },
       "appIcon": {
         "importCustom": "Custom…",
         "replaceCustom": "Replace custom icon…",

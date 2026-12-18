@@ -12,6 +12,7 @@ import { getUsagePercentageDisplayEntry } from './appearance-usage-percentage-se
 import { getStatusBarUsageFormatEntry } from './appearance-status-bar-usage-format-search'
 import { getMenuBarIconEntries, getSystemTrayEntries } from './appearance-system-presence-search'
 import { getReduceVisualEffectsEntries } from './appearance-reduce-visual-effects-search'
+import { getRoundedWorkspaceCornersEntries } from './appearance-rounded-workspace-corners-search'
 import { getAppIconEntries } from './appearance-app-icon-search'
 import {
   getPluginIconThemeSearchEntry,
@@ -296,6 +297,7 @@ export function getAppearancePaneSearchEntries(
     ...getTitlebarEntries(),
     ...(options.showTilingWindowMode ? [getTilingWindowModeEntry()] : []),
     ...getReduceVisualEffectsEntries(),
+    ...getRoundedWorkspaceCornersEntries(),
     ...getStatusBarEntries(),
     ...getSidebarEntries(),
     ...(options.showWorkspaceCardLayout ? [getWorkspaceCardLayoutEntry()] : []),
