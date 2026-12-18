@@ -1,7 +1,7 @@
 import { isOrcaSessionId } from '../../../../../../shared/agent-session/identity/orca-session-address'
 import {
   sideChatBoundAutomations,
-  sideChatOwesNoRunsOrAutomations
+  chatOwesNoOrchestrationWork
 } from '../../../../../bots/bot-side-chat-active-runs'
 import { botHomeOfSession } from '../../../../../../shared/bots/bot-home-of'
 import { isBotGroupMemberSession } from '../../../../../../shared/bots/bot-group'
@@ -14,7 +14,8 @@ import {
   readAgentSessionRecordStore,
   resolveLineageRunningSession
 } from '../../../../orchestration/addressing/session-lineage/structured-session-lineage'
-import { InvalidArgumentError, type RpcContext } from '../../../core'
+import type { RpcContext } from '../../../core'
+import { OrchestrationError } from '../../../../orchestration/orchestration-error'
 import {
   requireInstalledStructuredHost,
   requireStructuredSessionHost
@@ -25,10 +26,23 @@ export async function closeIdleChat(requestedId: string, ctx: RpcContext) {
   await requireInstalledStructuredHost(ctx, requestedId)
   const store = readAgentSessionRecordStore()
   const target = resolveLineageRunningSession(store, requestedId)
-  if (!store || target.kind !== 'here') {
-    throw new InvalidArgumentError(
-      'No matching current chat on this host. Check the exact chat ID.'
+  const refusal = (reason: string) => {
+    const liveSessionId = target.kind === 'here' ? target.sessionId : null
+    return new OrchestrationError(
+      'invalid_argument',
+      `Chat ${liveSessionId ?? requestedId} was not stopped. ${reason}`,
+      {
+        sessionId: requestedId,
+        liveSessionId,
+        outcome: 'refused',
+        effectsApplied: false,
+        stopped: false,
+        tabRetired: false
+      }
     )
+  }
+  if (!store || target.kind !== 'here') {
+    throw refusal('No matching current chat on this host. Check the exact chat ID.')
   }
   const sessionId = target.sessionId
   const host = requireStructuredSessionHost(ctx, sessionId)
@@ -37,7 +51,7 @@ export async function closeIdleChat(requestedId: string, ctx: RpcContext) {
   const home = () =>
     runtime.bots.list().some((b) => botHomeOfSession(b, sessionId, rootOf) !== null)
   if (home()) {
-    throw new InvalidArgumentError('A bot Home Chat cannot be closed.')
+    throw refusal('A bot Home Chat cannot be closed.')
   }
   const owned = () =>
     ctx.callerScope?.kind !== 'bot-share' &&
@@ -64,14 +78,11 @@ export async function closeIdleChat(requestedId: string, ctx: RpcContext) {
       !isThreadLinkedChat(runtime, chain.lineage) &&
       // Handover can rewrite even disabled schedules. Leave all saved destinations intact.
       (!bot ||
-        (sideChatBoundAutomations(runtime.listAutomations?.() ?? [], bot.id, ids).length === 0 &&
-          sideChatOwesNoRunsOrAutomations(
-            runtime.getExistingOrchestrationDb(),
-            [],
-            bot.id,
-            chain.lineage.filter(isOrcaSessionId),
-            ids
-          ))) &&
+        sideChatBoundAutomations(runtime.listAutomations?.() ?? [], bot.id, ids).length === 0) &&
+      chatOwesNoOrchestrationWork(
+        runtime.getExistingOrchestrationDb(),
+        chain.lineage.filter(isOrcaSessionId)
+      ) &&
       !isBotBackgroundRun(runtime.lookAround, live.record) &&
       owned() &&
       open() &&
@@ -79,25 +90,65 @@ export async function closeIdleChat(requestedId: string, ctx: RpcContext) {
     )
   }
   if (!eligible()) {
-    throw new InvalidArgumentError('Only an open personal chat or bot side chat can be closed.')
+    throw refusal('Only an open personal chat or bot side chat can be closed.')
   }
   const work = await host.currentWorkAtRest(sessionId)
   if (work?.hasActionablePrompt()) {
-    throw new InvalidArgumentError('This chat is waiting for an answer. Answer it before closing.')
+    throw refusal('This chat is waiting for an answer. Answer it before closing.')
   }
   if (!work || work.working() || work.owesAnySend()) {
-    throw new InvalidArgumentError('This chat is working or cannot be confirmed idle.')
+    throw refusal('This chat is working or cannot be confirmed idle.')
   }
   // Recheck under the session lane so a turn or question arriving during the read wins.
-  const result = await closeStructuredAgentSessionChild(sessionId, {
-    runtime,
-    closesHeldTab: true,
-    admitClose: (state) => state.sessionId === sessionId && state.state === 'idle' && eligible()
-  })
-  if (!result.stopped || open() || !host.deps.store.getConversation(sessionId)) {
-    throw new InvalidArgumentError(
-      'Idle close was not confirmed. Check for new work or a pending question.'
+  let admitted = false
+  let stopped = false
+  const partial = () => {
+    const tabRetired = !open()
+    return new OrchestrationError(
+      'invalid_argument',
+      tabRetired
+        ? `Chat ${sessionId} stopped and its tab retired, but cleanup or history could not be confirmed.`
+        : `Chat ${sessionId} stopped but its tab is still open. Check the tab before retrying.`,
+      {
+        sessionId: requestedId,
+        liveSessionId: sessionId,
+        outcome: 'partial',
+        effectsApplied: true,
+        stopped: true,
+        tabRetired
+      }
     )
+  }
+  try {
+    await closeStructuredAgentSessionChild(sessionId, {
+      runtime,
+      closesHeldTab: true,
+      admitClose: (state) => {
+        admitted = state.sessionId === sessionId && state.state === 'idle' && eligible()
+        return admitted
+      },
+      onStopped: () => {
+        stopped = true
+      }
+    })
+  } catch (error) {
+    if (stopped) {
+      throw partial()
+    }
+    throw error
+  }
+  if (!admitted) {
+    throw refusal('Idle close was not confirmed. Check for new work or a pending question.')
+  }
+  if (!stopped) {
+    throw new OrchestrationError(
+      'invalid_argument',
+      `Stop of chat ${sessionId} was not confirmed. Check its state before retrying.`,
+      { sessionId: requestedId, liveSessionId: sessionId, outcome: 'unknown' }
+    )
+  }
+  if (open() || !host.deps.store.getConversation(sessionId)) {
+    throw partial()
   }
   return {
     ok: true as const,

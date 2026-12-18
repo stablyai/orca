@@ -159,25 +159,79 @@ it.each([true, false])(
   }
 )
 
-it('keeps an idle coordinator with a pending dispatch', async () => {
+it.each([true, false])(
+  'keeps a coordinator with a pending dispatch (personal=%s)',
+  async (personal) => {
+    const { ctx, runtime } = await setup()
+    if (personal) {
+      runtime.bots.list = () => []
+    }
+    const d = new OrchestrationDb(':memory:')
+    onTestFinished(() => d.close())
+    Object.assign(runtime, { getExistingOrchestrationDb: () => d })
+
+    const run = d.createRun({
+      objective: 'worker',
+      coordinatorHandle: null,
+      coordinatorPaneKey: null,
+      coordinatorOrcaSessionId: TASK_CHAT
+    })
+    const task = d.createTask({ runId: run.id, spec: 'do work' })
+    d.createDispatchContext({
+      taskId: task.id,
+      assigneeHandle: 'term_w1',
+      creator: { kind: 'system' },
+      maxDepth: 5
+    })
+
+    await expect(closeIdleChat(TASK_CHAT, ctx)).rejects.toThrow(/personal chat/)
+  }
+)
+
+it('closes a personal chat without orchestration debt', async () => {
   const { ctx, runtime } = await setup()
-  const d = new OrchestrationDb(':memory:')
-  onTestFinished(() => d.close())
-  Object.assign(runtime, { getExistingOrchestrationDb: () => d })
-
-  const run = d.createRun({
-    objective: 'worker',
-    coordinatorHandle: null,
-    coordinatorPaneKey: null,
-    coordinatorOrcaSessionId: TASK_CHAT
+  runtime.bots.list = () => []
+  const db = new OrchestrationDb(':memory:')
+  onTestFinished(() => db.close())
+  Object.assign(runtime, { getExistingOrchestrationDb: () => db })
+  await expect(closeIdleChat(TASK_CHAT, ctx)).resolves.toMatchObject({ closed: true })
+})
+it('reports the stop even when the tab is retained', async () => {
+  const { ctx, runtime, r } = await setup()
+  runtime.closeChatTabs = async () => ({ hostList: false })
+  await expect(closeIdleChat(TASK_CHAT, ctx)).rejects.toMatchObject({
+    data: {
+      sessionId: TASK_CHAT,
+      liveSessionId: TASK_CHAT,
+      outcome: 'partial',
+      effectsApplied: true,
+      stopped: true,
+      tabRetired: false
+    }
   })
-  const task = d.createTask({ runId: run.id, spec: 'do work' })
-  d.createDispatchContext({
-    taskId: task.id,
-    assigneeHandle: 'term_w1',
-    creator: { kind: 'system' },
-    maxDepth: 5
+  expect(r.host.isSessionTabVisible(TASK_CHAT)).toBe(true)
+})
+it('distinguishes refusal before stop from failed cleanup after stop', async () => {
+  const { ctx, runtime } = await setup()
+  await expect(closeIdleChat(HOME, ctx)).rejects.toMatchObject({
+    data: {
+      liveSessionId: HOME,
+      outcome: 'refused',
+      effectsApplied: false,
+      stopped: false,
+      tabRetired: false
+    }
   })
-
-  await expect(closeIdleChat(TASK_CHAT, ctx)).rejects.toThrow(/personal chat/)
+  runtime.closeChatTabs = async () => {
+    throw new Error('storage offline')
+  }
+  await expect(closeIdleChat(TASK_CHAT, ctx)).rejects.toMatchObject({
+    data: {
+      liveSessionId: TASK_CHAT,
+      outcome: 'partial',
+      effectsApplied: true,
+      stopped: true,
+      tabRetired: false
+    }
+  })
 })

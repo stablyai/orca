@@ -9,7 +9,8 @@ export const CHAT_COMMAND_SPECS: CommandSpec[] = [
     allowedFlags: [...GLOBAL_FLAGS, 'session'],
     notes: [
       'Use a chat ID from orca agent list, with or without orca_session_id:. This never defaults to the calling chat.',
-      'Idle bot side chats can close too. Home Chats, working chats and chats waiting for an answer stay open.'
+      'Idle bot side chats can close too. Home Chats, working chats and chats waiting for an answer stay open.',
+      'A refused close changes nothing. A partial close stopped the chat. Check error.data.liveSessionId and tabRetired in JSON before retrying.'
     ],
     examples: ['orca chat close --session <id> --json']
   },
