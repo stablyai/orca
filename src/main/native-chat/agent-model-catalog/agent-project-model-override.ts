@@ -1,5 +1,6 @@
 import type { Dirent } from 'node:fs'
 import { readdir, readFile, stat } from 'node:fs/promises'
+import { homedir } from 'node:os'
 import { dirname, join, resolve } from 'node:path'
 import { independentAgentModelCatalog } from '../../../shared/agent-session/options/model-catalog/agent-model-catalog-ownership'
 import {
@@ -209,6 +210,15 @@ export async function workspaceMayOverrideDefaultModel(input: {
   // Claude and Codex pickers follow the account wherever the chat runs.
   if (!agentReadsProjectModelConfig(input.agent) || independentAgentModelCatalog(input.agent)) {
     return false
+  }
+  if (input.agent === 'dsh') {
+    // DSH layers the launch directory's .env over DSH_HOME. The probe launches in the user home.
+    const mayLoadEnv = (dir: string) =>
+      stat(join(resolve(dir), '.env')).then(
+        () => true,
+        (error: unknown) => !isMissing(error)
+      )
+    return (await mayLoadEnv(input.workspacePath)) || mayLoadEnv(homedir())
   }
   // Unknown project layers may override defaults anywhere.
   const layers = PROJECT_MODEL_LAYERS[input.agent]
