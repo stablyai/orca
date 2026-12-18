@@ -22,7 +22,7 @@ export function createBrowserApi(): NonNullable<Partial<PreloadApi>['browser']> 
     onGuestIdleDiscardDue: () => () => {},
     reserveGuestDiscard: async () => false,
     acknowledgeGuestRemoval: async () => false,
-    wakeClientPage: async () => 'unavailable',
+    wakeClientPage: async () => false,
     registerGuest: () => Promise.resolve(false),
     isGuestRegistered: () => Promise.resolve(false),
     repairGuestRegistration: () => Promise.resolve(false),
