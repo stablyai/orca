@@ -56,7 +56,7 @@ type Props = {
   /** Overrides the hover tooltip; null suppresses it for an existing tooltip. */
   title?: string | null
   tooltipSide?: StateIndicatorTooltipSide
-  /** Program-reported 0–100; live states then draw a filling ring instead of the spinner/glyph. */
+  /** Program-reported 0–100, shown as a filling ring for live states. */
   progress?: number
   /** Unread completion uses an emerald CircleCheck and announces unread; read completions settle to a neutral Check. */
   unread?: boolean
@@ -122,8 +122,16 @@ export const AgentStateDot = React.memo(function AgentStateDot({
   if (ring) {
     // Announce the label once on the progressbar itself.
     indicator = (
-      <span className={cn('inline-flex shrink-0 items-center justify-center', box, className)}>
+      <span
+        className={cn('relative inline-flex shrink-0 items-center justify-center', box, className)}
+      >
         <AgentProgressRing percent={ring.percent} tone={ring.tone} label={label} className={icon} />
+        {ring.tone === 'working' && (
+          <AgentWorkingSpinner
+            size={spinnerPx}
+            className="absolute scale-50 border-3 motion-reduce:hidden"
+          />
+        )}
       </span>
     )
   } else if (state === 'working') {
