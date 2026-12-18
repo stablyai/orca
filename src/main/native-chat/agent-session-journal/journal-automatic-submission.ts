@@ -22,6 +22,9 @@ export type JournalAutomaticSelection = {
   mailJoinsTurn: boolean
   /** The agent reads a send now with those it has yet to read, so unread sends hold no card. */
   takesSendNow?: true
+  /** Model-step queue boundary while background work keeps the running prompt open: `'drain'`
+   *  drains non-command follow-ups now; `'hold'` keeps later mail behind them until the step ends. */
+  queueBoundary?: 'drain' | 'hold'
   /** The chat's current provider; cards whose saved `optionsAgent` differs drop stale options. */
   provider?: string
   /** Runtime fence of the most recent switch; legacy untagged cards drop stale options once set. */

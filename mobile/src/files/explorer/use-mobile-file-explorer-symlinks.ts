@@ -8,6 +8,7 @@ import {
   getMobileFileKind,
   joinRelativePath,
   type MobileDirEntry,
+  type ToggleDirectory,
   type TreeNode
 } from './file-tree'
 import { isPathOrDescendant } from './mobile-file-explorer-mutations'
@@ -17,7 +18,7 @@ const NO_SYMLINK_DIRS: ReadonlySet<string> = new Set()
 
 type OpenSymlinkHandlers = {
   filtering: boolean
-  onToggleDirectory: (relativePath: string) => void
+  onToggleDirectory: ToggleDirectory
   previewFile: (relativePath: string, displayName: string) => void
 }
 
@@ -190,9 +191,12 @@ export function useMobileFileExplorerSymlinks(args: {
     (
       relativePath: string,
       expanded: ReadonlySet<string>,
-      handlersRef: { current: OpenSymlinkHandlers }
+      handlersRef: { current: OpenSymlinkHandlers },
+      folderChain?: readonly string[]
     ) => {
+      // Only real folders can form a chain, even if a link used to occupy the same path.
       if (
+        !folderChain &&
         client &&
         connStateRef.current === 'connected' &&
         !expanded.has(relativePath) &&
@@ -205,7 +209,7 @@ export function useMobileFileExplorerSymlinks(args: {
         return
       }
       cancelPendingSymlink()
-      handlersRef.current.onToggleDirectory(relativePath)
+      handlersRef.current.onToggleDirectory(relativePath, folderChain)
     },
     [cancelPendingSymlink, client, openSymlink, openedSymlinkDirs]
   )

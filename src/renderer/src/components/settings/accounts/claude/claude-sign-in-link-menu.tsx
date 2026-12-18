@@ -1,3 +1,4 @@
+import { copySignInLink } from '../sign-in/copy-sign-in-link'
 import { ChevronDown, Link } from 'lucide-react'
 import { toast } from 'sonner'
 import { translate } from '@/i18n/i18n'
@@ -30,13 +31,7 @@ export function withCopiedClaudeLink(
       if (!link) {
         return
       }
-      await window.api.ui.writeClipboardText(link)
-      toast.success(
-        translate(
-          'accounts.claude.signInLinkCopied',
-          'Sign-in link copied. Open it in a private window to sign in with a different account.'
-        )
-      )
+      await copySignInLink(link)
     })
     .catch((error: unknown) => {
       console.warn('Could not copy the Claude sign-in link:', error)
