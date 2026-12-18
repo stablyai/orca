@@ -1,3 +1,5 @@
+import { toast } from 'sonner'
+import { translate } from '@/i18n/i18n'
 import { useCallback, useEffect, useInsertionEffect, useRef, useState, type RefObject } from 'react'
 import { isDictationUnderway, type DictationSession } from './dictation-session-machine'
 import { dispatchDictationControl } from './dictation-control-events'
@@ -26,7 +28,8 @@ function matchesComposer(
 type ComposerSendQueue = (
   root: HTMLElement,
   scopeKey: string | undefined,
-  send: () => void
+  send: () => void,
+  cancel: () => void
 ) => boolean
 let composerSendQueue: ComposerSendQueue | null = null
 
@@ -41,6 +44,22 @@ export function useSendAfterDictation<Intent>(
 ): (intent?: Intent) => void {
   const [pending, setPending] = useState<{ intent?: Intent; scopeKey?: string } | null>(null)
   const released = useRef<typeof pending>(null)
+  const waiting = useRef(false)
+  const queued = useRef(false)
+  useInsertionEffect(
+    () => () => {
+      if (waiting.current) {
+        waiting.current = false
+        toast.message(
+          translate(
+            'auto.components.dictation.queued-send.canceled',
+            'Send canceled because you left the draft. Your text is still saved as a draft.'
+          )
+        )
+      }
+    },
+    []
+  )
   // Why insertion: a chat hidden by Activity still commits this render but runs no other effects until shown; use-dictation-queued-send.test.tsx guards this across React upgrades.
   useInsertionEffect(() => {
     if (pending && released.current !== pending) {
@@ -49,14 +68,32 @@ export function useSendAfterDictation<Intent>(
         return
       }
       // The send updates state, which an insertion effect may not.
-      queueMicrotask(() => sendMessage(pending.intent))
+      queueMicrotask(() => {
+        if (waiting.current) {
+          waiting.current = false
+          sendMessage(pending.intent)
+        }
+      })
     }
   }, [pending, scopeKey, sendMessage])
   return (intent) => {
     const queue = (): void => {
+      queued.current = false
+      if (!waiting.current) {
+        return
+      }
       setPending({ intent, scopeKey })
     }
-    if (!root.current || !composerSendQueue?.(root.current, scopeKey, queue)) {
+    const cancel = (): void => {
+      if (queued.current) {
+        queued.current = false
+        waiting.current = false
+      }
+    }
+    if (root.current && composerSendQueue?.(root.current, scopeKey, queue, cancel)) {
+      queued.current = true
+      waiting.current = true
+    } else {
       sendMessage(intent)
     }
   }
@@ -77,16 +114,17 @@ export function useDictationQueuedSend(
   sessionRef: RefObject<DictationSession>,
   keptRef: RefObject<DictationKeptRecording | null>
 ) {
-  const queuedRef = useRef<{ run: number; send: QueuedSend } | null>(null)
+  const queuedRef = useRef<{ run: number; send: QueuedSend; cancel?: () => void } | null>(null)
   const [queuedKind, setQueuedKind] = useState<DictationQueuedSendKind | null>(null)
 
   const queue = useCallback(
-    (kind: DictationQueuedSendKind, send: QueuedSend): boolean => {
+    (kind: DictationQueuedSendKind, send: QueuedSend, cancel?: () => void): boolean => {
       const { phase, run, sessionId } = sessionRef.current
       if (sessionId === null || !(isDictationUnderway(phase) || phase === 'stopping')) {
         return false
       }
-      queuedRef.current = { run, send }
+      queuedRef.current?.cancel?.()
+      queuedRef.current = { run, send, cancel }
       setQueuedKind(kind)
       dispatchDictationControl('stop')
       return true
@@ -95,7 +133,7 @@ export function useDictationQueuedSend(
   )
 
   useEffect(() => {
-    composerSendQueue = (root, scopeKey, send) => {
+    composerSendQueue = (root, scopeKey, send, cancel) => {
       const kept = keptRef.current
       if (kept && !kept.target && sessionRef.current.sessionId !== null) {
         const composer = getDictationComposerTarget(root)
@@ -107,7 +145,7 @@ export function useDictationQueuedSend(
       if (target?.kind !== 'composer') {
         return false
       }
-      return matchesComposer(target, root, scopeKey) && queue('chat', send)
+      return matchesComposer(target, root, scopeKey) && queue('chat', send, cancel)
     }
     return () => {
       composerSendQueue = null
@@ -154,6 +192,7 @@ export function useDictationQueuedSend(
   )
 
   const clear = useCallback(() => {
+    queuedRef.current?.cancel?.()
     queuedRef.current = null
     setQueuedKind(null)
   }, [])

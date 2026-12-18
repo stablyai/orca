@@ -3,7 +3,7 @@ import { useAppStore } from '@/store'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { useAudioCapture } from '@/components/dictation/use-audio-capture'
 import { DictationIndicator } from './DictationIndicator'
-import { captureInsertionTarget, focusedDictationComposer } from './dictation-insertion-target'
+import { captureInsertionTarget } from './dictation-insertion-target'
 import { captureDictationContext } from './dictation-context'
 import { dictationPillAnchorFor, type DictationPillAnchor } from './dictation-pill-anchor'
 import {
@@ -133,17 +133,18 @@ export function DictationController() {
       if (sessionRef.current.run !== run) {
         return
       }
-      // A stopped engine can leave its last preview without a final. Keep it for review only.
+      beforeEnd?.()
+      await landCleanup()
+      if (sessionRef.current.run !== run) {
+        return
+      }
+      // Read the current preview after cleanup so a late final takes precedence.
       const preview = useAppStore.getState().liveText.tentative.trim()
       if (preview && keptRef.current?.target?.kind === 'composer') {
         deliverRef.current?.(preview)
-        // A delayed final during cleanup must not append the rescued preview a second time.
-        deliverRef.current = null
       } else if (!sessionRef.current.heardFinalText && getCapturedChunkCount() > 0) {
         showNoSpeechDetectedToast()
       }
-      beforeEnd?.()
-      await landCleanup()
       await releaseQueuedSend(
         run,
         stopped && !preview && !captureInterrupted.current && sessionRef.current.heardFinalText
@@ -202,10 +203,6 @@ export function DictationController() {
     const next = dispatch({ type: 'stop' })
     if (next === previous) {
       return
-    }
-    const kept = keptRef.current
-    if (kept) {
-      kept.target ??= focusedDictationComposer()
     }
     if (previous.phase === 'starting') {
       // Startup finishes once the engine is up, so the buffered words land.

@@ -83,7 +83,8 @@ export function useDictationCleanup(keptRef: RefObject<DictationKeptRecording | 
       skip()
       return true
     }
-    keptRef.current?.deliver.releaseHeld()
+    const kept = keptRef.current
+    kept?.deliver.releaseHeld(undefined, kept.target)
     return false
   }, [keptRef])
 
