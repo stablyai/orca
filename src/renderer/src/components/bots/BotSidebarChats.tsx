@@ -1,3 +1,4 @@
+import { AtlasActions, useAtlasOrder } from './atlas/Atlas'
 import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef } from 'react'
 import { useShallow } from '@/store/shallow'
 import { AttachedWorktreeCards } from '@/components/sidebar/AttachedWorktreeCards'
@@ -141,7 +142,7 @@ export function BotSidebarChats({
   }, [])
   const liveLineIds = useMemo(() => botLiveWorkspaceIds(chats, lineLive), [chats, lineLive])
   const revealHeld = useMemo(() => toRevealHeld(reveal), [reveal])
-  const { recent, older } = useBotSidebarOlderChats({
+  const { recent: nativeRecent, older } = useBotSidebarOlderChats({
     bot,
     entryKey: botSidebarEntryKey(bot),
     views: view.chats,
@@ -157,6 +158,7 @@ export function BotSidebarChats({
     fresh: tree.state === 'ready' && tree.landed && !tree.refreshFailed && !tree.changeUnread,
     held
   })
+  const recent = useAtlasOrder(nativeRecent)
   useLayoutEffect(() => {
     const ids = new Set(older.map((chatView) => chatView.chat.chatId))
     // A chat that leaves the older list no longer counts as a focused older row, even if it folds again.
@@ -250,7 +252,7 @@ export function BotSidebarChats({
       ? [
           <BotSidebarOlderToggle
             key={OLDER_TOGGLE_KEY}
-            count={older.length}
+            chatIds={older.map((v) => v.chat.chatId)}
             open={showOlder}
             onToggle={onToggleOlder}
             onRemovedWithFocus={markToggleLeftWithFocus}
@@ -393,6 +395,7 @@ function BotSidebarChat({
           >
             {title}
           </span>
+          <AtlasActions chatIds={[chat.chatId]} />
           <BotChatRowEnd
             text={trailing}
             fold={foldable ? { open, name: title, onToggle: () => toggle(open) } : null}
