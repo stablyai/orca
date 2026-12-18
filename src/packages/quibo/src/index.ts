@@ -1,5 +1,7 @@
 export const QUIBO_CORE_PACKAGE = '@quibo/core'
 export * from './hub/schema'
+export * from './hub/discovery'
+export * from './hub/project-switcher'
 export * from './bridge/mcp-client'
 export * from './bridge/ticket-cli'
 export * from './bridge/pg-dsn'

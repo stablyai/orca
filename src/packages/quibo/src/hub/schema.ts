@@ -12,7 +12,7 @@ const text = z.string().trim().min(1)
 const dsnRef = z.union([
   z.strictObject({ env: text }),
   z.strictObject({ keychain: z.strictObject({ service: text, account: text.optional() }) }),
-  z.strictObject({ envFile: text, key: text })
+  z.strictObject({ envFile: text, key: z.string().regex(/^[A-Za-z_]\w*$/) })
 ])
 
 const mcpEndpoint = z.discriminatedUnion('transport', [
@@ -25,12 +25,20 @@ const mcpEndpoint = z.discriminatedUnion('transport', [
   z.strictObject({ transport: z.literal('http'), url: z.url({ protocol: /^https?$/ }) })
 ])
 
+const heartbeat = z.strictObject({
+  name: text,
+  files: z.array(text).min(1),
+  freshMs: z.number().positive().optional(),
+  staleMs: z.number().positive().optional()
+})
+
 // Loose so keys owned by other tools sharing the hub file survive.
 const hubSchema = z.looseObject({
   engine: text.optional(),
   repos: z.record(z.string(), z.looseObject({ path: text.optional() })).default({}),
   postgres: z.strictObject({ dsn: dsnRef }).optional(),
   mcp: mcpEndpoint.optional(),
+  heartbeats: z.array(heartbeat).optional(),
   host: z.looseObject({ adapter: z.enum(['herdr', 'orca']) }).optional()
 })
 
@@ -63,7 +71,7 @@ export function mergeHubConfig(base: unknown, local: unknown): unknown {
   return Object.fromEntries(merged)
 }
 
-function resolveHubPath(root: string, path: string): string {
+export function resolveHubPath(root: string, path: string): string {
   if (path === '~' || path.startsWith('~/') || path.startsWith('~\\')) {
     return join(homedir(), path.slice(1))
   }
@@ -78,7 +86,7 @@ export function parseHubConfig(root: string, base: unknown, local: unknown = {})
   if (!parsed.success) {
     throw new HubConfigError(`Invalid hub config in ${root}:\n${z.prettifyError(parsed.error)}`)
   }
-  const { engine, repos, postgres } = parsed.data
+  const { engine, repos, postgres, heartbeats } = parsed.data
   return {
     ...parsed.data,
     root,
@@ -92,7 +100,11 @@ export function parseHubConfig(root: string, base: unknown, local: unknown = {})
     postgres:
       postgres && 'envFile' in postgres.dsn
         ? { dsn: { ...postgres.dsn, envFile: resolveHubPath(root, postgres.dsn.envFile) } }
-        : postgres
+        : postgres,
+    heartbeats: heartbeats?.map((beat) => ({
+      ...beat,
+      files: beat.files.map((file) => resolveHubPath(root, file))
+    }))
   }
 }
 

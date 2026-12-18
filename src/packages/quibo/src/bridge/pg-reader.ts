@@ -1,6 +1,7 @@
 import { Pool } from 'pg'
 import { z } from 'zod'
-import { parseFactoryDsn, resolveFactoryDsn } from './pg-dsn'
+import type { DsnRef } from '../hub/schema'
+import { parseFactoryDsn, resolveDsn } from './pg-dsn'
 
 const QUERY_TIMEOUT_MS = 2000
 const MAX_CONNECTIONS = 3
@@ -50,18 +51,20 @@ export class PgReaderError extends Error {
 }
 
 export type PgReaderOptions = {
-  dsn?: string
+  /** Where the project keeps its DSN. */
+  dsn: DsnRef
   env?: NodeJS.ProcessEnv
-  envFile?: string
 }
 
 function clampLimit(limit: number): number {
   return Math.min(Math.max(Math.trunc(limit) || 1, 1), 1000)
 }
 
-export async function createPgReader(options: PgReaderOptions = {}) {
+export type PgReader = Awaited<ReturnType<typeof createPgReader>>
+
+export async function createPgReader(options: PgReaderOptions) {
   const pool = new Pool({
-    ...parseFactoryDsn(await resolveFactoryDsn(options)),
+    ...parseFactoryDsn(await resolveDsn(options.dsn, options.env)),
     max: MAX_CONNECTIONS,
     connectionTimeoutMillis: QUERY_TIMEOUT_MS,
     query_timeout: QUERY_TIMEOUT_MS,

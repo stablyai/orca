@@ -58,7 +58,7 @@ export async function connectMessagesClient(
       : new StdioClientTransport({
           command: endpoint.command,
           args: endpoint.args,
-          // The SDK passes only a safe base environment, so LH_AGENT must come from the hub config.
+          // The SDK passes only a safe base environment, so anything the server needs (agent name, …) comes from the hub config.
           env: endpoint.env,
           cwd: options.cwd
         })
