@@ -34885,6 +34885,21 @@
       "footnote": "Slack messages aren’t affected. You can change this anytime in Settings › Bots.",
       "usePrevious": "Use previous",
       "keepNew": "Keep new default"
+    },
+    "folders": {
+      "ungrouped": "Ungrouped",
+      "newFolder": "New folder",
+      "defaultName": "New folder",
+      "rename": "Rename folder",
+      "delete": "Delete folder (keeps its bots)",
+      "newBotHere": "New bot in this folder",
+      "moveTo": "Move to folder",
+      "moveToNew": "Move to new folder",
+      "unreadCount": "{{count}} unread",
+      "headerLabel": "{{name}}, {{working}} of {{total}} working, {{attention}} need you, {{unread}} unread",
+      "expandAll": "Expand all folders",
+      "collapseAll": "Collapse all folders",
+      "jumpToNeedsYou": "Go to the bot that needs you"
     }
   },
   "plugins": {

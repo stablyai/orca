@@ -7,6 +7,7 @@ import { isSharedBotHost } from '@/runtime/hosts/shared-bot-hosts/shared-bot-hos
 import { canHidePoppedOut } from '@/lib/workspace/ownership/window-ownership-client'
 import { getWorkspaceMarkerWindowKey } from '@/lib/workspace/ownership/window-ownership-index'
 import type { ExecutionHostId } from '../../../../shared/execution-host/execution-host'
+import { expandBotSidebarFolderOf } from '../../../../shared/bots/bot-sidebar-folders'
 
 type RevealableEntry = {
   kind: 'bot' | 'group'
@@ -77,7 +78,12 @@ export function revealBotSidebarRow({
   if (store.collapsedGroups.has(BOTS_GROUP_KEY)) {
     store.toggleCollapsedGroup(BOTS_GROUP_KEY)
   }
-  let retries = defer ? 1 : 0
+  // A row in a folded custom folder is not listed until its folder opens, and that opening commits
+  // after this call: a caller's flushSync covered only its own updates, so look for the row a frame later.
+  const foldersBefore = store.botSidebarFolders
+  store.updateBotSidebarFolders((current) => expandBotSidebarFolderOf(current, sidebarKey))
+  const waitAFrame = defer || useAppStore.getState().botSidebarFolders !== foldersBefore
+  let retries = waitAFrame ? 1 : 0
   let seekDeadline: number | null = null
   const step = (): void => {
     frame = null
@@ -103,7 +109,7 @@ export function revealBotSidebarRow({
         ?.focus({ preventScroll: true })
     }
   }
-  if (defer) {
+  if (waitAFrame) {
     frame = requestAnimationFrame(step)
   } else {
     step()

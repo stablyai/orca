@@ -34826,6 +34826,21 @@
     "chatAgentSwitch": {
       "thisChatOnly": "仅限此聊天",
       "defaultStays": "{{name}} 的默认智能体仍为 {{agent}}。如需更改，请在主聊天中切换。"
+    },
+    "folders": {
+      "ungrouped": "未分组",
+      "newFolder": "新建分组",
+      "defaultName": "新分组",
+      "rename": "重命名分组",
+      "delete": "删除分组（保留其中的 bot）",
+      "newBotHere": "在此分组新建 bot",
+      "moveTo": "移动到分组",
+      "moveToNew": "移动到新分组",
+      "unreadCount": "{{count}} 条未读",
+      "headerLabel": "{{name}}，共 {{total}} 个，{{working}} 个运行中，{{attention}} 个待处理，{{unread}} 个未读",
+      "expandAll": "全部展开分组",
+      "collapseAll": "全部收起分组",
+      "jumpToNeedsYou": "跳到需要你处理的 Bot"
     }
   },
   "speechModelUpdate": {

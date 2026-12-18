@@ -21,6 +21,7 @@ import {
 import type { BotAppsStep } from './apps/BotAppsCatalog'
 import type { BotGroupMembersDialog } from './BotGroupMembersDialog'
 import type { AddConnectorDialogBody } from './AddConnectorDialog'
+import type { Bot } from '../../../../shared/bot-types'
 
 const NewBot = lazyWithPreload(
   () => import('./NewBotDialog').then((module) => ({ default: module.NewBotDialogBody })),
@@ -137,11 +138,14 @@ function BotDialogShell({
 export function LazyBotCreationDialog({
   mode,
   onClose,
+  onMade,
   onCreated,
   onImport
 }: {
   mode: 'new' | 'import'
   onClose: () => void
+  /** The bot the new bot form made, just before it closes. */
+  onMade?: (made: Pick<Bot, 'hostId' | 'id'>) => void
   onCreated: () => void
   onImport: () => void
 }): React.JSX.Element {
@@ -189,6 +193,9 @@ export function LazyBotCreationDialog({
             open
             onOpenChange={(_open, made) => {
               created.current = Boolean(made)
+              if (made) {
+                onMade?.(made)
+              }
               onClose()
             }}
             onCreated={onCreated}

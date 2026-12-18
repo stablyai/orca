@@ -25,29 +25,46 @@ import { callBotRpc } from '@/lib/bot-hosts'
 import { botErrorMessage } from './bot-presentation'
 import type { BotSidebarSelectionEntry } from './use-bot-sidebar-selection'
 
+/** Custom folders' rows (headers with their members) and how a drop among them is saved. */
+export type BotSidebarReorderFolders<Row extends { id: string }> = {
+  active: boolean
+  rows: readonly Row[]
+  tabOrder: (row: Row, index: number) => number
+  commitDrop: (id: string, index: number) => void
+}
+
 /** Drag-reorder controller for the Bots sidebar's single root bucket. */
-export function useBotSidebarReorder(
+export function useBotSidebarReorder<Row extends { id: string }>(
   entries: readonly BotSidebarSelectionEntry[],
   listRef: React.RefObject<HTMLDivElement | null>,
-  canReorder: boolean
+  canReorder: boolean,
+  folders?: BotSidebarReorderFolders<Row>
 ) {
+  const folderRows = folders?.rows
+  const folderTabOrder = folders?.tabOrder
   const botIdsByBucket = useMemo(
-    () => new Map([[ROOT_PROJECT_GROUP_HEADER_BUCKET, entries.map(({ id }) => id)]]),
-    [entries]
+    () =>
+      new Map([[ROOT_PROJECT_GROUP_HEADER_BUCKET, (folderRows ?? entries).map(({ id }) => id)]]),
+    [entries, folderRows]
   )
   const dragItemById = useMemo(
     () =>
       new Map<string, ProjectGroupHeaderDragItem>(
-        // An entry never placed takes no order, so the first drop writes one for every entry.
-        entries.map((entry) => [
-          entry.id,
-          {
-            parentGroupId: null,
-            tabOrder: (entry.kind === 'bot' ? entry.bot : entry.group).sidebarOrder ?? -1
-          }
-        ])
+        folderRows && folderTabOrder
+          ? folderRows.map((row, index) => [
+              row.id,
+              { parentGroupId: null, tabOrder: folderTabOrder(row, index) }
+            ])
+          : // An entry never placed takes no order, so the first drop writes one for every entry.
+            entries.map((entry) => [
+              entry.id,
+              {
+                parentGroupId: null,
+                tabOrder: (entry.kind === 'bot' ? entry.bot : entry.group).sidebarOrder ?? -1
+              }
+            ])
       ),
-    [entries]
+    [entries, folderRows, folderTabOrder]
   )
   const commitOrder = useCallback(
     (id: string, sidebarOrder: number) => {
@@ -73,7 +90,11 @@ export function useBotSidebarReorder(
   const drag = useFloatingProjectGroupHeaderDrag({
     sidebarProjectGroupHeaderIdsByBucket: botIdsByBucket,
     projectGroupById: dragItemById,
-    onCommitProjectGroupTabOrder: canReorder ? commitOrder : () => {},
+    onCommitProjectGroupTabOrder: !canReorder
+      ? () => {}
+      : folders?.active
+        ? folders.commitDrop
+        : commitOrder,
     onWindowDrop: window.api?.ownership?.dropTarget
       ? (event, id) =>
           dropOutsideWindow(event, (target, dropPoint) => {
