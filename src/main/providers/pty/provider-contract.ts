@@ -1,3 +1,4 @@
+import type { PtyCellSize } from '../../../shared/terminal/pty/pty-cell-size'
 import type { DaemonLaunchNoteChange } from '../../daemon/protocol/daemon-launch-note-protocol'
 import type {
   PtyFencedTerminationRequest,
@@ -62,6 +63,7 @@ export type PtyHistorySeed = {
 export type PtySpawnOptions = {
   cols: number
   rows: number
+  cell?: PtyCellSize
   cwd?: string
   /** Exact per-spawn cwd already proven by main; providers validate any other resolved path. */
   prevalidatedCwd?: string
@@ -166,7 +168,7 @@ export type IPtyProvider = {
   write(id: string, data: string): boolean | void
   /** Durable claims require real write settlement; fire-and-forget providers must report inability to settle. */
   writeWithSettlement: (id: string, data: string) => WriteSettlement | Promise<WriteSettlement>
-  resize(id: string, cols: number, rows: number): void
+  resize(id: string, cols: number, rows: number, cell?: PtyCellSize): void
   /** Best-effort kernel backpressure; unsupported/legacy providers omit or no-op, leaving output caps to bound memory. */
   pauseProducer?: (id: string) => void
   resumeProducer?: (id: string) => void

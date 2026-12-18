@@ -31,6 +31,7 @@ import { findDuplicateLarkAppError, larkAppAlreadyLinkedErrorForHost } from './l
 import {
   INITIAL_LARK_SETUP_STEP,
   LARK_SETUP_ERR,
+  larkRegionSupportsQr,
   reduceLarkSetupStep,
   type LarkSetupStep
 } from './lark-setup-step'
@@ -76,7 +77,7 @@ export function BotLarkSetupDialog(p: {
       : INITIAL_LARK_SETUP_STEP)
   const [step, dispatch] = useReducer(reduceLarkSetupStep, startStep)
   const [busy, setBusy] = useState(false)
-  const initExp = startStep.kind === 'qr' ? startStep.session.expiresAt : 0
+  const initExp = startStep.kind === 'qr' && startStep.session ? startStep.session.expiresAt : 0
   const [remainingMs, setRemainingMs] = useState(() => Math.max(0, initExp - Date.now()))
   const [poll, setPoll] = useState({ seq: 0, delayMs: 5_000, failures: 0 })
   const sessionIdRef = useRef<string | null>(null)
@@ -105,7 +106,11 @@ export function BotLarkSetupDialog(p: {
   const startQr = async (region: 'feishu' | 'lark') => {
     cancelActiveQr()
     const attempt = attemptRef.current
-    const res = await withBusy(setBusy, () => calls.startQr({ botId: bot.id, region }))
+    setPoll({ seq: 0, delayMs: 5_000, failures: 0 })
+    expiresAtRef.current = 0
+    setRemainingMs(0)
+    dispatch({ type: 'qr_starting', region })
+    const res = await calls.startQr({ botId: bot.id, region })
     if (attemptRef.current !== attempt) {
       if (res.ok) {
         void calls.cancelQr({ sessionId: res.value.sessionId })
@@ -113,7 +118,7 @@ export function BotLarkSetupDialog(p: {
       return
     }
     if (!res.ok) {
-      return dispatch({ type: 'error', error: res.error })
+      return dispatch({ type: 'qr_failed', error: res.error })
     }
     const [ttlMs, expAt] = qrExpiryWindow(res.value)
     sessionIdRef.current = res.value.sessionId
@@ -123,8 +128,9 @@ export function BotLarkSetupDialog(p: {
     dispatch({ type: 'qr_started', session: res.value })
   }
 
-  const qrSessionId = step.kind === 'qr' ? step.session.sessionId : null
-  const qrActive = open && step.kind === 'qr' && !step.expired && step.error === null
+  const qrSessionId = step.kind === 'qr' ? (step.session?.sessionId ?? null) : null
+  const qrActive =
+    open && step.kind === 'qr' && step.session !== null && !step.expired && step.error === null
   const watch =
     step.kind === 'pending-admin' || step.kind === 'pending-enable' || step.kind === 'manual-finish'
       ? step
@@ -302,7 +308,10 @@ export function BotLarkSetupDialog(p: {
   const checkAgain = (s: PendingApprovalStep) =>
     void withBusy(setBusy, () => probeLarkApproval(bot.hostId, s, dispatch, true, approvalRef))
   const common = { botName: bot.name, hostLabel: computerLabel, service, busy, onClose: close }
-  const pickRegion = (region: LarkRegion) => dispatch({ type: 'pick_region', region })
+  const pickRegion = (region: LarkRegion) => {
+    cancelActiveQr()
+    dispatch({ type: 'pick_region', region })
+  }
   return (
     <ConnectorSetupDialog
       open={open}
@@ -311,7 +320,7 @@ export function BotLarkSetupDialog(p: {
       connector={LARK}
       service={service}
       botName={bot.name}
-      waiting={qrActive}
+      waiting={open && step.kind === 'qr' && !step.expired && step.error === null}
       pillAboveWorkspace
       contentClassName={isCompactStep ? 'sm:max-w-[456px]' : undefined}
       onOpenAutoFocus={(event) => {
@@ -372,7 +381,11 @@ export function BotLarkSetupDialog(p: {
           onPickRegion={pickRegion}
           onConnect={(id, sec) => void onManualConnect(id, sec)}
           onClearError={() => dispatch({ type: 'clear_error' })}
-          onUseQr={() => dispatch({ type: 'open_region' })}
+          onUseQr={() =>
+            larkRegionSupportsQr(step.region)
+              ? void startQr(step.region)
+              : dispatch({ type: 'open_region' })
+          }
         />
       ) : (
         <LarkManualFinishStep {...common} step={step} />

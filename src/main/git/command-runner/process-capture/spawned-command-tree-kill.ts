@@ -132,7 +132,8 @@ export function endAbandonedWorkerChild(
 /** Resolves once the stop is done; a stopped child's own close still reports its termination. */
 export function killSpawnedCommandTree(child: StoppedCommandChild): Promise<void> {
   if (!(child instanceof WorkerThreadChildProcess)) {
-    return startTreeKill(child).wait
+    // A failed native spawn has no PID. On POSIX a kill before its error arrives can signal our group.
+    return child.pid ? startTreeKill(child).wait : Promise.resolve()
   }
   // Nothing reads a child being stopped; its remaining output stays on the worker.
   child.discardOutput()

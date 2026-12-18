@@ -71,6 +71,7 @@ export class RuntimeBrowserTabCreation {
       | 'getAvailableAuthoritativeWindowId'
       | 'getOffscreenBrowserBackend'
       | 'getAuthoritativeWindowId'
+      | 'ownerWindowKeyForBrowserTarget'
       | 'markHeadlessBrowserSessionTabActive'
       | 'notifyHeadlessBrowserSessionTabsChanged'
       | 'notifyBrowserPageList'
@@ -179,7 +180,7 @@ export class RuntimeBrowserTabCreation {
       params.split ? { direction: params.split, fromTabId: params.splitFromTabId } : undefined,
       undefined,
       // A window's page joins, or follows, the tab a paired desktop named.
-      { browserTabId: params.browserTabId, afterTabId: params.afterTabId }
+      { browserTabId: params.browserTabId, afterTabId: params.afterTabId, hostId: worktree?.hostId }
     )
 
     // Wait for operability, but retain the created id if mounting times out.

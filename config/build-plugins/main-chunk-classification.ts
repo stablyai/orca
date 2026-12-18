@@ -1,4 +1,10 @@
 import {
+  PACKED_BACKEND_AGENT_SESSION_CHUNK,
+  PACKED_BACKEND_ORCHESTRATION_DB_CHUNK,
+  PACKED_BACKEND_WORKSPACE_CLEANUP_CHUNK,
+  TERMINAL_EMULATION_CHUNK
+} from './main-chunk-classification-rules'
+import {
   classifyMainLazyChunk,
   classifyPackedBackendLazyChunk,
   normalizeModulePath,
@@ -13,6 +19,11 @@ export type MainChunkGraphSets = {
   mainBootStaticIds: Set<string>
   mainDeferredStartupStaticIds: Set<string>
   mainPluginStartupStaticIds: Set<string>
+  mainPluginCatalogStaticIds: Set<string>
+  agentSessionStartupRpcIds: Set<string>
+  orchestrationDbIds: Set<string>
+  workspaceCleanupRunnerIds: Set<string>
+  terminalEmulationIds: Set<string>
   workerCoreIds: Set<string>
   lightweightWorkerIds: Set<string>
   watchdogWorkerIds: Set<string>
@@ -32,12 +43,30 @@ export type MainChunkGraphSets = {
   backendUsageIds: Set<string>
 }
 
+// Jira shares this tiny leaf with the journal worker's lazy markdown; in the boot-loaded desktop half GitHub PR refresh loads no journal chunk.
+function isZodIsolatedEagerLeaf(normalizedId: string): boolean {
+  return normalizedId.endsWith('/src/shared/text/prose-url-boundary.ts')
+}
+
+// Desktop startup static closures (incl. restored agent-session RPCs): a `-desktop` half never requires its worker-only half.
+function isDesktopStartupStatic(id: string, sets: MainChunkGraphSets): boolean {
+  return (
+    sets.mainBackendReadyStaticIds.has(id) ||
+    sets.mainBootStaticIds.has(id) ||
+    sets.mainDeferredStartupStaticIds.has(id) ||
+    sets.mainPluginStartupStaticIds.has(id) ||
+    sets.mainPluginCatalogStaticIds.has(id) ||
+    sets.agentSessionStartupRpcIds.has(id)
+  )
+}
+
 export function classifyMainBuildModule(
   id: string,
   sharedCount: number,
   sets: MainChunkGraphSets
 ): string {
   const isMainStatic = sets.rawMainStaticIds.has(id)
+  const isDesktopStatic = isDesktopStartupStatic(id, sets)
   const normalizedId = normalizeModulePath(id)
   if (
     sets.workerCoreIds.has(id) ||
@@ -57,9 +86,6 @@ export function classifyMainBuildModule(
   if (normalizedId.includes('/node_modules/yaml/')) {
     return `${UNPACKED_CHUNK_PREFIX}yaml`
   }
-  if (sets.lightweightWorkerIds.has(id) && sets.daemonIds.has(id)) {
-    return `${UNPACKED_CHUNK_PREFIX}worker-daemon`
-  }
   if (
     sets.watchdogWorkerIds.has(id) &&
     (sets.daemonIds.has(id) ||
@@ -74,7 +100,8 @@ export function classifyMainBuildModule(
   }
   if (
     sets.lightweightWorkerIds.has(id) &&
-    (sets.cliIds.has(id) ||
+    (sets.daemonIds.has(id) ||
+      sets.cliIds.has(id) ||
       sets.unpackedWorkerIds.has(id) ||
       sets.sessionScannerIds.has(id) ||
       sets.zodFreeWorkerIds.has(id) ||
@@ -90,8 +117,11 @@ export function classifyMainBuildModule(
     return `${UNPACKED_CHUNK_PREFIX}scanner-zodfree-shared`
   }
   if (sets.sessionScannerIds.has(id)) {
-    return isMainStatic || sets.zodIsolatedStaticIds.has(id)
-      ? `${UNPACKED_CHUNK_PREFIX}scanner-startup`
+    if (isMainStatic || sets.zodIsolatedStaticIds.has(id)) {
+      return `${UNPACKED_CHUNK_PREFIX}scanner-startup`
+    }
+    return isDesktopStatic
+      ? `${UNPACKED_CHUNK_PREFIX}session-scanner-desktop`
       : `${UNPACKED_CHUNK_PREFIX}session-scanner`
   }
   // The daemon's shared helpers (and backend bootstrap's Zod-free lock deps) stay Zod-free.
@@ -118,37 +148,63 @@ export function classifyMainBuildModule(
       ? `${UNPACKED_CHUNK_PREFIX}workers-zod-light-startup`
       : `${UNPACKED_CHUNK_PREFIX}workers-zod-light`
   }
+  if (
+    sets.terminalEmulationIds.has(id) &&
+    !isMainStatic &&
+    !isDesktopStatic &&
+    !sets.cliIds.has(id) &&
+    !sets.zodIsolatedWorkerIds.has(id) &&
+    !sets.unpackedWorkerIds.has(id) &&
+    !sets.packedWorkerIds.has(id)
+  ) {
+    return TERMINAL_EMULATION_CHUNK
+  }
   if (sets.daemonIds.has(id) && sets.zodIsolatedWorkerIds.has(id)) {
     return `${UNPACKED_CHUNK_PREFIX}daemon-zod-isolated`
   }
   if (sets.daemonIds.has(id)) {
-    return isMainStatic
-      ? `${UNPACKED_CHUNK_PREFIX}daemon-startup`
+    if (isMainStatic) {
+      return `${UNPACKED_CHUNK_PREFIX}daemon-startup`
+    }
+    return isDesktopStatic
+      ? `${UNPACKED_CHUNK_PREFIX}daemon-desktop`
       : `${UNPACKED_CHUNK_PREFIX}daemon`
   }
   if (sets.cliIds.has(id) && sets.zodIsolatedWorkerIds.has(id)) {
     return `${UNPACKED_CHUNK_PREFIX}cli-zod-shared`
   }
   if (sets.zodIsolatedWorkerIds.has(id)) {
-    return isMainStatic
-      ? `${UNPACKED_CHUNK_PREFIX}workers-zod-startup`
-      : sets.zodIsolatedStaticIds.has(id)
-        ? `${UNPACKED_CHUNK_PREFIX}workers-zod`
-        : `${UNPACKED_CHUNK_PREFIX}workers-zod-lazy`
+    if (isMainStatic) {
+      return `${UNPACKED_CHUNK_PREFIX}workers-zod-startup`
+    }
+    if (isDesktopStatic || isZodIsolatedEagerLeaf(normalizedId)) {
+      return `${UNPACKED_CHUNK_PREFIX}workers-zod-desktop`
+    }
+    return sets.zodIsolatedStaticIds.has(id)
+      ? `${UNPACKED_CHUNK_PREFIX}workers-zod`
+      : `${UNPACKED_CHUNK_PREFIX}workers-zod-lazy`
   }
   if (sets.cliIds.has(id) && isMainStatic && sets.profileIndexIds.has(id)) {
     return `${UNPACKED_CHUNK_PREFIX}cli-profile-startup`
   }
   if (sets.cliIds.has(id)) {
-    return isMainStatic
-      ? `${UNPACKED_CHUNK_PREFIX}cli-startup`
-      : sets.packedWorkerIds.has(id) || sets.unpackedWorkerIds.has(id)
-        ? `${UNPACKED_CHUNK_PREFIX}cli-workers`
-        : `${UNPACKED_CHUNK_PREFIX}cli`
+    if (isMainStatic) {
+      return `${UNPACKED_CHUNK_PREFIX}cli-startup`
+    }
+    if (sets.packedWorkerIds.has(id) || sets.unpackedWorkerIds.has(id)) {
+      return `${UNPACKED_CHUNK_PREFIX}cli-workers`
+    }
+    if (isDesktopStatic) {
+      return `${UNPACKED_CHUNK_PREFIX}cli-desktop`
+    }
+    return `${UNPACKED_CHUNK_PREFIX}cli`
   }
   if (sets.unpackedWorkerIds.has(id)) {
-    return isMainStatic
-      ? `${UNPACKED_CHUNK_PREFIX}workers-startup`
+    if (isMainStatic) {
+      return `${UNPACKED_CHUNK_PREFIX}workers-startup`
+    }
+    return isDesktopStatic
+      ? `${UNPACKED_CHUNK_PREFIX}workers-desktop`
       : `${UNPACKED_CHUNK_PREFIX}workers`
   }
   if (sets.lightweightWorkerIds.has(id)) {
@@ -167,7 +223,10 @@ export function classifyMainBuildModule(
     if (normalizedId.includes('/node_modules/pdfjs-dist/')) {
       return 'packed-workers-pdf'
     }
-    return isMainStatic ? 'packed-workers-startup' : 'packed-workers'
+    if (isMainStatic) {
+      return 'packed-workers-startup'
+    }
+    return isDesktopStatic ? 'packed-workers-desktop' : 'packed-workers'
   }
   if (sets.backendIds.has(id)) {
     if (sets.backendStaticIds.has(id)) {
@@ -188,8 +247,21 @@ export function classifyMainBuildModule(
     if (sets.mainDeferredStartupStaticIds.has(id)) {
       return 'packed-backend-deferred'
     }
-    if (sets.mainPluginStartupStaticIds.has(id)) {
+    if (sets.mainPluginStartupStaticIds.has(id) || sets.mainPluginCatalogStaticIds.has(id)) {
       return 'packed-backend-plugin-startup'
+    }
+    // Shared by both isolated chunks: in either one, loading the other would load it too.
+    if (sets.agentSessionStartupRpcIds.has(id) && sets.orchestrationDbIds.has(id)) {
+      return 'packed-backend-deferred'
+    }
+    if (sets.agentSessionStartupRpcIds.has(id)) {
+      return PACKED_BACKEND_AGENT_SESSION_CHUNK
+    }
+    if (sets.orchestrationDbIds.has(id)) {
+      return PACKED_BACKEND_ORCHESTRATION_DB_CHUNK
+    }
+    if (sets.workspaceCleanupRunnerIds.has(id)) {
+      return PACKED_BACKEND_WORKSPACE_CLEANUP_CHUNK
     }
     return sharedCount === 1 ? 'packed-backend-runtime' : classifyPackedBackendLazyChunk(id)
   }
@@ -210,6 +282,9 @@ export function classifyMainBuildModule(
   }
   if (sets.mainPluginStartupStaticIds.has(id)) {
     return `${PACKED_LAZY_CHUNK_PREFIX}plugin-startup`
+  }
+  if (sets.mainPluginCatalogStaticIds.has(id)) {
+    return `${PACKED_LAZY_CHUNK_PREFIX}plugin-catalog`
   }
   return classifyMainLazyChunk(id)
 }

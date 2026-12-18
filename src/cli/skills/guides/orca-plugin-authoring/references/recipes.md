@@ -14,7 +14,9 @@ plugin is `trusted-worker`. `ORCA plugin create <dir> --template worker-panel` s
   Declared names are typed on both sides; any other name carries JSON.
 - Worker: `orca.panels.handle(name, async (input, { panel, signal }) => output)` answers;
   `orca.panels.post(event, payload, { panel? })` pushes to every open panel of the plugin, or to
-  `panel.id` from a request. Answers are JSON (1 MiB); posts 256 KiB, 200 per 10 s.
+  `panel.id` from a request. JSON answers can be up to 1 MiB and posts up to 256 KiB (200 per
+  10 s). Both allow up to 10,000 objects including arrays and 100 levels of nesting. Check
+  `orca plugin logs <plugin-key>` for dropped posts.
 - Panel: `plugin.request(name, input, { signal, timeoutMs })` (frames: `orca.plugin.request`)
   starts the worker when needed; `plugin.on(event, handler)` hears posts. It rejects with
   `unknown_method` (no handler), `timeout` (default 30 s, max 120 s; the handler's `signal` aborts

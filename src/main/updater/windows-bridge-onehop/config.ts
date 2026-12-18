@@ -163,6 +163,7 @@ export type OneHopRunnerDeps<
   writeState: (state: WindowsBridgeOneHopState) => boolean | Promise<boolean>
   prepareProxy: () => Promise<void>
   resolveFeed: (signal: AbortSignal) => Promise<ResolvedDefaultReleaseFeed>
+  prepareUpdaterProxy: () => Promise<boolean>
   loadAutoUpdater: () => OneHopAutoUpdater<TToken>
   createUpdaterLogger: () => ElectronAutoUpdater['logger']
   resolveInstallDirectory: () => string | undefined
