@@ -1,8 +1,10 @@
 // The open item's top: number and title, when and where it was made, its status (and snooze) and its links. It
 // stays at the top of the item's scroll the whole time (CSS sticky, nothing read on scroll), so the
 // links are in view while the owner reads the activity or answers a question below.
-import { AlarmClock, Check, ChevronDown } from 'lucide-react'
+import { AlarmClock, Check, ChevronDown, Pencil } from 'lucide-react'
+import { useEffect, useRef, useState } from 'react'
 import { Button } from '@/components/ui/button'
+import { Input } from '@/components/ui/input'
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -14,6 +16,7 @@ import { useNow } from '@/lib/window-activity/use-now'
 import { useTranslate } from '@/i18n/use-translate'
 import type { Bot } from '../../../../../shared/bot-types'
 import {
+  BOT_ITEM_LIMITS,
   botItemPickerStatuses,
   formatBotItemNumber,
   isBotItemSnoozed,
@@ -27,9 +30,15 @@ import { BotItemSnoozeMenuItems, type BotItemSnoozing } from './BotItemSnooze'
 import { formatBotItemSnoozeTime } from './bot-item-snooze-time'
 import { botItemPickName, botItemStatusName } from './bot-item-status-name'
 import { botHostTakes } from '../bot-host-capability'
-import { BOTS_ITEM_WAITING_CAPABILITY } from '../../../../../shared/bot-runtime-capabilities'
+import { botErrorMessage } from '../bot-presentation'
+import {
+  BOTS_ITEM_EDIT_RUNTIME_CAPABILITY,
+  BOTS_ITEM_WAITING_CAPABILITY
+} from '../../../../../shared/bot-runtime-capabilities'
 import { NativeChatMessageTimestamp } from '../../native-chat/messages/rows/NativeChatMessageTimestamp'
 import { cn } from '@/lib/class-names'
+import { toast } from 'sonner'
+import { renameBotItem } from './bot-item-bulk-writes'
 import { BOT_ITEM_GUTTER } from './bot-item-gutter'
 
 export function BotItemHeader({
@@ -54,6 +63,71 @@ export function BotItemHeader({
   const t = useTranslate()
   const now = useNow(60_000)
   const snoozed = isBotItemSnoozed(item, now)
+  const canEditTitle = !deleted && botHostTakes(bot, BOTS_ITEM_EDIT_RUNTIME_CAPABILITY)
+  const [editingTitle, setEditingTitle] = useState(false)
+  const [titleDraft, setTitleDraft] = useState(item.title)
+  const [titleSaving, setTitleSaving] = useState(false)
+  const [pendingTitle, setPendingTitle] = useState<string | null>(null)
+  const titleSaveInFlightRef = useRef(false)
+  const titleCancelledRef = useRef(false)
+  const editVersionRef = useRef<number | null>(null)
+  const displayTitle = pendingTitle ?? item.title
+
+  useEffect(() => {
+    if (pendingTitle !== null && item.version !== editVersionRef.current) {
+      setPendingTitle(null)
+      editVersionRef.current = null
+    }
+  }, [item.version, pendingTitle])
+
+  const beginTitleEdit = (): void => {
+    if (!canEditTitle || titleSaving) {
+      return
+    }
+    titleCancelledRef.current = false
+    setTitleDraft(item.title)
+    setEditingTitle(true)
+  }
+
+  const cancelTitleEdit = (): void => {
+    if (titleSaving) {
+      return
+    }
+    titleCancelledRef.current = true
+    setEditingTitle(false)
+    setTitleDraft(item.title)
+  }
+
+  const commitTitleEdit = async (): Promise<void> => {
+    // A click-away blur during an in-flight Enter save must not send a second rename.
+    if (titleSaveInFlightRef.current || titleCancelledRef.current) {
+      return
+    }
+    const next = titleDraft.trim()
+    if (!next || next === item.title) {
+      setEditingTitle(false)
+      setTitleDraft(item.title)
+      return
+    }
+    titleSaveInFlightRef.current = true
+    setTitleSaving(true)
+    editVersionRef.current = item.version
+    setPendingTitle(next)
+    try {
+      await renameBotItem(bot, item, next)
+      setEditingTitle(false)
+    } catch (error) {
+      setPendingTitle(null)
+      editVersionRef.current = null
+      titleSaveInFlightRef.current = false
+      setTitleSaving(false)
+      toast.error(botErrorMessage(error))
+      return
+    }
+    titleSaveInFlightRef.current = false
+    setTitleSaving(false)
+  }
+
   return (
     <div
       ref={headerRef}
@@ -63,15 +137,60 @@ export function BotItemHeader({
       )}
     >
       <div>
-        <h2
-          title={item.title}
-          className="line-clamp-2 break-words text-[15px] font-semibold leading-[21px] text-foreground [@media(max-height:620px)]:line-clamp-1"
-        >
-          <span className="font-normal tabular-nums text-muted-foreground">
-            {formatBotItemNumber(item.number)}
-          </span>{' '}
-          {item.title}
-        </h2>
+        <div className="flex min-w-0 items-start gap-1">
+          {editingTitle ? (
+            <Input
+              autoFocus
+              aria-label={t('bots.items.edit.titleLabel', 'Item title')}
+              readOnly={titleSaving}
+              maxLength={BOT_ITEM_LIMITS.title}
+              value={titleDraft}
+              onChange={(event) => setTitleDraft(event.target.value)}
+              onBlur={() => void commitTitleEdit()}
+              onKeyDown={(event) => {
+                if (event.key === 'Enter') {
+                  event.preventDefault()
+                  void commitTitleEdit()
+                } else if (event.key === 'Escape') {
+                  event.preventDefault()
+                  cancelTitleEdit()
+                }
+              }}
+              className="h-7 min-w-0 flex-1 text-[15px] font-semibold leading-[21px]"
+            />
+          ) : (
+            <h2
+              title={displayTitle}
+              className="min-w-0 flex-1 text-[15px] font-semibold leading-[21px] text-foreground"
+            >
+              <button
+                type="button"
+                disabled={!canEditTitle || titleSaving}
+                aria-label={t('bots.items.edit.rename', 'Rename item')}
+                onClick={beginTitleEdit}
+                className="line-clamp-2 break-words text-left enabled:hover:underline disabled:cursor-default [@media(max-height:620px)]:line-clamp-1"
+              >
+                <span className="font-normal tabular-nums text-muted-foreground">
+                  {formatBotItemNumber(item.number)}
+                </span>{' '}
+                {displayTitle}
+              </button>
+            </h2>
+          )}
+          {canEditTitle && !editingTitle ? (
+            <Button
+              type="button"
+              variant="ghost"
+              size="icon-xs"
+              className="mt-px shrink-0 text-muted-foreground"
+              disabled={titleSaving}
+              aria-label={t('bots.items.edit.rename', 'Rename item')}
+              onClick={beginTitleEdit}
+            >
+              <Pencil className="size-3" />
+            </Button>
+          ) : null}
+        </div>
         <div className="mt-1 flex min-w-0 items-center gap-2">
           <StatusMenu
             item={item}

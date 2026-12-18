@@ -16,6 +16,7 @@ import {
   mailsItemChat,
   type BotItemAddInput,
   type BotItemBotActor,
+  type BotItemOwnerActor,
   type BotItemSetInput,
   type BotItemWriteOutcome
 } from './bot-items-input'
@@ -23,6 +24,8 @@ import { BotItemsReads } from './bot-items-reads'
 import type { BotItemRecord } from './bot-items-schema'
 
 type TextField = 'title' | 'description' | 'doneMeans'
+
+export type BotItemOwnerEditInput = { title: string; expectedVersion?: number }
 
 const WAIT_WORDS = {
   missing: "--status waiting needs --note '<what it waits on>'.",
@@ -97,6 +100,31 @@ export class BotItemsEdits extends BotItemsReads {
   ): BotItemWriteOutcome {
     assertBotItemSetInput(changes)
     return this.transaction(() => this.applySet(uid, changes, actor, now))
+  }
+
+  /** The owner's rename: same field diff and `edited` event as `set`, with no status move. Closed items
+   *  are included: a rename changes no state. */
+  ownerEdit(
+    uid: string,
+    input: BotItemOwnerEditInput,
+    actor: BotItemOwnerActor,
+    now = Date.now()
+  ): BotItemWriteOutcome {
+    assertBotItemText('title', input.title)
+    if (!input.title.trim()) {
+      throw new BotItemError('invalid_argument', 'An item needs a title.')
+    }
+    return this.transaction(() => {
+      const item = this.requireItem(uid)
+      assertBotItemVersion(item, input.expectedVersion)
+      if (item.title === input.title) {
+        return { uid, eventId: null, unchanged: true }
+      }
+      const fields = { title: { from: item.title, to: input.title } }
+      this.writeFields(item, fields)
+      const eventId = this.appendEvent(uid, 'edited', actor, { fields }, true, now)
+      return { uid, eventId }
+    })
   }
 
   private applySet(

@@ -32210,7 +32210,11 @@
         "pick": "负责人：{{name}}",
         "paused": "已暂停"
       },
-      "commentTextLimit": "评论最多可包含 {{max}} 个字符。请精简后重试。"
+      "commentTextLimit": "评论最多可包含 {{max}} 个字符。请精简后重试。",
+      "edit": {
+        "rename": "重命名事项",
+        "titleLabel": "事项标题"
+      }
     },
     "usageLimit": {
       "continuesAt": "将于 {{time}} 继续",

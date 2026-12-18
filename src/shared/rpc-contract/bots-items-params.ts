@@ -241,6 +241,17 @@ export const BotItemsOwnerStatus = lazyZodSchema(() =>
   })
 )
 
+/** The owner renames an item; closed items included. `expectedVersion` refuses a rename over a change
+ *  the view missed. Hosts advertising BOTS_ITEM_EDIT_RUNTIME_CAPABILITY. */
+export const BotItemsOwnerEdit = lazyZodSchema(() =>
+  z.object({
+    ...Owner,
+    item: Item,
+    title: requiredString('Missing title'),
+    expectedVersion: z.number().int().positive().optional()
+  })
+)
+
 /** Snooze items until `until` (epoch ms), or bring them back with null. Each item names the newest
  *  event by anyone but the owner that the owner's view showed: a later one refuses the snooze. */
 export const BotItemsOwnerSnooze = lazyZodSchema(() =>

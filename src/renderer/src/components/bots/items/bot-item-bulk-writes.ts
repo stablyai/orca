@@ -49,3 +49,17 @@ export function snoozeBotItems(
     until
   })
 }
+
+/** The owner renames one item. `expectedVersion` refuses the rename over a change this view missed. */
+export function renameBotItem(
+  bot: BotRef,
+  item: Pick<BotItem, 'uid' | 'version'>,
+  title: string
+): Promise<unknown> {
+  return callBotRpc(bot, 'bots.items.owner.edit', {
+    botId: bot.id,
+    item: item.uid,
+    title,
+    expectedVersion: item.version
+  })
+}

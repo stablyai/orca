@@ -34114,7 +34114,11 @@
         "pick": "Assignee: {{name}}",
         "paused": "Paused"
       },
-      "commentTextLimit": "A comment takes up to {{max}} characters. Shorten it and try again."
+      "commentTextLimit": "A comment takes up to {{max}} characters. Shorten it and try again.",
+      "edit": {
+        "rename": "Rename item",
+        "titleLabel": "Item title"
+      }
     },
     "search": {
       "open": "Search bots",
