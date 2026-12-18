@@ -25,6 +25,8 @@ import {
   type AutomaticRefreshOrder
 } from './git-status-refresh-ordering'
 
+import { withGitStatusFetchStartedAt } from '@/store/slices/agent-status/structured-sessions/structured-chat-edited-files'
+
 export type GitStatusRefreshDeps = {
   setGitStatus: (worktreeId: string, status: GitStatusResult) => void
   updateWorktreeGitIdentity: (
@@ -94,6 +96,20 @@ async function fetchAndApplyAutomaticUpstreamStatus({
   return upstreamStatus
 }
 
+function applyRefreshedGitStatus(
+  deps: Pick<GitStatusRefreshDeps, 'setGitStatus' | 'updateWorktreeGitIdentity'>,
+  worktreeId: string,
+  status: GitStatusResult,
+  ownerHostId: ExecutionHostId | null,
+  fetchStartedAt: number
+): void {
+  withGitStatusFetchStartedAt(worktreeId, fetchStartedAt, () =>
+    deps.setGitStatus(worktreeId, status)
+  )
+  const branch = status.branch ?? (status.head ? null : undefined)
+  deps.updateWorktreeGitIdentity(worktreeId, { head: status.head, branch }, ownerHostId)
+}
+
 export async function refreshGitStatusForWorktree({
   target,
   ownerHostId,
@@ -123,6 +139,7 @@ export async function refreshGitStatusForWorktree({
   }
 }): Promise<void> {
   const refreshOrder = beginAutomaticUpstreamRefresh(worktreeId)
+  const fetchStartedAt = Date.now()
   // Every status path needs the merge base or polls omitting it will blank the total chip.
   const branchLineTotalMergeBase = getBranchLineTotalMergeBase(worktreeId)
   try {
@@ -141,17 +158,7 @@ export async function refreshGitStatusForWorktree({
       return
     }
 
-    deps.setGitStatus(worktreeId, status)
-    // Read shell-driven branch changes from git status --branch without another worktree-list poll.
-    deps.updateWorktreeGitIdentity(
-      worktreeId,
-      {
-        head: status.head,
-        // Detached HEAD needs explicit null to clear any stale branch name.
-        branch: status.branch ?? (status.head ? null : undefined)
-      },
-      ownerHostId
-    )
+    applyRefreshedGitStatus(deps, worktreeId, status, ownerHostId, fetchStartedAt)
     request?.onStatusAccepted?.(status)
     if (pushTarget) {
       // Use Orca's explicit publish target for PR-created worktrees rather than Git's configured upstream.
@@ -257,6 +264,7 @@ export async function refreshGitStatusForWorktreeStrict({
 }): Promise<{ status: GitStatusResult; upstreamStatus: GitUpstreamStatus }> {
   beginStrictUpstreamRefresh(worktreeId)
   clearAutomaticPushTargetUpstreamStatusCache()
+  const fetchStartedAt = Date.now()
   const strictBranchLineTotalMergeBase = getBranchLineTotalMergeBase(worktreeId)
   const status = await getRuntimeGitStatusNotingWslRefusal(
     {
@@ -276,17 +284,7 @@ export async function refreshGitStatusForWorktreeStrict({
     }
   )
 
-  deps.setGitStatus(worktreeId, status)
-  // Read shell-driven branch changes from git status --branch without another worktree-list poll.
-  deps.updateWorktreeGitIdentity(
-    worktreeId,
-    {
-      head: status.head,
-      // Detached HEAD needs explicit null to clear any stale branch name.
-      branch: status.branch ?? (status.head ? null : undefined)
-    },
-    ownerHostId
-  )
+  applyRefreshedGitStatus(deps, worktreeId, status, ownerHostId, fetchStartedAt)
   if (pushTarget) {
     // Use Orca's explicit publish target for PR-created worktrees rather than Git's configured upstream.
     const upstreamStatus = await getRuntimeGitUpstreamStatus(

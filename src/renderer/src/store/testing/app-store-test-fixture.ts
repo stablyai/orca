@@ -53,6 +53,7 @@ import { createAgentCliUpdatesSlice } from '../slices/runtime-host-updates/agent
 import { createTerminalQuickCommandHostsSlice } from '../terminals/quick-commands/terminal-quick-command-hosts'
 import { createStructuredSessionLaunchDirectorySlice } from '../slices/agent-status/structured-sessions/structured-session-launch-directories'
 import { createStructuredChatSleptAtSlice } from '../slices/agent-status/structured-sessions/structured-chat-slept-at'
+import { createStructuredChatEditedFilesSlice } from '../slices/agent-status/structured-sessions/structured-chat-edited-files'
 import { createStructuredChatCompanionWritesSlice } from '../slices/agent-status/structured-sessions/structured-chat-companion-writes'
 import { createWorkspaceAttentionSlice } from '../slices/workspace-attention/workspace-attention-slice'
 import { createEphemeralVmLifecycleSlice } from '../slices/ephemeral-vm/ephemeral-vm-lifecycle'
@@ -125,6 +126,7 @@ export function createTestStore(
         ...createTerminalQuickCommandHostsSlice(...a),
         ...createStructuredSessionLaunchDirectorySlice(...a),
         ...createStructuredChatSleptAtSlice(...a),
+        ...createStructuredChatEditedFilesSlice(...a),
         ...createStructuredChatCompanionWritesSlice(...a),
         ...createWorkspaceAttentionSlice(...a),
         ...createEphemeralVmLifecycleSlice(...a),

@@ -8,7 +8,9 @@ import {
   AGENT_SESSION_TURN_PREVIEW_CHARS,
   type AgentSessionLastTurn
 } from '../../../../shared/agent-session/lifecycle/records/agent-session-last-turn'
+import type { AgentSessionEditedFile } from '../../../../shared/agent-session/lifecycle/records/agent-session-edited-files'
 import type { AgentSessionRecordStore } from '../../../runtime/agent-session/records/agent-session-record-store'
+import { readAgentSessionEditedFiles } from '../../../runtime/agent-session/records/agent-session-workspace-attention'
 import type { StatusPublication } from './structured-agent-session-status-feed-deps'
 import type { AgentSessionExecutionLocation } from '../../../../shared/agent-session/lifecycle/agent-session-record'
 import type {
@@ -34,7 +36,8 @@ import { sliceAtCodeUnitLimit } from '../../../../shared/text/surrogate-safe-tex
 export function savedStructuredAgentSessionStatus(
   record: AgentSessionConversationView,
   markerAt?: number,
-  botSession = false
+  botSession = false,
+  editedFilesOverride?: AgentSessionEditedFile[]
 ): AgentSessionStatusSummary {
   const turn = record.lastTurn
   const at = turn?.at ?? markerAt
@@ -44,6 +47,7 @@ export function savedStructuredAgentSessionStatus(
   const interactionMode = record.options?.interactionMode
   const launchDirectory = agentSessionPinnedLaunchDirectory(record)
   const reply = turn?.reply && (botSession ? quietBotResultText(turn.reply).trim() : turn.reply)
+  const editedFiles = editedFilesOverride ?? record.editedFiles
   return {
     sessionId: record.sessionId,
     workspaceId: record.location.workspaceId,
@@ -66,12 +70,20 @@ export function savedStructuredAgentSessionStatus(
     ...structuredSummaryHostProgram(record),
     ...structuredSummaryConversationNaming(record, undefined),
     ...(typeof record.sleptAt === 'number' ? { sleptAt: record.sleptAt } : {}),
+    ...(editedFiles?.length ? { editedFiles } : {}),
     updatedAt: at ?? record.createdAt
   }
 }
 
-function savedTurnEdge(turn: AgentSessionLastTurn | undefined): string | null {
-  return turn ? JSON.stringify([turn.state, turn.outcome, turn.at]) : null
+function savedTurnEdge(
+  turn: AgentSessionLastTurn | undefined,
+  editedFiles: readonly AgentSessionEditedFile[] | undefined
+): string | null {
+  const editedKey = editedFiles?.length ? editedFiles : undefined
+  if (!turn && !editedKey) {
+    return null
+  }
+  return JSON.stringify([turn?.state, turn?.outcome, turn?.at, editedKey])
 }
 
 /** Only turn edges write; streamed prose and synthetic startup rows never reach this observer.
@@ -111,18 +123,20 @@ export class StructuredAgentSessionSavedStatus {
                 }
               : {})
           }
-    const edge = savedTurnEdge(lastTurn)
+    const editedFiles = summary.editedFiles?.length ? summary.editedFiles : []
+    const edge = savedTurnEdge(lastTurn, editedFiles)
     const latest = this.queued.get(sessionId)
+    const savedRecord = latest ? undefined : this.deps().store.getRecord(sessionId)
     const baseline = latest
       ? latest.edge
-      : savedTurnEdge(this.deps().store.getRecord(sessionId)?.lastTurn)
+      : savedTurnEdge(savedRecord?.lastTurn, savedRecord?.editedFiles)
     if (baseline === edge) {
       return
     }
     const entry = { edge }
     this.queued.set(sessionId, entry)
     const write = this.deps()
-      .store.updateRecord(sessionId, { kind: 'last-turn', lastTurn })
+      .store.updateRecord(sessionId, { kind: 'last-turn', lastTurn, editedFiles })
       .then(
         () => {},
         (error: unknown) => {
@@ -152,7 +166,8 @@ export class StructuredAgentSessionSavedStatus {
 
 export type SavedStructuredStatusPublisher = (
   record: AgentSessionConversationView,
-  markerAt?: number
+  markerAt?: number,
+  editedFilesOverride?: AgentSessionEditedFile[]
 ) => void
 export type SavedStructuredStatusGroup = (
   visit: (publish: SavedStructuredStatusPublisher) => void
@@ -175,7 +190,8 @@ export function createSavedStructuredStatusGroup(
   const publish = (
     record: AgentSessionConversationView,
     markerAt?: number,
-    publisher?: StructuredAgentSessionStatusPublisher
+    publisher?: StructuredAgentSessionStatusPublisher,
+    editedFilesOverride?: AgentSessionEditedFile[]
   ): void => {
     const deps = readDeps()
     if (deps.sessions.has(record.sessionId) || published.has(record.sessionId)) {
@@ -185,7 +201,8 @@ export function createSavedStructuredStatusGroup(
       record,
       markerAt,
       deps.isBotHome?.(record.location.workspaceId) === true ||
-        isBotGroupMemberSession(record.sessionId)
+        isBotGroupMemberSession(record.sessionId),
+      editedFilesOverride
     )
     published.set(record.sessionId, { summary, firstInputSubmissionKey: null })
     if (summary.status !== null) {
@@ -196,7 +213,9 @@ export function createSavedStructuredStatusGroup(
   return (visit) => {
     const statusSink = readDeps().statusSink?.()
     const run = (publisher?: StructuredAgentSessionStatusPublisher): void =>
-      visit((record, markerAt) => publish(record, markerAt, publisher))
+      visit((record, markerAt, editedFilesOverride) =>
+        publish(record, markerAt, publisher, editedFilesOverride)
+      )
     if (statusSink?.withSavedStatusGroup) {
       statusSink.withSavedStatusGroup(run)
     } else {
@@ -206,12 +225,13 @@ export function createSavedStructuredStatusGroup(
 }
 
 export async function seedSavedStructuredSessionTabs(
-  deps: Pick<StructuredAgentSessionHostDeps, 'logger' | 'recoveryCapsule' | 'now'> & {
-    store: Pick<
-      AgentSessionRecordStore,
-      'listVisibleSessionIds' | 'isSessionTabVisible' | 'getConversation'
-    >
-  },
+  deps: Pick<StructuredAgentSessionHostDeps, 'logger' | 'recoveryCapsule' | 'now'> &
+    Partial<Pick<StructuredAgentSessionHostDeps, 'journalDatabase'>> & {
+      store: Pick<
+        AgentSessionRecordStore,
+        'listVisibleSessionIds' | 'isSessionTabVisible' | 'getConversation'
+      >
+    },
   ids: readonly string[] | undefined,
   publishGroup: SavedStructuredStatusGroup,
   recover: (ids: readonly string[]) => Promise<void>
@@ -229,11 +249,37 @@ export async function seedSavedStructuredSessionTabs(
   } catch (error) {
     deps.logger.warn('reading saved chat recovery status failed', { scope: 'saved-status', error })
   }
+  // Backfill edited files from the journal for visible sessions persisted before this field existed.
+  const backfilledEditedFiles = new Map<string, AgentSessionEditedFile[]>()
+  const journalDatabase = deps.journalDatabase
+  if (journalDatabase) {
+    const toBackfill = targets.filter((id) => {
+      if (!deps.store.isSessionTabVisible(id)) {
+        return false
+      }
+      const record = deps.store.getConversation(id)
+      return record !== null && record.editedFiles === undefined && record.lastTurn !== undefined
+    })
+    if (toBackfill.length > 0) {
+      await Promise.all(
+        toBackfill.map(async (id) => {
+          try {
+            const files = await readAgentSessionEditedFiles(journalDatabase, id)
+            if (files?.length) {
+              backfilledEditedFiles.set(id, files)
+            }
+          } catch {
+            // Optional sidebar hint: never delay or break tab restoration.
+          }
+        })
+      )
+    }
+  }
   publishGroup((publish) => {
     for (const id of targets) {
       const record = deps.store.getConversation(id)
       if (record && deps.store.isSessionTabVisible(id)) {
-        publish(record, markers.get(id))
+        publish(record, markers.get(id), backfilledEditedFiles.get(id))
       }
     }
   })

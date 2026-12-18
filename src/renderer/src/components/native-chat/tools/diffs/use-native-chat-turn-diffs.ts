@@ -1,4 +1,11 @@
-import { useMemo } from 'react'
+import { useContext, useEffect, useMemo } from 'react'
+import { useAppStore } from '@/store'
+import { appStoreActions } from '@/store/actions'
+import type { AgentJournalRenderItem } from '../../../../../../shared/agent-session/journal/agent-session-journal-types'
+import { chatPaneKey } from '../../../../../../shared/agent-session/view/structured-agent-session-projection'
+import { isStructuredTab } from '../../../../../../shared/agent-session/view/structured-agent-session-tab'
+import { extractTurnDiffEditedFiles } from '../../../../../../shared/native-chat/tools/native-chat-session-edited-files'
+import { NativeChatViewTabContext } from '../../pane/ownership/native-chat-view-memory'
 import type { NativeChatSubagentRow } from '../../../../../../shared/native-chat/transcript/native-chat-transcript-projection'
 import { nativeChatRowsInTranscriptOrder } from '../../subagents/native-chat-subagent-scope'
 import {
@@ -43,4 +50,33 @@ export function useNativeChatTurnDiffs(
     const merged = nativeChatRowsInTranscriptOrder(messages, turnKeys, subagentRows)
     return nativeChatTurnDiffs(merged.messages, merged.turnKeys, undefined, partialTurnKey, fileKey)
   }, [fileKey, messages, partialTurnKey, subagentRows, turnKeys])
+}
+
+/** Reuse rendered turn diffs to populate per-session edited files even on older remote hosts. */
+export function useSyncTurnDiffEditedFiles(
+  turnDiffs: ReadonlyMap<string, NativeChatTurnDiff>,
+  journalItems: readonly AgentJournalRenderItem[] | undefined,
+  enabled: boolean
+): void {
+  const viewTab = useContext(NativeChatViewTabContext)
+  useEffect(() => {
+    if (!enabled || !viewTab || turnDiffs.size === 0) {
+      return
+    }
+    const tabs = useAppStore.getState().unifiedTabsByWorktree[viewTab.worktreeId] ?? []
+    const tab = tabs.find((candidate) => candidate.id === viewTab.tabId)
+    if (!tab || !isStructuredTab(tab)) {
+      return
+    }
+    const editedAtByMessageId = new Map<string, number>()
+    if (journalItems) {
+      for (const item of journalItems) {
+        editedAtByMessageId.set(item.itemId, item.observedAt)
+      }
+    }
+    const files = extractTurnDiffEditedFiles(turnDiffs, editedAtByMessageId)
+    if (files.length > 0) {
+      appStoreActions.mergeStructuredChatTurnDiffEditedFiles(chatPaneKey(tab.entityId), files)
+    }
+  }, [enabled, journalItems, turnDiffs, viewTab])
 }

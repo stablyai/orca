@@ -1,5 +1,6 @@
 import { translate } from '@/i18n/i18n'
 import type {
+  GitBranchLineTotal,
   GitConflictKind,
   GitStatusEntry,
   GitUpstreamStatus
@@ -11,6 +12,24 @@ import type {
   CommitCompareSnapshot,
   OpenConflictMetadata
 } from '../../../../../../shared/editor/views/editor-tab-view-types'
+
+export function areBranchLineTotalsEqual(
+  prev: GitBranchLineTotal | null,
+  next: GitBranchLineTotal | null
+): boolean {
+  return (
+    prev === next ||
+    (prev !== null &&
+      next !== null &&
+      prev.added === next.added &&
+      prev.removed === next.removed &&
+      prev.mergeBase === next.mergeBase &&
+      (prev.test?.added ?? null) === (next.test?.added ?? null) &&
+      (prev.test?.removed ?? null) === (next.test?.removed ?? null) &&
+      (prev.generated?.added ?? null) === (next.generated?.added ?? null) &&
+      (prev.generated?.removed ?? null) === (next.generated?.removed ?? null))
+  )
+}
 
 export function getCompareVersion(
   compare: Pick<BranchCompareLike, 'baseOid' | 'headOid' | 'mergeBase'>

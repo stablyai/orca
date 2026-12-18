@@ -51,7 +51,10 @@ import { useNativeChatReaderScrollInput } from './viewport/scroll/native-chat-re
 import { useNativeChatMessageListHandle } from './messages/actions/use-native-chat-reveal-latest'
 import { NativeChatBotFindUnfoldedContext } from './viewport/find/native-chat-find-query'
 
-import { useNativeChatTurnDiffs } from './tools/diffs/use-native-chat-turn-diffs'
+import {
+  useNativeChatTurnDiffs,
+  useSyncTurnDiffEditedFiles
+} from './tools/diffs/use-native-chat-turn-diffs'
 import { useNativeChatTurnOpenedPullRequests } from './tools/pull-requests/use-native-chat-turn-opened-pull-requests'
 import { NativeChatPullRequestChangeContext } from './tools/pull-requests/NativeChatOpenedPullRequestCard'
 import { useNativeChatTranscriptTail } from './conversation/slots/native-chat-transcript-tail-row'
@@ -136,6 +139,7 @@ export function NativeChatMessageList({
   const showTurnDiffs = useAppStoreKey('settings', nativeChatShowsTurnDiffSummary)
   const turns = scope.conversationTurns
   const turnDiffs = useNativeChatTurnDiffs(showTurnDiffs && !turnBot ? turns : null, rowsInOrder)
+  useSyncTurnDiffEditedFiles(turnDiffs, journalItems, !subagentView)
   const openedPullRequests = useNativeChatTurnOpenedPullRequests(turns, rowsInOrder)
   // The clock starts once the host has the opening message.
   const turnWorking =

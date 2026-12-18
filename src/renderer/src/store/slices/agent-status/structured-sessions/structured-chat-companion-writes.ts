@@ -8,10 +8,15 @@ import {
   applyStructuredSessionLaunchDirectoryWrites,
   type StructuredSessionLaunchDirectoryWrite
 } from './structured-session-launch-directories'
+import {
+  applyStructuredChatEditedFilesWrites,
+  type StructuredChatEditedFilesWrite
+} from './structured-chat-edited-files'
 
-/** A status projection's sleep and launch-directory side facts, applied in order. */
+/** A status projection's sleep, launch-directory, and edited-files side facts, applied in order. */
 export type StructuredChatCompanionWrite =
   | ({ kind: 'slept-at' } & StructuredChatSleptAtWrite)
+  | ({ kind: 'edited-files' } & StructuredChatEditedFilesWrite)
   | StructuredSessionLaunchDirectoryWrite
 
 export type StructuredChatCompanionWritesSlice = {
@@ -30,10 +35,13 @@ export const createStructuredChatCompanionWritesSlice: StateCreator<
       return
     }
     const sleptAtWrites: StructuredChatSleptAtWrite[] = []
+    const editedFilesWrites: StructuredChatEditedFilesWrite[] = []
     const directoryWrites: StructuredSessionLaunchDirectoryWrite[] = []
     for (const write of writes) {
       if (write.kind === 'slept-at') {
         sleptAtWrites.push(write)
+      } else if (write.kind === 'edited-files') {
+        editedFilesWrites.push(write)
       } else {
         directoryWrites.push(write)
       }
@@ -42,6 +50,12 @@ export const createStructuredChatCompanionWritesSlice: StateCreator<
       const sleptAt = sleptAtWrites.length
         ? applyStructuredChatSleptAtWrites(state.structuredChatSleptAtByPaneKey, sleptAtWrites)
         : state.structuredChatSleptAtByPaneKey
+      const editedFiles = editedFilesWrites.length
+        ? applyStructuredChatEditedFilesWrites(
+            state.structuredChatEditedFilesByPaneKey,
+            editedFilesWrites
+          )
+        : state.structuredChatEditedFilesByPaneKey
       const directories = directoryWrites.length
         ? applyStructuredSessionLaunchDirectoryWrites(
             state.structuredSessionLaunchDirectoryByTabId,
@@ -50,6 +64,7 @@ export const createStructuredChatCompanionWritesSlice: StateCreator<
         : state.structuredSessionLaunchDirectoryByTabId
       if (
         sleptAt === state.structuredChatSleptAtByPaneKey &&
+        editedFiles === state.structuredChatEditedFilesByPaneKey &&
         directories === state.structuredSessionLaunchDirectoryByTabId
       ) {
         return state
@@ -57,6 +72,9 @@ export const createStructuredChatCompanionWritesSlice: StateCreator<
       return {
         ...(sleptAt !== state.structuredChatSleptAtByPaneKey
           ? { structuredChatSleptAtByPaneKey: sleptAt }
+          : {}),
+        ...(editedFiles !== state.structuredChatEditedFilesByPaneKey
+          ? { structuredChatEditedFilesByPaneKey: editedFiles }
           : {}),
         ...(directories !== state.structuredSessionLaunchDirectoryByTabId
           ? { structuredSessionLaunchDirectoryByTabId: directories }

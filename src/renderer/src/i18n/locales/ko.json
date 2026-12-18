@@ -26907,7 +26907,18 @@
       "unreadTab": "읽지 않은 탭"
     },
     "agentMarkStack": {
-      "summary": "{{agents}} · {{status}}"
+      "summary": "{{agents}} · {{status}}",
+      "fileCount_one": "{{count}}개 파일",
+      "fileCount_other": "{{count}}개 파일",
+      "uncommittedSummary_one": "커밋되지 않은 변경 사항이 있는 세션 {{sessions}}개({{files}})",
+      "uncommittedSummary_other": "커밋되지 않은 변경 사항이 있는 세션 {{sessions}}개({{files}})"
+    },
+    "sessionUncommitted": {
+      "title_one": "커밋되지 않은 파일 {{count}}개",
+      "title_other": "커밋되지 않은 파일 {{count}}개",
+      "subtitle": "이 세션의 처리되지 않은 코드 변경 사항",
+      "moreFiles_one": "외 {{count}}개 파일",
+      "moreFiles_other": "외 {{count}}개 파일"
     },
     "windowMarker": {
       "inAnotherWindow": "다른 창에 있음",

@@ -17,6 +17,11 @@ import type { SlotLineSignal } from '../slots/worktree-card-slot-signal'
 import type { AgentDotState } from '@/components/agent/status/AgentStateDot'
 import { createIndicatorHoverHandlers } from '../identity/worktree-card-header-items'
 import { SUMMARY_STATE_ORDER, summarizeAgentStates } from './worktree-card-agent-summary'
+import { useWorktreeSessionsUncommittedChanges } from './use-session-uncommitted-changes'
+import {
+  formatWorktreeUncommittedSummary,
+  WorktreeUncommittedChangesChip
+} from './SessionUncommittedChangesBadge'
 
 type MarkBadgeKind = 'needs' | 'failed' | 'working' | 'monitoring' | null
 
@@ -291,6 +296,12 @@ export const WorktreeCardAgentMarkStack = React.memo(function WorktreeCardAgentM
     () => buildAgentMarkStackSummary(rootRows, sharedSignals?.lines, childrenByParentPaneKey),
     [rootRows, sharedSignals, childrenByParentPaneKey]
   )
+  const rootPaneKeys = useMemo(() => rootRows.map((row) => row.paneKey), [rootRows])
+  const uncommittedSummary = useWorktreeSessionsUncommittedChanges(
+    worktreeId,
+    rootPaneKeys,
+    !compactRootListExpanded
+  )
   const accessibleSummary = useMemo(() => {
     if (rootRows.length === 0) {
       return ''
@@ -299,13 +310,17 @@ export const WorktreeCardAgentMarkStack = React.memo(function WorktreeCardAgentM
       ...new Set(rootRows.map((row) => formatAgentTypeLabel(row.agentType)))
     ].join(', ')
     const statusSummary = summarizeAgentStates(rootDotStates, agentTypes, t)
-    return hasMultipleDotStates(rootDotStates)
+    const baseSummary = hasMultipleDotStates(rootDotStates)
       ? statusSummary
       : t('sidebar.agentMarkStack.summary', '{{agents}} · {{status}}', {
           agents: agentTypes,
           status: statusSummary
         })
-  }, [rootDotStates, rootRows, t])
+    if (!uncommittedSummary) {
+      return baseSummary
+    }
+    return `${baseSummary} · ${formatWorktreeUncommittedSummary(uncommittedSummary, t)}`
+  }, [rootDotStates, rootRows, t, uncommittedSummary])
 
   const hover = useMemo(
     () =>
@@ -393,6 +408,9 @@ export const WorktreeCardAgentMarkStack = React.memo(function WorktreeCardAgentM
           <MoreHorizontal aria-hidden="true" className="size-2.5 shrink-0 text-muted-foreground" />
           {overflowBadge ? <MarkBadgeGlyph badge={overflowBadge} /> : null}
         </span>
+      ) : null}
+      {!compactRootListExpanded && uncommittedSummary ? (
+        <WorktreeUncommittedChangesChip fileCount={uncommittedSummary.fileCount} />
       ) : null}
       <ChevronDown
         aria-hidden="true"

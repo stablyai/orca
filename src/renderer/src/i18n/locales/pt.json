@@ -897,7 +897,22 @@
       "resize": "Redimensionar bots e projetos"
     },
     "agentMarkStack": {
-      "summary": "{{agents}} · {{status}}"
+      "summary": "{{agents}} · {{status}}",
+      "fileCount_one": "{{count}} arquivo",
+      "fileCount_many": "{{count}} arquivos",
+      "fileCount_other": "{{count}} arquivos",
+      "uncommittedSummary_one": "{{sessions}} sessão com alterações não commitadas ({{files}})",
+      "uncommittedSummary_many": "{{sessions}} sessões com alterações não commitadas ({{files}})",
+      "uncommittedSummary_other": "{{sessions}} sessões com alterações não commitadas ({{files}})"
+    },
+    "sessionUncommitted": {
+      "title_one": "{{count}} arquivo não commitado",
+      "title_many": "{{count}} arquivos não commitados",
+      "title_other": "{{count}} arquivos não commitados",
+      "subtitle": "Alterações de código pendentes desta sessão",
+      "moreFiles_one": "+{{count}} arquivo",
+      "moreFiles_many": "+{{count}} arquivos",
+      "moreFiles_other": "+{{count}} arquivos"
     },
     "windowMarker": {
       "inAnotherWindow": "Em outra janela",

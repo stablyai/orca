@@ -6,6 +6,7 @@ import { structuredAgentSessionAgentStatus } from '../../../../shared/agent-sess
 import { structuredStatusChildrenEqual } from './structured-agent-session-status-child-work'
 import { agentSessionForkNamingEqual } from '../../../../shared/agent-session/conversation-naming/agent-session-fork-name'
 import { structuredTargetSelectionsEqual } from '../../../../shared/agent-session/lifecycle/provider-switch/agent-session-provider-switch'
+import { agentSessionEditedFilesEqual } from '../../../../shared/agent-session/lifecycle/records/agent-session-edited-files'
 
 export function structuredStatusSummariesEqual(
   a: AgentSessionStatusSummary,
@@ -71,7 +72,8 @@ export function structuredStatusSummariesEqual(
     a.attentionAsksOnlyQuestions === b.attentionAsksOnlyQuestions &&
     agentSessionBackgroundTasksEqual(a.backgroundTasks, b.backgroundTasks) &&
     structuredStatusChildrenEqual(a.children, b.children) &&
-    agentProviderSessionsEqual(undefined, a.providerSession, b.providerSession)
+    agentProviderSessionsEqual(undefined, a.providerSession, b.providerSession) &&
+    agentSessionEditedFilesEqual(a.editedFiles, b.editedFiles)
   )
 }
 

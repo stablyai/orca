@@ -1,6 +1,8 @@
 import type { AgentSessionStatusSummary } from '../../../../../../shared/agent-session/agent-session-wire'
+import type { AgentSessionEditedFile } from '../../../../../../shared/agent-session/lifecycle/records/agent-session-edited-files'
 import type { StructuredAgentSessionStatusFeedOwner } from '@/runtime/native-chat/status/structured-agent-session-status-feed'
 import type { StructuredTab } from './structured-agent-session-tabs'
+import type { StructuredChatCompanionWrite } from '@/store/slices/agent-status/structured-sessions/structured-chat-companion-writes'
 import { chatPaneKey } from '../../../../../../shared/agent-session/view/structured-agent-session-projection'
 
 export type HostGroup = {
@@ -21,6 +23,7 @@ export type ProjectionInput = {
   failedAt: number | null
   sleptAt: number | null | undefined
   directory: string | undefined
+  editedFiles: readonly AgentSessionEditedFile[] | undefined
 }
 export type Member = {
   paneKey: string
@@ -45,6 +48,21 @@ export function sameSemanticTab(previous: StructuredTab, next: StructuredTab): b
   )
 }
 
+function sameEditedFiles(
+  left: readonly AgentSessionEditedFile[] | undefined,
+  right: readonly AgentSessionEditedFile[] | undefined
+): boolean {
+  if (left === right) {
+    return true
+  }
+  if (!left || !right || left.length !== right.length) {
+    return false
+  }
+  return left.every(
+    (item, index) => item.path === right[index]?.path && item.editedAt === right[index]?.editedAt
+  )
+}
+
 /** Unchanged feed facts for an unchanged tab cannot change its projection or companions. */
 export function sameCapturedInput(
   previous: ProjectionInput | undefined,
@@ -57,7 +75,8 @@ export function sameCapturedInput(
     previous.observation === next.observation &&
     previous.failedAt === next.failedAt &&
     previous.sleptAt === next.sleptAt &&
-    previous.directory === next.directory
+    previous.directory === next.directory &&
+    sameEditedFiles(previous.editedFiles, next.editedFiles)
   )
 }
 
@@ -245,6 +264,42 @@ export function createStructuredSessionMembership() {
     legacy.clear()
     ungroupedOwed.clear()
   }
+  const collectCompanionWrites = (
+    input: ProjectionInput,
+    isCurrent: (input: ProjectionInput) => boolean,
+    writes: StructuredChatCompanionWrite[]
+  ): void => {
+    const { member, tab, sleptAt, directory, editedFiles } = input
+    if (
+      isCurrent(input) &&
+      (member.group ? member.group.feed.getSessionSleepState(tab.entityId) : null) === sleptAt
+    ) {
+      writes.push({ kind: 'slept-at', paneKey: member.paneKey, sleptAt })
+    }
+    if (!isCurrent(input)) {
+      return
+    }
+    const latestSummary = member.group?.feed.getSnapshot().get(tab.entityId)
+    if (
+      latestSummary?.editedFiles === editedFiles &&
+      (editedFiles !== undefined || member.captured?.editedFiles !== undefined)
+    ) {
+      writes.push({ kind: 'edited-files', paneKey: member.paneKey, editedFiles })
+    }
+    if (latestSummary?.launchDirectory !== directory) {
+      return
+    }
+    writes.push(
+      directory
+        ? {
+            kind: 'launch-directory',
+            tabId: tab.id,
+            sessionId: tab.entityId,
+            launchDirectory: directory
+          }
+        : { kind: 'clear-launch-directory', tabId: tab.id, sessionId: tab.entityId }
+    )
+  }
   return {
     members,
     membersByTabId,
@@ -256,6 +311,7 @@ export function createStructuredSessionMembership() {
     place,
     detach,
     reconcileTabs,
-    clear
+    clear,
+    collectCompanionWrites
   }
 }

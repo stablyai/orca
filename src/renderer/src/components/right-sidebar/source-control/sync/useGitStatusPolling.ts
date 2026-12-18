@@ -7,6 +7,7 @@ import {
   SLOW_GIT_POLL_BACKOFF
 } from './use-worktree-git-status-observation'
 import { useStaleConflictOperationPolling } from './stale-conflict-operation-poll'
+import { useSessionDirtyWorktreesGitStatus } from './use-session-dirty-worktrees-git-status'
 import { appStoreActions } from '@/store/actions'
 export function useGitStatusPolling(options: { enabled?: boolean } = {}): void {
   useWorktreeGitStatusObservation(null, options)
@@ -31,6 +32,7 @@ export function useGitStatusPolling(options: { enabled?: boolean } = {}): void {
     isConnectionReady,
     slowTaskBackoff: SLOW_GIT_POLL_BACKOFF
   })
+  useSessionDirtyWorktreesGitStatus(enabled)
 }
 
 /** Headless host so the polling chunk loads only once the workspace session is ready. */

@@ -26890,7 +26890,18 @@
       "unreadTab": "未读标签页"
     },
     "agentMarkStack": {
-      "summary": "{{agents}} · {{status}}"
+      "summary": "{{agents}} · {{status}}",
+      "fileCount_one": "{{count}} 个文件",
+      "fileCount_other": "{{count}} 个文件",
+      "uncommittedSummary_one": "{{sessions}} 个会话有未处理改动（{{files}}）",
+      "uncommittedSummary_other": "{{sessions}} 个会话有未处理改动（{{files}}）"
+    },
+    "sessionUncommitted": {
+      "title_one": "{{count}} 个未提交的文件",
+      "title_other": "{{count}} 个未提交的文件",
+      "subtitle": "此会话改动尚未处理（提交、撤销或暂存后自动消失）",
+      "moreFiles_one": "还有 {{count}} 个文件",
+      "moreFiles_other": "还有 {{count}} 个文件"
     },
     "windowMarker": {
       "inAnotherWindow": "在另一窗口中",

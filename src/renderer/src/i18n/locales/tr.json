@@ -335,7 +335,18 @@
       "expand": "{{title}} bölümünü genişlet"
     },
     "agentMarkStack": {
-      "summary": "{{agents}} · {{status}}"
+      "summary": "{{agents}} · {{status}}",
+      "fileCount_one": "{{count}} dosya",
+      "fileCount_other": "{{count}} dosya",
+      "uncommittedSummary_one": "Commit edilmemiş değişiklikleri olan {{sessions}} oturum ({{files}})",
+      "uncommittedSummary_other": "Commit edilmemiş değişiklikleri olan {{sessions}} oturum ({{files}})"
+    },
+    "sessionUncommitted": {
+      "title_one": "{{count}} commit edilmemiş dosya",
+      "title_other": "{{count}} commit edilmemiş dosya",
+      "subtitle": "Bu oturumdaki işlenmemiş kod değişiklikleri",
+      "moreFiles_one": "+{{count}} dosya daha",
+      "moreFiles_other": "+{{count}} dosya daha"
     },
     "windowMarker": {
       "inAnotherWindow": "Başka bir pencerede",

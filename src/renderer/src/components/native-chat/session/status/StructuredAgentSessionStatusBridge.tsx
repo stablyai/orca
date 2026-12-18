@@ -98,32 +98,8 @@ function installStatusProjection(): () => void {
       (target ? structuredAgentSessionStatusFeedKey(target) : null) === input.member.hostKey
     )
   }
-  const companions = (input: ProjectionInput, writes: StructuredChatCompanionWrite[]): void => {
-    const { member, tab, sleptAt, directory } = input
-    if (
-      current(input) &&
-      (member.group ? member.group.feed.getSessionSleepState(tab.entityId) : null) === sleptAt
-    ) {
-      writes.push({ kind: 'slept-at', paneKey: member.paneKey, sleptAt })
-    }
-    if (!current(input)) {
-      return
-    }
-    const latestDirectory = member.group?.feed.getSnapshot().get(tab.entityId)?.launchDirectory
-    if (latestDirectory !== directory) {
-      return
-    }
-    writes.push(
-      directory
-        ? {
-            kind: 'launch-directory',
-            tabId: tab.id,
-            sessionId: tab.entityId,
-            launchDirectory: directory
-          }
-        : { kind: 'clear-launch-directory', tabId: tab.id, sessionId: tab.entityId }
-    )
-  }
+  const companions = (input: ProjectionInput, writes: StructuredChatCompanionWrite[]): void =>
+    membership.collectCompanionWrites(input, current, writes)
   const project = (inputs: ProjectionInput[]): void => {
     const removed = [...retired]
     const dirty = inputs.filter(
@@ -134,6 +110,7 @@ function installStatusProjection(): () => void {
       for (const old of removed) {
         if (!members.has(old.paneKey)) {
           writes.push({ kind: 'slept-at', paneKey: old.paneKey, sleptAt: undefined })
+          writes.push({ kind: 'edited-files', paneKey: old.paneKey, editedFiles: undefined })
         }
         const replacements = membersByTabId.get(old.tab.id) ?? []
         if (![...replacements].some((member) => member.tab.entityId === old.tab.entityId)) {
@@ -221,7 +198,8 @@ function installStatusProjection(): () => void {
             ? (getStructuredAgentSessionLaunchFailedAt(tab.entityId) ?? tab.createdAt)
             : null,
         sleptAt: group ? group.feed.getSessionSleepState(tab.entityId) : null,
-        directory: summary?.launchDirectory
+        directory: summary?.launchDirectory,
+        editedFiles: summary?.editedFiles
       }
       // Launch ticks and full host ticks carry every member; skip the unchanged ones.
       if (!sameCapturedInput(burst.peek(member) ?? member.captured, input)) {

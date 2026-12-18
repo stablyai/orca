@@ -20,6 +20,7 @@ import type {
   JournalPublicationRead,
   JournalPublicationReadResult
 } from './journal-domain-publication-read'
+import type { AgentSessionEditedFile } from '../../../shared/agent-session/lifecycle/records/agent-session-edited-files'
 import type { JournalObserverRead, JournalObserverResult } from './journal-observer-read'
 import type { JournalSqlWorkRead, JournalSqlWorkResult } from './journal-work-read'
 import type {
@@ -93,6 +94,7 @@ export type JournalSqlPointRead = {
     | { kind: 'work'; input: JournalSqlWorkRead }
     | { kind: 'status-indicators'; input: JournalStatusIndicatorRead }
     | { kind: 'status-state'; currentFence?: number | null }
+    | { kind: 'edited-files' }
     | { kind: 'terminal-usage-limit-status'; turnItemId: string }
     | { kind: 'usage-limit-cut' }
     | { kind: 'usage-limit-sweep-cut' }
@@ -151,6 +153,7 @@ export type JournalSqlPointReadResult =
   | { kind: 'work'; answer: JournalSqlWorkResult }
   | { kind: 'status-indicators'; indicators: JournalStatusIndicators }
   | { kind: 'status-state'; status: JournalStatusState }
+  | { kind: 'edited-files'; editedFiles: AgentSessionEditedFile[] }
   | { kind: 'terminal-usage-limit-status'; status: { observedAt?: number } | null }
   | { kind: 'usage-limit-cut'; cut: HostUsageLimitCut | null }
   | { kind: 'usage-limit-sweep-cut'; cut: HostUsageLimitCut | null }

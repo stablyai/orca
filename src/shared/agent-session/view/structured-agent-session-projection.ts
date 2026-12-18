@@ -22,6 +22,7 @@ import {
 } from '../journal/agent-session-journal-types'
 import type { AgentTurnOutcome } from '../../agent-status/lifecycle/agent-turn-outcome'
 import type { AgentSessionAwaitedQuestion, AgentSessionStatusSummary } from '../agent-session-wire'
+import { extractJournalEditedFiles } from '../../native-chat/tools/native-chat-session-edited-files'
 import { structuredAgentSessionAwaitedPrompt } from './structured-agent-session-awaited-prompt'
 import { agentJournalLinkageFields } from '../journal/agent-session-journal-producer'
 import { itemBlocks } from './structured-agent-session-item-blocks'
@@ -169,7 +170,7 @@ export function projectStructuredAgentSessionStatus(
 /** Name sidebar activity fields like agent-status entries for direct row consumption. */
 export type StructuredAgentSessionStatusProjection = Pick<
   AgentSessionStatusSummary,
-  'awaitsApproval' | 'awaitsBlockingQuestion' | 'attentionAsksOnlyQuestions'
+  'awaitsApproval' | 'awaitsBlockingQuestion' | 'attentionAsksOnlyQuestions' | 'editedFiles'
 > & {
   status: StructuredAgentSessionProjectedStatus | null
   latestPrompt: string
@@ -223,6 +224,7 @@ export function projectStructuredAgentSessionStatusState(
       pendingPromptIds: []
     }
   }
+  const allItems = items
   const context = agentSessionCurrentContextRows(items, submissions)
   ;({ items, submissions } = context)
   const bodyOf = itemOf && agentSessionCurrentContextBody(itemOf, context.sequence)
@@ -253,6 +255,7 @@ export function projectStructuredAgentSessionStatusState(
   )
   const pending =
     status === 'attention' ? items.filter(pendingStructuredAgentSessionPrompt(scope)) : []
+  const editedFiles = extractJournalEditedFiles(allItems)
   return {
     latestRequest,
     owesWork:
@@ -266,6 +269,7 @@ export function projectStructuredAgentSessionStatusState(
       ...(lastAssistantMessage ? { lastAssistantMessage } : {}),
       ...(turnOutcome ? { turnOutcome } : {}),
       ...(statusStartedAt !== undefined ? { statusStartedAt } : {}),
+      ...(editedFiles.length > 0 ? { editedFiles } : {}),
       ...structuredAgentSessionAwaitedPrompt(pending)
     }
   }

@@ -80,20 +80,21 @@ export function syncStructuredSessionLocationFromStore(
 
 export function createStructuredAgentSessionTabSurface(
   host: Parameters<typeof setStructuredAgentSessionTabVisibility>[0] & {
-    deps: Pick<StructuredAgentSessionHostDeps, 'recoveryCapsule' | 'now'> & {
-      store: Pick<
-        AgentSessionRecordStore,
-        | 'getVisibleSessionTabIndex'
-        | 'getSessionTabId'
-        | 'showSessionTabs'
-        | 'getConversation'
-        | 'getRecord'
-        | 'listConversations'
-        | 'listVisibleSessionIds'
-        | 'isSessionTabVisible'
-        | 'isSessionInBackground'
-      >
-    }
+    deps: Pick<StructuredAgentSessionHostDeps, 'recoveryCapsule' | 'now'> &
+      Partial<Pick<StructuredAgentSessionHostDeps, 'journalDatabase'>> & {
+        store: Pick<
+          AgentSessionRecordStore,
+          | 'getVisibleSessionTabIndex'
+          | 'getSessionTabId'
+          | 'showSessionTabs'
+          | 'getConversation'
+          | 'getRecord'
+          | 'listConversations'
+          | 'listVisibleSessionIds'
+          | 'isSessionTabVisible'
+          | 'isSessionInBackground'
+        >
+      }
   },
   sessions: TabSessions,
   delivery: Pick<
@@ -156,8 +157,8 @@ export function createStructuredAgentSessionTabSurface(
         ids,
         (visit) =>
           delivery.publishSavedStatusGroup((publish) =>
-            visit((record, markerAt) => {
-              publish(record, markerAt)
+            visit((record, markerAt, editedFilesOverride) => {
+              publish(record, markerAt, editedFilesOverride)
             })
           ),
         recover

@@ -27582,7 +27582,22 @@
       "unreadTab": "Onglet non lu"
     },
     "agentMarkStack": {
-      "summary": "{{agents}} · {{status}}"
+      "summary": "{{agents}} · {{status}}",
+      "fileCount_one": "{{count}} fichier",
+      "fileCount_many": "{{count}} fichiers",
+      "fileCount_other": "{{count}} fichiers",
+      "uncommittedSummary_one": "{{sessions}} session avec modifications non validées ({{files}})",
+      "uncommittedSummary_many": "{{sessions}} sessions avec modifications non validées ({{files}})",
+      "uncommittedSummary_other": "{{sessions}} sessions avec modifications non validées ({{files}})"
+    },
+    "sessionUncommitted": {
+      "title_one": "{{count}} fichier non validé",
+      "title_many": "{{count}} fichiers non validés",
+      "title_other": "{{count}} fichiers non validés",
+      "subtitle": "Modifications de code non traitées de cette session",
+      "moreFiles_one": "+{{count}} autre fichier",
+      "moreFiles_many": "+{{count}} autres fichiers",
+      "moreFiles_other": "+{{count}} autres fichiers"
     },
     "windowMarker": {
       "inAnotherWindow": "Dans une autre fenêtre",

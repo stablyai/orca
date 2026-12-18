@@ -375,7 +375,18 @@
       "offlineBot": "離線機器人"
     },
     "agentMarkStack": {
-      "summary": "{{agents}} · {{status}}"
+      "summary": "{{agents}} · {{status}}",
+      "fileCount_one": "{{count}} 個檔案",
+      "fileCount_other": "{{count}} 個檔案",
+      "uncommittedSummary_one": "{{sessions}} 個工作階段有未處理變更（{{files}}）",
+      "uncommittedSummary_other": "{{sessions}} 個工作階段有未處理變更（{{files}}）"
+    },
+    "sessionUncommitted": {
+      "title_one": "{{count}} 個未提交的檔案",
+      "title_other": "{{count}} 個未提交的檔案",
+      "subtitle": "此工作階段的程式碼變更尚未處理（提交、還原或儲藏後自動消失）",
+      "moreFiles_one": "另有 {{count}} 個檔案",
+      "moreFiles_other": "另有 {{count}} 個檔案"
     },
     "tabWindow": {
       "deletedBotFallback": "機器人",
