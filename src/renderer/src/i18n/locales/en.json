@@ -953,6 +953,7 @@
       "historyPermissionDenied": "macOS denied access to {{browser}} history. Grant Full Disk Access to Orca in System Settings.",
       "historyReadFailed": "Could not read {{browser}} browsing history.",
       "historyUnsupported": "Browsing history import is not supported for {{browser}}.",
+      "passwordsBlockedByTeam": "Password import is turned off by your team.",
       "passwordsFailed": "Passwords couldn't be imported.",
       "passwordsFailedShort": "Passwords couldn't be imported",
       "passwordsUndecryptableCsvHint": "{{count}} saved passwords couldn't be decrypted. Export a CSV from {{browser}} to import them.",
