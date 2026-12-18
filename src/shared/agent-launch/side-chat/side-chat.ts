@@ -39,3 +39,8 @@ export const SIDE_CHAT_CONTEXT = [
 ].join(' ')
 
 export type SideChatStartup = { command: string; env?: Record<string, string> }
+
+/** The parent's launch carries a permission flag the side chat cannot drop with certainty. */
+export type SideChatRefusal = { refused: 'unreadable-permissions' }
+
+export type SideChatLaunch = SideChatStartup | SideChatRefusal

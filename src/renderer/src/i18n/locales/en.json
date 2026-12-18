@@ -26974,6 +26974,7 @@
       "notStarted": "Side chat is available once this conversation has started. Send a message first, then try again.",
       "unavailable": "This conversation cannot open a side chat.",
       "stillOpening": "Side chat is still opening. Try again in a moment.",
+      "unreadablePermissions": "This conversation's launch command sets a permission mode the side chat cannot safely drop, so it would get more access than the main chat.",
       "open": "Open Side Chat",
       "askSelection": "Ask in Side Chat",
       "returnToMain": "Back to Main Chat"

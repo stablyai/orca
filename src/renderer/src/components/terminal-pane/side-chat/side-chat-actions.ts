@@ -172,6 +172,15 @@ export function toggleSideChatFromPane(
     )
     return
   }
+  if ('refused' in startup) {
+    toast.error(
+      translate(
+        'components.sideChat.unreadablePermissions',
+        "This conversation's launch command sets a permission mode the side chat cannot safely drop, so it would get more access than the main chat."
+      )
+    )
+    return
+  }
   const sideLeafId = mintStablePaneId()
   const sideChat = {
     tabId,

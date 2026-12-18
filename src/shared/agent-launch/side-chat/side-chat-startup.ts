@@ -9,7 +9,7 @@ import type {
 } from '../../ai-vault/resume/ai-vault-resume-startup'
 import { buildClaudeSideChatStartup, createClaudeSideChatSessionId } from './claude-side-chat'
 import { buildOmpSideChatStartup } from './omp-side-chat'
-import { isSideChatAgent, type SideChatStartup } from './side-chat'
+import { isSideChatAgent, type SideChatLaunch } from './side-chat'
 
 type SideChatParent = Pick<AgentStatusEntry, 'agentType' | 'providerSession' | 'model' | 'prompt'>
 
@@ -35,7 +35,7 @@ export function buildSideChatStartup(args: {
   host: Pick<AiVaultResumeHostShell, 'platform' | 'liveShell'>
   settings: AiVaultResumeLaunchSettings | null | undefined
   draftPrompt?: string | null
-}): SideChatStartup | null {
+}): SideChatLaunch | null {
   const parentSession = sideChatParentSession(args.parent)
   if (!parentSession) {
     return null
