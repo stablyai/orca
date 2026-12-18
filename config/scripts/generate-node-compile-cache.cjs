@@ -20,7 +20,11 @@ const GENERATE_COMPILE_CACHE_ENV = 'TOPO_GENERATE_COMPILE_CACHE'
 const GENERATION_MARKER = '.generating'
 const READY_MARKER = '.ready'
 const MANIFEST_FILE = 'manifest.json'
-const GENERATION_TIMEOUT_MS = 120_000
+// Release CI raises this: the x64 slice generates under Rosetta on the arm64 runner.
+const GENERATION_TIMEOUT_MS =
+  Number(process.env.TOPO_COMPILE_CACHE_TIMEOUT_MS) > 0
+    ? Number(process.env.TOPO_COMPILE_CACHE_TIMEOUT_MS)
+    : 120_000
 const KILL_ESCALATION_MS = 5_000
 const WIN_UNLOCK_TIMEOUT_MS = 15_000
 const MAX_OUTPUT_CHARS = 32_768

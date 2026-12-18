@@ -143,6 +143,8 @@ jobs:
           CSC_IDENTITY_AUTO_DISCOVERY: 'false'
           # The x64 terminal-host smoke runs under a cold Rosetta on the arm64 runner.
           TOPO_TERMINAL_HOST_BOOT_TIMEOUT_MS: '180000'
+          # x64 compile-cache generation under Rosetta takes ~100s, too close to the 120s default.
+          TOPO_COMPILE_CACHE_TIMEOUT_MS: '360000'
         run: |
           /usr/sbin/softwareupdate --install-rosetta --agree-to-license >/dev/null 2>&1 || true
           node config/scripts/topod-distribution/prebuilds/pinned-node-downloads.mjs darwin-arm64 darwin-x64
