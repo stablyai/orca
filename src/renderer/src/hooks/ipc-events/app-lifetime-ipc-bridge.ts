@@ -249,7 +249,7 @@ export function installAppLifetimeIpcEvents(): () => void {
           ...(providesInitialSurface ? { providesInitialSurface } : {}),
           fromOwnerRouting: true
         })
-        reveal(activated)
+        reveal(Boolean(activated))
         return
       }
       void worktreeRuntime
