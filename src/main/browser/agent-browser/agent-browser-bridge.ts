@@ -31,6 +31,7 @@ import {
 } from './observation/agent-browser-log-entries'
 import { BrowserWindow } from 'electron'
 import { applyAgentViewport } from './commands/agent-browser-viewport'
+import { isAgentBrowserReply } from './helper-process/agent-browser-reply-error'
 
 export class AgentBrowserBridge extends AgentBrowserBridgeInteractionCommands {
   async cookieGet(
@@ -255,9 +256,14 @@ export class AgentBrowserBridge extends AgentBrowserBridgeInteractionCommands {
     })
   }
 
-  protected async pingRecordingSession(sessionName: string): Promise<void> {
+  protected async pingRecordingSession(
+    sessionName: string,
+    beforeSend: () => boolean
+  ): Promise<void> {
     await this.enqueueDesktopPageWork(sessionName, async () => {
-      await this.execAgentBrowser(sessionName, ['get', 'url'])
+      if (beforeSend()) {
+        await this.execAgentBrowser(sessionName, ['get', 'url'])
+      }
     })
   }
 
@@ -277,11 +283,12 @@ export class AgentBrowserBridge extends AgentBrowserBridgeInteractionCommands {
         try {
           const result = await this.execAgentBrowser(sessionName, args, { cliArgv: true })
           this.notePassthroughFrameScope(sessionName, target.webContentsId, args, result)
-          this.recordingKeepalive.noteCommand(sessionName, args, true)
+          this.recordingKeepalive.noteCommand(sessionName, args, 'ok')
           return result
         } catch (error) {
           this.notePassthroughFrameScope(sessionName, target.webContentsId, args, undefined, true)
-          this.recordingKeepalive.noteCommand(sessionName, args, false)
+          const answered = isAgentBrowserReply(error)
+          this.recordingKeepalive.noteCommand(sessionName, args, answered ? 'refused' : 'unsent')
           throw error
         }
       },

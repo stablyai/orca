@@ -53,7 +53,7 @@ export const BROWSER_RECORD_HANDLERS: Record<string, CommandHandler> = {
   }
 }
 
-export function buildRecordStartCommand(
+function buildRecordStartCommand(
   flags: Map<string, string | boolean>,
   cwd: string,
   isRemote: boolean
@@ -106,7 +106,7 @@ function requireRecordPage(
   )
 }
 
-export function buildRecordStopHint(
+function buildRecordStopHint(
   page: string,
   client: Pick<RuntimeClient, 'isRemote' | 'environmentSelector'>
 ): string {

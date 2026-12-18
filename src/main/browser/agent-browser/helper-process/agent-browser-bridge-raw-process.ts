@@ -1,6 +1,7 @@
 import { execFile, type ChildProcess } from 'node:child_process'
 import { BrowserError } from '../../browser-error'
 import { classifyErrorCode } from './agent-browser-command-errors'
+import { markAgentBrowserReply } from './agent-browser-reply-error'
 import { parseAgentBrowserJsonOutput } from '../protocol/agent-browser-batch-command'
 import { AgentBrowserBridgeElementCalls } from '../commands/agent-browser-bridge-element-calls'
 import {
@@ -83,7 +84,14 @@ export abstract class AgentBrowserBridgeRawProcess extends AgentBrowserBridgeEle
                 if (parsed.error) {
                   const code = classifyErrorCode(parsed.error)
                   reject(
-                    this.createCommandError(sessionName, parsed.error, code, session?.webContentsId)
+                    markAgentBrowserReply(
+                      this.createCommandError(
+                        sessionName,
+                        parsed.error,
+                        code,
+                        session?.webContentsId
+                      )
+                    )
                   )
                   return
                 }

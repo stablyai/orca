@@ -10,6 +10,7 @@ import {
   pageUnavailableMessageForSession
 } from './agent-browser-command-errors'
 import { translateResult } from '../protocol/agent-browser-bridge-result'
+import { markAgentBrowserReply } from './agent-browser-reply-error'
 import {
   AGENT_BROWSER_BATCH_ARGS,
   agentBrowserBatchInput,
@@ -124,11 +125,13 @@ export abstract class AgentBrowserBridgeExecution extends AgentBrowserBridgeTabs
     const translated = translateResult(stdout, execOptions)
 
     if (!translated.ok) {
-      throw this.createCommandError(
-        sessionName,
-        translated.error.message,
-        translated.error.code,
-        session.webContentsId
+      throw markAgentBrowserReply(
+        this.createCommandError(
+          sessionName,
+          translated.error.message,
+          translated.error.code,
+          session.webContentsId
+        )
       )
     }
 

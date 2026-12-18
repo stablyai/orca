@@ -1,11 +1,14 @@
 import type * as Os from 'node:os'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { AgentBrowserBridge } from '../agent-browser-bridge'
+import { setAgentBrowserUseEnabledResolver } from '../../browser-team-policy'
+import { runWithActiveRpcCaller } from '../../../runtime/rpc/callers/active-call'
 import {
   answerAgentBrowserCommands,
   mockBrowserManager,
   overrideBridgeWebContentsLookup,
-  resetAgentBrowserBridgeMocks
+  resetAgentBrowserBridgeMocks,
+  type ExecFileCallback
 } from '../testing/agent-browser-bridge-test-harness'
 
 const mocks = vi.hoisted(() => ({
@@ -50,11 +53,21 @@ vi.mock('../../cdp/transport/cdp-ws-proxy', () => ({
 }))
 overrideBridgeWebContentsLookup(AgentBrowserBridge.prototype, mocks.fromId)
 
+// Orca's default agent-browser idle timeout.
 const IDLE_MS = 10 * 60_000
+const PAGE = 'tab-1'
 let commands: string[][] = []
+// Answers `record stop`; the default saves the take.
+let answerStop: (cb: ExecFileCallback) => void
+// Answers `wait`; a test can hold it to keep the page's turn busy.
+let answerWait: (cb: ExecFileCallback) => void
 
 function pings(): number {
   return commands.filter(([command, what]) => command === 'get' && what === 'url').length
+}
+
+function reply(cb: ExecFileCallback, data: unknown): void {
+  cb(null, JSON.stringify({ success: true, data }), '')
 }
 
 beforeEach(() => {
@@ -67,47 +80,116 @@ beforeEach(() => {
     cdpWsProxyInstances: mocks.proxies
   })
   commands = []
+  answerStop = (cb) => reply(cb, { path: '/tmp/run.webm', fps: 30, frames: 30 })
+  answerWait = (cb) => reply(cb, {})
   answerAgentBrowserCommands(mocks.exec, mocks.stdin, (command, cb) => {
     commands.push(command)
-    const data = command[0] === 'record' ? { path: '/tmp/run.webm', fps: 30, frames: 30 } : {}
-    cb(null, JSON.stringify({ success: true, data }), '')
+    if (command[0] === 'record' && command[1] === 'stop') {
+      answerStop(cb)
+      return
+    }
+    if (command[0] === 'wait') {
+      answerWait(cb)
+      return
+    }
+    reply(cb, command[0] === 'record' ? { path: '/tmp/run.webm', fps: 30 } : {})
   })
 })
 
 afterEach(() => {
+  setAgentBrowserUseEnabledResolver(null)
   vi.useRealTimers()
 })
 
-async function startIdleTake(): Promise<AgentBrowserBridge> {
+async function startTake(
+  run: (start: () => Promise<unknown>) => Promise<unknown> = (start) => start()
+) {
   const bridge = new AgentBrowserBridge(mockBrowserManager())
   bridge.setActiveTab(100)
-  await bridge.exec("record start '/tmp/run.webm'", undefined, 'tab-1')
-  await vi.advanceTimersByTimeAsync(IDLE_MS)
-  expect(pings()).toBe(1)
+  await run(() => bridge.exec("record start '/tmp/run.webm'", undefined, PAGE))
   return bridge
 }
 
-it('keeps an idle take alive in the page turn until record stop', async () => {
-  const bridge = await startIdleTake()
-  await bridge.exec('record stop', undefined, 'tab-1')
-
-  await vi.advanceTimersByTimeAsync(3 * IDLE_MS)
-  expect(pings()).toBe(1)
-})
-
-it('keeps the take alive across other commands on the page', async () => {
-  const bridge = await startIdleTake()
+it('renews an idle take across other page commands until record stop saves it', async () => {
+  const bridge = await startTake()
   await vi.advanceTimersByTimeAsync(5 * 60_000)
-  await bridge.exec('get title', undefined, 'tab-1')
-
+  await bridge.exec('get title', undefined, PAGE)
   await vi.advanceTimersByTimeAsync(2 * IDLE_MS)
-  expect(pings()).toBeGreaterThan(1)
+  expect(pings()).toBe(2)
+
+  await bridge.exec('record stop', undefined, PAGE)
+  await vi.advanceTimersByTimeAsync(3 * IDLE_MS)
+  expect(pings()).toBe(2)
 })
 
-it('stops keeping a take alive once its page closes', async () => {
-  const bridge = await startIdleTake()
-  await bridge.onPageClosed('tab-1')
+it('keeps renewing a take whose stop never reached the helper', async () => {
+  answerStop = (cb) => cb(Object.assign(new Error('spawn EMFILE'), { code: 'EMFILE' }), '', '')
+  const bridge = await startTake()
+  await expect(bridge.exec('record stop', undefined, PAGE)).rejects.toThrow('EMFILE')
+
+  await vi.advanceTimersByTimeAsync(IDLE_MS)
+  expect(pings()).toBe(1)
+})
+
+it('stops renewing once the helper answers the stop, even with an error', async () => {
+  answerStop = (cb) =>
+    cb(
+      new Error('exit 1'),
+      JSON.stringify({ success: false, error: 'No recording in progress' }),
+      ''
+    )
+  const bridge = await startTake()
+  await expect(bridge.exec('record stop', undefined, PAGE)).rejects.toThrow(
+    'No recording in progress'
+  )
+
+  await vi.advanceTimersByTimeAsync(3 * IDLE_MS)
+  expect(pings()).toBe(0)
+})
+
+it('sends nothing for a take that a stop queued ahead of the renewal ended', async () => {
+  let finishWait: () => void = () => {}
+  answerWait = (cb) => {
+    finishWait = () => reply(cb, {})
+  }
+  const bridge = await startTake()
+  // A long wait holds the page's turn; the stop queues behind it, then the renewal behind the stop.
+  const waiting = bridge.exec('wait 600000', undefined, PAGE)
+  await vi.advanceTimersByTimeAsync(5 * 60_000)
+  const stopping = bridge.exec('record stop', undefined, PAGE)
+  await vi.advanceTimersByTimeAsync(5 * 60_000)
+  finishWait()
+  await Promise.all([waiting, stopping])
+
+  await vi.advanceTimersByTimeAsync(3 * IDLE_MS)
+  expect(pings()).toBe(0)
+})
+
+it('stops renewing an agent take once Browser Use is turned off', async () => {
+  let allowed = true
+  setAgentBrowserUseEnabledResolver(() => allowed)
+  await startTake((start) => runWithActiveRpcCaller({ kind: 'local-cli' }, start))
+  allowed = false
+
+  await vi.advanceTimersByTimeAsync(3 * IDLE_MS)
+  expect(pings()).toBe(0)
+})
+
+it('stops renewing once the page closes', async () => {
+  const bridge = await startTake()
+  await vi.advanceTimersByTimeAsync(IDLE_MS)
+  await bridge.onPageClosed(PAGE)
 
   await vi.advanceTimersByTimeAsync(3 * IDLE_MS)
   expect(pings()).toBe(1)
+})
+
+it('stops renewing a take nobody stopped an hour after it started', async () => {
+  await startTake()
+  await vi.advanceTimersByTimeAsync(60 * 60_000)
+  const renewals = pings()
+  expect(renewals).toBeGreaterThan(0)
+
+  await vi.advanceTimersByTimeAsync(3 * IDLE_MS)
+  expect(pings()).toBe(renewals)
 })
