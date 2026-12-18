@@ -138,7 +138,8 @@ name="orca-$(node -e 'process.stdout.write(require("crypto").createHash("sha256"
 # Saved before the sandbox exists: if create dies before printing its result, destroy still finds the
 # gateway that owns the sandbox.
 state_dir="${XDG_STATE_HOME:-$HOME/.local/state}/orca-openshell"
-mkdir -p "$state_dir" && printf '%s\n' "$gateway" > "$state_dir/$name"
+mkdir -p "$state_dir"
+printf '%s\n' "$gateway" > "$state_dir/$name"
 work="$(mktemp -d)"
 cleanup_on_error() {
   echo "create failed; deleting sandbox $name" >&2
