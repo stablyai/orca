@@ -15,7 +15,7 @@ import {
 } from '../../host-guest/input/browser-focus'
 import type { BrowserChromeShortcutScope } from '../../describe-page/browser-page-types'
 import type { BrowserAddressBarSelection } from '../address-bar/browser-address-bar-edit-session'
-import type { BrowserPageGuestFocus } from './browser-page-guest-focus'
+import { useGuestInputLock, type BrowserPageGuestFocus } from './browser-page-guest-focus'
 import { useBrowserHistoryShortcut } from '../../history/use-browser-history-shortcut'
 import { useBrowserAddressBarShortcut } from '../address-bar/use-browser-address-bar-shortcut'
 import { useWebviewDragPassthroughActive } from '../../host-guest/drag/use-webview-drag-passthrough-active'
@@ -34,7 +34,7 @@ export function useBrowserPageChromeFocus({
   chromeShortcutScope,
   addressBarInputRef,
   guestFocus,
-  inputLocked = false
+  inputLocked
 }: {
   browserTabId: string
   workspaceId: string
@@ -61,6 +61,7 @@ export function useBrowserPageChromeFocus({
   useLayoutEffect(() => {
     isActiveRef.current = isActive
   }, [isActive])
+  const guestInputLocked = useGuestInputLock(browserTabId, inputLocked)
 
   const cancelAddressBarFocusGrab = useCallback((): void => {
     addressBarFocusGrabRef.current?.()
@@ -87,12 +88,12 @@ export function useBrowserPageChromeFocus({
 
   const focusGuestNow = useCallback(() => {
     // Do not blur without an attached guest; body focus would strand shortcuts.
-    if (!guestFocus.isAttached()) {
+    if (guestInputLocked() || !guestFocus.isAttached()) {
       return false
     }
     addressBarInputRef.current?.blur()
     return guestFocus.focus()
-  }, [addressBarInputRef, guestFocus])
+  }, [addressBarInputRef, guestFocus, guestInputLocked])
 
   /** Hold the bar against delayed focus theft; retain a canceller for deactivation and clear the latch on every ending, including panes without local load handlers. */
   const startAddressBarFocusGrab = useCallback(
@@ -186,7 +187,7 @@ export function useBrowserPageChromeFocus({
         if (cancelled) {
           return
         }
-        if (!stillWanted()) {
+        if (guestInputLocked() || !stillWanted()) {
           settled = true
           return
         }
@@ -225,7 +226,7 @@ export function useBrowserPageChromeFocus({
         return settled || attempts > 0
       }
     },
-    [browserTabId, focusGuestNow, guestFocus]
+    [browserTabId, focusGuestNow, guestFocus, guestInputLocked]
   )
 
   useEffect(() => {

@@ -1,4 +1,5 @@
-import { useMemo, type RefObject } from 'react'
+import { useCallback, useLayoutEffect, useMemo, useRef, type RefObject } from 'react'
+import { isBrowserPageMobileDriven } from '@/runtime/browser/ownership/browser-mobile-driver-store'
 import { hasBrowserClientPageAttachedGuest } from '../../host-guest/client-pages/browser-client-page-retained-elements'
 
 /** Abstract webview and streamed-surface focus so chrome rules stay consistent across backends. */
@@ -8,6 +9,19 @@ export type BrowserPageGuestFocus = {
   focus: () => boolean
   /** Whether there is a guest to focus at all; callers must not give up chrome focus without one. */
   isAttached: () => boolean
+}
+
+// Only local pages pass the lock. The driver can change before React commits its update.
+export function useGuestInputLock(pageId: string, inputLocked: boolean | undefined): () => boolean {
+  const lock = useRef(inputLocked)
+  useLayoutEffect(() => {
+    lock.current = inputLocked
+  }, [inputLocked])
+  return useCallback(
+    () =>
+      lock.current === true || (lock.current !== undefined && isBrowserPageMobileDriven(pageId)),
+    [pageId]
+  )
 }
 
 /** Guest focus for the panes whose page is a real <webview>: local and client-hosted. */
