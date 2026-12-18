@@ -98,6 +98,68 @@ describe('CodexSkillReport error retention and paused shared-lease invalidation'
     expect(report.read()?.some((c) => c.kind === 'skill')).toBe(false)
   })
 
+  it('skips publishing superseded skill list replies invalidated mid-request', async () => {
+    let reply: unknown = skillsReply(WORKSPACE, [
+      { name: 'initial-skill', path: '/skills/initial/SKILL.md' }
+    ])
+    let deferNext = false
+    let pending!: { promise: Promise<unknown>; resolve: (value: unknown) => void }
+    let publishCount = 0
+    const report = new CodexSkillReport({
+      connection: {
+        request: async () => {
+          if (deferNext) {
+            deferNext = false
+            let resolve: (value: unknown) => void = () => {}
+            const promise = new Promise<unknown>((r) => {
+              resolve = r
+            })
+            pending = { promise, resolve }
+            return promise
+          }
+          return reply
+        }
+      },
+      cwd: WORKSPACE,
+      sessionId: 's-superseded',
+      isCurrent: () => true,
+      publish: () => {
+        publishCount += 1
+      }
+    })
+    await report.refresh()
+    expect(report.read()?.some((c) => c.name === 'initial-skill')).toBe(true)
+    const baselinePublishes = publishCount
+
+    // Invalidate mid-request: the in-flight reply belongs to a superseded generation.
+    report.markStale()
+    deferNext = true
+    const inFlight = report.refresh(true)
+    await Promise.resolve()
+    report.markStale()
+
+    reply = skillsReply(WORKSPACE, [
+      { name: 'superseded-skill', path: '/skills/superseded/SKILL.md' }
+    ])
+    pending.resolve(reply)
+    await inFlight
+    expect(report.read()?.some((c) => c.name === 'initial-skill')).toBe(true)
+    expect(report.read()?.some((c) => c.name === 'superseded-skill')).toBe(false)
+    expect(publishCount).toBe(baselinePublishes)
+    expect(report.isStale()).toBe(true)
+    expect(report.isPending()).toBe(true)
+    expect(report.hasSkillPath('/skills/superseded/SKILL.md')).toBe(false)
+    expect(report.hasSkillPath('/skills/initial/SKILL.md')).toBe(false)
+
+    reply = skillsReply(WORKSPACE, [{ name: 'current-skill', path: '/skills/current/SKILL.md' }])
+    await report.ensureFresh()
+    expect(report.read()?.some((c) => c.name === 'current-skill')).toBe(true)
+    expect(publishCount).toBe(baselinePublishes + 1)
+    expect(report.isStale()).toBe(false)
+    expect(report.isPending()).toBe(false)
+    expect(report.hasSkillPath('/skills/current/SKILL.md')).toBe(true)
+  })
+
   it('immediately marks a paused shared lease stale on skills/changed without waiting for resumeReading', async () => {
     let physicalHandlers: CodexAppServerConnectionHandlers = {}
     const pool = new CodexSharedServerPool(

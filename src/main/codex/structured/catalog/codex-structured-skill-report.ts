@@ -199,10 +199,10 @@ export class CodexSkillReport {
       }
       if (this.generation === startedGeneration) {
         this.stale = false
-      }
-      if (JSON.stringify(commands) !== JSON.stringify(this.commands)) {
-        this.commands = commands
-        this.deps.publish()
+        if (JSON.stringify(commands) !== JSON.stringify(this.commands)) {
+          this.commands = commands
+          this.deps.publish()
+        }
       }
       return true
     } catch (error) {
