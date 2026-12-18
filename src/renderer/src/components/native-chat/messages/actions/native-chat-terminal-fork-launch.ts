@@ -1,6 +1,7 @@
 import { toast } from 'sonner'
 import { translate } from '@/i18n/i18n'
 import { useAppStore } from '@/store'
+import { subscribeAppStoreKeys } from '@/store/use-app-store-keys'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../../../shared/execution-host/execution-host'
 import { getExecutionHostIdForWorktree } from '@/lib/workspace/ownership/worktree-runtime-owner'
 import {
@@ -44,7 +45,7 @@ function leaveDraftInNewTab(tabId: string, draft: string): void {
   if (place()) {
     return
   }
-  const stop = useAppStore.subscribe(() => {
+  const stop = subscribeAppStoreKeys(['terminalLayoutsByTabId'], () => {
     if (place()) {
       stop()
     }

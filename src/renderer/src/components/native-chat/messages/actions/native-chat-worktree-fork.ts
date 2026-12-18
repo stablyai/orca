@@ -1,6 +1,8 @@
 import { toast } from 'sonner'
 import { translate } from '@/i18n/i18n'
 import { useAppStore } from '@/store'
+import { useAppStoreFields } from '@/store/use-app-store-keys'
+import { findKnownWorktreeById } from '@/store/slices/worktrees/listing/detected-worktree-meta'
 import { selectWorktreesByRepo } from '@/store/workspaces/catalog/workspace-record-fields'
 import { activateAndRevealWorktree } from '@/lib/workspace/activation/worktree-activation'
 import {
@@ -39,11 +41,21 @@ export function useNativeChatWorktreeForkOffered(worktreeId: string): boolean {
     AGENT_SESSION_CREATE_FORK_WORKTREE_RUNTIME_CAPABILITY
   )
   // Selected from the store, so a branch Git refresh adds later shows the menu.
-  const branch = useAppStore((state) => {
-    const worktree = state.getKnownWorktreeById(worktreeId)
-    const repo = worktree ? state.repos.find((entry) => entry.id === worktree.repoId) : undefined
-    return forkableWorktreeBranch(worktree, repo, worktreeId)
-  })
+  const branch = useAppStoreFields(
+    [
+      'worktreesByRepo',
+      'folderWorkspaces',
+      'repos',
+      'projectGroups',
+      'detectedWorktreesByRepo',
+      'floatingWorkspacePath'
+    ],
+    (state) => {
+      const worktree = findKnownWorktreeById(state, worktreeId)
+      const repo = worktree ? state.repos.find((entry) => entry.id === worktree.repoId) : undefined
+      return forkableWorktreeBranch(worktree, repo, worktreeId)
+    }
+  )
   return host === 'supported' && branch !== null
 }
 
