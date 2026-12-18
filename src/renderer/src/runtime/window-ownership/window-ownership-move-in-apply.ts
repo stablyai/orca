@@ -116,17 +116,18 @@ function mergeNonClobberingFrameDrawnState(
   let nextBrowserPages: AppState['browserPagesByWorkspace'] | null = null
   let nextAnnotations: AppState['browserAnnotationsByPageId'] | null = null
   for (const bwId of bwIds) {
-    const savedPages = session.browserPagesByWorkspace?.[bwId]
-    if (savedPages && savedPages.length > 0 && !(bwId in fresh.browserPagesByWorkspace)) {
+    const savedPages = session.browserPagesByWorkspace?.[bwId] ?? []
+    // The store keeps a saved page's unsent notes beside its record, as session hydration does;
+    // frames may already have drawn the pages without them.
+    for (const { id, annotations } of savedPages) {
+      if (annotations?.length && !(id in fresh.browserAnnotationsByPageId)) {
+        nextAnnotations ??= { ...fresh.browserAnnotationsByPageId }
+        nextAnnotations[id] = annotations
+      }
+    }
+    if (savedPages.length > 0 && !(bwId in fresh.browserPagesByWorkspace)) {
       nextBrowserPages ??= { ...fresh.browserPagesByWorkspace }
-      // The store keeps a saved page's unsent notes beside its record, as session hydration does.
-      nextBrowserPages[bwId] = savedPages.map(({ annotations, ...page }) => {
-        if (annotations?.length && !(page.id in fresh.browserAnnotationsByPageId)) {
-          nextAnnotations ??= { ...fresh.browserAnnotationsByPageId }
-          nextAnnotations[page.id] = annotations
-        }
-        return page
-      })
+      nextBrowserPages[bwId] = savedPages.map(({ annotations: _annotations, ...page }) => page)
     }
   }
   if (nextBrowserPages) {
