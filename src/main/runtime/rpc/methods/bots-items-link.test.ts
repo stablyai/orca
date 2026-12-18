@@ -1,3 +1,4 @@
+import { addItem } from './bots-items-add'
 import { routeNativeChatHref } from '../../../../shared/native-chat/file-access/native-chat-href-routing'
 import { describe, expect, it, vi } from 'vitest'
 import { BotItemsStore } from '../../../bots/bot-items-store'
@@ -10,7 +11,11 @@ const OWNER = { kind: 'bot', botId: 'owner', chatId: 'owner-chat' } as const
 
 vi.mock('./bots-items-write-support', async (actual) => ({
   ...(await actual<typeof WriteSupport>()),
-  writerOf: () => ({ bot: { id: HELPER.botId }, actor: HELPER }),
+  writerOf: () => ({
+    bot: { id: HELPER.botId, name: 'Helper' },
+    actor: HELPER,
+    source: { kind: 'home', title: null }
+  }),
   writeResult: async (_runtime: unknown, outcome: unknown) => outcome
 }))
 vi.mock('../../../bots/bot-item-dispatch-facts', async (actual) => ({
@@ -34,6 +39,7 @@ describe('bots.items.link from another agent', () => {
       OWNER
     )
     const remote = {
+      add: async (...args: Parameters<BotItemsStore['add']>) => store.add(...args),
       byNumber: async (n: number) => store.byNumber(n),
       get: async (id: string) => store.get(id),
       links: async (id: string) => store.links(id),
@@ -45,14 +51,35 @@ describe('bots.items.link from another agent', () => {
       runtime: {
         botItems: { store: () => remote },
         getOrchestrationDb: () => ({ getDispatchContextById: () => undefined }),
-        bots: { list: () => [] }
+        bots: { list: () => [{ id: 'helper', name: 'Helper' }] }
       }
     } as unknown as Parameters<typeof link.handler>[1]
     const call = (refs: string[], check?: boolean) =>
       link.handler({ item: '1', refs, ...(check ? { check } : {}) }, context)
-    return { store, uid, call }
+    return { store, uid, call, context }
   }
 
+  it.each(['me', 'Helper'])(
+    'accepts a private session on a self-addressed add (%s)',
+    async (forBot) => {
+      const { store, context } = setup('helper')
+      try {
+        await addItem(
+          {
+            title: 'private',
+            forBot,
+            links: ['orca_session_id:550e8400-e29b-41d4-a716-446655440000']
+          },
+          context
+        )
+        expect(store.links(store.byNumber(2)!.uid)).toMatchObject([
+          { kind: 'url', ref: 'urn:orca:session:550e8400-e29b-41d4-a716-446655440000' }
+        ])
+      } finally {
+        store.dispose()
+      }
+    }
+  )
   it('fails a call naming someone else’s worker whole, even one the item already links', async () => {
     const { store, uid, call } = setup()
     await expect(call(['dispatch:ctx_owner', 'https://example.com/run'])).rejects.toThrow(

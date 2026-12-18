@@ -1,6 +1,11 @@
 import { expect, it } from 'vitest'
 import type { AgentShowResult } from '../../../../../shared/agent-conversations/agent-conversation-contracts'
-import { confirmItemSession, itemPaneSleeping } from './confirm-item-session'
+import {
+  itemTabChanged,
+  confirmItemSession,
+  itemPaneSleeping,
+  itemLeafLive
+} from './confirm-item-session'
 
 const open: AgentShowResult = {
   kind: 'chat',
@@ -43,4 +48,23 @@ it('keeps sleep local to the addressed pane when a workspace is partially awake'
   } as const
   expect(itemPaneSleeping(records, { worktreeId: 'folder:desk', paneKey: 'awake' })).toBe(false)
   expect(itemPaneSleeping(records, { worktreeId: 'folder:desk', paneKey: 'sleeping' })).toBe(true)
+})
+
+it('does not borrow a sibling PTY after a split exits', () => {
+  expect(itemLeafLive(['b'], { second: 'b' }, 'first')).toBe(false)
+  expect(itemLeafLive(['b'], { first: 'stale', second: 'b' }, 'first')).toBe(false)
+  expect(itemLeafLive(['b'], { second: 'b' }, 'second')).toBe(true)
+})
+
+it('retires the lookup on a new tab choice inside the original group', async () => {
+  const group = { id: 'source', activeTabId: 'item' }
+  const changed = itemTabChanged('source', [group])
+  let groups = [group]
+  const pending = confirmItemSession(
+    async () => open,
+    () => changed(groups)
+  )
+  groups = [{ ...group, activeTabId: 'newer' }]
+  expect(await pending).toBeNull()
+  expect(changed([{ id: 'other', activeTabId: 'newer' }, group])).toBe(false)
 })

@@ -19,3 +19,20 @@ export function notificationPaneTab(tabs: readonly MobileSessionTab[], paneKey: 
       : tab.type === 'agent-session' && tab.id === pane.tabId
   )
 }
+
+// An item may only select a mounted tab. Keep this key opaque to notification history reveal.
+const LIVE_ITEM = 'live-item:'
+export const liveItemPaneKey = (key: string) => LIVE_ITEM + key
+export function liveItemTab(tabs: readonly MobileSessionTab[], key: string) {
+  if (!key.startsWith(LIVE_ITEM)) {
+    return undefined
+  }
+  const target = key.slice(LIVE_ITEM.length)
+  const matches = tabs.filter((tab) => notificationPaneTab([tab], target))
+  const tab = matches[0]
+  return matches.length === 1 &&
+    tab &&
+    (tab.type === 'agent-session' || (tab.type === 'terminal' && tab.terminal))
+    ? tab
+    : null
+}

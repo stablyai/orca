@@ -1,7 +1,11 @@
 import { toast } from 'sonner'
 import { translate } from '@/i18n/i18n'
 import { botTarget, callBotRpc } from '@/lib/bot-hosts'
-import { watchChatOpenIntent } from '@/lib/agent-session/open/chat-open-intent'
+import {
+  observeActiveChatOpen,
+  cancelPendingChatOpen,
+  watchChatOpenIntent
+} from '@/lib/agent-session/open/chat-open-intent'
 import { findStructuredAgentSessionTab } from '@/lib/agent-session/structured-agent-session-tab-activation'
 import { requestNativeChatComposerFocus } from '@/components/native-chat/composer/focus/native-chat-composer-focus-intent'
 import { activateTabAndFocusPane } from '@/lib/workspace/tabs/activate-tab-and-focus-pane'
@@ -14,8 +18,12 @@ import type { AgentShowResult } from '../../../../../shared/agent-conversations/
 import { chatPaneKeySessionId } from '../../../../../shared/agent-session/view/chat-pane-address'
 import { parsePaneKey } from '../../../../../shared/workspace-layout/stable-pane-id'
 import { collectLeafIds } from '../../../../../shared/workspace-layout/terminal-topology/terminal-pane-layout-tree'
-import { tabHasLivePty } from '../../../../../shared/workspace-layout/terminal-surfaces/tab-has-live-pty'
-import { confirmItemSession, itemPaneSleeping } from './confirm-item-session'
+import {
+  itemTabChanged,
+  confirmItemSession,
+  itemPaneSleeping,
+  itemLeafLive
+} from './confirm-item-session'
 
 // Only select mounted surfaces. History reveal republishes closed tabs, and workspace reveal
 // resumes sleeping sessions. Neither is appropriate for a shortcut to an already open pane.
@@ -58,7 +66,11 @@ function selectOpenPane(bot: Bot, result: AgentShowResult): boolean {
     pane &&
     getKnownExecutionHostIdForWorktree(state, worktreeId) === bot.hostId &&
     state.tabsByWorktree[worktreeId]?.some((tab) => tab.id === pane.tabId) &&
-    tabHasLivePty(state.ptyIdsByTabId, pane.tabId) &&
+    itemLeafLive(
+      state.ptyIdsByTabId[pane.tabId],
+      state.terminalLayoutsByTabId[pane.tabId]?.ptyIdsByLeafId,
+      pane.leafId
+    ) &&
     collectLeafIds(state.terminalLayoutsByTabId[pane.tabId]?.root).includes(pane.leafId)
       ? pane
       : null
@@ -87,6 +99,19 @@ export async function openBotItemSession(bot: Bot, address: string, opened: (() 
     return
   }
   const intent = watchChatOpenIntent()
+  const initial = useAppStore.getState()
+  const workspace = initial.activeWorktreeId
+  const changed = workspace
+    ? itemTabChanged(
+        initial.activeGroupIdByWorktree[workspace] ?? null,
+        initial.groupsByWorktree[workspace]
+      )
+    : null
+  const stop = observeActiveChatOpen((state) => {
+    if (workspace && changed?.(state.groupsByWorktree[workspace])) {
+      cancelPendingChatOpen()
+    }
+  })
   try {
     const result = await confirmItemSession(
       () => callBotRpc<AgentShowResult>(bot, 'agent.show', { id: address, locateOnly: true }),
@@ -106,6 +131,7 @@ export async function openBotItemSession(bot: Bot, address: string, opened: (() 
       )
     )
   } finally {
+    stop()
     intent.stop()
   }
 }

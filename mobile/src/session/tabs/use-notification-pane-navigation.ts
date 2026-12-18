@@ -6,12 +6,14 @@ import { setPendingOpenTarget } from '../../terminal/session/streaming/mobile-te
 import { SESSION_PANE_INTENT_PARAM } from '../session-pane-intent'
 import { useSessionRouteRequest } from '../use-session-route-request'
 import type { MobileSessionTab } from './mobile-session-tabs'
-import { notificationPaneTab } from './notification-pane-tab'
+import { useMobileTranslation } from '../../i18n/use-mobile-translation'
+import { liveItemTab, notificationPaneTab } from './notification-pane-tab'
 
 // The document at / receives pane requests through shell init, except the opening tap of a session reached by an in-page hop.
 // Apply each tap intent once, even when it targets the same pane as an earlier tap.
 // Retain the request until terminal inventory arrives.
 export function useNotificationPaneNavigation({
+  showToast,
   sessionTabs,
   terminalsLoaded,
   connState,
@@ -20,6 +22,7 @@ export function useNotificationPaneNavigation({
   openNativeSession,
   awaitingInitialRouteOpenRef
 }: {
+  showToast?: (message: string, duration: number) => void
   sessionTabs: MobileSessionTab[]
   terminalsLoaded: boolean
   connState?: string
@@ -28,6 +31,7 @@ export function useNotificationPaneNavigation({
   openNativeSession?: (source: StructuredSessionOpenSource) => Promise<void>
   awaitingInitialRouteOpenRef?: { current: boolean | string }
 }) {
+  const t = useMobileTranslation()
   const request = useSessionRouteRequest('paneKey', SESSION_PANE_INTENT_PARAM)
   const applied = useRef<typeof request>(null)
 
@@ -42,6 +46,22 @@ export function useNotificationPaneNavigation({
     }
     if (paneKey === BOT_ITEMS_OPEN_PANE_KEY) {
       applied.current = request
+      return
+    }
+    const live = liveItemTab(sessionTabs, paneKey)
+    if (live !== undefined) {
+      applied.current = request
+      if (live && (connState === undefined || connState === 'connected')) {
+        switchSessionTab(live)
+      } else {
+        showToast?.(
+          t(
+            'bots.items.link.sessionUnavailable',
+            'No single open session found on this computer. It may be closed or asleep.'
+          ),
+          2400
+        )
+      }
       return
     }
     const tab = notificationPaneTab(sessionTabs, paneKey)
@@ -75,6 +95,8 @@ export function useNotificationPaneNavigation({
     }
   }, [
     request,
+    t,
+    showToast,
     connState,
     sessionTabs,
     switchSessionTab,

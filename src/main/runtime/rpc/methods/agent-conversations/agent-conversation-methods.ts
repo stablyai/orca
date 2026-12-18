@@ -55,7 +55,8 @@ export const AGENT_CONVERSATION_METHODS = [
           orcaSessionId: resolved.orcaSessionId,
           kind: resolved.kind,
           places: [],
-          openPane: pane && !runtime.isWorktreeTerminalSleepHeld(pane.worktreeId) ? pane : null
+          openPane:
+            pane && !runtime.isWorktreeTerminalSleepHeld(pane.worktreeId, 'local') ? pane : null
         }
       }
       return {

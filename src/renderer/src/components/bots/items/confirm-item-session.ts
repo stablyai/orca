@@ -35,3 +35,22 @@ export function itemPaneSleeping(
   const record = records[pane.paneKey]
   return record?.worktreeId === pane.worktreeId && isPaneSleepRecord(record)
 }
+
+export function itemLeafLive(
+  live: readonly string[] | undefined,
+  bindings: Record<string, string> | undefined,
+  leaf: string
+) {
+  const pty = bindings?.[leaf]
+  return !!pty && !!live?.includes(pty)
+}
+
+// A later visit in the same group must win, even if the user returns to the original tab.
+export function itemTabChanged(
+  group: string | null,
+  groups: readonly { id: string; activeTabId: string | null }[] | undefined
+) {
+  const selected = (rows: typeof groups) => rows?.find((row) => row.id === group)?.activeTabId
+  const original = selected(groups)
+  return (current: typeof groups) => selected(current) !== original
+}

@@ -350,7 +350,7 @@ export function MobileBotGroupItems({
         bot={itemBot}
         showToast={showToast}
         reads={memberItemReads(read.reads, itemBot.id)}
-        online={online}
+        online={online && visible}
         hostName={hostName}
         onBack={pager.close}
         setSheet={setSheet}

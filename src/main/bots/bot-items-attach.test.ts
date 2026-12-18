@@ -143,3 +143,33 @@ describe('attaching work to another agent’s item', () => {
     expect(store.get(uid)?.status).toBe('needs_you')
   })
 })
+
+it('checks session ownership inside the transaction before writing any link', () => {
+  const store = BotItemsStore.open(':memory:')
+  try {
+    const { uid } = store.add(
+      {
+        ownerBotId: OWNER.botId,
+        chatId: OWNER.chatId,
+        source: { kind: 'home', title: null },
+        title: 'Task',
+        status: 'working',
+        links: []
+      },
+      OWNER
+    )
+    expect(() =>
+      store.link(
+        uid,
+        [
+          { kind: 'url', ref: 'https://example.com' },
+          { kind: 'url', ref: 'urn:orca:session:550e8400-e29b-41d4-a716-446655440000' }
+        ],
+        HELPER
+      )
+    ).toThrow(/own private items/)
+    expect(store.links(uid)).toEqual([])
+  } finally {
+    store.dispose()
+  }
+})
