@@ -17,7 +17,12 @@ export type MetricEvent =
   // The seat's socket refused a conn-open (closing): label = error name.
   | 'conn_open_send_failed'
   | 'phone_open'
+  // A phone splice ended: label '<role>:<code>', reason = the splice phase it ended in
+  // ('auth' | 'pending' | 'spliced'), so a phone that gives up while still authorizing shows apart.
   | 'phone_close'
+  // A header-auth phone's authorizePhone settled: value = ms the RPC took, label 'ok' |
+  // 'refused:<code>' | 'error' (RPC threw, answered 4503) | 'closed' (the phone left during it).
+  | 'phone_auth'
   | 'alarm_lag_ms'
   | 'pong_rtt_ms'
   | 'splice_bytes'
