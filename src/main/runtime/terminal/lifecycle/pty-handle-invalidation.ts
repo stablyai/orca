@@ -66,6 +66,10 @@ export abstract class OrcaRuntimeWithInvalidateAllHandlesForPty extends OrcaRunt
     ptyId: string,
     controllerHandle: string
   ): boolean {
+    // A replayed predecessor handle cannot be registered, so keep the replacement's live handle.
+    if (this.pendingPtyHandleReplacementFences.get(ptyId)?.staleHandles.has(controllerHandle)) {
+      return false
+    }
     const boundHandles = new Set<string>()
     const directHandle = this.handleByPtyId.get(ptyId)
     if (directHandle) {
@@ -165,7 +169,9 @@ export abstract class OrcaRuntimeWithInvalidateAllHandlesForPty extends OrcaRunt
         this.retirePredecessorPtyExitEvidence(existingPty)
       }
     }
-    this.ptyLivenessVerdictByPtyId.delete(ptyId)
+    if (this.ptyLivenessVerdictByPtyId.delete(ptyId)) {
+      this.terminalIdentity.handleTouches.touchPty(ptyId)
+    }
     this.stopRequestedPtyIds.delete(ptyId)
     if (options.awaitsRegistration !== false) {
       // Why: surface absence cannot distinguish an in-flight admission from a completed headless lifecycle.

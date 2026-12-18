@@ -8,9 +8,8 @@ import type { OrcaRuntimeWithSerializeTerminalBufferFromAvailableState } from '.
 import { OrcaRuntimeWithNotifyRemoteTerminalViewPresenceChanged } from '../layout/terminal-view-presence'
 import type { TerminalOscLinkRange } from '../../../../shared/terminal/links/terminal-osc-link-ranges'
 import {
-  applyRestoredTerminalTailSeed,
-  buildRestoredTerminalTailSeed,
-  restoredTerminalTailSeedAllowed
+  applyRestoredTerminalTailSeedToTargets,
+  buildRestoredTerminalTailSeed
 } from './tail/terminal-tail-restore-seed'
 
 import { hookLeadTurnState } from '../../../../shared/agent-status/lifecycle/hook-lead-turn-state'
@@ -325,14 +324,8 @@ export abstract class OrcaRuntimeWithSerializeMainTerminalBuffer extends OrcaRun
       const pty = this.getOrCreatePtyWorktreeRecord(ptyId)
       // Why: live bytes outrank the seed — only never-written records take it,
       // so a same-run remount reattach cannot re-apply history it already has.
-      if (pty && restoredTerminalTailSeedAllowed(pty)) {
-        applyRestoredTerminalTailSeed(pty, seed)
+      if (applyRestoredTerminalTailSeedToTargets(pty, this.getLeavesForPty(ptyId), seed)) {
         this.primeWaitBlockedBaselineFromSeededTail(ptyId)
-      }
-      for (const leaf of this.getLeavesForPty(ptyId)) {
-        if (restoredTerminalTailSeedAllowed(leaf)) {
-          applyRestoredTerminalTailSeed(leaf, seed)
-        }
       }
     }
     if (restore.lastTitle) {

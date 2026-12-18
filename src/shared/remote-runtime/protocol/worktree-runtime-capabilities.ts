@@ -17,6 +17,8 @@ export const WORKTREE_OPEN_EXISTING_BRANCH_V2_REQUEST_RUNTIME_CAPABILITY =
   'worktree.open-existing-branch.v2-request.v1' as const
 
 export const PROJECT_HOST_SETUP_RUNTIME_CAPABILITY = 'project-host-setup.v1' as const
+// Older hosts require a matching Git identity when importing an existing folder.
+export const PROJECT_FOLDER_LINK_RUNTIME_CAPABILITY = 'project-host-setup.folder-link.v2' as const
 // Why: older hosts strip `hostId` from setup update/delete and act on the first same-id twin.
 export const PROJECT_HOST_SETUP_HOST_TARGET_RUNTIME_CAPABILITY =
   'project-host-setup.host-target.v1' as const
@@ -40,11 +42,18 @@ export const FOLDER_WORKSPACE_UNIQUE_ID_MUTATION_RUNTIME_CAPABILITY =
 // Replay ambiguous creates only with advertised idempotency support; older hosts strip clientMutationId. status.worktreeCreateIdempotency supplies optional retention policy.
 export const WORKTREE_CREATE_IDEMPOTENCY_RUNTIME_CAPABILITY =
   'worktree.create-idempotency.v1' as const
+// Hosts that honor clientMutationReplayOnly on worktree.create, refusing unknown/expired keys instead of creating a duplicate.
+export const WORKTREE_CREATE_REPLAY_ONLY_RUNTIME_CAPABILITY =
+  'worktree.create-replay-only.v1' as const
 // Hosts whose create settings (nest, keep local main) are edited in place from Settings; clients stop sending theirs.
 export const WORKTREE_CREATE_HOST_OWNED_SETTINGS_RUNTIME_CAPABILITY =
   'worktree.create.host-owned-settings.v1' as const
 export const WORKTREE_REMOVE_BRANCH_POLICY_RUNTIME_CAPABILITY =
   'worktree.remove-branch-policy.v1' as const
+// Hosts that honor `replyBeforeCallerStop` on worktree.rm and folderWorkspace.delete; older hosts
+// strip it and stop the caller's own terminal before replying (#47665).
+export const WORKTREE_REMOVE_REPLY_BEFORE_CALLER_STOP_RUNTIME_CAPABILITY =
+  'worktree.remove-reply-before-caller-stop.v1' as const
 // A failed running archive hook blocks deletion. This does not prove a hook was found: unreadable SSH orca.yaml is indistinguishable from absence (#20196).
 // Advertise the gate so callers need not risk their checkout by probing a failure (#19334).
 export const WORKTREE_ARCHIVE_FAILURE_BLOCKING_RUNTIME_CAPABILITY =
@@ -137,6 +146,7 @@ export const WORKTREE_RUNTIME_CAPABILITIES = [
   WORKTREE_OPEN_EXISTING_BRANCH_V2_RUNTIME_CAPABILITY,
   WORKTREE_OPEN_EXISTING_BRANCH_V2_REQUEST_RUNTIME_CAPABILITY,
   PROJECT_HOST_SETUP_RUNTIME_CAPABILITY,
+  PROJECT_FOLDER_LINK_RUNTIME_CAPABILITY,
   PROJECT_HOST_SETUP_HOST_TARGET_RUNTIME_CAPABILITY,
   WORKSPACE_RUN_CONTEXT_RUNTIME_CAPABILITY,
   WORKTREE_PROVISIONED_ROOT_RUNTIME_CAPABILITY,
@@ -147,9 +157,11 @@ export const WORKTREE_RUNTIME_CAPABILITIES = [
   FOLDER_WORKSPACE_PATH_STATUS_RUNTIME_CAPABILITY,
   FOLDER_WORKSPACE_UNIQUE_ID_MUTATION_RUNTIME_CAPABILITY,
   WORKTREE_CREATE_IDEMPOTENCY_RUNTIME_CAPABILITY,
+  WORKTREE_CREATE_REPLAY_ONLY_RUNTIME_CAPABILITY,
   WORKTREE_CREATE_HOST_OWNED_SETTINGS_RUNTIME_CAPABILITY,
   WORKTREE_ARCHIVE_FAILURE_BLOCKING_RUNTIME_CAPABILITY,
   WORKTREE_REMOVE_BRANCH_POLICY_RUNTIME_CAPABILITY,
+  WORKTREE_REMOVE_REPLY_BEFORE_CALLER_STOP_RUNTIME_CAPABILITY,
   WORKTREE_VISIBILITY_DEFAULTS_RUNTIME_CAPABILITY,
   WORKTREE_VISIBILITY_SOURCE_DEFAULTS_RUNTIME_CAPABILITY,
   WORKTREE_CLIENT_AUTOMATION_PROVENANCE_RUNTIME_CAPABILITY,

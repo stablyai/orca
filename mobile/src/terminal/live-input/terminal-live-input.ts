@@ -139,4 +139,56 @@ export function focusTerminalLiveInputTarget(
   input.focus()
 }
 
+export type TerminalLiveInputKeyPressEvent = {
+  readonly nativeEvent: {
+    readonly key: string
+    readonly isComposing?: boolean
+  }
+}
+
+// Preserve the patched iOS marked-text payload; absence means unreported composition, not not-composing.
+export type TerminalLiveInputChangeEvent = {
+  readonly nativeEvent: {
+    readonly text: string
+    readonly isComposing?: boolean
+    readonly inputType?: string
+  }
+}
+
+export type TerminalLiveEndedSessionEcho = {
+  readonly handle: string
+  readonly text: string
+  readonly at: number
+}
+
+// Native text changes queued before a reset can arrive after it.
+const ENDED_SESSION_ECHO_MS = 500
+
+// Ignore the cleared field’s native echo or it would retype old text at the new cursor.
+export function consumeTerminalLiveEndedSessionEcho(
+  ref: { current: TerminalLiveEndedSessionEcho | null },
+  activeHandle: string | null,
+  text: string,
+  clearField: () => void
+): boolean {
+  const endedSession = ref.current
+  if (
+    !endedSession ||
+    endedSession.handle !== activeHandle ||
+    Date.now() - endedSession.at > ENDED_SESSION_ECHO_MS
+  ) {
+    ref.current = null
+    return false
+  }
+  if (text === endedSession.text) {
+    clearField()
+    return true
+  }
+  // Ignore the clear’s empty echo until actual new input arrives.
+  if (text.length > 0) {
+    ref.current = null
+  }
+  return false
+}
+
 export { TERMINAL_LIVE_INPUT_MAX_BYTES }

@@ -1,5 +1,6 @@
 import type { RuntimeBrowserClientPlacement } from '../../../../../shared/browser/client-hosting/runtime-browser-placement'
 import type { Dispatch, MutableRefObject, RefObject, SetStateAction } from 'react'
+import type { BrowserDomNavDirection } from '../../../../../shared/browser/element-grab/browser-dom-navigation'
 import type {
   BrowserAnnotationIntent,
   BrowserGrabPayload,
@@ -10,6 +11,7 @@ import type { BrowserContextMenuRequestedEvent } from '../../../../../shared/bro
 import type { BrowserPage as BrowserPageState } from '../../../../../shared/browser/workspaces/browser-workspace-types'
 import type { BrowserPageLoadingOwner } from '@/lib/browser/browser-page-loading-ownership'
 import type { GrabModeHook } from '../annotate/grab/useGrabMode'
+import type { BrowserAnnotationsClearRequest } from '../annotate/delivery/use-browser-page-annotation-send'
 import type { BrowserOverlayViewport, OverlayRectSource } from './browser-annotation-geometry'
 
 export type BrowserTabPageState = Partial<
@@ -88,6 +90,15 @@ export type BrowserPageGrabAnnotations = {
   startGrabIntent: (nextIntent: GrabIntent) => void
   pendingAnnotationPayload: BrowserGrabPayload | null
   setPendingAnnotationPayload: Dispatch<SetStateAction<BrowserGrabPayload | null>>
+  /** Elements accumulated via multi-selection (Shift/Cmd/Ctrl+click or + Add element). */
+  selectedPayloads: BrowserGrabPayload[]
+  handleOpenPendingFromSelection: () => void
+  handlePickMoreElements: () => void
+  handleRemoveSelectedElement: (index: number) => void
+  handleClearSelectedElements: () => void
+  handleCopySelectedElements: () => boolean
+  handleCutSelectedElements: () => boolean
+  handleNavigateGrabSelection?: (direction: BrowserDomNavDirection) => void
   grabToast: BrowserPageGrabToastState | null
   setGrabToast: Dispatch<SetStateAction<BrowserPageGrabToastState | null>>
   grabToastTimerRef: MutableRefObject<ReturnType<typeof setTimeout> | undefined>
@@ -144,9 +155,11 @@ export type BrowserPageAnnotationTrayProps = {
   handleIncludePageDetailsChange: (include: boolean) => void
   handleBrowserAnnotationsSentToAgent: () => void
   handleBrowserAnnotationsHandedOff: (delivered: Promise<unknown>) => void
+  canSendBrowserAnnotations: () => boolean
   handleCopyBrowserAnnotations: () => void
   browserAnnotationsCopied: boolean
-  handleClearBrowserAnnotations: () => void
+  createBrowserAnnotationsClearRequest: () => BrowserAnnotationsClearRequest
+  sendableAnnotationCount: number
   handleDeleteBrowserAnnotation: (annotationId: string) => void
   handleUpdateBrowserAnnotation: (
     annotationId: string,

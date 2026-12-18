@@ -1,40 +1,158 @@
 // Use status previews until transcript replies catch up; share desktop/mobile visibility to avoid duplicate bubbles.
 
 import type { NativeChatMessage } from '../../native-chat-types'
+import {
+  WHITESPACE_COLLAPSE_NEEDED,
+  collapseWhitespace,
+  collapsedIncludes,
+  matchCollapsedAt
+} from './collapsed-text-match'
 
 /** Stable preview id across ticks lets the real turn replace it without key churn. */
 export const NATIVE_CHAT_STREAMING_ID = 'streaming'
 
-function assistantText(message: NativeChatMessage | undefined): string {
-  if (!message || message.role !== 'assistant') {
-    return ''
+type CachedReplyText = {
+  blocks: NativeChatMessage['blocks']
+  full: string
+  trailing: string
+  fullCollapsed: string | null
+  trailingCollapsed: string | null
+}
+
+const replyTextCache = new WeakMap<NativeChatMessage, CachedReplyText>()
+
+function extractReplyText(blocks: NativeChatMessage['blocks']): { full: string; trailing: string } {
+  if (blocks.length === 0) {
+    return { full: '', trailing: '' }
   }
-  return message.blocks
-    .filter((b) => b.type === 'text')
-    .map((b) => (b.type === 'text' ? b.text : ''))
-    .join('')
-    .trim()
+  if (blocks.length === 1) {
+    const only = blocks[0]
+    const text = only?.type === 'text' && typeof only.text === 'string' ? only.text.trim() : ''
+    return { full: text, trailing: text }
+  }
+  const fullParts: string[] = []
+  let trailingCount = 0
+  let sawNonText = false
+  for (let index = blocks.length - 1; index >= 0; index -= 1) {
+    const block = blocks[index]
+    if (!block) {
+      continue
+    }
+    if (block.type === 'text') {
+      if (typeof block.text === 'string') {
+        fullParts.push(block.text)
+        if (!sawNonText) {
+          trailingCount += 1
+        }
+      }
+    } else {
+      sawNonText = true
+    }
+  }
+  if (fullParts.length === 0) {
+    return { full: '', trailing: '' }
+  }
+  fullParts.reverse()
+  const full = fullParts.join('').trim()
+  if (!sawNonText) {
+    return { full, trailing: full }
+  }
+  const trailing =
+    trailingCount === 0
+      ? ''
+      : fullParts
+          .slice(fullParts.length - trailingCount)
+          .join('')
+          .trim()
+  return { full, trailing }
+}
+
+// Cache reply text per message so preview ticks and renders normalize each row at most once.
+function cachedReplyText(message: NativeChatMessage): CachedReplyText {
+  const cached = replyTextCache.get(message)
+  if (cached && cached.blocks === message.blocks) {
+    return cached
+  }
+  const { full, trailing } = extractReplyText(message.blocks)
+  const entry: CachedReplyText = {
+    blocks: message.blocks,
+    full,
+    trailing,
+    fullCollapsed: null,
+    trailingCollapsed: null
+  }
+  replyTextCache.set(message, entry)
+  return entry
+}
+
+function collapsedFull(entry: CachedReplyText): string {
+  if (entry.fullCollapsed === null) {
+    entry.fullCollapsed = collapseWhitespace(entry.full)
+    if (entry.trailing === entry.full) {
+      entry.trailingCollapsed = entry.fullCollapsed
+    }
+  }
+  return entry.fullCollapsed
+}
+
+function collapsedTrailing(entry: CachedReplyText): string {
+  if (entry.trailingCollapsed === null) {
+    entry.trailingCollapsed =
+      entry.trailing === entry.full ? collapsedFull(entry) : collapseWhitespace(entry.trailing)
+  }
+  return entry.trailingCollapsed
+}
+
+// Match status-normalized or single-line previews; only extend an active trailing reply, never one closed by tools or thoughts.
+function replyCoversPreview(
+  entry: CachedReplyText,
+  preview: string,
+  allowExtendingPrefix: boolean
+): boolean {
+  if (entry.full.includes(preview)) {
+    return true
+  }
+  const trailing = allowExtendingPrefix ? entry.trailing : ''
+  if (trailing && preview.startsWith(trailing)) {
+    return true
+  }
+  const fullNormalized = collapsedFull(entry)
+  const previewNeedsCollapse = WHITESPACE_COLLAPSE_NEEDED.test(preview)
+  if (trailing) {
+    const trailingNormalized = collapsedTrailing(entry)
+    if (
+      (previewNeedsCollapse || trailingNormalized !== trailing) &&
+      matchCollapsedAt(preview, trailingNormalized, 0, 'extend')
+    ) {
+      return true
+    }
+  }
+  if (!previewNeedsCollapse && fullNormalized === entry.full) {
+    return false
+  }
+  return collapsedIncludes(fullNormalized, preview)
 }
 
 // Read past tool/thought rows for the latest assistant words, stopping at the next user-message boundary.
-export function latestNativeChatReplyText(
-  messages: readonly NativeChatMessage[],
-  after = -1
-): string {
-  for (let index = messages.length - 1; index > after; index -= 1) {
-    const message = messages[index]!
-    if (message.queued || message.pendingSend === 'queued') {
+function hasArrivedReply(messages: readonly NativeChatMessage[], preview: string): boolean {
+  let isLatestNonQueued = true
+  for (let index = messages.length - 1; index >= 0; index -= 1) {
+    const message = messages[index]
+    if (!message || message.queued || message.pendingSend === 'queued') {
       continue
     }
     if (message.role === 'user') {
-      return ''
+      return false
     }
-    const text = assistantText(message)
-    if (text) {
-      return text
+    if (message.role === 'assistant') {
+      const entry = cachedReplyText(message)
+      if (entry.full) {
+        return replyCoversPreview(entry, preview, isLatestNonQueued)
+      }
     }
+    isLatestNonQueued = false
   }
-  return ''
+  return false
 }
 
 // Show only working previews ahead of transcript text; always suppress tool stdout/errors because transcript catch-up cannot retire them.
@@ -52,15 +170,8 @@ export function deriveNativeChatStreamingText(args: {
   if (!text) {
     return null
   }
-  const messages = args.messages
-  const lastText = assistantText(
-    messages.findLast((message) => !message.queued && message.pendingSend !== 'queued')
-  )
-  if (lastText.includes(text) || text.length <= lastText.length) {
-    return null
-  }
-  // Tool/thought rows may follow a sentence; hide only a caught-up duplicate, never a new shorter reply.
-  if (!lastText && latestNativeChatReplyText(messages).includes(text)) {
+  // Tool/thought rows may follow a sentence; hide only that reply arriving, never a new shorter one.
+  if (hasArrivedReply(args.messages, text)) {
     return null
   }
   return text

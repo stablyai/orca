@@ -1,20 +1,27 @@
 import '@/store/slices/linear/linear-issue-read'
 import { consumeLinearIssueRead } from '@/store/slices/linear/linear-issue-read-lifecycle'
 import { useEffect, useMemo } from 'react'
-import { getRepoExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
+import {
+  getRepoExecutionHostId,
+  parseExecutionHostId
+} from '../../../../../../shared/execution-host/execution-host'
+import {
+  getPRAutoRefreshCadenceForHost,
+  scaleReviewRefreshInterval,
+  subscribePRAutoRefreshCadence
+} from '../../../../../../shared/source-control/hosted-review/review-refresh-policy'
 import {
   getGitHubIssueUrlRepository,
   getWorktreeGitHubIssueUrl
 } from '../../../../../../shared/worktree/github-issue-repository'
 
 import { isMacAppDataPath } from '@/app-shell/platform/passive-macos-app-data-access'
-import {
-  installWindowVisibilityInterval,
-  isWindowVisible
-} from '@/lib/window-activity/window-visibility-interval'
+import { isWindowVisible } from '@/lib/window-activity/window-visibility-interval'
+import { installWindowVisibilityTimeoutPoller } from '@/lib/window-activity/window-visibility-timeout-poller'
 import { isWebClient, type WorktreeCardProps } from './worktree-card-model'
 import type { useWorktreeCardFoundation } from './use-worktree-card-foundation'
 import type { useWorktreeCardReviewDetails } from '../details/use-worktree-card-review-details'
+import { isBridgeReviewRepo } from '@/store/slices/hosted-review/refresh/bridge-review-blur-pause'
 
 type Foundation = ReturnType<typeof useWorktreeCardFoundation>
 type ReviewDetails = ReturnType<typeof useWorktreeCardReviewDetails>
@@ -132,17 +139,32 @@ export function useWorktreeCardLifecycleEffects({
     }
 
     const issueNumber = worktree.linkedIssue
-
-    // Why: fallback poll behind activity triggers; stopped while hidden to avoid waking idle workspaces.
-    return installWindowVisibilityInterval({
+    const parsedHost = parseExecutionHostId(getRepoExecutionHostId(repo))
+    // Match review-refresh-policy host keys: null for this process (local + SSH), bare environmentId for paired hosts.
+    const cadenceHost = parsedHost?.kind === 'runtime' ? parsedHost.environmentId : null
+    const baseIntervalMs = 5 * 60_000
+    const poller = installWindowVisibilityTimeoutPoller({
       run: () =>
-        void fetchIssue(repo.path, issueNumber, {
+        fetchIssue(repo.path, issueNumber, {
           repoId: repo.id,
           ownerRepo: issueRepository,
           background: true
-        }),
-      intervalMs: 5 * 60_000
+        }).then(() => undefined),
+      getDelayMs: () =>
+        scaleReviewRefreshInterval(baseIntervalMs, getPRAutoRefreshCadenceForHost(cadenceHost)),
+      refreshOnFocusWhileStopped: () => true,
+      pauseWhileBlurred: () => isBridgeReviewRepo(repo),
+      cooldownMs: baseIntervalMs
     })
+    const unsubscribeCadence = subscribePRAutoRefreshCadence((hostKey) => {
+      if (hostKey === cadenceHost) {
+        poller.replan()
+      }
+    })
+    return () => {
+      unsubscribeCadence()
+      poller()
+    }
   }, [repo, worktree.linkedIssue, issueRepository, fetchIssue, issueCacheKey, showIssue])
 
   useEffect(() => {

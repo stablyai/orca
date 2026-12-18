@@ -20,18 +20,28 @@ export function getPluginDir(home = getHermesHome()): string {
   return join(home, 'plugins', HERMES_PLUGIN_NAME)
 }
 
-/** Named profiles (`hermes -p <name>`) that carry an Orca-managed copy of the plugin. */
-export function listManagedProfileHomes(): string[] {
-  const profilesDir = join(getHermesHome(), 'profiles')
-  let names: string[]
-  try {
-    names = readdirSync(profilesDir)
-  } catch {
-    return []
-  }
-  return names
-    .map((name) => join(profilesDir, name))
-    .filter((home) => getPluginFilesState(getPluginDir(home)).managed)
+/** Each root and its named profiles (`hermes -p <name>`) that carry an Orca-managed copy of the
+ *  plugin, plus the existing `wanted` homes while they carry no copy of their own. */
+export function listManagedProfileHomes(
+  roots: readonly string[],
+  wanted: ReadonlySet<string>
+): string[] {
+  const homes = new Set([
+    ...roots.flatMap((root) => {
+      const profilesDir = join(root, 'profiles')
+      try {
+        return [root, ...readdirSync(profilesDir).map((name) => join(profilesDir, name))]
+      } catch {
+        return [root]
+      }
+    }),
+    ...wanted
+  ])
+  // A HERMES_HOME pinned to a missing folder must not get a Hermes home created there.
+  return [...homes].filter((home) => {
+    const files = getPluginFilesState(getPluginDir(home))
+    return files.managed || (wanted.has(home) && !files.present && existsSync(home))
+  })
 }
 
 function getManifestPath(pluginDir: string): string {

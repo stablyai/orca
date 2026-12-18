@@ -1,22 +1,24 @@
 // Commit pending/settlement around an external provider call so concurrent sends remain acceptable.
 
+import {
+  abortedDispatch,
+  dispatchSafely,
+  effectiveHandoverExecutionOptions,
+  runPreDispatchBaseline
+} from './structured-agent-session-handover-dispatch'
 import type { UnsentSendHold } from '../../agent-session-journal/queued-messages/journal-unsent-send-hold'
 import {
   AGENT_JOURNAL_THREAD_SCOPE,
   type AgentJournalMessageItem,
   type AgentJournalSubmission
 } from '../../../../shared/agent-session/journal/agent-session-journal-types'
+import { liveInputNotDelivered } from '../providers/structured-agent-session-dispatch-input'
 import { StructuredAgentSessionInputNotAdmitted } from './structured-agent-session-input-admission'
 import type { AgentSessionHandoverContext } from '../host/structured-agent-session-host-types'
-import {
-  agentSessionFailureFact,
-  providerDiagnosticOf
-} from '../../../../shared/agent-session/failures/agent-session-failure'
-import type { AgentSessionExecutionOptions } from '../../../../shared/agent-session/options/protocol/agent-session-execution-options'
-import { isAbortSignalReason } from '../../../../shared/concurrency/abort-signal-reason'
-import { isAgentSessionOptionRejectedError } from '../options/structured-agent-session-option-error'
+import { agentSessionFailureFact } from '../../../../shared/agent-session/failures/agent-session-failure'
 import { agentSessionFailureWords } from '../../../../shared/agent-session/failures/agent-session-failure-words'
 import { resolveHandover } from '../operations/structured-agent-session-operation-settlement'
+import { tellPickedMessageAdmitted } from '../operations/structured-agent-session-message-admitted'
 import { readContextStructuredAgentSessionTurnScope } from '../observations/structured-agent-session-read-work'
 import type { AgentSessionDispatchOutcome } from '../providers/structured-agent-session-adapter'
 import { agentJournalSubmissionKey } from '../../../../shared/agent-session/journal/agent-session-journal-item-key'
@@ -24,8 +26,15 @@ import {
   handOverStructuredAgentSessionCommand,
   structuredAgentSessionHandoverOrigin
 } from '../operations/structured-agent-session-command-turn'
-import type { StoppedHistoryDelivery } from '../../../../shared/agent-session/lifecycle/stopping/agent-session-stopped-history'
-import { withStoppedHistory } from '../../../../shared/agent-session/lifecycle/stopping/agent-session-stopped-history'
+import {
+  type StoppedHistoryDelivery,
+  isPromptCommand,
+  withStoppedHistory
+} from '../../../../shared/agent-session/lifecycle/stopping/agent-session-stopped-history'
+import {
+  buildStructuredAgentSessionProviderHandoffText,
+  hasProviderHandoffBeenConsumed
+} from '../operations/structured-agent-session-provider-handoff'
 import { structuredAgentSessionRideAlong } from '../structured-agent-session-ride-along'
 import {
   markStructuredAgentSessionInputUnadmitted,
@@ -42,11 +51,11 @@ export type StructuredAgentSessionPendingHandover = {
  * Pending before dispatch makes crash delivery uncertain, never provably unwritten. */
 export async function beginSubmissionHandover(
   ctx: AgentSessionHandoverContext,
-  submission: AgentJournalSubmission,
+  submission: AgentJournalSubmission & { liveTurnId?: string },
   stillCurrent: () => boolean,
   isBound: () => boolean
 ): Promise<StructuredAgentSessionPendingHandover | null> {
-  const { clientMessageId } = submission
+  const { clientMessageId, liveTurnId } = submission
   const body = await ctx.journal.reads.itemBody(agentJournalSubmissionKey(clientMessageId))
   if (body?.kind !== 'message') {
     await ctx.journal.resolveDispatch({
@@ -68,10 +77,43 @@ export async function beginSubmissionHandover(
   }
   // Join only current turns; persist stopped-history carry before writing to the provider.
   const turnScope = await readContextStructuredAgentSessionTurnScope(ctx)
+  // Notify before registering handover abort/finalizer so a throwing listener cannot strand Close.
+  tellPickedMessageAdmitted(ctx, submission, body, turnScope.kind !== 'thread')
+  const executionOptions = effectiveHandoverExecutionOptions(ctx.record?.(), submission)
   let carried: StoppedHistoryDelivery | null = null
+  let providerHandoffText: string | null = null
+  let providerHandoffPending = false
   const rideAlong = structuredAgentSessionRideAlong(ctx, submission, body)
   const outgoing = (): AgentJournalMessageItem =>
-    rideAlong.outgoing(carried ? withStoppedHistory(body, carried.messages) : body)
+    rideAlong.outgoing(
+      carried ? withStoppedHistory(body, carried.messages) : body,
+      providerHandoffText
+    )
+  const loadProviderHandoff = async (): Promise<void> => {
+    const rec = ctx.record?.()
+    let needsHandoff = rec?.providerHandoff?.contextRequired === true && !isPromptCommand(body)
+    if (
+      needsHandoff &&
+      rec?.providerSwitchedAtFence !== undefined &&
+      (await hasProviderHandoffBeenConsumed(
+        ctx.journal,
+        rec.providerSwitchedAtFence,
+        clientMessageId,
+        ctx.fence
+      ))
+    ) {
+      await ctx.clearProviderHandoff?.()
+      needsHandoff = false
+    }
+    providerHandoffPending = needsHandoff
+    providerHandoffText = needsHandoff
+      ? await buildStructuredAgentSessionProviderHandoffText(
+          ctx.journal,
+          clientMessageId,
+          ctx.fence
+        )
+      : null
+  }
   let ownsChild = stillCurrent
   let closing: UnsentSendHold['cause'] | undefined
   let unwritten = false
@@ -89,29 +131,42 @@ export async function beginSubmissionHandover(
   )
   const attempt = ctx.acquireAborts?.begin(ctx.sessionId, true, false, isBound)
   const queued = submission.queuedMessageId !== undefined
-  try {
-    carried = await ctx.journal.prepareHandover({
+  const prepare = async (fence: number, scope: typeof turnScope) => {
+    const prepared = await ctx.journal.prepareHandover({
       clientMessageId,
-      fence: ctx.fence,
-      turnScope,
+      fence,
+      turnScope: scope,
       body
     })
-    await rideAlong.claim(ctx.fence, turnScope)
+    carried = prepared.carried
+    await loadProviderHandoff()
+    await rideAlong.claim(fence, scope, prepared.personal)
+  }
+  try {
+    await prepare(ctx.fence, turnScope)
   } catch (error) {
     attempt?.end()
     release?.()
     released()
     throw error
   }
+  let baselineCaptured = false
+  const ensurePreDispatchBaseline = async (allowSnapshot: boolean): Promise<void> => {
+    if (isSignalAborted(attempt?.signal) || !ownsChild()) {
+      return
+    }
+    const shouldSnapshot = allowSnapshot && !baselineCaptured && body.origin !== 'automation-run'
+    await runPreDispatchBaseline(ctx, clientMessageId, attempt?.signal, !shouldSnapshot)
+    if (shouldSnapshot && !isSignalAborted(attempt?.signal)) {
+      baselineCaptured = true
+    }
+  }
   const prepareFresh = async (fence: number): Promise<AgentJournalMessageItem> => {
     ctx.fence = fence
-    carried = await ctx.journal.prepareHandover({
-      clientMessageId,
-      fence,
-      turnScope: AGENT_JOURNAL_THREAD_SCOPE,
-      body
-    })
-    await rideAlong.claim(fence, AGENT_JOURNAL_THREAD_SCOPE)
+    await prepare(fence, AGENT_JOURNAL_THREAD_SCOPE)
+    if (!baselineCaptured) {
+      await ensurePreDispatchBaseline(true)
+    }
     return outgoing()
   }
   // Preserve handover time so turn-open cannot re-anchor elapsed work.
@@ -137,16 +192,29 @@ export async function beginSubmissionHandover(
                 released,
                 false
               )
+              if (attempt?.signal.aborted !== true && ownsChild()) {
+                await rideAlong.prepareCatchUp(attempt?.signal)
+                await ensurePreDispatchBaseline(turnScope.kind === 'thread')
+                if (
+                  !isSignalAborted(attempt?.signal) &&
+                  ownsChild() &&
+                  ctx.continueInput &&
+                  (await ctx.accountRefreshDue?.(attempt?.signal))
+                ) {
+                  throw new StructuredAgentSessionInputNotAdmitted(undefined, 'account')
+                }
+              }
               unwritten = attempt?.signal.aborted === true
               outcome = unwritten
-                ? cancelledDispatch(queued)
+                ? abortedDispatch(ctx, attempt?.signal, queued)
                 : ownsChild()
                   ? await dispatchSafely(
                       ctx,
-                      clientMessageId,
+                      submission,
                       outgoing(),
+                      body,
                       requestedAt,
-                      submission.options,
+                      executionOptions,
                       queued,
                       ownsChild,
                       prepareFresh,
@@ -158,9 +226,9 @@ export async function beginSubmissionHandover(
               if (!(error instanceof StructuredAgentSessionInputNotAdmitted)) {
                 throw error
               }
-              if (error.outcome) {
+              if (error.outcome || liveTurnId !== undefined) {
                 unwritten = true
-                outcome = error.outcome
+                outcome = error.outcome ?? liveInputNotDelivered()
                 break
               }
               if (!ctx.continueInput) {
@@ -221,10 +289,14 @@ export async function beginSubmissionHandover(
           }
           if (outcome?.state === 'accepted' || outcome?.state === 'admitted') {
             await ctx.recordRanOptions?.({
-              message: submission.options,
+              message: executionOptions,
               executed: outcome.ranOptions
             })
             await rideAlong.taken(ctx.fence)
+          }
+          // Clear providerHandoff only once accepted (late rejections with neverReachedAgent retry with context).
+          if (outcome?.state === 'accepted' && providerHandoffPending) {
+            await ctx.clearProviderHandoff?.()
           }
         })
       } finally {
@@ -235,70 +307,4 @@ export async function beginSubmissionHandover(
   }
 }
 
-/** Adapter throws may be lost replies; never resend. Only explicit rejection proves non-delivery. */
-async function dispatchSafely(
-  ctx: AgentSessionHandoverContext,
-  clientMessageId: string,
-  body: AgentJournalMessageItem,
-  requestedAt: number,
-  executionOptions: AgentSessionExecutionOptions | undefined,
-  queued: boolean,
-  isCurrent: () => boolean,
-  prepare: (fence: number) => Promise<AgentJournalMessageItem>,
-  signal?: AbortSignal
-): Promise<AgentSessionDispatchOutcome> {
-  const { admitFreshInput } = ctx
-  try {
-    const outcome = await ctx.adapter.dispatch({
-      sessionId: ctx.sessionId,
-      clientMessageId,
-      body,
-      ...(executionOptions ? { executionOptions } : {}),
-      ...(signal ? { signal } : {}),
-      ...(admitFreshInput
-        ? {
-            admitFreshInput: (enqueue, _signal, kind) =>
-              admitFreshInput(enqueue, signal, prepare, kind)
-          }
-        : {}),
-      isCurrent,
-      fence: ctx.fence,
-      requestedAt,
-      onInputPreparation: ctx.recordRanOptions?.prepareInput,
-      onExecutionSnapshot: ctx.recordRanOptions?.checkpoint
-    })
-    return outcome
-  } catch (error) {
-    if (error instanceof StructuredAgentSessionInputNotAdmitted) {
-      throw error
-    }
-    // This signal affects preparation only; its original reason proves no provider write.
-    if (isAbortSignalReason(signal, error)) {
-      throw new StructuredAgentSessionInputNotAdmitted(cancelledDispatch(queued))
-    }
-    if (isAgentSessionOptionRejectedError(error)) {
-      return {
-        state: 'rejected',
-        ...agentSessionFailureWords(
-          error.rejection ??
-            agentSessionFailureFact('providerRejected', { detail: providerDiagnosticOf(error) }),
-          { ...ctx.failureTextContext, surface: 'rejection' }
-        )
-      }
-    }
-    return { state: 'unknown', reason: error instanceof Error ? error.message : String(error) }
-  }
-}
-
-/** Non-delivery proof applies only to queued handoffs; direct sends still owe stopped-history handling. */
-function cancelledDispatch(
-  neverReachedAgent: boolean
-): Extract<AgentSessionDispatchOutcome, { state: 'rejected' }> {
-  return {
-    state: 'rejected',
-    ...agentSessionFailureWords(
-      agentSessionFailureFact('cancelled', neverReachedAgent ? { neverReachedAgent } : {}),
-      { surface: 'rejection' }
-    )
-  }
-}
+const isSignalAborted = (signal?: AbortSignal) => signal?.aborted === true

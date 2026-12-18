@@ -14,7 +14,8 @@ import { defineMethod } from '../core'
 export async function releaseBotHomeOnServers(
   runtime: OrcaRuntimeService,
   botHomeKey: string,
-  environmentIds?: readonly string[]
+  environmentIds?: readonly string[],
+  botId?: string
 ): Promise<void> {
   const ids =
     environmentIds ??
@@ -25,7 +26,10 @@ export async function releaseBotHomeOnServers(
       runtime.callOrchestrationWorkerServer(
         id,
         'worktree.releaseBotHome',
-        { botHomeKey, ...(installationId ? { installationId } : {}) },
+        {
+          botHomeKey,
+          ...(installationId ? { installationId, ...(botId ? { botId } : {}) } : {})
+        },
         5000
       )
     )
@@ -35,19 +39,22 @@ export async function releaseBotHomeOnServers(
 /** A link outlives a home removed by hand, and a paired server's never sees the removal. */
 export function releaseDeletedBotLinks(
   runtime: OrcaRuntimeService,
-  bot: { folderWorkspaceId: string }
+  bot: { id?: string; folderWorkspaceId: string }
 ): void {
   const homeKey = folderWorkspaceKey(bot.folderWorkspaceId)
-  runtime.releaseBotHome(homeKey)
-  void releaseBotHomeOnServers(runtime, homeKey)
+  runtime.releaseBotHome(homeKey, undefined, bot.id)
+  void releaseBotHomeOnServers(runtime, homeKey, undefined, bot.id)
 }
 
 export const WORKTREE_RELEASE_BOT_HOME_METHOD = defineMethod({
   name: 'worktree.releaseBotHome',
   permission: 'workspace',
+  share: 'not-shared',
   params: WorktreeReleaseBotHome,
-  handler: ({ botHomeKey, installationId }, { runtime }) =>
+  handler: ({ botHomeKey, installationId, botId }, { runtime }) =>
     isWorkspaceKey(botHomeKey)
-      ? runtime.releaseBotHome(botHomeKey, installationId)
+      ? runtime.releaseBotHome(botHomeKey, installationId, installationId ? botId : undefined, {
+          remote: true
+        })
       : { released: 0 }
 })

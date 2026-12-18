@@ -8,13 +8,14 @@ import { basename, join } from 'node:path'
 import type { Bot } from '../../shared/bot-types'
 import type { GoogleSetupKeyCandidate } from '../../shared/rpc-contract/google-setup-params'
 import { GOOGLE_CLIENT_FILE_MAX_BYTES } from '../../shared/google/google-client-config'
+import { HostCopyError } from '../../shared/host-copy/host-copy-error'
 import { googleSetupAwaitsKey } from '../../shared/google/google-setup-run'
 import { folderWorkspaceKey } from '../../shared/workspace/identity/workspace-scope'
 import { botHomeFolder } from '../bots/bot-home'
 import { BROWSER_CLIENT_DOWNLOAD_WORKSPACE_DIRECTORY } from '../runtime/browser/downloads/browser-client-download-transfers'
 import { clientDownloadCommits } from '../runtime/browser/downloads/client-download-provenance'
 import { parseGoogleClientFile } from './google-client-file'
-import { getGoogleConnect } from './google-connect'
+import { resolveGoogleConnect } from './google-connect-slot'
 import { GOOGLE_KEY_FILE_NAME } from './google-key-download-watch'
 import { googleSetupRuns } from './google-setup-runs'
 
@@ -96,7 +97,7 @@ export async function importGoogleSetupKeySavedHere(
   pick?: { name: string; id: string }
 ): Promise<SavedKeyImport> {
   const run = googleSetupRuns().get(bot.id)
-  const connect = getGoogleConnect()
+  const connect = await resolveGoogleConnect()
   if (!run || !googleSetupAwaitsKey(run) || !connect) {
     return { found: false, candidates: [] }
   }
@@ -141,7 +142,7 @@ export async function importGoogleSetupKeySavedHere(
   const parsed = parseGoogleClientFile(text)
   if (!parsed.ok) {
     await putBack()
-    throw new Error(parsed.message)
+    throw new HostCopyError(parsed.messageCode, parsed.messageParams)
   }
   if (parsed.projectId && run.projectId && parsed.projectId !== run.projectId) {
     await putBack()

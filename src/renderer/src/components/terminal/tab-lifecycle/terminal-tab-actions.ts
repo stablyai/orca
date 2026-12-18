@@ -146,7 +146,7 @@ export function closeTerminalTab(tabId: string, options: CloseTerminalTabOptions
     }
     // Send closes to the authoritative host even for unmapped/plain-UUID IDs, or its next snapshot resurrects the tab; unknown local IDs safely no-op there.
     const hostBackedTabId =
-      resolveHostSessionTabIdForWebSessionTab(state, {
+      resolveHostSessionTabIdForWebSessionTab({
         environmentId: runtimeEnvironmentId,
         worktreeId: owningWorktreeId,
         tabId: terminalTabId

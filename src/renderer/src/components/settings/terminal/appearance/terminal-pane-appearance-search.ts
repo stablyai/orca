@@ -11,7 +11,7 @@ export const getTerminalPaneAppearanceSearchEntries = createLocalizedCatalog(() 
     ),
     description: translate(
       'auto.components.settings.terminal.search.18dd5026c6',
-      'Opacity applied to panes that are not currently active.'
+      'Dim panes that don’t have focus.'
     ),
     keywords: [
       ...translateSearchKeyword('auto.components.settings.terminal.search.846a7a1204', 'pane'),
@@ -23,7 +23,7 @@ export const getTerminalPaneAppearanceSearchEntries = createLocalizedCatalog(() 
     title: translate('auto.components.settings.terminal.search.9ae234eae2', 'Divider thickness'),
     description: translate(
       'auto.components.settings.terminal.search.e58d4040d0',
-      'Thickness of the pane divider line.'
+      'Width of the line between panes.'
     ),
     keywords: [
       ...translateSearchKeyword('auto.components.settings.terminal.search.846a7a1204', 'pane'),
@@ -41,7 +41,7 @@ export const getTerminalScrollOnUserInputSearchEntry = createLocalizedCatalog(()
     ),
     description: translate(
       'components.settings.TerminalInteraction.scrollOnUserInputDescription',
-      'Typing or pasting while scrolled up jumps to the latest output. Turn off to keep your place.'
+      'Jump to the latest output when you type or paste.'
     ),
     keywords: [
       ...translateSearchKeyword('auto.components.settings.terminal.search.39ea7c0d28', 'terminal'),
@@ -69,7 +69,7 @@ export const getTerminalPaneInteractionSearchEntries = createLocalizedCatalog(()
     ),
     description: translate(
       'auto.components.settings.terminal.search.scrollSpeed.description',
-      'Tune normal terminal scrollback, fast modifier scrolling, and full-screen TUI wheel speed.'
+      'Adjust normal, fast and full-screen terminal scrolling.'
     ),
     keywords: [
       ...translateSearchKeyword('auto.components.settings.terminal.search.39ea7c0d28', 'terminal'),
@@ -90,7 +90,7 @@ export const getTerminalPaneInteractionSearchEntries = createLocalizedCatalog(()
     ),
     description: translate(
       'auto.components.settings.terminal.search.ask_before_closing_running_terminals_description',
-      'Show a confirmation before closing a terminal that has a running command or agent.'
+      'Confirm before closing a terminal with an active command or agent.'
     ),
     keywords: [
       ...translateSearchKeyword('auto.components.settings.terminal.search.10f9fb6fea', 'settings'),
@@ -109,7 +109,7 @@ export const getTerminalPaneInteractionSearchEntries = createLocalizedCatalog(()
     title: translate('auto.components.settings.terminal.search.64f6b4fdf6', 'Focus follows mouse'),
     description: translate(
       'auto.components.settings.terminal.search.17cc3ea102',
-      "Hovering a terminal pane activates it without needing to click. Mirrors Ghostty's focus-follows-mouse setting. Selections and window switching stay safe."
+      'Hover over a terminal pane to focus it without clicking.'
     ),
     keywords: [
       ...translateSearchKeyword('auto.components.settings.terminal.search.f5d1e3d472', 'focus'),
@@ -121,6 +121,46 @@ export const getTerminalPaneInteractionSearchEntries = createLocalizedCatalog(()
       'Ghostty',
       'ghostty',
       ...translateSearchKeyword('auto.components.settings.terminal.search.f036794286', 'active')
+    ]
+  },
+  {
+    title: translate(
+      'components.settings.TerminalPredictiveEcho.title',
+      'Predict typing in remote terminals'
+    ),
+    description: translate(
+      'components.settings.TerminalPredictiveEcho.searchDescription',
+      'Display text before the remote host confirms each keystroke to reduce typing lag.'
+    ),
+    keywords: [
+      ...translateSearchKeyword('components.settings.terminal.search.predictive', 'predictive'),
+      ...translateSearchKeyword('components.settings.terminal.search.localEcho', 'local echo'),
+      ...translateSearchKeyword('components.settings.terminal.search.echo', 'echo'),
+      ...translateSearchKeyword('components.settings.terminal.search.remote', 'remote'),
+      ...translateSearchKeyword('components.settings.terminal.search.ssh', 'ssh'),
+      ...translateSearchKeyword('components.settings.terminal.search.latency', 'latency'),
+      ...translateSearchKeyword('components.settings.terminal.search.lag', 'lag'),
+      ...translateSearchKeyword('components.settings.terminal.search.typing', 'typing'),
+      ...translateSearchKeyword('auto.components.settings.terminal.search.39ea7c0d28', 'terminal')
+    ]
+  },
+  {
+    title: translate(
+      'components.settings.TerminalPredictiveEcho.styleTitle',
+      'Predicted text style'
+    ),
+    description: translate(
+      'components.settings.TerminalPredictiveEcho.styleDescription',
+      'Style typed text until the remote host confirms it.'
+    ),
+    keywords: [
+      ...translateSearchKeyword('components.settings.terminal.search.predictive', 'predictive'),
+      ...translateSearchKeyword('components.settings.terminal.search.echo', 'echo'),
+      ...translateSearchKeyword('components.settings.terminal.search.underline', 'underline'),
+      ...translateSearchKeyword('components.settings.terminal.search.dim', 'dim'),
+      ...translateSearchKeyword('components.settings.terminal.search.style', 'style'),
+      ...translateSearchKeyword('components.settings.terminal.search.remote', 'remote'),
+      ...translateSearchKeyword('auto.components.settings.terminal.search.39ea7c0d28', 'terminal')
     ]
   },
   ...getTerminalClipboardSearchEntries()

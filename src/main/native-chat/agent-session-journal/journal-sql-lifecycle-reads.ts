@@ -2,11 +2,16 @@ import type Database from '../../sqlite/sync-database'
 import type { AgentJournalCursor } from '../../../shared/agent-session/journal/agent-session-journal-identity'
 import type { AgentJournalRenderItem } from '../../../shared/agent-session/journal/agent-session-journal-types'
 import { latestStructuredAgentSessionPrompt } from '../../../shared/agent-session/requests/structured-agent-session-latest-request'
-import { readAgentJournalTurn } from '../../../shared/agent-session/lifecycle/records/agent-session-turn-record'
+import { antigravityUserDisplayText } from '../../../shared/agent-session/view/messages/antigravity-orca-context-prefix'
+import {
+  readAgentJournalTurn,
+  readAgentJournalTurnOutcome
+} from '../../../shared/agent-session/lifecycle/records/agent-session-turn-record'
 import { agentJournalSubmissionKey } from '../../../shared/agent-session/journal/agent-session-journal-item-key'
 import { journalDomainContextHead } from './journal-sql-continuation-context'
 import { newestJournalDomainTurnOrClear } from './journal-sql-item-reads'
 import type {
+  JournalExecutionOutputProbe,
   JournalOutgrownChild,
   JournalOutgrownChildRead,
   JournalRestartProgress
@@ -17,11 +22,13 @@ export type JournalSqlLifecycleRead =
   | { kind: 'latest-prompt' }
   | { kind: 'restart-progress'; cursor: AgentJournalCursor }
   | { kind: 'outgrown-child'; input: JournalOutgrownChildRead }
+  | { kind: 'execution-output-matches'; probe: JournalExecutionOutputProbe }
 
 export type JournalSqlLifecycleReadResult =
   | { kind: 'latest-prompt'; prompt: string }
   | { kind: 'restart-progress'; progress: JournalRestartProgress }
   | { kind: 'outgrown-child'; child: JournalOutgrownChild }
+  | { kind: 'execution-output-matches'; matchedIndices: readonly number[] }
 
 /** Runs synchronously in the caller's existing reader snapshot. */
 export function readJournalDomainLifecycle(
@@ -31,17 +38,16 @@ export function readJournalDomainLifecycle(
 ): JournalSqlLifecycleReadResult {
   const prefix = [target.sessionId, target.epoch] as const
   if (operation.kind === 'latest-prompt') {
-    const row = db
-      .prepare(`SELECT payload_json FROM journal_items
+    const stmt = db.prepare(`SELECT payload_json FROM journal_items
       WHERE session_id=? AND epoch=? AND hidden=0 AND prompt=1
-      ORDER BY sequence DESC,ordinal DESC LIMIT 1`)
-      .get(...prefix)
-    return {
-      kind: 'latest-prompt',
-      prompt: row
-        ? latestStructuredAgentSessionPrompt([readJournalStoredItem(db, prefix, row.payload_json)])
-        : ''
+      ORDER BY sequence DESC,sequence_index DESC,ordinal DESC`)
+    for (const row of stmt.iterate(...prefix)) {
+      const item = readJournalStoredItem(db, prefix, row.payload_json)
+      if (antigravityUserDisplayText(item) !== null) {
+        return { kind: 'latest-prompt', prompt: latestStructuredAgentSessionPrompt([item]) }
+      }
     }
+    return { kind: 'latest-prompt', prompt: '' }
   }
   if (operation.kind === 'restart-progress') {
     return {
@@ -57,6 +63,45 @@ export function readJournalDomainLifecycle(
       }
     }
   }
+  if (operation.kind === 'execution-output-matches') {
+    const { afterSequence: floor, scopedTurns, unscopedSpans } = operation.probe
+    const kinds = "('tool-call','diff','approval','question')"
+    const matched = new Set<number>()
+    if (scopedTurns.length) {
+      const stmt = db.prepare(`SELECT 1 FROM journal_items INDEXED BY journal_items_stop_turn
+        WHERE session_id=? AND epoch=? AND hidden=0 AND turn_item_id=? AND turn_item_id IS NOT NULL
+          AND sequence>? AND kind IN ${kinds} LIMIT 1`)
+      for (const t of scopedTurns) {
+        if (!matched.has(t.index) && stmt.get(...prefix, t.turnItemId, floor)) {
+          matched.add(t.index)
+        }
+      }
+    }
+    if (unscopedSpans.some((s) => !matched.has(s.index))) {
+      const head =
+        'SELECT 1 FROM journal_items INDEXED BY journal_items_root_position WHERE session_id=? AND epoch=? AND hidden=0 AND root=1 AND (sequence,sequence_index)>=(?,?)'
+      const tail = `AND turn_item_id IS NULL AND kind IN ${kinds} LIMIT 1`
+      const bounded = db.prepare(`${head} AND (sequence,sequence_index)<(?,?) ${tail}`)
+      const unbounded = db.prepare(`${head} ${tail}`)
+      for (const s of unscopedSpans) {
+        if (matched.has(s.index)) {
+          continue
+        }
+        const loSeq = Math.max(s.startSequence, floor + 1)
+        const loIdx = s.startSequence > floor ? s.startSequenceIndex : -2_147_483_648
+        const endIdx = s.endSequenceIndex ?? 0
+        if (
+          s.endSequence !== undefined
+            ? (loSeq < s.endSequence || (loSeq === s.endSequence && loIdx < endIdx)) &&
+              bounded.get(...prefix, loSeq, loIdx, s.endSequence, endIdx)
+            : unbounded.get(...prefix, loSeq, loIdx)
+        ) {
+          matched.add(s.index)
+        }
+      }
+    }
+    return { kind: 'execution-output-matches', matchedIndices: [...matched] }
+  }
   const { fence, nextClientMessageId } = operation.input
   const signedOut = Boolean(
     db
@@ -68,6 +113,21 @@ export function readJournalDomainLifecycle(
       WHERE session_id=? AND epoch=? AND hidden=0 AND root=1 AND signed_out=1
         AND COALESCE(execution_owner,owner_fence)=? LIMIT 1`)
       .get(...prefix, fence)
+  )
+  const newestTurnItem = newestJournalDomainTurnOrClear(db, prefix)
+  const newestTurn = readAgentJournalTurn(newestTurnItem?.body)
+  // A live process that hit a usage limit keeps its in-memory login; replacing it on the next
+  // send lets it pick up a fresh external login (e.g. `agy` in a terminal).
+  const usageLimited = Boolean(
+    newestTurnItem &&
+    readAgentJournalTurnOutcome(newestTurn) === 'failure' &&
+    db
+      .prepare(`SELECT 1 FROM journal_items INDEXED BY journal_items_stop_turn
+        WHERE session_id=? AND epoch=? AND hidden=0 AND root=1 AND kind='status' AND turn_item_id=?
+          AND COALESCE(execution_owner,owner_fence)=?
+          AND json_extract(payload_json,'$.body.failure.kind')='usageLimitReached'
+        LIMIT 1`)
+      .get(...prefix, newestTurnItem.itemId, fence)
   )
   const next =
     nextClientMessageId === undefined
@@ -84,8 +144,8 @@ export function readJournalDomainLifecycle(
     kind: 'outgrown-child',
     child: {
       signedOut,
-      newestTurnCompletedAt: readAgentJournalTurn(newestJournalDomainTurnOrClear(db, prefix)?.body)
-        ?.completedAt,
+      usageLimited,
+      newestTurnCompletedAt: newestTurn?.completedAt,
       nextMessage: body?.kind === 'message' ? body : null
     }
   }

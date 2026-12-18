@@ -1,4 +1,5 @@
 import { readFileSync } from 'node:fs'
+import { readFile } from 'node:fs/promises'
 
 // Why: at 0 the kernel kills any thread with a CPU timer armed (SIGXCPU at soft, SIGKILL at hard) and unprivileged code can't raise the hard limit (#29745).
 export type ZeroRtTimeLimit = { soft: string; hard: string }
@@ -19,9 +20,25 @@ export function readZeroRtTimeLimit(
   platform: NodeJS.Platform = process.platform,
   limitsPath = '/proc/self/limits'
 ): ZeroRtTimeLimit | null {
-  const limits = readProcLimits(platform, limitsPath)
+  const bounds = parseRtTimeLimit(readProcLimits(platform, limitsPath))
+  return bounds && (bounds.soft === '0' || bounds.hard === '0') ? bounds : null
+}
+
+function parseRtTimeLimit(limits: string | null): ZeroRtTimeLimit | null {
   const [, soft, hard] = (limits && /^Max realtime timeout\s+(\S+)\s+(\S+)/m.exec(limits)) || []
-  return soft === '0' || hard === '0' ? { soft, hard } : null
+  return soft && hard ? { soft, hard } : null
+}
+
+export async function shouldLoadRealtimeSchedulingGuard(
+  limitsPath = '/proc/self/limits'
+): Promise<boolean> {
+  try {
+    const bounds = parseRtTimeLimit(await readFile(limitsPath, 'utf8'))
+    return !bounds || bounds.soft === '0' || bounds.hard === '0'
+  } catch {
+    // Preserve the guard's own check if the startup read fails.
+    return true
+  }
 }
 
 /** True when RLIMIT_RTPRIO lets this process (or a later setrlimit) make threads SCHED_RR/FIFO. */

@@ -43,6 +43,11 @@ export function readWslSkillDiscoveryObservation(
   const fields = output.split('\0')
   const rootExists = new Map<number, boolean>()
   const rows: WslSkillDiscoveryObservation['rows'] = []
+  // The script sends a linked file's text once; its other rows arrive empty and reuse it.
+  const summaries = new Map<
+    string,
+    { summary: ReturnType<typeof summarizeSkillMarkdown>; bundledName?: string }
+  >()
   let index = 0
   while (index < fields.length && fields[index]) {
     const recordKind = fields[index++]
@@ -62,9 +67,16 @@ export function readWslSkillDiscoveryObservation(
     const skillFilePath = readProtocolField(fields, index++)
     const canonicalSkillFilePath = readProtocolField(fields, index++)
     const updatedAtSeconds = Number.parseInt(readProtocolField(fields, index++), 10)
-    const markdown = Buffer.from(readProtocolField(fields, index++), 'base64').toString('utf8')
+    const encodedMarkdown = readProtocolField(fields, index++)
+    let read = encodedMarkdown ? undefined : summaries.get(canonicalSkillFilePath)
+    if (!read) {
+      const markdown = Buffer.from(encodedMarkdown, 'base64').toString('utf8')
+      const summary = summarizeSkillMarkdown(markdown)
+      read = { summary, bundledName: bundledSkillDiscoveryName(summary.name, markdown) }
+      summaries.set(canonicalSkillFilePath, read)
+    }
+    const { summary, bundledName } = read
     const directoryPath = pathPosix.dirname(skillFilePath)
-    const summary = summarizeSkillMarkdown(markdown)
     const sourceKind = sourceKindForSkill(root, skillFilePath, pathPosix)
     const directoryName = pathPosix.basename(directoryPath)
     rows.push({
@@ -72,9 +84,7 @@ export function readWslSkillDiscoveryObservation(
       skill: {
         id: stablePathId(canonicalSkillFilePath),
         name: summary.name ?? directoryName,
-        ...(bundledSkillDiscoveryName(summary.name, markdown)
-          ? { bundledName: bundledSkillDiscoveryName(summary.name, markdown) }
-          : {}),
+        ...(bundledName ? { bundledName } : {}),
         description: summary.description,
         // Copy shared root tags so later merges cannot mutate sibling skills/sources.
         providers: [...root.providers],

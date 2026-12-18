@@ -17,14 +17,17 @@ import {
 } from '../../../shared/plugins/frames/plugin-panel-shell'
 import type { PluginFrameTheme } from '../../../shared/plugins/frames/plugin-frame-bridge'
 import { isPluginSourceModulePath } from '../../../shared/plugins/frames/plugin-frame-source-modules'
+import { normalizePluginManifestEntryPath } from '../../../shared/plugins/installation/plugin-path-safety'
 import type { ValidDiscoveredPlugin } from '../discovery/plugin-discovery'
 import {
+  readBoundedFileBytes,
   readContainedPluginArtifactBytes,
   resolveContainedPluginArtifact
 } from '../artifacts/plugin-contained-artifact'
 import {
   createPluginFrameIntegrity,
   matchesVerifiedDigest,
+  resolveVerifiedPluginArtifact,
   verifyPluginFrameTree,
   type PluginFrameTreeVerifier
 } from './frame-serving/plugin-frame-integrity'
@@ -46,6 +49,7 @@ import {
   type PluginSourceModuleCompiler
 } from './frame-serving/plugin-frame-module-transform'
 import {
+  pluginAliasPathIn,
   pluginFileExistsIn,
   pluginSourceModuleDocumentBody,
   PLUGIN_SOURCE_MODULE_QUERY
@@ -70,9 +74,17 @@ const defaultSourceModuleCompiler = createPluginSourceModuleCompiler()
 
 // Why: on these file systems `Editor.HTML` serves the same file as the declared `editor.html`.
 const CASE_INSENSITIVE_PATHS = process.platform === 'darwin' || process.platform === 'win32'
+const NORMALIZATION_INSENSITIVE_PATHS = process.platform === 'darwin'
 
-const samePath = (a: string, b: string): boolean =>
-  CASE_INSENSITIVE_PATHS ? a.toLowerCase() === b.toLowerCase() : a === b
+function samePath(manifestPath: string, framePath: string): boolean {
+  const path = normalizePluginManifestEntryPath(manifestPath)
+  if (NORMALIZATION_INSENSITIVE_PATHS) {
+    return path.normalize('NFC').toLowerCase() === framePath.normalize('NFC').toLowerCase()
+  }
+  return CASE_INSENSITIVE_PATHS
+    ? path.toLowerCase() === framePath.toLowerCase()
+    : path === framePath
+}
 
 /** A declared custom-editor entry gets the editor API; every other document is a panel. */
 function documentSurface(plugin: ValidDiscoveredPlugin, relativePath: string): PluginFrameSurface {
@@ -177,23 +189,35 @@ export function createPluginFrameRequestHandler(
         const { size } = await stat(path)
         return streamedResponse(request, path, size, contentType, stream())
       }
-      const bytes = await readContainedPluginArtifactBytes(
-        plugin.rootDir,
-        relativePath,
+      const maxBytes =
         isSourceModule && !isDocument
           ? PLUGIN_SOURCE_MODULE_MAX_BYTES
           : PLUGIN_FRAME_CHECKED_MAX_BYTES
-      )
-      // Why per file: the tree check ran before this read; these must be the bytes it covered.
-      if (!matchesVerifiedDigest(digests, relativePath, bytes)) {
-        throw new Error('changed since the plugin tree was verified')
+      let bytes: Buffer
+      let sourcePath = relativePath
+      if (digests === null) {
+        bytes = await readContainedPluginArtifactBytes(plugin.rootDir, relativePath, maxBytes)
+      } else {
+        const { verifiedPath, fileReal } = await resolveVerifiedPluginArtifact(
+          plugin.rootDir,
+          digests,
+          relativePath,
+          maxBytes
+        )
+        bytes = await readBoundedFileBytes(fileReal, maxBytes)
+        // Why per file: the tree check ran before this read; these must be the bytes it covered.
+        if (!matchesVerifiedDigest(digests, verifiedPath, bytes)) {
+          throw new Error('changed since the plugin tree was verified')
+        }
+        sourcePath = verifiedPath
       }
       if (isSourceModule && !isDocument) {
         const compile = dependencies.compileSourceModule ?? defaultSourceModuleCompiler
         const code = await compile({
-          relativePath,
+          relativePath: sourcePath,
           bytes,
-          exists: pluginFileExistsIn(plugin.rootDir, digests)
+          exists: pluginFileExistsIn(plugin.rootDir, digests),
+          resolveAlias: pluginAliasPathIn(plugin.rootDir, digests)
         })
         return bufferedResponse(request, contentType, Buffer.from(code, 'utf8'))
       }

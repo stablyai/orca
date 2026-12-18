@@ -1,4 +1,5 @@
 import { closeSync, openSync, readSync } from 'node:fs'
+import { open } from 'node:fs/promises'
 
 const NATIVE_EXECUTABLE_MAGIC = [
   [0x7f, 0x45, 0x4c, 0x46], // ELF
@@ -14,6 +15,16 @@ export function hasNativeExecutableMagic(head: Uint8Array): boolean {
   return NATIVE_EXECUTABLE_MAGIC.some(
     (magic) => head.length >= magic.length && magic.every((byte, index) => head[index] === byte)
   )
+}
+
+export async function readFileHead(filePath: string, maxBytes: number): Promise<Uint8Array> {
+  const handle = await open(filePath, 'r')
+  try {
+    const { buffer, bytesRead } = await handle.read(Buffer.alloc(maxBytes), 0, maxBytes, 0)
+    return buffer.subarray(0, bytesRead)
+  } finally {
+    await handle.close().catch(() => {})
+  }
 }
 
 /** Compiled binaries need no Node PATH pairing, which would only reorder Homebrew/system entries. */

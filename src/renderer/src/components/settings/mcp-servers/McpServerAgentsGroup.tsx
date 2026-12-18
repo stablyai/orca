@@ -1,5 +1,5 @@
-// A server page's Agents: a switch per installed agent. Grok, Cursor and Droid only read their own MCP
-// file, so the first switch turned on for one asks once before Orca keeps servers in that file.
+// A server page's Agents: a switch per installed agent. Grok, Cursor, Droid and Antigravity only read
+// their own MCP file, so the first switch turned on for one asks once before Orca keeps servers there.
 import React, { useState } from 'react'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
@@ -19,7 +19,7 @@ import {
   type McpAgentProblem,
   type McpServerView
 } from '@/runtime/mcp-servers/mcp-servers-client'
-import { SettingsGroup } from '../section-layout/SettingsGroup'
+import { SettingsGroup, SettingsGroupScrollRows } from '../section-layout/SettingsGroup'
 import { isMcpFileAgent } from './mcp-server-agents'
 import { mcpAgentLabel, mcpAgentProblemText, mcpServerTitle } from './mcp-server-words'
 import { showMcpServerChangeToast } from './mcp-server-change-toast'
@@ -28,7 +28,8 @@ import { showMcpServerChangeToast } from './mcp-server-change-toast'
 const AGENT_FILES: Record<McpFileAgent, string> = {
   grok: '~/.grok/config.toml',
   cursor: '~/.cursor/mcp.json',
-  droid: '~/.factory/mcp.json'
+  droid: '~/.factory/mcp.json',
+  antigravity: '~/.gemini/config/mcp_config.json'
 }
 
 /** The consent's answer; `settle` runs however it ends, so the waiting switch lets go. */
@@ -40,17 +41,39 @@ async function askFileConsent(ask: () => Promise<boolean>, settle: () => void): 
   }
 }
 
-function changeTitle(server: McpServerView, agents: string[], on: boolean, t: Translate): string {
+function changeTitle(
+  server: McpServerView,
+  changed: string[],
+  allChanged: boolean,
+  on: boolean,
+  t: Translate
+): string {
   const name = mcpServerTitle(server.name)
-  if (agents.length !== 1) {
+  if (changed.length === 1) {
+    const agent = mcpAgentLabel(changed[0] ?? '')
+    return on
+      ? t('settings.mcpServers.toast.agentOn', '{{name}} turned on for {{agent}}', { name, agent })
+      : t('settings.mcpServers.toast.agentOff', '{{name}} turned off for {{agent}}', {
+          name,
+          agent
+        })
+  }
+  if (allChanged) {
     return on
       ? t('settings.mcpServers.toast.allOn', '{{name}} turned on for every agent', { name })
       : t('settings.mcpServers.toast.allOff', '{{name}} turned off for every agent', { name })
   }
-  const agent = mcpAgentLabel(agents[0] ?? '')
   return on
-    ? t('settings.mcpServers.toast.agentOn', '{{name}} turned on for {{agent}}', { name, agent })
-    : t('settings.mcpServers.toast.agentOff', '{{name}} turned off for {{agent}}', { name, agent })
+    ? t('settings.mcpServers.toast.someOn', '{{name}} turned on for {{count}} agents', {
+        name,
+        count: changed.length,
+        defaultValue_one: '{{name}} turned on for {{count}} agent'
+      })
+    : t('settings.mcpServers.toast.someOff', '{{name}} turned off for {{count}} agents', {
+        name,
+        count: changed.length,
+        defaultValue_one: '{{name}} turned off for {{count}} agent'
+      })
 }
 
 export function McpServerAgentsGroup({
@@ -90,7 +113,7 @@ export function McpServerAgentsGroup({
           }),
           description: t(
             'settings.mcpServers.fileAgent.line',
-            'Orca will keep your MCP servers in {{agent}}’s settings file ({{file}}). Your own entries stay as they are.',
+            'Orca manages its servers in {{agent}}’s settings ({{file}}) and leaves your entries intact.',
             { agent: label, file: AGENT_FILES[agent] }
           ),
           confirmLabel: t('settings.mcpServers.fileAgent.allow', 'Allow'),
@@ -116,7 +139,8 @@ export function McpServerAgentsGroup({
       changed.push(agent)
     }
     if (changed.length > 0) {
-      await showMcpServerChangeToast(target, changeTitle(server, changed, on, t))
+      const allChanged = changed.length === changing.length
+      await showMcpServerChangeToast(target, changeTitle(server, changed, allChanged, on, t))
     }
   }
   const run = (changing: string[], on: boolean): void => {
@@ -126,9 +150,10 @@ export function McpServerAgentsGroup({
       .finally(() => setBusy(false))
   }
 
+  const title = t('settings.mcpServers.agents.title', 'Agents')
   return (
     <SettingsGroup
-      title={t('settings.mcpServers.agents.title', 'Agents')}
+      title={title}
       action={
         agents.length > 1 ? (
           <Button
@@ -149,39 +174,46 @@ export function McpServerAgentsGroup({
         ) : undefined
       }
     >
-      {agents.map((agent) => {
-        const label = getAgentLabel(agent)
-        const problem = agentProblems?.[agent]
-        return (
-          <div key={agent} data-settings-row="" className="flex min-h-11 items-center gap-3 py-2">
-            <span className="flex size-7 shrink-0 items-center justify-center rounded-md border border-border/50 bg-background/50">
-              <AgentIcon agent={agent} size={16} />
-            </span>
-            <span className="min-w-0 flex-1">
-              <span className="block truncate text-sm font-medium">{label}</span>
-              {problem ? (
-                <span className="flex items-center gap-1.5 text-xs text-muted-foreground">
-                  <span
-                    aria-hidden
-                    className={cn(
-                      'size-1.5 shrink-0 rounded-full',
-                      problem.kind === 'blocked' ? 'bg-status-warning' : 'bg-muted-foreground/40'
-                    )}
-                  />
-                  <span className="truncate">{mcpAgentProblemText(agent, problem, t)}</span>
+      <SettingsGroupScrollRows preserveRowState rowCount={agents.length} label={title}>
+        {agents.map((agent) => {
+          const label = getAgentLabel(agent)
+          const problem = agentProblems?.[agent]
+          const problemText = problem ? mcpAgentProblemText(agent, problem, t) : null
+          return (
+            <div key={agent} data-settings-row="" className="flex min-h-11 items-center gap-3 py-2">
+              <span className="flex size-7 shrink-0 items-center justify-center rounded-md border border-border/50 bg-background/50">
+                <AgentIcon agent={agent} size={16} />
+              </span>
+              <span className="min-w-0 flex-1">
+                <span className="block truncate text-sm font-medium" title={label}>
+                  {label}
                 </span>
-              ) : null}
-            </span>
-            <Switch
-              checked={isOn(agent) || asking === agent}
-              pending={asking === agent ? 'turning-on' : undefined}
-              disabled={busy && asking !== agent}
-              aria-label={label}
-              onCheckedChange={(on) => run([agent], on)}
-            />
-          </div>
-        )
-      })}
+                {problem && problemText ? (
+                  <span className="flex items-center gap-1.5 text-xs text-muted-foreground">
+                    <span
+                      aria-hidden
+                      className={cn(
+                        'size-1.5 shrink-0 rounded-full',
+                        problem.kind === 'blocked' ? 'bg-status-warning' : 'bg-muted-foreground/40'
+                      )}
+                    />
+                    <span className="truncate" title={problemText}>
+                      {problemText}
+                    </span>
+                  </span>
+                ) : null}
+              </span>
+              <Switch
+                checked={isOn(agent) || asking === agent}
+                pending={asking === agent ? 'turning-on' : undefined}
+                disabled={busy}
+                aria-label={label}
+                onCheckedChange={(on) => run([agent], on)}
+              />
+            </div>
+          )
+        })}
+      </SettingsGroupScrollRows>
     </SettingsGroup>
   )
 }

@@ -170,6 +170,23 @@ function joinedTextRuns(children: unknown[]): Record<string, unknown>[] {
   return runs
 }
 
+/** Render the text an ADF `date` node represents (`YYYY-MM-DD`), or null if it has no valid timestamp. */
+export function adfDateText(node: unknown): string | null {
+  const record = adfRecord(node)
+  if (record.type !== 'date') {
+    return null
+  }
+  const timestamp = adfString(adfRecord(record.attrs).timestamp).trim()
+  if (!/^-?\d+$/.test(timestamp)) {
+    return null
+  }
+  const date = new Date(Number(timestamp))
+  if (!Number.isFinite(date.getTime())) {
+    return null
+  }
+  return date.toISOString().split('T')[0]
+}
+
 export function adfInlineNodes(
   value: unknown,
   renderMedia: MediaRenderer,
@@ -207,6 +224,11 @@ export function adfInlineNodes(
       result.push(inTable ? { type: 'html', value: '<br>' } : { type: 'break' })
     } else if (node.type === 'media' || node.type === 'mediaInline') {
       result.push({ type: 'jiraMedia', value: renderMedia(node) })
+    } else if (node.type === 'date') {
+      const dateText = adfDateText(node)
+      if (dateText !== null) {
+        result.push({ type: 'text', value: dateText })
+      }
     } else {
       const attrs = adfRecord(node.attrs)
       const text = adfString(attrs.text) || adfString(attrs.shortName) || adfString(attrs.url)

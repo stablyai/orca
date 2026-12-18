@@ -6,6 +6,7 @@ import { asRecord } from '../../ai-vault/parsing/session-record-fields'
 import { extractString } from '../../../shared/text/trimmed-string'
 import { parseJsonObject } from '../../ai-vault/parsing/session-json-object'
 import { timestampMs } from '../../ai-vault/parsing/session-record-time'
+import { stripGrokUserQueryEnvelope } from '../../ai-vault/scanners/grok/session-scanner-grok-user-text'
 import { claudeContentBlocks, toolResultOutput } from './transcript-record-blocks'
 import { AGENT_SESSION_PASTED_IMAGE_SUFFIX_SOURCE } from '../../../shared/agent-session/agent-session-attachments'
 
@@ -17,10 +18,14 @@ export function decodeGrokTranscriptLine(
   if (!record) {
     return null
   }
-  const type = extractString(record.type)
+  // Grok 2.0 agent-host rows have no `type`; they carry `role` and nest content under `message`.
+  const message = record.type === undefined ? asRecord(record.message) : undefined
+  const role = message ? extractString(record.role) : undefined
+  const type = extractString(record.type) ?? (role === 'user' || role === 'assistant' ? role : null)
   if (!type) {
     return null
   }
+  const body = message ?? record
   const timestamp = parseTimestamp(record.timestamp)
   const recordId = extractString(record.id)
   // Position-prefix every ID: missing timestamps and IDs otherwise lose transcript order.
@@ -30,21 +35,21 @@ export function decodeGrokTranscriptLine(
     // Bootstrap context also uses user rows; only actual prompts belong in the timeline.
     if (
       type === 'user' &&
-      (hasNonEmptySyntheticReason(record) || isGrokBootstrapContext(record.content))
+      (hasNonEmptySyntheticReason(record) || isGrokBootstrapContext(body.content))
     ) {
       return null
     }
-    const rawBlocks = claudeContentBlocks(record.content)
+    const rawBlocks = claudeContentBlocks(body.content)
     const blocks = type === 'user' ? rawBlocks.flatMap(normalizeGrokUserQueryBlock) : rawBlocks
     if (blocks.length === 0) {
-      const toolBlocks = grokToolCallBlocks(record.tool_calls)
+      const toolBlocks = grokToolCallBlocks(body.tool_calls)
       if (toolBlocks.length === 0) {
         return null
       }
       return { id, role: 'assistant', blocks: toolBlocks, timestamp, source: 'transcript' }
     }
     if (type === 'assistant') {
-      const toolBlocks = grokToolCallBlocks(record.tool_calls)
+      const toolBlocks = grokToolCallBlocks(body.tool_calls)
       return {
         id,
         role: 'assistant',
@@ -225,22 +230,6 @@ function splitGrokPastedImageQuery(text: string): { path: string; query: string 
     return null
   }
   return { path: match[1], query: (match[2] ?? '').trim() }
-}
-
-function stripGrokUserQueryEnvelope(text: string): string {
-  const opener = '<user_query>'
-  const closer = '</user_query>'
-  const lower = text.toLowerCase()
-  const start = lower.indexOf(opener)
-  if (start === -1) {
-    return text
-  }
-  const bodyStart = start + opener.length
-  const end = lower.indexOf(closer, bodyStart)
-  if (end === -1) {
-    return text.slice(bodyStart).trim()
-  }
-  return text.slice(bodyStart, end).trim()
 }
 
 function parseTimestamp(value: unknown): number | null {

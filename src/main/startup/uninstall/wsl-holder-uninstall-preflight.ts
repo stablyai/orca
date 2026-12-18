@@ -2,11 +2,6 @@ import { app } from 'electron'
 import { createWslDistroHolder } from '../../wsl/discovery/wsl-distro-holder'
 import type { WslDistroHolder } from '../../wsl/discovery/wsl-distro-holder-types'
 import { ensureWindowsAppDataPath } from '../windows-startup/windows-app-data-path'
-import {
-  stopWslHostServersForUninstall,
-  wslHostUninstallStopDependencies,
-  type WslHostUninstallStopDependencies
-} from '../../wsl/host-lifecycle/wsl-host-uninstall-server-stop'
 
 /** The NSIS uninstaller's flag (config/nsis/orca-installer-hooks.nsh); keep the two in sync. */
 export const WSL_HOLDER_UNINSTALL_FLAG = '--orca-uninstall-release-wsl-holders'
@@ -20,13 +15,17 @@ const UNINSTALL_RELEASE_TIMEOUT_MS = 60_000
  * the holders. Exit code 0 only when every recorded holder is proven gone. */
 export async function releaseWslHoldersForUninstall(
   holder: WslDistroHolder,
-  servers?: WslHostUninstallStopDependencies
+  serverUserDataPath?: string
 ): Promise<number> {
-  if (servers) {
+  if (serverUserDataPath !== undefined) {
     // Never changes the exit code: a server left running costs memory, not a broken uninstall.
-    await stopWslHostServersForUninstall(servers).catch((error: unknown) => {
+    try {
+      const { stopWslHostServersForUninstall, wslHostUninstallStopDependencies } =
+        await import('../../wsl/host-lifecycle/wsl-host-uninstall-server-stop')
+      await stopWslHostServersForUninstall(wslHostUninstallStopDependencies(serverUserDataPath))
+    } catch (error) {
       console.warn('[wsl] uninstall could not stop WSL host servers:', error)
-    })
+    }
   }
   try {
     const released = await holder.releaseAll({ forUninstall: true })
@@ -50,24 +49,25 @@ export function runWslHolderUninstallPreflight(argv: readonly string[] = process
   // Armed first: nothing below may leave the uninstaller waiting on an error box.
   const timeout = setTimeout(() => app.exit(1), UNINSTALL_RELEASE_TIMEOUT_MS)
   let holder: WslDistroHolder
-  let servers: WslHostUninstallStopDependencies | undefined
+  let userDataPath: string
   try {
     process.env.ORCA_BACKGROUND_LAUNCH = '1'
     // The same userData the app records holders under; before any other preflight step.
     ensureWindowsAppDataPath(app)
-    holder = createWslDistroHolder({ userDataPath: app.getPath('userData') })
-    servers = argv.includes(WSL_SERVER_UNINSTALL_FLAG)
-      ? wslHostUninstallStopDependencies(app.getPath('userData'))
-      : undefined
+    userDataPath = app.getPath('userData')
+    holder = createWslDistroHolder({ userDataPath })
   } catch (error) {
     console.warn('[wsl] uninstall could not start releasing WSL distro holders:', error)
     clearTimeout(timeout)
     app.exit(1)
     return true
   }
-  void releaseWslHoldersForUninstall(holder, servers).then((code) => {
-    clearTimeout(timeout)
-    app.exit(code)
-  })
+  const stopServers = argv.includes(WSL_SERVER_UNINSTALL_FLAG)
+  void releaseWslHoldersForUninstall(holder, stopServers ? userDataPath : undefined).then(
+    (code) => {
+      clearTimeout(timeout)
+      app.exit(code)
+    }
+  )
   return true
 }

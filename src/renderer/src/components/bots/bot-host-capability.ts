@@ -1,14 +1,10 @@
-// Whether a bot's host takes a newer field or value. An unknown answer is no: an older host refuses it.
+// Whether a bot's host takes a newer field or value, from its last verified status.
 // This app's own host always takes it.
-import { botTarget, type BotRef } from '@/lib/bot-hosts'
-import { readCachedRuntimeEnvironmentCapability } from '@/runtime/rpc/compatibility/runtime-compatibility-cache'
-import { runtimeTargetEnvironmentId } from '@/runtime/rpc/targets/runtime-client-target'
+import type { BotRef } from '@/lib/bot-hosts'
+import { botHostHasCapability } from '@/lib/bot-host-capability'
+import { readRuntimeStatuses } from '@/store/slices/runtime-status/views/runtime-status-owner'
 import type { RuntimeCapability } from '../../../../shared/remote-runtime/protocol/protocol-version'
 
 export function botHostTakes(bot: BotRef, capability: RuntimeCapability): boolean {
-  const environmentId = runtimeTargetEnvironmentId(botTarget(bot))
-  return (
-    environmentId === null ||
-    readCachedRuntimeEnvironmentCapability(environmentId, capability) === true
-  )
+  return botHostHasCapability(bot.hostId, capability, readRuntimeStatuses())
 }

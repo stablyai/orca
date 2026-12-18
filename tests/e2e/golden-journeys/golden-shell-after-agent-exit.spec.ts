@@ -14,6 +14,7 @@ import {
 import { waitForRestoredTerminalInputReady } from '../terminal/readiness/restored-terminal-input-readiness'
 import { focusActiveTerminalInput, waitForActivePanePtyId } from '../terminal/input/terminal'
 import { waitForTerminalOutput } from '../terminal/layout/terminal-pane-operations'
+import { createTerminalTabFromMenu } from '../terminal/layout/terminal-tab-menu'
 
 test.use({ launchEnv: getGoldenStubAgentLaunchEnv() })
 
@@ -38,12 +39,7 @@ test('opens a clean live shell after an agent exits', async ({ orcaPage }) => {
   await waitForTerminalOutput(orcaPage, GOLDEN_STUB_EXIT_MARKER, 15_000)
 
   const tabsBeforeShell = await orcaPage.locator('[data-testid="sortable-tab"]').count()
-  await orcaPage.getByRole('button', { name: 'New tab' }).click({ force: true })
-  await orcaPage
-    .getByRole('menu')
-    .getByRole('button', { name: /New Terminal/i })
-    .first()
-    .click({ force: true })
+  await createTerminalTabFromMenu(orcaPage)
   await expect(orcaPage.locator('[data-testid="sortable-tab"]')).toHaveCount(tabsBeforeShell + 1)
   const shellPtyId = await waitForActivePanePtyId(orcaPage)
   // A bound pane can precede transport readiness; wait or marker keystrokes may be dropped.

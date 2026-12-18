@@ -24,6 +24,7 @@ const WATCHED_TABLES = [
     'tasks',
     'dispatch_contexts',
     'messages',
+    'undecided_gone_workers',
     'deliveries',
     'question_threads',
     'decision_gates',

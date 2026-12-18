@@ -1,6 +1,7 @@
 import type { PhrasingContent } from 'mdast'
 import { Fragment, type ReactNode } from 'react'
 import type { TextProps } from 'react-native'
+import { botItemReferenceNumber } from '../../../../../src/shared/bots/bot-item-references'
 import { openExternalLink } from '../../../platform/external-links/external-link'
 import {
   detectFilePathSegments,
@@ -8,19 +9,22 @@ import {
   normalizeFilePath
 } from '../links/markdown-file-path-detection'
 import { routeMarkdownHref } from '../links/markdown-href-routing'
-import { styles, type MarkdownTone } from '../mobile-markdown-styles'
+import type { MarkdownStyles, MarkdownTone } from '../mobile-markdown-styles'
 import { MarkdownText } from '../mobile-markdown-text'
-import { plainText } from './mobile-markdown-plain-text'
+import { inlineLabel } from './mobile-markdown-plain-text'
 import { MobileMarkdownMath } from '../math/MobileMarkdownMath'
 
 export type MarkdownInlineContext = {
   // File targets call this when viewer exists; omit to keep paths plain.
   onOpenFile?: (pathText: string) => void
+  // `item:<n>` links call this in a bot's chat; omit to keep them words.
+  onOpenItem?: (number: number) => void
   // Web links other than mail go here; the screen decides where they open.
   onOpenLink: (url: string) => void
   /** Host-confirmed paths are already links in the tree; draw no others. */
   filePathsLinkedInTree?: boolean
   tone: MarkdownTone
+  styles: MarkdownStyles
   textScale: number
   /** Chat text: desktop chat's math delimiters and sizes; otherwise GitHub's. */
   chatMath: boolean
@@ -31,7 +35,7 @@ type SpanStyle = TextProps['style']
 // Send web/mail links to system handler; desktop-compatible file:/scheme-less targets go to onOpenFile.
 export function openMarkdownHref(
   href: string,
-  ctx: Pick<MarkdownInlineContext, 'onOpenFile' | 'onOpenLink'>
+  ctx: Pick<MarkdownInlineContext, 'onOpenFile' | 'onOpenItem' | 'onOpenLink'>
 ): void {
   const route = routeMarkdownHref(href)
   if (route.kind === 'web') {
@@ -47,15 +51,34 @@ export function openMarkdownHref(
   if (route.kind === 'file' && ctx.onOpenFile) {
     ctx.onOpenFile(route.pathText)
   }
+  if (route.kind === 'item') {
+    ctx.onOpenItem?.(route.number)
+  }
+}
+
+// A file path that opens reads in the code face, underlined and without the code fill.
+function fileLinkStyle(ctx: MarkdownInlineContext, outer: SpanStyle): SpanStyle {
+  const size =
+    ctx.textScale !== 1 ? { fontSize: ctx.styles.inlineCode.fontSize * ctx.textScale } : null
+  return [
+    outer,
+    ctx.styles.inlineCode,
+    size,
+    ctx.tone.inlineCode,
+    ctx.styles.link,
+    ctx.tone.link,
+    ctx.styles.inlineCodeLink
+  ]
 }
 
 // A plain text run, with tappable file paths split out when onOpenFile is provided.
 function renderTextRun(
   text: string,
   key: string,
-  { onOpenFile, filePathsLinkedInTree, tone }: MarkdownInlineContext,
+  ctx: MarkdownInlineContext,
   outer: SpanStyle
 ): ReactNode {
+  const { onOpenFile, filePathsLinkedInTree } = ctx
   if (!onOpenFile || filePathsLinkedInTree) {
     return text
   }
@@ -67,7 +90,7 @@ function renderTextRun(
     segment.type === 'file' ? (
       <MarkdownText
         key={`${key}:${segmentIndex}`}
-        style={[outer, styles.link, tone.link]}
+        style={fileLinkStyle(ctx, outer)}
         onPress={() => onOpenFile(segment.path)}
       >
         {segment.value}
@@ -85,10 +108,12 @@ function renderLink(
   ctx: MarkdownInlineContext,
   outer: SpanStyle
 ): ReactNode {
+  // A link that is a path to a file, as Orca links one in the text, reads as the path it is.
+  const path = routeMarkdownHref(url).kind === 'file' && isFilePathCodeSpan(label)
   return (
     <MarkdownText
       key={key}
-      style={[outer, styles.link, ctx.tone.link]}
+      style={path ? fileLinkStyle(ctx, outer) : [outer, ctx.styles.link, ctx.tone.link]}
       onPress={() => openMarkdownHref(url, ctx)}
     >
       {label}
@@ -104,14 +129,12 @@ function renderInlineCode(
   outer: SpanStyle,
   onPress?: () => void
 ): ReactNode {
-  const size = ctx.textScale !== 1 ? { fontSize: styles.inlineCode.fontSize * ctx.textScale } : null
-  const style = [outer, styles.inlineCode, size, ctx.tone.inlineCode]
+  const size =
+    ctx.textScale !== 1 ? { fontSize: ctx.styles.inlineCode.fontSize * ctx.textScale } : null
+  const style = [outer, ctx.styles.inlineCode, size, ctx.tone.inlineCode]
+  // Code that opens something keeps the code face; its underline says it opens, so the fill goes.
   return onPress ? (
-    <MarkdownText
-      key={key}
-      style={[...style, styles.inlineCodeLink, ctx.tone.link]}
-      onPress={onPress}
-    >
+    <MarkdownText key={key} style={fileLinkStyle(ctx, outer)} onPress={onPress}>
       {code}
     </MarkdownText>
   ) : (
@@ -138,10 +161,10 @@ function renderPhrasing(
       const emphasis =
         node.type === 'strong'
           ? // A tone recolours bold text, but bold keeps its weight over a tone's weight.
-            [styles.bold, ctx.tone.text, { fontWeight: styles.bold.fontWeight }]
+            [ctx.styles.bold, ctx.tone.text, { fontWeight: ctx.styles.bold.fontWeight }]
           : node.type === 'emphasis'
-            ? styles.italic
-            : styles.strike
+            ? ctx.styles.italic
+            : ctx.styles.strike
       const spanStyle = [outer, emphasis]
       return (
         <MarkdownText key={key} style={spanStyle}>
@@ -157,18 +180,36 @@ function renderPhrasing(
         : renderInlineCode(key, node.value, ctx, outer)
     case 'link': {
       const only = node.children.length === 1 ? node.children[0] : undefined
-      return only?.type === 'inlineCode'
-        ? renderInlineCode(key, only.value, ctx, outer, () => openMarkdownHref(node.url, ctx))
-        : renderLink(key, plainText(node), node.url, ctx, outer)
+      // `item:<n>` where nothing opens items stays words, as desktop draws it.
+      const inert = !ctx.onOpenItem && botItemReferenceNumber(node.url) !== null
+      if (only?.type === 'inlineCode') {
+        return renderInlineCode(
+          key,
+          only.value,
+          ctx,
+          outer,
+          inert ? undefined : () => openMarkdownHref(node.url, ctx)
+        )
+      }
+      return inert ? (
+        <Fragment key={key}>{inlineLabel(node)}</Fragment>
+      ) : (
+        renderLink(key, inlineLabel(node), node.url, ctx, outer)
+      )
     }
     case 'htmlSpan': {
       const tagStyle =
         node.tag === 'kbd'
-          ? [styles.inlineCode, styles.kbd, ctx.tone.inlineCode]
+          ? [ctx.styles.inlineCode, ctx.styles.kbd, ctx.tone.inlineCode]
           : node.tag === 'sup' || node.tag === 'sub'
-            ? [styles[node.tag], ctx.textScale !== 1 ? { fontSize: 10 * ctx.textScale } : null]
+            ? [
+                ctx.styles[node.tag],
+                ctx.textScale !== 1
+                  ? { fontSize: ctx.styles[node.tag].fontSize * ctx.textScale }
+                  : null
+              ]
             : node.tag === 'ins'
-              ? styles.ins
+              ? ctx.styles.ins
               : null
       const spanStyle = [outer, tagStyle]
       return (
@@ -189,7 +230,7 @@ function renderPhrasing(
         />
       )
     case 'image':
-      return renderLink(key, node.alt || 'image', node.url, ctx, outer)
+      return renderLink(key, inlineLabel(node), node.url, ctx, outer)
     case 'footnoteReference':
       return (
         // GitHub's raised note number.
@@ -197,18 +238,18 @@ function renderPhrasing(
           key={key}
           style={[
             outer,
-            styles.sup,
-            ctx.textScale !== 1 ? { fontSize: 10 * ctx.textScale } : null,
-            styles.footnoteReference,
+            ctx.styles.sup,
+            ctx.textScale !== 1 ? { fontSize: ctx.styles.sup.fontSize * ctx.textScale } : null,
+            ctx.styles.footnoteReference,
             ctx.tone.link
           ]}
         >
-          {node.label ?? node.identifier}
+          {inlineLabel(node)}
         </MarkdownText>
       )
     case 'mention':
       return (
-        <MarkdownText key={key} style={[outer, styles.mention]}>
+        <MarkdownText key={key} style={[outer, ctx.styles.mention]}>
           {node.value}
         </MarkdownText>
       )
@@ -217,7 +258,7 @@ function renderPhrasing(
     // markdown-it resolves references itself, so these only carry their text.
     case 'linkReference':
     case 'imageReference':
-      return <Fragment key={key}>{plainText(node)}</Fragment>
+      return <Fragment key={key}>{inlineLabel(node)}</Fragment>
   }
 }
 

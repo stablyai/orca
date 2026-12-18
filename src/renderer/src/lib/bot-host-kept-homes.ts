@@ -5,6 +5,8 @@ import {
 } from '../../../shared/execution-host/execution-host'
 import type { FolderWorkspace } from '../../../shared/folder-workspaces/folder-workspace-types'
 import { readKeptBotHostList, type KeptBotHome, type KeptBotHostList } from './bot-host-kept-lists'
+import type { Bot } from '../../../shared/bot-types'
+import { sharedBotHostOf } from '@/runtime/hosts/shared-bot-hosts/shared-bot-host-catalog'
 
 function keptHome(workspace: FolderWorkspace): KeptBotHome {
   const { id, name, folderPath, executionHostId, projectGroupId, sortOrder } = workspace
@@ -48,20 +50,36 @@ function restoredHome(home: KeptBotHome): FolderWorkspace {
   }
 }
 
-/** `folderWorkspaces` with each listed server's kept homes the store doesn't hold, as after a restart while it is away. */
+/** `folderWorkspaces` with each listed server's kept homes the store doesn't hold, as after a restart
+ *  while it is away; and a shared agent's, until its host's own is loaded, so its row from Accept on
+ *  never waits for the host's workspace list. */
 export function withKeptBotHomes(
   folderWorkspaces: readonly FolderWorkspace[],
-  hostIds: readonly ExecutionHostId[]
+  hostIds: readonly ExecutionHostId[],
+  bots: readonly Pick<Bot, 'folderWorkspaceId' | 'name' | 'hostId'>[]
 ): readonly FolderWorkspace[] {
-  const missing = hostIds.flatMap((hostId) =>
-    (readKeptBotHostList(hostId)?.homes ?? [])
-      .filter(
-        (home) =>
-          !folderWorkspaces.some(
-            (workspace) => workspace.id === home.id && getRepoExecutionHostId(workspace) === hostId
-          )
-      )
-      .map(restoredHome)
-  )
+  const held = (id: string, hostId: ExecutionHostId, homes: readonly { id: string }[]): boolean =>
+    homes.some((home) => home.id === id) ||
+    folderWorkspaces.some(
+      (workspace) => workspace.id === id && getRepoExecutionHostId(workspace) === hostId
+    )
+  const missing = hostIds.flatMap((hostId) => {
+    const kept = (readKeptBotHostList(hostId)?.homes ?? []).filter(
+      (home) => !held(home.id, hostId, [])
+    )
+    const shared = sharedBotHostOf(hostId)
+      ? bots
+          .filter((bot) => bot.hostId === hostId && !held(bot.folderWorkspaceId, hostId, kept))
+          .map((bot) => ({
+            id: bot.folderWorkspaceId,
+            name: bot.name,
+            folderPath: '',
+            executionHostId: hostId,
+            projectGroupId: '',
+            sortOrder: 0
+          }))
+      : []
+    return [...kept, ...shared].map(restoredHome)
+  })
   return missing.length === 0 ? folderWorkspaces : [...folderWorkspaces, ...missing]
 }
