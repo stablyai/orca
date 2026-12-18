@@ -55,6 +55,15 @@ describe('conversation reference pages', () => {
     ).toThrow('changed')
   })
 
+  it('rejects malformed cursor offsets before slicing saved messages', () => {
+    const cursor = Buffer.from(
+      JSON.stringify({ id: 'ref', version: 'version', query: '', message: 0, offset: -1 })
+    ).toString('base64url')
+    expect(() => collectConversationReferencePage('ref', 'version', { reference, cursor })).toThrow(
+      'Invalid conversation cursor'
+    )
+  })
+
   it('resets replaced provider arrays and reports unavailable source text', () => {
     const page = collectConversationReferencePage('ref', 'version', { reference })
     page.push(messages[0]!)

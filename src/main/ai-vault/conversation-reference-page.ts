@@ -1,5 +1,4 @@
 import { createHash } from 'node:crypto'
-import { z } from 'zod'
 import type {
   ConversationReferenceMessage,
   ConversationReferenceRead
@@ -8,15 +7,38 @@ import type { TranscriptMessage } from './transcripts/session-transcript-consume
 import { sliceAtCodeUnitLimit } from '../../shared/text/surrogate-safe-text-slice'
 
 const PAGE_CHARACTERS = 24 * 1024
-const Cursor = z
-  .object({
-    id: z.string(),
-    version: z.string(),
-    query: z.string(),
-    message: z.number().int().nonnegative(),
-    offset: z.number().int().nonnegative()
-  })
-  .strict()
+// The scanner runs in a separate process whose startup graph excludes Zod.
+function parseCursor(encoded: string) {
+  const value: unknown = JSON.parse(Buffer.from(encoded, 'base64url').toString('utf8'))
+  if (
+    !value ||
+    typeof value !== 'object' ||
+    Object.keys(value).length !== 5 ||
+    !('id' in value) ||
+    typeof value.id !== 'string' ||
+    !('version' in value) ||
+    typeof value.version !== 'string' ||
+    !('query' in value) ||
+    typeof value.query !== 'string' ||
+    !('message' in value) ||
+    typeof value.message !== 'number' ||
+    !Number.isSafeInteger(value.message) ||
+    value.message < 0 ||
+    !('offset' in value) ||
+    typeof value.offset !== 'number' ||
+    !Number.isSafeInteger(value.offset) ||
+    value.offset < 0
+  ) {
+    throw new Error('Invalid cursor fields.')
+  }
+  return {
+    id: value.id,
+    version: value.version,
+    query: value.query,
+    message: value.message,
+    offset: value.offset
+  }
+}
 
 export function collectConversationReferencePage(
   id: string,
@@ -36,9 +58,9 @@ export function collectConversationReferencePage(
   let start = request.fromMessage ?? 0
   let startOffset = 0
   if (request.cursor) {
-    let cursor: z.infer<typeof Cursor>
+    let cursor: ReturnType<typeof parseCursor>
     try {
-      cursor = Cursor.parse(JSON.parse(Buffer.from(request.cursor, 'base64url').toString('utf8')))
+      cursor = parseCursor(request.cursor)
     } catch {
       throw new Error('Invalid conversation cursor. Read the conversation again without --cursor.')
     }

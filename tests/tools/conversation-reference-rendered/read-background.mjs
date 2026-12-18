@@ -61,7 +61,7 @@ const read = (query, cursor) =>
   })
 try {
   const ready = once(child, 'message')
-  child.send({ type: 'init', protocol: 1, sessionParseCache: null, sessionSearch: null })
+  child.send({ type: 'init', protocol: 2, sessionParseCache: null, sessionSearch: null })
   assert.equal((await ready)[0].type, 'ready')
   const text = []
   let cursor
