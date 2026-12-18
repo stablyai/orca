@@ -129,9 +129,10 @@ export function useAntigravityChatSignInControls(props: {
   /** Names the host in a failed read's alert; omitted where no alert shows. */
   label?: string
   disabled: boolean
+  onStart?: () => void
 }) {
   const t = useTranslate()
-  const { owner, label } = props
+  const { owner, label, onStart } = props
   const { status, flow, auth, openFailed, ...view } = useAntigravityChatSignIn(owner)
   const [pending, setPending] = useState(false)
   const act = (request: () => Promise<void>): void => {
@@ -181,7 +182,9 @@ export function useAntigravityChatSignInControls(props: {
       (status === 'readFailed' ? readFailed : null) ??
       (flow?.phase === 'failed'
         ? (hostCopyCodeText(flow.errorCode, t) ?? flow.error ?? failed)
-        : null) ??
+        : flow?.phase === 'expired'
+          ? t('accounts.antigravity.chatExpired', 'Sign-in timed out. Try again.')
+          : null) ??
       (copy.status === 'failed' ? copyFailed : null),
     action,
     pending,
@@ -189,11 +192,19 @@ export function useAntigravityChatSignInControls(props: {
     copyLabel: t('accounts.antigravity.chatCopyLink', 'Copy sign-in link'),
     signInDisabled: props.disabled || pending || status !== 'known' || otherClients(flow),
     recoveryDisabled: props.disabled || pending || otherClients(flow),
-    startForAccount: (changeAccount: boolean, copy?: (url: string) => void) =>
-      act(() => startAntigravityChatSignIn(owner, changeAccount ? 'changeAccount' : intent, copy)),
-    start: () => act(() => startAntigravityChatSignIn(owner, intent)),
+    startForAccount: (changeAccount: boolean, copy?: (url: string) => void) => {
+      onStart?.()
+      act(() => startAntigravityChatSignIn(owner, changeAccount ? 'changeAccount' : intent, copy))
+    },
+    start: () => {
+      onStart?.()
+      act(() => startAntigravityChatSignIn(owner, intent))
+    },
     /** Signs agy in to another Google account; the host saves both logins. */
-    addAccount: () => act(() => startAntigravityChatSignIn(owner, 'changeAccount')),
+    addAccount: () => {
+      onStart?.()
+      act(() => startAntigravityChatSignIn(owner, 'changeAccount'))
+    },
     cancel: () => act(() => cancelAntigravityChatSignIn(owner)),
     dismissError: () => clearAntigravityChatSignInError(owner),
     send: (pasted: string, refused: (message: string) => void) =>

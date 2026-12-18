@@ -24,6 +24,7 @@ vi.mock('./runtime-antigravity-accounts-client', () => ({
 }))
 
 import {
+  cancelAntigravityChatSignIn,
   observeAntigravityChatSignIn,
   readAntigravityChatAuthVersion,
   readAntigravityChatCatalogVersion,
@@ -182,5 +183,191 @@ it('bumps authVersion and forgets cached Antigravity catalogs on settled sign-in
   })
   expect(readAntigravityChatAuthVersion(remote)).toBe(baseline + 3)
   expect(readAntigravityChatCatalogVersion(remote)).toBe(catalogBaseline + 6)
+  release()
+})
+
+it('dismisses a prior failed flow immediately on retry, preserves retryIntent if Start fails, and re-enables display on the next flow', async () => {
+  const host: RuntimeClientTarget = { kind: 'environment', environmentId: 'retry-host' }
+  const release = observeAntigravityChatSignIn(host)
+  const emit = (payload: Record<string, unknown>) =>
+    streamHandlers.get('retry-host')?.onEvent({ runtimeId: 'rt-retry', ...payload })
+
+  emit({
+    revision: 1,
+    auth: 'signedIn',
+    flow: { flowId: 'flow-1', phase: 'failed', error: 'first error' }
+  })
+
+  // Starting Attempt 2 hides flow-1 immediately while Start RPC is in flight.
+  let resolveStart!: (value: unknown) => void
+  let rejectStart!: (reason: unknown) => void
+  callMock.mockImplementationOnce(
+    () =>
+      new Promise((resolve, reject) => {
+        resolveStart = resolve
+        rejectStart = reject
+      })
+  )
+  const attempt2 = startAntigravityChatSignIn(host, 'changeAccount')
+  expect(readAntigravityChatSignIn(host).flow).toBeNull()
+  expect(readAntigravityChatSignIn(host).error).toBeNull()
+
+  // If Start fails, flow-1 stays hidden, the Start error shows, and retryIntent stays changeAccount.
+  rejectStart(new Error('Could not save current account'))
+  await attempt2
+  expect(readAntigravityChatSignIn(host)).toMatchObject({
+    flow: null,
+    error: 'Could not save current account',
+    retryIntent: 'changeAccount'
+  })
+
+  // Clearing flow-1 to null on the host must not erase the local Start error.
+  emit({ revision: 2, auth: 'signedIn', flow: null })
+  expect(readAntigravityChatSignIn(host)).toMatchObject({
+    flow: null,
+    error: 'Could not save current account',
+    retryIntent: 'changeAccount'
+  })
+
+  // Attempt 3 succeeds in starting and fails with the same error text: dismissal has lapsed so it shows.
+  callMock.mockImplementationOnce(
+    () =>
+      new Promise((resolve) => {
+        resolveStart = resolve
+      })
+  )
+  const attempt3 = startAntigravityChatSignIn(host, 'changeAccount')
+  resolveStart({
+    result: {
+      flowId: 'flow-2',
+      status: {
+        revision: 3,
+        auth: 'signedIn',
+        flow: { flowId: 'flow-2', phase: 'starting', intent: 'changeAccount' }
+      }
+    },
+    _meta: { runtimeId: 'rt-retry' }
+  })
+  await attempt3
+  emit({
+    revision: 3,
+    auth: 'signedIn',
+    flow: { flowId: 'flow-2', phase: 'starting', intent: 'changeAccount' }
+  })
+  emit({
+    revision: 4,
+    auth: 'signedIn',
+    flow: { flowId: 'flow-2', phase: 'failed', error: 'first error' }
+  })
+  expect(readAntigravityChatSignIn(host)).toMatchObject({
+    error: null,
+    flow: { flowId: 'flow-2', phase: 'failed', error: 'first error' }
+  })
+
+  // A verification-required flow stays mounted on retry so Start failures render its retryError and link.
+  emit({
+    revision: 5,
+    auth: 'signedIn',
+    flow: {
+      flowId: 'flow-verify',
+      phase: 'failed',
+      error: 'verify your account',
+      verificationRequired: true,
+      verificationUrl: 'https://accounts.google.com/v3/signin/confirmidentifier'
+    }
+  })
+  callMock.mockRejectedValueOnce(new Error('start blocked'))
+  await startAntigravityChatSignIn(host, 'signIn')
+  expect(readAntigravityChatSignIn(host)).toMatchObject({
+    error: 'start blocked',
+    flow: { flowId: 'flow-verify', verificationRequired: true }
+  })
+  release()
+})
+
+it('clears a Start error on a new host flow and drops Cancel errors once their flow settles', async () => {
+  const host: RuntimeClientTarget = { kind: 'environment', environmentId: 'cancel-host' }
+  const release = observeAntigravityChatSignIn(host)
+  const emit = (payload: Record<string, unknown>) =>
+    streamHandlers.get('cancel-host')?.onEvent({ runtimeId: 'rt-cancel', ...payload })
+
+  emit({ revision: 1, auth: 'signedIn', flow: null })
+  callMock.mockRejectedValueOnce(new Error('start failed'))
+  await startAntigravityChatSignIn(host, 'signIn')
+  expect(readAntigravityChatSignIn(host).error).toBe('start failed')
+
+  // A new non-null flow from the host clears the stale local Start error.
+  emit({
+    revision: 2,
+    auth: 'signedIn',
+    flow: { flowId: 'flow-1', phase: 'waiting', url: URL }
+  })
+  expect(readAntigravityChatSignIn(host).error).toBeNull()
+
+  // A Cancel error recorded while running clears as soon as flow-1 settles with its real error.
+  callMock.mockRejectedValueOnce(new Error('cancel rpc timed out'))
+  await cancelAntigravityChatSignIn(host)
+  expect(readAntigravityChatSignIn(host).error).toBe('cancel rpc timed out')
+  emit({
+    revision: 3,
+    auth: 'signedIn',
+    flow: { flowId: 'flow-1', phase: 'failed', error: 'token exchange failed' }
+  })
+  expect(readAntigravityChatSignIn(host)).toMatchObject({
+    error: null,
+    flow: { flowId: 'flow-1', phase: 'failed', error: 'token exchange failed' }
+  })
+
+  // A late Cancel rejection after flow-2 already settled is ignored.
+  emit({
+    revision: 4,
+    auth: 'signedIn',
+    flow: { flowId: 'flow-2', phase: 'waiting', url: URL }
+  })
+  let rejectCancel!: (reason: unknown) => void
+  callMock.mockImplementationOnce(
+    () =>
+      new Promise((_resolve, reject) => {
+        rejectCancel = reject
+      })
+  )
+  const cancelling = cancelAntigravityChatSignIn(host)
+  emit({
+    revision: 5,
+    auth: 'signedIn',
+    flow: { flowId: 'flow-2', phase: 'failed', error: 'dial tcp: reset' }
+  })
+  rejectCancel(new Error('This sign-in is no longer active in this client.'))
+  await cancelling
+  expect(readAntigravityChatSignIn(host)).toMatchObject({
+    error: null,
+    flow: { flowId: 'flow-2', phase: 'failed', error: 'dial tcp: reset' }
+  })
+
+  // A Cancel error while attempt.receipt is ahead of the stream is kept until that flow settles.
+  callMock.mockResolvedValueOnce({
+    result: {
+      flowId: 'flow-3',
+      status: {
+        revision: 6,
+        auth: 'signedIn',
+        flow: { flowId: 'flow-3', phase: 'starting', intent: 'changeAccount' }
+      }
+    },
+    _meta: { runtimeId: 'rt-cancel' }
+  })
+  await startAntigravityChatSignIn(host, 'changeAccount')
+  callMock.mockRejectedValueOnce(new Error('cancel transport failed'))
+  await cancelAntigravityChatSignIn(host)
+  expect(readAntigravityChatSignIn(host).error).toBe('cancel transport failed')
+  emit({
+    revision: 7,
+    auth: 'signedIn',
+    flow: { flowId: 'flow-3', phase: 'failed', error: 'network reset' }
+  })
+  expect(readAntigravityChatSignIn(host)).toMatchObject({
+    error: null,
+    flow: { flowId: 'flow-3', phase: 'failed', error: 'network reset' }
+  })
   release()
 })
