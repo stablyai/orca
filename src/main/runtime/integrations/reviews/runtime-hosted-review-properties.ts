@@ -1,13 +1,20 @@
 import type {
   HostedReviewLabel,
+  HostedReviewReviewerCandidates,
   HostedReviewPropertiesParams,
   HostedReviewPropertiesResult
 } from '../../../../shared/rpc-contract/source-control/hosted-review-params'
 import { parseRoutableExecutionHostId } from '../../../../shared/execution-host/execution-host'
 import { readGitHubReviewAccess } from '../../../github/client/lookup/pr-review-access'
-import { readGitHubLabelCandidates } from '../../../github/issues/issue-field-options'
+import {
+  readGitHubLabelCandidates,
+  readGitHubReviewerCandidates
+} from '../../../github/issues/issue-field-options'
 import { readGitLabReviewAccess } from '../../../gitlab/merge-requests/merge-request-access'
-import { readGitLabLabelCandidates } from '../../../gitlab/projects/project-label-and-member-lookup'
+import {
+  readGitLabLabelCandidates,
+  readGitLabReviewerCandidates
+} from '../../../gitlab/projects/project-label-and-member-lookup'
 import { hostedReviewSshConnectionId } from '../../../source-control/hosted-review-execution-host'
 import { getStoredRepoExecutionHostId } from '../../../workspaces/execution-host/repo-execution-host'
 import { guardWslUncPathAccess } from '../../../wsl/filesystem/wsl-unc-access-gate'
@@ -71,6 +78,21 @@ export function readHostedReviewLabelCandidates(
       readGitHubLabelCandidates(path, t.prRepo, connectionId, options),
     (t) => (path, connectionId, options) =>
       readGitLabLabelCandidates(path, t.projectRef, connectionId, options),
+    target
+  )
+}
+
+export function readHostedReviewReviewerCandidates(
+  deps: Deps,
+  { repo, target }: HostedReviewPropertiesParams
+): Promise<HostedReviewReviewerCandidates> {
+  return onReviewHost(
+    deps,
+    repo,
+    (t) => (path, connectionId, options) =>
+      readGitHubReviewerCandidates(path, t.prRepo, connectionId, options),
+    (t) => (path, connectionId, options) =>
+      readGitLabReviewerCandidates(path, t.projectRef, connectionId, options),
     target
   )
 }

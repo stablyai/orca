@@ -38,12 +38,12 @@ it('sends the position in the query and only body as a glab field', async () => 
   }
 })
 
-it('sends reviewer ids as one comma-separated field, empty to clear', async () => {
+it('sends reviewer ids as one comma-separated field, 0 to clear the last reviewer', async () => {
   const projectRef = { host: 'gitlab.example', path: 'team/app' }
   await updateMRReviewers('/repo', 7, [7, 42], undefined, null, projectRef)
   await updateMRReviewers('/repo', 7, [], undefined, null, projectRef)
 
   const [setArgs, clearArgs] = vi.mocked(glabExecFileAsync).mock.calls.map(([args]) => args)
   expect(setArgs?.slice(-2)).toEqual(['-f', 'reviewer_ids=7,42'])
-  expect(clearArgs?.slice(-2)).toEqual(['-f', 'reviewer_ids='])
+  expect(clearArgs?.slice(-2)).toEqual(['-f', 'reviewer_ids=0'])
 })

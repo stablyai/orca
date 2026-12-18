@@ -4,11 +4,13 @@ import type { RuntimeCapability } from '../../../../../shared/remote-runtime/pro
 import type {
   HostedReviewLabel,
   HostedReviewPropertiesParams,
-  HostedReviewPropertiesResult
+  HostedReviewPropertiesResult,
+  HostedReviewReviewerCandidates
 } from '../../../../../shared/rpc-contract/source-control/hosted-review-params'
 import {
   HOSTED_REVIEW_LABEL_CANDIDATES_RUNTIME_CAPABILITY,
   HOSTED_REVIEW_PROPERTIES_RUNTIME_CAPABILITY,
+  HOSTED_REVIEW_REVIEWER_CANDIDATES_RUNTIME_CAPABILITY,
   MOBILE_GITHUB_MARK_PR_DRAFT_RUNTIME_CAPABILITY
 } from '../../../../../shared/source-control/runtime/source-control-runtime-capabilities'
 import { callRuntimeRpc } from '../../rpc/calls/runtime-rpc-call'
@@ -78,6 +80,20 @@ export function readHostedReviewLabelCandidates(
     { repo: repo.id, target } satisfies HostedReviewPropertiesParams,
     HOSTED_REVIEW_LABEL_CANDIDATES_RUNTIME_CAPABILITY,
     'Editing labels requires a newer Orca server. Update the server and try again.'
+  )
+}
+
+/** People (and GitHub teams, when listable) who may review; read only when the picker opens. */
+export function readHostedReviewReviewerCandidates(
+  repo: Repo,
+  target: HostedReviewPropertiesParams['target']
+): Promise<HostedReviewReviewerCandidates> {
+  return callHostedReview(
+    repo,
+    'hostedReview.reviewerCandidates',
+    { repo: repo.id, target } satisfies HostedReviewPropertiesParams,
+    HOSTED_REVIEW_REVIEWER_CANDIDATES_RUNTIME_CAPABILITY,
+    'Requesting reviewers requires a newer Orca server. Update the server and try again.'
   )
 }
 

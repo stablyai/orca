@@ -2,7 +2,10 @@ import type { GhAccountBinding } from '../../../shared/github/accounts/account-b
 import type { GitHubAssignableUser } from '../../../shared/github/pull-requests/pull-request-types'
 import type { GitHubRepositoryIdentity as GitHubOwnerRepo } from '../../../shared/github/repositories/repository-identity'
 import type { IssueSourcePreference } from '../../../shared/repository/repo-types'
-import type { HostedReviewLabel } from '../../../shared/rpc-contract/source-control/hosted-review-params'
+import type {
+  HostedReviewLabel,
+  HostedReviewReviewerCandidates
+} from '../../../shared/rpc-contract/source-control/hosted-review-params'
 import type { LocalGitExecOptions } from '../repositories/github-repository-identity'
 import {
   resolveGitHubRepoExecution,
@@ -130,40 +133,136 @@ export async function listAssignableUsers(
   }
   await acquire()
   try {
-    // REST pagination covers all assignees; jq emits NDJSON instead of concatenated page arrays.
-    const { stdout } = await ghExecFileAsync(
-      [
-        'api',
-        '--paginate',
-        `repos/${ownerRepo.owner}/${ownerRepo.repo}/assignees?per_page=100`,
-        '--jq',
-        '.[] | {login, avatar_url}'
-      ],
-      ghOptions
-    )
-    type RESTAssignee = { login?: string; avatar_url?: string | null }
-    const users: GitHubAssignableUser[] = []
-    for (const line of stdout.split('\n')) {
-      const trimmed = line.trim()
-      if (!trimmed) {
-        continue
-      }
-      try {
-        const user = JSON.parse(trimmed) as RESTAssignee
-        if (user.login) {
-          users.push({
-            login: user.login,
-            name: null,
-            avatarUrl: user.avatar_url ?? ''
-          })
-        }
-      } catch {
-        // Skip malformed NDJSON lines defensively.
-      }
-    }
-    return users
+    return await fetchAssignees(ownerRepo, ghOptions)
   } catch {
     return []
+  } finally {
+    release()
+  }
+}
+
+/** Every assignable person; REST pagination with jq emits NDJSON instead of concatenated page arrays. */
+async function fetchAssignees(
+  ownerRepo: GitHubOwnerRepo,
+  ghOptions: Parameters<typeof ghExecFileAsync>[1]
+): Promise<GitHubAssignableUser[]> {
+  const { stdout } = await ghExecFileAsync(
+    [
+      'api',
+      '--paginate',
+      `repos/${ownerRepo.owner}/${ownerRepo.repo}/assignees?per_page=100`,
+      '--jq',
+      '.[] | {login, avatar_url}'
+    ],
+    ghOptions
+  )
+  type RESTAssignee = { login?: string; avatar_url?: string | null }
+  const users: GitHubAssignableUser[] = []
+  for (const line of stdout.split('\n')) {
+    const trimmed = line.trim()
+    if (!trimmed) {
+      continue
+    }
+    try {
+      const user = JSON.parse(trimmed) as RESTAssignee
+      if (user.login) {
+        users.push({ login: user.login, name: null, avatarUrl: user.avatar_url ?? '' })
+      }
+    } catch {
+      // Skip malformed NDJSON lines defensively.
+    }
+  }
+  return users
+}
+
+// Picker choices: enough to search a large organization, bounded so one open can't walk forever.
+const CANDIDATE_PAGES = 10
+const TEAM_PAGES = 3
+
+/** Up to `maxPages` pages of one REST list, one JSON value per row; throws rather than return junk. */
+async function fetchBoundedRows(
+  path: string,
+  jq: string,
+  maxPages: number,
+  deadline: { at: number; signal: AbortSignal },
+  ghOptions: Parameters<typeof ghExecFileAsync>[1]
+): Promise<unknown[]> {
+  const rows: unknown[] = []
+  // No page starts after the deadline, and each call's own budget ends with it.
+  for (let page = 1; page <= maxPages && (page === 1 || Date.now() < deadline.at); page += 1) {
+    // The signal also ends retries, backoff and queue waits, which a per-attempt timeout doesn't.
+    const { stdout } = await ghExecFileAsync(
+      ['api', `${path}?per_page=100&page=${page}`, '--jq', jq],
+      { ...ghOptions, signal: deadline.signal, timeout: Math.max(1_000, deadline.at - Date.now()) }
+    )
+    const lines = stdout.split('\n').filter((line) => line.trim())
+    rows.push(...lines.map((line) => JSON.parse(line)))
+    if (lines.length < 100) {
+      break
+    }
+  }
+  return rows
+}
+
+/**
+ * Reviewer choices for one exact pull request's base repository. Listing repository teams needs
+ * access many members lack; then people and already-requested teams stay usable without the list.
+ */
+export async function readGitHubReviewerCandidates(
+  repoPath: string,
+  prRepo: GitHubOwnerRepo,
+  connectionId: string | null,
+  localGitOptions?: LocalGitExecOptions
+): Promise<HostedReviewReviewerCandidates> {
+  const { ownerRepo, ghOptions } = await resolveGitHubRepoExecution(
+    repoPath,
+    prRepo,
+    connectionId,
+    localGitOptions
+  )
+  if (!ownerRepo) {
+    throw new Error('Could not resolve the GitHub pull request repository.')
+  }
+  const base = `repos/${ownerRepo.owner}/${ownerRepo.repo}`
+  await acquire()
+  try {
+    // Finish inside the 30 s client timeout so the operation slot is released with it.
+    const deadline = { at: Date.now() + 25_000, signal: AbortSignal.timeout(25_000) }
+    const [people, teams] = await Promise.all([
+      fetchBoundedRows(
+        `${base}/assignees`,
+        '.[] | {login, avatar_url}',
+        CANDIDATE_PAGES,
+        deadline,
+        ghOptions
+      ),
+      fetchBoundedRows(`${base}/teams`, '.[] | {slug}', TEAM_PAGES, deadline, ghOptions).catch(
+        () => null
+      )
+    ])
+    const users = new Map<string, { login: string; avatarUrl: string }>()
+    for (const row of people) {
+      const login = row && typeof row === 'object' ? Reflect.get(row, 'login') : null
+      const avatar = row && typeof row === 'object' ? Reflect.get(row, 'avatar_url') : null
+      if (typeof login !== 'string' || !login) {
+        throw new Error('Could not read the repository reviewers.')
+      }
+      users.set(login.toLowerCase(), { login, avatarUrl: typeof avatar === 'string' ? avatar : '' })
+    }
+    return {
+      users: [...users.values()],
+      teams:
+        teams &&
+        [
+          ...new Set(
+            teams.flatMap((row) => {
+              // Each row is {slug}: gh prints bare strings unquoted, which isn't JSON.
+              const slug = row && typeof row === 'object' ? Reflect.get(row, 'slug') : null
+              return typeof slug === 'string' && slug ? [slug] : []
+            })
+          )
+        ].map((slug) => ({ slug, combinedSlug: `${ownerRepo.owner}/${slug}` }))
+    }
   } finally {
     release()
   }

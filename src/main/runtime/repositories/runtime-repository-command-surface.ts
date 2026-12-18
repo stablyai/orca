@@ -216,6 +216,7 @@ export function installRuntimeRepositoryCommandSurface(
     getHostedReviewForBranch: reviews.getHostedReviewForBranch.bind(reviews),
     getHostedReviewProperties: reviews.getHostedReviewProperties.bind(reviews),
     getHostedReviewLabelCandidates: reviews.getHostedReviewLabelCandidates.bind(reviews),
+    getHostedReviewReviewerCandidates: reviews.getHostedReviewReviewerCandidates.bind(reviews),
     getHostedReviewCreationEligibility: reviews.getHostedReviewCreationEligibility.bind(reviews),
     createHostedReview: reviews.createHostedReview.bind(reviews),
     createStackedHostedReview: reviews.createStackedHostedReview.bind(reviews),

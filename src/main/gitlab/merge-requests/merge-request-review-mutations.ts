@@ -1,3 +1,4 @@
+import { invalidateReviewLookupsAfterPRMutation } from '../../github/pull-requests/refresh/pr-mutation-review-invalidation'
 import type {
   GitLabAssignableUser,
   GitLabDiscussionResolveResult,
@@ -236,6 +237,7 @@ export async function updateMRReviewers(
   projectRef?: ProjectRef | null,
   localGitOptions: LocalGitExecOptions = {}
 ): Promise<GitLabMRReviewersUpdateResult> {
+  const explicitProjectRef = Boolean(projectRef)
   return withProjectRef<GitLabMRReviewersUpdateResult>(
     repoPath,
     preference,
@@ -247,12 +249,16 @@ export async function updateMRReviewers(
         const { stdout } = await glabExecFileAsync(
           [
             'api',
-            ...glabHostnameArgs(projectRef, connectionId),
+            // An exact review project names its host; a local cwd remote may point elsewhere.
+            ...(explicitProjectRef
+              ? ['--hostname', projectRef.host]
+              : glabHostnameArgs(projectRef, connectionId)),
             '-X',
             'PUT',
             `projects/${encodedProject(projectRef.path)}/merge_requests/${iid}`,
             '-f',
-            `reviewer_ids=${reviewerIds.join(',')}`
+            // An empty value doesn't clear on every GitLab; 0 is the documented "no reviewers".
+            `reviewer_ids=${reviewerIds.length ? reviewerIds.join(',') : '0'}`
           ],
           glabRepoExecOptions(repoPath, connectionId, localGitOptions)
         )
@@ -268,6 +274,7 @@ export async function updateMRReviewers(
         return classifiedFailure(classifyGlabError(msg))
       } finally {
         release()
+        invalidateReviewLookupsAfterPRMutation(repoPath, connectionId)
       }
     },
     codeHostFailure('gitlab.projectUnresolved'),

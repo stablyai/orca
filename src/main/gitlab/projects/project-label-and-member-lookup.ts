@@ -1,6 +1,9 @@
 import type { GitLabAssignableUser } from '../../../shared/gitlab/gitlab-types'
 import type { ProjectRef } from './project-ref-parser'
-import type { HostedReviewLabel } from '../../../shared/rpc-contract/source-control/hosted-review-params'
+import type {
+  HostedReviewLabel,
+  HostedReviewReviewerCandidates
+} from '../../../shared/rpc-contract/source-control/hosted-review-params'
 import { resolveExactGitLabReviewProject } from '../merge-requests/merge-request-project-resolution'
 import type { IssueSourcePreference } from '../../../shared/repository/repo-types'
 import { mapGitLabUser, type GitLabRawUser } from './gitlab-assignable-user-mapping'
@@ -76,6 +79,45 @@ export async function readGitLabLabelCandidates(
   await acquire()
   try {
     return await fetchProjectLabels(repoPath, project, connectionId, localGitOptions, true)
+  } finally {
+    release()
+  }
+}
+
+const CHOICES_BUDGET_MS = 25_000
+
+/** Reviewer choices for one exact merge request project: inherited members, people only. */
+export async function readGitLabReviewerCandidates(
+  repoPath: string,
+  projectRef: ProjectRef,
+  connectionId: string | null,
+  localGitOptions: LocalGitExecOptions = {}
+): Promise<HostedReviewReviewerCandidates> {
+  const project = await resolveExactGitLabReviewProject(projectRef, connectionId, localGitOptions)
+  if (!project) {
+    throw new Error('Could not resolve the GitLab merge request project.')
+  }
+  await acquire()
+  try {
+    const members = await fetchAllGitLabPages<GitLabRawUser | null>(
+      repoPath,
+      project,
+      `projects/${encodedProject(project.path)}/members/all`,
+      connectionId,
+      localGitOptions,
+      // Finish inside the 30 s client timeout so the operation slot is released with it.
+      AbortSignal.timeout(CHOICES_BUDGET_MS),
+      { pinHost: true, maxPages: 10, deadline: Date.now() + CHOICES_BUDGET_MS }
+    )
+    // A member of both the project and a parent group is listed once per membership.
+    const users = new Map<number, { login: string; avatarUrl: string; id: number }>()
+    for (const member of members) {
+      const user = mapGitLabUser(member)
+      if (user && typeof user.id === 'number') {
+        users.set(user.id, { login: user.username, avatarUrl: user.avatarUrl, id: user.id })
+      }
+    }
+    return { users: [...users.values()], teams: null }
   } finally {
     release()
   }

@@ -2113,6 +2113,7 @@ export const RPC_PARAMS_BY_METHOD = {
   'hostedReview.getCreationEligibility': HostedReviewCreationEligibility,
   'hostedReview.labelCandidates': HostedReviewProperties,
   'hostedReview.properties': HostedReviewProperties,
+  'hostedReview.reviewerCandidates': HostedReviewProperties,
   'jira.addIssueComment': IssueCommentOfJiraParams,
   'jira.attachmentImage': AttachmentImage,
   'jira.cancelGenerateIssueSummary': CancelGenerateIssueSummary,

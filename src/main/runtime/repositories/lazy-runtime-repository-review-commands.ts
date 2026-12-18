@@ -4,7 +4,8 @@ import type { WorkspaceHookOwner } from '../../../shared/workspace-setup/hooks/w
 import type { SetupHooksCreateSource } from '../../../shared/worktree/setup-hooks-create-source'
 import type {
   readHostedReviewLabelCandidates,
-  readHostedReviewProperties
+  readHostedReviewProperties,
+  readHostedReviewReviewerCandidates
 } from '../integrations/reviews/runtime-hosted-review-properties'
 import type { RuntimeHostedReviewCommands } from '../integrations/reviews/runtime-hosted-review-commands'
 import type { RuntimeGitHubRepositoryQueryCommands } from '../integrations/github/runtime-github-repository-query-commands'
@@ -45,6 +46,9 @@ export type RuntimeHostedReviewSurface = Pick<
   getHostedReviewLabelCandidates: (
     params: Parameters<typeof readHostedReviewLabelCandidates>[1]
   ) => ReturnType<typeof readHostedReviewLabelCandidates>
+  getHostedReviewReviewerCandidates: (
+    params: Parameters<typeof readHostedReviewReviewerCandidates>[1]
+  ) => ReturnType<typeof readHostedReviewReviewerCandidates>
 }
 export type RuntimeGitHubRepositoryQuerySurface = Pick<
   RuntimeGitHubRepositoryQueryCommands,
@@ -105,6 +109,12 @@ export class LazyRuntimeHostedReviewCommands implements RuntimeHostedReviewSurfa
       (
         await import('../integrations/reviews/runtime-hosted-review-properties')
       ).readHostedReviewLabelCandidates(this.deps, params)
+
+  getHostedReviewReviewerCandidates: RuntimeHostedReviewSurface['getHostedReviewReviewerCandidates'] =
+    async (params) =>
+      (
+        await import('../integrations/reviews/runtime-hosted-review-properties')
+      ).readHostedReviewReviewerCandidates(this.deps, params)
 
   getHostedReviewCreationEligibility: RuntimeHostedReviewSurface['getHostedReviewCreationEligibility'] =
     async (...args) => (await this.load()).getHostedReviewCreationEligibility(...args)
