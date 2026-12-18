@@ -112,13 +112,13 @@ function reposShownWith(allRepos: Repo[], hiddenTargets: ReadonlySet<string>): R
 
 function projectGroupsShownWith(
   store: CatalogStore,
-  hiddenTargets: ReadonlySet<string>
+  hiddenTargets: ReadonlySet<string>,
+  allRepos?: Repo[]
 ): ProjectGroup[] {
-  const groups = withoutWslEmptiedProjectGroups(
-    store.getProjectGroups(),
-    store.getRepos(),
-    store.getFolderWorkspaces()
-  )
+  const groups = withoutWslEmptiedProjectGroups(store.getProjectGroups(), () => ({
+    repos: allRepos ?? store.getRepos(),
+    folderWorkspaces: store.getFolderWorkspaces()
+  }))
   if (hiddenTargets.size === 0) {
     return groups
   }
@@ -240,7 +240,7 @@ export function visibleProjectCatalog(
   )
   const allRepos = store.getRepos()
   const repos = reposShownWith(allRepos, hiddenTargets)
-  const projectGroups = projectGroupsShownWith(store, hiddenTargets)
+  const projectGroups = projectGroupsShownWith(store, hiddenTargets, allRepos)
   const setups = projectHostSetupsShownWith(
     store.getProjectHostSetups(),
     allRepos,

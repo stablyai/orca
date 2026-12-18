@@ -1,5 +1,6 @@
 import type { ProjectGroup } from '../../../../shared/project/groups/project-group-types'
 import {
+  hasWslMoveHiddenRows,
   isLocalWslMoveRow,
   withoutWslMovedFolderWorkspaces,
   withoutWslMovedRepos
@@ -18,15 +19,15 @@ type GroupMember = {
  */
 export function withoutWslEmptiedProjectGroups<G extends ProjectGroup>(
   groups: G[],
-  repos: GroupMember[],
-  folderWorkspaces: GroupMember[]
+  readMembers: () => { repos: GroupMember[]; folderWorkspaces: GroupMember[] }
 ): G[] {
+  if (groups.length === 0 || !hasWslMoveHiddenRows()) {
+    return groups
+  }
+  const { repos, folderWorkspaces } = readMembers()
   const shownRepos = withoutWslMovedRepos(repos)
   const shownFolders = withoutWslMovedFolderWorkspaces(folderWorkspaces)
-  if (
-    groups.length === 0 ||
-    (shownRepos.length === repos.length && shownFolders.length === folderWorkspaces.length)
-  ) {
+  if (shownRepos.length === repos.length && shownFolders.length === folderWorkspaces.length) {
     return groups
   }
   const shownRows = new Set<GroupMember>([...shownRepos, ...shownFolders])
@@ -43,20 +44,21 @@ export function withoutWslEmptiedProjectGroups<G extends ProjectGroup>(
       childrenOf.set(group.parentGroupId, [...(childrenOf.get(group.parentGroupId) ?? []), group])
     }
   }
-  const emptied = new Map<string, boolean>()
+  // Keyed by row: a same-id group on another host must never share a local group's result.
+  const emptied = new Map<G, boolean>()
   const isEmptied = (group: G): boolean => {
-    const known = emptied.get(group.id)
+    const known = emptied.get(group)
     if (known !== undefined) {
       return known
     }
-    emptied.set(group.id, false) // A parent cycle keeps the group.
+    emptied.set(group, false) // A parent cycle keeps the group.
     const children = childrenOf.get(group.id) ?? []
     const result =
       isLocalWslMoveRow(group) &&
       !withShown.has(group.id) &&
       (withHidden.has(group.id) || children.length > 0) &&
       children.every(isEmptied)
-    emptied.set(group.id, result)
+    emptied.set(group, result)
     return result
   }
   return groups.filter((group) => !isEmptied(group))
