@@ -25305,7 +25305,9 @@
         "hangUp": "Raccrocher",
         "start": "Démarrer un appel vocal",
         "unavailable": "Activez la voix dans Paramètres pour appeler",
-        "modelNotReady": "Téléchargez le modèle vocal dans Paramètres > Voix pour démarrer un appel."
+        "modelNotReady": "Téléchargez le modèle vocal dans Paramètres > Voix pour démarrer un appel.",
+        "identityRefused": "L’appel n’a pas pu agir au nom de ce chat : il n’a pas démarré.",
+        "notHere": "Un appel part d’un seul chat. Ouvrez le chat à appeler."
       }
     },
     "tab": {

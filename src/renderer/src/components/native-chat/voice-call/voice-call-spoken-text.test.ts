@@ -83,11 +83,23 @@ describe('voiceCallChatLanguage', () => {
 
 describe('voiceCallTurnEnded', () => {
   it('waits for speech, then for a pause', () => {
-    const listenStartedAt = 1000
-    expect(voiceCallTurnEnded({ listenStartedAt, lastSpeechAt: 0, now: 9000 })).toBe(false)
-    expect(voiceCallTurnEnded({ listenStartedAt, lastSpeechAt: 2000, now: 3000 })).toBe(false)
-    expect(voiceCallTurnEnded({ listenStartedAt, lastSpeechAt: 2000, now: 3300 })).toBe(true)
-    expect(voiceCallTurnEnded({ listenStartedAt, lastSpeechAt: 60_999, now: 61_000 })).toBe(true)
+    expect(voiceCallTurnEnded({ speechStartedAt: null, lastSpeechAt: 0, now: 9000 })).toBe(false)
+    expect(voiceCallTurnEnded({ speechStartedAt: 2000, lastSpeechAt: 2000, now: 3000 })).toBe(false)
+    expect(voiceCallTurnEnded({ speechStartedAt: 2000, lastSpeechAt: 2000, now: 3300 })).toBe(true)
+    // Speech with no pause goes out a minute after it began.
+    expect(voiceCallTurnEnded({ speechStartedAt: 2000, lastSpeechAt: 61_999, now: 62_000 })).toBe(
+      true
+    )
+  })
+
+  it('does not count silence before the first word toward the longest turn', () => {
+    // Quiet for a minute, then the caller starts talking: the new sentence is not cut off.
+    expect(voiceCallTurnEnded({ speechStartedAt: 62_000, lastSpeechAt: 62_000, now: 62_000 })).toBe(
+      false
+    )
+    expect(voiceCallTurnEnded({ speechStartedAt: 62_000, lastSpeechAt: 63_000, now: 63_100 })).toBe(
+      false
+    )
   })
 })
 

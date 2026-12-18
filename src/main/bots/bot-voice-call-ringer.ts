@@ -5,14 +5,9 @@ import {
   type BotCallOutcome
 } from '../../shared/bots/bot-voice-call'
 
-// A window answers missed itself at BOT_CALL_RING_MS; this covers a host with no window to answer.
-const UNANSWERED_GRACE_MS = 5_000
+export type RungCall = { botId: string; sessionId: string; message?: string }
 
-type RingingCall = {
-  botId: string
-  sessionId: string
-  settle: (outcome: BotCallOutcome) => void
-}
+type RingingCall = RungCall & { settle: (outcome: BotCallOutcome) => void }
 
 export class BotCallRinger {
   private readonly lastRingAt = new Map<string, number>()
@@ -28,16 +23,14 @@ export class BotCallRinger {
     return true
   }
 
-  /** Settles with the owner's answer, or missed when no one answers in time. */
-  ring(call: { callId: string; botId: string; sessionId: string }): Promise<BotCallOutcome> {
+  /** Settles with the owner's answer, or missed when no one answers within BOT_CALL_RING_MS. The
+   *  host keeps the deadline itself: a window may be gone, or answer late. */
+  ring(call: RungCall & { callId: string }): Promise<BotCallOutcome> {
+    const { callId, ...rung } = call
     return new Promise((resolve) => {
-      const timer = setTimeout(
-        () => this.answer(call.callId, 'missed'),
-        BOT_CALL_RING_MS + UNANSWERED_GRACE_MS
-      )
-      this.ringing.set(call.callId, {
-        botId: call.botId,
-        sessionId: call.sessionId,
+      const timer = setTimeout(() => this.answer(callId, 'missed'), BOT_CALL_RING_MS)
+      this.ringing.set(callId, {
+        ...rung,
         settle: (outcome) => {
           clearTimeout(timer)
           resolve(outcome)
@@ -47,14 +40,15 @@ export class BotCallRinger {
   }
 
   /** The call answered, or null when it was already answered or never rang. */
-  answer(callId: string, outcome: BotCallOutcome): { botId: string; sessionId: string } | null {
+  answer(callId: string, outcome: BotCallOutcome): RungCall | null {
     const call = this.ringing.get(callId)
     if (!call) {
       return null
     }
     this.ringing.delete(callId)
-    call.settle(outcome)
-    return { botId: call.botId, sessionId: call.sessionId }
+    const { settle, ...rung } = call
+    settle(outcome)
+    return rung
   }
 }
 

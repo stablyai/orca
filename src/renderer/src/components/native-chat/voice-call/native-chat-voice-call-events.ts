@@ -16,13 +16,21 @@ export function requestNativeChatVoiceCall(detail: NativeChatVoiceCallStartDetai
 
 const VOICE_CALL_COMMAND = /^\/(voice|call)(\s+call)?$/i
 
-/** `/voice` and `/call` start the chat's call: the agent behind a chat cannot take them. */
-export function requestNativeChatVoiceCallForCommand(sessionId: string, text: string): boolean {
+/** `/voice` and `/call` start the chat's call: the agent behind a chat cannot take them. Only a
+ *  surface with its own call starts one ('started'); elsewhere, a bot group's composer, they are
+ *  refused ('refused') and the draft stays. 'none' for any other text. */
+export function requestNativeChatVoiceCallForCommand(
+  surface: { sessionId: string; voiceCalls?: boolean },
+  text: string
+): 'none' | 'started' | 'refused' {
   if (!VOICE_CALL_COMMAND.test(text.trim())) {
-    return false
+    return 'none'
   }
-  requestNativeChatVoiceCall({ sessionId })
-  return true
+  if (!surface.voiceCalls) {
+    return 'refused'
+  }
+  requestNativeChatVoiceCall({ sessionId: surface.sessionId })
+  return 'started'
 }
 
 /** The unexpired request for this chat, removed so a second pane on the same chat leaves it alone. */

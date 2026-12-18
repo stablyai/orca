@@ -5,8 +5,8 @@ import { ORCA_AGENT_SESSION_TOOL_TOKEN_ENV } from '../../../../../shared/agent-s
 /**
  * A token this host issued for the chat, for its call's terminal: Orca's CLI trades it back for the
  * chat's identity, so the call's `orca` commands act as the chat. A terminal never inherits a chat's
- * identity; without one the call acts as the owner's own terminal. Only a chat this app runs gets
- * one; null when the host refuses (a bot whose token ended, a chat not live here).
+ * identity, so without one there is no call. Only a chat this app runs gets one; null when the host
+ * refuses (a bot whose token ended, a chat not live here) or cannot be asked.
  */
 export async function issueChatCallIdentity(
   sessionId: string,

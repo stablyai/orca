@@ -3,6 +3,10 @@
 export const BOT_INCOMING_CALL_CHANNEL = 'bots:incomingCall'
 /** Once a call is answered anywhere, or missed, every window stops ringing it. */
 export const BOT_CALL_ENDED_CHANNEL = 'bots:callEnded'
+/** An accepted call starts in the one window that shows its chat, whichever window accepted it. */
+export const BOT_CALL_START_CHANNEL = 'bots:startCall'
+
+export type BotCallStart = { sessionId: string; greeting?: string }
 
 /** How long a call rings before it counts as missed. */
 export const BOT_CALL_RING_MS = 45_000

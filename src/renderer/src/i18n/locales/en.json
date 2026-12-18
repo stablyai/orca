@@ -25474,6 +25474,8 @@
         "hangUp": "Hang up",
         "start": "Start a voice call",
         "modelNotReady": "Download the speech model in Settings > Voice to start a call.",
+        "identityRefused": "The call couldn't act as this chat, so it didn't start.",
+        "notHere": "Calls start from a single chat. Open the chat you want to call.",
         "unavailable": "Turn on voice in Settings to call"
       }
     },

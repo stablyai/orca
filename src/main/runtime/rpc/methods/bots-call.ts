@@ -9,13 +9,17 @@ import {
 import { chatPaneKey } from '../../../../shared/agent-session/view/structured-agent-session-projection'
 import { folderWorkspaceKey } from '../../../../shared/workspace/identity/workspace-scope'
 import { botCallRinger } from '../../../bots/bot-voice-call-ringer'
+import { startBotCallInChatWindow } from '../../../bots/bot-call-start-window'
 import { botOwnerNoticeText } from '../../../bots/bot-owner-notice-copy'
 import { showBotSessionTab } from '../../../bots/bot-session-tab-show'
 import { LOOK_AROUND_REFUSAL } from '../../../bots/bot-look-around-policy'
 import { getRuntimeDesktopSurface } from '../../construction/runtime-desktop-surface'
 import { agentLaunchMovesHostWindow } from './agent-launch/agent-launch-tab-publication'
-import { namedOrCallerBot } from './bots-caller-bot'
+import { botOfSession } from '../../../bots/bot-session-tabs'
+import { sessionCallerOf } from '../../orchestration/addressing/orchestration-caller-identity'
 import { defineMethod, InvalidArgumentError, notShared } from '../core'
+
+const NOT_FROM_A_BOT_CHAT = "Run orca bot call from the bot's chat."
 
 const BOT_CALL_METHOD = defineMethod({
   name: 'bots.call',
@@ -23,10 +27,19 @@ const BOT_CALL_METHOD = defineMethod({
   params: BotCall,
   handler: async (params, context) => {
     const { runtime } = context
-    // Only a bot's own chat rings, and only its owner: no bot is named from outside.
-    const { bot, caller } = namedOrCallerBot({ callerSessionId: params.callerSessionId }, context)
-    if (!caller || runtime.lookAround?.botOfLook(caller)) {
+    runtime.bots.assertEnabled()
+    // Only a bot's own chat rings, and only its owner. The chat is the session the host verified
+    // for this request (SESSION_CALLER_METHODS), never one the request names.
+    const caller = sessionCallerOf(context.orchestrationCaller)?.sessionId
+    if (!caller || (params.callerSessionId !== undefined && params.callerSessionId !== caller)) {
+      throw new InvalidArgumentError(NOT_FROM_A_BOT_CHAT)
+    }
+    if (runtime.lookAround?.botOfLook(caller)) {
       throw new InvalidArgumentError(LOOK_AROUND_REFUSAL)
+    }
+    const bot = botOfSession(runtime.bots, caller)
+    if (!bot) {
+      throw new InvalidArgumentError(NOT_FROM_A_BOT_CHAT)
     }
     if (bot.paused) {
       throw new InvalidArgumentError(`${bot.name} is paused.`)
@@ -50,10 +63,17 @@ const BOT_CALL_METHOD = defineMethod({
       ...(params.message ? { message: params.message } : {})
     }
     const surface = getRuntimeDesktopSurface()
-    const answered = botCallRinger.ring(call).then((outcome) => {
-      surface.sendToRenderers?.(BOT_CALL_ENDED_CHANNEL, { callId: call.callId })
-      return outcome
-    })
+    const answered = botCallRinger
+      .ring({
+        callId: call.callId,
+        botId: bot.id,
+        sessionId: caller,
+        ...(params.message ? { message: params.message } : {})
+      })
+      .then((outcome) => {
+        surface.sendToRenderers?.(BOT_CALL_ENDED_CHANNEL, { callId: call.callId })
+        return outcome
+      })
     runtime.dispatchOwnerNotice(
       {
         id: `bot-call:${call.callId}`,
@@ -83,13 +103,15 @@ const BOT_CALL_ANSWER_METHOD = defineMethod({
     if (!bot) {
       return { sessionId: null }
     }
+    const worktreeId = folderWorkspaceKey(bot.folderWorkspaceId)
     await showBotSessionTab(runtime, bot, call.sessionId, { activate: true })
     if (agentLaunchMovesHostWindow(context)) {
-      runtime.focusLaunchedChatInHostWindow(
-        folderWorkspaceKey(bot.folderWorkspaceId),
-        call.sessionId
-      )
+      runtime.focusLaunchedChatInHostWindow(worktreeId, call.sessionId)
     }
+    startBotCallInChatWindow(runtime, worktreeId, {
+      sessionId: call.sessionId,
+      ...(call.message ? { greeting: call.message } : {})
+    })
     return { sessionId: call.sessionId }
   }
 })

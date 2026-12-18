@@ -12,7 +12,7 @@ export type BotCallResult = { outcome: BotCallOutcome | 'ringing' | 'muted' }
 const CALL_TIMEOUT_MS = BOT_CALL_RING_MS + 30_000
 
 const OUTCOME_LINES: Record<BotCallResult['outcome'], string> = {
-  accepted: 'Accepted: the owner is on the call in this chat.',
+  accepted: 'Accepted: the owner picked up, and the call opens in this chat.',
   declined: 'Declined.',
   missed: 'Missed: no answer.',
   ringing: 'Ringing.',

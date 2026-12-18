@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import { BOT_CALL_RING_MS } from '../../shared/bots/bot-voice-call'
 import { BotCallRinger } from './bot-voice-call-ringer'
 
 describe('BotCallRinger', () => {
@@ -27,8 +28,13 @@ describe('BotCallRinger', () => {
     vi.useFakeTimers()
     const ringer = new BotCallRinger()
     const outcome = ringer.ring({ callId: 'c', botId: 'a', sessionId: 's' })
-    await vi.advanceTimersByTimeAsync(50_000)
+    await vi.advanceTimersByTimeAsync(BOT_CALL_RING_MS - 1)
+    const late = ringer.ring({ callId: 'd', botId: 'b', sessionId: 't' })
+    await vi.advanceTimersByTimeAsync(1)
+    // Missed at the ring's own deadline, not later; a later call keeps ringing.
     await expect(outcome).resolves.toBe('missed')
     expect(ringer.answer('c', 'accepted')).toBeNull()
+    expect(ringer.answer('d', 'declined')).toEqual({ botId: 'b', sessionId: 't' })
+    await expect(late).resolves.toBe('declined')
   })
 })

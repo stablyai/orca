@@ -7,12 +7,14 @@ import { notifyAiVaultSessionQueued } from '@/components/right-sidebar/ai-vault/
 import '@/components/right-sidebar/ai-vault/session-list/ai-vault-session-filters'
 import { agentLabel } from '../../../../../../shared/ai-vault/session-display/ai-vault-session-filters'
 
-/** Resolves to the new terminal tab's id when this client created it, else null. */
+/** Resolves to the new terminal tab's id: the one this client created, or the mirror of the one a
+ *  paired runtime created, which can show up here after this resolves. Null when none is known. */
 export async function launchAiVaultSessionAndReveal(
   args: Parameters<typeof launchAiVaultSessionInNewTab>[0],
   describeFailure: (message: string) => string = (message) => message
 ): Promise<string | null> {
   const launch = launchAiVaultSessionInNewTab(args)
+  let tabId = launch.tabId
   if (launch.tabId === null) {
     const outcome = await launch.runtimeLaunch
     if (outcome.status === 'failed') {
@@ -26,10 +28,11 @@ export async function launchAiVaultSessionAndReveal(
       )
       return null
     }
+    tabId = outcome.mirroredTabId ?? null
   }
   if (useAppStore.getState().activeWorktreeId !== args.worktreeId) {
     activateAiVaultResumeWorkspace(args.worktreeId)
   }
   notifyAiVaultSessionQueued(args.agent)
-  return launch.tabId
+  return tabId
 }

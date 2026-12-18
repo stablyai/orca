@@ -1,5 +1,8 @@
 import { useSyncExternalStore } from 'react'
+import { toast } from 'sonner'
+import { translate } from '@/i18n/i18n'
 import { useAppStore } from '@/store/index'
+import { parseExecutionHostId } from '../../../../../shared/execution-host/execution-host'
 import { subscribeAppStoreKeys } from '@/store/use-app-store-keys'
 import { runNativeChatCliFork } from '../../tab-bar/session-actions/native-chat-cli-fork-run'
 import type { NativeChatCliForkSubject } from '@/lib/agent-session/resume/cli-fork/native-chat-cli-fork-preparation'
@@ -24,17 +27,23 @@ export type NativeChatCliVoiceCallTarget = {
 
 export type NativeChatCliVoiceCallPhase = 'connecting' | 'listening'
 
+/** Says the caller's greeting before the call's microphone opens; resolves once said or aborted. */
+export type NativeChatCliVoiceCallGreeting = (signal: AbortSignal) => Promise<void>
+
 type CliCall = {
   phase: NativeChatCliVoiceCallPhase
+  muted: boolean
   terminalTabId: string | null
   ended: boolean
   /** The token naming the call's chat, which ends with the call. */
   identity: string | null
+  /** Aborted when the call ends, which stops its greeting. */
+  abort: AbortController
   stopWatching: () => void
 }
 
 // Held outside the chat's components: showing the call's terminal remounts the chat, and the
-// call must outlive that.
+// call, its mute included, must outlive that.
 const calls = new Map<string, CliCall>()
 const listeners = new Set<() => void>()
 const changed = () => listeners.forEach((listener) => listener())
@@ -53,11 +62,20 @@ export function useNativeChatCliVoiceCallPhase(
   )
 }
 
+export function useNativeChatCliVoiceCallMuted(sessionId: string): boolean {
+  return useSyncExternalStore(
+    subscribe,
+    () => calls.get(sessionId)?.muted ?? false,
+    () => false
+  )
+}
+
 function endCall(sessionId: string, call: CliCall): void {
   if (call.ended) {
     return
   }
   call.ended = true
+  call.abort.abort()
   call.stopWatching()
   if (call.identity) {
     endChatCallIdentity(sessionId, call.identity)
@@ -70,8 +88,12 @@ function endCall(sessionId: string, call: CliCall): void {
 
 /** Claude Code's own voice call runs only in its terminal UI: a copy of the chat runs it in a
  *  terminal tab of the chat's workspace, so the caller hears the same voice as `/voice call`
- *  while a bot's page keeps showing the chat. False when the chat cannot be opened in a terminal. */
-export function startNativeChatCliVoiceCall(target: NativeChatCliVoiceCallTarget): boolean {
+ *  while a bot's page keeps showing the chat. The copy must act as the chat, so only this host,
+ *  which can name the chat to it, makes one. False when the chat cannot be called this way. */
+export function startNativeChatCliVoiceCall(
+  target: NativeChatCliVoiceCallTarget,
+  greeting?: NativeChatCliVoiceCallGreeting
+): boolean {
   const { sessionId } = target
   if (calls.has(sessionId)) {
     return true
@@ -81,26 +103,34 @@ export function startNativeChatCliVoiceCall(target: NativeChatCliVoiceCallTarget
     tab,
     nativeChat: { sessionId, agent: 'claude' }
   })
-  if (subject?.kind !== 'chat') {
+  if (
+    subject?.kind !== 'chat' ||
+    parseExecutionHostId(subject.request.executionHostScope)?.kind !== 'local'
+  ) {
     return false
   }
   const call: CliCall = {
     phase: 'connecting',
+    muted: false,
     terminalTabId: null,
     ended: false,
     identity: null,
+    abort: new AbortController(),
     stopWatching: () => {}
   }
   calls.set(sessionId, call)
   changed()
-  void placeCall(target, subject, call)
+  // Said while the copy starts; its microphone opens only after.
+  const greeted = greeting ? greeting(call.abort.signal).catch(() => undefined) : Promise.resolve()
+  void placeCall(target, subject, call, greeted)
   return true
 }
 
 async function placeCall(
   target: NativeChatCliVoiceCallTarget,
   subject: NativeChatCliForkSubject,
-  call: CliCall
+  call: CliCall,
+  greeted: Promise<void>
 ): Promise<void> {
   const { sessionId } = target
   const tab = { id: target.tabId, worktreeId: target.worktreeId }
@@ -111,58 +141,80 @@ async function placeCall(
     }
     return
   }
+  if (!identity) {
+    // Without it the copy would act as the owner's own terminal, not as the chat.
+    toast.error(
+      translate(
+        'components.native-chat.voiceCall.identityRefused',
+        "The call couldn't act as this chat, so it didn't start."
+      )
+    )
+    endCall(sessionId, call)
+    return
+  }
   call.identity = identity
   await runNativeChatCliFork({
     subject,
     tab,
     agent: 'claude',
-    ...(identity ? { launchEnv: chatCallIdentityEnv(identity) } : {}),
+    launchEnv: chatCallIdentityEnv(identity),
     onLaunched: (terminal) => {
       call.terminalTabId = terminal.tabId
       if (call.ended) {
         useAppStore.getState().closeTab(terminal.tabId, { reason: 'user' })
         return
       }
-      // The call lasts as long as its terminal: closed elsewhere, the call is over.
-      call.stopWatching = subscribeAppStoreKeys(['unifiedTabsByWorktree'], () => {
-        const open = useAppStore
+      // The call lasts as long as its terminal: closed elsewhere, the call is over. A paired
+      // runtime's terminal shows up here only after its launch returns.
+      let seen = false
+      const isOpen = () =>
+        useAppStore
           .getState()
           .unifiedTabsByWorktree[terminal.worktreeId]?.some((entry) => entry.id === terminal.tabId)
-        if (!open) {
+      call.stopWatching = subscribeAppStoreKeys(['unifiedTabsByWorktree'], () => {
+        const open = isOpen() === true
+        seen ||= open
+        if (seen && !open) {
           endCall(sessionId, call)
         }
       })
-      void pasteAgentLaunchPromptOnceReady({
-        worktreeId: terminal.worktreeId,
-        tabId: terminal.tabId,
-        agent: 'claude',
-        content: VOICE_CALL_COMMAND,
-        submit: true,
-        prompt: VOICE_CALL_COMMAND
-      }).then(({ delivered }) => {
-        if (call.ended) {
-          return
-        }
-        if (!delivered) {
-          hangUpNativeChatCliVoiceCall(sessionId)
-          return
-        }
-        // The terminal must be shown for its agent to start; once the call is placed it keeps
-        // running behind, and the caller goes back to the chat.
-        const state = useAppStore.getState()
-        if (state.activeTabId === terminal.tabId) {
-          state.activateTab(target.tabId)
-        }
-        call.phase = 'listening'
-        changed()
-      })
-    },
-    onComplete: () => {
-      if (call.terminalTabId === null) {
-        endCall(sessionId, call)
-      }
+      seen = isOpen() === true
+      void greeted
+        .then(() =>
+          call.ended
+            ? { delivered: false }
+            : pasteAgentLaunchPromptOnceReady({
+                worktreeId: terminal.worktreeId,
+                tabId: terminal.tabId,
+                agent: 'claude',
+                content: VOICE_CALL_COMMAND,
+                submit: true,
+                prompt: VOICE_CALL_COMMAND
+              })
+        )
+        .then(({ delivered }) => {
+          if (call.ended) {
+            return
+          }
+          if (!delivered) {
+            hangUpNativeChatCliVoiceCall(sessionId)
+            return
+          }
+          // The terminal must be shown for its agent to start; once the call is placed it keeps
+          // running behind, and the caller goes back to the chat.
+          const state = useAppStore.getState()
+          if (state.activeTabId === terminal.tabId) {
+            state.activateTab(target.tabId)
+          }
+          call.phase = 'listening'
+          changed()
+        })
     }
   })
+  // No terminal: the copy failed, or another copy of this chat was already being made.
+  if (call.terminalTabId === null) {
+    endCall(sessionId, call)
+  }
 }
 
 export function hangUpNativeChatCliVoiceCall(sessionId: string): boolean {
@@ -177,10 +229,19 @@ export function hangUpNativeChatCliVoiceCall(sessionId: string): boolean {
   return true
 }
 
-export function toggleNativeChatCliVoiceCallMute(sessionId: string): void {
-  const tabId = calls.get(sessionId)?.terminalTabId
-  const ptyId = tabId ? useAppStore.getState().ptyIdsByTabId[tabId]?.[0] : null
+/** Mutes or unmutes the call's terminal; false when this chat has no terminal call. */
+export function toggleNativeChatCliVoiceCallMute(sessionId: string): boolean {
+  const call = calls.get(sessionId)
+  if (!call) {
+    return false
+  }
+  const ptyId = call.terminalTabId
+    ? useAppStore.getState().ptyIdsByTabId[call.terminalTabId]?.[0]
+    : null
   if (ptyId) {
     sendRuntimePtyInput(ptyId, MUTE_KEYS, 'driving')
+    call.muted = !call.muted
+    changed()
   }
+  return true
 }

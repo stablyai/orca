@@ -255,6 +255,7 @@ export function useNativeChatStructuredComposerTransport(args: {
       captureAdmittedReveal,
       runtime: props.target.kind === 'local' ? 'local' : 'remote',
       sessionId: props.sessionId,
+      voiceCalls: true,
       runtimeEnvironmentId:
         props.target.kind === 'local' ? null : (props.target.environmentId ?? null),
       ...(!transportEnabled

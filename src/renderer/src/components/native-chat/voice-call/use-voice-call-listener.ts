@@ -52,6 +52,7 @@ export function useVoiceCallListener(callId: string, onSpeechError: (error: stri
       heardRef.current = ''
       setHeard('')
       const listenStartedAt = performance.now()
+      let speechStartedAt: number | null = null
       try {
         await startCapture({
           bufferAudio: true,
@@ -64,18 +65,23 @@ export function useVoiceCallListener(callId: string, onSpeechError: (error: stri
         signal.throwIfAborted()
         await flushBufferedAudio()
         onLive()
-        await waitUntil(
-          () =>
+        await waitUntil(() => {
+          const lastSpeechAt = getLastSpeechAt()
+          if (speechStartedAt === null && lastSpeechAt > listenStartedAt) {
+            speechStartedAt = lastSpeechAt
+          }
+          return (
             interrupted() ||
-            voiceCallTurnEnded({
-              listenStartedAt,
-              lastSpeechAt: getLastSpeechAt(),
-              now: performance.now()
-            }),
-          signal
-        )
+            voiceCallTurnEnded({ speechStartedAt, lastSpeechAt, now: performance.now() })
+          )
+        }, signal)
       } catch (error) {
-        release()
+        // A hang-up and redial can start a newer turn meanwhile: its mic and session stay open.
+        if (sttSessionRef.current === sttSession || sttSessionRef.current === null) {
+          release()
+        } else {
+          void stoppedSessions.cancel(sttSession)
+        }
         throw error
       }
       if (interrupted()) {

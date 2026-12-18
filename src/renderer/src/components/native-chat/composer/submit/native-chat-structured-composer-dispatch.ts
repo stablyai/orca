@@ -108,8 +108,18 @@ export async function dispatchNativeChatStructuredComposerText(
   onPending?: () => void
 ): Promise<Omit<StructuredAgentSessionCommandOutcome, 'handled'> & { revealsTranscript: boolean }> {
   const prompt = nativeChatStructuredPrompt(draftText, attachments)
-  if (requestNativeChatVoiceCallForCommand(transport.sessionId, prompt)) {
-    return { accepted: true, error: null, revealsTranscript: false }
+  const voiceCall = requestNativeChatVoiceCallForCommand(transport, prompt)
+  if (voiceCall !== 'none') {
+    return voiceCall === 'started'
+      ? { accepted: true, error: null, revealsTranscript: false }
+      : {
+          accepted: false,
+          error: translate(
+            'components.native-chat.voiceCall.notHere',
+            'Calls start from a single chat. Open the chat you want to call.'
+          ),
+          revealsTranscript: false
+        }
   }
   const { interactionModeCommand, ...sendIntent } = intent
   if (!interactionModeCommand) {

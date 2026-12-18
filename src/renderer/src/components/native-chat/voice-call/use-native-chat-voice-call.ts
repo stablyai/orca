@@ -25,6 +25,7 @@ import {
   hangUpNativeChatCliVoiceCall,
   startNativeChatCliVoiceCall,
   toggleNativeChatCliVoiceCallMute,
+  useNativeChatCliVoiceCallMuted,
   useNativeChatCliVoiceCallPhase,
   type NativeChatCliVoiceCallTarget
 } from './native-chat-cli-voice-call'
@@ -87,6 +88,8 @@ export function useNativeChatVoiceCall(
   const mutedRef = useRef(false)
   const callRef = useRef<AbortController | null>(null)
   const cliPhase = useNativeChatCliVoiceCallPhase(sessionId)
+  // A terminal call outlives this chat's mount, so its mute lives with it.
+  const cliMuted = useNativeChatCliVoiceCallMuted(sessionId)
   const turnRef = useRef(turn)
   const [speaker] = useState(createSystemVoiceCallSpeaker)
   const hangUpRef = useRef<() => void>(() => undefined)
@@ -191,9 +194,16 @@ export function useNativeChatVoiceCall(
       if (callRef.current) {
         return
       }
-      if (cliTarget && startNativeChatCliVoiceCall(cliTarget)) {
-        mutedRef.current = false
-        setMuted(false)
+      const greet = greeting?.trim()
+      const sayGreeting = greet
+        ? (signal: AbortSignal) =>
+            speaker.speak(
+              trimForSpeech(greet),
+              signal,
+              voiceCallChatLanguage(turnRef.current.messages)
+            )
+        : undefined
+      if (cliTarget && startNativeChatCliVoiceCall(cliTarget, sayGreeting)) {
         return
       }
       if (!voice?.sttModel) {
@@ -227,11 +237,13 @@ export function useNativeChatVoiceCall(
           }
         })
     },
-    [voice, runCall, hangUp, cliTarget]
+    [voice, runCall, hangUp, cliTarget, speaker]
   )
 
   const toggleMute = useCallback(() => {
-    toggleNativeChatCliVoiceCallMute(sessionId)
+    if (toggleNativeChatCliVoiceCallMute(sessionId)) {
+      return
+    }
     mutedRef.current = !mutedRef.current
     setMuted(mutedRef.current)
   }, [sessionId])
@@ -268,12 +280,12 @@ export function useNativeChatVoiceCall(
     () => ({
       phase: cliPhase ?? phase,
       heard,
-      muted,
+      muted: cliPhase ? cliMuted : muted,
       available,
       start,
       hangUp: hangUpCall,
       toggleMute
     }),
-    [cliPhase, phase, heard, muted, available, start, hangUpCall, toggleMute]
+    [cliPhase, cliMuted, phase, heard, muted, available, start, hangUpCall, toggleMute]
   )
 }

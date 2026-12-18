@@ -85,6 +85,8 @@ export type NativeChatStructuredComposerTransport = {
   runtime: 'local' | 'remote'
   /** The session behind this composer; a real user send relinquishes orchestration ownership. */
   sessionId: string
+  /** This surface is one chat with its voice call, so `/voice` and `/call` start that call. */
+  voiceCalls?: boolean
   attachmentStagingScope?: string
   /** Owning runtime for that report; null is the local runtime. */
   runtimeEnvironmentId: string | null

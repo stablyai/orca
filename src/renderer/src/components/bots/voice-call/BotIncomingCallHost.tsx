@@ -1,4 +1,5 @@
-// `orca bot call` rings here: the bot's card with Accept and Decline until it is answered or missed.
+// `orca bot call` rings here: each ringing bot's card with Accept and Decline until it is answered
+// or missed. Accepting starts the call in the window that shows the bot's chat (bots:startCall).
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { Phone, PhoneOff } from 'lucide-react'
@@ -19,12 +20,15 @@ import {
 
 const LOCAL_HOST = { hostId: LOCAL_EXECUTION_HOST_ID } as const
 
+/** A call as this window rang it: it is missed at `deadline`, whatever happens meanwhile. */
+type RingingCall = BotIncomingCall & { deadline: number }
+
 function BotIncomingCallCard({
   call,
   onAnswered
 }: {
-  call: BotIncomingCall
-  onAnswered: () => void
+  call: RingingCall
+  onAnswered: (callId: string) => void
 }): React.JSX.Element {
   const t = useTranslate()
   const answered = useRef(false)
@@ -35,19 +39,9 @@ function BotIncomingCallCard({
         return
       }
       answered.current = true
-      onAnswered()
+      onAnswered(call.callId)
       try {
-        const { sessionId } = await callBotRpc<{ sessionId: string | null }>(
-          LOCAL_HOST,
-          'bots.call.answer',
-          { callId: call.callId, outcome }
-        )
-        if (outcome === 'accepted' && sessionId) {
-          requestNativeChatVoiceCall({
-            sessionId,
-            ...(call.message ? { greeting: call.message } : {})
-          })
-        }
+        await callBotRpc(LOCAL_HOST, 'bots.call.answer', { callId: call.callId, outcome })
       } catch {
         if (outcome === 'accepted') {
           toast.error(
@@ -56,26 +50,25 @@ function BotIncomingCallCard({
         }
       }
     },
-    [call, onAnswered, t]
+    [call.callId, call.botName, onAnswered, t]
   )
-
+  const answerRef = useRef(answer)
   useEffect(() => {
-    const stopRinging = startBotCallRingTone()
-    const missed = window.setTimeout(() => void answer('missed'), BOT_CALL_RING_MS)
-    return () => {
-      stopRinging()
-      window.clearTimeout(missed)
-    }
+    answerRef.current = answer
   }, [answer])
+
+  // Bound to the call and its deadline only: a new `t` (the language changed) must not restart it.
+  useEffect(() => {
+    const missed = window.setTimeout(
+      () => void answerRef.current('missed'),
+      Math.max(0, call.deadline - Date.now())
+    )
+    return () => window.clearTimeout(missed)
+  }, [call.callId, call.deadline])
 
   const title = t('bots.call.incoming', '{{bot}} is calling', { bot: call.botName })
   return (
-    <Card
-      size="notice"
-      role="alertdialog"
-      aria-label={title}
-      className="fixed right-4 bottom-4 z-50 w-[min(340px,calc(100vw-32px))]"
-    >
+    <Card size="notice" role="alertdialog" aria-label={title}>
       <div className="flex flex-col gap-3 px-4 py-3.5">
         <div className="flex min-w-0 items-center gap-3">
           <CarriedBotAvatar name={call.botName} avatar={call.botAvatar} className="size-9" />
@@ -101,32 +94,50 @@ function BotIncomingCallCard({
   )
 }
 
-/** Desktop only: shows the latest call that rings this window. */
+/** Desktop only: every call ringing this window, oldest first, until each is answered or missed. */
 export function BotIncomingCallHost(): React.JSX.Element | null {
-  const [call, setCall] = useState<BotIncomingCall | null>(null)
+  const [calls, setCalls] = useState<readonly RingingCall[]>([])
 
   useEffect(() => {
     const api = window.api.botCalls
     if (!api) {
       return
     }
-    const offIncoming = api.onIncoming(setCall)
-    const offEnded = api.onEnded((callId) =>
-      setCall((current) => (current?.callId === callId ? null : current))
+    const offIncoming = api.onIncoming((call) =>
+      setCalls((current) =>
+        current.some((entry) => entry.callId === call.callId)
+          ? current
+          : [...current, { ...call, deadline: Date.now() + BOT_CALL_RING_MS }]
+      )
     )
+    const offEnded = api.onEnded((callId) =>
+      setCalls((current) => current.filter((entry) => entry.callId !== callId))
+    )
+    const offStart = api.onStart(requestNativeChatVoiceCall)
     return () => {
       offIncoming()
       offEnded()
+      offStart()
     }
   }, [])
 
-  const clear = useCallback(() => setCall(null), [])
+  const ringing = calls.length > 0
+  useEffect(() => (ringing ? startBotCallRingTone() : undefined), [ringing])
 
-  if (!call) {
+  const clear = useCallback(
+    (callId: string) => setCalls((current) => current.filter((entry) => entry.callId !== callId)),
+    []
+  )
+
+  if (!ringing) {
     return null
   }
   return createPortal(
-    <BotIncomingCallCard key={call.callId} call={call} onAnswered={clear} />,
+    <div className="fixed right-4 bottom-4 z-50 flex w-[min(340px,calc(100vw-32px))] flex-col gap-2">
+      {calls.map((call) => (
+        <BotIncomingCallCard key={call.callId} call={call} onAnswered={clear} />
+      ))}
+    </div>,
     document.body
   )
 }
