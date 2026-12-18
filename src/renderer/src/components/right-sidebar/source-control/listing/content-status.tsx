@@ -121,11 +121,11 @@ export function SourceControlContentStatus({
         <EmptyState
           heading={t(
             'auto.components.right.sidebar.source.control.content.status.3f425c239c',
-            'No changes on this branch'
+            'No changes'
           )}
           supportingText={t(
             'auto.components.right.sidebar.source.control.content.status.640f6fdb36',
-            'This workspace is clean and this branch has no changes ahead of {{value0}}',
+            'Nothing ahead of {{value0}}',
             {
               value0: branchBaseRef
                 ? shortRefLabel(branchBaseRef)

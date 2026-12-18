@@ -313,3 +313,28 @@ export const foldedManyNarrowHeader = defineFixture({
   },
   setup: () => stubBots(MANY_BOTS)
 })
+
+/** 24 folded bots in a narrow sidebar with unread, attention, and working states across the overflow. */
+export const foldedUnreadManyNarrowHeader = defineFixture({
+  ...foldedHeader,
+  width: 220,
+  store: {
+    collapsedGroups: new Set(['bots']),
+    folderWorkspaces: MANY_BOTS.map((owner, index) =>
+      makeFolderWorkspace({
+        id: owner.folderWorkspaceId,
+        projectGroupId: 'bots',
+        name: owner.name,
+        folderPath: `/home/me/.orca/bots/${owner.folder}`,
+        isUnread: index >= 1 && index <= 10
+      })
+    ),
+    agentStatusByPaneKey: acceptedAgentStatuses(
+      [chat(MANY_BOTS[0]!, 'waiting'), chat(MANY_BOTS[11]!, 'working')].map((entry) => [
+        entry.paneKey,
+        entry
+      ])
+    )
+  },
+  setup: () => stubBots(MANY_BOTS)
+})

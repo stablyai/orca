@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
+import { setMainHttpClient } from '../network/http-client'
 
 const { readHead, headIsEquivalent } = vi.hoisted(() => ({
   readHead: vi.fn(),
@@ -46,31 +47,39 @@ function serve(listed: ListedPullRequest[], commits: string[]): string[] {
     owner: 'team',
     repo: 'repo',
     apiBaseUrl: 'https://gitea.example/api/v1',
-    webBaseUrl: 'https://gitea.example/team/repo'
+    webBaseUrl: 'https://gitea.example/team/repo',
+    explicitHttpRemote: true
   })
   const commitsRequests: string[] = []
-  vi.stubGlobal('fetch', async (input: string | URL) => {
-    const url = new URL(String(input))
-    if (url.pathname.endsWith('/pulls')) {
-      return Response.json(
-        listed.map(({ number, merged = true, head }) => ({
-          number,
-          title: 'Work on this branch name',
-          state: merged ? 'closed' : 'open',
-          merged,
-          html_url: `https://gitea.example/team/repo/pulls/${number}`,
-          head,
-          base: { ref: 'main' }
-        }))
-      )
+  setMainHttpClient({
+    proxySession: () => null,
+    fetch: async (input) => {
+      const url = new URL(String(input))
+      if (url.pathname.endsWith('/pulls')) {
+        return Response.json(
+          listed
+            .slice(0, Number(url.searchParams.get('limit')))
+            .map(({ number, merged = true, head }) => ({
+              number,
+              title: 'Work on this branch name',
+              state: merged ? 'closed' : 'open',
+              merged,
+              html_url: `https://gitea.example/team/repo/pulls/${number}`,
+              head,
+              base: { ref: 'main' }
+            }))
+        )
+      }
+      if (url.pathname.endsWith('/commits')) {
+        commitsRequests.push(url.pathname)
+        const page = Number(url.searchParams.get('page'))
+        const limit = Number(url.searchParams.get('limit'))
+        return Response.json(
+          commits.slice((page - 1) * limit, page * limit).map((sha) => ({ sha }))
+        )
+      }
+      return Response.json({ state: 'success', statuses: [] })
     }
-    if (url.pathname.endsWith('/commits')) {
-      commitsRequests.push(url.pathname)
-      const page = Number(url.searchParams.get('page'))
-      const limit = Number(url.searchParams.get('limit'))
-      return Response.json(commits.slice((page - 1) * limit, page * limit).map((sha) => ({ sha })))
-    }
-    return Response.json({ state: 'success', statuses: [] })
   })
   return commitsRequests
 }
@@ -87,7 +96,7 @@ beforeEach(() => {
 })
 
 afterEach(() => {
-  vi.unstubAllGlobals()
+  setMainHttpClient(null)
   vi.clearAllMocks()
 })
 
@@ -163,21 +172,28 @@ it('reads a merged PR commit list once while the live branch tip moves', async (
   expect([...firstRequests, ...secondRequests]).toHaveLength(1)
 })
 
-it('returns the open PR when a large merged PR on the reused branch sorts first', async () => {
-  serve(
-    [
-      { number: 13, head: { ref: 'feature', sha: OLD_HEAD } },
-      { number: 14, merged: false, head: { ref: 'feature', sha: NEW_HEAD } }
-    ],
-    LONG_MERGED_COMMITS
-  )
-  readHead.mockResolvedValue(NEW_HEAD)
+it.each([undefined, 'main'])(
+  'returns the open PR when a large merged PR sorts first (creation base %s)',
+  async (creationBaseBranch) => {
+    serve(
+      [
+        { number: 13, head: { ref: 'feature', sha: OLD_HEAD } },
+        { number: 14, merged: false, head: { ref: 'feature', sha: NEW_HEAD } }
+      ],
+      LONG_MERGED_COMMITS
+    )
+    readHead.mockResolvedValue(NEW_HEAD)
 
-  expect(await getGiteaPullRequestForBranchOrThrow('/repo', 'feature')).toMatchObject({
-    number: 14,
-    state: 'open'
-  })
-})
+    expect(
+      await getGiteaPullRequestForBranchOrThrow('/repo', 'feature', null, null, {
+        creationBaseBranch
+      })
+    ).toMatchObject({
+      number: 14,
+      state: 'open'
+    })
+  }
+)
 
 it('reads the commits of a merged PR listed without a head sha', async () => {
   serve([{ number: 15, head: { ref: 'feature' } }], [OLD_EARLIER_COMMIT, OLD_HEAD])

@@ -6,19 +6,39 @@ import {
   parseCliVersion
 } from '../../shared/app-lifecycle/identity/app-version'
 import { parseCodexCliVersion } from '../../shared/agent-launch/startup/codex-cli-installation'
+import { isCodexDesktopAppBinaryPath } from '../../shared/shell/command-resolution/codex-app-launcher'
 import { agentSessionInstallCommand } from '../../shared/agent-session/lifecycle/launch/agent-session-setup-commands'
+import { isUnifiedCursorVersion } from '../acp/launch/acp-minimum-versions'
+import {
+  deliveringKeg,
+  homebrewOwner,
+  homebrewReleaseSource,
+  homebrewUpgradeCommand,
+  type HomebrewDelivery
+} from './agent-cli-homebrew-install'
 import type { AgentCliReleaseSource } from './agent-cli-latest-release'
 
-/** Runs `args` on the found CLI, or names a command the user runs themselves. */
+/** Runs `args` on the found CLI, or names a command the user runs themselves; a bare http(s) URL as `command` names a page to open. */
 export type AgentCliUpdatePlan =
   | { runnable: true; args: readonly string[] }
-  | { runnable: false; command: string }
+  | { runnable: false; command: string; message?: string }
 
 type AgentCliUpdateDefinition = {
   parseVersion?: typeof parseCliVersion
   /** Its launcher runs a newer copy from elsewhere, so an unchanged file doesn't mean an unchanged version. */
   updatesOutsideLauncher?: true
-  latest: (installed: string) => AgentCliReleaseSource
+  /** It runs the newest copy its updater writes to a user-owned cache, so a read-only install doesn't block it. */
+  updatesPackageCache?: true
+  /** Its majors are separate products, so one isn't replaced by another unasked. */
+  staysOnMajor?: true
+  /** Its installer replaces an older product, which a package manager goes on offering. */
+  installerReplacesOlder?: true
+  latest: (
+    installed: string,
+    realPath: string,
+    /** The CLI as found: the command its update runs and the environment it runs in. */
+    cli?: { program: string; env: Readonly<Record<string, string>> }
+  ) => AgentCliReleaseSource
   plan: (installed: string, realPath: string) => AgentCliUpdatePlan
 }
 
@@ -35,25 +55,45 @@ const QWEN_UPDATE_COMMAND_SINCE = '0.20.0'
 // Below 2.0.0 is the archived Python CLI, which Kimi Code replaces rather than updates.
 const KIMI_CODE_SINCE = '2.0.0'
 
-// Only the agent's own keg counts: a mise or Volta shim on PATH resolves into that manager's keg.
-function homebrewUpgradeCommand(keg: string, realPath: string): string | null {
-  const owner = /\/(Caskroom|Cellar)\/([^/]+)\//.exec(realPath.replaceAll('\\', '/'))
-  return owner?.[2] === keg
-    ? `brew upgrade ${owner[1] === 'Caskroom' ? '--cask ' : ''}${keg}`
-    : null
+// One declaration picks a keg's release feed and its plan, so `brew upgrade` is never paired with another feed.
+function viaHomebrew(
+  delivery: HomebrewDelivery,
+  definition: AgentCliUpdateDefinition
+): AgentCliUpdateDefinition {
+  return {
+    ...definition,
+    latest: (installed, realPath, cli) => {
+      const keg = deliveringKeg(delivery, installed, realPath)
+      return keg ? homebrewReleaseSource(keg) : definition.latest(installed, realPath, cli)
+    },
+    plan: (installed, realPath) => {
+      const keg = deliveringKeg(delivery, installed, realPath)
+      return keg && !delivery.ownUpdateRunsBrew?.(realPath)
+        ? { runnable: false, command: homebrewUpgradeCommand(keg) }
+        : definition.plan(installed, realPath)
+    }
+  }
 }
 
-// The CLI's own update only prints the package manager's command for an install it owns.
-const packageManagerPlan = (command: string | null): AgentCliUpdatePlan | null =>
-  command ? { runnable: false, command } : null
+// `claude-code` follows Claude's stable channel and `claude-code@latest` its latest one.
+const CLAUDE_HOMEBREW: HomebrewDelivery = { casks: ['claude-code', 'claude-code@latest'] }
 
-// The `claude-code` cask follows Claude's stable channel rather than the one Orca compares
-// against, so it keeps `claude update`, which names the brew command or the `@latest` cask.
+export function claudeHomebrewCask(realPath: string): string | null {
+  return deliveringKeg(CLAUDE_HOMEBREW, '', realPath)?.keg ?? null
+}
+
+// `claude update` only names the winget command for this install.
 function claudeUpdatePlan(_installed: string, realPath: string): AgentCliUpdatePlan {
-  const command = /Microsoft[/\\]WinGet[/\\]Packages[/\\]Anthropic\.ClaudeCode_/i.test(realPath)
-    ? 'winget upgrade Anthropic.ClaudeCode'
-    : homebrewUpgradeCommand('claude-code@latest', realPath)
-  return packageManagerPlan(command) ?? { runnable: true, args: ['update'] }
+  return /Microsoft[/\\]WinGet[/\\]Packages[/\\]Anthropic\.ClaudeCode_/i.test(realPath)
+    ? { runnable: false, command: 'winget upgrade Anthropic.ClaudeCode' }
+    : { runnable: true, args: ['update'] }
+}
+
+// `codex update` runs brew only on macOS under Homebrew's standard prefixes; elsewhere it can't detect the install.
+const CODEX_HOMEBREW: HomebrewDelivery = {
+  casks: ['codex'],
+  ownUpdateRunsBrew: (realPath) =>
+    process.platform === 'darwin' && /^\/(?:opt\/homebrew|usr\/local)\//.test(realPath)
 }
 
 function manualCodexUpdateCommand(realPath: string): string {
@@ -61,59 +101,110 @@ function manualCodexUpdateCommand(realPath: string): string {
   if (path.includes('/node_modules/@openai/codex/')) {
     return 'npm install -g @openai/codex@latest'
   }
-  return (
-    homebrewUpgradeCommand('codex', path) ??
-    agentSessionInstallCommand('codex', process.platform) ??
-    'codex update'
-  )
+  // Codex's cask, or the formula it shipped as before.
+  const owner = homebrewOwner(path)
+  return owner?.keg === 'codex'
+    ? homebrewUpgradeCommand(owner)
+    : (agentSessionInstallCommand('codex', process.platform) ?? 'codex update')
+}
+
+// `opencode upgrade` stays on the installed major: 1.x ships as opencode-ai, 2.x as @opencode/cli.
+const opencodePackage = (installed: string): string =>
+  compareAppVersions(installed, '2.0.0') >= 0 ? '@opencode/cli' : 'opencode-ai'
+
+export function isNpmInstall(realPath: string): boolean {
+  return /[/\\]node_modules[/\\]/.test(realPath)
+}
+
+function isUnifiedGrokBinary(realPath: string): boolean {
+  return /(?:^|[/\\])agent-host(?:-[^/\\]+)?(?:\.exe)?$/i.test(realPath)
 }
 
 // Other self-updates follow how the CLI was installed (native, npm, bun, Homebrew), and a
 // package manager behind the release is caught by the version read after it.
 const AGENT_CLI_UPDATE_DEFINITIONS: Record<AgentCliUpdateAgent, AgentCliUpdateDefinition> = {
-  claude: { latest: () => ({ kind: 'claude' }), plan: claudeUpdatePlan },
-  codex: {
+  claude: viaHomebrew(CLAUDE_HOMEBREW, {
+    // Over an npm install `claude update` installs npm's tag for the channel, which can lag Claude's own release.
+    latest: (_installed, realPath) =>
+      isNpmInstall(realPath) ? { kind: 'claude-npm' } : { kind: 'claude' },
+    plan: claudeUpdatePlan
+  }),
+  codex: viaHomebrew(CODEX_HOMEBREW, {
     parseVersion: parseCodexCliVersion,
-    // Codex's npm, Homebrew and standalone builds all publish from this release.
+    // Codex's npm and standalone builds publish from this release.
     latest: () => ({ kind: 'github', repo: 'openai/codex', tagPrefix: 'rust-v' }),
     plan: (installed, realPath) =>
-      compareAppVersions(installed, CODEX_UPDATE_COMMAND_SINCE) >= 0
-        ? { runnable: true, args: ['update'] }
-        : { runnable: false, command: manualCodexUpdateCommand(realPath) }
-  },
-  // `grok update` follows the stable channel, which npm's latest tag carries.
-  grok: { latest: () => npm('@xai-official/grok'), plan: selfUpdate('update') },
-  // `opencode upgrade` stays on the installed major: 1.x ships as opencode-ai, 2.x as @opencode/cli.
-  opencode: {
-    latest: (installed) =>
-      npm(compareAppVersions(installed, '2.0.0') >= 0 ? '@opencode/cli' : 'opencode-ai'),
+      isCodexDesktopAppBinaryPath(realPath)
+        ? { runnable: false, command: 'https://chatgpt.com/codex' }
+        : compareAppVersions(installed, CODEX_UPDATE_COMMAND_SINCE) >= 0
+          ? { runnable: true, args: ['update'] }
+          : { runnable: false, command: manualCodexUpdateCommand(realPath) }
+  }),
+  // Grok's own check names the release `grok update` installs: it depends on the installer, channel,
+  // mirror and version pins. Homebrew's cask can trail it; so can WinGet's package, which has no feed here.
+  grok: viaHomebrew(
+    { casks: ['grok-build'] },
+    {
+      latest: (installed, realPath, cli) => ({
+        kind: 'grok-update-check',
+        program: cli?.program ?? realPath,
+        installed,
+        env: cli?.env
+      }),
+      // On a WinGet install `grok update` installs nothing: it names WinGet's command.
+      plan: (_installed, realPath) =>
+        /[/\\]WinGet[/\\]Packages[/\\]xAI\.GrokBuild_/i.test(realPath)
+          ? { runnable: false, command: 'winget upgrade --id xAI.GrokBuild -e' }
+          : { runnable: true, args: ['update'] }
+    }
+  ),
+  // `opencode upgrade` runs brew for Homebrew Core's formula (OpenCode 2); a 1.x keg of that name is the tap's and follows npm.
+  opencode: viaHomebrew(
+    { formulae: ['opencode'], since: '2.0.0', ownUpdateRunsBrew: () => true },
+    {
+      staysOnMajor: true,
+      latest: (installed) => npm(opencodePackage(installed)),
+      plan: selfUpdate('upgrade')
+    }
+  ),
+  opencode2: {
+    latest: () => npm('@opencode/cli'),
     plan: selfUpdate('upgrade')
   },
-  opencode2: { latest: () => npm('@opencode/cli'), plan: selfUpdate('upgrade') },
   omp: { latest: () => npm('@oh-my-pi/pi-coding-agent'), plan: selfUpdate('update') },
   // An npm install's loader runs the newest copy in Copilot's package cache.
   copilot: {
     updatesOutsideLauncher: true,
+    updatesPackageCache: true,
     latest: () => npm('@github/copilot'),
     plan: selfUpdate('update')
   },
-  kimi: {
-    latest: () => npm('@moonshot-ai/kimi-code'),
-    plan: (installed, realPath) =>
-      packageManagerPlan(homebrewUpgradeCommand('kimi-code', realPath)) ??
-      (compareAppVersions(installed, KIMI_CODE_SINCE) >= 0
-        ? { runnable: true, args: ['update', '--yes'] }
-        : {
-            runnable: false,
-            command:
-              agentSessionInstallCommand('kimi', process.platform) ??
-              'https://moonshotai.github.io/kimi-code/'
-          })
-  },
+  kimi: viaHomebrew(
+    { formulae: ['kimi-code'] },
+    {
+      installerReplacesOlder: true,
+      latest: () => npm('@moonshot-ai/kimi-code'),
+      plan: (installed) =>
+        compareAppVersions(installed, KIMI_CODE_SINCE) >= 0
+          ? { runnable: true, args: ['update', '--yes'] }
+          : {
+              runnable: false,
+              command:
+                agentSessionInstallCommand('kimi', process.platform) ??
+                'https://moonshotai.github.io/kimi-code/'
+            }
+    }
+  ),
   cursor: {
-    // The build hash would read as a prerelease of the date it was built on.
-    parseVersion: (output) => parseCliVersion(output)?.split('-')[0] ?? null,
-    latest: () => ({ kind: 'acp-registry', id: 'cursor' }),
+    // Calendar builds append a commit hash that parses as a prerelease; unified builds use real semver.
+    parseVersion: (output) => {
+      const version = parseCliVersion(output)
+      return version && !isUnifiedCursorVersion(version) ? version.split('-')[0] : version
+    },
+    latest: (installed, realPath, cli) =>
+      isUnifiedCursorVersion(installed) || isUnifiedGrokBinary(realPath)
+        ? { kind: 'grok-unified', env: cli?.env }
+        : { kind: 'acp-registry', id: 'cursor' },
     plan: selfUpdate('update')
   },
   // `hermes update` restarts the profile's gateways, which serve its open chats, so the user runs it.
@@ -121,7 +212,15 @@ const AGENT_CLI_UPDATE_DEFINITIONS: Record<AgentCliUpdateAgent, AgentCliUpdateDe
   hermes: {
     updatesOutsideLauncher: true,
     latest: () => ({ kind: 'github', repo: 'NousResearch/hermes-agent', tagPrefix: 'v' }),
-    plan: () => ({ runnable: false, command: 'hermes update' })
+    // Hermes dropped Homebrew and its formula no longer updates, so a keg moves to Hermes' installer.
+    plan: (_installed, realPath) => ({
+      runnable: false,
+      command:
+        homebrewOwner(realPath)?.keg === 'hermes-agent'
+          ? (agentSessionInstallCommand('hermes', process.platform) ??
+            'https://hermes-agent.nousresearch.com/docs/getting-started/installation')
+          : 'hermes update'
+    })
   },
   // `goose update` replaces its own binary with the stable release's.
   goose: {
@@ -133,25 +232,32 @@ const AGENT_CLI_UPDATE_DEFINITIONS: Record<AgentCliUpdateAgent, AgentCliUpdateDe
     latest: () => npm('@augmentcode/auggie'),
     plan: () => ({ runnable: false, command: 'npm install -g @augmentcode/auggie@latest' })
   },
-  // Both upgrade the way they were installed, as OpenCode 1.x does.
+  // `kilo` upgrades the way it was installed, as OpenCode 1.x does.
   kilo: { latest: () => npm('@kilocode/cli'), plan: selfUpdate('upgrade') },
-  'mimo-code': { latest: () => npm('@mimo-ai/cli'), plan: selfUpdate('upgrade') },
+  // `mimo upgrade` doesn't recognize a Homebrew install and waits on an "Install anyways?" prompt
+  // without a terminal.
+  'mimo-code': viaHomebrew(
+    { formulae: ['mimo-code'] },
+    { latest: () => npm('@mimo-ai/cli'), plan: selfUpdate('upgrade') }
+  ),
   // On an npm build `qwen update` prints the command to run, which the failed update shows.
   // The standalone launcher runs the newest copy in its own folder.
-  'qwen-code': {
-    updatesOutsideLauncher: true,
-    latest: () => npm('@qwen-code/qwen-code'),
-    plan: (installed, realPath) =>
-      packageManagerPlan(homebrewUpgradeCommand('qwen-code', realPath)) ??
-      (compareAppVersions(installed, QWEN_UPDATE_COMMAND_SINCE) >= 0
-        ? { runnable: true, args: ['update'] }
-        : {
-            runnable: false,
-            command:
-              agentSessionInstallCommand('qwen-code', process.platform) ??
-              'npm install -g @qwen-code/qwen-code@latest'
-          })
-  },
+  'qwen-code': viaHomebrew(
+    { formulae: ['qwen-code'] },
+    {
+      updatesOutsideLauncher: true,
+      latest: () => npm('@qwen-code/qwen-code'),
+      plan: (installed) =>
+        compareAppVersions(installed, QWEN_UPDATE_COMMAND_SINCE) >= 0
+          ? { runnable: true, args: ['update'] }
+          : {
+              runnable: false,
+              command:
+                agentSessionInstallCommand('qwen-code', process.platform) ??
+                'npm install -g @qwen-code/qwen-code@latest'
+            }
+    }
+  ),
   // `devin update` needs a terminal: without one it exits 130 before checking.
   devin: {
     latest: () => ({ kind: 'acp-registry', id: 'devin' }),
@@ -160,7 +266,25 @@ const AGENT_CLI_UPDATE_DEFINITIONS: Record<AgentCliUpdateAgent, AgentCliUpdateDe
   // `codebuddy update` follows how it was installed (npm, Homebrew or its native installer).
   codebuddy: { latest: () => npm('@tencent-ai/codebuddy-code'), plan: selfUpdate('update') },
   // `agy update` installs the build Google's manifest names, as its own background updater does.
-  antigravity: { latest: () => ({ kind: 'agy' }), plan: selfUpdate('update') }
+  antigravity: {
+    latest: () => ({ kind: 'agy' }),
+    plan: selfUpdate('update')
+  },
+  // Official `dsh` ships via npm or bundled inside the DeepSeek Harness Desktop app.
+  dsh: {
+    latest: () => npm('@deepseek-ai/dsh'),
+    plan: (_installed, realPath) => {
+      const normalized = realPath.replaceAll('\\', '/')
+      const owner = homebrewOwner(normalized)
+      if (owner?.keg === 'deepseek-harness') {
+        return { runnable: false, command: homebrewUpgradeCommand(owner) }
+      }
+      if (/\/DeepSeek Harness(?:\.app\/Contents)?\/Resources\/runtime\/cli\//i.test(normalized)) {
+        return { runnable: false, command: 'https://deepseek-harness.github.io/deepseek-harness/' }
+      }
+      return { runnable: false, command: 'npm install -g @deepseek-ai/dsh@latest' }
+    }
+  }
 }
 
 export function agentCliUpdateDefinition(agent: AgentCliUpdateAgent): AgentCliUpdateDefinition {

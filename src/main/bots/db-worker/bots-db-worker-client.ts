@@ -46,11 +46,14 @@ function isItemErrorCode(code: string | undefined): code is BotItemErrorCode {
 
 export class BotsDbWorkerClient {
   private readonly queue: WorkerThreadRequestQueue<BotsDbWorkerRequest, BotsDbWorkerResponse>
+  private readSlackIntentsEnabled?: () => boolean
 
   constructor(
     factory: WorkerThreadFactory = spawnBotsDbWorker,
-    private readonly timeoutMs = OPERATION_TIMEOUT_MS
+    private readonly timeoutMs = OPERATION_TIMEOUT_MS,
+    readSlackIntentsEnabled?: () => boolean
   ) {
+    this.readSlackIntentsEnabled = readSlackIntentsEnabled
     this.queue = new WorkerThreadRequestQueue({
       factory,
       idleTeardownMs: IDLE_TEARDOWN_MS,
@@ -70,11 +73,27 @@ export class BotsDbWorkerClient {
     })
   }
 
+  /** Binds the live host toggle reader carried on every items request (survives worker restarts). */
+  setSlackIntentsEnabledReader(read: () => boolean): void {
+    this.readSlackIntentsEnabled = read
+  }
+
   /** One store call in the worker; a store's refusal comes back as the same error. */
   async call(store: BotsDbStoreName, path: string, op: string, args: unknown[]): Promise<unknown> {
+    const slackIntentsEnabled = store === 'items' ? this.readSlackIntentsEnabled?.() : undefined
     let response: BotsDbWorkerResponse
     try {
-      response = await this.queue.dispatch((id) => ({ id, store, path, op, args }), this.timeoutMs)
+      response = await this.queue.dispatch(
+        (id) => ({
+          id,
+          store,
+          path,
+          op,
+          args,
+          ...(typeof slackIntentsEnabled === 'boolean' ? { slackIntentsEnabled } : {})
+        }),
+        this.timeoutMs
+      )
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error)
       if (store !== 'items') {
@@ -97,7 +116,7 @@ export class BotsDbWorkerClient {
     const remote = Object.fromEntries(
       BOT_ITEMS_OPS.map((op) => [
         op,
-        (...args: unknown[]) => around(op, () => this.call('items', path, op, args))
+        (...args: unknown[]) => around(op, () => this.call('items', path, op, args), args)
       ])
     )
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: each op forwards its own arguments to the store method of that name, whose return value the worker answers unchanged.

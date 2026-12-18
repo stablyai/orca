@@ -13,14 +13,14 @@ import { themedStyleSheet, useThemedStyles } from '../theme/themed-styles'
 import { useMobileColors } from '../theme/use-mobile-color-scheme'
 import { getRuntimePathBasename } from '../../../src/shared/file-access/cross-platform-path'
 import { BOT_IMPORT_EXPORT_PROMPT } from '../../../src/shared/bots/bot-import'
-import type { ExportFolder } from './MobileBotExportFolderPage'
+import type { HostFolder } from '../host-folders/HostFolderBrowserPage'
 
 export function MobileBotImportExportSteps(props: {
   /** The computer was read and had no other-app bots. */
   noneFound: boolean
   copied: boolean
   onCopy: () => void
-  folder: ExportFolder | null
+  folder: HostFolder | null
   onRemoveFolder: () => void
   /** Null while the computer can't be reached. */
   onChooseFolder: (() => void) | null

@@ -1,17 +1,21 @@
 import type { AppState } from '../../../types'
+import { NOOP_AGENT_PROJECTION_COMMIT } from '../projection/agent-status-projection'
 import type { AcceptedAgentStatuses } from './accepted-agent-statuses'
+
+export type StagedAgentStatusDraft = {
+  readonly statuses: AcceptedAgentStatuses
+  readonly projectionChanged: boolean
+  readonly commit: () => void
+}
 
 /** Agent statuses and their projection publish before the root write and notify after it. */
 export function createAgentStatusTransactionOwner() {
-  // Held only from stage to commit, which run back to back with no updater or listener between.
-  let publishStatuses: (() => void) | undefined
-  let publishProjection: (() => void) | undefined
   return {
     initialize(state: AppState): AppState {
       state.agentStatusByPaneKey.projection.prepare(state, [])()
       return captureAgentStatusView(state)
     },
-    stage(current: AppState, next: AppState): AcceptedAgentStatuses {
+    stage(current: AppState, next: AppState): StagedAgentStatusDraft {
       const fullResync = !next.agentStatusByPaneKey.sharesOwner(current.agentStatusByPaneKey)
       if (fullResync) {
         const incoming = next.agentStatusByPaneKey
@@ -28,18 +32,14 @@ export function createAgentStatusTransactionOwner() {
         statuses.refreshKeys,
         fullResync
       )
-      // Held only once both succeed, so a failed preparation retains nothing past its write.
-      publishStatuses = preparedStatuses
-      publishProjection = preparedProjection
-      return statuses
-    },
-    commit(): void {
-      const statuses = publishStatuses
-      const projection = publishProjection
-      publishStatuses = undefined
-      publishProjection = undefined
-      projection?.()
-      statuses?.()
+      return {
+        statuses,
+        projectionChanged: preparedProjection !== NOOP_AGENT_PROJECTION_COMMIT,
+        commit: () => {
+          preparedProjection()
+          preparedStatuses()
+        }
+      }
     },
     notify(statuses: AcceptedAgentStatuses): void {
       statuses.projection.notify()

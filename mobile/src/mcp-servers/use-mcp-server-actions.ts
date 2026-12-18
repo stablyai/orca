@@ -2,16 +2,13 @@
 // file, Move, Remove), shows the host's answer at once, and says it applies to new sessions with a
 // Restart action once the host can count the terminals still on the old list.
 import { useCallback, useRef, useState } from 'react'
-import {
-  MCP_FILE_AGENTS,
-  mcpMoveRemovesFrom,
-  type McpFileAgent
-} from '../../../src/shared/mcp-servers/mcp-servers'
-import { formatAgentTypeLabel } from '../../../src/shared/agent-status/presentation/agent-type-label'
+import type { BotToolInput } from '../../../src/shared/bot-tools'
+import { mcpMoveRemovesFrom, type McpFileAgent } from '../../../src/shared/mcp-servers/mcp-servers'
 import type { Translate } from '../i18n/mobile-i18n'
+import { triggerError } from '../platform/haptics/haptics'
 import { getUiIntlLocale } from '../i18n/ui-intl-locale'
 import type { RpcClient } from '../transport/rpc/rpc-client-contract'
-import { mcpServerTitle } from './mcp-server-words'
+import { isMcpFileAgent, MCP_AGENT_FILES, mcpAgentName, mcpServerTitle } from './mcp-server-words'
 import {
   mcpServerAgentFilesAllow,
   mcpServerCopy,
@@ -21,13 +18,16 @@ import {
   mcpServerSetSharedProcess,
   mcpServerSetWorkspaces,
   mcpServerSignOut,
-  mcpSessionsRestart,
-  mcpSessionsStaleRead,
+  mcpServerUpdate,
   type PhoneDiscoveredMcpServer,
   type PhoneMcpServer,
   type PhoneMcpServerList,
   type PhoneMcpWorkspaces
 } from './mcp-server-operations'
+import { showMcpAppliesToast, type McpToastAction } from './mcp-server-stale-toast'
+
+export { mcpAgentName }
+export type { McpToastAction }
 
 export type McpConfirm = {
   title: string
@@ -37,35 +37,23 @@ export type McpConfirm = {
   onConfirm: () => void
 }
 
-export type McpToastAction = { label: string; onPress: () => void }
-
-const AGENT_FILES: Record<McpFileAgent, string> = {
-  grok: '~/.grok/config.toml',
-  cursor: '~/.cursor/mcp.json',
-  droid: '~/.factory/mcp.json'
-}
-
-const isFileAgent = (agent: string): agent is McpFileAgent =>
-  MCP_FILE_AGENTS.some((fileAgent) => fileAgent === agent)
-
-// Gemini CLI isn't an agent Orca launches, but its settings can still hold servers.
-const AGENT_NAMES: Partial<Record<string, string>> = { claude: 'Claude Code', gemini: 'Gemini CLI' }
-
-/** An agent as the bots and the mocks name it: "Claude Code", "GitHub Copilot". */
-export const mcpAgentName = (agent: string): string =>
-  AGENT_NAMES[agent] ?? formatAgentTypeLabel(agent)
-
 const messageOf = (error: unknown) => (error instanceof Error ? error.message : String(error))
+const WRITE = { failWhenDisconnected: true } as const
 
 export function useMcpServerActions(args: {
   client: RpcClient | null
   list: PhoneMcpServerList | null
   applyServer: (server: PhoneMcpServer | null, removedId?: string) => void
+  applyAgentFiles: (agentFiles: PhoneMcpServerList['agentFiles']) => void
   showToast: (message: string, action?: McpToastAction) => void
   t: Translate
 }) {
-  const { client, list, applyServer, showToast, t } = args
+  const { client, list, applyServer, applyAgentFiles, showToast, t } = args
   const [confirm, setConfirm] = useState<McpConfirm | null>(null)
+  const [agentsBusy, setAgentsBusy] = useState(false)
+  const agentsLocked = useRef(false)
+  const [sharedBusy, setSharedBusy] = useState(false)
+  const sharedLocked = useRef(false)
 
   const run = useCallback(
     async <T>(work: (client: RpcClient) => Promise<T>): Promise<T | null> => {
@@ -75,6 +63,7 @@ export function useMcpServerActions(args: {
       try {
         return await work(client)
       } catch (error) {
+        triggerError()
         showToast(messageOf(error))
         return null
       }
@@ -82,33 +71,11 @@ export function useMcpServerActions(args: {
     [client, showToast]
   )
 
-  /** "Applies to new sessions", with Restart when terminals still run the old list. */
-  const sayApplies = useCallback(async () => {
-    const applies = t('mcpServers.appliesToNew', 'Applies to new sessions')
-    const stale = client
-      ? await mcpSessionsStaleRead
-          .request(client, {})
-          .then((reply) => mcpSessionsStaleRead.interpret(reply))
-          // A host without the count yet says it applies, with nothing to restart.
-          .catch(() => null)
-      : null
-    if (!stale || stale.restartable === 0) {
-      showToast(applies)
-      return
-    }
-    showToast(applies, {
-      label: t('mcpServers.restartSessions', 'Restart {{count}} sessions', {
-        count: stale.restartable
-      }),
-      onPress: () =>
-        void run(async (live) => {
-          const done = mcpSessionsRestart.interpret(await mcpSessionsRestart.request(live, {}))
-          showToast(
-            t('mcpServers.restarted', 'Restarted {{count}} sessions', { count: done.restarted })
-          )
-        })
-    })
-  }, [client, run, showToast, t])
+  /** "Applies to new sessions", with Restart when idle terminals still run the old list. */
+  const sayApplies = useCallback(
+    () => showMcpAppliesToast({ client, run, showToast, t }),
+    [client, run, showToast, t]
+  )
 
   const change = useCallback(
     async (work: (client: RpcClient) => Promise<{ server: PhoneMcpServer }>) => {
@@ -117,32 +84,61 @@ export function useMcpServerActions(args: {
         applyServer(answer.server)
         void sayApplies()
       }
+      return answer !== null
     },
     [run, applyServer, sayApplies]
   )
 
-  const enable = useCallback(
-    (server: PhoneMcpServer, agents: readonly string[], enabled: boolean) =>
-      change(async (live) => {
-        let last: { server: PhoneMcpServer } | null = null
+  const runAgentUpdates = useCallback(
+    async (
+      server: PhoneMcpServer,
+      agents: readonly string[],
+      enabled: boolean,
+      allowFirst: readonly McpFileAgent[] = []
+    ) => {
+      if (!client || agentsLocked.current) {
+        return
+      }
+      agentsLocked.current = true
+      setAgentsBusy(true)
+      let last: PhoneMcpServer | null = null
+      try {
+        for (const agent of allowFirst) {
+          const allowed = mcpServerAgentFilesAllow.interpret(
+            await mcpServerAgentFilesAllow.request(client, { agent, allowed: true }, WRITE)
+          )
+          applyAgentFiles(allowed.agentFiles)
+        }
         for (const agent of agents) {
           last = mcpServerSetAgentEnabled.interpret(
-            await mcpServerSetAgentEnabled.request(live, { id: server.id, agent, enabled })
-          )
+            await mcpServerSetAgentEnabled.request(client, { id: server.id, agent, enabled }, WRITE)
+          ).server
         }
-        return last ?? { server }
-      }),
-    [change]
+      } catch (error) {
+        showToast(messageOf(error))
+      } finally {
+        agentsLocked.current = false
+        setAgentsBusy(false)
+        if (last) {
+          applyServer(last)
+          void sayApplies()
+        }
+      }
+    },
+    [applyAgentFiles, applyServer, client, sayApplies, showToast]
   )
 
   /** Turns agents on or off; a file-based agent Orca hasn't been let into asks first. */
   const setAgents = useCallback(
     (server: PhoneMcpServer, agents: readonly string[], enabled: boolean) => {
+      if (agentsLocked.current || !client) {
+        return
+      }
       const asking = enabled
-        ? agents.filter(isFileAgent).filter((agent) => list?.agentFiles[agent] !== true)
+        ? agents.filter(isMcpFileAgent).filter((agent) => list?.agentFiles[agent] !== true)
         : []
       if (asking.length === 0) {
-        void enable(server, agents, enabled)
+        void runAgentUpdates(server, agents, enabled)
         return
       }
       const names = asking.map(mcpAgentName)
@@ -156,58 +152,82 @@ export function useMcpServerActions(args: {
           ? t(
               'mcpServers.agentFileMessage',
               'Orca will keep your MCP servers in {{agent}}’s settings file ({{file}}). Your own entries stay as they are.',
-              { agent: names[0], file: AGENT_FILES[asking[0]] }
+              { agent: names[0], file: MCP_AGENT_FILES[asking[0]] }
             )
           : t(
               'mcpServers.agentFilesMessage',
               'Orca will keep your MCP servers in their settings files. Your own entries stay as they are.'
             ),
         confirmLabel: t('mcpServers.allow', 'Allow'),
-        onConfirm: () =>
-          void run(async (live) => {
-            for (const agent of asking) {
-              mcpServerAgentFilesAllow.interpret(
-                await mcpServerAgentFilesAllow.request(live, { agent, allowed: true })
-              )
-            }
-            return true
-          }).then((allowed) => {
-            if (allowed) {
-              void enable(server, agents, enabled)
-            }
-          })
+        onConfirm: () => void runAgentUpdates(server, agents, enabled, asking)
       })
     },
-    [list, enable, run, t]
+    [client, list, runAgentUpdates, t]
   )
 
   // Writes go one at a time in the order they were made; a tap's names the choice it edited
-  // (`base`), so the host keeps what another client saved meanwhile.
-  const workspaceWrites = useRef<Promise<void>>(Promise.resolve())
+  // (`base`), so the host keeps what another client saved meanwhile. If an earlier write in the
+  // same burst fails, later writes built on its draft stop instead of chaining onto a swallowed error.
+  const workspaceWrites = useRef<{ tail: Promise<boolean>; pending: number }>({
+    tail: Promise.resolve(true),
+    pending: 0
+  })
   const setWorkspaces = useCallback(
     (
       server: PhoneMcpServer,
       workspaces: PhoneMcpWorkspaces,
       base?: PhoneMcpWorkspaces
     ): Promise<void> => {
-      const write = workspaceWrites.current.then(() =>
-        change(async (live) =>
-          mcpServerSetWorkspaces.interpret(
-            await mcpServerSetWorkspaces.request(live, { id: server.id, workspaces, base })
-          )
+      const queue = workspaceWrites.current
+      const prior = queue.pending === 0 ? Promise.resolve(true) : queue.tail
+      queue.pending += 1
+      const write = prior
+        .then((prevOk): Promise<boolean> =>
+          prevOk
+            ? change(async (live) =>
+                mcpServerSetWorkspaces.interpret(
+                  await mcpServerSetWorkspaces.request(
+                    live,
+                    { id: server.id, workspaces, base },
+                    WRITE
+                  )
+                )
+              )
+            : Promise.resolve(false)
         )
-      )
-      workspaceWrites.current = write
-      return write
+        .finally(() => {
+          queue.pending -= 1
+        })
+      queue.tail = write
+      return write.then(() => undefined)
     },
     [change]
   )
 
   const setShared = useCallback(
-    (server: PhoneMcpServer, enabled: boolean) =>
+    (server: PhoneMcpServer, enabled: boolean) => {
+      if (sharedLocked.current || !client) {
+        return
+      }
+      sharedLocked.current = true
+      setSharedBusy(true)
       void change(async (live) =>
         mcpServerSetSharedProcess.interpret(
-          await mcpServerSetSharedProcess.request(live, { id: server.id, enabled })
+          await mcpServerSetSharedProcess.request(live, { id: server.id, enabled }, WRITE)
+        )
+      ).finally(() => {
+        sharedLocked.current = false
+        setSharedBusy(false)
+      })
+    },
+    [change, client]
+  )
+
+  const update = useCallback(
+    (server: PhoneMcpServer, version: string, config: BotToolInput): Promise<boolean> =>
+      change(async (live) =>
+        mcpServerUpdate.interpret(
+          await mcpServerUpdate.request(live, { id: server.id, version, config }, WRITE)
         )
       ),
     [change]
@@ -215,20 +235,16 @@ export function useMcpServerActions(args: {
 
   const signOut = useCallback(
     (server: PhoneMcpServer) =>
-      void run(async (live) => {
-        applyServer(
-          mcpServerSignOut.interpret(await mcpServerSignOut.request(live, { id: server.id })).server
-        )
-      }),
-    [run, applyServer]
+      void change(async (live) =>
+        mcpServerSignOut.interpret(await mcpServerSignOut.request(live, { id: server.id }, WRITE))
+      ),
+    [change]
   )
 
   const remove = useCallback(
     (server: PhoneMcpServer, onRemoved: () => void) =>
       setConfirm({
         title: t('mcpServers.removeTitle', 'Remove {{name}}?', { name: mcpServerTitle(server) }),
-        // One line for every server: what goes depends on host state the phone can't see for sure
-        // (a credential another entry shares, one this host can't open, a read still pending).
         message: t(
           'mcpServers.removeMessageSavedData',
           'Sessions using it may lose access now. This can delete any saved headers, environment variables or sign-in for it. If so, you may need to re-enter them or sign in again to get that access back.'
@@ -237,22 +253,21 @@ export function useMcpServerActions(args: {
         destructive: true,
         onConfirm: () =>
           void run(async (live) => {
-            mcpServerRemove.interpret(await mcpServerRemove.request(live, { id: server.id }))
+            mcpServerRemove.interpret(await mcpServerRemove.request(live, { id: server.id }, WRITE))
             onRemoved()
             applyServer(null, server.id)
+            void sayApplies()
           })
       }),
-    [run, applyServer, t]
+    [run, applyServer, sayApplies, t]
   )
 
   const copy = useCallback(
     (entry: PhoneDiscoveredMcpServer) =>
-      void run(async (live) => {
-        applyServer(
-          mcpServerCopy.interpret(await mcpServerCopy.request(live, { key: entry.key })).server
-        )
-      }),
-    [run, applyServer]
+      void change(async (live) =>
+        mcpServerCopy.interpret(await mcpServerCopy.request(live, { key: entry.key }, WRITE))
+      ),
+    [change]
   )
 
   const move = useCallback(
@@ -270,27 +285,31 @@ export function useMcpServerActions(args: {
         ),
         confirmLabel: t('mcpServers.move', 'Move'),
         onConfirm: () =>
-          void run(async (live) => {
-            applyServer(
-              mcpServerMove.interpret(
-                await mcpServerMove.request(live, {
+          void change(async (live) =>
+            mcpServerMove.interpret(
+              await mcpServerMove.request(
+                live,
+                {
                   key: entry.key,
-                  // The agents this confirm named: the host takes it out of no other.
                   ...(entry.removesFrom ? { agents: entry.removesFrom } : {})
-                })
-              ).server
+                },
+                WRITE
+              )
             )
-          })
+          )
       }),
-    [run, applyServer, t]
+    [change, t]
   )
 
   return {
     confirm,
     closeConfirm: () => setConfirm(null),
+    agentsBusy,
+    sharedBusy,
     setAgents,
     setWorkspaces,
     setShared,
+    update,
     signOut,
     remove,
     copy,

@@ -1,21 +1,32 @@
 // Top-level calls gate task-row admission; child-owned calls identify grandchildren's parents.
+import { agentJournalItemKey } from '../../../shared/agent-session/journal/agent-session-journal-item-key'
+import {
+  claudeCurrentTurnIdentity,
+  type ClaudeCurrentTurn
+} from '../structured/turns/claude-turn-lifecycle-item'
 
 /** Bound stores independently so child traffic cannot evict top-level spawn evidence. */
 const MAX_TOP_LEVEL_TOOL_IDS = 512
 const MAX_CHILD_TOOL_ORIGINS = 512
 
 export class ClaudeToolOriginRegistry {
-  private readonly topLevel = new Set<string>()
+  private readonly topLevel = new Map<string, string | undefined>()
   private readonly childOwnerRefs = new Map<string, string>()
+  private readonly turnOrigins = new Map<string, string>()
 
-  recordTopLevel(toolUseId: string): void {
+  constructor(
+    private readonly savedOrigin?: (taskId: string, toolUseId?: string) => string | undefined
+  ) {}
+
+  recordTopLevel(toolUseId: string, turnItemId?: string): void {
     if (toolUseId.length === 0) {
       return
     }
+    const existing = this.topLevel.get(toolUseId)
     this.topLevel.delete(toolUseId)
-    this.topLevel.add(toolUseId)
+    this.topLevel.set(toolUseId, turnItemId ?? existing)
     while (this.topLevel.size > MAX_TOP_LEVEL_TOOL_IDS) {
-      const oldest = this.topLevel.values().next()
+      const oldest = this.topLevel.keys().next()
       if (oldest.done || oldest.value === toolUseId) {
         break
       }
@@ -43,6 +54,24 @@ export class ClaudeToolOriginRegistry {
     return this.topLevel.has(toolUseId)
   }
 
+  rememberTurn(opened?: ClaudeCurrentTurn | null): void {
+    if (opened?.originTurnItemId) {
+      const turnItemId = agentJournalItemKey(claudeCurrentTurnIdentity(opened))
+      this.turnOrigins.set(
+        turnItemId,
+        this.turnOrigins.get(opened.originTurnItemId) ?? opened.originTurnItemId
+      )
+    }
+  }
+
+  resolveOrigin = (taskId: string, toolUseId?: string): string | undefined => {
+    const launch =
+      toolUseId !== undefined && this.topLevel.has(toolUseId)
+        ? this.topLevel.get(toolUseId)
+        : this.savedOrigin?.(taskId, toolUseId)
+    return launch ? (this.turnOrigins.get(launch) ?? launch) : undefined
+  }
+
   /** Null means a root-owned or unseen call. */
   childOwnerRef(toolUseId: string): string | null {
     return this.childOwnerRefs.get(toolUseId) ?? null
@@ -51,5 +80,6 @@ export class ClaudeToolOriginRegistry {
   clear(): void {
     this.topLevel.clear()
     this.childOwnerRefs.clear()
+    this.turnOrigins.clear()
   }
 }

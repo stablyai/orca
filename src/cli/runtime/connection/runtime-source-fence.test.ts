@@ -2,9 +2,11 @@ import { expect, it, vi } from 'vitest'
 import { throwNoActiveSenderTerminal } from '../../orchestration/identity/terminal-identity'
 import {
   dropForeignTerminalHandle,
+  isLaunchedByAnotherRuntime,
   resolveFencedRuntimeSource,
   RuntimeSourceFence
 } from './runtime-source-fence'
+import { getPlatformUserDataPath } from '../profile/metadata'
 
 const windowsStamp = {
   sourceId: 'install-win',
@@ -63,4 +65,17 @@ it('keeps the handle for a Windows CLI on the runtime that stamped its pane', ()
   dropForeignTerminalHandle(env, () => windowsStamp.profilePath, 'win32')
 
   expect(env.ORCA_TERMINAL_HANDLE).toBe('term_win')
+})
+
+it('reports launched-by-another-runtime when stamped by a non-default profile and targeting platform default', () => {
+  const defaultProfile = getPlatformUserDataPath()
+  const devProfile = `${defaultProfile}-dev`
+  const env = {
+    ORCA_RUNTIME_SOURCE_ID: 'install-dev',
+    ORCA_RUNTIME_SOURCE_INCARNATION: 'runtime-dev',
+    ORCA_RUNTIME_SOURCE_PROFILE_PATH: devProfile
+  }
+
+  expect(isLaunchedByAnotherRuntime(env, defaultProfile)).toBe(true)
+  expect(isLaunchedByAnotherRuntime(env, devProfile)).toBe(false)
 })

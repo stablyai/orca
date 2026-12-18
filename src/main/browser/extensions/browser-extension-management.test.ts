@@ -26,7 +26,12 @@ vi.mock('./tabs-and-windows/browser-extension-options-page', () => ({
   openBrowserExtensionOptionsPage: vi.fn()
 }))
 vi.mock('./installation/browser-extension-install-store', () => ({
-  getBrowserExtensionInstallStore: () => ({ get: vi.fn(), list: vi.fn(() => []), remove: vi.fn() })
+  getBrowserExtensionInstallStore: () => ({
+    get: vi.fn(),
+    getForWrite: vi.fn(),
+    list: vi.fn(() => []),
+    remove: vi.fn()
+  })
 }))
 vi.mock('./profile-sessions/browser-extension-profile-reload', () => ({
   reloadBrowserExtensionWhereEnabled: vi.fn()

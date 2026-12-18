@@ -1,8 +1,10 @@
-// Keeps the host's MCP server list in step with the servers approved plugins add, while the host's
-// MCP servers switch is on. With it off, nothing here reads or writes the list.
+// Keeps the host's MCP server list in step with the servers approved plugins add.
+import { stat } from 'node:fs/promises'
+import { dirname } from 'node:path'
+import { botToolsPath } from '../../bots/bot-tools-path'
+import { mcpHostListFolder } from '../../mcp-servers/mcp-host-list-folder'
 import { pluginMcpServerTool } from '../../../shared/plugins/contributions/plugin-mcp-server-contribution'
 import type { PluginChangeEvent } from '../../../shared/plugins/events/plugin-change-event'
-import { isMcpServersFeatureEnabled } from '../../mcp-servers/mcp-servers-feature'
 import type { PluginActivationState } from '../../../shared/plugins/approval/plugin-consent-state'
 import type { PluginMcpServers } from '../../mcp-servers/mcp-plugin-server-sync'
 import {
@@ -51,6 +53,17 @@ export function pluginMcpServers(service: PluginSource): PluginMcpServers {
   return { declared, held }
 }
 
+async function hostListDirectoryMissing(): Promise<boolean> {
+  try {
+    // Guarded saves briefly move the file aside, but its directory stays in place.
+    await stat(dirname(botToolsPath(mcpHostListFolder())))
+    return false
+  } catch (error) {
+    // Only absence rules out stale entries. Other errors need the sync's retry path.
+    return typeof error === 'object' && error !== null && 'code' in error && error.code === 'ENOENT'
+  }
+}
+
 /**
  * Syncs after each plugin refresh (startup's first one included) and uninstall; `changed` tells
  * clients when a sync wrote. One sync at a time: a request during one cancels its unwritten
@@ -69,13 +82,6 @@ export function installPluginMcpServerSync(
   let retry: ReturnType<typeof setTimeout> | null = null
   let settled: string | null = null
   const sync = async (): Promise<void> => {
-    if (!isMcpServersFeatureEnabled()) {
-      // The list may change while off, so the first sync once it's back on reads it.
-      settled = null
-      return
-    }
-    const { pluginMcpServersVersion, syncPluginMcpServers } =
-      await import('../../mcp-servers/mcp-plugin-server-sync')
     if (retry) {
       clearTimeout(retry)
       retry = null
@@ -93,18 +99,36 @@ export function installPluginMcpServerSync(
         // Why after settling: mid-refresh nothing reads as approved, which would drop every server.
         await service.whenReady()
         const plugins = pluginMcpServers(service)
-        const version = await pluginMcpServersVersion(plugins)
-        if (version === settled) {
+        if (
+          plugins.declared.length === 0 &&
+          plugins.held.size === 0 &&
+          (await hostListDirectoryMissing())
+        ) {
+          settled = null
+          failures = 0
           continue
         }
-        settled = null
         try {
+          const { pluginMcpServersVersion, syncPluginMcpServers } =
+            await import('../../mcp-servers/mcp-plugin-server-sync')
+          const version = await pluginMcpServersVersion(plugins)
+          if (run.signal.aborted || version === settled) {
+            continue
+          }
+          settled = null
           const result = await syncPluginMcpServers(plugins, { signal: run.signal })
           if (result.wrote) {
             changed()
           }
-          settled = result.settled ? version : null
-          failures = 0
+          if (result.settled) {
+            settled = version
+            failures = 0
+          } else {
+            settled = null
+            if (!run.signal.aborted) {
+              failures += 1
+            }
+          }
         } catch (error) {
           log(`[mcp-servers] could not sync plugin servers: ${String(error)}`)
           failures += 1

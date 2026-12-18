@@ -1,25 +1,32 @@
 // The waiting ask of several questions, as steps: each answered or picked line folds to one muted row
 // ("✓ Label: answer", Change on a pick), and only the first open line shows, bold over its reply rows.
 // The answer that fills the last open line posts them all as one comment; Send posts a partial set,
-// lines left open as no answer. A line answered, or sent and on its way, folds the same and stays. The
-// comment box below still types: its Enter holds the words, with their images, files and skills, as
-// the answer of the line its "Replying to" names, like a pick.
+// lines left open, or skipped (Skip; undone from their folded row), as no answer. A line answered, or
+// sent and on its way, folds the same and stays. The comment box below still types: its Enter holds
+// the words, with their images, files and skills, as the answer of the line its "Replying to" names,
+// like a pick.
 import { LoaderCircle } from 'lucide-react'
-import { useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from 'react'
+import { toast } from 'sonner'
+import { useEffect, useEffectEvent, useLayoutEffect, useRef } from 'react'
 import { Button } from '@/components/ui/button'
 import { useTranslate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
+import { focusAtEnd } from '@/lib/text-input/focus/editable-target'
 import {
+  botItemPicksText,
   botItemQuestionLine,
+  botItemSplitMultiAnswer,
   type BotItemQuestionShape
 } from '../../../../../shared/bots/bot-item-ask'
 import {
   botItemHeldAnswerIsReply,
   type BotItemHeldAnswer
 } from '../../../../../shared/bots/bot-item-held-answers'
+import { botItemHeldAnswersLimitNotice } from './bot-item-held-answers'
+import { botItemOtherSeed } from './bot-item-other-drafts'
 import { BotItemMarkdown } from './BotItemMarkdown'
 import { BotItemFoldedLine, botItemShownAnswer } from './BotItemFoldedAnswer'
-import { BotItemQuickReplyRows } from './BotItemQuickReplyRows'
+import { BOT_ITEM_OPEN_QUESTION_TEXT, BotItemQuickReplyRows } from './BotItemQuickReplyRows'
 import type { BotItemQuestionSteps, BotItemQuickReplyActions } from './use-bot-item-question-steps'
 
 /** An answer's Markdown on its line: its first paragraph runs on after the arrow. */
@@ -71,109 +78,156 @@ export function BotItemAnswerLine({
 
 function focusInView(node: HTMLElement | null | undefined): void {
   if (node) {
-    node.focus({ preventScroll: true })
+    focusAtEnd(node, { preventScroll: true })
     node.scrollIntoView({ block: 'nearest', inline: 'nearest' })
   }
 }
+
+const EMPTY_CHECKS: ReadonlySet<string> = new Set()
 
 export function BotItemQuestionStep({
   shape,
   answered,
   steps,
-  actions
+  actions,
+  drafts,
+  onDraftChange,
+  checks,
+  onChecksChange,
+  onDropLine
 }: {
   shape: BotItemQuestionShape
   /** Per line, the words a posted comment, or a send on its way, answered it with. */
   answered: readonly (string | null)[]
   steps: BotItemQuestionSteps
   actions: BotItemQuickReplyActions
+  /** Per line, words typed in Other… and not held yet: kept by the ask's store, past a remount. */
+  drafts: readonly string[]
+  onDraftChange: (index: number, words: string) => void
+  /** Per line, checked rows on a pick-several question before Next or Send commits them; kept by the
+   *  same store as `drafts`. */
+  checks: readonly (ReadonlySet<string> | undefined)[]
+  onChecksChange: (
+    index: number,
+    next: (previous: ReadonlySet<string> | undefined) => ReadonlySet<string> | undefined
+  ) => void
+  /** A line's answer is held, sent or in the box: its words and checks both go. */
+  onDropLine: (index: number) => void
 }): React.JSX.Element {
   const t = useTranslate()
   const rows = useRef<HTMLDivElement | null>(null)
   const sendButton = useRef<HTMLButtonElement | null>(null)
   // After a pick, focus moves on: to the next open line's first control, else to Send.
   const moveFocus = useRef(false)
-  // Per line, words typed in Other… and not held yet: kept while another line shows.
-  const [drafts, setDrafts] = useState<Readonly<Record<number, string>>>({})
-  // What waits for a hold of Other… words to show in the picks: Send, or an answer into the box.
-  const afterHold = useRef<
-    { kind: 'send' } | { kind: 'restore'; index: number; pick: BotItemHeldAnswer } | null
-  >(null)
+  // A held answer to put back in the box once the shown line's uncommitted edits are held.
+  const pendingRestore = useRef<{ index: number; pick: BotItemHeldAnswer } | null>(null)
   // A picked line reopened by Change (the steps keep it); its pick, or a new one, folds it again.
-  const { picks, lines, sending, reopened } = steps
-  const shown =
-    reopened !== null && lines.includes(reopened) ? reopened : lines.find((index) => !picks[index])
+  const { picks, lines, sending, reopened, skipped } = steps
+  const waits = (index: number): boolean => !picks[index] && !skipped.includes(index)
+  const shown = reopened !== null && lines.includes(reopened) ? reopened : lines.find(waits)
+  const shownDecision = shown === undefined ? undefined : shape.decisions[shown]
   const draft = shown === undefined ? '' : (drafts[shown] ?? '').trim()
+  const shownMulti = shownDecision?.multi === true
+  const checkedOf = (held: ReadonlySet<string> | undefined, index: number): ReadonlySet<string> =>
+    held ??
+    botItemSplitMultiAnswer(shape.decisions[index]!.replies, picks[index]?.words ?? '').labels
+  const shownChecked =
+    shown !== undefined && shownMulti ? checkedOf(checks[shown], shown) : EMPTY_CHECKS
+  const shownWords =
+    shownDecision && shownMulti
+      ? botItemPicksText(shownDecision.replies, shownChecked, draft)
+      : draft
+  const hasOtherOpen = shown !== undefined && lines.some((index) => index !== shown && waits(index))
   useLayoutEffect(() => {
     if (!moveFocus.current) {
       return
     }
     moveFocus.current = false
-    // A reopened line's own pick first, so Enter keeps it: its reply, or Other… holding its words;
-    // else the line's first control.
+    // A reopened single-pick focuses its pick so Enter keeps it; multi-pick focuses its first control
+    // so Enter does not accidentally uncheck a restored row.
     focusInView(
-      rows.current?.querySelector<HTMLElement>('[aria-pressed="true"]') ??
-        (reopened === null ? null : rows.current?.querySelector<HTMLElement>('input')) ??
-        rows.current?.querySelector<HTMLElement>('button, input') ??
+      (!shownMulti ? rows.current?.querySelector<HTMLElement>('[aria-pressed="true"]') : null) ??
+        (reopened === null || shownMulti
+          ? null
+          : rows.current?.querySelector<HTMLElement>('textarea')) ??
+        rows.current?.querySelector<HTMLElement>('button, textarea') ??
         sendButton.current
     )
   })
-  const setDraft = (index: number, words: string): void =>
-    setDrafts((previous) => ({ ...previous, [index]: words }))
+  const setCheck = (index: number, next: ReadonlySet<string> | undefined): void =>
+    onChecksChange(index, () => next)
   // The line's pick again keeps it and folds the line, as a new pick does.
+  // Refused, the words stay on the line, saying why.
   const hold = (index: number, words: string): void => {
-    steps.pick(index, words)
-    setDraft(index, '')
+    const over = steps.pick(index, words)
+    if (over) {
+      toast.error(botItemHeldAnswersLimitNotice(t, over))
+      return
+    }
+    onDropLine(index)
     moveFocus.current = true
   }
-  /** The shown line's Other… words, held as its answer before another line shows or Send posts, so
-   *  only the shown line ever has words not held. True when they were. `holdOnly` (Change): held,
-   *  never posted, though they fill the last open line, as the line changed waits for its new answer. */
-  const holdDraft = (holdOnly = false): boolean => {
-    if (shown === undefined || !draft) {
+  // Keep the shown line's uncommitted picks/words before reopening another line, without auto-posting.
+  const holdShown = (): boolean => {
+    if (shown === undefined) {
       return false
     }
-    setDraft(shown, '')
-    if (botItemHeldAnswerIsReply(picks[shown], draft)) {
+    if (!shownWords) {
+      if (shown === reopened && shownMulti && picks[shown]) {
+        setCheck(shown, undefined)
+        steps.pick(shown, '', true)
+        return true
+      }
       return false
     }
-    steps.pick(shown, draft, holdOnly)
+    onDropLine(shown)
+    if (botItemHeldAnswerIsReply(picks[shown], shownWords)) {
+      return false
+    }
+    steps.pick(shown, shownWords, true)
     return true
   }
   const change = (index: number, pick: BotItemHeldAnswer): void => {
+    const decision = shape.decisions[index]!
     const shownPick = botItemShownAnswer(pick)
-    const reply = shape.decisions[index]!.replies.some((r) =>
-      botItemHeldAnswerIsReply(pick, r.label)
-    )
+    const reply = decision.replies.some((r) => botItemHeldAnswerIsReply(pick, r.label))
     // Typed words with images, files or skills go back into the box, which keeps them all.
     // So does any answer to a question without replies, whose answer field is the box.
     if (
-      shape.decisions[index]!.replies.length === 0 ||
+      decision.replies.length === 0 ||
       (!reply && (pick.images.length > 0 || shownPick.files.length > 0 || pick.skills.length > 0))
     ) {
-      // The shown Other… words are held first; the box takes the answer once that shows, as two
-      // writes in one click would race.
-      if (holdDraft(true)) {
-        afterHold.current = { kind: 'restore', index, pick }
+      // The shown edits are held first; the box takes the answer once that shows, as two writes race.
+      if (holdShown()) {
+        pendingRestore.current = { index, pick }
       } else {
         ownWords(index, pick)
       }
       return
     }
-    holdDraft(true)
-    if (!reply) {
-      setDraft(index, pick.words)
+    holdShown()
+    if (decision.multi) {
+      setCheck(index, botItemSplitMultiAnswer(decision.replies, pick.words).labels)
+    }
+    // Words edited after an earlier Change are newer than the pick: they stay.
+    const seed = botItemOtherSeed(decision, pick)
+    if (!drafts[index] && seed) {
+      onDraftChange(index, seed)
     }
     steps.reopen(index)
     moveFocus.current = true
   }
   const send = (): void => {
-    if (holdDraft()) {
-      // Sent once the hold shows in the picks.
-      afterHold.current = { kind: 'send' }
-      return
+    const override =
+      shown !== undefined && (shownWords || (shown === reopened && shownMulti))
+        ? { index: shown, words: shownWords || null }
+        : undefined
+    const outcome = steps.send(override)
+    if (typeof outcome === 'object') {
+      toast.error(botItemHeldAnswersLimitNotice(t, outcome))
+    } else if (outcome === 'sent' && shown !== undefined) {
+      onDropLine(shown)
     }
-    steps.send()
   }
   const ownWords = (index: number, words: BotItemHeldAnswer | string): void => {
     // Your words for this line, in the box: they take over its pick, and Enter answers it. A held
@@ -188,28 +242,52 @@ export function BotItemQuestionStep({
     actions.edit(words)
   }
   const runAfterHold = useEffectEvent(() => {
-    const next = afterHold.current
-    afterHold.current = null
-    if (next?.kind === 'send') {
-      steps.send()
-    } else if (next) {
-      ownWords(next.index, next.pick)
+    const restore = pendingRestore.current
+    pendingRestore.current = null
+    if (restore) {
+      ownWords(restore.index, restore.pick)
     }
   })
   useEffect(() => {
-    if (afterHold.current) {
+    if (pendingRestore.current) {
       runAfterHold()
     }
   }, [steps])
   const total = shape.decisions.length
-  const count = shape.decisions.filter((_, index) => picks[index] || answered[index]).length
-  const picked = picks.filter(Boolean).length
+  const hasHeld = (index: number): boolean =>
+    Boolean(picks[index]) && (index !== reopened || !shape.decisions[index]!.multi)
+  const count = shape.decisions.filter(
+    (_, index) => hasHeld(index) || answered[index] || (index === shown && Boolean(shownWords))
+  ).length
+  const canSend = Boolean(shownWords) || lines.some(hasHeld)
+  const skip = (index: number, on: boolean): void => {
+    // A reopened pick skipped goes, so Send doesn't post it.
+    if (on && picks[index]) {
+      steps.pick(index, '')
+    }
+    steps.skip?.(index, on)
+    moveFocus.current = true
+  }
   return (
     <>
       {shape.decisions.map((decision, index) => {
         const open = lines.includes(index)
         const pick = open ? picks[index] : null
         const words = pick ?? answered[index]
+        if (open && skipped.includes(index)) {
+          return (
+            <BotItemFoldedLine
+              key={decision.question}
+              question={decision.question}
+              skipped
+              onOpen={() => {
+                // The shown line's uncommitted words are held first, as Change does.
+                holdShown()
+                skip(index, false)
+              }}
+            />
+          )
+        }
         if (index === shown || (open && !pick)) {
           return null
         }
@@ -231,41 +309,69 @@ export function BotItemQuestionStep({
           </div>
         )
       })}
-      {shown !== undefined ? (
+      {shown !== undefined && shownDecision ? (
         <div className="mt-1.5">
-          <div className="font-semibold [&_p]:font-semibold">
-            <BotItemMarkdown text={shape.decisions[shown]!.question} />
+          <div className={cn(BOT_ITEM_OPEN_QUESTION_TEXT, 'flex items-start gap-2')}>
+            <BotItemMarkdown text={shownDecision.question} className="min-w-0 flex-1" />
+            {steps.skip ? (
+              <button
+                type="button"
+                aria-label={t('bots.items.ask.skipQuestion', 'Skip this question')}
+                className="-mr-1 shrink-0 rounded-sm px-1 text-xs font-normal leading-5 text-muted-foreground outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/50"
+                onClick={() => skip(shown, true)}
+              >
+                {t('bots.items.ask.skip', 'Skip')}
+              </button>
+            ) : null}
           </div>
           <BotItemQuickReplyRows
             key={shown}
             rowsRef={rows}
-            question={shape.decisions[shown]!.question}
-            quickReplies={shape.decisions[shown]!.replies}
+            question={shownDecision.question}
+            quickReplies={shownDecision.replies}
+            multi={shownMulti}
+            multiAction={hasOtherOpen ? 'next' : 'none'}
+            checked={shownMulti ? shownChecked : undefined}
+            onCheckedChange={(update) =>
+              onChecksChange(shown, (previous) => {
+                // A reopened pick keeps none checked; an unpicked line with none checked has no draft.
+                const next = update(checkedOf(previous, shown))
+                return next.size > 0 || picks[shown] ? next : undefined
+              })
+            }
             onPick={(reply, edit) =>
               edit ? ownWords(shown, reply.label) : hold(shown, reply.label)
             }
             onOther={(words) => hold(shown, words)}
             onAnswerInBox={(words) => {
               steps.bind(shown)
-              setDraft(shown, '')
+              onDropLine(shown)
               actions.type(words)
             }}
             current={picks[shown]?.words}
             other={drafts[shown] ?? ''}
-            onOtherChange={(words) => setDraft(shown, words)}
+            onOtherChange={(words) => onDraftChange(shown, words)}
           />
         </div>
       ) : null}
       <div className="mt-2 flex items-center gap-2">
         <span className="min-w-0 flex-1 truncate text-xs text-muted-foreground">
-          {t('bots.items.ask.answeredCount', '{{count}} of {{total}} answered', { count, total })}
+          {skipped.length > 0
+            ? t('bots.items.ask.answeredSkippedCount', '{{count}} answered, {{skipped}} skipped', {
+                count,
+                skipped: skipped.length
+              })
+            : t('bots.items.ask.answeredCount', '{{count}} of {{total}} answered', {
+                count,
+                total
+              })}
         </span>
         <Button
           ref={sendButton}
           type="button"
           size="sm"
           className="shrink-0"
-          disabled={!sending && picked === 0 && !draft}
+          disabled={sending || !canSend}
           aria-busy={sending || undefined}
           onClick={send}
         >

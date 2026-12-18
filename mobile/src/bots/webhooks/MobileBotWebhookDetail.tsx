@@ -29,6 +29,7 @@ import {
 import type { PhoneWebhook, PhoneWebhookCall } from './mobile-webhook-operations'
 import { usePhoneWebhookCalls } from './use-phone-webhooks'
 import { copyPhoneWebhookUrl } from './mobile-webhook-url-copy'
+import { visibleWithOverflow } from '../../../../src/shared/list-overflow'
 
 const URL_KEY_MASK = '••••••••'
 // Closed lists show this many; Show all reveals the rest the host returned.
@@ -269,13 +270,14 @@ function RecentCalls(props: {
   const read = usePhoneWebhookCalls(props.client, props.hook.hookId, props.version)
   const [showAll, setShowAll] = useState(false)
   const calls = read.status === 'ready' ? read.value : []
-  const shown = showAll ? calls : calls.slice(0, SHOWN_CALLS)
+  const collapsed = visibleWithOverflow(calls, SHOWN_CALLS)
+  const shown = showAll ? calls : collapsed.visible
   return (
     <>
       <SectionHeader
         title={t('bots.webhooks.recentCalls', 'Recent calls')}
         trailing={
-          calls.length > SHOWN_CALLS ? (
+          collapsed.hiddenCount > 0 ? (
             <MobileBotTextButton
               label={
                 showAll

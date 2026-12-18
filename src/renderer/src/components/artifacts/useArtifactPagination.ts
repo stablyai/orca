@@ -51,7 +51,7 @@ export function useArtifactPagination(
   loadArtifacts: () => Promise<void>
   loadMoreArtifacts: () => Promise<void>
   removeArtifact: (identity: string, slug: string) => void
-  setError: (error: string | null) => void
+  setError: React.Dispatch<React.SetStateAction<string | null>>
 } {
   const accountIdentity = artifactAccountIdentity(authStatus)
   const [artifactState, setArtifactState] = useState<{

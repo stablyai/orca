@@ -7,7 +7,8 @@ import {
   assertWslDistroMayStart,
   isQuietConnectFailure,
   WslOrcadConnectionSupersededError,
-  WslOrcadLaunchDeferredError
+  WslOrcadLaunchDeferredError,
+  joinUnlessRefused
 } from './wsl-orcad-connection-errors'
 import type { WslHostUpdateIntent } from '../../../shared/remote-runtime/wsl-hosts/wsl-host-types'
 import { errorMessage } from '../../../shared/errors/error-message'
@@ -21,14 +22,20 @@ import {
 } from './wsl-orcad-connection-status'
 import { wslDistroHolderKey } from '../discovery/wsl-distro-holder-record'
 import { defaultWslOrcadEnvironmentId, deployAndLaunchWslOrcad } from './wsl-orcad-deploy'
-import type { WslOrcadDeployOptions, WslOrcadLaunch } from './wsl-orcad-launch-contract'
+import type { WslOrcadLaunch } from './wsl-orcad-launch-contract'
 import { createWslOrcadHostTransport } from './wsl-orcad-host-transport'
 import { resolveWslOrcadPairing } from './wsl-orcad-pairing-identity'
+import * as pairing from './wsl-orcad-connect-pairing'
 import { trackWslOrcadHostEnvironment } from './wsl-orcad-host-environments'
 import { listenWslOrcadStdioBridgeOnPreferredPort } from './wsl-orcad-stdio-bridge'
+import { refreshedWslOrcadConnection } from './wsl-orcad-connection-refresh'
 import { wslConnectDeploySpawns } from './wsl-orcad-connect-stop-fence'
+import {
+  assertBackgroundStillRunning,
+  gateTransportOnBackgroundStops
+} from './wsl-orcad-background-stop-fences'
 
-export type WslOrcadConnectOptions = Pick<WslOrcadDeployOptions, 'pastUncountedTerminals'> & {
+export type WslOrcadConnectOptions = pairing.WslConnectPairingOptions & {
   environmentId?: string
   label?: string
   /** Rebinds a port a persisted pairing offer already names; 0 or absent picks a free one. */
@@ -69,8 +76,8 @@ export class WslOrcadConnectionManager {
     const key = wslDistroHolderKey(name)
     const pending = this.inFlight.get(key)
     if (pending) {
-      if (!options.intent && (!pending.noBoot || options.requireRunning)) {
-        return pending.promise
+      if (pairing.joinsPendingConnect(options) && (!pending.noBoot || options.requireRunning)) {
+        return joinUnlessRefused(pending.promise, options, () => this.ensure(distro, options))
       }
       // Update/Force needs its own deploy, and a connect that may boot can't ride on one that may
       // not (it would refuse a stopped distro the user asked for); run after it instead.
@@ -194,121 +201,124 @@ export class WslOrcadConnectionManager {
     const transport =
       this.dependencies.createTransport?.(target) ?? createWslOrcadHostTransport({ target })
     const spawns = wslConnectDeploySpawns(distro, transport, this.dependencies, options)
-    // Relaunch stopped orcad on each connect so distro restarts recover.
-    const launch = await (this.dependencies.deployAndLaunch ?? deployAndLaunchWslOrcad)(distro, {
-      environmentId,
-      label,
-      intent: options.intent,
-      pastUncountedTerminals: options.pastUncountedTerminals,
-      pairedOffer: await this.enrolledOffer(key, environmentId),
-      signal: options.signal,
-      // Only a connect that showed "Connecting" says what it waits for and which step it is on.
-      ...wslAddProgressReporter((pending) => {
-        if (!options.status && !options.requireRunning && !this.active.has(key) && stillCurrent()) {
-          this.dependencies.onChange?.(distro, null, pending)
-        }
-      }),
-      ...spawns.options
-    }).finally(spawns.dispose)
-    if (launch.outcome === 'deferred') {
-      throw new WslOrcadLaunchDeferredError(launch)
-    }
-    if (this.generation(key) !== generation) {
-      throw new WslOrcadConnectionSupersededError(distro)
-    }
-    const current = this.active.get(key)
-    const persisted = (await this.dependencies.getPairingOffer?.(environmentId)) ?? null
-    const paired = persisted ?? (await this.enrolledOffer(key, environmentId))
-    // Repair only persisted enrollment; an in-progress Add has no stored record to repair.
-    const recovery =
-      persisted && this.dependencies.pairingRecovery
-        ? { ...this.dependencies.pairingRecovery, environmentId }
-        : undefined
-    if (
-      current &&
-      current.connection.remotePort === launch.port &&
-      current.connection.environmentId === environmentId
-    ) {
-      const pairingOffer = await resolveWslOrcadPairing(
-        launch,
-        current.connection.localPort,
-        paired,
-        this.dependencies.verifyIdentity,
-        recovery
-      ).catch(async (error: unknown) => {
-        // Retire the rejected bridge or publishing its stale token would overwrite pairing repaired by the gate.
-        await this.drop(key, current)
-        throw error
-      })
-      if (this.generation(key) !== generation) {
+    // Past a dial killed unasked (a terminate's first sign), a background connect proves it runs.
+    const assertLive = async (): Promise<void> => {
+      if (!stillCurrent()) {
         throw new WslOrcadConnectionSupersededError(distro)
       }
-      return this.refreshOffer(
-        key,
-        current,
-        launch,
-        pairingOffer,
-        options.status ? status.ready : null
-      )
+      spawns.fence?.assertNotStopped()
+      await assertBackgroundStillRunning(distro)
     }
-    // Port changes invalidate the old bridge; reuse its local port, else the recorded one, when possible.
-    const preferredLocalPort =
-      current?.connection.localPort ??
-      options.localPort ??
-      (await this.dependencies.recordedLocalPort?.(environmentId)) ??
-      0
-    if (current) {
-      await this.drop(key, current)
-      this.dependencies.onChange?.(distro, null, status.pending)
-    }
-    const forward = await listenWslOrcadStdioBridgeOnPreferredPort(
-      transport,
-      {
-        environmentId,
-        distro,
-        remotePort: launch.port,
-        localPort: preferredLocalPort,
-        label: `Orca server in WSL: ${label}`
-      },
-      this.dependencies.listen
-    )
+    // Only a connect that showed "Connecting" says what it waits for and which step it is on.
+    const quietProgress = Boolean(options.status || options.requireRunning)
+    // A no-boot connect stays fenced until it ends: its listener's dials (pairing check) and a
+    // pairing repair spawn wsl.exe after the deploy, and a stop heard then must refuse them (E9).
     try {
-      if (this.generation(key) !== generation) {
-        throw new WslOrcadConnectionSupersededError(distro)
+      // Relaunch stopped orcad on each connect so distro restarts recover.
+      const launch = await (this.dependencies.deployAndLaunch ?? deployAndLaunchWslOrcad)(distro, {
+        environmentId,
+        label,
+        intent: options.intent,
+        pastLiveTerminals: options.pastLiveTerminals,
+        pairedOffer: options.freshPairing ? null : await this.enrolledOffer(key, environmentId),
+        signal: options.signal,
+        ...wslAddProgressReporter((pending) => {
+          if (!quietProgress && !this.active.has(key) && stillCurrent()) {
+            this.dependencies.onChange?.(distro, null, pending)
+          }
+        }),
+        ...spawns.options
+      })
+      if (launch.outcome === 'deferred') {
+        throw new WslOrcadLaunchDeferredError(launch)
       }
-      const pairingOffer = await resolveWslOrcadPairing(
-        launch,
-        forward.entry.localPort,
-        paired,
-        this.dependencies.verifyIdentity,
-        recovery
+      await assertLive()
+      const current = this.active.get(key)
+      const enrolled = () => this.enrolledOffer(key, environmentId)
+      const { paired, recovery, verifyIdentity } = await pairing.wslConnectPairing(
+        this.dependencies,
+        options,
+        { environmentId, distro, enrolled }
       )
-      if (this.generation(key) !== generation) {
-        throw new WslOrcadConnectionSupersededError(distro)
+      if (
+        current &&
+        current.connection.remotePort === launch.port &&
+        current.connection.environmentId === environmentId
+      ) {
+        const pairingOffer = await resolveWslOrcadPairing(
+          launch,
+          current.connection.localPort,
+          paired,
+          verifyIdentity,
+          recovery
+        ).catch(async (error: unknown) => {
+          // Retire the rejected bridge or publishing its stale token would overwrite pairing repaired by the gate.
+          await this.drop(key, current)
+          throw error
+        })
+        // A refused check dial reads as an unanswered bridge, which alone would not fail this.
+        await assertLive()
+        const announce = options.status ? status.ready : null
+        return this.refreshOffer(key, current, launch, pairingOffer, announce)
       }
-      const entry: ActiveWslOrcadConnection = {
-        forward,
-        connection: {
-          distro,
+      // Port changes invalidate the old bridge; reuse its local port, else the recorded one, when possible.
+      const preferredLocalPort =
+        current?.connection.localPort ??
+        options.localPort ??
+        (await this.dependencies.recordedLocalPort?.(environmentId)) ??
+        0
+      if (current) {
+        await this.drop(key, current)
+        this.dependencies.onChange?.(distro, null, status.pending)
+      }
+      // Every dial (check, pairing, census, panes) honors a background sequence's held fence.
+      const forward = await listenWslOrcadStdioBridgeOnPreferredPort(
+        gateTransportOnBackgroundStops(transport, distro),
+        {
           environmentId,
-          localPort: forward.entry.localPort,
+          distro,
           remotePort: launch.port,
-          fullVersion: launch.fullVersion,
-          pid: launch.pid,
-          linuxUser: launch.linuxUser,
-          defaultLinuxUser: launch.defaultLinuxUser,
-          pairingOffer,
-          deferredUpdate: launch.deferredUpdate ?? null,
-          close: () => this.closeEntry(key, entry)
+          localPort: preferredLocalPort,
+          label: `Orca server in WSL: ${label}`
+        },
+        this.dependencies.listen
+      )
+      try {
+        await assertLive()
+        const pairingOffer = await resolveWslOrcadPairing(
+          launch,
+          forward.entry.localPort,
+          paired,
+          verifyIdentity,
+          recovery
+        )
+        await assertLive()
+        const entry: ActiveWslOrcadConnection = {
+          forward,
+          connection: {
+            distro,
+            environmentId,
+            localPort: forward.entry.localPort,
+            remotePort: launch.port,
+            fullVersion: launch.fullVersion,
+            pid: launch.pid,
+            linuxUser: launch.linuxUser,
+            defaultLinuxUser: launch.defaultLinuxUser,
+            pairingOffer,
+            deferredUpdate: launch.deferredUpdate ?? null,
+            close: () => this.closeEntry(key, entry)
+          }
         }
+        this.active.set(key, entry)
+        trackWslOrcadHostEnvironment(entry.connection, entry.connection)
+        this.dependencies.onChange?.(distro, entry.connection, status.ready)
+        return entry.connection
+      } catch (error) {
+        await forward.close()
+        throw error
       }
-      this.active.set(key, entry)
-      trackWslOrcadHostEnvironment(entry.connection, entry.connection)
-      this.dependencies.onChange?.(distro, entry.connection, status.ready)
-      return entry.connection
-    } catch (error) {
-      await forward.close()
-      throw error
+    } finally {
+      spawns.dispose()
     }
   }
 
@@ -320,19 +330,13 @@ export class WslOrcadConnectionManager {
     /** Reported even when nothing changed; null stays quiet then. */
     announce: WslOrcadConnectionStatus | null
   ): WslOrcadConnection {
-    const deferredUpdate = launch.deferredUpdate ?? null
-    const changed =
-      pairingOffer !== entry.connection.pairingOffer ||
-      launch.fullVersion !== entry.connection.fullVersion ||
-      launch.pid !== entry.connection.pid ||
-      JSON.stringify(deferredUpdate) !== JSON.stringify(entry.connection.deferredUpdate)
-    if (changed) {
-      const { fullVersion, pid } = launch
-      entry.connection = { ...entry.connection, pairingOffer, fullVersion, pid, deferredUpdate }
+    const refreshed = refreshedWslOrcadConnection(entry.connection, launch, pairingOffer)
+    if (refreshed) {
+      entry.connection = refreshed
       this.active.set(key, entry)
     }
     trackWslOrcadHostEnvironment(entry.connection, entry.connection)
-    if (changed || announce) {
+    if (refreshed || announce) {
       this.dependencies.onChange?.(entry.connection.distro, entry.connection, announce ?? READY)
     }
     return entry.connection

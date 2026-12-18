@@ -1,10 +1,12 @@
 import { useEffect, useState, useSyncExternalStore } from 'react'
 import { translate } from '../../i18n/i18n'
 import { useTranslate, type Translate } from '../../i18n/use-translate'
+import { hostCopyCodeText } from '@/lib/host-copy/host-copy-text'
 import { useClipboardTextCopyFeedback } from '../../hooks/clipboard/use-clipboard-text-copy-feedback'
 import {
   antigravityChatSignInRunning as running,
   cancelAntigravityChatSignIn,
+  clearAntigravityChatSignInError,
   completeAntigravityChatSignIn,
   observeAntigravityChatSignIn,
   readAntigravityChatSignIn,
@@ -12,6 +14,12 @@ import {
   subscribeAntigravityChatSignIns,
   type AntigravityChatSignInView
 } from '../../runtime/provider-accounts/sign-in/antigravity-chat-sign-in-status'
+import {
+  GOOGLE_ACCOUNT_VERIFICATION_HELP,
+  GOOGLE_ACCOUNT_VERIFICATION_HELP_HOST,
+  GOOGLE_VERIFICATION_CHALLENGE_HOST,
+  type AntigravityVerificationTarget
+} from '../../../../shared/agent-accounts/antigravity/antigravity-account-verification'
 import type { RuntimeClientTarget } from '../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import type {
   AntigravityChatAuth,
@@ -142,7 +150,22 @@ export function useAntigravityChatSignInControls(props: {
         })
   const ownFlow = running(flow) && flow.flowId !== null
   const action = signInAction(flow, auth, error)
+  const intent = action === 'retry' ? view.retryIntent : action
   const line = status === 'known' ? chatSignInLine(flow, auth, openFailed, t) : null
+  const verification: AntigravityVerificationTarget | null =
+    flow?.phase === 'failed' && flow.verificationRequired
+      ? flow.verificationUrl
+        ? {
+            kind: 'verify',
+            href: flow.verificationUrl,
+            host: GOOGLE_VERIFICATION_CHALLENGE_HOST
+          }
+        : {
+            kind: 'help',
+            href: GOOGLE_ACCOUNT_VERIFICATION_HELP,
+            host: GOOGLE_ACCOUNT_VERIFICATION_HELP_HOST
+          }
+      : null
   return {
     flow,
     known: status === 'known',
@@ -151,10 +174,14 @@ export function useAntigravityChatSignInControls(props: {
     ownFlow,
     url: ownFlow && flow?.phase === 'waiting' ? (flow.url ?? null) : null,
     line,
+    verification,
+    requestError: error,
     alert:
       error ??
       (status === 'readFailed' ? readFailed : null) ??
-      (flow?.phase === 'failed' ? (flow.error ?? failed) : null) ??
+      (flow?.phase === 'failed'
+        ? (hostCopyCodeText(flow.errorCode, t) ?? flow.error ?? failed)
+        : null) ??
       (copy.status === 'failed' ? copyFailed : null),
     action,
     pending,
@@ -162,11 +189,13 @@ export function useAntigravityChatSignInControls(props: {
     copyLabel: t('accounts.antigravity.chatCopyLink', 'Copy sign-in link'),
     signInDisabled: props.disabled || pending || status !== 'known' || otherClients(flow),
     recoveryDisabled: props.disabled || pending || otherClients(flow),
-    start: () =>
-      act(() => startAntigravityChatSignIn(owner, action === 'retry' ? view.retryIntent : action)),
+    startForAccount: (changeAccount: boolean, copy?: (url: string) => void) =>
+      act(() => startAntigravityChatSignIn(owner, changeAccount ? 'changeAccount' : intent, copy)),
+    start: () => act(() => startAntigravityChatSignIn(owner, intent)),
     /** Signs agy in to another Google account; the host saves both logins. */
     addAccount: () => act(() => startAntigravityChatSignIn(owner, 'changeAccount')),
     cancel: () => act(() => cancelAntigravityChatSignIn(owner)),
+    dismissError: () => clearAntigravityChatSignInError(owner),
     send: (pasted: string, refused: (message: string) => void) =>
       act(async () => {
         const refusal = await completeAntigravityChatSignIn(owner, pasted)

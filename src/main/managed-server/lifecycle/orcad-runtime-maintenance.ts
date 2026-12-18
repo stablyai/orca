@@ -123,6 +123,7 @@ export async function runManagedOrcadUpdate(
         candidateVersion: result.fullVersion,
         code: result.code,
         reason: result.reason,
+        ...(result.liveTerminals !== undefined ? { liveTerminals: result.liveTerminals } : {}),
         // Force may override policy deferrals, including a newer host build.
         forceable:
           isForceableOrcadDeferral(result) || result.code === ORCAD_ACTIVATION_POLICY_REFUSED_CODE

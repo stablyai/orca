@@ -47,7 +47,15 @@ export class WorkerDockDelegationWake {
   }
 
   get armed(): boolean {
-    return this.microtask || this.timer !== undefined || this.backfillTimer !== undefined
+    return (
+      !this.closed &&
+      (this.microtask || this.timer !== undefined || this.backfillTimer !== undefined)
+    )
+  }
+
+  /** Invalidates and notifies each source without letting a subscriber error escape or abort the rest. */
+  wakeSources(sources: Iterable<string>): void {
+    this.wake(sources)
   }
 
   private schedule(): void {
@@ -66,7 +74,20 @@ export class WorkerDockDelegationWake {
       this.delay = 0
       return
     }
-    if (this.db.db.isTransaction) {
+    let inTransaction: boolean
+    try {
+      inTransaction = this.db.db.isTransaction
+    } catch (error) {
+      // The connection is closed or unusable; drop pending wakes so nothing escapes or spins.
+      console.warn('[orchestration] worker dock delegation wake transaction check failed', error)
+      this.delay = 0
+      this.pending.clear()
+      return
+    }
+    if (this.closed) {
+      return
+    }
+    if (inTransaction) {
       this.delay = Math.min(MAX_DELAY_MS, Math.max(1, this.delay * 2))
       this.timer = setTimeout(() => {
         this.timer = undefined
@@ -77,18 +98,32 @@ export class WorkerDockDelegationWake {
     }
     this.delay = 0
     const pending = [...this.pending]
-    this.pending.clear()
-    const committed = new Set(
-      this.db.db
-        .prepare('SELECT m.id FROM json_each(?) selected JOIN messages m ON m.id = selected.value')
-        .all(JSON.stringify(pending.map(([id]) => id)))
-        .map((row) => String(row.id))
-    )
-    this.wake(pending.flatMap(([id, source]) => (committed.has(id) ? [source] : [])))
+    let sources: string[]
+    try {
+      const committed = new Set(
+        this.db.db
+          .prepare(
+            'SELECT m.id FROM json_each(?) selected JOIN messages m ON m.id = selected.value'
+          )
+          .all(JSON.stringify(pending.map(([id]) => id)))
+          .map((row) => String(row.id))
+      )
+      sources = pending.flatMap(([id, source]) => (committed.has(id) ? [source] : []))
+    } catch (error) {
+      // The commit check failed after the handoff wrote; wake its sources so open islands and
+      // later reads can recover from SQLite without crashing the host or spinning.
+      console.warn('[orchestration] worker dock delegation wake commit check failed', error)
+      sources = pending.map(([, source]) => source)
+    } finally {
+      for (const [id] of pending) {
+        this.pending.delete(id)
+      }
+    }
+    this.wake(sources)
   }
 
   private scheduleBackfill(delay: number): void {
-    if (this.backfillTimer !== undefined) {
+    if (this.closed || this.backfillTimer !== undefined) {
       return
     }
     this.backfillTimer = setTimeout(() => {
@@ -103,34 +138,61 @@ export class WorkerDockDelegationWake {
       this.backfillDelay = 0
       return
     }
-    if (this.db.db.isTransaction) {
-      this.backfillDelay = Math.min(MAX_DELAY_MS, Math.max(1, this.backfillDelay * 2))
-      this.scheduleBackfill(this.backfillDelay)
+    let backfilled: string[] | null = null
+    let more = false
+    try {
+      if (this.db.db.isTransaction) {
+        this.backfillDelay = Math.min(MAX_DELAY_MS, Math.max(1, this.backfillDelay * 2))
+        this.scheduleBackfill(this.backfillDelay)
+        return
+      }
+      this.backfillDelay = 0
+      backfilled = backfillWorkerDockDelegations(this.db)
+      // Not run while the session lineage is still loading: the host hook asks again. A page ran and
+      // more remain: the next one runs on a later turn, so no one turn holds the main thread long.
+      more = backfilled !== null && !workerDockDelegationsBackfilled(this.db)
+    } catch (error) {
+      // The page rolled back with its cursor (or status read failed); the next current read or host
+      // change asks again.
+      console.warn('[orchestration] worker dock delegation backfill failed', error)
+      this.backfillDelay = 0
+      more = false
+    }
+    if (this.closed) {
       return
     }
-    this.backfillDelay = 0
-    let backfilled: string[] | null = null
-    try {
-      backfilled = backfillWorkerDockDelegations(this.db)
-    } catch {
-      // The page rolled back with its cursor; the next current read or host change asks again.
-    }
-    // Not run while the session lineage is still loading: the host hook asks again. A page ran and
-    // more remain: the next one runs on a later turn, so no one turn holds the main thread long.
-    this.backfill = backfilled !== null && !workerDockDelegationsBackfilled(this.db)
+    this.backfill = more
     this.wake(backfilled ?? [])
-    if (this.backfill) {
+    if (this.backfill && !this.closed) {
       this.scheduleBackfill(0)
     }
   }
 
   private wake(sources: Iterable<string>): void {
-    const unique = new Set(sources)
-    for (const source of unique) {
-      this.db.workerDockSources.invalidate(source)
+    if (this.closed) {
+      return
     }
-    if (unique.size) {
+    const unique = new Set(sources)
+    if (!unique.size) {
+      return
+    }
+    for (const source of unique) {
+      if (this.closed) {
+        return
+      }
+      try {
+        this.db.workerDockSources.invalidate(source)
+      } catch (error) {
+        console.warn('[orchestration] worker dock source invalidation listener threw', error)
+      }
+    }
+    if (this.closed) {
+      return
+    }
+    try {
       this.db.crewChanges.notify(new Set(['topology']))
+    } catch (error) {
+      console.warn('[orchestration] worker dock delegation wake notification threw', error)
     }
   }
 

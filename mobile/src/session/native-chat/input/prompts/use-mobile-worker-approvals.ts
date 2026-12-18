@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useMemo, useState } from 'react'
 import * as z from 'zod'
 import {
   bindDeferredRpcOperation,
@@ -17,7 +17,7 @@ import {
   type OrchestrationWorkerApprovalEntry
 } from '../../../../../../src/shared/orchestration/orchestration-crew'
 import type { MobilePairedServerAsks } from './use-mobile-paired-server-asks'
-import type { WorkerApprovalDecision } from '../../../../../../src/shared/orchestration/approvals/worker-approval-payload'
+import type { WorkerApprovalAnswerDecision } from '../../../../../../src/shared/orchestration/approvals/worker-approval-payload'
 import {
   formatOrcaSessionAddress,
   isOrcaSessionId
@@ -31,7 +31,7 @@ export type MobileWorkerApprovals = {
   /** Closed ones, for their lines in the transcript; the same array until one changes. */
   receipts: readonly MobileWorkerApproval[]
   /** Resolves once the host took the answer; a prompt that closed meanwhile leaves on its own. */
-  answer: (entry: MobileWorkerApproval, decision: WorkerApprovalDecision) => Promise<boolean>
+  answer: (entry: MobileWorkerApproval, decision: WorkerApprovalAnswerDecision) => Promise<boolean>
   /** Asks from paired servers' agents to this chat's agent, answered in the same card slot. */
   pairedServerAsks?: MobilePairedServerAsks
 }
@@ -176,7 +176,10 @@ export function useMobileWorkerApprovals({
   }, [nextLapse])
 
   const answer = useCallback(
-    async (entry: MobileWorkerApproval, decision: WorkerApprovalDecision): Promise<boolean> => {
+    async (
+      entry: MobileWorkerApproval,
+      decision: WorkerApprovalAnswerDecision
+    ): Promise<boolean> => {
       if (!client) {
         return false
       }
@@ -203,9 +206,13 @@ export function useMobileWorkerApprovals({
     [client, onAnswered, onAnswerError]
   )
 
-  const open = received.some((entry) => lapsed(entry, now))
-    ? received.filter((entry) => !lapsed(entry, now))
-    : received
+  const open = useMemo(
+    () =>
+      received.some((entry) => lapsed(entry, now))
+        ? received.filter((entry) => !lapsed(entry, now))
+        : received,
+    [received, now]
+  )
   return { open, receipts: receipts.party === party ? receipts.list : NONE, answer }
 }
 

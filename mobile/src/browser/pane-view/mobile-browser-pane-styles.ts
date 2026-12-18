@@ -7,19 +7,13 @@ export const mobileBrowserPaneStylesSheet = themedStyleSheet((colors) => ({
   root: {
     flex: 1,
     minHeight: 0,
-    backgroundColor: colors.bgBase
+    backgroundColor: colors.chatCanvas
   },
   viewport: {
     flex: 1,
     minHeight: 0,
     overflow: 'hidden',
-    backgroundColor: colors.bgBase
-  },
-  browserImageHost: {
-    ...StyleSheet.absoluteFill,
-    alignItems: 'center',
-    justifyContent: 'center',
-    overflow: 'hidden'
+    backgroundColor: colors.chatCanvas
   },
   browserImageFill: {
     width: '100%',
@@ -43,7 +37,7 @@ export const mobileBrowserPaneStylesSheet = themedStyleSheet((colors) => ({
     overflow: 'hidden'
   },
   browserImage: {
-    backgroundColor: colors.bgBase
+    backgroundColor: colors.chatCanvas
   },
   // Only the spinner or the reason; no scrim, which read as a grey wash over a light page.
   overlay: {

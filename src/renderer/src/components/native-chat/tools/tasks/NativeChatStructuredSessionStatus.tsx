@@ -1,4 +1,5 @@
-import { lazy, Suspense, useCallback, useContext, useEffect, useMemo, useState } from 'react'
+import { Suspense, useCallback, useEffect, useMemo, useState } from 'react'
+import { lazyWithRetry } from '@/app-shell/startup/lazy-with-retry'
 import type { RuntimeClientTarget } from '../../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import { useNativeChatPinnedWorkerApprovals } from '../../worker-approvals/native-chat-worker-approval-feed'
 import { useWorkerDockFeed } from './dock/worker-dock-feed'
@@ -7,7 +8,7 @@ import type {
   WorkerDockElsewhereEntry,
   WorkerDockSnapshot
 } from '../../../../../../shared/orchestration/dock/worker-dock'
-import { openWorkerDockElsewhere, openWorkerDockRow } from './dock/worker-dock-open'
+import { openWorkerDockElsewhere, useWorkerDockExpandedDetail } from './dock/worker-dock-open'
 import { useWorkerDockOwnerActions } from './dock/use-worker-dock-owner-actions'
 import { WorkerDockFeedLossesContext, workerDockStopBlock } from './dock/worker-dock-stop-check'
 import {
@@ -22,20 +23,19 @@ import {
 } from '../../../../../../shared/orchestration/orchestration-runtime-capabilities'
 import { pairedHostClientCapabilities } from '@/runtime/rpc/targets/paired-host-client-capabilities'
 import { NativeChatBackgroundTasksStatus } from './NativeChatBackgroundTasksStatus'
-import { NativeChatCrewBackgroundTasksStatus } from './NativeChatCrewBackgroundTasksStatus'
+import { workerDockOpenerPane } from './dock/worker-dock-focus-return'
+import { structuredReadOwnerKey } from '../../session/structured/read/structured-agent-session-read-owner-registry'
 import type { StructuredSessionBackgroundTasksView } from '../../../../../../shared/agent-session/view/structured-session-background-tasks-view'
 import { useStructuredSessionChildRowContext } from './use-structured-session-child-row-context'
 import type { StructuredSessionTaskStop } from './use-structured-session-task-stop'
 import { openNativeChatSubagent } from '../../subagents/native-chat-open-subagent'
-import {
-  NativeChatCrewContext,
-  useNativeChatCrew
-} from '../../../orchestration-crew/use-native-chat-crew'
 
-const WorkerDockProviderDetailsDialog = lazy(() =>
-  import('./dock/WorkerDockProviderDetailsDialog').then((module) => ({
-    default: module.WorkerDockProviderDetailsDialog
-  }))
+const WorkerDockProviderDetailsDialog = lazyWithRetry(
+  () =>
+    import('./dock/WorkerDockProviderDetailsDialog').then((module) => ({
+      default: module.WorkerDockProviderDetailsDialog
+    })),
+  { reloadKey: 'worker-dock-provider-details-dialog' }
 )
 
 /** An exited worker whose dispatch is still open is not settled: with the feed away it has no Stop. */
@@ -59,8 +59,6 @@ export function NativeChatStructuredSessionStatus(props: {
   /** The agent whose view the pane shows, marked current in the strip. */
   currentAgentId?: string | null
 }): React.JSX.Element {
-  // The chat's crew, when it has one: the strip then shows even with no background work.
-  const crew = useNativeChatCrew(useContext(NativeChatCrewContext))
   const [expanded, setExpanded] = useState<{ sessionId: string; expanded: boolean } | null>(null)
   const childRowContext = useStructuredSessionChildRowContext(
     props.paneKey,
@@ -164,11 +162,16 @@ export function NativeChatStructuredSessionStatus(props: {
   const [providerDetails, setProviderDetails] = useState<{
     row: WorkerDockRowView
     opener: HTMLElement
+    /** The session and host it was opened for; another one closes it. */
+    owner: string
+    pane: Element | null
   } | null>(null)
-  const workerOpen = useCallback(
-    (row: WorkerDockRowView) => openWorkerDockRow(row, target),
-    [target]
-  )
+  const detailsOwner = structuredReadOwnerKey(props.sessionId, target)
+  // Another session or host closes the dialog during render, so it never shows the old one's text.
+  if (providerDetails && providerDetails.owner !== detailsOwner) {
+    setProviderDetails(null)
+  }
+  const shownDetails = providerDetails?.owner === detailsOwner ? providerDetails : null
   // Other chats rows are read-only counts; with the feed lost they could be stale, so none show.
   const elsewhere = feed.available ? feed.snapshot?.elsewhere : undefined
   const elsewhereOpen = useCallback(
@@ -189,6 +192,18 @@ export function NativeChatStructuredSessionStatus(props: {
   const failureFocus = useWorkerDockFailureFocusHandoff()
   const owner = useWorkerDockOwnerActions(target, feed.party, controlledWorkerIdentities, stopBlock)
   const { failure } = owner
+  // A cached detail can lag its identity: its reason belongs only to the settlement that detail
+  // came with. Clicking an already-expanded row collapses it without another host round-trip.
+  const expandedDetail = useWorkerDockExpandedDetail({
+    expanded: expandedHere,
+    target,
+    resolveRow: (id) => {
+      const row = controlledWorkerRows.get(id)
+      return row
+        ? { row, reasonCurrent: feed.rows.get(id)?.settlement === row.settlement }
+        : undefined
+    }
+  })
   // An attempt that ends with no failure line (it succeeded, or was dismissed) hands focus to no
   // line: a later, unrelated failure must not take it.
   const attemptOpen = Boolean(failure) || owner.pending.size > 0
@@ -197,31 +212,6 @@ export function NativeChatStructuredSessionStatus(props: {
       failureFocus.release()
     }
   }, [attemptOpen, failureFocus])
-  if (crew) {
-    // The suspended crew panel's strip keeps main's own view while it is enabled.
-    return (
-      <NativeChatCrewBackgroundTasksStatus
-        isVisible={props.isVisible}
-        tasks={backgroundTasks.tasks}
-        settledTasks={backgroundTasks.settledTasks}
-        {...(backgroundTasks.children
-          ? { childViews: backgroundTasks.children, childRowContext }
-          : {})}
-        indicatorActive={backgroundTasks.isMonitoring}
-        supportsTaskStop={backgroundTasks.supportsStop}
-        offersStopAll={backgroundTasks.offersStopAll}
-        incomplete={backgroundTasks.incomplete}
-        stoppingTaskIds={stop.stoppingTaskIds}
-        stoppingAll={stop.stoppingAll}
-        expanded={expandedHere}
-        onExpandedChange={(value) => setExpanded({ sessionId: props.sessionId, expanded: value })}
-        onStop={stop.onStop}
-        currentAgentId={props.currentAgentId ?? null}
-        onShowAgent={(providerId) => openNativeChatSubagent(props.paneKey, providerId)}
-        crew={crew}
-      />
-    )
-  }
   return (
     <WorkerDockFeedLossesContext.Provider value={feed.readLosses}>
       <NativeChatBackgroundTasksStatus
@@ -229,7 +219,8 @@ export function NativeChatStructuredSessionStatus(props: {
         sessionId={props.sessionId}
         workerRows={controlledWorkerRows}
         workerIdentities={controlledWorkerIdentities}
-        onOpenWorker={workerOpen}
+        onOpenWorker={expandedDetail.openOrToggle}
+        expandedWorkerDetail={expandedDetail.active}
         onWorkerAction={owner.action}
         onClearAll={owner.clearAll}
         loadWindow={feed.loadWindow}
@@ -249,18 +240,29 @@ export function NativeChatStructuredSessionStatus(props: {
         stoppingAll={stop.stoppingAll}
         expanded={expandedHere}
         onExpandedChange={(value) => {
+          if (!value) {
+            expandedDetail.clear()
+          }
           setExpanded({ sessionId: props.sessionId, expanded: value })
         }}
         onStop={stop.onStop}
         currentAgentId={props.currentAgentId ?? null}
         onShowAgent={(providerId) => openNativeChatSubagent(props.paneKey, providerId)}
-        onShowProviderDetails={(row, opener) => setProviderDetails({ row, opener })}
+        onShowProviderDetails={(row, opener) =>
+          setProviderDetails({
+            row,
+            opener,
+            owner: detailsOwner,
+            pane: workerDockOpenerPane(opener)
+          })
+        }
       />
-      {providerDetails ? (
+      {shownDetails ? (
         <Suspense fallback={null}>
           <WorkerDockProviderDetailsDialog
-            row={providerDetails.row}
-            opener={providerDetails.opener}
+            row={shownDetails.row}
+            opener={shownDetails.opener}
+            openerPane={shownDetails.pane}
             sessionId={props.sessionId}
             target={target}
             onClose={() => setProviderDetails(null)}

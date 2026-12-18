@@ -18,8 +18,10 @@ import {
   tryGetProviderForPty,
   type ResolvedPtyHost
 } from '../provider/registry'
+import { ptyIdOfKillTarget } from '../../../memory/teammate-resource-usage'
 import { finishPtyShutdown, isPtyAlreadyGoneError } from '../provider/liveness'
 import { publishSyntheticExit, stopLegacyRelayBridgedPty } from '../runtime/kill'
+import type { PtyWindowHolderRegistry } from '../delivery/pty-window-holder'
 import {
   PtyExitProof,
   PtyRetirementWithoutProof
@@ -28,6 +30,7 @@ import {
 export type PtyKillIpcDeps = {
   store?: Store
   runtime?: OrcaRuntimeService
+  ptyWindowHolders?: PtyWindowHolderRegistry
   getLocalPtyProviderStartupPromise: (hostId?: ResolvedPtyHost) => Promise<void> | undefined
   shutdownProviderAndDetectExit: (
     provider: IPtyProvider,
@@ -41,11 +44,44 @@ export type PtyKillIpcDeps = {
 export function installPtyKillIpcHandler(deps: PtyKillIpcDeps): void {
   getPtyIpc().handle(
     'pty:kill',
-    (_event, args: { id: string; keepHistory?: boolean; replaced?: boolean }) =>
-      stopRendererOwnedPty(deps, args)
+    async (event, args: { id: string; keepHistory?: boolean; replaced?: boolean }) => {
+      // The Resource Manager ends a teammate's terminal by the opaque id its sample gave it.
+      const resolvedArgs =
+        typeof args?.id === 'string' ? { ...args, id: ptyIdOfKillTarget(args.id) } : args
+      const holders = deps.ptyWindowHolders
+      const mayStop = () =>
+        !holders ||
+        (holders.resolveSlotForSender(event.sender) !== null &&
+          (typeof resolvedArgs?.id !== 'string' ||
+            !resolvedArgs.id ||
+            holders.isHoldingOrUnheldFullWindowEvent(event, resolvedArgs.id)))
+      if (!mayStop()) {
+        return
+      }
+      return stopRendererOwnedPty(deps, resolvedArgs, () => {
+        if (!mayStop()) {
+          throw new Error('terminal_pane_owner_changed')
+        }
+      })
+    }
   )
-  getPtyIpc().handle('pty:killFenced', (_event, args: PtyFencedTerminationRequest | undefined) =>
-    stopFencedRendererPty(deps, args)
+  getPtyIpc().handle(
+    'pty:killFenced',
+    async (event, args: PtyFencedTerminationRequest | undefined) => {
+      if (deps.ptyWindowHolders) {
+        if (deps.ptyWindowHolders.resolveSlotForSender(event.sender) === null) {
+          return { outcome: 'refused', reason: 'unsupported' } satisfies PtyFencedTerminationOutcome
+        }
+        if (
+          typeof args?.id === 'string' &&
+          args.id &&
+          !deps.ptyWindowHolders.isHoldingOrUnheldFullWindowEvent(event, args.id)
+        ) {
+          return { outcome: 'refused', reason: 'attached' } satisfies PtyFencedTerminationOutcome
+        }
+      }
+      return stopFencedRendererPty(deps, args)
+    }
   )
   // Agent Sleep asks before capturing anything; the kill itself still enforces it.
   getPtyIpc().handle('pty:sleepAdmitted', (_event, args: { id: string; paneKey: string }) => {
@@ -60,31 +96,47 @@ export function installPtyKillIpcHandler(deps: PtyKillIpcDeps): void {
 }
 
 /** Label successful replacement stops as handoff; failed stops leave no label. */
-export async function stopReplacedPanePty(deps: PtyKillIpcDeps, id: string): Promise<void> {
-  await stopRendererOwnedPtyAs(deps, { id }, 'replaced')
+export async function stopReplacedPanePty(
+  deps: PtyKillIpcDeps,
+  id: string,
+  options?: { resumesAgent?: boolean; validateOwner?: () => void }
+): Promise<void> {
+  await stopRendererOwnedPtyAs(
+    deps,
+    { id },
+    options?.resumesAgent ? 'replaced-resume' : 'replaced',
+    options?.validateOwner
+  )
 }
 
 /** Settle only after shutdown is observed or synthesized. */
 export async function stopRendererOwnedPty(
   deps: PtyKillIpcDeps,
-  args: { id: string; keepHistory?: boolean; replaced?: boolean }
+  args: { id: string; keepHistory?: boolean; replaced?: boolean },
+  validateOwner?: () => void
 ): Promise<void> {
   // A restart whose replacement never spawned still keeps its pane.
   if (args?.replaced === true) {
-    await stopReplacedPanePty(deps, args.id)
+    await stopReplacedPanePty(deps, args.id, { validateOwner })
     return
   }
   // Hibernation must retain the pane's wake binding.
   if (args?.keepHistory === true && typeof args.id === 'string') {
     deps.runtime?.assertAgentSleepAdmitted(args.id)
   }
-  await stopRendererOwnedPtyAs(deps, args, args?.keepHistory === true ? 'reversible' : null)
+  await stopRendererOwnedPtyAs(
+    deps,
+    args,
+    args?.keepHistory === true ? 'reversible' : null,
+    validateOwner
+  )
 }
 
 async function stopRendererOwnedPtyAs(
   deps: PtyKillIpcDeps,
   args: { id: string; keepHistory?: boolean },
-  intentionalStop: TerminalIntentionalStopKind | null
+  intentionalStop: TerminalIntentionalStopKind | null,
+  validateOwner?: () => void
 ): Promise<void> {
   if (typeof args?.id !== 'string' || !args.id || isRemoteRuntimePtyId(args.id)) {
     // Runtime handles belong to terminal.close; unowned routing could target a local provider.
@@ -99,7 +151,7 @@ async function stopRendererOwnedPtyAs(
     : undefined
   let stopped = false
   try {
-    await stopRendererOwnedPtyProcess(deps, args)
+    await stopRendererOwnedPtyProcess(deps, args, validateOwner)
     stopped = true
   } finally {
     settleStop?.(stopped)
@@ -112,7 +164,8 @@ async function stopRendererOwnedPtyAs(
 
 async function stopRendererOwnedPtyProcess(
   deps: PtyKillIpcDeps,
-  args: { id: string; keepHistory?: boolean }
+  args: { id: string; keepHistory?: boolean },
+  validateOwner?: () => void
 ): Promise<void> {
   const { store, runtime, getLocalPtyProviderStartupPromise, shutdownProviderAndDetectExit } = deps
   runtime?.markPtyStopRequested?.(args.id)
@@ -126,6 +179,7 @@ async function stopRendererOwnedPtyProcess(
   const startupPromise = getLocalPtyProviderStartupPromise(resolvePtyExecutionHost(args.id))
   if (startupPromise) {
     await startupPromise
+    validateOwner?.()
   }
   const provider = tryGetProviderForPty(args.id)
   if (!provider && connectionId) {
@@ -173,6 +227,7 @@ async function stopFencedRendererPty(
     !args.expectedIncarnationId ||
     typeof args.requireNoAgentOwner !== 'boolean' ||
     typeof args.requireUnattached !== 'boolean' ||
+    (args.requireIdle !== undefined && args.requireIdle !== true) ||
     isRemoteRuntimePtyId(args.id) ||
     resolvePtyExecutionHost(args.id) !== LOCAL_EXECUTION_HOST_ID
   ) {
@@ -207,7 +262,13 @@ async function stopFencedRendererPty(
           args.expectedIncarnationId
         )
       )
-      deps.runtime?.onPtyExit(args.id, -1, args.expectedIncarnationId)
+      if (result.outcome === 'already_exited') {
+        deps.runtime?.onPtyExit(args.id, -1, args.expectedIncarnationId, {
+          hostExitConfirmed: true
+        })
+      } else {
+        deps.runtime?.onPtyExit(args.id, -1, args.expectedIncarnationId)
+      }
       deps.rememberSyntheticKillExit(args.id, args.expectedIncarnationId)
       deps.sendPtyExitToRenderer({
         id: args.id,

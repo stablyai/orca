@@ -96,3 +96,14 @@ export function mobileSnapshotInventoryOnlyChanged(
     mobileSnapshotVisibleContentUnchanged(existing, next)
   )
 }
+
+/** The same publisher and the same rows: a store of `next` would tell clients nothing. */
+export function mobileSnapshotUnchanged(
+  existing: RuntimeMobileSessionTabsSnapshot,
+  next: RuntimeMobileSessionTabsSnapshot
+): boolean {
+  return (
+    mobileSnapshotIdentityUnchanged(existing, next) &&
+    headlessMobileSnapshotContentUnchanged(existing, next)
+  )
+}

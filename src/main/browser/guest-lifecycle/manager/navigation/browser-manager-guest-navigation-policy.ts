@@ -3,8 +3,13 @@ import {
   redactKagiSessionToken,
   toSecureCertificateEndpoint
 } from '../../../../../shared/browser/navigation/browser-url'
-import { isChromiumInternalErrorUrl } from './browser-main-frame-navigation'
+import {
+  isChromiumInternalErrorUrl,
+  isStartedByOwnPage,
+  isStartedByTopDocument
+} from './browser-main-frame-navigation'
 import { readGuestNavigationState } from '../../navigation/browser-guest-navigation-state'
+import { getLastDesktopUserInputStartedAt } from '../../input/browser-guest-input-gesture'
 import { BROWSER_GUEST_SUBFRAME_UNLOADED_CHANNEL } from '../../../../../shared/browser/identity/browser-subframe-unload'
 import {
   noteBrowserGuestSubframeNavigation,
@@ -12,12 +17,13 @@ import {
   settleBrowserGuestSubframe
 } from './browser-guest-frame-user-agent-demand'
 import { watchDecisionBlockedMainFrames } from '../../../sessions/requests/browser-session-request-decisions'
+import { BrowserManagerGuestPopupPolicy } from '../popups/browser-manager-guest-popup-policy'
+import { isLocalFileLinkFromLocalPage } from '../popups/browser-local-file-link-policy'
+import { installBrowserGuestUnloadPolicy } from '../../navigation/browser-guest-unload-policy'
 import {
-  BrowserManagerGuestPopupPolicy,
-  isLocalFileLinkFromLocalPage
-} from '../popups/browser-manager-guest-popup-policy'
-import { allowPageUnload } from '../../navigation/browser-guest-unload-policy'
-import { initiatingFrameUrl } from '../../prompts/browser-external-app-launch'
+  initiatingFrameUrl,
+  noteBrowserStartedLoadCommitted
+} from '../../prompts/browser-external-app-launch'
 import { isSameExtensionNavigation } from '../../../../../shared/browser/extensions/browser-extension-url'
 import {
   browserNavigationLeavesFaviconOrigin,
@@ -25,11 +31,18 @@ import {
   remoteTabFaviconUrl
 } from '../../../../../shared/browser/browser-favicon-url'
 
+import { WindowPageRows } from '../window-page-rows'
+
 export abstract class BrowserManagerGuestNavigationPolicy extends BrowserManagerGuestPopupPolicy {
+  readonly windowPageRows = new WindowPageRows()
+
   protected installGuestNavigationPolicy(guest: Electron.WebContents): () => void {
+    let popupNeedsActivation = this.popupOwnerContextByGuestId.has(guest.id)
+    let browserStartedLoad = false
     const navigationGuard = (
       event: Electron.Event<{ initiator?: Electron.WebFrameMain | null }>,
-      url: string
+      url: string,
+      isMainFrame: boolean
     ): boolean => {
       // Challenge resources use HTTP(S) blobs; opaque blobs remain blocked.
       if (url.startsWith('blob:https://') || url.startsWith('blob:http://')) {
@@ -47,23 +60,30 @@ export abstract class BrowserManagerGuestNavigationPolicy extends BrowserManager
       if (!normalizeBrowserNavigationUrl(url)) {
         // Initial-src validation does not cover later navigations.
         event.preventDefault()
-        this.requestExternalAppLaunch(
-          guest,
-          url,
-          () => initiatingFrameUrl(event.initiator),
-          // A null initiator is a browser-started load, e.g. a typed URL that redirects.
-          Boolean(event.initiator)
-        )
+        this.requestExternalAppLaunch(guest, url, () => initiatingFrameUrl(event.initiator), {
+          // A request with no observable initiator cannot borrow the tab's site.
+          pageInitiated: Boolean(event.initiator),
+          // Only the top document navigating itself speaks for the tab's site (window.open and
+          // frame requests cannot prove that), and an agent's navigation must not open apps unasked.
+          unattended:
+            isMainFrame &&
+            isStartedByTopDocument(guest, event.initiator) &&
+            !this.isAgentLeadingGuest(guest.id) &&
+            (!popupNeedsActivation || getLastDesktopUserInputStartedAt(guest) !== null)
+        })
         return false
       }
       return true
     }
 
     const willNavigateHandler = (event: Electron.Event, url: string): void => {
+      // Electron emits this for renderer navigations even if the initiating frame is gone.
+      browserStartedLoad = false
       if (isLocalFileLinkFromLocalPage(guest, url)) {
         return
       }
-      navigationGuard(event, url)
+      // will-navigate reports main-frame navigations only.
+      navigationGuard(event, url, true)
     }
 
     const willRedirectHandler = (
@@ -72,14 +92,18 @@ export abstract class BrowserManagerGuestNavigationPolicy extends BrowserManager
       _isInPlace: boolean,
       isMainFrame: boolean
     ): void => {
-      if (!navigationGuard(event, url) || isChromiumInternalErrorUrl(url)) {
+      if (!navigationGuard(event, url, isMainFrame) || isChromiumInternalErrorUrl(url)) {
         return
       }
       if (!isMainFrame) {
         noteBrowserGuestSubframeNavigation(guest, url, event.frame)
         return
       }
-      this.updatePendingNavigationForRedirect(guest.id, url)
+      this.updatePendingNavigationForRedirect(
+        guest.id,
+        url,
+        isStartedByOwnPage(guest, event.initiator)
+      )
       void this.retargetTabIdentity(guest, url)
     }
 
@@ -132,6 +156,7 @@ export abstract class BrowserManagerGuestNavigationPolicy extends BrowserManager
       this.notifyBrowserGuestStateChanged(guest.id)
     }
 
+    let publishedUrl: string | null = null
     const didStartNavigationHandler = (
       event: Electron.Event<Electron.WebContentsDidStartNavigationEventParams>,
       url: string,
@@ -142,6 +167,10 @@ export abstract class BrowserManagerGuestNavigationPolicy extends BrowserManager
         noteBrowserGuestSubframeNavigation(guest, url, event.frame)
         return
       }
+      if (!isInPlace) {
+        // A popup's initial navigation can lack an initiator even when the opener requested it.
+        browserStartedLoad = !event.initiator && (publishedUrl !== null || !popupNeedsActivation)
+      }
       if (isChromiumInternalErrorUrl(url)) {
         return
       }
@@ -150,7 +179,7 @@ export abstract class BrowserManagerGuestNavigationPolicy extends BrowserManager
         this.remoteTabFaviconUrlByGuestId.delete(guest.id)
       }
       // getURL() still names the committed document; UA writers need the in-flight target.
-      this.startPendingNavigation(guest.id, url)
+      this.startPendingNavigation(guest.id, url, isStartedByOwnPage(guest, event.initiator))
       void this.presentTabIdentityAtNavigationStart(guest, url, isInPlace)
       this.certificateTrustController?.onMainFrameNavigationStarted(guest.id)
       // Replacement navigation must not replay a previous pre-registration failure.
@@ -166,7 +195,6 @@ export abstract class BrowserManagerGuestNavigationPolicy extends BrowserManager
       this.notifyBrowserGuestStateChanged(guest.id)
     }
 
-    let publishedUrl: string | null = null
     // pushState with an unchanged address still adds a history entry the Back button must see.
     let publishedHistory = ''
     const readHistory = (): string => {
@@ -175,6 +203,12 @@ export abstract class BrowserManagerGuestNavigationPolicy extends BrowserManager
     }
 
     const didNavigateHandler = (_event: Electron.Event, url: string): void => {
+      // Why not page-started loads: a page reloading itself must not earn another unasked launch.
+      if (browserStartedLoad) {
+        browserStartedLoad = false
+        popupNeedsActivation = false
+        noteBrowserStartedLoadCommitted(guest)
+      }
       // A redirect can still land on another origin.
       if (browserNavigationLeavesFaviconOrigin(publishedUrl, url)) {
         this.remoteTabFaviconUrlByGuestId.delete(guest.id)
@@ -208,10 +242,10 @@ export abstract class BrowserManagerGuestNavigationPolicy extends BrowserManager
       }
     }
 
-    // Renderer webviews keep their own icon. An offscreen page's icon arriving publishes; later
-    // swaps (animated or status icons) ride the page's next publish instead of one per frame.
+    // A listed page's icon arriving publishes; later swaps (animated or status icons) ride the page's
+    // next publish instead of one per frame.
     const faviconUpdatedHandler = (_event: Electron.Event, favicons: string[]): void => {
-      if (!this.isListedAsServerPage(guest.id)) {
+      if (!this.isListedAsServerPage(guest.id) && !this.windowPageRows.observed) {
         return
       }
       const next = remoteTabFaviconUrl(pickDisplayableFaviconUrl(favicons))
@@ -228,7 +262,7 @@ export abstract class BrowserManagerGuestNavigationPolicy extends BrowserManager
 
     // Offscreen pages have no renderer; titles parse after commit and loads finish later.
     const offscreenStateChangedHandler = (): void => {
-      if (this.isListedAsServerPage(guest.id)) {
+      if (this.isListedAsServerPage(guest.id) || this.windowPageRows.observed) {
         this.offscreenGuestStateNotices.schedule(String(guest.id))
       }
     }
@@ -264,7 +298,7 @@ export abstract class BrowserManagerGuestNavigationPolicy extends BrowserManager
       const { processId, routingId } = guest.mainFrame
       guest.emit('did-fail-load', {}, -20, 'ERR_BLOCKED_BY_CLIENT', url, true, processId, routingId)
     })
-    guest.on('will-prevent-unload', allowPageUnload)
+    const disposeUnloadPolicy = installBrowserGuestUnloadPolicy(guest)
     const handleDestroyed = (): void => {
       const browserTabId = this.tabIdByWebContentsId.get(guest.id)
       // Primary guests also own per-page callbacks that capture their WebContents.
@@ -297,7 +331,7 @@ export abstract class BrowserManagerGuestNavigationPolicy extends BrowserManager
         guest.off('did-fail-provisional-load', subframeSettled)
         guest.off('ipc-message', subframeUnloaded)
         guest.off('did-fail-load', didFailLoadHandler)
-        guest.off('will-prevent-unload', allowPageUnload)
+        disposeUnloadPolicy()
       }
     }
   }

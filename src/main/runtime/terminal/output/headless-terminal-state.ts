@@ -1,6 +1,6 @@
 import { OrcaRuntimeWithMaybeHydrateHeadlessFromRenderer } from './headless-terminal-hydration'
 import type { RuntimeHeadlessTerminal } from '../records/runtime-terminal-state-records'
-import { HeadlessEmulator } from '../../../daemon/emulation/headless-emulator'
+import { getLoadedHeadlessEmulator } from '../../../daemon/emulation/headless-emulator-loader'
 import { shouldForwardHeadlessTerminalQueryReply } from './headless-terminal-query-reply-policy'
 import { isNativeWindowsConptyPty } from './terminal-model-query-authority'
 import { getTerminalViewAttributes } from '../view/terminal-view-attribute-store'
@@ -33,7 +33,10 @@ export abstract class OrcaRuntimeWithCreatePtyHeadlessTerminalState extends Orca
 
   /** Headless and phone replies share the per-agent reply policy desktop applies in its renderer. */
   shouldForwardTerminalQueryReply(ptyId: string, reply: string): boolean {
-    return shouldForwardHeadlessTerminalQueryReply(this.ptysById.get(ptyId)?.launchAgent, reply)
+    return shouldForwardHeadlessTerminalQueryReply(
+      this.ptysById.get(ptyId)?.launchAgent ?? this.getPaneAgentForTuiIdle(ptyId),
+      reply
+    )
   }
 
   /** Create runtime emulators with query forwarding and ConPTY DA1 override for seed, hydration and live bytes; daemon emulators use another factory. */
@@ -46,6 +49,7 @@ export abstract class OrcaRuntimeWithCreatePtyHeadlessTerminalState extends Orca
     // When the owning daemon holds authoritative scrollback, avoid duplicating 5,000 rows (~5.7 MiB/terminal) in main.
     const providerOwnsScrollback =
       this.ptyController?.canProvideAuthoritativeBufferSnapshot?.(ptyId) === true
+    const HeadlessEmulator = getLoadedHeadlessEmulator()
     const emulator = new HeadlessEmulator({
       cols: dims.cols,
       rows: dims.rows,

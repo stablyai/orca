@@ -214,6 +214,29 @@ function choiceOf(
   }
 }
 
+/** Filters repo-backed worktree rows to one host when requested; returns the same array when unscoped. */
+export function filterWorktreesByHost(
+  worktrees: ResolvedWorktree[],
+  requiredHostId?: ExecutionHostId
+): ResolvedWorktree[] {
+  return requiredHostId === undefined
+    ? worktrees
+    : worktrees.filter((row) => row.hostId === requiredHostId)
+}
+
+/** One worktree match wins; zero or several throw the canonical selector errors. */
+export function selectSingleWorktreeCandidate(
+  candidates: readonly ResolvedWorktree[]
+): ResolvedWorktree {
+  if (candidates.length === 1) {
+    return candidates[0]
+  }
+  if (candidates.length > 1) {
+    throw new Error('selector_ambiguous')
+  }
+  throw new Error(WORKSPACE_SELECTOR_NOT_FOUND)
+}
+
 /** One match wins; several refuse with each choice's kind, host, path and selector. */
 export function selectWorkspaceCandidate(
   selector: string,

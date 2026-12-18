@@ -47,6 +47,7 @@ export function renderMobileTasksListSurface(
       onConnect={
         jiraConnectSupported
           ? () => {
+              setError('')
               bindJiraAccountHost()
               setShowJiraConnect(true)
             }
@@ -75,6 +76,7 @@ export function renderMobileTasksListSurface(
           ? {
               label: t('tasks.listSurface.connectLinearButton', 'Connect Linear'),
               onPress: () => {
+                setError('')
                 setLinearApiKeyDraft('')
                 setLinearConnectState('idle')
                 setLinearConnectError('')

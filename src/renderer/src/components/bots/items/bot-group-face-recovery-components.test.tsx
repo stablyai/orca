@@ -22,11 +22,11 @@ const avatars = vi.hoisted((): { reads: Read[] } => ({ reads: [] }))
 
 vi.mock('@/lib/bot-catalog', async (importOriginal) => ({
   ...(await importOriginal<Record<string, unknown>>()),
-  readBotAvatarPng: (bot: { id: string }) =>
-    new Promise<string | null>((resolve, reject) => {
+  readBotAvatarUpload: (bot: { id: string }) =>
+    new Promise<{ png: string | null; verified: boolean }>((resolve, reject) => {
       avatars.reads.push({
         botId: bot.id,
-        settle: (png) => (png instanceof Error ? reject(png) : resolve(png))
+        settle: (png) => (png instanceof Error ? reject(png) : resolve({ png, verified: true }))
       })
     })
 }))

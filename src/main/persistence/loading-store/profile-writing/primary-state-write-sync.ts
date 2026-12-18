@@ -2,7 +2,8 @@ import { writeSelectiveProfileState } from './profile-state-selective-write'
 import type { PrimaryStateWriteOperationsContext } from './primary-state-write-context'
 import {
   canReuseDurableProfileState,
-  markPrimaryStateWriteDurable
+  markPrimaryStateWriteDurable,
+  markSessionDomainsDurable
 } from './primary-state-write-runtime'
 
 export function writeToDiskSync(
@@ -27,23 +28,44 @@ export function writeToDiskSync(
     opts.expectedGeneration === undefined
       ? undefined
       : () => runtime.writeGeneration === opts.expectedGeneration
-  const selective = writeSelectiveProfileState(
-    authority,
-    serialization,
-    runtime.dirtyProfileStateDomains,
-    runtime.pendingAutomationRunsAfter,
-    isCurrent
-  )
+  const currentRuns = runtime.state.automationRuns
+  const committedDomains =
+    runtime.dirtyProfileStateDomains === null ? null : [...runtime.dirtyProfileStateDomains]
+  let selective: ReturnType<typeof writeSelectiveProfileState>
+  try {
+    selective = writeSelectiveProfileState(
+      authority,
+      serialization,
+      runtime.dirtyProfileStateDomains,
+      { kind: 'replace', runs: currentRuns },
+      isCurrent
+    )
+  } catch (error) {
+    runtime.automationRunsChanges.markReplace()
+    throw error
+  }
   if (selective.handled) {
     if (selective.aborted) {
       return false
     }
-    if (selective.consumedAutomationRuns) {
-      runtime.pendingAutomationRunsAfter = undefined
+    if (selective.replacedAutomationRuns !== undefined) {
+      runtime.automationRunsChanges.acknowledgeReplace(
+        selective.replacedAutomationRuns,
+        runtime.state.automationRuns
+      )
     }
     runtime.lastWrittenStateHash = null
     runtime.protectedSecrets.commitRetentionUpdates(selective.protectedSecretUpdates)
     markPrimaryStateWriteDurable(runtime, opts.expectedGeneration ?? runtime.writeGeneration)
+    markSessionDomainsDurable(runtime, committedDomains)
+    if (!isCurrent || isCurrent()) {
+      if (runtime.writeTimer) {
+        clearTimeout(runtime.writeTimer)
+        runtime.writeTimer = null
+      }
+      runtime.writeTimerKind = null
+      runtime.firstPendingSaveAt = null
+    }
     authority.scheduleBackup?.()
     return true
   }
@@ -57,24 +79,38 @@ export function writeToDiskSync(
   // The authority fences the revision even when the complete state is unchanged.
   if (canReuseDurableProfileState(runtime, stateHash)) {
     runtime.dirtyProfileStateDomains = new Set()
-    runtime.pendingAutomationRunsAfter = undefined
+    runtime.automationRunsChanges.acknowledgeReplace(currentRuns, runtime.state.automationRuns)
     markPrimaryStateWriteDurable(runtime, opts.expectedGeneration ?? runtime.writeGeneration)
+    markSessionDomainsDurable(runtime, null)
     return true
   }
-  if (built.domains && authority.writeCompleteSerializedDomains) {
-    authority.writeCompleteSerializedDomains(built.domains)
-  } else {
-    authority.writeSerializedState(built.payload)
+  try {
+    if (built.domains && authority.writeCompleteSerializedDomains) {
+      authority.writeCompleteSerializedDomains(built.domains)
+    } else {
+      authority.writeSerializedState(built.payload)
+    }
+  } catch (error) {
+    runtime.automationRunsChanges.markReplace()
+    throw error
   }
   runtime.dirtyProfileStateDomains = new Set()
-  runtime.pendingAutomationRunsAfter = undefined
+  runtime.automationRunsChanges.acknowledgeReplace(currentRuns, runtime.state.automationRuns)
   if (!isCurrent || isCurrent()) {
     runtime.lastWrittenStateHash = stateHash
     runtime.protectedSecrets.commitRetentionUpdates(protectedSecretUpdates)
+
+    if (runtime.writeTimer) {
+      clearTimeout(runtime.writeTimer)
+      runtime.writeTimer = null
+    }
+    runtime.writeTimerKind = null
+    runtime.firstPendingSaveAt = null
   } else {
     runtime.lastWrittenStateHash = null
   }
   markPrimaryStateWriteDurable(runtime, opts.expectedGeneration ?? runtime.writeGeneration)
+  markSessionDomainsDurable(runtime, null)
   authority.scheduleBackup?.()
   return true
 }

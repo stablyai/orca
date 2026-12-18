@@ -19,6 +19,8 @@ export type MobileDictationOwner = {
   readonly instance: object
   readonly sessionKey: string
   readonly client: RpcClient | null
+  // The computer the dictation runs on; the host outlives a route that moves to another computer.
+  readonly hostId: string
   readonly target: MobileDictationAwayTarget
   // The target tab's title, for the pill and its toasts.
   readonly title: string

@@ -1,9 +1,20 @@
-import { hostNewWorktreeSessionRoute } from '../../host-new-worktree-session-route'
+import { translate } from '../../i18n/mobile-i18n'
+import { triggerError, triggerSuccess } from '../../platform/haptics/haptics'
+import {
+  createdWorkspaceWarning,
+  hostNewWorktreeSessionRoute,
+  type CreatedWorkspaceWarning
+} from '../../host-new-worktree-session-route'
 import { workspaceRouteHref } from '../../navigation/workspace-execution-host'
-import { taskRepoServer } from '../repositories/task-repo-host-routing'
+import { taskRepoClient, taskRepoServer } from '../repositories/task-repo-host-routing'
 import { settingsRead } from '../../settings/mobile-settings-read-operations'
 import type { WorkspaceSshStateModel } from './use-mobile-tasks-workspace-ssh-state'
-import { WORKTREE_CREATE_TIMEOUT_MS } from '../../new-workspace/creation/workspace-create-timeout'
+import { connectionHostStatus } from '../../query/host-status-query'
+import { readAgentLaunchSupport } from '../../session/agent-launch/agent-launch-request'
+import { seedMobileCreatedChatDraft } from '../../session/native-chat/composer/drafts/mobile-created-chat-draft'
+import { uncertainCreateMessage } from '../../new-workspace/creation/runtime/new-workspace-create-copy'
+import { readNewWorktreeRuntimeCapabilities } from '../../new-workspace/creation/worktree-create-capability'
+import { createWorktreeWithNameRetry } from '../../new-workspace/creation/worktree-create-retry'
 import {
   type WorkspaceAgentChoice,
   isWorkspaceAgentEnabled,
@@ -16,28 +27,24 @@ import {
   resolveCreateSetupApproval,
   type CreateSetupApproval
 } from '../../new-workspace/creation/setup-hook-trust'
-import {
-  createdSetupReviewPrompt,
-  readSetupTrustMismatch
-} from '../../new-workspace/creation/created-worktree-setup-review'
+import { createdSetupReviewPrompt } from '../../new-workspace/creation/created-worktree-setup-review'
 import { setupHooksCreateSource } from '../../../../src/shared/worktree/setup-hooks-create-source'
 import { shouldResolveHostedReviewStartPoint } from '../../new-workspace/creation/hosted-review-start-point'
 import { useCallback } from 'react'
-import type { ActionableTaskItem, HostedStartPoint } from '../mobile-tasks-project-workspace-types'
+import type { ActionableTaskItem } from '../mobile-tasks-project-workspace-types'
 import type { SetupDecision } from '../mobile-tasks-provider-detail-types'
 import type { RuntimeTaskSettings } from '../mobile-tasks-view-state-types'
-import type { WorkspaceCreateParams } from '../../new-workspace/creation/workspace-create-params'
 import {
-  worktreeCreateRun,
-  worktreeMrBaseResolve,
-  worktreePrBaseResolve
-} from '../../new-workspace/creation/mobile-workspace-create-operations'
+  resolveComposerHostedItemBase,
+  type ComposerHostedBase
+} from '../../new-workspace/source-selection/composer-source-base-resolve'
 
 export function useMobileTasksWorkspaceCreateActions(model: WorkspaceSshStateModel) {
   const {
     client,
     ensureWorkspaceSshReady,
     getWorkspaceTargetRepo,
+    hostCapabilities,
     hostId,
     repos,
     resolveCreateSetupDecision,
@@ -69,7 +76,7 @@ export function useMobileTasksWorkspaceCreateActions(model: WorkspaceSshStateMod
       baseBranchOverride?: string,
       branchNameOverride?: string,
       sparseCheckoutOverride?: { directories: string[]; presetId?: string },
-      approved?: { setup?: CreateSetupApproval; hostedStartPoint?: HostedStartPoint }
+      approved?: { setup?: CreateSetupApproval; hostedStartPoint?: ComposerHostedBase }
     ): Promise<void> => {
       if (!client || !tasksSupported || !taskStateHydrated) {
         return
@@ -81,8 +88,11 @@ export function useMobileTasksWorkspaceCreateActions(model: WorkspaceSshStateMod
         if (!targetRepo) {
           throw new Error(
             item.provider === 'linear'
-              ? 'Add a Git repository before creating a Linear workspace.'
-              : 'Repository not found.'
+              ? translate(
+                  'tasks.workspaceCreateDrawer.addRepository',
+                  'Add a Git repository before creating a Linear workspace.'
+                )
+              : translate('tasks.workspaceCreateDrawer.repositoryNotFound', 'Repository not found.')
           )
         }
         await ensureWorkspaceSshReady(targetRepo)
@@ -136,109 +146,44 @@ export function useMobileTasksWorkspaceCreateActions(model: WorkspaceSshStateMod
         const trimmedWorkspaceName = workspaceNameOverride?.trim() ?? ''
         const nameIsAutoManaged =
           !trimmedWorkspaceName || trimmedWorkspaceName === workspaceLastAutoName
-        let params: WorkspaceCreateParams
         let hostedStartPoint = approved?.hostedStartPoint
-        if (item.provider === 'github') {
+        if (
+          !hostedStartPoint &&
+          (item.provider === 'github' || item.provider === 'gitlab') &&
+          shouldResolveHostedReviewStartPoint({ type: item.source.type, baseBranchOverride })
+        ) {
           const source = item.source
-          if (
-            !hostedStartPoint &&
-            shouldResolveHostedReviewStartPoint({
-              type: source.type,
-              baseBranchOverride
-            })
-          ) {
-            const reply = await worktreePrBaseResolve.request(
+          hostedStartPoint =
+            (await resolveComposerHostedItemBase({
               client,
-              {
-                repo: `id:${source.repoId}`,
-                prNumber: source.number,
-                ...(source.branchName ? { headRefName: source.branchName } : {}),
-                ...(source.isCrossRepository !== undefined
-                  ? { isCrossRepository: source.isCrossRepository }
-                  : {})
-              },
-              { timeoutMs: 30_000 }
-            )
-            const result = worktreePrBaseResolve.interpret(reply)
-            if ('error' in result) {
-              throw new Error(result.error)
-            }
-            // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the resolved arm requires `baseBranch` and passes the rest of the start point through, because the create params spread the record and the host reads what it recognises.
-            hostedStartPoint = result as HostedStartPoint
-          }
-          params = buildTaskWorkspaceCreateParams({
-            item,
-            targetRepoId: targetRepo.id,
-            setupDecision,
-            agent: selectedAgent,
-            workspaceName: workspaceNameOverride,
-            note: comment,
-            baseBranch: baseBranchOverride,
-            branchNameOverride,
-            sparseCheckout: sparseCheckoutOverride,
-            hostedStartPoint,
-            nameIsAutoManaged
-          })
-        } else if (item.provider === 'gitlab') {
-          const source = item.source
-          if (
-            !hostedStartPoint &&
-            shouldResolveHostedReviewStartPoint({
+              repoId: source.repoId,
+              provider: item.provider,
               type: source.type,
-              baseBranchOverride
-            })
-          ) {
-            const reply = await worktreeMrBaseResolve.request(
-              client,
-              {
-                repo: `id:${source.repoId}`,
-                mrIid: source.number,
-                ...(source.branchName ? { sourceBranch: source.branchName } : {}),
-                ...(source.isCrossRepository !== undefined
-                  ? { isCrossRepository: source.isCrossRepository }
-                  : {})
-              },
-              { timeoutMs: 30_000 }
-            )
-            const result = worktreeMrBaseResolve.interpret(reply)
-            if ('error' in result) {
-              throw new Error(result.error)
-            }
-            // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: as the PR arm above.
-            hostedStartPoint = result as HostedStartPoint
-          }
-          params = buildTaskWorkspaceCreateParams({
-            item,
-            targetRepoId: targetRepo.id,
-            setupDecision,
-            agent: selectedAgent,
-            workspaceName: workspaceNameOverride,
-            note: comment,
-            baseBranch: baseBranchOverride,
-            branchNameOverride,
-            sparseCheckout: sparseCheckoutOverride,
-            hostedStartPoint,
-            nameIsAutoManaged
-          })
-        } else {
-          params = buildTaskWorkspaceCreateParams({
-            item,
-            targetRepoId: targetRepo.id,
-            setupDecision,
-            agent: selectedAgent,
-            workspaceName: workspaceNameOverride,
-            note: comment,
-            baseBranch: baseBranchOverride,
-            // As desktop: Linear's suggested branch unless a picked base named the workspace.
-            branchNameOverride:
-              branchNameOverride ??
-              (item.provider === 'linear'
-                ? getUsableLinearBranchName(item.source.branchName)
-                : undefined),
-            sparseCheckout: sparseCheckoutOverride,
-            nameIsAutoManaged
-          })
+              number: source.number,
+              branchName: source.branchName,
+              baseRefName: source.baseRefName,
+              isCrossRepository: source.isCrossRepository
+            })) ?? undefined
         }
+        const params = buildTaskWorkspaceCreateParams({
+          item,
+          targetRepoId: targetRepo.id,
+          setupDecision,
+          agent: selectedAgent,
+          workspaceName: workspaceNameOverride,
+          note: comment,
+          baseBranch: baseBranchOverride || hostedStartPoint?.baseBranch,
+          compareBaseRef: hostedStartPoint?.compareBaseRef,
+          // As desktop: Linear's suggested branch unless a picked base named the workspace.
+          branchNameOverride:
+            branchNameOverride ??
+            (item.provider === 'linear'
+              ? getUsableLinearBranchName(item.source.branchName)
+              : hostedStartPoint?.branchNameOverride),
+          pushTarget: hostedStartPoint?.pushTarget,
+          sparseCheckout: sparseCheckoutOverride,
+          nameIsAutoManaged
+        })
         let approvedSetup = approved?.setup
         // The checkout may lack setup the created branch has, so check whenever setup isn't skipped.
         if (createMayRunSetup(setupDecision, setupResolution.runPolicy) && !approvedSetup) {
@@ -268,31 +213,71 @@ export function useMobileTasksWorkspaceCreateActions(model: WorkspaceSshStateMod
           }
           approvedSetup = resolved.approved
         }
-        if (approvedSetup?.approvedSetupHash) {
-          params.approvedSetupHash = approvedSetup.approvedSetupHash
-        }
-        const createReply = await worktreeCreateRun.request(client, params, {
-          timeoutMs: WORKTREE_CREATE_TIMEOUT_MS
+        const targetClient = taskRepoClient(client, targetRepo)
+        const targetServer = taskRepoServer(targetRepo)
+        const serverCapabilities = targetServer
+          ? readNewWorktreeRuntimeCapabilities(targetClient)
+          : null
+        const desktopCapabilities =
+          hostCapabilities && hostCapabilities.length > 0
+            ? hostCapabilities
+            : connectionHostStatus(targetClient)?.status.capabilities
+        const agentLaunchSupported = serverCapabilities
+          ? serverCapabilities.then((capabilities) => capabilities?.agentLaunch ?? false)
+          : readAgentLaunchSupport(desktopCapabilities)
+        const worktreeCreateIdempotency = serverCapabilities
+          ? serverCapabilities.then(
+              (capabilities) => capabilities?.worktreeCreateIdempotency ?? false
+            )
+          : false
+        const draftUrl = item.source.url?.trim() ?? ''
+        const agentLaunch =
+          selectedAgent !== 'blank'
+            ? {
+                agent: selectedAgent,
+                supported: agentLaunchSupported,
+                ...(draftUrl ? { prompt: { text: draftUrl, delivery: 'draft' as const } } : {})
+              }
+            : undefined
+        const created = await createWorktreeWithNameRetry({
+          client: targetClient,
+          baseName: String(params.name),
+          worktreeCreateIdempotency,
+          approvedSetupHash: approvedSetup?.approvedSetupHash,
+          ...(params.branchNameOverride ? { maxAttempts: 1 } : {}),
+          ...(agentLaunch ? { agentLaunch } : {}),
+          buildParams: (name) => ({ ...params, name })
         })
-        const result = worktreeCreateRun.interpret(createReply)
+        if ('error' in created) {
+          throw new Error(created.replayed ? uncertainCreateMessage(false) : created.error)
+        }
+        if (created.structuredTabId && draftUrl) {
+          await seedMobileCreatedChatDraft(
+            hostId,
+            created.worktreeId,
+            created.structuredTabId,
+            draftUrl
+          )
+        }
+        triggerSuccess()
         setActionItem(null)
         setWorkspaceCreateDraft(null)
         setSetupPrompt(null)
-        const open = (notice?: string) => {
+        const open = (notice?: CreatedWorkspaceWarning) => {
           // Use the shared route builder so special characters in host ids are encoded for bridge validation.
           router.push(
             workspaceRouteHref(
               hostNewWorktreeSessionRoute(
                 hostId,
-                result.worktree.id,
-                result.worktree.displayName ?? item.title,
-                [result.warning, notice].filter(Boolean).join(' ') || undefined
+                created.worktreeId,
+                created.name || item.title,
+                createdWorkspaceWarning(created.warning, notice)
               ),
-              taskRepoServer(targetRepo)
+              targetServer
             )
           )
         }
-        const mismatch = readSetupTrustMismatch(result)
+        const mismatch = created.setupTrustMismatch
         if (!mismatch) {
           open()
           return
@@ -306,10 +291,15 @@ export function useMobileTasksWorkspaceCreateActions(model: WorkspaceSshStateMod
             trust: trustedOrcaHooks,
             mismatch
           }),
-          created: { worktreeId: result.worktree.id, open }
+          created: { worktreeId: created.worktreeId, executionHost: targetServer, open }
         })
       } catch (err) {
-        setError(err instanceof Error ? err.message : 'Failed to create workspace')
+        triggerError()
+        setError(
+          err instanceof Error
+            ? err.message
+            : translate('tasks.worktreeCreateRetry.createFailed', 'Failed to create workspace')
+        )
       } finally {
         setCreatingKey(null)
       }
@@ -318,6 +308,7 @@ export function useMobileTasksWorkspaceCreateActions(model: WorkspaceSshStateMod
       client,
       ensureWorkspaceSshReady,
       getWorkspaceTargetRepo,
+      hostCapabilities,
       hostId,
       repos,
       resolveCreateSetupDecision,

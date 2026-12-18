@@ -14,17 +14,9 @@ type CrewMutationPrototype = Partial<OrchestrationDb>
 type CrewMutationInvocation = (this: OrchestrationDb, ...args: unknown[]) => unknown
 
 const mutations = [
+  ...dispatchMutations,
   'createRemoteDispatchAttachment',
   'prepareRemoteAttachmentAuthority',
-  'markRemoteAttachmentReady',
-  'recordRemoteAttachmentStage',
-  'settleRemoteAttachmentInRelayTransaction',
-  'updateRemoteAttachmentSetupEvidence',
-  'failRemoteAttachment',
-  'beginRemoteAttachmentStop',
-  'settleRemoteAttachmentStop',
-  'markRemoteAttachmentStopUnknown',
-  'requestRemoteAttachmentTerminalRelease',
   'routeDirectMessagePage',
   'routeUnreadDispatchMailboxToRunMailbox',
   'routeForeignDirectMessagesToOwnedMailboxes',
@@ -41,14 +33,10 @@ const mutations = [
   'recordWorkerStage',
   'recordWorkerProgress',
   'retainWorkerLaunchObservation',
-  'completeDispatch',
   'completeActiveDispatchesForTask',
   'failActiveDispatchForTask',
-  'failDispatch',
   'settleWorkerReport',
   'settleWorkerReportInTransaction',
-  'reconcileFederatedWorkerStart',
-  'reconcileMissingWorkerTerminal',
   'promoteReadyTasks',
   'createRun',
   'createQuestion',
@@ -59,13 +47,7 @@ const mutations = [
   'timeoutGate',
   'updateTaskStatus',
   'transitionLifecycle',
-  'abandonWorkerDispatch',
-  'failWorkerStart',
-  'markWorkerStartUnknown',
-  'beginWorkerStop',
-  'settleWorkerStop',
   'settleDeadWorkerTerminalReleases',
-  'markWorkerStopUnknown',
   'recordAttemptObservation',
   'resetAll',
   'resetTasks',
@@ -138,6 +120,18 @@ export function attachCrewMutationNotifications(ctor: { prototype: CrewMutationP
     !hasDomainMethod(prototype, 'insertMessage')
   ) {
     throw new Error('Crew notifications require installed orchestration methods')
+  }
+  if (hasDomainMethod(prototype, 'requestWorkerTerminalRelease')) {
+    const request = prototype.requestWorkerTerminalRelease
+    prototype.requestWorkerTerminalRelease = function (this: OrchestrationDb, dispatchId, options) {
+      const result = request.call(this, dispatchId, options)
+      if (result.disposition === 'released') {
+        this.crewChanges.notify(
+          scopedCrewChange(['topology'], { dispatchIds: new Set([dispatchId]) })
+        )
+      }
+      return result
+    }
   }
   if (hasDomainMethod(prototype, 'settleWorkerTerminalRelease')) {
     const release = prototype.settleWorkerTerminalRelease

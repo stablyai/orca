@@ -84,10 +84,11 @@ function chip(): HTMLElement {
   return document.querySelector<HTMLElement>('[data-worker-dock-pill]')!
 }
 
-describe('worker tray counts only agents as workers', () => {
+describe('worker tray counts workers, subagents, and commands apart', () => {
   it.each([
-    // Agents alone read as what runs; with commands, the chip names the two counts apart.
-    ['agents only', { workers: [worker('a'), worker('b')] }, '2 running', '2 running'],
+    // Single agent category running alone reads as what runs.
+    ['workers only', { workers: [worker('a'), worker('b')] }, '2 running', '2 running'],
+    ['subagents only', { tasks: [subagent('sub-1'), subagent('sub-2')] }, '2 running', '2 running'],
     [
       'commands only',
       { tasks: [command('shell-1')] },
@@ -95,15 +96,52 @@ describe('worker tray counts only agents as workers', () => {
       '1 background command'
     ],
     [
-      'agents and commands',
-      { workers: [worker('a')], tasks: [subagent('sub-1'), command('shell-1')] },
+      'subagents and commands',
+      { tasks: [subagent('sub-1'), subagent('sub-2'), command('shell-1'), command('shell-2')] },
+      '2 subagents · 2 commands',
+      '2 subagents, 2 background commands'
+    ],
+    [
+      'one subagent and one command',
+      { tasks: [subagent('sub-1'), command('shell-1')] },
+      '1 subagent · 1 command',
+      '1 subagent, 1 background command'
+    ],
+    [
+      'workers and commands',
+      { workers: [worker('a'), worker('b')], tasks: [command('shell-1')] },
       '2 workers · 1 command',
       '2 workers, 1 background command'
+    ],
+    [
+      'workers and subagents without commands',
+      { workers: [worker('a')], tasks: [subagent('sub-1'), subagent('sub-2')] },
+      '1 worker · 2 subagents',
+      '1 worker, 2 subagents'
+    ],
+    [
+      'workers, subagents, and commands',
+      { workers: [worker('a')], tasks: [subagent('sub-1'), command('shell-1')] },
+      '1 worker · 1 subagent · 1 command',
+      '1 worker, 1 subagent, 1 background command'
     ]
   ])('folded chip with %s', (_name, input, text, spoken) => {
     renderTray(input)
     expect(chip()).toHaveTextContent(text)
     expect(chip()).toHaveAccessibleName(expect.stringMatching(new RegExp(`^${spoken}, latest: `)))
+  })
+
+  it('uses subagent wording when idle subagents or attention rows show counts', () => {
+    renderTray({
+      tasks: [{ id: 'sub-1', kind: 'agent', description: 'Explore', state: 'idle', startedAt: 10 }]
+    })
+    expect(chip()).toHaveTextContent('1 subagent')
+    cleanup()
+    renderTray({
+      workers: [worker('a', 'needs-you')],
+      tasks: [subagent('sub-1')]
+    })
+    expect(chip()).toHaveTextContent('1 needs you · 1 worker · 1 subagent')
   })
 
   it('draws nothing with no rows', () => {
@@ -127,13 +165,17 @@ describe('worker tray counts only agents as workers', () => {
     cleanup()
     renderTray({ workers: [worker('a')], tasks: [command('shell-1')] })
     expect(chip().querySelector('[data-worker-dock-terminal]')).toBeNull()
+    cleanup()
+    renderTray({ tasks: [subagent('sub-1'), command('shell-1')] })
+    expect(chip().querySelector('[data-worker-dock-terminal]')).toBeNull()
   })
 })
 
 describe('open tray', () => {
   it.each([
     // The open header reads like the chip.
-    ['agents only', { workers: [worker('a'), worker('b')] }, '2 running', 'Workers'],
+    ['workers only', { workers: [worker('a'), worker('b')] }, '2 running', 'Workers'],
+    ['subagents only', { tasks: [subagent('sub-1'), subagent('sub-2')] }, '2 running', 'Subagents'],
     [
       'commands only',
       { tasks: [command('shell-1')] },
@@ -141,10 +183,22 @@ describe('open tray', () => {
       'Background commands'
     ],
     [
-      'agents and commands',
+      'workers and commands',
       { workers: [worker('a')], tasks: [command('shell-1')] },
       '1 worker · 1 command',
       'Workers and background commands'
+    ],
+    [
+      'subagents and commands',
+      { tasks: [subagent('sub-1'), command('shell-1')] },
+      '1 subagent · 1 command',
+      'Subagents and background commands'
+    ],
+    [
+      'workers and subagents',
+      { workers: [worker('a')], tasks: [subagent('sub-1')] },
+      '1 worker · 1 subagent',
+      'Workers and subagents'
     ]
   ])('header and region with %s', (_name, input, header, region) => {
     renderTray({ ...input, expanded: true })
@@ -158,16 +212,28 @@ describe('open tray', () => {
       workers: [worker('a')],
       tasks: [command('shell-1'), subagent('sub-1')]
     })
-    const region = screen.getByRole('region', { name: 'Workers and background commands' })
-    const workers = within(region).getByRole('group', { name: 'Workers' })
+    const region = screen.getByRole('region', {
+      name: 'Workers, subagents, and background commands'
+    })
+    const agents = within(region).getByRole('group', { name: 'Workers and subagents' })
     const commands = within(region).getByRole('group', { name: 'Background commands' })
-    const openers = [...workers.querySelectorAll('[data-worker-dock-open]')]
+    const openers = [...agents.querySelectorAll('[data-worker-dock-open]')]
     expect(openers.map((button) => button.textContent)).toEqual([
       expect.stringContaining('Review change a'),
       expect.stringContaining('Explore sub-1')
     ])
+    expect(openers[1].getAttribute('aria-label')).toMatch(/^Subagent · Explore sub-1/)
     expect(within(commands).getByText('make target-shell-1')).toBeInTheDocument()
     expect(document.querySelectorAll('[data-worker-dock-group-label]')).toHaveLength(1)
+  })
+
+  it('names the top group Subagents when only subagents sit above commands', () => {
+    renderTray({
+      expanded: true,
+      tasks: [subagent('sub-1'), command('shell-1')]
+    })
+    const region = screen.getByRole('region', { name: 'Subagents and background commands' })
+    expect(within(region).getByRole('group', { name: 'Subagents' })).toBeInTheDocument()
   })
 
   it('draws no group label when only one group is listed', () => {
@@ -181,8 +247,8 @@ describe('open tray', () => {
     const region = screen.getByRole('region', { name: 'Workers and background commands' })
     fireEvent.pointerEnter(region.parentElement!)
     view.rerender({ tasks: [command('shell-1'), subagent('sub-new')] })
-    const workers = screen.getByRole('group', { name: 'Workers' })
-    expect(within(workers).getByText('Explore sub-new')).toBeInTheDocument()
+    const agents = screen.getByRole('group', { name: 'Workers and subagents' })
+    expect(within(agents).getByText('Explore sub-new')).toBeInTheDocument()
     const commands = screen.getByRole('group', { name: 'Background commands' })
     expect(within(commands).queryByText('Explore sub-new')).toBeNull()
   })
@@ -219,11 +285,10 @@ describe('open tray', () => {
     expect(screen.getByRole('button', { name: 'Stop all' })).toBeInTheDocument()
   })
 
-  it('keeps a command row to one line and reads a long command short', () => {
+  it('reads a long command row short', () => {
     renderTray({ expanded: true, tasks: [command('shell-1', LONG_COMMAND)] })
     const row = screen.getByRole('button', { name: /^pnpm exec vitest/ })
     expect(row.getAttribute('aria-label')!.split(' · ')[0].length).toBeLessThanOrEqual(60)
-    expect(within(row).getByText(LONG_COMMAND)).toHaveClass('truncate', 'font-mono')
   })
 
   it('a command row keeps its Stop through the chat', () => {

@@ -6,6 +6,7 @@ import type { AcpPendingResponse, AcpRequestOptions, AcpResponse } from './acp-r
  */
 export class AcpPendingCalls {
   readonly pending = new Map<number, AcpPendingResponse>()
+  private readonly lateResults = new Map<number, (result: unknown, hasResult: boolean) => void>()
   private next = 1
 
   constructor(private readonly closedWith: () => Error | undefined) {}
@@ -44,7 +45,43 @@ export class AcpPendingCalls {
     })
   }
 
+  get lateResultCount(): number {
+    return this.lateResults.size
+  }
+
+  /** Removes a call from pending capacity immediately; optional `onLateReply` handles a late reply. */
+  abandon(
+    id: number,
+    error: Error,
+    onLateReply?: (result: unknown, hasResult: boolean) => void
+  ): void {
+    const pending = this.pending.get(id)
+    if (!pending) {
+      return
+    }
+    this.pending.delete(id)
+    clearTimeout(pending.timer)
+    if (onLateReply) {
+      this.lateResults.set(id, onLateReply)
+    }
+    pending.reject(error)
+  }
+
+  consumeLateReply(id: number, result: unknown, hasResult: boolean): void {
+    const handler = this.lateResults.get(id)
+    if (!handler) {
+      return
+    }
+    this.lateResults.delete(id)
+    try {
+      handler(result, hasResult)
+    } catch {
+      /* Late cleanup handlers cannot break peer dispatch. */
+    }
+  }
+
   rejectAll(error: Error): void {
+    this.lateResults.clear()
     for (const pending of this.pending.values()) {
       clearTimeout(pending.timer)
       pending.reject(error)

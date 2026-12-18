@@ -1,4 +1,4 @@
-// The "I've left this thread" line a bot's thread is owed once the bot left it in a turn: kept on
+// The "Left this thread" line a bot's thread is owed once the bot left it in a turn: kept on
 // the thread's link with its mute, so it posts once however the turn ends, after a restart too,
 // and is dropped once an @mention brings the bot back.
 import { createHash } from 'node:crypto'
@@ -14,9 +14,8 @@ import {
   type ExternalConversationLinkStore
 } from './external-conversation-links'
 
-/** The line Orca posts as the bot once it has left; never the agent's words. */
-export const THREAD_LEFT_LINE =
-  "I've left this thread. New replies here won't reach me unless someone @mentions me."
+/** The line Orca posts once the thread is left; never the agent's words. */
+export const THREAD_LEFT_LINE = 'Left this thread. @mention the agent to bring it back.'
 
 // Waits between tries of a line the cloud didn't take; then the next watch or restart tries again.
 const RETRY_MS = [15_000, 60_000, 5 * 60_000, 15 * 60_000, 30 * 60_000, 60 * 60_000]
@@ -83,9 +82,8 @@ export type LeaveLines = {
 let installed: LeaveLines | null = null
 
 /** The process's lines, set as its conversations are installed; a turn's end posts through them. */
-export function installLeaveLines<T extends LeaveLines | null>(lines: T): T {
+export function installLeaveLines(lines: LeaveLines | null): void {
   installed = lines
-  return lines
 }
 
 export function installedLeaveLines(): LeaveLines | null {

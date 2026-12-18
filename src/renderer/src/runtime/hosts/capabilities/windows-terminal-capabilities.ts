@@ -120,6 +120,12 @@ export function getCachedWindowsTerminalCapabilities(
   return cachedCapabilitiesByOwnerKey.get(ownerKey)?.capabilities ?? UNAVAILABLE_CAPABILITIES
 }
 
+export function getCachedWindowsTerminalCapabilitiesEntry(
+  ownerKey = 'local'
+): { capabilities: WindowsTerminalCapabilities; loadedAt: number } | null {
+  return cachedCapabilitiesByOwnerKey.get(ownerKey) ?? null
+}
+
 export function hasCachedWindowsTerminalCapabilities(ownerKey = 'local'): boolean {
   return cachedCapabilitiesByOwnerKey.has(ownerKey)
 }

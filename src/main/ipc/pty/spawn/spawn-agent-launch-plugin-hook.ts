@@ -1,4 +1,5 @@
 import { PLUGIN_HOOK_SPECS } from '../../../../shared/plugins/events/plugin-hook-payloads'
+import { physicalWorkspaceOf } from '../../../../shared/workspace/identity/person-workspace-key'
 import { isRestoreSpawnIntent } from '../../../../shared/terminal/pty/admission/spawn-admission-contract'
 import type { TuiAgent } from '../../../../shared/agent-launch/catalog/tui-agent'
 import { workspaceKindForWorktreeId } from '../../../../shared/agent-launch/contracts/workspace-launch-kind'
@@ -37,7 +38,10 @@ export async function applyAgentLaunchPluginHook<Args extends AgentSpawnArgs>(
   ) {
     return args
   }
-  const kind = args.worktreeId ? workspaceKindForWorktreeId(args.worktreeId) : null
+  // A teammate's own workspace is the kind of the Home it runs in; the hook runner names it so.
+  const kind = args.worktreeId
+    ? workspaceKindForWorktreeId(physicalWorkspaceOf(args.worktreeId))
+    : null
   const decided = await runPluginHook(
     'agent.launch.before',
     PLUGIN_HOOK_SPECS['agent.launch.before'].payload,

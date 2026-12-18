@@ -51,7 +51,11 @@ export async function rememberSteadyStateAnchor(
     return
   }
   const foregroundGroup = evidence.fence.foregroundPgid
-  const liveGroup = session.readForegroundGroup()
+  const readLiveGroup = (): Promise<number | null | undefined> =>
+    typeof session.readForegroundGroupAsync === 'function'
+      ? session.readForegroundGroupAsync()
+      : Promise.resolve(session.readForegroundGroup())
+  const liveGroup = await readLiveGroup()
   if (typeof liveGroup === 'number' && liveGroup !== foregroundGroup) {
     return
   }
@@ -83,7 +87,7 @@ export async function rememberSteadyStateAnchor(
     }
     return
   }
-  if (!members.has(foregroundGroup) || session.readForegroundGroup() !== foregroundGroup) {
+  if (!members.has(foregroundGroup) || (await readLiveGroup()) !== foregroundGroup) {
     return
   }
   const pids = [foregroundGroup]
@@ -114,13 +118,17 @@ export async function readAnchoredForeground(session: Session): Promise<string |
       return null
     }
   }
-  if (session.readForegroundGroup() !== anchor.foregroundGroup) {
+  const readLiveGroup = (): Promise<number | null | undefined> =>
+    typeof session.readForegroundGroupAsync === 'function'
+      ? session.readForegroundGroupAsync()
+      : Promise.resolve(session.readForegroundGroup())
+  if ((await readLiveGroup()) !== anchor.foregroundGroup) {
     return null
   }
   const members = await readForegroundGroupMembers(anchor.pids, anchor.foregroundGroup)
   return members !== null &&
     memberIdentity(members, anchor.pids) === anchor.identity &&
-    session.readForegroundGroup() === anchor.foregroundGroup
+    (await readLiveGroup()) === anchor.foregroundGroup
     ? anchor.agentName
     : null
 }

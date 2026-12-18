@@ -1,5 +1,6 @@
 import { mapGiteaPullRequestState, type RawGiteaPullRequest } from './pull-request-mappers'
-import type { GiteaRepoRef } from './repository-ref'
+import { requestJsonAtBase } from './api-request'
+import { isOpenOrDraft, ownedBranchPullRequests } from './pull-request-head-ownership'
 import { shouldHideNonOpenReviewOnDefaultBranch } from '../source-control/repo-default-branch'
 import {
   getHostedReviewLocalGitOptions,
@@ -10,34 +11,30 @@ import {
   isStaleMergedReview
 } from '../source-control/stale-merged-review'
 
-export type GiteaBranchLookup = HostedReviewExecutionOptions & {
+export type BranchLookupOptions = HostedReviewExecutionOptions & {
+  creationBaseBranch?: string
   // The inspected checkout HEAD scopes implicit merged-PR visibility.
   currentHeadOid?: string | null
   userRefresh?: boolean
 }
-
-type GiteaCommitsRequest = (
-  path: string,
-  searchParams: Record<string, string | number>
-) => Promise<{ sha?: string | null }[] | null>
 
 const COMMITS_PAGE_LIMIT = 50
 const COMMITS_MAX_PAGES = 10
 const staleMergedReviewMemos = createStaleMergedReviewMemos()
 
 async function readPullRequestCommitIds(
-  request: GiteaCommitsRequest,
+  apiBase: string,
   commitsPath: string
 ): Promise<ReadonlySet<string>> {
   const ids = new Set<string>()
   for (let page = 1; page <= COMMITS_MAX_PAGES; page += 1) {
     // verification and files are the costly parts of each commit; membership needs only the sha.
-    const commits = await request(commitsPath, {
-      page,
-      limit: COMMITS_PAGE_LIMIT,
-      verification: 'false',
-      files: 'false'
-    })
+    const commits = await requestJsonAtBase<{ sha?: string | null }[]>(
+      apiBase,
+      commitsPath,
+      { searchParams: { page, limit: COMMITS_PAGE_LIMIT, verification: 'false', files: 'false' } },
+      true
+    )
     if (!Array.isArray(commits)) {
       throw new Error('Invalid Gitea pull request commits')
     }
@@ -54,59 +51,68 @@ async function readPullRequestCommitIds(
   throw new Error('Incomplete Gitea pull request commit list')
 }
 
-/** A merged PR from an earlier use of a reused branch name is history, not this branch's review. */
-async function isStaleMergedGiteaPullRequest(args: {
-  raw: RawGiteaPullRequest
-  repo: GiteaRepoRef
-  branchName: string
-  linkedPRNumber: number | null | undefined
-  repoPath: string
-  connectionId?: string | null
-  options: GiteaBranchLookup
-  request: GiteaCommitsRequest
-}): Promise<boolean> {
-  const { raw, repo } = args
-  if (mapGiteaPullRequestState(raw) !== 'merged' || typeof args.linkedPRNumber === 'number') {
-    return false
+export async function findVisibleBranchPullRequest(
+  pulls: readonly RawGiteaPullRequest[],
+  args: {
+    apiBase: string
+    pullsPath: string
+    repoPath: string
+    branchName: string
+    linkedPRNumber?: number | null
+    connectionId?: string | null
+    options: BranchLookupOptions
   }
-  const encodedRepo = `${encodeURIComponent(repo.owner)}/${encodeURIComponent(repo.repo)}`
-  const commitsPath = `/repos/${encodedRepo}/pulls/${encodeURIComponent(String(raw.number))}/commits`
-  return isStaleMergedReview({
-    memos: staleMergedReviewMemos,
-    reviewHead: raw.head?.sha?.trim() || null,
-    baseBranchName: raw.base?.ref?.trim() || undefined,
-    commitsKey: JSON.stringify([repo.apiBaseUrl, commitsPath]),
-    // A deleted head branch lists refs/pull/N/head, whose sha is frozen at the PR head.
-    reviewHeadMayBeLive: raw.head?.ref?.trim() === args.branchName,
-    readCommitIds: () => readPullRequestCommitIds(args.request, commitsPath),
-    repoPath: args.repoPath,
-    connectionId: args.connectionId,
-    localGitOptions: getHostedReviewLocalGitOptions(args.options),
-    currentHeadOid: args.options.currentHeadOid,
-    userRefresh: args.options.userRefresh
+): Promise<RawGiteaPullRequest | undefined> {
+  const { apiBase, pullsPath, repoPath, branchName, linkedPRNumber, connectionId, options } = args
+  const localGitOptions = getHostedReviewLocalGitOptions(options)
+  const owned = await ownedBranchPullRequests(pulls, {
+    repoPath,
+    branchName,
+    linkedPRNumber,
+    connectionId,
+    localGitOptions
   })
-}
-
-/** A non-open PR on the default branch, or a merged PR from an earlier use of the branch name, is not the branch's review. */
-export async function isHiddenGiteaBranchPullRequest(args: {
-  raw: RawGiteaPullRequest
-  repo: GiteaRepoRef
-  branchName: string
-  linkedPRNumber: number | null | undefined
-  repoPath: string
-  connectionId?: string | null
-  options: GiteaBranchLookup
-  request: GiteaCommitsRequest
-}): Promise<boolean> {
-  return (
-    (await shouldHideNonOpenReviewOnDefaultBranch({
-      state: mapGiteaPullRequestState(args.raw),
-      reviewNumber: args.raw.number ?? null,
-      linkedReviewNumber: args.linkedPRNumber,
-      branchName: args.branchName,
-      repoPath: args.repoPath,
-      connectionId: args.connectionId,
-      localGitOptions: getHostedReviewLocalGitOptions(args.options)
-    })) || (await isStaleMergedGiteaPullRequest(args))
-  )
+  const active = owned.find(isOpenOrDraft)
+  if (active) {
+    return active
+  }
+  for (const raw of owned) {
+    const state = mapGiteaPullRequestState(raw)
+    if (
+      !options.creationBaseBranch &&
+      (await shouldHideNonOpenReviewOnDefaultBranch({
+        state,
+        reviewNumber: raw.number ?? null,
+        linkedReviewNumber: linkedPRNumber,
+        branchName,
+        repoPath,
+        connectionId,
+        localGitOptions
+      }))
+    ) {
+      continue
+    }
+    if (state !== 'merged' || linkedPRNumber != null) {
+      return raw
+    }
+    const commitsPath = `${pullsPath}/${encodeURIComponent(String(raw.number))}/commits`
+    const stale = await isStaleMergedReview({
+      memos: staleMergedReviewMemos,
+      reviewHead: raw.head?.sha?.trim() || null,
+      baseBranchName: raw.base?.ref?.trim() || undefined,
+      commitsKey: JSON.stringify([apiBase, commitsPath]),
+      // A deleted head branch lists refs/pull/N/head, whose sha is frozen at the PR head.
+      reviewHeadMayBeLive: raw.head?.ref?.trim() === branchName,
+      readCommitIds: () => readPullRequestCommitIds(apiBase, commitsPath),
+      repoPath,
+      connectionId,
+      localGitOptions,
+      currentHeadOid: options.currentHeadOid,
+      userRefresh: options.userRefresh
+    })
+    if (!stale) {
+      return raw
+    }
+  }
+  return undefined
 }

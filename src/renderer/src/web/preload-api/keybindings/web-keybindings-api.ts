@@ -2,7 +2,7 @@ import { inactiveFloatingWorkspaceActionIds } from '../../../../../shared/settin
 import type { PreloadApi } from '../../../../../preload/api-types'
 import {
   findKeybindingConflicts,
-  formatKeybindingList
+  formatKeybindingWriteConflict
 } from '../../../../../shared/keybindings/formatting'
 import {
   getKeybindingPlatform,
@@ -31,7 +31,9 @@ import type { WebKeybindingDocument } from './web-keybinding-normalization'
 import {
   GITHUB_CACHE_STORAGE_KEY,
   KEYBINDINGS_STORAGE_KEY,
+  NON_MAC_SEARCH_DEFAULTS_STORAGE_KEY,
   ONBOARDING_STORAGE_KEY,
+  SEARCH_DEFAULTS_STORAGE_KEY,
   SESSION_STORAGE_KEY,
   SETTINGS_STORAGE_KEY,
   UI_STORAGE_KEY,
@@ -44,8 +46,6 @@ export type WebKeybindingsApi = NonNullable<PreloadApi['keybindings']>
 
 export const webKeybindingListeners = new Set<(snapshot: KeybindingFileSnapshot) => void>()
 
-const SEARCH_DEFAULTS_STORAGE_KEY = 'orca.web.searchKeybindingSeed.v1'
-const NON_MAC_SEARCH_DEFAULTS_STORAGE_KEY = 'orca.web.nonMacSearchKeybindingSeed.v1'
 let legacySearchDefaults = false
 
 function migrateWebSearchKeybindings(): void {
@@ -186,9 +186,7 @@ export function writeWebKeybindingAction(
     { includeMainProcessInterception: true, ignoredActionIds: WEB_INACTIVE_ACTION_IDS }
   ).find((conflict) => conflict.actionIds.includes(actionId))
   if (blockingConflict) {
-    throw new Error(
-      `${formatKeybindingList([blockingConflict.binding], platform)} conflicts with another shortcut.`
-    )
+    throw new Error(formatKeybindingWriteConflict(blockingConflict, actionId, platform))
   }
 
   const activePlatform: KeybindingOverrides = { ...currentSnapshot.platformOverrides[platform] }

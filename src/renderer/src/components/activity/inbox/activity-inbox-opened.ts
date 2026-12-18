@@ -4,8 +4,9 @@ import type { ActivityInboxEntry } from './activity-inbox-entries'
 import type { Bot } from '../../../../../shared/bot-types'
 
 /**
- * Opened outcomes stay for this visit; the last opened agent or item stays until another opens. Agent rows
- * follow their pane and bot ownership; missing panes/items are marked gone. Access requests must stay live.
+ * The last opened row stays until another opens, even once it stops being listed (its agent went back to work,
+ * its item was answered). Agent rows follow their pane and bot ownership; missing panes/items are marked gone.
+ * Access requests must stay live.
  */
 export function withOpenedEntry(
   entries: ActivityInboxEntry[],
@@ -32,10 +33,12 @@ export function withOpenedEntry(
     ...entries,
     {
       ...rest,
+      openedOnly: true,
       thread,
       bot: botOfThread ? botOfThread(thread) : opened.bot,
       at: thread.latestTimestamp,
-      ask: activityInboxKind(thread) === 'ask'
+      ask: activityInboxKind(thread) === 'ask',
+      read: !thread.unread
     }
   ]
 }

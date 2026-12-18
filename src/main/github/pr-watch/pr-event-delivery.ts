@@ -34,7 +34,8 @@ function eventItem(delivery: PRPendingDelivery) {
       kind: 'status' as const,
       presentation: PULL_REQUEST_EVENT_PRESENTATION,
       tone: delivery.verdict,
-      text: pullRequestEventText(delivery.verdict, { ...pr, headSha: delivery.headSha })
+      text: pullRequestEventText(delivery.verdict, { ...pr, headSha: delivery.headSha }),
+      ciResultAt: delivery.completedAt
     }
   }
 }
@@ -54,6 +55,7 @@ type DeliveryInput = {
   sessionId: string
   /** The chat's current fence: the line is host bookkeeping in whichever generation is current. */
   fence: number
+  signal?: AbortSignal
 }
 
 const draining = new Map<string, { again: boolean; done: Promise<void> }>()
@@ -63,6 +65,9 @@ const draining = new Map<string, { again: boolean; done: Promise<void> }>()
  * One drain per chat at a time; a trigger while one runs makes it look again when it ends.
  */
 export function deliverPendingPullRequestEvents(input: DeliveryInput): Promise<void> {
+  if (input.signal?.aborted) {
+    return Promise.resolve()
+  }
   const running = draining.get(input.sessionId)
   if (running) {
     running.again = true
@@ -89,7 +94,7 @@ async function drain(input: DeliveryInput): Promise<void> {
     return
   }
   for (;;) {
-    if (database.isClosed || !(await canAppendBetweenTurns(journal))) {
+    if (database.isClosed || input.signal?.aborted || !(await canAppendBetweenTurns(journal))) {
       return
     }
     const delivery = await database.read({ kind: 'oldest-delivery', chatId: sessionId })

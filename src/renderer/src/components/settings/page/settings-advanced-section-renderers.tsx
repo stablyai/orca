@@ -1,4 +1,6 @@
-import { lazy, Suspense } from 'react'
+import { Suspense } from 'react'
+import { lazyWithRetry } from '@/app-shell/startup/lazy-with-retry'
+import { useAppStore } from '@/store/index'
 import { AdvancedPane } from '../advanced/AdvancedPane'
 import { ExperimentalPane } from '../advanced/ExperimentalPane'
 import { PluginsSettingsSection } from '../../plugins/list/PluginsSettingsSection'
@@ -8,8 +10,12 @@ import type { Translate } from '@/i18n/use-translate'
 import { getSettingsHostServerName, type SettingsRenderContext } from './settings-render-context'
 
 const DevToolsPane = import.meta.env.DEV
-  ? lazy(() =>
-      import('../advanced/DevToolsPane').then((module) => ({ default: module.DevToolsPane }))
+  ? lazyWithRetry(
+      () => import('../advanced/DevToolsPane').then((module) => ({ default: module.DevToolsPane })),
+      {
+        reloadKey: 'settings-dev-tools-pane',
+        canRecover: () => useAppStore.getState().activeView === 'settings'
+      }
     )
   : null
 
@@ -31,7 +37,7 @@ export function renderAdvancedSettingsSection(
             )
           : t(
               'components.settings.advanced.localOnlyNotice',
-              'Low-level compatibility settings for troubleshooting. These settings are saved on this computer, not on {{host}}.',
+              'Compatibility settings apply to this computer only. {{host}} keeps its own settings.',
               { host: serverName }
             )
       }
@@ -93,6 +99,7 @@ export function renderExperimentalSettingsSection(
         <ExperimentalPane
           settings={model.settings}
           updateSettings={model.updateSettings}
+          hostScope={model.settingsHostScope}
           hiddenExperimentalUnlocked={model.hiddenExperimentalUnlocked}
           optInOnlyExperimentRows={model.optInOnlyExperimentRows}
         />

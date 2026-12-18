@@ -2,6 +2,7 @@
 
 import { afterEach, expect, it, vi } from 'vitest'
 import type * as WebRuntimeCalls from '../../runtime/client/web-runtime-calls'
+import { withFallback } from '../web-fallback-api'
 
 const { callRuntimeResult } = vi.hoisted(() => ({ callRuntimeResult: vi.fn() }))
 vi.mock('../../runtime/client/web-runtime-calls', async (importOriginal) => ({
@@ -26,4 +27,30 @@ it("keeps a paired browser's UI zoom in the browser", async () => {
 
   await ui.get()
   expect(ui.getZoomLevel()).toBe(2)
+})
+
+it("reports a paired browser tab's focus changes as window activity", async () => {
+  const ui = createWebUiApi()
+  const hasFocus = vi.spyOn(document, 'hasFocus').mockReturnValue(true)
+  const seen: boolean[] = []
+  const unsubscribe = ui.onWindowActiveChanged((active) => seen.push(active))
+  try {
+    await expect(ui.isWindowActive()).resolves.toBe(true)
+    hasFocus.mockReturnValue(false)
+    window.dispatchEvent(new Event('blur'))
+    hasFocus.mockReturnValue(true)
+    window.dispatchEvent(new Event('focus'))
+    unsubscribe()
+    window.dispatchEvent(new Event('blur'))
+    expect(seen).toEqual([false, true])
+  } finally {
+    hasFocus.mockRestore()
+  }
+})
+
+it('leaves desktop-only native window-shown hooks undefined through withFallback', () => {
+  const ui = withFallback({ ui: createWebUiApi() }, []).ui
+
+  expect(ui.isWindowShown).toBeUndefined()
+  expect(ui.onWindowShownChanged).toBeUndefined()
 })
