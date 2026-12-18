@@ -2,9 +2,10 @@ import { randomUUID } from 'node:crypto'
 import { link, lstat, readdir, readFile, rename, unlink, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import {
-  managedHookProcessChanged,
-  readManagedHookProcessIdentity
-} from './managed-hook-owner-identity'
+  inspectLockProcess,
+  lockProcess,
+  type ManagedHookLockProcess
+} from './managed-hook-lock-process'
 
 const UUID_PATTERN = '[\\da-f]{8}-[\\da-f]{4}-[1-5][\\da-f]{3}-[89ab][\\da-f]{3}-[\\da-f]{12}'
 const OWNER_FILE_PATTERN = new RegExp(
@@ -25,20 +26,14 @@ const CLAIM_RECORD_PATTERN = new RegExp(
 )
 const activeOwnerTokens = new Set<string>()
 
-export type ManagedHookLockOwner = {
+export type ManagedHookLockOwner = ManagedHookLockProcess & {
   token: string
-  pid: number
-  hostIdentity: string
-  processIdentity: string
   startedAt?: string
 }
 
-export type ManagedHookLockClaim = {
+export type ManagedHookLockClaim = ManagedHookLockProcess & {
   ownerToken: string
   claimToken: string
-  pid: number
-  hostIdentity: string
-  processIdentity: string
 }
 
 export type ManagedHookLockState =
@@ -162,9 +157,7 @@ export async function tryCreateManagedHookLock(
   const token = randomUUID()
   const owner = {
     token,
-    pid: process.pid,
-    hostIdentity,
-    processIdentity,
+    ...lockProcess(hostIdentity, processIdentity),
     ...(startedAt ? { startedAt } : {})
   }
   const ownerPath = join(lockParent, ownerFileName(token))
@@ -200,7 +193,12 @@ export async function tryCreateManagedHookLock(
   }
 }
 
-async function cleanOwnerEntry(path: string, token: string, hostIdentity: string): Promise<void> {
+async function cleanOwnerEntry(
+  path: string,
+  token: string,
+  hostIdentity: string,
+  processIdentity: string
+): Promise<void> {
   const stats = await lstat(path)
   if (stats.nlink !== 1) {
     return
@@ -209,11 +207,7 @@ async function cleanOwnerEntry(path: string, token: string, hostIdentity: string
   if (!owner || owner.hostIdentity !== hostIdentity) {
     return
   }
-  const currentIdentity = await readManagedHookProcessIdentity(owner.pid)
-  if (
-    currentIdentity !== undefined &&
-    managedHookProcessChanged(owner.processIdentity, currentIdentity)
-  ) {
+  if ((await inspectLockProcess(owner, processIdentity)) === 'abandoned') {
     await unlink(path)
   }
 }
@@ -221,22 +215,16 @@ async function cleanOwnerEntry(path: string, token: string, hostIdentity: string
 async function cleanLockEntry(
   entry: string,
   lockParent: string,
-  hostIdentity: string
+  hostIdentity: string,
+  processIdentity: string
 ): Promise<void> {
   const path = join(lockParent, entry)
   const ownerToken = OWNER_FILE_PATTERN.exec(entry)?.[1] ?? OWNER_DRAFT_PATTERN.exec(entry)?.[1]
   if (ownerToken) {
-    await cleanOwnerEntry(path, ownerToken, hostIdentity)
+    await cleanOwnerEntry(path, ownerToken, hostIdentity, processIdentity)
     return
   }
-  const claimedMatch = CLAIMED_OWNER_PATTERN.exec(entry)
-  if (claimedMatch?.[1] && claimedMatch[2] && (await lstat(path)).nlink === 1) {
-    await unlink(path)
-    await removeFileIfPresent(
-      join(lockParent, claimRecordFileName(claimedMatch[1], claimedMatch[2]))
-    )
-    return
-  }
+  // Inspect each pair once, through its claim record. A lone witness cannot identify its claimant.
   const claimMatch = CLAIM_RECORD_PATTERN.exec(entry)
   if (!claimMatch?.[1] || !claimMatch[2]) {
     return
@@ -245,26 +233,30 @@ async function cleanLockEntry(
   if (!claim || claim.hostIdentity !== hostIdentity) {
     return
   }
+  const witness = join(lockParent, claimedOwnerFileName(claim.ownerToken, claim.claimToken))
+  let detached = false
   try {
-    await lstat(join(lockParent, claimedOwnerFileName(claim.ownerToken, claim.claimToken)))
-    return
+    if ((await lstat(witness)).nlink !== 1) {
+      return
+    }
+    detached = true
   } catch (error) {
     if (!hasCode(error, 'ENOENT')) {
       throw error
     }
   }
-  const currentIdentity = await readManagedHookProcessIdentity(claim.pid)
-  if (
-    currentIdentity !== undefined &&
-    managedHookProcessChanged(claim.processIdentity, currentIdentity)
-  ) {
+  if ((await inspectLockProcess(claim, processIdentity)) === 'abandoned') {
+    if (detached) {
+      await removeFileIfPresent(witness)
+    }
     await unlink(path)
   }
 }
 
 export async function cleanupManagedHookLockFiles(
   lockParent: string,
-  hostIdentity: string
+  hostIdentity: string,
+  processIdentity: string
 ): Promise<void> {
   let entries: string[]
   try {
@@ -275,7 +267,7 @@ export async function cleanupManagedHookLockFiles(
   await Promise.all(
     entries.map(async (entry) => {
       try {
-        await cleanLockEntry(entry, lockParent, hostIdentity)
+        await cleanLockEntry(entry, lockParent, hostIdentity, processIdentity)
       } catch (error) {
         if (!hasCode(error, 'ENOENT')) {
           console.warn('[agent-hooks] Failed to clean managed-hook lock file', error)

@@ -10,11 +10,10 @@ import {
   tryCreateManagedHookLock,
   type ManagedHookLockOwner
 } from './managed-hook-lock-records'
+import { inspectLockProcess } from './managed-hook-lock-process'
 import {
-  managedHookProcessChanged,
   readManagedHookHostIdentity,
-  readManagedHookProcessIdentity,
-  sameLinuxPidNamespace
+  readManagedHookProcessIdentity
 } from './managed-hook-owner-identity'
 
 const LOCK_WAIT_TIMEOUT_MS = 10_000
@@ -36,30 +35,11 @@ async function abandonedLock(
   processIdentity: string,
   canReclaim: InstallLockOptions['canReclaim']
 ): Promise<boolean> {
-  // Neither a missing PID nor different start ticks in another namespace prove abandonment.
-  if (
-    canReclaim &&
-    process.platform === 'linux' &&
-    !sameLinuxPidNamespace(owner.processIdentity, processIdentity)
-  ) {
-    return false
-  }
-  if (owner.pid === process.pid) {
-    if (isManagedHookLockOwnerActive(owner.token)) {
-      return false
-    }
-    if (owner.processIdentity === processIdentity) {
-      return true
-    }
-  }
-  if (canReclaim) {
-    return await canReclaim(owner)
-  }
-  const current = await readManagedHookProcessIdentity(owner.pid)
-  if (current === undefined) {
-    throw new Error('Could not verify the managed-hook lock owner process')
-  }
-  return managedHookProcessChanged(owner.processIdentity, current)
+  const state = await inspectLockProcess(owner, processIdentity, {
+    tokenActive: isManagedHookLockOwnerActive(owner.token),
+    canReclaim: canReclaim ? () => canReclaim(owner) : undefined
+  })
+  return state === 'abandoned'
 }
 
 async function releaseInstallLock(
@@ -97,11 +77,11 @@ async function acquireInstallLock(
   const lockPath = join(lockParent, 'managed-hook-install.lock')
   await mkdir(lockParent, { recursive: true })
   const hostIdentity = suppliedHostIdentity ?? (await readManagedHookHostIdentity())
-  await cleanupManagedHookLockFiles(lockParent, hostIdentity)
   const processIdentity = await readManagedHookProcessIdentity(process.pid)
   if (typeof processIdentity !== 'string') {
     throw new Error('Could not identify the managed-hook installer process')
   }
+  await cleanupManagedHookLockFiles(lockParent, hostIdentity, processIdentity)
   const deadline = Date.now() + waitTimeoutMs
 
   while (true) {

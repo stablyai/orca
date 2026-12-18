@@ -14,10 +14,7 @@ import {
   type ManagedHookLockClaim,
   type ManagedHookLockOwner
 } from './managed-hook-lock-records'
-import {
-  managedHookProcessChanged,
-  readManagedHookProcessIdentity
-} from './managed-hook-owner-identity'
+import { inspectLockProcess, lockProcess } from './managed-hook-lock-process'
 
 export type ManagedHookLockRemoval = 'removed' | 'active' | 'foreign' | 'unverifiable'
 
@@ -92,19 +89,11 @@ async function resolveClaimSource(
   if (priorClaim.hostIdentity !== hostIdentity) {
     return { kind: 'foreign' }
   }
-  const currentIdentity = await readManagedHookProcessIdentity(priorClaim.pid)
-  const recoverOwnInactiveClaim =
-    priorClaim.pid === process.pid &&
-    currentIdentity === processIdentity &&
-    !activeClaimTokens.has(priorClaim.claimToken)
-  if (currentIdentity === undefined) {
-    return { kind: 'unverifiable' }
-  }
-  if (
-    !managedHookProcessChanged(priorClaim.processIdentity, currentIdentity) &&
-    !recoverOwnInactiveClaim
-  ) {
-    return { kind: 'active' }
+  const state = await inspectLockProcess(priorClaim, processIdentity, {
+    tokenActive: activeClaimTokens.has(priorClaim.claimToken)
+  })
+  if (state !== 'abandoned') {
+    return { kind: state }
   }
   return { kind: 'ready', sourcePath: claimedOwner.path, priorClaimRecordPath }
 }
@@ -123,9 +112,7 @@ async function claimManagedHookLock(
   const claim = {
     ownerToken: owner.token,
     claimToken,
-    pid: process.pid,
-    hostIdentity,
-    processIdentity
+    ...lockProcess(hostIdentity, processIdentity)
   }
   const claimRecordPath = join(lockParent, claimRecordFileName(owner.token, claimToken))
   const claimedOwnerPath = join(lockParent, claimedOwnerFileName(owner.token, claimToken))
@@ -134,17 +121,19 @@ async function claimManagedHookLock(
     flag: 'wx',
     mode: 0o600
   })
+  // A local waiter may observe the rename before its promise settles.
+  activeClaimTokens.add(claimToken)
   try {
     try {
       // Rename elects one claimant while preserving the hard-link witness.
       await rename(source.sourcePath, claimedOwnerPath)
     } catch (error) {
+      activeClaimTokens.delete(claimToken)
       if (hasCode(error, 'ENOENT')) {
         return { kind: 'contended' }
       }
       throw error
     }
-    activeClaimTokens.add(claimToken)
     if (source.priorClaimRecordPath) {
       try {
         await removeFileIfPresent(source.priorClaimRecordPath)

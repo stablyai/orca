@@ -1,12 +1,10 @@
-import { mkdir, mkdtemp, readFile, rename, rm, utimes, writeFile } from 'node:fs/promises'
+import { randomUUID } from 'node:crypto'
+import { link, mkdir, mkdtemp, readFile, rename, rm, utimes, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { tmpdir } from 'node:os'
 import { expect, it, onTestFinished, vi } from 'vitest'
 import { withManagedHookInstallLock } from '../../../agent-hooks/installation/locking/managed-hook-install-lock'
-import {
-  deactivateManagedHookLockOwner,
-  tryCreateManagedHookLock
-} from '../../../agent-hooks/installation/locking/managed-hook-lock-records'
+import { ownerFileName } from '../../../agent-hooks/installation/locking/managed-hook-lock-records'
 import {
   readManagedHookHostIdentity,
   readManagedHookProcessIdentity
@@ -172,22 +170,40 @@ it('anchors relative homes to the actual pooled or dedicated server directory', 
   expect(shared).not.toBe(configured)
 })
 
+it('never falls back to a visible thread when private dispatch storage is unavailable', async () => {
+  const { directory, connection, launch, parents, children } = await dispatchFixture()
+  await writeFile(directory, 'occupied')
+  for (const settings of [
+    { botChat: true },
+    { commandEnv: { ORCA_TERMINAL_HANDLE: 'structworker_a' } }
+  ]) {
+    await expect(
+      openCodexThread(connection, { ...launch, ...settings }, 1000)
+    ).rejects.toMatchObject({ code: 'EEXIST' })
+  }
+  expect(parents.size).toBe(0)
+  expect(children).toEqual([])
+  expect(await readFile(directory, 'utf8')).toBe('occupied')
+})
+
 it('reclaims a reused PID only after confirming a different process start', async () => {
   const { directory, lock, connection, launch, parents } = await dispatchFixture()
   const parent = join(directory, '.orca')
   await mkdir(parent, { recursive: true })
   const local = await readManagedHookProcessIdentity(process.pid)
-  const owner = await tryCreateManagedHookLock(
-    parent,
-    lock,
-    await readManagedHookHostIdentity(),
-    local?.startsWith('linux:') ? local.replace(/:\d+$/, ':0') : 'previous-process',
-    'clock-tick:100'
-  )
-  if (!owner) {
-    throw new Error('Expected an uncontended test lock')
+  // Seed a legacy record from another runtime, without this process's local release proof.
+  const owner = {
+    token: randomUUID(),
+    pid: process.pid,
+    hostIdentity: await readManagedHookHostIdentity(),
+    processIdentity: local?.startsWith('linux:')
+      ? local.replace(/:\d+$/, ':0')
+      : 'previous-process',
+    startedAt: 'clock-tick:100'
   }
-  deactivateManagedHookLockOwner(owner.token)
+  const witness = join(parent, ownerFileName(owner.token))
+  await writeFile(witness, JSON.stringify(owner))
+  await link(witness, lock)
   const bot = { ...launch, botChat: true }
   const readStart = vi.mocked(processStartIdentity)
   if (process.platform === 'linux') {
