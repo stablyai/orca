@@ -149,8 +149,17 @@ export function* fencedLines(text: string, from = 0): Generator<FencedLine> {
     if (item) {
       items.push(item)
     }
-    const fence = openingFence(line.text)
-    block = fence && { fence, open: line, container: items.at(-1)?.contentColumn ?? 0 }
+    const container = items.at(-1)?.contentColumn ?? 0
+    // A Python traceback can underline a call with ~~~~^^ in indented code.
+    let fence = openingFence(line.text)
+    if (
+      fence?.marker[0] === '~' &&
+      indent >= container + 4 &&
+      /^[ \t]*~{3,}\^[~^]*[ \t]*$/.test(line.text)
+    ) {
+      fence = null
+    }
+    block = fence && { fence, open: line, container }
     paragraph =
       !blank &&
       !item &&

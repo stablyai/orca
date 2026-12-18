@@ -112,8 +112,7 @@ export class StructuredAgentSessionClientDelivery {
       readForkJournal: (id) => this.sessions.get(id)?.journal,
       readSessionJournal: (id) => this.sessions.get(id)?.journal,
       readForkMarker: (sessionId) => readForkMarker(this.deps().store, sessionId),
-      readCommands: (sessionId, commandsOnRequest) =>
-        this.readCommands(sessionId, commandsOnRequest),
+      readCommands: (id, onReq) => this.readCommands(id, onReq),
       readQueuePublication: (sessionId, work, inLane) =>
         tryReadQueuePublication(
           sessions.get(sessionId)?.journal,
@@ -123,6 +122,7 @@ export class StructuredAgentSessionClientDelivery {
       readBackgroundTasks,
       onJournalPublished: (sessionId, journal, activity = true) =>
         this.publishJournal(sessionId, journal, activity),
+      onQueueWake: (id) => this.queue.onJournalActivity(id, false, true),
       readCurrentWork: (sessionId, journal) => this.currentWork(sessionId, journal),
       readWorkFrame: (sessionId, journal, rows) =>
         this.statusFeed.journalProjection.workFrame(sessionId, journal, rows),
@@ -151,9 +151,8 @@ export class StructuredAgentSessionClientDelivery {
     Promise.resolve(this.journalProjection(id)).then(
       (p) => (sweep ? (p?.signedOutContinue ?? p?.usageLimitCut) : p?.usageLimitCut) ?? null
     )
-  reobserveTurnEnd = (id: string): void => {
+  reobserveTurnEnd = (id: string): void =>
     this.statusFeed.publish(id, undefined, undefined, this.observeTurnCompletion)
-  }
 
   drainStatusWrites = (): Promise<void> => this.savedStatus.drain()
   drainChildWork = (id?: string): Promise<void> => this.statusFeed.drainChildWork(id)
@@ -172,7 +171,9 @@ export class StructuredAgentSessionClientDelivery {
     evidence: AgentChildWorkEvidence[],
     producer?: StructuredAgentSessionChildWorkProducer
   ): void => {
-    this.statusFeed.publishChildWork(id, evidence, producer, this.observeTurnCompletion)
+    // The last background command can finish without a journal write to wake a queued switch.
+    const wakeQueue = () => this.queue.onJournalActivity(id, false)
+    this.statusFeed.publishChildWork(id, evidence, producer, this.observeTurnCompletion, wakeQueue)
     this.sessions.get(id)?.workChanged?.()
   }
 

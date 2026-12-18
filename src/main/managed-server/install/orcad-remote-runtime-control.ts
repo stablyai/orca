@@ -30,6 +30,8 @@ import {
   parseOrcadReadinessWaitOutput
 } from './orcad-remote-readiness-wait'
 import type { OrcadHostTransport } from './orcad-host-transport'
+import { isRemoteTransportRefusal } from './remote-install-transport'
+import { prepareOrcadLaunchSshAuth } from './orcad-ssh-auth-sock'
 import { errorMessage } from '../../../shared/errors/error-message'
 import {
   execCommand,
@@ -151,6 +153,19 @@ async function readinessMatchesReusedIncumbent(
   return readyPort === null || readyPort === meta.port
 }
 
+/**
+ * A readiness read that failed this way will fail the same way on every retry, so the wait ends.
+ * A refused transport (a WSL no-boot connect whose distro stopped) starts nothing more; retrying
+ * it until the startup deadline only holds up the user connect queued behind it.
+ */
+function endsReadinessWait(error: unknown): boolean {
+  return (
+    isRemoteTransportRefusal(error) ||
+    isUnconfirmedSshCommandTermination(error) ||
+    error instanceof OrcadFenceLostError
+  )
+}
+
 export type OrcadLaunchOwnership = 'launched' | 'reused' | 'blocked'
 export type OrcadLaunchReadinessResult = OrcadReadinessParse & { reusedIncumbent?: boolean }
 
@@ -179,11 +194,14 @@ export async function launchOrcadAndAwaitReadiness(
       )
     )
   } else {
+    const launchDetach = target.conn.orcadLaunchDetach ?? 'nohup'
+    const authSock = await prepareOrcadLaunchSshAuth(target, spec.userDataDir)
     const launchCommand = orcadLaunchCommand(
       target.host,
       spec,
-      target.conn.orcadLaunchDetach ?? 'nohup',
-      (await target.conn.orcadLaunchEnv?.({ fullVersion: spec.fullVersion })) ?? []
+      launchDetach,
+      (await target.conn.orcadLaunchEnv?.({ fullVersion: spec.fullVersion })) ?? [],
+      authSock.options
     )
     let launchOutput: string
     try {
@@ -197,6 +215,8 @@ export async function launchOrcadAndAwaitReadiness(
           'launched',
           parseLaunchMarkerPid(error.stdout, ORCAD_LAUNCH_SPAWNED_MARKER)
         )
+      } else {
+        await authSock.handleLaunchError(error, target)
       }
       throw error
     }
@@ -211,6 +231,7 @@ export async function launchOrcadAndAwaitReadiness(
         parseLaunchMarkerPid(launchOutput, ORCAD_LAUNCH_SPAWNED_MARKER)
       )
     }
+    await authSock.handleDeferred(outputLines, target, spec.userDataDir)
   }
   const deadline = Date.now() + (target.readinessTimeoutMs ?? ORCAD_STARTUP_READINESS_TIMEOUT_MS)
   const sleep = target.sleep ?? ((ms: number) => new Promise((r) => setTimeout(r, ms)))
@@ -230,11 +251,7 @@ export async function launchOrcadAndAwaitReadiness(
         orcadReadinessWaitCommand(target.host, spec.remoteInstallDir, waitSeconds)
       )
     } catch (error) {
-      if (
-        (error instanceof Error && error.name === 'AbortError') ||
-        isUnconfirmedSshCommandTermination(error) ||
-        error instanceof OrcadFenceLostError
-      ) {
+      if (endsReadinessWait(error)) {
         throw error
       }
       // Failed reads do not prove launch failure; stopping here could kill a healthy candidate.
@@ -251,11 +268,7 @@ export async function launchOrcadAndAwaitReadiness(
         try {
           matched = await readinessMatchesReusedIncumbent(target, spec, reusedPid, last.readiness)
         } catch (error) {
-          if (
-            (error instanceof Error && error.name === 'AbortError') ||
-            isUnconfirmedSshCommandTermination(error) ||
-            error instanceof OrcadFenceLostError
-          ) {
+          if (endsReadinessWait(error)) {
             throw error
           }
           lastWaitError = error
