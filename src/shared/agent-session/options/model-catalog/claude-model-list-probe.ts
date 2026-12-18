@@ -39,10 +39,23 @@ export function claudeCliModelLabel(displayName: string): string {
   return /^Claude [a-z]+ \d/i.test(displayName) ? withoutClaudeVendor(displayName) : displayName
 }
 
+function contextHint(value: string): string | undefined {
+  const size = value.match(/\[(\d+[km])\]$/i)?.[1]
+  return size ? ` (${size.toUpperCase()} context)` : undefined
+}
+
 export function claudeResolvedModelLabel(value: string, id: string, label: string): string {
-  return id === value || (label !== value && baseModelId(id) === baseModelId(value))
-    ? label
-    : claudeListedModelLabel(id)
+  if (id === value) {
+    return label
+  }
+  const base = baseModelId(value)
+  if (label === value || baseModelId(id) !== base) {
+    return claudeListedModelLabel(id)
+  }
+  const hint = contextHint(value)
+  return hint && id.toLowerCase() === base && label.toLowerCase().endsWith(hint.toLowerCase())
+    ? label.slice(0, -hint.length)
+    : label
 }
 
 /** Disambiguate a duplicate CLI name by context window, then by alias id. */
@@ -55,12 +68,12 @@ export function claudeAliasLabel(
   if (!taken(label)) {
     return label
   }
-  const size = alias.match(/\[(\d+[km])\]$/i)?.[1]
+  const hint = contextHint(alias)
   if (
-    size &&
+    hint &&
     listed.some((row) => row.label === label && baseModelId(row.id) === baseModelId(alias))
   ) {
-    const contextLabel = `${label} (${size.toUpperCase()} context)`
+    const contextLabel = label + hint
     if (!taken(contextLabel)) {
       return contextLabel
     }
