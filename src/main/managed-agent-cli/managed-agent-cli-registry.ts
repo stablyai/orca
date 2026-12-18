@@ -28,6 +28,7 @@ import {
   normalizePathDir,
   peekCachedCodexAppBinDirectory
 } from '../../shared/shell/command-resolution/codex-app-launcher'
+import { readEnvironmentVariable } from '../../shared/shell/launch/environment-overlay'
 
 // Hermes ships only as a git checkout its installer builds with uv, and Google's installer keeps
 // agy current itself, so both stay the user's own install.
@@ -175,7 +176,11 @@ export function appendAgentFallbackDirsToChildPath(
     (platform === 'darwin' || platform === 'win32') &&
     !installedFolders.has('codex')
   ) {
-    const rawHome = platform === 'win32' ? (env.USERPROFILE ?? env.HOME) : env.HOME
+    const rawHome =
+      platform === 'win32'
+        ? (readEnvironmentVariable(env, 'USERPROFILE', platform) ??
+          readEnvironmentVariable(env, 'HOME', platform))
+        : env.HOME
     const homePath = rawHome?.trim() || undefined
     const codexAppBin = peekCachedCodexAppBinDirectory(platform, homePath)
     if (codexAppBin) {
