@@ -8,6 +8,7 @@ import { useMobileTranslation } from '../i18n/use-mobile-translation'
 import type { RpcClient } from '../transport/rpc/rpc-client-contract'
 import { isRpcDeliveryUnknown } from '../transport/rpc/rpc-delivery-ambiguity'
 import { useHostStatusGates } from '../transport/connection/host-status-gates'
+import { subscribeSharedClientEvents } from '../transport/connection/shared-client-events'
 import { useFocusedSettingsHostClients } from './settings-host-client-connections'
 import {
   SettingsEmptyRow,
@@ -17,6 +18,7 @@ import {
 } from './settings-screen-frame'
 import {
   HOST_CHAT_SWITCH_KEYS,
+  isHostChatSettingKey,
   type HostChatSettingKey,
   type HostChatSettings
 } from './host-chat-settings-model'
@@ -142,6 +144,18 @@ export default function HostChatSettingsScreen({
       }
     })
   }, [client, readAttempt])
+
+  useEffect(() => {
+    if (!client) {
+      return
+    }
+    // The computer enforces its own value, so a desktop edit must reach these rows too.
+    return subscribeSharedClientEvents(client, (event) => {
+      if (event.type === 'settingsChanged' && event.keys.some(isHostChatSettingKey)) {
+        setReadAttempt((attempt) => attempt + 1)
+      }
+    })
+  }, [client])
 
   // One change at a time, so a rollback snapshot never holds another pending change.
   function mutate(run: () => Promise<void>): Promise<void> {

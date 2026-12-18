@@ -18,6 +18,10 @@ export const HOST_CHAT_SWITCH_KEYS: readonly HostChatSwitchKey[] = [
   'nativeChatIdleCompaction'
 ]
 
+export function isHostChatSettingKey(key: string): key is HostChatSettingKey {
+  return key === 'nativeChatIdleStopMinutes' || HOST_CHAT_SWITCH_KEYS.some((k) => k === key)
+}
+
 export type HostChatSettings = Partial<Pick<HostOwnedSettings, HostChatSettingKey>>
 
 /** The chat settings this host both reports and accepts; an older host leaves the rest out, so their rows hide. */

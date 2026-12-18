@@ -232,6 +232,10 @@ class MobileNativeChatHostPreference {
     const current = (): boolean =>
       connectionVersion === this.connectionVersion &&
       generation === (this.client.getGeneration?.() ?? 0)
+    // A cached read can predate a write in flight, yet it would order after that write's reply.
+    if (this.pendingWrites > 0) {
+      invalidateHostSettingsCache(this.client)
+    }
     const read = (): void => {
       const version = ++this.readVersion
       void this.kind.read
