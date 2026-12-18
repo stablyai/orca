@@ -196,7 +196,7 @@ export async function listTodos(
     localGitOptions
   )
   if (connectionId && !projectRef) {
-    return []
+    throw new Error('No GitLab project found for this repository.')
   }
   await acquire()
   try {
@@ -224,7 +224,7 @@ export async function listTodos(
       updated_at?: string
       state?: string
     }
-    const data = JSON.parse(stdout) as RESTTodo[]
+    const data = parseGlabJsonList<RESTTodo>(stdout)
     return data.map<GitLabTodo>((t) => ({
       id: t.id ?? 0,
       actionName: t.action_name ?? '',
@@ -238,9 +238,9 @@ export async function listTodos(
       updatedAt: t.updated_at ?? '',
       state: t.state === 'done' ? 'done' : 'pending'
     }))
-  } catch {
-    // Compatibility behavior returns []; callers own connectivity presentation.
-    return []
+  } catch (err) {
+    // Why: an empty list reads as "all caught up", so a failed read must reject.
+    throw new Error(classifyListFetchError(err, 'todos').message, { cause: err })
   } finally {
     release()
   }
