@@ -35,12 +35,14 @@ const AgentBrowserCurrentUrl = lazyZodSchema(() => z.object({ url: z.string() })
 export class ExternalChromiumBrowserProcess {
   private readonly session: ExternalChromiumBrowserSession
   private readonly tabs: ExternalChromiumTabRegistry
+  private readonly attached: boolean
   private readonly childFrameScopedPages = new Set<string>()
   private readonly heldButtons = { mask: 0 }
   private queue: Promise<void> = Promise.resolve()
   private available = false
 
   constructor(agentBrowserPath: string, launch: ExternalChromiumLaunch, statePath: string) {
+    this.attached = 'cdpEndpoint' in launch
     this.session = new ExternalChromiumBrowserSession(agentBrowserPath, launch, statePath)
     this.tabs = new ExternalChromiumTabRegistry(
       this.session,
@@ -153,6 +155,13 @@ export class ExternalChromiumBrowserProcess {
       throw new BrowserError(
         'browser_certificate_trust_unavailable',
         'This browser provider cannot override certificate failures.'
+      )
+    }
+
+    if (this.attached && method === 'browserCookieDelete') {
+      throw new BrowserError(
+        'browser_command_unavailable',
+        'Cookie deletion is disabled for attached Chromium profiles.'
       )
     }
 
