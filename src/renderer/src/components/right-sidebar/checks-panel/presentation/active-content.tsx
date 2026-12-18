@@ -168,7 +168,7 @@ export function ChecksPanelActiveContent({
         },
         activeReview.reviewDecision === 'CHANGES_REQUESTED' &&
           unresolvedCommentGroups.length > 0 && {
-            label: t('pullRequestSidebar.addressWithAgent', 'Address with AI'),
+            label: t('pullRequestSidebar.addressWithAgent', 'Resolve comments'),
             busy: false,
             disabled: Boolean(resolveCommentsWithAIDisabledReason),
             disabledReason: resolveCommentsWithAIDisabledReason,
@@ -350,7 +350,7 @@ export function ChecksPanelActiveContent({
         actionId={agentComposerState?.actionId ?? 'fixChecks'}
         title={
           agentComposerState?.title ??
-          t('auto.components.right.sidebar.ChecksPanel.7fad8509fe', 'Fix With AI')
+          t('auto.components.right.sidebar.ChecksPanel.7fad8509fe', 'Fix')
         }
         description={agentComposerState?.description ?? ''}
         baseCommandInput={agentComposerState?.prompt ?? ''}
