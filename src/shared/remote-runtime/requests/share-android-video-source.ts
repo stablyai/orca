@@ -1,3 +1,4 @@
+import { hostname } from 'node:os'
 import type { PairedRuntimeConnection } from '../pairing/paired-runtime-connection'
 import WebSocket from 'ws'
 import { subscribeRemoteRuntimeTransport } from './remote-runtime-subscription-transport'
@@ -31,7 +32,7 @@ export async function shareAndroidVideoSource(
     subscription = await subscribeRemoteRuntimeTransport(
       connection,
       'emulator.shareAndroid',
-      { name },
+      { name, ownerHost: hostname().slice(0, 253) },
       15000,
       {
         onResponse: (response) => {

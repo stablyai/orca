@@ -6,6 +6,7 @@ import { AvccFrameParser } from '../avcc-frame-parser'
 type SharedDevice = {
   id: string
   name: string
+  ownerHost?: string
   owner: string
   url?: string
   open(): Promise<string>
@@ -16,12 +17,13 @@ export class SharedAndroidDevices {
   private readonly devices = new Map<string, SharedDevice>()
 
   list() {
-    return [...this.devices.values()].map(({ id, name }) => ({
+    return [...this.devices.values()].map(({ id, name, ownerHost }) => ({
       id,
       name,
       backend: 'android' as const,
       state: 'booted' as const,
       detail: 'shared',
+      ownerHost,
       isAvailable: true
     }))
   }
@@ -38,7 +40,7 @@ export class SharedAndroidDevices {
     return device
   }
 
-  publish(owner: string, name: string, send: (input: string) => void) {
+  publish(owner: string, name: string, send: (input: string) => void, ownerHost?: string) {
     if ([...this.devices.values()].filter((d) => d.owner === owner).length >= 8) {
       throw new Error('Close an existing device share first.')
     }
@@ -50,6 +52,7 @@ export class SharedAndroidDevices {
     const entry: SharedDevice = {
       id,
       owner,
+      ownerHost,
       name,
       send,
       open: async () => {

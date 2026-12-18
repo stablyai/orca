@@ -7,6 +7,7 @@ export type SimulatorDeviceRow = {
   udid: string
   state: string
   runtime?: string
+  ownerHost?: string
   isAvailable?: boolean
   lastUsedAt?: string
   availabilityError?: string

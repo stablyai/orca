@@ -30700,6 +30700,11 @@
   },
   "emulator": {
     "share": {
+      "group": "Shared devices",
+      "hosted": "Hosted on {{host}}",
+      "relayed": "Hosted on {{host}} · shared through {{hub}}",
+      "thisHost": "this computer",
+      "unknownHost": "another paired computer",
       "with": "Share with",
       "wake": "Wake screen",
       "server": "Paired server",

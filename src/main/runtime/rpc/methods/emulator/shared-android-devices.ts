@@ -25,7 +25,7 @@ export const SHARED_ANDROID_METHODS = [
     permission: 'host-admin',
     share: 'not-shared',
     params: PublishAndroidDeviceParams,
-    handler: async ({ name }, context, emit) => {
+    handler: async ({ name, ownerHost }, context, emit) => {
       const { pairedDeviceId, connectionId, sendBinary, registerBinaryMessageHandler, signal } =
         context
       if (
@@ -41,11 +41,16 @@ export const SHARED_ANDROID_METHODS = [
       const ended = new Promise<void>((resolve) => {
         finish = resolve
       })
-      const device = sharedAndroidDevices.publish(pairedDeviceId, name, (input) => {
-        if (sendBinary(Buffer.from(input)) === false) {
-          finish()
-        }
-      })
+      const device = sharedAndroidDevices.publish(
+        pairedDeviceId,
+        name,
+        (input) => {
+          if (sendBinary(Buffer.from(input)) === false) {
+            finish()
+          }
+        },
+        ownerHost
+      )
       const unregister = registerBinaryMessageHandler((bytes) => {
         try {
           device.push(bytes)

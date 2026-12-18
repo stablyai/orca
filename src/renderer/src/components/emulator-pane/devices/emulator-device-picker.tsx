@@ -35,7 +35,13 @@ export function EmulatorDevicePicker({
   const [search, setSearch] = useState('')
   const [otherOpen, setOtherOpen] = useState(false)
   const [unavailableOpen, setUnavailableOpen] = useState(false)
-  const groups = groupEmulatorDevices(devices, selectedUdid)
+  const [sharedOpen, setSharedOpen] = useState(false)
+  const shared = devices.filter((device) => device.runtime === 'shared')
+  const groups = groupEmulatorDevices(
+    devices.filter((device) => device.runtime !== 'shared'),
+    selectedUdid
+  )
+  const localHost = serverLabel || t('emulator.share.thisHost', 'this computer')
   const selected = devices.find((device) => device.udid === selectedUdid)
   const chooseLabel = t('emulator.picker.choose', 'Choose emulator')
   const duplicateKeys = new Map<string, number>()
@@ -44,6 +50,17 @@ export function EmulatorDevicePicker({
     duplicateKeys.set(key, (duplicateKeys.get(key) ?? 0) + 1)
   }
   const renderDevice = (device: SimulatorDeviceRow) => {
+    const host =
+      device.runtime === 'shared'
+        ? device.ownerHost || t('emulator.share.unknownHost', 'another paired computer')
+        : localHost
+    const location =
+      device.runtime === 'shared'
+        ? t('emulator.share.relayed', 'Hosted on {{host}} · shared through {{hub}}', {
+            host,
+            hub: localHost
+          })
+        : t('emulator.share.hosted', 'Hosted on {{host}}', { host })
     const description = emulatorDeviceDescription(device)
     const duplicate = (duplicateKeys.get(`${device.name} ${description}`) ?? 0) > 1
     const status =
@@ -56,7 +73,7 @@ export function EmulatorDevicePicker({
       <CommandItem
         key={device.udid}
         value={device.udid}
-        keywords={[device.name, description, device.udid, device.availabilityError ?? '']}
+        keywords={[device.name, location, description, device.udid, device.availabilityError ?? '']}
         disabled={device.isAvailable === false}
         selection="palette"
         data-current={device.udid === selectedUdid || undefined}
@@ -73,6 +90,7 @@ export function EmulatorDevicePicker({
               .filter(Boolean)
               .join(' · ')}
           </div>
+          <div className="text-xs text-muted-foreground">{location}</div>
           {device.isAvailable === false && (
             <div className="text-xs text-muted-foreground">
               {device.availabilityError ||
@@ -91,6 +109,7 @@ export function EmulatorDevicePicker({
         setOpen(value)
         if (!value) {
           setSearch('')
+          setSharedOpen(false)
         }
       }}
     >
@@ -143,6 +162,22 @@ export function EmulatorDevicePicker({
                   </CommandItem>
                 )}
                 {(search || otherOpen) && groups.other.map(renderDevice)}
+              </CommandGroup>
+            )}
+            {shared.length > 0 && (
+              <CommandGroup>
+                {!search && (
+                  <CommandItem
+                    value="shared-devices"
+                    aria-expanded={sharedOpen}
+                    selection="palette"
+                    onSelect={() => setSharedOpen(!sharedOpen)}
+                  >
+                    {t('emulator.share.group', 'Shared devices')} ({shared.length})
+                    <ChevronRight className={sharedOpen ? 'ml-auto rotate-90' : 'ml-auto'} />
+                  </CommandItem>
+                )}
+                {(sharedOpen || search) && shared.map(renderDevice)}
               </CommandGroup>
             )}
             {groups.unavailable.length > 0 && (

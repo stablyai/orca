@@ -6,6 +6,7 @@ export type RawEmulatorDevice = {
   backend?: 'ios' | 'android'
   state: string
   detail?: string
+  ownerHost?: string
   isAvailable?: boolean
   lastUsedAt?: string
   availabilityError?: string
@@ -25,6 +26,7 @@ export function toSimulatorDeviceRows(raw: RawEmulatorDevice[]): SimulatorDevice
     state:
       device.state === 'booted' ? 'Booted' : device.state === 'booting' ? 'Booting' : 'Shutdown',
     runtime: device.detail,
+    ownerHost: device.ownerHost,
     isAvailable: device.isAvailable
   }))
 }

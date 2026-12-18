@@ -197,7 +197,10 @@ export const EmulatorListSimulatorsParams = lazyZodSchema(() =>
 
 export const SharedAndroidDeviceParams = lazyZodSchema(() => z.object({ device: z.string() }))
 export const PublishAndroidDeviceParams = lazyZodSchema(() =>
-  z.object({ name: z.string().trim().min(1).max(96) })
+  z.object({
+    name: z.string().trim().min(1).max(96),
+    ownerHost: z.string().trim().min(1).max(253).optional()
+  })
 )
 export const SharedAndroidButtonParams = lazyZodSchema(() =>
   z.object({ device: z.string(), key: z.literal('home') })
