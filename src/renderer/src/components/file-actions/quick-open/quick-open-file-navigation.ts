@@ -23,6 +23,7 @@ import {
   captureFileExplorerOperationGuard,
   getFileExplorerOperationOwner
 } from '../../right-sidebar/file-explorer/navigation/file-explorer-operation-owner'
+import { afterPendingEntityTabs } from '@/runtime/workspace-layout/intents/layout-owner-pending-tabs'
 import { translate } from '@/i18n/i18n'
 
 export async function openQuickOpenFile(
@@ -31,8 +32,9 @@ export async function openQuickOpenFile(
   root: string,
   navigation: QuickOpenQueryTarget,
   rawQuery?: string,
-  assertInteractionCurrent: () => void = () => {}
-): Promise<void> {
+  assertInteractionCurrent: () => void = () => {},
+  targetGroupId?: string
+): Promise<string | undefined> {
   const guard = captureFileExplorerOperationGuard(
     worktreeId,
     getFileExplorerOperationOwner(worktreeId)
@@ -164,7 +166,13 @@ export async function openQuickOpenFile(
       language: detectLanguage(filePath),
       mode: 'edit'
     },
-    { requireSelectionForResult: !literalSelected && navigation.line !== undefined }
+    {
+      targetGroupId,
+      // An untargeted caller ignores the open's promise, so a throw there would go unhandled.
+      assertCurrent: targetGroupId ? assertCurrent : undefined,
+      requireSelectionForResult:
+        !!targetGroupId || (!literalSelected && navigation.line !== undefined)
+    }
   )
   if (!literalSelected && navigation.line !== undefined) {
     const fileId = typeof opened === 'string' ? opened : await opened
@@ -175,14 +183,25 @@ export async function openQuickOpenFile(
     if (lineRevealNeedsSourceView(filePath, detectLanguage(filePath))) {
       useAppStore.getState().setMarkdownViewMode(fileId, 'source')
     }
-    scheduleEditorLineReveal(
-      useAppStore.getState,
-      filePath,
-      navigation.line,
-      navigation.column,
-      fileId
-    )
+    const { line, column } = navigation
+    const reveal = (viewStateId?: string): void =>
+      scheduleEditorLineReveal(useAppStore.getState, filePath, line, column, fileId, {
+        viewStateId
+      })
+    if (!targetGroupId) {
+      reveal()
+      return fileId
+    }
+    // Why: until main draws the tab, another pane showing this file would take the reveal.
+    afterPendingEntityTabs(worktreeId, fileId, () => {
+      const tab = store.findTabForEntityInGroup(worktreeId, targetGroupId, fileId, 'editor')
+      if (tab) {
+        reveal(tab.id)
+      }
+    })
+    return fileId
   }
+  return targetGroupId ? opened : undefined
 }
 
 function chooseFileNotDirectoryMessage(): string {

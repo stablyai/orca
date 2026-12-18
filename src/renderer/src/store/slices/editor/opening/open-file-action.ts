@@ -173,6 +173,7 @@ export function createOpenFileAction(
         if (pendingOpens.get(workspaceId) === request) {
           pendingOpens.delete(workspaceId)
         }
+        options?.assertCurrent?.()
         // A delayed open must not replace the preview or focus the editor after the user moved on.
         if (preview && background) {
           return undefined
