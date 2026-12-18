@@ -182,10 +182,15 @@ export function createWslCommandLoopPool(options: WslCommandLoopPoolOptions): Ws
       if (signal?.aborted) {
         throw createSshOperationAbortError()
       }
-      if (options.proveSpawn && !hasIdleLoop() && loops.size < maxLoops) {
+      // Dead loops are retired by reserve() below, so they leave room for a new one.
+      const liveLoops = [...loops].filter((loop) => loop.alive).length
+      if (options.proveSpawn && !hasIdleLoop() && liveLoops < maxLoops) {
         await options.proveSpawn(performance.now())
         if (disposed) {
           return null
+        }
+        if (signal?.aborted) {
+          throw createSshOperationAbortError()
         }
       }
       const reservation = reserve()
