@@ -3,6 +3,7 @@ import {
   resolveBranchSnapshotIdentity,
   type BranchSnapshotIdentity
 } from './branch-ref-snapshot-identity'
+import { sameCheckoutStamp } from './branch-ref-snapshot-checkout-stamp'
 import type { BranchRef } from './branch-ref-snapshot-data'
 import {
   BRANCH_SNAPSHOT_MAX_BYTES,
@@ -162,7 +163,7 @@ export class BranchSnapshotOwners {
       !current ||
       current.key !== identity.key ||
       current.checkoutKey !== identity.checkoutKey ||
-      current.checkoutStamp !== identity.checkoutStamp
+      !sameCheckoutStamp(current.checkoutStamp, identity.checkoutStamp)
     ) {
       if (owner) {
         this.retire(owner)

@@ -1,5 +1,5 @@
 import { execFileSync } from 'node:child_process'
-import { mkdir, mkdtemp, rename, rm, symlink, unlink } from 'node:fs/promises'
+import { mkdir, mkdtemp, rename, rm, symlink, unlink, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { delimiter, join } from 'node:path'
 import { expect, it, vi } from 'vitest'
@@ -124,26 +124,65 @@ it('keeps a member read on the admitted checkout when a link switches to a non-r
   }
 })
 
-it('rejects a snapshot if the checkout marker was swapped and put back during capture', async () => {
-  const root = await mkdtemp(join(tmpdir(), 'orca-member-swap-'))
-  const member = join(root, 'member')
-  const other = join(root, 'other')
-  const owners = new BranchSnapshotOwners({ subscribe: () => () => {} })
-  try {
-    init(member, 'original')
-    init(other, 'replacement')
-    const admitted = await memberIdentity(member)
-    const marker = join(member, '.git')
-    await rename(marker, join(root, 'saved'))
-    await rename(join(other, '.git'), marker)
-    await readBranchRefSnapshot(admitted.cwd, admitted.git, () => {})
-    await rename(marker, join(other, '.git'))
-    await rename(join(root, 'saved'), marker)
-    await expect(owners.validate(admitted)).rejects.toBeInstanceOf(BranchSnapshotIdentityChanged)
-  } finally {
-    await rm(root, { recursive: true, force: true })
+it.each(['.git', 'ancestor', 'gitfile link'] as const)(
+  'rejects refs when the %s was swapped and restored during capture',
+  async (part) => {
+    const root = await mkdtemp(join(tmpdir(), 'orca-member-swap-'))
+    const original = join(root, 'original')
+    const replacement = join(root, 'replacement')
+    const saved = join(root, 'saved')
+    const owners = new BranchSnapshotOwners({ subscribe: () => () => {} })
+    try {
+      init(join(original, 'repo'), 'original')
+      init(join(replacement, 'repo'), 'replacement')
+      let member = join(original, 'repo')
+      let from = original
+      let to = replacement
+      if (part === '.git') {
+        from = join(original, 'repo', '.git')
+        to = join(replacement, 'repo', '.git')
+      } else if (part === 'gitfile link') {
+        member = join(root, 'member')
+        await mkdir(member)
+        from = join(root, 'metadata')
+        to = join(root, 'other')
+        await symlink(original, from, 'junction')
+        await symlink(replacement, to, 'junction')
+        await writeFile(join(member, '.git'), `gitdir: ${join(from, 'repo', '.git')}\n`)
+      }
+      const admitted = await memberIdentity(member)
+      await rename(from, saved)
+      await rename(to, from)
+      const refs: string[] = []
+      await readBranchRefSnapshot(admitted.cwd, admitted.git, (ref) => {
+        refs.push(ref.refName)
+      })
+      await rename(from, to)
+      await rename(saved, from)
+      expect(refs).toEqual(['refs/heads/replacement'])
+      await expect(owners.validate(admitted)).rejects.toBeInstanceOf(BranchSnapshotIdentityChanged)
+    } finally {
+      await rm(root, { recursive: true, force: true })
+    }
   }
-})
+)
+
+it.skipIf(process.platform === 'win32')(
+  'accepts unrelated file creation at the checkout root',
+  async () => {
+    const root = await mkdtemp(join(tmpdir(), 'orca-member-file-'))
+    const member = join(root, 'repo')
+    try {
+      init(member, 'original')
+      const admitted = await memberIdentity(member)
+      await writeFile(join(member, 'unrelated.txt'), '')
+      const owners = new BranchSnapshotOwners({ subscribe: () => () => {} })
+      await expect(owners.validate(admitted)).resolves.toBeUndefined()
+    } finally {
+      await rm(root, { recursive: true, force: true })
+    }
+  }
+)
 
 it('reports a path-list separator in the native checkout parent', async () => {
   const root = await mkdtemp(join(tmpdir(), 'orca-member-path-'))

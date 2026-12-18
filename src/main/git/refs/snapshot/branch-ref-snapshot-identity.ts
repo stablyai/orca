@@ -1,5 +1,5 @@
-import { lstat, realpath, stat } from 'node:fs/promises'
-import { dirname, join } from 'node:path'
+import { realpath, stat } from 'node:fs/promises'
+import { dirname } from 'node:path'
 import { resolveGitCommonDirectory } from '../../../../shared/git/metadata/git-common-directory'
 import {
   resolveGitPathValue,
@@ -17,6 +17,7 @@ import {
 } from '../../../wsl/filesystem/wsl-unc-access-gate'
 import type { LocalGitExecOptions } from '../resolution/repo-default-base-ref'
 import { resolveGitDir } from '../../source-control/resolve-git-dir'
+import { readCheckoutStamp, type CheckoutStamp } from './branch-ref-snapshot-checkout-stamp'
 
 export type BranchSnapshotGitOptions = LocalGitExecOptions & { requireCheckoutRoot?: boolean }
 
@@ -25,7 +26,7 @@ export type BranchSnapshotIdentity = {
   commonDir: string
   gitDir: string
   checkoutKey: string
-  checkoutStamp?: string
+  checkoutStamp?: CheckoutStamp
   cwd: string
   git: BranchSnapshotGitOptions
 }
@@ -88,13 +89,11 @@ export async function resolveBranchSnapshotIdentity(
   const physicalGitDir = await touch(() => realpath(gitDir))
   const checkoutStat = await touch(() => stat(physicalGitDir, { bigint: true }))
   let scope = ''
-  let checkoutStamp: string | undefined
+  let checkoutStamp: CheckoutStamp | undefined
   if (git.requireCheckoutRoot) {
     const root = await touch(() => stat(foundRoot, { bigint: true }))
-    const marker = await touch(() => lstat(join(foundRoot, '.git'), { bigint: true }))
     scope = `checkout:${gitRepositoryPathKey(foundRoot)}\0${root.dev}:${root.ino}:${root.birthtimeNs}\0`
-    // A swap and restore can leave the same Git directories at both ends of a capture.
-    checkoutStamp = `${checkoutStat.ctimeNs}:${root.ctimeNs}:${root.mtimeNs}:${marker.dev}:${marker.ino}:${marker.ctimeNs}:${marker.mtimeNs}`
+    checkoutStamp = await readCheckoutStamp(foundRoot, gitDir, foundCommonDir, unlessStopped)
   }
   return {
     key: `${scope}${runtime}\0${gitRepositoryPathKey(physicalCommonDir)}\0${commonStat.dev}:${commonStat.ino}:${commonStat.birthtimeNs}`,
