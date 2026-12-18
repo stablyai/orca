@@ -31,15 +31,16 @@ import {
 } from '../agent-hooks/installation/remote/hook-text-files-remote'
 import { writeManagedScriptRemote } from '../agent-hooks/installation/scripts/managed-script-write-remote'
 import {
+  WINDOWS_HOOK_ENDPOINT_LOAD_COMMAND,
   buildPosixHookPayloadCapture,
   buildPosixHookSpoolLines,
   buildWindowsHookEnvironmentGuardLines
 } from '../agent-hooks/installation/scripts/hook-stdin-contract'
-import { posixCurlCommand } from '../agent-hooks/installation/scripts/hook-post-command'
+import { buildPosixFormHookPostCommand } from '../agent-hooks/installation/scripts/hook-post-command'
 import {
   applyManagedKimiHooks,
   KIMI_HOOK_EVENTS,
-  readManagedKimiHookEvents,
+  inspectManagedKimiHooks,
   removeManagedKimiHooks
 } from './kimi-hook-config-toml'
 
@@ -69,7 +70,6 @@ function getManagedScriptPath(): string {
 }
 
 export function getManagedCommand(scriptPath: string): string {
-  // Forward slashes preserve ownership matching against still-escaped TOML literals.
   return process.platform === 'win32'
     ? wrapWindowsBatchHookCommand(scriptPath)
     : wrapPosixHookCommand(scriptPath)
@@ -79,9 +79,9 @@ function getManagedScript(target: 'local' | 'posix' = 'local'): string {
   if (target === 'local' && process.platform === 'win32') {
     return [
       '@echo off',
-      'setlocal',
+      'setlocal DisableDelayedExpansion',
       // Refresh endpoint credentials for PTYs surviving an Orca restart.
-      'if defined ORCA_AGENT_HOOK_ENDPOINT if exist "%ORCA_AGENT_HOOK_ENDPOINT%" call "%ORCA_AGENT_HOOK_ENDPOINT%" 2>nul',
+      WINDOWS_HOOK_ENDPOINT_LOAD_COMMAND,
       ...buildWindowsHookEnvironmentGuardLines(),
       buildWindowsAgentHookCurlPostCommand('kimi'),
       'exit /b 0',
@@ -100,18 +100,19 @@ function getManagedScript(target: 'local' | 'posix' = 'local'): string {
     '  spool_hook_event',
     '  exit 0',
     'fi',
-    // Form fields preserve arbitrary path text; stdin keeps large payloads off curl's command line for EDR.
-    `printf '%s' "$payload" | ${posixCurlCommand()} -sS -X POST "http://127.0.0.1:\${ORCA_AGENT_HOOK_PORT}/hook/kimi" \\`,
-    '  --connect-timeout 0.5 --max-time 1.5 \\',
-    '  -H "Content-Type: application/x-www-form-urlencoded" \\',
-    '  -H "X-Orca-Agent-Hook-Token: ${ORCA_AGENT_HOOK_TOKEN}" \\',
-    '  --data-urlencode "paneKey=${ORCA_PANE_KEY}" \\',
-    '  --data-urlencode "tabId=${ORCA_TAB_ID}" \\',
-    '  --data-urlencode "launchToken=${ORCA_AGENT_LAUNCH_TOKEN}" \\',
-    '  --data-urlencode "worktreeId=${ORCA_WORKTREE_ID}" \\',
-    '  --data-urlencode "env=${ORCA_AGENT_HOOK_ENV}" \\',
-    '  --data-urlencode "version=${ORCA_AGENT_HOOK_VERSION}" \\',
-    '  --data-urlencode "payload@-" >/dev/null 2>&1 || spool_hook_event',
+    // Form fields preserve arbitrary path text; stdin and curl -K keep payloads and tokens off argv.
+    ...buildPosixFormHookPostCommand({
+      pathname: '/hook/kimi',
+      includeLaunchToken: true,
+      dataUrlencodeFields: [
+        'paneKey=${ORCA_PANE_KEY}',
+        'tabId=${ORCA_TAB_ID}',
+        'worktreeId=${ORCA_WORKTREE_ID}',
+        'env=${ORCA_AGENT_HOOK_ENV}',
+        'version=${ORCA_AGENT_HOOK_VERSION}'
+      ],
+      suffix: ' >/dev/null 2>&1 || spool_hook_event'
+    }),
     'exit 0',
     ''
   ].join('\n')
@@ -126,6 +127,29 @@ function readConfigToml(configPath: string): string | null {
     return readFileSync(configPath, 'utf-8')
   } catch {
     return null
+  }
+}
+
+// An open value can hide an older block or swallow a new one until the file is repaired.
+function checkedKimiConfig(
+  configPath: string,
+  text: string | null
+): { text: string; events: Set<string> } | AgentHookInstallStatus {
+  const hooks = text === null ? null : inspectManagedKimiHooks(text, isManagedKimiCommand)
+  if (text !== null && hooks?.complete && !hooks.unsafe) {
+    return { text, events: hooks.events }
+  }
+  return {
+    agent: 'kimi',
+    state: 'error',
+    configPath,
+    managedHooksPresent: hooks?.present ?? false,
+    detail:
+      text === null
+        ? 'Could not read Kimi config.toml'
+        : hooks?.unsafe
+          ? 'Could not safely update a hand-edited Orca hook. Check its [[hooks]] table in config.toml.'
+          : 'Could not verify Kimi hooks. Close the unfinished string or array in config.toml and try again.'
   }
 }
 
@@ -193,33 +217,25 @@ export class KimiHookService {
 
   getStatus(): AgentHookInstallStatus {
     const configPath = getConfigPath()
-    const text = readConfigToml(configPath)
-    if (text === null) {
-      return {
-        agent: 'kimi',
-        state: 'error',
-        configPath,
-        managedHooksPresent: false,
-        detail: 'Could not read Kimi config.toml'
-      }
+    const config = checkedKimiConfig(configPath, readConfigToml(configPath))
+    if (!('text' in config)) {
+      return config
     }
-    return buildStatus(readManagedKimiHookEvents(text, isManagedKimiCommand), configPath)
+    return buildStatus(config.events, configPath)
   }
 
   install(): AgentHookInstallStatus {
     const configPath = getConfigPath()
-    const text = readConfigToml(configPath)
-    if (text === null) {
-      return {
-        agent: 'kimi',
-        state: 'error',
-        configPath,
-        managedHooksPresent: false,
-        detail: 'Could not read Kimi config.toml'
-      }
+    const config = checkedKimiConfig(configPath, readConfigToml(configPath))
+    if (!('text' in config)) {
+      return config
     }
     const scriptPath = getManagedScriptPath()
-    const next = applyManagedKimiHooks(text, getManagedCommand(scriptPath), isManagedKimiCommand)
+    const next = applyManagedKimiHooks(
+      config.text,
+      getManagedCommand(scriptPath),
+      isManagedKimiCommand
+    )
     if (next?.installed) {
       // Write the script first so config.toml never points at a missing script.
       writeManagedScript(scriptPath, getManagedScript())
@@ -254,9 +270,15 @@ export class KimiHookService {
     )
     try {
       // Kimi creates config lazily; a missing remote file starts empty.
-      const text = (await readTextFileRemote(sftp, remoteConfigPath)) ?? ''
+      const config = checkedKimiConfig(
+        remoteConfigPath,
+        (await readTextFileRemote(sftp, remoteConfigPath)) ?? ''
+      )
+      if (!('text' in config)) {
+        return config
+      }
       const next = applyManagedKimiHooks(
-        text,
+        config.text,
         wrapPosixHookCommand(remoteScriptPath),
         isManagedKimiCommand
       )
@@ -289,17 +311,11 @@ export class KimiHookService {
 
   remove(): AgentHookInstallStatus {
     const configPath = getConfigPath()
-    const text = readConfigToml(configPath)
-    if (text === null) {
-      return {
-        agent: 'kimi',
-        state: 'error',
-        configPath,
-        managedHooksPresent: false,
-        detail: 'Could not read Kimi config.toml'
-      }
+    const config = checkedKimiConfig(configPath, readConfigToml(configPath))
+    if (!('text' in config)) {
+      return config
     }
-    const { text: nextText, changed } = removeManagedKimiHooks(text, isManagedKimiCommand)
+    const { text: nextText, changed } = removeManagedKimiHooks(config.text, isManagedKimiCommand)
     if (changed) {
       writeConfigToml(configPath, nextText)
     }

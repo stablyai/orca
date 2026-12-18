@@ -1,11 +1,13 @@
 // The bot picture picker as fixtures frame it: a sample bot, upload and image-agent stubs, New bot and
-// Settings around the picker, and the steps that walk it to its Generate face.
+// Settings around the picker, and the steps that open its description field.
 import { stubBots } from './fixture-bots'
 import type { Bot } from '../../../shared/bot-types'
 import type {
   AvatarGenerationApi,
-  AvatarGenerationCapability
+  AvatarGenerationCapability,
+  AvatarImageAgent
 } from '../../../shared/avatar-generation/avatar-generation-contract'
+import { useAppStore } from '@/store'
 import { useBotPictureSetting } from '@/components/settings/bots/use-bot-picture-setting'
 import { BotPictureButton } from '@/components/bots/BotPictureButton'
 import { NewBotDialog } from '@/components/bots/NewBotDialog'
@@ -168,30 +170,43 @@ export async function artBase64(): Promise<string> {
  *  second, once the fixture has left the picker. */
 export function stubGeneration(
   capability: AvatarGenerationCapability,
-  result: 'image' | 'running' | 'usage-limit' | 'no-image' | 'late-failure' | 'late-image'
+  result:
+    | 'image'
+    | 'running'
+    | 'usage-limit'
+    | 'no-image'
+    | 'signed-out'
+    | 'late-failure'
+    | 'late-image',
+  options?: { remembered?: AvatarImageAgent }
 ): () => void {
   return () => {
     // Fixtures share one page: a run left going by the one before would show here.
     resetAvatarRequestsForTests()
+    useAppStore.setState((state) => ({
+      settings: state.settings
+        ? { ...state.settings, avatarGenerationAgent: options?.remembered }
+        : state.settings
+    }))
     const api: AvatarGenerationApi = {
       capability: async () => capability,
-      generate: async () => {
+      generate: async ({ agent }) => {
         if (result === 'running') {
           return new Promise(() => {})
         }
-        if (result === 'usage-limit' || result === 'no-image') {
-          return { ok: false, error: result, agent: 'codex' }
+        if (result === 'usage-limit' || result === 'no-image' || result === 'signed-out') {
+          return { ok: false, error: result, agent }
         }
         if (result === 'late-failure') {
           await settle(2500)
-          return { ok: false, error: 'timed-out', agent: 'codex' }
+          return { ok: false, error: 'timed-out', agent }
         }
         if (result === 'late-image') {
           await settle(1200)
         }
         return {
           ok: true,
-          agent: 'codex',
+          agent,
           image: { mimeType: 'image/png', base64: await artBase64() }
         }
       },
@@ -210,7 +225,7 @@ export async function step(key: 'ArrowLeft' | 'ArrowRight'): Promise<void> {
   await settle(80)
 }
 
-/** The description field, once Generate is the current face and the field has folded open. */
+/** The description field, once Generate is pressed and the field has folded open. */
 export function shownField(): HTMLTextAreaElement | null {
   const box = document.querySelector<HTMLTextAreaElement>(
     'textarea[aria-label="Picture description"]'
@@ -218,18 +233,21 @@ export function shownField(): HTMLTextAreaElement | null {
   return box && !box.closest('[aria-hidden="true"]') ? box : null
 }
 
-// The Generate face sits just before mascot 1: step left until its description field shows.
+/** Presses the action row's Generate; the rows cross-fade over 300 ms. */
+export async function pressGenerate(): Promise<void> {
+  document
+    .querySelector<HTMLButtonElement>('button[aria-pressed="false"]:has(.lucide-sparkles)')
+    ?.click()
+  await settle(400)
+}
+
 export async function openGenerate(
   frame: HTMLElement,
   description?: string,
   { submit = true }: { submit?: boolean } = {}
 ): Promise<void> {
   await openPicture(frame)
-  for (let tries = 0; tries < 25 && !shownField(); tries += 1) {
-    await step('ArrowLeft')
-  }
-  // The rows cross-fade over 300 ms.
-  await settle(400)
+  await pressGenerate()
   if (description === undefined) {
     return
   }
@@ -250,11 +268,7 @@ export async function openGenerate(
 export const READY: AvatarGenerationCapability = {
   agents: [
     { agent: 'codex', status: 'ready' },
-    { agent: 'grok', status: 'ready' }
+    { agent: 'grok', status: 'ready' },
+    { agent: 'antigravity', status: 'ready' }
   ]
-}
-
-export async function openGenerateAgainBox(): Promise<void> {
-  document.querySelector<HTMLButtonElement>('button[aria-label="Edit description"]')?.click()
-  await settle(400)
 }

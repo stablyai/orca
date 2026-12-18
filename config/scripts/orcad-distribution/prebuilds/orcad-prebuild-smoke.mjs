@@ -8,9 +8,14 @@ import {
   findSlotProblems,
   isCompatSlot,
   readManifest,
-  slotNeedsProviderExec
+  slotNeedsProviderExec,
+  slotNeedsTerminalHost
 } from './orcad-prebuild-slot-contents.mjs'
-import { ORCAD_PROVIDER_EXEC_SLOT_FILE } from '../../../../src/shared/remote-runtime/orcad-distribution/orcad-artifacts.ts'
+import {
+  ORCAD_PROVIDER_EXEC_SLOT_FILE,
+  ORCAD_TERMINAL_HOST_FILENAME,
+  ORCAD_TERMINAL_HOST_SLOT_FILE
+} from '../../../../src/shared/remote-runtime/orcad-distribution/orcad-artifacts.ts'
 import { ensurePinnedNodeExecutable } from './pinned-node-downloads.mjs'
 import { runProcessSync } from '@orca/process-host'
 
@@ -47,9 +52,10 @@ export async function runOrcadPrebuildSmoke({ slot, prebuildsDir }) {
     throw new Error(`[orcad-prebuilds] cannot smoke ${slot}: ${problems.join('; ')}`)
   }
   const node = await ensurePinnedNodeExecutable({ target: slot })
+  const stageDir = join(prebuildsDir, '..', 'orcad-prebuild-smoke', slot)
   const nodePtyDir = stageSmokeNodePty({
     slotDir: join(prebuildsDir, slot),
-    stageDir: join(prebuildsDir, '..', 'orcad-prebuild-smoke', slot)
+    stageDir
   })
   const result = runProcessSync({
     program: node,
@@ -71,9 +77,26 @@ export async function runOrcadPrebuildSmoke({ slot, prebuildsDir }) {
   if (slotNeedsProviderExec(slot)) {
     smokeProviderExec(slot, join(prebuildsDir, slot, ...ORCAD_PROVIDER_EXEC_SLOT_FILE.split('/')))
   }
+  if (slotNeedsTerminalHost(slot)) {
+    smokeTerminalHost(
+      join(prebuildsDir, slot, ...ORCAD_TERMINAL_HOST_SLOT_FILE.split('/')),
+      stageDir
+    )
+  }
   console.log(
     `[orcad-prebuilds] ${slot} loads and spawns under pinned Node ${NODE_RUNTIME_PIN.version}`
   )
+}
+
+function smokeTerminalHost(source, stageDir) {
+  const {
+    verifyPackagedRustTerminalHostBoots
+  } = require('../../desktop-distribution/runtime-verification/verify-packaged-rust-terminal-host.cjs')
+  const staged = join(stageDir, ...ORCAD_TERMINAL_HOST_FILENAME.split('/'))
+  mkdirSync(dirname(staged), { recursive: true })
+  cpSync(source, staged)
+  chmodSync(staged, 0o755)
+  verifyPackagedRustTerminalHostBoots(stageDir, { required: true })
 }
 
 // Exit 64 is its own argv refusal, so the slot's loader and libc ran it on this host.

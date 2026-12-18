@@ -334,11 +334,11 @@ it('opens a list the person had folded in one activation once the dock folds it 
   renderQueue(controller([card(1), card(2)]))
   const fold = screen.getByRole('button', { name: /^(Queued|[0-9]+ queued)/i })
   fireEvent.click(fold)
-  expect(document.querySelector('ul')!.hidden).toBe(true)
+  expect(document.querySelector('ul')!.closest('[hidden]')).not.toBeNull()
   const root = document.querySelector('[data-native-chat-root]')!
   await act(async () => root.setAttribute('data-native-chat-dock-fit', 'queue'))
   fireEvent.click(fold)
-  expect(document.querySelector('ul')!.hidden).toBe(false)
+  expect(document.querySelector('ul')!.closest('[hidden]')).toBeNull()
   expect(fold.getAttribute('aria-expanded')).toBe('true')
 })
 
@@ -421,4 +421,25 @@ it('keeps every control in a queued row a 24px target', () => {
       expect([...target.classList].some((name) => /^w-\d/.test(name))).toBe(false)
     }
   }
+})
+
+it('hides the queued-card switch badge before any turn exists and shows it once a turn exists', () => {
+  const queue = controller([card(1, { switchesTo: 'codex', targetsOtherAgent: true })])
+  const { rerender: update } = render(
+    <TooltipProvider>
+      <NativeChatQueuedMessageList controller={queue} chatWorktreeId={null} hideSwitchBadge />
+    </TooltipProvider>
+  )
+  expect(screen.queryByText('Switches to Codex')).toBeNull()
+
+  update(
+    <TooltipProvider>
+      <NativeChatQueuedMessageList
+        controller={queue}
+        chatWorktreeId={null}
+        hideSwitchBadge={false}
+      />
+    </TooltipProvider>
+  )
+  expect(screen.getByText('Switches to Codex')).toBeTruthy()
 })

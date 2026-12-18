@@ -176,7 +176,7 @@ export function BotAppRow({
 
 /** A row's pill action: Add, Manage, Set up. */
 export function BotAppRowButton({
-  variant = 'secondary',
+  variant = 'secondary-pill',
   ...props
 }: React.ComponentProps<typeof Button>): React.JSX.Element {
   return <Button variant={variant} size="pill" {...props} />

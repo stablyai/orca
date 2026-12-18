@@ -14,9 +14,12 @@ import {
   useBotLinear,
   useLinearAwait
 } from '@/lib/bot-linear-state'
-import { cancelConnectorConnect, useResumeAfterConnect } from '@/lib/connector-connect-state'
+import { cancelConnectorConnect } from '@/lib/connector-connect-state'
+import { useResumeAfterConnect } from '@/lib/use-resume-after-connect'
 import { botLinearCalls } from '@/lib/bot-connector-host-calls'
+import { connectorBrowserChoices } from '@/lib/connector-page-browser-policy'
 import { BotHostSignInButton } from '../BotHostSignInButton'
+import { ConnectorPageBrowserPicker } from '../ConnectorPageBrowserPicker'
 import { useBotHostLabel } from '../use-bot-host-label'
 import { botLinearWorkspaces, type Bot } from '../../../../../shared/bot-types'
 import type { ConnectorLinearWorkspace } from '../../../../../shared/connector-bot-linear-contract'
@@ -44,6 +47,7 @@ import {
 import { LinkedPeople } from './LinearSetupParts'
 import { botLinearSetupStep, withLinearWorkspace } from './linear-setup-step'
 import { OrcaCloudSignInDialogBody, orcaCloudSignInReason } from '../orca-cloud-sign-in'
+import { copyLinkText } from '@/lib/clipboard/copy-link-text'
 
 export const LINEAR = { id: 'linear', Icon: LinearIcon } as const
 
@@ -256,10 +260,19 @@ export function BotLinearSetupFlow({
             ) : null}
             <DialogFooter>
               {closeButton}
-              <Button autoFocus onClick={() => void signIn.start({ bot })}>
-                {t('bots.linear.connect.button', 'Connect Linear')}
-                <ExternalLink />
-              </Button>
+              <ConnectorPageBrowserPicker
+                bot={bot}
+                service="Linear"
+                label={t('bots.linear.connect.button', 'Connect Linear')}
+                choices={connectorBrowserChoices('loopback', {
+                  hostId: bot.hostId,
+                  pairedFallback: true
+                })}
+                onChoose={(destination) => void signIn.start({ bot, destination })}
+                disabled={connect.status === 'waiting'}
+                className="w-auto"
+                autoFocus
+              />
             </DialogFooter>
           </div>
         )
@@ -322,11 +335,15 @@ export function BotLinearSetupFlow({
               {closeButton}
               <Button
                 variant="outline"
-                onClick={() => {
-                  void window.api.ui.writeClipboardText(step.installUrl).then(() => {
+                onClick={async () => {
+                  if (
+                    await copyLinkText(
+                      step.installUrl,
+                      t('bots.linear.setup.copied', 'Link copied.')
+                    )
+                  ) {
                     void awaitLinearChange(bot.hostId)
-                    toast.success(t('bots.linear.setup.copied', 'Link copied.'))
-                  })
+                  }
                 }}
               >
                 <Copy />

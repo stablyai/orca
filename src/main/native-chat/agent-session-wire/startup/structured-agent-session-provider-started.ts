@@ -18,6 +18,12 @@ import {
 } from '../options/structured-agent-session-ran-options'
 import type { StructuredAgentSessionAcquireAborts } from './structured-agent-session-acquire-aborts'
 import { settleUnheldStructuredAgentSessionTurns } from '../termination/structured-agent-session-unheld-turns'
+import { applyStructuredAgentSessionPermissionPick } from '../options/structured-agent-session-live-permission'
+import {
+  canFirstStartAutoFallBack,
+  lowerFirstStartAutoToAsk,
+  recordHandshakeAutoFallback
+} from './structured-agent-session-refused-auto-fallback'
 import { AgentSessionStartFailure } from './structured-agent-session-start-failure'
 import {
   applyRewindAtStart,
@@ -118,6 +124,22 @@ function settleReady(
         return ending ?? 'stale'
       }
       local.started = true
+      const fallbackOutcome =
+        event.permissionFallback === 'ask' &&
+        canFirstStartAutoFallBack(context.deps, event.sessionId)
+          ? await lowerFirstStartAutoToAsk(context, event.sessionId, child.fence)
+          : 'superseded'
+      if (fallbackOutcome === 'failed') {
+        return refusedStart()
+      }
+      if (fallbackOutcome === 'committed') {
+        await recordHandshakeAutoFallback(
+          context,
+          event.sessionId,
+          child.fence,
+          event.acquisitionGeneration
+        )
+      }
       if (
         !(await recordStartedHandle(context, event)) ||
         !(await applyRewindAtStart(context, event.sessionId, current, rewind))
@@ -132,7 +154,7 @@ function settleReady(
       }
       if (
         !context.runtimeState.startupAttempts.onClock(event.sessionId, child) ||
-        !markProviderChildStarted(current, child)
+        !markProviderChildStarted(current, child, event.permissionFallback)
       ) {
         return 'stale'
       }
@@ -151,7 +173,12 @@ function settleReady(
       )
       const sourceChild = current.child
       context.runtimeState.startupAttempts.ready(event.sessionId, child)
-      noteStructuredAgentSessionRuntimeOptions(current.child, event.reportedOptions, true)
+      noteStructuredAgentSessionRuntimeOptions(
+        current.child,
+        event.reportedOptions,
+        true,
+        event.steering
+      )
       context.publishStatus?.(event.sessionId)
       await noteStructuredAgentSessionReportedOptions(
         context,
@@ -159,6 +186,19 @@ function settleReady(
         child.fence,
         event.reportedOptions
       )
+      // A pick saved while the child started wasn't handed to it; it goes ahead of queued sends.
+      if (sourceChild?.permissionMode !== undefined) {
+        applyStructuredAgentSessionPermissionPick(
+          context,
+          {
+            sessionId: event.sessionId,
+            fence: child.fence,
+            publish: () => context.publishStatus?.(event.sessionId),
+            logger: context.deps.logger
+          },
+          sourceChild.permissionMode
+        )
+      }
       void context.wakeDelivery(event.sessionId)
       noteStructuredAgentSessionProviderStarted(
         context.deps,
@@ -206,7 +246,7 @@ export async function settleStructuredAgentSessionOptionsReported(
   ) {
     return
   }
-  noteStructuredAgentSessionRuntimeOptions(child, event.reportedOptions)
+  noteStructuredAgentSessionRuntimeOptions(child, event.reportedOptions, false, event.steering)
   if (child.phase === 'starting') {
     const readiness = context.runtimeState.startupAttempts.readiness(event.sessionId, {
       generation: event.acquisitionGeneration,

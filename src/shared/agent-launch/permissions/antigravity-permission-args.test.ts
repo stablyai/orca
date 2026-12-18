@@ -88,12 +88,6 @@ describe('Antigravity Approve-for-Me permission boundary', () => {
     }
   })
 
-  it('keeps new Antigravity chats on ask when saved terminal permission is auto', () => {
-    expect(
-      newChatPermissionModeForSettings('antigravity', { agentPermissionDefault: 'auto' })
-    ).toBe('ask')
-  })
-
   it.each([
     ['posix', 'darwin', "agy '--model' 'pro' '--mode' 'auto'"],
     ['powershell', 'win32', "agy '--model' 'pro' '--mode' 'auto'"],
@@ -115,13 +109,19 @@ describe('Antigravity Approve-for-Me permission boundary', () => {
     }
   )
 
-  it('includes antigravity in global auto permission and excludes auto from chat picker', () => {
+  it('honors saved auto permission for new Antigravity chats', () => {
+    expect(
+      newChatPermissionModeForSettings('antigravity', { agentPermissionDefault: 'auto' })
+    ).toBe('auto')
+  })
+
+  it('includes antigravity in global auto permission for both terminals and chats', () => {
     const applied = applyAllAgentsPermission({}, 'auto')
     expect(applied.agentPermissionDefault).toBe('auto')
     expect(applied.agentPermissionOverrides?.antigravity).toBeUndefined()
 
     expect(agentPickerPermissions('antigravity', 'terminal')).toContain('auto')
-    expect(agentPickerPermissions('antigravity', 'chat')).not.toContain('auto')
-    expect(sourceControlActionPermissionModeRoute('antigravity', 'auto')).toBe('terminals')
+    expect(agentPickerPermissions('antigravity', 'chat')).toContain('auto')
+    expect(sourceControlActionPermissionModeRoute('antigravity', 'auto')).toBeNull()
   })
 })

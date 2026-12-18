@@ -22,6 +22,8 @@ import { whenBrowserExtensionsReadyForPage } from '../profile-sessions/browser-e
 import { canExtensionSeeTabUrl } from '../permissions/browser-extension-tab-url-access'
 import {
   describeBrowserExtensionTab,
+  getActiveBrowserPageId,
+  recordActiveBrowserPage,
   replaceActivatedBrowserTabId,
   resolveBrowserExtensionTab
 } from './browser-extension-tab-model'
@@ -127,20 +129,23 @@ function announceRegisteredTab(contents: Electron.WebContents, browserPageId: st
     // Loaded outside the session it was listed in, so that session's tab is simply gone.
     emitDiscardedBrowserTabRemoved(discarded)
   }
-  if (!markAnnounced(contents)) {
-    return
+  if (markAnnounced(contents)) {
+    if (discarded && replaces) {
+      replaceActivatedBrowserTabId(discarded.tabId, webContentsId)
+      emitBrowserExtensionEvent({ session: contents.session }, 'tabs', 'onReplaced', [
+        webContentsId,
+        discarded.tabId
+      ])
+    } else {
+      emitTabCreated(contents)
+    }
+    if (unannouncedChanges.delete(webContentsId)) {
+      emitTabUpdated(contents, { status: contents.isLoading() ? 'loading' : 'complete' })
+    }
   }
-  if (discarded && replaces) {
-    replaceActivatedBrowserTabId(discarded.tabId, webContentsId)
-    emitBrowserExtensionEvent({ session: contents.session }, 'tabs', 'onReplaced', [
-      webContentsId,
-      discarded.tabId
-    ])
-  } else {
-    emitTabCreated(contents)
-  }
-  if (unannouncedChanges.delete(webContentsId)) {
-    emitTabUpdated(contents, { status: contents.isLoading() ? 'loading' : 'complete' })
+  // Why: activeTabChanged can arrive before guest registration or extension startup finishes.
+  if (getActiveBrowserPageId() === browserPageId) {
+    recordActiveBrowserPage(browserPageId)
   }
 }
 

@@ -10,7 +10,6 @@ on:
       - 'package.json'
       - 'pnpm-lock.yaml'
       - 'pnpm-workspace.yaml'
-      - '.npmrc'
       - 'config/pnpmfile.cjs'
       - 'config/patches/**'
       - '.github/actions/setup-pnpm/**'

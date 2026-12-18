@@ -82,6 +82,14 @@ export function structuredSessionBackgroundTasksView(
   }
 }
 
+/** Whether the roster holds live or unlisted child work; a worker-dock marker alone is not work. */
+export function structuredSessionBackgroundTasksHoldWork(
+  backgroundTasks: AgentSessionBackgroundTaskState | null | undefined
+): boolean {
+  const view = structuredSessionBackgroundTasksView(backgroundTasks, null)
+  return view.isMonitoring || view.incomplete
+}
+
 /** Identify listed runs by invocation because providers reuse IDs across child runs; old hosts fall back to provider ID. */
 export function structuredSessionListedTaskRun(
   view: StructuredSessionBackgroundTasksView,

@@ -79,16 +79,38 @@ describe.skipIf(process.platform === 'win32')('RuntimePtyForegroundAgent', () =>
     expect(scan).toHaveBeenCalledTimes(1)
   })
 
-  it('keeps a scan that a shell read overtook from naming Claude', async () => {
+  it.each([
+    { name: 'zsh', identified: null },
+    { name: 'claude', identified: 'claude' }
+  ])(
+    'still names Claude when a read-only $name read overtakes the scan',
+    async ({ name, identified }) => {
+      const scanned = deferred<string | null>()
+      const { pty, foreground } = pane({
+        foregroundNames: ['2.1.330', name],
+        scan: () => scanned.promise
+      })
+
+      const refreshed = foreground.refresh('pty-1')
+      await vi.waitFor(() => expect(foreground.getReads().size).toBe(0))
+      await expect(foreground.identifyForeground('pty-1')).resolves.toBe(identified)
+      scanned.resolve('claude')
+
+      await expect(refreshed).resolves.toBe(true)
+      expect(pty.foregroundAgent).toBe('claude')
+    }
+  )
+
+  it('drops a scan that finished after forget()', async () => {
     const scanned = deferred<string | null>()
     const { pty, foreground } = pane({
-      foregroundNames: ['2.1.330', 'zsh'],
+      foregroundNames: ['2.1.330'],
       scan: () => scanned.promise
     })
 
     const refreshed = foreground.refresh('pty-1')
     await vi.waitFor(() => expect(foreground.getReads().size).toBe(0))
-    await expect(foreground.identifyForeground('pty-1')).resolves.toBeNull()
+    foreground.forget('pty-1')
     scanned.resolve('claude')
 
     await expect(refreshed).resolves.toBe(false)

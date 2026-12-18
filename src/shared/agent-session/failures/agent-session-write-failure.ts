@@ -84,6 +84,7 @@ type DurableRefusalFacts = {
     account?: AgentSessionAccountKind
     argumentProblem?: AgentSessionArgumentProblem
     agent?: TuiAgent
+    targetAgent?: TuiAgent
     agentInstallation?: AgentCliInstallationProblem
     codexInstallation?: CodexInstallationProblem
     expiredAttachments?: readonly AgentSessionExpiredAttachment[]
@@ -101,6 +102,7 @@ const DURABLE_FACT_KEYS: Partial<Record<AgentSessionWireRefusalCode, readonly st
     'account',
     'argumentProblem',
     'agent',
+    'targetAgent',
     'agentInstallation',
     'codexInstallation',
     'expiredAttachments'
@@ -152,6 +154,20 @@ export function agentSessionRefusalNamesTooOldCli(
     agentSessionRefusalAgentInstallation(refusal) ??
     (refusal?.code === 'agent_session_operation_invalid' && refusal.details?.codexInstallation)
   )
+}
+
+/** refused: refused or not sent; goalsDisabled: the agent's own config turns goals off. */
+export type AgentSessionThreadGoalOutcome = 'accepted' | 'refused' | 'goalsDisabled'
+
+/** goalsDisabled stays until the agent's config changes; any other failure is a plain refusal. */
+export function agentSessionThreadGoalFailureOutcome(
+  failure: AgentSessionWriteFailure
+): Exclude<AgentSessionThreadGoalOutcome, 'accepted'> {
+  return failure.kind === 'refused' &&
+    failure.code === 'agent_session_operation_invalid' &&
+    failure.details?.reason === 'goalsDisabled'
+    ? 'goalsDisabled'
+    : 'refused'
 }
 
 /** Read saved details against code; drop newer reasons/verdicts and retain code wording. */

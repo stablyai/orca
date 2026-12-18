@@ -1,9 +1,22 @@
 import { useCallback, useRef, useState } from 'react'
 import type { PersistedTrustedOrcaHooks } from '../../../../src/shared/workspace-setup/orca-yaml-hook-types'
 import { ARCHIVE_HOOK_FAILED_REMOVAL_CODE } from '../../../../src/shared/worktree/removal/archive-hook-removal-gate'
+import { translate } from '../../i18n/mobile-i18n'
+
+export function removeHostErrorMessage(unavailable: boolean): string {
+  return unavailable
+    ? translate(
+        'host.removalRefusal.useAppHostList',
+        'Remove this host from the host list in the Orca app.'
+      )
+    : translate(
+        'hostScreen.worktreeActions.removeHostFailed',
+        'Could not remove host. Please try again.'
+      )
+}
 import type { OrcaHookTrustPrompt } from '../../components/hook-trust/OrcaHookTrustDrawer'
 import { persistOrcaHookTrustApproval } from '../../new-workspace/creation/setup-hook-trust'
-import { triggerError, triggerSuccess } from '../../platform/haptics/haptics'
+import { triggerError, triggerMediumImpact } from '../../platform/haptics/haptics'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
 import { requestWorktreeRemove } from './worktree-remove-request'
 import { removeWorktreeRow } from '../../worktree/row-presentation/worktree-host-row-identity'
@@ -41,8 +54,14 @@ export function useHostWorktreeDelete(args: {
 }) {
   const { client, clientForRow, fetchWorktrees, state } = args
   const { reportDeleteFailure, ...deleteFailure } = useWorktreeDeleteFailure(client)
-  const { desktopRepos, serverWorkspaces, setActionError, setLastKnownWorktrees, setWorktrees } =
-    state
+  const {
+    clientRef,
+    desktopRepos,
+    serverWorkspaces,
+    setActionError,
+    setLastKnownWorktrees,
+    setWorktrees
+  } = state
   const [archiveTrustRequest, setArchiveTrustRequestState] =
     useState<ArchiveHookTrustRequest | null>(null)
   // Read synchronously when a second delete resolves while a prompt is up.
@@ -64,7 +83,11 @@ export function useHostWorktreeDelete(args: {
     setWorktrees(removeFromList)
     setLastKnownWorktrees(removeFromList)
   }, [])
-  const restoreRow = useCallback((item: Worktree) => {
+  const restoreRow = useCallback((item: Worktree, clients: RowClients) => {
+    // After a host switch the list is another desktop's; the old desktop's row must not join it.
+    if (clients.desktopClient !== clientRef.current) {
+      return
+    }
     // Server rows live in serverWorkspaces, not the desktop's lists; a poll may also have re-added the row.
     if (item.hostId?.startsWith('runtime:')) {
       return
@@ -85,11 +108,10 @@ export function useHostWorktreeDelete(args: {
       try {
         const result = await requestWorktreeRemove(clients.rowClient, item, hooks)
         if (result.accepted) {
-          triggerSuccess()
           return
         }
         triggerError()
-        restoreRow(item)
+        restoreRow(item, clients)
         if (result.refusal?.code === ARCHIVE_HOOK_FAILED_REMOVAL_CODE) {
           setArchiveHookFailure({
             rowClient: clients.rowClient,
@@ -103,7 +125,7 @@ export function useHostWorktreeDelete(args: {
         }
       } catch (error) {
         triggerError()
-        restoreRow(item)
+        restoreRow(item, clients)
         reportDeleteFailure(
           clients.desktopClient,
           item,
@@ -151,7 +173,7 @@ export function useHostWorktreeDelete(args: {
       }
       // One prompt at a time; a later delete waiting on trust is left undone.
       if (onThisDesktop(archiveTrustRequestRef.current)) {
-        restoreRow(item)
+        restoreRow(item, clients)
         return
       }
       setArchiveTrustRequest({
@@ -178,6 +200,8 @@ export function useHostWorktreeDelete(args: {
     async (item: Worktree) => {
       const rowClient = clientForRow(item)
       if (client && rowClient) {
+        // The confirm press; the row hides at once, so a later success would buzz on nothing.
+        triggerMediumImpact()
         await deleteWithArchiveTrust(item, { rowClient, desktopClient: client }, {})
       }
     },
@@ -208,8 +232,15 @@ export function useHostWorktreeDelete(args: {
           kind: 'archive'
         })
       } catch (error) {
-        restoreRow(request.item)
-        setActionError(error instanceof Error ? error.message : 'Failed to trust archive script.')
+        restoreRow(request.item, request)
+        setActionError(
+          error instanceof Error
+            ? error.message
+            : translate(
+                'hostScreen.worktreeDelete.trustArchiveScriptFailed',
+                'Failed to trust archive script.'
+              )
+        )
         return
       }
       await removeWorktree(
@@ -232,7 +263,7 @@ export function useHostWorktreeDelete(args: {
   const cancelArchiveTrust = useCallback(() => {
     const request = takeArchiveTrustRequest()
     if (request) {
-      restoreRow(request.item)
+      restoreRow(request.item, request)
     }
   }, [restoreRow, takeArchiveTrustRequest])
 

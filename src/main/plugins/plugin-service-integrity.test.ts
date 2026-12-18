@@ -1,81 +1,83 @@
-import { mkdtemp, mkdir, rename, rm, writeFile } from 'node:fs/promises'
+import { mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { basename, join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { fingerprintPluginConsent } from '../../shared/plugins/approval/plugin-consent-fingerprint'
-import {
-  pluginManifestSchema,
-  type PluginManifest
-} from '../../shared/plugins/manifest/plugin-manifest'
-import { hashPluginTree } from './artifacts/plugin-content-hash'
 import { PluginContentVerifier } from './artifacts/plugin-content-integrity'
 import { PluginService } from './plugin-service'
+import { installTestPlugin, type InstalledTestPlugin } from './plugin-service.test-fixture'
 import type { PluginWorkerFactory } from './workers/worker-supervision/plugin-worker-startup'
+import { listPluginsForClients } from './discovery/plugin-client-list'
+import type * as PluginContainedArtifact from './artifacts/plugin-contained-artifact'
+
+const artifactResolution = vi.hoisted(() => {
+  const state: { hold: { entered: () => void; release: Promise<void> } | null } = { hold: null }
+  return state
+})
+
+vi.mock('./artifacts/plugin-contained-artifact', async (importOriginal) => {
+  const actual = await importOriginal<typeof PluginContainedArtifact>()
+  return {
+    ...actual,
+    resolveContainedPluginArtifact: async (
+      ...args: Parameters<typeof actual.resolveContainedPluginArtifact>
+    ) => {
+      const hold = artifactResolution.hold
+      if (hold) {
+        artifactResolution.hold = null
+        hold.entered()
+        await hold.release
+      }
+      return actual.resolveContainedPluginArtifact(...args)
+    }
+  }
+})
 
 const roots: string[] = []
 
-async function createInstalledPlugin(options: { worker: boolean }): Promise<{
-  userDataPath: string
-  pluginKey: string
-  rootDir: string
-  manifest: PluginManifest
-  contentHash: string
-}> {
+async function createInstalledPlugin(options: {
+  worker: boolean
+}): Promise<InstalledTestPlugin & { userDataPath: string }> {
   const userDataPath = await mkdtemp(join(tmpdir(), 'orca-plugin-service-integrity-'))
   roots.push(userDataPath)
-  const pluginKey = 'samples.demo'
-  const pluginDir = join(userDataPath, 'plugins', pluginKey)
-  const stagingDir = join(pluginDir, 'staging')
-  await mkdir(stagingDir, { recursive: true })
-  const manifest = pluginManifestSchema.parse({
-    manifestVersion: 1,
-    id: 'demo',
-    publisher: 'samples',
-    name: 'Demo',
-    version: '1.0.0',
-    engines: { orca: '>=1.0.0' },
-    pluginApi: 1,
-    ...(options.worker ? { main: 'worker.js' } : {}),
-    contributes: {
-      panels: [{ id: 'panel', title: 'Panel', entry: 'panel.html' }],
-      commands: options.worker ? [{ id: 'run', title: 'Run' }] : [],
-      events: []
+  const plugin = await installTestPlugin(
+    userDataPath,
+    {
+      id: 'demo',
+      name: 'Demo',
+      ...(options.worker ? { main: 'worker.js' } : {}),
+      contributes: {
+        panels: [{ id: 'panel', title: 'Panel', entry: 'panel.html' }],
+        commands: options.worker ? [{ id: 'run', title: 'Run' }] : [],
+        events: []
+      }
     },
-    capabilities: []
-  })
-  await writeFile(join(stagingDir, 'orca-plugin.json'), JSON.stringify(manifest))
-  await writeFile(join(stagingDir, 'panel.html'), '<h1>Panel</h1>')
-  await writeFile(join(stagingDir, 'payload.txt'), 'original')
-  if (options.worker) {
-    await writeFile(join(stagingDir, 'worker.js'), 'export default async function () {}')
-  }
-  const content = await hashPluginTree(stagingDir)
-  if (!content.ok) {
-    throw new Error(content.error)
-  }
-  const rootDir = join(pluginDir, content.hash)
-  await rename(stagingDir, rootDir)
-  await writeFile(join(pluginDir, 'current'), content.hash)
-  return { userDataPath, pluginKey, rootDir, manifest, contentHash: content.hash }
+    {
+      'panel.html': '<h1>Panel</h1>',
+      'payload.txt': 'original',
+      ...(options.worker ? { 'worker.js': 'export default async function () {}' } : {})
+    }
+  )
+  return { ...plugin, userDataPath }
 }
 
 function createService(
   plugin: Awaited<ReturnType<typeof createInstalledPlugin>>,
-  workerFactory?: PluginWorkerFactory
+  workerFactory?: PluginWorkerFactory,
+  getDisabledPlugins = (): string[] => []
 ): PluginService {
-  const consentFingerprint = fingerprintPluginConsent(plugin.manifest, plugin.contentHash)
   return new PluginService({
     userDataPath: plugin.userDataPath,
     hostVersion: '1.4.0',
     isPluginSystemEnabled: () => true,
-    getDisabledPlugins: () => [],
-    getPluginConsents: () => ({ [plugin.pluginKey]: consentFingerprint }),
+    getDisabledPlugins,
+    getPluginConsents: () => ({ [plugin.pluginKey]: plugin.consentFingerprint }),
     getDevPluginPaths: () => [],
     workerFactory
   })
 }
 
 afterEach(async () => {
+  artifactResolution.hold = null
   await Promise.all(roots.splice(0).map((root) => rm(root, { recursive: true, force: true })))
 })
 
@@ -135,6 +137,67 @@ describe('PluginService content verification on load', () => {
     await expect(service.invokeCommand(plugin.pluginKey, 'run')).rejects.toThrow(
       'integrity verification'
     )
+    expect(service.activationError(plugin.pluginKey)).toContain('integrity verification')
+    await service.dispose()
+  })
+})
+
+describe('PluginService worker activation errors', () => {
+  it('clears a first activation invalidated while its entry is being resolved', async () => {
+    const plugin = await createInstalledPlugin({ worker: true })
+    let disabled: string[] = []
+    const service = createService(plugin, undefined, () => disabled)
+    await service.initialize()
+    const entered = Promise.withResolvers<void>()
+    const release = Promise.withResolvers<void>()
+    artifactResolution.hold = {
+      entered: () => entered.resolve(),
+      release: release.promise
+    }
+    const invoke = service.invokeCommand(plugin.pluginKey, 'run')
+    const settled = invoke.catch(() => undefined)
+    try {
+      await entered.promise
+      disabled = [plugin.pluginKey]
+      await service.reconcileActivationState()
+      release.resolve()
+      await expect(invoke).rejects.toThrow('is no longer approved')
+      expect(service.workerState(plugin.pluginKey).state).toBe('inactive')
+
+      disabled = []
+      await service.reconcileActivationState()
+      expect(
+        (await listPluginsForClients(service)).find((p) => p.pluginKey === plugin.pluginKey)
+      ).toMatchObject({ status: 'idle' })
+      expect(service.activationError(plugin.pluginKey)).toBeNull()
+    } finally {
+      release.resolve()
+      await settled
+      await service.dispose()
+    }
+  })
+
+  it('does not keep a cancelled activation as a sticky error', async () => {
+    const plugin = await createInstalledPlugin({ worker: true })
+    const workerFactory = vi.fn<PluginWorkerFactory>(
+      (options) =>
+        new Promise((_resolve, reject) => {
+          options.signal.addEventListener('abort', () => reject(new Error('aborted')), {
+            once: true
+          })
+        })
+    )
+    const service = createService(plugin, workerFactory)
+    await service.initialize()
+
+    const invoke = service.invokeCommand(plugin.pluginKey, 'run')
+    const settled = invoke.catch(() => undefined)
+    await vi.waitFor(() => expect(workerFactory).toHaveBeenCalled())
+    await service.deactivatePlugin(plugin.pluginKey)
+    await settled
+
+    await expect(invoke).rejects.toThrow('plugin worker activation was cancelled')
+    expect(service.activationError(plugin.pluginKey)).toBeNull()
     await service.dispose()
   })
 })

@@ -1,46 +1,73 @@
-import { removeRetiredBrowserExtensionProfileStorage } from './profile-storage/browser-extension-retired-profile-storage'
 import { linkBrowserExtensionsToRouteSession } from './profile-sessions/browser-extension-route-sessions'
 import { browserExtensionSourceProfileId } from './profile-sessions/browser-extension-route-profiles'
-import { app, webContents } from 'electron'
+import { app, ipcMain, webContents } from 'electron'
 import { isHiddenHelperContents } from '../hidden-helper-window'
 import { BROWSER_EXTENSIONS_CHANGED_CHANNEL } from '../../../shared/browser/extensions/browser-extension-types'
+import { BROWSER_EXTENSION_WEB_STORE_CHANNEL } from '../../../shared/browser/extensions/browser-extension-webstore'
 import {
   installBrowserExtensionApiHost,
   getBrowserExtensionProfileIdForSession
 } from './api-runtime/browser-extension-api-host'
 import {
+  clearBrowserExtensionStartupDeferred,
   isBrowserExtensionSupportEnabled,
-  setBrowserExtensionSupportEnabled
+  setBrowserExtensionSupportEnabled,
+  takePendingSavedBrowserTabs
 } from './browser-extension-support'
+import { CookieClearInProgress } from '../sessions/profiles/browser-session-lazy-init-state'
 import { browserSessionRegistry } from '../sessions/profiles/browser-session-registry'
-import { detachBrowserExtensionsFromAllProfileSessions } from './profile-sessions/browser-extension-session-loader'
-import { forgetAllBrowserExtensionSessions } from './profile-sessions/browser-extension-idle-resume'
 import { notifyBrowserExtensionActionsChanged } from './actions/browser-extension-action-registry'
-import { registerBrowserExtensionNamespaces } from './register-browser-extension-namespaces'
+import {
+  setBrowserExtensionGrantedPermissionsLookup,
+  setBrowserExtensionNamespaceLoader
+} from './api-runtime/browser-extension-namespace-registry'
+import { readBrowserExtensionProfileGrants } from './permissions/browser-extension-session-permissions'
 import { setBrowserExtensionProfilePresence } from './profile-sessions/browser-extension-profile-presence'
-import { observeBrowserExtensionTabLifecycle } from './tabs-and-windows/browser-extension-tab-lifecycle'
+import {
+  announceRegisteredBrowserExtensionTab,
+  observeBrowserExtensionTabLifecycle
+} from './tabs-and-windows/browser-extension-tab-lifecycle'
+import { recordActiveBrowserPage } from './tabs-and-windows/browser-extension-tab-model'
 import { observeBrowserExtensionWebNavigation } from './api/web-navigation'
 import { observeBrowserExtensionCommands } from './api/commands'
 import { observeBrowserExtensionDnrContents } from './declarative-net-request/session/browser-extension-dnr-contents'
 import { installBrowserExtensionSessionServices } from './profile-sessions/browser-extension-session-services'
 import { installBrowserExtensionToolbarNotifications } from './actions/browser-extension-toolbar'
-import { installChromeWebStoreBridgeHost } from './web-store/browser-extension-webstore-bridge-host'
-import { startBrowserExtensionUpdateChecks } from './web-store/browser-extension-webstore-updater'
 import {
   notifyBrowserExtensionListChanged,
   setBrowserExtensionListChangedListener
 } from './installation/browser-extension-list-changes'
-import { getBrowserExtensionMainWindow } from './tabs-and-windows/browser-extension-window-model'
+import {
+  getBrowserExtensionMainWindow,
+  trackBrowserExtensionMainWindow
+} from './tabs-and-windows/browser-extension-window-model'
 import {
   installIdleBrowserExtensionProfiles,
   isBrowserExtensionPageContents,
+  scheduleIdleChecksForEmptyExtensionProfiles,
   trackBrowserExtensionPage
-} from './profile-sessions/browser-extension-idle-profiles'
-import { isBrowserExtensionSidePanelGuest } from './side-panel/browser-extension-side-panel-guests'
+} from './profile-sessions/browser-extension-idle-tracking'
 import {
+  associateBrowserExtensionSidePanelGuest,
+  isBrowserExtensionSidePanelGuest
+} from './side-panel/browser-extension-side-panel-guests'
+import {
+  admitBrowserExtensionSidePanelAttach,
+  isBrowserExtensionSidePanelAttachMarker,
+  startBrowserExtensionSidePanelGuest
+} from './side-panel/browser-extension-side-panel-attach'
+import { getBrowserExtensionSessionForProfile } from './profile-sessions/browser-extension-session-loader'
+import { isBrowserExtensionEnabledInProfile } from './web-store/browser-extension-webstore-service'
+import { holdWebviewFirstLoadForExtensions } from './profile-sessions/browser-extension-page-start'
+import {
+  noteWindowSessionSaveUnchanged,
   setSavedBrowserTabsSource,
   type SavedBrowserTabsSource
 } from './tabs-and-windows/browser-extension-discarded-tabs'
+import { registerBrowserExtensionRuntimeHooks } from './browser-extension-runtime-hooks'
+import { guardBrowserExtensionOffscreenDocumentMedia } from './profile-sessions/browser-extension-offscreen-media-guard'
+
+const FIRST_UPDATE_CHECK_DELAY_MS = 60_000
 
 let initialized = false
 let switching = Promise.resolve()
@@ -52,14 +79,71 @@ export function initializeBrowserExtensionSupport(options: {
   /** The saved workspace session, which names browser pages not loaded yet (discarded tabs). */
   savedBrowserTabs?: SavedBrowserTabsSource
 }): void {
-  void removeRetiredBrowserExtensionProfileStorage().catch((error: unknown) => {
-    console.warn('[browser-extensions] Could not remove retired profile storage:', error)
-  })
+  void import('./profile-storage/browser-extension-retired-profile-storage')
+    .then(({ removeRetiredBrowserExtensionProfileStorage }) =>
+      removeRetiredBrowserExtensionProfileStorage()
+    )
+    .catch((error: unknown) => {
+      console.warn('[browser-extensions] Could not remove retired profile storage:', error)
+    })
   savedBrowserTabs = options.savedBrowserTabs ?? null
   setBrowserExtensionSupportEnabled(options.enabled)
   if (options.enabled) {
     installBrowserExtensionSupport()
   }
+}
+
+/** Runs lazily when startup deferred extension loading for an empty profile and extensions are first used. */
+export function ensureBrowserExtensionSupportLoaded(options?: {
+  savedBrowserTabs?: SavedBrowserTabsSource
+}): void {
+  if (initialized) {
+    return
+  }
+  initializeBrowserExtensionSupport({
+    enabled: true,
+    savedBrowserTabs: options?.savedBrowserTabs
+  })
+  attachExtensionsToOpenContents()
+}
+
+function attachExtensionsToOpenContents(): void {
+  // Why: pages already open, server, SSH and This-device pages included, were created before extensions ran.
+  for (const contents of webContents.getAllWebContents()) {
+    if (contents.isDestroyed()) {
+      continue
+    }
+    const profileId =
+      browserSessionRegistry.profileIdForSession(contents.session) ??
+      linkBrowserExtensionsToRouteSession(contents.session)
+    // A hidden helper, such as a cookie save's CDP target, is not a page.
+    if (profileId && !isHiddenHelperContents(contents)) {
+      void attachExtensionsToOpenPage(contents, profileId)
+    }
+    observeExtensionContents(contents)
+  }
+  scheduleIdleChecksForEmptyExtensionProfiles()
+}
+
+async function attachExtensionsToOpenPage(
+  contents: Electron.WebContents,
+  profileId: string
+): Promise<void> {
+  do {
+    try {
+      await browserSessionRegistry.attachExtensions(profileId)
+      return
+    } catch (error) {
+      if (!(error instanceof CookieClearInProgress)) {
+        return // The registry logs attach failures.
+      }
+      await error.cleared
+    }
+  } while (
+    isBrowserExtensionSupportEnabled() &&
+    !contents.isDestroyed() &&
+    browserSessionRegistry.profileIdForSession(contents.session) === profileId
+  )
 }
 
 /**
@@ -71,23 +155,25 @@ export function switchBrowserExtensionSupport(enabled: boolean): Promise<void> {
   switching = switching
     .then(async () => {
       if (enabled === isBrowserExtensionSupportEnabled()) {
+        if (enabled && !initialized) {
+          ensureBrowserExtensionSupportLoaded({
+            savedBrowserTabs: takePendingSavedBrowserTabs() ?? undefined
+          })
+        }
         return
       }
       setBrowserExtensionSupportEnabled(enabled)
       if (enabled) {
         installBrowserExtensionSupport()
-        // Why: pages already open, server, SSH and This-device pages included, were created before extensions ran.
-        for (const contents of webContents.getAllWebContents()) {
-          const profileId =
-            browserSessionRegistry.profileIdForSession(contents.session) ??
-            linkBrowserExtensionsToRouteSession(contents.session)
-          // A hidden helper, such as a cookie save's CDP target, is not a page.
-          if (profileId && !isHiddenHelperContents(contents)) {
-            browserSessionRegistry.attachExtensions(profileId)
-          }
-          observeExtensionContents(contents)
-        }
+        attachExtensionsToOpenContents()
       } else {
+        const [
+          { detachBrowserExtensionsFromAllProfileSessions },
+          { forgetAllBrowserExtensionSessions }
+        ] = await Promise.all([
+          import('./profile-sessions/browser-extension-session-loader'),
+          import('./profile-sessions/browser-extension-idle-resume')
+        ])
         await detachBrowserExtensionsFromAllProfileSessions()
         forgetAllBrowserExtensionSessions()
       }
@@ -108,7 +194,23 @@ function installBrowserExtensionSupport(): void {
     return
   }
   initialized = true
-  setSavedBrowserTabsSource(savedBrowserTabs, (profileId) =>
+  clearBrowserExtensionStartupDeferred()
+  registerBrowserExtensionRuntimeHooks({
+    trackMainWindow: trackBrowserExtensionMainWindow,
+    recordActivePage: recordActiveBrowserPage,
+    announceRegisteredTab: announceRegisteredBrowserExtensionTab,
+    noteWindowSessionSaveUnchanged,
+    getSessionForProfile: getBrowserExtensionSessionForProfile,
+    isEnabledInProfile: isBrowserExtensionEnabledInProfile,
+    holdWebviewFirstLoad: holdWebviewFirstLoadForExtensions,
+    observeGuestContents: observeExtensionContents,
+    linkToRouteSession: linkBrowserExtensionsToRouteSession,
+    isSidePanelAttachMarker: isBrowserExtensionSidePanelAttachMarker,
+    admitSidePanelAttach: admitBrowserExtensionSidePanelAttach,
+    startSidePanelGuest: startBrowserExtensionSidePanelGuest,
+    associateSidePanelGuest: associateBrowserExtensionSidePanelGuest
+  })
+  setSavedBrowserTabsSource(savedBrowserTabs ?? takePendingSavedBrowserTabs(), (profileId) =>
     browserSessionRegistry.resolveKnownPartition(profileId)
   )
   // An SSH or This-device page's instance lasts as long as its local profile.
@@ -116,21 +218,47 @@ function installBrowserExtensionSupport(): void {
     (profileId) =>
       browserSessionRegistry.getProfile(browserExtensionSourceProfileId(profileId)) !== null
   )
-  registerBrowserExtensionNamespaces()
+  setBrowserExtensionGrantedPermissionsLookup((extension, session) => {
+    const profileId = getBrowserExtensionProfileIdForSession(session)
+    return profileId
+      ? readBrowserExtensionProfileGrants(profileId, extension.id).grantedPermissions
+      : []
+  })
+  setBrowserExtensionNamespaceLoader(async () => {
+    const { registerBrowserExtensionNamespaces } =
+      await import('./register-browser-extension-namespaces')
+    registerBrowserExtensionNamespaces()
+  })
   installBrowserExtensionApiHost()
   installBrowserExtensionSessionServices()
   installBrowserExtensionToolbarNotifications()
-  installChromeWebStoreBridgeHost()
+  ipcMain.removeHandler(BROWSER_EXTENSION_WEB_STORE_CHANNEL)
+  ipcMain.handle(BROWSER_EXTENSION_WEB_STORE_CHANNEL, async (event, request: unknown) => {
+    const { handleChromeWebStoreBridgeRequest } =
+      await import('./web-store/browser-extension-webstore-bridge-host')
+    return handleChromeWebStoreBridgeRequest(event, request)
+  })
   setBrowserExtensionListChangedListener(() => {
     const window = getBrowserExtensionMainWindow()
     if (window && !window.isDestroyed()) {
       window.webContents.send(BROWSER_EXTENSIONS_CHANGED_CHANNEL)
     }
   })
-  startBrowserExtensionUpdateChecks()
+  setTimeout(() => {
+    void import('./web-store/browser-extension-webstore-updater')
+      .then(({ startBrowserExtensionUpdateChecks }) => {
+        startBrowserExtensionUpdateChecks({ runImmediately: true })
+      })
+      .catch((error: unknown) => {
+        console.warn('[browser-extensions] Could not start update checks:', error)
+      })
+  }, FIRST_UPDATE_CHECK_DELAY_MS).unref()
   installIdleBrowserExtensionProfiles(observeExtensionContents)
   // Why synchronous: loadURL right after construction emits did-start-loading before a microtask runs.
-  app.on('web-contents-created', (_event, contents) => observeExtensionContents(contents))
+  app.on('web-contents-created', (_event, contents) => {
+    guardBrowserExtensionOffscreenDocumentMedia(contents)
+    observeExtensionContents(contents)
+  })
 }
 
 const observedContents = new WeakSet<Electron.WebContents>()

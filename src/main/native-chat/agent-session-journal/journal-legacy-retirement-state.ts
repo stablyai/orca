@@ -5,6 +5,8 @@ import {
   type LegacySourceArtifact,
   type LegacySourceRefusalReason
 } from './journal-legacy-retention-error'
+import { lazyZodSchema } from '../../../shared/schema/lazy-zod-schema'
+import type { JournalLegacyAbsorbedSource } from './database/journal-legacy-source-receipt'
 
 /**
  * Saved beside the copy receipt. Builds from before on-update retirement read the v1 key, so this
@@ -13,11 +15,12 @@ import {
 export const JOURNAL_LEGACY_RETIREMENT = 'journal.legacy-retirement.v2'
 export const LEGACY_SOURCE_REFUSAL_POLICY = 3
 /**
- * Which inventory check a refusal saw. 2 accepts shapes earlier builds left behind; an inventory
- * or recovery refusal saved below it is proven once more, and one saved at or above it stands. A
- * separate field, not a policy bump, so earlier builds still honour this build's refusals.
+ * Which inventory check a refusal saw. 2 accepts shapes earlier builds left behind; 3 ignores
+ * obsolete `journal_set_aside` rows. An inventory or recovery refusal saved below it is proven
+ * once more, and one saved at or above it stands. A separate field, not a policy bump, so earlier
+ * builds still honour this build's refusals.
  */
-export const LEGACY_SOURCE_INVENTORY = 2
+export const LEGACY_SOURCE_INVENTORY = 3
 const RECHECKED_WITHOUT_INVENTORY: readonly LegacySourceRefusalReason[] = [
   'source-inventory',
   'source-recovery'
@@ -29,9 +32,7 @@ const RECHECKED_WITHOUT_INVENTORY: readonly LegacySourceRefusalReason[] = [
 export const JOURNAL_LEGACY_ORIGINAL = 'journal.legacy-original:'
 
 /** What the writer reports before an attempt; "retired" itself is the original being absent. */
-export type JournalLegacyRetirementState = {
-  receipt: string | null
-  kept: boolean
+export type JournalLegacyRetirementState = JournalLegacyAbsorbedSource & {
   convertedBy: string | null
   retirement: string | null
   /** What this store last reported about the cleanup, so a repeat isn't sent again. */
@@ -85,13 +86,13 @@ export type LegacySourceRefusal = {
   inventory?: number
 }
 
-/** The proof's page layout; progress saved under another is walked again from the start. */
-export const LEGACY_PROOF_LAYOUT = 1
+/** Layouts 1 and 2 could pass nonempty chats without records. Recheck their progress and holds. */
+export const LEGACY_PROOF_LAYOUT = 3
 /**
  * Progress and retiring records for an original carrying a shape only this build accepts. Builds
  * before it check inventory on the first page alone, so they must never resume such a proof.
  */
-export const LEGACY_PROOF_HISTORICAL_LAYOUT = 2
+export const LEGACY_PROOF_HISTORICAL_LAYOUT = 4
 export type LegacyProofLayout = typeof LEGACY_PROOF_LAYOUT | typeof LEGACY_PROOF_HISTORICAL_LAYOUT
 
 export function isLegacyProofLayout(value: unknown): value is LegacyProofLayout {
@@ -227,16 +228,18 @@ export function decodeLegacySourceRefusal(value: string | null): LegacySourceRef
     : null
 }
 
-const COUNT = z.number().int().nonnegative()
-const LEGACY_PROOF_COUNTS = z.object({
-  chats: COUNT,
-  alreadyConverted: COUNT,
-  newlyConverted: COUNT,
-  deletedHere: COUNT,
-  drafts: COUNT,
-  originals: COUNT,
-  copies: COUNT
-})
+const COUNT = lazyZodSchema(() => z.number().int().nonnegative())
+const LEGACY_PROOF_COUNTS = lazyZodSchema(() =>
+  z.object({
+    chats: COUNT,
+    alreadyConverted: COUNT,
+    newlyConverted: COUNT,
+    deletedHere: COUNT,
+    drafts: COUNT,
+    originals: COUNT,
+    copies: COUNT
+  })
+)
 
 function decodeCounts(value: unknown): { counts?: LegacyProofCounts } {
   const counts = LEGACY_PROOF_COUNTS.safeParse(value)

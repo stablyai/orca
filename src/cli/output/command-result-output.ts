@@ -1,5 +1,5 @@
 import { formatBrowserActionEffects } from '../browser/browser-format'
-import { prepareComputerCliJsonResult } from '../computer/computer-format'
+import { saveComputerCliScreenshot } from '../computer/computer-format'
 import type { RuntimeRpcSuccess } from '../../shared/remote-runtime/rpc/runtime-rpc-envelope'
 
 export function printResult<TResult>(
@@ -7,9 +7,11 @@ export function printResult<TResult>(
   json: boolean,
   formatter: (value: TResult) => string
 ): void {
+  // Why: pretty output named a captured screenshot's size and dropped the image, so nothing could open it (#67862).
+  const saved = saveComputerCliScreenshot(response)
   if (json) {
-    console.log(JSON.stringify(prepareComputerCliJsonResult(response), null, 2))
+    console.log(JSON.stringify(saved, null, 2))
     return
   }
-  console.log(formatter(response.result) + formatBrowserActionEffects(response.result))
+  console.log(formatter(saved.result) + formatBrowserActionEffects(saved.result))
 }

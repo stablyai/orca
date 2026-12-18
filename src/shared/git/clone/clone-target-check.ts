@@ -1,6 +1,6 @@
 /** Whether a clone can go into its folder; `taken` suggests a free name beside it. */
 export type CloneTargetCheck =
-  | { status: 'free'; folderName: string }
+  | { status: 'free'; folderName: string; existingDirectory?: true }
   | {
       status: 'taken'
       folderName: string

@@ -1,7 +1,10 @@
 import { parsePtyStartupIngressIntent } from '../../../../shared/terminal/pty/ingress/pty-startup-ingress-intent'
 import { normalizeColorQueryReplyColors } from '../../../../shared/terminal/pty/ingress/pty-owner-color-query-colors'
 import { recognizeAgentLaunchCommand } from '../../../../shared/agent-launch/startup/agent-command-line-intent'
-import { isTuiAgent } from '../../../../shared/agent-launch/catalog/tui-agent-config'
+import {
+  agentSuppressesOscColorQueryReplies,
+  isTuiAgent
+} from '../../../../shared/agent-launch/catalog/tui-agent-config'
 import { agentKindSchema } from '../../../../shared/telemetry/schemas/telemetry-property-schemas'
 import type { SleepingAgentLaunchConfig } from '../../../../shared/agent-session/lifecycle/agent-session-resume'
 
@@ -25,18 +28,18 @@ function isAgentLaunch(args: {
   return recognizeAgentLaunchCommand(command) !== null
 }
 
-// jcode queries before TUI input is ready; suppress cooked replies via agent, telemetry kind or quick-launch command.
+// jcode and agy paint early OSC 10/11 replies as composer text (#12112, #51192).
 export function agentSkipsStartupOscColorQueryReplies(args: {
   launchAgent?: unknown
   telemetry?: { agent_kind?: unknown } | undefined
   command?: string
   launchConfig?: SleepingAgentLaunchConfig
 }): boolean {
-  if (args.launchAgent === 'jcode' || args.telemetry?.agent_kind === 'jcode') {
+  if ([args.launchAgent, args.telemetry?.agent_kind].some(agentSuppressesOscColorQueryReplies)) {
     return true
   }
   const command = args.launchConfig?.agentCommand?.trim() || args.command?.trim() || ''
-  return command.length > 0 && recognizeAgentLaunchCommand(command)?.agent === 'jcode'
+  return agentSuppressesOscColorQueryReplies(recognizeAgentLaunchCommand(command)?.agent)
 }
 
 export function getStartupTerminalIngressIntent(args: {
@@ -59,6 +62,7 @@ export function getStartupTerminalIngressIntent(args: {
     : normalizeColorQueryReplyColors(args.launcherColorQueryReplies)
   return parsePtyStartupIngressIntent({
     kittyKeyboardProtocol: args.terminalKittyKeyboardProtocol === true && isAgentLaunch(args),
+    ...(skipColors ? { suppressColorQueryReplies: true } : {}),
     colors,
     ...(launcherColors ? { launcherColors, launcherAttributes: args.launcherViewAttributes } : {}),
     deadlineMs: 5_000

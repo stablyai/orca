@@ -6,6 +6,7 @@ import type { MarkdownPreviewProps } from '../render-tree/markdown-preview-types
 import { useMarkdownPreviewAnnotationRenderers } from '../review/use-markdown-preview-annotation-renderers'
 import { MarkdownPreviewAnnotationContext } from '../review/markdown-preview-annotation-context'
 import { useMarkdownPreviewComponents } from '../render-tree/use-markdown-preview-components'
+import { MarkdownPreviewImageContext } from '../render-tree/MarkdownPreviewImage'
 import { useMarkdownPreviewFoundation } from './use-markdown-preview-foundation'
 import { useMarkdownPreviewReviewActions } from '../review/use-markdown-preview-review-actions'
 import { exceedsMarkdownRichModeSizeLimit } from '../../markdown/render-mode/markdown-rich-size-limit'
@@ -29,6 +30,7 @@ export default function MarkdownPreview({
   sourceRuntimeEnvironmentId = undefined,
   scrollCacheKey,
   initialAnchor = null,
+  onInitialAnchorSettled,
   showTableOfContents = false,
   onCloseTableOfContents,
   markdownDocuments = EMPTY_MARKDOWN_DOCUMENTS,
@@ -48,10 +50,11 @@ export default function MarkdownPreview({
     markdownAnnotationsEnabled,
     largePreview: incomingLargePreview
   })
+  const { rootRef } = foundation
   const largePreview = exceedsMarkdownRichModeSizeLimit(foundation.renderedContent)
   const recordBeforeSwap = useCallback(() => {
-    foundation.rootRef.current?.dispatchEvent(new Event(VIRTUALIZED_SCROLL_ANCHOR_RECORD_EVENT))
-  }, [foundation.rootRef])
+    rootRef.current?.dispatchEvent(new Event(VIRTUALIZED_SCROLL_ANCHOR_RECORD_EVENT))
+  }, [rootRef])
   const documentState = useMarkdownPreviewDocument(
     foundation.renderedContent,
     largePreview,
@@ -65,6 +68,7 @@ export default function MarkdownPreview({
     foundation,
     scrollCacheKey,
     initialAnchor,
+    onInitialAnchorSettled,
     content,
     markdownAnnotationsEnabled: annotationsEnabled,
     largePreview,
@@ -81,7 +85,7 @@ export default function MarkdownPreview({
     content: displayedContent,
     markdownAnnotationsEnabled
   })
-  const components = useMarkdownPreviewComponents({
+  const { components, previewImageContext } = useMarkdownPreviewComponents({
     foundation,
     viewport,
     filePath,
@@ -94,20 +98,22 @@ export default function MarkdownPreview({
 
   return (
     <MarkdownPreviewAnnotationContext value={annotationRenderers}>
-      <MarkdownPreviewSurface
-        largePreview={largePreview}
-        documentState={documentState}
-        documentSearch={documentSearch}
-        largeNavigationRef={largeNavigationRef}
-        scrollCacheKey={scrollCacheKey}
-        foundation={foundation}
-        viewport={viewport}
-        reviewActions={reviewActions}
-        components={components}
-        filePath={filePath}
-        showTableOfContents={showTableOfContents}
-        onCloseTableOfContents={onCloseTableOfContents}
-      />
+      <MarkdownPreviewImageContext value={previewImageContext}>
+        <MarkdownPreviewSurface
+          largePreview={largePreview}
+          documentState={documentState}
+          documentSearch={documentSearch}
+          largeNavigationRef={largeNavigationRef}
+          scrollCacheKey={scrollCacheKey}
+          foundation={foundation}
+          viewport={viewport}
+          reviewActions={reviewActions}
+          components={components}
+          filePath={filePath}
+          showTableOfContents={showTableOfContents}
+          onCloseTableOfContents={onCloseTableOfContents}
+        />
+      </MarkdownPreviewImageContext>
       <SelectionAddToChatPopover
         rootRef={foundation.rootRef}
         enabled={chatWorktreeId !== null && chatRelativePath !== null}

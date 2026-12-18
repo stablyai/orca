@@ -39,7 +39,10 @@ export function nativeChatTranscriptDistro(
 export async function wakeNativeChatTranscriptDistro(distro: string | null): Promise<void> {
   if (
     !distro ||
-    !(await blockedWslDistroForPath('', distro, { leaseMs: WSL_TRANSCRIPT_RUNNING_LEASE_MS }))
+    !(await blockedWslDistroForPath('', distro, {
+      leaseMs: WSL_TRANSCRIPT_RUNNING_LEASE_MS,
+      fresh: true
+    }))
   ) {
     return
   }

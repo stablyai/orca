@@ -1,10 +1,12 @@
 import { useCallback, type Dispatch, type SetStateAction } from 'react'
+import { useNativeChatViewGuard } from '../../pane/ownership/native-chat-view-memory'
 import { translate } from '@/i18n/i18n'
 import { mayHoldAgentReferences } from '../../../../../../shared/orchestration/mailbox/orchestration-agent-reference'
 import type { NativeChatPickerItem } from '../../../../../../shared/native-chat/input/composer/native-chat-picker-items'
 import type { SlashCommandSuggestion } from '../../../../../../shared/native-chat/input/commands/native-chat-slash-commands'
 import {
   isNativeChatSideChatCommand,
+  nativeChatSideChatCommandToken,
   parseNativeChatSideChatDraft,
   withNativeChatSideChatCommands
 } from '../../../../../../shared/native-chat/input/commands/native-chat-side-chat-command'
@@ -18,6 +20,7 @@ import {
 } from '../../drafts/native-chat-composer-draft-store'
 import { structuredAgentSessionDraftScopeKey } from '../../drafts/native-chat-draft-scope'
 import { promptHasAttachmentReferences } from '../editor/native-chat-prompt-document'
+import { promptHasAgentReferences } from './native-chat-agent-reference-send'
 
 export function withNativeChatSideChatRows(
   commands: readonly SlashCommandSuggestion[],
@@ -37,6 +40,10 @@ export function withNativeChatSideChatRows(
 
 export type NativeChatSideChatCommand = {
   matchesDraft: (draft: string) => boolean
+  /** The draft is a side question and a fork from this chat is opening: Send waits on it. */
+  opening: (draft: string) => boolean
+  /** The draft is the side question whose Send is opening that fork: Send shows it going out. */
+  sent: (draft: string) => boolean
   /** Starts a side chat for a `/side` or `/btw` draft; false means the draft is not Orca's. */
   consume: (draft: string) => boolean
   /** Choosing the row completes `/btw ` for the question; only Send runs it. */
@@ -66,9 +73,23 @@ export function useNativeChatSideChatCommand(args: {
   const matchesDraft = useCallback(
     (draft: string) =>
       sideChat !== undefined &&
-      !isPickedSkill(draft) &&
-      parseNativeChatSideChatDraft(draft) !== null,
+      nativeChatSideChatCommandToken(draft) !== null &&
+      !isPickedSkill(draft),
     [isPickedSkill, sideChat]
+  )
+  const opening = useCallback(
+    (draft: string) => sideChat?.opening === true && matchesDraft(draft),
+    [matchesDraft, sideChat]
+  )
+  // The draft whose Send started the opening fork; a later side draft only waits on it. Kept with
+  // the chat tab, like the fork's own pending guard, so a view released mid-fork returns with it.
+  const [sentDraft, setSentDraft] = useNativeChatViewGuard<{ draft: string } | null>(
+    'side-chat-sent',
+    null
+  )
+  const sent = useCallback(
+    (draft: string) => opening(draft) && sentDraft?.draft === draft,
+    [opening, sentDraft]
   )
   const consume = useCallback(
     (draft: string): boolean => {
@@ -84,7 +105,7 @@ export function useNativeChatSideChatCommand(args: {
         nativeChatPendingAttachmentSnapshot(draftScopeKey).length > 0 ||
         promptHasAttachmentReferences(submitted.document) ||
         NATIVE_CHAT_PASTED_TEXT_TOKEN.test(draft) ||
-        mayHoldAgentReferences(draft)
+        (mayHoldAgentReferences(draft) && promptHasAgentReferences(submitted.document))
       ) {
         onError(
           translate(
@@ -95,7 +116,15 @@ export function useNativeChatSideChatCommand(args: {
         return true
       }
       const isCurrent = structuredTransport.capturePresentation()
+      // A Send refused now (a fork already opening) never marks the draft as the one going out.
+      const own = sideChat.notReadyReason === null ? { draft } : null
+      if (own) {
+        setSentDraft(own)
+      }
       void sideChat.open(command.question).then((result) => {
+        if (own) {
+          setSentDraft((current) => (current === own ? null : current))
+        }
         if ('refused' in result) {
           if (isCurrent()) {
             onError(result.refused)
@@ -111,7 +140,7 @@ export function useNativeChatSideChatCommand(args: {
       })
       return true
     },
-    [isPickedSkill, setCaret, sideChat, structuredTransport]
+    [isPickedSkill, setCaret, setSentDraft, sideChat, structuredTransport]
   )
   // Completing the row keeps the rest of the draft and ends a same-named skill's claim on it.
   const interceptPick = useCallback(
@@ -130,5 +159,5 @@ export function useNativeChatSideChatCommand(args: {
       },
     [autocomplete, completeItem, sideChat]
   )
-  return { matchesDraft, consume, interceptPick }
+  return { matchesDraft, opening, sent, consume, interceptPick }
 }

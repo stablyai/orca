@@ -16,7 +16,7 @@ import { isENOENT } from '../../filesystem/local-file-io/filesystem-path-contain
 import { readLocalFileBounded } from '../../filesystem/local-file-io/local-regular-file-read'
 
 // O_NOFOLLOW prevents final-component swaps; Windows relies on lstat and post-open identity checks.
-const VISUAL_OPEN_FLAGS =
+export const NATIVE_CHAT_VISUAL_OPEN_FLAGS =
   constants.O_RDONLY | (constants.O_NONBLOCK ?? 0) | (constants.O_NOFOLLOW ?? 0)
 
 const REVISION_HEX_LENGTH = 32
@@ -70,7 +70,7 @@ async function openVisual(candidate: string): Promise<FileHandle> {
     if ((await lstat(candidate)).isSymbolicLink()) {
       refuse('outside_folder')
     }
-    return await open(candidate, VISUAL_OPEN_FLAGS)
+    return await open(candidate, NATIVE_CHAT_VISUAL_OPEN_FLAGS)
   } catch (error) {
     if (error instanceof VisualReadRefusal) {
       throw error

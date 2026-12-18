@@ -3,8 +3,8 @@ const ESC = '\x1b'
 const MAX_CARRIED_ESCAPE_CHARS = 512
 
 /* oxlint-disable no-control-regex -- these match terminal escape sequences, which start with ESC */
-const CSI_RE = /^\x1b\[([?>=<]?)([0-9;]*)([ -/]*[@-~])/
-const UNFINISHED_CSI_RE = /^\x1b\[[?>=<]?[0-9;]*[ -/]*$/
+const CSI_RE = /^\x1b\[([?>=<]?)([0-9:;]*)([ -/]*[@-~])/
+const UNFINISHED_CSI_RE = /^\x1b\[[?>=<]?[0-9:;]*[ -/]*$/
 // Terminal control strings (titles, graphics, queries) never paint their payload text.
 const STRING_RE = /^\x1b[\]PX^_][\s\S]*?(?:\x07|\x1b\\)/
 const STRING_START_RE = /^\x1b[\]PX^_]/

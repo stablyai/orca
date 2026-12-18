@@ -7,6 +7,13 @@ import WebSocketClient, { WebSocketServer, type RawData, type WebSocket } from '
 import { DeviceRegistry } from '../../rpc/server/pairing/device-registry'
 import { MobileSocketWiring } from '../../rpc/mobile/mobile-socket-wiring'
 import { CloudRelayTransport } from '../../rpc/transports/relay-transport'
+import {
+  RELAY_HOST_DATA_ATTACHED_HEADER,
+  RELAY_HOST_DATA_E2EE_READY_FORWARDED_HEADER,
+  RELAY_HOST_DATA_E2EE_READY_HEADER,
+  RELAY_HOST_DATA_GENERATION_HEADER,
+  RELAY_HOST_DATA_TICKET_HEADER
+} from '../../../../shared/remote-runtime/relay/mobile-relay-phone-protocol'
 import { deriveRelayHostId } from '../director/relay-http-client'
 import { SimulatedMobileE2EEV2Peer } from './simulated-mobile-e2ee-v2-peer'
 
@@ -240,4 +247,235 @@ describe('desktop relay E2EE integration', () => {
 
     phone.terminate()
   }, 15_000)
+
+  it('fast-connects via upgrade headers with early e2ee_hello/e2ee_ready and pipelined auth+RPC', async () => {
+    const relay = new WebSocketServer({ host: '127.0.0.1', port: 0, perMessageDeflate: false })
+    servers.push(relay)
+    relay.on('headers', (headers, request) => {
+      if (request.url === '/v1/host/data/connection-fast') {
+        headers.push(
+          `${RELAY_HOST_DATA_ATTACHED_HEADER}: 1`,
+          `${RELAY_HOST_DATA_E2EE_READY_FORWARDED_HEADER}: 1`
+        )
+      }
+    })
+    await new Promise<void>((resolve) => relay.once('listening', resolve))
+    const address = relay.address()
+    if (!address || typeof address === 'string') {
+      throw new Error('expected local relay TCP address')
+    }
+
+    const userDataPath = mkdtempSync(join(tmpdir(), 'orca-relay-e2ee-fast-'))
+    userDataPaths.push(userDataPath)
+    const registry = new DeviceRegistry(userDataPath)
+    const device = registry.addDevice('Phone', 'mobile')
+    const desktopKeys = nacl.box.keyPair()
+    const relayHostId = deriveRelayHostId(desktopKeys.publicKey)
+    const phoneSession = new SimulatedMobileE2EEV2Peer(
+      nacl.box.keyPair(),
+      desktopKeys.publicKey,
+      relayHostId
+    )
+
+    const receivedText = deferred<string>()
+    const earlyReadyFromHost = deferred<string>()
+    let hostSocket: WebSocket | null = null
+    let hostSentDataAuthFrame = false
+    const hostConnected = deferred<WebSocket>()
+
+    relay.on('connection', (socket, request) => {
+      if (request.url === '/v1/host/data/connection-fast') {
+        expect(request.headers[RELAY_HOST_DATA_TICKET_HEADER]).toBe('A'.repeat(43))
+        expect(request.headers[RELAY_HOST_DATA_GENERATION_HEADER]).toBe('1')
+        const encodedReady = request.headers[RELAY_HOST_DATA_E2EE_READY_HEADER]
+        if (typeof encodedReady !== 'string') {
+          throw new Error('expected x-orca-e2ee-ready header')
+        }
+        earlyReadyFromHost.resolve(Buffer.from(encodedReady, 'base64url').toString('utf8'))
+        hostSocket = socket
+        hostConnected.resolve(socket)
+      }
+    })
+
+    let wiring!: MobileSocketWiring
+    const transport = new CloudRelayTransport({
+      cellUrl: `http://127.0.0.1:${address.port}`,
+      relayHostId,
+      generation: 1,
+      prepareEarlyE2EE: (t, metadata, e2eeHelloJson) =>
+        wiring.prepareEarlyRelayE2EE(t, metadata, e2eeHelloJson)
+    })
+    wiring = new MobileSocketWiring({
+      deviceRegistry: registry,
+      e2eeKeypair: {
+        publicKey: desktopKeys.publicKey,
+        secretKey: desktopKeys.secretKey,
+        publicKeyB64: Buffer.from(desktopKeys.publicKey).toString('base64')
+      },
+      onText: (_socket, plaintext, reply) => {
+        receivedText.resolve(plaintext)
+        reply(JSON.stringify({ id: 'rpc-fast', ok: true, result: { fast: true } }))
+      },
+      onBinary: () => {},
+      onClose: vi.fn()
+    })
+    transports.push(transport)
+    wiring.attachTransport(transport, (socket) => transport.metadataFor(socket))
+    await transport.start()
+
+    await transport.openConnection({
+      connId: 'connection-fast',
+      connTicket: 'A'.repeat(43),
+      kind: 'resume',
+      relayDeviceId: device.deviceId,
+      attachDeadlineMs: 5_000,
+      e2eeHello: JSON.stringify(phoneSession.hello)
+    })
+
+    const readyJson = await earlyReadyFromHost.promise
+    expect(phoneSession.acceptReady(JSON.parse(readyJson))).toBe(true)
+
+    const host = await hostConnected.promise
+    const authReply = deferred<string>()
+    const rpcReply = deferred<string>()
+    let replyIndex = 0
+    host.on('message', (raw) => {
+      const text = raw.toString()
+      if (text.startsWith('{"type":"host-data-auth"')) {
+        hostSentDataAuthFrame = true
+        return
+      }
+      const decrypted = phoneSession.openText(text)
+      expect(decrypted).not.toBeNull()
+      if (replyIndex++ === 0) {
+        authReply.resolve(decrypted!)
+      } else {
+        rpcReply.resolve(decrypted!)
+      }
+    })
+
+    // Pipeline counter 0 (e2ee_auth) and counter 1 (RPC) back-to-back in the same flight.
+    host.send(
+      phoneSession.sealText(
+        JSON.stringify({
+          type: 'e2ee_auth',
+          v: 2,
+          transcriptHashB64: phoneSession.transcriptHashB64,
+          deviceToken: device.token
+        })
+      )
+    )
+    host.send(phoneSession.sealText(JSON.stringify({ id: 'rpc-fast', method: 'status.get' })))
+
+    expect(JSON.parse(await authReply.promise)).toEqual({
+      type: 'e2ee_authenticated',
+      v: 2,
+      transcriptHashB64: phoneSession.transcriptHashB64
+    })
+    await expect(receivedText.promise).resolves.toBe(
+      JSON.stringify({ id: 'rpc-fast', method: 'status.get' })
+    )
+    await expect(rpcReply.promise).resolves.toBe(
+      JSON.stringify({ id: 'rpc-fast', ok: true, result: { fast: true } })
+    )
+    expect(hostSentDataAuthFrame).toBe(false)
+    expect(hostSocket).not.toBeNull()
+  })
+
+  it('completes early E2EE even when a proxy strips 101 response headers', async () => {
+    const relay = new WebSocketServer({ host: '127.0.0.1', port: 0, perMessageDeflate: false })
+    servers.push(relay)
+    await new Promise<void>((resolve) => relay.once('listening', resolve))
+    const address = relay.address()
+    if (!address || typeof address === 'string') {
+      throw new Error('expected local relay TCP address')
+    }
+
+    const userDataPath = mkdtempSync(join(tmpdir(), 'orca-relay-e2ee-proxy-'))
+    userDataPaths.push(userDataPath)
+    const registry = new DeviceRegistry(userDataPath)
+    const device = registry.addDevice('Phone', 'mobile')
+    const desktopKeys = nacl.box.keyPair()
+    const relayHostId = deriveRelayHostId(desktopKeys.publicKey)
+    const phoneSession = new SimulatedMobileE2EEV2Peer(
+      nacl.box.keyPair(),
+      desktopKeys.publicKey,
+      relayHostId
+    )
+    const earlyReadyFromHost = deferred<string>()
+    const hostConnected = deferred<WebSocket>()
+    relay.on('connection', (socket, request) => {
+      if (request.url === '/v1/host/data/connection-stripped') {
+        const encodedReady = request.headers[RELAY_HOST_DATA_E2EE_READY_HEADER]
+        if (typeof encodedReady !== 'string') {
+          throw new Error('expected x-orca-e2ee-ready header')
+        }
+        earlyReadyFromHost.resolve(Buffer.from(encodedReady, 'base64url').toString('utf8'))
+        hostConnected.resolve(socket)
+      }
+    })
+
+    let wiring!: MobileSocketWiring
+    const transport = new CloudRelayTransport({
+      cellUrl: `http://127.0.0.1:${address.port}`,
+      relayHostId,
+      generation: 1,
+      prepareEarlyE2EE: (t, metadata, e2eeHelloJson) =>
+        wiring.prepareEarlyRelayE2EE(t, metadata, e2eeHelloJson)
+    })
+    wiring = new MobileSocketWiring({
+      deviceRegistry: registry,
+      e2eeKeypair: {
+        publicKey: desktopKeys.publicKey,
+        secretKey: desktopKeys.secretKey,
+        publicKeyB64: Buffer.from(desktopKeys.publicKey).toString('base64')
+      },
+      onText: () => {},
+      onBinary: () => {},
+      onClose: vi.fn()
+    })
+    transports.push(transport)
+    wiring.attachTransport(transport, (socket) => transport.metadataFor(socket))
+    await transport.start()
+
+    await transport.openConnection({
+      connId: 'connection-stripped',
+      connTicket: 'A'.repeat(43),
+      kind: 'resume',
+      relayDeviceId: device.deviceId,
+      attachDeadlineMs: 5_000,
+      e2eeHello: JSON.stringify(phoneSession.hello)
+    })
+    expect(phoneSession.acceptReady(JSON.parse(await earlyReadyFromHost.promise))).toBe(true)
+
+    const host = await hostConnected.promise
+    const authReply = deferred<string>()
+    let droppedFallbackHostAuth = false
+    host.on('message', (raw) => {
+      const text = raw.toString()
+      if (!droppedFallbackHostAuth && text.startsWith('{"type":"host-data-auth"')) {
+        droppedFallbackHostAuth = true
+        return
+      }
+      const decrypted = phoneSession.openText(text)
+      expect(decrypted).not.toBeNull()
+      authReply.resolve(decrypted!)
+    })
+    host.send(
+      phoneSession.sealText(
+        JSON.stringify({
+          type: 'e2ee_auth',
+          v: 2,
+          transcriptHashB64: phoneSession.transcriptHashB64,
+          deviceToken: device.token
+        })
+      )
+    )
+    expect(JSON.parse(await authReply.promise)).toEqual({
+      type: 'e2ee_authenticated',
+      v: 2,
+      transcriptHashB64: phoneSession.transcriptHashB64
+    })
+    expect(droppedFallbackHostAuth).toBe(true)
+  })
 })

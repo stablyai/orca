@@ -12,6 +12,8 @@ type RefreshHostedReviewCardArgs = {
   repoPath: string
   repoId: string
   branch: string
+  /** The active worktree's HEAD; repoPath's own HEAD may be another branch's checkout. */
+  currentHeadOid?: string | null
   userRefresh?: boolean
   admissionTier?: 'interactive' | 'status' | 'background'
   linkedGitHubPR?: number | null
@@ -32,6 +34,7 @@ export function refreshHostedReviewCard(
     force: true,
     ...(args.userRefresh === true ? { userRefresh: true } : {}),
     repoId: args.repoId,
+    currentHeadOid: args.currentHeadOid ?? null,
     ...(args.admissionTier ? { admissionTier: args.admissionTier } : {}),
     repoOwnerExecutionHostId: args.repoOwnerExecutionHostId,
     // Every caller follows a user act (Refresh, or a review created, linked or edited), so it may start a stopped WSL distro (E9).

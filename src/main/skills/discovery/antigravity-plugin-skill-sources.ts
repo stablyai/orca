@@ -9,6 +9,7 @@ import {
 import { stablePathId } from './skill-discovery-classification'
 import type { SkillScanRoot } from './skill-discovery-sources'
 import { readPluginMetadataFile, safePluginLabel } from './plugin-skill-metadata'
+import { skillSourceLabel } from '../../../shared/host-copy/host-copy'
 
 // Manifests are parsed synchronously as their reads land. Every read in flight can land in one
 // event-loop turn, so at most MANIFEST_READ_CONCURRENCY parses share a turn (about 3 ms at the
@@ -106,7 +107,7 @@ export async function discoverAntigravityPluginSkillSources(args: {
       const skillsPath = join(pluginPath, 'skills')
       return {
         id: `antigravity-plugin-${stablePathId(skillsPath)}`,
-        label: `Antigravity plugin ${safePluginLabel(folder)}`,
+        ...skillSourceLabel('skillSourceAntigravityPlugin', { plugin: safePluginLabel(folder) }),
         path: skillsPath,
         sourceKind: 'plugin',
         providers: ['agent-skills'],

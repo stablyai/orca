@@ -1,4 +1,4 @@
-const { readdirSync, openSync, readSync, closeSync } = require('node:fs')
+const { readdirSync, openSync, readSync, closeSync, statSync } = require('node:fs')
 const { spawnSync } = require('node:child_process')
 const { join, relative } = require('node:path')
 
@@ -211,8 +211,15 @@ function isElfFile(filePath) {
   }
 }
 
-/** Recursively collect ELF native binaries (`.node`, `.so[.N]`, executables). */
+/** Recursively collect ELF native binaries (`.node`, `.so[.N]`, executables), or inspect a single ELF file directly. */
 function collectNativeBinaries(rootDir) {
+  try {
+    if (statSync(rootDir).isFile()) {
+      return isElfFile(rootDir) ? [rootDir] : []
+    }
+  } catch {
+    return []
+  }
   const binaries = []
   const walk = (dir) => {
     let entries
@@ -329,9 +336,8 @@ function readDynamicInfo(filePath, objdumpPath) {
   }
 }
 
-function isMuslTemplatePayload(filePath, neededLibraries, versionNeeds) {
+function isMuslElfBinary(neededLibraries, versionNeeds) {
   return (
-    /(?:^|[/\\])orcad-template[/\\]targets[/\\]linux-(?:x64|arm64)-musl[/\\]/.test(filePath) &&
     [...neededLibraries].some(
       (name) => name === 'libc.so' || /^libc\.musl-[\w-]+\.so\.1$/.test(name)
     ) &&
@@ -391,7 +397,7 @@ function verifyLinuxGlibcFloor(rootDir, options = {}) {
   const offenders = []
   for (const filePath of binaries) {
     const { versionNeeds, neededLibraries, isStatic } = readDynamicInfo(filePath, objdumpPath)
-    const isMuslTarget = isMuslTemplatePayload(filePath, neededLibraries, versionNeeds)
+    const isMuslTarget = isMuslElfBinary(neededLibraries, versionNeeds)
     // Remote musl payloads use their host's C++ runtime, not Ubuntu's libstdc++ or libutil.
     const floorViolations = findFloorViolations(versionNeeds, glibcFloor).filter(
       (need) => !isMuslTarget || !isLibstdcxxNode(need.name)

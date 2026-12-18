@@ -12,12 +12,14 @@ export function openMarkdownExternalUrl(
     state,
     worktreeId,
     sourceOwner,
-    destination
+    destination,
+    modifierHeld
   }: {
     state: AppState
     worktreeId: string | null
     sourceOwner: HttpLinkSourceOwner
-    destination: 'orca' | 'system'
+    destination?: 'system'
+    modifierHeld?: boolean
   }
 ): void {
   if (sourceOwner.kind === 'unknown') {
@@ -48,6 +50,6 @@ export function openMarkdownExternalUrl(
     allowRemoteInApp: true,
     worktreeId,
     sourceOwner,
-    forceInApp: true
+    ...(modifierHeld ? { modifierHeld: true } : {})
   })
 }

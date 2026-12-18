@@ -8,7 +8,7 @@ import { readDeviceUiLocaleTags, resolveUiLocaleFromTags } from './system-ui-loc
 // Same values as desktop's built-in uiLanguage; System follows the phone's (or per-app) language.
 export type MobileUiLanguagePreference = typeof UI_LANGUAGE_SYSTEM | SupportedUiLocale
 
-const UI_LANGUAGE_KEY = 'orca:uiLanguage'
+export const UI_LANGUAGE_STORAGE_KEY = 'orca:uiLanguage'
 
 let preference: MobileUiLanguagePreference = UI_LANGUAGE_SYSTEM
 // A choice made while the saved one is still loading wins over the stale read.
@@ -36,26 +36,32 @@ function adoptPreference(next: MobileUiLanguagePreference): Promise<void> {
 }
 
 // Resolves once the saved choice is active (English on any failure), so the splash covers the switch.
-export function startMobileUiLanguage(): Promise<void> {
+// Read stored preference first so we never gunzip + parse an unused device locale catalog under the splash screen.
+export function startMobileUiLanguage(prefetchedStored?: Promise<string | null>): Promise<void> {
   if (started !== null) {
     return started
   }
-  const deviceLocale = activateMobileUiLocale(resolveMobileUiLocale(UI_LANGUAGE_SYSTEM))
-  const stored = AsyncStorage.getItem(UI_LANGUAGE_KEY)
-    .then((value) =>
-      !chosenThisLaunch && isMobileUiLanguagePreference(value) && value !== preference
-        ? adoptPreference(value)
-        : undefined
-    )
-    .catch(() => undefined)
-  started = Promise.all([deviceLocale, stored]).then(() => undefined)
+  started = (prefetchedStored ?? AsyncStorage.getItem(UI_LANGUAGE_STORAGE_KEY))
+    .catch(() => null)
+    .then((value) => {
+      if (chosenThisLaunch) {
+        return undefined
+      }
+      if (isMobileUiLanguagePreference(value) && value !== preference) {
+        return adoptPreference(value)
+      }
+      return activateMobileUiLocale(resolveMobileUiLocale(preference))
+    })
+    .then(() => undefined)
   return started
 }
 
 export function setMobileUiLanguagePreference(next: MobileUiLanguagePreference): Promise<void> {
   chosenThisLaunch = true
   const activated = adoptPreference(next)
-  return Promise.all([activated, AsyncStorage.setItem(UI_LANGUAGE_KEY, next)]).then(() => undefined)
+  return Promise.all([activated, AsyncStorage.setItem(UI_LANGUAGE_STORAGE_KEY, next)]).then(
+    () => undefined
+  )
 }
 
 // Device or per-app language changed while running; only System follows it.

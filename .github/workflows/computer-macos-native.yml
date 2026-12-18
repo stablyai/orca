@@ -12,7 +12,7 @@ on:
       - 'config/scripts/native-build/macos/build-computer-macos.mjs'
       - 'config/scripts/native-build/composition/build-native-for-platform.mjs'
       - 'config/scripts/tool-invocation/pnpm-cli-invocation.mjs'
-      - 'config/scripts/macos-computer-helper-owner-loss-*'
+      - 'config/scripts/performance/macos-computer-owner/macos-computer-helper-owner-loss-*'
       - 'config/scripts/runtime-verification/desktop-transport/verify-computer-native.mjs'
       - 'native/computer-use-macos/**'
       - 'native/computer-use-linux/**'
