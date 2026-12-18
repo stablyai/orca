@@ -1,3 +1,4 @@
+import { AtlasActions } from './atlas/Atlas'
 import React, { useState } from 'react'
 import { ContextMenu, ContextMenuTrigger } from '@/components/ui/context-menu'
 import { HoverCardContent } from '@/components/ui/hover-card'
@@ -266,6 +267,7 @@ export function BotSidebarRow({
                       }}
                     />
                     {nameMark}
+                    <AtlasActions expanded={expanded} />
                     <WorktreeCardNotificationsMutedBadge worktreeId={workspaceId} />
                     {windowBadge ? (
                       <span className="ml-auto flex shrink-0 items-center">{windowBadge}</span>

@@ -12,6 +12,7 @@ import { BotSidebarNewMenu } from './BotSidebarNewMenu'
 import type { useBotCollapseAll } from './use-bot-collapse-all'
 
 export function BotSidebarSectionHeader({
+  atlas,
   windowScoped,
   reorderable,
   collapsed,
@@ -35,6 +36,7 @@ export function BotSidebarSectionHeader({
   onImport,
   onNewGroup
 }: {
+  atlas?: React.ReactNode
   windowScoped: boolean
   reorderable: boolean
   collapsed: boolean
@@ -82,9 +84,12 @@ export function BotSidebarSectionHeader({
         onToggle: toggleBots
       }}
       titleAccessory={
-        !collapsed && collapseAll && !searchOpen ? (
-          <BotsCollapseAllButton collapseAll={collapseAll} />
-        ) : null
+        <>
+          {atlas}
+          {!collapsed && collapseAll && !searchOpen ? (
+            <BotsCollapseAllButton collapseAll={collapseAll} />
+          ) : null}
+        </>
       }
       summary={
         collapsed ? (

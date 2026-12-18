@@ -227,8 +227,8 @@ function createTurnAcksSelector(turnPanes: readonly string[]) {
  *  Pass null to read nothing, for a surface that shows no chats (a folded bot, say). */
 const NO_TABS: string[] = []
 
-export function useBotChatTree(bot: Bot | null): BotChatTree {
-  const read = useBotHostRead(chatTreeRead, bot)
+export function useBotChatTree(bot: Bot | null, rereadHeld = true): BotChatTree {
+  const read = useBotHostRead(chatTreeRead, bot, undefined, undefined, rereadHeld)
   const { state, refreshFailed, landed, retry } = useBotHostReadState(chatTreeRead, bot)
   const changeUnread = useChangeUnread(bot)
   // Only this bot's finished turns' acks, so focusing a pane elsewhere doesn't re-render it.
@@ -329,8 +329,8 @@ export function useBotChatTree(bot: Bot | null): BotChatTree {
 
 /** The bot's chats as its own lists show them (Chats tab, sidebar, chat picker), group room sessions'
  *  workers under Home Chat (`botOwnChatTree`). What needs the owner reads `useBotChatTree`. */
-export function useBotOwnChatTree(bot: Bot | null): BotChatTree {
-  const tree = useBotChatTree(bot)
+export function useBotOwnChatTree(bot: Bot | null, rereadHeld = true): BotChatTree {
+  const tree = useBotChatTree(bot, rereadHeld)
   const own = useMemo(
     () =>
       botOwnChatTree({

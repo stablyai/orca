@@ -21,7 +21,7 @@ import {
   poppedOutBotEntryKeys
 } from './bot-sidebar-entry-keys'
 import { lazyWithPreload } from '@/app-shell/startup/lazy-with-retry'
-import { BotSidebarDragFrame, type BotSidebarEntryDrag } from './BotSidebarDragFrame'
+import { BotSidebarDragFrame } from './BotSidebarDragFrame'
 import { BotGroupRow } from './BotGroupRow'
 import { SharedBotRequestRows } from './sharing/SharedBotRequestRows'
 import { useSharedBotRequests } from '@/runtime/hosts/shared-bot-hosts/shared-bot-host-catalog'
@@ -46,7 +46,8 @@ import { useBotsSidebarReveal } from './bots-sidebar-reveal'
 import { BotsRevealProvider, type BotsRevealRequest } from './bots-sidebar-reveal-context'
 import { findBotsRevealElement } from './bots-sidebar-reveal-dom'
 import { SidebarBotsEmptyState } from './SidebarBotsEmptyState'
-import { BotSidebarVirtualRows } from './BotSidebarVirtualRows'
+import { useAtlas } from './atlas/Atlas'
+import { AtlasRows, useAtlasReveal } from './atlas/Rows'
 import { botSidebarVirtualScrollers } from './bot-sidebar-virtual-scroll'
 import { useBotSidebarReorder } from './use-bot-sidebar-reorder'
 import { useBotSidebarSelection } from './use-bot-sidebar-selection'
@@ -149,8 +150,9 @@ export function SidebarBotsSectionContent({
     poppedOutEntryKeys,
     { ignoreFilters: tabScoped }
   )
+  const atlas = useAtlas(!windowScoped && !tabScoped, savedEntries, entries, poppedOutEntryKeys)
   const selectionForEntry = useBotSidebarSelection({
-    entries,
+    entries: atlas.listed,
     activeWorkspaceId: botWorkspaceId,
     activeGroupId
   })
@@ -164,7 +166,8 @@ export function SidebarBotsSectionContent({
   const recoveryEnabled = sidebarOpen && !search.showingResults
   const windowDrag = !searchOpen && Boolean(window.api?.ownership?.dropTarget)
   // Only the saved order can be dragged, as for workspaces.
-  const draggable = useAppStoreKey('botSidebarView', (s) => s.sortBy === 'manual') && !searchOpen
+  const draggable =
+    useAppStoreKey('botSidebarView', (s) => s.sortBy === 'manual') && !searchOpen && !atlas.enabled
   // The first-bot card (whose Skip turns bots off) waits until every host has answered this session
   // with no bot: a list loading or kept from before, a failed read or a homeless bot never offers it.
   const knownNoBot = useKnownNoBot(!windowScoped && !hasEntries)
@@ -201,7 +204,8 @@ export function SidebarBotsSectionContent({
   })
   const revealId = pendingRenameKey ?? focusRequest?.entryId ?? reveal.request?.target.entryKey
   // Previous/Next workspace reaches the bot rows on screen, and a held key previews them as in Projects.
-  cycle.useBotsKeyboardCyclePublication({ entries, listRef, listShown, onOpenBot })
+  useAtlasReveal(atlas.reveal, pendingRenameKey ?? focusRequest?.entryId ?? null, reveal.request)
+  cycle.useBotsKeyboardCyclePublication({ entries: atlas.listed, listRef, listShown, onOpenBot })
   const { keyboardPreview, isActiveHome } = cycle.useBotsActiveHome(botWorkspaceId, entries)
   const handleRenameEntry = (entryKey: string) => {
     cancelWorkerRename(reveal.request)
@@ -262,9 +266,11 @@ export function SidebarBotsSectionContent({
         searchOpen && 'grow'
       )}
     >
+      {atlas.watchers}
       {/* Each folded face is a button of its own above the shared fold button. */}
       {!tabScoped ? (
         <BotSidebarSectionHeader
+          atlas={searchOpen ? null : atlas.header(collapsed)}
           windowScoped={windowScoped}
           reorderable={reorderable}
           collapsed={collapsed}
@@ -327,24 +333,16 @@ export function SidebarBotsSectionContent({
             ) : (
               <>
                 {entries.length > 0 ? (
-                  <BotSidebarVirtualRows
+                  <AtlasRows
+                    atlas={atlas}
+                    drag={drag}
+                    draggable={draggable}
+                    windowDrag={windowDrag}
                     getPendingEntry={recoveryEnabled ? BotEntry.WithFallback.getPending : undefined}
-                    entries={entries}
-                    draggingId={drag.state.draggingGroupId}
                     revealId={revealId}
                     previewId={keyboardPreview?.botEntryKey}
-                    renderEntry={(entry, index, fallback, previewRef) => {
+                    renderEntry={(entry, entryDrag, fallback, previewRef) => {
                       const rowRef = focusRequest?.refFor(entry.id) ?? previewRef
-                      const entryDrag: BotSidebarEntryDrag | undefined =
-                        draggable || (windowDrag && entry.kind === 'bot')
-                          ? {
-                              index,
-                              dragging: drag.state.draggingGroupId === entry.id,
-                              settling: drag.state.draggingGroupId !== null,
-                              offset: drag.offsets?.get(entry.id) ?? 0,
-                              onPointerDown: (event) => drag.onHandlePointerDown(event, entry.id)
-                            }
-                          : undefined
                       const rename = {
                         beginRename: pendingRenameKey === entry.id,
                         onBeginRenameConsumed: () =>
