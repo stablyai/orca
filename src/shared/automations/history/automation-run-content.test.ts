@@ -38,6 +38,12 @@ it('shows a provider detail once: never behind a doubled "Error:", nor when Outp
   ).toBe('Selected model is at capacity.')
 })
 
+it('does not suppress providerDetail when it only appears inside an unterminated HTML comment', () => {
+  expect(
+    visible('Selected model is at capacity.', 'Working...\n<!-- Selected model is at capacity.')
+  ).toBe('Selected model is at capacity.')
+})
+
 it('compares provider detail only against the Output source that getAutomationRunContent displays', () => {
   expect(
     automationRunVisibleProviderDetail(

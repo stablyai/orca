@@ -35,7 +35,7 @@ function comparableFailureText(text: string): string {
     .replace(/[.\s]+$/, '')
 }
 
-const HTML_COMMENT_PATTERN = /<!--[\s\S]*?-->/g
+const HTML_COMMENT_PATTERN = /<!--[\s\S]*?(?:-->|$)/g
 
 /** Whether a redacted provider detail already appears in one of the texts shown beside it. */
 export function providerDetailShown(
