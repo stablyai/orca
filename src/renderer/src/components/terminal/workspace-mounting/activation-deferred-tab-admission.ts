@@ -9,6 +9,44 @@ export const ACTIVATION_DEFERRED_ADMISSION_IDLE_TIMEOUT_MS = 250
 // Keyed by restriction identity: any reveal or new plan replaces the set, so a stale mark can't outlive it.
 const drainedRestrictions = new WeakSet<ReadonlySet<string>>()
 
+// Tabs held solely for a probe were eager. They consume no idle slots and cannot gate other overlays.
+const probeOnlyTabs = new WeakMap<ReadonlySet<string>, ReadonlySet<string>>()
+
+export function recordProbeOnlyTabs(
+  restriction: ReadonlySet<string> | undefined,
+  tabIds: ReadonlySet<string>
+): void {
+  if (restriction && tabIds.size > 0) {
+    probeOnlyTabs.set(restriction, tabIds)
+  }
+}
+
+export function getProbeOnlyTabIds(
+  restriction: ReadonlySet<string> | null | undefined
+): ReadonlySet<string> | undefined {
+  return restriction ? probeOnlyTabs.get(restriction) : undefined
+}
+
+export function activationAdmissionCount(
+  restriction: ReadonlySet<string> | null | undefined,
+  deferred: ReadonlySet<string> | undefined
+): number {
+  if (!deferred) {
+    return 0
+  }
+  const probeOnly = getProbeOnlyTabIds(restriction)
+  if (!probeOnly) {
+    return deferred.size
+  }
+  let count = 0
+  for (const id of deferred) {
+    if (!probeOnly.has(id)) {
+      count++
+    }
+  }
+  return count
+}
+
 /** Admission found only unbound restored tabs left; they wait until shown, so admission is done for this restriction. */
 export function markActivationAdmissionDrained(restriction: ReadonlySet<string>): boolean {
   if (drainedRestrictions.has(restriction)) {
@@ -23,13 +61,24 @@ export function carryActivationAdmissionDrained(
   from: ReadonlySet<string>,
   to: ReadonlySet<string>
 ): void {
+  const probeOnly = probeOnlyTabs.get(from)
+  if (probeOnly) {
+    probeOnlyTabs.set(to, probeOnly)
+  }
   if (drainedRestrictions.has(from)) {
     drainedRestrictions.add(to)
   }
 }
 
-export function hasPendingBackgroundMounts(restriction: ReadonlySet<string> | null): boolean {
-  return restriction !== null && !drainedRestrictions.has(restriction)
+export function hasPendingBackgroundMounts(
+  restriction: ReadonlySet<string> | null,
+  deferred: ReadonlySet<string> | undefined
+): boolean {
+  return (
+    restriction !== null &&
+    !drainedRestrictions.has(restriction) &&
+    (!deferred || activationAdmissionCount(restriction, deferred) > 0)
+  )
 }
 
 export function isActivationAdmissionEligible(deferredTabCount: number): boolean {

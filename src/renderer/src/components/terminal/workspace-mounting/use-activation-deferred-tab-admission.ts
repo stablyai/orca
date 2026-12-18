@@ -1,6 +1,7 @@
 import { useEffect, useRef } from 'react'
 import { useAppStore } from '@/store'
 import {
+  activationAdmissionCount,
   isActivationAdmissionEligible,
   markActivationAdmissionDrained,
   pickNextActivationDeferredTabId,
@@ -34,8 +35,10 @@ export function useActivationDeferredTabAdmission(
     if (!worktreeId) {
       return
     }
-    const deferredTabCount =
-      activationDeferredMountTabIdsByWorktreeRef.current.get(worktreeId)?.size ?? 0
+    const deferredTabCount = activationAdmissionCount(
+      backgroundMountTabIdsByWorktreeRef.current.get(worktreeId),
+      activationDeferredMountTabIdsByWorktreeRef.current.get(worktreeId)
+    )
     if (deferredTabCount === 0) {
       return
     }
