@@ -35,7 +35,7 @@ export type StructuredAgentSessionDeliveryLoopDeps = {
   trackStart: <T>(start: Promise<T>) => Promise<T>
   startProviderChild: (
     sessionId: string,
-    startedFor: string
+    submission: Pick<AgentJournalSubmission, 'clientMessageId' | 'origin' | 'queuedMessageId'>
   ) => Promise<StructuredAgentSessionStartClaim>
   /** Retire mismatched login/permission children under serialization. */
   retireOutgrownChild: (

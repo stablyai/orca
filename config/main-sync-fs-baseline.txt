@@ -189,7 +189,7 @@
 1 src/main/emulator/emulator-probe.ts
 2 src/main/emulator/serve-sim-detached-session.ts
 7 src/main/emulator/serve-sim-execution.ts
-17 src/main/emulator/serve-sim-runtime-materializer.ts
+19 src/main/emulator/serve-sim-runtime-materializer.ts # once per session on the first simulator command: compare bundled and cached serve-sim manifests (+2, #50283)
 12 src/main/external-editors/external-editor-launch.ts
 12 src/main/filesystem/atomic-file-publication.ts
 9 src/main/filesystem/durable-file-write.ts
@@ -438,6 +438,7 @@
 2 src/main/startup/configure-process.ts
 1 src/main/startup/diagnostics/startup-diagnostics.ts
 4 src/main/startup/gpu-recovery/gpu-fallback-marker.ts
+2 src/main/startup/linux-display/single-i915-gpu.ts # one-shot sysfs probe before Wayland GPU startup
 7 src/main/startup/linux-display/x-display-artifacts.ts
 1 src/main/startup/linux-runtime/linux-dev-shm-policy.ts
 4 src/main/startup/linux-runtime/linux-realtime-scheduling-guard.ts

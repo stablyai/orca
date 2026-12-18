@@ -3,7 +3,8 @@ import { CLI_MAIN_ENTRY_NAMES } from './cli-main-entry-names'
 import {
   PACKED_BACKEND_AGENT_SESSION_CHUNK,
   PACKED_BACKEND_ORCHESTRATION_DB_CHUNK,
-  PACKED_BACKEND_WORKSPACE_CLEANUP_CHUNK
+  PACKED_BACKEND_WORKSPACE_CLEANUP_CHUNK,
+  TERMINAL_EMULATION_CHUNK
 } from './main-chunk-classification-rules'
 import {
   MAIN_LAZY_DOMAIN_RULES,
@@ -131,6 +132,7 @@ export const MAIN_CHUNK_TIERS: readonly { name: string; priority: number }[] = [
   { name: `${UNPACKED_CHUNK_PREFIX}daemon-zod-isolated`, priority: 60.2 },
   { name: `${UNPACKED_CHUNK_PREFIX}daemon-startup`, priority: 60 },
   { name: `${UNPACKED_CHUNK_PREFIX}daemon-desktop`, priority: 57 },
+  { name: TERMINAL_EMULATION_CHUNK, priority: 55.5 },
   { name: `${UNPACKED_CHUNK_PREFIX}daemon`, priority: 55 },
   { name: `${UNPACKED_CHUNK_PREFIX}cli-zod-shared`, priority: 54.8 },
   { name: `${UNPACKED_CHUNK_PREFIX}workers-zod-startup`, priority: 53.5 },

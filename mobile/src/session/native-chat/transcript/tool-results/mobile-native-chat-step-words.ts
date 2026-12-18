@@ -11,6 +11,14 @@ export function mobileNativeChatStepDescription(input: unknown): string | null {
   return description && !nativeChatLooksLikeCommand(description) ? description : null
 }
 
+/** The skill a Skill step loaded ("orchestration"), or null for any other step. */
+export function mobileNativeChatLoadedSkill(name: string, input: unknown): string | null {
+  if (name !== 'Skill' || typeof input !== 'object' || input === null || !('skill' in input)) {
+    return null
+  }
+  return typeof input.skill === 'string' && input.skill.trim() ? input.skill.trim() : null
+}
+
 /** The first sentence of a result, on one line. */
 export function mobileNativeChatFirstSentence(text: string): string {
   const line = text.replace(/\s+/g, ' ').trim()
@@ -83,7 +91,8 @@ export function mobileNativeChatStepCommandDetail(
   > | null
 ): string | null {
   if (!label?.command) {
-    return null
+    // A generic row (e.g. an ACP title) that carries a command opens to it, as desktop's does.
+    return label?.commandDetail ?? null
   }
   const command = label.commandDetail ?? label.fullCommand ?? (label.target || null)
   return command && command.trim().length > 0 ? command : null

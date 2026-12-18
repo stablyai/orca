@@ -1,8 +1,9 @@
 import { Plus } from 'lucide-react'
+import { formatMarkdownReviewCardQuote } from '@/lib/editor/markdown/review-notes/markdown-review-notes'
 import { DiffCommentPopover } from '../../../diff-comments/DiffCommentPopover'
 import type { RichMarkdownAnnotationTarget } from './rich-markdown-review-annotations'
 import { useTranslate } from '@/i18n/use-translate'
-import { useAppStore } from '@/store/index'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 
 type RichMarkdownAnnotationOverlayProps = {
   target: RichMarkdownAnnotationTarget | null
@@ -22,7 +23,10 @@ export function RichMarkdownAnnotationOverlay({
   onSubmit
 }: RichMarkdownAnnotationOverlayProps): React.JSX.Element {
   const t = useTranslate()
-  const showAddButton = useAppStore((s) => s.settings?.editorReviewNoteButtonEnabled !== false)
+  const showAddButton = useAppStoreKey(
+    'settings',
+    (settings) => settings?.editorReviewNoteButtonEnabled !== false
+  )
   return (
     <>
       {target && showAddButton ? (
@@ -70,6 +74,7 @@ export function RichMarkdownAnnotationOverlay({
                 )
               : undefined
           }
+          quote={formatMarkdownReviewCardQuote(popover.selectedText)}
           onCancel={onCancelPopover}
           onSubmit={onSubmit}
         />
