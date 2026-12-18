@@ -139,9 +139,17 @@ export function useNativeChatVisualPanZoom({
   // A visual's scripts can post zoom requests at will; honor them only under the real pointer.
   const zoomAtFramePoint = useCallback(
     (deltaY: number, deltaMode: number, point: Point): void => {
-      if (wheelOwnerRef.current?.owns()) {
-        zoomAtPagePoint(deltaY, deltaMode, point)
+      if (!wheelOwnerRef.current?.owns()) {
+        return
       }
+      // Untrusted: clamp to the frame box (finite but unbounded values would poison the transform), then to page space.
+      const latest = latestRef.current
+      const x = Math.min(latest.width, Math.max(0, point.x))
+      const y = Math.min(latest.height, Math.max(0, point.y))
+      zoomAtPagePoint(deltaY, deltaMode, {
+        x: (x - latest.offset.x) / latest.zoom,
+        y: (y - latest.offset.y) / latest.zoom
+      })
     },
     [zoomAtPagePoint]
   )
@@ -174,6 +182,18 @@ export function useNativeChatVisualPanZoom({
         dragRef.current = null
         setDragging(false)
         return
+      }
+      // Pointer capture suppresses boundary events, so track presence for wheel ownership by hand.
+      const rect = event.currentTarget.getBoundingClientRect()
+      const inside =
+        event.clientX >= rect.left &&
+        event.clientX <= rect.right &&
+        event.clientY >= rect.top &&
+        event.clientY <= rect.bottom
+      if (inside) {
+        wheelOwnerRef.current?.enter()
+      } else {
+        wheelOwnerRef.current?.leave()
       }
       const moved = {
         x: drag.offset.x + event.clientX - drag.start.x,

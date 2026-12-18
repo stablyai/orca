@@ -4,7 +4,9 @@
 // Pointer enter/leave on the owner's host element cannot be forged by content inside it.
 
 // Owner and app agree on the same rule, so a gesture racing the pointer's exit is handled exactly once.
-const LEAVE_GRACE_MS = 250
+// The frame message and main's command arrive ~1 ms apart; a short grace keeps that race covered while
+// limiting how long a fresh gesture elsewhere can be mistaken for the visual's.
+const LEAVE_GRACE_MS = 100
 
 export type WheelZoomOwner = {
   enter: () => void
