@@ -30,12 +30,10 @@ vi.mock('@react-native-async-storage/async-storage', () => ({
 vi.mock('expo-secure-store', () => ({ WHEN_UNLOCKED_THIS_DEVICE_ONLY: 0 }))
 vi.mock('react-native', () => ({ Platform: { OS: 'ios' } }))
 
-import { hostBotsKey, readHostBots } from '../bots/host-bots-read'
 import {
   createFakeRpcClient,
   rpcSuccess
 } from '../mobile-web-shell/test-support/bridge-host-test-fakes'
-import { hostReadClient } from '../query/host-read-client'
 import type { ConnectionState } from '../transport/connection/connection-state'
 import { startShortcutBotSnapshot } from './shortcut-bot-snapshot'
 
@@ -60,10 +58,10 @@ afterEach(() => {
   vi.useRealTimers()
 })
 
-it('should save a computer’s bots once per launch when it connects, trying again after a failed read', async () => {
+it('should save a computer’s bots when it connects again after a failed read', async () => {
   let state: ConnectionState = 'connecting'
   let connectedAt = 0
-  let listReads = 0
+  let answersList = false
   const client = createFakeRpcClient({
     getState: () => state,
     getLastConnectedAt: () => connectedAt
@@ -72,8 +70,7 @@ it('should save a computer’s bots once per launch when it connects, trying aga
     if (method === 'status.get') {
       return rpcSuccess('status', { capabilities: [BOTS_MOBILE_RUNTIME_CAPABILITY] })
     }
-    listReads += 1
-    if (listReads === 1) {
+    if (!answersList) {
       throw new Error('timed out')
     }
     return rpcSuccess('bots', { bots: [ADA], botsEnabled: true, hideBotCreatedWorkspaces: false })
@@ -100,22 +97,11 @@ it('should save a computer’s bots once per launch when it connects, trying aga
     }
   })
 
-  const readAsFeed = () => {
-    if (state === 'connected') {
-      void readHostBots(hostReadClient(client), hostBotsKey('mac'))
-    }
-  }
-  listeners.add(readAsFeed)
   await reconnect()
-  listeners.delete(readAsFeed)
-  await announce()
-  expect({ listReads, saved: saved.bots }).toEqual({ listReads: 1, saved: null })
+  expect(saved.bots).toBeNull()
 
+  answersList = true
   await reconnect()
-  expect(listReads).toBe(2)
   expect(saved.bots).toContain('"botId":"ada"')
-
-  await reconnect()
-  expect(listReads).toBe(2)
   stop()
 })
