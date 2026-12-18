@@ -851,7 +851,6 @@
     "toolRun": {
       "list": "{{value0}} ve {{value1}}",
       "liveBrowserOnce": "Tarayıcıyı kullanıyor",
-      "liveBrowserTimes_one": "Tarayıcı {{count}} kez kullanılıyor",
       "liveBrowserTimes_other": "Tarayıcı {{count}} kez kullanılıyor",
       "liveFileChange_one": "{{count}} dosya düzenleniyor",
       "liveFileChange_other": "{{count}} dosya düzenleniyor",
@@ -868,7 +867,6 @@
       "liveSubAgentActivity_one": "{{count}} ajan çalıştırılıyor",
       "liveSubAgentActivity_other": "{{count}} ajan çalıştırılıyor",
       "liveTodoListOnce": "Plan güncelleniyor",
-      "liveTodoListTimes_one": "Plan {{count}} kez güncelleniyor",
       "liveTodoListTimes_other": "Plan {{count}} kez güncelleniyor",
       "liveUnknown_one": "{{count}} komut çalıştırılıyor",
       "liveUnknown_other": "{{count}} komut çalıştırılıyor",
@@ -877,7 +875,6 @@
       "pair": "{{value0}} ve {{value1}}",
       "separator": ", ",
       "settledBrowserOnce": "Tarayıcıyı kullandı",
-      "settledBrowserTimes_one": "Tarayıcı {{count}} kez kullanıldı",
       "settledBrowserTimes_other": "Tarayıcı {{count}} kez kullanıldı",
       "settledFileChange_one": "{{count}} dosya düzenlendi",
       "settledFileChange_other": "{{count}} dosya düzenlendi",
@@ -894,7 +891,6 @@
       "settledSubAgentActivity_one": "{{count}} ajan çalıştırıldı",
       "settledSubAgentActivity_other": "{{count}} ajan çalıştırıldı",
       "settledTodoListOnce": "Plan güncellendi",
-      "settledTodoListTimes_one": "Plan {{count}} kez güncellendi",
       "settledTodoListTimes_other": "Plan {{count}} kez güncellendi",
       "settledUnknown_one": "{{count}} komut çalıştırıldı",
       "settledUnknown_other": "{{count}} komut çalıştırıldı",
@@ -3132,7 +3128,9 @@
     },
     "more": {
       "tasksNeedsComputer": "Görevlerini görmek için bir bilgisayar bağlayın",
-      "settings": "Ayarlar"
+      "settings": "Ayarlar",
+      "artifacts": "Çıktılar",
+      "artifactsOn": "Çıktıları şu bilgisayarda aç"
     }
   },
   "hooks": {
@@ -10198,5 +10196,60 @@
       "unread": "Okunmamış",
       "all": "Tümü"
     }
+  },
+  "workspaceRepos": {
+    "defaults": "Proje varsayılanları",
+    "load": "Depolar yüklenemedi. Oluşturma işlemi proje varsayılanlarını kullanır.",
+    "retry": "Yeniden dene",
+    "title": "Depolar",
+    "baseLabel": "Taban",
+    "base": "{{repo}} için taban dalı",
+    "default": "Varsayılan dal"
+  },
+  "taskReview": {
+    "repos": "Depolar",
+    "conflict": "Çakışma",
+    "new": "İzlenmeyen",
+    "both": "Hazırlanmış + hazırlanmamış",
+    "staged": "Hazırlanmış",
+    "modified": "Hazırlanmamış",
+    "noDiff": "Metin önizlemesi yok",
+    "retry": "Yeniden dene",
+    "summary": "Depolar {{repos}} · Değişiklikler {{files}}",
+    "unavailable": "Kullanılabilir çalışma kopyası yok",
+    "clean": "Temiz"
+  },
+  "artifacts": {
+    "openError": "Bağlantı açılamadı",
+    "back": "Çıktılara dön",
+    "phone": "Telefon düzenini kullan",
+    "desktop": "Masaüstü düzenini kullan",
+    "browser": "Tarayıcıda aç",
+    "previewError": "Önizleme kullanılamıyor",
+    "previewHint": "Bağlantınızı kontrol edin veya bağlantıyı tarayıcınızda açın.",
+    "retry": "Yeniden dene",
+    "previewLoading": "Çıktı açılıyor…",
+    "results": "Arama sonuçları",
+    "today": "Bugün",
+    "week": "Önceki 7 gün",
+    "older": "Daha eski",
+    "close": "Çıktıları kapat",
+    "refresh": "Çıktıları yenile",
+    "search": "Çıktılarda ara",
+    "loading": "Yükleniyor…",
+    "signIn": "Bilgisayarınızda oturum açın",
+    "error": "Çıktılar yüklenemedi",
+    "disabled": "Bu bilgisayarda çıktı paylaşımı kapalı.",
+    "unconfigured": "Bu bilgisayarda çıktılar yapılandırılmamış.",
+    "signInHint": "{{host}} üzerinde Orca'da oturum açın, ardından yeniden deneyin.",
+    "noResults": "Yüklenen çıktılarda eşleşme yok",
+    "clear": "Aramayı temizle",
+    "empty": "Henüz çıktı yok",
+    "emptyHint": "Orca'dan yayımladığınız HTML ve Markdown dosyaları burada görünür.",
+    "retryMore": "Daha fazla çıktı yüklemeyi yeniden deneyin",
+    "more": "Daha fazla çıktı yükle",
+    "expired": "Bağlantının süresi dolmuş",
+    "offline": "Bilgisayar bağlantısı kesildi",
+    "reconnect": "Bilgisayarınızdaki çıktıları görmek için yeniden bağlanın."
   }
 }
