@@ -148,8 +148,8 @@ export function TitlebarLeftControls({ layout }: { layout: AppChromeLayout }): R
   } = layout
   // Collapsed hands the wordmark's width to the toggle and tabs; saved state keeps rail pages from shifting the toggle.
   const showAppName = showTitlebarAppName && savedSidebarOpen
-  // Same rule for the Windows/Linux logo; pages without the workspace sidebar keep it.
-  const showLogo = !showSidebar || savedSidebarOpen
+  // Same rule for the Windows/Linux logo, so the menu holds its x across every page.
+  const showLogo = savedSidebarOpen
 
   return (
     // Measure the whole row for tab-strip spacing. w-max prevents the collapsed w-0 wrapper shrinking Windows text to one glyph.
