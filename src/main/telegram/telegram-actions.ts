@@ -27,11 +27,26 @@ import {
 import { sendAsPhotoOrDocument } from './telegram-outbound-files'
 
 type Words = { html: string; plainFallback: string }
-/** Throws once the owner has taken the chat or the link away; asked before every request that posts. */
-type StillAllowed = () => void
+/** Throws once the owner has taken the chat or the link away; asked before every request that posts or edits. */
+export type StillAllowed = () => void
 
 const invalid = (message: string) => new ConnectorActError('connector_invalid_request', message)
 const emptyText = () => invalid('The text is empty.')
+const tooLong = () =>
+  invalid(
+    `The text is too long: a post takes up to ${TELEGRAM_POST_MAX_MESSAGES} Telegram messages. Send it as a file with \`orca telegram attach\`.`
+  )
+
+const MAX_POST_HTML_CHARS = TELEGRAM_POST_MAX_MESSAGES * TELEGRAM_MAX_MESSAGE_CHARS
+
+/** Refused before it is split: a table can grow a thousandfold, enough to stall or crash the host. */
+function telegramHtml(text: string): string {
+  const html = markdownToTelegramHtml(text, MAX_POST_HTML_CHARS)
+  if (html.length > MAX_POST_HTML_CHARS) {
+    throw tooLong()
+  }
+  return html
+}
 
 function requireLength({ plainFallback: { length } }: Words, maxChars: number, what: string) {
   if (length > maxChars) {
@@ -41,7 +56,7 @@ function requireLength({ plainFallback: { length } }: Words, maxChars: number, w
 
 /** Markdown for one message or caption, which Telegram can't split. */
 function oneMessage(text: string, maxChars: number, what: string): Words {
-  const html = markdownToTelegramHtml(text)
+  const html = telegramHtml(text)
   const words = { html, plainFallback: stripTelegramHtml(html) }
   if (words.plainFallback.length === 0) {
     throw emptyText()
@@ -90,14 +105,12 @@ export async function postTelegramText(
   files: readonly OutboundFileItem[],
   stillAllowed: StillAllowed
 ): Promise<TelegramPostResult> {
-  const chunks = chunkTelegramHtml(markdownToTelegramHtml(text), TELEGRAM_MAX_MESSAGE_CHARS)
+  const chunks = chunkTelegramHtml(telegramHtml(text), TELEGRAM_MAX_MESSAGE_CHARS)
   if (chunks.length === 0) {
     throw emptyText()
   }
   if (chunks.length > TELEGRAM_POST_MAX_MESSAGES) {
-    throw invalid(
-      `Nothing was posted: the text takes ${chunks.length} Telegram messages, and a post takes up to ${TELEGRAM_POST_MAX_MESSAGES}. Send it as a file with \`orca telegram attach\`.`
-    )
+    throw tooLong()
   }
   const sent: TelegramPostedMessage[] = []
   const sentFiles: { name: string; ref: string }[] = []
@@ -216,33 +229,37 @@ const apiFailure = (error: unknown, description: RegExp) =>
 /** A file's words are its caption, which Telegram edits by a method of its own. */
 async function replaceWords(
   { link: { client }, chatId, messageId }: TelegramPlace & { messageId: number },
-  words: Words
+  words: Words,
+  stillAllowed: StillAllowed
 ): Promise<void> {
   const address = { chatId, messageId }
   try {
-    await withHtmlFallback(words, (body) =>
-      client.editMessageText({ ...address, ...body, disableWebPagePreview: true })
-    )
+    await withHtmlFallback(words, (body) => {
+      stillAllowed()
+      return client.editMessageText({ ...address, ...body, disableWebPagePreview: true })
+    })
   } catch (error) {
     if (!apiFailure(error, /no text in the message to edit/i)) {
       throw error
     }
     requireLength(words, TELEGRAM_MAX_CAPTION_CHARS, "A file's text")
-    await withHtmlFallback(words, ({ text: caption, parseMode }) =>
-      client.editMessageCaption({ ...address, caption, parseMode })
-    )
+    await withHtmlFallback(words, ({ text: caption, parseMode }) => {
+      stillAllowed()
+      return client.editMessageCaption({ ...address, caption, parseMode })
+    })
   }
 }
 
 export async function editTelegramMessage(
   host: TelegramActionHost,
   target: TelegramPlace,
-  text: string
+  text: string,
+  stillAllowed: StillAllowed
 ): Promise<TelegramRefView> {
   const place = requireOwnPost(host, target, 'edit')
   const words = oneMessage(text, TELEGRAM_MAX_MESSAGE_CHARS, 'An edited message')
   try {
-    await replaceWords(place, words)
+    await replaceWords(place, words, stillAllowed)
   } catch (error) {
     // Editing a message to the words it already has is done, not refused.
     if (!apiFailure(error, /message is not modified/i)) {

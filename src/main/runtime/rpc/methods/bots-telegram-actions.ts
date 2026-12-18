@@ -27,7 +27,8 @@ import {
   editTelegramMessage,
   pinInTelegram,
   postTelegramText,
-  reactInTelegram
+  reactInTelegram,
+  type StillAllowed
 } from '../../../telegram/telegram-actions'
 import type { TelegramHostService } from '../../../telegram/telegram-host-service'
 import { sessionCallerOf } from '../../orchestration/addressing/orchestration-caller-identity'
@@ -81,14 +82,15 @@ async function asCallingBot<T>(
   return answer.value
 }
 
-const stillAllowed = (context: RpcContext, host: TelegramHostService, place: TelegramPlace) => () =>
-  requireStillAllowed(host, callingBot(context, false), place)
-
 const atPlace = <T>(
   context: RpcContext,
   { target, topic }: { target?: string; topic?: number },
-  act: (host: TelegramHostService, place: TelegramPlace) => Promise<T>
-) => asCallingBot(context, (host, bot) => act(host, resolveTelegramPlace(host, bot, target, topic)))
+  act: (host: TelegramHostService, place: TelegramPlace, stillAllowed: StillAllowed) => Promise<T>
+) =>
+  asCallingBot(context, (host, bot) => {
+    const place = resolveTelegramPlace(host, bot, target, topic)
+    return act(host, place, () => requireStillAllowed(host, callingBot(context, false), place))
+  })
 
 export const BOT_TELEGRAM_ACTION_METHODS = [
   defineMethod({
@@ -97,13 +99,13 @@ export const BOT_TELEGRAM_ACTION_METHODS = [
     share: 'not-shared',
     params: BotTelegramPost,
     handler: (params, context) =>
-      atPlace(context, params, async (host, place) =>
+      atPlace(context, params, async (host, place, stillAllowed) =>
         postTelegramText(
           host,
           place,
           params.text,
           await prepareOutboundFiles('telegram', params.files ?? []),
-          stillAllowed(context, host, place)
+          stillAllowed
         )
       )
   }),
@@ -113,15 +115,9 @@ export const BOT_TELEGRAM_ACTION_METHODS = [
     share: 'not-shared',
     params: BotTelegramAttach,
     handler: (params, context) =>
-      atPlace(context, params, async (host, place) => {
+      atPlace(context, params, async (host, place, stillAllowed) => {
         const [file] = await prepareOutboundFiles('telegram', [params.file])
-        return attachTelegramFile(
-          host,
-          place,
-          file!,
-          params.text,
-          stillAllowed(context, host, place)
-        )
+        return attachTelegramFile(host, place, file!, params.text, stillAllowed)
       })
   }),
   defineMethod({
@@ -140,7 +136,9 @@ export const BOT_TELEGRAM_ACTION_METHODS = [
     share: 'not-shared',
     params: BotTelegramEdit,
     handler: ({ ref, text }, context) =>
-      atPlace(context, { target: ref }, (host, place) => editTelegramMessage(host, place, text))
+      atPlace(context, { target: ref }, (host, place, stillAllowed) =>
+        editTelegramMessage(host, place, text, stillAllowed)
+      )
   }),
   defineMethod({
     name: 'bots.telegram.delete',

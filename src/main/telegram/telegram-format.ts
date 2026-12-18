@@ -79,10 +79,19 @@ function isTableDelimiterRow(headerLine: string, line: string): boolean {
   )
 }
 
-function formatTableAsCards(headerLine: string, bodyLines: readonly string[]): string {
+/** Every card repeats the headers, so cards stop once past `maxChars`. */
+function formatTableAsCards(
+  headerLine: string,
+  bodyLines: readonly string[],
+  maxChars: number
+): string {
   const headers = parseTableRow(headerLine)
   const cards: string[] = []
+  let length = 0
   for (const rowLine of bodyLines) {
+    if (length > maxChars) {
+      break
+    }
     const cells = parseTableRow(rowLine)
     const lines: string[] = []
     for (let i = 0; i < headers.length; i += 1) {
@@ -101,13 +110,16 @@ function formatTableAsCards(headerLine: string, bodyLines: readonly string[]): s
       )
     }
     if (lines.length > 0) {
-      cards.push(lines.join('\n'))
+      const card = lines.join('\n')
+      cards.push(card)
+      length += card.length
     }
   }
   return cards.join('\n\n')
 }
 
-export function markdownToTelegramHtml(markdown: string): string {
+/** A result longer than `maxChars` may lack a table's last rows: refuse it, never send it. */
+export function markdownToTelegramHtml(markdown: string, maxChars = Infinity): string {
   const lines = markdown.replace(/\r\n?/g, '\n').split('\n')
   const blocks: string[] = []
   let i = 0
@@ -135,7 +147,7 @@ export function markdownToTelegramHtml(markdown: string): string {
       // Why: cards are built per body row, so a header-only table would render as nothing.
       blocks.push(
         bodyLines.length > 0
-          ? formatTableAsCards(line, bodyLines)
+          ? formatTableAsCards(line, bodyLines, maxChars)
           : `${formatInlineMarkdown(line)}\n${escapeTelegramHtml(delimiterLine)}`
       )
       i = j

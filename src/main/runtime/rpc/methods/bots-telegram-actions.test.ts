@@ -447,26 +447,34 @@ describe('orca telegram RPCs', () => {
     expect(host.stateStore.isPostedMessage(SCOUT, OWNER, 1001)).toBe(false)
   })
 
-  it('sends no second try of a file once its chat is taken away', async () => {
+  it('sends no second try of a file or an edit once its chat is taken away', async () => {
     const photo = join(dir, 'chart.png')
     await writeFile(photo, PNG)
+    const file = { path: photo, name: 'chart.png' }
+    const ref = `telegram:${SCOUT}/${SAM}:1000`
+    expect(await result('bots.telegram.attach', { target: '@sam', file })).toMatchObject({ ref })
     const client = host.getClient(SCOUT)!
-    vi.spyOn(client, 'sendPhoto').mockImplementationOnce(async () => {
+    const { members } = bot
+    const refuseAs = (method: string, description: string) => async () => {
       bot = { ...bot, members: [] }
-      throw new TelegramApiError({
-        httpStatus: 400,
-        errorCode: 400,
-        description: 'Bad Request: PHOTO_INVALID_DIMENSIONS',
-        method: 'sendPhoto'
-      })
+      throw new TelegramApiError({ method, httpStatus: 400, description })
+    }
+    vi.spyOn(client, 'sendPhoto').mockImplementationOnce(
+      refuseAs('sendPhoto', 'Bad Request: PHOTO_INVALID_DIMENSIONS')
+    )
+    expect(await refusal('bots.telegram.attach', { target: '@sam', file })).toMatchObject({
+      code: 'connector_refused'
     })
-    expect(
-      await refusal('bots.telegram.attach', {
-        target: '@sam',
-        file: { path: photo, name: 'chart.png' }
+    for (const description of ["can't parse entities", 'there is no text in the message to edit']) {
+      bot = { ...bot, members }
+      vi.spyOn(client, 'editMessageText').mockImplementationOnce(
+        refuseAs('editMessageText', `Bad Request: ${description}`)
+      )
+      expect(await refusal('bots.telegram.edit', { ref, text: 'new' })).toMatchObject({
+        code: 'connector_refused'
       })
-    ).toMatchObject({ code: 'connector_refused' })
-    expect(calls()).toEqual([])
+    }
+    expect(calls().map(({ method }) => method)).toEqual(['sendPhoto'])
   })
 
   it('posts nothing when a table would take thousands of messages', async () => {

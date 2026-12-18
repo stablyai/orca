@@ -119,6 +119,13 @@ describe('telegram-format', () => {
     )
   })
 
+  it('stops a table whose repeated headers would grow far past the limit', () => {
+    const table = `| id | ${'&'.repeat(9_000)} |\n| --- | --- |\n${'| 1 | x |\n'.repeat(3_000)}`
+    const { length } = markdownToTelegramHtml(table, 80_000)
+    expect(length).toBeGreaterThan(80_000)
+    expect(length).toBeLessThan(130_000)
+  })
+
   it('keeps a header-only table and a delimiter row with a different cell count as text', () => {
     expect(markdownToTelegramHtml('| **a** | b |\n|-|-|\n\nnext')).toBe(
       '| <b>a</b> | b |\n|-|-|\n\nnext'

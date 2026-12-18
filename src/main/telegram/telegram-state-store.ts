@@ -273,11 +273,13 @@ export class TelegramStateStore {
   isPostedMessage = (telegramBotId: string, chatId: number, messageId: number): boolean =>
     this.state.bots[telegramBotId]?.postedMessages?.includes(`${chatId}:${messageId}`) ?? false
 
+  /** Saved at once: a later link to this bot must not find what the last one was allowed to do. */
   async purgeBot(telegramBotId: string): Promise<void> {
     await this.load()
     if (telegramBotId in this.state.bots) {
       delete this.state.bots[telegramBotId]
       this.schedulePersist()
+      await this.flush()
     }
   }
 
