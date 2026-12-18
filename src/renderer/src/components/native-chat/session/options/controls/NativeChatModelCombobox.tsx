@@ -40,11 +40,21 @@ type NativeChatModelComboboxProps = {
   busy: boolean
   /** Called for every pick, the current model too; the caller decides whether it writes. The list stays as it is. */
   onSelect: (value: string) => void
+  /** Offered where the host can return the chat to the agent's own model. */
+  defaultChoice?: {
+    selected: boolean
+    modelLabel: string | undefined
+    model?: SessionOptionSelectChoice
+    onSelect: () => void
+  }
   /** The chat host's own CLI, too old for models on Orca's list. */
   cliUpdate?: SessionOptionsCliUpdate
   /** Override search placeholder, e.g. "Search Claude models…" inside the many-harness switcher. */
   placeholder?: string
 }
+
+// Keep keyboard selection of Default separate from the advertised model IDs.
+const DEFAULT_MODEL_ROW = 'orca:agent-default-model'
 
 export function NativeChatModelCombobox({
   choices,
@@ -53,6 +63,7 @@ export function NativeChatModelCombobox({
   readOnlyReason,
   busy,
   onSelect,
+  defaultChoice,
   cliUpdate,
   placeholder
 }: NativeChatModelComboboxProps): React.JSX.Element {
@@ -88,6 +99,17 @@ export function NativeChatModelCombobox({
     expanded: legacyExpanded
   })
   const listedModelIds = useMemo(() => new Set(choices.map((choice) => choice.value)), [choices])
+  const defaultLabel = t('components.native-chat.composer.defaultModel', 'Default')
+  const defaultModel = defaultChoice?.model
+  const defaultDescription = defaultModel
+    ? [nativeChatSessionChoiceLabel(defaultModel, say), defaultModel.description]
+        .filter(Boolean)
+        .join(' · ')
+    : (defaultChoice?.modelLabel ??
+      t(
+        'components.native-chat.composer.defaultModelDescription',
+        "Use the agent's configured model"
+      ))
   // A model the CLI already lists is pickable, whatever the list says it needs.
   const promptMatch = useMemo(
     () => resolveModelCliUpdatePrompt(cliUpdate, listedModelIds, query),
@@ -99,7 +121,7 @@ export function NativeChatModelCombobox({
   )
   const renderChoice = (choice: SessionOptionSelectChoice) => {
     const label = nativeChatSessionChoiceLabel(choice, say)
-    const current = choice.value === currentValue
+    const current = !defaultChoice?.selected && choice.value === currentValue
     return (
       <AgentPickerModelRow
         key={choice.value}
@@ -113,10 +135,11 @@ export function NativeChatModelCombobox({
       />
     )
   }
-  const start =
-    currentValue !== undefined &&
-    (sections.rows.some((choice) => choice.value === currentValue) ||
-      sections.legacy?.rows.some((choice) => choice.value === currentValue))
+  const start = defaultChoice?.selected
+    ? DEFAULT_MODEL_ROW
+    : currentValue !== undefined &&
+        (sections.rows.some((choice) => choice.value === currentValue) ||
+          sections.legacy?.rows.some((choice) => choice.value === currentValue))
       ? currentValue
       : undefined
   const highlight = useSetupModelHighlight(list, start, searching ? query : '', choices.length)
@@ -163,6 +186,20 @@ export function NativeChatModelCombobox({
           ) : null}
           <NativeChatSessionOptionWriteGroup busy={busy}>
             <CommandGroup>
+              {defaultChoice ? (
+                <AgentPickerModelRow
+                  value={DEFAULT_MODEL_ROW}
+                  label={defaultLabel}
+                  detail={defaultDescription}
+                  current={defaultChoice.selected}
+                  disabled={readOnly}
+                  onSelect={() => {
+                    if (!defaultChoice.selected) {
+                      defaultChoice.onSelect()
+                    }
+                  }}
+                />
+              ) : null}
               {/* One keyed array, so a row moving between sections keeps its highlight. */}
               {[
                 ...sections.rows.map(renderChoice),

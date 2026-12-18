@@ -232,11 +232,16 @@ export const RespondParams = lazyZodSchema(() =>
 )
 
 export const SetOptionParams = lazyZodSchema(() =>
-  z.strictObject({
-    envelope: MutationEnvelope,
-    key: Identifier('Invalid option key'),
-    value: z.string().max(MAX_OPTION_LABEL)
-  })
+  z
+    .strictObject({
+      envelope: MutationEnvelope,
+      key: Identifier('Invalid option key'),
+      value: z.string().max(MAX_OPTION_LABEL).nullable()
+    })
+    .refine(
+      (params) => params.value !== null || params.key === 'model',
+      'Only a model has a default'
+    )
 )
 
 export const SetTargetSelectionParams = lazyZodSchema(() =>

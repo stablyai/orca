@@ -16,10 +16,7 @@ import {
 import { structuredAgentSessionThreadGoalReport } from '../operations/structured-agent-session-thread-goal'
 // Saved choices, catalog defaults and actual execution reports remain separate facts.
 
-import type {
-  AgentSessionOptionsResult,
-  AgentSessionAcceptedInputSources
-} from '../../../../shared/agent-session/options/protocol/agent-session-options-result'
+import type * as optionsResult from '../../../../shared/agent-session/options/protocol/agent-session-options-result'
 import { journalOpenReadRefusal } from '../../agent-session-journal/replay/journal-open-failure'
 import {
   confirmedCurrentOptions,
@@ -31,6 +28,7 @@ import { structuredAgentSessionImmediatePermission } from './structured-agent-se
 import type { StructuredAgentSessionMutationContext } from '../operations/structured-agent-session-mutation-context'
 import { readStructuredSessionRecovery } from '../recovery/structured-agent-session-recovery-read'
 import { fillUnknownModelEfforts } from '../../../../shared/agent-session/options/model-catalog/agent-session-model-efforts'
+import { effectiveAgentSessionOptions } from '../../../runtime/agent-session/records/agent-session-record-options'
 
 /** A live child's own answer, or the answer at rest; the goal, usage and rewind either way. */
 export async function readStructuredAgentSessionOptions(
@@ -41,7 +39,7 @@ export async function readStructuredAgentSessionOptions(
     Partial<Pick<StructuredAgentSessionMutationContext, 'deliveryOrder'>>,
   sessionId: string,
   reader: StructuredAgentSessionOptionsReader
-): Promise<AgentSessionOptionsResult> {
+): Promise<optionsResult.AgentSessionOptionsResult> {
   reader = reader.readsWithoutModel
     ? reader
     : { ...reader, deadline: reader.deadline ?? Date.now() + AGENT_MODEL_CATALOG_PICKER_WAIT_MS }
@@ -113,7 +111,7 @@ export async function readStructuredAgentSessionOptions(
       reader,
       catalogScope
     ))
-  let options: Omit<AgentSessionOptionsResult, 'rewind'>
+  let options: Omit<optionsResult.AgentSessionOptionsResult, 'rewind'>
   if (live) {
     const { catalogListing, effortFixed: _fixed, projectCurrent: _project, ...answer } = live
     options = answer
@@ -161,7 +159,7 @@ export async function readStructuredAgentSessionOptions(
           (row) => row.isDefault
         )?.id
       : undefined
-  const stored = record?.options ?? {}
+  const stored = (record && effectiveAgentSessionOptions(record)) ?? {}
   const { effort: storedEffort, ...choices } =
     agents.definition(agent)?.restingOptions.listedSelection?.(stored, options.models) ?? stored
   const model = choices.model ?? (options.current.model || selected.current.model || displayDefault)
@@ -204,7 +202,7 @@ export async function readStructuredAgentSessionOptions(
   const defaulted = (['model', 'effort'] as const).filter(
     (key) => saved[key] === undefined && defaultedBy(key)
   )
-  const acceptedInputSources: AgentSessionAcceptedInputSources = {}
+  const acceptedInputSources: optionsResult.AgentSessionAcceptedInputSources = {}
   for (const key of ['model', 'effort', 'fastMode', 'serviceTier', 'interactionMode'] as const) {
     if (current[key] !== undefined && saved[key] !== undefined) {
       acceptedInputSources[key] = 'saved'
@@ -272,6 +270,7 @@ export async function readStructuredAgentSessionOptions(
       : {}),
     current: {
       ...current,
+      ...(record?.defaultModelOptions !== undefined ? { modelDefault: true } : {}),
       acceptedInputSources,
       reportedModel: undefined,
       ...(reportedEffort !== undefined ? { reportedEffort } : {}),

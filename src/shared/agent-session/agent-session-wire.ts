@@ -41,10 +41,7 @@ import type {
 export type { AgentSessionTurnActivity, AgentSessionTurnRetryActivity, AgentSessionTurnRetryKind }
 
 /** The agent's guess at the user's next prompt; never journaled, replaced when a turn opens. */
-export type AgentSessionPromptSuggestion = {
-  id: string
-  text: string
-}
+export type AgentSessionPromptSuggestion = { id: string; text: string }
 
 /** Newest turn across the whole journal, including off-page long-running turns. null means no turn; older hosts omit it and clients derive from loaded rows. */
 export type AgentSessionLatestTurn = {
@@ -410,7 +407,9 @@ export type AgentSessionPromptResult = {
 
 export type AgentSessionOptionResult = {
   key: string
-  value: string
+  /** Null when the model went back to the agent's default. */
+  value: string | null
+  modelDefault?: boolean
   /** Full effective next-turn values when the provider reconciled related options. */
   options?: Record<string, string>
 }
