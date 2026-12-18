@@ -13,7 +13,7 @@ export function TspRichText({
   spans: readonly TspSpan[]
   className?: string
 }): React.JSX.Element {
-  const { openLink } = useTspRenderContext()
+  const { openLink, readOnly } = useTspRenderContext()
   return (
     <span className={cn('whitespace-pre-wrap break-words', className)}>
       {tspWithContentKeys(spans, (span) => span.t).map(({ item: span, key }) => {
@@ -42,7 +42,10 @@ export function TspRichText({
                 event.stopPropagation()
                 // Never navigate natively: that would skip the pane's link routing. Only web links open.
                 event.preventDefault()
-                openLink(href, event)
+                // A closed surface runs no program-supplied action, links included.
+                if (!readOnly) {
+                  openLink(href, event)
+                }
               }}
               // A middle click would open the anchor natively, outside the pane's routing.
               onAuxClick={(event) => event.preventDefault()}

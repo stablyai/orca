@@ -269,6 +269,17 @@ describe('TspHostSession surfaces', () => {
     expect(session.getSurfaces().at(-1)).toMatchObject({ id: 's2', closed: false })
   })
 
+  it('evicts a listen:false surface without telling the program', () => {
+    const { send, take, session } = setup()
+    send('q', HELLO)
+    send('o', { id: 's1', mode: 'inline', listen: false })
+    for (let i = 2; i <= 10; i++) {
+      send('o', { id: `s${i}`, mode: 'inline' })
+    }
+    expect(session.getDocument('s1')).toBeUndefined()
+    expect(take().filter((message) => JSON.stringify(message).includes('"gone"'))).toEqual([])
+  })
+
   it('evicts closed surfaces over the node budget but keeps the newest closed one', () => {
     const { send, take, session } = opened()
     const big = {
