@@ -1,6 +1,10 @@
 import { homedir } from 'node:os'
 import { join } from 'node:path'
-import { getClaudeProfileRouter } from '../claude-accounts/profiles/routing/claude-profile-installed-router'
+import { readUserClaudeConfigDir } from '../claude-accounts/profiles/claude-profile-paths'
+import {
+  getClaudeObservedConfigDirs,
+  getClaudeProfileRouter
+} from '../claude-accounts/profiles/routing/claude-profile-installed-router'
 import { resolveSessionFilePath } from '../native-chat/session-file-resolver'
 import {
   directoryTranscriptImport,
@@ -12,11 +16,23 @@ import {
 
 const CLAUDE_TRANSCRIPT_IMPORT = directoryTranscriptImport({
   conversationStore: ({ accountHomePath }) => join(accountHomePath, 'projects'),
-  accountHomeCandidates: ({ selectedAccountHomePath }) => [
-    selectedAccountHomePath,
-    join(homedir(), '.claude'),
-    ...(getClaudeProfileRouter()?.accountHomes() ?? [])
-  ],
+  // Match Session History's Claude roots so managed-account chats can adopt
+  // shell or observed CLAUDE_CONFIG_DIR sessions.
+  accountHomeCandidates: ({ selectedAccountHomePath }) => {
+    const router = getClaudeProfileRouter()
+    return [
+      ...new Set(
+        [
+          selectedAccountHomePath,
+          router?.userConfigDir(),
+          readUserClaudeConfigDir(process.env),
+          join(homedir(), '.claude'),
+          ...(getClaudeObservedConfigDirs()?.list() ?? []),
+          ...(router?.accountHomes() ?? [])
+        ].filter((home): home is string => Boolean(home))
+      )
+    ]
+  },
   findTranscript: ({ providerSessionId, store, workspaceCwd, strictErrors }) =>
     resolveSessionFilePath('claude', providerSessionId, {
       claudeProjectsDir: store,
