@@ -352,7 +352,8 @@ describe('a relayed server too large for one reply', () => {
       ]
     })
     const result = await server.noticeRead()
-    expect(result.tooLarge).toBeUndefined()
+    // Keep tooLarge so the phone does not treat fallback rows as a successful live listing.
+    expect(result.tooLarge).toBe(true)
     expect(result.worktrees).toEqual([
       expect.objectContaining({
         worktreeId: 'repo::/wt',

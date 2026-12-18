@@ -166,11 +166,12 @@ export function resolveRelayedWorktreesForPhone(
       asleep
     }
   }
-  if (
-    options?.tooLarge &&
-    !(resolved.asleep && resolved.worktrees != null && resolved.worktrees.length > 0)
-  ) {
+  if (!options?.tooLarge) {
+    return resolved
+  }
+  // Keep the oversized marker even when asleep rows fill in, so the phone still retries live reads.
+  if (!(resolved.asleep && resolved.worktrees != null && resolved.worktrees.length > 0)) {
     return { worktrees: null, asleep: false, tooLarge: true }
   }
-  return resolved
+  return { ...resolved, tooLarge: true }
 }

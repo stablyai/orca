@@ -310,7 +310,7 @@ export class MobileRelayHostCatalog {
       () => this.options.asleepRuntimesFor?.(host.environmentId) ?? [],
       { tooLarge }
     )
-    if (resolved.tooLarge) {
+    if (resolved.tooLarge && !resolved.worktrees?.length) {
       return { worktrees: null, tooLarge: true }
     }
     if (!resolved.worktrees) {
@@ -343,7 +343,9 @@ export class MobileRelayHostCatalog {
       // Coarsen before desktop stamps so order stays the server's; exact-mode rows stay exact.
       worktrees: (options?.coarseActivity ? coarsenRelayedWorktreePsRows(listed) : listed).map(
         relayRowStamper(host.environmentId, desktopDeviceIds, sessionActivity, recipeEnvironments)
-      )
+      ),
+      // Asleep fallback rows do not clear a still-blocked live read.
+      ...(resolved.tooLarge ? { tooLarge: true as const } : {})
     }
   }
 }

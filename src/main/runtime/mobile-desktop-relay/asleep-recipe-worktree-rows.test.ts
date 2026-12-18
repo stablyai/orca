@@ -161,7 +161,7 @@ describe('resolveRelayedWorktreesForPhone', () => {
     })
   })
 
-  it('bypasses tooLarge for asleep VM records and keeps it for live hosts', () => {
+  it('keeps tooLarge alongside asleep VM-record rows, and alone for live hosts', () => {
     const cached = [
       {
         hostId: 'runtime:env-1',
@@ -172,7 +172,7 @@ describe('resolveRelayedWorktreesForPhone', () => {
     const asleep = resolveRelayedWorktreesForPhone(cached, 'env-1', [suspended], {
       tooLarge: true
     })
-    expect(asleep.tooLarge).toBeUndefined()
+    expect(asleep.tooLarge).toBe(true)
     expect(asleep.asleep).toBe(true)
     expect(asleep.worktrees?.[0]).toMatchObject({ worktreeId: 'repo::/wt', path: '' })
 
