@@ -27,7 +27,7 @@ import { useHostChatQueueFollowUps } from './host-chat-queue-follow-ups'
 import { WriteNoticeSection, type WriteNotice } from './host-chat-settings-write-notes'
 import {
   isCleanupOptOut,
-  splitLegacyCleanupRetries,
+  unsavedCleanupOptOuts,
   useHostWorkspaceSettingsSections
 } from './host-workspace-settings-sections'
 
@@ -119,8 +119,6 @@ export default function HostChatSettingsScreen({
   const [readFailed, setReadFailed] = useState(false)
   const [writeNotice, setWriteNotice] = useState<WriteNotice | null>(null)
   const [rereadPending, setRereadPending] = useState(false)
-  // Unconfirmed cleanup opt-outs outlive unrelated writes: a reread showing Off can't establish them.
-  const [cleanupRetries, setCleanupRetries] = useState<readonly HostChatSettingKey[]>([])
   const [pendingWrites, setPendingWrites] = useState(0)
   const writeQueue = useRef<Promise<void>>(Promise.resolve())
   const writesStarted = useRef(0)
@@ -167,12 +165,8 @@ export default function HostChatSettingsScreen({
     }
   }, [client, readAttempt])
 
-  const reportsSplitCleanup = settings?.deleteOrcaChatsWithWorkspace !== undefined
-  useEffect(() => {
-    if (reportsSplitCleanup && cleanupRetries.includes('deleteChatHistoryWithWorkspace')) {
-      setCleanupRetries(splitLegacyCleanupRetries)
-    }
-  }, [reportsSplitCleanup, cleanupRetries])
+  // The host, not this screen, knows whether an Off is saved, so reopening keeps the Retry.
+  const cleanupRetries = unsavedCleanupOptOuts(settings)
 
   // One change at a time, so a rollback snapshot never holds another pending change.
   function mutate(run: () => Promise<void>): Promise<void> {
@@ -190,10 +184,6 @@ export default function HostChatSettingsScreen({
     if (!client || !settings) {
       return Promise.resolve()
     }
-    const settleCleanupRetry = () => setCleanupRetries((keys) => keys.filter((k) => k !== key))
-    if (!isCleanupOptOut(key, value)) {
-      settleCleanupRetry()
-    }
     return mutate(async () => {
       const previous = settingsRef.current
       if (!previous) {
@@ -209,15 +199,11 @@ export default function HostChatSettingsScreen({
       if (kept && !(isCleanupOptOut(key, value) && kept[key] !== false)) {
         showSettings(kept)
         setRereadPending(false)
-        settleCleanupRetry()
         return
       }
       // A lost reply or an error the host sent after applying it: show what it kept, not a guess.
       setWriteNotice('unconfirmed')
       setRereadPending(true)
-      if (isCleanupOptOut(key, value)) {
-        setCleanupRetries((keys) => (keys.includes(key) ? keys : [...keys, key]))
-      }
       setReadAttempt((attempt) => attempt + 1)
     })
   }

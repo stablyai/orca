@@ -21,23 +21,18 @@ const DELETION_KEYS = [
 ] as const
 type DeletionKey = (typeof DELETION_KEYS)[number]
 
-/** Turning cleanup off deletes nothing and repeats safely, so even a lost reply may resend it. */
+/** Turning a history cleanup switch off. */
 export function isCleanupOptOut(key: HostChatSettingKey, value: unknown): boolean {
   return value === false && DELETION_KEYS.some((deletionKey) => deletionKey === key)
 }
 
-/** Once a host reports split cleanup keys, a lost combined opt-out retries as each part, so a
- *  later confirmed part settles only its own retry. */
-export function splitLegacyCleanupRetries(
-  keys: readonly HostChatSettingKey[]
-): readonly HostChatSettingKey[] {
-  if (!keys.includes('deleteChatHistoryWithWorkspace')) {
-    return keys
-  }
-  const parts = ['deleteOrcaChatsWithWorkspace', 'deleteAgentTranscriptsWithWorkspace'] as const
-  const rest = keys.filter((key) => key !== 'deleteChatHistoryWithWorkspace')
-  return [...rest, ...parts.filter((key) => !rest.includes(key))]
+/** Cleanup switches shown Off that the host reports it couldn’t save; Retry resends Off. */
+export function unsavedCleanupOptOuts(settings: HostChatSettings | null): DeletionKey[] {
+  return settings?.historyCleanupUnsaved
+    ? deletionKeys(settings).filter((key) => settings[key] === false)
+    : []
 }
+
 type Write = <K extends HostChatSettingKey>(key: K, value: HostChatSettings[K]) => void
 
 const BRANCH_PREFIXES: readonly BranchPrefix[] = ['git-username', 'custom', 'none']

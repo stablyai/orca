@@ -18,7 +18,7 @@ import { getHostDisplayLabelOverrides } from '../../../../shared/execution-host/
 import { getSettingsFocusedExecutionHostId } from '../../../../shared/execution-host/execution-host'
 import { normalizeDefaultWorktreeHostId } from '../../../../shared/execution-host/default-worktree-host'
 import { getDefaultWorkspaceCleanupRules } from '../../../../shared/workspace-cleanup/workspace-cleanup-policy'
-import { touchesHistoryCleanup } from '../../../../shared/settings/workspace-chat-history-settings'
+import { HistoryCleanupSave } from './runtime-client-history-cleanup-save'
 import { projectChatPreferences } from '../../agent-session/launch/runtime-native-chat-preference-events'
 import { normalizeDesktopTerminalScrollbackRows } from '../../../../shared/terminal/replay/terminal-scrollback-policy'
 import { TERMINAL_DEFAULT_WORD_SEPARATOR } from '../../../../shared/terminal/input/terminal-word-separator'
@@ -62,6 +62,7 @@ export type RuntimeSharingServicePresence = {
 export class RuntimeClientSettingsController {
   private reconciliationGeneration = 0
   private reconciliationTail: Promise<void> = Promise.resolve()
+  private readonly historyCleanup = new HistoryCleanupSave()
 
   constructor(
     private readonly store: Pick<
@@ -163,7 +164,8 @@ export class RuntimeClientSettingsController {
         [
           ...getHostDisplayLabelOverrides({ hostSettingOverrides: settings.hostSettingOverrides })
         ].map(([hostId, displayLabel]) => [hostId, { displayLabel }])
-      ) as RuntimeHostDisplayLabelOverrides
+      ) as RuntimeHostDisplayLabelOverrides,
+      ...(this.historyCleanup.unsaved ? { historyCleanupUnsaved: true } : {})
     }
   }
 
@@ -201,9 +203,7 @@ export class RuntimeClientSettingsController {
     if (reconcile) {
       await this.reconcileManagedAgentHooks({ hermesOnly: reconcile === 'hermes' })
     }
-    // Last, so a failed save can't skip the reconciliation the applied patch needs.
-    await (touchesHistoryCleanup(updates) &&
-      this.store.flushPendingOrThrowAsync?.({ drainToStableGeneration: false }))
+    await this.historyCleanup.save(this.store, updates)
     return projectRuntimeClientSettingsUpdateReply(this.get(), updates)
   }
 
@@ -271,8 +271,7 @@ export class RuntimeClientSettingsController {
     if (!this.store?.getSettings || !this.store.updateSettings) {
       throw new Error('runtime_unavailable')
     }
-    const current = this.getTerminalQuickCommands()
-    const next = applyTerminalQuickCommandMutation(current, mutation)
+    const next = applyTerminalQuickCommandMutation(this.getTerminalQuickCommands(), mutation)
     this.store.updateSettings({ terminalQuickCommands: next }, { notifyListeners: true })
     return this.getTerminalQuickCommands()
   }

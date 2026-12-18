@@ -41,7 +41,10 @@ const HOST_WORKSPACE_SETTING_KEYS: readonly HostWorkspaceSettingKey[] = [
   'deleteChatHistoryWithWorkspace'
 ]
 
-export type HostChatSettings = Partial<Pick<HostOwnedSettings, HostChatSettingKey>>
+export type HostChatSettings = Partial<Pick<HostOwnedSettings, HostChatSettingKey>> & {
+  /** The host applied a history cleanup change it could not save. */
+  historyCleanupUnsaved?: true
+}
 
 /** The chat settings this host both reports and accepts; an older host leaves the rest out, so their rows hide. */
 export function hostChatSettings(settings: unknown): HostChatSettings {
@@ -57,6 +60,9 @@ export function hostChatSettings(settings: unknown): HostChatSettings {
     ...HOST_WORKSPACE_SETTING_KEYS
   ]) {
     copyAcceptedSetting(record, key, result)
+  }
+  if (record.historyCleanupUnsaved === true) {
+    result.historyCleanupUnsaved = true
   }
   return result
 }

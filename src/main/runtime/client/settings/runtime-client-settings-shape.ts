@@ -90,6 +90,8 @@ export type RuntimeClientSettings = Pick<
   /** Where a phone's Linear account setup goes (the "New projects open on" host); the phone reads it once
    *  when setup starts so a later change cannot move the key. Absent on older hosts. */
   trackerAccountHost: ExecutionHostId
+  /** Set while a history cleanup change applied here failed to save, so a restart could revert it. */
+  historyCleanupUnsaved?: true
 } & ReportedHostOwnedSettings
 
 export function projectRuntimeClientSettingsDefaults(

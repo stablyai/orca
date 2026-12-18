@@ -82,3 +82,20 @@ it('stops cleanup at once when Off arrives behind an earlier durable write', asy
   expect(store.getSettings().deleteOrcaChatsWithWorkspace).toBe(true)
   expect(readPersistedState().settings.deleteOrcaChatsWithWorkspace).toBe(true)
 })
+
+it('reports an applied Off as unsaved until a later save lands, so a reopened phone can retry', async () => {
+  const store = createStore()
+  await store.flushPendingOrThrowAsync()
+  const controller = new RuntimeClientSettingsController(store)
+  vi.spyOn(store, 'flushPendingOrThrowAsync').mockRejectedValueOnce(new Error('disk full'))
+
+  await expect(controller.update({ deleteOrcaChatsWithWorkspace: false })).rejects.toThrow()
+  expect(controller.get()).toMatchObject({
+    deleteOrcaChatsWithWorkspace: false,
+    historyCleanupUnsaved: true
+  })
+
+  await controller.update({ deleteOrcaChatsWithWorkspace: false })
+  expect(controller.get().historyCleanupUnsaved).toBeUndefined()
+  expect(readPersistedState().settings.deleteOrcaChatsWithWorkspace).toBe(false)
+})
