@@ -56,3 +56,43 @@ it('settles only the current install receipt and rejects a pending install when 
     publisher.close()
   }
 })
+
+it('admits a replacement viewer after disconnect and expires a paired encoder with no viewers', async () => {
+  const { ScrcpyVideoRegistry } = await import('../scrcpy-video-registry')
+  const registry = new ScrcpyVideoRegistry()
+  const close = vi.fn()
+  registry.register('android', close)
+  registry.attachControl('android', { sendControl: () => true, videoSize: () => null })
+  const viewers: AbortController[] = []
+  const url = await registry.pairedUrl('android')
+  const watch = () => {
+    const controller = new AbortController()
+    viewers.push(controller)
+    return fetch(url, { signal: controller.signal })
+  }
+  try {
+    for (let n = 0; n < 8; n++) {
+      expect((await watch()).status).toBe(200)
+    }
+    const refused = await watch()
+    expect(refused.status).toBe(503)
+    await refused.text()
+    viewers[0].abort()
+    await vi.waitFor(async () => expect((await watch()).status).toBe(200))
+    for (const viewer of viewers) {
+      viewer.abort()
+    }
+    await vi.waitFor(() => expect(registry.isWatched('android')).toBe(false))
+    vi.useFakeTimers()
+    await registry.pairedUrl('android')
+    await vi.advanceTimersByTimeAsync(60_001)
+    expect(close).toHaveBeenCalledOnce()
+    expect(registry.has('android')).toBe(false)
+  } finally {
+    vi.useRealTimers()
+    for (const viewer of viewers) {
+      viewer.abort()
+    }
+    registry.stop('android')
+  }
+})

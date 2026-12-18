@@ -38,7 +38,7 @@ export const startAndroidStreamSession: StartAndroidStream = async ({
   let session: ScrcpyStreamSession | null = null
   const hostClipboard = androidHostClipboard()
   let ended = false
-  const unlock = await lockAndroidStream(serial, () =>
+  const lease = await lockAndroidStream(serial, () =>
     scrcpyVideoRegistry.stop(serial, 'Another Orca instance took ownership of this Android stream.')
   )
   // Register before startup so early config/keyframes enter the replay cache.
@@ -46,15 +46,17 @@ export const startAndroidStreamSession: StartAndroidStream = async ({
     serial,
     () => {
       ended = true
-      void unlock().catch(() => {})
+      void lease.release().catch(() => {})
       void androidApkTransfers.cancel(serial).catch(() => {})
       session?.close()
     },
     (path) => installAndroidApk(runner, sdk, serial, path, { reinstall: true })
   )
   try {
+    const scid = await lease.prepareForward(runner, sdk.adb)
     session = await ScrcpyStreamSession.start(
       {
+        scid,
         runner,
         sdk,
         serial,

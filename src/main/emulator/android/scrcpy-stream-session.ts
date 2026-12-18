@@ -43,6 +43,7 @@ export type ScrcpyStreamOptions = {
   sdk: AndroidSdkPaths
   serial: string
   localJarPath: string
+  scid?: string
   localPort?: number
   maxSize?: number
   clipboardAutosync?: boolean
@@ -90,7 +91,7 @@ export class ScrcpyStreamSession implements ScrcpyControlTarget {
     options: ScrcpyStreamOptions,
     callbacks: ScrcpyStreamCallbacks
   ): Promise<ScrcpyStreamSession> {
-    const scid = newScid()
+    const scid = options.scid ?? newScid()
     const port = options.localPort ?? DYNAMIC_FORWARD_PORT
     emulatorProbe('scrcpy.start', { serial: options.serial, port, scid })
     const session = new ScrcpyStreamSession(options, callbacks, scid, port)
@@ -197,9 +198,7 @@ export class ScrcpyStreamSession implements ScrcpyControlTarget {
       socket.setTimeout(0)
       emulatorProbe('scrcpy.video.connected', { attempt, bytes: chunk.length })
       this.videoSocket = socket
-      socket.once('close', () =>
-        this.fail('The Android video socket disconnected. Reconnect to the device.')
-      )
+      socket.once('close', () => this.fail('Android video disconnected. Reconnect to the device.'))
       socket.on('data', (next: Buffer) => this.handleVideoChunk(next))
       socket.on('error', (error) => this.fail(error.message))
       this.handleVideoChunk(chunk)
