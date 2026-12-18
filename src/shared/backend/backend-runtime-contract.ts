@@ -14,6 +14,10 @@ import {
   BACKEND_TERMINAL_INVOKE_CHANNELS,
   BACKEND_TERMINAL_NOTIFY_CHANNELS
 } from './backend-terminal-ipc-channels'
+import {
+  BACKEND_WINDOW_HOST_CORE_CHANNEL,
+  BackendWindowHostActionSchema
+} from './backend-window-host-contract'
 
 /** Single error code returned when a forwarded desktop runtime call or stream loses its backend. */
 export const BACKEND_RUNTIME_UNAVAILABLE_CODE = 'backend_unavailable'
@@ -72,6 +76,12 @@ export const BACKEND_CORE_IPC_INVOKE_CHANNELS = [
 
 export type BackendCoreIpcInvokeChannel = (typeof BACKEND_CORE_IPC_INVOKE_CHANNELS)[number]
 
+/** Control-peer invoke channels accepted by the backend core IPC host (includes main-only channels). */
+export const BACKEND_CONTROL_IPC_INVOKE_CHANNELS = [
+  ...BACKEND_CORE_IPC_INVOKE_CHANNELS,
+  BACKEND_WINDOW_HOST_CORE_CHANNEL
+] as const
+
 /** One-way notify channels forwarded from Electron main to the desktop backend. */
 export const BACKEND_RENDERER_NOTIFY_CHANNELS = [
   'agentStatus:drop',
@@ -102,6 +112,8 @@ export const BACKEND_CORE_IPC_HOST_SEND_CHANNELS = [
   OWNERSHIP_CREATED_ELSEWHERE_CHANNEL,
   'repos:clone-progress',
   'projectGroups:scanNestedProgress',
+  'workspaceCleanup:scanProgress',
+  'workspaceSpace:progress',
   'aiVault:scanProgress',
   'aiVault:scanPartialSessions',
   'gh:prRefreshEvent',
@@ -128,6 +140,7 @@ export const BackendRuntimeCallParamsSchema = lazyZodSchema(() =>
       method: z.string().min(1).max(256),
       params: z.unknown().optional(),
       connectionId: z.string().min(1).max(256),
+      windowKey: z.string().min(1).optional(),
       orchestration: z
         .object({
           contractVersion: z.number().int().nonnegative(),
@@ -200,7 +213,7 @@ export type BackendRuntimeTerminalNotifyParams = z.infer<
 >
 export const BackendRuntimeCoreIpcInvokeParamsSchema = lazyZodSchema(() =>
   z.object({
-    channel: z.enum(BACKEND_CORE_IPC_INVOKE_CHANNELS),
+    channel: z.enum(BACKEND_CONTROL_IPC_INVOKE_CHANNELS),
     args: z.array(z.unknown()).max(4),
     senderId: z.number().int().nonnegative(),
     senderWindow: z
@@ -271,6 +284,10 @@ export const BackendRuntimeCoreIpcHostParamsSchema = lazyZodSchema(() =>
       op: z.literal('proxySettings'),
       httpProxyUrl: z.string().max(2048).nullable().optional(),
       httpProxyBypassRules: z.string().max(16_384).nullable().optional()
+    }),
+    z.object({
+      op: z.literal('window'),
+      action: BackendWindowHostActionSchema
     })
   ])
 )

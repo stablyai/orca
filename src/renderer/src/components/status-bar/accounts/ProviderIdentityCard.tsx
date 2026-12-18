@@ -7,7 +7,8 @@ import {
   getProviderDisplayName,
   hasUsageData
 } from '../../../../../shared/agent-usage/display/usage-provider-windows'
-import { formatTimeAgo, ProviderIcon, ProviderPanel } from '../usage/provider-usage-panel'
+import { formatTimeAgo, ProviderIcon } from '../usage/provider-usage-labels'
+import { ProviderPanel } from '../usage/provider-usage-panel'
 import { UsageRefreshButton } from '../usage/UsageRefreshButton'
 import { UsageDisplayToggle } from '../usage/usage-meter'
 
