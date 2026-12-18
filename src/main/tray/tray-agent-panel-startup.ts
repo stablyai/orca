@@ -27,10 +27,11 @@ export type TrayAgentPanelStartupDeps = {
   getSshTarget: HostLabelStore['getSshTarget']
 }
 
-/** The name the sidebar shows for a remote host; null for this machine. */
+/** The name the sidebar shows for a remote host; null for this machine. A rename wins over `fallback`. */
 export function trayAgentPanelHostLabel(
   hostId: string | null,
-  store: HostLabelStore
+  store: HostLabelStore,
+  fallback?: string
 ): string | null {
   if (!hostId || isLocalExecutionHost(hostId)) {
     return null
@@ -42,6 +43,9 @@ export function trayAgentPanelHostLabel(
   const override = getHostDisplayLabelOverrides(store.getSettings()).get(id)
   if (override) {
     return override
+  }
+  if (fallback) {
+    return fallback
   }
   const parsed = parseExecutionHostId(id)
   if (parsed?.kind === 'ssh') {
@@ -63,7 +67,7 @@ export function startTrayAgentPanelSource(
     remote: new TrayAgentPanelRemoteRows(createRuntimeEnvironmentMobileRelayHosts),
     hooks: agentHookServer,
     readCollapsedProjectKeys: readCollapsedTrayProjectKeys,
-    hostLabel: (hostId) => trayAgentPanelHostLabel(hostId, store)
+    hostLabel: (hostId, fallback) => trayAgentPanelHostLabel(hostId, store, fallback)
   })
   source.start()
   configureTrayAgentPanel({

@@ -116,6 +116,44 @@ describe('TrayAgentPanelRemoteRows', () => {
     remote.stop()
   })
 
+  it('keeps a server listed by a newer listing when an older one lands after it', async () => {
+    const server = {
+      hostId: 'runtime:env-1',
+      environmentId: 'env-1',
+      identity: { pairingRevision: 1, runtimeId: 'r1' },
+      label: 'dev-box',
+      health: 'available'
+    }
+    const listings: ((value: { servers: unknown[] }) => void)[] = []
+    let onStatus: () => void = () => {}
+    const watch = { close: vi.fn(), current: () => true }
+    const hosts = {
+      list: () => new Promise((resolve) => listings.push(resolve)),
+      onStatusChanged: (listener: () => void) => {
+        onStatus = listener
+        return () => {}
+      },
+      watchChanges: () => Promise.resolve(watch),
+      call: () => Promise.resolve({ ok: true, result: { worktrees: [worktree([agent()])] } })
+    }
+    const remote = new TrayAgentPanelRemoteRows(
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the fake implements every hosts member the rows call.
+      () => hosts as unknown as MobileDesktopRelayHosts
+    )
+    const settle = (): Promise<void> => new Promise((resolve) => setTimeout(resolve, 0))
+
+    remote.start(() => {})
+    onStatus()
+    listings[1]({ servers: [server] })
+    await settle()
+    listings[0]({ servers: [] })
+    await settle()
+
+    expect(remote.rows()).toHaveLength(1)
+    expect(watch.close).not.toHaveBeenCalled()
+    remote.stop()
+  })
+
   it.each(['resolves', 'rejects'] as const)(
     'stays empty when following %s after its server became unavailable',
     async (outcome) => {

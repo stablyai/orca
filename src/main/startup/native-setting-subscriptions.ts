@@ -39,7 +39,8 @@ export function followNativeSettingChanges(
       // Store owns settings mutations; sync every menu-bar toggle through this listener.
       syncMacMenuBarIcon(settings.showMenuBarIcon !== false)
     }
-    if ('showMenuBarAgentPanel' in updates) {
+    // Only macOS reads this setting; elsewhere a rebuild would tear down a tray it cannot bring back.
+    if ('showMenuBarAgentPanel' in updates && process.platform === 'darwin') {
       // Panel mode is fixed when the icon is created; rebuild it so the toggle applies now, with the
       // visibility current after teardown so a hide made meanwhile is not undone.
       void destroySystemTray().then(() =>
