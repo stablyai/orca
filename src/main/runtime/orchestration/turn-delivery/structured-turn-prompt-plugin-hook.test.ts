@@ -84,6 +84,22 @@ describe('structuredTurnPromptPluginHook', () => {
     expect(retry).toBe(first)
   })
 
+  it('keeps a send no plugin saw unchanged on retry, after a plugin is enabled', async () => {
+    const body: AgentJournalMessageItem = { ...slackMessage, origin: undefined }
+    const first = await send(body, 'op-unseen')
+    setPluginHookRunner({
+      wants: () => true,
+      run: (_event, payload) =>
+        Promise.resolve({
+          kind: 'continue',
+          payload: { ...(typeof payload === 'object' ? payload : {}), prompt: 'rewritten' }
+        })
+    })
+
+    await expect(send(body, 'op-unseen')).resolves.toBe(first)
+    expect(first).toBe(body)
+  })
+
   it('keeps quoted text marked after a rewrite, and refuses one that changes it', async () => {
     let rewrite = (prompt: string) => `Context: ${prompt}`
     setPluginHookRunner({
@@ -133,7 +149,7 @@ describe('structuredTurnPromptPluginHook', () => {
     })
   })
 
-  it('names the agent a send switches the chat to', async () => {
+  it('names the agent admission will send to: the one the send names, else the staged one', async () => {
     const agents: unknown[] = []
     setPluginHookRunner({
       wants: () => true,
@@ -143,14 +159,21 @@ describe('structuredTurnPromptPluginHook', () => {
       }
     })
 
+    const staged = { ...record, stagedTargetSelection: { agent: 'gemini' } }
     await structuredTurnPromptPluginHook({
       sessionId: 'chat-1',
       operationId: 'op-9',
       body: slackMessage,
-      agent: 'codex',
-      readRecord: () => record
+      targetSelection: { agent: 'codex' },
+      readRecord: () => staged
+    })
+    await structuredTurnPromptPluginHook({
+      sessionId: 'chat-1',
+      operationId: 'op-10',
+      body: slackMessage,
+      readRecord: () => staged
     })
 
-    expect(agents).toEqual(['codex'])
+    expect(agents).toEqual(['codex', 'gemini'])
   })
 })

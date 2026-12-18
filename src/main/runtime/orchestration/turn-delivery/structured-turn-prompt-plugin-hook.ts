@@ -9,8 +9,10 @@ import {
   pluginHookWanted,
   runPluginHook
 } from '../../../plugins/hooks/plugin-hook-dispatch'
+import type { StructuredAgentSessionTargetSelection } from '../../../../shared/agent-session/requests/structured-agent-session-send-mutation'
+import { resolveAdmittedTargetSelection } from '../../../native-chat/agent-session-wire/operations/structured-agent-session-target-selection'
 
-type ChatRecord = Pick<AgentSessionRecord, 'provider' | 'location'>
+type ChatRecord = Pick<AgentSessionRecord, 'provider' | 'location' | 'stagedTargetSelection'>
 
 // Why: a retried send reuses its operation id; asking plugins again could change its text, and the
 // host refuses a replay whose fingerprint changed.
@@ -71,6 +73,15 @@ function withText(
   return { ...body, blocks, ...(quoted ? { quoted } : {}) }
 }
 
+/** Admission sends to the chat's staged agent when the send names none, so the plugin sees that one. */
+function admitted(
+  record: ChatRecord,
+  targetSelection: StructuredAgentSessionTargetSelection | undefined
+): ChatRecord {
+  const agent = resolveAdmittedTargetSelection({ targetSelection }, record).targetSelection?.agent
+  return agent ? { ...record, provider: agent } : record
+}
+
 async function decide(
   sessionId: string,
   record: ChatRecord,
@@ -116,33 +127,31 @@ export function structuredTurnPromptPluginHook(input: {
   operationId: string
   body: AgentJournalMessageItem
   personsMessage?: true
-  /** The agent this send switches the chat to, when it does. */
-  agent?: string
+  /** The agent this send switches the chat to, when it names one. */
+  targetSelection?: StructuredAgentSessionTargetSelection
   readRecord: (sessionId: string) => ChatRecord | null
 }): Promise<AgentJournalMessageItem> {
   const { body, sessionId } = input
   const key = `${sessionId}\n${input.operationId}`
-  // Before the subscription check: a plugin disabled since the first try must not change a retry.
+  // Before the subscription check: a plugin toggled since the first try must not change a retry.
   const known = decided.get(key)
   if (known) {
     return known
   }
   // A connector's message (Slack, Linear, GitHub) is someone's text Orca relays, so it is hooked.
   const typedInOrca = input.personsMessage && body.origin !== 'connector'
-  if (typedInOrca || body.role !== 'user' || !pluginHookWanted('agent.prompt.before')) {
+  if (typedInOrca || body.role !== 'user') {
     return Promise.resolve(body)
   }
   const prompt = textOf(body)
   const record = input.readRecord(sessionId)
-  if (prompt === null || !record || Buffer.byteLength(prompt, 'utf8') > TERMINAL_INPUT_MAX_BYTES) {
-    return Promise.resolve(body)
-  }
-  const next = decide(
-    sessionId,
-    input.agent ? { ...record, provider: input.agent } : record,
-    body,
-    prompt
-  )
+  const next =
+    prompt === null ||
+    !record ||
+    !pluginHookWanted('agent.prompt.before') ||
+    Buffer.byteLength(prompt, 'utf8') > TERMINAL_INPUT_MAX_BYTES
+      ? Promise.resolve(body)
+      : decide(sessionId, admitted(record, input.targetSelection), body, prompt)
   if (decided.size >= MAX_REMEMBERED_SENDS) {
     decided.delete(decided.keys().next().value ?? '')
   }

@@ -6,20 +6,25 @@ import { notifyPluginHook, pluginHookWanted } from './plugin-hook-dispatch'
 
 // Why: Claude chats answer through Claude Code's own hooks, which can also deny.
 const HOOKED_BY_CLAUDE = 'claude'
-const MAX_OPEN_CALLS_PER_CHAT = 512
-const MAX_CHATS_WITH_OPEN_CALLS = 256
+const MAX_CALLS_PER_CHAT = 512
+const MAX_CHATS = 256
 
 type ChatRecord = Pick<AgentSessionRecord, 'provider' | 'location'>
 type ToolCallPayload = PluginHookPayload<'agent.tool.before'>
+/** Calls reported started and not yet finished, and those already reported finished. */
+type ChatCalls = { open: Map<string, ToolCallPayload>; done: Set<string> }
 
 /**
  * `agent.tool.before`/`.after` for chats whose agent has no hook Orca can wait on: reported from
- * the chat's own saved tool calls, so only observed. A call counts once it is seen running in a
- * live write and is reported finished once; history (catch-up, forks, crash recovery) never is.
+ * the chat's own saved tool calls, so only observed. A call counts once it is seen in a live write
+ * (a call first seen finished reports both) and is reported finished once; history (catch-up,
+ * a replaced timeline, forks, crash recovery) never is.
  */
-export function createChatToolPluginHooks(readRecord: (chatId: string) => ChatRecord | null) {
-  // Why: the start's payload is kept, since a file edit can close as a diff row with no tool name.
-  const open = new Map<string, Map<string, ToolCallPayload>>()
+export function createChatToolPluginHooks(
+  readRecord: (chatId: string) => ChatRecord | null,
+  maxChats = MAX_CHATS
+) {
+  const chats = new Map<string, ChatCalls>()
 
   const payload = (
     chatId: string,
@@ -41,9 +46,46 @@ export function createChatToolPluginHooks(readRecord: (chatId: string) => ChatRe
   const latest = (started: ToolCallPayload, now: ToolCallPayload | null): ToolCallPayload =>
     now ? { ...now, input: now.input ?? started.input } : started
 
+  /** Room for one more chat: deleted chats go first, then ones with no call outstanding, so a
+   *  started call always keeps its `after`. */
+  const callsOf = (chatId: string): ChatCalls => {
+    const known = chats.get(chatId)
+    if (known) {
+      return known
+    }
+    if (chats.size >= maxChats) {
+      for (const [id, calls] of chats) {
+        if (!readRecord(id) || calls.open.size === 0) {
+          chats.delete(id)
+        }
+        if (chats.size < maxChats) {
+          break
+        }
+      }
+    }
+    const made: ChatCalls = { open: new Map(), done: new Set() }
+    chats.set(chatId, made)
+    return made
+  }
+
+  const bounded = <T>(entries: Map<string, T> | Set<string>) => {
+    if (entries.size > MAX_CALLS_PER_CHAT) {
+      entries.delete(entries.keys().next().value ?? '')
+    }
+  }
+
   const observe = (chatId: string, commit: JournalWriterCommit | undefined): void => {
-    const items = commit?.publication?.items
-    if (!commit || !items?.length || commit.forkInstalled || commit.openRecovery) {
+    const publication = commit?.publication
+    const items = publication?.items
+    if (
+      !commit ||
+      !publication ||
+      !items?.length ||
+      commit.forkInstalled ||
+      commit.openRecovery ||
+      publication.historyCatchUp ||
+      publication.resetPrompts
+    ) {
       return
     }
     if (!pluginHookWanted('agent.tool.before') && !pluginHookWanted('agent.tool.after')) {
@@ -51,56 +93,45 @@ export function createChatToolPluginHooks(readRecord: (chatId: string) => ChatRe
     }
     const record = readRecord(chatId)
     if (!record || record.provider === HOOKED_BY_CLAUDE) {
-      open.delete(chatId)
+      chats.delete(chatId)
       return
     }
     for (const item of items) {
       if (item.recovered) {
         continue
       }
-      const calls = open.get(chatId)
+      const event = payload(chatId, record, item)
+      const calls = chats.get(chatId)
+      const started = calls?.open.get(item.itemId)
       if (item.body.kind === 'tool-call' && item.body.state === 'running') {
-        const event = payload(chatId, record, item)
-        const started = calls?.get(item.itemId)
-        if (started && event) {
-          calls?.set(item.itemId, latest(started, event))
-        }
-        if (!event || started) {
-          continue
-        }
-        const next = calls ?? new Map<string, ToolCallPayload>()
-        if (next.size >= MAX_OPEN_CALLS_PER_CHAT) {
-          next.delete(next.keys().next().value ?? '')
-        }
-        next.set(item.itemId, event)
-        if (!calls && open.size >= MAX_CHATS_WITH_OPEN_CALLS) {
-          open.delete(open.keys().next().value ?? '')
-        }
-        open.set(chatId, next)
-        notifyPluginHook('agent.tool.before', event)
-        continue
-      }
-      const started = calls?.get(item.itemId)
-      if (!calls || !started) {
-        // An ACP call can arrive already finished: its first live row is its whole life.
-        const whole = payload(chatId, record, item)
-        if (whole && item.revision === 1 && item.turnScope && item.turnScope.kind !== 'unknown') {
-          notifyPluginHook('agent.tool.before', whole)
-          const output = item.body.kind === 'tool-call' ? item.body.output : undefined
-          notifyPluginHook('agent.tool.after', {
-            ...whole,
-            ...(output !== undefined ? { output } : {})
-          })
+        if (started) {
+          calls?.open.set(item.itemId, latest(started, event))
+        } else if (event && !calls?.done.has(item.itemId)) {
+          const made = callsOf(chatId)
+          made.open.set(item.itemId, event)
+          bounded(made.open)
+          notifyPluginHook('agent.tool.before', event)
         }
         continue
       }
-      calls.delete(item.itemId)
-      if (calls.size === 0) {
-        open.delete(chatId)
+      // A call first seen finished (an ACP call that arrives done, or start and end in one write)
+      // reports both; a diff row only closes a call it started.
+      const live =
+        item.body.kind === 'tool-call' && item.turnScope && item.turnScope.kind !== 'unknown'
+      const finished = started ? latest(started, event) : live ? event : null
+      if (!finished || calls?.done.has(item.itemId)) {
+        continue
+      }
+      const made = callsOf(chatId)
+      made.open.delete(item.itemId)
+      made.done.add(item.itemId)
+      bounded(made.done)
+      if (!started) {
+        notifyPluginHook('agent.tool.before', finished)
       }
       const output = item.body.kind === 'tool-call' ? item.body.output : undefined
       notifyPluginHook('agent.tool.after', {
-        ...latest(started, payload(chatId, record, item)),
+        ...finished,
         ...(output !== undefined ? { output } : {})
       })
     }
