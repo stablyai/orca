@@ -79,16 +79,15 @@ export class ServeBrowserTabs {
     if (!applyLayout || !saved) {
       throw new BrowserError('browser_error', 'This host does not support browser panes.')
     }
-    const opening = this.starting.get(pageId)
+    const opening = this.starting.join(worktreeId, pageId)
     if (opening) {
-      await opening
-      return { browserPageId: pageId }
+      return opening
     }
-    if (this.savedTabOf(saved, worktreeId, pageId)) {
-      if (page.clientHost) {
-        // Its record outlived its page: its desktop starts it again, never this host's backend.
-        return this.starting.run(pageId, start)
-      }
+    const savedTab = this.savedTabOf(saved, worktreeId, pageId)
+    // A sidecar has no local offscreen backend. Only restart saved server pages through it.
+    const sidecar =
+      savedTab && !this.deps.backend() && this.isSaved({ worktreeId, browserPageId: pageId })
+    if (savedTab && !page.clientHost && !sidecar) {
       // Another screen drew this page from the frame before it ran: it is this page, started once.
       const started = await this.start(worktreeId, pageId)
       if (!started && !this.deps.livePageIds(worktreeId).has(pageId)) {
@@ -97,7 +96,8 @@ export class ServeBrowserTabs {
       return { browserPageId: pageId }
     }
     // Registered before the write, so no second caller starts it between the write and the start.
-    return this.starting.run(pageId, () => this.openAndStart(page, applyLayout, start, stop))
+    const write = savedTab ? undefined : applyLayout
+    return this.starting.run(page, () => this.openAndStart(page, write, start, stop))
   }
 
   canWriteClientPageTab(worktreeId: string): boolean {
@@ -115,25 +115,29 @@ export class ServeBrowserTabs {
 
   private async openAndStart(
     page: OpenedServeBrowserPage,
-    applyLayout: LayoutApply,
+    applyLayout: LayoutApply | undefined,
     start: () => Promise<{ browserPageId: string }>,
     stop: (pageId: string) => Promise<void>
   ): Promise<{ browserPageId: string }> {
     const { worktreeId, pageId } = page
-    const outcome = await applyLayout(serveBrowserOpenCommand(page), this.deps.hostId(worktreeId))
-    if (!outcome.ok) {
-      throw serveBrowserOpenRefusal(outcome.code, page.browserTabId !== undefined)
+    if (applyLayout) {
+      const outcome = await applyLayout(serveBrowserOpenCommand(page), this.deps.hostId(worktreeId))
+      if (!outcome.ok) {
+        throw serveBrowserOpenRefusal(outcome.code, page.browserTabId !== undefined)
+      }
+      this.write(worktreeId, (_hostId, next) =>
+        withServeBrowserPageRecord(next, page, page.browserTabId ?? pageId)
+      )
     }
-    this.write(worktreeId, (_hostId, next) =>
-      withServeBrowserPageRecord(next, page, page.browserTabId ?? pageId)
-    )
     // Closed while main wrote it: the close found nothing to close then, so it closes now.
     if (this.starting.isCancelled(pageId)) {
       this.closed(worktreeId, pageId)
       throw closedWhileOpening()
     }
     const started = await start().catch(async (error: unknown) => {
-      this.closed(worktreeId, pageId)
+      if (applyLayout) {
+        this.closed(worktreeId, pageId)
+      }
       throw error
     })
     const session = this.deps.session(worktreeId)
@@ -177,7 +181,7 @@ export class ServeBrowserTabs {
 
   /** A closed page's tab, true when one was saved; a page destroyed with the process is not a close. */
   closed(worktreeId: string, pageId: string): boolean {
-    this.starting.cancel(pageId)
+    this.starting.cancel(worktreeId, pageId)
     // Drop page facts before main closes the tab layout.
     if (this.deps.applyLayout) {
       return this.closeThroughLayout(worktreeId, pageId, this.deps.applyLayout)
@@ -234,13 +238,9 @@ export class ServeBrowserTabs {
 
   /** Start the named saved page or active workspace tab; false means no tab to report. */
   async start(worktreeId: string | undefined, pageId: string | undefined): Promise<boolean> {
-    const starting = pageId ? this.starting.get(pageId) : undefined
+    const starting = pageId ? this.starting.wait(worktreeId, pageId) : undefined
     if (starting) {
-      // Its create is starting it: wait, so a second caller finds it running instead of starting another.
-      return starting.then(
-        () => true,
-        () => false
-      )
+      return starting
     }
     const found = pageId
       ? this.listRestorable(worktreeId).find((page) => page.pageId === pageId)

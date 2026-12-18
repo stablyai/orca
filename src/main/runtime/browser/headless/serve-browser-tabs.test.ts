@@ -82,6 +82,26 @@ function manualStart() {
 }
 
 describe('a served page while it starts', () => {
+  it('keeps a pending page owned by its opening workspace', async () => {
+    const server = windowlessServer()
+    const { serveBrowserTabs } = server
+    const other = { ...PAGE, worktreeId: 'repo-2::/work/two' }
+    const start = async () => ({ browserPageId: PAGE.pageId })
+    const release = server.hold()
+    const opening = serveBrowserTabs.openThenStart(PAGE, start)
+    const foreign = serveBrowserTabs.openThenStart(other, start)
+    const lookup = serveBrowserTabs.start(other.worktreeId, PAGE.pageId)
+    serveBrowserTabs.closed(other.worktreeId, PAGE.pageId)
+    release()
+    const results = await Promise.allSettled([opening, foreign, lookup])
+    expect(results).toMatchObject([
+      { status: 'fulfilled', value: { browserPageId: 'page-1' } },
+      { status: 'rejected', reason: { code: 'browser_tab_not_found' } },
+      { status: 'fulfilled', value: false }
+    ])
+    expect(server.savedTabIds()).toEqual(['page-1'])
+  })
+
   it('starts once for every caller, who all see it run', async () => {
     const server = windowlessServer()
     const { start, settle } = manualStart()

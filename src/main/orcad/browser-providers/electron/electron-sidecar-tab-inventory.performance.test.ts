@@ -3,6 +3,10 @@
 // with O(1) PID liveness probes per synchronous pass and O(pages_in_workspace) single-workspace lookups.
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import {
+  asProfileSessionStore,
+  type SessionStore
+} from '../../../runtime/terminal/layout/profile-session-store.test-fixture'
+import {
   BROWSER_SCREENCAST_LOCAL_STREAM_RUNTIME_CAPABILITY,
   BROWSER_SCREENCAST_RUNTIME_CAPABILITY
 } from '../../../../shared/browser/runtime/browser-runtime-capabilities'
@@ -119,11 +123,14 @@ async function setupFleet() {
   })
 
   const tabsByWorktree = Object.fromEntries(workspaces.map((w) => [w.id, []]))
+  const sessionStore: SessionStore = {}
+  const sessions = asProfileSessionStore(sessionStore, 'local')
+  sessions.set({ ...sessions.get('local'), tabsByWorktree }, 'local')
   const store = {
+    ...sessionStore,
     getBots: () => [],
     getRepos: () => [],
     getRepo: () => undefined,
-    getWorkspaceSession: () => ({ tabsByWorktree }),
     getFolderWorkspace: (id: string) => {
       const ws = workspaceById.get(folderWorkspaceKey(id))
       return ws ? { id, isArchived: false } : undefined

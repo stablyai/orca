@@ -1,6 +1,10 @@
 // Shared-workspace, multi-desktop, and isolated-profile agent browser tab placement on orcad and headless Electron.
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import {
+  asProfileSessionStore,
+  type SessionStore
+} from '../../../runtime/terminal/layout/profile-session-store.test-fixture'
+import {
   BROWSER_SCREENCAST_LOCAL_STREAM_RUNTIME_CAPABILITY,
   BROWSER_SCREENCAST_RUNTIME_CAPABILITY
 } from '../../../../shared/browser/runtime/browser-runtime-capabilities'
@@ -120,17 +124,23 @@ describe('orcad shared-workspace and isolated-profile agent browser tab placemen
     // Older sidecar: orcad does NOT advertise screencast and still refuses --profile without --headless.
     // A worker workspace stamped to the shared bot, not its Home: resolved by one owner lookup.
     let sharedWorkspace = true
+    const store: SessionStore = {}
+    const sessions = asProfileSessionStore(store, 'local')
+    const savedIds = () =>
+      sessions.get('local').browserTabsByWorktree?.[WORKSPACE.id]?.map((tab) => tab.id)
     const runtime = makeWorkspaceRuntime({
+      ...store,
       getBots: () => [bot],
       getRepos: () => [],
       getRepo: () => undefined,
-      getWorkspaceSession: () => ({ tabsByWorktree: {} }),
       getFolderWorkspace: (id: string) =>
-        id === 'shared-ws' && sharedWorkspace
+        id === 'shared-ws'
           ? {
               id,
               isArchived: false,
-              botOwner: { installationId: 'install-1', botId: bot.id, how: 'created' }
+              botOwner: sharedWorkspace
+                ? { installationId: 'install-1', botId: bot.id, how: 'created' }
+                : undefined
             }
           : undefined
     })
@@ -176,28 +186,42 @@ describe('orcad shared-workspace and isolated-profile agent browser tab placemen
     // Shared workspace routes directly to the streamable server browser without asking the owner desktop.
 
     const createdShared = await runtime.browserTabCreate({
+      page: 'dashboard-page',
       url: 'http://localhost:3000/dashboard',
       worktree: WORKSPACE.id
     })
-    expect(createdShared.browserPageId).toBe('sidecar-1')
+    expect(createdShared.browserPageId).toBe('dashboard-page')
+    expect(savedIds()).toEqual(['dashboard-page'])
     expect(askedRequestIds).toEqual([])
     expect(processHandle.sessionTabsForWorktree(WORKSPACE.id)).toEqual([
       expect.objectContaining({
-        browserPageId: 'sidecar-1',
+        browserPageId: 'dashboard-page',
         url: 'http://localhost:3000/dashboard',
         isActive: true
       })
     ])
     // Clients get the row too: projection keeps it as a live page, not a stale one.
     const listed = await runtime.listMobileSessionTabs(`id:${WORKSPACE.id}`)
-    expect(listed.tabs).toEqual([expect.objectContaining({ browserPageId: 'sidecar-1' })])
+    expect(listed.tabs).toEqual([expect.objectContaining({ browserPageId: 'dashboard-page' })])
+
+    // After a restart the saved layout can outlive the sidecar's page registry.
+    const url = 'http://localhost:3000/retry'
+    runtime.serveBrowserTabs.opened({ worktreeId: WORKSPACE.id, pageId: 'saved', url, title: '' })
+    expect(savedIds()).toContain('saved')
+    const retry = { page: 'saved', worktree: WORKSPACE.id, url }
+    await runtime.browserTabCreate(retry)
+    await runtime.browserTabCreate(retry)
+    expect(
+      processHandle.sessionTabsForWorktree(WORKSPACE.id).map((tab) => tab.browserPageId)
+    ).toEqual(['dashboard-page', 'saved'])
+    expect(savedIds()).toEqual(['dashboard-page', 'saved'])
 
     const createdProfile = await runtime.browserTabCreate({
       url: 'http://localhost:3000/admin',
       worktree: WORKSPACE.id,
       profileId: 'isolated-team'
     })
-    expect(createdProfile.browserPageId).toBe('sidecar-2')
+    expect(savedIds()).toContain(createdProfile.browserPageId)
     expect(sidecarCalls.at(-1)).toMatchObject({
       method: 'browser.tabCreate',
       params: {
@@ -219,7 +243,9 @@ describe('orcad shared-workspace and isolated-profile agent browser tab placemen
       worktree: WORKSPACE.id
     })
     expect(askedRequestIds).toHaveLength(1)
-    expect(fellBack.browserPageId).toBe('sidecar-3')
+    expect(processHandle.sessionTabsForWorktree(WORKSPACE.id)).toContainEqual(
+      expect.objectContaining({ browserPageId: fellBack.browserPageId, isActive: true })
+    )
     unregisterVolunteer()
   })
 })
