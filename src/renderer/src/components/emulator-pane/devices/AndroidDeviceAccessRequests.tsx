@@ -1,3 +1,5 @@
+import { boundHostList } from '@/components/host-picker/bounded-host-list'
+import { HostListOverflowNote } from '@/components/host-picker/HostListOverflowNote'
 import { useRef, useState } from 'react'
 import { toast } from 'sonner'
 import { CommandGroup, CommandItem } from '@/components/ui/command'
@@ -6,12 +8,22 @@ import { androidProjectContext } from '@/lib/simulator/runtime/paired-android-pr
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 
-export function AndroidDeviceAccessRequests({ worktreeId }: { worktreeId: string }) {
+export function AndroidDeviceAccessRequests({
+  worktreeId,
+  query
+}: {
+  worktreeId: string
+  query: string
+}) {
   const hosts = useAppStoreKey('runtimeEnvironments')
   const t = useTranslate()
   const pending = useRef(new Set<string>())
   const [requested, setRequested] = useState<string[]>([])
-  if (!hosts.length) {
+  const { shown, hiddenCount } = boundHostList(
+    hosts.map((h) => ({ id: h.id, label: h.name })),
+    { query }
+  )
+  if (!shown.length) {
     return null
   }
   async function request(id: string) {
@@ -39,22 +51,23 @@ export function AndroidDeviceAccessRequests({ worktreeId }: { worktreeId: string
   }
   return (
     <CommandGroup heading={t('emulator.project.requestHeading', 'Workspace access')}>
-      {hosts.map((h) => (
+      {shown.map((h) => (
         <CommandItem
           key={h.id}
           value={`request-device-access-${h.id}`}
-          keywords={[h.name]}
+          keywords={[h.label]}
           selection="palette"
           disabled={requested.includes(h.id)}
           onSelect={() => void request(h.id)}
         >
           {requested.includes(h.id)
-            ? t('emulator.project.requested', 'Requested from {{host}}', { host: h.name })
+            ? t('emulator.project.requested', 'Requested from {{host}}', { host: h.label })
             : t('emulator.project.request', 'Request device access from {{host}}', {
-                host: h.name
+                host: h.label
               })}
         </CommandItem>
       ))}
+      <HostListOverflowNote hiddenCount={hiddenCount} />
     </CommandGroup>
   )
 }

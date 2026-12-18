@@ -200,7 +200,11 @@ export function EmulatorDevicePicker({
               </CommandGroup>
             )}
             {worktreeId && !serverLabel && (
-              <AndroidDeviceAccessRequests key={worktreeId} worktreeId={worktreeId} />
+              <AndroidDeviceAccessRequests
+                key={worktreeId}
+                worktreeId={worktreeId}
+                query={search}
+              />
             )}
             {groups.unavailable.length > 0 && (
               <CommandGroup>
