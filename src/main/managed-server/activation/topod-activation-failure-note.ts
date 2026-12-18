@@ -12,7 +12,7 @@ type NoteTarget = TopodRemoteExecTarget & { remoteHome: string }
 const failures = new Map<string, string>()
 
 /** Null when the host can't name itself; a note must never replace the error it describes. */
-function noteKey(options: NoteTarget): string | null {
+export function topodActivationHostKey(options: NoteTarget): string | null {
   try {
     const target = options.conn.getTarget()
     const kind = 'kind' in target ? target.kind : 'ssh'
@@ -29,7 +29,7 @@ export function shortTopodActivationFailureReason(error: unknown): string {
 }
 
 export function noteTopodActivationFailure(options: NoteTarget, error: unknown): void {
-  const key = noteKey(options)
+  const key = topodActivationHostKey(options)
   const reason = shortTopodActivationFailureReason(error)
   if (key !== null && reason) {
     failures.set(key, reason)
@@ -37,13 +37,13 @@ export function noteTopodActivationFailure(options: NoteTarget, error: unknown):
 }
 
 export function clearTopodActivationFailure(options: NoteTarget): void {
-  const key = noteKey(options)
+  const key = topodActivationHostKey(options)
   if (key !== null) {
     failures.delete(key)
   }
 }
 
 export function lastTopodActivationFailure(options: NoteTarget): string | null {
-  const key = noteKey(options)
+  const key = topodActivationHostKey(options)
   return key === null ? null : (failures.get(key) ?? null)
 }

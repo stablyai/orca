@@ -1,4 +1,5 @@
 import type { ReleaseNotesSettings } from '../release-notes/release-notes-settings-types'
+import type { ComputerAwakeMode } from '../app-lifecycle/computer-awake-mode'
 import type { ProviderAccountOrder } from '../agent-accounts/provider-account-order'
 import type { PausedAccounts } from './paused-accounts'
 import type { WorkspaceChatHistorySettings } from './workspace-chat-history-settings'
@@ -162,4 +163,10 @@ export type GlobalSettingsBase = AntigravityChatAuthSettings &
     reskinDefaultsMigrated?: boolean
     /** Why: Force Push can overwrite others' commits on the remote; keep this skip separate from local confirmations. */
     skipForcePushConfirm: boolean
+    /** When true, Topo requests local awake assertions while hook-reported agents are working. */
+    keepComputerAwakeWhileAgentsRun: boolean
+    /** Optional for mixed-version compatibility; the legacy boolean maps true to Auto. */
+    computerAwakeMode?: ComputerAwakeMode
+    /** While Keep computer awake holds, hold the display too. Off by default; Modern Standby PCs hold it regardless. */
+    keepScreenOn?: boolean
   }

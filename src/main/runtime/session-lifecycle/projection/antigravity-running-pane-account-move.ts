@@ -118,7 +118,7 @@ export abstract class TopoRuntimeWithAntigravityRunningPaneAccountMove extends T
     this.agyTerminalNotes.set(ptyId, {
       account,
       conversationId,
-      exit: AGY_HOST_SELECTION.track(account)
+      exit: AGY_HOST_SELECTION.track(account, { markDrifting: false })
     })
   }
 

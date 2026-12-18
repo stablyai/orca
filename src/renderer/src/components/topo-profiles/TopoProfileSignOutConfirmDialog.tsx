@@ -9,6 +9,7 @@ import {
   DialogTitle
 } from '@/components/ui/dialog'
 import { useTranslate } from '@/i18n/use-translate'
+import { restoreFocusOnClose } from '@/lib/overlay-interaction/overlay-focus-ownership'
 
 export function TopoProfileSignOutConfirmDialog({
   open,
@@ -34,20 +35,13 @@ export function TopoProfileSignOutConfirmDialog({
         className="sm:max-w-[420px]"
         onCloseAutoFocus={
           returnFocusTo
-            ? (event) => {
-                event.preventDefault()
-                // Radix runs this a tick after the dialog has gone. If focus was moved somewhere on purpose in
-                // between, that newer owner keeps it; only focus left on nothing is handed back.
-                const active = document.activeElement
-                if (
-                  active instanceof HTMLElement &&
-                  active !== document.body &&
-                  active.isConnected
-                ) {
-                  return
-                }
-                returnFocusTo()?.focus({ preventScroll: true })
-              }
+            ? (event) =>
+                restoreFocusOnClose(event, () => {
+                  const active = document.activeElement
+                  if (!active?.isConnected || active === document.body) {
+                    returnFocusTo()?.focus({ preventScroll: true })
+                  }
+                })
             : undefined
         }
       >

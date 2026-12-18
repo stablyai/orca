@@ -1,3 +1,6 @@
+import { isArtifactSharingEnabled } from '../../../shared/artifacts/artifact-sharing-gate'
+import { TOPO_CLOUD_TEAM_POLICY_FLAGS } from '../../../shared/topo-profiles/topo-cloud-team-policy'
+import { isTeamFeatureBlocked } from '../../topo-profiles/cloud-auth/active-team-capabilities'
 import type { ArtifactCloudService } from '../../artifacts/artifact-cloud-service'
 import type {
   ArtifactCloudOperation,
@@ -14,6 +17,14 @@ import { RuntimeClaudeArtifactOperations } from './runtime-claude-artifact-opera
 export abstract class RuntimeArtifactOperations extends RuntimeClaudeArtifactOperations {
   setArtifactService(service: ArtifactCloudService): void {
     this.artifacts.setService(service)
+  }
+
+  mobileArtifactsAvailable(): boolean {
+    return (
+      this.artifacts.hasService() &&
+      isArtifactSharingEnabled(this.store?.getSettings?.()) &&
+      !isTeamFeatureBlocked(TOPO_CLOUD_TEAM_POLICY_FLAGS.artifactSharing)
+    )
   }
 
   listArtifacts(options: ArtifactListOptions): Promise<ArtifactCloudOperation<ArtifactListPage>> {

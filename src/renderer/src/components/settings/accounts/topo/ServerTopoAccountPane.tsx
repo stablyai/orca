@@ -74,11 +74,7 @@ export function ServerTopoAccountPane({
     (account?.state === 'signed-out' || account?.state === 'reconnect-required')
   return (
     <div className="space-y-6">
-      <TopoAccountHeader
-        name={canRead ? account?.displayName : undefined}
-        connected={canRead && account?.state === 'signed-in'}
-        line={line}
-      >
+      <TopoAccountHeader name={canRead ? account?.displayName : undefined} line={line}>
         {canSignIn && (hasBots || isWslHost) ? (
           <BotHostSignInControl
             hostId={hostId}

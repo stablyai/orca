@@ -1,5 +1,10 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { mkdtempSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import * as gitBash from '../../../pty/shell-startup/git-bash'
+import * as hostReadableTranscriptPath from '../../../native-chat/transcript-discovery/host-readable-transcript-path'
+import * as wslDistroGate from '../../../wsl/discovery/wsl-background-distro-gate'
 import { resolveLocalPtyOptions } from '../../../workspaces/execution-host/local-project-runtime-pty-options'
 import { agentLaunchQuotingShell } from '../../../../shared/agent-launch/startup/agent-launch-runtime'
 import { resolvePtySpawnStartupTarget } from '../host-env/spawn-startup-target'
@@ -214,5 +219,64 @@ describe('Claude agent-view plugin launch arg ordering', () => {
     expect(result.spawnOptions.command).toBe(
       `claude '--dangerously-skip-permissions' '--resume' 'session-1' '--fork-session' --plugin-dir '${pluginDir}'`
     )
+  })
+})
+
+describe('Claude fork resume without a transcript (#72389)', () => {
+  const forkLaunch = {
+    cols: 80,
+    rows: 24,
+    launchAgent: 'claude',
+    launchConfig: { agentArgs: '', agentEnv: {}, forkParentSessionId: 'parent-1' },
+    resumeProviderSession: { key: 'session_id', id: 'fork-1' } as const
+  }
+  let claudeHome: string
+
+  beforeEach(() => {
+    stubPlatform('darwin')
+    if (process.getuid) {
+      vi.spyOn(process, 'getuid').mockReturnValue(1000)
+    }
+    claudeHome = mkdtempSync(join(tmpdir(), 'topo-claude-fork-'))
+    vi.stubEnv('HOME', claudeHome)
+    vi.stubEnv('USERPROFILE', claudeHome)
+    vi.stubEnv('CLAUDE_CONFIG_DIR', claudeHome)
+  })
+
+  afterEach(() => {
+    rmSync(claudeHome, { recursive: true, force: true })
+  })
+
+  it("reopens the parent's copy when the fork wrote no transcript", async () => {
+    const result = await assemble({
+      launchCommand: "claude '--resume' 'fork-1'",
+      args: forkLaunch
+    })
+
+    expect(result.spawnOptions.command).toBe("claude '--resume' 'parent-1' '--fork-session'")
+  })
+
+  it("reopens the parent's copy when a WSL distro's share has no fork transcript", async () => {
+    const guestTranscript = '/home/u/.claude/projects/-repo/fork-1.jsonl'
+    vi.spyOn(wslDistroGate, 'isWslDistroRunning').mockResolvedValue(true)
+    const probe = vi
+      .spyOn(hostReadableTranscriptPath, 'toHostReadableTranscriptPath')
+      .mockResolvedValue(null)
+
+    const result = await assemble({
+      launchCommand: "claude '--resume' 'fork-1'",
+      codexRuntime: 'wsl',
+      expectedWslDistro: 'Ubuntu',
+      args: {
+        ...forkLaunch,
+        resumeProviderSession: { key: 'session_id', id: 'fork-1', transcriptPath: guestTranscript }
+      }
+    })
+
+    expect(probe).toHaveBeenCalledWith(
+      guestTranscript,
+      expect.objectContaining({ wslDistro: 'Ubuntu' })
+    )
+    expect(result.spawnOptions.command).toBe("claude '--resume' 'parent-1' '--fork-session'")
   })
 })

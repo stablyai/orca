@@ -4,7 +4,6 @@ import { START_TIME_TOLERANCE_MS } from '../../endpoint/identity/daemon-process-
 import { randomUUID } from 'node:crypto'
 import { lstat, readFile } from 'node:fs/promises'
 import { connect, type Socket } from 'node:net'
-import { join } from 'node:path'
 import { getAppEnvironment } from '../../../../shared/app-lifecycle/app-environment'
 import { captureDescendantSnapshot } from '../../../pty/process-retirement/pty-descendant-termination'
 import {
@@ -20,6 +19,7 @@ import {
 import { sendDaemonHello } from '../../transport/client/daemon-client-hello-handshake'
 import { releaseMacDaemonJob } from './macos-daemon-job-state'
 import { readMacDaemonRecoveryJob, type RetiredMacDaemonJob } from './macos-retired-daemon-jobs'
+import { readDetachedTerminalHostPids } from '../../../pty/rust-pty-host/rust-pty-host-pid-files'
 import { terminateShutdownDescendants } from '../../sessions/terminal-descendant-shutdown'
 
 const CANONICAL_OWNER_VERIFY_TIMEOUT_MS = 1_500
@@ -156,7 +156,7 @@ export async function isRetiredMacDaemonEndpointRetired(
   }
 }
 
-/** Refuse sweeping a retired daemon whose descendant tree still parents the live detached topo-terminal-host. */
+/** Refuse sweeping a retired daemon whose descendant tree still parents any live detached topo-terminal-host. */
 async function snapshotContainsDetachedTerminalHost(
   runtimeDir: string,
   descendants: readonly { pid: number }[]
@@ -164,20 +164,8 @@ async function snapshotContainsDetachedTerminalHost(
   if (descendants.length === 0) {
     return false
   }
-  try {
-    const raw = await readFile(join(runtimeDir, 'pty-host-v1.pid'), 'utf8')
-    const parsed: unknown = JSON.parse(raw)
-    const hostPid =
-      typeof parsed === 'object' &&
-      parsed !== null &&
-      'pid' in parsed &&
-      typeof parsed.pid === 'number'
-        ? parsed.pid
-        : null
-    return hostPid === null || descendants.some((entry) => entry.pid === hostPid)
-  } catch (error) {
-    return !hasErrorCode(error, 'ENOENT')
-  }
+  const hostPids = await readDetachedTerminalHostPids(runtimeDir)
+  return hostPids === null || hostPids.some((pid) => descendants.some((entry) => entry.pid === pid))
 }
 
 async function sameJob(

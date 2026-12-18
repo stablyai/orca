@@ -19,7 +19,7 @@ keywords:
 
 import { Callout } from '@/components/docs/prose'
 
-Connectors do three things: let people ask your bot from Telegram, Slack, Discord, GitHub and Linear; start its automations when something happens there, or when a webhook is called; and let it work in your other apps, such as Google.
+Connectors do three things: let people ask your bot from Telegram, Feishu/Lark, iMessage, Slack, Discord, GitHub and Linear; start its automations when something happens there, or when a webhook is called; and let it work in your other apps, such as Google.
 
 To add one, open the bot's **Connectors** tab, select **Add a connector** (or **Add** once it has one), and pick the service. Slack, Discord, GitHub and Linear cards have a **How to ask** line that shows exactly how to reach that bot.
 
@@ -27,15 +27,17 @@ You can also ask the bot to connect something. It shows you a **Connect** card i
 
 ## At a glance
 
-| Connector | How people ask the bot                                                        | Who the bot acts as                                                                                                 | Goes through                      |
-| --------- | ----------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------- | --------------------------------- |
-| Telegram  | Send the bot a direct message or mention it in a group                        | The bot, as its own Telegram bot                                                                                    | Your computer or paired host      |
-| Slack     | Mention `@bot-name` in a channel, or send it a direct message                 | The bot, as its own Slack app (`@bot-name`)                                                                         | Topo Cloud                        |
-| Discord   | Mention `@Topo` or `@Topo <handle>` in a channel, or send it a direct message | The bot, replying with its own name and picture through the Topo app                                                | Topo Cloud                        |
-| GitHub    | Mention the bot on an issue or pull request, as its **How to ask** line shows | The Topo app, for its replies where it was asked; you, for other GitHub work, and it pushes with your own git login | Topo Cloud                        |
-| Linear    | Mention `@Topo <handle>` on an issue, or add the label `bot:<handle>`         | The Topo app, for its replies where it was asked; you, for other Linear work                                        | Topo Cloud                        |
-| Google    | Not a place to ask; it can start automations on new mail and upcoming events  | You, in Gmail, Calendar, Drive, Docs and Sheets                                                                     | Your computer, straight to Google |
-| Webhooks  | Any tool or script calls the bot's URL                                        | Starts an automation; no identity of its own                                                                        | Topo Cloud                        |
+| Connector   | How people ask the bot                                                        | Who the bot acts as                                                                                                 | Goes through                      |
+| ----------- | ----------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------- | --------------------------------- |
+| Telegram    | Send the bot a direct message or mention it in a group                        | The bot, as its own Telegram bot                                                                                    | Your computer or paired host      |
+| Feishu/Lark | Send a direct message or mention the bot in a group                           | The bot, through its Feishu or Lark app                                                                             | Your computer or paired host      |
+| iMessage    | Message the bot through Messages on a Mac                                     | Your Messages address or a separate bot address                                                                     | The Mac running the bot           |
+| Slack       | Mention `@bot-name` in a channel, or send it a direct message                 | The bot, as its own Slack app (`@bot-name`)                                                                         | Topo Cloud                        |
+| Discord     | Mention `@Topo` or `@Topo <handle>` in a channel, or send it a direct message | The bot, replying with its own name and picture through the Topo app                                                | Topo Cloud                        |
+| GitHub      | Mention the bot on an issue or pull request, as its **How to ask** line shows | The Topo app, for its replies where it was asked; you, for other GitHub work, and it pushes with your own git login | Topo Cloud                        |
+| Linear      | Mention `@Topo <handle>` on an issue, or add the label `bot:<handle>`         | The Topo app, for its replies where it was asked; you, for other Linear work                                        | Topo Cloud                        |
+| Google      | Not a place to ask; it can start automations on new mail and upcoming events  | You, in Gmail, Calendar, Drive, Docs and Sheets                                                                     | Your computer, straight to Google |
+| Webhooks    | Any tool or script calls the bot's URL                                        | Starts an automation; no identity of its own                                                                        | Topo Cloud                        |
 
 `<handle>` is the bot's short name, shown in its **How to ask** line.
 
@@ -67,7 +69,19 @@ Open **Connectors → Add → Telegram**. Scan the QR code or choose **Open in T
 
 Send the bot a direct message, or add it to a group and mention it. In a group, replies in the same chain continue the conversation. In a forum topic, mention the bot to start a conversation in that topic. By default, only the bot's Telegram owner can ask it questions or approve actions. Use **Who can ask** on the connector to add people who have messaged the bot; approvals remain owner-only.
 
+New Telegram connections enable topics in private chats, so you can keep conversations separate. Bots can send workspace images and files in replies through Telegram, Feishu/Lark and iMessage; service size limits and permissions apply.
+
 If group privacy is still on, turn it off in `@BotFather` with `/setprivacy` or make the bot a group admin. Remove and re-add the bot to groups it joined before privacy was disabled, then select **Check** on the connector card. If another app is polling the same bot, stop it and select **Retry**.
+
+## Feishu and Lark
+
+Open **Connectors → Add → Feishu / Lark**, choose your service and follow the setup. You can scan a QR code when offered or set up an app manually. Your organization may need an administrator to enable the app.
+
+Send the bot a direct message or mention it in a group. Use **Who can ask** on the connector to grant access to people or groups. For an allowed group, mention the bot to ask; depending on your organization's approval, you may need to mention it again for each follow-up.
+
+## iMessage
+
+On a Mac, open **Connectors → Add → iMessage** and follow the steps to allow Messages access. You can message yourself or use a separate bot address on another Mac or Mac user. For a separate address, follow the pairing instructions in the setup dialog.
 
 ## Slack
 

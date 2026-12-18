@@ -1,6 +1,7 @@
 // Markdown to Docs edits, for `topo docs append` (the Docs API takes no Markdown): headings, bullet
 // and numbered lists, bold, italic, code and links. Tables and quotes go in as plain lines.
 
+import { GLOB_DOUBLE_STAR_PATTERN } from '../../shared/markdown/markdown-glob-stars'
 import { codeSpanEnds, matchLinkDestination } from './google-docs-markdown-scan'
 
 type Span = { start: number; end: number; bold?: true; italic?: true; code?: true; link?: string }
@@ -18,7 +19,7 @@ const emphasisPattern = ({
   closer = '',
   boldStop = ''
 }: { opener?: string; closer?: string; boldStop?: string } = {}) =>
-  String.raw`\*\*${opener}((?:${boldStop}(?:\\.|[^\\]))+?)${closer}\*\*|(?<![\p{L}\p{M}\p{N}_])__${opener}((?:\\.|(?!__)[^\\])+?)${closer}__(?!_*[\p{L}\p{M}\p{N}])|(?:(?<!(?<!\\)\*)|(?=\*[\p{L}\p{M}\p{N}]))\*((?:\\.|[^*\\\s])(?:\\.|[^*\\])*?)(?<!\s)\*|(?<![\p{L}\p{M}\p{N}_])_((?:\\.|[^_\\\s])(?:\\.|[^_\\])*?)${closer}_(?!_*[\p{L}\p{M}\p{N}])`
+  String.raw`(?!${GLOB_DOUBLE_STAR_PATTERN})\*\*${opener}((?:${boldStop}(?:\\.|[^\\]))+?)${closer}(?!${GLOB_DOUBLE_STAR_PATTERN})\*\*|(?<![\p{L}\p{M}\p{N}_])__${opener}((?:\\.|(?!__)[^\\])+?)${closer}__(?!_*[\p{L}\p{M}\p{N}])|(?:(?<!(?<!\\)\*)|(?=\*[\p{L}\p{M}\p{N}]))\*((?:\\.|[^*\\\s])(?:\\.|[^*\\])*?)(?<!\s)(?!${GLOB_DOUBLE_STAR_PATTERN})\*|(?<![\p{L}\p{M}\p{N}_])_((?:\\.|[^_\\\s])(?:\\.|[^_\\])*?)${closer}_(?!_*[\p{L}\p{M}\p{N}])`
 const INLINE = new RegExp(`${ESCAPE_OR_BACKTICKS.source}|${emphasisPattern()}|${LINK_LABEL}`, 'gu')
 const LABEL_INLINE = new RegExp(
   `${ESCAPE_OR_BACKTICKS.source}|${emphasisPattern({

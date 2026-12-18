@@ -519,9 +519,10 @@ describe('protected Antigravity account snapshots', () => {
     const h = harness()
     const selected = (await h.service.addCurrentAccount()).activeAccountId!
     h.setNative(credential('b', 2))
-    await h.service.addCurrentAccount()
+    const b = (await h.service.addCurrentAccount()).activeAccountId!
     await h.service.selectAccount(selected)
     // An agy still running on b refreshes its token and writes b's login back.
+    h.setDriftingAccounts([b])
     h.setNative(refreshedWithoutIdToken(3, 'refresh-2'))
     // Topo's own sign-in may be about to put an unsaved login there: never restore over it.
     h.setSignInHeld(true)
@@ -542,7 +543,7 @@ describe('protected Antigravity account snapshots', () => {
   it('names a keychain login only from a read made while its item is unchanged, and never reads it to list', async () => {
     const h = harness(credential('a'), { keychain: true })
     const store = createEncryptedAntigravityAccountStore(join(dir, 'vault'))
-    const launchRestore = { signInHoldsLogin: () => false }
+    const launchRestore = { signInHoldsLogin: () => false, mayHaveDrifted: () => false }
     const service = new AntigravityAccountService(
       store,
       h.backend,
@@ -623,8 +624,9 @@ describe('protected Antigravity account snapshots', () => {
     const h = harness(credential('a'), { keychain: true })
     const selected = (await h.service.addCurrentAccount()).activeAccountId!
     h.setNative(credential('b', 2))
-    await h.service.addCurrentAccount()
+    const b = (await h.service.addCurrentAccount()).activeAccountId!
     await h.service.selectAccount(selected)
+    h.setDriftingAccounts([b])
     h.setNative(refreshedWithoutIdToken(3, 'refresh-2'))
     h.setSignInHeld(true)
     await expect(h.service.prepareForLaunch({ mayPrompt: false })).rejects.toThrow(

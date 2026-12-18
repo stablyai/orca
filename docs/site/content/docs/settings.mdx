@@ -89,6 +89,7 @@ Choose whether agents open as chats under **Settings → Chat** or **Settings �
 - Startup hooks per agent.
 - **Agent status hooks** — show working / waiting / done states in Topo. Toggle takes effect without restarting the app (including the Windows WSL hook relay). CLI: `topo agent hooks on|off|status`.
 - **Keep computer awake** — **On** (stay awake continuously), **Agent** (stay awake while an agent is working), or **Off**. The same control lives on the desktop status bar as **Caffeinate** (coffee icon). Hidden on paired web clients.
+- **Keep the screen on** — off by default, so the screen can turn off and lock while the computer stays awake. Turn it on if a locked screen gets in an agent's way, such as a password manager that locks its SSH agent, or if a MacBook on battery with the lid closed goes to sleep when its external display does. Windows PCs with Modern Standby and Linux systems with systemd older than 257 can sleep once the screen turns off, so Topo always keeps their screen on while it keeps them awake. Also in the coffee menu.
 - **Skill freshness** — the Agents pane and skill cards still show full status. Sidebar navigation only badges skills that need action (**Update available**, **Needs attention** / review); healthy, loading, and optional not-installed rows stay quiet. Use **Update** in the dialog to refresh global skills in the background (no terminal). Progress appears on the status bar; closing the dialog does not cancel the run. See [Topo skills](/docs/cli/skills#keep-skills-up-to-date).
 
 ## MCP servers

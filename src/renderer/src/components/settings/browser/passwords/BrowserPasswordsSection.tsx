@@ -6,6 +6,8 @@ import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { useConfirmationDialog } from '@/components/dismiss/confirmation/confirmation-dialog-context'
 import { useTranslate } from '@/i18n/use-translate'
+import { useTopoTeamFeatureBlocked } from '@/lib/topo-team-policy'
+import { TOPO_CLOUD_TEAM_POLICY_FLAGS } from '../../../../../../shared/topo-profiles/topo-cloud-team-policy'
 import type {
   BrowserPasswordEntrySummary,
   BrowserPasswordImportResult,
@@ -212,6 +214,9 @@ function BrowserPasswordsProfile({
     }
   }
 
+  const passwordImportBlocked = useTopoTeamFeatureBlocked(
+    TOPO_CLOUD_TEAM_POLICY_FLAGS.browserPasswordImport
+  )
   const unavailableReason =
     view.status && !view.status.availability.available ? view.status.availability.reason : null
   const ready = view.loadedAt !== null && !unavailableReason
@@ -231,12 +236,14 @@ function BrowserPasswordsProfile({
           </p>
         </div>
         <div className="flex max-w-full flex-wrap items-center gap-2">
-          <BrowserPasswordImportMenu
-            browserProfileId={browserProfileId}
-            disabled={actionsDisabled}
-            onImportCsv={importCsv}
-            onImported={() => void refresh()}
-          />
+          {!passwordImportBlocked && (
+            <BrowserPasswordImportMenu
+              browserProfileId={browserProfileId}
+              disabled={actionsDisabled}
+              onImportCsv={importCsv}
+              onImported={() => void refresh()}
+            />
+          )}
           <Button
             type="button"
             variant="outline"

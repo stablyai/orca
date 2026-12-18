@@ -11,7 +11,7 @@ import {
 import { systemctlEnv } from './daemon-scope-death-watch'
 
 export const TERMINAL_HOST_SCOPE_UNIT_PREFIX = 'topo-terminal-host-'
-export const TERMINAL_HOST_OWNER_FILE_NAME = 'pty-host-v1.owner'
+export const TERMINAL_HOST_OWNER_FILE_NAME = 'pty-host-v2.owner'
 // Two TimeoutStopSec=5s phases (the host's terminal slice, then the host scope) plus headroom.
 const ORPHANED_HOST_STOP_TIMEOUT_MS = 12_000
 

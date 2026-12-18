@@ -16,6 +16,8 @@ import type { RemoteHostPlatform } from '../../ssh/remote-host/ssh-remote-platfo
  *   shows its processes here, so a live holder in a container started inside this instance is
  *   still seen.
  * Off WSL a foreign namespace may be one this cannot see (a container's host), so it never counts.
+ * The second argument names the file whose device must be /'s (default: the topod.lock).
+ * `topod_owner_ns_ended <file> <boot line> <machine id>` applies the same rule to a launch-mutex owner file.
  */
 export function posixEndedPidNamespaceShellFunction(host: RemoteHostPlatform): string[] {
   if (host.os === 'darwin') {
@@ -25,7 +27,7 @@ export function posixEndedPidNamespaceShellFunction(host: RemoteHostPlatform): s
     'topod_ns_top() { topod_nsv=$(sed -n "s/^NSpid:[[:space:]]*//p" "$1/status" 2>/dev/null); case "$topod_nsv" in "" | *[!0-9]*) return 1 ;; esac; }; ' +
       'topod_pns_ended() { topod_lkns=$1; { [ -e /proc/sys/fs/binfmt_misc/WSLInterop ] || [ -n "$WSL_DISTRO_NAME" ] || [ -n "$WSL_INTEROP" ]; } || return 1; ' +
       // Same device as /: a home shared on a `wsl --mount` disk can be another distro's too.
-      'topod_ldev=$(stat -c %d "$topod_inst_lock" 2>/dev/null); [ -n "$topod_ldev" ] && [ "$topod_ldev" = "$(stat -c %d / 2>/dev/null)" ] || return 1; ' +
+      'topod_ldev=$(stat -c %d "${2:-$topod_inst_lock}" 2>/dev/null); [ -n "$topod_ldev" ] && [ "$topod_ldev" = "$(stat -c %d / 2>/dev/null)" ] || return 1; ' +
       'topod_ns_top /proc/self || return 1; topod_ninit=0; set --; ' +
       'for topod_np in /proc/[0-9]*; do ' +
       'if [ "$topod_ninit" = 0 ] && read -r topod_nc 2>/dev/null < "$topod_np/comm"; then case "$topod_nc" in SessionLeader | "Relay("*")") ' +
@@ -40,6 +42,9 @@ export function posixEndedPidNamespaceShellFunction(host: RemoteHostPlatform): s
       'topod_nsl=$(ls -l "$@" 2>/dev/null); ' +
       'for topod_nl in "$@"; do case "$topod_nsl" in *" $topod_nl -> "*) ;; *) topod_nd=${topod_nl%/ns/pid}; topod_ns_top "$topod_nd" || { [ -e "$topod_nd" ] && return 1; } ;; esac; done; ' +
       'case "$topod_nsl" in *"pid:$topod_pns"*) ;; *) return 1 ;; esac; ' +
-      'case "$topod_nsl" in *"pid:$topod_lkns"*) return 1 ;; esac; return 0; };'
+      'case "$topod_nsl" in *"pid:$topod_lkns"*) return 1 ;; esac; return 0; }; ' +
+      // A launch-mutex owner file from a restarted instance on this kernel: line 1 is its boot/namespace identity, line 3 its machine id.
+      'topod_owner_ns_ended() { [ -n "$topod_pns" ] && [ -n "$topod_lboot" ] && [ -n "$topod_lmid" ] && [ "$3" = "$topod_lmid" ] && [ "${2%:*}" = "${topod_lboot%:*}" ] || return 1; ' +
+      'case "$2" in */?*) ;; *) return 1 ;; esac; [ "${2##*/}" != "$topod_pns" ] && topod_path_is_local "$1" && topod_pns_ended "${2##*/}" "$1"; };'
   ]
 }

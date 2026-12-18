@@ -57,3 +57,27 @@ describe('browserCookieImportSummaryNotes locationNote', () => {
     ).toBe('Saved for prod-box.')
   })
 })
+
+describe('browserCookieImportSummaryNotes counts', () => {
+  it('uses the singular for one cookie', () => {
+    const notes = browserCookieImportSummaryNotes(
+      {
+        ...BASE_SUMMARY,
+        partitionSkippedCookies: 1,
+        warning: { code: 'cookies-undecryptable', reason: 'unknown', failedCookies: 1 }
+      },
+      {
+        executionHostId: 'local',
+        executionHostLabel: 'Local Mac',
+        executionMachine: 'client',
+        executionRemoteEnvironment: false
+      }
+    )
+    expect(notes.warningNote).toBe(
+      '1 cookie could not be decrypted and was skipped. Close the source browser completely and try the import again.'
+    )
+    expect(notes.partitionNote).toBe(
+      '1 cookie was not imported because its site-partition could not be read. Sign in to that site again in Topo.'
+    )
+  })
+})

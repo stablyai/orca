@@ -509,6 +509,10 @@
     "nativeChatProse": {
       "attachedImage": "Imagen adjunta",
       "openImageHint": "Abre la imagen a tamaño completo.",
+      "imageUnavailable": "No se pudo cargar la imagen",
+      "imageRetry": "No se pudo cargar la imagen · Toca para volver a intentarlo",
+      "imageLoading": "Cargando imagen…",
+      "retryImageHint": "Intenta cargar la imagen de nuevo",
       "pastedImage": "Imagen pegada",
       "imageCount": "{{count}} imágenes"
     },
@@ -544,7 +548,8 @@
       "task": "Tarea",
       "scheduling": "Programando",
       "scheduled": "Programado",
-      "opensDetails": "Abre sus detalles"
+      "opensDetails": "Abre sus detalles",
+      "loadedSkill": "Se cargó la skill {{value0}}"
     },
     "nativeChatUserMessageFold": {
       "loadFailed": "Reintentar mensaje completo",
@@ -656,7 +661,17 @@
       "queuedState": "En cola",
       "resume": "Reanudar",
       "resumeSending": "Reanudar el envío de los mensajes en cola",
-      "sendAll": "Enviar todo"
+      "sendAll": "Enviar todo",
+      "alreadySent": "Este mensaje ya se envió.",
+      "alreadySentInComposer": "Ya enviado: tu texto sigue en el cuadro de redacción.",
+      "cannotEdit": "Este mensaje no se puede editar.",
+      "editInChatBox": "Tu edición está en el cuadro de chat.",
+      "queueChangedMove": "Esta cola cambió. Intenta mover el mensaje de nuevo.",
+      "reconnectToEdit": "Vuelve a conectar para editar.",
+      "couldNotSend": "No se pudo enviar",
+      "couldNotSendRetryAfterTurn": "No se pudo enviar · Vuelve a intentarlo después de este turno",
+      "sendFailedWaitForAgent": "No se pudo enviar: toca Enviar para reintentar cuando el agente termine",
+      "stoppedBeforeSent": "Se detuvo antes de enviarse"
     },
     "offlineQueue": {
       "failed": "No se pudo enviar: toca Enviar para reintentar",
@@ -932,7 +947,22 @@
       "windowWeeklyModel": "semanal del modelo",
       "switchAccount": "Cambiar de cuenta",
       "accounts": "Cuentas",
-      "accountUnavailable": "Este chat no se puede mover a otra cuenta. Transfiérelo a otro agente."
+      "accountUnavailable": "Este chat no se puede mover a otra cuenta. Transfiérelo a otro agente.",
+      "title": "Límite de uso",
+      "titleSession": "Límite de la sesión",
+      "titleWeekly": "Límite semanal",
+      "titleWeeklyModel": "Límite semanal del modelo",
+      "titleCredits": "Límite de uso adicional",
+      "metaReset": "Restablecido",
+      "metaResets": "Se restablece: {{time}}",
+      "metaLimitedAccount": "{{account}} · {{time}}",
+      "autoContinue": "Continuar automáticamente",
+      "autoContinueAt": "Continuar automáticamente: {{time}}",
+      "autoContinueFailed": "No se pudo cambiar la opción de continuar automáticamente. Vuelve a intentarlo.",
+      "providerAccounts": "Cuenta de {{agent}}",
+      "providerAccountsNote": "Cambia la cuenta de todos los chats de {{agent}} en este equipo.",
+      "accountOutUntil": "Sin cuota hasta {{time}}",
+      "accountPercentUsed": "{{value}} % usado"
     },
     "useImageUpload": {
       "attachFailed": "No se pudo adjuntar",
@@ -1465,7 +1495,10 @@
         "followedUp": "Seguimiento",
         "handedOff": "Traspasado",
         "task": "Tarea"
-      }
+      },
+      "agentWorker": "Worker de {{agent}}",
+      "openChat": "Abrir chat",
+      "openWorker": "Abrir worker"
     },
     "restartNote": {
       "continued": "Topo pidió al agente que continuara tras el reinicio.",
@@ -1632,7 +1665,9 @@
       "planUpdated": "plan actualizado",
       "tool": "1 herramienta",
       "tools": "{{value0}} herramientas",
-      "failed": "{{value0}} con error"
+      "failed": "{{value0}} con error",
+      "worker": "1 worker",
+      "workers": "{{value0}} workers"
     },
     "toolSheet": {
       "failed": "Fallido",
@@ -1648,7 +1683,41 @@
       "copyAnswer": "Copiar respuesta",
       "headOnly": "Mostrando solo el inicio. Vuelve a abrir para cargar el resto.",
       "asked": "Solicitud",
-      "answer": "Respuesta"
+      "answer": "Respuesta",
+      "taskResult": "Tarea en segundo plano"
+    },
+    "liveRail": {
+      "title": "En ejecución",
+      "failedSection": "Con errores",
+      "planSection": "Plan",
+      "planProgress": "Progreso: {{value0}} de {{value1}}",
+      "tasksSection": "En segundo plano",
+      "workersSection": "Workers",
+      "stopAll": "Detener todo",
+      "asks": "Se necesita tu respuesta: {{value0}}",
+      "working": "Trabajando",
+      "failed": "Error",
+      "failedCount": "Fallos: {{count}}",
+      "needsYou": "Requiere tu atención",
+      "needYouCount": "Atención requerida: {{count}}",
+      "running": "En ejecución",
+      "commandCount_one": "{{count}} comando",
+      "commandCount_other": "{{count}} comandos",
+      "commandCount_many": "{{count}} comandos",
+      "taskCount_one": "{{count}} tarea",
+      "taskCount_other": "{{count}} tareas",
+      "taskCount_many": "{{count}} tareas",
+      "workerCount_one": "{{count}} worker",
+      "workerCount_other": "{{count}} workers",
+      "workerCount_many": "{{count}} workers"
+    },
+    "liveLine": {
+      "waitingOnCommands_one": "Esperando a que termine {{count}} comando",
+      "waitingOnCommands_other": "Esperando a que terminen {{count}} comandos",
+      "waitingOnCommands_many": "Esperando a que terminen {{count}} comandos",
+      "waitingOnTasks_one": "Esperando a que termine {{count}} tarea en segundo plano",
+      "waitingOnTasks_other": "Esperando a que terminen {{count}} tareas en segundo plano",
+      "waitingOnTasks_many": "Esperando a que terminen {{count}} tareas en segundo plano"
     }
   },
   "common": {
@@ -1983,7 +2052,9 @@
       "branchChoiceNeedsNewerTopo": "Elegir una rama requiere una versión más reciente."
     },
     "newWorktreeModal": {
-      "remoteRepository": "Repositorio remoto"
+      "remoteRepository": "Repositorio remoto",
+      "agentDetectionFailed": "No se pudieron comprobar los agentes instalados",
+      "agentDetectionPending": "Comprobando los agentes instalados…"
     },
     "newWorktreeModalDrawers": {
       "agent": "Agente",
@@ -2858,6 +2929,10 @@
       "emptyFile": "Archivo vacío",
       "imageLabel": "Imagen de {{title}}"
     },
+    "filePreviewShare": {
+      "preparing": "Preparando el archivo para compartirlo…",
+      "retry": "Volver a intentar compartir"
+    },
     "filePreviewEditableSource": {
       "editorLabel": "Editor de {{title}}"
     },
@@ -3093,61 +3168,6 @@
         "failed": "Falló",
         "stopped": "Detenida"
       }
-    },
-    "more": {
-      "brain": "Second Brain",
-      "brainFor": "Mostrar la memoria de",
-      "brainLoading": "Cargando la memoria…",
-      "brainWaiting": "Esperando por ti",
-      "brainPages": "Páginas",
-      "brainSearch": "Buscar páginas",
-      "brainEmpty": "Aún no hay nada recordado",
-      "brainNoMatch": "Ninguna página coincide",
-      "brainMisses": "Búsquedas sin resultado",
-      "brainDecideFailed": "No se pudo guardar tu decisión",
-      "brainRewrite": "Reescribe una página",
-      "brainNew": "Página nueva",
-      "brainApprove": "Aprobar",
-      "brainReject": "Rechazar",
-      "brainForgetTitle": "¿Olvidar «{{title}}»?",
-      "brainForgetMessage": "Los agentes dejan de ver esta página.",
-      "brainForget": "Olvidar",
-      "brainVerifiedAt": "Revisada {{ago}}",
-      "brainUpdatedAt": "Actualizada {{ago}}",
-      "brainStillTrue": "Sigue siendo cierto",
-      "pairComputer": "Empareja una computadora para verlo aquí.",
-      "connectComputer": "Conecta {{desktop}} para verlo aquí.",
-      "needsUpdate": "Necesita una versión más nueva de Topo",
-      "loadFailed": "No se pudo cargar",
-      "needsUpdateMessage": "Actualiza Topo en tu computadora para verlo aquí.",
-      "skills": "Skills",
-      "skillsFor": "Mostrar las skills de",
-      "skillsLoading": "Buscando skills…",
-      "skillsHome": "Tuyas",
-      "skillsRepo": "Proyectos",
-      "skillsBundled": "Topo",
-      "skillsPlugin": "Plugins",
-      "skillsSearch": "Buscar skills",
-      "skillsEmpty": "No hay skills en esta computadora",
-      "skillsNoMatch": "Ninguna skill coincide",
-      "plugins": "Plugins",
-      "pluginsFor": "Mostrar los plugins de",
-      "pluginsLoading": "Cargando plugins…",
-      "pluginsEmpty": "No hay plugins instalados",
-      "pluginToggleFailed": "No se pudo cambiar {{name}}",
-      "pluginToggleOnDesktop": "Abre Plugins en tu computadora para revisarlo.",
-      "pluginsInstalled": "Instalados",
-      "artifacts": "Artefactos",
-      "artifactsFor": "Mostrar los artefactos de",
-      "artifactsLoading": "Cargando artefactos…",
-      "artifactsSignIn": "Inicia sesión en Topo en tu computadora",
-      "artifactsSignInMessage": "Los artefactos se publican con tu cuenta de Topo; inicia sesión allá para verlos aquí.",
-      "artifactsEmpty": "Aún no has publicado nada",
-      "artifactsPublished": "Publicados",
-      "work": "Trabajo",
-      "tasks": "Tareas",
-      "knowledge": "Conocimiento",
-      "app": "App"
     },
     "relayedServer": {
       "online": "En línea",
@@ -8152,6 +8172,7 @@
         "copyLink": "Copiar enlace",
         "copyPath": "Copiar ruta",
         "fileOutside": "{{path}} no está en la carpeta de este bot",
+        "fileInOtherWorkspace": "{{path}} no está en la carpeta de este bot. Ábrelo desde Archivos en el espacio de trabajo al que pertenece.",
         "automation": "Automatización",
         "automationOn": "Activará el agente para este elemento",
         "watchingPr": "Vigilando la PR #{{number}}"

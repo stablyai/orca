@@ -84,7 +84,7 @@ export async function buildTopoUninstallPlan(host: TopoUninstallHost): Promise<T
       detail: null
     }))
   const pluginAgents: TopoUninstallAgentEntry[] = (
-    await findPluginHookFiles({ homeDir: host.homeDir })
+    await findPluginHookFiles({ homeDir: host.homeDir, launchSettings: host.launchSettings })
   ).map((entry) => ({
     ...entry,
     paths: entry.paths.map((path) => describeTopoUninstallPath(path, host)),
@@ -166,6 +166,7 @@ async function runAgentHooks(
     (
       await removePluginHookFiles({
         homeDir: host.homeDir,
+        launchSettings: host.launchSettings,
         agents: pending.map((entry) => entry.agent)
       })
     ).map((removal) => [removal.agent, removal])

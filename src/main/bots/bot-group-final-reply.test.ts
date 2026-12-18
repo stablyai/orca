@@ -7,7 +7,8 @@ import { OrchestrationDb } from '../runtime/orchestration/db/orchestration-db'
 import type { TopoRuntimeService } from '../runtime/topo-runtime'
 import { clearHostQuitPending, markHostQuitPending } from '../startup/quit/host-shutdown-state'
 import { completedGroupReplies } from './bot-group-completed-replies'
-import { indexFrozenBotGroupJournal } from './bot-group-frozen-turn-items'
+import { indexBotGroupTurnStretches } from '../../shared/bots/bot-group-journal'
+import { frozenBotGroupTurnItems } from './bot-group-frozen-turn-items'
 import { noteBotGroupMemberReply, resumeBotGroupReplies } from './bot-group-latest'
 import { runtimeBotGroups } from './bot-group-runtime'
 import { groupTurnSnapshot as snapshot } from './bot-journal-submission.test-fixture'
@@ -116,10 +117,16 @@ it('publishes final room prose while keeping legacy archived answers in context'
   expect(cases.map(({ id }) => store.message(id)?.turns[0]?.reply)).toEqual(['done', null, null])
 
   const legacy = append('legacy')
-  const frozen = indexFrozenBotGroupJournal(snapshot('legacy', undefined, say('Archived answer.')))
+  const frozen = indexBotGroupTurnStretches(snapshot('legacy', undefined, say('Archived answer.')))
   store.update({
     ...legacy,
-    turns: [{ ...legacy.turns[0]!, revoked: true, frozenItems: frozen('legacy').items }]
+    turns: [
+      {
+        ...legacy.turns[0]!,
+        revoked: true,
+        frozenItems: frozenBotGroupTurnItems(frozen('legacy').items)
+      }
+    ]
   })
   expect(await completedGroupReplies(groups, [store.message('legacy')!])).toEqual(
     new Map([['legacy', 'Archived answer.']])

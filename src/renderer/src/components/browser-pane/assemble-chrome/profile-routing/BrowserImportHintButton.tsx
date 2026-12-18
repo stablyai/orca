@@ -4,6 +4,8 @@ import { Button } from '@/components/ui/button'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { useTranslate } from '@/i18n/use-translate'
+import { useTopoTeamFeatureBlocked } from '@/lib/topo-team-policy'
+import { TOPO_CLOUD_TEAM_POLICY_FLAGS } from '../../../../../../shared/topo-profiles/topo-cloud-team-policy'
 import { BrowserDataImportDialog } from '../../import/BrowserDataImportDialog'
 import { shouldShowBrowserImportHint } from './browser-import-hint-visibility'
 import {
@@ -25,6 +27,9 @@ export function BrowserImportHintButton({
   clientHostedPage = null
 }: BrowserImportHintButtonProps): React.JSX.Element | null {
   const t = useTranslate()
+  const cookieImportBlocked = useTopoTeamFeatureBlocked(
+    TOPO_CLOUD_TEAM_POLICY_FLAGS.browserCookieImport
+  )
   const { pageRoute, detectedBrowsers, detectedBrowsersLoaded, fetchDetectedBrowsers } =
     useBrowserPageCookieImport(worktreeId, clientHostedPage)
   const [open, setOpen] = useState(false)
@@ -42,7 +47,7 @@ export function BrowserImportHintButton({
     void fetchDetectedBrowsers()
   }, [fetchDetectedBrowsers])
 
-  if (!shouldShow) {
+  if (cookieImportBlocked || !shouldShow) {
     return null
   }
 

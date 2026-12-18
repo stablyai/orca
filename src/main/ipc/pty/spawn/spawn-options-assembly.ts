@@ -1,4 +1,3 @@
-import type { PtyCellSize } from '../../../../shared/terminal/pty/pty-cell-size'
 import { resolveStartupShell } from '../../../../shared/agent-launch/startup/tui-agent-startup-shell'
 import {
   resolveAvailableWindowsTerminalShell,
@@ -24,27 +23,15 @@ import type { TerminalMcpPaneLaunch } from '../../../mcp-servers/terminal/termin
 import { withSpawnTerminalMcpServers } from '../../../mcp-servers/terminal/terminal-mcp-spawn-step'
 import { planClaudeRootLaunch } from '../../../../shared/agent-launch/permissions/claude-root-bypass-launch'
 import { injectTerminalProjectEnv } from './terminal-project-env'
+import { withClaudeForkResumeFallback } from './claude-fork-resume-fallback'
+import type { PtySpawnLaunchArgs } from './spawn-launch-args'
 
 import type { BrainLaunchStore } from '../../../brain/brain-launch-instructions'
 
 type TrustInput = Parameters<typeof applyAgentWorkspaceTrustToSpawn>[0]
 
 export type PtySpawnLaunchOptionsInput = {
-  args: {
-    cols: number
-    rows: number
-    cell?: PtyCellSize
-    launchAgent?: unknown
-    command?: string
-    commandDelivery?: PtySpawnOptions['commandDelivery']
-    startupCommandDelivery?: PtySpawnOptions['startupCommandDelivery']
-    worktreeId?: string
-    trustWorktreeId?: string
-    tabId?: unknown
-    connectionId?: string | null
-    shellOverride?: string
-    telemetry?: { agent_kind?: unknown }
-  }
+  args: PtySpawnLaunchArgs
   env: Record<string, string> | undefined
   /** Mutated: OpenCode prep may add the keys its launch must drop. */
   envToDelete: string[]
@@ -129,7 +116,7 @@ export async function assemblePtySpawnLaunchOptions(input: PtySpawnLaunchOptions
   )
   const mcp = await withSpawnTerminalMcpServers(input, {
     launchAgent,
-    command: openCodeLaunch.command,
+    command: await withClaudeForkResumeFallback(input, openCodeLaunch.command, launchAgent, shell),
     env,
     shell,
     connectionId

@@ -13,6 +13,14 @@ import { activateBrowserWorkspaceTab } from './browser/workspace/browser-workspa
 import { resolveSshWorkspaceBrowserRouteEligibility } from './browser/workspace/ssh-workspace-browser-route-eligibility'
 import { showBrowserOpenFailure } from './browser/workspace/workspace-browser-open-failure-toast'
 import { findFolderWorkspaceOwner } from './workspace/ownership/folder-workspace-runtime-owner'
+import {
+  isCurrentTabWindowWorkspace,
+  isWorkspaceOwnedByThisWindow
+} from './workspace/ownership/window-ownership-client'
+import {
+  claimFloatingTerminalForThisWindow,
+  isFloatingTerminalOwnedByThisWindow
+} from './workspace/ownership/window-ownership-index'
 import { resolveWorktreeOperationRoute } from './workspace/ownership/worktree-operation-route'
 import {
   connectorBrowserChoices,
@@ -35,6 +43,7 @@ async function openInBotWorkspace(
   bot: BotRef,
   url: string,
   signal: AbortSignal,
+  keepViewForForeignHome: boolean,
   onBeforeWorkspaceReveal?: () => void
 ): Promise<BrowserOpenResult | null> {
   const reveal = captureBrowserLinkReveal(useAppStore.getState)
@@ -56,6 +65,29 @@ async function openInBotWorkspace(
   const environmentId = host.kind === 'runtime' ? host.environmentId : null
   if (route.executionHostId !== host.id || route.runtimeEnvironmentId !== environmentId) {
     return null
+  }
+  if (
+    keepViewForForeignHome &&
+    !isWorkspaceOwnedByThisWindow(workspaceId, host.id) &&
+    !isCurrentTabWindowWorkspace(workspaceId, host.id)
+  ) {
+    if (!isFloatingTerminalOwnedByThisWindow()) {
+      if (!(await claimFloatingTerminalForThisWindow()) || signal.aborted) {
+        return null
+      }
+      // A release can finish without a transfer, and its ownership push can race the reply.
+      const owned =
+        isFloatingTerminalOwnedByThisWindow() ||
+        isWorkspaceOwnedByThisWindow(
+          FLOATING_TERMINAL_WORKTREE_ID,
+          'local',
+          await window.api.ownership?.get()
+        )
+      if (!owned || signal.aborted || !reveal.canReveal()) {
+        return null
+      }
+    }
+    return openInFloatingWorkspace(url, signal)
   }
   // An SSH deployment with routing on has no desktop-egress browser route in its workspace.
   if (
@@ -166,11 +198,13 @@ export async function openConnectorPageIn(
   signal: AbortSignal,
   {
     keepView,
+    keepViewForForeignHome = false,
     onOpenedInTopo,
     onBeforeWorkspaceReveal
   }: {
     /** Some setup dialogs belong to the current view and must survive opening the local browser. */
     keepView?: boolean
+    keepViewForForeignHome?: boolean
     onOpenedInTopo?: (localPage?: BrowserOpenResult) => void
     onBeforeWorkspaceReveal?: () => void
   } = {}
@@ -213,7 +247,13 @@ export async function openConnectorPageIn(
     }
     const localPage = await (keepView
       ? openInFloatingWorkspace(parsed.href, signal)
-      : openInBotWorkspace(bot, parsed.href, signal, onBeforeWorkspaceReveal))
+      : openInBotWorkspace(
+          bot,
+          parsed.href,
+          signal,
+          keepViewForForeignHome,
+          onBeforeWorkspaceReveal
+        ))
     if (signal.aborted) {
       return false
     }

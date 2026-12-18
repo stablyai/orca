@@ -12,6 +12,12 @@ import type { ResolvedWorktree } from './catalog/runtime-worktree-path-identity'
 import { resolveWorktreeHostRouting } from './catalog/worktree-launch-host-repo'
 import { findRuntimeWorkspaceFileOwner } from '../../../shared/file-access/runtime-workspace-file-owner'
 import { RuntimePreallocatedTerminalHandles } from '../terminal/identity/preallocated-terminal-handles'
+import { worktreeMetaIdentityKey } from '../../../shared/worktree/identity'
+
+type FileTargetRequest =
+  | { workspaceId: string; relativePath: string }
+  | { absolutePath: string; executionHostId: ExecutionHostId; alias?: string }
+
 export abstract class TopoRuntimeWithResolveKnownWorkspaceFileTarget extends RuntimePreallocatedTerminalHandles {
   protected abstract listResolvedWorktrees(
     ...args: Parameters<RuntimeWorkspaceCatalog['listResolvedWorktrees']>
@@ -38,19 +44,30 @@ export abstract class TopoRuntimeWithResolveKnownWorkspaceFileTarget extends Run
   protected async resolveKnownWorkspaceFileTarget(
     absolutePath: string,
     executionHostId: ExecutionHostId
-  ): Promise<{
-    worktree: ResolvedWorktree
-    executionHostId: ExecutionHostId
-    relativePath: string
-  } | null> {
+  ) {
+    return this.findWorkspaceFileTarget(await this.listResolvedWorktrees(), {
+      absolutePath,
+      executionHostId
+    })
+  }
+
+  peekPublishedWorkspaceFileTarget(request: FileTargetRequest) {
+    const snapshot = this.resolvedWorktrees.peek()
+    const target = this.findWorkspaceFileTarget(snapshot?.worktrees ?? [], request)
+    // Only a published list can establish that a file is outside every workspace.
+    return target ?? (snapshot ? null : undefined)
+  }
+
+  private findWorkspaceFileTarget(
+    resolvedWorktrees: readonly ResolvedWorktree[],
+    request: FileTargetRequest
+  ) {
     const targets = new Map<
       string,
       { worktree: ResolvedWorktree; executionHostId: ExecutionHostId }
     >()
     const repos = this.store?.getRepos() ?? []
     const repoOwners = createRepoRowExecutionHostLookup(repos)
-    const resolvedWorktrees = await this.listResolvedWorktrees()
-    const visibilityOwners = createRepoRowExecutionHostLookup(this.store?.getRepos() ?? [])
     const visibilitySourceMatchersByRepoId =
       this.buildRuntimeVisibilitySourceMatchersByRepoId(resolvedWorktrees)
     for (const worktree of resolvedWorktrees) {
@@ -68,7 +85,7 @@ export abstract class TopoRuntimeWithResolveKnownWorkspaceFileTarget extends Run
             : undefined,
           true,
           undefined,
-          visibilityOwners
+          repoOwners
         )
       ) {
         continue
@@ -93,6 +110,16 @@ export abstract class TopoRuntimeWithResolveKnownWorkspaceFileTarget extends Run
       }
     }
 
+    if ('workspaceId' in request) {
+      const matches = [...targets.values()].filter(({ worktree }) =>
+        request.workspaceId.startsWith('identity:')
+          ? request.workspaceId.slice('identity:'.length) ===
+            (worktree.identity?.key ?? worktreeMetaIdentityKey(worktree.id, worktree))
+          : request.workspaceId === worktree.id
+      )
+      return matches.length === 1 ? { ...matches[0], relativePath: request.relativePath } : null
+    }
+    const { absolutePath, executionHostId, alias } = request
     const owner = findRuntimeWorkspaceFileOwner(
       [...targets.values()].map((target) => ({
         workspaceId: target.worktree.id,
@@ -100,7 +127,8 @@ export abstract class TopoRuntimeWithResolveKnownWorkspaceFileTarget extends Run
         executionHostId: target.executionHostId
       })),
       absolutePath,
-      executionHostId
+      executionHostId,
+      alias
     )
     if (!owner) {
       return null

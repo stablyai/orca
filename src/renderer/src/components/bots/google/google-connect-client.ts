@@ -357,3 +357,6 @@ export async function cancelGoogleSignIn(): Promise<void> {
     await callRuntimeRpc(run.target, 'google.signIn.cancel', { flowId: run.flowId }).catch(() => {})
   }
 }
+
+export const readGoogleHost = (target: RuntimeClientTarget): GoogleHostView =>
+  views.get(keyOf(target))?.view ?? { status: 'loading' }

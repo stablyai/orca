@@ -501,6 +501,10 @@
     "nativeChatProse": {
       "attachedImage": "Ekli görsel",
       "openImageHint": "Görseli tam boyutta açar",
+      "imageUnavailable": "Görsel yüklenemedi",
+      "imageRetry": "Görsel yüklenemedi · Yeniden denemek için dokunun",
+      "imageLoading": "Görsel yükleniyor…",
+      "retryImageHint": "Görseli yeniden yüklemeyi dener",
       "pastedImage": "Yapıştırılan görsel",
       "imageCount": "{{count}} görsel"
     },
@@ -536,7 +540,8 @@
       "task": "Görev",
       "scheduling": "Planlanıyor",
       "scheduled": "Planlandı",
-      "opensDetails": "Ayrıntıları açar"
+      "opensDetails": "Ayrıntıları açar",
+      "loadedSkill": "{{value0}} becerisi yüklendi"
     },
     "nativeChatUserMessageFold": {
       "loadFailed": "Tam mesajı yeniden yükle",
@@ -647,7 +652,17 @@
       "queuedState": "Sıraya alındı",
       "resume": "Devam ettir",
       "resumeSending": "Kuyruktaki mesajları göndermeye devam et",
-      "sendAll": "Tümünü gönder"
+      "sendAll": "Tümünü gönder",
+      "alreadySent": "Bu mesaj zaten gönderildi.",
+      "alreadySentInComposer": "Zaten gönderildi — metniniz hâlâ yazma kutusunda.",
+      "cannotEdit": "Bu mesaj düzenlenemez.",
+      "editInChatBox": "Düzenlemeniz sohbet kutusunda.",
+      "queueChangedMove": "Bu kuyruk değişti. Mesajı taşımayı yeniden deneyin.",
+      "reconnectToEdit": "Düzenlemek için yeniden bağlanın.",
+      "couldNotSend": "Gönderilemedi",
+      "couldNotSendRetryAfterTurn": "Gönderilemedi · Bu turdan sonra yeniden deneyin",
+      "sendFailedWaitForAgent": "Gönderilemedi — ajan bitirdiğinde yeniden denemek için Gönder’e dokunun",
+      "stoppedBeforeSent": "Gönderilmeden önce durduruldu"
     },
     "offlineQueue": {
       "failed": "Gönderilemedi — yeniden denemek için Gönder'e dokunun",
@@ -902,7 +917,22 @@
       "windowWeeklyModel": "haftalık model",
       "switchAccount": "Hesap değiştir",
       "accounts": "Hesaplar",
-      "accountUnavailable": "Bu sohbet başka bir hesaba taşınamaz. Bunun yerine sohbeti başka bir ajana devredin."
+      "accountUnavailable": "Bu sohbet başka bir hesaba taşınamaz. Bunun yerine sohbeti başka bir ajana devredin.",
+      "title": "Kullanım sınırı",
+      "titleSession": "Oturum sınırı",
+      "titleWeekly": "Haftalık sınır",
+      "titleWeeklyModel": "Haftalık model sınırı",
+      "titleCredits": "Ek kullanım sınırı",
+      "metaReset": "Sıfırlandı",
+      "metaResets": "Sıfırlanma zamanı: {{time}}",
+      "metaLimitedAccount": "{{account}} · {{time}}",
+      "autoContinue": "Otomatik devam et",
+      "autoContinueAt": "Otomatik devam zamanı: {{time}}",
+      "autoContinueFailed": "Otomatik devam ayarı değiştirilemedi. Yeniden deneyin.",
+      "providerAccounts": "{{agent}} hesabı",
+      "providerAccountsNote": "Bu bilgisayardaki tüm {{agent}} sohbetlerinde kullanılan hesabı değiştirir.",
+      "accountOutUntil": "Sınır doldu · Yenilenme: {{time}}",
+      "accountPercentUsed": "%{{value}} kullanıldı"
     },
     "useImageUpload": {
       "attachFailed": "Eklenemedi",
@@ -1109,7 +1139,10 @@
         "message": "Mesaj",
         "handedOff": "Devredildi",
         "task": "Görev"
-      }
+      },
+      "agentWorker": "{{agent}} alt ajanı",
+      "openChat": "Sohbeti aç",
+      "openWorker": "Alt ajanı aç"
     },
     "urlRequest": {
       "title": "Oturum açmanız istendi",
@@ -1586,7 +1619,9 @@
       "planUpdated": "plan güncellendi",
       "tool": "1 araç",
       "tools": "{{value0}} araç",
-      "failed": "{{value0}} başarısız"
+      "failed": "{{value0}} başarısız",
+      "worker": "1 alt ajan",
+      "workers": "{{value0}} alt ajan"
     },
     "toolSheet": {
       "failed": "Başarısız",
@@ -1602,7 +1637,36 @@
       "copyAnswer": "Yanıtı kopyala",
       "headOnly": "Yalnızca başlangıç gösteriliyor. Kalanını yüklemek için yeniden açın.",
       "asked": "İstenen",
-      "answer": "Yanıt"
+      "answer": "Yanıt",
+      "taskResult": "Arka plan görevi"
+    },
+    "liveRail": {
+      "title": "Şu anda çalışanlar",
+      "failedSection": "Başarısız işlemler",
+      "planSection": "Plan",
+      "planProgress": "Tamamlanan: {{value0}}/{{value1}}",
+      "tasksSection": "Arka planda",
+      "workersSection": "Alt ajanlar",
+      "stopAll": "Tümünü durdur",
+      "asks": "Yanıtınız bekleniyor: {{value0}}",
+      "working": "Çalışıyor",
+      "failed": "İşlem başarısız",
+      "failedCount": "Başarısız: {{count}}",
+      "needsYou": "İlginizi bekliyor",
+      "needYouCount": "İlginizi bekleyen: {{count}}",
+      "running": "Çalışıyor",
+      "commandCount_one": "{{count}} komut",
+      "commandCount_other": "{{count}} komut",
+      "taskCount_one": "{{count}} görev",
+      "taskCount_other": "{{count}} görev",
+      "workerCount_one": "{{count}} alt ajan",
+      "workerCount_other": "{{count}} alt ajan"
+    },
+    "liveLine": {
+      "waitingOnCommands_one": "{{count}} komutun tamamlanması bekleniyor",
+      "waitingOnCommands_other": "{{count}} komutun tamamlanması bekleniyor",
+      "waitingOnTasks_one": "{{count}} arka plan görevinin tamamlanması bekleniyor",
+      "waitingOnTasks_other": "{{count}} arka plan görevinin tamamlanması bekleniyor"
     }
   },
   "common": {
@@ -1929,7 +1993,9 @@
       "branchChoiceNeedsNewerTopo": "Dal seçmek daha yeni bir sürüm gerektirir."
     },
     "newWorktreeModal": {
-      "remoteRepository": "Uzak repository"
+      "remoteRepository": "Uzak repository",
+      "agentDetectionFailed": "Yüklü ajanlar kontrol edilemedi",
+      "agentDetectionPending": "Yüklü ajanlar kontrol ediliyor…"
     },
     "newWorktreeModalDrawers": {
       "agent": "Ajan",
@@ -2788,6 +2854,10 @@
       "emptyFile": "Boş dosya",
       "imageLabel": "{{title}} görseli"
     },
+    "filePreviewShare": {
+      "preparing": "Dosya paylaşıma hazırlanıyor…",
+      "retry": "Paylaşmayı yeniden dene"
+    },
     "filePreviewEditableSource": {
       "editorLabel": "{{title}} düzenleyicisi"
     },
@@ -2929,7 +2999,9 @@
       "automations": "Otomasyonlar",
       "usage": "Kullanım",
       "agents": "Ajanlar",
-      "chooseComputer": "{{desktop}}, başka bir masaüstü seçin"
+      "chooseComputer": "{{desktop}}, başka bir masaüstü seçin",
+      "more": "Diğer",
+      "activity": "Etkinlik"
     },
     "usage": {
       "active": "Etkin",
@@ -6904,7 +6976,7 @@
     "section": {
       "title": "Botlar",
       "summary": "{{title}}: {{total}} bot; {{attention}} bot sizden işlem bekliyor, {{unread}} okunmamış, {{working}} bot çalışıyor",
-      "loadingStatus": "Botlar yükleniyor…",
+      "loadingStatus": "Bots yükleniyor…",
       "loadingShort": "Yükleniyor…",
       "newBot": "Yeni bot",
       "reorderTitle": "Botları yeniden sırala",
@@ -6921,7 +6993,7 @@
       "noBotsYet": "Henüz bot yok.",
       "offline": "Çevrimdışı",
       "offEnd": "{{host}} üzerinde botlar kapalı.",
-      "readFailed": "{{host}} üzerindeki botlar yüklenemedi. Yeniden denemek için aşağı çekin.",
+      "readFailed": "{{host}} üzerindeki Bots yüklenemedi. Yeniden denemek için aşağı çekin.",
       "updateToSee": "Botlarını görmek için {{host}} üzerinde Topo’yı güncelleyin.",
       "showMore": "{{count}} tane daha göster",
       "showMoreBots_one": "{{count}} bot daha göster",
@@ -8387,6 +8459,7 @@
         "copyLink": "Bağlantıyı kopyala",
         "copyPath": "Yolu kopyala",
         "fileOutside": "{{path}} bu botun klasöründe değil",
+        "fileInOtherWorkspace": "{{path}} bu botun klasöründe değil. Dosyayı ait olduğu çalışma alanının Dosyalar bölümünden açın.",
         "automation": "Otomasyon",
         "automationOn": "Bu öğe için ajanı uyandıracak",
         "watchingPr": "PR #{{number}} izleniyor"

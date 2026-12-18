@@ -52,7 +52,7 @@ const STRUCTURED_SLASH_COMMAND_DESCRIPTIONS: DescriptionCopy = {
 export function localizeMobileStructuredSlashCommands(
   commands: readonly SlashCommandSuggestion[],
   t: Translate,
-  conversationCommands: readonly AgentSessionConversationCommand[],
+  conversationCommands: readonly AgentSessionConversationCommand[] | undefined,
   agent: string
 ): readonly SlashCommandSuggestion[] {
   // Rows keep their identity unless translated; an untouched list is returned as is.
@@ -66,7 +66,7 @@ export function localizeMobileStructuredSlashCommands(
       command.topoOwned ||
       STRUCTURED_AGENT_SESSION_SLASH_COMMANDS.some(({ name }) => name === command.name) ||
       (isAgentSessionConversationCommand(command.name) &&
-        conversationCommands.includes(command.name))
+        conversationCommands?.includes(command.name) === true)
     let nextDescription: string | undefined
     if (hostOwned) {
       const byDescription = Object.hasOwn(STRUCTURED_SLASH_COMMAND_DESCRIPTIONS, command.name)

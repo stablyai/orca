@@ -191,7 +191,7 @@ export function PluginManager({
   const everythingInstalled =
     filter === 'available' &&
     !narrowed &&
-    !browse.onlyNew &&
+    !browse.highlight &&
     resultsReady &&
     !catalog.error &&
     catalog.sources.length > 0 &&
@@ -377,18 +377,17 @@ export function PluginManager({
           <PluginAllInstalled onShowInstalled={() => setTab('installed')} />
         ) : browsing ? (
           <div className="@container/plugin-catalog space-y-8">
-            {!narrowed && !browse.onlyNew && !catalog.loading && installedReady ? (
+            {!narrowed && !browse.highlight && !catalog.loading && installedReady ? (
               <PluginCatalogHighlights
                 entries={allEntries}
                 topoVersion={topoVersion}
                 cardHandlers={cardHandlers}
                 onSeeAll={browse.seeAll}
                 onSeeThemes={browse.seeThemes}
-                onSeeNew={browse.seeNew}
               />
             ) : null}
             {/* Why the error and loading too: until installed plugins are read, Not installed can't tell what you have. */}
-            {(filter === 'all' && !browse.onlyNew) || !installedReady ? installedGroup : null}
+            {(filter === 'all' && !browse.highlight) || !installedReady ? installedGroup : null}
             {filter === 'available' && !installedReady ? null : (
               <PluginBrowseAll
                 browse={browse}

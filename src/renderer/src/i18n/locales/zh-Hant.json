@@ -151,7 +151,7 @@
       "quitDuringMoveConfirm": "仍要結束"
     },
     "loadingActivity": "正在載入活動…",
-    "loadingBots": "正在載入機器人…",
+    "loadingBots": "正在載入 bots…",
     "createProject": {
       "errors": {
         "nameEmpty": "名稱不可為空白",
@@ -2536,6 +2536,15 @@
     "keepAwake": {
       "teamDisabled": "你的團隊已關閉「保持電腦處於喚醒狀態」。"
     },
+    "keepScreenOn": {
+      "title": "保持螢幕開啟",
+      "description": "Topo 讓此電腦保持喚醒時，螢幕會保持開啟。關閉此設定後，螢幕可以關閉並鎖定。",
+      "descriptionRequired": "此電腦在螢幕關閉後可能會進入睡眠，因此 Topo 讓電腦保持喚醒時也會保持螢幕開啟。",
+      "menuDescription": "不讓螢幕關閉",
+      "menuRequired": "此電腦需要螢幕開啟才能保持喚醒",
+      "keywordScreen": "螢幕",
+      "keywordLock": "鎖定"
+    },
     "artifacts": {
       "teamDisabled": "你的團隊已關閉成品分享。",
       "hostReadFailed": "無法從 {{host}} 載入成品發布設定。",
@@ -2724,8 +2733,8 @@
       "move": {
         "title": "要將 {{name}} 移至 Topo 嗎？",
         "allTitle": "要將 {{count}} 個伺服器移至 Topo 嗎？",
-        "line": "新增或使用此主機現有的伺服器項目。Topo 會先備份 {{agents}} 的設定，再嘗試移除符合條件的副本。",
-        "allLine": "逐一移動伺服器，失敗時停止。Topo 會新增或使用各主機現有的項目，並先備份 {{agents}} 的設定，再嘗試移除符合條件的副本。",
+        "line": "新增或沿用此主機的伺服器項目。Topo 會嘗試從 {{agents}} 的設定中移除符合條件的副本，並在編輯每個檔案前先備份該檔案。",
+        "allLine": "逐一移動伺服器，失敗時停止。Topo 會新增或沿用主機上的各個項目，嘗試從 {{agents}} 的設定中移除符合條件的副本，並在編輯每個檔案前先備份該檔案。",
         "confirm": "移動",
         "allTitle_other": "要將 {{count}} 個伺服器移至 Topo 嗎？",
         "allTitle_one": "要將 {{count}} 個伺服器移至 Topo 嗎？"
@@ -3367,7 +3376,7 @@
           "slack": "slack",
           "question": "問題",
           "cards": "卡片",
-          "bots": "bots",
+          "bots": "機器人",
           "items": "項目"
         }
       }
@@ -4276,18 +4285,25 @@
             "toast": {
               "undecryptableAppBound": "Topo 無法解密此瀏覽器的 {{value0}} 個 Cookie，因為它們使用應用程式繫結加密。你可以使用「從檔案…」從檔案匯入 Cookie。",
               "undecryptableAppBoundMixed": "Topo 無法解密此瀏覽器的 {{value0}} 個 Cookie，因為它們使用應用程式繫結加密；另有 {{value1}} 個 Cookie 因其他原因無法解密。你可以使用「從檔案…」從檔案匯入 Cookie。",
-              "undecryptableKeyring": "由於系統金鑰環無法使用，有 {{value0}} 個 Cookie 無法解密。請解鎖登入金鑰環（或安裝 gnome-keyring 等 Secret Service 供應者），再重新匯入。",
-              "undecryptableKeyringMixed": "因系統金鑰環無法使用，有 {{value0}} 個 Cookie 無法解密；另外 {{value1}} 個 Cookie 因其他原因無法解密。請解鎖登入金鑰環（或安裝 gnome-keyring 等 Secret Service 供應者），再重新匯入。",
+              "undecryptableKeyring_one": "由於系統金鑰環無法使用，有 {{value0}} 個 Cookie 無法解密。請解鎖登入金鑰環（或安裝 gnome-keyring 等 Secret Service 供應者），再重新匯入。",
+              "undecryptableKeyring_other": "由於系統金鑰環無法使用，有 {{value0}} 個 Cookie 無法解密。請解鎖登入金鑰環（或安裝 gnome-keyring 等 Secret Service 供應者），再重新匯入。",
+              "undecryptableKeyringMixed_one": "因系統金鑰環無法使用，有 {{value0}} 個 Cookie 無法解密；另外 {{value1}} 個 Cookie 因其他原因無法解密。請解鎖登入金鑰環（或安裝 gnome-keyring 等 Secret Service 供應者），再重新匯入。",
+              "undecryptableKeyringMixed_other": "因系統金鑰環無法使用，有 {{value0}} 個 Cookie 無法解密；另外 {{value1}} 個 Cookie 因其他原因無法解密。請解鎖登入金鑰環（或安裝 gnome-keyring 等 Secret Service 供應者），再重新匯入。",
               "secretToolMissing": "Topo 無法讀取 {{browser}} 的 {{count}} 個加密 Cookie，因為尚未安裝 secret-tool。請安裝 libsecret-tools（或所用發行版的對應套件），然後重新匯入。",
               "cookieKeyLocked": "Topo 無法讀取 {{browser}} 的 {{count}} 個加密 Cookie，因為系統金鑰環已鎖定或存取遭拒。請解鎖登入金鑰環，若出現提示則允許存取，再重新匯入。",
               "cookieKeyUnavailable": "Topo 無法讀取 {{browser}} 的 {{count}} 個加密 Cookie，因為無法讀取 Cookie 加密金鑰。請重試匯入、使用「從檔案…」匯入 Cookie，或直接在 Topo 中登入。",
-              "otherUndecryptableCookies": "另有 {{count}} 個 Cookie 因其他原因無法解密。",
-              "undecryptableUnknown": "有 {{value0}} 個 Cookie 無法解密，已略過。請完全關閉來源瀏覽器，再嘗試匯入。",
+              "otherUndecryptableCookies_one": "另有 {{count}} 個 Cookie 因其他原因無法解密。",
+              "otherUndecryptableCookies_other": "另有 {{count}} 個 Cookie 因其他原因無法解密。",
+              "undecryptableUnknown_one": "有 {{value0}} 個 Cookie 無法解密，已略過。請完全關閉來源瀏覽器，再嘗試匯入。",
+              "undecryptableUnknown_other": "有 {{value0}} 個 Cookie 無法解密，已略過。請完全關閉來源瀏覽器，再嘗試匯入。",
               "unrecognizedWarning": "Cookie 匯入完成，但出現目前版本的 Topo 無法辨識的警告。請更新 Topo 以查看詳細資訊，並在使用此設定檔的 Cookie 前先行檢查。",
-              "undecryptableUnrecognizedReason": "有 {{value0}} 個 Cookie 因目前版本的 Topo 無法辨識的原因而略過，且無法解密。請更新 Topo 以查看詳細資訊，再重新匯入。",
-              "cookiesSkipped": "已略過 {{value0}} 個 Cookie。",
+              "undecryptableUnrecognizedReason_one": "有 {{value0}} 個 Cookie 因目前版本的 Topo 無法辨識的原因而略過，且無法解密。請更新 Topo 以查看詳細資訊，再重新匯入。",
+              "undecryptableUnrecognizedReason_other": "有 {{value0}} 個 Cookie 因目前版本的 Topo 無法辨識的原因而略過，且無法解密。請更新 Topo 以查看詳細資訊，再重新匯入。",
+              "cookiesSkipped_one": "已略過 {{value0}} 個 Cookie。",
+              "cookiesSkipped_other": "已略過 {{value0}} 個 Cookie。",
               "partitionSkippedCounts": "網站分割區無法讀取的 Cookie：{{value0}} 個。連帶略過的 Cookie：{{value1}} 個。重新登入前，請先在此設定檔中檢查這些網站。",
-              "partitionSkipped": "有 {{value0}} 個 Cookie 因無法讀取其網站分割區而未匯入。請在 Topo 中重新登入這些網站。",
+              "partitionSkipped_one": "有 {{value0}} 個 Cookie 因無法讀取其網站分割區而未匯入。請在 Topo 中重新登入這些網站。",
+              "partitionSkipped_other": "有 {{value0}} 個 Cookie 因無法讀取其網站分割區而未匯入。請在 Topo 中重新登入這些網站。",
               "locationClientHosted": "已在此裝置上為 {{value0}} 儲存。",
               "locationRemoteHost": "已在 {{value0}} 上讀取並儲存。",
               "googleCookiesSkippedLocal": "未匯入 Google Cookie。使用此設定檔在 Topo 中開啟瀏覽器，然後登入 Google。",
@@ -9002,15 +9018,17 @@
           "removeBatchGit_other": "刪除 {{count}} 個工作樹及其分支（未合併的分支會保留）。",
           "removeWithChildrenFolder_other": "從 Topo 中移除此工作區和 {{count}} 個子工作區，保留磁碟資料夾。",
           "removeWithChildrenMixed_other": "從 Topo 中移除此工作區和 {{count}} 個子工作區。Git 工作樹與已合併的分支將從磁碟刪除；資料夾工作區保留在磁碟上。",
-          "removeWithChildrenGit_other": "從磁碟刪除此工作區和 {{count}} 個子工作區。已合併的分支也會一併刪除。",
+          "alsoDeletesChildren_one": "同時刪除 {{count}} 個子工作區。",
+          "alsoDeletesChildren_other": "同時刪除 {{count}} 個子工作區。",
+          "keepsChildren_one": "保留 {{count}} 個子工作區。",
+          "keepsChildren_other": "保留 {{count}} 個子工作區。",
+          "removeSingleFolderFromTopo": "將其從 Topo 中移除。磁碟上的資料夾會保留。",
           "deleteSingleWorktreeAndBranch": "從磁碟刪除此工作區。已合併的分支也會一併刪除。",
-          "removeWithChildrenGit_one": "從磁碟刪除此工作區和 {{count}} 個子工作區。已合併的分支也會一併刪除。",
           "removeWithChildrenFolder_one": "從 Topo 中移除此工作區和 {{count}} 個子工作區，保留磁碟資料夾。",
           "removeWithChildrenMixed_one": "從 Topo 中移除此工作區和 {{count}} 個子工作區。Git 工作樹與已合併的分支將從磁碟刪除；資料夾工作區保留在磁碟上。",
           "removeBatchFolder_one": "從 Topo 移除 <target>{{count}} 個工作區</target>。磁碟上的專案資料夾不會被刪除。",
           "removeBatchMixed_one": "從 Topo 移除 <target>{{count}} 個工作區</target>。Git 工作樹也會從 git 和磁碟中移除；資料夾工作區只會移除 Topo 中的工作區項目。",
-          "removeBatchGit_one": "刪除 {{count}} 個工作樹及其分支（未合併的分支會保留）。",
-          "removeSingleFolderFromTopo": "將其從 Topo 中移除。磁碟上的資料夾會保留。"
+          "removeBatchGit_one": "刪除 {{count}} 個工作樹及其分支（未合併的分支會保留）。"
         },
         "DeleteWorktreeDirtyChangeHint": {
           "showLoadedPaths": "顯示已載入的路徑",
@@ -10460,7 +10478,6 @@
           "93c47b333a": "需要登入",
           "f2a265f8c7": "系統預設",
           "94d351af4a": "AI 帳戶",
-          "340d6f7a85": "各帳戶的登入資訊彼此獨立，並保留在此裝置上。",
           "ef91cfa06b": "Codex",
           "3fe7862418": "在你於此新增帳戶前，{{value0}} 會使用預設的 Claude 登入資訊。",
           "fcc4093fc1": "使用 {{value0}} 上的 Codex 登入資訊。",
@@ -12596,7 +12613,8 @@
                 "aic": "aic",
                 "credits": "AI 額度"
               }
-            }
+            },
+            "claudePolling": "輪詢"
           }
         },
         "advanced": {
@@ -28226,7 +28244,6 @@
       "signIn": "登入",
       "moreSignInOptions": "更多登入選項",
       "copySignInLink": "改為複製登入連結",
-      "signInLinkCopied": "已複製登入連結。請在隱私視窗中開啟它以使用其他帳戶登入。",
       "signInLinkCopyFailed": "無法複製連結。",
       "switchSessions": {
         "title": "已切換至 {{account}}",
@@ -28408,7 +28425,6 @@
       "busy": "請等待帳戶更新完成。",
       "checkWsl": "正在檢查 WSL 可用性…",
       "codexSessions": "只有新的 Codex 工作階段會使用所選帳戶。",
-      "copyClaude": "複製 Claude 登入連結",
       "details": "詳細資訊",
       "done": "完成",
       "include": "納入自動切換",

@@ -1,0 +1,76 @@
+// The managed topod launch must reach the guest intact with long home paths: on argv when it fits, else on stdin.
+import { spawn as spawnChild } from 'node:child_process'
+import { describe, expect, it } from 'vitest'
+import type { PipedProcessSpawner } from '@topo/process-host/process-spec'
+import { MAX_COMMAND_LINE_CHARS } from '../../../shared/shell/launch/windows-command-line-budget'
+import { execCommand } from '../../ssh/remote-exec/remote-exec-command'
+import { getRemoteHostPlatform } from '../../ssh/remote-host/ssh-remote-platform'
+import { topodLaunchCommand } from '../../managed-server/install/topod-remote-launch'
+import { createWslTopodHostTransport, WSL_STDIN_COMMAND_SCRIPT } from './wsl-topod-host-transport'
+
+const describeOnPosix = process.platform === 'win32' ? describe.skip : describe
+
+/** The issue's layout, under `home`, behind the activation fence check every recovery launch carries. */
+function fencedLaunch(home: string): string {
+  const remote = `${home}/.topo-remote`
+  const fence =
+    `[ "$(cat '${remote}/.topod-activation-transaction/.install-lock/.topo-fence-owner' 2>/dev/null)" = ` +
+    "'a7aa5ed6-78f6-4b62-9ee5-e008ee6c6bd0' ] || { echo __TOPOD_FENCE_LOST__; exit 75; }; "
+  return (
+    fence +
+    topodLaunchCommand(
+      getRemoteHostPlatform('linux-x64'),
+      {
+        remoteInstallDir: `${remote}/topod-0.1.0+ea1249cfa85c`,
+        nodePath: `${remote}/node/bin/node`,
+        fullVersion: '0.1.0+ea1249cfa85c',
+        userDataDir: `${home}/.topo`,
+        bindHost: '127.0.0.1',
+        port: 47821,
+        activationRoot: `${remote}/.topod-activation-transaction`
+      },
+      'setsid',
+      [['TOPO_WSL_TOPOD_HOST', '1']]
+    )
+  )
+}
+
+const LONG_HOME = `/home/${'u'.repeat(64)}`
+
+describeOnPosix('managed topod WSL launch command through the host transport', () => {
+  // Off the command loop (cold boot, all loops busy) the script goes on argv when it fits, else on stdin.
+  // The fixture's argv ids and quoting stand in for wsl.exe's; the budget counts Windows escapes.
+  it.each([
+    ['the issue paths', '/home/someuser'],
+    ['a 64-character user name', LONG_HOME],
+    ['a much longer home', `${LONG_HOME}/${'nested-'.repeat(40)}x`]
+  ])('parses and starts for %s', async (_case, home) => {
+    const lines: string[][] = []
+    // Stands in for wsl.exe: runs the guest argv after --exec with the local sh.
+    const spawn: PipedProcessSpawner = (spec) => {
+      const args = [...(spec.args ?? [])]
+      lines.push(args)
+      const guest = args.slice(args.indexOf('--exec') + 1)
+      return spawnChild(guest[0], guest.slice(1), { stdio: 'pipe' })
+    }
+    const transport = createWslTopodHostTransport({
+      target: { kind: 'wsl', id: 'wsl:Ubuntu', distro: 'Ubuntu', label: 'Ubuntu' },
+      spawn,
+      user: null,
+      commandLoops: false
+    })
+    try {
+      // sh parses the whole one-line script before running it, so `exit` proves it is well formed without launching.
+      const output = await execCommand(transport, `printf started; exit 0; ${fencedLaunch(home)}`)
+      expect(output).toBe('started')
+      expect(lines).toHaveLength(1)
+      // Past the Windows budget the script rides stdin instead of failing the spawn.
+      expect(lines[0].join(' ').length).toBeLessThanOrEqual(MAX_COMMAND_LINE_CHARS)
+      if (fencedLaunch(home).length > MAX_COMMAND_LINE_CHARS) {
+        expect(lines[0]).toContain(WSL_STDIN_COMMAND_SCRIPT)
+      }
+    } finally {
+      transport.dispose()
+    }
+  })
+})

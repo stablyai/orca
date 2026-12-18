@@ -1,5 +1,6 @@
 import {
   chmodSync,
+  existsSync,
   lstatSync,
   mkdirSync,
   mkdtempSync,
@@ -12,7 +13,7 @@ import {
 } from 'node:fs'
 import type * as FsPromises from 'node:fs/promises'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { isAbsolute, join, relative } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
@@ -40,7 +41,7 @@ vi.mock('node:fs/promises', async (importOriginal) => {
   return { ...actual, writeFile, open }
 })
 
-import { removePluginHookFiles } from './opencode-pi-plugin-hook-files'
+import { findPluginHookFiles, removePluginHookFiles } from './opencode-pi-plugin-hook-files'
 
 const dirs: string[] = []
 const BOM = String.fromCharCode(0xfeff)
@@ -59,6 +60,16 @@ function seedTuiPlugin(): { dir: string; entry: string; href: string } {
   mkdirSync(join(dir, 'plugins', 'topo-opencode-status-tui'), { recursive: true })
   writeFileSync(entry, 'process.env.TOPO_AGENT_HOOK_PORT\n')
   return { dir, entry, href: pathToFileURL(entry).href }
+}
+
+function seedPiExtension(agentDir: string, file: string, managed = true): string {
+  const target = join(agentDir, 'extensions', file)
+  mkdirSync(join(agentDir, 'extensions'), { recursive: true })
+  writeFileSync(
+    target,
+    managed ? '// @topo-managed-pi-extension\nexport default {}\n' : 'export default {}\n'
+  )
+  return target
 }
 
 const removeOpenCodePlugin = (dir: string) =>
@@ -146,4 +157,232 @@ describe('removePluginHookFiles', () => {
       expect(statSync(realPath).mode & 0o777).toBe(0o660)
     }
   )
+
+  it('finds and removes managed Pi, OMP, Prime Agent, and OpenCode files across env and launchSettings while preserving unmarked user files', async () => {
+    const root = mkdtempSync(join(tmpdir(), 'topo-relocated-hook-files-'))
+    dirs.push(root)
+    const homeDir = join(root, 'home')
+    const customPiDir = join(root, 'custom-pi-agent')
+    const customPrimeDir = join(root, 'custom-prime-agent')
+    const customOmpDir = join(homeDir, '.omp-custom', 'agent')
+    const pinnedOmpDir = join(root, 'omp-pinned')
+    const customXdg = join(root, 'xdg')
+
+    const managedPi = seedPiExtension(customPiDir, 'topo-agent-status.ts', true)
+    const userPi = seedPiExtension(customPiDir, 'topo-titlebar-spinner.ts', false)
+    const managedPrime = seedPiExtension(customPrimeDir, 'topo-agent-status.ts', true)
+    const managedOmp = seedPiExtension(customOmpDir, 'topo-agent-status.ts', true)
+    const pinnedOmp = seedPiExtension(pinnedOmpDir, 'topo-agent-status.ts', true)
+    const openCodePlugin = join(customXdg, 'opencode', 'plugins', 'topo-opencode-status.js')
+    mkdirSync(join(customXdg, 'opencode', 'plugins'), { recursive: true })
+    writeFileSync(openCodePlugin, 'process.env.TOPO_AGENT_HOOK_PORT\n')
+
+    const env = {
+      PI_CODING_AGENT_DIR: customPiDir,
+      PRIME_AGENT_CODING_AGENT_DIR: customPrimeDir,
+      PI_CONFIG_DIR: '.omp-custom',
+      XDG_CONFIG_HOME: customXdg
+    }
+    const launchSettings = {
+      agentDefaultEnv: { omp: { PI_CODING_AGENT_DIR: pinnedOmpDir } }
+    }
+
+    const found = await findPluginHookFiles({ homeDir, env, launchSettings })
+    expect(found).toEqual([
+      { agent: 'opencode', paths: [openCodePlugin] },
+      { agent: 'pi', paths: [managedPi] },
+      { agent: 'omp', paths: [pinnedOmp, managedOmp] },
+      { agent: 'prime-agent', paths: [managedPrime] }
+    ])
+
+    const removals = await removePluginHookFiles({ homeDir, env, launchSettings })
+    expect(removals).toEqual([
+      { agent: 'opencode', paths: [openCodePlugin], error: null },
+      { agent: 'pi', paths: [managedPi], error: null },
+      { agent: 'omp', paths: [pinnedOmp, managedOmp], error: null },
+      { agent: 'prime-agent', paths: [managedPrime], error: null }
+    ])
+    expect(existsSync(openCodePlugin)).toBe(false)
+    expect(existsSync(managedPi)).toBe(false)
+    expect(existsSync(pinnedOmp)).toBe(false)
+    expect(existsSync(managedOmp)).toBe(false)
+    expect(existsSync(managedPrime)).toBe(false)
+    expect(existsSync(userPi)).toBe(true)
+  })
+
+  it.skipIf(process.platform === 'win32')(
+    'discovers and removes relocated extensions exported only in shell startup files',
+    async () => {
+      const root = mkdtempSync(join(tmpdir(), 'topo-rc-hook-files-'))
+      dirs.push(root)
+      const homeDir = join(root, 'home')
+      mkdirSync(homeDir, { recursive: true })
+      const rcPiDir = join(homeDir, 'rc-pi')
+      const rcPrimeDir = join(homeDir, 'rc-prime')
+      const rcOmpDir = join(homeDir, '.omp-rc', 'agent')
+      const rcXdgDir = join(homeDir, 'rc-xdg')
+      writeFileSync(
+        join(homeDir, '.zshrc'),
+        `${[
+          'export PI_CODING_AGENT_DIR="$HOME/rc-pi"',
+          'export PRIME_AGENT_CODING_AGENT_DIR="$HOME/rc-prime"',
+          'export PI_CONFIG_DIR=".omp-rc"',
+          'export XDG_CONFIG_HOME="$HOME/rc-xdg"'
+        ].join('\n')}\n`
+      )
+
+      const piFile = seedPiExtension(rcPiDir, 'topo-agent-status.ts', true)
+      const primeFile = seedPiExtension(rcPrimeDir, 'topo-agent-status.ts', true)
+      const ompFile = seedPiExtension(rcOmpDir, 'topo-agent-status.ts', true)
+      const openCodeFile = join(rcXdgDir, 'opencode', 'plugins', 'topo-opencode-status.js')
+      mkdirSync(join(rcXdgDir, 'opencode', 'plugins'), { recursive: true })
+      writeFileSync(openCodeFile, 'process.env.TOPO_AGENT_HOOK_PORT\n')
+
+      const env = { HOME: homeDir, SHELL: '/bin/zsh' }
+      expect(await findPluginHookFiles({ homeDir, env })).toEqual([
+        { agent: 'opencode', paths: [openCodeFile] },
+        { agent: 'pi', paths: [piFile] },
+        { agent: 'omp', paths: [ompFile] },
+        { agent: 'prime-agent', paths: [primeFile] }
+      ])
+      expect(await removePluginHookFiles({ homeDir, env })).toEqual([
+        { agent: 'opencode', paths: [openCodeFile], error: null },
+        { agent: 'pi', paths: [piFile], error: null },
+        { agent: 'omp', paths: [ompFile], error: null },
+        { agent: 'prime-agent', paths: [primeFile], error: null }
+      ])
+      expect(existsSync(openCodeFile)).toBe(false)
+      expect(existsSync(piFile)).toBe(false)
+      expect(existsSync(ompFile)).toBe(false)
+      expect(existsSync(primeFile)).toBe(false)
+
+      // Bash login files (.bash_profile and .profile) are both collected so neither real Bash nor
+      // readShellStartupEnvVar installs are orphaned, and PI_CONFIG_DIR='.' resolves to ~/agent.
+      const profileBashPi = join(homeDir, 'bash-profile-pi')
+      const dotProfileBashPi = join(homeDir, 'dot-profile-pi')
+      const profileBashFile = seedPiExtension(profileBashPi, 'topo-agent-status.ts', true)
+      const dotProfileBashFile = seedPiExtension(dotProfileBashPi, 'topo-agent-status.ts', true)
+      const dotOmpFile = seedPiExtension(join(homeDir, 'agent'), 'topo-agent-status.ts', true)
+      writeFileSync(
+        join(homeDir, '.bash_profile'),
+        'export PI_CODING_AGENT_DIR="$HOME/bash-profile-pi"\nexport PI_CONFIG_DIR="."\n'
+      )
+      writeFileSync(
+        join(homeDir, '.profile'),
+        'export PI_CODING_AGENT_DIR="$HOME/dot-profile-pi"\n'
+      )
+      const bashEnv = { HOME: homeDir, SHELL: '/bin/bash' }
+      expect(
+        await removePluginHookFiles({ homeDir, openCodeConfigDir: root, env: bashEnv })
+      ).toEqual([
+        { agent: 'pi', paths: [profileBashFile, dotProfileBashFile], error: null },
+        { agent: 'omp', paths: [dotOmpFile], error: null }
+      ])
+      expect(existsSync(profileBashFile)).toBe(false)
+      expect(existsSync(dotProfileBashFile)).toBe(false)
+      expect(existsSync(dotOmpFile)).toBe(false)
+    }
+  )
+
+  it('deduplicates overlapping env dirs and shared relocated targets so removal never double-unlinks', async () => {
+    const root = mkdtempSync(join(tmpdir(), 'topo-dedupe-hook-files-'))
+    dirs.push(root)
+    const homeDir = join(root, 'home')
+    const defaultOmpDir = join(homeDir, '.omp', 'agent')
+    const ompFile = seedPiExtension(defaultOmpDir, 'topo-agent-status.ts', true)
+
+    const envDefaultOverlap = { PI_CODING_AGENT_DIR: defaultOmpDir }
+    expect(
+      await findPluginHookFiles({ homeDir, openCodeConfigDir: root, env: envDefaultOverlap })
+    ).toEqual([{ agent: 'omp', paths: [ompFile] }])
+    expect(
+      await removePluginHookFiles({ homeDir, openCodeConfigDir: root, env: envDefaultOverlap })
+    ).toEqual([{ agent: 'omp', paths: [ompFile], error: null }])
+    expect(existsSync(ompFile)).toBe(false)
+
+    const sharedRelocated = join(root, 'shared-agent')
+    const sharedFile = seedPiExtension(sharedRelocated, 'topo-agent-status.ts', true)
+    const envShared = {
+      PI_CODING_AGENT_DIR: sharedRelocated,
+      PRIME_AGENT_CODING_AGENT_DIR: sharedRelocated
+    }
+    expect(await findPluginHookFiles({ homeDir, openCodeConfigDir: root, env: envShared })).toEqual(
+      [{ agent: 'pi', paths: [sharedFile] }]
+    )
+    expect(
+      await removePluginHookFiles({ homeDir, openCodeConfigDir: root, env: envShared })
+    ).toEqual([{ agent: 'pi', paths: [sharedFile], error: null }])
+    expect(existsSync(sharedFile)).toBe(false)
+  })
+
+  it.skipIf(process.platform === 'win32')(
+    'deduplicates symlinked agent dirs so removal does not fail with ENOENT',
+    async () => {
+      const root = mkdtempSync(join(tmpdir(), 'topo-symlink-hook-files-'))
+      dirs.push(root)
+      const homeDir = join(root, 'home')
+      const defaultPiDir = join(homeDir, '.pi', 'agent')
+      const managedFile = seedPiExtension(defaultPiDir, 'topo-agent-status.ts', true)
+      const aliasDir = join(root, 'pi-alias')
+      symlinkSync(defaultPiDir, aliasDir)
+
+      const env = { PI_CODING_AGENT_DIR: aliasDir }
+      expect(await findPluginHookFiles({ homeDir, openCodeConfigDir: root, env })).toEqual([
+        { agent: 'pi', paths: [managedFile] }
+      ])
+      expect(await removePluginHookFiles({ homeDir, openCodeConfigDir: root, env })).toEqual([
+        { agent: 'pi', paths: [managedFile], error: null }
+      ])
+      expect(existsSync(managedFile)).toBe(false)
+
+      // Symlinked OpenCode config dir: tui.json registered under the alias href is still unregistered.
+      const realXdg = join(root, 'dotfiles-config')
+      const realTui = join(realXdg, 'opencode', 'plugins', 'topo-opencode-status-tui', 'tui.js')
+      mkdirSync(join(realXdg, 'opencode', 'plugins', 'topo-opencode-status-tui'), {
+        recursive: true
+      })
+      writeFileSync(realTui, 'process.env.TOPO_AGENT_HOOK_PORT\n')
+      symlinkSync(realXdg, join(homeDir, '.config'))
+      const tuiConfig = join(realXdg, 'opencode', 'tui.json')
+      writeFileSync(tuiConfig, `{\n  "plugin": ["x", "${pathToFileURL(realTui).href}"]\n}\n`)
+      const openCodeRemovals = await removePluginHookFiles({
+        homeDir,
+        env: { HOME: homeDir, SHELL: '/bin/zsh' },
+        launchSettings: { agentDefaultEnv: { opencode: { XDG_CONFIG_HOME: realXdg } } }
+      })
+      expect(openCodeRemovals).toEqual([
+        {
+          agent: 'opencode',
+          paths: [
+            join(homeDir, '.config', 'opencode', 'plugins', 'topo-opencode-status-tui', 'tui.js')
+          ],
+          error: null
+        }
+      ])
+      expect(readFileSync(tuiConfig, 'utf8')).toBe('{\n  "plugin": ["x"]\n}\n')
+    }
+  )
+
+  it('rejects relative, NUL-byte, and traversal env overrides without touching files there', async () => {
+    const root = mkdtempSync(join(tmpdir(), 'topo-invalid-env-hook-files-'))
+    dirs.push(root)
+    const homeDir = join(root, 'home')
+    const defaultPiFile = seedPiExtension(join(homeDir, '.pi', 'agent'), 'topo-agent-status.ts')
+    const relativeTargetDir = join(root, 'relative-pi-target')
+    const relativeTargetFile = seedPiExtension(relativeTargetDir, 'topo-agent-status.ts')
+    const escapedFile = seedPiExtension(join(root, 'outside', 'agent'), 'topo-agent-status.ts')
+    const relativeOverride = relative(process.cwd(), relativeTargetDir)
+    const env = {
+      // Cross-drive Windows runners (D: cwd vs C: tmpdir) return an absolute path from relative().
+      PI_CODING_AGENT_DIR: isAbsolute(relativeOverride) ? 'relative/pi-agent' : relativeOverride,
+      PRIME_AGENT_CODING_AGENT_DIR: '/bad\0/prime-agent',
+      PI_CONFIG_DIR: '../outside'
+    }
+
+    const removals = await removePluginHookFiles({ homeDir, openCodeConfigDir: root, env })
+    expect(removals).toEqual([{ agent: 'pi', paths: [defaultPiFile], error: null }])
+    expect(existsSync(defaultPiFile)).toBe(false)
+    expect(existsSync(relativeTargetFile)).toBe(true)
+    expect(existsSync(escapedFile)).toBe(true)
+  })
 })

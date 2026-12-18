@@ -85,7 +85,7 @@ async function runCodexLoginProcess(
       ? {
           command: dependencies.wslCommand,
           args: buildWslCodexLoginArgs(wslInfo.distro, wslInfo.linuxPath, {
-            topoOpensSignInLink: openAuthUrl !== null
+            topoOpensSignInLink: dependencies.copyLink || openAuthUrl !== null
           }),
           env: process.env,
           codexCommand: 'codex',
@@ -95,7 +95,10 @@ async function runCodexLoginProcess(
     const child = dependencies.spawn({
       command: spawnConfig.command,
       args: spawnConfig.args,
-      env: spawnConfig.env,
+      env:
+        dependencies.copyLink && !wslInfo
+          ? { ...spawnConfig.env, BROWSER: 'true' }
+          : spawnConfig.env,
       stdio: spawnConfig.interactiveLogin
         ? spawnConfig.interactiveLogin.stdio
         : ['ignore', 'pipe', 'pipe']

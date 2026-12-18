@@ -117,7 +117,10 @@ function assertSourceInventory(
       PROFILE_TABLES.has(table) ||
       CONTENT_TABLES.includes(table) ||
       isRetiredSourceTable(table) ||
-      table === 'journal_sessions'
+      table === 'journal_sessions' ||
+      // Set-aside rows only pointed at external per-chat files no build has read since per-chat
+      // import removal, and record no journal content.
+      table === 'journal_set_aside'
     ) {
       continue
     }

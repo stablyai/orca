@@ -1,5 +1,9 @@
 import { useCallback, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import type { NativeChatMessage } from '../../../../../shared/native-chat/native-chat-types'
+import {
+  isWindowAnimationSuppressed,
+  subscribeWindowParkVisibility
+} from '@/lib/window-activity/window-park-visibility'
 import { usePrefersReducedMotion } from '@/hooks/theme/usePrefersReducedMotion'
 import { useNativeChatTopoStopView } from '../messages/notices/native-chat-topo-stop-context'
 import {
@@ -119,6 +123,20 @@ export function NativeChatUsageLimitDock({
   const onAnimationEnd = useCallback(() => {
     setDockState((prev) => finishUsageLimitDockLeave(prev))
   }, [])
+
+  // A hidden window suppresses the fade, including an exit already in progress.
+  useLayoutEffect(() => {
+    if (!leaving) {
+      return
+    }
+    const finishIfHidden = (): void => {
+      if (isWindowAnimationSuppressed()) {
+        onAnimationEnd()
+      }
+    }
+    finishIfHidden()
+    return subscribeWindowParkVisibility(finishIfHidden)
+  }, [leaving, onAnimationEnd])
 
   const card = useMemo(
     () =>

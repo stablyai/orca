@@ -803,6 +803,8 @@
     "artifacts.delete",
     "artifacts.getPublishedLink",
     "artifacts.list",
+    "artifacts.mobileAvailability",
+    "artifacts.mobileList",
     "artifacts.publish",
     "artifacts.share",
     "artifacts.unshare",

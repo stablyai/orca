@@ -1,5 +1,5 @@
 name: Build Bun AOT Desktop Runtime Asset
-description: Build optional standalone Bun AOT topo-runtime release asset and SHA-256 checksum for the current runner platform/arch.
+description: Build optional standalone Bun AOT topo-runtime release asset and SHA-256 checksum for the current runner platform/arch using a pinned Bun canary binary.
 
 inputs:
   out-dir:
@@ -22,27 +22,134 @@ runs:
           echo "::notice::Branch predates build-desktop-bun-aot-runtime.mjs; skipping Bun AOT runtime asset."
         fi
 
-    - name: Setup Bun canary for AOT runtime asset
+    - name: Install pinned Bun canary for AOT runtime asset
       if: steps.check.outputs.available == 'true'
+      id: bun_aot
       continue-on-error: true
-      uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
-      with:
-        bun-version: canary
+      shell: bash
+      env:
+        # Pinned immutable npm canary release (1.5.0-canary.1+20acd7811); never float on mutable `canary`.
+        BUN_AOT_VERSION: 1.4.5-canary.20261216.1
+        BUN_AOT_REVISION: 1.5.0-canary.1+20acd7811
+      run: |
+        set -euo pipefail
+        node --input-type=module <<'EOF'
+        import { spawnSync } from 'node:child_process'
+        import { createHash } from 'node:crypto'
+        import { appendFileSync, chmodSync, mkdirSync, writeFileSync } from 'node:fs'
+        import { tmpdir } from 'node:os'
+        import { join } from 'node:path'
 
-    - name: Build Bun AOT desktop runtime release asset
-      if: steps.check.outputs.available == 'true'
+        const version = process.env.BUN_AOT_VERSION
+        const expectedRevision = process.env.BUN_AOT_REVISION
+        const targetMap = {
+          'darwin-arm64': {
+            pkg: 'bun-darwin-aarch64',
+            integrity:
+              'sha512-SthiOOCSfMXGm0TR7iXRv5TLn3RzZm3km/AMsVOYpwCIUu18xI397vNZ3IsltgxNPkqIAzLEVbKSgqWeUlMR8w=='
+          },
+          'darwin-x64': {
+            pkg: 'bun-darwin-x64',
+            integrity:
+              'sha512-LcI2CcSSguT4jVU2XcWarpX9dvRIp6tgScKnSw94mT3dCX/fpYxHyeaJPQH/u76gfiTq3+fx/tvIrIMbs+hYOw=='
+          },
+          'linux-arm64': {
+            pkg: 'bun-linux-aarch64',
+            integrity:
+              'sha512-H6Hz5alz2sna4VMM56ggUAbAS/RggN3NhA8DBOcWdDGQNSDxOHZNJrx+Ddc99w2KWVcB1jccY/WD9oLRf9ZHAA=='
+          },
+          'linux-x64': {
+            pkg: 'bun-linux-x64',
+            integrity:
+              'sha512-u3GqEkai8X9vVmR9Y1iENQ7JFPN4xc33BjA7psylIbKeqt1LShhREurpr0J2uY6HXEyN4jWATzviQiIwnoUnow=='
+          },
+          'win32-x64': {
+            pkg: 'bun-windows-x64',
+            integrity:
+              'sha512-9XGIgPTCRqUmm+U6q7WObc7qdpb7qURn1mWvQwmf0H+b0znEQ23WXSzl1BNo61JPFFN+JiaOWGxPkG6rOmKiPA=='
+          },
+          'win32-arm64': {
+            pkg: 'bun-windows-aarch64',
+            integrity:
+              'sha512-lWAR8AuyKdvOVzizTm5Ojf5UdYBxR5goYAJLDUNZJjqCutnAOFPmsNNxykkfx77lxDcY5Pog0chIYbvi1Q4eeg=='
+          }
+        }
+        const key = `${process.platform}-${process.arch}`
+        const target = targetMap[key]
+        if (!target) {
+          throw new Error(`Unsupported Bun AOT runner platform: ${key}`)
+        }
+        const url = `https://registry.npmjs.org/@oven/${target.pkg}/-/${target.pkg}-${version}.tgz`
+        let tarball
+        let lastError
+        for (let attempt = 1; attempt <= 3; attempt++) {
+          try {
+            const response = await fetch(url)
+            if (!response.ok) {
+              throw new Error(`HTTP ${response.status} downloading ${url}`)
+            }
+            tarball = Buffer.from(await response.arrayBuffer())
+            break
+          } catch (error) {
+            lastError = error
+            if (attempt < 3) {
+              await new Promise((resolve) => setTimeout(resolve, attempt * 2000))
+            }
+          }
+        }
+        if (!tarball) {
+          throw lastError
+        }
+        const actualIntegrity = `sha512-${createHash('sha512').update(tarball).digest('base64')}`
+        if (actualIntegrity !== target.integrity) {
+          throw new Error(
+            `Integrity mismatch for ${url}: expected ${target.integrity}, got ${actualIntegrity}`
+          )
+        }
+        const installRoot = join(
+          process.env.RUNNER_TEMP || tmpdir(),
+          `topo-bun-aot-${version}`
+        )
+        mkdirSync(installRoot, { recursive: true })
+        writeFileSync(join(installRoot, 'bun.tgz'), tarball)
+        const untar = spawnSync('tar', ['-xzf', 'bun.tgz'], {
+          cwd: installRoot,
+          stdio: 'inherit'
+        })
+        if (untar.error || untar.status !== 0) {
+          throw new Error(`Failed to extract pinned Bun tarball: ${untar.error?.message ?? untar.status}`)
+        }
+        const bunExe = join(
+          installRoot,
+          'package',
+          'bin',
+          process.platform === 'win32' ? 'bun.exe' : 'bun'
+        )
+        if (process.platform !== 'win32') {
+          chmodSync(bunExe, 0o755)
+        }
+        const rev = spawnSync(bunExe, ['--revision'], { encoding: 'utf8' })
+        if (rev.error || rev.status !== 0 || rev.stdout.trim() !== expectedRevision) {
+          throw new Error(
+            `Pinned Bun revision mismatch: expected ${expectedRevision}, got "${rev.stdout?.trim() ?? ''}" (${rev.stderr ?? ''})`
+          )
+        }
+        console.log(`[build-bun-aot-runtime-asset] Verified pinned Bun ${expectedRevision} at ${bunExe}`)
+        appendFileSync(process.env.GITHUB_OUTPUT, `bun_executable=${bunExe}\n`)
+        EOF
+
+    - name: Build and smoke-test Bun AOT desktop runtime release asset
+      if: steps.check.outputs.available == 'true' && steps.bun_aot.outputs.bun_executable != ''
       continue-on-error: true
       shell: bash
       env:
         OUT_DIR: ${{ inputs.out-dir }}
+        TOPOD_BUN_EXECUTABLE: ${{ steps.bun_aot.outputs.bun_executable }}
       run: |
         set -euo pipefail
-        if ! command -v bun >/dev/null 2>&1; then
-          echo "::warning::bun canary unavailable; skipping optional Bun AOT runtime asset."
-          exit 0
-        fi
         pnpm run build:packages
         node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON \
           config/scripts/desktop-build/build-desktop-bun-aot-runtime.mjs \
           --release-asset \
+          --smoke \
           --out-dir "$OUT_DIR"

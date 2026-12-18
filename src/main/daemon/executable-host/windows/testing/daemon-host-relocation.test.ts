@@ -842,7 +842,7 @@ describe('collectPinnedDaemonVersions', () => {
     })
   })
 
-  it('pins the relocated version referenced by pty-host-v1.pid across profile and legacy layouts', async () => {
+  it('pins the relocated versions referenced by pty-host-v1.pid and pty-host-v2.pid across profile and legacy layouts', async () => {
     const runtimeDir = join(userDataDir, 'daemon')
     mkdirSync(runtimeDir, { recursive: true })
     writeFileSync(
@@ -853,9 +853,20 @@ describe('collectPinnedDaemonVersions', () => {
           'C:\\Users\\user\\AppData\\Local\\Topo\\daemon-host-profiles\\0123456789abcdef\\1.4.307\\build-abc\\resources\\bin\\topo-terminal-host.exe'
       })
     )
+    writeFileSync(
+      join(runtimeDir, 'pty-host-v2.pid'),
+      JSON.stringify({
+        pid: process.pid,
+        binaryPath:
+          'C:\\Users\\user\\AppData\\Local\\Topo\\daemon-host\\1.4.315\\build-xyz\\resources\\bin\\topo-terminal-host.exe'
+      })
+    )
     expect(collectPinnedDaemonVersions(runtimeDir)).toEqual({
       status: 'complete',
-      versionLiveness: new Map([['1.4.307', { status: 'live' }]])
+      versionLiveness: new Map([
+        ['1.4.307', { status: 'live' }],
+        ['1.4.315', { status: 'live' }]
+      ])
     })
     writeFileSync(
       join(runtimeDir, 'pty-host-v1.pid'),
@@ -867,7 +878,10 @@ describe('collectPinnedDaemonVersions', () => {
     )
     expect(collectPinnedDaemonVersions(runtimeDir)).toEqual({
       status: 'complete',
-      versionLiveness: new Map([['1.4.306', { status: 'live' }]])
+      versionLiveness: new Map([
+        ['1.4.306', { status: 'live' }],
+        ['1.4.315', { status: 'live' }]
+      ])
     })
   })
 })

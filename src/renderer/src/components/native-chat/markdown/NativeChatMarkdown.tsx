@@ -14,11 +14,7 @@ import CommentMarkdown, {
 } from '@/components/comment-markdown/CommentMarkdown'
 import type { CommentMarkdownLinkClickHandler } from '@/components/comment-markdown/comment-markdown-element-renderers'
 import { createDocumentCommentMarkdownComponents } from '@/components/comment-markdown/comment-markdown-element-renderers'
-import {
-  MarkdownList,
-  MarkdownListItem,
-  markdownNodeDirection
-} from '@/components/comment-markdown/markdown-text-direction'
+import { NATIVE_CHAT_TEXT_BLOCK_COMPONENTS } from './native-chat-text-block-components'
 import { cn } from '@/lib/class-names'
 import { withoutPendingNativeChatVisualDirectiveTail } from '../../../../../shared/native-chat/visuals/native-chat-visual-directive'
 import { NativeChatMarkdownCodeBlockContext } from './native-chat-markdown-code-block-context'
@@ -168,56 +164,6 @@ function containsImage(children: ReactNode): boolean {
 // the start of what follows: blocks with wider margins (tables, code, quotes, headings) take the
 // block gap after a heading. Paragraphs and lists keep theirs, so item cards' denser heading
 // overrides space as before. Blocks are named because a `+ *` rule costs Blink style invalidation.
-const HEADING_SPACING =
-  'mt-5 mb-2.5 font-semibold first:mt-0 [&+:is(div,pre,blockquote,hr,h1,h2,h3,h4,h5,h6)]:mt-2.5'
-
-function nativeChatHeading(
-  Tag: 'h1' | 'h2' | 'h3' | 'h4' | 'h5' | 'h6',
-  className = HEADING_SPACING
-): CommentMarkdownExtension['components']['h1'] {
-  return ({ node, children }) => (
-    <Tag dir={markdownNodeDirection(node)} className={className}>
-      {children}
-    </Tag>
-  )
-}
-
-// The chat's own text blocks: list items take the paragraphs' line height (the shared comment
-// renderer gives them leading-relaxed), 10px between blocks and 3px between items at 13px.
-const NATIVE_CHAT_TEXT_BLOCK_COMPONENTS: CommentMarkdownExtension['components'] = {
-  h1: nativeChatHeading('h1', `${HEADING_SPACING} leading-tight`),
-  h2: nativeChatHeading('h2', `${HEADING_SPACING} leading-tight`),
-  h3: nativeChatHeading('h3', `${HEADING_SPACING} leading-tight`),
-  h4: nativeChatHeading('h4'),
-  h5: nativeChatHeading('h5'),
-  h6: nativeChatHeading('h6'),
-  p: ({ node, children }) => (
-    <p dir={markdownNodeDirection(node)} className="my-2.5 first:mt-0 last:mb-0">
-      {children}
-    </p>
-  ),
-  ul: ({ node, children }) => (
-    <MarkdownList tag="ul" node={node} className="my-2.5 ms-5 list-disc space-y-0.75">
-      {children}
-    </MarkdownList>
-  ),
-  ol: ({ node, children, start }) => (
-    <MarkdownList
-      tag="ol"
-      node={node}
-      start={start}
-      className="my-2.5 ms-5 list-decimal space-y-0.75"
-    >
-      {children}
-    </MarkdownList>
-  ),
-  li: ({ node, children, value }) => (
-    <MarkdownListItem node={node} value={value} className="[&>input]:pointer-events-none">
-      {children}
-    </MarkdownListItem>
-  )
-}
-
 function NativeChatMarkdownImageFallback({
   src,
   alt,

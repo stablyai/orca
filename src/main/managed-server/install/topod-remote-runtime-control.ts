@@ -30,6 +30,7 @@ import {
   parseTopodReadinessWaitOutput
 } from './topod-remote-readiness-wait'
 import type { TopodHostTransport } from './topod-host-transport'
+import { isRemoteTransportRefusal } from './remote-install-transport'
 import { prepareTopodLaunchSshAuth } from './topod-ssh-auth-sock'
 import { errorMessage } from '../../../shared/errors/error-message'
 import {
@@ -152,6 +153,19 @@ async function readinessMatchesReusedIncumbent(
   return readyPort === null || readyPort === meta.port
 }
 
+/**
+ * A readiness read that failed this way will fail the same way on every retry, so the wait ends.
+ * A refused transport (a WSL no-boot connect whose distro stopped) starts nothing more; retrying
+ * it until the startup deadline only holds up the user connect queued behind it.
+ */
+function endsReadinessWait(error: unknown): boolean {
+  return (
+    isRemoteTransportRefusal(error) ||
+    isUnconfirmedSshCommandTermination(error) ||
+    error instanceof TopodFenceLostError
+  )
+}
+
 export type TopodLaunchOwnership = 'launched' | 'reused' | 'blocked'
 export type TopodLaunchReadinessResult = TopodReadinessParse & { reusedIncumbent?: boolean }
 
@@ -237,11 +251,7 @@ export async function launchTopodAndAwaitReadiness(
         topodReadinessWaitCommand(target.host, spec.remoteInstallDir, waitSeconds)
       )
     } catch (error) {
-      if (
-        (error instanceof Error && error.name === 'AbortError') ||
-        isUnconfirmedSshCommandTermination(error) ||
-        error instanceof TopodFenceLostError
-      ) {
+      if (endsReadinessWait(error)) {
         throw error
       }
       // Failed reads do not prove launch failure; stopping here could kill a healthy candidate.
@@ -258,11 +268,7 @@ export async function launchTopodAndAwaitReadiness(
         try {
           matched = await readinessMatchesReusedIncumbent(target, spec, reusedPid, last.readiness)
         } catch (error) {
-          if (
-            (error instanceof Error && error.name === 'AbortError') ||
-            isUnconfirmedSshCommandTermination(error) ||
-            error instanceof TopodFenceLostError
-          ) {
+          if (endsReadinessWait(error)) {
             throw error
           }
           lastWaitError = error

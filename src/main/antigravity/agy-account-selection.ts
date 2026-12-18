@@ -3,10 +3,12 @@
 // launched on another account moves to the selected one at its next send.
 
 import { getOptionalEmailAccountInlineLabel } from '../../shared/agent-accounts/managed-account-display-names'
+import { AgyAccountProcessTracker, type TrackedAgyProcess } from './agy-account-process-tracker'
 
 type SelectionChangedListener = (committed: () => boolean) => void
 type Vault = {
   selectedAccountId: string | null
+  driftingAccountIds?: readonly string[]
   accounts: readonly {
     id: string
     email: string | null
@@ -14,7 +16,7 @@ type Vault = {
     updatedAt?: number
   }[]
 }
-type Process = { onExit(listener: () => void): void }
+type Process = TrackedAgyProcess
 /** Where a launch's preparation left agy's login: on `key`, prepared for `target`; `failure` says
  *  why they differ. */
 export type AgyPreparedLogin = { key: string; target: string; failure?: string }
@@ -34,14 +36,12 @@ export class AgyAccountSelection {
   private emails = new Map<string, string>()
   private labels = new Map<string, string>()
   private updatedAts = new Map<string, number>()
-  private savedIds = new Set<string>()
-  private readonly removedIds = new Set<string>()
+  private readonly tracked = new AgyAccountProcessTracker()
   private readVault: (() => Promise<unknown>) | null = null
   private readingVault: Promise<void> | null = null
   private readonly listeners = new Set<SelectionChangedListener>()
-  private readonly processes = new Map<Process, string>()
-  private readonly processCounts = new Map<string, number>()
   private readonly oldLoginsGone = new Set<() => void>()
+  private readonly driftingChanged = new Set<() => void>()
   private readonly notMoved = new Set<(chat: AgyChatNotMoved) => void>()
   // The selection the latest preparation failed to put agy's login on and the login left on disk,
   // until one reaches it or another is selected: relaunching a chat for it would only fail again.
@@ -56,18 +56,18 @@ export class AgyAccountSelection {
 
   /** The vault as the host's account service last read or wrote it. */
   note(vault: Vault): void {
-    const nextSavedIds = new Set(vault.accounts.map((account) => account.id))
-    for (const previousId of this.savedIds) {
-      if (!nextSavedIds.has(previousId) && this.hasTrackedProcess(previousId)) {
-        this.removedIds.add(previousId)
-      }
-    }
-    for (const keptId of nextSavedIds) {
-      this.removedIds.delete(keptId)
-    }
-    this.savedIds = nextSavedIds
-    this.pruneRemovedIds()
-    if (nextSavedIds.size === 0 && vault.selectedAccountId === null && this.processes.size === 0) {
+    const before = this.selected
+    const needsDriftSync = this.tracked.syncVault(
+      vault.accounts.map((account) => account.id),
+      before,
+      vault.selectedAccountId,
+      vault.driftingAccountIds
+    )
+    if (
+      vault.accounts.length === 0 &&
+      vault.selectedAccountId === null &&
+      !this.tracked.hasProcesses()
+    ) {
       this.stuck = null
       this.pendingRepair = null
     }
@@ -87,8 +87,10 @@ export class AgyAccountSelection {
           : []
       )
     )
-    const before = this.selected
     this.selected = vault.selectedAccountId
+    if (needsDriftSync) {
+      this.emitDriftingChanged()
+    }
     if (before !== undefined && before !== vault.selectedAccountId) {
       this.choice++
       this.stuck = null
@@ -110,16 +112,15 @@ export class AgyAccountSelection {
 
   /** Marks an account ID as removed while any live tracked invocation still references it. */
   noteRemoved(accountId: string): void {
-    this.savedIds.delete(accountId)
-    if (this.hasTrackedProcess(accountId)) {
-      this.removedIds.add(accountId)
+    if (this.tracked.noteRemoved(accountId)) {
+      this.emitDriftingChanged()
     }
   }
 
   /** Whether a running terminal on `account` matches a switch leaving `from` (including removed
    *  accounts when leaving an unsaved/removed login `''`). */
   matchesMoveFrom(account: string, from: string): boolean {
-    return account === from || (from === NONE && this.removedIds.has(account))
+    return this.tracked.matchesMoveFrom(account, from)
   }
 
   /** Records a native drift repair whose post-write readback failed so the next verified select still cleans up. */
@@ -130,6 +131,27 @@ export class AgyAccountSelection {
   /** Whether `accountId` has a pending drift repair whose post-write readback failed. */
   hasPendingRepair(accountId: string): boolean {
     return this.pendingRepair?.accountId === accountId
+  }
+
+  readonly driftGeneration = (): number => this.tracked.driftGeneration()
+  readonly beginSwitch = (target: string | null) => this.tracked.beginSwitch(target)
+  readonly mayHaveDrifted = (id: string): boolean => this.tracked.mayHaveDrifted(id, this.selected)
+  readonly driftingAccountIdsFor = (
+    sel: string | null,
+    accs: readonly { id: string }[]
+  ): string[] => this.tracked.driftingAccountIdsFor(this.selected, sel, accs)
+  readonly noteObservedLogin = (
+    id: string | null,
+    at?: number | null,
+    opts?: { sync?: boolean }
+  ): void => {
+    if (this.tracked.noteObservedLogin(id, this.selected, at) && opts?.sync !== false) {
+      this.emitDriftingChanged()
+    }
+  }
+  onDriftingChanged(listener: () => void): () => void {
+    this.driftingChanged.add(listener)
+    return () => this.driftingChanged.delete(listener)
   }
 
   /** Records that agy's login verifiably holds `accountId`; notifies listeners once when unblocking
@@ -231,7 +253,7 @@ export class AgyAccountSelection {
 
   /** Account id reported for a terminal during a switch leaving `from` (maps removed accounts to null on unsaved drift recovery). */
   terminalAccountIdForMove(account: string, from: string | null): string | null {
-    return account === NONE || (from === null && this.removedIds.has(account)) ? null : account
+    return this.tracked.terminalAccountIdForMove(account, from)
   }
 
   /** Listeners hear each new selection with `committed`, false once a later one replaced it. */
@@ -244,16 +266,24 @@ export class AgyAccountSelection {
 
   /** Tracks a non-ACP agy process (such as a PTY terminal) running on `key`; call the returned
    *  disposer when it exits so `onOldLoginsGone` fires once the last old-account process ends. */
-  track(key: string): () => void {
+  track(key: string, options?: { markDrifting?: boolean }): () => void {
     const process: Process = { onExit: () => {} }
-    this.setProcess(process, key)
+    if (this.tracked.setProcess(process, key, this.selected, options)) {
+      this.emitDriftingChanged()
+    }
     return () => {
-      const recorded = this.deleteProcess(process)
+      const { previous: recorded, driftingAdded } = this.tracked.deleteProcess(
+        process,
+        this.selected
+      )
       if (recorded === undefined) {
         return
       }
-      this.releaseRemovedIfUnused(recorded)
-      if (recorded !== this.current() && !this.otherAccountRunning()) {
+      const removed = this.tracked.releaseRemovedIfUnused(recorded)
+      if (driftingAdded || removed) {
+        this.emitDriftingChanged()
+      }
+      if (recorded !== this.current() && !this.tracked.otherAccountRunning(this.current())) {
         this.oldLoginsGone.forEach((listener) => listener())
       }
     }
@@ -261,13 +291,18 @@ export class AgyAccountSelection {
 
   /** An agy process Topo started now, on the selected account until `spawned` says otherwise. */
   readonly started = (process: Process): void => {
-    this.setProcess(process, this.current() ?? NONE)
+    this.tracked.setProcess(process, this.current() ?? NONE, this.selected, { tentative: true })
     process.onExit(() => {
-      const key = this.deleteProcess(process)
-      if (key !== undefined) {
-        this.releaseRemovedIfUnused(key)
+      const { previous: key, driftingAdded } = this.tracked.deleteProcess(process, this.selected)
+      const removed = key !== undefined ? this.tracked.releaseRemovedIfUnused(key) : false
+      if (driftingAdded || removed) {
+        this.emitDriftingChanged()
       }
-      if (key !== undefined && key !== this.current() && !this.otherAccountRunning()) {
+      if (
+        key !== undefined &&
+        key !== this.current() &&
+        !this.tracked.otherAccountRunning(this.current())
+      ) {
         this.oldLoginsGone.forEach((listener) => listener())
       }
     })
@@ -280,9 +315,12 @@ export class AgyAccountSelection {
   ): void => {
     // One on a login no saved account names (another home or store, a key) writes none of theirs back.
     if (chat.key === undefined) {
-      this.deleteProcess(process)
-    } else if (this.processes.has(process)) {
-      this.setProcess(process, chat.key)
+      this.tracked.deleteProcess(process, this.selected, { exited: false })
+    } else if (this.tracked.hasProcess(process)) {
+      const markDrifting = chat.prepared?.failure === undefined
+      if (this.tracked.setProcess(process, chat.key, this.selected, { markDrifting })) {
+        this.emitDriftingChanged()
+      }
     }
     const { prepared } = chat
     if (prepared?.failure !== undefined) {
@@ -294,76 +332,27 @@ export class AgyAccountSelection {
   /** Hears each chat that started on another account than the selected one it was prepared for. */
   onChatNotMoved(listener: (chat: AgyChatNotMoved) => void): () => void {
     this.notMoved.add(listener)
-    return () => {
-      this.notMoved.delete(listener)
-    }
+    return () => this.notMoved.delete(listener)
   }
 
   /** The last agy Topo started on an account other than the selected one exited: one that
    *  refreshed its token may have written its login back over the selected account's. */
   onOldLoginsGone(listener: () => void): () => void {
     this.oldLoginsGone.add(listener)
-    return () => {
-      this.oldLoginsGone.delete(listener)
-    }
-  }
-
-  private setProcess(process: Process, key: string): void {
-    const previous = this.processes.get(process)
-    if (previous === key) {
-      return
-    }
-    if (previous !== undefined) {
-      this.decrementProcessCount(previous)
-    }
-    this.processes.set(process, key)
-    this.processCounts.set(key, (this.processCounts.get(key) ?? 0) + 1)
-  }
-
-  private deleteProcess(process: Process): string | undefined {
-    const previous = this.processes.get(process)
-    if (previous === undefined) {
-      return undefined
-    }
-    this.processes.delete(process)
-    this.decrementProcessCount(previous)
-    return previous
-  }
-
-  private decrementProcessCount(key: string): void {
-    const next = (this.processCounts.get(key) ?? 0) - 1
-    if (next > 0) {
-      this.processCounts.set(key, next)
-    } else {
-      this.processCounts.delete(key)
-    }
+    return () => this.oldLoginsGone.delete(listener)
   }
 
   /** Whether any live Topo-started agy process is currently tracked for `key`. */
-  hasTrackedProcess(key: string): boolean {
-    return (this.processCounts.get(key) ?? 0) > 0
-  }
+  readonly hasTrackedProcess = (key: string): boolean => this.tracked.hasTrackedProcess(key)
 
-  private releaseRemovedIfUnused(key: string): void {
-    if (this.removedIds.has(key) && !this.hasTrackedProcess(key)) {
-      this.removedIds.delete(key)
-    }
-  }
-
-  private pruneRemovedIds(): void {
-    if (this.removedIds.size === 0) {
-      return
-    }
-    for (const id of this.removedIds) {
-      if (!this.hasTrackedProcess(id)) {
-        this.removedIds.delete(id)
+  private emitDriftingChanged(): void {
+    for (const listener of this.driftingChanged) {
+      try {
+        listener()
+      } catch (error) {
+        console.warn('[antigravity] a drifting-account listener failed:', error)
       }
     }
-  }
-
-  private otherAccountRunning(): boolean {
-    const current = this.current()
-    return this.processCounts.size > (current !== null && this.processCounts.has(current) ? 1 : 0)
   }
 
   private notify(): void {

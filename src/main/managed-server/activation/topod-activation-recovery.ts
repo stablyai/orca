@@ -32,8 +32,16 @@ import { errorMessage } from '../../../shared/errors/error-message'
 import { isTopodLaunchFailure } from './topod-launch-failure'
 import {
   clearTopodActivationFailure,
-  lastTopodActivationFailure
+  lastTopodActivationFailure,
+  topodActivationHostKey
 } from './topod-activation-failure-note'
+import {
+  describeTopodLaunchBlocked,
+  TOPOD_RECOVERY_LAUNCH_BLOCKED_CODE,
+  endTopodLaunchBlockStreak,
+  retryTopodLaunchBlock,
+  topodLaunchBlockedReason
+} from './topod-launch-blocked'
 
 export type TopodActivationRecoveryResult =
   | { outcome: 'none' }
@@ -55,6 +63,23 @@ export const TOPOD_RECOVERY_UNVERIFIABLE_CODE = 'topod_recovery_unverifiable'
 export type TopodActivationIdlePreRead = { transactionAbsent: boolean; fenceOpen: boolean }
 
 export async function recoverInterruptedTopodActivation(
+  options: TopodActivationRecoveryOptions,
+  preRead?: TopodActivationIdlePreRead
+): Promise<TopodActivationRecoveryResult> {
+  const result = await recoverOnce(options, preRead)
+  // Pending and other unverifiable answers leave the host as fenced as before, so they keep the count.
+  if (result.outcome === 'none' || result.outcome === 'recovered') {
+    endTopodLaunchBlockStreak(launchBlockStreakKey(options))
+  }
+  return result
+}
+
+/** A host that can't name itself still gets a bounded streak, keyed by its remote home. */
+function launchBlockStreakKey(options: TopodActivationRecoveryOptions): string {
+  return topodActivationHostKey(options) ?? `unnamed\0${options.remoteHome}`
+}
+
+async function recoverOnce(
   options: TopodActivationRecoveryOptions,
   preRead?: TopodActivationIdlePreRead
 ): Promise<TopodActivationRecoveryResult> {
@@ -93,6 +118,18 @@ export async function recoverInterruptedTopodActivation(
         outcome: 'pending',
         code: 'topod_recovery_transaction_still_fresh',
         reason: `The activation fence is held by a run that may still be working. ${failed}Retry after the install lock recovery window.`
+      }
+    }
+    const blocked = topodLaunchBlockedReason(error)
+    if (blocked !== null) {
+      // Retried unverifiable work would hit the same refusal on every connect; surface a lasting one,
+      // and a self-clearing one once it repeats, so no caller retries it silently without end.
+      const retry = retryTopodLaunchBlock(launchBlockStreakKey(options), blocked)
+      return {
+        outcome: 'refused',
+        verdict: 'unverifiable',
+        code: retry ? TOPOD_RECOVERY_UNVERIFIABLE_CODE : TOPOD_RECOVERY_LAUNCH_BLOCKED_CODE,
+        reason: describeTopodLaunchBlocked(blocked, retry)
       }
     }
     return {

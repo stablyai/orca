@@ -21,6 +21,10 @@ export const THEME_KINDS: ReadonlySet<string> = new Set(['themes', 'icons'])
 
 export type PluginCatalogSort = 'popular' | 'newest' | 'name'
 
+export type PluginHighlightView =
+  | { highlight: 'new' }
+  | { highlight: 'popular'; popularKeys: ReadonlySet<string> }
+
 /** A plugin someone could install from a highlight row right now. */
 function isOfferable(entry: PluginListEntry, topoVersion: string | null): boolean {
   const listing = entry.listing
@@ -62,6 +66,24 @@ function mostInstalled(
     .map(({ entry }) => entry)
 }
 
+function isOfferableTool(entry: PluginListEntry, topoVersion: string | null): boolean {
+  return isOfferable(entry, topoVersion) && !isLook(entry)
+}
+
+export function collectPopularKeys(
+  entries: readonly PluginListEntry[],
+  installCounts: Readonly<Record<string, number>>,
+  topoVersion: string | null
+): ReadonlySet<string> {
+  const keys = new Set<string>()
+  for (const entry of entries) {
+    if (isOfferableTool(entry, topoVersion) && installCountOf(entry, installCounts) > 0) {
+      keys.add(entry.pluginKey)
+    }
+  }
+  return keys
+}
+
 /** The most installed tools: everything but themes, icons and language packs, which rank apart. */
 export function pickPopularPlugins(
   entries: readonly PluginListEntry[],
@@ -69,7 +91,7 @@ export function pickPopularPlugins(
   topoVersion: string | null
 ): PluginListEntry[] {
   return mostInstalled(
-    entries.filter((entry) => isOfferable(entry, topoVersion) && !isLook(entry)),
+    entries.filter((entry) => isOfferableTool(entry, topoVersion)),
     installCounts,
     PLUGIN_POPULAR_LIMIT
   )

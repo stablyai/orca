@@ -76,15 +76,15 @@ export function resolveDetachedRustPtyHostEndpoint(runtimeDir: string): RustPtyH
   if (process.platform === 'win32') {
     const suffix = createHash('sha256').update(runtimeDir).digest('hex').slice(0, 12)
     return {
-      socketPath: `\\\\.\\pipe\\topo-pty-host-v1-${suffix}`,
-      tokenPath: join(runtimeDir, 'pty-host-v1.token'),
-      pidPath: join(runtimeDir, 'pty-host-v1.pid')
+      socketPath: `\\\\.\\pipe\\topo-pty-host-v2-${suffix}`,
+      tokenPath: join(runtimeDir, 'pty-host-v2.token'),
+      pidPath: join(runtimeDir, 'pty-host-v2.pid')
     }
   }
   return {
-    socketPath: resolveDaemonUnixSocketPath(runtimeDir, 'pty-host-v1.sock'),
-    tokenPath: join(runtimeDir, 'pty-host-v1.token'),
-    pidPath: join(runtimeDir, 'pty-host-v1.pid')
+    socketPath: resolveDaemonUnixSocketPath(runtimeDir, 'pty-host-v2.sock'),
+    tokenPath: join(runtimeDir, 'pty-host-v2.token'),
+    pidPath: join(runtimeDir, 'pty-host-v2.pid')
   }
 }
 

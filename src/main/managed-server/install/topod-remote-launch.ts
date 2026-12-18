@@ -119,7 +119,7 @@ export function topodLaunchCommand(
     buildCompactSlotLaunchGuard(host, spec),
     `topod_wait_exec() { ${posixWaitForSlotExecCommand('"$1"')} }; { chmod 700 ${privateDirs.join(' ')} 2>/dev/null || :; } && cd ${dir} && topod_pick_rt &&`,
     `if [ -x ${standalone} ]; then topod_launch_entry=; topod_launch_v8_flags=; else topod_launch_entry=${entry}; topod_launch_v8_flags=${quotePosixShell(TOPOD_RUNTIME_V8_FLAGS)}; fi &&`,
-    '{ topod_lock_claim "$topod_ldir" || topod_guard_abort; } &&',
+    '{ topod_lock_claim "$topod_ldir" || topod_guard_abort M3; } &&',
     // Atomically stage and replace boot ownership markers before truncating readiness or spawning, restoring original data-root marker on failure.
     '{ if [ -n "$topod_lboot" ]; then topod_dbt="$topod_data_boot.tmp.$$"; topod_pbt="$topod_pid-boot.tmp.$$"; topod_dbb="$topod_data_boot.bak.$$"; ' +
       'mkdir -p "$topod_ud" 2>/dev/null && [ ! -d "$topod_data_boot" ] && [ ! -d "$topod_pid-boot" ] && { [ ! -e "$topod_data_boot" ] || ln "$topod_data_boot" "$topod_dbb" 2>/dev/null || cp -p "$topod_data_boot" "$topod_dbb" 2>/dev/null; } && ' +

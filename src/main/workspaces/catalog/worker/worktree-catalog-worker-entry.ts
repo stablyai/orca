@@ -1,4 +1,5 @@
 import { parentPort } from 'node:worker_threads'
+import { signalHostedUtilityWorkerLoaded } from '../../../worker-threads/worker-send-ledger'
 import { composeWorktreeId } from '../../../../shared/worktree/id'
 import { automaticWorktreeDisplayName } from '../../../../shared/worktree/metadata/display-name-provenance'
 import { resolveConfiguredWorktreeBasePaths } from '../../../../shared/worktree/paths/configured-worktree-base-path'
@@ -132,4 +133,5 @@ if (parentPort) {
       })
     void processor.process(request).then(send, onError)
   })
+  signalHostedUtilityWorkerLoaded()
 }

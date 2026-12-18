@@ -1,14 +1,51 @@
-import type { AgentTeam, AgentTeamsTerminalApi, TeamPane } from './claude-agent-teams-types'
-import type { RuntimeTerminalSplit } from '../../../../shared/terminal/runtime/runtime-terminal-contracts'
+import type { AgentTeam, TeamPane } from './claude-agent-teams-types'
 
 export type SplitTarget = { pane: TeamPane; direction: 'horizontal' | 'vertical' }
 
-export function paneEnv(team: AgentTeam, fakePaneId: string): Record<string, string> {
+export function paneEnv(
+  team: AgentTeam,
+  fakePaneId: string,
+  extraEnv?: Record<string, string>
+): Record<string, string> {
   return {
     ...team.baseEnv,
+    ...extraEnv,
     TMUX_PANE: fakePaneId,
     TOPO_AGENT_TEAMS_LEADER_PANE: team.leaderPane
   }
+}
+
+export function removeTeamPane(team: AgentTeam, fakePaneId: string): void {
+  team.panes.delete(fakePaneId)
+  team.paneOrder = team.paneOrder.filter((id) => id !== fakePaneId)
+  team.paneOrder.forEach((id, index) => {
+    const entry = team.panes.get(id)
+    if (entry) {
+      entry.index = index
+    }
+  })
+  if (team.previouslyFocusedPane === fakePaneId) {
+    team.previouslyFocusedPane = null
+  }
+  if (team.mainVertical?.lastColumnPane === fakePaneId) {
+    team.mainVertical.lastColumnPane =
+      [...team.paneOrder].toReversed().find((id) => id !== team.leaderPane) ?? null
+  }
+}
+
+export function findFallbackTeammatePane(
+  team: AgentTeam,
+  excludePaneIds?: ReadonlySet<string>
+): TeamPane | undefined {
+  const candidateId = [...team.paneOrder]
+    .toReversed()
+    .find(
+      (id) =>
+        id !== team.leaderPane &&
+        !excludePaneIds?.has(id) &&
+        !team.panes.get(id)?.respawnBlockedReason
+    )
+  return candidateId ? team.panes.get(candidateId) : undefined
 }
 
 export function resolveSplitTarget(
@@ -24,6 +61,26 @@ export function resolveSplitTarget(
   }
   // tmux -h means left/right; Topo names the vertical divider.
   return { pane: targetPane, direction: horizontal ? 'vertical' : 'horizontal' }
+}
+
+export function resolveRespawnTarget(
+  team: AgentTeam,
+  pane: TeamPane
+): { initialTarget: SplitTarget; leaderFallbackDirection: 'horizontal' | 'vertical' } {
+  const leader = team.panes.get(team.leaderPane)!
+  const origin =
+    (pane.splitFromPane && pane.splitFromPane !== pane.fakePaneId
+      ? team.panes.get(pane.splitFromPane)
+      : undefined) ??
+    findFallbackTeammatePane(team, new Set([pane.fakePaneId])) ??
+    leader
+  const leaderFallbackDirection: 'horizontal' | 'vertical' =
+    pane.splitFromPane === team.leaderPane ? (pane.splitDirection ?? 'vertical') : 'vertical'
+  const direction: 'horizontal' | 'vertical' =
+    origin.fakePaneId === team.leaderPane
+      ? leaderFallbackDirection
+      : (pane.splitDirection ?? 'horizontal')
+  return { initialTarget: { pane: origin, direction }, leaderFallbackDirection }
 }
 
 export function updateMainVerticalAfterSplit(
@@ -45,6 +102,7 @@ export function formatContext(team: AgentTeam, pane: TeamPane): Record<string, s
   return {
     session_name: team.sessionName,
     session_id: '$0',
+    client_control_mode: '0',
     window_id: '@0',
     window_index: team.windowIndex,
     window_name: 'agent-teams',
@@ -60,31 +118,5 @@ export function formatContext(team: AgentTeam, pane: TeamPane): Record<string, s
     pane_top: '',
     window_width: '',
     window_height: ''
-  }
-}
-
-/** Starts a teammate under a handle the team holds before its process runs, so nothing can take
- *  it for a lone agent while the split starts; `adopt` records it before that hold ends. */
-export async function splitTeammate<T>(
-  team: AgentTeam,
-  api: AgentTeamsTerminalApi,
-  fromHandle: string,
-  opts: { direction: 'horizontal' | 'vertical'; command?: string; fakePaneId: string },
-  adopt: (split: RuntimeTerminalSplit) => T
-): Promise<T> {
-  const preAllocatedHandle = api.allocateTerminalHandle()
-  team.startingHandles.add(preAllocatedHandle)
-  try {
-    const split = await api.splitTerminal(fromHandle, {
-      direction: opts.direction,
-      command: opts.command,
-      env: paneEnv(team, opts.fakePaneId),
-      envToDelete: ['TERM_PROGRAM'],
-      activate: false,
-      preAllocatedHandle
-    })
-    return adopt(split)
-  } finally {
-    team.startingHandles.delete(preAllocatedHandle)
   }
 }

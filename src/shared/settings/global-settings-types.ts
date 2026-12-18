@@ -17,7 +17,6 @@ import type { TerminalCustomTheme } from '../terminal-themes/terminal-custom-the
 import type { GlobalWindowsRuntimeDefault } from '../execution-host/project-runtime-preference'
 import type { PersistedNativeChatSessionOptions } from '../native-chat/input/native-chat-session-options'
 import type { AgentChatPermissionMode } from '../agent-launch/permissions/agent-chat-permission-mode'
-import type { ComputerAwakeMode } from '../app-lifecycle/computer-awake-mode'
 import type { CommitMessageAiSettings } from '../source-control/ai/generation/commit-message-ai-types'
 import type { HostSettingOverrides } from '../execution-host/host-setting-overrides'
 import type {
@@ -415,10 +414,6 @@ export type GlobalSettings = GlobalSettingsBase &
     confirmClosePinnedTab: boolean
     /** Why: preview tabs reuse one slot per group, so browsing replaces the open file; off makes every open its own tab. Defaults on. */
     editorPreviewTabsEnabled: boolean
-    /** When true, Topo requests local awake assertions while hook-reported agents are working. */
-    keepComputerAwakeWhileAgentsRun: boolean
-    /** Optional for mixed-version compatibility; the legacy boolean maps true to Auto. */
-    computerAwakeMode?: ComputerAwakeMode
     /** macOS Option: auto uses keyboard layout (US → Meta, others compose); false composes; true sends Meta on both keys; left/right select one.
      * See docs/terminal-option-key-layout-aware-default.md. */
     terminalMacOptionAsAlt: 'auto' | 'true' | 'false' | 'left' | 'right'
