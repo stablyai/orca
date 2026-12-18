@@ -5,6 +5,7 @@ import {
   type AgentLaunchProfileSettings
 } from '../../../shared/agent-launch/choices/tui-agent-launch-defaults'
 import { resolveOpenCodeConfigDirectory } from '../../../shared/agent-launch/plugins/opencode/opencode-config-directory'
+import { readEnvironmentVariable } from '../../../shared/shell/launch/environment-overlay'
 import { expandLeadingHomePath } from '../../filesystem/home-path-expansion'
 import { readShellStartupEnvVarsAsync } from '../../pty/shell-startup/shell-startup-env-async'
 
@@ -100,7 +101,12 @@ async function resolveOpenCodeConfigDirs(
   }
   if (locations.launchSettings) {
     for (const agent of ['opencode', 'opencode2'] as const) {
-      addXdg(resolveTuiAgentLaunchEnv(agent, locations.launchSettings).XDG_CONFIG_HOME)
+      addXdg(
+        readEnvironmentVariable(
+          resolveTuiAgentLaunchEnv(agent, locations.launchSettings),
+          'XDG_CONFIG_HOME'
+        )
+      )
     }
   }
   for (const value of shellEnv.XDG_CONFIG_HOME ?? []) {
@@ -129,15 +135,18 @@ async function resolvePiAgentExtensionDirs(
   if (launchSettings) {
     for (const { agent, envVar } of PI_HOMES) {
       const launchEnv = resolveTuiAgentLaunchEnv(agent, launchSettings)
-      add(agent, usableAgentDir(launchEnv[envVar], home))
+      add(agent, usableAgentDir(readEnvironmentVariable(launchEnv, envVar), home))
       if (agent === 'omp') {
-        add('omp', usableOmpConfigDir(launchEnv.PI_CONFIG_DIR, home))
+        add('omp', usableOmpConfigDir(readEnvironmentVariable(launchEnv, 'PI_CONFIG_DIR'), home))
       }
     }
   }
-  add('pi', usableAgentDir(env.PI_CODING_AGENT_DIR, home))
-  add('omp', usableOmpConfigDir(env.PI_CONFIG_DIR, home))
-  add('prime-agent', usableAgentDir(env.PRIME_AGENT_CODING_AGENT_DIR, home))
+  add('pi', usableAgentDir(readEnvironmentVariable(env, 'PI_CODING_AGENT_DIR'), home))
+  add('omp', usableOmpConfigDir(readEnvironmentVariable(env, 'PI_CONFIG_DIR'), home))
+  add(
+    'prime-agent',
+    usableAgentDir(readEnvironmentVariable(env, 'PRIME_AGENT_CODING_AGENT_DIR'), home)
+  )
   for (const value of shellEnv.PI_CODING_AGENT_DIR ?? []) {
     add('pi', usableAgentDir(value, home))
   }
@@ -166,8 +175,8 @@ export async function resolvePluginHookDirectories(
   const shellEnv = await readShellStartupEnvVarsAsync(
     SHELL_STARTUP_ENV_KEYS,
     home,
-    env.SHELL,
-    env.XDG_CONFIG_HOME
+    readEnvironmentVariable(env, 'SHELL'),
+    readEnvironmentVariable(env, 'XDG_CONFIG_HOME')
   )
   const [openCodeConfigDirs, piAgentDirs] = await Promise.all([
     resolveOpenCodeConfigDirs(home, env, shellEnv, locations),
