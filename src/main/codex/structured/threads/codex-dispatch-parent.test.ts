@@ -1,10 +1,20 @@
-import { mkdtemp, readFile, rename, rm, utimes, writeFile } from 'node:fs/promises'
+import { mkdir, mkdtemp, readFile, rename, rm, utimes, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { tmpdir } from 'node:os'
-import { expect, it, onTestFinished } from 'vitest'
+import { expect, it, onTestFinished, vi } from 'vitest'
 import { withManagedHookInstallLock } from '../../../agent-hooks/installation/locking/managed-hook-install-lock'
+import {
+  deactivateManagedHookLockOwner,
+  tryCreateManagedHookLock
+} from '../../../agent-hooks/installation/locking/managed-hook-lock-records'
+import { readManagedHookHostIdentity } from '../../../agent-hooks/installation/locking/managed-hook-owner-identity'
+import { processStartIdentity } from '../../../node-runtime/managed-runtime-release-users'
 import { withOrcaChatOriginator } from '../launch/codex-dispatch-launch'
 import { openCodexThread } from './codex-structured-thread-open'
+
+vi.mock('../../../node-runtime/managed-runtime-release-users', () => ({
+  processStartIdentity: vi.fn(async () => 'clock-tick:200')
+}))
 
 async function dispatchFixture(during?: (method: string) => void | Promise<void>) {
   const home = await mkdtemp(join(tmpdir(), 'orca-dispatch-'))
@@ -82,6 +92,52 @@ it('keeps simultaneous dispatches attached to one clean parent and never copies 
   const next = await open('structworker_c')
   expect(next.thread?.attachedToThreadId).toBeTypeOf('string')
   expect(next.thread?.attachedToThreadId).not.toBe(parent)
+})
+
+it('uses the server environment for the marker unless an explicit account home wins', async () => {
+  const { connection, launch, marker } = await dispatchFixture()
+  const shellHome = join(launch.cwd, 'shell')
+  vi.stubEnv('HOME', launch.cwd)
+  vi.stubEnv('USERPROFILE', launch.cwd)
+  onTestFinished(() => {
+    vi.unstubAllEnvs()
+  })
+  const bot = { ...launch, botChat: true, env: { CODEX_HOME: shellHome } }
+  const first = await openCodexThread(connection, { ...bot, codexHome: null }, 1000)
+  const second = await openCodexThread(connection, bot, 1000)
+  expect(await readFile(join(shellHome, '.orca-dispatch', 'parent'), 'utf8')).toBe(
+    first.thread?.attachedToThreadId
+  )
+  expect(await readFile(marker, 'utf8')).toBe(second.thread?.attachedToThreadId)
+  expect(first.thread?.attachedToThreadId).not.toBe(second.thread?.attachedToThreadId)
+})
+
+it('reclaims a reused PID only after confirming a different process start', async () => {
+  const { directory, lock, connection, launch, parents } = await dispatchFixture()
+  const parent = join(directory, '.orca')
+  await mkdir(parent, { recursive: true })
+  const owner = await tryCreateManagedHookLock(
+    parent,
+    lock,
+    await readManagedHookHostIdentity(),
+    'previous-process',
+    'clock-tick:100'
+  )
+  if (!owner) {
+    throw new Error('Expected an uncontended test lock')
+  }
+  deactivateManagedHookLockOwner(owner.token)
+  const bot = { ...launch, botChat: true }
+  const readStart = vi.mocked(processStartIdentity)
+  for (const observed of [null, 'clock-tick:100']) {
+    readStart.mockResolvedValue(observed)
+    await expect(openCodexThread(connection, bot, 0)).rejects.toThrow('Timed out waiting')
+    expect(parents.size).toBe(0)
+  }
+  readStart.mockResolvedValue('clock-tick:200')
+  await openCodexThread(connection, bot, 1000)
+  expect(parents.size).toBe(1)
+  await expect(readFile(lock)).rejects.toMatchObject({ code: 'ENOENT' })
 })
 
 it('releases a newly subscribed parent even when the start is cancelled before its reply', async () => {

@@ -6,6 +6,7 @@ import { isDefinitiveAbsence } from '../../../../shared/errors/definitive-filesy
 import { renameWithWindowsRetry } from '../../../filesystem/windows-rename-retry'
 import { withManagedHookInstallLock } from '../../../agent-hooks/installation/locking/managed-hook-install-lock'
 import { inspectProcessSignal } from '../../../daemon/endpoint/identity/daemon-process-inspection'
+import { processStartIdentity } from '../../../node-runtime/managed-runtime-release-users'
 import { DEFAULT_CODEX_REQUEST_TIMEOUT_MS } from '../../app-server/codex-app-server-connection'
 import { getSystemCodexHomePath } from '../../configuration/homes/codex-home-paths'
 import { isCodexAppServerRequestError } from '../../app-server/codex-app-server-request-error'
@@ -121,6 +122,8 @@ export async function openAttachedDispatch(
   const directory = join(home || getSystemCodexHomePath(), '.orca-dispatch')
   await mkdir(directory, { recursive: true, mode: 0o700 })
   await chmod(directory, 0o700)
+  let checkedToken: string | undefined
+  let checkAgainAt = 0
   // A process-owned lock survives suspensions. Codex also needs the source writer during fork.
   return withManagedHookInstallLock(
     directory,
@@ -151,8 +154,21 @@ export async function openAttachedDispatch(
     undefined,
     {
       waitTimeoutMs: signal ? Infinity : (timeoutMs ?? DEFAULT_CODEX_REQUEST_TIMEOUT_MS),
-      // A different boot or command probe result alone cannot prove the writer is gone.
-      canReclaim: (pid) => inspectProcessSignal(pid) === 'missing'
+      startedAt: await processStartIdentity(process.pid),
+      async canReclaim({ pid, token, startedAt }) {
+        const status = inspectProcessSignal(pid)
+        if (status !== 'occupied' || !startedAt) {
+          return status === 'missing'
+        }
+        // Bound expensive start-time probes while the same writer is still running.
+        if (token === checkedToken && performance.now() < checkAgainAt) {
+          return false
+        }
+        const current = await processStartIdentity(pid, startedAt)
+        checkedToken = token
+        checkAgainAt = performance.now() + 1_000
+        return current !== null && current !== startedAt
+      }
     }
   )
 }

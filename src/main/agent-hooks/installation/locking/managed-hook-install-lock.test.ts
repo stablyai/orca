@@ -1,4 +1,4 @@
-import { type link, mkdtemp, rename, rm, type unlink } from 'node:fs/promises'
+import { type link, mkdtemp, readFile, rename, rm, type unlink } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import type * as NodeTimersPromises from 'node:timers/promises'
@@ -63,6 +63,24 @@ afterEach(async () => {
 })
 
 describe.skipIf(process.platform === 'win32')('withManagedHookInstallLock', () => {
+  it('recovers its inactive token after a failed unlink even when live PIDs are protected', async () => {
+    const home = await createTempHome()
+    const lock = join(home, '.orca', 'managed-hook-install.lock')
+    const options = { canReclaim: async () => false, waitTimeoutMs: 1000 }
+    fsFailure.canonicalUnlinkPath = lock
+    await withManagedHookInstallLock(home, undefined, async () => {}, undefined, options)
+    const abandoned = await readFile(lock, 'utf8')
+    const next = await withManagedHookInstallLock(
+      home,
+      undefined,
+      () => readFile(lock, 'utf8'),
+      undefined,
+      options
+    )
+    expect(next).not.toBe(abandoned)
+    await expect(readFile(lock)).rejects.toMatchObject({ code: 'ENOENT' })
+  })
+
   it('serializes installers across relay runtime instances', async () => {
     const home = await createTempHome()
     let releaseFirst!: () => void

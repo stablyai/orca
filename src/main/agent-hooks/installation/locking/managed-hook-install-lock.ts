@@ -25,7 +25,31 @@ type InstallLock = {
 
 type InstallLockOptions = {
   waitTimeoutMs?: number
-  canReclaim?: (pid: number) => boolean
+  startedAt?: string | null
+  canReclaim?: (owner: ManagedHookLockOwner) => Promise<boolean>
+}
+
+async function abandonedLock(
+  owner: ManagedHookLockOwner,
+  processIdentity: string,
+  canReclaim: InstallLockOptions['canReclaim']
+): Promise<boolean> {
+  if (owner.pid === process.pid) {
+    if (isManagedHookLockOwnerActive(owner.token)) {
+      return false
+    }
+    if (owner.processIdentity === processIdentity) {
+      return true
+    }
+  }
+  if (canReclaim) {
+    return await canReclaim(owner)
+  }
+  const current = await readManagedHookProcessIdentity(owner.pid)
+  if (current === undefined) {
+    throw new Error('Could not verify the managed-hook lock owner process')
+  }
+  return current !== owner.processIdentity
 }
 
 async function releaseInstallLock(
@@ -57,7 +81,7 @@ async function acquireInstallLock(
   home: string,
   signal?: AbortSignal,
   suppliedHostIdentity?: string,
-  { waitTimeoutMs = LOCK_WAIT_TIMEOUT_MS, canReclaim }: InstallLockOptions = {}
+  { waitTimeoutMs = LOCK_WAIT_TIMEOUT_MS, startedAt, canReclaim }: InstallLockOptions = {}
 ): Promise<InstallLock> {
   const lockParent = join(home, '.orca')
   const lockPath = join(lockParent, 'managed-hook-install.lock')
@@ -76,7 +100,8 @@ async function acquireInstallLock(
       lockParent,
       lockPath,
       hostIdentity,
-      processIdentity
+      processIdentity,
+      startedAt
     )
     if (owner) {
       return {
@@ -101,39 +126,25 @@ async function acquireInstallLock(
       throw new Error('Managed-hook install lock belongs to another host')
     }
 
-    if (state.kind === 'owned' && (!canReclaim || canReclaim(state.owner.pid))) {
-      const currentIdentity = await readManagedHookProcessIdentity(state.owner.pid)
-      if (currentIdentity === undefined) {
-        throw new Error('Could not verify the managed-hook lock owner process')
+    if (state.kind === 'owned' && (await abandonedLock(state.owner, processIdentity, canReclaim))) {
+      const removal = await removeManagedHookLock(
+        lockPath,
+        lockParent,
+        state.owner,
+        hostIdentity,
+        processIdentity
+      )
+      if (removal === 'removed') {
+        if (Date.now() >= deadline) {
+          throw new Error('Timed out waiting for another managed-hook install to finish')
+        }
+        continue
       }
-      const abandonedOwnLock =
-        state.owner.pid === process.pid &&
-        currentIdentity === processIdentity &&
-        !isManagedHookLockOwnerActive(state.owner.token)
-      if (
-        currentIdentity === null ||
-        currentIdentity !== state.owner.processIdentity ||
-        abandonedOwnLock
-      ) {
-        const removal = await removeManagedHookLock(
-          lockPath,
-          lockParent,
-          state.owner,
-          hostIdentity,
-          processIdentity
-        )
-        if (removal === 'removed') {
-          if (Date.now() >= deadline) {
-            throw new Error('Timed out waiting for another managed-hook install to finish')
-          }
-          continue
-        }
-        if (removal === 'foreign') {
-          throw new Error('Managed-hook install lock recovery belongs to another host')
-        }
-        if (removal === 'unverifiable') {
-          throw new Error('Managed-hook install lock has an unverifiable recovery claim')
-        }
+      if (removal === 'foreign') {
+        throw new Error('Managed-hook install lock recovery belongs to another host')
+      }
+      if (removal === 'unverifiable') {
+        throw new Error('Managed-hook install lock has an unverifiable recovery claim')
       }
     }
     if (Date.now() >= deadline) {

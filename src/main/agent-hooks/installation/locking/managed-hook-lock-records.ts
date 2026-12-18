@@ -27,6 +27,7 @@ export type ManagedHookLockOwner = {
   pid: number
   hostIdentity: string
   processIdentity: string
+  startedAt?: string
 }
 
 export type ManagedHookLockClaim = {
@@ -80,7 +81,8 @@ export function parseOwner(value: string, token: string): ManagedHookLockOwner |
       typeof owner.hostIdentity !== 'string' ||
       owner.hostIdentity.length === 0 ||
       typeof owner.processIdentity !== 'string' ||
-      owner.processIdentity.length === 0
+      owner.processIdentity.length === 0 ||
+      (owner.startedAt !== undefined && typeof owner.startedAt !== 'string')
     ) {
       return null
     }
@@ -151,23 +153,31 @@ export async function tryCreateManagedHookLock(
   lockParent: string,
   lockPath: string,
   hostIdentity: string,
-  processIdentity: string
+  processIdentity: string,
+  startedAt?: string | null
 ): Promise<ManagedHookLockOwner | null> {
   const token = randomUUID()
-  const owner = { token, pid: process.pid, hostIdentity, processIdentity }
+  const owner = {
+    token,
+    pid: process.pid,
+    hostIdentity,
+    processIdentity,
+    ...(startedAt ? { startedAt } : {})
+  }
   const ownerPath = join(lockParent, ownerFileName(token))
   const draftPath = join(lockParent, ownerDraftFileName(token))
   await writeFile(draftPath, JSON.stringify(owner), { encoding: 'utf8', flag: 'wx', mode: 0o600 })
   try {
     // Publish the owner name only after its complete record is written.
     await rename(draftPath, ownerPath)
+    // Another local waiter can observe the link before the link promise settles.
+    activeOwnerTokens.add(token)
     try {
       // Hard links publish complete metadata without replacing an existing lock.
       await link(ownerPath, lockPath)
-      // Mark active before a same-process contender can mistake this owner for an abandoned release.
-      activeOwnerTokens.add(token)
       return owner
     } catch (error) {
+      activeOwnerTokens.delete(token)
       if (hasCode(error, 'EEXIST')) {
         return null
       }

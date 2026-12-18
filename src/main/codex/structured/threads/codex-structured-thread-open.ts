@@ -1,4 +1,5 @@
 import '../../../native-chat/agent-session-wire/providers/structured-agent-session-adapter'
+import { resolve } from 'node:path'
 import { AgentSessionAcquisitionRefusal } from '../../../native-chat/agent-session-wire/providers/structured-agent-session-adapter-errors'
 import {
   providerDiagnostic,
@@ -96,6 +97,8 @@ export async function openCodexThread(
   launch: {
     cwd: string
     codexHome?: string | null
+    env?: Record<string, string>
+    envToDelete?: readonly string[]
     resumeThreadId: string | null
     supersedeIfUnsaved?: boolean
     permissionPolicy?: CodexStructuredPermissionPolicy
@@ -132,7 +135,11 @@ export async function openCodexThread(
         : {})
     }
     if (shouldAttachOrcaChat(launch)) {
-      return openAttachedDispatch(connection, launch.codexHome, settings, timeoutMs, signal)
+      const envHome = launch.envToDelete?.includes('CODEX_HOME')
+        ? undefined
+        : launch.env?.CODEX_HOME
+      const home = launch.codexHome || (envHome && resolve(launch.cwd, envHome))
+      return openAttachedDispatch(connection, home, settings, timeoutMs, signal)
     }
     return connection.request('thread/start', settings, { timeoutMs })
   }
