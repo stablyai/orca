@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { ipcMain } from 'electron'
 import type { WorktreeIpcContext } from '../worktree-ipc-context'
 import { registerWorktreeMetadataHandlers } from './register-worktree-metadata-handlers'
 
@@ -32,7 +33,8 @@ describe('worktrees:updateMeta workspace link', () => {
       {
         store: { setWorktreeMeta, getRepos: () => [] },
         runtime: {}
-      } as unknown as WorktreeIpcContext
+      } as unknown as WorktreeIpcContext,
+      ipcMain
     )
   })
 

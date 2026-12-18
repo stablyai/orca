@@ -313,7 +313,6 @@ export function createAppCommandHandlers(
           : revealRightSidebarTab('sidebar.sourceControl.toggle', 'source-control')
     ],
     ['sidebar.checks.toggle', () => revealRightSidebarTab('sidebar.checks.toggle', 'checks')],
-    ['sidebar.ports.toggle', () => revealRightSidebarTab('sidebar.ports.toggle', 'ports')],
-    ['workspace.openUrl', () => claimOpenWorkspaceUrl(claim)]
-  ])
+    ['sidebar.ports.toggle', () => revealRightSidebarTab('sidebar.ports.toggle', 'ports')]
+  ]).set('workspace.openUrl', () => claimOpenWorkspaceUrl(claim))
 }
