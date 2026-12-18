@@ -249,6 +249,20 @@ orca terminal close --worktree active --all --json
 
 Omit `--terminal` to target the active terminal in the current worktree. Read before sending when you are not sure what the terminal is waiting for.
 
+### Attach
+
+```bash
+orca terminal attach --terminal <handle>
+orca terminal attach --terminal <handle> --read-only
+```
+
+`attach` is for a person at a keyboard, like `screen -r`: it shows the terminal's current screen, then
+live output, and sends your keystrokes. Detach with `Ctrl-\` then `q` (`Ctrl-\` twice sends one
+`Ctrl-\`); detaching never stops the process. The Orca pane keeps showing the terminal. Typing takes
+the terminal's size, as typing in an Orca pane does; typing in the pane takes it back, and detaching
+returns it. `--read-only` watches without sending keys or changing the size. It needs an interactive
+terminal, refuses `--json`, refuses to attach a terminal to itself, and works with `--environment`.
+
 Close stops the process as part of removing the terminal. Use `--terminal <handle>` for one
 terminal, or `--worktree <selector> --all` to durably close every terminal in exactly that
 workspace, including its saved layouts and agent-resume records. Use workspace Sleep when those

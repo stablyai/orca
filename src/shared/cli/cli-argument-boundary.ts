@@ -54,6 +54,7 @@ export const CLI_BOOLEAN_FLAGS = new Set([
   'screen',
   'parent-current',
   'provision',
+  'read-only',
   'ready',
   'recipe-json',
   'refuse-public',

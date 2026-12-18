@@ -65,7 +65,29 @@ export function canonicalMobileViewportClient<T extends TerminalViewportClient>(
   return client
 }
 
-/** Validate a mobile terminal query-reply request and return the canonical client id for authority lookup. */
+/** A reply the PTY must not get: a phone's without reply authority, or a desktop view's while the host pane answers (#9156). */
+export function isDroppedTerminalQueryReply(
+  runtime: Pick<
+    OrcaRuntimeService,
+    | 'isHostPaneTerminalQueryOwner'
+    | 'isMobileTerminalQueryReplyAuthority'
+    | 'shouldForwardTerminalQueryReply'
+  >,
+  ptyId: string,
+  client: TerminalViewportClient | undefined,
+  clientId: string,
+  text: string
+): boolean {
+  if (client?.type !== 'mobile') {
+    return runtime.isHostPaneTerminalQueryOwner(ptyId)
+  }
+  return (
+    !runtime.isMobileTerminalQueryReplyAuthority(ptyId, clientId) ||
+    !runtime.shouldForwardTerminalQueryReply(ptyId, text)
+  )
+}
+
+/** Validate a terminal query-reply request and return the canonical client id for authority lookup. */
 export function validateMobileQueryReplyClientId(
   params: {
     inputKind?: string
@@ -90,9 +112,12 @@ export function validateMobileQueryReplyClientId(
     params.interrupt === true ||
     params.agentPrompt === true ||
     params.requireAgentStatus !== undefined ||
-    params.client?.type !== 'mobile' ||
+    params.client === undefined ||
     !rawId ||
-    (connectionClientId !== undefined && params.client.id !== connectionClientId)
+    // A phone answers only as itself; a desktop view's reply is only ever dropped or written.
+    (params.client.type === 'mobile' &&
+      connectionClientId !== undefined &&
+      params.client.id !== connectionClientId)
   ) {
     throw new InvalidArgumentError('Invalid terminal query reply')
   }

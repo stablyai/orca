@@ -17,6 +17,7 @@ import {
   isTerminalSendGuardNotWritable,
   resolveMobileFloorClientId,
   validateMobileQueryReplyClientId,
+  isDroppedTerminalQueryReply,
   type MobileInputFloorClaimHolder
 } from './terminal-input-delivery'
 import { updateViewportForClient } from './terminal-viewport-update'
@@ -107,8 +108,13 @@ export const TERMINAL_SEND_METHODS = [
         if (
           queryReplyClientId &&
           leaf?.ptyId &&
-          (!runtime.isMobileTerminalQueryReplyAuthority(leaf.ptyId, queryReplyClientId) ||
-            !runtime.shouldForwardTerminalQueryReply(leaf.ptyId, params.text!))
+          isDroppedTerminalQueryReply(
+            runtime,
+            leaf.ptyId,
+            canonicalClient,
+            queryReplyClientId,
+            params.text!
+          )
         ) {
           return refusedSend(params.terminal)
         }
