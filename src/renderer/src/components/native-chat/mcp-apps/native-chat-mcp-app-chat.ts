@@ -82,7 +82,8 @@ export function useNativeChatMcpAppChat(
     completeNativeChatStructuredUserAction(
       agent,
       transport,
-      admission === true ? transport.onSubmitted : undefined
+      admission === true ? transport.onSubmitted : undefined,
+      true
     )
     return admission === 'queued' || !created || settled
   }, [])
