@@ -26543,6 +26543,9 @@
       "integrations": {
         "hostBadgeShowing": "Showing integrations from {{value0}}.",
         "hostBadgeLocalUnchanged": "Sign-ins on this computer are unchanged."
+      },
+      "plugins": {
+        "localOnlyNotice": "Plugins installed on this computer. {{host}} keeps its own plugins."
       }
     },
     "agentChildRow": {

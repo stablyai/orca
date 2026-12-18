@@ -3,12 +3,20 @@ import { requireLegacyAgentSessionAccountHome } from '../../../shared/agent-sess
 import { getClaudeProfileRouter } from '../../claude-accounts/profiles/routing/claude-profile-installed-router'
 import { AgentConversationCopyError } from '../../native-chat/conversation-adoption/agent-conversation-copy-error'
 import type { StructuredAgentSessionAdapter } from '../../native-chat/agent-session-wire/providers/structured-agent-session-adapter'
+import type { StructuredAgentSessionConversationCopyInput } from '../../native-chat/agent-session-wire/providers/structured-agent-session-conversation-copy-input'
 import { resolveSessionFilePath } from '../../native-chat/session-file-resolver'
+import {
+  claudeLaunchAccountHome,
+  claudeLaunchPinTarget,
+  followsDesktopClaudeSelection
+} from '../structured/launch/claude-launch-account'
+import { claudeLastLaunchedHome } from '../structured/launch/claude-structured-launch-home'
 import { materializeClaudeConversationTranscript } from './claude-rewind-transcript'
 
-export const copyClaudeConversation: NonNullable<
-  StructuredAgentSessionAdapter['copyConversation']
-> = async (input) => {
+export async function copyClaudeConversation(
+  input: StructuredAgentSessionConversationCopyInput,
+  launchEnv: Record<string, string>
+): ReturnType<NonNullable<StructuredAgentSessionAdapter['copyConversation']>> {
   const checkpoint = input.checkpoint
   const sourceSessionId =
     checkpoint?.beforeMessage?.sessionId ??
@@ -25,10 +33,22 @@ export const copyClaudeConversation: NonNullable<
     AbortSignal.timeout(60_000),
     ...(input.signal ? [input.signal] : [])
   ])
-  const destinationHome = requireLegacyAgentSessionAccountHome(input.accountHome).path
+  const recordHome = requireLegacyAgentSessionAccountHome(input.accountHome).path
   const router = getClaudeProfileRouter()
+  // A branch is a new chat: write its fork where its launch will look.
+  const destinationHome = await claudeLaunchAccountHome(
+    router,
+    launchEnv,
+    recordHome,
+    await followsDesktopClaudeSelection(launchEnv),
+    // A fork launches in its source chat's workspace, under that workspace's pin.
+    claudeLaunchPinTarget(router, input.identity.workspaceId)
+  )
+  const lastLaunchedHome = input.record && claudeLastLaunchedHome(input.record)
   const homes = new Set([
     destinationHome,
+    ...(lastLaunchedHome ? [lastLaunchedHome] : []),
+    recordHome,
     ...(router ? [...router.accountHomes(), router.systemDefaultHome()] : [])
   ])
   for (const home of homes) {
