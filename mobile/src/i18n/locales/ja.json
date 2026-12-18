@@ -3485,7 +3485,8 @@
       "sound": "通知音",
       "localOnly": "ローカル通知のみ",
       "localOnlyHint": "プッシュサービスなし。接続中のみ",
-      "localOnlyFooter": "通知は、このアプリが Wi-Fi、VPN、またはリレー経由でコンピューターに接続している間だけ届きます。Apple や Google のプッシュは使いません。"
+      "localOnlyFooter": "通知は、このアプリが Wi-Fi、VPN、またはリレー経由でコンピューターに接続している間だけ届きます。Apple や Google のプッシュは使いません。",
+      "localOnlyPendingFooter": "プッシュ登録が残っているコンピューター: {{hosts}} 台。各コンピューターがこの電話に再接続するまで、またはこのアプリを最後に開いてから最大 7 日間は、Apple や Google のプッシュで通知が送られる可能性があります。"
     }
   },
   "onboarding": {
@@ -5088,7 +5089,8 @@
       "noToken": "この端末ではプッシュトークンを利用できません。",
       "registrationPending": "このデスクトップではプッシュ登録がまだ完了していません。しばらくしてからもう一度お試しください。",
       "liveFallbackScheduled": "{{reason}} ローカルテストを予約しました。通知を確認してください。Orca が実行中で接続されている間は、リアルタイムのアラートを受信できます。",
-      "needsNewerOrca": "プッシュ通知には新しいバージョンが必要です。"
+      "needsNewerOrca": "プッシュ通知には新しいバージョンが必要です。",
+      "localOnly": "「ローカル通知のみ」がオンのため、通知はプッシュではなくライブ接続で届きます。"
     },
     "notificationSettingsScreen": {
       "description": "Agent が入力を必要とするときやタスクを完了したときに、このデバイスに通知が届きます。",

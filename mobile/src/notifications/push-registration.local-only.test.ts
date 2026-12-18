@@ -92,19 +92,42 @@ it('retires an offline host registration when local-only turns on, and restores 
   ])
 
   rpc.sendRegister.mockClear()
-  registration.attachPushRegistration('host-1', fakeClient())
+  const client = fakeClient()
+  registration.attachPushRegistration('host-1', client)
   await vi.waitFor(async () =>
     expect(await storage.loadRemotePushHostRegistrations()).toEqual({
       registeredHostIds: [],
       pendingUnregisterHostIds: []
     })
   )
+  // The live fallback and the display test wait on this answer, so the retired host is still probed.
+  await expect(
+    registration.getHostPushSupportCompletion('host-1', client)?.completed
+  ).resolves.toBe(true)
   expect(rpc.sendRegister).not.toHaveBeenCalled()
 
   await setLocalOnly(false)
   await vi.waitFor(async () =>
     expect((await storage.loadRemotePushHostRegistrations()).registeredHostIds).toEqual(['host-1'])
   )
+})
+
+it('leaves local-only off when queueing the host unregisters fails', async () => {
+  await registration.setRemotePushEnabled(true)
+  const AsyncStorage = (await import('@react-native-async-storage/async-storage')).default
+  const setItem = AsyncStorage.setItem
+  vi.spyOn(AsyncStorage, 'setItem').mockImplementation(async (key, value) => {
+    if (key === 'orca:remotePushHostRegistrations') {
+      throw new Error('disk full')
+    }
+    await setItem(key, value)
+  })
+  try {
+    await expect(setLocalOnly(true)).rejects.toThrow('disk full')
+  } finally {
+    vi.mocked(AsyncStorage.setItem).mockRestore()
+  }
+  expect((await preferences.loadNotificationDeliveryPreferences()).localOnly).toBe(false)
 })
 
 it('reads stored delivery preferences from before local-only as push delivery', async () => {

@@ -8,6 +8,8 @@ import {
   type NotificationDeliveryPreferences
 } from '../notifications/delivery-policy/notification-delivery-preferences'
 import { setNotificationDeliveryPreferences } from '../notifications/push-registration'
+import { subscribeRemotePushRegistrations } from '../notifications/push-registration/remote-push-consent'
+import { loadRemotePushHostRegistrations } from '../storage/preferences'
 import { useRemotePushCapableHosts } from '../notifications/push-registration/use-remote-push-capable-hosts'
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
 import { SettingsNote } from './settings-screen-frame'
@@ -23,6 +25,17 @@ export function NativeNotificationDeliverySettings({ enabled }: { enabled: boole
   const refreshRevision = useRef(0)
   const saveInProgress = useRef(false)
   const support = useRemotePushCapableHosts()
+  const [remotePushHostCount, setRemotePushHostCount] = useState(0)
+  const refreshRemotePushHosts = useCallback(async () => {
+    const records = await loadRemotePushHostRegistrations()
+    setRemotePushHostCount(
+      new Set([...records.registeredHostIds, ...records.pendingUnregisterHostIds]).size
+    )
+  }, [])
+  useEffect(() => {
+    void refreshRemotePushHosts()
+    return subscribeRemotePushRegistrations(() => void refreshRemotePushHosts())
+  }, [refreshRemotePushHosts])
   const refresh = useCallback(async () => {
     if (saveInProgress.current) {
       return
@@ -72,6 +85,7 @@ export function NativeNotificationDeliverySettings({ enabled }: { enabled: boole
     try {
       await setNotificationDeliveryPreferences(value)
       setDelivery(value)
+      void refreshRemotePushHosts()
     } catch {
       setError(
         t(
@@ -89,6 +103,7 @@ export function NativeNotificationDeliverySettings({ enabled }: { enabled: boole
       {enabled ? (
         <NotificationDeliverySection
           value={delivery}
+          remotePushHostCount={remotePushHostCount}
           disabled={!loaded || saving}
           onChange={(value) => void change(value)}
         />

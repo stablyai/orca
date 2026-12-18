@@ -143,7 +143,8 @@
       "noToken": "No push token is available on this phone.",
       "registrationPending": "Push registration is not ready on this desktop. Try again shortly.",
       "liveFallbackScheduled": "{{reason}} Local test scheduled. Check for the notification. Live alerts are available while Orca is running and connected.",
-      "needsNewerOrca": "Push notifications need a newer version."
+      "needsNewerOrca": "Push notifications need a newer version.",
+      "localOnly": "Local notifications only is on, so alerts come over the live connection instead of push."
     },
     "notificationSettingsScreen": {
       "loadFailed": "Could not load notification settings. Try again.",
@@ -1350,7 +1351,8 @@
       "notWhileViewing": "Not for the workspace I’m viewing",
       "localOnly": "Local notifications only",
       "localOnlyHint": "No push service; only while connected",
-      "localOnlyFooter": "Alerts arrive only while this app is connected to your computer, over Wi-Fi, VPN or relay. Nothing goes through Apple or Google push."
+      "localOnlyFooter": "Alerts arrive only while this app is connected to your computer, over Wi-Fi, VPN or relay. Nothing goes through Apple or Google push.",
+      "localOnlyPendingFooter": "Desktops still registered for push: {{hosts}}. Each one can still send alerts through Apple or Google push until it connects to this phone again, or for up to 7 days after you last opened this app."
     },
     "desktopChannel": {
       "silentName": "Orca silent notifications",

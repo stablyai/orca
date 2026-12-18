@@ -6,11 +6,18 @@ import type { NotificationDeliveryPreferences } from './notification-delivery-pr
 
 type Props = {
   value: NotificationDeliveryPreferences
+  // Hosts still registered for remote push; they can push until they reconnect or their lease ends.
+  remotePushHostCount: number
   disabled?: boolean
   onChange: (value: NotificationDeliveryPreferences) => void
 }
 
-export function NotificationDeliverySection({ value, disabled, onChange }: Props) {
+export function NotificationDeliverySection({
+  value,
+  remotePushHostCount,
+  disabled,
+  onChange
+}: Props) {
   const t = useMobileTranslation()
   const row = (key: keyof NotificationDeliveryPreferences, label: string, hint?: string) => (
     <ListRow
@@ -31,15 +38,21 @@ export function NotificationDeliverySection({ value, disabled, onChange }: Props
   return (
     <SettingsSection
       footer={
-        value.localOnly
+        value.localOnly && remotePushHostCount > 0
           ? t(
-              'notifications.notificationDeliverySection.localOnlyFooter',
-              'Alerts arrive only while this app is connected to your computer, over Wi-Fi, VPN or relay. Nothing goes through Apple or Google push.'
+              'notifications.notificationDeliverySection.localOnlyPendingFooter',
+              'Desktops still registered for push: {{hosts}}. Each one can still send alerts through Apple or Google push until it connects to this phone again, or for up to 7 days after you last opened this app.',
+              { hosts: remotePushHostCount }
             )
-          : t(
-              'notifications.notificationDeliverySection.pauseFooter',
-              'Alerts pause after 7 days without opening this app.'
-            )
+          : value.localOnly
+            ? t(
+                'notifications.notificationDeliverySection.localOnlyFooter',
+                'Alerts arrive only while this app is connected to your computer, over Wi-Fi, VPN or relay. Nothing goes through Apple or Google push.'
+              )
+            : t(
+                'notifications.notificationDeliverySection.pauseFooter',
+                'Alerts pause after 7 days without opening this app.'
+              )
       }
     >
       {row(

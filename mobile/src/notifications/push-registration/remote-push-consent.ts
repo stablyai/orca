@@ -22,3 +22,17 @@ export function applyRemotePushIntent(
     records.pending.add(hostId)
   }
 }
+
+const registrationListeners = new Set<() => void>()
+
+/** Registration records changed, e.g. a host was unregistered after local-only turned on. */
+export function subscribeRemotePushRegistrations(listener: () => void): () => void {
+  registrationListeners.add(listener)
+  return () => registrationListeners.delete(listener)
+}
+
+export function notifyRemotePushRegistrations(): void {
+  for (const listener of registrationListeners) {
+    listener()
+  }
+}

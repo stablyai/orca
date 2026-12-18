@@ -3489,7 +3489,8 @@
       "sound": "Benachrichtigungston",
       "localOnly": "Nur lokale Benachrichtigungen",
       "localOnlyHint": "Kein Push-Dienst; nur bei Verbindung",
-      "localOnlyFooter": "Benachrichtigungen kommen nur an, solange diese App mit deinem Computer verbunden ist, über WLAN, VPN oder Relay. Nichts läuft über Push von Apple oder Google."
+      "localOnlyFooter": "Benachrichtigungen kommen nur an, solange diese App mit deinem Computer verbunden ist, über WLAN, VPN oder Relay. Nichts läuft über Push von Apple oder Google.",
+      "localOnlyPendingFooter": "Noch für Push registrierte Computer: {{hosts}}. Jeder davon kann weiter Benachrichtigungen über Push von Apple oder Google senden, bis er sich wieder mit diesem Telefon verbindet, oder bis zu 7 Tage nach dem letzten Öffnen dieser App."
     }
   },
   "onboarding": {
@@ -5092,7 +5093,8 @@
       "noToken": "Auf diesem Telefon ist kein Push-Token verfügbar.",
       "registrationPending": "Die Push-Registrierung ist auf diesem Desktop noch nicht bereit. Versuche es in Kürze erneut.",
       "liveFallbackScheduled": "{{reason}} Lokaler Test geplant. Prüfe, ob die Benachrichtigung erscheint. Live-Meldungen sind verfügbar, solange Orca läuft und verbunden ist.",
-      "needsNewerOrca": "Push-Benachrichtigungen erfordern eine neuere Version."
+      "needsNewerOrca": "Push-Benachrichtigungen erfordern eine neuere Version.",
+      "localOnly": "„Nur lokale Benachrichtigungen“ ist aktiv, daher kommen Benachrichtigungen über die Live-Verbindung statt über Push."
     },
     "notificationSettingsScreen": {
       "description": "Auf diesem Gerät Benachrichtigungen erhalten, wenn ein Agent eine Eingabe benötigt oder eine Aufgabe abschließt.",

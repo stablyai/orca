@@ -34,7 +34,8 @@ import {
 import { clearAppIconBadge } from './push-registration/app-icon-badge'
 import {
   applyRemotePushIntent,
-  loadRemotePushAllowed
+  loadRemotePushAllowed,
+  notifyRemotePushRegistrations
 } from './push-registration/remote-push-consent'
 
 const REQUEST_TIMEOUT_MS = 5_000
@@ -88,6 +89,7 @@ async function mutateRecords(mutate: (value: RegistrationRecords) => void): Prom
     pendingUnregisterHostIds: [...value.pending]
   })
   clearBadgeWithoutHosts(value)
+  notifyRemotePushRegistrations()
 }
 
 // Hosts set the icon's count through their pushes; with none registered, nothing would lower it.
@@ -121,6 +123,7 @@ async function reconcileHost(hostId: string): Promise<void> {
   const generation = consentGeneration
   const isCurrent = () => hostsById.get(hostId) === state && state.connection.client === client
   const value = await readRecords()
+  let unregistered = false
   // Unregister intent takes priority even before the capability probe answers.
   if (value.pending.has(hostId)) {
     if (state.supported === false || !(await sendUnregister(client, REQUEST_TIMEOUT_MS))) {
@@ -130,10 +133,7 @@ async function reconcileHost(hostId: string): Promise<void> {
       current.pending.delete(hostId)
       current.registered.delete(hostId)
     })
-    // A preference change can invalidate a register without disabling push.
-    if (!(await loadRemotePushAllowed())) {
-      return
-    }
+    unregistered = true
   }
   if (state.supported == null) {
     if (!isCurrent()) {
@@ -154,7 +154,7 @@ async function reconcileHost(hostId: string): Promise<void> {
   }
   if (!(await loadRemotePushAllowed())) {
     // Saved consent recovers a disable even if its pending-record write failed.
-    if (await sendUnregister(client, REQUEST_TIMEOUT_MS)) {
+    if (!unregistered && (await sendUnregister(client, REQUEST_TIMEOUT_MS))) {
       await mutateRecords((current) => {
         current.pending.delete(hostId)
         current.registered.delete(hostId)
@@ -257,13 +257,13 @@ export async function setNotificationDeliveryPreferences(
   value: NotificationDeliveryPreferences
 ): Promise<void> {
   consentGeneration++
-  const previous = await loadNotificationDeliveryPreferences()
-  await saveNotificationDeliveryPreferences(value)
   try {
-    if (previous.localOnly !== value.localOnly) {
+    // Queue unregisters first: a saved local-only without them would leave offline hosts registered.
+    if ((await loadNotificationDeliveryPreferences()).localOnly !== value.localOnly) {
       const allowed = !value.localOnly && (await loadPushNotificationsEnabled())
       await mutateRecords((current) => applyRemotePushIntent(current, allowed))
     }
+    await saveNotificationDeliveryPreferences(value)
   } finally {
     await reconcileAllHosts()
   }

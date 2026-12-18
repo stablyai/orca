@@ -74,7 +74,11 @@ export async function foregroundNotificationBehavior(notification: {
   const ineligible = await shouldSuppressForegroundPush(payload, preferences).catch(
     () => payload !== null
   )
-  const suppressed = ineligible || (payload !== null && !claimForegroundPush(payload))
+  // Local-only shows the live copy; a host not yet unregistered would otherwise alert twice.
+  const remoteInLocalOnly =
+    preferences.localOnly && payload !== null && isRemotePushTrigger(request.trigger)
+  const suppressed =
+    ineligible || remoteInLocalOnly || (payload !== null && !claimForegroundPush(payload))
   return {
     shouldShowBanner: !suppressed,
     shouldShowList: !suppressed,

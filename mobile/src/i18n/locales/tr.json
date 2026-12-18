@@ -3489,7 +3489,8 @@
       "notWhileViewing": "Görüntülediğim çalışma alanı için gönderme",
       "localOnly": "Yalnızca yerel bildirimler",
       "localOnlyHint": "Push hizmeti yok; yalnızca bağlıyken",
-      "localOnlyFooter": "Uyarılar yalnızca bu uygulama bilgisayarınıza Wi-Fi, VPN veya aktarıcı üzerinden bağlıyken gelir. Apple veya Google push hizmeti kullanılmaz."
+      "localOnlyFooter": "Uyarılar yalnızca bu uygulama bilgisayarınıza Wi-Fi, VPN veya aktarıcı üzerinden bağlıyken gelir. Apple veya Google push hizmeti kullanılmaz.",
+      "localOnlyPendingFooter": "Push için hâlâ kayıtlı bilgisayarlar: {{hosts}}. Her biri bu telefona yeniden bağlanana kadar veya bu uygulamayı son açışınızdan sonra en fazla 7 gün boyunca Apple veya Google push ile uyarı gönderebilir."
     }
   },
   "onboarding": {
@@ -5073,7 +5074,8 @@
       "noToken": "Bu telefonda kullanılabilir anlık bildirim belirteci yok.",
       "registrationPending": "Bu masaüstünde anlık bildirim kaydı henüz hazır değil. Kısa süre sonra tekrar deneyin.",
       "liveFallbackScheduled": "{{reason}} Yerel test planlandı. Bildirimi kontrol edin. Orca çalışır ve bağlı durumdayken canlı uyarılar alınabilir.",
-      "needsNewerOrca": "Anlık bildirimler daha yeni bir sürüm gerektirir."
+      "needsNewerOrca": "Anlık bildirimler daha yeni bir sürüm gerektirir.",
+      "localOnly": "“Yalnızca yerel bildirimler” açık, bu yüzden uyarılar push yerine canlı bağlantı üzerinden gelir."
     },
     "notificationSettingsScreen": {
       "description": "Bir ajan sizden yanıt beklediğinde veya bir görevi tamamladığında bu cihazda bildirim alın.",

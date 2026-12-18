@@ -3572,7 +3572,8 @@
       "sound": "Son des notifications",
       "localOnly": "Notifications locales uniquement",
       "localOnlyHint": "Sans service push ; seulement si connecté",
-      "localOnlyFooter": "Les alertes n'arrivent que lorsque cette app est connectée à votre ordinateur, via Wi-Fi, VPN ou relais. Rien ne passe par le push d'Apple ou de Google."
+      "localOnlyFooter": "Les alertes n'arrivent que lorsque cette app est connectée à votre ordinateur, via Wi-Fi, VPN ou relais. Rien ne passe par le push d'Apple ou de Google.",
+      "localOnlyPendingFooter": "Ordinateurs encore inscrits au push : {{hosts}}. Chacun peut encore envoyer des alertes via le push d'Apple ou de Google jusqu'à ce qu'il se reconnecte à ce téléphone, ou jusqu'à 7 jours après la dernière ouverture de cette app."
     }
   },
   "onboarding": {
@@ -5227,7 +5228,8 @@
       "noToken": "Aucun jeton push n’est disponible sur ce téléphone.",
       "registrationPending": "L’inscription push n’est pas encore prête sur cet ordinateur. Réessayez dans un instant.",
       "liveFallbackScheduled": "{{reason}} Test local programmé. Vérifiez la notification. Les alertes en direct sont disponibles tant qu’Orca est en cours d’exécution et connecté.",
-      "needsNewerOrca": "Les notifications push nécessitent une version plus récente."
+      "needsNewerOrca": "Les notifications push nécessitent une version plus récente.",
+      "localOnly": "« Notifications locales uniquement » est activé : les alertes arrivent par la connexion en direct au lieu du push."
     },
     "notificationSettingsScreen": {
       "description": "Recevez une notification sur cet appareil lorsqu'un agent a besoin de votre intervention ou termine une tâche.",

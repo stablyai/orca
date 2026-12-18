@@ -3485,7 +3485,8 @@
       "sound": "通知声音",
       "localOnly": "仅本地通知",
       "localOnlyHint": "不使用推送服务；仅在连接时",
-      "localOnlyFooter": "只有在此应用通过 Wi-Fi、VPN 或中继连接到你的电脑时，才会收到提醒。不会经过 Apple 或 Google 推送。"
+      "localOnlyFooter": "只有在此应用通过 Wi-Fi、VPN 或中继连接到你的电脑时，才会收到提醒。不会经过 Apple 或 Google 推送。",
+      "localOnlyPendingFooter": "仍注册推送的电脑：{{hosts}} 台。每台电脑在重新连接到此手机之前，或在你最后一次打开此应用后最多 7 天内，仍可能通过 Apple 或 Google 推送发送提醒。"
     }
   },
   "onboarding": {
@@ -5088,7 +5089,8 @@
       "noToken": "此手机上没有可用的推送令牌。",
       "registrationPending": "此桌面端的推送注册尚未就绪。请稍后重试。",
       "liveFallbackScheduled": "{{reason}} 已安排本地测试。请检查通知。Orca 运行且保持连接时，可接收实时提醒",
-      "needsNewerOrca": "推送通知需要更新的版本。"
+      "needsNewerOrca": "推送通知需要更新的版本。",
+      "localOnly": "已开启“仅本地通知”，因此提醒通过实时连接送达，而不是推送。"
     },
     "notificationSettingsScreen": {
       "description": "智能体需要你提供输入或已完成任务时，在此设备上接收通知",
