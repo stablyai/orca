@@ -103,6 +103,10 @@ export const ItemParams = lazyZodSchema(() =>
   OptionsParams.extend({ itemId: z.string().min(1) }).strict()
 )
 
+export const CompactionRecapParams = lazyZodSchema(() =>
+  ItemParams.extend({ locale: z.string().min(1).max(64) }).strict()
+)
+
 /** One listed background command's exact invocation; the host returns its command or null. */
 export const BackgroundCommandParams = lazyZodSchema(() =>
   OptionsParams.extend({

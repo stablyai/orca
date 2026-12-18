@@ -24,6 +24,8 @@ import {
 import { createProviderRecordReader } from '../../provider-process/provider-record-reader'
 import { oversizedLineError } from './codex-app-server-frame-size-error'
 import { withHiddenProbeCwdRecovery } from '../../lib/hidden-probe-cwd'
+import type { CodexAppServerRpc } from './codex-app-server-connection-types'
+export type { CodexAppServerRpc } from './codex-app-server-connection-types'
 
 export type CodexAppServerInvocation = {
   command: string
@@ -43,6 +45,8 @@ export type CodexAppServerInvocation = {
   allowHost?: boolean
   /** Server notifications (no id), e.g. skills/changed; server requests are not delivered. */
   onNotification?: (method: string) => void
+  /** Full frames for consumers that wait on a notification; failPending aborts the lifetime when set. */
+  onNotificationFrame?: (frame: unknown) => void
 }
 
 type JsonRpcResponse = {
@@ -50,18 +54,6 @@ type JsonRpcResponse = {
   method?: unknown
   result?: unknown
   error?: { code?: number; message?: string }
-}
-
-export type CodexAppServerRpc = {
-  signal?: AbortSignal
-  readonly initializeResult?: unknown
-  /** Per-call deadline within the session deadline; absent/null uses only the session deadline. */
-  request: (
-    method: string,
-    params?: Record<string, unknown>,
-    options?: { timeoutMs?: number | null }
-  ) => Promise<unknown>
-  notify: (method: string, params?: Record<string, unknown>) => void
 }
 
 const CODEX_APP_SERVER_KILL_SITE = 'codex-app-server-session'
@@ -159,6 +151,9 @@ async function runCodexAppServerSessionOnce<T>(
         if (typeof message.method === 'string') {
           invocation.onNotification?.(message.method)
         }
+        if (!('id' in message)) {
+          invocation.onNotificationFrame?.(message)
+        }
         return
       }
       const waiter = pending.get(message.id)
@@ -176,6 +171,9 @@ async function runCodexAppServerSessionOnce<T>(
   })
 
   function failPending(error: Error): void {
+    if (invocation.onNotificationFrame) {
+      lifetime.abort(error)
+    }
     for (const waiter of pending.values()) {
       waiter.reject(error)
     }
