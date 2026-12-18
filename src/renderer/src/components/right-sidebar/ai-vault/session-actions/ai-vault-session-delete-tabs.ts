@@ -9,8 +9,8 @@ import { runtimeEnvironmentIdUnlessTwin } from '@/lib/workspace/ownership/resolv
 import { locateTerminalTab } from '@/store/terminals/ownership/terminal-tab-location'
 import { createTerminalPtyOwnershipIndex } from '@/store/terminals/retirement/terminal-pty-ownership-index'
 import {
-  classifyTerminalRetirementPtyForWorktree,
-  collectPtyIdsForTab
+  buildTerminalTabRetirementPlan,
+  classifyTerminalRetirementPtyForWorktree
 } from '@/store/terminals/retirement/terminal-tab-retirement'
 import type { AiVaultDeleteSessionResult } from '../../../../../../shared/ai-vault/contracts/ai-vault-session-deletion'
 import type { AiVaultSession } from '../../../../../../shared/ai-vault/contracts/ai-vault-types'
@@ -139,10 +139,14 @@ export function closeAiVaultSessionTabs(
       continue
     }
     const tabHost = aiVaultTerminalTabHost(current, row.worktreeId, tabId)
+    const plan = buildTerminalTabRetirementPlan(current, tabId)
     if (
+      plan.worktreeId !== row.worktreeId ||
       (tabHost && tabHost !== session.executionHostId) ||
-      !collectPtyIdsForTab(current, tabId, row.tab.ptyId).every((id) =>
-        canRetireSessionPty(current, session, row.worktreeId, id)
+      !plan.ptyIds.every(
+        (id) =>
+          plan.sharedPtyIds.includes(id) ||
+          canRetireSessionPty(current, session, row.worktreeId, id)
       )
     ) {
       continue
@@ -151,6 +155,7 @@ export function closeAiVaultSessionTabs(
       reason: 'user',
       force: true,
       skipRunningProcessConfirm: true,
+      precomputedRetirementPlan: plan,
       beforeClose: (destination) => host.isCurrent() && destination === environmentId,
       onClosed: () => {
         closedTabs++
