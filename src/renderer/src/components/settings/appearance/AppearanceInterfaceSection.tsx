@@ -4,6 +4,7 @@ import type { GlobalSettings } from '../../../../../shared/settings/global-setti
 import { UIZoomControl } from './UIZoomControl'
 import { SearchableSetting } from '../section-layout/SearchableSetting'
 import { ReduceVisualEffectsSetting } from './ReduceVisualEffectsSetting'
+import { TrayAgentPanelSetting } from './TrayAgentPanelSetting'
 import { getReduceVisualEffectsEntries } from './appearance-reduce-visual-effects-search'
 import { SettingsGroupDisclosure } from '../section-layout/SettingsGroupDisclosure'
 import { SettingsSearchableSelect } from '../form-controls/SettingsSearchableSelect'
@@ -108,7 +109,6 @@ export function AppearanceInterfaceSection({
     showMenuBarIcon: true
   })
   const systemTrayEntry = getSystemTrayEntries({ showSystemTray: true })[0]
-  const trayAgentPanelEntry = getTrayAgentPanelEntries({ showTrayAgentPanel: true })[0]
   const themeEntry = getThemeEntries()[0]
   const themeSlotEntries = getThemeSlotSearchEntries()
   const pluginIconThemeEntry = getPluginIconThemeSearchEntry()
@@ -349,24 +349,10 @@ export function AppearanceInterfaceSection({
           ) : null}
 
           {isDesktopWindows ? (
-            <SearchableSetting
-              title={t('settings.appearance.trayAgentPanel.title', 'Show agents from tray icon')}
-              description={trayAgentPanelEntry?.description}
-              keywords={trayAgentPanelEntry?.keywords}
-            >
-              <SettingsSwitchRow
-                label={t('settings.appearance.trayAgentPanel.title', 'Show agents from tray icon')}
-                description={t(
-                  'settings.appearance.trayAgentPanel.description',
-                  'Click the tray icon to see running agents by project and worktree. Double-click to open Orca. Right-click for the menu.'
-                )}
-                // Off by default: on Windows a click on the tray icon already brings Orca back.
-                checked={settings.showTrayAgentPanel === true}
-                onChange={() =>
-                  updateSettings({ showTrayAgentPanel: settings.showTrayAgentPanel !== true })
-                }
-              />
-            </SearchableSetting>
+            <TrayAgentPanelSetting
+              enabled={settings.showTrayAgentPanel === true}
+              updateSettings={updateSettings}
+            />
           ) : null}
 
           {isDesktopMac ? (

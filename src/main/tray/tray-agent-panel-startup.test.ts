@@ -6,6 +6,7 @@ vi.mock('../ipc/runtime-environments/mobile-relay/runtime-environment-mobile-rel
   createRuntimeEnvironmentMobileRelayHosts: () => ({})
 }))
 vi.mock('./tray-agent-panel-window', () => ({ configureTrayAgentPanel: () => {} }))
+vi.mock('./system-tray', () => ({ applyWindowsTrayAgentPanelSetting: () => {} }))
 
 function store(overrides: Record<string, string>) {
   return {
