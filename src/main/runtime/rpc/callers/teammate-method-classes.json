@@ -716,6 +716,8 @@
     "agentHooks.getClaudeSideloadPolicy",
     "agentHooks.prepareCodexForWslPane",
     "agentHooks.status",
+    "agentPrompt.listPending",
+    "agentPrompt.respond",
     "agentSession.restartContinue",
     "agentSession.restartLaunchSettled",
     "agentSession.restartResumable",
