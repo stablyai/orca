@@ -1,5 +1,8 @@
 // What a chat's MCP Apps told its agent since the last turn: the next turn carries it once, after which it is in the agent's history.
 
+import { StructuredAgentSessionInputNotAdmitted } from '../agent-session-wire/delivery/structured-agent-session-input-admission'
+import { agentSessionFailureFact } from '../../../shared/agent-session/failures/agent-session-failure'
+import { agentSessionFailureWords } from '../../../shared/agent-session/failures/agent-session-failure-words'
 import type { AgentJournalRenderItem } from '../../../shared/agent-session/journal/agent-session-journal-types'
 import type { JournalEpochCommit } from '../agent-session-journal/context-epochs/journal-epoch-replacements'
 import {
@@ -163,17 +166,15 @@ class McpAppModelContext {
     if (contexts.get(sessionId) !== this) {
       return null
     }
+    let failed = false
     let index = 0
     for (const [key, entry] of read) {
       const checked = current[index++]
       const live = this.latest.get(key)
-      if (
-        !live ||
-        live.owner !== entry.owner ||
-        !checked ||
-        checked.generation !== live.legacyRow
-      ) {
+      if (!live || live.owner !== entry.owner) {
         read.delete(key)
+      } else if (!checked || checked.generation !== live.legacyRow) {
+        failed = true
       } else if (!checked.valid) {
         read.delete(key)
         if (live === entry) {
@@ -182,6 +183,17 @@ class McpAppModelContext {
       } else {
         read.set(key, live)
       }
+    }
+    if (failed) {
+      throw new StructuredAgentSessionInputNotAdmitted({
+        state: 'rejected',
+        ...agentSessionFailureWords(
+          agentSessionFailureFact('hostFault', { neverReachedAgent: true }),
+          {
+            surface: 'rejection'
+          }
+        )
+      })
     }
     if (read.size === 0) {
       return null

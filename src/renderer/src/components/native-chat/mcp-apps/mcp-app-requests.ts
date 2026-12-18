@@ -2,11 +2,7 @@ import { readMcpAppPages } from '../../../../../shared/native-chat/mcp-apps/mcp-
 import type { AgentJournalRenderItem } from '../../../../../shared/agent-session/journal/agent-session-journal-types'
 import { supportsStructuredAgentSessionItemDetail } from '@/runtime/native-chat/host-capabilities/structured-agent-session-host-support'
 import { callStructuredAgentSession } from '@/runtime/native-chat/requests/structured-agent-session-call'
-import {
-  captureRuntimeEnvironmentRequestRevision,
-  getRuntimeEnvironmentRevision,
-  resolveContinuedRuntimeEnvironmentRevision
-} from '@/runtime/rpc/environment-revisions/runtime-environment-revision'
+import { pairingChanged, pairingRevision, type captureMcpAppPairing } from './mcp-app-pairing'
 import { ensureLocalRuntimeCapabilities } from '@/runtime/hosts/capabilities/local-runtime-capabilities'
 import { runtimeEnvironmentCapabilityProof } from '@/runtime/rpc/compatibility/runtime-capability-proof'
 import {
@@ -28,33 +24,13 @@ import {
 
 export type McpAppRow = {
   target: RuntimeClientTarget
+  pairing: ReturnType<typeof captureMcpAppPairing>
   sessionId: string
   itemId: string
   legacyRow?: string
   viewId?: string
   revision?: string
   tabId?: string
-}
-
-const rowPairings = new WeakMap<McpAppRow, number>()
-
-function pairingRevision(row: McpAppRow) {
-  if (row.target.kind !== 'environment') {
-    return undefined
-  }
-  const id = row.target.environmentId.trim()
-  const original = captureRuntimeEnvironmentRequestRevision(id, rowPairings.get(row))
-  if (original !== undefined) {
-    rowPairings.set(row, original)
-  }
-  return resolveContinuedRuntimeEnvironmentRevision(id, original)
-}
-
-function pairingChanged(row: McpAppRow) {
-  if (row.target.kind !== 'environment') {
-    return false
-  }
-  return pairingRevision(row) !== getRuntimeEnvironmentRevision(row.target.environmentId.trim())
 }
 
 // Only the document read can negotiate by checking the generation in the reply.
@@ -152,7 +128,14 @@ function rowParams(row: McpAppRow) {
 }
 
 const rowKey = (row: McpAppRow): string =>
-  JSON.stringify([row.target, rowParams(row), row.legacyRow, row.revision, pairingRevision(row)])
+  JSON.stringify([
+    row.target,
+    rowParams(row),
+    row.legacyRow,
+    row.revision,
+    row.pairing?.scope,
+    pairingRevision(row)
+  ])
 
 /** Null when the host has no snapshot for this row; only a snapshot is kept, so a failed or
  *  missing read is asked again. */
@@ -184,6 +167,9 @@ export function readMcpAppDocument(row: McpAppRow): Promise<McpAppSnapshot | nul
         { ...params, ...page },
         options()
       )
+      if (pairingChanged(row)) {
+        throw new Error('The app host has changed.')
+      }
       if (!answer.ok) {
         return answer
       }
@@ -222,13 +208,16 @@ export function readMcpAppDocument(row: McpAppRow): Promise<McpAppSnapshot | nul
 }
 
 export async function checkMcpAppPreview(row: McpAppRow) {
+  if (pairingChanged(row)) {
+    return undefined
+  }
   const reply = await callStructuredAgentSession<AgentSessionMcpAppDocumentResult>(
     row.target,
     'agentSession.mcpAppDocument',
     { ...rowParams(row), revision: row.revision, checkPreview: true },
     { expectedEnvironmentPairingRevision: pairingRevision(row) }
   )
-  return reply.ok ? reply.snapshot : undefined
+  return reply.ok && !pairingChanged(row) ? reply.snapshot : undefined
 }
 
 async function request<T>(

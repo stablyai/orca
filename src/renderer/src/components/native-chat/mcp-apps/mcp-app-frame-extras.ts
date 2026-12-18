@@ -11,6 +11,7 @@ import type { NativeChatMcpAppRef } from '../../../../../shared/native-chat/mcp-
 import type { Translate } from '@/i18n/use-translate'
 import type { McpAppDisplayMode, McpAppDownload, McpAppHostExtras } from './mcp-app-host-extras'
 import type { NativeChatMcpAppChat } from './native-chat-mcp-app-chat'
+import { pairingChanged } from './mcp-app-pairing'
 import { readMcpAppResource, setMcpAppModelContext, type McpAppRow } from './mcp-app-requests'
 
 export const MCP_APP_FULLSCREEN_SUPPORTED =
@@ -83,12 +84,13 @@ export function createMcpAppFrameExtras(deps: McpAppFrameExtrasDeps): McpAppHost
   const clickedInApp = (): boolean =>
     document.activeElement === deps.frame && navigator.userActivation?.isActive === true
   const requireCurrent = (): void => {
-    if (!deps.isCurrent()) {
+    if (!deps.isCurrent() || pairingChanged(deps.row)) {
       throw new Error('The app was closed.')
     }
   }
   return {
     sendMessage: async (text) => {
+      requireCurrent()
       const chat = deps.chat()
       if (!chat) {
         throw new Error("Messages aren't available here.")
@@ -100,7 +102,13 @@ export function createMcpAppFrameExtras(deps: McpAppFrameExtrasDeps): McpAppHost
       const { server, resourceUri } = deps.app()
       const { target, sessionId } = deps.row
       // The app is its document: another of this server's apps still asks.
-      const trustKey = JSON.stringify([target, sessionId, server, resourceUri])
+      const trustKey = JSON.stringify([
+        target,
+        deps.row.pairing?.scope,
+        sessionId,
+        server,
+        resourceUri
+      ])
       if (!trustedMessageApps.has(trustKey)) {
         const t = deps.t()
         let edit = false
@@ -136,7 +144,7 @@ export function createMcpAppFrameExtras(deps: McpAppFrameExtrasDeps): McpAppHost
               "Don't ask again for this app in this chat"
             ),
             onConfirmed: () => {
-              if (!edit) {
+              if (!edit && deps.isCurrent() && !pairingChanged(deps.row)) {
                 trustedMessageApps.add(trustKey)
               }
             }

@@ -19,9 +19,11 @@ export const currentView: CurrentView = async (sessionId, itemId, viewId, legacy
     throw new Error('No active host')
   }
   const item = await host.historyItem(sessionId, itemId)
+  if (host !== getStructuredAgentSessionHost()) {
+    throw new Error('The app host has changed.')
+  }
   const app = item?.body.kind === 'tool-call' ? journalMcpApp(item.body) : undefined
   return (
-    host === getStructuredAgentSessionHost() &&
     !!app &&
     app.viewId === viewId &&
     (viewId !== undefined || (!!item && legacyRow === mcpAppLegacyRow(item)))

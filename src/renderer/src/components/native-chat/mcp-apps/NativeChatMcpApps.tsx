@@ -1,3 +1,4 @@
+import { captureMcpAppPairing } from './mcp-app-pairing'
 import { McpAppContextControl } from './McpAppContextControl'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
@@ -65,9 +66,11 @@ function NativeChatMcpApp({
   if (!isVisible && failed) {
     setRead({ ...read, failed: false, loadedRevision: null })
   }
+  const [pairing] = useState(() => captureMcpAppPairing(owner.target))
   const row = useMemo<McpAppRow>(
     () => ({
       target: owner.target,
+      pairing,
       sessionId: owner.sessionId,
       itemId: app.itemId,
       legacyRow: app.legacyRow,
@@ -82,7 +85,8 @@ function NativeChatMcpApp({
       app.legacyRow,
       owner.tabId,
       owner.sessionId,
-      owner.target
+      owner.target,
+      pairing
     ]
   )
 
