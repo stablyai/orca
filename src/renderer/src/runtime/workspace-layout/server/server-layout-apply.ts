@@ -13,6 +13,7 @@ import {
   reownedDiffEditorFileId
 } from '../../../../../shared/workspace-session/workspace-session-pane-ownership'
 import { areDesktopOwnBrowserEntries, isDesktopOwnBrowserTab } from './desktop-own-browser-tab'
+import { closesOnServerLayout } from './server-rowless-tab-close'
 import {
   desktopResultForServerCommand,
   isRemoteClientRoutedCommand,
@@ -24,7 +25,7 @@ import {
 
 export { SERVER_REMOTE_CLIENT_LAYOUT_COMMANDS }
 
-/** Server main accepts placement, pane resize/move, props/nonterminal names, chat panes, default-tabs marks, editor opens and a desktop's own browser tabs (open, pages, close). Never send other close/start/sleep/wake intents: local-window close assumes terminals already stopped, and terminal lifecycle needs server RPC side effects. */
+/** Server main accepts placement, pane resize/move, props/nonterminal names, chat panes, default-tabs marks, editor opens, a desktop's own browser tabs (open, pages, close) and closes of tabs session.tabs cannot name. Never send other close/start/sleep/wake intents: local-window close assumes terminals already stopped, and terminal lifecycle needs server RPC side effects. */
 export const SERVER_ROUTED_LAYOUT_COMMANDS = [
   'moveTab',
   'splitGroup',
@@ -44,6 +45,7 @@ export const SERVER_ROUTED_LAYOUT_COMMANDS = [
   'openBrowserTab',
   'openBrowserPage',
   'closeBrowserPage',
+  'openRoomTab',
   'closeTabs'
 ] as const satisfies readonly WindowLayoutCommand['type'][]
 
@@ -57,6 +59,7 @@ const ROUTED: ReadonlySet<string> = new Set(SERVER_ROUTED_LAYOUT_COMMANDS)
 function isServerRouted(
   command: WindowLayoutCommand,
   drawn: ServerMoveDrawnTabs,
+  environmentId: string,
   worktreeId: string
 ): command is ServerRoutedCommand {
   // A terminal's own name goes by terminal.rename, which also names the server's terminal.
@@ -75,8 +78,12 @@ function isServerRouted(
   if (command.type === 'openBrowserPage' || command.type === 'closeBrowserPage') {
     return isDesktopOwnBrowserTab(drawn, worktreeId, command.browserTabId)
   }
+  // Editor tabs close by session.tabs.close, except one it lists no row for (#68892).
   if (command.type === 'closeTabs') {
-    return areDesktopOwnBrowserEntries(drawn, worktreeId, command.tabIds)
+    return (
+      areDesktopOwnBrowserEntries(drawn, worktreeId, command.tabIds) ||
+      closesOnServerLayout(environmentId, worktreeId, command.tabIds[0])
+    )
   }
   return ROUTED.has(command.type)
 }
@@ -101,7 +108,7 @@ export function serverLayoutApplyFor(
   command: WindowLayoutCommand,
   drawn: ServerMoveDrawnTabs = {}
 ): ServerLayoutApply | null {
-  const baseRouted = isServerRouted(command, drawn, worktreeId)
+  const baseRouted = isServerRouted(command, drawn, environmentId, worktreeId)
   const remoteClientRouted = !baseRouted && isRemoteClientRoutedCommand(command, drawn, worktreeId)
   if (!baseRouted && !remoteClientRouted) {
     return null
@@ -129,7 +136,8 @@ export function serverLayoutApplyFor(
     command.type === 'setDefaultTabsApplied' ||
     command.type === 'openBrowserTab' ||
     command.type === 'openBrowserPage' ||
-    command.type === 'closeBrowserPage'
+    command.type === 'closeBrowserPage' ||
+    command.type === 'openRoomTab'
   ) {
     // Group ids are the server's own: frames carry them unchanged; the mark names no tab; a browser tab keeps its ids.
     return { route, command }

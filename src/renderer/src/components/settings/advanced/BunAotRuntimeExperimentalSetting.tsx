@@ -13,7 +13,7 @@ import {
 } from '../../ui/dialog'
 import { Label } from '../../ui/label'
 import { Switch } from '../../ui/switch'
-import { useAppStore } from '../../../store/index'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { matchesSettingsSearch } from '../search/settings-search'
 import { SearchableSetting } from '../section-layout/SearchableSetting'
 import { getExperimentalSearchEntry } from './experimental-search'
@@ -33,7 +33,7 @@ export function BunAotRuntimeExperimentalSetting({
   updateSettings
 }: Props): React.JSX.Element | null {
   const t = useTranslate()
-  const searchQuery = useAppStore((s) => s.settingsSearchQuery)
+  const searchQuery = useAppStoreKey('settingsSearchQuery')
   const runtimeApi = window.api?.app?.bunAotRuntime
 
   const [status, setStatus] = useState<BunAotRuntimeStatus | null>(null)
@@ -75,6 +75,7 @@ export function BunAotRuntimeExperimentalSetting({
   }
 
   const enabled = settings.experimentalBunAotRuntime === true
+  const activeInSession = status?.activeInSession ?? runtimeApi.activeInSession === true
   const isBusy =
     status?.state === 'downloading' || status?.state === 'stalled' || status?.state === 'verifying'
   const progressPercent =
@@ -106,7 +107,7 @@ export function BunAotRuntimeExperimentalSetting({
       return
     }
     await updateSettings({ experimentalBunAotRuntime: false })
-    if (status?.activeInSession) {
+    if (activeInSession) {
       setDialogMode('disable')
       setDialogOpen(true)
     }
@@ -132,8 +133,7 @@ export function BunAotRuntimeExperimentalSetting({
   }
 
   const restartPending =
-    (enabled && !status?.activeInSession && status?.state === 'ready') ||
-    (!enabled && status?.activeInSession === true)
+    (enabled && !activeInSession && status?.state === 'ready') || (!enabled && activeInSession)
 
   return (
     <>
@@ -141,7 +141,7 @@ export function BunAotRuntimeExperimentalSetting({
         title={t('settings.experimental.bunAotRuntime.title', 'Bun AOT runtime')}
         description={t(
           'settings.experimental.bunAotRuntime.description',
-          'Downloads a native ahead-of-time compiled runtime on demand for background helpers (daemon, scanner, backend) to cut memory and startup time.'
+          'Download a native runtime for faster startup and lower memory use.'
         )}
         keywords={searchEntry.keywords}
         className="space-y-3 py-3"
@@ -153,10 +153,10 @@ export function BunAotRuntimeExperimentalSetting({
             <p className="text-xs text-muted-foreground">
               {t(
                 'settings.experimental.bunAotRuntime.copy',
-                'Downloads a compiled Bun AOT helper runtime on demand (~88 MB) and runs Orca background helpers natively to reduce RAM usage and startup latency. Requires a restart; turn off anytime to revert to the standard Electron runtime.'
+                'Download Bun AOT (~88 MB) to start background helpers faster and use less memory. Restart to apply. Turn off to switch back to Electron.'
               )}
             </p>
-            {status?.activeInSession ? (
+            {activeInSession ? (
               <p className="text-xs text-status-success">
                 {t('settings.experimental.bunAotRuntime.active', 'Active in this session.')}
               </p>

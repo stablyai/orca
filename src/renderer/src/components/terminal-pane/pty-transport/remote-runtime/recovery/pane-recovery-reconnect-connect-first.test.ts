@@ -16,3 +16,14 @@ it('connects the host first, then retries the pane', async () => {
   expect(connect).toHaveBeenCalledExactlyOnceWith({ selector: 'wsl-1' })
   await vi.waitFor(() => expect(retryRecovery).toHaveBeenCalledOnce())
 })
+
+it('wakes the pane as the user before retrying it, so a parked retry fires', () => {
+  const calls: string[] = []
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: Reconnect only wakes and retries it
+  const transport = {
+    wakeForUse: () => calls.push('wake'),
+    retryRecovery: () => calls.push('retry')
+  } as unknown as PtyTransport
+  createPaneRecoveryReconnect(() => transport, null)()
+  expect(calls).toEqual(['wake', 'retry'])
+})

@@ -9,7 +9,6 @@ import { runtimeStatusSubscriptionsFor } from '@/store/slices/runtime-status/vie
 import type { Bot } from '../../../../shared/bot-types'
 import {
   isBotHomeTab,
-  isBotSideChatTab,
   isHostedBotChatTab,
   selectLocalBotHomeTabs,
   type HostlessChatsAreLocal
@@ -178,11 +177,6 @@ function placeBotHomeTabsOnce(store: StoreApi<AppState>, scope: PlacementScope):
           preserveWorktreeSelection: true,
           recordInteraction: false
         })
-      }
-      for (const tab of tabs) {
-        if (tab.isPinned && isBotSideChatTab(tab, bot, hostlessAreLocal)) {
-          store.getState().unpinTab(tab.id, { recordInteraction: false })
-        }
       }
       if (!home.isPinned) {
         store.getState().pinTab(home.id, { recordInteraction: false })

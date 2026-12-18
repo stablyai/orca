@@ -21,6 +21,7 @@ import type {
   CommandOf,
   LayoutApplyReply
 } from '../../../../shared/workspace-layout/workspace-layout-command-types'
+import { readLaunchSessionOptions } from '../../../../shared/agent-launch/startup/launch-session-options'
 import type {
   WindowTabCreateRefusal,
   WindowTabCreateReply
@@ -92,6 +93,8 @@ export async function windowTabCreateReply(
 type StartInputParams = {
   telemetry?: TerminalCreateOptions['telemetry']
   agentLaunch?: unknown
+  command?: string
+  launchSessionOptions?: unknown
   startupAgent?: TuiAgent
   agentArgs?: string | null
   launchPreferences?: TerminalCreateOptions['launchPreferences']
@@ -100,6 +103,17 @@ type StartInputParams = {
   draftPaste?: { agent: TuiAgent; content: string }
   initialAgentStatus?: { agent: TuiAgent; prompt: string }
   windowTabCreate?: CommandOf<'createTerminalTab'>
+}
+
+function windowCommandSessionOptions(
+  params: StartInputParams
+): Pick<TerminalCreateOptions, 'appliedSessionOptions'> {
+  // Only a command the window built applies them; a planned launch names its own.
+  const values =
+    params.command && params.agentLaunch === undefined
+      ? readLaunchSessionOptions(params.launchSessionOptions)
+      : undefined
+  return values ? { appliedSessionOptions: values } : {}
 }
 
 /** The window tab's start inputs from its `terminal.create` params, as main's create reads them. */
@@ -114,11 +128,13 @@ export function windowTabStartOptions(
   | 'startupPrompt'
   | 'startupPromptDelivery'
   | 'startupPromptCarry'
+  | 'appliedSessionOptions'
 > &
   WindowTabStartInputs {
   return {
     ...(params.telemetry ? { telemetry: params.telemetry } : {}),
     ...(params.agentLaunch !== undefined ? { agentLaunch: params.agentLaunch } : {}),
+    ...windowCommandSessionOptions(params),
     ...(params.startupAgent ? { startupAgent: params.startupAgent } : {}),
     ...(params.agentArgs !== undefined ? { agentArgs: params.agentArgs } : {}),
     ...(params.launchPreferences ? { launchPreferences: params.launchPreferences } : {}),
@@ -198,6 +214,7 @@ async function startPaneAgentLaunch(
     command: _command,
     launchConfig: _config,
     launchAgent: _agent,
+    appliedSessionOptions: _applied,
     startupCommandDelivery: _delivery,
     telemetry: _telemetry,
     env,

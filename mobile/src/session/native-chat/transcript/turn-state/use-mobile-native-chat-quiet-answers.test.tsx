@@ -69,7 +69,8 @@ function Harness() {
     completedByTurn: {},
     expandedTurnKeys: new Set(),
     liveReasoningId: undefined,
-    turnDiffs: new Map()
+    turnDiffs: new Map(),
+    replyActionIndices: new Set()
   })
   result = {
     undrawnRows,

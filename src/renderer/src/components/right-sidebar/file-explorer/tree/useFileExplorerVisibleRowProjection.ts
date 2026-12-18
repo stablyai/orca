@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef } from 'react'
-import { useAppStore } from '@/store/index'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { isDotfileRelativePath } from './file-explorer-entries'
 import type { DirCache, TreeNode } from './file-explorer-types'
 import {
@@ -141,7 +141,10 @@ export function useFileExplorerVisibleRowProjection(
   showGitIgnoredFiles: boolean
   toggleGitIgnoredFiles: () => void
 } {
-  const showGitIgnoredFiles = useAppStore((s) => s.settings?.showGitIgnoredFiles ?? true)
+  const showGitIgnoredFiles = useAppStoreKey(
+    'settings',
+    (settings) => settings?.showGitIgnoredFiles ?? true
+  )
   const updateSettings = appStoreActions.updateSettings
   const rebuiltRelativePaths = useMemo(
     () =>

@@ -1,10 +1,10 @@
+import { useBrowserCertificateFailure } from '../navigate/use-browser-certificate-failure'
 import { useWebviewInputLock } from '../host-guest/input/use-webview-input-lock'
 import { useBrowserPageAnnotateTools } from '../annotate/palette/use-browser-page-annotate-tools'
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { cn } from '@/lib/class-names'
 import '@/lib/workspace/ownership/connection-context'
-import { useAppStore } from '@/store/index'
 import '../../../../../shared/orca-profiles/constants'
 import { ORCA_BROWSER_BLANK_URL } from '../../../../../shared/browser/browser-blank-page'
 import { normalizeExternalBrowserUrl } from '../../../../../shared/browser/navigation/browser-url'
@@ -124,9 +124,7 @@ export function BrowserPagePane({
   }, [isActive])
   const [findOpen, setFindOpen] = useState(false)
 
-  const certificateFailure = useAppStore(
-    (s) => s.browserCertificateFailuresByPageId[browserTab.id] ?? null
-  )
+  const certificateFailure = useBrowserCertificateFailure(browserTab.id)
   const webviewPartition = useBrowserPageWebviewPartition({
     sessionProfileId,
     sessionPartition

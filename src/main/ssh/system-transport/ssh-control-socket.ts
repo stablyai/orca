@@ -14,6 +14,7 @@ export type SystemSshResolvedConfig = Pick<
   | 'identityAgent'
   | 'identitiesOnly'
   | 'forwardAgent'
+  | 'forwardAgentSocket'
   | 'proxyCommand'
   | 'proxyJump'
   | 'proxyUseFdpass'
@@ -119,6 +120,7 @@ function normalizeResolvedConfig(
     identityAgent: resolvedConfig.identityAgent || '',
     identitiesOnly: resolvedConfig.identitiesOnly || false,
     forwardAgent: resolvedConfig.forwardAgent || false,
+    forwardAgentSocket: resolvedConfig.forwardAgentSocket || '',
     proxyCommand: resolvedConfig.proxyCommand || '',
     proxyJump: resolvedConfig.proxyJump || '',
     proxyUseFdpass: resolvedConfig.proxyUseFdpass || false,

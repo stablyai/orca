@@ -235,19 +235,23 @@ export async function dispatchCreatedWorkspaceAgentLaunch(params: {
   readonly requestId: string
   readonly target: CreatedWorkspaceOtherOwner
   readonly payload: OwnershipAgentLaunchPayload
-  readonly recoverablePrompt?: string
+  readonly recoverablePrompt?: string | (() => string | undefined)
 }): Promise<OwnershipAgentLaunchResult> {
   const fail = (
     code: OwnershipAgentLaunchFailureCode,
     message: string | undefined,
     windowKey = params.target.ownerWindowKey
   ): OwnershipAgentLaunchResult => {
+    const recoverablePrompt =
+      typeof params.recoverablePrompt === 'function'
+        ? params.recoverablePrompt()
+        : params.recoverablePrompt
     showCreatedElsewhereAgentLaunchFailedToast({
       workspace: params.target.workspace,
       windowKey,
       code,
       message,
-      recoverablePrompt: params.recoverablePrompt
+      recoverablePrompt
     })
     return { ok: false, code, windowKey, message }
   }

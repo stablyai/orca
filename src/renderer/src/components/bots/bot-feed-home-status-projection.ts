@@ -13,10 +13,10 @@ import type { BotOthersWorkScope } from '../../../../shared/bots/bot-others-work
 import {
   applyAgentPaneActivityFlags,
   createAgentPaneActivityFlags,
-  rankWorktreeStatus,
   type AgentPaneActivityFlags,
   type WorktreeStatus
 } from '../../../../shared/worktree/row-display/worktree-status-rollup'
+import { rankBotHomeStatus } from '../../../../shared/bots/bot-row-status'
 import { projectStructuredSessionSummaryFields } from '../native-chat/session/status/structured-agent-session-status-projection'
 
 export const EMPTY_FEED_AGENT_STATUS_ENTRIES: readonly AgentStatusEntry[] = Object.freeze([])
@@ -59,7 +59,7 @@ export function botHomeFeedAgentStatusEntries(
   return entries.length > 0 ? entries : EMPTY_FEED_AGENT_STATUS_ENTRIES
 }
 
-/** Collect `rankWorktreeStatus` flags for `entries` (skipping empty session boundaries). */
+/** Collect `AgentPaneActivityFlags` for `entries` (skipping empty session boundaries). */
 export function feedAgentPaneActivityFlags(
   entries: readonly AgentStatusEntry[]
 ): AgentPaneActivityFlags {
@@ -113,7 +113,7 @@ export function rankBotFeedHomeStatus(
     }
     applyAgentPaneActivityFlags(flags, entry)
   }
-  return rankWorktreeStatus(titleStatus, flags)
+  return rankBotHomeStatus(titleStatus, flags)
 }
 
 export function sameFeedAgentStatusEntries(

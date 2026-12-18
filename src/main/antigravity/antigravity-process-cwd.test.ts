@@ -262,10 +262,17 @@ describe('Antigravity Windows WSL UNC process cwd', () => {
                 }
               })
             )
+            const listedModels = {
+              currentModelId: 'gemini-4-neon-high',
+              availableModels: [{ modelId: 'gemini-4-neon-high', name: 'Gemini 4 Neon (High)' }]
+            }
             for (const method of ['session/new', 'session/load', 'session/resume'] as const) {
               child.agent.on(method, (frame) => {
                 observedSessionRequests.push({ method, cwd: readParamCwd(frame.params) })
-                child.agent.reply(frame, method === 'session/new' ? { sessionId: 'sess-new' } : {})
+                child.agent.reply(frame, {
+                  ...(method === 'session/new' ? { sessionId: 'sess-new' } : {}),
+                  models: listedModels
+                })
               })
             }
             child.agent.on('session/set_config_option', (frame) =>
@@ -450,7 +457,8 @@ describe('Antigravity Windows WSL UNC process cwd', () => {
     const spawnedCwds: (string | undefined)[] = []
     const forkCwds: unknown[] = []
     const launch: AcpStructuredLaunch = {
-      spec: ANTIGRAVITY_LAUNCH_SPEC,
+      // Off Windows the fake profile is a relative path, so the store would write into the repo.
+      spec: { ...ANTIGRAVITY_LAUNCH_SPEC, prepareCopyStore: undefined },
       command: 'C:\\Users\\tester\\AppData\\Local\\agy\\bin\\agy.exe',
       prefixArgs: [],
       args: ['acp'],

@@ -12,6 +12,7 @@ import {
 } from '../../../shared/workspace-layout/persistence/workspace-layout-beside'
 import { saveWorkspaceLayout } from '../../../shared/workspace-layout/persistence/workspace-layout-save'
 import { pickStoredFields } from '../../../shared/workspace-layout/persistence/stored-record-fields'
+import { withoutHiddenBrowserTabs } from '../../../shared/workspace-layout/published-layout/hidden-browser-tabs'
 import {
   filterUnknownServerTabKinds,
   serverLayoutForDesktop
@@ -42,7 +43,7 @@ const NOTHING_CARRIED: CarriedSessionFields = {
   unplacedClosedTabs: {}
 }
 
-/** Remove live terminal handles and transient start state so offline copies stay strictly display-only (M3). */
+/** Remove server-local/transient pane bindings while keeping a live pane's terminalHandle for offline reattach. */
 export function stripLivePaneBindings(layout: PublishedWorkspaceLayout): PublishedWorkspaceLayout {
   let changed = false
   const tabs = layout.tabs.map((tab) => {
@@ -51,12 +52,16 @@ export function stripLivePaneBindings(layout: PublishedWorkspaceLayout): Publish
     }
     let panesChanged = false
     const panes = tab.terminal.panes.map((pane) => {
+      const keepHandle = pane.status === undefined && Boolean(pane.terminalHandle)
       if (
         pane.ptyId === undefined &&
         pane.ptyGeneration === undefined &&
-        pane.terminalHandle === undefined &&
         pane.status === undefined &&
-        pane.statusReason === undefined
+        pane.statusReason === undefined &&
+        pane.exitCode === undefined &&
+        pane.resumeOutcome === undefined &&
+        pane.launchStatus === undefined &&
+        (pane.terminalHandle === undefined || keepHandle)
       ) {
         return pane
       }
@@ -64,12 +69,15 @@ export function stripLivePaneBindings(layout: PublishedWorkspaceLayout): Publish
       const {
         ptyId: _ptyId,
         ptyGeneration: _ptyGeneration,
-        terminalHandle: _terminalHandle,
+        terminalHandle,
         status: _status,
         statusReason: _statusReason,
+        exitCode: _exitCode,
+        resumeOutcome: _resumeOutcome,
+        launchStatus: _launchStatus,
         ...rest
       } = pane
-      return rest
+      return keepHandle ? { ...rest, terminalHandle } : rest
     })
     if (!panesChanged) {
       return tab
@@ -78,6 +86,26 @@ export function stripLivePaneBindings(layout: PublishedWorkspaceLayout): Publish
     return { ...tab, terminal: { ...tab.terminal, panes } }
   })
   return changed ? { ...layout, tabs } : layout
+}
+
+/** Drop desktop-only placements with no local overlay or frame pages so relaunch never invents blank tabs. */
+function withoutUnbackedDesktopOnlyTabs(
+  layout: PublishedWorkspaceLayout,
+  desktopOverlay: PureClientDesktopOverlay | null | undefined
+): PublishedWorkspaceLayout {
+  let hidden: Set<string> | null = null
+  for (const tab of layout.browserTabs) {
+    if (
+      tab.clientHost?.desktopOnly &&
+      !desktopOverlay?.browserPagesByWorkspace?.[tab.id]?.length &&
+      !layout.browserTabStates?.[tab.id] &&
+      !layout.browserPagesByWorkspace?.[tab.id]?.length
+    ) {
+      hidden ??= new Set()
+      hidden.add(tab.id)
+    }
+  }
+  return hidden ? withoutHiddenBrowserTabs(layout, hidden) : layout
 }
 
 /** Build a read-only display WorkspaceSessionState from a pure-client server's last-seen layouts. */
@@ -112,7 +140,8 @@ export function projectLastSeenWorkspaceSessionResult(
           }
         }
       }
-      const layout = serverLayoutForDesktop(knownRaw, environmentId, () => false)
+      const backedRaw = withoutUnbackedDesktopOnlyTabs(knownRaw, desktopOverlay)
+      const layout = serverLayoutForDesktop(backedRaw, environmentId, () => false)
       const workspaceLayout = workspaceLayoutFromPublished(layout)
       const wsTerminalRows: LayoutContentFacts['terminalRows'] = {}
       const labels: Record<string, string> = {}

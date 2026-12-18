@@ -2,6 +2,7 @@ import { markdownParserAliases } from './config/build-plugins/markdown-parser-ex
 import { createRequire } from 'node:module'
 import { resolve } from 'node:path'
 import { defineConfig, type UserConfig } from 'electron-vite'
+import { Features } from 'lightningcss'
 import react from '@vitejs/plugin-react'
 import tailwindcss from '@tailwindcss/vite'
 import { createInheritedOrcaIdentityFirstGuardPlugin } from './config/build-plugins/inherited-orca-identity-banner'
@@ -18,6 +19,7 @@ import { createMainLocaleSubsetPlugin } from './config/build-plugins/main-locale
 import { createMainEnglishSourceGuardPlugin } from './config/build-plugins/main-english-source-guard'
 import { createSucraseUnusedTransformersPlugin } from './config/build-plugins/sucrase-unused-transformers'
 import { createKatexWoff2OnlyPlugin } from './config/build-plugins/katex-woff2-only'
+import { createRendererCssSupportedFallbacksPlugin } from './config/build-plugins/renderer-css-supported-fallbacks'
 import { createMinifyLocaleJsonPlugin } from './config/build-plugins/minify-locale-json'
 import { createPdfjsViewerAssetsPlugin } from './config/build-plugins/pdfjs-viewer-assets'
 import { createInlinedWasmAssetsPlugin } from './config/build-plugins/inlined-wasm-assets'
@@ -233,8 +235,10 @@ export const electronViteConfig: UserConfig = {
       ORCA_BUILD_COMMIT: ORCA_BUILD_COMMIT_LITERAL,
       ...DARK_BUILD_DEFINES
     },
-    // @xterm/headless declares exports:null; point Vite directly at its published CJS main to permit inlining.
     resolve: {
+      // Cloud contracts can resolve Zod from a separate install; bundle only the root copy.
+      dedupe: ['zod'],
+      // @xterm/headless declares exports:null; point Vite directly at its published CJS main to permit inlining.
       alias: {
         '@xterm/headless': resolve('node_modules/@xterm/headless/lib-headless/xterm-headless.js'),
         '@xterm/addon-serialize': resolve(
@@ -252,6 +256,8 @@ export const electronViteConfig: UserConfig = {
     }
   },
   renderer: {
+    // Lowering :dir() to :lang() breaks direction set by markup in Markdown previews.
+    css: { lightningcss: { exclude: Features.DirSelector } },
     // Shared node_modules installs must not share dependency optimization state across worktrees.
     cacheDir: resolve('.cache/vite/renderer'),
     define: {
@@ -272,6 +278,7 @@ export const electronViteConfig: UserConfig = {
     plugins: [
       react(reactPluginOptions()),
       tailwindcss(),
+      createRendererCssSupportedFallbacksPlugin(),
       createKatexWoff2OnlyPlugin(),
       createMinifyLocaleJsonPlugin(),
       createPdfjsViewerAssetsPlugin(),
@@ -295,6 +302,8 @@ export const electronViteConfig: UserConfig = {
       modulePreload: { polyfill: true },
       minify: 'oxc',
       target: 'es2022',
+      // Match Tailwind CSS v4's browser floor so Lightning CSS minify does not re-emit lab() fallbacks.
+      cssTarget: ['chrome111', 'safari16.4', 'firefox128'],
       // Give pop-out dashboard its own HTML/React root with shared preload API; retain index or overriding input drops electron-vite’s default entry.
       rollupOptions: {
         // Shared chunks must not import HTML entries that mount another React root.

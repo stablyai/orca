@@ -69,6 +69,15 @@ export type RemovalPtyStopOptions = Pick<
   'allowUnverifiedPtyStop' | 'beforePtyStop' | 'beforeCallerStop'
 >
 
+export function localRemovalBranchPolicy(options: RemoveManagedWorktreeOptions) {
+  return {
+    isArchive: Boolean(options.archive),
+    // Only unattended cleanup supplies the idle veto. Manual removals keep the full proof budget.
+    backgroundBranchProof: Boolean(options.beforePtyStop && !options.archive),
+    verifiedMergedBranch: options.archive ? undefined : options.verifiedMergedBranch
+  }
+}
+
 export function getRuntimeWorktreeRemovalOptionsKey(
   options: Pick<
     RemoveManagedWorktreeOptions,

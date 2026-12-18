@@ -1,5 +1,6 @@
 import { projectPRCheckOwner } from '../../../../../shared/github/checks/complete-pr-check-owner'
 import { useAppStore } from '@/store'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { useGitHubItemTargetContext } from './github-work-item-target-context'
 import { matchesGitHubWorkItemTarget } from '../../../../../shared/github/work-items/work-item-target'
 import { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from 'react'
@@ -99,7 +100,7 @@ export function useGitHubWorkItemDetails({
     })
   }, [cachedEntry, workItem, detailsCacheKey, resource])
 
-  const cache = useAppStore((s) => s.githubTaskCache)
+  const cache = useAppStoreKey('githubTaskCache')
   // The opened row and the loaded item both show the current record's facts; main's item lacks the row's repo.
   const taskItems = useMemo(
     () =>

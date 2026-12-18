@@ -55,6 +55,7 @@ export class AcpSessionLaneSlot {
     providerSessionId: string
     attaching: boolean
     onReplayOverflow: () => void
+    onChildNotification?: () => void
     now: () => number
   }): void {
     this.lane = input.lane
@@ -76,6 +77,7 @@ export class AcpSessionLaneSlot {
         emit: (method, params) => {
           if (this.lane === input.lane && !this.reattaching) {
             input.lane.apply(input.lane.translator.notification(method, params, input.now()))
+            input.onChildNotification?.()
           }
         },
         now: input.now,

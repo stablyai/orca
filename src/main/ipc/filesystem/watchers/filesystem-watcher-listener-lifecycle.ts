@@ -87,7 +87,7 @@ function cleanupInFlightLocalInstallsForSender(senderId: number): void {
     if (token.listeners.size === 0) {
       token.cancelled = true
       token.abortController.abort()
-      watcherLifecycleState.localSubscribeTimeoutAttempts.delete(rootKey)
+      clearLocalSetupAttempts(rootKey)
     }
   }
   for (const [rootKey, retry] of watcherLifecycleState.pendingLocalCapacityRetries) {
@@ -95,7 +95,7 @@ function cleanupInFlightLocalInstallsForSender(senderId: number): void {
     if (retry.listeners.size === 0) {
       retry.cancelWait()
       watcherLifecycleState.pendingLocalCapacityRetries.delete(rootKey)
-      watcherLifecycleState.localSubscribeTimeoutAttempts.delete(rootKey)
+      clearLocalSetupAttempts(rootKey)
     }
   }
 }
@@ -110,11 +110,16 @@ export function takeLocalCapacityRetryListeners(rootKey: string): WebContents[] 
   return [...retry.listeners.values()].filter((listener) => !listener.isDestroyed())
 }
 
+export function clearLocalSetupAttempts(rootKey: string): void {
+  watcherLifecycleState.localSubscribeTimeoutAttempts.delete(rootKey)
+  watcherLifecycleState.localWatchLimitAttempts.delete(rootKey)
+}
+
 export function clearLocalCapacityRetry(rootKey: string): void {
   const retry = watcherLifecycleState.pendingLocalCapacityRetries.get(rootKey)
   retry?.cancelWait()
   watcherLifecycleState.pendingLocalCapacityRetries.delete(rootKey)
-  watcherLifecycleState.localSubscribeTimeoutAttempts.delete(rootKey)
+  clearLocalSetupAttempts(rootKey)
 }
 
 export function addLocalWatchListener(rootKey: string, sender: WebContents): void {

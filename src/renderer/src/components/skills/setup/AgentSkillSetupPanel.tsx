@@ -54,6 +54,8 @@ function BundledAgentSkillSetupPanel({
   onRecheck,
   freshnessSkillName
 }: AgentSkillSetupPanelProps): React.JSX.Element {
+  const checklist = variant === 'checklist'
+  const isRow = variant === 'row' || checklist
   const t = useTranslate()
   const resolvedInstallLabel =
     installLabel ?? t('auto.components.settings.AgentSkillSetupPanel.installLabel', 'Install')
@@ -116,9 +118,7 @@ function BundledAgentSkillSetupPanel({
   }
 
   const actionRow = (
-    <div
-      className={cn('flex flex-wrap items-center gap-2', variant === 'row' ? 'shrink-0' : 'mt-3')}
-    >
+    <div className={cn('flex flex-wrap items-center gap-2', isRow ? 'shrink-0' : 'mt-3')}>
       {action.kind !== 'none' &&
       action.kind !== 'unknown' &&
       !unsupported &&
@@ -158,7 +158,7 @@ function BundledAgentSkillSetupPanel({
       {!installed || showRecheckWhenInstalled ? (
         <Button
           type="button"
-          variant="ghost"
+          variant={checklist ? 'outline' : 'ghost'}
           size="sm"
           className="gap-1.5"
           onClick={() => {
@@ -187,9 +187,10 @@ function BundledAgentSkillSetupPanel({
   const footerContent =
     typeof footer === 'function' ? footer('plan' in action ? action.plan : undefined) : footer
 
-  if (variant === 'row') {
+  if (isRow) {
     return (
       <SkillSetupRow
+        checklist={checklist}
         title={title}
         description={description}
         actions={actionRow}

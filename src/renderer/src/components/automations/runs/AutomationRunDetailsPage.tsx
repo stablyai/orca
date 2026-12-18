@@ -1,7 +1,8 @@
+import type { AutomationPageBack } from '../AutomationsPageFrame'
 import React, { useEffect, useMemo, useRef, type CSSProperties } from 'react'
 import { ArrowUpRight, ChevronLeft, ChevronRight, KeyRound, Monitor } from 'lucide-react'
 import { useShallow } from '@/store/shallow'
-import { useAppStore } from '@/store'
+import { useAppStoreFields } from '@/store/use-app-store-keys'
 import { resolveNativeChatFontSizes } from '../../../../../shared/native-chat/settings/native-chat-appearance-settings'
 import { withWindowNativeChatFontSize } from '../../native-chat/appearance/native-chat-appearance-style'
 import { Button } from '@/components/ui/button'
@@ -25,6 +26,7 @@ import type { SelectedAutomationRunHistoryOutcome } from './use-selected-automat
 import {
   AUTOMATION_EDITOR_SECTION_LABEL_CLASS,
   AutomationRunErrorNotice,
+  AutomationRunProviderDetails,
   AutomationRunSetupSkippedNotice,
   formatAutomationDateTime,
   formatAutomationDateTimeWithRelative
@@ -43,6 +45,7 @@ import { AutomationsPageFrame, AutomationsPageTitle } from '../AutomationsPageFr
 import { addAppKeyListener, removeAppKeyListener } from '@/lib/keyboard/app-keyboard-router'
 
 export function AutomationRunDetailsPage({
+  back,
   nav,
   automation,
   run: listedRun,
@@ -60,6 +63,7 @@ export function AutomationRunDetailsPage({
   onReviewSetup,
   onSelectRun
 }: {
+  back: AutomationPageBack
   nav: React.ReactNode
   automation: Automation | null
   run: AutomationRun
@@ -82,7 +86,8 @@ export function AutomationRunDetailsPage({
 }): React.JSX.Element {
   const t = useTranslate()
   const intlLocale = useIntlLocale()
-  const { nativeChatAppearance, windowNativeChatFontSize, terminalFontSize } = useAppStore(
+  const { nativeChatAppearance, windowNativeChatFontSize, terminalFontSize } = useAppStoreFields(
+    ['settings', 'nativeChatFontSize'],
     useShallow((state) => ({
       nativeChatAppearance: state.settings?.nativeChatAppearance,
       windowNativeChatFontSize: state.nativeChatFontSize,
@@ -179,7 +184,7 @@ export function AutomationRunDetailsPage({
       <div className="flex flex-col gap-4 pt-5">
         <header className="@container/run-header min-w-0">
           <div className="flex min-w-0 items-center gap-2.5">
-            <AutomationsPageTitle>
+            <AutomationsPageTitle back={back}>
               {formatAutomationRunLabel(run, t, intlLocale)}
             </AutomationsPageTitle>
             <AutomationRunStatusLabel status={run.status} pill />
@@ -365,6 +370,7 @@ export function AutomationRunDetailsPage({
                 'This run did not start, and no reason was recorded.'
               )
             }
+            details={<AutomationRunProviderDetails key={run.id} run={run} shown={errorText} />}
           />
         ) : null}
 

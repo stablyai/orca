@@ -47,12 +47,14 @@ export function TabWorkspaceLayoutMenuSection({
   groupId,
   leadingSeparator = false,
   trailingSeparator = false,
+  moveToSplitLabel,
   shortcutLabels
 }: {
   unifiedTabId: string
   groupId: string
   leadingSeparator?: boolean
   trailingSeparator?: boolean
+  moveToSplitLabel?: string
   shortcutLabels?: Partial<Record<TabSplitDirection, string>>
 }): React.JSX.Element | null {
   const t = useTranslate()
@@ -75,10 +77,11 @@ export function TabWorkspaceLayoutMenuSection({
         <ContextMenuSub>
           <ContextMenuSubTrigger className="[&>svg:last-child]:size-3.5">
             <Columns2 className="size-3.5 shrink-0" />
-            {t(
-              'auto.components.tab.bar.TabWorkspaceLayoutMenuSection.moveToPaneColumn',
-              'Move Tab to Split'
-            )}
+            {moveToSplitLabel ??
+              t(
+                'auto.components.tab.bar.TabWorkspaceLayoutMenuSection.moveToPaneColumn',
+                'Move Tab to Split'
+              )}
           </ContextMenuSubTrigger>
           <ContextMenuSubContent
             animation="none"

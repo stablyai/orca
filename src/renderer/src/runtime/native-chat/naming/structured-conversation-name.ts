@@ -3,7 +3,7 @@ import {
   useAppViewExternalStore,
   useAppStateValue
 } from '@/store/retained-views/app-state-view'
-import { useCallback, useEffect, useMemo } from 'react'
+import { useCallback, useEffect, useMemo, useState } from 'react'
 import type { Tab } from '../../../../../shared/workspace-layout/tab-groups/tab-types'
 import { isAgentSessionConversationName } from '../../../../../shared/agent-session/conversation-naming/agent-session-conversation-name'
 import type {
@@ -24,6 +24,15 @@ import {
   structuredChatForkSourceSavedName,
   structuredChatNameReadsSource
 } from './structured-chat-shown-name'
+import { resolvePreWorkChatTabPresentation } from '../../../../../shared/agent-session/conversation-naming/agent-session-chat-label'
+import {
+  readNativeChatComposerDraft,
+  setNativeChatComposerTargetSelection,
+  subscribeToNativeChatComposerDraft
+} from '@/components/native-chat/drafts/native-chat-composer-draft-store'
+import { structuredAgentSessionDraftScopeKey } from '@/components/native-chat/drafts/native-chat-draft-scope'
+
+export { resolvePreWorkChatTabPresentation }
 
 const noSubscription = (): (() => void) => () => {}
 
@@ -157,4 +166,139 @@ export type StructuredChatTabNamingFailure = {
   sessionId: string
   executionHostId: string | null
   error: AgentSessionNamingError
+}
+
+/** Next-turn agent staged on a pre-work empty chat tab (`summary.status === null`), or null. */
+export function useStructuredChatTabPreWorkStagedAgent(
+  tab: Pick<Tab, 'entityId' | 'worktreeId' | 'executionHostId'> | undefined
+): string | null {
+  const owner = useAppStateValue((state) =>
+    tab ? structuredAgentSessionOwnerForTab(state, tab) : null
+  )
+  const sessionId = tab?.entityId
+  const viewActive = useAppStateViewActive()
+  const feed = useMemo(() => {
+    const target = structuredAgentSessionTargetForHost(owner)
+    return target ? getStructuredAgentSessionStatusFeed(target) : null
+  }, [owner])
+  const watched = sessionId ? feed : null
+  useEffect(() => (viewActive ? watched?.activate() : undefined), [viewActive, watched])
+  const subscribeFeed = useCallback(
+    (listener: () => void) =>
+      watched && sessionId ? watched.subscribeSession(sessionId, listener) : noSubscription(),
+    [watched, sessionId]
+  )
+  const hostState = useAppViewExternalStore(
+    subscribeFeed,
+    () => {
+      if (!watched || !sessionId) {
+        return null
+      }
+      const summary = watched.getSnapshot().get(sessionId)
+      if (!summary || summary.status !== null) {
+        return null
+      }
+      return summary.stagedTargetSelection?.agent ?? ''
+    },
+    () => null
+  )
+  const scopeKey = sessionId ? structuredAgentSessionDraftScopeKey(sessionId) : null
+  const subscribeDraft = useCallback(
+    (listener: () => void) =>
+      scopeKey && hostState !== null
+        ? subscribeToNativeChatComposerDraft(scopeKey, listener)
+        : noSubscription(),
+    [scopeKey, hostState]
+  )
+  const draftSelection = useAppViewExternalStore(
+    subscribeDraft,
+    () =>
+      scopeKey && hostState !== null
+        ? readNativeChatComposerDraft(scopeKey).targetSelection
+        : undefined,
+    () => undefined
+  )
+  type DraftTargetSelection = typeof draftSelection
+  const [hostClear, setHostClear] = useState<{
+    sessionId: string | undefined
+    lastHost: string
+    lastHostDraft: DraftTargetSelection
+    suppressedDraft: DraftTargetSelection
+  }>({ sessionId, lastHost: '', lastHostDraft: undefined, suppressedDraft: undefined })
+  const currentHost = hostState ?? ''
+  let nextLastHost = hostClear.sessionId === sessionId ? hostClear.lastHost : ''
+  let nextLastHostDraft = hostClear.sessionId === sessionId ? hostClear.lastHostDraft : undefined
+  let suppressedDraft = hostClear.sessionId === sessionId ? hostClear.suppressedDraft : undefined
+  if (currentHost) {
+    nextLastHost = currentHost
+    nextLastHostDraft = draftSelection?.agent === currentHost ? draftSelection : undefined
+    suppressedDraft = undefined
+  } else if (nextLastHost) {
+    suppressedDraft =
+      draftSelection !== undefined &&
+      draftSelection === nextLastHostDraft &&
+      draftSelection.agent === nextLastHost
+        ? draftSelection
+        : undefined
+    nextLastHost = ''
+    nextLastHostDraft = undefined
+  } else if (suppressedDraft !== undefined && draftSelection !== suppressedDraft) {
+    suppressedDraft = undefined
+  }
+  if (
+    hostClear.sessionId !== sessionId ||
+    hostClear.lastHost !== nextLastHost ||
+    hostClear.lastHostDraft !== nextLastHostDraft ||
+    hostClear.suppressedDraft !== suppressedDraft
+  ) {
+    setHostClear({
+      sessionId,
+      lastHost: nextLastHost,
+      lastHostDraft: nextLastHostDraft,
+      suppressedDraft
+    })
+  }
+  // Clear only the exact stale local draft pick that matched the cleared host selection so offscreen remounts cannot resurrect it without clobbering newer picks.
+  useEffect(() => {
+    if (
+      scopeKey &&
+      suppressedDraft !== undefined &&
+      readNativeChatComposerDraft(scopeKey).targetSelection === suppressedDraft
+    ) {
+      setNativeChatComposerTargetSelection(scopeKey, undefined)
+    }
+  }, [scopeKey, suppressedDraft])
+  if (hostState === null) {
+    return null
+  }
+  const effectiveDraft =
+    draftSelection !== undefined && draftSelection === suppressedDraft
+      ? null
+      : (draftSelection?.agent ?? null)
+  return hostState || effectiveDraft || null
+}
+
+/** Reactive pre-work icon agent and default label for an agent-session tab row. */
+export function useStructuredChatTabPreWorkPresentation(
+  tab:
+    | Pick<Tab, 'entityId' | 'worktreeId' | 'executionHostId' | 'agentSessionAgent' | 'customLabel'>
+    | undefined,
+  liveAgent: string | undefined,
+  tabLabel: string,
+  conversationName: string | null,
+  userNamed: boolean,
+  isBotChat: boolean
+): { agent: string | undefined; label: string } | null {
+  const preWorkStagedAgent = useStructuredChatTabPreWorkStagedAgent(isBotChat ? undefined : tab)
+  return tab
+    ? resolvePreWorkChatTabPresentation({
+        baseAgent: liveAgent ?? tab.agentSessionAgent,
+        preWorkStagedAgent,
+        tabLabel,
+        conversationName,
+        customLabel: tab.customLabel,
+        userNamed,
+        isBotChat
+      })
+    : null
 }

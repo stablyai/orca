@@ -13,6 +13,10 @@ import {
   relistRelayedWslHostsOnNextReady
 } from './relayed-wsl-host-connection'
 import { relayedWslHostRefusal, relayedWslMachineOffline } from './relayed-wsl-host-calls'
+import {
+  forgetRelayedWslHostIdleMarksExcept,
+  noteRelayedWslHostsListed
+} from './relayed-wsl-host-idle-marks'
 
 const LIST_TIMEOUT_MS = 10_000
 
@@ -23,6 +27,7 @@ export async function listRelayedWslHosts(
   onlyMachineId?: string
 ): Promise<RelayedWslHostMachine[]> {
   const environments = await listEnvironments(userDataPath)
+  forgetRelayedWslHostIdleMarksExcept(new Set(environments.map((environment) => environment.id)))
   return await Promise.all(
     environments.flatMap((environment) => {
       const pairedEnvironmentId = environment.id
@@ -44,10 +49,9 @@ export async function listRelayedWslHosts(
               getPreferredPairedRuntimeConnection(environment)
             ).request(MOBILE_RELAY_HOSTS_LIST_METHOD, undefined, LIST_TIMEOUT_MS)
             if (response.ok) {
-              return {
-                pairedEnvironmentId,
-                hosts: relayedWslHostsFrom(environment, response.result)
-              }
+              const hosts = relayedWslHostsFrom(environment, response.result)
+              noteRelayedWslHostsListed(pairedEnvironmentId, hosts)
+              return { pairedEnvironmentId, hosts }
             }
           } catch {
             // Falls through: kept, and read again on the machine's next ready socket.

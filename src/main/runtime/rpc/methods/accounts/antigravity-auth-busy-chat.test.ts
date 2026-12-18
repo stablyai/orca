@@ -183,11 +183,23 @@ async function openAntigravityRpcHarness(options: HarnessOptions) {
       })
     )
     agent.on('authenticate', (req) => agent.reply(req, {}))
+    const listedModels = {
+      currentModelId: 'gemini-4-neon-high',
+      availableModels: [{ modelId: 'gemini-4-neon-high', name: 'Gemini 4 Neon (High)' }]
+    }
     agent.on('session/new', (req) =>
-      agent.reply(req, { sessionId: NATIVE_SESSION, configOptions: modeConfigOptions() })
+      agent.reply(req, {
+        sessionId: NATIVE_SESSION,
+        models: listedModels,
+        configOptions: modeConfigOptions()
+      })
     )
     agent.on('session/resume', (req) =>
-      agent.reply(req, { sessionId: NATIVE_SESSION, configOptions: modeConfigOptions() })
+      agent.reply(req, {
+        sessionId: NATIVE_SESSION,
+        models: listedModels,
+        configOptions: modeConfigOptions()
+      })
     )
     agent.on('session/set_config_option', (req) =>
       agent.reply(req, { configOptions: modeConfigOptions() })
@@ -448,6 +460,16 @@ describe('Antigravity key and auth changes let busy chats finish', () => {
     }
     await expect(applying).resolves.toEqual({ method: 'gemini-api-key' })
     expect(chat.children[0]?.closed).toBe(false)
+    const afterSwitch = await chat.rig.host.history({
+      sessionId: HOST_TEST_SESSION,
+      direction: 'tail'
+    })
+    expect(
+      afterSwitch.ok &&
+        afterSwitch.page.items.some(
+          (item) => item.body.kind === 'status' && item.body.providerFrame?.provider === 'orca'
+        )
+    ).toBe(false)
 
     chat.agents[0]!.reply(firstPrompt, { stopReason: 'end_turn' })
     await chat.waitForCompletedTurns(1)
