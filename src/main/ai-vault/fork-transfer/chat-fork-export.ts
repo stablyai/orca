@@ -109,6 +109,7 @@ async function structuredSource(
   const found = await resolveClaudeForkSource({
     checkpoint: admitted.selected.checkpoint,
     accountHome: admitted.record.accountHome,
+    record: admitted.record,
     signal: AbortSignal.timeout(EXPORT_COPY_TIMEOUT_MS)
   })
   if (!found) {

@@ -1131,6 +1131,7 @@
           "indentation": "缩进",
           "long_lines": "长行",
           "about": "关于",
+          "orcaUpdates": "Orca 更新",
           "aboutTitle": "关于",
           "nest": "嵌套",
           "nonOrca": "非 Orca",
@@ -1188,7 +1189,7 @@
         "title": "标签页"
       },
       "about": {
-        "title": "Orca 更新",
+        "title": "更新",
         "version": "Orca {{version}}"
       },
       "inlineBlameTitle": "行内 Git blame",
@@ -24618,8 +24619,6 @@
       },
       "agentSurface": {
         "chat": {
-          "shortLabel": "聊天",
-          "shortDescription": "格式化消息与差异",
           "label": "聊天界面",
           "description": "智能体在聊天中回复，消息和差异会渲染显示",
           "recommended": "推荐",
@@ -24627,7 +24626,6 @@
           "noneDetected": "已检测的智能体都不支持聊天界面"
         },
         "terminal": {
-          "shortDescription": "各智能体自己的 CLI",
           "label": "终端",
           "description": "使用各智能体原生的 CLI，与官方发布版本完全一致，支持所有 CLI 智能体"
         },
@@ -34638,7 +34636,12 @@
         "qrGeneric": "无法连接到 {{service}}。",
         "appAlreadyLinkedHost": "此 {{service}} 应用已在 {{host}} 上连接。请先在那里断开连接，或使用单独的应用。",
         "appAlreadyLinkedLocal": "此 {{service}} 应用已在此电脑上连接。请先断开连接，或使用单独的应用。",
-        "appAlreadyLinked": "此 {{service}} 应用已在另一台电脑上连接。请先在那里断开连接，或使用单独的应用。"
+        "appAlreadyLinked": "此 {{service}} 应用已在另一台电脑上连接。请先在那里断开连接，或使用单独的应用。",
+        "manualGeneric": "无法连接到 {{service}}。请重试。",
+        "apiRefused": "{{service}} 拒绝了连接：{{reason}}",
+        "platformPolicy": "{{service}} 已拦截此应用（平台策略）。",
+        "botFeatureDisabled": "请在 {{service}} 开发者后台为此应用开启机器人功能。",
+        "network": "无法连接到 {{service}}（网络或代理）。"
       },
       "whoCanAsk": {
         "peopleIn": "{{org}} 中的用户",

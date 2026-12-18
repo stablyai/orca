@@ -3138,7 +3138,8 @@
       "bots": "Bots",
       "chooseComputer": "{{desktop}}, choisir un autre ordinateur",
       "more": "Plus",
-      "activity": "Activité"
+      "activity": "Activité",
+      "sessions": "Sessions"
     },
     "usage": {
       "active": "Actif",
@@ -4539,7 +4540,8 @@
       "securing": "Sécurisation"
     },
     "routeScreen": {
-      "openingWorkspace": "Ouverture de l'espace de travail"
+      "openingWorkspace": "Ouverture de l'espace de travail",
+      "openingItem": "Ouverture de l'élément"
     },
     "sheets": {
       "browser": "Navigateur",
@@ -7392,16 +7394,10 @@
       "workers_many": "{{count}} workers",
       "workers_one": "{{count}} worker",
       "workers_other": "{{count}} workers",
-      "noMatches": "Aucun agent ne correspond à « {{query}} »",
-      "emptyTitle": "Aucun agent en cours d'exécution",
-      "emptyBody": "Démarrez un agent dans n'importe quel espace de travail : il apparaîtra ici.",
       "unread": "Non lu",
       "hideWorkers": "Masquer {{workers}}",
       "showWorkers": "Afficher {{workers}}",
-      "pairComputer": "Appairez un ordinateur pour voir ses agents ici.",
       "noComputerTitle": "Aucun ordinateur connecté",
-      "noComputerBody": "Les agents s’affichent ici dès qu’un ordinateur se connecte.",
-      "loading": "Chargement des agents…",
       "showMore": "Afficher {{shown}} de plus",
       "remaining": "{{left}} restants",
       "showMoreWorkspaces_one": "Afficher {{count}} espace de travail de plus",
@@ -7442,9 +7438,6 @@
       "markAllRead": "Tout marquer comme lu",
       "clearFinished": "Retirer les agents terminés",
       "more": "Plus"
-    },
-    "search": {
-      "placeholder": "Rechercher des agents"
     },
     "sections": {
       "needsYou": "Nécessitent votre attention",
@@ -10391,14 +10384,11 @@
   },
   "activity": {
     "access": {
-      "title": "{{person}} souhaite solliciter {{bot}}",
-      "state": "Demande d’accès"
+      "title": "{{person}} souhaite solliciter {{bot}}"
     },
     "options": {
+      "localClear": "Effacé ici. Synchronisation avec les autres appareils non confirmée.",
       "clearRead": "Effacer les éléments lus"
-    },
-    "sections": {
-      "updates": "Mises à jour"
     },
     "empty": {
       "itemsFailed": "Impossible de charger certains éléments des bots",
@@ -10411,8 +10401,31 @@
       "body": "Vous trouverez ici les agents qui ont besoin de vous, les tours terminés et les demandes des bots."
     },
     "filter": {
-      "unread": "Non lus",
-      "all": "Tout"
+      "unread": "Non lus"
     }
+  },
+  "homeSessions": {
+    "search": "Rechercher des sessions",
+    "noMatches": "Aucune session ne correspond à « {{query}} »",
+    "emptyTitle": "Aucune session pour l'instant",
+    "pairComputer": "Appairez un ordinateur pour voir ses sessions ici.",
+    "loading": "Chargement des sessions…",
+    "noComputerBody": "Les sessions apparaissent ici dès qu'un ordinateur se connecte.",
+    "emptyBody": "Lancez un agent et sa session apparaîtra ici.",
+    "segments": {
+      "workspaces": "Espaces de travail"
+    }
+  },
+  "homeWorkspaces": {
+    "groupByComputer": "Ordinateur",
+    "noMatches": "Aucun espace de travail ne correspond à « {{query}} »",
+    "emptyTitle": "Aucun espace de travail",
+    "pairComputer": "Appairez un ordinateur pour voir ses espaces de travail ici.",
+    "loading": "Chargement des espaces de travail…",
+    "noComputerBody": "Les espaces de travail apparaissent ici dès qu'un ordinateur se connecte.",
+    "filteredTitle": "Aucun espace de travail ne correspond à ces filtres",
+    "clearFilters": "Réinitialiser les filtres",
+    "emptyBody": "Créez un espace de travail et il apparaîtra ici.",
+    "search": "Rechercher des espaces de travail"
   }
 }

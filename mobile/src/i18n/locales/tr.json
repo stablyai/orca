@@ -3058,7 +3058,8 @@
       "bots": "Botlar",
       "chooseComputer": "{{desktop}}, başka bir masaüstü seçin",
       "more": "Diğer",
-      "activity": "Etkinlik"
+      "activity": "Etkinlik",
+      "sessions": "Oturumlar"
     },
     "usage": {
       "active": "Etkin",
@@ -4405,7 +4406,8 @@
       "securing": "Güvenlik sağlanıyor"
     },
     "routeScreen": {
-      "openingWorkspace": "Çalışma alanı açılıyor"
+      "openingWorkspace": "Çalışma alanı açılıyor",
+      "openingItem": "Öğe açılıyor"
     },
     "sheets": {
       "browser": "Tarayıcı",
@@ -9838,16 +9840,10 @@
       "actions": "{{title}} için işlemler",
       "workers_one": "{{count}} alt ajan",
       "workers_other": "{{count}} alt ajan",
-      "noMatches": "“{{query}}” ile eşleşen ajan yok",
-      "emptyTitle": "Çalışan ajan yok",
-      "emptyBody": "Herhangi bir çalışma alanında başlattığınız ajan burada görünür.",
       "unread": "Okunmadı",
       "hideWorkers": "Gizle: {{workers}}",
       "showWorkers": "Göster: {{workers}}",
-      "pairComputer": "Ajanlarını burada görmek için bir bilgisayar eşleştirin.",
       "noComputerTitle": "Bağlı bilgisayar yok",
-      "noComputerBody": "Bir bilgisayar bağlandığında ajanları burada görünür.",
-      "loading": "Ajanlar yükleniyor…",
       "showMore": "{{shown}} tane daha göster",
       "remaining": "{{left}} kaldı",
       "showMoreWorkspaces_one": "{{count}} çalışma alanı daha göster",
@@ -9884,9 +9880,6 @@
       "markAllRead": "Tümünü okundu işaretle",
       "clearFinished": "Tamamlananları temizle",
       "more": "Daha fazla"
-    },
-    "search": {
-      "placeholder": "Ajanlarda ara"
     },
     "sections": {
       "needsYou": "Sizi bekliyor",
@@ -10178,14 +10171,11 @@
   },
   "activity": {
     "access": {
-      "title": "{{person}}, {{bot}} adlı bota soru sormak istiyor",
-      "state": "Erişim isteği"
+      "title": "{{person}}, {{bot}} adlı bota soru sormak istiyor"
     },
     "options": {
+      "localClear": "Burada temizlendi. Diğer cihazlarla eşitleme doğrulanamadı.",
       "clearRead": "Okunanları temizle"
-    },
-    "sections": {
-      "updates": "Güncellemeler"
     },
     "empty": {
       "itemsFailed": "Bazı bot öğeleri yüklenemedi",
@@ -10198,8 +10188,31 @@
       "body": "İlginizi bekleyen ajanlar, tamamlanan turlar ve bot istekleri burada görünür."
     },
     "filter": {
-      "unread": "Okunmamış",
-      "all": "Tümü"
+      "unread": "Okunmamış"
     }
+  },
+  "homeSessions": {
+    "search": "Oturumlarda ara",
+    "noMatches": "“{{query}}” ile eşleşen oturum yok",
+    "emptyTitle": "Henüz oturum yok",
+    "pairComputer": "Oturumlarını burada görmek için bir bilgisayar eşleştirin.",
+    "loading": "Oturumlar yükleniyor…",
+    "noComputerBody": "Bir bilgisayar bağlandığında oturumlar burada görünür.",
+    "emptyBody": "Bir ajan başlatın, oturumu burada görünür.",
+    "segments": {
+      "workspaces": "Çalışma alanları"
+    }
+  },
+  "homeWorkspaces": {
+    "groupByComputer": "Bilgisayar",
+    "noMatches": "“{{query}}” ile eşleşen çalışma alanı yok",
+    "emptyTitle": "Çalışma alanı yok",
+    "pairComputer": "Çalışma alanlarını burada görmek için bir bilgisayar eşleştirin.",
+    "loading": "Çalışma alanları yükleniyor…",
+    "noComputerBody": "Bir bilgisayar bağlandığında çalışma alanları burada görünür.",
+    "filteredTitle": "Bu filtrelerle eşleşen çalışma alanı yok",
+    "clearFilters": "Filtreleri temizle",
+    "emptyBody": "Bir çalışma alanı oluşturun, burada görünür.",
+    "search": "Çalışma alanlarında ara"
   }
 }
