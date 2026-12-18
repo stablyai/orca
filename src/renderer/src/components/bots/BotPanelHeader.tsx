@@ -249,12 +249,33 @@ export function BotPanelHeader({
 /** The bot's description under its activity line: two lines at most, its whole text in a tooltip
  *  capped to the viewport and scrollable when the first paragraph is long. */
 function BotPanelHeaderDescription({ description }: { description: string }): React.JSX.Element {
+  const onKeyDown = (event: React.KeyboardEvent<HTMLParagraphElement>): void => {
+    const id = event.currentTarget.getAttribute('aria-describedby')
+    const scroll = document.getElementById(id ?? '')?.firstElementChild
+    if (!(scroll instanceof HTMLElement) || scroll.scrollHeight <= scroll.clientHeight + 1) {
+      return
+    }
+    const steps: Record<string, number> = {
+      ArrowDown: 32,
+      ArrowUp: -32,
+      PageDown: scroll.clientHeight,
+      PageUp: -scroll.clientHeight,
+      Home: -scroll.scrollHeight,
+      End: scroll.scrollHeight
+    }
+    const step = steps[event.key]
+    if (step !== undefined && !event.altKey && !event.ctrlKey && !event.metaKey) {
+      event.preventDefault()
+      scroll.scrollTop += step
+    }
+  }
   return (
     <Tooltip disableHoverableContent={false}>
       <TooltipTrigger asChild>
         <p
           tabIndex={0}
           data-bot-description=""
+          onKeyDown={onKeyDown}
           className="mt-1 line-clamp-2 rounded-sm text-xs leading-4 break-words text-muted-foreground outline-none focus-visible:ring-1 focus-visible:ring-ring"
         >
           {description}
