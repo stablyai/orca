@@ -1,3 +1,4 @@
+import { createAntigravityPromptMatchCache } from './antigravity-transcript-prompt-digests'
 import {
   findAntigravityReconcileMatchedPrefix,
   type AntigravityJournalTurn,
@@ -22,7 +23,14 @@ export function matchAntigravityTranscript(
   journalTurns: readonly AntigravityJournalTurn[],
   transcriptTurns: readonly AntigravityTranscriptTurn[]
 ): { journalTurns: readonly AntigravityJournalTurn[]; matchedPrefix: number } {
-  let matchedPrefix = findAntigravityReconcileMatchedPrefix(journalTurns, transcriptTurns)
+  if (!journalTurns.some((turn) => turn.unansweredSteer)) {
+    return {
+      journalTurns,
+      matchedPrefix: findAntigravityReconcileMatchedPrefix(journalTurns, transcriptTurns)
+    }
+  }
+  const cache = createAntigravityPromptMatchCache()
+  let matchedPrefix = findAntigravityReconcileMatchedPrefix(journalTurns, transcriptTurns, 0, cache)
   let kept: AntigravityJournalTurn[] | undefined
   let index = 0
   let sameThrough = 0
@@ -44,7 +52,8 @@ export function matchAntigravityTranscript(
       const next = findAntigravityReconcileMatchedPrefix(
         kept,
         transcriptTurns,
-        Math.min(sameThrough, matchedPrefix)
+        Math.min(sameThrough, matchedPrefix),
+        cache
       )
       // With one fewer turn, even the same prefix leaves fewer turns to rewind.
       if (next >= matchedPrefix) {
