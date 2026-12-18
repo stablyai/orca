@@ -89,6 +89,9 @@ export function NativeChatCodeBlock({
     blockKey && `code-run-hidden:${blockKey}`,
     false
   )
+  // Play runs what is shown, so a runnable block always wraps: none of it scrolls out of view.
+  const offersRun = Boolean(host && worktreeId && script)
+  const wrapsLines = wrapped || offersRun
   const actions = code ? (
     <>
       {host && worktreeId && script ? (
@@ -97,7 +100,9 @@ export function NativeChatCodeBlock({
           onRun={() => startNativeChatCodeBlockRun(runKey, host, worktreeId, script)}
         />
       ) : null}
-      <NativeChatCodeWrapButton wrapped={wrapped} onToggle={() => setWrapped(!wrapped)} />
+      {offersRun ? null : (
+        <NativeChatCodeWrapButton wrapped={wrapped} onToggle={() => setWrapped(!wrapped)} />
+      )}
       <NativeChatCopyButton
         platformLineEndings
         text={code}
@@ -145,7 +150,7 @@ export function NativeChatCodeBlock({
         hidden={previewing}
         className={cn(
           'scrollbar-sleek m-0 max-w-full font-mono text-chat-code text-chat-code-foreground',
-          wrapped ? 'whitespace-pre-wrap [overflow-wrap:anywhere]' : 'overflow-x-auto',
+          wrapsLines ? 'whitespace-pre-wrap [overflow-wrap:anywhere]' : 'overflow-x-auto',
           // Margin, not padding: overflowing text scrolls under padding, so only a margin keeps it out from under the actions.
           htmlDocument ? 'px-3 pt-0.5 pb-3' : language ? 'px-3.5 pt-0.5 pb-3' : 'mr-17 p-3 pr-1.5'
         )}

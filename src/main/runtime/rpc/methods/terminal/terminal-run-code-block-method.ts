@@ -33,17 +33,21 @@ export const TERMINAL_RUN_CODE_BLOCK_METHODS = [
         !workspace.connectionId && isWslUncPath(workspace.path)
           ? 'linux'
           : agentLaunchPlatformForScope(store, workspace)
+      // A missing Git Bash spawns PowerShell, so validate against the shell launch will use.
+      const windowsShell =
+        platform === 'win32' && !workspace.connectionId
+          ? (
+              await resolveEffectiveWindowsTerminalShellAsync(
+                store.getSettings().terminalWindowsShell
+              )
+            )?.trim() || 'powershell.exe'
+          : undefined
       const shell = resolveStartupShell(
         platform,
         resolveLocalWindowsAgentStartupShell({
           platform,
           isRemote: Boolean(workspace.connectionId),
-          // A missing Git Bash spawns PowerShell, so validate against the shell launch will use.
-          terminalWindowsShell: workspace.connectionId
-            ? undefined
-            : await resolveEffectiveWindowsTerminalShellAsync(
-                store.getSettings().terminalWindowsShell
-              )
+          terminalWindowsShell: windowsShell
         })
       )
       // Per run and made here, so neither the block nor the client can end its read early.
@@ -55,6 +59,8 @@ export const TERMINAL_RUN_CODE_BLOCK_METHODS = [
       )
       const terminal = await runtime.createTerminal(params.worktree, {
         wslUserAct: true,
+        // Spawned in the shell the script was checked for, even if the setting changes meanwhile.
+        ...(windowsShell ? { shellOverride: windowsShell } : {}),
         command,
         startupCommandDelivery: 'shell-ready',
         title: 'Code block',
