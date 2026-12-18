@@ -1,5 +1,8 @@
+import { createContext } from 'react'
 import type { ViewStyle } from 'react-native'
 import { useReleasedSideInset, type ReleasedSideInset } from '../layout/released-side-inset'
+
+export const SessionRowReservesSideStrip = createContext(false)
 
 /**
  * Where the session keeps clear of a released side strip (the iPhone Duo's status column). With a
