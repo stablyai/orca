@@ -178,7 +178,8 @@ export async function startAntigravityChatSignIn(
     intent,
     hadBaseline: baseline !== null,
     previousFlow: baseline?.flow?.flowId,
-    previousRuntime: baseline?.runtimeId
+    previousRuntime: baseline?.runtimeId,
+    previousRevision: baseline?.revision
   }
   const dismissedFlow = baseline?.flow?.verificationRequired
     ? (local.notes.dismissedFlow ?? null)

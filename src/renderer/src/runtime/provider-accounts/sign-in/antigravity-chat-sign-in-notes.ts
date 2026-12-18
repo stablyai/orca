@@ -11,6 +11,7 @@ export type SignInAttempt = {
   hadBaseline: boolean
   previousFlow: string | null | undefined
   previousRuntime: string | undefined
+  previousRevision: number | undefined
   accepted?: { flowId: string; runtimeId: string }
   receipt?: SignInHostStatus
 }
@@ -114,9 +115,15 @@ export function reconcileSignInNotes(
       state.runtimeId !== undefined &&
       state.runtimeId !== attempt.accepted.runtimeId &&
       state.runtimeId !== attempt.previousRuntime
+    const staleStreamFrame =
+      !attempt.accepted &&
+      attempt.previousRevision !== undefined &&
+      state.runtimeId === attempt.previousRuntime &&
+      state.revision <= attempt.previousRevision
     const incorporated = receipt
       ? state.runtimeId === receipt.runtimeId && state.revision >= receipt.revision
-      : state.flow?.flowId &&
+      : !staleStreamFrame &&
+        state.flow?.flowId &&
         (state.flow.flowId === attempt.accepted?.flowId ||
           (attempt.hadBaseline
             ? state.flow.flowId !== attempt.previousFlow
