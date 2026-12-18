@@ -182,15 +182,19 @@ async function stoppedIncumbent(
     : []
   const provenStopped = (): Promise<boolean> =>
     dependencies.provenStopped(args.slot, remoteDir, fallback)
+  // A guard refusal already says the server did not start, and why, in full. Kept even when the
+  // slot can't be proven stopped (another uid's server on the data root), so the deferral holds.
+  const launchBlocked = orcadLaunchBlockedCause(error)
+  const unproven = launchBlocked
+    ? unreadableBecause(launchBlocked.message, launchBlocked)
+    : UNREADABLE
   try {
     if (!(await provenStopped())) {
-      return UNREADABLE
+      return unproven
     }
   } catch {
-    return UNREADABLE
+    return unproven
   }
-  // A guard refusal already says the server did not start, and why, in full.
-  const launchBlocked = orcadLaunchBlockedCause(error)
   const census: OrcadTerminalCensus = {
     ...UNVERIFIABLE_ORCAD_TERMINAL_CENSUS,
     inProcessSessions: 0,
