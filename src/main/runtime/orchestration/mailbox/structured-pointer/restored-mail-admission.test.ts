@@ -62,7 +62,7 @@ function botChat(
   }
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the fake serves every host member the wake reads.
   const wake = () => wakeStructuredMailQueue(host as never, SESSION, MAILBOX)
-  return { steps, writes, wake }
+  return { steps, writes, wake, host }
 }
 
 it('lifts a bot chat restart hold on its lane after opening it, and delivers after the lane', async () => {
@@ -71,6 +71,20 @@ it('lifts a bot chat restart hold on its lane after opening it, and delivers aft
   await chat.wake()
   expect(chat.steps).toEqual(['open', 'lane', 'lift', 'lane end', 'deliver'])
   expect(chat.writes).toEqual([{ kind: 'queue-resume', fence: 3, onlyRestarted: true }])
+})
+
+it('attaches a cold reachable chat when wakeQueue asks for attachCold', async () => {
+  const chat = botChat({ pauses: [] })
+  await wakeStructuredMailQueue(chat.host as never, SESSION, MAILBOX, { attachCold: true })
+  expect(chat.steps).toEqual(['open'])
+  expect(chat.writes).toEqual([])
+})
+
+it('falls back to a plain wake for attachCold when the chat has no conversation record', async () => {
+  const chat = botChat({ pauses: [] })
+  chat.host.deps.store.getConversation = () => null
+  await wakeStructuredMailQueue(chat.host as never, SESSION, MAILBOX, { attachCold: true })
+  expect(chat.steps).toEqual(['plain wake'])
 })
 
 it.each([

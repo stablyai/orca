@@ -29,7 +29,7 @@ import type { StructuredPointerTarget } from './structured-mailbox-pointer-deliv
 import { readReportItems } from './structured-mail-report-items'
 import type { StructuredMailRetryHooks } from '../structured-mail/structured-mail-start-retry'
 import { restoredMailNeedsRunningAgent } from './restored-mail-admission'
-import { isStructuredMailResend } from './structured-mail-park-wake'
+import { isStructuredMailResend, wakeParkedStructuredMail } from './structured-mail-park-wake'
 
 export type StructuredMailAdmitStep = 'next' | 'park' | 'split'
 
@@ -38,7 +38,7 @@ export type StructuredMailCardAdmission<TWaiter extends OrchestrationMessageWait
   authority: mailCustody.StructuredMailAuthority
   replyFollowUp: StructuredMailFollowUp
   redeliver: (mailboxHandle: string) => void
-  /** Settle the mailbox again on a fresh pass before any more of its mail is sent; this pass parks. */
+  /** Settle the mailbox again on a fresh pass before more mail is sent; this pass parks. */
   recheck?: (mailboxHandle: string) => 'park'
   startRetry?: StructuredMailRetryHooks
   /** The chat's queue took this card to wait its turn. */
@@ -80,6 +80,15 @@ export async function admitStructuredMailCard<TWaiter extends OrchestrationMessa
   const canRetryStart = () =>
     !ctx.deps.host.mailHeld?.(sessionId, mailboxHandle) &&
     !restoredMailNeedsRunningAgent(mailboxHandle)
+  const wakePark = (final = false) =>
+    canRetryStart() &&
+    wakeParkedStructuredMail({
+      wakeQueue: ctx.deps.host.wakeQueue,
+      redeliver: ctx.redeliver,
+      scheduleRefused: () => ctx.startRetry?.scheduleRefused(mailboxHandle, sessionId, final),
+      sessionId,
+      mailboxHandle
+    })
   const retryRefusal = () =>
     !again && !restoredMailNeedsRunningAgent(mailboxHandle)
       ? ctx.deps.escalationAdmission
@@ -96,10 +105,7 @@ export async function admitStructuredMailCard<TWaiter extends OrchestrationMessa
         }
       }
     }
-    if (canRetryStart()) {
-      void ctx.deps.host.wakeQueue(sessionId, mailboxHandle)
-      ctx.startRetry?.scheduleRefused(mailboxHandle, sessionId)
-    }
+    wakePark()
     return 'park'
   }
   const cache: StructuredMailAdmissionCache = admissionCache ?? { provenance: new Map() }
@@ -284,10 +290,7 @@ export async function admitStructuredMailCard<TWaiter extends OrchestrationMessa
           db.releaseStructuredMailSend(attempt)
         }
       }
-      if (canRetryStart()) {
-        void ctx.deps.host.wakeQueue(sessionId, mailboxHandle)
-        ctx.startRetry?.scheduleRefused(mailboxHandle, sessionId, 'final' in outcome)
-      }
+      wakePark('final' in outcome)
       return 'park'
     }
     case 'obsolete':

@@ -24,6 +24,10 @@ import {
 } from '../../turn-delivery/send-agent-turn'
 import { startRefusalIsFinal } from '../../../../../shared/agent-session/requests/structured-agent-session-dispatch-rejection'
 import { subscribeForRedrive } from './structured-session-journal-redrive'
+import {
+  StructuredMailNoRunningAgentError,
+  StructuredMailObsoleteError
+} from './structured-mail-host-errors'
 import { observeMailSend, waitingMailCard } from './structured-mail-card-reads'
 import type { JournalPublication } from '../../../../native-chat/agent-session-wire/host/structured-agent-session-conversations'
 import { readAgentJournalTurn } from '../../../../../shared/agent-session/lifecycle/records/agent-session-turn-record'
@@ -163,7 +167,9 @@ export function createStructuredMailboxPointerHost(
     },
 
     wakeQueue(sessionId, mailboxHandle) {
-      return wakeStructuredMailQueue(getStructuredAgentSessionHost(), sessionId, mailboxHandle)
+      return wakeStructuredMailQueue(getStructuredAgentSessionHost(), sessionId, mailboxHandle, {
+        attachCold: true
+      })
     },
 
     waitingCard: waitingMailCard,
@@ -312,23 +318,17 @@ export function createStructuredMailboxPointerHost(
       }
       switch (outcome.kind) {
         case 'refused':
-          return outcome.refusal.code === AGENT_SESSION_NOT_ATTACHED.code
-            ? { kind: 'unattached' }
-            : startRefusalIsFinal(outcome.refusal)
-              ? { kind: 'refused', final: true }
-              : { kind: 'refused' }
+          if (outcome.refusal.code === AGENT_SESSION_NOT_ATTACHED.code) {
+            return { kind: 'unattached' }
+          }
+          return startRefusalIsFinal(outcome.refusal)
+            ? { kind: 'refused', final: true }
+            : { kind: 'refused' }
         case 'queued':
           return { kind: 'queued' }
         case 'sent':
           return { kind: 'sent', state: outcome.submission?.dispatchState ?? 'unknown' }
       }
     }
-  }
-}
-
-class StructuredMailObsoleteError extends Error {}
-class StructuredMailNoRunningAgentError extends Error {
-  constructor(readonly final: boolean) {
-    super()
   }
 }
