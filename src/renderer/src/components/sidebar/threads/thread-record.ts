@@ -60,8 +60,7 @@ export async function saveChanges(profile: string, rows: SavedThread[], removed:
 
 export function describe(
   thread: AgentPaneThread,
-  reported: string | undefined,
-  defaultHost: ExecutionHostId
+  reported: string | undefined
 ): SavedThread | null {
   const { paneKey: pane, agentType: agent, worktree, tab } = thread
   const chat = chatPaneKeySessionId(pane)
@@ -70,7 +69,7 @@ export function describe(
     return null
   }
   const provider = chat ? null : (entry?.providerSession?.id ?? reported ?? null)
-  const host = getWorktreeExecutionHostId(worktree, thread.repo ?? undefined, defaultHost)
+  const host = getWorktreeExecutionHostId(worktree, thread.repo ?? undefined)
   const workspace = worktree.id
   const key = JSON.stringify([
     host,

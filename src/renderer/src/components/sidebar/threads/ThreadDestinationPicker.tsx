@@ -27,11 +27,17 @@ import {
 import { composeWorktreeHostIdentity } from '../../../../../shared/worktree/host-qualified-identity'
 import type { Worktree } from '../../../../../shared/worktree/types'
 import type { ActivityThreadSnapshot } from '../../activity/threads/activity-thread-projection'
-import { useAgentPaneThreadsDefaultHostId } from '../../activity/threads/use-agent-pane-thread-store-data'
+import {
+  selectWorktreesByRepo,
+  selectFolderWorkspaces
+} from '@/store/workspaces/catalog/workspace-record-fields'
 import type { ThreadDestination } from './start-thread'
 
 type Props = {
-  store: ActivityThreadSnapshot['storeData']
+  store: Pick<
+    ActivityThreadSnapshot['storeData'],
+    'repos' | 'repoMap' | 'projectGroups' | 'folderWorkspaces' | 'worktreesByRepo'
+  >
   busy: boolean
   isBot: (workspace: Worktree) => boolean
   launch: (target: ThreadDestination) => void
@@ -42,7 +48,6 @@ export function ThreadDestinationPicker({ store, busy, isBot, launch }: Props) {
   const [open, setOpen] = useState(false)
   const selected = useRef(false)
   const label = t('threads.location', 'New thread in…')
-  const defaultHost = useAgentPaneThreadsDefaultHostId()
   const current = useAppStoreKey('activeWorktreeId')
   const currentHost = useAppStoreKey('activeWorkspaceExecutionHostId')
   const environments = useAppStoreKey('runtimeEnvironments')
@@ -56,7 +61,7 @@ export function ThreadDestinationPicker({ store, busy, isBot, launch }: Props) {
     current: boolean
   }[] = []
   if (open) {
-    const folders = store.folderWorkspaces.flatMap((folder) => {
+    const folders = selectFolderWorkspaces(store).flatMap((folder) => {
       const hostId = getFolderWorkspaceHostId(folder, store.projectGroups)
       const group = store.projectGroups.find(
         (group) => group.id === folder.projectGroupId && getRepoExecutionHostId(group) === hostId
@@ -70,7 +75,7 @@ export function ThreadDestinationPicker({ store, busy, isBot, launch }: Props) {
           ]
         : []
     })
-    for (const workspace of [...getIndexedAllWorktrees(store.worktreesByRepo), ...folders]) {
+    for (const workspace of [...getIndexedAllWorktrees(selectWorktreesByRepo(store)), ...folders]) {
       if (
         workspace.isArchived ||
         workspace.isBare ||
@@ -80,11 +85,7 @@ export function ThreadDestinationPicker({ store, busy, isBot, launch }: Props) {
       ) {
         continue
       }
-      const hostId = getWorktreeExecutionHostId(
-        workspace,
-        store.repoMap.get(workspace.repoId),
-        defaultHost
-      )
+      const hostId = getWorktreeExecutionHostId(workspace, store.repoMap.get(workspace.repoId))
       const host = parseRoutableExecutionHostId(hostId)
       if (!host) {
         continue
@@ -135,7 +136,7 @@ export function ThreadDestinationPicker({ store, busy, isBot, launch }: Props) {
       </PopoverTrigger>
       <PopoverContent
         align="end"
-        className="w-80 p-0"
+        className="w-80"
         onCloseAutoFocus={(event) => {
           if (selected.current) {
             event.preventDefault()
@@ -147,7 +148,7 @@ export function ThreadDestinationPicker({ store, busy, isBot, launch }: Props) {
           <CommandInput variant="menu" placeholder={t('threads.search', 'Search workspaces…')} />
           <CommandList>
             <CommandEmpty>{t('threads.noMatch', 'No matching workspaces')}</CommandEmpty>
-            <CommandGroup heading={label} className="[&_[cmdk-group-heading]]:text-2xs">
+            <CommandGroup heading={label} variant="menu">
               <CommandItem value="home" onSelect={() => select(null)}>
                 <House className="size-4" />
                 {t('threads.home', 'Home')}

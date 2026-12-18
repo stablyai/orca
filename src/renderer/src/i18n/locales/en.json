@@ -400,6 +400,9 @@
       "botRemoved": "Bot deleted",
       "botUnavailable": "Unable to load bot",
       "workspaceRemoved": "Source workspace removed"
+    },
+    "threadsSplit": {
+      "resize": "Resize threads"
     }
   },
   "app": {
@@ -3382,6 +3385,10 @@
           "bots": "bots",
           "items": "items"
         }
+      },
+      "threadsView": {
+        "title": "Threads view",
+        "description": "Show agent conversations across workspaces in the sidebar."
       }
     },
     "recoverServer": {
@@ -35912,5 +35919,33 @@
   "forms": {
     "required": "This field is required.",
     "port": "Enter a port from 1 to 65535."
+  },
+  "threads": {
+    "untitled": "New thread",
+    "error": "Could not start thread",
+    "reopenError": "Could not reopen thread",
+    "new": "New thread",
+    "title": "Threads",
+    "expand": "Expand threads",
+    "collapse": "Collapse threads",
+    "reopen": "Reopen thread",
+    "markDone": "Mark as done",
+    "doneError": "Could not save the thread status.",
+    "closed": "Closed",
+    "open": "Open",
+    "done": "Done",
+    "location": "New thread in…",
+    "search": "Search workspaces…",
+    "noMatch": "No matching workspaces",
+    "home": "Home",
+    "currentLabel": "Current",
+    "noResume": "This terminal agent did not provide a resumable conversation.",
+    "missing": "This conversation is unavailable in Session History.",
+    "unavailable": "That workspace is unavailable. Choose another workspace.",
+    "loading": "Wait for settings to load and try again.",
+    "host": "Home is unavailable on this host. Start in an open workspace instead.",
+    "homeError": "Could not open Home.",
+    "noAgent": "Choose an available default agent in Settings to start a thread.",
+    "moved": "Workspace host changed. Try again."
   }
 }

@@ -12,7 +12,7 @@ import { reportAgentWorkspaceActivation } from '@/lib/workspace/activation/workt
 import { getResolvedExecutionHostIdForWorktree } from '@/lib/workspace/ownership/resolved-worktree-execution-host'
 import {
   type ExecutionHostId,
-  getSettingsFocusedExecutionHostId,
+  LOCAL_EXECUTION_HOST_ID,
   parseRoutableExecutionHostId
 } from '../../../../../shared/execution-host/execution-host'
 import { normalizeDefaultWorktreeHostId } from '../../../../../shared/execution-host/default-worktree-host'
@@ -43,7 +43,7 @@ export async function startThread(destination: ThreadDestination, cancelled: () 
     normalizeDefaultWorktreeHostId(settings.defaultWorktreeHostId) ??
     initial.activeWorkspaceExecutionHostId ??
     getResolvedExecutionHostIdForWorktree(initial, activeWorktreeId) ??
-    getSettingsFocusedExecutionHostId(settings)
+    LOCAL_EXECUTION_HOST_ID
   const host = parseRoutableExecutionHostId(hostId)
   if (!host || (!destination && host.kind === 'ssh')) {
     throw new Error(
