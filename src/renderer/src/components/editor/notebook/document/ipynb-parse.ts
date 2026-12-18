@@ -22,7 +22,7 @@ export type IpynbCell = {
   /** Images a markdown cell references as `attachment:<name>`, keyed by name. */
   attachments?: Record<string, unknown>
   textAttachmentStorage?:
-    | { write: string; guard?: AttachmentGuard }
+    | { write: string; guard?: AttachmentGuard; raw?: boolean }
     | { restore: AttachmentField[] }
 }
 
@@ -174,25 +174,21 @@ function isAttachmentRecord(value: unknown, fields: number): value is Record<str
 function cellAttachments(
   cell: Record<string, unknown>
 ): Pick<IpynbCell, 'attachments' | 'textAttachmentStorage'> {
-  const metadata = cell.metadata
+  const metadata = isRecord(cell.metadata) ? cell.metadata : {}
   const attachments = isRecord(cell.attachments) ? cell.attachments : undefined
-  // Keep partially readable bundles in place if we could not restore them.
-  if (
-    !isRecord(metadata) ||
-    (Object.hasOwn(cell, 'attachments') && !isAttachmentBundle(attachments))
-  ) {
-    return attachments ? { attachments } : {}
-  }
-
   const keys = Object.keys(metadata).filter((key) => /^orca\.textCellAttachments_*$/.test(key))
-  if (!keys.length) {
-    return attachments ? { attachments, textAttachmentStorage: { write: TEXT_ATTACHMENTS } } : {}
+  const native = Object.hasOwn(cell, 'attachments')
+  if (!keys.length && !native) {
+    return {}
   }
-  // Reserve every occupied name, even when another writer owns it. Read only valid records.
+  // Reserve every occupied name, even when another writer owns it.
   keys.sort((a, b) => b.length - a.length)
-  const free = `${keys[0]}_`
-  if (attachments) {
-    return { attachments, textAttachmentStorage: { write: free } }
+  const free = keys.length ? `${keys[0]}_` : TEXT_ATTACHMENTS
+  if (native) {
+    return {
+      attachments,
+      textAttachmentStorage: { write: free, raw: !isAttachmentBundle(attachments) }
+    }
   }
   const records = keys.map((key) => ({ key, value: metadata[key] }))
   if (cell.cell_type === 'code') {
@@ -217,14 +213,24 @@ function cellAttachments(
 
 function storedTextAttachments(
   records: AttachmentField[]
-): { key: string; json: string; attachments: Record<string, unknown> } | undefined {
+): { key: string; json: string; attachments?: Record<string, unknown> } | undefined {
   for (const { key, value } of records) {
-    if (!isAttachmentRecord(value, 2) || typeof value.json !== 'string') {
+    if (!isAttachmentRecord(value, 2)) {
       continue
     }
-    const attachments = parseTextCellAttachments(value.json)
-    if (attachments) {
-      return { key, json: value.json, attachments }
+    // Keep malformed input reversible without accepting it as a valid attachment record.
+    const expectsBundle = typeof value.json === 'string'
+    const json = expectsBundle ? value.json : value.rawJson
+    if (typeof json !== 'string') {
+      continue
+    }
+    try {
+      const parsed: unknown = JSON.parse(json)
+      if (expectsBundle === isAttachmentBundle(parsed)) {
+        return { key, json, attachments: isRecord(parsed) ? parsed : undefined }
+      }
+    } catch {
+      continue
     }
   }
   return undefined
@@ -279,15 +285,6 @@ function isAttachmentBundle(attachments: unknown): attachments is Record<string,
         )
     )
   )
-}
-
-function parseTextCellAttachments(json: string): Record<string, unknown> | undefined {
-  try {
-    const attachments: unknown = JSON.parse(json)
-    return isAttachmentBundle(attachments) ? attachments : undefined
-  } catch {
-    return undefined
-  }
 }
 
 function parseCell(rawCell: unknown, fallbackLanguage: string): IpynbCell | null {

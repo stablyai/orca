@@ -205,9 +205,12 @@ export function editIpynbJson(
     }
   }
 
-  function codeMetadata(start: number, depth: number, stored: Members): Value {
+  function codeMetadata(start: number, depth: number, stored: Record<string, string>): Value {
     if (text[start] !== '{') {
-      return { end: start < 0 ? 0 : afterValue(text, start), text: '{}' }
+      const body = Object.entries(stored)
+        .map(([key, value]) => `${JSON.stringify(key)}:${value}`)
+        .join(',')
+      return { end: start < 0 ? 0 : afterValue(text, start), text: `{${body}}` }
     }
     return object(
       start,
@@ -243,14 +246,16 @@ export function editIpynbJson(
       ? notebook.cells[notebook.visibleIndices.indexOf(index)]?.textAttachmentStorage
       : undefined
     if (patch.cell_type === 'code') {
-      const stored: Members = {}
+      const stored: Record<string, string> = {}
       if (storage && 'write' in storage) {
         if (storage.guard) {
           stored[storage.write] = JSON.stringify(storage.guard)
         } else {
           const json = attachmentJson(start)
           if (json !== undefined) {
-            stored[storage.write] = JSON.stringify({ version: 1, json })
+            stored[storage.write] = JSON.stringify(
+              storage.raw ? { version: 1, rawJson: json } : { version: 1, json }
+            )
             changes.attachments = null
           }
         }

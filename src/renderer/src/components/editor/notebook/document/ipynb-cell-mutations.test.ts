@@ -112,7 +112,8 @@ it('round-trips a readable image next to a malformed attachment', () => {
     attachments
   }
   const code = updateIpynbCellKind(bashNotebook([cell]), 0, 'code')
-  expect(cellAt(updateIpynbCellKind(code, 0, 'markdown'), 0).attachments).toEqual(attachments)
+  expect(cellAt(code, 0)).not.toHaveProperty('attachments')
+  expect(cellAt(updateIpynbCellKind(code, 0, 'markdown'), 0)).toEqual(cell)
 })
 
 it('leaves attachment-like metadata on a text cell that never had attachments', () => {
