@@ -71,7 +71,8 @@ export function assertBotWriterRetry(
     if (
       holding.reason === 'cleared' ||
       visibleResumableQueuePause(
-        active,
+        // A clear can hide the banner while Stop still holds the queue.
+        active.filter((pause) => pause.reason !== 'cleared'),
         live.map((row) => row.card)
       )
     ) {
@@ -117,7 +118,7 @@ export function assertBotWriterRetry(
     }
   }
   let foundRefusal = false
-  // A direct refusal creates revision 1. Each interruption consumes and returns it without editing.
+  // Insertion starts at 1. Each proven single-card consume and return adds two revisions.
   let originalRevision = 1
   for (const row of rows) {
     const send: AgentJournalSubmission = JSON.parse(String(row.payload_json))
@@ -189,11 +190,17 @@ export function assertBotWriterRetry(
       (send.rejection?.kind === 'attachmentInvalid' ||
         send.rejection?.kind === 'accountSwitchInProgress') &&
       readAgentSessionFailureFact(send.rejection)?.neverReachedAgent === true
-    if (interrupted && send.payloadFingerprint === card.fingerprint) {
+    const writerRefusal =
+      readAgentSessionFailureFact(send.rejection)?.kind === 'conversationOpenElsewhere'
+    if (
+      (interrupted || writerRefusal) &&
+      send.queuedMessageId === card.messageId &&
+      send.payloadFingerprint === card.fingerprint
+    ) {
       originalRevision += 2
     }
     if (!foundRefusal && !interrupted && !refusedBeforeDispatch) {
-      if (readAgentSessionFailureFact(send.rejection)?.kind !== 'conversationOpenElsewhere') {
+      if (!writerRefusal) {
         refuseRetry(uncertain)
       }
       foundRefusal = true

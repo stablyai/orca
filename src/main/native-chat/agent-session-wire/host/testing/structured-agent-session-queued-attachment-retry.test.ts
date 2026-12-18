@@ -1,4 +1,5 @@
-import { mkdir, writeFile } from 'node:fs/promises'
+import { link, mkdir, writeFile } from 'node:fs/promises'
+import { join } from 'node:path'
 import { afterEach, expect, it, vi } from 'vitest'
 import { AgentSessionAttachmentStore } from '../../../agent-session-attachments/agent-session-attachment-store'
 import type { AttachmentEvidence } from '../../../agent-session-attachments/agent-session-attachment-evidence'
@@ -26,9 +27,14 @@ afterEach(async () => {
 })
 
 async function setupUpload() {
+  let switched = false
   const current = (rig = await createQueuedMessageTestRig({
     restartable: true,
-    hostDeps: { isBotHome: () => true },
+    hostDeps: {
+      isBotHome: () => true,
+      launchAccountHome: async (record) =>
+        switched ? { variable: 'CODEX_HOME', path: '/fixture/other' } : record.accountHome
+    },
     location: {
       executionHostId: 'local',
       workspaceId: 'folder:bot',
@@ -55,11 +61,19 @@ async function setupUpload() {
     contentBase64: bytes.toString('base64')
   })
   const { path } = await store.commitUpload({ callerKey, uploadId })
-  return { current, path, store }
+  return {
+    current,
+    path,
+    store,
+    selectOtherAccount: (value: boolean) => {
+      switched = value
+    }
+  }
 }
 
-async function rejectedUpload() {
-  const { current, path, store } = await setupUpload()
+async function rejectedUpload(suffix = '') {
+  const setup = await setupUpload()
+  const { current, path } = setup
   await current.host.serialize(SESSION, () =>
     current.host
       .collaboratorsForTests()
@@ -68,14 +82,14 @@ async function rejectedUpload() {
   vi.spyOn(current.adapter, 'open').mockRejectedValueOnce(
     new AgentSessionAcquisitionRefusal('busy', 'conversationOpenElsewhere')
   )
-  const { id } = current.send(`Read "${path}"`)
+  const { id } = current.send(`Read "${path}${suffix}"`)
   await eventually(async () =>
     expect(await current.journal().queuedMessages.get(id)).toMatchObject({
       state: 'returned',
       returnedRejection: { kind: 'conversationOpenElsewhere' }
     })
   )
-  return { current, id, path, store }
+  return { ...setup, id, edit: (...files: string[]) => editCard(current, id, files) }
 }
 
 it('keeps independent private evidence for identical queued messages without publishing it', async () => {
@@ -142,28 +156,23 @@ it('rejects a replacement after consumption but before the restarted child takes
   expect(await current.sendNow(id)).toMatchObject({ ok: false })
 })
 
-it('keeps the original evidence through text edits, and only binds a newly selected upload', async () => {
-  const { current, id, path, store } = await rejectedUpload()
-  const edit = async (file: string) => {
-    const row = await current.journal().queuedMessages.get(id)
-    if (!row) {
-      throw new Error('Missing writer card')
-    }
-    const fields = {
-      messageId: id,
-      expectedBodyFingerprint: row.fingerprint,
-      text: `Review "${file}"`
-    }
-    return current.host.queuedMessageUpdate(QUEUED_RIG_CALLER, {
-      ...fields,
-      envelope: current.envelope(fields, 'agentSession.queuedMessageUpdate', hostTestOperationId())
-    })
+async function editCard(current: QueuedMessageTestRig, id: string, files: string[]) {
+  const row = await current.journal().queuedMessages.get(id)
+  if (!row) {
+    throw new Error('Missing writer card')
   }
-  await writeFile(path, 'fixture-B')
-  expect(await edit(path)).toMatchObject({ ok: true, value: { status: 'updated' } })
-  expect(
-    await current.host.queuedMessageSend(QUEUED_RIG_CALLER, await retryRequest(current, id))
-  ).toMatchObject({ ok: false })
+  const fields = {
+    messageId: id,
+    expectedBodyFingerprint: row.fingerprint,
+    text: `Review ${files.map((file) => `"${file}"`).join(' ')}`
+  }
+  return current.host.queuedMessageUpdate(QUEUED_RIG_CALLER, {
+    ...fields,
+    envelope: current.envelope(fields, 'agentSession.queuedMessageUpdate', hostTestOperationId())
+  })
+}
+
+async function uploadReplacement(store: AgentSessionAttachmentStore) {
   const callerKey = QUEUED_RIG_CALLER.callerKey
   const bytes = Buffer.from('fixture-C')
   const { uploadId } = await store.startUpload({
@@ -173,7 +182,17 @@ it('keeps the original evidence through text edits, and only binds a newly selec
     byteLength: bytes.length
   })
   await store.appendBytes({ callerKey, uploadId }, 0, bytes)
-  const replacement = await store.commitUpload({ callerKey, uploadId })
+  return store.commitUpload({ callerKey, uploadId })
+}
+
+it('keeps the original evidence through text edits, and only binds a newly selected upload', async () => {
+  const { current, id, path, store, edit } = await rejectedUpload()
+  await writeFile(path, 'fixture-B')
+  expect(await edit(path)).toMatchObject({ ok: true, value: { status: 'updated' } })
+  expect(
+    await current.host.queuedMessageSend(QUEUED_RIG_CALLER, await retryRequest(current, id))
+  ).toMatchObject({ ok: false })
+  const replacement = await uploadReplacement(store)
   expect(await edit(replacement.path)).toMatchObject({ ok: true, value: { status: 'updated' } })
   const op = hostTestOperationId()
   expect(
@@ -181,6 +200,57 @@ it('keeps the original evidence through text edits, and only binds a newly selec
   ).toMatchObject({ ok: true })
   await eventually(async () => expect((await current.submission(op))?.handedOverAt).toBeDefined())
   await current.settleAccepted(op, 'edited')
+})
+
+it('verifies a new upload replacing a malformed reference', async () => {
+  const { current, id, store, edit } = await rejectedUpload('/extra')
+  const file = await uploadReplacement(store)
+  expect(await edit(file.path)).toMatchObject({ ok: true, value: { status: 'updated' } })
+  const op = hostTestOperationId()
+  expect(
+    await current.host.queuedMessageSend(QUEUED_RIG_CALLER, await retryRequest(current, id, op))
+  ).toMatchObject({ ok: true })
+  await eventually(async () => expect((await current.submission(op))?.handedOverAt).toBeDefined())
+})
+
+it('cannot establish original evidence just by correcting a malformed suffix', async () => {
+  const { current, id, path, edit } = await rejectedUpload('/extra')
+  const original = await current.journal().queuedMessages.get(id)
+  expect(await edit(path)).toMatchObject({ ok: false })
+  expect(await current.journal().queuedMessages.get(id)).toEqual(original)
+})
+
+it('rejects an unverifiable addition without losing the original draft or proof', async () => {
+  const { current, id, store, path, edit } = await rejectedUpload()
+  const original = await current.journal().queuedMessages.get(id)
+  const other = await uploadReplacement(store)
+  await link(other.path, join(current.root, 'second-link'))
+  expect(await edit(path, other.path)).toMatchObject({ ok: false })
+  expect(await current.journal().queuedMessages.get(id)).toEqual(original)
+  const op = hostTestOperationId()
+  expect(await current.sendNow(id, op)).toMatchObject({ ok: true })
+  await eventually(async () => expect((await current.submission(op))?.handedOverAt).toBeDefined())
+})
+
+it('rejects a launch selection change during attachment verification before consuming the card', async () => {
+  const { current, id, store, selectOtherAccount } = await rejectedUpload()
+  const whenWritten = store.whenWritten.bind(store)
+  vi.spyOn(store, 'whenWritten').mockImplementationOnce(async (file) => {
+    await whenWritten(file)
+    selectOtherAccount(true)
+  })
+  const request = await retryRequest(current, id)
+  expect(await current.host.queuedMessageSend(QUEUED_RIG_CALLER, request)).toMatchObject({
+    ok: false
+  })
+  expect(await current.submission(request.envelope.clientOperationId)).toBeUndefined()
+  expect(await current.drafts()).toEqual([{ messageId: id, state: 'returned' }])
+  selectOtherAccount(false)
+  const op = hostTestOperationId()
+  expect(
+    await current.host.queuedMessageSend(QUEUED_RIG_CALLER, await retryRequest(current, id, op))
+  ).toMatchObject({ ok: true })
+  await eventually(async () => expect((await current.submission(op))?.handedOverAt).toBeDefined())
 })
 
 it('replays a committed retry without reading the attachment again', async () => {

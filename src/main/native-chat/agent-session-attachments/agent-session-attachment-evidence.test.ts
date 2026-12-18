@@ -1,9 +1,12 @@
 import { link, mkdir, mkdtemp, rename, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { join, win32 } from 'node:path'
 import { afterEach, beforeEach, expect, it } from 'vitest'
 import type { AgentJournalMessageItem } from '../../../shared/agent-session/journal/agent-session-journal-types'
-import { agentSessionAttachmentStoreRoot } from './agent-session-attachment-references'
+import {
+  agentSessionAttachmentStoreRoot,
+  managedMessageAttachments
+} from './agent-session-attachment-references'
 import { AgentSessionAttachmentStore } from './agent-session-attachment-store'
 import { setAgentSessionAttachmentStore } from './agent-session-attachment-store-registry'
 import {
@@ -62,6 +65,32 @@ function body(path: string): AgentJournalMessageItem {
     ]
   }
 }
+
+it('accepts mixed Windows separators only for complete single-leaf upload paths', () => {
+  const root = String.raw`C:\Orca Data\agent-session-attachments`
+  const id = '00000000-0000-0000-0000-000000000001'
+  const name = 'sample one.txt'
+  const path = win32.join(root, id, name)
+  const expected = { uploadId: id, name, path }
+  for (const file of [path, path.replaceAll('\\', '/'), `${root}\\${id}/${name}`]) {
+    expect(managedMessageAttachments(root, body(file), 'win32')).toEqual([expected, expected])
+  }
+  for (const file of [
+    `${path}/extra`,
+    `${root}/${id}/../${id}/${name}`,
+    `${root}/${id}//${name}`,
+    `${root}/${id}/.upload.part`
+  ]) {
+    expect(managedMessageAttachments(root, body(file), 'win32')).toBeNull()
+  }
+  expect(
+    managedMessageAttachments(
+      root,
+      { kind: 'message', role: 'user', blocks: [{ type: 'image-ref', path: `prefix "${path}"` }] },
+      'win32'
+    )
+  ).toBeNull()
+})
 
 it('binds ordered references to bytes, file identity and the original chat without storing paths', async () => {
   const path = await upload()

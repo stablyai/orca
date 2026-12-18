@@ -1,4 +1,6 @@
 import { afterEach, expect, it, vi } from 'vitest'
+import { agentSessionFailureFact } from '../../../../../shared/agent-session/failures/agent-session-failure'
+import { agentSessionFailureWords } from '../../../../../shared/agent-session/failures/agent-session-failure-words'
 import { AgentSessionAcquisitionRefusal } from '../../providers/structured-agent-session-adapter-errors'
 import {
   createQueuedMessageTestRig,
@@ -97,6 +99,105 @@ async function returned(sharedHome = false) {
     }
   }
 }
+
+async function queueBehindTurn() {
+  const current = await createQueuedMessageTestRig({
+    restartable: true,
+    // Two failed starts need distinct generations for the journal's once-per-start settlement.
+    wrapAdapter: (adapter) => ({
+      ...adapter,
+      acquire: async (input) => ({
+        ...(await adapter.acquire(input)),
+        acquisitionGeneration: `queued-start-${input.fence}`
+      })
+    }),
+    location: {
+      executionHostId: 'local',
+      workspaceId: 'folder:bot',
+      workspaceKind: 'folder',
+      wslDistro: null
+    },
+    hostDeps: { isBotHome: () => true }
+  })
+  rig = current
+  const running = await current.workingSend()
+  const { id, result } = current.send('queued first', 'queue-if-active')
+  expect(await result).toMatchObject({ ok: true, value: { queued: { messageId: id } } })
+  const card = () => current.journal().queuedMessages.get(id)
+  return { current, running, id, card }
+}
+
+it('keeps an already handed-over queue attempt blocked even with a writer refusal', async () => {
+  const { current, running, id, card } = await queueBehindTurn()
+  current.dispatch.mockResolvedValueOnce({
+    state: 'rejected' as const,
+    ...agentSessionFailureWords(
+      agentSessionFailureFact('conversationOpenElsewhere', { neverReachedAgent: true }),
+      { surface: 'rejection' }
+    )
+  })
+  await current.settleAccepted(running, 'first-turn')
+  await eventually(async () => expect((await card())?.state).toBe('returned'))
+  expect((await current.handoff(id))?.handedOverAt).toBeDefined()
+  const op = hostTestOperationId()
+  expect(await current.sendNow(id, op)).toMatchObject({ ok: false })
+  expect(await current.submission(op)).toBeUndefined()
+  expect(
+    await current.host.queuedMessageSend(QUEUED_RIG_CALLER, await retryRequest(current, id))
+  ).toMatchObject({ ok: false })
+})
+
+it('lets an older client retry a queued writer refusal until the first edit', async () => {
+  const { current, running, id, card } = await queueBehindTurn()
+  await current
+    .journal()
+    .markQueueReopen(current.store.getConversation(sessionId)!.currentFence, 'close')
+  await current.settleAccepted(running, 'first-turn')
+  await current.host.serialize(sessionId, () =>
+    current.host
+      .collaboratorsForTests()
+      .lifetime.stopAgent(sessionId, { cause: 'evict', resting: true })
+  )
+  const busy = new AgentSessionAcquisitionRefusal('busy', 'conversationOpenElsewhere')
+  vi.spyOn(current.adapter, 'open').mockRejectedValueOnce(busy).mockRejectedValueOnce(busy)
+  expect(await current.resume()).toMatchObject({ ok: true, value: { resumed: true } })
+  await eventually(async () =>
+    expect(await card()).toMatchObject({
+      state: 'returned',
+      returnedRejection: { kind: 'conversationOpenElsewhere' }
+    })
+  )
+  expect((await current.handoff(id))?.handedOverAt).toBeUndefined()
+  const op = hostTestOperationId()
+  expect(await current.sendNow(id, op)).toMatchObject({ ok: true, value: { clientMessageId: op } })
+  await eventually(async () =>
+    expect(await card()).toMatchObject({ state: 'returned', consumedAs: op })
+  )
+  const edit = {
+    messageId: id,
+    expectedBodyFingerprint: (await card())!.fingerprint,
+    text: 'new text'
+  }
+  expect(
+    await current.host.queuedMessageUpdate(QUEUED_RIG_CALLER, {
+      ...edit,
+      envelope: current.envelope(edit, 'agentSession.queuedMessageUpdate', hostTestOperationId())
+    })
+  ).toMatchObject({ ok: true, value: { status: 'updated' } })
+  const stale = hostTestOperationId()
+  expect(await current.sendNow(id, stale)).toMatchObject({ ok: false })
+  expect(await current.submission(stale)).toBeUndefined()
+  const confirmed = hostTestOperationId()
+  expect(
+    await current.host.queuedMessageSend(
+      QUEUED_RIG_CALLER,
+      await retryRequest(current, id, confirmed)
+    )
+  ).toMatchObject({ ok: true })
+  await eventually(async () =>
+    expect((await current.submission(confirmed))?.handedOverAt).toBeDefined()
+  )
+})
 
 it.each(['versioned', 'id-only'])(
   'allows a fresh %s Retry when a pre-handover crash advances the lease',

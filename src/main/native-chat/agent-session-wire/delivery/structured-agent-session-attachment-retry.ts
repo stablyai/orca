@@ -9,6 +9,7 @@ import type {
 } from '../../../../shared/agent-session/journal/agent-session-journal-types'
 import type { AgentSessionRecord } from '../../../../shared/agent-session/lifecycle/agent-session-record'
 import {
+  agentSessionAttachmentReferences,
   agentSessionAttachmentStoreRoot,
   managedMessageAttachments
 } from '../../agent-session-attachments/agent-session-attachment-references'
@@ -104,6 +105,9 @@ export async function prepareAttachmentEdit(
   const root = agentSessionAttachmentStoreRoot(key.stateDirectory)
   const oldRefs = managedMessageAttachments(root, previous)
   const refs = managedMessageAttachments(root, body)
+  if (!refs) {
+    refuseAttachmentRetry()
+  }
   if (isDeepStrictEqual(oldRefs, refs)) {
     return
   }
@@ -112,18 +116,19 @@ export async function prepareAttachmentEdit(
     refuseAttachmentRetry()
   }
   const { expected } = check
-  if (!refs?.length || !oldRefs) {
+  if (!refs.length) {
     return { expected }
   }
   const old = expected.evidence
-  const retained = new Set(oldRefs.map((r) => r.uploadId))
+  // An invalid suffix must not turn an existing upload into a new one.
+  const retained = agentSessionAttachmentReferences(root, previous)
   const fresh = await captureAttachmentEvidence(
     key,
     body,
     isAttachmentEvidence(old) ? old.salt : undefined
   )
   if (!fresh) {
-    return { expected }
+    refuseAttachmentRetry()
   }
   for (const file of fresh.files) {
     if (
@@ -170,11 +175,14 @@ export async function prepareAttachmentRetry(
     agentSessionAttachmentStoreRoot(key.stateDirectory),
     row.body
   )
-  if (
-    !refs ||
-    (refs.length && !(await matchesAttachmentEvidence(key, row.body, check.expected.evidence)))
-  ) {
+  if (!refs) {
     refuseAttachmentRetry()
+  }
+  if (refs.length) {
+    if (!(await matchesAttachmentEvidence(key, row.body, check.expected.evidence))) {
+      refuseAttachmentRetry()
+    }
+    await verifyRetryIntent(context, key, check, revision)
   }
   const record = context.deps.store.getRecord(ctx.sessionId)
   if (
