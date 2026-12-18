@@ -45,6 +45,26 @@ it('rolls back a failed command while later commands see preceding successful wr
   expect(db.isTransaction).toBe(false)
 })
 
+it('stops later writes after a malformed page', async () => {
+  const { db, batch } = fixture()
+  const corrupt = Object.assign(new Error('database disk image is malformed'), {
+    code: 'ERR_SQLITE_ERROR',
+    errcode: 11
+  })
+  await expect(
+    batch.run([1, 2], (id) => {
+      db.prepare('INSERT INTO writes VALUES (?, ?)').run(id, 'written')
+      if (id === 1) {
+        throw corrupt
+      }
+      return id
+    })
+  ).rejects.toMatchObject({ outcome: 'rolled-back' })
+  expect(db.prepare('SELECT id FROM writes').all()).toEqual([])
+  expect(db.isTransaction).toBe(false)
+  await expect(batch.run([3], (id) => id)).rejects.toMatchObject({ outcome: 'not-dispatched' })
+})
+
 it('leaves newly admitted work for a new drain', async () => {
   const { db, batch } = fixture()
   const admitted = [1]

@@ -1,7 +1,7 @@
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { afterEach, expect, it } from 'vitest'
+import { afterEach, expect, it, vi } from 'vitest'
 import type Database from '../../sqlite/sync-database'
 import { openJournalDomainDatabase } from './database/journal-domain-database'
 import { runJournalTransaction } from './database/journal-database'
@@ -72,5 +72,31 @@ it('leaves a small freelist for reuse and returns only what exceeds 5% of the fi
     const after = pragma(db, 'page_count')
     expect(pragma(db, 'freelist_count')).toBeGreaterThanOrEqual(Math.floor(after * 0.05))
     expect(pragma(db, 'freelist_count')).toBeLessThanOrEqual(Math.floor(before * 0.05))
+  })
+})
+
+// #71313: PR #66093 ran up to 256 incremental_vacuum(1) calls inside one writer commit.
+// That commit is one WAL snapshot, and a checkpoint skips frames past its page count.
+// A frozen clock makes the old 4 ms cap admit the whole batch, so restoring the loop
+// shrinks the file by hundreds of pages instead of one vacuum step.
+it('reclaims one page in the writer commit', () => {
+  withFilledJournal((db) => {
+    remove(db, 2)
+    frames(db)
+    const pagesBefore = pragma(db, 'page_count')
+    const freeBefore = pragma(db, 'freelist_count')
+    expect(freeBefore).toBeGreaterThan(Math.floor(pagesBefore * 0.05) + 4)
+    const now = performance.now()
+    vi.spyOn(performance, 'now').mockReturnValue(now)
+    let result: ReturnType<typeof reclaimJournalDomainPage>
+    try {
+      result = runJournalTransaction(db, reclaimJournalDomainPage)
+    } finally {
+      vi.restoreAllMocks()
+    }
+    const shrunk = pagesBefore - pragma(db, 'page_count')
+    expect(result).toEqual({ kind: 'page-reclaim', more: true })
+    expect(shrunk).toBeGreaterThanOrEqual(1)
+    expect(shrunk).toBeLessThanOrEqual(2)
   })
 })
