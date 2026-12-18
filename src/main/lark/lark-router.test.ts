@@ -627,4 +627,80 @@ describe('LarkRouter', () => {
       { promptId: 'prompt_1', optionId: 'allow', actorOpenId: 'ou_owner_ada' }
     ])
   })
+
+  it('in a bound topic, ignores messages mentioning another bot while admitting self-mentions, plain replies, and @all', async () => {
+    const { router, stateStore, routed } = setup([
+      makeApp({ appId: APP_A, botOpenId: 'ou_bot_scout' })
+    ])
+    stateStore.upsertThread({
+      appId: APP_A,
+      threadId: 'omt_shared_1',
+      rootMessageId: 'om_root_shared',
+      chatId: 'oc_grp_shared',
+      botId: 'bot-scout',
+      now: 1_700_000_000_000
+    })
+
+    const topicMsg = (
+      messageId: string,
+      text: string,
+      mentions: { key: string; openId?: string; name?: string }[]
+    ) => ({
+      appId: APP_A,
+      messageId,
+      chatId: 'oc_grp_shared',
+      chatType: 'group',
+      threadId: 'omt_shared_1',
+      rootId: 'om_root_shared',
+      msgType: 'text',
+      content: JSON.stringify({ text }),
+      senderOpenId: 'ou_owner_ada',
+      senderType: 'user',
+      mentions
+    })
+
+    // Mentioning only another bot (leading or trailing) -> ignored.
+    await router.handleMessage(
+      topicMsg('om_other_lead', '@_user_1 summarize the release', [
+        { key: '@_user_1', openId: 'ou_bot_pip', name: 'Pip' }
+      ])
+    )
+    await router.handleMessage(
+      topicMsg('om_other_trail', 'summarize the release @_user_1', [
+        { key: '@_user_1', openId: 'ou_bot_pip', name: 'Pip' }
+      ])
+    )
+    expect(routed).toHaveLength(0)
+
+    // Mentioning this bot (even alongside another bot) -> admitted with other bot name resolved.
+    await router.handleMessage(
+      topicMsg('om_self_and_other', '@_user_1 coordinate with @_user_2', [
+        { key: '@_user_1', openId: 'ou_bot_scout', name: 'Scout' },
+        { key: '@_user_2', openId: 'ou_bot_pip', name: 'Pip' }
+      ])
+    )
+    expect(routed).toHaveLength(1)
+    expect(routed[0]).toMatchObject({
+      mentionedBot: true,
+      text: 'coordinate with @Pip'
+    })
+
+    // Plain reply with no mention -> admitted.
+    await router.handleMessage(topicMsg('om_plain', 'sounds good, keep going', []))
+    expect(routed).toHaveLength(2)
+    expect(routed[1]).toMatchObject({
+      mentionedBot: false,
+      text: 'sounds good, keep going'
+    })
+
+    // Broadcast @all -> admitted and @all text left intact.
+    await router.handleMessage(
+      topicMsg('om_all', '@all status update?', [{ key: '@all', openId: 'all', name: 'All' }])
+    )
+    expect(routed).toHaveLength(3)
+    expect(routed[2]).toMatchObject({
+      mentionedBot: false,
+      text: '@all status update?'
+    })
+  })
 })
