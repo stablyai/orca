@@ -10,12 +10,9 @@ import {
 import type { ConnectorReplyJournal } from '../connector-cloud/connector-reply-outbox'
 import {
   deliverLarkAnswer,
-  deliverLarkCard,
   resolveLarkDeliveryTarget,
   type ActiveLarkTurnUi
 } from './lark-bridge-delivery'
-import { buildNoteCard } from './lark-cards'
-import { resolveLarkAnswerPresentation } from './lark-turn-progress'
 import { larkReplyAccount } from './lark-message-text'
 import {
   isLarkSendPermissionError,
@@ -25,7 +22,7 @@ import {
 import type { LarkRestClient } from './lark-rest-client'
 import type { LarkStateStore } from './lark-state-store'
 import { settleTurnEndStatusCard } from './lark-status-card-patch'
-import { buildLarkStatusCardUpdater } from './lark-status-card-updater'
+import { deliverLarkTurnReply } from './lark-status-card-updater'
 import type { ClaimedLarkStatusCard } from './lark-status-cards'
 import { recordLarkSentReply } from './lark-topic-history'
 
@@ -195,7 +192,7 @@ export class LarkReplyDrainer {
     row: FilledRow,
     deliveryIds: readonly string[]
   ): Promise<boolean> {
-    const { outcome, answerDeliveryId } = row.fill
+    const { answerDeliveryId } = row.fill
     const { externalId } = row.conversation
     const { stateStore, getBotNameForApp } = this.deps
     const markdown = localReplyText(row.fill, getBotNameForApp(appId))
@@ -211,32 +208,16 @@ export class LarkReplyDrainer {
       ? await this.deps.claimStatusCard(client, externalId, deliveryIds, answerDeliveryId)
       : (await this.deps.recallStatusCard(client, externalId, deliveryIds), undefined)
     try {
-      const deliverOpts = {
+      await deliverLarkTurnReply({
+        client,
+        stateStore,
+        appId,
+        target,
+        fill: row.fill,
+        markdown,
         replyInThreadDisabled: this.deps.replyInThreadDisabled,
-        uuid: answerDeliveryId,
-        updateStatusCard: buildLarkStatusCardUpdater(
-          client,
-          this.deps.stateStore,
-          appId,
-          answerDeliveryId,
-          claimed
-        )
-      }
-      if (outcome === 'no_answer') {
-        await deliverLarkCard(client, target, buildNoteCard(markdown), deliverOpts)
-      } else {
-        const { footerText, workSummary } = resolveLarkAnswerPresentation(
-          target.botName,
-          row.fill,
-          claimed
-        )
-        const sentId = await deliverLarkAnswer(client, target, markdown, footerText, {
-          ...deliverOpts,
-          statusCardMessageId: claimed?.messageId,
-          workSummary
-        })
-        recordLarkSentReply(sentId, markdown)
-      }
+        claimed
+      })
       return true
     } finally {
       claimed?.release()

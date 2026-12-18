@@ -22,6 +22,8 @@ export type LarkCard2 = {
 
 export type LarkCardStep = { title: string; status: 'completed' | 'in_progress' | 'pending' }
 
+export type LarkSettledStatusKind = 'done' | 'failed' | 'stopped'
+
 export type LarkAnswerWorkSummary = {
   steps: readonly LarkCardStep[]
   totalSteps?: number
@@ -209,15 +211,42 @@ export function buildStepsPanel(input: {
   }
 }
 
-export function formatWorkSummaryTitle(workSummary: LarkAnswerWorkSummary): string {
-  const count = Math.max(workSummary.steps.length, workSummary.totalSteps ?? 0)
-  const suffix = workSummary.totalStepsCapped ? '+' : ''
-  const stepsLabel =
-    !workSummary.totalStepsCapped && count === 1 ? '1 step' : `${count}${suffix} steps`
-  if (workSummary.tookMs === undefined) {
-    return stepsLabel
+export function formatSettledStatusTitle(input: {
+  kind: LarkSettledStatusKind
+  stepsCount: number
+  totalSteps?: number
+  totalStepsCapped?: boolean
+  tookMs?: number
+}): string {
+  const duration =
+    input.tookMs !== undefined
+      ? formatNativeChatDuration(Math.max(1, Math.round(input.tookMs / 1_000)))
+      : undefined
+  const count = Math.max(input.stepsCount, input.totalSteps ?? 0)
+  if (count > 0) {
+    const suffix = input.totalStepsCapped ? '+' : ''
+    const stepsLabel = !input.totalStepsCapped && count === 1 ? '1 step' : `${count}${suffix} steps`
+    if (input.kind === 'done') {
+      return duration ? `Worked for ${duration} · ${stepsLabel}` : stepsLabel
+    }
+    const prefix = input.kind === 'failed' ? 'Failed' : 'Stopped'
+    return duration ? `${prefix} after ${duration} · ${stepsLabel}` : `${prefix} · ${stepsLabel}`
   }
-  return `Worked for ${formatNativeChatDuration(Math.max(1, Math.round(workSummary.tookMs / 1_000)))} · ${stepsLabel}`
+  if (input.kind === 'done') {
+    return duration ? `Done · ${duration}` : 'Done'
+  }
+  const prefix = input.kind === 'failed' ? 'Failed' : 'Stopped'
+  return duration ? `${prefix} after ${duration}` : prefix
+}
+
+export function formatWorkSummaryTitle(workSummary: LarkAnswerWorkSummary): string {
+  return formatSettledStatusTitle({
+    kind: 'done',
+    stepsCount: workSummary.steps.length,
+    totalSteps: workSummary.totalSteps,
+    totalStepsCapped: workSummary.totalStepsCapped,
+    tookMs: workSummary.tookMs
+  })
 }
 
 export function buildStatusCard(input: {

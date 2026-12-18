@@ -3,7 +3,8 @@ import type { ConnectorAckReactions } from '../external-conversations/connector-
 import type { ConversationEvent } from '../external-conversations/external-conversation-events'
 import type { ExternalConversationHost } from '../external-conversations/external-conversation-host'
 import type { ExternalConversationSeam } from '../external-conversations/external-conversation-seam'
-import type { LarkCard2 } from './lark-cards'
+import { deliverLarkAnswer, deliverLarkCard, type LarkDeliveryTarget } from './lark-bridge-delivery'
+import { buildNoteCard, buildSettledStatusCard, type LarkCard2 } from './lark-cards'
 import { larkConversationExternalId, parseLarkConversationExternalId } from './lark-message-text'
 import type { LarkReplyDrainer } from './lark-reply-drainer'
 import type { LarkRestClient } from './lark-rest-client'
@@ -14,18 +15,29 @@ import {
   type ClaimedLarkStatusCard,
   type LarkTurnUi
 } from './lark-status-cards'
+import { recordLarkSentReply } from './lark-topic-history'
+import {
+  resolveLarkAnswerFooter,
+  resolveLarkSettledStatusKind,
+  resolveLarkSettledTurnFields
+} from './lark-turn-progress'
 
 export function buildLarkStatusCardUpdater(
   client: LarkRestClient,
   stateStore: LarkStateStore,
   appId: string,
   answerDeliveryId: string,
-  claimed: ClaimedLarkStatusCard | undefined
+  claimed: ClaimedLarkStatusCard | undefined,
+  patchKind: 'folded' | 'answer' = 'answer'
 ): ((card: LarkCard2) => Promise<boolean>) | undefined {
   if (!claimed) {
     return undefined
   }
-  return claimed.alreadyPatched
+  const alreadyDone =
+    patchKind === 'folded'
+      ? Boolean(claimed.alreadyFolded || claimed.alreadyPatched)
+      : claimed.alreadyPatched
+  return alreadyDone
     ? async () => {
         await stateStore.flush({ throwOnError: true })
         return true
@@ -33,8 +45,85 @@ export function buildLarkStatusCardUpdater(
     : (card: LarkCard2) =>
         updateOrRecallStatusCard(client, stateStore, appId, claimed.messageId, card, {
           answerDeliveryId,
+          patchKind,
           releaseClaim: claimed.release
         })
+}
+
+/** Folds the status card in place and posts the reply as a new message so Feishu notifies (Stop folds in place only). */
+export async function deliverLarkTurnReply(params: {
+  client: LarkRestClient
+  stateStore: LarkStateStore
+  appId: string
+  target: LarkDeliveryTarget
+  fill: { outcome: string; answerDeliveryId: string; tookMs?: number; filledAt: number }
+  markdown: string
+  replyInThreadDisabled: Set<string>
+  claimed?: ClaimedLarkStatusCard
+}): Promise<void> {
+  const { client, stateStore, appId, target, fill, markdown, replyInThreadDisabled, claimed } =
+    params
+  const { outcome, answerDeliveryId } = fill
+  const replyOpts = { replyInThreadDisabled, uuid: answerDeliveryId }
+  if (outcome === 'cancelled' || outcome === 'withdrawn') {
+    const stoppedCard = buildSettledStatusCard({
+      kind: 'stopped',
+      ...resolveLarkSettledTurnFields(fill, claimed),
+      footerText: `${markdown} · ${target.botName}`
+    })
+    await deliverLarkCard(client, target, stoppedCard, {
+      ...replyOpts,
+      statusCardMessageId: claimed?.messageId,
+      updateStatusCard: buildLarkStatusCardUpdater(
+        client,
+        stateStore,
+        appId,
+        answerDeliveryId,
+        claimed,
+        'answer'
+      )
+    })
+    return
+  }
+  let folded = false
+  if (claimed && !claimed.alreadyPatched) {
+    const foldCard = buildLarkStatusCardUpdater(
+      client,
+      stateStore,
+      appId,
+      answerDeliveryId,
+      claimed,
+      'folded'
+    )!
+    folded = await foldCard(
+      buildSettledStatusCard({
+        kind: resolveLarkSettledStatusKind(outcome),
+        ...resolveLarkSettledTurnFields(fill, claimed)
+      })
+    )
+  }
+  const legacyInPlace = claimed?.alreadyPatched
+    ? {
+        statusCardMessageId: claimed.messageId,
+        updateStatusCard: async () => {
+          await stateStore.flush({ throwOnError: true })
+          return true
+        }
+      }
+    : undefined
+  if (outcome === 'no_answer') {
+    await deliverLarkCard(client, target, buildNoteCard(markdown), {
+      ...replyOpts,
+      ...legacyInPlace
+    })
+    return
+  }
+  const footerText = resolveLarkAnswerFooter(target.botName, fill, folded)
+  const sentId = await deliverLarkAnswer(client, target, markdown, footerText, {
+    ...replyOpts,
+    ...legacyInPlace
+  })
+  recordLarkSentReply(sentId, markdown)
 }
 
 export async function cancelLarkConversation(

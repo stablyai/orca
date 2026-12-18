@@ -4,8 +4,8 @@ import {
   LARK_MAX_EXACT_STEP_COUNT,
   LARK_STEP_TITLE_MAX_CHARS,
   clipCardChars,
-  type LarkAnswerWorkSummary,
-  type LarkCardStep
+  type LarkCardStep,
+  type LarkSettledStatusKind
 } from './lark-progress-cards'
 
 export type LarkTurnActivityState = {
@@ -159,36 +159,55 @@ export function buildLarkTurnSteps(
   return steps
 }
 
-/** Resolves the folded work summary and footer text for a final answer card. */
-export function resolveLarkAnswerPresentation(
-  botName: string,
-  fill: { outcome: string; tookMs?: number; filledAt: number },
+export function resolveLarkSettledStatusKind(outcome: string): LarkSettledStatusKind {
+  if (outcome === 'cancelled' || outcome === 'withdrawn') {
+    return 'stopped'
+  }
+  if (
+    outcome === 'failed' ||
+    outcome === 'interrupted' ||
+    outcome === 'cleared' ||
+    outcome === 'not_found'
+  ) {
+    return 'failed'
+  }
+  return 'done'
+}
+
+export function resolveLarkSettledTurnFields(
+  fill: { tookMs?: number; filledAt: number },
   claimed?: {
     createdAt?: number
     steps?: readonly LarkCardStep[]
     stepCount?: number
     stepCountCapped?: boolean
   }
-): { footerText: string; workSummary?: LarkAnswerWorkSummary } {
-  const steps = fill.outcome === 'answered' && claimed?.steps?.length ? claimed.steps : undefined
-  if (steps) {
-    const derivedMs =
-      claimed?.createdAt !== undefined && fill.filledAt > claimed.createdAt
-        ? fill.filledAt - claimed.createdAt
-        : undefined
-    return {
-      footerText: botName,
-      workSummary: {
-        steps,
-        ...(claimed?.stepCount !== undefined ? { totalSteps: claimed.stepCount } : {}),
-        ...(claimed?.stepCountCapped ? { totalStepsCapped: true } : {}),
-        tookMs: fill.tookMs ?? derivedMs
-      }
-    }
+): {
+  steps?: readonly LarkCardStep[]
+  totalSteps?: number
+  totalStepsCapped?: boolean
+  tookMs?: number
+} {
+  const derivedMs =
+    claimed?.createdAt !== undefined && fill.filledAt > claimed.createdAt
+      ? fill.filledAt - claimed.createdAt
+      : undefined
+  const tookMs = fill.tookMs ?? derivedMs
+  return {
+    ...(claimed?.steps?.length ? { steps: claimed.steps } : {}),
+    ...(claimed?.stepCount !== undefined ? { totalSteps: claimed.stepCount } : {}),
+    ...(claimed?.stepCountCapped ? { totalStepsCapped: true } : {}),
+    ...(tookMs !== undefined ? { tookMs } : {})
   }
-  const footerText =
-    fill.outcome === 'answered' && fill.tookMs !== undefined
-      ? `${botName} · Took ${Math.max(1, Math.round(fill.tookMs / 1_000))}s`
-      : botName
-  return { footerText }
+}
+
+/** Resolves the footer text for a new final answer card (omits duration when the folded card above shows it). */
+export function resolveLarkAnswerFooter(
+  botName: string,
+  fill: { outcome: string; tookMs?: number },
+  hasFoldedStatusCard: boolean
+): string {
+  return !hasFoldedStatusCard && fill.outcome === 'answered' && fill.tookMs !== undefined
+    ? `${botName} · Took ${Math.max(1, Math.round(fill.tookMs / 1_000))}s`
+    : botName
 }

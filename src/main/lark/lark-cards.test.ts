@@ -5,6 +5,7 @@ import {
   buildNoteCard,
   buildPromptCard,
   buildResolvedPromptCard,
+  buildSettledStatusCard,
   buildStatusCard,
   prepareAnswerDelivery,
   serializedCardByteLength
@@ -737,5 +738,94 @@ describe('Lark Card JSON 2.0 builder', () => {
         elements: [{ tag: 'markdown', content: `<font color="grey">${text}</font>` }]
       }
     })
+  })
+
+  it('builds compact settled status cards for done, failed, and stopped turns with or without steps', () => {
+    const doneWithSteps = buildSettledStatusCard({
+      kind: 'done',
+      tookMs: 42_000,
+      steps: [
+        { title: 'Inspecting logs', status: 'completed' },
+        { title: 'Running tests', status: 'completed' }
+      ],
+      totalSteps: 6
+    })
+    expect(doneWithSteps.config).toEqual({
+      wide_screen_mode: true,
+      update_multi: true,
+      width_mode: 'compact',
+      summary: { content: 'Worked for 42s · 6 steps' }
+    })
+    expect(doneWithSteps.body.elements).toEqual([
+      expect.objectContaining({
+        tag: 'collapsible_panel',
+        expanded: false,
+        header: expect.objectContaining({
+          title: { tag: 'plain_text', content: 'Worked for 42s · 6 steps' }
+        })
+      })
+    ])
+
+    const doneQuick = buildSettledStatusCard({ kind: 'done', tookMs: 4_000 })
+    expect(doneQuick).toEqual({
+      schema: '2.0',
+      config: {
+        wide_screen_mode: true,
+        update_multi: true,
+        width_mode: 'compact',
+        summary: { content: 'Done · 4s' }
+      },
+      body: {
+        elements: [
+          {
+            tag: 'div',
+            icon: { tag: 'standard_icon', token: 'yes_outlined', color: 'green' },
+            text: { tag: 'plain_text', content: 'Done · 4s', lines: 1 }
+          }
+        ]
+      }
+    })
+
+    const failedWithSteps = buildSettledStatusCard({
+      kind: 'failed',
+      tookMs: 28_000,
+      steps: [{ title: 'Running suite', status: 'completed' }],
+      totalSteps: 4
+    })
+    expect(failedWithSteps.config.summary).toEqual({ content: 'Failed after 28s · 4 steps' })
+    expect(failedWithSteps.body.elements).toHaveLength(1)
+
+    const stoppedWithSteps = buildSettledStatusCard({
+      kind: 'stopped',
+      tookMs: 19_000,
+      steps: [{ title: 'Scanning module', status: 'completed' }],
+      totalSteps: 3,
+      footerText: 'Stopped on Orca. · Harbor'
+    })
+    expect(stoppedWithSteps.config.summary).toEqual({ content: 'Stopped after 19s · 3 steps' })
+    expect(stoppedWithSteps.body.elements).toEqual([
+      expect.objectContaining({
+        tag: 'collapsible_panel',
+        expanded: false,
+        header: expect.objectContaining({
+          title: { tag: 'plain_text', content: 'Stopped after 19s · 3 steps' }
+        })
+      }),
+      { tag: 'markdown', content: '<font color="grey">Stopped on Orca. · Harbor</font>' }
+    ])
+
+    const stoppedQuick = buildSettledStatusCard({
+      kind: 'stopped',
+      tookMs: 5_000,
+      footerText: 'Stopped on Orca. · Harbor'
+    })
+    expect(stoppedQuick.body.elements).toEqual([
+      {
+        tag: 'div',
+        icon: { tag: 'standard_icon', token: 'stop_outlined', color: 'grey' },
+        text: { tag: 'plain_text', content: 'Stopped after 5s', lines: 1 }
+      },
+      { tag: 'markdown', content: '<font color="grey">Stopped on Orca. · Harbor</font>' }
+    ])
   })
 })
