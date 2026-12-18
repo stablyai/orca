@@ -8437,7 +8437,8 @@
           "c760c481c5": "Обзор использования",
           "55c910f4f1": "— тарифы некоторых моделей недоступны",
           "enableMuse": "Включить Muse",
-          "noLocalUsageYet": "Локальные данные Claude, Codex, OpenCode и Muse пока не найдены. Обзор заполнится, когда следующая сессия агента запишет журнал токенов.",
+          "enableLumo": "Включить Lumo Code",
+          "noLocalUsageYet": "Локальные данные Claude, Codex, OpenCode, Muse и Lumo Code пока не найдены. Обзор заполнится, когда следующая сессия агента запишет журнал токенов.",
           "providersEnabledWithData": "Включено: {{enabled}} - с данными: {{withData}}",
           "sessionCount_one": "{{formatted}} сессия",
           "sessionCount_other": "{{formatted}} сессии",
@@ -8509,7 +8510,7 @@
               "statusScanning": "Сканирование",
               "statusEnabled": "Включено",
               "statusOff": "Выключено",
-              "recentCombinedActivity": "Недавнее использование токенов Claude, Codex, OpenCode и Muse вместе.",
+              "recentCombinedActivity": "Недавнее использование токенов Claude, Codex, OpenCode, Muse и Lumo Code вместе.",
               "sessionsAndActivity": "{{sessions}} - {{activity}}",
               "tokenTotal": "Токены: {{tokens}}",
               "sessionCount_one": "{{formatted}} сессия",
@@ -8542,16 +8543,16 @@
           "f6b7c8d9e0": "Сброс расчётного периода",
           "a7b8c9d0e1": "Настройки учётной записи Grok"
         },
-        "MuseUsagePane": {
-          "title": "Учёт использования Muse",
-          "enableLabel": "Включить аналитику использования Muse",
-          "disabledDescription": "Читает локальные журналы сессий Muse для статистики токенов, моделей и сессий.",
-          "scopeAll": "Всё локальное использование Muse",
-          "optionsLabel": "Параметры использования Muse",
-          "refreshAriaLabel": "Обновить данные Muse",
-          "emptyMessage": "В выбранной области пока нет локальных данных использования Muse.",
-          "noCostNote": "Журналы сессий Muse содержат токены, но не стоимость, поэтому оценка стоимости не показана.",
-          "recentSessionsDescription": "Последние локальные сессии Muse в выбранной области."
+        "TokenUsagePane": {
+          "title": "Учёт использования {{agent}}",
+          "enableLabel": "Включить аналитику использования {{agent}}",
+          "disabledDescription": "Читает локальные журналы сессий {{agent}} для статистики токенов, моделей и сессий.",
+          "scopeAll": "Всё локальное использование {{agent}}",
+          "optionsLabel": "Параметры использования {{agent}}",
+          "refreshAriaLabel": "Обновить данные {{agent}}",
+          "emptyMessage": "В выбранной области пока нет локальных данных использования {{agent}}.",
+          "noCostNote": "Оценка стоимости для {{agent}} недоступна.",
+          "recentSessionsDescription": "Последние локальные сессии {{agent}} в выбранной области."
         },
         "usageFormatters": {
           "notScannedYet": "Сканирование ещё не выполнялось",

@@ -7045,7 +7045,8 @@
           "c760c481c5": "사용량 개요",
           "55c910f4f1": "- 일부 모델 가격 확인 불가",
           "enableMuse": "Muse 활성화",
-          "noLocalUsageYet": "아직 로컬 Claude, Codex, OpenCode 또는 Muse 사용량을 찾지 못했습니다. 다음 에이전트 세션이 토큰 로그를 기록하면 개요가 채워집니다.",
+          "enableLumo": "Lumo Code 활성화",
+          "noLocalUsageYet": "아직 로컬 Claude, Codex, OpenCode, Muse 또는 Lumo Code 사용량을 찾지 못했습니다. 다음 에이전트 세션이 토큰 로그를 기록하면 개요가 채워집니다.",
           "providersEnabledWithData": "{{enabled}}개 활성화 - {{withData}}개에 데이터 있음",
           "sessionCount_one": "세션 {{formatted}}개",
           "sessionCount_other": "세션 {{formatted}}개"
@@ -7112,7 +7113,7 @@
               "7f270458af": "출력",
               "9365b14a4e": "새 입력",
               "3de9bf87fc": "아직 모델이 없습니다.",
-              "recentCombinedActivity": "최근 Claude, Codex, OpenCode, Muse의 통합 토큰 활동입니다.",
+              "recentCombinedActivity": "최근 Claude, Codex, OpenCode, Muse, Lumo Code의 통합 토큰 활동입니다.",
               "sessionCount_one": "세션 {{formatted}}개",
               "statusScanning": "스캔 중",
               "statusEnabled": "활성화됨",
@@ -7142,16 +7143,16 @@
           "f6b7c8d9e0": "결제 기간 재설정",
           "a7b8c9d0e1": "Grok 계정 설정"
         },
-        "MuseUsagePane": {
-          "title": "Muse 사용량 추적",
-          "enableLabel": "Muse 사용량 분석 활성화",
-          "disabledDescription": "로컬 Muse 세션 로그를 읽어 토큰, 모델, 세션 통계를 표시합니다.",
-          "scopeAll": "모든 로컬 Muse 사용량",
-          "optionsLabel": "Muse 사용량 옵션",
-          "refreshAriaLabel": "Muse 사용량 새로고침",
-          "emptyMessage": "이 범위에서 아직 로컬 Muse 사용량을 찾지 못했습니다.",
-          "noCostNote": "Muse 세션 로그에는 토큰만 기록되고 비용은 기록되지 않으므로 비용 추정치를 표시하지 않습니다.",
-          "recentSessionsDescription": "이 범위에서 가장 최근의 로컬 Muse 세션입니다."
+        "TokenUsagePane": {
+          "title": "{{agent}} 사용량 추적",
+          "enableLabel": "{{agent}} 사용량 분석 활성화",
+          "disabledDescription": "로컬 {{agent}} 세션 로그를 읽어 토큰, 모델, 세션 통계를 표시합니다.",
+          "scopeAll": "모든 로컬 {{agent}} 사용량",
+          "optionsLabel": "{{agent}} 사용량 옵션",
+          "refreshAriaLabel": "{{agent}} 사용량 새로고침",
+          "emptyMessage": "이 범위에서 아직 로컬 {{agent}} 사용량을 찾지 못했습니다.",
+          "noCostNote": "{{agent}}의 예상 비용을 확인할 수 없습니다.",
+          "recentSessionsDescription": "이 범위에서 가장 최근의 로컬 {{agent}} 세션입니다."
         },
         "usageFormatters": {
           "notScannedYet": "아직 스캔하지 않음",

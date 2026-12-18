@@ -3,6 +3,7 @@ import { scanClaudeUsageFiles } from '../../claude-usage/scanner'
 import { scanCodexUsageFiles } from '../../codex-usage/scanner'
 import { scanOpenCodeUsageDatabases } from '../../opencode-usage/scanner'
 import { scanMuseUsageFiles } from '../../muse-usage/scanner'
+import { scanLumoUsageFiles } from '../../lumo-usage/scanner'
 import { normalizeMuseUsagePersistedFiles } from '../../muse-usage/persisted-file-normalization'
 import { normalizeOpenCodeUsagePersistedDatabases } from '../../opencode-usage/persisted-database-normalization'
 import {
@@ -14,6 +15,7 @@ import {
 import type { CodexUsagePersistedFile } from '../../codex-usage/types'
 import type { OpenCodeUsagePersistedDatabase } from '../../opencode-usage/types'
 import type { MuseUsagePersistedFile } from '../../muse-usage/types'
+import type { LumoUsagePersistedFile } from '../../lumo-usage/types'
 import type {
   UsageScanWorkerProgress,
   UsageScanWorkerRequest,
@@ -129,6 +131,20 @@ async function runScan(
       return {
         operation: 'scan',
         providerId: 'opencode',
+        sessions: result.sessions,
+        dailyAggregates: result.dailyAggregates
+      }
+    }
+    case 'lumo': {
+      const result = await scanLumoUsageFiles(
+        request.worktrees,
+        await readUsageSourceCache<LumoUsagePersistedFile>(request.sourceCache),
+        onFilesScanned
+      )
+      await persistSourceCache(request.sourceCache, result.processedFiles)
+      return {
+        operation: 'scan',
+        providerId: 'lumo',
         sessions: result.sessions,
         dailyAggregates: result.dailyAggregates
       }

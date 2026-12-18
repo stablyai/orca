@@ -5,7 +5,10 @@ import { orcaDispatchTaskBodyOffset } from '../../shared/orchestration/workers/o
 import { extractString } from '../../shared/text/trimmed-string'
 import { arrayValue, asRecord } from '../ai-vault/parsing/session-record-fields'
 
-export function lumoSessionHeader(record: Record<string, unknown> | null) {
+export function lumoSessionHeader(
+  record: Record<string, unknown> | null,
+  options: { includeSubagents?: boolean } = {}
+) {
   if (record?.kind !== 'session' || record.seq !== 0) {
     return null
   }
@@ -14,7 +17,7 @@ export function lumoSessionHeader(record: Record<string, unknown> | null) {
   const cwd = extractString(body?.cwd)
   if (
     body?.format !== 1 ||
-    body.subagent ||
+    (body.subagent && !options.includeSubagents) ||
     !cwd ||
     !sessionId ||
     !LUMO_SESSION_ID.test(sessionId)

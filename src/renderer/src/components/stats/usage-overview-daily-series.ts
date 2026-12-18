@@ -33,7 +33,8 @@ function emptyDailyTotals(day: string): Omit<UsageOverviewDailyPoint, 'intensity
     claudeTokens: 0,
     codexTokens: 0,
     openCodeTokens: 0,
-    museTokens: 0
+    museTokens: 0,
+    lumoTokens: 0
   }
 }
 
@@ -62,11 +63,13 @@ export function buildDailyOverview(input: UsageOverviewInput): UsageOverviewDail
     byDay.set(entry.day, current)
   }
 
-  for (const entry of input.muse.daily) {
-    const current = byDay.get(entry.day) ?? emptyDailyTotals(entry.day)
-    current.totalTokens += entry.totalTokens
-    current.museTokens += entry.totalTokens
-    byDay.set(entry.day, current)
+  for (const provider of ['muse', 'lumo'] as const) {
+    for (const entry of input[provider].daily) {
+      const current = byDay.get(entry.day) ?? emptyDailyTotals(entry.day)
+      current.totalTokens += entry.totalTokens
+      current[`${provider}Tokens`] += entry.totalTokens
+      byDay.set(entry.day, current)
+    }
   }
 
   let maxTokens = 0

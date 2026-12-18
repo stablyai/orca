@@ -7804,7 +7804,8 @@
           "c760c481c5": "Vue d'ensemble de l'utilisation",
           "55c910f4f1": "- certains prix de modèles sont indisponibles",
           "enableMuse": "Activer Muse",
-          "noLocalUsageYet": "Aucune utilisation locale de Claude, Codex, OpenCode ou Muse trouvée pour l'instant. L'aperçu se remplira dès que la prochaine session d'agent écrira des journaux de tokens.",
+          "enableLumo": "Activer Lumo Code",
+          "noLocalUsageYet": "Aucune utilisation locale de Claude, Codex, OpenCode, Muse ou Lumo Code trouvée pour l'instant. L'aperçu se remplira dès que la prochaine session d'agent écrira des journaux de tokens.",
           "providersEnabledWithData": "Activés : {{enabled}} - avec des données : {{withData}}",
           "sessionCount_one": "{{formatted}} session",
           "sessionCount_other": "{{formatted}} sessions",
@@ -7875,7 +7876,7 @@
               "statusScanning": "Analyse en cours",
               "statusEnabled": "Activé",
               "statusOff": "Désactivé",
-              "recentCombinedActivity": "Activité récente combinée des tokens Claude, Codex, OpenCode et Muse.",
+              "recentCombinedActivity": "Activité récente combinée des tokens Claude, Codex, OpenCode, Muse et Lumo Code.",
               "sessionsAndActivity": "{{sessions}} - {{activity}}",
               "tokenTotal": "Tokens : {{tokens}}",
               "sessionCount_one": "{{formatted}} session",
@@ -7905,16 +7906,16 @@
           "f6b7c8d9e0": "Réinitialisation de la période de facturation",
           "a7b8c9d0e1": "Paramètres du compte Grok"
         },
-        "MuseUsagePane": {
-          "title": "Suivi de l'utilisation de Muse",
-          "enableLabel": "Activer l'analyse d'utilisation de Muse",
-          "disabledDescription": "Lit les journaux de session Muse locaux pour afficher les statistiques de tokens, de modèles et de sessions.",
-          "scopeAll": "Toute l'utilisation locale de Muse",
-          "optionsLabel": "Options d'utilisation de Muse",
-          "refreshAriaLabel": "Actualiser l'utilisation de Muse",
-          "emptyMessage": "Aucune utilisation locale de Muse trouvée pour l'instant dans cette portée.",
-          "noCostNote": "Les journaux de session Muse enregistrent les tokens mais pas le coût, aucune estimation de coût n'est donc affichée.",
-          "recentSessionsDescription": "Sessions Muse locales les plus récentes dans cette portée."
+        "TokenUsagePane": {
+          "title": "Suivi de l'utilisation de {{agent}}",
+          "enableLabel": "Activer l'analyse d'utilisation de {{agent}}",
+          "disabledDescription": "Lit les journaux de session {{agent}} locaux pour afficher les statistiques de tokens, de modèles et de sessions.",
+          "scopeAll": "Toute l'utilisation locale de {{agent}}",
+          "optionsLabel": "Options d'utilisation de {{agent}}",
+          "refreshAriaLabel": "Actualiser l'utilisation de {{agent}}",
+          "emptyMessage": "Aucune utilisation locale de {{agent}} trouvée pour l'instant dans cette portée.",
+          "noCostNote": "Aucune estimation de coût n’est disponible pour {{agent}}.",
+          "recentSessionsDescription": "Sessions {{agent}} locales les plus récentes dans cette portée."
         },
         "usageFormatters": {
           "notScannedYet": "Pas encore analysé",

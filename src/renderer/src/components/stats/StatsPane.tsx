@@ -6,7 +6,7 @@ import { ClaudeUsagePane } from './ClaudeUsagePane'
 import { CodexUsagePane } from './CodexUsagePane'
 import { GrokUsagePane } from './GrokUsagePane'
 import { OpenCodeUsagePane } from './OpenCodeUsagePane'
-import { MuseUsagePane } from './MuseUsagePane'
+import { TokenUsagePane } from './TokenUsagePane'
 import { UsageOverviewPane } from './UsageOverviewPane'
 import {
   StatsHostCaption,
@@ -68,7 +68,7 @@ function formatTrackingSince(
   })
 }
 
-type UsageTab = 'overview' | 'claude' | 'codex' | 'opencode' | 'muse' | 'grok'
+type UsageTab = 'overview' | 'claude' | 'codex' | 'opencode' | 'muse' | 'lumo' | 'grok'
 
 const USAGE_ANALYTICS_OPTIONS = [
   {
@@ -99,6 +99,12 @@ const USAGE_ANALYTICS_OPTIONS = [
     id: 'muse',
     get label() {
       return translate('auto.lib.agent.catalog.muse_label', 'Muse')
+    }
+  },
+  {
+    id: 'lumo',
+    get label() {
+      return translate('auto.lib.agent.catalog.lumo_label', 'Lumo Code')
     }
   },
   {
@@ -266,8 +272,12 @@ function StatsPaneContent({
             <CodexUsagePane />
           ) : activeUsageTab === 'opencode' ? (
             <OpenCodeUsagePane />
-          ) : activeUsageTab === 'muse' ? (
-            <MuseUsagePane />
+          ) : activeUsageTab === 'muse' || activeUsageTab === 'lumo' ? (
+            <TokenUsagePane
+              key={activeUsageTab}
+              provider={activeUsageTab}
+              agent={activeUsageOption.label}
+            />
           ) : (
             <GrokUsagePane />
           )}
