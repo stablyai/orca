@@ -3178,44 +3178,16 @@ html.native-shell body > .status-bar-change-notice-card {
 }
 
 /* Why: the Option delete button sits over the end of the title row; hide what it covers instead of reflowing every row (#54022).
-   v1/v2 hide only the status slot; classic/compact hide the trailing badge, indicators or line chip unless keyboard-focused, and a
-   title that ends the row stops short instead. Same can-hover gate as the button's reveal so they never disagree. */
-@media (hover: hover) {
-  [data-worktree-card-hover-trigger]:hover
-    [data-worktree-card-delete-covers-status]
-    :is(
-      [data-worktree-card-slot='time'],
-      [data-worktree-card-slot='working'],
-      [data-worktree-card-slot='monitoring'],
-      [data-worktree-card-slot='offline']
-    ),
-  [data-worktree-card-hover-trigger]:hover
-    [data-worktree-card-delete-covers-end]
-    > :last-child:not(
-      [data-worktree-title-inline-rename],
-      [data-worktree-card-delete-covers-trailing]:focus-within:has(:focus-visible),
-      :focus-visible
-    ) {
-    visibility: hidden;
-  }
-
-  [data-worktree-card-hover-trigger]:hover
-    [data-worktree-card-delete-covers-end]
-    > [data-worktree-title-inline-rename]:last-child {
-    margin-right: calc(var(--spacing) * 5.5);
-  }
-}
-
-[data-worktree-card-hover-trigger]:focus-within
-  [data-worktree-card-delete-covers-status]
+   The markers exist only while Option is held, so every card hides at once. v1/v2 hide only the status slot; classic/compact hide
+   the trailing badge, indicators or line chip unless keyboard-focused, and a title that ends the row stops short instead. */
+[data-worktree-card-delete-covers-status]
   :is(
     [data-worktree-card-slot='time'],
     [data-worktree-card-slot='working'],
     [data-worktree-card-slot='monitoring'],
     [data-worktree-card-slot='offline']
   ),
-[data-worktree-card-hover-trigger]:focus-within
-  [data-worktree-card-delete-covers-end]
+[data-worktree-card-delete-covers-end]
   > :last-child:not(
     [data-worktree-title-inline-rename],
     [data-worktree-card-delete-covers-trailing]:focus-within:has(:focus-visible),
@@ -3224,9 +3196,7 @@ html.native-shell body > .status-bar-change-notice-card {
   visibility: hidden;
 }
 
-[data-worktree-card-hover-trigger]:focus-within
-  [data-worktree-card-delete-covers-end]
-  > [data-worktree-title-inline-rename]:last-child {
+[data-worktree-card-delete-covers-end] > [data-worktree-title-inline-rename]:last-child {
   margin-right: calc(var(--spacing) * 5.5);
 }
 
