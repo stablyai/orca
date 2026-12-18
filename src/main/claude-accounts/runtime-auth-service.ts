@@ -52,19 +52,18 @@ export class ClaudeRuntimeAuthService {
   async prepareForRateLimitFetch(
     target?: ClaudeAccountSelectionTarget
   ): Promise<ClaudeRuntimeAuthPreparation> {
-    const wsl = this.wslRouteFor(target)
-    // Background quota polls must not boot stopped distros.
-    if (wsl && !(await this.isDistroRunning(wsl.distro))) {
-      return {
-        configDir: '',
-        envPatch: {},
-        provenance: 'profile:unavailable',
-        usageError: `WSL distro ${wsl.distro} is not running.`
-      }
-    }
+    const effective = this.resolveTarget(target)
     try {
-      if (wsl) {
-        return await wsl.router.preparation(wsl.distro)
+      if (effective.runtime === 'wsl') {
+        const distro = effective.wslDistro?.trim()
+        if (!distro || !this.wslRouter) {
+          throw new Error('WSL distro unavailable for Claude usage.')
+        }
+        // Background quota polls must not boot stopped distros.
+        if (!(await this.isDistroRunning(distro))) {
+          throw new Error(`WSL distro ${distro} is not running.`)
+        }
+        return await this.wslRouter.preparation(distro)
       }
       await this.router.envReady
       return this.router.preparation()

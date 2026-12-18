@@ -12,10 +12,8 @@ import {
   MIN_REFETCH_MS,
   type CodexHomePathResolver,
   type KimiHomeResolver,
-  type ClaudeAuthPreparationResolver,
   type OpenCodeGoRateLimitConfig,
   type MiniMaxRateLimitConfig,
-  type ClaudeOAuthUsageEnabledResolver,
   type MuseUsageEnabledResolver,
   type ProviderUsagePolicyResolver,
   type ZcodePlanRateLimitConfig,
@@ -28,11 +26,6 @@ import {
   localAccountRuntimeTargetKey,
   type LocalAccountRuntimeTarget
 } from '../../../shared/agent-accounts/local-account-runtime'
-import {
-  type ClaudeAccountSelectionTarget,
-  normalizeClaudeAccountSelectionTarget
-} from '../../claude-accounts/selection/runtime-selection'
-import type { InactiveClaudeAccount } from '../providers/claude/claude-managed-account-usage'
 import type { RateLimitState } from '../../../shared/agent-usage/rate-limits/rate-limit-types'
 import type { NetworkProxySettings } from '../../../shared/network/network-proxy'
 import type { AccountStreamUsage } from './service-publication'
@@ -73,18 +66,6 @@ export class RateLimitService extends RateLimitServiceTargetUsageRead {
     this.credentialChangeWatcher.clear('kimi')
   }
 
-  setClaudeAuthPreparationResolver(resolver: ClaudeAuthPreparationResolver): void {
-    this.claudeAuthPreparationResolver = resolver
-  }
-
-  setClaudeFetchTarget(target?: ClaudeAccountSelectionTarget): void {
-    const next = normalizeClaudeAccountSelectionTarget(target)
-    if (!this.isSameClaudeTarget(this.claudeFetchTarget, next)) {
-      this.credentialChangeWatcher.clear('claude')
-    }
-    this.claudeFetchTarget = next
-  }
-
   setOpenCodeGoConfigResolver(
     resolver: () => OpenCodeGoRateLimitConfig,
     apiKeyResolver?: () => string | null | Promise<string | null>
@@ -114,10 +95,6 @@ export class RateLimitService extends RateLimitServiceTargetUsageRead {
   async refreshDeepSeek(): Promise<RateLimitState> {
     await this.fetchDeepSeekOnly({ force: true })
     return this.getState()
-  }
-
-  setClaudeOAuthUsageEnabledResolver(resolver: ClaudeOAuthUsageEnabledResolver): void {
-    this.claudeOAuthUsageEnabledResolver = resolver
   }
 
   // Retain only readings actually received from the terminal feed.
@@ -176,11 +153,6 @@ export class RateLimitService extends RateLimitServiceTargetUsageRead {
 
   setNetworkProxySettingsResolver(resolver: () => NetworkProxySettings): void {
     this.networkProxySettingsResolver = resolver
-  }
-
-  setInactiveClaudeAccountsResolver(resolver: () => InactiveClaudeAccount[]): void {
-    this.inactiveClaudeAccountsResolver = resolver
-    this.inactiveClaudeAccountsGeneration += 1
   }
 
   setInactiveCodexAccountsResolver(resolver: () => InactiveCodexAccountInfo[]): void {
@@ -271,6 +243,7 @@ export class RateLimitService extends RateLimitServiceTargetUsageRead {
 
   stop(): void {
     this.publicationStopped = true
+    this.pendingClaudeReceipts = undefined
     this.cursorRefresh = undefined
     this.usagePublication.clear()
     this.abortActiveFetchCycle()

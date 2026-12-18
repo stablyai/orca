@@ -4,7 +4,8 @@ import { LIVE_CLAUDE_INGEST_DEDUPE_MS, normalizeClaudeConfigDir } from './servic
 import type {
   ProviderRateLimits,
   RateLimitRuntimeTarget,
-  RateLimitWindow
+  RateLimitWindow,
+  UsageReadingAccount
 } from '../../../shared/agent-usage/rate-limits/rate-limit-types'
 import type { ClaudeStatusLineRateLimits } from '../../../shared/agent-usage/rate-limits/claude-statusline-rate-limits'
 import {
@@ -27,6 +28,17 @@ import {
 
 type LiveUsageAccount = NonNullable<ReturnType<LiveUsageAccountResolver>>
 
+export function matchesClaudeUsageAccount(
+  reading: ProviderRateLimits | null | undefined,
+  snapshot: { readingAccount?: UsageReadingAccount; provenance: string }
+): boolean {
+  const metadata = reading?.usageMetadata
+  const account = metadata?.readingAccount ?? metadata?.attemptedAccount
+  return account || snapshot.readingAccount
+    ? isSameUsageSlot(account, snapshot.readingAccount)
+    : metadata?.authProvenance === snapshot.provenance
+}
+
 export abstract class RateLimitServiceLiveUsage extends RateLimitServiceFetchTargets {
   private readonly claudeSessionReports = new ClaudeLiveUsageSessionReports()
   protected resolveLiveUsageAccount: LiveUsageAccountResolver = () => undefined
@@ -39,7 +51,7 @@ export abstract class RateLimitServiceLiveUsage extends RateLimitServiceFetchTar
     const account = this.lastClaudeAuthSnapshot?.readingAccount
     if (
       source.runtime !== (account?.runtime ?? 'host') ||
-      source.wslDistro !== (account?.wslDistro?.toLowerCase() ?? null)
+      source.wslDistro?.toLowerCase() !== account?.wslDistro?.toLowerCase()
     ) {
       return
     }
@@ -73,14 +85,7 @@ export abstract class RateLimitServiceLiveUsage extends RateLimitServiceFetchTar
       : this.state.claude === providerDisabledUsageSnapshot('claude')
         ? this.providerUsageGate.peekSuspendedReading('claude')
         : this.state.claude
-    const previous =
-      !slot ||
-      isSameUsageSlot(
-        cached?.usageMetadata?.readingAccount ?? cached?.usageMetadata?.attemptedAccount,
-        slot.account
-      )
-        ? cached
-        : null
+    const previous = matchesClaudeUsageAccount(cached, snapshot) ? cached : null
     const now = Date.now()
     const reportHome =
       snapshot.readingAccount?.runtime === 'wsl'
@@ -159,11 +164,11 @@ export abstract class RateLimitServiceLiveUsage extends RateLimitServiceFetchTar
     ) {
       return
     }
-    const readingAccount =
-      snapshot.readingAccount ?? (sameLogin ? inherited.usageMetadata?.readingAccount : undefined)
+    const readingAccount = snapshot.readingAccount
     if (cacheId === null) {
       const priorLive =
-        this.liveClaudeUsage?.usageMetadata?.authProvenance === snapshot.provenance
+        this.liveClaudeUsage?.usageMetadata?.authProvenance === snapshot.provenance &&
+        matchesClaudeUsageAccount(this.liveClaudeUsage, snapshot)
           ? withoutResetWindows(this.liveClaudeUsage, now)
           : null
       this.liveClaudeUsage = {
