@@ -2,6 +2,7 @@ import { useTranslate } from '@/i18n/use-translate'
 import type { BrowserPasswordReauthMethod } from '../../../../../../shared/browser/passwords/browser-passwords-types'
 import type { GlobalSettings } from '../../../../../../shared/settings/global-settings-types'
 import { SettingsSwitchRow } from '../../form-controls/SettingsFormControls'
+import { getBrowserPasswordPreferencesSearchEntries } from './browser-password-preferences-search'
 
 /** App-wide save and fill behaviour; the vault itself is per profile. */
 export function BrowserPasswordPreferences({
@@ -17,27 +18,22 @@ export function BrowserPasswordPreferences({
   reauthMethod: BrowserPasswordReauthMethod | null
 }): React.JSX.Element {
   const t = useTranslate()
+  const [offerToSaveEntry, fillReauthEntry] = getBrowserPasswordPreferencesSearchEntries(t)
   const offerToSave = settings.browserPasswordsOfferToSave !== false
   const fillRequiresReauth = settings.browserPasswordsFillRequiresReauth === true
   return (
     <div className="divide-y divide-border/50">
       <SettingsSwitchRow
-        label={t('settings.browser.passwords.offerToSave', 'Offer to save passwords')}
-        description={t(
-          'settings.browser.passwords.offerToSaveDescription',
-          'After you sign in to a site in Orca’s browser, offer to save the login.'
-        )}
+        label={offerToSaveEntry.title}
+        description={offerToSaveEntry.description}
         checked={offerToSave}
         onChange={() => updateSettings({ browserPasswordsOfferToSave: !offerToSave })}
       />
       <SettingsSwitchRow
-        label={t('settings.browser.passwords.fillReauth', 'Ask for Touch ID before filling')}
+        label={fillReauthEntry.title}
         description={
           reauthMethod === 'touch-id'
-            ? t(
-                'settings.browser.passwords.fillReauthDescription',
-                'For a shared computer. Showing or copying a password already asks.'
-              )
+            ? fillReauthEntry.description
             : reauthMethod === 'touch-id-unavailable'
               ? t(
                   'settings.browser.passwords.reauthUnavailable',

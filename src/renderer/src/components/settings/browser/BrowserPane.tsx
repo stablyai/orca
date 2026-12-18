@@ -30,6 +30,7 @@ import { BrowserExtensionsSection } from './extensions/BrowserExtensionsSection'
 import { getBrowserExtensionsSearchEntry } from './extensions/browser-extensions-search'
 import { BrowserPasswordsSection } from './passwords/BrowserPasswordsSection'
 import { getBrowserPasswordsSearchEntry } from './passwords/browser-passwords-copy'
+import { getBrowserPasswordPreferencesSearchEntries } from './passwords/browser-password-preferences-search'
 import {
   createBrowserHomePageDraftState,
   resolveBrowserHomePageDraftState
@@ -128,7 +129,10 @@ export function BrowserPane({
   const showProfileScope = matchesSettingsSearch(searchQuery, [browserSearchEntries[12]])
   const showLinkRoutingBackground = matchesSettingsSearch(searchQuery, [browserSearchEntries[13]])
   const showLinkPlacement = matchesSettingsSearch(searchQuery, [browserSearchEntries[14]])
-  const showPasswords = matchesSettingsSearch(searchQuery, [getBrowserPasswordsSearchEntry(t)])
+  const showPasswords = matchesSettingsSearch(searchQuery, [
+    getBrowserPasswordsSearchEntry(t),
+    ...getBrowserPasswordPreferencesSearchEntries(t)
+  ])
   // Browser tabs run in this desktop app; the web client has none to free.
   const showMemorySaver =
     !isWebClientLocation() &&

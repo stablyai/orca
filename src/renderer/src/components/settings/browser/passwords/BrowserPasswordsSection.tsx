@@ -25,6 +25,9 @@ import { BrowserPasswordImportMenu } from './BrowserPasswordImportMenu'
 import { BrowserPasswordList } from './BrowserPasswordList'
 import { BrowserPasswordNeverList } from './BrowserPasswordNeverList'
 import { toastBrowserPasswordImportResult } from './browser-password-import-toast'
+import { getBrowserPasswordPreferencesSearchEntries } from './browser-password-preferences-search'
+import { matchesSettingsSearch } from '../../search/settings-search'
+import { useAppStateValue } from '@/store/retained-views/app-state-view'
 import { browserPasswordHostOf, getBrowserPasswordsSearchEntry } from './browser-passwords-copy'
 
 type VaultView = {
@@ -51,12 +54,19 @@ type BrowserPasswordsSectionProps = {
 export function BrowserPasswordsSection(props: BrowserPasswordsSectionProps): React.JSX.Element {
   const t = useTranslate()
   const entry = getBrowserPasswordsSearchEntry(t)
+  const searchQuery = useAppStateValue((state) => state.settingsSearchQuery)
+  // A switch's full name matches only its own entry, which would otherwise hide the group around it.
+  const preferenceMatch = matchesSettingsSearch(
+    searchQuery,
+    getBrowserPasswordPreferencesSearchEntries(t)
+  )
   return (
     <SearchableSetting
       id="browser-passwords"
       title={entry.title}
       description={entry.description}
       keywords={entry.keywords}
+      forceVisible={preferenceMatch}
       className="space-y-3 py-3"
     >
       <BrowserPasswordsProfile key={props.browserProfileId} {...props} />
