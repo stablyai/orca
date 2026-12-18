@@ -3,8 +3,10 @@ import { useCallback, useMemo, useSyncExternalStore } from 'react'
 import type { TspHostSession } from '../../../../../shared/tsp/tsp-host-session'
 import type { TspSurfaceSnapshot } from '../../../../../shared/tsp/tsp-document-contract'
 import type { TerminalTspPaneHost } from './terminal-tsp-pane-host'
+import { tspHasPrivateUseGlyph } from './tsp-named-icon'
 
 const hostsByTerminal = new Map<object, TerminalTspPaneHost>()
+const tabIdByHost = new Map<TerminalTspPaneHost, string>()
 const listeners = new Set<() => void>()
 
 function notify(): void {
@@ -13,15 +15,46 @@ function notify(): void {
   }
 }
 
-export function registerTspPaneHost(terminal: object, host: TerminalTspPaneHost): () => void {
+export function registerTspPaneHost(
+  terminal: object,
+  host: TerminalTspPaneHost,
+  tabId: string
+): () => void {
   hostsByTerminal.set(terminal, host)
+  tabIdByHost.set(host, tabId)
   notify()
   return () => {
+    tabIdByHost.delete(host)
     if (hostsByTerminal.get(terminal) === host) {
       hostsByTerminal.delete(terminal)
       notify()
     }
   }
+}
+
+/** A terminal tab title as shown: Nerd Font glyphs become text while one of the tab's panes speaks TSP. */
+export function tspTabDisplayTitle(tabId: string, title: string): string {
+  if (!tspHasPrivateUseGlyph(title)) {
+    return title
+  }
+  for (const [host, hostTabId] of tabIdByHost) {
+    if (hostTabId === tabId) {
+      const shown = host.displayTitle(title)
+      if (shown !== title) {
+        return shown
+      }
+    }
+  }
+  return title
+}
+
+/** Display-only: stored tab titles stay raw for the agent detection that reads them. */
+export function useTspTabDisplayTitle(tabId: string | null, title: string): string {
+  return useSyncExternalStore(
+    subscribeTspPaneHosts,
+    () => (tabId ? tspTabDisplayTitle(tabId, title) : title),
+    () => title
+  )
 }
 
 export function getTspPaneHost(terminal: object): TerminalTspPaneHost | undefined {
