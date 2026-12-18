@@ -80,7 +80,13 @@ export type AutomationDraft = {
   missedRunGraceMinutes: string
   scheduleWarning: string | null
   /** The bot automation being edited, as saved: its chat changes it, so a handoff names this, not unsaved input. */
-  savedBotAutomation?: { name: string; botId: string; on: readonly AutomationEventTrigger[] }
+  savedBotAutomation?: {
+    name: string
+    botId: string
+    on: readonly AutomationEventTrigger[]
+    /** The chat its runs continue, with what the host set on it. */
+    chat?: AutomationBotTarget['chat']
+  }
   /** Runs only on its events: saving keeps it without a schedule. */
   eventsOnly?: boolean
 }

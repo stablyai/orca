@@ -213,6 +213,7 @@ export function AutomationEditorSettingsSidebar({
         ) : null}
         <AutomationBotTargetFields
           target={botTarget}
+          savedChat={saved?.chat}
           bot={targetBot}
           agentField={
             targetBot ? (

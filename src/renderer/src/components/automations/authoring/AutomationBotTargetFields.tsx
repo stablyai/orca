@@ -24,6 +24,8 @@ import { AutomationBotRunsInField } from './AutomationBotRunsInField'
 
 type AutomationBotTargetFieldsProps = {
   target: AutomationBotTarget
+  /** The chat its runs continue as saved, when editing one. */
+  savedChat?: AutomationBotTarget['chat']
   bot: Pick<Bot, 'id' | 'hostId' | 'name' | 'slack' | 'linear'> | null
   /** Only Slack, GitHub or Linear events start it, so each run has a thread to answer in. */
   hasEventThread: boolean
@@ -37,6 +39,7 @@ type AutomationBotTargetFieldsProps = {
 /** Where a bot automation's runs happen and where their results go. */
 export function AutomationBotTargetFields({
   target,
+  savedChat,
   bot,
   hasEventThread,
   threadReplies,
@@ -55,6 +58,7 @@ export function AutomationBotTargetFields({
     <div className="flex flex-col gap-4">
       <AutomationBotRunsInField
         target={target}
+        savedChat={savedChat}
         bot={bot}
         chatLabel={chatLabel}
         onChange={onChange}

@@ -17,13 +17,14 @@ export function botRunsInChats(rows: readonly BotChatRow[]): BotChatRow[] {
 }
 
 /** The target once Runs in is `choice`. A run in a chat stays on that chat's agent, so its own agent
- *  goes; the saved chat keeps what the host set on it. */
+ *  goes; going back to the chosen or saved chat keeps what the host set on it (homeIfGone). */
 export function withBotRunsInChoice(
   target: AutomationBotTarget,
   choice: string,
-  rows: readonly BotChatRow[]
+  rows: readonly BotChatRow[],
+  savedChat?: AutomationBotTarget['chat']
 ): AutomationBotTarget {
-  const { agentSetup, chat: saved, ...rest } = target
+  const { agentSetup, chat: chosen, ...rest } = target
   if (choice === 'new') {
     return { ...rest, runsIn: 'new', ...(agentSetup ? { agentSetup } : {}) }
   }
@@ -36,8 +37,9 @@ export function withBotRunsInChoice(
   if (!sessionId) {
     return target
   }
-  if (saved?.sessionId === sessionId) {
-    return { ...rest, runsIn: 'chat', chat: saved }
+  const kept = [chosen, savedChat].find((chat) => chat?.sessionId === sessionId)
+  if (kept) {
+    return { ...rest, runsIn: 'chat', chat: kept }
   }
   const title = rows.find((row) => row.id === sessionId)?.title
   return { ...rest, runsIn: 'chat', chat: { sessionId, ...(title ? { title } : {}) } }

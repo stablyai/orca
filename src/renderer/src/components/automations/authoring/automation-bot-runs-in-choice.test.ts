@@ -53,6 +53,9 @@ describe('Runs in choices', () => {
       expect(botRunsInChoice(withBotRunsInChoice(own, choice, ROWS))).toBe(choice)
     }
     expect(withBotRunsInChoice(SAVED, 'chat:side-1', ROWS)).toEqual(SAVED)
+    // Leaving the saved chat and coming back in one edit keeps what the host set on it.
+    const away = withBotRunsInChoice(SAVED, 'chat:side-2', ROWS, SAVED.chat)
+    expect(withBotRunsInChoice(away, 'chat:side-1', ROWS, SAVED.chat)).toEqual(SAVED)
     expect(withBotRunsInChoice(own, 'chat:side-2', ROWS)).toEqual({
       botId: 'bot-1',
       runsIn: 'chat',

@@ -30,13 +30,18 @@ import {
 
 const MENU_NOTE = 'px-2 py-1.5 text-xs text-muted-foreground'
 
+type Chat = NonNullable<AutomationBotTarget['chat']>
+
 export function AutomationBotRunsInField({
   target,
+  savedChat,
   bot,
   chatLabel,
   onChange
 }: {
   target: AutomationBotTarget
+  /** The chat its runs continue as saved, when editing one. */
+  savedChat?: AutomationBotTarget['chat']
   bot: Pick<Bot, 'id' | 'hostId' | 'name'> | null
   /** "<bot>'s Chat". */
   chatLabel: string
@@ -55,25 +60,35 @@ export function AutomationBotRunsInField({
   const chats = rows ? botRunsInChats(rows) : []
   const saved = target.chat
   const savedState = saved ? savedBotChatState(saved, rows) : null
-  const savedListed = saved !== undefined && chats.some((row) => row.id === saved.sessionId)
-  const savedLabel = saved
-    ? savedState === 'gone'
-      ? t('automations.botTarget.runsInChatDeleted', '{{title}} (deleted)', {
-          title: botTargetChatTitle(saved)
-        })
-      : savedState === 'closed'
-        ? t('automations.botTarget.runsInChatClosed', '{{title}} (closed)', {
-            title: botTargetChatTitle(saved)
-          })
-        : botTargetChatTitle(saved)
-    : null
   const unavailable = savedState === 'gone' || savedState === 'closed'
+  const listed = (chat: Chat): boolean => chats.some((row) => row.id === chat.sessionId)
+  // The chosen chat stays offered even once gone; the saved one too, to go back to, while the list
+  // can't show it but it may still take runs (a group room seat, another host's chat).
+  const unlisted = [saved, savedChat].filter(
+    (chat, index, all): chat is Chat =>
+      chat !== undefined &&
+      !listed(chat) &&
+      all.findIndex((other) => other?.sessionId === chat.sessionId) === index &&
+      (chat === saved || savedBotChatState(chat, rows) === 'unknown')
+  )
+  const unlistedLabel = (chat: Chat): string => {
+    const title = botTargetChatTitle(chat)
+    switch (savedBotChatState(chat, rows)) {
+      case 'gone':
+        return t('automations.botTarget.runsInChatDeleted', '{{title}} (deleted)', { title })
+      case 'closed':
+        return t('automations.botTarget.runsInChatClosed', '{{title}} (closed)', { title })
+      case 'open':
+      case 'unknown':
+        return title
+    }
+  }
   const label = t('automations.botTarget.runsIn', 'Runs in')
   return (
     <Field labelClassName={AUTOMATION_EDITOR_SECTION_LABEL_CLASS} label={label}>
       <Select
         value={botRunsInChoice(target)}
-        onValueChange={(next) => onChange(withBotRunsInChoice(target, next, rows ?? []))}
+        onValueChange={(next) => onChange(withBotRunsInChoice(target, next, rows ?? [], savedChat))}
         onOpenChange={(open) => {
           // Opening the menu again is the retry for a read that failed.
           if (open && ref && read?.status === 'error') {
@@ -89,17 +104,21 @@ export function AutomationBotRunsInField({
             {t('automations.botTarget.runsInNew', 'A new conversation each time')}
           </SelectItem>
           <SelectItem value="chat">{chatLabel}</SelectItem>
-          {bot || saved ? (
+          {bot || unlisted.length > 0 ? (
             <>
               <SelectSeparator />
               <SelectGroup>
                 <SelectLabel>
                   {t('automations.botTarget.runsInOtherChats', 'Another chat')}
                 </SelectLabel>
-                {/* The saved chat stays selectable until another is picked, even once it is gone. */}
-                {saved && !savedListed ? (
-                  <SelectItem value={botRunsInChoice(target)}>{savedLabel}</SelectItem>
-                ) : null}
+                {unlisted.map((chat) => (
+                  <SelectItem
+                    key={chat.sessionId}
+                    value={botRunsInChoice({ runsIn: 'chat', chat })}
+                  >
+                    {unlistedLabel(chat)}
+                  </SelectItem>
+                ))}
                 {chats.map((row) => (
                   <SelectItem
                     key={row.id}
