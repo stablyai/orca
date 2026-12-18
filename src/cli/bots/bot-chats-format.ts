@@ -33,8 +33,11 @@ function formatChat(chat: BotChatRow, address: string, now: number): string {
   ].join('\n')
 }
 
-/** `readHost` is the host selection the listing used, so the read runs where the chats live. */
-export function formatBotChats(result: BotChatsResult, readHost = '', now = Date.now()): string {
+export function formatBotChats(
+  result: BotChatsResult,
+  serverFlag?: string,
+  now = Date.now()
+): string {
   if (result.chats.length === 0) {
     return `${result.bot} has no chat that takes mail.`
   }
@@ -43,7 +46,7 @@ export function formatBotChats(result: BotChatsResult, readHost = '', now = Date
     ...result.chats.map((chat) => formatChat(chat, address, now)),
     [
       "Titles only help match your owner's words; if more than one chat fits, ask them which.",
-      `Read a transcript: orca agent read <id>${readHost}; pass what follows chat:, an Orca ID, not a provider session ID.`,
+      `Read a transcript: orca agent read <id>${serverFlag ? ` ${serverFlag}` : ''}; pass what follows chat:, an Orca ID, not a provider session ID.`,
       `Ask one: orca orchestration send --to ${address} --chat <id> --type question|handoff --subject '<text>'`
     ].join('\n')
   ].join('\n\n')

@@ -29,6 +29,9 @@ If asked, quote the settings line or report unknown. Never infer effort from num
 `ORCA` stands for the executable you used to run `skills get`; type it in its
 place and use it for every command.
 
+Open a bundled reference with `ORCA skills get orchestration --reference <name>`.
+Reference names are CLI selectors, not installed files.
+
 Single-quote `--body`, `--subject`, `--question` and `--note` to keep backticks and `$()` literal. In fish, double literal backslashes first. Write an apostrophe as `'\''` in Bash, zsh or fish. In PowerShell double each apostrophe, including curly ones (`'I''m ready'` or `'I’’m ready'`). In cmd.exe use double quotes for simple values, as in `--subject "Blocked" --body "Need access"`, `--question "Which host?"` or `--note "In progress"`. For embedded quotes or trailing backslashes in Windows PowerShell 5.1 or cmd.exe, or `%` or `!` in cmd.exe, put the text in a file and pass `--body-file <path>` or `--note-file <path>`. Keep subjects and questions simple.
 Write multiline text to a file with your file tool, then pass that file: --body-file, --spec-file, git commit -F, gh ... --body-file.
 Never use heredocs (<<) or here-strings (<<<); they can hang the shell.
@@ -107,7 +110,7 @@ that the CLI is installed; a missing one fails as an `agent_readiness` timeout.
   another chat) or if a legacy paired-server attachment refuses with
   `dispatch_inactive`, start a new worker in its workspace with
   `worker-start --worktree <selector>` (adding `--on <server>` on a paired
-  server; load `references/placement-and-remote.md` first). In the same chat,
+  server; open the `placement-and-remote` reference first). In the same chat,
   `send` without `--item` continues a finished worker even when it belonged to
   an earlier Item; pass `--item <n>` only for a local finished worker that has
   no Item or already belongs to open Item `<n>` (never pass `--item` to a
