@@ -1,4 +1,4 @@
-import { mkdtemp, rm, utimes } from 'node:fs/promises'
+import { mkdir, mkdtemp, rm, utimes } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { expect, it } from 'vitest'
@@ -8,6 +8,9 @@ it('admits one stale lease successor and protects it from the previous owner’s
   const root = await mkdtemp(join(tmpdir(), 'orca-lease-'))
   const directory = join(root, 'phone.lock')
   const acquire = () => acquireStreamLease(directory, () => {})
+  await mkdir(directory)
+  await expect(acquire()).rejects.toThrow('Another Orca instance')
+  await utimes(directory, 0, 0)
   const previous = await acquire()
   try {
     await utimes(directory, 0, 0)

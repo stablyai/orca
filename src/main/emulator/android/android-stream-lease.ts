@@ -5,6 +5,9 @@ import { errnoCodeOrUnknown } from '../../../shared/errors/errno-code'
 
 export const STREAM_LOCK_STALE_MS = 60_000
 
+const STREAM_BUSY =
+  'Another Orca instance on the device host is streaming this Android device. Connect through that instance, or close its stream and retry.'
+
 async function removeLease(directory: string, marker?: string) {
   if (marker) {
     await rm(join(directory, marker), { force: true })
@@ -23,13 +26,15 @@ async function reclaimIfStale(directory: string) {
     const entries = await readdir(directory)
     const marker = entries[0]
     if (entries.length > 1 || (marker && !/^[a-f0-9-]{36}\.lease$/.test(marker))) {
-      return
+      throw new Error(STREAM_BUSY)
     }
     const info = await stat(directory)
-    if (Date.now() - info.mtimeMs > STREAM_LOCK_STALE_MS) {
-      // Only unlink the observed generation. A replacement or a heartbeat leaves a nonempty directory.
-      await removeLease(directory, marker)
+    // POSIX rename would replace an empty directory held by an older desktop.
+    if (Date.now() - info.mtimeMs <= STREAM_LOCK_STALE_MS) {
+      throw new Error(STREAM_BUSY)
     }
+    // Only unlink the observed generation. A replacement or a heartbeat leaves a nonempty directory.
+    await removeLease(directory, marker)
   } catch (error) {
     if (errnoCodeOrUnknown(error) !== 'ENOENT') {
       throw error
@@ -47,9 +52,7 @@ export async function acquireStreamLease(directory: string, lost: () => void) {
   } catch (error) {
     await removeLease(staging, marker)
     if (['EEXIST', 'ENOTEMPTY', 'EPERM', 'EACCES'].includes(errnoCodeOrUnknown(error))) {
-      throw new Error(
-        'Another Orca instance on the device host is streaming this Android device. Connect through that instance, or close its stream and retry.'
-      )
+      throw new Error(STREAM_BUSY)
     }
     throw error
   }
