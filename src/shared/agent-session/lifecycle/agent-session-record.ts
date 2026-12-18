@@ -19,7 +19,7 @@ import {
 } from './leases/agent-session-legacy-handoff-lease'
 /** Identity pins location, provider and account home independently of terminal tabs; the lease separately grants one process writer authority. */
 
-import type { AgentSessionLastTurn } from './records/agent-session-last-turn'
+import type { AgentSessionSavedListFields } from './records/agent-session-edited-files'
 import type { AgentSessionForkedFrom } from './records/agent-session-forked-from'
 export type { AgentSessionForkedFrom }
 import type { ExecutionHostId } from '../../execution-host/execution-host'
@@ -125,61 +125,60 @@ export type AgentSessionLease = {
 export type AgentSessionBotContextKeys = Partial<
   Record<'soul' | 'memory' | 'recentChats' | 'idleItems' | 'personTurns', string>
 >
-export type AgentSessionRecord = AgentSessionProviderSwitchFields & {
-  schemaVersion: typeof AGENT_SESSION_RECORD_SCHEMA_VERSION
-  sessionId: string
-  location: AgentSessionExecutionLocation
-  /** The agent this session names, whether this build can run it or not. */
-  provider: string
-  providerHandleChain: AgentSessionProviderHandleLink[]
-  providerContextBoundary?: AgentSessionProviderContextBoundary
-  accountHome: AgentSessionAccountHome
-  /** Where the latest proven runtime actually launched; absent before any or from older hosts. */
-  launchedAccount?: AgentSessionLaunchedAccount
-  /** Where the last run started (in this app or under which daemon start); read through
-   *  `agentSessionRunPlacement`, which drops a malformed one. */
-  lastRunPlacement?: AgentSessionRunPlacement
-  /** Optional host-written construction observation; checked independently of record readability. */
-  acquiredAccount?: unknown
-  /** Initial launch directory in host path syntax. Floating sessions resume here; worktree/folder IDs resolve their durable location. */
-  launchDirectory?: string
-  /** Provider options the user chose, replayed whenever a new owner starts the session. */
-  options?: Record<string, string>
-  /** The permission mode the user chose; Orca's, so a provider's options answer never replaces it. */
-  permissionMode?: string
-  usageLimitContinueCancel?: { turnItemId: string; resetsAt: number }
-  /** The newest async question row the person skipped; it and every earlier question stop
-   *  waiting on them, on every device. A malformed one is dropped on read. */
-  asyncQuestionsSkippedThrough?: string
-  rewind?: AgentSessionRewindRecord
-  conversationCommand?: AgentSessionConversationCommandRecord
-  /** The conversation's one name: Orca's automatic name or the user's rename. Session History,
-   *  tabs, sidebars and phones all read this field. */
-  conversationName?: string
-  /** `'user'` once the user renamed the conversation; absent means Orca named it. Automatic naming
-   *  never replaces a user's name, and a window's pre-upgrade tab rename only fills a name Orca
-   *  chose. */
-  conversationNameSource?: 'user'
-  /** Last title reported for the active provider session so restarts ignore unchanged snapshots. */
-  providerConversationTitle?: AgentSessionProviderConversationTitle
-  /** When the user's Sleep stopped this chat; the next admitted send clears it. */
-  sleptAt?: number
-  /** When the chat last got a tab after having none; restarts quiet-chat close and keeps a finished
-   *  task chat open. */
-  reopenedAt?: number
-  /** Latest turn edge for lists that must not open conversation history. */
-  lastTurn?: AgentSessionLastTurn
-  launchArgs?: AgentSessionLaunchArgs
-  /** The chat this one was forked from; the marker after its inherited history derives from it. */
-  forkedFrom?: AgentSessionForkedFrom
-  /** Key of the host-owned instructions this provider context was confirmed to hold; absent: unknown. */
-  instructionsKey?: string
-  /** Keys of home files, recent-chats digest, idle-item notes, and person-turn count this provider context holds. */
-  botContextKeys?: AgentSessionBotContextKeys
-  lease: AgentSessionLease
-  createdAt: number
-  updatedAt: number
-}
+export type AgentSessionRecord = AgentSessionProviderSwitchFields &
+  AgentSessionSavedListFields & {
+    schemaVersion: typeof AGENT_SESSION_RECORD_SCHEMA_VERSION
+    sessionId: string
+    location: AgentSessionExecutionLocation
+    /** The agent this session names, whether this build can run it or not. */
+    provider: string
+    providerHandleChain: AgentSessionProviderHandleLink[]
+    providerContextBoundary?: AgentSessionProviderContextBoundary
+    accountHome: AgentSessionAccountHome
+    /** Where the latest proven runtime actually launched; absent before any or from older hosts. */
+    launchedAccount?: AgentSessionLaunchedAccount
+    /** Where the last run started (in this app or under which daemon start); read through
+     *  `agentSessionRunPlacement`, which drops a malformed one. */
+    lastRunPlacement?: AgentSessionRunPlacement
+    /** Optional host-written construction observation; checked independently of record readability. */
+    acquiredAccount?: unknown
+    /** Initial launch directory in host path syntax. Floating sessions resume here; worktree/folder IDs resolve their durable location. */
+    launchDirectory?: string
+    /** Provider options the user chose, replayed whenever a new owner starts the session. */
+    options?: Record<string, string>
+    /** The permission mode the user chose; Orca's, so a provider's options answer never replaces it. */
+    permissionMode?: string
+    usageLimitContinueCancel?: { turnItemId: string; resetsAt: number }
+    /** The newest async question row the person skipped; it and every earlier question stop
+     *  waiting on them, on every device. A malformed one is dropped on read. */
+    asyncQuestionsSkippedThrough?: string
+    rewind?: AgentSessionRewindRecord
+    conversationCommand?: AgentSessionConversationCommandRecord
+    /** The conversation's one name: Orca's automatic name or the user's rename. Session History,
+     *  tabs, sidebars and phones all read this field. */
+    conversationName?: string
+    /** `'user'` once the user renamed the conversation; absent means Orca named it. Automatic naming
+     *  never replaces a user's name, and a window's pre-upgrade tab rename only fills a name Orca
+     *  chose. */
+    conversationNameSource?: 'user'
+    /** Last title reported for the active provider session so restarts ignore unchanged snapshots. */
+    providerConversationTitle?: AgentSessionProviderConversationTitle
+    /** When the user's Sleep stopped this chat; the next admitted send clears it. */
+    sleptAt?: number
+    /** When the chat last got a tab after having none; restarts quiet-chat close and keeps a finished
+     *  task chat open. */
+    reopenedAt?: number
+    launchArgs?: AgentSessionLaunchArgs
+    /** The chat this one was forked from; the marker after its inherited history derives from it. */
+    forkedFrom?: AgentSessionForkedFrom
+    /** Key of the host-owned instructions this provider context was confirmed to hold; absent: unknown. */
+    instructionsKey?: string
+    /** Keys of home files, recent-chats digest, idle-item notes, and person-turn count this provider context holds. */
+    botContextKeys?: AgentSessionBotContextKeys
+    lease: AgentSessionLease
+    createdAt: number
+    updatedAt: number
+  }
 
 const MAX_ID_LENGTH = 512
 /** A death evidence's `detail` past this fails a load, so whoever writes one cuts it here. */

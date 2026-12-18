@@ -3910,6 +3910,12 @@
     }
   },
   "sidebar": {
+    "agentMarkStack": {
+      "fileCount_one": "{{count}} file",
+      "fileCount_other": "{{count}} files",
+      "uncommittedSummary_one": "{{sessions}} session with uncommitted changes ({{files}})",
+      "uncommittedSummary_other": "{{sessions}} sessions with uncommitted changes ({{files}})"
+    },
     "agentSummary": {
       "agentCount_one": "{{count}} agent",
       "agentCount_other": "{{count}} agents",
@@ -3978,6 +3984,12 @@
         "targetNotEmpty": "\"{{name}}\" already exists at this location and is not empty.",
         "targetNotFolder": "\"{{name}}\" already exists at this location and is not a folder."
       }
+    },
+    "sessionUncommitted": {
+      "moreFiles_one": "+{{count}} more file",
+      "moreFiles_other": "+{{count}} more files",
+      "title_one": "{{count}} uncommitted file",
+      "title_other": "{{count}} uncommitted files"
     },
     "windowMenu": {
       "openCountInNewWindow_one": "Open {{count}} Workspace in New Window",

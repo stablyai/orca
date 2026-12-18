@@ -26890,7 +26890,18 @@
       "unreadTab": "未読のタブ"
     },
     "agentMarkStack": {
-      "summary": "{{agents}} · {{status}}"
+      "summary": "{{agents}} · {{status}}",
+      "fileCount_one": "{{count}} 件のファイル",
+      "fileCount_other": "{{count}} 件のファイル",
+      "uncommittedSummary_one": "未コミットの変更があるセッション {{sessions}} 件（{{files}}）",
+      "uncommittedSummary_other": "未コミットの変更があるセッション {{sessions}} 件（{{files}}）"
+    },
+    "sessionUncommitted": {
+      "title_one": "未コミットのファイル {{count}} 件",
+      "title_other": "未コミットのファイル {{count}} 件",
+      "subtitle": "このセッションによる未処理のコード変更",
+      "moreFiles_one": "他 {{count}} 件のファイル",
+      "moreFiles_other": "他 {{count}} 件のファイル"
     },
     "windowMarker": {
       "inAnotherWindow": "別のウィンドウで開いています",

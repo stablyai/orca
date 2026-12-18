@@ -46,6 +46,8 @@ import { translate } from '@/i18n/i18n'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
 import { useUiLanguageRevision } from '@/i18n/use-ui-language-revision'
 import { useAgentRowMenuTrigger } from '@/components/sidebar/workspace-actions/context-menu/agent-row-menu-target'
+import { useSessionUncommittedChanges } from '@/components/sidebar/workspace-card/activity/use-session-uncommitted-changes'
+import { SessionUncommittedChangesBadge } from '@/components/sidebar/workspace-card/activity/SessionUncommittedChangesBadge'
 
 function formatTimeAgo(ts: number, now: number, t: Translate = translate): string {
   const delta = now - ts
@@ -142,6 +144,10 @@ const DashboardAgentRow = React.memo(function DashboardAgentRow({
   useUiLanguageRevision()
   const view = useClaudeAgentRowView(agent)
   const highlighted = view ? view.current && view.focused : isFocusedPane
+  const uncommittedChanges = useSessionUncommittedChanges(
+    agent.rowSource === 'subagent' ? null : agent.paneKey,
+    agent.entry.worktreeId ?? agent.tab.worktreeId ?? null
+  )
   const hasChildDisclosure =
     typeof childAgentCount === 'number' &&
     childAgentCount > 0 &&
@@ -267,6 +273,10 @@ const DashboardAgentRow = React.memo(function DashboardAgentRow({
     </span>
   )
 
+  const uncommittedBadge = uncommittedChanges ? (
+    <SessionUncommittedChangesBadge files={uncommittedChanges.files} highlighted={highlighted} />
+  ) : null
+
   return (
     // Why: no role="button" — nested interactive children (buttons, tooltip triggers) would violate ARIA nesting rules.
     <div
@@ -358,6 +368,7 @@ const DashboardAgentRow = React.memo(function DashboardAgentRow({
           <span className="flex min-w-0 flex-1 items-center gap-1.5">
             {label}
             {childCountBadge}
+            {uncommittedBadge}
             <span
               className="min-w-0 max-w-24 truncate font-mono text-3xs text-muted-foreground/70"
               title={model}
@@ -369,6 +380,7 @@ const DashboardAgentRow = React.memo(function DashboardAgentRow({
           <>
             {label}
             {childCountBadge}
+            {uncommittedBadge}
           </>
         )}
         <DashboardAgentRowTrailingControls

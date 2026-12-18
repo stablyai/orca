@@ -4,7 +4,20 @@ import {
   agentSessionExecutionLocationsEqual,
   type AgentSessionExecutionLocation
 } from '../../../../shared/agent-session/lifecycle/agent-session-record'
+import type { AgentSessionEditedFile } from '../../../../shared/agent-session/lifecycle/records/agent-session-edited-files'
 import type { JournalSqlDatabase } from '../../../native-chat/agent-session-journal/database/journal-sql-database'
+
+/** Read landed edited files for one saved session without opening its live handle. */
+export async function readAgentSessionEditedFiles(
+  database: JournalSqlDatabase,
+  sessionId: string
+): Promise<AgentSessionEditedFile[] | undefined> {
+  if ((await database.ensureSessionEpoch(sessionId)) === null) {
+    return undefined
+  }
+  const result = await database.readers.point({ sessionId, operation: { kind: 'edited-files' } })
+  return result.kind === 'edited-files' ? result.editedFiles : undefined
+}
 
 /** Each saved chat in this workspace reports its committed cursor without opening it. */
 export async function readAgentSessionWorkspaceAttention(

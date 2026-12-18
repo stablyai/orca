@@ -429,7 +429,26 @@
       "offlineBot": "Бот не в сети"
     },
     "agentMarkStack": {
-      "summary": "{{agents}} · {{status}}"
+      "summary": "{{agents}} · {{status}}",
+      "fileCount_one": "{{count}} файл",
+      "fileCount_few": "{{count}} файла",
+      "fileCount_many": "{{count}} файлов",
+      "fileCount_other": "{{count}} файла",
+      "uncommittedSummary_one": "{{sessions}} сессия с незакоммиченными изменениями ({{files}})",
+      "uncommittedSummary_few": "{{sessions}} сессии с незакоммиченными изменениями ({{files}})",
+      "uncommittedSummary_many": "{{sessions}} сессий с незакоммиченными изменениями ({{files}})",
+      "uncommittedSummary_other": "{{sessions}} сессий с незакоммиченными изменениями ({{files}})"
+    },
+    "sessionUncommitted": {
+      "title_one": "{{count}} незакоммиченный файл",
+      "title_few": "{{count}} незакоммиченных файла",
+      "title_many": "{{count}} незакоммиченных файлов",
+      "title_other": "{{count}} незакоммиченных файла",
+      "subtitle": "Необработанные изменения кода из этой сессии",
+      "moreFiles_one": "и ещё {{count}} файл",
+      "moreFiles_few": "и ещё {{count}} файла",
+      "moreFiles_many": "и ещё {{count}} файлов",
+      "moreFiles_other": "и ещё {{count}} файла"
     },
     "tabWindow": {
       "deletedBotFallback": "Бот",

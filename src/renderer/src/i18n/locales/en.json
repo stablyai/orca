@@ -378,7 +378,18 @@
       "detailsRow": "Details row"
     },
     "agentMarkStack": {
-      "summary": "{{agents}} · {{status}}"
+      "summary": "{{agents}} · {{status}}",
+      "fileCount_one": "{{count}} file",
+      "fileCount_other": "{{count}} files",
+      "uncommittedSummary_one": "{{sessions}} session with uncommitted changes ({{files}})",
+      "uncommittedSummary_other": "{{sessions}} sessions with uncommitted changes ({{files}})"
+    },
+    "sessionUncommitted": {
+      "title_one": "{{count}} uncommitted file",
+      "title_other": "{{count}} uncommitted files",
+      "subtitle": "Unhandled code changes from this session",
+      "moreFiles_one": "+{{count}} more file",
+      "moreFiles_other": "+{{count}} more files"
     },
     "projectWindow": {
       "searchProject": "Search {{project}}",

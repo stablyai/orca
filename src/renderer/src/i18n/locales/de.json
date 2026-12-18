@@ -335,7 +335,18 @@
       "unreadTab": "Ungelesener Tab"
     },
     "agentMarkStack": {
-      "summary": "{{agents}} · {{status}}"
+      "summary": "{{agents}} · {{status}}",
+      "fileCount_one": "{{count}} Datei",
+      "fileCount_other": "{{count}} Dateien",
+      "uncommittedSummary_one": "{{sessions}} Sitzung mit nicht committeten Änderungen ({{files}})",
+      "uncommittedSummary_other": "{{sessions}} Sitzungen mit nicht committeten Änderungen ({{files}})"
+    },
+    "sessionUncommitted": {
+      "title_one": "{{count}} nicht committete Datei",
+      "title_other": "{{count}} nicht committete Dateien",
+      "subtitle": "Unbearbeitete Codeänderungen aus dieser Sitzung",
+      "moreFiles_one": "+{{count}} weitere Datei",
+      "moreFiles_other": "+{{count}} weitere Dateien"
     },
     "windowMarker": {
       "inAnotherWindow": "In einem anderen Fenster",

@@ -27,6 +27,7 @@ import type {
 } from './journal/agent-session-journal-types'
 import type { AgentTurnOutcome } from '../agent-status/lifecycle/agent-turn-outcome'
 import type { AgentSessionRecord } from './lifecycle/agent-session-record'
+import type { AgentSessionEditedFile } from './lifecycle/records/agent-session-edited-files'
 import type { AgentProviderSessionMetadata } from './lifecycle/agent-session-resume'
 import type { NativeChatSubagentEntry } from '../native-chat/native-chat-types'
 import type { AgentSessionStatusPermissionFields } from './options/permissions/agent-session-status-permission-fields'
@@ -306,6 +307,8 @@ export type AgentSessionStatusSummary = {
   launchDirectory?: string
   /** Closing this chat's tab only hides it and leaves the agent running (a bot's home chat). Absent from older hosts. */
   keepRunningOnClose?: true
+  /** Bounded list of files this session landed edits on; absent when none or on older hosts. */
+  editedFiles?: AgentSessionEditedFile[]
   updatedAt: number
   /** Date the lead status by its own lifecycle edge, never updatedAt (child rows change it). Missing/older-host dates leave readers tracking time themselves. */
   statusStartedAt?: number

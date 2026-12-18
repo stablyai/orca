@@ -15,6 +15,7 @@ import {
   withRelayedRunRootExited
 } from '../../../../shared/agent-session/lifecycle/agent-session-run-placement'
 import type { AgentSessionLastTurn } from '../../../../shared/agent-session/lifecycle/records/agent-session-last-turn'
+import type { AgentSessionEditedFile } from '../../../../shared/agent-session/lifecycle/records/agent-session-edited-files'
 import {
   applyAgentSessionOwnerProof,
   type createAgentSessionOwnerProof
@@ -111,7 +112,7 @@ export type AgentSessionRecordCommand =
   | { kind: 'cancel-continue'; cut: UsageLimitContinueIdentity }
   | { kind: 'clear-cancel-continue'; cut: UsageLimitContinueIdentity }
   | { kind: 'skip-async-questions'; itemId: string }
-  | { kind: 'last-turn'; lastTurn?: AgentSessionLastTurn }
+  | { kind: 'last-turn'; lastTurn?: AgentSessionLastTurn; editedFiles?: AgentSessionEditedFile[] }
   | { kind: 'rewind'; fence: number; rewind: AgentSessionRewindRecord }
   | { kind: 'sleep'; now: number; fence: number }
   | {
@@ -230,8 +231,22 @@ export function applyAgentSessionRecordCommand(
       next = { ...record, asyncQuestionsSkippedThrough: command.itemId }
       break
     case 'last-turn': {
-      const { lastTurn: previous, ...rest } = record
-      next = command.lastTurn ? { ...rest, lastTurn: command.lastTurn } : previous ? rest : record
+      const { lastTurn: previous, editedFiles: prevEditedFiles, ...rest } = record
+      const nextEditedFiles =
+        command.editedFiles !== undefined
+          ? command.editedFiles.length > 0
+            ? command.editedFiles
+            : undefined
+          : prevEditedFiles
+      if (!command.lastTurn && !previous && nextEditedFiles === prevEditedFiles) {
+        next = record
+        break
+      }
+      next = {
+        ...rest,
+        ...(command.lastTurn ? { lastTurn: command.lastTurn } : {}),
+        ...(nextEditedFiles ? { editedFiles: nextEditedFiles } : {})
+      }
       break
     }
     case 'rewind':

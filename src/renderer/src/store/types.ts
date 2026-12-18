@@ -49,6 +49,7 @@ import type { AgentCliUpdatesSlice } from './slices/runtime-host-updates/agent-c
 import type { TerminalQuickCommandHostsSlice } from './terminals/quick-commands/terminal-quick-command-hosts'
 import type { StructuredSessionLaunchDirectorySlice } from './slices/agent-status/structured-sessions/structured-session-launch-directories'
 import type { StructuredChatSleptAtSlice } from './slices/agent-status/structured-sessions/structured-chat-slept-at'
+import type { StructuredChatEditedFilesSlice } from './slices/agent-status/structured-sessions/structured-chat-edited-files'
 import type { StructuredChatCompanionWritesSlice } from './slices/agent-status/structured-sessions/structured-chat-companion-writes'
 import type { EphemeralVmLifecycleSlice } from './slices/ephemeral-vm/ephemeral-vm-lifecycle'
 import type { WorkspaceAttentionSlice } from './slices/workspace-attention/workspace-attention-contract'
@@ -103,6 +104,7 @@ export type AppState = RepoSlice &
   TerminalQuickCommandHostsSlice &
   StructuredSessionLaunchDirectorySlice &
   StructuredChatSleptAtSlice &
+  StructuredChatEditedFilesSlice &
   StructuredChatCompanionWritesSlice &
   WorkspaceAttentionSlice &
   EphemeralVmLifecycleSlice &

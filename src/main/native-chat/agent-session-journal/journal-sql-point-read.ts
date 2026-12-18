@@ -34,6 +34,7 @@ import {
 import { readTerminalUsageLimitStatus } from './journal-sql-usage-limit-lookup'
 import { readJournalSqlSweepCut } from './journal-sql-signed-out-continue'
 import { readJournalSqlStatusState } from './journal-sql-status-state'
+import { readJournalSqlEditedFiles } from './journal-sql-edited-files'
 import { readJournalSqlStatusIndicators } from './journal-sql-status-indicators'
 import { readJournalSqlQueue } from './journal-sql-queue-read'
 import { readJournalDomainItems } from './journal-sql-item-reads'
@@ -201,6 +202,11 @@ function read(
         status: readJournalSqlStatusState(state, operation.currentFence)
       }
     }
+    case 'edited-files':
+      return {
+        kind: 'edited-files',
+        editedFiles: readJournalSqlEditedFiles(scope)
+      }
     case 'terminal-usage-limit-status':
       return {
         kind: operation.kind,

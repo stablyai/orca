@@ -1,8 +1,12 @@
 import { ContextMenu, ContextMenuTrigger } from '@/components/ui/context-menu'
-import { chatPaneAddressTabId } from '../../../../../shared/agent-session/view/structured-agent-session-projection'
+import {
+  chatPaneAddressTabId,
+  chatPaneKey
+} from '../../../../../shared/agent-session/view/structured-agent-session-projection'
 import React, { useCallback, useEffect } from 'react'
 import { useLatchedOpen } from '@/app-shell/root-surfaces/use-latched-open'
-import { Minimize2 } from 'lucide-react'
+import { FileDiff, Minimize2 } from 'lucide-react'
+import { useSessionUncommittedChanges } from '../../sidebar/workspace-card/activity/use-session-uncommitted-changes'
 import { stripLeadingAgentTitleDecoration } from '../../../../../shared/agent-status/title/agent-title-decoration'
 import { getAgentLabel } from '@/lib/agent-catalog/agent-catalog'
 import { basename } from '@/lib/path'
@@ -85,6 +89,10 @@ export default function SortableTab({
   const naming = useNativeChatNamingFailure(namingFailure)
   // A chat's status and unread rows name it by its conversation's pane address.
   const statusTabId = nativeChat ? chatPaneAddressTabId(nativeChat.sessionId) : tab.id
+  const uncommittedChanges = useSessionUncommittedChanges(
+    nativeChat ? chatPaneKey(nativeChat.sessionId) : null,
+    nativeChat ? tab.worktreeId : null
+  )
   // Why: agent-completion unread exists even with terminal-attention off; collapse both sources to one primitive so unrelated tabs don't re-render.
   const hasUnreadActivity = useAppStoreFields(
     ['unreadTerminalTabs', 'unreadAgentCompletionPanes'],
@@ -295,6 +303,19 @@ export default function SortableTab({
         >
           <Minimize2 className="w-3 h-3" />
         </button>
+      )}
+      {!isEditing && uncommittedChanges && (
+        <span
+          data-session-uncommitted-badge=""
+          aria-label={t('sidebar.sessionUncommitted.title', '{{count}} uncommitted files', {
+            count: uncommittedChanges.count,
+            defaultValue_one: '{{count}} uncommitted file'
+          })}
+          className="mr-0.5 inline-flex shrink-0 items-center gap-0.5 rounded-full border border-[color:color-mix(in_srgb,var(--git-decoration-modified)_28%,transparent)] bg-[color:color-mix(in_srgb,var(--git-decoration-modified)_10%,transparent)] px-1 py-[1px] font-mono text-3xs leading-none font-medium tabular-nums text-[color:var(--git-decoration-modified)] select-none"
+        >
+          <FileDiff aria-hidden="true" className="size-2.5 shrink-0" />
+          <span>{uncommittedChanges.count}</span>
+        </span>
       )}
       {!isEditing && closable && (
         <SortableTabCloseButton

@@ -30,6 +30,8 @@ import type { ProgramStatusPresentation } from '../../../../../../shared/program
 import { resolveRowProgramStatus } from '@/lib/program-status/agent-row-presentation'
 import { useIntlLocale, useTranslate, type Translate } from '@/i18n/use-translate'
 import { useAgentRowMenuTrigger } from '../../workspace-actions/context-menu/agent-row-menu-target'
+import { useSessionUncommittedChanges } from './use-session-uncommitted-changes'
+import { SessionUncommittedChangesBadge } from './SessionUncommittedChangesBadge'
 
 function getCompactAgentPrimary(
   agent: DashboardAgentRowData,
@@ -180,6 +182,10 @@ export const CompactAgentRow = React.memo(function CompactAgentRow({
   const model = agent.entry.model?.trim() ?? ''
   const shortTime = getCompactAgentTime(agent, now, intlLocale)
   const cacheTimer = usePromptCacheCountdownForPane(agent.paneKey, cacheTimerActive)
+  const uncommittedChanges = useSessionUncommittedChanges(
+    agent.rowSource === 'subagent' ? null : agent.paneKey,
+    agent.entry.worktreeId ?? agent.tab.worktreeId ?? null
+  )
 
   const handleActivate = useCallback(
     (e?: React.MouseEvent) => {
@@ -251,6 +257,12 @@ export const CompactAgentRow = React.memo(function CompactAgentRow({
           )}
           +{childAgentCount}
         </span>
+      )}
+      {uncommittedChanges && (
+        <SessionUncommittedChangesBadge
+          files={uncommittedChanges.files}
+          highlighted={highlighted}
+        />
       )}
       {cacheTimer && <CacheTimer startedAt={cacheTimer.startedAt} ttlMs={cacheTimer.ttlMs} />}
     </>

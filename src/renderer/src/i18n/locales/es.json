@@ -28125,7 +28125,22 @@
       "unreadTab": "Pestaña no leída"
     },
     "agentMarkStack": {
-      "summary": "{{agents}} · {{status}}"
+      "summary": "{{agents}} · {{status}}",
+      "fileCount_one": "{{count}} archivo",
+      "fileCount_many": "{{count}} archivos",
+      "fileCount_other": "{{count}} archivos",
+      "uncommittedSummary_one": "{{sessions}} sesión con cambios sin confirmar ({{files}})",
+      "uncommittedSummary_many": "{{sessions}} sesiones con cambios sin confirmar ({{files}})",
+      "uncommittedSummary_other": "{{sessions}} sesiones con cambios sin confirmar ({{files}})"
+    },
+    "sessionUncommitted": {
+      "title_one": "{{count}} archivo sin confirmar",
+      "title_many": "{{count}} archivos sin confirmar",
+      "title_other": "{{count}} archivos sin confirmar",
+      "subtitle": "Cambios de código pendientes de esta sesión",
+      "moreFiles_one": "+{{count}} archivo más",
+      "moreFiles_many": "+{{count}} archivos más",
+      "moreFiles_other": "+{{count}} archivos más"
     },
     "windowMarker": {
       "inAnotherWindow": "En otra ventana",

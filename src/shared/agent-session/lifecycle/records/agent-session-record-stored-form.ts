@@ -11,6 +11,7 @@ import {
   encodePersistedAgentSessionProviderHandleChain
 } from '../provider-handles/agent-session-provider-handle'
 import { isAgentSessionLastTurn } from './agent-session-last-turn'
+import { isAgentSessionEditedFiles } from './agent-session-edited-files'
 import type { AgentSessionDeathEvidence } from '../leases/agent-session-death-evidence'
 import type { AgentSessionBotContextKeys, AgentSessionRecord } from '../agent-session-record'
 
@@ -80,6 +81,7 @@ export function decodePersistedAgentSessionRecord<L extends PersistedAgentSessio
     sleptAt,
     reopenedAt,
     lastTurn,
+    editedFiles,
     instructionsKey,
     botContextKeys: rawContextKeys,
     asyncQuestionsSkippedThrough: skipped,
@@ -100,6 +102,7 @@ export function decodePersistedAgentSessionRecord<L extends PersistedAgentSessio
       ...(validKey ? { instructionsKey } : {}),
       ...(botContextKeys ? { botContextKeys } : {}),
       ...(isAgentSessionLastTurn(lastTurn) ? { lastTurn } : {}),
+      ...(isAgentSessionEditedFiles(editedFiles) && editedFiles.length > 0 ? { editedFiles } : {}),
       ...(typeof skipped === 'string' && skipped ? { asyncQuestionsSkippedThrough: skipped } : {}),
       providerHandleChain,
       lease: { ...lease, deathEvidence: decodeDeathEvidence(lease.deathEvidence) }

@@ -5,6 +5,7 @@ import {
 import type { EditorGet, EditorSet } from '../types/editor-set-get'
 import type { EditorSlice } from '../types/editor-slice'
 import {
+  areBranchLineTotalsEqual,
   areGitStatusEntriesEqual,
   areTrackedConflictMapsEqual,
   reconcileOpenFilesForStatus
@@ -17,6 +18,10 @@ import {
 import { closeDroppedEditorFileTabsThroughLayoutOwner } from '../tabs/editor-tab-close-through-layout-owner'
 import { nextOperationMarkerMaps } from './git-status-operation-markers'
 import { DEFAULT_GIT_STATUS_LIMIT } from '../../../../../../shared/git/status/git-status-limit'
+import {
+  consumePendingGitStatusFetchStartedAt,
+  nextCleanedSessionEditsPatch
+} from '../../agent-status/structured-sessions/structured-chat-edited-files'
 
 export function createGitStatusActions(
   set: EditorSet,
@@ -63,6 +68,7 @@ export function createGitStatusActions(
       }),
     // Why: session-local conflict tracking (Resolved-locally) lives only in the renderer; main returns raw git status, so the renderer owns conflictStatusSource.
     setGitStatus: (worktreeId, status) => {
+      const fetchStartedAt = consumePendingGitStatusFetchStartedAt(worktreeId) ?? Date.now()
       const { readError } = status
       if (readError !== undefined) {
         // A failed read proves nothing about the tree, so keep the last known state and flag it.
@@ -177,21 +183,10 @@ export function createGitStatusActions(
           status.didHitLimit || totalUnavailable
             ? null
             : (status.branchLineTotal ?? prevBranchLineTotal)
-        const branchLineTotalUnchanged =
-          prevBranchLineTotal === nextBranchLineTotal ||
-          (prevBranchLineTotal !== null &&
-            nextBranchLineTotal !== null &&
-            prevBranchLineTotal.added === nextBranchLineTotal.added &&
-            prevBranchLineTotal.removed === nextBranchLineTotal.removed &&
-            prevBranchLineTotal.mergeBase === nextBranchLineTotal.mergeBase &&
-            (prevBranchLineTotal.test?.added ?? null) ===
-              (nextBranchLineTotal.test?.added ?? null) &&
-            (prevBranchLineTotal.test?.removed ?? null) ===
-              (nextBranchLineTotal.test?.removed ?? null) &&
-            (prevBranchLineTotal.generated?.added ?? null) ===
-              (nextBranchLineTotal.generated?.added ?? null) &&
-            (prevBranchLineTotal.generated?.removed ?? null) ===
-              (nextBranchLineTotal.generated?.removed ?? null))
+        const branchLineTotalUnchanged = areBranchLineTotalsEqual(
+          prevBranchLineTotal,
+          nextBranchLineTotal
+        )
 
         const readErrorUnchanged = !Object.hasOwn(s.gitStatusReadErrorByWorktree, worktreeId)
 
@@ -199,6 +194,13 @@ export function createGitStatusActions(
         const nextStatusHead = getKnownGitHead(status.head)
         const statusHeadUnchanged = prevStatusHead === nextStatusHead
         const nextMarkerMaps = nextOperationMarkerMaps(s, worktreeId, status)
+        const nextCleanedPatch = nextCleanedSessionEditsPatch(
+          s,
+          worktreeId,
+          nextEntries,
+          statusIsComplete,
+          fetchStartedAt
+        )
 
         const prevBranchSummary = s.gitBranchCompareSummaryByWorktree[worktreeId]
         // Why: a compare request can finish after git status observed a new HEAD; reject the stale snapshot before it renders a false clean state.
@@ -219,6 +221,7 @@ export function createGitStatusActions(
           readErrorUnchanged &&
           statusHeadUnchanged &&
           nextMarkerMaps === null &&
+          nextCleanedPatch === null &&
           !shouldInvalidateBranchCompare
         ) {
           return s
@@ -283,7 +286,8 @@ export function createGitStatusActions(
               ? omitKey(s.trackedConflictPathsByWorktree, worktreeId)
               : { ...s.trackedConflictPathsByWorktree, [worktreeId]: currentTracked },
           gitBranchCompareSummaryByWorktree: nextBranchCompareSummaries,
-          gitBranchChangesByWorktree: nextBranchChanges
+          gitBranchChangesByWorktree: nextBranchChanges,
+          ...nextCleanedPatch
         }
       })
       // A resolved deleted-side conflict drops its placeholder record; main closes its tab, and its frame drops it.
