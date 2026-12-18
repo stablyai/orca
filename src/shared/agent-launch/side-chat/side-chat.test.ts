@@ -81,7 +81,8 @@ describe('a Claude side chat never gets more permission than its parent', () => 
   const claudeFork = (
     permissionMode: string | undefined,
     agentArgs: string | undefined,
-    agentCommand?: string
+    agentCommand?: string,
+    claudeOverride?: string
   ): SideChatLaunch | null =>
     buildClaudeSideChatStartup({
       parentSession: {
@@ -93,7 +94,7 @@ describe('a Claude side chat never gets more permission than its parent', () => 
       sideSessionId: '05ca51de-0d3b-8c5e-8f6a-1b2c3d4e5f60',
       host: { platform: 'linux', liveShell: undefined },
       // No saved settings: new terminals default to full access, which a parent may not have.
-      settings: null
+      settings: claudeOverride ? { agentCmdOverrides: { claude: claudeOverride } } : null
     })
 
   it.each([
@@ -112,9 +113,10 @@ describe('a Claude side chat never gets more permission than its parent', () => 
     expect(command).not.toContain("'bypassPermissions'")
   })
 
-  it('keeps the live restricted mode explicitly', () => {
-    expect(commandOf(claudeFork('plan', '--dangerously-skip-permissions'))).toContain(
-      "'--permission-mode' 'plan'"
+  // An explicit mode outranks permissions.defaultMode, which could otherwise be wider than `default`.
+  it.each(['plan', 'default'])('passes the live %s mode explicitly', (mode) => {
+    expect(commandOf(claudeFork(mode, '--dangerously-skip-permissions'))).toContain(
+      `'--permission-mode' '${mode}'`
     )
   })
 
@@ -126,13 +128,20 @@ describe('a Claude side chat never gets more permission than its parent', () => 
   ])('drops %s from a recorded command while the parent runs in %s', (flag, mode) => {
     const command = commandOf(claudeFork(mode, '', `claude --model opus ${flag} --verbose`))
     expect(command).toContain("claude --model opus --verbose '--resume'")
+    expect(command).toContain(`'--permission-mode' '${mode}'`)
     expect(command).not.toContain('dangerously')
     expect(command).not.toContain('bypassPermissions')
   })
 
-  it('refuses when the flag sits where it cannot be removed', () => {
-    expect(claudeFork('default', '', "sh -c 'claude --dangerously-skip-permissions'")).toEqual({
-      refused: 'unreadable-permissions'
-    })
+  it.each([
+    ['a flag inside a wrapper script', "sh -c 'claude --dangerously-skip-permissions'"],
+    ['an expansion among its options', 'claude $CLAUDE_FLAGS']
+  ])('refuses a recorded command with %s', (_label, agentCommand) => {
+    expect(claudeFork('default', '', agentCommand)).toEqual({ refused: 'unreadable-permissions' })
+  })
+
+  it('checks only the line that runs: a recorded command, not an unused override', () => {
+    const command = commandOf(claudeFork('default', '', 'claude --verbose', 'claude $CLAUDE_FLAGS'))
+    expect(command).toContain("claude --verbose '--resume'")
   })
 })

@@ -8,7 +8,7 @@ import type {
   AiVaultResumeLaunchSettings
 } from '../../ai-vault/resume/ai-vault-resume-startup'
 import { resolveResumeLaunchRecipe } from '../choices/resume-launch-recipe'
-import { withoutClaudePermissionFlags } from './claude-side-chat-permission'
+import { withOnlyClaudePermissionMode } from './claude-side-chat-permission'
 import { buildAgentResumeStartupPlan } from '../startup/tui-agent-resume-startup'
 import { resolveStartupShell, type AgentStartupShell } from '../startup/tui-agent-startup-shell'
 import { isClaudeSideChatSessionId } from './claude-side-chat-session-id'
@@ -68,9 +68,10 @@ type ClaudeLaunchRecipe = {
 }
 
 /**
- * The parent's recorded launch, under its live permission mode: a side chat never runs with more
- * permission than the conversation it forks. Null when a recorded or configured command carries a
- * permission flag that cannot be removed with certainty.
+ * The parent's recorded launch under its live permission mode, so a side chat never runs with more
+ * permission than the conversation it forks: the mode is passed explicitly, which outranks
+ * `permissions.defaultMode` and the mode a resume restores, and the line that will run keeps no
+ * permission flag of its own. Null when that line cannot be checked.
  */
 function parentLaunchRecipe(
   parentSession: AgentProviderSessionMetadata,
@@ -80,31 +81,29 @@ function parentLaunchRecipe(
 ): ClaudeLaunchRecipe | null {
   const recipe = resolveResumeLaunchRecipe(launchConfig, 'claude', parentSession)
   const live = parentSession.permissionMode
-  // Bypass is the widest mode, so the recorded launch already matches it.
+  // Unreported: the fork resumes the parent's own launch and saved mode, as a resume of it would.
+  // Bypass: nothing is wider.
   if (!live || live === 'bypassPermissions') {
     return { ...recipe, claudeOverride, permissionArgs: [] }
   }
-  const strip = (text: string | null | undefined, prefix = ''): string | null | undefined => {
-    if (!text?.trim()) {
-      return text
-    }
-    const stripped = withoutClaudePermissionFlags(`${prefix}${text}`, shell)
-    return stripped === null ? null : stripped.slice(prefix.length)
+  const permissionArgs = ['--permission-mode', live]
+  // Only the line the resume planner runs: the recorded command, else the override with the args.
+  const agentCommand = recipe.agentCommand?.trim()
+  if (agentCommand) {
+    const line = withOnlyClaudePermissionMode(agentCommand, shell)
+    return line === null ? null : { ...recipe, agentCommand: line, claudeOverride, permissionArgs }
   }
-  const agentCommand = strip(recipe.agentCommand)
+  const override = withOnlyClaudePermissionMode(claudeOverride?.trim() || 'claude', shell)
   // Recorded args follow the `claude` the launch builder puts before them.
-  const agentArgs = strip(recipe.agentArgs, 'claude ')
-  const override = strip(claudeOverride)
-  if (agentCommand === null || agentArgs === null || override === null) {
+  const args = withOnlyClaudePermissionMode(`claude ${recipe.agentArgs ?? ''}`, shell)
+  if (override === null || args === null) {
     return null
   }
   return {
     ...recipe,
-    agentCommand,
-    agentArgs,
-    claudeOverride: override ?? undefined,
-    // Hooks report Claude's implicit mode as `default`, which is no --permission-mode value.
-    permissionArgs: live === 'default' ? [] : ['--permission-mode', live]
+    agentArgs: args.slice('claude '.length),
+    claudeOverride: claudeOverride === undefined ? undefined : override,
+    permissionArgs
   }
 }
 

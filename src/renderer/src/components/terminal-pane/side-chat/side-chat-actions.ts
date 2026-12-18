@@ -177,7 +177,7 @@ export function toggleSideChatFromPane(
     toast.error(
       translate(
         'components.sideChat.unreadablePermissions',
-        "This conversation's launch command sets a permission mode the side chat cannot safely drop, so it would get more access than the main chat."
+        "Side chat can't confirm that this conversation's launch command gives it no more access than the main chat, so it didn't open."
       )
     )
     return
