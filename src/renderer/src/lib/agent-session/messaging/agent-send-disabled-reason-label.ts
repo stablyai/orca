@@ -25,6 +25,8 @@ export function agentSendDisabledReasonLabel(reason: string, t: Translate = tran
       return t('agentSendTargets.disabledReason.botHostOffline', 'Bot host is offline')
     case 'Bot is paused':
       return t('agentSendTargets.disabledReason.botPaused', 'Bot is paused')
+    case 'Loading Bot chats…':
+      return t('agentSendTargets.disabledReason.loadingBotChats', 'Loading Bot chats…')
     default:
       return reason
   }

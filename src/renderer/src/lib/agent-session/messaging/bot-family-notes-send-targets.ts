@@ -142,8 +142,10 @@ export function deriveParentBotSendTarget(input: {
   chatTree: Pick<BotChatTreeRead, 'chats' | 'workspaceChats'> | null
   linkedItem: ParentBotLinkedItem | null
   hostOffline: boolean
+  /** True while the bot's chat tree or items read is still loading on a cold cache. */
+  routingLoading?: boolean
 }): ParentBotNotesSendTarget {
-  const { bot, sourceWorktreeId, chatTree, linkedItem, hostOffline } = input
+  const { bot, sourceWorktreeId, chatTree, linkedItem, hostOffline, routingLoading = false } = input
   const targetWorktreeId = folderWorkspaceKey(bot.folderWorkspaceId)
   const chats = chatTree?.chats ?? []
   const chatById = new Map(chats.map((chat) => [chat.chatId, chat]))
@@ -209,7 +211,9 @@ export function deriveParentBotSendTarget(input: {
     ? 'Bot host is offline'
     : bot.paused
       ? 'Bot is paused'
-      : undefined
+      : routingLoading
+        ? 'Loading Bot chats…'
+        : undefined
 
   return {
     bot,

@@ -30606,7 +30606,8 @@
       "approvalUnseen": "Agent may be waiting for approval",
       "hostUpdateRequired": "Update Orca on this host to send to this agent",
       "botHostOffline": "Bot host is offline",
-      "botPaused": "Bot is paused"
+      "botPaused": "Bot is paused",
+      "loadingBotChats": "Loading Bot chats…"
     }
   },
   "wslDistroHold": {

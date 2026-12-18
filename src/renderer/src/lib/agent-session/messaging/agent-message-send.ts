@@ -225,7 +225,10 @@ export async function sendMessageToAgent(args: {
     targetWorktreeId,
     target.sessionId,
     preparedImages.prompt,
-    { callerKeepsText: true }
+    {
+      callerKeepsText: true,
+      ...(preparedImages.attachments.length > 0 ? { attachments: preparedImages.attachments } : {})
+    }
   )
   if (relaunched) {
     const result = await relaunched

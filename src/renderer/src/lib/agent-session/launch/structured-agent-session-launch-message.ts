@@ -5,6 +5,7 @@ import {
   addStructuredLaunchCaller,
   type StructuredPromptDeliveryResult
 } from './structured-agent-session-launch-callers'
+import type { StructuredAgentSessionAttachment } from '../../../../../shared/agent-session/requests/structured-agent-session-send-mutation'
 import { stageStructuredLaunchPrompt } from './structured-agent-session-staged-prompt'
 
 import { getStructuredAgentSessionLaunchLifecycle } from './structured-agent-session-launch-registry'
@@ -21,7 +22,10 @@ export function relaunchFailedStructuredAgentSessionWithMessage(
   worktreeId: string,
   sessionId: string,
   text: string,
-  options: { callerKeepsText?: true } = {}
+  options: {
+    callerKeepsText?: true
+    attachments?: readonly StructuredAgentSessionAttachment[]
+  } = {}
 ): Promise<StructuredPromptDeliveryResult> | null {
   if (
     getStructuredAgentSessionLaunchLifecycle(worktreeId, sessionId) !== 'failed' ||
@@ -37,7 +41,11 @@ export function relaunchFailedStructuredAgentSessionWithMessage(
     group: state.callers,
     launchResult: state.promise,
     target: state.intent.target,
-    options: { requestId: createNonSecureContextUuid(), prompt: text },
+    options: {
+      requestId: createNonSecureContextUuid(),
+      prompt: text,
+      ...(options.attachments?.length ? { promptAttachments: options.attachments } : {})
+    },
     stagedPrompt: stageStructuredLaunchPrompt(sessionId, text, options)
   })
   trackStructuredLaunchPromptOutcome(state, caller)

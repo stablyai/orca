@@ -14,6 +14,7 @@ import type { Worktree } from '../../../../../shared/worktree/types'
 import { stampBotHost } from '@/lib/bot-catalog-snapshot'
 import type { WorktreeRuntimeOwnerState } from '@/lib/workspace/ownership/worktree-runtime-owner-state'
 import { acceptedAgentStatuses } from '@/store/slices/agent-status/status-ownership/accepted-agent-statuses'
+import { agentSendDisabledReasonLabel } from './agent-send-disabled-reason-label'
 import {
   collectSiblingWorkspaces,
   deriveParentBotSendTarget,
@@ -366,6 +367,57 @@ describe('bot-family-notes-send-targets', () => {
     })
     expect(pausedTarget.status).toBe('disabled')
     expect(pausedTarget.disabledReason).toBe('Bot is paused')
+  })
+
+  it('disables parent bot while routing reads are loading, then preserves linked-item and Home Chat fallbacks', () => {
+    const bot = makeBot()
+    const worktreeId = 'repo::/tmp/wt-child'
+    const linkedItem = {
+      uid: 'item-1',
+      number: 42,
+      title: 'Fix sidebar',
+      status: 'working' as const,
+      chatId: 'thread-chat-1',
+      chatTitle: 'Slack #frontend',
+      chatKind: 'thread' as const,
+      chatGone: false
+    }
+    const derive = (overrides: Partial<Parameters<typeof deriveParentBotSendTarget>[0]>) =>
+      deriveParentBotSendTarget({
+        bot,
+        sourceWorktreeId: worktreeId,
+        chatTree: null,
+        linkedItem: null,
+        hostOffline: false,
+        ...overrides
+      })
+
+    // Cold cache or items still loading must not leave Home Chat eligible.
+    const coldLoading = derive({ routingLoading: true })
+    expect(coldLoading).toMatchObject({ status: 'disabled', disabledReason: 'Loading Bot chats…' })
+    expect(agentSendDisabledReasonLabel(coldLoading.disabledReason!)).toBe('Loading Bot chats…')
+    expect(
+      derive({ chatTree: { chats: [makeChat()], workspaceChats: {} }, routingLoading: true })
+    ).toMatchObject({ status: 'disabled', disabledReason: 'Loading Bot chats…' })
+
+    // Host offline and paused take precedence over loading.
+    expect(derive({ hostOffline: true, routingLoading: true }).disabledReason).toBe(
+      'Bot host is offline'
+    )
+    expect(derive({ bot: makeBot({ paused: true }), routingLoading: true }).disabledReason).toBe(
+      'Bot is paused'
+    )
+
+    // Settled reads keep the Home Chat fallback and trust linkedItem.chatId when chatTree is unavailable.
+    expect(
+      derive({ chatTree: { chats: [makeChat()], workspaceChats: {} }, routingLoading: false })
+    ).toMatchObject({ status: 'eligible', isHomeChat: true, sessionId: 'home-session-1' })
+    expect(derive({ linkedItem, routingLoading: false })).toMatchObject({
+      status: 'eligible',
+      isHomeChat: false,
+      sessionId: 'thread-chat-1',
+      chatTitle: 'Slack #frontend'
+    })
   })
 
   it('collects sibling workspaces excluding the source and archived rows', () => {

@@ -65,10 +65,12 @@ export function ReviewNotesBotFamilyMenuItems({
   const hostOffline = useBotHostOffline(bot.hostId)
   const chatTree = useBotOwnChatTree(bot)
   const itemsRead = useBotItems(bot)
+  const loadedChatTree = chatTree.state === 'ready' ? chatTree : null
+  const routingLoading = chatTree.state === 'loading' || itemsRead.state === 'loading'
 
   const linkedItem = useMemo(
-    () => resolveBotItemForWorktree(sourceWorktreeId, itemsRead.read?.items, chatTree),
-    [sourceWorktreeId, itemsRead.read?.items, chatTree]
+    () => resolveBotItemForWorktree(sourceWorktreeId, itemsRead.read?.items, loadedChatTree),
+    [sourceWorktreeId, itemsRead.read?.items, loadedChatTree]
   )
 
   const parentBotTarget = useMemo(
@@ -76,11 +78,12 @@ export function ReviewNotesBotFamilyMenuItems({
       deriveParentBotSendTarget({
         bot,
         sourceWorktreeId,
-        chatTree,
+        chatTree: loadedChatTree,
         linkedItem,
-        hostOffline
+        hostOffline,
+        routingLoading
       }),
-    [bot, sourceWorktreeId, chatTree, linkedItem, hostOffline]
+    [bot, sourceWorktreeId, loadedChatTree, linkedItem, hostOffline, routingLoading]
   )
 
   const { childWorktrees, lineageChildrenByParentIdentity } = useBotWorkerWorkspaces(bot, home)
