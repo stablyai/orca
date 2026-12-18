@@ -134,7 +134,8 @@ export function AntigravityAccountsSection({
   const signIn = useAntigravityChatSignInControls({
     owner,
     label,
-    disabled: !chatsHere || agyInstalled !== true
+    disabled: !chatsHere || agyInstalled !== true,
+    onStart: () => setActionError(null)
   })
   const directory = useContext(ProviderDirectory)
   // A pick moves new chats between agy's own home and Orca's, which the description follows.
@@ -312,13 +313,10 @@ export function AntigravityAccountsSection({
           })}
           gateway={chatAuth.gateway}
           otherMethods={chatsHere ? chatAuth.otherMethods : []}
-          onGoogle={() => {
+          pending={signIn.pending || signIn.signingIn}
+          onGoogle={(receive) => {
             directory?.reveal(ACCOUNTS_SECTION_IDS.antigravity)
-            if (state?.currentAccount) {
-              signIn.addAccount()
-            } else {
-              signIn.start()
-            }
+            signIn.startForAccount(Boolean(state?.currentAccount), receive)
           }}
           onPick={(method) => {
             directory?.reveal(ACCOUNTS_SECTION_IDS.antigravity)

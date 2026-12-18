@@ -9,6 +9,8 @@ const DESTINATION_STOP_RE = /[\s\uE000]/g
 const PAREN_OR_ESCAPE_RE = /\\[^]|[()]/g
 // Only `\(`/`\)` are undone; other backslashes in hrefs stay literal, as before.
 const ESCAPED_PAREN_RE = /\\([()])/g
+// Why: `<url>` brackets only delimit; callers re-emit the bare URL, which Lark cards also parse.
+const ANGLE_DESTINATION_RE = /^<([^<>]*)>$/
 
 /** Maps each unescaped `(` to its balanced `)` in one pass. */
 function matchParens(text: string): Map<number, number> {
@@ -71,7 +73,7 @@ export function replaceInlineLinks(
       options?.includeImages && hasUnescapedBangBefore(text, match.index, last)
     )
     const start = isImage ? match.index - 1 : match.index
-    const rawUrl = text.slice(destStart, close)
+    const rawUrl = text.slice(destStart, close).replace(ANGLE_DESTINATION_RE, '$1')
     const url = rawUrl.replace(ESCAPED_PAREN_RE, '$1')
     parts.push(text.slice(last, start), onLink(match[1] ?? '', url, rawUrl, isImage))
     last = close + 1

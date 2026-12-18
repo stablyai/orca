@@ -1,7 +1,8 @@
 /**
  * E9 for a no-boot connect: its running check passes once, then deploy and launch run many guest
- * commands. A stop heard meanwhile (`wsl --terminate`, a holder exit) fences every later spawn, so
- * the connect fails instead of booting the distro again.
+ * commands. A stop proven meanwhile (a running list omits the distro) fences every later spawn, so
+ * the connect fails instead of booting the distro again. A stop note that proves nothing (a holder,
+ * link or loop ended) only makes the next spawn prove the distro runs first, like an unasked death.
  */
 import { onWslDistroGateNote } from '../discovery/wsl-background-distro-gate'
 import type { OrcadHostTransport } from '../../managed-server/install/orcad-host-transport'
@@ -10,15 +11,25 @@ import type { WslDistroHolder } from '../discovery/wsl-distro-holder-types'
 import { WslDistroNotRunningError } from './wsl-orcad-connection-errors'
 import type { WslOrcadDeployOptions } from './wsl-orcad-launch-contract'
 import { guardTransportCommands } from './wsl-orcad-transport-guard'
-import { holdBackgroundStopFence, noteUserConnectRunning } from './wsl-orcad-background-stop-fences'
+import {
+  assertNoUnprovenWslStop,
+  assertRunningPastUnaskedDeaths,
+  holdBackgroundStopFence,
+  noteUnprovenWslStop,
+  noteUserConnectRunning
+} from './wsl-orcad-background-stop-fences'
 
 // A previous run's holder has no exit listener here; its process-table row is polled instead.
 export const ADOPTED_HOLDER_POLL_MS = 1_000
 
 export type WslConnectStopFence = {
-  /** Throws once a stop of the distro was heard since the fence opened. */
+  /** Throws once a stop of the distro was proven since the fence opened. */
   assertNotStopped(): void
-  /** Watches an adopted holder through the process table (no wsl.exe); its exit counts as a stop. */
+  /** `assertNotStopped`, after a running read past any unproven stop (no wsl.exe that could boot). */
+  proveRunning(): Promise<void>
+  /** For a synchronous spawn gate: also refuses while an unproven stop awaits `proveRunning`. */
+  assertMaySpawn(): void
+  /** Watches an adopted holder through the process table (no wsl.exe); its exit is an unproven stop. */
   watchAdoptedHolder(readState: () => Promise<'live' | 'exited' | 'unverifiable'>): void
   /** Runs `release` when the fence is disposed. */
   onDispose(release: () => void): void
@@ -32,17 +43,34 @@ export function openWslConnectStopFence(
   const key = wslDistroHolderKey(distro)
   let stopped = false
   const unsubscribe = onNote((note) => {
-    if (note.kind === 'stopped' && wslDistroHolderKey(note.distro) === key) {
+    if (note.kind !== 'stopped' || wslDistroHolderKey(note.distro) !== key) {
+      return
+    }
+    // Same classes as the unasked-death tracker: a guest shell's own exit says nothing of a stop.
+    if (note.seen) {
       stopped = true
+    } else if (!note.shellExit) {
+      noteUnprovenWslStop(distro)
     }
   })
+  const assertNotStopped = (): void => {
+    if (stopped) {
+      throw new WslDistroNotRunningError(distro)
+    }
+  }
+  let holderExited = false
   let poll: ReturnType<typeof setInterval> | null = null
   const releases: (() => void)[] = []
   return {
-    assertNotStopped: () => {
-      if (stopped) {
-        throw new WslDistroNotRunningError(distro)
-      }
+    assertNotStopped,
+    proveRunning: async () => {
+      assertNotStopped()
+      await assertRunningPastUnaskedDeaths(distro)
+      assertNotStopped()
+    },
+    assertMaySpawn: () => {
+      assertNotStopped()
+      assertNoUnprovenWslStop(distro)
     },
     watchAdoptedHolder: (readState) => {
       if (poll) {
@@ -51,8 +79,11 @@ export function openWslConnectStopFence(
       poll = setInterval(() => {
         void readState().then(
           (state) => {
-            // Unverifiable is not a stop; only a holder proved gone is.
-            stopped ||= state === 'exited'
+            // Unverifiable is no exit; an exit is noted once, as a holder's own exit is.
+            if (state === 'exited' && !holderExited) {
+              holderExited = true
+              noteUnprovenWslStop(distro)
+            }
           },
           () => {}
         )
@@ -75,7 +106,7 @@ export function openWslConnectStopFence(
 }
 
 /**
- * Every command or upload through `transport` checks the fence before it starts. A WSL transport
+ * Every command or upload through `transport` proves the fence before it starts. A WSL transport
  * also re-checks at each wsl.exe spawn: a command can wait (a cold loop self-test) between its
  * entry check and the spawn that would boot a distro stopped meanwhile.
  */
@@ -84,9 +115,9 @@ export function fenceTransportOnStop<T extends OrcadHostTransport>(
   fence: WslConnectStopFence
 ): T {
   if ('gateSpawns' in transport && typeof transport.gateSpawns === 'function') {
-    fence.onDispose(transport.gateSpawns(fence.assertNotStopped))
+    fence.onDispose(transport.gateSpawns(fence.assertMaySpawn, fence.proveRunning))
   }
-  return guardTransportCommands(transport, fence.assertNotStopped)
+  return guardTransportCommands(transport, fence.proveRunning)
 }
 
 /** Runs a background sequence on `distro` holding a stop fence for it until `run` settles. */
@@ -110,7 +141,7 @@ export function fenceHolderOnStop(
     ensureHeld: async (distro, options) => {
       const held = await holder.ensureHeld(distro, {
         requireRunning: async () => {
-          fence.assertNotStopped()
+          await fence.proveRunning()
           return options?.requireRunning ? options.requireRunning() : true
         }
       })
@@ -162,7 +193,7 @@ export function wslConnectDeploySpawns(
       holder: holder ? fenceHolderOnStop(holder, fence) : holder,
       createTransport: () => fenceTransportOnStop(transport, fence),
       requireRunning: async () => {
-        fence.assertNotStopped()
+        await fence.proveRunning()
         return requireRunning(distro)
       },
       ...installed

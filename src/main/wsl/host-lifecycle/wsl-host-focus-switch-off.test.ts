@@ -97,7 +97,7 @@ it('reconnects a host that reached Ready this session after it drops, with the s
   created.setVisibleWork(['wsl:ubuntu'])
   // A background read after the connection dropped.
   await created.ensureForRuntimeCall('wsl:ubuntu', undefined, false, true)
-  expect(connect).toHaveBeenCalledExactlyOnceWith('Ubuntu', { noBoot: true })
+  expect(connect).toHaveBeenCalledExactlyOnceWith('Ubuntu', { noBoot: true, background: true })
 })
 
 it('resumes a parked host that reached Ready this session once its distro runs again', async () => {
@@ -109,7 +109,7 @@ it('resumes a parked host that reached Ready this session once its distro runs a
   state = 'unreachable'
   await resumes[0]?.()
   await vi.waitFor(() =>
-    expect(connect).toHaveBeenCalledExactlyOnceWith('Ubuntu', { noBoot: true })
+    expect(connect).toHaveBeenCalledExactlyOnceWith('Ubuntu', { noBoot: true, background: true })
   )
 })
 
