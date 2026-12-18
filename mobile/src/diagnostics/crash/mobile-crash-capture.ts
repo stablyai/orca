@@ -113,7 +113,7 @@ export function recordPageCrash(
       ...(page.pageBuildId ? { pageBuildId: page.pageBuildId } : {}),
       details: {
         error_name: error.category,
-        error_message: crashMessageLine(error.message),
+        error_message: crashMessageLine(error.message, error.category),
         // Normalized again here: the page is the desktop's code, and this is the app's own boundary.
         error_stack: normalizeCrashStack(stacks.stack) || undefined,
         component_stack: normalizeCrashStack(stacks.componentStack) || undefined,
