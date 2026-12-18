@@ -5,7 +5,10 @@ import {
 import { getRepoExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
 import { getWorkspaceJiraIssueKey } from '../../../../../../shared/jira/jira-review-title'
 import { useCallback } from 'react'
-import type { PullRequestGenerationOutcome } from '../../hosted-review/creation/create-pull-request-dialog-field-model'
+import type {
+  PullRequestGenerationOutcome,
+  PullRequestGenerationOptions
+} from '../../hosted-review/creation/create-pull-request-dialog-field-model'
 import { settlePullRequestGenerationRequest } from '../../hosted-review/creation/pull-request-generation-request-outcome'
 import { useAppStore } from '@/store/index'
 import { getConnectionId } from '@/lib/workspace/ownership/connection-context'
@@ -29,7 +32,6 @@ import type {
   PullRequestGenerationContext,
   PullRequestGenerationFields
 } from '@/store/slices/hosted-review/generation/pull-request-generation-state'
-import type { PullRequestGenerationOptions } from '@/store/slices/hosted-review/generation/pull-request-generation-auto-submit'
 
 type ChecksPanelGenerationInput = Pick<
   ChecksPanelReviewState,
@@ -149,7 +151,10 @@ export function useChecksPanelGeneration(model: ChecksPanelGenerationInput) {
               body: seed.body,
               draft: seed.draft,
               provider: hostedReviewCreateProvider,
-              useTemplate: prCreationDefaults.useTemplate
+              useTemplate:
+                prCreationDefaults.useTemplate &&
+                (hostedReviewCreateProvider !== 'bitbucket' ||
+                  (options?.useTemplate ?? fieldRevisions.body === 0))
             },
             overrides
           )

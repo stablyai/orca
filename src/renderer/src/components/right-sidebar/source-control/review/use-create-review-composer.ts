@@ -178,7 +178,11 @@ export function useSourceControlCreateReviewComposer({
       return
     }
     const result = activePullRequestGenerationRecord.result
-    applyGeneratedPullRequestFields(result, activePullRequestGenerationRecord.seedFieldRevisions)
+    applyGeneratedPullRequestFields(
+      result,
+      activePullRequestGenerationRecord.seedFieldRevisions,
+      hostedReviewCreateProvider === 'bitbucket'
+    )
     updatePullRequestGenerationRecord(activePullRequestGenerationKey, (record) => {
       if (
         !record ||
@@ -195,6 +199,7 @@ export function useSourceControlCreateReviewComposer({
     activePullRequestGenerationKey,
     activePullRequestGenerationRecord,
     applyGeneratedPullRequestFields,
+    hostedReviewCreateProvider,
     pullRequestFieldsInitialized,
     updatePullRequestGenerationRecord
   ])

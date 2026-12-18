@@ -162,7 +162,10 @@ export function useSourceControlHostedReviewCreation({
           body: fields.body,
           draft: fields.draft,
           worktreePath,
-          useTemplate: currentDefaults.useTemplate
+          useTemplate:
+            currentDefaults.useTemplate &&
+            (hostedReviewCreateProvider !== 'bitbucket' ||
+              (prFieldRevisions.body === 0 && !generated))
         }
         const result = stacked
           ? await createStackedHostedReview(activeRepo.path, createInput)
@@ -267,6 +270,7 @@ export function useSourceControlHostedReviewCreation({
       prImageUploadPendingRef,
       prBody,
       prDraft,
+      prFieldRevisions.body,
       prGenerating,
       prTitle,
       operationStore,

@@ -1,6 +1,12 @@
 import { lstat, readFile, realpath } from 'node:fs/promises'
 import { isAbsolute, join, relative, sep } from 'node:path'
 import type { HostedReviewProvider } from '../../shared/source-control/hosted-review/hosted-review-contracts'
+import {
+  openLocalRegularFile,
+  readLocalFileBounded
+} from '../filesystem/local-file-io/local-regular-file-read'
+
+const BITBUCKET_TEMPLATE_MAX_BYTES = 64 * 1024
 
 const PULL_REQUEST_TEMPLATE_CANDIDATES = [
   '.github/pull_request_template.md',
@@ -23,6 +29,9 @@ const MERGE_REQUEST_TEMPLATE_CANDIDATES = [
 ]
 
 function getTemplateCandidates(provider?: HostedReviewProvider | null): string[] {
+  if (provider === 'bitbucket') {
+    return ['.bitbucket/pull_request_template.md', ...PULL_REQUEST_TEMPLATE_CANDIDATES]
+  }
   if (provider === 'gitlab') {
     return [...MERGE_REQUEST_TEMPLATE_CANDIDATES, ...PULL_REQUEST_TEMPLATE_CANDIDATES]
   }
@@ -39,6 +48,19 @@ async function hasSymlinkComponent(repoPath: string, relativeCandidate: string):
     }
   }
   return false
+}
+
+async function readBitbucketTemplate(filePath: string): Promise<string | null> {
+  const { handle, stats } = await openLocalRegularFile(filePath)
+  try {
+    if (stats.size > BITBUCKET_TEMPLATE_MAX_BYTES) {
+      return null
+    }
+    const content = await readLocalFileBounded(handle, BITBUCKET_TEMPLATE_MAX_BYTES, stats.size)
+    return content.toString('utf8')
+  } finally {
+    await handle.close()
+  }
 }
 
 export async function readHostedPullRequestTemplate(
@@ -72,7 +94,14 @@ export async function readHostedReviewTemplate(
       if (!rel || rel === '..' || rel.startsWith(`..${sep}`) || isAbsolute(rel)) {
         continue
       }
-      return await readFile(canonicalCandidate, 'utf8')
+      if (provider === 'bitbucket') {
+        const content = await readBitbucketTemplate(canonicalCandidate)
+        if (content !== null) {
+          return content
+        }
+      } else {
+        return await readFile(canonicalCandidate, 'utf8')
+      }
     } catch {
       // Try the next conventional hosted-review template path.
     }
@@ -86,10 +115,26 @@ export async function resolveHostedReviewBodyForGeneration(args: {
   connectionId?: string | null
   provider?: HostedReviewProvider | null
   useTemplate?: boolean
+  wslDistro?: string
 }): Promise<string> {
-  if (!args.useTemplate || args.body.trim()) {
+  if (!args.useTemplate || args.body.trim() || (args.provider === 'bitbucket' && args.wslDistro)) {
     return args.body
   }
   // Generated bodies bypass provider template fallback; include the requested template in AI context first.
   return readHostedReviewTemplate(args.repoPath, args.connectionId, args.provider)
+}
+
+export async function readHostedReviewTemplatePrefill(args: {
+  repoPath: string
+  connectionId?: string | null
+  provider: HostedReviewProvider
+  useTemplate?: boolean
+  body?: string
+  wslDistro?: string
+}): Promise<{ body?: string }> {
+  if (!args.useTemplate || args.body?.trim() || args.wslDistro) {
+    return {}
+  }
+  const body = await readHostedReviewTemplate(args.repoPath, args.connectionId, args.provider)
+  return body ? { body } : {}
 }

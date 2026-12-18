@@ -6,13 +6,18 @@ import type {
   RuntimeGitContext
 } from '@/runtime/source-control/git/runtime-git-client-context'
 import type { Repo } from '../../../../../../shared/repository/repo-types'
+import type { Dispatch, RefObject, SetStateAction } from 'react'
 import type { HostedReviewCreationEligibility } from '../../../../../../shared/source-control/hosted-review/hosted-review-contracts'
 import type { SourceControlAiPrCreationDefaults } from '../../../../../../shared/source-control/ai/settings/source-control-ai-settings-types'
 import type {
   PullRequestFieldRevisions,
   PullRequestGenerationFields
 } from '@/store/slices/hosted-review/generation/pull-request-generation-state'
-import type { PullRequestGenerationOptions } from '@/store/slices/hosted-review/generation/pull-request-generation-auto-submit'
+import type { PullRequestGenerationOptions as BasePullRequestGenerationOptions } from '@/store/slices/hosted-review/generation/pull-request-generation-auto-submit'
+
+export type PullRequestGenerationOptions = BasePullRequestGenerationOptions & {
+  useTemplate?: boolean
+}
 
 export type PullRequestGenerationOutcome = { result: PullRequestGenerationFields | null }
 
@@ -32,7 +37,7 @@ export type UseCreatePullRequestDialogFieldsOptions = {
   workspace?: WorkspaceAttachmentMetadata | null
   eligibility: HostedReviewCreationEligibility | null
   currentBaseRef?: string | null
-  repo?: Pick<Repo, 'sourceControlAi'> | null
+  repo?: (Pick<Repo, 'sourceControlAi'> & Partial<Pick<Repo, 'path'>>) | null
   /** Generation preferences; routing comes from `target`. */
   settings: SourceControlAiSettingsInput | null
   /** The worktree owner's transport. */
@@ -73,4 +78,18 @@ export function createInitialPullRequestFieldRevisions(): PullRequestFieldRevisi
     body: 0,
     draft: 0
   }
+}
+
+export function beginGeneration(
+  bitbucket: boolean,
+  revisions: RefObject<PullRequestFieldRevisions>,
+  requestId: RefObject<number>,
+  setGenerationEpoch: Dispatch<SetStateAction<number>>
+): boolean {
+  if (!bitbucket) {
+    return true
+  }
+  requestId.current += 1
+  setGenerationEpoch((epoch) => epoch + 1)
+  return revisions.current.body === 0
 }

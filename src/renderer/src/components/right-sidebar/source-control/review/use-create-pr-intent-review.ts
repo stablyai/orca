@@ -48,7 +48,8 @@ export function useSourceControlCreatePrIntentReview({
   operationStore,
   prBase,
   prImageUploadPendingRef,
-  prBody
+  prBody,
+  prFieldRevisions
 }: CreatePrIntentReviewOptions) {
   const createHostedReviewForCreatePrIntent = useCallback(
     async (
@@ -111,9 +112,12 @@ export function useSourceControlCreatePrIntentReview({
         base,
         title: resolveCreateReviewSeedText({ branch: token.branch, eligibility, jiraIssueKey })
           .title,
-        body: eligibility.body ?? prBody,
+        body: eligibility.provider === 'bitbucket' ? prBody : (eligibility.body ?? prBody),
         draft: currentDefaults.draft
       }
+      let useTemplate =
+        currentDefaults.useTemplate &&
+        (eligibility.provider !== 'bitbucket' || prFieldRevisions.body === 0)
 
       if (
         shouldGenerateHostedReviewDetailsForIntent(eligibility) &&
@@ -138,7 +142,7 @@ export function useSourceControlCreatePrIntentReview({
               ...fields,
               base: hostedReviewBaseForGeneration(fields.base),
               provider: eligibility.provider,
-              useTemplate: currentDefaults.useTemplate
+              useTemplate
             }
           )
           if (generated.branchChangedByPreparation) {
@@ -160,6 +164,9 @@ export function useSourceControlCreatePrIntentReview({
             return false
           }
           fields = resolved.fields
+          if (eligibility.provider === 'bitbucket') {
+            useTemplate = false
+          }
         } catch (error) {
           console.warn('[SourceControl] Create PR intent detail generation failed', error)
           setCreatePrIntentNotice(operationStore, {
@@ -215,17 +222,14 @@ export function useSourceControlCreatePrIntentReview({
               body: fields.body,
               draft: fields.draft,
               worktreePath: token.worktreePath,
-              useTemplate: currentDefaults.useTemplate
+              useTemplate
             })
 
             if (result.ok) {
               const openChecks = createPrIntentIsForeground()
+              const { number, url } = result
               await handlePullRequestCreated(
-                {
-                  provider: eligibility.provider,
-                  number: result.number,
-                  url: result.url
-                },
+                { provider: eligibility.provider, number, url },
                 {
                   repoPath: activeRepo.path,
                   repoId: activeRepo.id,
@@ -243,12 +247,9 @@ export function useSourceControlCreatePrIntentReview({
 
             if (result.existingReview?.number && result.existingReview.url) {
               const openChecks = createPrIntentIsForeground()
+              const { number, url } = result.existingReview
               await handlePullRequestCreated(
-                {
-                  provider: eligibility.provider,
-                  number: result.existingReview.number,
-                  url: result.existingReview.url
-                },
+                { provider: eligibility.provider, number, url },
                 {
                   repoPath: activeRepo.path,
                   repoId: activeRepo.id,
@@ -287,7 +288,8 @@ export function useSourceControlCreatePrIntentReview({
       operationStore,
       prBase,
       prImageUploadPendingRef,
-      prBody
+      prBody,
+      prFieldRevisions.body
     ]
   )
 

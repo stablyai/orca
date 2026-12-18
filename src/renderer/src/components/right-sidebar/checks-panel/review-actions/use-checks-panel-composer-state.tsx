@@ -189,7 +189,8 @@ export function useChecksPanelComposerState(model: ChecksPanelComposerStateInput
     }
     applyGeneratedPullRequestFields(
       activePullRequestGenerationRecord.result,
-      activePullRequestGenerationRecord.seedFieldRevisions
+      activePullRequestGenerationRecord.seedFieldRevisions,
+      hostedReviewCreation?.provider === 'bitbucket'
     )
     updatePullRequestGenerationRecord(activePullRequestGenerationKey, (record) => {
       if (
@@ -207,6 +208,7 @@ export function useChecksPanelComposerState(model: ChecksPanelComposerStateInput
     activePullRequestGenerationKey,
     activePullRequestGenerationRecord,
     applyGeneratedPullRequestFields,
+    hostedReviewCreation?.provider,
     pullRequestFieldsInitialized,
     updatePullRequestGenerationRecord
   ])

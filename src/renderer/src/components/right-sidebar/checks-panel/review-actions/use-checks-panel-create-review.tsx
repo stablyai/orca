@@ -178,7 +178,10 @@ export function useChecksPanelCreateReview(model: ChecksPanelCreateReviewInput) 
           body: fields.body,
           draft: fields.draft && hostedReviewProviderSupportsDraft(hostedReviewCreateProvider),
           worktreePath,
-          useTemplate: prCreationDefaults.useTemplate
+          useTemplate:
+            prCreationDefaults.useTemplate &&
+            (hostedReviewCreateProvider !== 'bitbucket' ||
+              (prFieldRevisions.body === 0 && !generated))
         }
         if (prImageUploadPendingRef.current) {
           return
@@ -298,6 +301,7 @@ export function useChecksPanelCreateReview(model: ChecksPanelCreateReviewInput) 
       prCreationDefaults.useTemplate,
       prDraft,
       prGenerating,
+      prFieldRevisions.body,
       prTitle,
       pushBeforeCreatePullRequest,
       repo,

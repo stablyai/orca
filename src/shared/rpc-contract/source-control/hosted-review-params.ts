@@ -35,6 +35,8 @@ export const HostedReviewCreationEligibility = lazyZodSchema(() =>
     repo: requiredString('Missing repo selector'),
     worktree: z.string().min(1, 'Missing worktree selector').optional(),
     branch: requiredString('Missing branch'),
+    useTemplate: z.boolean().optional(),
+    body: z.string().optional(),
     base: z.string().nullable().optional(),
     hasUncommittedChanges: z.boolean().optional(),
     hasUpstream: z.boolean().optional(),

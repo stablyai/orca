@@ -241,6 +241,8 @@ export class RuntimeHostedReviewCommands {
           executionHostId: getStoredRepoExecutionHostId(repo),
           branch: args.branch,
           base: args.base ?? null,
+          useTemplate: args.useTemplate,
+          body: args.body,
           hasUncommittedChanges: args.hasUncommittedChanges,
           hasUpstream: args.hasUpstream,
           ahead: args.ahead,
