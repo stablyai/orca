@@ -53,7 +53,7 @@ jobs:
           files=$(awk '$1 != "removed" { print $2 }' changed.txt \
             | grep -E '^(src|config/scripts|tests/tools)/[A-Za-z0-9._/-]+\.performance\.test\.(ts|tsx|mjs)$' || true)
           count=$(printf '%s' "$files" | grep -c . || true)
-          if awk '{ print $2 }' changed.txt | grep -qxE '\.github/workflows/performance-contracts\.yml|config/vitest\.performance\.config\.ts' \
+          if grep -qE '^[a-z]+ (\.github/workflows/performance-contracts\.yml|config/vitest\.performance\.config\.ts)$' changed.txt \
             || [ "$count" -gt 150 ]; then
             echo "matrix=$full" >> "$GITHUB_OUTPUT"
             exit 0
