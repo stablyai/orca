@@ -38,6 +38,7 @@ export abstract class OrcaRuntimeWithAutomationApiOperations extends OrcaRuntime
   abstract notifyAutomationsChanged(payload?: AutomationsChangedPayload): void
 
   private deferredAutomations: DeferredAutomationScheduler | null = null
+  private hostUsageClients: AgentUsageClients | null = null
 
   /** Keep runtime-owned automation work ahead of queued external probes. */
   private withAutomationProbePriority<T>(run: () => T): T {
@@ -253,8 +254,16 @@ export abstract class OrcaRuntimeWithAutomationApiOperations extends OrcaRuntime
     return this.automation.ownerPrecondition(id)
   }
 
-  /** Null until the automation service starts; it owns this host's usage stores. */
+  /** The host's usage stores, available while the automation service is still deferred. */
+  setAgentUsageClients(clients: AgentUsageClients): void {
+    this.hostUsageClients = clients
+  }
+
+  /** Null only until the desktop hands over its usage stores. */
   agentUsageClients(): AgentUsageClients | null {
+    if (this.hostUsageClients) {
+      return this.hostUsageClients
+    }
     const opts = this.automation.service?.opts
     return opts
       ? { claudeUsage: opts.claudeUsage ?? null, codexUsage: opts.codexUsage ?? null }
