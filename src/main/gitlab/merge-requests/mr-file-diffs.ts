@@ -4,7 +4,11 @@ import { glabHostnameArgs, glabRepoExecOptions } from '../projects/gitlab-projec
 import { glabExecFileAsync } from '../../git/command-runner/hosted-cli/glab-exec-file'
 import type { LocalGitExecOptions } from '../projects/gitlab-known-host-probe'
 import type { ProjectRef } from '../projects/project-ref-parser'
-import { classifyGlabError, isRejectedPerPage } from '../requests/glab-error-classification'
+import {
+  classifyGlabError,
+  isGlabServerError,
+  isRejectedPerPage
+} from '../requests/glab-error-classification'
 import { extractExecError } from '../../git/command-runner/process-capture/exec-error'
 
 /** Count unified hunks only; header-less agent diffs need the separate shared/native-chat-diff parser. */
@@ -130,6 +134,10 @@ export async function fetchMRFiles(
       } else if (isRejectedPerPage(detail.stderr, detail.stdout)) {
         files = await readCappedDiffs()
         cappedPerPageHosts.add(projectRef.host)
+      } else if (isGlabServerError(detail.stderr)) {
+        // Some self-managed hosts fail the 100-row diffs page with a 5xx but serve 20-row pages.
+        // Not remembered: a transient 5xx must not cap the host for the rest of the session.
+        files = await readCappedDiffs()
       } else {
         throw error
       }

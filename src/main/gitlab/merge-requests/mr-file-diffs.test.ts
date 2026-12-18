@@ -77,28 +77,39 @@ it('pages through up to 100 files on a host that rejects per_page=100', async ()
   ])
 })
 
-it('does not retry or remember the host when a 5xx body mentions per_page', async () => {
-  const mixed = glabFailure('glab: HTTP 500\n', '{"error":"per_page does not have a valid value"}')
+it('retries a 5xx diffs page with 20-row pages without remembering the host', async () => {
+  const serverError = glabFailure('glab: HTTP 500\n', '{"message":"500 Internal Server Error"}')
   vi.mocked(glabExecFileAsync).mockImplementation(async (args) => {
     const endpoint = args.at(-1) ?? ''
     if (endpoint.includes('diffs?per_page=100')) {
-      throw mixed
+      throw serverError
     }
-    if (endpoint.includes('diffs?per_page=20')) {
+    if (endpoint.includes('diffs?per_page=20&page=1')) {
       return { stdout: JSON.stringify([changedFile]), stderr: '' }
     }
     throw glabFailure('glab: unexpected endpoint\n', '')
   })
-  const projectRef = { host: 'gitlab.mixed-5xx.example', path: 'team/app' }
+  const projectRef = { host: 'gitlab.flaky-5xx.example', path: 'team/app' }
 
-  await expect(fetchMRFiles('/repo', projectRef, 12)).rejects.toBe(mixed)
-  await expect(fetchMRFiles('/repo', projectRef, 13)).rejects.toBe(mixed)
+  const expected = [{ path: 'src/app.ts', status: 'modified', additions: 1, deletions: 1 }]
+  await expect(fetchMRFiles('/repo', projectRef, 12)).resolves.toMatchObject(expected)
+  await expect(fetchMRFiles('/repo', projectRef, 13)).resolves.toMatchObject(expected)
 
   const endpoints = vi.mocked(glabExecFileAsync).mock.calls.map(([args]) => args.at(-1))
   expect(endpoints).toEqual([
     'projects/team%2Fapp/merge_requests/12/diffs?per_page=100',
-    'projects/team%2Fapp/merge_requests/13/diffs?per_page=100'
+    'projects/team%2Fapp/merge_requests/12/diffs?per_page=20&page=1',
+    'projects/team%2Fapp/merge_requests/13/diffs?per_page=100',
+    'projects/team%2Fapp/merge_requests/13/diffs?per_page=20&page=1'
   ])
+})
+
+it('rejects when the 20-row retry after a 5xx also fails', async () => {
+  const serverError = glabFailure('glab: HTTP 502\n', '')
+  vi.mocked(glabExecFileAsync).mockRejectedValue(serverError)
+  const projectRef = { host: 'gitlab.down.example', path: 'team/app' }
+
+  await expect(fetchMRFiles('/repo', projectRef, 16)).rejects.toBe(serverError)
 })
 
 it('ignores per_page and HTTP status text in a partial diff left on stdout', async () => {

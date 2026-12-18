@@ -132,3 +132,8 @@ export function isRejectedPerPage(stderr: string, stdout: string): boolean {
     /per_page/i.test(`${stderr}\n${stdout}`)
   )
 }
+
+/** HTTP 5xx read from glab's stderr only, so status text inside a partial body on stdout is ignored. */
+export function isGlabServerError(stderr: string): boolean {
+  return glabHttpStatus(stderr)?.startsWith('5') ?? false
+}
