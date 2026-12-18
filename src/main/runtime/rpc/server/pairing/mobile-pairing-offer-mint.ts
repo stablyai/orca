@@ -85,7 +85,7 @@ async function retireRelayInvite(
   }
   if (device) {
     try {
-      if (!current.removeDevice(deviceId) || current.getDevice(deviceId)) {
+      if (!current.removePendingMobileDevice(deviceId)) {
         return
       }
     } catch (error) {
@@ -139,11 +139,18 @@ export async function mintAutomaticMobilePairingOffer(
       message: 'Orca Relay is not available on this host'
     })
   }
+  const isCurrent = () =>
+    host.isGenerationCurrent(generation) &&
+    registry === host.getDeviceRegistry() &&
+    relayProvider === host.getRelayProvider()
   // Mint the Relay invite before writing to orca-devices.json so failed/aborted mints leave no pending rows.
   let relayPairing: Awaited<ReturnType<MobileRelayPairingProvider['createPairingRelay']>>
   try {
     relayPairing = await relayProvider.createPairingRelay(candidateDeviceId)
   } catch (error) {
+    if (!isCurrent()) {
+      return host.superseded()
+    }
     // Provider errors may contain credentials/metadata; log validated codes only.
     const relayFailure = mobileRelayMintFailureFromUnknown({
       stage: 'create_pairing_relay',
@@ -154,10 +161,6 @@ export async function mintAutomaticMobilePairingOffer(
     console.warn(`[runtime] Failed to create Relay pairing invite: ${relayFailure.code}`)
     return relayMintFailed(relayFailure)
   }
-  const isCurrent = () =>
-    host.isGenerationCurrent(generation) &&
-    registry === host.getDeviceRegistry() &&
-    relayProvider === host.getRelayProvider()
   const retire = () =>
     retireRelayInvite(host, registry, candidateDeviceId, relayPairing.binding, reusingPending)
   if (
@@ -243,7 +246,12 @@ export async function mintAutomaticMobilePairingOffer(
   const published = registry
     .listDevices({ fresh: true })
     .find((row) => row.deviceId === candidateDeviceId)
-  if (!isCurrent() || !published || published.lastSeenAt !== 0) {
+  if (
+    !isCurrent() ||
+    !published ||
+    published.lastSeenAt !== 0 ||
+    isExpiredPairingOffer(published, Date.now())
+  ) {
     await retire()
     return host.superseded()
   }

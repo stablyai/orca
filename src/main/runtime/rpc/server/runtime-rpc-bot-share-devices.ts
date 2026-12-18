@@ -9,27 +9,22 @@ export class RuntimeRpcBotShareDevices extends RuntimeRpcMobileDevices {
    *  provisioned under it: Relay credential queued for revoke, row removed, sockets closed now. */
   async revokeBotShareDevices(botId: string, accountId?: string): Promise<boolean> {
     const store = this.botShareDevices
-    const ended = store
-      ? await this.endBotShareDevices(
-          store,
-          store
-            .list()
-            .filter(
-              (device) =>
-                device.botId === botId &&
-                (accountId === undefined || device.accountId === accountId)
-            )
-        )
-      : false
-    return ended
+    if (!store) {
+      return false
+    }
+    return store.operations.revoke(
+      (device) =>
+        device.botId === botId && (accountId === undefined || device.accountId === accountId),
+      (rows) => this.endBotShareDevices(store, rows)
+    )
   }
 
-  /** Ends the phone `deviceId` its teammate's computer `parentDeviceId` asked for, and no other. */
+  /** Ends the phone its teammate's computer asked for, even during a Relay ID change. */
   async revokeBotSharePhone(parentDeviceId: string, deviceId: string): Promise<boolean> {
     const store = this.botShareDevices
-    const phone = store?.get(deviceId)
-    return store && phone?.parentDeviceId === parentDeviceId
-      ? await this.endBotShareDevices(store, [phone])
+    const matches = store?.operations.phone(parentDeviceId, deviceId)
+    return store && matches
+      ? store.operations.revoke(matches, (rows) => this.endBotShareDevices(store, rows))
       : false
   }
 

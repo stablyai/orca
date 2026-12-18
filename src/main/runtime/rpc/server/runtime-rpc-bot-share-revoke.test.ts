@@ -4,6 +4,8 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import nacl from 'tweetnacl'
 import { describe, expect, it, vi } from 'vitest'
+import * as secureWrite from '../../../../shared/secure-storage/secure-file-async-write'
+import { BotShareDeviceStore } from './pairing/bot-share-device-store'
 import { OrcaRuntimeService } from '../../orca-runtime'
 import { OrcaRuntimeRpcServer } from './runtime-rpc'
 import { revokeDeletedBotShareDevices } from '../../../bots/team-share/bot-share-access'
@@ -77,6 +79,58 @@ describe('revoking a teammate’s share devices', () => {
           .map((device) => device.deviceId)
       ).toEqual([bob.deviceId, otherBot.deviceId])
     } finally {
+      await server.stop()
+      rmSync(userDataPath, { recursive: true, force: true })
+    }
+  })
+
+  it('prevents a staged Relay owner change from restoring a revoked phone key', async () => {
+    const userDataPath = mkdtempSync(join(tmpdir(), 'orca-share-rotation-'))
+    const server = new OrcaRuntimeRpcServer({
+      runtime: new OrcaRuntimeService(),
+      userDataPath,
+      enableWebSocket: true,
+      wsPort: 0
+    })
+    await server.start()
+    const staged = Promise.withResolvers<void>()
+    const release = Promise.withResolvers<void>()
+    try {
+      const store = server.getBotShareDevices()!
+      const grant = { botId: 'bot', accountId: 'account' }
+      const parent = await store.add({ ...grant, scope: 'runtime', devicePublicKeyB64: key() })
+      const phone = await store.add({
+        ...grant,
+        scope: 'mobile',
+        parentDeviceId: parent.deviceId,
+        devicePublicKeyB64: key()
+      })
+      await store.setRelayBinding(phone.deviceId, {
+        ownerIdentityKey: 'old',
+        relayHostId: 'host',
+        relayDeviceId: phone.deviceId
+      })
+      const write = secureWrite.writeSecureFileAsync
+      vi.spyOn(secureWrite, 'writeSecureFileAsync').mockImplementationOnce(async (...args) => {
+        staged.resolve()
+        await release.promise
+        return write(...args)
+      })
+      const replacement = store.replaceRelayDevice(
+        store.get(phone.deviceId)!,
+        { ownerIdentityKey: 'new', relayHostId: 'host', relayDeviceId: 'replacement' },
+        () => {}
+      )
+      await staged.promise
+      const revoke = server.revokeBotSharePhone(parent.deviceId, phone.deviceId)
+      release.resolve()
+      await expect(replacement).rejects.toThrow('share_device_revoked')
+      expect(await revoke).toBe(true)
+      const disk = new BotShareDeviceStore(userDataPath, () => true)
+      expect(disk.list()).toEqual([parent])
+    } finally {
+      release.resolve()
+      vi.restoreAllMocks()
       await server.stop()
       rmSync(userDataPath, { recursive: true, force: true })
     }

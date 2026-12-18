@@ -18,7 +18,18 @@ import { RuntimeRpcPairing } from './runtime-rpc-pairing'
 export class RuntimeRpcBotShareOffers extends RuntimeRpcPairing {
   /** A teammate's device asked to reach a shared bot: see `mintBotShareOffer`. */
   async mintBotShareOffer(ask: BotShareOfferAsk): Promise<BotTeamShareOffer> {
-    return await mintBotShareOffer(await this.botShareOfferDeps(), ask)
+    const store = this.botShareDevices
+    if (!store) {
+      throw new Error('share_offer_unavailable')
+    }
+    return store.operations.offer(
+      {
+        ...ask,
+        parentDeviceId: ask.phone?.parentDeviceId,
+        devicePublicKeyB64: ask.devicePublicKey
+      },
+      async (assertActive) => mintBotShareOffer(await this.botShareOfferDeps(assertActive), ask)
+    )
   }
 
   /** A teammate's computer asked for its phone's key: see `provisionBotSharePhone`. */
@@ -26,25 +37,42 @@ export class RuntimeRpcBotShareOffers extends RuntimeRpcPairing {
     parentDeviceId: string,
     params: BotShareProvisionPhoneParams
   ): Promise<BotShareProvisionedPhone> {
-    return await provisionBotSharePhone(
+    const store = this.botShareDevices
+    const parent = store?.get(parentDeviceId)
+    if (!store || !parent) {
+      throw new Error('share_phone_refused')
+    }
+    return store.operations.offer(
       {
-        ...(await this.botShareOfferDeps()),
-        bots: () => this.runtime.bots.list(),
-        installCredential: (phone, hash) =>
-          installBotSharePhoneCredential(this.runtime.getConnectorCloud(), phone, hash),
-        revokeDevices: (botId, accountId) => this.revokeBotShareDevices(botId, accountId)
+        botId: parent.botId,
+        accountId: parent.accountId,
+        parentDeviceId,
+        devicePublicKeyB64: params.devicePublicKey
       },
-      parentDeviceId,
-      params
+      async (assertActive, install) =>
+        provisionBotSharePhone(
+          {
+            ...(await this.botShareOfferDeps(assertActive)),
+            bots: () => this.runtime.bots.list(),
+            installCredential: (phone, hash) =>
+              install(() =>
+                installBotSharePhoneCredential(this.runtime.getConnectorCloud(), phone, hash)
+              ),
+            revokeDevices: (botId, accountId) => this.revokeBotShareDevices(botId, accountId)
+          },
+          parentDeviceId,
+          params
+        )
     )
   }
 
-  private async botShareOfferDeps(): Promise<BotShareOfferDeps> {
+  private async botShareOfferDeps(assertActive: () => void): Promise<BotShareOfferDeps> {
     const { signal } = this.local.listenerShutdown
     const store = this.botShareDevices
     const hostPublicKeyB64 = this.e2eeKeypair?.publicKeyB64
     let relay: MobileRelayPairingProvider | null | undefined
     const assertCurrent = () => {
+      assertActive()
       if (
         !this.isPairingSessionCurrent(signal) ||
         (relay !== undefined && relay !== this.mobileRelayPairingProvider) ||

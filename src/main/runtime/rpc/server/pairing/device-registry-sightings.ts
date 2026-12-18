@@ -58,6 +58,14 @@ export class DeviceRegistrySightings extends DeviceRegistryStore {
     return this.listPendingDevices('mobile').filter((d) => ids.has(d.deviceId))
   }
 
+  removePendingMobileDevice(deviceId: string): boolean {
+    if (!this.listPendingDevices('mobile').some((d) => d.deviceId === deviceId)) {
+      return false
+    }
+    const next = this.devices.filter((d) => d.deviceId !== deviceId)
+    return !this.save(next, { preservePaired: true }).some((d) => d.deviceId === deviceId)
+  }
+
   listExpiredPairingOffers(scope: DeviceScope): DeviceEntry[] {
     return expiredPairingOffers(this.devices, this.seenDeviceIds).filter((d) => d.scope === scope)
   }

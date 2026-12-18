@@ -78,6 +78,7 @@ export type PairingOfferUnavailable = {
 
 export type MobilePairingOfferArgs = {
   defaultRoute?: DefaultRouteInterfaceLookup
+  chained?: 'delegated-phone' | 'paired-desktop'
   address?: string | null
   connectionMode?: MobilePairingConnectionMode
   name?: string

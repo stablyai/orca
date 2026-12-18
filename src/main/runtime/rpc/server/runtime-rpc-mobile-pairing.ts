@@ -2,6 +2,7 @@ import type { MobilePairingConnectionMode } from '../../../../shared/remote-runt
 import { withTestRelayInvite } from './pairing/runtime-relay-test-invite'
 import { NETWORK_EXPOSURE_FAILED_GUIDANCE } from './pairing/network/network-exposure-guidance'
 import {
+  canJoinMobileRequest,
   createOwnerPairingAdminContext,
   resolveMobilePairingAddress
 } from './pairing/pairing-offer-requests'
@@ -10,6 +11,7 @@ import {
   createDelegatedPhoneServerOffer,
   createPairedDesktopMobileOffer,
   listPairedDesktopMobileDevices,
+  resolveChainedMobileAddress,
   revokePairedDesktopMobileDevice
 } from './pairing/delegated-phone-server-offers'
 import { mayMintDelegatedDevices } from './pairing/delegated-mobile-devices'
@@ -77,7 +79,7 @@ export class RuntimeRpcMobilePairing extends RuntimeRpcBotShareOffers {
 
   createMobilePairingOffer(args: MobilePairingOfferArgs): Promise<MobilePairingOffer> {
     const inFlight = this.mobileRelayPairingOfferInFlight
-    if (inFlight && sameRequest(inFlight.args, args)) {
+    if (inFlight && canJoinMobileRequest(inFlight.args, args)) {
       return inFlight.request
     }
     // Order by user choice, before address lookup, listener recovery or an asynchronous mint.
@@ -99,7 +101,11 @@ export class RuntimeRpcMobilePairing extends RuntimeRpcBotShareOffers {
   ): Promise<MobilePairingOffer> {
     const session = this.capturePairingSession()
     const current = () => session() && generation === this.mobilePairingOfferGeneration
-    const args = input.defaultRoute ? await resolveMobilePairingAddress(this, input) : input
+    const args = input.chained
+      ? await resolveChainedMobileAddress(this.getBoundWebSocketHost(), input)
+      : input.defaultRoute
+        ? await resolveMobilePairingAddress(this, input)
+        : input
     if (!current()) {
       return RELAY_PAIRING_REQUEST_SUPERSEDED
     }
@@ -145,9 +151,34 @@ export class RuntimeRpcMobilePairing extends RuntimeRpcBotShareOffers {
     if (generation !== this.mobilePairingOfferGeneration) {
       return RELAY_PAIRING_REQUEST_SUPERSEDED
     }
-    return args.connectionMode === 'local-only'
-      ? this.createLocalMobilePairingOffer(offer, generation)
-      : this.createAutomaticMobilePairingOffer(offer, generation)
+    if (args.connectionMode === 'local-only') {
+      return this.createLocalMobilePairingOffer(offer, generation)
+    }
+    const registry = this.deviceRegistry
+    const provider = this.mobileRelayPairingProvider
+    const result = await this.createAutomaticMobilePairingOffer(offer, generation)
+    if (result.available) {
+      return args.chained && !args.address ? { ...result, endpoint: null } : result
+    }
+    if (
+      args.chained !== 'delegated-phone' ||
+      !args.address ||
+      result.relayFailure?.code === 'relay_request_superseded'
+    ) {
+      return result
+    }
+    if (
+      !this.local.pairingAllowed ||
+      generation !== this.mobilePairingOfferGeneration ||
+      registry !== this.deviceRegistry ||
+      (provider && provider !== this.mobileRelayPairingProvider)
+    ) {
+      return RELAY_PAIRING_REQUEST_SUPERSEDED
+    }
+    return this.createLocalMobilePairingOffer(
+      { ...offer, connectionMode: 'local-only' },
+      generation
+    )
   }
 
   private retirePendingMobileOffers(filter: {
@@ -163,7 +194,7 @@ export class RuntimeRpcMobilePairing extends RuntimeRpcBotShareOffers {
         }
       }
       if (filter.deviceId !== undefined && pending.length) {
-        registry?.removeDevice(filter.deviceId)
+        registry?.removePendingMobileDevice(filter.deviceId)
       }
       return true
     } catch (error) {
@@ -272,18 +303,4 @@ export class RuntimeRpcMobilePairing extends RuntimeRpcBotShareOffers {
   discardPendingMobilePairingDevice(deviceId: string): void {
     this.retirePendingMobileOffers({ deviceId })
   }
-}
-
-function sameRequest(a: MobilePairingOfferArgs, b: MobilePairingOfferArgs): boolean {
-  return (
-    (a.connectionMode ?? 'automatic') === (b.connectionMode ?? 'automatic') &&
-    a.address === b.address &&
-    a.defaultRoute === b.defaultRoute &&
-    (a.reach ?? 'network') === (b.reach ?? 'network') &&
-    (a.exposure ?? 'widen') === (b.exposure ?? 'widen') &&
-    a.createdByDeviceId === b.createdByDeviceId &&
-    a.name === b.name &&
-    a.offerTtlMs === b.offerTtlMs &&
-    (a.rotate === true) === (b.rotate === true)
-  )
 }

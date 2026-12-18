@@ -286,3 +286,22 @@ export function createOwnerPairingAdminContext(args: {
     }
   }
 }
+
+// A rotation satisfies an ordinary read. A later rotation must invalidate a read’s token.
+export function canJoinMobileRequest(
+  active: MobilePairingOfferArgs,
+  incoming: MobilePairingOfferArgs
+): boolean {
+  return (
+    (active.connectionMode ?? 'automatic') === (incoming.connectionMode ?? 'automatic') &&
+    active.chained === incoming.chained &&
+    active.address === incoming.address &&
+    active.defaultRoute === incoming.defaultRoute &&
+    (active.reach ?? 'network') === (incoming.reach ?? 'network') &&
+    (active.exposure ?? 'widen') === (incoming.exposure ?? 'widen') &&
+    active.createdByDeviceId === incoming.createdByDeviceId &&
+    active.name === incoming.name &&
+    active.offerTtlMs === incoming.offerTtlMs &&
+    (!incoming.rotate || active.rotate === true)
+  )
+}

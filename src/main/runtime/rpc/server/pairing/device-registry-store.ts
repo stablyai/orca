@@ -2,7 +2,12 @@ import { join } from 'node:path'
 import { removeStaleDurableWriteTempFiles } from '../../../../filesystem/durable-file-write'
 import { DEVICE_REGISTRY_FILENAME } from './mobile-pairing-files'
 import { withoutEphemeralRows } from './ephemeral-device-rows'
-import { DeviceRegistryWriter, mergeDeviceRegistrySave } from './device-registry-disk-merge'
+import {
+  DeviceRegistryWriter,
+  mergeDeviceRegistrySave,
+  type RegistrySaveOptions
+} from './device-registry-disk-merge'
+import type { DeviceRevocation } from './device-revocation-plan'
 import { isPairedMobileDevice, type DeviceEntry, type TokenDeviceEntry } from './device-entry'
 import { hasPlaintextTokens, matchesDeviceToken } from './device-token-hash'
 import { usesLegacyE2EE } from './device-sighting'
@@ -109,8 +114,13 @@ export class DeviceRegistryStore {
     this.onPairedDevicesChanged = listener
   }
 
+  revokeDevices(revocation: DeviceRevocation): boolean {
+    const written = this.save(this.devices, { durable: true, revocation })
+    return revocation.complete(written)
+  }
+
   protected saveOrLog(
-    options: { durable?: boolean },
+    options: RegistrySaveOptions,
     action: string,
     before = this.devices,
     next = this.devices
@@ -193,7 +203,7 @@ export class DeviceRegistryStore {
   /** Writes `devices` merged over the file as it is now; memory takes the result. */
   protected save(
     devices: readonly DeviceEntry[],
-    options: { durable?: boolean } = {},
+    options: RegistrySaveOptions = {},
     before: readonly DeviceEntry[] = this.devices
   ): DeviceEntry[] {
     this.assertReadable()

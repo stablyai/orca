@@ -56,6 +56,20 @@ describe('device registry saves over an externally edited file', () => {
     expect(notify).toHaveBeenCalled()
   })
 
+  it('cannot renew a retired Relay offer by saving an older never-expiring copy', () => {
+    const registry = new DeviceRegistry(dir)
+    const phone = registry.addDevice('Phone', 'mobile', 'relay')
+    registry.setRelayBinding(phone.deviceId, {
+      relayDeviceId: phone.deviceId,
+      relayHostId: 'host',
+      ownerIdentityKey: 'owner'
+    })
+    new DeviceRegistry(dir).retirePendingMobileOffers({ deviceId: phone.deviceId })
+    registry.addDevice('Desktop', 'runtime')
+    expect(new DeviceRegistry(dir).validateToken(phone.token)).toBeNull()
+    expect(registry.getPendingDevice('mobile')).toBeNull()
+  })
+
   it('keeps a device removed on disk removed through a pending lastSeen flush', async () => {
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
     const { registry, desktop, phone } = pairedRegistry()

@@ -46,6 +46,48 @@ describe('revoking a paired client', () => {
     }
   })
 
+  it('revokes a newly seen child and its new Relay binding before reporting success', async () => {
+    const userDataPath = mkdtempSync(join(tmpdir(), 'orca-cascade-'))
+    const server = new OrcaRuntimeRpcServer({
+      runtime: new OrcaRuntimeService(),
+      userDataPath,
+      enableWebSocket: true,
+      wsPort: 0
+    })
+    await server.start()
+    try {
+      const registry = server.getDeviceRegistry()!
+      const parent = registry.addDevice('Desktop', 'runtime')
+      const child = registry.addDevice('Phone', 'mobile', 'relay', [], {
+        createdByDeviceId: parent.deviceId
+      })
+      const binding = {
+        relayDeviceId: child.deviceId,
+        relayHostId: 'host',
+        ownerIdentityKey: 'first'
+      }
+      registry.setRelayBinding(child.deviceId, binding)
+      const sibling = new DeviceRegistry(userDataPath)
+      const outbox = server.getRelayRevokeOutbox()
+      const enqueue = outbox.enqueue.bind(outbox)
+      vi.spyOn(outbox, 'enqueue').mockImplementationOnce((old) => {
+        const item = enqueue(old)
+        sibling.updateLastSeen(child.deviceId)
+        sibling.setRelayBinding(child.deviceId, { ...binding, ownerIdentityKey: 'second' })
+        return item
+      })
+
+      expect(server.revokeRuntimeAccess(parent.deviceId)).toBe(true)
+      const disk = new DeviceRegistry(userDataPath)
+      expect(disk.validateToken(child.token)).toBeNull()
+      expect(disk.listDevices()).toEqual([])
+      expect(outbox.pendingFor('second', 'host')).toMatchObject([{ relayDeviceId: child.deviceId }])
+    } finally {
+      await server.stop()
+      rmSync(userDataPath, { recursive: true, force: true })
+    }
+  })
+
   it('allows only the owner to list safe metadata and revoke a client and the links it minted', async () => {
     const userDataPath = mkdtempSync(join(tmpdir(), 'orca-offer-creator-revoke-'))
     const server = new OrcaRuntimeRpcServer({

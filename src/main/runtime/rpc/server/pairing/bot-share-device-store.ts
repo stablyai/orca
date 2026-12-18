@@ -11,6 +11,7 @@ import {
 import { writeSecureFileAsync } from '../../../../../shared/secure-storage/secure-file-async-write'
 import type { RelayDeviceBinding } from '../../../mobile-cloud-relay/pairing/relay-revoke-outbox'
 import { isMissingFileError, quarantineCorruptRegistry } from './device-registry-corruption'
+import { BotShareDeviceOperations } from './bot-share-device-operations'
 import { sameRelayFamily } from './relay-binding-family'
 import { BOT_SHARE_DEVICES_FILENAME } from './mobile-pairing-files'
 import {
@@ -38,6 +39,7 @@ export class BotShareDeviceStore {
   /** Rows this build couldn't read, written back as they were: they may be another build's devices. */
   private unparsedRows: unknown[] = []
   private writing: Promise<void> = Promise.resolve()
+  readonly operations = new BotShareDeviceOperations(() => this.devices)
 
   constructor(
     userDataPath: string,
@@ -141,17 +143,30 @@ export class BotShareDeviceStore {
       relayBinding: binding,
       retiredBinding: previous.relayBinding
     }
-    await this.save((devices) => {
-      if (!devices.includes(previous) || previous.retiredBinding || this.get(deviceId)) {
-        throw new Error('share_offer_unavailable')
-      }
-      return devices.map((row) => {
-        if (row === previous) {
-          return replacement
+    await this.save(
+      (devices) => {
+        if (!devices.includes(previous) || previous.retiredBinding || this.get(deviceId)) {
+          throw new Error('share_offer_unavailable')
         }
-        return row.parentDeviceId === previous.deviceId ? { ...row, parentDeviceId: deviceId } : row
-      })
-    }, assertCurrent)
+        return devices.map((row) => {
+          if (row === previous) {
+            return replacement
+          }
+          return row.parentDeviceId === previous.deviceId
+            ? { ...row, parentDeviceId: deviceId }
+            : row
+        })
+      },
+      () => {
+        assertCurrent()
+        this.operations.assertWritable(previous)
+        for (const child of this.devices) {
+          if (child.parentDeviceId === previous.deviceId) {
+            this.operations.assertWritable(child)
+          }
+        }
+      }
+    )
     return replacement
   }
 
@@ -196,7 +211,13 @@ export class BotShareDeviceStore {
           }
           return { ...device, relayBinding: binding }
         }),
-      assertCurrent
+      () => {
+        assertCurrent?.()
+        const current = this.get(deviceId)
+        if (current) {
+          this.operations.assertWritable(current)
+        }
+      }
     )
     return bound
   }

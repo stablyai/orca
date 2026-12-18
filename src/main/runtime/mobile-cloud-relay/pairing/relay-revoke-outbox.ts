@@ -1,6 +1,6 @@
 import { RELAY_REVOKE_OUTBOX_FILENAME } from '../../rpc/server/pairing/mobile-pairing-files'
 import { randomUUID } from 'node:crypto'
-import { existsSync, readFileSync } from 'node:fs'
+import { readFileSync, statSync } from 'node:fs'
 import { join } from 'node:path'
 import {
   hardenExistingSecureFile,
@@ -39,6 +39,7 @@ function isItem(value: unknown): value is RelayRevokeOutboxItem {
 
 export class RelayRevokeOutbox {
   private readonly path: string
+  private cached?: { stamp: string; byOwner: Map<string, RelayRevokeOutboxItem[]> }
 
   constructor(userDataPath: string) {
     this.path = join(userDataPath, RELAY_REVOKE_OUTBOX_FILENAME)
@@ -64,19 +65,26 @@ export class RelayRevokeOutbox {
   }
 
   pendingFor(ownerIdentityKey: string, relayHostId: string): readonly RelayRevokeOutboxItem[] {
-    if (!existsSync(this.path)) {
-      return []
-    }
     try {
-      return this.read().filter(
-        (item): item is RelayRevokeOutboxItem =>
-          isItem(item) &&
-          item.ownerIdentityKey === ownerIdentityKey &&
-          item.relayHostId === relayHostId
-      )
+      const stamp = this.stamp()
+      if (!stamp) {
+        this.cached = undefined
+        return []
+      }
+      if (stamp !== this.cached?.stamp) {
+        this.read(true)
+      }
+      const items = this.cached?.byOwner.get(JSON.stringify([ownerIdentityKey, relayHostId]))
+      return items?.map((item) => ({ ...item })) ?? []
     } catch {
+      this.cached = undefined
       return []
     }
+  }
+
+  private stamp(): string | undefined {
+    const stat = statSync(this.path, { bigint: true, throwIfNoEntry: false })
+    return stat && `${stat.dev}:${stat.ino}:${stat.size}:${stat.mtimeNs}:${stat.ctimeNs}`
   }
 
   remove(reqId: string): Promise<void> {
@@ -92,15 +100,24 @@ export class RelayRevokeOutbox {
   }
 
   private save(items: readonly unknown[]): void {
+    this.cached = undefined
     writeSecureJsonFile(this.path, items)
   }
 
   // Preserve unknown rows on mutation and refuse to replace an unreadable outbox.
-  private read(): unknown[] {
+  private read(cacheForDemand = false): unknown[] {
+    if (cacheForDemand) {
+      this.cached = undefined
+    }
     try {
       hardenExistingSecureFile(this.path)
+      // Stamp after hardening (chmod changes ctime), before reading a possible sibling rename.
+      const stamp = cacheForDemand && this.stamp()
       const parsed: unknown = JSON.parse(readFileSync(this.path, 'utf-8'))
       if (Array.isArray(parsed)) {
+        if (stamp) {
+          this.cached = { stamp, byOwner: indexPending(parsed) }
+        }
         return parsed
       }
     } catch (error) {
@@ -112,4 +129,17 @@ export class RelayRevokeOutbox {
       `Cannot read the relay revoke outbox at ${this.path}. Refusing to overwrite it.`
     )
   }
+}
+
+function indexPending(items: readonly unknown[]): Map<string, RelayRevokeOutboxItem[]> {
+  const byOwner = new Map<string, RelayRevokeOutboxItem[]>()
+  for (const item of items) {
+    if (isItem(item)) {
+      const key = JSON.stringify([item.ownerIdentityKey, item.relayHostId])
+      const group = byOwner.get(key) ?? []
+      group.push(item)
+      byOwner.set(key, group)
+    }
+  }
+  return byOwner
 }

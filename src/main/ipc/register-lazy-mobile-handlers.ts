@@ -53,8 +53,11 @@ export function registerLazyMobileHandlers(
           handle(channel, listener) {
             ipc.handle(channel, async (event, ...args) => {
               rpcServer.assertPairingAllowed()
-              await server.ensurePairingListener()
-              rpcServer.assertPairingAllowed()
+              // QR requests order themselves before listener preparation can yield.
+              if (channel !== 'mobile:getPairingQR') {
+                await server.ensurePairingListener()
+                rpcServer.assertPairingAllowed()
+              }
               return listener(event, ...args)
             })
           }

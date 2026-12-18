@@ -6,9 +6,16 @@ import {
 } from '../../../../../shared/secure-storage/secure-file'
 import { writeSecureFileAsync } from '../../../../../shared/secure-storage/secure-file-async-write'
 import type { DeviceEntry } from './device-entry'
+import type { DeviceRevocation } from './device-revocation-plan'
 import { stripPlaintextTokensForDisk } from './device-token-hash'
 import { isMissingFileError, quarantineCorruptRegistry } from './device-registry-corruption'
 import { readDeviceRegistryFile, type DeviceRegistryFileRead } from './device-registry-file-read'
+
+export type RegistrySaveOptions = {
+  durable?: boolean
+  preservePaired?: boolean
+  revocation?: DeviceRevocation
+}
 
 // Phones recheck auth on every frame and request; one stat a second bounds a disk revoke's lag.
 const EXTERNAL_EDIT_CHECK_INTERVAL_MS = 1000
@@ -31,26 +38,36 @@ export function mergeDeviceRegistrySave(
   before: readonly DeviceEntry[],
   next: readonly DeviceEntry[],
   disk: DeviceRegistryFileRead,
-  removed: ReadonlySet<string> = new Set()
+  removed: ReadonlySet<string> = new Set(),
+  preservePaired = false
 ): DeviceEntry[] {
   const known = new Set([...before.map((device) => device.deviceId), ...removed])
   const onDisk = new Map(disk.devices.map((device) => [device.deviceId, device]))
   const saving = new Set(next.map((device) => device.deviceId))
-  const pending = new Set(
-    before.filter((d) => d.scope === 'mobile' && d.lastSeenAt === 0).map((d) => d.deviceId)
-  )
+  const pending =
+    preservePaired &&
+    new Set(before.filter((d) => d.scope === 'mobile' && d.lastSeenAt === 0).map((d) => d.deviceId))
   return [
     ...next
       .filter((device) => onDisk.has(device.deviceId) || !known.has(device.deviceId))
       .map((device) => withLatestSighting(device, onDisk.get(device.deviceId))),
     ...disk.devices.filter(
       ({ deviceId, lastSeenAt }) =>
-        !saving.has(deviceId) && (!known.has(deviceId) || (pending.has(deviceId) && lastSeenAt > 0))
+        !saving.has(deviceId) &&
+        (!known.has(deviceId) || (pending && pending.has(deviceId) && lastSeenAt > 0))
     )
   ]
 }
 
 function withLatestSighting(device: DeviceEntry, disk: DeviceEntry | undefined): DeviceEntry {
+  // Retirement precedes Relay revocation. A stale pending copy cannot extend that deadline.
+  if (
+    disk?.lastSeenAt === 0 &&
+    device.lastSeenAt === 0 &&
+    (disk.offerExpiresAt ?? Infinity) < (device.offerExpiresAt ?? Infinity)
+  ) {
+    return { ...device, offerExpiresAt: disk.offerExpiresAt }
+  }
   if (!disk || disk.lastSeenAt <= device.lastSeenAt) {
     return device
   }
@@ -121,8 +138,7 @@ export class DeviceRegistryWriter {
   write(
     before: readonly DeviceEntry[],
     next: readonly DeviceEntry[],
-    options: {
-      durable?: boolean
+    options: RegistrySaveOptions & {
       backupCorrupt?: boolean
       onCorruptBackedUp?: () => void
       onPublished?: (published: DeviceEntry[]) => void
@@ -144,6 +160,9 @@ export class DeviceRegistryWriter {
         (unchanged = readRawRegistry(this.registryPath) === prepared.snapshot)
       const onPublished = (): void => {
         this.readStamp = null
+        for (const device of options.revocation?.plan ?? []) {
+          this.removedIds.add(device.deviceId)
+        }
         options.onPublished?.(prepared.persisted)
       }
       if (options.durable) {
@@ -235,7 +254,7 @@ export class DeviceRegistryWriter {
   private prepareWriteAttempt(
     before: readonly DeviceEntry[],
     next: readonly DeviceEntry[],
-    options: { backupCorrupt?: boolean; onCorruptBackedUp?: () => void },
+    options: RegistrySaveOptions & { backupCorrupt?: boolean; onCorruptBackedUp?: () => void },
     state: { backedUpCorrupt: boolean },
     lastAttempt: boolean
   ): { kind: 'torn' } | { kind: 'ready'; snapshot: string | null; persisted: DeviceEntry[] } {
@@ -248,6 +267,9 @@ export class DeviceRegistryWriter {
     ) {
       // Still being written by someone else; a torn read proves nothing, so wait and re-read.
       return { kind: 'torn' }
+    }
+    if (options.revocation && (disk.unreadable || disk.corruptFilePending)) {
+      throw new Error('Cannot verify the device revocation against an unreadable registry')
     }
     if (options.backupCorrupt && !state.backedUpCorrupt) {
       if (disk.unreadable) {
@@ -264,8 +286,10 @@ export class DeviceRegistryWriter {
     const merged =
       disk.unreadable || disk.corruptFilePending
         ? [...next]
-        : mergeDeviceRegistrySave(before, next, disk, this.removedIds)
-    return { kind: 'ready', snapshot, persisted: merged.map(stripPlaintextTokensForDisk) }
+        : mergeDeviceRegistrySave(before, next, disk, this.removedIds, options.preservePaired)
+    const revoked = options.revocation?.prepare([...before, ...disk.devices])
+    const retained = revoked ? merged.filter((row) => !revoked.has(row.deviceId)) : merged
+    return { kind: 'ready', snapshot, persisted: retained.map(stripPlaintextTokensForDisk) }
   }
 }
 

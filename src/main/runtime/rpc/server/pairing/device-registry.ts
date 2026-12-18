@@ -63,7 +63,7 @@ export class DeviceRegistry extends DeviceRegistrySightings {
     const entry = mintTokenDevice(name, scope, pairingReach, grants, options)
     const nextDevices = [...existingDevices, entry]
     // Credentials become valid only after durable persistence.
-    this.devices = this.save(nextDevices)
+    this.devices = this.save(nextDevices, { preservePaired: existingDevices !== this.devices })
     this.sessionTokens.set(entry.deviceId, entry.token)
     return { ...(this.getDevice(entry.deviceId) ?? entry), token: entry.token }
   }
@@ -81,7 +81,7 @@ export class DeviceRegistry extends DeviceRegistrySightings {
     // Relay-bound rows leave through the caller's discard, which queues the cloud revoke first.
     const live = withoutExpiredUnboundOffers(this.devices, this.seenDeviceIds)
     if (live !== this.devices) {
-      this.saveOrLog({}, 'prune expired pairing offers', this.devices, live)
+      this.saveOrLog({ preservePaired: true }, 'prune expired pairing offers', this.devices, live)
     }
     // Reuse only identical grants so re-advertisement cannot expand permissions.
     const existing = this.getPendingDevice(
@@ -168,13 +168,11 @@ export class DeviceRegistry extends DeviceRegistrySightings {
   }
 
   removeDevices(deviceIds: ReadonlySet<string>): boolean {
-    this.dropSessionTokens(deviceIds)
-    const nextDevices = this.devices.filter((device) => !deviceIds.has(device.deviceId))
-    if (nextDevices.length === this.devices.length) {
+    const next = this.devices.filter((device) => !deviceIds.has(device.deviceId))
+    if (next.length === this.devices.length) {
       return false
     }
-    this.devices = this.save(nextDevices)
-    return true
+    return this.save(next).every((device) => !deviceIds.has(device.deviceId))
   }
 
   /** The offer re-advertisement under `offerTtlMs` would reuse (only when its token is still in memory). */

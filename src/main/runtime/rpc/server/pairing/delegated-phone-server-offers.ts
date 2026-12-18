@@ -10,7 +10,11 @@ import type {
   PairedDesktopMobileOfferResult,
   PairedDesktopRevokeMobileResult
 } from '../../../../../shared/remote-runtime/pairing/paired-desktop-mobile-offer-contract'
-import type { MobilePairingOffer, PairingOfferUnavailable } from '../runtime-rpc-pairing-types'
+import type {
+  MobilePairingOffer,
+  MobilePairingOfferArgs,
+  PairingOfferUnavailable
+} from '../runtime-rpc-pairing-types'
 import { isPairedMobileDevice, type DeviceEntry } from './device-entry'
 import {
   getDefaultPairingAddress,
@@ -35,7 +39,6 @@ type ChainedOfferServer = Pick<
   RuntimeRpcMobilePairing,
   | 'capturePairingSession'
   | 'createMobilePairingOffer'
-  | 'getBoundWebSocketHost'
   | 'getDeviceRegistry'
   | 'discardPendingMobilePairingDevice'
 >
@@ -52,7 +55,7 @@ export async function createDelegatedPhoneServerOffer(
     {
       connectionMode: params.connectionMode ?? 'local-only',
       name: caller.name,
-      fallbackToLocalOnRelayFailure: true,
+      chained: 'delegated-phone',
       noLanGuidance: NO_LAN_ROUTE_GUIDANCE,
       revokedGuidance: 'This phone was unpaired.'
     },
@@ -83,7 +86,7 @@ export async function createPairedDesktopMobileOffer(
       connectionMode: params.connectionMode,
       rotate: params.rotate,
       name: `Mobile ${new Date().toLocaleDateString()}`,
-      fallbackToLocalOnRelayFailure: false,
+      chained: 'paired-desktop',
       noLanGuidance: DESKTOP_NO_LAN_ROUTE_GUIDANCE,
       revokedGuidance: 'This computer’s pairing was revoked.'
     },
@@ -105,7 +108,7 @@ async function createChainedMobileOffer(
     connectionMode: 'automatic' | 'local-only'
     rotate?: boolean
     name: string
-    fallbackToLocalOnRelayFailure: boolean
+    chained: 'delegated-phone' | 'paired-desktop'
     noLanGuidance: string
     revokedGuidance: string
   },
@@ -118,16 +121,10 @@ async function createChainedMobileOffer(
     reason: 'websocket_unavailable',
     guidance: 'Runtime RPC server is stopping'
   } as const
-  const bound = server.getBoundWebSocketHost()
-  const address =
-    bound !== null && pinnedListenerAddress(bound) !== null
-      ? await getDefaultPairingAddress(bound, lookup)
-      : null
-  if (!current()) {
-    return stopped
-  }
-  const offer = {
-    address,
+  const result = await server.createMobilePairingOffer({
+    chained: options.chained,
+    defaultRoute: lookup,
+    connectionMode: options.connectionMode,
     name: options.name,
     rotate: options.rotate,
     offerTtlMs: DELEGATED_OFFER_TTL_MS,
@@ -135,11 +132,14 @@ async function createChainedMobileOffer(
     // The caller's reach, so this pairing never makes a restart bind every interface.
     reach: caller.pairingReach ?? 'network',
     exposure: 'as-bound'
-  } as const
-  const offered = await mintOffer(server, offer, address, options, current)
+  })
   if (!current()) {
     return stopped
   }
+  if (result === noDirectRoute) {
+    return { available: false, reason: 'no_route', guidance: options.noLanGuidance }
+  }
+  const offered = answer(result)
   // Revoked while the offer was minted: the cascade already ran and would never reach it.
   if (offered.available && !server.getDeviceRegistry()?.getDevice(caller.deviceId)) {
     server.discardPendingMobilePairingDevice(offered.deviceId)
@@ -148,46 +148,27 @@ async function createChainedMobileOffer(
   return offered
 }
 
-async function mintOffer(
-  server: Pick<RuntimeRpcMobilePairing, 'createMobilePairingOffer'>,
-  offer: Omit<Parameters<RuntimeRpcMobilePairing['createMobilePairingOffer']>[0], 'connectionMode'>,
-  address: string | null,
-  options: {
-    connectionMode: 'automatic' | 'local-only'
-    fallbackToLocalOnRelayFailure: boolean
-    noLanGuidance: string
-  },
-  current: () => boolean
-): Promise<PairedDesktopMobileOfferResult> {
-  const direct = address !== null
-  if (options.connectionMode === 'automatic') {
-    // The server's own Relay sign-in and team policy decide whether it can mint here.
-    const relayed = await server.createMobilePairingOffer({ ...offer, connectionMode: 'automatic' })
-    // A newer request took the mint's turn: retrying beats a LAN-only pairing that refuses Relay.
-    if (
-      relayed.available ||
-      !current() ||
-      !options.fallbackToLocalOnRelayFailure ||
-      !address ||
-      relayed.relayFailure?.code === 'relay_request_superseded'
-    ) {
-      return answer(relayed, direct)
-    }
-  }
-  if (!address) {
-    return {
-      available: false,
-      reason: 'no_route',
-      guidance: options.connectionMode === 'automatic' ? NO_ROUTE_GUIDANCE : options.noLanGuidance
-    }
-  }
-  return answer(
-    await server.createMobilePairingOffer({ ...offer, connectionMode: 'local-only' }),
-    true
-  )
+const noDirectRoute: PairingOfferUnavailable = {
+  available: false,
+  reason: 'invalid_advertised_endpoint',
+  guidance: NO_LAN_ROUTE_GUIDANCE
 }
 
-function answer(offer: MobilePairingOffer, direct: boolean): PairedDesktopMobileOfferResult {
+export async function resolveChainedMobileAddress(
+  bound: string | null,
+  args: MobilePairingOfferArgs
+): Promise<MobilePairingOfferArgs | PairingOfferUnavailable> {
+  const address =
+    bound !== null && pinnedListenerAddress(bound) !== null
+      ? await getDefaultPairingAddress(bound, args.defaultRoute)
+      : null
+  if (!address && args.connectionMode === 'local-only') {
+    return noDirectRoute
+  }
+  return { ...args, address }
+}
+
+function answer(offer: MobilePairingOffer): PairedDesktopMobileOfferResult {
   if (!offer.available) {
     return {
       available: false,
@@ -201,7 +182,7 @@ function answer(offer: MobilePairingOffer, direct: boolean): PairedDesktopMobile
     pairingUrl: offer.pairingUrl,
     deviceId: offer.deviceId,
     connectionMode: offer.connectionMode,
-    direct,
+    direct: offer.endpoint !== null,
     offerExpiresAt: offer.offerExpiresAt
   }
 }

@@ -21,7 +21,7 @@ import type {
   PairingRevokeDeviceResult
 } from '../../../../shared/remote-runtime/pairing/pairing-device-admin-contract'
 import { RuntimeRpcBinaryRouting } from './runtime-rpc-binary-routing'
-import { planDeviceRevocation } from './pairing/device-revocation-plan'
+import { DeviceRevocation } from './pairing/device-revocation-plan'
 import { droppedDelegatedPhones, mayMintDelegatedDevices } from './pairing/delegated-mobile-devices'
 import { hostsRuntimeChildren } from './pairing/wsl-orcad-runtime-children'
 import { settleRemovedPairedClient } from '../../orchestration/federation/client-asks/client-ask-queue'
@@ -108,26 +108,31 @@ export class RuntimeRpcMobileDevices extends RuntimeRpcBinaryRouting {
     if (!registry || roots.length === 0) {
       return registry !== null
     }
-    const { plan, revokedIds } = planDeviceRevocation(roots, registry.listDevices({ fresh: true }))
-    // Keep cleanup facts in the registry if the Relay outbox cannot accept the revoke.
-    for (const device of plan) {
-      // Any device Relay admits (a phone, or a computer paired over Relay) loses its credential there.
+    const revocation = new DeviceRevocation(roots, (device) => {
       if (device.relayBinding && !this.queueRelayDeviceRevoke(device.relayBinding)) {
         return false
       }
       if (device.scope === 'mobile') {
-        const { deviceId } = device
-        this.queuePushUnregister(deviceId, device.pushRegistration?.registrationId)
-        // Its keys to agents shared with this computer's account end on their hosts too.
-        void sharedHostPhoneGrants().then((phones) => phones?.forgetPhone(deviceId))
+        this.queuePushUnregister(device.deviceId, device.pushRegistration?.registrationId)
       }
+      return true
+    })
+    try {
+      if (!registry.revokeDevices(revocation)) {
+        return false
+      }
+    } catch (error) {
+      console.error('[runtime] Failed to revoke paired devices:', error)
+      return false
     }
-    registry.removeDevices(revokedIds)
-    for (const deviceId of revokedIds) {
+    for (const { deviceId } of revocation.plan) {
       this.mobileSocketWiring?.terminateDeviceConnections(deviceId)
     }
-    for (const device of plan) {
+    for (const device of revocation.plan) {
       const { deviceId } = device
+      if (device.scope === 'mobile') {
+        void sharedHostPhoneGrants().then((phones) => phones?.forgetPhone(deviceId))
+      }
       if (device.scope === 'mobile' || device.relayBinding) {
         this.mobileRelayPairingProvider?.onDemandStateChanged?.()
       }
