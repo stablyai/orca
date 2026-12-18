@@ -134,6 +134,8 @@ export async function wakeStructuredMailQueue(
     ) {
       try {
         await host.conversation(sessionId)
+        // Preserve settlement's queue wake: an already-open chat's conversation() is a no-op.
+        host.wakeQueuedMessages(sessionId)
         return
       } catch (error) {
         console.warn('[orchestration] attaching a chat for parked mail failed', {

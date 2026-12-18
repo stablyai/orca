@@ -18,13 +18,14 @@ afterEach(() => {
 })
 
 describe('wakeParkedStructuredMail', () => {
-  it('redelivers after a successful wake and surfaces wake rejections', async () => {
+  it('redelivers only when a fence exists after wake; otherwise backs off', async () => {
     const redeliver = vi.fn()
     const scheduleRefused = vi.fn()
     wakeParkedStructuredMail({
       wakeQueue: async () => undefined,
       redeliver,
       scheduleRefused,
+      currentFence: () => 1,
       sessionId: SESSION,
       mailboxHandle: 'run:1'
     })
@@ -33,12 +34,24 @@ describe('wakeParkedStructuredMail', () => {
     await Promise.resolve()
     expect(redeliver).toHaveBeenCalledWith('run:1')
 
+    wakeParkedStructuredMail({
+      wakeQueue: async () => undefined,
+      redeliver,
+      currentFence: () => null,
+      sessionId: SESSION,
+      mailboxHandle: 'run:null'
+    })
+    await Promise.resolve()
+    await Promise.resolve()
+    expect(redeliver).toHaveBeenCalledTimes(1)
+
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
     wakeParkedStructuredMail({
       wakeQueue: async () => {
         throw new Error('attach refused')
       },
       redeliver,
+      currentFence: () => 1,
       sessionId: SESSION,
       mailboxHandle: 'run:2'
     })
@@ -51,14 +64,14 @@ describe('wakeParkedStructuredMail', () => {
 })
 
 describe('structured mail park wakes reachable chats', () => {
-  it('wakes and schedules a fresh mailbox pass when admission parks on a null fence', async () => {
+  it('wakes without immediate redeliver when admission parks on a null fence', async () => {
     const { mailbox, wakes, redelivers, drain } = harness({ fence: null })
     await drain(mailbox)
     expect(wakes).toEqual([{ sessionId: SESSION, mailboxHandle: mailbox }])
-    expect(redelivers).toContain(mailbox)
+    expect(redelivers).not.toContain(mailbox)
   })
 
-  it('wakes and schedules a fresh mailbox pass when admission parks on an unattached send', async () => {
+  it('wakes and redelivers when admission parks on an unattached send', async () => {
     const { mailbox, wakes, redelivers, drain, sends } = harness({
       plan: () => ({ kind: 'unattached' })
     })

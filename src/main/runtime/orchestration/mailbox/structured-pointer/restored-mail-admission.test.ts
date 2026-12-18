@@ -44,7 +44,7 @@ function botChat(
           location: { workspaceId: 'w', executionHostId: null }
         }),
         isSessionExplicitlyClosed: () => false,
-        getConversation: () => ({ currentFence: 3 })
+        getConversation: (): { currentFence: number } | null => ({ currentFence: 3 })
       }
     },
     conversation: async () => {
@@ -76,7 +76,7 @@ it('lifts a bot chat restart hold on its lane after opening it, and delivers aft
 it('attaches a cold reachable chat when wakeQueue asks for attachCold', async () => {
   const chat = botChat({ pauses: [] })
   await wakeStructuredMailQueue(chat.host as never, SESSION, MAILBOX, { attachCold: true })
-  expect(chat.steps).toEqual(['open'])
+  expect(chat.steps).toEqual(['open', 'plain wake'])
   expect(chat.writes).toEqual([])
 })
 

@@ -7,18 +7,22 @@ export function isStructuredMailResend(
   return input.length > 0 && 'row' in input[0]!
 }
 
-/** Attach/wake a still-reachable chat, schedule start retries, then run a fresh mailbox pass. */
+/** Attach/wake a still-reachable chat and schedule start retries. Redeliver immediately only when a
+ *  fence exists after the wake (admission can send); a still-null fence waits on refused backoff. */
 export function wakeParkedStructuredMail(input: {
   wakeQueue: (sessionId: string, mailboxHandle?: string) => void | Promise<void>
   redeliver: (mailboxHandle: string) => void
   scheduleRefused?: () => void
+  currentFence?: () => number | null
   sessionId: string
   mailboxHandle: string
 }): void {
-  const { wakeQueue, redeliver, scheduleRefused, sessionId, mailboxHandle } = input
+  const { wakeQueue, redeliver, scheduleRefused, currentFence, sessionId, mailboxHandle } = input
   void Promise.resolve(wakeQueue(sessionId, mailboxHandle)).then(
     () => {
-      queueMicrotask(() => redeliver(mailboxHandle))
+      if ((currentFence?.() ?? null) !== null) {
+        queueMicrotask(() => redeliver(mailboxHandle))
+      }
     },
     (error: unknown) => {
       console.warn('[orchestration] waking parked structured mail failed', {
