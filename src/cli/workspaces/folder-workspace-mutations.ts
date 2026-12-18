@@ -28,6 +28,7 @@ import { followUpServerFlag } from '../hosts/remote-server-selection'
 import type { RuntimeClient } from '../runtime/client'
 import type { RuntimeRpcSuccess } from '../../shared/remote-runtime/rpc/runtime-rpc-envelope'
 import { getWorktreeReadFlags } from './worktree-unread-flag'
+import { muteAfterSet } from './worktree-notification-mute'
 import {
   callerStopUnsupportedError,
   findCallerInRemovalTarget
@@ -139,6 +140,7 @@ async function setFolderWorkspace(
   if (!updated.result.folderWorkspace) {
     throw folderGone(folderId, serverFlag)
   }
+  await muteAfterSet(client, flags, key)
   return showFolderWorkspace(client, folderId)
 }
 
