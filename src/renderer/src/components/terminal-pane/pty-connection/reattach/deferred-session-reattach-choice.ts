@@ -50,7 +50,8 @@ export function attachExistingLivePanePty(
 
 export function runDeferredSessionReattachChoice(session: ConnectPanePtySession): void {
   // An explicit replacement owns its startup; saved recovery state must not substitute another agent.
-  if (session.pendingReplacedPtyId) {
+  if (session.pendingReplacedPtyId || session.deps.restartsPane) {
+    session.deps.restartsPane = undefined
     session.startFreshSpawn()
     return
   }
@@ -146,6 +147,9 @@ export function runDeferredSessionReattachChoice(session: ConnectPanePtySession)
     `pane=${session.pane.id} tab=${session.deps.tabId} restored=${restoredPtyId} existing=${existingPtyId} detached=${detachedRemoteLeafPtyId ?? detachedLivePtyId} reattach=${deferredReattachSessionId} hasTransport=${session.hadExistingPaneTransportAtConnect} pendingKey=${session.pendingSpawnKey}`
   )
 
+  if (storeSnapshot.terminalPaneStartsByPaneKey[session.cacheKey]?.status === 'exited') {
+    return
+  }
   if (deferredReattachSessionId) {
     startDeferredSessionReattachUnlessHiddenAgentResume(session, deferredReattachSessionId)
   } else if (detachedRemoteLeafPtyId || detachedLivePtyId || eagerLivePtyId) {

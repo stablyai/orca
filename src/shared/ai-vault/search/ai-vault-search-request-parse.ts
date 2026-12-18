@@ -10,11 +10,13 @@ import type { AiVaultSearchScopeIdentity } from './ai-vault-search-scope'
 import type { AiVaultSearchRequest } from './ai-vault-search-types'
 import {
   AI_VAULT_SEARCH_NAMED_SESSIONS_MAX,
+  AI_VAULT_TITLE_FIT,
   type AiVaultSearchNamedSession
 } from './ai-vault-search-title-match'
 
 const VALID_AGENTS: ReadonlySet<string> = new Set<string>(AI_VAULT_AGENTS)
 const VALID_SORTS: ReadonlySet<string> = new Set<string>(AI_VAULT_SEARCH_SORTS)
+const TITLE_FITS = Object.values(AI_VAULT_TITLE_FIT)
 const ISO_DATETIME_WITH_OFFSET_RE =
   /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2}):(\d{2})(?:\.(\d+))?(Z|[+-](\d{2}):(\d{2}))$/
 
@@ -144,7 +146,14 @@ function parseNamedSessions(raw: unknown): AiVaultSearchNamedSession[] {
     ) {
       throw new Error('Invalid search namedSessions.')
     }
-    return { agent: entry.agent, sessionId: entry.sessionId }
+    if (entry.fit === undefined) {
+      return { agent: entry.agent, sessionId: entry.sessionId }
+    }
+    const fit = TITLE_FITS.find((value) => value === entry.fit)
+    if (fit === undefined) {
+      throw new Error('Invalid search namedSessions.')
+    }
+    return { agent: entry.agent, sessionId: entry.sessionId, fit }
   })
 }
 

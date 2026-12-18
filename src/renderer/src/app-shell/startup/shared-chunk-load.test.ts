@@ -1,11 +1,12 @@
+import type * as LazyModule from '@/app-shell/startup/lazy-with-retry'
 import { beforeEach, expect, it, vi } from 'vitest'
-import type { LazyWithRetryOptions } from '@/app-shell/startup/lazy-with-retry'
 
-type Load = { options: LazyWithRetryOptions; settle: (ok: boolean) => void }
+type Load = { options: LazyModule.LazyWithRetryOptions; settle: (ok: boolean) => void }
 const loads: Load[] = []
 
-vi.mock('@/app-shell/startup/lazy-with-retry', () => ({
-  loadLazyWithRetry: (_factory: unknown, options: LazyWithRetryOptions) =>
+vi.mock('@/app-shell/startup/lazy-with-retry', async (importOriginal) => ({
+  ...(await importOriginal<typeof LazyModule>()),
+  loadLazyWithRetry: (_factory: unknown, options: LazyModule.LazyWithRetryOptions) =>
     new Promise((resolve, reject) => {
       loads.push({
         options,

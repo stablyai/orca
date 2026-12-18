@@ -25,15 +25,15 @@ export function useMobileNativeChatSteerChordPreview({
         ? ('steer' as const)
         : ('queue' as const)
       : undefined
-  const alternateSteers = followUp?.action === 'queue' && followUp.offersChoice
+  const offersChoice = followUp?.offersChoice === true
   const chord = useNativeChatSteerChordPreview(
     fieldRef,
     {
       alternateSend,
       hasDraft,
-      chordSteersHead: steerHead?.steers(alternateSteers) === true
+      chordSteersHead: steerHead?.steers(offersChoice) === true
     },
-    steerHead && (() => steerHead.run(alternateSteers)),
+    steerHead && (() => steerHead.run(offersChoice)),
     sendAlternate,
     pickerOpen,
     primaryModifierKey()

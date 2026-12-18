@@ -47,6 +47,7 @@ on:
       - 'config/scripts/artifact-storage/reflink-copy/space-sharing-copy.mjs'
       - 'config/patches/**'
       - 'native/windows-notifications/**'
+      - 'native/windows-power/**'
       - 'native/windows-registry/**'
       - 'native/windows-security/**'
   pull_request:
