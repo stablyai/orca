@@ -5,8 +5,8 @@ import { AGENT_SESSION_ATTACHMENTS_DIR_NAME } from '../../shared/agent-session/a
 // so a long run of text is never rescanned.
 
 const STORE_ENTRY = new RegExp(`${AGENT_SESSION_ATTACHMENTS_DIR_NAME}[\\\\/]+[0-9a-f-]{36}`, 'gi')
-const PATH_END = /[\s"]/
-const ROOT_BOUNDARY = /[\s"'([]/
+const PATH_END = /[\s"`]/
+const ROOT_BOUNDARY = /[\s"'`([]/
 const SLASH = /[\\/]/
 
 /** Each attachment-store path in `words` replaced by `mask`: the whole path from its root, even
@@ -43,7 +43,7 @@ function pathStart(words: string, at: number, floor: number): number {
   let root = -1
   for (
     let index = at - 1;
-    index >= floor && words[index] !== '\n' && words[index] !== '"';
+    index >= floor && words[index] !== '\n' && words[index] !== '"' && words[index] !== '`';
     index--
   ) {
     if (isRoot(words, index)) {
