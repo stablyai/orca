@@ -23,6 +23,8 @@ import { createAnswerOrder } from './host-chat-answer-order'
 import { idleStopLabel, idleStopOptions, switchCopy } from './host-chat-settings-copy'
 import { HostChatRereadRow, HostChatWriteNote } from './host-chat-settings-notices'
 
+type WriteNotice = 'failed' | 'unconfirmed' | 'unreadable'
+
 /** Chat settings a computer keeps for its own chats; each row shows only when that computer accepts it. */
 export default function HostChatSettingsScreen({
   hostId,
@@ -58,9 +60,7 @@ export default function HostChatSettingsScreen({
   const settings = shown && shown.client === client ? shown.settings : null
   const [readAttempt, setReadAttempt] = useState(0)
   const [readFailed, setReadFailed] = useState(false)
-  const [writeNotice, setWriteNotice] = useState<'failed' | 'unconfirmed' | 'unreadable' | null>(
-    null
-  )
+  const [writeNotice, setWriteNotice] = useState<WriteNotice | null>(null)
   const [pendingWrites, setPendingWrites] = useState(0)
   // A lost write reply left a guess on screen that no read of this computer has replaced yet.
   const [unverified, setUnverified] = useState(false)
@@ -166,12 +166,13 @@ export default function HostChatSettingsScreen({
     })
   }, [client])
 
-  // One change at a time, so a rollback snapshot never holds another pending change.
-  function mutate(run: () => Promise<void>): Promise<void> {
+  // One change at a time, so a rollback snapshot never holds another pending change. Each run gets
+  // the acquisition it started in, as its outcome is stale once a reconnect has started over.
+  function mutate(run: (epoch: number) => Promise<void>): Promise<void> {
     setPendingWrites((count) => count + 1)
     setWriteNotice(null)
     writeQueue.current = writeQueue.current
-      .then(run)
+      .then(() => run(acquisition.current))
       .catch(() => {})
       .finally(() => setPendingWrites((count) => count - 1))
     return writeQueue.current
@@ -191,12 +192,11 @@ export default function HostChatSettingsScreen({
     if (!client || !settings) {
       return Promise.resolve()
     }
-    return mutate(async () => {
+    return mutate(async (epoch) => {
       const previous = settingsRef.current
       if (!previous) {
         return
       }
-      const epoch = acquisition.current
       answers.landNow()
       showSettings(client, { ...previous, [key]: value }, epoch)
       const writeGeneration = client.getGeneration?.()
@@ -283,9 +283,12 @@ export default function HostChatSettingsScreen({
               value={queueFollowUps.value}
               disabled={queueLocked}
               onValueChange={(next) =>
-                void mutate(async () => {
+                void mutate(async (epoch) => {
                   const outcome = await queueFollowUps.write(next)
-                  setWriteNotice((notice) => (outcome === 'saved' ? notice : outcome))
+                  // The lock and Retry live on the shared preference; the notice belongs to this acquisition.
+                  if (epoch === acquisition.current && outcome !== 'saved') {
+                    setWriteNotice(outcome)
+                  }
                 })
               }
               testID="host-chat-nativeChatQueueFollowUps"
