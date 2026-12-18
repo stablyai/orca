@@ -3,6 +3,7 @@ import {
   notifyAiVaultSessionPreparationFailure,
   resolveAiVaultSessionLaunchTargetOrNotify
 } from './ai-vault-session-launch-feedback'
+import { beginAiVaultTerminalResume } from './ai-vault-resume-open-pane'
 import { copyClipboardText } from '@/lib/clipboard/copy-clipboard-text'
 import { useCallback, useRef, useState } from 'react'
 import { toast } from 'sonner'
@@ -117,32 +118,38 @@ export function useAiVaultSessionLaunchActions({
   )
 
   const launchInTerminal = useCallback(
-    (
+    async (
       session: AiVaultSession,
       targetWorktreeId: string | undefined,
       prepareStartup: (worktreeId: string) => Promise<AiVaultResumeStartup>,
-      describeFailure: (message: string) => string = (message) => message
-    ): void => {
-      const targetId = resolveAiVaultSessionLaunchTargetOrNotify({
-        sessionFilePath: session.filePath,
-        sessionExecutionHostId: session.executionHostId,
-        activeWorktreeId: activeWorktreeId ?? activeWorktree?.id ?? null,
-        targetWorktreeId,
-        targetState
-      })
-      if (!targetId) {
-        return
+      describeFailure: (message: string) => string,
+      resume?: NonNullable<ReturnType<typeof beginAiVaultTerminalResume>>
+    ): Promise<void> => {
+      try {
+        if (resume && (await resume.focusExisting())) {
+          return
+        }
+        const targetId = resolveAiVaultSessionLaunchTargetOrNotify({
+          sessionFilePath: session.filePath,
+          sessionExecutionHostId: session.executionHostId,
+          activeWorktreeId: activeWorktreeId ?? activeWorktree?.id ?? null,
+          targetWorktreeId,
+          targetState
+        })
+        if (!targetId) {
+          return
+        }
+        const startup = await prepareStartup(targetId.worktreeId)
+        if (resume && (await resume.focusExisting())) {
+          return
+        }
+        await launchAiVaultSessionAndReveal(
+          { agent: session.agent, worktreeId: targetId.worktreeId, ...startup },
+          describeFailure
+        )
+      } catch (error) {
+        notifyAiVaultSessionPreparationFailure(error, session.agent, describeFailure)
       }
-      void prepareStartup(targetId.worktreeId)
-        .then((startup) =>
-          launchAiVaultSessionAndReveal(
-            { agent: session.agent, worktreeId: targetId.worktreeId, ...startup },
-            describeFailure
-          )
-        )
-        .catch((error: unknown) =>
-          notifyAiVaultSessionPreparationFailure(error, session.agent, describeFailure)
-        )
     },
     [activeWorktree?.id, activeWorktreeId, targetState]
   )
@@ -153,15 +160,20 @@ export function useAiVaultSessionLaunchActions({
         void activateAiVaultStructuredSession(session)
         return
       }
-      launchInTerminal(
+      const resume = beginAiVaultTerminalResume(session)
+      if (!resume) {
+        return
+      }
+      void launchInTerminal(
         session,
         targetWorktreeId,
         (worktreeId) =>
           prepareAiVaultSessionForTerminalResume(session)
             .then(dropDeletedRemoteResumeCwd)
             .then((preparedSession) => buildResumeStartup(preparedSession, worktreeId)),
-        (message) => describeAiVaultResumeFailure(new Error(message), session.agent)
-      )
+        (message) => describeAiVaultResumeFailure(new Error(message), session.agent),
+        resume
+      ).finally(resume.finish)
     },
     [buildResumeStartup, launchInTerminal]
   )
@@ -197,7 +209,12 @@ export function useAiVaultSessionLaunchActions({
         }
         return startup
       }
-      launchInTerminal(session, targetWorktreeId, prepareStartup, describeAiVaultCliForkFailure)
+      void launchInTerminal(
+        session,
+        targetWorktreeId,
+        prepareStartup,
+        describeAiVaultCliForkFailure
+      )
     },
     [launchInTerminal]
   )

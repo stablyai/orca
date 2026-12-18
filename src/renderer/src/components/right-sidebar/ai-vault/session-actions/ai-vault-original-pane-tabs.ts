@@ -1,3 +1,6 @@
+import { getStructuredAgentSessionTabsByPaneKey } from '@/components/native-chat/session/status/structured-agent-session-tabs'
+import { structuredAgentSessionOwnerForTab } from '@/runtime/native-chat/session-ownership/structured-agent-session-owner'
+import type { AgentStatusEntry } from '../../../../../../shared/agent-status/contracts/agent-status-types'
 import type { AppState } from '@/store/types'
 import { isOwnWorkspaceKey } from '@/lib/workspace/ownership/own-workspace-entries'
 import { recordedWorkspaceOwner } from '@/lib/workspace/ownership/recorded-workspace-owner'
@@ -5,7 +8,10 @@ import {
   aiVaultHistoryAgents,
   type AiVaultSession
 } from '../../../../../../shared/ai-vault/contracts/ai-vault-types'
-import { LOCAL_EXECUTION_HOST_ID } from '../../../../../../shared/execution-host/execution-host'
+import {
+  getConnectionExecutionHostId,
+  LOCAL_EXECUTION_HOST_ID
+} from '../../../../../../shared/execution-host/execution-host'
 import { getPtyExecutionHost } from '../../../../../../shared/terminal/pty/lifecycle/terminal-execution-host'
 import {
   resolveOriginalPaneTarget,
@@ -104,11 +110,12 @@ export function findAllOriginalAiVaultSessionPanes(
   return [...panesByLeaf.values()]
 }
 
-function aiVaultPaneMatchesSessionHost(
+export function aiVaultPaneMatchesSessionHost(
   state: OpenTabLookupState,
   target: AiVaultOriginalPaneTarget,
   session: Pick<AiVaultSession, 'executionHostId'>,
-  handle?: string
+  handle?: string,
+  connectionId?: string | null
 ): boolean {
   const { worktreeId, tabId, leafId } = target
   if (!isOwnWorkspaceKey(worktreeId)) {
@@ -126,12 +133,51 @@ function aiVaultPaneMatchesSessionHost(
   if (ptyHost && ptyHost !== 'foreign') {
     return ptyHost === session.executionHostId
   }
+  if (!ptyHost && layout?.ptyIdsByLeafId?.[leafId] && connectionId !== undefined) {
+    return getConnectionExecutionHostId(connectionId) === session.executionHostId
+  }
   const owner =
     aiVaultTerminalTabHost(state, worktreeId, tabId) ?? legacySessionTabHost(state, worktreeId)
   return (
     owner === session.executionHostId &&
     !(ptyHost === 'foreign' && owner === LOCAL_EXECUTION_HOST_ID)
   )
+}
+
+// Chat and pre-mount status rows can have an owner without a terminal layout.
+export function aiVaultStatusMatchesSessionHost(
+  state: OpenTabLookupState,
+  entry: AgentStatusEntry,
+  session: Pick<AiVaultSession, 'executionHostId'>
+): boolean {
+  const { worktreeId, tabId, paneKey } = entry
+  const chat = getStructuredAgentSessionTabsByPaneKey(state.unifiedTabsByWorktree).get(paneKey)
+  if (chat) {
+    return (
+      isOwnWorkspaceKey(chat.worktreeId) &&
+      structuredAgentSessionOwnerForTab(state, chat) === session.executionHostId
+    )
+  }
+  const target = resolveOriginalPaneTarget({
+    state,
+    paneKey,
+    worktreeIdHint: worktreeId,
+    tabIdHint: tabId
+  })
+  const handle = entry.paneSleep?.ptyId ?? entry.terminalHandle
+  const connectionId = entry.paneSleep ? undefined : entry.connectionId
+  if (target) {
+    return aiVaultPaneMatchesSessionHost(state, target, session, handle, connectionId)
+  }
+  if (!worktreeId || !isOwnWorkspaceKey(worktreeId)) {
+    return false
+  }
+  const owner =
+    getPtyExecutionHost(handle) ??
+    (connectionId === undefined ? undefined : getConnectionExecutionHostId(connectionId)) ??
+    (tabId ? aiVaultTerminalTabHost(state, worktreeId, tabId) : undefined) ??
+    legacySessionTabHost(state, worktreeId)
+  return owner === session.executionHostId
 }
 
 export function aiVaultTerminalTabHost(

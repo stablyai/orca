@@ -20,8 +20,10 @@ import { findStructuredAgentSessionTab } from '@/lib/agent-session/structured-ag
 import { flashChatPaneRim } from '@/components/terminal-pane/input/focus/focused-pane-rim-flash'
 import { translate } from '@/i18n/i18n'
 import { parseWorkspaceKey } from '../../../../../../shared/workspace/identity/workspace-scope'
-import { findOriginalAiVaultSessionPane } from './ai-vault-original-pane'
+import type { AiVaultOriginalPaneTarget } from './ai-vault-original-pane'
+import type { ExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
 import {
+  buildAiVaultOriginalPaneIndex,
   createLazyAiVaultOriginalPaneIndex,
   findAiVaultSessionLiveStateInIndex,
   findOriginalAiVaultSessionPaneInIndex
@@ -30,9 +32,7 @@ import type { AgentDotState } from '@/components/agent/status/AgentStateDot'
 import type { AiVaultSession } from '../../../../../../shared/ai-vault/contracts/ai-vault-types'
 
 export function useAiVaultOriginalPaneActions(): {
-  getOriginalPaneTarget: (
-    session: AiVaultSession
-  ) => ReturnType<typeof findOriginalAiVaultSessionPane>
+  getOriginalPaneTarget: (session: AiVaultSession) => AiVaultOriginalPaneTarget | null
   getSessionLiveState: (session: AiVaultSession) => AgentDotState | null
   isStructuredSessionOpen: (session: AiVaultSession) => boolean
   /** Settles false when the pane is gone and nothing was switched. */
@@ -113,7 +113,10 @@ export function useAiVaultOriginalPaneActions(): {
         flashChatPaneRim(result.tab.id)
         return true
       }
-      const target = findOriginalAiVaultSessionPane(useAppStore.getState(), session)
+      const target = findOriginalAiVaultSessionPaneInIndex(
+        buildAiVaultOriginalPaneIndex(useAppStore.getState()),
+        session
+      )
       if (!target) {
         toast.error(
           translate(
@@ -124,16 +127,7 @@ export function useAiVaultOriginalPaneActions(): {
         return false
       }
 
-      if (!revealSessionWorkspace(target.worktreeId)) {
-        return false
-      }
-      const state = useAppStore.getState()
-      state.setActiveTabType('terminal', target.worktreeId)
-      activateTabAndFocusPane(target.tabId, target.leafId, {
-        flashFocusedPane: true,
-        scrollToBottomIfOutputSinceLastView: true
-      })
-      return true
+      return focusOriginalPaneTarget(target, session.executionHostId)
     },
     [isStructuredSessionOpen]
   )
@@ -151,8 +145,27 @@ export function useAiVaultOriginalPaneActions(): {
   }
 }
 
-function revealSessionWorkspace(workspaceId: string): boolean {
-  const outcome = activateAndRevealWorkspaceWithOutcome(workspaceId)
+export function focusOriginalPaneTarget(
+  target: AiVaultOriginalPaneTarget,
+  executionHostId: ExecutionHostId
+): boolean {
+  if (!revealSessionWorkspace(target.worktreeId, executionHostId)) {
+    return false
+  }
+  activateTabAndFocusPane(target.tabId, target.leafId, {
+    flashFocusedPane: true,
+    scrollToBottomIfOutputSinceLastView: true,
+    // A zoomed sibling hides the target, so focusing must reveal it.
+    collapseExpandedPane: true
+  })
+  return true
+}
+
+function revealSessionWorkspace(workspaceId: string, executionHostId?: ExecutionHostId): boolean {
+  const outcome = activateAndRevealWorkspaceWithOutcome(
+    workspaceId,
+    executionHostId ? { executionHostId } : undefined
+  )
   if (workspaceNavigationRequested(outcome)) {
     return 'opened' in outcome
   }
@@ -160,7 +173,8 @@ function revealSessionWorkspace(workspaceId: string): boolean {
   const scope = parseWorkspaceKey(workspaceId)
   const reported =
     scope?.type === 'folder' &&
-    findFolderWorkspaceOwner(useAppStore.getState(), scope.folderWorkspaceId) !== null
+    findFolderWorkspaceOwner(useAppStore.getState(), scope.folderWorkspaceId, executionHostId) !==
+      null
   if (!reported) {
     toast.error(
       scope?.type === 'folder'
