@@ -28,10 +28,7 @@ export async function launchAiVaultSessionAndReveal(
       return null
     }
   }
-  if (!shouldReveal()) {
-    return launch.tabId
-  }
-  if (useAppStore.getState().activeWorktreeId !== args.worktreeId) {
+  if (shouldReveal() && useAppStore.getState().activeWorktreeId !== args.worktreeId) {
     activateAiVaultResumeWorkspace(args.worktreeId)
   }
   notifyAiVaultSessionQueued(args.agent)

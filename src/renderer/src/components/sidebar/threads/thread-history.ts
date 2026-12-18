@@ -108,6 +108,7 @@ export function useThreadHistory(
     return keys
   }, [allThreads, store.runtimeAgentOrchestrationByPaneKey, reported, live.length])
 
+  const [saving, setSaving] = useState<ReadonlySet<string>>(() => new Set())
   const merged = useMemo(() => {
     const rows = history.profile === profile ? history.rows : new Map<string, SavedThread>()
     const updates: SavedThread[] = []
@@ -127,11 +128,19 @@ export function useThreadHistory(
         ? JSON.stringify([row.host, row.workspace, 'terminal', row.agent, row.pane])
         : row.key
 
-      if (provisional !== row.key && rows.has(provisional)) {
-        removed.push(provisional)
+      const prior = rows.get(provisional)
+      if (provisional !== row.key && prior) {
         visible.add(provisional)
+        // Let the pending completion commit or roll back before retiring its key.
+        if (saving.has(provisional)) {
+          records.set(row.pane, prior)
+          const list = prior.done ? doneThreads : threads
+          list.push(thread)
+          continue
+        }
+        removed.push(provisional)
       }
-      const record = mergeThread(row, old, rows.get(provisional), now, !!thread.tab.customTitle)
+      const record = mergeThread(row, old, prior, now, !!thread.tab.customTitle)
       if (record !== old) {
         updates.push(record)
       }
@@ -181,7 +190,7 @@ export function useThreadHistory(
       removed,
       threads: threads.sort((a, b) => b.latestTimestamp - a.latestTimestamp)
     }
-  }, [history, profile, active, store, isBot, excluded, now])
+  }, [history, profile, active, store, isBot, excluded, now, saving])
   useEffect(() => {
     if (writable) {
       void writerForProfile(profile)
@@ -210,7 +219,6 @@ export function useThreadHistory(
         .catch((error) => console.warn('Could not save thread history', error))
     }
   }, [merged, profile, writable, ready])
-  const [saving, setSaving] = useState<ReadonlySet<string>>(() => new Set())
   async function setDone(paneKey: string, done: boolean) {
     const record = merged.records.get(paneKey)
     if (!ready || !record || saving.has(record.key) || (persistent && !writable)) {
@@ -220,33 +228,32 @@ export function useThreadHistory(
     setHistory((previous) => ({ ...previous, rows: new Map(previous.rows).set(row.key, row) }))
     if (writable) {
       setSaving((keys) => new Set(keys).add(row.key))
-      try {
-        await writerForProfile(profile)
-          .choose(row, record)
-          .finally(() => {
-            setSaving((keys) => {
-              const remaining = new Set(keys)
-              remaining.delete(row.key)
-              return remaining
-            })
+      await writerForProfile(profile)
+        .choose(row, record)
+        .catch((error) => {
+          setHistory((previous) => {
+            const latest = previous.rows.get(row.key)
+            if (
+              previous.profile !== profile ||
+              !latest ||
+              latest.done !== row.done ||
+              latest.reopenedAt !== row.reopenedAt ||
+              latest.turn !== row.turn
+            ) {
+              return previous
+            }
+            const restored = restoreCompletion(latest, record)
+            return { profile, rows: new Map(previous.rows).set(record.key, restored) }
           })
-      } catch (error) {
-        setHistory((previous) => {
-          const latest = previous.rows.get(row.key)
-          if (
-            previous.profile !== profile ||
-            !latest ||
-            latest.done !== row.done ||
-            latest.reopenedAt !== row.reopenedAt ||
-            latest.turn !== row.turn
-          ) {
-            return previous
-          }
-          const restored = restoreCompletion(latest, record)
-          return { profile, rows: new Map(previous.rows).set(record.key, restored) }
+          throw error
         })
-        throw error
-      }
+        .finally(() => {
+          setSaving((keys) => {
+            const remaining = new Set(keys)
+            remaining.delete(row.key)
+            return remaining
+          })
+        })
     }
   }
   return {
