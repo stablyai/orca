@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import type { GitStatusEntry } from '../../../../../../shared/git/status/git-status-types'
 import {
   getDiscardAllPaths,
+  getStageAllPaths,
   getUnstageAllPaths
 } from '../../../../../../shared/source-control/listing/source-control-discard-all-sequence'
 
@@ -29,6 +30,13 @@ describe('rename mutation selection', () => {
 
   it('does not reset submodule-internal entries in the parent index', () => {
     expect(getUnstageAllPaths([{ ...rename, submoduleRoot: 'new' }])).toEqual([])
+  })
+
+  it('stages both paths of an unstaged rename', () => {
+    expect(getStageAllPaths([{ ...rename, area: 'unstaged' }], 'unstaged')).toEqual([
+      'new/file.txt',
+      'old/file.txt'
+    ])
   })
 
   it('does not add a stale old path to an unstaged discard', () => {

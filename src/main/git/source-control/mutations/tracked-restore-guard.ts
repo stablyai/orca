@@ -50,6 +50,11 @@ function ignoreAbsence(error: unknown): undefined {
   return undefined
 }
 
+/** Where this process finds a path Git reported; WSL shares spell some names differently. */
+export function gitPathOnHost(hostWorktree: string, gitPath: string): string {
+  return joinWslUncGitPath(hostWorktree, gitPath) ?? path.resolve(hostWorktree, gitPath)
+}
+
 /** Git restore force-removes whatever occupies a tracked path or its parent folders, including ignored files, so refuse unless this discard removes all of it anyway. */
 export function guardTrackedRestore(
   worktreePath: string,
@@ -58,8 +63,7 @@ export function guardTrackedRestore(
   options: GitRuntimeOptions
 ): () => Promise<boolean> {
   const hostWorktree = resolveWorktreeHostPath(worktreePath, options) ?? worktreePath
-  const toHostPath = (gitPath: string): string =>
-    joinWslUncGitPath(hostWorktree, gitPath) ?? path.resolve(hostWorktree, gitPath)
+  const toHostPath = (gitPath: string): string => gitPathOnHost(hostWorktree, gitPath)
   const toGitName = isWslUncPath(hostWorktree)
     ? fromWindowsWslNameChars
     : (name: string): string => name

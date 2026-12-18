@@ -12,8 +12,8 @@ import {
 } from '@/runtime/source-control/git/runtime-git-working-tree-client'
 import {
   getStageAllPaths,
-  getUnstageAllPaths,
-  isStageableStatusEntry
+  getStageablePaths,
+  getUnstageAllPaths
 } from '../../../../../../shared/source-control/listing/source-control-discard-all-sequence'
 import type {
   SourceControlDisplaySectionId,
@@ -74,10 +74,7 @@ export function useSourceControlBulkActions({
   )
 
   const bulkStagePaths = useMemo(
-    () =>
-      selectedEntries
-        .filter((entry) => isStageableStatusEntry(entry.entry))
-        .map((entry) => entry.entry.path),
+    () => getStageablePaths(selectedEntries.map((entry) => entry.entry)),
     [selectedEntries]
   )
 

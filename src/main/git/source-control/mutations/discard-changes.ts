@@ -20,6 +20,7 @@ import {
   removeIntentToAddEntries
 } from './intent-to-add-discard'
 import { guardTrackedRestore } from './tracked-restore-guard'
+import { readUnstagedRenameSources, restoreMissingPaths } from './unstaged-rename-source'
 
 const DISCARD_WRITE = ['restore', '--worktree'] as const
 
@@ -58,7 +59,10 @@ export async function discardChanges(
     }
 
     await removeSafeUntrackedDiscardTarget(worktreePath, filePath, async (targetPath) => {
+      let renameSource: string | undefined
       if (intentToAdd) {
+        const sources = await readUnstagedRenameSources(worktreePath, options)
+        renameSource = sources.get(gitReportedPath(targetPath, worktreePath, options))
         const removedPaths = await removeIntentToAddEntries(
           worktreePath,
           [targetPath],
@@ -70,6 +74,7 @@ export async function discardChanges(
         }
       }
       await cleanUntrackedPaths(worktreePath, [targetPath], options)
+      await restoreMissingPaths(worktreePath, renameSource ? [renameSource] : [], options)
     })
   } finally {
     invalidateGitReadCaches()
@@ -129,6 +134,10 @@ export async function bulkDiscardChanges(
       worktreePath,
       [...untrackedPaths, ...intentToAddList],
       async () => {
+        const renameSources =
+          intentToAddList.length > 0
+            ? await readUnstagedRenameSources(worktreePath, options)
+            : undefined
         const removedIntentToAddPaths =
           intentToAddList.length > 0
             ? await removeIntentToAddEntries(
@@ -142,6 +151,13 @@ export async function bulkDiscardChanges(
         if (pathsToClean.length > 0) {
           await cleanUntrackedPaths(worktreePath, pathsToClean, options)
         }
+        await restoreMissingPaths(
+          worktreePath,
+          removedIntentToAddPaths.flatMap(
+            (filePath) => renameSources?.get(gitReportedPath(filePath, worktreePath, options)) ?? []
+          ),
+          options
+        )
       },
       async () => {
         if (restorePaths.length === 0) {
