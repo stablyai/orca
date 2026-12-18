@@ -10,7 +10,7 @@ import {
   type MobileCrashEnvironment,
   type MobileCrashReport
 } from './mobile-crash-report'
-import { createMobileCrashStore } from './mobile-crash-store'
+import { createMobileCrashStore, isRecord } from './mobile-crash-store'
 
 function environment(): MobileCrashEnvironment {
   const platform = Platform.OS === 'ios' ? 'ios' : 'android'
@@ -36,18 +36,31 @@ function environment(): MobileCrashEnvironment {
   }
 }
 
-const reportsFile = (): File => new File(Paths.document, 'crash-reports.json')
+// Written twice: a write that fails halfway leaves one whole copy, the new one or the one before it.
+const reportFiles = (): File[] =>
+  ['crash-reports.json', 'crash-reports.copy.json'].map((name) => new File(Paths.document, name))
+
+function wholeFile(file: File): string | null {
+  try {
+    const text = file.exists ? file.textSync() : null
+    return text !== null && isRecord(JSON.parse(text)) ? text : null
+  } catch {
+    return null
+  }
+}
 
 export const mobileCrashStore = createMobileCrashStore({
   file: {
     read: () => {
-      const file = reportsFile()
-      return file.exists ? file.textSync() : null
+      const [saved, copy] = reportFiles()
+      return wholeFile(saved!) ?? wholeFile(copy!)
     },
     write: (text) => {
-      const file = reportsFile()
-      file.create({ intermediates: true, overwrite: true })
-      file.writeSync(text)
+      const [saved, copy] = reportFiles()
+      for (const file of [copy!, saved!]) {
+        file.create({ intermediates: true, overwrite: true })
+        file.writeSync(text)
+      }
     }
   },
   environment,
@@ -60,7 +73,8 @@ export function crashErrorDetails(error: unknown): Record<string, unknown> {
     if (error instanceof Error) {
       return {
         error_name: error.name,
-        error_message: crashMessageLine(error.message),
+        // The name too: a connection error can keep its wording there and only a host in the message.
+        error_message: crashMessageLine(error.message, error.name),
         error_stack: normalizeCrashStack(error.stack)
       }
     }
@@ -112,7 +126,7 @@ export function recordPageCrash(
 }
 
 /** Saves a fatal JS error before React Native's own handler ends the process. */
-export function installFatalJsCrashCapture(): void {
+function installFatalJsCrashCapture(): void {
   const previous = ErrorUtils.getGlobalHandler()
   ErrorUtils.setGlobalHandler((error, isFatal) => {
     // A development build shows the error over the app and keeps running.
@@ -145,3 +159,6 @@ export async function submitMobileCrashReport(
     arch: report.device
   })
 }
+
+// On import: the app entry imports this before the router, whose own modules can throw while loading.
+installFatalJsCrashCapture()
