@@ -38,6 +38,7 @@ import {
   ClosedReviewActions,
   DraftReviewActions,
   HostedReviewActionError,
+  canDeleteReviewWorkspace,
   MergedReviewActions,
   MergeQueueReviewActions,
   shouldUseAutoMergePrimary,
@@ -194,6 +195,7 @@ export function useHostedReviewActionModel({
     selectedMergeMethod,
     setSelectedMergeMethod,
     isDeletingWorktree,
+    canDeleteWorkspace: canDeleteReviewWorkspace(worktree, repo),
     handleDeleteWorktree
   }
 }
@@ -208,7 +210,7 @@ export function PullRequestPrimaryActionRow(props: {
   hasPendingChecks: boolean
   hideDeleteWorkspace?: boolean
 }): React.JSX.Element | null {
-  const { review, worktree, actions, aiBlocker, hasPendingChecks, hideDeleteWorkspace } = props
+  const { review, actions, aiBlocker, hasPendingChecks, hideDeleteWorkspace } = props
   const t = useTranslate()
   const { mergePresentation, mergeMethods, selectedMergeMethod, setSelectedMergeMethod } = actions
   const menuDisabled = actions.merging || actions.stateUpdating !== null
@@ -217,11 +219,10 @@ export function PullRequestPrimaryActionRow(props: {
   if (review.state !== 'open') {
     const content =
       review.state === 'merged' ? (
-        hideDeleteWorkspace && !actionError ? null : (
+        (hideDeleteWorkspace || !actions.canDeleteWorkspace) && !actionError ? null : (
           <div className="flex flex-col items-start gap-1.5">
-            {!hideDeleteWorkspace && (
+            {!hideDeleteWorkspace && actions.canDeleteWorkspace && (
               <MergedReviewActions
-                isMainWorktree={worktree.isMainWorktree}
                 isDeletingWorktree={actions.isDeletingWorktree}
                 onDeleteWorktree={actions.handleDeleteWorktree}
               />

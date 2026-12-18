@@ -10,6 +10,9 @@ import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/comp
 import { cn } from '@/lib/class-names'
 import { Button } from '@/components/ui/button'
 import { useTranslate } from '@/i18n/use-translate'
+import type { Worktree } from '../../../../../../shared/worktree/types'
+import type { Repo } from '../../../../../../shared/repository/repo-types'
+import { isFolderRepo } from '../../../../../../shared/repository/repo-kind'
 
 export type PullRequestPrimaryAiAction = {
   label: string
@@ -63,16 +66,17 @@ export function AiBlockerActionButton(p: { action: PullRequestPrimaryAiAction })
 
 export function ActionTooltip(p: {
   disabled: boolean
+  showEnabled?: boolean
   text?: string
   className?: string
   children: React.ReactNode
 }) {
-  const tip = p.disabled && p.text
+  const tip = (p.disabled || p.showEnabled) && p.text
   const cls = cn('inline-flex', p.className, p.disabled && 'cursor-not-allowed')
   return (
     <Tooltip>
       <TooltipTrigger asChild>
-        <span tabIndex={tip ? 0 : undefined} className={cls}>
+        <span tabIndex={p.disabled && tip ? 0 : undefined} className={cls}>
           {p.children}
         </span>
       </TooltipTrigger>
@@ -90,7 +94,7 @@ export function HostedReviewActionError({
 }: {
   message: string | null
 }): React.JSX.Element | null {
-  return message ? <div className="text-[10px] text-destructive break-words">{message}</div> : null
+  return message ? <div className="text-xs text-destructive break-words">{message}</div> : null
 }
 
 export function DraftReviewActions(p: {
@@ -166,19 +170,26 @@ export function ClosedReviewActions({
   )
 }
 
+/** Only workspaces the Git worktree delete flow owns; main checkouts and folder-project workspaces delete elsewhere. */
+export function canDeleteReviewWorkspace(
+  worktree: Pick<Worktree, 'isMainWorktree' | 'taskFolderRoot'>,
+  repo: Pick<Repo, 'kind'>
+): boolean {
+  return !worktree.isMainWorktree && (Boolean(worktree.taskFolderRoot) || !isFolderRepo(repo))
+}
+
 export function MergedReviewActions({
-  isMainWorktree,
   isDeletingWorktree,
   onDeleteWorktree
 }: {
-  isMainWorktree: boolean
   isDeletingWorktree: boolean
   onDeleteWorktree: () => void
 }): React.JSX.Element {
   const t = useTranslate()
-  const deleteLabel = isMainWorktree
-    ? t('auto.components.sidebar.RemoveFolderDialog.b79b39d865', 'Remove Project')
-    : t('auto.components.right.sidebar.HostedReviewActions.e4aca40024', 'Delete Workspace')
+  const deleteLabel = t(
+    'auto.components.right.sidebar.HostedReviewActions.e4aca40024',
+    'Delete Workspace'
+  )
   return (
     <Button
       type="button"
@@ -193,7 +204,7 @@ export function MergedReviewActions({
         <Trash2 className="size-3.5" />
       )}
       {isDeletingWorktree
-        ? t('auto.components.right.sidebar.HostedReviewActions.eefd50457e', 'Deleting...')
+        ? t('auto.components.right.sidebar.HostedReviewActions.eefd50457e', 'Deleting…')
         : deleteLabel}
     </Button>
   )

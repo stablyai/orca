@@ -30,31 +30,31 @@ import { usePullRequestSidebarDetails } from '../review-data/use-pull-request-si
 import { derivePullRequestSidebarDetailsState } from '../review-data/pull-request-sidebar-detail-state'
 import { selectPullRequestAiActions } from '../../hosted-review/provider-actions/HostedReviewStateActions'
 import {
-  PullRequestPrimaryActionRow,
   useHostedReviewActionModel,
   type PullRequestPrimaryAiAction
 } from '../../hosted-review/provider-actions/HostedReviewActions'
+import { usePullRequestHeaderActions } from '../../hosted-review/provider-actions/use-pull-request-header-actions'
 
 function PullRequestHeaderWithActions({
   model,
   titleInputRef,
-  author,
-  authorAvatarUrl,
   aiBlocker,
   hasPendingChecks,
   onBack,
   hideLinkActions,
-  hideDeleteWorkspace
+  hideDeleteWorkspace,
+  author,
+  authorAvatarUrl
 }: {
   model: Omit<ChecksPanelActiveContentModel, 'titleInputRef'>
   titleInputRef: React.RefObject<HTMLInputElement | null>
-  author?: string | null
-  authorAvatarUrl?: string | null
   aiBlocker: PullRequestPrimaryAiAction | null
   hasPendingChecks: boolean
   onBack?: () => void
   hideLinkActions?: boolean
   hideDeleteWorkspace?: boolean
+  author?: string | null
+  authorAvatarUrl?: string | null
 }) {
   const review = model.activeReview!
   const worktree = model.activeWorktree!
@@ -65,16 +65,31 @@ function PullRequestHeaderWithActions({
     worktree,
     onRefreshReview: model.refreshHostedReviewAfterMutation
   })
+  const { inlineActions, overflowAction, actionError } = usePullRequestHeaderActions({
+    review,
+    worktree,
+    actions,
+    aiBlocker,
+    hasPendingChecks,
+    hideDeleteWorkspace
+  })
   return (
     <PullRequestSidebarHeader
-      {...{ review, model, titleInputRef, author, authorAvatarUrl, onBack, hideLinkActions }}
+      {...{
+        review,
+        model,
+        titleInputRef,
+        onBack,
+        hideLinkActions,
+        inlineActions,
+        overflowAction,
+        actionError,
+        author,
+        authorAvatarUrl
+      }}
       isClosingReview={actions.stateUpdating !== null || actions.merging || actions.readying}
       onCloseReview={() => void actions.handleCloseReview()}
-    >
-      <PullRequestPrimaryActionRow
-        {...{ review, worktree, actions, aiBlocker, hasPendingChecks, hideDeleteWorkspace }}
-      />
-    </PullRequestSidebarHeader>
+    />
   )
 }
 
@@ -211,7 +226,7 @@ export function ChecksPanelActiveContent({
         },
         activeReview.reviewDecision === 'CHANGES_REQUESTED' &&
           unresolvedCommentGroups.length > 0 && {
-            label: t('pullRequestSidebar.addressWithAgent', 'Address with agent'),
+            label: t('pullRequestSidebar.addressWithAgent', 'Address with AI'),
             busy: false,
             disabled: Boolean(resolveCommentsWithAIDisabledReason),
             disabledReason: resolveCommentsWithAIDisabledReason,
@@ -220,7 +235,7 @@ export function ChecksPanelActiveContent({
       )
     : null
   return (
-    <div ref={setChecksPanelContentRef} className="flex-1 overflow-auto scrollbar-sleek">
+    <div ref={setChecksPanelContentRef} className="@container flex-1 overflow-auto scrollbar-sleek">
       {refreshError && (
         <div
           role="alert"
