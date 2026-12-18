@@ -82,6 +82,9 @@ export function useStatusBarController(floatingTerminalOpen: boolean) {
     }
   }, [])
   useEffect(() => {
+    void ensureDetectedAgents()
+  }, [ensureDetectedAgents])
+  useEffect(() => {
     if (!menuOpen) {
       return
     }
@@ -89,9 +92,6 @@ export function useStatusBarController(floatingTerminalOpen: boolean) {
     window.addEventListener(CLOSE_ALL_CONTEXT_MENUS_EVENT, closeMenu)
     return () => window.removeEventListener(CLOSE_ALL_CONTEXT_MENUS_EVENT, closeMenu)
   }, [menuOpen])
-  useEffect(() => {
-    void ensureDetectedAgents()
-  }, [ensureDetectedAgents])
 
   const hostScope = getUsageOwnerHostScope(remoteOwner)
   const { handleRefreshProvider, isProviderRefreshing: isProviderRefreshInFlight } =
@@ -129,8 +129,9 @@ export function useStatusBarController(floatingTerminalOpen: boolean) {
   const visibleZcode = getVisibleUsageProvider('zcode', rateLimits.zcode, usageSettings)
   const visibleMuse = getVisibleUsageProvider('muse', rateLimits.muse, usageSettings)
   const visibleDeepSeek = getVisibleUsageProvider('deepseek', rateLimits.deepseek, usageSettings)
+  const visibleCodebuddy = getVisibleUsageProvider('codebuddy', rateLimits.codebuddy, usageSettings)
   const showCliProvider = (
-    id: 'claude' | 'codex' | 'gemini' | 'kimi' | 'grok' | 'muse',
+    id: 'claude' | 'codex' | 'gemini' | 'kimi' | 'grok' | 'muse' | 'codebuddy',
     visible: ProviderRateLimits | null
   ): boolean =>
     visible !== null &&
@@ -190,7 +191,8 @@ export function useStatusBarController(floatingTerminalOpen: boolean) {
       showCopilot ? visibleCopilot : null,
       showZcode ? visibleZcode : null,
       showMuse ? visibleMuse : null,
-      showDeepSeek ? visibleDeepSeek : null
+      showDeepSeek ? visibleDeepSeek : null,
+      showCliProvider('codebuddy', visibleCodebuddy) ? visibleCodebuddy : null
     ].filter((p): p is ProviderRateLimits => p !== null)
   )
   const hasVisibleUsageMeters = rosterProviders.length > 0

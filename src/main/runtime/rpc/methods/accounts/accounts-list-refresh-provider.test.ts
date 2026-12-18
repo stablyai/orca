@@ -49,6 +49,23 @@ vi.mock('../../../../rate-limits/providers/kimi/kimi-fetcher', () => ({
     status: 'unavailable' as const
   }))
 }))
+vi.mock('../../../../rate-limits/providers/codebuddy/codebuddy-fetcher', () => ({
+  fetchCodebuddyRateLimits: vi.fn(async () => ({
+    provider: 'codebuddy',
+    session: null,
+    weekly: null,
+    updatedAt: Date.now(),
+    error: null,
+    status: 'unavailable'
+  }))
+}))
+// No auth dir and no watch paths: the credential watcher must not touch real fs here,
+// where a real stat settles past the refresh await points the assertions race against.
+vi.mock('../../../../rate-limits/providers/codebuddy/codebuddy-credentials', () => ({
+  getCodebuddyAuthDir: () => null,
+  codebuddyCredentialWatchPaths: () => [],
+  readCodebuddyCredentialDigest: async () => null
+}))
 vi.mock('../../../../rate-limits/providers/zcode/zcode-usage-fetcher', () => ({
   fetchZcodeRateLimits: vi.fn()
 }))

@@ -226,7 +226,8 @@
         "gitBlameToggleDescription": "Consulta quién cambió por última vez la línea actual y cuándo. Haz clic para abrir la confirmación.",
         "antigravityToggleDescription": "Uso de la suscripción del espacio de trabajo activo.",
         "deepseekToggleDescription": "Saldo prepago de la API.",
-        "copilotToggleDescription": "Créditos de IA restantes de tu cuenta de Copilot CLI."
+        "copilotToggleDescription": "Créditos de IA restantes de tu cuenta de Copilot CLI.",
+        "codebuddyToggleDescription": "Muestra el saldo de créditos de CodeBuddy."
       },
       "menuBarIcon": {
         "description": "Accede a Orca y consulta la actividad desde la barra de menús de macOS.",
@@ -3704,7 +3705,15 @@
           "antigravityNoQuotaReportedExit": "El uso de Antigravity no está disponible. Antigravity CLI no informó ninguna cuota (código de salida {{code}}).",
           "antigravitySignedOut": "El uso de Antigravity no está disponible. Inicia sesión con `agy` para informar la cuota de esta cuenta.",
           "antigravityRefreshCancelled": "Se canceló la actualización del uso de Antigravity.",
-          "zcodeAccountChanged": "La cuenta de ZCode Coding Plan cambió durante la actualización"
+          "zcodeAccountChanged": "La cuenta de ZCode Coding Plan cambió durante la actualización",
+          "codebuddyNotSignedIn": "No has iniciado sesión en CodeBuddy",
+          "codebuddyCredentialsInvalid": "El archivo de credenciales de CodeBuddy no es válido",
+          "codebuddyCredentialsUnreadable": "No se pudieron leer las credenciales de CodeBuddy",
+          "codebuddySessionExpiredHost": "La sesión de CodeBuddy ha expirado: ejecuta codebuddy en el equipo donde se ejecuta Orca y reintenta el uso.",
+          "codebuddySiteUnknown": "Sitio de CodeBuddy no reconocido: no se consultó el uso",
+          "codebuddyNoUsageData": "CodeBuddy no devolvió datos de uso",
+          "codebuddyUsageInvalidJson": "La respuesta de uso de CodeBuddy no es un JSON válido",
+          "codebuddyUsageFailedHttp": "Falló la solicitud de uso de CodeBuddy (HTTP {{status}})"
         }
       },
       "agentSkillCliPrerequisite": {
@@ -6584,7 +6593,8 @@
             "claudeResetKindFable_many": "reinicios de Fable",
             "claudeResetKindFull_many": "reinicios completos",
             "claudeUseMultiKindTooltip_many": "Usa 1 de {{count}} reinicios",
-            "claudeLimitResetsAvailable_many": "{{count}} reinicios disponibles"
+            "claudeLimitResetsAvailable_many": "{{count}} reinicios disponibles",
+            "codebuddyUsageMenu": "Uso de CodeBuddy"
           },
           "StatusBarUsageEmptyCta": {
             "828c764a79": "Conectar una cuenta",
@@ -6805,7 +6815,9 @@
                 "apiKey": "La clave API de DeepSeek fue rechazada. Reemplázala en Configuración."
               }
             },
-            "remoteOwnerManagedByDesktop": "Las cuentas de {{server}} se gestionan desde su escritorio host."
+            "remoteOwnerManagedByDesktop": "Las cuentas de {{server}} se gestionan desde su escritorio host.",
+            "codebuddyRefreshLabel": "Ejecuta CodeBuddy para actualizar",
+            "codebuddySigninExpiredLabel": "Sesión expirada"
           },
           "SshTargetStatusRow": {
             "sshHost": "Host SSH"
@@ -12033,7 +12045,10 @@
             "deepseekTitle": "Saldo de DeepSeek",
             "deepseekDescription": "Muestra tu saldo prepago de la API de DeepSeek en la barra de estado.",
             "deepseek": "deepseek",
-            "balance": "saldo"
+            "balance": "saldo",
+            "codebuddyTitle": "Uso de CodeBuddy",
+            "codebuddyDescription": "Muestra tu saldo de créditos de CodeBuddy en la barra de estado.",
+            "codebuddy": "codebuddy"
           }
         },
         "auto": {

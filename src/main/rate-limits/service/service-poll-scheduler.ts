@@ -34,7 +34,8 @@ export function collectActiveProviderStates(
     copilot: state.copilot,
     zcode: state.zcode,
     muse: state.muse,
-    deepseek: state.deepseek
+    deepseek: state.deepseek,
+    codebuddy: state.codebuddy
   }
   return Object.entries(byProvider)
     .filter(([provider]) => isProviderActive(provider as ActiveRateLimitProvider))
@@ -63,11 +64,11 @@ export function planActiveWindowRefresh(args: {
     if (provider === 'antigravity' && args.isAntigravityLaneBusy) {
       continue
     }
-    const isDelegatedKimiError =
-      provider === 'kimi' &&
+    const isDelegatedLaneError =
+      (provider === 'kimi' || provider === 'codebuddy') &&
       limits?.status === 'error' &&
       limits.usageMetadata?.failureKind === 'delegated-refresh-required'
-    const scope = isDelegatedKimiError
+    const scope = isDelegatedLaneError
       ? 'none'
       : resolveProviderRefreshScope({
           provider,
@@ -116,7 +117,7 @@ function isEligibleScheduledFailureRetry(
     kind !== 'missing-scope' &&
     kind !== 'no-subscription' &&
     kind !== 'usage-unavailable' &&
-    !(provider === 'kimi' && kind === 'delegated-refresh-required')
+    !(kind === 'delegated-refresh-required' && (provider === 'kimi' || provider === 'codebuddy'))
   )
 }
 

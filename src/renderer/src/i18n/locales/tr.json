@@ -1281,7 +1281,8 @@
         "gitBlameToggleDescription": "Geçerli satırı en son kimin, ne zaman değiştirdiğini görün. Commit'i açmak için tıklayın.",
         "antigravityToggleDescription": "Etkin çalışma alanının abonelik kullanımı.",
         "copilotToggleDescription": "Copilot CLI hesabınızda kalan yapay zekâ kredileri.",
-        "deepseekToggleDescription": "Ön ödemeli API bakiyesi."
+        "deepseekToggleDescription": "Ön ödemeli API bakiyesi.",
+        "codebuddyToggleDescription": "CodeBuddy kredi bakiyesini gösterin."
       },
       "menuBarIcon": {
         "description": "macOS menü çubuğundan Orca'ya erişin ve etkinliği kontrol edin.",
@@ -4694,7 +4695,15 @@
           "antigravityNoQuotaReportedExit": "Antigravity kullanımı kullanılamıyor. Antigravity CLI bir kota bildirmedi (çıkış {{code}}).",
           "antigravitySignedOut": "Antigravity kullanımı kullanılamıyor. Bu hesabın kotasını bildirmek için `agy` ile oturum açın.",
           "antigravityRefreshCancelled": "Antigravity kullanım yenilemesi iptal edildi.",
-          "zcodeAccountChanged": "Yenileme sırasında ZCode Coding Plan hesabı değişti"
+          "zcodeAccountChanged": "Yenileme sırasında ZCode Coding Plan hesabı değişti",
+          "codebuddyNotSignedIn": "CodeBuddy'de oturum açılmamış",
+          "codebuddyCredentialsInvalid": "CodeBuddy kimlik bilgileri dosyası geçersiz",
+          "codebuddyCredentialsUnreadable": "CodeBuddy kimlik bilgileri okunamadı",
+          "codebuddySessionExpiredHost": "CodeBuddy oturumu süresi doldu — Orca'nın çalıştığı bilgisayarda codebuddy'yi çalıştırın ve kullanımı yeniden deneyin.",
+          "codebuddySiteUnknown": "Tanınmayan CodeBuddy sitesi — kullanım sorgulanmadı",
+          "codebuddyNoUsageData": "CodeBuddy kullanım verisi döndürmedi",
+          "codebuddyUsageInvalidJson": "CodeBuddy kullanım yanıtı geçerli bir JSON değil",
+          "codebuddyUsageFailedHttp": "CodeBuddy kullanım isteği başarısız oldu (HTTP {{status}})"
         }
       },
       "agentSkillCliPrerequisite": {
@@ -7520,7 +7529,8 @@
             "claudeUseMultiKindTooltip_one": "{{count}} sıfırlama hakkından 1 tanesini kullanır",
             "claudeUseMultiKindTooltip_other": "{{count}} sıfırlama hakkından 1 tanesini kullanır",
             "claudeLimitResetsAvailable_one": "{{count}} sıfırlama hakkı kullanılabilir",
-            "claudeLimitResetsAvailable_other": "{{count}} sıfırlama hakkı kullanılabilir"
+            "claudeLimitResetsAvailable_other": "{{count}} sıfırlama hakkı kullanılabilir",
+            "codebuddyUsageMenu": "CodeBuddy Kullanımı"
           },
           "StatusBarUsageEmptyCta": {
             "828c764a79": "Bir hesap bağlayın",
@@ -7754,7 +7764,9 @@
                 "apiKey": "DeepSeek API anahtarı reddedildi. Ayarlar bölümünde değiştirin."
               }
             },
-            "remoteOwnerManagedByDesktop": "{{server}} hesapları ana masaüstü bilgisayarı tarafından yönetilir."
+            "remoteOwnerManagedByDesktop": "{{server}} hesapları ana masaüstü bilgisayarı tarafından yönetilir.",
+            "codebuddyRefreshLabel": "Yenilemek için CodeBuddy'yi çalıştırın",
+            "codebuddySigninExpiredLabel": "Oturum süresi doldu"
           },
           "SshTargetStatusRow": {
             "sshHost": "SSH sunucusu"
@@ -12935,7 +12947,10 @@
             "deepseekTitle": "DeepSeek bakiyesi",
             "deepseekDescription": "DeepSeek API ön ödemeli bakiyenizi durum çubuğunda gösterin.",
             "deepseek": "deepseek",
-            "balance": "bakiye"
+            "balance": "bakiye",
+            "codebuddyTitle": "CodeBuddy Kullanımı",
+            "codebuddyDescription": "CodeBuddy kredi bakiyenizi durum çubuğunda gösterin.",
+            "codebuddy": "codebuddy"
           }
         },
         "auto": {

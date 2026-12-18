@@ -53,7 +53,8 @@ const USAGE_PROVIDER_IDS: Record<UsageProviderKey, ProviderRateLimits['provider'
   copilot: 'copilot',
   zcode: 'zcode',
   muse: 'muse',
-  deepseek: 'deepseek'
+  deepseek: 'deepseek',
+  codebuddy: 'codebuddy'
 }
 
 // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the keys of a Record<UsageProviderKey, …>.

@@ -28,7 +28,8 @@ export abstract class RateLimitServiceFetchControl extends RateLimitServicePubli
       !this.copilotOnlyFetchQueued &&
       !this.openCodeGoOnlyFetchQueued &&
       !this.zcodeOnlyFetchQueued &&
-      !this.deepseekOnlyFetchQueued
+      !this.deepseekOnlyFetchQueued &&
+      !this.codebuddyOnlyFetchQueued
     ) {
       return Promise.resolve()
     }
@@ -50,7 +51,8 @@ export abstract class RateLimitServiceFetchControl extends RateLimitServicePubli
       this.copilotOnlyFetchQueued ||
       this.openCodeGoOnlyFetchQueued ||
       this.zcodeOnlyFetchQueued ||
-      this.deepseekOnlyFetchQueued
+      this.deepseekOnlyFetchQueued ||
+      this.codebuddyOnlyFetchQueued
     ) {
       return
     }
@@ -80,6 +82,9 @@ export abstract class RateLimitServiceFetchControl extends RateLimitServicePubli
       resolve()
     }
   }
+
+  // The CodeBuddy lane (a FetchQueue subclass) overrides this with its real cancellation.
+  protected abortCodebuddyUsageFetch(): void {}
 
   protected abortAntigravityUsageFetch(): void {
     this.antigravityUsageAbortController.abort()
@@ -120,6 +125,7 @@ export abstract class RateLimitServiceFetchControl extends RateLimitServicePubli
     }
     this.activeFetchAbortControllers.clear()
     this.abortAntigravityUsageFetch()
+    this.abortCodebuddyUsageFetch()
     this.antigravityTargetUsageReads.abortAll()
   }
 
@@ -146,6 +152,7 @@ export abstract class RateLimitServiceFetchControl extends RateLimitServicePubli
     this.openCodeGoOnlyFetchQueued = false
     this.zcodeOnlyFetchQueued = false
     this.deepseekOnlyFetchQueued = false
+    this.codebuddyOnlyFetchQueued = false
   }
 
   protected publishedInactiveAntigravityReads(): InactiveAntigravityRead[] {

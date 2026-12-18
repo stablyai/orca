@@ -145,6 +145,8 @@ export abstract class RateLimitServiceAccountRefresh extends RateLimitServiceCur
     this.refreshAndRead(this.fetchOpenCodeGoOnly({ force: true }))
   refreshZcode = (): Promise<RateLimitState> =>
     this.refreshAndRead(this.fetchZcodeOnly({ force: true }))
+  // Return type inferred: the annotated form is 101 chars and breaks the 300-line gate.
+  refreshCodebuddy = () => this.refreshAndRead(this.fetchCodebuddyForUser())
   refreshAntigravity = (options?: { allowDisabled?: boolean }): Promise<RateLimitState> =>
     this.refreshAndRead(
       this.fetchAntigravityOnly({ force: true, allowDisabled: options?.allowDisabled ?? true })

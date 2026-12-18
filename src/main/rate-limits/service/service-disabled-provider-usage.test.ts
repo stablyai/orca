@@ -54,6 +54,12 @@ vi.mock('../providers/opencode-go/opencode-go-usage-source-selection', () => ({
 vi.mock('../providers/kimi/kimi-fetcher', () => ({
   fetchKimiRateLimits: vi.fn()
 }))
+// HOME off the real machine: the CodeBuddy watcher captures a missing dir instead of the real auth.
+process.env.HOME = process.env.USERPROFILE = '/nonexistent-codebuddy-home'
+vi.mock('../providers/codebuddy/codebuddy-fetcher', async () => {
+  const { codebuddyReading } = await import('../providers/codebuddy/codebuddy-usage-mapping')
+  return { fetchCodebuddyRateLimits: vi.fn(async () => codebuddyReading('unavailable', null)) }
+})
 vi.mock('../providers/minimax/minimax-fetcher', () => ({
   fetchMiniMaxRateLimits: vi.fn()
 }))

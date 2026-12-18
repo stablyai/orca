@@ -1281,7 +1281,8 @@
         "gitBlameToggleDescription": "Zeigt, wer die aktuelle Zeile zuletzt geändert hat und wann. Klicken, um den Commit zu öffnen.",
         "antigravityToggleDescription": "Abonnementnutzung für den aktiven Arbeitsbereich.",
         "copilotToggleDescription": "Verbleibende KI-Credits deines Copilot-CLI-Kontos.",
-        "deepseekToggleDescription": "API-Prepaid-Guthaben."
+        "deepseekToggleDescription": "API-Prepaid-Guthaben.",
+        "codebuddyToggleDescription": "CodeBuddy-Credit-Guthaben anzeigen."
       },
       "menuBarIcon": {
         "description": "Über die macOS-Menüleiste auf Orca zugreifen und Aktivitäten prüfen.",
@@ -4666,7 +4667,15 @@
           "antigravityNoQuotaReportedExit": "Antigravity-Nutzung ist nicht verfügbar. Die Antigravity CLI hat kein Kontingent gemeldet (Exit {{code}}).",
           "antigravitySignedOut": "Antigravity-Nutzung ist nicht verfügbar. Melde dich mit `agy` an, um das Kontingent dieses Kontos anzuzeigen.",
           "antigravityRefreshCancelled": "Aktualisierung der Antigravity-Nutzung wurde abgebrochen.",
-          "zcodeAccountChanged": "ZCode Coding Plan-Konto hat sich während der Aktualisierung geändert"
+          "zcodeAccountChanged": "ZCode Coding Plan-Konto hat sich während der Aktualisierung geändert",
+          "codebuddyNotSignedIn": "Nicht bei CodeBuddy angemeldet",
+          "codebuddyCredentialsInvalid": "Die CodeBuddy-Credentials-Datei ist ungültig",
+          "codebuddyCredentialsUnreadable": "CodeBuddy-Credentials konnten nicht gelesen werden",
+          "codebuddySessionExpiredHost": "CodeBuddy-Sitzung abgelaufen — führen Sie codebuddy auf dem Computer aus, auf dem Orca läuft, und versuchen Sie es dann erneut.",
+          "codebuddySiteUnknown": "Unbekannte CodeBuddy-Site — Nutzung nicht abgefragt",
+          "codebuddyNoUsageData": "CodeBuddy hat keine Nutzungsdaten zurückgegeben",
+          "codebuddyUsageInvalidJson": "Die CodeBuddy-Nutzungsantwort war kein gültiges JSON",
+          "codebuddyUsageFailedHttp": "CodeBuddy-Nutzungsanfrage fehlgeschlagen (HTTP {{status}})"
         }
       },
       "workspacePortBrowserOpen": {
@@ -7517,7 +7526,8 @@
             "claudeUseMultiKindTooltip_one": "Verbraucht 1 Zurücksetzung von insgesamt {{count}}",
             "claudeUseMultiKindTooltip_other": "Verbraucht 1 Zurücksetzung von insgesamt {{count}}",
             "claudeLimitResetsAvailable_one": "{{count}} Zurücksetzung verfügbar",
-            "claudeLimitResetsAvailable_other": "{{count}} Zurücksetzungen verfügbar"
+            "claudeLimitResetsAvailable_other": "{{count}} Zurücksetzungen verfügbar",
+            "codebuddyUsageMenu": "CodeBuddy-Nutzung"
           },
           "StatusBarUsageEmptyCta": {
             "828c764a79": "Konto verbinden",
@@ -7751,7 +7761,9 @@
                 "apiKey": "Der DeepSeek-API-Schlüssel wurde abgelehnt. In den Einstellungen ersetzen."
               }
             },
-            "remoteOwnerManagedByDesktop": "Konten für {{server}} werden von dessen Host-Desktop verwaltet."
+            "remoteOwnerManagedByDesktop": "Konten für {{server}} werden von dessen Host-Desktop verwaltet.",
+            "codebuddyRefreshLabel": "CodeBuddy ausführen, um zu aktualisieren",
+            "codebuddySigninExpiredLabel": "Anmeldung abgelaufen"
           },
           "SshTargetStatusRow": {
             "sshHost": "SSH-Host"
@@ -12929,7 +12941,10 @@
             "deepseekTitle": "DeepSeek-Guthaben",
             "deepseekDescription": "Zeige dein DeepSeek-API-Prepaid-Guthaben in der Statusleiste an.",
             "deepseek": "deepseek",
-            "balance": "Guthaben"
+            "balance": "Guthaben",
+            "codebuddyTitle": "CodeBuddy-Nutzung",
+            "codebuddyDescription": "Zeige dein CodeBuddy-Credit-Guthaben in der Statusleiste an.",
+            "codebuddy": "codebuddy"
           }
         },
         "auto": {

@@ -47,7 +47,8 @@ const EXPANDED_REMOTE_PROVIDERS = new Set<ExplicitUsageRefreshProvider>([
   'claude',
   'codex',
   'antigravity',
-  'kimi'
+  'kimi',
+  'codebuddy'
 ])
 
 async function requestRemoteAccountsRefresh(

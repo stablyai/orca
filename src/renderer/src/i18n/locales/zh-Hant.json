@@ -1281,7 +1281,8 @@
         "gitBlameToggleDescription": "查看目前這一行最後由誰在何時變更。點選即可開啟提交。",
         "antigravityToggleDescription": "目前工作區的訂閱用量。",
         "deepseekToggleDescription": "預付 API 餘額。",
-        "copilotToggleDescription": "你的 Copilot CLI 帳戶剩餘的 AI 額度。"
+        "copilotToggleDescription": "你的 Copilot CLI 帳戶剩餘的 AI 額度。",
+        "codebuddyToggleDescription": "顯示 CodeBuddy 積分餘額。"
       },
       "menuBarIcon": {
         "description": "從 macOS 選單列開啟 Orca 並查看活動。",
@@ -4666,7 +4667,15 @@
           "antigravityNoQuotaReportedExit": "無法取得 Antigravity 用量。Antigravity CLI 未回報配額（結束代碼 {{code}}）。",
           "antigravitySignedOut": "無法取得 Antigravity 用量。請使用 `agy` 登入，以回報這個帳戶的配額。",
           "antigravityRefreshCancelled": "已取消重新整理 Antigravity 用量。",
-          "zcodeAccountChanged": "重新整理期間 ZCode Coding Plan 帳戶已變更"
+          "zcodeAccountChanged": "重新整理期間 ZCode Coding Plan 帳戶已變更",
+          "codebuddyNotSignedIn": "尚未登入 CodeBuddy",
+          "codebuddyCredentialsInvalid": "CodeBuddy 憑證檔無效",
+          "codebuddyCredentialsUnreadable": "無法讀取 CodeBuddy 憑證",
+          "codebuddySessionExpiredHost": "CodeBuddy 登入已過期 — 請在執行 Orca 的電腦上執行 codebuddy，然後重試用量查詢。",
+          "codebuddySiteUnknown": "無法識別的 CodeBuddy 站點 — 未查詢用量",
+          "codebuddyNoUsageData": "CodeBuddy 未回傳用量資料",
+          "codebuddyUsageInvalidJson": "CodeBuddy 用量回應不是有效的 JSON",
+          "codebuddyUsageFailedHttp": "CodeBuddy 用量請求失敗 (HTTP {{status}})"
         }
       },
       "workspacePortBrowserOpen": {
@@ -7520,7 +7529,8 @@
             "claudeUseMultiKindTooltip_one": "使用 {{count}} 次重設中的 1 次",
             "claudeUseMultiKindTooltip_other": "使用 {{count}} 次重設中的 1 次",
             "claudeLimitResetsAvailable_one": "可重設 {{count}} 次",
-            "claudeLimitResetsAvailable_other": "可重設 {{count}} 次"
+            "claudeLimitResetsAvailable_other": "可重設 {{count}} 次",
+            "codebuddyUsageMenu": "CodeBuddy 用量"
           },
           "StatusBarUsageEmptyCta": {
             "828c764a79": "連結帳戶",
@@ -7754,7 +7764,9 @@
               }
             },
             "rateLimitResetsAvailable_one": "可重設速率限制 {{count}} 次",
-            "remoteOwnerManagedByDesktop": "{{server}} 的帳戶由其主機桌面版管理。"
+            "remoteOwnerManagedByDesktop": "{{server}} 的帳戶由其主機桌面版管理。",
+            "codebuddyRefreshLabel": "執行 CodeBuddy 以重新整理",
+            "codebuddySigninExpiredLabel": "登入已過期"
           },
           "SshTargetStatusRow": {
             "sshHost": "SSH 主機"
@@ -12932,7 +12944,10 @@
                 "github": "github",
                 "aic": "AI 額度"
               }
-            }
+            },
+            "codebuddyTitle": "CodeBuddy 用量",
+            "codebuddyDescription": "在狀態列中顯示你的 CodeBuddy 積分餘額。",
+            "codebuddy": "codebuddy"
           }
         },
         "auto": {

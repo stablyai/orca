@@ -52,6 +52,8 @@ export function resolveProviderUsagePolicy(
       return isTuiAgentEnabled('grok', disabled) ? 'enabled' : 'disabled'
     case 'kimi':
       return isTuiAgentEnabled('kimi', disabled) ? 'enabled' : 'disabled'
+    case 'codebuddy':
+      return isTuiAgentEnabled('codebuddy', disabled) ? 'enabled' : 'disabled'
     case 'antigravity':
       // Unchecking the Antigravity status item is the user's opt-out; paired viewers must not override it.
       return isTuiAgentEnabled('antigravity', disabled) &&

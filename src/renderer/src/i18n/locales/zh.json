@@ -226,7 +226,8 @@
         "gitBlameToggleDescription": "查看当前行最后由谁在何时修改。点击可打开对应提交。",
         "antigravityToggleDescription": "当前工作区的订阅用量。",
         "deepseekToggleDescription": "API 预付余额。",
-        "copilotToggleDescription": "Copilot CLI 账户剩余的 AI 额度。"
+        "copilotToggleDescription": "Copilot CLI 账户剩余的 AI 额度。",
+        "codebuddyToggleDescription": "显示 CodeBuddy 积分余额"
       },
       "menuBarIcon": {
         "description": "从 macOS 菜单栏访问 Orca 并查看活动。",
@@ -3559,7 +3560,15 @@
           "antigravityNoQuotaReportedExit": "无法获取 Antigravity 用量。Antigravity CLI 未返回配额（退出码 {{code}}）。",
           "antigravitySignedOut": "无法获取 Antigravity 用量。请使用 `agy` 登录以获取此账户的配额。",
           "antigravityRefreshCancelled": "已取消刷新 Antigravity 用量。",
-          "zcodeAccountChanged": "刷新期间 ZCode Coding Plan 账户已更改"
+          "zcodeAccountChanged": "刷新期间 ZCode Coding Plan 账户已更改",
+          "codebuddyNotSignedIn": "未登录 CodeBuddy",
+          "codebuddyCredentialsInvalid": "CodeBuddy 凭据文件无效",
+          "codebuddyCredentialsUnreadable": "无法读取 CodeBuddy 凭据",
+          "codebuddySessionExpiredHost": "CodeBuddy 登录已过期 — 请在运行 Orca 的电脑上运行 codebuddy，然后重试用量查询。",
+          "codebuddySiteUnknown": "无法识别的 CodeBuddy 站点 — 未查询用量",
+          "codebuddyNoUsageData": "CodeBuddy 未返回用量数据",
+          "codebuddyUsageInvalidJson": "CodeBuddy 用量响应不是有效的 JSON",
+          "codebuddyUsageFailedHttp": "CodeBuddy 用量请求失败 (HTTP {{status}})"
         }
       },
       "ephemeralVm": {
@@ -6462,7 +6471,8 @@
             "claudeUseMultiKindTooltip_one": "使用 {{count}} 次重置中的 1 次",
             "claudeUseMultiKindTooltip_other": "使用 {{count}} 次重置中的 1 次",
             "claudeLimitResetsAvailable_one": "可重置 {{count}} 次",
-            "claudeLimitResetsAvailable_other": "可重置 {{count}} 次"
+            "claudeLimitResetsAvailable_other": "可重置 {{count}} 次",
+            "codebuddyUsageMenu": "CodeBuddy 使用情况"
           },
           "StatusBarUsageEmptyCta": {
             "828c764a79": "连接账户",
@@ -6678,7 +6688,9 @@
             "87b5bda4d3_one": "可用积分 {{value0}}",
             "87b5bda4d3_other": "可用积分 {{value0}}",
             "rateLimitResetsAvailable_one": "可重置 {{count}} 次",
-            "remoteOwnerManagedByDesktop": "{{server}} 的账户由其主机桌面端管理。"
+            "remoteOwnerManagedByDesktop": "{{server}} 的账户由其主机桌面端管理。",
+            "codebuddyRefreshLabel": "运行 CodeBuddy 以刷新",
+            "codebuddySigninExpiredLabel": "登录已过期"
           },
           "SshTargetStatusRow": {
             "sshHost": "SSH 主机"
@@ -11798,7 +11810,10 @@
                 "github": "github"
               }
             },
-            "deepseek": "deepseek"
+            "deepseek": "deepseek",
+            "codebuddyTitle": "CodeBuddy 用量",
+            "codebuddyDescription": "在状态栏中显示你的 CodeBuddy 积分余额",
+            "codebuddy": "codebuddy"
           }
         },
         "auto": {

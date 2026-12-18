@@ -1267,7 +1267,8 @@
         "gitBlameToggleDescription": "See who last changed the current line and when. Click to open the commit.",
         "antigravityToggleDescription": "Subscription usage for the active workspace.",
         "deepseekToggleDescription": "Prepaid API balance.",
-        "copilotToggleDescription": "AI credits remaining on your Copilot CLI account."
+        "copilotToggleDescription": "AI credits remaining on your Copilot CLI account.",
+        "codebuddyToggleDescription": "Show CodeBuddy credit balance."
       },
       "menuBarIcon": {
         "description": "Access Orca and check activity from the macOS menu bar.",
@@ -4685,7 +4686,15 @@
           "antigravityNoQuotaReportedExit": "Antigravity usage is not available. The Antigravity CLI did not report a quota (exit {{code}}).",
           "antigravitySignedOut": "Antigravity usage is not available. Sign in with `agy` to report this account’s quota.",
           "antigravityRefreshCancelled": "Antigravity usage refresh was cancelled.",
-          "zcodeAccountChanged": "ZCode Coding Plan account changed during refresh"
+          "zcodeAccountChanged": "ZCode Coding Plan account changed during refresh",
+          "codebuddyNotSignedIn": "Not signed in to CodeBuddy",
+          "codebuddyCredentialsInvalid": "CodeBuddy credentials file is invalid",
+          "codebuddyCredentialsUnreadable": "Unable to read CodeBuddy credentials",
+          "codebuddySessionExpiredHost": "CodeBuddy session expired — run codebuddy on the computer running Orca, then retry usage.",
+          "codebuddySiteUnknown": "Unrecognized CodeBuddy site — usage was not queried",
+          "codebuddyNoUsageData": "CodeBuddy did not return usage data",
+          "codebuddyUsageInvalidJson": "CodeBuddy usage response was not valid JSON",
+          "codebuddyUsageFailedHttp": "CodeBuddy usage request failed (HTTP {{status}})"
         }
       },
       "workspacePortBrowserOpen": {
@@ -7535,7 +7544,8 @@
             "claudeUseMultiKindTooltip_one": "Uses 1 of {{count}} reset",
             "claudeUseMultiKindTooltip_other": "Uses 1 of {{count}} resets",
             "claudeLimitResetsAvailable_one": "{{count}} reset available",
-            "claudeLimitResetsAvailable_other": "{{count}} resets available"
+            "claudeLimitResetsAvailable_other": "{{count}} resets available",
+            "codebuddyUsageMenu": "CodeBuddy Usage"
           },
           "StatusBarUsageEmptyCta": {
             "828c764a79": "Connect an account",
@@ -7769,7 +7779,9 @@
             },
             "rateLimitResetsAvailable_one": "{{count}} reset available",
             "rateLimitResetsAvailable_other": "{{count}} resets available",
-            "remoteOwnerManagedByDesktop": "Accounts for {{server}} are managed by its host desktop."
+            "remoteOwnerManagedByDesktop": "Accounts for {{server}} are managed by its host desktop.",
+            "codebuddyRefreshLabel": "Run CodeBuddy to refresh",
+            "codebuddySigninExpiredLabel": "Sign-in expired"
           },
           "SshTargetStatusRow": {
             "sshHost": "SSH Host"
@@ -12947,7 +12959,10 @@
                 "github": "github",
                 "aic": "ai credits"
               }
-            }
+            },
+            "codebuddyTitle": "CodeBuddy usage",
+            "codebuddyDescription": "Show your CodeBuddy credit balance in the status bar.",
+            "codebuddy": "codebuddy"
           }
         },
         "auto": {

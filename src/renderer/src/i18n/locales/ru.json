@@ -1365,7 +1365,8 @@
         "gitBlameToggleDescription": "Кто и когда последним изменил текущую строку. Нажмите, чтобы открыть коммит.",
         "antigravityToggleDescription": "Использование подписки для активного рабочего пространства.",
         "copilotToggleDescription": "Остаток кредитов ИИ в вашей учётной записи Copilot CLI.",
-        "deepseekToggleDescription": "Предоплаченный баланс API."
+        "deepseekToggleDescription": "Предоплаченный баланс API.",
+        "codebuddyToggleDescription": "Показывать баланс кредитов CodeBuddy."
       },
       "menuBarIcon": {
         "description": "Открывайте Orca и проверяйте активность из строки меню macOS.",
@@ -4908,7 +4909,15 @@
           "antigravityNoQuotaReportedExit": "Использование Antigravity недоступно. Antigravity CLI не сообщил квоту (код выхода {{code}}).",
           "antigravitySignedOut": "Использование Antigravity недоступно. Войдите с помощью `agy`, чтобы получать квоту этой учётной записи.",
           "antigravityRefreshCancelled": "Обновление использования Antigravity отменено.",
-          "zcodeAccountChanged": "Учётная запись ZCode Coding Plan изменилась во время обновления"
+          "zcodeAccountChanged": "Учётная запись ZCode Coding Plan изменилась во время обновления",
+          "codebuddyNotSignedIn": "Вход в CodeBuddy не выполнен",
+          "codebuddyCredentialsInvalid": "Файл учётных данных CodeBuddy недействителен",
+          "codebuddyCredentialsUnreadable": "Не удалось прочитать учётные данные CodeBuddy",
+          "codebuddySessionExpiredHost": "Сессия CodeBuddy истекла — запустите codebuddy на компьютере с Orca, затем повторите запрос использования.",
+          "codebuddySiteUnknown": "Нераспознанный сайт CodeBuddy — использование не запрашивалось",
+          "codebuddyNoUsageData": "CodeBuddy не вернул данные об использовании",
+          "codebuddyUsageInvalidJson": "Ответ использования CodeBuddy не является корректным JSON",
+          "codebuddyUsageFailedHttp": "Запрос использования CodeBuddy не выполнен (HTTP {{status}})"
         }
       },
       "agentSkillCliPrerequisite": {
@@ -7822,7 +7831,8 @@
             "claudeLimitResetsAvailable_one": "Доступно сбросов лимита: {{count}}",
             "claudeLimitResetsAvailable_few": "Доступно сбросов лимита: {{count}}",
             "claudeLimitResetsAvailable_many": "Доступно сбросов лимита: {{count}}",
-            "claudeLimitResetsAvailable_other": "Доступно сбросов лимита: {{count}}"
+            "claudeLimitResetsAvailable_other": "Доступно сбросов лимита: {{count}}",
+            "codebuddyUsageMenu": "Использование CodeBuddy"
           },
           "StatusBarUsageEmptyCta": {
             "828c764a79": "Подключить учётную запись",
@@ -8068,7 +8078,9 @@
                 "apiKey": "Ключ API DeepSeek отклонён. Замените его в настройках."
               }
             },
-            "remoteOwnerManagedByDesktop": "Учётными записями для {{server}} управляет основное настольное приложение."
+            "remoteOwnerManagedByDesktop": "Учётными записями для {{server}} управляет основное настольное приложение.",
+            "codebuddyRefreshLabel": "Запустите CodeBuddy для обновления",
+            "codebuddySigninExpiredLabel": "Срок входа истёк"
           },
           "SshTargetStatusRow": {
             "sshHost": "SSH-сервер"
@@ -13438,7 +13450,10 @@
             },
             "deepseekDescription": "Показывать предоплаченный баланс DeepSeek API в строке состояния.",
             "deepseekTitle": "Баланс DeepSeek",
-            "deepseek": "deepseek"
+            "deepseek": "deepseek",
+            "codebuddyTitle": "Использование CodeBuddy",
+            "codebuddyDescription": "Показывать баланс кредитов CodeBuddy в строке состояния.",
+            "codebuddy": "codebuddy"
           }
         },
         "auto": {

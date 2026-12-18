@@ -1,4 +1,3 @@
-import { RateLimitServiceFetchQueue } from './service-fetch-queue'
 import {
   collectActiveProviderStates,
   computeNextFailureRetryAt,
@@ -7,6 +6,7 @@ import {
   planActiveWindowRefresh,
   shouldRefreshAntigravityReading
 } from './service-poll-scheduler'
+import { RateLimitServiceCodebuddyLane } from './service-codebuddy-lane'
 import {
   canBootstrapVisibleRateLimitWindow,
   isCodexFullGateRecent,
@@ -22,7 +22,7 @@ import {
 } from './service-types'
 import type { ProviderRateLimits } from '../../../shared/agent-usage/rate-limits/rate-limit-types'
 
-export abstract class RateLimitServicePolling extends RateLimitServiceFetchQueue {
+export abstract class RateLimitServicePolling extends RateLimitServiceCodebuddyLane {
   setPollingInterval(ms: number): void {
     this.pollInterval = normalizePollingInterval(ms)
     this.pollScheduler.clear()
@@ -259,12 +259,11 @@ export abstract class RateLimitServicePolling extends RateLimitServiceFetchQueue
     if (!this.shouldBackgroundPoll() || this.publicationStopped) {
       return
     }
-    const now = Date.now()
     const providers = dueScheduledFailureRetryProviders({
       activeProviders: this.getActiveProviderState(),
       isRetryAfterActive: (limits) => this.isRetryAfterActive(limits),
       shouldSkipAutomatedFetch: (p, limits) => this.shouldSkipAutomatedFetch(p, limits),
-      failureRetryDue: (p) => this.failureRetryDue(p, now)
+      failureRetryDue: (p) => this.failureRetryDue(p, Date.now())
     })
     if (providers.length > 0) {
       await this.runActiveWindowRefreshPlan({ kind: 'providers', providers })
@@ -295,7 +294,9 @@ export abstract class RateLimitServicePolling extends RateLimitServiceFetchQueue
           ? this.fetchClaudeOnly({ force: true })
           : p === 'codex'
             ? this.fetchCodexOnly({ force: true })
-            : this.fetchKimiOnly({ force: true })
+            : p === 'codebuddy' // Watcher-driven, not user-manual: the rejection lock still applies.
+              ? this.fetchCodebuddyOnly({ force: true })
+              : this.fetchKimiOnly({ force: true })
     })
   }
 

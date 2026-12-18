@@ -226,7 +226,8 @@
         "gitBlameToggleDescription": "현재 줄을 마지막으로 수정한 사람과 시간을 표시합니다. 클릭하면 커밋을 엽니다.",
         "antigravityToggleDescription": "활성 워크스페이스의 구독 사용량입니다.",
         "deepseekToggleDescription": "선불 API 잔액입니다.",
-        "copilotToggleDescription": "Copilot CLI 계정의 남은 AI 크레딧입니다."
+        "copilotToggleDescription": "Copilot CLI 계정의 남은 AI 크레딧입니다.",
+        "codebuddyToggleDescription": "CodeBuddy 크레딧 잔액을 표시합니다."
       },
       "menuBarIcon": {
         "description": "macOS 메뉴 바에서 Orca를 열고 활동을 확인합니다.",
@@ -3639,7 +3640,15 @@
           "antigravityNoQuotaReportedExit": "Antigravity 사용량을 확인할 수 없습니다. Antigravity CLI가 할당량을 보고하지 않았습니다(종료 코드 {{code}}).",
           "antigravitySignedOut": "Antigravity 사용량을 확인할 수 없습니다. 이 계정의 할당량을 확인하려면 `agy`로 로그인하세요.",
           "antigravityRefreshCancelled": "Antigravity 사용량 새로고침이 취소되었습니다.",
-          "zcodeAccountChanged": "새로고침 중 ZCode Coding Plan 계정이 변경되었습니다"
+          "zcodeAccountChanged": "새로고침 중 ZCode Coding Plan 계정이 변경되었습니다",
+          "codebuddyNotSignedIn": "CodeBuddy에 로그인하지 않았습니다",
+          "codebuddyCredentialsInvalid": "CodeBuddy 자격 증명 파일이 잘못되었습니다",
+          "codebuddyCredentialsUnreadable": "CodeBuddy 자격 증명을 읽을 수 없습니다",
+          "codebuddySessionExpiredHost": "CodeBuddy 세션이 만료되었습니다 — Orca가 실행되는 컴퓨터에서 codebuddy를 실행한 후 사용량을 다시 시도하세요.",
+          "codebuddySiteUnknown": "인식할 수 없는 CodeBuddy 사이트입니다 — 사용량을 조회하지 않았습니다",
+          "codebuddyNoUsageData": "CodeBuddy가 사용량 데이터를 반환하지 않았습니다",
+          "codebuddyUsageInvalidJson": "CodeBuddy 사용량 응답이 유효한 JSON이 아닙니다",
+          "codebuddyUsageFailedHttp": "CodeBuddy 사용량 요청에 실패했습니다 (HTTP {{status}})"
         }
       },
       "agentSkillCliPrerequisite": {
@@ -6462,7 +6471,8 @@
             "claudeUseMultiKindTooltip_one": "재설정 {{count}}회 중 1회 사용",
             "claudeUseMultiKindTooltip_other": "재설정 {{count}}회 중 1회 사용",
             "claudeLimitResetsAvailable_one": "재설정 {{count}}회 사용 가능",
-            "claudeLimitResetsAvailable_other": "재설정 {{count}}회 사용 가능"
+            "claudeLimitResetsAvailable_other": "재설정 {{count}}회 사용 가능",
+            "codebuddyUsageMenu": "CodeBuddy 사용량"
           },
           "StatusBarUsageEmptyCta": {
             "828c764a79": "계정 연결",
@@ -6678,7 +6688,9 @@
                 "apiKey": "DeepSeek API 키가 거부되었습니다. 설정에서 교체하세요."
               }
             },
-            "remoteOwnerManagedByDesktop": "{{server}}의 계정은 해당 호스트 데스크톱에서 관리됩니다."
+            "remoteOwnerManagedByDesktop": "{{server}}의 계정은 해당 호스트 데스크톱에서 관리됩니다.",
+            "codebuddyRefreshLabel": "CodeBuddy를 실행하여 새로고침",
+            "codebuddySigninExpiredLabel": "로그인이 만료되었습니다"
           },
           "SshTargetStatusRow": {
             "sshHost": "SSH 호스트"
@@ -11798,7 +11810,10 @@
             "deepseekTitle": "DeepSeek 잔액",
             "deepseekDescription": "상태 표시줄에 DeepSeek API 선불 잔액을 표시합니다.",
             "deepseek": "deepseek",
-            "balance": "잔액"
+            "balance": "잔액",
+            "codebuddyTitle": "CodeBuddy 사용량",
+            "codebuddyDescription": "상태 표시줄에 CodeBuddy 크레딧 잔액을 표시합니다.",
+            "codebuddy": "codebuddy"
           }
         },
         "auto": {

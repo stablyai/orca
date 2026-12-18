@@ -35,6 +35,16 @@ vi.mock('../providers/opencode-go/opencode-go-usage-source-selection', () => ({
   fetchOpenCodeGoUsage: unavailable('opencode-go')
 }))
 vi.mock('../providers/kimi/kimi-fetcher', () => ({ fetchKimiRateLimits: vi.fn() }))
+vi.mock('../providers/codebuddy/codebuddy-fetcher', () => ({
+  fetchCodebuddyRateLimits: unavailable('codebuddy')
+}))
+// No auth dir and no watch paths: the CodeBuddy credential watcher must never touch real
+// fs here — a real stat settles past the refresh await points and starves the focus retry.
+vi.mock('../providers/codebuddy/codebuddy-credentials', () => ({
+  getCodebuddyAuthDir: () => null,
+  codebuddyCredentialWatchPaths: () => [],
+  readCodebuddyCredentialDigest: async () => null
+}))
 vi.mock('../providers/minimax/minimax-fetcher', () => ({
   fetchMiniMaxRateLimits: unavailable('minimax')
 }))

@@ -216,6 +216,7 @@ export const UI_STATE_GLOBAL_FIELDS = [
   '_cursorStatusBarDefaultAdded',
   '_copilotStatusBarDefaultAdded',
   '_deepseekStatusBarDefaultAdded',
+  '_codebuddyStatusBarDefaultAdded',
   '_expandedWorktreeCardPropertiesDefaulted',
   '_explorerDisplayRootMigrated',
   '_gitBlameStatusBarDefaultAdded',

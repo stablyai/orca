@@ -100,6 +100,8 @@ export type UsageRateLimitMetadata = {
   attemptedSources?: UsageRateLimitSource[]
   failureKind?: UsageRateLimitFailureKind
   credentialSource?: string
+  /** Digest of the exact credential version a reading was taken with, so a rejection can be pinned to it. */
+  credentialFingerprint?: string
   authProvenance?: string
   lastSuccessfulSource?: UsageRateLimitSource
   /** Unix ms timestamp before which usage refetches should not be attempted (from HTTP Retry-After). */
@@ -156,6 +158,7 @@ export type ProviderRateLimits = {
     | 'zcode'
     | 'muse'
     | 'deepseek'
+    | 'codebuddy'
   /** 5-hour session window, null if not available. */
   session: RateLimitWindow | null
   /** 7-day weekly window, null if not available. */
@@ -295,6 +298,7 @@ export type RateLimitState = {
   zcode: ProviderRateLimits | null
   muse: ProviderRateLimits | null
   deepseek: ProviderRateLimits | null
+  codebuddy: ProviderRateLimits | null
   /** Cookie is stored outside GlobalSettings; this durable flag keeps MiniMax visible across reloads/snapshot refreshes. */
   minimaxCookieConfigured: boolean
   /** Expose API-key presence only; main retains the secret. Combined with cookie presence, keeps MiniMax visible across reloads. */
