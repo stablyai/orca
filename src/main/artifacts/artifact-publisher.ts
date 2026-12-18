@@ -7,6 +7,8 @@ import { OrcaCloudRequestError } from '../orca-profiles/cloud-auth/profile-cloud
 import { artifactRequest, artifactWriteBody } from './artifact-cloud-request'
 import {
   artifactWriteBodiesMatch,
+  checkPublishTarget,
+  PendingArtifactCreateError,
   discardsCreateIntent,
   selectPendingCreate
 } from './artifact-create-recovery'
@@ -109,14 +111,7 @@ export class ArtifactPublisher {
         request.sourceKey,
         auth.scope
       )
-      // A different share can finish while the session refreshes outside the source queue.
-      if (operation.discard) {
-        const target = record?.slug ?? null
-        if (operation.discard.target !== undefined && operation.discard.target !== target) {
-          throw new Error('The shared link changed. Check the current link and try again.')
-        }
-        operation.discard.target = target
-      }
+      checkPublishTarget(request, record?.slug ?? null, operation.discard)
       if (record) {
         try {
           const item = await this.updateExisting(request, token, apiUrl, auth, record)
@@ -132,6 +127,9 @@ export class ArtifactPublisher {
             { sourceKey: request.sourceKey, slug: record.slug },
             auth.assertCurrent
           )
+          if (request.recoveredSlug !== undefined) {
+            throw new PendingArtifactCreateError()
+          }
           if (operation.discard) {
             operation.discard.target = null
           }

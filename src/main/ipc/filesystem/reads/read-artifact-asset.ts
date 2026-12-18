@@ -12,7 +12,10 @@ import {
   readFileHandleBytes
 } from '../../../filesystem/local-file-io/local-regular-file-read'
 import { isWindowsUnusableEntryName } from '../../../filesystem/windows-entry-name'
-import { guardWslUncPathAccess } from '../../../wsl/filesystem/wsl-unc-access-gate'
+import {
+  guardWslUncPathAccess,
+  wslStopTripwireForPath
+} from '../../../wsl/filesystem/wsl-unc-access-gate'
 
 // Darwin's O_NOFOLLOW_ANY rejects a symlink anywhere in the path and cannot be combined with O_NOFOLLOW.
 const noFollow = process.platform === 'darwin' ? 0x20000000 : (constants.O_NOFOLLOW ?? 0)
@@ -34,8 +37,38 @@ function matches(before: BigIntStats, current: BigIntStats): boolean {
 
 type Directory = { path: string; stats: BigIntStats; handle?: FileHandle }
 
-async function openDirectory(path: string, lookup: string, dirs: Directory[]): Promise<boolean> {
-  const stats = await lstatBigInt(lookup)
+// Check before every filesystem call, including a retry after a short read. Cleanup stays unconditional.
+function assetIO(beforeTouch: () => void) {
+  function touch<T>(operation: () => Promise<T>): Promise<T> {
+    beforeTouch()
+    return operation()
+  }
+  return {
+    lstat: (path: string) => touch(() => lstatBigInt(path)),
+    realpath: (path: string) => touch(() => realpath(path)),
+    open: (path: string, flags: number) => touch(() => open(path, flags)),
+    stat: (handle: FileHandle) => touch(() => handle.stat({ bigint: true })),
+    read: (handle: FileHandle, size: number) =>
+      readFileHandleBytes(
+        {
+          read: (buffer, offset, length, position) =>
+            touch(() => handle.read(buffer, offset, length, position))
+        },
+        0,
+        size
+      )
+  }
+}
+
+type AssetIO = ReturnType<typeof assetIO>
+
+async function openDirectory(
+  io: AssetIO,
+  path: string,
+  lookup: string,
+  dirs: Directory[]
+): Promise<boolean> {
+  const stats = await io.lstat(lookup)
   if (!stats.isDirectory() || stats.ino === 0n) {
     return false
   }
@@ -43,17 +76,17 @@ async function openDirectory(path: string, lookup: string, dirs: Directory[]): P
   const handle =
     process.platform === 'win32'
       ? undefined
-      : await open(lookup, directoryAccess | constants.O_DIRECTORY | noFollow)
+      : await io.open(lookup, directoryAccess | constants.O_DIRECTORY | noFollow)
   dirs.push({ path, stats, handle })
-  return !handle || matches(stats, await handle.stat({ bigint: true }))
+  return !handle || matches(stats, await io.stat(handle))
 }
 
-async function unchanged(dirs: Directory[]): Promise<boolean> {
+async function unchanged(io: AssetIO, dirs: Directory[]): Promise<boolean> {
   for (const { path, stats, handle } of dirs) {
     if (
-      (handle && !matches(stats, await handle.stat({ bigint: true }))) ||
-      !matches(stats, await lstatBigInt(path)) ||
-      (await realpath(path)) !== path
+      (handle && !matches(stats, await io.stat(handle))) ||
+      !matches(stats, await io.lstat(path)) ||
+      (await io.realpath(path)) !== path
     ) {
       return false
     }
@@ -61,8 +94,8 @@ async function unchanged(dirs: Directory[]): Promise<boolean> {
   return true
 }
 
-async function inspect(root: string, parts: string[], dirs: Directory[]) {
-  if (!(await openDirectory(root, root, dirs))) {
+async function inspect(io: AssetIO, root: string, parts: string[], dirs: Directory[]) {
+  if (!(await openDirectory(io, root, root, dirs))) {
     return null
   }
   for (const [i, name] of parts.entries()) {
@@ -72,22 +105,22 @@ async function inspect(root: string, parts: string[], dirs: Directory[]) {
       process.platform === 'linux' && parent.handle
         ? join('/proc/self/fd', String(parent.handle.fd), name)
         : join(parent.path, name)
-    const stats = await lstatBigInt(lookup)
+    const stats = await io.lstat(lookup)
     if (stats.isSymbolicLink() || stats.ino === 0n) {
       return null
     }
-    const canonical = await realpath(lookup)
+    const canonical = await io.realpath(lookup)
     if (
       dirname(canonical) !== parent.path ||
       basename(canonical).toLowerCase() !== name.toLowerCase() ||
-      !matches(stats, await lstatBigInt(canonical))
+      !matches(stats, await io.lstat(canonical))
     ) {
       return null
     }
     if (i === parts.length - 1) {
       return stats.isFile() && stats.nlink === 1n ? { lookup, canonical, stats } : null
     }
-    if (!(await openDirectory(canonical, lookup, dirs)) || !matches(stats, dirs[i + 1].stats)) {
+    if (!(await openDirectory(io, canonical, lookup, dirs)) || !matches(stats, dirs[i + 1].stats)) {
       return null
     }
   }
@@ -119,39 +152,48 @@ export async function readArtifactAsset({
   }
   // A mapped drive can start a stopped WSL distro even on the first realpath.
   const path = resolve(documentPath)
+  // Admission can refresh a drive mapping, so resolve the distro afterward but include stops during the wait.
+  const startedAt = performance.now()
   try {
-    return await guardWslUncPathAccess(path, () => readSnapshot(path, parts, maxBytes))
+    return await guardWslUncPathAccess(path, () =>
+      readSnapshot(
+        assetIO(wslStopTripwireForPath(path, undefined, startedAt)),
+        path,
+        parts,
+        maxBytes
+      )
+    )
   } catch {
     return null
   }
 }
 
-async function readSnapshot(documentPath: string, parts: string[], maxBytes: number) {
+async function readSnapshot(io: AssetIO, documentPath: string, parts: string[], maxBytes: number) {
   const dirs: Directory[] = []
   try {
     const folder = dirname(documentPath)
-    const root = await realpath(folder)
-    if (/^[\\/]{2}/.test(root) || !(await lstatBigInt(documentPath)).isFile()) {
+    const root = await io.realpath(folder)
+    if (/^[\\/]{2}/.test(root) || !(await io.lstat(documentPath)).isFile()) {
       return null
     }
-    const entry = await inspect(root, parts, dirs)
+    const entry = await inspect(io, root, parts, dirs)
     if (!entry || entry.stats.size <= 0n || entry.stats.size > maxBytes) {
       return null
     }
-    const handle = await open(entry.lookup, LOCAL_READ_OPEN_FLAGS | noFollow)
+    const handle = await io.open(entry.lookup, LOCAL_READ_OPEN_FLAGS | noFollow)
     try {
-      if (!matches(entry.stats, await handle.stat({ bigint: true })) || !(await unchanged(dirs))) {
+      if (!matches(entry.stats, await io.stat(handle)) || !(await unchanged(io, dirs))) {
         return null
       }
       const size = Number(entry.stats.size)
-      const bytes = await readFileHandleBytes(handle, 0, size)
+      const bytes = await io.read(handle, size)
       if (
         bytes.length !== size ||
-        (await realpath(entry.lookup)) !== entry.canonical ||
-        !matches(entry.stats, await lstatBigInt(entry.lookup)) ||
-        !(await unchanged(dirs)) ||
-        !matches(entry.stats, await handle.stat({ bigint: true })) ||
-        (await realpath(folder)) !== root
+        (await io.realpath(entry.lookup)) !== entry.canonical ||
+        !matches(entry.stats, await io.lstat(entry.lookup)) ||
+        !(await unchanged(io, dirs)) ||
+        !matches(entry.stats, await io.stat(handle)) ||
+        (await io.realpath(folder)) !== root
       ) {
         return null
       }

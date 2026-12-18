@@ -58,13 +58,17 @@ export type ArtifactRequestSource = () => Promise<ArtifactWriteRequest | Prepare
 /** With `hold`, a request that carries a notice goes to it instead of publishing, for the sharer to confirm. */
 export async function publishArtifactFromSurface(
   createRequest: ArtifactRequestSource,
-  hold?: (prepared: PreparedArtifactRequest) => void
+  hold?: (prepared: PreparedArtifactRequest) => void,
+  recovery?: { slug: string; onStale: () => void }
 ): Promise<ArtifactPublishResult | null> {
   let request: ArtifactWriteRequest | undefined
   try {
     // Why first and once: the click captures what is shared; a sign-in or retry must not re-read it.
     const created = await createRequest()
-    request = validateArtifactPublishRequest('notice' in created ? created.request : created)
+    const revision = 'notice' in created ? created.request : created
+    request = validateArtifactPublishRequest(
+      recovery ? { ...revision, recoveredSlug: recovery.slug } : revision
+    )
     if ('notice' in created && created.assetReview && !hold) {
       return null
     }
@@ -125,6 +129,7 @@ export async function publishArtifactFromSurface(
         })
         return null
       }
+      recovery?.onStale()
       toast.error(
         translate(
           'auto.components.artifacts.ArtifactPublishButton.staleConfirmation',

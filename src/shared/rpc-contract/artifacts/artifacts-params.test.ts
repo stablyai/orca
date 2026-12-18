@@ -11,6 +11,9 @@ it('keeps a valid near-limit revision eligible after local recovery confirmation
   }
   request.content += 'x'.repeat(11 * 1024 * 1024 - artifactWriteRequestByteLength(request))
   const confirmed = { ...request, discardPendingCreate: 'a'.repeat(64) }
+  const followUp = { ...request, recoveredSlug: 'original' }
+  expect(WriteRequest.parse(followUp).recoveredSlug).toBe('original')
+  expect(WriteRequest.safeParse({ ...confirmed, recoveredSlug: 'original' }).success).toBe(false)
   expect(artifactWriteFits(confirmed)).toBe(true)
   expect(WriteRequest.safeParse(confirmed).success).toBe(true)
   expect(WriteRequest.safeParse({ ...confirmed, content: `${request.content}x` }).success).toBe(

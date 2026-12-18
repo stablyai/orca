@@ -13,6 +13,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import * as fs from '../../../filesystem/asar-transparent-fs'
+import { noteWslDistroMayHaveStopped } from '../../../wsl/discovery/wsl-background-distro-gate'
 import * as wsl from '../../../wsl/filesystem/wsl-unc-access-gate'
 import * as fileIO from '../../../filesystem/local-file-io/local-regular-file-read'
 import { readArtifactAsset } from './read-artifact-asset'
@@ -49,6 +50,33 @@ it('does not touch the filesystem when the mapped drive belongs to a stopped dis
   const stat = vi.spyOn(fs, 'lstatBigInt')
   expect(await read('img/x.png')).toBeNull()
   expect(resolvePath).not.toHaveBeenCalled()
+  expect(stat).not.toHaveBeenCalled()
+})
+
+it('does not start the first lookup if a stop arrives during drive admission', async () => {
+  const tripwire = wsl.wslStopTripwireForPath
+  vi.spyOn(wsl, 'wslStopTripwireForPath').mockImplementationOnce((path, _, since) => {
+    noteWslDistroMayHaveStopped('AssetAdmission')
+    return tripwire(path, 'AssetAdmission', since)
+  })
+  const resolvePath = vi.spyOn(fs, 'realpath')
+  expect(await read('img/x.png')).toBeNull()
+  expect(resolvePath).not.toHaveBeenCalled()
+})
+
+it('does not touch the document after its distro stops during path resolution', async () => {
+  const tripwire = wsl.wslStopTripwireForPath
+  vi.spyOn(wsl, 'wslStopTripwireForPath').mockImplementationOnce((path, _, since) =>
+    tripwire(path, 'AssetLookup', since)
+  )
+  const resolvePath = fs.realpath
+  vi.spyOn(fs, 'realpath').mockImplementationOnce(async (path) => {
+    const resolved = await resolvePath(path)
+    noteWslDistroMayHaveStopped('AssetLookup')
+    return resolved
+  })
+  const stat = vi.spyOn(fs, 'lstatBigInt')
+  expect(await read('img/x.png')).toBeNull()
   expect(stat).not.toHaveBeenCalled()
 })
 

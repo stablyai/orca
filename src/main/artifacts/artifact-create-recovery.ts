@@ -41,7 +41,7 @@ function recoveryMessage(confirmation: string, action: 'share' | 'publish'): str
   ].join(' ')
 }
 
-class PendingArtifactCreateError extends Error {
+export class PendingArtifactCreateError extends Error {
   readonly code = ARTIFACT_RECOVERY_REQUIRED_CODE
   readonly data?: string
 
@@ -62,6 +62,9 @@ export function selectPendingCreate(
   action: 'share' | 'publish'
 ): 'normal' | 'recover' | 'discard' {
   const { recoverPendingCreate: recover, discardPendingCreate: discard } = request
+  if (request.recoveredSlug !== undefined && (action !== 'publish' || pending)) {
+    throw new PendingArtifactCreateError()
+  }
   const revised = artifactWriteBody(request)
   if (!pending || artifactWriteBodiesMatch(pending.body, revised)) {
     if (recover !== undefined || discard !== undefined) {
@@ -88,4 +91,21 @@ export function selectPendingCreate(
     throw new PendingArtifactCreateError()
   }
   return recover ? 'recover' : 'discard'
+}
+
+// A competing share may have finished during desktop review or a session refresh.
+export function checkPublishTarget(
+  request: ArtifactWriteRequest,
+  target: string | null,
+  discard?: { target?: string | null }
+): void {
+  if (request.recoveredSlug !== undefined && request.recoveredSlug !== target) {
+    throw new PendingArtifactCreateError()
+  }
+  if (discard) {
+    if (discard.target !== undefined && discard.target !== target) {
+      throw new Error('The shared link changed. Check the current link and try again.')
+    }
+    discard.target = target
+  }
 }

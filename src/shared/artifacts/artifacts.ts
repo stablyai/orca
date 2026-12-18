@@ -40,18 +40,27 @@ export function artifactContentByteLength(content: string): number {
 }
 
 export function artifactWriteRequestByteLength(request: ArtifactWriteRequest): number {
-  // A fixed-size local confirmation never goes in a cloud body or a persisted write.
+  // Bounded local confirmations never go in a cloud body or a persisted write.
   return artifactContentByteLength(
     JSON.stringify({
       ...request,
       discardPendingCreate: undefined,
-      recoverPendingCreate: undefined
+      recoverPendingCreate: undefined,
+      recoveredSlug: undefined
     })
   )
 }
 
 export function validArtifactConfirmation(request: ArtifactWriteRequest): boolean {
-  const { discardPendingCreate, recoverPendingCreate } = request
+  const { discardPendingCreate, recoverPendingCreate, recoveredSlug } = request
+  if (recoveredSlug !== undefined) {
+    return (
+      recoveredSlug.length > 0 &&
+      recoveredSlug.length <= 512 &&
+      discardPendingCreate === undefined &&
+      recoverPendingCreate === undefined
+    )
+  }
   if (discardPendingCreate !== undefined && recoverPendingCreate !== undefined) {
     return false
   }
@@ -100,6 +109,8 @@ export type ArtifactWriteRequest = {
   /** Local consent for this specific pending create and revision. Never sent to the cloud. */
   discardPendingCreate?: string
   recoverPendingCreate?: string
+  /** Desktop follow-up only. A reviewed update must address this recovered link or fail. */
+  recoveredSlug?: string
   apiUrl?: string
   authToken?: string
 }

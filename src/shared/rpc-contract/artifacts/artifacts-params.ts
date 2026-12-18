@@ -35,6 +35,7 @@ export const WriteRequest = lazyZodSchema(() =>
       title: z.string().max(512).optional(),
       discardPendingCreate: z.string().length(64).optional(),
       recoverPendingCreate: z.string().length(64).optional(),
+      recoveredSlug: z.string().min(1).max(512).optional(),
       ...CloudOptions
     })
     .refine(artifactWriteFits, {

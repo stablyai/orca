@@ -48,16 +48,6 @@ export function ArtifactPublishButton({
   const open = controlledOpen ?? ownOpen
   const setOpen = onOpenChange ?? setOwnOpen
   const [publishing, setPublishing] = useState(false)
-  // A read whose notice the sharer has to see before it goes out.
-  const [heldFor, setHeldFor] = useState<{
-    sourceKey: string
-    prepared: PreparedArtifactRequest
-  } | null>(null)
-  // Only for the source it was read from: a surface that moved on to another file drops it.
-  const held = heldFor?.sourceKey === sourceKey && open ? heldFor.prepared : null
-  const setHeld = (prepared: PreparedArtifactRequest | null): void => {
-    setHeldFor(prepared ? { sourceKey, prepared } : null)
-  }
   const [lookupRevision, setLookupRevision] = useState(0)
   const [linkLookup, setLinkLookup] = useState<PublishedLinkLookup | null>(null)
   const lookupSequence = useRef(0)
@@ -81,6 +71,17 @@ export function ArtifactPublishButton({
       : null
   const lookupKey = accountKey ? JSON.stringify([accountKey, sourceKey]) : null
   const currentLookup = linkLookup?.key === lookupKey ? linkLookup : null
+  // A read whose notice the sharer has to see before it goes out.
+  const [heldFor, setHeldFor] = useState<{
+    key: string
+    prepared: PreparedArtifactRequest
+  } | null>(null)
+  // A review belongs to one source and account.
+  const held = heldFor?.key === lookupKey && open ? heldFor.prepared : null
+  const setHeld = (prepared: PreparedArtifactRequest | null): void => {
+    setHeldFor(prepared && lookupKey ? { key: lookupKey, prepared } : null)
+  }
+  const recovered = useRef<{ key: string; slug: string; shareUrl: string } | null>(null)
   const busy = publishing
   const blocked = disabled || busy
 
@@ -94,6 +95,12 @@ export function ArtifactPublishButton({
     void getPublishedArtifactLink(sourceKey)
       .then((shareUrl) => {
         if (lookupSequence.current === sequence) {
+          // Reopening after a competing share requires an explicit refresh of the replacement.
+          if (recovered.current?.key === lookupKey && recovered.current.shareUrl !== shareUrl) {
+            recovered.current = null
+            setLinkLookup({ key: lookupKey, status: 'error', shareUrl: null })
+            return
+          }
           setLinkLookup({ key: lookupKey, status: 'loaded', shareUrl })
         }
       })
@@ -145,27 +152,46 @@ export function ArtifactPublishButton({
     setPublishing(true)
     try {
       const confirmed = held
-      const applyBase = confirmed?.assetReview?.applyBase
+      const recoveredSlug = confirmed
+        ? confirmed.request.recoveredSlug
+        : recovered.current?.key === lookupKey
+          ? recovered.current.slug
+          : undefined
+      const recovery =
+        recoveredSlug === undefined
+          ? undefined
+          : {
+              slug: recoveredSlug,
+              onStale: () => {
+                recovered.current = null
+                setLinkLookup(null)
+                setLookupRevision((current) => current + 1)
+              }
+            }
       setHeld(null)
-      const result = confirmed
-        ? await publishArtifactFromSurface(async () => {
-            const token = confirmed.recoveryConfirmation
-            if (token && choice === 'recover') {
-              return { ...confirmed.request, recoverPendingCreate: token }
-            }
-            if (token && choice === 'discard') {
-              return { ...confirmed.request, discardPendingCreate: token }
-            }
-            if (token) {
-              return confirmed
-            }
-            return applyBase && base ? applyBase(base) : confirmed.request
-          }, setHeld)
-        : await publishArtifactFromSurface(createRequest, setHeld)
-      if (result) {
-        if (lookupKey) {
-          setLinkLookup({ key: lookupKey, status: 'loaded', shareUrl: result.item.shareUrl })
+      const prepare = async () => {
+        if (!confirmed) {
+          return createRequest()
         }
+        const token = confirmed.recoveryConfirmation
+        if (token && choice === 'recover') {
+          return { ...confirmed.request, recoverPendingCreate: token }
+        }
+        if (token && choice === 'discard') {
+          return { ...confirmed.request, discardPendingCreate: token }
+        }
+        if (token) {
+          return confirmed
+        }
+        const applyBase = confirmed.assetReview?.applyBase
+        return applyBase && base ? applyBase(base) : confirmed.request
+      }
+      const result = await publishArtifactFromSurface(prepare, setHeld, recovery)
+      if (result && lookupKey) {
+        const { shareUrl, artifact } = result.item
+        recovered.current =
+          choice === 'recover' ? { key: lookupKey, slug: artifact.slug, shareUrl } : null
+        setLinkLookup({ key: lookupKey, status: 'loaded', shareUrl })
       }
     } finally {
       setPublishing(false)

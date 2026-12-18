@@ -225,3 +225,57 @@ it.each(['share', 'publish'] as const)(
     }
   }
 )
+
+it('only updates the recovered link while it is current and never creates a fallback', async () => {
+  const path = await mkdtemp(join(tmpdir(), 'orca-recovered-target-'))
+  const publisher = new ArtifactPublisher(path)
+  const sent: string[] = []
+  const revision = { ...request, content: 'reviewed', recoveredSlug: 'original' }
+  const publish = () =>
+    publisher.publish(revision, 'token', apiOrigin, auth, { idempotencyKey: 'follow-up' })
+  const share = (slug: string) =>
+    publisher.share({ ...request, content: slug }, 'token', apiOrigin, auth, {
+      idempotencyKey: slug
+    })
+  setMainHttpClient({
+    proxySession: () => null,
+    fetch: async (url, init) => {
+      const headers = new Headers(init?.headers)
+      const slug = headers.get('idempotency-key') ?? 'original'
+      const body = JSON.parse(String(init?.body))
+      expect(body).not.toHaveProperty('recoveredSlug')
+      sent.push(
+        [
+          init?.method,
+          String(url).split('/').at(-1),
+          headers.get('x-orca-edit-token') ?? slug
+        ].join(' ')
+      )
+      if (init?.method === 'PUT' && sent.length === 3) {
+        return new Response(null, { status: 404 })
+      }
+      return Response.json({
+        artifact: { slug, expiresAt: '2099-01-01T00:00:00.000Z' },
+        ...(init?.method === 'POST' ? { editToken: `${slug}-token` } : {}),
+        shareUrl: `https://example.org/${slug}`
+      })
+    }
+  })
+  try {
+    const stale = { code: 'artifact_recovery_required' }
+    await share('original')
+    await expect(publish()).resolves.toMatchObject({ change: 'updated' })
+    await expect(publish()).rejects.toMatchObject(stale)
+    await expect(publish()).rejects.toMatchObject(stale)
+    await Promise.all([share('replacement'), expect(publish()).rejects.toMatchObject(stale)])
+    expect(sent).toEqual([
+      'POST artifacts original',
+      'PUT original original-token',
+      'PUT original original-token',
+      'POST artifacts replacement'
+    ])
+  } finally {
+    setMainHttpClient(null)
+    await rm(path, { recursive: true, force: true })
+  }
+})
