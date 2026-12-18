@@ -109,4 +109,47 @@ describe('bot chat turn usage', () => {
     expect(bot.summary.short).toMatchObject({ runs: 2, promptTokens: 200 })
     expect(bot.summary.unknownRuns).toBe(0)
   })
+
+  it('keeps the provider a queued turn ran on after the chat switches', async () => {
+    const start = Date.parse('2099-01-01T00:00:00Z')
+    vi.useFakeTimers({ now: start, toFake: ['Date'] })
+    const db = new OrchestrationDb(':memory:')
+    dbs.push(db)
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the recorder reads only these.
+    const runtime = {
+      bots: { list: () => [] },
+      listAutomationRuns: () => [],
+      getOrchestrationDb: () => db
+    } as unknown as OrcaRuntimeService
+    const chatRecord = (provider: string, nativeId: string) => ({
+      sessionId: 'chat-3',
+      provider,
+      createdAt: start,
+      providerHandleChain: [
+        { linkId: `link-${provider}`, handle: { nativeId }, observedAt: start + 10 }
+      ]
+    })
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the recorder reads only getRecord.
+    const storeOf = (record: ReturnType<typeof chatRecord>) =>
+      ({ getRecord: () => record }) as unknown as ReturnType<typeof readAgentSessionRecordStore>
+    vi.mocked(readAgentSessionRecordStore).mockReturnValue(
+      storeOf(chatRecord('claude', 'claude-session-3'))
+    )
+    recordChatResponseUsage('claude-session-3', start + 100, {
+      inputTokens: 100,
+      cacheReadInputTokens: 0,
+      cacheCreationInputTokens: 0,
+      outputTokens: 1
+    })
+    vi.setSystemTime(start + 1_000)
+    const turn = recordBotTurnUsage(runtime, 'chat-3', 'turn-switch')
+    vi.mocked(readAgentSessionRecordStore).mockReturnValue(
+      storeOf(chatRecord('codex', 'codex-session-3'))
+    )
+    await turn
+
+    const [bot] = readBotTurnPromptCache(db, { now: start + 1_000 }).byBot
+    expect(bot.summary.short).toMatchObject({ runs: 1, promptTokens: 100 })
+    expect(bot.summary.unknownRuns).toBe(0)
+  })
 })
