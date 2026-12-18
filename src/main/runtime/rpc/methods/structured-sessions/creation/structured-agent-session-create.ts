@@ -36,6 +36,7 @@ import {
 } from '../../../../../native-chat/conversation-adoption/structured-agent-cli-source'
 import type { StructuredAgentId } from '../../../../../../shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle'
 import { resolveUncommittedStructuredCreate } from './structured-agent-session-precommit-refusal'
+import { refuseStructuredClaudeCreateInPinnedProject } from './structured-agent-session-claude-account-pin'
 import { structuredAgentSessionClosedBeforeCreate } from './structured-agent-session-close-before-create'
 import type { ChatTabPlacement } from '../../../../session-tabs/chat/agent-session-tab-layout'
 
@@ -103,6 +104,11 @@ export async function prepareStructuredAgentSessionCreateForWorktree(args: {
     structuredAgentCliSourceEvidence,
     ...(args.resumeFrom ? { resumeFrom: args.resumeFrom } : {}),
     ...(args.forkFrom ? { forkFrom: args.forkFrom } : {})
+  })
+  refuseStructuredClaudeCreateInPinnedProject({
+    runtime: args.runtime,
+    agent: args.agent,
+    workspaceId: resolved.location.workspaceId
   })
   const attachFingerprint = computeAgentSessionPayloadFingerprint({
     method: 'agentSession.attach',
