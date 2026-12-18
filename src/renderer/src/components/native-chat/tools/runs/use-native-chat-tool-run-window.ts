@@ -2,6 +2,7 @@ import { useCallback, useLayoutEffect, useMemo, useRef } from 'react'
 import { elementScroll, useVirtualizer, type VirtualizerOptions } from '@tanstack/react-virtual'
 import { VIRTUALIZED_LIST_OVERSCAN } from '@/components/ui/virtualized-list'
 import type { NativeChatToolRunScroll } from '../../viewport/scroll/native-chat-transcript-scroll-context'
+import { observeNativeChatReadableViewportRect } from '../../viewport/scroll/use-native-chat-viewport-inset'
 import type { NativeChatToolRunRow } from './native-chat-tool-run-rows'
 import {
   measureExactRowElementHeight,
@@ -61,6 +62,7 @@ export function useNativeChatToolRunWindow({
     getScrollElement,
     ...(transcript
       ? {
+          observeElementRect: observeNativeChatReadableViewportRect,
           observeElementOffset: transcript.observeOffset,
           scrollToFn: (_offset, { adjustments }) => {
             if (adjustments) {

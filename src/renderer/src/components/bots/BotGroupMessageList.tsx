@@ -5,6 +5,7 @@ import type { ProgrammaticScrollMarks } from '@/lib/list-interaction/virtualized
 import type { BotGroup, BotGroupMessage } from '../../../../shared/bots/bot-group'
 import type { NativeChatMessage } from '../../../../shared/native-chat/native-chat-types'
 import { MessageRow } from '../native-chat/messages/rows/NativeChatMessageRow'
+import { observeNativeChatReadableViewportRect } from '../native-chat/viewport/scroll/use-native-chat-viewport-inset'
 import { measureNativeChatRowElement } from '../native-chat/viewport/virtualization/use-native-chat-kept-row-sizes'
 import { useNativeChatRowMeasure } from '../native-chat/viewport/virtualization/use-native-chat-row-measure'
 import { useNativeChatScrollMargin } from '../native-chat/viewport/virtualization/use-native-chat-scroll-margin'
@@ -100,6 +101,7 @@ export function BotGroupMessageList({
     {
       count: messages.length,
       getScrollElement: () => scrollRef.current,
+      observeElementRect: observeNativeChatReadableViewportRect,
       estimateSize,
       getItemKey,
       measureElement: measureNativeChatRowElement,

@@ -1,4 +1,5 @@
 import type { DomTextSearchScope } from '@/lib/text-search/dom-text-search-highlights'
+import { nativeChatReadableViewportRect } from '../scroll/use-native-chat-viewport-inset'
 
 // Share visibility rules between picking and revealing so a match deemed visible is never needlessly scrolled.
 
@@ -32,6 +33,8 @@ export type NativeChatFindGeometry = {
   inView: (match: Range, bar: Box | null) => boolean
   /** Cut off by a box that cannot scroll (a folded prompt, a truncated label): never shown. */
   clippedAway: (match: Range) => boolean
+  /** The transcript's readable rectangle, read once per pass. */
+  readableRect: () => DOMRect
   /** Scrolls the nested scroll boxes (code lines, tool output, thinking) to the match. */
   scrollIntoBoxes: (match: Range) => void
 }
@@ -62,11 +65,14 @@ export function nativeChatFindGeometry(transcript: Element): NativeChatFindGeome
   }
   const clipsOfMatch = (match: Range): readonly Clip[] =>
     clipsOf(match.startContainer.parentElement)
+  let readable: DOMRect | null = null
+  const readableRect = (): DOMRect => (readable ??= nativeChatReadableViewportRect(transcript))
   return {
+    readableRect,
     inView: (match, bar) => {
       const rect = match.getBoundingClientRect()
       return (
-        within(rect, transcript.getBoundingClientRect()) &&
+        within(rect, readableRect()) &&
         !(bar && overlaps(rect, bar)) &&
         clipsOfMatch(match).every(
           (clip) => !clip.scrolls || within(rect, clip.element.getBoundingClientRect())

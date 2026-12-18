@@ -157,10 +157,68 @@
 
 .native-chat-composer-gutter {
   padding-inline: clamp(
-    0px,
+    var(--native-chat-scrollbar-track-reserve, 0px),
     calc((100cqi - var(--composer-atomic-width) - 2px - var(--spacing) * 3) / 2),
-    var(--chat-lane-gutter)
+    max(var(--chat-lane-gutter), var(--native-chat-scrollbar-track-reserve, 0px))
   );
+}
+
+/* Dock controls float above the extended transcript scroller: empty gutters pass wheel/pointer input
+   through to the scroller while actual cards, prompts, notices and controls stay interactive. */
+[data-native-chat-dock] {
+  --chat-pane: transparent;
+}
+
+/* The transcript extended behind the dock shows only above the dock, ending exactly at its top;
+   the scrollbar's own track (11px at least, for overlay bars) stays whole, clear of the transcript's lane
+   padding. A mask, not a backing, keeps
+   translucent windows seamless and, unlike a clip, still lets wheel input reach the transcript
+   beside docked rows. */
+[data-native-chat-viewport] > [data-native-chat-scroll] {
+  mask-image: linear-gradient(#000, #000), linear-gradient(#000, #000);
+  mask-size:
+    100% calc(100% - var(--native-chat-viewport-bottom-inset, 0px)),
+    max(11px, var(--native-chat-scrollbar-track, 0px)) 100%;
+  mask-position:
+    left top,
+    right top;
+  mask-repeat: no-repeat;
+}
+
+[data-native-chat-viewport] > [data-native-chat-scroll]:dir(rtl) {
+  mask-position:
+    left top,
+    left top;
+}
+
+[data-native-chat-dock]
+  :is(
+    [data-native-chat-dock-clip],
+    [data-native-chat-prompt-strip],
+    [data-native-chat-approval-card],
+    [data-native-chat-worker-approvals],
+    [data-native-chat-install='strip'],
+    [data-native-chat-joined-card],
+    [data-native-chat-composer-tray-frame],
+    [data-native-chat-paired-server-asks],
+    [data-bot-server-outage],
+    [data-notice-kind],
+    [role='combobox']
+  ) {
+  pointer-events: auto;
+}
+
+/* Keep docked prompt cards and strips clear of wider classic scrollbar tracks (>12px) at narrow widths. */
+[data-native-chat-dock]
+  :is(
+    [data-native-chat-dock-clip],
+    [data-native-chat-prompt-strip],
+    [data-native-chat-install='strip']
+  ) {
+  /* Full width up to the cap: auto margins alone shrink a flex-column child to its content. */
+  width: 100%;
+  margin-inline: auto;
+  max-width: calc(100cqi - var(--native-chat-scrollbar-track-reserve, 0px) * 2);
 }
 
 .native-chat-composer-card {

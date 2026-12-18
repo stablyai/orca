@@ -341,7 +341,7 @@ export function NativeChatMessageList({
             showJump={showJump || session.returnToLive !== undefined}
             onJump={navigation.jumpToLatest}
             label={scope.regionLabel}
-            memoryKey={transcriptKey}
+            {...{ memoryKey: transcriptKey, extendBehindDock: !scope.inSheet, isVisible }}
             overlays={
               <>
                 <NativeChatMessageRail
