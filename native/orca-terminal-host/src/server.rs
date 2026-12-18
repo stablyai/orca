@@ -2031,6 +2031,24 @@ mod tests {
         }
     }
 
+    /// Accepts `ok_writes` writes, then fails like a dead peer.
+    struct FailAfterWriter {
+        ok_writes: usize,
+    }
+
+    impl Write for FailAfterWriter {
+        fn write(&mut self, buf: &[u8]) -> io::Result<usize> {
+            if self.ok_writes == 0 {
+                return Err(io::Error::from(io::ErrorKind::BrokenPipe));
+            }
+            self.ok_writes -= 1;
+            Ok(buf.len())
+        }
+        fn flush(&mut self) -> io::Result<()> {
+            Ok(())
+        }
+    }
+
     fn server_hub() -> Arc<OutboundHub> {
         OutboundHub::new_server(
             Arc::new(AtomicBool::new(false)),
@@ -2066,6 +2084,31 @@ mod tests {
         let hub = server_hub();
         let epoch = register(&hub, Box::new(io::sink()));
         hub.prepare_handover(epoch, None, Some("h1".to_string()));
+        hub.disconnect_epoch(epoch, vec![1]);
+        assert_eq!(hub.due_crash_orphans(Duration::ZERO), Vec::<u32>::new());
+    }
+
+    #[test]
+    fn a_failed_write_in_a_handover_window_records_no_orphans_even_after_a_plain_hello() {
+        let hub = server_hub();
+        // The prepareHandover reply goes through (the helper's hello sends none); the next fails.
+        let epoch = register(&hub, Box::new(FailAfterWriter { ok_writes: 1 }));
+        hub.prepare_handover(epoch, Some(1), Some("h1".to_string()));
+        hub.send_reply(epoch, Some(2), Ok(serde_json::json!({ "pong": true })));
+        assert!(!hub.is_active_epoch(epoch), "the failed reply must evict the controller");
+        let summary = SessionSummary {
+            pty_id: 1,
+            pid: 4242,
+            pts_name: None,
+            cols: 80,
+            rows: 24,
+            is_alive: true,
+            fg_pgid: 0,
+            has_job: false,
+            uses_system_conpty: false,
+            meta: None,
+        };
+        register_with(&hub, Box::new(io::sink()), &[summary]);
         hub.disconnect_epoch(epoch, vec![1]);
         assert_eq!(hub.due_crash_orphans(Duration::ZERO), Vec::<u32>::new());
     }

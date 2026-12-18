@@ -1213,44 +1213,52 @@ fn listen_reaps_a_busy_pty_of_a_crashed_controller() {
     assert_crash_reaps_unclaimed_pty("busy", "while :; do echo busy; done", true);
 }
 
-/// Detached or handover-carried PTYs belong to a successor, so no TTL may reap them.
+/// Several reaper ticks past the 200 ms TTL.
+#[cfg(unix)]
+const PAST_CRASH_ORPHAN_TTL: Duration = Duration::from_millis(2_500);
+
+/// A PTY left by a clean detach is not a crash orphan.
 #[cfg(unix)]
 #[test]
-fn listen_never_reaps_ptys_left_by_detach_or_an_open_handover() {
-    let (_host, socket_path) = start_listen_host("keep");
-    let detached_pid = {
-        let mut ctrl = ListenClient::connect(&socket_path);
-        hello(&mut ctrl, false);
-        let pid = spawn_sleeper(&mut ctrl, 1);
-        assert_eq!(ctrl.call(json!({ "op": "detach" }))["ok"], true);
-        pid
-    };
-    let handed_over_pid = {
-        let mut ctrl = ListenClient::connect(&socket_path);
-        hello(&mut ctrl, false);
-        let pid = spawn_sleeper(&mut ctrl, 2);
-        assert_eq!(ctrl.call(json!({ "op": "prepareHandover" }))["ok"], true);
-        // Dropped mid-handover without detach: the importer still owns these PTYs.
-        pid
-    };
-    // Several reaper ticks past the 200 ms TTL.
-    std::thread::sleep(Duration::from_millis(2_500));
-    assert!(pid_alive(detached_pid), "detached pty 1 must survive");
-    assert!(
-        pid_alive(handed_over_pid),
-        "handover-carried pty 2 must survive"
-    );
+fn listen_never_reaps_a_pty_left_by_detach() {
+    let (_host, socket_path) = start_listen_host("detach");
+    let mut ctrl = ListenClient::connect(&socket_path);
+    hello(&mut ctrl, false);
+    let pid = spawn_sleeper(&mut ctrl, 1);
+    assert_eq!(ctrl.call(json!({ "op": "detach" }))["ok"], true);
+    drop(ctrl);
+    std::thread::sleep(PAST_CRASH_ORPHAN_TTL);
+    assert!(pid_alive(pid), "detached pty 1 must survive");
+}
 
-    let mut importer = ListenClient::connect(&socket_path);
-    let reply = hello(&mut importer, true);
-    let sessions = reply["payload"]["sessions"].as_array().unwrap();
-    assert!(
-        sessions.iter().any(|s| s["ptyId"] == 1),
-        "pty 1 missing: {sessions:?}"
-    );
-    assert!(
-        sessions.iter().any(|s| s["ptyId"] == 2),
-        "pty 2 missing: {sessions:?}"
-    );
-    assert_eq!(importer.call(json!({ "op": "shutdown" }))["ok"], true);
+/// A controller that dies with a handover window open leaves its PTYs to the handover, even once a
+/// plain controller connects and closes the window.
+#[cfg(unix)]
+#[test]
+fn listen_never_reaps_a_pty_left_by_a_crash_in_a_handover_window() {
+    let (_host, socket_path) = start_listen_host("hwin");
+    let pid = {
+        let mut crashed = ListenClient::connect(&socket_path);
+        hello(&mut crashed, false);
+        let pid = spawn_sleeper(&mut crashed, 1);
+        assert_eq!(crashed.call(json!({ "op": "prepareHandover" }))["ok"], true);
+        pid
+        // Dropped mid-handover without detach.
+    };
+    let mut plain = ListenClient::connect(&socket_path);
+    let deadline = Instant::now() + Duration::from_secs(5);
+    loop {
+        // The plain hello may race the host noticing the broken stream.
+        let reply = plain.call(json!({
+            "op": "hello", "token": LISTEN_TOKEN, "claimController": false
+        }));
+        if reply["ok"] == true {
+            break;
+        }
+        assert!(Instant::now() < deadline, "plain hello never succeeded: {reply}");
+        std::thread::sleep(Duration::from_millis(20));
+        plain = ListenClient::connect(&socket_path);
+    }
+    std::thread::sleep(PAST_CRASH_ORPHAN_TTL);
+    assert!(pid_alive(pid), "pty 1 left in a handover window must survive");
 }
