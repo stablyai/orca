@@ -115,6 +115,25 @@ it('stops before decoding an abandoned blob', async () => {
   expect(pane.refresh).not.toHaveBeenCalled()
 })
 
+it('retries a failed face read for earlier panes when a later pane attaches', async () => {
+  const bytes = readFileSync('docs/site/src/assets/fonts/Geist-Regular.ttf')
+  const good = new Blob([new Uint8Array(bytes)])
+  const face = fontFace()
+  face.blob.mockRejectedValueOnce(new Error('transient face read failure')).mockResolvedValue(good)
+  vi.stubGlobal('window', { queryLocalFonts: async () => [face] })
+  const first = renderPane()
+  await setImmediate()
+  expect(face.blob).toHaveBeenCalledOnce()
+  expect(first.refresh).not.toHaveBeenCalled()
+  const second = renderPane()
+  await setImmediate()
+  expect(face.blob).toHaveBeenCalledTimes(2)
+  expect(first.refresh).toHaveBeenCalledOnce()
+  expect(second.refresh).toHaveBeenCalledOnce()
+  expect(first.join('->')).toEqual([])
+  expect(second.join('->')).toEqual([])
+})
+
 it('never queries local fonts in fallback mode', () => {
   const queryLocalFonts = vi.fn()
   vi.stubGlobal('window', { queryLocalFonts })

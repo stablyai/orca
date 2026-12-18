@@ -28,9 +28,7 @@ async function parseFace(face: Face, entry: Entry): Promise<void> {
   try {
     const blob = await face.blob?.()
     if (!blob) {
-      if (entries.get(face) === entry) {
-        entries.delete(face)
-      }
+      // Keep subscribers so a later pane can retry the same face.
       return
     }
     if (entries.get(face) !== entry || !entry.subscribers.size) {
@@ -42,10 +40,7 @@ async function parseFace(face: Face, entry: Entry): Promise<void> {
     }
     entry.font = loadBuffer(buffer)
   } catch {
-    // A malformed or inaccessible face must not poison future attempts.
-    if (entries.get(face) === entry) {
-      entries.delete(face)
-    }
+    // Keep failed subscribers; a later attach retries the shared read.
     return
   } finally {
     entry.inFlight = false
@@ -58,6 +53,9 @@ async function parseFace(face: Face, entry: Entry): Promise<void> {
         inventory = undefined
       }
     }
+  }
+  if (!entry.font) {
+    return
   }
   for (const subscriber of entry.subscribers) {
     subscriber.ready(entry.font)
@@ -98,6 +96,9 @@ function attach(subscriber: Subscriber, faces: Face[]): void {
             subscriber.ready(font)
           }
         })
+      } else if (!existing.inFlight) {
+        existing.inFlight = true
+        void parseFace(face, existing)
       }
     } else {
       const entry: Entry = { subscribers: new Set([subscriber]), inFlight: true }
