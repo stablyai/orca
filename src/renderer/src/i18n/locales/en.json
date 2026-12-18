@@ -28839,6 +28839,11 @@
       "pairedOrcaSignIn": "{{service}} sign-in in Orca for {{host}}."
     },
     "row": {
+      "slot": "Bot shortcut",
+      "noSlot": "Unassigned",
+      "unavailableSlot": "Unavailable",
+      "slotError": "Could not save the bot shortcut.",
+      "slotHint": "In bot chats, assigned workspace numbers switch bots. Tab numbers open Home (1) and saved chats (2–6).",
       "deleteTitle": "Delete {{name}}?",
       "deleteDescription": "Its folder stays at {{path}}, with its soul and memory.",
       "deleteConfirm": "Delete bot",

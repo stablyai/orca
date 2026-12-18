@@ -29443,6 +29443,11 @@
       "back": "Atrás"
     },
     "row": {
+      "slot": "Atajo del bot",
+      "noSlot": "Sin asignar",
+      "unavailableSlot": "No disponible",
+      "slotError": "No se pudo guardar el atajo del bot.",
+      "slotHint": "En los chats de bots, los números de espacio asignados cambian de bot. Los números de pestaña abren Inicio (1) y los chats guardados (2–6).",
       "deleteTitle": "¿Eliminar {{name}}?",
       "deleteDescription": "Su carpeta se queda en {{path}}, con su alma y su memoria.",
       "deleteConfirm": "Eliminar bot",

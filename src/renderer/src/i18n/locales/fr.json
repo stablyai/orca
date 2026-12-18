@@ -29201,6 +29201,11 @@
       "back": "Retour"
     },
     "row": {
+      "slot": "Raccourci du bot",
+      "noSlot": "Non attribué",
+      "unavailableSlot": "Indisponible",
+      "slotError": "Impossible d’enregistrer le raccourci du bot.",
+      "slotHint": "Dans une discussion de bot, les numéros d’espace de travail attribués changent de bot. Les numéros d’onglet ouvrent l’accueil (1) et les discussions enregistrées (2–6).",
       "deleteTitle": "Supprimer {{name}} ?",
       "deleteDescription": "Son dossier reste à {{path}}, avec son âme et sa mémoire.",
       "deleteConfirm": "Supprimer le bot",
