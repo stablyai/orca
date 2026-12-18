@@ -3,10 +3,14 @@ import { botMemberSource } from '../../shared/bot-types'
 import type { ConnectorContextItem } from '../../shared/connectors/connector-cloud-contract'
 import {
   formatInboundPromptWithAttachments,
-  resolveInboundAttachments,
   type InboundAttachmentItem
 } from '../external-conversations/connector-inbound-attachments'
-import { listLarkMessageAttachments, mapLarkDownloadError } from './lark-attachments'
+import {
+  listLarkMessageAttachments,
+  mapLarkDownloadError,
+  prepareLarkInboundMessage,
+  type LarkAttachmentSource
+} from './lark-attachments'
 import { replyLarkNote } from './lark-bridge-delivery'
 import { LarkApiError } from './lark-http-transport'
 import { extractLarkMessageText } from './lark-message-text'
@@ -117,19 +121,69 @@ async function downloadForwardResource(
   }
 }
 
-export async function expandLarkMergeForward(input: {
+export type LarkInboundExpandInput = {
   client: LarkRestClient
   routed: LarkRoutedMessage
   stateStore: LarkStateStore
   resolveLocalBotName?: (appId: string) => string | undefined
   ensureChat?: () => Promise<unknown> | undefined
-}): Promise<{
+}
+
+export type LarkPreparedInbound = {
   text: string
   images: string[]
   extraContext?: ConnectorContextItem[]
   extraNote?: string
-}> {
-  const { client, routed, stateStore } = input
+}
+
+export function extractLarkFetchedMessage(
+  input: LarkInboundExpandInput,
+  items: readonly LarkListedMessage[],
+  target: LarkListedMessage
+): { senderName?: string; text: string; attachments: LarkAttachmentSource[] } {
+  const { app, bot, event } = input.routed
+  const names = new Map<string, string>()
+  const addName = (id?: string, name?: string) => {
+    if (id && name && name !== id && !names.has(id)) {
+      names.set(id, name)
+    }
+  }
+  addName(app.ownerOpenId, app.ownerName)
+  addName(app.botOpenId, app.botName)
+  addName(app.appId, app.botName)
+  bot.members
+    .filter((m) => botMemberSource(m) === 'lark' && m.workspaceId === app.appId)
+    .forEach((m) => addName(m.id, m.name))
+  input.stateStore.listSeenPeople(app.appId).forEach((p) => addName(p.openId, p.name))
+  ;[...event.mentions, ...items.flatMap((m) => m.mentions ?? [])].forEach((m) =>
+    addName(m.openId, m.name)
+  )
+  const resolveName = (msg: LarkListedMessage) =>
+    !msg.senderId
+      ? undefined
+      : msg.senderType !== 'user'
+        ? (input.resolveLocalBotName?.(msg.senderId) ?? names.get(msg.senderId))
+        : names.get(msg.senderId)
+  const senderName = resolveName(target) ?? target.senderId
+  const forward =
+    target.msgType === 'merge_forward'
+      ? renderMergeForwardItems(items, target.messageId, resolveName)
+      : null
+  const attachments: LarkAttachmentSource[] = (forward ? forward.selected : [target]).flatMap(
+    (msg) =>
+      listLarkMessageAttachments(msg.msgType, msg.bodyContent ?? '').map((item) => ({
+        item,
+        download: (it, opts) =>
+          downloadForwardResource(input.client, msg.messageId, target.messageId, it, opts)
+      }))
+  )
+  return { senderName, text: forward ? forward.text : formatChildBody(target), attachments }
+}
+
+export async function expandLarkMergeForward(
+  input: LarkInboundExpandInput
+): Promise<LarkPreparedInbound> {
+  const { client, routed } = input
   const { app, bot, event } = routed
   let items: LarkListedMessage[]
   try {
@@ -148,57 +202,20 @@ export async function expandLarkMergeForward(input: {
     }
   }
 
-  const names = new Map<string, string>()
-  const addName = (id?: string, name?: string) => {
-    if (id && name && name !== id && !names.has(id)) {
-      names.set(id, name)
-    }
-  }
-  addName(app.ownerOpenId, app.ownerName)
-  bot.members
-    .filter((m) => botMemberSource(m) === 'lark' && m.workspaceId === app.appId)
-    .forEach((m) => addName(m.id, m.name))
-  stateStore.listSeenPeople(app.appId).forEach((p) => addName(p.openId, p.name))
-  ;[...event.mentions, ...items.flatMap((m) => m.mentions ?? [])].forEach((m) =>
-    addName(m.openId, m.name)
-  )
-
-  const { text: rendered, selected } = renderMergeForwardItems(items, event.messageId, (child) =>
-    !child.senderId
-      ? undefined
-      : child.senderType !== 'user'
-        ? (input.resolveLocalBotName?.(child.senderId) ?? names.get(child.senderId))
-        : names.get(child.senderId)
-  )
-
-  const childIdByItem = new WeakMap<InboundAttachmentItem, string>()
-  const childAttachments = selected.flatMap((child) =>
-    listLarkMessageAttachments(child.msgType, child.bodyContent ?? '').map((attachment) => {
-      childIdByItem.set(attachment, child.messageId)
-      return attachment
-    })
-  )
-
-  let promptLines: string[] = []
-  let images: string[] = []
-  if (childAttachments.length > 0) {
-    const resolved = await resolveInboundAttachments(
-      {
-        listAttachments: () => childAttachments,
-        downloadAttachment: (item, opts) =>
-          downloadForwardResource(client, childIdByItem.get(item), event.messageId, item, opts)
-      },
-      event,
-      { agent: bot.agent, ensureChat: input.ensureChat }
-    )
-    if (resolved.notice) {
-      await replyLarkNote(client, event.messageId, resolved.notice)
-    }
-    ;({ promptLines, inlineImagePaths: images } = resolved)
-  }
-
+  const { text: rendered, attachments } = extractLarkFetchedMessage(input, items, {
+    messageId: event.messageId,
+    msgType: 'merge_forward'
+  })
+  const { images, extraPromptLines } = await prepareLarkInboundMessage({
+    client,
+    event,
+    text: '',
+    agent: bot.agent,
+    ensureChat: input.ensureChat,
+    extraAttachments: attachments
+  })
   return {
-    text: formatInboundPromptWithAttachments(['Forwarded messages.'], promptLines),
+    text: formatInboundPromptWithAttachments(['Forwarded messages.'], extraPromptLines),
     images,
     extraContext: [{ kind: 'forwarded', text: rendered }]
   }

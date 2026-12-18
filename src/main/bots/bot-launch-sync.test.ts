@@ -6,6 +6,7 @@ import { applyBotUpdates, type BotHostUpdates } from '../../shared/rpc-contract/
 import { folderWorkspaceKey } from '../../shared/workspace/identity/workspace-scope'
 import { setStructuredAgentSessionHost } from '../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import { OrchestrationDb } from '../runtime/orchestration/db/orchestration-db'
+import * as botAgentChoicesModule from '../runtime/rpc/methods/bots-agent-choices'
 import { updateBot } from '../runtime/rpc/methods/bots-update'
 import type { RpcContext } from '../runtime/rpc/core'
 import { makeTestBot } from './bot.test-fixture'
@@ -20,6 +21,39 @@ import {
   hostTestOperationId
 } from '../native-chat/agent-session-wire/host/testing/structured-agent-session-host-test-data.test-fixture'
 import { eventually } from '../native-chat/agent-session-wire/host/testing/structured-agent-session-queued-message-rig-provider.test-fixture'
+
+const efforts = (...values: string[]) => values.map((value) => ({ value, label: value }))
+
+const TEST_CATALOGS = {
+  claude: {
+    origin: 'probe' as const,
+    fetchedAt: 1,
+    fastModeSupport: { supported: true },
+    models: [
+      {
+        id: 'claude-sonnet-4-6',
+        label: 'Sonnet 4.6',
+        isDefault: true,
+        efforts: efforts('low', 'medium', 'high'),
+        supportsFastMode: false
+      },
+      {
+        id: 'claude-opus-4-6',
+        label: 'Opus 4.6',
+        isDefault: false,
+        efforts: efforts('medium', 'high'),
+        supportsFastMode: true
+      }
+    ]
+  },
+  antigravity: {
+    origin: 'probe' as const,
+    fetchedAt: 1,
+    models: [
+      { id: 'gemini-4-neon', label: 'Neon', isDefault: true, efforts: efforts('medium', 'high') }
+    ]
+  }
+}
 
 describe('bot launch settings apply on the next turn', () => {
   it('propagates updates to warm and batched at-rest home chats, skips non-eligible chats, and preserves in-flight clears', async () => {
@@ -51,12 +85,17 @@ describe('bot launch settings apply on the next turn', () => {
         edit: BotHostUpdates | ((c: Bot) => BotHostUpdates | null)
       ) => {
         const u = typeof edit === 'function' ? edit(saved) : edit
+        expect(u && 'setupEdit' in u).toBeFalsy()
         saved = u ? { ...applyBotUpdates(saved, u), updatedAt: saved.updatedAt + 1 } : saved
         return saved
       }
       const runtime = {
         bots: { list: () => [saved], update: editBot },
         ensureStructuredAgentSessionHost: async () => undefined,
+        structuredAgentModelCatalog: async () => ({
+          read: async ({ agent }: { agent: string }) =>
+            agent === 'claude' ? TEST_CATALOGS.claude : { origin: 'unknown' as const }
+        }),
         getOrchestrationDb: () => db,
         listAutomationsForScope: listAuto,
         listAutomationRunsByAutomation: () => new Map(),
@@ -165,6 +204,106 @@ describe('bot launch settings apply on the next turn', () => {
       expect(botLaunchOptionsMatch('claude', sonnet, { ...sonnet, fastMode: 'false' })).toBe(true)
       expect(botLaunchOptionsMatch('claude', sonnet, { model: 'claude-opus-4-6' })).toBe(false)
       expect(botLaunchOptionsMatch('claude', sonnet, {})).toBe(false)
+    } finally {
+      vi.restoreAllMocks()
+      setStructuredAgentSessionHost(null)
+      await cur.dispose()
+      db.close()
+    }
+  })
+
+  it('resolves setupEdit atomically and clears stale home options after an A (pinned) -> B -> A (default) round-trip', async () => {
+    const sonnet = 'claude-sonnet-4-6'
+    const opus = 'claude-opus-4-6'
+    let saved = makeTestBot({
+      id: 'bot-setup-edit',
+      agent: 'claude',
+      folderWorkspaceId: 'home-bot-setup-edit',
+      chatSessionId: 'home-chat-se',
+      launch: { model: opus, options: { effort: 'high', fastMode: 'true' } }
+    })
+    const ws = folderWorkspaceKey(saved.folderWorkspaceId)
+    const loc = { ...HOST_TEST_LOCATION, workspaceId: ws, workspaceKind: 'folder' as const }
+    const cur = await createQueuedMessageTestRig({
+      agent: 'claude',
+      sessionId: 'home-chat-se',
+      restartable: true,
+      location: loc,
+      attach: { options: { model: opus, effort: 'high', fastMode: 'true' } }
+    })
+    const db = new OrchestrationDb(':memory:')
+    try {
+      setStructuredAgentSessionHost(cur.host)
+      vi.spyOn(botAgentChoicesModule, 'hostBotAgentChoices').mockResolvedValue({
+        agents: ['claude', 'antigravity'],
+        defaultAgent: 'claude',
+        newChatAgents: [{ agent: 'claude' }, { agent: 'antigravity' }],
+        unavailable: {}
+      })
+      const editBot = async (
+        _id: string,
+        edit: BotHostUpdates | ((c: Bot) => BotHostUpdates | null)
+      ) => {
+        const u = typeof edit === 'function' ? edit(saved) : edit
+        expect(u && 'setupEdit' in u).toBeFalsy()
+        saved = u ? { ...applyBotUpdates(saved, u), updatedAt: saved.updatedAt + 1 } : saved
+        return saved
+      }
+      const runtime = {
+        bots: { list: () => [saved], update: editBot },
+        ensureStructuredAgentSessionHost: async () => undefined,
+        structuredAgentModelCatalog: async () => ({
+          read: async ({ agent }: { agent: string }) =>
+            agent === 'claude' || agent === 'antigravity'
+              ? TEST_CATALOGS[agent]
+              : { origin: 'unknown' as const }
+        }),
+        getOrchestrationDb: () => db,
+        listAutomationsForScope: () => ({ automations: [] }),
+        listAutomationRunsByAutomation: () => new Map(),
+        requireStore: () => ({ getSettings: () => ({}) })
+      }
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: narrow RpcContext subset exercised by updateBot.
+      const ctx = { runtime } as unknown as RpcContext
+
+      // Same-agent model change keeps compatible effort and drops unsupported fastMode.
+      await updateBot({ botId: saved.id, updates: { setupEdit: { model: sonnet } } }, ctx)
+      expect('setupEdit' in saved).toBe(false)
+      expect(saved.launch).toEqual({ model: sonnet, options: { effort: 'high' } })
+      expect(cur.store.getRecord('home-chat-se')?.options).toEqual({
+        model: sonnet,
+        effort: 'high'
+      })
+
+      // `--effort default` clears effort alone, keeping pinned model.
+      await updateBot({ botId: saved.id, updates: { setupEdit: { effort: null } } }, ctx)
+      expect(saved.launch).toEqual({ model: sonnet })
+
+      // `--model default --effort medium` clears model and applies explicit effort.
+      await updateBot(
+        { botId: saved.id, updates: { setupEdit: { model: null, effort: 'medium' } } },
+        ctx
+      )
+      expect(saved.launch).toEqual({ options: { effort: 'medium' } })
+
+      // Pin claude model again, then switch Claude -> Antigravity -> Claude (default) round-trip.
+      await updateBot(
+        { botId: saved.id, updates: { setupEdit: { model: sonnet, effort: 'high' } } },
+        ctx
+      )
+      expect(cur.store.getRecord('home-chat-se')?.options).toEqual({
+        model: sonnet,
+        effort: 'high'
+      })
+
+      await updateBot({ botId: saved.id, updates: { setupEdit: { agent: 'antigravity' } } }, ctx)
+      expect(saved.agent).toBe('antigravity')
+      expect(saved.launch).toBeUndefined()
+
+      await updateBot({ botId: saved.id, updates: { setupEdit: { agent: 'claude' } } }, ctx)
+      expect(saved.agent).toBe('claude')
+      expect(saved.launch).toBeUndefined()
+      expect(cur.store.getRecord('home-chat-se')?.options).toEqual({})
     } finally {
       vi.restoreAllMocks()
       setStructuredAgentSessionHost(null)

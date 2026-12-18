@@ -3,7 +3,7 @@
 // (status, headers, body, what reaches the objects, limiter keys, metrics).
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
 import { INGRESS_HEADER } from '../../../packages/relay-contract/src/ingress-header'
-import { DIRECTOR_HOST, DIRECTOR_VARS, EDGE_URL, FRONT_DOOR_URL, baseEnv, relaySigner, stubUpgradeGlobals, type FakeServerSocket } from './director-fixture'
+import { ALIAS_HOST, DIRECTOR_HOST, DIRECTOR_VARS, EDGE_URL, FRONT_DOOR_URL, baseEnv, relaySigner, stubUpgradeGlobals, type FakeServerSocket } from './director-fixture'
 
 vi.mock('cloudflare:workers', () => ({
   DurableObject: class {
@@ -104,9 +104,69 @@ describe('director endpoints are dark', () => {
     errors.mockRestore()
   })
 
+  it('an alias hostname is not the director without DIRECTOR_HOSTNAME_ALIASES', async () => {
+    const off = await replay(harness(), [ALIAS_HOST])
+    expect(await replay(harness(DIRECTOR_VARS), [ALIAS_HOST])).toEqual(off)
+    expect(await replay(harness({ ...DIRECTOR_VARS, DIRECTOR_HOSTNAME_ALIASES: 'other.relay.example' }), [ALIAS_HOST])).toEqual(off)
+  })
+
   it('on the edge hostname the edge keeps every route when the director is on', async () => {
     const today = await replay(harness(), [EDGE_HOST])
     expect(await replay(harness(DIRECTOR_VARS), [EDGE_HOST])).toEqual(today)
+  })
+})
+
+describe('director hostname aliases', () => {
+  const ALIASED = { ...DIRECTOR_VARS, DIRECTOR_HOSTNAME_ALIASES: ALIAS_HOST }
+  const catalogFor = (host: string) =>
+    JSON.stringify({ v: 1, regions: [{ region: 'us-central1', probeOrigins: [`https://us.probe.${host}`] }, { region: 'asia-east2', probeOrigins: [`https://asia.probe.${host}`] }] })
+
+  it('unset: the primary director and the edge answer exactly as with no aliases, catalog included', async () => {
+    const primary = await replay(harness(DIRECTOR_VARS), [EDGE_HOST, DIRECTOR_HOST])
+    expect(await replay(harness(ALIASED), [EDGE_HOST, DIRECTOR_HOST])).toEqual(primary)
+    expect(await replay(harness({ ...DIRECTOR_VARS, DIRECTOR_HOSTNAME_ALIASES: '' }), [EDGE_HOST, DIRECTOR_HOST])).toEqual(primary)
+    expect((await harness(DIRECTOR_VARS).send(DIRECTOR_HOST, '/v1/regions')).body).toBe(catalogFor(DIRECTOR_HOST))
+  })
+
+  it('an alias answers as the director; only the /v1/regions catalog names its own probe hosts', async () => {
+    const onPrimary = await replay(harness(ALIASED), [DIRECTOR_HOST])
+    const onAlias = await replay(harness(ALIASED), [ALIAS_HOST])
+    const regions = (r: typeof onAlias) => r.answers.filter((a) => a[1] === '/v1/regions').map((a) => a[2])
+    expect(regions(onAlias)).toEqual([{ status: 200, headers: [['content-type', 'application/json']], body: catalogFor(ALIAS_HOST) }])
+    expect(regions(onPrimary)).toEqual([{ status: 200, headers: [['content-type', 'application/json']], body: catalogFor(DIRECTOR_HOST) }])
+    // Everything else (status, headers, body, object calls, limiter keys, metrics) is the primary's.
+    const rest = (r: typeof onAlias) => ({ ...r, answers: r.answers.filter((a) => a[1] !== '/v1/regions').map((a) => a.slice(1)) })
+    expect(rest(onAlias)).toEqual(rest(onPrimary))
+    const h = harness(ALIASED)
+    expect((await h.send(ALIAS_HOST, '/v1/regions', { method: 'HEAD' })).status).toBe(200)
+    expect(h.metrics).toEqual(['director:regions:200'])
+  })
+
+  it('an unknown hostname is still refused the director routes', async () => {
+    const h = harness(ALIASED)
+    for (const host of ['other.relay.example', `x.${ALIAS_HOST}`, `us.probe.${ALIAS_HOST}`]) {
+      expect((await h.send(host, '/v1/regions')).status).toBe(404)
+    }
+    expect(h.metrics.filter((m) => m.startsWith('director:'))).toEqual([])
+  })
+
+  it('an invalid alias list is reported once and left out; the primary director answers as before', async () => {
+    const primary = await replay(harness(DIRECTOR_VARS), [EDGE_HOST, DIRECTOR_HOST, ALIAS_HOST])
+    const errors = vi.spyOn(console, 'error').mockImplementation(() => {})
+    const invalid = await replay(harness({ ...DIRECTOR_VARS, DIRECTOR_HOSTNAME_ALIASES: `https://${ALIAS_HOST},${EDGE_HOST}` }), [EDGE_HOST, DIRECTOR_HOST, ALIAS_HOST])
+    expect(invalid.metrics.filter((m) => m.startsWith('director:config'))).toEqual(['director:config:hostname_aliases_invalid'])
+    expect({ ...invalid, metrics: invalid.metrics.filter((m) => !m.startsWith('director:config')) }).toEqual(primary)
+    expect(JSON.stringify(errors.mock.calls)).toContain('relay_edge_director_config_invalid')
+    errors.mockRestore()
+  })
+
+  it('behind a trusted load balancer: matched on the dialled alias origin', async () => {
+    const TOKEN = 't'.repeat(40)
+    const lb = { INGRESS_TOKENS: TOKEN, INGRESS_ORIGINS: `https://${DIRECTOR_HOST},https://${ALIAS_HOST}`, INGRESS_SOURCE_CIDRS: '34.96.0.0/20' }
+    const h = harness({ ...ALIASED, ...lb })
+    const via = (host: string) => ({ [INGRESS_HEADER]: `v1s lb https://${host} ${TOKEN}`, 'cf-connecting-ip': '34.96.3.9', 'x-orca-client-ip': '198.51.100.7', 'x-orca-client-country': 'US' })
+    expect((await h.send(EDGE_HOST, '/v1/regions', { headers: via(ALIAS_HOST) })).body).toBe(catalogFor(ALIAS_HOST))
+    expect((await h.send(EDGE_HOST, '/v1/regions', { headers: via(DIRECTOR_HOST) })).body).toBe(catalogFor(DIRECTOR_HOST))
   })
 })
 

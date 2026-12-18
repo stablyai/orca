@@ -5,24 +5,30 @@ import { createServer } from 'node:net'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { expect, it, vi } from 'vitest'
+import type { BotAgent } from '../../shared/bot-types'
+import { mergeBotAgentSetup } from '../../shared/bots/bot-agent-setup'
+import type { BotLaunch } from '../../shared/bots/bot-launch'
+import { AGENT_MODEL_CATALOG_REQUEST_TIMEOUT_MS } from '../../shared/agent-session/options/model-catalog/agent-model-catalog-request-timeout'
 import type { BotUpdateParams } from '../../shared/rpc-contract/bots-params'
 import { getRuntimeMetadataPath } from '../../shared/remote-runtime/bootstrap/runtime-bootstrap'
+import { resolveRuntimeMethodTimeoutMs } from '../runtime/connection/runtime-request-timeout'
 import { runCliMain } from '../cli-main'
 
-it('changes only the requested launch choices and preserves them when an edit is refused', async () => {
+it('sends atomic setupEdit for agent/model/effort, handles resets and older-host refusal, and preserves state on refusal', async () => {
   const profile = await mkdtemp(join(tmpdir(), 'orca-bot-set-'))
   const windows = process.platform === 'win32'
   const endpoint = windows
     ? `\\\\.\\pipe\\orca-bot-set-${randomUUID()}`
     : join(profile, 'runtime.sock')
   const runtimeId = 'bot-set-test-runtime'
-  const bot = {
+  const bot: { id: string; name: string; agent: BotAgent; launch?: BotLaunch } = {
     id: 'bot:fixture',
     name: 'Fixture bot',
     agent: 'pi',
     launch: { model: 'fixture/old-model', options: { effort: 'low' } }
   }
-  let updateRefused = false
+  let hostMode: 'ok' | 'refuse' | 'older-host' = 'ok'
+  const seenUpdates: BotUpdateParams['updates'][] = []
   const server = createServer((socket) => {
     socket.setEncoding('utf8')
     let input = ''
@@ -37,16 +43,27 @@ it('changes only the requested launch choices and preserves them when an edit is
         socket.end(`${JSON.stringify({ ...meta, ok: true, result: { bots: [bot] } })}\n`)
         return
       }
-      const launch = request.params?.updates.launch
-      if (
-        request.method === 'bots.update' &&
-        request.params?.botId === bot.id &&
-        launch &&
-        !updateRefused
-      ) {
-        Object.assign(bot, { launch })
-        socket.end(`${JSON.stringify({ ...meta, ok: true, result: { bot } })}\n`)
-        return
+      if (request.method === 'bots.update' && request.params?.botId === bot.id) {
+        seenUpdates.push(request.params.updates)
+        if (hostMode === 'older-host') {
+          const error = { code: 'invalid_argument', message: 'Unrecognized key: "setupEdit"' }
+          socket.end(`${JSON.stringify({ ...meta, ok: false, error })}\n`)
+          return
+        }
+        const edit = request.params.updates.setupEdit
+        if (edit && hostMode === 'ok') {
+          const merged = mergeBotAgentSetup(bot, edit)
+          if (merged.ok) {
+            bot.agent = merged.setup.agent ?? bot.agent
+            if (merged.setup.launch) {
+              bot.launch = merged.setup.launch
+            } else {
+              delete bot.launch
+            }
+            socket.end(`${JSON.stringify({ ...meta, ok: true, result: { bot } })}\n`)
+            return
+          }
+        }
       }
       const error = { code: 'internal_error', message: 'Fixture host refused the update' }
       socket.end(`${JSON.stringify({ ...meta, ok: false, error })}\n`)
@@ -86,24 +103,78 @@ it('changes only the requested launch choices and preserves them when an edit is
     await set('--effort', 'high')
     expect(bot.launch).toEqual({ model: 'fixture/new-model', options: { effort: 'high' } })
 
+    expect(await set('--effort', 'default')).toMatchObject({ ok: true })
+    expect(bot.launch).toEqual({ model: 'fixture/new-model' })
+
+    expect(await set('--model', 'DEFAULT')).toMatchObject({ ok: true })
+    expect(bot.launch).toBeUndefined()
+
+    expect(await set('--agent', 'codex', '--model', 'gpt-5.4', '--effort', 'high')).toMatchObject({
+      ok: true,
+      result: { bot: { agent: 'codex', launch: { model: 'gpt-5.4', options: { effort: 'high' } } } }
+    })
+
+    // Human output includes updated default scope, agent, and model.
+    process.exitCode = undefined
+    await runCliMain(
+      ['bot', 'set', '--bot', bot.name, '--environment', 'local', '--agent', 'claude'],
+      profile
+    )
+    expect(output.mock.lastCall![0]).toBe(
+      "Updated Fixture bot's default for future chats and automations to claude with the default model. On hosts that sync bot settings to open chats, chats using its defaults switch on their next turn."
+    )
+    expect(bot).toMatchObject({ agent: 'claude' })
+    expect(bot.launch).toBeUndefined()
+
+    // Validation errors.
     expect(await set()).toMatchObject({ ok: false, error: { code: 'invalid_argument' } })
-    expect(await set('--model', 'bare-model')).toMatchObject({
+    expect(await set('--agent', 'bot')).toMatchObject({
       ok: false,
-      error: { code: 'invalid_argument', message: expect.stringContaining('provider/id') }
+      error: { code: 'invalid_argument', message: expect.stringContaining('automations') }
+    })
+    expect(await set('--agent', 'not-a-real-agent')).toMatchObject({
+      ok: false,
+      error: { code: 'invalid_argument', message: expect.stringContaining('claude') }
     })
     for (const blank of ['', ' ']) {
       const invalidChoice = { ok: false, error: { code: 'invalid_argument' } }
+      expect(await set('--agent', blank)).toMatchObject(invalidChoice)
       expect(await set('--model', blank, '--effort', 'medium')).toMatchObject(invalidChoice)
-      expect(await set('--model', 'fixture/other-model', '--effort', blank)).toMatchObject(
+      expect(await set('--model', 'claude-sonnet-4-6', '--effort', blank)).toMatchObject(
         invalidChoice
       )
     }
-    updateRefused = true
+
+    // Older paired host refusal: clear actionable update message and no unvalidated fallback write.
+    const updatesBeforeOlder = seenUpdates.length
+    hostMode = 'older-host'
+    expect(await set('--agent', 'codex')).toMatchObject({
+      ok: false,
+      error: { code: 'incompatible_runtime', message: expect.stringContaining('Update Orca') }
+    })
+    expect(seenUpdates.length).toBe(updatesBeforeOlder + 1)
+    expect(bot.agent).toBe('claude')
+
+    // Host refusal leaves bot state unchanged.
+    hostMode = 'refuse'
     expect(await set('--effort', 'medium')).toMatchObject({
       ok: false,
       error: { message: 'Fixture host refused the update' }
     })
-    expect(bot.launch).toEqual({ model: 'fixture/new-model', options: { effort: 'high' } })
+    expect(bot).toMatchObject({ agent: 'claude' })
+    expect(bot.launch).toBeUndefined()
+
+    // RPC timeout extends to catalog timeout for setupEdit/agent/non-null launch, not unrelated edits.
+    expect(
+      resolveRuntimeMethodTimeoutMs(
+        'bots.update',
+        { updates: { setupEdit: { agent: 'codex' } } },
+        15_000
+      )
+    ).toBe(AGENT_MODEL_CATALOG_REQUEST_TIMEOUT_MS)
+    expect(
+      resolveRuntimeMethodTimeoutMs('bots.update', { updates: { launch: null } }, 15_000)
+    ).toBe(15_000)
   } finally {
     process.exitCode = originalExitCode
     output.mockRestore()
