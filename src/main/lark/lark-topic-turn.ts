@@ -96,6 +96,8 @@ export async function resolveLarkTopicTurnContext(params: {
   routed: LarkRoutedMessage
   text: string
   hasImages: boolean
+  extraContext?: ConnectorContextItem[]
+  extraNote?: string
   existingThread: { lastHandledCreateTime?: string } | null
   ignoreWatermark?: boolean
   stateStore: LarkStateStore
@@ -162,10 +164,15 @@ export async function resolveLarkTopicTurnContext(params: {
       ]
     }
   }
-  let note: string | undefined
+  if (params.extraContext?.length) {
+    const base =
+      context ?? routed.teammateContext.map((line) => localConnectorContextItem(line, null))
+    context = [...base, ...params.extraContext]
+  }
+  let note: string | undefined = params.extraNote
   if (routed.isGroup && routed.mentionedBot && !text && !params.hasImages) {
     text = `@${routed.bot.name}`
-    note = bareMentionNote(context)
+    note = [note, bareMentionNote(context)].filter(Boolean).join('\n\n')
   }
   const markAccepted = () => {
     if (!routed.isGroup) {
@@ -199,6 +206,8 @@ export async function deliverLarkTopicTurn(params: {
   routed: LarkRoutedMessage
   text: string
   images: string[]
+  extraContext?: ConnectorContextItem[]
+  extraNote?: string
   existingThread: { lastHandledCreateTime?: string } | null
   stateStore: LarkStateStore
   resolveLocalBotName?: (appId: string) => string | undefined

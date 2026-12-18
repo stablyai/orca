@@ -53,10 +53,9 @@ function shownName(name: string | undefined): string | null {
 
 function placeText(source: ConnectorSource, { kind, id }: ConnectorAsker['place']): string {
   const shown = kind === 'direct_message' ? null : sourceId(id)
-  if (shown === null) {
-    return PLACE_KINDS[kind]
-  }
-  return `${source === 'slack' ? `<#${shown}>` : shown} (${PLACE_KINDS[kind]})`
+  return shown === null
+    ? PLACE_KINDS[kind]
+    : `${source === 'slack' ? `<#${shown}>` : shown} (${PLACE_KINDS[kind]})`
 }
 
 // The cloud's label for who someone is when they aren't a full member (a guest, someone from another
@@ -139,6 +138,8 @@ function contextPart(
       return `[Orca: from ${personText(source, item)}, who does not have access ${CONTEXT}]\n${fenceQuotedText(item.text)}`
     case 'issue':
       return `[Orca: the issue as written ${CONTEXT}]\n${fenceQuotedText(item.text)}`
+    case 'forwarded':
+      return `[Orca: forwarded messages ${CONTEXT}]\n${fenceQuotedText(item.text)}`
     case 'unreadable':
       return '[Orca: the earlier messages in this thread couldn’t be read]'
     case 'bot': {
@@ -198,9 +199,8 @@ function earlierOwnParts(earlier: ConnectorEarlierOwn): string[] {
 const THREAD_READ_LIMIT = 100
 const THREAD_READS = 3
 
-export function isThreadPost(item: ConnectorContextItem): boolean {
-  return item.kind === 'earlier' || item.kind === 'no_access' || item.kind === 'bot'
-}
+export const isThreadPost = (item: ConnectorContextItem): boolean =>
+  item.kind === 'earlier' || item.kind === 'no_access' || item.kind === 'bot'
 
 /** Orca's note on a chat's first message when it was a reply partway through a Slack thread: where
  *  the thread is, and a bounded way to read it. What the cloud read of the thread can be partial or
@@ -374,6 +374,5 @@ export function connectorMessageShown(message: ShownMessage): {
 }
 
 /** A message's blocks as the chat shows them; see `connectorMessageShown`. */
-export function connectorMessageShownBlocks(message: ShownMessage): NativeChatBlock[] {
-  return connectorMessageShown(message).blocks
-}
+export const connectorMessageShownBlocks = (message: ShownMessage): NativeChatBlock[] =>
+  connectorMessageShown(message).blocks

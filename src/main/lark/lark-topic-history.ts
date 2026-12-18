@@ -127,6 +127,9 @@ function formatHistoryMessage(msg: LarkListedMessage): string | null {
     const local = msg.senderType !== 'user' ? sentReplies.get(msg.messageId) : undefined
     return clipTopicText(local || extractCardTitle(msg.bodyContent))
   }
+  if (msg.msgType === 'merge_forward') {
+    return '[Merged and forwarded messages]'
+  }
   const text = extractLarkMessageText(msg.msgType, msg.bodyContent ?? '', msg.mentions ?? [])
   if (!text) {
     return null
