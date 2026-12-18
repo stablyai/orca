@@ -601,6 +601,11 @@ import {
   WorkItemsList
 } from './github/github-repo-work-item-params'
 import {
+  DriveReplyParams,
+  DriveResolveParams,
+  DriveRevisionsParams
+} from './google-drive-collaboration-params'
+import {
   DocsAppendParams,
   DocsCommentParams,
   DocsCreateParams,
@@ -2081,6 +2086,9 @@ export const RPC_PARAMS_BY_METHOD = {
   'google.drive.mkdir': DriveMkdirParams,
   'google.drive.move': DriveMoveParams,
   'google.drive.read': DriveReadParams,
+  'google.drive.reply': DriveReplyParams,
+  'google.drive.resolve': DriveResolveParams,
+  'google.drive.revisions': DriveRevisionsParams,
   'google.drive.search': DriveSearchParams,
   'google.drive.share': DriveShareParams,
   'google.drive.upload': DriveUploadParams,

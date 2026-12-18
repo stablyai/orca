@@ -120,6 +120,12 @@ export const BOT_HANDLER_GROUPS: HandlerGroup[] = [
     load: async () => (await import('../google/google-read.js')).GOOGLE_READ_HANDLERS
   },
   {
+    name: 'google-drive-collaboration',
+    keys: ['drive reply', 'drive resolve', 'drive revisions'],
+    load: async () =>
+      (await import('../google/google-drive-collaboration.js')).GOOGLE_DRIVE_COLLABORATION_HANDLERS
+  },
+  {
     name: 'google-files',
     keys: [
       'drive search',
