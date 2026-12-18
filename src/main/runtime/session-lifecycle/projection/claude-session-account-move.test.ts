@@ -504,6 +504,38 @@ describe('moveClaudeSessionToAccount', () => {
     }
   })
 
+  it('refuses a move whose last check before the stop throws, and stops nothing', async () => {
+    const a = managedAccount('account-a')
+    const b = managedAccount('account-b')
+    const { runtime, stopped } = setupRuntime({
+      accounts: [a, b],
+      row: {
+        providerSession: {
+          key: 'session_id',
+          id: 's-a',
+          transcriptPath: sharedTranscript('s-a', a.managedAuthPath, b.managedAuthPath)
+        }
+      }
+    })
+    let unreadable = false
+    mockRouter({
+      prepared: b.managedAuthPath,
+      accountLogin: () => {
+        if (unreadable) {
+          throw new Error('unreadable login')
+        }
+        return { email: 'b@example.com' }
+      }
+    })
+    runtime.onLiveElsewhereScan((scan) => {
+      unreadable = scan === 2
+    })
+    expect(
+      await runtime.moveClaudeSessionToAccount({ paneKey: PANE_KEY, accountId: b.id })
+    ).toEqual({ ok: false, reason: 'busy' })
+    expect(stopped).toEqual([])
+  })
+
   it('refuses an account whose folder cannot see the conversation, before the stop', async () => {
     const a = managedAccount('account-a')
     const b = managedAccount('account-b')
