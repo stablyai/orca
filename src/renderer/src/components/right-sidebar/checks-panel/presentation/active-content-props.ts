@@ -90,5 +90,5 @@ export type ChecksPanelActiveContentModel = Pick<
   > &
   Pick<ChecksPanelRefreshState, 'handleRefresh' | 'manualRefreshError'> &
   Pick<ChecksPanelAiQueueState, 'handleResolveCommentsWithAI' | 'handleResolveConflictsWithAI'> &
-  Pick<ChecksPanelReviewState, 'sourceControlAiActionsVisible'> &
+  Pick<ChecksPanelReviewState, 'prFetchedAt' | 'sourceControlAiActionsVisible'> &
   Pick<ChecksPanelComposerState, 'stateRequestKey'>

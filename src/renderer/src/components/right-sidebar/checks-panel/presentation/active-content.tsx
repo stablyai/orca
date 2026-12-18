@@ -109,7 +109,7 @@ export function ChecksPanelActiveContent({
     error: detailsError,
     reloadDetails,
     setBody
-  } = usePullRequestSidebarDetails(repo, githubPr, isPanelVisible)
+  } = usePullRequestSidebarDetails(repo, githubPr, isPanelVisible, model.prFetchedAt)
   const access = useHostedReviewAccess(repo, activeReview, pr?.prRepo, isPanelVisible)
   const detailStates = derivePullRequestSidebarDetailsState({
     isGitHub: Boolean(githubPr && repo),
