@@ -41,11 +41,17 @@ const MAX_POST_HTML_CHARS = TELEGRAM_POST_MAX_MESSAGES * TELEGRAM_MAX_MESSAGE_CH
 
 /** Refused before it is split: a table can grow a thousandfold, enough to stall or crash the host. */
 function telegramHtml(text: string): string {
-  const html = markdownToTelegramHtml(text, MAX_POST_HTML_CHARS)
-  if (html.length > MAX_POST_HTML_CHARS) {
-    throw tooLong()
+  try {
+    const html = markdownToTelegramHtml(text, MAX_POST_HTML_CHARS)
+    if (html.length <= MAX_POST_HTML_CHARS) {
+      return html
+    }
+  } catch (error) {
+    if (!(error instanceof RangeError)) {
+      throw error
+    }
   }
-  return html
+  throw tooLong()
 }
 
 function requireLength({ plainFallback: { length } }: Words, maxChars: number, what: string) {

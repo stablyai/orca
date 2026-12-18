@@ -79,7 +79,7 @@ function isTableDelimiterRow(headerLine: string, line: string): boolean {
   )
 }
 
-/** Every card repeats the headers, so cards stop once past `maxChars`. */
+/** Every card repeats the headers, so a few rows can grow a thousandfold. */
 function formatTableAsCards(
   headerLine: string,
   bodyLines: readonly string[],
@@ -89,9 +89,6 @@ function formatTableAsCards(
   const cards: string[] = []
   let length = 0
   for (const rowLine of bodyLines) {
-    if (length > maxChars) {
-      break
-    }
     const cells = parseTableRow(rowLine)
     const lines: string[] = []
     for (let i = 0; i < headers.length; i += 1) {
@@ -113,12 +110,15 @@ function formatTableAsCards(
       const card = lines.join('\n')
       cards.push(card)
       length += card.length
+      if (length > maxChars) {
+        throw new RangeError('The table is too long for Telegram')
+      }
     }
   }
   return cards.join('\n\n')
 }
 
-/** A result longer than `maxChars` may lack a table's last rows: refuse it, never send it. */
+/** Throws a RangeError as soon as a table's cards pass `maxChars`, before they can fill memory. */
 export function markdownToTelegramHtml(markdown: string, maxChars = Infinity): string {
   const lines = markdown.replace(/\r\n?/g, '\n').split('\n')
   const blocks: string[] = []
