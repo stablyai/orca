@@ -71,6 +71,15 @@ export function isOpenShellRecipe(recipe: Pick<OrcaVmRecipe, 'id' | 'create'>): 
   return recipe.id === OPENSHELL_RECIPE_ID && recipe.create === OPENSHELL_RECIPE_COMMAND
 }
 
+/** Built-in environments run Orca's own driver, not repo scripts, so there is nothing to trust. */
+export function vmRecipeNeedsTrust(
+  recipes: readonly Pick<OrcaVmRecipe, 'id' | 'create'>[],
+  recipeId: string
+): boolean {
+  const recipe = recipes.find((entry) => entry.id === recipeId)
+  return !recipe || !isOpenShellRecipe(recipe)
+}
+
 export function listOpenShellRecipes(settings: unknown): OrcaVmRecipe[] {
   const normalized = normalizeOpenShellSettings(settings)
   return normalized.enabled ? [buildOpenShellRecipe()] : []
