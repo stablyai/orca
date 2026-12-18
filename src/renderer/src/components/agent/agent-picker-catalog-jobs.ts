@@ -210,7 +210,7 @@ function projectAgentPickerSupportRead(
   reopen: boolean
 ): Pick<AgentPickerEntry, 'structured' | 'structuredDefaultsPending' | 'structuredDefaultsUnread'> {
   // A reopen reads launch support again, but keeps the last settled result until it lands.
-  if (read.hasSettled && (read.state !== 'settled' || reopen)) {
+  if (read.hasSettled && read.value !== undefined && (read.state !== 'settled' || reopen)) {
     return {
       structured: read.value || entry.structured,
       structuredDefaultsPending: !read.value && entry.structuredDefaultsPending !== false

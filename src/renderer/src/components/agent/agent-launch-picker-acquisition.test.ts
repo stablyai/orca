@@ -6,6 +6,7 @@ import {
   retryAgentPickerCatalog
 } from './agent-launch-picker-acquisition'
 import { projectAgentPickerEntries } from './agent-picker-catalog-jobs'
+import { seedSettledEntries } from './agent-launch-picker-settled-cache'
 import { agentLaunchSetupState } from './agent-launch-setup-state'
 import {
   agentPickerDraft,
@@ -381,5 +382,98 @@ it('reopens with the last settled catalog and launch support while fresh reads r
   expect(shown[0].catalog.origin !== 'unknown' && shown[0].catalog.models[0].id).toBe('model-b')
   expect(shown[0].catalogRead).toBe('settled')
   expect(shown[0].structured.options).toEqual({ effort: 'low' })
+  stopSecond()
+})
+
+it('evicts a settled catalog when the host reports it unavailable without a catalog', async () => {
+  const entry: AgentPickerEntry = { ...ENTRY, agent: 'pi', label: 'Pi' }
+  const key = 'reopen-unavailable-evicts-catalog'
+  const stopFirst = observeAgentPickerAcquisition(
+    key,
+    [entry],
+    { catalog: async () => catalog('model-a'), support: async () => undefined },
+    { publish: () => {}, selected: () => 'pi' }
+  )
+  await settle()
+  stopFirst()
+
+  const unavailable: AgentPickerEntry['catalog'] = {
+    origin: 'unknown',
+    unavailable: { reason: 'notSignedIn' }
+  }
+  const stopSecond = observeAgentPickerAcquisition(
+    key,
+    [entry],
+    { catalog: async () => unavailable, support: async () => undefined },
+    { publish: () => {}, selected: () => 'pi' }
+  )
+  await settle()
+  expect(seedSettledEntries(key, [entry])[0].catalog).toEqual({ origin: 'unknown' })
+  stopSecond()
+})
+
+it('keeps the last settled catalog while a reopen read is still listing', async () => {
+  const entry: AgentPickerEntry = { ...ENTRY, agent: 'pi', label: 'Pi' }
+  const key = 'reopen-provisional-catalog-not-cached'
+  let shown: AgentPickerEntry[] = []
+  const stopFirst = observeAgentPickerAcquisition(
+    key,
+    [entry],
+    { catalog: async () => catalog('model-a'), support: async () => undefined },
+    { publish: (entries) => (shown = entries), selected: () => 'pi' }
+  )
+  await settle()
+  stopFirst()
+
+  const partial: AgentPickerEntry['catalog'] = {
+    ...catalog('partial-model'),
+    listingInProgress: true
+  }
+  const stopSecond = observeAgentPickerAcquisition(
+    key,
+    [entry],
+    {
+      catalog: async (_entry, wait) => (wait ? new Promise(() => {}) : partial),
+      support: async () => undefined
+    },
+    { publish: (entries) => (shown = entries), selected: () => 'pi' }
+  )
+  await settle()
+  expect(shown[0].catalog.origin !== 'unknown' && shown[0].catalog.models[0].id).toBe(
+    'partial-model'
+  )
+  expect(shown[0].catalogRead).toBe('pending')
+  const seeded = seedSettledEntries(key, [entry])
+  expect(seeded[0].catalog.origin !== 'unknown' && seeded[0].catalog.models[0].id).toBe('model-a')
+  stopSecond()
+})
+
+it('uses the failed support fallback when a prior support read was unsupported', async () => {
+  const entry: AgentPickerEntry = { ...settingsLoadedEntry }
+  const key = 'reopen-unsupported-support-fallback'
+  let shown: AgentPickerEntry[] = []
+  const stopFirst = observeAgentPickerAcquisition(
+    key,
+    [entry],
+    { catalog: async () => neonCatalog, support: async () => undefined },
+    { publish: (entries) => (shown = entries), selected: () => 'antigravity' }
+  )
+  await settle()
+  stopFirst()
+
+  const stopSecond = observeAgentPickerAcquisition(
+    key,
+    [entry],
+    {
+      catalog: async () => neonCatalog,
+      support: async () => {
+        throw new Error('selector_ambiguous')
+      }
+    },
+    { publish: (entries) => (shown = entries), selected: () => 'antigravity' }
+  )
+  await settle()
+  expect(shown[0].structuredDefaultsPending).toBe(false)
+  expect(shown[0].structuredDefaultsUnread).toBe(true)
   stopSecond()
 })

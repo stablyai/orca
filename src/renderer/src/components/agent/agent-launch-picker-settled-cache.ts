@@ -57,13 +57,11 @@ export function settlePickerCatalog(
   catalog: AgentPickerEntry['catalog'],
   refresh: boolean
 ): AgentPickerEntry[] {
-  if (catalog.origin !== 'unknown') {
-    const agent = entries[job.index].agent
-    if (catalog.unavailable === undefined) {
-      rememberSettledCatalog(key, agent, catalog)
-    } else {
-      settledPickerInventory(key, false)?.catalogs.delete(agent)
-    }
+  const agent = entries[job.index].agent
+  if (catalog.unavailable !== undefined) {
+    settledPickerInventory(key, false)?.catalogs.delete(agent)
+  } else if (!refresh && catalog.origin !== 'unknown') {
+    rememberSettledCatalog(key, agent, catalog)
   }
   return updateAgentPickerCatalog(entries, job, {
     catalog,
@@ -77,6 +75,10 @@ export function rememberSupportRead(
   agent: string,
   value: AgentPickerEntry['structured'] | undefined
 ): AgentPickerSupportRead {
+  if (value === undefined) {
+    settledPickerInventory(key, false)?.supports.delete(agent)
+    return { state: 'settled', value }
+  }
   const inventory = settledPickerInventory(key, true)
   if (inventory) {
     inventory.supports.delete(agent)
