@@ -81,7 +81,7 @@ export const PaneHeaderTitle = memo(function PaneHeaderTitle({
       >
         {unread ? (
           <span role="img" aria-label={unreadLabel} className="inline-flex">
-            <FilledBellIcon className="size-3 text-unread-bell" />
+            <FilledBellIcon className="size-3 text-unread" />
           </span>
         ) : leadDotState ? (
           <AgentStateDot state={leadDotState} size="md" title={null} progress={progress} />

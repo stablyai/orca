@@ -16,7 +16,7 @@ import {
 } from '@/components/agent/status/StateIndicatorTooltip'
 import type { AgentListStatus } from '../../../../../shared/agent-status/presentation/agent-list-status'
 
-// Share state glyphs across agent surfaces. Keep the agent identity icon separate; completion uses a check while sidebar StatusIndicator uses an emerald dot/tooltip.
+// Share state glyphs across agent surfaces. Keep the agent identity icon separate; completion uses a check, as the sidebar StatusIndicator does.
 
 export type AgentDotState = AgentListStatus
 
