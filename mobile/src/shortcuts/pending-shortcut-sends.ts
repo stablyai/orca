@@ -14,9 +14,9 @@ const sendIdSchema = z.object({ id: z.string().min(1) })
 
 export type ShortcutSend = z.output<typeof shortcutSendSchema>
 
-// Held outside React: the router opens a send's bot, and that bot's session puts it in Home Chat.
+// Held outside React, so a send survives the router remounting.
 let sends: readonly ShortcutSend[] = []
-// Sends whose bot the router has opened, which that bot's session may now take.
+// Sends whose bot the router has opened and is delivering, or that wait for its computer.
 const opened = new Set<string>()
 const listeners = new Set<() => void>()
 
@@ -90,21 +90,4 @@ export function finishShortcutSend(id: string): void {
   opened.delete(id)
   sends = sends.filter((send) => send.id !== id)
   notify()
-}
-
-/** The oldest opened send for this bot, which its Home Chat takes next. */
-export function useOpenedShortcutSend(
-  pairedHostId: string | null | undefined,
-  executionHostId: string,
-  botId: string | undefined
-): ShortcutSend | null {
-  const read = () =>
-    sends.find(
-      (send) =>
-        opened.has(send.id) &&
-        send.bot.pairedHostId === pairedHostId &&
-        send.bot.executionHostId === executionHostId &&
-        send.bot.botId === botId
-    ) ?? null
-  return useSyncExternalStore(subscribe, read, read)
 }

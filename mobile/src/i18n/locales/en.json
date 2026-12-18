@@ -10221,6 +10221,7 @@
       "notSent": "Message not sent",
       "computerUnpaired": "Orca is no longer paired with {{computer}}, so your message to {{bot}} wasn’t sent.",
       "botGone": "{{bot}} is no longer on {{computer}}, so your message wasn’t sent.",
+      "tooOld": "Your message to {{bot}} waited more than a day, so it wasn’t sent.",
       "waitingTitle": "Message waiting",
       "waiting": "Orca can’t reach {{computer}} right now. Your message to {{bot}} will be sent when it connects.",
       "botNotReady": "{{bot}} isn’t ready yet. Your message will be sent when its Home chat starts."

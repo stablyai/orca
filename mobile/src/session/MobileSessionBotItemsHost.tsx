@@ -38,7 +38,6 @@ import { useOpenMobileAutomations } from '../automations/use-open-mobile-automat
 import { PhoneConnectTripContext } from '../bots/connectors/use-phone-connect-trip'
 import { MobileConnectSignInSheet } from '../bots/connectors/MobileConnectSignInSheet'
 import { useMobileConnectSignIn } from './use-mobile-connect-sign-in'
-import { useShortcutSendIntoHomeChat } from '../shortcuts/use-shortcut-send-into-home-chat'
 
 /** The bot's Items page as its session publishes it (see bot-items-page-host), and a Connect's sign-in
  *  sheet, which shows over the session once the page has gone. */
@@ -98,15 +97,6 @@ export function MobileSessionBotItemsHost({ controller }: { controller: MobileSe
   const homeTab = homeChatId
     ? sessionTabs.find((tab) => tab.type === 'agent-session' && tab.sessionId === homeChatId)
     : undefined
-  useShortcutSendIntoHomeChat({
-    hostId,
-    executionHost,
-    worktreeId,
-    botId: routeBot?.bot.id,
-    homeTab,
-    activeSessionTabId,
-    switchSessionTab
-  })
   const pageKey = botItemsPageKey(hostId ?? '', worktreeId, executionHost, botItemsPageSlot)
   const latest = {
     client,
