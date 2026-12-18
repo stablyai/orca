@@ -2,7 +2,7 @@ import { isIP } from 'node:net'
 import type { WebContents } from 'electron'
 import { cookieImportSite } from '../../../../shared/browser/cookies/cookie-import-sites'
 
-const SIGN_IN_PATH_SEGMENTS = new Set([
+export const SIGN_IN_PATH_SEGMENTS = new Set([
   'login',
   'log-in',
   'log_in',
@@ -24,7 +24,7 @@ const SIGN_IN_HOST_LABELS = new Set([
   'identity'
 ])
 // A signed-in person passes through these (OAuth consent, device codes); an import there could swap accounts.
-const SIGNED_IN_FLOW_SEGMENTS = new Set([
+export const SIGNED_IN_FLOW_SEGMENTS = new Set([
   'oauth',
   'oauth2',
   'authorize',
@@ -36,7 +36,7 @@ const SIGNED_IN_FLOW_SEGMENTS = new Set([
   'sign-out'
 ])
 // Article and documentation paths like /docs/guides/login are not sign-in pages.
-const NON_SIGN_IN_PREFIXES = new Set([
+export const NON_SIGN_IN_PREFIXES = new Set([
   'docs',
   'doc',
   'guide',
@@ -73,11 +73,42 @@ function hasSignInPath(segments: readonly string[]): boolean {
   )
 }
 
-export type SignInPageMatch = {
-  /** Registrable domain, e.g. "github.com". */
-  site: string
+export type SignInUrlMatch = {
   /** Only the host says sign-in (accounts.example.com): the page must also show a sign-in field. */
   needsField: boolean
+}
+
+export type SignInPageMatch = SignInUrlMatch & {
+  /** Registrable domain, e.g. "github.com". */
+  site: string
+}
+
+/** Whether an http(s) URL looks like a sign-in page (including localhost and internal hosts). */
+export function matchSignInPageUrl(rawUrl: string): SignInUrlMatch | null {
+  let url: URL
+  try {
+    url = new URL(rawUrl)
+  } catch {
+    return null
+  }
+  if (url.protocol !== 'https:' && url.protocol !== 'http:') {
+    return null
+  }
+  const host = url.hostname.toLowerCase()
+  const segments = pathSegments(url)
+  if (segments.some((segment) => SIGNED_IN_FLOW_SEGMENTS.has(segment))) {
+    return null
+  }
+  // Why the path alone is enough: button-first sign-in pages show no field until a click.
+  const byPath = hasSignInPath(segments)
+  const byHost =
+    !isIP(host.replace(/^\[|\]$/g, '')) &&
+    host.includes('.') &&
+    SIGN_IN_HOST_LABELS.has(host.split('.')[0] ?? '')
+  if (!byPath && !byHost) {
+    return null
+  }
+  return { needsField: !byPath }
 }
 
 /** Whether this URL looks like a sign-in page, and for which site. */
@@ -97,17 +128,12 @@ export function signInPageMatch(rawUrl: string): SignInPageMatch | null {
   if (!host.includes('.') || host.endsWith('.localhost') || isIP(host.replace(/^\[|\]$/g, ''))) {
     return null
   }
-  const segments = pathSegments(url)
-  if (segments.some((segment) => SIGNED_IN_FLOW_SEGMENTS.has(segment))) {
-    return null
-  }
-  // Why the path alone is enough: button-first sign-in pages show no field until a click.
-  const byPath = hasSignInPath(segments)
-  if (!byPath && !SIGN_IN_HOST_LABELS.has(host.split('.')[0] ?? '')) {
+  const match = matchSignInPageUrl(rawUrl)
+  if (!match) {
     return null
   }
   const site = cookieImportSite(host)
-  return site && site.includes('.') ? { site, needsField: !byPath } : null
+  return site && site.includes('.') ? { site, needsField: match.needsField } : null
 }
 
 const SIGN_IN_FIELD_WORLD_ID = 1_211

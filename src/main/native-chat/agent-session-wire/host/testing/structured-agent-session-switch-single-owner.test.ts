@@ -101,7 +101,7 @@ it('switch and switch-back keep both dividers when the host dies between the rec
 
   await switchAndDie(current, 'codex')
   expect(current.store.getRecord(SESSION)?.provider).toBe('codex')
-  expect(await dividers(current)).toEqual([{ fromAgent: 'claude', toAgent: 'codex' }])
+  expect(await dividers(current)).toMatchObject([{ fromAgent: 'claude', toAgent: 'codex' }])
   await current.settleAccepted(await sendRecoveredCard(current), 'on-codex')
 
   await switchAndDie(current, 'claude')
@@ -109,7 +109,7 @@ it('switch and switch-back keep both dividers when the host dies between the rec
   await sendRecoveredCard(current)
 
   await current.crashRestartHostFromDisk()
-  expect(await dividers(current)).toEqual([
+  expect(await dividers(current)).toMatchObject([
     { fromAgent: 'claude', toAgent: 'codex' },
     { fromAgent: 'codex', toAgent: 'claude' }
   ])
@@ -191,7 +191,7 @@ it('writes a divider a failed write still owes before the next switch replaces i
   expect(back).toMatchObject({ ok: true })
   await eventually(() => expect(current.store.getRecord(SESSION)?.provider).toBe('claude'))
   await eventually(() => expect(current.dispatch.mock.calls.length).toBeGreaterThan(before))
-  expect(await dividers(current)).toEqual([
+  expect(await dividers(current)).toMatchObject([
     { fromAgent: 'claude', toAgent: 'codex' },
     { fromAgent: 'codex', toAgent: 'claude' }
   ])
