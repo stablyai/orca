@@ -177,8 +177,17 @@ export async function waitForShutdownExitOrTakeover(
     targetConfirmedExited?: boolean
   }
 ): Promise<ShutdownExitWaitResult> {
-  const isTargetExited = (): boolean =>
-    options?.targetConfirmedExited === true || isTargetDaemonProcessExited(observedPid, target)
+  let targetExitedConfirmed = options?.targetConfirmedExited === true
+  const isTargetExited = (): boolean => {
+    if (targetExitedConfirmed) {
+      return true
+    }
+    if (isTargetDaemonProcessExited(observedPid, target)) {
+      targetExitedConfirmed = true
+      return true
+    }
+    return false
+  }
   const replaced = (
     owner?: incarnation.DaemonPidOwner | null,
     exited = isTargetExited()

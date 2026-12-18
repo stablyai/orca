@@ -127,6 +127,31 @@ export async function leaseOrCleanupLaunchedChild(params: {
   }
 }
 
+export async function countDaemonSessionsWithGrace(params: {
+  countSessions: () => Promise<number | null>
+  probeSocket: (timeoutMs: number) => Promise<boolean>
+  probeTimeoutMs: number
+  recoveryDeadlineMs: number
+  maxGraceRetries: number
+  healthRejected: boolean
+}): Promise<{ liveSessionCount: number | null; graceRetry: number }> {
+  let liveSessionCount = await params.countSessions()
+  let graceRetry = 0
+  while (
+    liveSessionCount === null &&
+    !params.healthRejected &&
+    graceRetry < params.maxGraceRetries &&
+    Date.now() < params.recoveryDeadlineMs &&
+    (await params.probeSocket(
+      Math.max(1, Math.min(params.probeTimeoutMs, params.recoveryDeadlineMs - Date.now()))
+    ))
+  ) {
+    liveSessionCount = await params.countSessions()
+    graceRetry++
+  }
+  return { liveSessionCount, graceRetry }
+}
+
 export async function rescuePreserveAfterLaunchError(params: {
   socketPath: string
   signal?: AbortSignal

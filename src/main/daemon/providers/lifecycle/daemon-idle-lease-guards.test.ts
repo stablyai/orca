@@ -13,10 +13,12 @@ import * as daemonHealth from '../../health/daemon-health'
 import {
   beginDaemonAdoption,
   DaemonEndpointOwnershipError,
-  holdDaemonAdoptionLease
+  holdDaemonAdoptionLease,
+  reconcileDaemonPidOwnership
 } from '../../launch/daemon-endpoint-adoption'
 import {
   waitForDaemonEndpointAndProcessDeadStatus,
+  waitForShutdownExitOrTakeover,
   waitForTargetProcessExit
 } from '../../launch/daemon-endpoint-exit-wait'
 import * as launchPaths from '../../launch/daemon-launch-paths'
@@ -99,6 +101,7 @@ it('retains live owners across idle [B, missing] waits, lease mismatches, [B, X,
     const childA = { pid: 9_502, startedAtMs: 1_000, launchNonce: 'r44-child-A' }
     const actualB = { pid: 9_503, startedAtMs: 2_000, launchNonce: 'r44-actual-B' }
     const fakeClient = new DaemonClient({ socketPath, tokenPath })
+    const isConnSpy = vi.spyOn(fakeClient, 'isConnected').mockReturnValue(true)
     const connSpy = vi.spyOn(fakeClient, 'ensureConnected').mockResolvedValue(undefined)
     const idSpy = vi.spyOn(fakeClient, 'getDaemonIdentity').mockReturnValue(actualB)
     const discSpy = vi.spyOn(fakeClient, 'disconnect').mockImplementation(() => {})
@@ -119,6 +122,7 @@ it('retains live owners across idle [B, missing] waits, lease mismatches, [B, X,
       ).rejects.toBeInstanceOf(DaemonEndpointOwnershipError)
       expect(leaseObserved).toEqual([actualB])
     } finally {
+      isConnSpy.mockRestore()
       connSpy.mockRestore()
       idSpy.mockRestore()
       discSpy.mockRestore()
@@ -310,8 +314,91 @@ it('retains live owners across idle [B, missing] waits, lease mismatches, [B, X,
         )
       ).rejects.toThrow()
       expect(leaseObserved2).toEqual([expect.objectContaining(streamFailB)])
+
+      // 8) Round 46 (1, 2, 3): Disconnected client reused by holdDaemonAdoptionLease,
+      //    reconcileDaemonPidOwnership authenticating canonical B on mismatch with A,
+      //    and getAliveDaemonSessionCount failing on stream all report live B.
+      const disconnectedClient = new DaemonClient({ socketPath, tokenPath })
+      const reuseObserved: unknown[] = []
+      await expect(
+        holdDaemonAdoptionLease(
+          {
+            launchNonce: childExpected.launchNonce,
+            observedIdentity: childExpected,
+            shutdown: async () => {}
+          },
+          {
+            socketPath,
+            tokenPath,
+            pidPath,
+            connectedClient: disconnectedClient,
+            expectedIdentity: childExpected,
+            onLiveOwnerObserved: (owner) => void reuseObserved.push(owner)
+          }
+        )
+      ).rejects.toThrow()
+      expect(reuseObserved).toEqual([expect.objectContaining(streamFailB)])
+
+      const reconcileObserved: unknown[] = []
+      const fakeClientA = {
+        getDaemonIdentity: () => childExpected,
+        socketPath,
+        tokenPath,
+        protocolVersion: 74
+      }
+      await rm(pidPath, { force: true })
+      await reconcileDaemonPidOwnership(
+        fakeClientA,
+        pidPath,
+        (owner) => void reconcileObserved.push(owner)
+      )
+      expect(reconcileObserved).toEqual([expect.objectContaining(streamFailB)])
+
+      const sessionObserved: unknown[] = []
+      expect(
+        await launchPaths.getAliveDaemonSessionCount(
+          socketPath,
+          tokenPath,
+          Number.MAX_SAFE_INTEGER,
+          undefined,
+          (owner) => void sessionObserved.push(owner)
+        )
+      ).toBeNull()
+      expect(sessionObserved).toEqual([expect.objectContaining(streamFailB)])
     } finally {
       await new Promise<void>((resolve) => server.close(() => resolve()))
+    }
+
+    // 9) Round 46 (4): waitForShutdownExitOrTakeover caches first proven ESRCH across
+    //    connected -> ESRCH -> missing with unrelated PID reuse (exits immediately, no 5s timeout).
+    const r46TargetA = { pid: 9_560, startedAtMs: 1_000, launchNonce: 'r46-target-A' }
+    await rm(pidPath, { force: true })
+    let probe9Calls = 0
+    const probe9 = vi
+      .spyOn(endpointProbe, 'probeSocketConnect')
+      .mockImplementation(async () => (++probe9Calls === 1 ? 'connected' : 'missing'))
+    let kill9Calls = 0
+    const kill9 = vi.spyOn(process, 'kill').mockImplementation(() => {
+      if (++kill9Calls === 1) {
+        throw Object.assign(new Error('ESRCH'), { code: 'ESRCH' })
+      }
+      return true
+    })
+    try {
+      const result = await waitForShutdownExitOrTakeover(
+        socketPath,
+        pidPath,
+        r46TargetA.pid,
+        r46TargetA,
+        50,
+        {
+          waitForProcessExit: true
+        }
+      )
+      expect(result).toEqual({ status: 'exited', targetExited: true })
+    } finally {
+      probe9.mockRestore()
+      kill9.mockRestore()
     }
   } finally {
     cleanupRelocatedSocketDir(dir)

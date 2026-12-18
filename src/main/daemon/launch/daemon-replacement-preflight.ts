@@ -31,16 +31,10 @@ export async function prepareDaemonReplacement(
     runtimeDir,
     socketPath,
     tokenPath,
-    entryPath,
     recoveryDeadlineMs,
-    attributedReason,
     initialOwner: incumbent,
     adoptionIdentity,
-    releaseAdoptionClient,
-    takeAdoptionClient,
-    preserveDaemon,
-    tryLiveHandover,
-    launchNonce
+    preserveDaemon
   } = options
   const isAborted = () => options.signal?.aborted === true || options.isRestartCanceled?.() === true
   let blockedByRestart = false
@@ -73,13 +67,12 @@ export async function prepareDaemonReplacement(
     )
   const wrapPreserveError = (
     error: unknown,
-    unprovenOwners?: readonly (incarnation.DaemonPidOwner | null | undefined)[],
-    requireOwnershipError = false
+    unprovenOwners?: readonly (incarnation.DaemonPidOwner | null | undefined)[]
   ): never =>
     preflightGuard.throwPreflightPreserveError({
       error,
       unprovenOwners,
-      requireOwnershipError,
+      requireOwnershipError: true,
       signal: options.signal,
       blocked: blockedByRestart || options.isRestartCanceled?.() === true,
       ownershipError,
@@ -87,12 +80,16 @@ export async function prepareDaemonReplacement(
     })
   let pidRecord: Awaited<ReturnType<typeof incarnation.readDaemonPidRecordAsync>> = null
   const preserveObserved: typeof preserveDaemon = async (mode, connectedClient) => {
-    const liveOwner =
-      adoptionIdentity ?? pidRecord ?? incumbent ?? options.getKnownOwner?.() ?? options.knownOwner
     try {
       return await preserveDaemon(mode, connectedClient)
     } catch (error) {
-      return wrapPreserveError(error, [liveOwner], true)
+      return wrapPreserveError(error, [
+        adoptionIdentity ??
+          pidRecord ??
+          incumbent ??
+          options.getKnownOwner?.() ??
+          options.knownOwner
+      ])
     }
   }
   const reprobeOwner = async (
@@ -106,7 +103,7 @@ export async function prepareDaemonReplacement(
         currentHealth === 'healthy' ? undefined : 'degraded-new-pty-fallback'
       )
     } catch (error) {
-      return wrapPreserveError(error, unprovenOwners, true)
+      return wrapPreserveError(error, unprovenOwners)
     }
   }
   const retireIdle = async (reason: DaemonReplaceReason): Promise<DaemonProcessHandle | null> => {
@@ -116,7 +113,7 @@ export async function prepareDaemonReplacement(
     }
     const current = await incarnation.readDaemonPidRecordAsync(pidPath)
     if (current && !incarnation.sameEndpointIdentity(incumbent, current)) {
-      releaseAdoptionClient()
+      options.releaseAdoptionClient()
       return reprobeOwner(incumbent, current)
     }
     const { pid, startedAtMs, launchNonce } = incumbent
@@ -129,10 +126,10 @@ export async function prepareDaemonReplacement(
           expectedOwner: expected,
           pidRecordPid: pid,
           isCanceled,
-          releaseAdoptionClient,
-          takeAdoptionClient,
+          releaseAdoptionClient: options.releaseAdoptionClient,
+          takeAdoptionClient: options.takeAdoptionClient,
           preserveDaemon: preserveObserved,
-          tryLiveHandover,
+          tryLiveHandover: options.tryLiveHandover,
           onIncumbentReplaced: options.onIncumbentReplaced
         },
         { cleanupIdleDaemon: cleanupDaemonForProtocol }
@@ -141,10 +138,10 @@ export async function prepareDaemonReplacement(
     const { cleaned } = await cleanupDaemonForProtocol(runtimeDir, PROTOCOL_VERSION, expected, {
       idleOnly: true,
       isCanceled,
-      existingClient: takeAdoptionClient() ?? undefined,
+      existingClient: options.takeAdoptionClient() ?? undefined,
       onShutdownAccepted: () => {
         trackDaemonReplaced(
-          reason === 'failed_health_check' ? (attributedReason ?? reason) : reason,
+          reason === 'failed_health_check' ? (options.attributedReason ?? reason) : reason,
           0
         )
         options.onIncumbentReplaced?.(expected, { provenStopped: false })
@@ -163,7 +160,7 @@ export async function prepareDaemonReplacement(
     adoptionIdentity &&
     !incarnation.sameEndpointIdentity(adoptionIdentity, pidRecord)
   ) {
-    releaseAdoptionClient()
+    options.releaseAdoptionClient()
     return reprobeOwner(incumbent, adoptionIdentity, pidRecord)
   }
   const observed = adoptionIdentity ?? pidRecord
@@ -190,7 +187,7 @@ export async function prepareDaemonReplacement(
     )
   }
   if (health === 'healthy') {
-    if (pidRecord && (await migrateLegacyDaemonScope(pidRecord.pid, launchNonce))) {
+    if (pidRecord && (await migrateLegacyDaemonScope(pidRecord.pid, options.launchNonce))) {
       console.warn(
         `[daemon] Migrated adopted daemon PID ${pidRecord.pid} out of legacy app scope into a durable scope`
       )
@@ -212,7 +209,12 @@ export async function prepareDaemonReplacement(
       return retireIdle('unhealthy_resolver')
     }
     // Protocol health does not prove the launching app bundle still exists or matches.
-    const identity = await getDaemonLaunchIdentity(runtimeDir, socketPath, tokenPath, entryPath)
+    const identity = await getDaemonLaunchIdentity(
+      runtimeDir,
+      socketPath,
+      tokenPath,
+      options.entryPath
+    )
     const stalePackagedBundle =
       getAppEnvironment().isPackaged() &&
       (await isDaemonStaleForCurrentBundle(
@@ -231,40 +233,40 @@ export async function prepareDaemonReplacement(
   }
 
   // Health checks can time out on live daemons; ask for sessions before replacing.
-  const countSessions = () =>
-    launchPaths.getAliveDaemonSessionCount(socketPath, tokenPath, recoveryDeadlineMs)
-  let liveSessionCount = await countSessions()
-  // Retry transient, reachable wedges within the startup budget; rejected handshakes cannot be adopted.
-  let graceRetry = 0
-  while (
-    liveSessionCount === null &&
-    health !== 'rejected' &&
-    graceRetry < WEDGED_DAEMON_GRACE_RETRIES &&
-    Date.now() < recoveryDeadlineMs &&
-    (await launchPaths.probeDaemonSocket(
-      socketPath,
-      Math.max(
-        1,
-        Math.min(launchPaths.DAEMON_SOCKET_PROBE_TIMEOUT_MS, recoveryDeadlineMs - Date.now())
-      )
-    ))
-  ) {
-    liveSessionCount = await countSessions()
-    graceRetry++
-  }
+  let observedSessionOwner: incarnation.DaemonPidOwner | null = null
+  const { liveSessionCount, graceRetry } = await preflightGuard.countDaemonSessionsWithGrace({
+    countSessions: () =>
+      launchPaths.getAliveDaemonSessionCount(
+        socketPath,
+        tokenPath,
+        recoveryDeadlineMs,
+        undefined,
+        (owner) => {
+          observedSessionOwner = owner
+          if (!incumbent || !incarnation.sameEndpointIdentity(incumbent, owner)) {
+            options.onIncumbentReplaced?.(owner, { unprovenLiveOwner: true })
+          }
+        }
+      ),
+    probeSocket: (timeoutMs) => launchPaths.probeDaemonSocket(socketPath, timeoutMs),
+    probeTimeoutMs: launchPaths.DAEMON_SOCKET_PROBE_TIMEOUT_MS,
+    recoveryDeadlineMs,
+    maxGraceRetries: WEDGED_DAEMON_GRACE_RETRIES,
+    healthRejected: health === 'rejected'
+  })
   if (liveSessionCount !== null && liveSessionCount > 0) {
+    const plural = liveSessionCount === 1 ? '' : 's'
     if (health === 'pty-spawn-unhealthy') {
       console.warn(
-        `[daemon] DEGRADED MODE: preserving daemon that failed the PTY spawn health check because it owns ${liveSessionCount} live session${liveSessionCount === 1 ? '' : 's'}. Existing sessions keep working; fresh terminals run on the local provider WITHOUT daemon persistence until you restart the daemon (Manage Sessions → Restart).`
+        `[daemon] DEGRADED MODE: preserving daemon that failed the PTY spawn health check because it owns ${liveSessionCount} live session${plural}. Existing sessions keep working; fresh terminals run on the local provider WITHOUT daemon persistence until you restart the daemon (Manage Sessions → Restart).`
       )
       return preserveObserved('degraded-new-pty-fallback')
     }
     console.warn(
-      `[daemon] Preserving daemon that failed the health check because it owns ${liveSessionCount} live session${liveSessionCount === 1 ? '' : 's'}`
+      `[daemon] Preserving daemon that failed the health check because it owns ${liveSessionCount} live session${plural}`
     )
     return preserveObserved()
   }
-  // Distinguish replacement from adoption without reporting cold starts as replacements.
   if (liveSessionCount !== null || graceRetry > 0 || health === 'rejected') {
     console.warn(
       `[daemon] Replacing daemon that failed the health check (health=${health}, liveSessions=${liveSessionCount ?? 'unverifiable'}, graceRetries=${graceRetry})`
@@ -273,21 +275,18 @@ export async function prepareDaemonReplacement(
   if (liveSessionCount === 0) {
     return retireIdle('failed_health_check')
   }
-  if (adoptionIdentity || health === 'pty-spawn-unhealthy') {
-    return reprobeOwner(adoptionIdentity ?? pidRecord ?? incumbent)
+  if (adoptionIdentity || observedSessionOwner || health === 'pty-spawn-unhealthy') {
+    return reprobeOwner(adoptionIdentity ?? observedSessionOwner ?? pidRecord ?? incumbent)
   }
-
-  // Only an unresponsive or rejecting incumbent can need process-level recovery.
-  releaseAdoptionClient()
+  options.releaseAdoptionClient()
   options.signal?.throwIfAborted()
-  const latestKnownOwner = options.getKnownOwner?.() ?? options.knownOwner ?? null
   return await staleReplacement.recoverUnresponsivePreflightIncumbent({
     incumbent,
     callerGuardOwner: preflightGuard.resolvePreflightCallerGuard({
       ...options,
-      knownOwner: latestKnownOwner
+      knownOwner: options.getKnownOwner?.() ?? options.knownOwner ?? null
     }),
-    attributedReason,
+    attributedReason: options.attributedReason,
     signal: options.signal,
     mayReplace,
     ownershipError,

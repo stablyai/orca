@@ -5,24 +5,11 @@ import { authenticateDaemonEndpoint } from '../transport/client/daemon-endpoint-
 import { DaemonClient } from '../transport/client/daemon-client'
 import type { DaemonEndpointIdentity } from '../protocol/daemon-hello-protocol'
 import { daemonRecoveryProbeTimeoutMs } from './daemon-recovery-budget'
-import {
-  endpointIsProvenDead,
-  probeSocketConnect
-} from '../endpoint/publication/daemon-endpoint-probe'
-import {
-  readDaemonPidRecordAsync,
-  sameEndpointIdentity
-} from '../endpoint/identity/daemon-endpoint-incarnation'
+import * as endpointProbe from '../endpoint/publication/daemon-endpoint-probe'
+import * as incarnation from '../endpoint/identity/daemon-endpoint-incarnation'
 import { readDaemonProcessIncarnation } from '../endpoint/identity/daemon-ready-identity'
 import { readSystemBootId } from '../../system/system-boot'
-import {
-  type DaemonPidFile,
-  type DaemonProcessHandle,
-  type DaemonSpawner,
-  getDaemonSocketPath,
-  getDaemonTokenPath,
-  replaceDaemonPidFile
-} from './daemon-spawner'
+import * as spawner from './daemon-spawner'
 
 export class DaemonEndpointOwnershipError extends Error {
   readonly canceled?: true
@@ -42,15 +29,9 @@ export class DaemonOperationCanceledError extends Error {
   }
 }
 
-type DaemonEndpointIdentityReader = {
+const readDaemonEndpointIdentity = (client: {
   getDaemonIdentity?: () => DaemonEndpointIdentity | null
-}
-
-function readDaemonEndpointIdentity(
-  client: DaemonEndpointIdentityReader
-): DaemonEndpointIdentity | null {
-  return client.getDaemonIdentity?.() ?? null
-}
+}): DaemonEndpointIdentity | null => client.getDaemonIdentity?.() ?? null
 
 export async function assertDaemonEndpointOwner(
   runtimeDir: string,
@@ -58,9 +39,12 @@ export async function assertDaemonEndpointOwner(
   endpointMayBeGone: boolean,
   onLiveOwnerObserved?: (owner: DaemonEndpointIdentity) => void
 ): Promise<void> {
-  const socketPath = getDaemonSocketPath(runtimeDir)
+  const socketPath = spawner.getDaemonSocketPath(runtimeDir)
   // Only a proven-dead endpoint skips the check; a timeout or EPERM proves nothing.
-  if (endpointMayBeGone && endpointIsProvenDead(await probeSocketConnect(socketPath))) {
+  if (
+    endpointMayBeGone &&
+    endpointProbe.endpointIsProvenDead(await endpointProbe.probeSocketConnect(socketPath))
+  ) {
     return
   }
   // A stream timeout must not hide a replacement already authenticated on control.
@@ -69,7 +53,7 @@ export async function assertDaemonEndpointOwner(
       !actual ||
       (typeof expected === 'number'
         ? actual.pid !== expected
-        : !sameEndpointIdentity(expected, actual))
+        : !incarnation.sameEndpointIdentity(expected, actual))
     ) {
       if (actual) {
         onLiveOwnerObserved?.(actual)
@@ -81,7 +65,7 @@ export async function assertDaemonEndpointOwner(
   }
   const client = new DaemonClient({
     socketPath,
-    tokenPath: getDaemonTokenPath(runtimeDir),
+    tokenPath: spawner.getDaemonTokenPath(runtimeDir),
     assertControlIdentity
   })
   try {
@@ -98,11 +82,21 @@ export async function beginDaemonAdoption(
   recoveryDeadlineMs: number,
   onLiveOwnerObserved?: (owner: DaemonEndpointIdentity) => void
 ) {
-  const initialOwner = await readDaemonPidRecordAsync(pidPath)
+  const initialOwner = await incarnation.readDaemonPidRecordAsync(pidPath)
   let adoptionIdentity: DaemonEndpointIdentity | null = null
+  let adoptionFinished = false
   const observedControlOwners: DaemonEndpointIdentity[] = []
   const assertControlIdentity = (identity: DaemonEndpointIdentity | null): void => {
-    if (identity && !observedControlOwners.some((prev) => sameEndpointIdentity(prev, identity))) {
+    if (!identity) {
+      return
+    }
+    if (adoptionFinished) {
+      if (!adoptionIdentity || !incarnation.sameEndpointIdentity(adoptionIdentity, identity)) {
+        onLiveOwnerObserved?.(identity)
+      }
+      return
+    }
+    if (!observedControlOwners.some((prev) => incarnation.sameEndpointIdentity(prev, identity))) {
       observedControlOwners.push(identity)
     }
   }
@@ -114,7 +108,7 @@ export async function beginDaemonAdoption(
   try {
     await adoptionClient.ensureConnectedWithin(daemonRecoveryProbeTimeoutMs(recoveryDeadlineMs))
     adoptionIdentity = adoptionClient.getDaemonIdentity()
-    await reconcileDaemonPidOwnership(adoptionClient, pidPath)
+    await reconcileDaemonPidOwnership(adoptionClient, pidPath, onLiveOwnerObserved)
   } catch {
     adoptionClient.disconnect()
     adoptionClient = null
@@ -122,6 +116,8 @@ export async function beginDaemonAdoption(
     for (const owner of observedControlOwners) {
       onLiveOwnerObserved?.(owner)
     }
+  } finally {
+    adoptionFinished = true
   }
   const takeAdoptionClient = (): DaemonClient | null => {
     const taken = adoptionClient
@@ -137,7 +133,9 @@ export async function beginDaemonAdoption(
 }
 
 export async function holdDaemonAdoptionLease(
-  handle: DaemonProcessHandle | ((identity: DaemonEndpointIdentity | null) => DaemonProcessHandle),
+  handle:
+    | spawner.DaemonProcessHandle
+    | ((identity: DaemonEndpointIdentity | null) => spawner.DaemonProcessHandle),
   options: {
     socketPath: string
     tokenPath: string
@@ -146,32 +144,36 @@ export async function holdDaemonAdoptionLease(
     expectedIdentity?: DaemonEndpointIdentity
     onLiveOwnerObserved?: (owner: DaemonEndpointIdentity) => void
   }
-): Promise<DaemonProcessHandle> {
+): Promise<spawner.DaemonProcessHandle> {
   const { socketPath, tokenPath, pidPath, connectedClient, expectedIdentity } = options
   const observedOwners: DaemonEndpointIdentity[] = []
   const recordOwner = (identity: DaemonEndpointIdentity | null): void => {
     if (
       identity &&
-      (!expectedIdentity || !sameEndpointIdentity(expectedIdentity, identity)) &&
-      !observedOwners.some((prev) => sameEndpointIdentity(prev, identity))
+      (!expectedIdentity || !incarnation.sameEndpointIdentity(expectedIdentity, identity)) &&
+      !observedOwners.some((prev) => incarnation.sameEndpointIdentity(prev, identity))
     ) {
       observedOwners.push(identity)
     }
   }
+  const reusableClient = connectedClient?.isConnected() ? connectedClient : undefined
+  if (connectedClient && !reusableClient) {
+    connectedClient.disconnect()
+  }
   const client =
-    connectedClient ??
+    reusableClient ??
     new DaemonClient({ socketPath, tokenPath, assertControlIdentity: recordOwner })
   try {
     await client.ensureConnected()
     const actualIdentity = readDaemonEndpointIdentity(client)
     if (
       expectedIdentity &&
-      (!actualIdentity || !sameEndpointIdentity(expectedIdentity, actualIdentity))
+      (!actualIdentity || !incarnation.sameEndpointIdentity(expectedIdentity, actualIdentity))
     ) {
       recordOwner(actualIdentity)
       throw new DaemonEndpointOwnershipError('Daemon endpoint ownership changed during startup')
     }
-    await reconcileDaemonPidOwnership(client, pidPath)
+    await reconcileDaemonPidOwnership(client, pidPath, options.onLiveOwnerObserved)
     const leased = typeof handle === 'function' ? handle(actualIdentity) : handle
     if (actualIdentity && !leased.observedIdentity) {
       leased.observedIdentity = actualIdentity
@@ -189,7 +191,8 @@ export async function holdDaemonAdoptionLease(
 
 export async function reconcileDaemonPidOwnership(
   client: Pick<DaemonClient, 'getDaemonIdentity' | 'socketPath' | 'tokenPath' | 'protocolVersion'>,
-  pidPath?: string
+  pidPath?: string,
+  onLiveOwnerObserved?: (owner: DaemonEndpointIdentity) => void
 ): Promise<void> {
   const endpointIdentity = readDaemonEndpointIdentity(client)
   if (!pidPath || !endpointIdentity) {
@@ -207,7 +210,7 @@ export async function reconcileDaemonPidOwnership(
   const record = observed === null ? null : parseDaemonPidFile(observed)
   if (
     record &&
-    sameEndpointIdentity(record, endpointIdentity) &&
+    incarnation.sameEndpointIdentity(record, endpointIdentity) &&
     (!endpointIdentity.launchSocketPath ||
       record.launchSocketPath === endpointIdentity.launchSocketPath) &&
     (!endpointIdentity.launchTokenPath ||
@@ -221,16 +224,26 @@ export async function reconcileDaemonPidOwnership(
   // The original connection can still reach A after B has published the canonical endpoint.
   const canonical = await authenticateDaemonEndpoint(client).catch(() => null)
   const authenticated = readDaemonEndpointIdentity(client)
+  if (canonical && !incarnation.sameEndpointIdentity(endpointIdentity, canonical)) {
+    onLiveOwnerObserved?.(canonical)
+  }
+  if (authenticated && !incarnation.sameEndpointIdentity(endpointIdentity, authenticated)) {
+    onLiveOwnerObserved?.(authenticated)
+  }
   if (
     !canonical ||
-    !sameEndpointIdentity(endpointIdentity, canonical) ||
+    !incarnation.sameEndpointIdentity(endpointIdentity, canonical) ||
     !authenticated ||
-    !sameEndpointIdentity(endpointIdentity, authenticated)
+    !incarnation.sameEndpointIdentity(endpointIdentity, authenticated)
   ) {
     return
   }
   if (
-    !replaceDaemonPidFile(pidPath, { pid, startedAtMs, launchNonce, ...ownerMetadata }, observed)
+    !spawner.replaceDaemonPidFile(
+      pidPath,
+      { pid, startedAtMs, launchNonce, ...ownerMetadata },
+      observed
+    )
   ) {
     // Failed PID-record repair must not prevent adopting a healthy daemon.
     console.warn(
@@ -244,43 +257,26 @@ export async function reconcileDaemonPidOwnership(
 /** Use hello metadata: space-joined command lines cannot reliably recover paths containing spaces. */
 async function readDaemonOwnerMetadata(
   identity: DaemonEndpointIdentity
-): Promise<Partial<DaemonPidFile>> {
-  const metadata: Partial<DaemonPidFile> = {}
-  if (identity.entryPath) {
-    metadata.entryPath = identity.entryPath
+): Promise<Partial<spawner.DaemonPidFile>> {
+  const proc = await readDaemonProcessIncarnation(identity.pid)
+  const bootId = proc ? proc.bootId : await readSystemBootId()
+  return {
+    ...(identity.entryPath ? { entryPath: identity.entryPath } : {}),
+    ...(identity.appVersion ? { appVersion: identity.appVersion } : {}),
+    ...(identity.spawnerExecPath ? { spawnerExecPath: identity.spawnerExecPath } : {}),
+    ...(identity.launchSocketPath ? { launchSocketPath: identity.launchSocketPath } : {}),
+    ...(identity.launchTokenPath ? { launchTokenPath: identity.launchTokenPath } : {}),
+    ...(proc ? { linuxStartTicks: proc.linuxStartTicks } : {}),
+    ...(bootId ? { bootId } : {})
   }
-  if (identity.appVersion) {
-    metadata.appVersion = identity.appVersion
-  }
-  if (identity.spawnerExecPath) {
-    metadata.spawnerExecPath = identity.spawnerExecPath
-  }
-  if (identity.launchSocketPath) {
-    metadata.launchSocketPath = identity.launchSocketPath
-  }
-  if (identity.launchTokenPath) {
-    metadata.launchTokenPath = identity.launchTokenPath
-  }
-  const incarnation = await readDaemonProcessIncarnation(identity.pid)
-  if (incarnation) {
-    metadata.linuxStartTicks = incarnation.linuxStartTicks
-    metadata.bootId = incarnation.bootId
-  } else {
-    // The endpoint just answered, so its daemon runs in this boot.
-    const bootId = await readSystemBootId()
-    if (bootId) {
-      metadata.bootId = bootId
-    }
-  }
-  return metadata
 }
 
-export function releaseDaemonAdoptionLease(handle: DaemonProcessHandle | null): void {
+export function releaseDaemonAdoptionLease(handle: spawner.DaemonProcessHandle | null): void {
   takeDaemonAdoptionLeaseRelease(handle)?.()
 }
 
 export function takeDaemonAdoptionLeaseRelease(
-  handle: DaemonProcessHandle | null
+  handle: spawner.DaemonProcessHandle | null
 ): (() => void) | undefined {
   const release = handle?.releaseAdoptionLease
   if (!release || !handle) {
@@ -294,7 +290,7 @@ export function takeDaemonAdoptionLeaseRelease(
 type AdoptedDaemonAdapter = { disconnectOnly(): Promise<void>; dispose(): void }
 
 export async function cleanupFailedDaemonAdoption(
-  failedSpawner: DaemonSpawner,
+  failedSpawner: spawner.DaemonSpawner,
   current: AdoptedDaemonAdapter,
   legacy: AdoptedDaemonAdapter[] = []
 ): Promise<void> {
