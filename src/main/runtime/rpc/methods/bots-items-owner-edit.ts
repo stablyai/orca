@@ -20,13 +20,17 @@ export const BOT_ITEM_OWNER_EDIT_METHOD = defineMethod({
       item.uid,
       {
         title: params.title,
+        expectedOwnerBotId: item.ownerBotId,
         ...(params.expectedVersion !== undefined ? { expectedVersion: params.expectedVersion } : {})
       },
       actor
     )
     if (result.eventId !== null) {
       botItems.changed([item])
-      await botItems.sendOwedMail()
+      // The rename is committed and its mail owed: the reply never waits on the chat taking it.
+      void botItems
+        .sendOwedMail()
+        .catch((error: unknown) => console.warn('[bots] items: mailing a rename failed', error))
     }
     return {
       uid: result.uid,

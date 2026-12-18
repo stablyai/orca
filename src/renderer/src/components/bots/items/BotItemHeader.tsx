@@ -71,6 +71,8 @@ export function BotItemHeader({
   const titleSaveInFlightRef = useRef(false)
   const titleCancelledRef = useRef(false)
   const editVersionRef = useRef<number | null>(null)
+  // The version the draft was opened on: a live refresh must not let the draft overwrite a newer title.
+  const draftVersionRef = useRef<number | null>(null)
   const displayTitle = pendingTitle ?? item.title
 
   useEffect(() => {
@@ -85,6 +87,7 @@ export function BotItemHeader({
       return
     }
     titleCancelledRef.current = false
+    draftVersionRef.current = item.version
     setTitleDraft(item.title)
     setEditingTitle(true)
   }
@@ -94,6 +97,7 @@ export function BotItemHeader({
       return
     }
     titleCancelledRef.current = true
+    draftVersionRef.current = null
     setEditingTitle(false)
     setTitleDraft(item.title)
   }
@@ -106,16 +110,21 @@ export function BotItemHeader({
     const next = titleDraft.trim()
     if (!next || next === item.title) {
       setEditingTitle(false)
+      draftVersionRef.current = null
       setTitleDraft(item.title)
       return
     }
     titleSaveInFlightRef.current = true
     setTitleSaving(true)
-    editVersionRef.current = item.version
-    setPendingTitle(next)
+    const draftVersion = draftVersionRef.current ?? item.version
+    editVersionRef.current = draftVersion
+    if (item.version === draftVersion) {
+      setPendingTitle(next)
+    }
     try {
-      await renameBotItem(bot, item, next)
+      await renameBotItem(bot, { uid: item.uid, version: draftVersion }, next)
       setEditingTitle(false)
+      draftVersionRef.current = null
     } catch (error) {
       setPendingTitle(null)
       editVersionRef.current = null

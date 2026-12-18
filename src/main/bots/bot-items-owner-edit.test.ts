@@ -9,7 +9,10 @@ const ACTOR = { kind: 'bot', botId: 'bot-1', chatId: 'chat-1' } as const
 const OWNER = { kind: 'owner' } as const
 
 const stores: BotItemsStore[] = []
-afterEach(() => stores.splice(0).forEach((store) => store.dispose()))
+afterEach(() => {
+  stores.splice(0).forEach((store) => store.dispose())
+  vi.restoreAllMocks()
+})
 
 function seeded(): { store: BotItemsStore; uid: string; version: number } {
   const store = BotItemsStore.open(':memory:')
@@ -43,7 +46,7 @@ describe('owner item edits', () => {
     const { store, uid, version } = seeded()
     const result = store.ownerEdit(
       uid,
-      { title: 'Renamed title', expectedVersion: version },
+      { title: 'Renamed title', expectedOwnerBotId: 'bot-1', expectedVersion: version },
       OWNER,
       2_000
     )
@@ -59,34 +62,54 @@ describe('owner item edits', () => {
     expect(store.owedMail(0).mails[0]?.changes[0]?.event.id).toBe(result.eventId)
 
     expect(
-      errorCode(() => store.ownerEdit(uid, { title: 'Stale', expectedVersion: version }, OWNER))
+      errorCode(() =>
+        store.ownerEdit(
+          uid,
+          { title: 'Stale', expectedOwnerBotId: 'bot-1', expectedVersion: version },
+          OWNER
+        )
+      )
     ).toBe('item_changed')
     expect(store.get(uid)).toMatchObject({ title: 'Renamed title', version: version + 1 })
   })
 
   it('treats the same title as a no-op and lets the owner rename a closed item', () => {
     const { store, uid, version } = seeded()
-    const same = store.ownerEdit(uid, { title: 'Original title', expectedVersion: version }, OWNER)
+    const same = store.ownerEdit(
+      uid,
+      { title: 'Original title', expectedOwnerBotId: 'bot-1', expectedVersion: version },
+      OWNER
+    )
     expect(same).toMatchObject({ uid, eventId: null, unchanged: true })
     expect(store.get(uid)?.version).toBe(version)
 
     store.set(uid, { status: 'done', note: 'Finished' }, ACTOR, 1_500)
     const closedVersion = store.get(uid)!.version
     expect(
-      errorCode(() => store.ownerEdit(uid, { title: '', expectedVersion: closedVersion }, OWNER))
+      errorCode(() =>
+        store.ownerEdit(
+          uid,
+          { title: '', expectedOwnerBotId: 'bot-1', expectedVersion: closedVersion },
+          OWNER
+        )
+      )
     ).toBe('invalid_argument')
     expect(
       errorCode(() =>
         store.ownerEdit(
           uid,
-          { title: 'x'.repeat(BOT_ITEM_LIMITS.title + 1), expectedVersion: closedVersion },
+          {
+            title: 'x'.repeat(BOT_ITEM_LIMITS.title + 1),
+            expectedOwnerBotId: 'bot-1',
+            expectedVersion: closedVersion
+          },
           OWNER
         )
       )
     ).toBe('invalid_argument')
     store.ownerEdit(
       uid,
-      { title: 'Closed but renamed', expectedVersion: closedVersion },
+      { title: 'Closed but renamed', expectedOwnerBotId: 'bot-1', expectedVersion: closedVersion },
       OWNER,
       2_000
     )
@@ -131,5 +154,87 @@ describe('owner item edits', () => {
     expect(store.get(uid)?.title).toBe('Owner rename')
     expect(changed).toHaveBeenCalledWith([expect.objectContaining({ uid })])
     expect(sendOwedMail).toHaveBeenCalledOnce()
+  })
+
+  it('refuses an edit naming an owner bot that no longer owns the item, even without a version', () => {
+    const { store, uid } = seeded()
+    store.reassign(
+      uid,
+      {
+        kind: 'bot',
+        botId: 'bot-2',
+        name: 'Other Bot',
+        chatId: 'chat-2',
+        source: { kind: 'home', title: null }
+      },
+      OWNER,
+      {},
+      1_500
+    )
+    const moved = store.get(uid)!
+    expect(
+      errorCode(() =>
+        store.ownerEdit(uid, { title: 'Moved rename', expectedOwnerBotId: 'bot-1' }, OWNER)
+      )
+    ).toBe('not_found')
+    expect(store.get(uid)).toMatchObject({
+      ownerBotId: 'bot-2',
+      title: 'Original title',
+      version: moved.version
+    })
+  })
+
+  it('refuses a rename whose item moves after the handler scoped it', async () => {
+    const { store, uid } = seeded()
+    const changed = vi.fn()
+    const sendOwedMail = vi.fn(async () => {})
+    const edit = BOT_ITEMS_OWNER_METHODS.find((method) => method.name === 'bots.items.owner.edit')!
+    const context = {
+      runtime: {
+        bots: { assertEnabled: () => {}, list: () => [] },
+        botItems: { store: () => store, changed, sendOwedMail }
+      }
+    } as unknown as RpcContext
+    const pending = edit.handler({ botId: 'bot-1', item: uid, title: 'Raced rename' }, context)
+    // Runs before the handler's awaited item read resumes and reaches the store write.
+    store.reassign(
+      uid,
+      {
+        kind: 'bot',
+        botId: 'bot-2',
+        name: 'Other Bot',
+        chatId: 'chat-2',
+        source: { kind: 'home', title: null }
+      },
+      OWNER,
+      {},
+      1_500
+    )
+    await expect(pending).rejects.toThrow('No item 1')
+    expect(store.get(uid)).toMatchObject({ ownerBotId: 'bot-2', title: 'Original title' })
+    expect(changed).not.toHaveBeenCalled()
+    expect(sendOwedMail).not.toHaveBeenCalled()
+  })
+
+  it('returns the committed rename when the owed mail drain rejects', async () => {
+    const { store, uid } = seeded()
+    const changed = vi.fn()
+    const sendOwedMail = vi.fn(async () => {
+      throw new Error('mail failed')
+    })
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    const edit = BOT_ITEMS_OWNER_METHODS.find((method) => method.name === 'bots.items.owner.edit')!
+    const context = {
+      runtime: {
+        bots: { assertEnabled: () => {}, list: () => [] },
+        botItems: { store: () => store, changed, sendOwedMail }
+      }
+    } as unknown as RpcContext
+    await expect(
+      edit.handler({ botId: 'bot-1', item: uid, title: 'Renamed despite mail' }, context)
+    ).resolves.toMatchObject({ uid, unchanged: false })
+    expect(store.get(uid)?.title).toBe('Renamed despite mail')
+    expect(changed).toHaveBeenCalledWith([expect.objectContaining({ uid })])
+    await vi.waitFor(() => expect(warn).toHaveBeenCalled())
   })
 })

@@ -25,7 +25,12 @@ import type { BotItemRecord } from './bot-items-schema'
 
 type TextField = 'title' | 'description' | 'doneMeans'
 
-export type BotItemOwnerEditInput = { title: string; expectedVersion?: number }
+export type BotItemOwnerEditInput = {
+  title: string
+  /** The owner bot that passed the caller's scope check; a move to another bot refuses the write. */
+  expectedOwnerBotId: string
+  expectedVersion?: number
+}
 
 const WAIT_WORDS = {
   missing: "--status waiting needs --note '<what it waits on>'.",
@@ -116,6 +121,9 @@ export class BotItemsEdits extends BotItemsReads {
     }
     return this.transaction(() => {
       const item = this.requireItem(uid)
+      if (item.ownerBotId !== input.expectedOwnerBotId) {
+        throw new BotItemError('not_found', `No item ${item.number}.`)
+      }
       assertBotItemVersion(item, input.expectedVersion)
       if (item.title === input.title) {
         return { uid, eventId: null, unchanged: true }
