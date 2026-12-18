@@ -10,6 +10,7 @@ import {
   textActionArgumentsOwnEffort
 } from '../../../../shared/agent-launch/picker/agent-launch-picker-text-action'
 import { withLaunchEffortDefault } from './agent-launch-setup-default-effort'
+import { agentLaunchCatalogListingFailure } from './agent-launch-catalog-listing-failure'
 import { translate } from '@/i18n/i18n'
 import { sayAgentSessionFailureTranslated } from '../native-chat/messages/notices/agent-session-failure-words-text'
 import type { Translate } from '@/i18n/use-translate'
@@ -233,13 +234,14 @@ export function agentLaunchSetupCatalogState(
                 'Install {{agent}} on this host to load its models.',
                 { agent: entry.label }
               )
-            : entry.catalog.unavailable ||
-                ((entry.catalog.origin === 'unknown' || entry.catalog.listingInProgress) &&
-                  !hasModels)
-              ? t('agentPicker.catalogNotLoaded', '{{agent}} models have not loaded.', {
-                  agent: entry.label
-                })
-              : null
+            : (agentLaunchCatalogListingFailure(entry.catalog, entry.label, t) ??
+              (entry.catalog.unavailable ||
+              ((entry.catalog.origin === 'unknown' || entry.catalog.listingInProgress) &&
+                !hasModels)
+                ? t('agentPicker.catalogNotLoaded', '{{agent}} models have not loaded.', {
+                    agent: entry.label
+                  })
+                : null))
   const commandRefused =
     surface === 'chat' && entry.catalog.unavailable?.reason === 'agentCommandNotRunnable'
   const catalogMessage = catalogPending

@@ -29970,6 +29970,8 @@
     "catalogSignInToLoad": "モデルを読み込むには {{agent}} にサインインしてください。",
     "catalogInstallToLoad": "モデルを読み込むには、このホストに {{agent}} をインストールしてください。",
     "catalogNotLoaded": "{{agent}} のモデルが読み込まれていません。",
+    "catalogCommandExited": "{{agent}} のコマンドがモデル一覧の取得中にコード {{code}} で終了しました。設定 → Agentで確認してください。",
+    "catalogListingExited": "{{agent}} がモデル一覧の取得中にコード {{code}} で終了しました。",
     "retryModels": "再試行",
     "agentNotInstalled": "{{agent}} はこのマシンにインストールされていません。",
     "agentNotInstalledOnHost": "{{agent}} はこのホストにインストールされていません。",

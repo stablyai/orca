@@ -30273,6 +30273,8 @@
     "catalogSignInToLoad": "Sign in to {{agent}} to load its models.",
     "catalogInstallToLoad": "Install {{agent}} on this host to load its models.",
     "catalogNotLoaded": "{{agent}} models have not loaded.",
+    "catalogCommandExited": "{{agent}}'s Command exited with code {{code}} while listing models. Check it in Settings → Agents.",
+    "catalogListingExited": "{{agent}} exited with code {{code}} while listing models.",
     "retryModels": "Retry",
     "catalogEmpty": "{{agent}} has no available models.",
     "workspaceStartupFailed": "Could not start {{agent}}. Check Arguments in this setup and try again.",

@@ -1,6 +1,14 @@
 import type { AgentSessionUnavailable } from './failures/agent-session-availability'
 import type { AgentSessionModelOption } from './options/model-catalog/agent-session-model-option'
 
+/** Diagnostics only: chats stay startable, and no command, arguments or output cross the wire. */
+export type AgentSessionModelCatalogListingFailure = {
+  reason: 'commandExited'
+  exitCode: number
+  /** The user's Command setting ran, not the stock CLI. */
+  configured: boolean
+}
+
 export type AgentSessionFastModeState = 'off' | 'cooldown' | 'on'
 
 export type AgentSessionFastModeSupport = {
@@ -21,6 +29,8 @@ export type AgentSessionModelCatalogResult = {
   /** Why no chat can start under the account, as the host's probe last found it. Absent is
    *  unknown, which shows nothing; an older host never sends it. */
   unavailable?: AgentSessionUnavailable
+  /** Why the host's last listing for this scope failed; absent from an older host. */
+  listingFailure?: AgentSessionModelCatalogListingFailure
 } & (
   | { origin: 'unknown' }
   | {

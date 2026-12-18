@@ -2,6 +2,7 @@ import type {
   AgentSessionAccountKind,
   AgentSessionUnavailable
 } from '../../../shared/agent-session/failures/agent-session-availability'
+import type { AgentSessionModelCatalogListingFailure } from '../../../shared/agent-session/agent-session-model-catalog-wire'
 import { AgentModelCatalogUnavailableError } from './agent-model-catalog-unavailable'
 import { isAgentSessionPreSpawnError } from '../agent-session-wire/providers/structured-agent-session-adapter-errors'
 
@@ -26,6 +27,16 @@ export function agentModelCatalogProbeUnavailability(
     : agentModelCatalogCommandRefusal(error)
 }
 
+export class AgentModelCatalogListingFailedError extends Error {
+  constructor(
+    message: string,
+    readonly listingFailure: AgentSessionModelCatalogListingFailure
+  ) {
+    super(message)
+    this.name = 'AgentModelCatalogListingFailedError'
+  }
+}
+
 /** Cancelled or folderless probes establish nothing about account health and are not cached. */
 export class AgentModelCatalogListingStoppedError extends Error {}
 
@@ -37,6 +48,7 @@ export type AgentModelCatalogFailure = {
   holdMs?: number
   expired?: true
   unavailable?: AgentSessionUnavailable
+  listingFailure?: AgentSessionModelCatalogListingFailure
 }
 
 export class AgentModelCatalogFailures {
@@ -191,7 +203,10 @@ export class AgentModelCatalogFailures {
       detail: error instanceof Error ? error.message : String(error),
       failedAt: this.now(),
       ...(holdMs !== AGENT_MODEL_CATALOG_FAILURE_TTL_MS ? { holdMs } : {}),
-      ...(unavailable ? { unavailable } : {})
+      ...(unavailable ? { unavailable } : {}),
+      ...(error instanceof AgentModelCatalogListingFailedError
+        ? { listingFailure: error.listingFailure }
+        : {})
     })
   }
 }

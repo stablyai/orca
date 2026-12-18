@@ -34857,6 +34857,8 @@
     "catalogSignInToLoad": "請登入 {{agent}} 以載入其模型。",
     "catalogInstallToLoad": "請在此主機上安裝 {{agent}} 以載入其模型。",
     "catalogNotLoaded": "{{agent}} 模型尚未載入。",
+    "catalogCommandExited": "{{agent}} 的命令在列出模型時以代碼 {{code}} 結束。請在「設定 → 代理程式」中檢查。",
+    "catalogListingExited": "{{agent}} 在列出模型時以代碼 {{code}} 結束。",
     "retryModels": "重試",
     "catalogEmpty": "{{agent}} 沒有可用模型。",
     "setByArguments": "由引數設定",

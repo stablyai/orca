@@ -30463,6 +30463,8 @@
     "catalogSignInToLoad": "Entre no {{agent}} para carregar os modelos.",
     "catalogInstallToLoad": "Instale {{agent}} neste host para carregar os modelos.",
     "catalogNotLoaded": "Os modelos de {{agent}} não foram carregados.",
+    "catalogCommandExited": "O comando de {{agent}} terminou com o código {{code}} ao listar os modelos. Verifique-o em Configurações → Agentes.",
+    "catalogListingExited": "{{agent}} terminou com o código {{code}} ao listar os modelos.",
     "retryModels": "Tentar novamente",
     "searchAgents": "Pesquisar agentes…",
     "agentNotInstalled": "{{agent}} não está instalado nesta máquina.",

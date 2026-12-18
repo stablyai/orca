@@ -29966,6 +29966,8 @@
     "catalogSignInToLoad": "모델을 불러오려면 {{agent}}에 로그인하세요.",
     "catalogInstallToLoad": "모델을 불러오려면 이 호스트에 {{agent}}을(를) 설치하세요.",
     "catalogNotLoaded": "{{agent}} 모델이 아직 불러와지지 않았습니다.",
+    "catalogCommandExited": "{{agent}} 명령이 모델 목록을 가져오는 중 코드 {{code}}(으)로 종료되었습니다. 설정 → 에이전트에서 확인하세요.",
+    "catalogListingExited": "{{agent}}이(가) 모델 목록을 가져오는 중 코드 {{code}}(으)로 종료되었습니다.",
     "retryModels": "다시 시도",
     "catalogEmpty": "{{agent}}에 사용 가능한 모델이 없습니다.",
     "search": "검색, 예: Opus 5.5…",

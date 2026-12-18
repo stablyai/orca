@@ -30513,6 +30513,8 @@
     "catalogSignInToLoad": "Connectez-vous à {{agent}} pour charger ses modèles.",
     "catalogInstallToLoad": "Installez {{agent}} sur cet hôte pour charger ses modèles.",
     "catalogNotLoaded": "Les modèles de {{agent}} n'ont pas été chargés.",
+    "catalogCommandExited": "La commande de {{agent}} s'est terminée avec le code {{code}} lors de la liste des modèles. Vérifiez-la dans Paramètres → Agents.",
+    "catalogListingExited": "{{agent}} s'est terminé avec le code {{code}} lors de la liste des modèles.",
     "retryModels": "Réessayer",
     "catalogEmpty": "{{agent}} n’a aucun modèle disponible.",
     "search": "Rechercher, p. ex. Opus 5.5…",
