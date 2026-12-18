@@ -73,6 +73,14 @@ describe('hasEffectiveArchiveScriptAsync performance contracts', () => {
     expect(reads.count).toBe(2)
   })
 
+  it('reads orca.yaml once when a stranded local-only policy has no local script, then caches (#73383)', async () => {
+    const stranded = await makeRepo('stranded', 'scripts:\n  archive: echo shared\n')
+    for (let i = 0; i < 110; i += 1) {
+      expect(await check(stranded, hs('', 'local-only'))).toBe(true)
+    }
+    expect(reads.count).toBe(1)
+  })
+
   it('skips file reads for absent, oversized, local-only, run-both-local, and blocked filesystems', async () => {
     const absent = await makeRepo('absent')
     const pad = 'x'.repeat(MAX_ORCA_YAML_BYTES + 1024)
@@ -83,12 +91,11 @@ describe('hasEffectiveArchiveScriptAsync performance contracts', () => {
     const results = await Promise.all([
       check(absent),
       check(oversized),
-      check(shared, hs('', 'local-only')),
       check(shared, hs('echo local', 'local-only')),
       check(shared, hs('echo local', 'run-both')),
       check(shared, hs('echo local'), { canReadFilesystem })
     ])
-    expect(results).toEqual([false, false, false, true, true, true])
+    expect(results).toEqual([false, false, true, true, true])
     expect(canReadFilesystem).not.toHaveBeenCalled()
     expect(await check(shared, undefined, { canReadFilesystem })).toBe(false)
     expect(canReadFilesystem).toHaveBeenCalledTimes(1)

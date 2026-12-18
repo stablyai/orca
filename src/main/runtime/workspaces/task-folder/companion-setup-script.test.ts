@@ -111,8 +111,8 @@ describe('companion-setup-script', () => {
     expect(combined).toContain('pnpm install')
   })
 
-  it('skips companion orca.yaml when anchor policy is local-only', async () => {
-    const root = await makeTempDir('orca-comp-localonly-')
+  it('falls back to companion orca.yaml when local-only policy outlives its local script (#73383)', async () => {
+    const root = await makeTempDir('orca-comp-stranded-')
     const apiCheckout = path.join(root, 'acme-api')
     const webCheckout = path.join(root, 'acme-web')
     await fs.mkdir(apiCheckout, { recursive: true })
@@ -142,10 +142,18 @@ describe('companion-setup-script', () => {
         }
       ],
       setupDecision: 'run',
-      approved: {}
+      approved: { approvedSetupHashes: [hashOrcaHookTrustContent('echo hi')] }
     })
 
-    expect(result.steps).toEqual([])
+    expect(result.steps).toEqual([
+      {
+        memberId: 'm-web',
+        displayName: 'acme-web',
+        sourcePath: '/src/acme-web',
+        checkoutPath: webCheckout,
+        script: 'echo hi'
+      }
+    ])
     expect(result.untrustedMismatch).toBeUndefined()
   })
 })
