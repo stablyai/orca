@@ -1,17 +1,17 @@
 import { type ESTree, Visitor } from 'vite'
-import { AliasWrites, type Branch } from './node-alias-writes.mts'
+import { AliasWrites, contains, setMember, type Branch, type Update } from './node-alias-writes.mts'
 import { createNodeExpressions } from './node-expression-values.mts'
 import type { Invocation, Value } from './node-invocation.mts'
 
 type Read = () => Value[]
-type Write = { scope: Scope; end: number; read: Read }
+type Write = { scope: Scope; end: number; update: Update }
 type Binding = { initial: Read; writes: Write[] }
 type Frame = ESTree.Program | ESTree.Function | ESTree.ArrowFunctionExpression
 type Scope = {
   parent?: Scope
   frame: Frame
   bindings: Map<string, Binding>
-  conditional?: boolean
+  conditional?: ESTree.Node
   branches: Branch[]
   defaults: Read[]
 }
@@ -58,34 +58,45 @@ export function visitBuiltModuleRequests(
     if (!variable || !owner) {
       return undefined
     }
+    if (!variable.writes.length) {
+      return variable.initial()
+    }
     const writes = new AliasWrites()
     for (const write of variable.writes) {
       const { frame, conditional, branches, defaults } = write.scope
-      if ((frame.start > id.start || frame.end < id.end) && !immediate.has(frame)) {
+      if (!contains(frame, id) && !immediate.has(frame)) {
         continue
       }
       const later = write.end > id.start
       if ((later && (frame === owner.frame || immediate.has(frame))) || skipped(write.scope)) {
         continue
       }
-      const optional = later || conditional || defaults.some((input) => input().length > 1)
-      writes.add(
-        branches.filter((b) => b.end <= id.start),
-        write.end,
-        optional,
-        write.read()
-      )
+      const optional =
+        later ||
+        (!!conditional && !contains(conditional, id)) ||
+        defaults.some((input) => input().length > 1)
+      writes.add(branches, write.end, optional, write.update)
     }
-    return writes.apply(variable.initial())
+    return writes.apply(variable.initial(), id)
   }
 
   function bind(target: Scope, pattern: ESTree.Node, read: Read = () => [undefined], end?: number) {
     if (pattern.type === 'Identifier') {
       if (end !== undefined) {
-        lookup(target, pattern.name)?.writes.push({ scope: target, end, read })
+        lookup(target, pattern.name)?.writes.push({ scope: target, end, update: read })
       } else {
         target.bindings.set(pattern.name, { initial: read, writes: [] })
       }
+    } else if (
+      pattern.type === 'MemberExpression' &&
+      pattern.object.type === 'Identifier' &&
+      end !== undefined
+    ) {
+      lookup(target, pattern.object.name)?.writes.push({
+        scope: target,
+        end,
+        update: (current) => setMember(current, key(pattern, true), read)
+      })
     } else if (pattern.type === 'ObjectPattern') {
       for (const item of pattern.properties) {
         if (item.type === 'Property') {
@@ -120,9 +131,9 @@ export function visitBuiltModuleRequests(
     enter()
     scope.branches = [...scope.branches, node]
   }
-  function branch() {
+  function branch(node: ESTree.Node) {
     enter()
-    scope.conditional = true
+    scope.conditional = node
   }
   function leave() {
     if (scope.parent) {
@@ -133,7 +144,7 @@ export function visitBuiltModuleRequests(
     if (node.type === 'FunctionDeclaration' && node.id) {
       bind(scope, node.id, () => [node])
     }
-    enter()
+    choice(node)
     scope.frame = node
     if (node.id) {
       bind(scope, node.id, () => [node])
@@ -172,7 +183,7 @@ export function visitBuiltModuleRequests(
     FunctionDeclaration: enterFunction,
     'FunctionDeclaration:exit': leave,
     CatchClause(node) {
-      branch()
+      branch(node)
       if (node.param) {
         bind(scope, node.param)
       }
@@ -207,7 +218,7 @@ export function visitBuiltModuleRequests(
     ForInStatement: branch,
     'ForInStatement:exit': leave,
     ForOfStatement(node) {
-      branch()
+      branch(node)
       const owner = scope
       const items = () =>
         values(node.right).flatMap((v) =>
@@ -231,7 +242,7 @@ export function visitBuiltModuleRequests(
     },
     'AssignmentExpression:exit'(node) {
       if (['=', '||=', '&&=', '??='].includes(node.operator)) {
-        const owner = node.operator === '=' ? scope : { ...scope, conditional: true }
+        const owner = node.operator === '=' ? scope : { ...scope, conditional: node }
         assignments.push(() => bind(owner, node.left, () => values(node.right), node.end))
       }
     },

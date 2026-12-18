@@ -1,33 +1,8 @@
 import { dirname, isAbsolute, join, resolve, sep } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 import type { ESTree } from 'vite'
+import { builtinMember, builtins, globals } from './node-builtins.mts'
 import { createInvocations, unwrap, type Invocation, type Value } from './node-invocation.mts'
-
-const globals = new Set([
-  'globalThis',
-  'global',
-  'Object',
-  'Reflect',
-  'console',
-  'process',
-  'module',
-  'URL',
-  'createRequire'
-])
-const properties = new Map([
-  ['process.env', 'env'],
-  ['process.default', 'process'],
-  ['process.getBuiltinModule', 'getBuiltinModule'],
-  ['module.createRequire', 'createRequire'],
-  ['module.default', 'module'],
-  ['module.Module', 'module'],
-  ['url.pathToFileURL', 'pathToFileURL'],
-  ['url.fileURLToPath', 'fileURLToPath'],
-  ['url.URL', 'URL'],
-  ['path.default', 'path'],
-  ['path.join', 'path.join'],
-  ['path.resolve', 'path.resolve']
-])
 
 function text(value: string): Value {
   return { type: 'Text', value }
@@ -81,7 +56,7 @@ export function createNodeExpressions(
 
   function moduleBinding(path: string, base = dirname(file)): Value {
     const name = path.replace(/^node:/, '')
-    if (name === 'process' || name === 'module' || name === 'url' || name === 'path') {
+    if (builtins.has(name)) {
       return name
     }
     const stem = host?.modulePath(path, base)
@@ -100,9 +75,15 @@ export function createNodeExpressions(
     })
   }
 
-  function key(node: ESTree.MemberExpression | { key: ESTree.PropertyKey; computed: boolean }) {
+  function key(
+    node: ESTree.MemberExpression | { key: ESTree.PropertyKey; computed: boolean },
+    fixed = false
+  ) {
     const prop = 'property' in node ? node.property : node.key
-    return !node.computed && prop.type === 'Identifier' ? prop.name : strings(prop, true)[0]
+    if (!node.computed && prop.type === 'Identifier') {
+      return prop.name
+    }
+    return fixed && values(prop).length !== 1 ? undefined : strings(prop, true)[0]
   }
 
   function member(owner: Value, name: string | undefined, seen = new Set<Value>()): Value[] {
@@ -119,12 +100,15 @@ export function createNodeExpressions(
       if (owner.startsWith('exports:')) {
         return [host?.exports.get(name)?.includes(owner.slice(8)) ? name : undefined]
       }
-      const path = `${owner}.${name}`
-      return [
-        owner === 'Object' || owner === 'Reflect' || owner === 'console'
-          ? path
-          : properties.get(path)
-      ]
+      return [builtinMember(owner, name)]
+    }
+    if (owner?.type === 'List' || owner?.type === 'ObjectExpression') {
+      const written = owner.fields?.get(name)
+      if (written) {
+        return written.optional
+          ? [...written.values, ...member(owner.original, name, seen)]
+          : written.values
+      }
     }
     if (owner?.type === 'Loader' && name === 'resolve') {
       return [{ ...owner, method: 'resolve' }]
@@ -194,12 +178,18 @@ export function createNodeExpressions(
         return result === undefined ? undefined : text(result)
       })
     }
-    return target === 'Object.assign' ? values(args[0]) : [node]
+    // Unknown calls may return either a supplied value or undefined, which runs a default.
+    return target === 'Object.assign' ? values(args[0]) : [node, undefined]
   }
 
   function evaluate(node: ESTree.Node): Value[] {
     if (node.type === 'Identifier') {
-      return binding(node) ?? [host?.exports.has(node.name) ? node.name : global(node.name)]
+      const resolved = binding(node)
+      if (resolved) {
+        return resolved
+      }
+      const value = host?.exports.has(node.name) ? node.name : global(node.name)
+      return value === undefined && node.name !== 'undefined' ? [node, undefined] : [value]
     }
     if (node.type === 'ThisExpression') {
       return binding(node) ?? [undefined]
@@ -257,7 +247,16 @@ export function createNodeExpressions(
       ) {
         return [text(pathToFileURL(file).href)]
       }
-      return values(node.object).flatMap((obj) => member(obj, name))
+      return values(node.object).flatMap((obj) => {
+        if (
+          obj === 'env' ||
+          (typeof obj !== 'string' &&
+            (obj?.type === 'Identifier' || obj?.type === 'CallExpression'))
+        ) {
+          return [node, undefined]
+        }
+        return member(obj, name)
+      })
     }
     if (node.type === 'AwaitExpression') {
       return values(node.argument)

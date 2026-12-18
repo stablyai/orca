@@ -7,12 +7,16 @@ export type Invocation = {
   args: Argument[]
   bound: boolean
 }
+type Fields = {
+  original?: Value
+  fields?: Map<string, { values: Value[]; optional: boolean }>
+}
 export type Value =
   | string
   | undefined
-  | ESTree.Node
+  | (ESTree.Node & Fields)
   | { type: 'Text' | 'URL'; value: string }
-  | { type: 'List'; elements: Argument[] }
+  | ({ type: 'List'; elements: Argument[] } & Fields)
   | { type: 'Loader'; base: string; method: 'require' | 'resolve' }
   | { type: 'Bound'; call: Invocation }
 

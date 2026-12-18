@@ -58,6 +58,47 @@ describe('static module requests on disk', () => {
     ])
   })
 
+  it.each([
+    'let load = require; if (flag) load = safe; else module.exports = () => load(p)',
+    'let load = require; switch (x) { case 0: load = safe; break; default: load(p) }',
+    'let load = safe; switch (x) { case 0: load = require; default: load(p) }',
+    'let load = safe; switch (x) { case 0: load = require; break; default: load = safe } load(p)',
+    'const choices = []; module.exports = () => ((load = require) => load(p))(choices.pop())',
+    '((load = require) => load(p))(void 0)',
+    'const loaders = {}; loaders.main = require; module.exports = () => loaders.main(p)',
+    'const loaders = { main: require }; if (flag) loaders.main = safe; else loaders.other = safe; loaders.main(p)',
+    'let load = safe; switch (x) { case 0: load = require; if (flag) break; default: load = safe } load(p)',
+    'let load = safe; (() => { if (flag) { load = require; return } load = safe })(); load(p)',
+    'let load = require; for ([load] of []) {} load(p)'
+  ])('retains a reachable loader in %s', (source) => {
+    writeFileSync(
+      join(dir, 'cli.js'),
+      `function safe() {} const p = './chunks/node-daemon-12345678.js'; ${source}`
+    )
+    expect(auditBuiltCliOutMainEntries(dir, ['cli'])).toEqual([
+      'cli: reaches daemon-only chunk chunks/node-daemon-12345678.js'
+    ])
+  })
+
+  it.each([
+    'let load = safe; if (flag) load = require; else module.exports = () => load(p)',
+    'let load = safe; switch (x) { case 0: load = require; break; default: load(p) }',
+    'let load = safe; switch (x) { case 0: load = require; default: load = safe } load(p)',
+    'function f() { let load = safe; switch (x) { case 0: load = require; return; default: break } load(p) }',
+    'let load = safe; if (flag) { load = require; throw Error() } load(p)',
+    'const { isAbsolute } = require("node:path"); ((load = require) => load(p))(isAbsolute)',
+    'import { isAbsolute } from "node:path"; ((x = require(p)) => x)(isAbsolute)',
+    'const loaders = { main: require }; loaders.main = safe; module.exports = () => loaders.main(p)',
+    'const loaders = { main: require }; if (flag) loaders.main = safe; else loaders.main = log; loaders.main(p)',
+    'let load = require; for ([load] of [[safe]]) module.exports = load(p)'
+  ])('excludes an unreachable loader in %s', (source) => {
+    writeFileSync(
+      join(dir, 'cli.js'),
+      `function safe() {} const p = './chunks/node-daemon-12345678.js'; ${source}`
+    )
+    expect(auditBuiltCliOutMainEntries(dir, ['cli'])).toEqual([])
+  })
+
   it.each(['filename', 'file URL', 'URL object'])(
     'resolves a loader relative to its %s',
     (kind) => {

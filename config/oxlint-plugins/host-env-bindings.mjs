@@ -1,4 +1,4 @@
-import { AliasWrites } from '../build-plugins/node-alias-writes.mts'
+import { AliasWrites, contains, setMember } from '../build-plugins/node-alias-writes.mts'
 import { createNodeExpressions } from '../build-plugins/node-expression-values.mts'
 import { unwrap } from '../build-plugins/node-invocation.mts'
 
@@ -11,10 +11,6 @@ const branches = new Set([
   'ForInStatement',
   'WhileStatement'
 ])
-
-function contains(parent, node) {
-  return parent.start <= node.start && node.end <= parent.end
-}
 
 function outer(node) {
   while (unwrap(node.parent) === node) {
@@ -209,30 +205,35 @@ export function createBindings(context, file, host) {
     let optional = later || (loop ? !contains(write.body, id) : write.operator !== '=')
     for (let child = write; child.parent && child.parent !== owner; child = child.parent) {
       const parent = child.parent
-      if (contains(child, id) || child === parent.test || child === parent.init) {
+      if (child === parent.test || child === parent.init) {
         continue
       }
-      if (parent.type === 'AssignmentPattern' && child === parent.right) {
+      if (
+        functions.has(parent.type) ||
+        parent.type === 'SwitchStatement' ||
+        parent.type === 'IfStatement' ||
+        parent.type === 'ConditionalExpression'
+      ) {
+        arms.push(parent)
+      } else if (contains(child, id)) {
+        continue
+      } else if (parent.type === 'AssignmentPattern' && child === parent.right) {
         const inputs = parameter(parent)
         if (!inputs.includes(undefined)) {
           return
         }
         optional ||= inputs.length > 1
-      } else if (parent.type === 'SwitchStatement') {
-        if (!contains(parent, id)) {
-          arms.push(parent)
-        }
-      } else if (parent.type === 'IfStatement' || parent.type === 'ConditionalExpression') {
-        if (contains(parent, id)) {
-          return
-        }
-        arms.push(parent)
       } else if (branches.has(parent.type) && child !== parent.left) {
         optional = true
       }
     }
-    const source = loop ? loopItems(write.right) : values(write.right)
-    writes.add(arms.toReversed(), write.end, optional, project(target, write.left, source))
+    const read = () =>
+      project(target, write.left, loop ? loopItems(write.right) : values(write.right))
+    const update =
+      target.type === 'MemberExpression'
+        ? (current) => setMember(current, key(target, true), read)
+        : read
+    writes.add(arms.toReversed(), write.right.end, optional, update)
   }
 
   function binding(id) {
@@ -258,23 +259,31 @@ export function createBindings(context, file, host) {
       return undefined
     }
     if (!definitions.has(def)) {
-      definitions.set(def, [undefined])
-      definitions.set(def, definition(def))
-    }
-    const initial = definitions.get(def)
-    if (def.parent?.kind === 'const' || def.type === 'ImportBinding') {
-      return initial
-    }
-    const writes = new AliasWrites()
-    for (const ref of variable.references) {
-      if (ref.isWrite() && !ref.init) {
-        const write = writeAt(ref.identifier)
-        if (write?.type === 'AssignmentExpression' || write?.type === 'ForOfStatement') {
-          record(writes, write, ref.identifier, id)
+      const binding = { initial: [undefined], assignments: [] }
+      definitions.set(def, binding)
+      binding.initial = definition(def)
+      for (const ref of variable.references) {
+        const object = outer(ref.identifier)
+        const member = object.parent
+        const direct = member.type === 'MemberExpression' && member.object === object
+        if (direct || (ref.isWrite() && !ref.init)) {
+          const target = direct ? member : ref.identifier
+          const write = writeAt(target)
+          if (write?.type === 'AssignmentExpression' || write?.type === 'ForOfStatement') {
+            binding.assignments.push({ write, target })
+          }
         }
       }
     }
-    return writes.apply(initial)
+    const { initial, assignments } = definitions.get(def)
+    if (!assignments.length) {
+      return initial
+    }
+    const writes = new AliasWrites()
+    for (const { write, target } of assignments) {
+      record(writes, write, target, id)
+    }
+    return writes.apply(initial, id)
   }
 
   return { eager, invocations, key, skipped, strings, values }
