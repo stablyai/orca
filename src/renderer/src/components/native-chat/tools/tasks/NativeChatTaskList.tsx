@@ -70,25 +70,47 @@ const TASK_ICONS = {
   pending: Circle
 } as const
 
-function TaskRow({ task, label }: { task: NativeChatTask; label?: string }): React.JSX.Element {
+function TaskRow({
+  task,
+  label,
+  composer = false
+}: {
+  task: NativeChatTask
+  label?: string
+  composer?: boolean
+}): React.JSX.Element {
   const t = useTranslate()
   const Icon = TASK_ICONS[task.status]
+  const isDone = !label && task.status === 'completed'
+  const isSkipped = !label && task.status === 'skipped'
+  const isActive = task.status === 'in_progress'
+  const isFailed = task.status === 'failed'
   return (
     <li
       className={cn(
-        'flex items-start gap-1.5',
-        task.status === 'in_progress' && 'font-medium text-chat-foreground-strong'
+        'flex items-start',
+        composer ? '-mx-2 gap-2 rounded-md px-2 py-1 text-sm leading-[1.45]' : 'gap-1.5',
+        isActive && 'font-medium text-chat-foreground-strong',
+        composer && isActive && 'bg-foreground/[0.05]'
       )}
     >
       <Icon
         aria-hidden
-        className={cn('mt-0.5 size-3.5 shrink-0', task.status === 'failed' && 'text-destructive')}
+        className={cn(
+          'mt-0.5 size-3.5 shrink-0',
+          isFailed && 'text-destructive',
+          composer && isDone && 'text-status-success',
+          composer && isSkipped && 'text-muted-foreground/70'
+        )}
       />
       <span className="sr-only">{statusLabel(task, t)}: </span>
       <span
         className={cn(
           'min-w-0 whitespace-pre-wrap break-words',
-          !label && (task.status === 'completed' || task.status === 'skipped') && 'line-through'
+          (isDone || isSkipped) && 'line-through',
+          composer && isDone && 'text-muted-foreground/70',
+          composer && isSkipped && 'text-muted-foreground/75',
+          composer && isFailed && 'text-destructive'
         )}
       >
         {label ?? nativeChatTaskLabel(task)}
@@ -97,15 +119,32 @@ function TaskRow({ task, label }: { task: NativeChatTask; label?: string }): Rea
   )
 }
 
-function Checklist({ list }: { list: TaskList }): React.JSX.Element {
+function Checklist({
+  list,
+  composer = false
+}: {
+  list: TaskList
+  composer?: boolean
+}): React.JSX.Element {
   const t = useTranslate()
-  return list.tasks.length === 0 ? (
-    <p className="text-xs">{t('components.native-chat.taskList.empty', 'No tasks')}</p>
-  ) : (
-    <ul aria-label={t('components.native-chat.taskList.title', 'Tasks')} className="space-y-1 py-1">
-      {list.tasks.map((task, index) => (
-        <TaskRow key={`${task.content}:${index}`} task={task} />
-      ))}
+  if (list.tasks.length === 0) {
+    return (
+      <p className={cn('text-xs', composer && 'py-1 leading-[1.45]')}>
+        {t('components.native-chat.taskList.empty', 'No tasks')}
+      </p>
+    )
+  }
+  const seen = new Map<string, number>()
+  return (
+    <ul
+      aria-label={t('components.native-chat.taskList.title', 'Tasks')}
+      className={cn('space-y-1', composer ? 'pt-0.5' : 'py-1')}
+    >
+      {list.tasks.map((task) => {
+        const occurrence = seen.get(task.content) ?? 0
+        seen.set(task.content, occurrence + 1)
+        return <TaskRow key={`${task.content}:${occurrence}`} task={task} composer={composer} />
+      })}
     </ul>
   )
 }
@@ -134,6 +173,9 @@ export function NativeChatTaskList({
   const fullList = useNativeChatDisclosure(disclosureKey, false)
   const completed = nativeChatCompletedTaskCount(list)
   if (presentation === 'composer') {
+    const activeTask = list.tasks.find((task) => task.status === 'in_progress')
+    const allDone = list.tasks.length > 0 && completed === list.tasks.length
+    const tasksTitle = t('components.native-chat.taskList.title', 'Tasks')
     return (
       <div
         data-composer-tray-row=""
@@ -143,29 +185,44 @@ export function NativeChatTaskList({
           <CollapsibleTrigger asChild>
             <button
               type="button"
-              className="group flex w-full items-center gap-1.5 px-3 py-2 text-left text-xs text-muted-foreground hover:bg-accent hover:text-accent-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
+              className="group flex w-full items-center gap-2 px-3.5 py-2.5 text-left text-xs text-muted-foreground hover:bg-accent hover:text-accent-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
             >
-              <ListChecks aria-hidden className="size-4 shrink-0" />
-              <span className="flex-1 font-medium">
-                {t('components.native-chat.taskList.title', 'Tasks')}
+              <ListChecks aria-hidden className="size-3.5 shrink-0" />
+              <span className="flex min-w-0 flex-1 items-center gap-1.5">
+                <span className="shrink-0 font-medium text-chat-foreground-strong group-hover:text-accent-foreground">
+                  {tasksTitle}
+                </span>
+                {activeTask ? (
+                  <span className="min-w-0 truncate font-normal text-muted-foreground group-hover:text-accent-foreground/80 group-data-[state=open]:hidden">
+                    · {nativeChatTaskLabel(activeTask)}
+                  </span>
+                ) : null}
               </span>
               <span
-                className="tabular-nums"
+                className={cn(
+                  'shrink-0 tabular-nums',
+                  allDone && 'font-medium text-status-success'
+                )}
                 aria-label={taskProgressLabel(completed, list.tasks.length, t)}
               >
                 {completed}/{list.tasks.length}
               </span>
               <ChevronRight
                 aria-hidden
-                className="size-3.5 transition-transform group-data-[state=open]:rotate-90 motion-reduce:transition-none"
+                className="size-3.5 shrink-0 transition-transform group-data-[state=open]:rotate-90 motion-reduce:transition-none"
               />
             </button>
           </CollapsibleTrigger>
           <CollapsibleContent animation="height">
-            <div className="max-h-40 overflow-y-auto px-3 pb-2 text-xs text-muted-foreground scrollbar-sleek">
-              <Checklist list={list} />
+            <div
+              role="region"
+              tabIndex={0}
+              aria-label={tasksTitle}
+              className="max-h-48 overflow-y-auto px-3.5 pb-2.5 text-muted-foreground scrollbar-sleek focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
+            >
+              <Checklist list={list} composer />
               {list.explanation ? (
-                <p className="whitespace-pre-wrap break-words text-xs text-muted-foreground">
+                <p className="mt-1.5 whitespace-pre-wrap break-words text-xs leading-[1.45] text-muted-foreground">
                   {list.explanation}
                 </p>
               ) : null}
