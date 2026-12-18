@@ -160,14 +160,14 @@ function containsImage(children: ReactNode): boolean {
 // the start of what follows: blocks with wider margins (tables, code, quotes, headings) take the
 // block gap after a heading. Paragraphs and lists keep theirs, so item cards' denser heading
 // overrides space as before. Blocks are named because a `+ *` rule costs Blink style invalidation.
-const BLOCK_AFTER_HEADING_GAP = '[&+:is(div,pre,blockquote,hr,h1,h2,h3,h4,h5,h6)]:mt-2.5'
-const HEADING_SPACING = `mt-5 mb-2.5 font-semibold first:mt-0 ${BLOCK_AFTER_HEADING_GAP}`
+const HEADING_SPACING =
+  'mt-5 mb-2.5 font-semibold first:mt-0 [&+:is(div,pre,blockquote,hr,h1,h2,h3,h4,h5,h6)]:mt-2.5'
 
-// Agents often title a section with a bold-only line. It spaces like a heading once a block follows
-// it (so a streaming "**Note:**" doesn't jump), and stays tight under a real heading. `:where` keeps
-// it at a plain utility's weight so cards' own paragraph margins still win.
+// Agents often title a section with a bold-only line. A top-level one spaces like a heading once a
+// block follows it (so a streaming "**Note:**" doesn't jump) and stays tight under a heading or
+// another bold line. `:where` keeps its weight low so cards' own paragraph margins still win.
 const PARAGRAPH_SPACING = 'my-2.5 first:mt-0 last:mb-0'
-const BOLD_LINE_HEADING_SPACING = `${PARAGRAPH_SPACING} [&:where(:not(:first-child,:last-child,:is(h1,h2,h3,h4,h5,h6)+p))]:mt-5 ${BLOCK_AFTER_HEADING_GAP}`
+const BOLD_LINE_HEADING_SPACING = `${PARAGRAPH_SPACING} [:where(.native-chat-markdown)>&:where(:not(:first-child,:last-child,:is(h1,h2,h3,h4,h5,h6,[data-bold-line])+p))]:mt-5 [:where(.native-chat-markdown)>&+:is(div,pre,blockquote,hr,h1,h2,h3,h4,h5,h6)]:mt-2.5`
 
 function isBoldOnlyParagraph(node: Element | undefined): boolean {
   const content = node?.children.filter(
@@ -196,14 +196,18 @@ const NATIVE_CHAT_TEXT_BLOCK_COMPONENTS: CommentMarkdownExtension['components'] 
   h4: nativeChatHeading('h4'),
   h5: nativeChatHeading('h5'),
   h6: nativeChatHeading('h6'),
-  p: ({ node, children }) => (
-    <p
-      dir={markdownNodeDirection(node)}
-      className={isBoldOnlyParagraph(node) ? BOLD_LINE_HEADING_SPACING : PARAGRAPH_SPACING}
-    >
-      {children}
-    </p>
-  ),
+  p: ({ node, children }) => {
+    const boldLine = isBoldOnlyParagraph(node)
+    return (
+      <p
+        dir={markdownNodeDirection(node)}
+        className={boldLine ? BOLD_LINE_HEADING_SPACING : PARAGRAPH_SPACING}
+        data-bold-line={boldLine ? '' : undefined}
+      >
+        {children}
+      </p>
+    )
+  },
   ul: ({ node, children }) => (
     <MarkdownList tag="ul" node={node} className="my-2.5 ms-5 list-disc space-y-0.75">
       {children}
