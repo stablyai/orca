@@ -52,10 +52,9 @@ export function RemoteEmulatorSharing({
             setDevices(null)
             setError(cause instanceof Error ? cause.message : String(cause))
           }
-        } finally {
-          if (active) {
-            setRefreshing(false)
-          }
+        }
+        if (active) {
+          setRefreshing(false)
         }
       }
     })
