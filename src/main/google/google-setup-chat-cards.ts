@@ -8,7 +8,7 @@ import {
   type GoogleSetupRun,
   type GoogleSetupStep
 } from '../../shared/google/google-setup-run'
-import { writeInChat } from '../bots/bot-chat-status-line'
+import { writeInChat, writeInChatLanded } from '../bots/bot-chat-status-line'
 import { googleSetupRuns } from './google-setup-runs'
 
 function answered(run: GoogleSetupRun | null, card: 'path' | 'services' | 'account'): boolean {
@@ -146,12 +146,20 @@ export function rewriteGoogleSetupWaitingCard(
   }
   const [stamped] = googleSetupRuns().stampCards(run.botId, [card])
   // Stamping is itself a change; the next ask on this same run sees its revision and writes nothing.
-  rewrittenAt.set(run.botId, {
+  const mark = {
     runId: run.id,
     revision: googleSetupRuns().get(run.botId)?.revision ?? run.revision,
     chat: chatSessionId
-  })
-  writeInChat(chatSessionId, googleSetupCardBody(stamped ?? card), 'google-setup')
+  }
+  rewrittenAt.set(run.botId, mark)
+  void writeInChatLanded(chatSessionId, googleSetupCardBody(stamped ?? card), 'google-setup').then(
+    (landed) => {
+      // The older copies are quiet now, so a copy that never landed is written on the next ask.
+      if (!landed && rewrittenAt.get(run.botId) === mark) {
+        rewrittenAt.delete(run.botId)
+      }
+    }
+  )
 }
 
 /** Writes the cards a change calls for into the bot's chat and returns them; a failed write is

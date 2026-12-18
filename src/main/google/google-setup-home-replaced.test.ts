@@ -7,13 +7,22 @@ import { GoogleSetupRuns } from './google-setup-runs'
 
 const state = vi.hoisted(() => ({
   runs: null as GoogleSetupRuns | null,
-  writes: [] as { chat: string; copy: number | undefined }[]
+  writes: [] as { chat: string; copy: number | undefined }[],
+  land: true
 }))
 vi.mock('./google-setup-runs', async (importOriginal) => ({
   ...(await importOriginal<object>()),
   googleSetupRuns: () => state.runs
 }))
 vi.mock('../bots/bot-chat-status-line', () => ({
+  writeInChatLanded: async (
+    chat: string,
+    body: { googleSetup?: { copy?: number } },
+    _prefix: string
+  ) => {
+    state.writes.push({ chat, copy: body.googleSetup?.copy })
+    return state.land
+  },
   writeInChat: (
     chat: string | undefined,
     body: { googleSetup?: { copy?: number } },
@@ -33,6 +42,7 @@ describe('replacing a Home Chat while a Google setup waits on its owner', () => 
     runs = new GoogleSetupRuns(() => join(dir, 'runs.json'))
     state.runs = runs
     state.writes = []
+    state.land = true
   })
   afterEach(() => rmSync(dir, { recursive: true, force: true }))
 
@@ -47,6 +57,21 @@ describe('replacing a Home Chat while a Google setup waits on its owner', () => 
     expect(state.writes).toEqual([{ chat: 'chat-B', copy: undefined }])
     // The old Home's card goes quiet: the run now names a newer copy than it.
     expect(runs.get('bot-owner')?.cardCopies?.path).toBe(0)
+  })
+
+  it('writes the card again on the next ask when the first write did not land', async () => {
+    started('bot-owner', 'owner')
+    state.land = false
+    carryGoogleSetupToNewHome('bot-owner', 'owner', 'chat-B')
+    await Promise.resolve()
+    await Promise.resolve()
+    state.land = true
+    carryGoogleSetupToNewHome('bot-owner', 'owner', 'chat-B')
+    await Promise.resolve()
+    expect(state.writes.map((write) => write.chat)).toEqual(['chat-B', 'chat-B'])
+    // A landed write is not repeated.
+    carryGoogleSetupToNewHome('bot-owner', 'owner', 'chat-B')
+    expect(state.writes).toHaveLength(2)
   })
 
   it("does not write for a teammate's run, or a run that has finished", () => {

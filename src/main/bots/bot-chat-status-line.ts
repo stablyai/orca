@@ -26,20 +26,32 @@ export function writeInChat(
   }
 }
 
+/** `writeInChat` that says whether the line landed, for a caller that must try again if it didn't. */
+export async function writeInChatLanded(
+  sessionId: string,
+  body: AgentJournalPlainStatusItem,
+  idPrefix: string
+): Promise<boolean> {
+  const host = getStructuredAgentSessionHost()
+  return host ? writeInChatThrough(host, sessionId, body, `${idPrefix}:`) : false
+}
+
 /** `writeInChat` through `host`, settled once the line is written or the failure logged. */
 export async function writeInChatThrough(
   host: ChatStatusLineHost,
   sessionId: string,
   body: AgentJournalPlainStatusItem,
   messageIdPrefix: string
-): Promise<void> {
+): Promise<boolean> {
   try {
     const destination = await host.captureAgentStartDestination(sessionId)
     if (destination) {
       const line = { body, messageId: `${messageIdPrefix}${randomUUID()}` }
       await host.appendAgentStart(destination, line, Date.now())
+      return true
     }
   } catch (error) {
     console.warn('[bots] chat status line failed', error)
   }
+  return false
 }
