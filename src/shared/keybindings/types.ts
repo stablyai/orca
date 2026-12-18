@@ -1,4 +1,5 @@
 import type { KeybindingReasonCode } from './keybinding-diagnostic-copy'
+import type { KeyboardLayoutKeyMap } from './keyboard-layout-snapshot'
 import type { TuiAgent } from '../agent-launch/catalog/tui-agent'
 
 export type KeybindingScope =
@@ -22,6 +23,7 @@ export type TerminalShortcutPolicy = 'orca-first' | 'terminal-first'
 export type KeybindingMatchOptions = {
   context?: KeybindingContext
   terminalShortcutPolicy?: TerminalShortcutPolicy
+  keyboardLayout?: KeyboardLayoutKeyMap | null
 }
 
 export type AgentTabActionId = `tab.newAgent.${TuiAgent}`

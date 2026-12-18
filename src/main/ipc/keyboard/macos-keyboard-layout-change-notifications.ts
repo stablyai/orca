@@ -3,7 +3,14 @@ import {
   KEYBOARD_LAYOUT_CHANGED_CHANNEL,
   type KeyboardLayoutChangeEvent
 } from '../../../shared/keybindings/keyboard-layout-events'
-import { waitForMacKeyboardLayoutSnapshotIdle } from './macos-keyboard-layout-snapshot'
+import { setDefaultKeyboardLayoutKeyMapReader } from '../../../shared/keybindings/keyboard-layout-snapshot'
+import {
+  getCachedMacKeyboardLayoutKeyCharacters,
+  invalidateMacKeyboardLayoutSnapshot,
+  readMacKeyboardLayoutSnapshot,
+  setMacKeyboardLayoutSnapshotCacheEnabled,
+  waitForMacKeyboardLayoutSnapshotIdle
+} from './macos-keyboard-layout-snapshot'
 
 const INPUT_SOURCE_CHANGED_NOTIFICATION =
   'com.apple.Carbon.TISNotifySelectedKeyboardInputSourceChanged'
@@ -30,6 +37,7 @@ export function registerMacKeyboardLayoutChangeNotifications(): () => void {
   const refreshAfterCurrentRead = async (nextGeneration: number): Promise<void> => {
     await waitForMacKeyboardLayoutSnapshotIdle()
     if (!disposed && nextGeneration === generation) {
+      void readMacKeyboardLayoutSnapshot()
       broadcast({ phase: 'refresh', generation: nextGeneration })
     }
   }
@@ -41,6 +49,7 @@ export function registerMacKeyboardLayoutChangeNotifications(): () => void {
         if (disposed) {
           return
         }
+        invalidateMacKeyboardLayoutSnapshot()
         const nextGeneration = ++generation
         broadcast({ phase: 'invalidated', generation: nextGeneration })
         void refreshAfterCurrentRead(nextGeneration)
@@ -50,11 +59,17 @@ export function registerMacKeyboardLayoutChangeNotifications(): () => void {
     return () => undefined
   }
 
+  setMacKeyboardLayoutSnapshotCacheEnabled(true)
+  setDefaultKeyboardLayoutKeyMapReader(getCachedMacKeyboardLayoutKeyCharacters)
+  void readMacKeyboardLayoutSnapshot()
+
   const dispose = (): void => {
     if (disposed) {
       return
     }
     disposed = true
+    setDefaultKeyboardLayoutKeyMapReader(null)
+    setMacKeyboardLayoutSnapshotCacheEnabled(false)
     app.removeListener('will-quit', dispose)
     try {
       systemPreferences.unsubscribeNotification(subscriptionId)

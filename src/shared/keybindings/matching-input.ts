@@ -1,11 +1,13 @@
 import type { KeybindingInput } from './types'
+import type { KeyboardLayoutKeyMap } from './keyboard-layout-snapshot'
 import { parseKeybinding } from './parser'
 import { modifierStateMatches, keyMatches, resolveModifierToken } from './matching-key'
 
 export function keybindingMatchesInput(
   binding: string,
   input: KeybindingInput,
-  platform: NodeJS.Platform
+  platform: NodeJS.Platform,
+  keyboardLayout?: KeyboardLayoutKeyMap | null
 ): boolean {
   const parsed = parseKeybinding(binding)
   if (!parsed) {
@@ -23,6 +25,7 @@ export function keybindingMatchesInput(
     return false
   }
   return (
-    modifierStateMatches(parsed, input, platform) && keyMatches(parsed.key, input, parsed, platform)
+    modifierStateMatches(parsed, input, platform) &&
+    keyMatches(parsed.key, input, parsed, platform, keyboardLayout)
   )
 }

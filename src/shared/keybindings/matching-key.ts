@@ -1,4 +1,5 @@
 import type { KeybindingActionId, KeybindingInput, ModifierToken, ParsedKeybinding } from './types'
+import type { KeyboardLayoutKeyMap } from './keyboard-layout-snapshot'
 import {
   DIGIT_INDEX_KEY_PATTERN,
   getKeybindingPlatform,
@@ -10,6 +11,7 @@ import {
   logicalKeyTokenFromInput,
   physicalCodeKeyTokenFromInput,
   numpadCodeKeyTokenFromInput,
+  reconstructedMacShiftedKeyTokenFromInput,
   shouldUseMacOptionComposedCaptureFallback,
   isPunctuationKeyToken
 } from './input-key-identities'
@@ -152,13 +154,17 @@ export function keyMatches(
   parsedKey: string,
   input: KeybindingInput,
   parsed: ParsedKeybinding,
-  platform: NodeJS.Platform
+  platform: NodeJS.Platform,
+  keyboardLayout?: KeyboardLayoutKeyMap | null
 ): boolean {
   if (parsedKey.length === 1 && parsedKey >= 'A' && parsedKey <= 'Z') {
     return letterKeyMatches(input, parsedKey, parsed, platform)
   }
   if (parsedKey.length === 1 && parsedKey >= '0' && parsedKey <= '9') {
-    return digitKeyMatches(input, parsedKey, platform)
+    return (
+      digitKeyMatches(input, parsedKey, platform) ||
+      reconstructedMacShiftedKeyTokenFromInput(input, platform, keyboardLayout) === parsedKey
+    )
   }
 
   if (parsedKey === 'NumpadAdd' || parsedKey === 'NumpadSubtract') {
@@ -175,7 +181,18 @@ export function keyMatches(
       if (!shouldUseSemanticPunctuation(parsed, input, platform)) {
         return false
       }
-      return semanticKey === parsedKey
+      return (
+        semanticKey === parsedKey ||
+        reconstructedMacShiftedKeyTokenFromInput(input, platform, keyboardLayout) === parsedKey
+      )
+    }
+    const reconstructedKey = reconstructedMacShiftedKeyTokenFromInput(
+      input,
+      platform,
+      keyboardLayout
+    )
+    if (reconstructedKey !== null) {
+      return reconstructedKey === parsedKey
     }
     return (
       (canFallBackToPhysicalCode(input, platform) ||

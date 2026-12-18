@@ -1,6 +1,15 @@
-import { expect, it } from 'vitest'
+import { afterEach, expect, it } from 'vitest'
 import { keybindingFromInput, keybindingFromInputForAction, keyTokenFromInput } from './input'
+import {
+  setDefaultKeyboardLayoutKeyMapReader,
+  type KeyboardLayoutKeyMap
+} from './keyboard-layout-snapshot'
 import { keybindingMatchesAction, keybindingMatchesInput } from './matching'
+import { resolveWindowShortcutAction } from './window-shortcut-policy'
+
+afterEach(() => {
+  setDefaultKeyboardLayoutKeyMapReader(null)
+})
 
 it('records a Cmd+Ctrl chord with both modifiers named on every platform', () => {
   const input = { key: 'k', code: 'KeyK', meta: true, control: true, alt: false, shift: false }
@@ -49,4 +58,153 @@ it('records and matches macOS Shift+digit chords whose key is the shifted symbol
   expect(keybindingFromInputForAction('terminal.switchInputSource', typedAt, 'darwin').ok).toBe(
     false
   )
+})
+
+const JIS_LAYOUT: KeyboardLayoutKeyMap = {
+  Minus: { unmodified: '-', shifted: '=' },
+  Semicolon: { unmodified: ';', shifted: '+' },
+  Equal: { unmodified: '^', shifted: '~' },
+  Digit0: { unmodified: '0', shifted: null },
+  Digit7: { unmodified: '7', shifted: "'" }
+}
+
+const US_LAYOUT: KeyboardLayoutKeyMap = {
+  Equal: { unmodified: '=', shifted: '+' },
+  Minus: { unmodified: '-', shifted: '_' }
+}
+
+const GERMAN_LAYOUT: KeyboardLayoutKeyMap = {
+  Digit0: { unmodified: '0', shifted: '=' },
+  Digit7: { unmodified: '7', shifted: '/' },
+  Comma: { unmodified: ',', shifted: ';' },
+  Period: { unmodified: '.', shifted: ':' }
+}
+
+it('rebuilds macOS Cmd+Shift keys from the active keyboard layout without breaking raw recording', () => {
+  const jisCmdEqual = { key: '-', code: 'Minus', meta: true, shift: true }
+  const jisCmdShiftPlus = { key: ';', code: 'Semicolon', meta: true, shift: true }
+
+  setDefaultKeyboardLayoutKeyMapReader(() => JIS_LAYOUT)
+  expect(resolveWindowShortcutAction(jisCmdEqual, 'darwin')).toEqual({
+    type: 'zoom',
+    direction: 'in'
+  })
+  expect(resolveWindowShortcutAction(jisCmdShiftPlus, 'darwin')).toEqual({
+    type: 'zoom',
+    direction: 'in'
+  })
+  // Unshifted chords, non-matching shifted keys, and stale snapshots must not falsely zoom.
+  expect(
+    resolveWindowShortcutAction({ key: '-', code: 'Minus', meta: true, shift: false }, 'darwin')
+  ).toEqual({ type: 'zoom', direction: 'out' })
+  expect(
+    resolveWindowShortcutAction({ key: '^', code: 'Equal', meta: true, shift: true }, 'darwin')
+  ).toBeNull()
+  expect(
+    resolveWindowShortcutAction({ key: '?', code: 'Minus', meta: true, shift: true }, 'darwin')
+  ).toBeNull()
+  expect(
+    resolveWindowShortcutAction(jisCmdEqual, 'darwin', undefined, { keyboardLayout: US_LAYOUT })
+  ).toBeNull()
+
+  // German Period shifts to ':', which must not remap into US Semicolon; recording keeps raw digit/comma tokens.
+  setDefaultKeyboardLayoutKeyMapReader(() => GERMAN_LAYOUT)
+  expect(
+    keybindingMatchesAction(
+      'fileExplorer.toggleDotfiles',
+      { key: '.', code: 'Period', meta: true, shift: true },
+      'darwin'
+    )
+  ).toBe(true)
+  expect(
+    keybindingMatchesInput(
+      'Mod+Shift+Semicolon',
+      { key: '.', code: 'Period', meta: true, shift: true },
+      'darwin'
+    )
+  ).toBe(false)
+  expect(
+    keybindingFromInputForAction(
+      'workspace.selectByIndex',
+      { key: '7', code: 'Digit7', meta: true, shift: true },
+      'darwin'
+    )
+  ).toEqual({ ok: true, value: 'Mod+Shift+1' })
+  expect(
+    keybindingFromInput({ key: ',', code: 'Comma', meta: true, shift: true }, 'darwin')
+  ).toEqual({ ok: true, value: 'Mod+Shift+Comma' })
+})
+
+it('yields shifted-= and layout-rebuilt zoom.in to custom overrides and raw default chords', () => {
+  const germanOverride = { 'sidebar.focusWorktreeList': ['Mod+Shift+Equal'] }
+
+  // Linux/Windows JIS and German layouts report '=' with Shift directly.
+  expect(
+    resolveWindowShortcutAction({ key: '=', code: 'Minus', control: true, shift: true }, 'linux')
+  ).toEqual({ type: 'zoom', direction: 'in' })
+  expect(
+    resolveWindowShortcutAction({ key: '=', code: 'Digit0', control: true, shift: true }, 'win32')
+  ).toEqual({ type: 'zoom', direction: 'in' })
+
+  // Explicit Mod+Shift+Equal overrides win over zoom.in on every platform and layout.
+  expect(
+    resolveWindowShortcutAction(
+      { key: '=', code: 'Digit0', meta: true, shift: true },
+      'darwin',
+      germanOverride,
+      { keyboardLayout: GERMAN_LAYOUT }
+    )
+  ).toBeNull()
+  expect(
+    resolveWindowShortcutAction(
+      { key: '-', code: 'Minus', meta: true, shift: true },
+      'darwin',
+      germanOverride,
+      { keyboardLayout: JIS_LAYOUT }
+    )
+  ).toBeNull()
+  expect(
+    resolveWindowShortcutAction(
+      { key: '=', code: 'Digit0', control: true, shift: true },
+      'linux',
+      germanOverride
+    )
+  ).toBeNull()
+
+  // German macOS unshifted '0' keeps matching Mod+Shift+0 (sidebar.focusWorktreeList), not zoom.in.
+  expect(
+    resolveWindowShortcutAction(
+      { key: '0', code: 'Digit0', meta: true, shift: true },
+      'darwin',
+      undefined,
+      { keyboardLayout: GERMAN_LAYOUT }
+    )
+  ).toBeNull()
+  expect(
+    keybindingMatchesAction(
+      'sidebar.focusWorktreeList',
+      { key: '0', code: 'Digit0', meta: true, shift: true },
+      'darwin',
+      undefined,
+      { keyboardLayout: GERMAN_LAYOUT }
+    )
+  ).toBe(true)
+
+  // Raw overrides win even when zoom.in itself has an explicit override, and unbinding zoom.in disables it.
+  expect(
+    resolveWindowShortcutAction(
+      { key: ';', code: 'Semicolon', meta: true, shift: true },
+      'darwin',
+      { 'zoom.in': ['Mod+Equal', 'Mod+Shift+Plus'], 'editor.save': ['Mod+Shift+Semicolon'] },
+      { keyboardLayout: JIS_LAYOUT }
+    )
+  ).toBeNull()
+  expect(
+    resolveWindowShortcutAction(
+      { key: '-', code: 'Minus', meta: true, shift: true },
+      'darwin',
+      { 'zoom.in': [] },
+      { keyboardLayout: JIS_LAYOUT }
+    )
+  ).toBeNull()
 })
