@@ -44,16 +44,16 @@ it('recovers original bytes after Git goes offline but never through a redirecte
   await writeFile(path.join(api, 'file'), 'api edits')
   await writeFile(path.join(web, 'file'), 'checkpoint')
   if (!(await hasStableFolderIdentity(await lstat(api, { bigint: true })))) {
-    await expect(checkpointDirectorySuffix(api)).rejects.toThrow(
+    await expect(checkpointDirectorySuffix({ cwd: api })).rejects.toThrow(
       'Cannot verify the chat folder for file rewind.'
     )
     return
   }
-  const ref = `refs/orca/test${await checkpointDirectorySuffix(api)}`
+  const ref = `refs/orca/test${await checkpointDirectorySuffix({ cwd: api })}`
   const backup = await RawWorkspaceBackup.create(
     root,
     'op',
-    await verifyCheckpointDirectory(api, ref)
+    await verifyCheckpointDirectory({ cwd: api }, ref)
   )
   await backup.capturePath(root, 'api/file', null, checkpointBlob)
   await backup.verifyPreRestoreUnchanged()

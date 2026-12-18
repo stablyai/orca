@@ -184,7 +184,7 @@ export async function executeRewindCheckpointCapture(input: {
   }
   const suffix =
     input.bindDirectory && !checkpointWslDistro(cwd, wslDistro)
-      ? await checkpointDirectorySuffix(cwd)
+      ? await checkpointDirectorySuffix(target)
       : ''
   baseRow.checkpointRef += suffix
   const { checkpointRef } = baseRow
@@ -204,7 +204,7 @@ export async function executeRewindCheckpointCapture(input: {
       () => false
     ))
   const captured = reuse ? latest : await captureGitCheckpoint(target, checkpointRef)
-  await verifyCheckpointDirectory(cwd, checkpointRef)
+  await verifyCheckpointDirectory(target, checkpointRef)
   timeouts.clear(lockKey)
   await saveRow(
     {

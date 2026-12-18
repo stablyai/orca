@@ -166,6 +166,33 @@ describe('RewindCheckpointService', () => {
     expect(await restarted.preflightRestoreForRewind(input)).toBe('checkpoint-unavailable')
   })
 
+  it('protects a replacement submodule worktree sharing the same checkpoint refs', async () => {
+    const cwd = await realpath(await createRepo())
+    const source = await createRepo()
+    const sub = path.join(cwd, 'sub')
+    await git(cwd, ['-c', 'protocol.file.allow=always', 'submodule', 'add', source, 'sub'])
+    await git(cwd, ['commit', '-m', 'add submodule'])
+    const { storage } = createSqliteStorage()
+    const service = new RewindCheckpointService(storage, silentLogger)
+    const input = { sessionId: 'scoped', itemId: 'turn', isWorkspaceBusy: notBusy }
+    await service.captureTurnBaseline({ ...input, cwd, bindDirectory: true, wslDistro: null })
+    if (!(await hasStableFolderIdentity(await stat(cwd, { bigint: true })))) {
+      expect(await service.checkRewindCheckpoint(input)).toMatchObject({ reason: 'capture-failed' })
+      return
+    }
+    expect(await service.preflightRestoreForRewind(input)).toBeNull()
+
+    const other = path.join(source, 'other')
+    await git(sub, ['worktree', 'add', '--detach', other])
+    await rename(sub, path.join(source, 'original'))
+    await git(other, ['worktree', 'move', other, sub])
+    const file = path.join(sub, 'tracked.txt')
+    await writeFile(file, 'new checkout edits')
+    const result = await service.restoreForRewind({ ...input, operationId: 'attempt' })
+    expect(await readFile(file, 'utf8')).toBe('new checkout edits')
+    expect(result).toEqual({ ok: false, reason: 'checkpoint-unavailable' })
+  })
+
   it('keeps a pinned writer visible to rewind during a cold workspace scan', async () => {
     const workspace = await realpath(await mkdtemp(path.join(tmpdir(), 'orca-multi-')))
     onTestFinished(() => rm(workspace, { recursive: true, force: true }))

@@ -1,13 +1,15 @@
 import { createHash } from 'node:crypto'
 import type { BigIntStats } from 'node:fs'
 import { lstat, mkdir, mkdtemp, realpath, rm, writeFile } from 'node:fs/promises'
-import { join, resolve } from 'node:path'
+import { join } from 'node:path'
+import { isDefinitiveAbsence } from '../../../shared/errors/definitive-filesystem-absence'
 import { findEnclosingGitDir } from '../../git/source-control/resolve-git-dir'
 import type { CheckpointGitTarget } from './git-checkpoint-env'
 import type { RollbackCandidateEntry } from './git-checkpoint-file-identity'
 import { resolveCheckpointCommit } from './git-checkpoint-repo-probe'
+import { listPopulatedSubmodules } from './git-checkpoint-restore-inspect'
 
-export type BackupDirectoryCheck = (phase: 'move' | 'rollback') => Promise<void>
+export type BackupDirectoryCheck = (phase: 'move' | 'rollback', baseDir: string) => Promise<void>
 
 function folderIdentity(info: BigIntStats): string {
   return `${info.dev}:${info.ino}:${info.birthtimeNs}`
@@ -64,7 +66,7 @@ export async function createBackupDirectory(parent: string, operationId: string,
 }
 
 // Git refs are shared across linked checkouts. Persist the local folder identity in the ref name.
-async function checkpointBinding(cwd: string) {
+async function checkoutIdentity(cwd: string) {
   const [folder, repo, info] = await Promise.all([
     realpath(cwd),
     findEnclosingGitDir(cwd),
@@ -74,61 +76,88 @@ async function checkpointBinding(cwd: string) {
     throw new Error('Cannot verify the chat folder for file rewind.')
   }
   const gitPath = (dir: string) => realpath(dir).catch(() => null)
-  const identity = [
+  return [
     cwd,
     repo?.worktreeRoot ?? null,
     repo && (await gitPath(repo.gitDir)),
     repo && (await gitPath(repo.commonDir)),
     folderIdentity(info)
   ]
-  if (identity.includes(null)) {
-    return { suffix: null, identity }
-  }
-  const hash = createHash('sha256').update(JSON.stringify(identity)).digest('hex').slice(0, 24)
-  return { suffix: `-dir-${hash}`, identity }
 }
 
-export async function checkpointDirectorySuffix(cwd: string): Promise<string> {
-  const { suffix } = await checkpointBinding(cwd)
-  if (!suffix) {
+async function checkpointBinding(target: CheckpointGitTarget, modules?: readonly string[]) {
+  const root = await checkoutIdentity(target.cwd)
+  const [, worktreeRoot] = root
+  const folders = new Map([[target.cwd, root]])
+  if (!modules && worktreeRoot) {
+    try {
+      await lstat(join(worktreeRoot, '.gitmodules'))
+    } catch (error) {
+      if (!isDefinitiveAbsence(error)) {
+        throw error
+      }
+      modules = []
+    }
+    modules ??= await listPopulatedSubmodules(target)
+  }
+  for (const cwd of modules?.toSorted() ?? []) {
+    target.signal?.throwIfAborted()
+    const child = await checkoutIdentity(cwd)
+    if (child[1] !== cwd) {
+      throw new Error('Cannot verify the submodule checkout for file rewind.')
+    }
+    folders.set(cwd, child)
+  }
+  const identity = [...folders.values()].flat()
+  if (identity.includes(null)) {
     throw new Error('Cannot verify the checkout for file rewind.')
   }
-  return suffix
+  const hash = createHash('sha256').update(JSON.stringify(identity)).digest('hex').slice(0, 24)
+  return { suffix: `-dir-${hash}`, folders, worktreeRoot }
+}
+
+export async function checkpointDirectorySuffix(target: CheckpointGitTarget): Promise<string> {
+  return (await checkpointBinding(target)).suffix
 }
 
 export async function verifyCheckpointDirectory(
-  cwd: string,
+  target: CheckpointGitTarget,
   ref: string,
-  context?: { topLevel: string; cwdPrefix: string }
+  modules?: readonly string[]
 ): Promise<BackupDirectoryCheck | undefined> {
   const suffix = ref.match(/-dir-[a-f0-9]{24}$/)?.[0]
   if (!suffix) {
     return
   }
-  const binding = await checkpointBinding(cwd)
-  if (
-    (context && resolve(context.topLevel, context.cwdPrefix) !== cwd) ||
-    binding.suffix !== suffix
-  ) {
+  const binding = await checkpointBinding(target, modules)
+  if (binding.suffix !== suffix) {
     throw new Error('The chat folder or checkout changed after capture.')
   }
   // Only rollback can tolerate missing Git metadata. Every observable part must still match.
-  return async (phase) => {
-    const current = await checkpointBinding(cwd)
-    if (
-      phase === 'rollback' &&
-      current.identity.every((value, i) => value === null || value === binding.identity[i])
-    ) {
-      return
-    }
-    if (current.suffix !== suffix) {
-      throw new Error('The chat folder or checkout changed during file rewind.')
+  return async (phase, baseDir) => {
+    const dirs =
+      baseDir === target.cwd || baseDir === binding.worktreeRoot
+        ? [target.cwd]
+        : [target.cwd, baseDir]
+    for (const dir of dirs) {
+      const previous = binding.folders.get(dir)
+      if (!previous) {
+        throw new Error('Directory outside the file checkpoint.')
+      }
+      const current = await checkoutIdentity(dir)
+      if (
+        current.some(
+          (value, i) => value !== previous[i] && !(phase === 'rollback' && value === null)
+        )
+      ) {
+        throw new Error('The chat folder or checkout changed during file rewind.')
+      }
     }
   }
 }
 
 export async function verifiedCheckpoint(target: CheckpointGitTarget, ref: string) {
-  const verifyDirectory = await verifyCheckpointDirectory(target.cwd, ref)
+  const verifyDirectory = await verifyCheckpointDirectory(target, ref)
   return (await resolveCheckpointCommit(target, ref)) === null ? null : { verifyDirectory }
 }
 

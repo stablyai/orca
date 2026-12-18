@@ -14,7 +14,7 @@ import {
   type SeededRestoreContext
 } from './git-checkpoint-restore-context'
 import { resolveCheckpointCommit } from './git-checkpoint-repo-probe'
-import { verifyCheckpointDirectory } from './git-checkpoint-directory'
+import { verifyCheckpointDirectory, type BackupDirectoryCheck } from './git-checkpoint-directory'
 import { preflightCleanAndSeedLiveLfs, runRestoreCleanPasses } from './git-checkpoint-restore-clean'
 import {
   preflightRestoreTargets,
@@ -34,7 +34,8 @@ async function restoreGitCheckpointWithContext(
   target: CheckpointGitTarget,
   checkpointRef: string,
   options: RestoreGitCheckpointOptions,
-  preseeded?: SeededRestoreContext
+  preseeded?: SeededRestoreContext,
+  parentCheck?: BackupDirectoryCheck
 ): Promise<boolean> {
   const commitOid =
     preseeded?.prevalidatedCheckpoint?.commitOid ??
@@ -62,13 +63,17 @@ async function restoreGitCheckpointWithContext(
       lfsFilterConfig,
       liveAttrsTracker
     } = ctx
-    const verifyDirectory = () =>
-      preseeded ? undefined : verifyCheckpointDirectory(target.cwd, checkpointRef, ctx)
+    const subdirs = submodulesToRestore.map((sub) => sub.cwd)
+    const verifyDirectory =
+      parentCheck ?? (await verifyCheckpointDirectory(target, checkpointRef, subdirs))
+    if (verifyDirectory && path.resolve(topLevel, cwdPrefix) !== target.cwd) {
+      throw new Error('The checkpoint checkout changed before file rewind.')
+    }
     let effectiveLfsFilters: readonly string[] = ctx.lfsFilters
     // Pre-seed every submodule's live attributes, checkpoint blob validation, and info/attributes guards before the superproject mutates disk.
     seededSubmodules = await preseedSubmoduleRestoreContexts(target, ctx, submodulesToRestore)
     const recreateWorkspace = async () => {
-      await verifyDirectory()
+      await verifyDirectory?.('move', target.cwd)
       return wslDistro ? undefined : mkdir(target.cwd, { recursive: true })
     }
     const hasTracked = await hasTrackedFilesInCheckpoint(target, commitOid)
@@ -188,9 +193,9 @@ async function restoreGitCheckpointWithContext(
         liveAttrsTracker
       })
       const capturePaths = async (entries: typeof diffEntries) => {
-        const verifyBackup = await verifyDirectory()
+        await verifyDirectory?.('move', target.cwd)
         if (!options.backup) {
-          return verifyBackup
+          return
         }
         for (const entry of entries) {
           await options.backup.capturePath(
@@ -204,10 +209,9 @@ async function restoreGitCheckpointWithContext(
           )
         }
         await options.backup.verifyPreRestoreUnchanged()
-        return verifyBackup
       }
-      const restorePaths = async (paths: readonly string[], ignoreSkipWorktree: boolean) => {
-        await verifyDirectory()
+      const restorePaths = async (entries: typeof diffEntries, ignoreSkipWorktree: boolean) => {
+        await verifyDirectory?.('move', target.cwd)
         await runCheckpointGit(
           target,
           [
@@ -224,7 +228,7 @@ async function restoreGitCheckpointWithContext(
           ],
           {
             env: scratchEnv,
-            stdin: paths.map((entry) => `:(top,literal)${entry}\0`).join(''),
+            stdin: entries.map(({ relFromTop }) => `:(top,literal)${relFromTop}\0`).join(''),
             terminationBarrier: true
           }
         )
@@ -232,24 +236,18 @@ async function restoreGitCheckpointWithContext(
       const applyTrackedRestore = async () => {
         if (diffEntries.length > 0) {
           // Restrict restore strictly to backed-up paths so concurrent saves to untouched files are never clobbered.
-          await restorePaths(
-            diffEntries.map((entry) => entry.relFromTop),
-            !sparseCheckout
-          )
+          await restorePaths(diffEntries, !sparseCheckout)
         }
         if (manualEntries.length > 0) {
           await capturePaths(manualEntries)
-          await restorePaths(
-            manualEntries.map((entry) => entry.relFromTop),
-            true
-          )
+          await restorePaths(manualEntries, true)
         }
       }
-      const verifyBackup = await capturePaths(diffEntries)
+      await capturePaths(diffEntries)
       await runWithTempApprovedDirBackup(
         {
           hasBackup: Boolean(options.backup),
-          verifyDirectory: verifyBackup,
+          verifyDirectory,
           topLevel,
           relPaths: allRestorePaths,
           approvedDirs,
@@ -279,8 +277,9 @@ async function restoreGitCheckpointWithContext(
       const subRestored = await restoreGitCheckpointWithContext(
         { ...target, cwd: sub.cwd },
         checkpointRef,
-        { includeSubmodules: false, ...(options.backup ? { backup: options.backup } : {}) },
-        seededSubmodules.get(sub.cwd)
+        { ...options, includeSubmodules: false },
+        seededSubmodules.get(sub.cwd),
+        verifyDirectory
       )
       if (!subRestored && sub.required) {
         throw new Error(`Missing submodule checkpoint ref for ${sub.cwd}`)

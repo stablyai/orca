@@ -63,7 +63,7 @@ export class RawWorkspaceBackup {
     target: Pick<EntryLocation, 'hostBaseDir' | 'hostPath'>,
     phase: 'move' | 'rollback' = 'rollback'
   ) {
-    await this.verifyDirectory?.(phase)
+    await this.verifyDirectory?.(phase, target.hostBaseDir)
     await this.directory.verify()
     await assertParentContainedInRoot(target.hostBaseDir, target.hostPath, 'rollback')
   }

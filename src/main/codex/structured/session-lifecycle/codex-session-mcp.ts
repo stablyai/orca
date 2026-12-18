@@ -1,4 +1,5 @@
 import {
+  agentSessionMcpFailureMessage,
   agentSessionMcpWebUrl,
   type AgentSessionMcpResult,
   type AgentSessionMcpServer
@@ -124,26 +125,38 @@ export function manageCodexSessionMcp(
     if (source) {
       await cold(record, (request) => writeCodexMcpEnabled(request, server, enabled), source)
     }
-    if (live) {
-      await writeCodexMcpEnabled(liveRequest(live), server, enabled)
-      return ok(await listLive(live))
+    let saved = false
+    const save = async (request: CodexMcpRequest) => {
+      await writeCodexMcpEnabled(request, server, enabled)
+      saved = true
     }
-    return cold<AgentSessionMcpResult>(
-      record,
-      async (request, cwd) => {
-        await writeCodexMcpEnabled(request, server, enabled)
-        if (!cwd) {
-          return {
-            status: 'failed',
-            settingSaved: true,
-            message:
-              "The setting was saved. Refresh the server list when the chat's folder is accessible."
+    try {
+      if (live) {
+        await save(liveRequest(live))
+        return ok(await listLive(live))
+      }
+      return await cold(
+        record,
+        async (request, cwd) => {
+          await save(request)
+          if (!cwd) {
+            throw new Error("Refresh the server list when the chat's folder is accessible.")
           }
-        }
-        return ok(await listCold(request, cwd))
-      },
-      codexHome
-    )
+          return ok(await listCold(request, cwd))
+        },
+        codexHome
+      )
+    } catch (error) {
+      if (!saved) {
+        throw error
+      }
+      const detail = error instanceof Error ? error.message : 'Refresh the server list.'
+      return {
+        status: 'failed',
+        settingSaved: true,
+        message: agentSessionMcpFailureMessage(`The setting was saved. ${detail}`)
+      }
+    }
   }
 
   const manage: NonNullable<StructuredAgentSessionAdapter['manageMcp']> = async (
