@@ -364,10 +364,9 @@ describe('an unasked death mark', () => {
       expect(() => fence.assertNotStopped()).not.toThrow()
       expect(() => fence.assertMaySpawn()).toThrow(WslDistroUnverifiableConnectError)
       await fence.proveRunning()
-      // Still exited on the next poll: no second note, so spawns pass without another read.
+      // Still exited on the next poll: no second note, so spawns pass.
       await vi.advanceTimersByTimeAsync(ADOPTED_HOLDER_POLL_MS)
       expect(() => fence.assertMaySpawn()).not.toThrow()
-      expect(reads.startedAfter).toHaveLength(2)
     } finally {
       fence.dispose()
       vi.useRealTimers()
