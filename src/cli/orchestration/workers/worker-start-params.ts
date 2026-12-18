@@ -12,6 +12,7 @@ import { getOptionalPositiveIntegerValueFlag } from '../numeric-flags'
 import { isDevCliInvocation } from '../recovery/runtime-compatibility'
 import { resolveCoordinatorTerminalHandle } from '../identity/terminal-identity'
 import { readTextOrFileFlag } from '../../arguments/command-body-input'
+import { resolveRecipientReference } from '../../tab-reference/copied-tab-reference'
 import { getOptionalSizeMibFlag } from '../hosts/size-flags'
 
 /** worker-start's params from its flags (one start; --spread starts several from them). */
@@ -19,7 +20,7 @@ export async function buildWorkerStartParams(
   ctx: Pick<HandlerContext, 'flags' | 'client' | 'cwd'>
 ): Promise<Record<string, unknown>> {
   const { flags, client, cwd } = ctx
-  const terminal = getPresentStringFlag(flags, 'terminal')
+  const terminalFlag = getPresentStringFlag(flags, 'terminal')
   const model = getOptionalStringFlag(flags, 'model')
   const effort = getOptionalStringFlag(flags, 'effort')
   if (model || effort) {
@@ -43,6 +44,14 @@ export async function buildWorkerStartParams(
   const parent = getPresentStringFlag(flags, 'parent')
   const item = getOptionalStringFlag(flags, 'item')
   const forQuestion = getOptionalStringFlag(flags, 'for')
+  const on = getPresentStringFlag(flags, 'on')
+  // With --on the terminal lives on that server, so this Orca's tabs cannot name it.
+  const terminal = terminalFlag
+    ? await resolveRecipientReference(client, terminalFlag, {
+        remote: Boolean(on),
+        flag: '--terminal'
+      })
+    : terminalFlag
   return {
     task,
     ...(spec ? { spec } : {}),
@@ -53,7 +62,7 @@ export async function buildWorkerStartParams(
     ...(item ? { origin: `bot-item:${item}` } : {}),
     ...(forQuestion ? { forQuestion } : {}),
     // An empty --on/--worktree/--repo must fail: a dropped selector silently places the worker here.
-    on: getPresentStringFlag(flags, 'on'),
+    on,
     with: getOptionalStringFlag(flags, 'with'),
     role: getOptionalStringFlag(flags, 'role'),
     ...(flags.has('keep') ? { keep: true } : {}),

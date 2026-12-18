@@ -3,7 +3,7 @@ import { translate } from '@/i18n/i18n'
 import { useCallback, useEffect, useInsertionEffect, useRef, useState, type RefObject } from 'react'
 import { isDictationUnderway, type DictationSession } from './dictation-session-machine'
 import { dispatchDictationControl } from './dictation-control-events'
-import { getDictationComposerTarget } from './dictation-composer-registry'
+import { followDictationDraft, getDictationComposerTarget } from './dictation-composer-registry'
 import {
   type DictationInsertionTarget,
   pressDictationTerminalEnter
@@ -138,6 +138,7 @@ export function useDictationQueuedSend(
         const composer = getDictationComposerTarget(root)
         if (composer && composer.scopeKey === scopeKey) {
           kept.target = { kind: 'composer', ...composer, root }
+          followDictationDraft(kept.target)
         }
       }
       const target = kept?.target

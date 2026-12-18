@@ -6,6 +6,7 @@ import { UNVERIFIABLE_ORCAD_TERMINAL_CENSUS } from '../../../shared/remote-runti
 import type { WslOrcadConnection } from './wsl-orcad-connection-types'
 import type { WslOrcadConnectionStatus } from './wsl-orcad-connection-status'
 import { WslOrcadLivenessSupervisor } from './wsl-orcad-liveness-supervisor'
+import { WslOrcadLaunchDeferredError } from './wsl-orcad-connection-errors'
 
 const DISTRO = 'Ubuntu'
 // Settle, stopping-list, verify and first-backoff waits fire at once; heartbeats never.
@@ -166,6 +167,33 @@ describe('WSL liveness after a lasting launch refusal', () => {
     await expect(supervisor.connect(DISTRO)).rejects.toBe(S2)
     launches.length = 0
     await expect(supervisor.connect(DISTRO, BACKGROUND)).rejects.toBe(S2)
+    expect(launches).toEqual([])
+    await supervisor.dispose()
+  })
+
+  // #72806 QA: an Update deferred because the stopped incumbent's relaunch met S2.
+  it('holds a refusal an update deferral wraps, and keeps its Update/Force hints', async () => {
+    const deferred = new WslOrcadLaunchDeferredError({
+      outcome: 'deferred',
+      distro: DISTRO,
+      candidateVersion: '0.1.0+new',
+      code: 'orcad_update_terminal_census_unavailable',
+      reason: `${S2.message} A terminal daemon is still running.`,
+      forceable: true,
+      incumbentStopped: true,
+      launchBlocked: S2
+    })
+    const { supervisor, published, launches, settled, kill } = harness(true)
+    await supervisor.connect(DISTRO)
+    kill(deferred)
+    await settled()
+    expect(published.at(-1)).toMatchObject({
+      state: 'failed',
+      reason: deferred.message,
+      deferredUpdate: { forceable: true }
+    })
+    launches.length = 0
+    await expect(supervisor.connect(DISTRO, BACKGROUND)).rejects.toBe(deferred)
     expect(launches).toEqual([])
     await supervisor.dispose()
   })
