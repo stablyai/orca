@@ -137,8 +137,9 @@ async function setFolderWorkspace(
   if (!updated.result.folderWorkspace) {
     throw folderGone(folderId)
   }
-  await muteAfterSet(client, flags, key)
-  return showFolderWorkspace(client, folderId)
+  const muted = await muteAfterSet(client, flags, key)
+  const shown = await showFolderWorkspace(client, folderId)
+  return { ...shown, result: { ...shown.result, ...muted } }
 }
 
 /** `worktree rm` on a folder workspace: Orca forgets it; the folder stays on disk. False for any other selector. */

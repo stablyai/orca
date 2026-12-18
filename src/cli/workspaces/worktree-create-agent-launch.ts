@@ -88,8 +88,8 @@ export async function createWorktreeWithAgent(args: {
     const created = {
       ...response,
       result: {
-        ...(await withFolderSetupSupportWarning(client, response.result, create)),
-        ...(await muteCreated(client, response.result.worktree?.id, flags))
+        ...(await muteCreated(client, response.result.worktree?.id, flags)),
+        ...(await withFolderSetupSupportWarning(client, response.result, create))
       }
     }
     printHookWarning(created.result, json)

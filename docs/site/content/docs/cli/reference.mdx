@@ -148,7 +148,7 @@ Pass `--branch DAT-111-fix-login` to name the Git branch yourself instead of app
 
 `worktree set --unread` puts the unread dot on the workspace in the sidebar, the same one Orca shows when an agent finishes; `--read` clears it.
 
-`worktree set --mute-notifications` does what Mute Notifications in the workspace menu does: the workspace stops sending banners, sounds, phone pushes and the tray dot, while its unread dot still updates. `--unmute-notifications` turns them back on. Both apply on the Orca the command runs against (`--environment` picks another). `worktree create --mute-notifications` mutes the new workspace as soon as it exists; if that fails, the workspace and its agent are kept and `--json` reports `notificationsMuted: false`.
+`worktree set --mute-notifications` does what Mute Notifications in the workspace menu does: the workspace stops sending banners, sounds, phone pushes and the tray dot, while its unread dot still updates. `--unmute-notifications` turns them back on. Both apply on the Orca the command runs against (`--environment` picks another). `worktree create --mute-notifications` mutes the new workspace as soon as it exists; if that fails, the workspace and its agent are kept and `--json` reports `notificationsMuted: false`. `worktree set` with other changes saves them first; if the mute then fails, it still prints the saved workspace, without `notificationsMuted`, and exits 1. A desktop that shows this host as a saved environment of another Orca may keep its own mute list.
 
 `worktree rm` exits 1 when Orca keeps the workspace because Git lists a checkout at its path or could not be checked; `--json` still reports `removed: false` with `replacementCheckoutAtPath: true`.
 

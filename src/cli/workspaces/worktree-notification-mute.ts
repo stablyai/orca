@@ -70,7 +70,12 @@ export async function muteOnlySet(
     matchFolderWorkspaces: true
   })
   await setWorkspaceNotificationMuted(client, shown.result.worktree.id, muted)
-  printResult(await annotateShown(client, shown), json, formatWorktreeShow)
+  const annotated = await annotateShown(client, shown)
+  printResult(
+    { ...annotated, result: { ...annotated.result, notificationsMuted: muted } },
+    json,
+    formatWorktreeShow
+  )
   return true
 }
 
@@ -80,19 +85,21 @@ export async function muteAfterSet(
   client: RuntimeClient,
   flags: Map<string, string | boolean>,
   worktreeId: string
-): Promise<void> {
+): Promise<{ notificationsMuted?: boolean }> {
   const muted = getNotificationMuteFlag(flags)
   if (muted === undefined) {
-    return
+    return {}
   }
   try {
     await setWorkspaceNotificationMuted(client, worktreeId, muted)
+    return { notificationsMuted: muted }
   } catch (error) {
     const reason = error instanceof Error ? error.message : String(error)
     console.error(
       `error: the other changes were saved, but notifications were not changed (${reason})`
     )
     process.exitCode = 1
+    return {}
   }
 }
 
