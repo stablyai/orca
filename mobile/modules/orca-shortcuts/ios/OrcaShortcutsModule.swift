@@ -1,7 +1,6 @@
 import ExpoModulesCore
 
-// Why: App Intents run without React Native on a background launch, so they read a bot list the
-// app saved and leave sends in a queue that the app's JS takes once it is running.
+// App Intents can run without React Native, so they and JS share files instead of calling each other.
 public class OrcaShortcutsModule: Module {
   private var observer: NSObjectProtocol?
 

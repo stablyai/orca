@@ -39,8 +39,7 @@ function neverTaken(failure: AgentSessionWriteFailure): boolean {
   )
 }
 
-/** Sends the message to the bot's Home Chat from the app itself: the chat's page is the computer's
- *  web document, which can't see the phone's queue. */
+/** Sent from the app, not the chat's page: that is the computer's web document and can't see the queue. */
 export async function deliverShortcutSend(
   client: RpcClient,
   send: ShortcutSend

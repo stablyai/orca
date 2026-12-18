@@ -33,20 +33,13 @@ vi.mock('expo-secure-store', () => ({
   }
 }))
 vi.mock('react-native', () => ({ Platform: { OS: 'ios' } }))
-vi.mock('../bots/use-open-bot-home', () => ({ botPlaceClient: (client: unknown) => client }))
 
-import { publishHostBots, subscribeHostBots } from '../bots/host-bot-store'
+import { publishHostBots } from '../bots/host-bot-store'
 import type { PhoneBot } from '../bots/host-bots-operations'
 import { createFakeRpcClient } from '../mobile-web-shell/test-support/bridge-host-test-fakes'
 import type { RpcResponse } from '../transport/rpc/rpc-wire-types'
 import { markRpcDeliveryUnknown } from '../transport/rpc/rpc-delivery-ambiguity'
-import { attemptShortcutSend, listedBotsOf } from './attempt-shortcut-send'
-import {
-  finishShortcutSend,
-  pendingShortcutSends,
-  refreshShortcutSends,
-  subscribeShortcutSends
-} from './pending-shortcut-sends'
+import { refreshShortcutSends } from './pending-shortcut-sends'
 import { startShortcutSendRunner } from './shortcut-send-runner'
 
 const START = Date.UTC(2026, 11, 18)
@@ -115,23 +108,16 @@ let stop = () => {}
 
 function run(host: ReturnType<typeof computer>) {
   const finished: string[] = []
-  const runner = startShortcutSendRunner({
-    pending: pendingShortcutSends,
-    attempt: (send, signal) =>
-      attemptShortcutSend(send, signal, { openHome: () => {}, client: () => host.client }),
-    readiness: (send) => ({ listing: listedBotsOf(send), connected: true }),
-    subscribeReadiness: (_send, listener) => subscribeHostBots(listener),
+  stop = startShortcutSendRunner({
+    openHome: () => {},
+    client: () => host.client,
+    isConnected: () => true,
+    subscribeHost: () => () => {},
     waiting: () => {},
-    finish: (send, outcome) => {
+    finished: (send, outcome) => {
       finished.push(`${send.text.slice(0, 20)}: ${outcome.kind}`)
-      finishShortcutSend(send.id)
     }
   })
-  const unsubscribe = subscribeShortcutSends(runner.update)
-  stop = () => {
-    unsubscribe()
-    runner.stop()
-  }
   return finished
 }
 

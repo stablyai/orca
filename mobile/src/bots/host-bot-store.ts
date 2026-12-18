@@ -127,8 +127,7 @@ export function readListedHostBots(key: string): readonly PhoneBot[] {
   return entries.get(key)?.bots ?? []
 }
 
-/** Every host's bots as last read, by listing key; a host not yet read this launch, or with Bots
- *  switched off, is missing. */
+/** Bots by listing key; a host not read this launch, or with Bots switched off, is missing. */
 export function readAllListedHostBots(): ReadonlyMap<string, readonly PhoneBot[]> {
   return new Map([...entries].flatMap(([key, { bots, enabled }]) => (enabled ? [[key, bots]] : [])))
 }

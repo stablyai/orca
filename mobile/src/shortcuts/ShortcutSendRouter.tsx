@@ -1,21 +1,13 @@
 import { useEffect, useRef } from 'react'
 import { Alert, AppState } from 'react-native'
-import { parseExecutionHostId } from '../../../src/shared/execution-host/execution-host'
 import { OrcaShortcuts } from '../../modules/orca-shortcuts/src/index'
-import { subscribeHostBots } from '../bots/host-bot-store'
-import { useOpenBotHome } from '../bots/use-open-bot-home'
+import { botPlaceClient, useOpenBotHome } from '../bots/use-open-bot-home'
 import { translate } from '../i18n/mobile-i18n'
 import { useRpcClientContext } from '../transport/connection/client-context'
-import { attemptShortcutSend, listedBotsOf } from './attempt-shortcut-send'
-import {
-  finishShortcutSend,
-  pendingShortcutSends,
-  refreshShortcutSends,
-  subscribeShortcutSends,
-  type ShortcutSend
-} from './pending-shortcut-sends'
+import { botPlaceOf, type ShortcutSendOutcome } from './attempt-shortcut-send'
+import { refreshShortcutSends, type ShortcutSend } from './pending-shortcut-sends'
 import { startShortcutBotSnapshot } from './shortcut-bot-snapshot'
-import { startShortcutSendRunner, type ShortcutSendOutcome } from './shortcut-send-runner'
+import { startShortcutSendRunner } from './shortcut-send-runner'
 
 function notSentLine(send: ShortcutSend, outcome: ShortcutSendOutcome): string | null {
   const vars = { computer: send.bot.computerName, bot: send.bot.name }
@@ -38,12 +30,6 @@ function notSentLine(send: ShortcutSend, outcome: ShortcutSendOutcome): string |
       return translate(
         'shortcuts.send.botGone',
         '{{bot}} is no longer on {{computer}}, so your message wasn’t sent.',
-        vars
-      )
-    case 'place-unknown':
-      return translate(
-        'shortcuts.send.placeUnknown',
-        'Orca can’t tell which computer {{bot}} is on, so your message wasn’t sent.',
         vars
       )
     case 'delivered':
@@ -90,8 +76,7 @@ function tellWaiting(send: ShortcutSend, connected: boolean, reason: string | un
   )
 }
 
-/** Sends what Shortcuts queued to each bot's Home Chat, opening its Home, and keeps the bot list
- *  Shortcuts reads current. */
+/** Sends what Shortcuts queued, and keeps the bot list Shortcuts reads current. */
 export function ShortcutSendRouter() {
   const openBotHome = useOpenBotHome()
   const clients = useRpcClientContext()
@@ -110,8 +95,8 @@ export function ShortcutSendRouter() {
     const homeOpened = new Set<string>()
     let newest: ShortcutSend | null = null
     const openHome = (send: ShortcutSend) => {
-      const executionHost = parseExecutionHostId(send.bot.executionHostId)?.id
-      if (!executionHost || homeOpened.has(send.id)) {
+      const place = botPlaceOf(send)
+      if (!place || homeOpened.has(send.id)) {
         return
       }
       homeOpened.add(send.id)
@@ -121,7 +106,7 @@ export function ShortcutSendRouter() {
       }
       newest = send
       app.current.openBotHome(
-        { pairedHostId: send.bot.pairedHostId, executionHost },
+        place,
         {
           id: send.bot.botId,
           name: send.bot.name,
@@ -130,44 +115,34 @@ export function ShortcutSendRouter() {
         { current: () => newest === send }
       )
     }
-    const isConnected = (send: ShortcutSend) =>
-      app.current.clients.getKnownState(send.bot.pairedHostId) === 'connected'
-    const runner = startShortcutSendRunner({
-      pending: pendingShortcutSends,
-      attempt: (send, signal) =>
-        attemptShortcutSend(send, signal, {
-          openHome: () => openHome(send),
-          client: (hostId) =>
-            app.current.clients.getAllClients().find((entry) => entry.hostId === hostId)?.client
-        }),
-      readiness: (send) => ({ listing: listedBotsOf(send), connected: isConnected(send) }),
-      subscribeReadiness: (send, listener) => {
-        const stops = [
-          subscribeHostBots(listener),
-          app.current.clients.subscribeHostState(send.bot.pairedHostId, listener)
-        ]
-        return () => stops.forEach((stop) => stop())
+    const isConnected = (hostId: string) =>
+      app.current.clients.getKnownState(hostId) === 'connected'
+    const stopRunner = startShortcutSendRunner({
+      openHome,
+      client: (place) => {
+        const paired = app.current.clients
+          .getAllClients()
+          .find(({ hostId }) => hostId === place.pairedHostId)
+        return paired && botPlaceClient(paired.client, place)
       },
+      isConnected,
+      subscribeHost: (hostId, listener) => app.current.clients.subscribeHostState(hostId, listener),
       waiting: (sends, reason) => {
         const latest = sends.findLast((send) => !told.has(send.id))
         if (latest) {
           sends.forEach((send) => told.add(send.id))
           openHome(latest)
-          tellWaiting(latest, isConnected(latest), reason)
+          tellWaiting(latest, isConnected(latest.bot.pairedHostId), reason)
         }
       },
-      finish: (send, outcome) => {
-        finishShortcutSend(send.id)
-        tellFinished(send, outcome)
-      }
+      finished: tellFinished
     })
     const snapshot = startShortcutBotSnapshot()
     const stops = [
-      subscribeShortcutSends(runner.update),
       // An unpaired computer's client closes; nothing else says its bots should leave the list.
       app.current.clients.subscribeAllHosts(snapshot.schedule),
       snapshot.stop,
-      runner.stop
+      stopRunner
     ]
     const queued = OrcaShortcuts.addListener('onSendQueued', refreshShortcutSends)
     const foreground = AppState.addEventListener('change', (state) => {

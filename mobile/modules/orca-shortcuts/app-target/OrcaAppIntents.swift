@@ -1,6 +1,4 @@
-// Copied into the app target by plugins/ios-app-intents.js: Xcode extracts App Intents metadata only
-// from the app target, not from CocoaPods libraries. The saved bots and the send queue live in the
-// OrcaShortcuts pod, which the app's JS also reads.
+// Copied into the app target by plugins/ios-app-intents.js.
 import AppIntents
 import UIKit
 internal import OrcaShortcuts

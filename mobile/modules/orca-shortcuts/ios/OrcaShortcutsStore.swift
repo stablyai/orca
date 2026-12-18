@@ -1,6 +1,5 @@
 import Foundation
 
-/// A bot as Shortcuts lists it, saved by the app whenever it reads a computer's bots.
 public struct OrcaShortcutBot: Codable, Equatable, Sendable {
   /// Paired host, execution host and bot id together: two computers can have a bot with one id.
   public let id: String

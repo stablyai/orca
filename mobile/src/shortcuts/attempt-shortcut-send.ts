@@ -1,16 +1,31 @@
 import { AGENT_SESSION_MAX_NEW_OPERATION_AGE_MS } from '../../../src/shared/agent-session/lifecycle/operations/agent-session-host-authority'
-import { parseExecutionHostId } from '../../../src/shared/execution-host/execution-host'
+import {
+  parseExecutionHostId,
+  type ExecutionHostId
+} from '../../../src/shared/execution-host/execution-host'
 import { readAllListedHostBots, subscribeHostBots } from '../bots/host-bot-store'
 import { hostBotsKey } from '../bots/host-bots-read'
-import { botPlaceClient } from '../bots/use-open-bot-home'
 import { loadStoredHostProfiles } from '../host-catalog/host-metadata-store'
 import type { RpcClient } from '../transport/rpc/rpc-client-contract'
-import { deliverShortcutSend } from './deliver-shortcut-send'
+import { deliverShortcutSend, type ShortcutDelivery } from './deliver-shortcut-send'
 import type { ShortcutSend } from './pending-shortcut-sends'
-import type { ShortcutSendOutcome } from './shortcut-send-runner'
 
-// Long enough for Home to read a just-connected computer's bots; past it, the send uses the saved bot.
+// Time for a just-connected computer's bots to be read; past it, the send uses the saved bot.
 const LISTING_WAIT_MS = 10_000
+
+export type ShortcutSendOutcome = ShortcutDelivery | { kind: 'unpaired' | 'too-old' | 'bot-gone' }
+
+type BotPlace = { pairedHostId: string; executionHost: ExecutionHostId }
+
+export type ShortcutSendApp = {
+  openHome: (send: ShortcutSend) => void
+  client: (place: BotPlace) => RpcClient | undefined
+}
+
+export function botPlaceOf({ bot }: ShortcutSend): BotPlace | null {
+  const executionHost = parseExecutionHostId(bot.executionHostId)?.id
+  return executionHost ? { pairedHostId: bot.pairedHostId, executionHost } : null
+}
 
 export function listedBotsOf(send: ShortcutSend) {
   return readAllListedHostBots().get(hostBotsKey(send.bot.pairedHostId, send.bot.executionHostId))
@@ -39,10 +54,7 @@ function waitForListing(send: ShortcutSend, signal: AbortSignal): Promise<boolea
 export async function attemptShortcutSend(
   send: ShortcutSend,
   signal: AbortSignal,
-  app: {
-    openHome: () => void
-    client: (pairedHostId: string) => RpcClient | undefined
-  }
+  app: ShortcutSendApp
 ): Promise<ShortcutSendOutcome> {
   // The saved pairings, not the usable ones: a key the keychain won't give up yet is still paired.
   const paired = await loadStoredHostProfiles().catch(() => null)
@@ -56,19 +68,15 @@ export async function attemptShortcutSend(
   if (Date.now() - send.createdAt > AGENT_SESSION_MAX_NEW_OPERATION_AGE_MS) {
     return { kind: 'too-old' }
   }
-  const executionHost = parseExecutionHostId(send.bot.executionHostId)?.id
-  if (!executionHost) {
-    return { kind: 'place-unknown' }
-  }
   const listed = await waitForListing(send, signal)
   if (signal.aborted) {
     return { kind: 'waiting' }
   }
-  if (listed === false) {
+  const place = botPlaceOf(send)
+  if (listed === false || !place) {
     return { kind: 'bot-gone' }
   }
-  const place = { pairedHostId: send.bot.pairedHostId, executionHost }
-  app.openHome()
-  const client = app.client(place.pairedHostId)
-  return client ? deliverShortcutSend(botPlaceClient(client, place), send) : { kind: 'waiting' }
+  app.openHome(send)
+  const client = app.client(place)
+  return client ? deliverShortcutSend(client, send) : { kind: 'waiting' }
 }

@@ -30,7 +30,6 @@ export function subscribeShortcutSends(listener: () => void): () => void {
   return () => listeners.delete(listener)
 }
 
-/** What Shortcuts queued and isn't done with, oldest first. */
 export function pendingShortcutSends(): readonly ShortcutSend[] {
   return sends
 }
@@ -76,7 +75,6 @@ export function noteShortcutSendTried(id: string, sessionId: string | null): voi
   )
 }
 
-/** Done with: taken by the bot's computer, or given up on with an alert. */
 export function finishShortcutSend(id: string): void {
   dropSaved(id)
   changed(sends.filter((send) => send.id !== id))
