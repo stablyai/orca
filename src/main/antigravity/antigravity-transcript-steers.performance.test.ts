@@ -55,6 +55,44 @@ it('matches a repeated request once per recorded turn when agy omitted the inter
   expect(result.journalTurns).toHaveLength(72)
   expect(prompts).toBeLessThanOrEqual(72)
 
+  const repliedStep = { ...recorded[0]!, hasAssistText: true, fullAssistDigest: digest }
+  expect(
+    matchAntigravityTranscript(
+      Array.from({ length: 800 }, (_, i) => ({
+        ...journal[0]!,
+        userItemId: `f-${i}`,
+        hasAssistText: i % 2 === 1,
+        unansweredSteer: false,
+        unrecordedFailure: i % 2 === 0
+      })),
+      Array.from({ length: 400 }, () => repliedStep)
+    ).alignmentBudgetExceeded
+  ).toBe(true)
+
+  // Work/byte budget bounds worst-case ride-along and context-prefix alignment inside the cell cap.
+  const pad = `${'x'.repeat(31_000)}\n\n`
+  const makeStep = (fullText: string, i: number): AntigravityTranscriptTurn => ({
+    ...repliedStep,
+    user: { ...repliedStep.user!, recordId: `w-${i}`, fullText, boundedText: fullText }
+  })
+  const makeFail = (t: string, i: number): AntigravityJournalTurn => ({
+    ...journal[0]!,
+    userItemId: `w-${i}`,
+    userTextDigest: digestAntigravityText(t),
+    userTextLength: t.length,
+    hasAssistText: i === 511,
+    unansweredSteer: false,
+    unrecordedFailure: i < 511
+  })
+  expect(
+    matchAntigravityTranscript(
+      Array.from({ length: 512 }, (_, i) => makeFail(`p-${i}-${'a'.repeat(20 + (i % 50))}`, i)),
+      Array.from({ length: 512 }, (_, i) =>
+        makeStep(`${pad}other-${i}-${'b'.repeat(20 + (i % 50))}`, i)
+      )
+    ).alignmentBudgetExceeded
+  ).toBe(true)
+
   // Length pruning in attachment matching stays active under prompt-match caching, and \n\n skips context-prefix parsing.
   const lead = '@src/very/long/first.ts @src/very/long/second.ts fix'
   const leadDigest = digestAntigravityText(lead)
