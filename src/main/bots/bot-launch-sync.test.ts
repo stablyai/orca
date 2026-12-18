@@ -102,6 +102,7 @@ describe('bot launch settings apply on the next turn', () => {
     })
     try {
       const listAuto = vi.fn(() => ({ automations: [] }))
+      const rememberCodexChatPicks = vi.fn()
       setStructuredAgentSessionHost(cur.host)
       const editBot = async (
         _id: string,
@@ -114,6 +115,7 @@ describe('bot launch settings apply on the next turn', () => {
       const runtime = {
         bots: { enabled: () => true, list: () => [saved], update: editBot },
         ensureStructuredAgentSessionHost: async () => undefined,
+        updateClientNativeChatSessionOptions: rememberCodexChatPicks,
         getOrchestrationDb: () => db,
         listAutomationsForScope: listAuto,
         listAutomationRunsByAutomation: () => new Map(),
@@ -178,6 +180,7 @@ describe('bot launch settings apply on the next turn', () => {
       await cur.settleAccepted(t2.clientMessageId, 't-2')
       await seed('other-ws', sonnet, 'folder:unrelated')
       await seed('other-provider', { model: 'gpt-5.4' }, undefined, true)
+      await seed('codex-outside', { model: 'gpt-5.4' }, 'folder:unrelated', true)
       await seed(groupId, { model: m, effort: 'high' })
       await seed(threadId, { model: m, effort: 'high' }, 'folder:group')
       expect(await pick(threadId, 'effort', 'low')).toBe(true)
@@ -267,6 +270,14 @@ describe('bot launch settings apply on the next turn', () => {
         ctx
       )
       expect(saved.launch).toBeUndefined()
+      const codexMutation = {
+        type: 'apply-picks',
+        agent: 'codex',
+        sessionId: 'codex-outside',
+        picks: [{ modelId: 'gpt-5.4', optionId: 'model', value: 'gpt-5.4' }]
+      } as const
+      await legacyWrite.handler(codexMutation, ctx)
+      expect(rememberCodexChatPicks).toHaveBeenCalledWith(codexMutation)
       await save({ model: m, options: { effort: 'medium' } })
       expect(rec('home-chat')).toMatchObject({ model: 'claude-opus-4-6', effort: 'low' })
       expect(rec(threadId)).toMatchObject({ model: m, effort: 'low' })
