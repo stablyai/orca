@@ -16,10 +16,10 @@ test('@golden adds and dictates a Markdown review note from the keyboard', async
         (event) => {
           event.stopImmediatePropagation()
           const input = document.activeElement
-          if (!(input instanceof HTMLTextAreaElement)) {
+          if (!(input instanceof HTMLTextAreaElement) || !(event instanceof CustomEvent)) {
             return
           }
-          const action = (event as CustomEvent<string>).detail
+          const action = event.detail
           if (action === 'toggle' && input.dataset.voiceAction !== 'start') {
             input.dataset.voiceAction = 'start'
           } else if (action === 'toggle') {
