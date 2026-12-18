@@ -11,6 +11,15 @@ import { recordOrcadServedProfile } from '../orcad-served-profile'
 import { loadOrchestrationDbClassIfPresent } from '../../runtime/orchestration/db/orchestration-db-class'
 
 const PROFILE_WRITER_IDLE_STOP_MS = 60_000
+const PROFILE_WRITER_MAX_IDLE_MS = 120_000
+
+function orcadProfileWriterIdlePolicy() {
+  return {
+    writerIdleStopMs: PROFILE_WRITER_IDLE_STOP_MS,
+    // Only extend after repeated short reopens on hosts without the WSL memory budget.
+    writerIdleStopMaxMs: isWslHostOrcadProcess() ? undefined : PROFILE_WRITER_MAX_IDLE_MS
+  }
+}
 
 /** Main's WSL startup steps, for a desktop backend core that loads the store in main's place. */
 export type ProfileStateWslStartup = {
@@ -62,9 +71,7 @@ export async function createOrcadProfileStateStartup(
     profileId: profile.profile.id,
     runtime: 'orcad',
     storageAuthority: 'runtime',
-    writerIdleStopMs: PROFILE_WRITER_IDLE_STOP_MS,
-    // Extend the grace period after repeated short reopens, except on memory-constrained WSL hosts.
-    writerIdleStopMaxMs: isWslHostOrcadProcess() ? undefined : 2 * PROFILE_WRITER_IDLE_STOP_MS
+    ...orcadProfileWriterIdlePolicy()
   })
   const authority = {
     backend: result.backend,
