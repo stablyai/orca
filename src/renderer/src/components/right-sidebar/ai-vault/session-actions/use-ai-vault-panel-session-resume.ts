@@ -52,15 +52,28 @@ export function useAiVaultPanelSessionResume(args: {
     [workspaceId, resolveSessionWorktree, ownerWorkspaces, repos]
   )
   const getSessionRowResumeArgs = useCallback(
-    (session: AiVaultSession) => ({
-      session,
-      worktreeInfo: getSessionWorktreeInfo(session),
-      activeWorktreeId: workspaceId,
-      worktrees: ownerWorkspaces,
-      repos,
-      targetState: resumeTargetState
-    }),
-    [workspaceId, getSessionWorktreeInfo, ownerWorkspaces, repos, resumeTargetState]
+    (session: AiVaultSession) => {
+      const baseWorktreeInfo = withAiVaultCurrentWorktreeStatus(
+        resolveSessionWorktree(session),
+        workspaceId
+      )
+      return {
+        session,
+        worktreeInfo: preferActiveWorktreeOnTiedOwnership({
+          session,
+          worktreeInfo: baseWorktreeInfo,
+          activeWorktreeId: workspaceId,
+          ownerWorkspaces,
+          repos
+        }),
+        ownershipFallbackWorktreeId: baseWorktreeInfo?.worktreeId ?? null,
+        activeWorktreeId: workspaceId,
+        worktrees: ownerWorkspaces,
+        repos,
+        targetState: resumeTargetState
+      }
+    },
+    [workspaceId, resolveSessionWorktree, ownerWorkspaces, repos, resumeTargetState]
   )
   const getSessionResumeState = useCallback(
     (session: AiVaultSession) =>

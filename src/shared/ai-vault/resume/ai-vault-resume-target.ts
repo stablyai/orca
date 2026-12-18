@@ -197,6 +197,22 @@ function getAiVaultResumeFolderTargetStatus<R extends FolderHostRepo>(
   )
 }
 
+/** Folder rows may inherit their execution host from the project group; ownership resolution and
+ *  resume validation must agree on this rule or they classify the same workspace differently. */
+export function resolveAiVaultFolderRowHostId(
+  workspace: { executionHostId?: string | null; connectionId?: string | null },
+  group: { executionHostId?: string | null; connectionId?: string | null } | undefined
+): ExecutionHostId | null {
+  const stampedHostId = normalizeExecutionHostId(
+    workspace.executionHostId ?? group?.executionHostId
+  )
+  if (stampedHostId) {
+    return stampedHostId
+  }
+  const connectionId = (workspace.connectionId ?? group?.connectionId ?? '').trim()
+  return connectionId ? toSshExecutionHostId(connectionId) : null
+}
+
 function getAiVaultResumeFolderExecutionHostId<R extends FolderHostRepo>(
   catalog: FolderHostCatalog<R>,
   folderWorkspaceId: string
@@ -207,13 +223,9 @@ function getAiVaultResumeFolderExecutionHostId<R extends FolderHostRepo>(
   }
 
   const group = catalog.projectGroups.find((entry) => entry.id === workspace.projectGroupId)
-  const groupHostId = normalizeExecutionHostId(workspace.executionHostId ?? group?.executionHostId)
-  if (groupHostId) {
-    return groupHostId
-  }
-  const explicitConnectionId = (workspace.connectionId ?? group?.connectionId ?? '').trim()
-  if (explicitConnectionId) {
-    return toSshExecutionHostId(explicitConnectionId)
+  const rowHostId = resolveAiVaultFolderRowHostId(workspace, group)
+  if (rowHostId) {
+    return rowHostId
   }
   return mergeAiVaultResumeExecutionHostIds(
     findFolderWorkspaceCandidateRepos(catalog, folderWorkspaceId).map(getRepoExecutionHostId)

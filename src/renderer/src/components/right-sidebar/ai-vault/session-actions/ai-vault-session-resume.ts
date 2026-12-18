@@ -54,6 +54,8 @@ export function resolveAiVaultSessionResumeState(args: {
   sessionExecutionHostId?: AiVaultSession['executionHostId'] | null
   worktreeInfo: AiVaultSessionWorktreeInfo | null
   activeWorktreeId: string | null
+  /** Pre-tie-break owner kept as a fallback: the active workspace the tie-break prefers may itself fail target validation. */
+  ownershipFallbackWorktreeId?: string | null
   worktrees: readonly Worktree[]
   repos: readonly Repo[]
   targetState?: AiVaultSessionResumeTargetState
@@ -65,10 +67,9 @@ export function resolveAiVaultSessionResumeState(args: {
 
   const candidateWorktreeIds = [
     sessionWorktreeId,
-    args.activeWorktreeId && args.activeWorktreeId !== sessionWorktreeId
-      ? args.activeWorktreeId
-      : null
-  ].filter((value): value is string => Boolean(value))
+    args.activeWorktreeId,
+    args.ownershipFallbackWorktreeId ?? null
+  ].filter((value, index, all): value is string => Boolean(value) && all.indexOf(value) === index)
   const targetState = resolveAiVaultResumeTargetState(args)
 
   for (const worktreeId of candidateWorktreeIds) {
