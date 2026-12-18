@@ -1,6 +1,8 @@
 import { claimHostMallocTunables } from '../memory/host-malloc-tunables'
-import { withHostProcessBootstrap } from '../ipc/pty/host-env/host-process-bootstrap'
-import { dropInheritedOrcaIdentityEnv } from '../ipc/pty/host-env/inherited-orca-identity-env'
+import {
+  dropInheritedOrcaIdentityEnv,
+  withHostProcessBootstrap
+} from '../ipc/pty/host-env/host-process-bootstrap'
 import { parseArgs } from './launch/daemon-command-arguments'
 import { randomUUID } from 'node:crypto'
 import { readFileSync } from 'node:fs'

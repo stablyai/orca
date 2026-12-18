@@ -16,7 +16,8 @@ let capturedServerOptions: CapturedServerOptions | null = null
 vi.mock('../memory/host-malloc-tunables', () => ({
   claimHostMallocTunables: vi.fn()
 }))
-vi.mock('../ipc/pty/host-env/inherited-orca-identity-env', () => ({
+vi.mock(import('../ipc/pty/host-env/host-process-bootstrap'), async (original) => ({
+  ...(await original()),
   dropInheritedOrcaIdentityEnv: vi.fn()
 }))
 vi.mock('../cli/appimage/appimage-generation-lease', () => ({

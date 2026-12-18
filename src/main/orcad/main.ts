@@ -1,6 +1,8 @@
 import { claimHostMallocTunables } from '../memory/host-malloc-tunables'
-import { withHostProcessBootstrap } from '../ipc/pty/host-env/host-process-bootstrap'
-import { dropInheritedOrcaIdentityEnv } from '../ipc/pty/host-env/inherited-orca-identity-env'
+import {
+  dropInheritedOrcaIdentityEnv,
+  withHostProcessBootstrap
+} from '../ipc/pty/host-env/host-process-bootstrap'
 import { readFile } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
 import process from 'node:process'

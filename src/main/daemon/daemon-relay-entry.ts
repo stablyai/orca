@@ -1,6 +1,8 @@
 import { claimHostMallocTunables } from '../memory/host-malloc-tunables'
-import { withHostProcessBootstrap } from '../ipc/pty/host-env/host-process-bootstrap'
-import { dropInheritedOrcaIdentityEnv } from '../ipc/pty/host-env/inherited-orca-identity-env'
+import {
+  dropInheritedOrcaIdentityEnv,
+  withHostProcessBootstrap
+} from '../ipc/pty/host-env/host-process-bootstrap'
 import { leaseAppImageGenerationForCurrentProcess } from '../cli/appimage/appimage-generation-lease'
 import { readCurrentProcessMacSystemResolverHealth } from '../network/macos-system-resolver-health'
 import { probeMacosLoginSessionAlive } from '../providers/shell-launch/macos/tcc-login-shell'

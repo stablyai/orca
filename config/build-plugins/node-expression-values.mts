@@ -1,4 +1,4 @@
-import { dirname, isAbsolute, resolve, sep } from 'node:path'
+import { dirname, isAbsolute, join, resolve, sep } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 import type { ESTree } from 'vite'
 import { createInvocations, unwrap, type Invocation, type Value } from './node-invocation.mts'
@@ -8,6 +8,7 @@ const globals = new Set([
   'global',
   'Object',
   'Reflect',
+  'console',
   'process',
   'module',
   'URL',
@@ -22,7 +23,10 @@ const properties = new Map([
   ['module.Module', 'module'],
   ['url.pathToFileURL', 'pathToFileURL'],
   ['url.fileURLToPath', 'fileURLToPath'],
-  ['url.URL', 'URL']
+  ['url.URL', 'URL'],
+  ['path.default', 'path'],
+  ['path.join', 'path.join'],
+  ['path.resolve', 'path.resolve']
 ])
 
 function text(value: string): Value {
@@ -56,7 +60,10 @@ function loaderBase(input: string, file: string) {
 export function createNodeExpressions(
   file: string,
   binding: (id: ESTree.BindingIdentifier | ESTree.ThisExpression) => Value[] | undefined,
-  hostExports: ReadonlyMap<string, string> = new Map()
+  host?: {
+    exports: ReadonlyMap<string, readonly string[]>
+    modulePath: (source: string, base: string) => string | undefined
+  }
 ) {
   const cache = new WeakMap<ESTree.Node, Value[]>()
   const loader: Value = { type: 'Loader', method: 'require', base: dirname(file) }
@@ -72,16 +79,12 @@ export function createNodeExpressions(
     return globals.has(name) ? name : undefined
   }
 
-  function moduleBinding(path: string): Value {
+  function moduleBinding(path: string, base = dirname(file)): Value {
     const name = path.replace(/^node:/, '')
-    if (name === 'process' || name === 'module' || name === 'url') {
+    if (name === 'process' || name === 'module' || name === 'url' || name === 'path') {
       return name
     }
-    const stem = path
-      .split(/[?#]/)[0]
-      .split(/[/\\]/)
-      .at(-1)
-      ?.replace(/\.[cm]?[jt]sx?$/, '')
+    const stem = host?.modulePath(path, base)
     return stem ? `exports:${stem}` : undefined
   }
 
@@ -114,16 +117,20 @@ export function createNodeExpressions(
     }
     if (typeof owner === 'string') {
       if (owner.startsWith('exports:')) {
-        return [hostExports.get(name) === owner.slice(8) ? name : undefined]
+        return [host?.exports.get(name)?.includes(owner.slice(8)) ? name : undefined]
       }
       const path = `${owner}.${name}`
-      return [owner === 'Object' || owner === 'Reflect' ? path : properties.get(path)]
+      return [
+        owner === 'Object' || owner === 'Reflect' || owner === 'console'
+          ? path
+          : properties.get(path)
+      ]
     }
     if (owner?.type === 'Loader' && name === 'resolve') {
       return [{ ...owner, method: 'resolve' }]
     }
-    if (owner?.type === 'URL' && name === 'href') {
-      return [text(owner.value)]
+    if (owner?.type === 'URL' && (name === 'href' || name === 'pathname')) {
+      return [text(name === 'href' ? owner.value : new URL(owner.value).pathname)]
     }
     if (owner?.type === 'List') {
       return values(owner.elements[Number(name)])
@@ -161,11 +168,22 @@ export function createNodeExpressions(
       return strings(args[0]).map((path) =>
         target.method === 'resolve'
           ? text(path.startsWith('.') ? resolve(target.base, path) : path)
-          : moduleBinding(path)
+          : moduleBinding(path, target.base)
       )
     }
+    if (target === 'path.join' || target === 'path.resolve') {
+      const parts: string[] = []
+      for (const arg of args) {
+        const options = strings(arg)
+        if (options.length !== 1) {
+          return [node]
+        }
+        parts.push(options[0])
+      }
+      return [text(target === 'path.join' ? join(...parts) : resolve(...parts))]
+    }
     if (target === 'getBuiltinModule') {
-      return strings(args[0]).map(moduleBinding)
+      return strings(args[0]).map((path) => moduleBinding(path))
     }
     if (target === 'pathToFileURL' || target === 'fileURLToPath') {
       return strings(args[0]).map((path) => {
@@ -181,7 +199,7 @@ export function createNodeExpressions(
 
   function evaluate(node: ESTree.Node): Value[] {
     if (node.type === 'Identifier') {
-      return binding(node) ?? [hostExports.has(node.name) ? node.name : global(node.name)]
+      return binding(node) ?? [host?.exports.has(node.name) ? node.name : global(node.name)]
     }
     if (node.type === 'ThisExpression') {
       return binding(node) ?? [undefined]
@@ -245,7 +263,7 @@ export function createNodeExpressions(
       return values(node.argument)
     }
     if (node.type === 'ImportExpression') {
-      return strings(node.source).map(moduleBinding)
+      return strings(node.source).map((path) => moduleBinding(path))
     }
     if (node.type === 'NewExpression') {
       if (!values(node.callee).includes('URL')) {

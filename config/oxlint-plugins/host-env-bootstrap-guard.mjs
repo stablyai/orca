@@ -1,5 +1,9 @@
+// Static checks cover conventional module requests and aliases. Layer 1 requires a live host token.
+// Layer 3's 198 CLI smoke probes use a Proxy to catch every protected env write during those runs.
+import { dirname, isAbsolute, relative, resolve } from 'node:path'
+import { fileURLToPath } from 'node:url'
 import { unwrap } from '../build-plugins/node-invocation.mts'
-import { createBindings, hostCalls } from './host-env-bindings.mjs'
+import { createBindings } from './host-env-bindings.mjs'
 
 const hostEntries = new Set([
   'src/main/daemon/daemon-entry.ts',
@@ -13,13 +17,40 @@ const launchEnvOwners = new Set([
   'src/main/updater/serve-update-handoff.ts',
   'src/main/orcad/host-lifecycle/orcad-lifecycle.ts'
 ])
-const bootstrap = /(?:^|[/\\])host-process-(bootstrap|token)(?:\.[cm]?[jt]sx?)?(?:[?#].*)?$/
+const hostEnv = 'src/main/ipc/pty/host-env'
+const bootstrap = `${hostEnv}/host-process-bootstrap`
+const token = `${hostEnv}/host-process-token`
+const hostCalls = new Map([
+  ['withHostProcessBootstrap', [bootstrap]],
+  ['withLiveHostProcessToken', [token]],
+  ['dropInheritedOrcaIdentityEnv', [bootstrap, `${hostEnv}/inherited-orca-identity-env`]],
+  ['claimHostMallocTunables', ['src/main/memory/host-malloc-tunables']]
+])
+
+function bindings(context) {
+  const file = resolve(context.cwd, context.filename)
+  function modulePath(source, base = dirname(file)) {
+    try {
+      const path = /^file:/i.test(source)
+        ? fileURLToPath(source)
+        : decodeURIComponent(source.split(/[?#]/)[0])
+      const target = path.startsWith('@/')
+        ? resolve(context.cwd, 'src', path.slice(2))
+        : path.startsWith('.') || isAbsolute(path)
+          ? resolve(base, path)
+          : undefined
+      return target && filename(context, target).replace(/\.[cm]?[jt]sx?$/, '')
+    } catch {
+      return undefined
+    }
+  }
+  return { ...createBindings(context, file, { exports: hostCalls, modulePath }), modulePath }
+}
+
 const tests = /(?:^|\/)(?:tests|__tests__)\/|\.(?:test|spec)\./
 
-function filename(context) {
-  const path = context.filename.replaceAll('\\', '/')
-  const root = `${context.cwd.replaceAll('\\', '/')}/`
-  return path.startsWith(root) ? path.slice(root.length) : path
+function filename(context, path = context.filename) {
+  return relative(context.cwd, resolve(context.cwd, path)).replaceAll('\\', '/')
 }
 
 function typeOnly(node) {
@@ -36,30 +67,31 @@ function entryOnly(context) {
   if (
     tests.test(file) ||
     hostEntries.has(file) ||
-    !/host|withHostProcessBootstrap|withLiveHostProcessToken|\\|\+|\${/.test(
-      context.sourceCode.text
-    )
+    !/host|%[a-f0-9]{2}|\\|\+|\${/i.test(context.sourceCode.text)
   ) {
     return {}
   }
 
-  const { strings, invocations } = createBindings(context)
+  const { strings, invocations, modulePath, skipped } = bindings(context)
   function report(node) {
+    if (skipped(node)) {
+      return
+    }
     context.report({
       node,
       message:
         'Only daemon-entry, daemon-relay-entry and orcad/main may acquire a host process bootstrap token (#71704).'
     })
   }
-  function check(node, source) {
+  function check(node, source, base) {
     const match = strings(source)
-      .map((path) => bootstrap.exec(path))
-      .find(Boolean)
+      .map((path) => modulePath(path, base))
+      .find((path) => path === bootstrap || path === token)
     if (!match) {
       return
     }
     if (
-      match[1] === 'token' &&
+      match === token &&
       node.type === 'ImportDeclaration' &&
       node.specifiers.length &&
       node.specifiers.every(
@@ -89,7 +121,7 @@ function entryOnly(context) {
     CallExpression(node) {
       for (const { target, args, bound } of invocations(node)) {
         if (!bound && target?.method === 'require') {
-          check(node, args[0])
+          check(node, args[0], target.base)
         }
         if (!bound && target === 'withHostProcessBootstrap') {
           report(node)
@@ -114,14 +146,14 @@ function noTopLevelMutation(context) {
     tests.test(file) ||
     launchEnvOwners.has(file) ||
     /\/(?:test-harness|[^/]*test-(?:support|fixture))/.test(file) ||
-    !/process|withHostProcessBootstrap|withLiveHostProcessToken|dropInheritedOrcaIdentityEnv|claimHostMallocTunables|\\|\+|\${/.test(
+    !/process|%[a-f0-9]{2}|dropInheritedOrcaIdentityEnv|claimHostMallocTunables|\\|\+|\${/i.test(
       context.sourceCode.text
     )
   ) {
     return {}
   }
 
-  const { eager, invocations, key, strings, values } = createBindings(context)
+  const { eager, invocations, key, strings, values } = bindings(context)
   function report(node) {
     context.report({
       node,

@@ -10,7 +10,7 @@ const mutation = 'no-top-level-process-env-mutation'
 
 function checkBoth(name, valid, invalid) {
   for (const ext of ['ts', 'tsx']) {
-    const filename = `src/main/module.${ext}`
+    const filename = `src/main/ipc/pty/host-env/module.${ext}`
     describe(ext, () => {
       tester.run(name, plugin.rules[name], {
         valid: valid.map((code) => ({ filename, code })),
@@ -30,6 +30,9 @@ checkBoth(
     "export type * from './host-process-bootstrap'",
     "import { assertLiveHostProcessBootstrap, type HostProcessBootstrap } from './host-process-token'",
     "import { other } from './host-process-bootstrap-test-helper'",
+    "import { withHostProcessBootstrap } from './other/host-process-bootstrap'; withHostProcessBootstrap()",
+    "function safe(){}; ((load = require) => load('./host-process-bootstrap'))(safe)",
+    "((x = require('./host-process-bootstrap')) => x)(true)",
     "const p = './host-process-bootstrap'; log(p)",
     "const p = './host-process-bootstrap'; function read(p) { require(p) }",
     "const p = './host-process-bootstrap'; for (const p = './other'; ready;) require(p)",
@@ -67,6 +70,8 @@ checkBoth(
     "require('./host-' + 'process-' + 'bootstrap.ts')",
     'const part = "process"; import(`./host-${part}-bootstrap.js`)',
     "import(new URL('./host-process-bootstrap.js', import.meta.url).href)",
+    "import(new URL('./%68ost-process-bootstrap.ts', import.meta.url))",
+    "import('./%68ost-process-bootstrap.ts')",
     "import(new URL('./host-process-bootstrap.ts', require('node:url').pathToFileURL(__filename)))",
     "process.getBuiltinModule('node:module').createRequire(__filename)('./host-process-bootstrap.ts')",
     "const {createRequire: make} = await import('module'); make(import.meta.url)('./host-process-bootstrap')",
@@ -94,6 +99,8 @@ checkBoth(
     'let env = process.env; ({env} = {env: {...env}}); delete env.X',
     '((e) => { e = {...e}; delete e.X })(process.env)',
     '((x = delete process.env.X) => x)(true)',
+    'function safe() {} ((x = delete process.env.X) => x)(safe)',
+    'let e = process.env; switch (flag) {case true: e = {}; break; default: e = {...e}} delete e.X',
     'let e = {}; ((x = (e = process.env)) => x)(true); delete e.X',
     'let e = process.env; if (flag) e = {}; else e = {...e}; delete e.X',
     'let e = {}; if (flag) e = process.env; else delete e.X',
@@ -105,7 +112,9 @@ checkBoth(
     "const patch = { title: 'orca' }; Object.assign(process, {...patch})",
     'function claimHostMallocTunables() {} claimHostMallocTunables()',
     'function withHostProcessBootstrap() {} withHostProcessBootstrap()',
-    "import { claimHostMallocTunables } from './other'; claimHostMallocTunables()",
+    "import { claimHostMallocTunables } from './other/host-malloc-tunables'; claimHostMallocTunables()",
+    "import { withHostProcessBootstrap } from './other/host-process-bootstrap'; withHostProcessBootstrap()",
+    "const h = require('./other/inherited-orca-identity-env'); h.dropInheritedOrcaIdentityEnv()",
     "const helpers = require('./other'); helpers.dropInheritedOrcaIdentityEnv()",
     'let e = process.env; e = { ...e }; delete e.X',
     'Object.assign({}, process.env)',
@@ -143,6 +152,8 @@ checkBoth(
     'const e = custom || process.env; delete e.X',
     'const p = flag ? process : {env: {}}; delete p.env.X',
     'let e = process.env; if (flag) e = {...e}; delete e.X',
+    'let e = process.env; switch (flag) {case true: e = {}} delete e.X',
+    'let e = process.env; ((x = (e = {})) => x)(flag ? true : undefined); delete e.X',
     'let e = {}; if (flag) e = process.env; else e = {}; delete e.X',
     'let e; ({env: e} = process); delete e.X',
     'let e; for ([e] of [[process.env]]) delete e.X',
@@ -215,10 +226,10 @@ checkBoth(
     "const method = 'set'; const key = 'env'; Reflect[method](process, key, {})",
     'dropInheritedOrcaIdentityEnv(host)',
     'claimHostMallocTunables(host)',
-    "import * as malloc from './host-malloc-tunables'; malloc.claimHostMallocTunables(host)",
-    "const {dropInheritedOrcaIdentityEnv: drop} = require('./inherited-orca-identity-env'); drop(host)",
+    "import * as malloc from '../../../memory/host-malloc-tunables'; malloc.claimHostMallocTunables(host)",
+    "const {dropInheritedOrcaIdentityEnv: drop} = require('./host-process-bootstrap'); drop(host)",
     "withHostProcessBootstrap('daemon-entry', callback)",
-    "import { claimHostMallocTunables as claim } from './host-malloc-tunables'; claim(host)"
+    "import { claimHostMallocTunables as claim } from '../../../memory/host-malloc-tunables'; claim(host)"
   ]
 )
 
@@ -230,9 +241,16 @@ tester.run(entry, plugin.rules[entry], {
     'src/main/ipc/pty/host-env/host-process-bootstrap.ts',
     'src/main/host.test.ts',
     'tests/bootstrap.ts'
-  ].map((filename) => ({ filename, code: "import './host-process-bootstrap'" })),
+  ].map((filename) => ({
+    filename,
+    code: "import '@/main/ipc/pty/host-env/host-process-bootstrap'"
+  })),
   invalid: [
-    { filename: 'src/main/daemon/other.ts', code: "import './host-process-bootstrap'", errors: 1 }
+    {
+      filename: 'src/main/daemon/other.ts',
+      code: "import '../ipc/pty/host-env/host-process-bootstrap'",
+      errors: 1
+    }
   ]
 })
 

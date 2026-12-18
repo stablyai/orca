@@ -36,6 +36,8 @@ describe('static module requests on disk', () => {
     'let load; (() => { load = require })(); load("./chunks/node-daemon-12345678.js")',
     'let load; load ??= require; load("./chunks/node-daemon-12345678.js")',
     'let load; [load] = [require]; load("./chunks/node-daemon-12345678.js")',
+    'let load; for ([load] of [[require]]) load("./chunks/node-daemon-12345678.js")',
+    'let load = require; ((x = (load = log)) => x)(true); load("./chunks/node-daemon-12345678.js")',
     'const find = require.resolve.bind(require, "./chunks/node-daemon-12345678.js"); require(find())',
     'const load = require.bind(null, "./chunks/node-daemon-12345678.js"); load()',
     'const args = ["./chunks/node-daemon-12345678.js"]; require.apply(null, args)',
@@ -91,7 +93,8 @@ describe('static module requests on disk', () => {
     writeFileSync(
       join(dir, 'nested', 'cli.js'),
       `
-      const load = require('module').createRequire(${JSON.stringify(join(dir, 'index.js'))})
+      const base = require('node:path').join(__dirname, '..', 'index.js')
+      const load = require('module').createRequire(base)
       module.exports = () => load('./chunks/node-daemon-12345678.js')
     `
     )
@@ -106,8 +109,15 @@ describe('static module requests on disk', () => {
       `
       let load = require
       switch (flag) { case 1: const load = log; load('./chunks/node-daemon-12345678.js') }
-      load = log
-      load('./chunks/node-daemon-12345678.js')
+      function safe() {}
+      const path = './chunks/node-daemon-12345678.js'
+      ;((loader = require) => loader(path))(safe)
+      ;((x = require(path)) => x)(true)
+      if (flag) load = log; else load = safe
+      load(path)
+      load = require
+      switch (flag) { case 1: load = log; break; default: load = safe }
+      load(path)
     `
     )
     expect(auditBuiltCliOutMainEntries(dir, ['cli'])).toEqual([])

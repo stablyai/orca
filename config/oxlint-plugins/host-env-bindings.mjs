@@ -1,17 +1,10 @@
+import { AliasWrites } from '../build-plugins/node-alias-writes.mts'
 import { createNodeExpressions } from '../build-plugins/node-expression-values.mts'
 import { unwrap } from '../build-plugins/node-invocation.mts'
-
-export const hostCalls = new Map([
-  ['withHostProcessBootstrap', 'host-process-bootstrap'],
-  ['withLiveHostProcessToken', 'host-process-token'],
-  ['dropInheritedOrcaIdentityEnv', 'inherited-orca-identity-env'],
-  ['claimHostMallocTunables', 'host-malloc-tunables']
-])
 
 const functions = new Set(['FunctionDeclaration', 'FunctionExpression', 'ArrowFunctionExpression'])
 const branches = new Set([
   'LogicalExpression',
-  'SwitchCase',
   'CatchClause',
   'ForStatement',
   'ForOfStatement',
@@ -23,24 +16,6 @@ function contains(parent, node) {
   return parent.start <= node.start && node.end <= parent.end
 }
 
-// Each arm starts from the same set of aliases. A missing arm preserves the incoming values.
-function afterWrites(initial, writes) {
-  let result = initial
-  for (const change of writes.values()) {
-    if (change.consequent) {
-      result = [
-        ...new Set([
-          ...afterWrites(result, change.consequent),
-          ...afterWrites(result, change.alternate)
-        ])
-      ]
-    } else {
-      result = change.optional ? [...result, ...change.next] : change.next
-    }
-  }
-  return result
-}
-
 function outer(node) {
   while (unwrap(node.parent) === node) {
     node = node.parent
@@ -48,11 +23,11 @@ function outer(node) {
   return node
 }
 
-export function createBindings(context) {
+export function createBindings(context, file, host) {
   const { values, strings, key, member, invocations, moduleBinding } = createNodeExpressions(
-    context.filename,
+    file,
     binding,
-    hostCalls
+    host
   )
   const definitions = new WeakMap()
   const calls = new WeakMap()
@@ -106,9 +81,10 @@ export function createBindings(context) {
   }
 
   function eager(node) {
-    if (frame(node)) {
-      return false
-    }
+    return !frame(node) && !skipped(node)
+  }
+
+  function skipped(node) {
     for (let child = node; child.parent; child = child.parent) {
       const parent = child.parent
       if (
@@ -116,10 +92,10 @@ export function createBindings(context) {
         parent.right === child &&
         !parameter(parent).includes(undefined)
       ) {
-        return false
+        return true
       }
     }
-    return true
+    return false
   }
 
   function project(id, pattern, source) {
@@ -146,6 +122,9 @@ export function createBindings(context) {
   function parameter(id) {
     let pattern = id
     while (pattern.parent && !functions.has(pattern.parent.type)) {
+      if (pattern.parent.type === 'VariableDeclarator' && pattern === pattern.parent.id) {
+        return project(id, pattern, values(pattern.parent.init))
+      }
       pattern = pattern.parent
     }
     const fn = pattern.parent
@@ -200,6 +179,9 @@ export function createBindings(context) {
           : values(node.init)
       return project(name, node.id, source)
     }
+    if (type === 'FunctionName' || type === 'ClassName') {
+      return [node]
+    }
     return type === 'Parameter' ? parameter(name) : [undefined]
   }
 
@@ -231,26 +213,26 @@ export function createBindings(context) {
         continue
       }
       if (parent.type === 'AssignmentPattern' && child === parent.right) {
-        if (!parameter(parent).includes(undefined)) {
+        const inputs = parameter(parent)
+        if (!inputs.includes(undefined)) {
           return
+        }
+        optional ||= inputs.length > 1
+      } else if (parent.type === 'SwitchStatement') {
+        if (!contains(parent, id)) {
+          arms.push(parent)
         }
       } else if (parent.type === 'IfStatement' || parent.type === 'ConditionalExpression') {
         if (contains(parent, id)) {
           return
         }
-        arms.push([parent, child === parent.consequent ? 'consequent' : 'alternate'])
+        arms.push(parent)
       } else if (branches.has(parent.type) && child !== parent.left) {
         optional = true
       }
     }
-    for (const [branch, arm] of arms.toReversed()) {
-      if (!writes.has(branch)) {
-        writes.set(branch, { consequent: new Map(), alternate: new Map() })
-      }
-      writes = writes.get(branch)[arm]
-    }
     const source = loop ? loopItems(write.right) : values(write.right)
-    writes.set(write, { optional, next: project(target, write.left, source) })
+    writes.add(arms.toReversed(), write.end, optional, project(target, write.left, source))
   }
 
   function binding(id) {
@@ -283,7 +265,7 @@ export function createBindings(context) {
     if (def.parent?.kind === 'const' || def.type === 'ImportBinding') {
       return initial
     }
-    const writes = new Map()
+    const writes = new AliasWrites()
     for (const ref of variable.references) {
       if (ref.isWrite() && !ref.init) {
         const write = writeAt(ref.identifier)
@@ -292,8 +274,8 @@ export function createBindings(context) {
         }
       }
     }
-    return afterWrites(initial, writes)
+    return writes.apply(initial)
   }
 
-  return { eager, invocations, key, strings, values }
+  return { eager, invocations, key, skipped, strings, values }
 }

@@ -1,3 +1,5 @@
+// Static checks cover conventional module requests and aliases. Layer 1 requires a live host token.
+// Layer 3's 198 CLI smoke probes use a Proxy to catch every protected env write during those runs.
 import { existsSync, readFileSync, statSync } from 'node:fs'
 import { dirname, isAbsolute, join, relative, resolve, sep } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'

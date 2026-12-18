@@ -1,4 +1,5 @@
 import { type ESTree, Visitor } from 'vite'
+import { AliasWrites, type Branch } from './node-alias-writes.mts'
 import { createNodeExpressions } from './node-expression-values.mts'
 import type { Invocation, Value } from './node-invocation.mts'
 
@@ -6,7 +7,14 @@ type Read = () => Value[]
 type Write = { scope: Scope; end: number; read: Read }
 type Binding = { initial: Read; writes: Write[] }
 type Frame = ESTree.Program | ESTree.Function | ESTree.ArrowFunctionExpression
-type Scope = { parent?: Scope; frame: Frame; bindings: Map<string, Binding>; conditional?: boolean }
+type Scope = {
+  parent?: Scope
+  frame: Frame
+  bindings: Map<string, Binding>
+  conditional?: boolean
+  branches: Branch[]
+  defaults: Read[]
+}
 type AddRequest = (request: string, kind: 'esm' | 'require', base?: string) => void
 
 function lookup(scope: Scope | undefined, name: string): Binding | undefined {
@@ -24,16 +32,22 @@ export function visitBuiltModuleRequests(
   file: string,
   addRequest: AddRequest
 ): void {
-  let scope: Scope = { bindings: new Map(), frame: program }
+  let scope: Scope = { bindings: new Map(), frame: program, branches: [], defaults: [] }
   const owners = new WeakMap<ESTree.Node, Scope>()
   const immediate = new WeakMap<ESTree.Node, Invocation>()
   const assignments: (() => void)[] = []
-  const requests: (ESTree.CallExpression | ESTree.ImportExpression)[] = []
-  const firstCases = new Set<ESTree.SwitchCase>()
+  const requests = new Map<ESTree.CallExpression | ESTree.ImportExpression, Scope>()
+  const firstCases = new Map<ESTree.SwitchCase, ESTree.SwitchStatement>()
+  const inputs = new WeakMap<ESTree.Node, Read>()
+  const loops = new WeakMap<ESTree.Node, Read>()
   const { values, strings, key, member, invocations, moduleBinding } = createNodeExpressions(
     file,
     binding
   )
+
+  function skipped(owner: Scope) {
+    return owner.defaults.some((input) => !input().includes(undefined))
+  }
 
   function binding(id: ESTree.BindingIdentifier | ESTree.ThisExpression): Value[] | undefined {
     const owner = owners.get(id)
@@ -44,19 +58,25 @@ export function visitBuiltModuleRequests(
     if (!variable || !owner) {
       return undefined
     }
-    let result = variable.initial()
+    const writes = new AliasWrites()
     for (const write of variable.writes) {
-      const { frame, conditional } = write.scope
+      const { frame, conditional, branches, defaults } = write.scope
       if ((frame.start > id.start || frame.end < id.end) && !immediate.has(frame)) {
         continue
       }
-      if (frame !== owner.frame && write.end > id.start && !immediate.has(frame)) {
-        result = [...result, ...write.read()]
-      } else if (write.end <= id.start) {
-        result = conditional ? [...result, ...write.read()] : write.read()
+      const later = write.end > id.start
+      if ((later && (frame === owner.frame || immediate.has(frame))) || skipped(write.scope)) {
+        continue
       }
+      const optional = later || conditional || defaults.some((input) => input().length > 1)
+      writes.add(
+        branches.filter((b) => b.end <= id.start),
+        write.end,
+        optional,
+        write.read()
+      )
     }
-    return result
+    return writes.apply(variable.initial())
   }
 
   function bind(target: Scope, pattern: ESTree.Node, read: Read = () => [undefined], end?: number) {
@@ -75,6 +95,7 @@ export function visitBuiltModuleRequests(
         }
       }
     } else if (pattern.type === 'AssignmentPattern') {
+      inputs.set(pattern, read)
       bind(
         target,
         pattern.left,
@@ -93,12 +114,11 @@ export function visitBuiltModuleRequests(
   }
 
   function enter() {
-    scope = {
-      parent: scope,
-      bindings: new Map(),
-      frame: scope.frame,
-      conditional: scope.conditional
-    }
+    scope = { ...scope, parent: scope, bindings: new Map() }
+  }
+  function choice(node: Branch) {
+    enter()
+    scope.branches = [...scope.branches, node]
   }
   function branch() {
     enter()
@@ -111,11 +131,12 @@ export function visitBuiltModuleRequests(
   }
   function enterFunction(node: ESTree.Function | ESTree.ArrowFunctionExpression) {
     if (node.type === 'FunctionDeclaration' && node.id) {
-      bind(scope, node.id)
+      bind(scope, node.id, () => [node])
     }
-    scope = { parent: scope, bindings: new Map(), frame: node }
+    enter()
+    scope.frame = node
     if (node.id) {
-      bind(scope, node.id)
+      bind(scope, node.id, () => [node])
     }
     for (const [i, param] of node.params.entries()) {
       bind(scope, param, () => {
@@ -135,6 +156,11 @@ export function visitBuiltModuleRequests(
     ThisExpression(node) {
       owners.set(node, scope)
     },
+    AssignmentPattern(node) {
+      enter()
+      scope.defaults = [...scope.defaults, () => inputs.get(node)?.() ?? [undefined]]
+    },
+    'AssignmentPattern:exit': leave,
     BlockStatement: enter,
     'BlockStatement:exit': leave,
     StaticBlock: enter,
@@ -154,12 +180,13 @@ export function visitBuiltModuleRequests(
     'CatchClause:exit': leave,
     SwitchStatement(node) {
       if (node.cases[0]) {
-        firstCases.add(node.cases[0])
+        firstCases.set(node.cases[0], node)
       }
     },
     SwitchCase(node) {
-      if (firstCases.has(node)) {
-        branch()
+      const statement = firstCases.get(node)
+      if (statement) {
+        choice(statement)
       }
     },
     'SwitchStatement:exit'(node) {
@@ -167,9 +194,9 @@ export function visitBuiltModuleRequests(
         leave()
       }
     },
-    IfStatement: branch,
+    IfStatement: choice,
     'IfStatement:exit': leave,
-    ConditionalExpression: branch,
+    ConditionalExpression: choice,
     'ConditionalExpression:exit': leave,
     LogicalExpression: branch,
     'LogicalExpression:exit': leave,
@@ -179,7 +206,19 @@ export function visitBuiltModuleRequests(
     'ForStatement:exit': leave,
     ForInStatement: branch,
     'ForInStatement:exit': leave,
-    ForOfStatement: branch,
+    ForOfStatement(node) {
+      branch()
+      const owner = scope
+      const items = () =>
+        values(node.right).flatMap((v) =>
+          typeof v !== 'string' && v?.type === 'List' ? v.elements.flatMap(values) : []
+        )
+      if (node.left.type === 'VariableDeclaration') {
+        loops.set(node.left, items)
+      } else {
+        assignments.push(() => bind(owner, node.left, items, node.right.end))
+      }
+    },
     'ForOfStatement:exit': leave,
     VariableDeclaration(node) {
       let target = scope
@@ -187,7 +226,7 @@ export function visitBuiltModuleRequests(
         target = target.parent
       }
       for (const { id, init } of node.declarations) {
-        bind(target, id, () => values(init))
+        bind(target, id, loops.get(node) ?? (() => values(init)))
       }
     },
     'AssignmentExpression:exit'(node) {
@@ -216,13 +255,16 @@ export function visitBuiltModuleRequests(
       }
     },
     ExportAllDeclaration: (node) => addRequest(node.source.value, 'esm'),
-    ImportExpression: (node) => requests.push(node),
-    CallExpression: (node) => requests.push(node)
+    ImportExpression: (node) => requests.set(node, scope),
+    CallExpression: (node) => requests.set(node, scope)
   }).visit(program)
   for (const assign of assignments) {
     assign()
   }
-  for (const node of requests) {
+  for (const [node, owner] of requests) {
+    if (skipped(owner)) {
+      continue
+    }
     if (node.type === 'ImportExpression') {
       for (const path of strings(node.source)) {
         addRequest(path, 'esm')
