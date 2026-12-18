@@ -275,6 +275,11 @@ export function useEmulatorVideoStream(
       waitingForKeyFrame = false
       if (avcc) {
         if (decoder.decodeQueueSize >= AVCC_MAX_DECODE_QUEUE) {
+          // Reopening a relay replays the same cached GOP. Drain queued frames and resume at the next live IDR.
+          if (streamUrl?.endsWith('/stream.avcc')) {
+            waitingForKeyFrame = true
+            return
+          }
           resyncFromNewConnection()
           return
         }

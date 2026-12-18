@@ -55,14 +55,16 @@ export function EmulatorScreenStreamContent({
     iosVideo ? 'avcc' : 'annex-b',
     iosVideo || pairedAndroid ? previewUrl : undefined
   )
-  const iosVideoFailed = iosVideo && Boolean(videoError)
+  const relayedIos = previewUrl?.endsWith('/stream.avcc') === true
+  const iosVideoFailed = iosVideo && !relayedIos && Boolean(videoError)
   const jpeg = !pairedAndroid && !androidDeviceId && (!iosVideo || iosVideoFailed)
   const frameStream = useEmulatorFrameStream(
     jpeg ? previewUrl : undefined,
     streamKey,
     showStream && Boolean(previewUrl) && jpeg
   )
-  const mediaError = frameStream.error ?? (androidDeviceId || pairedAndroid ? videoError : null)
+  const mediaError =
+    frameStream.error ?? (androidDeviceId || pairedAndroid || relayedIos ? videoError : null)
 
   useEffect(() => {
     if (iosVideoFailed) {
