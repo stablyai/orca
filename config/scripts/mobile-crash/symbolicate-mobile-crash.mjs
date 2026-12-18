@@ -8,7 +8,11 @@ import { runProcessSync } from '@orca/process-host'
 import { isDirectInvocation } from '../tool-invocation/script-entry-detection.mjs'
 
 const REPO = 'stablyai/orca'
-const FRAME = /^(\s*(?:- \w+: )?at )(.*?) \(([^()\s]+):(\d+):(\d+)\)\s*$/
+// "- error_stack: at fn (script:1:2)" opens a stack; "at fn (script:1:2)" lines continue it.
+const FRAME = /^(\s*(?:- (\w+): )?at )(.*?) \(([^()\s]+):(\d+):(\d+)\)\s*$/
+// A version becomes a release tag and a directory name; nothing else may.
+const VERSION = /^\d+\.\d+\.\d+(?:-[0-9A-Za-z.]+)?$/
+const BUILD = /^\d+$/
 
 function field(report, label) {
   const line = report.split('\n').find((candidate) => candidate.startsWith(`${label}: `))
@@ -17,15 +21,24 @@ function field(report, label) {
 
 /** The release that holds a report's maps: the desktop's for a page crash, the app's otherwise. */
 export function mapsReleaseFor(report) {
-  const desktopVersion = field(report, 'Desktop version')
-  if (field(report, 'Source') === 'mobile-page' && desktopVersion) {
+  if (field(report, 'Source') === 'mobile-page') {
+    // A page's frames are the desktop's; the app's maps would resolve none of them.
+    const desktopVersion = field(report, 'Desktop version') ?? ''
+    if (!VERSION.test(desktopVersion)) {
+      return null
+    }
     const tag = `v${desktopVersion}`
     return { tag, asset: `orca-mobile-page-sourcemaps-${tag}.zip` }
   }
   // "0.0.40 (212)": the version names the release, the build the asset.
   const app = /^(\S+) \((\S+)\)$/.exec(field(report, 'App version') ?? '')
   const platform = (field(report, 'Platform') ?? '').split(' ')[0]
-  if (!app || (platform !== 'android' && platform !== 'ios')) {
+  if (
+    !app ||
+    !VERSION.test(app[1]) ||
+    !BUILD.test(app[2]) ||
+    (platform !== 'android' && platform !== 'ios')
+  ) {
     return null
   }
   const tag = platform === 'ios' ? `mobile-ios-symbols-v${app[1]}` : `android-v${app[1]}`
@@ -88,24 +101,35 @@ export function symbolicateReport(report, mapPaths) {
     }
     return loaded.get(script)
   }
-  return report
-    .split('\n')
-    .map((line) => {
-      const match = FRAME.exec(line)
-      const map = match ? traceMap(match[3]) : null
-      if (!map) {
+  let stack = null
+  const lines = report.split('\n').map((line) => {
+    const match = FRAME.exec(line)
+    stack = match ? (match[2] ?? stack) : null
+    const map = match ? traceMap(match[4]) : null
+    if (!map) {
+      return { line, stack }
+    }
+    // A Hermes bytecode frame's column is an offset from zero; a JS engine's columns start at one.
+    const zeroBased = /\.(?:js)?bundle$/.test(match[4])
+    const original = originalPositionFor(map, {
+      line: Number(match[5]),
+      column: Math.max(0, Number(match[6]) - (zeroBased ? 0 : 1))
+    })
+    return { line, stack, lead: match[1], fn: match[3], opens: match[2] !== undefined, original }
+  })
+  return lines
+    .map(({ line, stack: kind, lead, fn, original }, index) => {
+      if (!original || original.source === null) {
         return line
       }
-      const [, lead, fn, script, lineNumber, column] = match
-      // A Hermes bytecode frame's column is an offset from zero; a JS engine's columns start at one.
-      const zeroBased = /\.(?:js)?bundle$/.test(script)
-      const original = originalPositionFor(map, {
-        line: Number(lineNumber),
-        column: Math.max(0, Number(column) - (zeroBased ? 0 : 1))
-      })
-      return original.source === null
-        ? line
-        : `${lead}${original.name ?? fn} (${original.source}:${original.line}:${original.column + 1})`
+      // A map names what is called at a position, so a frame's own function is named where the
+      // frame below called it. A component stack lists definitions, not calls: its names stay.
+      const caller = lines[index + 1]
+      const name =
+        kind !== 'component_stack' && caller?.original && !caller.opens
+          ? (caller.original.name ?? fn)
+          : fn
+      return `${lead}${name} (${original.source}:${original.line}:${original.column + 1})`
     })
     .join('\n')
 }
@@ -121,7 +145,9 @@ if (isDirectInvocation(import.meta.url, process.argv[1])) {
   if (!directory) {
     const release = mapsReleaseFor(report)
     if (!release) {
-      console.error('The report names no app version or platform; pass --maps <directory>.')
+      console.error(
+        'The report names no release whose maps can be downloaded (a page crash needs its desktop version); pass --maps <directory>.'
+      )
       process.exit(1)
     }
     directory = downloadMaps(release)
@@ -135,5 +161,9 @@ if (isDirectInvocation(import.meta.url, process.argv[1])) {
       process.exit(1)
     }
   }
-  console.log(symbolicateReport(report, findMaps(directory)))
+  const symbolicated = symbolicateReport(report, findMaps(directory))
+  console.log(symbolicated)
+  if (symbolicated === report) {
+    console.error('No frame was resolved: these maps cover none of the scripts the report names.')
+  }
 }

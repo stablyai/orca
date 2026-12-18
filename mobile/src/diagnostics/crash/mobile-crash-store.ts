@@ -10,8 +10,10 @@ import {
 
 const MAX_REPORTS = 5
 const MAX_SEEN = 64
-// iOS reports the abort that ends a fatal JS error as a native crash, at a later launch.
-const NATIVE_ECHO_WINDOW_MS = 7 * 24 * 60 * 60 * 1000
+// iOS reports the abort that ends a fatal JS error as a native crash, in a diagnostic that covers a
+// period ending after the error: a day's reporting period at most, or the moment of the next launch.
+const NATIVE_ECHO_LEAD_MS = 24 * 60 * 60 * 1000
+const NATIVE_ECHO_LAG_MS = 5 * 60 * 1000
 
 type CrashFile = {
   reports: MobileCrashReport[]
@@ -29,15 +31,20 @@ export type MobileCrashStoreFile = {
 
 export type MobileCrashStore = {
   /** Null for a crash this build was already asked about. */
-  record: (input: MobileCrashReportInput) => MobileCrashReport | null
-  /** Newest first. */
+  record: (input: MobileCrashReportInput, options?: { hold?: boolean }) => MobileCrashReport | null
+  /** Newest first, without the held ones. */
   pending: () => MobileCrashReport[]
+  /** Offers the reports recorded on hold: what they describe turned out not to recover. */
+  offerHeld: () => void
   dismiss: (id: string) => void
   markSent: (id: string) => void
   /** A send failed: ask again at the next launch. */
   markPending: (id: string) => void
-  /** True once per fatal JS error saved in the last week: the native crash being read is that error's own abort. */
-  takeNativeEcho: () => boolean
+  /**
+   * True once per fatal JS error saved up to a day before the period ended: the native crash that
+   * period reports is that error's own abort.
+   */
+  takeNativeEcho: (period: { from: number; to: number }) => boolean
   /** Called with each report recorded while the app keeps running. */
   subscribe: (listener: (report: MobileCrashReport) => void) => () => void
 }
@@ -100,10 +107,11 @@ export function createMobileCrashStore(deps: {
   }
 
   return {
-    record(input) {
+    record(input, options) {
       const details = sanitizeCrashReportDetails(input.details)
       const report: MobileCrashReport = {
         ...deps.environment(),
+        ...input.crashedBuild,
         id: deps.newId(),
         createdAt: (deps.now?.() ?? new Date()).toISOString(),
         status: 'pending',
@@ -113,7 +121,8 @@ export function createMobileCrashStore(deps: {
         ...(input.desktopVersion ? { desktopVersion: input.desktopVersion } : {}),
         ...(input.pageBuildId ? { pageBuildId: input.pageBuildId } : {}),
         signature: mobileCrashSignature({ ...input, details }),
-        details
+        details,
+        ...(options?.hold ? { held: true } : {})
       }
       const file = read()
       const seenKey =
@@ -137,26 +146,48 @@ export function createMobileCrashStore(deps: {
         } satisfies CrashFile)
       )
       // The process is ending after any other crash; it is offered at the next launch.
-      if (isContainedMobileCrash(report)) {
+      if (isContainedMobileCrash(report) && !report.held) {
         for (const listener of listeners) {
           listener(report)
         }
       }
       return report
     },
-    pending: () => read().reports.filter((report) => report.status === 'pending'),
+    pending: () => read().reports.filter((report) => report.status === 'pending' && !report.held),
+    offerHeld() {
+      const file = read()
+      const held = file.reports.filter((report) => report.held)
+      if (held.length === 0) {
+        return
+      }
+      for (const report of held) {
+        delete report.held
+      }
+      deps.file.write(JSON.stringify(file))
+      for (const report of held) {
+        for (const listener of listeners) {
+          listener(report)
+        }
+      }
+    },
     dismiss: (id) => setStatus(id, 'dismissed'),
     markSent: (id) => setStatus(id, 'sent'),
     markPending: (id) => setStatus(id, 'pending'),
-    takeNativeEcho() {
+    takeNativeEcho(period) {
       try {
         const file = read()
-        const now = (deps.now?.() ?? new Date()).getTime()
-        const waiting = file.awaitingNativeEcho.filter((at) => now - at < NATIVE_ECHO_WINDOW_MS)
-        if (waiting.length === 0) {
+        const echo = file.awaitingNativeEcho.findIndex(
+          (at) => at >= period.from - NATIVE_ECHO_LEAD_MS && at <= period.to + NATIVE_ECHO_LAG_MS
+        )
+        if (echo === -1) {
           return false
         }
-        deps.file.write(JSON.stringify({ ...file, awaitingNativeEcho: waiting.slice(1) }))
+        deps.file.write(
+          JSON.stringify({
+            ...file,
+            awaitingNativeEcho: file.awaitingNativeEcho.filter((_at, index) => index !== echo)
+          })
+        )
         return true
       } catch {
         // Unread, the native crash is offered as its own report: a repeat, never a loss.

@@ -4,11 +4,12 @@ import { Platform } from 'react-native'
 import { OrcaCrashCapture } from '../../../modules/orca-crash-capture/src'
 import { randomV4Uuid } from '../../platform/random-v4-uuid'
 import { postMobileFeedback, type MobileFeedbackPostResult } from '../mobile-feedback-post'
-import { crashMessageLine, crashRouteLabel } from './crash-message-line'
+import { crashErrorName, crashMessageLine, crashRouteLabel } from './crash-message-line'
 import { normalizeCrashStack } from './crash-stack-frames'
 import {
   formatMobileCrashReportText,
   type MobileCrashEnvironment,
+  type MobileCrashReportInput,
   type MobileCrashReport
 } from './mobile-crash-report'
 import { createMobileCrashStore, isRecord } from './mobile-crash-store'
@@ -89,7 +90,7 @@ export function crashErrorDetails(error: unknown): Record<string, unknown> {
   try {
     if (error instanceof Error) {
       return {
-        error_name: error.name,
+        error_name: crashErrorName(error.name),
         // The name too: a connection error can keep its wording there and only a host in the message.
         error_message: crashMessageLine(error.message, error.name),
         error_stack: normalizeCrashStack(error.stack)
@@ -115,30 +116,42 @@ export function recordNativeScreenCrash(error: unknown, route: string): void {
   }
 }
 
-/** A page a desktop served failed to render; the shell is still running. */
+/** A page a desktop served failed to render. Saved on hold: the shell reloads the page once before it gives up. */
 export function recordPageCrash(
   error: { category: string; message: string },
   stacks: { stack?: string; componentStack?: string },
   page: { route: string; pageBuildId?: string; desktopVersion?: string | undefined }
 ): void {
   try {
-    mobileCrashStore.record({
-      source: 'mobile-page',
-      processType: 'webview-page',
-      reason: 'page-fault',
-      ...(page.desktopVersion ? { desktopVersion: page.desktopVersion } : {}),
-      ...(page.pageBuildId ? { pageBuildId: page.pageBuildId } : {}),
-      details: {
-        error_name: error.category,
-        error_message: crashMessageLine(error.message, error.category),
-        // Normalized again here: the page is the desktop's code, and this is the app's own boundary.
-        error_stack: normalizeCrashStack(stacks.stack) || undefined,
-        component_stack: normalizeCrashStack(stacks.componentStack) || undefined,
-        route: crashRouteLabel(page.route)
-      }
-    })
+    mobileCrashStore.record(
+      {
+        source: 'mobile-page',
+        processType: 'webview-page',
+        reason: 'page-fault',
+        ...(page.desktopVersion ? { desktopVersion: page.desktopVersion } : {}),
+        ...(page.pageBuildId ? { pageBuildId: page.pageBuildId } : {}),
+        details: {
+          error_name: crashErrorName(error.category),
+          error_message: crashMessageLine(error.message, error.category),
+          // Normalized again here: the page is the desktop's code, and this is the app's own boundary.
+          error_stack: normalizeCrashStack(stacks.stack) || undefined,
+          component_stack: normalizeCrashStack(stacks.componentStack) || undefined,
+          route: crashRouteLabel(page.route)
+        }
+      },
+      { hold: true }
+    )
   } catch (failure) {
     console.warn('[crash-report] could not record a page crash', failure)
+  }
+}
+
+/** The page did not recover: ask about the report its fault saved. */
+export function offerHeldPageCrashes(): void {
+  try {
+    mobileCrashStore.offerHeld()
+  } catch (failure) {
+    console.warn('[crash-report] could not offer a page crash', failure)
   }
 }
 
@@ -146,7 +159,20 @@ function text(value: unknown): string | undefined {
   return typeof value === 'string' && value !== '' ? value : undefined
 }
 
-/** Saves what native code recorded about crashes outside JS; once, at launch. */
+// A version or build number as the platform reports it, not free text.
+const BUILD_FIELD = /^[\w.+-]{1,32}$/
+
+function crashedBuild(entry: Record<string, unknown>): MobileCrashReportInput['crashedBuild'] {
+  const { appVersion, appBuild } = entry
+  return typeof appVersion === 'string' &&
+    typeof appBuild === 'string' &&
+    BUILD_FIELD.test(appVersion) &&
+    BUILD_FIELD.test(appBuild)
+    ? { appVersion, appBuild }
+    : undefined
+}
+
+/** Saves what native code recorded about crashes outside JS; at launch, and on iOS whenever the app comes forward. */
 export function importNativeCrashes(): void {
   try {
     const entries: unknown = JSON.parse(OrcaCrashCapture?.takeNativeCrashes() ?? '[]')
@@ -158,17 +184,25 @@ export function importNativeCrashes(): void {
       if (
         Platform.OS === 'ios' &&
         /\bsignal 6\b/.test(text(entry.name) ?? '') &&
-        mobileCrashStore.takeNativeEcho()
+        typeof entry.from === 'number' &&
+        typeof entry.to === 'number' &&
+        mobileCrashStore.takeNativeEcho({ from: entry.from, to: entry.to })
       ) {
         continue
       }
+      const build = crashedBuild(entry)
       mobileCrashStore.record({
         source: 'mobile-native',
         processType: Platform.OS,
         reason: entry.kind === 'anr' ? 'not-responding' : 'native-crash',
+        ...(build ? { crashedBuild: build } : {}),
         details: {
           error_name: text(entry.name) ?? 'unknown',
-          error_message: crashMessageLine(entry.message, text(entry.name)),
+          error_message:
+            entry.kind === 'anr'
+              ? // Android's own wording, around the app's component name: nothing in it is a network location.
+                text(entry.message)?.split(/\r?\n/, 1)[0]
+              : crashMessageLine(entry.message, text(entry.name)),
           native_stack: text(entry.stack),
           thread: text(entry.thread)
         }

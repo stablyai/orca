@@ -11,20 +11,29 @@ public class OrcaCrashCaptureSubscriber: ExpoAppDelegateSubscriber, MXMetricMana
     return true
   }
 
-  public func didReceive(_ payloads: [MXDiagnosticPayload]) {
-    for crash in payloads.flatMap({ $0.crashDiagnostics ?? [] }) {
-      let codes = [
-        crash.exceptionType.map { "exception \($0)" },
-        crash.signal.map { "signal \($0)" },
-        crash.exceptionCode.map { "code \($0)" },
-      ].compactMap { $0 }
-      NativeCrashLog.append([
-        "kind": "native",
-        "name": codes.isEmpty ? "crash" : codes.joined(separator: ", "),
-        "message": crash.terminationReason ?? "",
-        "stack": NativeCrashLog.crashedThreadFrames(
-          callStackTree: crash.callStackTree.jsonRepresentation()),
-      ])
+  // MetricKit calls this off the main thread; the class is main-actor bound through UIResponder.
+  public nonisolated func didReceive(_ payloads: [MXDiagnosticPayload]) {
+    for payload in payloads {
+      for crash in payload.crashDiagnostics ?? [] {
+        let codes = [
+          crash.exceptionType.map { "exception \($0)" },
+          crash.signal.map { "signal \($0)" },
+          crash.exceptionCode.map { "code \($0)" },
+        ].compactMap { $0 }
+        NativeCrashLog.append([
+          "kind": "native",
+          "name": codes.isEmpty ? "crash" : codes.joined(separator: ", "),
+          "message": crash.terminationReason ?? "",
+          "stack": NativeCrashLog.crashedThreadFrames(
+            callStackTree: crash.callStackTree.jsonRepresentation()),
+          // The build that crashed, which is not always the one that reads the report.
+          "appVersion": crash.applicationVersion,
+          "appBuild": crash.metaData.applicationBuildVersion,
+          // The period the payload covers, in ms: it tells this crash from an unrelated earlier one.
+          "from": payload.timeStampBegin.timeIntervalSince1970 * 1000,
+          "to": payload.timeStampEnd.timeIntervalSince1970 * 1000,
+        ])
+      }
     }
   }
 }

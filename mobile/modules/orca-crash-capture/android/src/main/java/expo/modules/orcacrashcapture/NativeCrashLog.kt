@@ -10,6 +10,7 @@ import java.io.File
 
 // The report keeps 4,000 characters of a stack, about this many frames.
 private const val MAX_FRAMES = 40
+private const val MAX_EXITS = 8
 private const val PREFERENCES = "orca-crash-capture"
 private const val LAST_EXIT_SEEN = "lastExitSeen"
 private const val JS_ERROR_CLASS = "com.facebook.react.common.JavascriptException"
@@ -21,13 +22,40 @@ internal object NativeCrashLog {
   private fun isJsError(throwable: Throwable): Boolean =
     generateSequence(throwable) { it.cause }.take(8).any { it.javaClass.name == JS_ERROR_CLASS }
 
+  // "0.0.40 212": the build that is running, which is not the one that later reads the crash.
+  private fun runningBuild(context: Context): String =
+    try {
+      val info = context.packageManager.getPackageInfo(context.packageName, 0)
+      @Suppress("DEPRECATION")
+      val code = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) info.longVersionCode else info.versionCode.toLong()
+      "${info.versionName} $code"
+    } catch (_: Exception) {
+      ""
+    }
+
+  private fun JSONObject.putBuild(build: String): JSONObject {
+    val parts = build.split(' ')
+    return if (parts.size == 2) put("appVersion", parts[0]).put("appBuild", parts[1]) else this
+  }
+
   /** Saves an uncaught exception before the process dies, then lets Android end it as usual. */
   fun install(context: Context) {
+    val build = runningBuild(context)
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+      try {
+        // Android hands this back with the process's exit record, for native crashes and ANRs.
+        (context.getSystemService(Context.ACTIVITY_SERVICE) as? ActivityManager)
+          ?.setProcessStateSummary(build.toByteArray())
+      } catch (_: Exception) {
+        // The exit record then carries no build, and the report names the build that reads it.
+      }
+    }
     val previous = Thread.getDefaultUncaughtExceptionHandler()
     Thread.setDefaultUncaughtExceptionHandler { thread, throwable ->
       try {
         if (!isJsError(throwable)) {
-          file(context).writeText(JSONArray().put(describe(thread, throwable)).toString())
+          val entry = describe(thread, throwable).putBuild(build)
+          file(context).writeText(JSONArray().put(entry).toString())
         }
       } catch (_: Throwable) {
         // Saving must never replace the crash being saved.
@@ -37,11 +65,13 @@ internal object NativeCrashLog {
   }
 
   private fun describe(thread: Thread, throwable: Throwable): JSONObject {
-    val root = generateSequence(throwable) { it.cause }.take(8).last()
+    val causes = generateSequence(throwable) { it.cause }.take(8).toList()
+    val root = causes.last()
     val frames = mutableListOf<String>()
-    for (cause in generateSequence(throwable) { it.cause }.take(8)) {
+    // The root cause first: the frame cap must cut the wrappers, not the cause.
+    for (cause in causes.asReversed()) {
       // Class names only: a message is free text, and the root's is sent on its own, redacted.
-      if (cause !== throwable) frames.add("Caused by: ${cause.javaClass.name}")
+      if (cause !== root) frames.add("Wrapped by: ${cause.javaClass.name}")
       cause.stackTrace.forEach { frames.add("at $it") }
     }
     return JSONObject()
@@ -67,7 +97,11 @@ internal object NativeCrashLog {
       saved.delete()
     }
     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-      exitsSinceLastAsked(context).forEach { entries.put(it) }
+      try {
+        exitsSinceLastAsked(context).forEach { entries.put(it) }
+      } catch (_: Exception) {
+        // The saved exception above is already out of its file; it must still be handed over.
+      }
     }
     return entries.toString()
   }
@@ -80,19 +114,26 @@ internal object NativeCrashLog {
     preferences.edit().putLong(LAST_EXIT_SEEN, System.currentTimeMillis()).apply()
     if (lastSeen < 0) return emptyList()
     val manager = context.getSystemService(Context.ACTIVITY_SERVICE) as? ActivityManager
-    val exits = manager?.getHistoricalProcessExitReasons(context.packageName, 0, 8) ?: return emptyList()
-    return exits.filter { it.timestamp > lastSeen }.mapNotNull { exit ->
-      when (exit.reason) {
-        // No tombstone: it holds memory, which can hold what the user typed.
-        ApplicationExitInfo.REASON_CRASH_NATIVE ->
-          JSONObject().put("kind", "native").put("name", "signal ${exit.status}")
-            .put("message", exit.description ?: "")
-        ApplicationExitInfo.REASON_ANR ->
-          JSONObject().put("kind", "anr").put("name", "ANR")
-            .put("message", exit.description ?: "").put("stack", mainThreadFrames(exit))
-        else -> null
+    // Every record Android kept (0): a WebView's sandboxed renderers are filed under this package too,
+    // and the app outlives their deaths. Only the app's own process closing is a crash to report.
+    val exits = manager?.getHistoricalProcessExitReasons(context.packageName, 0, 0) ?: return emptyList()
+    return exits
+      .filter { it.timestamp > lastSeen && it.processName == context.packageName }
+      .take(MAX_EXITS)
+      .mapNotNull { exit ->
+        val build = exit.processStateSummary?.let { String(it) } ?: ""
+        when (exit.reason) {
+          // No tombstone: it holds memory, which can hold what the user typed.
+          ApplicationExitInfo.REASON_CRASH_NATIVE ->
+            JSONObject().put("kind", "native").put("name", "signal ${exit.status}")
+              .put("message", exit.description ?: "").putBuild(build)
+          ApplicationExitInfo.REASON_ANR ->
+            JSONObject().put("kind", "anr").put("name", "ANR")
+              .put("message", exit.description ?: "").put("stack", mainThreadFrames(exit))
+              .putBuild(build)
+          else -> null
+        }
       }
-    }
   }
 
   // The trace lists every thread with its locks and registers; only the main thread's frames are kept.

@@ -9,6 +9,12 @@ export type NativeCrashEntry = {
   /** Frames only. Java frames may be R8 names; iOS frames are a binary and an offset. */
   stack?: string
   thread?: string
+  /** The build that crashed, when the platform recorded it. */
+  appVersion?: string
+  appBuild?: string
+  /** iOS: the period, in ms since 1970, that the diagnostic covers. */
+  from?: number
+  to?: number
 }
 
 export type OrcaCrashCaptureModule = {

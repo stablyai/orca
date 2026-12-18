@@ -46,7 +46,7 @@ import {
 import { PAGE_GLOBALS_BANNER, bannerOnlyWhereScriptsRunFirst } from './page-globals-banner.mjs'
 import {
   buildWithSourceMaps,
-  shippedSourceMaps,
+  shippedSourceMapsOrNone,
   writeMobileWebSourceMaps
 } from './mobile-web-source-maps.mjs'
 import {
@@ -557,7 +557,7 @@ export async function bundleMobileWebApp({ appDir = defaultAppDir } = {}) {
   const entryOutputPath = entryOutput(result.metafile)
   const outputFiles = bannerOnlyWhereScriptsRunFirst(result.metafile, result.outputFiles)
   const renamed = renameOutputsByContent(result.metafile, outputFiles)
-  const sourceMaps = shippedSourceMaps(result, outputFiles, renamed, projectDir)
+  const sourceMaps = shippedSourceMapsOrNone(result, outputFiles, renamed, projectDir)
   const entry = renamed.get(basename(entryOutputPath))
   const byName = (left, right) => (left.name < right.name ? -1 : 1)
   const others = [...renamed.entries()]

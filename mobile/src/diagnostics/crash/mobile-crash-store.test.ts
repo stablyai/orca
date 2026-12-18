@@ -30,6 +30,7 @@ describe('mobile crash reports', () => {
       '    at anonymous (address at index.android.bundle:1:1492718)',
       '    at Rv (https://orca-page.local/h/secret-host/9f3c2d.js?token=abc:1:8812)',
       'render@orca-page://bundle/Users/kelvin/9f3c2d.js:1:99',
+      '    at boot (https://synthetic-laptop.ts.net:1:2)',
       '    at apply (native)'
     ].join('\n')
 
@@ -37,7 +38,8 @@ describe('mobile crash reports', () => {
       [
         'at anonymous (index.android.bundle:1:1492718)',
         'at Rv (9f3c2d.js:1:8812)',
-        'at render (9f3c2d.js:1:99)'
+        'at render (9f3c2d.js:1:99)',
+        'at boot (unknown:1:2)'
       ].join('\n')
     )
   })
@@ -85,6 +87,13 @@ describe('mobile crash reports', () => {
     // Android reports the exception's class apart from its message.
     expect(crashMessageLine('devbox', 'java.net.UnknownHostException')).toBe(WITHHELD_MESSAGE)
 
+    // React's link stays, without the arguments it carries.
+    expect(
+      crashMessageLine(
+        'Minified React error #31; visit https://react.dev/errors/31?args[]=kelvin%40devbox for the full message'
+      )
+    ).toBe('Minified React error #31; visit https://react.dev/errors/31 for the full message')
+
     for (const kept of [
       "undefined is not an object (evaluating 't.length')",
       "Cannot read properties of undefined (reading 'length')",
@@ -97,7 +106,6 @@ describe('mobile crash reports', () => {
       'state.local.items is not iterable',
       "e.foo is not a function. (In 'e.foo(e.width/2)', 'e.foo' is undefined)",
       'Cannot resolve a promise with itself',
-      'Minified React error #130; visit https://react.dev/errors/130?args[]=undefined&args[]= for the full message',
       'shared host not connected',
       'Unexpected server response: 502',
       'Bot link lookup cancelled'
@@ -137,6 +145,25 @@ describe('mobile crash reports', () => {
     store.dismiss(first!.id)
     expect(store.record(page)).toBeNull()
     expect(store.pending()).toEqual([])
+    // A fault saved on hold is not asked about until the page is known not to recover.
+    const held = store.record({ ...page, pageBuildId: 'build-held' }, { hold: true })
+    const offered: string[] = []
+    store.subscribe((report) => offered.push(report.id))
+    expect(store.pending()).toEqual([])
+    store.offerHeld()
+    expect(offered).toEqual([held!.id])
+    expect(store.pending().map((report) => report.id)).toEqual([held!.id])
+    store.dismiss(held!.id)
+    // A native crash is read by a later launch, maybe of a newer build: it keeps the build that crashed.
+    const native = store.record({
+      source: 'mobile-native',
+      processType: 'android',
+      reason: 'native-crash',
+      crashedBuild: { appVersion: '0.0.39', appBuild: '211' },
+      details: { error_name: 'signal 11' }
+    })
+    expect(formatMobileCrashReportText(native!)).toContain('App version: 0.0.39 (211)')
+    store.dismiss(native!.id)
     // The same crash from a page the desktop rebuilt is a new one.
     expect(store.record({ ...page, pageBuildId: 'build-b' })).not.toBeNull()
   })
@@ -161,10 +188,14 @@ describe('mobile crash reports', () => {
     store.markPending(fatal!.id)
     expect(store.pending()).toEqual([])
 
-    // iOS reports each fatal's own abort as a native crash later, repeats included: once each.
+    // iOS reports each fatal's own abort as a native crash in a later period, repeats included: once each.
     expect(store.record({ ...fatalInput })).toBeNull()
-    expect(store.takeNativeEcho()).toBe(true)
-    expect(store.takeNativeEcho()).toBe(true)
-    expect(store.takeNativeEcho()).toBe(false)
+    const now = Date.now()
+    const period = { from: now + 60_000, to: now + 60_000 }
+    // A diagnostic for a period that ended before the errors is some other crash.
+    expect(store.takeNativeEcho({ from: now - 3_600_000, to: now - 1_800_000 })).toBe(false)
+    expect(store.takeNativeEcho(period)).toBe(true)
+    expect(store.takeNativeEcho(period)).toBe(true)
+    expect(store.takeNativeEcho(period)).toBe(false)
   })
 })

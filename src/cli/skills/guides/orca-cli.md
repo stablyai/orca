@@ -332,13 +332,13 @@ for new profiles; there is no CLI or RPC way to grant it. `list`, `unshare`, and
 stay auditable and revocable.
 
 A denied share fails with `artifact_sharing_disabled` before any upload. Do not retry. Tell
-the user publishing is off; mention the setting only if they asked for Orca by name, and
+the user publishing is off, or that their team blocks it; mention the setting only if they asked for Orca by name, and
 otherwise deliver the file as your Orca session rules say, locally, or through the provider they
 chose.
 
-On a headless Orca server, artifact commands fail with `sharing_unavailable_on_host`: no
-Orca cloud sign-in exists there. Do not retry or ask the user to change settings; deliver the
-file as your Orca session rules say, or tell them to share from the Orca desktop app.
+On an Orca server, artifacts publish under the Orca account signed in on that server. A host
+too old to publish fails with `sharing_unavailable_on_host`. Do not retry; deliver the file as
+your Orca session rules say, or tell the user to update Orca on that host.
 
 The `artifacts` commands are in `references/artifacts.md`. Load it before publishing.
 

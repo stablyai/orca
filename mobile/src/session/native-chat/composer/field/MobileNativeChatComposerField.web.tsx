@@ -62,7 +62,6 @@ export function MobileNativeChatComposerField(props: MobileNativeChatComposerFie
   const [editor, setEditor] = useState<Editor | null>(null)
   const composingText = useRef('')
   const resettingComposition = useRef(false)
-  const submittedInHold = useRef(false)
   const draftScope = useRef(draftScopeKey)
   const initialValue = useRef(value)
 
@@ -70,6 +69,7 @@ export function MobileNativeChatComposerField(props: MobileNativeChatComposerFie
     const wasFocused = document.activeElement === view.dom
     resettingComposition.current = true
     composingText.current = ''
+    view.dom.setAttribute('data-native-chat-composition-reset', 'true')
     try {
       if (wasFocused) {
         view.dom.blur()
@@ -82,6 +82,7 @@ export function MobileNativeChatComposerField(props: MobileNativeChatComposerFie
         view.focus()
       }
     } finally {
+      view.dom.removeAttribute('data-native-chat-composition-reset')
       resettingComposition.current = false
     }
   }
@@ -107,17 +108,12 @@ export function MobileNativeChatComposerField(props: MobileNativeChatComposerFie
       props.onChangeText?.(promptDoc.promptText(view.state.doc))
     }
   })
-  const submit = useEffectEvent((afterDraftInHold: boolean) =>
-    props.onKeyboardSubmit?.(afterDraftInHold)
-  )
+  // Separate useEffectEvent so submit reads the fresh props committed by flushSync(flushDomObserver).
+  const submit = useEffectEvent(() => props.onKeyboardSubmit?.())
   const keyDown = useEffectEvent((view: EditorView, event: KeyboardEvent): void => {
-    const primaryModifier = primaryModifierKey()
-    if (event.key === primaryModifier && !event.repeat) {
-      submittedInHold.current = false
-    }
     const action = mobileNativeChatComposerFieldKeyAction(event, {
       composingText: composingText.current,
-      primaryModifier,
+      primaryModifier: primaryModifierKey(),
       canSubmit: props.onKeyboardSubmit !== undefined,
       canAcceptSuggestion: props.onAcceptSuggestion !== undefined && value === ''
     })
@@ -127,10 +123,7 @@ export function MobileNativeChatComposerField(props: MobileNativeChatComposerFie
     event.preventDefault()
     if (action === 'submit') {
       flushSync(() => flushDomObserver(view))
-      const afterDraftInHold = submittedInHold.current
-      if (submit(afterDraftInHold) === true) {
-        submittedInHold.current = true
-      }
+      submit()
     } else if (action === 'accept-suggestion') {
       props.onAcceptSuggestion?.()
     }
@@ -195,7 +188,12 @@ export function MobileNativeChatComposerField(props: MobileNativeChatComposerFie
       extensions: promptDoc.mobileBotPromptExtensions(pills.nodeView),
       content: promptDocument(initialValue.current),
       editorProps: {
-        attributes: { role: 'textbox', 'aria-multiline': 'true', autocapitalize: 'sentences' },
+        attributes: {
+          'data-native-chat-prompt-editor': 'true',
+          role: 'textbox',
+          'aria-multiline': 'true',
+          autocapitalize: 'sentences'
+        },
         handleScrollToSelection: (view) => {
           revealCaret(view)
           return true

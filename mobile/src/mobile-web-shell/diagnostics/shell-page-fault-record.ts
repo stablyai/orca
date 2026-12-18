@@ -1,4 +1,5 @@
-import { recordPageCrash } from '../../diagnostics/crash/mobile-crash-capture'
+import { useEffect } from 'react'
+import { offerHeldPageCrashes, recordPageCrash } from '../../diagnostics/crash/mobile-crash-capture'
 import type { BridgeErrorCapture } from '../bridge/protocol/bridge-error-capture'
 import type { PageFaultStacks } from '../bridge/protocol/bridge-page-fault-stacks'
 import { pageFaultLine } from './shell-lifecycle-log'
@@ -24,4 +25,13 @@ export function recordShellPageFault(
       ? { pageBuildId: state.buildId, desktopVersion: state.compat.desktopVersion }
       : {})
   })
+}
+
+/** A fault the silent reload recovers from is saved and nothing more; one that ends on the failure screen is asked about. */
+export function useOfferPageCrashOnFailure(stateKind: MobileWebShellSessionState['kind']): void {
+  useEffect(() => {
+    if (stateKind === 'failed') {
+      offerHeldPageCrashes()
+    }
+  }, [stateKind])
 }
