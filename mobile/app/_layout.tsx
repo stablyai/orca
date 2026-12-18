@@ -41,6 +41,7 @@ import { recoverMobileRelayPairing } from '../src/pairing/mobile-relay-pairing-r
 import { appUpdateChecker, isRetiredGithubAndroidApp } from '../src/app-update/app-update-runtime'
 import { AppMoveScreen } from '../src/app-move/AppMoveScreen'
 import { SideSafeArea } from '../src/layout/side-safe-area'
+import { useBelowTopBarGestureResponseDistance } from '../src/navigation/below-top-bar-gesture-response-distance'
 import { BotLinkRouter } from '../src/bots/BotLinkRouter'
 import { SideRailProvider } from '../src/layout/side-rail'
 import { useFollowDeviceUiLocale } from '../src/i18n/use-follow-device-ui-locale'
@@ -118,6 +119,7 @@ function NotificationViewingTracker() {
 export default function RootLayout() {
   const colors = useMobileColors()
   const styles = useThemedStyles(stylesSheet)
+  const belowTopBar = useBelowTopBarGestureResponseDistance()
   const colorScheme = useMobileColorScheme()
   useFollowDeviceUiLocale()
   const openNotificationRoute = useOpenNotificationRoute()
@@ -272,6 +274,7 @@ export default function RootLayout() {
                       options={{ headerShown: false, presentation: 'modal', gestureEnabled: false }}
                     />
                     <Stack.Screen name="settings" options={{ headerShown: false }} />
+                    <Stack.Screen name="host-settings" options={{ headerShown: false }} />
                     <Stack.Screen name="appearance-settings" options={{ headerShown: false }} />
                     <Stack.Screen name="terminal-settings" options={{ headerShown: false }} />
                     <Stack.Screen name="terminal-font-settings" options={{ headerShown: false }} />
@@ -284,7 +287,11 @@ export default function RootLayout() {
                     <Stack.Screen name="troubleshoot-issue" options={{ headerShown: false }} />
                     <Stack.Screen name="connection-log" options={{ headerShown: false }} />
                     <Stack.Screen name="about" options={{ headerShown: false }} />
-                    <Stack.Screen name="h" options={{ headerShown: false }} />
+                    {/* A session with nothing under it in the host stack (a bot opened from Home) pops this screen instead. */}
+                    <Stack.Screen
+                      name="h"
+                      options={{ headerShown: false, gestureResponseDistance: belowTopBar }}
+                    />
                     <Stack.Screen
                       name="new-workspace"
                       options={{

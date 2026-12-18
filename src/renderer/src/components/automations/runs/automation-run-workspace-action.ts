@@ -1,10 +1,11 @@
 import { activateAiVaultStructuredSession } from '@/lib/agent-session/open/activate-ai-vault-structured-session'
 import { openExistingStructuredSession } from '@/lib/agent-session/open/open-existing-structured-session'
 import { toast } from 'sonner'
+import { agentActionSender } from '@/lib/workspace/ownership/owner-agent-action'
 import { translate } from '@/i18n/i18n'
 import {
-  activateAndRevealWorktree,
-  activateAndRevealFolderWorkspace
+  activateAndRevealWorktreeWithOutcome,
+  activateAndRevealFolderWorkspaceWithOutcome
 } from '@/lib/workspace/activation/worktree-activation'
 import { activateWslMovedWorkspace } from '@/lib/workspace/activation/wsl-moved-chat-activation'
 import { useAppStore } from '@/store/index'
@@ -16,7 +17,7 @@ import { isBotGroupMemberSession } from '../../../../../shared/bots/bot-group'
 import { parseWorkspaceKey } from '../../../../../shared/workspace/identity/workspace-scope'
 import { buildAutomationRunOpenLayout } from './automation-run-pane-layout'
 import type { AutomationRun } from '../../../../../shared/automations/history/automation-run'
-import type { ActivateAndRevealResult } from '@/lib/workspace/activation/worktree-activation-outcome'
+import { workspaceNavigationRequested } from '@/lib/workspace/activation/worktree-activation-outcome'
 import type { AutomationsPageActionContext } from '../automations-page-action-context'
 
 let cancelPendingReveal: (() => void) | undefined
@@ -123,11 +124,23 @@ export function createAutomationRunWorkspaceAction({
           runViewState.availability === 'terminal' || runViewState.availability === 'chat'
       }
       const scope = parseWorkspaceKey(workspaceId)
-      return scope?.type === 'folder' && runViewState.availability !== 'terminal'
-        ? activateAndRevealFolderWorkspace(scope.folderWorkspaceId, options)
-        : activateAndRevealWorktree(workspaceId, options)
+      const outcome =
+        scope?.type === 'folder' && runViewState.availability !== 'terminal'
+          ? activateAndRevealFolderWorkspaceWithOutcome(scope.folderWorkspaceId, options)
+          : activateAndRevealWorktreeWithOutcome(workspaceId, options)
+      return runViewState.availability === 'workspace'
+        ? workspaceNavigationRequested(outcome)
+        : 'opened' in outcome
     }
     if (runViewState.availability === 'chat' && run.chatSessionId) {
+      const sessionId = run.chatSessionId
+      const send =
+        !isBotGroupMemberSession(sessionId) &&
+        agentActionSender(run.workspaceId, runWorktree.hostId, sessionId)
+      if (send) {
+        void send({ action: 'view-run', sessionId, environmentId: ownerEnvironmentId })
+        return
+      }
       void openRunChat(run.workspaceId, run.chatSessionId, ownerEnvironmentId, reveal)
       return
     }
@@ -183,11 +196,11 @@ export function createAutomationRunWorkspaceAction({
   }
 }
 
-async function openRunChat(
+export async function openRunChat(
   worktreeId: string,
   sessionId: string,
   environmentId: string | null,
-  revealWorkspace: (workspaceId: string) => ActivateAndRevealResult | false
+  revealWorkspace: (workspaceId: string) => boolean
 ): Promise<void> {
   const target = environmentId
     ? ({ kind: 'environment', environmentId } as const)

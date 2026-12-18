@@ -12,7 +12,9 @@ import type {
 import type { StructuredAgentSessionHistoryJournal } from '../native-chat/agent-session-wire/journal-ingress/structured-agent-session-journal-views'
 import {
   matchesAntigravityAttachmentPromptText,
-  matchesAntigravityPromptText
+  matchesAntigravityPromptText,
+  transcriptPromptCandidates,
+  type AntigravityPromptMatchCache
 } from './antigravity-transcript-prompt-digests'
 
 export type DecodedAntigravityStep = {
@@ -76,12 +78,18 @@ export type AntigravityJournalTurn = {
   turnItemIds: Set<string>
   /** Sent during another message's turn and never replied to: agy may not have recorded it yet. */
   unansweredSteer: boolean
+  /** Output-less failed or interrupted native turn: agy may not have recorded it on disk. */
+  unrecordedFailure?: boolean
 }
 
-function antigravityUserPromptsMatch(
+export function antigravityUserPromptsMatch(
   journalTurn: AntigravityJournalTurn,
-  transcriptTurn: AntigravityTranscriptTurn
+  transcriptTurn: AntigravityTranscriptTurn,
+  cache?: AntigravityPromptMatchCache
 ): boolean {
+  if (cache?.budget?.exceeded) {
+    return false
+  }
   if (journalTurn.userItemId === null && transcriptTurn.user === null) {
     return true
   }
@@ -95,29 +103,34 @@ function antigravityUserPromptsMatch(
   if (journalTurn.userTextDigest === null) {
     return false
   }
+  let byTranscript = cache?.pairMatches.get(journalTurn)
+  const hit = byTranscript?.get(transcriptTurn)
+  if (hit !== undefined) {
+    return hit
+  }
   const prompts = [
     { digest: journalTurn.userTextDigest, length: journalTurn.userTextLength },
     ...(journalTurn.agyRecordedPrompt ? [journalTurn.agyRecordedPrompt] : [])
   ]
-  const candidates = [
-    transcriptTurn.user.fullText,
-    transcriptTurn.user.boundedText,
-    ...(transcriptTurn.user.rawBoundedText !== undefined
-      ? [transcriptTurn.user.rawBoundedText]
-      : []),
-    ...(transcriptTurn.user.altFullText !== undefined ? [transcriptTurn.user.altFullText] : [])
-  ]
-  return prompts.some(({ digest, length }) =>
+  const candidates = transcriptPromptCandidates(transcriptTurn, cache)
+  const matched = prompts.some(({ digest, length }) =>
     candidates.some(
       (candidate) =>
-        matchesAntigravityPromptText(candidate, digest, length) ||
+        matchesAntigravityPromptText(candidate, digest, length, false, cache) ||
         (journalTurn.hasNonText &&
-          matchesAntigravityAttachmentPromptText(candidate, digest, length))
+          matchesAntigravityAttachmentPromptText(candidate, digest, length, cache))
     )
   )
+  if (cache && !cache.budget?.exceeded) {
+    ;(
+      byTranscript ??
+      cache.pairMatches.set(journalTurn, (byTranscript = new WeakMap())).get(journalTurn)!
+    ).set(transcriptTurn, matched)
+  }
+  return matched
 }
 
-function antigravityAssistantsMatch(
+export function antigravityAssistantsMatch(
   journalTurn: AntigravityJournalTurn,
   transcriptTurn: AntigravityTranscriptTurn
 ): boolean {
@@ -143,12 +156,17 @@ function antigravityAssistantsMatch(
 export function findAntigravityReconcileMatchedPrefix(
   journalTurns: readonly AntigravityJournalTurn[],
   transcriptTurns: readonly AntigravityTranscriptTurn[],
-  matchedPrefix = 0
+  matchedPrefix = 0,
+  cache?: AntigravityPromptMatchCache
 ): number {
   const commonLength = Math.min(journalTurns.length, transcriptTurns.length)
   while (
     matchedPrefix < commonLength &&
-    antigravityUserPromptsMatch(journalTurns[matchedPrefix]!, transcriptTurns[matchedPrefix]!)
+    antigravityUserPromptsMatch(
+      journalTurns[matchedPrefix]!,
+      transcriptTurns[matchedPrefix]!,
+      cache
+    )
   ) {
     matchedPrefix++
   }
@@ -174,7 +192,8 @@ export function findAntigravityReconcileMatchedPrefix(
 export function antigravityRewindIsConfirmed(
   journalTurns: readonly AntigravityJournalTurn[],
   transcriptTurns: readonly AntigravityTranscriptTurn[],
-  matchedPrefix: number
+  matchedPrefix: number,
+  cache?: AntigravityPromptMatchCache
 ): boolean {
   let hasNativeTail = false
   for (let index = matchedPrefix; index < journalTurns.length; index++) {
@@ -196,7 +215,7 @@ export function antigravityRewindIsConfirmed(
         ? transcriptTurn.user !== null &&
           journalTurn.hasAssistText &&
           antigravityAssistantsMatch(journalTurn, transcriptTurn)
-        : antigravityUserPromptsMatch(journalTurn, transcriptTurn))
+        : antigravityUserPromptsMatch(journalTurn, transcriptTurn, cache))
     ) {
       return false
     }
