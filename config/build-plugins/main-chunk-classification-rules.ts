@@ -193,6 +193,8 @@ export const DESKTOP_DEFERRED_STARTUP_ROOT_SUFFIXES = [
   '/src/shared/markdown/markdown-glob-stars.ts',
   // Chat status lines the Google setup cards share with lazy-bots and orchestration-db cards.
   '/src/main/bots/bot-chat-status-line.ts',
+  // Google Docs and Telegram share this pattern. PR refresh must not pull in bots through it.
+  '/src/shared/markdown/markdown-glob-stars.ts',
   // Boot agentSession.availability, preflight RPCs and plugin workspace names; inside
   // packed-backend-lazy-orchestration-db they would load the database graph on every profile.
   '/src/main/runtime/agent-session/launch/structured-agent-availability.ts',

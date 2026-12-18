@@ -283,6 +283,16 @@ async function runGuest(distro: string, spec: WslSpec, timeoutMs = 15_000): Prom
   return result.stdout.trim()
 }
 
+/** Run a short guest shell step for WSL re-auth staging. */
+export async function runWslClaudeStagingScript(
+  distro: string,
+  script: string,
+  args: string[],
+  input?: string
+): Promise<void> {
+  await runGuest(distro, { script, args, input, loginPath: 'none' })
+}
+
 /** Run guest setup with the pinned Node runtime. */
 const runWslSetup: WslSetup = async (distro, home, accountId) => {
   // Successful setup is silent; warnings produce a report and refusal exits nonzero.

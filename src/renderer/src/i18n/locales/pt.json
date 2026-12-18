@@ -4464,6 +4464,17 @@
           "performance": "desempenho",
           "startup": "inicialização"
         }
+      },
+      "slackQuestionCards": {
+        "title": "Cartões de perguntas do Slack para Bots",
+        "description": "Quando um item precisa da sua resposta, os bots enviam a pergunta em um cartão no Slack.",
+        "kw": {
+          "slack": "slack",
+          "question": "pergunta",
+          "cards": "cartões",
+          "bots": "bots",
+          "items": "itens"
+        }
       }
     },
     "recoverServer": {
@@ -5245,6 +5256,7 @@
         "nonConnectableDestination": "Este link de acesso contém um destino não conectável.",
         "loopback": "Loopback",
         "tailscale": "Endereço Tailscale",
+        "vpn": "Endereço de VPN",
         "lan": "Endereço de LAN privada",
         "public": "Endereço público",
         "custom": "Hostname personalizado",
@@ -7484,8 +7496,7 @@
           "bd16d363ed": "Contas do Codex",
           "4d274a02f0": "Cookie de Sessão do OpenCode Go",
           "4d41177f74": "Cookie de Sessão do MiniMax",
-          "109431f707": "ID do espaço de trabalho do OpenCode Go",
-          "340d6f7a85": "O login de cada conta fica separado e neste dispositivo."
+          "109431f707": "ID do espaço de trabalho do OpenCode Go"
         },
         "appearance": {
           "search": {
@@ -8817,7 +8828,8 @@
                 "dsh": "dsh",
                 "balance": "saldo"
               }
-            }
+            },
+            "claudePolling": "consulta periódica"
           }
         },
         "AppearancePane": {
@@ -12594,6 +12606,7 @@
           "updateFailedLead": "A última atualização não foi concluída.",
           "unreachableHint": "Verifique se o Orca está em execução no servidor e se este computador consegue acessar o endereço dele.",
           "tailscaleTip": "Este é um endereço Tailscale, então os dois computadores precisam estar conectados à mesma tailnet.",
+          "vpnTip": "Este endereço é de uma VPN, como o Tailscale. Os dois computadores precisam estar conectados à mesma VPN.",
           "loopbackTip": "Um endereço 127.0.0.1 funciona apenas por um túnel SSH.",
           "lastSeen": "Visto pela última vez {{when}}",
           "retry": "Tentar novamente",
@@ -15916,9 +15929,12 @@
           "removeWithChildrenMixed_one": "Remove este espaço de trabalho e {{count}} filho do Orca. Worktrees Git e branches mescladas são excluídos do disco; espaços de trabalho de pasta permanecem no disco.",
           "removeWithChildrenMixed_other": "Remove este espaço de trabalho e {{count}} filhos do Orca. Worktrees Git e branches mescladas são excluídos do disco; espaços de trabalho de pasta permanecem no disco.",
           "removeWithChildrenMixed_many": "Remove este espaço de trabalho e {{count}} filhos do Orca. Worktrees Git e branches mescladas são excluídos do disco; espaços de trabalho de pasta permanecem no disco.",
-          "removeWithChildrenGit_one": "Exclui este espaço de trabalho e {{count}} filho do disco. Branches mescladas também são excluídas.",
-          "removeWithChildrenGit_other": "Exclui este espaço de trabalho e {{count}} filhos do disco. Branches mescladas também são excluídas.",
-          "removeWithChildrenGit_many": "Exclui este espaço de trabalho e {{count}} filhos do disco. Branches mescladas também são excluídas.",
+          "alsoDeletesChildren_one": "Também exclui {{count}} espaço de trabalho filho.",
+          "alsoDeletesChildren_many": "Também exclui {{count}} espaços de trabalho filhos.",
+          "alsoDeletesChildren_other": "Também exclui {{count}} espaços de trabalho filhos.",
+          "keepsChildren_one": "Mantém {{count}} espaço de trabalho filho.",
+          "keepsChildren_many": "Mantém {{count}} espaços de trabalho filhos.",
+          "keepsChildren_other": "Mantém {{count}} espaços de trabalho filhos.",
           "removeSingleFolderFromOrca": "Remove-o do Orca. A pasta no disco é mantida.",
           "deleteSingleWorktreeAndBranch": "Exclui este espaço de trabalho do disco. Branches mescladas também são excluídas."
         },
@@ -25479,6 +25495,8 @@
         "paused": "Pausada",
         "resume": "Retomar",
         "fromSender": "De",
+        "automationSender": "Automação",
+        "couldNotSendRetryAfterTurn": "Não foi possível enviar · Tente novamente após este turno",
         "pausedSendFailedWaiting": "Não foi possível enviar — pressione Enviar para tentar novamente quando o agente terminar.",
         "save": "Salvar",
         "editChanged": "Esta mensagem mudou durante a edição. Sua versão está no campo de texto do chat.",
@@ -27188,7 +27206,13 @@
         "claudeArtifactToolSearchTokens": "tokens",
         "claudeArtifactToolTitle": "Artefatos do Claude",
         "continueInTerminalButtonTitle": "Mostrar o botão “Continuar no terminal”",
-        "continueInTerminalButtonSearchCli": "CLI"
+        "continueInTerminalButtonSearchCli": "CLI",
+        "backgroundCompactionToggleLabel": "Ativar ou desativar a compactação em segundo plano",
+        "backgroundCompactionTitle": "Compactação em segundo plano",
+        "backgroundCompactionCopy": "Prepara resumos do contexto enquanto o agente trabalha no Codex, Claude, Pi e OpenCode 2.3.1 ou posterior. Os resumos preparados com antecedência contam para o limite de uso mesmo que o chat termine antes da compactação do contexto.",
+        "backgroundCompactionSearchCompact": "compactar",
+        "backgroundCompactionSearchBackground": "segundo plano",
+        "backgroundCompactionSearchContext": "contexto"
       },
       "voice": {
         "dictationLanguage": {
@@ -28957,7 +28981,6 @@
       "busy": "Aguarde a conclusão da atualização da conta.",
       "checkWsl": "Verificando disponibilidade do WSL…",
       "codexSessions": "Apenas novas sessões do Codex usam a conta selecionada.",
-      "copyClaude": "Copiar link de login do Claude",
       "details": "Detalhes",
       "done": "Concluído",
       "include": "Incluir na troca automática",
@@ -32974,6 +32997,9 @@
       "confirmApproveOne": "{{person}} pode aprovar as solicitações dele",
       "confirmComputer": "Executar comandos e alterar arquivos",
       "confirmGitHub": "Comentar e fazer push no GitHub como você",
+      "confirmApproveOwnerOnly": "Só você pode aprovar as solicitações do bot",
+      "confirmApproveOnlyOne": "Só você e {{person}} podem aprovar as solicitações do bot",
+      "confirmApproveOnlyInvited": "Só você e as pessoas convidadas podem aprovar as solicitações do bot",
       "confirmGoogle": "Usar sua conta do Google",
       "confirmLinear": "Atualizar issues do Linear como você",
       "confirmMaySkipApprovals": "Pode agir sem perguntar antes",
@@ -32995,10 +33021,16 @@
       "there": "lá",
       "thisComputer": "este computador",
       "thisServer": "este servidor",
+      "titleManyGroups": "Conceder a {{count}} grupos acesso a {{name}}?",
+      "titleManyRoles": "Conceder a {{count}} cargos acesso a {{name}}?",
+      "titleMixed": "Conceder acesso a {{name}}?",
       "confirm": "Conceder acesso",
       "place": "{{connector}} ({{workspace}})",
       "titleMany": "Conceder acesso a {{count}} pessoas para {{name}}?",
       "titleOne": "Conceder acesso a {{person}} para {{name}}?",
+      "confirmRoleScope": "Quem tiver um dos seguintes cargos em {{server}} pode fazer pedidos a {{name}}, mesmo que seja adicionado depois: {{roles}}.",
+      "confirmGroupScopeOne": "Os membros de {{groups}} podem fazer pedidos a {{name}} usando uma menção com @ nesse grupo, mas não por mensagem direta.",
+      "confirmGroupScopeMany": "Os membros de {{groups}} podem fazer pedidos a {{name}} usando uma menção com @ nesses grupos, mas não por mensagem direta.",
       "whoCanAsk": "Quem pode pedir para {{name}}",
       "summaryOnlyYou": "Apenas você pode pedir para {{name}}.",
       "summaryOne": "Você e {{person}} podem pedir para {{name}}.",
@@ -33014,6 +33046,8 @@
       "codexOwnSandbox": "Codex usa sua sandbox configurada.",
       "codexNoSandbox": "Sem sandbox do Codex.",
       "whoeverAskedApproves": "Se perguntar, quem pediu pode aprovar.",
+      "onlyYouApprove": "Se o bot pedir aprovação, só você poderá aprovar.",
+      "peopleOrOwnerApprove": "Se o bot pedir aprovação, só você e as pessoas convidadas poderão aprovar.",
       "reachLinear": "Comentar, atualizar e criar issues do Linear como você",
       "reachGitHub": "Comentar, revisar e fazer push no GitHub como você",
       "trust": "Adicione apenas pessoas em quem você confiaria no seu teclado.",
@@ -34567,7 +34601,8 @@
       "removeAllPrompt_one": "Remover {{count}}?",
       "removeAllPrompt_many": "Remover todos os {{count}}?",
       "removeAllPrompt_other": "Remover todos os {{count}}?",
-      "showLess": "Mostrar menos"
+      "showLess": "Mostrar menos",
+      "addSelected": "Adicionar {{count}}"
     },
     "firstScreen": {
       "namesMore": "{{names}} e mais {{count}}",
@@ -35224,7 +35259,19 @@
       "whoCanAsk": {
         "peopleIn": "Pessoas em {{org}}",
         "outsiders": "Todos os outros em {{org}} são informados de que apenas o proprietário ou pessoas convidadas podem fazer solicitações.",
-        "notYet": "Reconecte o {{service}} para adicionar pessoas de {{org}}."
+        "notYet": "Reconecte o {{service}} para adicionar pessoas de {{org}}.",
+        "groupTag": "Grupo",
+        "addOneGroup": "Adicionar 1 grupo",
+        "addManyGroups": "Adicionar {{count}} grupos",
+        "loadFailedWithGroups": "Não foi possível carregar as pessoas ou os grupos de {{service}}. Tente novamente.",
+        "searchInWithGroups": "Buscar grupos ou pessoas em {{org}}",
+        "groupsHeading": "Grupos de {{service}}",
+        "addPeopleOrGroups": "Adicionar pessoas ou grupos",
+        "noMatchWithGroups": "Nenhum grupo ou pessoa corresponde a “{{query}}”",
+        "noMatchWithGroupsDetail": "Aqui aparecem os grupos dos quais {{name}} participa e as pessoas que o bot já viu em {{org}}.",
+        "outsidersWithGroups": "As demais pessoas de {{org}} que não fazem parte de {{groups}} são informadas de que só o proprietário e as pessoas convidadas podem fazer pedidos.",
+        "groupNoteOne": "Os membros de {{groups}} podem fazer pedidos a {{name}} usando uma menção com @ nesse grupo. Não podem enviar mensagens diretas ao bot nem aprovar ações.",
+        "groupNoteMany": "Os membros de {{groups}} podem fazer pedidos a {{name}} usando uma menção com @ nesses grupos. Não podem enviar mensagens diretas ao bot nem aprovar ações."
       },
       "connection": {
         "diagnosticsCopied": "Diagnóstico copiado para a área de transferência",
@@ -35252,7 +35299,10 @@
         "adminLinkCopied": "Link de aprovação de administrador copiado para a área de transferência",
         "adminLinkCopyFailed": "Não foi possível copiar o link de aprovação de administrador",
         "appNotEnabled": "Aplicativo não ativado",
-        "appNotEnabledDetail": "Um administrador da organização em {{org}} deve ativar {{name}} antes que mensagens diretas ou menções a <code>@{{name}}</code> funcionem."
+        "appNotEnabledDetail": "Um administrador da organização em {{org}} deve ativar {{name}} antes que mensagens diretas ou menções a <code>@{{name}}</code> funcionem.",
+        "cantSendReplies": "Não é possível enviar respostas",
+        "cantSendRepliesDetail": "{{name}} não poderá responder em {{service}} até que você ative a permissão “Send messages as an app” e publique a alteração.",
+        "openPermissions": "Abrir permissões de {{service}}"
       }
     },
     "toolOauth": {

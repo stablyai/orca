@@ -151,7 +151,7 @@
       "quitDuringMoveConfirm": "仍要結束"
     },
     "loadingActivity": "正在載入活動…",
-    "loadingBots": "正在載入機器人…",
+    "loadingBots": "正在載入 bots…",
     "createProject": {
       "errors": {
         "nameEmpty": "名稱不可為空白",
@@ -2732,8 +2732,8 @@
       "move": {
         "title": "要將 {{name}} 移至 Orca 嗎？",
         "allTitle": "要將 {{count}} 個伺服器移至 Orca 嗎？",
-        "line": "新增或使用此主機現有的伺服器項目。Orca 會先備份 {{agents}} 的設定，再嘗試移除符合條件的副本。",
-        "allLine": "逐一移動伺服器，失敗時停止。Orca 會新增或使用各主機現有的項目，並先備份 {{agents}} 的設定，再嘗試移除符合條件的副本。",
+        "line": "新增或沿用此主機的伺服器項目。Orca 會嘗試從 {{agents}} 的設定中移除符合條件的副本，並在編輯每個檔案前先備份該檔案。",
+        "allLine": "逐一移動伺服器，失敗時停止。Orca 會新增或沿用主機上的各個項目，嘗試從 {{agents}} 的設定中移除符合條件的副本，並在編輯每個檔案前先備份該檔案。",
         "confirm": "移動",
         "allTitle_other": "要將 {{count}} 個伺服器移至 Orca 嗎？",
         "allTitle_one": "要將 {{count}} 個伺服器移至 Orca 嗎？"
@@ -3376,7 +3376,7 @@
           "slack": "slack",
           "question": "問題",
           "cards": "卡片",
-          "bots": "bots",
+          "bots": "機器人",
           "items": "項目"
         }
       }
@@ -9013,10 +9013,12 @@
           "removeBatchGit_other": "刪除 {{count}} 個工作樹及其分支（未合併的分支會保留）。",
           "removeWithChildrenFolder_other": "從 Orca 中移除此工作區和 {{count}} 個子工作區，保留磁碟資料夾。",
           "removeWithChildrenMixed_other": "從 Orca 中移除此工作區和 {{count}} 個子工作區。Git 工作樹與已合併的分支將從磁碟刪除；資料夾工作區保留在磁碟上。",
-          "removeWithChildrenGit_other": "從磁碟刪除此工作區和 {{count}} 個子工作區。已合併的分支也會一併刪除。",
+          "alsoDeletesChildren_one": "同時刪除 {{count}} 個子工作區。",
+          "alsoDeletesChildren_other": "同時刪除 {{count}} 個子工作區。",
+          "keepsChildren_one": "保留 {{count}} 個子工作區。",
+          "keepsChildren_other": "保留 {{count}} 個子工作區。",
           "removeSingleFolderFromOrca": "將其從 Orca 中移除。磁碟上的資料夾會保留。",
           "deleteSingleWorktreeAndBranch": "從磁碟刪除此工作區。已合併的分支也會一併刪除。",
-          "removeWithChildrenGit_one": "從磁碟刪除此工作區和 {{count}} 個子工作區。已合併的分支也會一併刪除。",
           "removeWithChildrenFolder_one": "從 Orca 中移除此工作區和 {{count}} 個子工作區，保留磁碟資料夾。",
           "removeWithChildrenMixed_one": "從 Orca 中移除此工作區和 {{count}} 個子工作區。Git 工作樹與已合併的分支將從磁碟刪除；資料夾工作區保留在磁碟上。",
           "removeBatchFolder_one": "從 Orca 移除 <target>{{count}} 個工作區</target>。磁碟上的專案資料夾不會被刪除。",
@@ -10597,8 +10599,7 @@
           "bd16d363ed": "Codex 帳戶",
           "4d274a02f0": "OpenCode Go 工作階段 Cookie",
           "4d41177f74": "MiniMax 工作階段 Cookie",
-          "109431f707": "OpenCode Go 工作區 ID",
-          "340d6f7a85": "各帳戶的登入資訊彼此獨立，並保留在此裝置上。"
+          "109431f707": "OpenCode Go 工作區 ID"
         },
         "AdvancedPane": {
           "40b29e0bf3": "重新啟動",
@@ -12632,7 +12633,8 @@
                 "aic": "aic",
                 "credits": "AI 額度"
               }
-            }
+            },
+            "claudePolling": "輪詢"
           }
         },
         "advanced": {
@@ -28457,7 +28459,6 @@
       "busy": "請等待帳戶更新完成。",
       "checkWsl": "正在檢查 WSL 可用性…",
       "codexSessions": "只有新的 Codex 工作階段會使用所選帳戶。",
-      "copyClaude": "複製 Claude 登入連結",
       "details": "詳細資訊",
       "done": "完成",
       "include": "納入自動切換",
