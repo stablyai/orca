@@ -241,9 +241,22 @@ export class RemoteRuntimeCompatGate {
     callbacks: Parameters<typeof subscribeWebSocket<TResult>>[4]
   }): Promise<{ unsubscribe: () => void }> {
     const connection = await this.resolveLiveConnection(args.method, args.connection)
+    if (this.relayed ? !this.relayedHostStatus : !this.checked) {
+      const status = await this.send<RuntimeStatus>({
+        ...args,
+        method: 'status.get',
+        params: undefined
+      })
+      if (status.ok === false) {
+        throw new RuntimeRpcFailureError(status)
+      }
+      if (!this.relayed) {
+        this.noteVerifiedStatus(status.result)
+      }
+    }
     if (this.relayed) {
       const route = this.relayed
-      const name = await this.readMachineName(route.pairedEnvironmentId)
+      const name = await (this.relayMachineName ??= this.readMachineName(route.pairedEnvironmentId))
       const handle = await args.transport.subscribeWebSocket<TResult>(
         connection,
         args.method,
@@ -274,17 +287,6 @@ export class RemoteRuntimeCompatGate {
         }
       )
       return { unsubscribe: () => handle.close() }
-    }
-    if (!this.checked) {
-      const status = await this.send<RuntimeStatus>({
-        ...args,
-        method: 'status.get',
-        params: undefined
-      })
-      if (status.ok === false) {
-        throw new RuntimeRpcFailureError(status)
-      }
-      this.noteVerifiedStatus(status.result)
     }
     const handle = await args.transport.subscribeWebSocket<TResult>(
       connection,

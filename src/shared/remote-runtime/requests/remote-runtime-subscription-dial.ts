@@ -87,26 +87,28 @@ export function dialRemoteRuntimeSubscription<TResult>({
           succeed()
           return
         }
-        void options.beforeSubscribe(requestChannel.send).then(
-          () => {
-            if (!settled && !closing && !terminalFailure && ws?.readyState === WebSocket.OPEN) {
-              ws.send(handshake.channel.sealText(serializedRequest))
-              succeed()
+        void Promise.resolve()
+          .then(() => options.beforeSubscribe!(requestChannel.send))
+          .then(
+            () => {
+              if (!settled && !closing && !terminalFailure && ws?.readyState === WebSocket.OPEN) {
+                ws.send(handshake.channel.sealText(serializedRequest))
+                succeed()
+              }
+            },
+            (error: unknown) => {
+              if (settled || closing || terminalFailure) {
+                return
+              }
+              terminalFailure = settled = true
+              clearTimeout(timeout)
+              requestChannel.rejectAll(
+                new RemoteRuntimeClientError('remote_runtime_unavailable', String(error))
+              )
+              closeSocketAfterCleanup()
+              reject(error)
             }
-          },
-          (error: unknown) => {
-            if (settled || closing || terminalFailure) {
-              return
-            }
-            terminalFailure = settled = true
-            clearTimeout(timeout)
-            requestChannel.rejectAll(
-              new RemoteRuntimeClientError('remote_runtime_unavailable', String(error))
-            )
-            closeSocketAfterCleanup()
-            reject(error)
-          }
-        )
+          )
       },
       resolvePendingRequest: (response) => requestChannel.resolveResponse(response),
       callbacks
