@@ -30,6 +30,7 @@ import {
 import { aiVaultBrowseSortMenu, aiVaultSearchSortMenu } from '../scope/ai-vault-sort-options'
 import { AiVaultShowMoreSessionsRow } from '../session-list/AiVaultShowMoreSessionsRow'
 import { AiVaultSessionVirtualList } from '../session-list/AiVaultSessionVirtualList'
+import { useAiVaultRefreshOnChatMoved } from '../scanning/ai-vault-chat-moved'
 import { useAiVaultSessionRefresh } from '../scanning/ai-vault-session-refresh'
 import { useAiVaultPanelHostScope } from '../scope/ai-vault-host-scope'
 import { useAiVaultPanelScope } from '../scope/use-ai-vault-panel-scope'
@@ -261,6 +262,13 @@ export default function AiVaultPanel({
     searchInputRef
   })
 
+  // History re-reads even mid-search: clearing the query shows it without another refresh.
+  useAiVaultRefreshOnChatMoved(() => {
+    void refresh({ force: true })
+    if (searching) {
+      search.retry()
+    }
+  })
   const requestDelete = useAiVaultSessionDeleteAction({
     refresh,
     onDeleted: search.onDeleted

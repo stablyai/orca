@@ -35414,6 +35414,27 @@
       "groupRoom": "A group room's chat can't be deleted",
       "workerOwed": "An orchestration still waits on this chat",
       "home": "A managed agent's Home Chat can't be deleted"
+    },
+    "move": {
+      "menu": "Move to Project…",
+      "title": "Move Chat to Project",
+      "description": "Pick the project this chat belongs to.",
+      "search": "Search projects...",
+      "empty": "No matching projects.",
+      "done": "Moved the chat to {{project}}",
+      "failed": "Couldn't move the chat",
+      "open": "Close the chat before moving it",
+      "otherHost": "A chat can only move to a project on the same host",
+      "floating": "Pick a project to move the chat to",
+      "workerOwed": "An orchestration still waits on this chat",
+      "groupRoom": "A group room's chat can't be moved",
+      "home": "A managed agent's Home Chat can't be moved",
+      "notFound": "This chat is no longer on this host",
+      "unsupported": "This agent's chats can't be moved yet",
+      "updateHost": "Update {{host}} to move chats",
+      "unchanged": "The chat is already in {{project}}",
+      "openChat": "Open Chat",
+      "current": "Current"
     }
   },
   "activityBar": {

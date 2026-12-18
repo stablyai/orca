@@ -5,7 +5,7 @@ import {
 import { isBotGroupMemberSession } from '../../../../../../shared/bots/bot-group'
 import { isAntigravityReferenceSession } from '../../../../../../shared/agent-session/lifecycle/provider-handles/antigravity-session-origin'
 import type { AiVaultSubagentResumeActions } from './AiVaultSessionSubagents'
-import { useCallback } from 'react'
+import { useCallback, useState } from 'react'
 import type React from 'react'
 import { ContextMenu, ContextMenuContent, ContextMenuTrigger } from '@/components/ui/context-menu'
 import { cn } from '@/lib/class-names'
@@ -23,6 +23,7 @@ import { useTranslate } from '@/i18n/use-translate'
 import { SessionInlineDetails } from './AiVaultSessionDetails'
 import { latestSessionConversationTurn } from '../../../../../../shared/ai-vault/session-display/ai-vault-session-display'
 import { SessionActionMenuItems } from './AiVaultSessionActionMenuItems'
+import { AiVaultSessionMoveDialog } from './AiVaultSessionMoveDialog'
 import { SessionRowTrailingActions } from './SessionRowTrailingActions'
 import { aiVaultSessionDeleteBlockedReason } from '../session-actions/ai-vault-session-deletability'
 import { useAiVaultSessionDeleteHost } from '../session-actions/ai-vault-session-delete-action'
@@ -140,6 +141,15 @@ export function VaultSessionRow({
           'The transcript source is unavailable.'
         )
   const requestDelete = (): void => onRequestDelete?.(session)
+  const [moveOpen, setMoveOpen] = useState(false)
+  // A group room's chats carry the room's messages where they are, so they don't move; only
+  // Claude and Codex resume by id from another folder.
+  const movableChat =
+    session.structuredSession &&
+    (session.agent === 'claude' || session.agent === 'codex') &&
+    !isBotGroupMemberSession(session.structuredSession.sessionId)
+      ? session.structuredSession
+      : null
   const draggable = !resumeDisabled && !onPick
   const detailsTooltip = detailsExpanded
     ? t('auto.components.right.sidebar.AiVaultSessionRow.hideDetails', 'Hide Details')
@@ -239,6 +249,7 @@ export function VaultSessionRow({
           onRevealLog={onRevealLog}
           onOpenCwd={onOpenCwd}
           onRevealArtifacts={onRevealArtifacts}
+          onMoveToProject={movableChat ? () => setMoveOpen(true) : undefined}
           deleteBlockedReason={deleteBlockedReason}
           onRequestDelete={requestDelete}
           actionsHidden={Boolean(onPick)}
@@ -295,6 +306,15 @@ export function VaultSessionRow({
   }
   return (
     <ContextMenu>
+      {movableChat && moveOpen ? (
+        <AiVaultSessionMoveDialog
+          session={session}
+          sessionId={movableChat.sessionId}
+          currentWorkspaceId={movableChat.workspaceId}
+          open
+          onOpenChange={setMoveOpen}
+        />
+      ) : null}
       <ContextMenuTrigger asChild className="block w-full min-w-0">
         {body}
       </ContextMenuTrigger>
@@ -319,6 +339,7 @@ export function VaultSessionRow({
           onRevealLog={onRevealLog}
           onOpenCwd={onOpenCwd}
           onRevealArtifacts={onRevealArtifacts}
+          onMoveToProject={movableChat ? () => setMoveOpen(true) : undefined}
           deleteBlockedReason={deleteBlockedReason}
           onDelete={requestDelete}
         />

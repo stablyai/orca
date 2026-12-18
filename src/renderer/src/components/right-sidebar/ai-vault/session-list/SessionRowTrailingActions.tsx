@@ -61,6 +61,7 @@ export function SessionRowTrailingActions({
   onRevealLog,
   onOpenCwd,
   onRevealArtifacts,
+  onMoveToProject,
   deleteBlockedReason,
   onRequestDelete,
   actionsHidden = false
@@ -89,6 +90,7 @@ export function SessionRowTrailingActions({
   onRevealLog?: () => void
   onOpenCwd?: () => void
   onRevealArtifacts?: () => void
+  onMoveToProject?: () => void
   deleteBlockedReason: string | null
   onRequestDelete?: () => void
   /** Only the details toggle shows. */
@@ -298,6 +300,7 @@ export function SessionRowTrailingActions({
               onRevealLog={onRevealLog}
               onOpenCwd={onOpenCwd}
               onRevealArtifacts={onRevealArtifacts}
+              onMoveToProject={onMoveToProject}
               deleteBlockedReason={deleteBlockedReason}
               onDelete={onRequestDelete}
             />

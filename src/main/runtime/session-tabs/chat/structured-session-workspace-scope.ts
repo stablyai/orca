@@ -131,6 +131,11 @@ export abstract class StructuredSessionWorkspaceScope extends OrcaRuntimeWithStr
     )
   }
 
+  /** Where a chat moved into this workspace runs: the location a chat created there gets. */
+  resolveChatMoveLocation(worktreeSelector: string): Promise<AgentSessionExecutionLocation> {
+    return this.resolveStructuredAgentSessionLocation(worktreeSelector)
+  }
+
   protected async resolveStructuredAgentSessionLocation(
     worktreeSelector: string
   ): Promise<AgentSessionExecutionLocation> {

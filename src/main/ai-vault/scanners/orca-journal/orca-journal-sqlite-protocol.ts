@@ -14,6 +14,8 @@ export type OrcaJournalDiscoveryRow = {
   cwd: string | null
   mtimeMs: number
   lastSequence: number
+  /** The user moved this chat to another project; its native transcript is under the old folder. */
+  moved: boolean
 }
 
 export type OrcaJournalDiscoverValue = {

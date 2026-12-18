@@ -24,6 +24,7 @@ import { captureOrcaJournalSqliteSession } from './session-scanner-orca-journal-
 import { parseOrcaJournalSqliteSession } from './session-scanner-orca-journal-sqlite-read'
 
 const FORGOTTEN_CHAT_PREFIX = 'journal.forgotten-chat:'
+const MOVED_CHAT_PREFIX = 'journal.moved-chat:'
 export const ORCA_JOURNAL_DISCOVERY_PAGE_SIZE = 256
 
 export function readOrcaJournalDiscoveryRows(args: {
@@ -52,6 +53,9 @@ export function readOrcaJournalDiscoveryRows(args: {
         const forgottenFilter = hasMeta
           ? `AND NOT EXISTS (SELECT 1 FROM agent_session_store_meta m WHERE m.key = '${FORGOTTEN_CHAT_PREFIX}' || r.session_id)`
           : ''
+        const movedColumn = hasMeta
+          ? `EXISTS (SELECT 1 FROM agent_session_store_meta mm WHERE mm.key = '${MOVED_CHAT_PREFIX}' || r.session_id)`
+          : '0'
         // Page by session_id keyset so each statement releases its WAL read snapshot between pages.
         const statement = db.prepare(`
           SELECT
@@ -65,7 +69,8 @@ export function readOrcaJournalDiscoveryRows(args: {
             json_extract(r.record_json, '$.updatedAt') AS record_updated_at,
             json_extract(r.record_json, '$.createdAt') AS record_created_at,
             c.last_sequence AS last_sequence,
-            c.last_activity_at AS last_activity_at
+            c.last_activity_at AS last_activity_at,
+            ${movedColumn} AS moved
           FROM agent_session_records AS r
           JOIN journal_chat_state AS c ON c.session_id = r.session_id
           WHERE c.session_id > ?
@@ -139,7 +144,8 @@ export function readOrcaJournalDiscoveryRows(args: {
               agent: provider,
               cwd,
               mtimeMs,
-              lastSequence: Math.max(0, Number(row.last_sequence ?? 0))
+              lastSequence: Math.max(0, Number(row.last_sequence ?? 0)),
+              moved: Number(row.moved ?? 0) === 1
             })
           }
           if (page.length < pageSize) {

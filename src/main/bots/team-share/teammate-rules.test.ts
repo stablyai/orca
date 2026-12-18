@@ -5,6 +5,7 @@ import { readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { ALL_RPC_METHODS } from '../../runtime/rpc/methods/rpc-method-registry'
+import { denyRpcMethodForCaller } from '../../runtime/rpc/callers/rpc-caller-scope'
 import {
   TEAMMATE_ACCOUNT_WIDE,
   TEAMMATE_SHARED_AGENT_ONLY,
@@ -32,6 +33,8 @@ describe('the workspace tier’s method table', () => {
 
   it("gives teammates every chat method the owner has, except the host's own restart and tool plumbing", () => {
     const hostOnly = new Set([
+      // Filing a chat under another project is the owner's alone.
+      'agentSession.move',
       'agentSession.restartContinue',
       'agentSession.restartLaunchSettled',
       'agentSession.restartResumable',
@@ -47,6 +50,18 @@ describe('the workspace tier’s method table', () => {
         classOf.get(method.name) === 'refused'
     ).map((method) => method.name)
     expect(refusedChat).toEqual([])
+  })
+
+  it('refuses moving a chat to a workspace-tier teammate: only the owner moves chats', () => {
+    const teammate = {
+      kind: 'bot-share',
+      botId: 'bot-1',
+      accountId: 'acct-1',
+      workspaceTier: true
+    } as const
+    expect(
+      denyRpcMethodForCaller(teammate, 'agentSession.move', 'workspace', 'not-shared')
+    ).toMatch(/not available to a shared agent's teammates/)
   })
 
   it("gives teammates every git method the owner has in a shared agent's workspace", () => {

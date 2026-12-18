@@ -716,6 +716,7 @@
     "agentHooks.getClaudeSideloadPolicy",
     "agentHooks.prepareCodexForWslPane",
     "agentHooks.status",
+    "agentSession.move",
     "agentSession.restartContinue",
     "agentSession.restartLaunchSettled",
     "agentSession.restartResumable",

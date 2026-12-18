@@ -739,4 +739,75 @@ describe('workspace location rekey', () => {
     })
     expect(reopened.getRecord('session-ssh')?.location).toEqual(sshTwin)
   })
+
+  it('a chat move takes only the named chat, unpins its folder and stamps it, across reopen', async () => {
+    const db = await openTestAgentSessionDatabase(directory)
+    const store = await open()
+    for (const sessionId of ['session-moved', 'session-stays']) {
+      await store.reserveOwner(
+        reserveRequest({
+          sessionId,
+          spawnToken: `spawn-${sessionId}`,
+          operation: { callerKey: 'client-1', operationId: operationId(), fingerprint: sessionId }
+        })
+      )
+      await db.openSession(
+        {
+          sessionId,
+          workspaceId: NATIVE.workspaceId,
+          hostId: 'local',
+          agent: 'claude',
+          providerHandle: null
+        },
+        NOW
+      )
+    }
+    await store.pinLaunchDirectory('session-moved', '/projects/old/sub')
+    const target: AgentSessionExecutionLocation = {
+      ...NATIVE,
+      workspaceId: 'folder:ws-2',
+      workspaceKind: 'folder'
+    }
+    const at = NOW + 9_000
+
+    expect(
+      await store.rekeyWorkspaceLocations([
+        {
+          fromWorkspaceId: NATIVE.workspaceId,
+          toWorkspaceId: target.workspaceId,
+          toWorkspaceKind: target.workspaceKind,
+          executionHostId: 'local',
+          toWslDistro: null,
+          chatMove: { sessionIds: ['session-moved'], at }
+        }
+      ])
+    ).toEqual(['session-moved'])
+
+    await closeTestAgentSessionDatabase(directory)
+    const chatStateRows = await withTestAgentSessionDatabase(directory, (sqlite) =>
+      sqlite
+        .prepare('SELECT session_id, workspace_id FROM journal_chat_state ORDER BY session_id')
+        .all()
+    )
+    expect(chatStateRows).toEqual([
+      { session_id: 'session-moved', workspace_id: 'folder:ws-2' },
+      { session_id: 'session-stays', workspace_id: NATIVE.workspaceId }
+    ])
+    const movedMarks = await withTestAgentSessionDatabase(directory, (sqlite) =>
+      sqlite
+        .prepare(
+          "SELECT key, value FROM agent_session_store_meta WHERE key LIKE 'journal.moved-chat:%'"
+        )
+        .all()
+    )
+    // Session History keeps the moved chat's journal row by this mark.
+    expect(movedMarks).toEqual([{ key: 'journal.moved-chat:session-moved', value: String(at) }])
+    const reopened = await open()
+    const moved = reopened.getRecord('session-moved')
+    expect(moved?.location).toEqual(target)
+    // A folder pinned in the old project would keep running and listing it there.
+    expect(moved?.launchDirectory).toBeUndefined()
+    expect(moved?.updatedAt).toBe(at)
+    expect(reopened.getRecord('session-stays')?.location).toEqual(NATIVE)
+  })
 })

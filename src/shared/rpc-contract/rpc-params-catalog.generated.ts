@@ -1095,6 +1095,7 @@ import {
   AgentSessionMcpAppReadResourceParams
 } from './structured-agent-session/structured-agent-session-mcp-app-params'
 import { AgentSessionMcpParams } from './structured-agent-session/structured-agent-session-mcp-params'
+import { MoveParams } from './structured-agent-session/structured-agent-session-move-params'
 import {
   AcknowledgeAttentionParams,
   AgentsParams,
@@ -1405,6 +1406,7 @@ export const RPC_PARAMS_BY_METHOD = {
   'agentSession.mcpAppReadResource': AgentSessionMcpAppReadResourceParams,
   'agentSession.mcpAppSetModelContext': AgentSessionMcpAppModelContextParams,
   'agentSession.modelCatalog': ModelCatalogParams,
+  'agentSession.move': MoveParams,
   'agentSession.options': OptionsParams,
   'agentSession.queuedMessageDelete': QueuedMessageActionParams,
   'agentSession.queuedMessageEditHold': QueuedMessageEditHoldParams,

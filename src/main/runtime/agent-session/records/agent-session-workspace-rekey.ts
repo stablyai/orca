@@ -2,10 +2,12 @@ import {
   LOCAL_EXECUTION_HOST_ID,
   type ExecutionHostId
 } from '../../../../shared/execution-host/execution-host'
-import type {
-  AgentSessionRecord,
-  AgentSessionWorkspaceKind
+import {
+  agentSessionScopeKey,
+  type AgentSessionRecord,
+  type AgentSessionWorkspaceKind
 } from '../../../../shared/agent-session/lifecycle/agent-session-record'
+import { acquiredAgentSessionAccount } from '../../../../shared/agent-session/lifecycle/accounts/agent-session-acquired-account'
 import {
   type AgentSessionConversationKeyIndexes,
   workspaceConversationKeys
@@ -18,6 +20,8 @@ export type AgentSessionWorkspaceRekey = {
   toWorkspaceKind: AgentSessionWorkspaceKind
   executionHostId?: ExecutionHostId
   toWslDistro?: string | null
+  /** The user moves only these chats: each leaves its pinned folder behind and is stamped `at`. */
+  chatMove?: { sessionIds: readonly string[]; at: number }
 }
 
 export type AgentSessionWorkspaceRekeyApplied = {
@@ -27,14 +31,15 @@ export type AgentSessionWorkspaceRekeyApplied = {
 }
 
 export function matchesAgentSessionWorkspaceRekey(
-  record: Pick<AgentSessionRecord, 'location'>,
+  record: Pick<AgentSessionRecord, 'location' | 'sessionId'>,
   entry: AgentSessionWorkspaceRekey
 ): boolean {
   return (
     entry.fromWorkspaceId !== entry.toWorkspaceId &&
     record.location.workspaceId === entry.fromWorkspaceId &&
     (entry.executionHostId === undefined ||
-      record.location.executionHostId === entry.executionHostId)
+      record.location.executionHostId === entry.executionHostId) &&
+    (entry.chatMove === undefined || entry.chatMove.sessionIds.includes(record.sessionId))
   )
 }
 
@@ -107,15 +112,27 @@ export function rekeyAgentSessionRecordWorkspaces(
     if (!target) {
       continue
     }
-    records.set(sessionId, {
-      ...record,
-      location: {
-        ...record.location,
-        workspaceId: target.toWorkspaceId,
-        workspaceKind: target.toWorkspaceKind,
-        ...(target.toWslDistro !== undefined ? { wslDistro: target.toWslDistro } : {})
-      }
-    })
+    const location = {
+      ...record.location,
+      workspaceId: target.toWorkspaceId,
+      workspaceKind: target.toWorkspaceKind,
+      ...(target.toWslDistro !== undefined ? { wslDistro: target.toWslDistro } : {})
+    }
+    if (target.chatMove) {
+      const { launchDirectory: _pinned, ...unpinned } = record
+      // A valid account receipt is bound to the old scope; rebind it so the resume keeps the account.
+      const receipt = acquiredAgentSessionAccount(record)
+      records.set(sessionId, {
+        ...unpinned,
+        updatedAt: target.chatMove.at,
+        ...(receipt
+          ? { acquiredAccount: { ...receipt, scope: agentSessionScopeKey(location) } }
+          : {}),
+        location
+      })
+    } else {
+      records.set(sessionId, { ...record, location })
+    }
     applied.push({
       sessionId,
       fromWorkspaceId: target.fromWorkspaceId,

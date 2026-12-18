@@ -2217,6 +2217,18 @@
       "manyOtherSites_other": "Read and change your data on {{hosts}} and {{count}} other sites"
     }
   },
+  "chats": {
+    "move": {
+      "floating": "Pick a project to move the chat to",
+      "groupRoom": "A group room's chat can't be moved",
+      "home": "A managed agent's Home Chat can't be moved",
+      "notFound": "This chat is no longer on this host",
+      "open": "Close the chat before moving it",
+      "otherHost": "A chat can only move to a project on the same host",
+      "unsupported": "This agent's chats can't be moved yet",
+      "workerOwed": "An orchestration still waits on this chat"
+    }
+  },
   "codeHost": {
     "bitbucketConnect": {
       "accessTokenRequired": "Enter an access token.",
