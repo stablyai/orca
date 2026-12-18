@@ -122,15 +122,15 @@ export function manageCodexSessionMcp(
     const codexHome =
       live?.codexHome ?? requireLegacyAgentSessionAccountHome(record.accountHome).path
     const source = codexMirrorSourceDeclaring(codexHome, server)
-    if (source) {
-      await cold(record, (request) => writeCodexMcpEnabled(request, server, enabled), source)
-    }
-    let saved = false
-    const save = async (request: CodexMcpRequest) => {
+    let saved: 'source' | 'chat' | undefined
+    const save = async (request: CodexMcpRequest, profile: 'source' | 'chat' = 'chat') => {
       await writeCodexMcpEnabled(request, server, enabled)
-      saved = true
+      saved = profile
     }
     try {
+      if (source) {
+        await cold(record, (request) => save(request, 'source'), source)
+      }
       if (live) {
         await save(liveRequest(live))
         return ok(await listLive(live))
@@ -150,11 +150,15 @@ export function manageCodexSessionMcp(
       if (!saved) {
         throw error
       }
-      const detail = error instanceof Error ? error.message : 'Refresh the server list.'
+      const summary =
+        saved === 'chat'
+          ? 'The setting was saved.'
+          : 'Codex saved the setting in the source profile. Retry to sync it to this chat.'
+      const detail = error instanceof Error ? error.message : typeof error === 'string' ? error : ''
       return {
         status: 'failed',
-        settingSaved: true,
-        message: agentSessionMcpFailureMessage(`The setting was saved. ${detail}`)
+        ...(saved === 'chat' ? { settingSaved: true } : {}),
+        message: agentSessionMcpFailureMessage(`${summary} ${detail}`)
       }
     }
   }
