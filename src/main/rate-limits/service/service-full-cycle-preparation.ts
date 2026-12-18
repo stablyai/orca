@@ -198,7 +198,7 @@ export abstract class RateLimitServiceFullCyclePreparation extends RateLimitServ
     const claudeWatch = {
       gated: claudeFetchGated,
       runtime: claudeTarget.runtime,
-      configDir: this.lastClaudeAuthSnapshot?.configDir,
+      configDir: this.lastClaudeAuthSnapshot?.configDir ?? claudeAuthPreparation?.configDir,
       signal: providerSignals.claude
     }
     const codexWatch = {

@@ -2,10 +2,12 @@ import { join } from 'node:path'
 import { getAppEnvironment } from '../../shared/app-lifecycle/app-environment'
 import { toWindowsWslPath } from '../../shared/file-access/wsl-paths'
 import { resolveLocalAccountRuntimeTarget } from '../../shared/agent-accounts/local-account-runtime'
+import { CLAUDE_ACCOUNT_NEEDS_SIGN_IN_MESSAGE } from '../../shared/agent-accounts/claude/claude-sign-in-link'
 import type { Store } from '../persistence/loading-store/store'
 import { isWslDistroRunning } from '../wsl/discovery/wsl-background-distro-gate'
 import { getDefaultWslDistro, getWslHome } from '../wsl/discovery/distro-catalog'
 import { ClaudeProfileRouter } from './profiles/routing/claude-profile-router'
+import { isClaudeAccountFolderMismatchedAsync } from './profiles/routing/claude-account-usage-preparation'
 import { ClaudeWslProfileRouter } from './profiles/wsl/claude-profile-wsl-router'
 import {
   installClaudeObservedConfigDirs,
@@ -65,6 +67,20 @@ export class ClaudeRuntimeAuthService {
       }
     }
     try {
+      if (!wsl) {
+        const selected = this.router.selectedProfile()
+        if (
+          selected &&
+          (await isClaudeAccountFolderMismatchedAsync(this.router, selected.accountId))
+        ) {
+          return {
+            configDir: selected.home,
+            envPatch: {},
+            provenance: 'profile:unavailable',
+            usageError: CLAUDE_ACCOUNT_NEEDS_SIGN_IN_MESSAGE
+          }
+        }
+      }
       return await (wsl ? wsl.router.preparation(wsl.distro) : this.router.preparation())
     } catch (error) {
       // An unavailable account must not interrupt polling other providers.
