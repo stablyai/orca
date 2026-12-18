@@ -1,6 +1,10 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type RefObject } from 'react'
 import { getPinchZoomFactor } from '../../../editor/viewer-viewport/image-viewer-zoom'
 import { clampArtifactZoom } from '../../../artifacts/artifact-zoom'
+import {
+  claimNativeChatVisualWheelZoom,
+  enterNativeChatVisual
+} from './native-chat-visual-wheel-zoom-claim'
 
 type Point = { x: number; y: number }
 
@@ -66,12 +70,31 @@ export function useNativeChatVisualPanZoom({
     }
     const observer = new ResizeObserver(() => setWidth(viewport.clientWidth))
     observer.observe(viewport)
-    return () => observer.disconnect()
+    // Lets app zoom commands wait for this visual's claim on a Ctrl+wheel over it.
+    let leave: (() => void) | null = null
+    const onEnter = (): void => {
+      if (leave === null) {
+        leave = enterNativeChatVisual()
+      }
+    }
+    const onLeave = (): void => {
+      leave?.()
+      leave = null
+    }
+    viewport.addEventListener('pointerenter', onEnter)
+    viewport.addEventListener('pointerleave', onLeave)
+    return () => {
+      observer.disconnect()
+      viewport.removeEventListener('pointerenter', onEnter)
+      viewport.removeEventListener('pointerleave', onLeave)
+      onLeave()
+    }
   }, [])
 
   // Zoom keeping `page` (unscaled page coordinates) under the same viewport point. Stable: reads only refs.
   const zoomAtPagePoint = useCallback(
     (deltaY: number, deltaMode: number, page: Point): { zoom: number; focus: Point } => {
+      claimNativeChatVisualWheelZoom()
       const latest = latestRef.current
       const next = clampArtifactZoom(latest.zoom * getPinchZoomFactor(deltaY, deltaMode))
       const anchor = {
