@@ -30701,6 +30701,9 @@
   "emulator": {
     "share": {
       "group": "Shared devices",
+      "confirm": "Share this device through {{hub}}?",
+      "audience": "Other desktops paired with this server can view the screen and control the device until you stop sharing.",
+      "cancel": "Cancel",
       "hosted": "Hosted on {{host}}",
       "relayed": "Hosted on {{host}} · shared through {{hub}}",
       "thisHost": "this computer",
