@@ -143,6 +143,12 @@ export const BOT_HANDLER_GROUPS: HandlerGroup[] = [
     load: async () => (await import('../google/google-files.js')).GOOGLE_FILES_HANDLERS
   },
   {
+    name: 'google-drive-access',
+    keys: ['drive permissions', 'drive revoke', 'drive permission-role'],
+    load: async () =>
+      (await import('../google/google-drive-access.js')).GOOGLE_DRIVE_ACCESS_HANDLERS
+  },
+  {
     name: 'google-write',
     keys: [
       'gmail draft',

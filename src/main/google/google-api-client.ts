@@ -91,6 +91,8 @@ export type GoogleWrite = {
   raw?: { body: Uint8Array<ArrayBuffer> | string; contentType: string }
   /** A POST that only reads (free/busy), so a cut-off answer is safe to ask again. */
   lookup?: true
+  /** Resource keys for explicitly referenced Drive files. */
+  headers?: Record<string, string>
 }
 
 export type GoogleApi = {
@@ -231,6 +233,7 @@ export async function googleApi(
           method: write.method,
           url: write.url,
           lookup: write.lookup,
+          headers: write.headers,
           ...(body !== undefined ? { body } : {}),
           ...(contentType ? { contentType } : {})
         },

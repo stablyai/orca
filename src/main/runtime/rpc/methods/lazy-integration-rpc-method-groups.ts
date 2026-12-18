@@ -51,18 +51,21 @@ export const LAZY_INTEGRATION_RPC_METHOD_GROUPS: readonly LazyRpcMethodGroup[] =
       { GOOGLE_METHODS },
       { GOOGLE_READ_METHODS },
       { GOOGLE_FILES_METHODS },
-      { GOOGLE_WRITE_METHODS }
+      { GOOGLE_WRITE_METHODS },
+      { GOOGLE_DRIVE_ACCESS_METHODS }
     ] = await Promise.all([
       import('./google'),
       import('./google-read'),
       import('./google-files'),
-      import('./google-write')
+      import('./google-write'),
+      import('./google-drive-access')
     ])
     return [
       ...GOOGLE_METHODS,
       ...GOOGLE_READ_METHODS,
       ...GOOGLE_FILES_METHODS,
-      ...GOOGLE_WRITE_METHODS
+      ...GOOGLE_WRITE_METHODS,
+      ...GOOGLE_DRIVE_ACCESS_METHODS
     ]
   }),
   prefixRpcMethodGroup(

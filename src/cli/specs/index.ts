@@ -20,6 +20,7 @@ import { AGENT_LAUNCH_COMMAND_SPECS } from './agent-launch'
 import { SLACK_COMMAND_SPECS } from './slack'
 import { GOOGLE_COMMAND_SPECS } from './google'
 import { GOOGLE_READ_COMMAND_SPECS } from './google-read'
+import { GOOGLE_DRIVE_ACCESS_COMMAND_SPECS } from './google-drive-access'
 import { GOOGLE_FILES_COMMAND_SPECS } from './google-files'
 import { GOOGLE_WRITE_COMMAND_SPECS } from './google-write'
 import { BOT_COMMAND_SPECS } from './bot'
@@ -77,6 +78,7 @@ export const COMMAND_SPECS: CommandSpec[] = [
   ...GOOGLE_COMMAND_SPECS,
   ...GOOGLE_READ_COMMAND_SPECS,
   ...GOOGLE_FILES_COMMAND_SPECS,
+  ...GOOGLE_DRIVE_ACCESS_COMMAND_SPECS,
   ...GOOGLE_WRITE_COMMAND_SPECS,
   ...BOT_COMMAND_SPECS,
   ...BOT_POST_COMMAND_SPECS,

@@ -12,6 +12,7 @@ import { CONNECTOR_METHODS } from './connectors/connector'
 import { CONNECTOR_SLACK_MIRROR_METHODS } from './connectors/connector-slack-mirror'
 import { GOOGLE_METHODS } from './google'
 import { GOOGLE_READ_METHODS } from './google-read'
+import { GOOGLE_DRIVE_ACCESS_METHODS } from './google-drive-access'
 import { GOOGLE_FILES_METHODS } from './google-files'
 import { GOOGLE_WRITE_METHODS } from './google-write'
 import { SPEECH_METHODS } from './speech/speech'
@@ -139,6 +140,7 @@ const SERVICE_RPC_METHODS = [
   ...GOOGLE_METHODS,
   ...GOOGLE_READ_METHODS,
   ...GOOGLE_FILES_METHODS,
+  ...GOOGLE_DRIVE_ACCESS_METHODS,
   ...GOOGLE_WRITE_METHODS,
   ...SPEECH_METHODS,
   ...EMULATOR_METHODS,
