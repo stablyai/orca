@@ -58,6 +58,8 @@ export function MobileHomeWorkspaces(props: {
   const [optionsOpen, setOptionsOpen] = useState(false)
   const listed = useHomeWorkspaceSections({
     hosts,
+    clients: data.allClients,
+    active: props.active && data.homeFocused,
     worktreeInfo,
     value,
     search
@@ -131,6 +133,9 @@ export function MobileHomeWorkspaces(props: {
   }
 
   const emptyState = (): ReactElement => {
+    if (listed.loadingRepos) {
+      return <MobileStateView loading title={t('homeWorkspaces.loading', 'Loading workspaces…')} />
+    }
     const trimmed = search.trim()
     if (trimmed) {
       return (

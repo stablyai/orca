@@ -27,6 +27,7 @@ import type {
   Worktree
 } from '../../worktree/workspace-list/workspace-list-types'
 import type { MobileViewState } from '../../worktree/workspace-list/workspace-view-settings'
+import { homeRepoKey } from './use-home-repo-catalogs'
 import type { MobileHomeTabTitleState } from '../tabs/MobileHomeTabHeader'
 
 /** The desktop list's sections, headers and rows, over every shown computer's workspaces. */
@@ -89,6 +90,7 @@ export function MobileHomeWorkspaceList(props: {
     [collapsedGroups, searching, sectionCounts, groupByRepo, repoLookById, onToggleCollapsed]
   )
   const openRow = useCallback((row: Worktree) => onOpen(row), [onOpen])
+  const { computerOf } = props
   const renderItem = useCallback(
     ({ item: { row, view: rowView } }: { item: WorkspaceListItem }) => (
       <WorktreeListRow
@@ -96,8 +98,11 @@ export function MobileHomeWorkspaceList(props: {
         view={rowView}
         isReadOnly={false}
         status={hasWorktreeAgentState(row) ? getWorktreeDotStatus(row) : null}
-        repoColor={repoLookById.get(row.repoId)?.color ?? DEFAULT_REPO_BADGE_COLOR}
-        repoIcon={repoLookById.get(row.repoId)?.icon ?? null}
+        repoColor={
+          repoLookById.get(homeRepoKey(computerOf(row) ?? '', row.repoId))?.color ??
+          DEFAULT_REPO_BADGE_COLOR
+        }
+        repoIcon={repoLookById.get(homeRepoKey(computerOf(row) ?? '', row.repoId))?.icon ?? null}
         hideRepo={groupByRepo && !rowView.showProjectName}
         cardDetails={cardDetails}
         agentActivityDisplayMode={view.agentActivityDisplayMode}
@@ -109,6 +114,7 @@ export function MobileHomeWorkspaceList(props: {
     ),
     [
       repoLookById,
+      computerOf,
       groupByRepo,
       cardDetails,
       view.agentActivityDisplayMode,

@@ -1,4 +1,3 @@
-import { useQueryClient } from '@tanstack/react-query'
 import { useMemo } from 'react'
 import {
   folderWorkspaceKey,
@@ -11,7 +10,8 @@ import {
 import { resolveHostDisplay } from '../../../../src/shared/execution-host/host-display-resolution'
 import { indexHiddenProjects } from '../../../../src/shared/project/catalog/hidden-projects'
 import { summarizeActiveWorkspaceFilters } from '../../../../src/shared/workspace-view/workspace-row-filters'
-import { cachedHostRepos, type HostRepoCatalog } from '../../host-screen/catalog/host-list-queries'
+import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
+import { homeRepoKey, catalogRepos, useHomeRepoCatalogs } from './use-home-repo-catalogs'
 import { classifyLegacyHostName } from '../../host-catalog/host-name-identity'
 import type { HostProfile } from '../../host-catalog/host-profile'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
@@ -22,11 +22,7 @@ import { buildFilterRepos } from '../../worktree/repositories/workspace-filter-r
 import type { WorktreeHostContextOf } from '../../worktree/row-presentation/worktree-host-context-labels'
 import { buildSectionRepoMap } from '../../worktree/workspace-list/section-repo-map'
 import { buildMobileWorkspacePlan } from '../../worktree/workspace-list/workspace-list-sections'
-import type {
-  Section,
-  SectionRepo,
-  Worktree
-} from '../../worktree/workspace-list/workspace-list-types'
+import type { Section, Worktree } from '../../worktree/workspace-list/workspace-list-types'
 import { rowFiltersForView } from '../../worktree/workspace-list/workspace-view-settings'
 import type { HomeWorkspaceView } from './home-workspace-view'
 
@@ -42,23 +38,11 @@ export function homeComputerTitle(host: HostProfile): string {
   }).title
 }
 
-// Image icons need the host's data URLs, which only its own list fetches; the rest draw as is.
-function catalogRepos(catalog: HostRepoCatalog['catalog'] | null): SectionRepo[] {
-  return (catalog ?? []).map((repo) => ({
-    id: repo.id,
-    displayName: repo.displayName,
-    path: repo.path ?? repo.id,
-    executionHostId: getRepoExecutionHostId(repo),
-    ...(typeof repo.hiddenAt === 'number' ? { hiddenAt: repo.hiddenAt } : {}),
-    ...(repo.kind === 'folder' || repo.kind === 'git' ? { kind: repo.kind } : {}),
-    ...(repo.badgeColor ? { badgeColor: repo.badgeColor } : {}),
-    ...(repo.repoIcon && repo.repoIcon.type !== 'image' ? { repoIcon: repo.repoIcon } : {})
-  }))
-}
-
 /** Home's workspace sections: every shown computer's rows, planned as one desktop's list is. */
 export function useHomeWorkspaceSections(args: {
   hosts: readonly HostProfile[]
+  clients: readonly { hostId: string; client: RpcClient }[]
+  active: boolean
   worktreeInfo: Readonly<Record<string, HostWorktreeInfo>>
   value: HomeWorkspaceView
   search: string
@@ -72,13 +56,25 @@ export function useHomeWorkspaceSections(args: {
       .map((host) => host.id)
     return ids.length && ids.length < hosts.length ? ids : null
   }, [hosts, value.visibleComputerIds])
-  const queryClient = useQueryClient()
 
   const shown = useMemo(
     () =>
       hosts.filter((host) => visibleComputerIds === null || visibleComputerIds.includes(host.id)),
     [hosts, visibleComputerIds]
   )
+  const { clients, active } = args
+  const targets = useMemo(
+    () =>
+      clients.filter(({ hostId }) => {
+        const info = worktreeInfo[hostId]
+        return (
+          (info?.rows?.length || info?.wslWorkspaces?.length) &&
+          shown.some((host) => host.id === hostId)
+        )
+      }),
+    [clients, worktreeInfo, shown]
+  )
+  const catalogs = useHomeRepoCatalogs(targets, active)
   const titles = useMemo(
     () => new Map(hosts.map((host) => [host.id, homeComputerTitle(host)])),
     [hosts]
@@ -91,7 +87,7 @@ export function useHomeWorkspaceSections(args: {
       // Scope lineage before planning. Keep folder: prefixes and restore wire IDs before rendering.
       const scope = (id: string) => `${id}\u0000${host.id}`
       const info = worktreeInfo[host.id]
-      if (!info?.rows) {
+      if (!info?.rows || catalogs[host.id]?.pending) {
         continue
       }
       const listed = listedWorkspaces(info).map((row) => {
@@ -103,6 +99,7 @@ export function useHomeWorkspaceSections(args: {
         const scoped = {
           ...row,
           worktreeId: scope(row.worktreeId),
+          repoId: homeRepoKey(host.id, row.repoId),
           ...(row.parentWorktreeId ? { parentWorktreeId: scope(row.parentWorktreeId) } : {}),
           ...(typeof edge?.parentWorkspaceKey === 'string' &&
           edge.parentWorkspaceKey.startsWith('folder:')
@@ -132,14 +129,11 @@ export function useHomeWorkspaceSections(args: {
       computerOf: owner,
       rowsByComputer: byComputer
     }
-  }, [shown, worktreeInfo])
+  }, [shown, worktreeInfo, catalogs])
 
   const allRepos = useMemo(
-    () =>
-      [...rowsByComputer.keys()].flatMap((id) =>
-        catalogRepos(cachedHostRepos<HostRepoCatalog['catalog'][number]>(queryClient, id))
-      ),
-    [rowsByComputer, queryClient]
+    () => Object.entries(catalogs).flatMap(([id, data]) => catalogRepos(id, data.catalog)),
+    [catalogs]
   )
   const repoHostIdByRepoId = useMemo(
     () => new Map(allRepos.map((repo) => [repo.id, getRepoExecutionHostId(repo)])),
@@ -253,6 +247,7 @@ export function useHomeWorkspaceSections(args: {
     [view.filters, uniqueRepos, hiddenProjects]
   )
   return {
+    loadingRepos: Object.values(catalogs).some((data) => data.pending),
     visibleComputerIds,
     sections,
     rawSections,
