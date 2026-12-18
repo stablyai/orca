@@ -32,9 +32,10 @@ function redactSensitiveJsonValues(text: string): string {
   return redacted + text.slice(cursor)
 }
 
-// Why: the pairing parser also takes "pair/", "#code", extra params and base64/percent characters.
+// Why: the pairing parser also takes "pair/", "#code", "code=#…", extra params and URL punctuation.
 // A valueless "code=" is a placeholder or already redacted; trailing punctuation stays.
-const PAIRING_URL_PATTERN = /orca:\/\/pair\/?[?#](?!code=(?![\w%+/-]))[\w.~:%+/=&?#*-]*[\w%+/=-]/gi
+const PAIRING_URL_PATTERN =
+  /orca:\/\/pair\/?[?#](?!code=(?!#?[\w%+/-]))[\w.~:%+/=&?#*!$'(),;@-]*[\w%+/=-]/gi
 
 // Kept apart from the result diagnostics so browser bundles can redact without the pairing codec.
 export function redactEphemeralVmRecipeDiagnosticText(text: string): string {

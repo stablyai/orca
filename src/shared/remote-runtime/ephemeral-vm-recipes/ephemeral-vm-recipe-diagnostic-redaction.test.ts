@@ -42,18 +42,22 @@ describe('redactEphemeralVmRecipeDiagnosticText', () => {
     'orca://pair?code=eyJ+c2Vj/cmV0==',
     'orca://pair?code=eyJzZWNyZXQ%2B%2F%3D',
     'orca://pair?v=1.2&code=eyJzZWNyZXQ',
-    'orca://pair?scope=*&code=eyJzZWNyZXQ'
+    'orca://pair?scope=*&code=eyJzZWNyZXQ',
+    'orca://pair?label=dev!box&code=eyJzZWNyZXQ',
+    "orca://pair?label=a$b'c(d),e;f@g&code=eyJzZWNyZXQ",
+    'orca://pair?code=#eyJzZWNyZXQ'
   ])('redacts the pairing URL %s and leaves the surrounding text', (url) => {
     const prose =
       'Expected orca://pair?... or orca://pair?code=... or orca://pair?code=<code>, ' +
+      'orca://pair?code= or orca://pair?code=# or orca://pair?code=#... ' +
       'not orca://pairing?code=abc or orca://pair?code=[redacted]'
 
     expect(
       redactEphemeralVmRecipeDiagnosticText(
-        `Pair (${url}), then "${url}" or orca://pair?code=eyJwbGFpbg. ${prose}`
+        `Pair (${url}), then "${url}" or '${url}'! Retry ${url}? orca://pair?code=eyJwbGFpbg, ${prose}`
       )
     ).toBe(
-      `Pair (orca://pair?code=[redacted]), then "orca://pair?code=[redacted]" or orca://pair?code=[redacted]. ${prose}`
+      `Pair (orca://pair?code=[redacted]), then "orca://pair?code=[redacted]" or 'orca://pair?code=[redacted]'! Retry orca://pair?code=[redacted]? orca://pair?code=[redacted], ${prose}`
     )
   })
 })
