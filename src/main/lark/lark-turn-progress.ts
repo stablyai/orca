@@ -257,5 +257,9 @@ export function buildDirectLarkTurnReply(
     ...(resolved.outcome === 'answered' && tookMs !== undefined ? { tookMs } : {}),
     filledAt: nowMs
   }
-  return { fill, markdown: localReplyText(fill, botName) }
+  // On the direct path the emitter already strips quiet/already-posted turns to empty prose.
+  return {
+    fill,
+    markdown: resolved.outcome === 'no_answer' ? null : localReplyText(fill, botName)
+  }
 }

@@ -562,51 +562,54 @@ describe('LarkReplyDrainer', () => {
   })
 
   it.each([
-    ['success', 'Done · 7s', 'Final answer text.', false],
+    ['success', 'Final answer text.', 'Done · 7s', 'Final answer text.', false],
+    ['success', '', null, null, false],
+    [null, '', null, null, false],
     [
       'failure',
+      'Partial leaked text.',
       'Failed after 7s',
       'The agent on Orca stopped before it answered. Send again to retry.',
       false
     ],
     [
       'interruption',
+      'Partial leaked text.',
       'Failed after 7s',
       'The agent on Orca stopped before it answered. Send again to retry.',
       false
     ],
     [
       'superseded',
+      'Partial leaked text.',
       'Failed after 7s',
       'The agent on Orca stopped before it answered. Send again to retry.',
       false
     ],
     [
       'unconfirmed',
+      'Partial leaked text.',
       'Failed after 7s',
       'The agent on Orca stopped before it answered. Send again to retry.',
       false
     ],
-    ['cancellation', 'Stopped after 7s', 'Stopped on Orca. · Scout', false],
-    [null, 'Done · 7s', 'Final answer text.', false],
-    ['cancellation', 'Stopped after 7s', 'Stopped on Orca. · Scout', true],
+    ['cancellation', 'Partial leaked text.', 'Stopped after 7s', 'Stopped on Orca. · Scout', false],
+    [null, 'Final answer text.', 'Done · 7s', 'Final answer text.', false],
+    ['cancellation', 'Partial leaked text.', 'Stopped after 7s', 'Stopped on Orca. · Scout', true],
     [
       'superseded',
+      'Partial leaked text.',
       'Failed after 7s',
       'The agent on Orca stopped before it answered. Send again to retry.',
       true
     ]
   ] as const)(
-    'produces identical card outcomes on journalled and direct paths for stopReason=%s (patchFails=%s)',
-    async (stopReason: AgentTurnOutcome | null, expectedFold, expectedText, patchFails) => {
+    'produces identical card outcomes on journalled and direct paths for stopReason=%s prose=%j (patchFails=%s)',
+    async (stopReason: AgentTurnOutcome | null, prose, expectedFold, expectedText, patchFails) => {
       vi.spyOn(console, 'warn').mockImplementation(() => undefined)
       const externalId = `${APP}:oc_dm_parity`
       const startedAt = 1_700_000_000_000
       const nowMs = 1_700_000_007_000
-      const prose =
-        stopReason === 'success' || stopReason === null
-          ? 'Final answer text.'
-          : 'Partial leaked text.'
 
       const runPath = async (mode: 'journal' | 'direct') => {
         const patched: unknown[] = []
@@ -640,6 +643,7 @@ describe('LarkReplyDrainer', () => {
           prose,
           bot: true
         })
+        const journalOutcome = resolved.outcome === 'no_answer' ? 'quiet' : resolved.outcome
         const rows: JournalConnectorReplyRow[] =
           mode === 'journal'
             ? [
@@ -652,10 +656,10 @@ describe('LarkReplyDrainer', () => {
                   messageId: 'm1',
                   queued: false,
                   fill: {
-                    outcome: resolved.outcome,
+                    outcome: journalOutcome,
                     answerDeliveryId: 'd_1',
                     ...(resolved.prose ? { prose: resolved.prose } : {}),
-                    ...(resolved.outcome === 'answered' ? { tookMs: nowMs - startedAt } : {}),
+                    ...(journalOutcome === 'answered' ? { tookMs: nowMs - startedAt } : {}),
                     filledAt: nowMs
                   }
                 }
@@ -699,7 +703,7 @@ describe('LarkReplyDrainer', () => {
                   turnId: 1,
                   stopReason,
                   origin: 'delivery',
-                  lastAssistantMessage: prose,
+                  ...(prose ? { lastAssistantMessage: prose } : {}),
                   at: nowMs
                 },
                 {
@@ -725,7 +729,9 @@ describe('LarkReplyDrainer', () => {
       const direct = await runPath('direct')
       expect(direct).toEqual(journalled)
 
-      if (patchFails) {
+      if (expectedFold === null) {
+        expect(direct).toEqual({ patched: [], sent: [], deleted: ['om_status_1'] })
+      } else if (patchFails) {
         expect(direct.patched).toEqual([])
         expect(direct.deleted).toEqual(['om_status_1'])
         expect(direct.sent).toHaveLength(1)
