@@ -4,7 +4,7 @@ import { join } from 'node:path'
 import { normalizeSshConfigAlias } from '../../../shared/remote-runtime/ssh/ssh-config-alias'
 import { expandSshConfigIncludes } from './ssh-config-include-expander'
 import { parseSshConfigAliasClaims, type SshConfigAliasClaims } from './ssh-config-parser'
-import { sshHostGlobRegExp } from './ssh-host-glob'
+import { matchesSshHostGlob } from './ssh-host-glob'
 
 /** False alone proves the alias is unclaimed and permits override; unreadable config, Match blocks, negations and possible matches must return true. */
 export function sshConfigMayClaimAlias(
@@ -26,7 +26,7 @@ export function sshConfigMayClaimAlias(
       : patterns.some(
           (pattern) =>
             !isCatchAllHostPattern(pattern) &&
-            sshHostGlobRegExp(normalizeSshConfigAlias(pattern)).test(normalizedAlias)
+            matchesSshHostGlob(normalizeSshConfigAlias(pattern), normalizedAlias)
         )
   )
 }
