@@ -14,11 +14,13 @@ const STACKED_WORKSPACE_MIN_HEIGHT = 328
 export function useRightSidebarPanelResize({
   isOpen,
   stacked,
-  activityBarSideWidth
+  activityBarSideWidth,
+  onResizeEnd
 }: {
   isOpen: boolean
   stacked: boolean
   activityBarSideWidth: number
+  onResizeEnd?: () => void
 }) {
   const { maxWidth, renderedWidth } = useRightSidebarPanelWidth()
   const share = useAppStoreKey('rightSidebarTopShare')
@@ -57,7 +59,8 @@ export function useRightSidebarPanelResize({
     axis: stacked ? 'y' : 'x',
     applyRenderedSize,
     setWidth: setSize,
-    onDraftWidthChange: announceDraftSize
+    onDraftWidthChange: announceDraftSize,
+    onResizeEnd
   })
   useLayoutEffect(() => {
     const shell = stacked ? containerRef.current?.closest('[data-shell-card]') : null
