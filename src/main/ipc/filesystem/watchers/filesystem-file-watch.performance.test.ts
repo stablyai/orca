@@ -89,6 +89,7 @@ function fakeSender(): FakeSender {
   return sender as unknown as FakeSender
 }
 
+// oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: authorization is mocked above, so the store is never read.
 const store = {} as never
 let dir: string
 let io: ReturnType<typeof countIo>
@@ -138,7 +139,8 @@ describe('file watch owner', () => {
     const [watch] = subscribes
     const tmp = join(dir, 'shared.tmp')
     for (const save of [
-      () => writeFileSync(path, 'two'),
+      // A new length: coarse file timestamps can repeat for a same-size rewrite.
+      () => writeFileSync(path, 'two more'),
       () => (writeFileSync(tmp, 'three'), renameSync(tmp, path)),
       () => (writeFileSync(tmp, 'four!'), renameSync(tmp, path))
     ]) {
@@ -158,6 +160,36 @@ describe('file watch owner', () => {
     expect(io.delta(before).fs).toBe(0)
     expect(subscribes).toHaveLength(1)
   })
+
+  it.each([20, 200])(
+    'costs one watch and two stats for %i splits and a burst of as many helper events',
+    async (count) => {
+      const path = file('burst.txt')
+      const windows = [fakeSender(), fakeSender()]
+      const ids = Array.from({ length: count }, (_, index) => `split-${index}`)
+      await Promise.all(
+        ids.map((id, index) => watchFile(windows[index % 2], { id, filePath: path }, store))
+      )
+      expect(subscribes).toHaveLength(1)
+      const [watch] = subscribes
+      const burst = (): void => ids.forEach(() => watch.callback(null, [{ type: 'update', path }]))
+      writeFileSync(path, 'changed')
+      const before = io.read()
+      burst()
+      // One stat for the first event, one more for everything that arrived during it.
+      await vi.waitFor(() => expect(io.delta(before).fs).toBe(2))
+      expect(windows.map((sender) => sender.sent.length)).toEqual([1, 1])
+      // Events with nothing changed on disk are checked and not sent.
+      burst()
+      await vi.waitFor(() => expect(io.delta(before).fs).toBe(4))
+      ids.forEach((id, index) => unwatchFile(windows[index % 2], id))
+      expect(io.delta(before).fs).toBe(4)
+      expect(windows.map((sender) => sender.sent.length)).toEqual([1, 1])
+      expect(subscribes).toHaveLength(1)
+      expect(watch.unsubscribe).toHaveBeenCalledTimes(1)
+      expect(getFileWatchCount()).toBe(0)
+    }
+  )
 
   it('leaves no watch, timer or listener after hide, close and window loss', async () => {
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
