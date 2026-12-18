@@ -1,3 +1,4 @@
+import { MAX_CLIENT_CHANNEL_PAYLOAD_BYTES } from '../protocol/runtime-binary-channel'
 import { AndroidApkUploadParams } from '../../rpc-contract/emulator/emulator-params'
 import type { AndroidApkPart } from '../../emulator/android-apk-transfer'
 import { sendRemoteRuntimeRequestOnSocket } from './remote-runtime-request-socket'
@@ -70,6 +71,13 @@ export async function shareAndroidVideoSource(
     }
   }
   try {
+    const response = await fetch(streamUrl, { signal: stop.signal, redirect: 'error' })
+    if (!response.ok || !response.body) {
+      throw new Error('The device stream is unavailable.')
+    }
+    const accepted = Promise.withResolvers<void>()
+    const wake = () => accepted.resolve()
+    stop.signal.addEventListener('abort', wake, { once: true })
     subscription = await subscribeRemoteRuntimeTransport(
       connection,
       'emulator.shareAndroid',
@@ -78,7 +86,7 @@ export async function shareAndroidVideoSource(
       {
         onResponse: (response) => {
           if (response.ok) {
-            ready()
+            wake()
           } else {
             failure = new Error(response.error.message)
             cancel()
@@ -92,13 +100,30 @@ export async function shareAndroidVideoSource(
       },
       { signal: stop.signal }
     )
-    const response = await fetch(streamUrl, { signal: stop.signal, redirect: 'error' })
-    if (!response.ok || !response.body) {
-      throw new Error('The device stream is unavailable.')
+    // The transport may return before the hub has installed the binary receiver.
+    const deadline = setTimeout(() => {
+      failure = new Error('The device host did not acknowledge sharing.')
+      cancel()
+    }, 15_000)
+    try {
+      if (!stop.signal.aborted) {
+        await accepted.promise
+      }
+      stop.signal.throwIfAborted()
+    } finally {
+      clearTimeout(deadline)
+      stop.signal.removeEventListener('abort', wake)
     }
+    ready()
     for await (const chunk of response.body) {
-      if (!subscription.sendBinary(chunk)) {
-        throw new Error('Device sharing connection closed.')
+      for (let offset = 0; offset < chunk.length; offset += MAX_CLIENT_CHANNEL_PAYLOAD_BYTES) {
+        if (
+          !subscription.sendBinary(
+            chunk.subarray(offset, offset + MAX_CLIENT_CHANNEL_PAYLOAD_BYTES)
+          )
+        ) {
+          throw new Error('Device sharing connection closed.')
+        }
       }
     }
   } catch (error) {

@@ -1,22 +1,25 @@
 import { useTranslate } from '@/i18n/use-translate'
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 
-export function AndroidDeviceShare({ device }: { device: string }) {
+export function AndroidDeviceShare({ device, name }: { device: string; name: string }) {
   const t = useTranslate()
   const environments = useAppStoreKey('runtimeEnvironments')
   const [selected, setSelected] = useState('')
   const [shared, setShared] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
+  const pending = useRef(false)
+  const revision = useRef(0)
   const hub = selected || environments[0]?.id
   useEffect(() => {
     let active = true
     const refresh = () => {
+      const current = revision.current
       void window.api.emulator
         .deviceShare({ device, action: 'status' })
         .then((value) => {
-          if (active) {
+          if (active && !pending.current && current === revision.current) {
             setShared(value)
           }
         })
@@ -30,6 +33,11 @@ export function AndroidDeviceShare({ device }: { device: string }) {
     }
   }, [device])
   async function toggle() {
+    if (pending.current) {
+      return
+    }
+    pending.current = true
+    revision.current++
     setBusy(true)
     setError('')
     try {
@@ -38,7 +46,7 @@ export function AndroidDeviceShare({ device }: { device: string }) {
           device,
           action: shared ? 'stop' : 'start',
           environment: hub,
-          name: 'Shared Android device'
+          name
         })
       )
     } catch (cause) {
@@ -48,6 +56,8 @@ export function AndroidDeviceShare({ device }: { device: string }) {
           : t('emulator.share.failure', 'Device sharing failed.')
       )
     }
+    revision.current++
+    pending.current = false
     setBusy(false)
   }
   return (

@@ -122,7 +122,7 @@ export default function EmulatorPane({ tab, worktreeId, isActive = true }: Emula
       />
 
       {isLive && deviceId && scrcpyDeviceIdFromStreamUrl(previewUrl) && (
-        <AndroidDeviceShare key={deviceId} device={deviceId} />
+        <AndroidDeviceShare key={deviceId} device={deviceId} name={displayName} />
       )}
       {selectionRequired && (
         <p role="status" className="border-b border-border px-3 py-2 text-xs text-muted-foreground">

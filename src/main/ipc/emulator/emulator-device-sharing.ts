@@ -13,7 +13,7 @@ import { shareAndroidVideoSource } from '../../../shared/remote-runtime/requests
 import { scrcpyVideoRegistry } from '../../emulator/scrcpy-video-registry'
 
 export function registerDeviceSharing(ipc: IpcHandleRegistrar) {
-  const shares = new Map<string, { environment: string; stop: AbortController }>()
+  const shares = new Map<string, { environment: string | null; stop: AbortController }>()
   ipc.handle('emulator:deviceShare', async (event, args) => {
     const owner = BrowserWindow.fromWebContents(event.sender)
     if (!owner || typeof args?.device !== 'string') {
@@ -37,55 +37,72 @@ export function registerDeviceSharing(ipc: IpcHandleRegistrar) {
     ) {
       throw new Error('Choose a paired server and a device label.')
     }
-    const profile = app.getPath('userData')
-    const hub = await resolveEnvironment(profile, environment)
-    const offer = await resolveEnvironmentPairingOffer(profile, hub.id)
-    const consent = await dialog.showMessageBox(owner, {
-      type: 'question',
-      message: translateMain('emulator.share.confirm', 'Share this device through {{hub}}?', {
-        hub: hub.name
-      }),
-      detail: translateMain(
-        'emulator.share.audience',
-        'Other desktops paired with this server can view the screen, control the device and install APKs until you stop sharing.'
-      ),
-      buttons: [
-        translateMain('emulator.share.cancel', 'Cancel'),
-        translateMain('emulator.share.start', 'Share device')
-      ],
-      defaultId: 0,
-      cancelId: 0
-    })
-    if (consent.response !== 1 || owner.isDestroyed() || event.sender.isDestroyed()) {
-      return null
-    }
-    const source = await scrcpyVideoRegistry.pairedUrl(device)
-    if (shares.has(device)) {
-      throw new Error('This device is already being shared.')
+    if (active && !active.stop.signal.aborted) {
+      throw new Error('A share is already starting or running for this device.')
     }
     const stop = new AbortController()
-    shares.set(device, { environment, stop })
+    const share = { environment: null as string | null, stop }
+    shares.set(device, share)
     const cancel = () => stop.abort()
     const lifetime = abortWhenRendererGone(event.sender)
     lifetime.signal.addEventListener('abort', cancel, { once: true })
     app.once('before-quit', cancel)
-    const shareId = randomUUID()
-    await new Promise<void>((resolve, reject) => {
-      void shareAndroidVideoSource(
-        pairedRuntimeConnectionFromOffer(offer),
-        source,
-        name.trim(),
-        stop.signal,
-        resolve,
-        (id, part) => receiveAndroidApk(device, shareId, id, part)
-      )
-        .then(() => reject(new Error('The device share ended.')), reject)
-        .finally(() => {
-          shares.delete(device)
-          app.off('before-quit', cancel)
-          lifetime.dispose()
-        })
-    })
-    return environment
+    const cleanup = () => {
+      if (shares.get(device) === share) {
+        shares.delete(device)
+      }
+      app.off('before-quit', cancel)
+      lifetime.dispose()
+    }
+    try {
+      const profile = app.getPath('userData')
+      const hub = await resolveEnvironment(profile, environment)
+      const offer = await resolveEnvironmentPairingOffer(profile, hub.id)
+      const consent = await dialog.showMessageBox(owner, {
+        type: 'question',
+        message: translateMain('emulator.share.confirm', 'Share this device through {{hub}}?', {
+          hub: hub.name
+        }),
+        detail: translateMain(
+          'emulator.share.audience',
+          'Other desktops paired with this server can view the screen, control the device and install APKs until you stop sharing.'
+        ),
+        buttons: [
+          translateMain('emulator.share.cancel', 'Cancel'),
+          translateMain('emulator.share.start', 'Share device')
+        ],
+        defaultId: 0,
+        cancelId: 0
+      })
+      if (consent.response !== 1 || owner.isDestroyed() || event.sender.isDestroyed()) {
+        cleanup()
+        return null
+      }
+      stop.signal.throwIfAborted()
+      const source = await scrcpyVideoRegistry.pairedUrl(device)
+      stop.signal.throwIfAborted()
+      const shareId = randomUUID()
+      await new Promise<void>((resolve, reject) => {
+        void shareAndroidVideoSource(
+          pairedRuntimeConnectionFromOffer(offer),
+          source,
+          name.trim(),
+          stop.signal,
+          () => {
+            if (!stop.signal.aborted) {
+              share.environment = environment
+              resolve()
+            }
+          },
+          (id, part) => receiveAndroidApk(device, shareId, id, part)
+        )
+          .then(() => reject(new Error('The device share ended.')), reject)
+          .finally(cleanup)
+      })
+      return environment
+    } catch (error) {
+      cleanup()
+      throw error
+    }
   })
 }
