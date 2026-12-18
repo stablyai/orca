@@ -1,4 +1,5 @@
 import { AgentBrowserDevice, applyAgentViewport } from './agent-browser-viewport'
+import { setAgentBrowserOffline } from '../protocol/agent-browser-set-offline'
 import type { BrowserMouseModifier } from '../../cdp/input/cdp-pointer-targets'
 import { BrowserError } from '../../browser-error'
 import {
@@ -286,7 +287,7 @@ export abstract class AgentBrowserBridgeMouseCommands extends AgentBrowserBridge
 
   async setOffline(state?: string, worktreeId?: string, browserPageId?: string): Promise<unknown> {
     return this.enqueueTargetedCommand(worktreeId, browserPageId, (sessionName) =>
-      this.execAgentBrowser(sessionName, state ? ['set', 'offline', state] : ['set', 'offline'])
+      setAgentBrowserOffline(state, (args) => this.execAgentBrowser(sessionName, args))
     )
   }
 

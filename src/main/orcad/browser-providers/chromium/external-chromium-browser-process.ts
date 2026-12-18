@@ -28,6 +28,7 @@ import {
   createRecheckingPageSession,
   type ExternalChromiumCommandBudgetOptions
 } from './external-chromium-command-budget'
+import { setAgentBrowserOffline } from '../../../browser/agent-browser/protocol/agent-browser-set-offline'
 import { ExpectedPageUrlGuard } from '../../../browser/cdp/input/browser-expected-page-url'
 
 const AgentBrowserCurrentUrl = lazyZodSchema(() => z.object({ url: z.string() }))
@@ -233,6 +234,9 @@ export class ExternalChromiumBrowserProcess {
     }
     if (method === 'browserEval') {
       return session.run(agentBrowserEvalCommand(String(params.expression ?? '')))
+    }
+    if (method === 'browserSetOffline') {
+      return setAgentBrowserOffline(params.state, (args) => session.run(args))
     }
     if (method === 'browserWait') {
       const { args, processTimeoutMs } = externalChromiumWaitCommand(params)
