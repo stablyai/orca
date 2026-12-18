@@ -154,6 +154,7 @@ export const ROOT_HELP_TEXT_PRIMARY = [
   '  agent models              List provider model IDs for --model in agent launch and worker-start',
   '  agent list                List open agents, chats and terminals, with their Orca session IDs',
   '  agent show                Show where an agent is open, by its Orca session ID',
+  '  agent focus               Bring an open agent to the front, by its Orca session ID',
   '  agent read                Read what an agent said, by its Orca session ID',
   '  agent send                Send a message to a chat agent, by its Orca session ID',
   '  agent wait                Wait for the turn that took an agent send to end',

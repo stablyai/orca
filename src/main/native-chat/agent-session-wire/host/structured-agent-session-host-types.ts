@@ -91,6 +91,8 @@ export type StructuredAgentSessionReveal = {
   workspaceId: string
   agent: StructuredAgentId
   readable: boolean
+  /** `orca agent focus`: whether a host window was switched to this chat's tab (false on a headless host, or when no window shows the worktree). */
+  focused?: boolean
   /** Read refusal; host-only, never published. */
   openRefusal?: AgentSessionWireRefusal
 }
