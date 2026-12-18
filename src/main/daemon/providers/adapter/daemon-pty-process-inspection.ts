@@ -18,6 +18,7 @@ import {
   type TerminalProcessInspection as PtyProcessInspection,
   clientOnlyUnverifiableInspection
 } from '../../../../shared/terminal/pty/lifecycle/terminal-process-inspection'
+import { loadHeadlessEmulator } from '../../emulation/headless-emulator-loader'
 import { remainingDaemonRequestTimeoutMs } from '../../launch/daemon-request-deadline'
 
 export abstract class DaemonPtyProcessInspection extends DaemonPtyBufferSnapshots {
@@ -170,6 +171,7 @@ export abstract class DaemonPtyProcessInspection extends DaemonPtyBufferSnapshot
         killed.push(session.sessionId)
       } else {
         alive.push(session.sessionId)
+        await loadHeadlessEmulator()
         await this.adoptLiveSession(session)
       }
     }

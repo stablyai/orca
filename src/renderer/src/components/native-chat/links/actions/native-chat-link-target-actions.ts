@@ -102,6 +102,7 @@ export function nativeChatLinkActions(
           {
             worktreeId: context.worktreeId,
             sourceTabId: context.sourceTabId,
+            openWebInOwnerWindow: context.openWebInOwnerWindow,
             sourceOwner: routing.sourceOwner
           },
           destination
