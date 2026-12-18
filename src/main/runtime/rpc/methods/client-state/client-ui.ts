@@ -7,13 +7,11 @@ import {
 import { JiraSavedFilterMutationParam } from '../../../../../shared/rpc-contract/jira/jira-saved-filter-params'
 import {
   mergePairedCollapsedGroups,
-  omitPairingLocalUiFields,
-  sharedCollapsedGroups,
-  type PairedUiState
+  omitPairingLocalUiFields
 } from '../../../../../shared/remote-runtime/pairing/pairing-local-ui-fields'
 import type { PersistedUIState } from '../../../../../shared/orca-profiles/persisted-ui-state-types'
 import { isWorkspaceHostScope } from '../../../../../shared/orcad-migration/orcad-migration-client-state-value-validation'
-import { defineMethod, InvalidArgumentError, type RpcContext } from '../../core'
+import { defineMethod, InvalidArgumentError } from '../../core'
 import { isPersonCaller } from '../orchestration/access/worker-approval-access'
 import { PAIRED_DESKTOP_ONLY_HOST_SETTING_KEYS } from '../../../../../shared/settings/host-owned-settings'
 import { keepSessionPicksOnBot } from '../../../../bots/bot-session-option-picks'
@@ -44,20 +42,7 @@ import {
   assertTerminalQuickCommandMutationReadableForClient,
   projectTerminalQuickCommandsForClient
 } from '../terminal/terminal-quick-command-client-capabilities'
-
-function uiForCaller(
-  state: PersistedUIState,
-  context: Pick<RpcContext, 'clientKind' | 'pairedDeviceParentId'>
-): PairedUiState & Pick<PersistedUIState, 'hideWorkspacesFromOtherDevices'> {
-  const ui = {
-    ...omitPairingLocalUiFields(state),
-    collapsedGroups: sharedCollapsedGroups(state.collapsedGroups)
-  }
-  // Presence tells the phone this host shares the filter; older hosts omit it, preserving the phone's local value.
-  return isHostOwnPhone(context)
-    ? { ...ui, hideWorkspacesFromOtherDevices: state.hideWorkspacesFromOtherDevices === true }
-    : ui
-}
+import { uiForCaller } from './paired-ui-state'
 
 export const CLIENT_UI_METHODS = [
   defineMethod({
