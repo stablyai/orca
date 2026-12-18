@@ -1,4 +1,4 @@
-import { Bot, MessageCircleQuestion, Siren } from 'lucide-react'
+import { Bot, BotMessageSquare, MessageCircleQuestion, Siren } from 'lucide-react'
 import { useTranslate } from '@/i18n/use-translate'
 import { useAppStateValue } from '@/store/retained-views/app-state-view'
 import type { HostNotificationSettings } from '../../../../../shared/notifications/notification-settings-types'
@@ -7,9 +7,16 @@ import { SettingsGroup } from '../section-layout/SettingsGroup'
 import { useServerSettingValue, type HostSettingsReply } from '../host-scope/use-host-setting'
 import { NotificationSettingToggle } from './NotificationSettingToggle'
 
+/** Absent bot switches mean an older host, which would refuse to write them. */
+type ServerNotificationSettings = Omit<
+  HostNotificationSettings,
+  'botTaskComplete' | 'botNeedsInput'
+> &
+  Partial<Pick<HostNotificationSettings, 'botTaskComplete' | 'botNeedsInput'>>
+
 function readHostNotificationSettings(
   settings: HostSettingsReply
-): HostNotificationSettings | undefined {
+): ServerNotificationSettings | undefined {
   const value = settings.hostNotifications
   return value &&
     typeof value.enabled === 'boolean' &&
@@ -20,6 +27,8 @@ function readHostNotificationSettings(
         enabled: value.enabled,
         agentTaskComplete: value.agentTaskComplete,
         agentNeedsInput: value.agentNeedsInput,
+        botTaskComplete: value.botTaskComplete,
+        botNeedsInput: value.botNeedsInput,
         terminalBell: value.terminalBell
       }
     : undefined
@@ -111,6 +120,32 @@ export function ServerNotificationsPane({
         disabled={!values?.enabled}
         onToggle={() => toggle('agentNeedsInput')}
       />
+      {values?.botTaskComplete !== undefined && (
+        <>
+          <NotificationSettingToggle
+            icon={<BotMessageSquare className="size-4" />}
+            label={t('settings.notifications.botTaskComplete.label', 'Bot task complete')}
+            description={t(
+              'settings.notifications.botTaskComplete.description',
+              'A bot finishes a reply or task in its chat.'
+            )}
+            checked={values.botTaskComplete}
+            disabled={!values.enabled}
+            onToggle={() => toggle('botTaskComplete')}
+          />
+          <NotificationSettingToggle
+            icon={<MessageCircleQuestion className="size-4" />}
+            label={t('settings.notifications.botNeedsInput.label', 'Bot needs input')}
+            description={t(
+              'settings.notifications.botNeedsInput.description',
+              'A bot asks for permission or has a question.'
+            )}
+            checked={values.botNeedsInput ?? false}
+            disabled={!values.enabled}
+            onToggle={() => toggle('botNeedsInput')}
+          />
+        </>
+      )}
       <NotificationSettingToggle
         icon={<Siren className="size-4" />}
         label={t('auto.components.settings.NotificationsPane.6bc7bd7b6e', 'Terminal bell')}

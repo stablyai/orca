@@ -2,7 +2,15 @@ import { useEffect, useRef, useState } from 'react'
 import type { GlobalSettings } from '../../../../../shared/settings/global-settings-types'
 import { SettingsGroup } from '../section-layout/SettingsGroup'
 import { Button } from '../../ui/button'
-import { BellRing, Bot, CircleDot, EyeOff, MessageCircleQuestion, Siren } from 'lucide-react'
+import {
+  BellRing,
+  Bot,
+  BotMessageSquare,
+  CircleDot,
+  EyeOff,
+  MessageCircleQuestion,
+  Siren
+} from 'lucide-react'
 import { isMac } from '@/app-shell/chrome/app-window-chrome'
 import { isWebClientLocation } from '@/app-shell/platform/web-client-location'
 import { useAppStore } from '@/store/index'
@@ -165,6 +173,38 @@ export function NotificationsPane({
           onToggle={() =>
             void updateNotificationSettings({
               agentNeedsInput: !notificationSettings.agentNeedsInput
+            })
+          }
+        />
+
+        <NotificationSettingToggle
+          icon={<BotMessageSquare className="size-4" />}
+          label={t('settings.notifications.botTaskComplete.label', 'Bot task complete')}
+          description={t(
+            'settings.notifications.botTaskComplete.description',
+            'A bot finishes a reply or task in its chat.'
+          )}
+          checked={notificationSettings.botTaskComplete}
+          disabled={!notificationSettings.enabled}
+          onToggle={() =>
+            void updateNotificationSettings({
+              botTaskComplete: !notificationSettings.botTaskComplete
+            })
+          }
+        />
+
+        <NotificationSettingToggle
+          icon={<MessageCircleQuestion className="size-4" />}
+          label={t('settings.notifications.botNeedsInput.label', 'Bot needs input')}
+          description={t(
+            'settings.notifications.botNeedsInput.description',
+            'A bot asks for permission or has a question.'
+          )}
+          checked={notificationSettings.botNeedsInput}
+          disabled={!notificationSettings.enabled}
+          onToggle={() =>
+            void updateNotificationSettings({
+              botNeedsInput: !notificationSettings.botNeedsInput
             })
           }
         />

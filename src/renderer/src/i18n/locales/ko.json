@@ -1056,6 +1056,14 @@
           "badge": "배지",
           "unread": "읽지 않음"
         }
+      },
+      "botTaskComplete": {
+        "label": "봇 작업 완료",
+        "description": "봇이 채팅에서 답변이나 작업을 마칠 때."
+      },
+      "botNeedsInput": {
+        "label": "봇 입력 필요",
+        "description": "봇이 권한을 요청하거나 질문이 있을 때."
       }
     },
     "bots": {

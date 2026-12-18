@@ -2093,6 +2093,14 @@
           "badge": "rozet",
           "unread": "okunmamış"
         }
+      },
+      "botTaskComplete": {
+        "label": "Bot görevi tamamlandı",
+        "description": "Bir bot sohbetindeki yanıtı veya görevi bitirir."
+      },
+      "botNeedsInput": {
+        "label": "Bot yanıt bekliyor",
+        "description": "Bir bot izin istiyor veya soru soruyor."
       }
     },
     "cloudConsole": {

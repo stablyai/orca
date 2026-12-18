@@ -2648,6 +2648,14 @@
           "label": "Large chat history",
           "description": "Suggest deleting chats with their workspace when history takes up too much space."
         }
+      },
+      "botTaskComplete": {
+        "label": "Bot task complete",
+        "description": "A bot finishes a reply or task in its chat."
+      },
+      "botNeedsInput": {
+        "label": "Bot needs input",
+        "description": "A bot asks for permission or has a question."
       }
     },
     "automaticUpdates": {

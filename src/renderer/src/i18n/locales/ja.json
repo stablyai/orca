@@ -1259,6 +1259,14 @@
           "badge": "バッジ",
           "unread": "未読"
         }
+      },
+      "botTaskComplete": {
+        "label": "ボットのタスクが完了しました",
+        "description": "ボットがチャットでの返信またはタスクを完了したとき。"
+      },
+      "botNeedsInput": {
+        "label": "ボットが入力を求めている",
+        "description": "ボットが許可を求めたとき、または質問があるとき。"
       }
     },
     "bots": {

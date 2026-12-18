@@ -2297,6 +2297,14 @@
           "badge": "Kennzeichen",
           "unread": "ungelesen"
         }
+      },
+      "botTaskComplete": {
+        "label": "Bot-Aufgabe abgeschlossen",
+        "description": "Ein Bot schließt eine Antwort oder Aufgabe in seinem Chat ab."
+      },
+      "botNeedsInput": {
+        "label": "Bot benötigt Eingabe",
+        "description": "Ein Bot bittet um eine Berechtigung oder hat eine Frage."
       }
     },
     "bots": {

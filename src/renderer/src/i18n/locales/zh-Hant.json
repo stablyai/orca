@@ -2493,6 +2493,14 @@
           "badge": "標記",
           "unread": "未讀"
         }
+      },
+      "botTaskComplete": {
+        "label": "機器人任務完成",
+        "description": "機器人在聊天中完成回覆或任務。"
+      },
+      "botNeedsInput": {
+        "label": "機器人需要輸入",
+        "description": "機器人要求權限或提出問題。"
       }
     },
     "automaticUpdates": {

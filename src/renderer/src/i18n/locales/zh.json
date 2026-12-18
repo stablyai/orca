@@ -1067,6 +1067,14 @@
           "badge": "角标",
           "unread": "未读"
         }
+      },
+      "botTaskComplete": {
+        "label": "Bot 任务完成",
+        "description": "Bot 在聊天中完成回复或任务"
+      },
+      "botNeedsInput": {
+        "label": "Bot 需要输入",
+        "description": "Bot 请求权限或提出问题"
       }
     },
     "general": {

@@ -3380,6 +3380,14 @@
           "badge": "selo",
           "unread": "não lido"
         }
+      },
+      "botTaskComplete": {
+        "label": "Tarefa do bot concluída",
+        "description": "Um bot termina uma resposta ou tarefa no chat dele."
+      },
+      "botNeedsInput": {
+        "label": "O bot precisa de interação",
+        "description": "Um bot pede permissão ou tem uma dúvida."
       }
     },
     "bots": {

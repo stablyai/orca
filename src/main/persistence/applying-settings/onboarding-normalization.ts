@@ -47,14 +47,16 @@ export function normalizeNotificationSettings(value: unknown): NotificationSetti
   // Validate fields individually: spreading disk JSON can admit truthy strings and invalid paths.
   const booleanOr = (raw: unknown, fallback: boolean): boolean =>
     typeof raw === 'boolean' ? raw : fallback
+  const agentTaskComplete = booleanOr(candidate.agentTaskComplete, defaults.agentTaskComplete)
+  // Upgrades inherit the old shared toggle so turning completions off never starts new alerts.
+  const agentNeedsInput = booleanOr(candidate.agentNeedsInput, agentTaskComplete)
   return {
     enabled: booleanOr(candidate.enabled, defaults.enabled),
-    agentTaskComplete: booleanOr(candidate.agentTaskComplete, defaults.agentTaskComplete),
-    // Upgrades inherit the old shared toggle so turning completions off never starts new alerts.
-    agentNeedsInput: booleanOr(
-      candidate.agentNeedsInput,
-      booleanOr(candidate.agentTaskComplete, defaults.agentNeedsInput)
-    ),
+    agentTaskComplete,
+    agentNeedsInput,
+    // The agent switches used to cover bots too.
+    botTaskComplete: booleanOr(candidate.botTaskComplete, agentTaskComplete),
+    botNeedsInput: booleanOr(candidate.botNeedsInput, agentNeedsInput),
     terminalBell: booleanOr(candidate.terminalBell, defaults.terminalBell),
     suppressWhenFocused: booleanOr(candidate.suppressWhenFocused, defaults.suppressWhenFocused),
     customSoundId,
