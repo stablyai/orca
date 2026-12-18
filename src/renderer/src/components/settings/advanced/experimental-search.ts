@@ -14,6 +14,11 @@ export function sharedCodexServersSettingAvailable(): boolean {
   return !isWebClientLocation()
 }
 
+/** The dock sits on the desktop the app runs on; a web client's browser has none to put it on. */
+export function botDockSettingAvailable(): boolean {
+  return !isWebClientLocation()
+}
+
 export const getExperimentalSearchEntry = createLocalizedCatalog(
   () =>
     ({
@@ -100,6 +105,27 @@ export const getExperimentalSearchEntry = createLocalizedCatalog(
             'auto.components.settings.experimental.search.agentDashboard.worktrees',
             'worktrees'
           )
+        ]
+      },
+      botDock: {
+        title: translate('components.botDock.setting.title', 'Bot Dock'),
+        description: translate(
+          'components.botDock.setting.description',
+          'Bots at the edge of the screen, above other apps.'
+        ),
+        keywords: [
+          ...translateSearchKeyword(
+            'auto.components.settings.experimental.search.0d24759f14',
+            'experimental'
+          ),
+          ...translateSearchKeyword('components.botDock.search.bots', 'bots'),
+          ...translateSearchKeyword('components.botDock.search.dock', 'dock'),
+          ...translateSearchKeyword(
+            'auto.components.settings.experimental.search.9f5609bfb8',
+            'overlay'
+          ),
+          ...translateSearchKeyword('components.botDock.search.alwaysOnTop', 'always on top'),
+          ...translateSearchKeyword('components.botDock.search.desktop', 'desktop')
         ]
       },
       sharedCodexServers: {
@@ -248,7 +274,9 @@ function isOptInOnlyExperimentKey(key: string): key is OptInOnlyExperimentKey {
 const getAvailableExperimentalSearchEntries = createLocalizedCatalog(
   (): [string, SettingsSearchEntry][] =>
     Object.entries(getExperimentalSearchEntry()).filter(
-      ([key]) => key !== 'sharedCodexServers' || sharedCodexServersSettingAvailable()
+      ([key]) =>
+        (key !== 'sharedCodexServers' || sharedCodexServersSettingAvailable()) &&
+        (key !== 'botDock' || botDockSettingAvailable())
     )
 )
 

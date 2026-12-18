@@ -15,6 +15,7 @@ import { RightSidebarBotBadgeSource } from '../components/right-sidebar/activity
 const DashboardPopoutBridge = lazy(
   () => import('../components/dashboard/popout-bridge/DashboardPopoutBridge')
 )
+const BotDockBridge = lazy(() => import('../components/bot-dock/BotDockBridge'))
 // Session readiness never reverts, so mounting at ready matches the old enabled flag.
 const WorkspacePortScanner = lazy(() =>
   import('../components/ports/WorkspacePortScanner').then((module) => ({
@@ -64,6 +65,10 @@ export function AppBackgroundServices(): React.JSX.Element {
   const dashboardPopoutEnabled = useAppStoreKey(
     'settings',
     (settings) => settings?.experimentalAgentDashboardPopout === true
+  )
+  const botDockEnabled = useAppStoreKey(
+    'settings',
+    (settings) => settings?.experimentalBotDock === true
   )
   // A browser client lists its phones too, but the server it is paired to publishes for them.
   const desktop = !isPairedWebClientWindow()
@@ -121,6 +126,11 @@ export function AppBackgroundServices(): React.JSX.Element {
       {botsEnabled && hasSyncedBot ? (
         <LazyBackgroundService boundaryId="app.background.bot-slack-icons-publisher">
           <BotSlackIconsPublisher />
+        </LazyBackgroundService>
+      ) : null}
+      {botDockEnabled && desktop && window.api.botDock ? (
+        <LazyBackgroundService boundaryId="app.background.bot-dock-bridge">
+          <BotDockBridge />
         </LazyBackgroundService>
       ) : null}
       {/* Paired phones list agents with the desktop Agents list's verdicts; web clients have no host to tell. */}
