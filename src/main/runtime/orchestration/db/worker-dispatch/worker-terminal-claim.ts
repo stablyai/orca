@@ -22,6 +22,16 @@ const STARTING_ON_TERMINAL_SQL = `SELECT ${DISPATCH_CONTEXT_COLUMNS.map((column)
     AND (${START_TERMINAL_SQL}) = ?
   ORDER BY d.rowid LIMIT 1`
 
+// A freshly created worker terminal records its handle on worker_dispatches before assignee_handle binds at hand-over.
+const STARTING_CREATED_TERMINAL_SQL = `SELECT 1
+  FROM worker_dispatches w
+  JOIN dispatch_contexts d ON d.id = w.dispatch_id
+ WHERE d.status IN ('pending', 'dispatched')
+   AND w.state = 'starting'
+   AND w.runtime_epoch = ?
+   AND w.agent_terminal_handle = ?
+ LIMIT 1`
+
 type ClaimRuntime = Pick<OrcaRuntimeService, 'getTerminalPaneKey' | 'getRuntimeId'>
 
 type TerminalClaim = {
@@ -80,6 +90,37 @@ export function claimTerminalForRemoteAttach(
       claims.delete(handle)
     }
   }
+}
+
+/** Whether a terminal handle or pane is held by an open or starting local/remote Dispatch. */
+export function hasClaimedWorkerTerminal(
+  db: OrchestrationDb,
+  handle: string,
+  runtime: ClaimRuntime,
+  knownPaneKey?: string
+): boolean {
+  if (findWorkerTerminalClaim(db, handle, runtime, knownPaneKey) !== undefined) {
+    return true
+  }
+  const runtimeId = runtime.getRuntimeId()
+  if (db.db.prepare(STARTING_CREATED_TERMINAL_SQL).get(runtimeId, handle) !== undefined) {
+    return true
+  }
+  const resource = db.getWorkerTerminalResourceByHandle(handle)
+  if (
+    resource &&
+    resource.release_state !== 'released' &&
+    resource.ownership_state !== 'released'
+  ) {
+    const owner = db.getDispatchContextById(resource.owner_dispatch_id)
+    if (owner && (owner.status === 'pending' || owner.status === 'dispatched')) {
+      const worker = db.getWorkerDispatch(owner.id)
+      if (worker?.state !== 'starting' || worker.runtime_epoch === runtimeId) {
+        return true
+      }
+    }
+  }
+  return false
 }
 
 function findWorkerTerminalClaim(

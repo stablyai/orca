@@ -13,6 +13,8 @@ import type {
   RuntimeTerminalResolvePane,
   RuntimeTerminalWait
 } from '../../../../../shared/terminal/runtime/runtime-terminal-contracts'
+import { hasActiveOrchestrationDispatch } from '../../../../../shared/agent-status/contracts/agent-status-types'
+import { terminalPaneOrchestration } from '@/runtime/agent-orchestration/remote-row-orchestration'
 import type { CliChatResumeSource } from './cli-chat-resume-source'
 
 export type CliChatResumeCloseHooks = {
@@ -123,7 +125,12 @@ export async function closeCliChatResumeTerminal(
               original.leafId
             )
             return !next || !isRetainedTerminalSurfaceIdentity(original, next)
-          })
+          }) ||
+          leaves.some((leaf) =>
+            hasActiveOrchestrationDispatch(
+              terminalPaneOrchestration(current, `${source.tabId}:${leaf}`, source.executionHostId)
+            )
+          )
         ) {
           if (!started) {
             hooks.refused()

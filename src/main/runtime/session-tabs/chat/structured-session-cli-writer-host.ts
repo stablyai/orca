@@ -5,6 +5,7 @@ import {
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../shared/execution-host/execution-host'
 import type { StructuredAgentId } from '../../../../shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle'
 import { assertCliConversationWritersExited } from '../../agent-session/lifecycle/structured-agent-cli-writers'
+import { hasClaimedWorkerTerminal } from '../../orchestration/db/worker-dispatch/worker-terminal-claim'
 import type { EnrichedAgentHookEventPayload } from '../../../agent-hooks/server/server-types'
 import type { AgentSessionRecord } from '../../../../shared/agent-session/lifecycle/agent-session-record'
 import { CLI_CONVERSATION_ADOPTING_AGENTS } from '../../../../shared/agent-session/view/structured-agent-cli-conversation-adoption'
@@ -94,14 +95,48 @@ export abstract class OrcaRuntimeWithStructuredSessionCliWriterHost extends Orca
     providerSessionId: string,
     closingPaneKeys?: readonly string[]
   ): Promise<void> {
+    let identityContext: ReturnType<typeof this.createTerminalIdentityReadContext> | undefined
+    const getIdentityContext = () => (identityContext ??= this.createTerminalIdentityReadContext())
     await assertCliConversationWritersExited(
       {
         rows: () => this.getAgentProviderSessionRows(),
         observation: (row) => this.readHookCliWriterObservationFn?.(row) ?? null,
         ptyResolver: () => {
           // One identity read for every key, rather than a scan of all terminals per key.
-          const context = this.createTerminalIdentityReadContext()
+          const context = getIdentityContext()
           return (paneKey) => this.getPtyRecordForPaneKey(paneKey, context)?.ptyId ?? null
+        },
+        activeDispatchResolver: () => {
+          const db = this.getExistingOrchestrationDbForReceipts()
+          if (!db) {
+            return () => false
+          }
+          const context = getIdentityContext()
+          return (paneKey) => {
+            const pty = this.getPtyRecordForPaneKey(paneKey, context)
+            if (pty) {
+              const canonicalPaneKey = this.paneOfPty(pty).paneKey ?? undefined
+              for (const handle of this.getExistingTerminalHandlesForPtyId(pty.ptyId)) {
+                if (
+                  hasClaimedWorkerTerminal(db, handle, this, canonicalPaneKey ?? paneKey) ||
+                  db.findWorkingDispatchesForTerminal(handle).remote.length > 0
+                ) {
+                  return true
+                }
+              }
+              if (
+                canonicalPaneKey &&
+                canonicalPaneKey !== paneKey &&
+                (db.getActiveDispatchForPane(canonicalPaneKey) ||
+                  db.findActiveRemoteAttachmentForPane(canonicalPaneKey))
+              ) {
+                return true
+              }
+            }
+            return Boolean(
+              db.getActiveDispatchForPane(paneKey) || db.findActiveRemoteAttachmentForPane(paneKey)
+            )
+          }
         }
       },
       agent,

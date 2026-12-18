@@ -52,6 +52,21 @@ export type AgentStatusOrchestrationContext = {
   attention?: OrchestrationFleetAttention
 }
 
+const SETTLED_ORCHESTRATION_DISPATCH_STATUSES: ReadonlySet<string> = new Set([
+  'completed',
+  'failed',
+  'circuit_broken'
+])
+
+/** True while an orchestration Dispatch is unsettled (or has not reported a settled status yet). */
+export function hasActiveOrchestrationDispatch(
+  orchestration: Pick<AgentStatusOrchestrationContext, 'dispatchStatus'> | null | undefined
+): boolean {
+  return orchestration
+    ? !SETTLED_ORCHESTRATION_DISPATCH_STATUSES.has(orchestration.dispatchStatus ?? '')
+    : false
+}
+
 export type AgentStatusEntry = {
   paneSleep?: { ptyId: string; incarnationId?: string }
   /** Renderer-local status-feed confirmation for children; absent on hook rows. */
