@@ -1,5 +1,6 @@
 import { existsSync } from 'node:fs'
 import { z } from 'zod'
+import { lazyZodSchema } from '../../../shared/schema/lazy-zod-schema'
 import SyncDatabase from '../../sqlite/sync-database'
 import {
   kiroCliCredentialsReadFailure,
@@ -10,10 +11,12 @@ const TOKEN_KEY = 'kirocli:odic:token'
 const PROFILE_KEY = 'api.codewhisperer.profile'
 const OPEN_TIMEOUT_MS = 250
 
-const rowSchema = z.object({ value: z.unknown() }).partial().optional()
+const rowSchema = lazyZodSchema(() => z.object({ value: z.unknown() }).partial().optional())
 // Unknown keys (refresh_token included) are dropped by the parse.
-const tokenSchema = z.object({ access_token: z.string().min(1), expires_at: z.string().optional() })
-const profileSchema = z.object({ arn: z.string().min(1) })
+const tokenSchema = lazyZodSchema(() =>
+  z.object({ access_token: z.string().min(1), expires_at: z.string().optional() })
+)
+const profileSchema = lazyZodSchema(() => z.object({ arn: z.string().min(1) }))
 
 function rowValueAsText(row: unknown): string | null {
   const value = rowSchema.parse(row)?.value

@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { lazyZodSchema } from '../../shared/schema/lazy-zod-schema'
 
 /** What Orca needs from kiro-cli's own login; the refresh token never leaves the worker. */
 export type KiroCliCredentials = {
@@ -17,18 +18,20 @@ export function kiroCliCredentialsReadFailure(): KiroCliCredentialsReadResult {
   return { status: 'error', error: 'Unable to read the Kiro CLI login' }
 }
 
-const resultSchema = z.discriminatedUnion('status', [
-  z.object({ status: z.literal('missing') }),
-  z.object({ status: z.literal('error'), error: z.string() }),
-  z.object({
-    status: z.literal('ok'),
-    credentials: z.object({
-      accessToken: z.string().min(1),
-      expiresAt: z.string().nullable(),
-      profileArn: z.string().min(1).nullable()
+const resultSchema = lazyZodSchema(() =>
+  z.discriminatedUnion('status', [
+    z.object({ status: z.literal('missing') }),
+    z.object({ status: z.literal('error'), error: z.string() }),
+    z.object({
+      status: z.literal('ok'),
+      credentials: z.object({
+        accessToken: z.string().min(1),
+        expiresAt: z.string().nullable(),
+        profileArn: z.string().min(1).nullable()
+      })
     })
-  })
-])
+  ])
+)
 
 /**
  * Validate a structured-clone reply at the worker boundary.
