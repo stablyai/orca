@@ -3,6 +3,7 @@ import type {
   AgentChatPermissionMode
 } from '../../../shared/agent-launch/permissions/agent-chat-permission-mode'
 import type { AcpOptionWriteBound } from './acp-session-option-write'
+import { acpNeedsFullAccessEnvRestart } from '../launch/acp-launch-permission-modes'
 import {
   type AcpDeferredPermissionHooks,
   acpModeTakesLive,
@@ -94,7 +95,7 @@ export function applyAcpPermissionModeWithDeferral(
   hooks?: AcpDeferredPermissionHooks
 ): Promise<void> {
   if (!session.spec.permissionModeConfig) {
-    if (mode === 'auto') {
+    if (mode === 'auto' || acpNeedsFullAccessEnvRestart(session, mode)) {
       return Promise.reject(
         new Error(`${session.spec.agent} requires a restart to switch to ${mode}`)
       )

@@ -2,12 +2,24 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, statSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
+import type { AgentChatPermissionChoice } from '../../shared/agent-launch/permissions/agent-chat-permission-mode'
 import { YOLO_TUI_AGENT_ENV } from '../../shared/agent-launch/permissions/tui-agent-permissions'
 import { LOCAL_EXECUTION_HOST_ID } from '../../shared/execution-host/execution-host'
-import { isValidEnvironmentVariableName } from '../../shared/shell/launch/environment-overlay'
+import {
+  isValidEnvironmentVariableName,
+  overlayLaunchEnvironment
+} from '../../shared/shell/launch/environment-overlay'
 import type { AgentSessionRecord } from '../../shared/agent-session/lifecycle/agent-session-record'
 import type { ReadOnlySessionMode } from '../bots/bot-look-around-policy'
+import { acpLaunchPermission } from '../acp/launch/acp-launch-permission-modes'
 import { acpStructuredLaunchPart } from '../acp/launch/acp-structured-launch-resolution'
+import { applyAcpPermissionModeWithDeferral } from '../acp/options/acp-deferred-permission-mode'
+import {
+  acpModeTakesLive,
+  acpRunningPermission,
+  type LivePermissionSession
+} from '../acp/options/acp-live-permission-mode'
+import { AcpStructuredOptions } from '../acp/options/acp-structured-options'
 import { acpStructuredAgentDefinition } from '../acp/session/acp-structured-agent-definitions'
 import { resolveProviderChildEnv } from '../provider-process/provider-process-launch'
 import { structuredAgentLaunchEnv } from '../runtime/agent-session/environment/structured-agent-launch-env'
@@ -136,16 +148,152 @@ describe('DSH tool-free session store (#67933)', () => {
   })
 })
 
+describe('DSH full-access permission mode (#73094)', () => {
+  it('sets DSH_PERMISSION_MODE=danger-full-access only for full-access launches and scrubs it otherwise', async () => {
+    const root = tempDir('dsh-acp-full-access-')
+    const inheritedEnv: NodeJS.ProcessEnv = {
+      DSH_PERMISSION_MODE: 'workspace-write',
+      HOST_KEEP: '1'
+    }
+    const fullLaunch = await resolveDshLaunch({
+      root,
+      inheritedEnv,
+      sessionId: 'dsh-full-1',
+      permissionMode: 'full-access',
+      baseEnv: { DSH_PERMISSION_MODE: 'workspace-write' },
+      sessionEnv: {
+        DSH_PERMISSION_MODE: 'workspace-write',
+        'DSH_PERMISSION_MODE=danger-full-access': 'injected'
+      }
+    })
+    const fullChildEnv = resolveProviderChildEnv(fullLaunch, inheritedEnv)
+    expect(fullLaunch.fullAccess).toBe(true)
+    expect(fullLaunch.env.DSH_PERMISSION_MODE).toBe('danger-full-access')
+    expect(fullLaunch.envToDelete).not.toContain('DSH_PERMISSION_MODE')
+    expect(fullChildEnv.DSH_PERMISSION_MODE).toBe('danger-full-access')
+    expect(fullChildEnv['DSH_PERMISSION_MODE=danger-full-access']).toBeUndefined()
+    expect(fullChildEnv.HOST_KEEP).toBe('1')
+
+    const winEnv: Record<string, string> = {
+      Dsh_Permission_Mode: 'workspace-write',
+      KEEP: '1'
+    }
+    const winInherited: NodeJS.ProcessEnv = {
+      dsh_permission_mode: 'workspace-write',
+      DSH_PERMISSION_MODE: 'workspace-write'
+    }
+    const winRemoved = scrubDshAcpEnvironment(winEnv, winInherited, 'win32')
+    const winOverlaid = overlayLaunchEnvironment(
+      { env: winEnv, envToDelete: winRemoved },
+      'win32',
+      DSH_LAUNCH_SPEC.fullAccessEnv
+    )
+    const winChildEnv = resolveProviderChildEnv(winOverlaid, winInherited)
+    expect(winOverlaid.env.DSH_PERMISSION_MODE).toBe('danger-full-access')
+    expect(winOverlaid.envToDelete).not.toContain('DSH_PERMISSION_MODE')
+    expect(winOverlaid.envToDelete).toContain('Dsh_Permission_Mode')
+    expect(winOverlaid.envToDelete).toContain('dsh_permission_mode')
+    expect(winChildEnv.DSH_PERMISSION_MODE).toBe('danger-full-access')
+    expect(winChildEnv.Dsh_Permission_Mode).toBeUndefined()
+    expect(winChildEnv.dsh_permission_mode).toBeUndefined()
+
+    const dangerInherited: NodeJS.ProcessEnv = { DSH_PERMISSION_MODE: 'danger-full-access' }
+    const readOnlyModes: readonly ReadOnlySessionMode[] = ['look-around', 'reply-only']
+    for (const readOnly of readOnlyModes) {
+      const roLaunch = await resolveDshLaunch({
+        root,
+        inheritedEnv: dangerInherited,
+        sessionId: `dsh-ro-${readOnly}`,
+        permissionMode: 'full-access',
+        baseEnv: { DSH_PERMISSION_MODE: 'danger-full-access' },
+        sessionEnv: { DSH_PERMISSION_MODE: 'danger-full-access' },
+        readOnly
+      })
+      expect(roLaunch.fullAccess).toBe(false)
+      expect(roLaunch.env.DSH_PERMISSION_MODE).toBeUndefined()
+      expect(roLaunch.envToDelete).toContain('DSH_PERMISSION_MODE')
+      expect(resolveProviderChildEnv(roLaunch, dangerInherited).DSH_PERMISSION_MODE).toBeUndefined()
+      await roLaunch.release?.()
+    }
+
+    const restrictedModes: readonly AgentChatPermissionChoice[] = ['ask', 'accept-edits', 'own']
+    for (const mode of restrictedModes) {
+      const restricted = await resolveDshLaunch({
+        root,
+        inheritedEnv: dangerInherited,
+        sessionId: `dsh-mode-${mode}`,
+        permissionMode: mode,
+        baseEnv: { DSH_PERMISSION_MODE: 'danger-full-access' },
+        sessionEnv: { DSH_PERMISSION_MODE: 'danger-full-access' }
+      })
+      expect(restricted.fullAccess).toBe(false)
+      expect(restricted.env.DSH_PERMISSION_MODE).toBeUndefined()
+      expect(restricted.envToDelete).toContain('DSH_PERMISSION_MODE')
+      expect(
+        resolveProviderChildEnv(restricted, dangerInherited).DSH_PERMISSION_MODE
+      ).toBeUndefined()
+    }
+  })
+
+  it('requires a restart when switching DSH between ask and full-access', async () => {
+    const keptConnection: LivePermissionSession['connection'] = {
+      kept: { agentExited: false },
+      setConfigOption: async () => ({ configOptions: [] })
+    }
+    const askPerm = acpLaunchPermission(DSH_LAUNCH_SPEC, false, 'ask')
+    expect(askPerm.launchArgsGrantFullAccess).toBe(false)
+    const askSession: LivePermissionSession = {
+      spec: DSH_LAUNCH_SPEC,
+      connection: keptConnection,
+      options: new AcpStructuredOptions(DSH_LAUNCH_SPEC.dialect),
+      ...askPerm
+    }
+    expect(acpModeTakesLive(askSession, 'full-access')).toBe(false)
+    await expect(
+      applyAcpPermissionModeWithDeferral(askSession, 'full-access', { timeoutMs: 1_000 })
+    ).rejects.toThrow(/requires a restart/)
+    expect(acpRunningPermission(askSession)).toBe('ask')
+
+    const fullPerm = acpLaunchPermission(DSH_LAUNCH_SPEC, true, 'full-access')
+    expect(fullPerm.launchArgsGrantFullAccess).toBe(true)
+    const fullSession: LivePermissionSession = {
+      spec: DSH_LAUNCH_SPEC,
+      connection: keptConnection,
+      options: new AcpStructuredOptions(DSH_LAUNCH_SPEC.dialect),
+      ...fullPerm
+    }
+    expect(acpModeTakesLive(fullSession, 'ask')).toBe(false)
+    await expect(
+      applyAcpPermissionModeWithDeferral(fullSession, 'ask', { timeoutMs: 1_000 })
+    ).resolves.toBeUndefined()
+    expect(acpRunningPermission(fullSession)).toBe('full-access')
+    await expect(
+      applyAcpPermissionModeWithDeferral(fullSession, 'full-access', { timeoutMs: 1_000 })
+    ).resolves.toBeUndefined()
+    expect(acpRunningPermission(fullSession)).toBe('full-access')
+  })
+})
+
 function resolveDshLaunch(input: {
   root: string
   inheritedEnv: NodeJS.ProcessEnv
   sessionId: string
+  permissionMode?: AgentChatPermissionChoice
   baseEnv?: Record<string, string>
   launchEnv?: Record<string, string>
   sessionEnv?: Record<string, string>
   readOnly?: ReadOnlySessionMode
 }) {
-  const { root, inheritedEnv, sessionId, baseEnv, launchEnv, sessionEnv, readOnly } = input
+  const {
+    root,
+    inheritedEnv,
+    sessionId,
+    permissionMode = 'ask',
+    baseEnv,
+    launchEnv,
+    sessionEnv,
+    readOnly
+  } = input
   const workspace = join(root, 'workspace')
   mkdirSync(workspace, { recursive: true })
   const record: AgentSessionRecord = {
@@ -218,6 +366,6 @@ function resolveDshLaunch(input: {
       providerHandle: null
     },
     spawnToken: `spawn-${sessionId}`,
-    permissionMode: 'ask'
+    permissionMode
   })
 }

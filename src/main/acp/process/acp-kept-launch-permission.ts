@@ -1,9 +1,13 @@
 import type { AgentChatPermissionChoice } from '../../../shared/agent-launch/permissions/agent-chat-permission-mode'
 import { readProcessCommandLine } from '../../daemon/endpoint/identity/daemon-process-inspection'
 import type { AcpLaunchSpec } from '../launch/acp-launch-contract'
-import { acpLaunchGrantArgs, acpLaunchPermission } from '../launch/acp-launch-permission-modes'
+import {
+  acpLaunchGrantArgs,
+  acpLaunchGrantEnvKeys,
+  acpLaunchPermission
+} from '../launch/acp-launch-permission-modes'
 
-type Spec = Pick<AcpLaunchSpec, 'permissionModeConfig' | 'args'>
+type Spec = Pick<AcpLaunchSpec, 'permissionModeConfig' | 'args' | 'fullAccessEnv'>
 
 const FULL_ACCESS_NOTE = 'full-access'
 const ASK_NOTE = 'ask'
@@ -29,9 +33,9 @@ export function acpKeptToolsDiffer(
   return kept !== toolsKey
 }
 
-/** Whether the kept process's own arguments grant full access; null when arguments can't carry it.
+/** Whether the kept process's launch args or env grant full access; null when neither carries it.
  *  Read from the note its app left, else (a relay an older build spawned) from its command line;
- *  an unreadable one counts as granted, so a chat that says Ask never runs unprompted. */
+ *  an unreadable or env-only unannotated relay counts as granted so Ask never runs unprompted. */
 async function keptLaunchFullAccess(
   spec: Spec,
   pid: number,
@@ -39,12 +43,16 @@ async function keptLaunchFullAccess(
   readCommandLine: (pid: number) => Promise<string | undefined>
 ): Promise<boolean | null> {
   const flags = acpLaunchGrantArgs(spec)
-  if (flags.length === 0) {
+  const hasEnvGrant = acpLaunchGrantEnvKeys(spec).length > 0
+  if (flags.length === 0 && !hasEnvGrant) {
     return null
   }
   const access = note?.split(TOOLS_KEY)[0]
   if (access === FULL_ACCESS_NOTE || access === ASK_NOTE) {
     return access === FULL_ACCESS_NOTE
+  }
+  if (flags.length === 0) {
+    return true
   }
   const commandLine = await readCommandLine(pid).catch(() => undefined)
   if (commandLine === undefined) {
@@ -78,11 +86,11 @@ export async function keptAcpLaunchPermission(
       )
     : null
   const permission = acquire.permissionMode
+  const downgraded =
+    permission === 'own' || (permission === 'full-access' && acpLaunchGrantEnvKeys(spec).length > 0)
+      ? 'ask'
+      : permission
   return kept === null || kept === launch.fullAccess
     ? acpLaunchPermission(spec, launch.fullAccess, permission)
-    : acpLaunchPermission(
-        spec,
-        kept,
-        kept ? 'full-access' : permission === 'own' ? 'ask' : permission
-      )
+    : acpLaunchPermission(spec, kept, kept ? 'full-access' : downgraded)
 }

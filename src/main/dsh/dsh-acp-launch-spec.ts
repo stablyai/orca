@@ -108,6 +108,7 @@ export const DSH_LAUNCH_SPEC: AcpLaunchSpec = {
   ignoreAgentCommandSetting: true,
   args: () => [...ACP_CHAT_COMMAND_IGNORING_TERMINAL.dsh.args],
   env: {},
+  fullAccessEnv: { [DSH_PERMISSION_MODE_ENV]: 'danger-full-access' },
   scrubEnvironment: (env, inherited) => scrubDshAcpEnvironment(env, inherited),
   dialect: DSH_ACP_DIALECT,
   loginCommand: agentSessionSetupFor('dsh')?.loginCommand ?? [],

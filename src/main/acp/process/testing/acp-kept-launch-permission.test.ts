@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { ANTIGRAVITY_LAUNCH_SPEC } from '../../../antigravity/antigravity-acp-launch-spec'
+import { DSH_LAUNCH_SPEC } from '../../../dsh/dsh-acp-launch-spec'
+import { acpLaunchPermission } from '../../launch/acp-launch-permission-modes'
 import { acpPermissionModeRequiresAcquisition } from '../../options/acp-deferred-permission-mode'
 import { AcpStructuredOptions } from '../../options/acp-structured-options'
 import { keptAcpLaunchPermission } from '../acp-kept-launch-permission'
@@ -94,5 +96,65 @@ describe('kept ACP launch permission', () => {
     })
     expect(acpPermissionModeRequiresAcquisition(sessionFor(agyStale), 'own')).toBe(true)
     expect(acpPermissionModeRequiresAcquisition(sessionFor(agyMatch), 'own')).toBe(false)
+  })
+
+  it('tracks fullAccessEnv grants across fresh spawns, noted relays, and unannotated kept processes', async () => {
+    const noted = (note: string) => ({
+      reattached: true,
+      child: { pid: 42, attachResult: { launchNote: note } }
+    })
+    const noCommandLineRead = async () => {
+      throw new Error('no command line read')
+    }
+
+    expect(acpLaunchPermission(DSH_LAUNCH_SPEC, true, 'full-access')).toMatchObject({
+      permission: 'full-access',
+      launchArgsGrantFullAccess: true
+    })
+    expect(acpLaunchPermission(DSH_LAUNCH_SPEC, false, 'ask')).toMatchObject({
+      permission: 'ask',
+      launchArgsGrantFullAccess: false
+    })
+
+    // Noted full-access relay preserves full-access even when the chat moved to Ask.
+    const keptFull = await keptAcpLaunchPermission(
+      DSH_LAUNCH_SPEC,
+      noted('full-access'),
+      chat,
+      ask,
+      noCommandLineRead
+    )
+    expect(keptFull).toMatchObject({ permission: 'full-access', launchArgsGrantFullAccess: true })
+
+    // Noted Ask relay stays Ask when chat is Ask or moved to Full access (forcing restart for env grant).
+    const keptAsk = await keptAcpLaunchPermission(
+      DSH_LAUNCH_SPEC,
+      noted('ask'),
+      chat,
+      ask,
+      noCommandLineRead
+    )
+    expect(keptAsk).toMatchObject({ permission: 'ask', launchArgsGrantFullAccess: false })
+    const keptAskNowFull = await keptAcpLaunchPermission(
+      DSH_LAUNCH_SPEC,
+      noted('ask'),
+      { fullAccess: true },
+      { permissionMode: 'full-access' },
+      noCommandLineRead
+    )
+    expect(keptAskNowFull).toMatchObject({ permission: 'ask', launchArgsGrantFullAccess: false })
+
+    // Unannotated kept DSH relay fails safe as full-access so an Ask chat restarts cleanly.
+    const unannotated = await keptAcpLaunchPermission(
+      DSH_LAUNCH_SPEC,
+      kept,
+      chat,
+      ask,
+      noCommandLineRead
+    )
+    expect(unannotated).toMatchObject({
+      permission: 'full-access',
+      launchArgsGrantFullAccess: true
+    })
   })
 })
