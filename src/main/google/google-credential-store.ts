@@ -97,14 +97,6 @@ async function readJson<T>(path: string, schema: z.ZodType<T>): Promise<Read<T>>
 
 const valueOf = <T>(read: Read<T>): T | null => ('value' in read ? read.value : null)
 
-async function removeFile(path: string): Promise<void> {
-  try {
-    await unlink(path)
-  } catch {
-    // Nothing saved.
-  }
-}
-
 export async function saveImportedGoogleClient(config: GoogleClientConfig): Promise<void> {
   return inCredentialFileOrder(`${clientPath()}.mutation`, async () => {
     await mkdir(googleDir(), { recursive: true, mode: 0o700 })
@@ -133,6 +125,7 @@ export async function saveGoogleAccount(
     }
     await mkdir(accountsDir(), { recursive: true, mode: 0o700 })
     await writeEncryptedCredential('Google', accountPath(record.email), JSON.stringify(record))
+    return record.status === 'reconnect' ? { disconnected: record.email } : undefined
   }).then(googleAccountWritten)
 }
 
@@ -185,7 +178,13 @@ export async function hasGoogleAccount(email: string): Promise<boolean> {
 
 export async function removeGoogleAccount(email: string): Promise<void> {
   return inCredentialFileOrder(`${accountsDir()}.mutation`, async () => {
-    await removeFile(accountPath(email))
+    try {
+      await unlink(accountPath(email))
+      return { disconnected: email }
+    } catch {
+      // No confirmed removal: listeners should use the accounts actually on disk.
+      return undefined
+    }
   }).then(googleAccountWritten)
 }
 
@@ -230,7 +229,7 @@ export async function resolveGoogleDefaultAccount(): Promise<string | null> {
 }
 
 export async function saveGoogleDefaultAccount(email: string): Promise<string> {
-  return inCredentialFileOrder(`${accountsDir()}.mutation`, async () => {
+  const defaultAccount = await inCredentialFileOrder(`${accountsDir()}.mutation`, async () => {
     const picked = (await listAccounts()).find(
       (entry) => entry.email.toLowerCase() === email.toLowerCase()
     )
@@ -245,4 +244,6 @@ export async function saveGoogleDefaultAccount(email: string): Promise<string> {
     )
     return picked.email
   })
+  googleAccountWritten({ defaultAccount })
+  return defaultAccount
 }

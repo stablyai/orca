@@ -1,15 +1,99 @@
 // Google rules ride the host's automation tick beside Look around, on desktop and `orca serve` alike.
 import { access } from 'node:fs/promises'
 import { isGoogleTrigger } from '../../shared/automation-google-triggers'
+import { googleEmailKey } from '../../shared/google/google-bot-accounts'
+import { isDeviceRestricted } from '../../shared/orca-profiles/managed-device-policy'
 import type { AutomationService } from '../automations/automation-service'
-import type { Store } from '../persistence/loading-store/store'
 import type { OrcaRuntimeService } from '../runtime/orca-runtime'
+import type { GoogleAccountChange } from './google-connect-slot'
+import type { GoogleAccountEntry } from './google-credential-store'
 import type { GoogleTriggerChecker } from './google-trigger-checker'
+import type { GoogleRuleSources } from './google-trigger-match'
 import { googleTriggerStatePath } from './google-trigger-state-path'
 
 const TICK_MS = 60_000
 
-function hasEnabledGoogleRule(store: Pick<Store, 'listAutomations' | 'getBots'>): boolean {
+type TriggerStore = {
+  listAutomations: GoogleRuleSources['automations']
+  getBots: GoogleRuleSources['bots']
+}
+type TriggerRuntime = Pick<OrcaRuntimeService, 'runAutomationForEvent'> &
+  Partial<Pick<OrcaRuntimeService, 'onBotsWritten' | 'onClientEvent'>>
+type ListenerSnapshot = {
+  automations: ReturnType<TriggerStore['listAutomations']>
+  bots: ReturnType<TriggerStore['getBots']>
+  change?: GoogleAccountChange
+  stopped: () => boolean
+}
+
+function connectedAccounts(entries: GoogleAccountEntry[]) {
+  return entries.flatMap((entry) =>
+    'record' in entry && entry.record.status === 'connected' ? [entry.record.email] : []
+  )
+}
+
+async function restrictedTargets({ automations, bots, change }: ListenerSnapshot) {
+  // Keep credentials and the Google matching code out of the main startup chunk.
+  const [{ listGoogleAccounts, readGoogleDefaultAccount }, { googleRuleTargets }] =
+    await Promise.all([import('./google-credential-store'), import('./google-trigger-match')])
+  const accounts = connectedAccounts(await listGoogleAccounts())
+  const fallback =
+    change && 'defaultAccount' in change
+      ? { email: change.defaultAccount }
+      : await readGoogleDefaultAccount()
+  const disconnected = change && 'disconnected' in change && googleEmailKey(change.disconnected)
+  return googleRuleTargets(
+    automations,
+    bots,
+    disconnected ? accounts.filter((email) => googleEmailKey(email) !== disconnected) : accounts,
+    fallback
+  )
+}
+
+function listenWhileRestricted(
+  store: TriggerStore,
+  runtime: TriggerRuntime,
+  prune: (snapshot: ListenerSnapshot) => Promise<void>
+): () => void {
+  let stopped = false
+  const isStopped = () => stopped
+  let pending = Promise.resolve()
+  const reconcileRestricted = (change?: GoogleAccountChange) => {
+    // Capture before queuing: a rule can be disabled and restored in the same turn.
+    const automations = [...store.listAutomations()]
+    const bots = [...store.getBots()]
+    pending = pending
+      .then(() => prune({ automations, bots, change, stopped: isStopped }))
+      .catch((error: unknown) => console.warn('[google] could not prune trigger state', error))
+  }
+  const offBots = runtime.onBotsWritten?.(reconcileRestricted)
+  const offEvents = runtime.onClientEvent?.(
+    (event) => {
+      if (event.type === 'automationsChanged') {
+        reconcileRestricted()
+      }
+    },
+    { consumesTerminalSideEffects: false }
+  )
+  let offAccounts: (() => void) | undefined
+  // Only restricted hosts need a Google subscription before the first tick.
+  void import('./google-connect-slot')
+    .then(({ onGoogleAccountWritten }) => {
+      if (!stopped) {
+        offAccounts = onGoogleAccountWritten(reconcileRestricted)
+      }
+    })
+    .catch((error: unknown) => console.warn('[google] could not watch account changes', error))
+  reconcileRestricted()
+  return () => {
+    stopped = true
+    offBots?.()
+    offEvents?.()
+    offAccounts?.()
+  }
+}
+
+function hasEnabledGoogleRule(store: TriggerStore): boolean {
   const bots = store.getBots()
   for (const automation of store.listAutomations()) {
     const botId = automation.bot?.botId
@@ -24,10 +108,52 @@ function hasEnabledGoogleRule(store: Pick<Store, 'listAutomations' | 'getBots'>)
 }
 
 export function bindGoogleTriggersToAutomations(
-  service: Pick<AutomationService, 'onTick' | 'stop'>,
-  store: Pick<Store, 'listAutomations' | 'getBots'>,
-  runtime: Pick<OrcaRuntimeService, 'runAutomationForEvent'>
+  service: Pick<AutomationService, 'onTick' | 'stop'> & Partial<Pick<AutomationService, 'start'>>,
+  store: TriggerStore,
+  runtime: TriggerRuntime
 ): void {
+  const stop = service.stop.bind(service)
+  const pruneSavedState = async (snapshot?: ListenerSnapshot) => {
+    if (snapshot?.stopped()) {
+      return
+    }
+    try {
+      await access(googleTriggerStatePath())
+    } catch {
+      return
+    }
+    const { readGoogleTriggerState, writeGoogleTriggerState, pruneGoogleTriggerState } =
+      await import('./google-trigger-state')
+    if (snapshot?.stopped()) {
+      return
+    }
+    const state = readGoogleTriggerState()
+    if (Object.keys(state.accounts).length === 0 && Object.keys(state.listeners).length === 0) {
+      return
+    }
+    const targets = snapshot ? await restrictedTargets(snapshot) : []
+    if (!snapshot?.stopped() && pruneGoogleTriggerState(state, targets)) {
+      writeGoogleTriggerState(state)
+    }
+  }
+  if (isDeviceRestricted('disableUnattendedAgents')) {
+    const listen = () => listenWhileRestricted(store, runtime, pruneSavedState)
+    let unsubscribe: (() => void) | undefined = listen()
+    const start = service.start?.bind(service)
+    if (start) {
+      service.start = () => {
+        unsubscribe ??= listen()
+        start()
+      }
+    }
+    service.stop = () => {
+      unsubscribe?.()
+      unsubscribe = undefined
+      stop()
+    }
+    return
+  }
+
   let checker: GoogleTriggerChecker | null = null
   let loading: Promise<GoogleTriggerChecker> | null = null
   let stopped = false
@@ -53,12 +179,7 @@ export function bindGoogleTriggersToAutomations(
             const instance = new GoogleTriggerChecker({
               automations: () => store.listAutomations(),
               bots: () => store.getBots(),
-              accounts: async () =>
-                (await listGoogleAccounts()).flatMap((entry) =>
-                  'record' in entry && entry.record.status === 'connected'
-                    ? [entry.record.email]
-                    : []
-                ),
+              accounts: async () => connectedAccounts(await listGoogleAccounts()),
               defaultAccount: readGoogleDefaultAccount,
               api: (account) => googleApi(account),
               runForEvent: (automationId, event) =>
@@ -101,15 +222,7 @@ export function bindGoogleTriggersToAutomations(
         // The eager checker pruned saved history on its first no-listener tick ("the next one
         // starts from now"); without this, a later re-enable would replay mail from the gap.
         // No saved state reads as empty, so there is nothing to prune or load the Google closure for.
-        void access(googleTriggerStatePath())
-          .then(() => import('./google-trigger-state'))
-          .then(({ readGoogleTriggerState, writeGoogleTriggerState }) => {
-            const state = readGoogleTriggerState()
-            if (Object.keys(state.accounts).length > 0 || Object.keys(state.listeners).length > 0) {
-              writeGoogleTriggerState({ accounts: {}, listeners: {} })
-            }
-          })
-          .catch(() => undefined)
+        void pruneSavedState().catch(() => undefined)
       }
       return
     }
@@ -121,7 +234,6 @@ export function bindGoogleTriggersToAutomations(
       })
       .catch(() => undefined)
   }
-  const stop = service.stop.bind(service)
   service.stop = () => {
     stopped = true
     checker?.stop()

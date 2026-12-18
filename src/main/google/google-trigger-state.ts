@@ -8,6 +8,7 @@ import { z } from 'zod'
 import { lazyZodSchema } from '../../shared/schema/lazy-zod-schema'
 import { writeFileAtomically } from '../filesystem/atomic-file-publication'
 import { googleTriggerStatePath } from './google-trigger-state-path'
+import type { GoogleRuleTarget } from './google-trigger-match'
 
 const StateSchema = lazyZodSchema(() =>
   z.object({
@@ -28,6 +29,36 @@ const StateSchema = lazyZodSchema(() =>
 export type GoogleTriggerState = z.infer<typeof StateSchema>
 
 export const listenerKey = (botId: string, account: string) => `${botId} ${account}`
+
+/** Only a live check can start listening or establish a new Gmail cursor. */
+export function pruneGoogleTriggerState(
+  state: GoogleTriggerState,
+  targets: readonly Pick<GoogleRuleTarget, 'botId' | 'account' | 'rule'>[]
+): boolean {
+  const listeners = new Set<string>()
+  const hasGmail = new Map<string, boolean>()
+  for (const { botId, account, rule } of targets) {
+    listeners.add(listenerKey(botId, account))
+    hasGmail.set(account, rule.source === 'gmail' || hasGmail.get(account) === true)
+  }
+  let changed = false
+  for (const key of Object.keys(state.listeners)) {
+    if (!listeners.has(key)) {
+      delete state.listeners[key]
+      changed = true
+    }
+  }
+  for (const [account, saved] of Object.entries(state.accounts)) {
+    if (!hasGmail.has(account)) {
+      delete state.accounts[account]
+      changed = true
+    } else if (!hasGmail.get(account) && 'historyId' in saved) {
+      delete saved.historyId
+      changed = true
+    }
+  }
+  return changed
+}
 
 export function readGoogleTriggerState(path = googleTriggerStatePath()): GoogleTriggerState {
   try {

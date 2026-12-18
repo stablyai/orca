@@ -10,6 +10,8 @@ import { createBotAutomationDispatcher } from '../automations/bot-automation-lau
 import { AUTOMATION_RUN_CANCELLED_ERROR } from '../../shared/automations/history/automation-run'
 import { EVENT_ONLY_SCHEDULE } from '../../shared/automation-event-triggers'
 import { WAIT_EXPIRY_MS } from '../../shared/automation-once'
+import { installManagedPolicy } from '../../shared/orca-profiles/managed-device-policy'
+import { parseRawManagedPolicy } from '../../shared/orca-profiles/orca-managed-policy'
 import type { FolderWorkspace } from '../../shared/folder-workspaces/folder-workspace-types'
 import { BOT_ITEM_LIMITS } from '../../shared/bots/bot-items'
 import { makeTestBot } from './bot.test-fixture'
@@ -65,6 +67,7 @@ describe('a linked automation ending', () => {
   })
 
   afterEach(async () => {
+    installManagedPolicy({ status: 'none' })
     items.dispose()
     await closeTestStores()
     vi.useRealTimers()
@@ -208,6 +211,85 @@ describe('a linked automation ending', () => {
       'Wait on PR #48061 woke when CI finished · item-chat'
     ])
   })
+
+  it.each(['completed', 'dispatched', 'manual in flight', 'pending', 'unrun', 'stopped'])(
+    'retires only finished waits on a restricted restart (%s)',
+    async (state) => {
+      const due = Date.now() + HOUR
+      const wait = watch(state === 'unrun' ? undefined : due)
+      if (state === 'manual in flight') {
+        ran(wait.id, 'scheduled', due)
+      }
+      const run =
+        state === 'unrun'
+          ? null
+          : store.createAutomationRun(
+              wait,
+              due,
+              state === 'manual in flight' ? 'manual' : 'scheduled'
+            )
+      const reattaches = state === 'dispatched' || state === 'manual in flight'
+      if (run && state !== 'pending') {
+        store.updateAutomationRun({
+          runId: run.id,
+          status: reattaches ? 'dispatched' : 'completed',
+          sessionKind: 'chat',
+          chatSessionId: AGENT.chatId
+        })
+      }
+      vi.setSystemTime(wait.createdAt + WAIT_EXPIRY_MS + HOUR)
+      const completion = Promise.withResolvers<{ status: 'completed' }>()
+      const launch = vi.fn(async () => ({ workspaceId: 'wt-1', terminalSessionId: 'new' }))
+      const service = new AutomationService(store, {
+        terminalLauncher: { launch, available: () => true },
+        terminalObserver: {
+          resolveRunTerminal: (retained) => retained.chatSessionId,
+          observeCompletion: () => completion.promise
+        }
+      })
+      service.once = waitEndEffects(runtime(), async () => undefined)
+      const ended = () =>
+        items
+          .events(uid, 0, 50)
+          .map(eventViewOf)
+          .filter((e) => e.kind === 'wait_ended')
+      installManagedPolicy(parseRawManagedPolicy({ disableUnattendedAgents: true }, 'macos-mdm'))
+      try {
+        service.start()
+        if (state === 'stopped') {
+          service.stop()
+          await vi.advanceTimersByTimeAsync(TICK_MS)
+          expect(store.listAutomations().map((entry) => entry.id)).toEqual([wait.id])
+          expect(ended()).toEqual([])
+          service.start()
+        }
+        await vi.advanceTimersByTimeAsync(TICK_MS)
+        if (reattaches) {
+          expect(store.listAutomations().map((entry) => entry.id)).toEqual([wait.id])
+          expect(ended()).toEqual([])
+          completion.resolve({ status: 'completed' })
+        }
+        if (run) {
+          await vi.waitFor(() => expect(store.listAutomations()).toEqual([]))
+        }
+        service.stop()
+        service.start()
+        await vi.advanceTimersByTimeAsync(TICK_MS)
+        expect(store.listAutomations().map((entry) => entry.id)).toEqual(run ? [] : [wait.id])
+        expect(store.listAutomationRuns(wait.id)).toEqual([])
+        expect(launch).not.toHaveBeenCalled()
+        if (reattaches || state === 'completed' || state === 'stopped') {
+          expect(ended()).toMatchObject([
+            { data: { id: wait.id, ending: { kind: 'deadline', at: due }, chatId: AGENT.chatId } }
+          ])
+        } else {
+          expect(ended()).toEqual([])
+        }
+      } finally {
+        service.stop()
+      }
+    }
+  )
 
   it('records a wait that woke at its deadline', async () => {
     const by = Date.now() + 1_000
