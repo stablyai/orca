@@ -121,6 +121,10 @@ function runAttempt(
         () => {
           if (connection === client) {
             publishConnection(false)
+            // A preview-only popout has no PTY watchdog to request a replacement port.
+            if (streamListeners.has('terminalPreview:data')) {
+              void connect('recovery').catch(() => {})
+            }
           }
         },
         incarnation,
@@ -203,6 +207,12 @@ export function invokeDirect(method: string, params?: unknown): Promise<unknown>
   if (!ORCA_DESKTOP_CORE_OWNER_IS_BACKEND || !isDirectMethod(method)) {
     return Promise.reject(new Error('This operation is not available to Orca windows.'))
   }
+  if (!connection && method === 'terminalPreview:fit') {
+    return Promise.resolve(null)
+  }
+  if (!connection && method === 'terminalPreview:input') {
+    return Promise.resolve(false)
+  }
   // A watchdog tick may be the only demand after port loss. Reconnect without carrying old totals.
   if (!connection && method === 'pty:reportRendererDeliveryState') {
     void connect().catch(() => {})
@@ -211,6 +221,25 @@ export function invokeDirect(method: string, params?: unknown): Promise<unknown>
   return connection
     ? connection.call(method, params)
     : connect().then((client) => client.call(method, params))
+}
+
+// Queue behind a pending connect on the same port, never behind its snapshot reply.
+export function unsubscribePreview(ptyId: string): Promise<void> {
+  const send = (): void => {
+    sendStream({ t: 'tp', c: 'terminalPreview:unsubscribe', p: { ptyId } })
+  }
+  if (connecting) {
+    return connecting.promise.then(
+      (client) => {
+        if (client === connection) {
+          send()
+        }
+      },
+      () => {}
+    ) // A failed acquisition has no subscription to retire.
+  }
+  send()
+  return Promise.resolve()
 }
 
 export function sendStream(frame: BackendStreamFrame): boolean {

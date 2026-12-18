@@ -11,9 +11,11 @@ import {
   MobileNativeChatRootItemSourceContext
 } from './mobile-native-chat-item-read'
 import { MobileNativeChatMessage } from '../messages/MobileNativeChatMessage'
+import { mobileNativeChatRowIsBarOnly } from '../messages/mobile-native-chat-message-props'
 import { MobileNativeChatWorkerApprovalReceipts } from '../messages/MobileNativeChatWorkerApprovalReceipts'
 import { useMobileFoldedIntoBotRequest } from '../bot-cards/mobile-bot-request-folded-mail'
-import { mobileNativeChatTurnDiffGap } from './mobile-native-chat-row-gaps'
+import { MOBILE_NATIVE_CHAT_GAP, mobileNativeChatTurnDiffGap } from './mobile-native-chat-row-gaps'
+import { deriveNativeChatRowContent } from '../../../../../../src/shared/native-chat/transcript/row-content/native-chat-row-content'
 import { MobileNativeChatQuietTurnContext } from '../message-content/MobileNativeChatAnswerProse'
 import {
   resolveMobileNativeChatRowProps,
@@ -46,7 +48,9 @@ export type MobileNativeChatRowContentProps = ComponentProps<typeof MobileNative
 const TurnDiffOutcome = memo(
   MobileNativeChatTurnDiffRollup,
   (previous, next) =>
-    sameNativeChatTurnDiff(previous.diff, next.diff) && previous.fontScale === next.fontScale
+    sameNativeChatTurnDiff(previous.diff, next.diff) &&
+    previous.fontScale === next.fontScale &&
+    previous.inRow === next.inRow
 )
 
 // React's mounted content props are the sole reuse baseline.
@@ -79,6 +83,15 @@ export const MobileNativeChatRowContent = memo(function MobileNativeChatRowConte
   const folded = useMobileFoldedIntoBotRequest(
     message.role === 'user' || message.agentStart ? message.from : undefined
   )
+  // The turn's last words end on their copy and ⋯, so the turn's changes sit above those, not below.
+  // A row that draws no reply (folded, or only its turn line) keeps the diff on its own.
+  const diffBeforeActions =
+    turnDiff !== undefined &&
+    message.role === 'assistant' &&
+    props.withoutMeta !== true &&
+    !props.receipt &&
+    !mobileNativeChatRowIsBarOnly(props) &&
+    deriveNativeChatRowContent(message.blocks).hasText
   const quietTurn = useMemo(
     () => ({ inAutomationTurn: inAutomationTurn === true, inActingTurn: inActingTurn === true }),
     [inAutomationTurn, inActingTurn]
@@ -93,11 +106,21 @@ export const MobileNativeChatRowContent = memo(function MobileNativeChatRowConte
       >
         <MobileNativeChatQuietTurnContext.Provider value={quietTurn}>
           <MobileNativeChatImageRowContext.Provider value={props.rowKey ?? props.message.id}>
-            <MobileNativeChatMessage {...props} />
+            <MobileNativeChatMessage
+              {...props}
+              foldedIntoRequest={folded}
+              beforeActions={
+                diffBeforeActions ? (
+                  <View style={{ paddingTop: MOBILE_NATIVE_CHAT_GAP.inTurn }}>
+                    <TurnDiffOutcome diff={turnDiff} fontScale={props.fontScale ?? 1} inRow />
+                  </View>
+                ) : undefined
+              }
+            />
           </MobileNativeChatImageRowContext.Provider>
         </MobileNativeChatQuietTurnContext.Provider>
       </View>
-      {turnDiff ? (
+      {turnDiff && !diffBeforeActions ? (
         <View
           style={{
             paddingTop: mobileNativeChatTurnDiffGap({

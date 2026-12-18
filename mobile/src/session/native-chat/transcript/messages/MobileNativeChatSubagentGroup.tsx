@@ -1,5 +1,5 @@
-import { useMemo } from 'react'
-import { Text, View } from 'react-native'
+import { useMemo, useState } from 'react'
+import { View } from 'react-native'
 import { Bot } from 'lucide-react-native'
 import {
   nativeChatSubagentGroupHeader,
@@ -8,7 +8,10 @@ import {
 import { formatContextTokenCount } from '../../../../../../src/shared/native-chat/native-chat-context-usage-summary'
 import { mobileNativeChatSubagentGroupSay } from './native-chat-subagent-group-copy'
 import { mobileNativeChatSessionOptionSay } from '../../input/session-options/native-chat-session-option-copy'
-import { normalizeSubagentState } from '../../../../../../src/shared/native-chat/transcript/subagents/native-chat-subagent-summary'
+import {
+  normalizeSubagentState,
+  subagentWorkStartedAt
+} from '../../../../../../src/shared/native-chat/transcript/subagents/native-chat-subagent-summary'
 import {
   subagentEntryDetail,
   subagentEntryRunsOn,
@@ -20,10 +23,11 @@ import type {
   NativeChatSubagentGroupBlock
 } from '../../../../../../src/shared/native-chat/native-chat-types'
 import { MobileNativeChatElapsed } from './MobileNativeChatElapsed'
+import { MobileNativeChatSubagentSheet } from './MobileNativeChatSubagentSheet'
+import { formatNativeChatDuration } from '../../../../../../src/shared/native-chat/transcript/turns/native-chat-turn-status'
 import { mobileNativeChatFirstSentence } from '../tool-results/mobile-native-chat-step-words'
 import { useMobileTranslation } from '../../../../i18n/use-mobile-translation'
 import type { Translate } from '../../../../i18n/mobile-i18n'
-import { spacing, typography } from '../../../../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../../../../theme/themed-styles'
 import { useMobileColors } from '../../../../theme/use-mobile-color-scheme'
 import {
@@ -31,16 +35,15 @@ import {
   MobileNativeChatEventName,
   MobileNativeChatEventRow
 } from './MobileNativeChatEventRow'
-import { scaledType } from './mobile-native-chat-message-styles'
 
 /** What it is doing or said, then its role, where it runs and its tokens; null when it has none. */
 function subagentDetails(
   agent: NativeChatSubagentEntry,
   t: Translate
-): { text: string; facts: string } | null {
+): { text: string; markdown: boolean; facts: string } | null {
   const working = normalizeSubagentState(agent.state) === 'working'
-  const text =
-    (working ? subagentEntryDetail(agent) : subagentMessageText(agent.lastMessage ?? '')) ?? ''
+  // What it said keeps its Markdown, links included; what it is doing is plain.
+  const text = (working ? subagentEntryDetail(agent) : agent.lastMessage?.trim()) ?? ''
   const facts = [
     subagentRoleLabel(agent.agentType, t),
     subagentEntryRunsOn(agent, mobileNativeChatSessionOptionSay(t)),
@@ -52,11 +55,11 @@ function subagentDetails(
   ]
     .filter(Boolean)
     .join(' · ')
-  return text || facts ? { text, facts } : null
+  return text || facts ? { text, markdown: !working, facts } : null
 }
 
-/** One subagent as a status row: the agent mark with a static working dot while it works and a red ✕
- *  when it failed, then its name. Opens to what it is doing or its result. */
+/** One subagent as one line: its name, its result muted beside it once it finished, and its running time
+ *  or state at the row's end. Tapping opens its whole answer in a sheet, as a step's details do. */
 function SubagentRow({
   agent,
   groupId,
@@ -67,30 +70,29 @@ function SubagentRow({
   fontScale: number
 }): React.JSX.Element {
   const colors = useMobileColors()
-  const styles = useThemedStyles(stylesSheet)
   const t = useMobileTranslation()
+  const [sheet, setSheet] = useState<'closed' | 'open' | 'closing'>('closed')
   const state = normalizeSubagentState(agent.state)
   const details = subagentDetails(agent, t)
-  const type = scaledType(typography.bodySize, fontScale)
-  // A finished agent's answer, in one line under its name, so it reads without a tap.
   const result =
     state === 'working'
       ? null
       : mobileNativeChatFirstSentence(subagentMessageText(agent.lastMessage ?? '') ?? '')
+  const workStartedAt = subagentWorkStartedAt(agent)
   // A finished agent shows how long it took only when both ends were recorded, and says "done" only
   // when it completed; a stopped, idle or unverified one says its state.
   const value =
     state === 'failed' ? (
       t('chat.eventRow.failedValue', 'failed')
     ) : state === 'working' ? (
-      agent.startedAt !== undefined ? (
-        <MobileNativeChatElapsed startedAt={agent.startedAt} settledAt={null} counting />
+      workStartedAt !== null ? (
+        <MobileNativeChatElapsed startedAt={workStartedAt} settledAt={null} counting />
       ) : null
     ) : state !== 'completed' ? (
       subagentStateLabel(state, 1, 1, mobileNativeChatSubagentGroupSay(t))
-    ) : agent.startedAt !== undefined && agent.settledAt !== undefined ? (
+    ) : workStartedAt !== null && agent.settledAt !== undefined ? (
       <MobileNativeChatElapsed
-        startedAt={agent.startedAt}
+        startedAt={workStartedAt}
         settledAt={agent.settledAt}
         counting={false}
       />
@@ -98,43 +100,49 @@ function SubagentRow({
       t('chat.eventRow.doneValue', 'done')
     )
   return (
-    <MobileNativeChatEventRow
-      testID="subagent-row"
-      icon={<Bot size={EVENT_GLYPH_SIZE} color={colors.textMuted} strokeWidth={2} />}
-      label={agent.label}
-      value={value}
-      valueTone={state === 'failed' ? 'failed' : undefined}
-      subtitle={
-        result ? (
-          <Text
-            style={[styles.facts, scaledType(typography.metaSize, fontScale, 4)]}
-            numberOfLines={1}
-          >
-            {result}
-          </Text>
-        ) : undefined
-      }
-      disclosureKey={`subagent:${groupId}:${agent.id}`}
-      fontScale={fontScale}
-      details={
-        details ? (
-          <>
-            {details.text ? (
-              <Text selectable style={[styles.text, type]}>
-                {details.text}
-              </Text>
-            ) : null}
-            {details.facts ? (
-              <Text style={[styles.facts, scaledType(typography.metaSize, fontScale, 4)]}>
-                {details.facts}
-              </Text>
-            ) : null}
-          </>
-        ) : null
-      }
-    >
-      <MobileNativeChatEventName>{agent.label}</MobileNativeChatEventName>
-    </MobileNativeChatEventRow>
+    <>
+      <MobileNativeChatEventRow
+        testID="subagent-row"
+        icon={<Bot size={EVENT_GLYPH_SIZE} color={colors.textMuted} strokeWidth={2} />}
+        label={result ? `${agent.label}: ${result}` : agent.label}
+        preview={result}
+        value={value}
+        valueTone={state === 'failed' ? 'failed' : undefined}
+        disclosureKey={`subagent:${groupId}:${agent.id}`}
+        fontScale={fontScale}
+        onOpen={details ? () => setSheet('open') : undefined}
+      >
+        <MobileNativeChatEventName>{agent.label}</MobileNativeChatEventName>
+      </MobileNativeChatEventRow>
+      {details && sheet !== 'closed' ? (
+        <MobileNativeChatSubagentSheet
+          visible={sheet === 'open'}
+          onClose={() => setSheet('closing')}
+          onAfterClose={() => setSheet((current) => (current === 'closing' ? 'closed' : current))}
+          title={agent.label}
+          subtitle={[
+            state === 'failed'
+              ? t('chat.toolSheet.failed', 'Failed')
+              : state === 'working'
+                ? t('chat.eventRow.running', 'Running')
+                : state === 'completed'
+                  ? t('chat.toolSheet.done', 'Done')
+                  : sentenceCase(
+                      subagentStateLabel(state, 1, 1, mobileNativeChatSubagentGroupSay(t))
+                    ),
+            workStartedAt !== null && agent.settledAt !== undefined
+              ? formatNativeChatDuration(Math.max(0, (agent.settledAt - workStartedAt) / 1000), t)
+              : null
+          ]
+            .filter(Boolean)
+            .join(' · ')}
+          text={details.text}
+          markdown={details.markdown}
+          facts={details.facts}
+          fontScale={fontScale}
+        />
+      ) : null}
+    </>
   )
 }
 
@@ -196,8 +204,11 @@ export function MobileNativeChatSubagentGroup({
   )
 }
 
-const stylesSheet = themedStyleSheet((colors) => ({
-  group: { gap: spacing.xs },
-  text: { color: colors.textPrimary },
-  facts: { color: colors.textMuted }
+// One-line rows stack on their own 32 pt pitch.
+const stylesSheet = themedStyleSheet(() => ({
+  group: {}
 }))
+
+function sentenceCase(text: string): string {
+  return text.charAt(0).toLocaleUpperCase() + text.slice(1)
+}

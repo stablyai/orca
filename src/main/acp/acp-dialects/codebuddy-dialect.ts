@@ -3,6 +3,9 @@ import { lazyZodSchema } from '../../../shared/schema/lazy-zod-schema'
 import type { ToolCallUpdate } from '../generated/acp-protocol.generated'
 import type { AcpDialect } from './acp-dialect'
 
+const effortOptionsSchema = lazyZodSchema(() =>
+  z.array(z.object({ value: z.string().min(1), name: z.string().min(1) })).min(1)
+)
 const toolMetaSchema = lazyZodSchema(() =>
   z.looseObject({
     _meta: z.looseObject({ 'codebuddy.ai/toolName': z.string().min(1) })
@@ -96,6 +99,22 @@ export const CODEBUDDY_ACP_DIALECT: AcpDialect = {
         : reply.data.reason === 'idle'
           ? 'promptRequired'
           : 'failed'
+    }
+  },
+  modelEfforts: (model, hasModelOption) => {
+    // Only a config switch returns the new thought_level menu before a send sets its effort.
+    if (!hasModelOption) {
+      return undefined
+    }
+    const options = effortOptionsSchema.safeParse(model._meta?.effortOptions).data
+    if (!options) {
+      return undefined
+    }
+    // The ACP list omits CLI levels and live switches such as Off. Keep saved picks and CLI menus.
+    return {
+      efforts: [],
+      effortsKnown: false,
+      chatEfforts: options.map(({ value, name }) => ({ value, label: name }))
     }
   },
   normalizeToolUpdate,

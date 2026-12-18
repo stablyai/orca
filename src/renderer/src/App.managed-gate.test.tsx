@@ -104,6 +104,7 @@ vi.mock('./app-shell/storage/use-app-session-persistence', () => ({
 vi.mock('./app-shell/use-app-shell-services', () => ({
   useAppShellServices: () => {}
 }))
+vi.mock('./app-shell/AppShellDeferredServices', () => ({ default: () => null }))
 vi.mock('./app-shell/startup/use-app-startup-hydration', () => ({
   useAppStartupHydration: () => {}
 }))

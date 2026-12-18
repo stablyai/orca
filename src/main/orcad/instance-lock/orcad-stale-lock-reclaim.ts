@@ -14,11 +14,14 @@ import { parseOrcadInstanceLockRecord, type OrcadLockRecord } from './orcad-inst
 import { readBoundedLockFile } from './orcad-instance-lock-reclaim'
 import {
   currentOrcadPeerMachine,
-  isSameBootForeignLinuxPidNamespace,
   orcadLockHolderLocality,
   type OrcadPeerMachine
 } from './orcad-lock-holder-locality'
 import { ORCAD_LOCK_FRESH_MS, orcadLockPeer, orcadLockSelf } from './orcad-lock-clone-machine'
+import {
+  sameBootForeignNamespaceRefusal,
+  type OrcadEndedNamespaceReclaimHooks
+} from './orcad-lock-ended-pid-namespace'
 import { orcadDataRootIsOnLocalDisk } from './orcad-data-root-locality'
 import { hasErrorCode } from '../../daemon/endpoint/identity/daemon-process-inspection'
 import { resolveUserDataPath } from '../host-runtime/orcad-app-paths'
@@ -42,7 +45,7 @@ const ENDPOINT_PROBE_TIMEOUT_MS = 1_500
 /** Silent requires OS-confirmed absence of a listener; errors leave ownership unknown. */
 export type OrcadEndpointProbe = 'answers' | 'silent' | 'unknown'
 
-export type OrcadStaleLockReclaimHooks = {
+export type OrcadStaleLockReclaimHooks = OrcadEndedNamespaceReclaimHooks & {
   now?: () => number
   hostname?: () => string
   bootId?: () => string | null
@@ -148,9 +151,10 @@ async function checkStaleLock(
   const bootId = peerSelf.bootId ?? null
   // Judge as a normal start does, so "a normal start reclaims it" stays true.
   const self = orcadLockSelf(peerSelf, (hooks.now ?? Date.now)(), hooks.bootStartedAtMs?.())
-  const locality = orcadLockHolderLocality(orcadLockPeer(holder, lockPath), self, () =>
-    (hooks.dataRootIsOnLocalDisk ?? orcadDataRootIsOnLocalDisk)(dataRoot)
-  )
+  const platform = hooks.platform ?? process.platform
+  const peer = orcadLockPeer(holder, lockPath)
+  const dataRootLocal = () => (hooks.dataRootIsOnLocalDisk ?? orcadDataRootIsOnLocalDisk)(dataRoot)
+  const locality = orcadLockHolderLocality(peer, self, dataRootLocal, platform)
   if (locality === 'local') {
     return {
       refusal:
@@ -172,11 +176,9 @@ async function checkStaleLock(
   if (!holder.bootId || !bootId) {
     return { refusal: 'The lock or this machine has no boot id to compare.' }
   }
-  if (isSameBootForeignLinuxPidNamespace(holder, peerSelf)) {
-    return {
-      refusal:
-        'The lock belongs to another Linux PID namespace on the same boot, so its holder cannot be verified from here.'
-    }
+  const nsRefusal = sameBootForeignNamespaceRefusal(peer, self, dataRoot, dataRootLocal, hooks)
+  if (nsRefusal) {
+    return nsRefusal
   }
   const now = (hooks.now ?? Date.now)()
   const writtenMs = Math.max(Date.parse(holder.acquiredAt), statOrNull(lockPath)?.mtimeMs ?? now)

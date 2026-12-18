@@ -70,7 +70,7 @@ function Harness() {
     expandedTurnKeys: new Set(),
     liveReasoningId: undefined,
     turnDiffs: new Map(),
-    latestReplyIndex: -1
+    replyActionIndices: new Set()
   })
   result = {
     undrawnRows,

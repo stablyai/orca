@@ -128,12 +128,12 @@ export function useHighlightedSyntax(
     })
   }, [source, started, tokenize, alreadyComplete])
 
-  // Dispose LiveTokenizer state as soon as a static/closed block finishes highlighting, while still mounted.
+  // Release LiveTokenizer grammar state once a static/closed block finishes, while preserving rendered lines for edits.
   useEffect(() => {
     if (!streaming && alreadyComplete && progress) {
-      tokenize?.dispose()
+      tokenize?.releaseState(source, progress)
     }
-  }, [streaming, alreadyComplete, progress, tokenize])
+  }, [streaming, alreadyComplete, progress, source, tokenize])
 
   const latest = useRef({ theme, language, source, progress })
   useEffect(() => {

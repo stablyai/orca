@@ -2,7 +2,7 @@ import { defineMethod } from '../../core'
 import { isWindowsPwshInstalledAsync } from '../../../../providers/shell-launch/windows/powershell-launch-async'
 import { isWslAvailableAsync } from '../../../../wsl/discovery/wsl-availability'
 import { listWslDistrosAsync } from '../../../../wsl/discovery/distro-catalog'
-import { isGitBashAvailable } from '../../../../pty/shell-startup/git-bash'
+import { refreshGitBashAvailabilityAsync } from '../../../../pty/shell-startup/git-bash'
 
 export const HOST_CAPABILITY_METHODS = [
   defineMethod({
@@ -39,6 +39,6 @@ export const HOST_CAPABILITY_METHODS = [
     permission: 'workspace',
     share: 'not-shared',
     params: null,
-    handler: async () => isGitBashAvailable()
+    handler: async () => refreshGitBashAvailabilityAsync()
   })
 ]

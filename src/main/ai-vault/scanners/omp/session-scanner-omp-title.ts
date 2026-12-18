@@ -1,5 +1,5 @@
 import { extractString } from '../../../../shared/text/trimmed-string'
-import { timestampMs } from '../../parsing/session-record-time'
+import { orderingTimestampMs } from '../../parsing/session-record-time'
 import { normalizeTitleText } from '../../parsing/session-scanner-text-normalization'
 
 export type OmpTranscriptTitle = {
@@ -37,7 +37,9 @@ export function foldOmpTranscriptTitle(
   if (current?.source === 'user' && source !== 'user') {
     return current
   }
-  const timestamp = timestampMs(record.type === 'title' ? record.updatedAt : record.timestamp)
+  const timestamp = orderingTimestampMs(
+    record.type === 'title' ? record.updatedAt : record.timestamp
+  )
   const updatedAt = Number.isFinite(timestamp) ? timestamp : null
   if (
     current?.source === source &&

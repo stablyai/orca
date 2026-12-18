@@ -83,6 +83,16 @@ function markdownAfterTypingBesideImage(content: string, typed: string): string 
 }
 
 describe('rich markdown round trip', () => {
+  it('keeps typed backticks inside code next to a linked code span', () => {
+    const saved = markdownAfterTextReplace(
+      'Use [`key`](https://example.org)`value`.',
+      'value',
+      '`value`'
+    )
+    expect(saved).toBe('Use [`key`](https://example.org)`` `value` ``.')
+    expect(roundTripMarkdown(saved)).toBe(saved)
+  })
+
   it('preserves an image in a details summary across an edit', () => {
     expect(
       markdownAfterTextReplace(
@@ -115,6 +125,13 @@ describe('rich markdown round trip', () => {
       'Edited body'
     )
     expect(markdown).toContain('Edited body')
+  })
+
+  it('keeps inline formatting and HTML after a fenced block in a tight list', () => {
+    const source = '- Run\n  ```js\n  call()\n  ```\n  Check **bold** and List<T>.'
+    expect(roundTripMarkdown(source)).toBe(
+      '- Run\n  ```js\n  call()\n  ```\n\n  Check **bold** and List<T>.'
+    )
   })
 
   it('keeps a cleared first list item as an empty item after reopening', () => {

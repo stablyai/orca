@@ -34,9 +34,9 @@ it('a returning chat reads at most its restore budget of older pages across ever
     }
     return result
   }
-  expect(await tryOnce()).toBe('missing')
+  expect(await tryOnce()).toBe('budget-exhausted')
   // A retry of the same return, as after a reconnect, has nothing left to read.
-  expect(await tryOnce()).toBe('missing')
+  expect(await tryOnce()).toBe('budget-exhausted')
   expect(pagesRead).toBe(3)
 })
 
@@ -66,6 +66,56 @@ it("a superseded page doesn't spend a return's restore budget", async () => {
       })
     }
   }
-  expect(results).toEqual(['superseded', 'missing'])
+  expect(results).toEqual(['superseded', 'budget-exhausted'])
   expect(loads - 1).toBe(NATIVE_CHAT_RESTORE_MAX_PAGES)
+})
+
+it.each([
+  { kind: 'subagent', agentId: 'child' },
+  { kind: 'item', id: 'linked' }
+] as const)('resumes a superseded $kind jump with the newly activated reader', async (target) => {
+  let active = false
+  let loaded = false
+  const jump = renderHook(() =>
+    useNativeChatHistoryJump({
+      step: () => (loaded ? 'landed' : 'page'),
+      sessionKey: 'reused',
+      isVisible: true,
+      loadEarlier: async () => {
+        if (!active) {
+          return 'superseded'
+        }
+        loaded = true
+        return 'applied'
+      }
+    })
+  )
+  const results: HistoryJumpResult[] = []
+  await act(async () => {
+    jump.result.current.start(target, (result) => results.push(result))
+    active = true
+  })
+  expect(results).toEqual(['landed'])
+})
+
+it('keeps a newer link pending across stale commits until the reader catches up', async () => {
+  const jump = renderHook(
+    (readCurrent: boolean) =>
+      useNativeChatHistoryJump({
+        step: () => (readCurrent ? 'landed' : 'page'),
+        sessionKey: 'warm',
+        isVisible: true,
+        readCurrent,
+        loadEarlier: async () => 'exhausted'
+      }),
+    { initialProps: false }
+  )
+  const results: HistoryJumpResult[] = []
+  await act(async () => {
+    jump.result.current.start({ kind: 'item', id: 'newer' }, (result) => results.push(result))
+  })
+  await act(async () => jump.rerender(false))
+  expect(results).toEqual([])
+  await act(async () => jump.rerender(true))
+  expect(results).toEqual(['landed'])
 })

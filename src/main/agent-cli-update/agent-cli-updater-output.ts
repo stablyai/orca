@@ -6,6 +6,7 @@ import type {
 import { compareAppVersions } from '../../shared/app-lifecycle/identity/app-version'
 import type { OwnAgentCli } from './agent-cli-own-install'
 import type { UpdaterRun } from './agent-cli-updater-process'
+import { npmFailureReason, stripNpmTempLogPointers, type NpmRunLogs } from './agent-cli-npm-failure'
 import { stripAnsiEscapeSequences } from '../../shared/terminal/protocol/escape/ansi-escape-sequences'
 
 // Spinners send the cursor back to the line start with a large count (e.g. ESC[999D); a short move
@@ -30,14 +31,15 @@ export function plainUpdaterOutput(text: string): string {
     .trim()
 }
 
-export function manualUpdateResult(
+export async function manualUpdateResult(
   agent: AgentCliUpdateAgent,
   updated: OwnAgentCli,
   after: string | null,
   latest: string | null,
   result: UpdaterRun,
-  command: string
-): AgentCliUpdateRunResult {
+  command: string,
+  npm: NpmRunLogs
+): Promise<AgentCliUpdateRunResult> {
   // Spinners and colours mean nothing outside a terminal; every client shows this as plain text.
   const output = [result.stdout, result.stderr, result.stoppedBecause ?? '']
     .map((text) => plainUpdaterOutput(text))
@@ -59,5 +61,17 @@ export function manualUpdateResult(
       ? updated.program
       : `${updated.program} (${updated.realPath})`
   const reads = agentCliVersionReadNote(agent, location, after, latest)
-  return { ok: false, output: [output, reads].filter(Boolean).join('\n\n'), command }
+  const ran = await stripNpmTempLogPointers([output, reads].filter(Boolean).join('\n\n'), npm.dir)
+  // The update has run by now; a reason that can't be read must not cost its result.
+  const reason = await npmFailureReason({
+    agent,
+    npm,
+    realPath: updated.realPath,
+    output: ran,
+    installed: after,
+    latest,
+    endedOnItsOwn: result.stoppedBecause === null
+  }).catch(() => '')
+  // First, where every client's failure view starts: an updater's own output can run long.
+  return { ok: false, output: [reason, ran].filter(Boolean).join('\n\n'), command }
 }

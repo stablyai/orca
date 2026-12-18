@@ -5458,5 +5458,8 @@
   },
   "settings.bots.tools.sourcePlaceholder": {
     "ko": "https://… 또는 npx …"
+  },
+  "auto.components.TaskPage.issueStateDuplicate": {
+    "ko": "중복"
   }
 }
