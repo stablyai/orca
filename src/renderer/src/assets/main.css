@@ -2214,7 +2214,7 @@ body[data-modal-overlay-open]
 }
 
 /* Keep live status updates on a thin layer instead of repainting the bottom workspace tile. */
-.app-layout > [data-orca-status-bar] {
+.app-layout[data-has-active-workspace] > [data-orca-status-bar] {
   will-change: opacity;
 }
 
@@ -2262,6 +2262,12 @@ html.native-shell body,
 html.native-shell #root,
 html.native-shell .app-layout {
   height: 100%;
+}
+
+/* Sharing the page's tiles relies on a non-scrolling native shell with no positioned ancestors. */
+html.native-shell .app-shell-frame > [data-floating-terminal-toggle],
+html.native-shell body > .status-bar-change-notice-card {
+  position: absolute;
 }
 
 /* Tab-group split resize handle — wide hit area, visible center line. */
