@@ -96,6 +96,7 @@ export function createStructuredClaudeRuntimeAdapter(
     // Before any chat launches, so the first one rarely waits on the version check.
     void prewarmClaudeCliFlags({
       cliFlags: deps.claudeCliFlags,
+      resolveWorkspacePath: deps.resolveWorkspacePath,
       store,
       ...(deps.resolveClaudeCommand ? { resolveCommand: deps.resolveClaudeCommand } : {}),
       ...(deps.resolveClaudeLaunchEnv ? { resolveEnv: deps.resolveClaudeLaunchEnv } : {}),

@@ -13,9 +13,9 @@ import {
 it('only recreates a failed chat in its original launch folder', async () => {
   const rig = await createRestTestRig()
   onTestFinished(() => rig.dispose())
-  const launch = (folder: string) =>
+  const launch = (folder?: string) =>
     rig.host.attach(REST_TEST_CALLER, hostTestAttachParams(null, { providerHandle: undefined }), {
-      hostLaunchDirectory: join(rig.root, folder)
+      hostLaunchDirectory: folder ? join(rig.root, folder) : undefined
     })
   rig.adapter.acquire.mockRejectedValueOnce(
     new AgentSessionPreSpawnError('missing CLI', { reason: 'cliMissing' })
@@ -27,10 +27,12 @@ it('only recreates a failed chat in its original launch folder', async () => {
   const failed = rig.store.getRecord(HOST_TEST_SESSION)
   expect(failed?.launchDirectory).toBe(join(rig.root, 'api'))
 
-  expect(await launch('web')).toMatchObject({
-    ok: false,
-    refusal: { code: 'agent_session_conflict' }
-  })
+  for (const folder of ['web', undefined]) {
+    expect(await launch(folder)).toMatchObject({
+      ok: false,
+      refusal: { code: 'agent_session_conflict' }
+    })
+  }
   expect(rig.store.getRecord(HOST_TEST_SESSION)).toEqual(failed)
   expect(await launch('api')).toMatchObject({ ok: true })
 })

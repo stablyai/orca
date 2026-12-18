@@ -8,6 +8,8 @@ import {
   type ExecutionHostId
 } from '../../../../../shared/execution-host/execution-host'
 import type { JournalMailObservation } from '../../../../native-chat/agent-session-journal/journal-mail-observation'
+import { codexProviderProbeCwd } from '../../../../codex/structured/session-lifecycle/codex-provider-session-rename'
+import { resolveHiddenProbeCwd } from '../../../../lib/hidden-probe-cwd'
 import { setStructuredAgentSessionHost } from '../../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import { resolveAgentSessionLaunchDirectory } from '../../../agent-session/launch/agent-session-launch-directory'
 import { workspaceRecordGone } from '../../../workspaces/catalog/workspace-record-gone'
@@ -46,7 +48,12 @@ it('a removed workspace fails its chat start finally; an unreachable one fails a
     sessionId: SESSION,
     location: { workspaceId: WORKTREE, workspaceKind: 'git-worktree', executionHostId: 'local' }
   } as unknown as AgentSessionRecord
-  const launch = (error: Error, catalog: ReturnType<typeof store>) => {
+  const launch = (
+    error: Error,
+    catalog: ReturnType<typeof store>,
+    chat: AgentSessionRecord,
+    probe = false
+  ) => {
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the launch reads only the host's isWorkspaceGone.
     setStructuredAgentSessionHost({
       deps: {
@@ -54,26 +61,33 @@ it('a removed workspace fails its chat start finally; an unreachable one fails a
           workspaceRecordGone(catalog, id, host)
       }
     } as never)
-    return resolveAgentSessionLaunchDirectory(
-      {
-        store: { pinLaunchDirectory: async () => record },
-        resolveWorkspacePath: async () => {
-          throw error
-        }
-      },
-      record
-    ).finally(() => setStructuredAgentSessionHost(null))
+    const deps = {
+      store: { pinLaunchDirectory: async () => record },
+      resolveLaunchArgs: () => [],
+      resolveWorkspacePath: async () => {
+        throw error
+      }
+    }
+    const directory = probe
+      ? codexProviderProbeCwd(chat, deps)
+      : resolveAgentSessionLaunchDirectory(deps, chat)
+    return directory.finally(() => setStructuredAgentSessionHost(null))
   }
   const removed = store([{ id: 'repo-1' }], {})
   const notFound = new Error('selector_not_found')
-  await expect(launch(notFound, removed)).rejects.toMatchObject({
-    reason: 'launchFolderMissing'
-  })
   // A failed scan can miss a live twin-host checkout; that stays the retryable error it was.
   const twins = store([{ id: 'repo-1' }, { id: 'repo-1' }], {})
-  await expect(launch(notFound, twins)).rejects.toBe(notFound)
   const offline = new Error('folder_workspace_path_unavailable:/remote/feature')
-  await expect(launch(offline, removed)).rejects.toBe(offline)
+  const pinned = { ...record, launchDirectory: '/work/feature/api' }
+  for (const chat of [record, pinned]) {
+    await expect(launch(notFound, removed, chat)).rejects.toMatchObject({
+      reason: 'launchFolderMissing'
+    })
+    await expect(launch(notFound, twins, chat)).rejects.toBe(notFound)
+    await expect(launch(offline, removed, chat)).rejects.toBe(offline)
+  }
+  await expect(launch(notFound, removed, pinned, true)).resolves.toBe(resolveHiddenProbeCwd())
+  await expect(launch(notFound, twins, pinned, true)).rejects.toBe(notFound)
   expect(
     dispatchRejectedByTransientStartFailure({
       dispatchState: 'rejected',

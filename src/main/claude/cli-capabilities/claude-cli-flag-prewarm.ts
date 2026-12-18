@@ -1,4 +1,5 @@
 import { homedir } from 'node:os'
+import { existingAgentSessionDirectory } from '../../runtime/agent-session/launch/agent-session-launch-directory'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../shared/execution-host/execution-host'
 import type { AgentSessionRecordStore } from '../../runtime/agent-session/records/agent-session-record-store'
 import type { ClaudeCliFlagSupport } from './claude-cli-flag-support'
@@ -14,14 +15,19 @@ const MAX_PREWARMED_FOLDERS = 4
 export async function prewarmClaudeCliFlags(
   deps: ClaudeEnvDeps & {
     cliFlags: Pick<ClaudeCliFlagSupport, 'prewarm'>
+    resolveWorkspacePath: (workspaceId: string) => Promise<string>
     store: Pick<AgentSessionRecordStore, 'listVisibleSessionIds' | 'getRecord'>
   }
 ): Promise<void> {
   try {
     const sources = await resolveClaudeChildEnvSources(deps)
-    const folders = new Set([homedir()])
+    const env = await claudeProbeEnvAsync(sources)
+    const prewarm = (cwd: string) =>
+      deps.cliFlags.prewarm({ command: sources.command, prefixArgs: sources.prefixArgs, cwd, env })
+    const checked = new Set([homedir()])
+    prewarm(homedir())
     for (const sessionId of deps.store.listVisibleSessionIds()) {
-      if (folders.size >= MAX_PREWARMED_FOLDERS) {
+      if (checked.size >= MAX_PREWARMED_FOLDERS) {
         break
       }
       const record = deps.store.getRecord(sessionId)
@@ -29,14 +35,15 @@ export async function prewarmClaudeCliFlags(
         record?.provider === 'claude' &&
         record.location.executionHostId === LOCAL_EXECUTION_HOST_ID &&
         record.location.wslDistro === null &&
-        record.launchDirectory
+        record.launchDirectory &&
+        !checked.has(record.launchDirectory)
       ) {
-        folders.add(record.launchDirectory)
+        checked.add(record.launchDirectory)
+        const cwd = await existingAgentSessionDirectory(deps, record).catch(() => null)
+        if (cwd) {
+          prewarm(cwd)
+        }
       }
-    }
-    const env = await claudeProbeEnvAsync(sources)
-    for (const cwd of folders) {
-      deps.cliFlags.prewarm({ command: sources.command, prefixArgs: sources.prefixArgs, cwd, env })
     }
   } catch {
     // A launch probes for itself; this only saves it the wait.

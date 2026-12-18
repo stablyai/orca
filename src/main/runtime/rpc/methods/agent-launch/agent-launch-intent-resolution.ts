@@ -13,6 +13,7 @@ import { resolveAgentLaunchModeOnHost } from '../../../../agent-launch/agent-lau
 import { assertTuiAgentLaunchEnabled } from '../../../../agent-launch/disabled-agent-launch-refusal'
 import { AgentLaunchSurfaceUnavailableError } from '../../../../agent-launch/agent-launch-surface-refusal'
 import { resolveChatWorkspaceDirectory } from '../../../agent-session/launch/chat-workspace-directory'
+import { botOfHomeWorkspace } from '../../../../../shared/bots/bot-homes'
 
 import type { EarlyAgentLaunchTab } from './agent-launch-tab-publication'
 
@@ -58,7 +59,13 @@ async function agentLaunchIntent(
         '--cwd requires a new chat in an existing workspace.'
       )
     }
-    chatCwd = await resolveChatWorkspaceDirectory(target, params.chatCwd)
+    const store = runtime.requireStore()
+    const bots = store.getBotsIncludingPending?.() ?? store.getBots?.() ?? []
+    chatCwd = await resolveChatWorkspaceDirectory(
+      target,
+      params.chatCwd,
+      !!botOfHomeWorkspace(bots, target.worktree)
+    )
   }
   return {
     agent: params.agent,
@@ -130,7 +137,7 @@ export async function resolveUnlaunchedIntent(
       ? await resolveAgentLaunchModeOnHost(
           runtime,
           preflight,
-          { worktreeId: intent.target.worktree },
+          { worktreeId: intent.target.worktree, hostLaunchDirectory: intent.chatCwd },
           intent.agent,
           undefined,
           {

@@ -15,7 +15,7 @@ import {
   readRunningOrcaMcpMeta,
   withKnownSessionMcpServers
 } from '../../../../../mcp-servers/session-mcp-at-rest'
-import { agentSessionPinnedLaunchDirectory } from '../../../../agent-session/records/agent-session-record-launch-directory'
+import { agentSessionOperationDirectory } from '../../../../agent-session/launch/agent-session-launch-directory'
 import { requireInstalledStructuredHost } from '../creation/structured-agent-session-gate'
 import { AgentSessionMcpParams } from '../../../../../../shared/rpc-contract/structured-agent-session/structured-agent-session-mcp-params'
 
@@ -88,10 +88,7 @@ export const STRUCTURED_AGENT_SESSION_MCP_METHODS = [
         sessionId,
         agent: saved.provider,
         workspaceId: saved.location.workspaceId,
-        cwd: async () =>
-          agentSessionPinnedLaunchDirectory(saved) ??
-          (await host.deps.resolveWorkspacePath?.(saved.location.workspaceId).catch(() => null)) ??
-          null,
+        cwd: () => agentSessionOperationDirectory(host.deps, saved).catch(() => null),
         accountHome: record.accountHome,
         running,
         manages: manage !== undefined

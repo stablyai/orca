@@ -124,6 +124,7 @@ export async function publishAgentLaunchTabEarly(
     params.reuseTerminal ||
     // An explicit chat's tab is the session's; a refusal is answered after admission, not here.
     params.surface === 'chat' ||
+    params.chatCwd !== undefined ||
     !readsEarlyLaunchTab(context) ||
     // Never touch an occupied reserved pane; attaching would run this launch into another agent.
     (params.paneKey !== undefined && runtime.hasLiveTerminalForPaneKey(params.paneKey))

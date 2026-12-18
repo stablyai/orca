@@ -29,9 +29,14 @@ export type CodexProviderInvocationDeps = CodexStructuredInvocationDeps & {
 /** A probe can use the hidden directory when the chat's own folder is no longer usable. */
 export async function codexProviderProbeCwd(
   record: AgentSessionRecord,
-  deps: CodexProviderInvocationDeps
+  deps: CodexProviderInvocationDeps,
+  purpose?: 'rename'
 ): Promise<string> {
-  return (await existingAgentSessionDirectory(deps, record)) ?? resolveHiddenProbeCwd()
+  // Only naming by saved thread ID can ignore a transient workspace lookup failure.
+  const cwd = await existingAgentSessionDirectory(deps, record, {
+    workspaceOptional: purpose === 'rename'
+  })
+  return cwd ?? resolveHiddenProbeCwd()
 }
 
 const RENAME_TIMEOUT_MS = 15_000
@@ -96,8 +101,11 @@ export async function renameCodexProviderSession(input: {
   if (!invocation) {
     throw new Error('Codex rename invocation is not configured')
   }
-  await runCodexProviderAppServer(record, invocation, { timeoutMs: RENAME_TIMEOUT_MS }, (rpc) =>
-    setThreadName(rpc.request, providerSessionId, name)
+  await runCodexProviderAppServer(
+    record,
+    invocation,
+    { timeoutMs: RENAME_TIMEOUT_MS, purpose: 'rename' },
+    (rpc) => setThreadName(rpc.request, providerSessionId, name)
   )
 }
 
@@ -108,6 +116,7 @@ export async function runCodexProviderAppServer<T>(
   invocation: CodexProviderInvocationDeps,
   options: {
     timeoutMs: number
+    purpose?: 'rename'
     signal?: AbortSignal
     experimentalApi?: boolean
     /** Another home than the chat's, e.g. the source of a mirrored home's config. */
@@ -115,9 +124,12 @@ export async function runCodexProviderAppServer<T>(
   },
   body: (rpc: CodexAppServerRpc, cwd: string) => Promise<T>
 ): Promise<T> {
-  const { codexHome = requireLegacyAgentSessionAccountHome(record.accountHome).path, ...session } =
-    options
-  const cwd = await codexProviderProbeCwd(record, invocation)
+  const {
+    codexHome = requireLegacyAgentSessionAccountHome(record.accountHome).path,
+    purpose,
+    ...session
+  } = options
+  const cwd = await codexProviderProbeCwd(record, invocation, purpose)
   const { command, prefixArgs, environment } = await resolveCodexStructuredInvocation({
     ...invocation,
     ...(options.signal ? { signal: options.signal } : {}),

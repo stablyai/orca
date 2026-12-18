@@ -159,7 +159,7 @@ export const STRUCTURED_AGENT_SESSION_OPTIONS_READ_METHODS = [
         if (!catalog) {
           return { origin: 'unknown' }
         }
-        // A floating chat runs in the folder it was created in, not the floating setting's current one.
+        // Let the catalog validate the session folder before it uses it to resolve a CLI.
         const launchDirectory = record ? agentSessionPinnedLaunchDirectory(record) : undefined
         const waits = !params.savedOnly && params.waitForListing === true
         const deadline = Date.now() + AGENT_MODEL_CATALOG_PICKER_WAIT_MS
@@ -180,7 +180,7 @@ export const STRUCTURED_AGENT_SESSION_OPTIONS_READ_METHODS = [
               true,
           ...(waits && resolving ? { deadline } : {}),
           ...(launchDirectory
-            ? { workspacePath: launchDirectory }
+            ? { inSessionWorkspace: true as const }
             : !resolving
               ? {}
               : {

@@ -1,4 +1,5 @@
 import { waitForPromiseWithSignal } from '../../../shared/concurrency/abort-signal-reason'
+import { agentSessionOperationDirectory } from '../../runtime/agent-session/launch/agent-session-launch-directory'
 import { agentJournalSubmissionKey } from '../../../shared/agent-session/journal/agent-session-journal-item-key'
 import type { AgentSessionRewindCheckpointAvailability } from '../../../shared/agent-session/lifecycle/rewind/agent-session-rewind'
 import type { AgentSessionRewindReason } from '../../../shared/agent-session/lifecycle/rewind/agent-session-rewind-reasons'
@@ -87,17 +88,11 @@ export function createStructuredAgentSessionRewindCheckpoints(
       return null
     }
     const wslDistro = record.location.wslDistro ?? null
-    if (record.launchDirectory) {
-      return { cwd: record.launchDirectory, wslDistro }
-    }
-    if (!deps.resolveWorkspacePath) {
-      return null
-    }
     const deadline = failClosedOnRestoreTimeout
       ? createRestoreFenceDeadline(signal, ACTIVE_RESTORE_SCOPE_TIMEOUT_MS)
       : null
     try {
-      const resolved = deps.resolveWorkspacePath(record.location.workspaceId)
+      const resolved = agentSessionOperationDirectory(deps, record)
       const waitSignal = deadline?.signal ?? signal
       const cwd = await (waitSignal ? waitForPromiseWithSignal(resolved, waitSignal) : resolved)
       return cwd ? { cwd, wslDistro } : null

@@ -1,4 +1,4 @@
-import { mkdtemp, rm } from 'node:fs/promises'
+import { mkdir, mkdtemp, rm, symlink } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -82,6 +82,22 @@ describe('PiAtRestCommandCatalog', () => {
     expect(requests).toEqual(['get_commands'])
     expect(closed()).toBe(1)
     await catalog.closeAll()
+  })
+
+  it('does not discover commands through a pin redirected outside the workspace', async () => {
+    const root = join(workspace, 'project')
+    const pin = join(root, 'api')
+    await mkdir(root)
+    await symlink(workspace, pin, 'junction')
+    const { catalog, launches } = rig({ resolveWorkspacePath: async () => root })
+    try {
+      expect(
+        await catalog.settled({ ...piRecord(), launchDirectory: pin }, 5_000, true)
+      ).toBeUndefined()
+      expect(launches).toHaveLength(0)
+    } finally {
+      await catalog.closeAll()
+    }
   })
 
   it('starts no Pi process for a passive read until an explicit read joins', async () => {

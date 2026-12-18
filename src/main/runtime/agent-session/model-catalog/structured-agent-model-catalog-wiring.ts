@@ -91,11 +91,11 @@ export async function modelCatalogHostDeps(input: {
   const [
     { createAgentModelCatalogService },
     { agentDrivesSession },
-    { agentSessionPinnedLaunchDirectory }
+    { agentSessionOperationDirectory }
   ] = await Promise.all([
     import('../../../native-chat/agent-model-catalog/agent-model-catalog-service'),
     import('../../../native-chat/agent-session-wire/providers/structured-agent-session-provider-support'),
-    import('../records/agent-session-record-launch-directory')
+    import('../launch/agent-session-launch-directory')
   ])
   return {
     modelCatalog: createAgentModelCatalogService({
@@ -105,9 +105,7 @@ export async function modelCatalogHostDeps(input: {
       drivesRecord: (record) => agentDrivesSession(input.agents, record),
       resolveAccountHome: deps.resolveAgentAccountHome,
       ...structuredAgentModelCatalogAccountReads(input.host),
-      recordWorkspacePath: async (record) =>
-        agentSessionPinnedLaunchDirectory(record) ??
-        (await deps.resolveWorkspacePath(record.location.workspaceId).catch(() => null)),
+      recordWorkspacePath: (record) => agentSessionOperationDirectory(deps, record),
       agentReadsProjectModelConfig,
       workspaceMayOverrideDefaultModel,
       hasChatRecords: (agent) =>

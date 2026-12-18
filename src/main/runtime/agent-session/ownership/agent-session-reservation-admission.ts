@@ -48,6 +48,7 @@ import {
   type AgentSessionAccountHome
 } from '../../../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
 import { assertReservedTabUnheld } from '../records/agent-session-tab-table'
+import { isFloatingWorkspaceId } from '../../../../shared/workspace/identity/floating-workspace-worktree'
 
 export type AgentSessionReserveRequest = {
   forkedFrom?: AgentSessionRecord['forkedFrom']
@@ -203,8 +204,9 @@ export function applyAgentSessionReservation(
   const recreatable =
     existing.providerHandleChain.length === 0 &&
     !request.adoptedHandleLink &&
-    (request.launchDirectory === undefined ||
-      request.launchDirectory === existing.launchDirectory) &&
+    (request.launchDirectory === existing.launchDirectory ||
+      (request.launchDirectory === undefined &&
+        isFloatingWorkspaceId(existing.location.workspaceId))) &&
     agentSessionLeaseOwnerVerdict(existing.lease) === 'exited'
   if (request.expectedFence === null && !recreatable) {
     throw agentSessionRefusalError('agent_session_conflict', { reason: 'sessionExists' })

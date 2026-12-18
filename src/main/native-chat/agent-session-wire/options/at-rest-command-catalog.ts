@@ -7,8 +7,7 @@ import type {
   StructuredAgentSessionAtRestCommands
 } from './structured-agent-session-at-rest-commands'
 import { atRestCommandContextReady } from './at-rest-command-context'
-import { stat } from 'node:fs/promises'
-import { isDefinitiveAbsence } from '../../../../shared/errors/definitive-filesystem-absence'
+import { existingAgentSessionDirectory } from '../../../runtime/agent-session/launch/agent-session-launch-directory'
 import { waitForPromiseWithSignal } from '../../../../shared/concurrency/abort-signal-reason'
 import {
   type AtRestCommandStamped,
@@ -239,20 +238,12 @@ export class AtRestCommandCatalog implements StructuredAgentSessionAtRestCommand
       const wait = <T>(work: Promise<T>): Promise<T> =>
         waitForPromiseWithSignal(work, attempt.signal)
       await wait(Promise.resolve(atRestCommandContextReady()))
-      const cwd =
-        agentSessionPinnedLaunchDirectory(record) ??
-        (await wait(this.source.resolveWorkspacePath(record.location.workspaceId)))
-      const directory = await wait(stat(cwd)).catch((error: unknown) => {
-        if (error && typeof error === 'object' && 'code' in error && isDefinitiveAbsence(error)) {
-          return undefined
-        }
-        throw error
-      })
+      const cwd = await wait(existingAgentSessionDirectory(this.source, record))
       const accountHome =
         (await wait(Promise.resolve(this.source.resolveAccountHome?.()))) ?? record.accountHome
       const chat = { ...record, accountHome }
       attempt.signal.throwIfAborted()
-      if (!directory?.isDirectory()) {
+      if (cwd === null) {
         if (this.source.missingWorkspaceIsFailure) {
           throw new Error('Command discovery workspace unavailable')
         }

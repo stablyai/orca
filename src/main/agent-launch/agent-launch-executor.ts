@@ -159,7 +159,7 @@ export async function openAgentLaunch(
         : await resolveAgentLaunchModeOnHost(
             runtime,
             preflight,
-            { worktreeId: placed.worktreeId },
+            { worktreeId: placed.worktreeId, hostLaunchDirectory: intent.chatCwd },
             intent.agent,
             vocabulary,
             settlement

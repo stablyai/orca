@@ -1,4 +1,5 @@
 import { agentSessionRecordShownName } from '../../../runtime/agent-session/records/agent-session-record-shown-name'
+import { agentSessionOperationDirectory } from '../../../runtime/agent-session/launch/agent-session-launch-directory'
 import { isInheritedAgentSessionItem } from '../../../../shared/agent-session/lifecycle/records/agent-session-fork'
 import {
   agentJournalItemKey,
@@ -200,17 +201,8 @@ async function resolveForkSource(input: StructuredAgentSessionForkInput) {
       continue
     }
     const admissions = host.deps.store.admittedSendCount(record.sessionId)
-    const cwd =
-      record.launchDirectory ??
-      (await host.deps.resolveWorkspacePath?.(record.location.workspaceId))
-    if (!cwd) {
-      fail(
-        `${name} could not open the source workspace. Open it again and try again.`,
-        'launchFolderMissing'
-      )
-    }
     const workspaceCwd =
-      cwd ??
+      (await agentSessionOperationDirectory(host.deps, record)) ||
       fail(
         `${name} could not open the source workspace. Open it again and try again.`,
         'launchFolderMissing'

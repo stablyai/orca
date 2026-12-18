@@ -19,6 +19,10 @@ import type { AgentSessionAttachParams } from '../../../native-chat/agent-sessio
 import { resolveHostStructuredAgentLaunchEnvironment } from '../../agent-session/launch/structured-agent-launch-support'
 import { structuredAgentCreateSupportAt } from '../../agent-session/launch/structured-agent-create-support-at'
 import type { StructuredAgentCreateSupportOptions } from '../../agent-session/launch/structured-agent-create-support-at'
+import {
+  chatSupportDirectory,
+  localBotLaunchDirectory
+} from '../../agent-session/launch/chat-workspace-directory'
 import { structuredAgentRuntimeMetadata } from '../../agent-session/installation/structured-agent-runtime-metadata'
 import { structuredLaunchSeedOptions } from '../../../../shared/native-chat/input/session-options/native-chat-session-option-defaults'
 import { hasPersistedStructuredAgentSessionStore as hasPersistedStructuredAgentSessionStoreOnDisk } from '../../agent-session/records/agent-session-record-store-slot'
@@ -27,10 +31,6 @@ import { ensureStructuredAgentSessionHostAfterStartupOpen } from '../../agent-se
 import { getProfileUserDataPath } from '../../../orca-profiles/profile-storage-paths'
 import { isFloatingWorkspaceSelector } from '../../../../shared/workspace/identity/floating-workspace-worktree'
 import { folderIdOfSelector } from '../../../../shared/workspace/identity/workspace-scope'
-import {
-  isLocalBotHomeDirectory,
-  lookupFolderWorkspace
-} from '../../../workspaces/cleanup/chat-history/deleted-bot-home-paths'
 import type { AgentSessionAccountHome } from '../../../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
 import type { StructuredAgentId } from '../../../../shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle'
 
@@ -47,7 +47,7 @@ export abstract class OrcaRuntimeWithGetStructuredAgentSessionCreateSupport exte
   async getStructuredAgentSessionCreateSupport(
     place: string | { repo: string },
     agent: StructuredAgentId,
-    options?: StructuredAgentCreateSupportOptions
+    options?: StructuredAgentCreateSupportOptions & { hostLaunchDirectory?: string }
   ): ReturnType<typeof structuredAgentCreateSupportAt> {
     const accountHome = () => this.resolveStructuredAgentAccountHome(agent, 'read')
     const at = { ...options, agent, runtime: this, accountHome }
@@ -57,7 +57,8 @@ export abstract class OrcaRuntimeWithGetStructuredAgentSessionCreateSupport exte
       return structuredAgentCreateSupportAt({
         ...at,
         location,
-        workspacePath: async () => (await target()).worktree.path
+        workspacePath: async () =>
+          chatSupportDirectory((await target()).worktree, at.hostLaunchDirectory)
       })
     }
     const repo = await this.resolveRepoSelector(place.repo)
@@ -111,13 +112,10 @@ export abstract class OrcaRuntimeWithGetStructuredAgentSessionCreateSupport exte
           )
         : undefined)
     const botFolderId = folderIdOfSelector(input.worktree)
-    const botFolder = botFolderId
-      ? lookupFolderWorkspace(this.requireStore(), botFolderId)
-      : undefined
-    const botHome = botFolder && !botFolder.connectionId ? botFolder.folderPath : undefined
     const hostLaunchDirectory = isFloatingWorkspaceSelector(input.worktree)
       ? (await this.resolveRuntimeFileTarget(input.worktree)).worktree.path
-      : (input.hostLaunchDirectory ?? (isLocalBotHomeDirectory(botHome) ? botHome : undefined))
+      : (input.hostLaunchDirectory ??
+        (botFolderId ? localBotLaunchDirectory(this.requireStore(), botFolderId) : undefined))
     // A fork runs where its source runs, and an adopted conversation where it was saved.
     const resolved = input.forkFrom
       ? await resolveStructuredAgentSessionForkIntent({
@@ -158,6 +156,7 @@ export abstract class OrcaRuntimeWithGetStructuredAgentSessionCreateSupport exte
       | null
   ): Promise<AgentSessionAttachParams & { hostLaunchDirectory?: string }> {
     const support = await this.getStructuredAgentSessionCreateSupport(input.worktree, input.agent, {
+      hostLaunchDirectory: input.hostLaunchDirectory,
       resumesConversation: input.resumeFrom !== undefined
     })
     // Adopting a conversation reads the agent's own transcript, so only an agent registered with an

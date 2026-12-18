@@ -2,6 +2,12 @@ import { mkdir, mkdtemp, realpath, rm, symlink, writeFile } from 'node:fs/promis
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { describe, expect, it, onTestFinished, vi } from 'vitest'
+import {
+  getAppEnvironment,
+  setAppEnvironment
+} from '../../../../../shared/app-lifecycle/app-environment'
+import { initDataPath } from '../../../../persistence/loading-store/user-data-path'
+import { isLocalBotHomeDirectory } from '../../../../workspaces/cleanup/chat-history/deleted-bot-home-paths'
 import { computeAgentLaunchFingerprint } from '../../../../../shared/agent-launch/contracts/agent-launch-operation'
 import { agentSessionRecordFixture } from '../../../../../shared/agent-session/lifecycle/records/agent-session-record.test-fixture'
 import {
@@ -23,7 +29,7 @@ describe('workspace-relative chat launches', () => {
       chatCwd
     })
 
-  async function workspace(options?: { supportUnknown: boolean }) {
+  async function workspace(options?: { supportUnknown?: boolean; botHome?: boolean }) {
     const dir = await realpath(await mkdtemp(join(tmpdir(), 'orca-chat-cwd-')))
     onTestFinished(() => rm(dir, { recursive: true, force: true }))
     const root = join(dir, 'repo')
@@ -33,9 +39,12 @@ describe('workspace-relative chat launches', () => {
     await mkdir(sibling)
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: only the workspace catalog and support probe are external to launch admission.
     const runtime = {
-      requireStore: () => ({ getSettings: () => ({}) }),
+      requireStore: () => ({
+        getSettings: () => ({}),
+        getBots: () => (options?.botHome ? [{ folderWorkspaceId: 'bot' }] : [])
+      }),
       showTerminalWorkspaceLaunchScope: async () => ({
-        id: 'repo::wt',
+        id: options?.botHome ? 'folder:bot' : 'repo::wt',
         path: root,
         connectionId: null
       }),
@@ -106,6 +115,84 @@ describe('workspace-relative chat launches', () => {
     await rm(api, { recursive: true })
     await symlink(sibling, api, 'junction')
     await expect(probe()).resolves.toBe(resolveHiddenProbeCwd())
+  })
+
+  it('checks a folder pin against its own workspace even when it looks like a bot home', async () => {
+    const { root, sibling, runtime } = await workspace()
+    const previous = getAppEnvironment()
+    onTestFinished(() => {
+      setAppEnvironment(previous)
+      initDataPath()
+    })
+    setAppEnvironment({ ...previous, getPath: () => root })
+    initDataPath()
+    const home = join(root, 'bots', 'example')
+    await mkdir(home, { recursive: true })
+    const { intent } = await resolveUnlaunchedIntent(launch('bots/example'), runtime, null)
+    expect(intent.chatCwd).toBe(home)
+    expect(isLocalBotHomeDirectory(home)).toBe(true)
+    const fixture = agentSessionRecordFixture()
+    const record = {
+      ...fixture,
+      location: {
+        ...fixture.location,
+        workspaceId: 'folder:parent',
+        workspaceKind: 'folder' as const
+      },
+      launchDirectory: home
+    }
+    const deps = {
+      resolveWorkspacePath: async () => root,
+      store: { pinLaunchDirectory: async () => record },
+      resolveLaunchArgs: () => []
+    }
+    const bot = { ...record, location: { ...record.location, workspaceId: 'folder:bot' } }
+    await expect(
+      resolveAgentSessionLaunchDirectory({ ...deps, resolveWorkspacePath: async () => home }, bot)
+    ).resolves.toBe(home)
+    await rm(home, { recursive: true })
+    const missing = {
+      ...deps,
+      resolveWorkspacePath: async () => {
+        throw new Error(`folder_workspace_path_missing:${home}`)
+      }
+    }
+    await expect(resolveAgentSessionLaunchDirectory(missing, bot)).rejects.toMatchObject({
+      reason: 'launchFolderMissing'
+    })
+    await symlink(sibling, home, 'junction')
+    await expect(resolveAgentSessionLaunchDirectory(deps, record)).rejects.toMatchObject({
+      reason: 'launchFolderMissing'
+    })
+    await expect(codexProviderProbeCwd(record, deps)).resolves.toBe(resolveHiddenProbeCwd())
+  })
+
+  it('keeps a registered bot in the folder that supplies its identity', async () => {
+    const { root, runtime } = await workspace({ botHome: true })
+    await expect(resolveUnlaunchedIntent(launch('.'), runtime, null)).resolves.toMatchObject({
+      intent: { chatCwd: root }
+    })
+    await expect(
+      resolveUnlaunchedIntent(launch('services/api'), runtime, null)
+    ).rejects.toMatchObject({
+      code: 'agent_launch_surface_unavailable'
+    })
+  })
+
+  it('can rename a saved Codex thread during a workspace outage without trusting its pin', async () => {
+    const { api } = await workspace()
+    const record = { ...agentSessionRecordFixture(), launchDirectory: api }
+    const offline = new Error('folder_workspace_path_unavailable:/remote/feature')
+    const deps = {
+      resolveWorkspacePath: async () => {
+        throw offline
+      },
+      resolveLaunchArgs: () => []
+    }
+    await expect(codexProviderProbeCwd(record, deps)).rejects.toBe(offline)
+    await expect(codexProviderProbeCwd(record, deps, 'rename')).resolves.toBe(
+      resolveHiddenProbeCwd()
+    )
   })
 
   it('keeps different folders distinct when retrying a launch in the same workspace', () => {
