@@ -162,7 +162,8 @@ export class WechatBridge {
       context: []
     }
     // Store the message's reply token before the conversation is admitted: the drainer can see
-    // a filled row while delivery is still in flight, and must not send without the token.
+    // a filled row while delivery is still in flight, and must not send without the token. The
+    // store write itself happens before any await, so no drain can observe a filled row first.
     if (message.contextToken) {
       this.deps.stateStore.setMessageContextToken(
         app.wechatBotId,
@@ -244,6 +245,11 @@ export class WechatBridge {
           })
           .catch((error: unknown) => {
             console.warn('[wechat] automation run failed', { automationId: automation.id, error })
+            // The handoff failed before admission: re-check the binding so a disconnect or
+            // relink during the await does not schedule a retry for the revoked link.
+            if ((this.botGenerations.get(routed.app.wechatBotId) ?? 0) !== generation) {
+              return
+            }
             this.retryTrigger(automation.id, event, routed.app.wechatBotId, generation)
           })
       }
@@ -272,7 +278,8 @@ export class WechatBridge {
       return
     }
     this.triggerRetries.set(retryKey, attempt)
-    // A replayed failure must not leave an older timer for the same event firing afterwards.
+    // A replayed failure must not leave an older timer for the same event firing afterwards:
+    // cancel the tracked handle before scheduling the replacement.
     const existing = this.retryTimers.get(retryKey)
     if (existing) {
       clearTimeout(existing)
@@ -281,8 +288,12 @@ export class WechatBridge {
       () => {
         this.retryTimers.delete(retryKey)
         // The callback re-checks the generation: a disconnect or relink after scheduling must
-        // not let this timer submit the old actor and message.
+        // not let this timer submit the old actor and message. It also re-checks the live
+        // binding, so a retry scheduled before revocation cannot admit work after it.
         if ((this.botGenerations.get(wechatBotId) ?? 0) !== generation) {
+          return
+        }
+        if (!this.deps.listConnectedBotIds().includes(wechatBotId)) {
           return
         }
         void this.deps

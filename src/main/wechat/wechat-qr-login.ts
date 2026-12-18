@@ -9,7 +9,7 @@ import type {
 import type { Bot } from '../../shared/bot-types'
 import type { WechatBotCredentialInput } from './wechat-credential-store'
 import type { WechatHostService } from './wechat-host-service'
-import { WECHAT_ILINK_BASE_URL } from './wechat-api-client'
+import { WECHAT_ILINK_BASE_URL, isOfficialWechatHostUrl } from './wechat-api-client'
 import {
   WechatQrClient,
   WECHAT_QR_SESSION_TTL_MS,
@@ -133,8 +133,10 @@ async function pollQrOnce(
     case 'confirmed_but_need_verifycode':
       return { ok: true, value: { status: 'need_verifycode' } }
     case 'scaned_but_redirect': {
-      // The server may move the scan to another IDC host mid-flow; follow it.
-      if (status.redirectHost) {
+      // The server may move the scan to another IDC host mid-flow; follow it only while the
+      // host stays on the official policy, so a gateway response cannot aim the next query.
+      const redirect = status.redirectHost ? `https://${status.redirectHost}` : null
+      if (redirect && isOfficialWechatHostUrl(redirect)) {
         pending.baseUrl = `https://${status.redirectHost}`
       }
       return { ok: true, value: { status: 'pending' } }
