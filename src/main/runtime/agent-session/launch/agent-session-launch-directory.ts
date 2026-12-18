@@ -9,6 +9,7 @@ import { isFloatingWorkspaceId } from '../../../../shared/workspace/identity/flo
 import { isLocalBotHomeDirectory } from '../../../workspaces/cleanup/chat-history/deleted-bot-home-paths'
 import { getStructuredAgentSessionHost } from '../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import { WORKSPACE_SELECTOR_NOT_FOUND } from '../../workspaces/catalog/workspace-selector-candidates'
+import { canonicalWorkspaceDirectory } from './chat-workspace-directory'
 
 /** Resuming a missing floating launch directory elsewhere would change the conversation. */
 export function agentSessionLaunchFolderMissing(
@@ -26,8 +27,12 @@ export type AgentSessionLaunchDirectoryDeps = {
   resolveWorkspacePath: (workspaceId: string) => Promise<string>
 }
 
-async function isDirectory(path: string): Promise<boolean> {
+async function pinnedFolderExists(path: string, workspaceRoot?: string): Promise<boolean> {
   try {
+    // A workspace subfolder may have been replaced by a symlink since creation.
+    if (workspaceRoot !== undefined) {
+      return (await canonicalWorkspaceDirectory(workspaceRoot, path)) !== null
+    }
     return (await stat(path)).isDirectory()
   } catch (error) {
     // Only absence means the folder is gone; a permission or I/O failure is reported as itself.
@@ -38,7 +43,7 @@ async function isDirectory(path: string): Promise<boolean> {
   }
 }
 
-/** Resume a pinned folder (a floating chat's, or the sub-folder an adopted conversation ran in) and
+/** Resume a pinned folder (a floating chat's, or a chat's workspace subfolder) and
  * refuse if it disappeared. Unpinned worktree/folder ids resolve by id; legacy unpinned floating
  * records are repaired on launch. */
 export async function resolveAgentSessionLaunchDirectory(
@@ -46,13 +51,17 @@ export async function resolveAgentSessionLaunchDirectory(
   record: AgentSessionRecord
 ): Promise<string> {
   const pinned = agentSessionPinnedLaunchDirectory(record)
+  const { workspaceId, executionHostId } = record.location
   if (pinned !== undefined) {
-    if (!(await isDirectory(pinned))) {
+    const independent =
+      isFloatingWorkspaceId(workspaceId) ||
+      (record.location.workspaceKind === 'folder' && isLocalBotHomeDirectory(pinned))
+    const root = independent ? undefined : await deps.resolveWorkspacePath(workspaceId)
+    if (!(await pinnedFolderExists(pinned, root))) {
       throw agentSessionLaunchFolderMissing(pinned)
     }
     return pinned
   }
-  const { workspaceId, executionHostId } = record.location
   const resolved = await deps.resolveWorkspacePath(workspaceId).catch((error) => {
     // A failed scan can miss a live checkout too, so the saved catalog must also say it is gone.
     throw error instanceof Error &&

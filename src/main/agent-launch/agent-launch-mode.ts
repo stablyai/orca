@@ -53,7 +53,7 @@ export type AgentLaunchModePlacement = {
   terminal?: string
   /** Derived by the host; absent means unknown, not a default workspace kind. */
   workspaceKind?: WorkspaceLaunchKind
-  /** Structured sessions cannot honor a cwd outside their workspace root. */
+  /** Terminal cwd override. A validated chat subfolder is handled separately. */
   cwd?: string
   /** Missing until materialization; a requested cwd cannot be classified without it. */
   workspacePath?: string

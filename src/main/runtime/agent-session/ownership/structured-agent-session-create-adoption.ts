@@ -33,6 +33,7 @@ import {
 export type StructuredAgentSessionCreateIntentInput = {
   envelope: { sessionId: string; clientOperationId: string }
   worktree: string
+  hostLaunchDirectory?: string
   agent: StructuredAgentId
   callerKey?: string
   forkFrom?: { sessionId: string; throughItemId: string }

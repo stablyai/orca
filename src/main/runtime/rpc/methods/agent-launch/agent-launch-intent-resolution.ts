@@ -11,6 +11,8 @@ import { assertTerminalLaunchAdmissible } from '../../../../agent-launch/agent-l
 import type { AgentLaunchParams } from '../../../../../shared/rpc-contract/agent-launch/agent-launch-params'
 import { resolveAgentLaunchModeOnHost } from '../../../../agent-launch/agent-launch-mode'
 import { assertTuiAgentLaunchEnabled } from '../../../../agent-launch/disabled-agent-launch-refusal'
+import { AgentLaunchSurfaceUnavailableError } from '../../../../agent-launch/agent-launch-surface-refusal'
+import { resolveChatWorkspaceDirectory } from '../../../agent-session/launch/chat-workspace-directory'
 
 import type { EarlyAgentLaunchTab } from './agent-launch-tab-publication'
 
@@ -43,9 +45,25 @@ async function agentLaunchIntent(
   publishedPaneKey: string | undefined
 ): Promise<ResolvedAgentLaunchIntent> {
   const paneKey = publishedPaneKey ?? params.paneKey
+  const target = await agentLaunchTarget(params, runtime)
+  let chatCwd: string | undefined
+  if (params.chatCwd !== undefined) {
+    if (
+      target.kind !== 'existing' ||
+      params.surface !== 'chat' ||
+      params.cwd !== undefined ||
+      params.reuseTerminal
+    ) {
+      throw new AgentLaunchSurfaceUnavailableError(
+        '--cwd requires a new chat in an existing workspace.'
+      )
+    }
+    chatCwd = await resolveChatWorkspaceDirectory(target, params.chatCwd)
+  }
   return {
     agent: params.agent,
-    target: await agentLaunchTarget(params, runtime),
+    target,
+    ...(chatCwd ? { chatCwd } : {}),
     ...(params.prompt ? { prompt: params.prompt } : {}),
     ...(params.sessionOptions ? { sessionOptions: params.sessionOptions } : {}),
     ...(params.chatOptions ? { chatOptions: params.chatOptions } : {}),

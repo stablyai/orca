@@ -21,6 +21,8 @@ import {
   structuredOnlyModelLaunchRefusal
 } from '../../shared/agent-launch/choices/agent-launch-model-preferences'
 import { OrchestrationError } from '../runtime/orchestration/orchestration-error'
+import { AgentLaunchSurfaceUnavailableError } from './agent-launch-surface-refusal'
+import { parsePaneKey } from '../../shared/workspace-layout/stable-pane-id'
 import { assertOpenCodeModelLaunchPreferencesAbsent } from '../opencode/model-launch/opencode-model-startup-plan'
 
 /** Inject creation so orchestration can add subscriptions without duplicating launch sequencing. */
@@ -29,6 +31,7 @@ export type AgentLaunchSurfaceFactory = {
     worktreeId: string
     agent: StructuredAgentId
     chatOptions?: Readonly<Record<string, string>>
+    hostLaunchDirectory?: string
     options?: Readonly<Record<string, unknown>>
     /** Caller-minted ID; reject with AgentLaunchSessionAlreadyExistsError if taken. */
     sessionId?: string
@@ -159,6 +162,11 @@ export function assertTerminalLaunchAdmissible(
   intent: AgentLaunchIntent | AgentLaunchParams,
   mode: AgentLaunchMode
 ): void {
+  if (mode === 'terminal' && intent.chatCwd !== undefined) {
+    throw new AgentLaunchSurfaceUnavailableError(
+      'Cannot open a native chat here. A launch with --cwd cannot fall back to a terminal.'
+    )
+  }
   if (
     mode === 'terminal' &&
     isStructuredOnlyWorkerLaunchPreferences(intent.agent) &&
@@ -173,6 +181,17 @@ export function assertTerminalLaunchAdmissible(
     const options = mode === 'terminal' ? terminalLaunchOptions(intent) : intent.sessionOptions
     const preferences = toAgentLaunchPreferences(options, intent.agent)
     assertOpenCodeModelLaunchPreferencesAbsent(intent.agent, preferences)
+  }
+}
+
+export function structuredLaunchInputs(intent: AgentLaunchIntent) {
+  const tabId = intent.paneKey ? parsePaneKey(intent.paneKey)?.tabId : undefined
+  return {
+    ...(intent.sessionOptions ? { options: intent.sessionOptions } : {}),
+    ...(intent.chatOptions ? { chatOptions: intent.chatOptions } : {}),
+    ...(intent.chatCwd ? { hostLaunchDirectory: intent.chatCwd } : {}),
+    ...(intent.sessionId ? { sessionId: intent.sessionId } : {}),
+    ...(tabId ? { tabId } : {})
   }
 }
 

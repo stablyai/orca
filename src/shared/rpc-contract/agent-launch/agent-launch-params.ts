@@ -73,6 +73,8 @@ export const AgentLaunch = lazyZodSchema(() =>
     agentArgs: z.string().nullable().optional(),
     /** Terminal-only cwd; structured launches downgrade rather than silently ignoring it. */
     cwd: z.string().min(1, 'Empty launch cwd').optional(),
+    /** Workspace-relative, explicit chat only. Requires agent.launch.chat-cwd.v1. */
+    chatCwd: z.string().min(1, 'Empty chat cwd').optional(),
     launchSource: LaunchSourceParam.optional(),
     /** Caller reserves identity, not placement; validate verbatim adoption so reservations match.
      * Structured launches use its tab half as tabId; reused terminals ignore it. paneKey reports the actual pane.

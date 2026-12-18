@@ -1,7 +1,112 @@
-import { describe, expect, it, vi } from 'vitest'
-import type { AgentLaunchParams } from '../../../../../shared/rpc-contract/agent-launch/agent-launch-params'
+import { mkdir, mkdtemp, realpath, rm, symlink, writeFile } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { describe, expect, it, onTestFinished, vi } from 'vitest'
+import { computeAgentLaunchFingerprint } from '../../../../../shared/agent-launch/contracts/agent-launch-operation'
+import { agentSessionRecordFixture } from '../../../../../shared/agent-session/lifecycle/records/agent-session-record.test-fixture'
+import {
+  AgentLaunch,
+  type AgentLaunchParams
+} from '../../../../../shared/rpc-contract/agent-launch/agent-launch-params'
+import { resolveAgentSessionLaunchDirectory } from '../../../agent-session/launch/agent-session-launch-directory'
 import type { OrcaRuntimeService } from '../../../orca-runtime'
 import { resolveUnlaunchedIntent } from './agent-launch-intent-resolution'
+
+describe('workspace-relative chat launches', () => {
+  const launch = (chatCwd: string) =>
+    AgentLaunch.parse({
+      target: { kind: 'existing', worktree: 'id:repo::wt' },
+      agent: 'codex',
+      surface: 'chat',
+      chatCwd
+    })
+
+  async function workspace(options?: { supportUnknown: boolean }) {
+    const dir = await realpath(await mkdtemp(join(tmpdir(), 'orca-chat-cwd-')))
+    onTestFinished(() => rm(dir, { recursive: true, force: true }))
+    const root = join(dir, 'repo')
+    const api = join(root, 'services', 'api')
+    const sibling = join(dir, 'repo-other')
+    await mkdir(api, { recursive: true })
+    await mkdir(sibling)
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: only the workspace catalog and support probe are external to launch admission.
+    const runtime = {
+      requireStore: () => ({ getSettings: () => ({}) }),
+      showTerminalWorkspaceLaunchScope: async () => ({
+        id: 'repo::wt',
+        path: root,
+        connectionId: null
+      }),
+      getStructuredAgentSessionCreateSupport: async () => {
+        if (options?.supportUnknown) {
+          throw new Error('probe failed')
+        }
+        return { supported: true }
+      }
+    } as unknown as OrcaRuntimeService
+    return { root, api, sibling, runtime }
+  }
+
+  it('refuses escapes and non-directories before starting a chat or terminal', async () => {
+    const { root, api, sibling, runtime } = await workspace()
+    await symlink(sibling, join(root, 'escape'), 'junction')
+    await writeFile(join(root, 'file'), '')
+    for (const path of [
+      api,
+      'C:\\repo',
+      'C:repo',
+      '\\\\server\\share',
+      'services/../services',
+      '..\\repo-other',
+      'escape',
+      'file',
+      'missing'
+    ]) {
+      await expect(resolveUnlaunchedIntent(launch(path), runtime, null)).rejects.toMatchObject({
+        code: 'agent_launch_surface_unavailable'
+      })
+    }
+  })
+
+  it('rechecks a pinned folder on resume if it was replaced by a link outside the workspace', async () => {
+    const { root, api, sibling, runtime } = await workspace()
+    const { intent, decidedMode } = await resolveUnlaunchedIntent(
+      launch('services/api'),
+      runtime,
+      null
+    )
+    expect(decidedMode.mode).toBe('structured')
+    expect(intent.chatCwd).toBe(api)
+    const record = { ...agentSessionRecordFixture(), launchDirectory: intent.chatCwd }
+    const resume = () =>
+      resolveAgentSessionLaunchDirectory(
+        {
+          resolveWorkspacePath: async () => root,
+          store: { pinLaunchDirectory: async () => record }
+        },
+        record
+      )
+    await expect(resume()).resolves.toBe(api)
+    await rm(api, { recursive: true })
+    await symlink(sibling, api, 'junction')
+    await expect(resume()).rejects.toMatchObject({ reason: 'launchFolderMissing' })
+  })
+
+  it('keeps different folders distinct when retrying a launch in the same workspace', () => {
+    expect(computeAgentLaunchFingerprint(launch('services/api'))).not.toEqual(
+      computeAgentLaunchFingerprint(launch('web'))
+    )
+  })
+
+  it('never downgrades a scoped chat to a terminal when the support probe fails', async () => {
+    const { runtime } = await workspace({ supportUnknown: true })
+    await expect(
+      resolveUnlaunchedIntent(launch('services/api'), runtime, null)
+    ).rejects.toMatchObject({
+      code: 'agent_launch_surface_unavailable'
+    })
+  })
+})
 
 function resolveWithDisabled(disabledTuiAgents: string[], params: Partial<AgentLaunchParams>) {
   const showTerminalWorkspaceLaunchScope = vi.fn(async () => {

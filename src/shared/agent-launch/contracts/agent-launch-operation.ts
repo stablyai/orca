@@ -18,6 +18,7 @@ export type AgentLaunchFingerprintInput = {
   agentArgs?: string | null
   /** cwd changes both execution location and structured-to-terminal routing. */
   cwd?: string
+  chatCwd?: string
   /** Pane identity enters the PTY env; another reservation must not replay an unreachable pane. */
   paneKey?: string
   /** Another caller-minted session names a different launch. */
@@ -44,6 +45,7 @@ export function computeAgentLaunchFingerprint(input: AgentLaunchFingerprintInput
     reuseTerminal: input.reuseTerminal,
     agentArgs: input.agentArgs,
     cwd: input.cwd,
+    chatCwd: input.chatCwd,
     // Absent keys are dropped by the canonical form, so every digest without one is unchanged.
     paneKey: input.paneKey,
     sessionId: input.sessionId,

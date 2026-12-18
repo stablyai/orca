@@ -12,8 +12,7 @@ export function pinAgentSessionRecordLaunchDirectory(
   return { ...record, launchDirectory, updatedAt: now }
 }
 
-/** Floating chats pin their folder because settings can move it; a chat adopted from a sub-folder
- *  pins that folder. Other chats resolve their workspace id. */
+/** Floating chats and chats started or adopted in a subfolder keep their launch folder. */
 export function agentSessionPinnedLaunchDirectory(
   record: Pick<AgentSessionRecord, 'launchDirectory'>
 ): string | undefined {

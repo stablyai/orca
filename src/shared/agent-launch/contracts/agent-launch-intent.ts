@@ -45,8 +45,10 @@ export type AgentLaunchIntent = {
   reuseTerminal?: AgentLaunchReusedTerminal
   /** Tri-state arguments: absent uses defaults, null explicitly clears them. Overrides remain terminal-only; structured chat uses host settings and reports a warning. */
   agentArgs?: string | null
-  /** An outside-workspace cwd forces a terminal via tui_launch_command; structured sessions cannot start in another directory. */
+  /** A terminal cwd override still routes through tui_launch_command. */
   cwd?: string
+  /** Host-validated absolute directory for an explicit native chat. */
+  chatCwd?: string
   /** Caller-only UI source for agent_started telemetry; never affects launch behavior. */
   launchSource?: string
   /** Caller-placed tab's pane identity; not a route input, and refused if already live. */

@@ -16,6 +16,7 @@ import {
   AGENT_LAUNCH_LOCAL_PRESENTATION_RUNTIME_CAPABILITY,
   AGENT_LAUNCH_REPLAY_REQUIRED_RUNTIME_CAPABILITY,
   AGENT_LAUNCH_SURFACE_RUNTIME_CAPABILITY,
+  AGENT_LAUNCH_CHAT_CWD_RUNTIME_CAPABILITY,
   AGENT_LAUNCH_PI_MODEL_RUNTIME_CAPABILITY,
   AGENT_LAUNCH_DSH_MODEL_RUNTIME_CAPABILITY
 } from '../../shared/agent-launch/contracts/agent-launch-runtime-capability'
@@ -48,6 +49,7 @@ export type CliAgentLaunch = {
   sessionOptions?: Record<string, string>
   operationId?: string
   surface?: AgentLaunchSurface
+  chatCwd?: string
 }
 
 function readSurfaceFlag(flags: Flags): AgentLaunchSurface | undefined {
@@ -75,6 +77,13 @@ export function readCliAgentLaunch(
   target: { createsWorktree: boolean }
 ): CliAgentLaunch {
   const surface = readSurfaceFlag(flags)
+  const chatCwd = flags.has('cwd') ? getRequiredStringFlag(flags, 'cwd') : undefined
+  if (chatCwd !== undefined && (surface !== 'chat' || target.createsWorktree)) {
+    throw new RuntimeClientError(
+      'invalid_argument',
+      '--cwd requires --surface chat in an existing workspace.'
+    )
+  }
   const checked = checkAgentLaunchModelPreferences({
     agent,
     surface,
@@ -97,6 +106,7 @@ export function readCliAgentLaunch(
   return {
     agent,
     ...(surface ? { surface } : {}),
+    ...(chatCwd !== undefined ? { chatCwd } : {}),
     ...(operationId ? { operationId } : {}),
     ...(prompt !== undefined ? { prompt: { text: prompt, delivery: 'submit' as const } } : {}),
     ...(checked.preferences ? { sessionOptions: { ...checked.preferences } } : {})
@@ -141,6 +151,15 @@ export async function callAgentLaunch(
   }
   if (launch.surface && !capabilities.includes(AGENT_LAUNCH_SURFACE_RUNTIME_CAPABILITY)) {
     throw new RuntimeClientError('incompatible_runtime', SURFACE_UNSUPPORTED_MESSAGE)
+  }
+  if (
+    launch.chatCwd !== undefined &&
+    !capabilities.includes(AGENT_LAUNCH_CHAT_CWD_RUNTIME_CAPABILITY)
+  ) {
+    throw new RuntimeClientError(
+      'incompatible_runtime',
+      'This Orca host cannot start a chat in a workspace subfolder. Update Orca on the execution host, or omit --cwd.'
+    )
   }
   if (
     launch.agent === 'pi' &&
