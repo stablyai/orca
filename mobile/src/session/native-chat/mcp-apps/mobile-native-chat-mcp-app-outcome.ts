@@ -42,13 +42,10 @@ function createOutcome(store: PageDeviceStore | null, key: string, priorKey?: st
   let lostReply = false
   let active: { marker: string; attemptId: string; contended?: boolean } | null = null
   let unsettled: string | null = null
-  let chain = Promise.resolve()
+  let chain: Promise<unknown> = Promise.resolve()
   function serialize<T>(run: () => Promise<T>): Promise<T> {
-    const next = chain.then(run)
-    chain = next.then(
-      () => {},
-      () => {}
-    )
+    const next = chain.then(() => run())
+    chain = next.catch(() => {})
     return next
   }
   function publish(token?: Warning) {
@@ -112,8 +109,15 @@ function createOutcome(store: PageDeviceStore | null, key: string, priorKey?: st
     return true
   }
   async function replaceWarning(expectedValue: string | null, notice: Warning) {
+    if (expectedValue === null) {
+      // Another page removed the durable marker. Keep the checked receipt available locally.
+      if ((await restore()) && marker === null && lostReply) {
+        publish(notice)
+      }
+      return
+    }
     const value = encodeDeviceStoreValue({ id: randomV4Uuid(), ...notice })
-    if (expectedValue && expectedValue === unsettled) {
+    if (expectedValue === unsettled) {
       await settle(expectedValue, value)
     }
     // A failed settlement may already have released the shell's claim.
@@ -217,7 +221,8 @@ function createOutcome(store: PageDeviceStore | null, key: string, priorKey?: st
           await restore().catch(() => false)
         }
         // When the bridge never received the settlement, the original claim is still held.
-        if (notice && marker === expectedValue && (await settle(expectedValue, value))) {
+        const missing = marker === expectedValue || marker === null
+        if (notice && missing && (await settle(expectedValue, value))) {
           marker = value
         }
         if (!notice && marker === expectedValue) {
@@ -226,7 +231,7 @@ function createOutcome(store: PageDeviceStore | null, key: string, priorKey?: st
         }
         if (notice && (marker === null || marker === expectedValue || marker === value)) {
           lostReply = true
-          if (marker !== value && value) {
+          if (marker !== null && marker !== value && value) {
             // A failed settlement may release the claim but leave its original hold on disk.
             const saved = await store
               ?.write('draft', [{ key, value, expectedValue: marker }])

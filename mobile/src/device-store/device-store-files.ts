@@ -1,3 +1,4 @@
+import { isOutcome, isStoredOutcome } from './device-store-outcomes'
 import { sha256 } from '@noble/hashes/sha256'
 import { bytesToHex } from '@noble/hashes/utils'
 import type { AESEncryptionKey } from 'expo-crypto'
@@ -56,10 +57,6 @@ export function deviceStoreRows(
   })
 }
 
-function isOutcome(table: DeviceStoreTable, key: string) {
-  return table === 'draft' && key.startsWith('draft:mcp-outcome:')
-}
-
 // A damaged outcome still needs acknowledgement. Its opaque nonce changes if the file changes.
 function unreadableOutcome(bytes: Uint8Array) {
   return { value: bytesToHex(sha256(bytes)), bytes: bytes.byteLength }
@@ -71,7 +68,7 @@ export async function readDeviceStoreRow(
   fs: GenerationFileSystem,
   cryptoKey: AESEncryptionKey,
   row: DeviceStoreRow
-): Promise<{ value: string; bytes: number } | null> {
+): Promise<{ value: string; bytes: number; legacy?: boolean } | null> {
   if (row.table === 'draft') {
     const tmpUri = row.uri + DRAFT_TMP_SUFFIX
     const tmpBytes = await fs.readBytes(tmpUri)
@@ -80,7 +77,7 @@ export async function readDeviceStoreRow(
       if (value !== null) {
         await fs.delete(row.uri)
         await fs.moveFile(tmpUri, row.uri)
-        return { value, bytes: tmpBytes.byteLength }
+        return storedValue(row, value, tmpBytes)
       }
       if (isOutcome(row.table, row.key) && !(await fs.fileExists(row.uri))) {
         await fs.moveFile(tmpUri, row.uri)
@@ -94,6 +91,10 @@ export async function readDeviceStoreRow(
     if (row.legacyUri) {
       const { legacyUri, ...binding } = row
       const prior = await readDeviceStoreRow(fs, cryptoKey, { ...binding, uri: legacyUri })
+      if (prior && !isStoredOutcome(prior.value)) {
+        // A read under a page-selected key cannot extend an ordinary draft's lifetime.
+        return { ...prior, legacy: true }
+      }
       if (prior) {
         await fs.moveFile(legacyUri, row.uri)
       }
@@ -109,7 +110,14 @@ export async function readDeviceStoreRow(
     await fs.delete(row.uri)
     return null
   }
-  return { value, bytes: bytes.byteLength }
+  return storedValue(row, value, bytes)
+}
+
+// A value too large for the conditional-write protocol still needs a usable cleanup token.
+function storedValue(row: DeviceStoreRow, value: string, bytes: Uint8Array) {
+  return isOutcome(row.table, row.key) && value.length > 8192
+    ? unreadableOutcome(bytes)
+    : { value, bytes: bytes.byteLength }
 }
 
 // Cache rows are written in place (a torn write reads as a miss). Draft rows must never come back as

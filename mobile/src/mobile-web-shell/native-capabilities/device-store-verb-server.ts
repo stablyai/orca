@@ -1,7 +1,7 @@
+import { isOutcome, validOutcomeWrite } from '../../device-store/device-store-outcomes'
 import type { DeviceStore } from '../../device-store/device-store-contract'
 import { DEVICE_STORE_MAX_VALUE_LENGTH } from '../../device-store/device-store-value-codec'
 import {
-  BRIDGE_STORE_MAX_CLAIM_LENGTH,
   BRIDGE_STORE_READ_REPLY_BUDGET_CHARS,
   storeParamsSchema,
   type BridgeStoreReadResult,
@@ -38,12 +38,8 @@ export async function serveDeviceStoreVerb(
     const id = (key: string) => JSON.stringify([hostId, call.table, key])
     const refused = { written: false, refusal: 'unavailable' } as const
     const op = call.ops[0]!
-    if (call.ops.some((entry) => entry.claim || rows.has(id(entry.key)))) {
-      if (
-        call.ops.length !== 1 ||
-        call.table !== 'draft' ||
-        (op.value !== null && op.value.length > BRIDGE_STORE_MAX_CLAIM_LENGTH)
-      ) {
+    if (call.ops.some((entry) => entry.claim || isOutcome(call.table, entry.key))) {
+      if (call.ops.length !== 1 || !isOutcome(call.table, op.key) || !validOutcomeWrite(op)) {
         return refused
       }
       const key = id(op.key)
@@ -56,8 +52,16 @@ export async function serveDeviceStoreVerb(
         ) {
           return refused
         }
-        // The sender has its outcome. Only its conditional write may replace this marker.
-        current.release()
+        // Only the sender may restore a missing marker, never overwrite a newer one.
+        try {
+          const reply = await store.write(hostId, call.table, call.ops)
+          if (reply.written || op.value === null || rows.get(key) !== current) {
+            return reply
+          }
+          return await store.write(hostId, call.table, [{ ...op, expectedValue: null }])
+        } finally {
+          current.release()
+        }
       } else if (op.claim === 'hold') {
         if (!op.value || op.expectedValue !== null) {
           return refused

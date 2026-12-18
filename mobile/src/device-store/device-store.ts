@@ -13,11 +13,13 @@ import {
   writePairingKeychainItem
 } from '../host-credentials/pairing-keychain'
 import {
+  canReserveOutcome,
   createRootIndex,
   DEVICE_STORE_CAPS,
   evictLeastRecentlyUsed,
   forgetIndexedDirectory,
   forgetIndexedFile,
+  indexStoreRead,
   keepOnlyIndexedFiles,
   recordIndexedFile,
   resetRootIndex,
@@ -34,6 +36,7 @@ import {
 } from './device-store-files'
 import { DEVICE_STORE_KEY_ITEM, loadDeviceStoreKey } from './device-store-key'
 import { sealDeviceStoreValue, type DeviceStoreTable } from './device-store-seal'
+import { validOutcomeWrite } from './device-store-outcomes'
 import { DEVICE_STORE_MAX_VALUE_LENGTH } from './device-store-value-codec'
 
 const UNAVAILABLE: DeviceStoreWriteResult = { written: false, refusal: 'unavailable' }
@@ -159,14 +162,7 @@ export function createDeviceStore(options: DeviceStoreOptions): DeviceStore {
         const byKey = new Map<string, string | null>()
         rows.forEach((row, at) => {
           const read = reads[at]
-          if (row.legacyUri) {
-            forgetIndexedFile(index, row.legacyUri)
-          }
-          if (read) {
-            recordIndexedFile(index, row.uri, read.bytes, Date.now())
-          } else {
-            forgetIndexedFile(index, row.uri)
-          }
+          indexStoreRead(index, row, read)
           byKey.set(row.key, read?.value ?? null)
         })
         return {
@@ -198,20 +194,23 @@ export function createDeviceStore(options: DeviceStoreOptions): DeviceStore {
             if (ops.length !== 1) {
               return UNAVAILABLE
             }
-            const row = rows[0]!
-            const current = await readDeviceStoreRow(fs, cryptoKey, row)
-            if (row.legacyUri) {
-              forgetIndexedFile(index, row.legacyUri)
-            }
-            if (current) {
-              recordIndexedFile(index, row.uri, current.bytes, Date.now())
-            } else {
-              forgetIndexedFile(index, row.uri)
-            }
+            const current = await readDeviceStoreRow(fs, cryptoKey, rows[0]!)
+            rows[0] = indexStoreRead(index, rows[0]!, current)
             if ((current?.value ?? null) !== ops[0]!.expectedValue) {
               return UNAVAILABLE
             }
             matchedBytes = current?.bytes
+          }
+          if (rows.some((row) => row.legacyUri)) {
+            if (ops.length !== 1 || !validOutcomeWrite(ops[0]!)) {
+              return UNAVAILABLE
+            }
+            if (
+              matchedBytes === undefined &&
+              !canReserveOutcome(index, hostDirectoryUri(roots, table, hostId))
+            ) {
+              return { written: false, refusal: 'over-cap' }
+            }
           }
           const sealed = await Promise.all(
             ops.map(async (op, at) => {

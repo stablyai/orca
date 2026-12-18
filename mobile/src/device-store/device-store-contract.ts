@@ -8,6 +8,7 @@ export type DeviceStoreWriteOp = {
   readonly value: string | null
   /** Single-row conditional write. Null requires an absent row. */
   readonly expectedValue?: string | null
+  readonly claim?: 'hold' | 'settle'
 }
 
 export type DeviceStoreRefusal = 'too-large' | 'over-cap' | 'unavailable'

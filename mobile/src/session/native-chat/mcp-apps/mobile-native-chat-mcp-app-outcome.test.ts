@@ -1,10 +1,12 @@
 import { afterEach, expect, it, onTestFinished, vi } from 'vitest'
 import {
+  canReserveOutcome,
   seedRootIndex,
   createRootIndex,
   recordIndexedFile,
   wouldExceedCap
 } from '../../../device-store/device-store-eviction'
+import { encodeDeviceStoreValue } from '../../../device-store/device-store-value-codec'
 import { deviceStoreRows } from '../../../device-store/device-store-files'
 import { createFakeGenerationFileSystem } from '../../../mobile-web-shell/generations/generation-file-system-fake'
 import type { DeviceStore } from '../../../device-store/device-store-contract'
@@ -94,6 +96,59 @@ function mount(
 }
 
 afterEach(() => publishPageDeviceStore(null))
+
+it('reserves retained drafts only for single tool attempts and conditional recovery', async () => {
+  const rows = new Map<string, string>()
+  const owner = mount(rows)
+  const other = createDeviceStorePage()
+  const key = 'draft:mcp-outcome::["chat","item","view"]'
+  const write = (...ops: unknown[]) =>
+    serveDeviceStoreVerb(
+      devices.get(rows)!,
+      'host',
+      {
+        action: 'write',
+        table: 'draft',
+        ops
+      },
+      other
+    )
+  const marker = { attemptId: '0e83ad66-7a0b-4f56-8190-446243de3897', tool: 'send' }
+  const hold = { key, expectedValue: null, value: encodeDeviceStoreValue(marker), claim: 'hold' }
+  const refused = { written: false, refusal: 'unavailable' }
+  expect(await write({ ...hold, claim: undefined })).toEqual(refused)
+  expect(
+    await write({ ...hold, value: encodeDeviceStoreValue({ ...marker, draft: 'text' }) })
+  ).toEqual(refused)
+  expect(await write({ ...hold, key: 'draft:text' })).toEqual(refused)
+  expect(await write({ ...hold, key: 'draft:text', claim: undefined }, hold)).toEqual(refused)
+  expect(await owner.begin('send')).toBe('started')
+  const expectedValue = rows.get(key)
+  expect(expectedValue).toBeDefined()
+  expect(await write({ key, expectedValue, value: null })).toEqual(refused)
+  owner.close()
+  expect(await write({ key, expectedValue, value: hold.value })).toEqual(refused)
+  expect(await write({ key, expectedValue, value: null })).toEqual({ written: true })
+  expect(rows.size).toBe(0)
+})
+
+it('bounds retained rows across paired hosts without granting a fresh quota before indexing', () => {
+  const index = createRootIndex()
+  expect(canReserveOutcome(index, '/a')).toBe(false)
+  index.exact = true
+  index.complete = true
+  for (const host of ['a', 'b', 'c', 'd']) {
+    expect(canReserveOutcome(index, '/' + host)).toBe(true)
+    for (let i = 0; i < 256; i++) {
+      recordIndexedFile(index, `/${host}/00/${i}.held`, 24, 0)
+    }
+    expect(canReserveOutcome(index, '/' + host)).toBe(false)
+  }
+  expect(canReserveOutcome(index, '/other')).toBe(false)
+  expect(wouldExceedCap(index, 16 * 1024 * 1024, [{ uri: '/other/00/draft', size: 2048 }])).toBe(
+    false
+  )
+})
 
 it('isolates reused legacy rows and keeps older unscoped warnings local', async () => {
   const rows = new Map<string, string>()
@@ -282,6 +337,19 @@ it('keeps a lost reply blocked when another page cleared the marker', async () =
   expect(sender.snapshot()).toBe(warning)
   await sender.acknowledge(warning, async () => true)
   expect(await sender.begin()).toBe('started')
+})
+
+it('can verify a recovered receipt after another page cleared the lost reply marker', async () => {
+  const rows = new Map<string, string>()
+  const sender = mount(rows)
+  expect(await sender.begin('send')).toBe('started')
+  await sender.finish({})
+  rows.clear()
+  const receipt = '2d879ed4-d2d3-4451-bc5a-0f41ca5f9ddd'
+  await sender.recover(sender.snapshot()!, async () => ({ receipt }), true)
+  expect(sender.snapshot()).toEqual({ receipt })
+  await sender.acknowledge(sender.snapshot()!, async (id) => id === receipt)
+  expect(await sender.begin('send')).toBe('started')
 })
 
 it('reconciles a lost deletion reply against the durable row before warning', async () => {

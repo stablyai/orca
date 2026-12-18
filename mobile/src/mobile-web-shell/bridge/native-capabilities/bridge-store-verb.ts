@@ -2,12 +2,10 @@ import * as z from 'zod'
 import { BRIDGE_MAX_REPLY_BYTES } from '../protocol/bridge-caps'
 
 // The page's device store: one verb whose action picks read or write, so each route spends one grant.
-// The shell binds the host; keys are the page's own strings and the shell gives them no meaning.
+// The shell binds the host; only conditional outcome claims can reserve non-expiring draft space.
 export const BRIDGE_STORE_VERB = 'native.store.rows'
 
 export const BRIDGE_STORE_MAX_KEYS = 64
-// At most 3,840 decoded bytes plus the seal fit the 4 KiB charged for even the smallest hold.
-export const BRIDGE_STORE_MAX_CLAIM_LENGTH = 5 * 1024
 // Older markers must remain comparable for conditional cleanup.
 const MAX_EXPECTED_LENGTH = 8 * 1024
 
