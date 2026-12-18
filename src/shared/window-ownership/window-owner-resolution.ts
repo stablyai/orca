@@ -3,6 +3,7 @@ import {
   type ExecutionHostId
 } from '../execution-host/execution-host'
 import { isNonProjectWorkspaceRow, type WorkspaceMembershipRoots } from './project-membership-roots'
+import { retainMissingProjectOwners } from './project-owner-retention'
 import {
   MAIN_WINDOW_KEY,
   projectIdentityOf,
@@ -69,7 +70,8 @@ export function ownerByWorkspaceRecord(
  * `EMPTY_WORKSPACE_MEMBERSHIP_ROOTS` when `hasMembershipClaim(windowClaims)` is false).
  *
  * When `previousOwners` is supplied, a workspace previously owned by a window that still holds a
- * project claim keeps that owner while its row is absent from the listing; archived rows still drop.
+ * project claim keeps that owner while its row is absent from the listing; archived rows still drop,
+ * and the floating terminal keeps only its explicit claim.
  */
 export function desiredOwners(
   windowClaims: readonly WindowClaims[],
@@ -198,16 +200,7 @@ export function desiredOwners(
       desired.set(homeIdentity, windowKey)
     }
   }
-  const projectWindowKeys = new Set(projectOwnerByIdentity.values())
-  for (const [identity, windowKey] of previousOwners ?? []) {
-    if (
-      !seenIdentities.has(identity) &&
-      !desired.has(identity) &&
-      projectWindowKeys.has(windowKey)
-    ) {
-      desired.set(identity, windowKey)
-    }
-  }
+  retainMissingProjectOwners(desired, previousOwners, seenIdentities, projectOwnerByIdentity)
 
   return desired
 }

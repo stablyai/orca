@@ -9,6 +9,7 @@ import {
   type WindowClaim
 } from '../../../shared/window-ownership/window-claims'
 import type { WorktreeLineage } from '../../../shared/worktree/lineage-types'
+import { FLOATING_TERMINAL_WORKTREE_ID } from '../../../shared/workspace/identity/floating-workspace-id'
 import type { Worktree } from '../../../shared/worktree/types'
 import { OrcaRuntimeService } from '../orca-runtime'
 import { WindowOwnershipService, type WindowOwnershipServiceOptions } from './window-ownership'
@@ -23,6 +24,7 @@ const WS_B = 'repo-b::/tmp/ws-b'
 const ID_1 = workspaceIdentityOf(HOST, WS_1)
 const ID_2 = workspaceIdentityOf(HOST, WS_2)
 const ID_B = workspaceIdentityOf(HOST, WS_B)
+const ID_FLOAT = workspaceIdentityOf(HOST, FLOATING_TERMINAL_WORKTREE_ID)
 
 function row(id: string, repoId = REPO_A, overrides: Partial<Worktree> = {}): Worktree {
   return {
@@ -107,6 +109,9 @@ function makeHarness(
       }),
       hasProject: () => true,
       findWorkspaceRow: (hostId, key) => {
+        if (key === FLOATING_TERMINAL_WORKTREE_ID) {
+          return { exists: hostId === HOST, isArchived: false, isFloating: true }
+        }
         const found = rows.find((r) => (r.hostId ?? HOST) === hostId && r.id === key)
         return found
           ? { exists: true, isArchived: false, instanceId: found.instanceId }
@@ -500,6 +505,35 @@ describe('WindowOwnershipService project-window invariants (U3)', () => {
     h.rows.splice(0, h.rows.length, row(WS_1, REPO_A, { isArchived: true }), row(WS_2))
     await h.service.reconcileMembershipNow()
     expect(h.service.ownerOf(ID_1)).toBe(MAIN_WINDOW_KEY)
+    expect(h.service.ownerOf(ID_2)).toBe(projectWin)
+  })
+
+  it('returns a floating terminal to main when its claim is released from a project window', async () => {
+    const h = makeHarness([row(WS_1), row(WS_2)])
+    const projectRes = await h.service.claim(
+      { kind: 'project', hostId: HOST, repoId: REPO_A },
+      'new-window',
+      { cause: 'user' }
+    )
+    expect(projectRes.ok).toBe(true)
+    const projectWin = projectRes.ok ? projectRes.windowKey : ''
+    const floatingClaim: WindowClaim = {
+      kind: 'workspace',
+      hostId: HOST,
+      workspaceKey: FLOATING_TERMINAL_WORKTREE_ID
+    }
+
+    const attachRes = await h.service.claim(
+      floatingClaim,
+      { windowKey: projectWin },
+      { cause: 'user' }
+    )
+    expect(attachRes).toEqual({ ok: true, windowKey: projectWin })
+    expect(h.service.ownerOf(ID_FLOAT)).toBe(projectWin)
+
+    await h.service.release(projectWin, floatingClaim)
+    expect(h.service.ownerOf(ID_FLOAT)).toBe(MAIN_WINDOW_KEY)
+    expect(h.service.ownerOf(ID_1)).toBe(projectWin)
     expect(h.service.ownerOf(ID_2)).toBe(projectWin)
   })
 })
