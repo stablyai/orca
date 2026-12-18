@@ -122,6 +122,40 @@ describe('updater off/team-disable cancellation and rollout-flags polling', () =
     expect(autoUpdater.checkForUpdates).toHaveBeenCalledTimes(launches)
   })
 
+  it('refuses a downloaded update as not retryable, then offers it once the team allows it', async () => {
+    let policy: TeamUpdatePolicy | undefined
+    updater.setupAutoUpdater(null, {
+      getAutomaticUpdateMode: () => 'notify',
+      getTeamUpdatePolicy: () => policy,
+      getDismissedUpdateNudgeId: () => 'campaign-1',
+      getLastUpdateCheckAt: Date.now
+    })
+    const offerUpdate = async (): Promise<void> => {
+      autoUpdater.emit('checking-for-update')
+      autoUpdater.emit('update-available', { version: '1.1.0' })
+      await vi.advanceTimersByTimeAsync(0)
+    }
+
+    updater.checkForUpdates()
+    await vi.advanceTimersByTimeAsync(0)
+    await offerUpdate()
+    updater.downloadUpdate()
+    expect(updater.getUpdateStatus()).toMatchObject({ state: 'downloading', version: '1.1.0' })
+
+    policy = { orgIds: ['org-1'], updateDelayDays: 0 }
+    autoUpdater.emit('update-downloaded', { version: '1.1.0' })
+    const refused = { state: 'error', messageCode: 'teamUpdatePolicy', retryable: false }
+    expect(updater.getUpdateStatus()).toMatchObject(refused)
+    updater.downloadUpdate()
+    expect(updater.getUpdateStatus()).toMatchObject(refused)
+
+    autoUpdater.checkForUpdates.mockClear()
+    await vi.advanceTimersByTimeAsync(60 * 60 * 1000)
+    expect(autoUpdater.checkForUpdates).toHaveBeenCalledOnce()
+    await offerUpdate()
+    expect(updater.getUpdateStatus()).toMatchObject({ state: 'available', version: '1.1.0' })
+  })
+
   it('keeps polling nudge.json for rollout flags when updates are off without launching checks', async () => {
     updater.setupAutoUpdater(null, {
       getAutomaticUpdateMode: () => 'off',
