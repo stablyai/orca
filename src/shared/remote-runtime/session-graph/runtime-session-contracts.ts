@@ -96,6 +96,8 @@ export type RuntimeStatus = {
   hostPlatform?: NodeJS.Platform
   /** Optional display name reported by the answering runtime. */
   machineName?: string
+  /** Set by headless Orca servers, fixed at startup; absent on desktops and older hosts. */
+  headlessServer?: true
   /** Changes when the host or container restarts (terminals gone), not when Orca restarts. Absent on older hosts. */
   hostIncarnation?: string
   /** Work a remote home owns that this host froze after waking, until the home answers. */

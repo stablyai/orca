@@ -24651,7 +24651,13 @@
           "triedSearchWeb": "Tentou buscar na web",
           "task": "Tarefa",
           "scheduling": "Agendando",
-          "scheduled": "Agendado"
+          "scheduled": "Agendado",
+          "checkingSubagents": "Verificando subagentes",
+          "checkedSubagents": "Subagentes verificados",
+          "stoppingSubagent": "Parando um subagente",
+          "stoppedSubagent": "Subagente parado",
+          "stoppingSubagents": "Parando todos os subagentes",
+          "stoppedSubagents": "Todos os subagentes parados"
         },
         "runBrowserOne": "Usou o navegador",
         "runPlanOne": "Atualizou o plano",

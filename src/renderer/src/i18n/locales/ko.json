@@ -22493,7 +22493,13 @@
           "triedSearchWeb": "웹 검색 시도",
           "task": "작업",
           "scheduling": "예약 중",
-          "scheduled": "예약됨"
+          "scheduled": "예약됨",
+          "checkingSubagents": "서브에이전트 확인 중",
+          "checkedSubagents": "서브에이전트 확인함",
+          "stoppingSubagent": "서브에이전트 중지 중",
+          "stoppedSubagent": "서브에이전트 중지함",
+          "stoppingSubagents": "모든 서브에이전트 중지 중",
+          "stoppedSubagents": "모든 서브에이전트 중지함"
         },
         "runBrowserOne": "브라우저 사용함",
         "runPlanOne": "계획 업데이트함",

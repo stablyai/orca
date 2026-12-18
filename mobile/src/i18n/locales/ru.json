@@ -564,7 +564,13 @@
       "scheduling": "Планирование",
       "scheduled": "Запланировано",
       "opensDetails": "Открывает подробности",
-      "loadedSkill": "Загружен навык «{{value0}}»"
+      "loadedSkill": "Загружен навык «{{value0}}»",
+      "checkingSubagents": "Проверка дочерних агентов",
+      "checkedSubagents": "Дочерние агенты проверены",
+      "stoppingSubagent": "Остановка дочернего агента",
+      "stoppedSubagent": "Дочерний агент остановлен",
+      "stoppingSubagents": "Остановка всех дочерних агентов",
+      "stoppedSubagents": "Все дочерние агенты остановлены"
     },
     "nativeChatUserMessageFold": {
       "loadFailed": "Загрузить сообщение повторно",

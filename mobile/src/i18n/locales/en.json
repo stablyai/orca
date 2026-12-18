@@ -4403,7 +4403,13 @@
       "scheduling": "Scheduling",
       "scheduled": "Scheduled",
       "opensDetails": "Opens its details",
-      "loadedSkill": "Loaded {{value0}} skill"
+      "loadedSkill": "Loaded {{value0}} skill",
+      "checkingSubagents": "Checking on subagents",
+      "checkedSubagents": "Checked on subagents",
+      "stoppingSubagent": "Stopping a subagent",
+      "stoppedSubagent": "Stopped a subagent",
+      "stoppingSubagents": "Stopping all subagents",
+      "stoppedSubagents": "Stopped all subagents"
     },
     "nativeChatUserMessageFold": {
       "showLess": "Show less",

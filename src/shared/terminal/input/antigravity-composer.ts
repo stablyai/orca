@@ -32,17 +32,13 @@ type AntigravityComposerFrame = {
   bottom: number
 }
 
+// agy's opt-in `usageIndicators: ["context"]` labels the bottom rule (`──── ctx 42% ──`) when 8 dashes still fit.
+const COMPOSER_RULE_RE = new RegExp(String.raw`^\u2500{8,}(?: ctx [^\u2500]+ \u2500+)?$`)
+
 export function isAntigravityComposerRule(row: string | undefined): boolean {
   const trimmed = row?.trim() ?? ''
-  if (trimmed.length < 8) {
-    return false
-  }
-  for (let index = 0; index < trimmed.length; index += 1) {
-    if (trimmed[index] !== '\u2500') {
-      return false
-    }
-  }
-  return true
+  // Why the first-char check: most scanned rows are text, which then skips the regex.
+  return trimmed.charCodeAt(0) === 0x2500 && COMPOSER_RULE_RE.test(trimmed)
 }
 
 function hasAntigravityCaret(row: string | undefined): boolean {

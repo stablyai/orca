@@ -90,6 +90,17 @@ import { buildRuntimeStatusDegradations } from './runtime-status-degradations'
 export abstract class OrcaRuntimeWithGetStatus extends RuntimeWorkspaceChangeEvents {
   private cachedCapabilitiesMask = -1
   private cachedCapabilities: NonNullable<RuntimeStatus['capabilities']> | null = null
+  private headlessServer = false
+
+  /** Set once at startup by a host with no desktop app. */
+  markHeadlessServer(): void {
+    this.headlessServer = true
+  }
+
+  /** Sharing refusals name a headless server; null keeps a desktop's device wording. */
+  publishingServerName(): string | null {
+    return this.headlessServer ? this.readMachineName() : null
+  }
 
   /** Graph readiness alone, for the small liveness probe a restarting CLI polls. */
   getGraphStatus(): RuntimeStatus['graphStatus'] {
@@ -274,6 +285,7 @@ export abstract class OrcaRuntimeWithGetStatus extends RuntimeWorkspaceChangeEve
       ...(windowsProcessStartTimeAvailable ? { windowsProcessStartTimeAvailable } : {}),
       hostPlatform: process.platform,
       machineName: this.readMachineName(),
+      ...(this.headlessServer ? { headlessServer: true as const } : {}),
       ...(peerFingerprint ? { peerFingerprint } : {}),
       terminalWindowsShell,
       ...(gitBashAvailable !== undefined ? { gitBashAvailable } : {}),

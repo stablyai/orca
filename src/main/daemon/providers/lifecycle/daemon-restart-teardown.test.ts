@@ -247,7 +247,7 @@ it('distinguishes unverified/skewed start time from exit, handles missing/torn e
                 liveOwner.pid,
                 socketPath,
                 tokenPath,
-                liveOwner.startedAtMs,
+                liveOwner,
                 undefined,
                 undefined,
                 liveOwner.launchNonce
@@ -575,7 +575,7 @@ it('distinguishes unverified/skewed start time from exit, handles missing/torn e
             2_147_483_647,
             socketPath,
             tokenPath,
-            1_000,
+            { startedAtMs: 1_000 },
             undefined,
             undefined,
             'm2-nonce'
