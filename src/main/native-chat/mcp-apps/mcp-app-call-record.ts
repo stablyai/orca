@@ -134,10 +134,13 @@ export function mcpAppCallRecord({ sessionId, view }: McpAppCallKey) {
         await unlink(join(folder, call.receipt)).catch(() => {
           throw unavailable()
         })
-        await rmdir(folder).catch(() => {})
-        await bestEffortFsyncDirectory(root).catch(() => {
-          throw unavailable()
-        })
+        // Unlink committed the release. A later sync failure cannot make a known result unknown.
+        try {
+          await rmdir(folder).catch(() => bestEffortFsyncDirectory(folder))
+          await bestEffortFsyncDirectory(root)
+        } catch {
+          console.warn('[mcp-apps] Receipt removed, but cleanup may not survive a host crash.')
+        }
       })
     }
   }

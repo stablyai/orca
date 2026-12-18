@@ -10,6 +10,18 @@ export type MobileNativeChatMcpAppViewSource = {
   legacyRow?: string
 }
 
+export function mobileMcpAppRow(
+  source: MobileNativeChatMcpAppViewSource,
+  itemId: string,
+  viewId?: string
+) {
+  return {
+    sessionId: source.sessionId,
+    itemId,
+    ...(viewId ? { viewId } : { legacyRow: source.legacyRow })
+  }
+}
+
 const clientKeys = new WeakMap<RpcClient, number>()
 let nextKey = 0
 function clientKey(client: RpcClient): number {

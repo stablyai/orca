@@ -1,9 +1,10 @@
-import * as z from 'zod'
-import { durableDraftRowKey } from '../../../drafts/durable-draft-rows'
+import { encodeDeviceStoreValue } from '../../../device-store/device-store-value-codec'
 import {
-  decodeDeviceStoreValue,
-  encodeDeviceStoreValue
-} from '../../../device-store/device-store-value-codec'
+  outcomeRows,
+  readOutcomeRows,
+  readWarning,
+  type Warning
+} from './mobile-native-chat-mcp-app-warning'
 import { randomV4Uuid } from '../../../platform/random-v4-uuid'
 import {
   readPageDeviceStore,
@@ -11,43 +12,30 @@ import {
 } from '../../../mobile-web-shell/bridge/page-storage/page-device-store'
 import type { MobileNativeChatMcpAppViewSource } from './mobile-native-chat-mcp-app-view-source'
 
-const warning = z.object({
-  tool: z.string().max(512).optional(),
-  receipt: z.string().uuid().optional(),
-  delivered: z.boolean().optional(),
-  cleanup: z.boolean().optional(),
-  attemptId: z.string().uuid().optional()
-})
-type Warning = z.infer<typeof warning>
 type Confirmation = boolean | { receipt: string; tool?: string }
-
-function readWarning(value: string): Warning {
-  // Earlier releases stored only a nonce. Keep that warning until explicitly cleared.
-  return warning.safeParse(decodeDeviceStoreValue(value)).data ?? {}
-}
-
 type Outcome = ReturnType<typeof createOutcome>
 const pages = new WeakMap<PageDeviceStore, Map<string, Outcome>>()
 
 // The shell binds the durable table to the paired host, independent of a page or RPC client.
 export function mobileMcpAppOutcome(
-  { sessionId }: MobileNativeChatMcpAppViewSource,
+  { sessionId, legacyRow }: MobileNativeChatMcpAppViewSource,
   itemId: string,
   viewId: string | undefined
 ) {
-  const key = durableDraftRowKey('mcp-outcome', '', JSON.stringify([sessionId, itemId, viewId]))
+  const { key, priorKey } = outcomeRows(sessionId, itemId, viewId, legacyRow)
   const store = readPageDeviceStore()
   if (!store) {
-    return createOutcome(null, key)
+    return createOutcome(null, key, priorKey)
   }
   const entries = pages.get(store) ?? new Map<string, Outcome>()
   pages.set(store, entries)
-  const saved = entries.get(key) ?? createOutcome(store, key)
+  const saved = entries.get(key) ?? createOutcome(store, key, priorKey)
   entries.set(key, saved)
   return saved
 }
 
-function createOutcome(store: PageDeviceStore | null, key: string) {
+function createOutcome(store: PageDeviceStore | null, key: string, priorKey?: string) {
+  let prior: string | null = null
   const listeners = new Set<() => void>()
   let pending: Warning | undefined
   let marker: string | null = null
@@ -76,19 +64,26 @@ function createOutcome(store: PageDeviceStore | null, key: string) {
     unsettled = reply?.written ? null : expectedValue
     return reply?.written
   }
-  async function restore() {
+  async function restore(checkPrior = prior !== null) {
     if (active) {
       return true
     }
-    const read = await store?.read('draft', [key])
-    if (read?.status !== 'ok' || read.values[0] === undefined) {
+    const read = await readOutcomeRows(store, key, checkPrior && !lostReply ? priorKey : undefined)
+    if (!read) {
       return false
     }
-    const saved = read.values[0]
-    if (saved !== marker) {
-      marker = saved
-      if (saved !== null || !lostReply) {
-        publish(saved === null ? undefined : readWarning(saved))
+    if (read.saved !== marker || read.prior !== prior) {
+      marker = read.saved
+      prior = read.prior
+      if (marker !== null || !lostReply) {
+        // An old unscoped warning cannot authorize a receipt on this generation.
+        publish(
+          marker !== null
+            ? readWarning(marker)
+            : prior !== null
+              ? { tool: readWarning(prior).tool }
+              : undefined
+        )
       }
     }
     return true
@@ -158,7 +153,7 @@ function createOutcome(store: PageDeviceStore | null, key: string) {
     snapshot: () => pending,
     subscribe(listener: () => void) {
       listeners.add(listener)
-      void serialize(restore).catch(() => {})
+      void serialize(() => restore(true)).catch(() => {})
       return () => {
         listeners.delete(listener)
       }
@@ -170,7 +165,7 @@ function createOutcome(store: PageDeviceStore | null, key: string) {
           publish(pending)
           return 'busy' as const
         }
-        if (!(await restore())) {
+        if (!(await restore(true))) {
           return 'unavailable' as const
         }
         if (pending) {
@@ -260,6 +255,9 @@ function createOutcome(store: PageDeviceStore | null, key: string) {
         if (active || token.receipt || token.cleanup || !(await restore()) || token !== pending) {
           return false
         }
+        if (prior !== null) {
+          return checked
+        }
         const expectedValue = marker
         const notice = await inspect()
         if (!(await restore()) || marker !== expectedValue || token !== pending) {
@@ -278,6 +276,13 @@ function createOutcome(store: PageDeviceStore | null, key: string) {
     acknowledge: (token: Warning, send: (receipt: string) => Promise<Confirmation>) =>
       serialize(async () => {
         if (active || !(await restore()) || token !== pending) {
+          return
+        }
+        if (priorKey && prior !== null) {
+          await store
+            ?.write('draft', [{ key: priorKey, value: null, expectedValue: prior }])
+            .catch(() => undefined)
+          await restore()
           return
         }
         if (token.receipt) {

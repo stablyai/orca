@@ -10,7 +10,10 @@ import {
 import { isMobileMethodUnavailableError } from '../../../transport/rpc/mobile-method-unavailable'
 import { bindDeferredRpcOperation, defineRpcOperation } from '../../../transport/rpc/rpc-operation'
 import { rpcResultVariant } from '../../../transport/rpc/rpc-operation-result-reader'
-import type { MobileNativeChatMcpAppViewSource } from './mobile-native-chat-mcp-app-view-source'
+import {
+  mobileMcpAppRow,
+  type MobileNativeChatMcpAppViewSource
+} from './mobile-native-chat-mcp-app-view-source'
 
 export type MobileNativeChatMcpAppViewRead =
   | { kind: 'ready'; view: McpAppSnapshot }
@@ -74,6 +77,7 @@ const viewRead = bindDeferredRpcOperation(
         z.object({
           ok: z.literal(true),
           snapshot,
+          legacyRow: z.string().min(1).max(64).optional(),
           supportsAttemptId: z.literal(true).optional(),
           htmlLength: z.number().optional(),
           revision: z.string().optional()
@@ -114,14 +118,6 @@ const viewResourceRead = bindDeferredRpcOperation(
   })
 )
 
-function appRow(source: MobileNativeChatMcpAppViewSource, itemId: string, viewId?: string) {
-  return {
-    sessionId: source.sessionId,
-    itemId,
-    ...(viewId ? { viewId } : { legacyRow: source.legacyRow })
-  }
-}
-
 export async function checkMobileMcpAppPreview(
   source: MobileNativeChatMcpAppViewSource,
   itemId: string,
@@ -130,7 +126,7 @@ export async function checkMobileMcpAppPreview(
 ) {
   const response = await viewRead.request(
     source.client,
-    { ...appRow(source, itemId, viewId), revision, checkPreview: true },
+    { ...mobileMcpAppRow(source, itemId, viewId), revision, checkPreview: true },
     { timeoutMs: READ_TIMEOUT_MS, budgetSpansConnect: true }
   )
   const reply = viewRead.interpret(response)
@@ -145,12 +141,15 @@ export async function readMobileNativeChatMcpAppView(
   revision: string | undefined,
   viewId: string | undefined
 ): Promise<MobileNativeChatMcpAppViewRead> {
+  if (!viewId && !source.legacyRow) {
+    return { kind: 'refused', error: 'unsupported' }
+  }
   let error = 'not_found'
   try {
     const view = await readMcpAppPages(revision, async (page) => {
       const response = await viewRead.request(
         source.client,
-        { ...appRow(source, itemId, viewId), ...page },
+        { ...mobileMcpAppRow(source, itemId, viewId), ...page },
         { timeoutMs: READ_TIMEOUT_MS, budgetSpansConnect: true }
       )
       if (
@@ -163,6 +162,10 @@ export async function readMobileNativeChatMcpAppView(
       const reply = viewRead.interpret(response)
       if (!reply) {
         throw new Error('No app document reply.')
+      }
+      if (reply.ok && !viewId && reply.legacyRow !== source.legacyRow) {
+        error = reply.legacyRow ? 'not_found' : 'unsupported'
+        return { ok: false, reason: 'not-an-app' }
       }
       if (reply.ok && !page.htmlOffset) {
         if (reply.supportsAttemptId) {
@@ -187,7 +190,7 @@ export async function inspectMobileMcpAppCall(
 ) {
   const response = await viewToolCall.request(
     source.client,
-    { ...appRow(source, itemId, viewId), inspectOutcome: true },
+    { ...mobileMcpAppRow(source, itemId, viewId), inspectOutcome: true },
     { timeoutMs: 5000, budgetSpansConnect: true }
   )
   // Only a completed inspection or a legacy host without this parameter permits local clearance.
@@ -213,7 +216,7 @@ export async function acknowledgeMobileMcpAppCall(
   try {
     const response = await viewToolCall.request(
       source.client,
-      { ...appRow(source, itemId, viewId), acknowledge },
+      { ...mobileMcpAppRow(source, itemId, viewId), acknowledge },
       { timeoutMs: 5000, budgetSpansConnect: true }
     )
     const reply = viewToolCall.interpret(response)
@@ -241,7 +244,7 @@ export async function callMobileNativeChatMcpAppViewTool(
     const response = await viewToolCall.request(
       source.client,
       {
-        ...appRow(source, itemId, viewId),
+        ...mobileMcpAppRow(source, itemId, viewId),
         name,
         arguments: args,
         ...(attemptId && attemptHosts.has(source.client) && { attemptId })
@@ -301,7 +304,7 @@ export async function readMobileNativeChatMcpAppViewResource(
   try {
     const response = await viewResourceRead.request(
       source.client,
-      { ...appRow(source, itemId, viewId), uri },
+      { ...mobileMcpAppRow(source, itemId, viewId), uri },
       { timeoutMs: READ_TIMEOUT_MS, budgetSpansConnect: true }
     )
     const reply = viewResourceRead.interpret(response)

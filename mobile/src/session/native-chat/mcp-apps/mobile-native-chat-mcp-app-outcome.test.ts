@@ -95,6 +95,42 @@ function mount(
 
 afterEach(() => publishPageDeviceStore(null))
 
+it('isolates reused legacy rows and keeps older unscoped warnings local', async () => {
+  const rows = new Map<string, string>()
+  const page = mount(rows)
+  const legacy = (legacyRow?: string) =>
+    mobileMcpAppOutcome(
+      { client: createFakeRpcClient(), clientKey: 1, sessionId: 'chat', draftKey: null, legacyRow },
+      'item',
+      undefined
+    )
+  const receipt = 'ebfd0c82-5333-437d-b874-85baac519b43'
+  const old = legacy()
+  expect(await old.begin('send')).toBe('started')
+  await old.finish({ tool: 'send', receipt })
+  page.close()
+  const next = mount(rows)
+  const first = legacy('[1,1]')
+  expect(await first.begin()).toBe('unknown')
+  const warning = first.snapshot()!
+  expect(warning).toEqual({ tool: 'send' })
+  expect(await first.recover(warning, async () => null, true)).toBe(true)
+  await first.acknowledge(warning, async () => {
+    throw new Error('Cannot acknowledge a receipt without a generation')
+  })
+  expect(rows.size).toBe(0)
+  expect(await first.begin('send')).toBe('started')
+  await first.finish({ tool: 'send', receipt })
+  next.close()
+  const reopened = mount(rows)
+  const replacement = legacy('[2,1]')
+  expect(await replacement.begin('list')).toBe('started')
+  await replacement.finish()
+  expect(await legacy('[1,1]').begin()).toBe('unknown')
+  expect(legacy('[1,1]').snapshot()).toEqual({ tool: 'send', receipt })
+  reopened.close()
+})
+
 it('expires ordinary drafts while preserving unchecked results through launch maintenance', async () => {
   const fs = createFakeGenerationFileSystem()
   const rootUri = fs.rootUri + '/drafts'
