@@ -1965,6 +1965,10 @@
           "readValueFailed": "Orca could not read the Windows user PATH registry value."
         }
       },
+      "tabsAcrossSplits": {
+        "title": "Tab switching continues into the next split",
+        "description": "Next and previous tab move on into the neighbouring split pane, and Focus next / previous pane step between panes too."
+      },
       "previewTabs": {
         "title": "Preview tabs",
         "description": "Single-click to reuse a preview tab until you edit or pin it."
@@ -13355,6 +13359,10 @@
             "explorer": "explorer",
             "italic": "italic",
             "browsing": "browsing",
+            "pane": "pane",
+            "next": "next",
+            "previous": "previous",
+            "cycle": "cycle",
             "22572e99c1": "annotations",
             "1ff67ba40c": "notes",
             "4dd5684836": "review",

@@ -22,6 +22,7 @@ import {
   getGeneralPreviewTabsSearchEntry,
   getGeneralUpdatesCardSearchEntries
 } from './general-search'
+import { getGeneralTabsAcrossSplitsSearchEntry } from './general-tabs-across-splits-search'
 import { isUpdateDelaySettingVisible } from '../updates/updates-search'
 import { getOrcaCloudTeamCapabilities } from '../../../../../shared/orca-profiles/orca-cloud-team-policy'
 import { getDefaultWorktreeHostSearchEntry } from './default-worktree-host-search'
@@ -300,6 +301,32 @@ function GeneralRootSettings({
                 updateSettings({
                   editorPreviewTabsEnabled: !(settings.editorPreviewTabsEnabled ?? true)
                 })
+              }
+            />
+          </SearchableSetting>
+          <SearchableSetting
+            title={t(
+              'settings.general.tabsAcrossSplits.title',
+              'Tab switching continues into the next split'
+            )}
+            description={t(
+              'settings.general.tabsAcrossSplits.description',
+              'Next and previous tab move on into the neighbouring split pane, and Focus next / previous pane step between panes too.'
+            )}
+            keywords={getGeneralTabsAcrossSplitsSearchEntry().keywords}
+          >
+            <SettingsSwitchRow
+              label={t(
+                'settings.general.tabsAcrossSplits.title',
+                'Tab switching continues into the next split'
+              )}
+              description={t(
+                'settings.general.tabsAcrossSplits.description',
+                'Next and previous tab move on into the neighbouring split pane, and Focus next / previous pane step between panes too.'
+              )}
+              checked={settings.tabSwitchAcrossSplits === true}
+              onChange={() =>
+                updateSettings({ tabSwitchAcrossSplits: settings.tabSwitchAcrossSplits !== true })
               }
             />
           </SearchableSetting>

@@ -19,6 +19,8 @@ export type ActiveTabNavOrderIds = {
   browserIds?: string[]
   simulatorIds?: string[]
   agentSessionIds?: string[]
+  /** Read this pane's order instead of the focused one's. */
+  groupId?: string
 }
 
 /** Match reconciled visible strip order; id activates backing entities, tabId selects split copies, and missing entities are skipped. */
@@ -176,7 +178,7 @@ export function getActiveTabNavOrder(
       .filter((tab) => toVisibleTabType(tab.contentType) === 'agent-session')
       .map((tab) => tab.id)
 
-  const activeGroupId = state.activeGroupIdByWorktree[worktreeId]
+  const activeGroupId = ids.groupId ?? state.activeGroupIdByWorktree[worktreeId]
   const group = activeGroupId
     ? (state.groupsByWorktree[worktreeId] ?? []).find((g) => g.id === activeGroupId)
     : undefined

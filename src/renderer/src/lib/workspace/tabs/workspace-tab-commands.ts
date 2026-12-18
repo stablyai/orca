@@ -11,7 +11,9 @@ import {
 import { createWorkspaceTabCloseCommands } from '@/lib/workspace/tabs/close/workspace-tab-close-commands'
 import { hasUnsentBrowserNotes } from '@/store/slices/browser/annotations/browser-page-annotation'
 import { captureWorkspaceEmptiedReaction } from '@/lib/workspace/tabs/close/workspace-emptied-reaction'
+import { switchTabAcrossGroups } from '@/lib/workspace/tabs/tab-cycle-across-groups'
 import {
+  activateCyclableTab,
   handleSwitchRecentTab,
   handleSwitchTab,
   handleSwitchTabAcrossAllTypes,
@@ -260,6 +262,17 @@ export function dispatchWorkspaceTabCommand(command: WorkspaceTabCommand): boole
   }
   if (command.floatingPanelOwned || isFloatingWorkspacePanelFocused()) {
     switchFloatingWorkspaceTab(state, command.direction, command.scope)
+    return true
+  }
+  // With the setting on, the pane's last tab leads on to the next pane's first (and back).
+  if (
+    command.scope !== 'terminal' &&
+    switchTabAcrossGroups(
+      command.direction,
+      command.scope === 'same-type' ? state.activeTabType : null,
+      activateCyclableTab
+    )
+  ) {
     return true
   }
   switch (command.scope) {
