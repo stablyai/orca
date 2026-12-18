@@ -22,6 +22,14 @@ import {
   callAntigravityChatSignIn,
   subscribeAntigravityChatSignIn
 } from './runtime-antigravity-accounts-client'
+import {
+  endedSignInFlowKey as endedFlowKey,
+  NO_SIGN_IN_NOTES as NO_NOTES,
+  reconcileSignInNotes,
+  startRejectionNotesPatch,
+  type SignInHostStatus as HostStatus,
+  type SignInNotes as Notes
+} from './antigravity-chat-sign-in-notes'
 
 /**
  * Each host's Antigravity chat sign-in, followed like an install's status: every Settings row for
@@ -40,19 +48,6 @@ export type AntigravityChatSignInView = {
   retryIntent: AntigravityChatSignInIntent
 }
 
-type HostStatus = AntigravityChatSignInStatus & { runtimeId?: string }
-
-type Notes = Pick<AntigravityChatSignInView, 'error' | 'openFailed'> & {
-  /** An ended flow that described agy's previous login, hidden until another flow replaces it. */
-  dismissedFlow?: string | null
-  attempt: {
-    intent: AntigravityChatSignInIntent
-    previousFlow: string | null | undefined
-    previousRuntime: string | undefined
-    accepted?: { flowId: string; runtimeId: string }
-    receipt?: HostStatus
-  } | null
-}
 type Local = {
   owner: RuntimeClientTarget
   observers: number
@@ -64,12 +59,6 @@ type Local = {
   notes: Notes
 }
 
-const NO_NOTES: Notes = { error: null, openFailed: false, attempt: null, dismissedFlow: null }
-
-const endedFlowKey = (flow: AntigravityChatSignInState | null | undefined): string | null =>
-  flow && (flow.phase === 'failed' || flow.phase === 'cancelled' || flow.phase === 'expired')
-    ? `${flow.flowId ?? ''}|${flow.phase}|${flow.error ?? ''}`
-    : null
 const hostKey = (owner: RuntimeClientTarget): string =>
   owner.kind === 'local' ? '' : owner.environmentId
 
@@ -102,24 +91,7 @@ const flowOf = (owner: RuntimeClientTarget): AntigravityChatSignInState | null =
   stateFor(owner)?.flow ?? null
 
 function reconcile(local: Local): void {
-  const attempt = local.notes.attempt
-  const state = observed(local.owner)
-  if (!attempt || !state) {
-    return
-  }
-  const receipt = attempt.receipt
-  const displaced =
-    attempt.accepted &&
-    state.runtimeId !== undefined &&
-    state.runtimeId !== attempt.accepted.runtimeId &&
-    state.runtimeId !== attempt.previousRuntime
-  const incorporated = receipt
-    ? state.runtimeId === receipt.runtimeId && state.revision >= receipt.revision
-    : state.flow?.flowId &&
-      (state.flow.flowId === attempt.accepted?.flowId || state.flow.flowId !== attempt.previousFlow)
-  if (displaced || incorporated) {
-    local.notes = { ...local.notes, attempt: null }
-  }
+  local.notes = reconcileSignInNotes(local.notes, observed(local.owner))
 }
 
 function localFor(owner: RuntimeClientTarget): Local {
@@ -204,10 +176,15 @@ export async function startAntigravityChatSignIn(
   const baseline = stateFor(owner)
   const attempt = {
     intent,
+    hadBaseline: baseline !== null,
     previousFlow: baseline?.flow?.flowId,
-    previousRuntime: baseline?.runtimeId
+    previousRuntime: baseline?.runtimeId,
+    previousRevision: baseline?.revision
   }
-  note(local, { ...NO_NOTES, attempt })
+  const dismissedFlow = baseline?.flow?.verificationRequired
+    ? (local.notes.dismissedFlow ?? null)
+    : (endedFlowKey(baseline?.flow) ?? local.notes.dismissedFlow ?? null)
+  note(local, { ...NO_NOTES, dismissedFlow, attempt })
   try {
     const { result, _meta } = await callAntigravityChatSignIn<AntigravityChatSignInStartResult>(
       owner,
@@ -237,7 +214,10 @@ export async function startAntigravityChatSignIn(
     }
   } catch (cause) {
     if (ticket === local.starts) {
-      note(local, { error: message(cause) })
+      const patch = startRejectionNotesPatch(local.notes, observed(owner), intent, message(cause))
+      if (patch) {
+        note(local, patch)
+      }
     }
   }
 }
@@ -247,7 +227,13 @@ export function clearAntigravityChatSignInError(owner: RuntimeClientTarget): voi
   const local = localFor(owner)
   const dismissedFlow = endedFlowKey(stateFor(owner)?.flow) ?? local.notes.dismissedFlow ?? null
   if (local.notes.error !== null || dismissedFlow !== (local.notes.dismissedFlow ?? null)) {
-    note(local, { error: null, dismissedFlow })
+    note(local, {
+      error: null,
+      errorSource: null,
+      errorFlow: null,
+      failedIntent: null,
+      dismissedFlow
+    })
   }
 }
 
@@ -257,9 +243,17 @@ const ownFlowId = (owner: RuntimeClientTarget): string | null => flowOf(owner)?.
 export async function cancelAntigravityChatSignIn(owner: RuntimeClientTarget): Promise<void> {
   const flowId = ownFlowId(owner)
   if (flowId) {
-    await callAntigravityChatSignIn(owner, 'Cancel', { flowId }).catch((cause: unknown) =>
-      note(localFor(owner), { error: message(cause) })
-    )
+    await callAntigravityChatSignIn(owner, 'Cancel', { flowId }).catch((cause: unknown) => {
+      const current = flowOf(owner)
+      if (antigravityChatSignInRunning(current) && current.flowId === flowId) {
+        note(localFor(owner), {
+          error: message(cause),
+          errorSource: 'cancel',
+          errorFlow: flowId,
+          failedIntent: null
+        })
+      }
+    })
   }
 }
 
@@ -309,15 +303,17 @@ export function readAntigravityChatSignIn(owner: RuntimeClientTarget): Antigravi
   if (cached?.snapshot === snapshot && cached.notes === notes) {
     return cached.view
   }
+  const visibleFlow =
+    notes.dismissedFlow && endedFlowKey(flow) === notes.dismissedFlow ? null : flow
   const view = {
     status: known ? ('known' as const) : snapshot.kind,
-    flow: notes.dismissedFlow && endedFlowKey(flow) === notes.dismissedFlow ? null : flow,
+    flow: visibleFlow,
     auth: known?.auth ?? 'unknown',
     error: notes.error,
     openFailed: notes.openFailed,
     retryIntent: notes.attempt?.receipt
       ? (notes.attempt.receipt.flow?.intent ?? 'signIn')
-      : (notes.attempt?.intent ?? known?.flow?.intent ?? 'signIn')
+      : (notes.attempt?.intent ?? notes.failedIntent ?? visibleFlow?.intent ?? 'signIn')
   }
   views.set(hostKey(owner), { snapshot, notes, view })
   return view
