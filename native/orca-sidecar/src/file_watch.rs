@@ -829,8 +829,12 @@ mod tests {
                 .append(true)
                 .open(&file)
                 .unwrap();
-            for _ in 0..n {
+            for i in 0..n {
                 appender.write_all(b"x").unwrap();
+                // Spread the burst over the window so each batch could wake the thread.
+                if i % 100 == 99 {
+                    thread::sleep(Duration::from_millis(1));
+                }
             }
             drop(appender);
             assert_eq!(rx.recv_timeout(Duration::from_secs(5)), Ok(Report::Update));
