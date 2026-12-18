@@ -82,8 +82,11 @@ export function BotItemHeader({
     }
   }, [item.version, pendingTitle])
 
+  // Wait for the live view to show the committed title/version before another edit binds to them.
+  const canStartTitleEdit = canEditTitle && !titleSaving && pendingTitle === null
+
   const beginTitleEdit = (): void => {
-    if (!canEditTitle || titleSaving) {
+    if (!canStartTitleEdit) {
       return
     }
     titleCancelledRef.current = false
@@ -174,7 +177,7 @@ export function BotItemHeader({
             >
               <button
                 type="button"
-                disabled={!canEditTitle || titleSaving}
+                disabled={!canStartTitleEdit}
                 aria-label={t('bots.items.edit.rename', 'Rename item')}
                 onClick={beginTitleEdit}
                 className="line-clamp-2 break-words text-left enabled:hover:underline disabled:cursor-default [@media(max-height:620px)]:line-clamp-1"
@@ -192,7 +195,7 @@ export function BotItemHeader({
               variant="ghost"
               size="icon-xs"
               className="mt-px shrink-0 text-muted-foreground"
-              disabled={titleSaving}
+              disabled={!canStartTitleEdit}
               aria-label={t('bots.items.edit.rename', 'Rename item')}
               onClick={beginTitleEdit}
             >

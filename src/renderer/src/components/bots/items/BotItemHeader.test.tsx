@@ -59,6 +59,38 @@ it('sends the version captured when editing began, not a refreshed one', async (
   })
 })
 
+it('waits for the committed snapshot before restarting the editor', async () => {
+  callBotRpc.mockResolvedValue({ uid: 'uid-1', eventId: 'e11', unchanged: false })
+  const { rerender } = render(header(makeTestBotItem(1, { title: 'Original', version: 3 })))
+  fireEvent.click(screen.getAllByRole('button', { name: 'Rename item' })[0]!)
+  fireEvent.change(screen.getByRole('textbox', { name: 'Item title' }), {
+    target: { value: 'First' }
+  })
+  fireEvent.keyDown(screen.getByRole('textbox', { name: 'Item title' }), { key: 'Enter' })
+  await waitFor(() => expect(callBotRpc).toHaveBeenCalledOnce())
+  await waitFor(() => expect(screen.queryByRole('textbox', { name: 'Item title' })).toBeNull())
+  expect(screen.getAllByRole('button', { name: 'Rename item' })[0]!.textContent).toContain('First')
+  const renameButtons = screen.getAllByRole('button', { name: 'Rename item' })
+  expect(renameButtons.every((button) => (button as HTMLButtonElement).disabled)).toBe(true)
+  fireEvent.click(renameButtons[0]!)
+  expect(screen.queryByRole('textbox', { name: 'Item title' })).toBeNull()
+  rerender(header(makeTestBotItem(1, { title: 'First', version: 4 })))
+  await waitFor(() =>
+    expect(
+      screen
+        .getAllByRole('button', { name: 'Rename item' })
+        .every((button) => !(button as HTMLButtonElement).disabled)
+    ).toBe(true)
+  )
+  fireEvent.click(screen.getAllByRole('button', { name: 'Rename item' })[0]!)
+  const input = screen.getByRole('textbox', { name: 'Item title' }) as HTMLInputElement
+  expect(input.value).toBe('First')
+  fireEvent.change(input, { target: { value: 'Second' } })
+  fireEvent.keyDown(input, { key: 'Enter' })
+  await waitFor(() => expect(callBotRpc).toHaveBeenCalledTimes(2))
+  expect(callBotRpc.mock.calls[1]![2]).toMatchObject({ title: 'Second', expectedVersion: 4 })
+})
+
 it('keeps the draft on its original version across a conflict retry until the edit restarts', async () => {
   callBotRpc.mockRejectedValueOnce(new Error('item_changed'))
   callBotRpc.mockRejectedValueOnce(new Error('item_changed'))
