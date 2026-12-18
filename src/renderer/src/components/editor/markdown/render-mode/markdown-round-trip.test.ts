@@ -83,6 +83,16 @@ function markdownAfterTypingBesideImage(content: string, typed: string): string 
 }
 
 describe('rich markdown round trip', () => {
+  it('keeps typed backticks inside code next to a linked code span', () => {
+    const saved = markdownAfterTextReplace(
+      'Use [`key`](https://example.org)`value`.',
+      'value',
+      '`value`'
+    )
+    expect(saved).toBe('Use [`key`](https://example.org)`` `value` ``.')
+    expect(roundTripMarkdown(saved)).toBe(saved)
+  })
+
   it('preserves an image in a details summary across an edit', () => {
     expect(
       markdownAfterTextReplace(
