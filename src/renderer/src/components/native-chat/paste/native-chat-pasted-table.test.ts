@@ -21,6 +21,12 @@ describe('pastedTableMarkdown', () => {
     )
   })
 
+  it('escapes a backslash before a pipe so the pipe stays escaped, and leaves other backslashes', () => {
+    expect(pastedTableMarkdown('a\tb\nx\\|y\tC:\\foo', TABLE_HTML, 1000)).toBe(
+      '| a | b |\n| --- | --- |\n| x\\\\\\|y | C:\\foo |'
+    )
+  })
+
   it.each(['plain text', 'one\trow', 'a\tb\nc', 'a\nb\tc'])('leaves %j alone', (text) => {
     expect(pastedTableMarkdown(text, TABLE_HTML, 1000)).toBeNull()
   })
