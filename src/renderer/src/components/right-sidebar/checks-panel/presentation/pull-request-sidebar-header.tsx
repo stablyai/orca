@@ -1,4 +1,4 @@
-import React from 'react'
+import React, { useEffect, useState } from 'react'
 import {
   ArrowLeft,
   Check,
@@ -39,8 +39,50 @@ import {
 import { resolveChecksPanelHostedReviewModifierDestination } from '../review-actions/checks-panel-hosted-review-click-routing'
 import type { PullRequestHeaderOverflowAction } from '../../hosted-review/provider-actions/use-pull-request-header-actions'
 import { HostedReviewActionError } from '../../hosted-review/provider-actions/HostedReviewStateActions'
+import {
+  HeaderActionGroup,
+  HeaderActionProbe,
+  useHeaderActionFit
+} from '../../hosted-review/provider-actions/header-action-fit'
 import type { ChecksPanelActiveContentModel } from './active-content-props'
 import { getPullRequestStateIcon } from './pull-request-state-icon'
+
+const MIN_REFRESH_SPIN_MS = 500
+
+/** Icon-only and fixed width, so refreshing never moves the row; a quick refresh still spins visibly. */
+function HeaderRefreshButton(p: {
+  refreshing: boolean
+  onRefresh: () => Promise<void>
+  label: string
+}) {
+  const [held, setHeld] = useState(false)
+  useEffect(() => {
+    if (!held) {
+      return
+    }
+    const timer = window.setTimeout(() => setHeld(false), MIN_REFRESH_SPIN_MS)
+    return () => window.clearTimeout(timer)
+  }, [held])
+  const busy = p.refreshing || held
+  return (
+    <Button
+      type="button"
+      size="icon-toolbar"
+      variant="ghost-muted"
+      className="shrink-0"
+      data-fit-refresh
+      aria-label={p.label}
+      title={p.label}
+      disabled={busy}
+      onClick={() => {
+        setHeld(true)
+        void p.onRefresh()
+      }}
+    >
+      <RefreshCw className={cn('size-3.5', busy && SPIN)} />
+    </Button>
+  )
+}
 
 const FULL_DATE_OPTIONS: Intl.DateTimeFormatOptions = { dateStyle: 'medium', timeStyle: 'short' }
 const SPIN = 'animate-spin motion-reduce:animate-none'
@@ -70,6 +112,9 @@ export function PullRequestSidebarHeader(props: {
 }): React.JSX.Element {
   const { review, model, titleInputRef } = props
   const t = useTranslate()
+  const { rowRef, onProbe, fit, refreshInMenu, wrapped } = useHeaderActionFit(
+    Boolean(props.inlineActions)
+  )
   const intlLocale = useIntlLocale()
   const now = useNow(60_000)
   const isGitLab = review.provider === 'gitlab'
@@ -103,6 +148,8 @@ export function PullRequestSidebarHeader(props: {
   const fullDateTooltip = Number.isFinite(updatedTs)
     ? uiDateTimeFormat(FULL_DATE_OPTIONS, intlLocale).format(new Date(updatedTs))
     : null
+  const refreshLabel = t('auto.components.right.sidebar.ChecksPanel.7f4489f370', 'Refresh')
+  const hasLinkItems = Boolean(props.overflowAction || review.url || !props.hideLinkActions)
   const editTitleLabel = t('pullRequestSidebar.editTitle', 'Click to edit title')
   const iconBtn = { type: 'button', size: 'icon-xs' } as const
   const SaveIcon = model.titleSaving ? LoaderCircle : Check
@@ -115,9 +162,17 @@ export function PullRequestSidebarHeader(props: {
     repoSlug ? `${repoSlug} ${numberLabel}` : numberLabel,
     hint ? `${openLabel}. ${hint}` : openLabel
   ].join(' · ')
+  const actionGroup = (
+    <HeaderActionGroup fit={fit} data-fit-action>
+      {props.inlineActions}
+    </HeaderActionGroup>
+  )
   return (
-    <div className="flex flex-col px-4 pt-1 pb-[14px]">
-      <div className="flex min-h-7 items-center gap-2">
+    <div className="relative flex flex-col px-4 pt-1 pb-[14px]">
+      <HeaderActionProbe onProbe={onProbe} refreshIcon={<RefreshCw className="size-3.5" />}>
+        {props.inlineActions}
+      </HeaderActionProbe>
+      <div ref={rowRef} className="flex min-h-7 items-center gap-2">
         {props.onBack && (
           <Button
             {...iconBtn}
@@ -134,15 +189,18 @@ export function PullRequestSidebarHeader(props: {
             <TooltipTrigger asChild>
               <button
                 type="button"
-                className="-ml-[3px] inline-flex min-w-fit flex-1 cursor-pointer items-center gap-[5px] rounded px-[3px] py-px text-sm font-normal text-muted-foreground transition-colors hover:bg-accent/60 hover:text-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring @[320px]:min-w-0"
+                className="-ml-[3px] inline-flex min-w-fit flex-1 cursor-pointer items-center gap-[5px] rounded px-[3px] py-px text-sm font-normal text-muted-foreground transition-colors hover:bg-accent/60 hover:text-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring @[400px]:min-w-0"
+                data-fit-link
                 aria-label={headerLinkTooltip}
                 onClick={model.handleOpenPR}
               >
                 <StateIcon className={cn('size-4 shrink-0', tone)} />
                 {repoSlug && (
-                  <span className="hidden min-w-0 truncate @[320px]:inline">{repoSlug}</span>
+                  <span className="hidden min-w-0 truncate @[400px]:inline">{repoSlug}</span>
                 )}
-                <span className={cn('shrink-0 font-medium tabular-nums', tone)}>{numberLabel}</span>
+                <span data-fit-number className={cn('shrink-0 font-medium tabular-nums', tone)}>
+                  {numberLabel}
+                </span>
               </button>
             </TooltipTrigger>
             <TooltipContent
@@ -155,9 +213,14 @@ export function PullRequestSidebarHeader(props: {
             </TooltipContent>
           </Tooltip>
         </TooltipProvider>
-        {props.inlineActions && (
-          <div className="flex shrink-0 items-center gap-1.5">{props.inlineActions}</div>
+        {!refreshInMenu && (
+          <HeaderRefreshButton
+            refreshing={model.isRefreshing}
+            onRefresh={model.handleRefresh}
+            label={refreshLabel}
+          />
         )}
+        {props.inlineActions && !wrapped && actionGroup}
         <DropdownMenu>
           <DropdownMenuTrigger asChild>
             <Button
@@ -172,6 +235,17 @@ export function PullRequestSidebarHeader(props: {
             </Button>
           </DropdownMenuTrigger>
           <DropdownMenuContent align="end" className="w-52 [&_svg]:size-3.5">
+            {refreshInMenu && (
+              <>
+                <DropdownMenuItem
+                  disabled={model.isRefreshing}
+                  onSelect={() => void model.handleRefresh()}
+                >
+                  <RefreshCw /> {refreshLabel}
+                </DropdownMenuItem>
+                {hasLinkItems && <DropdownMenuSeparator />}
+              </>
+            )}
             {props.overflowAction && (
               <>
                 <DropdownMenuItem
@@ -182,16 +256,9 @@ export function PullRequestSidebarHeader(props: {
                   {props.overflowAction.label}
                 </DropdownMenuItem>
                 {props.overflowAction.extraItems}
-                <DropdownMenuSeparator />
+                {review.url && <DropdownMenuSeparator />}
               </>
             )}
-            <DropdownMenuItem
-              disabled={model.isRefreshing}
-              onSelect={() => void model.handleRefresh()}
-            >
-              <RefreshCw className={cn(model.isRefreshing && SPIN)} />
-              {t('auto.components.right.sidebar.ChecksPanel.7f4489f370', 'Refresh')}
-            </DropdownMenuItem>
             {review.url && (
               <>
                 <DropdownMenuItem onSelect={() => model.handleOpenPR()}>
@@ -204,7 +271,7 @@ export function PullRequestSidebarHeader(props: {
             )}
             {!props.hideLinkActions && (
               <>
-                <DropdownMenuSeparator />
+                {(props.overflowAction || review.url) && <DropdownMenuSeparator />}
                 <DropdownMenuItem onSelect={model.handleLinkAnotherReview}>
                   <Link />
                   {isGitLab
@@ -226,6 +293,8 @@ export function PullRequestSidebarHeader(props: {
           </DropdownMenuContent>
         </DropdownMenu>
       </div>
+      {/* Too narrow for #N and the labeled action: the action takes its own line. */}
+      {props.inlineActions && wrapped && <div className="mt-1.5 flex">{actionGroup}</div>}
       {model.editingTitle ? (
         <div className="mt-1.5 flex items-center gap-1">
           <ImeInput

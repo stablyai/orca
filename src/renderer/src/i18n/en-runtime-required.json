@@ -536,8 +536,6 @@
           "checks": {
             "panel": {
               "content": {
-                "commitsBehind_one": "{{count}} commit behind",
-                "commitsBehind_other": "{{count}} commits behind",
                 "failingCount_one": "{{count}} failing",
                 "failingCount_other": "{{count}} failing",
                 "passingCount_one": "{{count}} passing",
@@ -3521,8 +3519,6 @@
     }
   },
   "pullRequestSidebar": {
-    "conflictsInFiles_one": "Conflicts in {{count}} file",
-    "conflictsInFiles_other": "Conflicts in {{count}} files",
     "eventChecksRunning_one": "CI running {{count}} check",
     "eventChecksRunning_other": "CI running {{count}} checks"
   },
