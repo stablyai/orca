@@ -4,6 +4,8 @@ import type { RuntimeRpcResponse } from '../../../shared/remote-runtime/rpc/runt
 import type { RuntimeMobileSessionTabsResult } from '../../../shared/remote-runtime/session-graph/runtime-session-contracts'
 import { RemoteLayoutSnapshotPersistence } from '../../remote-layout-snapshot/remote-layout-snapshot-persistence'
 import { recordRemoteLayoutFrame } from '../../remote-layout-snapshot/remote-layout-snapshot-recorder'
+import { ORCA_SIDEBAR_INPUTS_IS_MAIN } from '../../../shared/sidebar-list/feed/sidebar-inputs-switch'
+import { OrcaRuntimeService } from '../../runtime/orca-runtime'
 import {
   pluginRuntimeDelegate,
   readPluginWorkspaceChange,
@@ -240,5 +242,11 @@ describe('workspace.changed tabs', () => {
       return `${match?.[1]}:${match?.[2]}`
     })
     expect(seen).toEqual(['B:b1', 'B:b2', 'B:b3'])
+  })
+
+  it('keeps tab observers and remote layout reads on OrcaRuntimeService when sidebar-inputs is off', () => {
+    expect(ORCA_SIDEBAR_INPUTS_IS_MAIN).toBe(false)
+    expect(typeof OrcaRuntimeService.prototype.onWorkspaceTabsChanged).toBe('function')
+    expect(typeof OrcaRuntimeService.prototype.readRemoteLayoutWorkspace).toBe('function')
   })
 })

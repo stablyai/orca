@@ -1,9 +1,9 @@
-import type { RemoteLayoutSnapshotWorkspace } from '../../../../shared/remote-runtime/session-graph/remote-layout-snapshot'
+import type { RemoteLayoutSnapshotWorkspace } from '../../../shared/remote-runtime/session-graph/remote-layout-snapshot'
 import {
   LOCAL_EXECUTION_HOST_ID,
   toRuntimeExecutionHostId
-} from '../../../../shared/execution-host/execution-host'
-import { OrcaRuntimeWithWorkspaceActivityFacts } from './orca-runtime-workspace-activity-facts'
+} from '../../../shared/execution-host/execution-host'
+import { OrcaRuntimeWithAgentQuestions } from './orca-runtime-agent-questions'
 
 /** Which workspace's tab list changed: `null` means any workspace of that host. A local or SSH
  *  workspace is on the local host. */
@@ -12,7 +12,7 @@ export type WorkspaceTabsChangedListener = (change: WorkspaceTabsChange) => void
 
 /** Lets in-process readers (the plugin host) learn that a workspace's tab list changed, without
  *  joining the paired-client delivery that every subscriber to `onMobileSessionTabsChanged` costs. */
-export abstract class OrcaRuntimeWithWorkspaceTabObservers extends OrcaRuntimeWithWorkspaceActivityFacts {
+export abstract class OrcaRuntimeWithWorkspaceTabObservers extends OrcaRuntimeWithAgentQuestions {
   private readonly workspaceTabsChangedListeners = new Set<WorkspaceTabsChangedListener>()
 
   onWorkspaceTabsChanged(listener: WorkspaceTabsChangedListener): () => void {
