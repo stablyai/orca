@@ -5,9 +5,12 @@ import {
   type WorkspaceChatHistorySettings
 } from '../../../../shared/settings/workspace-chat-history-settings'
 
+// Replies well inside the desktop editor's 15 s request timeout.
+const SAVE_REPLY_WAIT_MS = 5_000
+
 type FlushStore = Pick<RuntimeStore, 'flushPendingOrThrowAsync'>
 
-/** Saves a history cleanup change before settings.update replies, and reports it unsaved from
+/** Saves a history cleanup change, briefly holding settings.update's reply, and reports it unsaved from
  *  the moment it applies until a save that started after it lands. */
 export class HistoryCleanupSave {
   private applied = 0
@@ -33,19 +36,29 @@ export class HistoryCleanupSave {
 
   /** Runs after the update's reconciliation. An update naming no setting finishes an earlier save,
    *  which is how a client retries without resending values; an unrelated update doesn't wait for it.
-   *  A failed save doesn't fail the update, which already applied: the reply reports it unsaved. */
+   *  The reply waits a bounded time: a slower or failed save doesn't fail the update, which already
+   *  applied, so the reply reports it unsaved and a save that lands later clears that. */
   async save(store: FlushStore, updates: WorkspaceChatHistorySettings): Promise<void> {
     const retry = this.unsaved && Object.values(updates).every((value) => value === undefined)
     if ((!touchesHistoryCleanup(updates) && !retry) || !store.flushPendingOrThrowAsync) {
       return
     }
     const covered = this.applied
+    // Drains to a stable generation, so a save that lands covers every change applied before it.
+    const landed = store.flushPendingOrThrowAsync().then(
+      () => {
+        this.saved = Math.max(this.saved, covered)
+      },
+      (error: unknown) => console.warn('[settings] history cleanup change not saved', error)
+    )
+    let timer: ReturnType<typeof setTimeout> | undefined
     try {
-      // Drained, so the value the reply reads next is the one on disk.
-      await store.flushPendingOrThrowAsync()
-      this.saved = Math.max(this.saved, covered)
-    } catch (error) {
-      console.warn('[settings] history cleanup change not saved', error)
+      await Promise.race([
+        landed,
+        new Promise<void>((resolve) => (timer = setTimeout(resolve, SAVE_REPLY_WAIT_MS)))
+      ])
+    } finally {
+      clearTimeout(timer)
     }
   }
 }

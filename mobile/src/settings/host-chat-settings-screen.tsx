@@ -156,7 +156,7 @@ export default function HostChatSettingsScreen({
         }
       })
       .catch(() => {
-        if (!cancelled) {
+        if (!cancelled && writesAtStart === writesStarted.current) {
           setReadFailed(true)
           setRereadPending(false)
         }
@@ -208,8 +208,11 @@ export default function HostChatSettingsScreen({
         setRereadPending(false)
         // The reply is the host's current settings, so an earlier failed reread no longer applies.
         setReadFailed(false)
-        // A retry asks to keep the cleanup choices shown; another editor's value may have replaced them.
-        const chosen = key === undefined ? deletionKeys(previous) : [key]
+        // Cleanup choices still unsaved must hold too, or an unrelated reply would flip them back unnoticed.
+        const chosen = [
+          ...(key === undefined ? [] : [key]),
+          ...(previous.historyCleanupUnsaved ? deletionKeys(previous) : [])
+        ]
         if (chosen.some((name) => !replyKeeps(kept, name, guess[name]))) {
           setWriteNotice('unconfirmed')
         }

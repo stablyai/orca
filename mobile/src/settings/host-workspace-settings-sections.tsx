@@ -182,7 +182,8 @@ export function useHostWorkspaceSettingsSections({
   t: Translate
 }): { hasRows: boolean; sections: ReactNode; overlays: ReactNode } {
   const [prefixPickerOpen, setPrefixPickerOpen] = useState(false)
-  const [customPrefixOpen, setCustomPrefixOpen] = useState(false)
+  // 'choose' is a Custom pick with no saved prefix: the mode is written only once one is entered.
+  const [customPrefixOpen, setCustomPrefixOpen] = useState<false | 'edit' | 'choose'>(false)
   const [invalidPrefix, setInvalidPrefix] = useState(false)
   const [confirming, setConfirming] = useState<DeletionKey | null>(null)
   const [wasConnected, setWasConnected] = useState(connected)
@@ -284,7 +285,7 @@ export function useHostWorkspaceSettingsSections({
               value={customPrefix}
               navigates
               disabled={saving}
-              onPress={() => setCustomPrefixOpen(true)}
+              onPress={() => setCustomPrefixOpen('edit')}
               testID="host-workspace-branch-prefix-custom"
             />
           ) : null}
@@ -326,15 +327,16 @@ export function useHostWorkspaceSettingsSections({
         selected={prefix ?? 'git-username'}
         onSelect={(value) => {
           setInvalidPrefix(false)
-          write('branchPrefix', value)
           if (value === 'custom' && !customPrefix) {
-            setCustomPrefixOpen(true)
+            setCustomPrefixOpen('choose')
+            return
           }
+          write('branchPrefix', value)
         }}
         onClose={() => setPrefixPickerOpen(false)}
       />
       <TextInputModal
-        visible={connected && customPrefixOpen}
+        visible={connected && customPrefixOpen !== false}
         title={customTitle}
         subtitle={hostName}
         message={t(
@@ -348,8 +350,12 @@ export function useHostWorkspaceSettingsSections({
           setCustomPrefixOpen(false)
           const invalid = getBranchPrefixIssue(value) !== null
           setInvalidPrefix(invalid)
-          if (!invalid) {
-            write('branchPrefixCustom', value)
+          if (invalid || (customPrefixOpen === 'choose' && !normalizeBranchPrefix(value))) {
+            return
+          }
+          write('branchPrefixCustom', value)
+          if (customPrefixOpen === 'choose') {
+            write('branchPrefix', 'custom')
           }
         }}
         onCancel={() => setCustomPrefixOpen(false)}
