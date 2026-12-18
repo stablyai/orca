@@ -2,6 +2,7 @@ import { RotateCw, X } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { LoadingSpinner } from '@/components/ui/LoadingSpinner'
 import { useAppStore } from '@/store/index'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
 import { makePaneKey } from '../../../../../shared/workspace-layout/stable-pane-id'
 import { formatAgentTypeLabel } from '../../../../../shared/agent-status/presentation/agent-type-label'
@@ -22,7 +23,10 @@ export function TerminalAgentExitBanner({
   tabId: string
   leafId: string
 }): React.JSX.Element | null {
-  const enabled = useAppStore((state) => state.settings?.terminalAgentExitResumePrompt !== false)
+  const enabled = useAppStoreKey(
+    'settings',
+    (settings) => settings?.terminalAgentExitResumePrompt !== false
+  )
   return enabled ? <TerminalAgentExitWatch paneKey={makePaneKey(tabId, leafId)} /> : null
 }
 
