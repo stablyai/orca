@@ -102,7 +102,8 @@ export function MobileNativeChatAsk({
   const styles = useThemedStyles(stylesSheet)
   const colors = useMobileColors()
   const t = useMobileTranslation()
-  const { scrollRef, inputRef, revealReply, onViewportLayout } = useMobileNativeChatReplyScroll()
+  const micLive = isAskMicLive(askDictation)
+  const { scrollRef, inputRef, revealReply, scrollProps } = useMobileNativeChatReplyScroll(micLive)
   const [index, setIndex] = useState(0)
   const [viewedOption, setViewedOption] = useState<number | null>(null)
   // Which footer control started the in-flight operation, so its busy state lands there.
@@ -270,7 +271,6 @@ export function MobileNativeChatAsk({
   const skips = confirmSkips && !isLast
   const confirmBlocked =
     askConfirmAction({ isLast, anyAnswered: anyAnswered(), waitsForAnswer }) === 'stay'
-  const micLive = isAskMicLive(askDictation)
   const sendBlocked =
     submitting ||
     confirmBlocked ||
@@ -321,7 +321,7 @@ export function MobileNativeChatAsk({
 
       <ScrollView
         ref={scrollRef}
-        onLayout={onViewportLayout}
+        {...scrollProps}
         style={styles.scroll}
         keyboardShouldPersistTaps="always"
       >
