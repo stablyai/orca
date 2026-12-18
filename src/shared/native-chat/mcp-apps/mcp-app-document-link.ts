@@ -37,8 +37,7 @@ export function attachMcpAppDocumentLink(
     { finish: McpAppDelivery; dispatched: boolean; probing: boolean }
   >()
   const anchors = new Map<number, AnchorClick>()
-  let synchronousClick: number | undefined
-  let deferredClick: number | undefined
+  let activeClick: number | undefined
   let cancellationProbes = 0
   const unconfirmed = new Map<
     number,
@@ -205,7 +204,6 @@ export function attachMcpAppDocumentLink(
         return
       }
       if ('method' in data && data.method === 'ui/open-link') {
-        const activeClick = synchronousClick ?? deferredClick
         probeDocument(data, activeClick === undefined ? undefined : anchors.get(activeClick))
         return
       } else if (
@@ -219,19 +217,15 @@ export function attachMcpAppDocumentLink(
         switch (data.phase) {
           case 'start':
             anchors.set(id, { pending: 0, opened: false })
-            synchronousClick = id
+            activeClick = id
             break
           case 'resume':
-            // A timer cannot run inside a later click's synchronous handlers.
-            synchronousClick = undefined
-            deferredClick = id
+            activeClick = anchors.has(id) ? id : undefined
             break
+          case 'pause':
           case 'end':
-            if (synchronousClick === id) {
-              synchronousClick = undefined
-            }
-            if (deferredClick === id) {
-              deferredClick = undefined
+            if (activeClick === id) {
+              activeClick = undefined
             }
             if (data.phase === 'end') {
               const click = anchors.get(id)

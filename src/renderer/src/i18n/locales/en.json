@@ -24824,6 +24824,7 @@
         "show": "Show app",
         "stopped": "The {{server}} app stopped",
         "title": "{{server}} app",
+        "upgradeHost": "Update the Orca host to open this interactive app. The tool output remains in the chat.",
         "unavailable": "The {{server}} app is unavailable"
       },
       "mcp": {

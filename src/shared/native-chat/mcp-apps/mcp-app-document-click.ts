@@ -65,6 +65,20 @@ function innerTargets(event,path){
   }
   return targets.concat(path);
 }
+// Input may interrupt two consecutive timers. Restore the scheduling click at callback entry.
+var timerClick, applyTimer=Reflect.apply;
+window.setTimeout=new Proxy(window.setTimeout,{
+  apply:function(schedule,receiver,args){
+    var callback=args[0], delay=args[1], owner=timerClick;
+    if(owner&&capturing&&capturing.eventPhase&&typeof callback==='function'&&(delay==null||delay===0)){
+      args[0]=function(){
+        owner('resume');
+        return applyTimer(callback,this,arguments);
+      };
+    }
+    return applyTimer(schedule,receiver,args);
+  }
+});
 var pressed,released;
 function onPointer(event){
   if(!event.isTrusted||!event.isPrimary)return;
@@ -166,16 +180,16 @@ listen.call(window,'click',function(event){
   enter();
   pressed=released=null;
   capturing=event;
+  timerClick=mark;
   afterInput(function(){
     scope.abort();
     first.delete(event);
     inside.delete(event);
     stopped.delete(event);
-    if(capturing===event)capturing=null;
+    if(capturing===event)capturing=timerClick=null;
     if(observer)observer.disconnect();
     if(event.defaultPrevented&&!blocked)url=null;
-    // Buttons and cancelled links can still open a URL in their own timer.
-    mark('resume');
+    mark('pause');
     afterInput(function(){mark('end');},0);
   },0);
 },true);
