@@ -166,7 +166,7 @@ export function getEffectiveKeybindingsForAction(
     : getConfiguredBindings(actionId, platform, overrides)
 }
 
-const implicitBindings = new WeakMap<KeybindingOverrides, Map<NodeJS.Platform, string[]>>()
+const implicitBindings = new WeakMap<KeybindingOverrides, Map<string, string[]>>()
 const emptyOverrides: KeybindingOverrides = {}
 
 export function getEffectiveKeybindingsForDefinition(
@@ -180,9 +180,9 @@ export function getEffectiveKeybindingsForDefinition(
     return configured
   }
   const cacheable =
-    definition === DEFINITIONS_BY_ID.get('terminal.toggleNativeChat') &&
-    definitions === KEYBINDING_DEFINITIONS
-  const cached = cacheable ? implicitBindings.get(overrides)?.get(platform) : undefined
+    definition === DEFINITIONS_BY_ID.get(definition.id) && definitions === KEYBINDING_DEFINITIONS
+  const cacheKey = `${platform}:${definition.id}`
+  const cached = cacheable ? implicitBindings.get(overrides)?.get(cacheKey) : undefined
   if (cached) {
     return cached
   }
@@ -209,9 +209,9 @@ export function getEffectiveKeybindingsForDefinition(
       )
   )
   if (cacheable) {
-    const byPlatform = implicitBindings.get(overrides) ?? new Map()
-    byPlatform.set(platform, effective)
-    implicitBindings.set(overrides, byPlatform)
+    const bindings = implicitBindings.get(overrides) ?? new Map()
+    bindings.set(cacheKey, effective)
+    implicitBindings.set(overrides, bindings)
   }
   return effective
 }

@@ -3,14 +3,14 @@ export type BrowserFocusTarget = 'webview' | 'address-bar'
 export type BrowserFocusRequestDetail = {
   pageId: string
   target: BrowserFocusTarget
+  stillWanted?: () => boolean
 }
 
 export const ORCA_BROWSER_FOCUS_REQUEST_EVENT = 'orca:browser-focus-request'
 
 const FOCUS_REQUEST_TTL_MS = 30_000
 
-type PendingBrowserFocusRequest = {
-  target: BrowserFocusTarget
+type PendingBrowserFocusRequest = BrowserFocusRequestDetail & {
   expiresAt: number
 }
 
@@ -57,7 +57,7 @@ export function queueBrowserFocusRequest(detail: BrowserFocusRequestDetail): voi
   purgeExpiredFocusRequests(now)
   // Keep requests through pane mounting, but expire removed page IDs from this module-level queue.
   pendingBrowserFocusByPageId.set(detail.pageId, {
-    target: detail.target,
+    ...detail,
     expiresAt: now + FOCUS_REQUEST_TTL_MS
   })
   scheduleExpiredRequestCleanup()
@@ -70,6 +70,10 @@ export function requestBrowserFocus(detail: BrowserFocusRequestDetail): void {
 }
 
 export function consumeBrowserFocusRequest(pageId: string): BrowserFocusTarget | null {
+  return consumeBrowserFocusRequestDetail(pageId)?.target ?? null
+}
+
+export function consumeBrowserFocusRequestDetail(pageId: string): BrowserFocusRequestDetail | null {
   purgeExpiredFocusRequests()
   const pending = pendingBrowserFocusByPageId.get(pageId) ?? null
   if (!pending) {
@@ -77,5 +81,5 @@ export function consumeBrowserFocusRequest(pageId: string): BrowserFocusTarget |
   }
   pendingBrowserFocusByPageId.delete(pageId)
   clearExpiredRequestCleanupTimerIfIdle()
-  return pending.target
+  return pending.stillWanted?.() === false ? null : pending
 }

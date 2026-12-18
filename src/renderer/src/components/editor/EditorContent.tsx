@@ -12,7 +12,10 @@ import { getDiffViewerModelKey } from './diff/monaco-view/diff-monaco-model-disp
 import { EditorDiffFileSurface } from './panel/EditorDiffFileSurface'
 import { EditorEditFileSurface } from './panel/EditorEditFileSurface'
 import { EditorFileLoadErrorView } from './loading/EditorFileLoadErrorView'
-import { MarkdownPreviewSizeGate } from './markdown-preview/render-tree/MarkdownPreviewSizeGate'
+import {
+  MarkdownPreviewPane,
+  MarkdownPreviewSizeGate
+} from './markdown-preview/render-tree/MarkdownPreviewSizeGate'
 import { markdownPreviewContent } from './markdown-preview/markdown-preview-content'
 import {
   HOST_STARTED,
@@ -257,7 +260,7 @@ export function EditorContent({
       fileContent.content
     )
     return (
-      <div className="min-h-0 flex-1">
+      <MarkdownPreviewPane file={activeFile} viewStateId={viewStateScopeId}>
         <MarkdownPreviewSizeGate content={previewContent}>
           <MarkdownPreview
             key={`${viewStateScopeId}:${markdownPreviewViewStateKey}`}
@@ -275,7 +278,7 @@ export function EditorContent({
             {...markdownDocuments.previewProps}
           />
         </MarkdownPreviewSizeGate>
-      </div>
+      </MarkdownPreviewPane>
     )
   }
 

@@ -1,3 +1,4 @@
+import { MarkdownPreviewPane } from '../markdown-preview/render-tree/MarkdownPreviewSizeGate'
 import { useCallback, useEffect } from 'react'
 import { useTranslate } from '@/i18n/use-translate'
 import type { MarkdownViewMode, OpenFile } from '@/store/slices/editor/types/open-file'
@@ -186,7 +187,7 @@ export function EditorMarkdownFileSurface({
           </div>
         ) : null}
         {/* Use preview when TipTap cannot safely own the document. */}
-        <div className="min-h-0 flex-1">
+        <MarkdownPreviewPane file={activeFile} viewStateId={viewStateScopeId}>
           <MarkdownPreview
             key={`${viewStateScopeId}:${editorViewStateKey}`}
             content={currentContent}
@@ -203,7 +204,7 @@ export function EditorMarkdownFileSurface({
             markdownAnnotationsEnabled={markdownAnnotationsEnabled}
             {...markdownDocuments.previewProps}
           />
-        </div>
+        </MarkdownPreviewPane>
       </div>
     )
   }

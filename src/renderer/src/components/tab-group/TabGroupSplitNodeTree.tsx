@@ -1,4 +1,5 @@
 import type { TabGroupLayoutNode } from '../../../../shared/workspace-layout/tab-groups/tab-types'
+import { registerConstrainedRow } from './panel/constrained-split-ratio'
 import TabGroupPanel from './TabGroupPanel'
 import {
   ALL_OUTER_EDGES,
@@ -84,6 +85,9 @@ function SplitNode({
   return (
     <div
       className="flex flex-1 min-w-0 min-h-0 overflow-hidden"
+      ref={
+        secondPaneMinWidth === undefined ? undefined : (row) => registerConstrainedRow(node, row)
+      }
       style={{ flexDirection: isHorizontal ? 'row' : 'column' }}
     >
       <div className="flex min-w-0 min-h-0 overflow-hidden" style={{ flex: `${ratio} 1 0%` }}>

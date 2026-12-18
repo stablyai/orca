@@ -8,7 +8,7 @@ import {
   type RefObject
 } from 'react'
 import {
-  consumeBrowserFocusRequest,
+  consumeBrowserFocusRequestDetail,
   queueBrowserFocusRequest,
   ORCA_BROWSER_FOCUS_REQUEST_EVENT,
   type BrowserFocusRequestDetail
@@ -220,7 +220,7 @@ export function useBrowserPageChromeFocus({
         window.cancelAnimationFrame(frameId)
         // Requeue active StrictMode/dependency retries, but drop departed panes so revisiting cannot steal focus.
         if (requeue && !settled && waitedFrames < GUEST_ATTACH_WAIT_FRAMES && isActiveRef.current) {
-          queueBrowserFocusRequest({ pageId: browserTabId, target: 'webview' })
+          queueBrowserFocusRequest({ pageId: browserTabId, target: 'webview', stillWanted })
         }
         return settled || attempts > 0
       }
@@ -232,17 +232,20 @@ export function useBrowserPageChromeFocus({
     if (!isActive) {
       return
     }
-    const focusTarget = consumeBrowserFocusRequest(browserTabId)
-    if (!focusTarget) {
+    const request = consumeBrowserFocusRequestDetail(browserTabId)
+    if (!request) {
       return
     }
-    if (focusTarget === 'address-bar') {
+    if (request.target === 'address-bar') {
       return startAddressBarFocusGrab()
     }
     // Cancel the bar grab as well as its latch or remaining frames will steal page focus back.
     cancelAddressBarFocusGrab()
     // Why a frame first: focus can be queued before the pane mounts and is claimed here.
-    const cancelGuestFocus = startGuestFocusRetry({ firstAttempt: 'next-frame' })
+    const cancelGuestFocus = startGuestFocusRetry({
+      firstAttempt: 'next-frame',
+      stillWanted: request.stillWanted
+    })
     return () => void cancelGuestFocus()
   }, [
     browserTabId,
@@ -261,11 +264,11 @@ export function useBrowserPageChromeFocus({
       if (!detail || detail.pageId !== browserTabId) {
         return
       }
-      const focusTarget = consumeBrowserFocusRequest(browserTabId)
-      if (!focusTarget) {
+      const request = consumeBrowserFocusRequestDetail(browserTabId)
+      if (!request) {
         return
       }
-      if (focusTarget === 'address-bar') {
+      if (request.target === 'address-bar') {
         // Palette requests need the same bounded retry against delayed focus theft as blank tabs.
         startAddressBarFocusGrab()
         return
@@ -273,7 +276,10 @@ export function useBrowserPageChromeFocus({
       cancelAddressBarFocusGrab()
       cancelGuestFocus?.({ requeue: false })
       // Remote requests can arrive after mounting but before guest attachment; use the same wait path.
-      cancelGuestFocus = startGuestFocusRetry({ firstAttempt: 'now' })
+      cancelGuestFocus = startGuestFocusRetry({
+        firstAttempt: 'now',
+        stillWanted: request.stillWanted
+      })
     }
     let cancelGuestFocus: ReturnType<typeof startGuestFocusRetry> | null = null
     // Why: an already-active page never remounts, so listen for the event to consume the durable focus request immediately.

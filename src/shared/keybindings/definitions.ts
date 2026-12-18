@@ -54,7 +54,8 @@ const SPLIT_FOCUS_DEFINITIONS = SPLIT_FOCUS_SHORTCUTS.map<KeybindingDefinition>(
     scope: 'tabs',
     searchKeywords: ['shortcut', 'focus', 'split', 'panel', 'pane', 'terminal', 'tab group', side],
     defaultBindings: platformBindings([`Mod+Alt+Shift+${key}`]),
-    allowInTerminal: true
+    allowInTerminal: true,
+    implicitDefaultYields: true
   })
 )
 

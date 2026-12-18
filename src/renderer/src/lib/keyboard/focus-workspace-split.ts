@@ -62,6 +62,10 @@ export function focusWorkspaceSplit(worktreeId: string, side: GroupSide): void {
       activateCycledTabOnOwner(worktreeId, { type, id: tab.entityId, tabId: tab.id })
     }
   }
+  const stillFocused = () =>
+    isGroupFocusedInStore(worktreeId, group.id) &&
+    useAppStore.getState().groupsByWorktree[worktreeId]?.find((item) => item.id === group.id)
+      ?.activeTabId === tab.id
   switch (type) {
     case 'terminal': {
       const leafId =
@@ -73,13 +77,14 @@ export function focusWorkspaceSplit(worktreeId: string, side: GroupSide): void {
             detail: { tabId: tab.entityId, leafId: target.leafId }
           })
         )
+        // A prompt card may already own focus inside the cover.
+        if (document.activeElement?.matches('.native-chat-pane-shell')) {
+          requestNativeChatComposerFocus(tab.id)
+        }
       }
       focusTerminalTabSurface(tab.entityId, leafId, {
         onlyIfFocusUnclaimed: true,
-        shouldFocus: () =>
-          isGroupFocusedInStore(worktreeId, group.id) &&
-          useAppStore.getState().groupsByWorktree[worktreeId]?.find((item) => item.id === group.id)
-            ?.activeTabId === tab.id
+        shouldFocus: stillFocused
       })
       break
     }
@@ -94,20 +99,12 @@ export function focusWorkspaceSplit(worktreeId: string, side: GroupSide): void {
         (item) => item.id === tab.entityId
       )?.activePageId
       if (pageId) {
-        requestBrowserFocus({ pageId, target: 'webview' })
+        requestBrowserFocus({ pageId, target: 'webview', stillWanted: stillFocused })
       }
       break
     }
-    case 'editor': {
-      const preview = getTabGroupBodyElement(group.id, worktreeId)?.querySelector<HTMLElement>(
-        '.markdown-preview'
-      )
-      if (preview) {
-        preview.focus()
-      } else {
-        appStoreActions.requestEditorFocus(tab.entityId, worktreeId, tab.id)
-      }
+    case 'editor':
+      appStoreActions.requestEditorFocus(tab.entityId, worktreeId, tab.id)
       break
-    }
   }
 }

@@ -122,6 +122,26 @@ export function handleTerminalWorkspaceKeyDown(
     }
     return
   }
+  // Claim held repeats, and chords under a modal, without switching, or a terminal receives the shortcut’s byte fallback.
+  const claimTabSwitch = (): boolean => {
+    event.preventDefault()
+    event.stopPropagation()
+    event.stopImmediatePropagation()
+    return !event.repeat && !(modalCoversWorkspace ??= isModalBackdropShown())
+  }
+  const splitWorkspaceId = floatingWorkspaceFocused
+    ? FLOATING_TERMINAL_WORKTREE_ID
+    : activeWorktreeId
+  if (splitWorkspaceId) {
+    for (const [action, side] of SPLIT_FOCUS_SHORTCUTS) {
+      if (matchShortcut(action)) {
+        if (claimTabSwitch()) {
+          focusWorkspaceSplit(splitWorkspaceId, side)
+        }
+        return
+      }
+    }
+  }
   if (!activeWorktreeId) {
     return
   }
@@ -218,24 +238,6 @@ export function handleTerminalWorkspaceKeyDown(
     })
   ) {
     return
-  }
-  // Claim held repeats, and chords under a modal, without switching, or a terminal receives the shortcut’s byte fallback.
-  const claimTabSwitch = (): boolean => {
-    event.preventDefault()
-    event.stopPropagation()
-    event.stopImmediatePropagation()
-    return !event.repeat && !(modalCoversWorkspace ??= isModalBackdropShown())
-  }
-  for (const [action, side] of SPLIT_FOCUS_SHORTCUTS) {
-    if (matchShortcut(action)) {
-      const workspaceId = floatingWorkspaceFocused
-        ? FLOATING_TERMINAL_WORKTREE_ID
-        : activeWorktreeId
-      if (claimTabSwitch() && workspaceId) {
-        focusWorkspaceSplit(workspaceId, side)
-      }
-      return
-    }
   }
   if (matchShortcut('tab.previousRecent')) {
     if (claimTabSwitch()) {

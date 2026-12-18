@@ -1,3 +1,4 @@
+import { constrainedSplitRatio } from '../../components/tab-group/panel/constrained-split-ratio'
 import type { TabGroupLayoutNode } from '../../../../shared/workspace-layout/tab-groups/tab-types'
 import type {
   TerminalLayoutSnapshot,
@@ -29,7 +30,8 @@ export function adjacentWorkspaceSplit(
       const sideBySide = node.direction === (groupId === undefined ? 'horizontal' : 'vertical')
       return {
         across: sideBySide === horizontal,
-        ratio: node.ratio ?? 0.5,
+        ratio:
+          (groupId === undefined ? constrainedSplitRatio(node) : undefined) ?? node.ratio ?? 0.5,
         first: build(node.first, groupId),
         second: build(node.second, groupId)
       }
