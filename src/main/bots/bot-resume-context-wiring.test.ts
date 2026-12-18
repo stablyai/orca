@@ -25,6 +25,8 @@ import {
 import { eventually } from '../native-chat/agent-session-wire/host/testing/structured-agent-session-queued-message-rig-provider.test-fixture'
 import { writeStructuredAgentSessionOrcaNote } from '../native-chat/agent-session-wire/structured-agent-session-orca-note'
 import { subscribeTurnContextFeeds } from '../runtime/agent-session/installation/structured-agent-session-turn-context-feeds'
+import { agentSessionFailureFact } from '../../shared/agent-session/failures/agent-session-failure'
+import { agentSessionFailureWords } from '../../shared/agent-session/failures/agent-session-failure-words'
 import { BOT_CREATED_KICKOFF } from '../../shared/bot-created-kickoff'
 import { starterSoul } from '../../shared/bot-soul'
 import { deliver, type BotChatSender } from './bot-chat-delivery'
@@ -34,6 +36,7 @@ import { createBotMemoryRecord } from './bot-memory-record'
 import { BOT_APPEND_FIRST_RUN_RULES, BOT_FIRST_RUN_RULES } from './bot-preamble'
 import { botSessionInstructions } from './bot-session-instructions'
 import { createBotTurnContext } from './bot-turn-context'
+import type { BotTurnLists } from './bot-turn-lists'
 
 const HOME_ID = 'pip-home'
 const BOT_ID = 'bot-pip'
@@ -60,6 +63,8 @@ async function setupWiredBotChat(options?: {
   soul?: string
   firstRun?: boolean
   legacyNoKeys?: boolean
+  onStoppedRequest?: () => void
+  lists?: Parameters<typeof createBotTurnContext>[6]
   turnEndWaitMs?: number
   beforeTurnEndRead?: (turnId: string) => Promise<void>
 }) {
@@ -94,7 +99,7 @@ async function setupWiredBotChat(options?: {
       undefined,
       memoryRecord,
       undefined,
-      async () => RECENT_DIGEST,
+      options?.lists ?? (async () => ({ chats: RECENT_DIGEST })),
       undefined,
       undefined,
       options?.turnEndWaitMs
@@ -145,6 +150,7 @@ async function setupWiredBotChat(options?: {
     },
     launchedInstructions: (id: string) => turnContext.launchedInstructions?.(id) ?? null,
     compacted: (id: string) => turnContext.compacted?.(id),
+    unrun: (id: string, messageId: string) => turnContext.unrun?.(id, messageId),
     compactionGeneration: (id: string) => turnContext.compactionGeneration?.(id) ?? 0,
     handedOver: (id: string, msg: AgentJournalMessageItem) => turnContext.handedOver?.(id, msg),
     turnRunning: (id: string) => turnContext.turnRunning?.(id),
@@ -192,6 +198,7 @@ async function setupWiredBotChat(options?: {
     },
     wrapAdapter: (scripted) => ({
       ...scripted,
+      awaitStoppedRequestEnd: async () => options?.onStoppedRequest?.(),
       acquire: async (input) => {
         await launchedOnAcquire()
         return scripted.acquire(input)
@@ -650,4 +657,108 @@ it('persists only the SOUL.md content the turn wrote so a concurrent external ed
   const resumed = await chat.sendAndComplete(textMsg('After restart'))
   expect(resumed).toContain('Your SOUL.md was updated')
   expect(resumed).toContain(SOUL_EXTERNAL.trim())
+})
+
+it('invalidates a possibly delivered list on disk even when its old value returns', async () => {
+  let changed = false
+  const chat = await setupWiredBotChat({
+    lists: async () => ({
+      chats: changed ? { text: 'New conversation', key: 'new' } : RECENT_DIGEST,
+      work: { text: 'Unchanged task', key: 'fixed' }
+    })
+  })
+  await chat.sendAndComplete(textMsg('Start'))
+  changed = true
+  rig!.dispatch.mockRejectedValueOnce(new Error('lost acknowledgement'))
+  expect(await chat.sendAndComplete(textMsg('Next'))).toContain('New conversation')
+  await chat.restartOrca()
+  changed = false
+  const recovered = await chat.sendAndComplete(textMsg('After restart'))
+  expect(recovered).toContain(RECENT_DIGEST.text)
+  expect(recovered).not.toContain('Unchanged task')
+  expect(await chat.sendAndComplete(textMsg('Again'))).toBe('Again')
+})
+
+async function admitListUpdate(update: BotTurnLists) {
+  let lists: BotTurnLists = { chats: RECENT_DIGEST, work: { key: 'one', text: 'First job' } }
+  const settled = Promise.withResolvers<void>()
+  const chat = await setupWiredBotChat({
+    onStoppedRequest: () => settled.resolve(unrun()),
+    lists: async () => lists
+  })
+  await chat.sendAndComplete(textMsg('Initial'))
+  lists = update
+  const before = rig!.store.getRecord(SESSION)?.botContextKeys?.recentChats
+  const { id, result } = rig!.send('Stopped')
+  expect((await result).ok).toBe(true)
+  await eventually(() => {
+    const key = rig!.store.getRecord(SESSION)?.botContextKeys?.recentChats
+    expect(key).toBeDefined()
+    expect(key).not.toBe(before)
+    expect(key).not.toContain('?')
+  })
+  const unrun = () =>
+    rig!.host.settleLateDispatch({
+      sessionId: SESSION,
+      clientMessageId: id,
+      state: 'rejected',
+      unrun: true,
+      ...agentSessionFailureWords(agentSessionFailureFact('cancelled'), { surface: 'rejection' })
+    })
+  const stop = async () => {
+    expect((await rig!.stop()).ok).toBe(true)
+  }
+  return { chat, id, stop, unrun, settled: settled.promise }
+}
+
+it('retries an unrun clear after immediate workspace sleep and host restart', async () => {
+  const { chat, stop, settled } = await admitListUpdate({ chats: RECENT_DIGEST, work: null })
+  await stop()
+  const sleep = await rig!.host.sleepWorkspace(folderWorkspaceKey(HOME_ID))
+  expect(sleep.stoppedSessionIds).toContain(SESSION)
+  await settled
+  await chat.restartOrca()
+  const recovered = await chat.sendAndComplete(textMsg('Next'))
+  expect(recovered).toContain('[Orca: you have no live work now:')
+  expect(recovered).not.toContain('chat-tango')
+  expect(await chat.sendAndComplete(textMsg('Again'))).toBe('Again')
+})
+
+it('keeps the unrun chat pending across an overlapping work receipt and restart', async () => {
+  const lists = {
+    chats: { key: 'two', text: 'chat-sierra' },
+    work: { key: 'two', text: 'Stopped job' }
+  }
+  const { chat, id, stop, settled, unrun } = await admitListUpdate(lists)
+  // Commit the rejection but hold its receipt until the next input has been rendered.
+  const journal = rig!.journal()
+  const settle = journal.settleLateDispatch.bind(journal)
+  const dispatched = Promise.withResolvers<void>()
+  journal.settleLateDispatch = async (input) => {
+    const result = await settle(input)
+    if (input.clientMessageId === id) {
+      await dispatched.promise
+    }
+    return result
+  }
+  await stop()
+  await eventually(() => expect(rig!.store.getRecord(SESSION)?.lease.claimStatus).toBe('released'))
+  lists.work = { key: 'three', text: 'New job' }
+  rig!.dispatch.mockImplementationOnce(async () => {
+    dispatched.resolve()
+    // Drain the journal and host lane before committing the newer receipt.
+    await rig!.submission(id)
+    await rig!.host.serialize(SESSION, async () => {})
+    return { state: 'admitted' as const }
+  })
+  const newer = await chat.sendAndComplete(textMsg('Next'))
+  expect(newer).toContain('New job')
+  expect(newer).not.toContain('chat-sierra')
+  await settled
+  await chat.restartOrca()
+  const recovered = await chat.sendAndComplete(textMsg('Recover'))
+  expect(recovered).toContain('chat-sierra')
+  expect(recovered).not.toContain('New job')
+  await unrun()
+  expect(await chat.sendAndComplete(textMsg('Again'))).toBe('Again')
 })

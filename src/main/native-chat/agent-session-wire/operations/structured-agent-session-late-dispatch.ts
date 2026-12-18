@@ -1,3 +1,4 @@
+import { agentSessionInstructionsContext } from '../../../runtime/agent-session/records/agent-session-instructions-receipt'
 import type {
   AgentJournalAnsweredTurnIdentity,
   AgentJournalNotAnswered
@@ -65,6 +66,15 @@ export async function settleStructuredAgentSessionLateDispatch(
             ...(input.answeredInTurn ? { answeredInTurn: input.answeredInTurn } : {}),
             fence
           }
+  const unrun =
+    settlement.state === 'rejected' && settlement.unrun
+      ? context.deps.turnContext?.unrun
+      : undefined
+  const conversation = () => {
+    const record = context.deps.store.getRecord(input.sessionId)
+    return record && agentSessionInstructionsContext(record)
+  }
+  const original = unrun && conversation()
   try {
     // Use the journal queue: it drains before close, while host serialization may run after teardown.
     await whileStructuredAgentSessionHandingOver(
@@ -74,6 +84,32 @@ export async function settleStructuredAgentSessionLateDispatch(
         // Earlier provider facts take their writer position before this receipt.
         context.sealEventSink(input.sessionId)
         const handover = await session.journal.settleLateDispatch(settlement)
+        if (unrun && original) {
+          const { sessionId, clientMessageId } = input
+          const send = await session.journal.reads.submission(clientMessageId)
+          // A send withdrawn inside admission hasn't been handed over and still holds the lane.
+          if (send?.dispatchState !== 'rejected' || send.handedOverAt === undefined) {
+            return
+          }
+          // Order this correction after any in-flight send, before later plans read its keys.
+          const place = context.deliveryOrder.reserve(sessionId)
+          try {
+            await place.before
+            await context.serialize(sessionId, async () => {
+              // Sleep can evict the handle without replacing the conversation.
+              if (conversation() !== original) {
+                return
+              }
+              const keys = unrun(sessionId, clientMessageId)
+              if (keys) {
+                // Stop may already have released the child. Merge into an existing receipt only.
+                await context.deps.store.updateRecord(sessionId, { kind: 'bot-context-keys', keys })
+              }
+            })
+          } finally {
+            place.release()
+          }
+        }
         // An unrun card goes back to its queue and keeps its check for the next delivery.
         if (
           settlement.state === 'accepted' ||

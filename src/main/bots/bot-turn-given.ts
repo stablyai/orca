@@ -1,6 +1,7 @@
 // What a bot chat's agent was given, as far as Orca knows: per session, in memory.
 import type { AgentSessionBotContextKeys } from '../../shared/agent-session/lifecycle/agent-session-record'
 import { botContextNoteBody, type BotContextChange } from '../../shared/bots/bot-context-note'
+import { type BotListReceipt, restoredBotLists, freshBotLists } from './bot-turn-lists'
 import type { BotMemoryTopics } from './bot-turn-memory-update'
 import {
   botMemoryKnown,
@@ -36,8 +37,7 @@ export type BotTurnGiven = BotTurnSkills & {
   topics: BotMemoryTopics | null
   /** memory/ when the running turn started (its key); null: unchecked. */
   topicsAtStart: string | null
-  /** The other chats' section the agent was given (its key); null: none yet. */
-  recentChats: string | null
+  lists: BotListReceipt
   /** Persisted idle-item memo (`JSON.stringify([[number, lastEventId], ...])`); null: none yet. */
   idleItems: string | null
   /** The record's version when `memory` was set: a change since by another writer is outside. */
@@ -81,7 +81,7 @@ export function launchedBotTurnGiven(launch: {
   const rewound =
     prior !== undefined && prior.orcaRules.recorded !== null && launch.orcaRules.recorded === null
   const kept = resumed && !rewound ? prior : undefined
-  const resumedKey = <K extends keyof AgentSessionBotContextKeys>(k: K) =>
+  const resumedKey = <K extends 'soul' | 'memory' | 'idleItems'>(k: K) =>
     resumed ? (kept ? kept[k] : (recordedKeys?.[k] ?? null)) : null
   const soul = delivered ? launchedHomeKeys.soul : resumedKey('soul')
   const memory = delivered ? launchedHomeKeys.memory : resumedKey('memory')
@@ -103,7 +103,7 @@ export function launchedBotTurnGiven(launch: {
     launchedHomeKeys,
     topics: resumed ? (prior?.topics ?? null) : null,
     topicsAtStart: null,
-    recentChats: resumedKey('recentChats'),
+    lists: resumed ? (kept?.lists ?? restoredBotLists(recordedKeys?.recentChats)) : freshBotLists(),
     idleItems: resumedKey('idleItems'),
     memoryRecord: launch.memoryRecord,
     memoryAtStart: null,
@@ -126,7 +126,8 @@ export function clearedBotTurnFiles(entry: BotTurnGiven): Partial<BotTurnGiven> 
     soul: null,
     memory: null,
     memoryText: null,
-    recentChats: null,
+    // An in-flight send can populate even a previously empty list after compaction.
+    lists: restoredBotLists(),
     idleItems: null,
     lastHad: {
       soul: entry.soul ?? entry.lastHad.soul,

@@ -143,6 +143,7 @@ export async function readBotChatTree(
  *  omitted from `tree.chats` because it lists only as a worker row, and each session's chat. */
 export type BotChatTreeParts = {
   tree: BotChatHostTree
+  unreadWorkerIds?: ReadonlySet<string>
   placed: ReturnType<typeof placeBotChatDispatches>
   workerChats: readonly BotChatFacts[]
   rootOf: (sessionId: string) => string
@@ -207,6 +208,7 @@ export async function readBotChatTreeParts(
   const extras: BotChatTreeExtra[] = []
   // Unreadable worker records must not hide the chats.
   const dispatchIds = workerRecordDispatchIds(shownChats, placed, extras, page)
+  let unreadWorkerIds: ReadonlySet<string> | undefined
   const workers: OrchestrationSessionWorker[] = await (
     host.workerCache
       ? host.workerCache.read(
@@ -223,6 +225,7 @@ export async function readBotChatTreeParts(
         )
       : host.dispatchWorkers(dispatchIds)
   ).catch((error: unknown) => {
+    unreadWorkerIds = new Set(dispatchIds)
     console.error('[bots] failed to read workers for the chats tree:', error)
     return []
   })
@@ -273,7 +276,13 @@ export async function readBotChatTreeParts(
         )
       }
     : built
-  return { tree, placed, workerChats, rootOf }
+  return {
+    tree,
+    placed,
+    workerChats,
+    rootOf,
+    unreadWorkerIds
+  }
 }
 
 const sharedTreeBuilds = createSharedBotBuilds<BotChatTreeParts>()
