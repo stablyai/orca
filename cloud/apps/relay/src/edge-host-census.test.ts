@@ -2,14 +2,28 @@
 // and /v1/admin/edge-host-index-backfill): counts only, a sealed cursor, paced edge calls, and the
 // census never calls a mutating edge op.
 import { afterEach, describe, expect, it, vi } from 'vitest'
-vi.mock('./admin-token-verifier.js', () => ({
-  createAdminTokenVerifier: () => async (token: string) => token === 'deploy-token',
-  createReadOnlyAdminTokenVerifier: () => async () => false,
-  createRegionalRehomeControlApplyTokenVerifier: () => async () => false,
-  createRegionalRehomeRuntimeTokenVerifier: () => async () => false,
-  createRegionalRehomeTokenVerifier: () => async () => false,
-  createRuntimeTokenVerifier: () => async () => false
-}))
+// The real route rule (relayAdminIdentityMayAccess) over test tokens named for their identity.
+vi.mock('./admin-token-verifier.js', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('./admin-token-verifier.js')>()
+  const identities: Record<string, Parameters<typeof actual.relayAdminIdentityMayAccess>[0]> = {
+    'deploy-token': 'deploy',
+    'monitor-token': 'monitor',
+    'capacity-token': 'capacity',
+    'fence-token': 'fence'
+  }
+  return {
+    ...actual,
+    createAdminTokenVerifier: () => async (token: string, route?: string) => {
+      const identity = identities[token]
+      return identity !== undefined && (!route || actual.relayAdminIdentityMayAccess(identity, route))
+    },
+    createReadOnlyAdminTokenVerifier: () => async () => false,
+    createRegionalRehomeControlApplyTokenVerifier: () => async () => false,
+    createRegionalRehomeRuntimeTokenVerifier: () => async () => false,
+    createRegionalRehomeTokenVerifier: () => async () => false,
+    createRuntimeTokenVerifier: () => async () => false
+  }
+})
 
 import { createRelayApp } from './app.js'
 import { openInMemoryRelayDatabase, type RelayDatabase } from './database.js'
@@ -276,6 +290,17 @@ describe('POST /v1/admin/edge-host-census and edge-host-index-backfill', () => {
     expect(JSON.stringify(body)).not.toMatch(/user-|censushost/)
     const second = (await (await post('/v1/admin/edge-host-census', { limit: 1, cursor: body.cursor })).json()) as { rows: number; cursor: string | null }
     expect(second).toMatchObject({ rows: 1, cursor: null })
+  })
+
+  it('refuses the monitor, capacity and fence identities on both routes, before any edge call', async () => {
+    const { post, fake } = await app([{ userId: 'user-a', relayHostId: host(1) }])
+    for (const token of ['monitor-token', 'capacity-token', 'fence-token', 'unknown-token']) {
+      const census = await post('/v1/admin/edge-host-census', {}, token)
+      const backfill = await post('/v1/admin/edge-host-index-backfill', { confirmation: 'INDEX_EDGE_HOSTS' }, token)
+      expect([401, 403]).toContain(census.status)
+      expect([401, 403]).toContain(backfill.status)
+    }
+    expect(fake.calls).toEqual([])
   })
 
   it('refuses a bad body, a foreign cursor, a page or rate past the cap', async () => {

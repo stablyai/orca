@@ -26,8 +26,10 @@ export type EdgeCensusObjectCheck = 'inspect' | 'verify'
 
 export const EDGE_CENSUS_PAGE_MAX = 50
 export const EDGE_CENSUS_RATE_MAX = 20
-// One page stops taking new rows past this, so an admin call never holds for long.
-export const EDGE_CENSUS_PAGE_BUDGET_MS = 20_000
+// One page stops taking new rows past this. A row already started still finishes (at most two
+// edge calls of up to 3 s each), so a page answers well inside the director's 30 s request
+// timeout.
+export const EDGE_CENSUS_PAGE_BUDGET_MS = 12_000
 // No credential hashes to this (43 base64url characters, all zero bits).
 const NO_CREDENTIAL_HASH = 'A'.repeat(43)
 const CURSOR_INFO = 'orca-relay-edge-host-census-cursor/v1'

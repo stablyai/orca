@@ -1684,7 +1684,8 @@ export function createRelayApp(
   const edgeHostCensusRoute = (mode: EdgeCensusMode) => async (context: Context) => {
     const bearer = readBearer(context.req.header('authorization'))
     if (config.role !== 'director') { return context.json({ error: 'director_only' }, 404) }
-    if (!bearer || !(await verifyAdminToken(bearer))) {
+    // Deploy identity only: the route check refuses the monitor, capacity and other identities.
+    if (!bearer || !(await verifyAdminToken(bearer, context.req.path))) {
       return context.json({ error: 'invalid_token' }, 401)
     }
     if (requestTooLarge(context.req.header('content-length'))) {
