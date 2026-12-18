@@ -106,6 +106,18 @@ function indentCode(
   return indentLines(text, first, stop, outdent, block.container)
 }
 
+function selectionTouchesCodeBlock(text: string, firstStart: number, lastStart: number): boolean {
+  for (const { line, block } of fencedLines(text)) {
+    if (line.start > lastStart) {
+      return false
+    }
+    if (line.start >= firstStart && block !== null) {
+      return true
+    }
+  }
+  return false
+}
+
 function indentSelection(
   text: string,
   start: number,
@@ -114,7 +126,8 @@ function indentSelection(
 ): MarkdownTextChange[] | null {
   const stop = selectionStop(text, start, end)
   const first = lineAt(text, start)
-  if (first.start === lineAt(text, stop).start) {
+  const last = lineAt(text, stop)
+  if (first.start === last.start || selectionTouchesCodeBlock(text, first.start, last.start)) {
     return null
   }
   return indentLines(text, first, stop, outdent)

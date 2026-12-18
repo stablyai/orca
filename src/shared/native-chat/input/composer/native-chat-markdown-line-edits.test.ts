@@ -190,5 +190,18 @@ describe('markdown line edits', () => {
     expect(shiftTab('  «one\n»two')).toBeNull()
     expect(shiftTab('«one\ntwo»')).toBeNull()
     expect(tab('«\n\n»')).toBeNull()
+
+    // Selections touching or crossing fenced code blocks are rejected.
+    expect(tab('«intro\n```\na»')).toBeNull()
+    expect(shiftTab('  «intro\n  ```\n  a»')).toBeNull()
+    expect(tab('«intro\n```ts\n»a')).toBeNull()
+    expect(tab('```\na\n«```\nb»')).toBeNull()
+    expect(tab('«intro\n```\na\n```\noutro»')).toBeNull()
+
+    // Prose strictly before or after a fenced code block still indents and outdents.
+    expect(tab('«one\ntwo»\n```\na\n```')).toBe('  «one\n  two»\n```\na\n```')
+    expect(shiftTab('  «one\n  two»\n```\na\n```')).toBe('«one\ntwo»\n```\na\n```')
+    expect(tab('```\na\n```\n«one\ntwo»')).toBe('```\na\n```\n  «one\n  two»')
+    expect(shiftTab('```\na\n```\n  «one\n  two»')).toBe('```\na\n```\n«one\ntwo»')
   })
 })
