@@ -98,16 +98,18 @@ function harness(visible: boolean, foreignPort = false) {
       exitWatch(1)
     }
   }
-  return { supervisor, host, published, launches, settled, kill }
+  return { supervisor, host, published, launches, settled, kill, retired: () => retired }
 }
 
 describe('WSL liveness after a lasting launch refusal', () => {
   it('launches nothing more for background work until the user connects', async () => {
-    const { supervisor, published, launches, settled, kill } = harness(true)
+    const { supervisor, published, launches, settled, kill, retired } = harness(true)
     await supervisor.connect(DISTRO)
     kill()
     await settled()
     expect(published.at(-1)).toMatchObject({ state: 'failed', reason: S2.message })
+    // A dial into the dead server's bridge would spawn wsl.exe on every client reconnect.
+    await vi.waitFor(() => expect(retired()).toBe(true))
 
     launches.length = 0
     published.length = 0
