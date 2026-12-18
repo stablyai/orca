@@ -3,6 +3,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
 import type { PluginInstallSource } from '../../../shared/plugins/installation/plugin-install-lockfile'
+import { bootstrapBundledPlugins } from '../bootstrap/plugin-bundled-bootstrap'
 import {
   installBundledPlugin,
   installPluginFromLocalPath,
@@ -75,7 +76,9 @@ describe('plugin install trust', () => {
       false
     ],
     ['github.tools', { kind: 'git', url: 'https://github.com/acme/t.git', ref: '' }, false],
-    ['acme.tools', { kind: 'git', url: 'https://github.com/acme/t.git', ref: '' }, true]
+    ['acme.tools', { kind: 'git', url: 'https://github.com/acme/t.git', ref: '' }, true],
+    ['quibo.tools', { kind: 'git', url: 'https://github.com/acme/t.git', ref: '' }, false],
+    ['quibo.tools', { kind: 'bundled', bundleId: 'quibo.tools' }, true]
   ])('accepts reserved %s only from the official catalog', (key, source, accepted) => {
     expect(pluginInstallTrustError(key, source)).toBe(accepted ? null : refused(key))
   })
@@ -112,6 +115,18 @@ describe('plugin install trust', () => {
       kind: 'bundled',
       bundleId: 'stablyai.orca-skills'
     })
+  })
+
+  it('installs the Quibo plugin from the shipped bundle index', async () => {
+    const userDataPath = await tempRoot('orca-bundle-index-')
+
+    const result = await bootstrapBundledPlugins({
+      root: join(process.cwd(), 'resources', 'plugins', 'launch'),
+      userDataPath,
+      hostVersion: '1.4.214'
+    })
+
+    expect(result.installed).toContain('quibo.quibo-factory')
   })
 
   it('blocks a killed plugin even when the caller bypasses marketplace UI', async () => {

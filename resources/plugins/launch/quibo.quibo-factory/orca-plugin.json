@@ -1,0 +1,14 @@
+{
+  "manifestVersion": 2,
+  "execution": "trusted-worker",
+  "id": "quibo-factory",
+  "publisher": "quibo",
+  "name": "Quibo Factory",
+  "version": "0.1.0",
+  "description": "Connects Quibo to the software factory: tickets, agent sessions and inbox.",
+  "engines": { "orca": ">=1.4.0" },
+  "pluginApi": 1,
+  "main": "worker/main.mjs",
+  "contributes": {},
+  "capabilities": [{ "kind": "storage:own" }]
+}

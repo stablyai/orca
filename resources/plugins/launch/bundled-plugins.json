@@ -2,6 +2,11 @@
   "version": 1,
   "plugins": [
     {
+      "pluginKey": "quibo.quibo-factory",
+      "path": "quibo.quibo-factory",
+      "contentHash": "911535911d3093fbb47908bb10b26ffa7e468d40e075201da63f5e4bcacbc0b9"
+    },
+    {
       "pluginKey": "stablyai.orca-github-vscode-theme",
       "path": "stablyai.orca-github-vscode-theme",
       "contentHash": "7e17af8557dd0163ee0bc74aca3a6eb227f00bdd4b2ca04a68d78d891a24afb3"

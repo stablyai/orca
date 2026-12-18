@@ -9,6 +9,7 @@ import { PLUGIN_MANIFEST_FILENAME, parsePluginManifest } from '../manifest/plugi
 import { pluginCatalogReleaseSchema } from '../catalog/plugin-catalog-release'
 import {
   OFFICIAL_PLUGIN_PUBLISHER,
+  QUIBO_PLUGIN_PUBLISHER,
   PLUGIN_MARKETPLACE_ENTRY_LIMIT,
   splitQualifiedPluginKey
 } from '../catalog/plugin-marketplace'
@@ -86,9 +87,11 @@ export function pluginManifestWarnings(raw: unknown): string[] {
   ]
 }
 
-// Why stablyai passes: install alone knows the catalog, and only the official one may use it.
+// Why stablyai and quibo pass: only install knows the source, and it enforces who may use them.
 function reservedPublisherError(publisher: string): string | null {
-  return isReservedPluginPublisher(publisher) && publisher !== OFFICIAL_PLUGIN_PUBLISHER
+  return isReservedPluginPublisher(publisher) &&
+    publisher !== OFFICIAL_PLUGIN_PUBLISHER &&
+    publisher !== QUIBO_PLUGIN_PUBLISHER
     ? `"${publisher}" is reserved for official Orca plugins; use your own name`
     : null
 }

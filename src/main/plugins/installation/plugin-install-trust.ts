@@ -2,7 +2,7 @@ import type { PluginInstallSource } from '../../../shared/plugins/installation/p
 import {
   isOfficialMarketplaceGitSource,
   isOfficialOrganizationGitSource,
-  hasOfficialPluginPublisher,
+  hasBundledPluginPublisher,
   isReservedPluginIdentity
 } from '../../../shared/plugins/catalog/plugin-marketplace'
 
@@ -11,9 +11,9 @@ export function pluginInstallTrustError(
   source: PluginInstallSource
 ): string | null {
   if (source.kind === 'bundled') {
-    return source.bundleId === pluginKey && hasOfficialPluginPublisher(pluginKey)
+    return source.bundleId === pluginKey && hasBundledPluginPublisher(pluginKey)
       ? null
-      : 'bundled plugins must use the official stablyai publisher'
+      : 'bundled plugins must use the stablyai or quibo publisher'
   }
   if (!isReservedPluginIdentity(pluginKey)) {
     return null

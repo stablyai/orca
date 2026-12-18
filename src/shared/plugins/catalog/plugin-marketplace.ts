@@ -20,6 +20,7 @@ export const PLUGIN_MARKETPLACE_ENTRY_LIMIT = 2_048
 export const PLUGIN_MARKETPLACE_CATEGORY_LIMIT = 16
 
 export const OFFICIAL_PLUGIN_PUBLISHER = 'stablyai'
+export const QUIBO_PLUGIN_PUBLISHER = 'quibo'
 export const OFFICIAL_PLUGIN_ID_PREFIX = 'orca-'
 export const OFFICIAL_MARKETPLACE_OWNER = 'stablyai'
 export const OFFICIAL_MARKETPLACE_REPOSITORY = 'orca-plugins'
@@ -256,6 +257,14 @@ export function isReservedPluginIdentity(pluginKey: string): boolean {
 /** Orca's own publisher; reserved, so only the official catalog and bundled content carry it. */
 export function hasOfficialPluginPublisher(pluginKey: string): boolean {
   return splitQualifiedPluginKey(pluginKey)?.publisher === OFFICIAL_PLUGIN_PUBLISHER
+}
+
+// Why separate from official: Quibo ships its own bundled plugins but is not Orca.
+export function hasBundledPluginPublisher(pluginKey: string): boolean {
+  return (
+    hasOfficialPluginPublisher(pluginKey) ||
+    splitQualifiedPluginKey(pluginKey)?.publisher === QUIBO_PLUGIN_PUBLISHER
+  )
 }
 
 export {
