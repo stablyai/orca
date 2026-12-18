@@ -8,7 +8,8 @@ import {
 } from '../source-control/hosted-review-git-options'
 import {
   createStaleMergedReviewMemos,
-  isStaleMergedReview
+  isStaleMergedReview,
+  type MergedReviewCommits
 } from '../source-control/stale-merged-review'
 
 export type BranchLookupOptions = HostedReviewExecutionOptions & {
@@ -22,17 +23,27 @@ const COMMITS_PAGE_LIMIT = 50
 const COMMITS_MAX_PAGES = 10
 const staleMergedReviewMemos = createStaleMergedReviewMemos()
 
-async function readPullRequestCommitIds(
+type RawCommit = { sha?: string | null; parents?: { sha?: string | null }[] | null }
+
+async function readPullRequestCommits(
   apiBase: string,
   commitsPath: string
-): Promise<ReadonlySet<string>> {
+): Promise<MergedReviewCommits> {
   const ids = new Set<string>()
+  const parents = new Set<string>()
   for (let page = 1; page <= COMMITS_MAX_PAGES; page += 1) {
-    // verification and files are the costly parts of each commit; membership needs only the sha.
-    const commits = await requestJsonAtBase<{ sha?: string | null }[]>(
+    let hasMore = false
+    // The commit graph needs neither signature verification nor file details.
+    const commits = await requestJsonAtBase<RawCommit[]>(
       apiBase,
       commitsPath,
-      { searchParams: { page, limit: COMMITS_PAGE_LIMIT, verification: 'false', files: 'false' } },
+      {
+        searchParams: { page, limit: COMMITS_PAGE_LIMIT, verification: 'false', files: 'false' },
+        onResponse: (response) => {
+          // A server can cap page size below the requested limit.
+          hasMore = response.headers.get('x-hasmore') === 'true'
+        }
+      },
       true
     )
     if (!Array.isArray(commits)) {
@@ -40,12 +51,22 @@ async function readPullRequestCommitIds(
     }
     for (const commit of commits) {
       const id = commit?.sha?.trim().toLowerCase()
-      if (id) {
-        ids.add(id)
+      if (!id) {
+        throw new Error('Missing Gitea pull request commit SHA')
+      }
+      ids.add(id)
+      for (const parent of commit.parents ?? []) {
+        const parentId = parent.sha?.trim().toLowerCase()
+        if (parentId) {
+          parents.add(parentId)
+        }
       }
     }
-    if (commits.length < COMMITS_PAGE_LIMIT) {
-      return ids
+    if (!hasMore && commits.length < COMMITS_PAGE_LIMIT) {
+      // In the complete merge-base..PR-head range only the tip is nobody's parent.
+      // Missing parent links can leave several candidates, so never guess from page order.
+      const tips = [...ids].filter((id) => !parents.has(id))
+      return { ids, head: tips.length === 1 ? tips[0] : null }
     }
   }
   throw new Error('Incomplete Gitea pull request commit list')
@@ -96,14 +117,15 @@ export async function findVisibleBranchPullRequest(
       return raw
     }
     const commitsPath = `${pullsPath}/${encodeURIComponent(String(raw.number))}/commits`
+    // Forgejo and older Gitea can list the live branch tip unless the branch was deleted.
+    const headRef = raw.head?.ref?.trim()
+    const frozenRef = headRef !== branchName && headRef === `refs/pull/${raw.number}/head`
     const stale = await isStaleMergedReview({
       memos: staleMergedReviewMemos,
-      reviewHead: raw.head?.sha?.trim() || null,
+      reviewHead: frozenRef ? raw.head?.sha?.trim() || null : null,
       baseBranchName: raw.base?.ref?.trim() || undefined,
       commitsKey: JSON.stringify([apiBase, commitsPath]),
-      // A deleted head branch lists refs/pull/N/head, whose sha is frozen at the PR head.
-      reviewHeadMayBeLive: raw.head?.ref?.trim() === branchName,
-      readCommitIds: () => readPullRequestCommitIds(apiBase, commitsPath),
+      readCommits: () => readPullRequestCommits(apiBase, commitsPath),
       repoPath,
       connectionId,
       localGitOptions,

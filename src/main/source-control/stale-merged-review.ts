@@ -6,14 +6,23 @@ import {
 } from './merged-review-membership-memo'
 import { mergedReviewHeadIsEquivalent } from './merged-review-head-equivalence'
 
+export type MergedReviewCommits = {
+  ids: ReadonlySet<string>
+  head?: string | null
+}
+
 export type StaleMergedReviewMemos = {
-  commitIds: MergedReviewMembershipMemo<ReadonlySet<string>>
+  commits: MergedReviewMembershipMemo<MergedReviewCommits>
   rebaseProof: MergedReviewMembershipMemo<boolean>
 }
 
 export function createStaleMergedReviewMemos(): StaleMergedReviewMemos {
   return {
-    commitIds: new MergedReviewMembershipMemo(COMMIT_ID_SET_RETENTION),
+    commits: new MergedReviewMembershipMemo<MergedReviewCommits>({
+      ...COMMIT_ID_SET_RETENTION,
+      weight: ({ ids }) => COMMIT_ID_SET_RETENTION.weight(ids),
+      ttl: ({ ids }) => COMMIT_ID_SET_RETENTION.ttl(ids)
+    }),
     // The rebase proof spawns several git processes; polling must not repeat it for an unchanged key.
     rebaseProof: new MergedReviewMembershipMemo<boolean>({
       weight: () => 1,
@@ -27,20 +36,18 @@ export function createStaleMergedReviewMemos(): StaleMergedReviewMemos {
 /** An unlinked merged review from an earlier use of a reused branch name is history, not this branch's review. */
 export async function isStaleMergedReview(args: {
   memos: StaleMergedReviewMemos
+  // Only use a head frozen at merge time. Other providers derive it from the commit list.
   reviewHead: string | null
   baseBranchName: string | undefined
   // Identifies the review's commit list across polls.
   commitsKey: string
-  // Forgejo and older Gitea list the live branch tip, which a reused branch moves past the review.
-  reviewHeadMayBeLive?: boolean
-  readCommitIds: () => Promise<ReadonlySet<string>>
+  readCommits: () => Promise<MergedReviewCommits>
   repoPath: string
   connectionId?: string | null
   localGitOptions: HostedReviewLocalGitOptions
   currentHeadOid?: string | null
   userRefresh?: boolean
 }): Promise<boolean> {
-  const { reviewHead } = args
   const currentHead =
     args.currentHeadOid?.trim() ||
     (await readCurrentReviewHead(args.repoPath, args.connectionId, args.localGitOptions))
@@ -48,18 +55,19 @@ export async function isStaleMergedReview(args: {
   if (!currentHead) {
     return false
   }
-  if (reviewHead === currentHead && !args.reviewHeadMayBeLive) {
+  if (args.reviewHead === currentHead) {
     return false
   }
   // A checkout behind the merged review (web-applied suggestion, push from another clone) is still this review.
-  const commitIds = await args.memos.commitIds
-    .read(args.commitsKey, args.readCommitIds, { refreshFailed: args.userRefresh })
+  const commits = await args.memos.commits
+    .read(args.commitsKey, args.readCommits, { refreshFailed: args.userRefresh })
     // A transient commits failure keeps the review, so it cannot refuse Create PR for the failure TTL.
     .catch(() => null)
-  if (!commitIds || commitIds.has(currentHead.toLowerCase())) {
+  if (!commits || commits.ids.has(currentHead.toLowerCase())) {
     return false
   }
-  if (!reviewHead || (args.reviewHeadMayBeLive && !commitIds.has(reviewHead.toLowerCase()))) {
+  const reviewHead = args.reviewHead ?? commits.head
+  if (!reviewHead) {
     return true
   }
   // A local rebase mints a SHA the forge never saw; prove it adds nothing beyond the merged review.

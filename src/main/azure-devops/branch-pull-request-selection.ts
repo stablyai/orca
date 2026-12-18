@@ -112,7 +112,7 @@ export async function isStaleCompletedPullRequest(args: {
     reviewHead,
     baseBranchName: raw.targetRefName?.replace(/^refs\/heads\//, ''),
     commitsKey: JSON.stringify([args.repo.apiBaseUrl, commitsPath, reviewHead]),
-    readCommitIds: () => readPullRequestCommitIds(args.repo, commitsPath),
+    readCommits: async () => ({ ids: await readPullRequestCommitIds(args.repo, commitsPath) }),
     repoPath: args.repoPath,
     connectionId: args.connectionId,
     localGitOptions: args.localGitOptions,

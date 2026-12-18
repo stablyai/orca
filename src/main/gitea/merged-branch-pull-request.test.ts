@@ -41,7 +41,11 @@ type ListedPullRequest = {
   head: { ref: string; label?: string; sha?: string }
 }
 
-function serve(listed: ListedPullRequest[], commits: string[]): string[] {
+function serve(
+  listed: ListedPullRequest[],
+  commits: (string | { sha: string; parents: { sha: string }[] })[],
+  pageCap = 50
+): string[] {
   invalidateGiteaPullRequestScanForRepo({
     host: 'gitea.example',
     owner: 'team',
@@ -73,9 +77,12 @@ function serve(listed: ListedPullRequest[], commits: string[]): string[] {
       if (url.pathname.endsWith('/commits')) {
         commitsRequests.push(url.pathname)
         const page = Number(url.searchParams.get('page'))
-        const limit = Number(url.searchParams.get('limit'))
+        const limit = Math.min(pageCap, Number(url.searchParams.get('limit')))
         return Response.json(
-          commits.slice((page - 1) * limit, page * limit).map((sha) => ({ sha }))
+          commits
+            .slice((page - 1) * limit, page * limit)
+            .map((commit) => (typeof commit === 'string' ? { sha: commit } : commit)),
+          { headers: { 'X-HasMore': String(page * limit < commits.length) } }
         )
       }
       return Response.json({ state: 'success', statuses: [] })
@@ -141,6 +148,32 @@ it('ignores a reused-branch merged PR whose listed head is the live branch tip',
   expect(await getGiteaPullRequestForBranchOrThrow('/repo', 'feature')).toBeNull()
   expect(headIsEquivalent).not.toHaveBeenCalled()
 })
+
+it.each([
+  { number: 18, pageCap: 50 },
+  { number: 19, pageCap: 1 }
+])(
+  'keeps an equivalent rebase after the live branch moves (server page cap $pageCap)',
+  async ({ number, pageCap }) => {
+    const sideCommit = 'd'.repeat(40)
+    serve(
+      [{ number, head: { ref: 'feature', sha: NEW_HEAD } }],
+      [
+        OLD_EARLIER_COMMIT,
+        { sha: OLD_HEAD, parents: [{ sha: OLD_EARLIER_COMMIT }, { sha: sideCommit }] },
+        sideCommit
+      ],
+      pageCap
+    )
+    readHead.mockResolvedValue('e'.repeat(40))
+    headIsEquivalent.mockImplementation(async ({ reviewHeadOid }) => reviewHeadOid === OLD_HEAD)
+
+    expect(await getGiteaPullRequestForBranchOrThrow('/repo', 'feature')).toMatchObject({
+      number,
+      state: 'merged'
+    })
+  }
+)
 
 it('trusts the listed head of a merged PR whose head branch was deleted', async () => {
   const commitsRequests = serve(
