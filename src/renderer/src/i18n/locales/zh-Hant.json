@@ -15179,7 +15179,8 @@
           "stale": "無法重新整理，內容可能已過時。",
           "refreshLabel": "重新整理 {{value0}}",
           "removeLabel": "移除 {{value0}}",
-          "done": "完成"
+          "done": "完成",
+          "windowsGitMissing": "即使使用 WSL，Orca 仍需要 Windows 上的 Git。請安裝 Git for Windows，或將 Git 加入 Windows 的 PATH，然後重新啟動 Orca 並再試一次。"
         },
         "PluginRemoveDialog": {
           "cancel": "取消",

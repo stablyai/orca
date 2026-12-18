@@ -15194,7 +15194,8 @@
           "stale": "Couldn’t refresh. May be out of date.",
           "refreshLabel": "Refresh {{value0}}",
           "removeLabel": "Remove {{value0}}",
-          "done": "Done"
+          "done": "Done",
+          "windowsGitMissing": "Orca needs Git on Windows, even if you use WSL. Install Git for Windows or add Git to your Windows PATH, then restart Orca and retry."
         },
         "PluginRemoveDialog": {
           "title": "Remove {{value0}}?",

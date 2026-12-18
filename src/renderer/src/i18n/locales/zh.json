@@ -14113,7 +14113,8 @@
           "stale": "无法刷新。可能已过时",
           "refreshLabel": "刷新 {{value0}}",
           "removeLabel": "移除 {{value0}}",
-          "done": "完成"
+          "done": "完成",
+          "windowsGitMissing": "即使使用 WSL，Orca 也需要 Windows 上的 Git。请安装 Git for Windows，或将 Git 添加到 Windows 的 PATH，然后重启 Orca 并重试。"
         },
         "PluginRemoveDialog": {
           "title": "移除 {{value0}}？",

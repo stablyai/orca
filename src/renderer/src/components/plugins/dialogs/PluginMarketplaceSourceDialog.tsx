@@ -2,6 +2,8 @@ import { useSubmitAttempt, useFieldError } from '@/components/ui/field-error'
 import { useRef, useState } from 'react'
 import { Loader2, RefreshCw, Trash2 } from 'lucide-react'
 import type { PluginMarketplaceHostSourceState } from '../../../../../preload/api/plugins/plugin-host-api'
+import { CATALOG_WINDOWS_GIT_MISSING } from '../../../../../shared/plugins/catalog/plugin-marketplace-errors'
+import { readIpcErrorDetail } from '@/runtime/errors/ipc-error'
 import { useTranslate } from '@/i18n/use-translate'
 import { Button } from '../../ui/button'
 import { Badge } from '../../ui/badge'
@@ -25,6 +27,9 @@ type PluginMarketplaceSourceDialogProps = {
 }
 
 function sourceError(cause: unknown, fallback: string): string {
+  if (readIpcErrorDetail(cause) === CATALOG_WINDOWS_GIT_MISSING) {
+    return CATALOG_WINDOWS_GIT_MISSING
+  }
   console.warn('[plugins] marketplace source action failed:', cause)
   return fallback
 }
@@ -44,6 +49,9 @@ export function PluginMarketplaceSourceDialog({
   const urlError = useFieldError(attempted && !url.trim())
   const [busyAction, setBusyAction] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
+  const missingGit = error
+    ? error === CATALOG_WINDOWS_GIT_MISSING
+    : sources.some((source) => source.error === CATALOG_WINDOWS_GIT_MISSING)
 
   const [prevOpen, setPrevOpen] = useState(open)
   if (prevOpen !== open) {
@@ -313,7 +321,16 @@ export function PluginMarketplaceSourceDialog({
             </div>
           )}
         </div>
-        {error ? <p className="text-sm text-destructive">{error}</p> : null}
+        {missingGit ? (
+          <p role="alert" className="text-sm text-destructive">
+            {t(
+              'auto.components.settings.PluginMarketplaceSourceDialog.windowsGitMissing',
+              'Orca needs Git on Windows, even if you use WSL. Install Git for Windows or add Git to your Windows PATH, then restart Orca and retry.'
+            )}
+          </p>
+        ) : error ? (
+          <p className="text-sm text-destructive">{error}</p>
+        ) : null}
         <DialogFooter>
           <Button
             variant="ghost"

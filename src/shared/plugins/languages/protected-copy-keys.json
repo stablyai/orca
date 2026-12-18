@@ -413,6 +413,7 @@
     "auto.components.settings.PluginMarketplaceSourceDialog.urlDescription",
     "auto.components.settings.PluginMarketplaceSourceDialog.urlLabel",
     "auto.components.settings.PluginMarketplaceSourceDialog.urlPlaceholder",
+    "auto.components.settings.PluginMarketplaceSourceDialog.windowsGitMissing",
     "auto.components.settings.PluginNotOfficialWarning.community",
     "auto.components.settings.PluginNotOfficialWarning.install",
     "auto.components.settings.PluginNotOfficialWarning.installed",

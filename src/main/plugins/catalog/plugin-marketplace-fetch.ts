@@ -12,6 +12,7 @@ import {
 import { formatPluginSchemaIssues } from '../../../shared/plugins/manifest/plugin-schema-issues'
 import { parseJsonWithoutByteOrderMark } from '../../../shared/text/byte-order-mark'
 import { gitExecFileAsyncBuffer } from '../../git/command-runner/git-exec-file'
+import { rethrowCatalogGitError } from './plugin-catalog-git-error'
 import { isMaxBufferOverflowError } from '../../git/command-runner/process-capture/max-buffer-overflow'
 import {
   createCatalogBufferMemo,
@@ -71,9 +72,16 @@ export type FetchPluginMarketplaceOptions = {
 }
 
 /** System Git retains private-repo SSH agent and credential-helper support. */
-export async function fetchPluginMarketplace(
+export function fetchPluginMarketplace(
   source: PluginMarketplaceRegisteredSource,
   options: FetchPluginMarketplaceOptions = {}
+): Promise<PluginMarketplaceFetchResult> {
+  return fetchCatalog(source, options).catch(rethrowCatalogGitError)
+}
+
+async function fetchCatalog(
+  source: PluginMarketplaceRegisteredSource,
+  options: FetchPluginMarketplaceOptions
 ): Promise<PluginMarketplaceFetchResult> {
   const { url } = source.source
   const cached = options.cachedSnapshot
