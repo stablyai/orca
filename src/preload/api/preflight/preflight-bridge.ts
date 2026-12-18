@@ -6,6 +6,7 @@ import type { ZCodeInteractiveCapability } from '../../../shared/agent-launch/in
 
 export const preflightApi = {
   check: (args?: {
+    reuseWslHostedCli?: boolean
     force?: boolean
     wakeWslDistro?: boolean
   }): Promise<{

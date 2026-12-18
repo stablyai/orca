@@ -112,6 +112,27 @@ describe('resolveWindowDropTarget', () => {
     expect(resolveWindowDropTarget(source, 1000, 200)).toBe('win-source')
   })
 
+  it('resolves a maximized peer window on a second display including Win32 border overhang and near-edge drops', () => {
+    // Win32 maximized windows extend 8 px outside their display work area onto adjacent displays.
+    const source = makeWindowEntry({
+      windowKey: 'main',
+      kind: 'main',
+      bounds: { x: -8, y: -8, width: 1936, height: 1056 }
+    })
+    const peer = makeWindowEntry({
+      windowKey: 'win-b',
+      kind: 'workspace',
+      bounds: { x: 1912, y: -8, width: 1936, height: 1056 }
+    })
+    windows.push(source, peer)
+
+    // Near the shared monitor edge (12 px into display B) and inside display B both resolve to peer.
+    expect(resolveWindowDropTarget(source, 1932, 300)).toBe('win-b')
+    expect(resolveWindowDropTarget(source, 2600, 400)).toBe('win-b')
+    // Empty display C resolves to null (open new window).
+    expect(resolveWindowDropTarget(source, 4200, 400)).toBeNull()
+  })
+
   it('rejects null source or non-finite coordinates', () => {
     const source = makeWindowEntry({
       windowKey: 'win-source',

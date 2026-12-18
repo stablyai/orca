@@ -1,5 +1,6 @@
 import { useEffect, type RefObject } from 'react'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
+import { useEditorAutoFocusOwnerRef } from './editor-command-owner-context'
 import { matchesPendingEditorFocusRequest } from './pending-editor-focus-request'
 import { appStoreActions } from '@/store/actions'
 
@@ -24,6 +25,7 @@ export function useViewerPendingFocus(
       : null
   )
   const consumeEditorFocusRequest = appStoreActions.consumeEditorFocusRequest
+  const autoFocusOwnerRef = useEditorAutoFocusOwnerRef()
 
   useEffect(() => {
     if (!request) {
@@ -33,9 +35,9 @@ export function useViewerPendingFocus(
     // Why: a slow load must not pull focus back from wherever the user went after the open.
     const focusStayed =
       active === null || active === document.body || active === request.focusedAtOpen?.deref()
-    if (focusStayed && request.expiresAt > Date.now()) {
+    if (autoFocusOwnerRef.current !== false && focusStayed && request.expiresAt > Date.now()) {
       targetRef.current?.focus({ preventScroll: true })
     }
     consumeEditorFocusRequest(request.token)
-  }, [consumeEditorFocusRequest, request, targetRef])
+  }, [autoFocusOwnerRef, consumeEditorFocusRequest, request, targetRef])
 }

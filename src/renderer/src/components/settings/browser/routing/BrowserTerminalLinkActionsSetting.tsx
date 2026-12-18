@@ -33,7 +33,7 @@ export function BrowserTerminalLinkActionsSetting({
   )
   const description = t(
     'auto.components.settings.BrowserTerminalLinkActionsSetting.descriptionV3',
-    'Control clicks on detected file paths and URLs printed in terminal panes and chat transcripts.'
+    'Choose how links and file paths open in terminals and chats.'
   )
   const behavior = terminalLinkClickBehaviorFor(settings)
   const plainClickLabel = t(
@@ -42,7 +42,7 @@ export function BrowserTerminalLinkActionsSetting({
   )
   const plainClickDescription = t(
     'auto.components.settings.BrowserTerminalLinkActionsSetting.plainClickDescriptionV2',
-    'Choose whether a left-click shows actions, opens the link, or uses default behavior. Cmd/Ctrl-click always opens directly.'
+    'Choose what a click does. Cmd/Ctrl-click always opens the link directly.'
   )
   const plainClickAriaLabel = t(
     'auto.components.settings.BrowserTerminalLinkActionsSetting.plainClickAriaLabelV2',

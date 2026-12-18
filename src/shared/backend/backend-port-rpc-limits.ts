@@ -37,13 +37,14 @@ function validateLimit(limit: number, label: string): number {
 }
 
 function unrefTimer(timer: ReturnType<typeof setTimeout>): void {
+  const handle: unknown = timer
   if (
-    typeof timer === 'object' &&
-    timer !== null &&
-    'unref' in timer &&
-    typeof timer.unref === 'function'
+    typeof handle === 'object' &&
+    handle !== null &&
+    'unref' in handle &&
+    typeof handle.unref === 'function'
   ) {
-    timer.unref()
+    handle.unref()
   }
 }
 
@@ -53,6 +54,18 @@ export function readRpcControlField(message: unknown, field: string): string | n
   }
   const value: unknown = Object.getOwnPropertyDescriptor(message, field)?.value
   return typeof value === 'string' ? value : null
+}
+
+export type RpcControlMessage = { kind: 'ping' | 'pong' | 'ack' | 'cancel'; value: string }
+
+export function readRpcControlMessage(message: unknown): RpcControlMessage | null {
+  for (const kind of ['ping', 'pong', 'ack', 'cancel'] as const) {
+    const value = readRpcControlField(message, kind)
+    if (value !== null) {
+      return { kind, value }
+    }
+  }
+  return null
 }
 
 /** Per-channel concurrency pools so one saturated channel can never starve another. */

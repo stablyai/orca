@@ -27,6 +27,7 @@ export type AgentSessionQueuedMessagesResumeResult = {
 }
 
 export type AgentSessionQueueBatch = {
+  liveTurnId?: string
   revision: string
   messageIds: string[]
 }
@@ -86,6 +87,10 @@ export type AgentSessionQueuedMessage = {
   batchBlock?: AgentSessionQueueBatchBlock
   /** This one card is held, whatever the queue's pause: its conversion failed. */
   paused?: true
+  /** Whether a queue pause blocks automatic delivery of this card. Older hosts omit it. */
+  queuePaused?: boolean
+  /** The host admitted this card as background work. */
+  unattended?: true
   /** send_failed needs explicit Send; unknown markers remain held. queuePause is separate and published with the list. */
   pausedReason?: AgentSessionQueuedMessagePausedReason
   /** Only failed submissions return cards with reason/rejection; Stop/restart withdrawals wait again. Classify returnedRejection with returnedReason as the legacy fallback, exactly as submission rejection. */

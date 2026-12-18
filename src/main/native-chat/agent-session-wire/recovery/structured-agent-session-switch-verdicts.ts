@@ -28,15 +28,7 @@ import type { AutomaticAccountSwitchContinuedResult } from '../../../../shared/t
 export { eligibleAccountSwitchCut }
 export type { AccountSwitchVerdict, AccountSwitchHold, AccountSwitchRuntimeHooks }
 
-type CutRef =
-  | {
-      turnItemId: string
-      resetsAt?: number
-      signedOut?: { at: number; cause?: string; turnItemId?: string }
-    }
-  | null
-  | undefined
-type KeptCut = CutRef
+type CutRef = Pick<HostUsageLimitCut, 'turnItemId' | 'resetsAt' | 'signedOut'> | null | undefined
 type ContResult = AutomaticAccountSwitchContinuedResult
 
 /** Owns in-memory per-cut switch verdicts, hold predicates, waiters, and release reconciliation. */
@@ -98,13 +90,13 @@ export function createAccountSwitchVerdicts(
 
   const markSwitched = (key: string, sessionId: string, turnItemId: string) => {
     const existing = entries.get(key)
-    if (existing?.verdict === 'moved' || existing?.switchedAbandoned) {
-      return
+    if (existing?.verdict === 'moved' || existing?.switchedAbandoned || existing?.switched) {
+      return false
     }
     if (!existing) {
       dropSettledForSession(sessionId, key)
       insert(key, { sessionId, turnItemId, switched: true, waiters: new Set() })
-      return
+      return true
     }
     existing.switched = true
     if (existing.verdict !== undefined) {
@@ -114,6 +106,7 @@ export function createAccountSwitchVerdicts(
       }
       pending.add(key)
     }
+    return true
   }
 
   const confirmContinued = (id: string, cut: NonNullable<CutRef>) => {
@@ -205,18 +198,25 @@ export function createAccountSwitchVerdicts(
   const recordCandidates = (
     candidates: readonly AutomaticAccountSwitchCut[],
     moved: Extract<AutomaticAccountSwitchResult, AutomaticAccountSwitchCut> | undefined,
-    isMovedBySwitch: (id: string, cut: HostUsageLimitCut) => boolean,
+    moveFor: (cut: AutomaticAccountSwitchCut) => boolean | 'defer',
+    deferredKeys: Set<string>,
     processedKeys: Set<string>,
     released: Set<string>
   ) => {
+    let transitioned = false
     const movedList = moved ? (moved.handled?.length ? moved.handled : [moved]) : []
     const movedKeys = new Set(movedList.map((c) => cutKeyOf(c.id, c.cut)))
     for (const c of candidates) {
       const key = cutKeyOf(c.id, c.cut)
       const indexedTurn = c.cut.signedOut?.turnItemId ?? c.cut.turnItemId
+      const movedCut = movedKeys.has(key) || moveFor(c)
+      if (movedCut === 'defer') {
+        deferredKeys.add(key)
+        continue
+      }
       processedKeys.add(key)
-      if (movedKeys.has(key) || isMovedBySwitch(c.id, c.cut)) {
-        markSwitched(key, c.id, indexedTurn)
+      if (movedCut) {
+        transitioned = markSwitched(key, c.id, indexedTurn) || transitioned
         if (movedKeys.has(key) && entries.get(key)?.switched) {
           continued.noteMoved(key, c, moved)
         }
@@ -224,6 +224,7 @@ export function createAccountSwitchVerdicts(
         record(key, c.id, indexedTurn, 'stays', released)
       }
     }
+    return transitioned
   }
 
   const reconcilePass = async (
@@ -282,7 +283,7 @@ export function createAccountSwitchVerdicts(
     abandonSwitched([cutKeyOf(id, cut)], undefined, result)
   const failSwitched = (id: string, cut: NonNullable<CutRef>, reason: 'superseded' | 'failed') =>
     releaseSwitched(id, cut, reason === 'failed' ? 'failed_other' : 'not_continued')
-  const releaseSwitchedExcept = (id: string, keepCut: KeptCut) => {
+  const releaseSwitchedExcept = (id: string, keepCut: CutRef) => {
     const keys = pending.size ? bySession.get(id) : undefined
     return keys?.size
       ? abandonSwitched(

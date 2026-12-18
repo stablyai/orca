@@ -75,6 +75,10 @@ export function readJournalDomainCodexHistory(
   const turnOfRow = new Map<string, string>()
   let latest: string | null = null
   let latestPosition: AgentJournalPosition | null = null
+  let outsidePos: AgentJournalPosition | null = null
+  let nativePos: AgentJournalPosition | null = null
+  const newer = (a: AgentJournalPosition | null, b: AgentJournalPosition) =>
+    a === null || compareAgentJournalPositions(b, a) > 0 ? b : a
   const note = (turnId: string, position: AgentJournalPosition): void => {
     known.add(turnId)
     if (latestPosition === null || compareAgentJournalPositions(position, latestPosition) > 0) {
@@ -92,6 +96,7 @@ export function readJournalDomainCodexHistory(
   for (const row of db
     .prepare(`SELECT item_id,sequence,sequence_index,kind,message_role,turn_id,turn_item_id,
     lifecycle_state,codex_turn_id,codex_thread_id,
+    CASE WHEN kind='status' THEN json_extract(payload_json,'$.body.presentation') GLOB 'continued-outside*' END AS outside,
     CASE WHEN kind='turn' THEN json_extract(payload_json,'$.body.providerTurnId') END AS provider_turn,
     CASE WHEN kind='status' THEN json_extract(payload_json,'$.body.providerFrame.provider')='codex'
     AND json_extract(payload_json,'$.body.providerFrame.kind')='item:dynamicToolCall' END AS dynamic
@@ -108,8 +113,12 @@ export function readJournalDomainCodexHistory(
     if (refresh && row.turn_item_id !== null) {
       openScopes.add(String(row.turn_item_id))
     }
+    if (row.outside === 1) {
+      outsidePos = newer(outsidePos, position)
+    }
     if (row.message_role === 'user' && parseAgentJournalItemKey(itemId)?.provider === 'orca') {
       nativePromptKeys.add(itemId)
+      nativePos = newer(nativePos, position)
     }
     let turnId: string | null = null
     if (row.codex_turn_id !== null) {
@@ -198,10 +207,9 @@ export function readJournalDomainCodexHistory(
   for (const row of accepted) {
     nativePromptKeys.add(agentJournalSubmissionKey(String(row.message_id)))
     if (row.codex_thread_id === threadId && row.sequence !== null) {
-      note(String(row.codex_turn_id), {
-        sequence: Number(row.sequence),
-        index: Number(row.sequence_index)
-      })
+      const position = { sequence: Number(row.sequence), index: Number(row.sequence_index) }
+      nativePos = newer(nativePos, position)
+      note(String(row.codex_turn_id), position)
     }
   }
   for (const row of db
@@ -247,6 +255,9 @@ export function readJournalDomainCodexHistory(
     latestPosition,
     hasRows,
     importedAt,
+    endedOutside:
+      outsidePos !== null &&
+      (nativePos === null || compareAgentJournalPositions(outsidePos, nativePos) > 0),
     unresolvedOrigin: (hasLegacy || rawOrigin !== null) && importedAt === null && !copy
   }
 }

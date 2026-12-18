@@ -11,7 +11,7 @@ export function getJsonSchemasSearchEntry(t: Translate = translate) {
     title: t('settings.editor.remoteJsonSchemas', 'Download JSON schemas'),
     description: t(
       'settings.editor.remoteJsonSchemasDescription',
-      'Fetch schemas and known filename mappings from the web for JSON validation and completion. Turn off for offline use. Workspace schemas still work.'
+      'Fetch schemas and filename mappings for validation and completion. Workspace schemas work offline.'
     ),
     keywords: [
       ...translateSearchKeyword(

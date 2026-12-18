@@ -1,9 +1,21 @@
 import { describe, expect, it } from 'vitest'
 import { buildEditCards } from '../../../shared/native-chat/tools/native-chat-edit-cards'
-import { decodeCodexTranscriptLine } from './transcript-line-decoders-codex'
+import {
+  decodeCodexTranscriptLine,
+  isCodexVisibleHistoryRecord
+} from './transcript-line-decoders-codex'
 import { mergeNativeChatMessages } from '../../../shared/native-chat/transcript/streaming/native-chat-merge'
 
 const PATCH = `apply_patch <<'EOF'\n*** Begin Patch\n*** Update File: a.txt\n@@\n-old\n+new\n*** End Patch\nEOF`
+
+it('leaves response records with non-string types visible without coercing them', () => {
+  expect(
+    isCodexVisibleHistoryRecord(
+      { type: 'response_item', payload: { type: { toString: null } } },
+      true
+    )
+  ).toBe(true)
+})
 
 function responseItem(payload: Record<string, unknown>): string {
   return JSON.stringify({ type: 'response_item', timestamp: '2026-01-01T00:00:00Z', payload })

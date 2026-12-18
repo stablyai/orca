@@ -8,11 +8,12 @@ import { dropUnhostedClientBrowserTabs } from '../runtime/browser/client-pages/c
 import type { RuntimeConstructionDependencies } from '../runtime/construction/runtime-construction-dependencies'
 import type { RuntimeStore } from '../runtime/construction/runtime-store-contract'
 import { OrcaRuntimeService } from '../runtime/orca-runtime'
+import { setFreshLocalPtysPersistentCheck } from '../runtime/hosts/runtime-status-degradations'
 import {
   AgentStatusObservedPaneIdentities,
   type AgentStatusObservedPaneIdentityCapture
 } from '../runtime/terminal/identity/agent-status-observed-pane-identity'
-import { skillPackageDownloadOrigins } from '../skills/runtime-transfer/skill-client-mediated-transfer'
+import { skillPackageDownloadOrigins } from '../skills/runtime-transfer/skill-package-download-origins'
 import type {
   RuntimeAccountsHostPort,
   RuntimeDesktopHostPorts,
@@ -114,6 +115,12 @@ export function createSharedOrcaRuntime(
 ): SharedRuntimeConstructionResult {
   const { deps, observedPaneIdentities } = buildSharedRuntimeConstructionDeps(options)
   const runtime = new OrcaRuntimeService(options.store, options.stats, deps)
+  if (options.ptyHost?.awaitLocalPtyProviderStartup) {
+    runtime.setLocalPtyProviderStartupAwaiter(options.ptyHost.awaitLocalPtyProviderStartup)
+  }
+  if (options.ptyHost?.areFreshLocalPtysPersistent) {
+    setFreshLocalPtysPersistentCheck(runtime, options.ptyHost.areFreshLocalPtysPersistent)
+  }
   return { runtime, observedPaneIdentities }
 }
 
@@ -135,7 +142,9 @@ export function bindSharedRuntimeAgentHooks(
   const unsubscribeDrop = agentHookServer.subscribeStatusDrop((paneKey) =>
     runtime.forgetHookStatusResume({ paneKey })
   )
-  observedStatusCapture?.attach(runtime, recordResume)
+  observedStatusCapture?.attach(runtime, recordResume, (clear) =>
+    runtime.forgetHookStatusResume(clear)
+  )
   return () => {
     unsubscribeEnriched()
     unsubscribeClear()

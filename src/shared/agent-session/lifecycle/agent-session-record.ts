@@ -122,6 +122,8 @@ export type AgentSessionLease = {
   deathEvidence: AgentSessionDeathEvidence | null
 }
 
+type AgentSessionBotContextKey = 'soul' | 'memory' | 'recentChats' | 'idleItems' | 'personTurns'
+export type AgentSessionBotContextKeys = Partial<Record<AgentSessionBotContextKey, string>>
 export type AgentSessionRecord = AgentSessionProviderSwitchFields & {
   schemaVersion: typeof AGENT_SESSION_RECORD_SCHEMA_VERSION
   sessionId: string
@@ -173,6 +175,8 @@ export type AgentSessionRecord = AgentSessionProviderSwitchFields & {
   forkedFrom?: AgentSessionForkedFrom
   /** Key of the host-owned instructions this provider context was confirmed to hold; absent: unknown. */
   instructionsKey?: string
+  /** Keys of home files, recent-chats digest, idle-item notes, and person-turn count this provider context holds. */
+  botContextKeys?: AgentSessionBotContextKeys
   lease: AgentSessionLease
   createdAt: number
   updatedAt: number

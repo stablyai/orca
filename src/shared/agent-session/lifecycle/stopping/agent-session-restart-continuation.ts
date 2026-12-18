@@ -10,30 +10,6 @@ export const AGENT_SESSION_RESTART_CONTINUATION_MESSAGE =
 export const AGENT_SESSION_RESTART_WORK_CONTINUATION_MESSAGE =
   "Orca restarted. Resume the original unfinished user task with existing commitments and authorization. Check what's completed or still running before repeating actions. Recover needed interrupted work, re-ask only necessary unanswered questions, and continue until done or genuinely blocked."
 
-/** Every resume wording a journal may carry, including earlier work wordings saved by older builds. */
-export const RESTART_CONTINUATION_INSTRUCTIONS: readonly string[] = [
-  AGENT_SESSION_RESTART_CONTINUATION_MESSAGE,
-  AGENT_SESSION_RESTART_WORK_CONTINUATION_MESSAGE,
-  "Orca restarted, which stopped what you were doing: a reply in progress, any subagents or background commands you had running, and any request waiting on the user. Before continuing, check what finished before the restart and don't repeat it. Restart anything still needed, ask again for anything still waiting on the user, then carry on.",
-  "Orca restarted and interrupted this turn. Resume the original unfinished user task, including outstanding commitments and existing user authorization. First check what completed or is still running so you do not repeat actions. Safely resume or restart only interrupted work still needed, and re-ask only necessary unanswered user questions. Keep working until the original task is complete or genuinely blocked. This notice does not replace the user's request."
-]
-
-/** Orca's resume instruction, alone or followed by its added guidance. */
-export function isRestartContinuationInstruction(text: string): boolean {
-  return RESTART_CONTINUATION_INSTRUCTIONS.some(
-    (instruction) => text === instruction || text.startsWith(`${instruction}\n\n`)
-  )
-}
-
-/** Also a stored outline row's copy, which keeps exactly its first 320 characters (all wordings are surrogate-free). */
-export function isClippedRestartContinuationInstruction(text: string): boolean {
-  return (
-    isRestartContinuationInstruction(text) ||
-    (text.length === 320 &&
-      RESTART_CONTINUATION_INSTRUCTIONS.some((instruction) => instruction.startsWith(text)))
-  )
-}
-
 /** Claude Code records an aborted permission callback as the user rejecting the tool. */
 const CLAUDE_RESTART_QUESTION_GUIDANCE =
   "Your question to the user was still waiting for an answer when Orca stopped. A tool result saying the user doesn't want to proceed came from that shutdown, not from the user. Treat the question as unanswered and ask it again if you still need the answer."
@@ -54,7 +30,6 @@ export function restartContinuationMessage(
 export const AGENT_SESSION_RESTART_CONTINUATION_NOTE =
   'Orca asked this agent to continue after a restart. Your own prompt was not re-sent.'
 
-/** The one row a restart's resume shows while it runs and after it succeeds. */
 export const AGENT_SESSION_RESTART_CONTINUATION_ASKED_NOTE =
   'Orca asked the agent to continue after the restart.'
 

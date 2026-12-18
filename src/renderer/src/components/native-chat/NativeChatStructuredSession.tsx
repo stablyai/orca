@@ -112,7 +112,7 @@ export function NativeChatStructuredSession(props: Omit<NativeChatStructuredView
     )
   const pairedAsks = { bot: chatBot, sessionId: props.sessionId, session: controller }
   const startFailures = useStructuredAgentSessionStartFailureFacts(
-    controller.structureJournalItems,
+    controller.journalItems,
     needsFailureFacts || activeAgent === 'claude' || activeAgent === 'antigravity',
     controller.submissions
   )
@@ -207,7 +207,6 @@ export function NativeChatStructuredSession(props: Omit<NativeChatStructuredView
   })
   const continuation = useNativeChatInterruptedContinuation({
     ...controller,
-    journalItems: controller.structureJournalItems,
     target: props.target,
     agent: activeAgent,
     sessionId: props.sessionId,

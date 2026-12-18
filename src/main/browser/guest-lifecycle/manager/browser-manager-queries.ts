@@ -215,6 +215,10 @@ export abstract class BrowserManagerQueries extends BrowserManagerRegistration {
     return { loading: guest.isLoadingMainFrame(), ...readGuestNavigationState(guest) }
   }
 
+  getAgentActivityId(browserPageId: string): string | undefined {
+    return this.agentActivity.activeId(browserPageId)
+  }
+
   /** Session rows carry sound flags only when set, so silent pages and older readers see none. */
   getBrowserPageAudioRowFields(browserPageId: string): { audible?: true; audioMuted?: true } {
     const webContentsId = this.pageWebContentsId(browserPageId)

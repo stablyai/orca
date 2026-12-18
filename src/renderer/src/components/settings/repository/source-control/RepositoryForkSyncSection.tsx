@@ -212,7 +212,7 @@ export function RepositoryForkSyncSection({
           <p className="text-xs text-muted-foreground">
             {t(
               'auto.components.settings.RepositoryForkSyncSection.longDescription',
-              'When this fork is behind upstream, Orca can safely fast-forward its default branch. Orca skips the update if the branch has local-only commits or conflicts.'
+              'Fast-forward the fork’s default branch from upstream unless it has local-only commits or conflicts.'
             )}
           </p>
           <p className="text-xs text-muted-foreground">

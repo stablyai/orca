@@ -225,6 +225,28 @@ describe('fetchWorkItemPreview', () => {
     await expect(fetchWorkItemPreview('/repo', repo, 412, 'pr')).resolves.toBeNull()
   })
 
+  it('preserves the issue close reason in a GraphQL preview', async () => {
+    vi.mocked(ghExecFileAsync).mockResolvedValueOnce(
+      graphqlResult({
+        __typename: 'Issue',
+        number: 701,
+        title: 'Closed issue',
+        url: 'https://github.com/acme/demo/issues/701',
+        updatedAt: '2026-12-12T10:00:00Z',
+        author: null,
+        labels: { nodes: [], pageInfo: { hasNextPage: false } },
+        assignees: { nodes: [], pageInfo: { hasNextPage: false } },
+        issueState: 'CLOSED',
+        stateReason: 'NOT_PLANNED',
+        comments: { totalCount: 2 }
+      })
+    )
+
+    const item = await fetchWorkItemPreview('/repo', repo, 701, 'issue')
+
+    expect(item).toMatchObject({ state: 'closed', stateReason: 'not_planned' })
+  })
+
   it('falls back to REST on GitHub Enterprise hosts without checksStatus', async () => {
     vi.mocked(ghExecFileAsync).mockResolvedValueOnce({
       stdout: JSON.stringify({

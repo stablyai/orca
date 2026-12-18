@@ -21,6 +21,7 @@ import {
   antigravityExecutorErrorWords,
   antigravityPredictionDeniedPromptWords,
   antigravityVerificationPromptWords,
+  isAntigravityMediaBudgetError,
   isAntigravityMissingPlanModelError,
   isAntigravityPlaceholderModel,
   isAntigravityPredictionPermissionDeniedText,
@@ -265,9 +266,13 @@ export const ANTIGRAVITY_ACP_DIALECT: AcpDialect = {
     notice.includes(REBUILD_FAILED) ||
     isAntigravityMissingPlanModelError(notice) ||
     isAntigravityUnknownPlaceholderModelError(notice) ||
-    isCorruptedThoughtSignature(notice),
+    isCorruptedThoughtSignature(notice) ||
+    isAntigravityMediaBudgetError(notice),
   // An unknown model key is the process's stale model list; the saved session reopens in a new agy.
-  replacesPoisonedSession: isCorruptedThoughtSignatureError,
+  // Media over agy's budget stays in the saved session, so reopening it first proves nothing.
+  replacesPoisonedSession: (error, resumed) =>
+    isAntigravityMediaBudgetError(error.message) ||
+    (resumed && isCorruptedThoughtSignatureError(error)),
   sessionLossNeedsResume: isCorruptedThoughtSignatureError,
   invalidOptionValue: (key, value) =>
     key === 'model' && isAntigravityPlaceholderModel(value)

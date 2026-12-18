@@ -162,7 +162,7 @@ describe('Home WSL host agents', () => {
     expect(info['desk-a']?.totalWorktrees).toBe(1)
   })
 
-  it('lists a WSL host’s agent beside the desktop’s own same-pane agent, labelled, with no read or clear', () => {
+  it('lists a WSL host’s agent beside the desktop’s own same-pane agent, labelled, on its own host’s read verdict', () => {
     const own = withWslHostAgents({ desk: desktop([]) }, [], [])
     const info = withWslHostAgents(
       {
@@ -182,7 +182,7 @@ describe('Home WSL host agents', () => {
       ['desk:pane-1', undefined],
       ['desk:runtime:wsl:pane-1', 'Ubuntu']
     ])
-    expect(rows[1]).toMatchObject({ clearable: false, unread: undefined })
+    expect(rows[1]).toMatchObject({ clearable: true, unread: true })
   })
 
   it('counts a WSL host’s listed workspaces and active ones on its desktop’s card', () => {
@@ -203,7 +203,7 @@ describe('Home WSL host agents', () => {
     )
   })
 
-  it('lists a paired server’s agents under its name, without read or clear, and adds no counts', () => {
+  it('lists a paired server’s agents under its name, on its own read verdict, and adds no counts', () => {
     const busy = { ...row('runtime:mac', 'busy'), status: 'working' as const }
     const info = withWslHostAgents(
       { desk: desktop([]) },
@@ -218,7 +218,7 @@ describe('Home WSL host agents', () => {
     expect(rows.map((r) => [r.key, r.entry.executionHost?.label])).toEqual([
       ['desk:runtime:mac:pane-1', 'Build Mac']
     ])
-    expect(rows[0]).toMatchObject({ clearable: false, unread: undefined })
+    expect(rows[0]).toMatchObject({ clearable: true, unread: true })
   })
 
   // B relays A, which the phone also pairs with directly, and C, which only B reaches.

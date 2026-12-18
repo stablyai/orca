@@ -21,7 +21,7 @@ export type NativeChatFileCardAction = {
 }
 
 /**
- * One file a chat message carries: a type badge, its name and a meta line; clicking opens it. `row` is the
+ * One file a chat message carries: a type icon, its name and a meta line; clicking opens it. `row` is the
  * dense turn-summary line; `card` is the two-line attachment card. Without an action it is inert.
  */
 export function NativeChatFileCard({
@@ -51,30 +51,30 @@ export function NativeChatFileCard({
   const uploadActive = uploadState?.status === 'uploading'
   const content = (
     <>
-      <span
-        className={cn(
-          'flex shrink-0 items-center justify-center bg-chat-code-surface',
-          row ? 'size-5 rounded' : 'size-8 rounded-md'
-        )}
-      >
-        {uploadFailed ? (
-          <AlertCircle
-            className={cn(row ? 'size-3.5' : 'size-4', 'text-destructive')}
-            aria-hidden
-          />
-        ) : uploadActive ? (
-          <NativeChatUploadProgressRing state={uploadState} size="sm" label={name} />
-        ) : (
-          <FileTypeIcon filePath={path} className={row ? 'size-3.5' : 'size-4'} />
-        )}
-      </span>
       {row ? (
-        <>
-          {/* The directory gives way first, then the name; meta always stays whole. */}
-          <span className="min-w-0 truncate font-mono text-chat-foreground">{name}</span>
-          <span className="min-w-0 flex-1 truncate text-right font-mono">{detail}</span>
-          <span className="flex shrink-0 items-center gap-1 whitespace-nowrap">{meta}</span>
-        </>
+        <FileTypeIcon filePath={path} className="size-3.5 shrink-0" />
+      ) : (
+        <span className="flex size-8 shrink-0 items-center justify-center rounded-md bg-chat-code-surface">
+          {uploadFailed ? (
+            <AlertCircle className="size-4 text-destructive" aria-hidden />
+          ) : uploadActive ? (
+            <NativeChatUploadProgressRing state={uploadState} size="sm" label={name} />
+          ) : (
+            <FileTypeIcon filePath={path} className="size-4" />
+          )}
+        </span>
+      )}
+      {row ? (
+        <span className="flex min-w-0 flex-1 items-baseline gap-2">
+          {/* The directory gives way first, then the name; meta stays whole at the end so counts align. */}
+          <span className="min-w-0 truncate font-mono">
+            <span className="text-chat-foreground">{name}</span>
+            {detail ? <span className="ml-2">{detail}</span> : null}
+          </span>
+          <span className="ml-auto flex shrink-0 items-baseline gap-1 whitespace-nowrap">
+            {meta}
+          </span>
+        </span>
       ) : (
         <span className="flex min-w-0 flex-1 flex-col">
           <span className="truncate text-sm text-chat-foreground">{name}</span>

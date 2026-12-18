@@ -24,6 +24,7 @@ import { AgentDashboardSettingsMenu } from './settings/AgentDashboardSettingsMen
 import { useLiveDashboardSnapshot } from './snapshot/useLiveDashboardSnapshot'
 import { useAgentDashboardTelemetry } from './board/use-agent-dashboard-telemetry'
 import { useTranslate } from '@/i18n/use-translate'
+import { restoreFocusOnClose } from '@/lib/overlay-interaction/overlay-focus-ownership'
 import { resolveSidebarDrawerLeftEdge } from '@/components/sidebar/chrome/sidebar-drawer-left-edge'
 import { selectAppRailWidth, selectWorkspaceListOpen } from '@/components/app-rail/app-rail-layout'
 import { appStoreActions } from '@/store/actions'
@@ -129,11 +130,13 @@ export function AgentDashboardDrawer({
 
   // No Radix trigger exists for this store-driven drawer, so return focus only when unmount dropped it to body.
   const handleCloseAutoFocus = useCallback((event: Event) => {
-    event.preventDefault()
     const { opener, handoff } = focusReturnRef.current
-    if (!handoff && (!document.activeElement || document.activeElement === document.body)) {
-      opener?.focus({ preventScroll: true })
-    }
+    focusReturnRef.current = { opener: null, handoff: false }
+    restoreFocusOnClose(event, () => {
+      if (!handoff && (!document.activeElement || document.activeElement === document.body)) {
+        opener?.focus({ preventScroll: true })
+      }
+    })
   }, [])
   // Radix does not report close for unmounted menus; reset or the next drawer open could block outside dismissal.
   const close = useCallback(() => {

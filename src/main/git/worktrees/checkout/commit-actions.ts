@@ -71,7 +71,7 @@ async function hasUnmergedEntries(
 ): Promise<boolean> {
   let found = false
   let tail = ''
-  await gitStreamStdout(['ls-files', '-u'], {
+  await gitStreamStdout(['ls-files', '-u', '--', ':/'], {
     cwd: execution.cwd,
     ...(execution.wslDistro ? { wslDistro: execution.wslDistro } : {}),
     ...(execution.signal ? { signal: execution.signal } : {}),

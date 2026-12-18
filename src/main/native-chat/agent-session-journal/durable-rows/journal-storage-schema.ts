@@ -58,7 +58,7 @@ export const storedFailureFact = lazyZodSchema(() =>
     retry: z
       .object({ error: text, status: count, cause: text, attempt: count, maxRetries: count })
       .optional(),
-    usageLimit: z.object({ window: text, resetsAt: count }).optional(),
+    usageLimit: z.object({ window: text, resetsAt: count, blockers: salvaged }).optional(),
     neverReachedAgent: z.literal(true).optional(),
     startFinal: z.literal(true).optional(),
     backgroundStop: text,
@@ -102,7 +102,8 @@ const orchestration = lazyZodSchema(() =>
             content: z
               .object({ subject: salvaged, body: salvaged, payload: salvaged })
               .nullable()
-              .optional()
+              .optional(),
+            ownerSourced: salvaged
           })
         )
         .nullable()
