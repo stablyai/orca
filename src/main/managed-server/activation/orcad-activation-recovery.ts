@@ -32,8 +32,16 @@ import { errorMessage } from '../../../shared/errors/error-message'
 import { isOrcadLaunchFailure } from './orcad-launch-failure'
 import {
   clearOrcadActivationFailure,
-  lastOrcadActivationFailure
+  lastOrcadActivationFailure,
+  orcadActivationHostKey
 } from './orcad-activation-failure-note'
+import {
+  describeOrcadLaunchBlocked,
+  ORCAD_RECOVERY_LAUNCH_BLOCKED_CODE,
+  endOrcadLaunchBlockStreak,
+  retryOrcadLaunchBlock,
+  orcadLaunchBlockedReason
+} from './orcad-launch-blocked'
 
 export type OrcadActivationRecoveryResult =
   | { outcome: 'none' }
@@ -55,6 +63,23 @@ export const ORCAD_RECOVERY_UNVERIFIABLE_CODE = 'orcad_recovery_unverifiable'
 export type OrcadActivationIdlePreRead = { transactionAbsent: boolean; fenceOpen: boolean }
 
 export async function recoverInterruptedOrcadActivation(
+  options: OrcadActivationRecoveryOptions,
+  preRead?: OrcadActivationIdlePreRead
+): Promise<OrcadActivationRecoveryResult> {
+  const result = await recoverOnce(options, preRead)
+  // Pending and other unverifiable answers leave the host as fenced as before, so they keep the count.
+  if (result.outcome === 'none' || result.outcome === 'recovered') {
+    endOrcadLaunchBlockStreak(launchBlockStreakKey(options))
+  }
+  return result
+}
+
+/** A host that can't name itself still gets a bounded streak, keyed by its remote home. */
+function launchBlockStreakKey(options: OrcadActivationRecoveryOptions): string {
+  return orcadActivationHostKey(options) ?? `unnamed\0${options.remoteHome}`
+}
+
+async function recoverOnce(
   options: OrcadActivationRecoveryOptions,
   preRead?: OrcadActivationIdlePreRead
 ): Promise<OrcadActivationRecoveryResult> {
@@ -93,6 +118,18 @@ export async function recoverInterruptedOrcadActivation(
         outcome: 'pending',
         code: 'orcad_recovery_transaction_still_fresh',
         reason: `The activation fence is held by a run that may still be working. ${failed}Retry after the install lock recovery window.`
+      }
+    }
+    const blocked = orcadLaunchBlockedReason(error)
+    if (blocked !== null) {
+      // Retried unverifiable work would hit the same refusal on every connect; surface a lasting one,
+      // and a self-clearing one once it repeats, so no caller retries it silently without end.
+      const retry = retryOrcadLaunchBlock(launchBlockStreakKey(options), blocked)
+      return {
+        outcome: 'refused',
+        verdict: 'unverifiable',
+        code: retry ? ORCAD_RECOVERY_UNVERIFIABLE_CODE : ORCAD_RECOVERY_LAUNCH_BLOCKED_CODE,
+        reason: describeOrcadLaunchBlocked(blocked, retry)
       }
     }
     return {
