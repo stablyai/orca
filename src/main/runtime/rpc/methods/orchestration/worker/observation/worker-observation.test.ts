@@ -442,6 +442,7 @@ describe('starting worker terminal observation before handover binding', () => {
       terminalHandle: 'term_worker',
       setupState: 'not_applicable',
       effects: [],
+      hostScope: JSON.stringify({ kind: 'local', hostId: 'local' }),
       terminalOwnership: 'external'
     })
     db.markRemoteAttachmentReady(secondId)
@@ -465,6 +466,20 @@ describe('starting worker terminal observation before handover binding', () => {
         showCtx
       )
     ).rejects.toMatchObject({ code: 'worker_identity_changed' })
+
+    // Even after the competing attachment settles, the identity conflict keeps firstId fenced.
+    db.beginRemoteAttachmentStop(secondId)
+    db.settleRemoteAttachmentStop(secondId)
+    const fencedAfterSettle = await callFederationMethod(
+      ORCHESTRATION_FEDERATION_CONTROL_METHODS,
+      'orchestration.federationShow',
+      { dispatchId: firstId },
+      showCtx
+    )
+    expect(fencedAfterSettle).toMatchObject({
+      terminal: null,
+      observation: { status: 'identity_changed', exactWorker: false }
+    })
 
     readiness.reject(new Error('aborted'))
     await firstStart

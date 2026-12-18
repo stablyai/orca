@@ -62,7 +62,8 @@ export function matchesPreBindWorkerCustody(
     resource.pane_key &&
     isEquivalentPaneKey(resource.pane_key, params.paneKey) &&
     resource.process_incarnation &&
-    params.processIncarnation === resource.process_incarnation
+    params.processIncarnation === resource.process_incarnation &&
+    !db.workerTerminalResourceHasIdentityConflict(resource.id)
   )
 }
 
