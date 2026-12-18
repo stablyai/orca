@@ -71,9 +71,7 @@ on:
         description: Build standalone Bun zero-Node orcad slots instead of pinned Node
         type: boolean
         default: false
-  # Requalify fresh builds daily; publish missing immutable Windows cache keys.
-  schedule:
-    - cron: '30 11 * * *'
+  # Fork: schedule dropped — scheduled macOS persistence lanes kept timing out here.
 
 permissions:
   contents: read

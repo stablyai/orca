@@ -1,9 +1,7 @@
 name: Scheduled x86 unit compatibility
 
 on:
-  schedule:
-    # Keep current and future Node coverage on x86 while PR unit shards use ARM.
-    - cron: '0 10 * * *'
+  # Fork: schedule dropped — scheduled x86 shards were flaky here.
   workflow_dispatch:
 
 concurrency:

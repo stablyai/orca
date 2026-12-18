@@ -1,9 +1,7 @@
 name: Warm shared CI caches
 
 on:
-  # Cache-input pushes seed immediately; this schedule repairs eviction and image changes.
-  schedule:
-    - cron: '41 */6 * * *'
+  # Fork: schedule dropped — the scheduled macOS warm job kept timing out here.
   workflow_dispatch:
   push:
     branches: [main]

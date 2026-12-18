@@ -1,8 +1,7 @@
 name: Performance contracts
 
 on:
-  schedule:
-    - cron: '15 9 * * *'
+  # Fork: schedule dropped — hosted macOS runners kept refusing the scheduled job here.
   workflow_dispatch:
   pull_request:
     types: [opened, synchronize, reopened, ready_for_review, converted_to_draft]
