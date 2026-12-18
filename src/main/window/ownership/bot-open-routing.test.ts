@@ -2,6 +2,8 @@ import { EventEmitter } from 'node:events'
 import type { BrowserWindow } from 'electron'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { registerAppWindow } from '../app-window-registry'
+import { ownerOf } from '../app-window-routing'
+import { setSelectWorkspaceMainWindowOpener } from './workspace-selection'
 import {
   consumePendingBotOpen,
   resetBotOpenRoutingState,
@@ -9,9 +11,8 @@ import {
 } from './bot-open-routing'
 
 vi.mock('electron', () => ({ app: {} }))
-vi.mock('../app-window-routing', () => ({ ownerOf: () => 'main' }))
-vi.mock('./workspace-selection', () => ({}))
-vi.mock('../activation/focus-existing-window', () => ({}))
+vi.mock('../app-window-routing', () => ({ ownerOf: vi.fn(() => 'main') }))
+vi.mock('../activation/focus-existing-window', () => ({ safelyRevealWindow: () => {} }))
 const request = {
   hostId: 'local',
   homeWorkspaceKey: 'folder:home',
@@ -21,21 +22,95 @@ const request = {
 
 let owner: BrowserWindow
 
-beforeEach(() => {
+function makeWindow(id: number): BrowserWindow {
   const webContents = Object.assign(new EventEmitter(), {
-    id: 1,
+    id,
+    send: () => {},
     isDestroyed: () => false,
     isLoadingMainFrame: () => false
   })
   const window = Object.assign(new EventEmitter(), { isDestroyed: () => false, webContents })
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: only registry events and window liveness are needed for background routing.
-  owner = window as unknown as BrowserWindow
+  return window as unknown as BrowserWindow
+}
+
+beforeEach(() => {
+  owner = makeWindow(1)
   registerAppWindow(owner, { kind: 'main', restore: 'none' })
 })
 
 afterEach(() => {
+  vi.useRealTimers()
+  setSelectWorkspaceMainWindowOpener(null)
   owner.emit('closed')
   resetBotOpenRoutingState()
+})
+
+it.each([true, false])(
+  'reopens main with the requested background mode (%s) and buffers the URL',
+  async (background) => {
+    owner.emit('closed')
+    let revealInBackground: boolean | undefined
+    setSelectWorkspaceMainWindowOpener({
+      canOpen: () => true,
+      open: (options) => {
+        revealInBackground = options?.revealInBackground
+        owner = makeWindow(2)
+        registerAppWindow(owner, { kind: 'main', restore: 'none' })
+        return owner
+      }
+    })
+    const link = { ...request, target: { ...request.target, background } }
+    expect(await routeBotOpenInMain(link)).toBe(true)
+    expect(revealInBackground).toBe(background ? true : undefined)
+    expect(consumePendingBotOpen(owner.webContents)).toEqual(link)
+  }
+)
+
+const other = { ...request, target: { ...request.target, url: 'https://example.org/other' } }
+
+it.each([false, true])(
+  'protects an unread URL when the next delivery is live (%s)',
+  async (live) => {
+    if (live) {
+      consumePendingBotOpen(owner.webContents)
+      owner.webContents.isLoadingMainFrame = () => true
+    }
+    expect(await routeBotOpenInMain(request)).toBe(true)
+    owner.webContents.isLoadingMainFrame = () => false
+    expect(await routeBotOpenInMain(structuredClone(request))).toBe(true)
+    expect(await routeBotOpenInMain(other)).toBe(false)
+    expect(consumePendingBotOpen(owner.webContents)).toEqual(request)
+    expect(consumePendingBotOpen(owner.webContents)).toBeNull()
+    expect(await routeBotOpenInMain(other)).toBe(true)
+  }
+)
+
+it('protects the pending URL through its exact deadline without extending it on retry', async () => {
+  vi.useFakeTimers()
+  vi.setSystemTime(0)
+  await routeBotOpenInMain(request)
+  vi.setSystemTime(30_000)
+  expect(await routeBotOpenInMain(request)).toBe(true)
+  expect(await routeBotOpenInMain(other)).toBe(false)
+  vi.setSystemTime(30_001)
+  expect(await routeBotOpenInMain(other)).toBe(true)
+  expect(consumePendingBotOpen(owner.webContents)).toEqual(other)
+})
+
+it('keeps independent pending URLs for different owners', async () => {
+  const secondary = makeWindow(2)
+  registerAppWindow(secondary, { kind: 'workspace', windowKey: 'second', restore: 'none' })
+  try {
+    await routeBotOpenInMain(request)
+    vi.mocked(ownerOf).mockReturnValueOnce('second')
+    const second = { ...other, homeWorkspaceKey: 'folder:second' }
+    expect(await routeBotOpenInMain(second)).toBe(true)
+    expect(consumePendingBotOpen(secondary.webContents)).toEqual(second)
+    expect(consumePendingBotOpen(owner.webContents)).toEqual(request)
+  } finally {
+    secondary.emit('closed')
+  }
 })
 
 it('rejects a bot URL while the registered owner renderer is crashed', async () => {

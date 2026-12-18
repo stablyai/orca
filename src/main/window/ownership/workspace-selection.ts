@@ -17,10 +17,11 @@ import { whenBrowserWindowReady } from '../../browser/guest-lifecycle/browser-ma
 import { safelyRevealWindow } from '../activation/focus-existing-window'
 import { appWindowByKey, isAppWindowRendererCrashed } from '../app-window-registry'
 import { ownerOfTab } from '../app-window-routing'
+import type { MainWindowOpenOptions } from '../main-window/main-window-contracts'
 
 export type SelectWorkspaceMainWindowOpener = {
   canOpen: () => boolean
-  open: () => BrowserWindow | Promise<BrowserWindow>
+  open: (options?: MainWindowOpenOptions) => BrowserWindow | Promise<BrowserWindow>
 }
 
 export type SelectWorkspaceOptions = {
@@ -50,11 +51,11 @@ export function setSelectWorkspaceMainWindowOpener(
   mainWindowOpener = opener
 }
 
-export async function openMainWindowIfAvailable(): Promise<boolean> {
+export async function openMainWindowIfAvailable(options?: MainWindowOpenOptions): Promise<boolean> {
   if (!mainWindowOpener || !mainWindowOpener.canOpen()) {
     return false
   }
-  const opened = await mainWindowOpener.open()
+  const opened = await mainWindowOpener.open(options)
   return !opened.isDestroyed() && !opened.webContents.isDestroyed()
 }
 function waitForMainFrameLoaded(window: BrowserWindow): Promise<boolean> {
