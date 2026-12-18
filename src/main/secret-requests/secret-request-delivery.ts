@@ -24,7 +24,16 @@ export function secretRequestFolder(): string {
 }
 
 /** Declares the name on the project, so its terminals and agents get it from the vault. */
-function declareProjectSecret(keepers: SecretRequestKeepers, project: Project, name: string): void {
+function declareProjectSecret(
+  keepers: SecretRequestKeepers,
+  projectId: string,
+  name: string
+): void {
+  // Read and written in one tick: an overlapping approval's declaration is never replaced.
+  const project = keepers.listProjects().find((entry) => entry.id === projectId)
+  if (!project) {
+    throw new Error('Project not found on this host.')
+  }
   const declarations = project.config?.secretDeclarations ?? []
   if (!declarations.some((entry) => entry.name === name)) {
     keepers.updateProject(project.id, {
@@ -51,7 +60,7 @@ async function keep(
     { projectId: project.id, name, kind: 'host-vault', literalValue: value },
     project.config?.secretConnectors ?? {}
   )
-  declareProjectSecret(keepers, project, name)
+  declareProjectSecret(keepers, project.id, name)
   if (target.scope === 'bot') {
     await keepers.grantBotSecret(target.botId, project.id, name)
   }

@@ -54,13 +54,13 @@ export function SecretRequestCard({
         : card.scope === 'bot'
           ? t(
               'secretRequests.card.keptForBot',
-              "Kept sealed on this host as a secret of {{keptIn}}'s project, granted to {{keptIn}}. The project's terminals and agents get it too.",
-              { keptIn: card.keptIn ?? '' }
+              "Kept sealed on this host as a secret of {{keptIn}}'s project, replacing any {{name}} there. {{keptIn}} and bots already granted {{name}} there get it on turns you start; the project's terminals and agents get it too.",
+              { keptIn: card.keptIn ?? '', name: card.name }
             )
           : t(
               'secretRequests.card.keptForProject',
-              "Kept sealed on this host as a secret of {{keptIn}}, given to the project's terminals and agents.",
-              { keptIn: card.keptIn ?? '' }
+              "Kept sealed on this host as a secret of {{keptIn}}, replacing any {{name}} there. The project's terminals and agents get it, and so do bots already granted {{name}} in it, on turns you start.",
+              { keptIn: card.keptIn ?? '', name: card.name }
             )
 
   return (

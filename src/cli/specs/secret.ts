@@ -19,7 +19,7 @@ export const SECRET_COMMAND_SPECS: CommandSpec[] = [
       'Prints only "<NAME> provided", "<NAME> declined" or "<NAME> expired"; the value never appears in this command\'s output.',
       'With `-- <command>`, runs the command with <NAME> in its environment and replaces the value in its output.',
       'Without a command, prints `file:` with a private file holding the value, deleted after 10 minutes. Read it into the command that needs it; never print it.',
-      "--scope project (default) keeps the value as a secret of this workspace's project, given to its terminals and agents from then on. --scope bot keeps it for the bot whose chat asks. --scope once keeps nothing.",
+      "--scope project (default) keeps the value as a secret of this workspace's project, given to its terminals and agents from then on. --scope bot keeps it in the asking bot's project and grants it to that bot. Either way it replaces a project secret of the same name, and bots granted <NAME> in that project get it on turns their owner starts. --scope once keeps nothing.",
       '--verify compares the answer with the value `orca secret set --name <NAME>` sealed on the host and prints only "<NAME> matched (tries: n)", "<NAME> mismatched (tries: 3)", "<NAME> declined" or "<NAME> expired". Nothing is kept or handed over; up to 3 tries.',
       'Treat mismatched like declined: stop and change nothing.'
     ]
