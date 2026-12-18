@@ -5,17 +5,10 @@ import type {
 import { slackChannelPlaceOf, type SlackPlace } from '../../shared/connectors/slack-place'
 import type { AdmittedMessage } from '../native-chat/agent-session-wire/host/structured-agent-session-host-types'
 import { nameLinkedPlace } from './external-conversation-place'
-import { isBotAgent } from '../../shared/bot-types'
 import * as chatHost from './external-conversation-chat'
 import { answerConversation } from './external-conversation-answer'
-import { botChatFor } from './external-conversation-bots'
-import {
-  ChatDeliveries,
-  linkedChat,
-  type LinkableChat
-} from './external-conversation-chat-delivery'
+import { ChatDeliveries, type LinkableChat } from './external-conversation-chat-delivery'
 import { cancelConversation } from './external-conversation-cancel'
-import { resumeRefusal } from './external-conversation-resume'
 import { ConversationChain, type QueuedWork } from './external-conversation-chain'
 import { GoneChats, unlinkedByRelink, unlinkedOf } from './external-conversation-gone-chats'
 import type { ConversationEvents, ConversationWatchListener } from './external-conversation-events'
@@ -30,7 +23,6 @@ import {
   findLink,
   findLinkForSession,
   findConversationChat,
-  requirePinnedLink,
   type LinkedConversation
 } from './external-conversation-links'
 import {
@@ -46,11 +38,16 @@ import {
   type ConversationKey,
   type ConversationStart,
   type Delivery,
-  type SeamSendOptions
+  type SeamSendOptions,
+  type SeamStartOptions
 } from './external-conversation-types'
 
-import { fetchAskerImages } from './connector-asker-images'
-import { recordAdmittedTurn, recordLastTurn } from './external-conversation-last-turn'
+import { recordAdmittedTurn } from './external-conversation-last-turn'
+import {
+  runSeamSend,
+  runSeamStart,
+  type SeamDeliveryContext
+} from './external-conversation-seam-delivery'
 import { createSeamEvents } from './external-conversation-seam-events'
 import { handleUnwatchedLocalTurnEnd } from './local-turn-reply-queue'
 export type { ExternalConversationSeamDeps } from './external-conversation-host'
@@ -194,27 +191,15 @@ export class ExternalConversationSeam {
     key: ConversationKey,
     deliveryId: string,
     input: ConnectorStartInput,
-    options?: Pick<SeamSendOptions, 'signal' | 'expectedBotId'>
+    options?: SeamStartOptions
   ): Promise<ConversationStart> {
-    const { agent, target, prompt, ...message } = input
-    const payload = { ...message, text: prompt, deliveryId }
-    const run = async (signal: AbortSignal): Promise<Delivery> => {
-      const currentOwner = options?.expectedBotId
-        ? findLink(this.deps.store, key)?.link.bot?.botId
-        : undefined
-      if (currentOwner && currentOwner !== options?.expectedBotId) {
-        return refused('conversation_cancelled')
-      }
-      const chat = isBotAgent(agent)
-        ? await botChatFor(this.deps.store, host.bots, key, target, payload, signal)
-        : refused('unsupported_agent')
-      return 'outcome' in chat ? chat : this.deliverToChat(host, key, chat, payload, signal)
-    }
+    const run = (signal: AbortSignal) =>
+      runSeamStart(this.deliveryContext(), host, key, deliveryId, input, signal, options)
     const initial = await this.deps.receipts.run(
       key,
       deliveryId,
       'connector.start',
-      [agent, target, prompt],
+      [input.agent, input.target, input.prompt],
       () => this.chain.enqueue(conversationId(key), run, options?.signal)
     )
     return { conversation: key, initial }
@@ -228,7 +213,8 @@ export class ExternalConversationSeam {
     options?: SeamSendOptions
   ): Promise<Delivery> {
     const id = conversationId(key)
-    const run = (s: AbortSignal) => this.deliver(host, key, { ...message, deliveryId }, s, options)
+    const run = (signal: AbortSignal) =>
+      runSeamSend(this.deliveryContext(), host, key, { ...message, deliveryId }, signal, options)
     return this.deps.receipts.run(key, deliveryId, 'connector.send', [message.text], () => {
       const queued = findLink(this.deps.store, key)
       if (queued) {
@@ -307,49 +293,12 @@ export class ExternalConversationSeam {
     this.deps.onLinked?.()
   }
 
-  private async deliverToChat(
-    host: ExternalConversationHost,
-    key: ConversationKey,
-    chat: LinkableChat,
-    message: ConnectorMessage & { deliveryId: string },
-    signal: AbortSignal
-  ): Promise<Delivery> {
-    this.linked.set(conversationId(key), { key, worktreeId: chat.worktreeId })
-    // A bot's request (and any carried follow-ups) may list images; they go with its words.
-    const agent = chatHost.sessionProviderOf(host.chat, chat.sessionId)
-    const images = await fetchAskerImages(this.deps.askerImages, chat, key, message, signal, agent)
-    const payload = { ...message, signal, ...(images.length > 0 ? { images } : {}) }
-    const delivered = await this.chatDeliveries.deliver(host.chat, key, chat, payload)
-    if (message.reply) {
-      this.deps.replyAdmitted?.(chat.sessionId)
+  private deliveryContext(): SeamDeliveryContext {
+    return {
+      deps: this.deps,
+      chatDeliveries: this.chatDeliveries,
+      goneChats: this.goneChats,
+      noteLinked: (key, worktreeId) => this.linked.set(conversationId(key), { key, worktreeId })
     }
-    if (delivered.outcome !== 'refused') {
-      const loc = { worktreeId: chat.worktreeId, sshHostId: null }
-      recordLastTurn(this.deps, key, 'conversation', loc)
-    }
-    return delivered
-  }
-
-  private async deliver(
-    host: ExternalConversationHost,
-    key: ConversationKey,
-    message: ConnectorMessage & { deliveryId: string },
-    signal: AbortSignal,
-    options?: SeamSendOptions
-  ): Promise<Delivery> {
-    const found = requirePinnedLink(this.deps.store, key, options)
-    if ('outcome' in found) {
-      return found
-    }
-    const chat = found.link.bot
-      ? await botChatFor(this.deps.store, host.bots, key, found.link.bot, message, signal)
-      : linkedChat(found.workspace.worktreeId, found.link)
-    return this.goneChats.settle(
-      key,
-      'outcome' in chat
-        ? chat
-        : ((await resumeRefusal(message, host.chat, chat.sessionId, found)) ??
-            (await this.deliverToChat(host, key, chat, message, signal)))
-    )
   }
 }

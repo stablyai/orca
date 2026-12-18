@@ -13,6 +13,7 @@ import { recheckLarkApproval } from './lark-approval-recheck'
 import { defaultLarkCredentialStorePath, LarkCredentialStore } from './lark-credential-store'
 import { LarkHostService } from './lark-host-service'
 import { completeLarkOwnerPairing } from './lark-identity-lookup'
+import { LarkRestClient } from './lark-rest-client'
 import { saveAndConnectLarkApp } from './lark-setup-service'
 
 const APP_ENV_SLOT = Symbol.for('orca.host.appEnvironment')
@@ -482,12 +483,15 @@ describe('LarkCredentialStore', () => {
         groupMsgStatus: 'pending_admin'
       })
 
+      const probeSpy = vi.spyOn(LarkRestClient.prototype, 'probeAccess')
+
       await service.start()
       await vi.waitFor(async () => {
         expect((await service.credentialStore.getApp(appId))?.appEnabled).toBe(false)
       })
       expect((await service.credentialStore.getApp(appId))?.groupMsgStatus).toBe('pending_admin')
       expect(stateChanges).toBeGreaterThan(0)
+      expect(probeSpy).toHaveBeenCalledTimes(1)
 
       // Within the 10-minute throttle, syncSavedApps does not re-probe even if the server flips.
       server.registerApp({
@@ -500,6 +504,8 @@ describe('LarkCredentialStore', () => {
         chats: [{ chatId: 'oc_group_1', name: 'Ops', members: [] }]
       })
       await service.syncSavedApps()
+      await Promise.resolve()
+      expect(probeSpy).toHaveBeenCalledTimes(1)
       expect((await service.credentialStore.getApp(appId))?.appEnabled).toBe(false)
 
       // Once the throttle elapses, re-probing picks up appEnabled: true while keeping pending_admin.
@@ -508,8 +514,34 @@ describe('LarkCredentialStore', () => {
       await vi.waitFor(async () => {
         expect((await service.credentialStore.getApp(appId))?.appEnabled).toBe(true)
       })
+      expect(probeSpy).toHaveBeenCalledTimes(2)
       expect((await service.credentialStore.getApp(appId))?.groupMsgStatus).toBe('pending_admin')
+
+      // Replacing credentials/identity clears the approval throttle so the new connection probes immediately.
+      server.registerApp({
+        appId,
+        appSecret: 'sec_legacy_2',
+        botOpenId: 'ou_bot_legacy',
+        botName: 'Scout',
+        activateStatus: 2,
+        groupMsgMissing: false,
+        chats: [{ chatId: 'oc_group_1', name: 'Ops', members: [] }]
+      })
+      await service.credentialStore.saveApp({
+        appId,
+        appSecret: 'sec_legacy_2',
+        region: 'lark',
+        botId: 'bot-scout',
+        ownerOpenId: 'ou_owner_maya',
+        groupMsgStatus: 'pending_admin'
+      })
+      await service.syncSavedApps()
+      await vi.waitFor(async () => {
+        expect((await service.credentialStore.getApp(appId))?.groupMsgStatus).toBe('active')
+      })
+      expect(probeSpy).toHaveBeenCalledTimes(3)
     } finally {
+      vi.restoreAllMocks()
       service.stop()
       await server.close()
     }

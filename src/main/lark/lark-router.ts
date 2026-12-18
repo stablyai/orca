@@ -122,7 +122,11 @@ export class LarkRouter {
         ) {
           return
         }
-        await this.routeAdmitted(current.app, current.bot, event, author, current.text, false)
+        const refreshed = resolveCurrent()
+        if (!refreshed) {
+          return
+        }
+        await this.routeAdmitted(refreshed.app, refreshed.bot, event, author, refreshed.text, false)
       })
       return
     }

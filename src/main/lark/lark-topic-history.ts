@@ -5,12 +5,14 @@ import { localSenderRole } from '../local-connectors/admission'
 import { asLarkRecord, asLarkString } from './lark-http-transport'
 import {
   clearLarkHistoryMergeForwardRetries,
-  expandLarkHistoryMergeForwards
+  expandLarkHistoryMergeForwards,
+  getPendingLarkHistoryMergeForwardIds
 } from './lark-merge-forward-history'
 import { extractLarkMessageText } from './lark-message-text'
 import type { LarkListedMessage, LarkRestClient } from './lark-rest-client'
 import type { LarkRoutedMessage } from './lark-router-types'
 import type { LarkStateStore } from './lark-state-store'
+import { selectTopicHistoryWindow } from './lark-topic-history-window'
 
 export const TOPIC_HISTORY_MAX_MESSAGES = 20
 export const TOPIC_HISTORY_TIMEOUT_MS = 2_000
@@ -218,36 +220,22 @@ async function fetchHistory(deps: HistoryDeps, deadlineAt: number): Promise<Lark
     const text = formatHistoryMessage(msg)
     return text ? { msg, text } : null
   }
-  const toEntries = (list: LarkListedMessage[]) => list.flatMap((m) => prepare(m) ?? [])
-
-  let selected: { msg: LarkListedMessage; text: string }[]
-  let leadMore = false
-  let rootMore = false
-  if (wmMs !== undefined) {
-    const eligible = toEntries(beforeCur.filter((m) => (parseMs(m.createTime) ?? -Infinity) > wmMs))
-    selected = eligible.slice(-TOPIC_HISTORY_MAX_MESSAGES)
-    leadMore =
-      eligible.length > TOPIC_HISTORY_MAX_MESSAGES ||
-      (page.hasMore && (parseMs(chrono[0]?.createTime) ?? Infinity) > wmMs)
-  } else {
-    const eligible = toEntries(beforeCur)
-    const rootMsg =
-      fetchedRoot ??
-      (event.rootId ? beforeCur.find((m) => m.messageId === event.rootId) : undefined) ??
-      beforeCur[0]
-    const rootEntry = rootMsg ? prepare(rootMsg) : null
-    if (!page.hasMore && eligible.length <= TOPIC_HISTORY_MAX_MESSAGES) {
-      selected = eligible
-    } else if (rootEntry) {
-      const rest = eligible.filter((e) => e.msg.messageId !== rootEntry.msg.messageId)
-      const tail = rest.slice(-(TOPIC_HISTORY_MAX_MESSAGES - 1))
-      selected = [rootEntry, ...tail]
-      rootMore = page.hasMore || rest.length > tail.length
-    } else {
-      selected = eligible.slice(-TOPIC_HISTORY_MAX_MESSAGES)
-      leadMore = page.hasMore || eligible.length > selected.length
-    }
-  }
+  const threadKey = `${app.appId}:${event.threadId!}`
+  const pendingForwards = deps.ignoreWatermark
+    ? undefined
+    : getPendingLarkHistoryMergeForwardIds(threadKey)
+  const { selected, eligibleForwards, leadMore, rootMore } = selectTopicHistoryWindow({
+    chrono,
+    beforeCur,
+    fetchedRoot,
+    rootId: event.rootId,
+    hasMore: page.hasMore,
+    wmMs,
+    maxMessages: TOPIC_HISTORY_MAX_MESSAGES,
+    maxMergeForwards: MAX_HISTORY_MERGE_FORWARDS,
+    pendingForwards,
+    prepare
+  })
 
   const names = new Map<string, string>()
   const addName = (id?: string, name?: string) =>
@@ -284,8 +272,9 @@ async function fetchHistory(deps: HistoryDeps, deadlineAt: number): Promise<Lark
     maxTotalChars: TOPIC_HISTORY_MAX_MESSAGE_CHARS,
     deadlineAt,
     maxCount: MAX_HISTORY_MERGE_FORWARDS,
-    threadKey: `${app.appId}:${event.threadId!}`,
+    threadKey,
     ignoreRetryState: deps.ignoreWatermark,
+    presentForwardIds: eligibleForwards,
     signal: deps.signal
   })
 

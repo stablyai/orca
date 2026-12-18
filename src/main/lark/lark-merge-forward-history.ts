@@ -28,6 +28,13 @@ export type MergeForwardHistoryRetryInput = {
 
 const historyMergeForwardRetries = new Map<string, MergeForwardHistoryRetryState>()
 
+export function getPendingLarkHistoryMergeForwardIds(
+  threadKey: string
+): ReadonlySet<string> | undefined {
+  const pending = historyMergeForwardRetries.get(threadKey)?.pending
+  return pending && pending.size > 0 ? new Set(pending.keys()) : undefined
+}
+
 export function clearLarkHistoryMergeForwardRetries(appId?: string): void {
   if (!appId) {
     historyMergeForwardRetries.clear()
@@ -93,6 +100,7 @@ function selectExpansionTargets(
 
 function buildNextRetryState(params: {
   allForwards: readonly { msg: LarkListedMessage; text: string }[]
+  presentForwardIds?: ReadonlySet<string>
   targets: readonly { msg: LarkListedMessage; text: string }[]
   newestWindow: readonly { msg: LarkListedMessage; text: string }[]
   outcomes: ReadonlyMap<string, ExpansionOutcome>
@@ -100,7 +108,8 @@ function buildNextRetryState(params: {
   prevRetired: ReadonlySet<string>
   maxRetries: number
 }): MergeForwardHistoryRetryState {
-  const presentIds = new Set(params.allForwards.map((entry) => entry.msg.messageId))
+  const presentIds =
+    params.presentForwardIds ?? new Set(params.allForwards.map((entry) => entry.msg.messageId))
   const nextPending = new Map<string, number>()
   const nextRetired = new Set<string>()
   for (const id of params.prevRetired) {
@@ -162,6 +171,7 @@ export async function expandLarkHistoryMergeForwards(input: {
   retryState?: MergeForwardHistoryRetryInput
   threadKey?: string
   ignoreRetryState?: boolean
+  presentForwardIds?: ReadonlySet<string>
   signal?: AbortSignal
 }): Promise<{
   incomplete: boolean
@@ -196,6 +206,7 @@ export async function expandLarkHistoryMergeForwards(input: {
   if (targets.length === 0) {
     const retryState = buildNextRetryState({
       allForwards,
+      presentForwardIds: input.presentForwardIds,
       targets,
       newestWindow,
       outcomes: new Map(),
@@ -212,6 +223,7 @@ export async function expandLarkHistoryMergeForwards(input: {
   if (remainingMs <= 0) {
     const retryState = buildNextRetryState({
       allForwards,
+      presentForwardIds: input.presentForwardIds,
       targets,
       newestWindow,
       outcomes: new Map(targets.map((entry) => [entry.msg.messageId, 'skipped' as const])),
@@ -292,6 +304,7 @@ export async function expandLarkHistoryMergeForwards(input: {
   }
   const retryState = buildNextRetryState({
     allForwards,
+    presentForwardIds: input.presentForwardIds,
     targets,
     newestWindow,
     outcomes,

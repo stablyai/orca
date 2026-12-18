@@ -24,7 +24,12 @@ import {
 } from './external-conversation-chat'
 import { deliverToChat } from './external-conversation-chat-send'
 import { HOST_CLOCK } from './external-conversation-host'
-import type { ConnectorMessage, ConversationKey, Delivery } from './external-conversation-types'
+import type {
+  ConnectorMessage,
+  ConnectorRefusal,
+  ConversationKey,
+  Delivery
+} from './external-conversation-types'
 
 export type BotThreadSwitch = {
   resolve: (record: ConversationSwitchRecord) => StructuredAgentSessionTargetSelection | null
@@ -228,6 +233,7 @@ export class ChatDeliveries {
       signal: AbortSignal
       /** Images saved on this machine for the turn to see, beside its words. */
       images?: readonly string[]
+      refusal?: () => ConnectorRefusal | null
     }
   ): Promise<Delivery> {
     // A send starts the chat's agent, so the host is installed for it as any send would.
@@ -274,7 +280,9 @@ export class ChatDeliveries {
     } else {
       // Marked first, so a turn the link joins is the delivery's.
       this.delivered.add(chat.sessionId)
-      this.link(key, target, delivery.asker?.text ?? delivery.text, delivery.asker)
+      if (!delivery.refusal?.()) {
+        this.link(key, target, delivery.asker?.text ?? delivery.text, delivery.asker)
+      }
     }
     return outcome
   }

@@ -12,6 +12,7 @@ import {
 } from '../runtime/workspaces/metadata/workspace-activity-records'
 import {
   refused,
+  type ConnectorRefusal,
   type ConversationKey,
   type Delivery,
   type SeamSendOptions
@@ -161,4 +162,20 @@ export function requirePinnedLink(
     return refused('chat_gone')
   }
   return linked
+}
+
+/** Refuses when a pinned conversation's current owner differs from both the observed owner and target bot. */
+export function pinnedOwnerRefusal(
+  store: ExternalConversationLinkStore,
+  key: ConversationKey,
+  expectedOwner: string | null | undefined,
+  targetBotId?: string
+): ConnectorRefusal | null {
+  if (expectedOwner === undefined) {
+    return null
+  }
+  const currentOwner = findLink(store, key)?.link.bot?.botId ?? null
+  return currentOwner !== null && currentOwner !== expectedOwner && currentOwner !== targetBotId
+    ? 'conversation_cancelled'
+    : null
 }

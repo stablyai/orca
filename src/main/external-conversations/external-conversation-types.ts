@@ -163,6 +163,12 @@ export type SeamSendOptions = {
   expectedBotId?: string
 }
 
+export type SeamStartOptions = {
+  signal?: AbortSignal
+  /** Bot owner observed at lookup; `null` pins an unowned key so another bot claiming it refuses the start. */
+  expectedBotId?: string | null
+}
+
 export function refused(reason: ConnectorRefusal, failure?: ConnectorFailure): Delivery {
   return { outcome: 'refused', reason, ...(failure ? { failure } : {}) }
 }

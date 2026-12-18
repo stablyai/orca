@@ -74,5 +74,20 @@ export async function deliverLocalMessage(
       )
     ).initial
   }
-  return (await seam.start(host, key, id, input, options)).initial
+  // Pin the initial start to the owner observed at lookup (including null when unowned) so
+  // another bot claiming the key while queued is refused without blocking intentional moves.
+  const observedOwner = seam.linkedChat ? (seam.linkedChat(key)?.bot?.botId ?? null) : undefined
+  const initialOptions = {
+    ...(options?.signal ? { signal: options.signal } : {}),
+    ...(observedOwner !== undefined ? { expectedBotId: observedOwner } : {})
+  }
+  return (
+    await seam.start(
+      host,
+      key,
+      id,
+      input,
+      Object.keys(initialOptions).length > 0 ? initialOptions : undefined
+    )
+  ).initial
 }

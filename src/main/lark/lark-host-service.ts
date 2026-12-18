@@ -1,8 +1,13 @@
 // Host lifecycle coordinator for Feishu/Lark: runs on Desktop and paired orca serve / orcad.
 import { join } from 'node:path'
 import { getStructuredAgentSessionHost } from '../native-chat/agent-session-wire/host/structured-agent-session-registry'
-import { listLarkAppStates } from './lark-app-runtime-states'
-import { recheckLarkApproval } from './lark-approval-recheck'
+import {
+  clearLarkConnectRetry,
+  forgetLarkBotApps,
+  listLarkAppStates,
+  scheduleLarkConnectRetry
+} from './lark-app-runtime-states'
+import { hasLarkAppIdentityChanged, recheckLarkApproval } from './lark-approval-recheck'
 import { recordLarkSendOutcome } from './lark-send-permission'
 import { LarkBridge } from './lark-bridge'
 import type { LarkAppRuntimeState, LarkHostServiceDeps } from './lark-host-service-types'
@@ -26,9 +31,6 @@ import { larkConnectorOn } from './lark-switch'
 import { LarkWsManager } from './lark-ws-manager'
 
 export type { LarkAppRuntimeState, LarkHostServiceDeps } from './lark-host-service-types'
-
-const CONNECT_RETRY_BASE_MS = 1_000
-const CONNECT_RETRY_MAX_MS = 60_000
 
 export class LarkHostService {
   readonly credentialStore: LarkCredentialStore
@@ -190,9 +192,10 @@ export class LarkHostService {
       return false
     }
     const { appId, appSecret, region } = credential
-    this.clearRetryTimer(appId)
-    if (this.appsCache.has(appId) || this.clients.has(appId)) {
-      this.resetAppRuntime(appId)
+    clearLarkConnectRetry(this.connectRetryTimers, appId)
+    const previous = this.appsCache.get(appId)
+    if (previous || this.clients.has(appId)) {
+      this.resetAppRuntime(appId, hasLarkAppIdentityChanged(previous, credential))
     }
     this.appsCache.set(appId, credential)
     if (!credential.ownerOpenId) {
@@ -224,22 +227,15 @@ export class LarkHostService {
     this.deps.onStateChanged?.()
   }
 
-  async forgetBot(botId: string): Promise<string[]> {
-    const activeIds = [...this.appsCache.values()]
-      .filter((e) => e.botId === botId)
-      .map((e) => e.appId)
-    activeIds.forEach((appId) => this.teardownAppMemory(appId))
-    let storedIds: string[] = []
-    try {
-      storedIds = await this.credentialStore.deleteAppsForBot(botId)
-    } finally {
-      for (const appId of new Set([...activeIds, ...storedIds])) {
-        this.teardownAppMemory(appId)
-        this.stateStore.purgeApp(appId)
-      }
-      this.deps.onStateChanged?.()
-    }
-    return [...new Set([...activeIds, ...storedIds])]
+  forgetBot(botId: string): Promise<string[]> {
+    return forgetLarkBotApps({
+      botId,
+      appsCache: this.appsCache,
+      credentialStore: this.credentialStore,
+      stateStore: this.stateStore,
+      teardownApp: (appId) => this.teardownAppMemory(appId),
+      onStateChanged: this.deps.onStateChanged
+    })
   }
 
   get domainOverride(): string | undefined {
@@ -272,13 +268,10 @@ export class LarkHostService {
     void recheckLarkApproval(this, app, opts)
   }
 
-  private clearRetryTimer(appId: string): void {
-    clearTimeout(this.connectRetryTimers.get(appId))
-    this.connectRetryTimers.delete(appId)
-  }
-
-  private resetAppRuntime(appId: string): void {
-    this.approvalRecheckAt.delete(appId)
+  private resetAppRuntime(appId: string, clearApprovalRecheck = false): void {
+    if (clearApprovalRecheck) {
+      this.approvalRecheckAt.delete(appId)
+    }
     this.placeNames.clearApp(appId)
     invalidateLarkDirectory(appId)
     this.router.clearAppMemory(appId)
@@ -286,26 +279,24 @@ export class LarkHostService {
   }
 
   private teardownAppMemory(appId: string): void {
-    this.clearRetryTimer(appId)
+    clearLarkConnectRetry(this.connectRetryTimers, appId)
     ;[this.connectAttempts, this.appsCache, this.clients].forEach((m) => m.delete(appId))
     this.wsManager.disconnectApp(appId)
-    this.resetAppRuntime(appId)
+    this.resetAppRuntime(appId, true)
   }
 
   private scheduleConnectRetry(app: LarkAppCredential): void {
-    this.clearRetryTimer(app.appId)
-    const attempt = this.connectAttempts.get(app.appId) ?? 0
-    this.connectAttempts.set(app.appId, attempt + 1)
-    const baseMs = this.deps.connectRetryBaseMs ?? CONNECT_RETRY_BASE_MS
-    const delayMs = Math.min(CONNECT_RETRY_MAX_MS, baseMs * 2 ** attempt)
-    const timer = setTimeout(() => {
-      this.connectRetryTimers.delete(app.appId)
-      if (this.started && this.isEnabled() && this.appsCache.has(app.appId)) {
-        void this.connectAppWithRetry(app)
+    scheduleLarkConnectRetry({
+      timers: this.connectRetryTimers,
+      attempts: this.connectAttempts,
+      appId: app.appId,
+      baseMs: this.deps.connectRetryBaseMs,
+      onFire: () => {
+        if (this.started && this.isEnabled() && this.appsCache.has(app.appId)) {
+          void this.connectAppWithRetry(app)
+        }
       }
-    }, delayMs)
-    timer.unref?.()
-    this.connectRetryTimers.set(app.appId, timer)
+    })
   }
 
   private resolveLocalBotName(appId: string): string | undefined {
@@ -320,10 +311,12 @@ export class LarkHostService {
     this.appsCache.forEach((_v, appId) => this.router.clearAppMemory(appId))
     this.wsManager.disconnectAll()
     this.bridge.stopWatching()
-    this.connectRetryTimers.clear()
-    this.connectAttempts.clear()
-    this.appsCache.clear()
-    this.clients.clear()
-    this.placeNames.clear()
+    ;[
+      this.connectRetryTimers,
+      this.connectAttempts,
+      this.appsCache,
+      this.clients,
+      this.placeNames
+    ].forEach((s) => s.clear())
   }
 }

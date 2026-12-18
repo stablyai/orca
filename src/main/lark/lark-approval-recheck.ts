@@ -5,6 +5,20 @@ import type { LarkRestClient } from './lark-rest-client'
 
 const RECHECK_EVERY_MS = 10 * 60_000
 
+export function hasLarkAppIdentityChanged(
+  previous: LarkAppCredential | undefined,
+  next: LarkAppCredential
+): boolean {
+  return (
+    !previous ||
+    previous.appSecret !== next.appSecret ||
+    previous.region !== next.region ||
+    previous.botId !== next.botId ||
+    previous.installationId !== next.installationId ||
+    previous.ownerOpenId !== next.ownerOpenId
+  )
+}
+
 export async function recheckLarkApproval(
   host: {
     getRestClient: (appId: string) => LarkRestClient | null

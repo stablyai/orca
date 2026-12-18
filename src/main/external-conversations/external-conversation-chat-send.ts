@@ -19,7 +19,12 @@ import {
 } from './external-conversation-returned-carry'
 import { callerFor, type ConversationChat } from './external-conversation-chat'
 import { messageWords } from '../../shared/agent-session/lifecycle/stopping/agent-session-stopped-history'
-import { refused, type ConnectorMessage, type Delivery } from './external-conversation-types'
+import {
+  refused,
+  type ConnectorMessage,
+  type ConnectorRefusal,
+  type Delivery
+} from './external-conversation-types'
 
 /** Sent as a person's message would be: a busy chat takes it into the running turn. A bot's is
  *  labelled with who asked, where and what came before; the chat shows the message alone. Its
@@ -36,6 +41,7 @@ export async function deliverToChat(
     deliveryId?: string
     images?: readonly string[]
     resolveSwitch?: BotThreadSwitch['resolve']
+    refusal?: () => ConnectorRefusal | null
   }
 ): Promise<Delivery> {
   if (!chat) {
@@ -102,7 +108,11 @@ export async function deliverToChat(
     if (admitted) {
       return { outcome: 'unknown', reason: 'writer_failed' }
     }
-    return refused(delivery.signal.aborted ? refusalOf(delivery.signal) : 'agent_not_reachable')
+    return refused(
+      delivery.signal.aborted
+        ? refusalOf(delivery.signal)
+        : (delivery.refusal?.() ?? 'agent_not_reachable')
+    )
   }
 }
 
@@ -186,6 +196,10 @@ async function sendConnectorTurn(
       beforeRun: () => {
         if (signal.aborted) {
           throw new Error(refusalOf(signal))
+        }
+        const blocked = delivery.refusal?.()
+        if (blocked) {
+          throw new Error(blocked)
         }
         admit()
       }

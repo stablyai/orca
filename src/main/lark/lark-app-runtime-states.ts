@@ -1,10 +1,65 @@
 // Projects stored Feishu/Lark credentials plus live WS/REST/state snapshots into UI runtime rows.
-import type { LarkCredentialStore } from './lark-credential-store'
+import type { LarkAppCredential, LarkCredentialStore } from './lark-credential-store'
 import type { LarkAppRuntimeState } from './lark-host-service-types'
 import type { LarkRestClient } from './lark-rest-client'
 import type { LarkRouter } from './lark-router'
 import type { LarkStateStore } from './lark-state-store'
 import type { LarkWsManager } from './lark-ws-manager'
+
+const CONNECT_RETRY_BASE_MS = 1_000
+const CONNECT_RETRY_MAX_MS = 60_000
+
+export async function forgetLarkBotApps(params: {
+  botId: string
+  appsCache: ReadonlyMap<string, LarkAppCredential>
+  credentialStore: LarkCredentialStore
+  stateStore: LarkStateStore
+  teardownApp: (appId: string) => void
+  onStateChanged?: () => void
+}): Promise<string[]> {
+  const { botId, appsCache, credentialStore, stateStore, teardownApp, onStateChanged } = params
+  const activeIds = [...appsCache.values()].filter((e) => e.botId === botId).map((e) => e.appId)
+  activeIds.forEach((appId) => teardownApp(appId))
+  let storedIds: string[] = []
+  try {
+    storedIds = await credentialStore.deleteAppsForBot(botId)
+  } finally {
+    for (const appId of new Set([...activeIds, ...storedIds])) {
+      teardownApp(appId)
+      stateStore.purgeApp(appId)
+    }
+    onStateChanged?.()
+  }
+  return [...new Set([...activeIds, ...storedIds])]
+}
+
+export function clearLarkConnectRetry(
+  timers: Map<string, ReturnType<typeof setTimeout>>,
+  appId: string
+): void {
+  clearTimeout(timers.get(appId))
+  timers.delete(appId)
+}
+
+export function scheduleLarkConnectRetry(params: {
+  timers: Map<string, ReturnType<typeof setTimeout>>
+  attempts: Map<string, number>
+  appId: string
+  baseMs?: number
+  onFire: () => void
+}): void {
+  const { timers, attempts, appId, baseMs, onFire } = params
+  clearLarkConnectRetry(timers, appId)
+  const attempt = attempts.get(appId) ?? 0
+  attempts.set(appId, attempt + 1)
+  const delayMs = Math.min(CONNECT_RETRY_MAX_MS, (baseMs ?? CONNECT_RETRY_BASE_MS) * 2 ** attempt)
+  const timer = setTimeout(() => {
+    timers.delete(appId)
+    onFire()
+  }, delayMs)
+  timer.unref?.()
+  timers.set(appId, timer)
+}
 
 export async function listLarkAppStates(
   host: {

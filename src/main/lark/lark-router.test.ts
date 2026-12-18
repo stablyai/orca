@@ -754,4 +754,53 @@ describe('LarkRouter', () => {
 
     expect(routed.map((m) => m.event.messageId)).toEqual(['om_dm_1'])
   })
+
+  it('drops a DM if clearAppMemory replaces the app during the pairing-check microtask yield', async () => {
+    const stateStore = new LarkStateStore(':memory:')
+    stores.push(stateStore)
+    const bot = makeTestBot({ id: 'bot-scout', name: 'Scout', members: [] })
+    let currentApp = makeApp({ appId: APP_A, ownerOpenId: 'ou_old_owner', botOpenId: 'ou_bot_a' })
+    const replacementApp = makeApp({
+      appId: APP_A,
+      ownerOpenId: 'ou_new_owner',
+      botOpenId: 'ou_bot_a'
+    })
+    const routed: LarkRoutedMessage[] = []
+    let getAppCalls = 0
+    let router!: LarkRouter
+    router = new LarkRouter({
+      stateStore,
+      getApp: (id) => {
+        if (id !== APP_A) {
+          return null
+        }
+        getAppCalls += 1
+        // 1st call is initialApp, 2nd call is resolveCurrent() right before await tryManualOwnerPairing.
+        if (getAppCalls === 2) {
+          queueMicrotask(() => {
+            currentApp = replacementApp
+            router.clearAppMemory(APP_A)
+          })
+        }
+        return currentApp
+      },
+      getBot: (id) => (id === bot.id ? bot : null),
+      onAuthorizedMessage: async (msg) => void routed.push(msg),
+      sendNotice: async () => true
+    })
+
+    await router.handleMessage({
+      appId: APP_A,
+      messageId: 'om_dm_stale_gap',
+      chatId: 'oc_dm_old',
+      chatType: 'p2p',
+      msgType: 'text',
+      content: JSON.stringify({ text: 'old owner message' }),
+      senderOpenId: 'ou_old_owner',
+      senderType: 'user',
+      mentions: []
+    })
+
+    expect(routed).toEqual([])
+  })
 })

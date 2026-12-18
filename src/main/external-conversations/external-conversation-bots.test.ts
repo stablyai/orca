@@ -489,6 +489,118 @@ describe('botChatFor connector ownership across bots', () => {
     expect(openSpy).not.toHaveBeenCalled()
     expect(findLink(store, CONNECTOR_KEY)?.link.bot?.botId).toBe(BOT_B)
     expect(findLink(store, CONNECTOR_KEY)?.link.sessionId).toBe('session-beta-claimed-mid-reset')
+
+    // 5) Initial unlinked start: if Bot B claims the key while Bot A's initial start is queued, refuse Bot A.
+    store.updateFolderWorkspace?.(FOLDER_A, { externalConversations: [] })
+    store.updateFolderWorkspace?.(FOLDER_B, { externalConversations: [] })
+    openSpy.mockClear()
+    let releaseInitHold!: () => void
+    let initHoldEntered!: () => void
+    const initHoldStarted = new Promise<void>((resolve) => {
+      initHoldEntered = resolve
+    })
+    const initHoldGate = new Promise<void>((resolve) => {
+      releaseInitHold = resolve
+    })
+    const initHoldDone = seam.queued(CONNECTOR_KEY, async () => {
+      initHoldEntered()
+      await initHoldGate
+    })
+    await initHoldStarted
+
+    const unlinkedInitialA = deliverLocalMessage(seam, host, CONNECTOR_KEY, 'msg-6-init-a', {
+      agent: 'claude',
+      target: { kind: 'bot', botId: BOT_A },
+      prompt: 'Bot A queued while key was unlinked'
+    })
+    // Bot B claims the unlinked key before Bot A's queued start runs.
+    store.updateFolderWorkspace?.(FOLDER_B, {
+      externalConversations: [
+        {
+          ...CONNECTOR_KEY,
+          sessionId: 'session-beta-claimed-init',
+          agent: 'claude',
+          paneKey: chatPaneKey('session-beta-claimed-init'),
+          bot: { kind: 'bot', botId: BOT_B },
+          createdAt: 1_700_000_007_000
+        }
+      ]
+    })
+    releaseInitHold()
+    await initHoldDone
+    expect(await unlinkedInitialA).toEqual({
+      outcome: 'refused',
+      reason: 'conversation_cancelled'
+    })
+    expect(openSpy).not.toHaveBeenCalled()
+    expect(findLink(store, CONNECTOR_KEY)?.link.bot?.botId).toBe(BOT_B)
+    expect(findLink(store, CONNECTOR_KEY)?.link.sessionId).toBe('session-beta-claimed-init')
+
+    // 6) Concurrent unlinked starts for the SAME bot both succeed and reuse the created link.
+    store.updateFolderWorkspace?.(FOLDER_A, { externalConversations: [] })
+    store.updateFolderWorkspace?.(FOLDER_B, { externalConversations: [] })
+    openSpy.mockClear()
+    const [sameBotFirst, sameBotSecond] = await Promise.all([
+      deliverLocalMessage(seam, host, CONNECTOR_KEY, 'msg-7-same-a1', {
+        agent: 'claude',
+        target: { kind: 'bot', botId: BOT_A },
+        prompt: 'first for A'
+      }),
+      deliverLocalMessage(seam, host, CONNECTOR_KEY, 'msg-8-same-a2', {
+        agent: 'claude',
+        target: { kind: 'bot', botId: BOT_A },
+        prompt: 'second for A'
+      })
+    ])
+    expect(sameBotFirst).toEqual({ outcome: 'accepted' })
+    expect(sameBotSecond).toEqual({ outcome: 'accepted' })
+    expect(openSpy).toHaveBeenCalledTimes(1)
+    expect(findLink(store, CONNECTOR_KEY)?.link.bot?.botId).toBe(BOT_A)
+
+    // 7) TOCTOU guard: if a non-chained writer (adoptRun) claims the key for Bot B while Bot A is inside bots.open, refuse and preserve Bot B's link.
+    store.updateFolderWorkspace?.(FOLDER_A, { externalConversations: [] })
+    store.updateFolderWorkspace?.(FOLDER_B, { externalConversations: [] })
+    let releaseOpen!: () => void
+    let openEntered!: () => void
+    const openStarted = new Promise<void>((resolve) => {
+      openEntered = resolve
+    })
+    const openGate = new Promise<void>((resolve) => {
+      releaseOpen = resolve
+    })
+    openSpy.mockImplementationOnce(async (target) => {
+      openEntered()
+      await openGate
+      return {
+        worktreeId: WORKTREE_A,
+        sessionId: 'session-alpha-mid-open',
+        agent: 'claude',
+        bot: target
+      }
+    })
+    const toctouStartA = deliverLocalMessage(seam, host, CONNECTOR_KEY, 'msg-9-toctou-a', {
+      agent: 'claude',
+      target: { kind: 'bot', botId: BOT_A },
+      prompt: 'Bot A suspended in bots.open'
+    })
+    await openStarted
+    expect(
+      seam.adoptRun(
+        CONNECTOR_KEY,
+        {
+          worktreeId: WORKTREE_B,
+          sessionId: 'session-beta-adopted',
+          agent: 'claude',
+          bot: { kind: 'bot', botId: BOT_B }
+        },
+        'Bot B adopted mid-open'
+      )
+    ).toBe(true)
+    releaseOpen()
+    expect(await toctouStartA).toEqual({ outcome: 'refused', reason: 'conversation_cancelled' })
+    expect(deliveredTo.some((d) => d.sessionId === 'session-alpha-mid-open')).toBe(false)
+    expect(findLink(store, CONNECTOR_KEY)?.link.bot?.botId).toBe(BOT_B)
+    expect(findLink(store, CONNECTOR_KEY)?.link.sessionId).toBe('session-beta-adopted')
   })
 
   it('preserves old links with no bot field, bot-chat links, and item-ask button presses', async () => {
