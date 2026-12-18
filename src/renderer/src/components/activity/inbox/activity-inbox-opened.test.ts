@@ -35,11 +35,15 @@ describe('withOpenedEntry', () => {
     expect(kept.kind === 'agent' && kept.thread).toBe(working)
   })
 
-  it('keeps an opened row as it was, marked gone, once its pane or item is gone', () => {
+  it('keeps an opened agent marked gone once its pane is gone', () => {
     const opened = agent(thread({}))
     expect(withOpenedEntry([], opened, [])).toEqual([{ ...opened, gone: true }])
+  })
+
+  it('retains a resolved item only while its own popover needs an anchor', () => {
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: only key and kind are read.
     const item = { kind: 'item', key: 'item:x', at: 2 } as ActivityInboxEntry
-    expect(withOpenedEntry([], item, [])).toEqual([{ ...item, gone: true }])
+    expect(withOpenedEntry([], item, [], undefined, item.key)).toEqual([{ ...item, gone: true }])
+    expect(withOpenedEntry([], item, [])).toEqual([])
   })
 })

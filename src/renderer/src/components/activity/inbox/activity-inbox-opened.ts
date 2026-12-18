@@ -3,21 +3,18 @@ import { activityInboxKind } from './activity-inbox'
 import type { ActivityInboxEntry } from './activity-inbox-entries'
 import type { Bot } from '../../../../../shared/bot-types'
 
-/**
- * The last opened row stays until another opens, even once it stops being listed (its agent went back to work,
- * its item was answered). Agent rows follow their pane and bot ownership; missing panes/items are marked gone.
- * Access requests must stay live.
- */
+// Keep the last opened agent visible. A missing item only stays to anchor its open popover.
 export function withOpenedEntry(
   entries: ActivityInboxEntry[],
   opened: ActivityInboxEntry | null,
   threads: readonly AgentPaneThread[],
-  botOfThread?: (thread: AgentPaneThread) => Bot | null
+  botOfThread?: (thread: AgentPaneThread) => Bot | null,
+  popoverItemKey: string | null = null
 ): ActivityInboxEntry[] {
   if (!opened || entries.some((entry) => entry.key === opened.key)) {
     return entries
   }
-  if (opened.kind === 'access') {
+  if (opened.kind === 'access' || (opened.kind === 'item' && opened.key !== popoverItemKey)) {
     return entries
   }
   if (opened.kind !== 'agent') {

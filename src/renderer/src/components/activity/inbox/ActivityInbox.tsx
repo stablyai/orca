@@ -97,7 +97,7 @@ export default function ActivityInbox({
   const sources = useActivityInboxBotSources()
   const seenVersion = useSyncExternalStore(subscribeBotItemsSeen, readBotItemsSeenVersion)
   const itemMarks = useAppStoreKey('botItemActivityMarks')
-  // The row you last opened from this list; kept listed and highlighted until you open another or leave.
+  // The last row opened from this list.
   const [opened, setOpened] = useState<ActivityInboxEntry | null>(null)
   const [popoverItem, setPopoverItem] = useState<{
     key: string
@@ -161,7 +161,7 @@ export default function ActivityInbox({
         }
         const botOfThread = (thread: AgentPaneThread): Bot | null =>
           botOfWorkspace(useAppStore.getState(), bots, thread.worktree)
-        return withOpenedEntry(all, opened, allThreads, botOfThread)
+        return withOpenedEntry(all, opened, allThreads, botOfThread, popoverItemKey)
       }),
     [
       agentEntries,
@@ -173,6 +173,7 @@ export default function ActivityInbox({
       bots,
       opened,
       openedKey,
+      popoverItemKey,
       allThreads
     ]
   )
