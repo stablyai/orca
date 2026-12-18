@@ -1,0 +1,69 @@
+import { describe, expect, it } from 'vitest'
+import { makePaneKey } from '../../../../shared/workspace-layout/stable-pane-id'
+import {
+  LEAF_A,
+  PTY_A,
+  REPO,
+  TAB_ID,
+  WORKTREE_ID,
+  setupMainOwnedWorkspace
+} from '../../terminal/layout/main-owned-workspace-runtime-fixture'
+
+describe('placement during a main-owned terminal close', () => {
+  it.each(['refused stop', 'replacement incarnation'])(
+    'keeps the closing PTY out of layout during a %s',
+    async (outcome) => {
+      const { runtime, session, handleOf } = await setupMainOwnedWorkspace()
+      let incarnationId = 'worker-pty-incarnation'
+      runtime.registerPty(PTY_A, WORKTREE_ID, null, {
+        tabId: TAB_ID,
+        leafId: LEAF_A,
+        incarnationId
+      })
+      Object.assign(runtime, {
+        getResolvedWorktreeMap: async () =>
+          new Map([[WORKTREE_ID, { id: WORKTREE_ID, path: REPO.path }]])
+      })
+      const stopStarted = Promise.withResolvers<void>()
+      const stopResult = Promise.withResolvers<boolean>()
+      runtime.setPtyController({
+        write: () => true,
+        kill: () => false,
+        getForegroundProcess: async () => null,
+        listProcesses: async () => [
+          {
+            id: PTY_A,
+            incarnationId,
+            worktreeId: WORKTREE_ID,
+            paneKey: makePaneKey(TAB_ID, LEAF_A),
+            cwd: REPO.path,
+            title: 'Worker'
+          }
+        ],
+        stopAndWait: () => {
+          stopStarted.resolve()
+          return stopResult.promise
+        }
+      })
+
+      const close = runtime.closeTerminal(handleOf(PTY_A))
+      try {
+        await Promise.race([stopStarted.promise, close])
+        const placement = await runtime.placeUnshownLiveTerminals(WORKTREE_ID)
+        expect(placement.placed).toEqual([])
+        expect(session().tabsByWorktree[WORKTREE_ID] ?? []).toEqual([])
+        if (outcome === 'replacement incarnation') {
+          incarnationId = 'replacement-incarnation'
+          expect((await runtime.placeUnshownLiveTerminals(WORKTREE_ID)).placed).toEqual([PTY_A])
+        }
+      } finally {
+        stopResult.resolve(false)
+        await close
+      }
+
+      if (outcome === 'refused stop') {
+        expect((await runtime.placeUnshownLiveTerminals(WORKTREE_ID)).placed).toEqual([PTY_A])
+      }
+    }
+  )
+})

@@ -21,6 +21,7 @@ import { collectLayoutLeafIdsInOrder } from '../terminal-topology/terminal-pane-
 import {
   tabsInOrder,
   type LayoutBrowserTab,
+  type LayoutClosedTab,
   type LayoutEditorFile,
   type LayoutTab,
   type LayoutTerminalCreation,
@@ -112,9 +113,16 @@ export type PublishedEditorFile = Pick<
 /** `createdAt` is optional on the wire: a host from before it was published omits it. */
 export type PublishedBrowserTab = Omit<LayoutBrowserTab, 'createdAt'> & { createdAt?: number }
 
+/** `liveInLayout`: main lays the tab out again under its closed id, maybe in a group this window does not draw. */
+export type PublishedClosedTab = LayoutClosedTab & { liveInLayout?: true }
+
 /** Addressed by its workspace key alone; which partition owns it stays the host's routing. */
 export type PublishedWorkspaceLayout = {
   worktreeId: string
+  /** Main's recorded terminal tab closes: a window cannot tell one from a tab it stops drawing. */
+  closedTerminalTabs?: Record<string, PublishedClosedTab>
+  /** A window's share of some groups: main lays out others, whose tabs this window never sees. */
+  hasHiddenGroups?: true
   /** In canonical tab order. */
   groups: { id: string; tabIds: string[] }[]
   groupLayout?: TabGroupLayoutNode
@@ -247,6 +255,7 @@ export function publishWorkspaceLayout(
   const hostId = executionHostOfPartition(partition)
   return {
     worktreeId: workspace.worktreeId,
+    ...(workspace.closedTerminalTabs ? { closedTerminalTabs: workspace.closedTerminalTabs } : {}),
     groups: workspace.groups.map((group) => ({ id: group.id, tabIds: [...group.tabOrder] })),
     ...(workspace.groupLayout ? { groupLayout: workspace.groupLayout } : {}),
     tabs: tabsInOrder(workspace).map((tab) => publishTab(tab, workspace, hostId)),

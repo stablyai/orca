@@ -9,7 +9,8 @@ import type { WindowLayoutCommand } from '../../terminal/layout/runtime-layout-a
 import { closeMainOwnedPaneByHandle } from '../layout/main-handle-close'
 import {
   NO_STOP,
-  OrcaRuntimeWithExplicitCloseTabPtyStops
+  OrcaRuntimeWithExplicitCloseTabPtyStops,
+  type OwedPtyIncarnations
 } from './explicit-terminal-close-pty-stops'
 import { closePairedHostLeafFirst } from './paired-host-terminal-close'
 
@@ -64,8 +65,9 @@ export abstract class OrcaRuntimeWithStopExplicitlyClosedTabPtys extends OrcaRun
       remoteSessionIdOf: (worktreeId: string, tabId: string) =>
         this.getWorkspaceSessionForWorktree(worktreeId)?.remoteSessionIdsByTabId?.[tabId],
       applyLayoutCommand: (command: WindowLayoutCommand) => this.applyLayoutCommand(command),
-      stop: (ptyIds: string[], addressed: string) =>
-        this.stopExplicitlyClosedTabPtys(ptyIds, addressed),
+      captureStops: (ptyIds: readonly string[]) => this.captureOwedPtyStops(ptyIds),
+      stop: (ptyIds: string[], addressed: string, owed?: OwedPtyIncarnations) =>
+        this.stopExplicitlyClosedTabPtys(ptyIds, addressed, owed),
       describe: (
         ...args: Parameters<OrcaRuntimeWithStopExplicitlyClosedTabPtys['describeTerminalClose']>
       ) => this.describeTerminalClose(...args)

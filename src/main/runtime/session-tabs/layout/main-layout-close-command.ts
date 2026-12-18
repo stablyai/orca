@@ -4,16 +4,46 @@
 import type { LayoutApplyReply } from '../../../../shared/workspace-layout/workspace-layout-command-types'
 import type { WindowLayoutCommand } from '../../terminal/layout/runtime-layout-apply'
 // Type-only: the stops module sits late in the runtime's class chain, and this runs early in it.
-import type { ExplicitCloseStop } from '../terminal-retirement/explicit-terminal-close-pty-stops'
+import type {
+  ExplicitCloseStop,
+  OwedPtyIncarnations
+} from '../terminal-retirement/explicit-terminal-close-pty-stops'
+import type { PtyIncarnationId } from '../../../../shared/terminal/pty/lifecycle/pty-incarnation'
 import { parseAppSshPtyId } from '../../../../shared/remote-runtime/ssh/ssh-pty-id'
 
 const NO_STOP: ExplicitCloseStop = { stopped: false }
+/** Per runtime: the PTY incarnations closes took out of layout whose stop has not settled. */
+const closingPtys = new WeakMap<object, Set<OwedPtyIncarnations>>()
+
+/** A census between the layout write and the PTY's exit must not place it in a new tab (#69743). */
+export function isMainLayoutPtyClosing(
+  runtime: object,
+  ptyId: string,
+  incarnationId: PtyIncarnationId | null | undefined
+): boolean {
+  for (const owed of closingPtys.get(runtime) ?? []) {
+    const expected = owed.get(ptyId)
+    if (
+      owed.has(ptyId) &&
+      (expected == null || incarnationId == null || expected === incarnationId)
+    ) {
+      return true
+    }
+  }
+  return false
+}
 
 export type MainLayoutCloseHost = {
+  /** Fences the ended terminals out of placement until their stop settles. */
+  stopFence?: { runtime: object; capture: (ptyIds: readonly string[]) => OwedPtyIncarnations }
   /** Every pane of a tab main owns, in pane order. */
   panesOfTab: (tabId: string) => { leafId: string; ptyId: string | null }[]
   applyLayoutCommand: (command: WindowLayoutCommand) => Promise<LayoutApplyReply>
-  stop: (ptyIds: string[], addressedPtyId: string) => Promise<ExplicitCloseStop>
+  stop: (
+    ptyIds: string[],
+    addressedPtyId: string,
+    owed?: OwedPtyIncarnations
+  ) => Promise<ExplicitCloseStop>
   /** The tab's saved remote session id, which a relay may still run with no pane bound to it. */
   remoteSessionIdOf: (tabId: string) => string | undefined
 }
@@ -59,33 +89,6 @@ export async function closeInMainLayout(
     return null
   }
   const closesTab = target.wholeTab || panes.length <= 1
-  const reply = await host.applyLayoutCommand(
-    closesTab
-      ? {
-          type: 'closeTabs',
-          workspace: target.worktreeId,
-          tabIds: [target.tabId],
-          // Unforced closes keep a pinned tab, as the window-era closes refused it.
-          refusePinned: !target.force,
-          recordClose: target.recordClose
-        }
-      : {
-          type: 'closePane',
-          workspace: target.worktreeId,
-          tabId: target.tabId,
-          leafId: target.leafId
-        }
-  )
-  if (!reply.ok) {
-    if (reply.code === 'tab_not_found' || reply.code === 'pane_not_found') {
-      return { outcome: 'gone', closesTab, addressedStop: NO_STOP }
-    }
-    // A refusal changed nothing: a deliberate freeze, say.
-    throw new Error(reply.code)
-  }
-  if (reply.result.refused?.some((entry) => entry.code === 'tab_pinned')) {
-    throw new Error('terminal_tab_pinned')
-  }
   const addressedPtyId = target.addressedPtyId === undefined ? pane.ptyId : target.addressedPtyId
   const ended = closesTab
     ? [...new Set([...panes.flatMap((entry) => (entry.ptyId ? [entry.ptyId] : [])), ...dormant])]
@@ -93,7 +96,47 @@ export async function closeInMainLayout(
       ? [addressedPtyId]
       : []
   // Every terminal the close ends stops here, addressed or not.
-  const stopAddress = addressedPtyId ?? ended[0]
-  const stop = target.stopEnded && stopAddress ? await host.stop(ended, stopAddress) : NO_STOP
-  return { outcome: 'closed', closesTab, addressedStop: addressedPtyId ? stop : NO_STOP }
+  const stopAddress = target.stopEnded ? (addressedPtyId ?? ended[0]) : undefined
+  const owed = stopAddress ? host.stopFence?.capture(ended) : undefined
+  let closing: Set<OwedPtyIncarnations> | undefined
+  if (host.stopFence && owed?.size) {
+    closing = closingPtys.get(host.stopFence.runtime) ?? new Set()
+    closing.add(owed)
+    closingPtys.set(host.stopFence.runtime, closing)
+  }
+  try {
+    const reply = await host.applyLayoutCommand(
+      closesTab
+        ? {
+            type: 'closeTabs',
+            workspace: target.worktreeId,
+            tabIds: [target.tabId],
+            // Unforced closes keep a pinned tab, as the window-era closes refused it.
+            refusePinned: !target.force,
+            recordClose: target.recordClose
+          }
+        : {
+            type: 'closePane',
+            workspace: target.worktreeId,
+            tabId: target.tabId,
+            leafId: target.leafId
+          }
+    )
+    if (!reply.ok) {
+      if (reply.code === 'tab_not_found' || reply.code === 'pane_not_found') {
+        return { outcome: 'gone', closesTab, addressedStop: NO_STOP }
+      }
+      // A refusal changed nothing: a deliberate freeze, say.
+      throw new Error(reply.code)
+    }
+    if (reply.result.refused?.some((entry) => entry.code === 'tab_pinned')) {
+      throw new Error('terminal_tab_pinned')
+    }
+    const stop = stopAddress ? await host.stop(ended, stopAddress, owed) : NO_STOP
+    return { outcome: 'closed', closesTab, addressedStop: addressedPtyId ? stop : NO_STOP }
+  } finally {
+    if (owed) {
+      closing?.delete(owed)
+    }
+  }
 }
