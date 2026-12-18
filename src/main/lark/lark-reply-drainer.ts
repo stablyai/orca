@@ -203,6 +203,9 @@ export class LarkReplyDrainer {
     try {
       const process =
         (await this.deps.readProcess?.(row.sessionId, row.messageId).catch(() => null)) ?? null
+      if (this.deps.getClient(appId) !== client) {
+        throw new Error('Lark app client changed before answer delivery')
+      }
       await deliverLarkTurnReply({
         client,
         stateStore,
@@ -212,7 +215,8 @@ export class LarkReplyDrainer {
         markdown,
         replyInThreadDisabled: this.deps.replyInThreadDisabled,
         claimed,
-        process
+        process,
+        isActive: () => this.deps.getClient(appId) === client
       })
       return true
     } finally {
@@ -267,7 +271,8 @@ export class LarkReplyDrainer {
       nowMs,
       onSendOutcome: this.deps.onSendOutcome,
       clearAckReactions: this.deps.clearAckReactions,
-      drainOutbox: journal ? () => this.drain(appId) : undefined
+      drainOutbox: journal ? () => this.drain(appId) : undefined,
+      isActive: () => this.deps.getClient(appId) === client
     })
   }
 

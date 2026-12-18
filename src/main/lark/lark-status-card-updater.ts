@@ -73,6 +73,7 @@ export async function deliverLarkTurnReply(params: {
   claimed?: ClaimedLarkStatusCard
   persistPatch?: boolean
   process?: LarkProcess | null
+  isActive?: () => boolean
 }): Promise<void> {
   const { client, stateStore, appId, target, fill, markdown, replyInThreadDisabled, claimed } =
     params
@@ -135,7 +136,8 @@ export async function deliverLarkTurnReply(params: {
   const footerText = resolveLarkAnswerFooter(target.botName, fill, folded)
   const sentId = await deliverLarkAnswer(client, target, markdown, footerText, {
     ...replyOpts,
-    ...legacyInPlace
+    ...legacyInPlace,
+    ...(params.isActive ? { isActive: params.isActive } : {})
   })
   recordLarkSentReply(sentId, markdown)
 }
@@ -153,6 +155,7 @@ export async function deliverDirectLarkTurnEnd(params: {
   onSendOutcome?: (appId: string, outcome: LarkSendOutcome) => void
   clearAckReactions?: (appId: string, messageIds: readonly string[]) => Promise<void>
   drainOutbox?: () => Promise<void>
+  isActive?: () => boolean
 }): Promise<void> {
   const { client, stateStore, appId, event, ended, nowMs, replyInThreadDisabled } = params
   const target =
@@ -201,7 +204,8 @@ export async function deliverDirectLarkTurnEnd(params: {
       markdown: direct.markdown,
       replyInThreadDisabled,
       claimed,
-      persistPatch: false
+      persistPatch: false,
+      ...(params.isActive ? { isActive: params.isActive } : {})
     })
     if (!ended) {
       params.onSendOutcome?.(appId, 'sent')

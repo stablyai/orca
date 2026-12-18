@@ -16,7 +16,7 @@ const ASSIGNMENT_START = /(^|[\s;&|(])((?:export\s+)?[A-Za-z_][A-Za-z0-9_]*)=/g
 // partial userinfo with a password whose `@host` has not arrived yet. The lookbehind keeps the
 // scan linear for hyphenated text without `://`.
 const URL_CREDENTIALS =
-  /(?<![A-Za-z0-9+.-])([a-z][a-z0-9+.-]*:\/\/)([^\s/?#@:'"]+(?::[^\s/?#@'"]*)?@|[^\s/?#@:'"]+:[^\s/?#@'"]*)/gi
+  /(?<![A-Za-z0-9+.-])([a-z][a-z0-9+.-]*:\/\/)([^\s/?#@:"]+(?::[^\s/?#@"]*)?@|[^\s/?#@:'"]+:[^\s/?#@:'"]*)/gi
 
 function maskAssignments(text: string): string {
   let out = ''

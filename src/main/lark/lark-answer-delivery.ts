@@ -25,6 +25,7 @@ export async function deliverLarkAnswer(
     uuid?: string
     updateStatusCard?: (card: LarkCard2) => Promise<boolean>
     statusCardMessageId?: string
+    isActive?: () => boolean
   }
 ): Promise<string | undefined> {
   let limit = LARK_ANSWER_PART_BYTES
@@ -50,6 +51,9 @@ export async function deliverLarkAnswer(
     textFallback: first
   })
   for (const [index, part] of rest.entries()) {
+    if (options.isActive && !options.isActive()) {
+      throw new Error('Lark app client changed during answer delivery')
+    }
     await deliverLarkMessage(
       client,
       target,
