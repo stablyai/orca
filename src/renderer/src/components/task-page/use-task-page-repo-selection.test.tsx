@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 
 import { act, cleanup, renderHook } from '@testing-library/react'
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { applyWorktreeNavViewEntry } from '@/lib/workspace/activation/worktree-nav-view-history-replay'
 import { useAppStore } from '@/store'
 import type { GitHubWorkItem } from '../../../../shared/github/work-items/work-item-types'
@@ -413,5 +413,37 @@ describe('useTaskPageRepoSelection', () => {
       useAppStore.setState({ repos: [repoA, repoC] })
     })
     expect([...result.current.repoSelection].sort()).toEqual(['repo-a', 'repo-c'])
+  })
+
+  it('warms GitHub SWR cache for saved defaultRepoSelection unless replaceRepoSelection is true', () => {
+    const repoA = makeRepo('repo-a', 'github.com/org/repo-a')
+    const repoB = makeRepo('repo-b', 'github.com/org/repo-b')
+    const prefetchWorkItems = vi.fn()
+    useAppStore.setState({
+      repos: [repoA, repoB],
+      settings: {
+        ...useAppStore.getInitialState().settings,
+        defaultRepoSelection: ['repo-a']
+      },
+      prefetchWorkItems
+    })
+
+    useAppStore.getState().openTaskPage({
+      taskSource: 'github',
+      preselectedRepoId: 'repo-b',
+      openGitHubWorkItem: makeGitHubWorkItem('repo-b')
+    })
+
+    expect(prefetchWorkItems.mock.calls.map((call) => call[0])).toEqual(['repo-a'])
+
+    prefetchWorkItems.mockClear()
+
+    useAppStore.getState().openTaskPage({
+      taskSource: 'github',
+      preselectedRepoId: 'repo-b',
+      replaceRepoSelection: true
+    })
+
+    expect(prefetchWorkItems.mock.calls.map((call) => call[0])).toEqual(['repo-b'])
   })
 })

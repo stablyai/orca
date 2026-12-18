@@ -10,6 +10,7 @@ import { createTaskPageDialogWorkItemReader } from '@/components/task-page/task-
 import { useTaskPageWorkItemsCacheSelection } from './cache/use-task-page-work-items-cache-selection'
 import type { GitHubWorkItem } from '../../../../../shared/github/work-items/work-item-types'
 import type { GitLabWorkItem } from '../../../../../shared/gitlab/gitlab-types'
+import type { Repo } from '../../../../../shared/repository/repo-types'
 import { getTaskPageRepoSourceContext } from '../../../lib/work-items/task-repo-source-context'
 import { startGitHubListScrollRestore } from './listing/task-page-github-list-scroll-restore'
 import { appStoreActions } from '@/store/actions'
@@ -21,13 +22,19 @@ function getTaskPageScrollTop(
   return scrollRef.current?.scrollTop ?? fallback
 }
 
+export function resolveGitLabDialogRepo(
+  repos: readonly Repo[],
+  item: GitLabWorkItem | null
+): Repo | null {
+  return item ? (getWorkItemRepo(repos, item) ?? null) : null
+}
+
 type TaskPageGitHubDetailInput = Pick<
   TaskPageGitHubListStateModel,
   | 'pageData'
   | 'openTaskPage'
   | 'repos'
   | 'selectedRepos'
-  | 'primaryRepo'
   | 'setGithubMode'
   | 'gitlabDialogItem'
   | 'appliedTaskSearch'
@@ -49,7 +56,6 @@ export function useTaskPageGitHubDetail<Model extends TaskPageGitHubDetailInput>
     openTaskPage,
     repos,
     selectedRepos,
-    primaryRepo,
     setGithubMode,
     gitlabDialogItem,
     appliedTaskSearch,
@@ -150,9 +156,8 @@ export function useTaskPageGitHubDetail<Model extends TaskPageGitHubDetailInput>
     return getTaskPageRepoSourceContext(dialogRepo, 'github')
   }, [dialogRepo, dialogWorkItem, pageData.openGitHubSourceContext, pageData.openGitHubWorkItem])
   const gitlabDialogRepo = useMemo(
-    () =>
-      gitlabDialogItem ? (getWorkItemRepo(selectedRepos, gitlabDialogItem) ?? primaryRepo) : null,
-    [gitlabDialogItem, primaryRepo, selectedRepos]
+    () => resolveGitLabDialogRepo(repos, gitlabDialogItem),
+    [gitlabDialogItem, repos]
   )
   const gitlabDialogSourceContext = useMemo(() => {
     if (!gitlabDialogItem) {

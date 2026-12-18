@@ -48,6 +48,7 @@ export function createUiTaskActions(set: UISliceSet, get: UISliceGet): Partial<U
         routeAppViewToMainWindow({
           view: 'tasks',
           ...(data.preselectedRepoId ? { taskPreselectedRepoId: data.preselectedRepoId } : {}),
+          ...(data.replaceRepoSelection ? { taskReplaceRepoSelection: true } : {}),
           ...(data.taskSource ? { taskSource: data.taskSource } : {})
         })
         return
@@ -146,7 +147,7 @@ export function createUiTaskActions(set: UISliceSet, get: UISliceGet): Partial<U
         const eligibleRepos = getTaskEligibleRepos(state.repos)
         const selection = getInitialTaskRepoSelection(
           eligibleRepos,
-          data.preselectedRepoId,
+          data.replaceRepoSelection ? data.preselectedRepoId : undefined,
           state.settings?.defaultRepoSelection
         )
         const selectedRepos = eligibleRepos.filter((repo) => selection.has(repo.id))

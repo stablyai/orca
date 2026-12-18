@@ -792,6 +792,7 @@ describe('window-bot-claims pure model (B1)', () => {
     const tasksReq = {
       view: 'tasks',
       taskPreselectedRepoId: 'repo-1',
+      taskReplaceRepoSelection: true,
       taskSource: 'gitlab'
     }
     expect(parseOpenInMainWindowRequest(tasksReq)).toEqual(tasksReq)
@@ -799,6 +800,12 @@ describe('window-bot-claims pure model (B1)', () => {
       parseOpenInMainWindowRequest({
         view: 'tasks',
         taskPreselectedRepoId: ''
+      })
+    ).toBeNull()
+    expect(
+      parseOpenInMainWindowRequest({
+        view: 'tasks',
+        taskReplaceRepoSelection: 'yes'
       })
     ).toBeNull()
     expect(

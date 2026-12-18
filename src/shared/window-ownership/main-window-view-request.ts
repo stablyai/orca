@@ -34,6 +34,7 @@ export type OpenInMainWindowRequest = {
   readonly automationRunNavigation?: MainWindowAutomationRunNavigation
   readonly automationBotFilter?: MainWindowAutomationBotFilter
   readonly taskPreselectedRepoId?: string
+  readonly taskReplaceRepoSelection?: boolean
   readonly taskSource?: TaskProvider
 }
 
@@ -101,6 +102,13 @@ export function parseOpenInMainWindowRequest(raw: unknown): OpenInMainWindowRequ
   if (raw.taskPreselectedRepoId !== undefined && !taskPreselectedRepoId) {
     return null
   }
+  if (
+    raw.taskReplaceRepoSelection !== undefined &&
+    typeof raw.taskReplaceRepoSelection !== 'boolean'
+  ) {
+    return null
+  }
+  const taskReplaceRepoSelection = raw.taskReplaceRepoSelection
   const taskSource =
     raw.taskSource !== undefined
       ? isTaskProvider(raw.taskSource)
@@ -116,6 +124,7 @@ export function parseOpenInMainWindowRequest(raw: unknown): OpenInMainWindowRequ
     ...(automationRunNavigation ? { automationRunNavigation } : {}),
     ...(automationBotFilter ? { automationBotFilter } : {}),
     ...(taskPreselectedRepoId ? { taskPreselectedRepoId } : {}),
+    ...(taskReplaceRepoSelection !== undefined ? { taskReplaceRepoSelection } : {}),
     ...(taskSource ? { taskSource } : {})
   }
 }
