@@ -1,9 +1,14 @@
 import { mkdtempSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { parseShellArgs } from '../../shared/shell-args'
-import { buildRecordStartCommand, buildRecordStopHint } from './browser-record'
+import type { HandlerContext } from '../dispatch/dispatch'
+import {
+  BROWSER_RECORD_HANDLERS,
+  buildRecordStartCommand,
+  buildRecordStopHint
+} from './browser-record'
 
 function remoteArgs(path: string): string[] {
   return parseShellArgs(buildRecordStartCommand(new Map([['path', path]]), '/caller', true))
@@ -40,19 +45,43 @@ describe('buildRecordStartCommand', () => {
 })
 
 describe('buildRecordStopHint', () => {
-  it('names the page and host that started the take', () => {
-    expect(buildRecordStopHint({ page: 'page-1', worktree: 'id:wt-1' }, 'dev box')).toMatch(
-      /^orca record stop --page page-1 --environment ["']dev box["']$/
-    )
+  const local = { isRemote: false, environmentSelector: null }
+
+  it('names the page that started the take', () => {
+    expect(buildRecordStopHint('page-1', local)).toBe('orca record stop --page page-1')
   })
 
-  it('names the worktree when start had no page', () => {
-    expect(buildRecordStopHint({ worktree: 'id:wt-1' }, 'dev')).toBe(
-      'orca record stop --worktree id:wt-1 --environment dev'
-    )
+  it('names the remote environment', () => {
+    expect(
+      buildRecordStopHint('page-1', { isRemote: true, environmentSelector: 'dev box' })
+    ).toMatch(/^orca record stop --page page-1 --environment ["']dev box["']$/)
   })
 
-  it('stays bare when start named neither', () => {
-    expect(buildRecordStopHint({}, null)).toBe('orca record stop')
+  it('asks for the pairing code without printing it', () => {
+    expect(buildRecordStopHint('page-1', { isRemote: true, environmentSelector: null })).toBe(
+      'orca record stop --page page-1 --pairing-code <the same code>'
+    )
+  })
+})
+
+describe('record handlers', () => {
+  it.each(['record start', 'record stop'])('%s refuses to run without --page', async (key) => {
+    const call = vi.fn()
+    const run = BROWSER_RECORD_HANDLERS[key]!({
+      flags: new Map([
+        ['path', '/srv/run.webm'],
+        ['worktree', 'id:wt-1']
+      ]),
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the guard runs before any client use.
+      client: {
+        call,
+        isRemote: true,
+        environmentSelector: 'dev'
+      } as unknown as HandlerContext['client'],
+      cwd: '/caller',
+      json: false
+    })
+    await expect(run).rejects.toThrow('need --page <browserPageId>')
+    expect(call).not.toHaveBeenCalled()
   })
 })

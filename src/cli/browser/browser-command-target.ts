@@ -60,6 +60,16 @@ async function getEnforceableExpectUrl(
   return expectUrl
 }
 
+/** Flags a follow-up command needs to reach the same remote host; never prints a pairing code. */
+export function remoteHostFlags(
+  client: Pick<RuntimeClient, 'isRemote' | 'environmentSelector'>
+): string {
+  if (client.environmentSelector) {
+    return ` --environment ${quoteCliCommandArgument(client.environmentSelector)}`
+  }
+  return client.isRemote ? ' --pairing-code <the same code>' : ''
+}
+
 /** Unscoped commands fall back to the tab a person is looking at, so remote callers and chat agents must name their target. */
 export async function getScopedBrowserWorktreeSelector(
   flags: Map<string, string | boolean>,
@@ -83,10 +93,7 @@ export async function getScopedBrowserWorktreeSelector(
     )
   }
   if (client.isRemote) {
-    const environment = client.environmentSelector
-    const remote = environment
-      ? ` --environment ${quoteCliCommandArgument(environment)}`
-      : ' --pairing-code <the same code>'
+    const remote = remoteHostFlags(client)
     throw new RuntimeClientError(
       'invalid_argument',
       'Remote browser commands need --page <browserPageId> or a server-side --worktree <selector> (not `all`); without one they would act on the tab the user is looking at. Nothing was sent.',

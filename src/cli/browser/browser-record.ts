@@ -1,12 +1,17 @@
 import { statSync } from 'node:fs'
 import { dirname, extname } from 'node:path'
 import type { CommandHandler } from '../dispatch/dispatch'
-import { getOptionalPositiveIntegerFlag, getRequiredStringFlag } from '../arguments/flags'
+import {
+  getOptionalPositiveIntegerFlag,
+  getPresentStringFlag,
+  getRequiredStringFlag
+} from '../arguments/flags'
 import { quoteCliCommandArgument } from '../arguments/shell-command-quote'
 import { printResult } from '../output/command-result-output'
 import { resolveRepoPathArgument } from '../projects/repo-path-arguments'
+import type { RuntimeClient } from '../runtime/client'
 import { RuntimeClientError } from '../runtime/connection/types'
-import { getBrowserCommandTarget } from './browser-command-target'
+import { getBrowserCommandTarget, remoteHostFlags } from './browser-command-target'
 
 const MAX_FPS = 60
 
@@ -15,10 +20,11 @@ type RecordStopResult = { path: string; fps: number; frames: number }
 
 export const BROWSER_RECORD_HANDLERS: Record<string, CommandHandler> = {
   'record start': async ({ flags, client, cwd, json }) => {
+    const page = requireRecordPage(flags, client)
     const command = buildRecordStartCommand(flags, cwd, client.isRemote)
     const target = await getBrowserCommandTarget(flags, cwd, client)
     const result = await client.call<RecordStartResult>('browser.exec', { command, ...target })
-    const stop = buildRecordStopHint(target, client.environmentSelector)
+    const stop = buildRecordStopHint(target.page ?? page, client)
     printResult(
       result,
       json,
@@ -27,6 +33,7 @@ export const BROWSER_RECORD_HANDLERS: Record<string, CommandHandler> = {
     )
   },
   'record stop': async ({ flags, client, cwd, json }) => {
+    requireRecordPage(flags, client)
     const target = await getBrowserCommandTarget(flags, cwd, client)
     const response = await client.call<RecordStopResult>('browser.exec', {
       command: 'record stop',
@@ -76,23 +83,32 @@ export function buildRecordStartCommand(
   ].join(' ')
 }
 
-// The take lives in the page's session, so stop must reach the same page even if the routed tab moves.
-// Without a page, repeat the worktree: remote stop refuses to run without one of the two.
-export function buildRecordStopHint(
-  target: { page?: string; worktree?: string },
-  environment: string | null | undefined
+// The take lives in one page's agent-browser session, and a worktree's routed tab can change between
+// calls, so both commands name the page rather than let the routing pick one.
+function requireRecordPage(
+  flags: Map<string, string | boolean>,
+  client: Pick<RuntimeClient, 'isRemote' | 'environmentSelector'>
 ): string {
-  const scope =
-    target.page !== undefined
-      ? `--page ${quoteCliCommandArgument(target.page)}`
-      : target.worktree !== undefined
-        ? `--worktree ${quoteCliCommandArgument(target.worktree)}`
-        : undefined
-  return [
-    'orca record stop',
-    ...(scope === undefined ? [] : [scope]),
-    ...(!environment ? [] : [`--environment ${quoteCliCommandArgument(environment)}`])
-  ].join(' ')
+  const page = getPresentStringFlag(flags, 'page')
+  if (page !== undefined) {
+    return page
+  }
+  throw new RuntimeClientError(
+    'invalid_argument',
+    'record start and record stop need --page <browserPageId>, so the stop reaches the tab that is recording. Nothing was sent.',
+    {
+      nextSteps: [
+        `Find the page with \`orca tab list${remoteHostFlags(client)} --json\` and pass its browserPageId as --page to both commands.`
+      ]
+    }
+  )
+}
+
+export function buildRecordStopHint(
+  page: string,
+  client: Pick<RuntimeClient, 'isRemote' | 'environmentSelector'>
+): string {
+  return `orca record stop --page ${quoteCliCommandArgument(page)}${remoteHostFlags(client)}`
 }
 
 // parseShellArgs has no escapes, so an apostrophe has to sit in its own double quotes.
