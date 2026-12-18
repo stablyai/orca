@@ -1,6 +1,6 @@
 import { notifyOwnershipItemGone } from '../../window-ownership-item-gone'
 import type { WorkspaceSessionState } from '../../../../shared/workspace-session/workspace-session-state-types'
-import type { Repo } from '../../../../shared/repository/repo-types'
+import type { PendingProjectChatRelocation, Repo } from '../../../../shared/repository/repo-types'
 import type { GlobalSettings } from '../../../../shared/settings/global-settings-types'
 import type { RepoHostTarget } from '../../../../shared/repository/repo-host-identity'
 import {
@@ -112,6 +112,26 @@ export class RepoLifecycleOperations {
     }
     // Root preparation, which every add path runs next, waits for the lookup (5 s at most).
     trackNewDriveProjectPin(repo.id, notice.settled)
+  }
+
+  setPendingProjectChatRelocation(
+    repo: Repo,
+    pending: PendingProjectChatRelocation | undefined
+  ): void {
+    const { runtime, scheduling } = this[repoLifecycleOperationsContext]
+    const hostId = getRepoExecutionHostId(repo)
+    const current = runtime.state.repos.find(
+      (entry) => entry.id === repo.id && getRepoExecutionHostId(entry) === hostId
+    )
+    if (!current || current.path !== repo.path) {
+      throw new Error('The project changed while relocating native chats.')
+    }
+    if (pending) {
+      current.pendingChatRelocation = pending
+    } else {
+      delete current.pendingChatRelocation
+    }
+    scheduleSave(scheduling, ['repos'])
   }
 
   reorderRepos(orderedIds: string[]): boolean {

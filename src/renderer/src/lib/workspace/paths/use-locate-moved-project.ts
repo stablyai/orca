@@ -29,7 +29,9 @@ export async function relocateLocalRepoWithPicker(repo: Repo): Promise<boolean> 
   if (!isRelocatableLocalRepo(repo)) {
     return false
   }
-  const pickedPath = await window.api.repos.pickFolder({ defaultPath: repo.path })
+  const pickedPath =
+    repo.pendingChatRelocation?.toRoot ??
+    (await window.api.repos.pickFolder({ defaultPath: repo.path }))
   if (!pickedPath) {
     return false
   }
@@ -114,7 +116,8 @@ export function useLocateMovedProject(
 
   const pathStatus =
     repoPath !== null && statusRecord?.path === repoPath ? statusRecord.status : null
-  const isMissing = isConfirmedStaleFolderPathStatus(pathStatus)
+  const isMissing =
+    Boolean(enabled && repo?.pendingChatRelocation) || isConfirmedStaleFolderPathStatus(pathStatus)
   const onRelocated = options?.onRelocated
 
   const locate = useCallback(async (): Promise<boolean> => {

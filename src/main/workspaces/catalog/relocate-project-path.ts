@@ -1,120 +1,38 @@
 import { realpath } from 'node:fs/promises'
 import { isAbsolute } from 'node:path'
-import type { Repo } from '../../../shared/repository/repo-types'
+import type { PendingProjectChatRelocation, Repo } from '../../../shared/repository/repo-types'
 import type {
   ProjectHostSetupUpdateArgs,
   ProjectHostSetupUpdateResult
 } from '../../../shared/project/project-types'
 import {
-  getRepoExecutionHostId,
   isRepoOnCatalogHost,
   LOCAL_EXECUTION_HOST_ID
 } from '../../../shared/execution-host/execution-host'
 import { isConfirmedStaleFolderPathStatus } from '../../../shared/folder-workspaces/folder-workspace-path-status'
-import {
-  normalizeRuntimePathForComparison,
-  rebasePathInsideRoot
-} from '../../../shared/file-access/cross-platform-path'
+import { normalizeRuntimePathForComparison } from '../../../shared/file-access/cross-platform-path'
+import { deriveGitRemoteIdentity } from '../../../shared/git/remotes/git-remote-identity'
 import { isFolderRepo } from '../../../shared/repository/repo-kind'
-import { rewriteWorktreeIdPath, splitWorktreeIdForFilesystem } from '../../../shared/worktree/id'
-import { windowsDriveSeparatorKey } from '../../../shared/terminal/pty/lifecycle/pty-session-id-format'
 import {
   getGitRepoRootAsync,
   inspectGitRepoAccessAsync
 } from '../../git/repositories/discovery/repo-detection'
-import { retireAtRestCommandContext } from '../../native-chat/agent-session-wire/options/at-rest-command-context'
 import { assertWslMoveRepoWritable } from '../../persistence/moving-wsl-projects/quiescence/wsl-move-scope-guard'
-import type { RelocatedWorktreePair } from '../../persistence/loading-store/project-catalog/relocate-project-path-record'
 import { getResolvedFolderWorkspacePathStatus } from '../../project-groups/folder-workspace-path-status'
-import type { RuntimeStore } from '../../runtime/construction/runtime-store-contract'
-import {
-  commitWorkspaceSessionRekeys,
-  peekActiveAgentSessionRecordStore
-} from '../../runtime/session-tabs/chat/migrated-folder-workspace-rekey'
 import { wslDistroForPath } from '../../wsl/filesystem/wsl-unc-access-gate'
 import { resolveLocalWorkspaceRuntime } from '../execution-host/local-project-runtime-resolution'
-import { getLocalProjectWorktreeGitOptions } from '../execution-host/project-runtime-git-options'
 import { getWorktreeRouteInputsRevision } from './local-worktree-scan-generation'
 import { findProjectAtSameRealPath } from './project-realpath-identity'
-import { readCurrentGitRemoteIdentity } from './repo-git-remote-identity'
+import { runGitProbeOnHost } from './repo-git-remote-identity'
 
-export type RelocateProjectPathStore = Pick<RuntimeStore, 'getRepos'> &
-  Partial<
-    Pick<
-      RuntimeStore,
-      'getProjects' | 'getSettings' | 'updateProjectHostSetup' | 'relocateProjectPath'
-    >
-  >
+import {
+  finishProjectChatRelocation,
+  withProjectRelocation,
+  type NotifyRename,
+  type RelocateProjectPathStore
+} from './relocated-project-chat-recovery'
 
-function mapChatWorkspaceId(
-  repo: Pick<Repo, 'id' | 'kind' | 'folderUpgradeGitRootPath'>,
-  workspaceId: string,
-  oldRoot: string,
-  newRoot: string
-): string | null {
-  const parsed = splitWorktreeIdForFilesystem(workspaceId)
-  if (!parsed || parsed.repoId !== repo.id) {
-    return null
-  }
-  const rebasedPath = rebasePathInsideRoot(parsed.worktreePath, oldRoot, newRoot)
-  if (!rebasedPath) {
-    return null
-  }
-  const rewritten = rewriteWorktreeIdPath(workspaceId, () => rebasedPath)
-  return isFolderRepo(repo) || repo.folderUpgradeGitRootPath
-    ? rewritten
-    : windowsDriveSeparatorKey(rewritten)
-}
-
-async function rekeyRelocatedProjectChats(
-  store: RelocateProjectPathStore,
-  oldRepo: Repo,
-  destinationPath: string,
-  movedPairs: readonly RelocatedWorktreePair[]
-): Promise<readonly RelocatedWorktreePair[]> {
-  const chatStore = peekActiveAgentSessionRecordStore()
-  if (!chatStore || chatStore.readOnly) {
-    return movedPairs
-  }
-  const executionHostId = getRepoExecutionHostId(oldRepo)
-  const rekeyMap = new Map<string, string>()
-  for (const { oldId, newId } of movedPairs) {
-    rekeyMap.set(oldId, newId)
-  }
-  const extraPairs: RelocatedWorktreePair[] = []
-  for (const record of chatStore.listRecords()) {
-    if (record.location.executionHostId !== executionHostId) {
-      continue
-    }
-    const { workspaceId } = record.location
-    if (rekeyMap.has(workspaceId)) {
-      continue
-    }
-    const mapped = mapChatWorkspaceId(oldRepo, workspaceId, oldRepo.path, destinationPath)
-    if (mapped) {
-      rekeyMap.set(workspaceId, mapped)
-      extraPairs.push({ oldId: workspaceId, newId: mapped })
-    }
-  }
-  if (rekeyMap.size === 0) {
-    return movedPairs
-  }
-  const wslDistro =
-    getLocalProjectWorktreeGitOptions(store, { ...oldRepo, path: destinationPath }).wslDistro ??
-    null
-  await commitWorkspaceSessionRekeys(
-    chatStore,
-    [...rekeyMap.entries()],
-    (workspaceId) => ({
-      executionHostId,
-      wslDistro,
-      workspaceId,
-      workspaceKind: 'git-worktree'
-    }),
-    { rebaseLaunchDirectory: { fromRoot: oldRepo.path, toRoot: destinationPath } }
-  )
-  return extraPairs.length > 0 ? [...movedPairs, ...extraPairs] : movedPairs
-}
+export type { RelocateProjectPathStore }
 
 async function assertGitDestinationMatchesRepo(
   repo: Repo,
@@ -137,20 +55,40 @@ async function assertGitDestinationMatchesRepo(
   if (!expectedRemote) {
     return
   }
-  const probed = await readCurrentGitRemoteIdentity({ ...repo, path: destinationPath })
-  const destinationRemote = probed.gitRemoteIdentity?.canonicalKey
-  if (destinationRemote && destinationRemote !== expectedRemote) {
+  const probe = await runGitProbeOnHost(
+    ['remote', '-v'],
+    destinationPath,
+    LOCAL_EXECUTION_HOST_ID
+  ).catch(() => null)
+  const destinationRemote = probe && deriveGitRemoteIdentity(probe.stdout)?.canonicalKey
+  if (!destinationRemote) {
+    throw new Error('The chosen folder could not be verified against the registered Git remote.')
+  }
+  if (destinationRemote !== expectedRemote) {
     throw new Error(
       `The chosen folder belongs to a different Git repository (${destinationRemote}) than ${repo.displayName} (${expectedRemote}).`
     )
   }
 }
 
-export async function relocateProjectPath(
+export function relocateProjectPath(
   store: RelocateProjectPathStore,
   repo: Repo,
   args: ProjectHostSetupUpdateArgs,
-  notifyWorktreeFolderRenamed: (repoId: string, oldId: string, newId: string) => void
+  notifyWorktreeFolderRenamed: NotifyRename,
+  prepareChats?: () => Promise<void>
+): Promise<ProjectHostSetupUpdateResult | null> {
+  return withProjectRelocation(store, repo, () =>
+    relocateUnlocked(store, repo, args, notifyWorktreeFolderRenamed, prepareChats)
+  )
+}
+
+async function relocateUnlocked(
+  store: RelocateProjectPathStore,
+  repo: Repo,
+  args: ProjectHostSetupUpdateArgs,
+  notifyWorktreeFolderRenamed: NotifyRename,
+  prepareChats?: () => Promise<void>
 ): Promise<ProjectHostSetupUpdateResult | null> {
   const { path, ...otherUpdates } = args.updates
   if (path === undefined || Object.values(otherUpdates).some((value) => value !== undefined)) {
@@ -180,6 +118,45 @@ export async function relocateProjectPath(
   if (!destinationPath || wslDistroForPath(destinationPath)) {
     throw new Error(`Choose an existing, accessible directory: ${trimmedPath}`)
   }
+  if (
+    !store.relocateProjectPath ||
+    !store.updateProjectHostSetup ||
+    !store.setPendingProjectChatRelocation ||
+    !store.flushPendingOrThrowAsync
+  ) {
+    throw new Error('runtime_unavailable')
+  }
+  const finish = async (pending: PendingProjectChatRelocation) => {
+    try {
+      await finishProjectChatRelocation(
+        store,
+        { ...repo, path: pending.toRoot },
+        pending,
+        notifyWorktreeFolderRenamed
+      )
+    } catch (error) {
+      throw new Error(
+        'Project chat migration is incomplete. Select the same folder again to retry.',
+        { cause: error }
+      )
+    }
+  }
+  if (repo.pendingChatRelocation) {
+    if (
+      normalizeRuntimePathForComparison(repo.pendingChatRelocation.toRoot) !==
+      normalizeRuntimePathForComparison(destinationPath)
+    ) {
+      throw new Error('Finish native chat migration to the previous destination first.')
+    }
+    await prepareChats?.()
+    await finish(repo.pendingChatRelocation)
+    return store.updateProjectHostSetup({
+      setupId: args.setupId,
+      hostId: LOCAL_EXECUTION_HOST_ID,
+      updates: {}
+    })
+  }
+
   const others = store
     .getRepos()
     .filter(
@@ -212,6 +189,7 @@ export async function relocateProjectPath(
   if (!isFolderRepo(repo)) {
     await assertGitDestinationMatchesRepo(repo, trimmedPath, destinationPath)
   }
+  await prepareChats?.()
   if (revision !== getWorktreeRouteInputsRevision()) {
     throw new Error('The project catalog changed. Try again.')
   }
@@ -219,27 +197,9 @@ export async function relocateProjectPath(
     { getRepo: (repoId) => store.getRepos().find((entry) => entry.id === repoId) },
     repo
   )
-  if (!store.relocateProjectPath || !store.updateProjectHostSetup) {
-    throw new Error('runtime_unavailable')
-  }
-  const oldRepoSnapshot: Repo = { ...repo }
-  const movedPairs = store.relocateProjectPath(repo, destinationPath)
-  let notifiedPairs: readonly RelocatedWorktreePair[] = movedPairs
-  try {
-    notifiedPairs = await rekeyRelocatedProjectChats(
-      store,
-      oldRepoSnapshot,
-      destinationPath,
-      movedPairs
-    )
-  } catch (error) {
-    console.warn('[projects] could not rekey native chats after relocating project path', error)
-  }
-  for (const { oldId, newId } of notifiedPairs) {
-    retireAtRestCommandContext(oldId)
-    retireAtRestCommandContext(newId)
-    notifyWorktreeFolderRenamed(repo.id, oldId, newId)
-  }
+  const fromRoot = repo.path
+  const pairs = store.relocateProjectPath(repo, destinationPath)
+  await finish({ fromRoot, toRoot: destinationPath, pairs })
   return store.updateProjectHostSetup({
     setupId: args.setupId,
     hostId: LOCAL_EXECUTION_HOST_ID,

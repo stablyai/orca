@@ -57,7 +57,8 @@ export function registerProjectHostSetupHandlers(
   store: Store,
   metadata: RepositoryMetadataOwner,
   ipc: Pick<typeof ipcMain, 'handle'> = ipcMain,
-  notifyWorktreeFolderRenamed?: (repoId: string, oldId: string, newId: string) => void
+  notifyWorktreeFolderRenamed?: (repoId: string, oldId: string, newId: string) => void,
+  prepareProjectRelocationChats?: () => Promise<void>
 ): void {
   ipc.handle(
     'projectHostSetups:create',
@@ -94,7 +95,8 @@ export function registerProjectHostSetupHandlers(
         },
         args,
         false,
-        notifyWorktreeFolderRenamed
+        notifyWorktreeFolderRenamed,
+        prepareProjectRelocationChats
       )
       if (!result) {
         throw new Error(`Project host setup not found: ${args.setupId}`)

@@ -57,6 +57,7 @@ type RuntimeProjectHostSetupDependencies = RepositoryMetadataOwner & {
   invalidateResolvedWorktrees: () => void
   invalidateWorktreeScan: (repoId: string) => void
   notifyWorktreeFolderRenamed?: (repoId: string, oldId: string, newId: string) => void
+  prepareProjectRelocationChats?: () => Promise<void>
   notifyReposChanged: () => void
   countLiveTerminalsForRepo: (repo: Repo) => number
 }
@@ -206,7 +207,8 @@ export class RuntimeProjectHostSetupController {
       },
       args,
       true,
-      this.deps.notifyWorktreeFolderRenamed
+      this.deps.notifyWorktreeFolderRenamed,
+      this.deps.prepareProjectRelocationChats
     )
     if (!result) {
       throw new Error(`Project host setup not found: ${args.setupId}`)

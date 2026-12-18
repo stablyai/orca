@@ -48,7 +48,8 @@ export function peekActiveAgentSessionRecordStore(): AgentSessionRecordStore | n
 
 export async function assertPersistedAgentSessionStoreWritable(
   hasPersistedStore: () => boolean,
-  openStore: () => Promise<AgentSessionRecordStore>
+  openStore: () => Promise<AgentSessionRecordStore>,
+  operation = 'upgrade project group'
 ): Promise<void> {
   const opened = peekActiveAgentSessionRecordStore()
   if (!opened && !hasPersistedStore()) {
@@ -57,7 +58,7 @@ export async function assertPersistedAgentSessionStoreWritable(
   const store = opened ?? (await openStore())
   if (store.readOnly) {
     throw new Error(
-      'Cannot upgrade project group while native chat history is open read-only from a newer Orca build.'
+      `Cannot ${operation} while native chat history is open read-only from a newer Orca build.`
     )
   }
 }

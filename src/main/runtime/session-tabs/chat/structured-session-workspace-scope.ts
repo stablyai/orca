@@ -85,10 +85,11 @@ export abstract class StructuredSessionWorkspaceScope extends OrcaRuntimeWithStr
     return (await this.openAgentSessionRecordStore()).listWorkspaceSessions(location)
   }
 
-  assertAgentSessionStoreWritable(): Promise<void> {
+  override assertAgentSessionStoreWritable(operation?: string): Promise<void> {
     return assertPersistedAgentSessionStoreWritable(
       () => this.hasPersistedStructuredAgentSessionStore(),
-      () => this.openAgentSessionRecordStore()
+      () => this.openAgentSessionRecordStore(),
+      operation
     )
   }
 

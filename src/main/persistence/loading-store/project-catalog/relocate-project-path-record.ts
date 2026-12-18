@@ -169,6 +169,7 @@ export function relocateProjectPathRecord(
   assertNoRelocationCollisions(state, pairs, hostId)
 
   currentRepo.path = destinationPath
+  currentRepo.pendingChatRelocation = { fromRoot: oldPath, toRoot: destinationPath, pairs }
   if (rebasedUpgradeRoot !== undefined) {
     currentRepo.folderUpgradeGitRootPath = rebasedUpgradeRoot
   }

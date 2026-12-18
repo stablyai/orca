@@ -323,10 +323,12 @@ describe('relocateProjectPath', () => {
     const newDir = join(sandbox, 'app-moved')
     const plainDir = join(sandbox, 'not-git')
     const otherGitDir = join(sandbox, 'other-repo')
+    const noRemoteDir = join(sandbox, 'no-remote')
     await initGitRepo(oldDir, 'https://github.com/acme/app.git')
     await mkdir(join(oldDir, 'sub'), { recursive: true })
     await mkdir(plainDir, { recursive: true })
     await initGitRepo(otherGitDir, 'https://github.com/acme/different.git')
+    await initGitRepo(noRemoteDir)
 
     const store = createSqliteTestStore(Store, { dataFile: join(sandbox, 'profile', 'data.json') })
     const repo: Repo = {
@@ -380,6 +382,7 @@ describe('relocateProjectPath', () => {
     await expect(relocate(plainDir)).rejects.toThrow(/not a Git repository/)
     await expect(relocate(join(newDir, 'sub'))).rejects.toThrow(/subdirectory/)
     await expect(relocate(otherGitDir)).rejects.toThrow(/different Git repository/)
+    await expect(relocate(noRemoteDir)).rejects.toThrow(/could not be verified/)
     expect(store.getRepo(repo.id)?.path).toBe(oldDir)
     expect(chatStore.getRecord('git-repo-chat')?.location.workspaceId).toBe(oldRootId)
 
@@ -387,6 +390,76 @@ describe('relocateProjectPath', () => {
     expect(result?.repo?.path).toBe(newDir)
     expect(chatStore.getRecord('git-repo-chat')?.location.workspaceId).toBe(newRootId)
     expect(chatStore.getRecord('git-repo-chat')?.launchDirectory).toBe(newDir)
+  })
+
+  it('keeps a failed chat move retryable after the profile is reopened', async () => {
+    sandbox = await realpath(await mkdtemp(join(tmpdir(), 'orca-relocate-retry-')))
+    const oldDir = join(sandbox, 'before')
+    const newDir = join(sandbox, 'after')
+    const dataFile = join(sandbox, 'profile', 'data.json')
+    const chatsPath = join(sandbox, 'chats')
+    await mkdir(join(oldDir, 'sub'), { recursive: true })
+    let store = createSqliteTestStore(Store, { dataFile })
+    const repo: Repo = {
+      id: 'retry',
+      path: oldDir,
+      displayName: 'retry',
+      badgeColor: '#000',
+      kind: 'folder',
+      addedAt: NOW
+    }
+    store.addRepo(repo)
+    const setup = store.getProjectHostSetups().find((entry) => entry.repoId === repo.id)!
+    const priorWorkspace = `retry::${oldDir}`
+    const chatStore = await openTestAgentSessionRecordStore(chatsPath, { hostId: 'local' })
+    const location: AgentSessionExecutionLocation = {
+      executionHostId: 'local',
+      wslDistro: null,
+      workspaceId: priorWorkspace,
+      workspaceKind: 'git-worktree'
+    }
+    await seedChat(chatStore, 'chat-move-me', location, join(oldDir, 'sub'))
+    await seedChat(chatStore, 'outside-pin', location, sandbox)
+    await rename(oldDir, newDir)
+    let activeChats = chatStore
+    const notifications: [string, string][] = []
+    const relocate = () =>
+      updateProjectHostSetupWithProvenKind(
+        store,
+        (args) => store.updateProjectHostSetup(args),
+        { setupId: setup.id, hostId: 'local', updates: { path: newDir } },
+        false,
+        (_id, oldId, newId) => notifications.push([oldId, newId]),
+        async () => {
+          chatHost.current = {
+            deps: { store: activeChats },
+            tabs: { rekeyWorkspaceLocations: () => undefined }
+          }
+        }
+      )
+
+    const failure = vi
+      .spyOn(chatStore, 'rekeyWorkspaceLocations')
+      .mockRejectedValueOnce(new Error('journal write failed'))
+    await expect(relocate()).rejects.toThrow(/chat migration is incomplete/)
+    expect(notifications).toEqual([])
+    expect(chatStore.getRecord('chat-move-me')?.location.workspaceId).toBe(priorWorkspace)
+    failure.mockRestore()
+    await closeTestStores()
+    chatHost.current = null
+    await closeTestAgentSessionRecordStores()
+    store = createSqliteTestStore(Store, { dataFile })
+    expect(store.getRepo(repo.id)?.pendingChatRelocation?.fromRoot).toBe(oldDir)
+    const reopenedChats = await openTestAgentSessionRecordStore(chatsPath, { hostId: 'local' })
+    activeChats = reopenedChats
+
+    await expect(relocate()).resolves.toMatchObject({ repo: { path: newDir } })
+    expect(reopenedChats.getRecord('chat-move-me')?.location.workspaceId).toBe(`retry::${newDir}`)
+    expect(reopenedChats.getRecord('chat-move-me')?.launchDirectory).toBe(join(newDir, 'sub'))
+    expect(reopenedChats.getRecord('outside-pin')?.launchDirectory).toBe(sandbox)
+    await closeTestStores()
+    store = createSqliteTestStore(Store, { dataFile })
+    expect(store.getRepo(repo.id)?.pendingChatRelocation).toBeUndefined()
   })
 
   it('refuses invalid relocations without mutating state and permits relocating from a symlinked old path', async () => {
