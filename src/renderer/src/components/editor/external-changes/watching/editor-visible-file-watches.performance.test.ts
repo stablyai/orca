@@ -223,8 +223,10 @@ describe('visible file watches', () => {
   })
 
   it('reloads a file that changed while hidden when its first watch never answered', async () => {
-    const paths = ['/outside/a.md', '/outside/b.md']
+    // Linux keeps the NFC and NFD spellings as two files; unsaved edits in the other must not hold this reload back.
+    const paths = ['/outside/\u00e9.md', '/outside/b.md', '/outside/e\u0301.md']
     openFiles(paths, [paths[0]])
+    useAppStore.getState().markFileDirty(paths[2], true)
     // Hidden before the first reply: no snapshot was recorded for it.
     show([paths[1]])
     await settle()
@@ -245,6 +247,19 @@ describe('visible file watches', () => {
     await settle()
     expect(useAppStore.getState().openFiles[0].externalMutation).toBeFalsy()
 
+    listener?.({ filePath: paths[0], kind: 'update', snapshot: bound('write') })
+    await settle()
+    expect(useAppStore.getState().openFiles[0].externalMutation).toBe('changed')
+  })
+
+  it('flags unsaved edits when a write lands before the re-shown watch answers', async () => {
+    const paths = ['/outside/a.md', '/outside/b.md']
+    openFiles(paths, [paths[0]])
+    useAppStore.getState().markFileDirty(paths[0], true)
+    show([paths[1]])
+    await settle()
+    disk.set(paths[0], bound('write'))
+    show([paths[0]])
     listener?.({ filePath: paths[0], kind: 'update', snapshot: bound('write') })
     await settle()
     expect(useAppStore.getState().openFiles[0].externalMutation).toBe('changed')

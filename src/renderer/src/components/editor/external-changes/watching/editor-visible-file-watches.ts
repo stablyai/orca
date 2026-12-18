@@ -8,6 +8,7 @@ import type {
 } from '../../../../../../shared/file-watch/filesystem-change-event'
 import { normalizeRuntimePathForComparison } from '../../../../../../shared/file-access/cross-platform-path'
 import { useAppStore } from '@/store'
+import { externalChangePathKeyFor } from '@/store/slices/editor/buffers/editor-buffer-identity'
 import type { AppState } from '@/store/types'
 import {
   forgetLocalWatchRoot,
@@ -34,17 +35,20 @@ function sameSnapshot(a: FileWatchSnapshot | undefined, b: FileWatchSnapshot): b
 const documentKey = (worktreeId: string, filePath: string): string =>
   `${worktreeId}\0${normalizeRuntimePathForComparison(filePath)}`
 
-/** Whether a tab this watch reconciles (same document and runtime owner) has unsaved edits with no disk baseline. */
+/** Whether a tab this watch reconciles (same path key and runtime owner) has unsaved edits with no disk baseline. */
 function hasUnbaselinedEdits(target: HeldFileWatch['target']): boolean {
-  const document = documentKey(target.worktreeId, target.documentPath)
+  const pathKey = externalChangePathKeyFor(target.worktreePath)
+  const documentPath = pathKey(target.documentPath)
   return useAppStore
     .getState()
     .openFiles.some(
       (file) =>
         file.isDirty &&
         file.lastKnownDiskSignature === undefined &&
+        file.mode !== 'diff' &&
+        file.worktreeId === target.worktreeId &&
         (file.runtimeEnvironmentId?.trim() || null) === target.runtimeEnvironmentId &&
-        documentKey(file.worktreeId, file.filePath) === document
+        pathKey(file.filePath) === documentPath
     )
 }
 
@@ -129,7 +133,7 @@ export class VisibleFileWatches {
             this.markUnavailable(held)
           }
           if (result.snapshot) {
-            this.settle(key, held, result.snapshot, firstShow)
+            this.settle(key, held, result.snapshot, firstShow ? 'first-show' : 'shown-again')
           }
         },
         () => {
@@ -166,18 +170,22 @@ export class VisibleFileWatches {
     key: string,
     held: HeldFileWatch,
     snapshot: FileWatchSnapshot,
-    firstShow: boolean
+    source: 'first-show' | 'shown-again' | 'event'
   ): void {
     const previous = this.reconciled.get(key)?.snapshot
     const { worktreeId, documentPath } = held.target
     this.reconciled.set(key, { snapshot, document: documentKey(worktreeId, documentPath) })
     // Why not a first look: the tab just read the file, and a change nobody saw would flag unsaved edits as a conflict.
-    const firstLook = firstShow && previous === undefined && snapshot.state === 'bound'
+    const firstLook =
+      source === 'first-show' && previous === undefined && snapshot.state === 'bound'
     if (firstLook || sameSnapshot(previous, snapshot)) {
       return
     }
     // Why: with no snapshot before, a clean tab re-reads, but unsaved edits with no disk baseline have nothing to verify against.
-    if (previous !== undefined || snapshot.state !== 'bound' || !hasUnbaselinedEdits(held.target)) {
+    // A live event is a real change, so only the watch's own answer may skip.
+    const unproven =
+      source === 'shown-again' && previous === undefined && snapshot.state === 'bound'
+    if (!unproven || !hasUnbaselinedEdits(held.target)) {
       this.reconcileAs(held.target, snapshot.state === 'missing' ? 'delete' : 'update')
     }
   }
@@ -198,7 +206,7 @@ export class VisibleFileWatches {
       if (payload.kind === 'unavailable') {
         this.markUnavailable(held)
       } else if (payload.snapshot) {
-        this.settle(key, held, payload.snapshot, false)
+        this.settle(key, held, payload.snapshot, 'event')
       } else {
         this.reconciled.delete(key)
         this.reconcileAs(held.target, payload.kind)
