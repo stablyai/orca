@@ -5,6 +5,7 @@ import {
   markPinnedClaudePtySpawned
 } from '../../claude-accounts/claude-pinned-pty-registry'
 import { ACTIVE_CLAUDE_ACCOUNT } from '../../../shared/claude/project-claude-account-preference'
+import { applyClaudeLaunchPreparation } from '../../claude-accounts/runtime-auth/environment'
 import type { PrepareClaudeAuth } from './host-env/types'
 import type { ClaudeRuntimeAuthPreparation } from '../../claude-accounts/runtime-auth/runtime-auth-types'
 import type { ClaudeAccountSelectionTarget } from '../../claude-accounts/selection/runtime-selection'
@@ -74,4 +75,22 @@ export function markClaudePtySpawnedForAuth(
   } else if (requestedAccountId === ACTIVE_CLAUDE_ACCOUNT) {
     markClaudePtySpawnedOnActiveAccount(pty.id)
   }
+}
+
+export function withClaudeAuthSpawnEnv(
+  env: Record<string, string> | undefined,
+  claudeAuth: ClaudeRuntimeAuthPreparation | null
+): Record<string, string> | undefined {
+  if (!claudeAuth) {
+    return env
+  }
+  const next: Record<string, string | undefined> = { ...env }
+  applyClaudeLaunchPreparation(next, claudeAuth)
+  return Object.fromEntries(
+    Object.entries(next).filter((entry): entry is [string, string] => entry[1] !== undefined)
+  )
+}
+
+export function claudeAuthEnvToDelete(claudeAuth: ClaudeRuntimeAuthPreparation | null): string[] {
+  return claudeAuth?.provenance.startsWith('profile:') ? ['CLAUDE_CODE_OAUTH_TOKEN'] : []
 }

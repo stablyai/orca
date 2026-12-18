@@ -14,7 +14,9 @@ vi.mock('../../claude-accounts/claude-pinned-pty-registry', () => ({
 import {
   isFreshClaudeLaunch,
   preparePinnableClaudeAuth,
-  markClaudePtySpawnedForAuth
+  markClaudePtySpawnedForAuth,
+  withClaudeAuthSpawnEnv,
+  claudeAuthEnvToDelete
 } from './claude-pinned-spawn'
 
 beforeEach(() => {
@@ -128,5 +130,20 @@ describe('markClaudePtySpawnedForAuth', () => {
       makeAuth({ pinnedAccountId: 'acct-2' })
     )
     expect(mocks.markPinnedClaudePtySpawned).not.toHaveBeenCalled()
+  })
+})
+
+describe('pinned spawn environment', () => {
+  it('drops an inherited OAuth token for a profile launch and applies the patch', () => {
+    const auth = makeAuth({ envPatch: { CLAUDE_CONFIG_DIR: '/profiles/a' } })
+    const env = withClaudeAuthSpawnEnv({ CLAUDE_CODE_OAUTH_TOKEN: 'tok', KEEP: '1' }, auth)
+    expect(env).toEqual({ KEEP: '1', CLAUDE_CONFIG_DIR: '/profiles/a' })
+    expect(claudeAuthEnvToDelete(auth)).toEqual(['CLAUDE_CODE_OAUTH_TOKEN'])
+  })
+
+  it('leaves the environment alone without a Claude preparation', () => {
+    const env = { CLAUDE_CODE_OAUTH_TOKEN: 'tok' }
+    expect(withClaudeAuthSpawnEnv(env, null)).toBe(env)
+    expect(claudeAuthEnvToDelete(null)).toEqual([])
   })
 })

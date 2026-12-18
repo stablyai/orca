@@ -19,6 +19,7 @@ import {
   prepareRuntimeSpawnClaudeAuth,
   resolveRuntimeSpawnClaudeAccount
 } from './spawn-claude-account'
+import { withClaudeAuthSpawnEnv } from '../claude-pinned-spawn'
 import { localPtySpawnCwd } from '../host-env/spawn-cwd'
 import { resolvePtySpawnStartupTarget } from '../host-env/spawn-startup-target'
 import { resolvePtySpawnHostEnv } from '../host-env/spawn-host-env'
@@ -137,7 +138,7 @@ export async function prepareRuntimePtySpawn(
       ...(args.placement ? { placement: args.placement } : {})
     }
   }
-  ctx.env = ctx.claudeAuth ? { ...args.env, ...ctx.claudeAuth.envPatch } : args.env
+  ctx.env = withClaudeAuthSpawnEnv(args.env, ctx.claudeAuth)
   ctx.requestedAgentTeamsPath = ctx.env?.ORCA_AGENT_TEAMS_TEAM_ID
     ? ctx.env[resolvePathEnvKey(ctx.env, process.platform)]
     : undefined
