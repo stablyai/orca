@@ -120,7 +120,7 @@ export function createBotOwnerMatcher<T extends BotOwnerMatchTarget>(
   }
 }
 
-/** True when a stamped workspace was explicitly placed top-level under its project rather than its bot. */
+/** True when a stamped workspace was created top-level without a parent lineage link. */
 export function isTopLevelBotWorkspace(row: Pick<Worktree, 'botOwner'>): boolean {
   return row.botOwner?.placement === 'top-level'
 }
@@ -130,8 +130,8 @@ export type BotWorkerStampedInput = {
   owner: BotOwnerMatchTarget
 }
 
-/** One bot's sidebar workspaces: direct home children plus every row stamped for this bot,
- *  deduplicating stamped descendants beneath their owning parent. */
+/** One bot's sidebar workspaces: direct home children plus every row stamped for this bot
+ *  (including top-level creates), deduplicating stamped descendants beneath their owning parent. */
 export function getBotWorkerWorktrees(
   home: BotHomeWorkspace,
   childrenByParentIdentity: ReadonlyMap<string, readonly Worktree[]>,
@@ -143,16 +143,13 @@ export function getBotWorkerWorktrees(
   }
   const matchOwner = createBotOwnerMatcher([stamped.owner])
   const belongsToBot = (row: Worktree): boolean =>
-    !row.isArchived && !isTopLevelBotWorkspace(row) && (!row.botOwner || Boolean(matchOwner(row)))
+    !row.isArchived && (!row.botOwner || Boolean(matchOwner(row)))
   const childrenOf = (parent: Pick<Worktree, 'id' | 'hostId'>): Worktree[] =>
     (childrenByParentIdentity.get(getWorktreeHostIdentity(parent)) ?? []).filter(belongsToBot)
   const homeChildren = (childrenByParentIdentity.get(homeIdentity) ?? []).filter(belongsToBot)
   const stampedRows = stamped.rows.filter(
     (row) =>
-      !row.isArchived &&
-      !isTopLevelBotWorkspace(row) &&
-      getWorktreeHostIdentity(row) !== homeIdentity &&
-      Boolean(matchOwner(row))
+      !row.isArchived && getWorktreeHostIdentity(row) !== homeIdentity && Boolean(matchOwner(row))
   )
   if (stampedRows.length === 0) {
     return buildWorktreeLineageTree(homeChildren, childrenOf)

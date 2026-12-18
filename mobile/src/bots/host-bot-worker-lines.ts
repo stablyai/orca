@@ -1,7 +1,10 @@
 import type { BotSidebarView } from '../../../src/shared/bots/bot-sidebar-view'
-import { getFolderWorkspaceChildWorktrees } from '../../../src/shared/folder-workspace-child-worktrees'
+import { getBotWorkerWorktrees } from '../../../src/shared/bots/bot-homes'
 import type { WorkspaceLineage } from '../../../src/shared/worktree/lineage-types'
-import { workspaceKeyOfRow } from '../../../src/shared/workspace/identity/workspace-scope'
+import {
+  parseWorkspaceKey,
+  workspaceKeyOfRow
+} from '../../../src/shared/workspace/identity/workspace-scope'
 import type { Worktree as HostWorktree } from '../../../src/shared/worktree/types'
 import type { WorkspaceListItem, Worktree } from '../worktree/workspace-list/workspace-list-types'
 import { isWorktreeActive } from '../worktree/workspace-list/workspace-row-filtering'
@@ -25,7 +28,10 @@ import {
   getMobileWorkspaceLineageChildren,
   type MobileLineageStores
 } from '../worktree/agent-lineage/mobile-workspace-lineage'
-import type { ExecutionHostId } from '../../../src/shared/execution-host/execution-host'
+import {
+  LOCAL_EXECUTION_HOST_ID,
+  type ExecutionHostId
+} from '../../../src/shared/execution-host/execution-host'
 import {
   composeWorktreeHostIdentity,
   getWorktreeHostIdentity
@@ -36,6 +42,8 @@ import {
 export type HostBotLineage = {
   childrenByParentIdentity: ReadonlyMap<string, readonly HostWorktree[]>
   rowByIdentity: ReadonlyMap<string, Worktree>
+  stampedRows: readonly HostWorktree[]
+  installationIdByHost: ReadonlyMap<ExecutionHostId, string | undefined>
   hostOf: (row: Worktree) => ExecutionHostId
 }
 
@@ -77,11 +85,46 @@ function resolveHostBotLineage(
       children.map((child) => asHostWorktree(child, hostOf(child)))
     )
   }
+  const stampedRows = rows.flatMap((row) =>
+    row.botOwner && !row.botOwner.released ? [asHostWorktree(row, hostOf(row))] : []
+  )
+  const installationIdByHost = new Map<ExecutionHostId, string | undefined>()
+  if (stores) {
+    installationIdByHost.set(LOCAL_EXECUTION_HOST_ID, stores.ownInstallationId)
+    for (const server of stores.servers) {
+      installationIdByHost.set(server.hostId, server.installationId)
+    }
+  }
   return {
     childrenByParentIdentity,
     rowByIdentity: new Map(rows.map((row) => [identity(row), row])),
+    stampedRows,
+    installationIdByHost,
     hostOf
   }
+}
+
+function getMobileBotWorkerWorktrees(homeRow: Worktree, lineage: HostBotLineage, botId?: string) {
+  const agentHostId = lineage.hostOf(homeRow)
+  const scope = parseWorkspaceKey(homeRow.worktreeId)
+  const home = {
+    id: scope?.type === 'folder' ? scope.folderWorkspaceId : homeRow.worktreeId,
+    executionHostId: agentHostId
+  }
+  return getBotWorkerWorktrees(
+    home,
+    lineage.childrenByParentIdentity,
+    botId
+      ? {
+          rows: lineage.stampedRows,
+          owner: {
+            botId,
+            hostId: agentHostId,
+            installationId: lineage.installationIdByHost.get(agentHostId)
+          }
+        }
+      : undefined
+  )
 }
 
 /** The bot's own workers' live counts, as its Bots list row counts them, for a row drawn without
@@ -90,13 +133,11 @@ export function hostBotWorkerCounts(
   homeRow: Worktree,
   lineage: HostBotLineage,
   /** Other people's work (`botStatusWorkers`), which its status leaves out. */
-  others?: BotOthersWork
+  others?: BotOthersWork,
+  botId?: string
 ): BotWorkspaceLiveCounts {
   const agentHostId = lineage.hostOf(homeRow)
-  const { childWorktrees } = getFolderWorkspaceChildWorktrees(
-    composeWorktreeHostIdentity(agentHostId, homeRow.worktreeId),
-    lineage.childrenByParentIdentity
-  )
+  const { childWorktrees } = getMobileBotWorkerWorktrees(homeRow, lineage, botId)
   const place = (worker: HostWorktree) => ({ id: worker.id, hostId: worker.hostId })
   const scope = botOthersWorkScope(others)
   return countLiveBotWorkspaces(
@@ -108,11 +149,17 @@ export function hostBotWorkerCounts(
 }
 
 /** One worker's workspace by its id, and its lines: its own first, then its children's. */
-export type HostBotWorkerBranch = { id: string; lines: WorkspaceListItem[] }
+export type HostBotWorkerBranch = {
+  id: string
+  hostId?: ExecutionHostId
+  botOwner?: Worktree['botOwner']
+  lines: WorkspaceListItem[]
+}
 
 /** A bot's worker lines under its row, each worker followed by its own children. */
 export function hostBotWorkerLines(args: {
   listing: { view: BotSidebarView }
+  botId?: string
   homeRow: Worktree
   lineage: HostBotLineage
   drawRow: (row: Worktree) => WorkspaceListItem
@@ -132,9 +179,10 @@ export function hostBotWorkerLines(args: {
 } {
   const { listing, lineage } = args
   const { rowByIdentity, hostOf } = lineage
-  const { childWorktrees, lineageChildrenByParentIdentity } = getFolderWorkspaceChildWorktrees(
-    composeWorktreeHostIdentity(hostOf(args.homeRow), args.homeRow.worktreeId),
-    lineage.childrenByParentIdentity
+  const { childWorktrees, lineageChildrenByParentIdentity } = getMobileBotWorkerWorktrees(
+    args.homeRow,
+    lineage,
+    args.botId
   )
   // The phone keeps an older host's lineage loops; a line is drawn once.
   const seen = new Set<string>()
@@ -200,6 +248,17 @@ export function hostBotWorkerLines(args: {
     ),
     allLines: byRoot.flatMap(({ lines }) => lines),
     lines: shown.flatMap(({ lines }) => lines),
-    branches: shown.flatMap(({ root, lines }) => (root ? [{ id: root.worktreeId, lines }] : []))
+    branches: shown.flatMap(({ root, lines }) =>
+      root
+        ? [
+            {
+              id: root.worktreeId,
+              ...(root.hostId ? { hostId: root.hostId } : {}),
+              ...(root.botOwner ? { botOwner: root.botOwner } : {}),
+              lines
+            }
+          ]
+        : []
+    )
   }
 }
