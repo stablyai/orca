@@ -1527,7 +1527,7 @@
     },
     "general": {
       "about": {
-        "title": "Actualizaciones de Orca",
+        "title": "Actualizaciones",
         "version": "Orca {{version}}"
       },
       "openInMenu": {
@@ -1591,6 +1591,7 @@
           "indentation": "sangría",
           "long_lines": "líneas largas",
           "about": "acerca de",
+          "orcaUpdates": "Actualizaciones de Orca",
           "aboutTitle": "Acerca de",
           "nest": "anidar",
           "nonOrca": "fuera de Orca",
@@ -25849,8 +25850,6 @@
       },
       "agentSurface": {
         "chat": {
-          "shortLabel": "Chat",
-          "shortDescription": "Mensajes y diffs con formato",
           "label": "Interfaz de chat",
           "description": "Los agentes responden en un chat, con mensajes y diffs renderizados.",
           "recommended": "Recomendado",
@@ -25858,7 +25857,6 @@
           "noneDetected": "Ninguno de los agentes detectados funciona en la interfaz de chat."
         },
         "terminal": {
-          "shortDescription": "La CLI de cada agente",
           "label": "Terminal",
           "description": "La propia CLI de cada agente, tal como se distribuye. Funciona con cualquier agente de CLI."
         },
@@ -35325,7 +35323,12 @@
         "qrGeneric": "No se pudo conectar con {{service}}.",
         "appAlreadyLinkedHost": "Esta aplicación de {{service}} ya está conectada en {{host}}. Desconéctala allí o usa una aplicación diferente.",
         "appAlreadyLinkedLocal": "Esta aplicación de {{service}} ya está conectada en este equipo. Desconéctala primero o usa una aplicación diferente.",
-        "appAlreadyLinked": "Esta aplicación de {{service}} ya está conectada en otro equipo. Desconéctala allí o usa una aplicación diferente."
+        "appAlreadyLinked": "Esta aplicación de {{service}} ya está conectada en otro equipo. Desconéctala allí o usa una aplicación diferente.",
+        "manualGeneric": "No se pudo conectar con {{service}}. Inténtalo de nuevo.",
+        "apiRefused": "{{service}} rechazó la conexión: {{reason}}",
+        "platformPolicy": "{{service}} bloqueó esta aplicación (política de la plataforma).",
+        "botFeatureDisabled": "Activa la función de bot para esta aplicación en la consola para desarrolladores de {{service}}.",
+        "network": "No se pudo llegar a {{service}} (red o proxy)."
       },
       "whoCanAsk": {
         "peopleIn": "Personas en {{org}}",

@@ -48,7 +48,7 @@ import {
   storageReadParamsSchema,
   type BridgeNativeVerb
 } from './bridge/native-capabilities/bridge-native-verbs'
-import { ShellPageCover } from './presentation/ShellWaitingFrame'
+import { ShellPageCover, shellOpeningLabel } from './presentation/ShellWaitingFrame'
 import { ShellStateScreen } from './presentation/ShellStateScreen'
 import {
   useReportedShellOverlayLoad,
@@ -357,12 +357,14 @@ export function MobileWebShellScreen({
     }
   }, [hostId, unreadable])
 
+  const openingLabel = shellOpeningLabel(route, t)
   if (overlay && state.kind !== 'ready') {
     return null
   }
   if (state.kind !== 'ready') {
     return (
       <ShellStateScreen
+        openingLabel={openingLabel}
         hostId={hostId}
         state={state}
         onRetry={() => {
@@ -427,7 +429,7 @@ export function MobileWebShellScreen({
           }
         }}
       />
-      {overlay ? null : <ShellPageCover visible={pageFrame === 'unpainted'} />}
+      {overlay ? null : <ShellPageCover label={openingLabel} visible={pageFrame === 'unpainted'} />}
       <ShellDevFacts state={state} droppedBinaryFrames={droppedBinaryFrames} />
       {forkSheet}
     </View>
@@ -435,10 +437,7 @@ export function MobileWebShellScreen({
 }
 
 const stylesSheet = themedStyleSheet((colors) => ({
-  shellRoot: {
-    flex: 1,
-    backgroundColor: colors.bgBase
-  },
+  shellRoot: { flex: 1, backgroundColor: colors.bgBase },
   shellView: { flex: 1 },
   unpaintedOverlay: { opacity: 0 }
 }))

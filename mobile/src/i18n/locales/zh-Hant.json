@@ -3056,7 +3056,8 @@
       "bots": "機器人",
       "chooseComputer": "{{desktop}}，選擇其他電腦",
       "more": "更多",
-      "activity": "活動"
+      "activity": "活動",
+      "sessions": "工作階段"
     },
     "usage": {
       "active": "使用中",
@@ -4403,7 +4404,8 @@
       "securing": "建立安全連線中"
     },
     "routeScreen": {
-      "openingWorkspace": "正在開啟工作區"
+      "openingWorkspace": "正在開啟工作區",
+      "openingItem": "正在開啟項目"
     },
     "sheets": {
       "browser": "瀏覽器",
@@ -7209,16 +7211,10 @@
       "actions": "{{title}} 的操作",
       "workers_one": "{{count}} 個工作者",
       "workers_other": "{{count}} 個工作者",
-      "noMatches": "沒有符合「{{query}}」的代理程式",
-      "emptyTitle": "沒有執行中的代理程式",
-      "emptyBody": "在任一工作區啟動代理程式，就會顯示在這裡。",
       "unread": "未讀",
       "hideWorkers": "隱藏 {{workers}}",
       "showWorkers": "顯示 {{workers}}",
-      "pairComputer": "請先配對電腦，才能在這裡查看其代理程式。",
       "noComputerTitle": "沒有已連線的電腦",
-      "noComputerBody": "電腦連線後，代理程式就會顯示在這裡。",
-      "loading": "正在載入代理程式…",
       "showMore": "再顯示 {{shown}} 筆",
       "remaining": "剩餘 {{left}} 筆",
       "showMoreWorkspaces_one": "再顯示 {{count}} 個工作區",
@@ -7255,9 +7251,6 @@
       "markAllRead": "標記全部已讀",
       "clearFinished": "清除已完成",
       "more": "更多"
-    },
-    "search": {
-      "placeholder": "搜尋代理程式"
     },
     "sections": {
       "needsYou": "需要你",
@@ -10192,14 +10185,11 @@
   },
   "activity": {
     "access": {
-      "title": "{{person}} 想向 {{bot}} 提問",
-      "state": "存取要求"
+      "title": "{{person}} 想向 {{bot}} 提問"
     },
     "options": {
+      "localClear": "已在此裝置上清除，尚未確認是否已同步到其他裝置。",
       "clearRead": "清除已讀"
-    },
-    "sections": {
-      "updates": "最新動態"
     },
     "empty": {
       "itemsFailed": "無法載入部分 bot 項目",
@@ -10212,8 +10202,31 @@
       "body": "需要你處理的代理程式、已完成的回合和 bot 傳來的請求會顯示在這裡。"
     },
     "filter": {
-      "unread": "未讀",
-      "all": "全部"
+      "unread": "未讀"
     }
+  },
+  "homeSessions": {
+    "search": "搜尋工作階段",
+    "noMatches": "沒有符合「{{query}}」的工作階段",
+    "emptyTitle": "尚無工作階段",
+    "pairComputer": "配對電腦後即可在此查看其工作階段。",
+    "loading": "正在載入工作階段…",
+    "noComputerBody": "電腦連線後,工作階段會顯示在這裡。",
+    "emptyBody": "啟動代理程式後,其工作階段會顯示在這裡。",
+    "segments": {
+      "workspaces": "工作區"
+    }
+  },
+  "homeWorkspaces": {
+    "groupByComputer": "電腦",
+    "noMatches": "沒有符合「{{query}}」的工作區",
+    "emptyTitle": "沒有工作區",
+    "pairComputer": "配對電腦後即可在此查看其工作區。",
+    "loading": "正在載入工作區…",
+    "noComputerBody": "電腦連線後,工作區會顯示在這裡。",
+    "filteredTitle": "沒有符合這些篩選條件的工作區",
+    "clearFilters": "清除篩選",
+    "emptyBody": "建立工作區後會顯示在這裡。",
+    "search": "搜尋工作區"
   }
 }

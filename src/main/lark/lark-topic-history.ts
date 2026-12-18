@@ -127,19 +127,12 @@ function formatHistoryMessage(msg: LarkListedMessage): string | null {
     const local = msg.senderType !== 'user' ? sentReplies.get(msg.messageId) : undefined
     return clipTopicText(local || extractCardTitle(msg.bodyContent))
   }
-  const mentions = msg.mentions ?? []
-  let text = extractLarkMessageText(msg.msgType, msg.bodyContent ?? '', mentions)
+  const text = extractLarkMessageText(msg.msgType, msg.bodyContent ?? '', msg.mentions ?? [])
   if (!text) {
     return null
   }
-  for (const m of mentions) {
-    if (m.name) {
-      const esc = m.key.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
-      text = text.replace(new RegExp(`${esc}(?![A-Za-z0-9_])`, 'g'), `@${m.name}`)
-    }
-  }
-  text = text.replace(/<at\b[^>]*>([^<]+)<\/at>/g, '@$1').trim()
-  return text ? clipTopicText(text) : null
+  const cleaned = text.replace(/<at\b[^>]*>([^<]+)<\/at>/g, '@$1').trim()
+  return cleaned ? clipTopicText(cleaned) : null
 }
 
 export async function readLarkTopicHistory(deps: HistoryDeps): Promise<LarkTopicHistoryResult> {
