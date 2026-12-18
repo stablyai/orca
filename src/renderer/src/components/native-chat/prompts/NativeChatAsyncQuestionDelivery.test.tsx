@@ -508,3 +508,69 @@ it('clears the collapsed strip when answered via composer and expands a newer qu
   expect(dockContents()!.hasAttribute('inert')).toBe(false)
   expect(promptStrip()).toBeNull()
 })
+
+it('does not steal focus from the composer when an async question arrives', () => {
+  const external = document.createElement('input')
+  document.body.append(external)
+  try {
+    external.focus()
+    expect(document.activeElement).toBe(external)
+
+    const ask = askRow([{ title: PAUSE, options: ['Yes', 'No'] }])
+    const { send } = sender()
+    render(chat(transcript([ask]), send))
+
+    expect(card()).not.toBeNull()
+    expect(document.activeElement).toBe(external)
+  } finally {
+    external.remove()
+  }
+})
+
+it('focuses an option-based async question card on expand so Escape folds it again', () => {
+  const ask = askRow([{ title: PAUSE, options: ['Yes', 'No'] }])
+  const { send } = sender()
+  render(chat(transcript([ask]), send))
+
+  act(() => collapseButton()!.click())
+  expect(promptStrip()).not.toBeNull()
+
+  const expand = expandButton()!
+  act(() => {
+    expand.focus()
+    expand.click()
+  })
+
+  expect(promptStrip()).toBeNull()
+  expect(document.activeElement).toBe(card())
+
+  act(() => {
+    document.activeElement!.dispatchEvent(
+      new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })
+    )
+  })
+  expect(dockContents()!.hidden).toBe(true)
+  expect(promptStrip()).not.toBeNull()
+})
+
+it('focuses the free-text answer field with caret at the end when expanding a no-options card', () => {
+  const ask = askRow([{ title: SCOPE }])
+  const { send } = sender()
+  render(chat(transcript([ask]), send))
+
+  typeAnswer('src/main')
+  act(() => collapseButton()!.click())
+  expect(promptStrip()).not.toBeNull()
+
+  const expand = expandButton()!
+  act(() => {
+    expand.focus()
+    expand.click()
+  })
+
+  expect(promptStrip()).toBeNull()
+  const field = card()!.querySelector<HTMLTextAreaElement>('textarea')!
+  expect(document.activeElement).toBe(field)
+  expect(field.selectionStart).toBe('src/main'.length)
+  expect(field.selectionEnd).toBe('src/main'.length)
+})

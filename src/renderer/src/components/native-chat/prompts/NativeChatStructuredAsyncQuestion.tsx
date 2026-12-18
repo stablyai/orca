@@ -3,7 +3,8 @@ import { structuredAgentSessionHostKey } from '../../../runtime/native-chat/host
 import type { NativeChatStructuredViewProps } from '../native-chat-view-types'
 import type { useStructuredAgentSession } from '../session/structured/use-structured-agent-session'
 import { nativeChatAskDismissKey } from '../../../../../shared/native-chat/input/questions/native-chat-ask-dismiss-key'
-import { useEffect, useMemo } from 'react'
+import { useEffect, useLayoutEffect, useMemo, useRef } from 'react'
+import { focusAtEnd } from '@/lib/text-input/focus/editable-target'
 import {
   KEPT_PROMPT_VIEWS,
   useNativeChatViewState
@@ -19,6 +20,7 @@ import { nativeChatAnswerSendIntent } from '../../../../../shared/native-chat/in
 import type { NativeChatStructuredComposerTransport } from '../composer/submit/native-chat-structured-composer-transport'
 import { NativeChatQuestionCard } from './NativeChatQuestionCard'
 import { NativeChatPromptStrip } from './NativeChatPromptCollapse'
+import { PROMPT_CARD_FOCUS_TARGET_SELECTOR } from './use-native-chat-prompt-card-focus'
 import type { NativeChatLiveSession } from '../session/terminal/read/native-chat-live-session-contract'
 import { useNativeChatAsyncQuestions } from './use-native-chat-async-questions'
 import {
@@ -97,12 +99,39 @@ export function NativeChatStructuredAsyncQuestion({
     false,
     KEPT_PROMPT_VIEWS
   )
+  const cardContainerRef = useRef<HTMLDivElement>(null)
+  const focusOnExpandPromptKeyRef = useRef<string | null>(null)
+  useLayoutEffect(() => {
+    if (collapsed || promptKey === undefined || focusOnExpandPromptKeyRef.current !== promptKey) {
+      focusOnExpandPromptKeyRef.current = null
+      return
+    }
+    focusOnExpandPromptKeyRef.current = null
+    const card = cardContainerRef.current?.querySelector<HTMLElement>(
+      '[data-native-chat-question-card]'
+    )
+    if (!card) {
+      return
+    }
+    const target = card.querySelector<HTMLElement>(PROMPT_CARD_FOCUS_TARGET_SELECTOR)
+    if (target) {
+      focusAtEnd(target, { focusVisible: true })
+      return
+    }
+    card.focus()
+  }, [collapsed, promptKey])
   if (!prompt || promptKey === undefined) {
     return null
   }
   return (
     <>
-      <div data-native-chat-dock-contents hidden={collapsed} inert={collapsed} className="contents">
+      <div
+        ref={cardContainerRef}
+        data-native-chat-dock-contents
+        hidden={collapsed}
+        inert={collapsed}
+        className="contents"
+      >
         <NativeChatQuestionCard
           key={promptKey}
           prompt={prompt}
@@ -144,7 +173,10 @@ export function NativeChatStructuredAsyncQuestion({
       {collapsed ? (
         <NativeChatPromptStrip
           card={{ kind: 'question', prompt }}
-          onExpand={() => setCollapsed(false)}
+          onExpand={() => {
+            focusOnExpandPromptKeyRef.current = promptKey
+            setCollapsed(false)
+          }}
         />
       ) : null}
     </>
