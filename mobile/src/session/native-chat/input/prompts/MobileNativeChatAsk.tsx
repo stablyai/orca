@@ -46,6 +46,8 @@ import { useMobileNativeChatHiddenCharacters } from '../../composer/hidden-chara
 import { hiddenCharacterRemovalNotice } from '../../../../../../src/shared/text/prompt-hidden-characters'
 import { AskOtherInput, isAskMicLive, type AskDictation } from './MobileNativeChatAskOtherInput'
 
+const DEFAULT_ANSWER_LINES = { min: 1, max: 4 }
+
 type Props = {
   prompt: AskPrompt
   answerSendSource?: NativeChatAnswerSource
@@ -93,7 +95,7 @@ export function MobileNativeChatAsk({
   notice,
   questionKeys,
   drafts,
-  answerLines,
+  answerLines = DEFAULT_ANSWER_LINES,
   autoFocus = true,
   files: askFiles = null,
   dictation: askDictation = null,
