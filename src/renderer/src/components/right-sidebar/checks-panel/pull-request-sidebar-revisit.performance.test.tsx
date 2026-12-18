@@ -775,52 +775,58 @@ describe('pull request sidebar revisit panel policy', () => {
     expect(obs.latestModel?.checks.map((c) => c.name)).toEqual(['new-head-check'])
   })
 
-  it('persists comment edits and deletes into commentsCache so revisiting never resurrects stale text', async () => {
-    setupIpcHarness()
-    const wt = makeWorktree('wt-mut', 'feature-42')
-    seedStoreForPRs([wt], [{ branch: 'feature-42', pr: makePR(42), fetchedAt: Date.now() }])
+  it.each([10, 100])(
+    'persists %d comment edits and a delete into commentsCache with 0 extra comments reads on return',
+    async (edits) => {
+      const { counts, ghApi } = setupIpcHarness()
+      const wt = makeWorktree('wt-mut', 'feature-42')
+      seedStoreForPRs([wt], [{ branch: 'feature-42', pr: makePR(42), fetchedAt: Date.now() }])
 
-    const obs: Observation = { checksSkeletons: 0, commentsSkeletons: 0, latestModel: null }
-    const renderPanel = (mounted: boolean) =>
-      act(() => {
-        root.render(
-          <ConfirmationDialogContext.Provider value={ALWAYS_CONFIRM}>
-            {mounted ? <PanelProbe worktree={wt} visible observation={obs} /> : null}
-          </ConfirmationDialogContext.Provider>
-        )
+      const obs: Observation = { checksSkeletons: 0, commentsSkeletons: 0, latestModel: null }
+      const renderPanel = (mounted: boolean) =>
+        act(() => {
+          root.render(
+            <ConfirmationDialogContext.Provider value={ALWAYS_CONFIRM}>
+              {mounted ? <PanelProbe worktree={wt} visible observation={obs} /> : null}
+            </ConfirmationDialogContext.Provider>
+          )
+        })
+
+      renderPanel(true)
+      await act(async () => vi.advanceTimersByTimeAsync(10))
+      expect(obs.latestModel?.comments.map((c) => c.body)).toEqual([
+        'Initial comment body',
+        'Second comment body'
+      ])
+      expect(counts.prComments).toBe(1)
+
+      for (let i = 1; i <= edits; i += 1) {
+        await act(async () => {
+          await obs.latestModel!.handleEditComment(COMMENT_SAMPLE[0], `Edit ${i}`)
+        })
+      }
+
+      // Leave and return inside 15s: the last edit must be seeded immediately.
+      renderPanel(false)
+      await act(async () => vi.advanceTimersByTimeAsync(50))
+      renderPanel(true)
+      expect(obs.latestModel?.comments.map((c) => c.body)).toEqual([
+        `Edit ${edits}`,
+        'Second comment body'
+      ])
+
+      await act(async () => {
+        await obs.latestModel!.handleDeleteComment(COMMENT_SAMPLE[1])
       })
 
-    renderPanel(true)
-    await act(async () => vi.advanceTimersByTimeAsync(10))
-    expect(obs.latestModel?.comments.map((c) => c.body)).toEqual([
-      'Initial comment body',
-      'Second comment body'
-    ])
-
-    // Edit comment 101.
-    await act(async () => {
-      await obs.latestModel!.handleEditComment(COMMENT_SAMPLE[0], 'Edited comment body')
-    })
-
-    // Leave and return inside 15s: edited text must be seeded immediately.
-    renderPanel(false)
-    await act(async () => vi.advanceTimersByTimeAsync(50))
-    renderPanel(true)
-    expect(obs.latestModel?.comments.map((c) => c.body)).toEqual([
-      'Edited comment body',
-      'Second comment body'
-    ])
-
-    // Delete comment 102.
-    await act(async () => {
-      await obs.latestModel!.handleDeleteComment(COMMENT_SAMPLE[1])
-    })
-
-    // Leave and return inside 15s: deleted comment must stay gone.
-    renderPanel(false)
-    await act(async () => vi.advanceTimersByTimeAsync(50))
-    renderPanel(true)
-    expect(obs.latestModel?.comments.map((c) => c.id)).toEqual([101])
-    await act(async () => vi.advanceTimersByTimeAsync(10))
-  })
+      // Leave and return inside 15s: deleted comment must stay gone.
+      renderPanel(false)
+      await act(async () => vi.advanceTimersByTimeAsync(50))
+      renderPanel(true)
+      expect(obs.latestModel?.comments.map((c) => c.id)).toEqual([101])
+      await act(async () => vi.advanceTimersByTimeAsync(10))
+      expect(ghApi.updateIssueCommentBySlug).toHaveBeenCalledTimes(edits)
+      expect(counts.prComments).toBe(1)
+    }
+  )
 })
