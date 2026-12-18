@@ -532,6 +532,27 @@ describe('Claude account config folder', () => {
     ).toBe('account chat\n')
   })
 
+  it("drops the abandoned folder's settings when an interrupted switch goes back", () => {
+    const { work, personal, home } = fixture()
+    mkdirSync(home, { recursive: true })
+    writeFileSync(join(personal, 'settings.json'), JSON.stringify({ model: 'b', hooks: { x: 1 } }))
+    const target = join(home, 'settings.json')
+    const record = join(dirname(home), 'settings-sync.json')
+    syncClaudeProfileSettings(join(work, 'settings.json'), target, record)
+    // Stop right after settings.json is written, before the digest record is.
+    expect(() =>
+      syncClaudeProfileSettings(join(personal, 'settings.json'), target, record, (write) => {
+        if (write.after) {
+          throw new Error('interrupted')
+        }
+      })
+    ).toThrow('interrupted')
+    expect(JSON.parse(readFileSync(target, 'utf8'))).toEqual({ model: 'b', hooks: { x: 1 } })
+
+    syncClaudeProfileSettings(join(work, 'settings.json'), target, record)
+    expect(JSON.parse(readFileSync(target, 'utf8'))).toEqual({ model: 'work', theme: 'dark' })
+  })
+
   it('does not recreate a disappeared chosen folder during history setup or directory merge', async () => {
     const { userHome, home } = fixture()
     const missing = join(userHome, '.claude-gone')
