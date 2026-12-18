@@ -156,6 +156,16 @@ export function noteSupervisedLaunchRefusal(
   }
 }
 
+/**
+ * Our own orcad serves (its process identity matched, not just its port): a held refusal no longer
+ * describes the host. S2's other-uid server answers the slot's port, so a port alone proves nothing.
+ */
+export function forgetRefusalOnceOrcadProven(entry: Supervised): void {
+  if (entry.expected.orcad !== null) {
+    entry.launchRefusal = null
+  }
+}
+
 /** Cancels the entry's timer, wake wait and running deferral, and closes its watch. */
 export function disarmSupervised(entry: Supervised): void {
   entry.timer?.cancel()

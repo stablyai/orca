@@ -21,6 +21,7 @@ import {
 } from './wsl-orcad-liveness-monitor'
 import {
   admitSupervisedConnect,
+  forgetRefusalOnceOrcadProven,
   disarmSupervised,
   isSupervisedSettling,
   isWatchOrHolderExit,
@@ -181,8 +182,7 @@ export class WslOrcadLivenessSupervisor {
     if (!watched) {
       return entry.generation === generation ? this.scheduleVerify(entry) : undefined
     }
-    // A watched orcad serves: a refusal held from an earlier launch no longer describes the host.
-    entry.launchRefusal = null
+    forgetRefusalOnceOrcadProven(entry)
     // A holder that took the previous orcad's idle release just before this launch is gone now.
     await ensureHolderQuietly(this.deps.ensureHolder, entry.distro)
     // Do not overwrite the timer owned by a superseding connect.
@@ -281,7 +281,7 @@ export class WslOrcadLivenessSupervisor {
     switch (verdict.kind) {
       case 'live': {
         entry.verifyStreak = 0
-        entry.launchRefusal = null
+        forgetRefusalOnceOrcadProven(entry)
         const connection = this.deps.manager.get(entry.distro)
         if (!entry.watch && connection) {
           await this.attachWatch(entry, connection)

@@ -29,7 +29,8 @@ function connection(pid: number): WslOrcadConnection {
   }
 }
 
-function harness(visible: boolean) {
+/** `foreignPort`: another uid's orcad (S2's) answers the slot's port once ours is gone. */
+function harness(visible: boolean, foreignPort = false) {
   let clock = 0
   // `dead`: the orcad is gone. `refusal`: what each launch throws (null launches orcad).
   const host: { dead: boolean; refusal: Error | null } = { dead: false, refusal: null }
@@ -58,7 +59,7 @@ function harness(visible: boolean) {
     readRunning: async () => ({ status: 'confirmed', distros: [DISTRO] }),
     readIdentity: async () => ({ distroInstance: 'boot-1', orcad: host.dead ? null : 'orcad-1' }),
     openWatch: async () =>
-      host.dead
+      host.dead && !foreignPort
         ? { signal: 'refused', onExit: () => {}, close: () => {}, proving: () => false }
         : {
             signal: 'ready',
@@ -114,7 +115,8 @@ describe('WSL liveness after a lasting launch refusal', () => {
     expect(published).toEqual([])
 
     // A user's connect retries, a no-boot one too (Move to host, a focus).
-    await expect(supervisor.connect(DISTRO, { noBoot: true })).rejects.toBe(S2)
+    const userNoBoot = { noBoot: true, requireRunning: async () => true }
+    await expect(supervisor.connect(DISTRO, userNoBoot)).rejects.toBe(S2)
     expect(launches).toEqual([DISTRO])
     await supervisor.dispose()
   })
@@ -152,6 +154,19 @@ describe('WSL liveness after a lasting launch refusal', () => {
     kill(null)
     await settled(['ready'])
     expect(launches).toEqual([DISTRO])
+    await supervisor.dispose()
+  })
+
+  it('keeps the refusal when only another server answers the dead orcad port', async () => {
+    const { supervisor, launches, settled, kill } = harness(true, true)
+    await supervisor.connect(DISTRO)
+    kill()
+    await settled()
+    // The user's connect re-arms the incumbent, whose port the other uid's server answers.
+    await expect(supervisor.connect(DISTRO)).rejects.toBe(S2)
+    launches.length = 0
+    await expect(supervisor.connect(DISTRO, BACKGROUND)).rejects.toBe(S2)
+    expect(launches).toEqual([])
     await supervisor.dispose()
   })
 
