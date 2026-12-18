@@ -30,6 +30,10 @@ export type AgentMcpConfigLocation = {
   format: 'json' | 'toml'
   /** A repo's own file is shared with the team, so Orca never moves servers out of it. */
   scope: 'user' | 'project'
+  /** In-memory config text read from env (e.g. `OPENCODE_CONFIG_CONTENT`) instead of disk. */
+  inlineText?: string
+  /** Admin-managed system config; Orca never writes or recovers held files here. */
+  managed?: boolean
 }
 
 export type AgentMcpConfigContext = {
@@ -188,25 +192,6 @@ export async function agentMcpConfigLocations(
     })),
     ...(projectPath ? agentMcpProjectConfigLocations(agent, projectPath) : [])
   ]
-}
-
-/** Config the agent reads from `env` after every file: OpenCode's `OPENCODE_CONFIG_CONTENT`. */
-export function agentMcpInlineConfig(
-  agent: McpConfigAgent,
-  env: NodeJS.ProcessEnv,
-  platform: NodeJS.Platform = process.platform
-): { location: AgentMcpConfigLocation; text: string }[] {
-  const text =
-    agent === 'opencode'
-      ? readEnvironmentVariable(env, 'OPENCODE_CONFIG_CONTENT', platform)?.trim()
-      : undefined
-  const location = {
-    agent,
-    path: 'OPENCODE_CONFIG_CONTENT',
-    format: 'json',
-    scope: 'user'
-  } as const
-  return text ? [{ location, text }] : []
 }
 
 export type AgentMcpServerBlock = {

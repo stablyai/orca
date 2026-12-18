@@ -47,14 +47,13 @@ const asLocations = (
 ): AgentMcpConfigLocation[] =>
   paths.map((path) => ({ agent: 'opencode', path, format: 'json', scope }))
 
-// OpenCode 1.18+ deduplicates discovered config directories in first-seen order (excluding global).
+// OpenCode 1.18+ deduplicates discovered config directories in first-seen order.
 function dedupeExtraDirs(
-  initial: string,
   entries: readonly { dir: string; scope: AgentMcpConfigLocation['scope'] }[],
   platform: NodeJS.Platform
 ): AgentMcpConfigLocation[] {
   const keyOf = (dir: string) => (platform === 'win32' ? resolve(dir).toLowerCase() : resolve(dir))
-  const seen = new Set<string>([keyOf(initial)])
+  const seen = new Set<string>()
   return entries.flatMap(({ dir, scope }) => {
     const key = keyOf(dir)
     if (seen.has(key)) {
@@ -63,6 +62,43 @@ function dedupeExtraDirs(
     seen.add(key)
     return asLocations(scope, configFiles(dir))
   })
+}
+
+/** System-managed OpenCode config directory, read after `OPENCODE_CONFIG_CONTENT`. */
+function openCodeManagedConfigLocations(
+  context: AgentMcpConfigContext,
+  projectPath?: string
+): AgentMcpConfigLocation[] {
+  const override = envValue(context, 'OPENCODE_TEST_MANAGED_CONFIG_DIR')
+  const dir = override
+    ? resolveLaunchPath(override, projectPath)
+    : context.platform === 'darwin'
+      ? '/Library/Application Support/opencode'
+      : context.platform === 'win32'
+        ? join(envValue(context, 'ProgramData') ?? 'C:\\ProgramData', 'opencode')
+        : '/etc/opencode'
+  return configFiles(dir).map((path) => ({
+    agent: 'opencode',
+    path,
+    format: 'json',
+    scope: 'user',
+    managed: true
+  }))
+}
+
+function openCodeInlineLocation(context: AgentMcpConfigContext): AgentMcpConfigLocation[] {
+  const inlineText = envValue(context, 'OPENCODE_CONFIG_CONTENT')
+  return inlineText
+    ? [
+        {
+          agent: 'opencode',
+          path: 'OPENCODE_CONFIG_CONTENT',
+          format: 'json',
+          scope: 'user',
+          inlineText
+        }
+      ]
+    : []
 }
 
 /** OpenCode config locations in the merge order `launch.openCodeRelease` loads them. */
@@ -83,6 +119,11 @@ export async function openCodeLaunchConfigLocations(
   const explicitLocs = asLocations('user', resolvedExplicit ? [resolvedExplicit] : [])
   const projectDirect = asLocations('project', projectDirs.flatMap(configFiles))
 
+  const tail = [
+    ...openCodeInlineLocation(context),
+    ...openCodeManagedConfigLocations(context, projectPath)
+  ]
+
   if (launch.openCodeRelease === 2) {
     const userDir = resolvedCustom ?? global
     const projectDot = asLocations(
@@ -93,13 +134,19 @@ export async function openCodeLaunchConfigLocations(
       ...asLocations('user', configFiles(userDir)),
       ...explicitLocs,
       ...projectDirect,
-      ...projectDot
+      ...projectDot,
+      ...tail
     ]
   }
 
-  // OpenCode 1.18+ traverses project `.opencode` dirs leaf-to-root, then `~/.opencode` and `OPENCODE_CONFIG_DIR`,
-  // deduplicating only the directory list while keeping global, explicit, and project-file loads independent.
+  // OpenCode 1.18+ traverses project `.opencode` leaf-to-root, `~/.opencode`, and `OPENCODE_CONFIG_DIR`.
+  // When `OPENCODE_CONFIG_DIR` equals `global`, it reloads first in this pass (before project `.opencode`).
+  const keyOf = (dir: string) =>
+    context.platform === 'win32' ? resolve(dir).toLowerCase() : resolve(dir)
   const extraDirs = [
+    ...(resolvedCustom && keyOf(resolvedCustom) === keyOf(global)
+      ? [{ dir: global, scope: 'user' as const }]
+      : []),
     ...projectDirs
       .toReversed()
       .map((dir) => ({ dir: join(dir, '.opencode'), scope: 'project' as const })),
@@ -110,6 +157,7 @@ export async function openCodeLaunchConfigLocations(
     ...asLocations('user', [join(global, 'config.json'), ...configFiles(global)]),
     ...explicitLocs,
     ...projectDirect,
-    ...dedupeExtraDirs(global, extraDirs, context.platform)
+    ...dedupeExtraDirs(extraDirs, context.platform),
+    ...tail
   ]
 }
