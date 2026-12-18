@@ -10,6 +10,7 @@ import { resolveLarkDeliveryTarget, type ActiveLarkTurnUi } from './lark-bridge-
 import { larkReplyAccount } from './lark-message-text'
 import { runLarkOutboxSend, type LarkSendOutcome } from './lark-send-permission'
 import type { LarkRestClient } from './lark-rest-client'
+import type { LarkProcess } from './lark-stream-cards'
 import type { LarkStateStore } from './lark-state-store'
 import { deletePendingStatusCard } from './lark-status-card-patch'
 import { deliverDirectLarkTurnEnd, deliverLarkTurnReply } from './lark-status-card-updater'
@@ -48,6 +49,8 @@ export type LarkReplyDrainerDeps = {
     appId: string
   ) => Promise<void>
   clearAckReactions?: (appId: string, messageIds: readonly string[]) => Promise<void>
+  finishStream?: (appId: string, deliveryIds: readonly string[]) => Promise<void>
+  readProcess?: (sessionId: string, messageId: string) => Promise<LarkProcess | null>
   onSendOutcome?: (appId: string, outcome: LarkSendOutcome) => void
   retryBaseMs?: number
 }
@@ -193,10 +196,13 @@ export class LarkReplyDrainer {
       await this.deps.recallStatusCard(client, externalId, deliveryIds)
       return false
     }
+    await this.deps.finishStream?.(appId, deliveryIds)
     const claimed = this.deps.claimStatusCard
       ? await this.deps.claimStatusCard(client, externalId, deliveryIds, answerDeliveryId)
       : (await this.deps.recallStatusCard(client, externalId, deliveryIds), undefined)
     try {
+      const process =
+        (await this.deps.readProcess?.(row.sessionId, row.messageId).catch(() => null)) ?? null
       await deliverLarkTurnReply({
         client,
         stateStore,
@@ -205,7 +211,8 @@ export class LarkReplyDrainer {
         fill: row.fill,
         markdown,
         replyInThreadDisabled: this.deps.replyInThreadDisabled,
-        claimed
+        claimed,
+        process
       })
       return true
     } finally {
@@ -226,6 +233,10 @@ export class LarkReplyDrainer {
     if (!client) {
       return
     }
+    await this.deps.finishStream?.(
+      appId,
+      ended?.deliveryIds ?? (event.answerDeliveryId ? [event.answerDeliveryId] : [])
+    )
     if (event.stateOnly) {
       if (ended) {
         if (ended.statusMessageId) {

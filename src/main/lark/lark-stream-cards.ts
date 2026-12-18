@@ -5,11 +5,20 @@ import { IM_SHOWN_STEPS, IM_THINKING_CHARS } from '../im-stream/im-stream-live'
 import { maskImText, type ImStep } from '../im-stream/im-stream-step'
 import type { ImTurnView } from '../im-stream/im-stream-turn-view'
 import { clampUtf8TextPrefix } from '../../shared/text/utf8-byte-limits'
-import type { LarkAnswerWorkSummary, LarkCard2, LarkCardStep } from './lark-progress-cards'
+import type { LarkCard2, LarkCardStep } from './lark-progress-cards'
 
 /** Answer bytes in a card or continuation: within Feishu's documented 30 KB card content, with
  *  room for the process panel and footer. */
 export const LARK_ANSWER_PART_BYTES = 20 * 1024
+
+export type LarkAnswerWorkSummary = {
+  steps: readonly LarkCardStep[]
+  totalSteps?: number
+  totalStepsCapped?: boolean
+  tookMs?: number
+  /** The turn's masked thinking, shown in the folded process panel. */
+  thinking?: string
+}
 
 export type LarkProcess = Pick<ImTurnView, 'thinking' | 'steps'>
 

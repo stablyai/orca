@@ -263,21 +263,3 @@ export function buildDirectLarkTurnReply(
     markdown: resolved.outcome === 'no_answer' ? null : localReplyText(fill, botName)
   }
 }
-
-/** Builds the folded work summary of a finished turn from its persisted step fields. */
-export function larkAnswerWorkSummary(
-  steps: readonly LarkCardStep[] | undefined,
-  stepCount: number | undefined,
-  stepCountCapped: boolean | undefined,
-  tookMs: number
-): LarkAnswerWorkSummary | undefined {
-  if (!steps) {
-    return undefined
-  }
-  return {
-    steps,
-    ...(stepCount !== undefined ? { totalSteps: stepCount } : {}),
-    ...(stepCountCapped ? { totalStepsCapped: true } : {}),
-    tookMs
-  }
-}

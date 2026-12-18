@@ -16,7 +16,7 @@ import { LarkStream } from './lark-stream'
 import type { LarkRoutedMessage, LarkRouter } from './lark-router'
 import type { ExternalConversationSeam } from '../external-conversations/external-conversation-seam'
 import { buildLarkLiveCard, mergeLarkProcessWorkSummary } from './lark-stream-cards'
-import { buildAnswerCard } from './lark-cards'
+import { buildSettledStatusCard } from './lark-cards'
 import { EMPTY_IM_TURN_VIEW, readImTurnView } from '../im-stream/im-stream-turn-view'
 import { LarkApiError } from './lark-http-transport'
 
@@ -220,20 +220,22 @@ describe('Lark stream cards', () => {
     steps: [{ name: 'Bash', summary: 'Bash · pnpm test', state: 'done' as const }]
   }
 
-  it('folds the process panel away in the final card', () => {
+  it('folds the process panel away in the final status card', () => {
     const workSummary = mergeLarkProcessWorkSummary(undefined, process)
     const card = JSON.stringify(
-      buildAnswerCard({
-        markdown: 'All green.',
-        footerText: 'Scout · Took 3s',
-        ...(workSummary ? { workSummary } : {})
+      buildSettledStatusCard({
+        kind: 'done',
+        steps: workSummary?.steps,
+        thinking: workSummary?.thinking,
+        tookMs: 3_000,
+        footerText: 'Scout'
       })
     )
     expect(card).toContain('collapsible_panel')
     expect(card).toContain('"expanded":false')
     expect(card).toContain('checking the tests')
     expect(card).toContain('Bash · pnpm test')
-    expect(card).toContain('All green.')
+    expect(card).toContain('Worked for 3s · 1 step')
     expect(card).not.toContain('"tag":"button"')
   })
 
@@ -386,14 +388,16 @@ describe('LarkBridge streaming integration', () => {
     })
     await bridge.drainReplies(APP)
     const final = JSON.stringify(patch.mock.calls.at(-1)![1])
-    expect(final).toContain('final answer')
+    expect(final).not.toContain('final answer')
     expect(final).toContain('"expanded":false')
     expect(final).toContain('checking the suite')
     expect(final).not.toContain('"tag":"button"')
+    expect(JSON.stringify(raw.sendMessage.mock.calls)).toContain('final answer')
 
-    // A late live frame cannot overwrite the final answer.
+    // A late live frame cannot overwrite the folded final status card.
+    const finalPatches = patch.mock.calls.length
     await new Promise((resolve) => setTimeout(resolve, 1200))
-    expect(JSON.stringify(patch.mock.calls.at(-1)![1])).toContain('final answer')
+    expect(patch.mock.calls.length).toBe(finalPatches)
 
     bridge.stopWatching()
     store.close()
