@@ -118,7 +118,7 @@ export async function killStaleDaemon(
       owner.pid,
       socketPath,
       tokenPath,
-      owner.startedAtMs,
+      owner,
       owner.launchSocketPath,
       owner.launchTokenPath,
       options?.requiredLaunchNonce,
