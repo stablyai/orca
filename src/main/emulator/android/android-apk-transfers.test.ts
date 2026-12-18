@@ -37,3 +37,26 @@ it('rejects a replayed chunk and discards the partial transfer', async () => {
   await expect(send({ action: 'install' })).rejects.toThrow('expired')
   expect(install).not.toHaveBeenCalled()
 })
+
+it('drains an owner-side install on cancel even when the publisher lost its request', async () => {
+  const uploads = new AndroidApkTransfers()
+  const started = Promise.withResolvers<void>()
+  const finish = Promise.withResolvers<void>()
+  const order: string[] = []
+  const install = async () => {
+    started.resolve()
+    await finish.promise
+    order.push('installed')
+  }
+  const send = (part: Parameters<typeof uploads.accept>[3]) =>
+    uploads.accept('phone', 'publisher', 'transfer', part, install)
+  await send({ action: 'start', size: 1 })
+  await send({ action: 'write', offset: 0, data: 'YQ==' })
+  const receipt = send({ action: 'install' })
+  await started.promise
+  const stop = send({ action: 'cancel' }).then(() => order.push('stopped'))
+  await expect(send({ action: 'start', size: 1 })).rejects.toThrow('in progress')
+  finish.resolve()
+  await Promise.all([receipt, stop])
+  expect(order).toEqual(['installed', 'stopped'])
+})

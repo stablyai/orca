@@ -13,6 +13,7 @@ type Upload = {
   busy: boolean
   cancelled: boolean
   staged: Promise<StagedApk>
+  installing?: Promise<void>
   timer?: NodeJS.Timeout
 }
 
@@ -90,7 +91,8 @@ export class AndroidApkTransfers {
         if (upload.cancelled) {
           throw new Error('APK transfer cancelled.')
         }
-        await upload.install(staged.path)
+        upload.installing = upload.install(staged.path)
+        await upload.installing
         upload.cancelled = true
       }
     } catch (error) {
@@ -99,7 +101,10 @@ export class AndroidApkTransfers {
     } finally {
       upload.busy = false
       if (upload.cancelled) {
-        await this.cancel(device)
+        // A cleanup error must not change the install receipt or hide the original failure.
+        await this.cancel(device).catch((error) =>
+          console.warn('Failed to clean up staged APK', error)
+        )
       } else {
         upload.timer = setTimeout(
           () =>
@@ -120,6 +125,8 @@ export class AndroidApkTransfers {
     upload.cancelled = true
     clearTimeout(upload.timer)
     if (upload.busy) {
+      // A publisher may have lost its RPC while ADB is still reading the staged file.
+      await upload.installing?.catch(() => {})
       return
     }
     this.uploads.delete(device)

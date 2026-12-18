@@ -9,11 +9,11 @@ export async function receiveAndroidApk(
   part: AndroidApkPart
 ) {
   const install = scrcpyVideoRegistry.installer(device)
-  if (!install) {
+  if (!install && part.action !== 'cancel') {
     throw new Error('Reconnect to the Android device before dropping an APK.')
   }
   await androidApkTransfers.accept(device, owner, id, part, async (path) => {
-    if (scrcpyVideoRegistry.installer(device) !== install) {
+    if (!install || scrcpyVideoRegistry.installer(device) !== install) {
       throw new Error('The Android device disconnected during upload.')
     }
     await install(path)

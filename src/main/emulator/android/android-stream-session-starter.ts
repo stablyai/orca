@@ -46,7 +46,8 @@ export const startAndroidStreamSession: StartAndroidStream = async ({
   scrcpyVideoRegistry.register(
     serial,
     () => {
-      released = lease.release().catch((error) => {
+      released = lease.release()
+      void released.catch((error) => {
         console.warn('Failed to release Android stream lease', error)
       })
       void androidApkTransfers.cancel(serial).catch(() => {})
@@ -91,7 +92,7 @@ export const startAndroidStreamSession: StartAndroidStream = async ({
     )
   } catch (error) {
     scrcpyVideoRegistry.stop(serial)
-    await released
+    await released?.catch(() => {})
     throw error
   }
   if (hasEnded()) {

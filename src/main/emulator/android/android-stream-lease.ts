@@ -82,6 +82,8 @@ export async function acquireStreamLease(directory: string, lost: () => void) {
     }
     const release = await maintainDirectoryLock(directory, {
       filePath: directory,
+      // Refresh the directory for older desktops, but only our marker identifies this owner.
+      ownershipPath: path,
       updateMs: STREAM_LOCK_STALE_MS / 3,
       onCompromised: lost,
       remove: () => removeLease(directory, marker)

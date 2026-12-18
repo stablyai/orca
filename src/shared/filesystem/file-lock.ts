@@ -194,14 +194,15 @@ export async function maintainDirectoryLock(
   options: {
     filePath: string
     updateMs: number
+    ownershipPath?: string
     onCompromised?: (error: Error) => void
     remove: () => Promise<void>
   }
 ): Promise<FileLockRelease> {
-  const { filePath, updateMs } = options
+  const { filePath, updateMs, ownershipPath = lockPath } = options
   let released = false
   let compromised = false
-  const initialStat = await stat(lockPath)
+  const initialStat = await stat(ownershipPath)
   let expectedMtimeMs = initialStat.mtimeMs
   const initialIno = process.platform === 'win32' ? 0 : initialStat.ino
   let refreshTimer: ReturnType<typeof setTimeout> | undefined
@@ -233,7 +234,7 @@ export async function maintainDirectoryLock(
       }
       void (async () => {
         try {
-          const current = await stat(lockPath)
+          const current = await stat(ownershipPath)
           const inoChanged = initialIno > 0 && current.ino > 0 && current.ino !== initialIno
           const mtimeUnexpected = Math.abs(current.mtimeMs - expectedMtimeMs) > MTIME_TOLERANCE_MS
           if (inoChanged || mtimeUnexpected) {
@@ -248,7 +249,7 @@ export async function maintainDirectoryLock(
           }
           const now = new Date()
           await utimes(lockPath, now, now)
-          expectedMtimeMs = (await stat(lockPath)).mtimeMs
+          expectedMtimeMs = (await stat(ownershipPath)).mtimeMs
           scheduleRefresh()
         } catch (error) {
           const message =

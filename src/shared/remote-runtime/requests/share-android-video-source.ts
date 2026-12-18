@@ -228,12 +228,12 @@ export async function shareAndroidVideoSource(
     }
   } finally {
     cancel()
+    subscription?.close()
+    control.terminate()
     await startingUpload?.catch(() => {})
     if (activeUpload) {
       await upload(activeUpload, { action: 'cancel' }).catch(() => {})
     }
-    subscription?.close()
-    control.terminate()
     await installing?.catch(() => {})
     signal.removeEventListener('abort', cancel)
   }
