@@ -3569,7 +3569,10 @@
       "onlyWhenAwayFromComputer": "Somente quando eu estiver ausente",
       "awayHint": "Inativo por 3 minutos ou bloqueado",
       "needsMeHint": "Somente permissões e perguntas",
-      "notWhileViewing": "Exceto no espaço de trabalho que estou vendo"
+      "notWhileViewing": "Exceto no espaço de trabalho que estou vendo",
+      "localOnly": "Somente notificações locais",
+      "localOnlyHint": "Sem serviço push; só quando conectado",
+      "localOnlyFooter": "Os alertas chegam só enquanto este app está conectado ao seu computador, por Wi-Fi, VPN ou relay. Nada passa pelo push da Apple ou do Google."
     }
   },
   "onboarding": {

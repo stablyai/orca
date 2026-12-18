@@ -1347,7 +1347,10 @@
       "onlyWhenAwayFromComputer": "Only when I’m away",
       "awayHint": "Idle for 3 minutes or locked",
       "needsMeHint": "Permissions and questions only",
-      "notWhileViewing": "Not for the workspace I’m viewing"
+      "notWhileViewing": "Not for the workspace I’m viewing",
+      "localOnly": "Local notifications only",
+      "localOnlyHint": "No push service; only while connected",
+      "localOnlyFooter": "Alerts arrive only while this app is connected to your computer, over Wi-Fi, VPN or relay. Nothing goes through Apple or Google push."
     },
     "desktopChannel": {
       "silentName": "Orca silent notifications",

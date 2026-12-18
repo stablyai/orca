@@ -30,10 +30,17 @@ export function NotificationDeliverySection({ value, disabled, onChange }: Props
   )
   return (
     <SettingsSection
-      footer={t(
-        'notifications.notificationDeliverySection.pauseFooter',
-        'Alerts pause after 7 days without opening this app.'
-      )}
+      footer={
+        value.localOnly
+          ? t(
+              'notifications.notificationDeliverySection.localOnlyFooter',
+              'Alerts arrive only while this app is connected to your computer, over Wi-Fi, VPN or relay. Nothing goes through Apple or Google push.'
+            )
+          : t(
+              'notifications.notificationDeliverySection.pauseFooter',
+              'Alerts pause after 7 days without opening this app.'
+            )
+      }
     >
       {row(
         'onlyWhenDesktopAway',
@@ -57,6 +64,14 @@ export function NotificationDeliverySection({ value, disabled, onChange }: Props
         t(
           'notifications.notificationDeliverySection.notWhileViewing',
           'Not for the workspace I’m viewing'
+        )
+      )}
+      {row(
+        'localOnly',
+        t('notifications.notificationDeliverySection.localOnly', 'Local notifications only'),
+        t(
+          'notifications.notificationDeliverySection.localOnlyHint',
+          'No push service; only while connected'
         )
       )}
     </SettingsSection>

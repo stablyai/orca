@@ -3569,7 +3569,10 @@
       "awayHint": "Equipo inactivo 3 minutos o bloqueado",
       "needsMeHint": "Solo permisos y preguntas",
       "notWhileViewing": "No para el espacio de trabajo que estoy viendo",
-      "sound": "Sonido de notificación"
+      "sound": "Sonido de notificación",
+      "localOnly": "Solo notificaciones locales",
+      "localOnlyHint": "Sin servicio push; solo con conexión",
+      "localOnlyFooter": "Los avisos llegan solo mientras esta app está conectada a tu ordenador, por Wi-Fi, VPN o relé. Nada pasa por el push de Apple o Google."
     }
   },
   "onboarding": {

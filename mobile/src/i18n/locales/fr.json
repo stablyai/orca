@@ -3569,7 +3569,10 @@
       "awayHint": "Ordinateur inactif depuis 3 minutes ou verrouillé",
       "needsMeHint": "Autorisations et questions uniquement",
       "notWhileViewing": "Pas pour l'espace de travail que je consulte",
-      "sound": "Son des notifications"
+      "sound": "Son des notifications",
+      "localOnly": "Notifications locales uniquement",
+      "localOnlyHint": "Sans service push ; seulement si connecté",
+      "localOnlyFooter": "Les alertes n'arrivent que lorsque cette app est connectée à votre ordinateur, via Wi-Fi, VPN ou relais. Rien ne passe par le push d'Apple ou de Google."
     }
   },
   "onboarding": {

@@ -3486,7 +3486,10 @@
       "awayHint": "3 Minuten inaktiv oder gesperrt",
       "needsMeHint": "Nur Genehmigungsanfragen und Fragen",
       "notWhileViewing": "Nicht für den Arbeitsbereich, den ich gerade ansehe",
-      "sound": "Benachrichtigungston"
+      "sound": "Benachrichtigungston",
+      "localOnly": "Nur lokale Benachrichtigungen",
+      "localOnlyHint": "Kein Push-Dienst; nur bei Verbindung",
+      "localOnlyFooter": "Benachrichtigungen kommen nur an, solange diese App mit deinem Computer verbunden ist, über WLAN, VPN oder Relay. Nichts läuft über Push von Apple oder Google."
     }
   },
   "onboarding": {

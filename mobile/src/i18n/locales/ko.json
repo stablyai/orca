@@ -3488,7 +3488,10 @@
       "awayHint": "3분 동안 사용하지 않았거나 잠긴 경우",
       "needsMeHint": "권한 요청과 질문만",
       "notWhileViewing": "보고 있는 워크스페이스는 제외",
-      "sound": "알림음"
+      "sound": "알림음",
+      "localOnly": "로컬 알림만",
+      "localOnlyHint": "푸시 서비스 없음, 연결된 동안만",
+      "localOnlyFooter": "이 앱이 Wi-Fi, VPN 또는 릴레이로 컴퓨터에 연결된 동안에만 알림이 옵니다. Apple이나 Google 푸시를 거치지 않습니다."
     }
   },
   "onboarding": {

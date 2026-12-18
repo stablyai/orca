@@ -32,6 +32,10 @@ import {
   type MobilePushToken
 } from './push-registration/push-token'
 import { clearAppIconBadge } from './push-registration/app-icon-badge'
+import {
+  applyRemotePushIntent,
+  loadRemotePushAllowed
+} from './push-registration/remote-push-consent'
 
 const REQUEST_TIMEOUT_MS = 5_000
 const REMOVAL_TIMEOUT_MS = 2_000
@@ -127,7 +131,7 @@ async function reconcileHost(hostId: string): Promise<void> {
       current.registered.delete(hostId)
     })
     // A preference change can invalidate a register without disabling push.
-    if (!(await loadPushNotificationsEnabled())) {
+    if (!(await loadRemotePushAllowed())) {
       return
     }
   }
@@ -148,7 +152,7 @@ async function reconcileHost(hostId: string): Promise<void> {
   if (!state.supported || !isCurrent()) {
     return
   }
-  if (!(await loadPushNotificationsEnabled())) {
+  if (!(await loadRemotePushAllowed())) {
     // Saved consent recovers a disable even if its pending-record write failed.
     if (await sendUnregister(client, REQUEST_TIMEOUT_MS)) {
       await mutateRecords((current) => {
@@ -242,15 +246,8 @@ export async function setRemotePushEnabled(enabled: boolean): Promise<void> {
   consentGeneration++
   await savePushNotificationsEnabled(enabled)
   try {
-    await mutateRecords((current) => {
-      if (!enabled) {
-        for (const hostId of current.registered) {
-          current.pending.add(hostId)
-        }
-        return
-      }
-      current.pending.clear()
-    })
+    const allowed = enabled && !(await loadNotificationDeliveryPreferences()).localOnly
+    await mutateRecords((current) => applyRemotePushIntent(current, allowed))
   } finally {
     void reconcileAllHosts()
   }
@@ -260,8 +257,16 @@ export async function setNotificationDeliveryPreferences(
   value: NotificationDeliveryPreferences
 ): Promise<void> {
   consentGeneration++
+  const previous = await loadNotificationDeliveryPreferences()
   await saveNotificationDeliveryPreferences(value)
-  await reconcileAllHosts()
+  try {
+    if (previous.localOnly !== value.localOnly) {
+      const allowed = !value.localOnly && (await loadPushNotificationsEnabled())
+      await mutateRecords((current) => applyRemotePushIntent(current, allowed))
+    }
+  } finally {
+    await reconcileAllHosts()
+  }
 }
 
 // Offline hosts retain the registration until unpaired or its mobile-use lease expires.

@@ -3482,7 +3482,10 @@
       "awayHint": "3 分間操作がないか、ロック中のとき",
       "needsMeHint": "承認リクエストと質問のみ",
       "notWhileViewing": "表示中のワークスペースは通知しない",
-      "sound": "通知音"
+      "sound": "通知音",
+      "localOnly": "ローカル通知のみ",
+      "localOnlyHint": "プッシュサービスなし。接続中のみ",
+      "localOnlyFooter": "通知は、このアプリが Wi-Fi、VPN、またはリレー経由でコンピューターに接続している間だけ届きます。Apple や Google のプッシュは使いません。"
     }
   },
   "onboarding": {

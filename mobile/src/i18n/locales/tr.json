@@ -3486,7 +3486,10 @@
       "onlyWhenAwayFromComputer": "Yalnızca bilgisayardan uzaktayken",
       "awayHint": "3 dakikadır boşta veya kilitli",
       "needsMeHint": "Yalnızca izinler ve sorular",
-      "notWhileViewing": "Görüntülediğim çalışma alanı için gönderme"
+      "notWhileViewing": "Görüntülediğim çalışma alanı için gönderme",
+      "localOnly": "Yalnızca yerel bildirimler",
+      "localOnlyHint": "Push hizmeti yok; yalnızca bağlıyken",
+      "localOnlyFooter": "Uyarılar yalnızca bu uygulama bilgisayarınıza Wi-Fi, VPN veya aktarıcı üzerinden bağlıyken gelir. Apple veya Google push hizmeti kullanılmaz."
     }
   },
   "onboarding": {

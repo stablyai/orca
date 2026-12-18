@@ -36,14 +36,17 @@ export function subscribeToDesktopNotifications(client: RpcClient, hostId: strin
       !support.signal.aborted &&
       getHostPushSupportCompletion(hostId, client) === support
     let noToken = false
+    let localOnly = false
     const isCurrent = () =>
-      currentConnection() && (noToken || getHostPushSupported(hostId) === false)
+      currentConnection() && (localOnly || noToken || getHostPushSupported(hostId) === false)
     async function prepareFallback(): Promise<boolean> {
       noToken = false
       if (!currentConnection()) {
         return false
       }
-      if (getHostPushSupported(hostId) !== false) {
+      // Local-only registers no remote push, so the live stream is this host's only delivery route.
+      localOnly = (await loadNotificationDeliveryPreferences()).localOnly
+      if (!localOnly && getHostPushSupported(hostId) !== false) {
         noToken = (await waitForPushFallback([support], pending.signal)) === 'no-token'
       }
       return isCurrent()

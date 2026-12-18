@@ -3482,7 +3482,10 @@
       "awayHint": "闲置 3 分钟或已锁屏",
       "needsMeHint": "仅限权限请求和提问",
       "notWhileViewing": "不提醒我正在查看的工作区",
-      "sound": "通知声音"
+      "sound": "通知声音",
+      "localOnly": "仅本地通知",
+      "localOnlyHint": "不使用推送服务；仅在连接时",
+      "localOnlyFooter": "只有在此应用通过 Wi-Fi、VPN 或中继连接到你的电脑时，才会收到提醒。不会经过 Apple 或 Google 推送。"
     }
   },
   "onboarding": {

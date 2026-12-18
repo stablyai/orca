@@ -3482,7 +3482,10 @@
       "awayHint": "閒置 3 分鐘或已鎖定",
       "needsMeHint": "僅限權限要求和問題",
       "notWhileViewing": "不顯示所檢視工作區的通知",
-      "sound": "通知音效"
+      "sound": "通知音效",
+      "localOnly": "僅限本機通知",
+      "localOnlyHint": "不使用推播服務；僅在連線時",
+      "localOnlyFooter": "只有在此 App 透過 Wi-Fi、VPN 或中繼連線到你的電腦時，才會收到通知。不會經過 Apple 或 Google 推播。"
     }
   },
   "onboarding": {
