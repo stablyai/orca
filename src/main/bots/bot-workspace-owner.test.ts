@@ -17,7 +17,7 @@ import { withTeammateLists } from './team-share/teammate-workspace-lists'
 import * as teammateWorkspaceView from './team-share/teammate-workspace-view'
 import * as botChatSession from './bot-chat-session'
 import { mergeWorktree } from '../ipc/worktrees/metadata/worktree-metadata-merge'
-import { getBotListedWorktreeIdentities } from '../../shared/bots/bot-homes'
+import { getBotHiddenWorktreeIdentities } from '../../shared/bots/bot-homes'
 import { buildBotWorkerOwners } from '../../shared/sidebar-list/sidebar-reveal-target'
 import { getWorktreeHostIdentity } from '../../shared/worktree/host-qualified-identity'
 import { getFolderWorkspaceHostIdentity } from '../../shared/folder-workspaces/folder-workspace-worktree'
@@ -291,12 +291,12 @@ describe('durable workspace botOwner (step 1)', () => {
     const homeNova = store.getFolderWorkspace!(HOME_NOVA)!
 
     const rows = [topRow, subRow, legacyTopRow, humanRow]
-    const hidden = getBotListedWorktreeIdentities([homeNova], new Map(), {
+    const hidden = getBotHiddenWorktreeIdentities([homeNova], new Map(), {
       rows,
       owners: [{ botId: BOT_NOVA_ID, hostId: 'local', installationId: INST_ALPHA }]
     })
     const ids = rows.map(getWorktreeHostIdentity)
-    expect(ids.map((id) => hidden.has(id))).toEqual([false, false, true, false])
+    expect(ids.map((id) => hidden.has(id))).toEqual([true, true, true, false])
 
     const owner = {
       kind: 'bot' as const,
@@ -310,8 +310,8 @@ describe('durable workspace botOwner (step 1)', () => {
     }
     const reveal = buildBotWorkerOwners([owner], new Map(), rows)
     expect(ids.map((i) => reveal.get(i)?.entryKey ?? null)).toEqual([
-      null,
-      null,
+      owner.entryKey,
+      owner.entryKey,
       owner.entryKey,
       null
     ])
@@ -728,7 +728,7 @@ describe('durable workspace botOwner (step 1)', () => {
       [getFolderWorkspaceHostIdentity(homeNova), [unstampedChild, unmatchedStamped]],
       [getWorktreeHostIdentity(unmatchedStamped), [childOfUnmatched]]
     ])
-    const hidden = getBotListedWorktreeIdentities([homeNova], childrenByParent, {
+    const hidden = getBotHiddenWorktreeIdentities([homeNova], childrenByParent, {
       rows: [unstampedChild, unmatchedStamped, childOfUnmatched],
       owners: [{ botId: BOT_NOVA_ID, hostId: 'local', installationId: INST_ALPHA }]
     })

@@ -365,23 +365,6 @@ export const serversSamePrefixNarrow = narrow(
   )
 )
 
-/** What the chosen update mode does, opened by keyboard focus on the selected mode. */
-export const automaticUpdatesTooltip = about(
-  { state: 'not-available' },
-  {
-    interact: async (frame) => {
-      // A Tab press first, as a keyboard user would: the tooltip only opens for keyboard focus.
-      window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Tab', bubbles: true }))
-      const mode = frame.querySelector<HTMLElement>('[role="radio"][aria-checked="true"]')
-      mode?.focus()
-      // A headless page without window focus moves focus silently; announce it as the browser would.
-      mode?.dispatchEvent(new FocusEvent('focusin', { bubbles: true }))
-      await wait(700)
-    }
-  }
-)
-export const automaticUpdatesTooltipNarrow = narrow(automaticUpdatesTooltip)
-
 async function openManualHelp(frame: HTMLElement): Promise<void> {
   expand(frame, 'Servers')
   await nextFrame()
