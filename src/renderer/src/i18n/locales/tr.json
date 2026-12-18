@@ -28325,7 +28325,11 @@
         "about": "Claude kullanım kontrolleri hakkında"
       },
       "organizationSuffix": "Kuruluş ···{{suffix}}",
-      "personalOrganization": "Kişisel"
+      "personalOrganization": "Kişisel",
+      "switchThreshold": {
+        "title": "Claude hesaplarını erken değiştir",
+        "description": "5 saatlik veya haftalık sınırın hangi yüzdesinde geçiş yapılacağı. Sınırı beklemek için boş bırakın."
+      }
     },
     "codex": {
       "usageSignInLabel": "Oturum kapalı",

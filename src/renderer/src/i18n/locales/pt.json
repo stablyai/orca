@@ -28866,7 +28866,11 @@
         "about": "Sobre a verificação de uso do Claude"
       },
       "organizationSuffix": "Organização ···{{suffix}}",
-      "personalOrganization": "Pessoal"
+      "personalOrganization": "Pessoal",
+      "switchThreshold": {
+        "title": "Trocar de conta Claude antes do limite",
+        "description": "Percentual do limite de 5 horas ou semanal em que a troca acontece. Deixe vazio para esperar o limite."
+      }
     },
     "codex": {
       "usageSignInLabel": "Desconectado",

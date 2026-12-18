@@ -27713,7 +27713,11 @@
         "about": "Acerca de las consultas de uso de Claude"
       },
       "organizationSuffix": "Organización ···{{suffix}}",
-      "personalOrganization": "Personal"
+      "personalOrganization": "Personal",
+      "switchThreshold": {
+        "title": "Cambiar de cuenta de Claude antes de tiempo",
+        "description": "Porcentaje del límite de 5 horas o semanal al que se cambia. Déjalo vacío para esperar al límite."
+      }
     },
     "codex": {
       "usageSignInLabel": "Sesión cerrada",

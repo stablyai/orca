@@ -23,6 +23,7 @@ import {
 } from '@/lib/provider-accounts/account-switch-copy'
 import { Button } from '../../ui/button'
 import { Switch } from '../../ui/switch'
+import { NumberField } from '../form-controls/SettingsFormControls'
 import { Tooltip, TooltipTrigger, TooltipContent } from '../../ui/tooltip'
 import {
   Dialog,
@@ -50,6 +51,22 @@ export function AccountSwitchingBehavior({
   return (
     <SettingsGroup>
       <AutomaticAccountSwitchingSetting label={title} switching={automaticSwitching} />
+      {automaticSwitching.enabled && !model.isRemoteAccountScope ? (
+        <NumberField
+          label={t('accounts.claude.switchThreshold.title', 'Switch Claude accounts early')}
+          description={t(
+            'accounts.claude.switchThreshold.description',
+            'Percent of the 5-hour or weekly limit at which to switch. Leave empty to wait for the limit.'
+          )}
+          value={model.settings.claudeAccountSwitchThreshold}
+          min={50}
+          max={99}
+          integer
+          suffix="%"
+          onChange={(value) => model.updateSettings({ claudeAccountSwitchThreshold: value })}
+          onClear={() => model.updateSettings({ claudeAccountSwitchThreshold: undefined })}
+        />
+      ) : null}
     </SettingsGroup>
   )
 }

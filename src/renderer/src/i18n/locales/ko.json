@@ -28131,7 +28131,11 @@
         "about": "Claude 사용량 확인 정보"
       },
       "organizationSuffix": "조직 ···{{suffix}}",
-      "personalOrganization": "개인"
+      "personalOrganization": "개인",
+      "switchThreshold": {
+        "title": "Claude 계정 미리 전환",
+        "description": "5시간 또는 주간 한도 중 전환할 사용 비율입니다. 비워 두면 한도에 도달할 때까지 기다립니다."
+      }
     },
     "codex": {
       "usageSignInLabel": "로그아웃됨",

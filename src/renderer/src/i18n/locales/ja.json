@@ -28114,7 +28114,11 @@
         "about": "Claude の使用量確認について"
       },
       "organizationSuffix": "組織 ···{{suffix}}",
-      "personalOrganization": "個人"
+      "personalOrganization": "個人",
+      "switchThreshold": {
+        "title": "Claudeアカウントを早めに切り替える",
+        "description": "5時間または週間の上限のうち、切り替えを行う割合です。空欄にすると上限に達するまで待ちます。"
+      }
     },
     "codex": {
       "usageSignInLabel": "サインアウト済み",

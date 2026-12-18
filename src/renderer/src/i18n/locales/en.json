@@ -28429,7 +28429,11 @@
         "about": "About Claude usage checks"
       },
       "organizationSuffix": "Organization ···{{suffix}}",
-      "personalOrganization": "Personal"
+      "personalOrganization": "Personal",
+      "switchThreshold": {
+        "title": "Switch Claude accounts early",
+        "description": "Percent of the 5-hour or weekly limit at which to switch. Leave empty to wait for the limit."
+      }
     },
     "codex": {
       "signInAgain": "Sign in again",

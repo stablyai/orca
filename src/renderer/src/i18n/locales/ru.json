@@ -29393,7 +29393,11 @@
         "about": "О проверках использования Claude"
       },
       "organizationSuffix": "Организация ···{{suffix}}",
-      "personalOrganization": "Личная"
+      "personalOrganization": "Личная",
+      "switchThreshold": {
+        "title": "Переключать учётные записи Claude заранее",
+        "description": "Процент 5-часового или недельного лимита, при котором происходит переключение. Оставьте пустым, чтобы ждать самого лимита."
+      }
     },
     "codex": {
       "usageSignInLabel": "Вход не выполнен",

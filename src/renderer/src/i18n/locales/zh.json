@@ -28114,7 +28114,11 @@
         "about": "关于 Claude 用量检查"
       },
       "organizationSuffix": "组织 ···{{suffix}}",
-      "personalOrganization": "个人"
+      "personalOrganization": "个人",
+      "switchThreshold": {
+        "title": "提前切换 Claude 账户",
+        "description": "当 5 小时或每周限额用到该百分比时切换。留空则等到达到限额。"
+      }
     },
     "codex": {
       "usageSignInLabel": "已退出登录",

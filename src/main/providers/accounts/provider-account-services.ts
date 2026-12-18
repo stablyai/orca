@@ -17,6 +17,7 @@ import { createAccountRuntimeTargetSettingsSync } from '../../rate-limits/servic
 import { resolveInactiveCodexAccounts } from '../../rate-limits/inactive-codex-accounts'
 import { normalizeClaudeRuntimeSelection } from '../../claude-accounts/selection/runtime-selection'
 import { HOST_SYSTEM_DEFAULT_USAGE_IDS } from '../../../shared/agent-accounts/host-system-default-usage'
+import { createClaudeThresholdSwitch } from '../../claude-accounts/selection/claude-threshold-switch'
 import type { ClaudeStatusLineRateLimits } from '../../../shared/agent-usage/rate-limits/claude-statusline-rate-limits'
 import { getStructuredAgentSessionHost } from '../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import { AGY_HOST_SELECTION } from '../../antigravity/agy-account-selection'
@@ -273,6 +274,12 @@ export function createProviderAccountServices(
     )
   )
   // Every host runs the poll timer; ticks fetch only while a window or remote reader watches.
+  const switchAtThreshold = createClaudeThresholdSwitch({
+    getSettings: () => store.getSettings(),
+    rateLimits,
+    claudeAccounts
+  })
+  rateLimits.onStateChange((usage) => switchAtThreshold(usage.rateLimits))
   rateLimits.start({ fetchImmediately: false })
   return { rateLimits, codexRuntimeHome, codexAccounts, claudeRuntimeAuth, claudeAccounts }
 }
