@@ -217,6 +217,12 @@ describe('IM step text', () => {
       'synthetic-value'
     )
     expect(maskImText('https://example.test/path')).toContain('https://example.test/path')
+    const composed = maskImText(
+      'A="http://localhost:3000" B="synthetic-secret1 synthetic-secret2" D=synthetic-d'
+    )
+    expect(composed).not.toContain('synthetic-secret1')
+    expect(composed).not.toContain('synthetic-secret2')
+    expect(composed).not.toContain('synthetic-d')
     const repeat = 'a-b-c.'.repeat(4_000)
     const started = performance.now()
     maskImText(repeat)

@@ -1,4 +1,5 @@
 // Retryable final-answer delivery for a turn that still owns its status card.
+import { createHash } from 'node:crypto'
 import { deliverLarkAnswer } from './lark-answer-delivery'
 import type { ActiveLarkTurnUi } from './lark-bridge-delivery'
 import type { LarkAnswerWorkSummary, LarkCard2 } from './lark-cards'
@@ -17,9 +18,15 @@ export async function deliverTurnEndStatusAnswer(input: {
   cardId?: string
   patchStatusCard?: (card: LarkCard2, answerDeliveryId: string) => Promise<boolean>
   stateStore?: LarkStateStore
+  isActive?: () => boolean
 }): Promise<void> {
   const { client, turn, markdown, footerText, replyInThreadDisabled, cardId } = input
-  const uuid = cardId ? `lark-card:${cardId}` : `lark-turn:${turn.appId}:${turn.startedAt}`
+  const uuid = cardId
+    ? `lark-card:${cardId}`
+    : `lark-${createHash('sha256')
+        .update(`${turn.appId}\0${turn.chatId}\0${turn.replyToMessageId ?? ''}\0${turn.startedAt}`)
+        .digest('hex')
+        .slice(0, 32)}`
   let cardPatched = false
   const updateStatusCard =
     cardId && input.patchStatusCard
@@ -35,6 +42,9 @@ export async function deliverTurnEndStatusAnswer(input: {
         }
       : undefined
   const attempt = async (retry: number): Promise<void> => {
+    if (input.isActive && !input.isActive()) {
+      return
+    }
     try {
       const sentId = await deliverLarkAnswer(client, turn, markdown, footerText, {
         replyInThreadDisabled,
@@ -51,7 +61,17 @@ export async function deliverTurnEndStatusAnswer(input: {
         console.warn('[lark-bridge] direct turn-end delivery failed', error)
         return
       }
-      const timer = setTimeout(() => void attempt(retry + 1), Math.min(30_000, 1_000 * 2 ** retry))
+      if (input.isActive && !input.isActive()) {
+        return
+      }
+      const timer = setTimeout(
+        () => {
+          if (!input.isActive || input.isActive()) {
+            void attempt(retry + 1)
+          }
+        },
+        Math.min(30_000, 1_000 * 2 ** retry)
+      )
       timer.unref?.()
     }
   }

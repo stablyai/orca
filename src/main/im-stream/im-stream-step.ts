@@ -16,7 +16,7 @@ const ASSIGNMENT_START = /(^|[\s;&|(])((?:export\s+)?[A-Za-z_][A-Za-z0-9_]*)=/g
 // partial userinfo with a password whose `@host` has not arrived yet. The lookbehind keeps the
 // scan linear for hyphenated text without `://`.
 const URL_CREDENTIALS =
-  /(?<![A-Za-z0-9+.-])([a-z][a-z0-9+.-]*:\/\/)([^\s/?#@:]+(?::[^\s/?#@]*)?@|[^\s/?#@:]+:[^\s/?#@]*)/gi
+  /(?<![A-Za-z0-9+.-])([a-z][a-z0-9+.-]*:\/\/)([^\s/?#@:'"]+(?::[^\s/?#@'"]*)?@|[^\s/?#@:'"]+:[^\s/?#@'"]*)/gi
 
 function maskAssignments(text: string): string {
   let out = ''
@@ -67,12 +67,14 @@ function maskAssignments(text: string): string {
 /** Text bound for an IM: variable assignments and URL credentials lose their values, and anything
  *  else shaped like a key, token or credential is masked. */
 export function maskImText(text: string): string {
-  const withoutUrls = text.replace(
+  // Assignments first: their quoted value delimiters must stay intact for the next assignment.
+  const assigned = maskAssignments(text)
+  const withoutUrls = assigned.replace(
     URL_CREDENTIALS,
     (_match, scheme: string, credentials: string) =>
       `${scheme}${credentials.endsWith('@') ? '…@' : '…'}`
   )
-  return redactString(maskAssignments(withoutUrls))
+  return redactString(withoutUrls)
 }
 
 // Before a preview clips it, so a value cut in half can't slip past the patterns.
