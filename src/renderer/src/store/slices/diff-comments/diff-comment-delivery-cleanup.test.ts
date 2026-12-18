@@ -41,6 +41,24 @@ describe('removing delivered review notes', () => {
     host.gate = null
   })
 
+  it('can retry a failed recording receipt without dropping the saved note', async () => {
+    const fileNote = { ...note('file'), source: 'markdown' as const }
+    const store = createStore([fileNote])
+    host.gate = async () => {
+      throw new Error('Sample host cannot save the receipt')
+    }
+
+    expect(await store.getState().markRecordedFileNotesSent(OWNER, [fileNote])).toBe(false)
+    expect(shown(store)).toEqual([fileNote])
+    expect(host.notes).toEqual([fileNote])
+
+    host.gate = null
+    expect(await store.getState().markRecordedFileNotesSent(OWNER, [fileNote])).toBe(true)
+    expect(host.notes).toEqual([
+      expect.objectContaining({ ...fileNote, sentAt: expect.any(Number) })
+    ])
+  })
+
   it('keeps a note the host did not remove out of Send, and Remove removes it', async () => {
     const a = note('a')
     const store = createStore([a])

@@ -26974,7 +26974,9 @@
       "count_one": "{{count}} file note",
       "count_other": "{{count}} file notes",
       "title": "File review notes",
-      "file": "File"
+      "file": "File",
+      "receiptSaveFailed": "The chat received the notes, but Orca could not save their sent status.",
+      "retryReceiptSave": "Retry save"
     }
   },
   "dashboardPopout": {
