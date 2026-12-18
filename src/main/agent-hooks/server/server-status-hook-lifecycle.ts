@@ -6,6 +6,7 @@ import {
 import { hookRootAnswerDeadline } from '../../../shared/agent-hook-listener/presence/hook-root-attempts'
 import { AgentHookServerRuntimeEnv } from './server-runtime-env'
 import { ClaudeAgentViewBridge } from '../../claude/agent-view/agent-view-bridge'
+import { ClaudeTerminalMailBridge } from '../../claude/terminal-mail/claude-terminal-mail-bridge'
 import type { IncomingMessage, ServerResponse } from 'node:http'
 import type { AgentHookSource } from '../../../shared/agent-hook-listener/transport/agent-hook-relay'
 import type { AgentHookEventPayload } from '../../../shared/agent-hook-listener/listener-event'
@@ -13,10 +14,15 @@ import type { EnrichedAgentHookEventPayload } from './server-types'
 import { respondAfterAgentToolPluginHooks } from '../tool-events/agent-tool-plugin-hooks'
 import { clearAgentToolCallInputs } from '../tool-events/agent-tool-input-cache'
 import { ClaudePermissionHookHolds } from './claude-permission-hook-hold'
+import {
+  CLAUDE_AGENT_VIEW_PATH,
+  CLAUDE_TERMINAL_MAIL_PATH
+} from '../../../shared/agent-hook-listener/providers/claude/view/claude-agent-view'
 
 export abstract class AgentHookServerStatusHookLifecycle extends AgentHookServerRuntimeEnv {
   protected readonly claudeContinuations = new ClaudeSessionContinuationTracker()
   readonly claudeAgentViews = this.createClaudeAgentViews()
+  readonly claudeTerminalMail = new ClaudeTerminalMailBridge()
   protected readonly claudePermissionHooks = new ClaudePermissionHookHolds()
   private statusHookInitialization: Promise<void> | null = null
   private restoredOwnersChecked: Promise<void> = Promise.resolve()
@@ -25,7 +31,33 @@ export abstract class AgentHookServerStatusHookLifecycle extends AgentHookServer
     this.claudeContinuations.requests.clear()
     this.claudeAgentViews.close()
     this.claudePermissionHooks.drain()
+    this.claudeTerminalMail.clear()
     clearAgentToolCallInputs()
+  }
+
+  /** The Claude plugin's own paths: its agent view and its terminal mail; false for any other path. */
+  protected async serveClaudeMod(
+    pathname: string,
+    body: unknown,
+    res: ServerResponse
+  ): Promise<boolean> {
+    if (pathname === CLAUDE_TERMINAL_MAIL_PATH) {
+      res.writeHead(200, { 'content-type': 'application/json' })
+      res.end(JSON.stringify(this.claudeTerminalMail.receive(body)))
+      return true
+    }
+    if (pathname !== CLAUDE_AGENT_VIEW_PATH) {
+      return false
+    }
+    const { durable, observed, ...reply } = this.claudeAgentViews.receive(body, {
+      sameMachine: this.claudeViewMayGoQuiet(body)
+    })
+    // Acknowledged only once saved, so a quit before the save cannot strand an idle Claude;
+    // without the flag the mod registers again and keeps checking in.
+    const saved = (durable || observed) && (await this.claudeAgentViews.saved())
+    res.writeHead(200, { 'content-type': 'application/json' })
+    res.end(JSON.stringify(saved ? { ...reply, durable, observed } : reply))
+    return true
   }
 
   /** Settles once replayed hooks are in and each replayed pane's agent was probed once. */
@@ -158,6 +190,7 @@ export abstract class AgentHookServerStatusHookLifecycle extends AgentHookServer
     if (!enabled) {
       clearAgentToolCallInputs()
       this.claudeAgentViews.release()
+      this.claudeTerminalMail.clear()
       this.flushStatusPersistSync()
       this.stopOpenCodeBinderLoop()
       this.clearAllAssistantMessageRetries()

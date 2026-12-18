@@ -11,9 +11,45 @@ import type { TerminalRunFactsRegister } from '../lifecycle/terminal-run-facts'
 import type { RuntimeHeadlessTerminal } from '../records/runtime-terminal-state-records'
 import type { AntigravityDeliveryScreenHold } from './antigravity-mail-screen-guard'
 import { USER_INPUT_HOLD_CAP_MS } from './claude-open-dialog-hold'
+import { TUI_IDLE_QUIESCENCE_MS } from './terminal-idle-policy'
 
 // Hold briefly after a live keystroke so notices never flush mid-word before the echo renders.
 const ACTIVE_TYPING_HOLD_MS = 1500
+
+/** A person typing a few seconds ago may be mid-word in a composer the draft reader can't see (#14832). */
+const TYPING_PAUSE_HOLD_MS = 5000
+
+/** How much longer delivery waits for the person's typing pause; 0 when it may go now. Mail sent
+ *  through the agent's own prompt channel is never typed, so it never waits. */
+export function typingPauseRemainingMs(
+  facts: TerminalRunFactsRegister,
+  ptyId: string,
+  viaPromptChannel: boolean
+): number {
+  const lastInputAt = facts.readLastDrivingInputAt(ptyId)
+  if (lastInputAt === null || viaPromptChannel) {
+    return 0
+  }
+  return Math.max(0, TYPING_PAUSE_HOLD_MS - (Date.now() - lastInputAt))
+}
+
+const DIALOG_HOLD_RECHECK_MS = 2000
+
+/** Schedules just beyond the quiet window, re-arming from fresher output while it streams. A typing
+ *  pause ends on its own; a dialog or draft lifts only when the user acts, so it is polled slowly. */
+export function deliveryRecheckDelayMs(
+  facts: TerminalRunFactsRegister,
+  ptyId: string,
+  args: { viaPromptChannel: boolean; outputAt: number | null; held: () => boolean }
+): number {
+  const typingPauseMs = typingPauseRemainingMs(facts, ptyId, args.viaPromptChannel)
+  if (typingPauseMs > 0) {
+    return typingPauseMs + 50
+  }
+  const quietRemainingMs =
+    args.outputAt === null ? 0 : TUI_IDLE_QUIESCENCE_MS - (Date.now() - args.outputAt)
+  return args.held() || quietRemainingMs <= 0 ? DIALOG_HOLD_RECHECK_MS : quietRemainingMs + 50
+}
 
 export type PtyDeliveryHold = AntigravityDeliveryScreenHold | 'draft'
 
@@ -53,6 +89,8 @@ export function evaluatePtyDeliveryHold(args: {
   hydrationPending: boolean
   agent: TerminalAgent | null
   providerHasDraft?: boolean
+  /** Mail goes through the agent's own prompt channel: nothing is typed, so no draft is at risk. */
+  viaPromptChannel?: boolean
 }): PtyDeliveryHold {
   if (args.awaitingUserInput) {
     return 'prompt'
@@ -60,7 +98,13 @@ export function evaluatePtyDeliveryHold(args: {
   if (args.screenHold) {
     return args.screenHold
   }
+  if (args.viaPromptChannel) {
+    return null
+  }
   const { ptyId, facts, state } = args
+  if (typingPauseRemainingMs(facts, ptyId, false) > 0) {
+    return 'draft'
+  }
   if (isPtyActivelyTyping(facts, ptyId)) {
     return 'draft'
   }

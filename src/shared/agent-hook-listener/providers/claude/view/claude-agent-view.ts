@@ -8,6 +8,7 @@ export {
   CLAUDE_AGENT_VIEW_RELAY_METHOD,
   CLAUDE_AGENT_VIEW_SHORTCUTS,
   CLAUDE_AGENT_VIEW_SUBSCRIBE,
+  CLAUDE_TERMINAL_MAIL_PATH,
   normalizeClaudeAgentViewChord,
   type ClaudeAgentViewResult,
   type ClaudeAgentViewSettings

@@ -23,7 +23,6 @@ import { clearAllListenerCaches } from '../../../shared/agent-hook-listener/list
 import { trackEmptyPaneKeyHook } from './server-transport-rules'
 import { AgentHookServerClaudeStatusLineModel } from './server-claude-statusline-model'
 import { OPENCODE_STARTUP_PROMPT_CLAIM_PATH } from '../../../shared/agent-launch/startup/opencode-startup-prompt'
-import { CLAUDE_AGENT_VIEW_PATH } from '../../../shared/agent-hook-listener/providers/claude/view/claude-agent-view'
 
 import type { HookServerStartOptions, NormalizedLocalHook } from './server-types'
 
@@ -110,15 +109,7 @@ export abstract class AgentHookServerLifecycle extends AgentHookServerClaudeStat
           res.end()
           return
         }
-        if (pathname === CLAUDE_AGENT_VIEW_PATH) {
-          const { durable, observed, ...reply } = this.claudeAgentViews.receive(body, {
-            sameMachine: this.claudeViewMayGoQuiet(body)
-          })
-          // Acknowledged only once saved, so a quit before the save cannot strand an idle Claude;
-          // without the flag the mod registers again and keeps checking in.
-          const saved = (durable || observed) && (await this.claudeAgentViews.saved())
-          res.writeHead(200, { 'content-type': 'application/json' })
-          res.end(JSON.stringify(saved ? { ...reply, durable, observed } : reply))
+        if (await this.serveClaudeMod(pathname, body, res)) {
           return
         }
         await this.initializeStatusHookOwner()

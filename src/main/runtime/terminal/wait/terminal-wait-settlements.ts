@@ -22,9 +22,9 @@ import {
 } from '../../orchestration/mailbox/terminal-pointer/mailbox-pointer-state'
 import { settlesForMidTurnInput, terminalDeliveryRefusal } from './terminal-delivery-refusal'
 import { ptyTuiIdleEvidence } from './tui-idle-evidence-source'
-import { TUI_IDLE_QUIESCENCE_MS } from './terminal-idle-policy'
-import { evaluatePtyDeliveryHold, type PtyDeliveryHold } from './terminal-delivery-hold'
+import { deliveryRecheckDelayMs, evaluatePtyDeliveryHold } from './terminal-delivery-hold'
 import { isMailboxTerminalTakingInput } from '../../orchestration/mailbox/routing/mailbox-owner'
+import { claudeTerminalPromptChannel } from '../../claude-terminal-prompt-channel'
 import {
   classifyTerminalMailboxHold,
   isPermanentlyUnreadableHold,
@@ -34,7 +34,6 @@ import {
 import { tuiAgentDisplayName } from '../../../../shared/agent-launch/catalog/tui-agent-display-names'
 import { receiptMailboxOwnershipHold } from '../../orchestration/mailbox/delivery-hold/receipt-mailbox-ownership'
 
-const DIALOG_HOLD_RECHECK_MS = 2000
 type Reserved = DeferredReservedTypesByMailbox
 export type DeliveryRefusal = MailboxDeliveryHold | 'no-terminal' | null
 
@@ -207,15 +206,11 @@ export abstract class OrcaRuntimeWithResolveExitWaiters extends OrcaRuntimeWithB
     // As a tui-idle wait does: a reattached idle agent prints nothing, so ask for the paint that settles it.
     this.requestReattachedRepaint(ptyId)
     this.requestDeliveryProviderScreen(ptyId, () => this.deliverPendingMessagesForPty(ptyId))
-    // Schedule just beyond the quiet window and re-arm from fresher output if still streaming.
-    const outputAt = this.readOutputClockAt(ptyId)
-    const quietRemainingMs =
-      outputAt === null ? 0 : TUI_IDLE_QUIESCENCE_MS - (Date.now() - outputAt)
-    // A dialog or draft lifts only when the user acts, so poll it slowly rather than at 20 Hz.
-    const delay =
-      this.ptyDeliveryHold(ptyId) !== null || quietRemainingMs <= 0
-        ? DIALOG_HOLD_RECHECK_MS
-        : quietRemainingMs + 50
+    const delay = deliveryRecheckDelayMs(this.terminalRunFacts, ptyId, {
+      viaPromptChannel: this.viaChannel(ptyId),
+      outputAt: this.readOutputClockAt(ptyId),
+      held: () => this.ptyDeliveryHold(ptyId) !== null
+    })
     const timer = setTimeout(() => {
       this.deliveryRecheckTimersByPtyId.delete(ptyId)
       const deferredReserved = this.deliveryRecheckReservedByPtyId.get(ptyId)
@@ -303,10 +298,11 @@ export abstract class OrcaRuntimeWithResolveExitWaiters extends OrcaRuntimeWithB
     return { verdict, readScreenInputVeto: evidence.readScreenInputVeto }
   }
 
-  private ptyDeliveryHold(ptyId: string): PtyDeliveryHold {
+  private ptyDeliveryHold(ptyId: string) {
     return evaluatePtyDeliveryHold({
       ptyId,
       screenHold: this.readPtyDeliveryInputHold(ptyId),
+      viaPromptChannel: this.viaChannel(ptyId),
       facts: this.terminalRunFacts,
       state: this.readWholeScreenModel(ptyId),
       hydrationPending: this.headlessHydrationState.get(ptyId) === 'pending',
@@ -314,6 +310,10 @@ export abstract class OrcaRuntimeWithResolveExitWaiters extends OrcaRuntimeWithB
       providerHasDraft: this.providerScreenHasComposerDraft(ptyId)
     })
   }
+
+  /** Mail that goes through the agent's own prompt channel is never typed into the terminal. */
+  private readonly viaChannel = (ptyId: string): boolean =>
+    claudeTerminalPromptChannel(this.getOrchestrationMailboxTerminal(ptyId)) !== null
 
   protected getAdoptedPtyExplicitIdleStatus(pty: RuntimePtyWorktreeRecord): AgentStatus | null {
     const title = pty.lastOscTitle ?? this.getAdoptedPtyTitle(pty)

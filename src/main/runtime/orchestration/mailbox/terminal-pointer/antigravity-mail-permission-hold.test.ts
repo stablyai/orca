@@ -566,14 +566,14 @@ describe('Antigravity mail wake permission hold (#56897)', () => {
       runtime.onPtyData(PTY_ID, '\x1b]0;✳ agy\x07', 4)
       await vi.advanceTimersByTimeAsync(1_000)
 
-      // observeAgentIdle must hold during active typing (< 1500 ms) and re-arm delivery recheck.
+      // observeAgentIdle must hold during the typing pause (5 s) and re-arm delivery recheck.
       expect(enterCount(write)).toBe(0)
       expect(db.getMessageById(message.id)?.delivered_at).toBeNull()
       expect(runtime['deliveryRecheckTimersByPtyId'].has(PTY_ID)).toBe(true)
 
-      // Once active typing settles, the re-armed delivery recheck confirms the staged pointer still
+      // Once the typing pause ends, the re-armed delivery recheck confirms the staged pointer still
       // owns the composer and submits Enter without another title edge.
-      await vi.advanceTimersByTimeAsync(3_000)
+      await vi.advanceTimersByTimeAsync(7_000)
       expect(pointerCount(write)).toBe(1)
       expect(enterCount(write)).toBe(1)
       expect(db.getMessageById(message.id)?.delivered_at).toEqual(expect.any(String))
