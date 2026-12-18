@@ -1087,7 +1087,12 @@
       "tasksNeedsComputer": "Connect a computer to see its tasks",
       "settings": "Settings",
       "artifacts": "Artifacts",
-      "artifactsOn": "Open Artifacts on"
+      "artifactsOn": "Open Artifacts on",
+      "alwaysFirst": "Always first",
+      "artifactsNeedsComputer": "Connect a computer with Artifacts to see them",
+      "inMore": "In More",
+      "reorderExplainer": "Drag to reorder. The top 3 show in your tab bar.",
+      "resetOrder": "Reset"
     }
   },
   "hooks": {

@@ -1,5 +1,5 @@
-import { Platform, Pressable, StyleSheet, Text, View, type HostInstance } from 'react-native'
-import { useEffect, useState, type ReactNode, type Ref } from 'react'
+import { Platform, Pressable, StyleSheet, Text, View } from 'react-native'
+import { useEffect, useState, type ReactNode } from 'react'
 import Animated, {
   ReduceMotion,
   useAnimatedStyle,
@@ -15,35 +15,44 @@ import { useSoftKeyboard } from '../../platform/keyboard/keyboard-occlusion'
 import { spacing, type } from '../../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
 import { useMobileColors } from '../../theme/use-mobile-color-scheme'
-import { HOME_TAB_ICONS, type HomeTabIconProps } from './home-tab-icons'
-import { HOME_EASE_OUT, type HomeBarTabId, type HomeTabId } from './home-tabs'
+import { HOME_TAB_ICONS, MoreIcon, type HomeTabIconProps } from './home-tab-icons'
+import { HOME_BAR_SLOTS, type HomeDestinationId } from './home-tab-order'
+import { HOME_EASE_OUT, type HomeBarItemId, type HomeTabId } from './home-tabs'
 
 export const HOME_TAB_BAR_HEIGHT = 52
 
-export function MobileHomeTabBar(props: {
-  tabs: readonly HomeBarTabId[]
-  active: HomeTabId
-  bottomInset: number
-  /** Agents that need you; shown on Agents. */
-  agentsBadge: number
-  /** Bots' Needs you items; shown on Bots. */
-  botsBadge: number
-  onSelect: (tab: HomeTabId) => void
-  /** Rendered after the tabs, in the bar's last slot. */
-  trailing?: ReactNode
-}) {
+export type HomeTabBadges = Partial<Record<HomeBarItemId, number>>
+
+export function useHomeTabLabels(): Record<HomeBarItemId, string> {
   const t = useMobileTranslation()
-  const styles = useThemedStyles(stylesSheet)
-  const labels: Record<HomeBarTabId, string> = {
+  return {
     feed: t('home.tabs.feed', 'Feed'),
     bots: t('home.tabs.bots', 'Bots'),
     agents: t('home.tabs.agents', 'Agents'),
-    usage: t('home.tabs.usage', 'Usage')
+    usage: t('home.tabs.usage', 'Usage'),
+    activity: t('home.tabs.activity', 'Activity'),
+    automations: t('home.tabs.automations', 'Automations'),
+    tasks: t('home.sections.tasks', 'Tasks'),
+    artifacts: t('home.more.artifacts', 'Artifacts')
   }
-  const badges: Partial<Record<HomeBarTabId, number>> = {
-    agents: props.agentsBadge,
-    bots: props.botsBadge
-  }
+}
+
+/** Feed, the first three destinations in `order`, then More for the rest. */
+export function MobileHomeTabBar(props: {
+  order: readonly HomeDestinationId[]
+  active: HomeTabId
+  bottomInset: number
+  /** Things that need you, per destination; More carries the sum of those it holds. */
+  badges: HomeTabBadges
+  moreOpen: boolean
+  onSelect: (id: HomeBarItemId) => void
+  onMore: () => void
+}) {
+  const t = useMobileTranslation()
+  const styles = useThemedStyles(stylesSheet)
+  const labels = useHomeTabLabels()
+  const inMore = props.order.slice(HOME_BAR_SLOTS)
+  const tabs: HomeBarItemId[] = ['feed', ...props.order.slice(0, HOME_BAR_SLOTS)]
   return (
     <View
       // Why lg: some Android tablets report a gesture inset smaller than the visible pill (#41969).
@@ -51,30 +60,36 @@ export function MobileHomeTabBar(props: {
       // Android has no 'tabbar' role and crashes on mount; iOS keeps its tab-bar trait.
       accessibilityRole={Platform.OS === 'ios' ? 'tabbar' : 'tablist'}
     >
-      {props.tabs.map((tab) => (
+      {tabs.map((tab) => (
         <TabButton
           key={tab}
           icon={HOME_TAB_ICONS[tab]}
           label={labels[tab]}
-          selected={tab === props.active}
-          badge={badges[tab] ?? 0}
+          selected={tab === props.active && !props.moreOpen}
+          badge={props.badges[tab] ?? 0}
           onPress={() => props.onSelect(tab)}
         />
       ))}
-      {props.trailing}
+      <TabButton
+        icon={MoreIcon}
+        label={t('home.tabs.more', 'More')}
+        selected={props.moreOpen || inMore.some((id) => id === props.active)}
+        expanded={props.moreOpen}
+        badge={inMore.reduce((sum, id) => sum + (props.badges[id] ?? 0), 0)}
+        onPress={props.onMore}
+      />
     </View>
   )
 }
 
-export function TabButton(props: {
+function TabButton(props: {
   icon: (props: HomeTabIconProps) => React.JSX.Element
   label: string
   selected: boolean
   badge: number
   onPress: () => void
-  /** Set when the tab opens a menu rather than a page. */
+  /** Set when the tab opens a sheet rather than a page. */
   expanded?: boolean
-  ref?: Ref<HostInstance>
 }) {
   const colors = useMobileColors()
   const styles = useThemedStyles(stylesSheet)
@@ -82,7 +97,6 @@ export function TabButton(props: {
   const tint = props.selected ? colors.textPrimary : colors.textMuted
   return (
     <Pressable
-      ref={props.ref}
       accessibilityRole="tab"
       accessibilityLabel={props.badge > 0 ? `${props.label}, ${props.badge}` : props.label}
       accessibilityState={{

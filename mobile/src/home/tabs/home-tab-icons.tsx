@@ -1,6 +1,7 @@
 // Bottom tab bar glyphs only: outline when idle, solid when active. Row avatars keep their own icons.
 import Svg, { Circle, Ellipse, Path } from 'react-native-svg'
-import type { HomeBarTabId } from './home-tabs'
+import { Bell, Files, ListTodo, Zap, type LucideIcon } from 'lucide-react-native'
+import type { HomeBarItemId } from './home-tabs'
 
 export type HomeTabIconProps = { size: number; color: string; active: boolean }
 
@@ -103,10 +104,36 @@ export function HomeBotIcon({ size, color }: { size: number; color: string }) {
   return <BotsIcon size={size} color={color} active={false} />
 }
 
-export const HOME_TAB_ICONS: Record<HomeBarTabId, (props: HomeTabIconProps) => React.JSX.Element> =
+function lucideTabIcon(Icon: LucideIcon) {
+  return function LucideTabIcon({ size, color, active }: HomeTabIconProps) {
+    return <Icon size={size} color={color} strokeWidth={1.5} fill={active ? color : 'none'} />
+  }
+}
+
+// Three bare dots; they grow a touch when active, standing in for the other glyphs' solid state.
+const dots = (r: number) =>
+  [5, 12, 19]
+    .map((x) => `M${x - r} 12a${r} ${r} 0 1 0 ${2 * r} 0a${r} ${r} 0 1 0-${2 * r} 0Z`)
+    .join('')
+const DOTS_IDLE = dots(1.75)
+const DOTS_ACTIVE = dots(2.125)
+
+export function MoreIcon({ size, color, active }: HomeTabIconProps) {
+  return (
+    <Svg width={size} height={size} viewBox="0 0 24 24">
+      <Path fill={color} d={active ? DOTS_ACTIVE : DOTS_IDLE} />
+    </Svg>
+  )
+}
+
+export const HOME_TAB_ICONS: Record<HomeBarItemId, (props: HomeTabIconProps) => React.JSX.Element> =
   {
     feed: FeedIcon,
     bots: BotsIcon,
     agents: AgentsIcon,
-    usage: UsageIcon
+    usage: UsageIcon,
+    activity: lucideTabIcon(Bell),
+    automations: lucideTabIcon(Zap),
+    tasks: lucideTabIcon(ListTodo),
+    artifacts: lucideTabIcon(Files)
   }

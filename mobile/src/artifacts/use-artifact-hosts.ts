@@ -13,7 +13,10 @@ const availability = defineRpcOperation({
   read: rpcResultVariant('artifact-availability', z.boolean())
 })
 
-export function useArtifactHosts(hosts: HostProfile[], open: boolean) {
+export function useArtifactHosts(
+  hosts: HostProfile[],
+  open: boolean
+): { checking: boolean; hosts: HostProfile[] } {
   const context = useRpcClientContext()
   const clients = open
     ? new Map(context.getAllClients().map((entry) => [entry.hostId, entry.client]))
@@ -45,7 +48,10 @@ export function useArtifactHosts(hosts: HostProfile[], open: boolean) {
   })
   // Don't choose the first computer to reply while the others are still checking.
   if (open && results.some((result) => result.isFetching)) {
-    return []
+    return { checking: true, hosts: [] }
   }
-  return hosts.filter((_, index) => results[index].isSuccess && results[index].data === true)
+  return {
+    checking: false,
+    hosts: hosts.filter((_, index) => results[index].isSuccess && results[index].data === true)
+  }
 }

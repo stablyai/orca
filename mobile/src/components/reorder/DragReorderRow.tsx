@@ -60,6 +60,7 @@ export function DragReorderRow({
   presentation,
   liftFromRow = false,
   separatorInset = spacing.md,
+  fixedKeys,
   onMeasure,
   shared,
   scrollOffsetY,
@@ -79,6 +80,8 @@ export function DragReorderRow({
   liftFromRow?: boolean
   /** Where a settings row's hairline starts: at its text. */
   separatorInset?: number
+  /** Rows that hold their slots; no hairline touches them. */
+  fixedKeys: readonly string[]
   onMeasure: (key: string, height: number) => void
   shared: DragSharedState
   scrollOffsetY: SharedValue<number>
@@ -232,8 +235,12 @@ export function DragReorderRow({
     if (presentation === 'plain') {
       return {}
     }
-    return { opacity: layout.value.keys.at(-1) === rowKey ? 0 : 1 }
-  }, [layout, rowKey, presentation])
+    const { keys } = layout.value
+    const besideFixed =
+      fixedKeys.length > 0 &&
+      (fixedKeys.includes(rowKey) || fixedKeys.includes(keys[keys.indexOf(rowKey) + 1] ?? ''))
+    return { opacity: besideFixed || keys.at(-1) === rowKey ? 0 : 1 }
+  }, [layout, rowKey, presentation, fixedKeys])
 
   const grip = (
     <Animated.View
