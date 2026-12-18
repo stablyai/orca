@@ -4,6 +4,7 @@ import { TerminalPromptQueueEngine } from './prompt-queue-engine'
 import type { PromptQueueHost, PromptQueueSessionRead } from './prompt-queue-host'
 
 const PANE = 'tab-1:11111111-1111-4111-8111-111111111111'
+const NOW = 1_000_000
 const SESSION = {
   ptyId: 'pty-1',
   processIncarnation: 'inc-1',
@@ -41,7 +42,7 @@ function scriptedAgent() {
         : Promise.resolve('ready'),
     readScreen: () => ({
       outputSequence: 0,
-      lastOutputAt: Date.now() - 60_000,
+      lastOutputAt: NOW - 60_000,
       composerText: null
     }),
     readTurnInterrupted: () => false,
@@ -70,7 +71,7 @@ function scriptedAgent() {
       }
       return { handle: 'term-1', accepted: true, bytesWritten: 1, prompt }
     },
-    now: () => Date.now()
+    now: () => NOW
   }
   return {
     host,
@@ -119,15 +120,19 @@ describe('TerminalPromptQueueEngine', () => {
     await settle()
     expect(agent.sent).toEqual(['A'])
 
-    // An open edit holds the whole queue even after the turn ends.
-    engine.update(PANE, { kind: 'begin-edit', itemId: b!.id })
+    // An open edit holds the whole queue even after the turn ends, and only its own client ends it.
+    engine.update(PANE, { kind: 'begin-edit', itemId: b!.id, subscriberId: 'window-1' })
+    expect(
+      engine.update(PANE, { kind: 'begin-edit', itemId: b!.id, subscriberId: 'window-2' }).ok
+    ).toBe(false)
+    engine.update(PANE, { kind: 'cancel-edit', itemId: b!.id, subscriberId: 'window-2' })
     agent.finishTurn()
     agent.finishTurn()
     await settle()
     expect(agent.sent).toEqual(['A'])
     expect(engine.snapshot(PANE)!.waiting).toBe('editing')
 
-    engine.update(PANE, { kind: 'save-edit', itemId: b!.id, text: 'B2' })
+    engine.update(PANE, { kind: 'save-edit', itemId: b!.id, text: 'B2', subscriberId: 'window-1' })
     await settle()
     expect(agent.sent).toEqual(['A', 'C'])
     agent.finishTurn()

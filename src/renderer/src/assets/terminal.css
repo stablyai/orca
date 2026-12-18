@@ -840,13 +840,17 @@
   );
 }
 
-/* A pane-bottom dock (the prompt queue) takes real height: the terminal ends above it and refits. */
+/* A pane-bottom dock (the prompt queue) takes real height: the terminal ends above it and refits.
+   Capped at half the pane so a short split keeps its terminal; the dock scrolls instead. */
 .pane-bottom-dock {
   position: absolute;
   left: 0;
   right: 0;
   bottom: 0;
   z-index: 5;
+  display: flex;
+  flex-direction: column;
+  max-height: 50%;
 }
 
 /* Ghostty-style URL hover: glued to the pane's true bottom-left corner. */

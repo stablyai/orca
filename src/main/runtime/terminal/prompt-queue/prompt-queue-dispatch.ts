@@ -36,8 +36,7 @@ export async function dispatchPromptQueueItem(
     maybeWritten: false,
     baseline: null,
     enteredAt: null,
-    enterOutputSequence: null,
-    turnStartedAt: null
+    enterOutputSequence: null
   }
   const before = host.readActivity(target)
   item.state = 'sending'
@@ -105,7 +104,6 @@ export async function dispatchPromptQueueItem(
     // Enter went in; a lost observation only means the flight judge decides.
     if (prompt?.stages.includes('turn_started')) {
       flight.phase = 'turn'
-      flight.turnStartedAt = host.now()
     }
     flight.enteredAt ??= host.now()
     return

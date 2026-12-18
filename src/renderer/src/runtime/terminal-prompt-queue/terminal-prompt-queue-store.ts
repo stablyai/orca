@@ -33,6 +33,7 @@ const listeners = new Set<() => void>()
 const subscriberId = `prompt-queue-${createNonSecureContextUuid()}`
 let subscription: { unsubscribe: () => void } | null = null
 let subscribing = false
+let attempt = 0
 
 function notify(): void {
   for (const listener of listeners) {
@@ -62,7 +63,16 @@ function ensureSubscribed(): void {
     return
   }
   subscribing = true
-  const retry = (): void => {
+  const current = ++attempt
+  const live = (): boolean => attempt === current
+  // An error or close can arrive before the handle does; that attempt failed and is retried.
+  const lose = (): void => {
+    if (!live()) {
+      return
+    }
+    attempt += 1
+    subscribing = false
+    subscription?.unsubscribe()
     subscription = null
     setTimeout(ensureSubscribed, RESUBSCRIBE_DELAY_MS)
   }
@@ -72,26 +82,21 @@ function ensureSubscribed(): void {
     { subscriberId },
     {
       onEvent: (result) => {
-        if (isTerminalPromptQueueEvent(result)) {
+        if (live() && isTerminalPromptQueueEvent(result)) {
           applyEvent(result)
         }
       },
-      onError: () => {
-        subscription?.unsubscribe()
-        retry()
-      },
-      onClose: retry
+      onError: lose,
+      onClose: lose
     }
-  ).then(
-    (handle) => {
+  ).then((handle) => {
+    if (live()) {
       subscribing = false
       subscription = handle
-    },
-    () => {
-      subscribing = false
-      retry()
+    } else {
+      handle.unsubscribe()
     }
-  )
+  }, lose)
 }
 
 function subscribe(listener: () => void): () => void {
@@ -126,6 +131,10 @@ export function updatePromptQueuePaneUi(paneKey: string, patch: Partial<PromptQu
     paneUi.set(paneKey, next)
   }
   notify()
+}
+
+export function readPromptQueuePaneUi(paneKey: string): PromptQueuePaneUi {
+  return paneUi.get(paneKey) ?? CLOSED_UI
 }
 
 export function togglePromptQueueOpen(paneKey: string): void {

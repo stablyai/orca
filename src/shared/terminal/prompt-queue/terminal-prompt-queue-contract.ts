@@ -84,9 +84,10 @@ export type TerminalPromptQueueOp =
   | { kind: 'enqueue'; text: string }
   | { kind: 'remove'; itemId: string }
   | { kind: 'move-to-front'; itemId: string }
-  | { kind: 'begin-edit'; itemId: string; subscriberId?: string }
-  | { kind: 'save-edit'; itemId: string; text: string }
-  | { kind: 'cancel-edit'; itemId: string }
+  /** `subscriberId`: the client that holds the edit; only it can save or cancel while it holds it. */
+  | { kind: 'begin-edit'; itemId: string; subscriberId: string }
+  | { kind: 'save-edit'; itemId: string; text: string; subscriberId: string }
+  | { kind: 'cancel-edit'; itemId: string; subscriberId: string }
   | { kind: 'pause' }
   | { kind: 'resume' }
   /** `sent`: drop it as delivered; `not-sent`: put it back at the head as pending. */

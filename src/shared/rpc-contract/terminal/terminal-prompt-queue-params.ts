@@ -5,6 +5,7 @@ import { TERMINAL_PROMPT_QUEUE_MAX_TEXT_LENGTH } from '../../terminal/prompt-que
 
 const itemId = () => z.string().min(1).max(200)
 const queuedText = () => z.string().max(TERMINAL_PROMPT_QUEUE_MAX_TEXT_LENGTH)
+const editor = () => z.string().min(1).max(200)
 
 /** One person's change to the queue of the pane at host tab `tabId`, leaf `leafId`. */
 export const TerminalUpdatePromptQueue = lazyZodSchema(() =>
@@ -15,13 +16,14 @@ export const TerminalUpdatePromptQueue = lazyZodSchema(() =>
       z.object({ kind: z.literal('enqueue'), text: queuedText() }),
       z.object({ kind: z.literal('remove'), itemId: itemId() }),
       z.object({ kind: z.literal('move-to-front'), itemId: itemId() }),
+      z.object({ kind: z.literal('begin-edit'), itemId: itemId(), subscriberId: editor() }),
       z.object({
-        kind: z.literal('begin-edit'),
+        kind: z.literal('save-edit'),
         itemId: itemId(),
-        subscriberId: z.string().min(1).max(200).optional()
+        text: queuedText(),
+        subscriberId: editor()
       }),
-      z.object({ kind: z.literal('save-edit'), itemId: itemId(), text: queuedText() }),
-      z.object({ kind: z.literal('cancel-edit'), itemId: itemId() }),
+      z.object({ kind: z.literal('cancel-edit'), itemId: itemId(), subscriberId: editor() }),
       z.object({ kind: z.literal('pause') }),
       z.object({ kind: z.literal('resume') }),
       z.object({

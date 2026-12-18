@@ -64,6 +64,9 @@ export class TerminalPromptQueueEngine implements PromptQueueDriver {
     if (!existing && op.kind !== 'enqueue' && op.kind !== 'pause') {
       return { ok: false, refused: 'not-found', snapshot: null }
     }
+    if (!existing && !this.host.resolvePane(paneKey)) {
+      return { ok: false, refused: 'no-terminal', snapshot: null }
+    }
     let binding: PromptQueueBinding | null = null
     if (op.kind === 'enqueue') {
       const target = this.host.resolvePane(paneKey)
