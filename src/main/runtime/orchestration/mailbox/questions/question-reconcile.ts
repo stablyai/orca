@@ -4,12 +4,11 @@
 // later.
 import type { OrchestrationDb } from '../../db/orchestration-db'
 import { ORCHESTRATION_DELIVERY_BATCH_LIMIT } from '../../db/messages/mailbox-routing-page'
-import { undeliveredInboxQuery } from '../../db/messages/undelivered-inbox-query'
+import { selectUndeliveredUnreadMessageIds } from '../../db/messages/undelivered-inbox-query'
 import {
   selectOrchestrationPointerMessageIds,
   selectOrchestrationPointerSequence
 } from '../terminal-pointer/mailbox-pointer-eligibility'
-import { isPassive, type PassiveMailFields } from '../structured-mail/structured-mail-coalesce'
 import { runLifecycleWriteTransaction } from '../../db/lifecycle-write-transaction-runner'
 import { ORCA_SESSION_ADDRESS_PREFIX } from '../../../../../shared/agent-session/identity/orca-session-address-prefix'
 import { mailTakerKey, sessionMailTaker } from '../../db/messages/mail-taker'
@@ -52,8 +51,6 @@ const NEVER_RUNS = /^(shell|reply|orca|dropped:.*)$/
 
 const RESERVED_WAKE_TYPES = new Set(['heartbeat'])
 
-type WakeCheckRow = PassiveMailFields & { id: string }
-
 /** Deliverable unread message IDs that would wake a chat mailbox (passive mail parks without waking). */
 function selectWakingMessageIds(
   db: OrchestrationDb,
@@ -75,16 +72,12 @@ function selectWakingMessageIds(
       ? [...held, ...excludeIds]
       : held
     : excludeIds
-  const query = undeliveredInboxQuery(mailboxHandle, undefined, {
+  return selectUndeliveredUnreadMessageIds(db, mailboxHandle, {
     excludeTypes: [...RESERVED_WAKE_TYPES],
     excludeIds: excluded,
+    excludePassive: true,
     limit: ORCHESTRATION_DELIVERY_BATCH_LIMIT
   })
-  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: columns match WakeCheckRow from messages.
-  const rows = db.db
-    .prepare(`SELECT id, type, priority, thread_id, reply_to, from_handle ${query.sql}`)
-    .all(...query.params) as WakeCheckRow[]
-  return rows.filter((row) => !isPassive(db, row)).map((row) => row.id)
 }
 
 /** True when any mailbox holds deliverable follow-up mail (and none holds a queued incoming bot

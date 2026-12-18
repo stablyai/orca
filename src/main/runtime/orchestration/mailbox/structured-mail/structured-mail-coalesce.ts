@@ -1,5 +1,6 @@
 import type { MessageRow } from '../../db/orchestration-records'
 import type { OrchestrationDb } from '../../db/orchestration-db'
+import { undeliveredInboxQuery } from '../../db/messages/undelivered-inbox-query'
 
 export type PassiveMailFields = Pick<
   MessageRow,
@@ -34,22 +35,23 @@ export function foldsWhileWorking(mailboxHandle: string): boolean {
   return !mailboxHandle.startsWith('dispatch:')
 }
 
-/** Unread mail of this mailbox after `after` (a sequence): whether any of it needs action, and the
- *  newest sequence seen. The inbox index seeks to `after`, so a wait reads each arrival once. */
+/** Deliverable unread mail of this mailbox after `after` (a sequence): whether any of it needs
+ *  action, and the newest sequence seen. The inbox index seeks to `after`, so a wait reads each
+ *  arrival once using the same eligibility rules as selection. */
 function scanUnread(
   db: OrchestrationDb,
   mailboxHandle: string,
   after: number
 ): { action: boolean; through: number } {
+  const held = db.getOutstandingMailboxDelivery?.(mailboxHandle)?.messageIds
+  const query = undeliveredInboxQuery(mailboxHandle, undefined, {
+    ...(held?.length ? { excludeIds: held } : {}),
+    ...(after > 0 ? { afterSequence: after } : {})
+  })
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: columns match PassiveMailFields plus sequence from messages.
   const rows = db.db
-    .prepare(
-      `SELECT sequence, type, priority, thread_id, reply_to, from_handle
-         FROM messages
-        WHERE to_handle = ? AND read = 0 AND sequence > ? AND delivered_at IS NULL
-        ORDER BY sequence ASC`
-    )
-    .all(mailboxHandle, after) as (PassiveMailFields & { sequence: number })[]
+    .prepare(`SELECT sequence, type, priority, thread_id, reply_to, from_handle ${query.sql}`)
+    .all(...query.params) as (PassiveMailFields & { sequence: number })[]
   let through = after
   for (const row of rows) {
     if (row.sequence > through) {
@@ -70,10 +72,9 @@ export class StructuredMailPassiveWait {
 
   constructor(
     private readonly deps: {
-      /** A send would start a turn now; false when unreadable or working. */
-      idle: (sessionId: string) => Promise<boolean>
-      /** Whether a queued card joins the chat's running turn rather than starting a turn at turn end. */
-      joinsTurn: (sessionId: string) => boolean
+      /** A queued card can join a genuinely running steerable turn now; false when idle, held,
+       *  queue-only, or unreadable. */
+      canJoinTurn: (sessionId: string) => Promise<boolean>
     }
   ) {}
 
@@ -90,33 +91,26 @@ export class StructuredMailPassiveWait {
       return false
     }
     waiting.through = scan.through
-    if (!this.deps.joinsTurn(sessionId)) {
-      return true
+    if (await this.deps.canJoinTurn(sessionId).catch(() => false)) {
+      this.waiting.delete(mailboxHandle)
+      return false
     }
-    return (
-      (await this.deps.idle(sessionId).catch(() => false)) === true &&
-      this.waiting.get(mailboxHandle) === waiting
-    )
+    return this.waiting.get(mailboxHandle) === waiting
   }
 
-  /** Passive-only mail parks when the chat is idle, or when a working chat cannot take mail
+  /** Passive-only mail parks unless the chat has a genuinely running turn that can take mail
    *  mid-turn. Waking mail never parks, and takes any parked passive mail with it. */
   async waits(
     db: OrchestrationDb,
     mailboxHandle: string,
     sessionId: string,
-    batch: readonly PassiveMailFields[],
-    /** The chat's state as the pass just read it, if it did. */
-    idle?: boolean
+    batch: readonly PassiveMailFields[]
   ): Promise<boolean> {
     if (!isPassiveBatch(db, mailboxHandle, batch)) {
       this.end(mailboxHandle)
       return false
     }
-    if (
-      this.deps.joinsTurn(sessionId) &&
-      (idle ?? (await this.deps.idle(sessionId).catch(() => false))) !== true
-    ) {
+    if (await this.deps.canJoinTurn(sessionId).catch(() => false)) {
       this.end(mailboxHandle)
       return false
     }

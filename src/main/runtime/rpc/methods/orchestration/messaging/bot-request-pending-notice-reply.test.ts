@@ -8,10 +8,12 @@ import {
   serveLiveChats,
   setupBotMail
 } from './bot-recipient.test-fixture'
-import { tellSenderNotStarted } from './bot-request-sender-notice'
+import { tellSenderHeld, tellSenderNotStarted } from './bot-request-sender-notice'
 import { replyFollowUp, chatReader } from './reply-follow-up'
 import { testOrcaSessionId } from '../../../../../../shared/agent-session/identity/orca-session-address-test-fixture'
 import { setStructuredAgentSessionHost } from '../../../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
+import { OrchestrationStructuredMailboxPointerDelivery } from '../../../../orchestration/mailbox/structured-pointer/structured-mailbox-pointer-delivery'
+import { orchestrationMailNotice } from '../../../../../../shared/agent-session/journal/agent-session-message-source'
 
 // The pending notice's advice must start the failed chat's turn when its sender follows it, from
 // whichever mailbox Orca's own routing delivered the notice to.
@@ -122,4 +124,57 @@ it('a worker replies to the notice in its Dispatch mailbox', async () => {
   const { request, notice } = await notStartedNotice(WORKER)
   expect(notice.to_handle).toBe(`dispatch:${dispatch.id}`)
   await replyPromptsDocs(WORKER, request, notice)
+})
+
+it('tellSenderNotStarted and tellSenderHeld wake an idle asking chat immediately without parking', async () => {
+  const rangerMailbox = `orca_session_id:${RANGER_THREAD}`
+  const delivered: string[][] = []
+  const delivery = new OrchestrationStructuredMailboxPointerDelivery({
+    getDb: () => mail.db,
+    getMessageWaiters: () => undefined,
+    resolveStructuredTarget: (handle) =>
+      handle === rangerMailbox ? { sessionId: RANGER_THREAD, dispatchId: null } : null,
+    mailboxEnded: () => false,
+    unresolvedCustody: () => 'elsewhere',
+    getCliCommand: () => 'orca',
+    senderSnapshot: () => ({ name: 'Docs', agent: null }),
+    host: {
+      send: async (input) => {
+        delivered.push(
+          orchestrationMailNotice(input.body.from)?.messages.map(({ messageId }) => messageId) ?? []
+        )
+        input.admitted?.()
+        return { kind: 'sent', state: 'accepted' }
+      },
+      observe: async () => ({ kind: 'accepted' }),
+      wakeQueue: () => undefined,
+      withdraw: async () => ({ kind: 'accepted' }),
+      idle: async () => true,
+      canJoinTurn: async () => false,
+      currentFence: () => 1,
+      watchJournal: () => () => {}
+    }
+  })
+
+  const { notice: notStarted } = await notStartedNotice(RANGER_THREAD)
+  expect(notStarted.priority).toBe('high')
+  await new Promise<void>((resolve) => delivery.deliverForHandle(rangerMailbox, undefined, resolve))
+  expect(delivered).toEqual([[notStarted.id]])
+
+  const secondAsked = await mail.sent(RANGER_THREAD, {
+    to: 'bot:Docs',
+    type: 'question',
+    body: 'second question'
+  })
+  const secondRequest = mail.db.getMessageById(secondAsked.message.id)!
+  expect(tellSenderHeld(mail.runtime, mail.db, secondRequest)).toBe('told')
+  const heldRow = mail.db.db
+    .prepare(
+      'SELECT id FROM messages WHERE to_handle = ? AND id != ? ORDER BY sequence DESC LIMIT 1'
+    )
+    .get(rangerMailbox, notStarted.id)
+  const heldNotice = mail.db.getMessageById(heldRow && 'id' in heldRow ? String(heldRow.id) : '')!
+  expect(heldNotice.priority).toBe('high')
+  await new Promise<void>((resolve) => delivery.deliverForHandle(rangerMailbox, undefined, resolve))
+  expect(delivered).toEqual([[notStarted.id], [heldNotice.id]])
 })

@@ -45,8 +45,10 @@ export class OrchestrationStructuredMailboxPointerDelivery<
   private readonly startRetry: StructuredMailStartRetry
   private readonly admission: StructuredMailCardAdmission<TWaiter>
   private readonly passive = new StructuredMailPassiveWait({
-    idle: (sessionId) => this.deps.host.idle?.(sessionId) ?? Promise.resolve(false),
-    joinsTurn: (sessionId) => this.deps.host.joinsTurn?.(sessionId) !== false
+    canJoinTurn: async (id) =>
+      this.deps.host.canJoinTurn
+        ? this.deps.host.canJoinTurn(id)
+        : Boolean(this.deps.host.idle && !(await this.deps.host.idle(id)))
   })
   readonly retryEscalation = retryStructuredEscalation({
     getAdmission: () => this.admission,
@@ -142,6 +144,7 @@ export class OrchestrationStructuredMailboxPointerDelivery<
 
   /** Prune only this recorded session; settlement removes resolver identity and transient nulls also affect siblings. */
   forgetSession(sessionId: string): void {
+    this.parking.parkedFor(sessionId).forEach(([mailbox]) => this.passive.end(mailbox))
     this.hold.forgetSession(sessionId)
     this.parking.forget(sessionId)
     this.settledState.forgetSession(sessionId)
@@ -249,12 +252,10 @@ export class OrchestrationStructuredMailboxPointerDelivery<
       if (!target || this.authority.ended(mailboxHandle)) {
         this.passive.end(mailboxHandle)
         if (!mailCustody.hasStructuredMailSends(db, mailboxHandle)) {
-          // Nothing of it is left in any chat: no edge is owed to it.
           this.parking.unpark(mailboxHandle)
           this.forgetSettled(mailboxHandle)
         }
         if (released) {
-          // Mail a chat gave back goes to whoever owns the mailbox now, a terminal included.
           queueMicrotask(() => this.redeliver(mailboxHandle))
         }
         return
@@ -298,7 +299,6 @@ export class OrchestrationStructuredMailboxPointerDelivery<
         }
         this.passive.end(mailboxHandle)
         if (mailCustody.hasStructuredMailSends(db, mailboxHandle)) {
-          // Cards still in the chat: their handover or deletion is read on this session's next edge.
           this.parking.park(mailboxHandle, target.sessionId, currentReservedTypes)
         } else {
           this.parking.unpark(mailboxHandle)
@@ -307,7 +307,7 @@ export class OrchestrationStructuredMailboxPointerDelivery<
         return
       }
       const idle = await this.hold.idleNow(mailboxHandle, selectedFor, batch.length, hold.idle)
-      if (await this.passive.waits(db, mailboxHandle, target.sessionId, batch, idle)) {
+      if (await this.passive.waits(db, mailboxHandle, target.sessionId, batch)) {
         // Redriven when waking mail arrives or the chat starts a turn that can take it mid-turn.
         this.parkIfStillOwned(mailboxHandle, target.sessionId, currentReservedTypes)
         return
@@ -342,17 +342,13 @@ export class OrchestrationStructuredMailboxPointerDelivery<
   }
 
   /** After an await the owner may be gone (`forgetSession` ran): park only for the owner now. */
-  private parkIfStillOwned(
-    mailboxHandle: string,
-    sessionId: string,
-    reservedTypes: ReadonlySet<string> | undefined
-  ): void {
-    if (this.deps.resolveStructuredTarget(mailboxHandle)?.sessionId === sessionId) {
-      this.parking.park(mailboxHandle, sessionId, reservedTypes)
+  private parkIfStillOwned(mailbox: string, sid: string, reserved?: ReadonlySet<string>): void {
+    if (this.deps.resolveStructuredTarget(mailbox)?.sessionId === sid) {
+      this.parking.park(mailbox, sid, reserved)
     } else {
-      this.passive.end(mailboxHandle)
-      this.parking.unpark(mailboxHandle)
-      this.deliverForHandle(mailboxHandle)
+      this.passive.end(mailbox)
+      this.parking.unpark(mailbox)
+      this.deliverForHandle(mailbox)
     }
   }
 

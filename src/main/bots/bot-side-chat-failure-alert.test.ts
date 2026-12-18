@@ -40,6 +40,8 @@ import { testOrcaSessionId } from '../../shared/agent-session/identity/orca-sess
 import { folderWorkspaceKey } from '../../shared/workspace/identity/workspace-scope'
 import { makeTestBot } from './bot.test-fixture'
 import { sideChatFailureAlertId } from './bot-side-chat-failure-alert'
+import { OrchestrationStructuredMailboxPointerDelivery } from '../runtime/orchestration/mailbox/structured-pointer/structured-mailbox-pointer-delivery'
+import { orchestrationMailNotice } from '../../shared/agent-session/journal/agent-session-message-source'
 
 const HOME = testOrcaSessionId('00000000-0000-4000-8000-000000000001')
 const TEAMMATE_HOME = testOrcaSessionId('00000000-0000-4000-8000-000000000005')
@@ -289,7 +291,7 @@ function runtime(options?: { botList?: () => ReturnType<typeof makeTestBot>[] })
 function homeMail() {
   return db.db
     .prepare(
-      'SELECT id, from_handle, to_handle, type, subject, body FROM messages WHERE to_handle = ? ORDER BY sequence'
+      'SELECT id, from_handle, to_handle, type, priority, subject, body FROM messages WHERE to_handle = ? ORDER BY sequence'
     )
     .all(`orca_session_id:${HOME}`)
     .map((row) => ({
@@ -297,6 +299,7 @@ function homeMail() {
       from_handle: String(row.from_handle),
       to_handle: String(row.to_handle),
       type: String(row.type),
+      priority: String(row.priority),
       subject: String(row.subject),
       body: String(row.body)
     }))
@@ -430,10 +433,43 @@ it('alerts Home Chat once for a side-chat failure and ignores replay and concurr
   expect(mail[0]!.id).toBe(sideChatFailureAlertId(SIDE, failure))
   expect(mail[0]!.from_handle).toBe(`orca_session_id:${SIDE}`)
   expect(mail[0]!.type).toBe('status')
+  expect(mail[0]!.priority).toBe('high')
   expect(mail[0]!.subject).toBe('Side chat failed: Slack thread: deploy check')
   expect(mail[0]!.body).toContain('Slack thread: deploy check')
   expect(mail[0]!.body).not.toContain('secret-token-12345')
   expect(woke).toEqual([{ to: `orca_session_id:${HOME}`, type: 'status' }])
+
+  // Delivery-level proof: an idle Home Chat wakes immediately without parking the alert.
+  const delivered: string[][] = []
+  const homeMailbox = `orca_session_id:${HOME}`
+  const delivery = new OrchestrationStructuredMailboxPointerDelivery({
+    getDb: () => db,
+    getMessageWaiters: () => undefined,
+    resolveStructuredTarget: (handle) =>
+      handle === homeMailbox ? { sessionId: HOME, dispatchId: null } : null,
+    mailboxEnded: () => false,
+    unresolvedCustody: () => 'elsewhere',
+    getCliCommand: () => 'orca',
+    senderSnapshot: () => ({ name: 'Side chat', agent: null }),
+    host: {
+      send: async (input) => {
+        delivered.push(
+          orchestrationMailNotice(input.body.from)?.messages.map(({ messageId }) => messageId) ?? []
+        )
+        input.admitted?.()
+        return { kind: 'sent', state: 'accepted' }
+      },
+      observe: async () => ({ kind: 'accepted' }),
+      wakeQueue: () => undefined,
+      withdraw: async () => ({ kind: 'accepted' }),
+      idle: async () => true,
+      canJoinTurn: async () => false,
+      currentFence: () => 1,
+      watchJournal: () => () => {}
+    }
+  })
+  await new Promise<void>((resolve) => delivery.deliverForHandle(homeMailbox, undefined, resolve))
+  expect(delivered).toEqual([[mail[0]!.id]])
 })
 
 it('alerts on provider death interruptions and group room member chats, but skips plain interruptions', async () => {

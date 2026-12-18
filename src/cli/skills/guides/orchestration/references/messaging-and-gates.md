@@ -2,9 +2,10 @@
 
 Handle a whole `check` batch before the next `check`.
 
-Plain `status` mail to a bot or coordinator chat waits unread for the chat's
-next turn and does not wake an idle chat. Send a `question` or `handoff` when
-you need a bot to act.
+Plain `status` mail to a bot or coordinator chat does not wake an idle chat: it
+waits unread and rides along with the next waking message or running steerable
+turn (or when the agent runs `orchestration check`). Send a `question` or
+`handoff` when you need a bot to act.
 
 Groups (`@all`, `@idle`, `@codex`, ...) reach the live workers of your Run;
 `@worktree:<id>` also reaches coordinators in that workspace. Use groups only

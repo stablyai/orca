@@ -31,25 +31,19 @@ import { isAgentSessionContextClear } from '../../../../../shared/agent-session/
 import { mailJoinsStructuredTurn } from '../../../../native-chat/agent-session-wire/delivery/structured-agent-session-queued-wiring'
 
 /** Names the dispatch a nudge belongs to on the operation row it writes. */
-export function structuredPointerCallerKey(dispatchId: string): string {
-  return `trusted-local:orchestration:${dispatchId}`
-}
+export const structuredPointerCallerKey = (dispatchId: string): string =>
+  `trusted-local:orchestration:${dispatchId}`
 
 /** Scope direct mail by session; preserve existing Dispatch key shape so in-flight nudges still replay. */
-export function structuredSessionPointerCallerKey(sessionId: string): string {
-  return `trusted-local:orchestration:session:${sessionId}`
-}
+export const structuredSessionPointerCallerKey = (sessionId: string): string =>
+  `trusted-local:orchestration:session:${sessionId}`
 
 /** Current-work selects the live turn and actionable prompts in one reader snapshot. */
 export async function readStructuredSessionGateFacts(
   sessionId: string
 ): Promise<StructuredSessionGateFacts | null> {
-  const host = getStructuredAgentSessionHost()
-  if (!host) {
-    return null
-  }
   try {
-    const work = await host.currentWorkAtRest(sessionId)
+    const work = await getStructuredAgentSessionHost()?.currentWorkAtRest(sessionId)
     return work
       ? { turnRunning: work.activeTurnId() !== null, awaitingHuman: work.hasActionablePrompt() }
       : null
@@ -128,6 +122,18 @@ function usageLimitContinueOff(
   }
   const workspaceId = host.deps.store.getRecord(sessionId)?.location.workspaceId
   return workspaceId !== undefined && continues.isWorkspaceAsleep(workspaceId) ? 'asleep' : 'other'
+}
+
+/** Whether a session's admit facts allow starting or joining a turn cleanly. */
+function readyAdmit(admit: ChatMailAdmitFacts | null, turnRunning: boolean): boolean {
+  return (
+    admit?.attached === true &&
+    admit.turnRunning === turnRunning &&
+    admit.fenced &&
+    admit.refusal === null &&
+    !admit.behindPrompt &&
+    admit.failedTurn === undefined
+  )
 }
 
 export function createStructuredMailboxPointerHost(
@@ -241,22 +247,16 @@ export function createStructuredMailboxPointerHost(
       return host ? subscribeForRedrive(host, sessionId, onActivity, relevant) : () => {}
     },
 
-    async idle(sessionId) {
-      // A send would start a turn now: nothing running, and nothing that would hold the card queued.
-      const admit = await readStructuredMailAdmitFacts(sessionId)
-      return (
-        admit?.attached === true &&
-        admit.turnRunning === false &&
-        admit.fenced &&
-        admit.refusal === null &&
-        !admit.behindPrompt &&
-        admit.failedTurn === undefined
-      )
-    },
+    // A send would start a turn now: nothing running, and nothing that would hold the card queued.
+    idle: async (sessionId) => readyAdmit(await readStructuredMailAdmitFacts(sessionId), false),
 
-    joinsTurn: (sessionId) => {
+    async canJoinTurn(sessionId) {
       const host = getStructuredAgentSessionHost()
-      return !!host && mailJoinsStructuredTurn(host.deps, sessionId)
+      return (
+        !!host &&
+        mailJoinsStructuredTurn(host.deps, sessionId) &&
+        readyAdmit(await readStructuredMailAdmitFacts(sessionId).catch(() => null), true)
+      )
     },
     currentFence: (sessionId) =>
       getStructuredAgentSessionHost()?.deps.store.getConversation(sessionId)?.currentFence ?? null,

@@ -29,6 +29,9 @@ import { AcpStructuredLane } from '../../../../acp/journal/acp-structured-lane'
 import { providerTimelineSink } from '../../../../native-chat/agent-session-timeline/provider-timeline-plan'
 import { recordingStructuredAgentSessionLogger } from '../../../../native-chat/agent-session-wire/host/testing/structured-agent-session-logger.test-fixture'
 import { HOST_TEST_NOW } from '../../../../native-chat/agent-session-wire/host/testing/structured-agent-session-host-test-data.test-fixture'
+import { AGENT_JOURNAL_THREAD_SCOPE } from '../../../../../shared/agent-session/journal/agent-session-journal-types'
+import { botRequestView } from '../../../../bots/bot-request-view'
+import { BOT_QUIET_MARKER } from '../../../../../shared/bot-quiet-result'
 
 const SESSION = testOrcaSessionId('00000000-0000-4000-8000-000000000011')
 const MAILBOX = `orca_session_id:${SESSION}`
@@ -37,7 +40,7 @@ class PassiveTestChat {
   cards = new Map<string, { body: AgentJournalMessageItem; state: 'accepted' | 'waiting' }>()
   idle = true
   queues = false
-  joinsTurn = true
+  canJoinTurn = false
   private readonly journalWatchers = new Set<() => void>()
 
   host(): StructuredMailboxPointerHost {
@@ -73,7 +76,7 @@ class PassiveTestChat {
       waitingCard: async (_sessionId, operationId) =>
         this.cards.get(operationId)?.state === 'waiting',
       idle: async () => this.idle,
-      joinsTurn: () => this.joinsTurn,
+      canJoinTurn: async () => this.canJoinTurn,
       currentFence: () => 1,
       watchJournal: (_sessionId, onActivity) => {
         this.journalWatchers.add(onActivity)
@@ -299,7 +302,169 @@ describe('structured mail passive lane', () => {
     expect(hasPendingFollowUpMail(db, [MAILBOX], [])).toBe(true)
   })
 
-  it('takes parked passive mail as one folded card when a turn starts with joinsTurn, and queues nothing when queue-only', async () => {
+  it('sequentially parks 5 status arrivals while idle (waits + holding) and folds all 5 into 1 card on action mail or turn start', async () => {
+    const delivery = createLane(db, chat)
+    const firstFive: string[] = []
+    for (let i = 1; i <= 5; i++) {
+      firstFive.push(send(`status ${i}`))
+      delivery.deliverForHandle(MAILBOX)
+      await drain(60_000)
+    }
+    expect(chat.handed()).toEqual([])
+    expect(firstFive.map((id) => db.getMessageById(id)?.read)).toEqual([0, 0, 0, 0, 0])
+
+    // Action mail wakes immediately and folds all 5 parked status mails into 1 card.
+    const action = send('need an answer', 'question')
+    delivery.deliverForHandle(MAILBOX)
+    await drain()
+    expect(chat.handed()).toEqual([[...firstFive, action]])
+
+    // Second sequential burst of 5 status arrivals folds into 1 card when an owner-started turn runs.
+    const nextFive: string[] = []
+    for (let i = 6; i <= 10; i++) {
+      nextFive.push(send(`status ${i}`))
+      delivery.deliverForHandle(MAILBOX)
+      await drain(60_000)
+    }
+    expect(chat.handed()).toHaveLength(1)
+
+    chat.idle = false
+    chat.canJoinTurn = true
+    chat.notifyJournal()
+    await drain()
+    expect(chat.handed()).toEqual([[...firstFive, action], nextFive])
+    expect(nextFive.map((id) => db.getMessageById(id)?.read)).toEqual([1, 1, 1, 1, 1])
+  })
+
+  it('parked passive mail past 50 rows never hides waking mail from question-reconcile or follow-up readers', () => {
+    const admitted = db.admitBotRequest({
+      rootKey: 'passive-reconcile-overflow',
+      fromBotId: 'asker',
+      toBotId: 'taker',
+      purpose: 'question',
+      depth: 1,
+      record: '{}',
+      message: { from: 'orca_session_id:asker', to: MAILBOX, subject: 'q', type: 'question' }
+    })
+    const questionId = admitted.kind === 'sent' ? admitted.message.id : ''
+    db.markAsRead([questionId], { kind: 'session', sessionId: SESSION })
+
+    for (let i = 0; i < 55; i++) {
+      send(`parked status ${i}`)
+    }
+    expect(hasDeliverableFollowUpMail(db, [MAILBOX])).toBe(false)
+    expect(hasPendingFollowUpMail(db, [MAILBOX], [])).toBe(false)
+
+    // 1 waking worker_done behind 55 parked passive rows must keep the chat busy.
+    const done = send('done', 'worker_done')
+    expect(hasDeliverableFollowUpMail(db, [MAILBOX])).toBe(true)
+    expect(hasPendingFollowUpMail(db, [MAILBOX], [])).toBe(true)
+
+    const party = `session:${SESSION}`
+    const facts: QuestionPartyFacts = {
+      running: () => false,
+      mailboxes: (p) => (p === party ? [MAILBOX] : []),
+      handingOver: () => false,
+      dispatchParty: () => null
+    }
+    const toldWhileDonePending = reconcileQuestions(
+      db,
+      facts,
+      (notice) => {
+        db.recordBotRequestOutcome(notice.messageId, 'unanswered')
+        return 'told'
+      },
+      party
+    )
+    expect(toldWhileDonePending).toEqual([])
+
+    // Swap worker_done for a reply behind the same 55 passive rows: still keeps chat busy.
+    db.markAsRead([done], { kind: 'session', sessionId: SESSION })
+    db.insertMessage({
+      from: 'orca_session_id:peer',
+      to: MAILBOX,
+      subject: 're: q',
+      body: 'answer',
+      type: 'status',
+      replyTo: 'msg_other'
+    })
+    expect(hasDeliverableFollowUpMail(db, [MAILBOX])).toBe(true)
+    expect(hasPendingFollowUpMail(db, [MAILBOX], [])).toBe(true)
+    expect(reconcileQuestions(db, facts, () => 'told', party)).toEqual([])
+  })
+
+  it('scanUnread ignores unacked check batches, reserved escalations, pointer_enter_pending, and legacy contracts', async () => {
+    const delivery = createLane(db, chat)
+    const passive1 = send('status 1')
+    delivery.deliverForHandle(MAILBOX)
+    await drain()
+    expect(chat.handed()).toEqual([])
+
+    // 1. Unacked check batch holding a waking question.
+    const heldQuestion = send('held q', 'question')
+    const run = db.createRun({
+      objective: 'held-check',
+      coordinatorHandle: null,
+      coordinatorPaneKey: null,
+      coordinatorOrcaSessionId: SESSION
+    })
+    db.db
+      .prepare(
+        `INSERT INTO deliveries (id, run_id, mailbox_handle, consumer_generation, message_ids)
+         VALUES (?, ?, ?, 1, ?)`
+      )
+      .run('del_held', run.id, MAILBOX, JSON.stringify([heldQuestion]))
+    expect(db.getOutstandingMailboxDelivery(MAILBOX)?.messageIds).toEqual([heldQuestion])
+    // 2. Reserved escalation in structured_mail_sends.
+    const reservedEsc = send('reserved esc', 'escalation')
+    db.reserveStructuredMailSend({
+      mailbox_handle: MAILBOX,
+      message_id: reservedEsc,
+      session_id: SESSION,
+      operation_id: 'op-esc',
+      minted_at_ms: Date.now()
+    })
+    // 3. pointer_enter_pending > 0 waking message.
+    const pendingEnter = send('pty pending', 'question')
+    db.db.prepare('UPDATE messages SET pointer_enter_pending = 1 WHERE id = ?').run(pendingEnter)
+    // 4. Non-current_delivery waking message.
+    const legacy = send('legacy q', 'question')
+    db.db
+      .prepare("UPDATE messages SET delivery_contract = 'legacy_direct' WHERE id = ?")
+      .run(legacy)
+
+    const passive2 = send('status 2')
+    delivery.deliverForHandle(MAILBOX)
+    await drain(60_000)
+    expect(chat.handed()).toEqual([])
+    expect([passive1, passive2].map((id) => db.getMessageById(id)?.read)).toEqual([0, 0])
+
+    // forgetSession drops parked passive state cleanly.
+    delivery.forgetSession(SESSION)
+    expect(db.getMessageById(passive1)?.read).toBe(0)
+  })
+
+  it('botRequestView omits NO_REPLY only for passive plain status and keeps it for waking status', () => {
+    const statusRecord = {
+      fromBotId: 'bot-a',
+      fromBotName: 'BotA',
+      toBotId: 'bot-b',
+      toBotName: 'BotB',
+      purpose: 'status' as const,
+      depth: 1,
+      askers: [{ kind: 'owner' as const }],
+      request: null,
+      conversation: null
+    }
+    expect(
+      botRequestView(statusRecord, 'msg_1', 'orca_session_id:a', false, true).next
+    ).not.toContain(BOT_QUIET_MARKER)
+    expect(botRequestView(statusRecord, 'msg_2', 'orca_session_id:a', false, false).next).toContain(
+      BOT_QUIET_MARKER
+    )
+  })
+
+  it('takes parked passive mail as one folded card when canJoinTurn is true, and queues nothing when false', async () => {
     const delivery = createLane(db, chat)
     const first = send('status 1')
     const second = send('status 2')
@@ -307,9 +472,9 @@ describe('structured mail passive lane', () => {
     await drain()
     expect(chat.handed()).toEqual([])
 
-    // Queue-only agent: starting a turn or receiving passive mail while working never queues a card.
-    chat.joinsTurn = false
+    // Queue-only or held chat (idle=false, canJoinTurn=false): never queues a passive card.
     chat.idle = false
+    chat.canJoinTurn = false
     chat.queues = true
     chat.notifyJournal()
     await drain()
@@ -318,14 +483,14 @@ describe('structured mail passive lane', () => {
     await drain()
     expect(chat.handed()).toEqual([])
 
-    // Inject-capable agent: journal activity on the running turn takes all parked passive mail in one card.
-    chat.joinsTurn = true
+    // Joinable running turn: journal activity takes all parked passive mail in one card.
+    chat.canJoinTurn = true
     chat.notifyJournal()
     await drain()
     expect(chat.handed()).toEqual([[first, second, third]])
   })
 
-  it('real host redrives parked passive mail into a user-started turn via watchJournal, and skips queueing when steering is queue', async () => {
+  it('real host parks passive mail behind failedTurn and behindPrompt, joins a genuinely running steerable turn, and skips queueing when steering is queue', async () => {
     vi.useRealTimers()
     vi.useFakeTimers({ toFake: ['Date'] })
     vi.setSystemTime(HOST_TEST_NOW)
@@ -368,17 +533,76 @@ describe('structured mail passive lane', () => {
         host: createStructuredMailboxPointerHost()
       })
 
+      // 1. Idle behind a failed turn (idle() is false because failedTurn is set, turnRunning is false).
+      acpLane.apply([
+        { type: 'turn.open', turn: 'failed-turn', at: Date.now() },
+        {
+          type: 'turn.end',
+          turn: 'failed-turn',
+          state: 'completed',
+          outcome: 'failure',
+          at: Date.now() + 1
+        }
+      ])
+      await sink.written?.()
       const first = send('status 1')
+      await new Promise<void>((resolve) => delivery.deliverForHandle(MAILBOX, undefined, resolve))
+      expect(rig.dispatch).toHaveBeenCalledTimes(0)
+      expect(await rig.drafts()).toEqual([])
+      expect(db.getMessageById(first)?.read).toBe(0)
+
+      // 2. Behind an actionable approval prompt (behindPrompt is true): must stay parked.
+      const approvalId = {
+        provider: 'codex' as const,
+        threadId: 'fixture-thread',
+        turnId: 'failed-turn',
+        ordinal: 1
+      }
+      const events = rig.providerEvents()
+      events.appendItem(
+        approvalId,
+        {
+          kind: 'approval',
+          title: 'Run command?',
+          detail: null,
+          options: [{ id: 'yes', label: 'Allow' }],
+          resolution: {
+            state: 'pending',
+            selectedOptionId: null,
+            resolvedBy: null,
+            resolvedAt: null
+          }
+        },
+        { turnScope: AGENT_JOURNAL_THREAD_SCOPE }
+      )
+      await rig.host.flushStreamedEvents(SESSION)
       const second = send('status 2')
       await new Promise<void>((resolve) => delivery.deliverForHandle(MAILBOX, undefined, resolve))
       expect(rig.dispatch).toHaveBeenCalledTimes(0)
       expect(await rig.drafts()).toEqual([])
       expect([first, second].map((id) => db.getMessageById(id)?.read)).toEqual([0, 0])
 
-      // Owner sends a message and starts a turn: watchJournal -> onJournalActivity folds both into it.
+      // 3. Clear prompt and start a genuine steerable turn: watchJournal folds both into it.
+      events.appendItem(
+        approvalId,
+        {
+          kind: 'approval',
+          title: 'Run command?',
+          detail: null,
+          options: [{ id: 'yes', label: 'Allow' }],
+          resolution: {
+            state: 'resolved',
+            selectedOptionId: 'yes',
+            resolvedBy: 'user',
+            resolvedAt: Date.now()
+          }
+        },
+        { turnScope: AGENT_JOURNAL_THREAD_SCOPE }
+      )
+      await rig.host.flushStreamedEvents(SESSION)
       const working = await rig.workingSend()
       await rig.settleAccepted(working, 'owner-msg-1')
-      acpLane.apply([{ type: 'turn.open', turn: 'owner-turn', at: Date.now() }])
+      acpLane.apply([{ type: 'turn.open', turn: 'owner-turn', at: Date.now() + 2 }])
       await sink.written?.()
       await eventually(() => expect(rig.dispatch).toHaveBeenCalledTimes(2))
       const mailCall = rig.dispatch.mock.calls[1]![0]
@@ -390,7 +614,7 @@ describe('structured mail passive lane', () => {
         expect([first, second].map((id) => db.getMessageById(id)?.read)).toEqual([1, 1])
       )
 
-      // Queue-only agent: passive mail while working is NOT queued as a card (would start a solo turn).
+      // 4. Queue-only agent: passive mail while working is NOT queued as a card (would start a solo turn).
       rig.adapter.steeringMode = () => 'queue'
       const third = send('status 3')
       await new Promise<void>((resolve) => delivery.deliverForHandle(MAILBOX, undefined, resolve))
