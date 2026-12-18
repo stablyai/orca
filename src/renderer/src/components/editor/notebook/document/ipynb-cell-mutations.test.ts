@@ -97,6 +97,14 @@ it('keeps attachments through a code edit without leaving them on an ID-less cod
   expect(cellAt(restored, 0)).toEqual({ ...cell, source: ['Revised'] })
 })
 
+it('leaves attachment-like metadata on a text cell that never had attachments', () => {
+  const metadata = { 'orca.textCellAttachments': { version: 1, json: '{}' } }
+  const cell = { cell_type: 'markdown', source: ['text'], metadata }
+  const input = JSON.stringify({ nbformat: 4, nbformat_minor: 4, metadata: {}, cells: [cell] })
+  const code = updateIpynbCellKind(input, 0, 'code')
+  expect(cellAt(updateIpynbCellKind(code, 0, 'markdown'), 0)).toEqual(cell)
+})
+
 it('edits and runs the visible cell without changing skipped notebook records', () => {
   const extension = { cell_type: 'extension', source: ['leave me alone'] }
   const code = { cell_type: 'code', source: ['a'], id: 'code' }

@@ -21,7 +21,7 @@ export type IpynbCell = {
   outputs: IpynbOutput[]
   /** Images a markdown cell references as `attachment:<name>`, keyed by name. */
   attachments?: Record<string, unknown>
-  textAttachmentStorage?: { key: string; json?: string }
+  textAttachmentStorage?: { write: string; preserve?: string } | { remove: string; json?: string }
 }
 
 export type ParsedIpynb = {
@@ -162,14 +162,17 @@ export function parseIpynbOutput(rawOutput: unknown): IpynbOutput | null {
 // Code cells forbid attachments. Cell metadata follows a move even when the notebook has no IDs.
 const TEXT_ATTACHMENTS = 'orca.textCellAttachments'
 
-function textAttachmentStorage(cell: Record<string, unknown>): IpynbCell['textAttachmentStorage'] {
+function isAttachmentRecord(value: unknown): value is Record<string, unknown> {
+  return isRecord(value) && value.version === 1 && Object.keys(value).length === 2
+}
+
+function cellAttachments(
+  cell: Record<string, unknown>
+): Pick<IpynbCell, 'attachments' | 'textAttachmentStorage'> {
   const metadata = cell.metadata
-  if (!isRecord(metadata)) {
-    return
-  }
-  const attached = isRecord(cell.attachments)
-  if (!attached && (cell.cell_type !== 'code' || Object.hasOwn(cell, 'attachments'))) {
-    return
+  const attachments = isRecord(cell.attachments) ? cell.attachments : undefined
+  if (!isRecord(metadata) || (!attachments && Object.hasOwn(cell, 'attachments'))) {
+    return attachments ? { attachments } : {}
   }
 
   // Use the longest suffix so a pre-existing field survives even if a serializer reorders the keys.
@@ -179,25 +182,38 @@ function textAttachmentStorage(cell: Record<string, unknown>): IpynbCell['textAt
       key = name
     }
   }
-  if (attached) {
-    return { key: Object.hasOwn(metadata, key) ? `${key}_` : key }
+  if (attachments) {
+    const free = Object.hasOwn(metadata, key) ? `${key}_` : key
+    return { attachments, textAttachmentStorage: { write: free } }
   }
-  const value = metadata[key]
-  if (
-    isRecord(value) &&
-    value.version === 1 &&
-    typeof value.json === 'string' &&
-    Object.keys(value).length === 2
-  ) {
-    return { key, json: value.json }
+  const marker = metadata[key]
+  if (!isAttachmentRecord(marker)) {
+    return {}
   }
-  return undefined
+  const keep = key.endsWith('_') && marker.preserve === key.slice(0, -1)
+  const value = keep ? metadata[key.slice(0, -1)] : marker
+  if (!isAttachmentRecord(value) || typeof value.json !== 'string') {
+    return {}
+  }
+  if (cell.cell_type === 'code') {
+    return { textAttachmentStorage: { remove: key, json: keep ? undefined : value.json } }
+  }
+
+  // Older editors can change the kind without restoring the images. Read them in place.
+  const fallback = parseTextCellAttachments(value.json)
+  if (!fallback || keep) {
+    return { attachments: fallback }
+  }
+  return {
+    attachments: fallback,
+    textAttachmentStorage: { write: `${key}_`, preserve: key }
+  }
 }
 
-export function isTextCellAttachmentJson(json: string): boolean {
+export function parseTextCellAttachments(json: string): Record<string, unknown> | undefined {
   try {
     const attachments: unknown = JSON.parse(json)
-    return (
+    if (
       isRecord(attachments) &&
       Object.values(attachments).every(
         (bundle) =>
@@ -209,10 +225,13 @@ export function isTextCellAttachmentJson(json: string): boolean {
               (Array.isArray(data) && data.every((part) => typeof part === 'string'))
           )
       )
-    )
+    ) {
+      return attachments
+    }
   } catch {
-    return false
+    return undefined
   }
+  return undefined
 }
 
 function parseCell(rawCell: unknown, fallbackLanguage: string): IpynbCell | null {
@@ -220,7 +239,6 @@ function parseCell(rawCell: unknown, fallbackLanguage: string): IpynbCell | null
     return null
   }
   const kind = rawCell.cell_type
-  const storage = textAttachmentStorage(rawCell)
   const outputs = Array.isArray(rawCell.outputs)
     ? rawCell.outputs
         .map(parseIpynbOutput)
@@ -234,8 +252,7 @@ function parseCell(rawCell: unknown, fallbackLanguage: string): IpynbCell | null
     source: concatIpynbMultilineString(rawCell.source),
     executionCount: typeof rawCell.execution_count === 'number' ? rawCell.execution_count : null,
     outputs,
-    ...(storage ? { textAttachmentStorage: storage } : {}),
-    ...(isRecord(rawCell.attachments) ? { attachments: rawCell.attachments } : {})
+    ...cellAttachments(rawCell)
   }
 }
 

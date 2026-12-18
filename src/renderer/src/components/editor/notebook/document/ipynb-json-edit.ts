@@ -1,5 +1,5 @@
 import { hasByteOrderMark } from '../../../../../../shared/text/byte-order-mark'
-import { isTextCellAttachmentJson, type ParsedIpynb } from './ipynb-parse'
+import { parseTextCellAttachments, type ParsedIpynb } from './ipynb-parse'
 
 // Only walk text already validated by JSON.parse. Re-encoding an untouched number can round it.
 const PRIMITIVE = /[^,\s}\]]+/y
@@ -244,22 +244,30 @@ export function editIpynbJson(
       : undefined
     if (patch.cell_type === 'code') {
       const stored: Members = {}
-      if (storage && storage.json === undefined) {
-        const json = attachmentJson(start)
-        if (json !== undefined) {
-          // Text protects large numbers in JSON MIME bundles even when other editors save the notebook.
-          stored[storage.key] = JSON.stringify({ version: 1, json })
-          changes.attachments = null
+      if (storage && 'write' in storage) {
+        if (storage.preserve) {
+          // Leave a lookalike entry in metadata on the return trip.
+          stored[storage.write] = JSON.stringify({ version: 1, preserve: storage.preserve })
+        } else {
+          const json = attachmentJson(start)
+          if (json !== undefined) {
+            stored[storage.write] = JSON.stringify({ version: 1, json })
+            changes.attachments = null
+          }
         }
       }
       changes.metadata = (pos, d) => codeMetadata(pos, d, stored)
       changes.outputs = keepOrDefault((token) => token === '[', '[]')
       changes.execution_count = keepOrDefault((token) => /[-0-9]/.test(token), 'null')
-    } else if (storage?.json !== undefined && isTextCellAttachmentJson(storage.json)) {
-      changes.attachments = storage.json
+    } else if (
+      storage &&
+      'remove' in storage &&
+      (storage.json === undefined || parseTextCellAttachments(storage.json))
+    ) {
+      changes.attachments = storage.json ?? null
       changes.metadata = (pos, d) =>
         text[pos] === '{'
-          ? object(pos, { [storage.key]: null }, d)
+          ? object(pos, { [storage.remove]: null }, d)
           : { end: afterValue(text, pos), text: null }
     }
     return object(start, changes, depth)
