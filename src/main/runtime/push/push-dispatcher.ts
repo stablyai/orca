@@ -92,15 +92,40 @@ export class PushDispatcher {
     if (this.stopped || this.deliveryMode === 'disabled') {
       return
     }
+    if (event.type === 'notification' && !mobilePushAlertContent(event)) {
+      return
+    }
     const executionHost = event.type === 'notification' ? event.executionHost : undefined
-    const tokenDigests = executionHost
-      ? livePushTargets(this.registry.listDevices(), Date.now()).flatMap(({ registration }) =>
-          registration.tokenDigest && allowsMobilePushDelivery(registration.filter, event)
-            ? [registration.tokenDigest]
-            : []
-        )
-      : []
-    if (!this.coverage || event.type !== 'notification' || !executionHost || !tokenDigests.length) {
+    const subject = event.type === 'notification' ? pushBurstSubject(event) : undefined
+    const tokenDigests =
+      event.type === 'notification' && executionHost && subject !== undefined
+        ? [
+            ...new Set(
+              livePushTargets(this.registry.listDevices(), Date.now()).flatMap(
+                ({ deviceId, registration }) =>
+                  registration.tokenDigest &&
+                  allowsMobilePushDelivery(registration.filter, event) &&
+                  !(
+                    event.emittedAt !== undefined &&
+                    this.slots.isReserved(
+                      pushBurstHolder(deviceId, registration.tokenDigest),
+                      subject,
+                      event.emittedAt
+                    )
+                  )
+                    ? [registration.tokenDigest]
+                    : []
+              )
+            )
+          ]
+        : []
+    if (
+      !this.coverage ||
+      event.type !== 'notification' ||
+      !executionHost ||
+      subject === undefined ||
+      !tokenDigests.length
+    ) {
       this.send(event, NO_COVERAGE)
       return
     }
@@ -109,7 +134,7 @@ export class PushDispatcher {
       .ask(executionHost, {
         // Phones past the cap are not asked about, so they keep this desktop's copy.
         tokenDigests: tokenDigests.slice(0, NOTIFICATION_PUSH_COVERAGE_MAX_DIGESTS),
-        subject: pushBurstSubject(event)
+        subject
       })
       .catch((error: unknown) => {
         console.warn('[push] Could not ask the execution host which phones it pushes:', error)
@@ -122,11 +147,13 @@ export class PushDispatcher {
       })
   }
 
-  /** Of these phones, the ones a push the gateway took already holds the subject's slot for. */
+  /** Of these phones, the ones a push the gateway took or another mirroring desktop already covers. */
   async coveredTokenDigests(request: PushCoverageRequest): Promise<string[]> {
-    return !this.stopped && this.deliveryMode !== 'disabled'
-      ? this.slots.coveredDigests(this.registry.listDevices(), request, Date.now())
-      : []
+    if (this.stopped) {
+      return []
+    }
+    const devices = this.deliveryMode === 'disabled' ? [] : this.registry.listDevices()
+    return this.slots.coveredDigests(devices, request, Date.now())
   }
 
   private send(event: MobileNotificationEvent, covered: ReadonlySet<string>): void {

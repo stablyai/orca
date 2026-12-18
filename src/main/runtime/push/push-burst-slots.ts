@@ -39,6 +39,12 @@ export class PushBurstSlots {
   private readonly reservedAt = new Map<string, number>()
   // Per held slot: the token digest of the phone registration the gateway took its push for.
   private readonly deliveries = new Map<string, Promise<string | undefined>>()
+  // Per (phone digest, subject): timestamp of the mirroring desktop elected to forward a turn.
+  private readonly forwardedClaims = new Map<string, number>()
+
+  isReserved(holder: string, subject: string, at: number): boolean {
+    return isNotificationCooldownActive(this.reservedAt.get(slotKey(holder, subject)), at)
+  }
 
   /** The slot this push holds for a pushBurstHolder key, or null while an earlier push holds it. */
   reserve(holder: string, subject: string, at: number): string | null {
@@ -60,7 +66,7 @@ export class PushBurstSlots {
     this.deliveries.set(slot, deliveredDigest)
   }
 
-  /** Of the asked phones, those a push the gateway took holds the subject's slot for. */
+  /** Of the asked phones, those already pushed by this host or claimed by another mirroring desktop. */
   async coveredDigests(
     devices: readonly SlotDevice[],
     request: NotificationPushCoverageRequest,
@@ -69,7 +75,21 @@ export class PushBurstSlots {
     const registered = new Set(
       devices.flatMap(({ pushRegistration }) => pushRegistration?.tokenDigest ?? [])
     )
-    const asked = [...new Set(request.tokenDigests)].filter((digest) => registered.has(digest))
+    const asked = [...new Set(request.tokenDigests)]
+    const entries = asked.map((digest) => {
+      const slot = slotKey(digestHolder(digest), request.subject)
+      const at = registered.has(digest) ? this.reservedAt.get(slot) : undefined
+      const held = isNotificationCooldownActive(at, now)
+      const delivery = held ? this.deliveries.get(slot) : undefined
+      return { digest, slot, at, held, delivery }
+    })
+    const hasPendingDelivery = entries.some(({ delivery }) => delivery !== undefined)
+    if (!hasPendingDelivery) {
+      return entries.flatMap(({ digest, slot, at, held }) => {
+        const claimAt = held && at !== undefined ? at : now
+        return reserveNotificationCooldown(this.forwardedClaims, slot, claimAt) ? [] : [digest]
+      })
+    }
     // Answer before the asker gives up, so one stalled retry doesn't cost the other phones their coverage.
     let answerNow = (): void => {}
     const late = new Promise<undefined>((resolve) => {
@@ -78,13 +98,12 @@ export class PushBurstSlots {
     const timer = setTimeout(answerNow, PUSH_COVERAGE_ANSWER_BUDGET_MS)
     timer.unref?.()
     try {
-      const answers = asked.map(async (digest) => {
-        const slot = slotKey(digestHolder(digest), request.subject)
-        const at = this.reservedAt.get(slot)
-        const held = isNotificationCooldownActive(at, now)
-        return held && (await Promise.race([this.deliveries.get(slot), late])) === digest
-          ? [digest]
-          : []
+      const answers = entries.map(async ({ digest, slot, at, held, delivery }) => {
+        if (delivery !== undefined && (await Promise.race([delivery, late])) === digest) {
+          return [digest]
+        }
+        const claimAt = held && at !== undefined ? at : now
+        return reserveNotificationCooldown(this.forwardedClaims, slot, claimAt) ? [] : [digest]
       })
       return (await Promise.all(answers)).flat()
     } finally {
