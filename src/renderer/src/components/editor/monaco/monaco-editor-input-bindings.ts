@@ -15,8 +15,10 @@ import {
   installMonacoEditorFindShortcut,
   installMonacoEditorHistoryBindings
 } from '../commands/editor-shortcuts'
+import { focusReviewNoteDraft } from '../commands/review-note-dictation'
 import {
   getMonacoMarkdownSelectionAnnotationTarget,
+  MONACO_REVIEW_NOTES_AVAILABLE,
   type MonacoMarkdownSelectionAnnotationTarget
 } from '../markdown-source-tools/monaco/monaco-markdown-selection-annotation'
 import { handleMonacoLargeTextPaste, MONACO_PASTE_MAX_BYTES } from './monaco-large-text-paste'
@@ -67,19 +69,21 @@ export function installMonacoEditorInputBindings(params: MonacoEditorInputBindin
   const cleanupHistoryBindings = passiveMirror
     ? () => {}
     : installMonacoEditorHistoryBindings(editorInstance)
-  const cleanupAddReviewNoteShortcut = installEditorAddReviewNoteShortcut(editorDomNode, () => {
-    // Preserve open drafts during same-tick chords before the composer guard mounts.
-    if (commentPopoverRef.current) {
-      return true
-    }
+  const addReviewNote = (): boolean => {
     if (!shouldShowMarkdownAnnotationsRef.current) {
       return false
     }
-    // Read the live selection because the rendered annotation target lags by one render.
+    // Preserve open drafts during same-tick chords before the composer guard mounts.
+    if (commentPopoverRef.current) {
+      focusReviewNoteDraft(editorContainerRef.current)
+      return true
+    }
+    // The shortcut uses the live selection or caret, independent of the plus button.
     const target = getMonacoMarkdownSelectionAnnotationTarget(
       editorInstance,
       editorInstance.getSelection(),
-      getDiffCommentPopoverLeft(editorInstance, editorContainerRef.current) ?? undefined
+      getDiffCommentPopoverLeft(editorInstance, editorContainerRef.current) ?? undefined,
+      true
     )
     if (!target) {
       return false
@@ -88,6 +92,23 @@ export function installMonacoEditorInputBindings(params: MonacoEditorInputBindin
     setCommentPopover(target)
     setSelectionAnnotationTarget(null)
     return true
+  }
+  const cleanupAddReviewNoteShortcut = installEditorAddReviewNoteShortcut(
+    editorDomNode,
+    addReviewNote
+  )
+  const addReviewNoteAction = editorInstance.addAction({
+    id: 'orca.addReviewNote',
+    label: translate(
+      'auto.components.diff.comments.DiffCommentPopover.f6c449191e',
+      'Add note for the AI'
+    ),
+    precondition: `editorHasSelection && ${MONACO_REVIEW_NOTES_AVAILABLE}`,
+    contextMenuGroupId: '9_cutcopypaste',
+    contextMenuOrder: 6,
+    run: () => {
+      addReviewNote()
+    }
   })
   const searchInFilesAction = editorInstance.addAction({
     id: 'orca.searchInFiles',
@@ -176,6 +197,7 @@ export function installMonacoEditorInputBindings(params: MonacoEditorInputBindin
       cleanupFindShortcut()
       cleanupHistoryBindings()
       cleanupAddReviewNoteShortcut()
+      addReviewNoteAction.dispose()
       pasteCaptureNode.removeEventListener('paste', onLargeTextPaste, { capture: true })
       searchInFilesAction.dispose()
       addToChatAction.dispose()

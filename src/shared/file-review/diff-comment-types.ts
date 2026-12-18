@@ -1,5 +1,5 @@
 // Persist line review notes on WorktreeMeta for existing orca-data.json storage and later agent handoff.
-export type DiffCommentSource = 'diff' | 'markdown'
+export type DiffCommentSource = 'diff' | 'markdown' | 'file'
 export type DiffReviewScope = 'unstaged' | 'staged' | 'branch'
 
 export type MobileDiffReviewFileState = {
@@ -24,9 +24,9 @@ export type DiffComment = {
   id: string
   worktreeId: string
   filePath: string
-  /** Undefined means a legacy diff note. */
+  /** On disk, 'markdown' is the compatible value for editor notes. Undefined is a legacy diff note. */
   source?: DiffCommentSource
-  /** Exact text selected when creating a markdown note, when available. */
+  /** Text captured when creating a source-file or Markdown note, when available. */
   selectedText?: string
   /** Inclusive range start. Must be <= lineNumber when present. */
   startLine?: number

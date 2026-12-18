@@ -36,7 +36,7 @@ export type QuickLaunchAgentMenuItemsProps = {
   launchSource?: LaunchSource
   canSendPrompt?: () => boolean
   /** Called after a prompt is queued into the agent, or immediately for argv prompt launches. */
-  onPromptDelivered?: () => void
+  onPromptDelivered?: (receipt?: 'recorded') => void
   /** Given the launch's own delivery result while the prompt is still on its way. */
   onPromptHandedOff?: (delivered: Promise<unknown>) => void
   /** Nothing to send: e.g. every note is already on its way, so no agent is started. */

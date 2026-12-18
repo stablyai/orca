@@ -180,7 +180,7 @@ export function settleStructuredAgentLaunchPrompt(args: {
     : settled
   return result.then((outcome) => {
     if (outcome.delivered) {
-      args.options.onPromptDelivered?.()
+      args.options.onPromptDelivered?.('recorded')
     }
     return prompt?.recipientDiscarded
       ? { ...outcome, recipientOwned: true as const, failureNotified: true }

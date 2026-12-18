@@ -51,6 +51,33 @@ The Git blame status item shows the author and date for the line at your cursor.
 
 Toggle **Changes view mode** in any editor tab to flip the file into an in-tab HEAD-vs-working-tree diff without leaving your cursor position. Toggle again to return to the regular file view.
 
+## Review files without a diff
+
+You can add review notes to source files without changing them. Use this to review an existing codebase, even when the workspace has no Git changes.
+
+1. Open a text file. Hover over a line and select **+**, or select text and choose **Add note for the AI** from the context menu.
+2. Enter a note and press `Enter` to save it. Use `Shift-Enter` for a new line or `Esc` to cancel.
+3. Open another file and add more notes. Select **N file notes** in the file header to see the notes grouped by file. Select a note to return to its source.
+4. Select **Send notes** in that list. Choose an existing agent or start a new agent. Use **Copy notes** to copy the batch instead.
+
+Set **AI review note button** under **Settings → General → Editor** to show or hide the **+** button. Hiding it does not disable the shortcuts. By default, press `Shift-F1` to add a note at the current selection or caret. Press `Shift-F2` to start dictation into the note, then press it again to stop. Review the transcript, edit it if needed, and press `Enter` to save.
+
+To set up dictation in the desktop app, go to **Settings → Chat & voice → Voice**. Under **Speech model**, select **On this computer**, then select **Download** next to a model. After the download, select **Use** if the model is not already marked **In use**. Turn on **Dictation** and grant microphone access if prompted.
+
+Orca saves notes with the workspace, not in the source files. Notes remain when you close a tab or restart Orca. Orca captures the selection or the current line when it contains text. Line numbers can become stale after edits. Use the captured text to find the original code.
+
+The desktop editor keeps source-file notes after you send them. When a native chat records the notes, Orca marks them as sent. A terminal does not confirm that the agent received the notes. Check the conversation before you clear the notes or send them again.
+
+Orca sends notes to an existing terminal only when it can confirm the agent is idle. If Orca cannot confirm this, wait until the agent is ready and try again, or copy the batch and paste it into the agent yourself.
+
+This works with local and remote workspaces, including folder workspaces without Git. Markdown continues to use its existing review notes. Binary files and custom preview surfaces do not support line notes; open the source view for text files.
+
+### Read notes from an agent
+
+For a local workspace, run `orca file annotations` in the workspace. For a remote connection, use `orca file annotations --worktree <selector>`. Add `--json` for JSON output.
+
+The command lists source-file and Markdown notes not marked as sent. Notes submitted to a terminal may appear even if the agent received them. The command does not open files, send notes, or clear them.
+
 ## Word wrap
 
 File editors wrap long lines by default. Toggle **Word Wrap** from the editor tab's **⋯** menu, press `Alt+Z` (same as VS Code; remappable under [Settings → Shortcuts](/docs/settings)), or set the default under [Settings → General → Editor Word Wrap](/docs/settings). This setting is separate from **Diff Word Wrap**, which only affects diff editors.

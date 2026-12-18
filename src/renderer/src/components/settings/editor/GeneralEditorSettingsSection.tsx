@@ -26,6 +26,7 @@ import { EditorFormatOnSaveSetting } from './EditorFormatOnSaveSetting'
 import { EditorInsertFinalNewlineSetting } from './EditorInsertFinalNewlineSetting'
 import { EditorEndOfLineSetting } from './EditorEndOfLineSetting'
 import { EditorTypographySettings } from './EditorTypographySettings'
+import { AIReviewNoteButtonSetting } from './AIReviewNoteButtonSetting'
 import {
   createAutoSaveDelayDraftState,
   resolveAutoSaveDelayDraftState,
@@ -168,6 +169,7 @@ export function GeneralEditorSettingsSection({
         <EditorKeybindingsSetting settings={settings} updateSettings={updateSettings} />
         <EditorWordWrapSetting settings={settings} updateSettings={updateSettings} />
         <EditorJsonSchemasSetting settings={settings} updateSettings={updateSettings} />
+        <AIReviewNoteButtonSetting settings={settings} updateSettings={updateSettings} />
         <SearchableSetting
           id={GENERAL_SETTING_ANCHORS.minimap}
           title={t('auto.components.settings.GeneralEditorSettingsSection.6690b1ffb9', 'Minimap')}

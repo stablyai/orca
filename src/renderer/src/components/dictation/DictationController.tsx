@@ -228,9 +228,14 @@ export function DictationController() {
       return
     }
 
+    const input = document.activeElement
     const insertionTarget = captureInsertionTarget()
     const context = captureDictationContext()
     if (!(await readyToRecord(voice)) || !canStartDictation(sessionRef.current.phase)) {
+      return
+    }
+    // A draft may have closed or lost focus during the speech model check.
+    if (input?.hasAttribute('data-review-note-draft') && input !== document.activeElement) {
       return
     }
 

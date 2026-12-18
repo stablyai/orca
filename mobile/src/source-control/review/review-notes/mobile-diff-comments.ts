@@ -3,6 +3,7 @@ import type {
   DiffReviewScope
 } from '../../../../../src/shared/file-review/diff-comment-types'
 import { DiffCommentSchema } from '../../../../../src/shared/file-review/diff-comment-schema'
+import { getDiffCommentSource } from '../../../../../src/shared/file-review/diff-comment-source'
 import {
   mobileDiffReviewCommentMatchesItem,
   type MobileDiffReviewQueueItem
@@ -50,7 +51,8 @@ export function normalizeMobileDiffComments(value: unknown, worktreeId: string):
       id,
       worktreeId: typeof candidate.worktreeId === 'string' ? candidate.worktreeId : worktreeId,
       filePath,
-      source: candidate.source === 'markdown' ? 'markdown' : 'diff',
+      source:
+        candidate.source === 'markdown' || candidate.source === 'file' ? candidate.source : 'diff',
       selectedText: typeof candidate.selectedText === 'string' ? candidate.selectedText : undefined,
       startLine: typeof candidate.startLine === 'number' ? candidate.startLine : undefined,
       lineNumber,
@@ -148,7 +150,11 @@ export function removeDeliveredMobileDiffComments(
   const deliveredById = new Map(delivered.map((comment) => [comment.id, comment]))
   return comments.filter((comment) => {
     const snapshot = deliveredById.get(comment.id)
-    return !snapshot || !deliveredCommentMatches(comment, snapshot)
+    return (
+      !snapshot ||
+      getDiffCommentSource(comment) === 'file' ||
+      !deliveredCommentMatches(comment, snapshot)
+    )
   })
 }
 
@@ -156,7 +162,13 @@ export function sendableMobileDiffComments(
   comments: readonly DiffComment[],
   sendingIds: ReadonlySet<string>
 ): DiffComment[] {
-  return comments.filter((comment) => !comment.sentAt && !sendingIds.has(comment.id))
+  return mobileDiffReviewNotes(comments).filter(
+    (comment) => !comment.sentAt && !sendingIds.has(comment.id)
+  )
+}
+
+export function mobileDiffReviewNotes(comments: readonly DiffComment[]): DiffComment[] {
+  return comments.filter((comment) => getDiffCommentSource(comment) !== 'file')
 }
 
 /** The open file's notes by line, and which were written against an older version of its diff. */

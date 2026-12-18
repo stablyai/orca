@@ -3,6 +3,7 @@ import { formatMarkdownReviewCardQuote } from '@/lib/editor/markdown/review-note
 import { DiffCommentPopover } from '../../../diff-comments/DiffCommentPopover'
 import type { RichMarkdownAnnotationTarget } from './rich-markdown-review-annotations'
 import { useTranslate } from '@/i18n/use-translate'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 
 type RichMarkdownAnnotationOverlayProps = {
   target: RichMarkdownAnnotationTarget | null
@@ -22,9 +23,13 @@ export function RichMarkdownAnnotationOverlay({
   onSubmit
 }: RichMarkdownAnnotationOverlayProps): React.JSX.Element {
   const t = useTranslate()
+  const showAddButton = useAppStoreKey(
+    'settings',
+    (settings) => settings?.editorReviewNoteButtonEnabled !== false
+  )
   return (
     <>
-      {target ? (
+      {target && showAddButton ? (
         <button
           type="button"
           className="orca-diff-comment-add-btn rich-markdown-comment-add-btn"
@@ -61,10 +66,14 @@ export function RichMarkdownAnnotationOverlay({
               : popover.startLine + markdownSourceLineOffset
           }
           top={popover.top}
-          title={t(
-            'auto.components.editor.RichMarkdownAnnotationOverlay.069b5677b8',
-            'Selected text'
-          )}
+          title={
+            popover.from !== popover.to
+              ? t(
+                  'auto.components.editor.RichMarkdownAnnotationOverlay.069b5677b8',
+                  'Selected text'
+                )
+              : undefined
+          }
           quote={formatMarkdownReviewCardQuote(popover.selectedText)}
           onCancel={onCancelPopover}
           onSubmit={onSubmit}

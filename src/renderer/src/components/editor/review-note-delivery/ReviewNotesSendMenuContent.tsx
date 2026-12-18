@@ -34,6 +34,7 @@ import { focusTerminalTabSurface } from '@/components/terminal-pane/input/focus/
 import '@/lib/agent-session/messaging/terminal/active-agent-note-send'
 import {
   activeAgentNotesSendFailureMessage,
+  terminalNotesSubmittedMessage,
   type ActiveAgentNotesSendResult
 } from '@/lib/agent-session/messaging/terminal/active-agent-note-send-result'
 import { sendMessageToAgent } from '@/lib/agent-session/messaging/agent-message-send'
@@ -78,7 +79,7 @@ export function ReviewNotesSendMenuContent({
   promptDelivery?: 'auto-submit' | 'draft' | 'submit-after-ready'
   launchSource?: LaunchSource
   canSendPrompt?: () => boolean
-  onPromptDelivered?: () => void
+  onPromptDelivered?: (receipt?: 'recorded') => void
   /** Given each send's own result the moment its prompt is handed to an agent. */
   onPromptHandedOff?: (delivered: Promise<unknown>) => void
 }): React.JSX.Element {
@@ -151,11 +152,7 @@ export function ReviewNotesSendMenuContent({
   )
 
   const runNotesSend = useCallback(
-    (
-      send: () => Promise<ActiveAgentNotesSendResult>,
-      onSent: () => void,
-      options: { explicitTarget?: boolean; structured?: boolean } = {}
-    ) => {
+    (send: () => Promise<ActiveAgentNotesSendResult>, onSent: () => void, structured: boolean) => {
       // Settle the loading toast in place: immediate sends can resolve before Sonner mounts, racing a separate dismissal.
       const pending = toast.loading(
         translate(
@@ -169,17 +166,17 @@ export function ReviewNotesSendMenuContent({
         .then((result) => {
           if (result.status === 'sent') {
             onSent()
-            toast.success(
-              translate(
-                'auto.components.editor.ReviewNotesSendMenuContent.bb9c69a0c9',
-                'Notes sent.'
-              ),
-              { id: pending }
-            )
+            const message = structured
+              ? translate(
+                  'auto.components.editor.ReviewNotesSendMenuContent.bb9c69a0c9',
+                  'Notes sent.'
+                )
+              : terminalNotesSubmittedMessage()
+            toast.success(message, { id: pending })
             return
           }
 
-          if (options.structured && result.status === 'unconfirmed') {
+          if (structured && result.status === 'unconfirmed') {
             toast.dismiss(pending)
             return
           }
@@ -187,7 +184,7 @@ export function ReviewNotesSendMenuContent({
           // Use a typed toast update; toast.message preserves the loading spinner.
           toast.info(
             activeAgentNotesSendFailureMessage(result.status, {
-              explicitTarget: options.explicitTarget,
+              explicitTarget: true,
               code: result.code
             }),
             { id: pending }
@@ -197,7 +194,7 @@ export function ReviewNotesSendMenuContent({
           console.error('Failed to send notes:', { code: 'runtime-unverifiable' })
           toast.error(
             activeAgentNotesSendFailureMessage('status-unavailable', {
-              explicitTarget: options.explicitTarget,
+              explicitTarget: true,
               code: 'runtime-unverifiable'
             }),
             { id: pending }
@@ -235,10 +232,11 @@ export function ReviewNotesSendMenuContent({
     if (canSendPrompt && !canSendPrompt()) {
       return
     }
+    const structured = target.messageTarget.kind === 'structured-session'
     runNotesSend(
       () => sendMessageToAgent({ worktreeId, prompt, target: target.messageTarget }),
       () => {
-        onPromptDelivered?.()
+        onPromptDelivered?.(structured ? 'recorded' : undefined)
         // Match sidebar telemetry for follow-up notes sent through the dropdown.
         track('agent_prompt_sent', {
           agent_kind: agentKindForAgentType(target.agentType),
@@ -246,7 +244,7 @@ export function ReviewNotesSendMenuContent({
           request_kind: 'followup'
         })
       },
-      { explicitTarget: true, structured: target.messageTarget.kind === 'structured-session' }
+      structured
     )
   }
 

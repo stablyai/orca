@@ -148,6 +148,18 @@ export const getGeneralEditorSearchDescriptors = createLocalizedCatalog(() => [
     ]
   }),
   generalSetting(GENERAL_SETTING_ANCHORS.jsonSchemas, getJsonSchemasSearchEntry()),
+  generalSetting(GENERAL_SETTING_ANCHORS.reviewNoteButton, {
+    title: translate('settings.editor.reviewNoteButton.title', 'AI review note button'),
+    description: translate(
+      'settings.editor.reviewNoteButton.description',
+      'Show the plus button for adding review notes in files and diffs. The Add Review Note shortcut still works when the button is hidden.'
+    ),
+    keywords: [
+      ...translateSearchKeyword('settings.editor.reviewNoteButton.keywords', 'AI code review', {
+        aliases: ['plus', 'gutter', 'annotation', 'comment']
+      })
+    ]
+  }),
   generalSetting(GENERAL_SETTING_ANCHORS.inlineBlame, {
     title: translate('settings.general.inlineBlameTitle', 'Inline Git blame'),
     description: translate(

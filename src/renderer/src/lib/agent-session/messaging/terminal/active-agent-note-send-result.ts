@@ -30,6 +30,7 @@ export type ActiveAgentNotesSendFailureCode =
   | 'terminal_wait_blocked'
   | 'terminal_wait_unsatisfied'
   | 'terminal_wait_timeout'
+  | 'terminal-note-send-in-progress'
   | 'no-agent'
   | 'agent-permission'
   | 'status-unavailable'
@@ -49,6 +50,13 @@ export type ActiveAgentNotesSendFailureCode =
 export type ActiveAgentNotesSendResult = {
   status: ActiveAgentNotesSendStatus
   code?: ActiveAgentNotesSendFailureCode
+}
+
+export function terminalNotesSubmittedMessage(): string {
+  return translate(
+    'components.agentNotes.terminalSubmitted',
+    'Notes submitted to the terminal. Check the conversation to confirm delivery.'
+  )
 }
 
 export function activeAgentNotesSendFailureMessage(

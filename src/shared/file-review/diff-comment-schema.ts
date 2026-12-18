@@ -27,7 +27,7 @@ export const DiffCommentSchema = lazyZodSchema(() =>
     id: z.string(),
     worktreeId: z.string(),
     filePath: z.string(),
-    source: z.enum(['diff', 'markdown']).optional(),
+    source: z.enum(['diff', 'markdown', 'file']).optional(),
     selectedText: z.string().optional(),
     startLine: z.number().int().positive().optional(),
     // 0 is a whole-file note (the phone's File Note; formatDiffComment prints "Scope: file").

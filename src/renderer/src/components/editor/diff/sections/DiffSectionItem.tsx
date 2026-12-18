@@ -154,6 +154,7 @@ export const DiffSectionItem = memo(function DiffSectionItem({
     comments: inlineComments ?? (worktreeId ? diffComments : []),
     commentableLineNumbers: getCommentableLineNumbers?.(section),
     addButtonLabel: addLineCommentLabel,
+    isHostedReview: Boolean(onAddLineComment),
     addNoteShortcutEnabled: hasLineCommentAction,
     onCreateComment: handleCreateComment,
     draftPlaceholder: addLineCommentPlaceholder,

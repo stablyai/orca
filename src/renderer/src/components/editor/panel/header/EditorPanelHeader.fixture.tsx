@@ -13,10 +13,15 @@ import {
 } from '../../external-changes/reload-from-disk/editor-reload-in-flight'
 import { ExternalFileChangeBanner } from '../../external-changes/ExternalFileChangeBanner'
 import { EditorPanelHeader } from './EditorPanelHeader'
+import type { DiffComment } from '../../../../../../shared/file-review/diff-comment-types'
 
 const ROOT = '/Users/you/projects/gtm'
-const repo = { ...makeRepo(), path: ROOT, displayName: 'gtm' }
-const worktree = makeWorktree('wt-gtm', 'gtm', { path: ROOT, isMainWorktree: true })
+const repo = { ...makeRepo(), path: ROOT, displayName: 'gtm', executionHostId: 'local' as const }
+const worktree = makeWorktree(`${repo.id}::${ROOT}`, 'gtm', {
+  path: ROOT,
+  hostId: 'local',
+  isMainWorktree: true
+})
 
 const file: OpenFile = {
   id: `${ROOT}/copy/launch-copy-v3.md`,
@@ -25,7 +30,8 @@ const file: OpenFile = {
   worktreeId: worktree.id,
   language: 'markdown',
   isDirty: false,
-  mode: 'edit'
+  mode: 'edit',
+  runtimeEnvironmentId: null
 }
 
 const store = {
@@ -34,7 +40,8 @@ const store = {
   worktreesByRepo: { [repo.id]: [worktree] },
   activeWorktreeId: worktree.id,
   openFiles: [file],
-  activeFileId: file.id
+  activeFileId: file.id,
+  runtimeEnvironmentCatalogHydrated: true
 }
 
 function Header({ dirty = false }: { dirty?: boolean }): React.JSX.Element {
@@ -103,6 +110,52 @@ export const inSync = defineFixture({
   store,
   setup: resetReloadState,
   render: () => <Header />
+})
+
+const fileNotes: DiffComment[] = [
+  {
+    id: 'legacy-parser-note',
+    worktreeId: worktree.id,
+    filePath: 'src/legacy-parser.ts',
+    source: 'file',
+    startLine: 12,
+    lineNumber: 16,
+    selectedText: 'return JSON.parse(input)',
+    body: 'Handle malformed input before changing the stored format.',
+    createdAt: 1,
+    side: 'modified'
+  },
+  {
+    id: 'legacy-cache-note',
+    worktreeId: worktree.id,
+    filePath: 'src/cache.ts',
+    source: 'file',
+    lineNumber: 38,
+    selectedText: 'cache.set(key, value)',
+    body: 'Document when entries expire.',
+    createdAt: 2,
+    side: 'modified'
+  }
+]
+
+export const fileReviewStack = defineFixture({
+  width: 900,
+  store: {
+    ...store,
+    worktreesByRepo: { [repo.id]: [{ ...worktree, diffComments: fileNotes }] }
+  },
+  setup: resetReloadState,
+  render: () => (
+    <div className="pb-80">
+      <Header />
+    </div>
+  ),
+  interact: (frame) => {
+    const trigger = Array.from(frame.querySelectorAll('button')).find((button) =>
+      button.textContent?.includes('file notes')
+    )
+    trigger?.click()
+  }
 })
 
 /** Hover tooltip while main reports the folder's watcher paused. */

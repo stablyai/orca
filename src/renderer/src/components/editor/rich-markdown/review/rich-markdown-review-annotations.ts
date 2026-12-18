@@ -32,6 +32,35 @@ export type RichMarkdownAnnotationTarget = RichMarkdownComposerState & {
   buttonTop: number
 }
 
+export function resolveAnnotationTarget(
+  editor: Editor | null,
+  root: HTMLElement | null,
+  fallback: RichMarkdownAnnotationTarget | null,
+  fromKeyboard: boolean
+): RichMarkdownAnnotationTarget | null {
+  const liveTarget =
+    editor && root ? getRichMarkdownAnnotationTarget(editor, root, fromKeyboard) : null
+  return liveTarget ?? (fromKeyboard ? null : fallback)
+}
+
+export function resolveUsableAnnotationTarget(
+  editor: Editor | null,
+  root: HTMLElement | null,
+  fallback: RichMarkdownAnnotationTarget | null,
+  fromKeyboard: boolean,
+  comments: readonly DiffComment[],
+  markdownSourceLineOffset: number
+): RichMarkdownAnnotationTarget | null {
+  const target = resolveAnnotationTarget(editor, root, fallback, fromKeyboard)
+  if (!target) {
+    return null
+  }
+  const clampedTarget = editor ? clampRichMarkdownAnnotationTarget(editor, target) : target
+  return clampedTarget && !hasRichMarkdownComment(comments, clampedTarget, markdownSourceLineOffset)
+    ? clampedTarget
+    : null
+}
+
 export function clampRichMarkdownAnnotationTarget(
   editor: Editor,
   target: RichMarkdownAnnotationTarget
@@ -41,7 +70,7 @@ export function clampRichMarkdownAnnotationTarget(
   const to = Math.max(1, Math.min(target.to, maxPos))
   const clampedFrom = Math.min(from, to)
   const clampedTo = Math.max(from, to)
-  if (clampedFrom === clampedTo) {
+  if (clampedFrom === clampedTo && target.from !== target.to) {
     return null
   }
   return { ...target, from: clampedFrom, to: clampedTo }
@@ -178,6 +207,17 @@ export function hasRichMarkdownCommentForRange(
   })
 }
 
+export function hasRichMarkdownComment(
+  comments: readonly DiffComment[],
+  target: RichMarkdownAnnotationTarget,
+  markdownSourceLineOffset: number
+): boolean {
+  return (
+    target.from !== target.to &&
+    hasRichMarkdownCommentForRange(comments, target, markdownSourceLineOffset)
+  )
+}
+
 function getCurrentRichMarkdownSelectionRect(root: HTMLElement): DOMRect | null {
   const selection = window.getSelection()
   if (!selection || selection.isCollapsed || selection.rangeCount === 0) {
@@ -208,17 +248,19 @@ export function getRichMarkdownAnnotationButtonTop(
 
 export function getRichMarkdownAnnotationTarget(
   editor: Editor,
-  root: HTMLElement
+  root: HTMLElement,
+  includeCaret = false
 ): RichMarkdownAnnotationTarget | null {
-  if (editor.state.selection.empty) {
+  const { from, to, empty } = editor.state.selection
+  if (empty && !includeCaret) {
     return null
   }
-  const rect = getCurrentRichMarkdownSelectionRect(root)
+  const rect = empty ? editor.view.coordsAtPos(from) : getCurrentRichMarkdownSelectionRect(root)
   if (!rect) {
     return null
   }
   const selectedText = getRichMarkdownSelectionVisibleText(editor.state)
-  if (!selectedText) {
+  if (!selectedText && !empty) {
     return null
   }
   const rootRect = root.getBoundingClientRect()
@@ -234,9 +276,9 @@ export function getRichMarkdownAnnotationTarget(
   )
   return {
     ...getRichMarkdownSelectionRange(editor),
-    from: editor.state.selection.from,
-    to: editor.state.selection.to,
-    selectedText,
+    from,
+    to,
+    selectedText: selectedText ?? '',
     top: popoverTop,
     buttonTop
   }

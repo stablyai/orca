@@ -2079,6 +2079,12 @@
       "remoteJsonSchemasKeywordValidation": "validation",
       "remoteJsonSchemasKeywordOffline": "offline",
       "remoteJsonSchemasKeywordPrivacy": "privacy",
+      "reviewNoteButton": {
+        "title": "AI review note button",
+        "description": "Show the plus button for adding review notes in files and diffs. The Add Review Note shortcut still works when the button is hidden.",
+        "keywords": "AI code review",
+        "toggle": "Toggle AI review note button"
+      },
       "search": {
         "family": "family",
         "horizontalScroll": "horizontal scroll"
@@ -26848,7 +26854,8 @@
       "notWritable": "The {{target}} agent did not accept the notes.",
       "selectedSubmitFailed": "The notes may already be pasted in the selected terminal, but Orca could not submit them.",
       "activeSubmitFailed": "The notes may already be pasted in the active terminal, but Orca could not submit them.",
-      "notWritableSelection": "The {{target}} agent did not accept the selection."
+      "notWritableSelection": "The {{target}} agent did not accept the selection.",
+      "terminalSubmitted": "Notes submitted to the terminal. Check the conversation to confirm delivery."
     },
     "dictation": {
       "stoppedAfterSilenceSeconds": "Stopped after {{seconds}} seconds of silence",
@@ -26976,6 +26983,14 @@
       "web": {
         "pairFromTerminal": "To pair a phone with this server, open a terminal and run `orca pair --mobile`."
       }
+    },
+    "fileReviewNotes": {
+      "count_one": "{{count}} file note",
+      "count_other": "{{count}} file notes",
+      "title": "File review notes",
+      "file": "File",
+      "receiptSaveFailed": "The chat received the notes, but Orca could not save their sent status.",
+      "retryReceiptSave": "Retry save"
     }
   },
   "dashboardPopout": {
@@ -29792,6 +29807,7 @@
       "196b416429": "Toggle sidebar",
       "82c1bf448c": "Toggle agent dashboard",
       "9cb1023d40": "Add review note",
+      "dictateReviewNote": "Dictate review note",
       "57c4fb0edd": "Worktree history forward",
       "5468defe61": "Collapse / expand all projects",
       "02dd0f77a0": "Worktree history back",

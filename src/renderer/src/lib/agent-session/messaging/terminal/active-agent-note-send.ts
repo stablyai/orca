@@ -1,4 +1,7 @@
-import type { RuntimeTerminalWait } from '../../../../../../shared/terminal/runtime/runtime-terminal-contracts'
+import type {
+  RuntimeTerminalSummary,
+  RuntimeTerminalWait
+} from '../../../../../../shared/terminal/runtime/runtime-terminal-contracts'
 import { runtimeTargetForOwnerEnvironment } from '@/runtime/rpc/targets/runtime-client-target'
 import type { RuntimeClientTarget } from '../../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import { useAppStore } from '@/store/index'
@@ -28,6 +31,7 @@ import {
 import './active-agent-note-send-result'
 
 const ACTIVE_AGENT_SEND_TIMEOUT_MS = 8000
+const terminalNoteSends = new Set<string>()
 
 export async function sendNotesToActiveAgentSession(args: {
   worktreeId: string
@@ -93,102 +97,98 @@ async function sendNotesToActiveAgentSessionInternal({
       noteTarget
     )
   }
-  if (explicitNoteTarget) {
+  // Two note sends to the same pane must not interleave paste and Enter.
+  const sendKey = JSON.stringify([runtimeTarget, terminal.handle])
+  if (terminalNoteSends.has(sendKey)) {
     return reportNoteSendFailure(
-      await sendPromptToExplicitAgentTarget(runtimeTarget, terminal, trimmedPrompt, submit),
+      { status: 'not-ready', code: 'terminal-note-send-in-progress' },
       noteTarget
     )
   }
-  const effectiveTimeoutMs = timeoutMs ?? ACTIVE_AGENT_SEND_TIMEOUT_MS
-  const initialAgentStatus = await getTerminalAgentSendReadiness(runtimeTarget, terminal.handle, {
-    allowLegacyFallback: true
-  })
-  if (initialAgentStatus.status !== 'sendable') {
-    return reportNoteSendFailure(
-      {
-        status: initialAgentStatus.status,
-        code: initialAgentStatus.code ?? codeForReadinessStatus(initialAgentStatus.status)
-      },
-      noteTarget
-    )
-  }
+  terminalNoteSends.add(sendKey)
   try {
-    const { wait } = await callRuntimeRpc<{ wait: RuntimeTerminalWait }>(
-      runtimeTarget,
-      'terminal.wait',
-      { terminal: terminal.handle, for: 'tui-idle', timeoutMs: effectiveTimeoutMs },
-      { timeoutMs: effectiveTimeoutMs + 5000 }
-    )
-    if (wait.status !== 'running') {
-      return reportNoteSendFailure(
-        { status: 'no-active-terminal', code: 'terminal_wait_not_running' },
-        noteTarget
-      )
-    }
-    if (wait.blockedReason) {
-      return reportNoteSendFailure(
-        { status: 'permission', code: 'terminal_wait_blocked' },
-        noteTarget
-      )
-    }
-    if (!wait.satisfied) {
-      return reportNoteSendFailure(
-        { status: 'not-ready', code: 'terminal_wait_unsatisfied' },
-        noteTarget
-      )
-    }
-  } catch (error) {
-    if (isRuntimeTerminalUnavailable(error)) {
-      return reportNoteSendFailure(
-        { status: 'no-active-terminal', code: runtimeFailureCode(error) ?? 'runtime-unverifiable' },
-        noteTarget
-      )
-    }
-    if (isRuntimeTimeout(error)) {
-      return reportNoteSendFailure(
-        { status: 'not-ready', code: 'terminal_wait_timeout' },
-        noteTarget
-      )
-    }
-    throw error
-  }
-  const finalAgentStatus = await getTerminalAgentSendReadiness(runtimeTarget, terminal.handle, {
-    allowLegacyFallback: true
-  })
-  if (finalAgentStatus.status !== 'sendable') {
     return reportNoteSendFailure(
-      {
-        status: finalAgentStatus.status,
-        code: finalAgentStatus.code ?? codeForReadinessStatus(finalAgentStatus.status)
-      },
-      noteTarget
-    )
-  }
-
-  if (finalAgentStatus.supportsGuardedSend) {
-    return reportNoteSendFailure(
-      await sendPromptWithGuardedPasteAndEnter(runtimeTarget, terminal, trimmedPrompt, {
-        allowLegacyFallback: false,
+      await sendPromptToTerminal(runtimeTarget, terminal, trimmedPrompt, {
+        timeoutMs: timeoutMs ?? ACTIVE_AGENT_SEND_TIMEOUT_MS,
+        allowLegacyFallback: !explicitNoteTarget,
         submit
       }),
       noteTarget
     )
+  } finally {
+    terminalNoteSends.delete(sendKey)
   }
-
-  return reportNoteSendFailure(
-    await sendPromptWithLegacyCombinedSend(runtimeTarget, terminal.handle, trimmedPrompt, submit),
-    noteTarget
-  )
 }
 
-async function sendPromptToExplicitAgentTarget(
+async function sendPromptToTerminal(
   runtimeTarget: RuntimeClientTarget,
-  terminal: Parameters<typeof sendPromptWithGuardedPasteAndEnter>[1],
+  terminal: Pick<RuntimeTerminalSummary, 'handle' | 'executionHostId'>,
   prompt: string,
-  submit: boolean
+  options: { timeoutMs: number; allowLegacyFallback: boolean; submit: boolean }
 ): Promise<ActiveAgentNotesSendResult> {
-  return await sendPromptWithGuardedPasteAndEnter(runtimeTarget, terminal, prompt, {
-    allowLegacyFallback: false,
-    submit
-  })
+  const { handle } = terminal
+  if (!options.submit && !options.allowLegacyFallback) {
+    return sendPromptWithGuardedPasteAndEnter(runtimeTarget, terminal, prompt, options)
+  }
+  const readiness = await getTerminalAgentSendReadiness(runtimeTarget, handle, options)
+  if (
+    readiness.status !== 'sendable' &&
+    !(
+      !options.allowLegacyFallback &&
+      readiness.status === 'no-agent' &&
+      readiness.supportsGuardedSend
+    )
+  ) {
+    return {
+      status: readiness.status,
+      code: readiness.code ?? codeForReadinessStatus(readiness.status)
+    }
+  }
+  // PTY acceptance only proves bytes were written, not that a busy TUI will read them as a prompt.
+  try {
+    const { wait } = await callRuntimeRpc<{ wait: RuntimeTerminalWait }>(
+      runtimeTarget,
+      'terminal.wait',
+      { terminal: handle, for: 'tui-idle', timeoutMs: options.timeoutMs },
+      { timeoutMs: options.timeoutMs + 5000 }
+    )
+    if (wait.status !== 'running') {
+      return { status: 'no-active-terminal', code: 'terminal_wait_not_running' }
+    }
+    if (wait.blockedReason) {
+      return { status: 'permission', code: 'terminal_wait_blocked' }
+    }
+    if (!wait.satisfied) {
+      return { status: 'not-ready', code: 'terminal_wait_unsatisfied' }
+    }
+  } catch (error) {
+    if (isRuntimeTerminalUnavailable(error)) {
+      return {
+        status: 'no-active-terminal',
+        code: runtimeFailureCode(error) ?? 'runtime-unverifiable'
+      }
+    }
+    if (isRuntimeTimeout(error)) {
+      return { status: 'not-ready', code: 'terminal_wait_timeout' }
+    }
+    throw error
+  }
+  const finalReadiness = await getTerminalAgentSendReadiness(runtimeTarget, handle, options)
+  if (
+    finalReadiness.supportsGuardedSend &&
+    (finalReadiness.status === 'sendable' ||
+      (!options.allowLegacyFallback && finalReadiness.status === 'no-agent'))
+  ) {
+    return sendPromptWithGuardedPasteAndEnter(runtimeTarget, terminal, prompt, {
+      allowLegacyFallback: false,
+      submit: options.submit
+    })
+  }
+
+  return finalReadiness.status === 'sendable'
+    ? sendPromptWithLegacyCombinedSend(runtimeTarget, handle, prompt, options.submit)
+    : {
+        status: finalReadiness.status,
+        code: finalReadiness.code ?? codeForReadinessStatus(finalReadiness.status)
+      }
 }

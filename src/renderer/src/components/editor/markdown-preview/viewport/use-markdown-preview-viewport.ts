@@ -3,6 +3,8 @@ import type { MarkdownPreviewDocument } from '../document-worker/markdown-previe
 import type { VirtualMarkdownPreviewNavigation } from './use-markdown-preview-navigation'
 import { useCallback, useEffect, useLayoutEffect, type MutableRefObject } from 'react'
 import { getShortcutPlatform } from '@/lib/keyboard/shortcut-platform'
+import { editorShortcutMatches } from '../../commands/editor-shortcuts'
+import { dictateReviewNote } from '../../commands/review-note-dictation'
 import { resolveMarkdownPreviewAddReviewNoteKey } from '../review/markdown-preview-annotation-shortcut'
 import {
   findMarkdownPreviewAnchorElement,
@@ -252,26 +254,32 @@ export function useMarkdownPreviewViewport({
         root,
         selection: window.getSelection()
       })
-      if (reviewNoteKey.action === 'consume') {
-        event.preventDefault()
-        event.stopPropagation()
-        return
-      }
       if (reviewNoteKey.action === 'clear-stale-and-ignore') {
         activeAnnotationBlockKeyRef.current = null
         setActiveAnnotationBlockKey(null)
         return
       }
-      if (reviewNoteKey.action === 'open') {
+      if (reviewNoteKey.action === 'open' || reviewNoteKey.action === 'consume') {
         event.preventDefault()
         event.stopPropagation()
-        activeAnnotationBlockKeyRef.current = reviewNoteKey.blockKey
-        setAnnotationSelection(
-          reviewNoteKey.selectedText
-            ? { blockKey: reviewNoteKey.blockKey, selectedText: reviewNoteKey.selectedText }
-            : null
-        )
-        setActiveAnnotationBlockKey(reviewNoteKey.blockKey)
+        const open = (): boolean => {
+          if (reviewNoteKey.action === 'consume') {
+            return false
+          }
+          activeAnnotationBlockKeyRef.current = reviewNoteKey.blockKey
+          setAnnotationSelection(
+            reviewNoteKey.selectedText
+              ? { blockKey: reviewNoteKey.blockKey, selectedText: reviewNoteKey.selectedText }
+              : null
+          )
+          setActiveAnnotationBlockKey(reviewNoteKey.blockKey)
+          return true
+        }
+        if (editorShortcutMatches('editor.dictateReviewNote', event)) {
+          dictateReviewNote(event, open)
+        } else {
+          open()
+        }
         return
       }
 

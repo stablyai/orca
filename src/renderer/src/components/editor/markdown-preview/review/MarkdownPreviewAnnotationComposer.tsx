@@ -126,6 +126,7 @@ export function MarkdownPreviewAnnotationComposer({
       <ImeTextarea
         ref={focusTextareaRef}
         className="orca-diff-comment-popover-textarea"
+        data-review-note-draft=""
         placeholder={t('auto.components.editor.MarkdownPreview.d737791433', 'Add note for the AI')}
         value={body}
         onChange={(event) => {

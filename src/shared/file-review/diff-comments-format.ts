@@ -1,8 +1,5 @@
 import type { DiffComment } from './diff-comment-types'
-
-function isMarkdownComment(comment: Pick<DiffComment, 'source'>): boolean {
-  return comment.source === 'markdown'
-}
+import { getDiffCommentSource } from './diff-comment-source'
 
 // Keep the pasted review-note contract deterministic and quote-safe across clients/agents.
 export function formatDiffComment(c: DiffComment): string {
@@ -17,14 +14,15 @@ export function formatDiffComment(c: DiffComment): string {
       : c.startLine !== undefined && c.startLine !== c.lineNumber
         ? `Lines: ${c.startLine}-${c.lineNumber}`
         : `Line: ${c.lineNumber}`
-  if (!isMarkdownComment(c)) {
+  const source = getDiffCommentSource(c)
+  if (source === 'diff') {
     return [`File: ${c.filePath}`, locationLabel, `User comment: "${escaped}"`].join('\n')
   }
   // Line numbers go stale once the file is edited; the text the note was left on still locates it.
   const excerpt = c.selectedText?.trim()
   return [
     `File: ${c.filePath}`,
-    'Source: markdown',
+    `Source: ${source}`,
     locationLabel,
     ...(excerpt ? [`Excerpt:\n${quoteMarkdownNoteExcerpt(excerpt)}`] : []),
     `User comment: "${escaped}"`

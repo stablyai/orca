@@ -4,6 +4,7 @@ import { toast } from 'sonner'
 import { Check, Copy, Plus } from 'lucide-react'
 import { translate } from '@/i18n/i18n'
 import { cn } from '@/lib/class-names'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import {
   formatMarkdownReviewCardQuote,
   getMarkdownReviewCardQuote,
@@ -40,6 +41,10 @@ export function useMarkdownPreviewAnnotationRenderers({
   content: string
   markdownAnnotationsEnabled: boolean
 }) {
+  const showAddButton = useAppStoreKey(
+    'settings',
+    (settings) => settings?.editorReviewNoteButtonEnabled !== false
+  )
   const {
     commentOwner,
     sourceWorktree,
@@ -109,26 +114,31 @@ export function useMarkdownPreviewAnnotationRenderers({
       return (
         // Mark transient review controls for both PDF scrubbing and export CSS because they render inside the document subtree.
         <div className="markdown-annotation-controls" data-orca-export-hide="true">
-          <button
-            type="button"
-            className="markdown-annotation-add"
-            aria-label={translate('auto.components.editor.MarkdownPreview.13f94d760c', 'Add note')}
-            title={translate('auto.components.editor.MarkdownPreview.13f94d760c', 'Add note')}
-            // Keep the text selection so the click below can quote it.
-            onMouseDown={(event) => event.preventDefault()}
-            onClick={(event) => {
-              event.preventDefault()
-              event.stopPropagation()
-              const block = event.currentTarget.closest('[data-annotation-block-key]')
-              const selectedText = block
-                ? getMarkdownAnnotationSelectedText(block, window.getSelection())
-                : undefined
-              setAnnotationSelection(selectedText ? { blockKey, selectedText } : null)
-              setActiveAnnotationBlockKey((current) => (current === blockKey ? null : blockKey))
-            }}
-          >
-            <Plus className="size-3" />
-          </button>
+          {showAddButton ? (
+            <button
+              type="button"
+              className="markdown-annotation-add"
+              aria-label={translate(
+                'auto.components.editor.MarkdownPreview.13f94d760c',
+                'Add note'
+              )}
+              title={translate('auto.components.editor.MarkdownPreview.13f94d760c', 'Add note')}
+              // Keep the text selection so the click below can quote it.
+              onMouseDown={(event) => event.preventDefault()}
+              onClick={(event) => {
+                event.preventDefault()
+                event.stopPropagation()
+                const block = event.currentTarget.closest('[data-annotation-block-key]')
+                const selectedText = block
+                  ? getMarkdownAnnotationSelectedText(block, window.getSelection())
+                  : undefined
+                setAnnotationSelection(selectedText ? { blockKey, selectedText } : null)
+                setActiveAnnotationBlockKey((current) => (current === blockKey ? null : blockKey))
+              }}
+            >
+              <Plus className="size-3" />
+            </button>
+          ) : null}
           {activeAnnotationBlockKey === blockKey ? (
             <MarkdownPreviewAnnotationComposer
               key={diffCommentOwnerKey(commentOwner)}
@@ -240,6 +250,7 @@ export function useMarkdownPreviewAnnotationRenderers({
       clearDeliveredDiffComments,
       copiedReviewNoteId,
       deleteDiffComment,
+      showAddButton,
       filePath,
       getMarkdownCommentsForRange,
       handleCopyMarkdownReviewNote,

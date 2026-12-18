@@ -21,11 +21,13 @@ import {
 import { enqueueDeliveredDiffCommentCleanup } from './diff-comment-delivery-cleanup'
 import { selectWorktreeDiffCommentsOrEmpty } from './worktree-diff-comments-selector'
 import { showClearNotesFailedToast } from './clear-notes-failed-toast'
+import { showFileNoteReceiptSaveFailedToast } from './file-note-receipt-save-failed-toast'
 import {
   dismissSentNotesStillListedToast,
   showSentNotesStillListedToast
 } from './sent-notes-still-listed-toast'
 import { readOwnedDiffComments, type DiffCommentOwner } from './diff-comment-owner'
+import { getDiffCommentSource } from '../../../../../shared/file-review/diff-comment-source'
 
 export type DiffCommentsSlice = {
   getDiffComments: (worktreeId: string | null | undefined) => DiffComment[]
@@ -35,6 +37,10 @@ export type DiffCommentsSlice = {
   ) => Promise<DiffComment | null>
   updateDiffComment: (owner: DiffCommentOwner, commentId: string, body: string) => Promise<boolean>
   clearDeliveredDiffComments: (
+    owner: DiffCommentOwner,
+    comments: readonly DiffCommentDeliverySnapshot[]
+  ) => Promise<boolean>
+  markRecordedFileNotesSent: (
     owner: DiffCommentOwner,
     comments: readonly DiffCommentDeliverySnapshot[]
   ) => Promise<boolean>
@@ -56,12 +62,12 @@ export type { DiffCommentDeliverySnapshot } from '../../../../../shared/file-rev
 // Exact snapshots whose host removal is queued or running, so a repeated success report adds no second command.
 const cleanupsInFlight = new Set<string>()
 
-function markDeliveredDiffCommentsSent(
+async function markDeliveredDiffCommentsSent(
   set: Parameters<StateCreator<AppState>>[0],
   get: () => AppState,
   owner: DiffCommentOwner,
   snapshots: readonly DiffCommentDeliverySnapshot[]
-): void {
+): Promise<void> {
   const sentAt = Date.now()
   const isDelivered = createDeliveredDiffCommentMatcher(snapshots)
   const mutation = mutateDiffComments(set, owner, (existing) => {
@@ -76,11 +82,7 @@ function markDeliveredDiffCommentsSent(
     })
     return changed ? next : null
   })
-  if (mutation) {
-    enqueueDiffCommentPersist(set, owner.worktreeId, get, mutation).catch((err: unknown) => {
-      console.error('Failed to persist diff comments:', err)
-    })
-  }
+  return mutation ? enqueueDiffCommentPersist(set, owner.worktreeId, get, mutation) : undefined
 }
 
 // Why: best-effort telemetry runs only after the note is on disk, so a throw here must not report a failed save.
@@ -115,6 +117,7 @@ export const createDiffCommentsSlice: StateCreator<AppState, [], [], DiffComment
     }
     const comment: DiffComment = normalizeDiffComment({
       ...input,
+      source: input.source === 'file' ? 'markdown' : input.source,
       id: createNonSecureContextUuid(),
       createdAt: Date.now()
     })
@@ -189,7 +192,12 @@ export const createDiffCommentsSlice: StateCreator<AppState, [], [], DiffComment
     }
     // Why: some launch paths report one success twice; only unchanged notes not already being removed need the host.
     const pending = filterRevisionsStillListed(
-      comments.filter((snapshot) => !cleanupsInFlight.has(diffCommentSendKey(owner, snapshot))),
+      comments.filter(
+        (snapshot) =>
+          // Keep the source-file copy: a terminal write doesn't prove the agent recorded the note.
+          getDiffCommentSource(snapshot) !== 'file' &&
+          !cleanupsInFlight.has(diffCommentSendKey(owner, snapshot))
+      ),
       shown
     )
     if (pending.length === 0) {
@@ -208,7 +216,9 @@ export const createDiffCommentsSlice: StateCreator<AppState, [], [], DiffComment
         console.error('Failed to remove delivered review notes:', err)
         // Why: the recipient already has these notes. Mark them sent before the hold releases so they never
         // return to Send; an edit clears the mark, and Remove asks the host again.
-        markDeliveredDiffCommentsSent(set, get, owner, pending)
+        void markDeliveredDiffCommentsSent(set, get, owner, pending).catch((markError: unknown) => {
+          console.error('Failed to persist diff comments:', markError)
+        })
         showSentNotesStillListedToast(() => void get().clearDeliveredDiffComments(owner, pending))
         return false
       }
@@ -222,6 +232,26 @@ export const createDiffCommentsSlice: StateCreator<AppState, [], [], DiffComment
       recordReviewNoteInteraction(get)
     }
     return ok
+  },
+
+  markRecordedFileNotesSent: async (owner, comments) => {
+    const snapshots = comments.filter((note) => getDiffCommentSource(note) === 'file')
+    if (snapshots.length === 0) {
+      return true
+    }
+    try {
+      if (!readOwnedDiffComments(get(), owner)) {
+        throw new Error('The workspace copy that owns the review notes is gone.')
+      }
+      await markDeliveredDiffCommentsSent(set, get, owner, snapshots)
+      return true
+    } catch (error) {
+      console.error('Failed to save the sent status of review notes:', error)
+      showFileNoteReceiptSaveFailedToast(
+        () => void get().markRecordedFileNotesSent(owner, snapshots)
+      )
+      return false
+    }
   },
 
   markDiffCommentsSent: async (owner, commentIds, sentAt = Date.now()) => {

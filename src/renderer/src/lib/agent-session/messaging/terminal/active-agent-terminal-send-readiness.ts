@@ -46,7 +46,7 @@ export async function getTerminalAgentSendReadiness(
   } catch (error) {
     if (error instanceof RuntimeRpcCallError && error.code === 'method_not_found') {
       if (!options.allowLegacyFallback) {
-        // Immediate selected-target sends require agentStatus to rule out permission/action prompts on older hosts.
+        // Selected-target sends require the host's approval guard.
         return { status: 'status-unavailable', supportsGuardedSend: false }
       }
       // Focused sends still wait for tui-idle, preserving older-runtime compatibility.

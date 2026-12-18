@@ -70,6 +70,7 @@ type MonacoEditorProps = {
   /** The open file's tab; its review notes belong to the copy it names. */
   noteSource?: WorkspaceResource
   markdownAnnotationsEnabled?: boolean
+  fileAnnotationsEnabled?: boolean
   conflictDecorationsEnabled?: boolean
   readOnly?: boolean
   // Why: shows another tab's record read-only; never moves its cursor line or takes its reveals.
@@ -95,6 +96,7 @@ export default function MonacoEditor({
   worktreeId,
   noteSource = NO_RESOURCE_EVIDENCE,
   markdownAnnotationsEnabled = false,
+  fileAnnotationsEnabled = false,
   conflictDecorationsEnabled = false,
   readOnly = false,
   passiveMirror = false,
@@ -197,7 +199,8 @@ export default function MonacoEditor({
     language,
     worktreeId,
     noteSource,
-    markdownAnnotationsEnabled
+    markdownAnnotationsEnabled,
+    fileAnnotationsEnabled: fileAnnotationsEnabled && !passiveMirror
   })
 
   const autoFocusOwnerRef = useEditorAutoFocusOwnerRef()

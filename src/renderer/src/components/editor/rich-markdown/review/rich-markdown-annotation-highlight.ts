@@ -2,6 +2,7 @@ import { Extension } from '@tiptap/core'
 import type { Node as ProseMirrorNode } from '@tiptap/pm/model'
 import { Plugin, PluginKey, type Transaction } from '@tiptap/pm/state'
 import { Decoration, DecorationSet } from '@tiptap/pm/view'
+import type { Editor } from '@tiptap/react'
 
 type RichMarkdownAnnotationHighlightState = {
   activeRange: RichMarkdownAnnotationHighlightRange | null
@@ -21,6 +22,18 @@ type RichMarkdownAnnotationHighlightMeta = {
 
 export const richMarkdownAnnotationHighlightPluginKey =
   new PluginKey<RichMarkdownAnnotationHighlightState>('richMarkdownAnnotationHighlight')
+
+export function setRichMarkdownAnnotationActiveRange(
+  editor: Editor,
+  range: RichMarkdownAnnotationHighlightRange
+): void {
+  if (range.from === range.to) {
+    return
+  }
+  editor.view.dispatch(
+    editor.state.tr.setMeta(richMarkdownAnnotationHighlightPluginKey, { activeRange: range })
+  )
+}
 
 function createAnnotationDecorations(
   doc: ProseMirrorNode,

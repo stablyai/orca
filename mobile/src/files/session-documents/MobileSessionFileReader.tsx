@@ -28,7 +28,10 @@ import type {
 } from '../../source-control/review/review-notes/mobile-review-comment-state'
 import type { FileDocState } from './session-document-state'
 import { DiffLineRow } from '../../source-control/review/review-notes/MobileSessionDiffLineRow'
-import { sendableMobileDiffComments } from '../../source-control/review/review-notes/mobile-diff-comments'
+import {
+  mobileDiffReviewNotes,
+  sendableMobileDiffComments
+} from '../../source-control/review/review-notes/mobile-diff-comments'
 import { MobileLoadErrorState, MobileStateView } from '../../components/feedback/MobileStateView'
 import { useDurableDraftField } from '../../drafts/durable-draft-fields'
 import { useThemedStyles } from '../../theme/themed-styles'
@@ -186,7 +189,7 @@ function FileReaderDocument({
   if (doc.kind === 'diff') {
     const activeDiffSyntax =
       diffSyntax?.doc === doc && diffSyntax.language === diffLanguage ? diffSyntax.lines : null
-    const count = diffCommentActions?.comments.length ?? 0
+    const count = diffCommentActions ? mobileDiffReviewNotes(diffCommentActions.comments).length : 0
     const unsentCommentCount = diffCommentActions
       ? sendableMobileDiffComments(
           diffCommentActions.comments,

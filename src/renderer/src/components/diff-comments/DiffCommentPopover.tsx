@@ -215,6 +215,7 @@ export function DiffCommentPopover({
         <ImeTextarea
           ref={focusTextareaRef}
           className="orca-diff-comment-popover-textarea"
+          data-review-note-draft=""
           placeholder={placeholder}
           value={body}
           onChange={(e) => {

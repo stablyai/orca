@@ -26,7 +26,7 @@ export type StagedDelivery = Omit<
 export type StructuredLaunchPromptOptions = {
   prompt?: string
   promptDelivery?: 'auto-submit' | 'submit-after-ready' | 'draft'
-  onPromptDelivered?: () => void
+  onPromptDelivered?: (receipt?: 'recorded') => void
   promptAttachments?: StructuredAgentSessionSendInput['attachments']
   promptSkills?: StructuredAgentSessionSendInput['skills']
   preparePrompt?: (sessionId: string, target: RuntimeClientTarget) => Promise<LaunchMessage>

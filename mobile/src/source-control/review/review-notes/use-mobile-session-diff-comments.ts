@@ -9,6 +9,7 @@ import { sessionWorktreeNotesWrite } from './mobile-review-notes-operations'
 import { triggerSelection, triggerError } from '../../../platform/haptics/haptics'
 import {
   addMobileDiffComment,
+  mobileDiffReviewNotes,
   normalizeMobileDiffComments,
   removeDeliveredMobileDiffComments,
   removeMobileDiffComments,
@@ -215,7 +216,7 @@ export function useMobileSessionDiffComments(scope: MobileSessionDocumentReaders
   )
 
   const copyDiffCommentsToClipboard = useCallback(async (): Promise<void> => {
-    const comments = diffCommentsRef.current
+    const comments = mobileDiffReviewNotes(diffCommentsRef.current)
     if (comments.length === 0) {
       return
     }

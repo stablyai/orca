@@ -2305,6 +2305,10 @@
     }
   },
   "components": {
+    "fileReviewNotes": {
+      "count_one": "{{count}} file note",
+      "count_other": "{{count}} file notes"
+    },
     "native-chat": {
       "agentMessage": {
         "foldedCount_one": "{{count}} messages",
