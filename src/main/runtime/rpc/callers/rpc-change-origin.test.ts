@@ -66,8 +66,8 @@ describe('host provenance extraction, strict schemas, and boundary invariants', 
   })
 
   it('validates schemas, strips forged metadata, clamps long labels, preserves non-switch options, and ignores same-agent rows', async () => {
-    const e0 = { sessionId: 's', clientOperationId: 'o' }
-    const env = { ...e0, expectedRuntimeFence: 1, payloadFingerprint: 'f' }
+    const e0 = { sessionId: 'session-1', clientOperationId: 'o' }
+    const env = { ...e0, expectedRuntimeFence: 1, payloadFingerprint: 'a'.repeat(64) }
     const ok = { at: 100, via: 'cli' as const, by: { kind: 'bot' as const, botId: 'b1' }, x: 1 }
     const base = { agent: 'codex' as const, options: { model: 'gpt-5.4' } }
     const a = { ...base, modelLabel: 'GPT-5.4', changedBy: { at: 1, via: 'cli' as const } }
@@ -81,12 +81,15 @@ describe('host provenance extraction, strict schemas, and boundary invariants', 
     const pmc = { fromModel: 'a', toModel: 'b', changedBy: ok }
     const byS = { at: 10, via: 'cli', by: { kind: 'session', sessionId: 's1' } }
     const hRow = { ...ag, ...pmc, fromModelLabel: 'A', toModelLabel: 'B' }
+    const okSet = { envelope: env, targetSelection: { agent: 'codex' } }
+    const okSend = { ...okSet, body }
     const badSet = { envelope: env, targetSelection: { agent: 'codex', changedBy: ok } }
     const badSend = { envelope: env, targetSelection: { agent: 'codex', modelLabel: 'F' }, body }
     const okHs = { toAgent: 'claude', fromModelLabel: 'O', toModelLabel: 'S', changedBy: byS }
     const isO = ps.isAgentSessionChangeOrigin
     const isF = ps.hasValidOptionalProviderSwitchFields
     const isT = ps.isStructuredAgentSessionTargetSelection
+    const div = ps.modelSwitchDividerItemId
     const cases: [string, boolean, boolean][] = [
       ['origin', isO(ok), true],
       ['staged', isT({ agent: 'codex', modelLabel: 'G', changedBy: ok }), true],
@@ -94,8 +97,11 @@ describe('host provenance extraction, strict schemas, and boundary invariants', 
       ['fields', isF({ defaultSwitchDismissedAt: 10, pendingModelChange: pmc }), true],
       ['schema', hs(okHs), true],
       ['semanticEq', ps.structuredTargetSelectionsEqual(a, b), true],
+      ['okSet', core.SetTargetSelectionParams.safeParse(okSet).success, true],
+      ['okSend', core.SendParams.safeParse(okSend).success, true],
       ['strictSet', core.SetTargetSelectionParams.safeParse(badSet).success, false],
       ['strictSend', core.SendParams.safeParse(badSend).success, false],
+      ['divId', div(1, pmc) !== div(1, { ...pmc, toModel: 'c' }), true],
       ['negAt', isO({ at: -1 }), false],
       ['floatAt', isO({ at: 1.5 }), false],
       ['longDev', isO({ at: 1, by: { kind: 'device', deviceId: bad } }), false],

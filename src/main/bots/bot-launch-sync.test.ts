@@ -514,7 +514,7 @@ describe('bot launch settings apply on the next turn', () => {
       })
       await turn('race', 't-3b')
       eq([rec()?.options, pmc()], [{ model: opus, effort: 'high' }, undefined])
-      eq((await lastSw(msPres))?.toModel, opus)
+      eq([(await rows(msPres)).length, (await lastSw(msPres))?.toModel], [2, opus])
       dispatched.length = 0
       const activeId = await cur.workingSend()
       await save({ agent: 'codex', launch: { model: 'gpt-5.4' } })

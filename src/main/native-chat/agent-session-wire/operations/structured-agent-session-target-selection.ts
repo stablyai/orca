@@ -250,26 +250,26 @@ export async function flushPendingModelChange(
       }
       const curOpts = cur.options ?? {}
       const has = await hasConversationHistorySinceClear(session.journal, fence)
-      const latest = host.deps.store.getRecord(sessionId)
-      const same =
-        latest?.updatedAt === cur.updatedAt &&
-        recOpts.shallowOptionsEqual(latest.options ?? {}, curOpts)
-      if (!same) {
-        cur = latest
+      const now = Math.max(host.deps.now?.() ?? Date.now(), cur.updatedAt + 1)
+      const guard = { expectedUpdatedAt: cur.updatedAt, expectedOptions: curOpts }
+      const opts = { sessionId, fence, options: curOpts, pendingModelChange: null, now, ...guard }
+      const saved = await host.deps.store.replaceSessionOptions(opts)
+      const cleared =
+        saved?.updatedAt === now &&
+        !saved.pendingModelChange &&
+        recOpts.shallowOptionsEqual(saved.options ?? {}, curOpts)
+      if (!cleared) {
+        cur = saved?.pendingModelChange ? (host.deps.store.getRecord(sessionId) ?? saved) : null
         continue
       }
-      const clientMessageId = ps.modelSwitchDividerItemId(fence, p.changedBy.at)
+      const clientMessageId = ps.modelSwitchDividerItemId(fence, p)
       const id = { provider: 'orca' as const, clientMessageId }
       if (has && !(await session.journal.reads.itemBody(agentJournalItemKey(id)))) {
         const body = recOpts.modelSwitchStatusBody(cur.provider, p)
         await session.journal.appendItem(id, body, { fence, turnScope: AGENT_JOURNAL_THREAD_SCOPE })
         published = true
       }
-      const now = Math.max(host.deps.now?.() ?? Date.now(), cur.updatedAt + 1)
-      const guard = { expectedUpdatedAt: cur.updatedAt, expectedOptions: curOpts }
-      const opts = { sessionId, fence, options: curOpts, pendingModelChange: null, now, ...guard }
-      const saved = await host.deps.store.replaceSessionOptions(opts)
-      cur = saved?.pendingModelChange ? (host.deps.store.getRecord(sessionId) ?? saved) : null
+      return
     }
   } finally {
     if (published) {

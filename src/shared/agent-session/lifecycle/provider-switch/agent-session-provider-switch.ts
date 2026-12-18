@@ -90,7 +90,8 @@ export function providerSwitchDividerItemId(switchedAtFence: number): string {
   return `harness-switch:fence-${switchedAtFence}`
 }
 
-export const modelSwitchDividerItemId = (fence: number, at: number) => `model-switch:${fence}:${at}`
+export const modelSwitchDividerItemId = (fence: number, p: AgentSessionPendingModelChange) =>
+  `model-switch:${fence}:${p.changedBy.at}:${encodeURIComponent(p.fromModel ?? '')}:${encodeURIComponent(p.toModel ?? '')}`
 
 export function harnessSwitchModelLabel(agent: string, modelId?: string, label?: string): string {
   const seed = !label && modelId ? getAgentSessionOptionLaunchCatalog(agent)?.models : null
