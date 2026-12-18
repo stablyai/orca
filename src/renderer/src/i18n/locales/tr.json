@@ -12849,6 +12849,10 @@
               "detailed": "ayrıntılı",
               "fc7c945fd9": "Çalışma Alanı Kartı Düzeni"
             },
+            "collapseActiveSideIcon": {
+              "title": "Etkin simgeye tıklayarak sağ kenar çubuğunu daralt",
+              "description": "Etkinlik çubuğu dikeyken etkin simgeye tekrar tıklayarak simgeleri görünür tutup paneli gizleyin."
+            },
             "showPinnedWorktreesInGroups": {
               "title": "Sabitlenmiş worktree'leri listelerinde tut",
               "description": "Sabitlenmiş worktree'leri Sabitlenenler'in yanı sıra Tümü, Proje, Durum ve PR listelerinde de gösterin.",

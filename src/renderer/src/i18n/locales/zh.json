@@ -11712,6 +11712,10 @@
               "fc7c945fd9": "工作区卡片布局"
             },
             "4d5b9427b5": "关闭窗口后让 Orca 继续在托盘中运行。在未检测到托盘的 Linux 上，Orca 会最小化。",
+            "collapseActiveSideIcon": {
+              "title": "点击当前图标收起右侧栏",
+              "description": "活动栏竖排时，再次点击当前图标可隐藏面板并保留图标栏。"
+            },
             "showPinnedWorktreesInGroups": {
               "title": "在原列表中保留已固定的工作树",
               "description": "在“全部”“项目”“状态”和“PR”中也显示“已固定”的工作树。",

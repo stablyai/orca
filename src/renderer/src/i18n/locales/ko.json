@@ -11712,6 +11712,10 @@
               "detailed": "상세",
               "fc7c945fd9": "워크스페이스 카드 레이아웃"
             },
+            "collapseActiveSideIcon": {
+              "title": "활성 아이콘을 클릭하여 오른쪽 사이드바 접기",
+              "description": "활동 표시줄이 세로일 때 활성 아이콘을 다시 클릭하면 아이콘은 그대로 두고 패널만 숨깁니다."
+            },
             "showPinnedWorktreesInGroups": {
               "title": "고정된 워크트리를 기존 목록에도 유지",
               "description": "고정된 워크트리를 고정됨뿐 아니라 전체, 프로젝트, 상태 및 PR에도 표시합니다.",

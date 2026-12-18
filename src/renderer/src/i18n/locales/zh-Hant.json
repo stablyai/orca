@@ -12846,6 +12846,10 @@
               "detailed": "詳細",
               "fc7c945fd9": "工作區卡片版面配置"
             },
+            "collapseActiveSideIcon": {
+              "title": "按一下目前的圖示以收合右側欄",
+              "description": "活動列垂直排列時，再次按一下目前的圖示即可隱藏面板並保留圖示列。"
+            },
             "showPinnedWorktreesInGroups": {
               "title": "在原清單中保留已固定的工作樹",
               "description": "除了「已固定」，也在「全部」、「專案」、「狀態」與「PR」中顯示已固定的工作樹。",

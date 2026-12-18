@@ -12843,6 +12843,10 @@
               "detailed": "detailliert",
               "fc7c945fd9": "Layout der Arbeitsbereichskarten"
             },
+            "collapseActiveSideIcon": {
+              "title": "Rechte Seitenleiste per Klick auf das aktive Symbol einklappen",
+              "description": "Bei vertikaler Aktivitätsleiste blendet ein erneuter Klick auf das aktive Symbol das Panel aus. Die Symbole bleiben sichtbar."
+            },
             "showPinnedWorktreesInGroups": {
               "title": "Angeheftete Worktrees in ihren Listen behalten",
               "description": "Angeheftete Worktrees unter „Alle“, „Projekt“, „Status“ und „PR“ sowie „Angeheftet“ anzeigen.",

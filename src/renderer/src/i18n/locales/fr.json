@@ -12624,6 +12624,10 @@
               "detailed": "détaillé",
               "fc7c945fd9": "Disposition des cartes d'espace de travail"
             },
+            "collapseActiveSideIcon": {
+              "title": "Cliquer sur l’icône active pour réduire la barre latérale droite",
+              "description": "Lorsque la barre d’activité est verticale, cliquez à nouveau sur l’icône active pour masquer le panneau tout en gardant les icônes visibles."
+            },
             "showPinnedWorktreesInGroups": {
               "title": "Garder les worktrees épinglés dans leurs listes",
               "description": "Affichez les worktrees épinglés dans Tous, Projet, Statut et PR, ainsi que dans Épinglés.",

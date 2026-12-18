@@ -70,6 +70,7 @@ export type GlobalSettings = GlobalSettingsBase & {
   theme: 'system' | 'dark' | 'light'
   /** Controls the left sidebar surface without changing terminal brightness. */
   leftSidebarAppearanceMode: LeftSidebarAppearanceMode
+  collapseActiveSideIcon?: boolean
   leftSidebarTintColor?: string
   leftSidebarTintOpacity?: number
   appIcon: AppIconId

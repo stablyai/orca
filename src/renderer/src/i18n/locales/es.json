@@ -11947,6 +11947,10 @@
               "fc7c945fd9": "Diseño de tarjetas de espacios de trabajo"
             },
             "4d5b9427b5": "Cierra la ventana para mantener Orca en la bandeja del sistema. En Linux sin bandeja detectada, Orca se minimiza.",
+            "collapseActiveSideIcon": {
+              "title": "Contraer la barra lateral derecha al hacer clic en el icono activo",
+              "description": "Cuando la barra de actividad está en vertical, haz clic de nuevo en el icono activo para ocultar el panel sin ocultar los iconos."
+            },
             "showPinnedWorktreesInGroups": {
               "title": "Mantener los worktrees fijados en sus listas",
               "description": "Muestra los worktrees fijados en Todos, Proyecto, Estado y PR además de Fijados.",

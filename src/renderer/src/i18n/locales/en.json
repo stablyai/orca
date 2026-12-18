@@ -12861,6 +12861,10 @@
               "detailed": "detailed",
               "fc7c945fd9": "Workspace card layout"
             },
+            "collapseActiveSideIcon": {
+              "title": "Click the active icon to collapse the right sidebar",
+              "description": "When the activity bar is vertical, click the active icon again to hide the panel and keep the icons visible."
+            },
             "showPinnedWorktreesInGroups": {
               "title": "Keep pinned worktrees in their lists",
               "description": "Show pinned worktrees in All, Project, Status and PR as well as Pinned.",

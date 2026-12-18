@@ -7614,6 +7614,10 @@
               "detailed": "detalhado",
               "fc7c945fd9": "Layout do Cartão de Espaço de Trabalho"
             },
+            "collapseActiveSideIcon": {
+              "title": "Recolher a barra lateral direita ao clicar no ícone ativo",
+              "description": "Quando a barra de atividades estiver na vertical, clique novamente no ícone ativo para ocultar o painel e manter os ícones visíveis."
+            },
             "showPinnedWorktreesInGroups": {
               "title": "Manter worktrees fixadas nas listas",
               "description": "Mostre worktrees fixadas em Todas, Projeto, Status e PR, além de Fixadas.",
