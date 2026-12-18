@@ -169,15 +169,20 @@ export class TerminalLigaturesAddon extends LigaturesAddon {
         return fallback
       }
       let family: string | undefined
+      let subscription: symbol | undefined
       let fromFont: CharacterJoiner | undefined
       return (text) => {
         if (family !== terminal.options.fontFamily) {
           this.unsubscribe?.()
+          this.unsubscribe = undefined
+          subscription = undefined
           fromFont = undefined
           family = terminal.options.fontFamily
           if (family) {
+            const current = Symbol()
+            subscription = current
             this.unsubscribe = subscribeFontLigatures(family, (font) => {
-              if (this.cache !== cache || terminal.options.fontFamily !== family) {
+              if (this.cache !== cache || subscription !== current) {
                 return
               }
               fromFont = (value) => codePointRangesToUtf16(value, font.findLigatureRanges(value))

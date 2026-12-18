@@ -67,13 +67,16 @@ async function parseFace(face: Face, entry: Entry): Promise<void> {
 function attach(subscriber: Subscriber, faces: Face[]): void {
   let families: string[]
   try {
-    families = parseFontFamilies(subscriber.family)
+    families = parseFontFamilies(`${subscriber.family},`)
   } catch {
     // An incomplete CSS quote in a settings preview must not break other panes.
     return
   }
   for (const family of families) {
-    const familyKey = family.toLowerCase()
+    const familyKey = family.trim().toLowerCase()
+    if (!familyKey) {
+      continue
+    }
     if (genericFamilies.has(familyKey)) {
       return
     }

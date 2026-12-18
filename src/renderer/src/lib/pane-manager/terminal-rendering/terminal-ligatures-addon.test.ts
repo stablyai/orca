@@ -39,7 +39,7 @@ function renderPane(useFontGsub = true, fontFamily = 'Geist') {
   }
   disposers.add(dispose)
   const initial = join('->')
-  return { refresh, dispose, join, initial }
+  return { terminal, refresh, dispose, join, initial }
 }
 
 it('recovers the first pane when a later pane gets local font access', async () => {
@@ -202,6 +202,44 @@ it('reuses an in-flight arrayBuffer read across last-pane churn', async () => {
   expect(second.join('->')).toEqual([])
 })
 
+it('matches a final quoted CSS font family without a trailing comma', async () => {
+  const face = fontFace()
+  vi.stubGlobal('window', { queryLocalFonts: async () => [face] })
+
+  const singleQuoted = renderPane(true, '"Geist"')
+  const fallbackQuoted = renderPane(true, '"Missing Font", "Geist"')
+  await setImmediate()
+
+  expect(singleQuoted.refresh).toHaveBeenCalledOnce()
+  expect(fallbackQuoted.refresh).toHaveBeenCalledOnce()
+  expect(singleQuoted.join('->')).toEqual([])
+  expect(fallbackQuoted.join('->')).toEqual([])
+})
+
+it('applies a loaded face when fontFamily transiently leaves and returns before joining', async () => {
+  const bytes = readFileSync('docs/site/src/assets/fonts/Geist-Regular.ttf')
+  const blob = new Blob([new Uint8Array(bytes)])
+  const pendingBlob = Promise.withResolvers<Blob>()
+  const face = { family: 'Geist', blob: vi.fn(() => pendingBlob.promise) }
+  vi.stubGlobal('window', { queryLocalFonts: async () => [face] })
+
+  const returning = renderPane()
+  const leaving = renderPane()
+  await setImmediate()
+  expect(face.blob).toHaveBeenCalledOnce()
+  expect(returning.initial).toEqual([[0, 2]])
+
+  returning.terminal.options.fontFamily = 'Fira Code'
+  leaving.terminal.options.fontFamily = 'Unknown Font'
+  pendingBlob.resolve(blob)
+  await setImmediate()
+  returning.terminal.options.fontFamily = 'Geist'
+
+  expect(returning.refresh).toHaveBeenCalledOnce()
+  expect(returning.join('->')).toEqual([])
+  expect(leaving.join('->')).toEqual([[0, 2]])
+})
+
 function packU16(values: readonly number[]): Uint8Array {
   const out = new Uint8Array(values.length * 2)
   const view = new DataView(out.buffer)
@@ -260,6 +298,10 @@ function buildType4Subtable(
     coverage,
     ...setChunks
   )
+}
+
+function buildType1Format1Subtable(glyphId: number, deltaGlyphId: number): Uint8Array {
+  return concatBytes(packU16([1, 6, deltaGlyphId & 0xffff]), buildCoverageFormat1([glyphId]))
 }
 
 function buildType1Subtable(glyphId: number, substituteId: number): Uint8Array {
@@ -478,4 +520,36 @@ it('unwraps GSUB lookup type 7 extension tables for type-4, type-6, and type-8 c
     [3, 5],
     [6, 8]
   ])
+})
+
+it('applies direct GSUB type-1 calt lookups before downstream ligature lookups', async () => {
+  const hyphen = 773
+  const gt = 850
+
+  // Lookup 0: direct Type 1 Format 1 ('-' = 773 -> 910 via +137 delta)
+  const type1Delta = buildType1Format1Subtable(hyphen, 137)
+  // Lookup 1: direct Type 1 Format 2 ('>' = 850 -> 911)
+  const type1Subst = buildType1Subtable(gt, 911)
+  // Lookup 2: direct Type 4 joining the substituted alternates [910, 911] -> 912
+  const type4Join = buildType4Subtable(buildCoverageFormat1([910]), [
+    [{ ligGlyph: 912, components: [911] }]
+  ])
+
+  const face = fontFaceWithGsub(
+    buildGsubTable(
+      [
+        { lookupType: 1, subtables: [type1Delta] },
+        { lookupType: 1, subtables: [type1Subst] },
+        { lookupType: 4, subtables: [type4Join] }
+      ],
+      [0, 1, 2]
+    )
+  )
+  vi.stubGlobal('window', { queryLocalFonts: async () => [face] })
+
+  const pane = renderPane()
+  await setImmediate()
+  expect(pane.refresh).toHaveBeenCalledOnce()
+  // '->' joins via type-1 alternates, while unpaired '-' and '>' emit no 1-cell ranges.
+  expect(pane.join('-> -x >x')).toEqual([[0, 2]])
 })
