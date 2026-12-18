@@ -2,6 +2,8 @@
 
 import {
   hasVerifiedDocument,
+  reopenVerifiedDocument,
+  unavailable,
   successfulCall,
   recordDocumentResult,
   type ResourceRow
@@ -187,13 +189,16 @@ export async function readMcpAppSnapshot(
 ): Promise<McpAppSnapshot | null> {
   const store = getAgentSessionAttachmentStore()
   const snapshot = await readStoredSnapshot(app, includeHtml)
+  if (!snapshot && includeHtml && store && resource) {
+    return reopenVerifiedDocument(store, resource, app)
+  }
   if (snapshot && (app.previewState || app.cancelled || !successfulCall(snapshot))) {
     snapshot.input = null
     if (store && resource) {
       recordDocumentResult(store, resource, app, false)
     }
   } else if (includeHtml && snapshot && store && resource) {
-    recordDocumentResult(store, resource, app, true)
+    recordDocumentResult(store, resource, app, snapshot.html)
   }
   return snapshot
 }
@@ -255,12 +260,6 @@ async function readStoredSnapshot(
   }
 }
 
-const unavailable = {
-  isError: true,
-  content: [
-    { type: 'text', text: 'The tool result is unavailable. Check the transcript before retrying.' }
-  ]
-}
 const oversize = 'The tool result exceeds the app size limit.'
 const terminalBytes =
   Buffer.byteLength(JSON.stringify({ result: unavailable, unavailable: true })) -

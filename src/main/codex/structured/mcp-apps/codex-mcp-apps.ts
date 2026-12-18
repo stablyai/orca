@@ -94,6 +94,15 @@ export function mergeMcpAppItem(item: CodexThreadItem, active?: CodexThreadItem)
   }
 }
 
+function resourceFor(item: CodexThreadItem, preview?: AgentJournalMcpApp) {
+  const ui = isRecord(item.mcpAppUi) ? item.mcpAppUi : {}
+  return readMcpAppResourceUri(
+    'resourceUri' in ui || 'mcpAppResourceUri' in item
+      ? (ui.resourceUri ?? item.mcpAppResourceUri)
+      : preview?.resourceUri
+  )
+}
+
 /** Snapshots the app a completed MCP tool call rendered; any failure leaves the plain tool row. */
 export class CodexMcpAppCapture {
   private readonly queue = new McpAppCaptureQueue()
@@ -112,12 +121,19 @@ export class CodexMcpAppCapture {
   preview(
     event: { threadId: string; method: string },
     turnId: string | null,
-    id: string
+    item: CodexThreadItem
   ): AgentJournalMcpApp | undefined {
-    const key = codexTurnItemKey(event.threadId, turnId, id)
-    return event.method === 'item/completed'
-      ? this.previews.completing(key)
-      : this.previews.current(key)
+    const key = codexTurnItemKey(event.threadId, turnId, item.id)
+    if (event.method === 'item/completed') {
+      return this.previews.completing(key)
+    }
+    const app = this.previews.current(key)
+    return app &&
+      app.server === item.server &&
+      app.tool === item.tool &&
+      app.resourceUri === resourceFor(item, app)
+      ? app
+      : undefined
   }
   constructor(private readonly request: () => CodexMcpRequest | null) {}
 
@@ -133,14 +149,8 @@ export class CodexMcpAppCapture {
     const writer = {}
     keep(rowWriters, row, writer, 4096)
     const request = this.request()
-    const ui = isRecord(item.mcpAppUi) ? item.mcpAppUi : {}
     const key = codexTurnItemKey(threadId, turnId, item.id)
-    const preview = this.previews.current(key)
-    const resourceUri = readMcpAppResourceUri(
-      'resourceUri' in ui || 'mcpAppResourceUri' in item
-        ? (ui.resourceUri ?? item.mcpAppResourceUri)
-        : preview?.resourceUri
-    )
+    const resourceUri = resourceFor(item, this.previews.current(key))
     const { server, tool } = item
     if (
       !resourceUri ||
@@ -199,11 +209,19 @@ export class CodexMcpAppCapture {
     let capture = cached?.target === target ? cached.capture : undefined
     if (running) {
       if (!capture) {
-        this.previews.start(key, run, (app, previous) => {
-          if (rowWriters.get(row) === writer) {
-            attach(app, previous)
-          }
-        })
+        this.previews.start(
+          key,
+          run,
+          (app, previous) => {
+            if (rowWriters.get(row) === writer) {
+              attach(app, previous)
+            }
+          },
+          false,
+          { server, tool, resourceUri }
+        )
+      } else {
+        this.previews.forget(key)
       }
       return
     }

@@ -13,6 +13,7 @@ function sameTarget(a: Target, b: Target): boolean {
 }
 
 type Preview = {
+  target?: Target
   child: boolean
   terminal?: AgentJournalMcpApp
   capture: Capture
@@ -68,12 +69,17 @@ export class McpAppPreviews {
     key: string,
     run: (current: () => boolean) => Capture,
     attach: (app: AgentJournalMcpApp, previous?: string) => void,
-    child = false
+    child = false,
+    target?: Target
   ): void {
     let entry = this.entries.get(key)
+    if (entry && target && (!entry.target || !sameTarget(entry.target, target))) {
+      this.forget(key)
+      entry = undefined
+    }
     if (!entry) {
       const capture = run(() => this.entries.get(key) === entry).catch(() => null)
-      entry = { child, capture, attach }
+      entry = { child, capture, attach, target }
       this.entries.set(key, entry)
       for (const oldest of this.entries.keys()) {
         if (this.entries.size <= 256) {
@@ -148,7 +154,7 @@ export class McpAppPreviews {
         if (cancelled) {
           return cancelledMcpApp(app)
         }
-        if (result && !result.isError) {
+        if (result) {
           const fresh = await fallback().catch(() => null)
           if (fresh && sameTarget(fresh, app)) {
             return fresh
@@ -162,6 +168,9 @@ export class McpAppPreviews {
           }
         )
       })
+    if (!cancelled) {
+      return completion
+    }
     const alias = completion.catch(() => null)
     for (const revision of [app.revision, preview.terminal?.revision]) {
       if (revision) {
