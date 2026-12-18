@@ -244,6 +244,14 @@ function GrantedCard({
   return (
     <View style={styles.card}>
       {header}
+      {view.toolsDisabled ? (
+        <Text style={styles.notice}>
+          {t(
+            'session.nativeChatMcpApp.newView',
+            'Tool calls are disabled on this older card. Ask the agent for a new app view.'
+          )}
+        </Text>
+      ) : null}
       <View style={[styles.frame, { height }]}>
         <MobileNativeChatMcpAppViewFrame
           key={view.unavailable ? 'fallback' : 'app'}

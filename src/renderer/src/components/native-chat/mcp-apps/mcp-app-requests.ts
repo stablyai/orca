@@ -67,37 +67,41 @@ async function rowAccess(
   const strict = operation === 'inspect' || operation === 'tool'
   const base = rowParams(row)
   const tool = operation === 'tool'
-  if (operation === 'app' || (!strict && !row.legacyRow)) {
-    return {
-      params: { ...base, ...(row.legacyRow && { legacyRow: row.legacyRow }) },
-      options,
-      supported: false
-    }
+  if (!strict && row.viewId && !row.legacyRow) {
+    return { params: base, options, supported: false }
+  }
+  if ((!strict && !row.legacyRow) || (tool && !row.viewId)) {
+    throw new McpAppHostUpgradeRequired()
   }
   const id = row.target.kind === 'environment' ? row.target.environmentId.trim() : undefined
   const capability = tool
     ? MCP_APP_RECEIPT_CAPABILITY
-    : operation === 'document'
-      ? MCP_APP_ROW_CAPABILITY
-      : MCP_APP_CONTEXT_INSPECTION_CAPABILITY
+    : operation === 'inspect'
+      ? MCP_APP_CONTEXT_INSPECTION_CAPABILITY
+      : MCP_APP_ROW_CAPABILITY
   try {
     const proof = id === undefined ? null : await runtimeEnvironmentCapabilityProof(id, capability)
     const supported = proof
       ? proof.supported
       : (await ensureLocalRuntimeCapabilities())?.includes(capability)
+    if (operation === 'app' && !supported) {
+      throw new McpAppHostUpgradeRequired()
+    }
     if (strict && supported === undefined) {
       throw new Error('App host capabilities unavailable.')
     }
-    const bound = supported || tool
     return {
-      params: bound && row.legacyRow ? { ...base, legacyRow: row.legacyRow } : base,
+      params: supported && row.legacyRow ? { ...base, legacyRow: row.legacyRow } : base,
       options: proof
         ? () => ({ ...options(), expectedEnvironmentRuntimeId: proof.runtimeId })
         : options,
       supported
     }
   } catch (error) {
-    if (strict || (id !== undefined && (revision === undefined || pairingChanged(row)))) {
+    if (
+      operation !== 'document' ||
+      (id !== undefined && (revision === undefined || pairingChanged(row)))
+    ) {
       throw error
     }
     return { params: base, options, supported: undefined }
@@ -161,13 +165,16 @@ export function readMcpAppDocument(row: McpAppRow): Promise<McpAppSnapshot | nul
         if (legacy !== (await verifyLegacyRow(row, options())) || pairingChanged(row)) {
           throw new Error('The app row has changed.')
         }
-        forget()
-        return answer
-      }
-      if (answer.legacyRow !== row.legacyRow) {
+      } else if (answer.legacyRow !== row.legacyRow) {
         return { ok: false, reason: 'not-an-app' } as const
       }
-      return answer
+      if (row.legacyRow && (!supported || !answer.legacyRow)) {
+        forget()
+        return { ...answer, snapshot: { ...answer.snapshot, requiresHostUpgrade: true } }
+      }
+      return row.viewId
+        ? answer
+        : { ...answer, snapshot: { ...answer.snapshot, toolsDisabled: true } }
     })
   })
   keptDocuments.set(key, read)

@@ -23,6 +23,8 @@ export async function capturedApp(ctx: RpcContext, sessionId: string, itemId: st
   return (
     app && {
       ...app,
+      // Hosts predating receipts can dispatch from mcpApp, even when it has a view ID.
+      toolsDisabled: item.body.mcpApp !== undefined || !item.body.mcpAppView?.viewId,
       sequence: item.sequence,
       legacyRow: app.viewId ? undefined : mcpAppLegacyRow(item)
     }
@@ -34,7 +36,9 @@ export async function appOfRow(
   sessionId: string,
   itemId: string,
   viewId: string | undefined
-): Promise<(AgentJournalMcpApp & { sequence: number; legacyRow?: string }) | null> {
+): Promise<
+  (AgentJournalMcpApp & { sequence: number; legacyRow?: string; toolsDisabled: boolean }) | null
+> {
   const app = await capturedApp(ctx, sessionId, itemId)
   // Codex reuses item IDs. Never carry an approval or context across two views.
   return app && app.viewId === viewId ? app : null
@@ -68,6 +72,7 @@ export async function actionableApp(
   return {
     app,
     agent,
+    toolsDisabled: captured.toolsDisabled,
     capture: captured.viewId ? undefined : captured,
     legacyRow: captured.legacyRow
   }

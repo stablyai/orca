@@ -3309,6 +3309,7 @@
       },
       "updateApp": "Update the Orca app on this phone to see this view.",
       "retryHint": "Tries to load it again",
+      "newView": "Tool calls are disabled on this older card. Ask the agent for a new app view.",
       "needsNetwork": "This view loads content from the network, which the phone app does not allow. Open the chat on a computer to see it.",
       "openFullscreen": "Open {{title}} full screen",
       "show": "Show {{server}} app",

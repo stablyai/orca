@@ -24833,6 +24833,8 @@
         "show": "Show app",
         "stopped": "The {{server}} app stopped",
         "title": "{{server}} app",
+        "newView": "Tool calls are disabled on this older card. Ask the agent for a new app view.",
+        "readOnly": "Read only. Update the Orca host to enable app actions.",
         "upgradeHost": "Update the Orca host to open this interactive app. The tool output remains in the chat.",
         "unavailable": "The {{server}} app is unavailable"
       },

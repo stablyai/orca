@@ -70,11 +70,16 @@ var timerClick, applyTimer=Reflect.apply;
 window.setTimeout=new Proxy(window.setTimeout,{
   apply:function(schedule,receiver,args){
     var callback=args[0], delay=args[1], owner=timerClick;
-    if(owner&&capturing&&capturing.eventPhase&&typeof callback==='function'&&(delay==null||delay===0)){
-      args[0]=function(){
-        owner('resume');
-        return applyTimer(callback,this,arguments);
-      };
+    if(owner&&capturing&&capturing.eventPhase&&typeof callback==='function'){
+      // Web IDL converts the delay to a signed long before negative delays become zero.
+      var timeout=+delay|0;
+      if(args.length>1)args[1]=timeout;
+      if(timeout<=0){
+        args[0]=function(){
+          owner('resume');
+          return applyTimer(callback,this,arguments);
+        };
+      }
     }
     return applyTimer(schedule,receiver,args);
   }

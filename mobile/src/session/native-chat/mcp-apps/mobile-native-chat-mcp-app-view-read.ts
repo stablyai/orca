@@ -59,6 +59,7 @@ const snapshot = z.object({
   result: toolResult.nullable(),
   cancelled: z.string().optional(),
   preview: z.boolean().optional(),
+  toolsDisabled: z.boolean().optional(),
   unavailable: z.boolean().optional(),
   tool: record.optional(),
   csp: z
@@ -141,10 +142,10 @@ export async function readMobileNativeChatMcpAppView(
   revision: string | undefined,
   viewId: string | undefined
 ): Promise<MobileNativeChatMcpAppViewRead> {
-  let error = viewId || source.legacyRow ? 'not_found' : 'unsupported'
-  if (error === 'unsupported') {
-    return { kind: 'refused', error }
+  if (!viewId && !source.legacyRow) {
+    return { kind: 'refused', error: 'unsupported' }
   }
+  let error = 'not_found'
   try {
     const view = await readMcpAppPages(revision, async (page) => {
       const response = await viewRead.request(
@@ -152,10 +153,8 @@ export async function readMobileNativeChatMcpAppView(
         { ...mobileMcpAppRow(source, itemId, viewId), ...page },
         { timeoutMs: READ_TIMEOUT_MS, budgetSpansConnect: true }
       )
-      if (
-        !response.ok &&
-        isMobileMethodUnavailableError(response.error.code, response.error.message)
-      ) {
+      const refusal = response.ok ? undefined : response.error
+      if (refusal && isMobileMethodUnavailableError(refusal.code, refusal.message)) {
         error = 'unsupported'
         return { ok: false, reason: 'gone' }
       }

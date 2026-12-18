@@ -40,14 +40,15 @@ export function useMobileNativeChatMcpAppView(
         return
       }
       if (read.kind === 'ready') {
-        setState({ kind: 'ready', view: read.view })
+        const view = viewId ? read.view : { ...read.view, toolsDisabled: true }
+        setState({ kind: 'ready', view })
         if (read.view.preview) {
           stop = watchMcpAppPreview(
             () => checkMobileMcpAppPreview(source, callId, revision, viewId),
             (terminal) =>
               setState({
                 kind: 'ready',
-                view: { ...read.view, ...terminal, preview: false }
+                view: { ...view, ...terminal, preview: false }
               })
           )
         }

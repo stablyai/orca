@@ -112,6 +112,9 @@ export const STRUCTURED_AGENT_SESSION_MCP_APP_METHODS = [
       if (!snapshot) {
         return { ok: false, reason: 'gone' }
       }
+      if (app.toolsDisabled) {
+        snapshot.toolsDisabled = true
+      }
       if (checkPreview) {
         const { input, result, cancelled, unavailable } = snapshot
         return { ok: true, snapshot: { html: '', input, result, cancelled, unavailable } }
@@ -174,7 +177,7 @@ export const STRUCTURED_AGENT_SESSION_MCP_APP_METHODS = [
         }
         using _admission = reserveMcpAppAdmission(viewKey().view, sessionId)
         using action = guardMcpAppAction(sessionId, itemId, viewId)
-        const { app, agent, legacyRow } = await actionableApp(
+        const { app, agent, legacyRow, toolsDisabled } = await actionableApp(
           ctx,
           sessionId,
           itemId,
@@ -183,6 +186,9 @@ export const STRUCTURED_AGENT_SESSION_MCP_APP_METHODS = [
         )
         action.check()
         requireStructuredSessionHost(ctx, sessionId)
+        if (toolsDisabled) {
+          throw new Error('Tool calls require a new app view.')
+        }
         const { name, arguments: args, confirmed } = params
         const mobile = ctx.clientKind === 'mobile'
         if (confirmed && mobile) {

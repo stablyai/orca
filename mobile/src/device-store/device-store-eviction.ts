@@ -6,7 +6,6 @@ import type {
 } from '../mobile-web-shell/generations/generation-store-file-system'
 import { deriveHostCacheKey } from '../mobile-web-shell/generations/host-cache-key'
 import {
-  type DeviceStoreRow,
   DEVICE_STORE_BUCKETS,
   DRAFT_TMP_SUFFIX,
   RETAINED_DRAFT_SUFFIX,
@@ -29,7 +28,7 @@ function chargedBytes(size: number): number {
   return Math.max(size, MIN_CHARGED_BYTES)
 }
 
-type IndexEntry = { bytes: number; usedAt: number }
+type IndexEntry = { bytes: number; usedAt: number; retainFor?: string }
 
 // Per-root byte total kept in memory. Caps apply once the launch seed has walked the root; until then writes
 // are bounded by the value cap. Without `exact`, files not touched this session are counted in `total` as a
@@ -57,23 +56,6 @@ export function recordIndexedFile(
   const bytes = chargedBytes(size)
   index.entries.set(uri, { bytes, usedAt })
   index.total += bytes
-}
-
-export function indexStoreRead(
-  index: RootIndex,
-  row: DeviceStoreRow,
-  read: { bytes: number; legacy?: boolean } | null
-) {
-  const selected = row.legacyUri && read?.legacy ? { ...row, uri: row.legacyUri } : row
-  if (row.legacyUri) {
-    forgetIndexedFile(index, read?.legacy ? row.uri : row.legacyUri)
-  }
-  if (read) {
-    recordIndexedFile(index, selected.uri, read.bytes, Date.now())
-  } else {
-    forgetIndexedFile(index, selected.uri)
-  }
-  return selected
 }
 
 export function forgetIndexedFile(index: RootIndex, uri: string): void {
@@ -141,7 +123,12 @@ export function wouldExceedCap(
 
 // Even well-formed claims come from pages. One paired host can retain at most 1 MiB and
 // all hosts together at most a quarter of the draft root. Never block an existing row's cleanup.
-export function canReserveOutcome(index: RootIndex, hostUri: string) {
+export function canReserveOutcome(index: RootIndex, hostUri: string, size = 0, replacing?: string) {
+  const prior = replacing ? (index.entries.get(replacing)?.bytes ?? 0) : 0
+  const increase = chargedBytes(size) - prior
+  if (increase <= 0) {
+    return true
+  }
   if (!index.exact || !index.complete) {
     return false
   }
@@ -155,7 +142,7 @@ export function canReserveOutcome(index: RootIndex, hostUri: string) {
       }
     }
   }
-  return Math.min(host, shared) >= MIN_CHARGED_BYTES
+  return Math.min(host, shared) >= increase
 }
 
 // Reads stamp usedAt in memory; across launches the file mtime stands in for it.

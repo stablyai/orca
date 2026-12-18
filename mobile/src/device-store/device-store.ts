@@ -13,15 +13,11 @@ import {
   writePairingKeychainItem
 } from '../host-credentials/pairing-keychain'
 import {
-  canReserveOutcome,
   createRootIndex,
   DEVICE_STORE_CAPS,
   evictLeastRecentlyUsed,
   forgetIndexedDirectory,
-  forgetIndexedFile,
-  indexStoreRead,
   keepOnlyIndexedFiles,
-  recordIndexedFile,
   resetRootIndex,
   seedRootIndex,
   wouldExceedCap,
@@ -31,11 +27,16 @@ import {
   DEVICE_STORE_TABLES,
   deviceStoreRows,
   hostDirectoryUri,
-  readDeviceStoreRow,
-  writeDeviceStoreRow
+  readDeviceStoreRow
 } from './device-store-files'
 import { DEVICE_STORE_KEY_ITEM, loadDeviceStoreKey } from './device-store-key'
 import { sealDeviceStoreValue, type DeviceStoreTable } from './device-store-seal'
+import {
+  finishStoreRetention,
+  indexStoreRead,
+  retainStoreRead,
+  writeIndexedStoreRow
+} from './device-store-retention'
 import { validOutcomeWrite } from './device-store-outcomes'
 import { DEVICE_STORE_MAX_VALUE_LENGTH } from './device-store-value-codec'
 
@@ -160,11 +161,12 @@ export function createDeviceStore(options: DeviceStoreOptions): DeviceStore {
           reads.push(outcome.value)
         }
         const byKey = new Map<string, string | null>()
-        rows.forEach((row, at) => {
-          const read = reads[at]
-          indexStoreRead(index, row, read)
+        const hostUri = hostDirectoryUri(roots, table, hostId)
+        for (const [at, row] of rows.entries()) {
+          const read = reads[at]!
+          await retainStoreRead(fs, index, hostUri, row, read)
           byKey.set(row.key, read?.value ?? null)
-        })
+        }
         return {
           status: 'ok',
           values: keys.map((valueKey) => byKey.get(valueKey) ?? null)
@@ -190,27 +192,21 @@ export function createDeviceStore(options: DeviceStoreOptions): DeviceStore {
         )
         try {
           let matchedBytes: number | undefined
+          let sourceUri: string | undefined
           if (ops.some((op) => op.expectedValue !== undefined)) {
             if (ops.length !== 1) {
               return UNAVAILABLE
             }
             const current = await readDeviceStoreRow(fs, cryptoKey, rows[0]!)
-            rows[0] = indexStoreRead(index, rows[0]!, current)
+            sourceUri = indexStoreRead(index, rows[0]!, current)
             if ((current?.value ?? null) !== ops[0]!.expectedValue) {
               return UNAVAILABLE
             }
             matchedBytes = current?.bytes
           }
-          if (rows.some((row) => row.legacyUri)) {
-            if (ops.length !== 1 || !validOutcomeWrite(ops[0]!)) {
-              return UNAVAILABLE
-            }
-            if (
-              matchedBytes === undefined &&
-              !canReserveOutcome(index, hostDirectoryUri(roots, table, hostId))
-            ) {
-              return { written: false, refusal: 'over-cap' }
-            }
+          const outcome = rows.some((row) => row.legacyUri)
+          if (outcome && (ops.length !== 1 || !validOutcomeWrite(ops[0]!))) {
+            return UNAVAILABLE
           }
           const sealed = await Promise.all(
             ops.map(async (op, at) => {
@@ -221,7 +217,7 @@ export function createDeviceStore(options: DeviceStoreOptions): DeviceStore {
             })
           )
           const changes = sealed.map(({ row, bytes }) => ({
-            uri: row.uri,
+            uri: sourceUri ?? row.uri,
             size: bytes?.byteLength ?? null
           }))
           if (
@@ -231,11 +227,8 @@ export function createDeviceStore(options: DeviceStoreOptions): DeviceStore {
             return { written: false, refusal: 'over-cap' } as const
           }
           for (const { row, bytes } of sealed) {
-            await writeDeviceStoreRow(fs, row, bytes)
-            if (bytes) {
-              recordIndexedFile(index, row.uri, bytes.byteLength, Date.now())
-            } else {
-              forgetIndexedFile(index, row.uri)
+            if (!(await writeIndexedStoreRow(fs, roots, index, row, bytes, sourceUri))) {
+              return { written: false, refusal: 'over-cap' }
             }
           }
         } catch {
@@ -265,6 +258,7 @@ export function createDeviceStore(options: DeviceStoreOptions): DeviceStore {
         const { cache, draft } = indexes
         if (!draft.seeded || !draft.complete) {
           await seedRoot('draft', true)
+          await finishStoreRetention(fs, draft, enqueue)
         }
         // An incomplete estimate can't be topped up without counting buckets twice, so a retry lists every file.
         if (!cache.seeded) {

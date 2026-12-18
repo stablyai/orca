@@ -21,6 +21,8 @@ export type AfterMcpAppDelivery = (notify: McpAppDelivery) => void
 
 export type McpAppHostOptions = {
   appVersion: string
+  readOnly?: boolean
+  toolsDisabled?: boolean
   csp: McpAppCsp | undefined
   post: (message: unknown, notify?: McpAppDelivery) => void
   hostContext: () => McpAppHostContext

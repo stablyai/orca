@@ -1,4 +1,4 @@
-import { isOutcome, isStoredOutcome } from './device-store-outcomes'
+import { isOutcome } from './device-store-outcomes'
 import { sha256 } from '@noble/hashes/sha256'
 import { bytesToHex } from '@noble/hashes/utils'
 import type { AESEncryptionKey } from 'expo-crypto'
@@ -91,14 +91,8 @@ export async function readDeviceStoreRow(
     if (row.legacyUri) {
       const { legacyUri, ...binding } = row
       const prior = await readDeviceStoreRow(fs, cryptoKey, { ...binding, uri: legacyUri })
-      if (prior && !isStoredOutcome(prior.value)) {
-        // A read under a page-selected key cannot extend an ordinary draft's lifetime.
-        return { ...prior, legacy: true }
-      }
-      if (prior) {
-        await fs.moveFile(legacyUri, row.uri)
-      }
-      return prior
+      // Promotion needs the complete retention index, after all parallel reads finish.
+      return prior && { ...prior, legacy: true }
     }
     return null
   }
@@ -125,16 +119,18 @@ function storedValue(row: DeviceStoreRow, value: string, bytes: Uint8Array) {
 export async function writeDeviceStoreRow(
   fs: GenerationFileSystem,
   row: DeviceStoreRow,
-  sealed: Uint8Array | null
+  sealed: Uint8Array | null,
+  sourceUri = row.uri
 ): Promise<void> {
   if (row.table === 'cache') {
     await (sealed ? fs.writeBytes(row.uri, sealed) : fs.delete(row.uri))
     return
   }
-  const tmpUri = row.uri + DRAFT_TMP_SUFFIX
+  // Keep the temporary file beside the original until the replacement is complete.
+  const tmpUri = sourceUri + DRAFT_TMP_SUFFIX
   if (!sealed) {
     await fs.delete(tmpUri)
-    await fs.delete(row.uri)
+    await fs.delete(sourceUri)
     return
   }
   // A lone .tmp left by a crash is the only copy until upkeep promotes it; keep it before reusing the name.
@@ -142,7 +138,7 @@ export async function writeDeviceStoreRow(
     await promoteLoneDraftTmp(fs, tmpUri)
   }
   await fs.writeBytes(tmpUri, sealed)
-  await fs.delete(row.uri)
+  await fs.delete(sourceUri)
   await fs.moveFile(tmpUri, row.uri)
 }
 

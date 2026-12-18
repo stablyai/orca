@@ -142,7 +142,8 @@ export function mcpAppCallRecord({ sessionId, view }: McpAppCallKey) {
 
   async function persist(call: PendingCall) {
     // A crash after unlink may leave an empty directory. Windows cannot rename over it.
-    const entries = (await files(root)).filter((name) => !name.startsWith('.'))
+    // View-only receipts have no provable owner. Check them by exact key without charging other chats.
+    const entries = (await files(root)).filter((name) => mcpAppCallOwner(name) !== undefined)
     if (entries.includes(id)) {
       await rmdir(directory).catch(() => {
         throw unavailable()

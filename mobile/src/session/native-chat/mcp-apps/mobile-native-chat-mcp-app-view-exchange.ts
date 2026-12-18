@@ -97,6 +97,7 @@ export function startMobileNativeChatMcpAppViewExchange(options: {
   )
   const bridge = createMcpAppHost({
     appVersion: options.hostVersion,
+    toolsDisabled: view.toolsDisabled,
     csp: undefined,
     post: link.post,
     hostContext: () => {
