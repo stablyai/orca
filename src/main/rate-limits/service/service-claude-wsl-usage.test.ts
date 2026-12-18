@@ -50,6 +50,7 @@ function post(distro: string, session: number, weekly?: number) {
 
 afterEach(() => {
   limits?.stop()
+  vi.useRealTimers()
   catalog.distro = 'Ubuntu'
   installClaudeProfileRouter(undefined)
   installClaudeWslProfileRouter(undefined)
@@ -188,4 +189,60 @@ it('retains a receipt until the default is known even if the initial lookup fail
   catalog.distro = 'Ubuntu'
   await limits.refreshClaudeForTarget(target, true)
   expect(limits.usageReading('claude')?.session?.usedPercent).toBe(46)
+})
+
+it('recognizes a same-session reset when a differently cased refresh drains the receipt', async () => {
+  vi.useFakeTimers({ toFake: ['Date'] })
+  vi.setSystemTime('2026-12-17T12:00:00Z')
+  let running = true
+  start(async () => running)
+  await settle()
+  const ubuntu = { ...target, wslDistro: 'ubuntu' }
+  await limits.refreshClaudeForTarget(ubuntu, true)
+  const report = (percent: number) =>
+    limits.ingestLiveClaudeRateLimits(
+      {
+        sessionId: 'one',
+        paneKey: 'pane',
+        configDir: null,
+        fiveHour: { used_percentage: percent, resets_at: '2026-12-17T13:00:00Z' },
+        sevenDay: null
+      },
+      ubuntu
+    )
+  report(98)
+  running = false
+  await limits.refreshClaudeForTarget(ubuntu, true)
+  expect(limits.usageReading('claude')?.session?.usedPercent).toBe(98)
+  report(3)
+  await settle()
+  running = true
+  await limits.refreshClaudeForTarget({ ...target, wslDistro: 'Ubuntu' }, true)
+  expect(limits.usageReading('claude')?.session?.usedPercent).toBe(3)
+  report(5)
+  expect(limits.usageReading('claude')?.session?.usedPercent).toBe(5)
+})
+
+it('hides the former default while the new distro is stopped and replays its receipt on wake', async () => {
+  let running = true
+  start(async () => running)
+  await settle()
+  post('Ubuntu', 88, 97)
+  catalog.distro = 'Debian'
+  running = false
+  await limits.refreshClaudeForTarget(target, true)
+  expect(limits.usageReading('claude')).toMatchObject({
+    status: 'unavailable',
+    session: null,
+    weekly: null
+  })
+  post('Debian', 35)
+  await settle()
+  running = true
+  await limits.refreshClaudeForTarget(target, true)
+  expect(limits.usageReading('claude')).toMatchObject({
+    session: { usedPercent: 35 },
+    weekly: null,
+    usageMetadata: { readingAccount: { wslDistro: 'Debian' } }
+  })
 })

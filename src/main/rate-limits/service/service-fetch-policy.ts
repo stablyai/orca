@@ -124,8 +124,12 @@ export abstract class RateLimitServiceFetchPolicy extends RateLimitServiceClaude
   }
 
   protected claudeUsageWithoutOAuth(): ProviderRateLimits {
-    const live = this.liveClaudeUsage ? withoutResetWindows(this.liveClaudeUsage, Date.now()) : null
-    return live?.session || live?.weekly ? live : claudeOAuthUsageDisabledResult()
+    const reading = this.liveClaudeUsage
+    if (!reading || !this.matchesCurrentClaudeTarget(reading.usageMetadata?.readingAccount)) {
+      return claudeOAuthUsageDisabledResult()
+    }
+    const live = withoutResetWindows(reading, Date.now())
+    return live.session || live.weekly ? live : claudeOAuthUsageDisabledResult()
   }
 
   protected claudeStateAtCycleStart(limits: ProviderRateLimits | null): ProviderRateLimits {

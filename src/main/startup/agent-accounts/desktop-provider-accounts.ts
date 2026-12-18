@@ -80,6 +80,7 @@ export function createDesktopProviderAccounts(store: Store, isQuitting: () => bo
         return services
       })
       .catch((error: unknown) => {
+        coldClaudeSelections.length = 0
         pending = services && Promise.resolve(services)
         throw error
       }))
@@ -111,15 +112,34 @@ export function createDesktopProviderAccounts(store: Store, isQuitting: () => bo
       })
   }
 
+  // The target resolver loads with the services. Replay intervening edits to catch switches back.
+  const coldClaudeSelections: { settings: GlobalSettings; revision: number }[] = []
   let claudeSelectionRevision = 0
+
+  function captureSelection(settings: GlobalSettings) {
+    const selection = { settings, revision: claudeSelectionRevision }
+    coldClaudeSelections.push(selection)
+    return selection
+  }
+
   setStatusLine((event) => {
     const source = claudeStatusLineTarget(event.paneKey)
-    if (!source) {
+    if (!source || stopped()) {
       return
     }
-    const revision = claudeSelectionRevision
+    const selection = coldClaudeSelections.at(-1) ?? captureSelection(store.getSettings())
     onDemand(({ rateLimits }) => {
-      if (revision === claudeSelectionRevision) {
+      let previous: string | undefined
+      for (const entry of coldClaudeSelections) {
+        const key = rateLimits.claudeSelectionKey(entry.settings)
+        if (previous !== undefined && previous !== key) {
+          claudeSelectionRevision++
+        }
+        previous = key
+        entry.revision = claudeSelectionRevision
+      }
+      coldClaudeSelections.length = 0
+      if (selection.revision === claudeSelectionRevision) {
         rateLimits.ingestLiveClaudeRateLimits(event, source)
       }
     })
@@ -131,11 +151,12 @@ export function createDesktopProviderAccounts(store: Store, isQuitting: () => bo
       'localAccountWslDistro' in updates ||
       'localWindowsRuntimeDefault' in updates
     if (
-      'activeClaudeManagedAccountId' in updates ||
-      'activeClaudeManagedAccountIdsByRuntime' in updates ||
-      runtimeChanged
+      coldClaudeSelections.length &&
+      ('activeClaudeManagedAccountId' in updates ||
+        'activeClaudeManagedAccountIdsByRuntime' in updates ||
+        runtimeChanged)
     ) {
-      claudeSelectionRevision++
+      captureSelection(settings)
     }
     const next = historySource(settings)
     if (next !== source) {

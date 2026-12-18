@@ -1,4 +1,5 @@
 import { RateLimitServiceFetchTargets } from './service-fetch-targets'
+import { localAccountRuntimeTargetKey } from '../../../shared/agent-accounts/local-account-runtime'
 import { withoutResetWindows } from './service-result-policy'
 import { LIVE_CLAUDE_INGEST_DEDUPE_MS, normalizeClaudeConfigDir } from './service-types'
 import type {
@@ -73,7 +74,7 @@ export abstract class RateLimitServiceLiveUsage extends RateLimitServiceFetchTar
     const now = Date.now()
     const reportHome =
       snapshot.readingAccount?.runtime === 'wsl'
-        ? (snapshot.home ?? null)
+        ? JSON.stringify([localAccountRuntimeTargetKey(snapshot.readingAccount), snapshot.home])
         : slot && configDir
           ? (liveUsageHomeKey(configDir) ?? configDir)
           : snapshot.configDir

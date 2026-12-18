@@ -1,13 +1,17 @@
 import { localAccountRuntimeTargetKey } from '../../../shared/agent-accounts/local-account-runtime'
+import type { GlobalSettings } from '../../../shared/settings/global-settings-types'
+import { toWslExecutionSpace } from '../../../shared/file-access/wsl-paths'
 import { getDefaultWslDistro } from '../../wsl/discovery/distro-catalog'
 import { RateLimitServiceLiveUsage, matchesClaudeUsageAccount } from './service-live-usage'
 import type { ClaudeRuntimeAuthPreparation } from '../../claude-accounts/runtime-auth/runtime-auth-types'
 import type { InactiveClaudeAccount } from '../providers/claude/claude-managed-account-usage'
 import {
+  getSelectedClaudeAccountIdForTarget,
   normalizeClaudeAccountSelectionTarget,
   type ClaudeAccountSelectionTarget,
   type NormalizedClaudeAccountSelectionTarget
 } from '../../claude-accounts/selection/runtime-selection'
+import { getInitialClaudeRateLimitTarget } from '../providers/claude/claude-rate-limit-target'
 import { readUserClaudeConfigDir } from '../../claude-accounts/profiles/claude-profile-paths'
 import { getClaudeProfileRouter } from '../../claude-accounts/profiles/routing/claude-profile-installed-router'
 import type { ClaudeStatusLineRateLimits } from '../../../shared/agent-usage/rate-limits/claude-statusline-rate-limits'
@@ -54,6 +58,16 @@ function matchesClaudeTarget(
 export abstract class RateLimitServiceClaudeAuth extends RateLimitServiceLiveUsage {
   protected pendingClaudeReceipts?: PendingClaudeReceipts
 
+  claudeSelectionKey(settings: GlobalSettings): string {
+    const target = currentClaudeTarget(
+      normalizeClaudeAccountSelectionTarget(getInitialClaudeRateLimitTarget(settings))
+    )
+    return JSON.stringify([
+      localAccountRuntimeTargetKey(target),
+      getSelectedClaudeAccountIdForTarget(settings, target)
+    ])
+  }
+
   setClaudeAuthPreparationResolver(resolver: ClaudeAuthPreparationResolver): void {
     this.claudeAuthPreparationResolver = resolver
   }
@@ -80,6 +94,10 @@ export abstract class RateLimitServiceClaudeAuth extends RateLimitServiceLiveUsa
     right: NormalizedClaudeAccountSelectionTarget
   ): boolean {
     return localAccountRuntimeTargetKey(left) === localAccountRuntimeTargetKey(right)
+  }
+
+  protected matchesCurrentClaudeTarget(source: RateLimitRuntimeTarget | undefined): boolean {
+    return matchesClaudeTarget(currentClaudeTarget(this.claudeFetchTarget), source)
   }
 
   protected shouldAllowClaudePtyFallback(
@@ -200,7 +218,10 @@ export abstract class RateLimitServiceClaudeAuth extends RateLimitServiceLiveUsa
             ? (getClaudeProfileRouter()?.userConfigDir() ?? readUserClaudeConfigDir(process.env))
             : null)
       ),
-      home: authPreparation?.configDir,
+      home:
+        claudeTarget.runtime === 'wsl' && authPreparation
+          ? (authPreparation.wslLinuxConfigDir ?? toWslExecutionSpace(authPreparation.configDir))
+          : authPreparation?.configDir,
       provenance: authPreparation?.provenance ?? 'system',
       readingAccount: authPreparation?.readingAccount
     }
