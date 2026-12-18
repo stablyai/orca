@@ -26,7 +26,7 @@ export function useEmulatorDeviceInventory(
         const raw = await callRuntimeRpc<RawEmulatorDevice[]>(
           emulatorRuntimeTarget(worktreeId),
           'emulator.listDevices',
-          {}
+          { includeShared: true }
         )
         const list = toSimulatorDeviceRows(raw)
         const next = markSimulatorDeviceBooted(list, bootedTarget)

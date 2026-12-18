@@ -1,3 +1,4 @@
+import { EMULATOR_ANDROID_VIDEO_CAPABILITY } from '../../../../../shared/remote-runtime/protocol/emulator-runtime-capabilities'
 import { translate } from '@/i18n/i18n'
 import { useAppStore } from '@/store/index'
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
@@ -202,15 +203,19 @@ export function releaseEmulatorStream(worktreeId: string, session?: string): voi
 }
 
 /** Refuses a server's Android device before anything stops or boots: its picture can't reach here. */
-export function assertEmulatorDeviceShownHere(
+export async function assertEmulatorDeviceShownHere(
   target: RuntimeClientTarget,
   devices: readonly SimulatorDeviceRow[],
   device: string | undefined
-): void {
+): Promise<void> {
   if (
     target.kind === 'environment' &&
     device &&
-    devices.some((d) => d.backend === 'android' && (d.udid === device || d.name === device))
+    devices.some((d) => d.backend === 'android' && (d.udid === device || d.name === device)) &&
+    !(await runtimeEnvironmentSupportsCapability(
+      target.environmentId,
+      EMULATOR_ANDROID_VIDEO_CAPABILITY
+    ))
   ) {
     throw serverAndroidUnsupportedError(target.environmentId)
   }
@@ -222,6 +227,22 @@ export async function attachEmulatorOnRuntime<TResult extends { info?: EmulatorS
   params: Record<string, unknown>,
   target: RuntimeClientTarget = emulatorRuntimeTarget(worktreeId)
 ): Promise<TResult> {
+  const shared = typeof params.device === 'string' && params.device.startsWith('shared-android:')
+  if (shared) {
+    const stream = workspaceStream(worktreeId)
+    const generation = ++stream.generation
+    const result = await callRuntimeRpc<TResult>(target, 'emulator.openSharedAndroid', {
+      device: params.device
+    })
+    if (!result.info || target.kind === 'local') {
+      return result
+    }
+    stream.startedHere = undefined
+    return {
+      ...result,
+      info: await forwardServerStreamInfo(target.environmentId, worktreeId, result.info, generation)
+    }
+  }
   if (target.kind === 'local') {
     return callRuntimeRpc<TResult>(target, 'emulator.attach', { ...params, worktree: worktreeId })
   }
@@ -235,10 +256,18 @@ export async function attachEmulatorOnRuntime<TResult extends { info?: EmulatorS
       releaseEmulatorStream(worktreeId)
     }
   }
+  const android = await runtimeEnvironmentSupportsCapability(
+    target.environmentId,
+    EMULATOR_ANDROID_VIDEO_CAPABILITY
+  )
   const result = await callRuntimeRpc<TResult>(
     target,
     'emulator.attach',
-    { ...params, backend: 'ios', worktree: worktreeId },
+    {
+      ...params,
+      ...(android ? { pairedAndroidVideo: true } : { backend: 'ios' }),
+      worktree: worktreeId
+    },
     // A cold simulator boot on the server takes far longer than an ordinary call.
     { timeoutMs: EMULATOR_ATTACH_RPC_TIMEOUT_MS }
   ).catch((error: unknown) => {

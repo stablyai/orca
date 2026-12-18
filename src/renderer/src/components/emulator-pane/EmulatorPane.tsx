@@ -1,3 +1,5 @@
+import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
+import { emulatorRuntimeTarget } from '@/lib/simulator/runtime/emulator-runtime-target'
 import { emulatorOpeningMessage } from './session/emulator-opening-message'
 import type { Tab } from '../../../../shared/workspace-layout/tab-groups/tab-types'
 import { EmulatorPaneToolbar } from './devices/emulator-pane-toolbar'
@@ -50,7 +52,7 @@ export default function EmulatorPane({ tab, worktreeId, isActive = true }: Emula
   })
   const { inputError, checkOnInteraction } = useEmulatorInputCheck(
     worktreeId,
-    isLive ? (previewUrl ?? null) : null,
+    isLive && !deviceId?.startsWith('shared-android:') ? (previewUrl ?? null) : null,
     streamKey
   )
   const visibleError = error ?? inputError
@@ -84,8 +86,17 @@ export default function EmulatorPane({ tab, worktreeId, isActive = true }: Emula
         }}
         onAttach={() => void attach(selectedUdid ?? undefined)}
         onShutdown={() => void shutdown(selectedUdid ?? undefined)}
-        onHome={() => void sendButton('home')}
-        onRotate={() => void sendRotate()}
+        onHome={() => {
+          if (deviceId?.startsWith('shared-android:')) {
+            void callRuntimeRpc(emulatorRuntimeTarget(worktreeId), 'emulator.sharedAndroidButton', {
+              device: deviceId,
+              key: 'home'
+            })
+          } else {
+            void sendButton('home')
+          }
+        }}
+        onRotate={deviceId?.startsWith('shared-android:') ? undefined : () => void sendRotate()}
       />
 
       {selectionRequired && (
@@ -126,9 +137,21 @@ export default function EmulatorPane({ tab, worktreeId, isActive = true }: Emula
             isLive={isLive}
             visualOrientation={visualOrientation}
             isActive={isActive}
-            onTap={(x, y) => void sendTap(x, y)}
-            onGesture={(points) => void sendGesture(points)}
-            onStreamLost={scrcpyDeviceIdFromStreamUrl(previewUrl) ? markStreamLost : undefined}
+            onTap={(x, y) => {
+              if (!deviceId?.startsWith('shared-android:')) {
+                void sendTap(x, y)
+              }
+            }}
+            onGesture={(points) => {
+              if (!deviceId?.startsWith('shared-android:')) {
+                void sendGesture(points)
+              }
+            }}
+            onStreamLost={
+              scrcpyDeviceIdFromStreamUrl(previewUrl) || previewUrl?.endsWith('/stream.scrcpy')
+                ? markStreamLost
+                : undefined
+            }
           />
         </MobileEmulatorAgentSetupGuideLayer>
       </div>

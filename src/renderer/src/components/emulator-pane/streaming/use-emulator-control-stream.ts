@@ -76,6 +76,7 @@ export function useEmulatorControlStream(
   enabled: boolean,
   scrcpyDeviceId: string | null = null
 ): EmulatorControlStream {
+  const remoteAndroid = wsUrl?.endsWith('/control.scrcpy') === true
   const wsRef = useRef<WebSocket | null>(null)
   const lastTouchRef = useRef<ServeSimTouchFrame | null>(null)
   const keyboardTimerIdsRef = useRef<Set<number>>(new Set())
@@ -205,7 +206,8 @@ export function useEmulatorControlStream(
       const touch = lastTouchRef.current
       if (ws?.readyState === WebSocket.OPEN && touch) {
         try {
-          ws.send(encodeServeSimTouchFrame({ ...touch, type: 'end' }))
+          const end = { ...touch, type: 'end' as const }
+          ws.send(remoteAndroid ? JSON.stringify(end) : encodeServeSimTouchFrame(end))
         } catch {}
       }
       lastTouchRef.current = null
@@ -215,12 +217,19 @@ export function useEmulatorControlStream(
       }
       setConnected(false)
     }
-  }, [cancelKeyboardFrames, clearKeyboardTimers, enabled, releasePressedKeyboardUsages, wsUrl])
+  }, [
+    cancelKeyboardFrames,
+    clearKeyboardTimers,
+    enabled,
+    releasePressedKeyboardUsages,
+    remoteAndroid,
+    wsUrl
+  ])
 
   const sendTouch = useCallback(
     (touch: ServeSimTouchFrame): boolean => {
       // The frame only begins touches while it can interact; later phases must still release.
-      if (scrcpyDeviceId) {
+      if (scrcpyDeviceId && !remoteAndroid) {
         window.api.emulator.sendScrcpyTouch({
           deviceId: scrcpyDeviceId,
           type: touch.type,
@@ -234,14 +243,14 @@ export function useEmulatorControlStream(
         return false
       }
       try {
-        ws.send(encodeServeSimTouchFrame(touch))
+        ws.send(remoteAndroid ? JSON.stringify(touch) : encodeServeSimTouchFrame(touch))
         lastTouchRef.current = touch.type === 'end' ? null : touch
         return true
       } catch {
         return false
       }
     },
-    [getOpenSocket, scrcpyDeviceId]
+    [getOpenSocket, remoteAndroid, scrcpyDeviceId]
   )
 
   const sendKeyboardFrames = useCallback(
@@ -269,35 +278,41 @@ export function useEmulatorControlStream(
     [getOpenSocket, sendKeyboardFrameNow]
   )
 
+  const sendKeyboard = useCallback(
+    async (input: Parameters<typeof window.api.emulator.sendScrcpyKeyboard>[0]) => {
+      if (!remoteAndroid) {
+        return window.api.emulator.sendScrcpyKeyboard(input)
+      }
+      const ws = getOpenSocket()
+      if (!ws) {
+        return false
+      }
+      ws.send(JSON.stringify(input))
+      return true
+    },
+    [getOpenSocket, remoteAndroid]
+  )
+
   const scrcpyKeyboard = useMemo<ScrcpyKeyboard | null>(
     () =>
       scrcpyDeviceId
         ? {
             sendKey: (key, shift) =>
-              void window.api.emulator
-                .sendScrcpyKeyboard({ deviceId: scrcpyDeviceId, key, shift })
-                .catch(() => false),
+              void sendKeyboard({ deviceId: scrcpyDeviceId, key, shift }).catch(() => false),
             sendHidKey: ({ usage, shift, text, button }) => {
               const hid = { usage, shift }
-              void window.api.emulator
-                .sendScrcpyKeyboard(
-                  button === undefined
-                    ? { deviceId: scrcpyDeviceId, hid, text: text ?? '' }
-                    : { deviceId: scrcpyDeviceId, hid, key: button, shift }
-                )
-                .catch(() => false)
+              void sendKeyboard(
+                button === undefined
+                  ? { deviceId: scrcpyDeviceId, hid, text: text ?? '' }
+                  : { deviceId: scrcpyDeviceId, hid, key: button, shift }
+              ).catch(() => false)
             },
-            sendText: (text) =>
-              window.api.emulator
-                .sendScrcpyKeyboard({ deviceId: scrcpyDeviceId, text })
-                .catch(() => false),
+            sendText: (text) => sendKeyboard({ deviceId: scrcpyDeviceId, text }).catch(() => false),
             pasteText: (text) =>
-              window.api.emulator
-                .sendScrcpyKeyboard({ deviceId: scrcpyDeviceId, text, paste: true })
-                .catch(() => false)
+              sendKeyboard({ deviceId: scrcpyDeviceId, text, paste: true }).catch(() => false)
           }
         : null,
-    [scrcpyDeviceId]
+    [scrcpyDeviceId, sendKeyboard]
   )
 
   const reportedOrientation =

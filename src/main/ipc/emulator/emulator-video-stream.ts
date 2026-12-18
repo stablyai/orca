@@ -78,18 +78,22 @@ export function registerEmulatorVideoStreamHandlers(
               owner.send('emulator:frameStreamError', { streamId, message })
             }
           }
-          const stream = new AvccFrameStream(iosVideoStreamUrl, {
-            onFrame: (frame) => {
-              if (!owner.isDestroyed()) {
-                owner.send('emulator:videoStreamFrame', {
-                  streamId,
-                  deviceId: args.deviceId,
-                  ...frame
-                })
-              }
+          const stream = new AvccFrameStream(
+            iosVideoStreamUrl,
+            {
+              onFrame: (frame) => {
+                if (!owner.isDestroyed()) {
+                  owner.send('emulator:videoStreamFrame', {
+                    streamId,
+                    deviceId: args.deviceId,
+                    ...frame
+                  })
+                }
+              },
+              onError: fail
             },
-            onError: fail
-          })
+            iosVideoStreamUrl.endsWith('/stream.scrcpy') ? 0 : undefined
+          )
           pendingSubscription.unsubscribe = () => stream.stop()
           try {
             stream.start()

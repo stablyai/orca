@@ -1,3 +1,4 @@
+import { sharedAndroidDevices } from '../../emulator/android/shared-android-devices'
 import { app, ipcMain, session } from 'electron'
 import { installServeSimControlOriginPolicy } from '../../emulator/serve-sim-control-origin'
 import { registerLazyIpcHandleGroup } from '../lazy-ipc-handle-group'
@@ -47,7 +48,10 @@ export function registerLazyEmulatorHandlers(
     ])
     registerEmulatorFrameStreamHandlers(ipc)
     registerEmulatorVideoStreamHandlers(
-      (id, streamUrl) => pairedForwardAvccUrl(streamUrl) ?? resolveIosVideoStreamUrl(id),
+      (id, streamUrl) =>
+        sharedAndroidDevices.ownsUrl(streamUrl)
+          ? streamUrl
+          : (pairedForwardAvccUrl(streamUrl) ?? resolveIosVideoStreamUrl(id)),
       ipc
     )
     registerEmulatorScrcpyKeyboardHandler(ipc)

@@ -87,7 +87,9 @@ export function EmulatorDeviceFrame({
     setStreamSize(null)
   }
   const canInteract = isLive && !loading && !streamError
-  const scrcpyDeviceId = scrcpyDeviceIdFromStreamUrl(previewUrl)
+  const scrcpyDeviceId = previewUrl?.endsWith('/stream.scrcpy')
+    ? (deviceId ?? null)
+    : scrcpyDeviceIdFromStreamUrl(previewUrl)
   const controlStream = useEmulatorControlStream(wsUrl, canInteract, scrcpyDeviceId)
   const { connected, reportedOrientation, sendTouch } = controlStream
   const visualStreamGeometry = useMemo(

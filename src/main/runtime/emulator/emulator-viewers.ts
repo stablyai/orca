@@ -3,6 +3,7 @@
 // watches, and a workspace teammate's forward reaches only the ports of a simulator they attached to.
 // A desktop still watches while it holds a connection to the simulator's stream, so a pane that went
 // without a word (its window reloaded or crashed while the desktop stayed connected) stops counting.
+import { scrcpyVideoRegistry } from '../../emulator/scrcpy-video-registry'
 import type { RpcContext } from '../rpc/core'
 import { holdsForwardConnection } from '../rpc/methods/workspace-ports/paired-forward-connections'
 import type { EmulatorSessionInfo } from '../../emulator/emulator-types'
@@ -35,6 +36,10 @@ export function emulatorViewerOf(
 
 /** The host loopback ports a live session serves: its stream, input socket and accessibility tree. */
 function sessionPorts(info: EmulatorSessionInfo): number[] {
+  const androidPort = info.backend === 'android' && scrcpyVideoRegistry.pairedPort(info.deviceUdid)
+  if (androidPort) {
+    return [androidPort]
+  }
   return [info.streamUrl, info.wsUrl, info.axUrl].flatMap((raw) => {
     try {
       const port = raw ? Number(new URL(raw).port) : 0
@@ -85,6 +90,11 @@ export class EmulatorViewers {
         )
       }
       this.watching(worktreeId).set(connectionId ?? viewer.device, viewer.device)
+    }
+    if (viewer.connectionId && params.pairedAndroidVideo && result.info?.backend === 'android') {
+      const streamUrl = await scrcpyVideoRegistry.pairedUrl(result.info.deviceUdid)
+      const wsUrl = streamUrl.replace(/^http:/, 'ws:').replace('/stream.scrcpy', '/control.scrcpy')
+      return { ...result, info: { ...result.info, streamUrl, wsUrl } }
     }
     return result
   }

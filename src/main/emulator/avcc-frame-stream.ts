@@ -44,7 +44,7 @@ export class AvccFrameStream {
       }
       response.on('data', (chunk: Buffer) => {
         // serve-sim sends nothing until capture starts; the renderer's first-frame timeout covers that wait.
-        if (this.lastDataAt === 0) {
+        if (this.lastDataAt === 0 && this.stallMs > 0) {
           this.watchForStall(response.socket)
         }
         this.lastDataAt = Date.now()

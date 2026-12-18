@@ -16,7 +16,8 @@ import {
 
 export type RuntimeEmulatorAttachParams = {
   device?: string
-  /** Only devices of this backend; a paired desktop shows a server's iOS simulators only. */
+  /** Request the H.264 transport for an Android session on a paired desktop. */
+  pairedAndroidVideo?: boolean
   backend?: EmulatorBackendKind
   worktree?: string
   focus?: boolean

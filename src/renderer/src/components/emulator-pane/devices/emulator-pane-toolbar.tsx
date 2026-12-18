@@ -18,7 +18,7 @@ type EmulatorPaneToolbarProps = {
   onAttach: () => void
   onShutdown: () => void
   onHome: () => void
-  onRotate: () => void
+  onRotate?: () => void
 }
 
 export function EmulatorPaneToolbar({
@@ -75,7 +75,7 @@ export function EmulatorPaneToolbar({
             size="sm"
             className="h-7 gap-1 px-2 text-xs"
             onClick={onRotate}
-            disabled={!isLive || loading}
+            disabled={!isLive || loading || !onRotate}
             aria-label={t(
               'auto.components.emulator.pane.emulator.pane.toolbar.6bd8dff42a',
               'Rotate'

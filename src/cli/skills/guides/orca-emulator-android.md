@@ -49,6 +49,19 @@ drive the SDK and devices on the host that runs the Orca runtime, including a he
 Orca returns a clear message when the SDK is missing
 (`Android SDK not found. Install Android Studio and set ANDROID_HOME.`).
 
+## Share a phone or running AVD through a paired host
+
+On the computer connected to the device, attach it in the emulator pane, then run
+`ORCA emulator share --environment <hub> --device <local-id> --name "Test phone"`.
+Choose a label that other users can see. Authorized desktops paired with that hub can open
+the device in the hub workspace’s emulator pane and send touch and keyboard input.
+Leave the sharing command running. Press Ctrl+C to remove the device from the hub and
+disconnect its viewers. The USB debugging authorization stays on the device owner.
+
+To install a build from a paired workspace onto your own connected Android device, run
+`ORCA emulator install <relative-apk-path> --on-client --environment <build-host> --worktree <workspace> --device <local-id>`
+on the device owner. The path is relative to the remote worktree.
+
 ## Operations
 
 Use `--json` for agent-driven calls. Unqualified commands target the worktree's active

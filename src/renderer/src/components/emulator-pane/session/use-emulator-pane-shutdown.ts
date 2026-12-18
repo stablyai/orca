@@ -44,11 +44,12 @@ export function useEmulatorPaneShutdown({
         const target = emulatorRuntimeTarget(worktreeId)
         const session = acceptedEmulatorStreamSession(worktreeId)
         const started = emulatorSessionStartedHere(worktreeId)
-        const res = await callRuntimeRpc<{ deviceUdid?: string } | null>(
-          target,
-          'emulator.shutdown',
-          { ...(deviceTarget ? { device: deviceTarget } : {}), worktree: worktreeId }
-        )
+        const res = deviceTarget?.startsWith('shared-android:')
+          ? { deviceUdid: deviceTarget }
+          : await callRuntimeRpc<{ deviceUdid?: string } | null>(target, 'emulator.shutdown', {
+              ...(deviceTarget ? { device: deviceTarget } : {}),
+              worktree: worktreeId
+            })
         if (started) {
           noteEmulatorSessionStopped(worktreeId, started.generation)
         }

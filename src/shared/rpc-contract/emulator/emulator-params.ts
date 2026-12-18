@@ -152,8 +152,8 @@ export const AttachParams = lazyZodSchema(() =>
   z.object({
     userInitiated: z.boolean().optional(),
     device: z.string().optional(),
-    /** Only devices of this backend: a paired desktop can show a server's iOS simulators, not its
-     *  Android emulators. Older servers drop it, so their callers still check what attached. */
+    /** Request the paired video transport when the host advertises Android streaming. */
+    pairedAndroidVideo: z.boolean().optional(),
     backend: z.enum(['ios', 'android']).optional(),
     worktree: z.string().optional(),
     focus: z.boolean().optional()
@@ -184,7 +184,7 @@ export const EmulatorUnregisterActiveParams = lazyZodSchema(() =>
 )
 
 export const EmulatorListDevicesParams = lazyZodSchema(() =>
-  z.object({ worktree: z.string().optional() }).partial()
+  z.object({ worktree: z.string().optional(), includeShared: z.boolean().optional() }).partial()
 )
 
 export const EmulatorAvailabilityParams = lazyZodSchema(() =>
@@ -193,4 +193,12 @@ export const EmulatorAvailabilityParams = lazyZodSchema(() =>
 
 export const EmulatorListSimulatorsParams = lazyZodSchema(() =>
   z.object({ worktree: z.string().optional() }).partial()
+)
+
+export const SharedAndroidDeviceParams = lazyZodSchema(() => z.object({ device: z.string() }))
+export const PublishAndroidDeviceParams = lazyZodSchema(() =>
+  z.object({ name: z.string().trim().min(1).max(96) })
+)
+export const SharedAndroidButtonParams = lazyZodSchema(() =>
+  z.object({ device: z.string(), key: z.literal('home') })
 )

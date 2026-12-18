@@ -3,6 +3,12 @@ import { CLI_GLOBAL_FLAGS as GLOBAL_FLAGS } from '../../shared/cli/cli-argument-
 
 export const EMULATOR_COMMAND_SPECS: CommandSpec[] = [
   {
+    path: ['emulator', 'share'],
+    summary: 'Share an attached Android device with desktops paired to a hub until Ctrl+C',
+    usage: 'orca emulator share --environment <hub> --device <local-id> --name <display-name>',
+    allowedFlags: [...GLOBAL_FLAGS, 'device', 'name']
+  },
+  {
     path: ['emulator', 'list'],
     summary: "List the worktree's attached emulator sessions (iOS and Android)",
     usage: 'orca emulator list [--worktree <selector>] [--json]',
@@ -90,8 +96,18 @@ export const EMULATOR_COMMAND_SPECS: CommandSpec[] = [
   {
     path: ['emulator', 'install'],
     summary: 'Install an APK onto the target Android device',
-    usage: 'orca emulator install <apkPath> [--reinstall] [--device <id>] [--json]',
-    allowedFlags: [...GLOBAL_FLAGS, 'device', 'emulator', 'worktree', 'path', 'reinstall'],
+    booleanFlags: ['on-client'],
+    usage:
+      'orca emulator install <apkPath> [--on-client --environment <build-host> --worktree <selector> --device <id>] [--reinstall] [--device <id>] [--json]',
+    allowedFlags: [
+      ...GLOBAL_FLAGS,
+      'device',
+      'emulator',
+      'worktree',
+      'path',
+      'reinstall',
+      'on-client'
+    ],
     positionalArgs: ['path']
   },
   {

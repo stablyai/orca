@@ -21,5 +21,8 @@ export function pairedForwardAvccUrl(streamUrl: string | undefined): string | nu
   ) {
     return null
   }
+  if (url.pathname.endsWith('/stream.scrcpy')) {
+    return url.toString()
+  }
   return deriveAvccUrlFromStreamUrl(url.toString()) ?? null
 }

@@ -1,5 +1,5 @@
-import { useEmulatorDeviceInventory } from '../devices/use-emulator-device-inventory'
 import type { EmulatorSelectionRequired } from '../../../../../shared/emulator/emulator-opening-preferences'
+import { useEmulatorDeviceInventory } from '../devices/use-emulator-device-inventory'
 import { useConfiguredDefaultEmulatorUdid } from './use-configured-default-emulator-udid'
 import { supportsEmulatorOpeningPreferences } from '@/lib/simulator/launch/emulator-opening-preferences-capability'
 import { useCallback, useEffect, useRef, useState } from 'react'
@@ -8,7 +8,7 @@ import {
   assertEmulatorDeviceShownHere,
   attachEmulatorOnRuntime
 } from '@/lib/simulator/runtime/emulator-runtime-attach'
-import { useAppStore } from '@/store/index'
+import { setEmulatorTabLabel } from './set-emulator-tab-label'
 import {
   deviceLabel,
   simulatorPreviewStreamUrl,
@@ -103,9 +103,7 @@ export function useEmulatorPaneSession({
       if (info?.deviceUdid || info?.device) {
         setSelectedUdid(info.deviceUdid || info.device || null)
       }
-      if (tabId) {
-        useAppStore.getState().setTabLabel(tabId, displayName)
-      }
+      setEmulatorTabLabel(tabId, displayName)
     },
     [devices, markDeviceBooted, resetVisualOrientation, tabId]
   )
@@ -127,7 +125,7 @@ export function useEmulatorPaneSession({
       setError(null)
       if (tabId) {
         const row = devices.find((device) => device.udid === target || device.name === target)
-        useAppStore.getState().setTabLabel(tabId, row?.name || SIMULATOR_DEFAULT_TAB_LABEL)
+        setEmulatorTabLabel(tabId, row?.name || SIMULATOR_DEFAULT_TAB_LABEL)
       }
     },
     [devices, resetVisualOrientation, selectedUdid, session, setDevices, tabId]
@@ -149,9 +147,7 @@ export function useEmulatorPaneSession({
       setSelectionRequired(null)
       setLoading(true)
       setError(null)
-      if (tabId) {
-        useAppStore.getState().setTabLabel(tabId, 'Starting…')
-      }
+      setEmulatorTabLabel(tabId, 'Starting…')
       let requestedTarget: string | undefined
       try {
         let list = devices
@@ -173,7 +169,10 @@ export function useEmulatorPaneSession({
           deviceTarget ||
           (!automatic ? (selectedUdid ?? configuredDefaultUdid ?? undefined) : undefined)
         requestedTarget = target
-        assertEmulatorDeviceShownHere(runtimeTarget, list, target)
+        await assertEmulatorDeviceShownHere(runtimeTarget, list, target)
+        if (request !== attachRequestRef.current) {
+          return
+        }
         if (target) {
           setSelectedUdid(target)
         }
@@ -206,9 +205,7 @@ export function useEmulatorPaneSession({
           suppressAutoAttachRef.current = true
           setSelectionRequired(res.selectionRequired)
           setSelectedUdid(null)
-          if (tabId) {
-            useAppStore.getState().setTabLabel(tabId, SIMULATOR_DEFAULT_TAB_LABEL)
-          }
+          setEmulatorTabLabel(tabId, SIMULATOR_DEFAULT_TAB_LABEL)
           return
         }
         const attached = !!res?.attached
@@ -219,10 +216,10 @@ export function useEmulatorPaneSession({
           void refreshDevices(bootedTarget)
         }
       } catch (e: unknown) {
-        if (request !== attachRequestRef.current) {
-          return
-        }
-        if (requestedTarget && liveTargetRef.current === requestedTarget) {
+        if (
+          request !== attachRequestRef.current ||
+          (requestedTarget && liveTargetRef.current === requestedTarget)
+        ) {
           return
         }
         // Prevent mount auto-attach from erasing actionable setup errors.
@@ -232,7 +229,7 @@ export function useEmulatorPaneSession({
         setSelectedUdid((selected) => liveTargetRef.current ?? selected)
         if (tabId) {
           const label = liveTargetRef.current ? session?.info?.displayName : undefined
-          useAppStore.getState().setTabLabel(tabId, label ?? SIMULATOR_DEFAULT_TAB_LABEL)
+          setEmulatorTabLabel(tabId, label ?? SIMULATOR_DEFAULT_TAB_LABEL)
         }
       } finally {
         if (mountedRef.current && request === attachRequestRef.current) {

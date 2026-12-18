@@ -167,6 +167,7 @@ export const HANDLER_GROUPS: readonly HandlerGroup[] = [
     keys: [
       'emulator list',
       'emulator devices',
+      'emulator share',
       'emulator attach',
       'emulator tap',
       'emulator type',

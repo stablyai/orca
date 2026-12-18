@@ -38,11 +38,14 @@ export function EmulatorScreenStreamContent({
 }: EmulatorScreenStreamContentProps) {
   const t = useTranslate()
   const androidDeviceId = scrcpyDeviceIdFromStreamUrl(previewUrl)
+  const pairedAndroid = previewUrl?.endsWith('/stream.scrcpy') === true
   const iosVideoSession =
-    !androidDeviceId && deviceId && previewUrl ? `${deviceId}\n${previewUrl}\n${streamKey}` : null
+    !androidDeviceId && !pairedAndroid && deviceId && previewUrl
+      ? `${deviceId}\n${previewUrl}\n${streamKey}`
+      : null
   const [failedIosVideoSession, setFailedIosVideoSession] = useState<string | null>(null)
   const iosVideo = iosVideoSession !== null && iosVideoSession !== failedIosVideoSession
-  const videoDeviceId = androidDeviceId ?? (iosVideo ? deviceId : undefined)
+  const videoDeviceId = androidDeviceId ?? (iosVideo || pairedAndroid ? deviceId : undefined)
 
   const { canvasRef, error: videoError } = useEmulatorVideoStream(
     videoDeviceId,
@@ -50,16 +53,16 @@ export function EmulatorScreenStreamContent({
     showStream && Boolean(videoDeviceId),
     onStreamSize,
     iosVideo ? 'avcc' : 'annex-b',
-    iosVideo ? previewUrl : undefined
+    iosVideo || pairedAndroid ? previewUrl : undefined
   )
   const iosVideoFailed = iosVideo && Boolean(videoError)
-  const jpeg = !androidDeviceId && (!iosVideo || iosVideoFailed)
+  const jpeg = !pairedAndroid && !androidDeviceId && (!iosVideo || iosVideoFailed)
   const frameStream = useEmulatorFrameStream(
     jpeg ? previewUrl : undefined,
     streamKey,
     showStream && Boolean(previewUrl) && jpeg
   )
-  const mediaError = frameStream.error ?? (androidDeviceId ? videoError : null)
+  const mediaError = frameStream.error ?? (androidDeviceId || pairedAndroid ? videoError : null)
 
   useEffect(() => {
     if (iosVideoFailed) {

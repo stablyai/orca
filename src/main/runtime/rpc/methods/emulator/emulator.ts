@@ -1,3 +1,5 @@
+import { sharedAndroidDevices } from '../../../../emulator/android/shared-android-devices'
+import { SHARED_ANDROID_METHODS } from './shared-android-devices'
 import { defineMethod } from '../../core'
 import path from 'node:path'
 import { z } from 'zod'
@@ -38,6 +40,7 @@ const InstallParams = lazyZodSchema(() =>
 )
 
 export const EMULATOR_METHODS = [
+  ...SHARED_ANDROID_METHODS,
   defineMethod({
     name: 'emulator.list',
     permission: 'workspace',
@@ -147,7 +150,12 @@ export const EMULATOR_METHODS = [
     permission: 'workspace',
     share: 'not-shared',
     params: EmulatorListDevicesParams,
-    handler: async (params, { runtime }) => runtime.emulatorListDevices(params)
+    handler: async (params, context) => {
+      const local = await context.runtime.emulatorListDevices(params)
+      return !params.includeShared || (context.callerScope && context.callerScope.kind !== 'owner')
+        ? local
+        : [...local, ...sharedAndroidDevices.list()]
+    }
   }),
   defineMethod({
     name: 'emulator.install',
