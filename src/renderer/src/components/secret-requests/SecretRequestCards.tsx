@@ -47,10 +47,13 @@ export function SecretRequestCard({
     : verifyTriesLeft !== undefined
       ? t(
           'secretRequests.card.verify',
-          'Only checked against the value set on this host. Nothing is kept or handed to the agent; it learns only whether it matched.'
+          'Only checked against the value set on this host and never handed to the agent; it learns only whether it matched. Nothing is saved; a match stays in memory until Orca restarts, only to mask it in output.'
         )
       : card.scope === 'once'
-        ? t('secretRequests.card.once', 'Used for this request only, then forgotten.')
+        ? t(
+            'secretRequests.card.once',
+            'Used for this request only, not kept as a project secret. Orca on this host holds it in memory until it restarts, only to mask it in output.'
+          )
         : card.scope === 'bot'
           ? t(
               'secretRequests.card.keptForBot',

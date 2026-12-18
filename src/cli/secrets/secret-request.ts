@@ -233,7 +233,7 @@ export const SECRET_HANDLERS: Record<string, CommandHandler> = {
     if (verify && (flags.has('scope') || flags.has('project') || command.length > 0)) {
       throw new RuntimeClientError(
         'invalid_argument',
-        '--verify keeps and hands over nothing, so it takes no --scope, --project or command after --.'
+        '--verify saves and hands over nothing, so it takes no --scope, --project or command after --.'
       )
     }
     if (command.length > 0 && client.isRemote) {

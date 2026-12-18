@@ -19,8 +19,8 @@ export const SECRET_COMMAND_SPECS: CommandSpec[] = [
       'Prints only "<NAME> provided", "<NAME> declined" or "<NAME> expired"; the value never appears in this command\'s output.',
       'With `-- <command>`, runs the command with <NAME> in its environment and replaces the value in its output.',
       'Without a command, prints `file:` with a private file holding the value; Orca tries to delete it after 10 minutes. Read it into the command that needs it, never print it, and delete it when done.',
-      "--scope project (default) keeps the value as a secret of this workspace's project, given to its terminals and agents from then on. --scope bot keeps it in the asking bot's project and records a grant for that bot. Either way it replaces a project secret of the same name. Bot turns never get project secrets: a bot asks again for a later command. --scope once keeps nothing.",
-      '--verify compares the answer with the value `orca secret set --name <NAME>` sealed on the host and prints only "<NAME> matched (tries: n)", "<NAME> mismatched (tries: 3)", "<NAME> declined" or "<NAME> expired". Nothing is kept or handed over; up to 3 tries.',
+      "--scope project (default) keeps the value as a secret of this workspace's project, given to its terminals and agents from then on. --scope bot keeps it in the asking bot's project; the bot itself is granted nothing. Either way it replaces a project secret of the same name. Bot turns never get project secrets: a bot asks again for a later command. --scope once keeps no project secret; the host holds the value in memory until Orca restarts, only to mask it in output.",
+      '--verify compares the answer with the value `orca secret set --name <NAME>` sealed on the host and prints only "<NAME> matched (tries: n)", "<NAME> mismatched (tries: 3)", "<NAME> declined" or "<NAME> expired". Nothing is saved or handed over; up to 3 tries.',
       'Treat mismatched like declined: stop and change nothing.'
     ]
   },

@@ -10107,7 +10107,7 @@
     }
   },
   "secretRequests": {
-    "once": "Used for this request only, then forgotten.",
+    "once": "Used for this request only, not kept as a project secret. Orca on the host holds it in memory until it restarts, only to mask it in output.",
     "keptForBot": "Kept sealed on the host as a secret of {{keptIn}}'s project, replacing any {{name}} there. The project's terminals and agents get it; bot turns don't.",
     "keptForProject": "Kept sealed on the host as a secret of {{keptIn}}, replacing any {{name}} there. The project's terminals and agents get it; bot turns don't.",
     "subtitle": "An agent asks for a secret",
@@ -10116,7 +10116,7 @@
     "valueLabel": "Value for {{name}}",
     "privacy": "The value stays out of the agent's chat and is masked in its command output, but the agent can still use it.",
     "verifySubtitle": "An agent asks you to confirm a secret",
-    "verify": "Only checked against the value set on the host. Nothing is kept or handed to the agent; it learns only whether it matched.",
+    "verify": "Only checked against the value set on the host and never handed to the agent; it learns only whether it matched. Nothing is saved; a match stays in memory until Orca restarts, only to mask it in output.",
     "tryAgain": "That didn't match. Try again ({{left}} of {{total}} left).",
     "check": "Check",
     "setsVerifyValue": "Sealed on the host for agents to check your answers against later. They never receive it.",

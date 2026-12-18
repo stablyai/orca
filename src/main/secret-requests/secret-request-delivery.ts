@@ -15,8 +15,8 @@ export const SECRET_REQUEST_FILE_TTL_MS = 10 * 60_000
 export type SecretRequestKeepers = {
   listProjects: () => Project[]
   updateProject: (projectId: string, updates: ProjectUpdateArgs['updates']) => Project
-  /** Refuses when the bot no longer belongs to `projectId`. */
-  grantBotSecret: (botId: string, projectId: string, name: string) => Promise<void>
+  /** Undefined once the bot is gone. Bots get no grant: bot turns receive no project secrets. */
+  botProjectId: (botId: string) => string | undefined
 }
 
 export function secretRequestFolder(): string {
@@ -55,6 +55,9 @@ async function keep(
   if (!project) {
     throw new Error('Project not found on this host.')
   }
+  if (target.scope === 'bot' && keepers.botProjectId(target.botId) !== project.id) {
+    throw new Error(`${target.keptIn} is no longer in that project; nothing was saved.`)
+  }
   // Sealing first: a host without an encrypted store refuses before the project changes.
   await getHostProjectSecretBindingStore().setBinding(
     { projectId: project.id, name, kind: 'host-vault', literalValue: value },
@@ -69,14 +72,6 @@ async function keep(
       `${reason} The value is sealed on this host as ${name}, replacing any earlier value; it applies once ${name} is declared in the project.`,
       { cause: error }
     )
-  }
-  if (target.scope === 'bot') {
-    await keepers.grantBotSecret(target.botId, project.id, name).catch((error: unknown) => {
-      const reason = error instanceof Error ? error.message : String(error)
-      throw new Error(`${reason} The value was kept in the project but not granted to the bot.`, {
-        cause: error
-      })
-    })
   }
 }
 
@@ -126,14 +121,16 @@ export function createSecretRequestDelivery(
       createDirectory: true,
       requirePrivateWindowsFile: true
     })
+    // Timed from staging: however long keeping takes doesn't extend the file's life.
+    const forget = setTimeout(() => void removeStaged(file), SECRET_REQUEST_FILE_TTL_MS)
+    forget.unref?.()
     try {
       await keep(keepers, target, card.name, value)
     } catch (error) {
+      clearTimeout(forget)
       await removeStaged(file)
       throw error
     }
-    const forget = setTimeout(() => void removeStaged(file), SECRET_REQUEST_FILE_TTL_MS)
-    forget.unref?.()
     return file
   }
 }
