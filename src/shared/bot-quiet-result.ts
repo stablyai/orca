@@ -1,3 +1,4 @@
+import { trailingInlineMarkerCut } from './bot-quiet-inline-marker'
 import { isTextBlock, type NativeChatBlock } from './native-chat/native-chat-types'
 
 /** A bot's whole final reply can be this marker to stay silent. */
@@ -23,7 +24,6 @@ export function isQuietBotResult(message: string): boolean {
 }
 
 const INLINE_MARKER_START = new RegExp(`^${BOT_QUIET_MARKER}${MARKER_TAIL}[ \\t]+`, 'u')
-const INLINE_MARKER_END = /[.!?][ \t]+([`*_]*N\S*)$/
 const LEADING_MARKER_LINES = new RegExp(
   `^(?:[ \\t]*[\`*_]*${BOT_QUIET_MARKER}${MARKER_TAIL}[ \\t]*\\r?\\n(?:[ \\t]*\\r?\\n)*)+`,
   'u'
@@ -35,24 +35,29 @@ function withoutLeadingMarker(message: string): string {
   return prefix ? start.slice(prefix[0].length) : message
 }
 
-function withoutTrailingMarker(message: string, matches: (text: string) => boolean): string {
+function withoutTrailingMarker(message: string, streaming: boolean): string {
   let end = message.trimEnd().length
-  const lastLineMatches = message.includes('\n', end) ? isQuietBotResult : matches
+  const streamLastLine = streaming && !message.includes('\n', end)
   let skippedMarker = false
   while (end > 0) {
     const start = message.lastIndexOf('\n', end - 1) + 1
     const line = message.slice(start, end).trimEnd()
     const words = line.trimStart()
     // A partial marker is only possible on the line the model is still writing.
-    const matchesMarker = skippedMarker ? isQuietBotResult : lastLineMatches
+    const streamingLine = !skippedMarker && streamLastLine
+    const matchesMarker = streamingLine ? isGrowingMarker : isQuietBotResult
     if (matchesMarker(words) || (skippedMarker && !words)) {
       skippedMarker = true
       end = start - 1
       continue
     }
-    const inline = INLINE_MARKER_END.exec(line)
-    if (inline && matchesMarker(inline[1]!)) {
-      return message.slice(0, start + inline.index + 1)
+    const cut = trailingInlineMarkerCut(line, {
+      marker: BOT_QUIET_MARKER,
+      streamingLine,
+      matchesMarker
+    })
+    if (cut !== -1) {
+      return message.slice(0, start + cut)
     }
     return skippedMarker ? message.slice(0, start + line.length) : message
   }
@@ -64,7 +69,7 @@ export function stripQuietBotMarker(message: string): string {
   if (!message.includes(BOT_QUIET_MARKER)) {
     return message
   }
-  const cleaned = withoutTrailingMarker(withoutLeadingMarker(message), isQuietBotResult)
+  const cleaned = withoutTrailingMarker(withoutLeadingMarker(message), false)
   return cleaned.trim() && !isQuietBotResult(cleaned) ? cleaned : message
 }
 
@@ -112,7 +117,7 @@ export function quietBotAnswer(
   if (row.streaming) {
     return {
       quiet: false,
-      words: withoutTrailingMarker(withoutLeadingMarker(words), isGrowingMarker),
+      words: withoutTrailingMarker(withoutLeadingMarker(words), true),
       nothingToReport: false
     }
   }
