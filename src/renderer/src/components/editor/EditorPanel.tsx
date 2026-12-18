@@ -215,7 +215,8 @@ function EditorPanelInner({
     isChangesMode,
     hasGitBaseline: activeFileHasGitBaseline,
     canOpenWorkspaceFileBrowser,
-    ...customEditors
+    ...customEditors,
+    diffContent: diffContents[activeFile.id]
   })
 
   const { handleOpenDiffTargetFile, handleOpenMarkdownPreview } = editorPanelFileActions(
