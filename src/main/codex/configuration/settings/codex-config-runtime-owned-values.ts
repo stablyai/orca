@@ -6,6 +6,7 @@ import {
   applyCodexSharedSqliteHome,
   readCodexSharedSqliteHome
 } from '../toml/config-toml-shared-sqlite-home'
+import { stripOAuthOnlyHomeModelProviderPin } from './codex-config-oauth-provider-guard'
 
 /**
  * Values the managed home owns: never mirrored from, or promoted to, the user's own config.
@@ -32,7 +33,11 @@ export function applyMeasuredRuntimeOwnedConfig(
   daemonSocketPathExceedsLimit: boolean
 ): string {
   return applyCodexSharedSqliteHome(
-    applyCodexDaemonOverride(config, runtimeHomePath, daemonSocketPathExceedsLimit),
+    applyCodexDaemonOverride(
+      stripOAuthOnlyHomeModelProviderPin(config, runtimeHomePath),
+      runtimeHomePath,
+      daemonSocketPathExceedsLimit
+    ),
     readCodexSharedSqliteHome(previousConfig ?? '')
   )
 }
