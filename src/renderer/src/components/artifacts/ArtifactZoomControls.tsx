@@ -7,10 +7,13 @@ import { ARTIFACT_ZOOM_MAX, ARTIFACT_ZOOM_MIN, stepArtifactZoom } from './artifa
 export function ArtifactZoomControls({
   zoom,
   onZoomChange,
+  max = ARTIFACT_ZOOM_MAX,
   size = 'icon-sm'
 }: {
   zoom: number
   onZoomChange: (zoom: number) => void
+  /** Highest reachable zoom; defaults to the full range. */
+  max?: number
   size?: 'icon-xs' | 'icon-sm'
 }): React.JSX.Element {
   const t = useTranslate()
@@ -61,8 +64,8 @@ export function ArtifactZoomControls({
             variant="ghost-muted"
             size={size}
             aria-label={zoomInLabel}
-            disabled={zoom >= ARTIFACT_ZOOM_MAX}
-            onClick={() => onZoomChange(stepArtifactZoom(zoom, 1))}
+            disabled={zoom >= max - 0.001}
+            onClick={() => onZoomChange(stepArtifactZoom(zoom, 1, max))}
           >
             <ZoomIn />
           </Button>

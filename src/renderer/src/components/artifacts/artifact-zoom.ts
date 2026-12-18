@@ -4,12 +4,16 @@ export const ARTIFACT_ZOOM_MIN = 0.5
 export const ARTIFACT_ZOOM_MAX = 3
 
 /** The next browser-style zoom stop in `direction`, or the bound at either end. */
-export function stepArtifactZoom(zoom: number, direction: 1 | -1): number {
+export function stepArtifactZoom(
+  zoom: number,
+  direction: 1 | -1,
+  max: number = ARTIFACT_ZOOM_MAX
+): number {
   const next =
     direction === 1
-      ? ARTIFACT_ZOOM_LEVELS.find((level) => level > zoom + 0.001)
+      ? ARTIFACT_ZOOM_LEVELS.find((level) => level > zoom + 0.001 && level <= max)
       : ARTIFACT_ZOOM_LEVELS.findLast((level) => level < zoom - 0.001)
-  return next ?? (direction === 1 ? ARTIFACT_ZOOM_MAX : ARTIFACT_ZOOM_MIN)
+  return next ?? (direction === 1 ? max : ARTIFACT_ZOOM_MIN)
 }
 
 export function clampArtifactZoom(zoom: number): number {
