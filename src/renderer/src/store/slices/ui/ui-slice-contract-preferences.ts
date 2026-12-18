@@ -234,6 +234,8 @@ export type UISlicePersistence = {
   ) => void
   uiZoomLevel: number
   setUIZoomLevel: (level: number) => void
+  sidebarZoomLevel: number | undefined
+  setSidebarZoomLevel: (level: number) => void
   editorFontZoomLevel: number
   setEditorFontZoomLevel: (level: number) => void
   /** Per-window native chat text size override in secondary windows; null in main. */

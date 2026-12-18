@@ -143,6 +143,8 @@ export type PersistedUIState = {
   activityInboxStatusFilter?: ActivityInboxStatusFilter
   collapsedGroups: string[]
   uiZoomLevel: number
+  /** Absent means the sidebar follows `uiZoomLevel`, as it did before it had its own zoom. */
+  sidebarZoomLevel?: number
   editorFontZoomLevel: number
   /** Per-window native chat text size for secondary windows (px, 12–28); main uses settings.nativeChatAppearance.fontSize. */
   nativeChatFontSize?: number

@@ -7,7 +7,9 @@ export function getVirtualRowAnchorRect(element: HTMLDivElement) {
   }
 
   // Why: measuring the sticky position can make scroll restoration oscillate.
-  const top = parent.getBoundingClientRect().top + Number(worktreeVirtualRowStart)
-  const height = Number(worktreeVirtualRowSize)
+  // Slots are in the list's own pixels; a zoomed sidebar paints them at viewport scale.
+  const zoom = element.currentCSSZoom || 1
+  const top = parent.getBoundingClientRect().top + Number(worktreeVirtualRowStart) * zoom
+  const height = Number(worktreeVirtualRowSize) * zoom
   return { top, height, bottom: top + height, isSticky: worktreeStickyHeaderActive !== undefined }
 }

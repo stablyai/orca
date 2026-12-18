@@ -1,4 +1,5 @@
 import { normalizeStatusBarUsageFormat } from '../../../../../shared/status-bar/status-bar-usage-format'
+import { normalizeSidebarZoomLevel } from '../../../../../shared/app-lifecycle/windows/sidebar-zoom-level'
 import type { UISlice, UISliceGet, UISliceSet } from './ui-slice-contract'
 import type { AppState } from '../../types'
 import { normalizeRightSidebarRoute } from '../right-sidebar/right-sidebar-route'
@@ -30,7 +31,6 @@ import {
   filterSetupScriptPromptDismissalsToValidRepos,
   sanitizeSetupScriptPromptDismissals
 } from '../../../runtime/repo-hooks/setup-script-prompt'
-import { isBundledPetId, DEFAULT_PET_ID } from '../../../components/pet/pet-model-ids'
 import { getRepoHostIdentity } from '../../../../../shared/repository/repo-host-identity'
 import {
   withWslMovedRepoIds,
@@ -51,7 +51,8 @@ import {
   sanitizePersistedSidebarWidth,
   keepUnchangedHydratedFields,
   hydratedFieldsAreState,
-  clampPetSize
+  clampPetSize,
+  resolveHydratedPetId
 } from './ui-slice-hydration-sanitizers'
 import {
   hydrateOneShotNoticesSeen,
@@ -142,6 +143,7 @@ export function createUiHydrationActions(set: UISliceSet, _get: UISliceGet): Par
           ),
           collapsedGroups: new Set(ui.collapsedGroups ?? []),
           uiZoomLevel: ui.uiZoomLevel ?? 0,
+          sidebarZoomLevel: normalizeSidebarZoomLevel(ui.sidebarZoomLevel),
           editorFontZoomLevel: ui.editorFontZoomLevel ?? 0,
           nativeChatFontSize:
             typeof ui.nativeChatFontSize === 'number' && Number.isFinite(ui.nativeChatFontSize)
@@ -171,20 +173,7 @@ export function createUiHydrationActions(set: UISliceSet, _get: UISliceGet): Par
             fallback: PET_SIZE_DEFAULT
           }),
           customPets,
-          // Why: fall back to default when the persisted id is unknown (e.g. custom pet removed elsewhere) so the overlay renders.
-          petId: ((): string => {
-            const id = petId
-            if (typeof id !== 'string') {
-              return DEFAULT_PET_ID
-            }
-            if (isBundledPetId(id)) {
-              return id
-            }
-            if (customPets.some((m) => m.id === id)) {
-              return id
-            }
-            return DEFAULT_PET_ID
-          })(),
+          petId: resolveHydratedPetId(petId, customPets),
           dismissedUpdateVersion: ui.dismissedUpdateVersion ?? null,
           ...hydrateUnexpectedSignoutDismissal(s, ui.dismissedUnexpectedSignoutVersion),
           // Reject channels unknown to this build; activeChannel falls back only on null, otherwise leaking invalid values to listBuilds/controls.

@@ -103,7 +103,12 @@ export default function WorktreeContextMenuView({ model }: { model: WorktreeCont
     setOpenEvent(event.nativeEvent)
     setContextWorktrees(nextWorktrees)
     const bounds = event.currentTarget.getBoundingClientRect()
-    setMenuPoint({ x: event.clientX - bounds.left, y: event.clientY - bounds.top })
+    // The anchor is placed in the row's CSS pixels, which a zoomed sidebar scales.
+    const zoom = event.currentTarget.currentCSSZoom || 1
+    setMenuPoint({
+      x: (event.clientX - bounds.left) / zoom,
+      y: (event.clientY - bounds.top) / zoom
+    })
 
     if (nextWorktrees.length > 1 || worktree.isArchived) {
       setOpenedWorkspaceClaim(null)

@@ -20,6 +20,7 @@ import '../../../../../shared/orca-profiles/constants'
 import type { UISlice } from './ui-slice-contract'
 import { isSafePersistedRecordKey } from '../../../../../shared/agent-session/view/pane-key-timestamp-record'
 import { clampSidebarWidth } from '../../../../../shared/ui-chrome/window-chrome-ui-state'
+import { isBundledPetId, DEFAULT_PET_ID } from '../../../components/pet/pet-model-ids'
 
 export {
   sanitizeActivityBarArrangement,
@@ -179,6 +180,23 @@ export function clampPetSize(
     return defaults.fallback
   }
   return Math.max(defaults.min, Math.min(defaults.max, Math.round(size)))
+}
+
+// Why: fall back to default when the persisted id is unknown (e.g. custom pet removed elsewhere) so the overlay renders.
+export function resolveHydratedPetId(
+  id: string | null | undefined,
+  customPets: readonly { id: string }[]
+): string {
+  if (typeof id !== 'string') {
+    return DEFAULT_PET_ID
+  }
+  if (isBundledPetId(id)) {
+    return id
+  }
+  if (customPets.some((m) => m.id === id)) {
+    return id
+  }
+  return DEFAULT_PET_ID
 }
 
 export function hydrateUnexpectedSignoutDismissal(
