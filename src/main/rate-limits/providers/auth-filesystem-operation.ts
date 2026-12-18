@@ -1,10 +1,19 @@
 import { parseWslUncPath } from '../../../shared/file-access/wsl-paths'
+import { stripWin32LongPathPrefix } from '../../../shared/file-access/windows-path-access'
 import { PromiseSettlementWaiters } from '../../../shared/concurrency/promise-settlement-waiters'
 
-const MAX_CONCURRENT_WSL_AUTH_OPERATIONS = 2
-const activeWslOperationDistros = new Set<string>()
-const queuedWslOperations: QueuedWslOperation<unknown>[] = []
-let activeWslOperationCount = 0
+type WslAuthLane = {
+  limit: number
+  activeDistros: Set<string>
+  queue: QueuedWslOperation<unknown>[]
+}
+
+function createWslAuthLane(limit: number): WslAuthLane {
+  return { limit, activeDistros: new Set(), queue: [] }
+}
+
+// Keep one Pi UNC read separate from the two slots used by existing auth providers.
+const wslAuthLanes = { default: createWslAuthLane(2), pi: createWslAuthLane(1) }
 
 type QueuedWslOperation<T> = {
   distroKey: string
@@ -20,26 +29,27 @@ function getAbortReason(signal?: AbortSignal): unknown {
   return signal?.reason ?? new Error('Auth filesystem operation aborted')
 }
 
-function finishWslOperation<T>(task: QueuedWslOperation<T>, settle: () => void): void {
+function finishWslOperation<T>(
+  lane: WslAuthLane,
+  task: QueuedWslOperation<T>,
+  settle: () => void
+): void {
   if (task.state !== 'running') {
     return
   }
   task.state = 'settled'
-  activeWslOperationCount -= 1
-  activeWslOperationDistros.delete(task.distroKey)
+  lane.activeDistros.delete(task.distroKey)
   settle()
-  pumpWslOperations()
+  pumpWslOperations(lane)
 }
 
-function pumpWslOperations(): void {
-  while (activeWslOperationCount < MAX_CONCURRENT_WSL_AUTH_OPERATIONS) {
-    const nextIndex = queuedWslOperations.findIndex(
-      (task) => !activeWslOperationDistros.has(task.distroKey)
-    )
+function pumpWslOperations(lane: WslAuthLane): void {
+  while (lane.activeDistros.size < lane.limit) {
+    const nextIndex = lane.queue.findIndex((task) => !lane.activeDistros.has(task.distroKey))
     if (nextIndex === -1) {
       return
     }
-    const task = queuedWslOperations.splice(nextIndex, 1)[0]
+    const task = lane.queue.splice(nextIndex, 1)[0]
     if (!task || task.state !== 'queued') {
       continue
     }
@@ -50,8 +60,7 @@ function pumpWslOperations(): void {
       continue
     }
     task.state = 'running'
-    activeWslOperationCount += 1
-    activeWslOperationDistros.add(task.distroKey)
+    lane.activeDistros.add(task.distroKey)
     void Promise.resolve()
       .then(() => {
         if (task.neededSignal.aborted) {
@@ -60,13 +69,14 @@ function pumpWslOperations(): void {
         return task.operation()
       })
       .then(
-        (value) => finishWslOperation(task, () => task.resolve(value)),
-        (error: unknown) => finishWslOperation(task, () => task.reject(error))
+        (value) => finishWslOperation(lane, task, () => task.resolve(value)),
+        (error: unknown) => finishWslOperation(lane, task, () => task.reject(error))
       )
   }
 }
 
 function scheduleWslAuthFilesystemOperation<T>(
+  lane: WslAuthLane,
   distroKey: string,
   neededSignal: AbortSignal,
   operation: () => Promise<T>
@@ -84,26 +94,27 @@ function scheduleWslAuthFilesystemOperation<T>(
           return
         }
         task.state = 'settled'
-        const index = queuedWslOperations.indexOf(task as QueuedWslOperation<unknown>)
+        const index = lane.queue.indexOf(task as QueuedWslOperation<unknown>)
         if (index !== -1) {
-          queuedWslOperations.splice(index, 1)
+          lane.queue.splice(index, 1)
         }
         reject(getAbortReason(neededSignal))
-        pumpWslOperations()
+        pumpWslOperations(lane)
       }
     }
     neededSignal.addEventListener('abort', task.onAbort, { once: true })
-    queuedWslOperations.push(task as QueuedWslOperation<unknown>)
-    queueMicrotask(pumpWslOperations)
+    lane.queue.push(task as QueuedWslOperation<unknown>)
+    queueMicrotask(() => pumpWslOperations(lane))
   })
 }
 
 function scheduleAuthFilesystemOperation<T>(
+  lane: WslAuthLane,
   authPath: string,
   neededSignal: AbortSignal,
   operation: () => Promise<T>
 ): Promise<T> {
-  const wslInfo = parseWslUncPath(authPath)
+  const wslInfo = parseWslUncPath(stripWin32LongPathPrefix(authPath))
   if (!wslInfo) {
     return Promise.resolve().then(() => {
       if (neededSignal.aborted) {
@@ -114,6 +125,7 @@ function scheduleAuthFilesystemOperation<T>(
   }
   // Share normalized distro lanes so disconnected UNC reads cannot consume the whole libuv fs pool; local auth stays unqueued.
   return scheduleWslAuthFilesystemOperation(
+    lane,
     wslInfo.distro.trim().toLowerCase(),
     neededSignal,
     operation
@@ -122,31 +134,46 @@ function scheduleAuthFilesystemOperation<T>(
 
 export type SharedAuthFilesystemOperation<T> = {
   result: Promise<T>
+  readonly cancelledBeforeStart: boolean
   wait: (signal?: AbortSignal, timeoutMs?: number) => Promise<T>
 }
 
 /** Share each raw auth-path operation; WSL distro serialization bounds stuck UNC requests in the libuv fs pool. */
 export function createAuthFilesystemOperation<T>(
   authPath: string,
-  operation: (signal: AbortSignal) => Promise<T>
+  operation: () => Promise<T>,
+  lane: keyof typeof wslAuthLanes = 'default'
 ): SharedAuthFilesystemOperation<T> {
-  const neededController = new AbortController()
+  const admission = new AbortController()
   const waiters = new Set<symbol>()
+  let started = false
   let settled = false
-  const result = scheduleAuthFilesystemOperation(authPath, neededController.signal, () =>
-    operation(neededController.signal)
+  const result = scheduleAuthFilesystemOperation(
+    wslAuthLanes[lane],
+    authPath,
+    admission.signal,
+    () => {
+      started = true
+      return operation()
+    }
   )
   const settlementWaiters = new PromiseSettlementWaiters(result, () => {
     settled = true
   })
+  const cancelQueuedRead = (signal?: AbortSignal): void => {
+    if (!started && !settled && waiters.size === 0) {
+      admission.abort(getAbortReason(signal))
+    }
+  }
 
   return {
     result,
+    get cancelledBeforeStart() {
+      return admission.signal.aborted
+    },
     wait(signal, timeoutMs) {
       if (signal?.aborted) {
-        if (!settled && waiters.size === 0) {
-          neededController.abort(getAbortReason(signal))
-        }
+        cancelQueuedRead(signal)
         return Promise.reject(getAbortReason(signal))
       }
 
@@ -161,9 +188,7 @@ export function createAuthFilesystemOperation<T>(
         })
         .finally(() => {
           waiters.delete(waiter)
-          if (!settled && waiters.size === 0) {
-            neededController.abort(getAbortReason(signal))
-          }
+          cancelQueuedRead(signal)
         })
     }
   }

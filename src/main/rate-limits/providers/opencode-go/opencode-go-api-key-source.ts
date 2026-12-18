@@ -5,7 +5,11 @@ import {
   compareOpenCodeClaimPriority,
   listOpenCodeDatabases
 } from '../../../opencode-usage/opencode-database-discovery'
-import { isWslUncPath } from '../../../../shared/file-access/wsl-paths'
+import {
+  foldWslUncPathCaseInsensitiveParts,
+  isWslUncPath
+} from '../../../../shared/file-access/wsl-paths'
+import { stripWin32LongPathPrefix } from '../../../../shared/file-access/windows-path-access'
 import { readEnvironmentVariable } from '../../../../shared/shell/launch/environment-overlay'
 import { expandLeadingHomePath } from '../../../filesystem/home-path-expansion'
 import { resolveOpenCodeDataDirectory } from '../../../opencode/accounts/opencode-data-directory'
@@ -33,14 +37,21 @@ const piAuthReads = new Map<string, SharedAuthFilesystemOperation<string | null>
 
 function readPiGoKey(accountDir: string, signal?: AbortSignal): Promise<string | null> {
   const path = join(accountDir, AUTH_FILE_NAME)
-  let read = piAuthReads.get(path)
-  if (!read) {
+  const cacheKey = foldWslUncPathCaseInsensitiveParts(stripWin32LongPathPrefix(path)) ?? path
+  let read = piAuthReads.get(cacheKey)
+  if (!read || read.cancelledBeforeStart) {
     // Keep one read per path until the native I/O settles, even if all callers stop waiting.
-    const pending = createAuthFilesystemOperation(path, (readSignal) =>
-      piStoredApiKey(accountDir, OPENCODE_GO_INTEGRATION_ID, readSignal)
+    const pending = createAuthFilesystemOperation(
+      path,
+      () => piStoredApiKey(accountDir, OPENCODE_GO_INTEGRATION_ID),
+      'pi'
     )
-    piAuthReads.set(path, pending)
-    const clearRead = () => piAuthReads.delete(path)
+    piAuthReads.set(cacheKey, pending)
+    const clearRead = () => {
+      if (piAuthReads.get(cacheKey) === pending) {
+        piAuthReads.delete(cacheKey)
+      }
+    }
     void pending.result.then(clearRead, clearRead)
     read = pending
   }

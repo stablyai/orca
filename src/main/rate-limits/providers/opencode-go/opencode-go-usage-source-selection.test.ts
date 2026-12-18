@@ -4,6 +4,7 @@ import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { setMainHttpClient } from '../../../network/http-client'
 import SyncDatabase from '../../../sqlite/sync-database'
+import { readCodexBackendFile } from '../codex/codex-backend-auth'
 import type { OpenCodeGoApiKeyResolution } from './opencode-go-api-key-source'
 import { fetchOpenCodeGoUsage } from './opencode-go-usage-source-selection'
 import type * as BoundedFileReader from '../../../../shared/file-content/node-bounded-file-reader'
@@ -41,8 +42,11 @@ vi.mock('../../../../shared/file-content/node-bounded-file-reader', async (impor
   return {
     ...actual,
     async readNodeFileWithinLimit(...args: Parameters<typeof actual.readNodeFileWithinLimit>) {
-      if (args[0] === join(root, 'auth.json')) {
-        await pausePiRead?.()
+      const [path, limit, options] = args
+      if (piAuthFixturePaths.has(path)) {
+        const fixturePath = join(root, 'auth.json')
+        await pausePiRead?.(path)
+        return actual.readNodeFileWithinLimit(fixturePath, limit, options)
       }
       return actual.readNodeFileWithinLimit(...args)
     }
@@ -75,10 +79,12 @@ let requests: Headers[]
 let nextResponse: { status: number; body: string }
 let unscopedResponse: typeof nextResponse | undefined
 let cookieFetch: typeof fetch
-let pausePiRead: (() => Promise<void>) | undefined
+let piAuthFixturePaths: Set<string>
+let pausePiRead: ((path: string) => Promise<void>) | undefined
 
 beforeEach(() => {
   root = realpathSync(mkdtempSync(join(tmpdir(), 'orca-opencode-go-console-')))
+  piAuthFixturePaths = new Set([join(root, 'auth.json')])
   environment = { XDG_DATA_HOME: root, PI_CODING_AGENT_DIR: root }
   mkdirSync(join(root, 'opencode'))
   requests = []
@@ -149,14 +155,27 @@ function writePiKey(): void {
   )
 }
 
-function stallPiRead() {
+function stallPiRead(...directories: string[]) {
+  for (const directory of directories) {
+    piAuthFixturePaths.add(join(directory, 'auth.json'))
+  }
+  const pathsRead: string[] = []
   const started = Promise.withResolvers<void>()
   const blocked = Promise.withResolvers<void>()
-  pausePiRead = () => {
+  pausePiRead = (path) => {
+    pathsRead.push(path)
     started.resolve()
     return blocked.promise
   }
-  return { started: started.promise, release: blocked.resolve }
+  return { started: started.promise, release: blocked.resolve, pathsRead }
+}
+
+function fetchPiUsage(piDir: string) {
+  return fetchOpenCodeGoUsage({
+    environment: { ...environment, PI_CODING_AGENT_DIR: piDir },
+    backend: 'v1',
+    cookie: ''
+  })
 }
 
 async function fetchUsage(
@@ -181,6 +200,90 @@ it('fetches all three quota windows with a Pi key even when no OpenCode backend 
     usageMetadata: { credentialSource: 'pi-auth-file' }
   })
   expect(requests[0].get('authorization')).toBe('Bearer fixture-pi-key')
+})
+
+it.each([
+  ['a local path', '', ''],
+  [
+    'ordinary and extended WSL aliases',
+    String.raw`\\wsl.localhost\Ubuntu\home\pi\agent`,
+    String.raw`\\?\UNC\wsl$\ubuntu\home\pi\agent`
+  ],
+  [
+    'the extended localhost spelling',
+    String.raw`\\?\UNC\wsl.localhost\Ubuntu\home\pi\agent`,
+    String.raw`\\wsl$\ubuntu\home\pi\agent`
+  ],
+  [
+    'the UNC device namespace',
+    String.raw`\\.\unc\wsl.localhost\Ubuntu\home\pi\agent`,
+    String.raw`\\wsl.localhost\ubuntu\home\pi\agent`
+  ]
+])('keeps the shared Pi read usable after a caller times out with %s', async (_case, a, b) => {
+  writePiKey()
+  const firstDir = a || root
+  const secondDir = b || root
+  const stalled = stallPiRead(firstDir, secondDir)
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+  try {
+    const first = fetchPiUsage(firstDir)
+    await stalled.started
+    await vi.runOnlyPendingTimersAsync()
+    await expect(first).resolves.toMatchObject({
+      status: 'unavailable',
+      usageMetadata: { failureKind: 'missing-credentials' }
+    })
+
+    const second = fetchPiUsage(secondDir)
+    stalled.release()
+    await expect(second).resolves.toMatchObject({
+      status: 'ok',
+      weekly: { usedPercent: 40 },
+      usageMetadata: { credentialSource: 'pi-auth-file' }
+    })
+    expect(stalled.pathsRead).toEqual([join(firstDir, 'auth.json')])
+  } finally {
+    stalled.release()
+  }
+})
+
+it('limits stalled WSL Pi reads without delaying Codex auth in the same distro', async () => {
+  writePiKey()
+  const firstDir = String.raw`\\wsl.localhost\Ubuntu\home\one\.pi\agent`
+  const secondDir = String.raw`\\?\UNC\wsl$\ubuntu\home\two\.pi\agent`
+  const stalled = stallPiRead(firstDir, secondDir)
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+  try {
+    const first = fetchPiUsage(firstDir)
+    await stalled.started
+    await vi.runOnlyPendingTimersAsync()
+    await expect(first).resolves.toMatchObject({ status: 'unavailable' })
+
+    const second = fetchPiUsage(secondDir)
+    const controller = new AbortController()
+    const codexDeadline = setTimeout(() => controller.abort(), 500)
+    const codex = readCodexBackendFile(
+      String.raw`\\wsl$\Ubuntu\home\me\.codex\auth.json`,
+      controller.signal,
+      async () => '{}'
+    ).catch(() => null)
+    try {
+      await vi.runOnlyPendingTimersAsync()
+      await expect(codex).resolves.toBe('{}')
+      await expect(second).resolves.toMatchObject({ status: 'unavailable' })
+      const resumed = fetchPiUsage(firstDir)
+      stalled.release()
+      await expect(resumed).resolves.toMatchObject({
+        status: 'ok',
+        usageMetadata: { credentialSource: 'pi-auth-file' }
+      })
+      expect(stalled.pathsRead).toEqual([join(firstDir, 'auth.json')])
+    } finally {
+      clearTimeout(codexDeadline)
+    }
+  } finally {
+    stalled.release()
+  }
 })
 
 it('keeps Go usage on the explicitly selected cookie workspace when Pi has a Go key', async () => {
