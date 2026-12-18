@@ -6,6 +6,7 @@ import {
   toSshExecutionHostId,
   type ExecutionHostId
 } from '../../../shared/execution-host/execution-host'
+import { folderWorkspaceRepoId } from '../../../shared/folder-workspaces/folder-workspace-worktree'
 import type { RuntimeHostStatusSnapshot } from '../../../shared/remote-runtime/host-status/runtime-host-status'
 import { workspaceIdentityOf } from '../../../shared/window-ownership/window-claims'
 import type { LoadedWorkspaceLayoutRead } from '../../../shared/workspace-layout/persistence/workspace-layout-load-types'
@@ -196,6 +197,38 @@ describe('a workspace window claim main has no catalog row for', () => {
 
   it('is still refused on this computer, an SSH host, and for hosts that are not one', () => {
     const gone = { ok: false, code: 'item_not_found' }
+    expect(validate(LOCAL_EXECUTION_HOST_ID)).toEqual(gone)
+    expect(validate(toSshExecutionHostId('box'))).toEqual(gone)
+    expect(validate(UNRESOLVED_OWNER_HOST_ID)).toEqual(gone)
+  })
+})
+
+describe('a project window claim main has no catalog entry for', () => {
+  const ports = createNoopWindowOwnershipPorts()
+  const validate = (hostId: ExecutionHostId, repoId = 'repo-1') =>
+    validateWindowClaimRequest(new Map(), ports, { kind: 'project', hostId, repoId }, 'new-window')
+
+  it('is accepted on a paired server, as bot and workspace claims are', () => {
+    expect(validate(HOST_ID)).toEqual({
+      ok: true,
+      claim: { kind: 'project', hostId: HOST_ID, repoId: 'repo-1' }
+    })
+  })
+
+  it('still allows opening via listMoveDestinations on a paired server without a catalog hit', () => {
+    const service = new WindowOwnershipService({})
+    expect(
+      service.listMoveDestinations({ kind: 'project', hostId: HOST_ID, repoId: 'repo-1' })
+        .canOpenInNewWindow
+    ).toBe(true)
+  })
+
+  it('still refuses folder projects, this computer, SSH hosts, and unresolved hosts', () => {
+    const gone = { ok: false, code: 'item_not_found' }
+    expect(validate(HOST_ID, folderWorkspaceRepoId('group-1'))).toEqual({
+      ok: false,
+      code: 'folder_project_unsupported'
+    })
     expect(validate(LOCAL_EXECUTION_HOST_ID)).toEqual(gone)
     expect(validate(toSshExecutionHostId('box'))).toEqual(gone)
     expect(validate(UNRESOLVED_OWNER_HOST_ID)).toEqual(gone)
