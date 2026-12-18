@@ -6,7 +6,6 @@ import type { Worktree } from '../../../../../../shared/worktree/types'
 import HostedReviewActions from './HostedReviewActions'
 import type { HostedReviewActionInfo } from './use-hosted-review-actions'
 
-vi.mock('@/store/index', () => ({ useAppStore: () => false }))
 vi.mock('./use-hosted-review-actions', () => ({
   useHostedReviewActions: () => ({
     merging: false,
