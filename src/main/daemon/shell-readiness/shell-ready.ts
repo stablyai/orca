@@ -1,9 +1,8 @@
 import { tmpdir } from 'node:os'
 import { basename, join, win32 as pathWin32 } from 'node:path'
 import { statSync } from 'node:fs'
-import { encodePowerShellCommand } from '../../../shared/shell/launch/powershell-command-encoding'
 import {
-  getPowerShellOsc133Bootstrap,
+  powerShellLaunchConfig,
   isPowerShellExecutableName
 } from '../../pty/shell-startup/powershell-osc133-bootstrap'
 import { getFishCodexShellLaunchPreflight } from '../../../shared/shell/launch/agents/codex-shell-function'
@@ -115,7 +114,12 @@ export function shellPathSupportsPtyStartupBarrier(shellPath: string): boolean {
  * command behind the barrier even though the host-visible shell is wsl.exe.
  */
 export function ptyLaunchSupportsStartupBarrier(shellPath: string): boolean {
-  return shellPathSupportsPtyStartupBarrier(shellPath) || isWslShellName(shellPath)
+  // PowerShell needs the prompt barrier but does not accept bracketed paste like bash, zsh and fish.
+  return (
+    shellPathSupportsPtyStartupBarrier(shellPath) ||
+    isWslShellName(shellPath) ||
+    (process.platform !== 'win32' && isPowerShellExecutableName(pathWin32.basename(shellPath)))
+  )
 }
 
 /**
@@ -203,17 +207,7 @@ export function getShellLaunchConfig(
   }
 
   if (isPowerShellExecutableName(shellName)) {
-    return {
-      args: [
-        '-NoLogo',
-        '-NoExit',
-        // Why base64 and not -Command: see powershell-osc133-bootstrap.ts (MDE review).
-        '-EncodedCommand',
-        encodePowerShellCommand(getPowerShellOsc133Bootstrap())
-      ],
-      env: {},
-      supportsReadyMarker: false
-    }
+    return powerShellLaunchConfig(features.includes('ready'))
   }
 
   // Startup fish embeds feature selection in -C; plain panes use the environment handoff below.

@@ -1,7 +1,6 @@
 import { basename, win32 as pathWin32 } from 'node:path'
-import { encodePowerShellCommand } from '../../../shared/shell/launch/powershell-command-encoding'
 import {
-  getPowerShellOsc133Bootstrap,
+  powerShellLaunchConfig,
   isPowerShellExecutableName
 } from '../../pty/shell-startup/powershell-osc133-bootstrap'
 import { getFishCodexShellLaunchPreflight } from '../../../shared/shell/launch/agents/codex-shell-function'
@@ -107,17 +106,7 @@ export function getShellLaunchConfig(
   }
 
   if (isPowerShellExecutableName(shellName)) {
-    return {
-      args: [
-        '-NoLogo',
-        '-NoExit',
-        // Why base64 and not -Command: see powershell-osc133-bootstrap.ts (MDE review).
-        '-EncodedCommand',
-        encodePowerShellCommand(getPowerShellOsc133Bootstrap())
-      ],
-      env: {},
-      supportsReadyMarker: false
-    }
+    return powerShellLaunchConfig(features.includes('ready'))
   }
 
   // Ready/startup fish needs -C initialization; plain fish uses only the env handoff below.
