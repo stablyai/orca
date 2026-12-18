@@ -1,5 +1,6 @@
 // Resolves a top-level Feishu/Lark reply's quoted parent into fenced context and admitted attachments.
 import type { ConnectorContextItem } from '../../shared/connectors/connector-cloud-contract'
+import { formatInboundPromptWithAttachments } from '../external-conversations/connector-inbound-attachments'
 import { localGroupAllowed, localSenderRole } from '../local-connectors/admission'
 import { hasLarkMessageAttachments, prepareLarkInboundMessage } from './lark-attachments'
 import {
@@ -70,7 +71,11 @@ export async function prepareLarkDispatchInput(
     event.parentId && !event.threadId && !routed.existingThreadId
       ? await resolveLarkQuotedParent(input, event.parentId)
       : null
-  const prepared = await prepareLarkInboundMessage({
+  const {
+    text: preparedText,
+    images,
+    extraPromptLines
+  } = await prepareLarkInboundMessage({
     client,
     event,
     text,
@@ -79,8 +84,16 @@ export async function prepareLarkDispatchInput(
     extraAttachments: quoted?.attachments,
     extraNotice: quoted?.note
   })
-  if (hasLarkMessageAttachments(event.msgType, event.content) && !prepared.text) {
+  if (hasLarkMessageAttachments(event.msgType, event.content) && !preparedText) {
     return null
   }
-  return { ...prepared, extraContext: quoted?.extraContext, extraNote: quoted?.note }
+  const extraContext =
+    quoted?.extraContext && extraPromptLines.length > 0
+      ? quoted.extraContext.map((item) =>
+          item.kind === 'quoted'
+            ? { ...item, text: formatInboundPromptWithAttachments([item.text], extraPromptLines) }
+            : item
+        )
+      : quoted?.extraContext
+  return { text: preparedText, images, extraContext, extraNote: quoted?.note }
 }

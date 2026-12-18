@@ -3,6 +3,7 @@ import { FetchResponseBodyTooLargeError } from '../../shared/network/fetch-respo
 import {
   formatInboundPromptWithAttachments,
   InboundAttachmentError,
+  MAX_INBOUND_ATTACHMENTS,
   resolveInboundAttachments,
   type InboundAttachmentItem
 } from '../external-conversations/connector-inbound-attachments'
@@ -94,7 +95,7 @@ export async function prepareLarkInboundMessage(input: {
   ensureChat?: () => Promise<unknown> | undefined
   extraAttachments?: readonly LarkAttachmentSource[]
   extraNotice?: string
-}): Promise<{ text: string; images: string[] }> {
+}): Promise<{ text: string; images: string[]; extraPromptLines: string[] }> {
   const own = listLarkMessageAttachments(input.event.msgType, input.event.content)
   const extra = input.extraAttachments ?? []
   const downloaders = new WeakMap(extra.map((e) => [e.item, e.download]))
@@ -127,8 +128,12 @@ export async function prepareLarkInboundMessage(input: {
   if (notice) {
     await replyLarkNote(input.client, input.event.messageId, notice)
   }
+  const ownCount = own
+    .slice(0, MAX_INBOUND_ATTACHMENTS)
+    .filter((item) => item.kind !== 'unsupported').length
   return {
-    text: formatInboundPromptWithAttachments([input.text], resolved.promptLines),
-    images: resolved.inlineImagePaths
+    text: formatInboundPromptWithAttachments([input.text], resolved.promptLines.slice(0, ownCount)),
+    images: resolved.inlineImagePaths,
+    extraPromptLines: resolved.promptLines.slice(ownCount)
   }
 }

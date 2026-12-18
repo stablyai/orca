@@ -1,7 +1,10 @@
 // Expands inbound Feishu/Lark merge_forward messages into bounded forwarded context and child attachments.
 import { botMemberSource } from '../../shared/bot-types'
 import type { ConnectorContextItem } from '../../shared/connectors/connector-cloud-contract'
-import type { InboundAttachmentItem } from '../external-conversations/connector-inbound-attachments'
+import {
+  formatInboundPromptWithAttachments,
+  type InboundAttachmentItem
+} from '../external-conversations/connector-inbound-attachments'
 import {
   listLarkMessageAttachments,
   mapLarkDownloadError,
@@ -203,13 +206,17 @@ export async function expandLarkMergeForward(
     messageId: event.messageId,
     msgType: 'merge_forward'
   })
-  const prepared = await prepareLarkInboundMessage({
+  const { images, extraPromptLines } = await prepareLarkInboundMessage({
     client,
     event,
-    text: 'Forwarded messages.',
+    text: '',
     agent: bot.agent,
     ensureChat: input.ensureChat,
     extraAttachments: attachments
   })
-  return { ...prepared, extraContext: [{ kind: 'forwarded', text: rendered }] }
+  return {
+    text: formatInboundPromptWithAttachments(['Forwarded messages.'], extraPromptLines),
+    images,
+    extraContext: [{ kind: 'forwarded', text: rendered }]
+  }
 }
