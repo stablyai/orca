@@ -28276,7 +28276,6 @@
       "signIn": "Anmelden",
       "moreSignInOptions": "Weitere Anmeldeoptionen",
       "copySignInLink": "Stattdessen Anmeldelink kopieren",
-      "signInLinkCopied": "Anmeldelink kopiert. In einem privaten Fenster öffnen, um sich mit einem anderen Konto anzumelden.",
       "signInLinkCopyFailed": "Der Link konnte nicht kopiert werden.",
       "switchSessions": {
         "title": "Zu {{account}} gewechselt",

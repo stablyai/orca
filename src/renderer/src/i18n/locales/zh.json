@@ -28051,7 +28051,6 @@
       "signIn": "登录",
       "moreSignInOptions": "更多登录选项",
       "copySignInLink": "改为复制登录链接",
-      "signInLinkCopied": "已复制登录链接，请在隐私窗口中打开它以使用其他账户登录",
       "signInLinkCopyFailed": "无法复制链接",
       "switchSessions": {
         "busy": "工作中",
