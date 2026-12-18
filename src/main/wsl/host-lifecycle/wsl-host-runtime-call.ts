@@ -7,7 +7,10 @@ import {
   retryableConnectFailure,
   settlingConnectFailure
 } from './wsl-host-connect-failure'
-import { WslDistroNotRunningError } from '../orcad/wsl-orcad-connection-errors'
+import {
+  WslDistroConfirmedStoppedError,
+  WslDistroNotRunningError
+} from '../orcad/wsl-orcad-connection-errors'
 import type { WslHostConnector, WslHostServiceDependencies } from './wsl-host-connector-contract'
 import { wslHostNotConnectedMessage, wslHostSwitchedOffRefusal } from './wsl-host-add-admission'
 import {
@@ -124,16 +127,25 @@ async function refuseAfterNoBootConnect(
   if (!(error instanceof WslDistroNotRunningError)) {
     throw retryableConnectFailure(record.distro, error)
   }
-  const reachability = await port.connector?.reachability(record.distro, record.environmentId)
+  // A proven stop parks at once: a re-read could join a stale probe and read 'unreachable'.
+  const reachability =
+    error instanceof WslDistroConfirmedStoppedError
+      ? 'stopped'
+      : await port.connector?.reachability(record.distro, record.environmentId)
   // A Start meanwhile owns the host: its 'stopped' would mark live terminals exited.
   if (port.readyGeneration() !== generation) {
     return ensureWslHostForRuntimeCall(record.environmentId, port)
+  }
+  if (reachability === 'available') {
+    return
   }
   if (reachability === 'stopped') {
     parkStopped(record, port)
     throw wslHostRuntimeCallGuard(wslHostStoppedMessage(record.distro), 'parked')
   }
-  throw wslHostRuntimeCallGuard(wslHostNotConnectedMessage(record.distro), 'unavailable')
+  // A stop note that proved no stop: retryable, so the pane recovers once liveness re-readies it.
+  // Each retry is another no-boot call (E9).
+  throw settlingConnectFailure(record.distro)
 }
 
 /** Refused before any read, except a host's first refusal this session: that one reads whether
