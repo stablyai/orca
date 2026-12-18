@@ -49,13 +49,8 @@ export type ScrcpyStreamOptions = {
   clipboardAutosync?: boolean
 }
 
-export type ScrcpyControlTarget = {
-  // Touch positions must carry this size; the server drops events sized for another frame.
-  videoSize(): H264PictureSize | null
-  sendControl(message: Buffer): boolean
-  /** True when the server can add a UHID keyboard without changing the device's keyboard configuration. */
-  readonly uhidKeyboard?: boolean
-}
+export type { ScrcpyControlTarget } from './android-screen-power'
+import { readAndroidScreenOn, type ScrcpyControlTarget } from './android-screen-power'
 
 // `am get-config` names the keyboard type (`-qwerty-`, or `-nokeys-` without a hardware keyboard).
 const UHID_KEYBOARD_PROBE = 'test -r /dev/uhid -a -w /dev/uhid && am get-config'
@@ -86,6 +81,8 @@ export class ScrcpyStreamSession implements ScrcpyControlTarget {
       this.rejectReady = reject
     })
   }
+
+  readScreenOn = () => readAndroidScreenOn(this.options)
 
   static async start(
     options: ScrcpyStreamOptions,

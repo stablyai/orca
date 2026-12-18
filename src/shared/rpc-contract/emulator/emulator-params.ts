@@ -196,6 +196,9 @@ export const EmulatorListSimulatorsParams = lazyZodSchema(() =>
   z.object({ worktree: z.string().optional() }).partial()
 )
 
+export const SharedAndroidScreenParams = lazyZodSchema(() =>
+  z.object({ device: z.string(), screenOn: z.boolean().nullable() })
+)
 export const SharedAndroidDeviceParams = lazyZodSchema(() => z.object({ device: z.string() }))
 export const PublishAndroidDeviceParams = lazyZodSchema(() =>
   z.object({

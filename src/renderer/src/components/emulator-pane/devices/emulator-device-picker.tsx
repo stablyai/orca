@@ -215,8 +215,10 @@ export function EmulatorDevicePicker({
                     aria-expanded={unavailableOpen}
                     selection="palette"
                   >
-                    {t('emulator.picker.unavailableDevices', 'Unavailable devices')} (
-                    {groups.unavailable.length})
+                    {groups.unavailable.some((device) => device.backend === 'android')
+                      ? t('emulator.picker.unavailableDevices', 'Unavailable devices')
+                      : t('emulator.picker.unavailable', 'Unavailable runtimes')}{' '}
+                    ({groups.unavailable.length})
                     <ChevronRight className={unavailableOpen ? 'ml-auto rotate-90' : 'ml-auto'} />
                   </CommandItem>
                 )}

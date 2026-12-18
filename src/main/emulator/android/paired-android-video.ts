@@ -7,7 +7,8 @@ import type { ScrcpyVideoRegistry } from '../scrcpy-video-registry'
 export async function listenForPairedAndroidVideo(
   registry: ScrcpyVideoRegistry,
   device: string,
-  relayInput?: (input: string) => void
+  relayInput?: (input: string) => void,
+  sharedScreenOn?: () => boolean | null
 ) {
   const path = `/${randomUUID()}/stream.scrcpy`
   const viewers = new Set<ServerResponse>()
@@ -63,7 +64,8 @@ export async function listenForPairedAndroidVideo(
     server,
     path.replace('/stream.scrcpy', '/control.scrcpy'),
     control,
-    relayInput
+    relayInput,
+    sharedScreenOn ?? control?.readScreenOn?.bind(control)
   )
   await new Promise<void>((resolve, reject) => {
     server.once('error', (error) => {

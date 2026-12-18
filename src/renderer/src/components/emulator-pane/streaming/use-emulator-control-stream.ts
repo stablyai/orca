@@ -62,6 +62,7 @@ export type ScrcpyKeyboard = {
 
 export type EmulatorControlStream = {
   cancelKeyboardFrames: () => void
+  screenOn?: boolean | null
   connected: boolean
   /** Android keys and text for main's scrcpy control socket; null for serve-sim sessions. */
   scrcpyKeyboard: ScrcpyKeyboard | null
@@ -81,6 +82,7 @@ export function useEmulatorControlStream(
   const lastTouchRef = useRef<ServeSimTouchFrame | null>(null)
   const keyboardTimerIdsRef = useRef<Set<number>>(new Set())
   const pressedKeyboardUsagesRef = useRef<Set<number>>(new Set())
+  const [screenOn, setScreenOn] = useState<boolean | null>(null)
   const [connected, setConnected] = useState(false)
   // Keyed by socket URL so a paused socket keeps the last orientation instead of dropping the picture's turn.
   const [reportedConfig, setReportedConfig] = useState<{
@@ -158,6 +160,7 @@ export function useEmulatorControlStream(
 
     const connect = (): void => {
       clearReconnectTimer()
+      setScreenOn(null)
       const ws = new WebSocket(wsUrl)
       ws.binaryType = 'arraybuffer'
       wsRef.current = ws
@@ -170,6 +173,12 @@ export function useEmulatorControlStream(
       }
 
       ws.onmessage = (event) => {
+        if (remoteAndroid && !disposed && wsRef.current === ws) {
+          setScreenOn(
+            event.data === 'screen:on' ? true : event.data === 'screen:off' ? false : null
+          )
+          return
+        }
         const orientation = decodeServeSimOrientation(event.data)
         if (orientation && !disposed && wsRef.current === ws) {
           setReportedConfig({ wsUrl, orientation })
@@ -321,6 +330,7 @@ export function useEmulatorControlStream(
     cancelKeyboardFrames,
     connected,
     reportedOrientation,
+    screenOn,
     scrcpyKeyboard,
     sendKeyboardFrames,
     sendTouch

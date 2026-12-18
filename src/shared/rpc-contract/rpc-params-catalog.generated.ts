@@ -499,6 +499,7 @@ import {
   RotateParams,
   SharedAndroidButtonParams,
   SharedAndroidDeviceParams,
+  SharedAndroidScreenParams,
   ShutdownParams,
   TapParams,
   TypeParams
@@ -1860,6 +1861,7 @@ export const RPC_PARAMS_BY_METHOD = {
   'diagnostics.memory': DiagnosticsMemoryParams,
   'emulator.androidApkReceipt': AndroidApkReceiptParams,
   'emulator.androidApkUpload': AndroidApkUploadParams,
+  'emulator.androidShareScreenState': SharedAndroidScreenParams,
   'emulator.androidShareSource': SharedAndroidDeviceParams,
   'emulator.attach': AttachParamsOfEmulatorParams,
   'emulator.availability': EmulatorAvailabilityParams,

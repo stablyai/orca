@@ -65,6 +65,5 @@ export const allDevices = defineFixture({
     frame.querySelector<HTMLButtonElement>('[role=combobox]')?.click()
     await new Promise((resolve) => setTimeout(resolve, 0))
     document.querySelector<HTMLElement>('[cmdk-item][data-value=other-devices]')?.click()
-    document.querySelector<HTMLElement>('[cmdk-item][data-value=unavailable-devices]')?.click()
   }
 })

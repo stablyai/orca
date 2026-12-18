@@ -9,6 +9,7 @@ type SharedDevice = {
   name: string
   ownerHost?: string
   owner: string
+  screenOn: boolean | null
   url?: string
   open(): Promise<string>
   send(input: string): void
@@ -64,6 +65,7 @@ export class SharedAndroidDevices {
       id,
       owner,
       ownerHost,
+      screenOn: null,
       name,
       send,
       upload(transfer, part, viewer) {
@@ -111,10 +113,12 @@ export class SharedAndroidDevices {
         }
       },
       open: async () => {
-        endpoint ??= listenForPairedAndroidVideo(frames, id, send).catch((error) => {
-          endpoint = undefined
-          throw error
-        })
+        endpoint ??= listenForPairedAndroidVideo(frames, id, send, () => entry.screenOn).catch(
+          (error) => {
+            endpoint = undefined
+            throw error
+          }
+        )
         const { url } = await endpoint
         if (!this.devices.has(id)) {
           throw new Error('Device share closed.')

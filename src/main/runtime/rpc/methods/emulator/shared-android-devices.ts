@@ -2,6 +2,7 @@ import { receiveAndroidApk } from '../../../../emulator/android/receive-android-
 import { scrcpyVideoRegistry } from '../../../../emulator/scrcpy-video-registry'
 import {
   AndroidApkUploadParams,
+  SharedAndroidScreenParams,
   AndroidApkReceiptParams,
   SharedAndroidDeviceParams,
   PublishAndroidDeviceParams,
@@ -11,6 +12,20 @@ import { defineMethod, defineStreamingMethod } from '../../core'
 import { sharedAndroidDevices } from '../../../../emulator/android/shared-android-devices'
 
 export const SHARED_ANDROID_METHODS = [
+  defineMethod({
+    name: 'emulator.androidShareScreenState',
+    permission: 'host-admin',
+    share: 'not-shared',
+    params: SharedAndroidScreenParams,
+    handler: ({ device, screenOn }, context) => {
+      const share = sharedAndroidDevices.get(device)
+      if (share.owner !== context.pairedDeviceId) {
+        throw new Error('Only the device host can report its display state.')
+      }
+      share.screenOn = screenOn
+      return { ok: true }
+    }
+  }),
   defineMethod({
     name: 'emulator.androidApkUpload',
     permission: 'host-admin',
@@ -92,7 +107,7 @@ export const SHARED_ANDROID_METHODS = [
       try {
         context.runtime.registerSubscriptionCleanup(device.id, finish, connectionId)
         signal?.addEventListener('abort', finish, { once: true })
-        emit({ type: 'ready', id: device.id })
+        emit({ type: 'ready', id: device.id, screenState: true })
         if (!signal?.aborted) {
           await ended
         }

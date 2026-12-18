@@ -27,19 +27,50 @@ export function servePairedAndroidControl(
   server: Server,
   path: string,
   control: ScrcpyControlTarget | null,
-  relayInput?: (input: string) => void
+  relayInput?: (input: string) => void,
+  readScreenOn?: () => boolean | null | Promise<boolean | null>
 ) {
   const sockets = new WebSocketServer({
     noServer: true,
     maxPayload: 512 * 1024,
     perMessageDeflate: false
   })
+  // Share one serialized display probe across all viewers. Closing the final socket parks it.
+  let polling = false
+  let closed = false
+  let timer: NodeJS.Timeout | undefined
+  async function pollScreen() {
+    if (polling || !readScreenOn || closed || !sockets.clients.size) {
+      return
+    }
+    polling = true
+    let state: boolean | null = null
+    try {
+      state = await readScreenOn()
+    } catch {
+      // A disconnected or unsupported handset has unknown display state.
+    } finally {
+      polling = false
+    }
+    if (closed || !sockets.clients.size) {
+      return
+    }
+    const message = state === null ? 'screen:unknown' : state ? 'screen:on' : 'screen:off'
+    for (const client of sockets.clients) {
+      if (client.readyState === client.OPEN) {
+        client.send(message)
+      }
+    }
+    timer = setTimeout(() => void pollScreen(), 2000).unref()
+  }
   server.on('upgrade', (req, socket, head) => {
     if (req.url !== path || req.headers.origin || sockets.clients.size >= 8) {
       socket.destroy()
       return
     }
     sockets.handleUpgrade(req, socket, head, (ws) => {
+      clearTimeout(timer)
+      void pollScreen()
       let held: Extract<z.infer<typeof input>, { type: string }> | undefined
       const monitor = startRemoteRuntimeSocketLiveness({
         ping: () => {
@@ -97,6 +128,8 @@ export function servePairedAndroidControl(
     })
   })
   return () => {
+    closed = true
+    clearTimeout(timer)
     for (const ws of sockets.clients) {
       ws.terminate()
     }

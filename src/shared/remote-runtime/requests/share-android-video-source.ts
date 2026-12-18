@@ -33,6 +33,37 @@ export async function shareAndroidVideoSource(
   control.on('error', cancel)
   control.on('close', cancel)
   let subscription: Awaited<ReturnType<typeof subscribeRemoteRuntimeTransport>> | undefined
+  let screenDevice: string | undefined
+  let reportedScreen: boolean | null | undefined
+  let reportingScreen = false
+  control.on('message', async (data) => {
+    const message = data.toString()
+    if (
+      !screenDevice ||
+      reportingScreen ||
+      !['screen:on', 'screen:off', 'screen:unknown'].includes(message)
+    ) {
+      return
+    }
+    const screenOn = message === 'screen:unknown' ? null : message === 'screen:on'
+    if (reportedScreen === screenOn) {
+      return
+    }
+    reportingScreen = true
+    try {
+      const method = 'emulator.androidShareScreenState'
+      const params = { device: screenDevice, screenOn }
+      const ack = await (subscription?.sendRequest?.(method, params, 5000) ??
+        sendRemoteRuntimeRequestOnSocket(connection, method, params, 5000))
+      if (ack.ok) {
+        reportedScreen = screenOn
+      }
+    } catch {
+      // The next owner observation retries while the share is active.
+    } finally {
+      reportingScreen = false
+    }
+  })
   let activeUpload: string | undefined
   let failure: Error | undefined
   async function receive(bytes: Uint8Array) {
@@ -78,7 +109,7 @@ export async function shareAndroidVideoSource(
     const accepted = Promise.withResolvers<void>()
     const wake = () => accepted.resolve()
     stop.signal.addEventListener('abort', wake, { once: true })
-    subscription = await subscribeRemoteRuntimeTransport(
+    subscription = await subscribeRemoteRuntimeTransport<{ id?: string; screenState?: boolean }>(
       connection,
       'emulator.shareAndroid',
       { name, apkInstall: true, ownerHost: hostname().slice(0, 253) },
@@ -86,6 +117,9 @@ export async function shareAndroidVideoSource(
       {
         onResponse: (response) => {
           if (response.ok) {
+            if (response.result?.screenState) {
+              screenDevice = response.result.id
+            }
             wake()
           } else {
             failure = new Error(response.error.message)
