@@ -64,14 +64,14 @@ export function carryGoogleSetupToNewHome(
   of: BotHomeOf,
   nextSessionId: string
 ): void {
-  const run = googleSetupRuns().get(botId)
-  if (run?.state === 'running' && run.home && sameBotHome(run.home, of)) {
-    try {
+  try {
+    const run = googleSetupRuns().get(botId)
+    if (run?.state === 'running' && run.home && sameBotHome(run.home, of)) {
       rewriteGoogleSetupWaitingCard(nextSessionId, run)
-    } catch (error) {
-      // Saving the run can fail; the Home handover goes on without the card.
-      console.warn('[bots] could not carry the Google setup card to the new Home', error)
     }
+  } catch (error) {
+    // Reading or saving the run can fail; the Home handover goes on without the card.
+    console.warn('[bots] could not carry the Google setup card to the new Home', error)
   }
 }
 
