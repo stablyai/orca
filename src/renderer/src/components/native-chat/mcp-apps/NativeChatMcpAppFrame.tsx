@@ -18,10 +18,7 @@ import {
   ConfirmationDialogOpenContext
 } from '@/components/dismiss/confirmation/confirmation-dialog-context'
 import { useTranslate } from '@/i18n/use-translate'
-import {
-  openSystemHttpLinkReportingOutcome,
-  resolveLocalhostHttpLinkDisplayUrl
-} from '@/lib/browser/navigation/http-link-routing'
+import { createMcpAppLinkOpener } from './mcp-app-open-link'
 import { isWebClientLocation } from '@/app-shell/platform/web-client-location'
 import { cn } from '@/lib/class-names'
 import { buildMcpAppDocument } from '../../../../../shared/native-chat/mcp-apps/native-chat-mcp-app-document'
@@ -193,20 +190,12 @@ export function NativeChatMcpAppFrame({
           live.current.forwardGesture?.({ kind: 'wheel', deltaY, zoom: false })
         }
       })
-      const openLink = async (url: string): Promise<void> => {
-        const canOpen = () =>
-          hostRef.current === host &&
-          document.activeElement === frame &&
-          navigator.userActivation?.isActive === true
-        if (!canOpen()) {
-          throw new Error('Links open only from a click in the app.')
-        }
-        const labeled = await resolveLocalhostHttpLinkDisplayUrl(url, { kind: 'local' })
-        if (!canOpen() || !(await openSystemHttpLinkReportingOutcome(labeled ?? url))) {
-          throw new Error('The link could not be opened.')
-        }
-      }
-      const link = attachMcpAppDocumentLink(
+      const openLink = createMcpAppLinkOpener(
+        frame,
+        () => hostRef.current === host,
+        () => link.currentGesture()
+      )
+      const link: ReturnType<typeof attachMcpAppDocumentLink> = attachMcpAppDocumentLink(
         frame,
         built.proof,
         (data, trackOpen) => {
@@ -308,6 +297,10 @@ export function NativeChatMcpAppFrame({
           displayMode: () => live.current.displayMode,
           setDisplayMode: (mode) => flushSync(() => setDisplayMode(mode)),
           contextChanged: () => live.current.onContextChanged(),
+          canMessage: () => {
+            const { result, cancelled, unavailable } = live.current.snapshot
+            return !!result && !result.isError && !cancelled && !unavailable
+          },
           isCurrent: () => hostRef.current === host
         }),
         onRequestTeardown: () => {

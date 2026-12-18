@@ -24,6 +24,7 @@ export type McpAppHostExtras = {
   requestDisplayMode?: (mode: McpAppDisplayMode) => Promise<McpAppDisplayMode>
 }
 
+// A verified older host permits local prompts, never server reads or writes.
 export function readerExtras(extras: McpAppHostExtras = {}): McpAppHostExtras {
   const { sendMessage, requestDisplayMode, downloadFile } = extras
   return {

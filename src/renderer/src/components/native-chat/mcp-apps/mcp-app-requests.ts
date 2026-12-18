@@ -9,7 +9,7 @@ import {
 } from './mcp-app-row'
 import { supportsStructuredAgentSessionItemDetail } from '@/runtime/native-chat/host-capabilities/structured-agent-session-host-support'
 import { callStructuredAgentSession } from '@/runtime/native-chat/requests/structured-agent-session-call'
-import { pairingChanged, pairingRevision } from './mcp-app-pairing'
+import { pairingChanged, pairingRevision, requirePairing, pairingOptions } from './mcp-app-pairing'
 import type {
   McpAppContextInspection,
   AgentSessionMcpAppCallToolResult,
@@ -117,7 +117,7 @@ export async function checkMcpAppPreview(row: McpAppRow) {
     row.target,
     'agentSession.mcpAppDocument',
     { ...rowParams(row), revision: row.revision, checkPreview: true },
-    { expectedEnvironmentPairingRevision: pairingRevision(row) }
+    pairingOptions(row)
   )
   return reply.ok && !pairingChanged(row) ? reply.snapshot : undefined
 }
@@ -134,6 +134,7 @@ async function request<T>(
     { ...access.params, ...params },
     access.options()
   )
+  requirePairing(row)
   if (!answer.ok) {
     throw new Error(answer.message)
   }
@@ -165,18 +166,23 @@ export async function callMcpAppTool(
         ...(access.supported && { acknowledgesDelivery: true }),
         ...(confirmed ? { confirmed } : {})
       },
-      { ...access.options(), signal }
+      access.options(signal)
     )
   }
   let answer = await call()
+  requirePairing(row)
+  signal.throwIfAborted()
   if (!answer.ok && 'confirm' in answer) {
     if (!(await confirm(answer.confirm.tool))) {
       throw new Error('Declined by the user.')
     }
     answer = await call(true)
+    requirePairing(row)
+    signal.throwIfAborted()
   }
   if (!answer.ok && 'unknownOutcome' in answer && answer.receipt) {
     if (await confirm(answer.previousTool ?? '', true)) {
+      signal.throwIfAborted()
       await request(row, 'agentSession.mcpAppCallTool', { acknowledge: answer.receipt })
     }
     // Checking a previous outcome never authorizes a new call.
@@ -223,6 +229,7 @@ async function contextRequest(
     { ...access.params, ...params },
     access.options()
   )
+  requirePairing(row)
   if (!answer.ok) {
     throw new Error(answer.message)
   }

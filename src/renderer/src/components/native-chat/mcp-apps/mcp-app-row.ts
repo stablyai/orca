@@ -9,7 +9,13 @@ import {
   MCP_APP_RECEIPT_CAPABILITY,
   MCP_APP_ROW_CAPABILITY
 } from '../../../../../shared/agent-session/capabilities/agent-session-runtime-capabilities'
-import { pairingChanged, pairingRevision, type captureMcpAppPairing } from './mcp-app-pairing'
+import {
+  pairingChanged,
+  pairingOptions,
+  requirePairing,
+  pairingRevision,
+  type captureMcpAppPairing
+} from './mcp-app-pairing'
 
 export type McpAppRow = {
   pairing: ReturnType<typeof captureMcpAppPairing>
@@ -59,17 +65,9 @@ export async function rowAccess(
   row: McpAppRow,
   operation: 'document' | 'app' | 'inspect' | 'tool' | 'receipt' = 'app'
 ) {
-  if (pairingChanged(row)) {
-    throw new Error('The app host has changed.')
-  }
+  requirePairing(row)
   const revision = pairingRevision(row)
-  // Recheck for every dispatch, including after confirmation and between pages.
-  const options = () => {
-    if (pairingChanged(row)) {
-      throw new Error('The app host has changed.')
-    }
-    return { expectedEnvironmentPairingRevision: pairingRevision(row) }
-  }
+  const options = (signal?: AbortSignal) => pairingOptions(row, signal)
   const receipt = operation === 'receipt'
   const strict = operation === 'inspect' || operation === 'tool' || receipt
   const base = rowParams(row)
@@ -96,6 +94,7 @@ export async function rowAccess(
     const supported = proof
       ? proof.supported
       : (await ensureLocalRuntimeCapabilities())?.includes(capability)
+    requirePairing(row)
     if ((operation === 'app' || receipt) && !supported) {
       throw new McpAppHostUpgradeRequired()
     }
@@ -105,7 +104,10 @@ export async function rowAccess(
     return {
       params: supported && row.legacyRow ? { ...base, legacyRow: row.legacyRow } : base,
       options: proof
-        ? () => ({ ...options(), expectedEnvironmentRuntimeId: proof.runtimeId })
+        ? (signal?: AbortSignal) => ({
+            ...options(signal),
+            expectedEnvironmentRuntimeId: proof.runtimeId
+          })
         : options,
       supported
     }

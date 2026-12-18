@@ -1,7 +1,15 @@
 /** Runs in the isolated document bootstrap, sharing its host and timer bindings. */
 export function mcpAppDocumentClickScript(proof: string): string {
   return `// Bracket synchronous handlers and their zero-delay timers separately on the app's postMessage FIFO.
-var sendToHost=host.postMessage.bind(host), click=0;
+var sendToHost=host.postMessage.bind(host), click=0, gesture=0;
+function expireGesture(event){
+  if(!event.isTrusted||!gesture||(event.type==='blur'&&event.target!==window))return;
+  gesture=0;
+  if(live)sendToHost({anchor:click,phase:'expire',proof:${JSON.stringify(proof)}},"*");
+}
+['pointerdown','keydown','blur'].forEach(function(type){
+  window.addEventListener(type,expireGesture,true);
+});
 // Immediate stops skip the last listener. Sandbox only that activation after
 // the handler returns, leaving the browser's cancellation flag to the app.
 var stopped=new WeakMap(), guards=new WeakMap(), stopNow=Event.prototype.stopImmediatePropagation;
@@ -119,6 +127,7 @@ listen.call(window,'click',function(event){
   if(!event.isTrusted)return;
   var id=++click, link, path, steps, image, coordinates, url=null;
   function mark(phase){if(live)sendToHost({anchor:id,phase:phase,url:url,proof:${JSON.stringify(proof)}},"*");}
+  gesture=id;
   mark('start');
   var scope=new AbortController(), observer, blocked=false;
   function sample(){

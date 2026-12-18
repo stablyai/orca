@@ -6,11 +6,12 @@ const DELIVERY_TIMEOUT_MS = 5_000
 const HANDSHAKE_TIMEOUT_MS = 5_000
 const MAX_UNCONFIRMED_MESSAGES = 256
 
-type AnchorClick = { pending: number; opened: boolean; fallback?: string }
+type AnchorClick = { id: number; pending: number; opened: boolean; fallback?: string }
 
 export type McpAppDocumentLink = {
   post: (message: unknown, notify?: McpAppDelivery) => void
   /** The document has handed over its port. */
+  currentGesture: () => number | undefined
   connected: () => boolean
   dispose: () => void
 }
@@ -37,6 +38,7 @@ export function attachMcpAppDocumentLink(
     { finish: McpAppDelivery; dispatched: boolean; probing: boolean }
   >()
   const anchors = new Map<number, AnchorClick>()
+  let latestGesture: number | undefined
   let activeClick: number | undefined
   let cancellationProbes = 0
   const unconfirmed = new Map<
@@ -66,7 +68,7 @@ export function attachMcpAppDocumentLink(
   }
   function tryFallback(click: AnchorClick): void {
     if (!disposed && !click.pending && !click.opened && click.fallback) {
-      probeDocument({ reader: click.fallback, proof })
+      probeDocument({ reader: click.fallback, proof, gesture: click.id })
     }
   }
   function probeDocument(data: unknown, click?: AnchorClick): void {
@@ -158,7 +160,19 @@ export function attachMcpAppDocumentLink(
         }
         const { click } = message
         if (!click) {
-          deliver(message.data)
+          const data = message.data
+          if (
+            typeof data === 'object' &&
+            data &&
+            'reader' in data &&
+            'gesture' in data &&
+            (data.gesture !== latestGesture ||
+              !('gesture' in answer) ||
+              answer.gesture !== data.gesture)
+          ) {
+            return
+          }
+          deliver(data)
           return
         }
         // Admission is synchronous. A refused request never starts an open.
@@ -215,8 +229,14 @@ export function attachMcpAppDocumentLink(
       ) {
         const id = data.anchor
         switch (data.phase) {
+          case 'expire':
+            if (latestGesture === id) {
+              latestGesture = undefined
+            }
+            break
           case 'start':
-            anchors.set(id, { pending: 0, opened: false })
+            latestGesture = id
+            anchors.set(id, { id, pending: 0, opened: false })
             activeClick = id
             break
           case 'resume':
@@ -256,6 +276,7 @@ export function attachMcpAppDocumentLink(
   frame.addEventListener('load', onLoad)
   return {
     dispose,
+    currentGesture: () => latestGesture,
     connected: () => port !== undefined,
     post: (message, notify) => {
       const origin = window.location.origin
