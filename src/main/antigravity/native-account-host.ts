@@ -3,7 +3,8 @@ import { getAppEnvironment } from '../../shared/app-lifecycle/app-environment'
 import type { AntigravityAccountTarget } from '../../shared/agent-accounts/antigravity/antigravity-account-types'
 import {
   createEncryptedAntigravityAccountStore,
-  type AntigravityAccountStore
+  type AntigravityAccountStore,
+  type AntigravityAccountVault
 } from './native-account-store'
 import { AGY_HOST_SELECTION } from './agy-account-selection'
 import { credentialFileExists } from '../credentials/credential-file-io'
@@ -51,6 +52,18 @@ function createService(
   )
 }
 
+function withDriftingAccounts(vault: AntigravityAccountVault): AntigravityAccountVault {
+  const drifting = AGY_HOST_SELECTION.driftingAccountIdsFor(vault.selectedAccountId, vault.accounts)
+  if (drifting.length > 0) {
+    return { ...vault, driftingAccountIds: drifting }
+  }
+  if (!vault.driftingAccountIds) {
+    return vault
+  }
+  const { driftingAccountIds: _, ...clean } = vault
+  return clean
+}
+
 function notingSelection(store: AntigravityAccountStore): AntigravityAccountStore {
   return {
     read: async () => {
@@ -59,8 +72,9 @@ function notingSelection(store: AntigravityAccountStore): AntigravityAccountStor
       return vault
     },
     write: async (vault) => {
-      await store.write(vault)
-      AGY_HOST_SELECTION.note(vault)
+      const next = withDriftingAccounts(vault)
+      await store.write(next)
+      AGY_HOST_SELECTION.note(next)
     }
   }
 }
@@ -104,10 +118,27 @@ export async function getAntigravityAccountService(
   if (target.wslDistro) {
     throw new Error('An Antigravity host account target cannot name a WSL distro.')
   }
-  service ??= createService(
-    createAntigravityHostCredentialBackend(getAppEnvironment().getPath('home')),
-    getAntigravityAccountVaultPath(),
-    { launchRestore: { signInHoldsLogin: antigravitySignInHoldsNativeLogin } }
-  )
+  if (!service) {
+    service = createService(
+      createAntigravityHostCredentialBackend(getAppEnvironment().getPath('home')),
+      getAntigravityAccountVaultPath(),
+      {
+        launchRestore: {
+          signInHoldsLogin: antigravitySignInHoldsNativeLogin,
+          mayHaveDrifted: AGY_HOST_SELECTION.mayHaveDrifted,
+          driftGeneration: AGY_HOST_SELECTION.driftGeneration,
+          beginSwitch: AGY_HOST_SELECTION.beginSwitch,
+          driftingAccountIds: AGY_HOST_SELECTION.driftingAccountIdsFor,
+          onLoginObserved: AGY_HOST_SELECTION.noteObservedLogin
+        }
+      }
+    )
+    const hostService = service
+    AGY_HOST_SELECTION.onDriftingChanged(() => {
+      void hostService.syncDriftingAccounts().catch((error: unknown) => {
+        console.warn('[antigravity] failed to persist drifting accounts:', error)
+      })
+    })
+  }
   return service
 }

@@ -37,7 +37,8 @@ describe('prepareForLaunch unsaved native login handling', () => {
       Date.now,
       h.lookupIdentity,
       {
-        signInHoldsLogin: () => false
+        signInHoldsLogin: () => false,
+        mayHaveDrifted: () => false
       }
     )
     expect(await restarted.listAccounts()).toMatchObject({
@@ -70,7 +71,8 @@ describe('prepareForLaunch unsaved native login handling', () => {
     expect(await h.service.prepareForLaunch()).toBe(launchedB)
     expect(warn).not.toHaveBeenCalled()
 
-    // 3. Matching saved holder (exactly one): existing restore of selected account still applies.
+    // 3. Matching saved holder (exactly one) with a drifting old process: restores selected account.
+    h.setDriftingAccounts([a])
     h.setNative(refreshedWithoutIdToken(3, 'refresh-1'))
     expect(await h.service.prepareForLaunch()).toBe(launchedB)
     expect(h.getNative()).toBe(nativeB)
@@ -323,5 +325,66 @@ describe('prepareForLaunch unsaved native login handling', () => {
       'native Antigravity account changed'
     )
     expect(h.backend.read).toHaveBeenCalledTimes(1)
+  })
+
+  it('adopts external saved switches, skips quiet restores, and preserves state on failure or lookup change', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    const credB = credential('b', 2)
+    const addAB = async (opts?: { keychain?: boolean }) => {
+      const inst = harness(credential('a', 1), opts)
+      const aId = (await inst.service.addCurrentAccount()).activeAccountId!
+      inst.setNative(credB)
+      const bId = (await inst.service.addCurrentAccount()).activeAccountId!
+      await inst.service.selectAccount(aId)
+      vi.mocked(inst.backend.write).mockClear()
+      inst.setNative(credB)
+      return { inst, aId, bId }
+    }
+    const { inst: h, aId: a, bId: b } = await addAB({ keychain: true })
+    expect((await h.service.listAccounts()).restoresSelectionAtLaunch).toBe(true)
+    const read = await h.service.readCurrentAccount()
+    expect([read.activeAccountId, read.selectedAccountId, read.restoresSelectionAtLaunch]).toEqual([
+      b,
+      a,
+      undefined
+    ])
+    expect(await h.service.prepareForLaunch({ mayPrompt: false })).toBe(b)
+    expect(h.backend.write).not.toHaveBeenCalled()
+    expect([h.getNative(), h.getVault().selectedAccountId]).toEqual([credB, b])
+    expect(warn).toHaveBeenLastCalledWith(
+      '[antigravity] launch native account mismatch:',
+      expect.objectContaining({ savedMatches: 1, outcome: 'adopted-saved-native' })
+    )
+    vi.mocked(h.backend.read).mockClear()
+    const restarted = new AntigravityAccountService(
+      h.store,
+      h.backend,
+      Date.now,
+      h.lookupIdentity,
+      { signInHoldsLogin: () => false, mayHaveDrifted: () => false }
+    )
+    expect(await restarted.prepareForLaunch({ mayPrompt: false })).toBe(b)
+    expect(h.backend.read).not.toHaveBeenCalled()
+    await h.service.selectAccount(a)
+    expect(h.getNative()).toBe(credential('a', 1))
+
+    const { inst: fileH, aId: fa } = await addAB()
+    expect(await fileH.service.prepareForLaunch({ mayPrompt: false, quiet: true })).toBeNull()
+    expect(fileH.backend.write).not.toHaveBeenCalled()
+    expect(fileH.getVault().selectedAccountId).toBe(fa)
+    vi.mocked(fileH.store.write).mockRejectedValueOnce(new Error('could not be saved'))
+    await expect(fileH.service.prepareForLaunch()).rejects.toThrow('could not be saved')
+    expect([fileH.getNative(), fileH.getVault().selectedAccountId]).toEqual([credB, fa])
+    const nativeC = credential('c', 4)
+    fileH.setNative(refreshedWithoutIdToken(3, 'refresh-b-rotated'))
+    fileH.lookupIdentity.mockImplementationOnce(async () => {
+      fileH.setNative(nativeC)
+      return { issuer: 'https://accounts.google.com', subject: 'b', email: 'b@example.invalid' }
+    })
+    await expect(fileH.service.prepareForLaunch()).rejects.toThrow(
+      'native Antigravity account changed'
+    )
+    expect(fileH.backend.write).not.toHaveBeenCalled()
+    expect([fileH.getNative(), fileH.getVault().selectedAccountId]).toEqual([nativeC, fa])
   })
 })

@@ -24,9 +24,9 @@ afterEach(() => {
   }
 })
 
-async function setupFileStoreHost() {
+async function setupFileStoreHost(existingDir?: string) {
   vi.resetModules()
-  dir = mkdtempSync(join(tmpdir(), 'orca-agy-term-file-'))
+  dir = existingDir ?? mkdtempSync(join(tmpdir(), 'orca-agy-term-file-'))
   const homeDir = join(dir, 'home')
   const tokenPath = join(homeDir, '.gemini', 'antigravity-cli', 'antigravity-oauth-token')
   mkdirSync(dirname(tokenPath), { recursive: true })
@@ -202,7 +202,8 @@ describe('prepareAntigravityAccountForTerminalLaunch', () => {
     const b = (await service.addCurrentAccount()).activeAccountId!
     await service.selectAccount(a)
 
-    // 1. Healthy drift to another saved account B: best-effort restore puts A back with no notice.
+    // 1. Healthy drift from a tracked old process on B: best-effort restore puts A back with no notice.
+    const disposeOldB = h.AGY_HOST_SELECTION.track(b)
     const refreshedB = refreshedWithoutIdToken(3, 'refresh-2')
     h.writeNative(refreshedB)
     const restored = await h.prepareAntigravityAccountForTerminalLaunch({
@@ -213,6 +214,19 @@ describe('prepareAntigravityAccountForTerminalLaunch', () => {
     expect(h.antigravityTerminalAccountNotice(restored)).toBeUndefined()
     expect(h.readNative()).toBe(credA)
     expect(await h.agyTerminalIsForeign(PANE_KEY)).toBe(false)
+    disposeOldB()
+    await vi.waitFor(() => expect(h.AGY_HOST_SELECTION.mayHaveDrifted(b)).toBe(false))
+    h.writeNative(refreshedB)
+    const adoptedB = await h.prepareAntigravityAccountForTerminalLaunch({
+      launchAgent: 'antigravity',
+      env: { ORCA_PANE_KEY: PANE_KEY }
+    })
+    expect([adoptedB, h.antigravityTerminalAccountNotice(adoptedB), h.readNative()]).toEqual([
+      { key: b, target: b },
+      undefined,
+      refreshedB
+    ])
+    await service.selectAccount(a)
 
     // 2. Identified unsaved login C: auto-saves C and launches without error or notice.
     const credC = credential('c', 4)
@@ -296,6 +310,7 @@ describe('prepareAntigravityAccountForTerminalLaunch', () => {
       (entry: { id: string }) => entry.id !== 'dup-b-id'
     )
     h.writeVault(cleanedVault)
+    const disposeRecoveryB = h.AGY_HOST_SELECTION.track(b)
     const recovered = await h.prepareAntigravityAccountForTerminalLaunch({
       launchAgent: 'antigravity',
       env: { ORCA_PANE_KEY: PANE_KEY }
@@ -304,6 +319,7 @@ describe('prepareAntigravityAccountForTerminalLaunch', () => {
     expect(h.antigravityTerminalAccountNotice(recovered)).toBeUndefined()
     expect(h.AGY_HOST_SELECTION.target()).toBe(a)
     expect(h.readNative()).toBe(credA)
+    disposeRecoveryB()
 
     // 6. Corrupted/invalid vault (missing selected account id): never throws; surfaces notice instead of aborting spawn.
     const missingSelectedVault = h.readVault()
@@ -353,7 +369,8 @@ describe('prepareAntigravityAccountForTerminalLaunch', () => {
     const b = (await service.addCurrentAccount()).activeAccountId!
     await service.selectAccount(a)
 
-    // Leave B in the native slot to prove foreign launches do not touch it.
+    // Leave B in the native slot with a tracked old process on B to prove foreign launches skip restore.
+    const disposeOldB = h.AGY_HOST_SELECTION.track(b)
     h.writeNative(credB)
 
     const sshLaunch = await h.prepareAntigravityAccountForTerminalLaunch({
@@ -383,6 +400,7 @@ describe('prepareAntigravityAccountForTerminalLaunch', () => {
     expect(h.antigravityTerminalAccountNotice(healthyLaunch)).toBeUndefined()
     expect(await h.agyTerminalIsForeign(PANE_KEY)).toBe(false)
     expect(h.readNative()).toBe(credA)
+    disposeOldB()
 
     // Host slot signed out while A is selected: never throws, reports notice.
     vi.spyOn(console, 'warn').mockImplementation(() => {})
@@ -423,5 +441,36 @@ describe('prepareAntigravityAccountForTerminalLaunch', () => {
     })
     expect(h.AGY_HOST_SELECTION.target()).toBe(b)
     expect(b).toBeTruthy()
+  })
+
+  it('persists drifting old-account state across restart so an unverified drift restores once, then future external switches adopt', async () => {
+    const h = await setupFileStoreHost()
+    const service = await h.getAntigravityAccountService({ runtime: 'host' })
+    const [credA, credB] = [credential('a', 1), credential('b', 2)]
+    h.writeNative(credA)
+    const a = (await service.addCurrentAccount()).activeAccountId!
+    h.writeNative(credB)
+    const b = (await service.addCurrentAccount()).activeAccountId!
+    await service.selectAccount(b)
+    h.AGY_HOST_SELECTION.track(b)
+    await service.selectAccount(a)
+    expect(h.readVault().driftingAccountIds).toEqual([b])
+    const refreshedB = refreshedWithoutIdToken(3, 'refresh-2')
+    h.writeNative(refreshedB)
+    const restarted = await setupFileStoreHost(h.dir)
+    const launch = { launchAgent: 'antigravity', env: { ORCA_PANE_KEY: PANE_KEY } } as const
+    expect(await restarted.prepareAntigravityAccountForTerminalLaunch(launch)).toEqual({
+      key: a,
+      target: a
+    })
+    expect(h.readNative()).toBe(credA)
+    await vi.waitFor(() => expect(h.readVault().driftingAccountIds).toBeUndefined())
+    expect(restarted.AGY_HOST_SELECTION.mayHaveDrifted(b)).toBe(false)
+    h.writeNative(refreshedB)
+    expect(await restarted.prepareAntigravityAccountForTerminalLaunch(launch)).toEqual({
+      key: b,
+      target: b
+    })
+    expect(h.readNative()).toBe(refreshedB)
   })
 })

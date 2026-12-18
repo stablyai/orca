@@ -1,3 +1,5 @@
+import type { AntigravityLaunchRestore } from './native-account-drift'
+import type { AntigravityLoginReader } from './native-account-login-view'
 import type { AntigravityAccountVault, StoredAntigravityAccount } from './native-account-store'
 import type { AntigravityUsageReadDeps } from './native-account-usage-reading'
 import type { AntigravityNativeCredential } from './native-credential-codec'
@@ -123,19 +125,7 @@ export async function writeAndVerifyAntigravitySelection(
   selected: StoredAntigravityAccount,
   current: AntigravityNativeCredential | null,
   matches: (account: StoredAntigravityAccount, login: AntigravityNativeCredential) => boolean,
-  logins: {
-    read: () => Promise<{
-      current: AntigravityNativeCredential | null
-      fingerprint: string | null
-      createdAt?: string
-    }>
-    note: (
-      fingerprint: string | null,
-      login: AntigravityNativeCredential | null,
-      createdAt?: string
-    ) => void
-    forget: () => Promise<void>
-  },
+  logins: Pick<AntigravityLoginReader, 'read' | 'note' | 'forget'>,
   wrote?: () => void,
   beforeWrite?: () => void
 ): Promise<AntigravityNativeCredential> {
@@ -198,7 +188,6 @@ export async function commitAntigravityAccountSelection(
   switched: AntigravityAccountSwitchedCallback | undefined,
   guard: AntigravitySelectionGuard | undefined,
   deps: AntigravityUsageReadDeps & {
-    now: () => number
     stillIdle: () => boolean
     switchNative: (
       selected: StoredAntigravityAccount,
@@ -207,6 +196,8 @@ export async function commitAntigravityAccountSelection(
       beforeWrite?: () => void
     ) => Promise<AntigravityNativeCredential>
     updateSnapshot: (vault: AntigravityAccountVault, readback: AntigravityNativeCredential) => void
+    withVaultWrite: <T>(operation: () => Promise<T>) => Promise<T>
+    launchRestore?: AntigravityLaunchRestore
   }
 ): Promise<AntigravityAccountLogin> {
   const selected = vault.accounts.find((account) => account.id === id)
@@ -250,43 +241,55 @@ export async function commitAntigravityAccountSelection(
     if (!commit || !deps.accountSwitchingEnabled()) {
       throw new AntigravitySelectionSuperseded()
     }
-    await deps.store.write({ ...vault, pendingAutomaticSelection: id })
+    await deps.withVaultWrite(() => deps.store.write({ ...vault, pendingAutomaticSelection: id }))
     beforeWrite = () => {
-      if (!deps.accountSwitchingEnabled()) {
-        throw new AntigravitySelectionSuperseded()
-      }
-      if (!deps.stillIdle()) {
-        throw new AntigravitySelectionSuperseded(true)
+      if (!deps.accountSwitchingEnabled() || !deps.stillIdle()) {
+        throw new AntigravitySelectionSuperseded(deps.accountSwitchingEnabled())
       }
       commit()
       publishing = true
     }
   }
+  const observedAt = deps.launchRestore?.driftGeneration?.()
+  const endSwitch = deps.launchRestore?.beginSwitch?.(id)
+  const rollback = async (error: unknown): Promise<never> => {
+    if (guard && (!publishing || (!reported && isDefinitePrePublishFailure(error)))) {
+      const { verifiedLogin: _verifiedLogin, ...restored } = vault
+      await deps.withVaultWrite(() => deps.store.write(restored))
+    } else if (guard && publishing && !reported) {
+      wrote()
+    }
+    if (reported && previousSelected === id) {
+      deps.launchRestore?.onLoginObserved?.(id, null)
+    }
+    throw error
+  }
   const readback = await deps
     .switchNative(selected, current, wrote, beforeWrite)
-    .catch(async (error: unknown) => {
-      if (guard && (!publishing || (!reported && isDefinitePrePublishFailure(error)))) {
-        const { verifiedLogin: _verifiedLogin, ...restored } = vault
-        await deps.store.write(restored)
-      } else if (guard && publishing && !reported) {
-        wrote()
+    .catch((error: unknown) => rollback(error).finally(endSwitch))
+  let latestPrevious: string | null = null
+  const latest = await deps
+    .withVaultWrite(async () => {
+      const next = await deps.store.read()
+      if (!next.accounts.some((account) => account.id === id && deps.matches(account, readback))) {
+        throw new Error('Antigravity snapshots changed during selection; refresh before retrying.')
       }
-      throw error
+      latestPrevious = next.selectedAccountId ?? null
+      next.selectedAccountId = id
+      delete next.pendingAutomaticSelection
+      deps.updateSnapshot(next, readback)
+      const applied = deps.logins.applyVerified(next, readback)
+      if (!applied.matched) {
+        delete next.verifiedLogin
+      }
+      if (latestPrevious === id) {
+        deps.launchRestore?.onLoginObserved?.(id, observedAt, { sync: false })
+      }
+      await deps.store.write(next)
+      applied.finish()
+      return next
     })
-  const latest = await deps.store.read()
-  if (!latest.accounts.some((account) => account.id === id && deps.matches(account, readback))) {
-    throw new Error('Antigravity snapshots changed during selection; refresh before retrying.')
-  }
-  const latestPrevious = latest.selectedAccountId ?? null
-  latest.selectedAccountId = id
-  delete latest.pendingAutomaticSelection
-  deps.updateSnapshot(latest, readback)
-  const applied = deps.logins.applyVerified(latest, readback)
-  if (!applied.matched) {
-    delete latest.verifiedLogin
-  }
-  await deps.store.write(latest)
-  applied.finish()
+    .finally(endSwitch)
   if (!reported && latestPrevious !== id) {
     switched?.(latestPrevious)
   }
