@@ -34,6 +34,7 @@ import { runtimeChatHost } from '../../../external-conversations/external-conver
 import { getStructuredAgentSessionHost } from '../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import { closingChatActsFor } from './bots-items-close-acts-for'
 import { checkBotItemCloseGuard } from './bots-items-close-guard'
+import { shouldSuppressSlackOriginAsk } from './orchestration/messaging/bot-turn-origin'
 import {
   parseWritableItemLink,
   resolveItem,
@@ -102,6 +103,23 @@ const SET = defineMethod({
     const chatQuestion = awaited
       ? { chatQuestion: { sessionId: writer.sessionId, itemId: awaited } }
       : {}
+    let suppressSlackOriginCard: true | undefined
+    if (status === 'needs_you' && (ask !== undefined || Boolean(comment?.trim()))) {
+      const slackOrigin = await store.itemSlackOrigin(item.uid)
+      if (
+        slackOrigin &&
+        writer.actor.chatId === item.chatId &&
+        (await shouldSuppressSlackOriginAsk(
+          context.runtime,
+          context.runtime.getOrchestrationDb(),
+          writer.sessionId,
+          writer.actor.chatId,
+          slackOrigin
+        ))
+      ) {
+        suppressSlackOriginCard = true
+      }
+    }
     const changes = {
       ...(closing ? { closedFor: await closingChatActsFor(context, writer, item.uid) } : {}),
       expectedVersion,
@@ -117,7 +135,8 @@ const SET = defineMethod({
       ask,
       images,
       ...asked,
-      ...chatQuestion
+      ...chatQuestion,
+      ...(suppressSlackOriginCard ? { suppressSlackOriginCard } : {})
     }
     const defined = Object.fromEntries(
       Object.entries(changes).filter(([, value]) => value !== undefined)

@@ -62,8 +62,11 @@ export default function BrowserPane({
     browserPages.find((page) => page.id === browserTab.activePageId) ?? browserPages[0] ?? null
   const updateBrowserPageState = appStoreActions.updateBrowserPageState
   const setBrowserPageUrl = appStoreActions.setBrowserPageUrl
+  const inferredRuntimeEnvironmentId = browserTab.clientHost?.desktopOnly
+    ? null
+    : activeRuntimeEnvironmentId
   const activeBrowserRuntimeEnvironmentId = activeBrowserPage
-    ? getBrowserPageRuntimeEnvironmentId(activeBrowserPage, activeRuntimeEnvironmentId)
+    ? getBrowserPageRuntimeEnvironmentId(activeBrowserPage, inferredRuntimeEnvironmentId)
     : null
   const runtimeEnvironmentActive = Boolean(activeBrowserRuntimeEnvironmentId)
   const activeBrowserPageId = activeBrowserPage?.id ?? null
@@ -77,9 +80,9 @@ export default function BrowserPane({
   const localBrowserPages = useMemo(
     () =>
       browserPages.filter(
-        (page) => !getBrowserPageRuntimeEnvironmentId(page, activeRuntimeEnvironmentId)
+        (page) => !getBrowserPageRuntimeEnvironmentId(page, inferredRuntimeEnvironmentId)
       ),
-    [browserPages, activeRuntimeEnvironmentId]
+    [browserPages, inferredRuntimeEnvironmentId]
   )
   // Routing guards every local guest, including pages hidden after their first activation.
   const localBrowserPageIds = useMemo(
@@ -97,14 +100,14 @@ export default function BrowserPane({
       return
     }
     for (const page of browserPages) {
-      if (getBrowserPageRuntimeEnvironmentId(page, activeRuntimeEnvironmentId)) {
+      if (getBrowserPageRuntimeEnvironmentId(page, inferredRuntimeEnvironmentId)) {
         if (webviewRegistry.has(page.id)) {
           void window.api.browser.setViewportOverride({ browserPageId: page.id, override: null })
         }
         void replacePersistentWebview(page.id)
       }
     }
-  }, [activeRuntimeEnvironmentId, browserPages, runtimeEnvironmentActive])
+  }, [inferredRuntimeEnvironmentId, browserPages, runtimeEnvironmentActive])
 
   const localBrowserPageVisible =
     isActive && activeBrowserPage !== null && !runtimeEnvironmentActive

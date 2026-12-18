@@ -11,6 +11,7 @@ import {
   type ClaudeAccountRecipe
 } from '../../../../shared/agent-session/lifecycle/accounts/agent-session-acquired-account'
 import { agentSessionRunPlacement } from '../../../../shared/agent-session/lifecycle/agent-session-run-placement'
+import { isUnnamedAgyLogin } from '../../../antigravity/agy-login-key'
 import { proveAgentSessionOwner } from './agent-session-lease-transitions'
 
 /** Discriminated execution-account proof constructed below acquire from the winning connection. */
@@ -72,7 +73,11 @@ export function launchedAgentSessionAccount(
     ) {
       return undefined
     }
-    return { ...previous, fence: args.fence }
+    return {
+      ...previous,
+      fence: args.fence,
+      ...(isUnnamedAgyLogin(record.provider, previous.accountId) ? { route: 'unknown' } : {})
+    }
   }
   const recipe = launchAccount.accountAcquisition?.recipe
   const rawRoute = recipe ? recipe.route : launchAccount.route
@@ -85,7 +90,9 @@ export function launchedAgentSessionAccount(
           ? undefined
           : launchAccount.accountId
   const route: AgentSessionLaunchedAccountRoute =
-    rawRoute === 'managed' && !accountId ? 'unknown' : rawRoute
+    rawRoute === 'managed' && (!accountId || isUnnamedAgyLogin(record.provider, accountId))
+      ? 'unknown'
+      : rawRoute
   const accountHome =
     launchAccount.accountHome ??
     (accountId

@@ -40,6 +40,7 @@ export type CodexSharedServerOpenOptions = {
   skillRoots: readonly string[]
   /** What the launch's `codex --version` reported; part of the drain generation. */
   codexVersion?: string | null
+  start?: { startedFor: string | undefined; passive: boolean; current: () => boolean } | undefined
   freshStart?: CodexSharedServerFreshStartCheck
   launchAccount?: CodexLaunchAccountBinding
 }
