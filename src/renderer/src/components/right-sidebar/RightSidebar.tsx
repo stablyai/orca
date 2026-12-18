@@ -91,7 +91,6 @@ function RightSidebarInner(): React.JSX.Element {
   const [topActivityStripWidth, setTopActivityStripWidth] = useState<number | null>(null)
   const {
     visibleItems: availableItems,
-    checksStatus,
     activeFolderWorkspaceKey,
     pluginSystemEnabled,
     pluginFetchStatus,
@@ -256,7 +255,6 @@ function RightSidebarInner(): React.JSX.Element {
       layout="side"
       active={effectiveTab === item.id}
       onClick={(fromKeyboard) => selectActivityTab(item.id, fromKeyboard)}
-      statusIndicator={item.id === 'checks' ? checksStatus : null}
     />
   ))
 
@@ -287,7 +285,6 @@ function RightSidebarInner(): React.JSX.Element {
     topActivityLayout,
     effectiveTab,
     onSelectTab: selectActivityTab,
-    checksStatus,
     closeButton,
     activityBarPosition,
     onChangeActivityBarPosition: setActivityBarPosition,
@@ -392,7 +389,6 @@ function RightSidebarInner(): React.JSX.Element {
                       items={[hiddenActiveItem]}
                       activeTab={effectiveTab}
                       onSelect={selectActivityTab}
-                      checksStatus={checksStatus}
                       arrangementItems={orderedItems}
                       activityBarPosition={activityBarPosition}
                       onChangeActivityBarPosition={setActivityBarPosition}

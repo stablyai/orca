@@ -6,7 +6,6 @@ export function SortableActivityButton({
   item,
   active,
   onClick,
-  statusIndicator,
   layout,
   compact
 }: {
@@ -14,7 +13,6 @@ export function SortableActivityButton({
   item: ActivityBarItem
   active: boolean
   onClick: (fromKeyboard: boolean) => void
-  statusIndicator?: 'success' | 'failure' | 'pending' | 'neutral' | 'cancelled' | null
   compact?: boolean
 }): React.JSX.Element {
   const { setNodeRef, setActivatorNodeRef, listeners, transform, transition } = useSortable({
@@ -26,7 +24,6 @@ export function SortableActivityButton({
       active={active}
       onClick={onClick}
       layout={layout}
-      statusIndicator={statusIndicator}
       compact={compact}
       buttonProps={{
         ...listeners,

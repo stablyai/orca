@@ -16,14 +16,6 @@ export function activityItemTooltip(item: ActivityBarItem): string {
   return item.shortcut ? `${name} (${item.shortcut})` : name
 }
 
-/** The item's own status, else the PR checks status for the Pull request tab. */
-export function activityItemStatus(
-  item: ActivityBarItem,
-  checksStatus: ActivityItemStatus | null | undefined
-): ActivityItemStatus | null {
-  return item.statusIndicator ?? (item.id === 'checks' ? (checksStatus ?? null) : null)
-}
-
 /** The status word announced after the name; empty when the status needs no word. */
 export function activityItemStatusSuffix(
   status: ActivityItemStatus | null | undefined,
@@ -43,7 +35,9 @@ export function activityItemAriaLabel(
   status?: ActivityItemStatus | null,
   t: Translate = translate
 ): string {
-  const titled = activityItemTooltip(item)
+  const titled = item.stateLabel
+    ? `${activityItemTooltip(item)}, ${item.stateLabel}`
+    : activityItemTooltip(item)
   const base = item.count
     ? `${titled}, ${item.countLabel ?? t('bots.upNext.newCount', '{{count}} new', { count: item.count })}`
     : titled

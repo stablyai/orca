@@ -6,13 +6,21 @@ import { normalizeRightSidebarRoute } from '@/store/slices/right-sidebar/right-s
 import { resolveRightSidebarEffectiveTab } from './right-sidebar-effective-tab'
 import { useInstalledPluginRouteReconciliation } from '../plugin-panels/use-installed-plugin-route-reconciliation'
 import type { RightSidebarActivityItems } from './use-right-sidebar-activity-items'
-
-// Routing ignores the Pull request tab's status.
-type RoutingItems = Omit<RightSidebarActivityItems, 'checksStatus'>
 import { openBotConnectorPage } from '@/components/bots/bot-connector-page'
 import { endSharedBotPendingOpen } from '@/lib/shared-bot-pending-open'
 import { appStoreActions } from '@/store/actions'
 import { selectWorktreeCreationSurfaceShown } from '@/lib/workspace/creation/worktree-creation-surface'
+
+// Routing reads only the tabs and the workspace, so new activity-item fields never reach it.
+type RoutingItems = Pick<
+  RightSidebarActivityItems,
+  | 'visibleItems'
+  | 'activeFolderWorkspaceKey'
+  | 'pluginSystemEnabled'
+  | 'pluginFetchStatus'
+  | 'installedPluginTabKeys'
+  | 'isBotPage'
+>
 
 // The last route request the panel saw, kept across unmounts: Settings unmounts it, and a request
 // made while closed or in Settings (open a bot's Connectors) is still new when the panel mounts.
