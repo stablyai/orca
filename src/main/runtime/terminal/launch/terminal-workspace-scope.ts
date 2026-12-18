@@ -1,9 +1,6 @@
 import { OrcaRuntimeWithBrowserWorkspaceRouting } from '../../browser/client-pages/runtime-browser-workspace-routing'
 
-import {
-  floatingWorkspaceToWorktree,
-  isFloatingWorkspaceSelector
-} from '../../../../shared/workspace/identity/floating-workspace-worktree'
+import { floatingWorkspaceToWorktree } from '../../../../shared/workspace/identity/floating-workspace-worktree'
 import { resolveFloatingTerminalCwd } from '../../../ipc/worktrees/floating-workspace-directory'
 import type { BrowserNetworkExecutionHost } from '../../../../shared/browser/client-hosting/browser-network-execution-host'
 import {
@@ -33,7 +30,7 @@ import type { TerminalWorkspaceLaunchScope } from '../../orchestration/terminal-
 import { resolveTerminalStartupCwd } from '../../../../shared/shell/launch/terminal-startup-cwd'
 
 import type { ResolvedTerminalWorkspaceLaunchTarget } from './terminal-workspace-launch-target'
-import { FLOATING_TERMINAL_WORKTREE_ID } from '../../../../shared/workspace/identity/floating-workspace-id'
+import { rowlessWorkspaceLaunchTarget } from './rowless-workspace-launch-target'
 import { homedir } from 'node:os'
 import { getExplicitWorktreeIdSelector } from '../../workspaces/catalog/runtime-worktree-selection'
 import { getRepoIdFromWorktreeId, worktreeIdsEqual } from '../../../../shared/worktree/id'
@@ -160,18 +157,12 @@ export abstract class OrcaRuntimeWithResolveBrowserNetworkExecutionHostForWorktr
     resolvedFolder?: FolderWorkspace,
     checkPath = true
   ): Promise<ResolvedTerminalWorkspaceLaunchTarget> {
-    if (isFloatingWorkspaceSelector(selector)) {
-      // Why no managed worktree: the floating sentinel has no repo or worktree record behind it.
-      return {
-        scope: {
-          id: FLOATING_TERMINAL_WORKTREE_ID,
-          path: await this.resolveFloatingWorkspacePath(),
-          connectionId: null,
-          repo: null,
-          folderWorkspace: null
-        },
-        managedWorktree: null
-      }
+    // Floating and setup terminals have no workspace row: both launch in the floating directory.
+    const rowlessTarget = await rowlessWorkspaceLaunchTarget(selector, () =>
+      this.resolveFloatingWorkspacePath()
+    )
+    if (rowlessTarget) {
+      return rowlessTarget
     }
 
     const folderScope = await this.resolveFolderWorkspaceLaunchScope(
