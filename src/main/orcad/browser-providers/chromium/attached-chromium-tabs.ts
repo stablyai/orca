@@ -111,13 +111,16 @@ export class AttachedChromiumTabs {
       this.awaitingFirstTarget = false
     }
     if (this.unresolvedCreateLabels.size) {
-      const probeDeadline = Math.min(deadline, Date.now() + INTERRUPTED_ATTACH_PROBE_MS)
-      const tabs = await runWithinDeadline(
-        probeDeadline,
-        'Chromium tab lookup',
-        (timeoutMs, signal) =>
-          this.driver.run(['tab'], { timeoutMs, signal }).then(parseAgentBrowserTabs)
-      ).catch(() => [])
+      const probeTabs = () =>
+        runWithinDeadline(
+          Math.min(deadline, Date.now() + INTERRUPTED_ATTACH_PROBE_MS),
+          'Chromium tab lookup',
+          (timeoutMs, signal) =>
+            this.driver.run(['tab'], { timeoutMs, signal }).then(parseAgentBrowserTabs)
+        )
+      const tabs = await probeTabs()
+        .catch(() => probeTabs())
+        .catch(() => [])
       for (const tab of tabs) {
         if (tab.targetId && tab.label && this.unresolvedCreateLabels.delete(tab.label)) {
           this.ownedTargetIds.add(tab.targetId)

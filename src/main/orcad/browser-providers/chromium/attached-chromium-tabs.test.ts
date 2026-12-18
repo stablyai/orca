@@ -243,14 +243,14 @@ describe('AttachedChromiumTabs', () => {
     expect([...pages]).toEqual([target, ownerTarget])
   })
 
-  it('closes a labeled tab on shutdown when its immediate recovery failed', async () => {
+  it('recovers a labeled tab when both immediate recovery and the first shutdown lookup fail', async () => {
     const { pages } = mockBrowser([target, ownerTarget])
     const run = mockDriver()
     const read = run.getMockImplementation()!
     const tabs = new AttachedChromiumTabs({ run }, endpoint)
     await tabs.start()
     let label: string | undefined
-    let listUnavailable = true
+    let failedLookupsRemaining = 2
     run.mockImplementation(async (command) => {
       if (command[0] === 'tab' && command[1] === 'new') {
         label = command[3]
@@ -258,7 +258,8 @@ describe('AttachedChromiumTabs', () => {
         throw new Error('Cannot navigate new tab')
       }
       if (command[0] === 'tab' && !command[1]) {
-        if (listUnavailable) {
+        if (failedLookupsRemaining > 0) {
+          failedLookupsRemaining--
           throw new Error('Cannot list tabs yet')
         }
         return { tabs: [ownerPage, orcaPage, { ...orcaPage, targetId: blankTarget, label }] }
@@ -266,7 +267,6 @@ describe('AttachedChromiumTabs', () => {
       return read(command)
     })
     await expect(tabs.create('https://example.test')).rejects.toThrow('Cannot navigate new tab')
-    listUnavailable = false
     await tabs.closeAll(1000)
     expect([...pages]).toEqual([ownerTarget])
   })
