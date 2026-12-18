@@ -1,6 +1,5 @@
 {
-  "manifestVersion": 2,
-  "execution": "trusted-worker",
+  "manifestVersion": 1,
   "id": "quibo-factory",
   "publisher": "quibo",
   "name": "Quibo Factory",
