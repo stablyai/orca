@@ -13,10 +13,11 @@ import { join } from 'node:path'
 import { afterEach, expect, it, vi } from 'vitest'
 import { installFakeAppEnvironment } from '../../../../../config/scripts/test-runtime/environment/vitest-host-ports-setup'
 
-const swap = vi.hoisted(() => ({
-  beforeCreating: undefined as ((path: string) => void) | undefined,
-  afterInspecting: undefined as ((path: string) => void) | undefined
-}))
+type SwapHooks = {
+  beforeCreating?: (path: string) => void
+  afterInspecting?: (path: string) => void
+}
+const swap = vi.hoisted((): SwapHooks => ({}))
 
 vi.mock('node:fs/promises', async (importActual) => {
   const actual = await importActual<typeof FsPromises>()
