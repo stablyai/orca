@@ -19,8 +19,8 @@ import {
 } from './wsl-orcad-connection-errors'
 import { guardTransportCommands } from './wsl-orcad-transport-guard'
 import {
-  setWslRunningWitnessDemand,
-  witnessWslDistroRunning
+  isWslDistroWitnessedRunning,
+  setWslRunningWitnessDemand
 } from '../execution/wsl-running-witness'
 
 /** The part of a connect stop fence this registry uses. */
@@ -40,9 +40,6 @@ const confirming = new Map<string, Promise<void>>()
 // failure backoff instead of bypassing it, so dials against a mute WSL refuse fast.
 const unverifiedDeaths = new Map<string, number>()
 let unsubscribeStopNotes: (() => void) | null = null
-// When the latest no-op a live loop answered was sent, per distro (see wsl-running-witness).
-const witnessedAt = new Map<string, number>()
-const witnessing = new Map<string, { sentAt: number; answer: Promise<boolean> }>()
 
 function refreshDeathsOnStopNotes(): void {
   unsubscribeStopNotes ??= onWslDistroGateNote((note) => {
@@ -68,8 +65,6 @@ export function _resetWslBackgroundStopFencesForTests(): void {
   unaskedDeaths.clear()
   confirming.clear()
   unverifiedDeaths.clear()
-  witnessedAt.clear()
-  witnessing.clear()
   unsubscribeStopNotes?.()
   unsubscribeStopNotes = null
 }
@@ -119,7 +114,7 @@ export function isBackgroundFenced(distro: string): boolean {
   return !exempt(distro) && heldBackgroundFences.has(wslDistroHolderKey(distro))
 }
 
-// A held fence's spawns prove with a live loop's answer when one is idle: keep one warm meanwhile.
+// A held fence's spawns need no list while a loop lives: keep one warm meanwhile.
 setWslRunningWitnessDemand(isBackgroundFenced)
 
 /**
@@ -197,12 +192,12 @@ export async function proveFencedRunningSince(distro: string, requestedAt: numbe
 }
 
 /**
- * A live loop's answer to a no-op sent after `requestedAt` proves the distro ran then, as a list
- * probed then would (a terminating distro answers or lists alike; a stopped one does neither), and
- * costs no wsl.exe. Concurrent proofs share one round; only without a live loop does one list.
+ * A running list probed after `requestedAt`, unless an Orca-owned wsl.exe lives in the distro (see
+ * wsl-running-witness): its exit would have noted the stop, and a list can't see a terminate still
+ * in progress anyway. So a reconnect lists for its first loop start, then not while one lives.
  */
 async function assertListedRunningSince(distro: string, requestedAt: number): Promise<void> {
-  if (exempt(distro) || (await witnessedRunningSince(distro, requestedAt))) {
+  if (exempt(distro) || isWslDistroWitnessedRunning(distro)) {
     return
   }
   const state = await readWslDistroRunningState(distro, { startedAfter: requestedAt })
@@ -213,35 +208,6 @@ async function assertListedRunningSince(distro: string, requestedAt: number): Pr
     noteWslDistroMayHaveStopped(distro, { seen: true })
     throw new WslDistroConfirmedStoppedError(distro)
   }
-}
-
-async function witnessedRunningSince(distro: string, requestedAt: number): Promise<boolean> {
-  const key = wslDistroHolderKey(distro)
-  for (;;) {
-    if ((witnessedAt.get(key) ?? -Infinity) >= requestedAt) {
-      return true
-    }
-    const inFlight = witnessing.get(key)
-    if (inFlight && inFlight.sentAt >= requestedAt) {
-      return inFlight.answer
-    }
-    if (!inFlight) {
-      break
-    }
-    // Sent before this spawn was asked for, on the loop a new round would need: one round after it.
-    await inFlight.answer
-  }
-  const round = { sentAt: performance.now(), answer: witnessWslDistroRunning(distro) }
-  witnessing.set(key, round)
-  const answered = await round.answer.finally(() => {
-    if (witnessing.get(key) === round) {
-      witnessing.delete(key)
-    }
-  })
-  if (answered) {
-    witnessedAt.set(key, Math.max(witnessedAt.get(key) ?? -Infinity, round.sentAt))
-  }
-  return answered
 }
 
 /**

@@ -1,3 +1,4 @@
+import { witnessWslDistroUntilExit } from '../execution/wsl-running-witness'
 import { runKeyedSerializedOperation } from '../../../shared/concurrency/keyed-serialized-operations'
 import { queryWindowsProcess } from '../../daemon/endpoint/identity/daemon-process-inspection'
 import {
@@ -168,6 +169,7 @@ export function createWslDistroHolder(dependencies: WslDistroHolderDependencies)
         throw error
       }
       const { onHolderExit } = dependencies
+      witnessWslDistroUntilExit(distro, child)
       child.once('exit', (code, signal) => {
         // Unfiltered and bridge-independent: no cooldown or open socket can hide this stop.
         if (code === 1) {

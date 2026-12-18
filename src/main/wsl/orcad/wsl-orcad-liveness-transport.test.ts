@@ -360,7 +360,7 @@ describeOnPosix('a background wsl.exe after a stop nothing reported yet', () => 
     }
   })
 
-  it("takes a live loop's answer as the proof, with no list read", async () => {
+  it('needs no list read while a live loop witnesses the distro runs', async () => {
     const tempDir = await mkdtemp(join(tmpdir(), 'orca-wsl-witness-'))
     const { target, spawned, createTransport } = wslStandIn(distro, 'no-note', { tempDir })
     const fence = openWslConnectStopFence(distro)
@@ -369,7 +369,7 @@ describeOnPosix('a background wsl.exe after a stop nothing reported yet', () => 
     const fenced = fenceTransportOnStop(base, fence)
     try {
       expect((await execCommand(fenced, 'echo first')).trim()).toBe('first')
-      // A list read now would refuse: the direct command passes only on the idle loop's answer.
+      // A list read now would refuse: the direct command passes only on the live loop's witness.
       wsl.listed = []
       const direct = await fenced.exec('echo direct')
       direct.resume()
@@ -378,6 +378,28 @@ describeOnPosix('a background wsl.exe after a stop nothing reported yet', () => 
     } finally {
       fence.dispose()
       base.dispose()
+      await rm(tempDir, { recursive: true, force: true })
+    }
+  })
+
+  it("takes no witness from an ungated transport's loop, whose exit notes nothing", async () => {
+    const tempDir = await mkdtemp(join(tmpdir(), 'orca-wsl-witness-'))
+    const { target, spawned, createTransport } = wslStandIn(distro, 'no-note', { tempDir })
+    const ungated = createTransport({ target })
+    const fence = openWslConnectStopFence(distro)
+    holdBackgroundStopFence(distro, fence)
+    const base = createTransport({ target, commandLoops: false })
+    try {
+      expect((await execCommand(ungated, 'echo first')).trim()).toBe('first')
+      wsl.listed = []
+      await expect(
+        execCommand(fenceTransportOnStop(base, fence), 'echo direct')
+      ).rejects.toBeInstanceOf(WslDistroNotRunningError)
+      expect(spawned).toEqual(['loop'])
+    } finally {
+      fence.dispose()
+      base.dispose()
+      ungated.dispose()
       await rm(tempDir, { recursive: true, force: true })
     }
   })

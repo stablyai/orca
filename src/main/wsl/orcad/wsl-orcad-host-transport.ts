@@ -84,8 +84,6 @@ export const WSL_STDIN_COMMAND_SCRIPT =
   'exec sh -c "$c" </dev/null'
 export const WSL_STDIN_COMMAND_ARGV0 = 'orca-wsl-stdin-exec'
 
-const WSL_LOOP_WITNESS_TIMEOUT_MS = 1_000
-
 /** Reuse loops for stdin-free probes; stdin consumers get dedicated wsl.exe children. WSL is a Linux host without SFTP, so transfers use exec. */
 export function createWslOrcadHostTransport(
   options: WslOrcadHostTransportOptions
@@ -162,9 +160,9 @@ export function createWslOrcadHostTransport(
           proveSpawn: (requestedAt) => (spawnProofs.size > 0 ? proveSpawn(requestedAt) : null),
           keepWarm: () => isWslRunningWitnessWanted(target.distro)
         })
-  // A healthy loop answers in milliseconds; past this the proof lists instead.
+  // A live loop witnesses the distro runs while its unasked exit notes a stop: on a gated transport.
   const unregisterWitness = loops
-    ? registerWslRunningWitness(target.distro, () => loops.witness(WSL_LOOP_WITNESS_TIMEOUT_MS))
+    ? registerWslRunningWitness(target.distro, () => spawnGates.size > 0 && loops.hasLiveLoop())
     : null
   const open = async (
     shellArgs: string[],

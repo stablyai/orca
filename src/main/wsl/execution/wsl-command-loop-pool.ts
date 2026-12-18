@@ -11,11 +11,8 @@ import {
 export type WslCommandLoopPool = {
   /** A channel on an idle loop, or null when the caller should start its own wsl.exe. */
   run(command: string, signal?: AbortSignal): Promise<RemoteCommandChannel | null>
-  /**
-   * Whether an idle live loop answered a no-op sent now (within `timeoutMs`); false, starting
-   * nothing, when no loop is idle. See wsl-running-witness.
-   */
-  witness(timeoutMs: number): Promise<boolean>
+  /** Whether a loop's wsl.exe is alive (see wsl-running-witness). */
+  hasLiveLoop(): boolean
   dispose(): void
 }
 
@@ -249,31 +246,7 @@ export function createWslCommandLoopPool(options: WslCommandLoopPoolOptions): Ws
       }
       return loop.run(command)
     },
-    async witness(timeoutMs) {
-      const loop = disposed
-        ? undefined
-        : [...loops].find((idle) => idle.alive && !idle.busy && !reserved.has(idle))
-      if (!loop) {
-        return false
-      }
-      clearTimeout(idleTimers.get(loop))
-      idleTimers.delete(loop)
-      const channel = loop.run(':')
-      channel.resume()
-      channel.stderr.resume()
-      return new Promise<boolean>((resolve) => {
-        const timer = setTimeout(() => resolve(false), timeoutMs)
-        timer.unref?.()
-        channel.once('exit', (code: number | null) => {
-          clearTimeout(timer)
-          resolve(code === 0)
-        })
-        channel.once('error', () => {
-          clearTimeout(timer)
-          resolve(false)
-        })
-      })
-    },
+    hasLiveLoop: () => [...loops].some((loop) => loop.alive),
     dispose() {
       disposed = true
       for (const loop of loops) {

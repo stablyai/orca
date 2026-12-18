@@ -1,38 +1,41 @@
 /**
- * Live command loops into a distro, as witnesses that it runs. A no-op one answers was executed by
- * the guest after it was sent: the distro ran then, with no list read and no new wsl.exe. A stopped
- * distro has no loop to answer (`wsl --terminate` kills its wsl.exe), and a loop frames output only
- * for the command it just read, so no answer predates the send.
+ * Orca-owned wsl.exe processes alive in a distro, as witnesses that it runs: a background spawn
+ * needs no running list while one lives. Why that is as strong as the list: a stop kills every
+ * wsl.exe in the distro, and each witness's exit is wired to a stop note or ends its witness; a
+ * terminate still in progress is listed for seconds anyway (wsl-distro-stop-window).
  */
 import { wslDistroHolderKey } from '../discovery/wsl-distro-holder-record'
 
-type Witness = () => Promise<boolean>
-
-const witnesses = new Map<string, Set<Witness>>()
+const witnesses = new Map<string, Set<() => boolean>>()
 let witnessWanted: (distro: string) => boolean = () => false
 
-/** Registers a transport's loops for `distro`; returns the unregister. */
-export function registerWslRunningWitness(distro: string, witness: Witness): () => void {
+/** `alive`: whether this witness's wsl.exe still runs with its exit wired. Returns the unregister. */
+export function registerWslRunningWitness(distro: string, alive: () => boolean): () => void {
   const key = wslDistroHolderKey(distro)
-  const set = witnesses.get(key) ?? new Set<Witness>()
+  const set = witnesses.get(key) ?? new Set<() => boolean>()
   witnesses.set(key, set)
-  set.add(witness)
+  set.add(alive)
   return () => {
-    set.delete(witness)
+    set.delete(alive)
     if (set.size === 0 && witnesses.get(key) === set) {
       witnesses.delete(key)
     }
   }
 }
 
-/** Whether a live loop into `distro` answered a no-op sent now; false when none could. */
-export async function witnessWslDistroRunning(distro: string): Promise<boolean> {
-  for (const witness of witnesses.get(wslDistroHolderKey(distro)) ?? []) {
-    if (await witness()) {
-      return true
-    }
-  }
-  return false
+/** A holder this process spawned witnesses until its wsl.exe exits, whatever the code. */
+export function witnessWslDistroUntilExit(
+  distro: string,
+  child: { once(event: 'exit', listener: () => void): unknown }
+): void {
+  child.once(
+    'exit',
+    registerWslRunningWitness(distro, () => true)
+  )
+}
+
+export function isWslDistroWitnessedRunning(distro: string): boolean {
+  return [...(witnesses.get(wslDistroHolderKey(distro)) ?? [])].some((alive) => alive())
 }
 
 /** Who keeps an idle loop alive past its idle timeout: work that would otherwise list instead. */
