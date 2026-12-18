@@ -10,6 +10,7 @@ import type {
   MultiRepoWorkspaceStatusSnapshot
 } from '../../../../shared/project/source-control/multi-repo-source-control-types'
 import type { TaskFolderMemberCheckout } from '../../../../shared/project/task-folder/task-folder-types'
+import { gitOptionalLocksDisabledEnv } from '../../../git/command-runner/git-environment/git-process-env'
 import { discoverNestedGitRoots, type NestedGitDiscoveryOptions } from './nested-git-root-discovery'
 
 export type CollectMultiRepoStatusOptions = {
@@ -178,7 +179,10 @@ async function queryRepoStatus(
         '-z'
       ],
       cwd: root.rootPath,
-      ...(ceilingDir ? { env: { ...process.env, GIT_CEILING_DIRECTORIES: ceilingDir } } : {})
+      // Why: this read repeats in the background, so it must not hold index.lock against a commit.
+      env: gitOptionalLocksDisabledEnv(
+        ceilingDir ? { ...process.env, GIT_CEILING_DIRECTORIES: ceilingDir } : undefined
+      )
     })
     if (result.code !== 0) {
       return {

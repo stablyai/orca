@@ -67,6 +67,20 @@ describe('multi-repo Source Control & nested .git discovery', () => {
     ])
   })
 
+  it('leaves the index alone when cached file times are stale, so a commit can lock it', async () => {
+    const root = await fs.mkdtemp(path.join(os.tmpdir(), 'orca-task-index-lock-'))
+    tempDirs.push(root)
+    await initGitRepo(root, 'main', 'tracked.txt')
+    await fs.utimes(path.join(root, 'tracked.txt'), 1_000_000_000, 1_000_000_000)
+    const indexPath = path.join(root, '.git', 'index')
+    const before = await fs.readFile(indexPath, 'hex')
+
+    const status = await collectMultiRepoWorkspaceStatus({ workspaceRoot: root })
+
+    expect(status.repositories).toMatchObject([{ branch: 'main', changes: [] }])
+    expect(await fs.readFile(indexPath, 'hex')).toBe(before)
+  })
+
   it('discovers nested repos + linked worktrees, skips node_modules & ignored paths, and aggregates status', async () => {
     const root = await fs.mkdtemp(path.join(os.tmpdir(), 'orca-multirepo-sc-'))
     tempDirs.push(root)
