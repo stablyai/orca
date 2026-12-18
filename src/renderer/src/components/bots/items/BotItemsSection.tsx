@@ -13,7 +13,10 @@ import {
   type BotItemGroups
 } from '../../../../../shared/bots/bot-item-groups'
 import { BotItemsAllClear } from './BotItemsAllClear'
-import { BotItemsList } from './BotItemsList'
+import { BotItemsView } from './BotItemsBoard'
+import { showBotItemsToolbar } from './bot-items-view-state'
+import { useBotItemsViewMode } from './use-bot-items-view-mode'
+import { botRefKey } from '@/lib/bot-hosts'
 import { BotItemsLoading } from './BotItemsLoading'
 import { BotItemsReadFailed } from './BotItemsReadFailed'
 import type { BotItemsSearchResult } from '../../../../../shared/bots/bot-items-search'
@@ -80,6 +83,7 @@ export function BotItemsSection({
   } | null
 }): React.JSX.Element {
   const t = useTranslate()
+  const view = useBotItemsViewMode(botRefKey(bot))
   const { items, shown, staleDays } = list
   // Rows wait for the seen mark as the tab opened, so none flashes as changed.
   const read = seenEventId === null ? null : list.read
@@ -170,30 +174,38 @@ export function BotItemsSection({
     groups.needs_you.length === 0 &&
     groups.working.length === 0
   return (
-    <>
-      {/* Mounted in every read state, so an ask keeps its place and focus as items arrive. */}
-      <BotItemsList
-        allClear={allClear ? <BotItemsAllClear /> : null}
-        bot={bot}
-        groups={groups}
-        seenEventId={seenEventId ?? ''}
-        closedTotal={list.closedTotal}
-        onMoreClosed={list.loadMoreClosed}
-        staleDays={staleDays}
-        now={now}
-        focusUid={focusUid}
-        onOpen={openItem}
-        asks={activeAsks}
-        offline={offline}
-        focusFallback={focusFallback}
-        scroller={scroller}
-        personMark={personMark}
-        searchMatches={searchResult?.matches ?? null}
-        enterTargetUid={search?.enterTargetUid ?? null}
-        numberItems={shown}
-      />
+    <BotItemsView
+      mode={searching ? 'list' : view.mode}
+      setMode={view.setMode}
+      showToolbar={showBotItemsToolbar({
+        mode: view.mode,
+        ready: read !== null,
+        searching,
+        rows: items.length > 0 || asking,
+        filtered: filtered || teammate !== null
+      })}
+      counts={filter.needsYou ? undefined : read?.counts}
+      allClear={allClear ? <BotItemsAllClear /> : null}
+      bot={bot}
+      groups={groups}
+      seenEventId={seenEventId ?? ''}
+      closedTotal={list.closedTotal}
+      onMoreClosed={list.loadMoreClosed}
+      staleDays={staleDays}
+      now={now}
+      focusUid={focusUid}
+      onOpen={openItem}
+      asks={activeAsks}
+      offline={offline}
+      focusFallback={focusFallback}
+      scroller={scroller}
+      personMark={personMark}
+      searchMatches={searchResult?.matches ?? null}
+      enterTargetUid={search?.enterTargetUid ?? null}
+      numberItems={shown}
+    >
       {itemsNote()}
-    </>
+    </BotItemsView>
   )
 }
 

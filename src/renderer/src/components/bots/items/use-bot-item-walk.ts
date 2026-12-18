@@ -10,14 +10,17 @@ import {
   botItemWalkStep,
   type BotItemWalk
 } from '../../../../../shared/bots/bot-item-walk'
+import { botItemCursorPlace, botItemReaches } from '../../../../../shared/bots/bot-item-merge'
+import type { BotItemsListRead } from '../../../../../shared/bots/bot-item-schema'
 import type { GroupClosedPaging, GroupClosedWalk } from '../bot-group-closed-page-load'
-import type { BotItemsShownList } from './use-bot-items-shown-list'
+import type { BotItemsClosedPage, BotItemsShownList } from './use-bot-items-shown-list'
 
 type Open = {
   uid: string
   /** Null when no section of the list it opened over holds it (a chat chip's item not loaded or filtered out). */
   walk: BotItemWalk | null
   closedWalk?: GroupClosedWalk
+  singleClosed?: ReturnType<typeof captureSingleClosed>
   /** Deleted while open: it leaves the walk once stepped away from. */
   gone: boolean
   /** Reopened from memory as the panel remounted: gone, it falls back to the list. */
@@ -51,6 +54,7 @@ export type BotItemWalkList = Pick<
   'groups' | 'closedTotal' | 'loadMoreClosed' | 'closedEnded'
 > & {
   closedWalk?: GroupClosedPaging['closedWalk']
+  read?: Pick<BotItemsListRead, 'nextClosedCursor'> | null
   /** Another list is about to replace this one: an item opened from it goes on reading its pages. */
   held?: true
 }
@@ -65,7 +69,48 @@ export function loadedBotItemWalkList(groups: BotItemWalkList['groups']): BotIte
   }
 }
 
-export function useBotItemWalk(list: BotItemWalkList, botKey: string): BotItemWalkState {
+function captureSingleClosed({ groups, read }: BotItemWalkList) {
+  let boundary = botItemCursorPlace(read?.nextClosedCursor)
+  if (!boundary) {
+    // Without a host cursor, use the oldest loaded row across both columns.
+    for (const item of groups.closed) {
+      if (!boundary || !botItemReaches(item, boundary)) {
+        boundary = { at: item.lastActivityAt, number: item.number }
+      }
+    }
+  }
+  return { boundary, uids: new Set(groups.closed.map((item) => item.uid)) }
+}
+
+async function readWalkPage(
+  walk: BotItemWalk,
+  load: () => Promise<BotItemsClosedPage>,
+  current: () => boolean
+): Promise<BotItemWalk> {
+  // A whole Closed page can belong to the other board column.
+  const seen = new Set(walk.uids)
+  while (current()) {
+    const page = await load()
+    const read = botItemWalkExtend(walk, page.items, !page.more)
+    if (!walk.closedStatus || read !== walk || !page.more) {
+      return read
+    }
+    const before = seen.size
+    for (const item of page.items) {
+      seen.add(item.uid)
+    }
+    if (seen.size === before) {
+      throw new Error('closed_page_did_not_advance')
+    }
+  }
+  return walk
+}
+
+export function useBotItemWalk(
+  list: BotItemWalkList,
+  botKey: string,
+  boardCounts?: BotItemsListRead['counts']
+): BotItemWalkState {
   const [current, setCurrent] = useState<Open | null>(() => {
     const kept = openByBot.get(botKey)
     return kept ? { ...kept, restored: true } : null
@@ -76,6 +121,12 @@ export function useBotItemWalk(list: BotItemWalkList, botKey: string): BotItemWa
   const generation = useRef(0)
   // Not kept in `openByBot`: a remounted panel shows the default list again.
   const heldList = useRef<BotItemWalkList | null>(null)
+  useEffect(
+    () => () => {
+      generation.current++
+    },
+    []
+  )
   useEffect(() => {
     if (current) {
       openByBot.set(botKey, current)
@@ -93,15 +144,22 @@ export function useBotItemWalk(list: BotItemWalkList, botKey: string): BotItemWa
 
   const open = (uid: string): void => {
     heldList.current = list.held ? list : null
-    const walk = botItemWalkOf(list.groups, list.closedTotal, uid)
-    const closedWalk =
-      walk && walk.total > walk.uids.length ? list.closedWalk?.capture() : undefined
-    settle({ uid, walk, closedWalk, gone: false })
+    // A held scope with a closed reader can only walk its loaded cards.
+    const counts = boardCounts && list.closedEnded ? {} : boardCounts
+    const walk = botItemWalkOf(list.groups, list.closedTotal, uid, counts)
+    const paged = walk && walk.total > walk.uids.length
+    const closedWalk = paged ? list.closedWalk?.capture(walk.closedStatus) : undefined
+    const singleClosed =
+      paged && walk.closedStatus && !closedWalk && !list.closedEnded
+        ? captureSingleClosed(list)
+        : undefined
+    settle({ uid, walk, closedWalk, singleClosed, gone: false })
   }
 
   const moved = (from: Open, walk: BotItemWalk, to: string): Open => ({
     uid: to,
     closedWalk: from.closedWalk,
+    singleClosed: from.singleClosed,
     walk: from.gone ? botItemWalkDrop(walk, from.uid) : walk,
     gone: false
   })
@@ -110,19 +168,30 @@ export function useBotItemWalk(list: BotItemWalkList, botKey: string): BotItemWa
     if (!current?.walk || pending) {
       return
     }
-    const first = botItemWalkStep(current.walk, current.uid, direction)
+    const { walk, singleClosed } = current
+    const first = botItemWalkStep(walk, current.uid, direction)
     if (!first) {
       return
     }
     if (first.kind === 'open') {
-      settle(moved(current, current.walk, first.uid))
+      settle(moved(current, walk, first.uid))
       return
     }
-    // The next member is a Closed item the walk hasn't read: the host's next page has it. The live
-    // list isn't consulted, so items closed since opening stay out until Back.
-    const walk = current.walk
-    const bounds = current.closedWalk
     const from = heldList.current ?? list
+    // Show more may have landed between opening this card and stepping past the loaded end.
+    if (singleClosed) {
+      const { boundary, uids } = singleClosed
+      const arrived = from.groups.closed.filter(
+        (item) => !uids.has(item.uid) && boundary && !botItemReaches(item, boundary)
+      )
+      const read = botItemWalkExtend(walk, arrived, from.closedEnded)
+      const next = botItemWalkStep(read, current.uid, direction)
+      if (next?.kind === 'open') {
+        settle(moved(current, read, next.uid))
+        return
+      }
+    }
+    const bounds = current.closedWalk
     const paging = from.closedWalk
     const loadMore = bounds && paging ? () => paging.load(bounds, walk.uids) : from.loadMoreClosed
     if (!loadMore) {
@@ -142,14 +211,13 @@ export function useBotItemWalk(list: BotItemWalkList, botKey: string): BotItemWa
     const uid = current.uid
     setPending(true)
     setFailed(null)
-    loadMore()
-      .then((page) => {
+    readWalkPage(walk, loadMore, () => generation.current === mine)
+      .then((read) => {
         if (generation.current !== mine) {
           return
         }
         generation.current++
         setPending(false)
-        const read = botItemWalkExtend(walk, page.items, !page.more)
         const next = botItemWalkStep(read, uid, direction)
         // Lands on the open item as it is now, not as the step saw it: a deletion while the page read
         // (markGone) either marked it gone, so the move drops it, or closed it, so nothing reopens.

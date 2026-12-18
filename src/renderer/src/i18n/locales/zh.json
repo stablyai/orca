@@ -32467,6 +32467,20 @@
       "emptyHint": "新聊天、自动化运行及其工作者会显示在这里。"
     },
     "items": {
+      "board": {
+        "board": "看板",
+        "list": "清单",
+        "view": "事项视图",
+        "progress": "共 {{total}} 项，已完成 {{done}} 项",
+        "clear": "暂无阻塞",
+        "idle": "空闲",
+        "none": "暂无",
+        "less": "收起",
+        "expand": "展开看板",
+        "restore": "还原侧栏宽度",
+        "options": "{{count}} 个选项",
+        "question": "问题"
+      },
       "view": {
         "next": "下一个事项",
         "previous": "上一个事项",

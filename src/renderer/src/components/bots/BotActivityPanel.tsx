@@ -62,6 +62,7 @@ import { botItemWalkReturnRow } from '../../../../shared/bots/bot-item-walk'
 import { useBotItems } from './items/use-bot-items'
 import { useBotItemsHeldView } from './items/use-bot-items-held-view'
 import { useBotItemsSeenMark, useMarkBotItemsOpened } from './items/use-bot-items-seen-mark'
+import { useBotItemsViewMode } from './items/use-bot-items-view-mode'
 import {
   loadedBotItemWalkList,
   useBotItemWalk,
@@ -225,7 +226,13 @@ function BotActivityTab({
         : null,
     [entries, shownPick.kind, bot.shareViewer, ownerFallback]
   )
-  const walk = useBotItemWalk(walkList, botRefKey(bot))
+  const walkKey = botRefKey(bot)
+  const { mode } = useBotItemsViewMode(walkKey)
+  const walk = useBotItemWalk(
+    walkList,
+    walkKey,
+    mode === 'board' && !search.result ? list.read?.counts : undefined
+  )
   useMarkBotItemsOpened(
     bot,
     read,
@@ -296,6 +303,7 @@ function BotActivityTab({
       />
     )
   }
+  const panelContents = `contents ${search.open ? BOT_PANEL_STICKY_HEADER_SEARCH_CLEARANCE : BOT_PANEL_STICKY_HEADER_CLEARANCE}`
   return (
     <div
       data-bot-items-scroller=""
@@ -332,10 +340,7 @@ function BotActivityTab({
         {search.open ? <BotItemsSearchBar search={search} /> : null}
       </BotPanelStickyHeader>
       {/* Items act for a teammate as for the owner; only the agent's settings stay the owner's. */}
-      <fieldset
-        disabled={offline}
-        className={`contents ${search.open ? BOT_PANEL_STICKY_HEADER_SEARCH_CLEARANCE : BOT_PANEL_STICKY_HEADER_CLEARANCE}`}
-      >
+      <fieldset disabled={offline} className={panelContents}>
         {list.read ? (
           <BotItemsFilterChips
             filter={filter}
@@ -346,6 +351,8 @@ function BotActivityTab({
         {list.read && shownRead.refreshFailed ? (
           <BotItemsReadFailed stale onRetry={shownRead.retry} />
         ) : null}
+      </fieldset>
+      <div className={panelContents}>
         {/* Asks lead Needs you in every item-read state: loading, failed or empty. */}
         <BotItemsSection
           bot={bot}
@@ -370,6 +377,8 @@ function BotActivityTab({
             onClear: () => search.dismiss(true)
           }}
         />
+      </div>
+      <fieldset disabled={offline} className={panelContents}>
         {!search.searching ? (
           <>
             <BotProjectContextChip

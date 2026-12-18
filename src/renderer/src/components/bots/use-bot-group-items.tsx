@@ -8,8 +8,6 @@ import { isOpenBotItemStatus, type BotItem } from '../../../../shared/bots/bot-i
 import {
   botItemInChats,
   botItemsByDispatch,
-  groupBotsItems,
-  botItemsClosedInTimeOrder,
   type BotItemFilter,
   type BotItemGroups
 } from '../../../../shared/bots/bot-item-groups'
@@ -34,6 +32,7 @@ import {
   useBotItemsShownRead,
   type BotItemsShownList
 } from './items/use-bot-items-shown-list'
+import { memberClosed, projectBotGroupItemViews } from './bot-group-item-views'
 import type { BotItemWalkList } from './items/use-bot-item-walk'
 
 /** One member as the group panel reads it. */
@@ -144,20 +143,13 @@ const MemberReader = memo(function MemberReader({
   return null
 })
 
-/** A member's loaded Closed items as the filter shows them, and whether it has more pages. */
-function memberClosed(read: MemberRead) {
-  return {
-    closed: read.list.shown.filter((item) => item.status === 'done' || item.status === 'canceled'),
-    more: !read.list.closedEnded,
-    endAt: read.list.closedEndAt ?? null
-  }
-}
-
 export type BotGroupItems = {
   /** Mount once: it reads every member. */
   readers: React.ReactNode
   /** The merged list, for the rows and the open item's walk. */
   list: BotItemWalkList & { groups: BotItemGroups }
+  boardGroups: BotItemGroups
+  counts: { done: number; canceled: number }
   /** Every shown member's item read has landed with its seen mark. */
   ready: boolean
   /** A shown member's item read failed and none is left loading: its Retry. */
@@ -324,21 +316,10 @@ export function useBotGroupItems(
     shownReads.every(
       (read) => read.list.read !== null && read.seenEventId !== null && read.chatReady
     )
-  const groups = useMemo(() => {
-    const grouped = groupBotsItems(
-      shownReads.map((read) => ({
-        items: read.list.shown,
-        staleDays: read.list.staleDays,
-        seenEventId: read.seenEventId ?? ''
-      })),
-      now
-    )
-    // Closed lists only what time order already settles across members; the rest waits for pages.
-    const settled = new Set(
-      botItemsClosedInTimeOrder(shownReads.map(memberClosed)).map((item) => item.uid)
-    )
-    return { ...grouped, closed: grouped.closed.filter((item) => settled.has(item.uid)) }
-  }, [shownReads, now])
+  const { groups, boardGroups, counts } = useMemo(
+    () => projectBotGroupItemViews(shownReads, now, filter.needsYou),
+    [shownReads, now, filter.needsYou]
+  )
   const botByUid = useMemo(() => {
     const map = new Map<string, Bot>()
     for (const read of reads) {
@@ -399,6 +380,8 @@ export function useBotGroupItems(
   const countedSessions = useMemo(() => botGroupCountedSessions(reads), [reads])
   return {
     readers,
+    boardGroups,
+    counts,
     list: {
       groups,
       closedTotal: shownReads.reduce((sum, read) => sum + read.list.closedTotal, 0),

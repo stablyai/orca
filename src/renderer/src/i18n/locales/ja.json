@@ -32645,6 +32645,20 @@
       "permissionNeeded": "承認が必要"
     },
     "items": {
+      "board": {
+        "board": "ボード",
+        "list": "リスト",
+        "view": "項目の表示",
+        "progress": "{{total}} 件中 {{done}} 件完了",
+        "clear": "対応不要",
+        "idle": "待機中",
+        "none": "なし",
+        "less": "表示を減らす",
+        "expand": "ボードを広げる",
+        "restore": "サイドバーの幅を元に戻す",
+        "options": "選択肢 {{count}} 件",
+        "question": "質問"
+      },
       "view": {
         "activity": "アクティビティ",
         "canceledNote": "キャンセル:",
