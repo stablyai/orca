@@ -1,0 +1,120 @@
+import { terminalQueryReplyEnd } from '../../../shared/terminal/protocol/queries/terminal-query-reply'
+
+// Ctrl-\ then q detaches; Ctrl-\ twice sends one Ctrl-\. Ctrl-\ is rarely bound and, unlike Ctrl-A/Ctrl-B, no shell or multiplexer leans on it.
+const PREFIX = '\u001c'
+// The attached program's keyboard modes reach this terminal too: kitty CSI-u and xterm modifyOtherKeys re-encode Ctrl-\.
+const PREFIX_ENCODINGS = [PREFIX, '\u001b[92;5u', '\u001b[27;5;92~'] as const
+const ESC = '\u001b'
+const PASTE_START = '\u001b[200~'
+const PASTE_END = '\u001b[201~'
+// A read can stop inside a CSI, OSC, DCS or APC sequence; the rest may arrive with the next read.
+/* oxlint-disable no-control-regex -- the grammar matches ESC/BEL by definition */
+const UNFINISHED_SEQUENCE_RE = new RegExp(
+  '^\\u001b(?:\\[[?>=]?[0-9;]*\\$?|\\][0-9]*(?:;[^\\u0007\\u001b]*)?\\u001b?|[P_][^\\u001b]*\\u001b?)?$'
+)
+/* oxlint-enable no-control-regex */
+const MAX_HELD = 512
+/** How long an unfinished sequence waits for the next read; a lone Escape goes out after this, as with tmux's escape-time. */
+export const HELD_INPUT_FLUSH_MS = 10
+
+export type AttachInputPart = { kind: 'keys' | 'reply'; text: string }
+export type AttachInputScan = { parts: AttachInputPart[]; detach: boolean }
+type Token = { kind: 'prefix' | 'reply' | 'paste' | 'key'; text: string }
+
+/** Splits local input into keys and the terminal's query replies across reads, and spots the detach keys. Pastes pass through untouched. */
+export class AttachInputScanner {
+  private armed = false
+  private pasting = false
+  private held = ''
+
+  get holding(): boolean {
+    return this.held !== ''
+  }
+
+  /** `final` sends a held, unfinished sequence as typed keys. */
+  scan(input: string, final = false): AttachInputScan {
+    const text = this.held + input
+    this.held = ''
+    const parts: AttachInputPart[] = []
+    const emit = (kind: AttachInputPart['kind'], chunk: string): void => {
+      const last = parts.at(-1)
+      if (kind === 'keys' && last?.kind === 'keys') {
+        last.text += chunk
+      } else if (chunk) {
+        parts.push({ kind, text: chunk })
+      }
+    }
+    let index = 0
+    while (index < text.length) {
+      if (this.pasting) {
+        const end = text.indexOf(PASTE_END, index)
+        if (end !== -1) {
+          emit('keys', text.slice(index, end + PASTE_END.length))
+          index = end + PASTE_END.length
+          this.pasting = false
+          continue
+        }
+        // Paste goes out as it arrives; only a possible start of its end marker waits.
+        const keep = final ? 0 : partialSuffix(text, index)
+        emit('keys', text.slice(index, text.length - keep))
+        this.held = text.slice(text.length - keep)
+        break
+      }
+      const token = this.tokenAt(text, index, final)
+      if (!token) {
+        this.held = text.slice(index)
+        break
+      }
+      index += token.text.length
+      if (this.armed && token.kind !== 'reply') {
+        this.armed = false
+        if (token.text === 'q' || token.text === 'Q') {
+          return { parts, detach: true }
+        }
+        emit('keys', PREFIX)
+        if (token.kind === 'prefix') {
+          continue
+        }
+      }
+      if (token.kind === 'prefix') {
+        this.armed = true
+      } else {
+        this.pasting = token.kind === 'paste'
+        emit(token.kind === 'reply' ? 'reply' : 'keys', token.text)
+      }
+    }
+    return { parts, detach: false }
+  }
+
+  /** The token at `index`, or null when an unfinished sequence there should wait for more input. */
+  private tokenAt(text: string, index: number, final: boolean): Token | null {
+    const prefix = PREFIX_ENCODINGS.find((encoding) => text.startsWith(encoding, index))
+    if (prefix) {
+      return { kind: 'prefix', text: prefix }
+    }
+    if (text[index] !== ESC) {
+      return { kind: 'key', text: text[index] }
+    }
+    if (text.startsWith(PASTE_START, index)) {
+      return { kind: 'paste', text: PASTE_START }
+    }
+    const replyEnd = terminalQueryReplyEnd(text, index)
+    if (replyEnd !== -1) {
+      return { kind: 'reply', text: text.slice(index, replyEnd) }
+    }
+    const rest = text.slice(index)
+    return !final && rest.length <= MAX_HELD && UNFINISHED_SEQUENCE_RE.test(rest)
+      ? null
+      : { kind: 'key', text: ESC }
+  }
+}
+
+/** Length of the longest tail of `text` (from `start`) that could begin the paste end marker. */
+function partialSuffix(text: string, start: number): number {
+  for (let length = Math.min(PASTE_END.length - 1, text.length - start); length > 0; length -= 1) {
+    if (text.endsWith(PASTE_END.slice(0, length))) {
+      return length
+    }
+  }
+  return 0
+}

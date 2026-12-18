@@ -1,0 +1,43 @@
+import { expect, it } from 'vitest'
+import { AttachInputScanner } from './terminal-attach-input-scanner'
+
+const keys = (text: string) => ({ kind: 'keys', text })
+const reply = (text: string) => ({ kind: 'reply', text })
+
+it('detaches on Ctrl-\\ then q in any encoding, even split across reads, and forwards the rest unchanged', () => {
+  const split = new AttachInputScanner()
+  expect(split.scan('ls\u001c')).toEqual({ parts: [keys('ls')], detach: false })
+  expect(split.scan('q')).toEqual({ parts: [], detach: true })
+
+  const kitty = new AttachInputScanner()
+  expect(kitty.scan('a\u001b[92;5uq')).toEqual({ parts: [keys('a')], detach: true })
+  expect(new AttachInputScanner().scan('\u001b[27;5;92~q').detach).toBe(true)
+
+  const encodedSplit = new AttachInputScanner()
+  expect(encodedSplit.scan('\u001b[92;5')).toEqual({ parts: [], detach: false })
+  expect(encodedSplit.scan('uq').detach).toBe(true)
+
+  const literal = new AttachInputScanner()
+  expect(literal.scan('\u001c\u001cq')).toEqual({ parts: [keys('\u001cq')], detach: false })
+  expect(literal.scan('\u001cx\u001b[A')).toEqual({
+    parts: [keys('\u001cx\u001b[A')],
+    detach: false
+  })
+})
+
+it('separates query replies from keys across reads, sends a held lone Escape as a key, and leaves pastes alone', () => {
+  const scanner = new AttachInputScanner()
+  expect(scanner.scan('a\u001b[1;1Rb\u001b[12;')).toEqual({
+    parts: [keys('a'), reply('\u001b[1;1R'), keys('b')],
+    detach: false
+  })
+  expect(scanner.scan('40R')).toEqual({ parts: [reply('\u001b[12;40R')], detach: false })
+
+  expect(scanner.scan('\u001b').parts).toEqual([])
+  expect(scanner.scan('', true).parts).toEqual([keys('\u001b')])
+
+  const paste = '\u001b[200~x\u001b[1;1R\u001c q\u001b[201~'
+  expect(scanner.scan(paste.slice(0, 12)).parts).toEqual([keys(paste.slice(0, 12))])
+  expect(scanner.scan(paste.slice(12, -2)).parts).toEqual([keys(paste.slice(12, -6))])
+  expect(scanner.scan(paste.slice(-2)).parts).toEqual([keys(paste.slice(-6))])
+})

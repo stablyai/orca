@@ -3,7 +3,12 @@ import { StringDecoder } from 'node:string_decoder'
 import type { RuntimeClient } from '../../runtime/client'
 import { openRuntimeStream } from '../../runtime/connection/runtime-stream'
 import type { RuntimeStream } from '../../runtime/connection/runtime-stream-types'
-import { DetachKeyScanner } from './terminal-attach-detach-keys'
+import {
+  AttachInputScanner,
+  HELD_INPUT_FLUSH_MS,
+  type AttachInputPart,
+  type AttachInputScan
+} from './terminal-attach-input-scanner'
 import { LocalTtySession } from './local-tty-session'
 import { TerminalAttachInput } from './terminal-attach-input'
 
@@ -48,17 +53,21 @@ export async function runTerminalAttach(
   client: RuntimeClient,
   terminal: string,
   readOnly: boolean
-): Promise<{ outcome: TerminalAttachOutcome; refusedKeys: number }> {
+): Promise<{ outcome: TerminalAttachOutcome; refusedKeys: number; unconfirmedKeys: number }> {
   const clientId = `cli-attach-${randomUUID()}`
   const tty = new LocalTtySession()
-  // Interactive attach claims the size when it subscribes; read-only never does.
-  const ownership = { owning: !readOnly }
+  // The host does not report who holds the size at open, so the first typed key claims it.
+  const ownership = { owning: false }
   let settled = false
   let resolveOutcome: (outcome: TerminalAttachOutcome) => void = () => {}
   const outcome = new Promise<TerminalAttachOutcome>((resolve) => {
     resolveOutcome = resolve
   })
   const connecting = new AbortController()
+  let showScreen: () => void = () => {}
+  const liveScreen = new Promise<void>((resolve) => {
+    showScreen = resolve
+  })
   const settle = (next: TerminalAttachOutcome): void => {
     settled = true
     resolveOutcome(next)
@@ -71,6 +80,7 @@ export async function runTerminalAttach(
     } else if (type === 'scrollback') {
       process.stdout.write('\u001b[0m\u001b[H\u001b[2J\u001b[3J')
       process.stdout.write(text(raw, 'serialized') ?? lines(raw).join('\r\n'))
+      showScreen()
     } else if (type === 'fit-override-changed') {
       // Seen from this viewer, desktop-fit means its own size holds; anything else is another client's.
       ownership.owning = text(raw, 'mode') === 'desktop-fit'
@@ -81,26 +91,41 @@ export async function runTerminalAttach(
     }
   }
   const decoder = new StringDecoder('utf8')
-  const detachKeys = new DetachKeyScanner()
+  const scanner = new AttachInputScanner()
   let input: TerminalAttachInput | null = null
-  // Keys typed while connecting wait here; Ctrl-C or the detach keys cancel the connect.
-  let early = ''
+  // Input typed before the host shows a live screen waits here; Ctrl-C or the detach keys cancel the connect.
+  const early: AttachInputPart[] = []
+  let heldTimer: NodeJS.Timeout | null = null
+  const handleScan = (scan: AttachInputScan): void => {
+    for (const part of scan.parts) {
+      if (input) {
+        input.push(part)
+      } else if (part.kind === 'keys' && part.text.includes(CTRL_C)) {
+        settle({ kind: 'cancelled' })
+        return
+      } else {
+        early.push(part)
+      }
+    }
+    if (scan.detach) {
+      settle(input ? { kind: 'detached' } : { kind: 'cancelled' })
+    } else if (scanner.holding) {
+      heldTimer = setTimeout(
+        () => !settled && handleScan(scanner.scan('', true)),
+        HELD_INPUT_FLUSH_MS
+      )
+    }
+  }
   const onInput = (bytes: Buffer): void => {
     // After a detach only the queued keys go out, not ones typed while they drain.
     if (settled) {
       return
     }
-    const scan = detachKeys.scan(decoder.write(bytes))
-    if (input) {
-      input.push(scan.forward)
-    } else if (scan.forward.includes(CTRL_C)) {
-      settle({ kind: 'cancelled' })
-    } else {
-      early += scan.forward
+    if (heldTimer) {
+      clearTimeout(heldTimer)
+      heldTimer = null
     }
-    if (scan.detach) {
-      settle(input ? { kind: 'detached' } : { kind: 'cancelled' })
-    }
+    handleScan(scanner.scan(decoder.write(bytes)))
   }
   let stream: RuntimeStream | null = null
   let resizeTimer: NodeJS.Timeout | null = null
@@ -144,24 +169,19 @@ export async function runTerminalAttach(
       outcome.then((value) => ({ outcome: value }))
     ])
     if ('outcome' in opened) {
-      // Cancelled while connecting: a stream that opens later is closed at once.
+      // Cancelled while connecting: stop the connect, and close a stream that still wins the race.
+      connecting.abort()
       void opening.then(
         (late) => late.close(),
         () => undefined
       )
-      return { outcome: opened.outcome, refusedKeys: 0 }
+      return { outcome: opened.outcome, refusedKeys: 0, unconfirmedKeys: 0 }
     }
     if ('error' in opened) {
-      return { outcome: { kind: 'error', error: opened.error }, refusedKeys: 0 }
+      return { outcome: { kind: 'error', error: opened.error }, refusedKeys: 0, unconfirmedKeys: 0 }
     }
     const live = opened.stream
     stream = live
-    input = new TerminalAttachInput(
-      live,
-      { terminal, clientId, viewport: localViewport, readOnly, ownership },
-      (error) => settle({ kind: 'error', error })
-    )
-    input.push(early)
     void live.ended.then((end) =>
       settle(
         end.kind === 'error'
@@ -171,15 +191,34 @@ export async function runTerminalAttach(
             : { kind: 'detached' }
       )
     )
+    // An open socket is not an attachment: keys wait for the host's first screen, and a refusal sends none.
+    if ((await Promise.race([liveScreen.then(() => true), outcome.then(() => false)])) === false) {
+      return { outcome: await outcome, refusedKeys: 0, unconfirmedKeys: 0 }
+    }
+    input = new TerminalAttachInput(
+      live,
+      { terminal, clientId, viewport: localViewport, readOnly, ownership },
+      (error) => settle({ kind: 'error', error })
+    )
+    for (const part of early.splice(0)) {
+      input.push(part)
+    }
     const result = await outcome
     if (result.kind === 'detached') {
       // Keys typed just before the detach still go out, within a bound.
       await input.flush(DETACH_FLUSH_LIMIT_MS)
     }
-    return { outcome: result, refusedKeys: input.refusedKeys }
+    return {
+      outcome: result,
+      refusedKeys: input.refusedKeys,
+      unconfirmedKeys: input.unconfirmedKeys
+    }
   } finally {
     if (resizeTimer) {
       clearTimeout(resizeTimer)
+    }
+    if (heldTimer) {
+      clearTimeout(heldTimer)
     }
     process.stdin.off('data', onInput)
     process.stdout.off('resize', onResize)

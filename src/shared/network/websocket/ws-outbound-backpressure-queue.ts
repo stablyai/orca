@@ -75,7 +75,7 @@ export type WsOutboundEnqueueResult = {
 
 const DEFAULT_SOFT_CAP_BYTES = 8 * 1024 * 1024
 // Allow transient build-log bursts while bounding retained memory to eight times the default soft cap.
-const DEFAULT_MAX_QUEUED_BYTES = 64 * 1024 * 1024
+export const WS_OUTBOUND_DEFAULT_MAX_QUEUED_BYTES = 64 * 1024 * 1024
 const DEFAULT_MAX_QUEUED_FRAMES = 4_096
 const DEFAULT_DRAIN_POLL_MS = 25
 
@@ -83,7 +83,7 @@ export function createWsOutboundBackpressureQueue<TFrame>(
   options: WsOutboundBackpressureQueueOptions<TFrame>
 ): WsOutboundBackpressureQueue<TFrame> {
   const softCapBytes = options.softCapBytes ?? DEFAULT_SOFT_CAP_BYTES
-  const maxQueuedBytes = options.maxQueuedBytes ?? DEFAULT_MAX_QUEUED_BYTES
+  const maxQueuedBytes = options.maxQueuedBytes ?? WS_OUTBOUND_DEFAULT_MAX_QUEUED_BYTES
   const maxFrameBytes = options.maxFrameBytes ?? maxQueuedBytes
   const maxQueuedFrames = options.maxQueuedFrames ?? DEFAULT_MAX_QUEUED_FRAMES
   const drainPollMs = options.drainPollMs ?? DEFAULT_DRAIN_POLL_MS

@@ -11,7 +11,10 @@ afterEach(async () => {
   cleanup = null
 })
 
-async function startTransport(onAbort: () => void): Promise<string> {
+async function startTransport(
+  onAbort: () => void,
+  replies = ['{"frame":1}', '{"frame":2}']
+): Promise<string> {
   const dir = mkdtempSync(join(tmpdir(), 'orca-cli-stream-'))
   const endpoint =
     process.platform === 'win32'
@@ -23,8 +26,9 @@ async function startTransport(onAbort: () => void): Promise<string> {
   })
   transport.onMessage(async (_msg, reply, context) => {
     context?.signal.addEventListener('abort', onAbort)
-    reply('{"frame":1}')
-    reply('{"frame":2}')
+    for (const line of replies) {
+      reply(line)
+    }
   })
   await transport.start()
   cleanup = async () => {
@@ -55,4 +59,16 @@ it('streams a CLI subscription and aborts it only when its socket closes', async
   expect(aborted).toBe(false)
   socket.destroy()
   await vi.waitFor(() => expect(aborted).toBe(true))
+})
+
+it('releases a refused CLI subscription without waiting for its socket to close', async () => {
+  let aborted = false
+  const refusal = '{"id":"a","ok":false,"error":{"code":"forbidden","message":"no"}}'
+  const endpoint = await startTransport(() => {
+    aborted = true
+  }, [refusal])
+  const socket = createConnection(endpoint)
+  socket.write(`${JSON.stringify({ id: 'a', method: 'terminal.subscribe', stream: true })}\n`)
+  await vi.waitFor(() => expect(aborted).toBe(true))
+  socket.destroy()
 })

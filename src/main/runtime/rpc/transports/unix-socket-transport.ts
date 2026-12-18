@@ -7,10 +7,13 @@ import type { RpcMessageContext, RpcTransport } from '../transport'
 import type { RpcBinarySender } from './rpc-binary-sender'
 import { MAX_LOCAL_RUNTIME_RPC_MESSAGE_BYTES } from '../../../../shared/remote-runtime/rpc/local-runtime-rpc-limits'
 import { LOCAL_RUNTIME_STREAMING_METHODS } from '../../../../shared/remote-runtime/rpc/local-runtime-streaming-methods'
+import { WS_OUTBOUND_DEFAULT_MAX_QUEUED_BYTES } from '../../../../shared/network/websocket/ws-outbound-backpressure-queue'
 
 const RUNTIME_RPC_SOCKET_IDLE_TIMEOUT_MS = 30_000
 // Drop non-critical streaming binary frames when the local socket buffer backs up.
 const UNIX_STREAM_BINARY_HIGH_WATER_BYTES = 512 * 1024
+// JSON.stringify of an RpcFailure starts with its id and ok:false; nested data cannot match at the start.
+const RPC_FAILURE_PREFIX_RE = /^\{"id":"(?:[^"\\]|\\.)*","ok":false,/
 import { AGENT_WAIT_LONG_POLL_CAP } from '../server/runtime-rpc-long-poll'
 
 // 32 baseline connections (16 shared long polls + 16 short RPCs) plus the separate agent-wait pool.
@@ -177,14 +180,11 @@ export class UnixSocketTransport implements RpcTransport {
     inflight: Set<() => void>,
     rearmIdleTimer: () => void
   ): void {
-    const streamMethod = /"stream"\s*:\s*true/.test(rawMessage)
-      ? streamOptInMethod(rawMessage)
-      : null
+    const opt = /"stream"\s*:\s*true/.test(rawMessage) ? streamOptIn(rawMessage) : null
     // A CLI stream lives until its socket closes, so its abort must outlast the handler's return.
-    const heldUntilClose =
-      streamMethod !== null && LOCAL_RUNTIME_STREAMING_METHODS.has(streamMethod)
+    const heldUntilClose = opt !== null && LOCAL_RUNTIME_STREAMING_METHODS.has(opt.method)
     const streaming =
-      heldUntilClose || (this.allowStreaming && streamMethod === 'browser.screencast')
+      heldUntilClose || (this.allowStreaming && opt?.method === 'browser.screencast')
     let replied = false
     let keepaliveTimer: NodeJS.Timeout | null = null
     // Each dispatch owns abort/timer cleanup; socket close runs all without affecting already-completed siblings.
@@ -217,8 +217,24 @@ export class UnixSocketTransport implements RpcTransport {
         replied = true
         cleanupDispatch(false)
       }
-      if (!socket.destroyed && socket.writable) {
-        socket.write(`${response}\n`)
+      // A held stream that was refused or overflowed sends nothing more.
+      if (socket.destroyed || !socket.writable || (heldUntilClose && cleanedUp)) {
+        return
+      }
+      if (heldUntilClose && socket.writableLength > WS_OUTBOUND_DEFAULT_MAX_QUEUED_BYTES) {
+        // Same bound and outcome as a WebSocket reply queue: end the stream loudly so the client resyncs.
+        const error = {
+          code: 'runtime_unavailable',
+          message: 'This stream fell too far behind its reader and was ended. Reattach to resync.'
+        }
+        socket.write(`${JSON.stringify({ id: opt?.id, ok: false, error })}\n`)
+        cleanupDispatch(true)
+        return
+      }
+      socket.write(`${response}\n`)
+      // A refused subscription is over: free its idle timer and abort like a finished unary call.
+      if (heldUntilClose && RPC_FAILURE_PREFIX_RE.test(response)) {
+        cleanupDispatch(true)
       }
     }
 
@@ -268,7 +284,7 @@ export class UnixSocketTransport implements RpcTransport {
   }
 }
 
-function streamOptInMethod(rawMessage: string): string | null {
+function streamOptIn(rawMessage: string): { method: string; id: string } | null {
   try {
     const parsed: unknown = JSON.parse(rawMessage)
     return typeof parsed === 'object' &&
@@ -277,7 +293,10 @@ function streamOptInMethod(rawMessage: string): string | null {
       parsed.stream === true &&
       'method' in parsed &&
       typeof parsed.method === 'string'
-      ? parsed.method
+      ? {
+          method: parsed.method,
+          id: 'id' in parsed && typeof parsed.id === 'string' ? parsed.id : 'unknown'
+        }
       : null
   } catch {
     return null

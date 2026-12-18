@@ -2,6 +2,7 @@ import type { RuntimeTerminalRead } from '../../../shared/terminal/runtime/runti
 import type { CommandHandler } from '../../dispatch/dispatch'
 import type { RuntimeClient } from '../../runtime/client'
 import { RuntimeClientError } from '../../runtime/connection/types'
+import { followUpServerFlag } from '../../hosts/remote-server-selection'
 import { getTerminalHandle } from '../terminal-selector'
 import { runTerminalAttach } from './terminal-attach-session'
 
@@ -27,11 +28,23 @@ export const terminalAttachHandler: CommandHandler = async ({ flags, client, cwd
     )
   }
   const readOnly = flags.get('read-only') === true
-  const { outcome, refusedKeys } = await runTerminalAttach(client, terminal, readOnly)
-  const reattach = `orca terminal attach --terminal ${terminal}`
+  const { outcome, refusedKeys, unconfirmedKeys } = await runTerminalAttach(
+    client,
+    terminal,
+    readOnly
+  )
+  // Follow-ups must reach the same host, or they look for the terminal on the wrong one.
+  const server = followUpServerFlag(flags)
+  const target = `--terminal ${terminal}${server ? ` ${server}` : ''}`
+  const reattach = `orca terminal attach ${target}`
   if (refusedKeys > 0) {
     process.stderr.write(
       `${refusedKeys} input batch(es) were not delivered: another client was driving ${terminal} or its input was paused.\n`
+    )
+  }
+  if (unconfirmedKeys > 0) {
+    process.stderr.write(
+      `Orca did not confirm the last input before the attach ended; it may or may not have reached ${terminal}. Check its screen before typing it again.\n`
     )
   }
   switch (outcome.kind) {
@@ -43,7 +56,7 @@ export const terminalAttachHandler: CommandHandler = async ({ flags, client, cwd
       return
     case 'no-process':
       process.stdout.write(
-        `${terminal} has no live process to attach to. Its last output is in \`orca terminal read --terminal ${terminal}\`.\n`
+        `${terminal} has no live process to attach to. Its last output is in \`orca terminal read ${target}\`.\n`
       )
       process.exitCode = 1
       return
