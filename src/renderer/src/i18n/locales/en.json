@@ -30800,8 +30800,6 @@
       "unavailableDevices": "Unavailable devices"
     },
     "project": {
-      "heading": "Device access",
-      "description": "Choose who can discover and open each device. Specific hosts and workspaces lets you approve requests individually.",
       "refresh": "Refresh requesting workspaces",
       "match": "Use host default (matching Git projects)",
       "select": "Selected Git projects",
@@ -30809,7 +30807,6 @@
       "hidden": "Hidden from paired workspace pickers",
       "requestCount": "Requesting workspaces: {{count}}",
       "requestSent": "Request sent. The device owner can approve this workspace in Remote Orca servers settings.",
-      "requestHeading": "Workspace access",
       "requested": "Requested from {{host}}",
       "request": "Request device access from {{host}}",
       "settings": "Emulator sharing",
@@ -30817,10 +30814,8 @@
       "discoveryDetail": "Look for devices offered by paired hosts when the device picker is open.",
       "autoShare": "Automatically share with matching Git projects",
       "autoShareDetail": "Offer devices on this computer to paired desktops working on the same Git project. A device-specific choice overrides this default.",
-      "chooseDevice": "Device to configure",
       "defaultOff": "Use host default (off)",
-      "paired": "All paired desktops",
-      "hostFilter": "Filter paired hosts"
+      "paired": "All paired desktops"
     },
     "host": {
       "loading": "Loading device settings…",
