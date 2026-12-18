@@ -187,6 +187,34 @@ export class BotItemsStore extends BotItemsOwner {
       ? this.transaction(() => reconcileSlackIntents(this.db, this.slackIntentsEnabled, now))
       : { reconciledEvents: 0, retiredStale: 0 }
 
+  /** Moves this bot's open items from `fromChatIds` onto `toChatId` (same bot), e.g. after
+   *  `bot new-chat` replaces Home so later item mail wakes the live Home instead of the retired one. */
+  retargetOpenChats(
+    botId: string,
+    fromChatIds: readonly string[],
+    toChatId: string,
+    now = Date.now()
+  ): number {
+    if (this.readOnly || fromChatIds.length === 0 || !toChatId) {
+      return 0
+    }
+    const from = [...new Set(fromChatIds.filter((id) => id && id !== toChatId))]
+    if (from.length === 0) {
+      return 0
+    }
+    return this.transaction(() =>
+      Number(
+        this.db
+          .prepare(
+            `UPDATE items SET chat_id = ?, updated_at = ?, version = version + 1
+             WHERE owner_bot_id = ? AND chat_id IN (SELECT value FROM json_each(?))
+               AND status NOT IN ('done', 'canceled')`
+          )
+          .run(toChatId, now, botId, JSON.stringify(from)).changes
+      )
+    )
+  }
+
   /** Atomically releases a deleted bot's holds, owed mail, open items, and PR watches. */
   forgetBot(
     botId: string,

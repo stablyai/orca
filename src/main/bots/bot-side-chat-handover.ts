@@ -24,16 +24,15 @@ import {
   unbindFinishedRuns,
   type SideChatRuns
 } from './bot-side-chat-active-runs'
+import { retargetOpenItemsAfterHomeReplace } from './bot-home-replace-item-retarget'
 
 export { BOT_SIDE_CHAT_NOTICE_SENDER, sideChatBoundAutomations, sideChatOwesNoRunsOrAutomations }
 const LIMIT = 10
 const EMPTY = { handedOver: false, targetSessionId: null, notified: false } as const
 const suppressed = new Map<string, number>()
-
 const toOrcaId = (id: string | null | undefined): OrcaSessionId | null =>
   id && isOrcaSessionId(id) ? canonicalOrcaSessionId(id) : null
 const rootOf = (id: string) => toOrcaId(id) ?? id
-
 export const isBotHandoverSuppressed = (botId: string): boolean => suppressed.has(botId)
 export async function withoutBotHandover<T>(botId: string, fn: () => Promise<T>): Promise<T> {
   suppressed.set(botId, (suppressed.get(botId) ?? 0) + 1)
@@ -174,6 +173,10 @@ export async function handOverBotChatToHome(
         unbindFinishedRuns(db, runs.finished, fromIds)
       }
       handedOver = runs.runIds.length > 0 && move(target)
+      // Retarget open items so answers wake the new Home (#72232).
+      if (!suppressed.has(bot.id)) {
+        ;({ items, totalItems } = await retargetOpenItemsAfterHomeReplace(rt, bot, fromIds, target))
+      }
     } else {
       const store = !isRep ? await rt.botItems?.existingStore?.().catch(() => null) : null
       const chatIds = [...matchIds]

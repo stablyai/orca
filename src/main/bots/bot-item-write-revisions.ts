@@ -37,6 +37,8 @@ const OP_MARK_REACH: Record<BotItemsOp, BotItemMarkReach> = {
   list: 'none',
   chatsHoldingItems: 'none',
   openInChats: 'none',
+  // Moves open items between chats of the same bot; Activity markFacts rows are unchanged.
+  retargetOpenChats: 'none',
   needsYou: 'none',
   markFacts: 'none',
   ownerStatusTargets: 'none',

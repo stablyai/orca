@@ -87,7 +87,13 @@ const botRecord = (sessionId: string, conversationName?: string) =>
 const asyncItemsRemote = (store: BotItemsStore): BotItemsRemote =>
   asStub<BotItemsRemote>({
     openInChats: async (botId: string, chatIds: readonly string[], limit: number) =>
-      store.openInChats(botId, chatIds, limit)
+      store.openInChats(botId, chatIds, limit),
+    retargetOpenChats: async (
+      botId: string,
+      fromChatIds: readonly string[],
+      toChatId: string,
+      now?: number
+    ) => store.retargetOpenChats(botId, fromChatIds, toChatId, now)
   })
 function messagesFor(db: OrchestrationDb, sessionId: string) {
   type MsgRow = Record<'id' | 'from_handle' | 'to_handle' | 'type' | 'subject' | 'body', string> & {
@@ -636,5 +642,53 @@ describe('bot side-chat close, delete, and replace handover to Home Chat', () =>
       coldRes.handedOver,
       openSpy.mock.calls.length
     ]).toEqual([null, 1, false, true, false, 0])
+  })
+
+  it('retargets open items from a replaced Home Chat onto the new Home so later answers wake there', async () => {
+    tmpDir = mkdtempSync(join(tmpdir(), 'orca-home-replace-items-'))
+    db = new OrchestrationDb(join(tmpDir, 'orchestration.db'))
+    itemsStore = BotItemsStore.open(join(tmpDir, 'bot-items.sqlite'))
+    const oldHome = HOME
+    const newHome = testOrcaSessionId('7b0c4c55-1f7e-4c55-9d43-1b1a8c3c1299')
+    const bot = makeBot(newHome)
+    const added = itemsStore.add(
+      {
+        ownerBotId: bot.id,
+        chatId: oldHome,
+        title: 'Needs a decision',
+        status: 'needs_you',
+        source: { kind: 'home', title: 'Home Chat' },
+        links: []
+      },
+      { kind: 'bot', botId: bot.id, chatId: oldHome }
+    )
+    expect(itemsStore.openInChats(bot.id, [oldHome], 10).total).toBe(1)
+    expect(itemsStore.openInChats(bot.id, [newHome], 10).total).toBe(0)
+    const notified: [string, string][] = []
+    const result = await handOverBotChatToHome(
+      asRuntime({
+        bots: { list: () => [bot] },
+        getExistingOrchestrationDb: () => db!,
+        getOrchestrationDb: () => db!,
+        botItems: { existingStore: async () => asyncItemsRemote(itemsStore!) },
+        listAutomations: () => [],
+        notifyMessageArrived: (to: string, type: string) => notified.push([to, type])
+      }),
+      bot,
+      {
+        sessionIds: [oldHome],
+        chatId: oldHome,
+        chatTitle: 'Home Chat',
+        reason: 'replaced',
+        targetSessionId: newHome
+      }
+    )
+    expect(result.targetSessionId).toBe(newHome)
+    expect(itemsStore.openInChats(bot.id, [oldHome], 10)).toEqual({ items: [], total: 0 })
+    expect(itemsStore.openInChats(bot.id, [newHome], 10).items.map((item) => item.uid)).toEqual([
+      added.uid
+    ])
+    expect(itemsStore.get(added.uid)?.chatId).toBe(newHome)
+    expect(notified).toEqual([[formatOrcaSessionAddress(newHome), 'status']])
   })
 })
