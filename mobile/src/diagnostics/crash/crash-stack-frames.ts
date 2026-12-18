@@ -10,7 +10,9 @@ const FUNCTION_NAME = /^(?:async |new )?[\w$.<>]{1,80}(?: \[as [\w$]{1,40}\])?$/
 
 function scriptName(location: string): string {
   // Metro's dev URL carries its options after "//&"; a query never names the script.
-  const path = location.split('//&', 1)[0]!.split(/[?#]/, 1)[0]!
+  const withoutQuery = location.split('//&', 1)[0]!.split(/[?#]/, 1)[0]!
+  // A URL's host is not a file name: "https://host:1:2" has no script to name.
+  const path = withoutQuery.replace(/^[a-z][a-z0-9+.-]*:\/\/[^/]*/i, '/')
   return path.slice(path.lastIndexOf('/') + 1) || 'unknown'
 }
 
