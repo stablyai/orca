@@ -76,7 +76,8 @@ export function normalizeProjectGroups(value: unknown): ProjectGroup[] {
       createdFrom:
         raw.createdFrom === 'manual' ||
         raw.createdFrom === 'folder-scan' ||
-        raw.createdFrom === 'migration'
+        raw.createdFrom === 'migration' ||
+        raw.createdFrom === 'thread-home'
           ? raw.createdFrom
           : 'manual',
       tabOrder:

@@ -1,3 +1,4 @@
+import { isThreadHomeGroup, threadHomePath } from '../../repositories/thread-home'
 /** Client listings hide retained SSH/WSL source rows kept for downgrades; internal routing, selectors and migration use the full store. */
 import {
   LOCAL_EXECUTION_HOST_ID,
@@ -62,8 +63,9 @@ export function runtimeVisibleProjectGroups(store: CatalogSource | null): Projec
     return []
   }
   const botsRoot = botsRootFolder()
+  const threadHome = threadHomePath()
   return visibleProjectGroups(catalogStore(store)).filter(
-    (group) => !isBotsProjectGroup(group, botsRoot)
+    (group) => !isBotsProjectGroup(group, botsRoot) && !isThreadHomeGroup(group, threadHome)
   )
 }
 
@@ -88,9 +90,12 @@ export function runtimeVisibleProjectCatalog(
     precomputedHiddenTargets
   )
   const botsRoot = botsRootFolder()
+  const threadHome = threadHomePath()
   return {
     repos: catalog.repos,
-    projectGroups: catalog.projectGroups.filter((group) => !isBotsProjectGroup(group, botsRoot)),
+    projectGroups: catalog.projectGroups.filter(
+      (group) => !isBotsProjectGroup(group, botsRoot) && !isThreadHomeGroup(group, threadHome)
+    ),
     setups: catalog.setups
   }
 }
