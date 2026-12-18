@@ -7,11 +7,13 @@ import {
   readdirSync,
   readFileSync,
   readlinkSync,
+  realpath,
   realpathSync,
   rmSync,
   symlinkSync,
   writeFileSync
 } from 'node:fs'
+import * as fsPromises from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
@@ -25,6 +27,8 @@ import {
   markCopiedResource,
   readCopiedResourceSource
 } from './codex-managed-home-resource-copy-marker'
+
+vi.mock('node:fs/promises', { spy: true })
 
 const roots: string[] = []
 
@@ -243,4 +247,35 @@ describe('syncSystemCodexResourcesIntoManagedHome source switching', () => {
       expect(readFileSync(join(realHome, 'AGENTS.md'), 'utf-8')).toBe('my dotfiles instructions\n')
     }
   )
+
+  it('still links resources when native realpath fails on the volume', async () => {
+    const root = makeRoot()
+    const source = seedFolder(root, 'ramdisk-source', {
+      'skills/a/SKILL.md': 'skill\n',
+      'AGENTS.md': 'instructions\n'
+    })
+    const managed = join(root, 'ramdisk-managed')
+    mkdirSync(managed, { recursive: true })
+
+    const nativeError = Object.assign(new Error('native realpath unsupported'), {
+      code: 'UNKNOWN'
+    })
+    vi.mocked(fsPromises.realpath).mockRejectedValue(nativeError)
+    vi.spyOn(realpath, 'native').mockImplementation((...args: unknown[]) => {
+      const callback = args.at(-1)
+      if (typeof callback === 'function') {
+        ;(callback as (error: NodeJS.ErrnoException) => void)(nativeError)
+      }
+    })
+
+    try {
+      await syncSystemCodexResourcesIntoManagedHome(managed, source)
+    } finally {
+      vi.mocked(fsPromises.realpath).mockRestore()
+    }
+
+    expect(lstatSync(join(managed, 'skills')).isSymbolicLink()).toBe(true)
+    expect(realpathSync(join(managed, 'skills'))).toBe(join(source, 'skills'))
+    expect(readFileSync(join(managed, 'AGENTS.md'), 'utf-8')).toBe('instructions\n')
+  })
 })

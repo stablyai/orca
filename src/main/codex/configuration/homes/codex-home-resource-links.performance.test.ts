@@ -2,7 +2,6 @@
 // read-only app-server prepare. The same-folder guard must resolve the source and managed homes
 // once per sync (2 realpath calls), not repeat 2 calls per resource entry.
 import * as fs from 'node:fs'
-import * as fsPromises from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
@@ -12,7 +11,7 @@ import {
   syncSystemCodexResourcesIntoManagedHome
 } from './codex-home-paths'
 
-vi.mock('node:fs/promises', { spy: true })
+vi.mock('node:fs', { spy: true })
 
 const roots: string[] = []
 
@@ -63,27 +62,27 @@ describe('syncSystemCodexResourcesIntoManagedHome realpath budget', () => {
     fs.mkdirSync(sparseManaged, { recursive: true })
     fs.mkdirSync(fullManaged, { recursive: true })
 
-    vi.mocked(fsPromises.realpath).mockClear()
+    vi.mocked(fs.realpath).mockClear()
     await syncSystemCodexResourcesIntoManagedHome(sparseManaged, sparseSource)
-    expect(fsPromises.realpath).toHaveBeenCalledTimes(2)
+    expect(fs.realpath).toHaveBeenCalledTimes(2)
     expect(fs.readFileSync(join(sparseManaged, 'AGENTS.md'), 'utf-8')).toBe('sparse instructions\n')
 
-    vi.mocked(fsPromises.realpath).mockClear()
+    vi.mocked(fs.realpath).mockClear()
     await syncSystemCodexResourcesIntoManagedHome(fullManaged, fullSource)
-    expect(fsPromises.realpath).toHaveBeenCalledTimes(2)
+    expect(fs.realpath).toHaveBeenCalledTimes(2)
     expect(fs.lstatSync(join(fullManaged, 'skills')).isSymbolicLink()).toBe(true)
     expect(fs.readFileSync(join(fullManaged, 'AGENTS.md'), 'utf-8')).toBe('full instructions\n')
 
-    vi.mocked(fsPromises.realpath).mockClear()
+    vi.mocked(fs.realpath).mockClear()
     await syncSystemCodexResourcesIntoManagedHome(fullManaged, fullSource)
-    expect(fsPromises.realpath).toHaveBeenCalledTimes(2)
+    expect(fs.realpath).toHaveBeenCalledTimes(2)
 
-    vi.mocked(fsPromises.realpath).mockClear()
+    vi.mocked(fs.realpath).mockClear()
     await syncCodexGlobalInstructionsIntoManagedHome({
       systemHomePath: fullSource,
       managedHomePath: wslManaged
     })
-    expect(fsPromises.realpath).toHaveBeenCalledTimes(2)
+    expect(fs.realpath).toHaveBeenCalledTimes(2)
     expect(fs.readFileSync(join(wslManaged, 'AGENTS.md'), 'utf-8')).toBe('full instructions\n')
   })
 })

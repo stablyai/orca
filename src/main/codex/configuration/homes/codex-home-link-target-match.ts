@@ -1,6 +1,10 @@
-import { realpath } from 'node:fs/promises'
+import { realpath as realpathCallback } from 'node:fs'
 import { posix, win32 } from 'node:path'
+import { promisify } from 'node:util'
 import { isDefinitiveAbsence } from '../../../../shared/errors/definitive-filesystem-absence'
+
+// Use Node's JS realpath: native realpath fails on some Windows volumes (RAM disks, subst/network drives).
+const realpath = promisify(realpathCallback)
 
 function normalizeLinkTarget(
   target: string,
