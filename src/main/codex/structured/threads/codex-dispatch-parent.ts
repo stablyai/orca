@@ -14,7 +14,10 @@ import {
 } from '../../app-server/codex-app-server-request-error'
 import type { CodexAppServerConnection } from '../../app-server/codex-app-server-connection-types'
 import { readRecord } from '../../app-server/codex-item-field-readers'
-import { readCodexThreadId } from '../../app-server/codex-structured-thread-facts'
+import {
+  isCodexAttachedFork,
+  readCodexThreadId
+} from '../../app-server/codex-structured-thread-facts'
 
 const PARENT_SOURCE = 'orca_dispatch_parent'
 const UNSUBSCRIBE_TIMEOUT_MS = 5_000
@@ -196,12 +199,7 @@ export async function openAttachedDispatch(
       throw error
     }
     throwIfSignalAborted(signal)
-    const childId = readCodexThreadId(result)
-    if (
-      !childId?.trim() ||
-      childId === threadId ||
-      readRecord(readRecord(result).thread).attachedToThreadId !== threadId
-    ) {
+    if (!isCodexAttachedFork(result, threadId)) {
       throw new Error('Codex did not attach the worker to its dispatch parent')
     }
     if (reusable) {

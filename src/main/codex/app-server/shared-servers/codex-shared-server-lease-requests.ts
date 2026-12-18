@@ -2,6 +2,7 @@ import type { CodexAppServerRequestOptions } from '../codex-app-server-connectio
 import { CodexAppServerRequestError } from '../codex-app-server-request-error'
 import { CodexAppServerTimeoutError } from '../codex-app-server-session'
 import { DEFAULT_CODEX_REQUEST_TIMEOUT_MS } from '../codex-app-server-connection'
+import { isCodexAttachedFork } from '../codex-structured-thread-facts'
 import { CODEX_SHARED_SERVER_HUNG_MS } from './codex-shared-server-hang-watch'
 import {
   codexChildThreadIdsInHistory,
@@ -125,14 +126,22 @@ export async function sendCodexLeaseRequest(
       // Claimed before the reply's continuation, so frames Codex sent first reach this chat first.
       onReply: (result) => {
         const threadId = opensThread ? codexOpenedThreadId(result) : null
-        // A malformed attached fork did not open its source. Do not claim or
-        // abandon it as a child before the caller can reject the reply.
-        const selfFork =
-          method === 'thread/fork' &&
-          params?.attachToSource === true &&
-          threadId === params.threadId
-        if (threadId && !selfFork) {
-          if (owner.open && !callerGone) {
+        if (threadId) {
+          if (
+            method === 'thread/fork' &&
+            params?.attachToSource === true &&
+            !isCodexAttachedFork(result, params.threadId)
+          ) {
+            // Claiming would replay buffered frames before the caller rejects the fork.
+            // Only a new child is ours to release, never the source or an existing thread.
+            if (
+              threadId !== params.threadId &&
+              !owner.threads.has(threadId) &&
+              !owner.heldByOther(threadId)
+            ) {
+              owner.abandon(threadId)
+            }
+          } else if (owner.open && !callerGone) {
             owner.claim(threadId, true)
             if (method === 'thread/resume') {
               owner.resumedThreads.add(threadId)
