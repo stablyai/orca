@@ -6,6 +6,7 @@ import {
 } from '../../claude-accounts/claude-pinned-pty-registry'
 import { ACTIVE_CLAUDE_ACCOUNT } from '../../../shared/claude/project-claude-account-preference'
 import { applyClaudeLaunchPreparation } from '../../claude-accounts/runtime-auth/environment'
+import { deleteEnvKey } from '../../pty/environment/delete-env-key'
 import type { PrepareClaudeAuth } from './host-env/types'
 import type { ClaudeRuntimeAuthPreparation } from '../../claude-accounts/runtime-auth/runtime-auth-types'
 import type { ClaudeAccountSelectionTarget } from '../../claude-accounts/selection/runtime-selection'
@@ -77,6 +78,8 @@ export function markClaudePtySpawnedForAuth(
   }
 }
 
+const SECURE_STORAGE_DIR_ENV = 'CLAUDE_SECURESTORAGE_CONFIG_DIR'
+
 export function withClaudeAuthSpawnEnv(
   env: Record<string, string> | undefined,
   claudeAuth: ClaudeRuntimeAuthPreparation | null
@@ -85,6 +88,9 @@ export function withClaudeAuthSpawnEnv(
     return env
   }
   const next: Record<string, string | undefined> = { ...env }
+  if (claudeAuth.pinnedAccountId) {
+    deleteEnvKey(next, SECURE_STORAGE_DIR_ENV)
+  }
   applyClaudeLaunchPreparation(next, claudeAuth)
   return Object.fromEntries(
     Object.entries(next).filter((entry): entry is [string, string] => entry[1] !== undefined)
@@ -92,5 +98,13 @@ export function withClaudeAuthSpawnEnv(
 }
 
 export function claudeAuthEnvToDelete(claudeAuth: ClaudeRuntimeAuthPreparation | null): string[] {
-  return claudeAuth?.provenance.startsWith('profile:') ? ['CLAUDE_CODE_OAUTH_TOKEN'] : []
+  if (!claudeAuth) {
+    return []
+  }
+  return [
+    ...(claudeAuth.provenance.startsWith('profile:') ? ['CLAUDE_CODE_OAUTH_TOKEN'] : []),
+    ...(claudeAuth.pinnedAccountId && !claudeAuth.envPatch[SECURE_STORAGE_DIR_ENV]
+      ? [SECURE_STORAGE_DIR_ENV]
+      : [])
+  ]
 }

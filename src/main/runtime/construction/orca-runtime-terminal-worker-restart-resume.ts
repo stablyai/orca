@@ -77,8 +77,8 @@ function createTerminalWorkerRestartResume(
     getDb: () => runtime.getExistingOrchestrationDb(),
     closeTerminal: (handle) => runtime.closeTerminal(handle),
     setTimer: unrefTimer,
-    // Why the origin start's account: the resume recipe drops it, another account lacks the
-    // conversation, and an in-place follow-up that owns the terminal now records none.
+    // Why the origin start's account: another account lacks the conversation, and an in-place
+    // follow-up that owns the terminal now records none for the recipe to carry.
     reopen: async (worktreeId, session, mutationId, dispatchId) => {
       const [{ reopenWorkerTerminal }, { workerStartAccount }] = await Promise.all([
         import('../rpc/methods/orchestration/worker/follow-up/worker-follow-up-placement'),
