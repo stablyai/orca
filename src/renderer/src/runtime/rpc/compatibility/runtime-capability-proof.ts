@@ -55,14 +55,18 @@ export type RuntimeCapabilityProof = {
 export async function runtimeEnvironmentCapabilityProof(
   environmentId: string,
   capability: RuntimeCapability,
-  timeoutMs?: number
+  timeoutMs?: number,
+  { background = false }: { background?: boolean } = {}
 ): Promise<RuntimeCapabilityProof> {
   const trimmed = environmentId.trim()
   const pairingRevision = captureRuntimeEnvironmentRequestRevision(trimmed)
   const { supported, status } = await resolveRuntimeEnvironmentCapabilities(
     trimmed,
     [capability],
-    timeoutMs
+    timeoutMs,
+    undefined,
+    undefined,
+    background
   )
   // A re-pair while the status was in flight voids its answer, negative included.
   if (
@@ -79,7 +83,8 @@ async function resolveRuntimeEnvironmentCapabilities(
   capabilities: readonly RuntimeCapability[],
   timeoutMs?: number,
   optional: readonly RuntimeCapability[] = [],
-  admissionSignal?: AbortSignal
+  admissionSignal?: AbortSignal,
+  background = false
 ): Promise<{ supported: boolean[]; status: RuntimeStatus }> {
   const missesRequired = (supported: readonly boolean[]): boolean =>
     supported.some((ok, index) => !ok && !optional.includes(capabilities[index]!))
@@ -109,8 +114,11 @@ async function resolveRuntimeEnvironmentCapabilities(
     try {
       await waitForPromiseWithSignal(cached.check, admissionSignal)
     } catch (error) {
-      cachedError = error
-      failed = true
+      // A background refusal says nothing about a foreground caller's ability to wake the host.
+      if (background || !cached.background) {
+        cachedError = error
+        failed = true
+      }
     }
     let current = runtimeCompatibilityChecks.get(trimmed)
     // Join any sibling refresh already started while we awaited instead of duplicating status.get.
@@ -119,11 +127,13 @@ async function resolveRuntimeEnvironmentCapabilities(
         await waitForPromiseWithSignal(current.check, admissionSignal)
         current = runtimeCompatibilityChecks.get(trimmed)
       } catch (error) {
-        if (failed) {
-          throw cachedError
+        if (background || !current?.background) {
+          if (failed) {
+            throw cachedError
+          }
+          cachedError = error
+          failed = true
         }
-        cachedError = error
-        failed = true
       }
     }
     const fresh = !failed || current !== cached ? readFreshCached(current) : null
@@ -137,7 +147,7 @@ async function resolveRuntimeEnvironmentCapabilities(
   }
   throwIfSignalAborted(admissionSignal)
   const status = await waitForPromiseWithSignal(
-    getRuntimeEnvironmentStatus(trimmed, timeoutMs),
+    getRuntimeEnvironmentStatus(trimmed, timeoutMs, { background }),
     admissionSignal
   )
   const supported = capabilities.map(

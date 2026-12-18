@@ -52,10 +52,11 @@ function isUnsupportedDraftMutation(stdout: string, stderr: string): boolean {
   }
 }
 
-export async function tryMarkMRReady(
+export async function mergeRequestSetDraft(
   args: string[],
   options: Parameters<typeof glabExecFileAsync>[1],
-  iid: number
+  iid: number,
+  draft: boolean
 ): Promise<boolean> {
   let stdout: string
   try {
@@ -75,7 +76,11 @@ export async function tryMarkMRReady(
     throw error
   }
 
-  const failure = new Error('GitLab could not mark the merge request ready. Try again.')
+  const failure = new Error(
+    draft
+      ? 'GitLab could not mark the merge request as draft. Try again.'
+      : 'GitLab could not mark the merge request ready. Try again.'
+  )
   const response = parseDraftResponse(stdout)
   let payload: unknown
   try {
@@ -96,7 +101,8 @@ export async function tryMarkMRReady(
     !Array.isArray(mutation.errors) ||
     mutation.errors.length > 0 ||
     !isResponseObject(mutation.mergeRequest) ||
-    mutation.mergeRequest.iid !== String(iid)
+    mutation.mergeRequest.iid !== String(iid) ||
+    (draft && mutation.mergeRequest.draft !== true)
   ) {
     throw failure
   }
