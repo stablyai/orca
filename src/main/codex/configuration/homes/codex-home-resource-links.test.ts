@@ -288,4 +288,56 @@ describe('syncSystemCodexResourcesIntoManagedHome source switching', () => {
     expect(realpathSync(join(managed, 'skills'))).toBe(join(source, 'skills'))
     expect(readFileSync(join(managed, 'AGENTS.md'), 'utf-8')).toBe('instructions\n')
   })
+
+  it.skipIf(process.platform === 'win32')(
+    'treats a symlink-plus-parent alias as the same canonical folder without removing links',
+    async () => {
+      const root = makeRoot()
+      const ext = seedFolder(root, 'ext', {
+        'AGENTS.md': 'rules\n'
+      })
+      const child = join(root, 'physical', 'child')
+      const managed = join(root, 'physical', 'managed')
+      mkdirSync(child, { recursive: true })
+      mkdirSync(managed, { recursive: true })
+      symlinkSync(child, join(root, 'pivot'))
+      symlinkSync('pivot/../managed', join(root, 'source'))
+      symlinkSync(join(ext, 'AGENTS.md'), join(managed, 'AGENTS.md'))
+
+      await syncSystemCodexResourcesIntoManagedHome(managed, join(root, 'source'))
+
+      expect(readlinkSync(join(managed, 'AGENTS.md'))).toBe(join(ext, 'AGENTS.md'))
+      expect(readFileSync(join(ext, 'AGENTS.md'), 'utf-8')).toBe('rules\n')
+    }
+  )
+
+  it('leaves source entries untouched when a managed parent is a link into source or managed resolves inside source', async () => {
+    const root = makeRoot()
+    const cache = seedFolder(root, 'cache', {
+      keep: 'ok\n'
+    })
+    const source = seedFolder(root, 'source', {
+      'skills/s/SKILL.md': 'skill\n'
+    })
+    mkdirSync(join(source, '.tmp'), { recursive: true })
+    const managed = join(root, 'managed')
+    mkdirSync(managed, { recursive: true })
+    symlinkSync(cache, join(source, CODEX_BUNDLED_MARKETPLACES_ENTRY), 'junction')
+    symlinkSync(join(source, '.tmp'), join(managed, '.tmp'), 'junction')
+
+    await syncSystemCodexResourcesIntoManagedHome(managed, source)
+
+    expect(lstatSync(join(source, CODEX_BUNDLED_MARKETPLACES_ENTRY)).isSymbolicLink()).toBe(true)
+    expect(realpathSync(join(source, CODEX_BUNDLED_MARKETPLACES_ENTRY))).toBe(cache)
+    expect(readFileSync(join(cache, 'keep'), 'utf-8')).toBe('ok\n')
+
+    const nestedManaged = join(source, 'nested-managed')
+    mkdirSync(nestedManaged, { recursive: true })
+    symlinkSync(cache, join(nestedManaged, 'skills'), 'junction')
+
+    await syncSystemCodexResourcesIntoManagedHome(nestedManaged, source)
+
+    expect(lstatSync(join(nestedManaged, 'skills')).isSymbolicLink()).toBe(true)
+    expect(realpathSync(join(nestedManaged, 'skills'))).toBe(cache)
+  })
 })

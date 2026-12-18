@@ -102,7 +102,7 @@ export async function syncSystemCodexResourcesIntoManagedHome(
 ): Promise<void> {
   const targetHome = managedHomePath ?? getOrcaManagedCodexHomePath()
   const resolvedHomes = await homeMatch.resolveDirectoryPair(systemHomePath, targetHome)
-  if (homeMatch.isSameOrIndeterminateDirectoryPair(resolvedHomes)) {
+  if (homeMatch.isTargetInsideOrSameAsSourcePair(resolvedHomes)) {
     return
   }
   for (const entryName of CODEX_SYSTEM_RESOURCE_ENTRIES) {
@@ -117,7 +117,7 @@ export async function syncCodexGlobalInstructionsIntoManagedHome(homes: {
 }): Promise<void> {
   const { systemHomePath: src, managedHomePath: dst } = homes
   const resolvedHomes = await homeMatch.resolveDirectoryPair(src, dst)
-  if (homeMatch.isSameOrIndeterminateDirectoryPair(resolvedHomes)) {
+  if (homeMatch.isTargetInsideOrSameAsSourcePair(resolvedHomes)) {
     return
   }
   mkdirSync(dst, { recursive: true })
@@ -133,7 +133,9 @@ export async function linkSystemCodexResource(
   options?: { preferCopy?: boolean; resolvedHomes?: homeMatch.ResolvedDirectoryPair }
 ): Promise<void> {
   const { preferCopy = false, resolvedHomes: homes } = options ?? {}
-  if (await homeMatch.isSameOrIndeterminateDirectory(systemHomePath, managedHomePath, homes)) {
+  const resolvedHomes =
+    homes ?? (await homeMatch.resolveDirectoryPair(systemHomePath, managedHomePath))
+  if (!(await homeMatch.canMutateManagedResourceSlot(resolvedHomes, managedHomePath, entryName))) {
     return
   }
   const sourcePath = join(systemHomePath, entryName)
