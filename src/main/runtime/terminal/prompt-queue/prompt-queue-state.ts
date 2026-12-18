@@ -204,6 +204,8 @@ export function applyPromptQueueOp(
       } else {
         item.state = 'pending'
         delete item.uncertainCause
+        // A new attempt gets a new id, so a late answer about the last one cannot settle it.
+        item.id = ctx.newItemId()
       }
       // The answer is what the pause waited for; any other pause reason stays.
       if (
