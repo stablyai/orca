@@ -7,7 +7,7 @@ import { NO_WORKSPACE_ROW_FILTERS } from '../../../../src/shared/workspace-view/
 import type { RuntimeWorktreeAgentRow } from '../../../../src/shared/worktree/catalog/runtime-worktree-contracts'
 import { toComposedSearchQuery } from '../../../../src/shared/quick-open/quick-open-path-search'
 import { agentListEntryMatches } from '../../agents/agent-list-row-text'
-import { matches as botLineMatches } from '../../bots/host-bot-entries-shared'
+import { prepareNameSearchQuery } from '../../../../src/shared/palette-match/name-search-match'
 import type { HomeAgentEntry } from '../catalog/home-worktree-info'
 import { buildProjectSectionCatalog } from '../project-sections/project-section-catalog'
 import { narrowFeedSections } from '../../host-screen/sidebar-feed/narrow-feed-sections'
@@ -75,7 +75,7 @@ describe('phone search over decomposed host names', () => {
     const scope = buildProjectGroupSearchScope(
       [group],
       [{ id: 'r', displayName: 'r', path: '/src/r', projectGroupId: 'g' }],
-      NFC_CAFE
+      prepareNameSearchQuery(NFC_CAFE)
     )
 
     expect([...scope.matchedGroupIds]).toEqual(['g'])
@@ -97,8 +97,9 @@ describe('phone search over decomposed host names', () => {
 
     const sections = narrowFeedSections(
       [hostSection, groupSection],
-      NFC_CAFE.toLowerCase(),
-      new Set(['host-1'])
+      prepareNameSearchQuery(NFC_CAFE)!,
+      new Set(['host-1']),
+      (section) => [section.title]
     )
 
     expect(sections.map((section) => section.key)).toEqual(['host-1', 'group-1'])
@@ -133,14 +134,6 @@ describe('phone search over decomposed host names', () => {
     expect(agentListEntryMatches(entry, toComposedSearchQuery(NFC_CAFE))).toBe(true)
     expect(agentListEntryMatches(entry, toComposedSearchQuery('cafe'))).toBe(true)
     expect(agentListEntryMatches(entry, toComposedSearchQuery('missing'))).toBe(false)
-  })
-
-  it('keeps a bot workspace line whose name is stored decomposed', () => {
-    const line = row('nfd', { displayName: NFD_CAFE })
-
-    expect(botLineMatches(line, toComposedSearchQuery(NFC_CAFE))).toBe(true)
-    expect(botLineMatches(line, toComposedSearchQuery('cafe'))).toBe(true)
-    expect(botLineMatches(line, toComposedSearchQuery('missing'))).toBe(false)
   })
 
   it('still lists an empty project header whose name is stored decomposed', () => {

@@ -1,5 +1,6 @@
 import { orderMainWorktreeFirst } from '../../../../src/shared/sidebar-list/sections/section-order'
 import { withFolderWorkspacesLast } from './folder-workspace-lane-order'
+import * as nameSearch from '../../../../src/shared/palette-match/name-search-match'
 import { prGroupOfPsLinkedPR } from '../../../../src/shared/sidebar-list/feed-facts/workspace-review-facts'
 import {
   buildWorktreeOccurrencePlan,
@@ -127,7 +128,7 @@ export function buildMobileWorkspacePlan(
     'in-progress': t('worktree.workspaceListSections.inProgress', 'In progress'),
     closed: t('worktree.workspaceListSections.closed', 'Closed')
   }
-  const query = search.trim().toLowerCase()
+  const query = nameSearch.prepareNameSearchQuery(search)
   const scopeGroups = groupMode === 'repo' ? projectCatalog.projectGroups : []
   const groupSearch = buildProjectGroupSearchScope(scopeGroups, projectCatalog.repos, query)
   const hiddenProjects = indexHiddenProjects(projectCatalog.repos, LOCAL_EXECUTION_HOST_ID)
@@ -227,7 +228,7 @@ export function buildMobileWorkspacePlan(
           entries: projectSections,
           catalog: projectCatalog,
           folderRowsByGroupId: folderLane.folderRowsByGroupId,
-          narrowed: query.length > 0 || listedFilterIds.length > 0,
+          narrowed: query !== null || listedFilterIds.length > 0,
           projectSection,
           groupSection: (key, title, rows) =>
             makeSection(key, title, withFolderWorkspacesLast(rows))
