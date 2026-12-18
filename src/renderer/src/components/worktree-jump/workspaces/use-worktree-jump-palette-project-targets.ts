@@ -3,6 +3,8 @@ import { getProjectGroupingSettings } from '../../../../../shared/project/groupi
 import { useAppStore } from '@/store/index'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { useMemo } from 'react'
+import { useTranslate } from '@/i18n/use-translate'
+import { recomputeOn } from '@/lib/recompute-on'
 import { buildImportedWorktreesCardCandidates } from '@/components/sidebar/worktree-list/listing/imported-worktrees-card-candidates'
 import {
   hasCmdJProjectSearchCandidates,
@@ -62,14 +64,16 @@ export function useWorktreeJumpPaletteProjectTargets({
     () => filterPaletteSettingsResults(baseSettingsResults, matchesProjectSettingsRepoId),
     [baseSettingsResults, matchesProjectSettingsRepoId]
   )
+  const t = useTranslate()
+  const builtInActions = recomputeOn([t], getCmdJQuickActions)
   const actionResults = useMemo(
     () =>
       buildCmdJActionResults([
-        ...getCmdJQuickActions(),
+        ...builtInActions,
         ...buildPluginNewFileQuickActions(pluginNewFiles),
         ...buildPluginQuickActions(pluginCommands, floatingWorkspaceShortcutsActive)
       ]),
-    [floatingWorkspaceShortcutsActive, pluginCommands, pluginNewFiles]
+    [builtInActions, floatingWorkspaceShortcutsActive, pluginCommands, pluginNewFiles]
   )
   const renderableProjectRepoIds = useMemo(() => {
     const ids = new Set<string>()

@@ -5,6 +5,7 @@ import { ActivityThreadHoverCardRoot } from '@/components/activity/thread-previe
 import { WORKTREE_CARD_SURFACE_CLASS_NAME } from '@/components/sidebar/workspace-card/surface/worktree-card-frame-geometry'
 import { WINDOW_MARKER_ROW_SURFACE_CLASS_NAME } from '@/components/window-ownership/WindowMarkerBadge'
 import { WorktreeCardNotificationsMutedBadge } from '@/components/sidebar/workspace-card/identity/WorktreeCardNotificationsMutedBadge'
+import { WorkspaceChatSplitBadge } from '@/components/native-chat/workspace-split/WorkspaceChatSplitBadge'
 import { WorktreeTitleInlineRename } from '@/components/sidebar/workspace-card/identity/WorktreeTitleInlineRename'
 import type { WorktreeStatus } from '../../../../shared/worktree/row-display/worktree-status-rollup'
 import { cn } from '@/lib/class-names'
@@ -267,6 +268,9 @@ export function BotSidebarRow({
                     />
                     {nameMark}
                     <WorktreeCardNotificationsMutedBadge worktreeId={workspaceId} />
+                    {!windowBadge && (
+                      <WorkspaceChatSplitBadge worktreeId={workspaceId} owner={hostId} />
+                    )}
                     {windowBadge ? (
                       <span className="ml-auto flex shrink-0 items-center">{windowBadge}</span>
                     ) : age ? (

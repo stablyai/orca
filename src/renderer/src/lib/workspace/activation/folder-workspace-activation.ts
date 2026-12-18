@@ -75,12 +75,13 @@ export function activateAndRevealFolderWorkspaceWithOutcome(
     state.activeWorktreeId === workspaceKey &&
     state.activeWorkspaceExecutionHostId === (opts?.executionHostId ?? null) &&
     state.activeView === 'terminal'
+  const navigationIntent = opts?.navigationIntent
+  const focusOnly = navigationIntent === 'focus-only'
   if (
-    state.setActiveFolderWorkspace(
-      folderWorkspaceId,
-      opts?.executionHostId,
-      opts?.fromOwnerRouting ? { fromOwnerRouting: true } : undefined
-    ) === false
+    state.setActiveFolderWorkspace(folderWorkspaceId, opts?.executionHostId, {
+      ...(opts?.fromOwnerRouting ? { fromOwnerRouting: true } : {}),
+      focusOnly
+    }) === false
   ) {
     return { refused: { reason: 'owned-by-other-window', failureNotified: true } }
   }
@@ -88,13 +89,16 @@ export function activateAndRevealFolderWorkspaceWithOutcome(
   if (state.activeView !== 'terminal') {
     state.setActiveView('terminal')
   }
+  if (focusOnly) {
+    return { opened: { primaryTabId: null } }
+  }
 
   const providesInitialSurface = activationProvidesInitialSurface(opts)
   const seedUserDefaultSurface = activationSeedsUserDefaultSurface(opts)
   if (isPlainAlreadyActiveFolder) {
-    noteUserWorkspaceOpen(workspaceKey, opts?.navigationIntent)
+    noteUserWorkspaceOpen(workspaceKey, navigationIntent)
   } else {
-    markVisited(state, workspaceKey, previousActive, opts?.executionHostId, opts?.navigationIntent)
+    markVisited(state, workspaceKey, previousActive, opts?.executionHostId, navigationIntent)
     if (!state.isNavigatingHistory) {
       state.recordWorktreeVisit(workspaceKey)
     }
@@ -114,6 +118,7 @@ export function activateAndRevealFolderWorkspaceWithOutcome(
   } else {
     gateAndReseedEmptyWorkspace(workspaceKey, {
       callerProvidesSurface: opts?.providesInitialSurface === true,
+      suppressResumeNavigation: opts?.suppressResumeNavigation,
       seedUserDefaultSurface,
       ...(opts?.executionHostId ? { executionHostId: opts.executionHostId } : {})
     })

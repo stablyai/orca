@@ -12,6 +12,7 @@ export const worktreeSliceInitialState: Pick<
   | 'crossStoreLineageByStoreKey'
   | 'ownLineageInstallationId'
   | 'activeWorktreeId'
+  | 'focusOnlyWorktreeId'
   | 'activeWorkspaceKey'
   | 'activeWorkspaceExecutionHostId'
   | 'pendingWorktreeCreations'
@@ -39,6 +40,7 @@ export const worktreeSliceInitialState: Pick<
   crossStoreLineageByStoreKey: {},
   ownLineageInstallationId: undefined,
   activeWorktreeId: null,
+  focusOnlyWorktreeId: null,
   activeWorkspaceKey: null,
   activeWorkspaceExecutionHostId: null,
   pendingWorktreeCreations: {},

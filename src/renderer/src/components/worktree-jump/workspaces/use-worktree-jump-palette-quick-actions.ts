@@ -50,7 +50,7 @@ function getComposerPrefetchRepoId(
 type WorktreeJumpPaletteQuickActionsInput = WorktreeJumpPaletteStoreState &
   Pick<WorktreeJumpPaletteLocalState, 'activeGroupSnapshotRef' | 'deferredQuery'> &
   WorktreeJumpPaletteProjectTargets &
-  Pick<WorktreeJumpPaletteWorktrees, 'isLoading'> &
+  Pick<WorktreeJumpPaletteWorktrees, 'isLoading' | 'switchableWorktreesForRows'> &
   Pick<WorktreeJumpPaletteOpenTabs, never>
 
 export function useWorktreeJumpPaletteQuickActions({
@@ -72,7 +72,9 @@ export function useWorktreeJumpPaletteQuickActions({
   activeGroupIdByWorktree,
   groupsByWorktree,
   unifiedTabsByWorktree,
+  structuredChatSleptAtByPaneKey,
   isLoading,
+  switchableWorktreesForRows,
   settings,
   runtimeStatusByEnvironmentId,
   deferredQuery,
@@ -163,6 +165,7 @@ export function useWorktreeJumpPaletteQuickActions({
     () =>
       buildCmdJQuickActionContext({
         state: useAppStore.getState(),
+        recentWorkspaces: switchableWorktreesForRows,
         activeGroupSnapshot: activeGroupSnapshotRef.current,
         openNewBrowserTab: openNewBrowserTabInActiveWorkspace,
         openBrowserUrl: openBrowserUrlAction,
@@ -174,6 +177,7 @@ export function useWorktreeJumpPaletteQuickActions({
       }),
     [
       activeGroupSnapshotRef,
+      switchableWorktreesForRows,
       deleteActiveWorkspaceAction,
       openAddQuickCommandAction,
       openBrowserUrlAction,
@@ -198,6 +202,7 @@ export function useWorktreeJumpPaletteQuickActions({
           activeGroupIdByWorktree,
           groupsByWorktree,
           unifiedTabsByWorktree,
+          structuredChatSleptAtByPaneKey,
           isLoading,
           settings?.activeRuntimeEnvironmentId,
           runtimeStatusByEnvironmentId
@@ -244,6 +249,7 @@ export function useWorktreeJumpPaletteQuickActions({
       activeGroupIdByWorktree,
       groupsByWorktree,
       unifiedTabsByWorktree,
+      structuredChatSleptAtByPaneKey,
       isLoading,
       settings?.activeRuntimeEnvironmentId,
       runtimeStatusByEnvironmentId

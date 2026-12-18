@@ -117,6 +117,7 @@ export function createSetActiveWorktree(
       cancelActiveWorktreeRemoval()
     }
     const workspaceScope = worktreeId ? parseWorkspaceKey(worktreeId) : null
+    const focusOnlyWorktreeId = options?.focusOnly ? worktreeId : null
     const isPersonWorkspace = worktreeId ? isPersonWorkspaceKey(worktreeId) : false
     if (worktreeId && shouldDeferActivationTerminalPrep()) {
       markInputQuietSchedulerInput()
@@ -145,6 +146,7 @@ export function createSetActiveWorktree(
         return {
           ...stateTransition?.patch,
           activeWorktreeId: null,
+          focusOnlyWorktreeId: null,
           activeWorkspaceKey: null,
           activeWorkspaceExecutionHostId: null,
           // Why: clearing/activating a worktree must dismiss the background-creation panel so the user isn't stranded on it.
@@ -171,7 +173,8 @@ export function createSetActiveWorktree(
       )
 
       // Defer prep until input quiet. First activation tags even rehydrated PTYs to suppress click activity; bump generation only for dead tabs or remount kills live shells.
-      const skipSpawn = isPersonWorkspace || options?.skipActivationSpawn === true
+      const skipSpawn =
+        isPersonWorkspace || options?.skipActivationSpawn === true || focusOnlyWorktreeId !== null
       const tabs = skipSpawn ? [] : (s.tabsByWorktree[worktreeId ?? ''] ?? [])
       const wakeable = tabs.filter(isWakeable)
       const allDead =
@@ -208,6 +211,7 @@ export function createSetActiveWorktree(
           : { ...s.activeTabTypeByWorktree, [worktreeId]: activeTabType }
       const hasStateChange =
         s.activeWorktreeId !== worktreeId ||
+        s.focusOnlyWorktreeId !== focusOnlyWorktreeId ||
         s.activeWorkspaceKey !== nextActiveWorkspaceKey ||
         s.activeWorkspaceExecutionHostId !== (executionHostId ?? null) ||
         // Why: a pending-creation panel can show over the prior worktree; a non-null activePendingCreationId counts as a change.
@@ -233,6 +237,7 @@ export function createSetActiveWorktree(
         ...reconciliation?.patch,
         activeRepoId: nextActiveRepoId,
         activeWorktreeId: worktreeId,
+        focusOnlyWorktreeId,
         activeWorkspaceKey: nextActiveWorkspaceKey,
         activeWorkspaceExecutionHostId: executionHostId ?? null,
         activePendingCreationId: null,
@@ -247,6 +252,10 @@ export function createSetActiveWorktree(
       }
     })
 
+    if (focusOnlyWorktreeId !== null) {
+      return true
+    }
+
     // Activation explicitly wakes (null only clears selection for sleep); clear intent after remount-generation update so waiting panes connect once.
     clearWorktreeSleepIntent(worktreeId)
 
@@ -254,7 +263,7 @@ export function createSetActiveWorktree(
       const prepareTerminalTabs = (): void => {
         pendingActivationTerminalPrepCancels.delete(worktreeId)
         set((s) => {
-          if (s.activeWorktreeId !== worktreeId) {
+          if (s.activeWorktreeId !== worktreeId || s.focusOnlyWorktreeId === worktreeId) {
             return s
           }
           const tabs = s.tabsByWorktree[worktreeId] ?? []

@@ -52,7 +52,12 @@ export type WorktreeAgentActivationOutcome =
   | 'empty'
   | 'blocked'
 
-const inFlightByWorktreeId = new Map<string, Promise<WorktreeAgentActivationOutcome>>()
+type PendingActivation = {
+  promise: Promise<WorktreeAgentActivationOutcome>
+  suppressNavigation: boolean
+}
+
+const inFlightByWorktreeId = new Map<string, PendingActivation>()
 const WORKSPACE_SESSION_READY_TIMEOUT_MS = 30_000
 
 export function waitForWorkspaceSessionReady(): Promise<boolean> {
@@ -287,19 +292,11 @@ export function gateWorktreeAgentActivation(
   worktreeId: string,
   resumeOptions?: ResumeSleepingAgentSessionsOptions
 ): Promise<WorktreeAgentActivationOutcome> {
+  const suppressNavigation = resumeOptions?.suppressNavigation === true
   const existing = inFlightByWorktreeId.get(worktreeId)
   if (existing) {
-    return existing
-  }
-  const resume = (id: string, options?: ResumeSleepingAgentSessionsOptions): number => {
-    if (!resumeOptions) {
-      return resumeSleepingAgentSessionsForWorktree(id, options)
-    }
-    const skipClaimKeys = new Set([
-      ...(resumeOptions.skipClaimKeys ?? []),
-      ...(options?.skipClaimKeys ?? [])
-    ])
-    return resumeSleepingAgentSessionsForWorktree(id, { ...resumeOptions, skipClaimKeys })
+    existing.suppressNavigation ||= suppressNavigation
+    return existing.promise
   }
   const gate = runWorktreeAgentActivationGate(worktreeId, {
     getState: () => useAppStore.getState(),
@@ -310,12 +307,17 @@ export function gateWorktreeAgentActivation(
         : listActivationPtySessions(useAppStore.getState(), worktreeId),
     listSurfaceOwners: readWorktreeLiveTerminalSurfaceOwners,
     hasStructuredSession: readWorktreeStructuredActivationInventory,
-    resume
-  }).finally(() => {
-    if (inFlightByWorktreeId.get(worktreeId) === gate) {
-      inFlightByWorktreeId.delete(worktreeId)
-    }
-  })
-  inFlightByWorktreeId.set(worktreeId, gate)
+    resume: (id, claims) =>
+      resumeSleepingAgentSessionsForWorktree(id, {
+        ...resumeOptions,
+        suppressNavigation:
+          inFlightByWorktreeId.get(id)?.suppressNavigation ||
+          useAppStore.getState().focusOnlyWorktreeId === id,
+        skipClaimKeys: resumeOptions?.skipClaimKeys
+          ? new Set([...resumeOptions.skipClaimKeys, ...(claims?.skipClaimKeys ?? [])])
+          : claims?.skipClaimKeys
+      })
+  }).finally(() => inFlightByWorktreeId.delete(worktreeId))
+  inFlightByWorktreeId.set(worktreeId, { promise: gate, suppressNavigation })
   return gate
 }

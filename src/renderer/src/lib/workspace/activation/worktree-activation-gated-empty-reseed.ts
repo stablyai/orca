@@ -23,9 +23,12 @@ const latestReseedIntentByGate = new WeakMap<
 
 export function gateAndReseedEmptyWorkspace(
   workspaceKey: string,
-  intent: GatedEmptyWorkspaceReseedIntent
+  intent: GatedEmptyWorkspaceReseedIntent & { suppressResumeNavigation?: boolean }
 ): void {
-  const gate = gateWorktreeAgentActivation(workspaceKey)
+  const gate = gateWorktreeAgentActivation(
+    workspaceKey,
+    intent.suppressResumeNavigation ? { suppressNavigation: true } : undefined
+  )
   latestReseedIntentByGate.set(gate, intent)
   void gate.then((outcome) => {
     if (latestReseedIntentByGate.get(gate) !== intent) {
