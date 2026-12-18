@@ -236,6 +236,7 @@ describe('bot side-chat close, delete, and replace handover to Home Chat', () =>
       chatTabPeople: () => [],
       chatTabPersonOf: () => 'no-one' as const,
       closeChatTabs: async () => ({ hostList: true }),
+      getExistingOrchestrationDb: () => d,
       getOrchestrationDb: () => d,
       lookAround: { botOfLook: () => null, botOfTidyUp: () => null },
       botItems: { existingStore: async () => asyncItemsRemote(store) },
@@ -443,6 +444,7 @@ describe('bot side-chat close, delete, and replace handover to Home Chat', () =>
       chatTabPeople: () => [],
       chatTabPersonOf: () => 'no-one' as const,
       closeChatTabs: async () => ({ hostList: true }),
+      getExistingOrchestrationDb: () => db!,
       getOrchestrationDb: () => db!,
       lookAround: { botOfLook: () => null, botOfTidyUp: () => null },
       currentLocalStructuredSessionPresentation: () => null,
@@ -519,6 +521,7 @@ describe('bot side-chat close, delete, and replace handover to Home Chat', () =>
     const lookCalls = vi.fn(() => null)
     const gateRt = asRuntime({
       bots: { list: () => [bot] },
+      getExistingOrchestrationDb: () => db!,
       getOrchestrationDb: () => db!,
       lookAround: { botOfLook: lookCalls, botOfTidyUp: lookCalls }
     })

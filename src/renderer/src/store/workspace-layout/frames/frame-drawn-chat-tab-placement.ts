@@ -3,6 +3,7 @@
 import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import type { StructuredAgentSessionCreateParams } from '../../../../../shared/agent-session/lifecycle/operations/structured-agent-session-create'
 import { AGENT_SESSION_CREATE_TAB_PLACEMENT_RUNTIME_CAPABILITY } from '../../../../../shared/agent-session/lifecycle/operations/agent-session-create-capabilities'
+import { LAYOUT_REMOTE_CLIENT_CAPABILITY } from '../../../../../shared/workspace-layout/published-layout/layout-intents-capability'
 import { structuredAgentSessionTabId } from '../../../../../shared/agent-session/view/structured-agent-session-projection'
 import { findTabByIdOrChatAlias } from '../../../../../shared/agent-session/view/structured-agent-session-tab'
 import { useAppStore } from '@/store/index'
@@ -22,15 +23,25 @@ function frameDrawnEnvironment(
     : null
 }
 
+/** True when this workspace is already frame-drawn, or the cached host status does not rule out remote-client layout frames. */
+export function canHoldDesktopCreatedServerTab(environmentId: string, worktreeId: string): boolean {
+  return (
+    isFrameDrawnServerWorkspace(environmentId, worktreeId) ||
+    readCachedRuntimeEnvironmentCapability(environmentId, LAYOUT_REMOTE_CLIENT_CAPABILITY) !== false
+  )
+}
+
 /** Before the server saves the chat, its frames would drop the tab and redraw it at the end. */
 export function holdFrameDrawnProvisionalChatTab(
   target: RuntimeClientTarget | null,
   worktreeId: string,
   tabId: string
 ): void {
-  const environmentId = frameDrawnEnvironment(target, worktreeId)
-  if (environmentId) {
-    noteDesktopCreatedServerTab(environmentId, worktreeId, tabId)
+  if (
+    target?.kind === 'environment' &&
+    canHoldDesktopCreatedServerTab(target.environmentId, worktreeId)
+  ) {
+    noteDesktopCreatedServerTab(target.environmentId, worktreeId, tabId)
   }
 }
 

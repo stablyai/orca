@@ -26,6 +26,7 @@ import {
   assertTerminalMarkersExactlyOnce,
   attachGitRepo,
   claimNewWindow,
+  closeMainAndLastPopoutThenVerifyRestore,
   closeWindowByKey,
   createTerminalTabAndEcho,
   waitForTabWindowPage
@@ -57,8 +58,8 @@ import {
 
 test('@golden multi-window journey: pop out project and workspace, type, create worktree, close preserving drafts, quit and restore', async (// oxlint-disable-next-line no-empty-pattern -- manages its own restart session and repos
 {}, testInfo) => {
-  // Multi-window golden spans two full Electron launches (pop-out, terminal echo, worktree create, draft transfer, quit+restore).
-  test.setTimeout(240_000)
+  // Multi-window golden spans Electron launches (pop-out, terminal echo, worktree create, draft transfer, quit+restore, and non-macOS last-window quit+restore).
+  test.setTimeout(300_000)
 
   const repoAPath = createSeededTestRepo({ publishPath: false })
   const repoBPath = createSeededTestRepo({ publishPath: false })
@@ -206,21 +207,7 @@ test('@golden multi-window journey: pop out project and workspace, type, create 
     expect(readFileSync(readmeOnDiskPath, 'utf8')).not.toContain(draftSentinel)
 
     // Close the workspace pop-out via BrowserWindow.close() so the close-release quiesce flushes drafts.
-    await currentApp.evaluate(async ({ BrowserWindow }, targetKey) => {
-      for (const win of BrowserWindow.getAllWindows()) {
-        if (win.isDestroyed()) {
-          continue
-        }
-        const key = await win.webContents
-          .executeJavaScript('window.api?.ownership?.windowKey ?? "main"')
-          .catch(() => null)
-        if (key === targetKey) {
-          win.close()
-          return
-        }
-      }
-      throw new Error(`Pop-out window "${targetKey}" not found to close`)
-    }, workspaceWindowKey)
+    await closeWindowByKey(currentApp, workspaceWindowKey)
 
     const ownershipAfterClose = await assertNothingShownTwice(
       currentApp,
@@ -301,6 +288,20 @@ test('@golden multi-window journey: pop out project and workspace, type, create 
       2,
       'after verifying restored tabs, panes, scrollback, and drafts'
     )
+
+    if (process.platform !== 'darwin') {
+      const prevApp = currentApp
+      currentApp = undefined
+      currentApp = await closeMainAndLastPopoutThenVerifyRestore({
+        app: prevApp,
+        mainPage: restoredMainPage,
+        popoutWindowKey: projectWindowKey,
+        repoId: repoA.repoId,
+        expectedOwnedWorktreeIds: [wtA1, createdWorktreeId],
+        relaunch: () => session.launch(),
+        closeApp: (app) => session.close(app)
+      })
+    }
   } finally {
     await session.dispose(currentApp)
     cleanupTestRepository(repoAPath)
