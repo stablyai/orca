@@ -140,6 +140,7 @@ describe('watchPluginWorkspaceContext ordering', () => {
     const emitted: (string | undefined)[] = []
     const mainEmitted: (string | undefined)[] = []
     let changeWindows = (): void => {}
+    let replayed = (): void => {}
     watchPluginWorkspaceContext({
       delegate: { ...delegateOf(new Map()), resolveActiveWorktreeContext: resolve },
       events: {
@@ -158,9 +159,18 @@ describe('watchPluginWorkspaceContext ordering', () => {
         changeWindows = listener
         return () => {}
       },
+      onReplayed: (listener) => {
+        replayed = listener
+        return () => {}
+      },
       delayMs: 10
     })
-    return { emitted, mainEmitted, changeWindows: () => changeWindows() }
+    return {
+      emitted,
+      mainEmitted,
+      changeWindows: () => changeWindows(),
+      replayed: () => replayed()
+    }
   }
 
   it('drops an older read that finishes after a newer one', async () => {
@@ -234,5 +244,26 @@ describe('watchPluginWorkspaceContext ordering', () => {
     await vi.advanceTimersByTimeAsync(100)
 
     expect(watcher.emitted).toEqual(['Y'])
+  })
+
+  it('checks again when a replay lands after the last check', async () => {
+    vi.useFakeTimers()
+    let replays = 0
+    const watcher = watchWith(
+      async (windowKey) => (windowKey === 'window-b' ? context('wt-x', 'X') : null),
+      (window) => (window === 'window-b' ? replays : 0)
+    )
+
+    watcher.changeWindows()
+    await vi.advanceTimersByTimeAsync(10)
+    // The window showed Y while a new panel's replay waited, then returned to X; the check of X
+    // ran first and was unchanged, so only the replay of Y, landing later, can prompt another.
+    watcher.changeWindows()
+    await vi.advanceTimersByTimeAsync(10)
+    replays += 1
+    watcher.replayed()
+    await vi.advanceTimersByTimeAsync(10)
+
+    expect(watcher.emitted).toEqual(['X', 'X'])
   })
 })

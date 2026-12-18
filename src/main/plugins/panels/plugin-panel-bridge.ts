@@ -54,6 +54,8 @@ export type PluginPanelBridgeDependencies = {
   log: (pluginKey: string) => (line: string) => void
   /** For replaying the current workspace to a panel that subscribes to `workspace.changed`. */
   runtimeDelegate?: () => PluginRuntimeDelegate | null
+  /** A workspace replay reached a panel, which the workspace watcher's cache never saw. */
+  onWorkspaceReplayed?: () => void
   now?: () => number
 }
 
@@ -162,6 +164,7 @@ export class PluginPanelBridge {
       ) {
         channel.deliver({ kind: 'event', event, payload })
         this.workspaceReplays.set(window, (this.workspaceReplays.get(window) ?? 0) + 1)
+        this.deps.onWorkspaceReplayed?.()
       }
     }
   }

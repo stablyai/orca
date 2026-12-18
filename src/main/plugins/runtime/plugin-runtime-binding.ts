@@ -276,6 +276,8 @@ export function watchPluginWorkspaceContext(input: {
   onStateWritten: (listener: (domains: readonly string[] | undefined) => void) => () => void
   /** Windows opening, closing or showing another workspace, which no session write reports. */
   onWindowsChanged?: (listener: () => void) => () => void
+  /** A replay reached a window's panels after the last check, which only a new check reads. */
+  onReplayed?: (listener: () => void) => () => void
   delayMs?: number
 }): () => void {
   let timer: ReturnType<typeof setTimeout> | null = null
@@ -329,6 +331,7 @@ export function watchPluginWorkspaceContext(input: {
   }
   const stopSession = input.onSessionWritten(schedule)
   const stopWindows = input.onWindowsChanged?.(schedule)
+  const stopReplays = input.onReplayed?.(schedule)
   // A folder workspace rename reaches the context through the catalog, not the session.
   const stopCatalog = input.onStateWritten((domains) => {
     if (savedWorkspaceCatalog(domains)) {
@@ -338,6 +341,7 @@ export function watchPluginWorkspaceContext(input: {
   return () => {
     stopSession()
     stopWindows?.()
+    stopReplays?.()
     stopCatalog()
     if (timer) {
       clearTimeout(timer)

@@ -119,7 +119,8 @@ export function bindMainProcessPluginRuntimeAndEvents(input: {
       },
       onSessionWritten: (listener) => store.onWorkspaceSessionWritten(listener),
       onStateWritten: (listener) => store.onStateWritten(listener),
-      onWindowsChanged: (listener) => runtime.windowOwnership.onStateChanged(listener)
+      onWindowsChanged: (listener) => runtime.windowOwnership.onStateChanged(listener),
+      onReplayed: (listener) => pluginService.panelBridge.onWorkspaceReplayed(listener)
     })
   )
   registerRollback(runtime.onWorktreeLifecycle(emitPluginWorktreeLifecycle))

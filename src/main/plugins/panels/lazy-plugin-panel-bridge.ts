@@ -14,6 +14,7 @@ export class LazyPluginPanelBridge {
   private pending: Promise<PluginPanelBridge> | null = null
   private disposed = false
   private readonly pendingPanelCalls = new Set<{ panelId: string }>()
+  private readonly replayListeners = new Set<() => void>()
 
   constructor(private readonly deps: PluginPanelBridgeDependencies) {}
 
@@ -24,7 +25,14 @@ export class LazyPluginPanelBridge {
     if (!this.pending) {
       const pending = import('./plugin-panel-bridge')
         .then(({ PluginPanelBridge }) => {
-          const bridge = new PluginPanelBridge(this.deps)
+          const bridge = new PluginPanelBridge({
+            ...this.deps,
+            onWorkspaceReplayed: () => {
+              for (const listener of this.replayListeners) {
+                listener()
+              }
+            }
+          })
           if (this.disposed) {
             bridge.dispose()
           }
@@ -102,6 +110,12 @@ export class LazyPluginPanelBridge {
 
   replayCount(event: PluginEventName, window: string | null): number {
     return this.bridge?.replayCount(event, window) ?? 0
+  }
+
+  /** Runs `listener` after each workspace replay reaches a panel; the returned function stops it. */
+  onWorkspaceReplayed(listener: () => void): () => void {
+    this.replayListeners.add(listener)
+    return () => this.replayListeners.delete(listener)
   }
 
   dataChanged(pluginKey: string, area: PluginDataArea, key: string): void {
