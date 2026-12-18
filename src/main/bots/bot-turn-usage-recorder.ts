@@ -118,6 +118,9 @@ function runOwnsChat(
     )
 }
 
+// Each chat's latest recording, so its turns look up their boundary and cursor in ending order.
+const chatRecordings = new Map<string, Promise<void>>()
+
 export async function recordBotTurnUsage(
   runtime: OrcaRuntimeService,
   sessionId: string,
@@ -128,11 +131,23 @@ export async function recordBotTurnUsage(
   if (!bot || !record) {
     return
   }
+  const endedAt = Date.now()
   unfinishedTurns += 1
+  const recording = (chatRecordings.get(sessionId) ?? Promise.resolve()).then(() =>
+    recordTurn(runtime, sessionId, turnId, bot, record, endedAt)
+  )
+  const settled = recording.then(
+    () => undefined,
+    () => undefined
+  )
+  chatRecordings.set(sessionId, settled)
   try {
-    await recordTurn(runtime, sessionId, turnId, bot, record)
+    await recording
   } finally {
     unfinishedTurns -= 1
+    if (chatRecordings.get(sessionId) === settled) {
+      chatRecordings.delete(sessionId)
+    }
   }
 }
 
@@ -141,9 +156,9 @@ async function recordTurn(
   sessionId: string,
   turnId: string,
   bot: NonNullable<ReturnType<typeof botOfSession>>,
-  record: ChatRecord
+  record: ChatRecord,
+  endedAt: number
 ): Promise<void> {
-  const endedAt = Date.now()
   const session = record.providerHandleChain.at(-1)
   // Read before this turn's end replaces it, then set before awaiting, so the next turn starts here.
   const previous = lastTurns.get(sessionId)
