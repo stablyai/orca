@@ -1,5 +1,6 @@
 import { matchesPendingEditorFocusRequest } from '../commands/pending-editor-focus-request'
 import { useAppStore } from '@/store/index'
+import { mayTakeWorkspaceFocus } from '@/lib/workspace/grid-view/workspace-grid-view-actions'
 import type { MutableRefObject, RefObject } from 'react'
 import type { editor } from 'monaco-editor'
 import {
@@ -164,7 +165,12 @@ export function resolveMountedEditorAutoFocus(params: {
     state.consumeEditorFocusRequest(matchedRequest.token)
   }
   return () => {
-    if (params.suppressedBySiblingReveal || params.autoFocusOwnerRef.current === false) {
+    // An editor in an unfocused grid view cell must not pull focus from the cell in use.
+    if (
+      params.suppressedBySiblingReveal ||
+      params.autoFocusOwnerRef.current === false ||
+      !mayTakeWorkspaceFocus(params.worktreeId)
+    ) {
       return false
     }
     if (matchedRequest) {

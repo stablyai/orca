@@ -1,5 +1,6 @@
 import { useAppStore } from '../../../store/index'
 import {
+  applyBackgroundMountTabRestriction,
   canAdmitTerminalTabsForStartup,
   canDeferColdActivationTabsForHost,
   planColdActivationTabDeferral,
@@ -37,9 +38,10 @@ export function collectImmediateActivationTerminalTabIds(args: {
   worktreeTabs: readonly Pick<TerminalTab, 'id'>[]
   worktreeGroups: readonly Pick<TabGroup, 'activeTabId'>[]
   unifiedTabs: readonly Pick<Tab, 'id' | 'contentType' | 'entityId'>[]
-  activeTabId: string | null
+  /** activeTabId and activeTabType are read only for a group-less legacy workspace. */
+  activeTabId?: string | null
   rememberedActiveTabId: string | null | undefined
-  activeTabType: string | undefined
+  activeTabType?: string
   activityTerminalPortals: readonly Pick<ActivityTerminalPortalTarget, 'worktreeId' | 'tabId'>[]
   pendingStartupByTabId: Readonly<Record<string, unknown>>
 }): Set<string> {
@@ -102,6 +104,7 @@ export function applyTerminalColdActivation(controller: TerminalParkingFoundatio
     tabsByWorktree,
     terminalParkingEnabled,
     terminalTitleSnapshotAuthorityEnabled,
+    visibleWorkspaceIds,
     workspaceSessionReady,
     workspaceSurfaceIds,
     workspaceSurfaceIdSet
@@ -220,6 +223,38 @@ export function applyTerminalColdActivation(controller: TerminalParkingFoundatio
       })
     }
     mountedWorktreeIdsRef.current.add(renderedActiveWorktreeId)
+    // Why: the other grid view members are on screen too, so they mount every tab now instead of
+    // keeping a hidden worktree's targeted background mounts. As in the active workspace, unbound
+    // saved tabs still wait until shown (#39166).
+    for (const workspaceId of visibleWorkspaceIds) {
+      if (workspaceId === renderedActiveWorktreeId) {
+        continue
+      }
+      const memberTabs = tabsByWorktree[workspaceId] ?? []
+      const shownTabIds = collectImmediateActivationTerminalTabIds({
+        worktreeId: workspaceId,
+        worktreeTabs: memberTabs,
+        worktreeGroups: groupsByWorktree[workspaceId] ?? [],
+        unifiedTabs: storeState.unifiedTabsByWorktree[workspaceId] ?? [],
+        rememberedActiveTabId: activeTabIdByWorktree[workspaceId],
+        activityTerminalPortals,
+        pendingStartupByTabId
+      })
+      const mountTabIds = memberTabs
+        .filter((tab) => shownTabIds.has(tab.id) || !isUnboundRestoredTerminalTab(tab, storeState))
+        .map((tab) => tab.id)
+      // Before marking it mounted: an unrestricted mounted worktree is never narrowed afterwards.
+      applyBackgroundMountTabRestriction(
+        backgroundMountTabIdsByWorktreeRef.current,
+        mountedWorktreeIdsRef.current,
+        workspaceId,
+        mountTabIds.length === memberTabs.length ? undefined : mountTabIds
+      )
+      mountedWorktreeIdsRef.current.add(workspaceId)
+      touchMountedWorktreeRecency(mountedWorktreeIdsRef.current, workspaceId)
+      activationDeferredMountTabIdsByWorktreeRef.current.delete(workspaceId)
+    }
+    // The active workspace is touched last, so it stays the most recent.
     touchMountedWorktreeRecency(mountedWorktreeIdsRef.current, renderedActiveWorktreeId)
   } else {
     lastActivationWorktreeIdRef.current = null

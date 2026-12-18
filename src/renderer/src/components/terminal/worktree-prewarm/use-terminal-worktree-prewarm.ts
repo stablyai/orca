@@ -161,7 +161,8 @@ export function useTerminalWorktreePrewarm(controller: TerminalColdActivationCon
       if (
         // Without hidden-view parking nothing unmounts a released lease, so prewarm would pin every target.
         !c.terminalParkingEnabled ||
-        worktreeId === c.renderedActiveWorktreeId ||
+        // The active workspace and other grid view members are on screen with every tab mounted.
+        c.visibleWorkspaceIds.includes(worktreeId) ||
         !c.workspaceSurfaceIdSet.has(worktreeId) ||
         // Until startup publishes PTY ownership, a hidden mount could duplicate shells.
         !canAdmitTerminalTabsForStartup(c)

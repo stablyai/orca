@@ -8,9 +8,11 @@ import type { RemoteBrowserPageDriver } from './use-remote-browser-stream-viewer
 /** The local page's phone lock and Take back, for a page a phone drives on its host. */
 export function RemoteBrowserPageDriverOverlay({
   pageDriver,
+  worktreeId,
   runtimeTarget
 }: {
   pageDriver: RemoteBrowserPageDriver
+  worktreeId: string
   runtimeTarget: () => RemoteBrowserRuntimeTarget | null
 }): React.JSX.Element | null {
   const takeBack = async (all?: true): Promise<void> => {
@@ -30,6 +32,7 @@ export function RemoteBrowserPageDriverOverlay({
   return (
     <BrowserMobileDriverOverlay
       driver={pageDriver.driver}
+      worktreeId={worktreeId}
       onTakeBack={() => takeBack()}
       onTakeBackAll={async () => {
         // This host's phone-held pages, plus this machine's terminals and pages.

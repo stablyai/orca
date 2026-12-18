@@ -4,9 +4,11 @@ import { cn } from '@/lib/class-names'
 import type { RuntimeTerminalDriverState } from '../../../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
 import { useTranslate } from '@/i18n/use-translate'
 import { runWithFinally } from '@/lib/run-with-finally'
+import { mayTakeWorkspaceFocus } from '@/lib/workspace/grid-view/workspace-grid-view-actions'
 
 type Props = {
   driver: RuntimeTerminalDriverState
+  worktreeId: string
   onTakeBack: () => void | Promise<void>
   onTakeBackAll: () => void | Promise<void>
 }
@@ -15,6 +17,7 @@ const OVERLAY_TITLE_ID = 'browser-mobile-driver-overlay-title'
 
 export function BrowserMobileDriverOverlay({
   driver,
+  worktreeId,
   onTakeBack,
   onTakeBackAll
 }: Props): ReactElement | null {
@@ -31,6 +34,15 @@ export function BrowserMobileDriverOverlay({
       setTakeBackFailed(false)
     }
   }, [])
+  // Puts keyboard users on the recovery action when the lock appears, unless another grid view cell is in use.
+  const focusTakeBackOnMount = useCallback(
+    (node: HTMLButtonElement | null): void => {
+      if (node && mayTakeWorkspaceFocus(worktreeId)) {
+        node.focus()
+      }
+    },
+    [worktreeId]
+  )
 
   if (driver.kind !== 'mobile') {
     return null
@@ -114,13 +126,12 @@ export function BrowserMobileDriverOverlay({
           >
             {t('auto.components.terminal.pane.MobileDriverOverlay.2f7b4d1e95', 'Take back all')}
           </Button>
-          {/* autoFocus puts keyboard users on the recovery action when the lock appears. */}
           <Button
+            ref={focusTakeBackOnMount}
             type="button"
             size="sm"
             onClick={() => runTakeBack(onTakeBack)}
             disabled={pending}
-            autoFocus
           >
             {t('auto.components.browser.pane.BrowserMobileDriverOverlay.a6914ee43f', 'Take back')}
           </Button>

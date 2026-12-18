@@ -202,7 +202,11 @@ export function RemoteBrowserPageViewport({
       {...fileDrop}
     >
       {pageDriver ? (
-        <RemoteBrowserPageDriverOverlay pageDriver={pageDriver} runtimeTarget={runtimeTarget} />
+        <RemoteBrowserPageDriverOverlay
+          pageDriver={pageDriver}
+          worktreeId={worktreeId}
+          runtimeTarget={runtimeTarget}
+        />
       ) : null}
       <BrowserPageFeedbackBadge ref={feedbackBadgeRef} />
       <BrowserFind

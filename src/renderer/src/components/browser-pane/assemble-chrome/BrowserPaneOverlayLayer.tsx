@@ -8,11 +8,13 @@ import { useShallow } from '@/store/shallow'
 import { useAppStore } from '../../../store/index'
 import { useAppStoreFields } from '@/store/use-app-store-keys'
 import { resolveBrowserWorkspaceOwner } from '@/lib/browser/workspace/browser-workspace-source-resolution'
+import { focusWorkspaceGridViewMember } from '@/lib/workspace/grid-view/workspace-grid-view-actions'
 import type { BrowserWorkspace } from '../../../../../shared/browser/workspaces/browser-workspace-types'
 import type { Tab, TabGroup } from '../../../../../shared/workspace-layout/tab-groups/tab-types'
 import BrowserPane from './browser-workspace-pane'
 import { DeferredBrowserContent } from './DeferredBrowserContent'
 import type { BrowserChromeShortcutScope } from '../describe-page/browser-page-types'
+import { resolveBrowserChromeShortcutScope } from './browser-chrome-shortcut-scope'
 import { tabGroupBodyAnchorName } from '../../tab-group/retained-pane/tab-group-body-anchor'
 import { useTabGroupOverlayFrame } from '../../tab-group/retained-pane/use-tab-group-overlay-frame'
 import { PaneCard } from '../../tab-group/panel/PaneCard'
@@ -152,10 +154,12 @@ const BrowserOverlaySlot = memo(function BrowserOverlaySlot({
 // Memoize the layer against unrelated parent props; focused-split state comes from its own selector.
 const BrowserPaneOverlayLayer = memo(function BrowserPaneOverlayLayer({
   worktreeId,
-  isWorktreeActive
+  isWorktreeActive,
+  isWorktreeFocused = isWorktreeActive
 }: {
   worktreeId: string
   isWorktreeActive: boolean
+  isWorktreeFocused?: boolean
 }): React.JSX.Element {
   const { browserTabs, unifiedTabs, groups, focusedGroupId } = useAppStoreFields(
     [
@@ -227,10 +231,15 @@ const BrowserPaneOverlayLayer = memo(function BrowserPaneOverlayLayer({
           )?.groupId
         : undefined
       if (groupId) {
+        // Why: the cell's own pointer handler misses this press too, so an unfocused grid view
+        // cell must take workspace focus here or its page never owns the chrome chords.
+        if (!isWorktreeFocused) {
+          focusWorkspaceGridViewMember(worktreeId)
+        }
         focusOwningGroup(groupId)
       }
     })
-  }, [focusOwningGroup, isWorktreeActive, worktreeId])
+  }, [focusOwningGroup, isWorktreeActive, isWorktreeFocused, worktreeId])
 
   return (
     <>
@@ -239,18 +248,13 @@ const BrowserPaneOverlayLayer = memo(function BrowserPaneOverlayLayer({
         const isActive = Boolean(isWorktreeActive && assignment && assignment.isActiveInGroup)
         const inFocusedGroup =
           knownFocusedGroupId !== undefined && assignment?.groupId === knownFocusedGroupId
-        const chromeShortcutScope: BrowserChromeShortcutScope = !isActive
-          ? 'inactive'
-          : // Why: 'focused' means the main window's focused split, so a floating browser answers only its own chords.
-            isFloatingWorkspace
-            ? inFocusedGroup
-              ? 'owned-target-focused'
-              : 'owned-target'
-            : knownFocusedGroupId === undefined
-              ? 'owned-target'
-              : inFocusedGroup
-                ? 'focused'
-                : 'inactive'
+        const chromeShortcutScope = resolveBrowserChromeShortcutScope({
+          isActive,
+          isWorktreeFocused,
+          isFloatingWorkspace,
+          focusedGroupId: knownFocusedGroupId,
+          groupId: assignment?.groupId
+        })
         return (
           <BrowserOverlaySlot
             key={browserTab.id}
@@ -340,15 +344,22 @@ function ClientHostedBrowserRowOverlaySlot({
 export const RetainedBrowserPaneOverlayLayer = memo(function RetainedBrowserPaneOverlayLayer({
   worktreeId,
   isWorktreeActive,
+  isWorktreeFocused = isWorktreeActive,
   mountEligible
 }: {
   worktreeId: string
   isWorktreeActive: boolean
+  /** False for a visible grid view member: its browsers paint but must not own chrome chords. */
+  isWorktreeFocused?: boolean
   mountEligible: boolean
 }): React.JSX.Element | null {
   return (
     <DeferredBrowserContent mountEligible={mountEligible}>
-      <BrowserPaneOverlayLayer worktreeId={worktreeId} isWorktreeActive={isWorktreeActive} />
+      <BrowserPaneOverlayLayer
+        worktreeId={worktreeId}
+        isWorktreeActive={isWorktreeActive}
+        isWorktreeFocused={isWorktreeFocused}
+      />
     </DeferredBrowserContent>
   )
 })
