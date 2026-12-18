@@ -133,11 +133,13 @@ function mergeNonClobberingFrameDrawnState(
   if (nextFrontmatter) {
     patch.markdownFrontmatterVisible = nextFrontmatter
   }
-  if (allStillOwned.length > 0 && session.lastVisitedAtByWorktreeId) {
+  if (session.lastVisitedAtByWorktreeId) {
     let nextVisited: AppState['lastVisitedAtByWorktreeId'] | null = null
-    for (const [key, ts] of Object.entries(session.lastVisitedAtByWorktreeId)) {
+    // A runtime read carries the whole partition: only the moved-in workspaces' visits apply.
+    for (const key of allStillOwned) {
+      const ts = session.lastVisitedAtByWorktreeId[key]
       const existing = fresh.lastVisitedAtByWorktreeId[key] ?? 0
-      if (ts > existing) {
+      if (ts !== undefined && ts > existing) {
         nextVisited ??= { ...fresh.lastVisitedAtByWorktreeId }
         nextVisited[key] = ts
       }
