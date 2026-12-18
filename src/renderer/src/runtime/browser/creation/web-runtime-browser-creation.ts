@@ -33,6 +33,7 @@ import {
 } from './web-runtime-browser-create-replies'
 import {
   awaitFrameDrawnTargetGroup,
+  captureFrameDrawnTargetGroup,
   frameDrawnCreatePlace,
   settleFrameDrawnBrowserCreate,
   waitForLayoutFrame
@@ -64,6 +65,7 @@ export async function createWebRuntimeSessionBrowserTabOnHost(
     return false
   }
   const context = createWebRuntimeBrowserCreationContext(args, environmentId)
+  const targetGroup = captureFrameDrawnTargetGroup(context)
   let stagedPageId: string | undefined
   let materializedPageId: string | undefined
   try {
@@ -102,7 +104,7 @@ export async function createWebRuntimeSessionBrowserTabOnHost(
     if (placementPreference === 'client' && placement.kind !== 'client') {
       throw new Error('browser_client_host_unavailable')
     }
-    await awaitFrameDrawnTargetGroup(context)
+    await awaitFrameDrawnTargetGroup(targetGroup)
     assertCurrentNavigationRequest(args)
     restageWebRuntimeBrowserCreation(context, placement.kind === 'client')
     context.createAttempted = true
@@ -124,7 +126,7 @@ export async function createWebRuntimeSessionBrowserTabOnHost(
           navigation: 'caller',
           // Why: place the new browser in the clicked split group so the host snapshot is authoritative for it (no left-snap).
           ...(args.targetGroupId ? { targetGroupId: args.targetGroupId } : {}),
-          ...frameDrawnCreatePlace(context),
+          ...frameDrawnCreatePlace(context, targetGroup),
           // Why: web clients need the local tab now; waiting for host webview registration makes the workspace appear to close.
           waitForRegistration: args.waitForRegistration ?? false
         },

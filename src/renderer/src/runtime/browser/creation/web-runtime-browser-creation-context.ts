@@ -1,9 +1,5 @@
 import { isFrameDrawnServerWorkspace } from '../../web-session-tabs-sync/frame-drawn/frame-drawn-server-workspace-set'
 import {
-  captureFrameDrawnTargetGroup,
-  type FrameDrawnTargetGroupState
-} from './web-runtime-browser-frame-drawn-create'
-import {
   readRuntimeStatuses,
   runtimeHostStatusEntry
 } from '@/store/slices/runtime-status/views/runtime-status-owner'
@@ -91,8 +87,6 @@ export type WebRuntimeBrowserCreationContext = {
   expectsClientHosting: boolean
   /** The server's frames draw this workspace: its main writes the tab before the page starts. */
   frameDrawn: boolean
-  /** Tracks a caller-created split target group until the server applies `createEmptyGroup`. */
-  frameDrawnTargetGroup: FrameDrawnTargetGroupState
   unsubscribeFocusGuard: () => void
   guardedPageId: string
   createdPageId: string | null
@@ -124,7 +118,6 @@ export function createWebRuntimeBrowserCreationContext(
     deviceScope: hostStatus?.deviceScope,
     capabilities: advertisedCapabilities
   })
-  const frameDrawn = isFrameDrawnServerWorkspace(environmentId, args.worktreeId)
   return {
     args,
     environmentId,
@@ -136,8 +129,7 @@ export function createWebRuntimeBrowserCreationContext(
     hostSupportsKnownPageId,
     expectsClientHosting,
     // Only a layout-owner build draws server workspaces from frames.
-    frameDrawn,
-    frameDrawnTargetGroup: captureFrameDrawnTargetGroup(frameDrawn, environmentId, args),
+    frameDrawn: isFrameDrawnServerWorkspace(environmentId, args.worktreeId),
     unsubscribeFocusGuard: (): void => {},
     guardedPageId: provisionalPageId,
     createdPageId: null,

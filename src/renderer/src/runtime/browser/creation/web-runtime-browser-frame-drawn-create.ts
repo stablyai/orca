@@ -11,7 +11,6 @@ import {
 import { serverTabIdOf } from '../../workspace-layout/server/server-layout-frame-ids'
 import {
   resolveWebRuntimeBrowserClientTargetGroupId,
-  type CreateWebRuntimeSessionBrowserTabArgs,
   type WebRuntimeBrowserCreationContext
 } from './web-runtime-browser-creation-context'
 import type { BrowserTabCreateResult } from '../../../../../shared/browser/runtime/runtime-browser-contracts'
@@ -23,13 +22,9 @@ export type FrameDrawnTargetGroupState = {
 
 /** Captures an in-flight or already-applied `createEmptyGroup` for a caller-created split target. */
 export function captureFrameDrawnTargetGroup(
-  frameDrawn: boolean,
-  environmentId: string,
-  args: Pick<
-    CreateWebRuntimeSessionBrowserTabArgs,
-    'worktreeId' | 'clientTargetGroupId' | 'clientTargetGroupCreated'
-  >
+  context: Pick<WebRuntimeBrowserCreationContext, 'frameDrawn' | 'environmentId' | 'args'>
 ): FrameDrawnTargetGroupState {
+  const { frameDrawn, environmentId, args } = context
   if (!frameDrawn || !args.clientTargetGroupCreated || !args.clientTargetGroupId) {
     return { pending: null, createdOnServer: false }
   }
@@ -43,15 +38,18 @@ export function captureFrameDrawnTargetGroup(
 }
 
 export async function awaitFrameDrawnTargetGroup(
-  context: WebRuntimeBrowserCreationContext
+  targetGroup: FrameDrawnTargetGroupState
 ): Promise<void> {
-  if (context.frameDrawnTargetGroup.pending) {
-    context.frameDrawnTargetGroup.createdOnServer = await context.frameDrawnTargetGroup.pending
+  if (targetGroup.pending) {
+    targetGroup.createdOnServer = await targetGroup.pending
   }
 }
 
 /** A frame-drawn tab goes where its placeholder is: the server's group and order are this desktop's. */
-export function frameDrawnCreatePlace(context: WebRuntimeBrowserCreationContext): {
+export function frameDrawnCreatePlace(
+  context: WebRuntimeBrowserCreationContext,
+  targetGroup?: FrameDrawnTargetGroupState
+): {
   targetGroupId?: string
   afterTabId?: string
 } {
@@ -66,7 +64,7 @@ export function frameDrawnCreatePlace(context: WebRuntimeBrowserCreationContext)
   const isClientCreatedGroup =
     args.clientTargetGroupCreated === true && groupId === args.clientTargetGroupId
   const canTargetGroup =
-    Boolean(groupId) && (!isClientCreatedGroup || context.frameDrawnTargetGroup.createdOnServer)
+    Boolean(groupId) && (!isClientCreatedGroup || targetGroup?.createdOnServer === true)
   return {
     // A group only this desktop made is unknown to the server, which then uses its active group.
     ...(canTargetGroup ? { targetGroupId: groupId } : {}),

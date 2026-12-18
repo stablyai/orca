@@ -8,7 +8,6 @@ import {
   testContext
 } from '../../../../../shared/workspace-layout/commands/workspace-layout-command.test-fixture'
 import { publishWorkspaceLayout } from '../../../../../shared/workspace-layout/published-layout/workspace-layout-published'
-import { serveBrowserOpenCommand } from '../../../../../main/runtime/browser/headless/serve-browser-page-open'
 import type { WorkspaceLayoutModel } from '../../../../../shared/workspace-layout/workspace-layout-model'
 import { setFrameDrawnServerWorkspaces } from '../../web-session-tabs-sync/frame-drawn/frame-drawn-server-workspace-set'
 import { provideServerLayoutApplyRoutes } from '../../workspace-layout/server/server-layout-apply-routes'
@@ -222,13 +221,12 @@ describe('frame-drawn remote split browser tab creation', () => {
       order.push('browser.tabCreate')
       receivedTargetGroupId = params.targetGroupId
       const pageId = String(params.page)
-      const openCmd = serveBrowserOpenCommand({
-        worktreeId: WT,
+      const openCmd: LayoutCommand = {
+        type: 'openBrowserTab',
+        workspace: WT,
         pageId,
-        url: String(params.url ?? 'about:blank'),
-        title: '',
         ...(typeof params.targetGroupId === 'string' ? { groupId: params.targetGroupId } : {})
-      })
+      }
       const applied = applyLayoutCommand(model, openCmd, ctx)
       expect(applied.ok).toBe(true)
       if (applied.ok) {
@@ -306,13 +304,12 @@ describe('frame-drawn remote split browser tab creation', () => {
     harness.onBrowserTabCreate = async (params) => {
       receivedTargetGroupId = params.targetGroupId
       const pageId = String(params.page)
-      const openCmd = serveBrowserOpenCommand({
-        worktreeId: WT,
+      const openCmd: LayoutCommand = {
+        type: 'openBrowserTab',
+        workspace: WT,
         pageId,
-        url: String(params.url ?? 'about:blank'),
-        title: '',
         ...(typeof params.targetGroupId === 'string' ? { groupId: params.targetGroupId } : {})
-      })
+      }
       const applied = applyLayoutCommand(model, openCmd, ctx)
       if (applied.ok) {
         model = applied.model
