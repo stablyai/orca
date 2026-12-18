@@ -34,6 +34,7 @@ describe('standing instructions on every start', () => {
       hermes: false,
       kiro: false,
       goose: true,
+      doubao: false,
       aug: true,
       kilo: true,
       'mimo-code': true,

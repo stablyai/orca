@@ -11,14 +11,14 @@ import { isNativeChatAgent } from '../../../../shared/agent-launch/permissions/a
 import type { RuntimeGitContext } from '@/runtime/source-control/git/runtime-git-client-context'
 import { discoverRuntimeCommitMessageModels } from '@/runtime/source-control/git/runtime-git-model-discovery'
 
-/** Agents with no structured chat (Agent Teams counts as Claude) list models through their CLI. */
+/** Agents without a structured chat target (or SSH-only Doubao) list models through their CLI. */
 export function agentPickerListsCliModels(
   entry: Pick<AgentPickerEntry, 'agent'>,
   connectionId?: string
 ): boolean {
   return (
-    (!connectionId || entry.agent === 'doubao') &&
-    !isNativeChatAgent(optionCatalogAgent(entry.agent)) &&
+    ((!connectionId && !isNativeChatAgent(optionCatalogAgent(entry.agent))) ||
+      (Boolean(connectionId) && entry.agent === 'doubao')) &&
     getAgentSessionOptionCatalog(entry.agent)?.listModels !== undefined
   )
 }

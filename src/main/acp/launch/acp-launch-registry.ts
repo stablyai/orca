@@ -38,6 +38,7 @@ import { KIMI_LAUNCH_SPEC } from '../../kimi/kimi-acp-launch-spec'
 import { CURSOR_LAUNCH_SPEC } from '../../cursor/cursor-acp-launch-spec'
 import { HERMES_LAUNCH_SPEC } from '../../hermes/hermes-acp-launch-spec'
 import { KIRO_LAUNCH_SPEC } from '../../kiro/kiro-acp-launch-spec'
+import { DOUBAO_LAUNCH_SPEC } from '../../doubao/doubao-acp-launch-spec'
 import { GOOSE_LAUNCH_SPEC } from '../../goose/goose-acp-launch-spec'
 import { AUGGIE_LAUNCH_SPEC } from '../../auggie/auggie-acp-launch-spec'
 import { KILO_LAUNCH_SPEC } from '../../kilo/kilo-acp-launch-spec'
@@ -211,6 +212,7 @@ export const ACP_LAUNCH_SPECS: readonly AcpLaunchSpec[] = [
   HERMES_LAUNCH_SPEC,
   KIRO_LAUNCH_SPEC,
   GOOSE_LAUNCH_SPEC,
+  DOUBAO_LAUNCH_SPEC,
   AUGGIE_LAUNCH_SPEC,
   KILO_LAUNCH_SPEC,
   MIMO_LAUNCH_SPEC,
