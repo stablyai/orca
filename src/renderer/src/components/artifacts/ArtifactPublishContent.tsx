@@ -157,7 +157,7 @@ export function ArtifactPublishContent({
             shareUrl={publishedLink}
             publishing={publishing}
             sharingEnabled={sharingEnabled}
-            onUpdate={onPublish}
+            onUpdate={() => onPublish()}
           />
         ) : (
           <Button

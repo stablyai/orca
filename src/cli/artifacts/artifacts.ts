@@ -137,6 +137,9 @@ async function readArtifactRequest(ctx: HandlerContext): Promise<ArtifactWriteRe
     content,
     contentType,
     fileName: remoteInput?.fileName ?? basename(sourceKey),
+    ...(ctx.flags.has('discard-pending')
+      ? { discardPendingCreate: requireStringFlag(ctx, 'discard-pending') }
+      : {}),
     ...cloudOptions(ctx)
   }
   if (Buffer.byteLength(JSON.stringify(request), 'utf8') > ARTIFACT_CLI_MAX_RPC_BYTES) {

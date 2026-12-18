@@ -7,8 +7,9 @@ export const ARTIFACT_COMMAND_SPECS: CommandSpec[] = [
   {
     path: ['artifacts', 'share'],
     summary: 'Share an HTML or Markdown file with your Orca account',
-    usage: 'orca artifacts share <file> [--api-url <url>] [--json]',
-    allowedFlags: [...LOCAL_COMMAND_FLAGS, ...CLOUD_FLAGS, 'file'],
+    usage:
+      'orca artifacts share <file> [--discard-pending <confirmation>] [--api-url <url>] [--json]',
+    allowedFlags: [...LOCAL_COMMAND_FLAGS, ...CLOUD_FLAGS, 'file', 'discard-pending'],
     positionalArgs: ['file'],
     examples: ['orca artifacts share ./report.html', 'orca artifacts share ./notes.md --json']
   },

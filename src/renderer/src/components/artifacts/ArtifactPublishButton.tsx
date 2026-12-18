@@ -148,13 +148,9 @@ export function ArtifactPublishButton({
       const applyBase = confirmed?.assetReview?.applyBase
       setHeld(null)
       const result = confirmed
-        ? await publishArtifactFromSurface(async () =>
-            applyBase && base
-              ? {
-                  ...confirmed.request,
-                  content: await applyBase(base)
-                }
-              : confirmed.request
+        ? await publishArtifactFromSurface(
+            async () => (applyBase && base ? applyBase(base) : confirmed.request),
+            setHeld
           )
         : await publishArtifactFromSurface(createRequest, setHeld)
       if (result) {

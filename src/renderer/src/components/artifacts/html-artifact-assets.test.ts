@@ -1,4 +1,5 @@
 import { expect, it } from 'vitest'
+import { prepareLocalHtmlArtifact } from './local-html-artifact'
 import { bundleHtmlAssets } from './html-artifact-assets'
 
 it('embeds deferred scripts and resolves nested CSS paths without interpreting script text', async () => {
@@ -112,4 +113,39 @@ it('lists a rejected stylesheet’s dependencies only if independently embedded'
     expect(result.omitted.has('a.css')).toBe(true)
     expect([...result.included]).toEqual(image ? ['x.png'] : [])
   }
+})
+
+it.each(['@import"./a.css";@import"./b.css";', '@import "./a.css"; @import "./b.css";'])(
+  'tracks both CSS imports in %s',
+  async (css) => {
+    const result = await bundleHtmlAssets(
+      '<link rel=stylesheet href="sheet.css">',
+      'index.html',
+      async (path) => new TextEncoder().encode(path === 'sheet.css' ? css : 'p{}')
+    )
+    expect(result.included).toEqual(new Set(['sheet.css', 'a.css', 'b.css']))
+    expect(
+      atob(result.content.split('base64,')[1].split('"')[0]).match(/data:text\/css;/g)
+    ).toHaveLength(2)
+  }
+)
+
+it('offers the unchanged original when escaping an edited attribute exceeds the content limit', async () => {
+  const content = `<img style="background:url(x.png);--extra:${'&'.repeat(100)}">`.padEnd(
+    10 * 1024 * 1024 - 200,
+    ' '
+  )
+  const request = {
+    sourceKey: '/index.html',
+    fileName: 'index.html',
+    contentType: 'text/html' as const,
+    content
+  }
+  const result = await prepareLocalHtmlArtifact(
+    request,
+    request.sourceKey,
+    async () => new Uint8Array([1])
+  )
+  expect('notice' in result && result.assetReview?.originalOnly).toBe(true)
+  expect('request' in result && result.request.content === content).toBe(true)
 })

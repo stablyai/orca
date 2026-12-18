@@ -5,11 +5,9 @@ import type {
   ArtifactWriteRequest
 } from '../../../../shared/artifacts/artifacts'
 import {
-  ARTIFACT_MAX_CONTENT_BYTES,
-  ARTIFACT_MAX_REQUEST_BYTES,
   ARTIFACT_RATE_LIMITED_CODE,
-  artifactContentByteLength,
-  artifactWriteRequestByteLength
+  ARTIFACT_RECOVERY_REQUIRED_CODE,
+  artifactWriteFits
 } from '../../../../shared/artifacts/artifacts'
 import { translate } from '@/i18n/i18n'
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
@@ -38,10 +36,7 @@ export function validateArtifactPublishRequest(
   if (!request.content) {
     throw new ArtifactPublishPreparationError('empty')
   }
-  if (
-    artifactContentByteLength(request.content) > ARTIFACT_MAX_CONTENT_BYTES ||
-    artifactWriteRequestByteLength(request) > ARTIFACT_MAX_REQUEST_BYTES
-  ) {
+  if (!artifactWriteFits(request)) {
     throw new ArtifactPublishPreparationError('too-large')
   }
   return request
@@ -51,7 +46,10 @@ export function validateArtifactPublishRequest(
 export type PreparedArtifactRequest = {
   request: ArtifactWriteRequest
   notice: string
-  assetReview?: { applyBase?: (base: string) => Promise<string> }
+  assetReview?: {
+    originalOnly?: boolean
+    applyBase?: (base: string) => Promise<ArtifactWriteRequest | PreparedArtifactRequest>
+  }
 }
 
 export type ArtifactRequestSource = () => Promise<ArtifactWriteRequest | PreparedArtifactRequest>
@@ -61,10 +59,11 @@ export async function publishArtifactFromSurface(
   createRequest: ArtifactRequestSource,
   hold?: (prepared: PreparedArtifactRequest) => void
 ): Promise<ArtifactPublishResult | null> {
+  let request: ArtifactWriteRequest | undefined
   try {
     // Why first and once: the click captures what is shared; a sign-in or retry must not re-read it.
     const created = await createRequest()
-    const request = validateArtifactPublishRequest('notice' in created ? created.request : created)
+    request = validateArtifactPublishRequest('notice' in created ? created.request : created)
     if ('notice' in created && created.assetReview && !hold) {
       return null
     }
@@ -107,6 +106,24 @@ export async function publishArtifactFromSurface(
       return null
     }
   } catch (error) {
+    if (
+      request &&
+      hold &&
+      error instanceof RuntimeRpcCallError &&
+      error.code === ARTIFACT_RECOVERY_REQUIRED_CODE
+    ) {
+      const confirmation = error.response.error.data
+      if (typeof confirmation === 'string' && /^[a-f0-9]{64}$/.test(confirmation)) {
+        hold({
+          request: { ...request, discardPendingCreate: confirmation },
+          notice: translate(
+            'auto.components.artifacts.ArtifactPublishButton.pendingWarning',
+            'An earlier version may already be public. Retry that version to recover its link, or check Artifacts and revoke it there. Discarding recovery will leave any earlier link active.'
+          )
+        })
+        return null
+      }
+    }
     console.error('Failed to publish artifact:', error)
     toast.error(
       translate(

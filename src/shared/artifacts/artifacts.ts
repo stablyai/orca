@@ -7,6 +7,8 @@ export const ARTIFACT_CLI_MAX_RPC_BYTES = 800 * 1024
 /** Allows JSON escaping while staying below the cloud API's 11 MiB body budget. */
 export const ARTIFACT_MAX_REQUEST_BYTES = 11 * 1024 * 1024
 
+export const ARTIFACT_RECOVERY_REQUIRED_CODE = 'artifact_recovery_required'
+
 /** RPC error code for an artifact API 429; `data` carries the reset time and limit. */
 export const ARTIFACT_RATE_LIMITED_CODE = 'artifact_rate_limited'
 
@@ -41,6 +43,13 @@ export function artifactWriteRequestByteLength(request: ArtifactWriteRequest): n
   return new TextEncoder().encode(JSON.stringify(request)).byteLength
 }
 
+export function artifactWriteFits(request: ArtifactWriteRequest): boolean {
+  return (
+    artifactContentByteLength(request.content) <= ARTIFACT_MAX_CONTENT_BYTES &&
+    artifactWriteRequestByteLength(request) <= ARTIFACT_MAX_REQUEST_BYTES
+  )
+}
+
 export type ArtifactMetadata = {
   version: 1
   slug: string
@@ -71,6 +80,8 @@ export type ArtifactWriteRequest = {
   contentType: 'text/html' | 'text/markdown'
   fileName: string
   title?: string
+  /** Local consent for this specific pending create and revision. Never sent to the cloud. */
+  discardPendingCreate?: string
   apiUrl?: string
   authToken?: string
 }

@@ -1,4 +1,4 @@
-import { link, mkdir, mkdtemp, rename, rm, symlink, writeFile } from 'node:fs/promises'
+import { access, link, mkdir, mkdtemp, rename, rm, symlink, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
@@ -27,6 +27,16 @@ it('reads only bounded regular assets beside a standalone document', async () =>
   expect(await read('img/../img/x.png')).toBeNull()
   await link(join(folder, 'img', 'x.png'), join(folder, 'other.png'))
   expect(await read('other.png')).toBeNull()
+})
+
+it('accepts case differences only when both names resolve on the host filesystem', async () => {
+  const bytes = new TextEncoder().encode('original')
+  expect(await read('img/x.png')).toEqual(bytes)
+  const alternate = await access(join(folder, 'IMG', 'X.PNG')).then(
+    () => true,
+    () => false
+  )
+  expect(await read('IMG/X.PNG')).toEqual(alternate ? bytes : null)
 })
 
 it.skipIf(process.platform === 'win32')(

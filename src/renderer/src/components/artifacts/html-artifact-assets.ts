@@ -205,7 +205,7 @@ async function renderBundle(html: string, fileName: string, read: AssetReader, p
       } else if (importing && node.type === 'string') {
         targets.push(node)
       }
-      importing = node.type === 'word' && node.value.toLowerCase() === '@import'
+      importing = node.type === 'word' && /(?:^|;)@import$/i.test(node.value)
     })
     for (const token of targets) {
       const value = await asset(token.value, parent, depth, accepted)

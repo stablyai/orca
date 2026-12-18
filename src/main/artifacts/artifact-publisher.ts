@@ -1,7 +1,9 @@
-import type {
-  ArtifactListItem,
-  ArtifactPublishResult,
-  ArtifactWriteRequest
+import { createHash } from 'node:crypto'
+import {
+  ARTIFACT_RECOVERY_REQUIRED_CODE,
+  type ArtifactListItem,
+  type ArtifactPublishResult,
+  type ArtifactWriteRequest
 } from '../../shared/artifacts/artifacts'
 import { OrcaCloudRequestError } from '../orca-profiles/cloud-auth/profile-cloud-client'
 import {
@@ -9,7 +11,7 @@ import {
   type ArtifactWriteBody,
   artifactWriteBody
 } from './artifact-cloud-request'
-import type { ArtifactRateLimitReplay } from './artifact-cloud-auth-context'
+import type { ArtifactAuthContext } from './artifact-cloud-auth-context'
 import {
   type ArtifactCreateIntent,
   getArtifactCreateIntent,
@@ -17,7 +19,6 @@ import {
   removeArtifactCreateIntent
 } from './artifact-create-intent-store'
 import {
-  type ArtifactShareScope,
   getArtifactShareRecord,
   refreshArtifactShareRecordExpiration,
   removeArtifactShareRecords,
@@ -40,6 +41,18 @@ function artifactWriteBodiesMatch(left: ArtifactWriteBody, right: ArtifactWriteB
   )
 }
 
+class PendingArtifactCreateError extends Error {
+  readonly code = ARTIFACT_RECOVERY_REQUIRED_CODE
+  readonly data: string
+
+  constructor(confirmation: string) {
+    super(
+      `An earlier share may already be public. Retry its original content to recover the link, or check "orca artifacts list" and revoke it if needed. To discard recovery and share this revision, add --discard-pending ${confirmation}`
+    )
+    this.data = confirmation
+  }
+}
+
 function discardsCreateIntent(error: unknown): boolean {
   return (
     error instanceof OrcaCloudRequestError &&
@@ -49,17 +62,9 @@ function discardsCreateIntent(error: unknown): boolean {
   )
 }
 
-type ArtifactPublishAuthContext = {
-  profileId: string
-  scope: ArtifactShareScope
-  assertCurrent: () => void
-  assertCanSend: () => void
-  rateLimitReplay: ArtifactRateLimitReplay
-}
-
 function artifactOperationQueueKey(
   kind: 'source' | 'slug',
-  auth: Pick<ArtifactPublishAuthContext, 'profileId' | 'scope'>,
+  auth: Pick<ArtifactAuthContext, 'profileId' | 'scope'>,
   identity: string
 ): string {
   return JSON.stringify([
@@ -82,7 +87,7 @@ export class ArtifactPublisher {
     request: ArtifactWriteRequest,
     token: string,
     apiUrl: string,
-    auth: ArtifactPublishAuthContext,
+    auth: ArtifactAuthContext,
     idempotencyKey: string
   ): Promise<ArtifactListItem> {
     return this.runForSource(request.sourceKey, auth, async () => {
@@ -98,7 +103,7 @@ export class ArtifactPublisher {
     request: ArtifactWriteRequest,
     token: string,
     apiUrl: string,
-    auth: ArtifactPublishAuthContext,
+    auth: ArtifactAuthContext,
     idempotencyKey: string
   ): Promise<ArtifactPublishResult> {
     return this.runForSource(request.sourceKey, auth, async () => {
@@ -140,7 +145,7 @@ export class ArtifactPublisher {
 
   runForSource<T>(
     sourceKey: string,
-    auth: Pick<ArtifactPublishAuthContext, 'profileId' | 'scope'>,
+    auth: Pick<ArtifactAuthContext, 'profileId' | 'scope'>,
     operation: () => Promise<T>
   ): Promise<T> {
     return this.runSerialized(artifactOperationQueueKey('source', auth, sourceKey), operation)
@@ -148,7 +153,7 @@ export class ArtifactPublisher {
 
   runForSlug<T>(
     slug: string,
-    auth: Pick<ArtifactPublishAuthContext, 'profileId' | 'scope'>,
+    auth: Pick<ArtifactAuthContext, 'profileId' | 'scope'>,
     operation: () => Promise<T>
   ): Promise<T> {
     return this.runSerialized(artifactOperationQueueKey('slug', auth, slug), operation)
@@ -158,7 +163,7 @@ export class ArtifactPublisher {
     request: ArtifactWriteRequest,
     token: string,
     apiUrl: string,
-    auth: ArtifactPublishAuthContext,
+    auth: ArtifactAuthContext,
     record: { slug: string; editToken: string }
   ): Promise<ArtifactListItem> {
     return this.runForSlug(record.slug, auth, async () => {
@@ -182,7 +187,7 @@ export class ArtifactPublisher {
     })
   }
 
-  private async matchingIntent(request: ArtifactWriteRequest, auth: ArtifactPublishAuthContext) {
+  private async matchingIntent(request: ArtifactWriteRequest, auth: ArtifactAuthContext) {
     const pending = await getArtifactCreateIntent(
       auth.profileId,
       this.userDataPath,
@@ -192,7 +197,14 @@ export class ArtifactPublisher {
     if (!pending || artifactWriteBodiesMatch(pending.body, artifactWriteBody(request))) {
       return pending
     }
-    // The current confirmation cannot authorize uploading an older bundle, even briefly.
+    // The server may have committed the earlier create. Never re-upload it or silently lose its key.
+    const confirmation = createHash('sha256')
+      .update(pending.idempotencyKey)
+      .update(JSON.stringify(artifactWriteBody(request)))
+      .digest('hex')
+    if (request.discardPendingCreate !== confirmation) {
+      throw new PendingArtifactCreateError(confirmation)
+    }
     auth.assertCanSend()
     await this.removeCreateIntent(request, auth, pending)
     return null
@@ -202,7 +214,7 @@ export class ArtifactPublisher {
     request: ArtifactWriteRequest,
     token: string,
     apiUrl: string,
-    auth: ArtifactPublishAuthContext,
+    auth: ArtifactAuthContext,
     idempotencyKey: string,
     pending: ArtifactCreateIntent | null
   ): Promise<ArtifactCreateOutcome> {
@@ -271,7 +283,7 @@ export class ArtifactPublisher {
 
   private removeCreateIntent(
     request: ArtifactWriteRequest,
-    auth: ArtifactPublishAuthContext,
+    auth: ArtifactAuthContext,
     intent: ArtifactCreateIntent
   ): Promise<void> {
     return removeArtifactCreateIntent(

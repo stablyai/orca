@@ -34,7 +34,16 @@ async function inspect(root: string, parts: string[]) {
   }
   path = join(root, ...parts)
   const stats = await lstatBigInt(path)
-  if (!stats.isFile() || stats.nlink !== 1n || (await realpath(path)) !== path) {
+  if (!stats.isFile() || stats.nlink !== 1n) {
+    return null
+  }
+  const canonical = await realpath(path)
+  if (
+    path !== canonical &&
+    (path.toLowerCase() !== canonical.toLowerCase() ||
+      stats.ino === 0n ||
+      !matches(stats, await lstatBigInt(canonical)))
+  ) {
     return null
   }
   return { path, stats }

@@ -59,12 +59,22 @@ export function ArtifactAssetReview({
         }}
       >
         <Share2 />
-        {held.assetReview
+        {held.request.discardPendingCreate
           ? t(
-              'auto.components.artifacts.ArtifactPublishButton.confirmAssets',
-              'Confirm public share'
+              'auto.components.artifacts.ArtifactPublishButton.discardAndShare',
+              'Discard recovery and share'
             )
-          : t('auto.components.artifacts.ArtifactPublishButton.shareAnyway', 'Share anyway')}
+          : held.assetReview?.originalOnly
+            ? t(
+                'auto.components.artifacts.ArtifactPublishButton.shareOriginal',
+                'Share original HTML only'
+              )
+            : held.assetReview
+              ? t(
+                  'auto.components.artifacts.ArtifactPublishButton.confirmAssets',
+                  'Confirm public share'
+                )
+              : t('auto.components.artifacts.ArtifactPublishButton.shareAnyway', 'Share anyway')}
       </Button>
     </div>
   )
