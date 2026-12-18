@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useSyncExternalStore } from 'react'
+import { useAppStoreFields, useAppStoreKey } from '@/store/use-app-store-keys'
 import { useAppStore } from '@/store'
 import { useTranslate } from '@/i18n/use-translate'
 import { selectWorktreesByRepo } from '@/store/workspaces/catalog/workspace-record-fields'
@@ -23,16 +24,20 @@ import type { NativeChatForkHostInput } from './native-chat-fork-window-choices'
 /** This computer and every paired host, with what each advertises while it is connected. */
 export function useNativeChatForkHosts(): NativeChatForkHostInput[] {
   const t = useTranslate()
-  const environments = useAppStore((state) => state.runtimeEnvironments)
+  const environments = useAppStoreKey('runtimeEnvironments')
   // One line per connected host ("id\tcaps"): a status update re-renders only when capabilities change.
-  const advertised = useAppStore((state) =>
-    state.runtimeEnvironments
-      .flatMap((environment) => {
-        const entry = state.runtimeStatusByEnvironmentId.get(environment.id)
-        const status = isRuntimeHostContactRevoked(entry) ? null : lastVerifiedRuntimeStatus(entry)
-        return status ? [`${environment.id}\t${(status.capabilities ?? []).join(' ')}`] : []
-      })
-      .join('\n')
+  const advertised = useAppStoreFields(
+    ['runtimeEnvironments', 'runtimeStatusByEnvironmentId'],
+    (state) =>
+      state.runtimeEnvironments
+        .flatMap((environment) => {
+          const entry = state.runtimeStatusByEnvironmentId.get(environment.id)
+          const status = isRuntimeHostContactRevoked(entry)
+            ? null
+            : lastVerifiedRuntimeStatus(entry)
+          return status ? [`${environment.id}\t${(status.capabilities ?? []).join(' ')}`] : []
+        })
+        .join('\n')
   )
   const local = useSyncExternalStore(
     subscribeLocalRuntimeCapabilityObservation,
@@ -88,7 +93,7 @@ export function useNativeChatForkHostWorktrees(
   sourceWorktreeId: string
 ): Worktree[] {
   const worktreesByRepo = useAppStore(selectWorktreesByRepo)
-  const repos = useAppStore((state) => state.repos)
+  const repos = useAppStoreKey('repos')
   return useMemo(
     () => worktreesOnHost(worktreesByRepo, repos, hostId, sourceWorktreeId),
     [hostId, repos, sourceWorktreeId, worktreesByRepo]

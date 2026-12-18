@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { useAppStore } from '@/store'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { getRuntimeTargetHostId } from '@/runtime/rpc/targets/runtime-client-target'
 import { useStructuredAgentSessionHostCapabilityState } from '@/runtime/native-chat/host-capabilities/structured-agent-session-host-capability'
 import { isTuiAgent } from '../../../../../../../shared/agent-launch/catalog/tui-agent-config'
@@ -59,7 +59,7 @@ export function useNativeChatForkWindowState(
   const [chatName, setChatName] = useState(defaultChatName)
   const [surfacePick, setSurfacePick] = useState<ChatForkSurface | undefined>(undefined)
   const [recapScope, setRecapScope] = useState<ChatForkRecapScope>('history')
-  const preferred = useAppStore((state) => state.settings?.defaultTuiAgent)
+  const preferred = useAppStoreKey('settings', (settings) => settings?.defaultTuiAgent)
   const exportState = useStructuredAgentSessionHostCapabilityState(
     source.target,
     AI_VAULT_CHAT_FORK_EXPORT_CAPABILITY
