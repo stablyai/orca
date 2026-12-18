@@ -7,8 +7,13 @@ import type { WslOrcadConnection } from './wsl-orcad-connection-types'
 import type { WslOrcadConnectionManager } from './wsl-orcad-connection'
 import type { WslOrcadConnectionStatus } from './wsl-orcad-connection-status'
 import type { WslLivenessEvidence, WslLivenessTrigger } from './wsl-orcad-liveness-verdict'
-import type { WslOrcadReconnectBackoff } from './wsl-orcad-reconnect-backoff'
+import { WslOrcadReconnectBackoff } from './wsl-orcad-reconnect-backoff'
+import { wslDistroHolderKey } from '../discovery/wsl-distro-holder-record'
 import type { WslOrcadWatch } from './wsl-orcad-watch'
+import {
+  OrcadLaunchBlockedError,
+  orcadLaunchBlockClearsItself
+} from '../../managed-server/activation/orcad-launch-blocked'
 
 /** A ready connection with a held watch re-reads only the running list this often. */
 export const WSL_ORCAD_HEARTBEAT_MS = 120_000
@@ -76,9 +81,28 @@ export type Supervised = {
   lastExitMs: number | null
   /** Withdraws the stop's wait for a running distro, so a stopped or removed host stops asking. */
   cancelDeferral: (() => void) | null
+  /** A launch check that can never clear by itself: no background launch until the user or a state change. */
+  launchRefusal: OrcadLaunchBlockedError | null
 }
 
-export function newSupervised(
+/** The distro's supervised entry, created on first use. */
+export function supervisedEntryFor(
+  supervised: Map<string, Supervised>,
+  distro: string,
+  nowMs: number,
+  random?: () => number
+): Supervised {
+  const key = wslDistroHolderKey(distro)
+  const existing = supervised.get(key)
+  if (existing) {
+    return existing
+  }
+  const entry = newSupervised(distro, key, nowMs, new WslOrcadReconnectBackoff(random))
+  supervised.set(key, entry)
+  return entry
+}
+
+function newSupervised(
   distro: string,
   key: string,
   nowMs: number,
@@ -99,7 +123,46 @@ export function newSupervised(
     state: null,
     lastBeatMs: nowMs,
     lastExitMs: null,
-    cancelDeferral: null
+    cancelDeferral: null,
+    launchRefusal: null
+  }
+}
+
+/** Background work never relaunches past a held refusal; any user connect (no-boot too) retries it. */
+export function admitSupervisedConnect(entry: Supervised, background: boolean): void {
+  if (background && entry.launchRefusal) {
+    throw entry.launchRefusal
+  }
+  entry.launchRefusal = null
+}
+
+/**
+ * Holds a refusal whose check can never clear by itself (S2, P2…); the next allowed relaunch starts a
+ * fresh ladder. A self-clearing check past its retry cap ends only its own ladder, as before.
+ */
+export function noteSupervisedLaunchRefusal(
+  entry: Supervised,
+  error: unknown,
+  generation: number
+): void {
+  if (
+    entry.generation === generation &&
+    error instanceof OrcadLaunchBlockedError &&
+    !error.retry &&
+    !orcadLaunchBlockClearsItself(error.reason)
+  ) {
+    entry.launchRefusal = error
+    entry.backoff.reset()
+  }
+}
+
+/**
+ * Our own orcad serves (its process identity matched, not just its port): a held refusal no longer
+ * describes the host. S2's other-uid server answers the slot's port, so a port alone proves nothing.
+ */
+export function forgetRefusalOnceOrcadProven(entry: Supervised): void {
+  if (entry.expected.orcad !== null) {
+    entry.launchRefusal = null
   }
 }
 
@@ -137,6 +200,7 @@ export async function retireStoppedSupervised(
   verify: () => unknown
 ): Promise<void> {
   disarmSupervised(entry)
+  entry.launchRefusal = null
   if (entry.state !== 'distro-stopped') {
     publish({ state: 'distro-stopped', terminals: 'exited', recovering: false })
   }

@@ -4535,7 +4535,8 @@
       "securing": "Protegendo a conexão"
     },
     "routeScreen": {
-      "openingWorkspace": "Abrindo espaço de trabalho"
+      "openingWorkspace": "Abrindo espaço de trabalho",
+      "openingItem": "Abrindo item"
     },
     "sheets": {
       "browser": "Navegador",
@@ -8508,7 +8509,7 @@
       "titleOne": "Conceder a {{person}} acesso a {{name}}?",
       "titleMany": "Conceder a {{count}} pessoas acesso a {{name}}?",
       "place": "{{connector}} ({{workspace}})",
-      "confirmWarning": "Quem receber acesso vai agir como você em {{computer}}.",
+      "confirmWarning": "Quem receber acesso vai agir como você. Dispositivo: {{computer}}.",
       "confirmComputer": "Executar comandos e alterar arquivos",
       "confirmNoApprovals": "Age sem perguntar antes",
       "confirmMaySkipApprovals": "Pode agir sem perguntar antes",
@@ -8584,7 +8585,7 @@
       "reject": "Rejeitar",
       "controlBrief": "Quem tem acesso pode agir como você aqui.",
       "controlBriefIfAdded": "Qualquer pessoa que você adicionar pode agir como você aqui.",
-      "controlBriefOnHost": "Quem tem acesso pode agir como você em {{computer}}.",
+      "controlBriefOnHost": "Quem tem acesso pode agir como você. Dispositivo: {{computer}}.",
       "controlBriefIfAddedOnHost": "Qualquer pessoa que você adicionar pode agir como você em {{computer}}.",
       "yourComputer": "seu computador"
     },

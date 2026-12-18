@@ -4663,7 +4663,8 @@
       "securing": "Защита соединения"
     },
     "routeScreen": {
-      "openingWorkspace": "Открытие рабочего пространства"
+      "openingWorkspace": "Открытие рабочего пространства",
+      "openingItem": "Открытие элемента"
     },
     "sheets": {
       "browser": "Браузер",
