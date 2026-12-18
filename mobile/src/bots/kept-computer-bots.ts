@@ -2,6 +2,7 @@
 // is down after a phone restart still lists its bots, dimmed.
 import * as z from 'zod'
 import type { BotGroup } from '../../../src/shared/bots/bot-group'
+import { normalizeBotSidebarFolderState } from '../../../src/shared/bots/bot-sidebar-folders'
 import { normalizeBotSidebarView } from '../../../src/shared/bots/bot-sidebar-view'
 import type { ExecutionHostId } from '../../../src/shared/execution-host/execution-host'
 import type { BotComputerAnswer } from './bot-link-host-reads'
@@ -44,6 +45,7 @@ const keptAnswerSchema = z.object({
       bots: z.array(phoneBotSchema),
       hideBotCreated: z.boolean(),
       view: z.unknown().transform(normalizeBotSidebarView),
+      botSidebarFolders: z.unknown().transform(normalizeBotSidebarFolderState),
       enabled: z.boolean(),
       takesCreate: z.boolean(),
       takesTemplates: z.boolean()
@@ -72,6 +74,7 @@ function serializeComputer(pairedHostId: string, kept: KeptComputerBots): string
                 bots: entry.answer.bots,
                 hideBotCreated: entry.answer.hideBotCreated,
                 view: entry.answer.view,
+                botSidebarFolders: entry.answer.botSidebarFolders,
                 enabled: entry.answer.enabled,
                 takesCreate: entry.answer.takesCreate,
                 takesTemplates: entry.answer.takesTemplates

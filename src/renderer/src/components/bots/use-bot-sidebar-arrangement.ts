@@ -37,6 +37,7 @@ import {
 import {
   botPreviewFacts,
   botPreviewSignal,
+  type BotPreviewFacts,
   type BotPreviewSignal
 } from '../../../../shared/bots/bot-collapsed-preview'
 import { botGroupStatus } from '../../../../shared/bots/bot-group-status'
@@ -54,6 +55,7 @@ import type { BotSidebarEntry } from '../../../../shared/bots/bot-sidebar-entrie
 import type { Bot } from '../../../../shared/bot-types'
 import type { BotGroup } from '../../../../shared/bots/bot-group'
 import type { ExecutionHostId } from '../../../../shared/execution-host/execution-host'
+import { botSidebarEntryKey } from './bot-sidebar-entry-keys'
 
 export type BotHomeWorkersEntry = {
   own: WorktreeStatus
@@ -63,7 +65,7 @@ export type BotHomeWorkersEntry = {
   workerStatuses: WorktreeStatus[]
 }
 
-/** Each home's own status and its workers' (their root workspaces), in `homes` order; a bot's
+/** Each home's own status and its workers' (their root workspaces), in sidebar entry order; a bot's
  *  workers' statuses are its viewer's own work alone, a group's all of them. */
 export function useBotHomeWorkers(
   homes: readonly { home: FolderWorkspace; bot: BotRef | null }[]
@@ -129,6 +131,51 @@ export function useBotHomeWorkers(
 
 type Entry = BotSidebarEntry<Bot, BotGroup, FolderWorkspace>
 type GroupEntry = Extract<Entry, { kind: 'group' }>
+
+export function useBotSidebarSortSignals(
+  facts: readonly { bot: Pick<Bot, 'id' | 'hostId'>; sortSignal: BotPreviewSignal }[]
+): ReadonlyMap<string, BotPreviewSignal> {
+  return useMemo(
+    () => new Map(facts.map(({ bot, sortSignal }) => [botSidebarEntryKey(bot), sortSignal])),
+    [facts]
+  )
+}
+
+/** Hide sleeping bots keeps the open bot, as the projects' Hide sleeping keeps the open workspace. */
+export function useBotSidebarAsleepIds(
+  facts: readonly (BotPreviewFacts & {
+    bot: Pick<Bot, 'id' | 'hostId'>
+    home: FolderWorkspace
+  })[],
+  activeWorkspaceId: string | null,
+  activeBotMatchWorkspaceId: string | null,
+  homeWorkersByHostIdentity: ReadonlyMap<string, BotHomeWorkersEntry>,
+  poppedOutEntryKeys: ReadonlySet<string>
+): ReadonlySet<string> {
+  return useMemo(
+    () =>
+      new Set(
+        facts
+          .filter(
+            (fact) =>
+              botPreviewSignal(fact) === null &&
+              !poppedOutEntryKeys.has(botSidebarEntryKey(fact.bot)) &&
+              activeBotMatchWorkspaceId !== folderWorkspaceKey(fact.home.id) &&
+              !homeWorkersByHostIdentity
+                .get(getFolderWorkspaceHostIdentity(fact.home))
+                ?.workers.some((worker) => worker.id === activeWorkspaceId)
+          )
+          .map((fact) => botSidebarEntryKey(fact.bot))
+      ),
+    [
+      facts,
+      activeWorkspaceId,
+      activeBotMatchWorkspaceId,
+      homeWorkersByHostIdentity,
+      poppedOutEntryKeys
+    ]
+  )
+}
 
 type RoomStatus = NonNullable<ReturnType<typeof botGroupStatus>>
 const NO_ROOM_STATUSES: ReadonlyMap<string, RoomStatus> = new Map()

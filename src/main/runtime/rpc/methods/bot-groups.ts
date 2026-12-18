@@ -13,18 +13,23 @@ import {
 import { discoverStoredBotGroups } from '../../../bots/bot-group-runtime-registry'
 import { loadBotSubsystems } from '../../construction/bot-subsystems-slot'
 import type { OrcaRuntimeService } from '../../orca-runtime'
-import { defineMethod, type RpcContext } from '../core'
+import { isAgentRpcCaller } from '../callers/rpc-caller-identity'
+import { defineMethod, InvalidArgumentError, type RpcContext } from '../core'
+import { isPersonCaller } from './orchestration/access/worker-approval-access'
 
 async function botGroups(runtime: OrcaRuntimeService) {
   return (await loadBotSubsystems()).runtimeBotGroups(runtime)
 }
 
-/** Rooms are run by their human owner, on the desktop or a paired device. */
-export function assertBotGroupOwner(context: Pick<RpcContext, 'caller'>): void {
-  if (context.caller?.kind === 'desktop' || context.caller?.kind === 'paired-device') {
+function canAccessBotGroupConversation(context: RpcContext): boolean {
+  return !context.plugin && (isPersonCaller(context) || isAgentRpcCaller(context.caller))
+}
+
+function assertBotGroupAccess(context: RpcContext): void {
+  if (canAccessBotGroupConversation(context)) {
     return
   }
-  throw new Error(
+  throw new InvalidArgumentError(
     'Use the group chat as its human owner. Bots use the explicit question or handoff action.'
   )
 }
@@ -47,9 +52,20 @@ export const BOT_GROUP_METHODS = [
     permission: 'workspace',
     share: 'not-shared',
     params: null,
-    handler: async (_params, { runtime }) => {
-      const groups = runtime.bots.enabled() ? await discoverStoredBotGroups(runtime) : null
-      return { groups: groups?.store.listing() ?? [] }
+    handler: async (_params, context) => {
+      const { runtime } = context
+      const stored = runtime.bots.enabled() ? await discoverStoredBotGroups(runtime) : null
+      const groups = stored?.store.listing() ?? []
+      return {
+        groups: canAccessBotGroupConversation(context)
+          ? groups
+          : groups.map(({ latest: _latest, threads, ...group }) => ({
+              ...group,
+              ...(threads && {
+                threads: threads.map(({ title: _title, ...thread }) => thread)
+              })
+            }))
+      }
     }
   }),
   defineMethod({
@@ -58,7 +74,7 @@ export const BOT_GROUP_METHODS = [
     share: 'not-shared',
     params: BotGroupCreate,
     handler: async (params, context) => {
-      assertBotGroupOwner(context)
+      assertBotGroupAccess(context)
       assertRemoteRosterCaller(context, params.remoteBots)
       const groups = await botGroups(context.runtime)
       return { group: await groups.create(params) }
@@ -70,7 +86,7 @@ export const BOT_GROUP_METHODS = [
     share: 'not-shared',
     params: BotGroupUpdate,
     handler: async (params, context) => {
-      assertBotGroupOwner(context)
+      assertBotGroupAccess(context)
       assertRemoteRosterCaller(context, params.remoteBots)
       const groups = await botGroups(context.runtime)
       return { group: await groups.update(params) }
@@ -82,7 +98,7 @@ export const BOT_GROUP_METHODS = [
     share: 'not-shared',
     params: BotGroupReorder,
     handler: async (params, context) => {
-      assertBotGroupOwner(context)
+      assertBotGroupAccess(context)
       context.runtime.bots.assertEnabled()
       const groups = await botGroups(context.runtime)
       groups.store.get(params.groupId)
@@ -97,7 +113,7 @@ export const BOT_GROUP_METHODS = [
     share: 'not-shared',
     params: BotGroupRead,
     handler: async (params, context) => {
-      assertBotGroupOwner(context)
+      assertBotGroupAccess(context)
       context.runtime.bots.assertEnabled()
       const groups = await botGroups(context.runtime)
       return groups.read(params)
@@ -109,7 +125,7 @@ export const BOT_GROUP_METHODS = [
     share: 'not-shared',
     params: BotGroupTurnRows,
     handler: async (params, context) => {
-      assertBotGroupOwner(context)
+      assertBotGroupAccess(context)
       context.runtime.bots.assertEnabled()
       const groups = await botGroups(context.runtime)
       return {
@@ -123,7 +139,7 @@ export const BOT_GROUP_METHODS = [
     share: 'not-shared',
     params: BotGroupSend,
     handler: async (params, context) => {
-      assertBotGroupOwner(context)
+      assertBotGroupAccess(context)
       const groups = await botGroups(context.runtime)
       return {
         message: await groups.send(params, {
@@ -138,7 +154,7 @@ export const BOT_GROUP_METHODS = [
     share: 'not-shared',
     params: BotGroupStop,
     handler: async (params, context) => {
-      assertBotGroupOwner(context)
+      assertBotGroupAccess(context)
       const groups = await botGroups(context.runtime)
       return {
         results: await groups.stop(params.groupId, params.botId, params.threadId)
@@ -151,7 +167,7 @@ export const BOT_GROUP_METHODS = [
     share: 'not-shared',
     params: BotGroupNewThread,
     handler: async (params, context) => {
-      assertBotGroupOwner(context)
+      assertBotGroupAccess(context)
       context.runtime.bots.assertEnabled()
       const groups = await botGroups(context.runtime)
       return groups.newThread(params.groupId)
@@ -163,7 +179,7 @@ export const BOT_GROUP_METHODS = [
     share: 'not-shared',
     params: BotGroupRenameThread,
     handler: async (params, context) => {
-      assertBotGroupOwner(context)
+      assertBotGroupAccess(context)
       context.runtime.bots.assertEnabled()
       const groups = await botGroups(context.runtime)
       return { group: await groups.renameThread(params) }
@@ -175,7 +191,7 @@ export const BOT_GROUP_METHODS = [
     share: 'not-shared',
     params: BotGroupDelete,
     handler: async (params, context) => {
-      assertBotGroupOwner(context)
+      assertBotGroupAccess(context)
       const groups = await botGroups(context.runtime)
       await groups.delete(params.groupId)
       return { deleted: true }

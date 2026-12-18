@@ -268,7 +268,11 @@ describe('ended group turn persistence and bounded room reads', () => {
     const rpc = BOT_GROUP_METHODS.find((method) => method.name === 'bots.groups.turnRows')!
     const result = await rpc.handler(
       rpc.params.parse({ groupId: 'room-1', operationId: 'retired-41' }),
-      { runtime: reopened.runtime, caller: { kind: 'paired-device', deviceId: 'phone' } }
+      {
+        runtime: reopened.runtime,
+        caller: { kind: 'paired-device', deviceId: 'phone' },
+        clientKind: 'mobile'
+      }
     )
     expect(result.items).toEqual(reopened.store.message('post-41')?.turns[0]?.frozenItems)
     expect(result.items[2]?.body).toEqual({

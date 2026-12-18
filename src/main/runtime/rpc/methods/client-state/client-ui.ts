@@ -6,12 +6,12 @@ import {
 } from '../../../../../shared/jira/jira-saved-filters'
 import { JiraSavedFilterMutationParam } from '../../../../../shared/rpc-contract/jira/jira-saved-filter-params'
 import {
-  omitPairingLocalUiFields,
-  type PairedUiState
+  mergePairedCollapsedGroups,
+  omitPairingLocalUiFields
 } from '../../../../../shared/remote-runtime/pairing/pairing-local-ui-fields'
 import type { PersistedUIState } from '../../../../../shared/orca-profiles/persisted-ui-state-types'
 import { isWorkspaceHostScope } from '../../../../../shared/orcad-migration/orcad-migration-client-state-value-validation'
-import { defineMethod, InvalidArgumentError, type RpcContext } from '../../core'
+import { defineMethod, InvalidArgumentError } from '../../core'
 import { isPersonCaller } from '../orchestration/access/worker-approval-access'
 import { PAIRED_DESKTOP_ONLY_HOST_SETTING_KEYS } from '../../../../../shared/settings/host-owned-settings'
 import { keepSessionPicksOnBot } from '../../../../bots/bot-session-option-picks'
@@ -42,17 +42,7 @@ import {
   assertTerminalQuickCommandMutationReadableForClient,
   projectTerminalQuickCommandsForClient
 } from '../terminal/terminal-quick-command-client-capabilities'
-
-function uiForCaller(
-  state: PersistedUIState,
-  context: Pick<RpcContext, 'clientKind' | 'pairedDeviceParentId'>
-): PairedUiState & Pick<PersistedUIState, 'hideWorkspacesFromOtherDevices'> {
-  const ui = omitPairingLocalUiFields(state)
-  // Presence tells the phone this host shares the filter; older hosts omit it, preserving the phone's local value.
-  return isHostOwnPhone(context)
-    ? { ...ui, hideWorkspacesFromOtherDevices: state.hideWorkspacesFromOtherDevices === true }
-    : ui
-}
+import { uiForCaller } from './paired-ui-state'
 
 export const CLIENT_UI_METHODS = [
   defineMethod({
@@ -242,10 +232,16 @@ export const CLIENT_UI_METHODS = [
           ? { hideWorkspacesFromOtherDevices: params.hideWorkspacesFromOtherDevices }
           : {}
       // Why: the wire schema keeps workspaceHostScope a plain string for older clients; drop unknown scopes.
-      const { workspaceHostScope, ...uiUpdates } = omitPairingLocalUiFields(params)
+      const { workspaceHostScope, collapsedGroups, ...uiUpdates } = omitPairingLocalUiFields(params)
       // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: keys match PersistedUIState (ui-state-schema-parity-checks.ts); wider wire values such as host-id lists are not narrowed here.
       const updates = {
         ...uiUpdates,
+        ...(collapsedGroups && {
+          collapsedGroups: mergePairedCollapsedGroups(
+            context.runtime.getUIState().collapsedGroups,
+            collapsedGroups
+          )
+        }),
         ...(isWorkspaceHostScope(workspaceHostScope) ? { workspaceHostScope } : {}),
         ...ownPhoneFilter
       } as Partial<PersistedUIState>

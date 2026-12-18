@@ -26,6 +26,7 @@ import { useBotUpNextUnseen } from '@/lib/bot-up-next-unseen'
 import { cn } from '@/lib/class-names'
 import { getWorktreeStatusLabel } from '@/lib/workspace/activity/worktree-status'
 import type { Bot } from '../../../../shared/bot-types'
+import type { BotGroup } from '../../../../shared/bots/bot-group'
 import type { FolderWorkspace } from '../../../../shared/folder-workspaces/folder-workspace-types'
 import { botErrorMessage } from './bot-presentation'
 import {
@@ -69,6 +70,9 @@ type BotRowProps = {
   dragHandle?: boolean
   beginRename?: boolean
   onBeginRenameConsumed?: () => void
+  onNewFolder?: (entryKeys: readonly string[]) => void
+  linkGroup?: BotGroup
+  onRemoveLink?: (group: BotGroup, bot: Bot) => void
   selection?: BotSidebarRowSelection
 }
 
@@ -82,6 +86,9 @@ export function BotRow({
   dragHandle = false,
   beginRename = false,
   onBeginRenameConsumed,
+  onNewFolder,
+  linkGroup,
+  onRemoveLink,
   selection
 }: BotRowProps): React.JSX.Element {
   const isMarker = Boolean(windowMarkerKey)
@@ -225,12 +232,17 @@ export function BotRow({
               bot={bot}
               home={home}
               offline={offline}
+              hideFolderMenu={!onNewFolder}
+              onNewFolder={onNewFolder}
               onShare={sharingOffered ? () => setSharing('people') : undefined}
+              linkGroup={linkGroup}
+              onRemoveLink={onRemoveLink}
             />
           )
         }
         menuFooter={shared ? null : <BotRowMenuFooter bot={bot} offline={offline} />}
         selection={selection}
+        onNewFolder={onNewFolder}
       />
       {sharing === 'people' ? (
         <BotTeamShareDialogHost bot={bot} onClose={() => setSharing(null)} />

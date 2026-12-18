@@ -19,6 +19,7 @@ export function SidebarBotsEmptySection({
   onToggleFold,
   onNewBot,
   onImport,
+  onNewFolder,
   onIntent
 }: {
   reorderable: boolean
@@ -27,6 +28,7 @@ export function SidebarBotsEmptySection({
   onToggleFold: () => void
   onNewBot: () => void
   onImport: () => void
+  onNewFolder: () => void
   /** Hover or focus: load the full section before a fold or a first bot needs it. */
   onIntent: () => void
 }): React.JSX.Element {
@@ -73,6 +75,7 @@ export function SidebarBotsEmptySection({
             onNewBot={openNewBot}
             onImport={openImport}
             onNewGroup={noop}
+            onNewFolder={onNewFolder}
           />
         }
       />

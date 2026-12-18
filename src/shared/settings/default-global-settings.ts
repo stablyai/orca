@@ -1,5 +1,6 @@
 import type { GlobalSettings } from './global-settings-types'
 import { DEFAULT_EXPERIMENTAL_SETTINGS } from './default-experimental-settings'
+import { DEFAULT_BOTS_GLOBAL_SETTINGS } from '../bots-global-settings'
 import { DEFAULT_LINK_OPENING_SETTINGS } from './default-link-opening-settings'
 import { getDefaultNativeChatSettings } from './default-native-chat-settings'
 import type { NotificationSettings } from '../notifications/notification-settings-types'
@@ -275,9 +276,8 @@ export function buildDefaultSettings(args: {
     terminalMacOptionAsAlt: 'auto',
     terminalMacOptionAsAltMigrated: false,
     terminalJISYenToBackslash: false,
-    experimentalMobile: false,
     mobileEmulatorEnabled: true,
-    botsEnabled: true,
+    ...DEFAULT_BOTS_GLOBAL_SETTINGS,
     mobileEmulatorDefaultDeviceUdid: null,
     androidSdkPath: null,
     mobileEmulatorAndroidClipboardSync: true,

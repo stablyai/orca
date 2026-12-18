@@ -140,8 +140,8 @@ it('hides Ask before removing access in Settings › Bots until team sharing is 
         <BotsSettingsPane
           settings={{ ...getDefaultSettings('/Users/test'), botsEnabled: true }}
           updateSettings={() => {}}
-          updateCleanupSettings={() => {}}
-          cleanupHostScope={LOCAL_SETTINGS_HOST_SCOPE}
+          updateHostSettings={() => {}}
+          hostScope={LOCAL_SETTINGS_HOST_SCOPE}
         />
       </ConfirmationDialogProvider>
     </TooltipProvider>

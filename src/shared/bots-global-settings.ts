@@ -20,3 +20,7 @@ export type BotsGlobalSettings = {
   /** The description that made a bot's saved picture, by `host|bot|avatar`; shown as its caption. */
   generatedAvatarDescriptions?: Record<string, string>
 }
+
+export const DEFAULT_BOTS_GLOBAL_SETTINGS = {
+  botsEnabled: true
+} satisfies BotsGlobalSettings

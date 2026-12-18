@@ -1,5 +1,13 @@
 import React from 'react'
-import { Bot as BotIcon, Download, LayoutTemplate, Link2, Plus, Users } from 'lucide-react'
+import {
+  Bot as BotIcon,
+  Download,
+  FolderPlus,
+  LayoutTemplate,
+  Link2,
+  Plus,
+  Users
+} from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import {
   DropdownMenu,
@@ -26,7 +34,8 @@ export function BotSidebarNewMenu({
   hideNewGroupWhenUnavailable = false,
   onNewBot,
   onImport,
-  onNewGroup
+  onNewGroup,
+  onNewFolder
 }: {
   open: boolean
   onOpenChange: (open: boolean) => void
@@ -35,10 +44,13 @@ export function BotSidebarNewMenu({
   onNewBot: () => void
   onImport: () => void
   onNewGroup: () => void
+  onNewFolder?: () => void
 }): React.JSX.Element {
   const t = useTranslate()
   const newBotLabel = t('bots.section.newBot', 'New bot')
-  const newLabel = t('bots.section.new', 'New bot or group')
+  const newLabel = onNewFolder
+    ? t('bots.section.new', 'New bot, group chat, or folder')
+    : newBotLabel
   return (
     <DropdownMenu open={open} onOpenChange={onOpenChange}>
       <Tooltip>
@@ -112,10 +124,21 @@ export function BotSidebarNewMenu({
           <DropdownMenuItem disabled={!canCreateGroup} onSelect={onNewGroup}>
             <span className={BOT_MENU_ROW}>
               <Users className="size-3.5" />
-              {t('bots.groups.newGroup', 'New group')}
+              {t('bots.groups.newGroup', 'New group chat')}
             </span>
           </DropdownMenuItem>
         )}
+        {onNewFolder ? (
+          <>
+            <DropdownMenuSeparator />
+            <DropdownMenuItem onSelect={onNewFolder}>
+              <span className={BOT_MENU_ROW}>
+                <FolderPlus className="size-3.5" />
+                {t('bots.folders.createTitle', 'New folder')}
+              </span>
+            </DropdownMenuItem>
+          </>
+        ) : null}
       </DropdownMenuContent>
     </DropdownMenu>
   )

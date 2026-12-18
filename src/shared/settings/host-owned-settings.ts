@@ -280,12 +280,11 @@ export function settingScope(key: keyof GlobalSettings): SettingScope {
 
 /** Whether the host that sent `settings` accepts a write to `key` (settings.update is strict). */
 export function hostAcceptsSettingWrite(
-  settings: Readonly<Record<string, unknown>>,
+  { hostSettingWrites }: Readonly<Record<string, unknown>>,
   key: HostOwnedSettingKey
 ): boolean {
-  const accepted = settings.hostSettingWrites
-  return Array.isArray(accepted)
-    ? accepted.includes(key)
+  return Array.isArray(hostSettingWrites)
+    ? hostSettingWrites.includes(key)
     : HOST_SETTINGS_WRITABLE_WHEN_REPORTED.has(key)
 }
 

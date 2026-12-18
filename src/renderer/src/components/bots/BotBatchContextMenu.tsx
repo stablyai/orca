@@ -38,6 +38,7 @@ import type { Bot } from '../../../../shared/bot-types'
 import type { ExecutionHostId } from '../../../../shared/execution-host/execution-host'
 import { resolveBotBatchMenuPlan } from './bot-batch-menu-policy'
 import { botErrorMessage } from './bot-presentation'
+import { BotMoveToFolderSubMenu } from './BotMoveToFolderSubMenu'
 import type { BotSidebarSelectionEntry } from './use-bot-sidebar-selection'
 import { deleteConfirmedBot } from './use-delete-bot'
 
@@ -62,10 +63,12 @@ function formatBotNamesSummary(bots: readonly Bot[], t: ReturnType<typeof useTra
 /** Bulk context menu rendered when right-clicking inside a 2+ selection in the Bots sidebar. */
 export function BotBatchContextMenuContent({
   entries,
-  onClearSelection
+  onClearSelection,
+  onNewFolder
 }: {
   entries: readonly BotSidebarSelectionEntry[]
   onClearSelection?: () => void
+  onNewFolder?: (entryKeys: readonly string[]) => void
 }): React.JSX.Element {
   const t = useTranslate()
   const confirm = useConfirmationDialog()
@@ -235,6 +238,9 @@ export function BotBatchContextMenuContent({
 
   return (
     <ContextMenuContent className="w-60">
+      {onNewFolder && entries.every((entry) => entry.kind === 'bot') ? (
+        <BotMoveToFolderSubMenu entryKeys={entries.map(({ id }) => id)} onNewFolder={onNewFolder} />
+      ) : null}
       {showWindowSection ? (
         <>
           {soleTargetWindowKey ? (

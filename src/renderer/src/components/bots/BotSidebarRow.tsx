@@ -72,6 +72,7 @@ export type BotSidebarRowProps = {
   menuFooter: React.ReactNode
   /** Multi-selection state and handlers from the Bots sidebar list. */
   selection?: BotSidebarRowSelection
+  onNewFolder?: (entryKeys: readonly string[]) => void
 }
 
 /** Every Bots row's frame, so a row of any kind lines up with the rest. A two-line workspace card's
@@ -135,7 +136,8 @@ export function BotSidebarRow({
   menuHeader = null,
   menuItems,
   menuFooter,
-  selection
+  selection,
+  onNewFolder
 }: BotSidebarRowProps): React.JSX.Element {
   const [renameRequested, setRenameRequested] = useState(false)
   const [renaming, setRenaming] = useState(false)
@@ -174,6 +176,7 @@ export function BotSidebarRow({
           data-bot-window-marker={windowMarkerKey ?? undefined}
           aria-selected={isMultiSelected || undefined}
           aria-expanded={expanded}
+          data-bot-sidebar-drop-row=""
           data-project-group-header-drag-handle={dragHandle ? '' : undefined}
           className={cn(
             BOT_SIDEBAR_ROW_CLASS_NAME,
@@ -299,6 +302,7 @@ export function BotSidebarRow({
         <BotBatchContextMenuContent
           entries={batchMenuEntries}
           onClearSelection={selection?.onClearSelection}
+          onNewFolder={onNewFolder}
         />
       ) : (
         <BotSidebarRowMenuContent

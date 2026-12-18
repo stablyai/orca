@@ -17,10 +17,13 @@ type FloatingDrag = {
 }
 
 /** A header drag that carries a floating copy of its row, as workspace rows do, with the others sliding open. */
-export function useFloatingProjectGroupHeaderDrag(
-  args: Omit<UseProjectGroupHeaderDragArgs, 'floatingPreview'>
-): ProjectGroupHeaderDragController {
-  const drag = useProjectGroupHeaderDrag({ ...args, floatingPreview: true })
+export function useFloatingProjectGroupHeaderDrag({
+  slideRows = true,
+  ...args
+}: Omit<UseProjectGroupHeaderDragArgs, 'floatingPreview'> & {
+  slideRows?: boolean
+}): ProjectGroupHeaderDragController {
+  const drag = useProjectGroupHeaderDrag({ ...args, floatingPreview: slideRows })
   const floatingRef = useRef<FloatingDrag | null>(null)
   const { onHandlePointerDown } = drag
   const draggingGroupId = drag.state.draggingGroupId

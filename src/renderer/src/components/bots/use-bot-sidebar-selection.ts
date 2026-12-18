@@ -21,20 +21,25 @@ export type BotSidebarRowSelection = {
 
 const getBotEntryKey = (entry: BotSidebarSelectionEntry): string => entry.id
 
-const getBotSidebarScope = (): Element | null => document.querySelector('[data-bot-sidebar-list]')
-
 /** Multi-selection state for the Bots sidebar, scoped independently from Projects. */
-export function useBotSidebarSelection(args: {
+export function useBotSidebarSelection({
+  entries,
+  activeWorkspaceId,
+  activeGroupId,
+  getListScope,
+  searchOpen
+}: {
   readonly entries: readonly BotSidebarSelectionEntry[]
   readonly activeWorkspaceId: string | null
-  readonly activeGroupId: string | null | undefined
-}): (entry: BotSidebarSelectionEntry) => BotSidebarRowSelection {
-  const { entries, activeWorkspaceId, activeGroupId } = args
+  readonly activeGroupId: string | null
+  readonly getListScope: () => HTMLElement | null
+  readonly searchOpen: boolean
+}) {
   const activeEntryId = useMemo(
     () =>
       entries.find((entry) =>
         entry.kind === 'group'
-          ? activeGroupId === entry.group.id
+          ? activeGroupId === entry.id
           : activeWorkspaceId === folderWorkspaceKey(entry.home.id)
       )?.id ?? null,
     [entries, activeGroupId, activeWorkspaceId]
@@ -43,43 +48,47 @@ export function useBotSidebarSelection(args: {
   const selection = useListMultiSelection({
     items: entries,
     getKey: getBotEntryKey,
-    getScope: getBotSidebarScope
+    getScope: getListScope
   })
 
   const {
     selectedKeys,
     selectedItems: selectedEntries,
-    setAllSelected,
     clearSelection,
     updateSelectionForGesture,
     selectForContextMenu
   } = selection
 
   const previousActiveRef = useRef<string | null>(activeEntryId)
-  // Drop a stale 1-row selection when navigation activates a different bot/group externally.
   useLayoutEffect(() => {
     const previous = previousActiveRef.current
-    if (previous === activeEntryId) {
-      return
-    }
     previousActiveRef.current = activeEntryId
-    if (selectedEntries.length === 1 && selectedEntries[0]?.id === previous) {
-      setAllSelected(false)
+    if (
+      searchOpen ||
+      (previous !== activeEntryId &&
+        selectedEntries.length === 1 &&
+        selectedEntries[0]?.id === previous)
+    ) {
+      clearSelection()
     }
-  }, [activeEntryId, selectedEntries, setAllSelected])
+  }, [activeEntryId, selectedEntries, clearSelection, searchOpen])
 
-  const clear = useCallback(() => {
-    clearSelection()
-  }, [clearSelection])
-
-  return useCallback(
+  const selectionForEntry = useCallback(
     (entry: BotSidebarSelectionEntry): BotSidebarRowSelection => ({
       isMultiSelected: selectedKeys.has(entry.id),
       isBatchSelection: selectedKeys.size > 1,
       onSelectionGesture: (event) => updateSelectionForGesture(event, entry),
       onContextMenuSelect: () => selectForContextMenu(entry),
-      onClearSelection: clear
+      onClearSelection: clearSelection
     }),
-    [selectedKeys, updateSelectionForGesture, selectForContextMenu, clear]
+    [selectedKeys, updateSelectionForGesture, selectForContextMenu, clearSelection]
   )
+  const selectedEntryKeys = useMemo(
+    () =>
+      selectedEntries.every((entry) => entry.kind === 'bot')
+        ? selectedEntries.map(getBotEntryKey)
+        : [],
+    [selectedEntries]
+  )
+  return { selectedEntryKeys, selectionForEntry }
 }

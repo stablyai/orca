@@ -27,6 +27,7 @@ export function createProjectGroupHeaderDragSession(args: {
   >
   rootProjectHeaderKeys?: readonly string[]
   getScrollContainer: () => HTMLElement | null
+  allowSingleItemDrag?: boolean
 }): ProjectGroupHeaderDragSession | null {
   if (args.event.button !== 0) {
     return null
@@ -53,7 +54,11 @@ export function createProjectGroupHeaderDragSession(args: {
   const sidebarProjectGroupHeaderIds =
     rootProjectHeaderKeys ?? args.sidebarProjectGroupHeaderIdsByBucket.get(bucketKey) ?? []
   // Why: a lone group in a parent bucket cannot move without reparenting.
-  if (sidebarProjectGroupHeaderIds.length <= 1 && !args.allowWindowDrop) {
+  if (
+    sidebarProjectGroupHeaderIds.length <= 1 &&
+    !args.allowSingleItemDrag &&
+    !args.allowWindowDrop
+  ) {
     return null
   }
   const container = args.getScrollContainer()
@@ -64,6 +69,7 @@ export function createProjectGroupHeaderDragSession(args: {
   // Delay pointer capture until promotion so ordinary clicks can still toggle collapse.
   return {
     groupId: args.groupId,
+    parentGroupId: group.parentGroupId,
     bucketKey,
     sidebarProjectGroupHeaderIds,
     pointerId: args.event.pointerId,
@@ -81,11 +87,11 @@ export function createProjectGroupHeaderDragSession(args: {
           ...rect,
           groupId: rect.key
         }))
-      : measureProjectGroupHeaderDragRects(container, bucketKey),
+      : measureProjectGroupHeaderDragRects(container, bucketKey, sidebarProjectGroupHeaderIds),
     handleEl,
     startX: args.event.clientX,
     startY: args.event.clientY,
-    latestPointerY: args.event.clientY,
+    point: { clientX: args.event.clientX, clientY: args.event.clientY },
     promoted: false
   }
 }

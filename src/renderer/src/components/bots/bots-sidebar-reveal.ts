@@ -24,6 +24,7 @@ import {
 } from './bots-sidebar-reveal-dom'
 import { startBotsRevealGlow, type BotsRevealGlow } from './bots-sidebar-reveal-glow'
 import type { BotsRevealContextValue, BotsRevealRequest } from './bots-sidebar-reveal-context'
+import { unfoldBotSidebarEntry } from './unfold-bot-sidebar-folders'
 import { seekDistantBotSidebarRow } from './bot-sidebar-virtual-scroll'
 import type { BotHomeWorkersEntry } from './use-bot-sidebar-arrangement'
 
@@ -52,7 +53,8 @@ export function useBotsSidebarReveal(
   entries: readonly BotsRevealEntry[],
   homeWorkers: readonly BotHomeWorkersEntry[],
   /** Runs as a request starts: a search hiding the list ends, so the revealed row shows. */
-  beforeReveal: () => void
+  beforeReveal: () => void,
+  windowScoped: boolean
 ): BotsRevealContextValue {
   const [request, setRequest] = useState<BotsRevealRequest | null>(null)
   const live = useRef<LiveRequest | null>(null)
@@ -200,6 +202,7 @@ export function useBotsSidebarReveal(
     [attempt, finish]
   )
 
+  // oxlint-disable-next-line react-doctor/effect-needs-cleanup -- Cleanup removes the listener and stop() releases every request timer and frame.
   useEffect(() => {
     const onRequest = (event: Event): void => {
       const detail =
@@ -214,13 +217,8 @@ export function useBotsSidebarReveal(
         return
       }
       beforeRevealRef.current()
-      const store = useAppStore.getState()
       const plan = planBotsRevealTarget(target, entriesRef.current)
-      for (const key of plan.toUnfold) {
-        if (store.collapsedGroups.has(key)) {
-          store.toggleCollapsedGroup(key)
-        }
-      }
+      unfoldBotSidebarEntry(plan.target.entryKey, plan.toUnfold, !windowScoped)
       stop(live.current)
       nonceRef.current += 1
       const next: BotsRevealRequest = {
@@ -254,8 +252,9 @@ export function useBotsSidebarReveal(
     window.addEventListener(SCROLL_TO_CURRENT_WORKSPACE_REVEAL_REQUEST_EVENT, onRequest)
     return () => {
       window.removeEventListener(SCROLL_TO_CURRENT_WORKSPACE_REVEAL_REQUEST_EVENT, onRequest)
+      stop(live.current)
     }
-  }, [attempt, finish, stop])
+  }, [attempt, finish, stop, windowScoped])
 
   const pending = useAppStoreFields(['activeView', 'pendingRevealWorktree'], (state) =>
     state.activeView === 'terminal' ? state.pendingRevealWorktree : null

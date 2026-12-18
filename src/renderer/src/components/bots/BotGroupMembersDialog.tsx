@@ -1,5 +1,4 @@
 import { botErrorText } from './bot-presentation'
-import { translate } from '@/i18n/i18n'
 import { botRefKey } from '@/lib/bot-hosts'
 import { callBotGroupRpc } from '@/lib/bot-group-rpc'
 import { useTranslate } from '@/i18n/use-translate'
@@ -24,7 +23,6 @@ import { useBots } from '@/lib/bot-catalog'
 import { refreshBotGroups } from '@/lib/bot-group-list'
 import { openCreatedBotGroup } from './bot-create-open'
 import type { BotGroup } from '../../../../shared/bots/bot-group'
-import { sliceAtCodeUnitLimit } from '../../../../shared/text/surrogate-safe-text-slice'
 import type { Bot } from '../../../../shared/bot-types'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../shared/execution-host/execution-host'
 import { BotGroupMemberHostGroup, BotGroupMemberRow } from './BotGroupMemberRow'
@@ -42,21 +40,23 @@ import {
 import {
   BOT_GROUP_NAME_MAX_LENGTH,
   botGroupMissing,
-  botGroupNameSuggestion,
   botGroupPickOrder,
   botGroupUnchanged
 } from '../../../../shared/bots/bot-group-pick'
+import { missingText, suggestGroupName } from './bot-group-members-dialog-copy'
 import { useBotGroupDelete } from './use-bot-group-delete'
 import { isPairedWebClientWindow } from '@/app-shell/chrome/desktop-window-chrome'
 
 export function BotGroupMembersDialog({
   dismissRef,
   group,
+  initialMembers,
   availableBots,
   onClose
 }: {
   dismissRef?: BotDialogDismissRef
   group?: BotGroup
+  initialMembers?: readonly Bot[]
   /** Scopes selectable bots to one window when creating a group inside a popped-out bot window. */
   availableBots?: readonly Bot[]
   onClose: () => void
@@ -79,9 +79,14 @@ export function BotGroupMembersDialog({
   )
   const savedKeys = useMemo(() => (group ? groupMemberKeys(group) : []), [group])
   const nameRef = useBotDialogNameRef(Boolean(dismissRef))
-  const [name, setName] = useState(group?.name ?? '')
+  const seedMembers = initialMembers?.filter((bot) =>
+    listedBots.some((available) => botRefKey(available) === botRefKey(bot))
+  )
+  const [name, setName] = useState(
+    () => group?.name ?? suggestGroupName(seedMembers?.map((bot) => bot.name) ?? []) ?? ''
+  )
   // In pick order, by host-qualified key: the picture and the suggested name follow it.
-  const [selected, setSelected] = useState<string[]>(savedKeys)
+  const [selected, setSelected] = useState(() => seedMembers?.map(botRefKey) ?? savedKeys)
   const [query, setQuery] = useState('')
   const [filterUsed, setFilterUsed] = useState(false)
   const [popped, setPopped] = useState<string | null>(null)
@@ -213,7 +218,7 @@ export function BotGroupMembersDialog({
           ? t('bots.groups.saving', 'Saving…')
           : group
             ? t('bots.groups.save', 'Save')
-            : t('bots.groups.create', 'Create')}
+            : t('bots.groups.create', 'Create group chat')}
       </Button>
     </>
   )
@@ -229,11 +234,11 @@ export function BotGroupMembersDialog({
         <DialogTitle size={group ? 'default' : 'compact'} className={group ? undefined : 'mr-6'}>
           {group
             ? t('bots.groups.manageMembers', 'Manage members')
-            : t('bots.groups.newGroup', 'New group')}
+            : t('bots.groups.newGroup', 'New group chat')}
         </DialogTitle>
         {group ? (
           <DialogDescription>
-            {t('bots.groups.dialogDescription', 'Bots in a group share one room.')}
+            {t('bots.groups.dialogDescription', 'Bots share one conversation.')}
           </DialogDescription>
         ) : null}
       </DialogHeader>
@@ -262,7 +267,7 @@ export function BotGroupMembersDialog({
             spellCheck={false}
             value={name}
             maxLength={BOT_GROUP_NAME_MAX_LENGTH}
-            placeholder={t('bots.groups.namePlaceholder', 'Name your group')}
+            placeholder={t('bots.groups.namePlaceholder', 'Name your group chat')}
             onChange={(event) => setName(event.target.value)}
             onKeyDown={(event) => {
               if (!takeSuggestionOnTab(event, suggestion, setName) && event.key === 'Enter') {
@@ -370,7 +375,7 @@ export function BotGroupMembersDialog({
               })
             }
           >
-            {t('bots.groups.deleteGroup', 'Delete group')}
+            {t('bots.groups.deleteGroup', 'Delete group chat')}
           </Button>
         ) : null}
         {missing ? <span className="mr-auto text-xs text-muted-foreground">{missing}</span> : null}
@@ -390,29 +395,4 @@ export function BotGroupMembersDialog({
       <DialogContent {...groupDialogLayout(Boolean(group))}>{body}</DialogContent>
     </Dialog>
   )
-}
-
-/** The shared suggestion, in this client's words. */
-export function suggestGroupName(names: readonly string[]): string | null {
-  const suggestion = botGroupNameSuggestion(names)
-  if (!suggestion) {
-    return null
-  }
-  const text =
-    suggestion.key === 'suggestTwo'
-      ? translate('bots.groups.suggestTwo', '{{a}} & {{b}}', suggestion.values)
-      : suggestion.key === 'suggestThree'
-        ? translate('bots.groups.suggestThree', '{{a}}, {{b}} & {{c}}', suggestion.values)
-        : translate('bots.groups.suggestMore', '{{a}}, {{b}} & {{count}} more', suggestion.values)
-  return sliceAtCodeUnitLimit(text, BOT_GROUP_NAME_MAX_LENGTH)
-}
-
-function missingText(missing: ReturnType<typeof botGroupMissing>): string | null {
-  return missing === 'pickTwo'
-    ? translate('bots.groups.pickTwo', 'Pick 2 or more bots')
-    : missing === 'pickOne'
-      ? translate('bots.groups.pickOne', 'Pick a bot')
-      : missing === 'nameIt'
-        ? translate('bots.groups.nameIt', 'Name the group')
-        : null
 }

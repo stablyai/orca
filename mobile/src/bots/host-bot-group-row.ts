@@ -48,7 +48,8 @@ export function drawHostBotGroupEntry(
     homeActivityAt: number
   }
 ): {
-  entry: { kind: 'group'; group: BotGroup }
+  hostKey: string
+  entry: { kind: 'group'; id: string; group: BotGroup }
   items: WorkspaceListItem[]
   live: boolean
   activity: BotSidebarEntryActivity
@@ -56,7 +57,8 @@ export function drawHostBotGroupEntry(
   const groupRow = hostBotGroupRow(input)
   const dot = groupRow.view.botGroupFacts?.dot
   return {
-    entry: { kind: 'group', group: input.group },
+    hostKey: `${input.hostId}/${input.group.id}`,
+    entry: { kind: 'group', id: input.group.id, group: input.group },
     items: [groupRow],
     live: !input.offline && (dot === 'working' || dot === 'permission'),
     activity: {

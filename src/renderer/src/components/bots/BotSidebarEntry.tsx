@@ -5,9 +5,10 @@ import { AttachedWorktreeCards } from '@/components/sidebar/AttachedWorktreeCard
 import { useTranslate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
 import { useAppStore } from '@/store'
-import { useAppStoreKey } from '@/store/use-app-store-keys'
+import { useAppStoreFields, useAppStoreKey } from '@/store/use-app-store-keys'
 import { selectDrawsNewWorktreeCards } from '@/store/appearance/worktree-card-style'
 import type { Bot } from '../../../../shared/bot-types'
+import type { BotGroup } from '../../../../shared/bots/bot-group'
 import type { Worktree } from '../../../../shared/worktree/types'
 import type { FolderWorkspace } from '../../../../shared/folder-workspaces/folder-workspace-types'
 import { getLineageGroupKey } from '../../../../shared/sidebar-list/sections/group-keys'
@@ -57,9 +58,13 @@ export function BotSidebarEntry({
   isActive,
   onOpen,
   drag,
+  dropTarget,
   rowRef,
   beginRename = false,
   onBeginRenameConsumed,
+  onNewFolder,
+  linkGroup,
+  onRemoveLink,
   alwaysExpanded = false,
   ignoreSleepingWorkers = false,
   onShortcutWorkersChange,
@@ -70,27 +75,32 @@ export function BotSidebarEntry({
   isActive: boolean
   onOpen: () => void
   drag?: BotSidebarEntryDrag
+  dropTarget?: boolean
   rowRef?: React.Ref<HTMLDivElement>
   beginRename?: boolean
   onBeginRenameConsumed?: () => void
+  onNewFolder?: (entryKeys: readonly string[]) => void
+  linkGroup?: BotGroup
+  onRemoveLink?: (group: BotGroup, bot: Bot) => void
   alwaysExpanded?: boolean
   ignoreSleepingWorkers?: boolean
   onShortcutWorkersChange?: BotWindowEntryWorkersHandler
   selection?: BotSidebarRowSelection
 }): React.JSX.Element {
-  // A disconnected server's row keeps its place in a drag but can't start one: nothing can save it.
   const offline = useBotHostOffline(bot.hostId)
   const homeKey = folderWorkspaceKey(home.id)
   const ownershipIndex = useWindowOwnershipIndex()
   const windowMarkerKey = getSidebarWorkspaceMarkerWindowKey(homeKey, bot.hostId, ownershipIndex)
-  const frameDrag = drag && offline ? { ...drag, onPointerDown: ignorePointerDown } : drag
   const groupKey = getLineageGroupKey(homeKey)
   const foldedInStore = useAppStoreKey('collapsedGroups', (collapsedGroups) =>
     collapsedGroups.has(groupKey)
   )
   const folded = alwaysExpanded ? false : foldedInStore
   const toggleCollapsedGroup = appStoreActions.toggleCollapsedGroup
-  const newCardStyle = useAppStore(selectDrawsNewWorktreeCards)
+  const newCardStyle = useAppStoreFields(
+    ['settings', 'worktreeCardsIntroChoice'],
+    selectDrawsNewWorktreeCards
+  )
   const { ordered, workspaces, lineageChildrenByParentIdentity, activeLine } =
     useBotSidebarEntryWorkspaces(bot, home, ignoreSleepingWorkers)
   // The fold lists every worker; its counts are the viewer's own work alone.
@@ -132,16 +142,19 @@ export function BotSidebarEntry({
     }
   }, [activeLineId, groupKey, listedOnlyHere, toggleCollapsedGroup, windowMarkerKey])
   return (
-    <BotSidebarDragFrame id={entryKey} drag={frameDrag} rowRef={rowRef}>
+    <BotSidebarDragFrame id={entryKey} drag={drag} rowRef={rowRef} dropTarget={dropTarget}>
       <BotRow
         bot={bot}
         home={home}
         isActive={isActive}
         onOpen={onOpen}
+        dragHandle={drag?.onPointerDown !== undefined}
         windowMarkerKey={windowMarkerKey}
-        dragHandle={drag !== undefined && !offline}
         beginRename={beginRename}
         onBeginRenameConsumed={onBeginRenameConsumed}
+        onNewFolder={onNewFolder}
+        linkGroup={linkGroup}
+        onRemoveLink={onRemoveLink}
         selection={selection}
         // A popped-out bot or down host's bot is its row alone, so it has nothing to fold.
         fold={
@@ -322,5 +335,3 @@ export function BotSidebarList({
     </>
   )
 }
-
-function ignorePointerDown(): void {}

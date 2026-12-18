@@ -48,6 +48,11 @@ const CreationDialog = lazyWithPreload(
   { reloadKey: 'lazy-bot-dialogs' }
 )
 
+const FolderDialogs = lazyWithPreload(
+  () => import('./BotFolderDialogs').then((module) => ({ default: module.BotFolderDialogs })),
+  { reloadKey: 'bot-folder-dialogs' }
+)
+
 if (readListedHint()) {
   Full.preload()
 }
@@ -88,7 +93,8 @@ export function SidebarBotsSectionGate({
   const botCount = useBots().length
   const groupCount = useBotGroups().length
   const requestCount = useSharedBotRequests().length
-  const listed = botCount > 0 || groupCount > 0 || requestCount > 0
+  const hasFolders = useAppStoreKey('botSidebarFolders', (state) => state.folders.length > 0)
+  const listed = botCount > 0 || groupCount > 0 || requestCount > 0 || hasFolders
   const knownEmpty = useKnownNoBot(!listed) && !listed
   const collapsed = useAppStoreKey('collapsedGroups', (groups) => groups.has(BOTS_GROUP_KEY))
   // Sticky: the full section owns its dialogs and menus, so it never unmounts back to the light one.
@@ -97,6 +103,7 @@ export function SidebarBotsSectionGate({
   )
   const [full, setFull] = useState(!startedEmpty)
   const [creation, setCreation] = useState<'new' | 'import' | null>(null)
+  const [newFolderOpen, setNewFolderOpen] = useState(false)
   const [newMenuOpen, setNewMenuOpen] = useState(false)
   const mountedRef = useRef(true)
   const sidebarOpenRef = useRef(sidebarOpen)
@@ -147,7 +154,7 @@ export function SidebarBotsSectionGate({
       Full.preload()
       return
     }
-    const restoreMenuTrigger = menuHeldSwapRef.current && creation === null
+    const restoreMenuTrigger = menuHeldSwapRef.current && creation === null && !newFolderOpen
     menuHeldSwapRef.current = false
     if (Full.isLoaded()) {
       captureHeaderFocus(restoreMenuTrigger)
@@ -171,7 +178,7 @@ export function SidebarBotsSectionGate({
     return () => {
       cancelled = true
     }
-  }, [collapsed, creation, full, listed, newMenuOpen])
+  }, [collapsed, creation, full, listed, newFolderOpen, newMenuOpen])
 
   useLayoutEffect(() => {
     if (!full) {
@@ -232,6 +239,10 @@ export function SidebarBotsSectionGate({
       onToggleFold={toggleFold}
       onNewBot={() => setCreation('new')}
       onImport={() => setCreation('import')}
+      onNewFolder={() => {
+        setNewMenuOpen(false)
+        setNewFolderOpen(true)
+      }}
       onIntent={preloadOnIntent}
     />
   )
@@ -256,6 +267,13 @@ export function SidebarBotsSectionGate({
           onClose={() => setCreation(null)}
           onCreated={props.onOpenBot}
           onImport={() => setCreation('import')}
+        />
+      ) : null}
+      {newFolderOpen ? (
+        <FolderDialogs.WithFallback
+          fallback={null}
+          state={{ type: 'create', parentId: null }}
+          onClose={() => setNewFolderOpen(false)}
         />
       ) : null}
     </>

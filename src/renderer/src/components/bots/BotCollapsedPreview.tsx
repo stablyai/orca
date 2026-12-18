@@ -121,11 +121,13 @@ const ATTENTION_RING_CLASS_NAME =
 export function BotCollapsedPreview({
   facts,
   onOpenBot,
-  onRenameBot
+  onRenameBot,
+  hideFolderMenu
 }: {
   facts: Facts[]
   onOpenBot: () => void
   onRenameBot: (entryKey: string) => void
+  hideFolderMenu: boolean
 }) {
   const t = useTranslate()
   const activeChat = useAppStore(
@@ -340,6 +342,7 @@ export function BotCollapsedPreview({
                     bot={fact.bot}
                     home={fact.home}
                     onRename={() => onRenameBot(key)}
+                    hideFolderMenu={hideFolderMenu}
                   />
                 </ContextMenu>
               )

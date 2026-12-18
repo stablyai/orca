@@ -5,6 +5,7 @@ import { describe, expect, it, vi } from 'vitest'
 vi.mock('react-native', () => ({ Platform: { OS: 'ios' }, AppState: {} }))
 
 import { DEFAULT_BOT_SIDEBAR_VIEW } from '../../../../src/shared/bots/bot-sidebar-view'
+import { EMPTY_BOT_SIDEBAR_FOLDER_STATE } from '../../../../src/shared/bots/bot-sidebar-folders'
 import {
   LOCAL_EXECUTION_HOST_ID,
   type ExecutionHostId
@@ -77,6 +78,7 @@ function answer(executionHost: ExecutionHostId, bot: PhoneBot) {
       bots: [bot],
       hideBotCreated: false,
       view: DEFAULT_BOT_SIDEBAR_VIEW,
+      botSidebarFolders: EMPTY_BOT_SIDEBAR_FOLDER_STATE,
       enabled: true,
       takesCreate: true,
       takesTemplates: true,

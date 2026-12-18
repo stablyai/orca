@@ -1,3 +1,4 @@
+import { isPairingLocalCollapsedGroup } from '../../../../../shared/remote-runtime/pairing/pairing-local-ui-fields'
 import type { UISlice, UISliceGet, UISliceSet } from './ui-slice-contract'
 import { isGroupByCollapseKey } from '../../../../../shared/sidebar-list/hosts/host-section-collapse'
 
@@ -35,6 +36,10 @@ export function toggleCollapsedGroupSet(previous: ReadonlySet<string>, key: stri
   return recordCollapsedGroupChanges(previous, next, [key])
 }
 
+export function pairingLocalGroupFolds(groups: ReadonlySet<string>): string[] {
+  return [...groups].filter(isPairingLocalCollapsedGroup)
+}
+
 export function changedCollapsedGroupKeys(
   previous: ReadonlySet<string>,
   next: ReadonlySet<string>
@@ -51,7 +56,9 @@ export function createGroupPreferenceActions(set: UISliceSet, get: UISliceGet): 
       if (groupBy === current) {
         return
       }
-      const kept = [...collapsedGroups].filter((key) => !isGroupByCollapseKey(key))
+      const kept = [...collapsedGroups].filter(
+        (key) => isPairingLocalCollapsedGroup(key) || !isGroupByCollapseKey(key)
+      )
       const changed = kept.length !== collapsedGroups.size
       window.api.ui
         .set(changed ? { groupBy, collapsedGroups: kept } : { groupBy })

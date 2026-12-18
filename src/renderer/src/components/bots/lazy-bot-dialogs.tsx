@@ -206,7 +206,7 @@ export function LazyBotGroupMembersDialog(
   const t = useTranslate()
   const title = props.group
     ? t('bots.groups.manageMembers', 'Manage members')
-    : t('bots.groups.newGroup', 'New group')
+    : t('bots.groups.newGroup', 'New group chat')
   return (
     <BotDialogShell {...groupDialogLayout(Boolean(props.group), true)} onClose={props.onClose}>
       {(dismissRef) => (

@@ -1,4 +1,3 @@
-import type { ReactNode } from 'react'
 import type { GlobalSettings } from '../../../../../shared/settings/global-settings-types'
 import { botQueueFollowUps } from '../../../../../shared/bots/bot-follow-up-behavior'
 import { ORCA_CLOUD_TEAM_POLICY_FLAGS } from '../../../../../shared/orca-profiles/orca-cloud-team-policy'
@@ -20,15 +19,13 @@ import { BotAccountGroup, BotComputerGroup } from './BotSettingsGroups'
 export function BotsSettingsPane({
   settings,
   updateSettings,
-  updateCleanupSettings,
-  cleanupHostScope,
-  cleanupHostPicker
+  updateHostSettings,
+  hostScope
 }: {
   settings: GlobalSettings
   updateSettings: (updates: Partial<GlobalSettings>) => void
-  updateCleanupSettings: (updates: Partial<GlobalSettings>) => Promise<void> | void
-  cleanupHostScope: SettingsHostScope
-  cleanupHostPicker?: ReactNode
+  updateHostSettings: (updates: Partial<GlobalSettings>) => Promise<void> | void
+  hostScope: SettingsHostScope
 }): React.JSX.Element {
   const t = useTranslate()
   const computers = useBotSettingsComputers()
@@ -104,14 +101,12 @@ export function BotsSettingsPane({
         <div className="space-y-3">
           <SettingsGroupHeader
             title={t('components.settings.workspaceCleanup.automatic.title', 'Automatic cleanup')}
-            action={cleanupHostPicker}
-            wrapAction
           />
           <WorkspaceCleanupSettingsPane
-            key={runtimeTargetEnvironmentId(cleanupHostScope.target) ?? 'local'}
-            hostScope={cleanupHostScope}
+            key={runtimeTargetEnvironmentId(hostScope.target) ?? 'local'}
+            hostScope={hostScope}
             settings={settings}
-            updateSettings={updateCleanupSettings}
+            updateSettings={updateHostSettings}
             botRuleOnly
           />
         </div>

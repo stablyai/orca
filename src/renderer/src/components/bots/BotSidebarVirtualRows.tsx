@@ -66,11 +66,12 @@ function usePreviewMount(
   )
 }
 
-export function BotSidebarVirtualRows<Entry extends { id: string; kind?: 'bot' | 'group' }>({
+export function BotSidebarVirtualRows<Entry extends { id: string }>({
   entries,
   getPendingEntry,
   draggingId,
   revealId,
+  sectionEndIndices,
   previewId,
   renderEntry
 }: {
@@ -78,12 +79,14 @@ export function BotSidebarVirtualRows<Entry extends { id: string; kind?: 'bot' |
   getPendingEntry?: () => Promise<unknown> | null
   draggingId: string | null
   revealId: string | undefined
+  sectionEndIndices?: ReadonlyMap<string, number>
   previewId?: string
   renderEntry: (
     entry: Entry,
     index: number,
     fallback: ReactNode,
-    previewRef?: RefCallback<HTMLDivElement>
+    previewRef?: RefCallback<HTMLDivElement>,
+    sectionBottom?: number
   ) => ReactNode
 }): React.JSX.Element {
   const placeholderRef = useLoadingPlaceholder(getPendingEntry)
@@ -170,6 +173,9 @@ export function BotSidebarVirtualRows<Entry extends { id: string; kind?: 'bot' |
       {virtualRows.flatMap(({ key, index }, position) => {
         const entry = entries[index]!
         const gap = gaps[position]!
+        const sectionEnd = sectionEndIndices?.get(entry.id)
+        const sectionBottom =
+          sectionEnd === undefined ? undefined : virtualizer.measurementsCache[sectionEnd]?.end
         return [
           gap > 0 ? <div key={`gap:${key}`} aria-hidden style={{ height: gap }} /> : null,
           <div
@@ -191,7 +197,8 @@ export function BotSidebarVirtualRows<Entry extends { id: string; kind?: 'bot' |
               entry,
               index,
               <div ref={placeholderRef} style={{ height: ESTIMATED_ENTRY_HEIGHT }} />,
-              entry.id === previewId ? revealOnMount : undefined
+              entry.id === previewId ? revealOnMount : undefined,
+              sectionBottom
             )}
           </div>
         ]
