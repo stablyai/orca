@@ -35,7 +35,7 @@ export const TerminalUpdatePromptQueue = lazyZodSchema(() =>
   })
 )
 
-/** `subscriberId` names this client's edit locks, released when the subscription ends. */
+/** `subscriberId` names this client's edit locks: taken only while it subscribes, released when its last subscription ends. */
 export const TerminalSubscribePromptQueues = lazyZodSchema(() =>
   z.object({ subscriberId: z.string().min(1).max(200).optional() })
 )
