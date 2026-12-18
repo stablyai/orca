@@ -895,7 +895,10 @@ fn handle_server_connection(
 }
 
 /// Disposes a crash orphan through the same path as a controller's dispose.
-fn reap_crash_orphan(state: &HostState, pty_id: u32) {
+fn reap_crash_orphan(state: &HostState, pty_id: u32, ttl: Duration) {
+    if !state.hub.commit_crash_orphan_reap(pty_id, ttl) {
+        return;
+    }
     let session = {
         let mut map = state.sessions.lock().unwrap_or_else(|e| e.into_inner());
         map.remove(&pty_id)
@@ -964,8 +967,8 @@ fn run_server(cfg: ServerCliConfig) {
         .spawn(move || {
             let (lock, cvar) = &*reaper_cvar;
             loop {
-                for pty_id in reaper_state.hub.take_due_crash_orphans(crash_orphan_ttl) {
-                    reap_crash_orphan(&reaper_state, pty_id);
+                for pty_id in reaper_state.hub.due_crash_orphans(crash_orphan_ttl) {
+                    reap_crash_orphan(&reaper_state, pty_id, crash_orphan_ttl);
                 }
                 let (sessions_empty, in_flight_empty) = {
                     let map = reaper_state.sessions.lock().unwrap_or_else(|e| e.into_inner());

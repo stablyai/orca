@@ -1106,9 +1106,10 @@ fn start_listen_host(tag: &str) -> (ListenHostGuard, std::path::PathBuf) {
         child,
         dir: tmp_dir,
     };
+    // The socket file appears at bind, before listen: wait until a connect succeeds.
     let deadline = Instant::now() + Duration::from_secs(5);
-    while !socket_path.exists() {
-        assert!(Instant::now() < deadline, "host socket never appeared");
+    while std::os::unix::net::UnixStream::connect(&socket_path).is_err() {
+        assert!(Instant::now() < deadline, "host socket never accepted a connection");
         std::thread::sleep(Duration::from_millis(20));
     }
     (guard, socket_path)
@@ -1128,11 +1129,16 @@ fn hello(client: &mut ListenClient, claim: bool) -> Value {
 
 #[cfg(unix)]
 fn spawn_sleeper(client: &mut ListenClient, pty_id: u32) -> i32 {
+    spawn_script(client, pty_id, "sleep 60")
+}
+
+#[cfg(unix)]
+fn spawn_script(client: &mut ListenClient, pty_id: u32, script: &str) -> i32 {
     let reply = client.call(json!({
         "op": "spawn",
         "ptyId": pty_id,
         "file": "/bin/sh",
-        "args": ["-c", "sleep 60"],
+        "args": ["-c", script],
         "cols": 80,
         "rows": 24
     }));
@@ -1146,18 +1152,26 @@ fn pid_alive(pid: i32) -> bool {
     unsafe { libc::kill(pid, 0) == 0 }
 }
 
-/// A dead daemon's PTYs are unreachable until crash adoption ships; without reaping they leak.
+/// Crashes a controller owning PTY 1 (`orphan_script`) and PTY 2, then has a successor adopt PTY 2.
 #[cfg(unix)]
-#[test]
-fn listen_reaps_unclaimed_ptys_of_a_crashed_controller_and_keeps_adopted_ones() {
-    let (_host, socket_path) = start_listen_host("crash");
+fn assert_crash_reaps_unclaimed_pty(tag: &str, orphan_script: &str, write_fails_first: bool) {
+    let (_host, socket_path) = start_listen_host(tag);
     let (orphan_pid, adopted_pid) = {
         let mut crashed = ListenClient::connect(&socket_path);
         hello(&mut crashed, false);
-        (
-            spawn_sleeper(&mut crashed, 1),
+        let pids = (
+            spawn_script(&mut crashed, 1, orphan_script),
             spawn_sleeper(&mut crashed, 2),
-        )
+        );
+        if write_fails_first {
+            // Stop reading but keep the host's read side open, so its next output write fails first.
+            crashed
+                .writer
+                .shutdown(std::net::Shutdown::Read)
+                .expect("shut down read side");
+            std::thread::sleep(Duration::from_millis(300));
+        }
+        pids
         // Dropped without detach: the daemon died.
     };
     let mut successor = ListenClient::connect(&socket_path);
@@ -1170,10 +1184,7 @@ fn listen_reaps_unclaimed_ptys_of_a_crashed_controller_and_keeps_adopted_ones() 
         if reply["ok"] == true {
             break;
         }
-        assert!(
-            Instant::now() < deadline,
-            "successor hello never succeeded: {reply}"
-        );
+        assert!(Instant::now() < deadline, "successor hello never succeeded: {reply}");
         std::thread::sleep(Duration::from_millis(20));
         successor = ListenClient::connect(&socket_path);
     }
@@ -1182,16 +1193,24 @@ fn listen_reaps_unclaimed_ptys_of_a_crashed_controller_and_keeps_adopted_ones() 
 
     let deadline = Instant::now() + Duration::from_secs(10);
     while pid_alive(orphan_pid) {
-        assert!(
-            Instant::now() < deadline,
-            "crashed controller's pty 1 was never reaped"
-        );
+        assert!(Instant::now() < deadline, "crashed controller's pty 1 was never reaped");
         std::thread::sleep(Duration::from_millis(50));
     }
-    assert!(
-        pid_alive(adopted_pid),
-        "pty 2 was adopted through its replay and must survive"
-    );
+    assert!(pid_alive(adopted_pid), "pty 2 was adopted through its replay and must survive");
+}
+
+/// A dead daemon's PTYs are unreachable until crash adoption ships; without reaping they leak.
+#[cfg(unix)]
+#[test]
+fn listen_reaps_unclaimed_ptys_of_a_crashed_controller_and_keeps_adopted_ones() {
+    assert_crash_reaps_unclaimed_pty("crash", "sleep 60", false);
+}
+
+/// A PTY writing output sees the crash as a failed write, not as the read loop ending.
+#[cfg(unix)]
+#[test]
+fn listen_reaps_a_busy_pty_of_a_crashed_controller() {
+    assert_crash_reaps_unclaimed_pty("busy", "while :; do echo busy; done", true);
 }
 
 /// Detached or handover-carried PTYs belong to a successor, so no TTL may reap them.

@@ -256,6 +256,26 @@ struct ServerHubState {
     shutting_down: bool,
     /// PTYs left by a controller whose stream broke without detach or handover, keyed by when.
     crash_orphans: HashMap<u32, Instant>,
+    /// A controller a failed write evicted: its read loop's end is a crash too.
+    broken_epoch: Option<u64>,
+}
+
+impl ServerHubState {
+    /// Evicts the controller after a failed write; with no handover open, its PTYs become orphans.
+    fn evict_broken_controller(&mut self) -> Option<Arc<dyn Fn() + Send + Sync>> {
+        let old = self.active.take()?;
+        if matches!(self.handover, HandoverWindow::Closed) {
+            self.broken_epoch = Some(old.epoch);
+        }
+        Some(old.cancel)
+    }
+
+    fn record_crash_orphans(&mut self, pty_ids: impl IntoIterator<Item = u32>) {
+        let now = Instant::now();
+        for pty_id in pty_ids {
+            self.crash_orphans.entry(pty_id).or_insert(now);
+        }
+    }
 }
 
 pub struct OutboundHub(HubInner);
@@ -419,6 +439,7 @@ impl OutboundHub {
                 last_idle_since: None,
                 shutting_down: false,
                 crash_orphans: HashMap::new(),
+                broken_epoch: None,
             })),
             shutdown_flag,
             shutdown_cvar,
@@ -458,9 +479,8 @@ impl OutboundHub {
                             return;
                         }
                         // Broken controller stream: preserve live PTYs and capture this chunk.
-                        let old = guard.active.take();
-                        if let Some(old_ctrl) = old {
-                            (old_ctrl.cancel)();
+                        if let Some(cancel) = guard.evict_broken_controller() {
+                            cancel();
                         }
                     }
                 }
@@ -489,9 +509,8 @@ impl OutboundHub {
                             }
                             return;
                         }
-                        let old = guard.active.take();
-                        if let Some(old_ctrl) = old {
-                            (old_ctrl.cancel)();
+                        if let Some(cancel) = guard.evict_broken_controller() {
+                            cancel();
                         }
                     }
                 }
@@ -538,8 +557,8 @@ impl OutboundHub {
                     if ctrl.epoch == target_epoch
                         && write_reply_to(&mut ctrl.writer, id, result).is_err()
                     {
-                        if let Some(old_ctrl) = guard.active.take() {
-                            (old_ctrl.cancel)();
+                        if let Some(cancel) = guard.evict_broken_controller() {
+                            cancel();
                         }
                     }
                 }
@@ -564,8 +583,8 @@ impl OutboundHub {
                         handover_id: handover_id.as_deref(),
                     };
                     if write_typed_reply_to(&mut ctrl.writer, id, Ok(payload)).is_err() {
-                        if let Some(old_ctrl) = guard.active.take() {
-                            (old_ctrl.cancel)();
+                        if let Some(cancel) = guard.evict_broken_controller() {
+                            cancel();
                         }
                     } else {
                         guard.handover = match handover_id {
@@ -647,9 +666,8 @@ impl OutboundHub {
             if write_failed {
                 // Retain all pending frames and unacked exits until the batch flush reaches the transport.
                 guard.pending = pending;
-                let old = guard.active.take();
-                if let Some(old_ctrl) = old {
-                    (old_ctrl.cancel)();
+                if let Some(cancel) = guard.evict_broken_controller() {
+                    cancel();
                 }
             } else {
                 ctrl.buffering = false;
@@ -685,37 +703,55 @@ impl OutboundHub {
     pub fn disconnect_epoch(&self, epoch: u64, live_pty_ids: Vec<u32>) {
         if let HubInner::Server { state, .. } = &self.0 {
             let mut guard = state.lock().unwrap_or_else(|e| e.into_inner());
-            if guard.active.as_ref().is_some_and(|c| c.epoch == epoch) {
+            let crashed = if guard.active.as_ref().is_some_and(|c| c.epoch == epoch) {
                 guard.active = None;
-                if matches!(guard.handover, HandoverWindow::Closed) {
-                    let now = Instant::now();
-                    for pty_id in live_pty_ids {
-                        guard.crash_orphans.entry(pty_id).or_insert(now);
-                    }
-                }
+                true
+            } else if guard.broken_epoch == Some(epoch) {
+                guard.broken_epoch = None;
+                true
+            } else {
+                false
+            };
+            if crashed && matches!(guard.handover, HandoverWindow::Closed) {
+                guard.record_crash_orphans(live_pty_ids);
             }
         }
     }
 
     /// Crash orphans unclaimed for `ttl`; none while a handover window is open.
-    pub fn take_due_crash_orphans(&self, ttl: Duration) -> Vec<u32> {
+    pub fn due_crash_orphans(&self, ttl: Duration) -> Vec<u32> {
         let HubInner::Server { state, .. } = &self.0 else {
             return Vec::new();
         };
-        let mut guard = state.lock().unwrap_or_else(|e| e.into_inner());
+        let guard = state.lock().unwrap_or_else(|e| e.into_inner());
         if !matches!(guard.handover, HandoverWindow::Closed) {
             return Vec::new();
         }
         let now = Instant::now();
-        let mut due = Vec::new();
-        guard.crash_orphans.retain(|pty_id, since| {
-            let keep = now.duration_since(*since) < ttl;
-            if !keep {
-                due.push(*pty_id);
-            }
-            keep
-        });
-        due
+        guard
+            .crash_orphans
+            .iter()
+            .filter(|(_, since)| now.duration_since(**since) >= ttl)
+            .map(|(pty_id, _)| *pty_id)
+            .collect()
+    }
+
+    /// Commits one reap under the lock: a claim or a handover opening since the scan keeps the PTY.
+    pub fn commit_crash_orphan_reap(&self, pty_id: u32, ttl: Duration) -> bool {
+        let HubInner::Server { state, .. } = &self.0 else {
+            return false;
+        };
+        let mut guard = state.lock().unwrap_or_else(|e| e.into_inner());
+        if !matches!(guard.handover, HandoverWindow::Closed)
+            || !guard
+                .crash_orphans
+                .get(&pty_id)
+                .is_some_and(|since| since.elapsed() >= ttl)
+        {
+            return false;
+        }
+        guard.crash_orphans.remove(&pty_id);
+        true
     }
 
     pub fn get_replay_buffer(&self, target_epoch: u64, id: Option<u64>, pty_id: u32) {
@@ -762,8 +798,8 @@ impl OutboundHub {
             return;
         }
         if write_typed_reply_to(&mut ctrl.writer, id, Ok(payload)).is_err() {
-            if let Some(old_ctrl) = guard.active.take() {
-                (old_ctrl.cancel)();
+            if let Some(cancel) = guard.evict_broken_controller() {
+                cancel();
             }
             return;
         }
@@ -849,6 +885,12 @@ impl OutboundHub {
             }
             if let Some(old) = guard.active.take() {
                 evicted_cancel = Some(old.cancel);
+            }
+            // The broken controller's read loop may end after this hello; record its PTYs now.
+            if guard.broken_epoch.take().is_some()
+                && matches!(guard.handover, HandoverWindow::Closed)
+            {
+                guard.record_crash_orphans(reg.sessions_snapshot.iter().map(|s| s.pty_id));
             }
             guard.controller_epoch = epoch;
             guard.last_idle_since = None;
@@ -1977,6 +2019,57 @@ pub use win_pipe::PlatformListener;
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    struct FailingWriter;
+
+    impl Write for FailingWriter {
+        fn write(&mut self, _buf: &[u8]) -> io::Result<usize> {
+            Err(io::Error::from(io::ErrorKind::BrokenPipe))
+        }
+        fn flush(&mut self) -> io::Result<()> {
+            Ok(())
+        }
+    }
+
+    fn server_hub() -> Arc<OutboundHub> {
+        OutboundHub::new_server(
+            Arc::new(AtomicBool::new(false)),
+            Arc::new((Mutex::new(false), Condvar::new())),
+            Arc::new(|| {}),
+        )
+    }
+
+    fn register(hub: &OutboundHub, writer: Box<dyn Write + Send>) -> u64 {
+        hub.register_controller(ControllerRegistration {
+            claim_controller: false,
+            handover_id: None,
+            start_buffered: false,
+            writer,
+            cancel: Arc::new(|| {}),
+            sessions_snapshot: &[],
+            next_pty_id: 1,
+            hello_id: None,
+        })
+        .expect("register controller")
+    }
+
+    #[test]
+    fn a_crash_with_a_handover_window_open_records_no_orphans() {
+        let hub = server_hub();
+        let epoch = register(&hub, Box::new(io::sink()));
+        hub.prepare_handover(epoch, None, Some("h1".to_string()));
+        hub.disconnect_epoch(epoch, vec![1]);
+        assert_eq!(hub.due_crash_orphans(Duration::ZERO), Vec::<u32>::new());
+    }
+
+    #[test]
+    fn a_crash_found_by_a_failed_write_records_orphans() {
+        let hub = server_hub();
+        let epoch = register(&hub, Box::new(FailingWriter));
+        hub.emit_data(1, 0, b"busy");
+        hub.disconnect_epoch(epoch, vec![1]);
+        assert_eq!(hub.due_crash_orphans(Duration::ZERO), vec![1]);
+    }
 
     #[test]
     fn replay_ring_buffer_caps_vec_capacity_to_512k_across_non_power_of_two_chunks() {
