@@ -56,21 +56,35 @@ function setup() {
 
 const flush = (): Promise<void> => new Promise((resolve) => setTimeout(resolve, 0))
 
-it('lands a write answer over a read sent before it, but not over a later report', async () => {
+it('ranks a reread from when it is sent and a write reply from when it arrives', async () => {
   const { preference, reads } = setup()
-  const answer = preference.beginAnswer()
+  const write = preference.beginAnswer('write')
   reads[0](false)
   await flush()
-  answer(true)
+  expect(write(true)).toBe(true)
   expect(preference.getReportedSnapshot()).toBe(true)
 
-  const stale = preference.beginAnswer()
+  // The host sent this report before it built the write's reply.
+  const overtaken = preference.beginAnswer('write')
+  stream.emit({ type: 'changed', value: false })
+  expect(overtaken(true)).toBe(true)
+  expect(preference.getReportedSnapshot()).toBe(true)
+
+  // Two Retry presses: the later reread still lands after the earlier one.
+  const first = preference.beginAnswer('read')
+  const second = preference.beginAnswer('read')
+  expect(first(false)).toBe(true)
+  expect(second(true)).toBe(true)
+  expect(preference.getReportedSnapshot()).toBe(true)
+
+  // A report that arrived after a reread was sent outranks it.
+  const stale = preference.beginAnswer('read')
   stream.emit({ type: 'changed', value: false })
   expect(stale(true)).toBe(true)
   expect(preference.getReportedSnapshot()).toBe(false)
 
   // A reply from before a transport cutover is not shown until the successor reports.
-  const cutOver = preference.beginAnswer()
+  const cutOver = preference.beginAnswer('write')
   generation += 1
   expect(cutOver(true)).toBe(false)
   expect(preference.getReportedSnapshot()).toBe(false)

@@ -81,7 +81,7 @@ class MobileNativeChatHostPreference {
   private stopStream?: () => void
   private readVersion = 0
   private connectionVersion = 0
-  // The read order of the newest report that landed; events take a fresh slot.
+  // The rank of the newest report that landed; see beginAnswer. Events rank on arrival.
   private lastReportOrder = 0
   private lastReportConnection = { version: 0, generation: 0 }
   // A write no report has confirmed yet; kept here so a reopened editor stays locked.
@@ -105,22 +105,25 @@ class MobileNativeChatHostPreference {
   }
 
   /**
-   * Starts an answer that orders like a read sent now, such as a settings write's reply or a reread.
-   * It lands only on this connection and only if no report sent after it landed first. Returns
-   * whether the value shown is now that answer or a later report, not a value from before it.
+   * Starts an answer, ranked by the newest moment its value is known to be current: a read from
+   * when it is sent (a cache may serve it), a write's reply from its arrival (the host builds it
+   * after applying the write, behind every report it sent earlier). It lands only on this
+   * connection and only if no later-ranked report landed first. Returns whether the value shown
+   * is now that answer or a later report, not a value from before it.
    */
-  beginAnswer = (): ((value: boolean) => boolean) => {
+  beginAnswer = (kind: 'read' | 'write'): ((value: boolean) => boolean) => {
     const connectionVersion = this.connectionVersion
     const generation = this.client.getGeneration?.() ?? 0
-    const order = this.readVersion
+    const sent = ++this.readVersion
     return (value) => {
+      const order = kind === 'write' ? ++this.readVersion : sent
       if (
         this.listeners.size > 0 &&
         connectionVersion === this.connectionVersion &&
         generation === (this.client.getGeneration?.() ?? 0) &&
-        this.lastReportOrder <= order
+        this.lastReportOrder < order
       ) {
-        this.report(++this.readVersion, value)
+        this.report(order, value)
         return true
       }
       return this.reportedOnThisConnectionAfter(order)
@@ -244,7 +247,7 @@ class MobileNativeChatHostPreference {
         .request(hostReadClient(this.client))
         .then((response) => {
           const preference = this.kind.read.interpret(response)
-          if (current() && version === this.readVersion && preference.accepted) {
+          if (current() && this.lastReportOrder < version && preference.accepted) {
             this.report(version, preference.value)
           }
         })

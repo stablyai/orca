@@ -19,6 +19,7 @@ import {
 } from './host-chat-settings-model'
 import { hostChatSettingsRead, hostChatSettingWrite } from './host-chat-settings-operations'
 import { useHostChatQueueFollowUps } from './host-chat-queue-follow-ups'
+import { createAnswerOrder } from './host-chat-answer-order'
 import { idleStopLabel, idleStopOptions, switchCopy } from './host-chat-settings-copy'
 import { HostChatRereadRow, HostChatWriteNote } from './host-chat-settings-notices'
 
@@ -66,7 +67,7 @@ export default function HostChatSettingsScreen({
   // Kept apart from writeNotice so a later queue write can't hide this lock's Retry.
   const [recoveryFailed, setRecoveryFailed] = useState(false)
   const writeQueue = useRef<Promise<void>>(Promise.resolve())
-  const writesStarted = useRef(0)
+  const [answers] = useState(createAnswerOrder)
   // Writes snapshot this, not render state, so a queued write sees the settled result of the one before.
   const settingsRef = useRef<HostChatSettings | null>(null)
   const settingsOwner = useRef<RpcClient | null>(null)
@@ -92,7 +93,7 @@ export default function HostChatSettingsScreen({
     }
     let cancelled = false
     const epoch = acquisition.current
-    const writesAtStart = writesStarted.current
+    const read = answers.beginRead()
     const generation = client.getGeneration?.()
     setReadFailed(false)
     void hostChatSettingsRead
@@ -104,8 +105,8 @@ export default function HostChatSettingsScreen({
           setReadAttempt((attempt) => attempt + 1)
           return
         }
-        // A write that started after this read already replied with newer settings.
-        if (!cancelled && writesAtStart === writesStarted.current) {
+        // A write or read that ranks after this one already showed newer settings.
+        if (!cancelled && read.current()) {
           // A refused reread reports nothing current: keep what's shown, its lock and Retry.
           // Only a computer without settings.get is too old; any other refusal can be retried.
           if (
@@ -115,13 +116,14 @@ export default function HostChatSettingsScreen({
             setReadFailed(true)
             return
           }
+          read.land()
           showSettings(client, verdict.accepted ? (verdict.value ?? {}) : {}, epoch)
           setUnverified(false)
           setRecoveryFailed(false)
         }
       })
       .catch(() => {
-        if (!cancelled) {
+        if (!cancelled && read.current()) {
           setReadFailed(true)
         }
       })
@@ -191,9 +193,8 @@ export default function HostChatSettingsScreen({
       if (!previous) {
         return
       }
-      // Only writes that reply with full settings make an earlier read stale.
-      writesStarted.current += 1
       const epoch = acquisition.current
+      answers.landNow()
       showSettings(client, { ...previous, [key]: value }, epoch)
       const writeGeneration = client.getGeneration?.()
       try {
@@ -204,6 +205,7 @@ export default function HostChatSettingsScreen({
         }
         // A reply from before a transport migration is saved but may be stale: reread below.
         if (client.getGeneration?.() === writeGeneration) {
+          answers.landNow()
           showSettings(client, verdict.value, epoch)
           return
         }
@@ -217,6 +219,7 @@ export default function HostChatSettingsScreen({
       // The host may have saved it: keep the lock until it reports what it kept.
       setUnverified(true)
       const rereadGeneration = client.getGeneration?.()
+      const rereadRank = answers.beginRead()
       const reread = await hostChatSettingsRead.request(client).then(
         (reply) => hostChatSettingsRead.interpret(reply),
         () => null
@@ -224,9 +227,15 @@ export default function HostChatSettingsScreen({
       if (epoch !== acquisition.current) {
         return
       }
+      // A newer read already replaced the guess, its lock and the settings this would show.
+      if (!rereadRank.current()) {
+        setWriteNotice('unconfirmed')
+        return
+      }
       // A refused or pre-migration reread reports nothing current, so the guess and its lock stay.
       const current = reread?.accepted && client.getGeneration?.() === rereadGeneration
       if (current) {
+        rereadRank.land()
         showSettings(client, reread.value ?? {}, epoch)
         setUnverified(false)
       } else if (client.getGeneration?.() !== rereadGeneration) {

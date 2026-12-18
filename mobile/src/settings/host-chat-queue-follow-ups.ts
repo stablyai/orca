@@ -20,7 +20,7 @@ type QueueFollowUpsPreference = ReturnType<typeof mobileNativeChatHostPreference
 /** A fresh read, not the retained value: only a report sent after the write can settle it. */
 function rereadQueueFollowUps(client: RpcClient, preference: QueueFollowUpsPreference): void {
   invalidateHostSettingsCache(client)
-  const answer = preference.beginAnswer()
+  const answer = preference.beginAnswer('read')
   void nativeChatQueueFollowUpsRead
     .request(hostReadClient(client))
     .then((reply) => {
@@ -119,7 +119,7 @@ export function useHostChatQueueFollowUps(
           }
           return shown
         }
-        const writeAnswer = preference.beginAnswer()
+        const writeAnswer = preference.beginAnswer('write')
         // A report sent any time after the write began shows the current value, so it settles the write.
         const reportedAfterWrite = preference.reportedSince()
         const markUnverified = (): void => {
@@ -153,7 +153,7 @@ export function useHostChatQueueFollowUps(
         // The host may have applied it, so show what it reports instead of asking for a retry.
         try {
           invalidateHostSettingsCache(client)
-          const rereadAnswer = preference.beginAnswer()
+          const rereadAnswer = preference.beginAnswer('read')
           const reread = nativeChatQueueFollowUpsRead.interpret(
             await nativeChatQueueFollowUpsRead.request(hostReadClient(client))
           )
