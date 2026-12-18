@@ -3,7 +3,10 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, expect, it, onTestFinished, vi } from 'vitest'
 import { quotePosixShell } from '../../../../../shared/shell/launch/shell-argument-quoting'
-import { clearGhRateLimitBlock } from '../../../../git/command-runner/hosted-cli/gh-rate-limit-breaker'
+import {
+  clearGhRateLimitBlock,
+  recordGhPrimaryRateLimit
+} from '../../../../git/command-runner/hosted-cli/gh-rate-limit-breaker'
 import { resolveSelectedLocalCommand } from '../../../../ipc/command-path/command-path-resolver'
 import * as preflightCommands from '../../../../ipc/preflight/preflight-command-exec'
 import * as keychain from '../../../../macos-keychain/lock-state'
@@ -131,6 +134,10 @@ it.skipIf(process.platform === 'win32')(
     const exec = preflightCommands.execLocalPreflightCommandOrThrow
     const status = vi.spyOn(preflightCommands, 'execLocalPreflightCommandOrThrow')
     const lock = vi.spyOn(keychain, 'readMacOSKeychainLock').mockResolvedValue('locked')
+    onTestFinished(() => {
+      lock.mockRestore()
+    })
+    onTestFinished(() => clearGhRateLimitBlock('core'))
     try {
       status.mockImplementation((binary, args, options) =>
         binary === join(binPath, 'gh') && args[1] === 'status'
@@ -142,24 +149,32 @@ it.skipIf(process.platform === 'win32')(
         glab: { authenticated: true }
       })
       status.mockImplementation(exec)
-      // Reopening while locked must not run the signed-out status command again.
+      // Another GitHub request can trip the breaker while the Keychain is still locked.
+      recordGhPrimaryRateLimit('core', 10_000)
       await expect(runPreflightCheck(true)).resolves.toMatchObject({
+        gh: { authenticated: true, authUnconfirmed: true, authRetryAt: 10_000 }
+      })
+      vi.setSystemTime(10_000)
+      const retry = await runPreflightCheck(true)
+      expect(retry.gh.authRetryAt).toBeUndefined()
+      expect(retry).toMatchObject({
         gh: { authenticated: true, authUnconfirmed: true }
       })
     } finally {
       status.mockRestore()
-      lock.mockRestore()
     }
-    // The first retry trips the breaker. The next retry sees the hold without invoking gh auth.
-    onTestFinished(() => clearGhRateLimitBlock('core'))
+    lock.mockResolvedValue('unlocked')
+    // The first unlocked retry trips the breaker. The next retry sees the hold.
     await writeFile(
       join(binPath, 'gh'),
       '#!/bin/sh\nif [ "$1" = "--version" ]; then exit 0; fi\necho "API rate limit exceeded" >&2\nexit 1\n'
     )
-    vi.setSystemTime(30_000)
-    await expect(runPreflightCheck()).resolves.toMatchObject(ready)
+    vi.setSystemTime(40_000)
+    const limited = await runPreflightCheck()
+    expect(limited.gh).toMatchObject({ authenticated: true, authUnconfirmed: true })
+    expect(limited.gh.authRetryAt).toBeGreaterThan(Date.now())
     await writeCli(binPath, 'gh', false)
-    vi.setSystemTime(60_000)
+    vi.setSystemTime(70_000)
     await expect(runPreflightCheck()).resolves.toMatchObject(ready)
     vi.setSystemTime(360_000)
     await expect(runPreflightCheck()).resolves.toMatchObject({

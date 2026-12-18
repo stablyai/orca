@@ -110,6 +110,18 @@ describe('isGhAuthenticated', () => {
     await expect(isGhAuthenticated({ binary: 'gh' }, true)).resolves.toBe(false)
   })
 
+  it('does not certify an invalid local token when a locked retry cannot verify it online', async () => {
+    const previous = { authenticated: false, authUnconfirmed: true } as const
+    answer({
+      'auth status': () => Promise.reject(failed('The token is invalid')),
+      'auth token': async () => ({ stdout: 'revoked-token\n', stderr: '' })
+    })
+    readLock.mockResolvedValue('locked')
+    await expect(probeGhAuthentication({}, previous)).resolves.toEqual(previous)
+    readLock.mockResolvedValue('unlocked')
+    await expect(probeGhAuthentication({}, previous)).resolves.toBe(false)
+  })
+
   it('reports signed out when auth status times out and the stored token has expired', async () => {
     answer({
       'auth status': () => Promise.reject(timedOut()),

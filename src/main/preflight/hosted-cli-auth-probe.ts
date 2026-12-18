@@ -71,13 +71,13 @@ async function keychainLocked(): Promise<boolean> {
   return lock === 'locked'
 }
 
-async function readGhToken(binary: string, knownLocked: boolean): Promise<boolean | undefined> {
+async function readGhToken(binary: string): Promise<boolean | undefined> {
   const cloud = process.env.GH_TOKEN || process.env.GITHUB_TOKEN
   const enterprise = process.env.GH_ENTERPRISE_TOKEN || process.env.GITHUB_ENTERPRISE_TOKEN
   const deadline = performance.now() + STORED_TOKEN_READ_TIMEOUT_MS
   const unavailable = 'orca:unavailable'
   let extraEnv: Record<string, string> | undefined
-  if ((!cloud || !enterprise) && (knownLocked || (await keychainLocked()))) {
+  if ((!cloud || !enterprise) && (await keychainLocked())) {
     // Mask missing families only in this child. A launcher can still set GH_TOKEN
     // or GH_ENTERPRISE_TOKEN, which gh prefers over the GITHUB_* aliases.
     extraEnv = {
@@ -117,7 +117,7 @@ export async function probeGhAuthentication(
   previous?: Pick<ProviderCliStatus, 'authenticated' | 'authUnconfirmed'>
 ): Promise<
   | boolean
-  | { authenticated: boolean; authRetryAt: number }
+  | { authenticated: boolean; authRetryAt: number; authUnconfirmed?: true }
   | { authenticated: boolean; authUnconfirmed: true }
 > {
   const previousAuthenticated = previous?.authenticated
@@ -128,19 +128,20 @@ export async function probeGhAuthentication(
       ? ghRateLimitScopeKey(`wsl:${wslDistro.toLowerCase()}`, ghHost)
       : null
     : ghRateLimitScopeKey('native', ghHost)
+  // Neither a cached hold nor a new rate-limit response verifies the previous login.
+  const rateLimited = (authRetryAt: number) => ({
+    authenticated: previousAuthenticated ?? true,
+    authRetryAt,
+    ...(previous?.authUnconfirmed && { authUnconfirmed: true as const })
+  })
   const blockedUntil = scope && getGhRateLimitBlockedUntilMs('core', Date.now(), scope)
   if (blockedUntil) {
-    return { authenticated: previousAuthenticated ?? true, authRetryAt: blockedUntil }
+    return rateLimited(blockedUntil)
   }
-  const fallback = async (knownLocked: boolean) => {
-    const stored = await readGhToken(probe.binary ?? 'gh', knownLocked)
-    return (
-      stored ?? { authenticated: previousAuthenticated ?? false, authUnconfirmed: true as const }
-    )
-  }
-  // A verification retry must not reopen the same locked Keychain via auth status.
+  // Skipping status while locked prevents another prompt. A local token alone
+  // cannot verify this retry, and an expired rate-limit deadline must not survive it.
   if (!probe.wslTarget && previous?.authUnconfirmed && (await keychainLocked())) {
-    return fallback(true)
+    return { authenticated: previous.authenticated, authUnconfirmed: true }
   }
   try {
     await (probe.wslTarget
@@ -160,7 +161,8 @@ export async function probeGhAuthentication(
         return false
       }
       // gh 2.17+; only an expiring token makes it call out, as auth status does.
-      return fallback(false)
+      const stored = await readGhToken(probe.binary ?? 'gh')
+      return stored ?? { authenticated: previousAuthenticated ?? false, authUnconfirmed: true }
     }
     // Some nonzero auth results retain success markers; preserve compatibility with partial output.
     const stdout = (error as { stdout?: string }).stdout ?? ''
@@ -168,10 +170,9 @@ export async function probeGhAuthentication(
     const output = `${stdout}\n${stderr}`
     if (scope && isGhPrimaryRateLimitStderr(output)) {
       notifyGhPrimaryRateLimit('core', scope)
-      return {
-        authenticated: previousAuthenticated ?? true,
-        authRetryAt: getGhRateLimitBlockedUntilMs('core', Date.now(), scope) ?? Date.now() + 1000
-      }
+      return rateLimited(
+        getGhRateLimitBlockedUntilMs('core', Date.now(), scope) ?? Date.now() + 1000
+      )
     }
     return output.includes('Logged in') || output.includes('Active account: true')
   }

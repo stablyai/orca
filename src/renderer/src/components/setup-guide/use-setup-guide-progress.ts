@@ -255,5 +255,11 @@ export function useSetupGuideProgress(
       worktreesByRepo
     ]
   )
-  return useSetupGuideBrowserMilestoneProgress(rawProgress, preBrowserSetupComplete)
+  return useSetupGuideBrowserMilestoneProgress(
+    rawProgress,
+    preBrowserSetupComplete,
+    shouldRefreshCoreState && taskSourceUnconfirmed
+      ? { contextKey: expectedPreflightContextKey, retryAt: preflightStatus?.gh.authRetryAt }
+      : undefined
+  )
 }
