@@ -29,6 +29,7 @@ import { printLineageSummary } from './worktree-lineage-summary'
 import { printHookWarning } from './worktree-removal-warnings'
 import { withSetupDecisionRecovery } from './worktree-setup-decision-recovery'
 import { withCliAgentLaunchRecovery } from '../agents/agent-launch-recovery'
+import { muteCreatedWorkspace } from './worktree-notification-mute'
 
 type WorktreeAgentLaunchResult = Pick<
   RuntimeWorktreeCreateResult,
@@ -37,6 +38,7 @@ type WorktreeAgentLaunchResult = Pick<
   /** Absent only when the host could not show the worktree it just created. */
   worktree?: RuntimeWorktreeRecord
   launch: AgentLaunchResult
+  notificationsMuted?: boolean
 }
 
 export async function createWorktreeWithAgent(args: {
@@ -85,7 +87,10 @@ export async function createWorktreeWithAgent(args: {
     )
     const created = {
       ...response,
-      result: await withFolderSetupSupportWarning(client, response.result, create)
+      result: {
+        ...(await withFolderSetupSupportWarning(client, response.result, create)),
+        ...(await muteCreatedWorkspace(client, response.result.worktree?.id, flags))
+      }
     }
     printHookWarning(created.result, json)
     printLineageSummary(created.result, json)
@@ -124,7 +129,8 @@ export async function createWorktreeWithAgent(args: {
           crossStoreLineage: worktree.crossStoreLineage ?? null
         }
       : { lineage: null }),
-    launch: launched.result
+    launch: launched.result,
+    ...(await muteCreatedWorkspace(client, launched.result.worktreeId, flags))
   }
   printLineageSummary(result, json)
   printResult({ ...launched, result }, json, (value) =>

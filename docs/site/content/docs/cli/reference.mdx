@@ -148,6 +148,8 @@ Pass `--branch DAT-111-fix-login` to name the Git branch yourself instead of app
 
 `worktree set --unread` puts the unread dot on the workspace in the sidebar, the same one Orca shows when an agent finishes; `--read` clears it.
 
+`worktree set --mute-notifications` does what Mute Notifications in the workspace menu does: the workspace stops sending banners, sounds, phone pushes and the tray dot, while its unread dot still updates. `--unmute-notifications` turns them back on. `worktree create --mute-notifications` mutes the new workspace as soon as it exists; if that fails, the workspace and its agent are kept and `--json` reports `notificationsMuted: false`.
+
 `worktree rm` exits 1 when Orca keeps the workspace because Git lists a checkout at its path or could not be checked; `--json` still reports `removed: false` with `replacementCheckoutAtPath: true`.
 
 For a Git worktree, once any archive hook and the Git checks pass, `worktree rm` stops its terminals and agent sessions even without `--force`, then checks that they exited. Without `--force`, it refuses if Orca cannot prove they exited, possibly after some have already stopped. Pass `--force` to continue without that exit proof. A folder workspace's sessions are stopped best-effort, with no exit check.
