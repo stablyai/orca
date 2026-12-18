@@ -387,6 +387,7 @@ pub fn run_watch_loop() -> io::Result<()> {
                                 gen_id,
                                 PathBuf::from(dir),
                                 emitter_ref.clone(),
+                                canary_ref.clone(),
                             )
                             .map(Subscription::File)
                         } else {

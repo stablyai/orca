@@ -5,14 +5,16 @@ use crate::protocol::{NdjsonEmitter, WatcherEvent, WatcherToHostMessage};
 use std::io;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::mpsc::{Receiver, RecvTimeoutError};
 use std::sync::Arc;
-use std::thread::{self, JoinHandle};
+use std::thread;
 use std::time::{Duration, Instant};
 
 const SETTLE: Duration = Duration::from_millis(75);
 const REMOVED_SETTLE: Duration = Duration::from_millis(100);
 const MAX_SETTLE: Duration = Duration::from_millis(1_600);
 const ARM_ATTEMPTS: usize = 3;
+const STOP_WAIT: Duration = Duration::from_millis(1_500);
 const ROOT_DELETED: &str = "File watcher root was deleted";
 
 /// Identity is (dev, ino); Windows watches the folder, so a removed record stands in for it.
@@ -110,15 +112,20 @@ struct Counts {
 
 pub(crate) struct FileWatch {
     waker: os::Waker,
-    thread: Option<JoinHandle<()>>,
+    /// Disconnects when the watch thread exits.
+    done: Receiver<Result<os::Waker, String>>,
     #[cfg(test)]
     counts: Arc<Counts>,
 }
 
 impl FileWatch {
-    pub fn stop(mut self) -> bool {
+    /// Bounded like the folder modes, so a hung filesystem call cannot block the command loop.
+    pub fn stop(self) -> bool {
         self.waker.wake();
-        self.thread.take().is_none_or(|t| t.join().is_ok())
+        !matches!(
+            self.done.recv_timeout(STOP_WAIT),
+            Err(RecvTimeoutError::Timeout)
+        )
     }
 }
 
@@ -127,6 +134,7 @@ pub(crate) fn start_file_watch(
     gen_id: u64,
     path: PathBuf,
     emitter: NdjsonEmitter,
+    canary: Option<Arc<crate::canary::DeliveryCanary>>,
 ) -> Result<FileWatch, String> {
     let logical = path.to_string_lossy().into_owned();
     let event = move |kind| WatcherToHostMessage::Events {
@@ -144,6 +152,9 @@ pub(crate) fn start_file_watch(
             Report::Failed(message) => (None, Some(message)),
         };
         if let Some(kind) = kind {
+            if let Some(canary) = &canary {
+                canary.note_native_delivery();
+            }
             emitter.emit_for_gen(gen_id, &event(kind));
         }
         if let Some(message) = message {
@@ -183,7 +194,7 @@ fn spawn_watch(
         Ok(Ok(waker)) => {
             return Ok(FileWatch {
                 waker,
-                thread: Some(thread),
+                done: ready_rx,
                 #[cfg(test)]
                 counts,
             })
@@ -775,103 +786,5 @@ mod os {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-    use std::sync::mpsc;
-
-    fn temp_dir(label: &str) -> PathBuf {
-        let nanos = std::time::SystemTime::now()
-            .duration_since(std::time::UNIX_EPOCH)
-            .unwrap()
-            .as_nanos();
-        let dir = std::env::temp_dir().join(format!("orca-file-watch-{label}-{nanos}"));
-        std::fs::create_dir_all(&dir).unwrap();
-        dir
-    }
-
-    #[test]
-    fn waits_stay_flat_as_sibling_and_watched_file_writes_grow_tenfold() {
-        use std::io::Write;
-        let root = temp_dir("siblings");
-        let dist = root.join("dist");
-        std::fs::create_dir_all(&dist).unwrap();
-        let file = dist.join("watched.txt");
-        std::fs::write(&file, "v1").unwrap();
-        let (tx, rx) = mpsc::channel();
-        let watch = spawn_watch(file.clone(), move |r| {
-            let _ = tx.send(r);
-        })
-        .unwrap();
-        let counts = || {
-            (
-                watch.counts.waits.load(Ordering::Relaxed),
-                watch.counts.settles.load(Ordering::Relaxed),
-            )
-        };
-
-        thread::sleep(Duration::from_millis(300));
-        assert_eq!(counts(), (0, 0), "idle");
-
-        for n in [1_000, 10_000] {
-            for i in 0..n {
-                std::fs::write(dist.join(format!("sibling-{n}-{i}.js")), "x").unwrap();
-            }
-            thread::sleep(Duration::from_millis(400));
-            assert!(rx.try_recv().is_err(), "sibling writes must not report");
-            let (waits, settles) = counts();
-            // Windows reads the folder; only an overflowed 64 KiB buffer may open a window.
-            if cfg!(windows) {
-                assert!(settles <= n / 250, "{n} siblings: {settles} settles");
-            } else {
-                assert_eq!((waits, settles), (0, 0), "{n} siblings");
-            }
-        }
-
-        for n in [1_000, 10_000] {
-            let (waits, settles) = counts();
-            let mut appender = std::fs::OpenOptions::new()
-                .append(true)
-                .open(&file)
-                .unwrap();
-            for i in 0..n {
-                appender.write_all(b"x").unwrap();
-                // Spread the burst over the window so each batch could wake the thread.
-                if i % 100 == 99 {
-                    thread::sleep(Duration::from_millis(1));
-                }
-            }
-            drop(appender);
-            assert_eq!(rx.recv_timeout(Duration::from_secs(5)), Ok(Report::Update));
-            while rx.recv_timeout(Duration::from_secs(2)).is_ok() {}
-            let (waits, settles) = (counts().0 - waits, counts().1 - settles);
-            assert!(
-                settles >= 1 && waits <= 4 * settles,
-                "{n} writes: {waits} waits"
-            );
-        }
-        assert!(watch.stop());
-        let _ = std::fs::remove_dir_all(&root);
-    }
-
-    #[cfg(unix)]
-    #[test]
-    fn unreadable_file_keeps_its_watch() {
-        use std::os::unix::fs::PermissionsExt;
-        let root = temp_dir("unreadable");
-        let file = root.join("watched.txt");
-        std::fs::write(&file, "v1").unwrap();
-        let (tx, rx) = mpsc::channel();
-        let watch = spawn_watch(file.clone(), move |r| {
-            let _ = tx.send(r);
-        })
-        .unwrap();
-        for mode in [0o000, 0o644] {
-            std::fs::set_permissions(&file, std::fs::Permissions::from_mode(mode)).unwrap();
-            assert_eq!(rx.recv_timeout(Duration::from_secs(5)), Ok(Report::Update));
-        }
-        std::fs::write(&file, "v2").unwrap();
-        assert_eq!(rx.recv_timeout(Duration::from_secs(5)), Ok(Report::Update));
-        assert!(watch.stop());
-        let _ = std::fs::remove_dir_all(&root);
-    }
-}
+#[path = "tests/file_watch_counts.rs"]
+mod tests;
