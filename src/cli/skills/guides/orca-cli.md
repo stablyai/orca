@@ -407,15 +407,20 @@ Search rules:
 
 This guide covers worktrees, terminals, and handoffs on its own. At a gate below, run `ORCA skills get orca-cli --reference references/<file>.md` and read only that document; `--references` lists the names. If the CLI rejects `--reference`, run `ORCA skills get orca-cli --full` once instead: it returns this guide plus every reference this CLI build serves on this host, so read only the named one. If `--full` is rejected too, the CLI predates bundled references: use `ORCA <command> --help`, keep the rules above, and do not guess flags.
 
-| Action gate                                                                                                                  | Reference                        |
-| ---------------------------------------------------------------------------------------------------------------------------- | -------------------------------- |
-| Driving Orca's embedded browser: navigation, snapshots, refs, tabs, concurrent pages, or `browser_*` recoveries              | `references/browser.md`          |
-| Creating, editing, running, or inspecting scheduled automations                                                              | `references/automations.md`      |
-| Calling an API or running a script with an API key the user saved in Orca (`keys list`, `http --key`, `keys run`)            | `references/api-keys.md`         |
-| Running as a bot: which command reaches Slack, Linear or GitHub, finds a place, starts an automation or hands over a webhook | `references/bots.md`             |
-| Using a card when a chart, structured table or visual comparison clarifies a Slack message                                   | `references/slack-cards.md`      |
-| Running as a bot that uses or sets up an app through Composio, or starts on its events                                       | `references/composio.md`         |
-| Running as a bot that is setting up Google for its owner: paths, step checks, misses, recovery                               | `references/google-setup.md`     |
-| Running as a bot made to take over a bot from another app (OpenClaw, Hermes, OpenBot, an export): what to read, the plan     | `references/bot-import.md`       |
-| Creating, loading, installing, updating, approving, or publishing an Orca plugin, or adding a plugin catalog                 | `references/plugins.md`          |
-| Mobile emulator taps, gestures, typing, buttons, camera, or permissions                                                      | invoke the `orca-emulator` skill |
+<!-- oxfmt-ignore -->
+| Action gate | Reference |
+| --- | --- |
+| Driving Orca's embedded browser: navigation, snapshots, refs, tabs, concurrent pages, or `browser_*` recoveries | `references/browser.md` |
+| Creating, editing, running, or inspecting scheduled/event automations, waits, `watch-pr`, `github.workflow_finished`, places, or webhooks | `references/automations.md` |
+| Calling an API or running a script with an API key the user saved in Orca (`keys list`, `http --key`, `keys run`) | `references/api-keys.md` |
+| Running as a bot: index of all bot topic guides and identity rules | `references/bots.md` |
+| Running as a bot: Slack commands, refs/edits, DMs, disambiguation, `--leave-thread`, `.html` files, and Slack card rules | `references/slack.md` |
+| Running as a bot: Google (`gmail`, `calendar`, `drive`, `docs`, `sheets`, `contacts`), `google status`, and `google default` | `references/google.md` |
+| Running as a bot: Items writing style, `item:<n>` links, `--expected-version`, `needs-you`, `waiting`, mail routing, and bounded `memory/` search | `references/items.md` |
+| Running as a bot: taking over a workspace, paired servers (`--on`, `--on-client`), other bots, `bot chats`, `--chat new`, `bot create --offer`, `look-around`, `new-chat`, `work forget` | `references/takeover.md` |
+| Using a card when a chart, structured table or visual comparison clarifies a Slack message | `references/slack-cards.md` |
+| Running as a bot that uses or sets up an app through Composio, or starts on its events | `references/composio.md` |
+| Running as a bot that is setting up Google for its owner: paths, step checks, misses, recovery | `references/google-setup.md` |
+| Running as a bot made to take over a bot from another app (OpenClaw, Hermes, OpenBot, an export): what to read, the plan | `references/bot-import.md` |
+| Creating, loading, installing, updating, approving, or publishing an Orca plugin, or adding a plugin catalog | `references/plugins.md` |
+| Mobile emulator taps, gestures, typing, buttons, camera, or permissions | invoke the `orca-emulator` skill |

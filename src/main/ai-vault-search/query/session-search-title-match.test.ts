@@ -3,6 +3,7 @@ import {
   AI_VAULT_TITLE_FIT,
   type AiVaultSearchNamedSession
 } from '../../../shared/ai-vault/search/ai-vault-search-title-match'
+import type SyncDatabase from '../../sqlite/sync-database'
 import { addSyntheticSession, openSessionSearchHarness } from './session-search-engine-test-fixture'
 
 it('lists title and named matches ahead of message matches, by word start', async () => {
@@ -94,25 +95,32 @@ it('indexes titles written before the title index existed and keeps it current',
   }
 })
 
+function addTitledSession(
+  db: SyncDatabase,
+  id: number,
+  title: string,
+  text: string,
+  day: number
+): void {
+  addSyntheticSession(db, {
+    id,
+    title,
+    text,
+    updatedAt: `2026-09-${String(day).padStart(2, '0')}T00:00:00.000Z`
+  })
+}
+
 it('lists the closest title first: the whole title, then its first words, then words anywhere', async () => {
   const index = await openSessionSearchHarness('ss-title-fit')
   try {
-    const add = (id: number, title: string, text: string, day: number): void => {
-      addSyntheticSession(index.db, {
-        id,
-        text,
-        updatedAt: `2026-09-${String(day).padStart(2, '0')}T00:00:00.000Z`
-      })
-      index.db.prepare('UPDATE sessions SET title = ? WHERE id = ?').run(title, id)
-    }
     // The exact title is the oldest and its messages never say the word.
-    add(1, 'Agecom', 'unrelated', 1)
-    add(2, 'Agecom marketing video', 'agecom agecom agecom', 2)
-    add(3, 'agecom listing page', 'unrelated', 3)
-    add(4, 'DPA for agecom', 'agecom agecom agecom', 4)
-    add(5, 'Notes', 'agecom', 5)
-    add(6, 'somfy (fork)', 'somfy', 6)
-    add(7, 'Somfy', 'unrelated', 7)
+    addTitledSession(index.db, 1, 'Agecom', 'unrelated', 1)
+    addTitledSession(index.db, 2, 'Agecom marketing video', 'agecom agecom agecom', 2)
+    addTitledSession(index.db, 3, 'agecom listing page', 'unrelated', 3)
+    addTitledSession(index.db, 4, 'DPA for agecom', 'agecom agecom agecom', 4)
+    addTitledSession(index.db, 5, 'Notes', 'agecom', 5)
+    addTitledSession(index.db, 6, 'somfy (fork)', 'somfy', 6)
+    addTitledSession(index.db, 7, 'Somfy', 'unrelated', 7)
     const ids = (query: string, request = {}): string[] =>
       index.engine.search({ query, ...request }).hits.map((hit) => hit.sessionId)
 
@@ -131,18 +139,10 @@ it('lists the closest title first: the whole title, then its first words, then w
 it('grades a named session by the name that matched, not only by its index title', async () => {
   const index = await openSessionSearchHarness('ss-title-fit-named')
   try {
-    const add = (id: number, title: string, text: string, day: number): void => {
-      addSyntheticSession(index.db, {
-        id,
-        text,
-        updatedAt: `2026-09-${String(day).padStart(2, '0')}T00:00:00.000Z`
-      })
-      index.db.prepare('UPDATE sessions SET title = ? WHERE id = ?').run(title, id)
-    }
     // Session 1 is named "Agecom" in Orca; its index title is its first prompt.
-    add(1, 'Help me draft an email', 'agecom agecom agecom agecom', 3)
-    add(2, 'Agecom marketing video', 'unrelated', 2)
-    add(3, 'agecom listing page', 'unrelated', 1)
+    addTitledSession(index.db, 1, 'Help me draft an email', 'agecom agecom agecom agecom', 3)
+    addTitledSession(index.db, 2, 'Agecom marketing video', 'unrelated', 2)
+    addTitledSession(index.db, 3, 'agecom listing page', 'unrelated', 1)
     const ids = (named: AiVaultSearchNamedSession): string[] =>
       index.engine
         .search({ query: 'agecom', namedSessions: [named] })
