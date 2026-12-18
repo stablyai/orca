@@ -234,7 +234,7 @@ longArchiveTest(
       expect(existsSync(destroyed)).toBe(true)
     } finally {
       await server.stop()
-      closeTestStores()
+      await closeTestStores()
     }
   }
 )
