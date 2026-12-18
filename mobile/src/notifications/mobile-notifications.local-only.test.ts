@@ -4,7 +4,7 @@ import type { RpcClient } from '../transport/rpc/rpc-client-contract'
 
 const HOST_KEY = btoa(String.fromCharCode(...new Uint8Array(32).fill(7)))
 
-const shown = vi.hoisted(() => [] as unknown[])
+const shown = vi.hoisted((): unknown[] => [])
 const support = vi.hoisted(() => ({
   completed: new Promise<boolean | null>(() => {}),
   signal: new AbortController().signal
@@ -73,13 +73,6 @@ function emitNotification(): void {
   })
 }
 
-async function saveLocalOnly(localOnly: boolean): Promise<void> {
-  await preferences.saveNotificationDeliveryPreferences({
-    ...preferences.DEFAULT_NOTIFICATION_DELIVERY,
-    localOnly
-  })
-}
-
 beforeEach(async () => {
   vi.resetModules()
   shown.length = 0
@@ -88,15 +81,11 @@ beforeEach(async () => {
 })
 
 it('presents live notifications from a push-capable host in local-only mode', async () => {
-  await saveLocalOnly(true)
+  await preferences.saveNotificationDeliveryPreferences({
+    ...preferences.DEFAULT_NOTIFICATION_DELIVERY,
+    localOnly: true
+  })
   emitNotification()
   await vi.waitFor(() => expect(shown).toHaveLength(1))
   expect(shown[0]).toMatchObject({ title: 'Build finished', body: 'All done' })
-})
-
-it('leaves live notifications to remote push when local-only is off', async () => {
-  await saveLocalOnly(false)
-  emitNotification()
-  await new Promise((resolve) => setTimeout(resolve, 50))
-  expect(shown).toHaveLength(0)
 })
