@@ -71,10 +71,13 @@ export function createNotificationDeliveryService(
   const recentMobileNotifications = new Map<string, number>()
 
   // Keyed news is announced once by its producer, so only its own repeat may collapse it.
+  // Unkeyed news collapses per pane: one pane's bell and finish land together, but another
+  // pane's agent stopping in the same workspace is separate news.
   const dedupeKeyFor = (request: NotificationDispatchRequest): string =>
     JSON.stringify([
       request.executionHost,
-      request.attentionKey ?? request.worktreeId ?? request.worktreeLabel ?? 'global'
+      request.attentionKey ?? request.worktreeId ?? request.worktreeLabel ?? 'global',
+      request.attentionKey ? null : (request.paneKey ?? null)
     ])
 
   const deliverNativeAndRecord = (
@@ -251,7 +254,7 @@ export function createNotificationDeliveryService(
 
       // Explicit Settings tests bypass burst deduplication.
       if (request.source !== 'test') {
-        // Collapse unkeyed worktree events across sources; attention keys isolate their own repeats.
+        // Collapse unkeyed pane events across sources; attention keys isolate their own repeats.
         if (
           !reserveNotificationCooldown(
             recentDesktopNotifications,
