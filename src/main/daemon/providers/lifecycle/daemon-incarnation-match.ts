@@ -9,19 +9,6 @@ import {
 } from '../../launch/daemon-endpoint-adoption'
 import type { DaemonProcessHandle } from '../../launch/daemon-spawner'
 import type { DaemonEndpointIdentity } from '../../protocol/daemon-hello-protocol'
-import { noteObservedOrder } from './daemon-incarnation-order'
-export {
-  isNotNewerIncarnation,
-  isStrictlyOlderIncarnation,
-  markIncarnationProvenStopped,
-  markKeyProvenStopped,
-  markKeyRetired,
-  noteObservedOrder,
-  noteUnprovenLiveOwner,
-  pickNewerCandidate,
-  retainUnprovenGuard,
-  selectGuardOwner
-} from './daemon-incarnation-order'
 
 export type PendingReplacementTelemetry = {
   reason: DaemonReplaceReason
@@ -222,40 +209,6 @@ export function dropIncarnationFromQueues(
     tracker.pendingRestartStops = tracker.pendingRestartStops.filter(
       (item) => !sameObservedIncarnation(item.target, target)
     )
-  }
-}
-
-export function recordUncertainPredecessor(
-  tracker: DaemonDeathTracker,
-  incarnation: ObservedIncarnation,
-  options?: { eligibleForFlush?: boolean; maxItems?: number }
-): void {
-  // Enforce a single telemetry disposition per incarnation across all queues.
-  if (
-    tracker.pending.some((item) => sameObservedIncarnation(item, incarnation)) ||
-    tracker.pendingReplacements.some(
-      (item) => item.incumbent && sameObservedIncarnation(item.incumbent, incarnation)
-    )
-  ) {
-    return
-  }
-  const existing = tracker.uncertainPredecessors.find((item) =>
-    sameObservedIncarnation(item, incarnation)
-  )
-  if (existing) {
-    if (options?.eligibleForFlush) {
-      existing.eligibleForFlush = true
-    }
-    return
-  }
-  noteObservedOrder(tracker, incarnation)
-  tracker.uncertainPredecessors.push({
-    ...incarnation,
-    eligibleForFlush: options?.eligibleForFlush === true
-  })
-  const limit = options?.maxItems ?? 16
-  while (tracker.uncertainPredecessors.length > limit) {
-    tracker.uncertainPredecessors.shift()
   }
 }
 

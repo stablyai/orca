@@ -76,6 +76,8 @@ export type DaemonChildSpawnOptions = {
   rustPtyHostBin?: string
   /** Opt out of the desktop Bun AOT binary (used by fail-open fallback when AOT startup fails). */
   disableDesktopBunAot?: boolean
+  /** Synchronous pre-spawn guard invoked right before creating the child process after async prep/probes. */
+  beforeSpawn?: () => void
 }
 
 export function buildDaemonScriptArgs(

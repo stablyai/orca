@@ -39,19 +39,25 @@ export function resolvePreflightRequiredNonce(
 
 export function throwPreflightPreserveError(params: {
   error: unknown
-  unprovenOwner?: DaemonPidOwner | null
+  unprovenOwners?: readonly (DaemonPidOwner | null | undefined)[]
+  requireOwnershipError?: boolean
   signal?: AbortSignal
   blocked: boolean
   ownershipError: (message: string) => DaemonEndpointOwnershipError
   onIncumbentReplaced?: OnIncumbentReplacedCallback
 }): never {
-  if (params.unprovenOwner) {
-    params.onIncumbentReplaced?.(params.unprovenOwner, { unprovenLiveOwner: true })
+  let hasOwner = false
+  for (const owner of params.unprovenOwners ?? []) {
+    if (owner) {
+      hasOwner = true
+      params.onIncumbentReplaced?.(owner, { unprovenLiveOwner: true })
+    }
   }
   params.signal?.throwIfAborted()
   if (
     params.blocked ||
-    (params.unprovenOwner && !(params.error instanceof DaemonEndpointOwnershipError))
+    ((hasOwner || params.requireOwnershipError) &&
+      !(params.error instanceof DaemonEndpointOwnershipError))
   ) {
     throw params.ownershipError(
       params.blocked
@@ -66,17 +72,28 @@ export function assertNoLiveGuardBeforeSpawn(
   getKnownOwner: (() => DaemonPidOwner | null) | undefined,
   onIncumbentReplaced?: OnIncumbentReplacedCallback
 ): void {
-  const latestGuard = getKnownOwner?.() ?? null
-  if (!latestGuard) {
+  if (!getKnownOwner) {
     return
   }
-  if (isTargetDaemonProcessExited(latestGuard.pid, latestGuard)) {
-    onIncumbentReplaced?.(latestGuard, { confirmedAbsentOnly: true })
-    return
+  const cleared = new Set<string>()
+  for (let i = 0; i < 64; i++) {
+    const latestGuard = getKnownOwner()
+    if (!latestGuard) {
+      return
+    }
+    const key = `${latestGuard.pid}:${latestGuard.startedAtMs ?? ''}:${latestGuard.launchNonce ?? ''}`
+    if (cleared.has(key)) {
+      return
+    }
+    if (isTargetDaemonProcessExited(latestGuard.pid, latestGuard)) {
+      cleared.add(key)
+      onIncumbentReplaced?.(latestGuard, { confirmedAbsentOnly: true })
+      continue
+    }
+    throw new DaemonEndpointOwnershipError(
+      'Daemon replacement aborted: a newer live daemon was observed during startup'
+    )
   }
-  throw new DaemonEndpointOwnershipError(
-    'Daemon replacement aborted: a newer live daemon was observed during startup'
-  )
 }
 
 export async function leaseOrCleanupLaunchedChild(params: {

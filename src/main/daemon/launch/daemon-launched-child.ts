@@ -74,7 +74,9 @@ export async function launchDaemonChild(
       : [])
   ]
   const isTerminal = (e: unknown): boolean =>
-    e instanceof DaemonEndpointUnavailableError || e instanceof DaemonStartupCleanupError
+    e instanceof DaemonEndpointUnavailableError ||
+    e instanceof DaemonStartupCleanupError ||
+    e instanceof DaemonEndpointOwnershipError
   for (const rung of appImageRungs) {
     signal?.throwIfAborted()
     try {
@@ -131,7 +133,11 @@ async function launchDaemonChildInEitherScope(
   try {
     return await launchDaemonChildAttempt(options, true, signal)
   } catch (error) {
-    if (signal?.aborted || error instanceof DaemonEndpointUnavailableError) {
+    if (
+      signal?.aborted ||
+      error instanceof DaemonEndpointUnavailableError ||
+      error instanceof DaemonEndpointOwnershipError
+    ) {
       // Let the caller adopt the winner instead of launching another child into the same race.
       throw error
     }
@@ -149,6 +155,7 @@ async function launchDaemonChildAttempt(
   signal?: AbortSignal
 ): Promise<LaunchedDaemonChild> {
   signal?.throwIfAborted()
+  options.beforeSpawn?.()
   const { pidPath, launchNonce } = options
   const healthProbe = startBunAotHelperHealthProbe('daemon', usesBunAotForDaemonChild(options))
   const child = spawnDaemonChildProcess(options, useDurableScope)

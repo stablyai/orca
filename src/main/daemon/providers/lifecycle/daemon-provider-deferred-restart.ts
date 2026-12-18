@@ -15,14 +15,10 @@ import { shutdownDegradedFallbackSessions } from '../routing/degraded-daemon-fal
 import { getLocalPtyProvider } from '../../../ipc/pty/provider/registry'
 import { recoverRetiredMacDaemonOwner } from '../../executable-host/macos/macos-retired-daemon-recovery'
 import { cleanupDaemonForProtocol } from '../../launch/daemon-protocol-cleanup'
-import {
-  isIdleCleanupDisconnectError,
-  readPidRecord,
-  safeCallback
-} from '../../launch/daemon-cleanup-probes'
+import * as probes from '../../launch/daemon-cleanup-probes'
 import { DaemonProtocolError } from '../../protocol/daemon-errors'
 import { DaemonHelloTimeoutError } from '../../transport/client/daemon-client-hello-handshake'
-import { hasErrorCode } from '../../endpoint/identity/daemon-process-inspection'
+import * as procInspect from '../../endpoint/identity/daemon-process-inspection'
 import { PROTOCOL_VERSION } from '../../protocol/daemon-protocol-version'
 import * as lazyRelay from '../../provider-relay/lazy-relay-daemon-host'
 import * as relayChannel from '../../../provider-relay/provider-relay-channel'
@@ -35,7 +31,10 @@ import {
   waitForDrainingDaemonInits
 } from './daemon-provider-state'
 import type { DaemonEndpointIdentity } from '../../protocol/daemon-hello-protocol'
-import { sameEndpointIdentity } from '../../endpoint/identity/daemon-endpoint-incarnation'
+import {
+  sameEndpointIdentity,
+  type DaemonPidOwner
+} from '../../endpoint/identity/daemon-endpoint-incarnation'
 import {
   assertDaemonEndpointOwner,
   DaemonEndpointOwnershipError
@@ -84,8 +83,8 @@ export async function verifyRestartRelay(
   } catch (error) {
     if (
       error instanceof DaemonHelloTimeoutError ||
-      isIdleCleanupDisconnectError(error) ||
-      hasErrorCode(error, 'ETIMEDOUT') ||
+      probes.isIdleCleanupDisconnectError(error) ||
+      procInspect.hasErrorCode(error, 'ETIMEDOUT') ||
       (error instanceof DaemonProtocolError && error.message === 'Connection timed out')
     ) {
       const current = currentRestartRelay()
@@ -103,16 +102,20 @@ export async function verifyRestartPrimary(
   runtimeDir: string,
   owner: DaemonEndpointIdentity,
   endpointMayBeGone: boolean,
-  ownedLaunchNonce?: string
+  ownedLaunchNonce?: string,
+  onLiveOwnerObserved?: (owner: DaemonPidOwner) => void
 ): Promise<void> {
   try {
-    await assertDaemonEndpointOwner(runtimeDir, owner, endpointMayBeGone)
+    await assertDaemonEndpointOwner(runtimeDir, owner, endpointMayBeGone, onLiveOwnerObserved)
   } catch (error) {
     if (!(error instanceof DaemonHelloTimeoutError) || ownedLaunchNonce !== owner.launchNonce) {
       throw error
     }
-    const record = await readPidRecord(getDaemonPidPath(runtimeDir))
+    const record = await probes.readPidRecord(getDaemonPidPath(runtimeDir))
     if (!record || !sameEndpointIdentity(owner, record.owner)) {
+      if (record && procInspect.inspectProcessLiveness(record.owner.pid).status !== 'exited') {
+        onLiveOwnerObserved?.(record.owner)
+      }
       throw new DaemonEndpointOwnershipError('Terminal restart could not verify the hung daemon')
     }
   }
@@ -148,7 +151,7 @@ export async function cleanupCurrentProtocolRelayDaemon(
     }
   ).catch((error: unknown) => {
     const msg = error instanceof Error ? error.message : String(error)
-    safeCallback(() =>
+    probes.safeCallback(() =>
       console.warn(`[daemon] Provider-relay daemon cleanup failed during restart: ${msg}`)
     )
     return error instanceof DaemonEndpointOwnershipError ? ('stale' as const) : ('partial' as const)

@@ -55,7 +55,8 @@ function readDaemonEndpointIdentity(
 export async function assertDaemonEndpointOwner(
   runtimeDir: string,
   expected: number | DaemonEndpointIdentity,
-  endpointMayBeGone: boolean
+  endpointMayBeGone: boolean,
+  onLiveOwnerObserved?: (owner: DaemonEndpointIdentity) => void
 ): Promise<void> {
   const socketPath = getDaemonSocketPath(runtimeDir)
   // Only a proven-dead endpoint skips the check; a timeout or EPERM proves nothing.
@@ -70,6 +71,9 @@ export async function assertDaemonEndpointOwner(
         ? actual.pid !== expected
         : !sameEndpointIdentity(expected, actual))
     ) {
+      if (actual) {
+        onLiveOwnerObserved?.(actual)
+      }
       throw new DaemonEndpointOwnershipError(
         'Daemon restart aborted: the endpoint is owned by a different daemon than expected'
       )

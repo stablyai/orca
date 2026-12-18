@@ -4,6 +4,7 @@ import type { DaemonProcessHandle, DaemonSpawner } from '../../launch/daemon-spa
 import { trackDaemonRetired } from '../../observability/daemon-lifecycle-event'
 import type { DaemonEndpointIdentity } from '../../protocol/daemon-hello-protocol'
 import * as match from './daemon-incarnation-match'
+import * as order from './daemon-incarnation-order'
 import type {
   DaemonDeathTracker,
   ObservedIncarnation,
@@ -11,7 +12,7 @@ import type {
 } from './daemon-incarnation-match'
 import { isDaemonRestartInFlight } from './daemon-restart-state'
 
-export const markKeyRetired = match.markKeyRetired
+export const markKeyRetired = order.markKeyRetired
 export type { DaemonDeathTracker, PendingReplacementTelemetry }
 
 const MAX_PENDING_DEATHS = 16
@@ -37,9 +38,9 @@ export function reviveObservedIncarnation(
     tracker.provenStoppedKeys.delete(incarnation.key)
   }
   if (incarnation) {
-    match.noteObservedOrder(tracker, incarnation, true)
+    order.noteObservedOrder(tracker, incarnation, true)
     tracker.lastObservedLive = incarnation
-    match.retainUnprovenGuard(tracker, incarnation)
+    order.retainUnprovenGuard(tracker, incarnation)
   }
 }
 
@@ -58,7 +59,7 @@ export function observeDirectAuthenticatedLive(
     !match.sameObservedIncarnation(prevLive, live) &&
     (!prevLive.key || !tracker.retiredKeys.has(prevLive.key))
   ) {
-    match.recordUncertainPredecessor(tracker, prevLive, { eligibleForFlush: false })
+    order.recordUncertainPredecessor(tracker, prevLive, { eligibleForFlush: false })
   }
   match.dropIncarnationFromQueues(tracker, live, { keepRestartStops: isDaemonRestartInFlight() })
   reviveObservedIncarnation(tracker, live)
@@ -93,12 +94,12 @@ export function retireProvenIncarnation(
   }
 ): void {
   const retired = match.incarnationFromOwner(identity)
-  match.noteObservedOrder(tracker, retired)
+  order.noteObservedOrder(tracker, retired)
   markKeyRetired(tracker, retired.key)
   if (options?.provenStopped !== false) {
-    match.markIncarnationProvenStopped(tracker, retired)
+    order.markIncarnationProvenStopped(tracker, retired)
   } else {
-    match.retainUnprovenGuard(tracker, retired)
+    order.retainUnprovenGuard(tracker, retired)
   }
   for (const item of tracker.pending) {
     if (match.sameObservedIncarnation(item, retired)) {
@@ -122,7 +123,7 @@ export function retireProvenIncarnation(
     const isSame = match.sameObservedIncarnation(candidate, retired)
     if (
       !isSame &&
-      (!match.isNotNewerIncarnation(candidate, retired, tracker.observedOrderByKey) ||
+      (!order.isNotNewerIncarnation(candidate, retired, tracker.observedOrderByKey) ||
         exitRecord.getDaemonExitClassification(match.exitMatchForIncarnation(candidate)) ===
           'abnormal')
     ) {
@@ -196,18 +197,18 @@ export function selectActiveIncarnation(
     return null
   }
   const chosen = candidates.reduce((acc, next) =>
-    match.pickNewerCandidate(acc, next, tracker.observedOrderByKey)
+    order.pickNewerCandidate(acc, next, tracker.observedOrderByKey)
   )
   if (
     !liveHandle &&
     !liveObserved &&
     tracker.pending.some((item) =>
-      match.isStrictlyOlderIncarnation(chosen, item, tracker.observedOrderByKey)
+      order.isStrictlyOlderIncarnation(chosen, item, tracker.observedOrderByKey)
     )
   ) {
     return null
   }
-  match.noteObservedOrder(tracker, chosen)
+  order.noteObservedOrder(tracker, chosen)
   return chosen
 }
 
@@ -219,7 +220,7 @@ export function recordPendingDeath(
   if (!incarnation) {
     return
   }
-  match.noteObservedOrder(tracker, incarnation)
+  order.noteObservedOrder(tracker, incarnation)
   // Preserve prior eligibility conditionally on abnormal exit before enforcing one disposition.
   const priorUncertain = tracker.uncertainPredecessors.find((item) =>
     match.sameObservedIncarnation(item, incarnation)
@@ -296,7 +297,7 @@ export function emitPendingDeaths(
     const exitMatch = match.exitMatchForIncarnation(pending)
     // Preserve exact watched-exit proof before log consumption so PID reuse never wedges missing-endpoint retries.
     if (exitRecord.peekDaemonExitRecord(exitMatch) !== null) {
-      match.markIncarnationProvenStopped(tracker, pending)
+      order.markIncarnationProvenStopped(tracker, pending)
     }
     try {
       console.warn(exitRecord.daemonDiedRespawnMessage(undefined, exitMatch))

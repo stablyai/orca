@@ -25,15 +25,17 @@ import {
   incarnationFromIdentity,
   incarnationFromOwner,
   isLaunchCancellationError,
+  sameObservedIncarnation,
+  type ObservedIncarnation
+} from './daemon-incarnation-match'
+import {
   isStrictlyOlderIncarnation,
   markIncarnationProvenStopped,
   noteUnprovenLiveOwner,
   pickNewerCandidate,
   recordUncertainPredecessor,
-  sameObservedIncarnation,
-  selectGuardOwner,
-  type ObservedIncarnation
-} from './daemon-incarnation-match'
+  selectGuardOwner
+} from './daemon-incarnation-order'
 import {
   markPendingEligibleForFlush,
   promoteConfirmedUncertainPredecessors,

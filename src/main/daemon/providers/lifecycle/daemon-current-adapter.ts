@@ -14,6 +14,7 @@ import { DaemonPtyAdapter } from '../adapter/daemon-pty-adapter'
 import type { DaemonRespawnReason } from '../adapter/daemon-pty-adapter-options'
 import * as death from './daemon-death-tracker'
 import * as match from './daemon-incarnation-match'
+import * as order from './daemon-incarnation-order'
 import * as reconcile from './daemon-recovery-reconciliation'
 export * from './daemon-recovery-reconciliation'
 import { runIntentionalDaemonReplacement } from './daemon-replacement-settlement'
@@ -182,7 +183,7 @@ export function createCurrentDaemonRespawnHandler(
         reconcile.promoteConfirmedUncertainPredecessors(tracker)
         const pendingBefore = [...tracker.pending]
         const activeBefore = death.selectActiveIncarnation(currentHandleInc, authInc, tracker)
-        const knownOwner = match.selectGuardOwner(currentHandleInc, authInc, tracker)
+        const knownOwner = order.selectGuardOwner(currentHandleInc, authInc, tracker)
         death.recordPendingDeath(tracker, activeBefore)
         spawner.resetHandle()
 
@@ -197,11 +198,11 @@ export function createCurrentDaemonRespawnHandler(
                 return
               }
               if (details?.unprovenLiveOwner) {
-                match.noteUnprovenLiveOwner(tracker, incumbent)
+                order.noteUnprovenLiveOwner(tracker, incumbent)
                 return
               }
               if (details?.confirmedAbsentOnly) {
-                match.markIncarnationProvenStopped(tracker, incumbent)
+                order.markIncarnationProvenStopped(tracker, incumbent)
                 return
               }
               provenReplacedThisCall.push(match.incarnationFromOwner(incumbent))

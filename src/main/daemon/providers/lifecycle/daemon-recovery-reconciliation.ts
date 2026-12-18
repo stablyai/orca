@@ -6,6 +6,7 @@ import type { DaemonSpawner } from '../../launch/daemon-spawner'
 import type { DaemonEndpointIdentity } from '../../protocol/daemon-hello-protocol'
 import * as death from './daemon-death-tracker'
 import * as match from './daemon-incarnation-match'
+import * as order from './daemon-incarnation-order'
 import type { DaemonDeathTracker, ObservedIncarnation } from './daemon-incarnation-match'
 
 const MAX_PENDING_REPLACEMENTS = 16
@@ -20,7 +21,7 @@ export function recordPendingRestartStop(
   if (!target || (target.key && tracker.retiredKeys.has(target.key))) {
     return
   }
-  match.noteObservedOrder(tracker, target)
+  order.noteObservedOrder(tracker, target)
   const existing = tracker.pendingRestartStops.find((item) =>
     match.sameObservedIncarnation(item.target, target)
   )
@@ -152,13 +153,12 @@ export function queueUnretiredAbnormalTarget(
   }
 }
 
-export function noteDaemonShutdownDispatched(
+export const noteDaemonShutdownDispatched = (
   spawner: DaemonSpawner,
   identity: DaemonEndpointIdentity,
   options?: { acknowledged?: boolean }
-): void {
+): void =>
   recordPendingRestartStop(death.getDeathTracker(spawner), identity, options?.acknowledged === true)
-}
 
 /** Drop an unacknowledged shutdown dispatch once the target is proven to have survived or restart settled. */
 export function clearUnackedPendingRestartStop(
@@ -182,8 +182,8 @@ export function noteDaemonIncarnationLeasedAtInit(
   const leased = match.incarnationFromIdentity(identity ?? null)
   const tracker = death.getDeathTracker(spawner)
   if (leased && (!leased.key || !tracker.retiredKeys.has(leased.key))) {
-    match.noteObservedOrder(tracker, leased, true)
-    match.recordUncertainPredecessor(tracker, leased, { eligibleForFlush: false })
+    order.noteObservedOrder(tracker, leased, true)
+    order.recordUncertainPredecessor(tracker, leased, { eligibleForFlush: false })
   }
 }
 
@@ -196,7 +196,7 @@ export const noteDaemonIncarnationRetiredByRestart = (
 export const noteDaemonIncarnationProvenStopped = (
   spawner: DaemonSpawner,
   identity: DaemonPidOwner
-): void => match.markIncarnationProvenStopped(death.getDeathTracker(spawner), identity)
+): void => order.markIncarnationProvenStopped(death.getDeathTracker(spawner), identity)
 
 export const isDaemonIncarnationProvenStopped = (
   spawner: DaemonSpawner,
@@ -210,7 +210,7 @@ export const getKnownGuardOwner = (
   spawner: DaemonSpawner,
   identity?: DaemonEndpointIdentity | null
 ): DaemonPidOwner | null =>
-  match.selectGuardOwner(
+  order.selectGuardOwner(
     match.incarnationFromHandle(spawner.getHandle()),
     match.incarnationFromIdentity(identity ?? null),
     death.getDeathTracker(spawner)
@@ -219,7 +219,7 @@ export const getKnownGuardOwner = (
 export const noteDaemonUnprovenLiveOwner = (
   spawner: DaemonSpawner,
   identity: DaemonPidOwner
-): void => match.noteUnprovenLiveOwner(death.getDeathTracker(spawner), identity)
+): void => order.noteUnprovenLiveOwner(death.getDeathTracker(spawner), identity)
 
 export const noteDaemonIncarnationObservedLive = (
   spawner: DaemonSpawner,
@@ -291,7 +291,7 @@ export function emitPendingReplacements(tracker: DaemonDeathTracker): void {
         continue
       }
       if (takeLastDaemonExit(undefined, exitMatch) !== null) {
-        match.markIncarnationProvenStopped(tracker, incumbent)
+        order.markIncarnationProvenStopped(tracker, incumbent)
       }
     }
     try {
@@ -326,7 +326,7 @@ export function recheckAbnormalIncarnations(
       })
     } else if (kind === 'unknown' && (survivor !== null || options?.retainSuperseded === true)) {
       // Retain any unconfirmed candidate superseded by a survivor or from a failed lease for late exit evidence.
-      match.recordUncertainPredecessor(tracker, candidate, {
+      order.recordUncertainPredecessor(tracker, candidate, {
         eligibleForFlush: options?.eligibleForFlush === true
       })
     }

@@ -215,3 +215,37 @@ export function selectGuardOwner(
   retainUnprovenGuard(tracker, chosen)
   return ownerFromIncarnation(chosen)
 }
+
+export function recordUncertainPredecessor(
+  tracker: DaemonDeathTracker,
+  incarnation: ObservedIncarnation,
+  options?: { eligibleForFlush?: boolean; maxItems?: number }
+): void {
+  // Enforce a single telemetry disposition per incarnation across all queues.
+  if (
+    tracker.pending.some((item) => sameObservedIncarnation(item, incarnation)) ||
+    tracker.pendingReplacements.some(
+      (item) => item.incumbent && sameObservedIncarnation(item.incumbent, incarnation)
+    )
+  ) {
+    return
+  }
+  const existing = tracker.uncertainPredecessors.find((item) =>
+    sameObservedIncarnation(item, incarnation)
+  )
+  if (existing) {
+    if (options?.eligibleForFlush) {
+      existing.eligibleForFlush = true
+    }
+    return
+  }
+  noteObservedOrder(tracker, incarnation)
+  tracker.uncertainPredecessors.push({
+    ...incarnation,
+    eligibleForFlush: options?.eligibleForFlush === true
+  })
+  const limit = options?.maxItems ?? 16
+  while (tracker.uncertainPredecessors.length > limit) {
+    tracker.uncertainPredecessors.shift()
+  }
+}

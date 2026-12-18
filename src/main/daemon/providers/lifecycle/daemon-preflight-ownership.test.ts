@@ -25,6 +25,8 @@ import {
   takeLastDaemonExit,
   watchLaunchedDaemonExit
 } from '../../launch/daemon-exit-record'
+import { assertNoLiveGuardBeforeSpawn } from '../../launch/daemon-preflight-guard'
+import { cleanupDaemonForProtocol } from '../../launch/daemon-protocol-cleanup'
 import { prepareDaemonReplacement } from '../../launch/daemon-replacement-preflight'
 import {
   DaemonSpawner,
@@ -34,12 +36,14 @@ import {
   publishDaemonPidFile
 } from '../../launch/daemon-spawner'
 import { killStaleDaemon } from '../../launch/daemon-stale-kill'
+import { PROTOCOL_VERSION } from '../../protocol/daemon-protocol-version'
 import * as daemonLifecycleEvent from '../../observability/daemon-lifecycle-event'
 import {
   createCurrentDaemonRespawnHandler,
   getKnownGuardOwner,
   noteDaemonIncarnationObservedLive,
-  noteDaemonIncarnationProvenStopped
+  noteDaemonIncarnationProvenStopped,
+  noteDaemonUnprovenLiveOwner
 } from './daemon-current-adapter'
 
 function cleanupRelocatedSocketDir(dir: string): void {
@@ -685,6 +689,169 @@ it('preserves denied/unknown probes, keeps live owners across retries and reclai
       sessionsR425.mockRestore()
       warnR425.mockRestore()
       trackR425.mockRestore()
+    }
+
+    // Round 43 (1): assertNoLiveGuardBeforeSpawn clears dead X AND keeps looping to catch live B.
+    const r43DeadX = { pid: 9_440, startedAtMs: 2_000, launchNonce: 'r43-dead-X' }
+    const r43LiveB = { pid: 9_441, startedAtMs: 1_000, launchNonce: 'r43-live-B' }
+    const spawnerR431 = new DaemonSpawner({
+      runtimeDir: dir,
+      launcher: async () => ({ shutdown: async () => {} })
+    })
+    noteDaemonIncarnationObservedLive(spawnerR431, r43LiveB)
+    noteDaemonIncarnationObservedLive(spawnerR431, r43DeadX)
+    const killR431 = vi.spyOn(process, 'kill').mockImplementation((pid) => {
+      if (pid === r43DeadX.pid) {
+        throw Object.assign(new Error('ESRCH'), { code: 'ESRCH' })
+      }
+      return true
+    })
+    try {
+      expect(() =>
+        assertNoLiveGuardBeforeSpawn(
+          () => getKnownGuardOwner(spawnerR431, null),
+          (id, d) => {
+            if (id && d?.confirmedAbsentOnly) {
+              noteDaemonIncarnationProvenStopped(spawnerR431, id)
+            }
+          }
+        )
+      ).toThrow(DaemonEndpointOwnershipError)
+      expect(getKnownGuardOwner(spawnerR431, null)).toEqual(r43LiveB)
+    } finally {
+      killR431.mockRestore()
+    }
+
+    // Round 43 (2): launchDaemonChild runs beforeSpawn synchronously after async scope probe,
+    // refusing to spawn a child when B authenticates during prep/scope probe.
+    const r43ScopeB = { pid: 9_442, startedAtMs: 2_000, launchNonce: 'r43-scope-B' }
+    const spawnerR432 = new DaemonSpawner({
+      runtimeDir: dir,
+      launcher: async () => ({ shutdown: async () => {} })
+    })
+    noteDaemonUnprovenLiveOwner(spawnerR432, r43ScopeB)
+    const killR432 = vi.spyOn(process, 'kill').mockImplementation(() => true)
+    try {
+      await expect(
+        launchedChild.launchDaemonChild({
+          entryPath: '/entry',
+          forkEntryPath: '/entry',
+          userDataPath: dir,
+          socketPath,
+          tokenPath,
+          pidPath,
+          launchNonce: 'r43-scope-next',
+          macosLoginSessionWatch: false,
+          beforeSpawn: () =>
+            assertNoLiveGuardBeforeSpawn(() => getKnownGuardOwner(spawnerR432, null))
+        })
+      ).rejects.toBeInstanceOf(DaemonEndpointOwnershipError)
+    } finally {
+      killR432.mockRestore()
+    }
+
+    // Round 43 (3): cleanupDaemonForProtocol reports live B seen only in beforeProbe [B, missing, missing].
+    const r43DeadA = { pid: 9_443, startedAtMs: 1_000, launchNonce: 'r43-dead-A' }
+    const r43BeforeB = { pid: 9_444, startedAtMs: 2_000, launchNonce: 'r43-before-B' }
+    await rm(pidPath, { force: true })
+    publishDaemonPidFile(pidPath, r43BeforeB)
+    const killR433 = vi.spyOn(process, 'kill').mockImplementation((pid) => {
+      if (pid === r43DeadA.pid) {
+        throw Object.assign(new Error('ESRCH'), { code: 'ESRCH' })
+      }
+      return true
+    })
+    const probeR433 = vi.spyOn(endpointProbe, 'probeSocketConnect').mockImplementation(async () => {
+      await rm(pidPath, { force: true })
+      return 'missing'
+    })
+    const r43BeforeSeen: unknown[] = []
+    try {
+      await cleanupDaemonForProtocol(dir, PROTOCOL_VERSION, r43DeadA, {
+        waitForProcessExit: true,
+        onLiveOwnerObserved: (owner) => void r43BeforeSeen.push(owner)
+      })
+      expect(r43BeforeSeen).toEqual([expect.objectContaining(r43BeforeB)])
+    } finally {
+      killR433.mockRestore()
+      probeR433.mockRestore()
+    }
+
+    // Round 43 (4): Adoption authenticated B while pidRecord is A -> failed reprobe retains BOTH B and A.
+    const r43AuthB = { pid: 9_445, startedAtMs: 2_000, launchNonce: 'r43-auth-B' }
+    const r43PidA = { pid: 9_446, startedAtMs: 1_000, launchNonce: 'r43-pid-A' }
+    await rm(pidPath, { force: true })
+    publishDaemonPidFile(pidPath, r43PidA)
+    const r43Retained: unknown[] = []
+    await expect(
+      prepareDaemonReplacement({
+        runtimeDir: dir,
+        socketPath,
+        tokenPath,
+        entryPath: '/entry',
+        recoveryDeadlineMs: Number.MAX_SAFE_INTEGER,
+        attributedReason: null,
+        initialOwner: r43AuthB,
+        adoptionIdentity: r43AuthB,
+        releaseAdoptionClient: () => {},
+        takeAdoptionClient: () => null,
+        preserveDaemon: async () => {
+          throw new Error('reprobe failed')
+        },
+        launchNonce: 'r43-both-next',
+        onIncumbentReplaced: (id, d) => {
+          if (id && d?.unprovenLiveOwner) {
+            r43Retained.push(id)
+          }
+        }
+      })
+    ).rejects.toBeInstanceOf(DaemonEndpointOwnershipError)
+    expect(r43Retained).toEqual([r43AuthB, expect.objectContaining(r43PidA)])
+
+    // Round 43 (5): Both PID reads and adoptionIdentity are null, 2 live sessions counted, preserveDaemon
+    // throws ENOENT -> converted to DaemonEndpointOwnershipError so no false died_respawn emits for live B.
+    const r43KnownB = { pid: 9_447, startedAtMs: 2_000, launchNonce: 'r43-known-B' }
+    await rm(pidPath, { force: true })
+    const healthR435 = vi.spyOn(daemonHealth, 'checkDaemonHealth').mockResolvedValue('unreachable')
+    const sessionsR435 = vi.spyOn(launchPaths, 'getAliveDaemonSessionCount').mockResolvedValue(2)
+    const warnR435 = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    const trackR435 = vi
+      .spyOn(daemonLifecycleEvent, 'trackDaemonRetired')
+      .mockImplementation(() => {})
+    const spawnerR435 = new DaemonSpawner({
+      runtimeDir: dir,
+      launcher: async (_s, _t, _p, _n, _sig, _r, _c, _rr, onIncumbentReplaced, knownOwner) => {
+        const preserved = await prepareDaemonReplacement({
+          runtimeDir: dir,
+          socketPath,
+          tokenPath,
+          entryPath: '/entry',
+          recoveryDeadlineMs: Number.MAX_SAFE_INTEGER,
+          attributedReason: null,
+          initialOwner: null,
+          knownOwner,
+          adoptionIdentity: null,
+          releaseAdoptionClient: () => {},
+          takeAdoptionClient: () => null,
+          preserveDaemon: async () => {
+            throw Object.assign(new Error('ENOENT'), { code: 'ENOENT' })
+          },
+          launchNonce: 'r43-enoent-next',
+          onIncumbentReplaced
+        })
+        return preserved ?? { launchNonce: 'unexpected', shutdown: async () => {} }
+      }
+    })
+    try {
+      noteDaemonIncarnationObservedLive(spawnerR435, r43KnownB)
+      const respawnR435 = createCurrentDaemonRespawnHandler(spawnerR435, () => r43KnownB)
+      await expect(respawnR435('daemon_died')).rejects.toBeInstanceOf(DaemonEndpointOwnershipError)
+      expect(trackR435).not.toHaveBeenCalled()
+    } finally {
+      healthR435.mockRestore()
+      sessionsR435.mockRestore()
+      warnR435.mockRestore()
+      trackR435.mockRestore()
     }
   } finally {
     cleanupRelocatedSocketDir(dir)

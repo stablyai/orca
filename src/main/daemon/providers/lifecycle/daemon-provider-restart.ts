@@ -16,15 +16,14 @@ import { cleanupDaemonForProtocol } from '../../launch/daemon-protocol-cleanup'
 import * as restartState from './daemon-restart-state'
 import * as restartTeardown from './daemon-restart-teardown'
 export const createRestartedProvider = restartTeardown.createRestartedProvider
-import { clearSeveredDaemon, getSeveredDaemon } from './daemon-host-image-state'
+import * as hostImage from './daemon-host-image-state'
 import { sameEndpointIdentity } from '../../endpoint/identity/daemon-endpoint-incarnation'
 import { PROTOCOL_VERSION } from '../../protocol/daemon-protocol-version'
 
-export async function restartDaemon(
+export const restartDaemon = (
   options: restartState.RestartOptions = {}
-): Promise<restartState.RestartDaemonResult> {
-  return restartState.runCoalescedDaemonRestart(options, () => runRestartDaemon(options))
-}
+): Promise<restartState.RestartDaemonResult> =>
+  restartState.runCoalescedDaemonRestart(options, () => runRestartDaemon(options))
 
 async function runRestartDaemon(
   options: restartState.RestartOptions
@@ -47,7 +46,7 @@ async function runRestartDaemon(
       isRestartCanceled
     )
   }
-  const quarantine = getSeveredDaemon()
+  const quarantine = hostImage.getSeveredDaemon()
   const targeted = options.expectedDaemonPid !== undefined
   const elevated = !targeted && options.elevated === true
   const initial = daemonState.getDaemonProvider()
@@ -120,9 +119,9 @@ async function runRestartDaemon(
   const relayVerified =
     (!options.confirmedRelay && !relay) ||
     (await deferred.verifyRestartRelay(runtimeDir, relay, options.confirmedRelay))
-  const cleanupRelay = async () =>
+  const cleanupRelay = () =>
     incomplete || !relayVerified
-      ? { killedCount: 0, failure: 'partial' as const }
+      ? Promise.resolve({ killedCount: 0, failure: 'partial' as const })
       : deferred.cleanupCurrentProtocolRelayDaemon(runtimeDir, isRestartCanceled, relay)
   if (started && !adopted) {
     const { failure } = await cleanupRelay()
@@ -144,7 +143,8 @@ async function runRestartDaemon(
       runtimeDir,
       expectedOwner,
       options.endpointMayBeGone === true || !connected,
-      recoveryNonce
+      recoveryNonce,
+      (owner) => lifecycle.noteDaemonUnprovenLiveOwner(currentSpawner, owner)
     )
   }
   assertActive()
@@ -157,15 +157,14 @@ async function runRestartDaemon(
   await restartState.assertRestartSpawnerOwner(currentSpawner, expectedOwner, handle, assertActive)
   // Manual restart explicitly clears crash-loop containment so the UI can recover a wedged host.
   currentSpawner.resetRespawnWindow()
-  const fallbackKilledCount =
-    currentAdapter instanceof DegradedDaemonPtyProvider
-      ? await currentAdapter.shutdownFallbackSessions(isRestartCanceled)
-      : 0
+  const isDegraded = currentAdapter instanceof DegradedDaemonPtyProvider
+  const fallbackKilledCount = isDegraded
+    ? await currentAdapter.shutdownFallbackSessions(isRestartCanceled)
+    : 0
   assertActive()
-  const currentDaemonSessionIds =
-    currentAdapter instanceof DegradedDaemonPtyProvider
-      ? currentAdapter.getSessionIdsRoutedTo('current-daemon')
-      : []
+  const currentDaemonSessionIds = isDegraded
+    ? currentAdapter.getSessionIdsRoutedTo('current-daemon')
+    : []
   const killedCount =
     new Set([...currentOnly.getActiveSessionIds(), ...currentDaemonSessionIds]).size +
     fallbackKilledCount +
@@ -277,8 +276,8 @@ async function runRestartDaemon(
     committed = true
     lifecycle.reconcilePendingDeathsOnRestartCommit(currentSpawner, expectedOwner)
     listenerLifecycle.rebindLocalProviderListeners()
-    if (!targeted && getSeveredDaemon() === quarantine) {
-      clearSeveredDaemon()
+    if (!targeted && hostImage.getSeveredDaemon() === quarantine) {
+      hostImage.clearSeveredDaemon()
     }
     return {
       status: relayCleanup.failure ?? 'restarted',

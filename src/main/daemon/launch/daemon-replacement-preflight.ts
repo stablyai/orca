@@ -73,11 +73,13 @@ export async function prepareDaemonReplacement(
     )
   const wrapPreserveError = (
     error: unknown,
-    unprovenOwner?: incarnation.DaemonPidOwner | null
+    unprovenOwners?: readonly (incarnation.DaemonPidOwner | null | undefined)[],
+    requireOwnershipError = false
   ): never =>
     preflightGuard.throwPreflightPreserveError({
       error,
-      unprovenOwner,
+      unprovenOwners,
+      requireOwnershipError,
       signal: options.signal,
       blocked: blockedByRestart || options.isRestartCanceled?.() === true,
       ownershipError,
@@ -85,15 +87,16 @@ export async function prepareDaemonReplacement(
     })
   let pidRecord: Awaited<ReturnType<typeof incarnation.readDaemonPidRecordAsync>> = null
   const preserveObserved: typeof preserveDaemon = async (mode, connectedClient) => {
-    const liveOwner = adoptionIdentity ?? pidRecord ?? incumbent
+    const liveOwner =
+      adoptionIdentity ?? pidRecord ?? incumbent ?? options.getKnownOwner?.() ?? options.knownOwner
     try {
       return await preserveDaemon(mode, connectedClient)
     } catch (error) {
-      return wrapPreserveError(error, liveOwner)
+      return wrapPreserveError(error, [liveOwner], true)
     }
   }
   const reprobeOwner = async (
-    unprovenOwner?: incarnation.DaemonPidOwner | null
+    ...unprovenOwners: (incarnation.DaemonPidOwner | null | undefined)[]
   ): Promise<DaemonProcessHandle> => {
     options.signal?.throwIfAborted()
     try {
@@ -103,7 +106,7 @@ export async function prepareDaemonReplacement(
         currentHealth === 'healthy' ? undefined : 'degraded-new-pty-fallback'
       )
     } catch (error) {
-      return wrapPreserveError(error, unprovenOwner)
+      return wrapPreserveError(error, unprovenOwners)
     }
   }
   const retireIdle = async (reason: DaemonReplaceReason): Promise<DaemonProcessHandle | null> => {
@@ -114,7 +117,7 @@ export async function prepareDaemonReplacement(
     const current = await incarnation.readDaemonPidRecordAsync(pidPath)
     if (current && !incarnation.sameEndpointIdentity(incumbent, current)) {
       releaseAdoptionClient()
-      return reprobeOwner(current)
+      return reprobeOwner(incumbent, current)
     }
     const { pid, startedAtMs, launchNonce } = incumbent
     const expected = { pid, startedAtMs, launchNonce }
@@ -160,11 +163,11 @@ export async function prepareDaemonReplacement(
     !incarnation.sameEndpointIdentity(adoptionIdentity, pidRecord)
   ) {
     releaseAdoptionClient()
-    return reprobeOwner(pidRecord)
+    return reprobeOwner(adoptionIdentity, pidRecord)
   }
   const observed = adoptionIdentity ?? pidRecord
   if (observed && (!incumbent || !incarnation.sameEndpointIdentity(incumbent, observed))) {
-    return reprobeOwner(observed)
+    return reprobeOwner(incumbent, observed)
   }
   if (!mayReplace() && adoptionIdentity) {
     return reprobeOwner(adoptionIdentity)

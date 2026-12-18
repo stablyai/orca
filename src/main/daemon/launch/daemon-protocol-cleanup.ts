@@ -1,3 +1,4 @@
+import { inspectProcessLiveness } from '../endpoint/identity/daemon-process-inspection'
 import { claimAndUnlinkDaemonPidFile } from './daemon-pid-cleanup'
 import { sameEndpointIdentity } from '../endpoint/identity/daemon-endpoint-incarnation'
 import type { DaemonEndpointIdentity } from '../protocol/daemon-hello-protocol'
@@ -20,16 +21,7 @@ import {
   probeSocketConnect
 } from '../endpoint/publication/daemon-endpoint-probe'
 import { DaemonConnectionLostError } from '../protocol/daemon-errors'
-import {
-  isIdleCleanupDisconnectError,
-  probePreConnectCleanupResult,
-  readPidRecord,
-  safeCallback,
-  settleNonIdleShutdownExit,
-  toUnackedExitResult,
-  verifyUnackedShutdownExit,
-  type CleanupDaemonForProtocolOptions
-} from './daemon-cleanup-probes'
+import * as probes from './daemon-cleanup-probes'
 import { CLEAN_DISCONNECT_PROTOCOL_VERSION } from '../protocol/daemon-protocol-version'
 import { countLiveDaemonSessions, type ListSessionsResult } from '../protocol/daemon-rpc-contract'
 import { DAEMON_SHUTDOWN_TIMEOUT_MS } from './daemon-shutdown-deadline'
@@ -46,7 +38,7 @@ export async function cleanupDaemonForProtocol(
   protocolVersion: number,
   /** Targeted stops require an authenticated match. */
   expectedOwner?: number | DaemonEndpointIdentity,
-  options?: CleanupDaemonForProtocolOptions
+  options?: probes.CleanupDaemonForProtocolOptions
 ): Promise<OrphanedDaemonCleanupResult> {
   const expectedOwnerPid = typeof expectedOwner === 'number' ? expectedOwner : expectedOwner?.pid
   const socketPath = getDaemonSocketPath(runtimeDir, protocolVersion)
@@ -62,15 +54,21 @@ export async function cleanupDaemonForProtocol(
   }
   let observedPid =
     options?.observedPid ?? expectedOwnerPid ?? matchingClient?.getDaemonIdentity()?.pid
-  // Pin PID fallback and pre-v24 record cleanup before the first endpoint probe.
-  const beforeProbe =
-    !idleOnly && (typeof expectedOwner !== 'object' || options?.ownedLaunchNonce)
-      ? await readPidRecord(pidPath)
-      : null
+  // Pin PID fallback, pre-v24 record cleanup, and any differing live owner before the first endpoint probe.
+  const beforeProbe = !idleOnly ? await probes.readPidRecord(pidPath) : null
+  if (beforeProbe && options?.onLiveOwnerObserved && expectedOwner !== undefined) {
+    const differs =
+      typeof expectedOwner === 'object'
+        ? !sameEndpointIdentity(expectedOwner, beforeProbe.owner)
+        : beforeProbe.owner.pid !== expectedOwner
+    if (differs && inspectProcessLiveness(beforeProbe.owner.pid).status !== 'exited') {
+      probes.safeCallback(() => options.onLiveOwnerObserved?.(beforeProbe.owner))
+    }
+  }
   const preProbeLegacyPid = protocolVersion < CLEAN_DISCONNECT_PROTOCOL_VERSION ? beforeProbe : null
 
   if (!reusableClient) {
-    const preConnect = await probePreConnectCleanupResult({
+    const preConnect = await probes.probePreConnectCleanupResult({
       socketPath,
       pidPath,
       idleOnly,
@@ -93,7 +91,7 @@ export async function cleanupDaemonForProtocol(
       (typeof expectedOwner === 'object' && (!owner || !sameEndpointIdentity(expectedOwner, owner)))
     ) {
       if (owner) {
-        safeCallback(() => options?.onLiveOwnerObserved?.(owner))
+        probes.safeCallback(() => options?.onLiveOwnerObserved?.(owner))
       }
       throw new DaemonEndpointOwnershipError(
         'Daemon cleanup aborted: the endpoint is owned by a different daemon than expected'
@@ -162,10 +160,10 @@ export async function cleanupDaemonForProtocol(
       try {
         await client.request('shutdown', { killSessions: true })
         shutdownAccepted = true
-        safeCallback(options?.onShutdownAcknowledged)
+        probes.safeCallback(options?.onShutdownAcknowledged)
       } catch (error) {
         // A disconnect can precede the reply, but a failed write can leave every pane alive.
-        ;({ shutdownAccepted } = await verifyUnackedShutdownExit({
+        ;({ shutdownAccepted } = await probes.verifyUnackedShutdownExit({
           socketPath,
           pidPath,
           observedPid,
@@ -182,7 +180,7 @@ export async function cleanupDaemonForProtocol(
       throw error
     }
     if (idleOnly) {
-      if (!isIdleCleanupDisconnectError(error)) {
+      if (!probes.isIdleCleanupDisconnectError(error)) {
         return { cleaned: false, killedCount: 0 }
       }
       idleTransportFailed = true
@@ -199,7 +197,7 @@ export async function cleanupDaemonForProtocol(
           (options?.targetConfirmedExited === true ||
             isTargetDaemonProcessExited(observedPid, shutdownTarget))
         ) {
-          safeCallback(() => options?.onTargetStopped?.({ killedRelayCount }))
+          probes.safeCallback(() => options?.onTargetStopped?.({ killedRelayCount }))
         }
         // A targeted stop never kills by pid: the owner it would find may be a replacement.
         throw error instanceof DaemonEndpointOwnershipError
@@ -219,7 +217,7 @@ export async function cleanupDaemonForProtocol(
         }
       })
       if (outcome.killed) {
-        safeCallback(options?.onShutdownAccepted)
+        probes.safeCallback(options?.onShutdownAccepted)
       }
       if (
         !ownerAbsent &&
@@ -231,7 +229,10 @@ export async function cleanupDaemonForProtocol(
         ownerAbsent = true
       }
       if (outcome.killed || ownerAbsent) {
-        safeCallback(() => options?.onTargetStopped?.({ killedRelayCount }))
+        probes.safeCallback(() => options?.onTargetStopped?.({ killedRelayCount }))
+      }
+      if (outcome.observedLiveOwner) {
+        probes.safeCallback(() => options?.onLiveOwnerObserved?.(outcome.observedLiveOwner!))
       }
       if (outcome.liveOwnerSurvived) {
         // A surviving owner prevents a replacement from publishing; do not report successful cleanup.
@@ -256,7 +257,7 @@ export async function cleanupDaemonForProtocol(
       observedPid,
       reusableClient ? idleRetireWaitMs : IDLE_ERROR_EXIT_WAIT_MS
     )
-    return toUnackedExitResult(waitStatus, 'retired')
+    return probes.toUnackedExitResult(waitStatus, 'retired')
   }
 
   if (
@@ -281,7 +282,7 @@ export async function cleanupDaemonForProtocol(
         ? { cleaned: true, killedCount, killedRelayCount, idleOutcome: 'retired' }
         : { cleaned: false, killedCount: 0, idleOutcome }
     }
-    await settleNonIdleShutdownExit({
+    await probes.settleNonIdleShutdownExit({
       socketPath,
       pidPath,
       observedPid,
@@ -309,10 +310,10 @@ export async function cleanupDaemonForProtocol(
   }
 
   if (shutdownAccepted) {
-    safeCallback(options?.onShutdownAccepted)
+    probes.safeCallback(options?.onShutdownAccepted)
   }
   if (didRequestShutdown) {
-    safeCallback(() => options?.onTargetStopped?.({ killedRelayCount }))
+    probes.safeCallback(() => options?.onTargetStopped?.({ killedRelayCount }))
   }
   return { cleaned: didRequestShutdown, killedCount, killedRelayCount }
 }

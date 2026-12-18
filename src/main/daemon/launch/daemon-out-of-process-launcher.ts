@@ -1,10 +1,7 @@
 import { runHostDaemonLaunch } from '../../startup/quit/host-shutdown-state'
 import { randomUUID } from 'node:crypto'
 import { getAppEnvironment } from '../../../shared/app-lifecycle/app-environment'
-import {
-  DAEMON_CHILD_STARTUP_TIMEOUT_MS,
-  resolveAotDaemonRustPtyHostBin
-} from './daemon-launched-child-spawn'
+import * as childSpawn from './daemon-launched-child-spawn'
 import { beginDaemonAdoption, holdDaemonAdoptionLease } from './daemon-endpoint-adoption'
 import { assertNoLiveGuardBeforeSpawn, leaseOrCleanupLaunchedChild } from './daemon-preflight-guard'
 import type { DaemonClient } from '../transport/client/daemon-client'
@@ -14,10 +11,7 @@ import * as launchedChild from './daemon-launched-child'
 import { getDaemonEntryPath, probeDaemonSocket as probeSocket } from './daemon-launch-paths'
 import { materializeRelocatedDaemonHost } from '../executable-host/windows/daemon-host-relocation'
 import { pruneDaemonHostStaging } from '../executable-host/windows/daemon-host-prune'
-import {
-  appImageDaemonIdentityPath,
-  resolveAppImageDaemonLaunch
-} from '../executable-host/linux/daemon-appimage-launch'
+import * as appImageLaunch from '../executable-host/linux/daemon-appimage-launch'
 import { resolveAppImageGenerationDaemonLaunch } from '../executable-host/linux/daemon-appimage-generation-launch'
 import { waitForAppImageCopyPreExtraction } from '../../cli/appimage/appimage-copy-pre-extraction'
 import * as macFork from '../executable-host/macos/macos-daemon-fork-reason'
@@ -33,7 +27,7 @@ import type { DaemonEndpointIdentity } from '../protocol/daemon-hello-protocol'
 
 // The fork fallback's readiness wait plus the lease and adapter connects must still fit the gate.
 const MAC_STABLE_LAUNCH_HANDOFF_MS =
-  LOCAL_PTY_STARTUP_FAIL_OPEN_TIMEOUT_MS - DAEMON_CHILD_STARTUP_TIMEOUT_MS - 5_000
+  LOCAL_PTY_STARTUP_FAIL_OPEN_TIMEOUT_MS - childSpawn.DAEMON_CHILD_STARTUP_TIMEOUT_MS - 5_000
 
 export function createOutOfProcessLauncher(
   runtimeDir: string,
@@ -87,7 +81,7 @@ export function createOutOfProcessLauncher(
         )
       try {
         const environment = getAppEnvironment()
-        const appImage = resolveAppImageDaemonLaunch({
+        const appImage = appImageLaunch.resolveAppImageDaemonLaunch({
           entryPath,
           appPath: environment.getAppPath(),
           appVersion: environment.getVersion()
@@ -107,6 +101,8 @@ export function createOutOfProcessLauncher(
           startupTimeoutMs,
           spawnAdmission
         }
+        const assertNoLiveGuard = () =>
+          assertNoLiveGuardBeforeSpawn(getKnownOwner, onIncumbentReplaced)
         const spawnDaemonProcess = async (
           overrides: Partial<typeof launchParams> & {
             macLabelSuffix?: string
@@ -115,9 +111,13 @@ export function createOutOfProcessLauncher(
             macDeadlineMs: number
             gen: typeof extractedGeneration
             pruneStaging?: boolean
+            checkLiveGuard?: boolean
           }
         ) => {
           signal?.throwIfAborted()
+          if (overrides.checkLiveGuard) {
+            assertNoLiveGuard()
+          }
           const targetParams = { ...launchParams, ...overrides }
           const macResult = await launchMacDaemonFromStableBundle(
             {
@@ -156,7 +156,7 @@ export function createOutOfProcessLauncher(
             resolveDaemonFdClosingExec(),
             policy.entryFileName === 'daemon-relay-entry.js'
               ? Promise.resolve(undefined)
-              : resolveAotDaemonRustPtyHostBin(relocatedHost?.execPath)
+              : childSpawn.resolveAotDaemonRustPtyHostBin(relocatedHost?.execPath)
           ])
           signal?.throwIfAborted()
           const launched = await launchedChild.launchDaemonChild(
@@ -167,7 +167,8 @@ export function createOutOfProcessLauncher(
               appImage: relocatedHost ? undefined : (appImage ?? undefined),
               extractedGeneration: overrides.gen ?? undefined,
               fdClosingExec,
-              rustPtyHostBin
+              rustPtyHostBin,
+              beforeSpawn: overrides.checkLiveGuard ? assertNoLiveGuard : undefined
             },
             signal
           )
@@ -225,7 +226,7 @@ export function createOutOfProcessLauncher(
           tokenPath,
           entryPath:
             extractedGeneration?.identityPath ??
-            (appImage ? appImageDaemonIdentityPath(appImage) : entryPath),
+            (appImage ? appImageLaunch.appImageDaemonIdentityPath(appImage) : entryPath),
           recoveryDeadlineMs,
           attributedReason: replaceReason ?? null,
           initialOwner,
@@ -247,7 +248,7 @@ export function createOutOfProcessLauncher(
         if (preservedHandle) {
           return preservedHandle
         }
-        assertNoLiveGuardBeforeSpawn(getKnownOwner, onIncumbentReplaced)
+        assertNoLiveGuard()
 
         const launchGeneration = await refreshAppImageGeneration()
         if (generation && 'fallback' in generation) {
@@ -261,7 +262,8 @@ export function createOutOfProcessLauncher(
             macLabelSuffix: policy.macLaunchdLabelSuffix,
             macDeadlineMs: launchStartedAtMs + MAC_STABLE_LAUNCH_HANDOFF_MS,
             gen: launchGeneration,
-            pruneStaging: true
+            pruneStaging: true,
+            checkLiveGuard: true
           })
           if (spawned.kind === 'mac') {
             return spawned.handle
