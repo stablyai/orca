@@ -36,6 +36,8 @@ export function useMobileHostModelCatalogUpgrade(args: {
   worktree?: string
   /** The chat has a turn or a send, so its answers are its own account's, which a new chat may no longer pin. */
   hasTurn?: boolean
+  /** A new chat's unpicked reported model may establish the configured default; refresh the next chat's first-frame cache. */
+  reportedUnpickedModel?: boolean
   fence: number | null
   optionCatalog: AgentSessionOptionCatalog | null
   receiveCatalog: (
@@ -63,6 +65,7 @@ export function useMobileHostModelCatalogUpgrade(args: {
     updateOptionState,
     worktree
   } = args
+  const reportedUnpickedModel = args.reportedUnpickedModel === true
   const receiver = useRef(args.receiveCatalog)
   const recordsNewChat = useRef(newLaunch && args.hasTurn !== true)
   const recordingWait = useRef<string | null>(null)
@@ -182,6 +185,7 @@ export function useMobileHostModelCatalogUpgrade(args: {
     newLaunch,
     onListingLanded,
     optionCatalog,
+    reportedUnpickedModel,
     sessionId,
     selectedModel,
     updateOptionState,
