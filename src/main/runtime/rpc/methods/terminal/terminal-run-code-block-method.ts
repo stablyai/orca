@@ -7,7 +7,7 @@ import { resolveStartupShell } from '../../../../../shared/agent-launch/startup/
 import { resolveLocalWindowsAgentStartupShell } from '../../../../../shared/shell/launch/windows-terminal-shell'
 import { agentLaunchPlatformForScope } from '../../../terminal/launch/agent-launch-scope-runtime'
 import { isWslUncPath } from '../../../../../shared/file-access/wsl-paths'
-import { resolveEffectiveWindowsTerminalShellAsync } from '../../../../pty/shell-startup/git-bash'
+import { resolveWindowsGitBashShellOverrideAsync } from '../../../../pty/shell-startup/git-bash-shell-override'
 
 // A minute past the client's own cap, so a connected client reports the timeout itself first.
 const CODE_BLOCK_RUN_HOST_CAP_MS = CODE_BLOCK_RUN_HARD_TIMEOUT_MS + 60_000
@@ -33,11 +33,11 @@ export const TERMINAL_RUN_CODE_BLOCK_METHODS = [
         !workspace.connectionId && isWslUncPath(workspace.path)
           ? 'linux'
           : agentLaunchPlatformForScope(store, workspace)
-      // A missing Git Bash spawns PowerShell, so validate against the shell launch will use.
+      // Git Bash goes by its path: one gone by spawn time fails to start instead of opening PowerShell.
       const windowsShell =
         platform === 'win32' && !workspace.connectionId
           ? (
-              await resolveEffectiveWindowsTerminalShellAsync(
+              await resolveWindowsGitBashShellOverrideAsync(
                 store.getSettings().terminalWindowsShell
               )
             )?.trim() || 'powershell.exe'
@@ -57,8 +57,10 @@ export const TERMINAL_RUN_CODE_BLOCK_METHODS = [
         shell,
         mark
       )
-      const terminal = await runtime.createTerminal(params.worktree, {
+      // The workspace and directory checked above: a floating one gone meanwhile fails, not falls back.
+      const terminal = await runtime.createTerminal(`id:${workspace.id}`, {
         wslUserAct: true,
+        cwd: workspace.path,
         // Spawned in the shell the script was checked for, even if the setting changes meanwhile.
         ...(windowsShell ? { shellOverride: windowsShell } : {}),
         command,
