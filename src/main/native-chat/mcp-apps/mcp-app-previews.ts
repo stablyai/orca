@@ -33,13 +33,13 @@ const completions = new BoundedMap<string, Capture>({ maxEntries: 256 })
 
 // A journal revision can be queued after capture. If the sink closes, no outcome may arrive.
 const publishing = new Map<string, symbol>()
-export function trackMcpAppPublication(revision: string) {
+export function trackMcpAppPublication(viewId: string) {
   const token = Symbol()
-  publishing.set(revision, token)
+  publishing.set(viewId, token)
   const finish = () => {
     clearTimeout(timeout)
-    if (publishing.get(revision) === token) {
-      publishing.delete(revision)
+    if (publishing.get(viewId) === token) {
+      publishing.delete(viewId)
     }
   }
   const timeout = setTimeout(finish, 30_000)
@@ -53,7 +53,7 @@ export async function resolveMcpAppCompletion(
   if (!app.previewState || !app.revision) {
     return app
   }
-  if (running.has(app.revision) || publishing.has(app.revision)) {
+  if (running.has(app.revision) || (app.viewId && publishing.has(app.viewId))) {
     return { ...app, previewState: 'running' }
   }
   const result = await completions.get(app.revision)

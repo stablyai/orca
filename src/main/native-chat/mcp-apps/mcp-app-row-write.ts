@@ -20,8 +20,8 @@ export function writeMcpAppRow(
     const bytes = estimateStructuredAgentSessionItemBytes(identity, body)
     const app = body.kind === 'tool-call' ? body.mcpAppView : undefined
     const finish =
-      previous && app && !app.cancelled && !app.previewState
-        ? trackMcpAppPublication(previous)
+      previous && app?.viewId && !app.cancelled && !app.previewState
+        ? trackMcpAppPublication(app.viewId)
         : undefined
     const admission = sink.tryReviseResolvedItemAndPublish(
       bytes,
