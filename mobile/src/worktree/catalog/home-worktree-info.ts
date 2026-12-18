@@ -150,7 +150,31 @@ function listedWorkspaces(
   botHomeIds: readonly string[] = []
 ): readonly Worktree[] {
   const botHomes = new Set(botHomeIds)
-  return rows.filter((row) => row.isArchived !== true && !botHomes.has(row.worktreeId))
+  const listed: Worktree[] = []
+  for (const row of rows) {
+    if (row.isArchived === true || botHomes.has(row.worktreeId)) {
+      continue
+    }
+    // Home accepts sparse catalog rows. The list searches and renders these fields as strings.
+    if (
+      [row.repo, row.repoId, row.displayName, row.branch, row.path].every(
+        (field) => typeof field === 'string'
+      )
+    ) {
+      listed.push(row)
+      continue
+    }
+    const repo = typeof row.repo === 'string' ? row.repo : ''
+    listed.push({
+      ...row,
+      repo,
+      repoId: typeof row.repoId === 'string' ? row.repoId : repo || row.worktreeId,
+      displayName: typeof row.displayName === 'string' ? row.displayName : '',
+      branch: typeof row.branch === 'string' ? row.branch : '',
+      path: typeof row.path === 'string' ? row.path : ''
+    })
+  }
+  return listed
 }
 
 /** The host card's worktree line, or null when nothing is known yet. */
