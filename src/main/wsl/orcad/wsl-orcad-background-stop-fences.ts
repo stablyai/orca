@@ -7,7 +7,8 @@ import type { RemoteCommandChannel } from '../../managed-server/install/remote-i
 import type { OrcadHostTransport } from '../../managed-server/install/orcad-host-transport'
 import {
   noteWslDistroMayHaveStopped,
-  onWslDistroGateNote
+  onWslDistroGateNote,
+  readWslDistroRunningState
 } from '../discovery/wsl-background-distro-gate'
 import { wslDistroHolderKey } from '../discovery/wsl-distro-holder-record'
 import { isWslUserActFor } from '../discovery/wsl-user-act-scope'
@@ -157,6 +158,26 @@ export function assertNoUnprovenWslStop(distro: string): void {
 export function assertNoBackgroundStopAtSpawn(distro: string): void {
   assertNoHeldBackgroundStop(distro)
   assertNoUnprovenWslStop(distro)
+}
+
+/**
+ * `assertBackgroundStillRunning`, then a running list probed now. Why: a stop nothing reported yet
+ * (`wsl --terminate` with no Orca wsl.exe in the distro) leaves no note or mark to prove past, and
+ * its own notes land after the next spawn. Inside a user act or connect it reads nothing.
+ */
+export async function proveBackgroundRunningNow(distro: string): Promise<void> {
+  await assertBackgroundStillRunning(distro)
+  if (exempt(distro)) {
+    return
+  }
+  const state = await readWslDistroRunningState(distro, { startedAfter: performance.now() })
+  if (state === 'unverifiable') {
+    throw new WslDistroUnverifiableConnectError(distro)
+  }
+  if (state === 'stopped') {
+    noteWslDistroMayHaveStopped(distro, { seen: true })
+    throw new WslDistroConfirmedStoppedError(distro)
+  }
 }
 
 /**
