@@ -3,6 +3,7 @@ import {
   normalizeExecutionHostId,
   type ExecutionHostId
 } from '../../../../src/shared/execution-host/execution-host'
+import type { MobileRelayServerWorktreeRow } from '../../../../src/shared/remote-runtime/relay/mobile-relay-hosts-contract'
 import type { RuntimeWorktreeAgentRow } from '../../../../src/shared/worktree/catalog/runtime-worktree-contracts'
 import type { WorkspaceLineage } from '../../../../src/shared/worktree/lineage-types'
 import { translate, type Translate } from '../../i18n/mobile-i18n'
@@ -71,10 +72,11 @@ export type HostWorktreeInfo = {
 
 export function homeAgentEntries(
   // A WSL host's rows carry these too, so its agents list as the desktop's own do.
-  worktrees: readonly Pick<
+  worktrees: readonly (Pick<
     HomeWorktreeSummary,
     'worktreeId' | 'hostId' | 'identity' | 'displayName' | 'repo' | 'branch' | 'agents'
-  >[],
+  > &
+    Pick<MobileRelayServerWorktreeRow, 'relayedSshHostId'>)[],
   botByHomeId: ReadonlyMap<string, HomeAgentBot> = new Map()
 ): HomeAgentEntry[] {
   return worktrees.flatMap((worktree) => {
@@ -83,7 +85,7 @@ export function homeAgentEntries(
     }
     const bot = botByHomeId.get(worktree.worktreeId)
     const workspaceHostId = normalizeExecutionHostId(
-      worktree.identity?.executionHostId ?? worktree.hostId
+      worktree.identity?.executionHostId ?? worktree.relayedSshHostId ?? worktree.hostId
     )
     return worktree.agents.map((agent) => ({
       worktreeId: worktree.worktreeId,
