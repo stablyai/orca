@@ -30459,7 +30459,16 @@
       "agentInChat": "This chat's agent",
       "agentInChatHelp": "A run in a chat continues on that chat's agent.",
       "sessionInChat": "Continues the chat",
-      "agentSameAsBot": "Same as {{name}}"
+      "agentSameAsBot": "Same as {{name}}",
+      "runsInChatDeleted": "{{title}} (deleted)",
+      "runsInChatClosed": "{{title}} (closed)",
+      "runsInOtherChats": "Another chat",
+      "runsInChatsLoading": "Loading chats…",
+      "runsInChatsReadFailed": "Couldn't read {{name}}'s chats.",
+      "runsInNoOtherChats": "No other open chats",
+      "runsInChatGoneHome": "This chat is no longer available, so runs go to {{name}} instead.",
+      "runsInChatGoneHelp": "This chat was deleted, so its runs fail. Pick another chat.",
+      "runsInChatClosedHelp": "This chat doesn't take messages now, so its runs fail until it reopens."
     },
     "botEvents": {
       "label": "Events",
