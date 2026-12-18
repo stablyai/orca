@@ -30832,6 +30832,9 @@
       "relayConsent": "Start a relay from the Orca desktop connected to this device.",
       "manage": "Manage device sharing on this host",
       "empty": "Connect an Android device or create a simulator on this host to configure access."
+    },
+    "sharedSimulator": {
+      "textUnavailable": "Shared simulators support individual keys only. Paste and composed text are unavailable."
     }
   },
   "ephemeralVm": {

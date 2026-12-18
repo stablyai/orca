@@ -8,8 +8,10 @@ import {
   type FocusEvent,
   type KeyboardEvent
 } from 'react'
-import { toast } from 'sonner'
-import { translate } from '@/i18n/i18n'
+import {
+  showSharedSimulatorTextUnavailable,
+  showEmulatorKeyboardPasteResult
+} from './emulator-keyboard-notifications'
 import { syncSimulatorKeyboardLayout, typeEmulatorText } from './emulator-keyboard-runtime'
 import { isMacUserAgent } from '@/app-shell/platform/user-agent-platform'
 import type { ServeSimKeyboardFrame } from '../../../../../shared/emulator/emulator-keyboard-frame'
@@ -18,7 +20,7 @@ import {
   KEYBOARD_FRAME_DELAY_MS,
   type ScrcpyKeyboard
 } from '../streaming/use-emulator-control-stream'
-import { pasteTextIntoEmulator, type EmulatorKeyboardPasteResult } from './emulator-keyboard-paste'
+import { pasteTextIntoEmulator } from './emulator-keyboard-paste'
 import {
   HeldSimulatorInput,
   simulatorKeyFrames,
@@ -33,7 +35,8 @@ type UseEmulatorScreenKeyboardArgs = {
   /** Set for Android panes, which have no serve-sim socket for HID frames. */
   scrcpyKeyboard: ScrcpyKeyboard | null
   sendKeyboardFrames: (frames: ServeSimKeyboardFrame[]) => boolean
-  worktreeId: string
+  /** A relayed simulator only accepts input over its own HID socket. */
+  worktreeId: string | null
 }
 
 export function useEmulatorScreenKeyboard({
@@ -61,7 +64,10 @@ export function useEmulatorScreenKeyboard({
         captureActiveRef.current && sendKeyboardFrames(frames)
           ? (frames.length - 1) * KEYBOARD_FRAME_DELAY_MS
           : null,
-      typeText: (text) => typeEmulatorText(worktreeId, text)
+      typeText: async (text) =>
+        worktreeId === null
+          ? showSharedSimulatorTextUnavailable()
+          : typeEmulatorText(worktreeId, text)
     }),
     [sendKeyboardFrames, worktreeId]
   )
@@ -75,7 +81,7 @@ export function useEmulatorScreenKeyboard({
     })
 
   const syncKeyboardLayout = useCallback((): void => {
-    if (scrcpyKeyboard) {
+    if (scrcpyKeyboard || worktreeId === null) {
       return
     }
     const syncId = ++layoutSyncIdRef.current
@@ -268,6 +274,9 @@ export function useEmulatorScreenKeyboard({
       event.preventDefault()
       event.stopPropagation()
 
+      if (worktreeId === null) {
+        return showSharedSimulatorTextUnavailable()
+      }
       cancelActivePaste()
       const pasteRequestId = pasteRequestIdRef.current
       const paste = pasteTextIntoEmulator({
@@ -297,27 +306,4 @@ export function useEmulatorScreenKeyboard({
     keyboardProxyRef,
     ...keyboardProxyHandlers
   }
-}
-
-function showEmulatorKeyboardPasteResult(result: EmulatorKeyboardPasteResult): void {
-  if (result.status !== 'rejected' || result.reason === 'empty') {
-    return
-  }
-
-  if (result.reason === 'too-large') {
-    toast.error(
-      translate(
-        'auto.components.emulator.pane.useEmulatorScreenKeyboard.pasteTooLarge',
-        'Paste is too large for emulator keyboard input.'
-      )
-    )
-    return
-  }
-
-  toast.error(
-    translate(
-      'auto.components.emulator.pane.useEmulatorScreenKeyboard.pasteTargetUnavailable',
-      'Emulator keyboard paste failed because the device is not ready.'
-    )
-  )
 }

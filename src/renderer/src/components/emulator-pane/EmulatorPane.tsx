@@ -152,7 +152,8 @@ export default function EmulatorPane({ tab, worktreeId, isActive = true }: Emula
             </p>
           ) : null}
           <EmulatorDeviceFrame
-            worktreeId={worktreeId}
+            key={deviceId}
+            worktreeId={sharedIos ? null : worktreeId}
             deviceId={deviceId}
             previewUrl={previewUrl}
             wsUrl={wsUrl}

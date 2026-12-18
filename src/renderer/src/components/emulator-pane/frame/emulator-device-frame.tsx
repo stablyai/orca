@@ -36,7 +36,7 @@ import { useWindowStreamVisible as useEmulatorStreamWindowVisible } from '../../
 import { useEmulatorWheelGesture } from '../input/use-emulator-wheel-gesture'
 
 type EmulatorDeviceFrameProps = {
-  worktreeId: string
+  worktreeId: string | null
   deviceId?: string
   previewUrl?: string
   wsUrl?: string
