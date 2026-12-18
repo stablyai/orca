@@ -3130,7 +3130,7 @@
       "tasksNeedsComputer": "Görevlerini görmek için bir bilgisayar bağlayın",
       "settings": "Ayarlar",
       "artifacts": "Çıktılar",
-      "artifactsOn": "Çıktıları şu bilgisayarda aç"
+      "artifactsOn": "Çıktıları açacağınız bilgisayarı seçin"
     }
   },
   "hooks": {
