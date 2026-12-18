@@ -28,7 +28,11 @@ export function ArtifactDetailDrawer({
       <SheetContent
         side="right"
         showCloseButton={false}
-        onCloseAutoFocus={onClosed}
+        onCloseAutoFocus={(event) => {
+          if (!event.defaultPrevented) {
+            onClosed()
+          }
+        }}
         // Electron webviews cannot paint within transformed ancestors; suppress the sheet slide. Reserve macOS traffic-light width; the variable is zero on Windows/Linux.
         className="h-full w-[min(96rem,calc(100vw-var(--mac-traffic-lights-width,0px)))] max-w-none translate-x-0 p-0 sm:max-w-[min(96rem,calc(100vw-var(--mac-traffic-lights-width,0px)))] data-[state=closed]:translate-x-0 data-[state=open]:translate-x-0"
       >

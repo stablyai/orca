@@ -3,7 +3,7 @@ import { File, Paths } from 'expo-file-system'
 import { Platform } from 'react-native'
 import { randomV4Uuid } from '../../platform/random-v4-uuid'
 import { postMobileFeedback, type MobileFeedbackPostResult } from '../mobile-feedback-post'
-import { crashMessageLine, crashRouteLabel } from './crash-message-line'
+import { crashErrorName, crashMessageLine, crashRouteLabel } from './crash-message-line'
 import { normalizeCrashStack } from './crash-stack-frames'
 import {
   formatMobileCrashReportText,
@@ -88,7 +88,7 @@ export function crashErrorDetails(error: unknown): Record<string, unknown> {
   try {
     if (error instanceof Error) {
       return {
-        error_name: error.name,
+        error_name: crashErrorName(error.name),
         // The name too: a connection error can keep its wording there and only a host in the message.
         error_message: crashMessageLine(error.message, error.name),
         error_stack: normalizeCrashStack(error.stack)

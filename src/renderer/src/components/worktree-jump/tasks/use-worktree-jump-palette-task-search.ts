@@ -1,6 +1,7 @@
 import { useTranslate } from '@/i18n/use-translate'
 import { useGitHubTaskItems } from '@/lib/work-items/github/useGitHubTaskItems'
-import { useEffect, useEffectEvent, useMemo, useState } from 'react'
+import { useEffect, useEffectEvent, useMemo, useRef, useState } from 'react'
+import { useAppStore } from '@/store'
 import { useAppStoreFields } from '@/store/use-app-store-keys'
 import { useShallow } from '@/store/shallow'
 import { forEachWithConcurrency } from '../../../../../shared/concurrency/map-with-concurrency'
@@ -16,12 +17,18 @@ import type { WorktreeJumpPaletteLocalState } from '../state/use-worktree-jump-p
 import type { WorktreeJumpPaletteFilter } from '../results/use-worktree-jump-palette-filter'
 import {
   getRepoExecutionHostId,
+  parseExecutionHostId,
+  toRuntimeExecutionHostId,
   type ExecutionHostId
 } from '../../../../../shared/execution-host/execution-host'
+import { isRuntimeHostKnownUnreachable } from '../../../runtime/hosts/connections/runtime-host-connection-state'
 import { translateHostDisplayLabel } from '../../../runtime/hosts/display/execution-host-label'
 const TASK_SEARCH_DEBOUNCE_MS = 600
 
-type Input = Pick<WorktreeJumpPaletteStoreState, 'visible' | 'repos' | 'settings'> &
+type Input = Pick<
+  WorktreeJumpPaletteStoreState,
+  'visible' | 'repos' | 'settings' | 'runtimeStatusByEnvironmentId'
+> &
   Pick<WorktreeJumpPaletteLocalState, 'query'> &
   Pick<WorktreeJumpPaletteFilter, 'filter' | 'hostOptions' | 'filterModel' | 'defaultHostId'>
 type SearchSnapshot = {
@@ -45,7 +52,8 @@ export function useWorktreeJumpPaletteTaskSearch({
   filter,
   hostOptions,
   filterModel,
-  defaultHostId
+  defaultHostId,
+  runtimeStatusByEnvironmentId
 }: Input) {
   const t = useTranslate()
   const connectionScope = useAppStoreFields(
@@ -58,9 +66,22 @@ export function useWorktreeJumpPaletteTaskSearch({
   )
   const [snapshot, setSnapshot] = useState<SearchSnapshot | null>(null)
   const [retryNonce, setRetryNonce] = useState(0)
+  const forceHostRecheck = useRef(false)
   const hostLabels = useMemo(
     () => new Map(hostOptions.map((host) => [host.id, translateHostDisplayLabel(host, t)])),
     [hostOptions, t]
+  )
+  // Same skip as the Tasks page: a host still on its first check is asked.
+  const unreachableHostIds = useMemo(
+    () =>
+      new Set<string>(
+        [...runtimeStatusByEnvironmentId].flatMap(([environmentId, status]) =>
+          isRuntimeHostKnownUnreachable(status.snapshot)
+            ? [toRuntimeExecutionHostId(environmentId)]
+            : []
+        )
+      ),
+    [runtimeStatusByEnvironmentId]
   )
   const session = useMemo(() => ({ visible }), [visible])
   const effectiveFilter = {
@@ -87,6 +108,7 @@ export function useWorktreeJumpPaletteTaskSearch({
       repo.kind
     ]),
     connectionScope,
+    [...unreachableHostIds],
     retryNonce
   ])
   const buildRequests = useEffectEvent((signal: AbortSignal) =>
@@ -97,9 +119,24 @@ export function useWorktreeJumpPaletteTaskSearch({
       accountBackedTaskSourceHostId: defaultHostId,
       filter: effectiveFilter,
       hostLabels,
+      unreachableHostIds,
       signal
     })
   )
+  // The request a skipped host would have made was the dial that notices it came back; one status check stands in.
+  // `force` for a user's Retry, which must not wait out a failed host's backoff.
+  const recheckSkippedHosts = useEffectEvent((requests: readonly { hostId: ExecutionHostId }[]) => {
+    const force = forceHostRecheck.current ? ({ force: true } as const) : undefined
+    forceHostRecheck.current = false
+    for (const hostId of new Set(requests.map((request) => request.hostId))) {
+      const host = parseExecutionHostId(hostId)
+      if (host?.kind === 'runtime' && unreachableHostIds.has(hostId)) {
+        void useAppStore
+          .getState()
+          .refreshRuntimeEnvironmentStatus(host.environmentId, undefined, force)
+      }
+    }
+  })
   useEffect(() => {
     if (!searchEnabled) {
       return
@@ -141,6 +178,7 @@ export function useWorktreeJumpPaletteTaskSearch({
       publish()
     }, TASK_SEARCH_DEBOUNCE_MS + 200)
     const debounce = setTimeout(() => {
+      recheckSkippedHosts(requests)
       // Account sources go first so many repositories cannot hold their results behind a long queue.
       requests.sort(
         (a, b) =>
@@ -222,7 +260,10 @@ export function useWorktreeJumpPaletteTaskSearch({
       ) ?? EMPTY_FAILURES,
     [current?.failures, hostLabels]
   )
-  const retryTaskSearch = (): void => setRetryNonce((value) => value + 1)
+  const retryTaskSearch = (): void => {
+    forceHostRecheck.current = true
+    setRetryNonce((value) => value + 1)
+  }
   return {
     taskItems,
     taskSearchLoading: current?.loading ?? false,

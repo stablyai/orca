@@ -30,6 +30,7 @@ describe('mobile crash reports', () => {
       '    at anonymous (address at index.android.bundle:1:1492718)',
       '    at Rv (https://orca-page.local/h/secret-host/9f3c2d.js?token=abc:1:8812)',
       'render@orca-page://bundle/Users/kelvin/9f3c2d.js:1:99',
+      '    at boot (https://synthetic-laptop.ts.net:1:2)',
       '    at apply (native)'
     ].join('\n')
 
@@ -37,7 +38,8 @@ describe('mobile crash reports', () => {
       [
         'at anonymous (index.android.bundle:1:1492718)',
         'at Rv (9f3c2d.js:1:8812)',
-        'at render (9f3c2d.js:1:99)'
+        'at render (9f3c2d.js:1:99)',
+        'at boot (unknown:1:2)'
       ].join('\n')
     )
   })
@@ -85,6 +87,13 @@ describe('mobile crash reports', () => {
     // Android reports the exception's class apart from its message.
     expect(crashMessageLine('devbox', 'java.net.UnknownHostException')).toBe(WITHHELD_MESSAGE)
 
+    // React's link stays, without the arguments it carries.
+    expect(
+      crashMessageLine(
+        'Minified React error #31; visit https://react.dev/errors/31?args[]=kelvin%40devbox for the full message'
+      )
+    ).toBe('Minified React error #31; visit https://react.dev/errors/31 for the full message')
+
     for (const kept of [
       "undefined is not an object (evaluating 't.length')",
       "Cannot read properties of undefined (reading 'length')",
@@ -97,7 +106,6 @@ describe('mobile crash reports', () => {
       'state.local.items is not iterable',
       "e.foo is not a function. (In 'e.foo(e.width/2)', 'e.foo' is undefined)",
       'Cannot resolve a promise with itself',
-      'Minified React error #130; visit https://react.dev/errors/130?args[]=undefined&args[]= for the full message',
       'shared host not connected',
       'Unexpected server response: 502',
       'Bot link lookup cancelled'

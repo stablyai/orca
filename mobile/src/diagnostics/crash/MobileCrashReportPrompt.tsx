@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { Pressable, ScrollView, Text, View } from 'react-native'
+import { AppState, Pressable, ScrollView, Text, View } from 'react-native'
 import { ChevronDown, ChevronRight } from 'lucide-react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { BottomDrawer } from '../../components/bottom-drawer/BottomDrawer'
@@ -10,6 +10,7 @@ import { SheetHeader } from '../../components/nav-bar/SheetHeader'
 import { SheetPrimaryButton } from '../../components/sheets/SheetPrimaryButton'
 import { SheetSecondaryButton } from '../../components/sheets/SheetSecondaryButton'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
+import { currentAppStateStatus } from '../../platform/app-state-status'
 import { SettingsNote } from '../../settings/settings-screen-frame'
 import { radii, spacing, typography } from '../../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
@@ -39,8 +40,14 @@ export function MobileCrashReportPrompt() {
   // Each report is offered once per launch, one sheet at a time.
   const asked = useRef(new Set<string>())
   const open = useRef(false)
+  // A failed send leaves its report for the next launch, whatever closes the sheet.
+  const keptForRetry = useRef(false)
   const askNext = useCallback((): void => {
     try {
+      // A launch in the background (a push, on iOS) shows no sheet; ask when someone is looking.
+      if (currentAppStateStatus() !== 'active') {
+        return
+      }
       // One a failed send kept is not offered twice in a launch, and must not hold back the others.
       const next = mobileCrashStore.pending().find((saved) => !asked.current.has(saved.id))
       if (!next || open.current) {
@@ -48,8 +55,7 @@ export function MobileCrashReportPrompt() {
       }
       asked.current.add(next.id)
       open.current = true
-      // Asked once: closing the app on this sheet must not bring it back at every launch.
-      mobileCrashStore.dismiss(next.id)
+      keptForRetry.current = false
       setReport(next)
       setNotes('')
       setDetailsOpen(false)
@@ -63,21 +69,28 @@ export function MobileCrashReportPrompt() {
 
   useEffect(() => {
     askNext()
-    return mobileCrashStore.subscribe(askNext)
+    const unsubscribe = mobileCrashStore.subscribe(askNext)
+    const appState = AppState.addEventListener('change', askNext)
+    return () => {
+      unsubscribe()
+      appState.remove()
+    }
   }, [askNext])
 
   const contained = report ? isContainedMobileCrash(report) : false
 
+  // Asked once: a report the user closed the sheet on does not come back at the next launch.
   const close = (): void => {
+    if (report && !keptForRetry.current) {
+      mobileCrashStore.dismiss(report.id)
+    }
     open.current = false
     setVisible(false)
   }
 
   // The answer is no, even to a report a failed send had kept for the next launch.
   const dontSend = (): void => {
-    if (report) {
-      mobileCrashStore.dismiss(report.id)
-    }
+    keptForRetry.current = false
     close()
   }
 
@@ -93,7 +106,7 @@ export function MobileCrashReportPrompt() {
         setSending(false)
         if (!result.ok) {
           // Kept for the next launch, when the phone may be back online.
-          mobileCrashStore.markPending(report.id)
+          keptForRetry.current = true
           setFailed(true)
           return
         }
