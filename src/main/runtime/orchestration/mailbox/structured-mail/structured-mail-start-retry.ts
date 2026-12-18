@@ -1,3 +1,4 @@
+import { scheduleMailRecheck, type MailDatabaseOwner } from './structured-mail-recheck'
 import type { StructuredMailSendRow } from '../../db/messages/structured-mail-send-store'
 import type { StructuredMailboxPointerHost } from '../structured-pointer/structured-mailbox-pointer-host-contract'
 import { restoredMailNeedsRunningAgent } from '../structured-pointer/restored-mail-admission'
@@ -26,7 +27,7 @@ type MailboxRetryState = {
 /** Schedules bounded retries when a chat transiently fails to start or admit structured mail. */
 export class StructuredMailStartRetry {
   private readonly states = new Map<string, MailboxRetryState>()
-  private readonly timers = new Map<string, ReturnType<typeof setTimeout>>()
+  private readonly timers = new Map<string, () => void>()
   /** Sessions whose agent came up with no final hold yet to release: the next one recorded is released once. */
   private readonly readySessions = new Map<string, number>()
   /** Mailboxes each session held as final, so a status edge visits only its own. */
@@ -36,7 +37,8 @@ export class StructuredMailStartRetry {
   constructor(
     private readonly recheck: (mailboxHandle: string) => void,
     delaysMs: readonly number[] = DEFAULT_STRUCTURED_MAIL_START_RETRY_DELAYS_MS,
-    private readonly host?: Pick<StructuredMailboxPointerHost, 'mailHeld' | 'agentReady'>
+    private readonly host?: Pick<StructuredMailboxPointerHost, 'mailHeld' | 'agentReady'>,
+    private readonly getDb?: MailDatabaseOwner
   ) {
     this.delays = delaysMs
   }
@@ -255,7 +257,7 @@ export class StructuredMailStartRetry {
       released: (row: StructuredMailSendRow) =>
         this.states.get(mailboxHandle)?.released?.has(row.operation_id) === true,
       due: (row: StructuredMailSendRow) => {
-        if (mailHeld?.(row.session_id)) {
+        if (mailHeld?.(row.session_id, mailboxHandle)) {
           return false
         }
         if (firedThisPass) {
@@ -307,24 +309,26 @@ export class StructuredMailStartRetry {
   }
 
   private clearTimer(mailboxHandle: string): void {
-    const timer = this.timers.get(mailboxHandle)
-    if (timer) {
-      clearTimeout(timer)
-      this.timers.delete(mailboxHandle)
-    }
+    this.timers.get(mailboxHandle)?.()
+    this.timers.delete(mailboxHandle)
   }
 
   private armTimer(mailboxHandle: string, deadline: number, now = Date.now()): void {
     this.clearTimer(mailboxHandle)
-    const timer = setTimeout(
+    const cancel = scheduleMailRecheck(
+      Math.max(0, deadline - now),
       () => {
         this.timers.delete(mailboxHandle)
         this.recheck(mailboxHandle)
       },
-      Math.max(0, deadline - now)
+      () => this.forget(mailboxHandle),
+      this.getDb
     )
-    timer.unref?.()
-    this.timers.set(mailboxHandle, timer)
+    if (cancel) {
+      this.timers.set(mailboxHandle, cancel)
+    } else {
+      this.forget(mailboxHandle)
+    }
   }
 }
 

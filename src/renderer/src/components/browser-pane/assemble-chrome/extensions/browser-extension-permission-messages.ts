@@ -15,6 +15,28 @@ import {
 
 const MAX_NAMED_HOSTS = 3
 
+// Strongest first, so a one-line summary can show the riskiest access.
+const WARNING_RISK_RANK: Record<BrowserExtensionPermissionWarning, number> = {
+  debugger: 0,
+  nativeMessaging: 1,
+  screenCapture: 2,
+  historyWrite: 3,
+  history: 4,
+  management: 5,
+  privacy: 6,
+  proxy: 7,
+  contentSettings: 8,
+  clipboardRead: 9,
+  email: 10,
+  geolocation: 11,
+  topSites: 12,
+  bookmarks: 13,
+  downloads: 14,
+  clipboardWrite: 15,
+  blockContent: 16,
+  notifications: 17
+}
+
 function permissionMessage(
   warning: BrowserExtensionPermissionWarning,
   t: Translate = translate
@@ -98,20 +120,25 @@ function hostMessage(hostPermissions: string[], t: Translate = translate): strin
   )
 }
 
-/** Why skip unsupported ones: "It can" must not promise what Orca does not do; they get their own line. */
+/** Riskiest first. Why skip unsupported ones: the list must not promise what Orca does not do. */
 export function describeBrowserExtensionAccess(
   permissions: string[],
   hostPermissions: string[],
   t?: Translate
 ): string[] {
-  const messages = [
-    hostMessage(hostPermissions, t),
-    ...permissions
+  const warnings = new Set(
+    permissions
       .filter((permission) => unsupportedBrowserExtensionFeatures([permission]).length === 0)
       .map(browserExtensionPermissionWarning)
-      .map((warning) => (warning ? permissionMessage(warning, t) : null))
-  ]
-  return [...new Set(messages.filter((message): message is string => message !== null))]
+      .filter((warning) => warning !== null)
+  )
+  // "Read and change your browsing history" already covers reading it.
+  if (warnings.has('historyWrite')) {
+    warnings.delete('history')
+  }
+  const host = hostMessage(hostPermissions, t)
+  const ranked = [...warnings].sort((a, b) => WARNING_RISK_RANK[a] - WARNING_RISK_RANK[b])
+  return [...(host ? [host] : []), ...ranked.map((warning) => permissionMessage(warning, t))]
 }
 
 function featureLabel(feature: UnsupportedBrowserExtensionFeature): string {
@@ -121,16 +148,21 @@ function featureLabel(feature: UnsupportedBrowserExtensionFeature): string {
   }
 }
 
+/** What the extension asks for that Orca cannot do yet. */
+export function browserExtensionUnsupportedFeatureLabels(permissions: string[]): string[] {
+  return unsupportedBrowserExtensionFeatures(permissions).map(featureLabel)
+}
+
 /** One calm line naming what the extension asks for that Orca cannot do yet, or null. */
 export function describeUnsupportedBrowserExtensionFeatures(
   permissions: string[],
   t: Translate = translate
 ): string | null {
-  const features = unsupportedBrowserExtensionFeatures(permissions)
+  const features = browserExtensionUnsupportedFeatureLabels(permissions)
   if (features.length === 0) {
     return null
   }
   return t('browserExtensions.unsupported.line', 'Not available in Orca yet: {{features}}.', {
-    features: features.map(featureLabel).join(', ')
+    features: features.join(', ')
   })
 }
