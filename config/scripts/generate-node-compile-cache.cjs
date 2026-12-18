@@ -21,10 +21,11 @@ const GENERATION_MARKER = '.generating'
 const READY_MARKER = '.ready'
 const MANIFEST_FILE = 'manifest.json'
 // Release CI raises this: the x64 slice generates under Rosetta on the arm64 runner.
+const DEFAULT_GENERATION_TIMEOUT_MS = 120_000
 const GENERATION_TIMEOUT_MS =
   Number(process.env.TOPO_COMPILE_CACHE_TIMEOUT_MS) > 0
     ? Number(process.env.TOPO_COMPILE_CACHE_TIMEOUT_MS)
-    : 120_000
+    : DEFAULT_GENERATION_TIMEOUT_MS
 const KILL_ESCALATION_MS = 5_000
 const WIN_UNLOCK_TIMEOUT_MS = 15_000
 const MAX_OUTPUT_CHARS = 32_768
@@ -111,6 +112,10 @@ function createGenerationEnv(scratchDir, parentEnv = process.env) {
   env.APPDATA = join(homeDir, 'AppData', 'Roaming')
   env.LOCALAPPDATA = join(homeDir, 'AppData', 'Local')
   env[GENERATE_COMPILE_CACHE_ENV] = '1'
+  // A raised budget must reach the app's own ready/flush timer too; it stays under ours so the app reports first.
+  if (GENERATION_TIMEOUT_MS !== DEFAULT_GENERATION_TIMEOUT_MS) {
+    env.TOPO_COMPILE_CACHE_TIMEOUT_MS = String(GENERATION_TIMEOUT_MS - KILL_ESCALATION_MS * 6)
+  }
   env.TOPO_BACKGROUND_LAUNCH = '1'
   env.TOPO_DISABLE_MACOS_LOGIN_SHELL = '1'
   return env

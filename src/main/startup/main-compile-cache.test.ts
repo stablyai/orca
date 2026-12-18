@@ -530,6 +530,26 @@ describe('runMainCompileCacheGenerationPreflight', () => {
     expect(exits).toEqual([1])
   })
 
+  it('waits as long as the build script passed before giving up', () => {
+    vi.useFakeTimers()
+    const { mainDir } = makeTempAppTree()
+    const exits: number[] = []
+    runMainCompileCacheGenerationPreflight(mainDir, {
+      env: { [MAIN_COMPILE_CACHE_GENERATE_ENV]: '1', TOPO_COMPILE_CACHE_TIMEOUT_MS: '90000' },
+      isPackaged: true,
+      platform: 'linux',
+      whenReady: () => new Promise<void>(() => {}),
+      exit: (code) => exits.push(code),
+      hideDock: () => {},
+      generate: async () => 1
+    })
+
+    vi.advanceTimersByTime(60_000)
+    expect(exits).toEqual([])
+    vi.advanceTimersByTime(30_000)
+    expect(exits).toEqual([1])
+  })
+
   it('exits 0 on success and 1 on generation failure', async () => {
     const { mainDir } = makeTempAppTree()
     const okExits: number[] = []

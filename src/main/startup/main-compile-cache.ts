@@ -244,7 +244,11 @@ export function runMainCompileCacheGenerationPreflight(
     // Headless or non-macOS environments have no dock.
   }
   const exit = options.exit ?? ((code: number) => app.exit(code))
-  const timeoutMs = options.timeoutMs ?? MAIN_COMPILE_CACHE_GENERATE_TIMEOUT_MS
+  // The build script passes its budget, which release CI raises for the x64 slice under Rosetta.
+  const passedTimeoutMs = Number(env.TOPO_COMPILE_CACHE_TIMEOUT_MS)
+  const timeoutMs =
+    options.timeoutMs ??
+    (passedTimeoutMs > 0 ? passedTimeoutMs : MAIN_COMPILE_CACHE_GENERATE_TIMEOUT_MS)
   let settled = false
   const finish = (code: number): void => {
     if (settled) {
