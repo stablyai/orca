@@ -32,6 +32,14 @@ it('checks portable composer paths and reports every rejected image', async () =
   await writeFile(corner, header)
   expect(await pluginComposerImageErrors(root, manifest, 'folder')).toEqual([])
 
+  await writeFile(
+    file,
+    JSON.stringify({ ...theme, composerDecoration: { cornerPath: 'images/Frost.png' } })
+  )
+  expect(await pluginComposerImageErrors(root, manifest, 'commit')).toEqual([
+    expect.stringContaining('images/Frost.png')
+  ])
+
   header.writeUInt32BE(257, 20)
   await writeFile(corner, header)
   const composerDecoration = { ...theme.composerDecoration, path: 'missing.png' }

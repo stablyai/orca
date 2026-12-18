@@ -8,7 +8,10 @@ import { readPluginImageHeader } from '../../../shared/plugins/images/plugin-ima
 import { isPluginJsonObject } from '../../../shared/plugins/manifest/plugin-json-object'
 import type { PluginManifest } from '../../../shared/plugins/manifest/plugin-manifest'
 import { formatPluginSchemaIssues } from '../../../shared/plugins/manifest/plugin-schema-issues'
-import { PLUGIN_THEME_MAX_BYTES } from '../artifacts/plugin-artifact-validation'
+import {
+  assertExactPathSpelling,
+  PLUGIN_THEME_MAX_BYTES
+} from '../artifacts/plugin-artifact-validation'
 import {
   readContainedPluginArtifactBytes,
   readContainedPluginArtifactText
@@ -21,6 +24,7 @@ async function composerImageError(rootDir: string, path: string): Promise<string
       path,
       PLUGIN_IMAGE_RULES['theme-composer'].maxBytes
     )
+    await assertExactPathSpelling(rootDir, path)
     const info = readPluginImageHeader(bytes)
     return typeof info === 'string'
       ? info
@@ -66,7 +70,8 @@ export async function pluginComposerImageErrors(
         }
       }
     } catch (error) {
-      if (source === 'commit' || !(error instanceof SyntaxError)) {
+      // Invalid theme JSON has no usable art declaration. Folder validation reports the syntax error.
+      if (!(error instanceof SyntaxError)) {
         errors.push(`${label}: ${errorMessage(error)}`)
       }
     }

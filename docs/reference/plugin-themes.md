@@ -189,8 +189,9 @@ They work with the `data` profile and have no access to the draft.
 - Reduce Visual Effects and forced colors hide all composer art. Launch prompts and queued
   edits stay undecorated. The worker API `appearance.apply` only accepts colors.
 
-Run `orca plugin validate` on the plugin folder to check each image. The catalog release
-entry checks the files committed to Git, so commit any corrected artwork before generating it.
+From the plugin folder, run `orca plugin validate .` to check each image. Match the
+filename's capitalization exactly. The catalog release entry checks the files committed
+to Git, so commit any corrected artwork before generating it.
 
 ## Terminal themes
 

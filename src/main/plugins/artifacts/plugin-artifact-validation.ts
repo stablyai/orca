@@ -113,10 +113,10 @@ function declaredArtifactPaths(manifest: PluginManifest): DeclaredArtifact[] {
 }
 
 /** Why: APFS and NTFS resolve `dark.json` to a committed `DARK.json`, but Linux does not. */
-async function assertExactPathSpelling(
+export async function assertExactPathSpelling(
   rootDir: string,
   relativePath: string,
-  listDirectory: (dir: string) => Promise<string[]>
+  listDirectory: (dir: string) => Promise<string[]> = (dir) => readdir(dir)
 ): Promise<void> {
   let dir = resolve(rootDir)
   for (const segment of relativePath.split(/[\\/]/)) {
