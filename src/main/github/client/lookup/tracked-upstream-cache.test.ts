@@ -141,7 +141,11 @@ describe('doesTrackedUpstreamCacheConfigSignatureMatch', () => {
 
 describe('publishTrackedUpstreamSnapshot', () => {
   const now = 1_000_000
-  const entry = (expiresAt: number) => ({ expiresAt, upstreamsByBranchName: new Map() })
+  const entry = (branchesExpiresAt: number) => ({
+    branchesExpiresAt,
+    resolverExpiresAt: 0,
+    upstreamsByBranchName: new Map()
+  })
 
   beforeEach(() => {
     vi.useFakeTimers({ toFake: ['Date'] })

@@ -207,11 +207,25 @@ export function SourceControlPanelReady(props: SourceControlPanelReadyProps) {
           />
           {taskFolderRoute && props.activeWorktree.taskFolderRoot ? (
             <TaskFolderUnifiedSourceControl
-              key={props.activeWorktree.id}
+              key={JSON.stringify([
+                taskFolderRoute.hostId,
+                props.activeWorktree.id,
+                props.activeWorktree.taskFolderId
+              ])}
+              taskFolderId={props.activeWorktree.taskFolderId}
               route={taskFolderRoute}
               taskFolderRoot={props.activeWorktree.taskFolderRoot}
               members={props.activeWorktree.taskFolderMembers ?? []}
               anchorCheckoutPath={worktreePath}
+              anchorRetry={
+                model.isCommitting
+                  ? 'commit'
+                  : model.inFlightRemoteOpKind === 'push' ||
+                      model.inFlightRemoteOpKind === 'force_push' ||
+                      model.inFlightRemoteOpKind === 'publish'
+                    ? 'push'
+                    : null
+              }
               anchorContent={
                 <SourceControlPanelContent {...props} fileListHeader={fileListHeader} />
               }

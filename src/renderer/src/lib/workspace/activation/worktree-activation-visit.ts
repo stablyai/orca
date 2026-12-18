@@ -3,7 +3,7 @@ import { ORCA_SIDEBAR_INPUTS_IS_MAIN } from '../../../../../shared/sidebar-list/
 import type { AppState } from '@/store/types'
 import type { ActiveWorktreeStateTransition } from '@/store/slices/worktrees/session/worktree-selection-contract'
 import { stampWorktreeVisit } from '@/store/slices/worktrees/session/worktree-visit-recency'
-import { appendHistoryEntry } from '@/store/slices/ui/workspace-navigation-history'
+import { appendWorkspaceVisit } from '@/store/slices/ui/workspace-navigation-history'
 import { noteUserWorkspaceOpen } from './workspace-switch-user-act'
 
 type PreviousActive = { worktreeId: string | null; hostId: ExecutionHostId | null }
@@ -77,17 +77,6 @@ function stampActivationVisits(
   return visitState.lastVisitedAtByWorktreeId
 }
 
-// A de-duplicated append returns the whole input state; spreading it would undo the fresh visit stamps.
-function historyPatch({
-  worktreeNavHistory,
-  worktreeNavHistoryIndex
-}: Pick<AppState, 'worktreeNavHistory' | 'worktreeNavHistoryIndex'>): Pick<
-  AppState,
-  'worktreeNavHistory' | 'worktreeNavHistoryIndex'
-> {
-  return { worktreeNavHistory, worktreeNavHistoryIndex }
-}
-
 /** Folds the repo follow, recency stamps and nav-history entry into the activation write: each store write re-runs every subscriber's selector. */
 export function buildActivationStateTransition(
   state: VisitState & Pick<AppState, 'activeRepoId' | 'isNavigatingHistory'>,
@@ -117,7 +106,7 @@ export function buildActivationStateTransition(
               )
             }
           : {}),
-        ...(recordsHistory ? historyPatch(appendHistoryEntry(current, worktreeId)) : {})
+        ...(recordsHistory ? appendWorkspaceVisit(current, worktreeId) : {})
       }
     })
   }
@@ -126,10 +115,15 @@ export function buildActivationStateTransition(
 /** A user visit focuses the tab it shows; automation run retention keeps a tab once focused. */
 export function recordShownTabFocus(
   state: Pick<AppState, 'getActiveTab' | 'activateTab'>,
-  workspaceKey: string
+  workspaceKey: string,
+  plainReselect: boolean
 ): void {
   const shown = state.getActiveTab(workspaceKey)
   if (shown) {
-    state.activateTab(shown.id, { worktreeId: workspaceKey, preservePreview: true })
+    state.activateTab(shown.id, {
+      worktreeId: workspaceKey,
+      preservePreview: true,
+      recordFocus: !plainReselect || shown.lastFocusedAt === undefined
+    })
   }
 }

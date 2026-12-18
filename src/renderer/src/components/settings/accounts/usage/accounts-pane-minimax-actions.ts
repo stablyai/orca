@@ -5,6 +5,7 @@ import type { RuntimeClientTarget } from '../../../../../../shared/remote-runtim
 import { toast } from 'sonner'
 import { translate } from '@/i18n/i18n'
 import type { Translate } from '@/i18n/use-translate'
+import { displayIpcErrorMessage } from '@/runtime/errors/ipc-error'
 import {
   callMiniMaxCredentials,
   UsageCredentialsHostOutdatedError,
@@ -67,7 +68,8 @@ export function createMiniMaxCredentialActions(
         setAccess('outdated')
       }
       toast.error(options.failureMessage, {
-        description: error instanceof Error ? error.message : String(error)
+        description:
+          error instanceof Error ? displayIpcErrorMessage(error.message, t) : String(error)
       })
     } finally {
       setMiniMaxCredentialBusy(false)
@@ -88,9 +90,6 @@ export function createMiniMaxCredentialActions(
   const saveMiniMaxCookie = async (): Promise<void> => {
     const cookie = context.miniMaxCookieDraft.trim()
     if (!cookie) {
-      toast.error(
-        t('auto.components.settings.AccountsPane.2f24f244a4', 'MiniMax cookie is required.')
-      )
       return
     }
     await run('saveCookie', {
@@ -111,9 +110,6 @@ export function createMiniMaxCredentialActions(
   const saveMiniMaxApiKey = async (): Promise<void> => {
     const apiKey = context.miniMaxApiKeyDraft.trim()
     if (!apiKey) {
-      toast.error(
-        t('auto.components.settings.AccountsPane.d6f1b9b6a2', 'MiniMax API key is required.')
-      )
       return
     }
     await run('saveApiKey', {

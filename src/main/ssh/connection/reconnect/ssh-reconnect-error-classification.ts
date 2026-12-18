@@ -23,6 +23,10 @@ export function isAuthError(err: Error): boolean {
     msg.includes('all configured authentication methods failed') ||
     msg.includes('authentication failed') ||
     msg.includes('too many authentication failures') ||
+    msg.includes('fido_err_pin') ||
+    msg.includes('cannot sign with security key') ||
+    msg.includes('user verification required') ||
+    /key type sk-\S+ not supported/.test(msg) ||
     /permission denied(?:, please try again\.?| \([^)]*(?:publickey|password|keyboard-interactive|gssapi|hostbased)[^)]*\))/.test(
       msg
     ) ||

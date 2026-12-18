@@ -21,7 +21,9 @@ import { resolveProjectPrimaryMembersForWorktree } from './project-worktree-comp
 import { materializePlainFolderTaskFolder } from './plain-folder-task-folder'
 import { cleanupCompanionMembersForWorktree } from './project-worktree-companion-cleanup'
 
-type WorktreePathSettingsInput = Parameters<typeof getWorktreePathSettings>[1]
+type WorktreePathSettingsInput = Parameters<typeof getWorktreePathSettings>[1] & {
+  refreshLocalBaseRefOnWorktreeCreate?: boolean
+}
 
 // Why: ext4 caps a folder or ref file name at 255 UTF-8 bytes; this leaves room for a `-N` suffix and Git's `.lock`.
 const MAX_TASK_NAME_SEGMENT_BYTES = 240
@@ -94,16 +96,18 @@ export async function maybeMaterializePlainFolderTaskFolder(args: {
   requestedName?: string
   baseBranch?: string
   memberBaseBranches?: Record<string, string>
+  selectedGitMemberIds?: string[]
   fallbackId: string
 }): Promise<{
   taskFolderId: string
+  staleBaseWarning?: string
   taskFolderRoot: string
   members: TaskFolderMemberCheckout[]
 } | null> {
   if (getRepoExecutionHostId(args.repo) !== LOCAL_EXECUTION_HOST_ID) {
     return null
   }
-  const plan = resolveProjectPrimaryMembersForWorktree(args.store, args.repo)
+  const plan = resolveProjectPrimaryMembersForWorktree(args.store, args.repo, args)
   if (!plan) {
     return null
   }
@@ -118,6 +122,7 @@ export async function maybeMaterializePlainFolderTaskFolder(args: {
     taskRootPath,
     branchName,
     baseBranch: args.baseBranch,
+    refreshRemoteBase: args.settings.refreshLocalBaseRefOnWorktreeCreate,
     memberBaseBranches: args.memberBaseBranches
   })
 }

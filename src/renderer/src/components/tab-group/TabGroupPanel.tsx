@@ -305,6 +305,7 @@ export default function TabGroupPanel({
           activeTabContentType &&
           toVisibleTabType(activeTabContentType) === 'editor' && (
             <TabGroupEditorSlot
+              worktreeId={worktreeId}
               activeFileId={activeTabEntityId}
               activeViewStateId={activeTabId}
               isVisible={isVisible}

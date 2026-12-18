@@ -6,6 +6,7 @@ import {
 import { replacePersistentWebview } from '../host-guest/browser-webview-disposal'
 import { useShallow } from '@/store/shallow'
 import { useAppStore } from '../../../store/index'
+import { useAppStoreFields } from '@/store/use-app-store-keys'
 import { resolveBrowserWorkspaceOwner } from '@/lib/browser/workspace/browser-workspace-source-resolution'
 import { focusWorkspaceGridViewMember } from '@/lib/workspace/grid-view/workspace-grid-view-actions'
 import type { BrowserWorkspace } from '../../../../../shared/browser/workspaces/browser-workspace-types'
@@ -160,7 +161,13 @@ const BrowserPaneOverlayLayer = memo(function BrowserPaneOverlayLayer({
   isWorktreeActive: boolean
   isWorktreeFocused?: boolean
 }): React.JSX.Element {
-  const { browserTabs, unifiedTabs, groups, focusedGroupId } = useAppStore(
+  const { browserTabs, unifiedTabs, groups, focusedGroupId } = useAppStoreFields(
+    [
+      'browserTabsByWorktree',
+      'unifiedTabsByWorktree',
+      'groupsByWorktree',
+      'activeGroupIdByWorktree'
+    ],
     useShallow((state) => ({
       browserTabs: state.browserTabsByWorktree[worktreeId] ?? EMPTY_BROWSER_TABS,
       unifiedTabs: state.unifiedTabsByWorktree[worktreeId] ?? EMPTY_UNIFIED_TABS,

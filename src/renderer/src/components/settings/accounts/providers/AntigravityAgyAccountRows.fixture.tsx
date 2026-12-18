@@ -39,6 +39,7 @@ function signInControls(
     copyLabel: 'Copy sign-in link',
     start: () => {},
     addAccount: () => {},
+    startForAccount: () => {},
     cancel: () => {},
     send: () => {},
     ...overrides
@@ -104,44 +105,6 @@ export const notSignedIn = defineFixture({
       { accounts: [], activeAccountId: null, selectedAccountId: null, currentAccount: null },
       { signIn: signInControls() }
     )
-})
-
-const unifiedLogin: AntigravityAccountState = {
-  accounts: [],
-  activeAccountId: null,
-  selectedAccountId: null,
-  currentAccount: null,
-  agyUnifiedLogin: true
-}
-
-// agy holds the login `agy login` keeps apart, which these rows can't read.
-export const unifiedLoginSignedIn = defineFixture({
-  width,
-  render: () => rows({ ...unifiedLogin, chatUsesAgy: true }, { signIn: signInControls() })
-})
-
-export const unifiedLoginWithSelectedSavedAccount = defineFixture({
-  width,
-  render: () =>
-    rows(
-      {
-        ...unifiedLogin,
-        accounts: [saved],
-        selectedAccountId: saved.id,
-        chatUsesAgy: true
-      },
-      { signIn: signInControls() }
-    )
-})
-
-export const unifiedLoginSignedOut = defineFixture({
-  width,
-  render: () => rows({ ...unifiedLogin, chatAgySignedOut: true }, { signIn: signInControls() })
-})
-
-export const unifiedLoginUnchecked = defineFixture({
-  width,
-  render: () => rows(unifiedLogin, { signIn: signInControls() })
 })
 
 export const notSignedInSignInFailed = defineFixture({

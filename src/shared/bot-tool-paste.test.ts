@@ -135,6 +135,37 @@ describe('parseMcpServersPaste', () => {
     ])
   })
 
+  it('keeps two pasted servers whose made-up names match, and one copy of a repeated line', () => {
+    expect(
+      paste(
+        [
+          'npx -y mcp-remote https://mcp.linear.app/sse',
+          'npx -y mcp-remote https://mcp.notion.com/sse',
+          'npx -y mcp-remote https://mcp.notion.com/sse'
+        ].join('\n')
+      ).map((server) => [server.name, 'args' in server ? server.args.at(-1) : server.url])
+    ).toEqual([
+      ['remote', 'https://mcp.linear.app/sse'],
+      ['remote-2', 'https://mcp.notion.com/sse']
+    ])
+  })
+
+  it('keeps servers whose made-up names a later mcp add line chooses', () => {
+    expect(
+      paste(
+        [
+          'npx -y mcp-remote https://mcp.linear.app/sse',
+          'npx -y mcp-remote https://mcp.notion.com/sse',
+          'claude mcp add --transport http remote https://x.dev/mcp'
+        ].join('\n')
+      ).map((server) => [server.name, 'args' in server ? server.args.at(-1) : server.url])
+    ).toEqual([
+      ['remote-2', 'https://mcp.linear.app/sse'],
+      ['remote-3', 'https://mcp.notion.com/sse'],
+      ['remote', 'https://x.dev/mcp']
+    ])
+  })
+
   it('reads a quoted Windows executable as a command, not JSON', () => {
     expect(parseMcpServersPaste('"C:\\Program Files\\mcp\\server.exe" --stdio', 'win32')).toEqual([
       { name: 'tool', command: 'C:\\Program Files\\mcp\\server.exe', args: ['--stdio'] }
@@ -236,5 +267,28 @@ describe('parseBotToolPaste', () => {
       command: 'uvx',
       args: ['docs-mcp']
     })
+  })
+
+  it('joins backslash-continued start commands while still rejecting multi-line pastes', () => {
+    expect(parseBotToolPaste('FOO=1 npx -y \\\n  @scope/server-postgres', 'darwin')).toEqual({
+      name: 'postgres',
+      command: 'npx',
+      args: ['-y', '@scope/server-postgres'],
+      env: { FOO: '1' }
+    })
+    expect(parseBotToolPaste('npx -y \\\r\n  @scope/server-postgres', 'win32')).toEqual({
+      name: 'postgres',
+      command: 'npx',
+      args: ['-y', '@scope/server-postgres']
+    })
+    expect(() =>
+      parseBotToolPaste('npx -y @scope/server-postgres\nnpx -y @scope/server-github', 'darwin')
+    ).toThrow('balanced quotes')
+    expect(() =>
+      parseBotToolPaste('npx -y @scope/server-postgres\rnpx -y @scope/server-github', 'darwin')
+    ).toThrow('balanced quotes')
+    expect(() =>
+      parseBotToolPaste('claude mcp add a node x\rclaude mcp add b node y', 'darwin')
+    ).toThrow('balanced quotes')
   })
 })

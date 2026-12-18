@@ -1,6 +1,5 @@
 import { useId, useRef } from 'react'
 import { ClipboardCopy, FolderOpen, Info, MoreHorizontal, Share2, Trash2 } from 'lucide-react'
-import { toast } from 'sonner'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Checkbox } from '@/components/ui/checkbox'
@@ -15,6 +14,7 @@ import { cn } from '@/lib/class-names'
 import { translate } from '@/i18n/i18n'
 import { useIntlLocale, useTranslate, type Translate } from '@/i18n/use-translate'
 import { formatClipboardFilePath } from '@/lib/clipboard/clipboard-file-path'
+import { copyPathText } from '@/lib/clipboard/copy-path-text'
 import type { ExecutionHostId } from '../../../../../shared/execution-host/execution-host'
 import type { DiscoveredSkill, SkillProvider } from '../../../../../shared/skills/discovery/skills'
 import { sourceKindLabel } from '../presentation/skill-display-labels'
@@ -97,12 +97,11 @@ export function SkillRow({
   const selectionBlocked = selectionMode && !selectable
   const showReason = selectionBlocked && disabledReason !== null
 
-  const copyPath = async (): Promise<void> => {
-    await window.api.ui.writeClipboardText(
-      formatClipboardFilePath(skill.skillFilePath, ownerHostId)
+  const copyPath = (): Promise<boolean> =>
+    copyPathText(
+      formatClipboardFilePath(skill.skillFilePath, ownerHostId),
+      t('auto.components.skills.SkillRow.pathCopied', 'Path copied')
     )
-    toast.success(t('auto.components.skills.SkillRow.pathCopied', 'Path copied'))
-  }
 
   const actions: SkillRowAction[] = [
     {

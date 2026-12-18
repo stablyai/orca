@@ -217,7 +217,7 @@ sudo tar -xzf "orca-server-linux-$arch.tar.gz" -C /opt/orca-server --strip-compo
 
 To pin a release, replace `latest/download` with `download/v<version>`, and keep that release's checksum in your script rather than downloading it next to the archive. The server needs glibc 2.28 or newer (Ubuntu 20.04, Debian 10, RHEL 8 and later).
 
-`orca-ide serve` takes the same flags as above, including `--supervise` under a service manager and `--recipe-json`. To update, stop the server, replace `/opt/orca-server` with a newer release, and start it again; paired clients cannot update it for you. For `orca-ide serve service install`, pass `--command /opt/orca-server/bin/orca-ide` or put `/opt/orca-server/bin` on `PATH`. A server-only install has no browser panes, dictation or paired web client, because those come with the desktop app.
+`orca-ide serve` takes the same flags as above, including `--supervise` under a service manager and `--recipe-json`. Paired desktops (and phones connected through a paired desktop) can update a Linux x64 server installed from the Node server tarball and run with `--supervise` (for example via `orca-ide serve service install`) when its data directory is writable; servers without `--supervise`, system packages (`.deb`/`.rpm`), Bun packages and arm64 tarballs still update by hand. Servers on an older build need one manual upgrade first: stop the server, replace `/opt/orca-server` with a newer release, and start it again, after which paired clients can update it. After a remote update, the server runs from a copy under its data directory rather than `/opt/orca-server`; replacing `/opt/orca-server` later with a newer tarball boots that newer release and keeps remote updates working, while an older or equal tarball is ignored (logged at startup). If a new version fails its startup check, the server goes back to the previous version on its own; if an updated server later crashes repeatedly (6 failures in 15 minutes), the supervisor stops restarting it and it stays stopped until someone logs in to that machine and starts it (for example with `orca-ide serve service install`, or `orca-ide serve --supervise --force` outside a service). For `orca-ide serve service install`, pass `--command /opt/orca-server/bin/orca-ide` or put `/opt/orca-server/bin` on `PATH`. A server-only install has no browser panes, dictation or paired web client, because those come with the desktop app.
 
 ### `orca serve` as a service
 
@@ -281,6 +281,8 @@ orca serve --pairing-address 100.64.1.20 --mobile-pairing
 # Linux
 orca-ide serve --pairing-address 100.64.1.20 --mobile-pairing
 ```
+
+Without `--pairing-address`, the QR code uses this machine's LAN or Tailscale address, the same one `orca pair --mobile` picks. Pass `--pairing-address` to choose another, such as a reverse proxy URL.
 
 Keep the phone on the same tailnet, open Orca Mobile, choose **Pair**, and scan the terminal QR code or paste the printed link.
 

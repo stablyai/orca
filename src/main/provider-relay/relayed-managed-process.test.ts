@@ -71,4 +71,55 @@ describe('relayed managed process', () => {
       expect(managed.exitStatus?.relayStop).toBe(expected)
     }
   })
+
+  it('reports tree unverifiable when relayClose returns closed:false and retries until proven', async () => {
+    const replies = [{ closed: false }, { closed: true }]
+    let closeCalls = 0
+    const relay = fakeProviderRelayChannel({ attach: async () => EMPTY_RELAY_ATTACH })
+    const channel = Object.assign(relay.channel, {
+      close: async () => {
+        closeCalls++
+        if (closeCalls === 1) {
+          relay.sink().exit({ code: 0, signal: null })
+        }
+        return replies[closeCalls - 1] ?? { closed: true }
+      }
+    })
+    const child = new RelayedProviderChild({ channel, relayId: 'r-tree', pid: 42, policy })
+    await child.start(0)
+    const managed = relayedManagedProcess(child)
+
+    await expect(managed.close()).resolves.toEqual({ root: 'exited', tree: 'unverifiable' })
+    expect(closeCalls).toBe(1)
+
+    await expect(managed.close()).resolves.toEqual({ root: 'exited', tree: 'exited' })
+    expect(closeCalls).toBe(2)
+  })
+
+  it('does not leave tree unverifiable when a failed close is followed by a lost daemon', async () => {
+    let closeCalls = 0
+    const relay = fakeProviderRelayChannel({ attach: async () => EMPTY_RELAY_ATTACH })
+    const closeReturned = Promise.withResolvers<void>()
+    const channel = Object.assign(relay.channel, {
+      close: async () => {
+        closeCalls++
+        queueMicrotask(() => closeReturned.resolve())
+        return { closed: false }
+      }
+    })
+    const child = new RelayedProviderChild({ channel, relayId: 'r-lost', pid: 43, policy })
+    await child.start(0)
+    const managed = relayedManagedProcess(child)
+
+    const pending = managed.close()
+    await closeReturned.promise
+    await Promise.resolve()
+    expect(closeCalls).toBe(1)
+    expect(child.closeState().isCloseUnproven).toBe(true)
+
+    relay.sink().hostStopped()
+    await expect(pending).resolves.toEqual({ root: 'exited', tree: 'exited' })
+    await expect(managed.close()).resolves.toEqual({ root: 'exited', tree: 'exited' })
+    expect(closeCalls).toBe(1)
+  })
 })

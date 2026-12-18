@@ -12,11 +12,12 @@ import {
   setRuntimeGraphSyncEnabled
 } from './graph-sync-scheduler'
 import { useAppStore } from '../../store/index'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { isPairedWebClientWindow } from '../../app-shell/chrome/desktop-window-chrome'
 
 /** Keeps the mobile runtime graph republished as the store's session-visible state changes. */
 export function useRuntimeGraphSync(): void {
-  const workspaceSessionReady = useAppStore((s) => s.workspaceSessionReady)
+  const workspaceSessionReady = useAppStoreKey('workspaceSessionReady')
 
   useEffect(() => {
     setRuntimeGraphStoreStateGetter(useAppStore.getState)

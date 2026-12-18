@@ -1,7 +1,4 @@
-import {
-  createGitReviewBranchSourceResolver,
-  type GitReviewBranchSourceResolver
-} from '../../../../shared/git/remotes/git-review-branch-source'
+import { createGitReviewBranchSourceResolver } from '../../../../shared/git/remotes/git-review-branch-source'
 import { gitExecFileAsync } from '../../../git/command-runner/git-exec-file'
 import type { GitExecOptions } from '../../../git/command-runner/git-exec-options'
 import type { GitAdmissionTier } from '../../../../shared/rpc-contract/source-control/git-admission-tier-params'
@@ -15,6 +12,7 @@ import {
   readTrackedUpstreamConfigSignature,
   type TrackedUpstreamBranch,
   type TrackedUpstreamRoute,
+  type TrackedUpstreamSnapshotCacheEntry,
   type TrackedUpstreamSnapshotProbeResult
 } from './tracked-upstream-cache'
 
@@ -26,7 +24,8 @@ export type TrackedUpstreamLocalGitOptions = {
 const EMPTY_UPSTREAMS_MAP = new Map<string, TrackedUpstreamBranch | null>()
 
 export const TRACKED_UPSTREAM_ROUTE_CHANGED: TrackedUpstreamSnapshotProbeResult = {
-  expiresAt: 0,
+  branchesExpiresAt: 0,
+  resolverExpiresAt: 0,
   cacheable: false,
   coherent: false,
   probeFailed: true,
@@ -38,7 +37,8 @@ export async function probeTrackedUpstreamSnapshot(
   connectionId?: string | null,
   localGitOptions: TrackedUpstreamLocalGitOptions = {},
   reviewBranchName?: string,
-  route: TrackedUpstreamRoute = getTrackedUpstreamRoute(repoPath, connectionId, localGitOptions)
+  route: TrackedUpstreamRoute = getTrackedUpstreamRoute(repoPath, connectionId, localGitOptions),
+  previous?: TrackedUpstreamSnapshotCacheEntry
 ): Promise<TrackedUpstreamSnapshotProbeResult> {
   let routeChanged = false
   const observeGitRuntime = (runsIn: string): void => {
@@ -59,18 +59,37 @@ export async function probeTrackedUpstreamSnapshot(
     observeGitRuntime,
     ...(process.platform === 'win32' ? { canStart: () => !routeChanged } : {})
   }
-  let { probeFailed, rawUpstreamsByBranchName } = await probeRawTrackedUpstreamBranches(
-    repoPath,
-    connectionId,
-    gitOptions
-  )
-  let reviewSourceResolver: GitReviewBranchSourceResolver | undefined
-  if (reviewBranchName && !probeFailed && !routeChanged) {
+  const matching =
+    startingGitConfigSignature && previous?.gitConfigSignature === startingGitConfigSignature
+      ? previous
+      : undefined
+  const refs =
+    reviewBranchName &&
+    matching &&
+    matching.branchesExpiresAt > Date.now() &&
+    matching.rawUpstreamsByBranchName?.has(reviewBranchName)
+      ? {
+          rawUpstreamsByBranchName: matching.rawUpstreamsByBranchName,
+          branchesExpiresAt: matching.branchesExpiresAt,
+          probeFailed: false
+        }
+      : undefined
+  let { probeFailed, rawUpstreamsByBranchName } =
+    refs ?? (await probeRawTrackedUpstreamBranches(repoPath, connectionId, gitOptions))
+  const resolver =
+    !probeFailed && matching && matching.resolverExpiresAt > Date.now() ? matching : undefined
+  let reviewSourceResolver = resolver?.reviewSourceResolver
+  if (
+    reviewBranchName &&
+    !refs &&
+    !rawUpstreamsByBranchName.has(reviewBranchName) &&
+    !probeFailed
+  ) {
+    rawUpstreamsByBranchName.set(reviewBranchName, '')
+  }
+  if (reviewBranchName && !probeFailed && !routeChanged && !reviewSourceResolver) {
     try {
       requireReachableGitRoute(getConnectionExecutionHostId(connectionId))
-      if (!rawUpstreamsByBranchName.has(reviewBranchName)) {
-        rawUpstreamsByBranchName.set(reviewBranchName, '')
-      }
       reviewSourceResolver = await withRepositoryGitCause(
         repoPath,
         localGitOptions,
@@ -91,10 +110,15 @@ export async function probeTrackedUpstreamSnapshot(
     ? await readTrackedUpstreamConfigSignature(repoPath, route)
     : undefined
   const torn = startingGitConfigSignature !== endingGitConfigSignature
-  const coherent = routeIsCurrent() && !torn
+  const now = Date.now()
+  const freshUntil = now + TRACKED_UPSTREAM_SNAPSHOT_CACHE_TTL_MS
+  const coherent =
+    routeIsCurrent() &&
+    !torn &&
+    !(reviewBranchName && resolver && resolver.resolverExpiresAt <= now)
   return {
-    // Joined callers and the published entry share the deadline from probe completion.
-    expiresAt: Date.now() + TRACKED_UPSTREAM_SNAPSHOT_CACHE_TTL_MS,
+    branchesExpiresAt: refs?.branchesExpiresAt ?? freshUntil,
+    resolverExpiresAt: resolver?.resolverExpiresAt ?? (reviewSourceResolver ? freshUntil : 0),
     // Do not cache failed or incoherent snapshots; later lookups must be able to retry.
     cacheable: coherent && !probeFailed,
     coherent,

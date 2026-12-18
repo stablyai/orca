@@ -6,6 +6,7 @@ import { formatBrowserAnnotationsAsMarkdown } from '../../shared/browser/annotat
 import type {
   BrowserPasskeyRequest,
   BrowserProfileListResult,
+  BrowserPdfResult,
   BrowserScreenshotResult,
   BrowserSnapshotResult,
   BrowserTabAnnotationsResult,
@@ -86,6 +87,18 @@ export function saveBrowserScreenshot(
     result.format === 'jpeg' ? 'jpg' : 'png'
   )
   return { ...response, result: { ...result, ...saved } }
+}
+
+export function saveBrowserPdf(
+  response: RuntimeRpcSuccess<BrowserPdfResult>
+): RuntimeRpcSuccess<{ path: string; expiresAt: string }> {
+  const saved = writeCliScreenshotTempFile(
+    BROWSER_SCREENSHOT_TEMP_DIR,
+    response.id,
+    response.result.data,
+    'pdf'
+  )
+  return { ...response, result: saved }
 }
 
 export function formatScreenshot(result: SavedBrowserScreenshot): string {

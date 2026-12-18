@@ -1,6 +1,7 @@
 import { X } from 'lucide-react'
 import { parseWorkspaceKey } from '../../../../shared/workspace/identity/workspace-scope'
 import { useAppStore } from '../../store'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import type { AppState } from '../../store/types'
 import { getTabRootStateClasses } from '../tab-bar/strip/drop-indicator'
 import { Button } from '../ui/button'
@@ -74,9 +75,10 @@ export function WorkspaceGridViewCellHeader({
 }): React.JSX.Element {
   const t = useTranslate()
   const { title, repoName, spokenName } = useWorkspaceGridViewCellName(workspaceId, workspacePath)
-  const clearsLeftCorner = useAppStore((state) => windowCorners.topLeft && !state.sidebarOpen)
-  const clearsRightCorner = useAppStore(
-    (state) => windowCorners.topRight && !state.rightSidebarOpen
+  const clearsLeftCorner = useAppStoreKey('sidebarOpen', (open) => windowCorners.topLeft && !open)
+  const clearsRightCorner = useAppStoreKey(
+    'rightSidebarOpen',
+    (open) => windowCorners.topRight && !open
   )
   const removeLabel = t(
     'auto.components.workspace-grid-view.WorkspaceGridViewCellHeader.removeFromGridView',

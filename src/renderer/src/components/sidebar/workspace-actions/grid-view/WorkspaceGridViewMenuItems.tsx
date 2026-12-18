@@ -12,6 +12,7 @@ import {
   WORKSPACE_GRID_VIEW_MAX_MEMBERS
 } from '@/lib/workspace/grid-view/workspace-grid-view-membership'
 import { useAppStore } from '@/store'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { isKnownGridViewWorkspace } from '@/store/slices/workspace-grid-view/workspace-grid-view'
 import type { ExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
 
@@ -26,7 +27,7 @@ export function WorkspaceGridViewMenuItems({
   disabled: boolean
 }): JSX.Element {
   const t = useTranslate()
-  const isMember = useAppStore((state) => state.workspaceGridViewMemberIds.includes(workspaceId))
+  const isMember = useAppStoreKey('workspaceGridViewMemberIds', (ids) => ids.includes(workspaceId))
   const isFull = useAppStore((state) =>
     isWorkspaceGridViewFull(state.workspaceGridViewMemberIds, (memberId) =>
       isKnownGridViewWorkspace(state, memberId)
