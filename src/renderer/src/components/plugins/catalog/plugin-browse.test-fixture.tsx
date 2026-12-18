@@ -29,16 +29,12 @@ export function makeListing(
   addedAt?: string
 ): PluginMarketplaceHostListing {
   return {
-    marketplaceSourceId: 'community',
+    marketplaceSourceId: SOURCE.id,
     marketplaceName: 'Example',
     marketplaceOwner: 'example',
     marketplaceCommit: 'c'.repeat(40),
     pluginKey: `acme.${name}`,
-    source: {
-      kind: 'git',
-      url: 'https://github.com/stablyai/orca-community-plugins.git',
-      ref: 'main'
-    },
+    source: SOURCE.source,
     description: 'An invented plugin.',
     categories: [category],
     official: false,
@@ -76,7 +72,6 @@ export function makeInstalled(name: string): PluginHostListEntry {
   }
 }
 
-/** Mounts the Plugins page over an invented catalog; `install` lands a plugin as main reports it. */
 export function renderPluginsPage({
   listings,
   counts,

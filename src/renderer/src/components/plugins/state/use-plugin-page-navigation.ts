@@ -20,7 +20,6 @@ function belongsToFieldOrDialog(target: EventTarget | null): boolean {
   )
 }
 
-/** The rows of one `data-plugin-group`, or every row for a list without one. */
 function rowNames(group: string | undefined): HTMLButtonElement[] {
   const scope = group ? `[data-plugin-group="${group}"] ` : ''
   return Array.from(document.querySelectorAll<HTMLButtonElement>(`${scope}[data-plugin-row-name]`))
@@ -30,7 +29,6 @@ function isVisible(element: HTMLElement): boolean {
   return element.getClientRects().length > 0
 }
 
-/** The first visible row at or after a position, else the last one before it. */
 function visibleRowNear(group: string | undefined, index: number): HTMLButtonElement | undefined {
   const rows = rowNames(group)
   return rows.slice(index).find(isVisible) ?? rows.slice(0, index).findLast(isVisible)
@@ -48,8 +46,7 @@ export type PluginPageNavigation = {
 
 /**
  * Which plugin's page is open, and the way back: the back link, Alt+← or ⌘[ on Mac. Going back
- * traverses detail pages, then returns focus to the first plugin's name in the list, or to the row
- * now in its place when it has none.
+ * traverses detail pages, then returns focus to the first plugin's name in the list.
  */
 export function usePluginPageNavigation(
   onNavigate?: (pluginKey: string | null) => void
@@ -58,7 +55,6 @@ export function usePluginPageNavigation(
   const historyRef = useRef(history)
   const openKey = history.at(-1) ?? null
   const originGroup = useRef<string | undefined>(undefined)
-  /** Where the row opened from sat in its section, or -1 when it was not opened from a row. */
   const originIndex = useRef(-1)
   const [returnKey, setReturnKey] = useState<string | null>(null)
 
@@ -76,8 +72,7 @@ export function usePluginPageNavigation(
         name.closest<HTMLElement>('[data-plugin-group]')?.dataset.pluginGroup ===
         originGroup.current
     )
-    // Why the neighbor before another copy: an install drops a highlight, and its copy elsewhere is
-    // often far down All plugins or not loaded at all; the reader stays in the section they left.
+    // Prefer a neighbor so installing a highlight never jumps to its copy far down All plugins.
     const target =
       original ??
       (originIndex.current < 0

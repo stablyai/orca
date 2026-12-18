@@ -8,14 +8,13 @@ import { pluginFilterKinds, type PluginListFilter } from '../list/plugin-list-fi
 import { pluginCategoryLabel } from '../list/plugin-category-label'
 import {
   isNewPlugin,
-  isPopularTool,
   THEME_KINDS,
   sortCatalogEntries,
   type PluginCatalogSort,
   type PluginHighlightView
 } from './plugin-catalog-highlights'
 
-const PAGE_SIZE = 30
+export const PAGE_SIZE = 30
 
 /** The nearest ancestor that scrolls vertically, or null when the page itself scrolls. */
 export function scrollingAncestor(element: HTMLElement): HTMLElement | null {
@@ -39,31 +38,6 @@ function scrollToTopOfScroller(element: HTMLElement): void {
 
 type LoadedRows = { listKey: string; shown: number }
 
-/**
- * How many rows are mounted. Called by the list, not the manager, so a page step leaves the manager
- * and its card props alone; the manager remembers it so Back can focus the original row.
- */
-export function usePluginBrowsePaging({
-  listKey,
-  recallLoaded,
-  rememberLoaded
-}: Pick<ReturnType<typeof usePluginBrowseList>, 'listKey' | 'recallLoaded' | 'rememberLoaded'>): {
-  shown: number
-  more: () => void
-} {
-  const [page, setPage] = useState(recallLoaded)
-  if (page.listKey !== listKey) {
-    setPage({ listKey, shown: PAGE_SIZE })
-  }
-  // Why a new identity per page: the sentinel observes again, so a page that still ends in view loads the next.
-  const more = useCallback(() => {
-    const next = { listKey, shown: page.shown + PAGE_SIZE }
-    rememberLoaded(next)
-    setPage(next)
-  }, [listKey, page.shown, rememberLoaded])
-  return { shown: page.shown, more }
-}
-
 /** All plugins' rows, order, title and the storefront's "See all" jumps into it. */
 export function usePluginBrowseList({
   candidates,
@@ -72,7 +46,6 @@ export function usePluginBrowseList({
   listFilter,
   setListFilter,
   filter,
-  orcaVersion,
   t
 }: {
   /** Catalog plugins that pass search and filters, installed or not. */
@@ -83,7 +56,6 @@ export function usePluginBrowseList({
   setListFilter: (filter: PluginListFilter) => void
   /** Changes whenever the visible set does, so paging starts over. */
   filter: string
-  orcaVersion: string | null
   t: Translate
 }): {
   rows: PluginListEntry[]
@@ -94,8 +66,7 @@ export function usePluginBrowseList({
   recallLoaded: () => LoadedRows
   rememberLoaded: (loaded: LoadedRows) => void
   ref: React.RefObject<HTMLDivElement | null>
-  /** The storefront row whose See all is open, narrowing the list to that row's plugins. */
-  highlight: PluginHighlightView | null
+  highlight: PluginHighlightView['highlight'] | null
   seeAll: (highlight: PluginHighlightView) => void
   seeThemes: () => void
   showEverything: () => void
@@ -108,25 +79,13 @@ export function usePluginBrowseList({
     [...listFilter.categories],
     [...listFilter.sourceIds]
   ])
-  const [view, setView] = useState<{
-    key: string
-    highlight: PluginHighlightView
-    /** What Popular could chart as its See all opened, so one installed from there keeps its place. */
-    popularKeys: ReadonlySet<string>
-  } | null>(null)
+  const [view, setView] = useState<(PluginHighlightView & { key: string }) | null>(null)
   if (view !== null && view.key !== viewKey) {
     setView(null)
   }
-  const highlight = view?.key === viewKey ? view.highlight : null
+  const highlight = view?.highlight ?? null
   // Remember loaded pages across detail navigation so Back can focus the original row.
-  const listKey = JSON.stringify([
-    filter,
-    query,
-    [...listFilter.categories],
-    [...listFilter.sourceIds],
-    sort,
-    highlight
-  ])
+  const listKey = JSON.stringify([viewKey, sort, highlight])
   const loadedRef = useRef<LoadedRows>({ listKey, shown: PAGE_SIZE })
   // Why here: Installed unmounts the list, and coming back from it starts paging over.
   useEffect(() => {
@@ -152,15 +111,14 @@ export function usePluginBrowseList({
   const rows = sortCatalogEntries(
     highlight === 'new'
       ? candidates.filter((entry) => isNewPlugin(entry, now))
-      : highlight === 'popular'
-        ? candidates.filter((entry) => view?.popularKeys.has(entry.pluginKey))
+      : view?.highlight === 'popular'
+        ? candidates.filter((entry) => view.popularKeys.has(entry.pluginKey))
         : candidates,
     sort,
     {
       installCounts,
-      // Why none for Popular: the chart doesn't rank ties by catalog, and its See all keeps its order.
       catalogRank: (entry) =>
-        highlight === 'popular'
+        highlight === 'popular' && sort === 'popular'
           ? 0
           : (catalogOrder.get(`${entry.listing?.marketplaceSourceId}:${entry.pluginKey}`) ??
             Number.MAX_SAFE_INTEGER),
@@ -192,12 +150,7 @@ export function usePluginBrowseList({
       setView(null)
     },
     seeAll: (nextHighlight) => {
-      const popular = candidates.filter((entry) => isPopularTool(entry, installCounts, orcaVersion))
-      setView({
-        key: viewKey,
-        highlight: nextHighlight,
-        popularKeys: new Set(popular.map((entry) => entry.pluginKey))
-      })
+      setView({ key: viewKey, ...nextHighlight })
       setSort('popular')
       setScrollRequest((count) => count + 1)
     },

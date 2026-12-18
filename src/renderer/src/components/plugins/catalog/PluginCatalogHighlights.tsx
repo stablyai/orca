@@ -9,6 +9,7 @@ import type { PluginListEntry } from '../list/plugin-list-entries'
 import { pluginListedAt } from '../list/plugin-listed-at'
 import { CatalogCard, type CatalogCardHandlers } from './PluginCatalogGroups'
 import {
+  PLUGIN_POPULAR_LIMIT,
   pickNewlyAddedPlugins,
   pickPopularPlugins,
   pickTopThemes,
@@ -67,6 +68,10 @@ export function PluginCatalogHighlights({
         })
       : undefined
   }
+  const seePopular = (): void => {
+    const popularKeys = new Set(popular.map((entry) => entry.pluginKey))
+    onSeeAll({ highlight: 'popular', popularKeys })
+  }
   const popularTitle = t('auto.components.plugins.PluginCatalogHighlights.popular', 'Popular')
   const themesTitle = t('auto.components.plugins.PluginCatalogHighlights.topThemes', 'Top themes')
   const newTitle = t('auto.components.plugins.PluginCatalogHighlights.newThisWeek', 'New this week')
@@ -86,9 +91,9 @@ export function PluginCatalogHighlights({
             'auto.components.plugins.PluginCatalogHighlights.popularDetail',
             'most installed tools'
           )}
-          aside={<SeeAll label={seeAllLabel(popularTitle)} onClick={() => onSeeAll('popular')} />}
+          aside={<SeeAll label={seeAllLabel(popularTitle)} onClick={seePopular} />}
         >
-          {popular.map((entry, index) => (
+          {popular.slice(0, PLUGIN_POPULAR_LIMIT).map((entry, index) => (
             <CatalogCard
               key={entry.pluginKey}
               entry={entry}
@@ -122,7 +127,9 @@ export function PluginCatalogHighlights({
           compactMobileCap={3}
           group="newest"
           title={newTitle}
-          aside={<SeeAll label={seeAllLabel(newTitle)} onClick={() => onSeeAll('new')} />}
+          aside={
+            <SeeAll label={seeAllLabel(newTitle)} onClick={() => onSeeAll({ highlight: 'new' })} />
+          }
         >
           {newlyAdded.map((entry) => (
             <CatalogCard

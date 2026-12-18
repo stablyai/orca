@@ -26,25 +26,8 @@ afterEach(() => {
 const numbered = (prefix: string, length: number): string[] =>
   Array.from({ length }, (_, index) => `${prefix}-${String(index).padStart(2, '0')}`)
 
-function openRow(group: string, name: string): void {
-  const row = [
-    ...document.querySelectorAll<HTMLButtonElement>(
-      `[data-plugin-group="${group}"] [data-plugin-row-name]`
-    )
-  ].find((button) => button.textContent === name)!
-  row.focus()
-  fireEvent.click(row)
-}
-
-const goBack = (): void => void fireEvent.keyDown(window, { key: 'ArrowLeft', altKey: true })
-
-const focused = (): [string | undefined, string | null | undefined] => [
-  document.activeElement?.closest<HTMLElement>('[data-plugin-group]')?.dataset.pluginGroup,
-  document.activeElement?.textContent
-]
-
-it('Back moves to the next highlight when an install dropped this one and its row is not loaded', async () => {
-  const looks = numbered('look', 40)
+it.each([0, 30])('Back stays in New after install with %i higher-ranked themes', async (count) => {
+  const looks = numbered('look', count)
   const { install } = renderPluginsPage({
     listings: [
       ...looks.map((name) => makeListing(name, 'themes')),
@@ -59,42 +42,26 @@ it('Back moves to the next highlight when an install dropped this one and its ro
       'acme.new-c': 10
     }
   })
-  await screen.findByRole('button', { name: /^Show more/ })
-  // Charted too, so the install drops a row above the highlight as well.
-  expect(rowNamesIn('popular')).toEqual(['new-a', 'new-b', 'new-c'])
-  openRow('newest', 'new-b')
+  await screen.findByRole('button', { name: 'See all: New this week' })
+  const row = screen
+    .getAllByText('new-b', { selector: '[data-plugin-row-name]' })
+    .find((name) => name.closest('[data-plugin-group="newest"]'))!
+  row.focus()
+  fireEvent.click(row)
   await act(async () => install('new-b'))
 
-  goBack()
+  fireEvent.keyDown(window, { key: 'ArrowLeft', altKey: true })
 
-  expect(rowNamesIn('newest')).toEqual(['new-a', 'new-c'])
-  expect(rowNamesIn('browse')).toHaveLength(30)
-  expect(focused()).toEqual(['newest', 'new-c'])
-})
-
-it('Back stays in the section it left when the installed plugin also has a row loaded below', async () => {
-  const tools = numbered('tool', 5)
-  const { install } = renderPluginsPage({
-    listings: tools.map((name) => makeListing(name, 'panels')),
-    counts: Object.fromEntries(tools.map((name, index) => [`acme.${name}`, 50 - index * 10]))
-  })
-  await screen.findByRole('button', { name: 'See all: Popular' })
-  openRow('popular', 'tool-01')
-  await act(async () => install('tool-01'))
-
-  goBack()
-
-  expect(rowNamesIn('popular')).toEqual(['tool-00', 'tool-02', 'tool-03', 'tool-04'])
-  expect(rowNamesIn('browse')).toContain('tool-01')
-  expect(focused()).toEqual(['popular', 'tool-02'])
+  expect(rowNamesIn('browse').includes('new-b')).toBe(count === 0)
+  expect(document.activeElement?.closest('[data-plugin-group="newest"]')).toBeTruthy()
+  expect(document.activeElement?.textContent).toBe('new-c')
 })
 
 it('Popular’s See all lists what the chart ranks, in its order, and keeps one installed from there', async () => {
-  const tools = numbered('tool', 14)
-  const looks = numbered('look', 31)
+  const tools = numbered('tool', 13)
   const { install } = renderPluginsPage({
     listings: [
-      ...looks.map((name) => makeListing(name, 'themes')),
+      makeListing('look', 'themes'),
       makeListing('mandarin', 'language-packs'),
       makeListing('owned', 'panels'),
       makeListing('uncounted', 'panels'),
@@ -102,7 +69,7 @@ it('Popular’s See all lists what the chart ranks, in its order, and keeps one 
       ...tools.toReversed().map((name) => makeListing(name, 'panels'))
     ],
     counts: {
-      ...Object.fromEntries(looks.map((name) => [`acme.${name}`, 900])),
+      'acme.look': 900,
       'acme.mandarin': 800,
       'acme.owned': 700,
       ...Object.fromEntries(tools.map((name) => [`acme.${name}`, 5]))

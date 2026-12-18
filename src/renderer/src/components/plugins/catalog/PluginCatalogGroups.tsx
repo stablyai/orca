@@ -60,7 +60,6 @@ export type CatalogCardHandlers = {
   refreshing: boolean
 }
 
-/** Why memo: a page step re-renders the list, and cards already on it have nothing new to show. */
 export const CatalogCard = memo(function CatalogCard({
   entry,
   handlers,

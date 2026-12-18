@@ -178,7 +178,6 @@ export function PluginManager({
     listFilter,
     setListFilter,
     filter,
-    orcaVersion,
     t
   })
   const resultCount =
