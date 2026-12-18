@@ -37,7 +37,7 @@ type PersistedPtySurface = {
   worktreeId: string
   tabId: string
   paneKey: string
-  incarnationId: string
+  incarnationId: string | undefined
 }
 
 // A null entry means conflicting owners. Only a missing entry permits inventory-only recovery.
@@ -55,9 +55,6 @@ export function indexPersistedPtySurfaceBindings(
         }
         const paneKey = makePaneKey(tab.id, leafId)
         const incarnationId = session?.terminalPtyIncarnationsByPaneKey?.[paneKey]
-        if (!incarnationId) {
-          continue
-        }
         const binding = { worktreeId, tabId: tab.id, paneKey, incarnationId }
         const existing = bindingByPtyId.get(ptyId)
         if (

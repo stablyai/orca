@@ -11,6 +11,7 @@ export type HeldAgentPrompt = {
   /** Synchronous writability recheck run after the last await, immediately before retry Enter. */
   assertWritable?: () => void
   canSubmit?: () => boolean
+  write?: (data: string, canDispatch: () => boolean) => boolean | Promise<boolean>
   prompt: string | undefined
   heldBudgetMs: number
 }

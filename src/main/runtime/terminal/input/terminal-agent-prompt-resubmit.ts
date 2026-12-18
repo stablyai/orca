@@ -20,7 +20,6 @@ import {
   type DeferredPointerComposerState
 } from './agent-composer-draft-reader'
 
-/** How often a held prompt is re-read when the agent sets no blind-retry delay. */
 const HELD_PROMPT_RECHECK_MS = 1000
 /** dsh's launchpad can outlast the 30 s submit budget on a slow start; keep pressing while it still holds our prompt. */
 const DSH_LAUNCHPAD_SUBMIT_EXTENSION_MS = 4 * 60_000
@@ -227,17 +226,18 @@ export abstract class OrcaRuntimeWithResubmitHeldAgentPrompt extends OrcaRuntime
           blind && !gated ? Date.now() + recheckMs : deadline,
           draftSequence,
           holdsPrompt,
-          (guard) => this.ptyController?.write(ptyId, AGENT_PROMPT_SUBMIT, options.inputKind, guard)
+          (guard) =>
+            held.write?.(AGENT_PROMPT_SUBMIT, guard) ??
+            this.ptyController?.write(ptyId, AGENT_PROMPT_SUBMIT, options.inputKind, guard)
         )
         if (!sent) {
           return resubmits
         }
         resubmits += 1
-        if (blind) {
-          blind = false
-        } else {
+        if (!blind) {
           gatedResubmits += 1
         }
+        blind = false
       } while (gated && Date.now() < hardDeadline)
     } catch {
       // Why: a refused retry leaves the first Enter's verdict to the verification that follows.

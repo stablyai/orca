@@ -14,7 +14,7 @@ import { makePaneKey } from '../../../../shared/workspace-layout/stable-pane-id'
 import { claimRuntimePaneCreate, makePaneSpawnReservationKey } from '../pane/spawn-reservation'
 import type { PtyRuntimeControllerDeps } from './controller-deps'
 import { requestRepaintFromRuntimeController } from './pty-repaint-request'
-import { killPtyFromRuntimeController, type PtyRuntimeKillDeps } from './kill'
+import { killPtyFromRuntimeController, stopForReplacement, type PtyRuntimeKillDeps } from './kill'
 import type { PtySessionController } from './controller'
 import {
   confirmForegroundProcessFromRuntimeController,
@@ -83,11 +83,11 @@ export function installPtyProviderController(
       await deps.getLocalPtyStartupPromise(LOCAL_EXECUTION_HOST_ID)
       return resumeLocalAutomaticWork(getLocalPtyProvider(), preview)
     },
-    write: (ptyId, data, inputKind, canDispatch, afterWait) => {
+    write: (...args) => {
       if (onActivity?.() === false) {
         return false
       }
-      return writePtyFromRuntimeController(deps, ptyId, data, inputKind, canDispatch, afterWait)
+      return writePtyFromRuntimeController(deps, ...args)
     },
     writeWithSettlement: (ptyId, data, inputKind, canDispatch, afterWait) => {
       return writePtyFromRuntimeController(
@@ -103,6 +103,7 @@ export function installPtyProviderController(
       )
     },
     probePtyLiveness: (ptyId) => probePtyLivenessFromRuntimeController(deps, ptyId),
+    stopForReplacement: (id, current) => stopForReplacement(deps, id, current),
     kill: (ptyId) => killPtyFromRuntimeController(deps, ptyId),
     getForegroundProcess: (ptyId) => getForegroundProcessFromRuntimeController(ptyId),
     supportsForegroundObservation: (ptyId) =>

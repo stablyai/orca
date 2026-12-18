@@ -1,5 +1,3 @@
-import { assertAgentPromptRequestActive } from '../../terminal/input/agent-prompt-signals'
-import type { TerminalReadinessCreation } from '../../terminal/wait/launched-agent-composer-readiness'
 import {
   createDraftPasteReadyScanner,
   resolvePasteReadySignal
@@ -12,16 +10,12 @@ import {
 } from '../../../../shared/agent-launch/startup/setup-wait-output-gate'
 import { TUI_AGENT_CONFIG } from '../../../../shared/agent-launch/catalog/tui-agent-config'
 import type { TuiAgent } from '../../../../shared/agent-launch/catalog/tui-agent'
-import type { TerminalInputKind } from '../../../../shared/terminal/input/terminal-input-kind'
-import type { WorktreeStartupFollowup } from './runtime-worktree-agent-startup'
-import {
-  deliverTerminalAgentLaunchPrompt,
-  writePrePastePrefix,
-  type TerminalPromptRuntime
-} from '../../rpc/methods/agent-launch/agent-launch-terminal-prompt'
-import { waitForWorktreeStartupFollowup } from './wait-for-worktree-startup-followup'
-
-export { waitForWorktreeStartupFollowup }
+import type { LaunchWriter } from '../../terminal/input/launch-input-frame'
+export {
+  deliverStartupFollowupPrompt,
+  waitForWorktreeStartupFollowup,
+  type StartupFollowupPromptOptions
+} from './wait-for-worktree-startup-followup'
 
 const BRACKETED_PASTE_QUIET_MS = 1500
 // Shells enable bracketed paste at their prompt; only markers after the last command handoff (?2004l) belong to the agent.
@@ -35,74 +29,8 @@ export type WorktreeStartupReadinessHost = {
   hasChildProcesses?: (ptyId: string) => Promise<boolean>
   subscribeToData: (ptyId: string, listener: (data: string) => void) => () => void
   readRecentOutput: (ptyId: string) => string | undefined
-  write: (
-    ptyId: string,
-    data: string,
-    inputKind: TerminalInputKind,
-    canDispatch?: () => boolean,
-    afterWait?: () => Promise<boolean>
-  ) => boolean | Promise<boolean> | void
-}
-
-export type StartupFollowupPromptOptions = {
-  signal?: AbortSignal
-  agentLaunch?: boolean
-  terminalCreation?: TerminalReadinessCreation
-  assertBeforePromptWrite?: () => void
-}
-
-/** A post-start agent's first prompt: its process in front can still drop typed text (#10336). */
-export async function deliverStartupFollowupPrompt(
-  runtime: TerminalPromptRuntime,
-  host: WorktreeStartupReadinessHost,
-  handle: string,
-  { agent, prompt, beforePaste }: WorktreeStartupFollowup,
-  options: StartupFollowupPromptOptions = {}
-): Promise<boolean> {
-  const { signal, assertBeforePromptWrite } = options
-  try {
-    assertAgentPromptRequestActive(signal)
-    const ptyId = host.getPtyId(handle)
-    // Where no read proves the agent in front (Windows), its process must be seen first: a lone shell's prompt also reads as ready.
-    if (ptyId && runtime.launchedAgentHostProvesAgent?.(ptyId) === false) {
-      if (!(await waitForWorktreeStartupFollowup(host, handle, agent, signal))) {
-        console.warn(
-          '[agent-startup] agent did not come to the front; its prompt was not delivered'
-        )
-        return false
-      }
-      const write = (id: string, data: string) => host.write(id, data, 'launch')
-      // WSL and SSH-to-Windows cannot prove a lone shell either: keep their typed follow-up; agent.launch refused there.
-      if (!options.agentLaunch && runtime.launchedAgentHostProvesShellAlone?.(ptyId) !== true) {
-        await writePrePastePrefix({
-          beforePaste,
-          ptyId,
-          write,
-          beforeWrite: () => assertBeforePromptWrite?.(),
-          signal
-        })
-        assertAgentPromptRequestActive(signal)
-        assertBeforePromptWrite?.()
-        return (await host.write(ptyId, `${prompt}\r`, 'launch')) !== false
-      }
-    }
-    return await deliverTerminalAgentLaunchPrompt({
-      runtime,
-      handle,
-      agent,
-      freshLaunch: true,
-      terminalCreation: options.terminalCreation,
-      text: prompt,
-      unprovableHost: 'write-if-shell-provable',
-      beforePaste,
-      writeBeforePaste: (id, data) => host.write(id, data, 'launch'),
-      assertBeforePromptWrite,
-      signal
-    })
-  } catch (error) {
-    console.warn('[agent-startup] failed to deliver the startup prompt:', error)
-    return false
-  }
+  write: LaunchWriter
+  readTypedInputRevision?: (ptyId: string) => number
 }
 
 export type StartupDraftReadinessOptions = {

@@ -10,7 +10,10 @@ import type {
   LayoutEffects
 } from '../../../../shared/workspace-layout/workspace-layout-command-types'
 import type { WorkspaceLayout } from '../../../../shared/workspace-layout/workspace-layout-model'
-import type { BatchableDurableProfileStateMutation } from '../../loading-store/store-runtime-state'
+import type {
+  BatchableDurableProfileStateMutation,
+  DurableProfileStateMutation
+} from '../../loading-store/store-runtime-state'
 import {
   keepPartitionHeldLayout,
   partitionHeldLayoutOf
@@ -108,7 +111,11 @@ export function commitLayoutCommand(
   }
   const effects = changes[0]!.change.effects
   // Stop first so refusal retains the pane; failed writes restore bindings for the next spawn to replace.
-  if (effects?.stopPtyIds.length && run.stopBeforeWrite?.(effects.stopPtyIds) === false) {
+  if (
+    effects?.stopPtyIds.length &&
+    run.stopBeforeWrite &&
+    run.stopBeforeWrite(effects.stopPtyIds) !== true
+  ) {
     return { value: { ok: false, code: 'pane_already_bound' }, persist: false }
   }
   if (effects) {
@@ -208,4 +215,25 @@ function written(
   }
   const restores = [...viewRestores, ...sessionRestores]
   return { value, rollback: () => restores.forEach((restore) => restore()), writtenWorkspaces }
+}
+
+/** Scope publication so readers reload only changed partitions. */
+export function writingOnly<T>(
+  hostIds: readonly WorkspaceSessionPartitionId[],
+  mutate: () => BatchableDurableProfileStateMutation<T>
+): () => BatchableDurableProfileStateMutation<T>
+export function writingOnly<T>(
+  hostIds: readonly WorkspaceSessionPartitionId[],
+  mutate: () => DurableProfileStateMutation<T>
+): () => DurableProfileStateMutation<T>
+export function writingOnly<T>(
+  hostIds: readonly WorkspaceSessionPartitionId[],
+  mutate: () => DurableProfileStateMutation<T>
+): () => DurableProfileStateMutation<T> {
+  return () => {
+    const result = mutate()
+    // A refusal reports no workspaces and writes nothing.
+    const refused = result.persist === false && !result.writtenWorkspaces
+    return { ...result, writtenHostIds: refused ? [] : hostIds }
+  }
 }

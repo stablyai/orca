@@ -214,4 +214,38 @@ export abstract class OrcaRuntimeWithResumeAgentSessionInWorkspace extends OrcaR
       ptyId: tab.ptyId
     }
   }
+
+  /** The terminal service refuses to reattach a terminal it was told to kill, so the pane's row
+   *  stops naming it, as the saved layout already does. */
+  protected forgetStoppedPaneTerminal(
+    worktreeId: string,
+    tabId: string,
+    leafId: string,
+    ptyId: string
+  ): void {
+    const snapshot = this.mobileSessionTabsByWorktree.get(worktreeId)
+    let changed = false
+    const tabs = snapshot?.tabs.map((tab) => {
+      if (tab.type !== 'terminal' || tab.parentTabId !== tabId) {
+        return tab
+      }
+      const own = tab.leafId === leafId && tab.ptyId === ptyId
+      const layout = tab.parentLayout
+      const inLayout = layout?.ptyIdsByLeafId?.[leafId] === ptyId
+      if (!own && !inLayout) {
+        return tab
+      }
+      changed = true
+      const { [leafId]: _stopped, ...ptyIdsByLeafId } = layout?.ptyIdsByLeafId ?? {}
+      return {
+        ...tab,
+        ...(own ? { ptyId: null, incarnationId: null } : {}),
+        ...(layout && inLayout ? { parentLayout: { ...layout, ptyIdsByLeafId } } : {})
+      }
+    })
+    if (snapshot && tabs && changed) {
+      this.storeMobileSessionSnapshot(worktreeId, { ...snapshot, tabs })
+      this.scheduleMobileSessionTabsChanged(worktreeId)
+    }
+  }
 }

@@ -72,6 +72,7 @@ export abstract class OrcaRuntimeWithWriteTerminalAgentPrompt extends OrcaRuntim
       incarnationId,
       options
     )
+    let write!: ReturnType<typeof this.createAgentFrameGuard>['write']
     let canSubmit: (() => boolean) | undefined
     let baseline!: AgentPromptActivity
     let pastedAt = 0
@@ -126,8 +127,7 @@ export abstract class OrcaRuntimeWithWriteTerminalAgentPrompt extends OrcaRuntim
         { ...options, promptForSchedule: activeWrite.prompt },
         permission.baseline
       )
-      const write = (data: string, canDispatch: () => boolean) =>
-        this.ptyController?.write(ptyId, data, options.inputKind, canDispatch) ?? false
+      write = frames.write
       const initialWrite = submitWithPaste
         ? activeWrite.pastePayload + AGENT_PROMPT_SUBMIT
         : activeWrite.pastePayload
@@ -144,7 +144,6 @@ export abstract class OrcaRuntimeWithWriteTerminalAgentPrompt extends OrcaRuntim
       if (!(typeof written === 'boolean' ? written : await written)) {
         throw new Error('terminal_not_writable')
       }
-      frames.pasted()
       pastedAt = Date.now()
       pasteWrites = 1
       this.windowsAntigravityPromptFiles.track(ptyId, stagedFilePath)
@@ -192,7 +191,6 @@ export abstract class OrcaRuntimeWithWriteTerminalAgentPrompt extends OrcaRuntim
               return renderGate
             },
             writePaste: (guard) => write(activeWrite.pastePayload, guard),
-            onRepasted: frames.pasted,
             writeSubmit: (bytes, guard) => {
               canSubmit = guard
               return write(bytes, guard)
@@ -229,6 +227,7 @@ export abstract class OrcaRuntimeWithWriteTerminalAgentPrompt extends OrcaRuntim
               readActivity,
               assertWritable: () => assertWritable(admissionSignal),
               canSubmit,
+              write,
               prompt: activeWrite.prompt,
               heldBudgetMs: getAgentPromptHeldSubmitBudgetMs(
                 writeHostPlatform,

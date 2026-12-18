@@ -13,7 +13,6 @@ import type {
   OrchestrationMailboxPointerState
 } from './mailbox-pointer-state'
 import type { OrchestrationPointerPty } from './mailbox-pointer-delivery-contract'
-import type { DeferredPointerComposerState } from '../../../terminal/input/agent-composer-draft-reader'
 
 const MAX_UNREADABLE_DEFERRED_RESUMES = 15
 
@@ -29,27 +28,20 @@ export type OrchestrationPointerSubmitCheck = {
   reportHeldNotice: (terminal: OrchestrationMailboxTerminal, messageIds: readonly string[]) => void
 }
 
-type PointerSubmitDependencies = {
+type PointerSubmitDependencies = Omit<OrchestrationPointerPty, 'getWindowsPointerEnterDelayMs'> & {
   mailboxOwner: OrchestrationMailboxOwner
   state: OrchestrationMailboxPointerState
   getDb: () => OrchestrationDb | null
   resolveSubmitTarget: (ptyId: string) => OrchestrationMailboxPointerSubmitTarget | null
   isLeafPtyProvenAbsent: (ptyId: string) => Promise<boolean>
   isPtyAwaitingUserInput: (ptyId: string) => boolean
-  preparePtyScreenBeforeEnter?: (ptyId: string, options?: { deferred?: boolean }) => Promise<void>
-  isPtyBlockedBeforeEnter?: (ptyId: string) => boolean
-  canResumeDeferredEnter?: (ptyId: string) => boolean
-  readTypedInputRevision?: (ptyId: string) => number
-  verifyDeferredPointerInComposer?: (ptyId: string, pointer: string) => DeferredPointerComposerState
-  armDeliveryRecheck?: (ptyId: string) => void
-  writePty: OrchestrationPointerPty['writePty']
   settle: (
     ptyId: string,
     flight: OrchestrationMailboxDeliveryFlight,
     excludedMailbox?: string | null
   ) => void
   redrive: (mailboxHandle: string, force?: boolean) => void
-} & OrchestrationPointerSubmitCheck
+}
 
 export type OrchestrationMailboxPointerSubmitTarget = {
   terminal: OrchestrationMailboxTerminal
@@ -196,13 +188,28 @@ export function submitOrchestrationMailboxPointer(
         attempt.admitted = true
         return true
       })
-      if (!attempt.admitted) {
-        // The queue may refuse before calling the guard. A staged pointer still needs its Enter.
+      if (!deps.state.isCurrentFlight(input.ptyId, input.flight)) {
+        finalizeReservation = false
+        if (attempt.admitted && enterSettlement.outcome === 'refused') {
+          deps.getDb()?.releaseMailboxPointerEnter(messageIds, reservationTarget, [expectedPhase])
+        }
+        return
+      }
+      // Only proven refusal permits retry, even when the controller never called the guard.
+      if (enterSettlement.outcome === 'refused') {
+        if (attempt.admitted && expectedPhase === MAILBOX_POINTER_ENTER_ATTEMPTED) {
+          if (!deps.getDb()?.restoreRefusedMailboxPointerEnter(messageIds, reservationTarget)) {
+            // A concurrent read can split the batch. Release only the remaining matching claims.
+            clearAndRedrive = true
+            return
+          }
+          expectedPhase = MAILBOX_POINTER_WRITE_ATTEMPTED
+          preserveAmbiguousDelivery = false
+        }
         if (
           !preserveAmbiguousDelivery &&
           !deferredUntilIdle &&
           !clearAndRedrive &&
-          finalizeReservation &&
           readyTerminal()
         ) {
           deferEnter()
@@ -210,14 +217,6 @@ export function submitOrchestrationMailboxPointer(
         return
       }
       submitted = enterSettlement.outcome === 'accepted'
-      if (!deps.state.isCurrentFlight(input.ptyId, input.flight)) {
-        finalizeReservation = false
-        return
-      }
-      // Unverifiable Enter stays attempted: neither delivery nor safe resend is proven.
-      if (enterSettlement.outcome === 'refused') {
-        releaseWithoutRedrive = true
-      }
       if (submitted && attempt.confirm) {
         const held = await attempt.confirm()
         if (!deps.state.isCurrentFlight(input.ptyId, input.flight)) {

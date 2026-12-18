@@ -4,7 +4,7 @@ import type { Store } from '../../../persistence/loading-store/store'
 import type { PersistPtyBindingArgs } from '../../../persistence/loading-store/terminal-bindings/pty-binding-persistence'
 import type { PtySpawnIpcDeps } from '../ipc/spawn-types'
 import type { ReplacedPaneOwner } from './replaced-pane-owner'
-import { resolveStablePaneOwner } from './stable-owner'
+import { resolveStablePaneOwner } from './stable-owner-resolution'
 
 /** Caller holds the pane's spawn reservation, so no other spawn can claim the pane meanwhile. */
 export async function stopReplacedPaneOwner(

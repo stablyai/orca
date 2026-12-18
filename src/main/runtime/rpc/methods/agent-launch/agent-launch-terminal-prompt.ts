@@ -116,7 +116,11 @@ export async function deliverTerminalAgentLaunchPrompt(args: {
   /** Aborting ends the readiness wait and refuses the paste; text already handed over stays so. */
   signal?: AbortSignal
   beforePaste?: (ptyId: string) => Promise<string | undefined>
-  writeBeforePaste?: (ptyId: string, data: string) => boolean | Promise<boolean> | void
+  writeBeforePaste?: (
+    ptyId: string,
+    data: string,
+    afterWait: () => Promise<boolean>
+  ) => boolean | Promise<boolean> | void
   assertBeforePromptWrite?: () => void
 }): Promise<boolean> {
   if (args.text.trim().length === 0) {
@@ -131,6 +135,12 @@ export async function deliverTerminalAgentLaunchPrompt(args: {
     await guard.beforeWrite(ptyId)
     assertBeforePromptWrite?.()
   }
+  const revalidateAfterWait = async (ptyId: string) => {
+    assertAgentPromptRequestActive(args.signal)
+    await guard.afterWait(ptyId)
+    assertAgentPromptRequestActive(args.signal)
+    assertBeforePromptWrite?.()
+  }
   let prePasteRan = false
   const beforeWrite = async (ptyId: string) => {
     await checkWrite(ptyId)
@@ -139,7 +149,11 @@ export async function deliverTerminalAgentLaunchPrompt(args: {
       await writePrePastePrefix({
         beforePaste: args.beforePaste,
         ptyId,
-        write: args.writeBeforePaste,
+        write: (id, data) =>
+          args.writeBeforePaste!(id, data, async () => {
+            await revalidateAfterWait(id)
+            return true
+          }),
         beforeWrite: checkWrite,
         clock: args.clock,
         signal: args.signal
@@ -172,6 +186,7 @@ export async function deliverTerminalAgentLaunchPrompt(args: {
       // A fresh launch's composer was just seen ready; a reused pane's state is only inferred.
       composerReady: args.freshLaunch,
       beforeWrite,
+      revalidateAfterWait,
       // Both fields enable queued acceptance; without requestId a slow first turn throws despite written input.
       acceptQueued: true,
       requestId: randomUUID(),

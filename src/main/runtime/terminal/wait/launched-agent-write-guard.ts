@@ -24,6 +24,7 @@ export type UnprovableHostPolicy = 'refuse' | 'write-unless-shell' | 'write-if-s
 
 export type LaunchedAgentWriteGuard = {
   beforeWrite: (ptyId: string) => Promise<void>
+  afterWait: (ptyId: string) => Promise<void>
   dispose: () => void
 }
 
@@ -52,7 +53,7 @@ export function createLaunchedAgentWriteGuard(
     disposed = true
     clearWatch()
   }
-  const beforeWrite = async (ptyId: string): Promise<void> => {
+  const beforeWrite = async (ptyId: string, refresh = false): Promise<void> => {
     if (disposed) {
       throw new Error('request_aborted')
     }
@@ -62,6 +63,7 @@ export function createLaunchedAgentWriteGuard(
         ? identity.incarnationId
         : undefined
     if (
+      !refresh &&
       current?.ptyId === ptyId &&
       current.identity === identity &&
       current.incarnation === incarnation &&
@@ -126,7 +128,7 @@ export function createLaunchedAgentWriteGuard(
       throw error
     }
   }
-  return { beforeWrite, dispose }
+  return { beforeWrite, afterWait: (id) => beforeWrite(id, true), dispose }
 }
 
 /** Fresh worker launches share prompt-write guards; caller-supplied terminals have no launch to guard. */

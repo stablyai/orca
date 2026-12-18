@@ -65,9 +65,24 @@ export function stopLegacyRelayBridgedPty(
 }
 
 export function killPtyFromRuntimeController(deps: PtyRuntimeKillDeps, ptyId: string): boolean {
+  return dispatchKill(deps, ptyId) !== false
+}
+
+export async function stopForReplacement(
+  deps: PtyRuntimeKillDeps,
+  ptyId: string,
+  current: () => boolean
+): Promise<boolean> {
+  return dispatchKill(deps, ptyId, current)
+}
+
+function dispatchKill(
+  deps: PtyRuntimeKillDeps,
+  ptyId: string,
+  paneCurrent?: () => boolean
+): false | Promise<boolean> {
   const { runtime, store, finishPtyShutdown, retiredRejectedPtyIds } = deps
   const connectionId = getPtySshConnectionId(ptyId)
-  // Layout replacement commits synchronously on admission and must retain a force-only owner's pane.
   const saved = connectionId ? undefined : savedPtyBinding(ptyId, store)
   const incarnation = ptyIncarnationById.get(ptyId)
   const supported = () =>
@@ -76,35 +91,45 @@ export function killPtyFromRuntimeController(deps: PtyRuntimeKillDeps, ptyId: st
       ptyId,
       incarnation ?? saved?.incarnationId
     ) !== false
-  if (saved === null || !supported()) {
+  const startup = deps.getLocalPtyProviderStartupPromise(resolvePtyExecutionHost(ptyId))
+  if (saved === null || (!startup && !supported())) {
     return false
   }
-  const settle = beginPtyStop(runtime, ptyId)
-  if (stopLegacyRelayBridgedPty(ptyId, connectionId)) {
-    settle(true)
-    return true
-  }
-  const startup = deps.getLocalPtyProviderStartupPromise(resolvePtyExecutionHost(ptyId))
   const current = capturePtyControlTarget(ptyId, startup, store)
-  const reportStopFailure = (err: unknown): void => {
-    settle(false)
-    if (!current()) {
-      return
-    }
-    console.warn(`[pty] Failed to stop PTY ${ptyId}: ${errorMessage(err)}`)
-    if (
-      !(err instanceof TerminalSessionOwnerUnverifiedError) &&
-      !retiredRejectedPtyIds.has(ptyId)
-    ) {
-      runtime?.onPtyExit(ptyId, -1, incarnation)
+  const validateOwner = () => {
+    if (!current() || paneCurrent?.() === false) {
+      throw new TerminalSessionOwnerUnverifiedError(ptyId)
     }
   }
-  const killWithCurrentProvider = (): boolean => {
+  const settle = beginPtyStop(runtime, ptyId)
+  const complete = (stopped: boolean) => {
+    settle(stopped)
+    return stopped
+  }
+  const reportStopFailure = (err: unknown): false => {
+    settle(false)
+    if (current()) {
+      console.warn(`[pty] Failed to stop PTY ${ptyId}: ${errorMessage(err)}`)
+      if (
+        !paneCurrent &&
+        !(err instanceof TerminalSessionOwnerUnverifiedError) &&
+        !retiredRejectedPtyIds.has(ptyId)
+      ) {
+        runtime?.onPtyExit(ptyId, -1, incarnation)
+      }
+    }
+    return false
+  }
+  const relay = stopLegacyRelayBridgedPty(ptyId, connectionId, false, validateOwner)
+  if (relay) {
+    return relay.then(() => complete(true), reportStopFailure)
+  }
+  const killWithCurrentProvider = (): false | Promise<boolean> => {
     let provider: IPtyProvider
     try {
       provider = getProviderForPty(ptyId)
     } catch {
-      if (connectionId) {
+      if (connectionId && !paneCurrent) {
         // Detached SSH close must tombstone the lease so reconnect cannot revive a user-closed pane.
         const unproven = PtyRetirementWithoutProof.because(SSH_PROVIDER_UNREGISTERED_REASON)
         const incarnationId = finishPtyShutdown(ptyId, connectionId, store, unproven)
@@ -113,25 +138,16 @@ export function killPtyFromRuntimeController(deps: PtyRuntimeKillDeps, ptyId: st
       settle(false)
       return false
     }
-    void shutdownPtyTarget(deps, provider, ptyId, connectionId, { immediate: false }).then(
-      (result) => settle(result !== 'failed'),
-      reportStopFailure
-    )
-    return true
+    return shutdownPtyTarget(deps, provider, ptyId, connectionId, {
+      immediate: false,
+      validateOwner
+    }).then((result) => complete(result !== 'failed'), reportStopFailure)
   }
-  if (startup) {
-    void startup
-      .then(() => {
-        if (current() && supported()) {
-          killWithCurrentProvider()
-        } else {
-          settle(false)
-        }
-      })
-      .catch(reportStopFailure)
-    return true
-  }
-  return killWithCurrentProvider()
+  return startup
+    ? startup
+        .then(() => (current() && supported() ? killWithCurrentProvider() : complete(false)))
+        .catch(reportStopFailure)
+    : killWithCurrentProvider()
 }
 
 export function retireRejectedPtyFromRuntimeController(

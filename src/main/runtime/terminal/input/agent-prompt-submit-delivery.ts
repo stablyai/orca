@@ -46,7 +46,7 @@ export async function deliverPastedAgentPromptSubmit(args: {
   ) => 'empty' | 'stale' | 'ready'
   rearmRenderGate: () => { wait(): Promise<RuntimeTerminalPromptSubmit['renderWait']> } | null
   writePaste: (canDispatch: () => boolean) => boolean | Promise<boolean>
-  onRepasted: () => void
+  onRepasted?: () => void
   writeSubmit: (bytes: string, canDispatch: () => boolean) => boolean | Promise<boolean>
   onSubmitWritten?: () => void
 }): Promise<{
@@ -152,7 +152,7 @@ export async function deliverPastedAgentPromptSubmit(args: {
           }
           throw new Error('terminal_not_writable')
         }
-        args.onRepasted()
+        args.onRepasted?.()
         pasteAttempt += 1
         pasteWrites += 1
         pastedAt = Date.now()

@@ -1,3 +1,4 @@
+import { writeLaunchFrame } from '../../terminal/input/launch-input-frame'
 import type { OrcaRuntimeWithWaitForLeafPtyId as WaitForLeafPtyIdMethods } from '../../terminal/view/renderer-terminal-snapshot'
 import { OrcaRuntimeWithWaitForMobileTerminalSurface } from '../../terminal/view/mobile-terminal-surface'
 import { parsePaneKey } from '../../../../shared/workspace-layout/stable-pane-id'
@@ -120,7 +121,8 @@ export abstract class OrcaRuntimeWithRestoreLivePairedRendererSessionOwnedMobile
     worktreeId: string,
     tabId: string
   ): Promise<void> {
-    const pending = this.pendingMobileTerminalCreatesByKey.get(`${worktreeId}::${tabId}`)
+    const key = `${worktreeId}::${tabId}`
+    const pending = this.pendingMobileTerminalCreatesByKey.get(key)
     const command = pending?.startupCommand
     if (!command) {
       return
@@ -133,14 +135,20 @@ export abstract class OrcaRuntimeWithRestoreLivePairedRendererSessionOwnedMobile
     if (!controller) {
       return
     }
-    const current = () => this.findLiveRegisteredPtyForRendererTab(worktreeId, tabId) === pty
-    const written = controller.write(pty.ptyId, command, 'launch')
-    if (!(typeof written === 'boolean' ? written : await written) || !current()) {
-      return
-    }
-    // Write Enter separately so long commands cannot swallow it.
-    const submitted = controller.write(pty.ptyId, '\r', 'launch')
-    if ((typeof submitted === 'boolean' ? submitted : await submitted) && current()) {
+    const { ptyId, incarnationId } = pty
+    const current = () =>
+      this.ptyController === controller &&
+      this.pendingMobileTerminalCreatesByKey.get(key) === pending &&
+      pending.startupCommand === command &&
+      this.findLiveRegisteredPtyForRendererTab(worktreeId, tabId) === pty &&
+      pty.ptyId === ptyId &&
+      pty.incarnationId === incarnationId &&
+      !this.terminalSpawnCommandsByPtyId.has(ptyId)
+    // Long commands need a separate Enter, with no other input between the writes.
+    if (
+      (await writeLaunchFrame(controller.write, ptyId, [command, '\r'].values(), current)) &&
+      current()
+    ) {
       this.noteTerminalSpawnCommand(pty.ptyId, command)
     }
   }

@@ -49,19 +49,6 @@ export function startsPanes(command: Pick<LayoutCommand, 'type'>): boolean {
   return STARTING_COMMANDS.has(command.type)
 }
 
-/** Stop replacements before layout writes; log failures and retain the old binding without starting another terminal. */
-export function stopReplacedTerminals(
-  ptyIds: readonly string[],
-  stop: (ptyId: string) => boolean
-): boolean {
-  const unstopped = ptyIds.filter((ptyId) => !stop(ptyId))
-  if (unstopped.length > 0) {
-    console.warn('[layout] a restart could not stop its terminal; nothing started', unstopped)
-    return false
-  }
-  return true
-}
-
 export type OrphanPtyStopHost = {
   owner: WeakKey
   ptysById: ReadonlyMap<

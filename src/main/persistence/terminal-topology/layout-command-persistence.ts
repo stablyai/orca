@@ -1,3 +1,4 @@
+import { layoutReplacement, type LayoutStop } from './command-application/layout-replacement'
 import type { LayoutClientVisibility } from '../../../shared/workspace-layout/client-views/workspace-layout-client-visibility'
 import type { WorkspaceSessionPartitionId } from '../../../shared/workspace-session/teammate-homes-session-partition'
 import type { WorkspaceSessionState } from '../../../shared/workspace-session/workspace-session-state-types'
@@ -15,7 +16,6 @@ import {
 } from '../loading-store/workspace-sessions/session-host-partitions'
 import type {
   BatchableDurableProfileStateMutation,
-  DurableProfileStateMutation,
   StoreRuntimeState
 } from '../loading-store/store-runtime-state'
 import {
@@ -23,7 +23,11 @@ import {
   applyEditorFileRenamesInPartitions,
   topologyCommitContext
 } from './terminal-topology-commit'
-import { keepFrozen, type LayoutCommandRun } from './command-application/layout-command-commit'
+import {
+  keepFrozen,
+  writingOnly,
+  type LayoutCommandRun
+} from './command-application/layout-command-commit'
 import { applyLayoutRenames } from './command-application/terminal-layout-renames-commit'
 import {
   applyChatTabBatch,
@@ -48,27 +52,6 @@ import {
   type DuplicatePtyPaneTransfer
 } from './pane-ownership/duplicate-pty-pane-repair'
 import { loadValidRepoIds } from '../restoring-sessions/valid-load-repo-ids'
-
-/** Scope publication so readers reload only changed partitions. */
-function writingOnly<T>(
-  hostIds: readonly WorkspaceSessionPartitionId[],
-  mutate: () => BatchableDurableProfileStateMutation<T>
-): () => BatchableDurableProfileStateMutation<T>
-function writingOnly<T>(
-  hostIds: readonly WorkspaceSessionPartitionId[],
-  mutate: () => DurableProfileStateMutation<T>
-): () => DurableProfileStateMutation<T>
-function writingOnly<T>(
-  hostIds: readonly WorkspaceSessionPartitionId[],
-  mutate: () => DurableProfileStateMutation<T>
-): () => DurableProfileStateMutation<T> {
-  return () => {
-    const result = mutate()
-    // A refusal reports no workspaces and writes nothing.
-    const refused = result.persist === false && !result.writtenWorkspaces
-    return { ...result, writtenHostIds: refused ? [] : hostIds }
-  }
-}
 
 type LayoutCommandRuntime = Pick<
   StoreRuntimeState,
@@ -109,7 +92,7 @@ export class LayoutCommandPersistence {
       admit?: (partitions?: readonly WorkspaceSessionState[]) => boolean
       live?: LayoutLiveContext
       visibility?: LayoutClientVisibility
-      stopBeforeWrite?: (ptyIds: readonly string[]) => boolean
+      stopBeforeWrite?: LayoutStop
       onEffects?: (effects: LayoutEffects) => void
       onApplied?: LayoutCommandRun['onApplied']
       /** Force save-first durability even for layout-only commands (e.g. paired-server ownership commits). */
@@ -119,42 +102,56 @@ export class LayoutCommandPersistence {
     const context = this[layoutCommandPersistenceContext]
     const resolved = hostIds.length > 0 ? hostIds.map(resolveHostId) : [resolveHostId()]
     let effects: LayoutEffects | undefined
+    const read = (host: WorkspaceSessionPartitionId) => context.sessions.getWorkspaceSession(host)
+    const replacement = layoutReplacement(
+      command,
+      run.stopBeforeWrite,
+      context.runtime,
+      resolved[0]!,
+      () => read(resolved[0]!),
+      run.live
+    )
+    const live = { leadChatOf: context.leadChatOf, ...run.live, visibility: run.visibility }
+    if (replacement) {
+      live.retiresBinding = replacement.retiresBinding
+    }
     const commit = raisingBindingGenerations(
       context.runtime,
       resolved,
-      (hostId) => context.sessions.getWorkspaceSession(hostId),
+      read,
       applyLayout(resolved, command, topologyCommitContext(context), {
-        live: { leadChatOf: context.leadChatOf, ...run.live, visibility: run.visibility },
-        stopBeforeWrite: run.stopBeforeWrite,
+        live,
+        stopBeforeWrite: replacement?.admit,
         noteEffects: (noted) => (effects = noted),
         onApplied: run.onApplied
       })
     )
     const admitted = (): BatchableDurableProfileStateMutation<LayoutApplyOutcome> =>
-      run.admit &&
-      !run.admit(resolved.map((hostId) => context.sessions.getWorkspaceSession(hostId)))
+      replacement?.current() === false || (run.admit && !run.admit(resolved.map(read)))
         ? { value: { ok: false, code: 'tab_not_found' }, persist: false }
         : commit()
     // External side effects (onApplied, stopBeforeWrite) and explicit durable requests cannot defer durability.
     const batchable = !run.onApplied && !run.stopBeforeWrite
     const writeBehind = batchable && !run.durable && isWriteBehindLayoutCommand(command)
     // Applied closes must stay closed even when persistence fails; layout-only edits commit in memory and write behind.
-    const applied: Promise<LayoutApplyOutcome> = writeBehind
-      ? context.runtime.runDurableMutation(writingOnly(resolved, admitted), { writeBehind: true })
-      : context.writeLater && isTerminalClose(command)
-        ? keptOnWriteFailure(
-            (mutate) =>
-              context.runtime.runDurableMutation(
-                mutate,
-                batchable ? { batchable: true, keepOnWriteFailure: true } : undefined
-              ),
-            writingOnly(resolved, admitted),
-            context.writeLater
-          )
-        : context.runtime.runDurableMutation(
-            writingOnly(resolved, admitted),
-            batchable ? { batchable: true } : undefined
-          )
+    const apply = (): Promise<LayoutApplyOutcome> =>
+      writeBehind
+        ? context.runtime.runDurableMutation(writingOnly(resolved, admitted), { writeBehind: true })
+        : context.writeLater && isTerminalClose(command)
+          ? keptOnWriteFailure(
+              (mutate) =>
+                context.runtime.runDurableMutation(
+                  mutate,
+                  batchable ? { batchable: true, keepOnWriteFailure: true } : undefined
+                ),
+              writingOnly(resolved, admitted),
+              context.writeLater
+            )
+          : context.runtime.runDurableMutation(
+              writingOnly(resolved, admitted),
+              batchable ? { batchable: true } : undefined
+            )
+    const applied = replacement ? replacement.apply(apply) : apply()
     if (!run.onEffects) {
       return applied
     }

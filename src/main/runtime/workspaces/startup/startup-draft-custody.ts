@@ -1,3 +1,4 @@
+import { writeLaunchFrame } from '../../terminal/input/launch-input-frame'
 import {
   AGENT_DRAFT_PASTE_MAX_BYTES,
   iterateAgentDraftPasteContentChunks,
@@ -145,7 +146,7 @@ export function pasteStartupDraftInCustody(
           stop.signal
         )
         assertWritable()
-        if (foreground !== 'agent') {
+        if (shouldSubmit && foreground !== 'agent') {
           shouldSubmit = false
           console.warn('[worktree-create] withholding startup draft submission', {
             ptyId: target.ptyId,
@@ -155,26 +156,33 @@ export function pasteStartupDraftInCustody(
         }
         return foreground !== 'shell' && (!enter || shouldSubmit)
       }
-      const write = (data: string, afterWait?: () => Promise<boolean>) => {
-        assertWritable()
-        return host.readiness.write(target.ptyId, data, 'launch', assertWritable, afterWait)
-      }
+      const typed = () => host.readiness.readTypedInputRevision?.(target.ptyId)
+      const revision = typed()
+      const canSubmit = () => assertWritable() && shouldSubmit && typed() === revision
       if (finalText.length > 0) {
-        const checkPaste = shouldSubmit ? () => checkForeground(false) : undefined
-        if (checkPaste && !(await checkPaste())) {
+        const checkPaste = () => checkForeground(false)
+        if (shouldSubmit && !(await checkPaste())) {
           onNotPasted?.()
           return
         }
-        for (const chunk of iterateAgentDraftPasteContentChunks(finalText)) {
-          const written = write(chunk, checkPaste)
-          if (written === false || (written instanceof Promise && !(await written))) {
-            throw new Error('terminal_not_writable')
-          }
+        if (
+          !(await writeLaunchFrame(
+            host.readiness.write,
+            target.ptyId,
+            iterateAgentDraftPasteContentChunks(finalText),
+            assertWritable,
+            checkPaste
+          ))
+        ) {
+          throw new Error('terminal_not_writable')
         }
       }
       // A hook-added Enter can execute shell input even when the PTY incarnation never changed.
-      if (shouldSubmit && (await checkForeground(true))) {
-        if ((await write('\r', () => checkForeground(true))) === false && shouldSubmit) {
+      if (shouldSubmit && (await checkForeground(true)) && canSubmit()) {
+        const submitted = await host.readiness.write(target.ptyId, '\r', 'launch', canSubmit, () =>
+          checkForeground(true)
+        )
+        if (submitted === false && canSubmit()) {
           throw new Error('terminal_not_writable')
         }
       }

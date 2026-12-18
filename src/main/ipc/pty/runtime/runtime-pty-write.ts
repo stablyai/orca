@@ -1,3 +1,8 @@
+import { capturePtyInputTarget } from '../input-queue'
+import {
+  BRACKETED_PASTE_START,
+  BRACKETED_PASTE_END
+} from '../../../../shared/terminal/input/terminal-bracketed-paste-text'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../shared/execution-host/execution-host'
 import { ptyOwnership } from '../provider/ownership-state'
 import { tryGetProviderForPty } from '../provider/registry'
@@ -21,7 +26,8 @@ export function writePtyFromRuntimeController(
   data: string,
   inputKind: TerminalInputKind,
   canDispatch?: () => boolean,
-  afterWait?: () => Promise<boolean>
+  afterWait?: () => Promise<boolean>,
+  remaining?: IterableIterator<string>
 ): boolean | Promise<boolean>
 export function writePtyFromRuntimeController(
   deps: RuntimeWriteDeps,
@@ -37,7 +43,8 @@ export function writePtyFromRuntimeController(
   data: string,
   inputKind: TerminalInputKind,
   options?: { waitForSettlement: true; canDispatch?: () => boolean } | (() => boolean),
-  afterWait?: () => Promise<boolean>
+  afterWait?: () => Promise<boolean>,
+  remaining?: IterableIterator<string>
 ): boolean | Promise<boolean> | WriteSettlement | Promise<WriteSettlement> {
   const settle = typeof options === 'object' && options.waitForSettlement
   const provider = tryGetProviderForPty(ptyId)
@@ -73,19 +80,46 @@ export function writePtyFromRuntimeController(
       return writeUnverifiable('provider_threw_after_handoff', true)
     }
   }
+  const writeChunk = (chunk: string): boolean => {
+    deps.runtime?.terminalRunFacts?.recordInput(ptyId, inputKind, chunk)
+    return provider.write(ptyId, chunk) !== false
+  }
   const executeFireAndForget = (): boolean => {
     if (typeof options === 'function' && !options()) {
       return false
     }
-    deps.runtime?.terminalRunFacts?.recordInput(ptyId, inputKind, data)
+    const current = remaining && capturePtyInputTarget(ptyId)
+    let closePaste = false
     try {
-      const accepted = provider.write(ptyId, data) !== false
-      if (accepted) {
-        observeAcceptedInput()
+      if (!writeChunk(data)) {
+        return false
       }
-      return accepted
+      observeAcceptedInput()
+      if (remaining && current) {
+        closePaste = data === BRACKETED_PASTE_START
+        for (const chunk of remaining) {
+          if (!current() || (!closePaste && typeof options === 'function' && !options())) {
+            return false
+          }
+          if (chunk === BRACKETED_PASTE_END) {
+            closePaste = false
+          }
+          if (!writeChunk(chunk)) {
+            return false
+          }
+        }
+      }
+      return true
     } catch {
       return false
+    } finally {
+      if (closePaste && current?.()) {
+        try {
+          writeChunk(BRACKETED_PASTE_END)
+        } catch {
+          // A partial paste cannot be retried.
+        }
+      }
     }
   }
 

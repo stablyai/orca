@@ -169,7 +169,9 @@ export type RuntimePtyController = {
     data: string,
     inputKind: TerminalInputKind,
     canDispatch?: () => boolean,
-    afterWait?: () => Promise<boolean>
+    afterWait?: () => Promise<boolean>,
+    /** Separate synchronous provider writes that belong to this queue slot. */
+    remaining?: IterableIterator<string>
   ): boolean | Promise<boolean>
   /** Three-valued settlement; local providers settle synchronously. */
   writeWithSettlement?(
@@ -182,6 +184,7 @@ export type RuntimePtyController = {
   /** Attach existing local daemon output without creating, resizing or focusing; refuse uncertain, SSH-scoped or non-daemon sessions. */
   attach?(ptyId: string): Promise<boolean>
   kill(ptyId: string): boolean
+  stopForReplacement?(ptyId: string, current: () => boolean): Promise<boolean>
   /** `incarnationId` is the rejected spawn's; a same-id respawn since then is left alone. */
   retireRejectedPty?(ptyId: string, stopConfirmed: boolean, incarnationId: string | undefined): void
   stopAndWait?(

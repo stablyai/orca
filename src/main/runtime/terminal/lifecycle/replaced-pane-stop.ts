@@ -9,7 +9,7 @@ import { PaneOwnerContentionError } from '../../../ipc/pty/pane/pane-spawn-opera
 import {
   armRuntimeCodexAccountRestart,
   canMoveReplacementCodexAccount
-} from '../../../ipc/pty/host-env/codex-restart-runtime'
+} from '../../../ipc/pty/host-env/codex-restart-state'
 import { OBSERVED_EXIT_RECORD_WAIT_MS } from '../../../ipc/pty/runtime/kill'
 import type { WindowLayoutCommand } from '../layout/runtime-layout-apply'
 import type {
@@ -18,7 +18,6 @@ import type {
   RestoredPaneTrigger,
   StartedPty
 } from '../recovery/restored-pane-start'
-import { stopReplacedTerminals } from '../recovery/layout-command-pane-starts'
 import type { RuntimePtyWorktreeRecord } from '../records/runtime-terminal-state-records'
 import { makePaneKey } from '../../../../shared/workspace-layout/stable-pane-id'
 
@@ -29,32 +28,33 @@ export abstract class RuntimeReplacedPaneStop extends RuntimePtyExitWorkerObserv
 
   abstract waitForPtyExitRecord(ptyId: string, timeoutMs: number): Promise<boolean>
 
-  /** Stops the terminals a layout command replaces before its write; false keeps their bindings. */
-  protected stopLayoutCommandTerminals(
+  /** Stop the original process before replacing a pane. Refusal keeps its binding. */
+  protected stopLayoutCommandTerminal(
     command: WindowLayoutCommand,
-    ptyIds: readonly string[]
-  ): boolean {
-    return stopReplacedTerminals(ptyIds, (ptyId) => {
-      const verdict = this.getPtyLivenessVerdict(ptyId)
-      const pty = this.ptysById.get(ptyId)
-      // Require proven exit before skipping kill; daemon hasPty only covers attached sessions, not surviving unattached ones.
-      const alreadyStopped =
-        verdict?.status === 'exited' ||
-        (pty !== undefined &&
-          !pty.connected &&
-          pty.lastExitCode !== null &&
-          isProvenProcessExit(pty.lastExitCode))
-      if (!alreadyStopped) {
-        const settleStop = this.markReplacedPaneStop(command, ptyId)
-        const killed = this.ptyController?.kill(ptyId) ?? false
-        settleStop(killed)
-        if (!killed) {
-          return false
-        }
-      }
-      this.forgetRestoredPaneStart(ptyId)
+    ptyId: string,
+    current: () => boolean = () => true
+  ): boolean | Promise<boolean> {
+    const verdict = this.getPtyLivenessVerdict(ptyId)
+    const pty = this.ptysById.get(ptyId)
+    // Require proven exit before skipping kill; daemon hasPty only covers attached sessions, not surviving unattached ones.
+    const alreadyStopped =
+      verdict?.status === 'exited' ||
+      (pty !== undefined &&
+        !pty.connected &&
+        pty.lastExitCode !== null &&
+        isProvenProcessExit(pty.lastExitCode))
+    if (alreadyStopped) {
       return true
-    })
+    }
+    const settle = this.markReplacedPaneStop(command, ptyId)
+    const complete = (stopped: boolean) => {
+      settle(stopped)
+      return stopped
+    }
+    const controller = this.ptyController
+    return controller?.stopForReplacement
+      ? controller.stopForReplacement(ptyId, current).then(complete, () => complete(false))
+      : complete(controller?.kill(ptyId) ?? false)
   }
 
   /** Main's start of a pane its layout command wrote. A restart whose start resumed nothing there

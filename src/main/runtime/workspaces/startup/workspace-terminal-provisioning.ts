@@ -128,6 +128,7 @@ export abstract class OrcaRuntimeWithGetWorktreeTerminalProvisioningHost extends
         this.ptyController!.hasChildProcesses?.(ptyId) ?? Promise.resolve(false),
       subscribeToData: (ptyId, listener) => this.subscribeToTerminalData(ptyId, listener),
       readRecentOutput: (ptyId) => this.recentPtyOutputById.get(ptyId)?.read(),
+      readTypedInputRevision: (ptyId) => this.terminalRunFacts.readTypedInputRevision(ptyId),
       write: (...args) => this.ptyController?.write(...args) ?? false
     }
   }

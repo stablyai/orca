@@ -1,3 +1,4 @@
+import { mutatePointerMessages } from './mutate-pointer-messages'
 import type { MessageRow } from '../orchestration-records'
 import type { OrchestrationDb } from '../orchestration-db'
 import { ORCHESTRATION_DELIVERY_BATCH_LIMIT } from './mailbox-routing-page'
@@ -94,26 +95,7 @@ export function markMailboxPointerWriteAttempted(
   ids: string[],
   target: MailboxPointerReservationTarget
 ): boolean {
-  return (
-    mutatePointerMessages(
-      this,
-      ids,
-      (placeholders) => ({
-        sql: `UPDATE messages
-          SET pointer_enter_pending = ?
-          WHERE read = 0 AND pointer_enter_pending = ?
-            AND pointer_pty_id = ? AND pointer_process_incarnation = ?
-            AND id IN (${placeholders})`,
-        leadingParams: [
-          MAILBOX_POINTER_WRITE_ATTEMPTED,
-          MAILBOX_POINTER_RESERVED,
-          target.ptyId,
-          target.processIncarnation
-        ]
-      }),
-      { requireAll: true }
-    ) === ids.length
-  )
+  return movePointer(this, ids, target, MAILBOX_POINTER_RESERVED, MAILBOX_POINTER_WRITE_ATTEMPTED)
 }
 
 export function markMailboxPointerEnterAttempted(
@@ -121,9 +103,39 @@ export function markMailboxPointerEnterAttempted(
   ids: string[],
   target: MailboxPointerReservationTarget
 ): boolean {
+  return movePointer(
+    this,
+    ids,
+    target,
+    MAILBOX_POINTER_WRITE_ATTEMPTED,
+    MAILBOX_POINTER_ENTER_ATTEMPTED
+  )
+}
+
+export function restoreRefusedMailboxPointerEnter(
+  this: OrchestrationDb,
+  ids: string[],
+  target: MailboxPointerReservationTarget
+): boolean {
+  return movePointer(
+    this,
+    ids,
+    target,
+    MAILBOX_POINTER_ENTER_ATTEMPTED,
+    MAILBOX_POINTER_WRITE_ATTEMPTED
+  )
+}
+
+function movePointer(
+  db: OrchestrationDb,
+  ids: string[],
+  target: MailboxPointerReservationTarget,
+  from: number,
+  to: number
+): boolean {
   return (
     mutatePointerMessages(
-      this,
+      db,
       ids,
       (placeholders) => ({
         sql: `UPDATE messages
@@ -131,12 +143,7 @@ export function markMailboxPointerEnterAttempted(
           WHERE read = 0 AND pointer_enter_pending = ?
             AND pointer_pty_id = ? AND pointer_process_incarnation = ?
             AND id IN (${placeholders})`,
-        leadingParams: [
-          MAILBOX_POINTER_ENTER_ATTEMPTED,
-          MAILBOX_POINTER_WRITE_ATTEMPTED,
-          target.ptyId,
-          target.processIncarnation
-        ]
+        leadingParams: [to, from, target.ptyId, target.processIncarnation]
       }),
       { requireAll: true }
     ) === ids.length
@@ -263,39 +270,6 @@ function pointersHeldBy(
   return held
 }
 
-function mutatePointerMessages(
-  db: OrchestrationDb,
-  ids: string[],
-  build: (placeholders: string) => { sql: string; leadingParams: (string | number)[] },
-  options?: { requireAll?: boolean }
-): number {
-  if (ids.length === 0) {
-    return 0
-  }
-  let changed = 0
-  db.db.exec('SAVEPOINT mailbox_pointer_enter_mutation')
-  try {
-    for (let offset = 0; offset < ids.length; offset += ORCHESTRATION_DELIVERY_BATCH_LIMIT) {
-      const batch = ids.slice(offset, offset + ORCHESTRATION_DELIVERY_BATCH_LIMIT)
-      const mutation = build(batch.map(() => '?').join(','))
-      changed += Number(
-        db.db.prepare(mutation.sql).run(...mutation.leadingParams, ...batch).changes
-      )
-    }
-    if (options?.requireAll && changed !== ids.length) {
-      db.db.exec('ROLLBACK TO mailbox_pointer_enter_mutation')
-      db.db.exec('RELEASE mailbox_pointer_enter_mutation')
-      return 0
-    }
-    db.db.exec('RELEASE mailbox_pointer_enter_mutation')
-    return changed
-  } catch (error) {
-    db.db.exec('ROLLBACK TO mailbox_pointer_enter_mutation')
-    db.db.exec('RELEASE mailbox_pointer_enter_mutation')
-    throw error
-  }
-}
-
 const MAILBOX_POINTER_ENTER_STATE_METHODS = {
   getPendingMailboxPointerMessages,
   getPendingMailboxPointerHandles,
@@ -303,6 +277,7 @@ const MAILBOX_POINTER_ENTER_STATE_METHODS = {
   stageMailboxPointerEnter,
   markMailboxPointerWriteAttempted,
   markMailboxPointerEnterAttempted,
+  restoreRefusedMailboxPointerEnter,
   settleMailboxPointerEnter,
   releaseMailboxPointerEnter,
   releasePendingMailboxPointerForPty,

@@ -46,8 +46,7 @@ export abstract class OrcaRuntimeWithAgentPromptWriteGuards extends OrcaRuntimeW
         : options.leadLine
           ? [prompt, `${options.leadLine} ${prompt}`]
           : [prompt]
-    const typed = () => this.terminalRunFacts.readTypedInputRevision(ptyId)
-    let revision = typed()
+    let revision = this.terminalRunFacts.readTypedInputRevision(ptyId)
     const checkNow = (current: AgentPromptActivity) =>
       this.readAgentPromptSubmitHoldNow(
         handle,
@@ -59,11 +58,34 @@ export abstract class OrcaRuntimeWithAgentPromptWriteGuards extends OrcaRuntimeW
       )
     return {
       checkNow,
-      pasted: () => {
-        // A driving paste advances the typing revision itself.
-        if (options.inputKind === 'driving') {
-          revision = typed()
+      write: (data: string, canDispatch: () => boolean) => {
+        const check = options.revalidateAfterWait ?? options.beforeWrite
+        const afterWait =
+          check &&
+          (async () => {
+            await check(ptyId)
+            return true
+          })
+        let admitted = false
+        const dispatch = () => {
+          admitted = canDispatch()
+          return admitted
         }
+        const result =
+          this.ptyController?.write(ptyId, data, options.inputKind, dispatch, afterWait) ?? false
+        const accepted = (ok: boolean) => {
+          // Count only our own frame, even if other input ran before the queue promise settled.
+          if (
+            ok &&
+            admitted &&
+            options.inputKind === 'driving' &&
+            this.terminalRunFacts.readTypedInputRevision(ptyId) > revision
+          ) {
+            revision++
+          }
+          return ok
+        }
+        return typeof result === 'boolean' ? accepted(result) : result.then(accepted)
       },
       guardSubmit: async (signal: AbortSignal, beforeWrite: () => Promise<void>) => {
         if (!options.withholdSubmitOnDialog || !options.acceptQueued || !options.requestId) {

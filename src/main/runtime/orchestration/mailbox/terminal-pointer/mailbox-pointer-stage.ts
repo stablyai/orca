@@ -1,3 +1,4 @@
+import { terminalOwnsMailbox } from './mailbox-pointer-resume'
 import { formatMessagePointer } from '../formatting/message-formatting'
 import type {
   OrchestrationMailboxPointerMessage,
@@ -7,7 +8,11 @@ import {
   shouldReleaseOrchestrationPointer,
   type OrchestrationMessageWaiter
 } from './mailbox-pointer-eligibility'
-import type { OrchestrationMailboxTerminal } from '../routing/mailbox-owner'
+import { MAILBOX_POINTER_WRITE_ATTEMPTED } from '../../db/messages/mailbox-pointer-enter-state'
+import {
+  isMailboxTerminalTakingInput,
+  type OrchestrationMailboxTerminal
+} from '../routing/mailbox-owner'
 import type {
   OrchestrationMailboxDeliveryFlight,
   OrchestrationMailboxPointerState
@@ -124,7 +129,28 @@ export function stageOrchestrationMailboxPointer<TWaiter extends OrchestrationMe
   }
   flight.typedInputRevisionAtWrite = args.deps.readTypedInputRevision?.(ptyId)
   try {
-    const writeResult = args.deps.writePty(ptyId, pointer)
+    const writeResult = args.deps.writePty(ptyId, pointer, () => {
+      const { deps, state, mailboxHandle } = args
+      if (!state.isCurrentFlight(ptyId, flight)) {
+        return false
+      }
+      const target = deps.resolveSubmitTarget(ptyId)
+      return (
+        target?.processIncarnation === expectedTarget.processIncarnation &&
+        target.terminal.handle === expectedTarget.terminal.handle &&
+        isMailboxTerminalTakingInput(target.terminal) &&
+        deps.readTypedInputRevision?.(ptyId) === flight.typedInputRevisionAtWrite &&
+        !deps.isPtyAwaitingUserInput(ptyId) &&
+        deps.isAgentSettledForDelivery(ptyId) === true &&
+        terminalOwnsMailbox(deps.mailboxOwner, target.terminal, mailboxHandle) &&
+        !shouldReleaseOrchestrationPointer(
+          deps.getDb(),
+          mailboxHandle,
+          args.messages,
+          deps.getMessageWaiters(mailboxHandle)
+        )
+      )
+    })
     if (isSettledWrite(writeResult)) {
       settlePointerWrite(writeResult)
       return
@@ -151,7 +177,12 @@ function finishPointerWriteAndStageEnter<TWaiter extends OrchestrationMessageWai
     }
     const db = args.deps.getDb()
     if (settlement.outcome === 'refused') {
-      db?.markAsUndelivered(flight.stagedMessageIds)
+      db?.releaseMailboxPointerEnter(
+        flight.stagedMessageIds,
+        { ptyId, processIncarnation: expectedTarget.processIncarnation },
+        [MAILBOX_POINTER_WRITE_ATTEMPTED]
+      )
+      args.deps.armDeliveryRecheck?.(ptyId)
       if (args.state.clearWatermark(args.mailboxHandle, args.newestSequence, ptyId, flight)) {
         // A delivery parked behind this watermark has to drain now that it is gone.
         args.redrive(args.mailboxHandle)
