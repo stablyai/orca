@@ -857,6 +857,7 @@
           "indentation": "インデント",
           "long_lines": "長い行",
           "about": "バージョン情報",
+          "orcaUpdates": "Orca のアップデート",
           "aboutTitle": "バージョン情報",
           "nest": "ネスト",
           "nonOrca": "Orca 以外",
@@ -914,7 +915,7 @@
         "title": "タブ"
       },
       "about": {
-        "title": "Orca のアップデート",
+        "title": "アップデート",
         "version": "Orca {{version}}"
       },
       "inlineBlameTitle": "Git blame を行内に表示",
@@ -34784,7 +34785,12 @@
         "qrGeneric": "{{service}} に接続できませんでした。",
         "appAlreadyLinkedHost": "この {{service}} アプリはすでに {{host}} で接続されています。そちらで接続を解除するか、別のアプリを使用してください。",
         "appAlreadyLinkedLocal": "この {{service}} アプリはすでにこのコンピューターで接続されています。先に接続を解除するか、別のアプリを使用してください。",
-        "appAlreadyLinked": "この {{service}} アプリはすでに別のコンピューターで接続されています。そちらで接続を解除するか、別のアプリを使用してください。"
+        "appAlreadyLinked": "この {{service}} アプリはすでに別のコンピューターで接続されています。そちらで接続を解除するか、別のアプリを使用してください。",
+        "manualGeneric": "{{service}} に接続できませんでした。もう一度お試しください。",
+        "apiRefused": "{{service}} が接続を拒否しました: {{reason}}",
+        "platformPolicy": "{{service}} がこのアプリをブロックしました（プラットフォームポリシー）。",
+        "botFeatureDisabled": "{{service}} Developer Console でこのアプリのボット機能を有効にしてください。",
+        "network": "{{service}} に接続できませんでした（ネットワークまたはプロキシ）。"
       },
       "whoCanAsk": {
         "peopleIn": "{{org}} のユーザー",

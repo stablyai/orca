@@ -4406,7 +4406,8 @@
       "securing": "接続を保護中"
     },
     "routeScreen": {
-      "openingWorkspace": "ワークスペースを開いています…"
+      "openingWorkspace": "ワークスペースを開いています…",
+      "openingItem": "アイテムを開いています"
     },
     "sheets": {
       "browser": "ブラウザ",

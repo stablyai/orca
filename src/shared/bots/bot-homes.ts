@@ -199,8 +199,8 @@ export function getBotWorkerWorktrees(
   return buildWorktreeLineageTree(roots, childrenOf)
 }
 
-/** Host identities of the worktrees the Bots section lists: stamped owners first, then the legacy chain walk. */
-export function getBotListedWorktreeIdentities(
+/** Host identities hidden from Projects while Hide bot workspaces is on: bot-listed rows plus top-level creates. */
+export function getBotHiddenWorktreeIdentities(
   homes: readonly BotHomeWorkspace[],
   childrenByParentIdentity: ReadonlyMap<string, readonly Worktree[]>,
   stamped?: { rows: readonly Worktree[]; owners: readonly BotOwnerMatchTarget[] }
@@ -212,12 +212,12 @@ export function getBotListedWorktreeIdentities(
     for (let i = 0; i < queue.length; i += 1) {
       const row = queue[i]!
       const id = getWorktreeHostIdentity(row)
-      if (row.isArchived || isTopLevelBotWorkspace(row) || identities.has(id)) {
+      if (row.isArchived || identities.has(id)) {
         continue
       }
       identities.add(id)
       for (const child of childrenByParentIdentity.get(id) ?? []) {
-        if (!isTopLevelBotWorkspace(child) && (!child.botOwner || matchOwner?.(child))) {
+        if (!child.botOwner || matchOwner?.(child)) {
           queue.push(child)
         }
       }
@@ -225,14 +225,14 @@ export function getBotListedWorktreeIdentities(
   }
   if (stamped && matchOwner) {
     for (const row of stamped.rows) {
-      if (!isTopLevelBotWorkspace(row) && matchOwner(row)) {
+      if (matchOwner(row)) {
         addSubtree(row)
       }
     }
   }
   for (const home of homes) {
     for (const child of childrenByParentIdentity.get(getFolderWorkspaceHostIdentity(home)) ?? []) {
-      if (!isTopLevelBotWorkspace(child) && (!matchOwner || !child.botOwner || matchOwner(child))) {
+      if (!matchOwner || !child.botOwner || matchOwner(child)) {
         addSubtree(child)
       }
     }

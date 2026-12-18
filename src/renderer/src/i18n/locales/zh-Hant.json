@@ -2852,6 +2852,7 @@
           "indentation": "縮排",
           "long_lines": "長行",
           "about": "關於",
+          "orcaUpdates": "Orca 更新",
           "aboutTitle": "關於",
           "nest": "巢狀",
           "nonOrca": "非 Orca",
@@ -2909,7 +2910,7 @@
         "title": "分頁"
       },
       "about": {
-        "title": "Orca 更新",
+        "title": "更新",
         "version": "Orca {{version}}"
       },
       "inlineBlameTitle": "行內 Git blame",
@@ -34641,7 +34642,12 @@
         "qrGeneric": "無法連線至 {{service}}。",
         "appAlreadyLinkedHost": "此 {{service}} 應用程式已在 {{host}} 上連線。請先在該處中斷連線，或使用個別的應用程式。",
         "appAlreadyLinkedLocal": "此 {{service}} 應用程式已在這台電腦上連線。請先中斷連線，或使用個別的應用程式。",
-        "appAlreadyLinked": "此 {{service}} 應用程式已在另一台電腦上連線。請先在該處中斷連線，或使用個別的應用程式。"
+        "appAlreadyLinked": "此 {{service}} 應用程式已在另一台電腦上連線。請先在該處中斷連線，或使用個別的應用程式。",
+        "manualGeneric": "無法連線至 {{service}}。請再試一次。",
+        "apiRefused": "{{service}} 拒絕了連線：{{reason}}",
+        "platformPolicy": "{{service}} 已封鎖此應用程式（平台政策）。",
+        "botFeatureDisabled": "請在 {{service}} 開發者後台為此應用程式開啟機器人功能。",
+        "network": "無法連線至 {{service}}（網路或代理）。"
       },
       "whoCanAsk": {
         "peopleIn": "{{org}} 中的人員",
