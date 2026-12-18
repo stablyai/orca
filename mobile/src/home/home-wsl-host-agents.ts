@@ -152,9 +152,12 @@ export function withWslHostAgents(
     if (!info?.agents || !hostRows?.length) {
       continue
     }
+    // A live direct pairing for this store is authoritative. Prefer it over any relayed copy,
+    // including when runtimeIds disagree after a desktop restart (stale relay vs fresh direct).
+    // sameProcess still separates true clone processes when picking among relays only.
     const listedDirectly =
       host.installationId !== undefined ? directlyListed.get(host.installationId) : undefined
-    if (listedDirectly?.some((pairing) => sameProcess(pairing, host))) {
+    if (listedDirectly !== undefined && listedDirectly.length > 0) {
       continue
     }
     const sum = added.get(desktopHostId) ?? {

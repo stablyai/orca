@@ -272,8 +272,10 @@ describe('Home WSL host agents', () => {
     expect(active('disconnected')).toEqual(viaB)
     // Connected, but A's list has not landed yet.
     expect(active('connected', { info: { B: own.B } })).toEqual(viaB)
-    // A clone of A's store, served by another process, is another computer's agent.
-    expect(active('connected', { relayedRuntime: 'run-clone' })).toEqual(both)
+    // Live direct for the store wins even when the relay names a different (stale or clone)
+    // process id — otherwise a desktop restart double-lists the same session (#71906).
+    expect(active('connected', { relayedRuntime: 'run-clone' })).toEqual(direct)
+    expect(active('connected', { relayedRuntime: 'run-old' })).toEqual(direct)
   })
 
   it('names a server too large for one reply on its desktop’s card, with no agents or counts', () => {
