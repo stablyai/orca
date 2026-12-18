@@ -1,4 +1,9 @@
-import { paneIsPlaced, paneCanReceiveHookCompletion } from './agent-hook-completion-pane-lifetime'
+import {
+  paneIsPlaced,
+  paneCanReceiveHookCompletion,
+  prunePaneCoordinators,
+  deferUnavailableCompletion
+} from './agent-hook-completion-pane-lifetime'
 import { useAppStore } from '@/store'
 import { createAgentCompletionCoordinator } from '@/components/terminal-pane/agent-completion/agent-completion-coordinator'
 import type {
@@ -24,6 +29,7 @@ import * as finishDrops from '@/attention/agent-finish-drop-breadcrumb'
 
 import type {
   CoordinatorEntry,
+  HookCompletionObservation,
   PaneCoordinatorLivenessSnapshot
 } from './agent-hook-completion-notification-types'
 
@@ -41,48 +47,12 @@ function disposeCoordinatorForPaneKey(paneKey: string): void {
 }
 
 function pruneClosedPaneCoordinators(): void {
-  // Module-scoped coordinators outlive panes unless close/sleep liveness changes prune them.
-  if (coordinatorsByPaneKey.size === 0 && paneKeysRequiringFreshWorking.size === 0) {
-    lastPrunedLivenessSnapshot = null
-    return
-  }
-  const state = useAppStore.getState()
-  const livenessSnapshot: PaneCoordinatorLivenessSnapshot = {
-    tabsByWorktree: state.tabsByWorktree,
-    ptyIdsByTabId: state.ptyIdsByTabId,
-    terminalLayoutsByTabId: state.terminalLayoutsByTabId,
-    suppressedPtyExitIds: state.suppressedPtyExitIds
-  }
-  if (
-    lastPrunedLivenessSnapshot?.tabsByWorktree === livenessSnapshot.tabsByWorktree &&
-    lastPrunedLivenessSnapshot.ptyIdsByTabId === livenessSnapshot.ptyIdsByTabId &&
-    lastPrunedLivenessSnapshot.terminalLayoutsByTabId === livenessSnapshot.terminalLayoutsByTabId &&
-    lastPrunedLivenessSnapshot.suppressedPtyExitIds === livenessSnapshot.suppressedPtyExitIds
-  ) {
-    return
-  }
-  lastPrunedLivenessSnapshot = livenessSnapshot
-  for (const [paneKey, entry] of coordinatorsByPaneKey) {
-    if (entry.ownerWindowClosed) {
-      if (!state.agentStatusByPaneKey.has(paneKey)) {
-        disposeCoordinatorForPaneKey(paneKey)
-      }
-    } else if (!paneIsPlaced(paneKey)) {
-      finishDrops.recordPrunedPendingFinish(entry.worktreeId, paneKey, entry.coordinator)
-      disposeCoordinatorForPaneKey(paneKey)
-    }
-  }
-  for (const paneKey of paneKeysRequiringFreshWorking) {
-    if (
-      !coordinatorsByPaneKey.get(paneKey)?.ownerWindowClosed &&
-      !paneCanReceiveHookCompletion(paneKey)
-    ) {
-      paneKeysRequiringFreshWorking.delete(paneKey)
-    }
-  }
-  if (coordinatorsByPaneKey.size === 0 && paneKeysRequiringFreshWorking.size === 0) {
-    lastPrunedLivenessSnapshot = null
-  }
+  lastPrunedLivenessSnapshot = prunePaneCoordinators(
+    coordinatorsByPaneKey,
+    paneKeysRequiringFreshWorking,
+    lastPrunedLivenessSnapshot,
+    disposeCoordinatorForPaneKey
+  )
 }
 
 function isAgentTaskCompleteTrackingEnabled(): boolean {
@@ -214,17 +184,7 @@ export function observeAgentHookCompletionForNotification({
   ownerWindowClosed,
   hostAttestedEdge,
   onUnannouncedAttention
-}: {
-  paneKey: string
-  worktreeId: string
-  payload: AgentCompletionStatusSnapshot
-  seedOnly?: boolean
-  observeOnly?: boolean
-  ownerWindowClosed?: boolean
-  /** A hidden window's woken mirror saw the host end this turn or ask for input since the hide. */
-  hostAttestedEdge?: boolean
-  onUnannouncedAttention?: () => void
-}): void {
+}: HookCompletionObservation): void {
   if (observeOnly === true) {
     // Main reopened or another window owns this pane now: drop any stale closed-owner delegate coordinator.
     if (coordinatorsByPaneKey.get(paneKey)?.ownerWindowClosed) {
@@ -283,6 +243,17 @@ export function observeAgentHookCompletionForNotification({
     hookTurnEndEvidence(completionPtyId(paneKey), payload) === 'legacy' ? legacyPayload : payload
   if (seedOnly === true) {
     entry.coordinator.seedHookStatus(observed)
+  } else if (onUnannouncedAttention && observed.state === 'done') {
+    const { coordinator } = entry
+    coordinator.observeHookStatus(observed, () =>
+      deferUnavailableCompletion(
+        paneKey,
+        worktreeId,
+        coordinator,
+        hookLaneDispatchEnabled(paneKey),
+        onUnannouncedAttention
+      )
+    )
   } else {
     entry.coordinator.observeHookStatus(observed)
     if (onUnannouncedAttention && !hookLaneCanAnnouncePaneTurnEnd(paneKey)) {

@@ -91,15 +91,15 @@ export function rememberSilentAttention(
   }
 }
 
-export function announceSilentAttention(
+export function findSilentAttention(
   environmentId: string,
   worktreeId: string,
   edge: NonNullable<TerminalAgentAttentionEvent['edge']>,
   bootstrapOnly = false
-): boolean {
+): (() => void) | undefined {
   const pane = parsePaneKey(edge.paneKey)
   if (!pane) {
-    return false
+    return
   }
   const paneKey = makePaneKey(toWebTerminalSurfaceTabId(pane.tabId), pane.leafId)
   const row = useAppStore.getState().agentStatusByPaneKey.get(paneKey)
@@ -114,14 +114,15 @@ export function announceSilentAttention(
     remaining(match) <= 0 ||
     !matchesAttentionEdge(row, edge)
   ) {
-    return false
+    return
   }
-  silent.delete(row)
-  observeAgentHookCompletionForNotification({
-    paneKey,
-    worktreeId,
-    hostAttestedEdge: true,
-    payload: mirrorNotificationPayload(row)
-  })
-  return true
+  return () => {
+    silent.delete(row)
+    observeAgentHookCompletionForNotification({
+      paneKey,
+      worktreeId,
+      hostAttestedEdge: true,
+      payload: mirrorNotificationPayload(row)
+    })
+  }
 }

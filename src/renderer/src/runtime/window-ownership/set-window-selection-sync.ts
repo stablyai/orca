@@ -43,7 +43,7 @@ export function installSetWindowSelectionSync(unsubs: (() => void)[]): void {
     state.activeWorktreeId !== null &&
     isWorkspaceOwnedByThisWindow(state.activeWorktreeId, state.activeWorkspaceExecutionHostId)
   let hasDestination = false
-  const { activate: requestActivation } = createOwnershipActivation(
+  const { activate: requestActivation, deferToNotifiedNavigation } = createOwnershipActivation(
     unsubs,
     () => reconcile(),
     () => {
@@ -106,7 +106,7 @@ export function installSetWindowSelectionSync(unsubs: (() => void)[]): void {
       }
 
       const activeId = state.activeWorktreeId
-      if (ownsSelection(state)) {
+      if (ownsSelection(state) || deferToNotifiedNavigation()) {
         return
       }
 

@@ -77,7 +77,10 @@ export function createAgentCompletionHookObserver({
   recordWorkingBoundary,
   dropPendingTitle
 }: HookObserverOptions) {
-  function observeHookStatus(payload: AgentCompletionStatusSnapshot): void {
+  function observeHookStatus(
+    payload: AgentCompletionStatusSnapshot,
+    deferCompletion?: () => boolean
+  ): void {
     recordPaneActivity()
     if (isRecognizedAgentType(payload.agentType)) {
       establishAgentEvidence()
@@ -146,6 +149,11 @@ export function createAgentCompletionHookObserver({
       return
     }
     if (payload.state !== 'done') {
+      return
+    }
+    // A mirror can still receive exact evidence. Keep the lifecycle update without spending the end.
+    if (deferCompletion?.()) {
+      options.dispatchHookLifecycle?.(payload)
       return
     }
     const identity = hookCompletionIdentity(payload)

@@ -53,7 +53,7 @@ export function installWindowOwnershipSelectionSync(unsubs: (() => void)[]): voi
   const departedSelection = (state: AppState) =>
     state.activeWorktreeId !== null &&
     !isWorkspaceOwnedByThisWindow(state.activeWorktreeId, state.activeWorkspaceExecutionHostId)
-  const { activate, isPending } = createOwnershipActivation(
+  const { activate, isPending, deferToNotifiedNavigation } = createOwnershipActivation(
     unsubs,
     () => reconcileSelection(),
     () => {
@@ -97,6 +97,9 @@ export function installWindowOwnershipSelectionSync(unsubs: (() => void)[]): voi
       }
       const activeId = state.activeWorktreeId
       if (state.activeView === 'terminal' && activeId !== null && departedSelection(state)) {
+        if (deferToNotifiedNavigation()) {
+          return
+        }
         const successor = pickOwnedSuccessorWorkspace(state, activeId)
         if (successor) {
           activate(successor.id, successor.hostId)

@@ -6,11 +6,14 @@ type Step = (activation: Activation) => void
 type PendingSteps = { cursor: Cursor; steps: Step[]; signal?: AbortSignal }
 
 let generation = 0
+let notified: PromiseWithResolvers<void> | undefined
 let pending: PendingSteps | undefined
 let pendingHistory: { run: Step; signal?: AbortSignal }[] | undefined
 
 export function invalidateWorkspaceNavigation(): void {
   generation++
+  notified?.resolve()
+  notified = undefined
   pending = undefined
   pendingHistory = undefined
 }
@@ -29,6 +32,26 @@ export function captureWorkspaceNavigation(owner?: AbortSignal | (() => boolean)
 export function beginWorkspaceNavigation(owner?: AbortSignal | (() => boolean)): () => boolean {
   invalidateWorkspaceNavigation()
   return captureWorkspaceNavigation(owner)
+}
+
+// A notified switch also waits for catalog discovery. Supersession releases its waiters immediately.
+export function beginNotifiedNavigation(owner: () => boolean) {
+  const current = beginWorkspaceNavigation(owner)
+  const request = Promise.withResolvers<void>()
+  notified = request
+  return {
+    isCurrent: () => notified === request && current(),
+    settle: () => {
+      if (notified === request) {
+        notified = undefined
+        request.resolve()
+      }
+    }
+  }
+}
+
+export function pendingNotifiedNavigation(): Promise<void> | undefined {
+  return notified?.promise
 }
 
 export function navigateWithActivation(

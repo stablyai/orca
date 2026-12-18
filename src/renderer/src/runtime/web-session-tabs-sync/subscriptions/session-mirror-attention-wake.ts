@@ -15,18 +15,19 @@ import { latestSessionTabsSnapshotByWorktree, sessionTabsFreshnessKey } from '..
 import { sessionTabsFrameOtherOwner } from '../identity/session-tabs-frame-owner'
 import {
   clearAttentionHostClocks,
-  isFreshLegacyAttention,
+  isFreshHostAttention,
   observeAttentionHostClock
 } from '../snapshots/attention-host-clock'
 import { useAppStore } from '@/store/index'
 import {
-  attentionRow,
+  newestDistinctAttentionRows,
+  matchesAttentionEdge,
   ATTENTION_HOLD_MS,
   attentionStamp,
   type MirrorCompletionNotification
 } from '../snapshots/wake-attention-edge'
 import {
-  announceSilentAttention,
+  findSilentAttention,
   clearSilentAttention,
   remaining,
   type AttentionFence
@@ -83,7 +84,9 @@ export function wakeSessionMirrorsForAgentAttention(
   for (const waker of wakers) {
     waker(environmentId, ATTENTION_HOLD_MS)
   }
-  if (edge && announceSilentAttention(environmentId, worktreeId, edge)) {
+  const announce = edge && findSilentAttention(environmentId, worktreeId, edge)
+  if (announce) {
+    announce()
     return
   }
   const wake: PendingWake = {
@@ -123,13 +126,12 @@ export function prepareSessionMirrorAttention(
       observeAttentionHostClock(frame)
     }
   }
-  type Match = {
-    frame: HostSessionMirrorPatchFrame
-    legacy?: PendingWake
+  type FrameWakes = {
     exact: PendingWake[]
-    accepted?: boolean
+    legacy: PendingWake[]
+    candidates: Map<AgentStatusEntry, (() => void) | undefined>
   }
-  const matches = new Map<AgentStatusEntry, Match>()
+  const wakes = new Map<HostSessionMirrorPatchFrame, FrameWakes>()
   for (const wake of pending) {
     if ((mode === 'replay' && !wake.edge) || remaining(wake) <= 0) {
       continue
@@ -144,67 +146,96 @@ export function prepareSessionMirrorAttention(
     if (!frame?.source) {
       continue
     }
-    const row = attentionRow(frame.source, wake.edge)
-    if (!row) {
-      continue
+    let group = wakes.get(frame)
+    if (!group) {
+      group = { exact: [], legacy: [], candidates: new Map() }
+      wakes.set(frame, group)
     }
-    const match: Match = matches.get(row) ?? { frame, exact: [] }
     if (wake.edge) {
-      match.exact.push(wake)
+      group.exact.push(wake)
     } else {
-      // Reserve only the oldest live workspace notice for this edge.
-      match.legacy ??= wake
+      group.legacy.push(wake)
     }
-    matches.set(row, match)
   }
 
-  function matchTransition(row: AgentStatusEntry, knownPane: boolean) {
-    const match = matches.get(row)
-    if (!match?.frame.decision.apply) {
+  const matches = new Map<AgentStatusEntry, 'attested' | 'stale'>()
+  const consumed = new Set<PendingWake>()
+  function recordTransition(
+    frame: HostSessionMirrorPatchFrame,
+    row: AgentStatusEntry,
+    knownPane: boolean
+  ): void {
+    const group = wakes.get(frame)
+    for (const wake of group?.exact ?? []) {
+      if (wake.edge?.paneKey === row.paneKey && matchesAttentionEdge(row, wake.edge)) {
+        consumed.add(wake)
+        matches.set(row, 'attested')
+      }
+    }
+    if (matches.has(row)) {
       return
     }
-    if (!match.exact.length) {
-      if (!knownPane && mode === 'bootstrap') {
-        return
-      }
-      if (!isFreshLegacyAttention(match.frame.environmentId, row, knownPane)) {
-        return 'stale'
-      }
+    const legacy = group?.legacy.length && (knownPane || mode !== 'bootstrap')
+    if (!legacy && mode !== 'background-update' && getWindowParkVisible()) {
+      return
     }
-    match.accepted = true
-    return 'attested'
+    if (!isFreshHostAttention(frame.environmentId, row, knownPane)) {
+      matches.set(row, 'stale')
+      return
+    }
+    if (mode === 'background-update' && knownPane) {
+      matches.set(row, 'attested')
+    }
+    if (legacy) {
+      group.candidates.set(row, undefined)
+    }
   }
 
-  function commit(): void {
-    for (const [row, { frame, legacy, exact, accepted }] of matches) {
-      if (accepted && exact.length) {
-        exact.forEach(acceptSessionMirrorAttention)
+  function commit() {
+    for (const [frame, { legacy, candidates }] of wakes) {
+      if (!legacy.length || !frame.source) {
         continue
       }
-      if (!legacy || remaining(legacy) <= 0) {
-        continue
-      }
-      // An equal-version stream receipt can attest listAll without applying the inventory twice.
-      const at = attentionStamp(row)
+      // An equal-version receipt can confirm a silent listAll row without applying it twice.
       if (
-        accepted ||
-        (mode !== 'bootstrap' &&
-          at !== undefined &&
-          (verdict.fullInventory
-            ? verdict.fullInventory.authoritative &&
-              (frame.decision.apply || isCurrentReceipt(frame))
-            : frame.decision.apply) &&
-          isFreshLegacyAttention(frame.environmentId, row) &&
-          announceSilentAttention(
+        mode !== 'bootstrap' &&
+        (verdict.fullInventory
+          ? verdict.fullInventory.authoritative && (frame.decision.apply || isCurrentReceipt(frame))
+          : frame.decision.apply)
+      ) {
+        for (const surface of frame.source.tabs) {
+          const row = surface.type === 'terminal' && surface.agentStatus
+          if (!row || row.restoredUnconfirmed || matches.has(row) || candidates.has(row)) {
+            continue
+          }
+          const at = attentionStamp(row)
+          if (at === undefined || !isFreshHostAttention(frame.environmentId, row)) {
+            continue
+          }
+          const announce = findSilentAttention(
             frame.environmentId,
             frame.worktreeId,
             { paneKey: row.paneKey, phase: row.state === 'done' ? 'done' : 'needs-you', at },
             true
-          ))
-      ) {
-        acceptSessionMirrorAttention(legacy)
+          )
+          if (announce) {
+            candidates.set(row, announce)
+          }
+        }
+      }
+      const rows = newestDistinctAttentionRows(candidates.keys())
+      for (const [index, wake] of legacy.entries()) {
+        const row = rows[index]
+        if (!row) {
+          break
+        }
+        consumed.add(wake)
+        matches.set(row, 'attested')
+        candidates.get(row)?.()
       }
     }
+    consumed.forEach(acceptSessionMirrorAttention)
+    return matches
   }
-  return { matchTransition, bySource, commit }
+  return { recordTransition, bySource, commit }
 }

@@ -1,4 +1,7 @@
-import { captureWorkspaceNavigation } from '@/lib/workspace/activation/deferred-workspace-navigation'
+import {
+  captureWorkspaceNavigation,
+  pendingNotifiedNavigation
+} from '@/lib/workspace/activation/deferred-workspace-navigation'
 import {
   loadedWorktreeActivation,
   withWorktreeActivation
@@ -55,10 +58,27 @@ export function createOwnershipActivation(
 ) {
   let disposed = false
   let waiting = false
+  let deferred: Promise<void> | undefined
   unsubs.push(() => {
     disposed = true
   })
   const needed = () => !disposed && needsActivation()
+  function deferToNotifiedNavigation(): boolean {
+    const navigation = !mandatory && pendingNotifiedNavigation()
+    if (!navigation) {
+      return false
+    }
+    if (deferred !== navigation) {
+      deferred = navigation
+      void navigation.then(() => {
+        if (!disposed && deferred === navigation) {
+          deferred = undefined
+          reconcile()
+        }
+      })
+    }
+    return true
+  }
   function activate(
     id: string,
     hostId?: ExecutionHostId | null,
@@ -96,5 +116,5 @@ export function createOwnershipActivation(
       }
     )
   }
-  return { activate, isPending: () => waiting }
+  return { activate, deferToNotifiedNavigation, isPending: () => waiting || !!deferred }
 }

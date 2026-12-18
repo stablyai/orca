@@ -4,7 +4,6 @@ import {
   type AgentStatusEntry
 } from '../../../../../shared/agent-status/contracts/agent-status-types'
 import type { TerminalAgentAttentionEvent } from '../../../../../shared/remote-runtime/session-graph/runtime-client-events'
-import type { RuntimeMobileSessionTabsResult } from '../../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
 
 export const ATTENTION_HOLD_MS = 10_000
 
@@ -30,35 +29,16 @@ export function matchesAttentionEdge(row: EdgeFields, edge: Edge): boolean {
   )
 }
 
-// Match before remapping the host's pane key. Old hosts can attest only one unambiguous newest edge.
-export function attentionRow(
-  snapshot: RuntimeMobileSessionTabsResult,
-  edge: Edge | undefined
-): AgentStatusEntry | undefined {
-  let newest: AgentStatusEntry | undefined
-  let latest = -Infinity
-  for (const surface of snapshot.tabs) {
-    if (
-      surface.type !== 'terminal' ||
-      !surface.agentStatus ||
-      surface.agentStatus.restoredUnconfirmed
-    ) {
-      continue
-    }
-    const row = surface.agentStatus
-    if (edge) {
-      if (row.paneKey === edge.paneKey && matchesAttentionEdge(row, edge)) {
-        return row
-      }
-      continue
-    }
+// Workspace notices have no pane id. Only a unique timestamp can identify an edge.
+export function newestDistinctAttentionRows(rows: Iterable<AgentStatusEntry>): AgentStatusEntry[] {
+  const byStamp = new Map<number, AgentStatusEntry | undefined>()
+  for (const row of rows) {
     const at = attentionStamp(row)
-    if (at !== undefined && at >= latest) {
-      newest = at === latest ? undefined : row
-      latest = at
+    if (at !== undefined) {
+      byStamp.set(at, byStamp.has(at) ? undefined : row)
     }
   }
-  return newest
+  return [...byStamp.entries()].sort(([a], [b]) => b - a).flatMap(([, row]) => (row ? [row] : []))
 }
 
 export function mirrorNotificationPayload(row: AgentStatusEntry, turnCompletedAt?: number) {

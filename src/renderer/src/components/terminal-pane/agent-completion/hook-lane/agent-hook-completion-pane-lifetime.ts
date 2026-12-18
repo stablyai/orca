@@ -5,7 +5,16 @@ import { collectLayoutLeafIdsInOrder } from '../../../../../../shared/workspace-
 import { getPtyIdForPaneKey } from '../../../../lib/pane-manager/pane-layout/pane-key-pty-id'
 
 import { getFirstTerminalTab } from '@/store/terminals/ownership/terminal-tab-owner-index'
-import type { StoreSnapshot } from './agent-hook-completion-notification-types'
+import {
+  recordPrunedPendingFinish,
+  recordHookLaneDisabled,
+  recordHookDispatchRefused
+} from '@/attention/agent-finish-drop-breadcrumb'
+import type {
+  CoordinatorEntry,
+  PaneCoordinatorLivenessSnapshot,
+  StoreSnapshot
+} from './agent-hook-completion-notification-types'
 
 const emptyTerminalTabs: StoreSnapshot['tabsByWorktree'] = {}
 
@@ -46,4 +55,72 @@ export function paneCanReceiveHookCompletion(paneKey: string): boolean {
   const state = useAppStore.getState()
   // Native hooks prove live status even before inactive-worktree PTY maps hydrate.
   return paneKeyHasUnsuppressedPtyHint(state, paneKey) || paneHasLivePty(paneKey)
+}
+
+export function deferUnavailableCompletion(
+  paneKey: string,
+  worktreeId: string,
+  coordinator: CoordinatorEntry['coordinator'],
+  enabled: boolean,
+  retain: () => void
+): boolean {
+  if (!coordinator.canAnnounceCompletion()) {
+    const reason = paneIsPlaced(paneKey) ? 'no-agent-evidence' : 'not-live'
+    recordHookDispatchRefused('completion', reason, worktreeId, paneKey)
+  } else if (!enabled) {
+    recordHookLaneDisabled(worktreeId, paneKey)
+  } else {
+    return false
+  }
+  retain()
+  return true
+}
+
+export function prunePaneCoordinators(
+  coordinatorsByPaneKey: ReadonlyMap<string, CoordinatorEntry>,
+  paneKeysRequiringFreshWorking: Set<string>,
+  lastPrunedLivenessSnapshot: PaneCoordinatorLivenessSnapshot | null,
+  disposeCoordinatorForPaneKey: (paneKey: string) => void
+): PaneCoordinatorLivenessSnapshot | null {
+  // Module-scoped coordinators outlive panes unless close/sleep liveness changes prune them.
+  if (coordinatorsByPaneKey.size === 0 && paneKeysRequiringFreshWorking.size === 0) {
+    return null
+  }
+  const state = useAppStore.getState()
+  const livenessSnapshot: PaneCoordinatorLivenessSnapshot = {
+    tabsByWorktree: state.tabsByWorktree,
+    ptyIdsByTabId: state.ptyIdsByTabId,
+    terminalLayoutsByTabId: state.terminalLayoutsByTabId,
+    suppressedPtyExitIds: state.suppressedPtyExitIds
+  }
+  if (
+    lastPrunedLivenessSnapshot?.tabsByWorktree === livenessSnapshot.tabsByWorktree &&
+    lastPrunedLivenessSnapshot.ptyIdsByTabId === livenessSnapshot.ptyIdsByTabId &&
+    lastPrunedLivenessSnapshot.terminalLayoutsByTabId === livenessSnapshot.terminalLayoutsByTabId &&
+    lastPrunedLivenessSnapshot.suppressedPtyExitIds === livenessSnapshot.suppressedPtyExitIds
+  ) {
+    return lastPrunedLivenessSnapshot
+  }
+  for (const [paneKey, entry] of coordinatorsByPaneKey) {
+    if (entry.ownerWindowClosed) {
+      if (!state.agentStatusByPaneKey.has(paneKey)) {
+        disposeCoordinatorForPaneKey(paneKey)
+      }
+    } else if (!paneIsPlaced(paneKey)) {
+      recordPrunedPendingFinish(entry.worktreeId, paneKey, entry.coordinator)
+      disposeCoordinatorForPaneKey(paneKey)
+    }
+  }
+  for (const paneKey of paneKeysRequiringFreshWorking) {
+    if (
+      !coordinatorsByPaneKey.get(paneKey)?.ownerWindowClosed &&
+      !paneCanReceiveHookCompletion(paneKey)
+    ) {
+      paneKeysRequiringFreshWorking.delete(paneKey)
+    }
+  }
+  if (coordinatorsByPaneKey.size === 0 && paneKeysRequiringFreshWorking.size === 0) {
+    return null
+  }
+  return livenessSnapshot
 }

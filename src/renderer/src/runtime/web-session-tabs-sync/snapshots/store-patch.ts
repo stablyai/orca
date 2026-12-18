@@ -8,9 +8,7 @@ import type { AppState } from '../../../store/types'
 import { useAppStore } from '../../../store/index'
 import type { RuntimeMobileSessionTabsResult } from '../../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
 import { normalizeTurnCompletedAtField } from '../../../../../shared/agent-status/contracts/agent-status-field-normalization'
-import { isSeenHostReplay } from '@/hooks/ipc-events/agent-status/agent-status-routing'
 import { isClientAuthoritativeAgentStatusPane } from '@/components/terminal-pane/agent-status/renderer-owned-agent-status-registry'
-import { observeAgentHookCompletionForNotification } from '@/components/terminal-pane/agent-completion/hook-lane/agent-hook-completion-notifications'
 import { remapHostAgentStatus } from '../agent-status/agent-status-primitives'
 import { agentStatusEntryEqual } from './state-equality-core'
 import {
@@ -30,16 +28,8 @@ import {
 } from '../hydration/mirror-settle'
 import { recordAgentFinishDropped } from '@/attention/agent-finish-drop-breadcrumb'
 import { recordDraft } from '@/store/record-transitions/keyed-record-transitions'
-import {
-  isWakeAttentionEdge,
-  mirrorNotificationPayload,
-  type MirrorCompletionNotification
-} from './wake-attention-edge'
-import { prepareSessionMirrorAttention } from '../subscriptions/session-mirror-attention-wake'
-import {
-  rememberSilentAttention,
-  retainedSilentAttention
-} from '../subscriptions/silent-mirror-attention'
+import type { MirrorCompletionNotification } from './wake-attention-edge'
+import { createMirrorCompletionNotifications } from './mirror-completion-notifications'
 
 /** Commit a reconciliation patch and return a receipt for its host evidence. */
 export function applyWebSessionTabsStorePatch(
@@ -55,13 +45,10 @@ export function applyWebSessionTabsStorePatch(
     .map(({ worktreeId }) => worktreeId)
 ): HostSessionMirrorSettle {
   let mirroredAgentStatusChanged = false
-  const bootstrap = allowCompletionNotification === 'bootstrap'
-  const replay = allowCompletionNotification === 'replay'
-  const attention = prepareSessionMirrorAttention(hostMirrorVerdict, allowCompletionNotification)
-  const silent: Parameters<typeof rememberSilentAttention>[] = []
-  const acceptedNotificationStatuses: Parameters<
-    typeof observeAgentHookCompletionForNotification
-  >[0][] = []
+  const notifications = createMirrorCompletionNotifications(
+    hostMirrorVerdict,
+    allowCompletionNotification
+  )
 
   const runStorePatch = (
     state: AppState,
@@ -79,7 +66,6 @@ export function applyWebSessionTabsStorePatch(
         ? agentStatusSnapshots
         : [agentStatusSnapshots]
       for (const snapshot of snapshots) {
-        const frame = attention.bySource.get(snapshot)
         for (const surface of snapshot.tabs) {
           if (surface.type !== 'terminal') {
             continue
@@ -164,67 +150,17 @@ export function applyWebSessionTabsStorePatch(
               }
             }
           }
-          const knownPane =
-            priorRow !== undefined &&
-            priorRow.worktreeId === notificationStatus.worktreeId &&
-            priorRow.connectionId === notificationStatus.connectionId &&
-            !priorRow.restoredUnconfirmed
-          const backgroundUpdate = allowCompletionNotification === 'background-update' && knownPane
-          const transition =
-            !notificationStatus.restoredUnconfirmed &&
-            isWakeAttentionEdge(priorRow, notificationStatus)
-          const hostRow = surface.agentStatus
-          const retained =
-            hostRow && retainedSilentAttention(frame, hostRow.paneKey, priorRow, notificationStatus)
-          const match = transition && hostRow && attention.matchTransition(hostRow, knownPane)
-          const wakeEdge = match === 'attested' || (transition && backgroundUpdate)
-          const notifyCompletion =
-            match !== 'stale' &&
-            !retained &&
-            ((allowCompletionNotification === true && (knownPane || clientOwnedNotification)) ||
-              backgroundUpdate ||
-              wakeEdge ||
-              (!replay &&
-                knownPane &&
-                !clientOwnedNotification &&
-                !isSeenHostReplay(
-                  {
-                    isReplay: true,
-                    stateStartedAt: notificationStatus.stateStartedAt,
-                    turnCompletedAt,
-                    turnEndedAt: notificationStatus.turnEndedAt
-                  },
-                  notificationStatus.state,
-                  priorRow
-                )))
-          if (!notifyCompletion && notificationStatus.state !== 'working') {
-            if (frame && hostRow && (transition || retained) && !clientOwnedNotification) {
-              silent.push([frame, hostRow.paneKey, notificationStatus, bootstrap, retained])
-            }
-            if (notificationStatus.state === 'done') {
-              recordAgentFinishDropped('host-replay-skipped', {
-                workspaceId: notificationStatus.worktreeId ?? snapshot.worktree,
-                paneKey: notificationStatus.paneKey
-              })
-            }
-            continue
+          if (surface.agentStatus) {
+            notifications.collect({
+              snapshot,
+              hostRow: surface.agentStatus,
+              row: notificationStatus,
+              priorRow,
+              turnCompletedAt,
+              clientOwnedNotification,
+              localStateStartedAt
+            })
           }
-          acceptedNotificationStatuses.push({
-            paneKey: notificationStatus.paneKey,
-            worktreeId: notificationStatus.worktreeId ?? snapshot.worktree,
-            ...(!notifyCompletion ? { seedOnly: true as const } : {}),
-            ...(wakeEdge ? { hostAttestedEdge: true as const } : {}),
-            ...(frame && hostRow && transition && !wakeEdge && notificationStatus.state !== 'done'
-              ? {
-                  onUnannouncedAttention: () =>
-                    rememberSilentAttention(frame, hostRow.paneKey, notificationStatus, false)
-                }
-              : {}),
-            payload: {
-              ...mirrorNotificationPayload(notificationStatus, turnCompletedAt),
-              ...(clientOwnedNotification ? { localStateStartedAt } : {})
-            }
-          })
         }
       }
     }
@@ -236,10 +172,6 @@ export function applyWebSessionTabsStorePatch(
   }
 
   useAppStore.getState().updateAgentStatusState(runStorePatch)
-  for (const evidence of silent) {
-    rememberSilentAttention(...evidence)
-  }
-
   for (const frame of hostMirrorVerdict.frames) {
     const { environmentId, source, decision } = frame
     if (decision.apply && source) {
@@ -255,10 +187,7 @@ export function applyWebSessionTabsStorePatch(
     if (mirroredAgentStatusChanged) {
       useAppStore.getState().scheduleAgentStatusFreshness()
     }
-    attention.commit()
-    for (const status of acceptedNotificationStatuses) {
-      observeAgentHookCompletionForNotification(status)
-    }
+    notifications.commit()
   } catch (error) {
     console.warn('[web-session-tabs-sync] post-patch bookkeeping failed:', error)
   }

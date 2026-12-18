@@ -56,7 +56,7 @@ export function observeAttentionHostClock(frame: HostSessionMirrorPatchFrame): v
   }
 }
 
-export function isFreshLegacyAttention(
+export function isFreshHostAttention(
   environmentId: string,
   row: AgentStatusEntry,
   knownTransition = false

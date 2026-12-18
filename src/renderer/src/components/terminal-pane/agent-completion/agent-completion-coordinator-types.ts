@@ -90,7 +90,10 @@ export type AgentCompletionCoordinator = {
   observeForegroundChange: () => void
   /** Accepted input can start a command that prints nothing (`read -s -n1; run-agent`); read as after output. */
   observeInputActivity: () => void
-  observeHookStatus: (payload: AgentCompletionStatusSnapshot) => void
+  observeHookStatus: (
+    payload: AgentCompletionStatusSnapshot,
+    deferCompletion?: () => boolean
+  ) => void
   seedHookStatus: (payload: AgentCompletionStatusSnapshot) => void
   startProcessTracking: () => void
   /** Another reader saw this agent in the foreground; lets the monitor confirm its exit. */
