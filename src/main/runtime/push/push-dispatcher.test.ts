@@ -273,7 +273,7 @@ describe('PushDispatcher', () => {
     expect(sends).toBe(2)
   })
 
-  it('drops a pending full-content retry once Settings switches to redacted, and sends redacted next', async () => {
+  it('resends a pending full-content retry redacted, or not at all, after the mode tightens', async () => {
     const devices = [
       {
         deviceId: 'phone',
@@ -285,21 +285,21 @@ describe('PushDispatcher', () => {
       }
     ]
     const sent: PushSendNotification[] = []
+    let failNext = true
     const client: Pick<PushGatewayClient, 'send'> = {
       send: async ({ registrationIds, notification }) => {
         sent.push(notification)
-        return sent.length === 1
-          ? { ok: false, reason: 'unreachable' }
-          : {
-              ok: true,
-              results: registrationIds.map((registrationId) => ({
-                registrationId,
-                status: 'queued'
-              }))
-            }
+        if (failNext) {
+          failNext = false
+          return { ok: false, reason: 'unreachable' }
+        }
+        return {
+          ok: true,
+          results: registrationIds.map((registrationId) => ({ registrationId, status: 'queued' }))
+        }
       }
     }
-    let mode: 'full' | 'redacted' = 'full'
+    let mode: 'full' | 'redacted' | 'disabled' = 'full'
     let retry: (() => void) | undefined
     const dispatcher = new PushDispatcher({
       client,
@@ -324,12 +324,73 @@ describe('PushDispatcher', () => {
     await vi.waitFor(() => expect(retry).toBeDefined())
     mode = 'redacted'
     retry!()
-    await Promise.resolve()
-    expect(sent).toHaveLength(1)
-
-    dispatcher.enqueue({ ...event, notificationSeq: 2 })
-    expect(sent).toHaveLength(2)
+    await vi.waitFor(() => expect(sent).toHaveLength(2))
     expect(sent[1]).toMatchObject({ title: 'Orca' })
     expect(JSON.stringify(sent[1])).not.toContain('secret-repo')
+
+    failNext = true
+    retry = undefined
+    dispatcher.enqueue({ ...event, notificationSeq: 2 })
+    await vi.waitFor(() => expect(retry).toBeDefined())
+    mode = 'disabled'
+    retry!()
+    await Promise.resolve()
+    expect(sent).toHaveLength(3)
+  })
+
+  it('dismisses with the id form the alert was sent with, never a raw id while redacted', () => {
+    const devices = [
+      {
+        deviceId: 'phone',
+        pushRegistration: {
+          registrationId: 'reg',
+          filter: { onlyWhenDesktopAway: false },
+          expiresAt: NOW + 60_000
+        }
+      }
+    ]
+    const sent: PushSendNotification[] = []
+    const client: Pick<PushGatewayClient, 'send'> = {
+      send: async ({ registrationIds, notification }) => {
+        sent.push(notification)
+        return {
+          ok: true,
+          results: registrationIds.map((registrationId) => ({ registrationId, status: 'queued' }))
+        }
+      }
+    }
+    let mode: 'full' | 'redacted' = 'redacted'
+    const dispatcher = new PushDispatcher({
+      client,
+      registry: { listDevices: () => devices, setPushRegistration: () => true },
+      readDeliveryMode: () => mode
+    })
+    dispatcher.start()
+    const alert = (notificationId: string, notificationSeq: number) => ({
+      type: 'notification' as const,
+      source: 'agent-task-complete' as const,
+      title: 'secret-repo',
+      body: 'done',
+      notificationId,
+      desktopAway: true,
+      notificationSeq,
+      notificationEpoch: 'epoch'
+    })
+    const dismiss = (notificationId: string, notificationSeq: number) => ({
+      type: 'dismiss' as const,
+      notificationId,
+      notificationSeq,
+      notificationEpoch: 'epoch'
+    })
+
+    dispatcher.enqueue(alert('agent:/Users/alice/secret-repo:1', 1))
+    mode = 'full'
+    dispatcher.enqueue(dismiss('agent:/Users/alice/secret-repo:1', 2))
+    expect(sent[1].notificationId).toBe(sent[0].notificationId)
+
+    dispatcher.enqueue(alert('agent:/Users/alice/secret-repo:2', 3))
+    mode = 'redacted'
+    dispatcher.enqueue(dismiss('agent:/Users/alice/secret-repo:2', 4))
+    expect(sent[3].notificationId).not.toContain('secret-repo')
   })
 })

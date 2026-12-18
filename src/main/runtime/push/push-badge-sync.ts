@@ -5,7 +5,7 @@ import type {
   MobilePushRegisterInput
 } from '../../../shared/notifications/mobile-push-contract'
 import type { PushGatewayClient } from './push-gateway-client'
-import { deliverBadgeBatches } from './push-badge-delivery'
+import { clearBadgeShare, deliverBadgeBatches } from './push-badge-delivery'
 import {
   isLiveClearedIosBadgeRenewal,
   livePushTargets,
@@ -107,6 +107,19 @@ export class PushBadgeSync {
     this.liveTargetExpiresAt = 0
     this.accepted.clear()
     this.clearTracking()
+  }
+
+  /** Push turned Off: zero this host's share of the phone badge once, then stop. Carries no content. */
+  async stopForModeOff(): Promise<void> {
+    this.stop()
+    await clearBadgeShare({
+      client: this.client,
+      registry: this.registry,
+      epoch: this.epoch,
+      nextSeq: () => this.seq++
+    }).catch((error: unknown) =>
+      console.warn('[push] Failed to clear the Needs You badge count:', error)
+    )
   }
 
   noteRegistered(
@@ -304,7 +317,8 @@ export class PushBadgeSync {
       stale,
       count,
       epoch: this.epoch,
-      nextSeq: () => this.seq++
+      nextSeq: () => this.seq++,
+      cancelled: () => this.stopped
     })
     if (outcome === 'refused') {
       this.pausedUntil = now + BADGE_REFUSED_PAUSE_MS

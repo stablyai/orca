@@ -444,4 +444,59 @@ describe('PushBadgeSync', () => {
     expect(getAgentStatusRowsForPane).not.toHaveBeenCalled()
     sync.stop()
   })
+
+  it('clears its badge share once when push turns Off and sends nothing after stopping', async () => {
+    vi.useFakeTimers()
+    const later = Date.now() + 60_000
+    const devices = Array.from({ length: 25 }, (_, index) => ({
+      deviceId: `phone-${index}`,
+      pushRegistration: {
+        registrationId: `reg-${index}`,
+        filter: { badge: true },
+        expiresAt: later,
+        tokenDigest: `digest-${index}`
+      }
+    }))
+    const sent: { ids: string[]; badge: number | undefined }[] = []
+    let onSend: (() => void) | undefined
+    const sync = new PushBadgeSync({
+      client: {
+        send: async ({ registrationIds, notification }) => {
+          sent.push({ ids: [...registrationIds], badge: notification.badge })
+          onSend?.()
+          return {
+            ok: true,
+            results: registrationIds.map((registrationId) => ({
+              registrationId,
+              status: 'queued'
+            }))
+          }
+        }
+      },
+      registry: { listDevices: () => devices, setPushRegistration: () => true },
+      runtime: {
+        botItems: {
+          needsYouCounts: async (now: number) => ({ counts: { b: 2 }, othersLast: {}, at: now })
+        }
+      }
+    })
+
+    sync.start()
+    // Stopping mid-delivery must keep the second batch of 20+ phones from going out.
+    onSend = () => sync.stop()
+    await vi.advanceTimersByTimeAsync(1_000)
+    expect(sent.map((entry) => entry.ids.length)).toEqual([20])
+
+    onSend = undefined
+    sent.length = 0
+    sync.start()
+    await vi.advanceTimersByTimeAsync(1_000)
+    await sync.stopForModeOff()
+    expect(sent.at(-1)?.badge).toBe(0)
+    expect(sent.filter((entry) => entry.badge === 0).flatMap((entry) => entry.ids)).toHaveLength(25)
+    const afterClear = sent.length
+    sync.request(0)
+    await vi.advanceTimersByTimeAsync(1_000)
+    expect(sent).toHaveLength(afterClear)
+  })
 })

@@ -1,6 +1,9 @@
 import { describe, expect, it, vi } from 'vitest'
 import {
-  mobilePushPayloadStillAllowed,
+  normalizeNotificationSettings,
+  persistedNotificationSettingsRepaired
+} from '../../persistence/applying-settings/onboarding-normalization'
+import {
   readMobilePushDeliveryModeOverride,
   resolveMobilePushDeliveryMode
 } from './mobile-push-delivery-policy'
@@ -17,18 +20,18 @@ describe('mobile push delivery mode', () => {
     expect(resolve(undefined, 'redacted')).toBe('redacted')
     expect(resolve('  ', 'disabled')).toBe('disabled')
     expect(resolve(undefined, undefined)).toBe('full')
-    expect(resolve(undefined, 'bogus')).toBe('full')
+    expect(resolve(undefined, 'summary')).toBe('disabled')
     expect(resolve('full', 'redacted')).toBe('full')
     expect(resolve(' Redacted ', 'full')).toBe('redacted')
     expect(resolve('nope', 'full')).toBe('disabled')
   })
 
-  it('never lets a payload out after the mode became more private', () => {
-    expect(mobilePushPayloadStillAllowed('full', 'full')).toBe(true)
-    expect(mobilePushPayloadStillAllowed('redacted', 'full')).toBe(true)
-    expect(mobilePushPayloadStillAllowed('redacted', 'redacted')).toBe(true)
-    expect(mobilePushPayloadStillAllowed('full', 'redacted')).toBe(false)
-    expect(mobilePushPayloadStillAllowed('full', 'disabled')).toBe(false)
-    expect(mobilePushPayloadStillAllowed('redacted', 'disabled')).toBe(false)
+  it('reads an unrecognized saved mode as Off without rewriting the profile', () => {
+    const raw = { ...normalizeNotificationSettings(undefined), mobilePushMode: 'summary' }
+    const normalized = normalizeNotificationSettings(raw)
+
+    expect(normalized.mobilePushMode).toBe('disabled')
+    expect(persistedNotificationSettingsRepaired(raw, normalized)).toBe(false)
+    expect(normalizeNotificationSettings({}).mobilePushMode).toBe('full')
   })
 })

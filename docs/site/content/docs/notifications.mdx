@@ -52,12 +52,18 @@ sends to paired phones. The change applies to the next push; no restart is neede
 - **Redacted**: a generic title and body ("An agent finished. Open Orca to view.")
   with no project names, paths, agent output or navigation identifiers.
 - **Off**: no alert, badge or test sends and no new push registration from this
-  computer. Existing registration deletion and queued cleanup still run. This does
+  computer. Switching to Off sends one last badge update that zeroes this
+  computer's share of the phone's icon badge. Existing registration deletion and queued cleanup still run. This does
   not itself erase historical gateway/provider records or disable live in-app events.
 
-A push still waiting for its retry is dropped if you switch to a more private mode
-before it is resent. Alerts already on the phone stay there. After switching from
-Full to Redacted, a phone may not clear an alert it received before the switch.
+A push still waiting for its retry is resent in the mode you chose since, or dropped
+if you switched to Off. Alerts already on the phone stay there. Redacted never sends
+the original notification id, so after switching from Full to Redacted a phone may
+not clear an alert it received before the switch. Alerts sent redacted are still
+cleared after switching back to Full.
+
+If Orca cannot read its settings, or finds a mode it does not recognize (for example
+one saved by a newer version), it sends nothing until the setting is readable again.
 
 The setting covers this computer only. For a paired Orca Server or any other host,
 set `ORCA_MOBILE_PUSH_MODE` (`full`, `redacted` or `disabled`) in the environment of

@@ -74,10 +74,23 @@ export function normalizeNotificationSettings(value: unknown): NotificationSetti
       defaults.notifyHiddenWorkspaces
     ),
     dockUnreadBadge: booleanOr(candidate.dockUnreadBadge, defaults.dockUnreadBadge),
-    mobilePushMode: isMobilePushMode(candidate.mobilePushMode)
-      ? candidate.mobilePushMode
-      : defaults.mobilePushMode
+    mobilePushMode: normalizeMobilePushMode(candidate.mobilePushMode, defaults.mobilePushMode)
   }
+}
+
+/** A mode a newer build saved reads as Off here, so a downgrade never widens what phones receive. */
+function normalizeMobilePushMode(
+  raw: unknown,
+  fallback: NotificationSettings['mobilePushMode']
+): NotificationSettings['mobilePushMode'] {
+  if (raw === undefined || raw === null || raw === '') {
+    return fallback
+  }
+  return isMobilePushMode(raw) ? raw : 'disabled'
+}
+
+function isUnrecognizedMobilePushMode(raw: unknown): boolean {
+  return raw !== undefined && raw !== null && raw !== '' && !isMobilePushMode(raw)
 }
 
 function normalizeMutedNotificationSourceIds(
@@ -116,6 +129,8 @@ export function persistedNotificationSettingsRepaired(
     ([key, normalizedValue]) =>
       // Why: a missing Dock flag or push mode reads as its default; writing it alone is not worth an upgrade-time profile save.
       !((key === 'dockUnreadBadge' || key === 'mobilePushMode') && raw[key] === undefined) &&
+      // Keep a newer build's push mode on disk; this build only reads it as Off.
+      !(key === 'mobilePushMode' && isUnrecognizedMobilePushMode(raw[key])) &&
       !sameNotificationSettingValue(raw[key], normalizedValue)
   )
 }
