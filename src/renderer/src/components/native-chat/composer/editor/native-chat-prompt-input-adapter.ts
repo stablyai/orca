@@ -1,12 +1,15 @@
 import type { Editor } from '@tiptap/core'
 import { closeHistory } from '@tiptap/pm/history'
+import { TextSelection } from '@tiptap/pm/state'
 import { Slice } from '@tiptap/pm/model'
 import type { RefObject } from 'react'
 import type { NativeChatComposerDraft } from '../../drafts/native-chat-composer-draft-storage'
 import { readNativeChatDraftSnapshot } from '../../drafts/native-chat-draft-views'
 import { insertAgentReferences } from './native-chat-agent-reference'
 import { isNativeChatComposerEditorDisposed } from './native-chat-composer-editor-owner'
-import type { NativeChatComposerInput } from './native-chat-composer-input'
+import { attachmentOrder } from './native-chat-prompt-text-position'
+import { imageReferenceInsertion } from '../../../../../../shared/native-chat/attachments/native-chat-image-reference'
+import type { AttachmentInsertion, NativeChatComposerInput } from './native-chat-composer-input'
 import { focusMountedNativeChatEditor, mountedEditorView } from './native-chat-mounted-editor-view'
 import { nativeChatCaretOnVisualEdge } from './native-chat-prompt-caret-edge'
 import {
@@ -53,7 +56,75 @@ export function createNativeChatPromptInput({
       }
     }
 
+  function inlinePosition(position: number): number {
+    const at = editor.state.doc.resolve(position)
+    return at.parent.inlineContent ? position : TextSelection.near(at).from
+  }
+
+  function capture(position: number, order?: number, index?: number): AttachmentInsertion {
+    const entry = textPositions.capture(position, order, index)
+    const { point } = entry
+    const focused = document.activeElement
+    let next = 0
+    const active = () => entry.active() && !isNativeChatComposerEditorDisposed(editor)
+    const insertion: AttachmentInsertion = {
+      ...entry,
+      active,
+      focusIfUnchanged() {
+        if (active() && document.activeElement === focused && !editor.isFocused) {
+          focusMountedNativeChatEditor(editor)
+        }
+      },
+      besideText(insert) {
+        insertion.point.besideText = true
+        try {
+          insert()
+        } finally {
+          insertion.point.besideText = false
+        }
+      },
+      reserve: () => (active() ? capture(point.position, point.order, next++) : insertion),
+      image(id) {
+        if (!active()) {
+          return false
+        }
+        const { doc, tr } = editor.state
+        const at = inlinePosition(point.position)
+        const text = imageReferenceInsertion(
+          doc.textBetween(Math.max(0, at - 1), at, ' ', 'x'),
+          doc.textBetween(at, Math.min(doc.content.size, at + 1), ' ', 'x'),
+          [id]
+        )
+        const content = editor.schema.nodeFromJSON(promptTextContent(text)).firstChild!.content
+        tr.insert(at, content)
+        editor.view.dispatch(closeHistory(tr.setMeta(attachmentOrder, [point])).setTime(0))
+        return true
+      },
+      insert(paths, placements = [insertion]) {
+        if (!placements.every((p) => p.active())) {
+          return false
+        }
+        const { tr } = editor.state
+        const points = placements.map((p) => p.point)
+        // Insert right to left so every point still addresses the original document.
+        for (let i = paths.length - 1; i >= 0; i--) {
+          tr.insert(inlinePosition((points[i] ?? point).position), [
+            editor.schema.nodeFromJSON(fileReferenceContent(paths[i])),
+            editor.schema.text(' ')
+          ])
+        }
+        // Close both sides of this undo group without a second dispatch.
+        editor.view.dispatch(
+          closeHistory(tr.setMeta(attachmentOrder, points.toReversed())).setTime(0)
+        )
+        return true
+      }
+    }
+    return insertion
+  }
   return {
+    captureInsertion: () =>
+      isNativeChatComposerEditorDisposed(editor) ? undefined : capture(editor.state.selection.from),
     trackTextPosition: (offset, changed) =>
       isNativeChatComposerEditorDisposed(editor)
         ? () => {}
@@ -155,8 +226,8 @@ export function createNativeChatPromptInput({
         .run()
       editor.view.dispatch(closeHistory(editor.state.tr))
     }),
-    insertMention: whenLive((from, to, token, agent) =>
-      insertPromptMention(editor, from, to, token, agent)
+    insertMention: whenLive((from, to, token, agent, lead) =>
+      insertPromptMention(editor, from, to, token, agent, lead)
     ),
     pillSideChatCommand: whenLive(() => {
       const tr = pillLeadingSideChatCommand(editor)

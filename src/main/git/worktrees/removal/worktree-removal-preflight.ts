@@ -113,7 +113,7 @@ export async function recheckSubmoduleCheckoutBeforeForce(
     return false
   }
   // Status reads last: a submodule commit made during the scan shows here as a moved gitlink.
-  const status = await gitExecFileAsync(cleanStatusArgs(false), execution).catch(() => null)
+  const status = await gitExecFileAsync(booleanCleanStatusArgs(), execution).catch(() => null)
   return status !== null && !status.stdout.trim()
 }
 
@@ -139,6 +139,16 @@ function cleanStatusArgs(nullTerminated: boolean): string[] {
     ...(nullTerminated ? ['-z'] : []),
     '--untracked-files=all',
     // User ignore-submodules config must not hide edits from the dirty check.
+    '--ignore-submodules=none'
+  ]
+}
+
+function booleanCleanStatusArgs(): string[] {
+  return [
+    'status',
+    '--porcelain',
+    '--untracked-files=normal',
+    '--no-renames',
     '--ignore-submodules=none'
   ]
 }
@@ -196,7 +206,10 @@ async function hasSubmoduleCheckoutLocalWork(
   checkout: string,
   execution: GitExecOptions
 ): Promise<boolean> {
-  const { stdout } = await gitExecFileAsync(cleanStatusArgs(false), { ...execution, cwd: checkout })
+  const { stdout } = await gitExecFileAsync(booleanCleanStatusArgs(), {
+    ...execution,
+    cwd: checkout
+  })
   if (stdout.trim()) {
     return true
   }

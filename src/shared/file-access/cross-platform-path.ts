@@ -69,7 +69,7 @@ export function normalizeRuntimePathSeparators(value: string): string {
 }
 
 /** Probe // before the dominant FS-event scan; includes is ~30x cheaper than unconditional replacement. */
-function collapseRuntimePathSlashes(value: string): string {
+export function collapseRuntimePathSlashes(value: string): string {
   return value.includes('//') ? value.replace(/\/+/g, '/') : value
 }
 
@@ -162,8 +162,8 @@ export function isPosixAbsolutePath(value: string): boolean {
   return value.startsWith('/') && !value.startsWith('//')
 }
 
-export function getRuntimePathBasename(value: string): string {
-  const backslashSeparates = !isPosixAbsolutePath(value)
+export function getRuntimePathBasename(value: string, pathFlavor?: 'posix' | 'windows'): string {
+  const backslashSeparates = pathFlavor ? pathFlavor === 'windows' : !isPosixAbsolutePath(value)
   let end = value.length
   while (end > 0) {
     const code = value.charCodeAt(end - 1)
@@ -254,7 +254,7 @@ export function sliceCandidatePastRootSegments(root: string, candidate: string):
   return ''
 }
 
-function trimRuntimePathTrailingSlash(value: string): string {
+export function trimRuntimePathTrailingSlash(value: string): string {
   // Nothing to trim, and neither preserved-root case can match, unless the value ends in `/`.
   if (!value.endsWith('/')) {
     return value

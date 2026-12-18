@@ -1,6 +1,4 @@
-import { createHash } from 'node:crypto'
-import { createWriteStream } from 'node:fs'
-import { chmod, mkdir, rename, rm } from 'node:fs/promises'
+import { access, chmod, mkdir, rename, rm, writeFile } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
 import process from 'node:process'
 import {
@@ -10,27 +8,18 @@ import {
   normalizeTagToVersion
 } from '../../shared/updater/release-channel'
 import { mainSessionFetch } from '../network/main-session-fetch'
+import {
+  BunAotDownloadError,
+  DEFAULT_READ_IDLE_TIMEOUT_MS,
+  isRetriableHttpStatus,
+  RETRY_BACKOFF_MS,
+  streamBinaryWithRetries,
+  throwIfAborted,
+  waitForRetryDelay,
+  type BunAotDownloadErrorCode
+} from './bun-aot-runtime-stream'
 
-export type BunAotDownloadErrorCode =
-  | 'aborted'
-  | 'http_error'
-  | 'checksum_missing'
-  | 'checksum_invalid'
-  | 'checksum_mismatch'
-  | 'write_error'
-  | 'network_error'
-
-export class BunAotDownloadError extends Error {
-  readonly code: BunAotDownloadErrorCode
-  readonly httpStatus?: number
-
-  constructor(code: BunAotDownloadErrorCode, message: string, httpStatus?: number) {
-    super(message)
-    this.name = 'BunAotDownloadError'
-    this.code = code
-    this.httpStatus = httpStatus
-  }
-}
+export { BunAotDownloadError, type BunAotDownloadErrorCode }
 
 export function sanitizeBunAotTelemetryErrorCode(error: unknown): string {
   if (error instanceof BunAotDownloadError) {
@@ -70,6 +59,53 @@ export function bunAotRuntimeInstallPath(
   return join(userDataPath, 'runtime', 'bun-aot', appVersion, `orca-runtime${exeSuffix}`)
 }
 
+export function bunAotCliEnabledMarkerPath(userDataPath: string, appVersion: string): string {
+  return join(userDataPath, 'runtime', 'bun-aot', appVersion, '.cli-enabled')
+}
+
+export async function syncBunAotCliMarker(options: {
+  userDataPath: string
+  appVersion: string
+  enabled: boolean
+  binaryPresent: boolean
+}): Promise<void> {
+  const markerPath = bunAotCliEnabledMarkerPath(options.userDataPath, options.appVersion)
+  if (options.enabled && options.binaryPresent) {
+    await mkdir(dirname(markerPath), { recursive: true }).catch(() => {})
+    await writeFile(markerPath, '1\n').catch(() => {})
+  } else {
+    await rm(markerPath, { force: true }).catch(() => {})
+  }
+}
+
+/** Runs marker updates for one app version in order, reading the setting when each one runs.
+ *  An update queued while the runtime was on cannot restore the marker after opt-out. */
+export function createBunAotCliMarkerSync(options: {
+  userDataPath: string
+  appVersion: string
+  isEnabled: () => boolean
+}): (knownBinaryPresent?: boolean) => Promise<void> {
+  const { userDataPath, appVersion } = options
+  let queue: Promise<void> = Promise.resolve()
+  return (knownBinaryPresent) => {
+    queue = queue.then(async () => {
+      const binaryPresent =
+        knownBinaryPresent ??
+        (await access(bunAotRuntimeInstallPath(userDataPath, appVersion)).then(
+          () => true,
+          () => false
+        ))
+      await syncBunAotCliMarker({
+        userDataPath,
+        appVersion,
+        enabled: options.isEnabled(),
+        binaryPresent
+      })
+    })
+    return queue
+  }
+}
+
 export function bunAotRuntimeDownloadUrl(
   appVersion: string,
   platform: SupportedBunAotPlatform,
@@ -86,18 +122,14 @@ export function bunAotRuntimeDownloadUrl(
   return `https://github.com/${repo}/releases/download/v${normalizedVersion}/orca-runtime-${platform}-${arch}${exeSuffix}`
 }
 
-function throwIfAborted(signal: AbortSignal): void {
-  if (signal.aborted) {
-    throw new BunAotDownloadError('aborted', 'Download cancelled.')
-  }
-}
-
 export async function downloadAndVerifyBunAotBinary(options: {
   url: string
   installPath: string
   signal: AbortSignal
   onProgress: (downloadedBytes: number, totalBytes: number | null) => void
   onVerifying: (downloadedBytes: number, totalBytes: number | null) => void
+  readIdleTimeoutMs?: number
+  retryDelayMs?: number
 }): Promise<{ downloadedBytes: number; totalBytes: number }> {
   const { url, installPath, signal, onProgress, onVerifying } = options
   const tmpPath = `${installPath}.download.tmp`
@@ -114,81 +146,18 @@ export async function downloadAndVerifyBunAotBinary(options: {
   }
 
   try {
-    let response: Response
-    try {
-      response = await mainSessionFetch(url, { signal, redirect: 'follow' })
-    } catch (error: unknown) {
-      throwIfAborted(signal)
-      throw new BunAotDownloadError(
-        'network_error',
-        error instanceof Error ? error.message : 'Network error downloading runtime.'
-      )
-    }
-    if (!response.ok || !response.body) {
-      throw new BunAotDownloadError(
-        'http_error',
-        `HTTP ${String(response.status)} downloading Bun AOT runtime.`,
-        response.status
-      )
-    }
-    const contentLength = Number(response.headers.get('content-length') ?? '')
-    const totalBytes = Number.isFinite(contentLength) && contentLength > 0 ? contentLength : null
-    onProgress(0, totalBytes)
-
-    const hash = createHash('sha256')
-    const out = createWriteStream(tmpPath)
-    const streamState: { error: Error | null } = { error: null }
-    const streamErrorPromise = new Promise<never>((_, reject) => {
-      out.once('error', (err) => {
-        streamState.error = err
-        reject(new BunAotDownloadError('write_error', err.message))
-      })
+    const { downloadedBytes, totalBytes, actualSha } = await streamBinaryWithRetries({
+      url,
+      tmpPath,
+      signal,
+      readIdleTimeoutMs: options.readIdleTimeoutMs ?? DEFAULT_READ_IDLE_TIMEOUT_MS,
+      retryDelayMs: options.retryDelayMs,
+      onProgress
     })
-    // Prevent unhandled rejection if the read loop fails before awaiting streamErrorPromise.
-    streamErrorPromise.catch(() => {})
-
-    const reader = response.body.getReader()
-    let downloadedBytes = 0
-
-    try {
-      while (true) {
-        const { done, value } = await Promise.race([reader.read(), streamErrorPromise])
-        if (done) {
-          break
-        }
-        throwIfAborted(signal)
-        if (streamState.error) {
-          throw new BunAotDownloadError('write_error', streamState.error.message)
-        }
-        if (value && value.byteLength > 0) {
-          downloadedBytes += value.byteLength
-          hash.update(value)
-          if (!out.write(value)) {
-            await Promise.race([
-              new Promise<void>((resolve) => out.once('drain', resolve)),
-              streamErrorPromise
-            ])
-          }
-          onProgress(downloadedBytes, totalBytes)
-        }
-      }
-      await Promise.race([
-        new Promise<void>((resolve, reject) => {
-          out.end((err?: Error | null) =>
-            err ? reject(new BunAotDownloadError('write_error', err.message)) : resolve()
-          )
-        }),
-        streamErrorPromise
-      ])
-    } catch (error: unknown) {
-      out.destroy()
-      throw error
-    }
 
     throwIfAborted(signal)
     onVerifying(downloadedBytes, totalBytes)
-    const expectedSha = await fetchRequiredSha256(`${url}.sha256`, signal)
-    const actualSha = hash.digest('hex')
+    const expectedSha = await fetchRequiredSha256(`${url}.sha256`, signal, options.retryDelayMs)
     if (expectedSha !== actualSha) {
       throw new BunAotDownloadError(
         'checksum_mismatch',
@@ -220,31 +189,52 @@ export async function downloadAndVerifyBunAotBinary(options: {
   }
 }
 
-async function fetchRequiredSha256(url: string, signal: AbortSignal): Promise<string> {
-  throwIfAborted(signal)
-  let res: Response
-  try {
-    res = await mainSessionFetch(url, { signal, redirect: 'follow' })
-  } catch (error: unknown) {
+async function fetchRequiredSha256(
+  url: string,
+  signal: AbortSignal,
+  retryDelayMs?: number
+): Promise<string> {
+  for (let attempt = 0; attempt < 2; attempt += 1) {
     throwIfAborted(signal)
-    throw new BunAotDownloadError(
-      'checksum_missing',
-      error instanceof Error ? `Checksum unavailable: ${error.message}` : 'Checksum unavailable.'
-    )
+    try {
+      let res: Response
+      try {
+        res = await mainSessionFetch(url, { signal, redirect: 'follow' })
+      } catch (error: unknown) {
+        throwIfAborted(signal)
+        throw new BunAotDownloadError(
+          'checksum_missing',
+          error instanceof Error
+            ? `Checksum unavailable: ${error.message}`
+            : 'Checksum unavailable.'
+        )
+      }
+      throwIfAborted(signal)
+      if (!res.ok) {
+        throw new BunAotDownloadError(
+          'checksum_missing',
+          `Checksum unavailable (HTTP ${String(res.status)}).`,
+          res.status
+        )
+      }
+      const text = (await res.text()).trim()
+      throwIfAborted(signal)
+      const match = /^([a-fA-F0-9]{64})(?:\s|$)/.exec(text)
+      if (!match) {
+        throw new BunAotDownloadError('checksum_invalid', 'Invalid SHA-256 checksum format.')
+      }
+      return match[1].toLowerCase()
+    } catch (error: unknown) {
+      const retriable =
+        attempt === 0 &&
+        error instanceof BunAotDownloadError &&
+        error.code === 'checksum_missing' &&
+        isRetriableHttpStatus(error.httpStatus)
+      if (!retriable) {
+        throw error
+      }
+      await waitForRetryDelay(retryDelayMs ?? RETRY_BACKOFF_MS[0], signal)
+    }
   }
-  throwIfAborted(signal)
-  if (!res.ok) {
-    throw new BunAotDownloadError(
-      'checksum_missing',
-      `Checksum unavailable (HTTP ${String(res.status)}).`,
-      res.status
-    )
-  }
-  const text = (await res.text()).trim()
-  throwIfAborted(signal)
-  const match = /^([a-fA-F0-9]{64})(?:\s|$)/.exec(text)
-  if (!match) {
-    throw new BunAotDownloadError('checksum_invalid', 'Invalid SHA-256 checksum format.')
-  }
-  return match[1].toLowerCase()
+  throw new BunAotDownloadError('checksum_missing', 'Checksum unavailable.')
 }

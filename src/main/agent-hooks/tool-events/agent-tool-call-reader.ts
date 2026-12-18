@@ -138,6 +138,13 @@ function readToolFields(
       ])
     }
   }
+  if (source === 'hermes') {
+    return {
+      tool: firstString(hook, ['tool_name', 'name']),
+      input: firstValue(hook, ['tool_input', 'args', 'input']),
+      output: firstValue(hook, ['result', 'tool_response', 'output'])
+    }
+  }
   if (PI_FAMILY_SOURCES.has(source)) {
     return {
       tool: firstString(hook, ['tool_name', 'toolName', 'tool']),

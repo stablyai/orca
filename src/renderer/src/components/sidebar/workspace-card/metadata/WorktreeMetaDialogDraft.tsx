@@ -2,6 +2,7 @@ import React, { useCallback, useRef, useState } from 'react'
 import { getWorktreeMetaDialogOwner } from './worktree-meta-dialog-owner'
 import { Plus } from 'lucide-react'
 import { useAppStore } from '@/store/index'
+import { useAppStoreKey, useAppStoreKeyWhen } from '@/store/use-app-store-keys'
 import {
   Dialog,
   DialogContent,
@@ -44,8 +45,8 @@ import { appStoreActions } from '@/store/actions'
 const WorktreeMetaDialogDraft = React.memo(function WorktreeMetaDialogDraft() {
   const t = useTranslate()
   useUiLanguageRevision()
-  const activeModal = useAppStore((s) => s.activeModal)
-  const modalData = useAppStore((s) => s.modalData)
+  const activeModal = useAppStoreKey('activeModal')
+  const modalData = useAppStoreKey('modalData')
   const closeModal = appStoreActions.closeModal
   const updateWorktreeMeta = appStoreActions.updateWorktreeMeta
   const isOpen = activeModal === 'edit-meta'
@@ -70,16 +71,20 @@ const WorktreeMetaDialogDraft = React.memo(function WorktreeMetaDialogDraft() {
     ownerRepoId,
     executionHostId
   })
-  const repo = useAppStore((s) =>
-    worktree && !isFolderWorkspace
-      ? (findIndexedRepoOwnerForHost(
-          s.repos,
-          worktree.repoId,
-          worktree.runtimeOwnerEnvironmentId
-            ? toRuntimeExecutionHostId(worktree.runtimeOwnerEnvironmentId)
-            : (executionHostId ?? getWorktreeExecutionHostId(worktree, undefined))
-        ) ?? undefined)
-      : undefined
+  const repo = useAppStoreKeyWhen(
+    Boolean(worktree && !isFolderWorkspace),
+    'repos',
+    (repos) =>
+      worktree && !isFolderWorkspace
+        ? (findIndexedRepoOwnerForHost(
+            repos,
+            worktree.repoId,
+            worktree.runtimeOwnerEnvironmentId
+              ? toRuntimeExecutionHostId(worktree.runtimeOwnerEnvironmentId)
+              : (executionHostId ?? getWorktreeExecutionHostId(worktree, undefined))
+          ) ?? undefined)
+        : undefined,
+    undefined
   )
   const [initial] = useState(() => ({
     displayName:

@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { useAppStore } from '@/store/index'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { useMountedRef } from '@/hooks/useMountedRef'
 import { useTranslate } from '@/i18n/use-translate'
 import { nodeDistMirrorRefusalText } from '@/ssh/ssh-host-node-download-copy'
@@ -28,7 +28,9 @@ const HINT_ID = 'node-dist-mirror-dialog-hint'
 /** "Use a Node.js mirror" for an SSH host whose setup couldn't download Node on either machine. */
 export default function NodeDistMirrorDialog(): React.JSX.Element | null {
   const t = useTranslate()
-  const targetId = useAppStore((s) => readNodeDistMirrorDialogTarget(s.modalData))
+  const targetId = useAppStoreKey('modalData', (modalData) =>
+    readNodeDistMirrorDialogTarget(modalData)
+  )
   const closeModal = appStoreActions.closeModal
   const mountedRef = useMountedRef()
   const [text, setText] = useState(NODE_DIST_MIRROR_SUGGESTION)
@@ -75,7 +77,7 @@ export default function NodeDistMirrorDialog(): React.JSX.Element | null {
         surface="security"
         showCloseButton={!busy}
         onCloseAutoFocus={(event) => {
-          if (returnFocusTo?.isConnected) {
+          if (!event.defaultPrevented && returnFocusTo?.isConnected) {
             event.preventDefault()
             returnFocusTo.focus({ preventScroll: true })
           }
@@ -122,7 +124,7 @@ export default function NodeDistMirrorDialog(): React.JSX.Element | null {
               aria-describedby={HINT_ID}
             />
             {error ? (
-              <p id={HINT_ID} role="alert" className="text-xs text-destructive">
+              <p id={HINT_ID} role="alert" className="text-xs text-destructive wrap-anywhere">
                 {error}
               </p>
             ) : (

@@ -1,5 +1,6 @@
 // Read-only runtime layout copy (design 3.3); the owner switch derives store slices from it.
 
+import { ReverseIndexedMap } from '../../../../shared/collections/reverse-indexed-map'
 import { sameJson } from '../../../../shared/workspace-layout/persistence/workspace-layout-load-report'
 import type { PublishedWorkspaceLayout } from '../../../../shared/workspace-layout/published-layout/workspace-layout-published'
 import { applyWorkspaceLayoutRecordChange } from '../../../../shared/workspace-layout/published-layout/workspace-layout-records'
@@ -38,6 +39,14 @@ function setCacheEntry(
 export class MutableWorkspaceLayoutCache {
   private entries: Record<string, PublishedWorkspaceLayout> = {}
   private entryCount = 0
+  private readonly tabEntityWorkspaces = new ReverseIndexedMap<
+    string,
+    PublishedWorkspaceLayout,
+    string
+  >(
+    (layout) => layout.tabs.map((tab) => tab.entityId),
+    (prev, next) => prev === next || prev.tabs === next.tabs
+  )
 
   /** Live mutable view of the cache; read synchronously and do not retain or compare by reference. */
   get current(): WorkspaceLayoutCache {
@@ -48,12 +57,18 @@ export class MutableWorkspaceLayoutCache {
     return Object.hasOwn(this.entries, key) ? this.entries[key] : undefined
   }
 
+  /** Workspaces currently holding a tab with `entityId` (O(owners) via incremental reverse index). */
+  workspacesWithTabEntity(entityId: string): readonly string[] {
+    return [...this.tabEntityWorkspaces.keysFor(entityId)]
+  }
+
   apply(frame: WorkspaceLayoutChangeFrame): WorkspaceLayoutCachePrevious {
     switch (frame.type) {
       case 'workspace': {
         const existed = Object.hasOwn(this.entries, frame.key)
         const prev = existed ? this.entries[frame.key] : undefined
         setCacheEntry(this.entries, frame.key, frame.layout)
+        this.tabEntityWorkspaces.set(frame.key, frame.layout)
         if (!existed) {
           this.entryCount += 1
         }
@@ -65,6 +80,7 @@ export class MutableWorkspaceLayoutCache {
         }
         const prev = this.entries[frame.key]
         delete this.entries[frame.key]
+        this.tabEntityWorkspaces.delete(frame.key)
         this.entryCount -= 1
         return new Map([[frame.key, prev]])
       }
@@ -80,11 +96,13 @@ export class MutableWorkspaceLayoutCache {
           const next = applyWorkspaceLayoutRecordChange(prev, change)
           if (next) {
             setCacheEntry(this.entries, change.key, next)
+            this.tabEntityWorkspaces.set(change.key, next)
             if (!existed) {
               this.entryCount += 1
             }
           } else if (existed) {
             delete this.entries[change.key]
+            this.tabEntityWorkspaces.delete(change.key)
             this.entryCount -= 1
           }
           return new Map([[change.key, prev]])
@@ -106,11 +124,13 @@ export class MutableWorkspaceLayoutCache {
           const existed = Object.hasOwn(this.entries, key)
           if (layout) {
             setCacheEntry(this.entries, key, layout)
+            this.tabEntityWorkspaces.set(key, layout)
             if (!existed) {
               this.entryCount += 1
             }
           } else if (existed) {
             delete this.entries[key]
+            this.tabEntityWorkspaces.delete(key)
             this.entryCount -= 1
           }
         }
@@ -144,6 +164,13 @@ export class MutableWorkspaceLayoutCache {
         }
         this.entries = next
         this.entryCount = nextSize
+        for (const key of previous.keys()) {
+          if (Object.hasOwn(next, key)) {
+            this.tabEntityWorkspaces.set(key, next[key]!)
+          } else {
+            this.tabEntityWorkspaces.delete(key)
+          }
+        }
         return previous
       }
     }

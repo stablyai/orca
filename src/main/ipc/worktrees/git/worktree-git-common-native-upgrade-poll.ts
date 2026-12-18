@@ -6,16 +6,25 @@ export const GIT_COMMON_NATIVE_UPGRADE_INTERVAL_MS = CRASH_FUSE_COOLDOWN_INITIAL
 export function createNativeUpgradePoll(attempt: () => Promise<void>): {
   arm: () => void
   stop: () => void
+  disable: () => void
 } {
   let timer: ReturnType<typeof setInterval> | null = null
+  let disabled = false
   return {
     arm: () => {
-      if (!timer) {
+      if (!disabled && !timer) {
         timer = setInterval(() => void attempt(), GIT_COMMON_NATIVE_UPGRADE_INTERVAL_MS)
         timer.unref?.()
       }
     },
     stop: () => {
+      if (timer) {
+        clearInterval(timer)
+        timer = null
+      }
+    },
+    disable: () => {
+      disabled = true
       if (timer) {
         clearInterval(timer)
         timer = null

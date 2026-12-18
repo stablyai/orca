@@ -15,11 +15,28 @@ export class WslOrcadLaunchDeferredError extends Error {
 
 /** A no-boot reconnect found the distro not confirmed running, so nothing was started. */
 export class WslDistroNotRunningError extends Error {
+  /**
+   * A no-boot gate refused (stop fence, running re-check, or holder): that transport starts
+   * nothing more (see isRemoteTransportRefusal).
+   */
+  readonly transportRefused = true
+
   constructor(distro: string) {
     super(
       `The WSL distro ${distro} isn’t running, so Orca didn’t start it for a background request.`
     )
     this.name = 'WslDistroNotRunningError'
+  }
+}
+
+/**
+ * A running list read past a background wsl.exe's unasked death no longer names the distro: a
+ * proven stop. A fence that only heard a stop note (a guest shell's or a holder's exit) proves none.
+ */
+export class WslDistroConfirmedStoppedError extends WslDistroNotRunningError {
+  constructor(distro: string) {
+    super(distro)
+    this.name = 'WslDistroConfirmedStoppedError'
   }
 }
 

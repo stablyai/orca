@@ -11,7 +11,8 @@ import {
 } from '../../../../src/shared/remote-runtime/e2ee/mobile-e2ee-v2-framing'
 
 vi.mock('expo-crypto', () => ({
-  getRandomBytes: (length: number) => new Uint8Array(length).fill(9)
+  getRandomBytes: (length: number) => new Uint8Array(length).fill(9),
+  getRandomValues: <T extends Uint8Array>(array: T): T => array.fill(9)
 }))
 
 import { deriveSharedKey } from './e2ee'

@@ -28,15 +28,23 @@ afterEach(() => {
 })
 
 describe('wsl_move initiator', () => {
-  it('tags every row and the driver deps, so the journal keeps it for the undo', async () => {
+  it('tags every row, progress event and the driver deps, so the journal keeps it for the undo', async () => {
+    const progress = vi.fn()
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the tracker reads only now and progress.
-    const deps = { now: () => new Date(NOW), progress: () => {} } as unknown as WslMoveDriverDeps
+    const deps = { now: () => new Date(NOW), progress } as unknown as WslMoveDriverDeps
     const seen: (string | undefined)[] = []
     await runTrackedWslMove(deps, 'auto', async (tracked) => {
       seen.push(tracked.initiator)
+      tracked.progress({ distro: 'Ubuntu', step: 'preparing' })
       return { outcome: 'moved', migrationId: 'm1', phase: 'retained', reloadRequired: true }
     })
     expect(seen).toEqual(['auto'])
+    // The window keeps Orca's own move out of the move dialog by this tag.
+    expect(progress).toHaveBeenCalledWith({
+      distro: 'Ubuntu',
+      step: 'preparing',
+      initiator: 'auto'
+    })
     const sent = rows('wsl_move')
     expect(sent).toEqual([
       expect.objectContaining({ outcome: 'started', initiator: 'auto' }),

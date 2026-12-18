@@ -24,10 +24,6 @@ import {
   finishWebRuntimeBrowserCreationFailure,
   prepareWebRuntimeBrowserCreationFailure
 } from './web-runtime-browser-creation-failure'
-import {
-  pauseAfterE2eWebRuntimeBrowserCreate,
-  pauseDuringE2eWebRuntimeBrowserClientHostPreparation
-} from './testing/web-runtime-browser-creation-e2e-fault'
 import { isWebRuntimeSessionActive } from '../../web-session-tabs-sync/identity/web-runtime-session-environment'
 import { refreshWebRuntimeSessionTabsSnapshot } from '../../web-session-tabs-sync/inventory/web-runtime-session-snapshot'
 import { registerPairedBrowserTabCreator } from '../../../store/slices/browser/tabs/paired-browser-tab-creator'
@@ -82,7 +78,6 @@ export async function createWebRuntimeSessionBrowserTabOnHost(
     // Always probe live placement: cached pre-upgrade capabilities can pin capable pairs to server placement for a catalog TTL. Incapable/unreachable hosts pay an extra round-trip (up to 15s), then create and any non-definitive-failure cleanup.
     if (placementPreference !== 'server') {
       try {
-        await pauseDuringE2eWebRuntimeBrowserClientHostPreparation()
         placement = await window.api.runtimeEnvironments.prepareBrowserClientHostPlacement({
           selector: environmentId,
           expectedPairingRevision: context.intentOwner.pairingRevision,
@@ -139,7 +134,6 @@ export async function createWebRuntimeSessionBrowserTabOnHost(
     if (navigateAfterCreate && !args.initialNavigationSignal) {
       void navigateCreatedWebRuntimeBrowserTab(context, args, created.browserPageId, stagedPageId)
     }
-    await pauseAfterE2eWebRuntimeBrowserCreate(created.browserPageId)
     // Staged X removes only local rows; catch must retire the host page once create returns its ID.
     // Accepted cancellation bound: until create answers, the unnamed host page can survive up to the RPC timeout, as in unreconciled cleanup.
     const stagedClosedByUser = (): boolean =>

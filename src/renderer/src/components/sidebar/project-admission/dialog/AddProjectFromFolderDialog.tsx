@@ -10,7 +10,7 @@ import {
 } from '@/components/ui/dialog'
 import { Button } from '@/components/ui/button'
 import { useMountedRef } from '@/hooks/useMountedRef'
-import { useAppStore } from '@/store/index'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { isGitRepoKind } from '../../../../../../shared/repository/repo-kind'
 import { finishProjectAddWithDefaultCheckout } from '../completion/project-added-default-checkout'
 import { useTranslate } from '@/i18n/use-translate'
@@ -23,8 +23,8 @@ const NON_GIT_REPO_ERROR = 'Not a valid git repository'
 const AddProjectFromFolderDialog = React.memo(function AddProjectFromFolderDialog() {
   const t = useTranslate()
   useUiLanguageRevision()
-  const activeModal = useAppStore((s) => s.activeModal)
-  const modalData = useAppStore((s) => s.modalData)
+  const activeModal = useAppStoreKey('activeModal')
+  const modalData = useAppStoreKey('modalData')
   const closeModal = appStoreActions.closeModal
   const openModal = appStoreActions.openModal
   const addRepoPath = appStoreActions.addRepoPath
@@ -153,7 +153,7 @@ const AddProjectFromFolderDialog = React.memo(function AddProjectFromFolderDialo
           </div>
         )}
 
-        {error && <p className="text-xs text-destructive">{error}</p>}
+        {error && <p className="text-xs text-destructive [overflow-wrap:anywhere]">{error}</p>}
 
         <DialogFooter>
           <Button variant="outline" onClick={() => handleOpenChange(false)} disabled={isAdding}>

@@ -8,8 +8,8 @@ vi.mock('./capture/markup-base-image', () => ({
   captureMarkupBaseImage: webviewReadback,
   flattenCapturedPage: async (capture: unknown) => capture
 }))
-vi.mock('@/store', () => ({
-  useAppStore: (select: (state: Record<string, unknown>) => unknown) => select({ keybindings: {} })
+vi.mock('@/store', async () => ({
+  useAppStore: (await import('zustand')).create(() => ({ keybindings: {} }))
 }))
 vi.mock('./use-browser-guest-annotate-tools', () => ({
   useBrowserGuestAnnotateTools: () => ({

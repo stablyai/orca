@@ -29,6 +29,7 @@ import {
 import { wslTranscriptFsRefusal } from './transcript-filesystem/wsl-transcript-fs-error'
 import { isZstdTranscriptPath } from './transcript-streaming/transcript-zstd-decompression'
 import { readZstdNativeChatTranscriptTailFile } from './transcript-streaming/transcript-zstd-tail-reader'
+import { HOST_COPY } from '../../shared/host-copy/host-copy'
 
 export const MAX_NATIVE_CHAT_TRANSCRIPT_RECORD_BYTES = 2 * 1024 * 1024
 
@@ -264,7 +265,7 @@ export async function readNativeChatTranscriptTail(
   const decode = nativeChatLineDecoderForAgent(args.agent)
   const decodeLifecycle = nativeChatTurnLifecycleDecoderForAgent(args.agent)
   if (!decode) {
-    return { error: 'Transcript unavailable' }
+    return { error: HOST_COPY.transcriptUnavailable }
   }
   let filePath: string | null
   try {
@@ -279,7 +280,7 @@ export async function readNativeChatTranscriptTail(
   signal?.throwIfAborted()
   // Session IDs can arrive before the first flush; missing paths stay retryable.
   if (!filePath) {
-    return { error: 'Transcript unavailable', notFound: true }
+    return { error: HOST_COPY.transcriptUnavailable, notFound: true }
   }
   try {
     const result = await readNativeChatTranscriptTailFile(

@@ -24,7 +24,7 @@ import { previousUiLanguageName } from '@/components/languages/previous-ui-langu
 import { useLanguageReadiness } from '@/i18n/language-readiness'
 import { UI_LANGUAGE_CHOICES, getUiLanguageNativeLabel } from '@/i18n/supported-languages'
 import { useTranslate } from '@/i18n/use-translate'
-import { useAppStore } from '@/store'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { SearchableSetting } from '../section-layout/SearchableSetting'
 import { SettingsRow } from '../form-controls/SettingsFormControls'
 import {
@@ -52,7 +52,7 @@ function useLanguageSettingOffer(
   offer: DeviceLanguageOffer | null
   catalog: ReturnType<typeof useLanguagePackCatalog>
 } {
-  const previous = useAppStore((state) => state.settings?.uiLanguageBeforePlugin)
+  const previous = useAppStoreKey('settings', (settings) => settings?.uiLanguageBeforePlugin)
   const detection = useLanguageReadiness((state) => state.detection)
   const unsupported = detection?.status === 'unsupported'
   // Why on mount: a catalog read before the dropdown opens keeps the menu from growing under the pointer.
@@ -90,7 +90,10 @@ export function AppearanceLanguageSetting({
   const [selectQuery, setSelectQuery] = useState('')
   const detectionStatus = useLanguageReadiness((state) => state.detection?.status)
   const languages = useUiLanguagePickerLabels()
-  const pluginsEnabled = useAppStore((state) => state.settings?.pluginSystemEnabled === true)
+  const pluginsEnabled = useAppStoreKey(
+    'settings',
+    (settings) => settings?.pluginSystemEnabled === true
+  )
   // Why only plugins: the catalog hook itself returns nothing on the web client.
   const catalogSupported = pluginsEnabled
   const { hint, offer, catalog } = useLanguageSettingOffer(

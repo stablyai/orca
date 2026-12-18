@@ -1,4 +1,5 @@
-import { describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { setMainHttpClient } from '../../network/http-client'
 import { OrcaCloudRequestError } from '../../orca-profiles/cloud-auth/profile-cloud-client'
 import { postBotInvite } from './bot-invite-email'
 
@@ -13,6 +14,8 @@ function answering(status: number, body?: unknown): typeof fetch {
 }
 
 describe('invite email', () => {
+  afterEach(() => setMainHttpClient(null))
+
   it('is sent only when the cloud says it went out', async () => {
     const config = 'https://auth.example'
     await expect(postBotInvite(config, 't', invite, answering(200, { sent: true }))).resolves.toBe(
@@ -48,5 +51,15 @@ describe('invite email', () => {
     const body = await sent[0]?.json()
     expect(body).toMatchObject(invite)
     expect(body.requestId).toMatch(/^[A-Za-z0-9_-]{16,64}$/)
+  })
+
+  it("goes through the app's session fetch by default", async () => {
+    const sessionFetch = vi.fn(async () => new Response(JSON.stringify({ sent: true })))
+    setMainHttpClient({ fetch: sessionFetch, proxySession: () => null })
+    await expect(postBotInvite('https://auth.example', 't', invite)).resolves.toBe(true)
+    expect(sessionFetch).toHaveBeenCalledWith(
+      'https://auth.example/v1/desktop/agent-invites',
+      expect.objectContaining({ method: 'POST', credentials: 'omit' })
+    )
   })
 })

@@ -4,7 +4,6 @@ import { isPathInsideOrEqual } from '../../../../shared/file-access/cross-platfo
 import { isDefinitiveAbsence } from '../../../../shared/errors/definitive-filesystem-absence'
 import { abortSignalWithTimeout } from '../../../lib/abort-signal-with-timeout'
 import type { WorktreeAtRiskLocalFiles } from '../../../../shared/worktree/removal/at-risk-local-files'
-import { gitOptionalLocksDisabledEnv } from '../../command-runner/git-environment/git-process-env'
 import type { GitRuntimeOptions } from '../../command-runner/git-runtime-options'
 import { gitStreamStdout } from '../../command-runner/git-stream-stdout'
 import { createAbortError } from '../../command-runner/process-capture/abort-error'
@@ -145,7 +144,6 @@ async function listIgnoredPaths(
       wslDistro: options.wslDistro,
       admissionTier: options.admissionTier ?? 'background',
       preferWslDirectGit: true,
-      env: gitOptionalLocksDisabledEnv(),
       ...(options.signal ? { signal: options.signal } : {}),
       timeoutMs,
       onStdout: (chunk) => {

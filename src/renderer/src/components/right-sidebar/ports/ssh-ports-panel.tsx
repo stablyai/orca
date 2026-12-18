@@ -1,7 +1,7 @@
 import React, { useCallback, useMemo, useState } from 'react'
 import { ChevronRight, Plus, Unplug } from 'lucide-react'
 import { toast } from 'sonner'
-import { useAppStore } from '@/store/index'
+import { useAppStoreEntry, useAppStoreKey } from '@/store/use-app-store-keys'
 import { useActiveWorktree } from '@/store/workspaces/selection/use-selected-worktree'
 import { cn } from '@/lib/class-names'
 import { resolvePortOpenInOrcaBrowser } from '@/lib/workspace-ports/workspace-port-browser-open'
@@ -31,14 +31,17 @@ export function SshPortsPanel({
   activeConnectionId: string
 }): React.JSX.Element {
   const t = useTranslate()
-  const settings = useAppStore((s) => s.settings)
-  const connectionForwards = useAppStore((s) => s.portForwardsByConnection[activeConnectionId])
-  const unrestoredForwards = useAppStore(
-    (s) => s.unrestoredPortForwardsByConnection[activeConnectionId] ?? NO_UNRESTORED
+  const settings = useAppStoreKey('settings')
+  const connectionForwards = useAppStoreEntry('portForwardsByConnection', activeConnectionId)
+  const unrestoredForwards = useAppStoreEntry(
+    'unrestoredPortForwardsByConnection',
+    activeConnectionId,
+    (entry) => entry ?? NO_UNRESTORED
   )
-  const detectedPortsByConnection = useAppStore((s) => s.detectedPortsByConnection)
-  const isDisconnected = useAppStore(
-    (s) => s.sshConnectionStates.get(activeConnectionId)?.status !== 'connected'
+  const detectedPortsByConnection = useAppStoreKey('detectedPortsByConnection')
+  const isDisconnected = useAppStoreKey(
+    'sshConnectionStates',
+    (sshConnectionStates) => sshConnectionStates.get(activeConnectionId)?.status !== 'connected'
   )
   const activeWorktree = useActiveWorktree()
 

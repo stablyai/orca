@@ -1,18 +1,17 @@
-import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../shared/workspace-layout/layout-owner-switch'
-import { formatLayoutOwnerArgument } from '../../shared/workspace-layout/layout-owner-startup'
+import {
+  BACKEND_OWNER_ARGUMENT,
+  ORCA_DESKTOP_CORE_OWNER_IS_BACKEND
+} from '../../shared/backend/desktop-core-owner-switch'
+import { BUN_AOT_RUNTIME_ACTIVE_ARGUMENT } from '../../shared/runtime/bun-aot-runtime-contract'
+import { resolveDesktopBunAotRuntimePath } from '../../shared/runtime/desktop-bun-aot-runtime'
+import { mainProcessState as state } from '../startup/main-process-state'
 import { wslHostsWindowArguments } from '../wsl/host-lifecycle/wsl-host-gate'
-
-/** Substituted by the dark builds (config/dark-build-switches.cjs); undeclared elsewhere. */
-declare const ORCA_LAYOUT_OWNER: 'window' | 'main' | undefined
 
 /** Argv every window on the shared preload needs from birth; the sandboxed renderer can read neither env nor disk. */
 export function sharedPreloadWindowArguments(): string[] {
-  // oxlint-disable-next-line unicorn/no-typeof-undefined -- undeclared outside dark builds; a bare read throws.
-  if (typeof ORCA_LAYOUT_OWNER === 'undefined' || ORCA_LAYOUT_OWNER !== 'main') {
-    return wslHostsWindowArguments()
-  }
   return [
-    formatLayoutOwnerArgument(ORCA_LAYOUT_OWNER_IS_MAIN ? 'main' : 'window'),
-    ...wslHostsWindowArguments()
+    ...wslHostsWindowArguments(),
+    ...(ORCA_DESKTOP_CORE_OWNER_IS_BACKEND && !state.isServeMode ? [BACKEND_OWNER_ARGUMENT] : []),
+    ...(resolveDesktopBunAotRuntimePath() !== null ? [BUN_AOT_RUNTIME_ACTIVE_ARGUMENT] : [])
   ]
 }

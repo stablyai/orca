@@ -4,6 +4,7 @@ import { OMP_ACP_DIALECT } from '../acp-dialects/omp-dialect'
 import { OPENCODE_REACTIVE_ACP_DIALECT } from '../acp-dialects/opencode-dialect'
 import { directoryAccountBinding } from './acp-account-binding'
 import { openCodeAcpAccountBinding } from '../../opencode/accounts/opencode-structured-account-home'
+import { noteProfileSignIn } from '../../managed-data-accounts/profile-sign-in-marks'
 import { scrubOpenCodeAcpEnvironment } from '../../opencode/acp/opencode-acp-environment'
 import { compareAppVersions } from '../../../shared/app-lifecycle/identity/app-version'
 import { agentCliMinimumVersion } from '../../agent-launch/preflight/agent-cli-minimum-version'
@@ -13,7 +14,6 @@ import {
   parseOpenCodeModelListing
 } from '../../opencode/model-launch/opencode-model-catalog-listing'
 import { openCodeModelConfigFiles } from '../../opencode/model-launch/opencode-model-config-files'
-import { readOpenCodeConfigModelEfforts } from '../../opencode/model-launch/opencode-config-model-efforts'
 
 import { agentSessionSetupFor } from '../../../shared/agent-session/lifecycle/launch/agent-session-setup-commands'
 import { loadGrokSkillRoots, loadOmpSkillRoots, loadOpenCodeSkillRoots } from './acp-skill-roots'
@@ -100,6 +100,8 @@ function openCodeLaunchSpec(
 ): AcpLaunchSpec {
   return {
     ...row,
+    // `acp` always starts its own private server and refuses the terminal's `--standalone`.
+    commandSettingArgs: (prefixArgs) => prefixArgs.filter((arg) => arg !== '--standalone'),
     // No bypass flag; full access approves permission requests individually.
     args: () => ['acp'],
     // 1.x cannot answer ACP questions; 2.x ignores this guard and negotiates form support.
@@ -109,9 +111,14 @@ function openCodeLaunchSpec(
     historyCatchUp: 'user-message-id',
     loginCommand: agentSessionSetupFor(row.agent)?.loginCommand ?? [],
     account: openCodeAcpAccountBinding(),
+    onAuthObserved: (signedIn, launch) => noteProfileSignIn(row.agent, launch.env, signedIn),
     installDirectories: ({ homePath }) => [join(homePath, '.opencode', 'bin')],
     modelConfigFiles: openCodeModelConfigFiles,
-    modelConfigEfforts: readOpenCodeConfigModelEfforts,
+    // Its parser stays off the boot registry until a catalog reads config efforts.
+    modelConfigEfforts: async (input) =>
+      (
+        await import('../../opencode/model-launch/opencode-config-model-efforts')
+      ).readOpenCodeConfigModelEfforts(input),
     skillRoots: loadOpenCodeSkillRoots,
     instructions: deliverOpenCodeInstructions,
     compaction: true,

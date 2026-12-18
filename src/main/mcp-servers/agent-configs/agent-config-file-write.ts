@@ -10,15 +10,13 @@ import {
   chmod,
   copyFile,
   link,
-  lstat,
+  open,
   readFile,
-  readlink,
-  realpath,
   rm,
   stat,
-  writeFile
+  writeFile,
+  type FileHandle
 } from 'node:fs/promises'
-import { dirname, resolve } from 'node:path'
 import { renameFileWithWindowsRetryAsync } from '../../../shared/file-write/windows-retry-file-operations'
 import { isDefinitiveAbsence } from '../../../shared/errors/definitive-filesystem-absence'
 import { errnoCodeOrUnknown } from '../../../shared/errors/errno-code'
@@ -33,34 +31,7 @@ import {
   recoverStaleHeldConfigs,
   restoreHeldAgentConfigAt
 } from './agent-config-held-recovery'
-
-async function lstatIfPresent(path: string) {
-  try {
-    return await lstat(path)
-  } catch (error) {
-    if (isDefinitiveAbsence(error)) {
-      return null
-    }
-    throw error
-  }
-}
-
-const MAX_LINK_HOPS = 8
-
-/** The file `path` names after its dotfile symlinks, even while that file is held aside. */
-async function publishedPath(path: string): Promise<string> {
-  let current = path
-  for (let hop = 0; ; hop++) {
-    if (!(await lstatIfPresent(current))?.isSymbolicLink()) {
-      return current
-    }
-    if (hop === MAX_LINK_HOPS) {
-      throw Object.assign(new Error(`Too many symbolic links: ${path}`), { code: 'ELOOP' })
-    }
-    // A relative link is read from its folder's real place, which may itself be a link.
-    current = resolve(await realpath(dirname(current)), await readlink(current))
-  }
-}
+import { lstatIfPresent, publishedPath } from './agent-config-published-path'
 
 const pause = (ms: number): Promise<void> => new Promise((resolve) => setTimeout(resolve, ms))
 
@@ -258,6 +229,56 @@ export async function writeAgentConfigIfUnchanged(
   return oneAtATime(target, () =>
     writeAgentConfigIfUnchangedUnlocked(target, contents, computedFrom)
   )
+}
+
+/** A drive with no hard links: an exclusive create, removed again if writing it fails. */
+async function createAgentConfigWithoutLink(target: string, contents: string): Promise<boolean> {
+  let handle: FileHandle
+  try {
+    handle = await open(target, 'wx', 0o600)
+  } catch (error) {
+    if (errnoCodeOrUnknown(error) === 'EEXIST') {
+      return false
+    }
+    throw error
+  }
+  let written = false
+  try {
+    await handle.writeFile(contents)
+    await handle.sync()
+    written = true
+  } finally {
+    await handle.close().catch(() => {})
+    if (!written) {
+      await rm(target, { force: true }).catch(() => {})
+    }
+  }
+  return true
+}
+
+/**
+ * Creates `path` (a dotfile symlink's target) holding `contents`, whole or not at all; false when
+ * a file took the name first, which is never replaced.
+ */
+export async function createAgentConfig(path: string, contents: string): Promise<boolean> {
+  const target = await publishedPath(path)
+  return oneAtATime(target, async () => {
+    const temp = `${target}.${randomUUID()}.tmp`
+    try {
+      // Agent configs can hold tokens.
+      await writeFile(temp, contents, { mode: 0o600, flag: 'wx', flush: true })
+      try {
+        return await linkWithoutReplacing(temp, target)
+      } catch (error) {
+        if (!isHardLinkUnsupported(error)) {
+          throw error
+        }
+      }
+      return await createAgentConfigWithoutLink(target, contents)
+    } finally {
+      await rm(temp, { force: true }).catch(() => {})
+    }
+  })
 }
 
 export type AgentConfigRemoval = {

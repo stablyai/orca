@@ -1,5 +1,6 @@
 import { setBrowserGuestVisible } from '../browser-guest-activity'
 import { OFFSCREEN_ANIMATION_ATTRIBUTE } from '@/lib/window-activity/offscreen-animation-pause'
+import { notifyBrowserAgentPageRevealed } from '../../agent-cursor/browser-agent-activity-state'
 import {
   getBrowserPageChromeInsetHeight,
   rememberBrowserPageChromeInsetHeight
@@ -8,16 +9,25 @@ import {
   applyViewportPresetSizeStyles,
   BROWSER_PAGE_PRESET_VIEWPORT_CLASS_NAME,
   disconnectScreencastFitObserver,
+  readBrowserPageViewportScrollState,
+  subscribeBrowserPageViewportScroll,
   syncBrowserPageBoxSizeStyles,
   updateBrowserPageBoxSizeMap,
-  type BrowserPageBoxSize
+  type BrowserPageBoxSize,
+  type BrowserPageViewportScrollState
 } from './browser-page-viewport-box-sizing'
 import {
   getBrowserPageAgentViewport,
   subscribeBrowserPageAgentViewports
 } from './browser-page-agent-viewport'
 
-export { applyViewportPresetSizeStyles, BROWSER_PAGE_PRESET_VIEWPORT_CLASS_NAME }
+export {
+  applyViewportPresetSizeStyles,
+  BROWSER_PAGE_PRESET_VIEWPORT_CLASS_NAME,
+  readBrowserPageViewportScrollState,
+  subscribeBrowserPageViewportScroll,
+  type BrowserPageViewportScrollState
+}
 
 // Keep guests in stable overlay-slot parents across chrome unmounts; Electron destroys them on DOM removal/reparenting.
 import { retireBrowserGuestMetadata } from '../metadata/browser-guest-metadata-cache'
@@ -36,13 +46,6 @@ type BrowserPageViewport = {
   container: HTMLDivElement
   scroller: HTMLDivElement
   content: HTMLDivElement
-}
-
-export type BrowserPageViewportScrollState = {
-  scrollLeft: number
-  scrollTop: number
-  maxScrollLeft: number
-  maxScrollTop: number
 }
 
 const browserPageViewports = new Map<string, BrowserPageViewport>()
@@ -91,6 +94,21 @@ export function registerBrowserOverlaySlotViewport(
 
 export function getBrowserOverlaySlotViewport(workspaceTabId: string): HTMLDivElement | null {
   return slotViewportRoots.get(workspaceTabId) ?? null
+}
+
+/** Return every page id whose viewport shell is currently mounted inside this overlay slot. */
+export function listBrowserPageViewportIdsInSlot(workspaceTabId: string): string[] {
+  const root = slotViewportRoots.get(workspaceTabId)
+  if (!root) {
+    return []
+  }
+  const pageIds: string[] = []
+  for (const [pageId, viewport] of browserPageViewports) {
+    if (viewport.shell.parentElement === root) {
+      pageIds.push(pageId)
+    }
+  }
+  return pageIds
 }
 
 export function subscribeBrowserOverlaySlotViewport(
@@ -261,28 +279,6 @@ export function scrollBrowserPageViewport(
   scroller.scrollTop += deltaY
 }
 
-export function readBrowserPageViewportScrollState(
-  scroller: HTMLElement
-): BrowserPageViewportScrollState {
-  return {
-    scrollLeft: Math.max(0, scroller.scrollLeft),
-    scrollTop: Math.max(0, scroller.scrollTop),
-    maxScrollLeft: Math.max(0, scroller.scrollWidth - scroller.clientWidth),
-    maxScrollTop: Math.max(0, scroller.scrollHeight - scroller.clientHeight)
-  }
-}
-
-export function subscribeBrowserPageViewportScroll(
-  scroller: HTMLDivElement | null,
-  listener: () => void
-): () => void {
-  if (!scroller) {
-    return () => {}
-  }
-  scroller.addEventListener('scroll', listener, { passive: true })
-  return () => scroller.removeEventListener('scroll', listener)
-}
-
 export function removeBrowserPageViewport(browserPageId: string): void {
   disconnectScreencastFitObserver(browserPageId)
   browserPageScreencastViewportSizes.delete(browserPageId)
@@ -326,6 +322,9 @@ export function applyBrowserPageViewportLayout(
   viewport.shell.toggleAttribute(OFFSCREEN_ANIMATION_ATTRIBUTE, !layout.active)
   viewport.shell.style.pointerEvents = layout.active ? 'auto' : 'none'
   viewport.shell.style.zIndex = layout.active ? '1' : '0'
+  if (layout.active) {
+    notifyBrowserAgentPageRevealed(browserPageId)
+  }
 }
 
 export function syncBrowserPageChromeInset(browserPageId: string, heightPx: number): void {

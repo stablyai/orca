@@ -6,13 +6,16 @@ import {
   trimGluedNonAsciiProse,
   type DetectedTerminalFileLinkRange
 } from './terminal-file-link-detection-ranges'
+import { readFortranColumnSuffix } from './terminal-file-link-line-suffix'
 import type { ParsedTerminalFileLink, TerminalFileLinkReadings } from './terminal-links'
 
 // Match VS Code separators except colon, which belongs to the existing line/column suffix parser.
 const WORD_TOKEN_REGEX = /[^\s()[\]{}'",;<>|`]+/g
 
-const BARE_FILENAME_PATTERN = /^[A-Za-z0-9_][A-Za-z0-9._+-]*$/
+const BARE_FILENAME_PATTERN = /^\.?[\p{L}\p{N}_$][\p{L}\p{N}\p{M}._+$-]*$/u
 const BARE_LOCATION_BEFORE_CONTENT = /^([^:]+:\d+(?::\d+)?):/
+const BARE_LINE_BEFORE_DOT_COLUMN = /^([^:]+):\d+(?=\.)/
+const LS_MARK_AFTER_FILENAME = /[\p{L}\p{N}\p{M}][*@]$/u
 const MAX_BARE_FILENAME_TOKEN_LENGTH = 120
 
 function looksLikeFilename(token: string): boolean {
@@ -22,11 +25,11 @@ function looksLikeFilename(token: string): boolean {
   if (!BARE_FILENAME_PATTERN.test(token)) {
     return false
   }
-  if (/^\d+$/.test(token)) {
+  if (/^\p{N}+$/u.test(token) || /^\$+[\p{N}.]+$/u.test(token)) {
     return false
   }
   if (token.includes('.')) {
-    return !/^\.+$/.test(token)
+    return !/^[.$]+$/.test(token)
   }
   return isKnownExtensionlessFilename(token)
 }
@@ -36,15 +39,42 @@ function readBareFilenameLink(range: DetectedTerminalFileLinkRange): ParsedTermi
   return link && looksLikeFilename(link.pathText) ? link : null
 }
 
-// grep prints `file:line:match`; test only the prefix against other paths in the match text.
+function readBareFortranLinePrefix(
+  token: string,
+  lineText: string,
+  tokenStartIndex: number
+): string | undefined {
+  const match = BARE_LINE_BEFORE_DOT_COLUMN.exec(token)
+  return match &&
+    readFortranColumnSuffix(match[1], lineText, tokenStartIndex + match[0].length) !== null
+    ? match[0]
+    : undefined
+}
+
+// grep prints `file:line:match` and gfortran before 5.0 `file:line.column:`; test only the prefix against
+// other paths.
 function readBareLocationPrefix(
-  range: DetectedTerminalFileLinkRange
+  range: DetectedTerminalFileLinkRange,
+  lineText: string
 ): DetectedTerminalFileLinkRange | null {
-  const location = BARE_LOCATION_BEFORE_CONTENT.exec(
-    range.text.slice(0, MAX_BARE_FILENAME_TOKEN_LENGTH + 1)
-  )?.[1]
+  const token = range.text.slice(0, MAX_BARE_FILENAME_TOKEN_LENGTH + 1)
+  const location =
+    BARE_LOCATION_BEFORE_CONTENT.exec(token)?.[1] ??
+    readBareFortranLinePrefix(token, lineText, range.startIndex)
   return location
     ? { text: location, startIndex: range.startIndex, endIndex: range.startIndex + location.length }
+    : null
+}
+
+// `ls -F` (Ubuntu's `ll`) marks an executable `run.sh*` and a symlink `link.txt@`; it never prints a
+// location, so a marked `notes.txt:3:5*` keeps its grep reading.
+function withoutLsMark(range: DetectedTerminalFileLinkRange): DetectedTerminalFileLinkRange | null {
+  if (!LS_MARK_AFTER_FILENAME.test(range.text)) {
+    return null
+  }
+  const text = range.text.slice(0, -1)
+  return BARE_FILENAME_PATTERN.test(text)
+    ? { text, startIndex: range.startIndex, endIndex: range.endIndex - 1 }
     : null
 }
 
@@ -52,7 +82,7 @@ function readBareLocationPrefix(
 export function detectBareFilenameLinks(
   lineText: string,
   claimedRanges: readonly [number, number][]
-): TerminalFileLinkReadings {
+): Pick<TerminalFileLinkReadings, 'links' | 'guesses'> {
   const links: ParsedTerminalFileLink[] = []
   const guesses: ParsedTerminalFileLink[] = []
   for (const range of detectTerminalFileLinkRanges(lineText, WORD_TOKEN_REGEX)) {
@@ -67,22 +97,23 @@ export function detectBareFilenameLinks(
     // Bound bare-file candidates before parsing; unbroken terminal blobs must not block hover interaction.
     if (!claimed && range.text.length <= MAX_BARE_FILENAME_TOKEN_LENGTH) {
       const unglued = trimGluedNonAsciiProse(range)
-      const link = readBareFilenameLink(unglued ?? range)
+      const link = readBareFilenameLink(unglued ?? withoutLsMark(range) ?? range)
       if (link) {
-        // `console.log를` is usually prose; only the host's existence check may make it a link.
-        const readings = unglued ? guesses : links
+        // `console.log를` and `$` names are ambiguous; only the host's existence check may make them links.
+        const readings = unglued || link.pathText.includes('$') ? guesses : links
         readings.push(link)
         continue
       }
     }
 
-    const prefix = readBareLocationPrefix(range)
+    const prefix = readBareLocationPrefix(range, lineText)
     if (!prefix || (claimed && terminalFileLinkRangesOverlap(prefix, claimedRanges))) {
       continue
     }
     const link = readBareFilenameLink(prefix)
     if (link && link.line !== null) {
-      links.push(link)
+      const readings = link.pathText.includes('$') ? guesses : links
+      readings.push(link)
     }
   }
   return { links, guesses }
