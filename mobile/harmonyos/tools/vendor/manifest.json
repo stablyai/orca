@@ -19,7 +19,7 @@
     "tools/vendor/fflate/fflate-umd.js": "462ef8041fc970e3615a20a9dd2b2e3047a073b2da729ef4f02b634bba8b7b83",
     "tools/vendor/tweetnacl/LICENSE": "88d9b4eb60579c191ec391ca04c16130572d7eedc4a86daa58bf28c6e14c9bcd",
     "tools/vendor/tweetnacl/nacl-fast.min.js": "3ec535c004aeeb225785d8e93fb33bf99f52e399bd7dfc01969b5629baea5131",
-    "entry/src/main/ets/vendor/agent-list.js": "3249d8ddd85c55f1540d19ac830219730700976d8474bdaea6020905b0eedb78",
+    "entry/src/main/ets/vendor/agent-list.js": "ed779e59a6cba5a7ddf536625fa5e6e7cc767af8b734e66fb3b5162d3e04bf69",
     "entry/src/main/ets/vendor/connection-diagnostics.js": "6f9f29eab5d2a349ba85d7886b4047a72cffad83b10d9c3a40c8a5e8aaf69e04",
     "entry/src/main/ets/vendor/terminal-rail.js": "44fe0449a3585aa4fa442eb1b5ee5ec379c510a06d1c83ae0772023c307f5987",
     "entry/src/main/ets/vendor/bundle-compat.js": "7ad72dd427a2f052a164eccc08e587b02a27413be1a404084a9357a3987d4162",
@@ -28,7 +28,7 @@
     "entry/src/main/ets/vendor/terminal-shortcuts.js": "624e308cef7da42b645e374b215f8cad2b41a4dfa5ebaca7925c1f3347dc9ed9"
   },
   "orcaAgentList": {
-    "revision": "0ba4b3d180a98739041ac4ccf3ec93c529960e38",
+    "revision": "70068cbc2faf9fc10e8afaaf7446b57688361bc8",
     "esbuild": "0.28.2",
     "sources": [
       "mobile/src/agents/agent-list-model.ts",

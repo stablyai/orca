@@ -1,4 +1,7 @@
 const assert = require('node:assert/strict')
+const fs = require('node:fs')
+const path = require('node:path')
+const vm = require('node:vm')
 const { test } = require('node:test')
 const { loadArkts } = require('./arkts-source.cjs')
 const { readHomeCatalog } = loadArkts('home/HomeCatalog.ets', ['readHomeCatalog'])
@@ -6,8 +9,25 @@ const { createRpcPeer } = require('./fixtures/rpc-peer.cjs')
 const { activeAgents, buildAgentList, agentsNeedingYou, listedAgents } = loadArkts(
   'home/AgentListModel.ets',
   ['activeAgents', 'buildAgentList', 'agentsNeedingYou', 'listedAgents'],
-  { upstream: require('../../entry/src/main/ets/vendor/agent-list.js') }
+  {
+    upstream: require('../../entry/src/main/ets/vendor/agent-list.js'),
+    utf8Encode: (value) => new TextEncoder().encode(value),
+    url: { URL }
+  }
 )
+
+test('agent-list model evaluates on a runtime without a global TextEncoder', () => {
+  const source = fs.readFileSync(
+    path.join(__dirname, '../../entry/src/main/ets/vendor/agent-list.js'),
+    'utf8'
+  )
+  // ArkTS does not provide the Web TextEncoder global; only the injected runtime may encode.
+  const sandbox = { module: { exports: {} }, exports: {} }
+  vm.runInNewContext(source, sandbox)
+  const model = sandbox.module.exports
+  assert.equal(typeof model.installRuntime, 'function')
+  model.installRuntime((value) => value, (value) => new TextEncoder().encode(value))
+})
 
 test('agent activity stays scoped to its desktop and a settled write cannot roll back a newer queued choice', async () => {
   const { RpcSuccess } = createRpcPeer()

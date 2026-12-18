@@ -24,11 +24,25 @@ __export(orca_agent_list_entry_exports, {
   agentStatusGroup: () => agentStatusGroup,
   buildAgentList: () => buildAgentList,
   formatAgentTypeLabel: () => formatAgentTypeLabel,
+  installRuntime: () => installRuntime,
   selectActiveAgents: () => selectActiveAgents,
   selectAgentsNeedingYou: () => selectAgentsNeedingYou,
   summarizeAgentListHosts: () => summarizeAgentListHosts
 });
 module.exports = __toCommonJS(orca_agent_list_entry_exports);
+
+// orca:orca-diagnostic-runtime
+var parseUrl;
+var encodeText;
+function installRuntime(url, encode) {
+  parseUrl = url;
+  encodeText = encode;
+}
+var TextEncoder = class {
+  encode(value) {
+    return encodeText(value);
+  }
+};
 
 // src/shared/agent-launch/catalog/tui-agent-display-names.ts
 var TUI_AGENT_DISPLAY_NAMES = {

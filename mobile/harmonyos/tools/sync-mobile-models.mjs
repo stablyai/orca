@@ -83,6 +83,7 @@ const models = [
       export { selectActiveAgents, selectAgentsNeedingYou, agentStatusGroup } from './mobile/src/agents/agent-list-rows'
       export { agentListPreview } from './mobile/src/agents/agent-list-row-text'
       export { formatAgentTypeLabel } from './src/shared/agent-status/presentation/agent-type-label'
+      export { installRuntime } from 'orca-diagnostic-runtime'
       import { everyRow, hostAgents, rowNeedsYou } from './mobile/src/agents/agent-list-rows'
       // Main no longer summarizes each desktop; the desktop cards on Home still read one.
       export function summarizeAgentListHosts(input) {
@@ -179,7 +180,7 @@ for (const model of models) {
     target: 'es2020',
     write: false,
     metafile: true,
-    inject: model.file === 'connection-diagnostics' ? [runtime] : [],
+    inject: model.file === 'connection-diagnostics' || model.file === 'agent-list' ? [runtime] : [],
     plugins: [
       {
         name: 'native-catalog-localization',
