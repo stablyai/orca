@@ -1,12 +1,57 @@
 import { describe, expect, it } from 'vitest'
 import { agentPickerChoiceSeeds } from '../../../agent-launch/picker/agent-launch-picker-defaults'
 import {
+  applyNativeChatSessionOptionSettingsMutation,
   explicitStructuredLaunchSeedOptions,
   structuredLaunchModelSeedOptions,
   structuredLaunchSeedOptions
 } from './native-chat-session-option-defaults'
 
-describe('structured launch seed defaults ignore remembered chat picks', () => {
+it('keeps the last Codex pair across an independent utility launch and explicit model changes', () => {
+  const pick = (model: string, effort: string) => [
+    { modelId: model, optionId: 'model', value: model },
+    { modelId: model, optionId: 'effort', value: effort }
+  ]
+  const settings = {
+    nativeChatSessionOptions:
+      applyNativeChatSessionOptionSettingsMutation(
+        {},
+        {
+          type: 'apply-picks',
+          agent: 'codex',
+          picks: [
+            ...pick('gpt-6-luna', 'low'),
+            ...pick('gpt-6.3-astra', 'medium'),
+            { modelId: 'utility', optionId: 'serviceTier', value: 'fast' }
+          ]
+        }
+      ) ?? undefined
+  }
+  expect(structuredLaunchSeedOptions(settings, 'codex', 'configured')).toEqual({
+    permissionMode: 'ask'
+  })
+  expect(structuredLaunchModelSeedOptions(settings, 'codex', { model: 'utility' })).toEqual({
+    model: 'utility'
+  })
+  expect(structuredLaunchSeedOptions(settings, 'codex')).toEqual({
+    model: 'gpt-6.3-astra',
+    effort: 'medium',
+    permissionMode: 'ask'
+  })
+  settings.nativeChatSessionOptions =
+    applyNativeChatSessionOptionSettingsMutation(settings.nativeChatSessionOptions, {
+      type: 'apply-picks',
+      agent: 'codex',
+      picks: [{ modelId: 'gpt-6-luna', optionId: 'model', value: 'gpt-6-luna' }]
+    }) ?? undefined
+  expect(structuredLaunchSeedOptions(settings, 'codex')).toEqual({
+    model: 'gpt-6-luna',
+    effort: 'low',
+    permissionMode: 'ask'
+  })
+})
+
+describe('other agents ignore remembered chat picks', () => {
   const rememberedChatPick = {
     claude: {
       model: 'claude-opus-4-6',
