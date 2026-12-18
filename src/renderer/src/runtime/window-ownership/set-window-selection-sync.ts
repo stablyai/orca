@@ -13,6 +13,7 @@ import {
 } from '@/lib/workspace/ownership/window-ownership-client'
 import { readHostBots, subscribeToBotChanges } from '@/lib/bot-catalog'
 import { readBotHostListed, readBotHostState } from '@/lib/bot-catalog-snapshot'
+import { readBotGroupsOnHost, subscribeToBotGroupChanges } from '@/lib/bot-group-catalog-snapshot'
 import { isBotHostDown } from '@/lib/bot-host-views'
 import { botHostTarget } from '@/lib/bot-hosts'
 import { runtimeTargetEnvironmentId } from '@/runtime/rpc/targets/runtime-client-target'
@@ -24,6 +25,7 @@ import {
 } from '@/store/workspaces/catalog/workspace-record-fields'
 import { getDeleteStateForWorktreeHost } from '@/components/sidebar/workspace-actions/deletion/worktree-delete-state-host-match'
 import { isWorktreeRetiredByRemoval } from '../../../../shared/worktree/removal/removal-visibility'
+import type { BotWindowClaim } from '../../../../shared/window-ownership/window-claims'
 import {
   LOCAL_EXECUTION_HOST_ID,
   type ExecutionHostId
@@ -68,6 +70,18 @@ function pickOwnedWorktree(
   return best ? { id: best.id, hostId: best.hostId ?? null } : null
 }
 
+/** A bot claim names a bot or a bot group; it is missing only once the live host listed both and neither has it. */
+function isListedRemoteBotClaimMissing(claim: BotWindowClaim): boolean {
+  if (readBotHostState(claim.hostId) !== 'live' || !readBotHostListed(claim.hostId)) {
+    return false
+  }
+  if (readHostBots(claim.hostId).some((entry) => entry.id === claim.botId)) {
+    return false
+  }
+  const groups = readBotGroupsOnHost(claim.hostId)
+  return groups !== undefined && !groups.some((group) => group.id === claim.botId)
+}
+
 /**
  * Keep a set window (project, bot, or lineage-rooted workspace) pointed at a workspace it owns on boot or when
  * the active workspace moves out / is deleted. Bot windows default to the bot's home; workspace windows default to
@@ -103,11 +117,7 @@ export function installSetWindowSelectionSync(unsubs: (() => void)[]): void {
             continue
           }
           const claimIdentity = `${claim.hostId}|${claim.botId}`
-          if (
-            readBotHostState(claim.hostId) === 'live' &&
-            readBotHostListed(claim.hostId) &&
-            !readHostBots(claim.hostId).some((entry) => entry.id === claim.botId)
-          ) {
+          if (isListedRemoteBotClaimMissing(claim)) {
             if (!releasedMissingBotKeys.has(claimIdentity)) {
               releasedMissingBotKeys.add(claimIdentity)
               const release =
@@ -217,7 +227,7 @@ export function installSetWindowSelectionSync(unsubs: (() => void)[]): void {
   })
 
   if (botWindow) {
-    unsubs.push(subscribeToBotChanges(reconcile))
+    unsubs.push(subscribeToBotChanges(reconcile), subscribeToBotGroupChanges(reconcile))
   }
 
   reconcile()
