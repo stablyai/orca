@@ -16,6 +16,7 @@ import { resolveRepoPathArgument } from './repo-path-arguments'
 import { RuntimeClientError } from '../runtime/connection/types'
 import { attachCliErrorData } from '../workspaces/worktree-setup-decision-recovery'
 import { resolveHostFlagTarget } from '../hosts/execution-host-flag'
+import { refuseRepoRemovalFromOwnSession } from '../workspaces/worktree-removal-caller-in-target'
 
 /** `inherit` clears the pick; anything else must name a profile on the repo's Orca host. */
 async function resolveBrowserProfileFlag(
@@ -148,5 +149,11 @@ export const REPO_HANDLERS: Record<string, CommandHandler> = {
       limit: getOptionalPositiveIntegerFlag(flags, 'limit')
     })
     printResult(result, json, formatRepoRefs)
+  },
+  'repo rm': async ({ flags, client, json }) => {
+    const repo = getRequiredStringFlag(flags, 'repo')
+    await refuseRepoRemovalFromOwnSession(client, repo)
+    const result = await client.call<{ removed: true }>('repo.rm', { repo })
+    printResult(result, json, () => `Removed ${repo} from Orca.`)
   }
 }

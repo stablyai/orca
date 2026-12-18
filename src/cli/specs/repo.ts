@@ -71,5 +71,18 @@ export const REPO_COMMAND_SPECS: CommandSpec[] = [
     summary: 'Search branch/tag refs within a repo',
     usage: 'orca repo search-refs --repo <selector> --query <text> [--limit <n>] [--json]',
     allowedFlags: [...GLOBAL_FLAGS, 'repo', 'query', 'limit']
+  },
+  {
+    path: ['repo', 'rm'],
+    destructive: true,
+    summary: 'Remove a repo from Orca without deleting its files',
+    usage: 'orca repo rm --repo <selector> [--json]',
+    allowedFlags: [...GLOBAL_FLAGS, 'repo'],
+    notes: [
+      'Only unregisters the repo on this Orca host. The folder, its Git worktrees and its branches stay on disk.',
+      "Orca also makes a best-effort attempt to stop the repo's terminals and close its agent chats on this host, and forgets the names, comments and links of its workspaces.",
+      'Refuses to run from a terminal or agent session belonging to the target repo; report any work first and run it from another workspace or external terminal.'
+    ],
+    examples: ['orca repo rm --repo path:/abs/path/to/repo --json']
   }
 ]

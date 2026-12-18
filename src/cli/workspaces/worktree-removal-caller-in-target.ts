@@ -1,4 +1,5 @@
 import {
+  getRepoExecutionHostId,
   LOCAL_EXECUTION_HOST_ID,
   type ExecutionHostId
 } from '../../shared/execution-host/execution-host'
@@ -6,11 +7,12 @@ import { readCallerPaneKey } from '../../shared/agent-hook-listener/transport/ag
 import { ORCA_SESSION_ADDRESS_PREFIX } from '../../shared/agent-session/identity/orca-session-address-prefix'
 import { ORCHESTRATION_SESSION_CALLER_ERROR_CODES } from '../../shared/orchestration/orchestration-session-caller-codes'
 import type { OrchestrationPartyLocationResult } from '../../shared/orchestration/orchestration-caller-status'
+import type { Repo } from '../../shared/repository/repo-types'
 import type {
   RuntimeTerminalResolvePane,
   RuntimeTerminalShow
 } from '../../shared/terminal/runtime/runtime-terminal-contracts'
-import { worktreeIdsEqual } from '../../shared/worktree/id'
+import { splitWorktreeId, worktreeIdsEqual } from '../../shared/worktree/id'
 import { createChatCallerEvidence } from '../orchestration/identity/orchestration-compatibility-envelope'
 import { isLaunchedByAnotherRuntime } from '../runtime/connection/runtime-source-fence'
 import { RuntimeClientError } from '../runtime/connection/types'
@@ -20,6 +22,11 @@ type CallerTerminal = {
   worktreeId: string
   executionHostId?: ExecutionHostId
 }
+
+/** The local caller's own terminal or agent session, together with its resolved workspace and host. */
+export type LocalRuntimeCaller =
+  | { kind: 'terminal'; handle: string; worktreeId: string; executionHostId?: ExecutionHostId }
+  | { kind: 'session'; address: string; worktreeId: string; executionHostId: ExecutionHostId }
 
 /** The caller's own terminal or agent session, when it belongs to the workspace being removed. */
 export type CallerInRemovalTarget =
@@ -57,6 +64,15 @@ export type CallerTerminalLookupClient = {
 
 type RemovalTarget = { id: string; path?: string; hostId?: ExecutionHostId }
 
+type RepoShowPayload = {
+  repo: Pick<Repo, 'id' | 'connectionId' | 'executionHostId'> & { path?: string }
+}
+
+/** The slice of RuntimeClient needed to verify whether the caller lives inside the target repo. */
+export type RepoCallerLookupClient = CallerTerminalLookupClient & {
+  call(method: 'repo.show', params: { repo: string }): Promise<{ result: RepoShowPayload }>
+}
+
 // The handle or pane names no live terminal here, so removal cannot stop it.
 const NO_TERMINAL_CODES = new Set([
   'terminal_handle_stale',
@@ -73,6 +89,38 @@ const NO_CHAT_CODES = new Set<string>([
   ORCHESTRATION_SESSION_CALLER_ERROR_CODES.notLive
 ])
 
+/** Resolves the caller's live local terminal or structured chat session, if invoked from inside one. */
+export async function resolveLocalRuntimeCaller(
+  client: CallerTerminalLookupClient,
+  env: NodeJS.ProcessEnv = process.env
+): Promise<LocalRuntimeCaller | undefined> {
+  // Another environment or another Orca profile never owns this terminal or session.
+  if (
+    client.isRemote ||
+    (client.userDataPath && isLaunchedByAnotherRuntime(env, client.userDataPath))
+  ) {
+    return undefined
+  }
+  const terminal = await resolveCallerTerminal(client, env)
+  if (terminal) {
+    return {
+      kind: 'terminal',
+      handle: terminal.handle,
+      worktreeId: terminal.worktreeId,
+      executionHostId: terminal.executionHostId
+    }
+  }
+  const session = await resolveCallerChatSession(client, env)
+  return session
+    ? {
+        kind: 'session',
+        address: session.address,
+        worktreeId: session.worktreeId,
+        executionHostId: session.executionHostId
+      }
+    : undefined
+}
+
 /**
  * Removal stops every terminal and agent session the workspace owns before deleting it, so a
  * command issued from one of them would be killed before it could report anything (#47665). Name
@@ -83,23 +131,61 @@ export async function findCallerInRemovalTarget(
   target: RemovalTarget,
   env: NodeJS.ProcessEnv = process.env
 ): Promise<CallerInRemovalTarget | undefined> {
-  // Another environment or another Orca profile never owns this terminal or session.
-  if (
-    client.isRemote ||
-    (client.userDataPath && isLaunchedByAnotherRuntime(env, client.userDataPath))
-  ) {
+  const caller = await resolveLocalRuntimeCaller(client, env)
+  if (!caller || !isSameWorkspace(caller, target)) {
     return undefined
   }
-  const terminal = await resolveCallerTerminal(client, env)
-  if (terminal) {
-    return isSameWorkspace(terminal, target)
-      ? { kind: 'terminal', handle: terminal.handle }
-      : undefined
+  return caller.kind === 'terminal'
+    ? { kind: 'terminal', handle: caller.handle }
+    : { kind: 'session', address: caller.address }
+}
+
+/**
+ * Project removal stops every terminal and agent session owned by the repo before answering, so
+ * refuse upfront if the caller runs inside a worktree belonging to that repo.
+ */
+export async function refuseRepoRemovalFromOwnSession(
+  client: RepoCallerLookupClient,
+  repoSelector: string,
+  env: NodeJS.ProcessEnv = process.env
+): Promise<void> {
+  const caller = await resolveLocalRuntimeCaller(client, env)
+  if (!caller) {
+    return
   }
-  const session = await resolveCallerChatSession(client, env)
-  return session && isSameWorkspace(session, target)
-    ? { kind: 'session', address: session.address }
-    : undefined
+  const callerRepoId = splitWorktreeId(caller.worktreeId)?.repoId
+  if (!callerRepoId) {
+    return
+  }
+  const { repo: targetRepo } = (await client.call('repo.show', { repo: repoSelector })).result
+  if (callerRepoId !== targetRepo.id) {
+    return
+  }
+  const targetHostId = getRepoExecutionHostId(targetRepo)
+  if (caller.executionHostId !== undefined && caller.executionHostId !== targetHostId) {
+    return
+  }
+  const targetLabel = targetRepo.path ?? targetRepo.id
+  if (caller.kind === 'terminal') {
+    throw new RuntimeClientError(
+      'caller_terminal_in_target_repo',
+      `orca repo rm would stop the terminal running it (${caller.handle}): that terminal belongs to the repo being removed, ${targetLabel}. Nothing was removed.`,
+      {
+        callerTerminal: caller.handle,
+        repoId: targetRepo.id,
+        nextSteps: ['Run the same command from a terminal or session outside this repo.']
+      }
+    )
+  }
+  throw new RuntimeClientError(
+    'caller_session_in_target_repo',
+    `orca repo rm would stop the agent session running it (${caller.address}): that session belongs to the repo being removed, ${targetLabel}. Nothing was removed.`,
+    {
+      callerSession: caller.address,
+      repoId: targetRepo.id,
+      nextSteps: ['Run the same command from a terminal or session outside this repo.']
+    }
+  )
 }
 
 /** For hosts without replyBeforeCallerStop: they would stop the caller before replying. */

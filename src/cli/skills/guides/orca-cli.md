@@ -148,6 +148,7 @@ ORCA repo hide --repo id:<repoId> --json
 ORCA repo unhide --repo id:<repoId> --json
 ORCA repo set-base-ref --repo id:<repoId> --ref origin/main --json
 ORCA repo search-refs --repo id:<repoId> --query main --limit 10 --json
+ORCA repo rm --repo id:<repoId> --json
 ORCA worktree list --repo id:<repoId> --json
 ORCA worktree ps --json
 ORCA worktree ps --agent-wait --json
@@ -175,6 +176,7 @@ Use `repo set --external-worktree-visibility show` to show a repo's non-Orca wor
 `hide` hides them; `inherit` clears the repo override and follows the global default.
 Per-worktree visibility rules still apply.
 Use `repo set --browser-profile <id>` (ids from `tab profile list`, `default` for Default) so new browser tabs in that repo open on that profile; `inherit` clears it.
+Use `repo rm --repo <selector>` to unregister a repo from Orca on that host without deleting its folder, Git worktrees, or branches on disk (best-effort stops its terminals and closes its agent chats, and drops Orca workspace metadata). It refuses to run from a terminal or agent session belonging to the target repo; report any work first and run it from a session outside that repo.
 
 Selectors:
 

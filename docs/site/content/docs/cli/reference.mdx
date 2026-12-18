@@ -108,11 +108,14 @@ orca repo set-base-ref --repo id:<repoId> --ref origin/main --json
 orca repo search-refs --repo id:<repoId> --query main --limit 10 --json
 orca repo hide --repo id:<repoId> --json
 orca repo unhide --repo id:<repoId> --json
+orca repo rm --repo id:<repoId> --json
 ```
 
 Set the repo base ref before creating lots of worktrees so new tasks branch from the right place by default.
 
 `repo hide` takes a project out of the sidebar, project pickers and the workspace switcher without stopping anything: its terminals, agents and automations keep running, `repo list` still lists it with `hiddenAt` set, and commands that name it keep working. Hiding applies to one host's copy of a project; add `--host <host>` to pick which copy when it is set up on several. On a paired Orca server the setting lives on that server, so hiding a project there hides it for everyone connected to it. `repo unhide`, or the Hidden projects list at the bottom of the sidebar, shows it again.
+
+`repo rm` unregisters a repo from Orca on the answering host without deleting its folder, Git worktrees, or branches on disk. It makes a best-effort attempt to stop the repo's terminals and close its agent chats on that host (a failed or timed-out stop does not block unregistration), and drops Orca's saved workspace metadata (names, comments, and links). Run from a terminal or agent session belonging to the target repo, `repo rm` refuses before unregistering so it cannot terminate its own caller; report any work first and run it from a session outside that repo.
 
 `repo add` defaults to `--kind git`. Use `--kind folder` to open an ordinary directory, including a repo-tool root containing separate Git repositories, as a folder workspace without Git worktrees or source control. With `--environment`, use an absolute path on that Orca server.
 

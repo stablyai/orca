@@ -131,6 +131,7 @@ export const ROOT_HELP_TEXT_PRIMARY = [
   "  repo unhide               Show a hidden project in Orca's sidebar again",
   "  repo set-base-ref         Set the repo's default base ref for future worktrees",
   '  repo search-refs          Search branch/tag refs within a repo',
+  '  repo rm                   Remove a repo from Orca without deleting its files',
   '',
   'Worktrees:',
   '  worktree list             List Orca-managed worktrees',
