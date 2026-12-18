@@ -38,8 +38,14 @@ function commandProgramName(command: string): string | null {
   const tokens = command.match(/"[^"]*"|'[^']*'|\S+/g) ?? []
   for (const token of tokens) {
     const trimmed = token.trim()
-    // Skip PowerShell call operator (`&`), `env`, and inline `KEY=VALUE` assignments.
-    if (trimmed === '&' || trimmed === 'env' || /^[A-Za-z_][A-Za-z0-9_]*=/.test(trimmed)) {
+    // Skip PowerShell call operator (`&`), POSIX `command`/`env`/`--` wrappers, and inline `KEY=VALUE` assignments.
+    if (
+      trimmed === '&' ||
+      trimmed === 'command' ||
+      trimmed === 'env' ||
+      trimmed === '--' ||
+      /^[A-Za-z_][A-Za-z0-9_]*=/.test(trimmed)
+    ) {
       continue
     }
     const name = normalizeProgramName(trimmed)

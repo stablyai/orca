@@ -39,7 +39,9 @@ export async function releaseIdleChatsOnOtherAccount(
   host: AccountSwitchHost | null,
   agent: string,
   /** False once the selection this switch saved is pending again or replaced: its later run decides. */
-  committed: () => boolean
+  committed: () => boolean,
+  /** Optional home-path filter so reauthentication of one account only releases chats on that home. */
+  matchesHome?: (homePath: string) => boolean
 ): Promise<void> {
   if (!host) {
     return
@@ -47,7 +49,11 @@ export async function releaseIdleChatsOnOtherAccount(
   await Promise.all(
     host.loadedSessionIds().map(async (id) => {
       // Any running child: one whose agent keeps a single home reports no home of its own.
-      if (host.sessionAgent(id) !== agent || !host.childAccountHome(id, true)) {
+      const home = host.childAccountHome(id, true)
+      if (host.sessionAgent(id) !== agent || !home) {
+        return
+      }
+      if (matchesHome && (!isLegacyAgentSessionAccountHome(home) || !matchesHome(home.path))) {
         return
       }
       await host.releaseOffAccount(id, committed).catch((error: unknown) => {
