@@ -1,18 +1,15 @@
 import type React from 'react'
 import { RepoIconGlyph } from '@/components/repo/repo-icon'
 import { cn } from '@/lib/class-names'
-import type { Repo } from '../../../../shared/repository/repo-types'
-import { resolveRepoHeaderColor } from '../sidebar/worktree-list/rows/project-header-color'
+import { useRepoMarkAppearance, type RepoMarkRepo } from './RepoMark'
 
-/** A project's icon and name, the same chip on workspace cards and Activity rows. */
+/** A project's mark and name on Activity surfaces, resolved like the project header's RepoMark. */
 export function ProjectChip({
   repo,
   className,
   ...props
-}: { repo: Pick<Repo, 'displayName' | 'repoIcon' | 'badgeColor'> } & Omit<
-  React.ComponentProps<'span'>,
-  'children'
->): React.JSX.Element {
+}: { repo: RepoMarkRepo } & Omit<React.ComponentProps<'span'>, 'children'>): React.JSX.Element {
+  const appearance = useRepoMarkAppearance(repo)
   return (
     <span
       {...props}
@@ -24,14 +21,13 @@ export function ProjectChip({
       {/* Why: emoji glyphs scale with font size (0.9em), so pin it to fit the 12px icon box. */}
       <span className="inline-flex size-3 shrink-0 items-center justify-center text-2xs">
         <RepoIconGlyph
-          repoIcon={repo.repoIcon}
-          color={resolveRepoHeaderColor(repo.badgeColor)}
+          repoIcon={appearance.icon}
+          color={appearance.color}
           className="size-full"
           iconClassName="size-3"
         />
       </span>
-      {/* Why: the default folder icon is the same for every project, so the name tells them apart. */}
-      <span className="min-w-0 truncate text-3xs leading-none text-muted-foreground lowercase">
+      <span className="min-w-0 truncate text-3xs leading-3.5 text-muted-foreground lowercase">
         {repo.displayName}
       </span>
     </span>

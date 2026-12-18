@@ -1,4 +1,5 @@
 import { WSL_CODEX_ACCOUNT_HISTORY_HELPER_FILENAME } from '../../../../shared/remote-runtime/orcad-distribution/remote-bundle-artifacts'
+import { toWindowsWslPath } from '../../../../shared/file-access/wsl-paths'
 import { runWslGuestNodeHelper } from '../../../wsl/execution/wsl-guest-node-helper'
 import { runWslProcess } from '../../../wsl/execution/wsl-runner'
 import { assertWslUncPathRunning } from '../../../wsl/filesystem/wsl-unc-access-gate'
@@ -64,24 +65,6 @@ async function linkInGuest(
   return parseHelperOutput(stdout)
 }
 
-/** Compares the home's left-behind rollouts with the guest store within the helper's budget. */
-async function checkInGuest(
-  target: WslCodexAccountHistoryTarget,
-  dependencies: WslAccountHistoryDependencies
-): Promise<void> {
-  const stdout = await dependencies.runHelper({
-    distro: target.distro,
-    helperFilename: WSL_CODEX_ACCOUNT_HISTORY_HELPER_FILENAME,
-    helperLabel: 'Codex account history',
-    helperArgs: ['check', target.accountHome, target.storeHome],
-    timeoutMs: HELPER_TIMEOUT_MS,
-    requireRunning: () => dependencies.requireRunning(target.distro)
-  })
-  if (!parseHelperOutput(stdout)) {
-    throw new Error('The WSL Codex history check printed no summary')
-  }
-}
-
 /** Marker lines precede the summary; a missing summary means the list may be clipped. */
 function parseHelperOutput(stdout: string): HelperOutput | null {
   const lines = stdout
@@ -129,12 +112,14 @@ async function healInGuest(
     })
   }
   try {
+    const shouldStop = (): boolean =>
+      distroStopped || passes.isPaused() || isCodexAccountHistoryWorkStopping()
     return await healCodexIndexPendingRollouts({
       storeHome: target.storeHome,
+      stateDbCodexHomePath: toWindowsWslPath(target.storeHome, target.distro),
       rolloutNames: output.pending,
       clear: async (names) => {
-        await stillRunning()
-        await clearPendingMarkers(target.distro, output.pendingDir, names)
+        await clearPendingMarkers(target.distro, output.pendingDir, names, stillRunning, shouldStop)
       },
       passStartedSince: passes.startedSince,
       options: {
@@ -145,7 +130,7 @@ async function healInGuest(
           await stillRunning()
           return runCodexAppServerSession(invocation, body)
         },
-        shouldStop: () => distroStopped || passes.isPaused()
+        shouldStop
       }
     })
   } finally {
@@ -153,25 +138,41 @@ async function healInGuest(
   }
 }
 
+const CLEAR_BATCH_SIZE = 100
+
 async function clearPendingMarkers(
   distro: string,
   pendingDir: string,
-  names: readonly string[]
+  names: readonly string[],
+  stillRunning: () => Promise<void>,
+  shouldStop: () => boolean,
+  runProcess: typeof runWslProcess = runWslProcess
 ): Promise<void> {
   if (names.length === 0) {
     return
   }
-  const result = await runWslProcess({
-    distro,
-    loginPath: 'none',
-    script: 'cd -- "$1" || exit 1\nshift\nrm -f -- "$@"',
-    args: [pendingDir, ...names],
-    timeoutMs: CLEAR_TIMEOUT_MS
-  })
-  if (result.code !== 0 || result.timedOut) {
-    throw new Error(`Could not clear WSL Codex index markers (code ${result.code})`)
+  // Keep each wsl.exe argv well below Windows' 32 KB CreateProcess command-line limit.
+  for (let offset = 0; offset < names.length; offset += CLEAR_BATCH_SIZE) {
+    if (shouldStop()) {
+      throw new Error('WSL Codex index marker cleanup stopped')
+    }
+    // Re-check before every wsl.exe spawn so a distro stopped mid-loop is never rebooted (E9).
+    await stillRunning()
+    const batch = names.slice(offset, offset + CLEAR_BATCH_SIZE)
+    const result = await runProcess({
+      distro,
+      loginPath: 'none',
+      script: 'cd -- "$1" || exit 1\nshift\nrm -f -- "$@"',
+      args: [pendingDir, ...batch],
+      timeoutMs: CLEAR_TIMEOUT_MS
+    })
+    if (result.code !== 0 || result.timedOut) {
+      throw new Error(`Could not clear WSL Codex index markers (code ${result.code})`)
+    }
   }
 }
+
+export const _internals = { clearPendingMarkers }
 
 /**
  * WSL account history passes, one at a time per distro (homes merging into its store at once would
@@ -195,9 +196,6 @@ export class WslCodexAccountHistoryLaunches {
   private readonly startedPasses = new Map<string, number>()
   // A home settled in a mode this run skips later guest passes in it.
   private readonly settledThisRun = new Map<string, boolean>()
-  // Shared homes whose left-behind rollouts await a content check, one guest check per distro.
-  private readonly owedChecks = new Map<string, WslCodexAccountHistoryTarget>()
-  private readonly checks = new Set<string>()
 
   constructor(private readonly dependencies: WslAccountHistoryDependencies = defaultDependencies) {}
 
@@ -247,13 +245,9 @@ export class WslCodexAccountHistoryLaunches {
       if (output && output.pending.length > 0) {
         this.oweHeal(distroKey, { target, output })
       }
-      if (target.shared && (output?.result === 'shared' || output?.result === 'incomplete')) {
-        this.owedChecks.set(key, { ...target })
-      }
     } finally {
       this.activePasses.set(distroKey, (this.activePasses.get(distroKey) ?? 1) - 1)
       this.startOwedHeal(distroKey)
-      this.startOwedCheck(distroKey)
     }
   }
 
@@ -303,41 +297,5 @@ export class WslCodexAccountHistoryLaunches {
         this.startOwedHeal(distroKey)
       })
     this.heals.set(distroKey, heal)
-  }
-
-  // Detached: hashing a large history must not hold up a launch's pass.
-  private startOwedCheck(distroKey: string): void {
-    if (
-      this.checks.has(distroKey) ||
-      (this.activePasses.get(distroKey) ?? 0) > 0 ||
-      isCodexAccountHistoryWorkStopping()
-    ) {
-      return
-    }
-    const owed = [...this.owedChecks].find(
-      ([, target]) => target.distro.toLowerCase() === distroKey
-    )
-    if (!owed) {
-      return
-    }
-    const [key, target] = owed
-    this.checks.add(distroKey)
-    // An unfinished check resumes on a later launch, never in a loop now.
-    // A pass that finished meanwhile owes a fresh check; only this run's request is settled.
-    const settle = (): void => {
-      if (this.owedChecks.get(key) === target) {
-        this.owedChecks.delete(key)
-      }
-    }
-    void checkInGuest(target, this.dependencies)
-      .then(settle)
-      .catch((error: unknown) => {
-        settle()
-        console.warn('[codex-account-history] Checking WSL left-behind history failed:', error)
-      })
-      .finally(() => {
-        this.checks.delete(distroKey)
-        this.startOwedCheck(distroKey)
-      })
   }
 }

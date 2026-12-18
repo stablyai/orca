@@ -14,10 +14,12 @@ export function AgentBadgedIcon({
   agent,
   size = 16,
   badge,
-  surface = 'popover'
+  surface = 'popover',
+  className
 }: {
   agent: TuiAgent
   size?: number
+  className?: string
   badge: React.ReactNode
   /** What the badge sits on, so its disc reads as a cut-out of that surface. */
   surface?: 'popover' | 'chat-canvas'
@@ -25,7 +27,7 @@ export function AgentBadgedIcon({
   return (
     <span className="relative inline-grid shrink-0" style={{ width: size, height: size }}>
       {/* size-full: a Button sizes any svg without a size class to size-4. */}
-      <AgentIcon agent={agent} size={size} className="size-full" />
+      <AgentIcon agent={agent} size={size} className={cn('size-full', className)} />
       <span
         aria-hidden
         className={cn(
@@ -41,14 +43,23 @@ export function AgentBadgedIcon({
 
 export function AgentVariantIcon({
   agent,
-  size = 16
+  size = 16,
+  className
 }: {
   agent: TuiAgent
   size?: number
+  className?: string
 }): React.JSX.Element {
   const Badge = VARIANT_BADGES[agent]
   if (!Badge) {
-    return <AgentIcon agent={agent} size={size} />
+    return <AgentIcon agent={agent} size={size} className={className} />
   }
-  return <AgentBadgedIcon agent={agent} size={size} badge={<Badge className="size-2" />} />
+  return (
+    <AgentBadgedIcon
+      agent={agent}
+      size={size}
+      className={className}
+      badge={<Badge className="size-2" />}
+    />
+  )
 }

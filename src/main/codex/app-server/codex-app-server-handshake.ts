@@ -4,8 +4,8 @@ import type { CodexAppServerConnection } from './codex-app-server-connection-typ
 export async function initializeCodexAppServerConnection(
   connection: CodexAppServerConnection,
   timeoutMs: number | null
-): Promise<void> {
-  await connection.request(
+): Promise<unknown> {
+  const result = await connection.request(
     'initialize',
     {
       clientInfo: { name: 'orca_desktop', title: 'Orca', version: '0.0.0' },
@@ -13,10 +13,12 @@ export async function initializeCodexAppServerConnection(
         experimentalApi: true,
         requestAttestation: false,
         mcpServerOpenaiFormElicitation: false,
-        extensions: {}
+        // Lets a user thread in Full Access show an MCP server's form instead of Codex declining it.
+        extensions: { 'openai/standard-form-input': {} }
       }
     },
     { timeoutMs }
   )
   connection.notify('initialized')
+  return result
 }

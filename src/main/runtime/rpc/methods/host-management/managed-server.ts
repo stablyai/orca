@@ -1,6 +1,7 @@
 import {
   ManagedServerRecover,
   ManagedServerSelector,
+  ManagedServerStatus,
   ManagedServerUpdate
 } from '../../../../../shared/rpc-contract/host-management/managed-server-params'
 import {
@@ -22,24 +23,46 @@ export const MANAGED_SERVER_METHODS = [
   defineMethod({
     name: 'managedServer.status',
     permission: 'workspace',
-    params: ManagedServerSelector,
-    handler: ({ selector }) => actions().status(selector)
+    share: 'not-shared',
+    params: ManagedServerStatus,
+    handler: ({ selector, skipTerminalCensus }) =>
+      actions().status(selector, { terminalCensus: skipTerminalCensus !== true })
   }),
   defineMethod({
     name: 'managedServer.update',
     permission: 'host-admin',
+    share: 'not-shared',
     params: ManagedServerUpdate,
-    handler: ({ selector, force }) => actions().update(selector, force === true)
+    handler: ({ selector, force, endInProcessTerminals, pastLiveTerminals }, { callerScope }) => {
+      // A phone updates only through Update anyway (pastLiveTerminals, which keeps the version and
+      // incumbent checks); a bare force or the end-terminals `--yes` stays with the desktop and CLI.
+      if (callerScope?.kind === 'mobile' && (force === true || endInProcessTerminals === true)) {
+        throw new Error('managed_server_update_option_not_allowed')
+      }
+      return actions().update(
+        selector,
+        force === true,
+        pastLiveTerminals
+          ? {
+              incumbentVersion: pastLiveTerminals.incumbentVersion,
+              ...(pastLiveTerminals.uncounted ? { uncounted: true as const } : {})
+            }
+          : undefined,
+        endInProcessTerminals === true
+      )
+    }
   }),
   defineMethod({
     name: 'managedServer.rollback',
     permission: 'host-admin',
+    share: 'not-shared',
     params: ManagedServerSelector,
     handler: ({ selector }) => actions().rollback(selector)
   }),
   defineMethod({
     name: 'managedServer.recover',
     permission: 'host-admin',
+    share: 'not-shared',
     params: ManagedServerRecover,
     handler: ({ selector, acceptChangedState }) =>
       actions().recover(selector, acceptChangedState === true)
@@ -47,12 +70,14 @@ export const MANAGED_SERVER_METHODS = [
   defineMethod({
     name: 'managedServer.stop',
     permission: 'host-admin',
+    share: 'not-shared',
     params: ManagedServerSelector,
     handler: ({ selector }) => actions().stop(selector)
   }),
   defineMethod({
     name: 'managedServer.cancelStop',
     permission: 'host-admin',
+    share: 'not-shared',
     params: ManagedServerSelector,
     handler: ({ selector }) => actions().cancelStop(selector)
   }),
@@ -60,6 +85,7 @@ export const MANAGED_SERVER_METHODS = [
   defineMethod({
     name: 'managedServer.forget',
     permission: 'host-admin',
+    share: 'not-shared',
     params: ManagedServerSelector,
     handler: ({ selector }) => actions().forget(selector)
   })

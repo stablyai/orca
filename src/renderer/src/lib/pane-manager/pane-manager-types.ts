@@ -13,7 +13,7 @@ import type { TerminalPanePlacement } from '../../../../shared/workspace-layout/
 import type { ScrollState } from './terminal-scroll/pane-scroll-snapshot'
 import type { TerminalWebglAutoDecision } from './terminal-rendering/terminal-webgl-auto-policy'
 
-export type PaneActivationOptions = { focus?: boolean }
+export type PaneActivationOptions = { focus?: boolean; interaction?: 'user' | 'hover' }
 
 /** One-shot spawn/adoption hints belong to creation, separate from persistent ManagedPane state. */
 export type PaneSpawnHints = {
@@ -62,8 +62,19 @@ export type PaneDropTaker = (
 export type PaneManagerOptions = {
   onPaneCreated?: (pane: ManagedPane, spawnHints?: PaneSpawnHints) => void | Promise<void>
   onPaneClosed?: (paneId: number, closedPane?: ClosedPaneInfo) => void
-  onActivePaneChange?: (pane: ManagedPane) => void
+  onActivePaneChange?: (
+    pane: ManagedPane,
+    interaction?: PaneActivationOptions['interaction']
+  ) => void
+  onPaneActivation?: (
+    leafId: TerminalLeafId,
+    interaction: PaneActivationOptions['interaction'],
+    changed: boolean
+  ) => void
+  withHoverFocus?: (focus: () => void) => void
   onLayoutChanged?: () => void
+  /** Wraps a pane's removal from the split tree, before the remaining panes are fitted. */
+  restructureWhileUnzoomed?: (restructure: () => void) => void
   // Temporarily bypass Electron webview pointers during pane drags or webviews steal the stream.
   onPaneDragActiveChange?: (active: boolean) => void
   resolveExternalPaneDropTarget?: PaneExternalDropResolver
@@ -118,6 +129,7 @@ export type ManagedPane = {
   linkTooltip: HTMLElement
   fitAddon: FitAddon
   searchAddon: SearchAddon
+  getLoadedSearchAddon?: () => SearchAddon | null
   serializeAddon: SerializeAddon
 }
 
@@ -148,11 +160,15 @@ export type ManagedPaneInternal = {
   webglRebuildDeferred?: boolean
   // Latch attach failure per pane so one failure cannot strand all panes on DOM; absent means never failed.
   webglAttachFailedSinceRecovery?: boolean
+  // Suppress eager fit-driven WebGL reattach while a reparent frame owns the single reattach.
+  webglReparentReattachPending?: boolean
+  // Reparent frame owns scroll restore for this fit; avoid reading reparent-reset scrollTop=0 as user pin.
+  pendingReparentScrollRestore?: boolean
   // Complex-output diagnostics must not select renderers; automatic fallback is for platform/WebGL failures.
   hasComplexScriptOutput: boolean
   webglAddon: WebglAddon | null
-  // Ligatures are optional and toggleable; null means disabled.
-  ligaturesAddon: LigaturesAddon | null
+  // Ligatures are optional and lazy-loaded; null means disabled or not yet resolved.
+  ligaturesAddon: (LigaturesAddon & { clearCache?: () => void }) | null
   // Images are optional and lazy-loaded; null means disabled or not yet resolved.
   imageAddon: ImageAddon | null
   // Enabled but waiting for the lazy addon; onLoaded drains these panes.
@@ -165,12 +181,14 @@ export type ManagedPaneInternal = {
   pendingWebglRefreshRafId?: number | null
   pendingObservedFitRafId: number | null
   serializeAddon: SerializeAddon
+  /** Disposes lazily-created search/serialize addons without instantiating them on teardown. */
+  disposeLazyAddons?: () => void
   unicode11Addon: Unicode11Addon
   webLinksAddon: WebLinksAddon
   panePointerDownHandler?: ((event: PointerEvent) => void) | null
   paneMouseEnterHandler?: ((event: MouseEvent) => void) | null
   paneDragCleanup?: (() => void) | null
-  compositionHandler: (() => void) | null
+  imeCandidateAnchorCleanup: (() => void) | null
   focusClassSyncCleanup?: (() => void) | null
   domBlockFillCleanup?: (() => void) | null
   terminalScrollIntentDisposable?: IDisposable | null

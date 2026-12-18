@@ -1,16 +1,15 @@
 import type { GlobalSettings } from './global-settings-types'
+import { DEFAULT_EXPERIMENTAL_SETTINGS } from './default-experimental-settings'
+import { DEFAULT_LINK_OPENING_SETTINGS } from './default-link-opening-settings'
+import { getDefaultNativeChatSettings } from './default-native-chat-settings'
 import type { NotificationSettings } from '../notifications/notification-settings-types'
 import type { VoiceSettings } from '../speech/speech-types'
 import { DEFAULT_TERMINAL_FONT_WEIGHT_BOLD } from '../terminal/appearance/terminal-fonts'
 import { getDefaultTerminalQuickCommands } from '../terminal/quick-commands/terminal-quick-commands'
 import { TASK_PROVIDERS } from '../work-items/task-providers'
-import {
-  getDefaultCommitMessageAiSettings,
-  getDefaultSourceControlAiSettings
-} from '../source-control/ai/settings/source-control-ai-settings'
+import * as sourceControlAiSettings from '../source-control/ai/settings/source-control-ai-settings'
 import { DEFAULT_APP_ICON_ID } from '../app-lifecycle/identity/app-icon'
 import { DEFAULT_OPEN_IN_APPLICATIONS } from '../editor/launch/open-in-applications'
-import { DEFAULT_NATIVE_CHAT_IDLE_STOP_MINUTES } from '../native-chat/settings/native-chat-idle-stop'
 import { DEFAULT_BROWSER_MEMORY_SAVER_HOURS } from '../browser/guest-lifecycle/browser-memory-saver'
 import { DEFAULT_DISABLED_TUI_AGENTS } from '../agent-launch/catalog/tui-agent-selection'
 import { UI_LANGUAGE_SYSTEM } from '../i18n/ui-language'
@@ -74,6 +73,7 @@ export function buildDefaultSettings(args: {
     // Why empty: the editor keeps following the terminal font unless the user opts in.
     editorFontFamily: '',
     editorWordWrap: true,
+    editorRemoteJsonSchemas: true,
     richMarkdownSpellcheckEnabled: true,
     markdownDefaultViewMode: 'rich',
     markdownReviewToolsEnabled: true,
@@ -148,30 +148,10 @@ export function buildDefaultSettings(args: {
     httpProxyBypassRules: '',
     nodeDistMirrorUrl: '',
     electronHttp1CompatibilityMode: false,
-    openLinksInApp: false,
-    localhostWorktreeLabelsEnabled: false,
-    openLinksInAppPreferencePrompted: false,
-    openLinksInAppModifierInverts: false,
-    openLinksInAppInBackground: false,
-    terminalLinkActionPopoverEnabled: true,
-    terminalLinkClickBehavior: 'actions',
-    terminalUrlMiddleClickBehavior: 'open',
+    ...DEFAULT_LINK_OPENING_SETTINGS,
     browserExtensionsEnabled: true,
     agentDefaultSurface: 'terminal',
-    nativeChatResumeWorkOnRestart: true,
-    nativeChatQueueFollowUps: true,
-    nativeChatAutoContinueAfterUsageLimit: false,
-    nativeChatIdleStopMinutes: DEFAULT_NATIVE_CHAT_IDLE_STOP_MINUTES,
-    nativeChatInlineVisuals: true,
-    nativeChatLinkPreviews: true,
-    nativeChatOpenedPullRequests: true,
-    nativeChatScrollToLatestOnSend: true,
-    nativeChatTurnDiffSummary: true,
-    nativeChatInheritShellEnvironment: true,
-    nativeChatShellEnvironmentVariables: [],
-    nativeChatSessionOptions: {},
-    // New chats of agents on their own settings; others start in their agent permission.
-    nativeChatPermissionMode: 'full-access',
+    ...getDefaultNativeChatSettings(),
     openInApplications: [...DEFAULT_OPEN_IN_APPLICATIONS],
     rightSidebarOpenByDefault: true,
     showGitIgnoredFiles: true,
@@ -181,6 +161,7 @@ export function buildDefaultSettings(args: {
     sourceControlCompareAgainstUpstream: false,
     prAutoRefresh: 'default',
     showTitlebarAppName: true,
+    linuxTilingWindowMode: false,
     showTasksButton: true,
     showAutomationsButton: true,
     artifactsEnabled: true,
@@ -193,13 +174,16 @@ export function buildDefaultSettings(args: {
     orchestrationCoordinatorApprovalsEnabled: false,
     showArtifactsButton: false,
     showSkillsButton: false,
-    showMobileButton: true,
+    showPluginsButton: false,
+    // New profiles only; saved profiles without a choice keep it shown (keepMobileButtonForExistingProfiles).
+    showMobileButton: false,
     showPinnedWorktreesInGroups: false,
     ctrlTabOrderMode: 'mru',
     // Why: Orca-first keeps core shortcuts working from a focused terminal; TUI-ownership users opt in.
     terminalShortcutPolicy: 'orca-first',
-    floatingTerminalEnabled: true,
+    floatingTerminalEnabled: false,
     browserClientHostedRemoteEnabled: true,
+    antigravityServerAutoUpdateEnabled: true,
     floatingTerminalDefaultedForAllUsers: true,
     floatingTerminalCwd: '~',
     floatingTerminalTrustedCwds: [],
@@ -207,6 +191,8 @@ export function buildDefaultSettings(args: {
     floatingTerminalTriggerLocation: 'floating-button',
     notifications: args.notifications,
     diffDefaultView: 'inline',
+    diffGuessFileEncoding: true,
+    diffFileEncoding: 'utf8',
     diffWordWrap: false,
     diffShowWhitespace: false,
     diffCollapseUnchangedRegions: false,
@@ -218,6 +204,7 @@ export function buildDefaultSettings(args: {
     activeCodexManagedAccountId: null,
     activeCodexManagedAccountIdsByRuntime: { host: null, wsl: {} },
     claudeManagedAccounts: [],
+    providerAccountOrder: {},
     activeClaudeManagedAccountId: null,
     terminalScopeHistoryByWorktree: true,
     terminalHiddenViewParking: true,
@@ -226,9 +213,12 @@ export function buildDefaultSettings(args: {
     terminalHiddenWorktreeRetentionBudget: true,
     browserGuestWorktreeRetentionBudget: true,
     browserMemorySaverHours: DEFAULT_BROWSER_MEMORY_SAVER_HOURS,
+    agentBrowserUseEnabled: true,
+    giteaApiBaseUrl: null,
     terminalMainSideEffectAuthority: true,
     terminalHiddenDeliveryGate: true,
     terminalModelQueryAuthority: true,
+    terminalHiddenOutputTailReplay: true,
     defaultTuiAgent: null,
     disabledTuiAgents: [...DEFAULT_DISABLED_TUI_AGENTS],
     pluginSystemEnabled: true,
@@ -244,7 +234,10 @@ export function buildDefaultSettings(args: {
     skipCloseTerminalWithRunningProcessConfirm: false,
     skipDeleteAutomationConfirm: false,
     skipDeleteArtifactConfirm: false,
+    skipForcePushConfirm: false,
+    skipDeleteChatConfirm: false,
     skipCodexRateLimitResetConfirm: false,
+    skipClaudeRateLimitResetConfirm: false,
     defaultTaskViewPreset: 'all',
     defaultTaskSource: 'github',
     visibleTaskProviders: [...TASK_PROVIDERS],
@@ -277,6 +270,7 @@ export function buildDefaultSettings(args: {
     confirmClosePinnedTab: true,
     editorPreviewTabsEnabled: true,
     keepComputerAwakeWhileAgentsRun: false,
+    keepScreenOn: false,
     // Why: 'auto' probes keyboard layout so non-US users can type Option chars like @/€/[ out of the box (issue #903). See src/renderer/src/lib/keyboard-layout/*.
     terminalMacOptionAsAlt: 'auto',
     terminalMacOptionAsAltMigrated: false,
@@ -286,6 +280,7 @@ export function buildDefaultSettings(args: {
     botsEnabled: true,
     mobileEmulatorDefaultDeviceUdid: null,
     androidSdkPath: null,
+    mobileEmulatorAndroidClipboardSync: true,
     // Why: indefinite hold — the "Restore" banner is the explicit return action, no wall-clock guess. See docs/mobile-fit-hold.md.
     mobileAutoRestoreFitMs: null,
     // Why: Anywhere (Relay + local) is the default; local-only is written only on explicit same-network choice.
@@ -293,25 +288,17 @@ export function buildDefaultSettings(args: {
     mobilePairingCustomAddress: null,
     mobilePairingCustomAddresses: [],
     machineName: '',
-    // Why: off keeps the cosmetic overlay unmounted for users who never opt in.
-    experimentalPet: false,
-    experimentalActivity: false,
-    experimentalActivityDefaultedOffForAllUsers: true,
-    experimentalTerminalAttention: false,
-    experimentalAgentHibernation: false,
-    agentHibernationIdleMs: 30 * 60 * 1000,
-    experimentalNewWorktreeCardStyle: true,
-    experimentalEphemeralVms: false,
-    experimentalWslHosts: false,
-    experimentalOrchestrationPanel: false,
+    ...DEFAULT_EXPERIMENTAL_SETTINGS,
     compactWorktreeCards: false,
     // Why: local desktop stays the default until the user picks a saved runtime environment.
     activeRuntimeEnvironmentId: null,
+    // Why: null keeps Automatic host selection (follow active workspace) until the user pins a default host.
+    defaultWorktreeHostId: null,
     // Why: hydrate a stable empty shape so renderer optional-chained reads never hit undefined.
     githubProjects: { pinned: [], recent: [], lastViewByProject: {}, activeProject: null },
     // Why: keep agent/model maps empty so first use follows the default agent's model, not a frozen stale choice.
-    commitMessageAi: getDefaultCommitMessageAiSettings(),
-    sourceControlAi: getDefaultSourceControlAiSettings(),
+    commitMessageAi: sourceControlAiSettings.getDefaultCommitMessageAiSettings(),
+    sourceControlAi: sourceControlAiSettings.getDefaultSourceControlAiSettings(),
     voice: args.voice,
     voiceDictationModeDefaultedToAuto: true
   }

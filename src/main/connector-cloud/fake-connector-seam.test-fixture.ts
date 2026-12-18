@@ -1,6 +1,7 @@
 // A stand-in for the connector seam and the machine around it, recording each call a client makes.
 import { vi } from 'vitest'
 import type { ConnectorBot } from '../../shared/connectors/connector-cloud-contract'
+import type { SlackPlace } from '../../shared/connectors/external-conversation-link'
 import type {
   ConversationEvent,
   ConversationWatchListener
@@ -26,7 +27,9 @@ export function fakeSeam() {
       conversation: key,
       initial: await outcome(id)
     })),
-    send: vi.fn((_host: unknown, _key: unknown, id: string) => outcome(id)),
+    send: vi.fn((_host: unknown, _key: unknown, id: string, _message?: unknown) => outcome(id)),
+    noteSlackPlace: vi.fn(() => false),
+    slackPlaceOf: vi.fn((): SlackPlace | null => null),
     answer: vi.fn((): Promise<Delivery> => {
       throw new Error('external_conversation_not_found')
     }),
@@ -48,7 +51,8 @@ export function fakeSeam() {
       receipts: {
         recorded: seam.recorded,
         carried: seam.carried,
-        known: (_key: unknown, id: string) => recorded.has(id)
+        known: (_key: unknown, id: string) => recorded.has(id),
+        heldByMute: () => null
       }
     } as unknown as ExternalConversationSeam,
     calls: seam,

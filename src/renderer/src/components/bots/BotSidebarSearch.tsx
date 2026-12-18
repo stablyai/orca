@@ -5,17 +5,25 @@ import { Input } from '@/components/ui/input'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { useTranslate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
-import { useAppStore } from '@/store'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { botRefKey } from '@/lib/bot-hosts'
 import { holdSidebarBotsHeightForSearch } from '@/components/sidebar/SidebarBotsSplit'
 import type { Bot } from '../../../../shared/bot-types'
+import type { BotGroup } from '../../../../shared/bots/bot-group'
 import { createBotSidebarSearchIndex } from '../../../../shared/bots/bot-sidebar-search'
 import { buildByIdIndex } from '../../../../shared/collections/first-row-by-id-index'
 import { getBotPurpose, useBotPurposeReader } from './bot-purpose-cache'
 import { refreshBotPurposes, useKnownBotPurposes } from './use-bot-purposes'
-import { BotSearchResultRow, type BotSearchEntry } from './BotSearchResultRow'
+import {
+  BotSearchResultRow,
+  useBotSearchMenuActions,
+  type BotSearchEntry,
+  type BotSearchResultMenuActions
+} from './BotSearchResultRow'
 import { useBotSearchViewport } from './use-bot-search-viewport'
 import { setBotSidebarSearchHasQuery } from './reveal-bot-sidebar-row'
+import { appStoreActions } from '@/store/actions'
+import type { BotSidebarSearchState } from './use-bot-sidebar-search'
 
 // Debounce what a screen reader hears, not the filtering, so typing isn't read out letter by letter.
 const ANNOUNCE_DELAY_MS = 400
@@ -64,29 +72,25 @@ type SearchPanelProps = {
   /** Every entry, filters ignored, to tell about hidden paused bots that match. */
   allEntries: readonly BotSearchEntry[]
   bots: readonly Bot[]
-  /** Opens a result; the section's search session closes the search and shows its row. */
-  onSelect: (entry: BotSearchEntry) => void
-  /** The query changed or focus left the search: a result still opening no longer touches it. */
-  onSupersede: () => void
-  /** Esc: the section closes the search and puts focus back on its toggle. */
-  onCancel: () => void
+  onRenameEntry: (entryId: string) => void
+  onManageGroupMembers: (group: BotGroup) => void
 }
 
 /** Holds the Bots list in one place whether or not search is open, so typing never remounts its rows or chats. */
 export function BotSidebarSearchHost({
-  open,
-  regionRef,
+  search,
   panel,
+  fillHeight = false,
   children
 }: {
-  open: boolean
-  regionRef: React.Ref<HTMLDivElement>
+  search: BotSidebarSearchState
   panel: SearchPanelProps
+  fillHeight?: boolean
   children: React.ReactNode
 }): React.JSX.Element {
-  const [hasQuery, setHasQuery] = useState(false)
+  const { open, showingResults, setHasQuery, regionRef, select, supersede, cancel } = search
+  const { menuActions, shareDialog } = useBotSearchMenuActions(panel)
   const botsById = useMemo(() => buildByIdIndex(panel.bots), [panel.bots])
-  const showingResults = open && hasQuery
   // Cmd+K leaves the list alone while it is hidden behind results.
   useEffect(() => {
     setBotSidebarSearchHasQuery(showingResults)
@@ -97,12 +101,12 @@ export function BotSidebarSearchHost({
       ref={regionRef}
       // With a query it fills the held section, so an empty result can center in it. Not while the
       // list shows: growing around the list as it reappears would clamp the scroll position it kept.
-      className={cn('flex min-h-0 flex-col', open && hasQuery && 'grow')}
+      className={cn('flex min-h-0 flex-col', fillHeight ? 'flex-1' : showingResults && 'grow')}
       onBlur={(event) => {
         // Focus moved to something else: a result still opening leaves the search alone.
         const next = event.relatedTarget
         if (open && (!(next instanceof Node) || !event.currentTarget.contains(next))) {
-          panel.onSupersede()
+          supersede()
         }
       }}
       onKeyDown={(event) => {
@@ -128,20 +132,29 @@ export function BotSidebarSearchHost({
         }
         event.preventDefault()
         event.stopPropagation()
-        panel.onCancel()
+        cancel()
       }}
     >
       {open ? (
-        <BotSidebarSearchPanel {...panel} botsById={botsById} onHasQueryChange={setHasQuery} />
+        <BotSidebarSearchPanel
+          entries={panel.entries}
+          allEntries={panel.allEntries}
+          botsById={botsById}
+          onSelect={select}
+          onSupersede={supersede}
+          menuActions={menuActions}
+          onHasQueryChange={setHasQuery}
+        />
       ) : null}
       {/* Hidden, not unmounted, while results show: rows keep their chats and keep reading purposes. */}
       <div
-        className={cn('flex min-h-0 flex-col', open && hasQuery && 'hidden')}
+        className={cn('flex min-h-0 flex-col', fillHeight && 'flex-1', showingResults && 'hidden')}
         data-bot-sidebar-list-slot=""
-        data-bot-sidebar-list-under-results={open && hasQuery ? '' : undefined}
+        data-bot-sidebar-list-under-results={showingResults ? '' : undefined}
       >
         {children}
       </div>
+      {shareDialog}
     </div>
   )
 }
@@ -152,17 +165,24 @@ function BotSidebarSearchPanel({
   botsById,
   onSelect,
   onSupersede,
+  menuActions,
   onHasQueryChange
-}: Omit<SearchPanelProps, 'bots'> & {
+}: Pick<SearchPanelProps, 'entries' | 'allEntries'> & {
   botsById: ReadonlyMap<string, Bot>
+  onSelect: BotSidebarSearchState['select']
+  onSupersede: BotSidebarSearchState['supersede']
+  menuActions: BotSearchResultMenuActions
   onHasQueryChange: (hasQuery: boolean) => void
 }): React.JSX.Element {
   const t = useTranslate()
   const [query, setQuery] = useState('')
   const inputRef = useRef<HTMLInputElement>(null)
   const requestedPurposes = useRef(false)
-  const hidePaused = useAppStore((s) => s.botSidebarView.hidePausedBots)
-  const setView = useAppStore((s) => s.setBotSidebarView)
+  const hidePaused = useAppStoreKey(
+    'botSidebarView',
+    (botSidebarView) => botSidebarView.hidePausedBots
+  )
+  const setView = appStoreActions.setBotSidebarView
   const readRowPurpose = useBotPurposeReader()
   const hasQuery = query.trim() !== ''
   const rosterPurposes = useKnownBotPurposes()
@@ -222,7 +242,7 @@ function BotSidebarSearchPanel({
       data-bot-sidebar-search={entries.length <= 1 ? 'single-row' : 'multiple-rows'}
     >
       {/* Insets match the list's and a row's, so the field's glyph sits over the bots' pictures.
-          The gap below clears the focus ring off the first row. */}
+          The gap below separates the field from the first row. */}
       <div className="relative shrink-0 px-2 pt-1 pb-1.5">
         <Search className="pointer-events-none absolute top-1/2 left-[22px] size-3.5 -translate-y-1/2 text-muted-foreground" />
         <Input
@@ -279,7 +299,7 @@ function BotSidebarSearchPanel({
       {hasQuery ? (
         <div
           className={cn(
-            'bot-sidebar-scrollbar flex min-h-0 flex-col overflow-y-auto overscroll-y-contain pb-1 pl-1',
+            'bot-sidebar-scrollbar flex min-h-0 flex-col overflow-y-auto overscroll-y-contain pb-1 px-1',
             // Results start at the top as a list; a no-match line sits in the middle of the held box.
             empty && 'grow justify-center-safe'
           )}
@@ -292,6 +312,7 @@ function BotSidebarSearchPanel({
               purposeLine={match.purpose ? null : readPurpose(match.entry)}
               botsById={botsById}
               onSelect={onSelect}
+              menuActions={menuActions}
             />
           ))}
           {/* The message wraps rather than truncates, so a long translation at the narrowest sidebar
@@ -382,10 +403,12 @@ function BotSearchAnnouncement({
             defaultValue_one: '{{count}} paused match'
           })
         : null
-    const timer = window.setTimeout(
-      () => setText([message, paused].filter(Boolean).join('. ')),
-      ANNOUNCE_DELAY_MS
-    )
+    // One message when both are spoken, so a language can order and join them its own way.
+    const announcement =
+      message && paused
+        ? t('bots.search.announcement', '{{matches}}. {{paused}}', { matches: message, paused })
+        : message || paused || ''
+    const timer = window.setTimeout(() => setText(announcement), ANNOUNCE_DELAY_MS)
     return () => window.clearTimeout(timer)
   }, [active, count, pausedCount, t])
   return (

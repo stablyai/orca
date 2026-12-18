@@ -12,7 +12,7 @@ import {
   getRuntimePathBasename,
   normalizeRuntimePathForComparison
 } from '../../../../shared/file-access/cross-platform-path'
-import { isWslUncPath } from '../../../../shared/file-access/wsl-paths'
+import { isWslBackedPath } from '../../../wsl/filesystem/wsl-mapped-drive-last-known'
 import { mapWithConcurrency } from '../../../../shared/concurrency/map-with-concurrency'
 import { getWorktreeMirrorDistro } from '../../../workspaces/execution-host/project-runtime-git-options'
 import {
@@ -51,7 +51,8 @@ async function addTarget(
   pathValue: string,
   config: WorktreeBaseRepoWatchConfig
 ): Promise<void> {
-  const watchedPath = await canonicalizeExistingPath(pathValue)
+  const watchedPath =
+    kind === 'git-root-recovery' ? pathValue : await canonicalizeExistingPath(pathValue)
   const key = `${kind}:local:${normalizeWatchKey(watchedPath)}`
   const existing = targets.get(key)
   if (existing) {
@@ -80,7 +81,7 @@ async function maybeAddBaseTarget(
 ): Promise<void> {
   // UNC watching is unreliable; distro repos have no native target, but mirrored Windows repos retain their Git-common watch.
   // Why before the root: resolving it probes the distro's home, which boots a stopped distro.
-  if (isWslUncPath(repo.path)) {
+  if (isWslBackedPath(repo.path)) {
     warnSkippedWslRoot(repo.id, repo.path)
     return
   }
@@ -95,7 +96,7 @@ async function maybeAddBaseTarget(
   // booting distro) would only lead to the same skip, so keep just the Git-common watch.
   const mirrorsIntoWsl = workspaceRootMirrorsIntoWsl(repo.path, pathSettings)
   const workspaceRoot = mirrorsIntoWsl ? null : computeWorkspaceRoot(repo.path, pathSettings)
-  if (workspaceRoot === null || isWslUncPath(workspaceRoot)) {
+  if (workspaceRoot === null || isWslBackedPath(workspaceRoot)) {
     warnSkippedWslRoot(repo.id, workspaceRoot ?? repo.path)
   } else {
     try {
@@ -111,8 +112,10 @@ async function maybeAddBaseTarget(
   }
 
   const commonDir = await resolveWorktreeCommonGitDirectory(repo)
-  if (commonDir && !isWslUncPath(commonDir)) {
-    await addTarget(targets, 'git-common', commonDir, config)
+  if (commonDir?.kind === 'unavailable') {
+    await addTarget(targets, 'git-root-recovery', repo.path, config)
+  } else if (commonDir && !isWslBackedPath(commonDir.path)) {
+    await addTarget(targets, 'git-common', commonDir.path, config)
   }
 }
 

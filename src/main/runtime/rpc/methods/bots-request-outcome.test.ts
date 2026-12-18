@@ -1,99 +1,151 @@
-import { afterEach, describe, expect, it } from 'vitest'
+import { describe, expect, it } from 'vitest'
+import type { RpcContext } from '../core'
+import type { RpcCallerIdentity } from '../callers/rpc-caller-identity'
+import type { RpcCallerScope } from '../callers/rpc-caller-scope'
 import { OrchestrationDb } from '../../orchestration/db/orchestration-db'
 import { BOT_REQUEST_OUTCOME_METHOD } from './bots-request-outcome'
 
+// A handoff the receiving bot has answered, as the host's orchestration record holds it.
+const dbFor = (fromBotId: string | null) => ({
+  getBotRequest: () => ({ from_bot_id: fromBotId }),
+  getMessageById: () => ({
+    id: 'msg_1',
+    thread_id: null,
+    from_handle: 'orca://session/sender',
+    to_handle: 'orca://session/receiver'
+  }),
+  getThreadMessagesFor: () => [
+    { id: 'msg_2', body: 'Done.', payload: JSON.stringify({ botAnswer: true, requestId: 'msg_1' }) }
+  ],
+  getBotRequestOutcome: () => 'answered'
+})
+
+function contextFor(db: object, caller: RpcCallerIdentity, callerScope?: RpcCallerScope) {
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the handler reads only these context fields.
+  return {
+    runtime: { getOrchestrationDb: () => db },
+    caller,
+    callerScope,
+    pairedDeviceId: caller.kind === 'paired-device' ? caller.deviceId : undefined
+  } as unknown as RpcContext
+}
+
+function readAs(
+  caller: RpcCallerIdentity,
+  callerScope?: RpcCallerScope,
+  fromBotId: string | null = 'bot-asks'
+) {
+  return BOT_REQUEST_OUTCOME_METHOD.handler(
+    { messageId: 'msg_1' },
+    contextFor(dbFor(fromBotId), caller, callerScope)
+  )
+}
+
 describe('bots.request.outcome', () => {
-  let db: OrchestrationDb
-  afterEach(() => db.close())
-
-  const read = (messageId: string, pairedDeviceId?: string, callerScope?: { kind: string }) => {
-    const context = { runtime: { getOrchestrationDb: () => db }, pairedDeviceId, callerScope }
-    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the handler reads only these three context fields.
-    return BOT_REQUEST_OUTCOME_METHOD.handler({ messageId }, context as never)
-  }
-
-  it('reads how a request ended and the answer the card shows', () => {
-    db = new OrchestrationDb(':memory:')
-    const sent = db.admitBotRequest({
-      rootKey: 'root',
-      fromBotId: 'triage',
-      toBotId: 'docs',
-      purpose: 'question',
-      depth: 1,
-      record: '{}',
-      message: {
-        from: 'orca_session_id:t',
-        to: 'orca_session_id:11111111-1111-4111-8111-111111111111',
-        subject: 'Old flag?'
+  it("reads the answered request in a person's Orca, a paired desktop's or phone's, and the host CLI", () => {
+    const desktop = readAs(
+      { kind: 'paired-device', deviceId: 'desktop_b' },
+      {
+        kind: 'runtime-paired',
+        grants: []
       }
-    })
-    const id = sent.kind === 'sent' ? sent.message.id : ''
-    const chatId = '11111111-1111-4111-8111-111111111111'
-    expect(read(id)).toEqual({ outcome: null, answer: null, mailIds: [], chatId })
-    const reply = db.insertMessage({
-      from: 'orca_session_id:d',
-      to: 'orca_session_id:t',
-      subject: 'Re: Old flag?',
-      body: 'Yes, twice.',
-      threadId: id,
-      payload: JSON.stringify({ requestId: id, botAnswer: { next: 'Finish the job.' } })
-    })
-    db.recordBotAnswer(id)
-    expect(read(id)).toEqual({
-      outcome: 'answered',
-      answer: 'Yes, twice.',
-      mailIds: [reply.id],
-      chatId
-    })
-    expect(read('msg_nope')).toEqual({ outcome: null, answer: null, mailIds: [], chatId: null })
-    expect(read(id, 'phone', { kind: 'mobile' }).answer).toBe('Yes, twice.')
-    expect(() => read(id, 'laptop', { kind: 'runtime-paired' })).toThrow(
-      /computer that runs the bots/
     )
+    expect(desktop).toMatchObject({ outcome: 'answered', answer: 'Done.', mailIds: ['msg_2'] })
+    expect(readAs({ kind: 'paired-device', deviceId: 'phone' }, { kind: 'mobile' })).toEqual(
+      desktop
+    )
+    expect(readAs({ kind: 'desktop' })).toEqual(desktop)
+    expect(readAs({ kind: 'local-cli' })).toEqual(desktop)
   })
 
-  it('shows each request its own answer when one thread holds two', () => {
-    db = new OrchestrationDb(':memory:')
-    const ask = (toBotId: string, threadId?: string) => {
-      const sent = db.admitBotRequest({
-        rootKey: 'root',
-        fromBotId: 'triage',
-        toBotId,
+  it("leaves a project chat's reply mail as its own rows", () => {
+    expect(readAs({ kind: 'desktop' }, undefined, null)).toMatchObject({
+      answer: 'Done.',
+      mailIds: []
+    })
+  })
+
+  it('refuses an agent over a paired device', () => {
+    expect(() => readAs({ kind: 'paired-device', deviceId: 'desktop_b', agent: true })).toThrow()
+  })
+
+  it('reads a recorded outcome after the request mail is gone', () => {
+    const db = new OrchestrationDb(':memory:')
+    try {
+      db.admitBotRequest({
+        rootKey: 'msg_1',
+        fromBotId: 'bot-asks',
+        toBotId: 'bot-answers',
+        purpose: 'handoff',
+        depth: 1,
+        record: '{}',
+        message: { id: 'msg_1', from: 'orca://session/sender', to: 'bot', subject: 's', body: 'b' }
+      })
+      db.recordBotRequestOutcome('msg_1', 'answered')
+      db.resetMessages()
+      expect(
+        BOT_REQUEST_OUTCOME_METHOD.handler(
+          { messageId: 'msg_1' },
+          contextFor(db, { kind: 'desktop' })
+        )
+      ).toEqual({
+        outcome: 'answered',
+        answer: null,
+        mailIds: [],
+        chatId: null
+      })
+    } finally {
+      db.close()
+    }
+  })
+
+  it('marks delivered only once the request is admitted with its mail stored, not while pending or reserved', () => {
+    const db = new OrchestrationDb(':memory:')
+    try {
+      const ctx = contextFor(db, { kind: 'desktop' })
+      // Not yet admitted (e.g. still held in paired_server_asks card/admit or after delivery error).
+      expect(
+        BOT_REQUEST_OUTCOME_METHOD.handler({ messageId: 'msg_pending' }, ctx).delivered
+      ).not.toBe(true)
+
+      // Reserved for --chat new before the mail is stored: still not delivered.
+      db.reserveBotRequest({
+        messageId: 'msg_reserved',
+        rootKey: 'msg_reserved',
+        fromBotId: null,
+        toBotId: 'bot-answers',
+        purpose: 'question',
+        depth: 1,
+        record: '{}'
+      })
+      expect(
+        BOT_REQUEST_OUTCOME_METHOD.handler({ messageId: 'msg_reserved' }, ctx).delivered
+      ).not.toBe(true)
+
+      // Committed into bot_requests + messages: confirmed delivered.
+      db.admitBotRequest({
+        rootKey: 'msg_delivered',
+        fromBotId: null,
+        toBotId: 'bot-answers',
         purpose: 'question',
         depth: 1,
         record: '{}',
         message: {
-          from: 'orca_session_id:t',
-          to: `orca_session_id:${toBotId}`,
-          subject: 'Q',
-          threadId
+          id: 'msg_delivered',
+          from: 'builder on dev-linux',
+          to: 'orca_session_id:chat-design',
+          subject: 'Empty state',
+          body: 'Thoughts?'
         }
       })
-      return sent.kind === 'sent' ? sent.message.id : ''
+      expect(BOT_REQUEST_OUTCOME_METHOD.handler({ messageId: 'msg_delivered' }, ctx)).toMatchObject(
+        {
+          outcome: null,
+          delivered: true
+        }
+      )
+    } finally {
+      db.close()
     }
-    const answer = (requestId: string, threadId: string, body: string) =>
-      db.insertMessage({
-        from: 'orca_session_id:x',
-        to: 'orca_session_id:t',
-        subject: 'Re: Q',
-        body,
-        threadId,
-        payload: JSON.stringify({ requestId, botAnswer: { next: 'Finish the job.' } })
-      })
-    const first = ask('docs')
-    const second = ask('sage', first)
-    answer(first, first, 'From docs.')
-    answer(second, first, 'From sage.')
-    // Mail with no request id, or a payload that is not JSON, is never an answer.
-    db.insertMessage({
-      from: 'x',
-      to: 'orca_session_id:t',
-      subject: 'Re',
-      body: 'Noise',
-      threadId: first,
-      payload: '{"botAnswer"'
-    })
-    expect(read(first).answer).toBe('From docs.')
-    expect(read(second).answer).toBe('From sage.')
   })
 })

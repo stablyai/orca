@@ -3,10 +3,12 @@ import { ORCA_AGENT_SESSION_CALLER_ENV_KEYS } from '../../../ipc/pty/host-env/sp
 import { STRUCTURED_CHILD_ENV_TO_DELETE } from '../../../runtime/agent-session/environment/structured-session-child-env'
 import {
   LEGACY_NATIVE_CHAT_VISUALS_DIR_ENV,
-  NATIVE_CHAT_SCRATCH_DIR_ENV
+  NATIVE_CHAT_SCRATCH_DIR_ENV,
+  withNativeChatVisualsEnv,
+  type NativeChatVisualsLaunch
 } from '../../../native-chat/conversation-files/native-chat-visuals-delivery'
 import type { ProviderProcessLaunch } from '../../../provider-process/provider-process-launch'
-import type { ReadOnlySessionMode } from '../../../bots/bot-look-around-policy'
+import { toolFreeSession, type ReadOnlySessionMode } from '../../../bots/bot-look-around-policy'
 import { compareAppVersions } from '../../../../shared/app-lifecycle/identity/app-version'
 import type { AgentCliVersionCheck } from '../../../agent-launch/preflight/agent-cli-version-probe'
 import { AgentCliInstallationError } from '../../../native-chat/agent-launch/agent-cli-installation-error'
@@ -32,6 +34,8 @@ export type PiRpcLaunchOptions = {
   tools?: PiToolLimit
   /** Orca's background-work bridge for this launch; absent when it could not be prepared. */
   backgroundWork?: PiBackgroundWorkLaunch
+  /** Orca's background-compaction hook extension path; absent when unavailable or limited-tools. */
+  backgroundCompactionExtension?: string
   /** The extension that registers a bot's own tools, and the servers it reads; absent: none. */
   botTools?: { extension: string; servers: string }
 }
@@ -42,11 +46,18 @@ const CALLER_ENV_TO_DELETE = [
   ORCA_AGENT_SESSION_SPAWN_TOKEN_ENV
 ]
 
-/** Structured Pi has no scratch folder; an inherited one belongs to another chat. */
-export const PI_RPC_SESSION_ENV_TO_DELETE: readonly string[] = [
-  NATIVE_CHAT_SCRATCH_DIR_ENV,
-  LEGACY_NATIVE_CHAT_VISUALS_DIR_ENV
-]
+/** This chat's own scratch folder, if it has one; an inherited one belongs to another chat. */
+export function withPiVisualsEnv(
+  env: Record<string, string>,
+  visuals: NativeChatVisualsLaunch | null
+): { env: Record<string, string>; inheritedEnvToDelete: readonly string[] } {
+  return {
+    env: withNativeChatVisualsEnv(env, visuals),
+    inheritedEnvToDelete: visuals
+      ? [LEGACY_NATIVE_CHAT_VISUALS_DIR_ENV]
+      : [NATIVE_CHAT_SCRATCH_DIR_ENV, LEGACY_NATIVE_CHAT_VISUALS_DIR_ENV]
+  }
+}
 
 /** Remove caller identity before the structured-session seal supplies its own. */
 export function withoutPiCallerEnv(env: Readonly<Record<string, string>>): Record<string, string> {
@@ -92,7 +103,7 @@ export function piToolLimit(
   readOnly: ReadOnlySessionMode | null,
   launchVersion: AgentCliVersionCheck
 ): PiToolLimit | null {
-  const tools = readOnly === 'reply-only' ? 'none' : readOnly ? 'read' : null
+  const tools = toolFreeSession(readOnly) ? 'none' : readOnly ? 'read' : null
   if (
     tools &&
     launchVersion.status === 'ready' &&
@@ -104,6 +115,22 @@ export function piToolLimit(
     })
   }
   return tools
+}
+
+function piToolSelectionFlag(args: readonly string[]): string | undefined {
+  return args.map((arg) => arg.split('=')[0]).find((flag) => PI_TOOL_SELECTION_FLAGS.includes(flag))
+}
+
+// A sessionless probe starts no tools or MCP servers when Pi can skip them and the Command picks none.
+export function piSessionlessToolLimit(
+  release: AgentCliVersionCheck,
+  prefixArgs: readonly string[]
+): 'none' | undefined {
+  return release.status === 'ready' &&
+    compareAppVersions(release.version, PI_LIMITED_TOOLS_MINIMUM_VERSION) >= 0 &&
+    !piToolSelectionFlag(prefixArgs)
+    ? 'none'
+    : undefined
 }
 
 /** Pi stores its own sessions; an explicit session file is shared with terminal resumes. */
@@ -121,13 +148,9 @@ export function buildPiRpcLaunch(options: PiRpcLaunchOptions): ProviderProcessLa
     throw new Error('Pi fork requires one source session file')
   }
   const args = [...(options.extraArgs ?? [])]
-  const selection =
-    options.tools &&
-    [...(options.prefixArgs ?? []), ...args].find((arg) =>
-      PI_TOOL_SELECTION_FLAGS.includes(arg.split('=')[0])
-    )
+  const selection = options.tools && piToolSelectionFlag([...(options.prefixArgs ?? []), ...args])
   if (selection) {
-    throw new Error(`Pi ${selection.split('=')[0]} conflicts with a limited tool launch`)
+    throw new Error(`Pi ${selection} conflicts with a limited tool launch`)
   }
   let provider = false
   let model = false
@@ -178,6 +201,9 @@ export function buildPiRpcLaunch(options: PiRpcLaunchOptions): ProviderProcessLa
       ...(options.tools === 'read' ? ['--tools', PI_READ_TOOLS.join(','), '--no-mcp'] : []),
       ...(options.tools === 'none' ? ['--no-tools', '--no-mcp'] : []),
       ...(options.backgroundWork ? ['--extension', options.backgroundWork.extension] : []),
+      ...(options.backgroundCompactionExtension
+        ? ['--extension', options.backgroundCompactionExtension]
+        : []),
       ...(options.botTools ? ['--extension', options.botTools.extension] : []),
       ...(options.sessionFile ? ['--session', options.sessionFile] : []),
       ...(options.forkFile ? ['--fork', options.forkFile] : [])

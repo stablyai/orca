@@ -14,6 +14,7 @@ import type { DaemonEndpointIdentity } from '../daemon/protocol/daemon-hello-pro
 import { inspectMacProcessCodeIdentity } from '../daemon/executable-host/macos/daemon-mac-code-identity'
 import type { DirectoryEnumerationOutcome } from '../daemon/permissions/directory-enumeration-probe'
 import { sameDaemonIdentity } from '../daemon/transport/client/daemon-client-hello-handshake'
+import { launchProviderOwnerOnWorker } from './worker-provider-owner-launch'
 
 export type HostedCwdReporter = (verdict: {
   cwd: string
@@ -113,7 +114,14 @@ export async function inspectHostedIdentity(
 export type ProviderHostRoute = {
   getClient: () => Promise<DaemonClient | null>
   reportCwd: HostedCwdReporter
+  /** True only while a deferred daemon has not yet launched, so cold start does not burn the 5s launch budget. */
+  needsColdStart?: () => boolean
+  /** Starts the deferred daemon before host selection begins; bounded by HOST_COLD_START_BUDGET_MS. */
+  prepareHost?: () => Promise<void>
 }
+
+/** Bounded cold-start grace for a deferred macOS daemon before the 5s hosted launch budget begins. */
+export const HOST_COLD_START_BUDGET_MS = 10_000
 
 // The bootstrap deadline starts with the launch; whichever owner attaches still needs time for
 // its ownership proof, so a failed hosted start always leaves a direct launch enough of it.
@@ -121,8 +129,12 @@ const HOSTED_START_BUDGET_MS = PROVIDER_BOOTSTRAP_DEADLINE_MS - OWNERSHIP_PROOF_
 
 async function connectedHost(route: ProviderHostRoute): Promise<DaemonClient | null> {
   try {
-    // A host still starting must not hold a chat past its bootstrap deadline; launch here instead.
-    const client = await withTimeout(route.getClient(), 1_000, null)
+    // Allow cold lazy relay startup to finish while staying well within the bootstrap budget.
+    const client = await withTimeout(
+      route.getClient(),
+      Math.min(5_000, Math.max(1_000, HOSTED_START_BUDGET_MS)),
+      null
+    )
     if (!client) {
       return null
     }
@@ -167,10 +179,40 @@ export async function launchProviderOwner(
   owner: DeferredProviderOwner,
   spec: ProviderSpawnSpec,
   route: ProviderHostRoute,
-  spawnHere: () => ChildProcess
+  spawnHere: () => ChildProcess,
+  allowWorkerFallback = false,
+  hostColdStartReady?: Promise<void>
 ): Promise<void> {
+  if (hostColdStartReady) {
+    await new Promise<void>((resolve) => {
+      let settled = false
+      let offCanceled: (() => void) | undefined
+      const done = (): void => {
+        if (settled) {
+          return
+        }
+        settled = true
+        offCanceled?.()
+        resolve()
+      }
+      offCanceled = owner.onCanceled(done)
+      void hostColdStartReady.then(done, done)
+    })
+    if (owner.canceled) {
+      owner.fail(new Error('Provider launch canceled'))
+      return
+    }
+  }
   const deadline = performance.now() + HOSTED_START_BUDGET_MS
   const remainingMs = (): number => Math.max(0, deadline - performance.now())
+  const launchFallback = (): void => {
+    if (allowWorkerFallback) {
+      // Reserve at least 1s for the off-main worker fallback even if the daemon burned its budget.
+      void launchProviderOwnerOnWorker(owner, spec, spawnHere, Math.max(remainingMs(), 1_000))
+    } else {
+      launchHere(owner, spawnHere)
+    }
+  }
   // Checks still running past the budget must not report a verdict the direct launch has outlived.
   const abandoned = (): boolean => owner.canceled || remainingMs() === 0
   // Connecting, signature and folder checks share the budget, so a slow host can't spend it all.
@@ -190,7 +232,7 @@ export async function launchProviderOwner(
     return
   }
   if (!client || !isCurrentHostedIdentity(client, identity)) {
-    launchHere(owner, spawnHere)
+    launchFallback()
     return
   }
   const listener = new ProviderOwnerListener()
@@ -241,7 +283,7 @@ export async function launchProviderOwner(
     if (attached || owner.canceled) {
       owner.fail(error instanceof Error ? error : new Error('Provider could not start'))
     } else {
-      launchHere(owner, spawnHere)
+      launchFallback()
     }
   }
 }

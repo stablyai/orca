@@ -35,10 +35,17 @@ export function useSourceControlWorktreeOperationState({
     activeWorktreeInstanceId
   )
   const operationView = useSourceControlStoreView(operationStore)
-  const commitMessage = useStore(operationView, (s) => s.draft)
+  // Subscribe to boolean emptiness at the panel root so typing in the commit box does not re-render the full panel.
+  const hasCommitMessage = useStore(operationView, (s) => s.draft.trim().length > 0)
+  const commitErrorDraft = useStore(operationView, (s) => (s.commitError ? s.draft : ''))
   const commitError = useStore(operationView, (s) => s.commitError)
   const isCommitting = useStore(operationView, (s) => s.isCommitting)
   const isAbortingOperation = useStore(operationView, (s) => s.isAbortingOperation)
+  const isContinuingRebase = useStore(operationView, (s) => s.isContinuingRebase)
+  const rebaseAutoStash = useStore(operationView, (s) => s.rebaseAutoStash)
+  const rebaseStop = useStore(operationView, (s) => s.rebaseStop)
+  const rebaseStopInspectFailure = useStore(operationView, (s) => s.rebaseStopInspectFailure)
+  const orcaRebase = useStore(operationView, (s) => s.orcaRebase)
   const remoteActionError = useStore(operationView, (s) => s.remoteActionError)
   const activeRemoteActionSequence = useStore(operationView, (s) =>
     s.remoteActionSequence > 0 ? s.remoteActionSequence : null
@@ -65,6 +72,10 @@ export function useSourceControlWorktreeOperationState({
     const { observedConflictOperation, remoteActionError } = operationStore.getState()
     operationStore.setState({
       observedConflictOperation: conflictOperation,
+      // A stop reading belongs to one paused rebase; any operation change retires it.
+      ...(observedConflictOperation !== conflictOperation
+        ? { rebaseStop: null, rebaseStopInspectFailure: null }
+        : {}),
       ...(remoteActionError &&
       remoteActionErrorSettledByConflictOperation(
         remoteActionError,
@@ -79,14 +90,21 @@ export function useSourceControlWorktreeOperationState({
   return {
     activeRemoteActionSequence,
     commitError,
-    commitMessage,
+    commitErrorDraft,
+    hasCommitMessage,
     createPrIntentNotice,
     isAbortingOperation,
+    isContinuingRebase,
     isCommitting,
     isCreatePrIntentInFlight,
     isCreatingPr,
     operationStore,
+    operationView,
     recordBranchSwitchOutcome,
+    rebaseAutoStash,
+    rebaseStop,
+    rebaseStopInspectFailure,
+    orcaRebase,
     remoteActionError,
     updateCommitDraft
   }

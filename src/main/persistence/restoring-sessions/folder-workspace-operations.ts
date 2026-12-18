@@ -17,11 +17,18 @@ import { findRepoRowForHostScopedWrite } from '../tracking-repos/repo-update-ope
 import type { WorkspaceAttachmentMutation } from '../../../shared/workspace-attachments/workspace-attachment-mutation'
 import { normalizeWorkspaceAttachmentUpdate } from '../../../shared/workspace-attachments/workspace-attachments'
 import { ORCA_SIDEBAR_INPUTS_IS_MAIN } from '../../../shared/sidebar-list/feed/sidebar-inputs-switch'
+import {
+  folderWorkspaceWriteOptions,
+  notifyFolderWorkspaceOwnershipGone
+} from './folder-workspace-write-options'
+import type { StateWriteOptions } from '../loading-store/profile-writing/write-scheduling'
 import { findFolderWorkspace } from './folder-workspace-index'
+import type { DiffCommentBaseMutation } from '../../../shared/file-review/diff-comment-mutation'
+import { applyDiffCommentWrite } from '../../../shared/file-review/diff-comment-mutation'
 
 export type FolderWorkspaceMutationOperations = {
   state: PersistedState
-  scheduleSave: (domains: ProfileSaveDomains) => void
+  scheduleSave: (domains: ProfileSaveDomains, options?: StateWriteOptions) => void
   removeWorkspaceLineageForRemovedFolder: (folderWorkspaceId: string) => void
   pruneMobileClientTabSelections: (matchesWorktreeId: (worktreeId: string) => boolean) => void
   hydrateRepo: (repo: Repo) => Repo
@@ -32,22 +39,6 @@ export class FolderWorkspacePersistenceOperations {
 
   private get state(): PersistedState {
     return this.operations.state
-  }
-
-  private scheduleSave(domains: ProfileSaveDomains): void {
-    this.operations.scheduleSave(domains)
-  }
-
-  private removeWorkspaceLineageForRemovedFolder(folderWorkspaceId: string): void {
-    this.operations.removeWorkspaceLineageForRemovedFolder(folderWorkspaceId)
-  }
-
-  private pruneMobileClientTabSelections(matchesWorktreeId: (worktreeId: string) => boolean): void {
-    this.operations.pruneMobileClientTabSelections(matchesWorktreeId)
-  }
-
-  private hydrateRepo(repo: Repo): Repo {
-    return this.operations.hydrateRepo(repo)
   }
 
   getFolderWorkspaces(): FolderWorkspace[] {
@@ -124,7 +115,7 @@ export class FolderWorkspacePersistenceOperations {
       updatedAt: now
     }
     this.state.folderWorkspaces = [workspace, ...(this.state.folderWorkspaces ?? [])]
-    this.scheduleSave(['folderWorkspaces'])
+    this.operations.scheduleSave(['folderWorkspaces'])
     return workspace
   }
 
@@ -154,14 +145,17 @@ export class FolderWorkspacePersistenceOperations {
         | 'lastTerminalUseAt'
         | 'diffComments'
         | 'externalConversations'
+        | 'botOwner'
       >
     > &
-      WorkspaceAttachmentMutation
+      WorkspaceAttachmentMutation &
+      DiffCommentBaseMutation
   ): FolderWorkspace | null {
     const workspace = this.getFolderWorkspace(id)
     if (!workspace) {
       return null
     }
+    const { isUnread, isArchived, folderPath } = workspace
     const linkedUpdates = normalizeWorkspaceAttachmentUpdate(
       {
         linkedItems: workspace.linkedItems,
@@ -217,17 +211,20 @@ export class FolderWorkspacePersistenceOperations {
         ? linkedTaskSourceContext
         : null
     }
-    if (updates.comment !== undefined) {
-      workspace.comment = updates.comment
-    }
-    if (updates.isArchived !== undefined) {
-      workspace.isArchived = updates.isArchived
-    }
-    if (updates.isUnread !== undefined) {
-      workspace.isUnread = updates.isUnread
-    }
-    if (updates.isPinned !== undefined) {
-      workspace.isPinned = updates.isPinned
+    for (const key of [
+      'comment',
+      'isArchived',
+      'isUnread',
+      'isPinned',
+      'workspaceStatus',
+      'createdWithAgent',
+      'pendingFirstAgentMessageRename',
+      'firstAgentMessageRenameError',
+      'externalConversations'
+    ] as const) {
+      if (updates[key] !== undefined) {
+        Object.assign(workspace, { [key]: updates[key] })
+      }
     }
     if (updates.sortOrder !== undefined && Number.isFinite(updates.sortOrder)) {
       workspace.sortOrder = updates.sortOrder
@@ -238,18 +235,6 @@ export class FolderWorkspacePersistenceOperations {
       } else {
         delete workspace.manualOrder
       }
-    }
-    if (updates.workspaceStatus !== undefined) {
-      workspace.workspaceStatus = updates.workspaceStatus
-    }
-    if (updates.createdWithAgent !== undefined) {
-      workspace.createdWithAgent = updates.createdWithAgent
-    }
-    if (updates.pendingFirstAgentMessageRename !== undefined) {
-      workspace.pendingFirstAgentMessageRename = updates.pendingFirstAgentMessageRename
-    }
-    if (updates.firstAgentMessageRenameError !== undefined) {
-      workspace.firstAgentMessageRenameError = updates.firstAgentMessageRenameError
     }
     if (updates.lastActivityAt !== undefined && Number.isFinite(updates.lastActivityAt)) {
       workspace.lastActivityAt = updates.lastActivityAt
@@ -262,18 +247,22 @@ export class FolderWorkspacePersistenceOperations {
     if (updates.lastTerminalUseAt !== undefined && Number.isFinite(updates.lastTerminalUseAt)) {
       workspace.lastTerminalUseAt = updates.lastTerminalUseAt
     }
-    if (updates.diffComments !== undefined) {
-      workspace.diffComments = updates.diffComments
+    if (updates.diffComments !== undefined || updates.deliveredDiffCommentSnapshots !== undefined) {
+      workspace.diffComments = applyDiffCommentWrite(workspace.diffComments, updates)
     }
-    if (updates.externalConversations !== undefined) {
-      workspace.externalConversations = updates.externalConversations
+    if ('botOwner' in updates) {
+      workspace.botOwner = updates.botOwner
     }
     workspace.updatedAt = Date.now()
-    this.scheduleSave(['folderWorkspaces'])
+    this.operations.scheduleSave(
+      ['folderWorkspaces'],
+      folderWorkspaceWriteOptions(workspace, updates, { isUnread, isArchived, folderPath })
+    )
     return workspace
   }
 
   removeFolderWorkspace(id: string): boolean {
+    const existing = this.state.folderWorkspaces?.find((workspace) => workspace.id === id)
     const before = this.state.folderWorkspaces?.length ?? 0
     this.state.folderWorkspaces = (this.state.folderWorkspaces ?? []).filter(
       (workspace) => workspace.id !== id
@@ -282,9 +271,12 @@ export class FolderWorkspacePersistenceOperations {
       return false
     }
     removeWorkspaceSessionOwnerEverywhere(this.state, folderWorkspaceKey(id))
-    this.removeWorkspaceLineageForRemovedFolder(id)
-    this.pruneMobileClientTabSelections((worktreeId) => worktreeId === folderWorkspaceKey(id))
-    this.scheduleSave(FOLDER_WORKSPACE_REMOVAL_DOMAINS)
+    this.operations.removeWorkspaceLineageForRemovedFolder(id)
+    this.operations.pruneMobileClientTabSelections(
+      (worktreeId) => worktreeId === folderWorkspaceKey(id)
+    )
+    this.operations.scheduleSave(FOLDER_WORKSPACE_REMOVAL_DOMAINS)
+    notifyFolderWorkspaceOwnershipGone(existing, id)
     return true
   }
 
@@ -307,7 +299,7 @@ export class FolderWorkspacePersistenceOperations {
       typeof order === 'number' && Number.isFinite(order)
         ? order
         : getNextProjectGroupOrder(siblingRepos, normalizedGroupId)
-    this.scheduleSave(['repos'])
-    return this.hydrateRepo(repo)
+    this.operations.scheduleSave(['repos'])
+    return this.operations.hydrateRepo(repo)
   }
 }

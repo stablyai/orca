@@ -11,10 +11,10 @@ import { isWslDistroRunning } from '../../../wsl/discovery/wsl-background-distro
 import {
   getSystemCodexHomePath,
   resolveOrcaManagedCodexHomePath,
-  syncCodexGlobalInstructionsIntoManagedHome,
   syncSystemCodexResourcesIntoManagedHome
 } from '../../../codex/configuration/homes/codex-home-paths'
 import { syncSystemConfigIntoManagedCodexHome } from '../../../codex/configuration/settings/codex-config-mirror'
+import { syncWslCodexConfigInDistro } from '../../../codex/configuration/settings/wsl-codex-config-sync'
 import { codexHookService } from '../../../codex/hooks/installation/hook-service'
 import { normalizeCodexRuntimeSelection } from '../../account-management/runtime-selection'
 import {
@@ -72,13 +72,13 @@ export abstract class CodexRuntimeHomeRouting extends CodexRuntimeHomeManagedHom
   }
 
   /** Trust-gates host previews without changing WSL routing or durable account state. */
-  resolveCodexManagedAccountHomeForInactiveFetch(
+  async resolveCodexManagedAccountHomeForInactiveFetch(
     account: CodexManagedAccount
-  ): { kind: 'ready'; homePath: string } | { kind: 'skip' } {
+  ): Promise<{ kind: 'ready'; homePath: string } | { kind: 'skip' }> {
     if (account.managedHomeRuntime === 'wsl' || this.getWslManagedHomePath(account)) {
       return { kind: 'ready', homePath: account.managedHomePath }
     }
-    const resolved = this.resolveSelfContainedManagedHome(account)
+    const resolved = await this.resolveSelfContainedManagedHomeAsync(account)
     return resolved.kind === 'owned'
       ? { kind: 'ready', homePath: resolved.homePath }
       : { kind: 'skip' }
@@ -214,52 +214,50 @@ export abstract class CodexRuntimeHomeRouting extends CodexRuntimeHomeManagedHom
     return home ? this.joinWslPath(home, '.codex') : null
   }
 
-  protected finishWslLaunchPreparation(
-    target: CodexAccountSelectionTarget,
-    homePath: string | null
-  ): void {
-    this.syncWslConfigAndGlobalInstructionsForLaunch(target, homePath)
-  }
-
-  protected syncWslConfigAndGlobalInstructionsForLaunch(
+  /** Syncs settings and instructions inside the distro (one helper run) before Codex spawns. */
+  protected async syncWslConfigAndGlobalInstructionsForLaunch(
     target: CodexAccountSelectionTarget,
     runtimeHomePath: string | null
-  ): void {
-    if (!runtimeHomePath) {
+  ): Promise<void> {
+    const runtimeHome = runtimeHomePath ? parseWslUncPath(runtimeHomePath) : null
+    if (!runtimeHomePath || !runtimeHome) {
       return
     }
-    const distro =
-      parseWslUncPath(runtimeHomePath)?.distro || target.wslDistro?.trim() || getDefaultWslDistro()
+    const distro = runtimeHome.distro || target.wslDistro?.trim() || getDefaultWslDistro()
     if (!distro) {
       return
     }
     const systemHomePath = this.getWslSystemCodexHomePath({ runtime: 'wsl', wslDistro: distro })
-    if (!systemHomePath || systemHomePath === runtimeHomePath) {
+    const systemHome = systemHomePath ? parseWslUncPath(systemHomePath) : null
+    if (!systemHome || systemHome.linuxPath === runtimeHome.linuxPath) {
       return
     }
-    // Distro-local homes need the guest user's instructions, which host resource mirroring cannot supply.
-    syncCodexGlobalInstructionsIntoManagedHome({
-      systemHomePath,
-      managedHomePath: runtimeHomePath
-    })
-    syncSystemConfigIntoManagedCodexHome({
-      runtimeHomePath,
-      systemHomePath,
-      systemConfigDir: toLinuxPath(systemHomePath)
+    await syncWslCodexConfigInDistro({
+      distro,
+      linuxSystemHome: systemHome.linuxPath,
+      homes: [{ runtimeHomePath, linuxRuntimeHome: runtimeHome.linuxPath }],
+      forLaunch: true
     })
   }
 
   // A skipped poll needs a distinct result: null routes the fetcher to system default (#STA-4422).
-  prepareForRateLimitFetch(
+  async prepareForRateLimitFetch(
     target?: CodexAccountSelectionTarget,
     pinnedWslDistro?: string
-  ): CodexRateLimitHomeResolution {
+  ): Promise<CodexRateLimitHomeResolution> {
     if (target?.runtime === 'wsl') {
       return this.getPreparedWslRateLimitHome(target, pinnedWslDistro)
     }
     const selfContainedAccount = this.getSelfContainedManagedHostAccount()
     if (selfContainedAccount) {
-      const resolved = this.resolveSelfContainedManagedHome(selfContainedAccount)
+      const resolved = await this.resolveSelfContainedManagedHomeAsync(selfContainedAccount)
+      const current = this.getSelfContainedManagedHostAccount()
+      if (
+        current?.id !== selfContainedAccount.id ||
+        current.managedHomePath !== selfContainedAccount.managedHomePath
+      ) {
+        return { kind: 'skip' }
+      }
       if (resolved.kind === 'owned') {
         // Quota probes read account auth in place; resource synchronization belongs to launch prep.
         return {
@@ -279,10 +277,22 @@ export abstract class CodexRuntimeHomeRouting extends CodexRuntimeHomeManagedHom
         this.syncLegacySharedSystemDefaultAuthForRetainedPanes()
       }
       // Pin the native home so nested Orca cannot inherit a managed-home OAuth conflict (#5370).
-      return { kind: 'ready', codexHomePath: getSystemCodexHomePath() }
+      return {
+        kind: 'ready',
+        codexHomePath: getSystemCodexHomePath(),
+        readingAccount: { accountId: null, runtime: 'host', wslDistro: null }
+      }
     }
     this.syncMirrorForReadOnlyAppServer()
-    return { kind: 'ready', codexHomePath: this.getRuntimeHomePath() }
+    const codexHomePath = this.getRuntimeHomePath()
+    // With no host account selected, the sync just gave the mirror System default's login.
+    return normalizeCodexRuntimeSelection(this.store.getSettings()).host === null
+      ? {
+          kind: 'ready',
+          codexHomePath,
+          readingAccount: { accountId: null, runtime: 'host', wslDistro: null }
+        }
+      : { kind: 'ready', codexHomePath }
   }
 
   /** Sync shared-mirror credentials for catalog probes; per-account homes already own their auth. */

@@ -9,6 +9,8 @@ import {
   getManagedOrcadCrashLoopBrake,
   wakeManagedOrcadUnlessCrashLooping
 } from './orcad-managed-crash-loop'
+import { getManagedOrcadStartListener } from './orcad-managed-start-listener'
+import { onForgetManagedOrcadAutomaticFailures } from './orcad-managed-loaded-state'
 
 export type OrcadManagedServing =
   | { state: 'serving' }
@@ -46,18 +48,6 @@ function sameTransport(a: ServingTransport, b: ServingTransport): boolean {
     a.connection === b.connection && a.generation === b.generation && a.remotePort === b.remotePort
   )
 }
-export type ManagedOrcadStartListener = {
-  starting: (target: SshTarget) => void
-  /** Unverifiable results include the reason and log tail. */
-  settled: (target: SshTarget, environmentId: string, serving: OrcadManagedServing) => void
-}
-
-let startListener: ManagedOrcadStartListener | null = null
-
-export function setManagedOrcadStartListener(listener: ManagedOrcadStartListener | null): void {
-  startListener = listener
-}
-
 export function ensureManagedOrcadServing(
   input: OrcadManagedServingInput,
   now: () => number = Date.now
@@ -106,9 +96,9 @@ export function forgetManagedOrcadServingVerdict(environmentId: string): void {
   checks.delete(environmentId)
 }
 
-export function resetManagedOrcadServingForTests(): void {
-  checks.clear()
-}
+onForgetManagedOrcadAutomaticFailures((_userDataPath, environmentId) =>
+  forgetManagedOrcadServingVerdict(environmentId)
+)
 
 async function checkAndStart(input: OrcadManagedServingInput): Promise<OrcadManagedServing> {
   if (await input.probe(input.environment, PROBE_TIMEOUT_MS)) {
@@ -120,10 +110,10 @@ async function checkAndStart(input: OrcadManagedServingInput): Promise<OrcadMana
   const braked = getManagedOrcadCrashLoopBrake().engaged(input.environment.id)
   const serving = await wakeIfStopped(input, () => {
     starting = true
-    startListener?.starting(input.target)
+    getManagedOrcadStartListener()?.starting(input.target)
   })
   if (starting || braked) {
-    startListener?.settled(input.target, input.environment.id, serving)
+    getManagedOrcadStartListener()?.settled(input.target, input.environment.id, serving)
   }
   return serving
 }

@@ -5,6 +5,8 @@
  */
 import {
   WSL_MOVE_FINISH_PENDING_DETAIL,
+  WSL_MOVE_HOST_LAUNCH_UNPROVEN_DETAIL,
+  WSL_MOVE_HOST_NOT_WSL_LAUNCHED_DETAIL,
   type WslMoveDroppedProject,
   type WslMoveRefusal,
   type WslMoveRequest
@@ -35,10 +37,8 @@ import {
 import { wslMoveHostReadiness } from '../quiescence/wsl-move-preflight'
 import { settleWslMoveOwedHostAborts } from '../cutover-recovery/wsl-move-owed-host-aborts'
 import { resetWslMoveToZero } from '../cutover-recovery/wsl-move-reset'
-import {
-  assessWslMoveTerminals,
-  type WslMoveGateBlocker
-} from '../quiescence/wsl-move-terminal-gate'
+import type { WslMoveGateBlocker } from '../quiescence/wsl-move-terminal-gate'
+import { assessWslMoveScopeTerminals } from '../quiescence/wsl-move-scope-gate'
 
 export const WSL_MOVE_MANIFEST_TOO_LARGE_PREFIX = 'wsl_move_manifest_too_large:'
 // Thrown by manifest parsing past the absolute cap, before the journal's own budget can explain.
@@ -233,7 +233,15 @@ export async function prepareWslMove(
     return refusal('wsl_move_host_unavailable')
   }
   if (wslMoveHostReadiness(host.capabilities) !== 'ready') {
-    return refusal('wsl_move_host_update_required')
+    // An up-to-date server lacking the capability was started outside WSL hosts (#43632).
+    return refusal(
+      'wsl_move_host_update_required',
+      host.serverState === 'restart-offered'
+        ? { detail: WSL_MOVE_HOST_NOT_WSL_LAUNCHED_DETAIL }
+        : host.serverState === 'current'
+          ? { detail: WSL_MOVE_HOST_LAUNCH_UNPROVEN_DETAIL }
+          : {}
+    )
   }
   const unsettled = settleInterrupted
     ? await settleInterruptedWslMove(deps, host, request, settleInterrupted)
@@ -309,7 +317,7 @@ export async function prepareWslMove(
     workspaceIds: exported.workspaceIds,
     workspaceKeys: new Set(exported.workspaceKeys)
   }
-  const gate = assessWslMoveTerminals(await deps.gateInputs(scope))
+  const gate = await assessWslMoveScopeTerminals(deps, scope, exported)
   return {
     host,
     plan,

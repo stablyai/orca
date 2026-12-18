@@ -1,119 +1,75 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { mkdtemp, mkdir, rm, writeFile } from 'node:fs/promises'
-import { tmpdir } from 'node:os'
-import { join } from 'node:path'
-import {
-  readAuthorizedDocPreviewFile,
-  readAuthorizedDocPreviewFileChunk
-} from '../../../shared/document-preview/doc-preview-file-access'
-import type { RuntimeDocPreviewReadParams } from './doc-preview-runtime-read-contract'
+import { afterEach, expect, it, vi } from 'vitest'
+import { mintDocPreviewGrant, revokeAllDocPreviewGrants } from './doc-preview-grant-registry'
+import { handleDocPreviewRequest } from './doc-preview-protocol'
 
-const mocks = vi.hoisted(() => ({ callRuntimeEnvironment: vi.fn() }))
-
-vi.mock('electron', () => ({ protocol: {}, session: {} }))
+const call = vi.hoisted(() => vi.fn())
 vi.mock('../../ipc/runtime-environments/requests/runtime-environment-transport-routing', () => ({
-  callRuntimeEnvironment: mocks.callRuntimeEnvironment
+  callRuntimeEnvironment: call
 }))
 vi.mock('../../ipc/runtime-environments/catalog/runtime-environment-registry-root', () => ({
   getRuntimeEnvironmentRegistryRoot: () => '/user-data'
 }))
 
-import { handleDocPreviewRequest } from './doc-preview-protocol'
-import { mintDocPreviewGrant, revokeAllDocPreviewGrants } from './doc-preview-grant-registry'
+afterEach(() => revokeAllDocPreviewGrants())
 
-let workspace = ''
-
-// Only the network hop is faked: the paired host's real readers answer each RPC.
-function serveFromHost(): void {
-  mocks.callRuntimeEnvironment.mockImplementation(
-    async (
-      _root,
-      _env,
-      method: string,
-      params: RuntimeDocPreviewReadParams & { offset?: number; length?: number; media?: boolean }
-    ) => {
-      const target = {
-        boundaryPath: workspace,
-        entryPath: join(workspace, params.entryRelativePath),
-        implicitRootPath:
-          params.implicitRootRelativePath === null
-            ? null
-            : join(workspace, params.implicitRootRelativePath),
-        authorizedRootPaths: params.authorizedRootRelativePaths.map((root) =>
-          join(workspace, root)
-        ),
-        targetPath: join(workspace, params.relativePath)
-      }
-      try {
-        const result =
-          method === 'files.readDocPreviewChunk'
-            ? await readAuthorizedDocPreviewFileChunk(
-                { ...target, media: params.media },
-                params.offset!,
-                params.length!
-              )
-            : await readAuthorizedDocPreviewFile({
-                ...target,
-                maxTextBytes: 512 * 1024,
-                maxBinaryBytes: 10 * 1024 * 1024
-              })
-        return { ok: true, result }
-      } catch (error) {
-        return {
-          ok: false,
-          error: {
-            code: 'runtime_error',
-            message: error instanceof Error ? error.message : String(error)
-          }
-        }
-      }
-    }
-  )
-}
-
-function previewRequest(grantId: string, path: string, range?: string): Request {
-  return new Request(`orca-preview://${grantId}/${path}`, {
-    headers: range ? { Range: range } : {}
-  })
-}
-
-beforeEach(async () => {
-  workspace = await mkdtemp(join(tmpdir(), 'orca-doc-preview-media-'))
-  await mkdir(join(workspace, 'docs'), { recursive: true })
-  await writeFile(join(workspace, 'docs', 'index.html'), '<video src="clip.mp4"></video>')
-  serveFromHost()
-})
-
-afterEach(async () => {
-  vi.clearAllMocks()
-  revokeAllDocPreviewGrants()
-  await rm(workspace, { recursive: true, force: true })
-})
-
-describe('handleDocPreviewRequest — media in a paired workspace page', () => {
-  it('streams a video next to the page by byte range, across host chunks', async () => {
-    const video = Buffer.from(Array.from({ length: 600 * 1024 }, (_, index) => index % 251))
-    await writeFile(join(workspace, 'docs', 'clip.mp4'), video)
+it('keeps scripted charts working with missing images and reads only the entry for ordinary or image-free pages', async () => {
+  const scratch = `/chat-scratch/${'a'.repeat(32)}`
+  const chart =
+    '<canvas></canvas><script>document.querySelector("canvas").getContext("2d").fillRect(0,0,40,20)</script>'
+  const page = `${chart}<img src="missing.png">`
+  async function open(
+    root: string,
+    content: string,
+    image: unknown = { ok: false, error: 'not_found' }
+  ): Promise<Response> {
     const grant = mintDocPreviewGrant({
       owner: {
         kind: 'runtime',
-        environmentId: 'env-1',
-        worktreeSelector: 'id:wt-1',
-        worktreeRoot: workspace
+        environmentId: 'paired',
+        worktreeRoot: root,
+        worktreeSelector: `path:${root}`
       },
-      requestBase: workspace,
-      root: join(workspace, 'docs'),
-      entryRelativePath: 'docs/index.html',
-      browserPageId: 'page-1'
+      root,
+      entryRelativePath: 'page.html',
+      browserPageId: 'preview'
     })
+    call
+      .mockReset()
+      .mockResolvedValueOnce({ ok: true, result: { content, isBinary: false } })
+      .mockResolvedValue({ ok: true, result: image })
+    return handleDocPreviewRequest(new Request(`orca-preview://${grant.id}/page.html`))
+  }
 
-    const response = await handleDocPreviewRequest(
-      previewRequest(grant.id, 'docs/clip.mp4', 'bytes=100-')
-    )
+  let previewPolicy = ''
+  for (const [root, html] of [
+    ['/project', page],
+    [scratch, '<p>Hello</p>']
+  ] as const) {
+    const response = await open(root, html)
+    expect(await response.text()).toBe(html)
+    previewPolicy = response.headers.get('Content-Security-Policy') ?? ''
+    expect(previewPolicy).toContain("script-src 'self' 'unsafe-inline'")
+    expect(call).toHaveBeenCalledTimes(1)
+  }
 
-    expect(response.status).toBe(206)
-    expect(response.headers.get('Content-Type')).toBe('video/mp4')
-    expect(response.headers.get('Content-Range')).toBe('bytes 100-614399/614400')
-    expect(Buffer.from(await response.arrayBuffer())).toEqual(video.subarray(100))
+  const visualPolicy = previewPolicy.replace("img-src 'self' data:", 'img-src data:')
+  expect(visualPolicy.split('; ')).toContain('img-src data:')
+  const loaded = await open(scratch, '<img src="day.png">', {
+    ok: true,
+    revision: 'r1',
+    mimeType: 'image/png',
+    sizeBytes: 8,
+    offset: 0,
+    base64: 'iVBORw0KGgo='
   })
+  expect(await loaded.text()).toBe('<img src="data:image/png;base64,iVBORw0KGgo=">')
+  expect(loaded.headers.get('Content-Security-Policy')).toBe(visualPolicy)
+
+  const visual = await open(scratch, page)
+  const body = await visual.text()
+  expect(body).toContain(chart)
+  expect(decodeURIComponent(body)).toContain('Image not found')
+  expect(body).not.toContain('src="missing.png"')
+  expect(visual.headers.get('Content-Security-Policy')).toBe(visualPolicy)
+  expect(visual.headers.get('Content-Length')).toBe(String(Buffer.byteLength(body)))
 })

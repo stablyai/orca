@@ -2,7 +2,10 @@ import path from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { createGatedCallCollector } from '../../process-boundaries/gated-call-use-collector.mjs'
 import { collectSqliteCallSites } from '../../process-boundaries/sqlite-call-use-collector.mjs'
-import { readEventLoopSources } from '../../process-boundaries/main-blocking-import-graph.mjs'
+import {
+  getParsedEventLoopSource,
+  readEventLoopSources
+} from '../../process-boundaries/main-blocking-import-graph.mjs'
 import { collectBlockingHelperUses } from '../../process-boundaries/main-blocking-helper-propagation.mjs'
 import { runCountRatchet } from '../../ratchet-baseline/ratchet-baseline.mjs'
 import { OFF_MAIN_ADVICE } from './check-main-blocking-api-ratchet.mjs'
@@ -19,12 +22,13 @@ const direct = createGatedCallCollector(BLOCKING_FAMILIES, 'main blocking helper
 export function collectDirectBlockingSites(sources) {
   const sites = new Map()
   for (const [file, contents] of sources) {
+    const parsed = getParsedEventLoopSource(sources, file, contents)
     const found = [
-      ...direct.collectUses(file, contents).sites.map(({ name, position }) => ({
+      ...direct.collectUses(file, contents, parsed).sites.map(({ name, position }) => ({
         position,
         reaches: `${name} in ${file}`
       })),
-      ...collectSqliteCallSites(file, contents).map((position) => ({
+      ...collectSqliteCallSites(file, contents, parsed).map((position) => ({
         position,
         reaches: `SQLite in ${file}`
       }))
@@ -36,13 +40,15 @@ export function collectDirectBlockingSites(sources) {
   return sites
 }
 
-export async function collectMainBlockingHelperUses(root, depth) {
-  const sources = await readEventLoopSources(root, ['src/main', 'src/shared', 'src/preload'])
-  return collectBlockingHelperUses(sources, collectDirectBlockingSites(sources), { depth }).uses
+export async function collectMainBlockingHelperUses(root, depth, sources = undefined) {
+  const eventLoopSources = sources ?? (await readEventLoopSources(root))
+  return collectBlockingHelperUses(eventLoopSources, collectDirectBlockingSites(eventLoopSources), {
+    depth
+  }).uses
 }
 
-export async function main(root = process.cwd(), arg = undefined) {
-  const uses = await collectMainBlockingHelperUses(root, HELPER_DEPTH)
+export async function main(root = process.cwd(), arg = undefined, sources = undefined) {
+  const uses = await collectMainBlockingHelperUses(root, HELPER_DEPTH, sources)
   const counts = new Map([...uses].map(([file, { count }]) => [file, count]))
   return runCountRatchet(
     {

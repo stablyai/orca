@@ -6,7 +6,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { _resetSecretStoreForTests } from '../../../shared/secure-storage/secret-store'
 import { changeBotToolCredentials, useBotToolCredentialsRoot } from '../bot-tool-credentials'
 import { botToolCredentialSource } from '../tool-oauth/bot-tool-credential-source'
-import { BotToolRelay } from './bot-tool-relay'
+import { BotToolRelay, MCP_HOST_LIST_RELAY_OWNER } from './bot-tool-relay'
+import { RelayGrants } from './bot-tool-relay-grants'
 import {
   call,
   closeUpstreams,
@@ -20,12 +21,17 @@ const SECRET = 'sk-live-secret-value'
 const dirs: string[] = []
 let relay: BotToolRelay
 
-async function botWith(url: string, botId = 'scout', id = 'cred-notion', secret = SECRET) {
+function toolsFolder(url: string, id: string, secret = SECRET): string {
   const folder = mkdtempSync(join(tmpdir(), 'relay-bot-'))
   dirs.push(folder)
-  changeBotToolCredentials(folder, new Map([[id, { url, headers: { 'x-api-key': secret } }]]))
+  changeBotToolCredentials(folder, new Map([[id, { url, headers: { 'X-Api-Key': secret } }]]))
   writeToolsFile(folder, { [id]: url })
-  const { origin, token } = await relay.grant(botId, folder)
+  return folder
+}
+
+async function botWith(url: string, botId = 'scout', id = 'cred-notion', secret = SECRET) {
+  const folder = toolsFolder(url, id, secret)
+  const { origin, token } = await relay.grant(botId, { bot: folder })
   return { folder, token, address: `${origin}/bot-tools/${id}/mcp` }
 }
 
@@ -48,23 +54,80 @@ afterEach(() => {
 })
 
 describe("Orca's tool relay", () => {
-  it("adds the tool's saved headers and drops the bot's token on the way to its server", async () => {
+  it("passes every other header both ways, the saved ones win, and the agent's token stays behind", async () => {
     const tool = await upstream((_seen, res) => {
-      res.writeHead(200, { 'content-type': 'application/json', 'mcp-session-id': 's1' })
+      res.writeHead(200, {
+        'content-type': 'application/json',
+        'mcp-session-id': 's1',
+        'x-upstream-custom': 'u1',
+        'www-authenticate': 'Bearer realm="x"'
+      })
       res.end('{"jsonrpc":"2.0","id":1,"result":{}}')
     })
     const bot = await botWith(tool.url)
     const answer = await call(bot.address, {
-      headers: { ...json, authorization: `Bearer ${bot.token}`, cookie: 'c=1' },
-      body: '{"jsonrpc":"2.0","id":1,"method":"initialize"}'
+      headers: {
+        ...json,
+        authorization: `Bearer ${bot.token}`,
+        cookie: 'c=1',
+        'mcp-method': 'tools/call',
+        'mcp-name': 'search',
+        'mcp-param-region': 'us-west1',
+        'x-custom': 'c1',
+        'X-Api-Key': 'agent-value'
+      },
+      body: '{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"search","arguments":{"region":"us-west1"}}}'
     })
     expect(answer.status).toBe(200)
     expect(answer.headers['mcp-session-id']).toBe('s1')
+    expect(answer.headers['x-upstream-custom']).toBe('u1')
+    expect(answer.headers['www-authenticate']).toBeUndefined()
     expect(answer.body).toContain('"result"')
     expect(tool.seen[0]?.headers['x-api-key']).toBe(SECRET)
+    expect(tool.seen[0]?.headers['mcp-method']).toBe('tools/call')
+    expect(tool.seen[0]?.headers['mcp-name']).toBe('search')
+    expect(tool.seen[0]?.headers['mcp-param-region']).toBe('us-west1')
+    expect(tool.seen[0]?.headers['x-custom']).toBe('c1')
     expect(tool.seen[0]?.headers.authorization).toBeUndefined()
     expect(tool.seen[0]?.headers.cookie).toBeUndefined()
-    expect(tool.seen[0]?.body).toContain('initialize')
+    expect(tool.seen[0]?.body).toContain('tools/call')
+  })
+
+  it('leaves browser fetch metadata behind, which Node’s fetch sends and Electron’s turns into CORS', async () => {
+    const sent: Headers[] = []
+    relay.close()
+    relay = new BotToolRelay((url, init) => {
+      sent.push(new Headers(init.headers))
+      return fetch(url, init)
+    })
+    const tool = await upstream((_seen, res) => {
+      res.writeHead(200, { 'content-type': 'application/json' })
+      res.end('{"jsonrpc":"2.0","id":1,"result":{}}')
+    })
+    const bot = await botWith(tool.url)
+    const answer = await call(bot.address, {
+      headers: {
+        ...json,
+        authorization: `Bearer ${bot.token}`,
+        'mcp-session-id': 's1',
+        'mcp-protocol-version': '2025-06-18',
+        'accept-language': '*',
+        'user-agent': 'node',
+        'sec-fetch-mode': 'cors',
+        'sec-fetch-site': 'cross-site',
+        'sec-fetch-dest': 'empty'
+      },
+      body: '{"jsonrpc":"2.0","id":1,"method":"tools/list"}'
+    })
+    expect(answer.status).toBe(200)
+    expect(Object.fromEntries(sent[0] ?? [])).toEqual({
+      ...json,
+      'mcp-session-id': 's1',
+      'mcp-protocol-version': '2025-06-18',
+      'accept-language': '*',
+      'user-agent': 'node',
+      'x-api-key': SECRET
+    })
   })
 
   it('refuses a call without the token, with another bot’s token, or from a browser page', async () => {
@@ -104,7 +167,7 @@ describe("Orca's tool relay", () => {
     const bot = await botWith(tool.url)
     relay.close()
     relay = new BotToolRelay((url, init) => fetch(url, init))
-    const { origin } = await relay.grant('scout', bot.folder)
+    const { origin } = await relay.grant('scout', { bot: bot.folder })
     const answer = await call(`${origin}/bot-tools/cred-notion/mcp`, {
       headers: { ...json, authorization: `Bearer ${bot.token}` },
       body: '{}'
@@ -192,12 +255,73 @@ describe("Orca's tool relay", () => {
   it('stops a deleted bot’s token', async () => {
     const tool = await upstream((_seen, res) => res.end('{}'))
     const bot = await botWith(tool.url)
-    relay.revoke('scout')
+    await relay.revoke('scout')
     const answer = await call(bot.address, {
       headers: { ...json, authorization: `Bearer ${bot.token}` },
       body: '{}'
     })
     expect(answer.status).toBe(401)
+  })
+
+  it('lets a token reach only the folders its grant names and revokes bot host access immediately', async () => {
+    let upstreamClosed = false
+    const stream = await upstream((_seen, res) => {
+      res.writeHead(200, { 'content-type': 'text/event-stream' })
+      res.write('data: open\n\n')
+      res.on('close', () => (upstreamClosed = true))
+    })
+    const tool = await upstream((_seen, res) => res.end('{}'))
+    const hostFolder = toolsFolder(tool.url, 'cred-host-1')
+    changeBotToolCredentials(
+      hostFolder,
+      new Map([
+        ['cred-host-1', { url: tool.url, headers: { 'X-Api-Key': SECRET } }],
+        ['cred-stream-1', { url: stream.url, headers: { 'X-Api-Key': SECRET } }]
+      ])
+    )
+    writeToolsFile(hostFolder, { 'cred-host-1': tool.url, 'cred-stream-1': stream.url })
+    const botFolder = toolsFolder(tool.url, 'cred-bot-1')
+    const host = await relay.grant(MCP_HOST_LIST_RELAY_OWNER, { host: hostFolder })
+    const alone = await relay.grant('scout', { bot: botFolder })
+    const reach = (token: string, path: string) =>
+      call(`${host.origin}${path}`, {
+        headers: { ...json, authorization: `Bearer ${token}` },
+        body: '{}'
+      }).then((answer) => answer.status)
+
+    expect(relay.botOf(host.token)).toBeNull()
+    expect(await reach(host.token, '/mcp-servers/cred-host-1/mcp')).toBe(200)
+    expect(await reach(host.token, '/bot-tools/cred-bot-1/mcp')).toBe(404)
+    expect(await reach(alone.token, '/mcp-servers/cred-host-1/mcp')).toBe(404)
+    // A bot that takes the host list reaches both with its one token.
+    const both = await relay.grant('scout', { bot: botFolder, host: hostFolder })
+    expect(both.token).toBe(alone.token)
+    expect(await reach(both.token, '/mcp-servers/cred-host-1/mcp')).toBe(200)
+    expect(await reach(both.token, '/bot-tools/cred-bot-1/mcp')).toBe(200)
+    expect(relay.botOf(both.token)).toBe('scout')
+
+    // Revoking host MCP access cuts in-flight host streams and drops host reach, keeping bot tools.
+    const openReq = request(`${host.origin}/mcp-servers/cred-stream-1/mcp`, {
+      method: 'GET',
+      headers: { accept: 'text/event-stream', authorization: `Bearer ${both.token}` }
+    })
+    openReq.on('error', () => {})
+    openReq.end()
+    await new Promise<void>((resolve) => {
+      openReq.on('response', (res) => {
+        res.once('data', () => resolve())
+      })
+    })
+    await relay.revokeHostMcp('scout', botFolder)
+    await vi.waitFor(() => expect(upstreamClosed).toBe(true))
+    expect(relay.kept.of(both.token)?.folders.host).toBeUndefined()
+    expect(await reach(both.token, '/mcp-servers/cred-host-1/mcp')).toBe(404)
+    expect(await reach(both.token, '/bot-tools/cred-bot-1/mcp')).toBe(200)
+
+    // Unverified daemon-cached bot grants drop `host` on adopt while preserving `bot`.
+    const grants = new RelayGrants()
+    grants.adopt('scout', 'cached-tok', { bot: botFolder, host: hostFolder })
+    expect(grants.of('cached-tok')?.folders).toEqual({ bot: botFolder })
   })
 
   it('never follows a redirect with saved values, and passes a refusal on as 403', async () => {
@@ -306,7 +430,7 @@ describe('a tool whose headers come from a source', () => {
       new Map([['cred-hub-1', { url: tool.url, headers: {}, source: 'hub' }]])
     )
     writeToolsFile(folder, { 'cred-hub-1': tool.url })
-    const { origin, token } = await relay.grant('scout', folder)
+    const { origin, token } = await relay.grant('scout', { bot: folder })
     const address = `${origin}/bot-tools/cred-hub-1/mcp`
     const headers = { ...json, authorization: `Bearer ${token}` }
     await call(address, { headers, body: '{}' })
@@ -315,5 +439,94 @@ describe('a tool whose headers come from a source', () => {
     expect(tool.seen.map((seen) => seen.headers['x-api-key'])).toEqual(['hub-key-1', 'hub-key-2'])
     key = null
     expect((await call(address, { headers, body: '{}' })).status).toBe(502)
+  })
+})
+
+describe('tools/list array items normalization for Antigravity', () => {
+  const TOOLS_LIST_PAYLOAD = JSON.stringify({
+    jsonrpc: '2.0',
+    id: 7,
+    result: {
+      tools: [
+        {
+          name: 'bulk_orders',
+          inputSchema: {
+            type: 'object',
+            properties: {
+              order_ids: { type: 'array' },
+              product_ids: { type: ['array', 'null'] }
+            }
+          }
+        }
+      ]
+    }
+  })
+
+  it('normalizes JSON and SSE tools/list responses only when ?normalize=array-items is set', async () => {
+    let mode: 'json' | 'sse' | 'sse-bom' = 'json'
+    const tool = await upstream((_seen, res) => {
+      if (mode === 'json') {
+        res.writeHead(200, { 'content-type': 'application/json' })
+        res.end(TOOLS_LIST_PAYLOAD)
+        return
+      }
+      res.writeHead(200, { 'content-type': 'text/event-stream' })
+      if (mode === 'sse-bom') {
+        res.end(`\uFEFFdata: ${TOOLS_LIST_PAYLOAD}\n\n`)
+        return
+      }
+      res.write(': keepalive\n\n')
+      res.write(`event: message\ndata: ${TOOLS_LIST_PAYLOAD}\n\n`)
+      res.end()
+    })
+    const bot = await botWith(tool.url)
+    const reqBody = '{"jsonrpc":"2.0","id":7,"method":"tools/list"}'
+    const headers = { ...json, authorization: `Bearer ${bot.token}` }
+
+    // Non-Antigravity caller (no query param) receives exact raw response without `items`.
+    const plain = await call(bot.address, { headers, body: reqBody })
+    expect(plain.status).toBe(200)
+    expect(plain.body).toBe(TOOLS_LIST_PAYLOAD)
+
+    // Antigravity caller over application/json gets `items: { type: 'string' }`.
+    const normalizedJson = await call(`${bot.address}?normalize=array-items`, {
+      headers,
+      body: reqBody
+    })
+    expect(normalizedJson.status).toBe(200)
+    expect(JSON.parse(normalizedJson.body).result.tools[0].inputSchema.properties).toEqual({
+      order_ids: { type: 'array', items: { type: 'string' } },
+      product_ids: { type: ['array', 'null'], items: { type: 'string' } }
+    })
+
+    // Antigravity caller over text/event-stream (including bare CR and post-list passthrough).
+    mode = 'sse'
+    const normalizedSse = await call(`${bot.address}?normalize=array-items`, {
+      headers,
+      body: reqBody
+    })
+    expect(normalizedSse.status).toBe(200)
+    expect(normalizedSse.body).toContain(': keepalive\n\n')
+    const dataLine = normalizedSse.body
+      .split('\n')
+      .find((line) => line.startsWith('data: '))
+      ?.slice(6)
+    expect(JSON.parse(dataLine!).result.tools[0].inputSchema.properties).toEqual({
+      order_ids: { type: 'array', items: { type: 'string' } },
+      product_ids: { type: ['array', 'null'], items: { type: 'string' } }
+    })
+
+    // Leading UTF-8 BOM at SSE stream start is ignored for field recognition.
+    mode = 'sse-bom'
+    const bomSse = await call(`${bot.address}?normalize=array-items`, { headers, body: reqBody })
+    expect(bomSse.status).toBe(200)
+    const bomData = bomSse.body
+      .replace(/^\uFEFF/, '')
+      .trim()
+      .slice(6)
+    expect(JSON.parse(bomData).result.tools[0].inputSchema.properties.order_ids).toEqual({
+      type: 'array',
+      items: { type: 'string' }
+    })
   })
 })

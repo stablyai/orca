@@ -6,12 +6,10 @@ import {
   BotTidyUpUndo
 } from '../../../../shared/rpc-contract/bots-look-around-params'
 import { botHomeFolder } from '../../../bots/bot-home'
-import {
-  failedLooksInARow,
-  LOOK_FAILURES_TO_TURN_OFF
-} from '../../../bots/bot-look-around-failures'
 import { tidyUpState } from '../../../bots/bot-memory-tidy-up'
+import { tidyUpTurnedOff } from '../../../bots/bot-memory-tidy-up-failures'
 import { runtimeTidyUpRunner } from '../../../bots/bot-memory-tidy-up-runtime'
+import { botRunFailure } from '../../../bots/bot-run-failure-code'
 import { defineMethod, InvalidArgumentError, type RpcContext } from '../core'
 
 function botById(context: RpcContext, botId: string) {
@@ -42,15 +40,19 @@ export function botTidyUpView(context: RpcContext, botId: string): BotTidyUpView
     }
     undone = known === true
   }
+  const error = lastRun?.endedAt !== undefined ? (lastRun.error ?? null) : null
+  const turnedOff = tidyUpTurnedOff(state, bot)
   return {
     setting,
     last: state.last ? { ...state.last, undone } : null,
-    running: lastRun !== undefined && lastRun.endedAt === undefined,
-    turnedOff:
-      !setting.on && failedLooksInARow(state) >= LOOK_FAILURES_TO_TURN_OFF
-        ? (lastRun?.error ?? null)
-        : null,
-    error: lastRun?.endedAt !== undefined ? (lastRun.error ?? null) : null
+    // A Tidy now waiting for its turn shows as running too, so it never looks ignored.
+    running:
+      (lastRun !== undefined && lastRun.endedAt === undefined) ||
+      runtimeTidyUpRunner(runtime).slots.waitingNow(bot.id),
+    turnedOff,
+    ...(turnedOff ? { turnedOffFailure: botRunFailure(turnedOff) } : {}),
+    error,
+    ...(error ? { failure: botRunFailure(error) } : {})
   }
 }
 
@@ -58,12 +60,14 @@ export const BOT_TIDY_UP_METHODS = [
   defineMethod({
     name: 'bots.tidyUp.get',
     permission: 'workspace',
+    share: 'not-shared',
     params: BotTidyUpAct,
     handler: (params, context) => ({ tidyUp: botTidyUpView(context, params.botId) })
   }),
   defineMethod({
     name: 'bots.tidyUp.now',
     permission: 'workspace',
+    share: 'not-shared',
     params: BotTidyUpAct,
     handler: (params, context) => {
       botById(context, params.botId)
@@ -77,6 +81,7 @@ export const BOT_TIDY_UP_METHODS = [
   defineMethod({
     name: 'bots.tidyUp.undo',
     permission: 'workspace',
+    share: 'not-shared',
     params: BotTidyUpUndo,
     handler: async (params, context) => {
       const bot = botById(context, params.botId)

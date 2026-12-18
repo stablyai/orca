@@ -1,34 +1,22 @@
-// How a chat draws item changes: the item mail the bot reads stays hidden (its note shows the change),
-// the bot's note that only links workers whose Started rows this chat shows stays hidden,
-// the owner's quick changes to one item, with nothing shown between them, fold into the first, and the
-// bot's notes in one turn, with only tool work between them, fold into the first (its row stays put
-// while a live turn adds to it, and shows the latest note's time).
+// How a chat draws item changes: the item mail the bot reads stays hidden, the agent's note that
+// only links workers to items joins those workers' Started rows next to it, the agent's own item
+// status notes and asks stay, and owner/teammate comments and moves leave the chat.
 import type { NativeChatMessage } from '../native-chat/native-chat-types'
 import { isNativeChatOrcaCard } from '../native-chat/native-chat-orca-card'
 import { nativeChatRowRendersContent } from '../native-chat/transcript/row-content/native-chat-row-content'
-import { nativeChatRowRendersProse } from '../native-chat/transcript/folding/native-chat-trailing-run'
-import { botItemNoteIsQuiet } from './bot-item-note-lines'
-
-/** The sender item mail names. */
-export const BOT_ITEM_MAIL_SENDER = 'orca:items'
+import { nativeChatBotNoteAskedItems } from '../native-chat/transcript/bot-chat/native-chat-bot-chat-rows'
+import { isBotItemMailSource } from './bot-item-owner'
+import {
+  isAgentOwnItemStatusNote,
+  type BotItemNoteItem,
+  type BotItemNoteView
+} from './bot-item-note'
 
 /** Item mail ids: only Orca's item code mints one, as no send, ask or reply takes a caller's message id. */
 export const BOT_ITEM_MAIL_ID_PREFIX = 'msg_item_'
 
 export function isBotItemMail(message: NativeChatMessage): boolean {
-  const mail = message.from?.orchestration
-  return (
-    mail?.message === 'mail-notice' &&
-    mail.messages.length > 0 &&
-    mail.messages.every((entry) => entry.from === BOT_ITEM_MAIL_SENDER)
-  )
-}
-
-/** The item one owner status change moved, or null. */
-function ownerMoveOf(message: NativeChatMessage): string | null {
-  const note = message.botItemNote
-  const entry = note?.by === 'owner' && note.entries.length === 1 ? note.entries[0] : undefined
-  return entry?.event === 'status' ? entry.uid : null
+  return isBotItemMailSource(message.from)
 }
 
 /** Item mail, a folded note, or a row with nothing to draw. */
@@ -39,8 +27,19 @@ export function rowDrawsNothing(message: NativeChatMessage): boolean {
   )
 }
 
+const hiddenRows = new WeakMap<NativeChatMessage, NativeChatMessage>()
+
 function hidden(message: NativeChatMessage): NativeChatMessage {
-  return { ...message, blocks: [], botItemNote: undefined }
+  let row = hiddenRows.get(message)
+  if (!row) {
+    row = { ...message, blocks: [], botItemNote: undefined }
+    hiddenRows.set(message, row)
+  }
+  return row
+}
+
+function keepsNote(note: BotItemNoteView): boolean {
+  return nativeChatBotNoteAskedItems(note).length > 0 || isAgentOwnItemStatusNote(note)
 }
 
 /** Same length and order as `messages`, so per-row facts (`turnKeys`) still line up. */
@@ -51,10 +50,18 @@ export function foldBotItemNotes<T extends readonly NativeChatMessage[]>(
   if (!messages.some((message) => message.botItemNote || isBotItemMail(message))) {
     return messages
   }
-  const out = messages.map((message) => (isBotItemMail(message) ? hidden(message) : message))
-  dropOwnWorkerLinks(out, turnKeys)
-  foldOwnerMoves(messages, out)
-  foldBotTurnNotes(out, turnKeys)
+  const out = messages.map((message) =>
+    isBotItemMail(message) ||
+    (message.botItemNote && !keepsNote(message.botItemNote) && !linkedDispatches(message))
+      ? hidden(message)
+      : message
+  )
+  joinWorkerLinksToStarts(out, turnKeys)
+  for (const [index, row] of out.entries()) {
+    if (row.botItemNote && !keepsNote(row.botItemNote)) {
+      out[index] = hidden(messages[index]!)
+    }
+  }
   return out
 }
 
@@ -81,129 +88,88 @@ function linkedDispatches(message: NativeChatMessage): string[] | null {
   return ids
 }
 
-/** Matched by Dispatch id, never by name. A link line hides only when each worker's Started row comes
- *  before it, or in its own turn (the live turn often links just before it starts), so a line the
- *  reader already saw never vanishes when a later turn brings the row; another chat's or the owner's
- *  link, or one naming a worker this chat never started, always shows. */
-function dropOwnWorkerLinks(
+/** Matched by Dispatch id, never by name. A link line joins each worker's Started row ("Started X for
+ *  item") when that row is in its own turn or next to it, nothing drawn between, on either side; a
+ *  link far from its start, another chat's or the owner's, or one naming a worker this chat never
+ *  started keeps its own line. */
+function joinWorkerLinksToStarts(
   out: NativeChatMessage[],
   turnKeys: readonly (string | undefined)[]
 ): void {
-  const started = new Map<string, { index: number; turn: string | undefined }[]>()
+  const startsById = new Map<string, number[]>()
   out.forEach((message, index) => {
     const id = message.agentStart ? message.agentStartDispatchId : undefined
     if (id) {
-      started.set(id, [...(started.get(id) ?? []), { index, turn: turnKeys[index] }])
+      startsById.set(id, [...(startsById.get(id) ?? []), index])
     }
   })
-  if (started.size === 0) {
+  if (startsById.size === 0) {
     return
   }
+  const joins = new Map<number, BotItemNoteItem[]>()
   out.forEach((message, index) => {
-    const turn = turnKeys[index]
-    const shown = (id: string) =>
-      started
-        .get(id)
-        ?.some((row) => row.index < index || (turn !== undefined && row.turn === turn)) === true
-    if (linkedDispatches(message)?.every(shown)) {
-      out[index] = hidden(message)
-    }
-  })
-}
-
-function foldOwnerMoves(messages: readonly NativeChatMessage[], out: NativeChatMessage[]): void {
-  let lead = -1
-  for (let index = 0; index < out.length; index++) {
-    const message = out[index]!
-    const uid = ownerMoveOf(message)
-    const leader = lead >= 0 ? out[lead]! : null
-    if (uid !== null && leader && ownerMoveOf(messages[lead]!) === uid && leader.botItemNote) {
-      const { run = [{ ...messages[lead]!.botItemNote! }], ...note } = leader.botItemNote
-      out[lead] = { ...leader, botItemNote: { ...note, run: [...run, message.botItemNote!] } }
-      out[index] = hidden(message)
-      continue
-    }
-    if (uid !== null) {
-      lead = index
-    } else if (!rowDrawsNothing(message)) {
-      lead = -1
-    }
-  }
-}
-
-/** Tool calls and reasoning between two notes keep them one row; prose, a person or another card don't. */
-function breaksRun(message: NativeChatMessage): boolean {
-  return (
-    message.role === 'user' || isNativeChatOrcaCard(message) || nativeChatRowRendersProse(message)
-  )
-}
-
-function foldBotTurnNotes(
-  out: NativeChatMessage[],
-  turnKeys: readonly (string | undefined)[]
-): void {
-  let lead = -1
-  for (let index = 0; index < out.length; index++) {
-    const message = out[index]!
-    const turn = turnKeys[index]
-    const note = message.botItemNote
-    if (note?.by === 'bot' && turn !== undefined) {
-      const leader = lead >= 0 ? out[lead]! : null
-      if (leader?.botItemNote && turnKeys[lead] === turn) {
-        const entries = [...leader.botItemNote.entries, ...note.entries]
-        const at = message.timestamp ?? leader.botItemNote.at
-        const position = message.journalPosition ?? leader.botItemNote.position
-        out[lead] = {
-          ...leader,
-          botItemNote: {
-            ...leader.botItemNote,
-            entries,
-            ...(at != null ? { at } : {}),
-            ...(position ? { position } : {})
-          }
-        }
-        out[index] = hidden(message)
-      } else {
-        lead = index
-      }
-    } else if (
-      lead >= 0 &&
-      !rowDrawsNothing(message) &&
-      (turn !== turnKeys[lead] || breaksRun(message))
-    ) {
-      lead = -1
-    }
-  }
-}
-
-export type BotItemNoteJoin = 'above' | 'below' | 'both'
-
-/** Which sides of each quiet item-note row touch another quiet note, so the two sit close: the
- *  nearest row that draws, past folded and hidden ones (`hidden`: what this surface folded away).
- *  `drawsBelow`: the row carries something under its note (a turn's diff), which keeps them apart. */
-export function botItemNoteJoins(
-  messages: readonly NativeChatMessage[],
-  hidden: (index: number) => boolean,
-  drawsBelow: (index: number) => boolean = () => false
-): Map<number, BotItemNoteJoin> {
-  const drawn = messages.flatMap((message, index) =>
-    hidden(index) || rowDrawsNothing(message) ? [] : [index]
-  )
-  const quiet = (index: number | undefined) => {
-    const note = index === undefined ? undefined : messages[index]!.botItemNote
-    return note !== undefined && botItemNoteIsQuiet(note)
-  }
-  const joins = new Map<number, BotItemNoteJoin>()
-  drawn.forEach((index, at) => {
-    if (!quiet(index)) {
+    const ids = linkedDispatches(message)
+    if (!ids) {
       return
     }
-    const previous = drawn[at - 1]
-    const above = quiet(previous) && !drawsBelow(previous!)
-    const below = quiet(drawn[at + 1]) && !drawsBelow(index)
-    if (above || below) {
-      joins.set(index, above && below ? 'both' : above ? 'above' : 'below')
+    const turn = turnKeys[index]
+    const nearby = (start: number): boolean => {
+      if (turn !== undefined && turnKeys[start] === turn) {
+        return true
+      }
+      // The link may land just before its start, whose card the host appends a moment later.
+      for (let between = Math.min(start, index) + 1; between < Math.max(start, index); between++) {
+        const middle = out[between]!
+        if (
+          !rowDrawsNothing(middle) &&
+          !(middle.botItemNote && nativeChatBotNoteAskedItems(middle.botItemNote).length === 0)
+        ) {
+          return false
+        }
+      }
+      return true
     }
+    const joined = ids.map((id) => ({ id, start: startsById.get(id)?.find(nearby) }))
+    if (joined.some(({ start }) => start === undefined)) {
+      return
+    }
+    for (const { id, start } of joined) {
+      const items = linkedItems(message.botItemNote!, `${DISPATCH_REF}${id}`)
+      const kept = (joins.get(start!) ?? []).filter(
+        (item) => !items.some((linked) => linked.uid === item.uid)
+      )
+      joins.set(start!, [...kept, ...items])
+    }
+    out[index] = hidden(message)
   })
-  return joins
+  for (const [start, items] of joins) {
+    out[start] = joinedStart(out[start]!, items)
+  }
+}
+
+/** Each Started row as last joined, so a streaming turn that changes nothing about its links keeps
+ *  the same row and its card doesn't draw again. */
+const joinedStarts = new WeakMap<NativeChatMessage, { key: string; row: NativeChatMessage }>()
+
+function joinedStart(row: NativeChatMessage, items: BotItemNoteItem[]): NativeChatMessage {
+  const key = JSON.stringify(items)
+  const last = joinedStarts.get(row)
+  if (last?.key === key) {
+    return last.row
+  }
+  const joined = { ...row, agentStartItems: items }
+  joinedStarts.set(row, { key, row: joined })
+  return joined
+}
+
+/** Each item a note links to `ref` once, as of its last entry. */
+function linkedItems(note: BotItemNoteView, ref: string): BotItemNoteItem[] {
+  const items = new Map<string, BotItemNoteItem>()
+  for (const entry of note.entries) {
+    if (entry.event === 'linked' && entry.refs.includes(ref)) {
+      const { uid, number, title, status } = entry
+      items.set(uid, { uid, number, title, status })
+    }
+  }
+  return [...items.values()]
 }

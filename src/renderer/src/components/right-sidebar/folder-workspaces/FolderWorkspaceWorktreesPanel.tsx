@@ -1,5 +1,7 @@
+import { useAppStoreWithHostStatuses } from '@/store/slices/runtime-status/views/use-runtime-status-view'
 import { AttachedWorktreeCards } from '@/components/sidebar/AttachedWorktreeCards'
 import { useAppStore } from '@/store'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { useTranslate } from '@/i18n/use-translate'
 import { getAttachedWorktreesForFolderWorkspace } from './folder-workspace-attached-worktrees'
 import { selectFolderWorkspaces } from '@/store/workspaces/catalog/workspace-record-fields'
@@ -8,11 +10,13 @@ import { FolderWorkspaceEmptyState } from './folder-workspace-empty-state'
 
 export default function FolderWorkspaceWorktreesPanel(): React.JSX.Element {
   const t = useTranslate()
-  const executionHostId = useAppStore((s) => s.activeWorkspaceExecutionHostId)
-  const activeWorktreeId = useAppStore((s) => s.activeWorktreeId)
-  const activeWorkspaceKey = useAppStore((s) => s.activeWorkspaceKey)
+  const executionHostId = useAppStoreKey('activeWorkspaceExecutionHostId')
+  const activeWorktreeId = useAppStoreKey('activeWorktreeId')
+  const activeWorkspaceKey = useAppStoreKey('activeWorkspaceKey')
   const folderWorkspaces = useAppStore((s) => selectFolderWorkspaces(s))
-  const childrenByParentIdentity = useAppStore(selectSidebarChildrenByParentIdentity)
+  const childrenByParentIdentity = useAppStoreWithHostStatuses(
+    selectSidebarChildrenByParentIdentity
+  )
 
   const { folderWorkspace, childWorktrees, lineageChildrenByParentIdentity } =
     getAttachedWorktreesForFolderWorkspace({

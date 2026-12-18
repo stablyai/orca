@@ -8,8 +8,6 @@ import type { MobileStructuredThreadGoal } from '../../input/tasks/use-mobile-st
 import type { MobileStructuredMcpPanel } from '../../mcp/use-mobile-structured-mcp-panel'
 import type { MobileStructuredAccountUsage } from '../../usage/use-mobile-structured-account-usage'
 
-const NO_COMMANDS: readonly AgentSessionConversationCommand[] = []
-
 export function useMobileNativeChatStructuredComposer(args: {
   structured: boolean
   sessionCommands: ReturnType<typeof useMobileStructuredSessionCommands>
@@ -25,9 +23,8 @@ export function useMobileNativeChatStructuredComposer(args: {
   onCommandNotice: (message: string) => void
 }): MobileNativeChatStructuredComposer | null {
   const { structured, acceptsFiles, compactInstructions, files, threadGoal, mcpPanel } = args
-  const { remoteControl, accountUsage, onCommandNotice } = args
-  const conversationCommands = args.conversationCommands ?? NO_COMMANDS
-  const { commands, refresh, setMenuOpen } = args.sessionCommands
+  const { remoteControl, accountUsage, conversationCommands, onCommandNotice } = args
+  const { commands, onMenuOpen, setMenuOpen } = args.sessionCommands
   const { files: pendingFiles, attachFiles, attachPastedText, removeFiles } = files
   // Memoize commands separately so attachment changes cannot rebuild the menu catalog.
   const offersMcpPanel = mcpPanel !== null
@@ -47,7 +44,7 @@ export function useMobileNativeChatStructuredComposer(args: {
       structured
         ? {
             catalog,
-            onSlashMenuOpen: refresh,
+            onSlashMenuOpen: onMenuOpen,
             onSlashMenuDemand: setMenuOpen,
             onAttachFiles: acceptsFiles ? () => void attachFiles() : undefined,
             onAttachPastedText:
@@ -74,7 +71,7 @@ export function useMobileNativeChatStructuredComposer(args: {
       attachPastedText,
       catalog,
       pendingFiles,
-      refresh,
+      onMenuOpen,
       removeFiles,
       setMenuOpen,
       structured

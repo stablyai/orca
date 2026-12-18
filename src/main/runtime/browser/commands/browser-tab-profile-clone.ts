@@ -15,7 +15,12 @@ import type { RuntimeBrowserCommandTargets } from './browser-command-targets'
 
 export type BrowserTabProfileCloneDependencies = {
   host: BrowserClientPageOpeningHost &
-    Pick<RuntimeBrowserCommandHost, 'getAvailableAuthoritativeWindow' | 'getAuthoritativeWindow'>
+    Pick<
+      RuntimeBrowserCommandHost,
+      | 'getAvailableAuthoritativeWindowId'
+      | 'getAuthoritativeWindowId'
+      | 'ownerWindowKeyForBrowserTarget'
+    >
   targets: Pick<
     RuntimeBrowserCommandTargets,
     'requireAgentBrowserBridge' | 'resolveBrowserCommandTarget'
@@ -56,7 +61,7 @@ async function createBesideEnginePage(
   }
   const sourceTab = catalog.describeBrowserTab(sourceBrowserPageId, target.worktreeId)
   const worktreeId = sourceTab.worktreeId ?? target.worktreeId
-  if (!host.getAvailableAuthoritativeWindow()) {
+  if (host.getAvailableAuthoritativeWindowId() === null) {
     // A headless host has no renderer; `tab create` opens the clone in its offscreen browser.
     const created = await creation.browserTabCreate({
       url: sourceTab.url,
@@ -67,12 +72,22 @@ async function createBesideEnginePage(
     })
     return { browserPageId: created.browserPageId, sourceBrowserPageId }
   }
+  // Deleted while the source resolved: the copy would mount in a retired partition.
+  if (!browserSessionRegistry.getProfile(profile.id)) {
+    throw new BrowserError('invalid_argument', `Browser profile ${profile.id} was not found`)
+  }
   const created = await createBrowserTabInRenderer(
     host,
     sourceTab.url,
     worktreeId,
     profile.id,
-    profile.partition
+    profile.partition,
+    undefined,
+    undefined,
+    undefined,
+    undefined,
+    undefined,
+    { ownerPageId: sourceBrowserPageId, ...(target.hostId ? { hostId: target.hostId } : {}) }
   )
   // Do not return an inoperable clone before its webview registers.
   try {

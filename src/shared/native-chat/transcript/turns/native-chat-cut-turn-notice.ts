@@ -21,12 +21,21 @@ import {
 } from '../../../agent-session/lifecycle/records/agent-session-turn-record'
 import { agentTurnVerdict } from '../../../agent-status/lifecycle/agent-turn-outcome'
 import {
+  CONTINUED_IN_NEW_HOME_ROW_PREFIX,
   PROVIDER_EXIT_ROW_PREFIX,
   RESTART_CONTINUATION_ROW_PREFIX,
   STALE_SESSION_ROW_PREFIX
 } from '../../../agent-session/lifecycle/stopping/agent-session-stop-row-identity'
 import { isStructuredAgentSessionStartFailureRow } from '../../../agent-session/failures/structured-agent-session-start-failure-row-key'
 import { hostStatesTurnScopes } from './native-chat-turn-membership'
+import {
+  noteStreamedTextRevision,
+  rowsBesideStreamedText
+} from '../../../agent-session/view/structured-agent-session-streamed-text-rows'
+import {
+  noteRevisedInPlace,
+  revisedInPlace
+} from '../../../agent-session/view/revised-in-place-lists'
 
 const CUT_TURN_NOTICE_ROW = 'cut-turn-notice:'
 
@@ -47,11 +56,11 @@ function isCutRootTurn(item: AgentJournalRenderItem): boolean {
 }
 
 /** Match stop facts/writer identity, never tone alone (in-turn agent errors may be refusals).
- * exit explains a stop; owner-death explains the cut even after new sends; toned restart notes explain refused/disconnected/unconfirmed continuation.
- * Successful continuation notes have no tone; failed-start rows concern starts. */
+ * exit explains a stop; owner-death explains the cut even after new sends; toned restart notes explain refused/disconnected/unconfirmed continuation;
+ * a Home its own turn replaced was cut as that turn asked. Successful continuation notes have no tone; failed-start rows concern starts. */
 function stopExplanation(
   item: AgentJournalRenderItem
-): 'exit' | 'owner-death' | 'not-continued' | null {
+): 'exit' | 'owner-death' | 'not-continued' | 'replaced' | null {
   if (
     item.body.kind !== 'status' ||
     readAgentJournalTurn(item.body) ||
@@ -63,6 +72,9 @@ function stopExplanation(
   const clientMessageId = identity?.provider === 'orca' ? identity.clientMessageId : ''
   if (clientMessageId.startsWith(STALE_SESSION_ROW_PREFIX)) {
     return 'owner-death'
+  }
+  if (clientMessageId.startsWith(CONTINUED_IN_NEW_HOME_ROW_PREFIX)) {
+    return 'replaced'
   }
   if (
     readAgentSessionFailureFact(item.body.failure)?.kind === 'providerExited' ||
@@ -78,7 +90,7 @@ function stopExplanation(
 }
 
 /** Match scoped explanations or nearby conversation/legacy-unscoped rows. Exit requires no intervening send;
- * proven owner death and restart notes after their continuation message explain the cut until another turn begins. */
+ * proven owner death, restart notes after their continuation message and Home replacement explain the cut until another turn begins. */
 function explainedCutTurns(items: readonly AgentJournalRenderItem[]): Set<string> {
   const explained = new Set<string>()
   let cutNoSendSince: string | null = null
@@ -183,11 +195,20 @@ function cutTurnNotice(
   return notice
 }
 
-/** Add one provider-exit-worded notice after each unexplained cut root turn’s last row. Return the same items reference when unchanged. */
-export function withNativeChatCutTurnNotices(
+type PlacedNotices = {
+  agentName: string | undefined
+  after: ReadonlyMap<number, AgentJournalRenderItem[]>
+}
+const placedNotices = new WeakMap<readonly AgentJournalRenderItem[], PlacedNotices>()
+const noticedRows = new WeakMap<
+  readonly AgentJournalRenderItem[],
+  { placed: PlacedNotices; rows: readonly AgentJournalRenderItem[] }
+>()
+
+function cutTurnNoticesAfter(
   items: readonly AgentJournalRenderItem[],
-  context: CutTurnNoticeContext = {}
-): readonly AgentJournalRenderItem[] {
+  context: CutTurnNoticeContext
+): Map<number, AgentJournalRenderItem[]> {
   const explained = explainedCutTurns(items)
   const statesScopes = hostStatesTurnScopes(items)
   const noticesAfter = new Map<number, AgentJournalRenderItem[]>()
@@ -198,8 +219,68 @@ export function withNativeChatCutTurnNotices(
       noticesAfter.set(last, [...(noticesAfter.get(last) ?? []), notice])
     }
   })
-  if (noticesAfter.size === 0) {
+  return noticesAfter
+}
+
+/** Add one provider-exit-worded notice after each unexplained cut root turn’s last row. Return the same items reference when unchanged. */
+export function withNativeChatCutTurnNotices(
+  items: readonly AgentJournalRenderItem[],
+  context: CutTurnNoticeContext = {}
+): readonly AgentJournalRenderItem[] {
+  // Notices read no reply text, so a streaming reply's windows reuse its rows' placement.
+  const rows = rowsBesideStreamedText(items)
+  let placed = placedNotices.get(rows)
+  if (!placed || placed.agentName !== context.agentName) {
+    placed = { agentName: context.agentName, after: cutTurnNoticesAfter(rows, context) }
+    placedNotices.set(rows, placed)
+  }
+  if (placed.after.size === 0) {
     return items
   }
-  return items.flatMap((item, index) => [item, ...(noticesAfter.get(index) ?? [])])
+  const noticed = rowsWithNotices(items, placed)
+  // A text-only revision's rows stay linked to its base's, so memos over them hold while it streams.
+  if (rows !== items) {
+    noteStreamedTextRevision(noticed, rowsWithNotices(rows, placed))
+  }
+  return noticed
+}
+
+function rowsWithNotices(
+  items: readonly AgentJournalRenderItem[],
+  placed: PlacedNotices
+): readonly AgentJournalRenderItem[] {
+  const cached = noticedRows.get(items)
+  if (cached?.placed === placed) {
+    return cached.rows
+  }
+  const noticesAfter = placed.after
+  const revised = revisedInPlace(items)
+  const prior = revised && noticedRows.get(revised.from)
+  const noticed =
+    (revised &&
+      prior?.placed === placed &&
+      reviseNoticedRows(items, revised.at, prior.rows, noticesAfter)) ||
+    items.flatMap((item, index) => [item, ...(noticesAfter.get(index) ?? [])])
+  noticedRows.set(items, { placed, rows: noticed })
+  return noticed
+}
+
+/** Rows revised in place keep their notices, so each sits past the notices placed before it. */
+function reviseNoticedRows(
+  items: readonly AgentJournalRenderItem[],
+  at: readonly number[],
+  prior: readonly AgentJournalRenderItem[],
+  noticesAfter: ReadonlyMap<number, AgentJournalRenderItem[]>
+): readonly AgentJournalRenderItem[] {
+  const rows = prior.slice()
+  const positions = at.map((index) => {
+    let position = index
+    for (const [after, notices] of noticesAfter) {
+      position += after < index ? notices.length : 0
+    }
+    rows[position] = items[index]!
+    return position
+  })
+  noteRevisedInPlace(rows, prior, positions)
+  return rows
 }

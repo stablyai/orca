@@ -1,3 +1,4 @@
+import { lazyZodSchema } from '../../shared/schema/lazy-zod-schema'
 import { z } from 'zod'
 import { ConnectorErrorResponse } from '../../shared/connectors/connector-cloud-contract'
 import { cancelUnreadResponseBody } from '../lib/unread-response-body'
@@ -6,14 +7,17 @@ const DEFAULT_REQUEST_TIMEOUT_MS = 15_000
 
 // A refusal may carry words for the owner, e.g. why `host_key_limit` refused this machine; control
 // and bidi characters become spaces so they can't reshape where it is shown.
-const ConnectorRefusal = ConnectorErrorResponse.extend({
-  message: z
-    .string()
-    .max(500)
-    .transform((text) => text.replace(/[\p{Cc}\p{Cf}\u2028\u2029\s]+/gu, ' ').trim() || undefined)
-    .optional()
-    .catch(undefined)
-})
+const ConnectorRefusal = lazyZodSchema(() =>
+  ConnectorErrorResponse.extend({
+    reason: z.string().max(64).optional().catch(undefined),
+    message: z
+      .string()
+      .max(500)
+      .transform((text) => text.replace(/[\p{Cc}\p{Cf}\u2028\u2029\s]+/gu, ' ').trim() || undefined)
+      .optional()
+      .catch(undefined)
+  })
+)
 
 export type ConnectorFailure = {
   ok: false
@@ -24,6 +28,8 @@ export type ConnectorFailure = {
   retryAfterMs: number | null
   /** The cloud's words for the owner, when it sent some. */
   message?: string
+  /** The cloud's tag for its refusal, e.g. `features` on a hello_required for a feature change. */
+  reason?: string
   /** The connector-token route still refused this sign-in after the shared session refresh. */
   sessionRefused?: true
 }
@@ -80,6 +86,8 @@ export type ConnectorRequest = {
   /** Omitted for a GET or DELETE. */
   body?: unknown
   token?: string
+  /** Sent beside the content type and token. */
+  headers?: Record<string, string>
   timeoutMs?: number
   signal?: AbortSignal
 }
@@ -88,9 +96,17 @@ function failure(
   status: number | null,
   error: string | null = null,
   retryAfterMs: number | null = null,
-  message?: string
+  message?: string,
+  reason?: string
 ): ConnectorFailure {
-  return { ok: false, status, error, retryAfterMs, ...(message ? { message } : {}) }
+  return {
+    ok: false,
+    status,
+    error,
+    retryAfterMs,
+    ...(message ? { message } : {}),
+    ...(reason ? { reason } : {})
+  }
 }
 
 /** The longest Retry-After honoured; past it a timer could overflow and fire at once, in a loop. */
@@ -123,7 +139,8 @@ export async function requestConnector<TSchema extends z.ZodType>(
       method: request.method ?? 'POST',
       headers: {
         ...(request.body === undefined ? {} : { 'content-type': 'application/json' }),
-        ...(request.token ? { authorization: `Bearer ${request.token}` } : {})
+        ...(request.token ? { authorization: `Bearer ${request.token}` } : {}),
+        ...request.headers
       },
       // A redirect would replay the token to whatever origin it named.
       redirect: 'error',
@@ -139,16 +156,14 @@ export async function requestConnector<TSchema extends z.ZodType>(
       response.status,
       error.success ? error.data.error : null,
       readRetryAfterMs(response),
-      error.success ? error.data.message : undefined
+      error.success ? error.data.message : undefined,
+      error.success ? error.data.reason : undefined
     )
   }
-  // Only the contract's success counts: 204 with no body for a no-content reader, 200 with its JSON.
-  if (response.status !== 200 && response.status !== 204) {
-    await cancelUnreadResponseBody(response)
-    return failure(null)
-  }
+  // Only the contract's success counts: 204 with no body for a no-content reader, else its JSON (a
+  // 202 Accepted carries one too).
   const payload = response.status === 204 ? undefined : await readJson(response)
-  if (response.status === 200 && payload === undefined) {
+  if (response.status !== 204 && payload === undefined) {
     return failure(null)
   }
   const parsed = schema.safeParse(payload)

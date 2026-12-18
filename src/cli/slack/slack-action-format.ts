@@ -1,5 +1,6 @@
 // How `orca slack` prints each verb's answer.
 import { inlineUntrusted, untrustedContent } from '../../shared/quoted-text-fence'
+import { formatFileSize } from '../../shared/text/format-bytes'
 import type { SlackVerb } from './slack-action-args'
 
 type RefView = { ref: string; label: string }
@@ -74,7 +75,7 @@ export function formatActionResult(verb: SlackVerb | 'attach', result: ActionRes
           ),
           ...(message.files ?? []).map(
             (file) =>
-              `[Orca: file ${file.id}: ${authorName(file.name)}${file.type ? `, ${file.type}` : ''}${file.size === undefined ? '' : `, ${Math.ceil(file.size / 1024)} KB`}; --download ${file.id} saves it]`
+              `[Orca: file ${file.id}: ${authorName(file.name)}${file.type ? `, ${file.type}` : ''}${file.size === undefined ? '' : `, ${formatFileSize(file.size)}`}; --download ${file.id} saves it]`
           )
         ].join('\n')
       )
@@ -109,7 +110,20 @@ export function formatActionResult(verb: SlackVerb | 'attach', result: ActionRes
         ...(result.notices ?? [])
       ].join('\n')
     case 'react':
+    case 'pin':
       return result.target ? line(result.target) : 'Done.'
+    case 'canvas':
+    case 'list':
+      return [
+        result.target ? `Made: ${line(result.target)}` : 'Made.',
+        ...(result.url ? [`Link: ${result.url}`] : []),
+        ...(result.note ? [result.note] : [])
+      ].join('\n')
+    case 'scheduled':
+      return [
+        ...(result.target ? [line(result.target)] : []),
+        result.note ?? 'Nothing is scheduled there.'
+      ].join('\n')
     case 'edit':
       return result.target ? `Edited: ${result.target.ref}` : 'Edited.'
     case 'delete':

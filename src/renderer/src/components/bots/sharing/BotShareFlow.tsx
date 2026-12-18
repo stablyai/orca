@@ -4,10 +4,15 @@ import { useMemo, useState } from 'react'
 import { toast } from 'sonner'
 import { Dialog, DialogContent } from '@/components/ui/dialog'
 import { useTranslate } from '@/i18n/use-translate'
+import { copyLinkText } from '@/lib/clipboard/copy-link-text'
 import type { Bot } from '../../../../../shared/bot-types'
 import { BOT_SHARE_ERRORS } from '../../../../../shared/bots/bot-share-errors'
 import { useOrcaCloudSignedOut } from '../orca-cloud-signed-out'
-import { botShareFlagPage, botShareFlagSpot, type BotShareFlagSpot } from './bot-share-flags'
+import { botShareFlagPage } from './bot-share-flags'
+import {
+  botShareFlagSpot,
+  type BotShareFlagSpot
+} from '../../../../../shared/bots/bot-share-flag-spots'
 import { openBotHomeFileAtLine } from './bot-share-go-to-line'
 import type { BotShareContext, BotSharePage } from './bot-share-pages'
 import { publishBotShare, settleBotShare, stopBotShare, updateBotShare } from './bot-share-rpc'
@@ -38,7 +43,7 @@ export function BotShareFlow({
   ...props
 }: BotShareFlowProps & { link?: BotShareLink | null; shareId?: string }): React.JSX.Element {
   const signedOut = useOrcaCloudSignedOut()
-  const linkState = useBotShareLink(props.bot.id, link, signedOut, shareId)
+  const linkState = useBotShareLink(props.bot, link, signedOut, shareId)
   return <BotSharePreview {...props} linkState={linkState} />
 }
 
@@ -128,13 +133,6 @@ function ShareBody({
         noteOf(state.note) === (candidate.bot.setupNote ?? '')
       : null
 
-  const copy = async (url: string, quiet = false): Promise<void> => {
-    await window.api.ui.writeClipboardText(url)
-    if (!quiet) {
-      toast.success(t('bots.share.linkCopied', 'Link copied'))
-    }
-  }
-
   const publish = async (
     retried = false,
     shown: BotShareCandidateSummary | null = candidate
@@ -158,7 +156,7 @@ function ShareBody({
         !retried &&
         (result.code === BOT_SHARE_ERRORS.expired || result.code === BOT_SHARE_ERRORS.prepareAgain)
       ) {
-        const rebuilt = await state.select({}, shown.bot.setupNote ?? '')
+        const rebuilt = await state.select({}, { setupNote: shown.bot.setupNote ?? '' })
         if (rebuilt) {
           if (rebuilt.botDigest !== shown.botDigest) {
             setPhase({ kind: 'idle' })
@@ -197,10 +195,8 @@ function ShareBody({
     onChanged?.()
     setNav([])
     // The first link goes on the clipboard: sending it is the only thing left to do.
-    if (first) {
-      await copy(share.url, true)
-    }
-    setPhase({ kind: 'done', updated: !first, copied: first })
+    const copied = first ? await copyLinkText(share.url) : false
+    setPhase({ kind: 'done', updated: !first, copied })
   }
 
   const stop = async (): Promise<void> => {
@@ -209,7 +205,7 @@ function ShareBody({
     }
     setPhase({ kind: 'stopping' })
     setError(null)
-    const result = await settleBotShare(stopBotShare(link.shareId, bot.id))
+    const result = await settleBotShare(stopBotShare(link.shareId, bot))
     if (!result.ok) {
       setPhase({ kind: 'confirmStop' })
       setError({ message: result.error, moved: false })
@@ -244,6 +240,8 @@ function ShareBody({
       <>
         <div className={BODY}>
           <BotShareDrillIn
+            // Each page mounts fresh, so it takes focus as it opens.
+            key={nav.length}
             page={page}
             ctx={ctx}
             backLabel={nav.length > 1 ? pageTitle(nav.at(-2)!, t) : bot.name}
@@ -282,7 +280,7 @@ function ShareBody({
           <BotShareLinkBlock
             url={link.url}
             copied={done && phase.copied}
-            onCopy={() => void copy(link.url)}
+            onCopy={() => void copyLinkText(link.url, t('bots.share.linkCopied', 'Link copied'))}
             meta={
               done ? (
                 phase.updated ? (

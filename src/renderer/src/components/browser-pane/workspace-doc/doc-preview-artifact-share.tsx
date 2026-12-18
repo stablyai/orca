@@ -1,11 +1,9 @@
 import type { ArtifactWriteRequest } from '../../../../../shared/artifacts/artifacts'
-import {
-  getConnectionExecutionHostId,
-  toRuntimeExecutionHostId
-} from '../../../../../shared/execution-host/execution-host'
+import { toRuntimeExecutionHostId } from '../../../../../shared/execution-host/execution-host'
 import type { DocPreviewGrantOwner } from '../../../../../preload/api/document-preview/doc-preview-api'
 import { ArtifactPublishButton } from '@/components/artifacts/ArtifactPublishButton'
 import { ArtifactPublishPreparationError } from '@/components/artifacts/artifact-publish-flow'
+import { withSharedVisualImages } from '@/components/native-chat/media/visuals/native-chat-visual-share'
 import { isShareableHtmlPath } from '@/components/editor/panel/editor-artifact-upload'
 import type { DocPreviewGrantLocation } from '@/lib/browser/documents/doc-preview-grants'
 import {
@@ -13,7 +11,6 @@ import {
   type FileArtifactOwner
 } from '@/lib/files/artifacts/file-artifact-source-key'
 import { basename } from '@/lib/path'
-import { readRuntimeFilePreview } from '@/runtime/files/reads/runtime-file-read-client'
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
 import {
   isWindowsAbsolutePathLike,
@@ -29,26 +26,16 @@ import {
 
 /** The host a grant reads from, spelled as the editor's route for that host. */
 export function docPreviewGrantFileOwner(owner: DocPreviewGrantOwner): FileArtifactOwner {
-  return owner.kind === 'ssh'
-    ? {
-        executionHostId: getConnectionExecutionHostId(owner.connectionId),
-        runtimeEnvironmentId: null
-      }
-    : {
-        executionHostId: toRuntimeExecutionHostId(owner.environmentId),
-        runtimeEnvironmentId: owner.environmentId
-      }
+  return {
+    executionHostId: toRuntimeExecutionHostId(owner.environmentId),
+    runtimeEnvironmentId: owner.environmentId
+  }
 }
 
 async function readDocPreviewGrantFile(
   owner: DocPreviewGrantOwner,
   filePath: string
 ): Promise<RuntimeFilePreviewResult> {
-  if (owner.kind === 'ssh') {
-    // Why the connection id is kept: dropping it would read this path on this machine.
-    const context = { target: { kind: 'local' as const }, worktreeId: null, worktreePath: null }
-    return readRuntimeFilePreview({ ...context, connectionId: owner.connectionId }, filePath)
-  }
   if (owner.fileAccess === 'terminal-artifact') {
     const target = { kind: 'environment' as const, environmentId: owner.environmentId }
     const context: TerminalArtifactGrantTarget = pinTerminalArtifactGrantTarget({
@@ -130,7 +117,12 @@ export function buildDocPreviewShareControl(
       sourceKey={sourceKey}
       size="icon-xs"
       variant="muted-field-icon"
-      createRequest={() => readDocPreviewArtifactRequest(location, filePath, sourceKey)}
+      createRequest={async () =>
+        withSharedVisualImages(await readDocPreviewArtifactRequest(location, filePath, sourceKey), {
+          target: { kind: 'environment', environmentId: location.owner.environmentId },
+          path: filePath
+        })
+      }
     />
   )
 }

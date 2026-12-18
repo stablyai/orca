@@ -89,7 +89,11 @@ export function refreshJournalDomainQueueFailureReports(
 }
 
 /** The tied header group is bounded by the same 200-position construction limit as history. */
-export function readJournalDomainQueueFailure(db: Database.Database, target: Target): number {
+/** The failure holding the queue, if any: its sequence and the turn that failed. */
+export function readJournalDomainQueueFailure(
+  db: Database.Database,
+  target: Target
+): { failedAt: number; turnItemId: string | null; commandTurn: boolean } {
   const prefix = [target.sessionId, target.epoch] as const
   const rows = db
     .prepare(`WITH newest AS (
@@ -97,7 +101,7 @@ export function readJournalDomainQueueFailure(db: Database.Database, target: Tar
       WHERE source.session_id=? AND source.epoch=? AND source.hidden=0 AND source.turn_marker=1
         AND (source.queue_command_turn=0 OR source.queue_failed_outcome=0 OR source.queue_failed_at>0)
       ORDER BY source.sequence DESC, source.sequence_index DESC LIMIT 1)
-    SELECT source.item_id, source.queue_failed_at, source.queue_failure_witnessed_through,
+    SELECT source.item_id, source.queue_command_turn, source.queue_failed_at, source.queue_failure_witnessed_through,
       head.queue_failure_boundary FROM newest CROSS JOIN journal_items source
       JOIN journal_chat_state head ON head.session_id=source.session_id AND head.epoch=source.epoch
     WHERE source.session_id=? AND source.epoch=? AND source.hidden=0 AND source.turn_marker=1
@@ -110,13 +114,18 @@ export function readJournalDomainQueueFailure(db: Database.Database, target: Tar
     undefined
   )
   const failedAt = Number(winner?.queue_failed_at ?? 0)
-  return failedAt === 0
-    ? 0
-    : Math.max(
-        failedAt,
-        Number(winner?.queue_failure_boundary ?? 0) >
-          Number(winner?.queue_failure_witnessed_through ?? 0)
-          ? Number(winner?.queue_failure_boundary)
-          : 0
-      )
+  if (failedAt === 0) {
+    return { failedAt: 0, turnItemId: null, commandTurn: false }
+  }
+  return {
+    failedAt: Math.max(
+      failedAt,
+      Number(winner?.queue_failure_boundary ?? 0) >
+        Number(winner?.queue_failure_witnessed_through ?? 0)
+        ? Number(winner?.queue_failure_boundary)
+        : 0
+    ),
+    turnItemId: String(winner!.item_id),
+    commandTurn: Number(winner!.queue_command_turn) === 1
+  }
 }

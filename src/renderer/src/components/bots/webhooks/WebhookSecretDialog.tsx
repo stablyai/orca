@@ -1,3 +1,4 @@
+import { useSubmitAttempt, useFieldError } from '@/components/ui/field-error'
 import React, { useState } from 'react'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
@@ -27,12 +28,12 @@ import {
 import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import type { WebhookSummary } from '../../../../../shared/rpc-contract/webhooks-params'
 import { notifyWebhooksChanged } from './use-webhook-data'
+import { webhookErrorMessage } from './webhook-copy'
 import {
   webhookAdapterGeneratesSecret,
-  webhookAdapterTakesPastedSecret,
-  webhookErrorMessage
-} from './webhook-copy'
-import { webhookAdapterName } from '../../../../../shared/bots/webhook-card-view'
+  webhookAdapterName,
+  webhookAdapterTakesPastedSecret
+} from '../../../../../shared/bots/webhook-card-view'
 import { callWebhookHost, newWebhookOperationId, webhookErrorCode } from './webhook-host-client'
 import { copyWebhookSecret } from './webhook-secret-copy'
 
@@ -113,6 +114,8 @@ function SecretForm({
     }
   }
 
+  const [attempted, setAttempted] = useSubmitAttempt(!generates)
+  const secretError = useFieldError(attempted && !secret.trim())
   if (generated !== null) {
     return (
       <>
@@ -134,7 +137,7 @@ function SecretForm({
           </Button>
           <Button
             onClick={() =>
-              copyWebhookSecret(generated, t('bots.webhooks.secret.copied', 'Secret copied'))
+              void copyWebhookSecret(generated, t('bots.webhooks.secret.copied', 'Secret copied'))
             }
           >
             {t('bots.webhooks.secret.copy', 'Copy secret')}
@@ -149,7 +152,10 @@ function SecretForm({
       className="contents"
       onSubmit={(event) => {
         event.preventDefault()
-        void save()
+        setAttempted(true)
+        if (!saving && (generates || secret.trim())) {
+          void save()
+        }
       }}
     >
       <DialogHeader>
@@ -232,9 +238,11 @@ function SecretForm({
               id="webhook-secret-value"
               type="password"
               autoComplete="off"
+              {...secretError.props}
               value={secret}
               onChange={(event) => setSecret(event.target.value)}
             />
+            {secretError.hint}
             {choosesMode ? (
               <p className="text-xs text-muted-foreground">
                 {t(
@@ -250,7 +258,7 @@ function SecretForm({
         <Button type="button" variant="ghost" onClick={onDone}>
           {t('bots.webhooks.cancel', 'Cancel')}
         </Button>
-        <Button type="submit" disabled={saving || (!generates && secret.trim().length === 0)}>
+        <Button type="submit" disabled={saving}>
           {generates
             ? t('bots.webhooks.secret.generate', 'Generate secret')
             : t('bots.webhooks.secret.save', 'Save')}

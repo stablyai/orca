@@ -8,7 +8,9 @@ export const CONNECTOR_FAILURE_CATEGORIES = [
   'usage_limit',
   'not_set_up',
   'folder_missing',
-  'agent_error'
+  'agent_error',
+  // The machine lost track of the request (a restart it can't account for): it may have finished.
+  'unconfirmed'
 ] as const
 export type ConnectorFailureCategory = (typeof CONNECTOR_FAILURE_CATEGORIES)[number]
 
@@ -16,9 +18,14 @@ export const ConnectorFailureSchema = z.object({
   category: z.string().min(1).max(64),
   // The agent's display name, e.g. "Codex".
   agentName: z.string().min(1).max(64).optional(),
-  // Present only when the agent said which limit, or when it resets.
+  // Present only when the agent said which limit, or when it resets. `model` names the model family
+  // a `weeklyModel` limit counts against, e.g. "Fable".
   usageLimit: z
-    .object({ window: z.string().min(1).max(32).optional(), resetsAt: EpochMsSchema.optional() })
+    .object({
+      window: z.string().min(1).max(32).optional(),
+      resetsAt: EpochMsSchema.optional(),
+      model: z.string().min(1).max(32).optional()
+    })
     .optional(),
   // The machine's IANA time zone, for sources that can't show a time in each reader's own.
   timeZone: z.string().min(1).max(64).optional()

@@ -1,4 +1,6 @@
 import { agentSessionInteractionCommand } from '../options/permissions/agent-session-interaction-mode'
+import type { StructuredAgentSessionOptionWriteOptions } from '../options/reconciliation/structured-agent-session-options-write-owner'
+import { withoutClaudeVendor } from '../options/model-catalog/model-id-label'
 import type { AgentType } from '../../agent-status/contracts/agent-status-types'
 import type {
   SessionOptionDescriptor,
@@ -7,9 +9,10 @@ import type {
 import type { SlashCommandSuggestion } from '../../native-chat/input/commands/native-chat-slash-commands'
 import {
   CONVERSATION_COMMANDS,
-  STRUCTURED_AGENT_SESSION_REMOTE_CONTROL_COMMAND,
+  NEW_COMMAND_AGENTS,
   STRUCTURED_AGENT_SESSION_SLASH_COMMANDS
 } from './structured-agent-session-slash-menu'
+import * as remoteControl from './structured-agent-session-remote-control-composer'
 import type { AgentSessionConversationCommand } from '../conversation-context/agent-session-conversation-command'
 import type { AgentSessionThreadGoalChange } from '../thread-goals/agent-session-thread-goal-wire'
 import type { AgentSessionSlashCommand } from '../agent-session-wire'
@@ -23,7 +26,11 @@ export type StructuredAgentSessionComposerOptions = {
   agent?: AgentType
   snapshot: readonly SessionOptionDescriptor[]
   invokeAction: (id: string) => Promise<boolean>
-  setOption: (id: string, value: SessionOptionValue) => Promise<boolean>
+  setOption: (
+    id: string,
+    value: SessionOptionValue,
+    options?: StructuredAgentSessionOptionWriteOptions
+  ) => Promise<boolean>
   /** What the running session reported for its `/` menu; undefined until read or on an older host. */
   sessionCommands?: readonly AgentSessionSlashCommand[]
   conversationCommands?: readonly AgentSessionConversationCommand[]
@@ -70,13 +77,11 @@ function commandParts(text: string, agent?: AgentType) {
     return null
   }
   const typed = match[1]!.toLowerCase()
-  // Codex's /new starts a new chat, which its app-server would read as prose; `$` skills never share the name.
+  // Agents in NEW_COMMAND_AGENTS do not parse /new, so resolve it to the host clear command.
   const name =
-    agent === 'codex' && typed === 'new'
+    agent && NEW_COMMAND_AGENTS.has(agent) && typed === 'new'
       ? 'clear'
-      : agent === 'claude' && typed === 'rc'
-        ? STRUCTURED_AGENT_SESSION_REMOTE_CONTROL_COMMAND.name
-        : typed
+      : remoteControl.commandName(typed, agent)
   const argument = match[2]?.trim() ?? ''
   // Other commands take one line; a longer message that starts with their name is for the agent.
   return /[\n\r\u2028\u2029]/.test(argument) &&
@@ -85,13 +90,20 @@ function commandParts(text: string, agent?: AgentType) {
     : { name, typed, argument }
 }
 
-/** Claude refuses /remote-control in a chat it does not draw itself, so a Claude chat's is always Orca's. */
-function isClaudeRemoteControlCommand(
-  command: { name: string } | null,
-  agent: AgentType | undefined
+/** A typed `/compact` the agent advertised and the reporting host does not run: prompt text, not a host action. */
+function isAgentOwnedCompact(
+  typed: string,
+  ownership:
+    | Pick<StructuredAgentSessionComposerOptions, 'conversationCommands' | 'sessionCommands'>
+    | undefined
 ): boolean {
+  // Until the host reports its conversation commands, ownership is unknown and nothing passes through.
+  if (typed !== 'compact' || !ownership?.conversationCommands) {
+    return false
+  }
   return (
-    agent === 'claude' && command?.name === STRUCTURED_AGENT_SESSION_REMOTE_CONTROL_COMMAND.name
+    !ownership.conversationCommands.includes(typed) &&
+    ownership.sessionCommands?.some((entry) => entry.name.toLowerCase() === typed) === true
   )
 }
 
@@ -110,7 +122,7 @@ export function isStructuredAgentSessionComposerCommand(
   const command = commandParts(text, agent)
   return Boolean(
     (command && structuredRecognizedCommands().some((entry) => entry.name === command.name)) ||
-    isClaudeRemoteControlCommand(command, agent) ||
+    remoteControl.isClaudeCommand(command, agent) ||
     (agentSessionInteractionCommand(agent ?? '', text) !== null &&
       snapshot.some((entry) => entry.id === 'interactionMode'))
   )
@@ -122,8 +134,16 @@ export function isStructuredAgentSessionHostCommand(
   hostSetsGoals: boolean,
   agent: AgentType | undefined,
   snapshot: readonly SessionOptionDescriptor[],
-  opensMcpPanel = false
+  opensMcpPanel = false,
+  ownership?: Pick<
+    StructuredAgentSessionComposerOptions,
+    'conversationCommands' | 'sessionCommands'
+  >
 ): boolean {
+  const command = commandParts(text, agent)
+  if (command && isAgentOwnedCompact(command.typed, ownership)) {
+    return false
+  }
   return (
     isStructuredAgentSessionComposerCommand(text, agent, snapshot) ||
     (hostSetsGoals && isStructuredAgentSessionGoalCommand(text)) ||
@@ -138,9 +158,7 @@ export function prepareStructuredAgentSessionComposerCommand(
   const names = new Set(structuredRecognizedCommands().map((entry) => entry.name))
   return (text) => {
     const command = commandParts(text, agent)
-    return (
-      command !== null && (names.has(command.name) || isClaudeRemoteControlCommand(command, agent))
-    )
+    return names.has(command?.name ?? '') || remoteControl.isClaudeCommand(command, agent)
   }
 }
 
@@ -188,6 +206,18 @@ export function isBareStructuredAgentSessionGoalCommand(text: string): boolean {
   return command?.name === 'goal' && command.argument === ''
 }
 
+/** `/compact` with nothing after it, the composer's own compaction rather than agent text. */
+export function isBareStructuredAgentSessionCompactCommand(text: string): boolean {
+  const command = commandParts(text)
+  return command?.name === 'compact' && command.argument === ''
+}
+
+/** `/clear` (or `/new` where it aliases host `clear`) with nothing after it. */
+export function isBareStructuredAgentSessionClearCommand(text: string, agent?: AgentType): boolean {
+  const command = commandParts(text, agent)
+  return command?.name === 'clear' && command.argument === ''
+}
+
 function unavailable(name: string): StructuredAgentSessionCommandOutcome {
   return {
     handled: true,
@@ -200,13 +230,16 @@ export async function dispatchStructuredAgentSessionComposerCommand(
   text: string,
   controller: StructuredAgentSessionComposerOptions,
   /** A conversation command left for the host, so the composer can release its draft. */
-  onSent?: () => void
+  onSent?: () => void,
+  options?: StructuredAgentSessionOptionWriteOptions
 ): Promise<StructuredAgentSessionCommandOutcome> {
   const interaction = agentSessionInteractionCommand(controller.agent ?? '', text)
   if (interaction !== null && controller.snapshot.some((entry) => entry.id === 'interactionMode')) {
     return {
       handled: true,
-      accepted: await controller.setOption('interactionMode', interaction),
+      accepted: await (options
+        ? controller.setOption('interactionMode', interaction, options)
+        : controller.setOption('interactionMode', interaction)),
       error: null
     }
   }
@@ -238,23 +271,13 @@ export async function dispatchStructuredAgentSessionComposerCommand(
   ) {
     return { handled: false, accepted: false, error: null }
   }
-  if (isClaudeRemoteControlCommand(command, controller.agent)) {
-    if (command.argument) {
-      return {
-        handled: true,
-        accepted: false,
-        ...structuredComposerFailure('commandTakesNoArguments', { name: command.typed })
-      }
-    }
-    return controller.toggleRemoteControl
-      ? { handled: true, accepted: await controller.toggleRemoteControl(), error: null }
-      : {
-          handled: true,
-          accepted: false,
-          ...structuredComposerFailure('commandUnsupportedByHost', { name: command.typed })
-        }
+  if (remoteControl.isClaudeCommand(command, controller.agent)) {
+    return remoteControl.dispatch(command, controller.toggleRemoteControl)
   }
   if (command.name === 'clear' || command.name === 'compact') {
+    if (isAgentOwnedCompact(command.typed, controller)) {
+      return { handled: false, accepted: false, error: null }
+    }
     if (command.argument && !(command.name === 'compact' && controller.compactInstructions)) {
       return {
         handled: true,
@@ -296,11 +319,14 @@ export async function dispatchStructuredAgentSessionComposerCommand(
     }
   }
   const normalized = command.argument.toLowerCase()
+  // Claude rows read `Opus 5.5`; still accept the official `Claude Opus 5.5`.
+  const unvendored = controller.agent === 'claude' ? withoutClaudeVendor(normalized) : normalized
   const choice =
     descriptor?.kind.type === 'select'
       ? descriptor.kind.choices.find(
           (entry) =>
-            entry.value.toLowerCase() === normalized || entry.label.toLowerCase() === normalized
+            entry.value.toLowerCase() === normalized ||
+            [normalized, unvendored].includes(entry.label.toLowerCase())
         )
       : undefined
   const value = choice?.value ?? command.argument

@@ -1,6 +1,9 @@
+import { selectWorkspaceLastActivityAt } from '@/store/slices/worktrees/session/workspace-activity-stamps'
+import { useAppStoreWithHostStatuses } from '@/store/slices/runtime-status/views/use-runtime-status-view'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { RefreshCw } from 'lucide-react'
 import { useAppStore } from '@/store/index'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { Button } from '@/components/ui/button'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { cn } from '@/lib/class-names'
@@ -21,6 +24,7 @@ import { createParentPrChecksProjectionSelector } from './parent-pr-checks-proje
 import { selectFolderWorkspaces } from '@/store/workspaces/catalog/workspace-record-fields'
 import { selectSidebarChildrenByParentIdentity } from '@/store/slices/worktrees/metadata/cross-store-lineage-parents'
 import { FolderWorkspaceEmptyState } from '../../folder-workspaces/folder-workspace-empty-state'
+import { appStoreActions } from '@/store/actions'
 
 type FolderWorkspacePrChecksPanelProps = {
   isVisible?: boolean
@@ -30,15 +34,17 @@ export default function FolderWorkspacePrChecksPanel({
   isVisible = true
 }: FolderWorkspacePrChecksPanelProps): React.JSX.Element {
   const t = useTranslate()
-  const activeWorktreeId = useAppStore((s) => s.activeWorktreeId)
-  const activeWorkspaceKey = useAppStore((s) => s.activeWorkspaceKey)
+  const activeWorktreeId = useAppStoreKey('activeWorktreeId')
+  const activeWorkspaceKey = useAppStoreKey('activeWorkspaceKey')
   const folderWorkspaces = useAppStore((s) => selectFolderWorkspaces(s))
-  const childrenByParentIdentity = useAppStore(selectSidebarChildrenByParentIdentity)
-  const repos = useAppStore((s) => s.repos)
-  const settings = useAppStore((s) => s.settings)
-  const fetchHostedReviewForBranch = useAppStore((s) => s.fetchHostedReviewForBranch)
-  const fetchPRChecks = useAppStore((s) => s.fetchPRChecks)
-  const fetchPRCheckDetails = useAppStore((s) => s.fetchPRCheckDetails)
+  const childrenByParentIdentity = useAppStoreWithHostStatuses(
+    selectSidebarChildrenByParentIdentity
+  )
+  const repos = useAppStoreKey('repos')
+  const settings = useAppStoreKey('settings')
+  const fetchHostedReviewForBranch = appStoreActions.fetchHostedReviewForBranch
+  const fetchPRChecks = appStoreActions.fetchPRChecks
+  const fetchPRCheckDetails = appStoreActions.fetchPRCheckDetails
   const [refreshOutcomes, setRefreshOutcomes] = useState<
     ReadonlyMap<string, ParentPrChecksRefreshOutcome>
   >(() => new Map())
@@ -98,7 +104,17 @@ export default function FolderWorkspacePrChecksPanel({
   }, [refreshCandidates])
 
   useEffect(() => {
-    const candidates = refreshCandidatesRef.current
+    // Why at run time: the queue orders children by live activity, which the catalog row lags.
+    const { worktreeActivityStamps } = useAppStore.getState()
+    const candidates = refreshCandidatesRef.current.map((candidate) => {
+      const lastActivityAt = selectWorkspaceLastActivityAt(
+        worktreeActivityStamps,
+        candidate.worktree
+      )
+      return lastActivityAt === candidate.worktree.lastActivityAt
+        ? candidate
+        : { ...candidate, worktree: { ...candidate.worktree, lastActivityAt } }
+    })
     if (!isVisible || !folderWorkspaceId || childWorktrees.length === 0) {
       return
     }

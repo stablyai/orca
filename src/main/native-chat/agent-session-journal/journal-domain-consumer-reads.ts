@@ -23,6 +23,7 @@ import {
 import {
   readJournalDomainAcceptedSendOfRow,
   readJournalDomainEndedTurnCount,
+  readJournalDomainLatestPersonAcceptedAt,
   readJournalDomainOperationSent,
   readJournalDomainPromptItem,
   readJournalDomainRunMentions,
@@ -34,6 +35,10 @@ import {
   type JournalFirstSubmittedPrompt
 } from './journal-domain-first-submitted-prompt'
 
+import {
+  readJournalDomainTurnAttribution,
+  type JournalTurnAttribution
+} from './journal-domain-turn-attribution'
 export type JournalConsumerRead =
   | { kind: 'naming-prompt'; hostStartedAt?: number }
   | { kind: 'automation-run'; messageId: string; inputIds: readonly string[] }
@@ -42,10 +47,12 @@ export type JournalConsumerRead =
   /** Automation-result notes since the last clear, with the sends that read them. */
   | { kind: 'automation-result-notes' }
   | { kind: 'operation-window'; anchors: JournalOperationWindowAnchors }
+  | { kind: 'turn-attribution'; turnId: string; through: number }
   | { kind: 'prompt-item'; end: 'first' | 'last' }
   | { kind: 'latest-task-list' }
   | { kind: 'run-mentions'; runId: string }
   | { kind: 'turn-ran-since'; openedAt: number | null }
+  | { kind: 'latest-person-accepted-at' }
   | { kind: 'ended-turn-count' }
   | { kind: 'send-fingerprints' }
   /** Whether a send carries this id as its own or as the queued card it took. */
@@ -59,6 +66,7 @@ export type JournalConsumerReadResult =
   | { kind: 'bot-memory-sources'; sources: BotMemorySources }
   | { kind: 'automation-result-notes'; snapshot: AgentJournalSnapshot }
   | { kind: 'operation-window'; window: JournalOperationWindow }
+  | { kind: 'turn-attribution'; attribution: JournalTurnAttribution }
   | { kind: 'prompt-item'; item: AgentJournalRenderItem | null }
   | { kind: 'latest-task-list'; list: NativeChatTaskList | null }
   | {
@@ -67,6 +75,7 @@ export type JournalConsumerReadResult =
       sent: AgentJournalRenderItem[]
     }
   | { kind: 'turn-ran-since'; ran: boolean }
+  | { kind: 'latest-person-accepted-at'; at: number | null }
   | { kind: 'ended-turn-count'; count: number }
   | { kind: 'send-fingerprints'; sends: { clientMessageId: string; fingerprint: string }[] }
   | { kind: 'operation-sent'; sent: boolean }
@@ -78,6 +87,12 @@ export function readJournalDomainConsumer(
   scope: JournalSqlScope,
   operation: JournalConsumerRead
 ): JournalConsumerReadResult {
+  if (operation.kind === 'turn-attribution') {
+    return {
+      kind: operation.kind,
+      attribution: readJournalDomainTurnAttribution(scope, operation.turnId, operation.through)
+    }
+  }
   if (operation.kind === 'first-submitted-prompt') {
     return {
       kind: operation.kind,
@@ -116,6 +131,8 @@ export function readJournalDomainConsumer(
       return { kind: operation.kind, ...readJournalDomainRunMentions(scope, operation.runId) }
     case 'turn-ran-since':
       return { kind: operation.kind, ran: readJournalDomainTurnRanSince(scope, operation.openedAt) }
+    case 'latest-person-accepted-at':
+      return { kind: operation.kind, at: readJournalDomainLatestPersonAcceptedAt(scope) }
     case 'ended-turn-count':
       return { kind: operation.kind, count: readJournalDomainEndedTurnCount(scope) }
     case 'send-fingerprints':

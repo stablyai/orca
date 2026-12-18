@@ -41,6 +41,8 @@ export type LegacyWorkerRecoveryWorkspace = {
 }
 
 export type LegacyWorkerRecoveryPorts = {
+  /** Null skips loading the recovery pass: without a database it has nothing to recover or release. */
+  getExistingOrchestrationDb?: () => unknown
   preparePlan: (dispatchIds?: readonly string[]) => LegacyWorkerTerminalRecoveryPlan
   resolveWorkspace: (
     candidate: LegacyWorkerRecoveryCandidate
@@ -66,6 +68,9 @@ export type LegacyWorkerRecoveryPorts = {
   persist: (resolutions: readonly LegacyWorkerRecoveryResolution[]) => Promise<ReadonlySet<string>>
   rollback: (candidate: LegacyWorkerRecoveryCandidate) => void
   reconcileMissing: (candidate: LegacyWorkerRecoveryCandidate) => boolean
+  /** Keeps a lost worker's Dispatch for its one restart resume; false leaves today's outcome. */
+  holdForRestartResume?: (candidate: LegacyWorkerRecoveryCandidate) => boolean
+  isResuming?: (dispatchId: string) => boolean
   notifyResolution: (
     candidate: LegacyWorkerRecoveryCandidate,
     resolution: 'adopted' | 'exited'

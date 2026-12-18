@@ -11,6 +11,7 @@ import {
   readProviderControlCompletion,
   type ProviderControlCompletion
 } from './provider-control-completion'
+import { assertProviderSpawnAllowed, trackHostLaunch } from '../startup/quit/host-shutdown-state'
 import { DirectProviderStop } from './direct-provider-stop'
 import { drainDirectProviderOutput, pipeDirectProviderOutput } from './direct-provider-output-drain'
 import { pipeDirectProviderInput } from './direct-provider-input'
@@ -31,6 +32,7 @@ export class DirectProviderChild extends EventEmitter implements ProviderChild {
   connected = true
   groupVerdict: 'exited' | 'live' | 'unverifiable' = 'unverifiable'
   writerPid?: number
+  watcherPid?: number
   pid?: number
   private publication?: Promise<Ownership>
   private ownership?: Ownership
@@ -53,7 +55,7 @@ export class DirectProviderChild extends EventEmitter implements ProviderChild {
   private readonly reapRequested = Promise.withResolvers<void>()
 
   constructor(
-    private readonly raw: ProviderOwnerProcess,
+    readonly raw: ProviderOwnerProcess,
     private readonly spec: ProviderSpawnSpec,
     private readonly bootId: string
   ) {
@@ -79,16 +81,15 @@ export class DirectProviderChild extends EventEmitter implements ProviderChild {
     } else {
       this.watcherEnded.resolve()
     }
-    const gateError = (): boolean => this.cancelLaunch()
-    this.gate?.on('error', gateError)
-    const onError = (error: Error): void => {
+    this.gate?.on('error', this.cancelLaunch)
+    const onError = (error: unknown): void => {
       this.failure ??= this.reportFailure(error)
       this.cancelLaunch()
     }
     raw.once('error', onError)
     this.releaseRaw = () => {
       raw.off('error', onError).on('error', ignoreProviderTransportError)
-      this.gate?.off('error', gateError).on('error', ignoreProviderTransportError)
+      this.gate?.off('error', this.cancelLaunch).on('error', ignoreProviderTransportError)
       this.input.release()
       releaseOutput()
     }
@@ -107,13 +108,12 @@ export class DirectProviderChild extends EventEmitter implements ProviderChild {
       }
       void this.settle()
     })
-    const bootstrap = status instanceof Readable ? readBootstrapStatus(status) : null
-    this.ready = withProviderBootstrapDeadline(() => this.start(bootstrap)).catch(async (error) => {
-      this.cancelLaunch()
-      this.failure ??= this.reportFailure(error)
+    const start = () => this.start(status instanceof Readable ? readBootstrapStatus(status) : null)
+    this.ready = withProviderBootstrapDeadline(start, raw).catch(async (error: unknown) => {
+      onError(error)
       throw await this.failure
     })
-    void this.ready.catch(() => {})
+    void trackHostLaunch(this.ready).catch(() => {})
   }
 
   get leaderExited(): boolean {
@@ -143,6 +143,7 @@ export class DirectProviderChild extends EventEmitter implements ProviderChild {
     }
     const { leaderPid, watcherPid } = await bootstrap.initial
     this.writerPid = leaderPid
+    this.watcherPid = watcherPid
     if (this.canceled || this.outcome !== undefined) {
       throw new Error('Provider launch canceled before registration')
     }
@@ -161,6 +162,7 @@ export class DirectProviderChild extends EventEmitter implements ProviderChild {
       throw new Error('Provider launch canceled before execution')
     }
     bootstrap.checkGated()
+    assertProviderSpawnAllowed()
     this.released = true
     this.gate.end('g\n')
     const errno = await bootstrap.ended
@@ -184,13 +186,12 @@ export class DirectProviderChild extends EventEmitter implements ProviderChild {
     if (group.isProviderReapSignal(signal)) {
       return this.forceReap()
     }
-    if (group.isProviderTermSignal(signal)) {
-      return this.startTerm()
-    }
-    return group.signalLiveDirectProviderRoot(this, signal)
+    return group.isProviderTermSignal(signal)
+      ? this.startTerm()
+      : group.signalLiveDirectProviderRoot(this, signal)
   }
 
-  private cancelLaunch(): boolean {
+  private readonly cancelLaunch = (): boolean => {
     this.canceled = true
     this.gate?.destroy()
     return this.forceReap()
@@ -279,8 +280,9 @@ export class DirectProviderChild extends EventEmitter implements ProviderChild {
   }
 
   private reportFailure(error: unknown): Promise<Error> {
-    const notify = (failure: Error): void => notifyProviderChild(this, 'error', failure)
-    return reportProviderLaunchFailure(error, this.spec, notify)
+    return reportProviderLaunchFailure(error, this.spec, (f) =>
+      notifyProviderChild(this, 'error', f)
+    )
   }
 
   private async settle(): Promise<void> {

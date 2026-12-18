@@ -1,136 +1,128 @@
 import { describe, expect, it } from 'vitest'
+import { REPO_SEARCH_REFS_MAX_LIMIT } from '../git/refs/repo-search-limits'
+import type { BaseRefSearchResult } from '../repository/repo-types'
 import {
   buildSmartWorkspaceSourceRows,
-  getVisibleBranchResults,
-  shouldHoldSourceResultsForQuery
+  getBranchSearchRequest
 } from './smart-workspace-source-results'
-import {
-  isSmartWorkspaceLinearIssueIntentMatch,
-  parseBoundedSmartWorkspaceLinearIssueInput,
-  prioritizeSmartWorkspaceLinearIssueResults
-} from './smart-workspace-linear-intent'
 
-describe('Branch source results', () => {
-  it('hides held branch results when the live query diverges from the settled query', () => {
-    expect(
-      getVisibleBranchResults({
-        mode: 'branches',
-        value: 'bug',
-        selectedRepoId: 'repo-1',
-        resultRepoId: 'repo-1',
-        resultQuery: 'feat',
-        branches: [{ refName: 'origin/feature', localBranchName: 'feature' }]
-      })
-    ).toEqual([])
+function buildBranchRows(
+  branches: BaseRefSearchResult[],
+  options: {
+    excludedBranchNames?: ReadonlySet<string>
+    value?: string
+    mode?: 'branches' | 'smart'
+    resultLimit?: number
+  } = {}
+) {
+  return buildSmartWorkspaceSourceRows({
+    branches,
+    excludedBranchNames: options.excludedBranchNames,
+    githubItems: [],
+    gitlabAvailable: false,
+    gitlabItems: [],
+    linearAvailable: false,
+    linearIssues: [],
+    mode: options.mode ?? 'branches',
+    resultLimit: options.resultLimit ?? 12,
+    value: options.value ?? ''
   })
+}
 
-  it('drops a short settled query once the live query grows far beyond a typing delta', () => {
-    // Prefix-only retention would show f results under fix-unrelated-payment-bug.
+describe('getBranchSearchRequest', () => {
+  it('over-fetches by excludedCount and caps at REPO_SEARCH_REFS_MAX_LIMIT', () => {
     expect(
-      getVisibleBranchResults({
+      getBranchSearchRequest({
+        disabled: false,
+        textOnly: false,
         mode: 'branches',
-        value: 'fix-unrelated-payment-bug',
         selectedRepoId: 'repo-1',
-        resultRepoId: 'repo-1',
-        resultQuery: 'f',
-        branches: [{ refName: 'origin/foo', localBranchName: 'foo' }]
+        query: 'feat',
+        limit: 12,
+        excludedCount: 30
       })
-    ).toEqual([])
+    ).toEqual({ repoId: 'repo-1', query: 'feat', limit: 42 })
+
     expect(
-      shouldHoldSourceResultsForQuery({ resultQuery: 'f', value: 'fix-unrelated-payment-bug' })
-    ).toBe(false)
-    expect(shouldHoldSourceResultsForQuery({ resultQuery: 'feat', value: 'featu' })).toBe(true)
-    expect(shouldHoldSourceResultsForQuery({ resultQuery: 'feat', value: 'feature/x' })).toBe(false)
-  })
-
-  it('gives Jira intent exclusive ownership of Smart results', () => {
-    const jiraIssue = {
-      id: 'jira-1',
-      key: 'ORCA-123',
-      siteId: 'site-1',
-      title: 'Link Jira'
-    } as never
-    const rows = buildSmartWorkspaceSourceRows({
-      mode: 'smart',
-      value: 'https://company.atlassian.net/browse/ORCA-123',
-      branches: [{ refName: 'origin/main', localBranchName: 'main' }],
-      githubItems: [{ repoId: 'repo-a', type: 'issue', number: 1, title: 'GitHub' } as never],
-      gitlabItems: [{ repoId: 'repo-a', type: 'issue', number: 2, title: 'GitLab' } as never],
-      linearIssues: [{ id: 'linear-1', identifier: 'ENG-1', title: 'Linear' } as never],
-      jiraIntent: true,
-      jiraIssue,
-      gitlabAvailable: true,
-      linearAvailable: true,
-      resultLimit: 12
-    })
-
-    expect(rows).toEqual([{ kind: 'jira', value: 'jira-site-1-ORCA-123', issue: jiraIssue }])
+      getBranchSearchRequest({
+        disabled: false,
+        textOnly: false,
+        mode: 'branches',
+        selectedRepoId: 'repo-1',
+        query: '',
+        limit: 12,
+        excludedCount: 5_000
+      })
+    ).toEqual({ repoId: 'repo-1', query: '', limit: REPO_SEARCH_REFS_MAX_LIMIT })
   })
 })
 
-describe('Linear issue source input', () => {
-  const issueUrl = 'https://linear.app/stably/issue/STA-4084/restore-osc-133-shell-integration'
+describe('buildSmartWorkspaceSourceRows branch filtering', () => {
+  it('drops local refs/heads checked out in other worktrees while keeping refs/remotes rows', () => {
+    const rows = buildBranchRows(
+      [
+        { refName: 'refs/heads/feat/busy', localBranchName: 'feat/busy' },
+        { refName: 'refs/remotes/origin/feat/busy', localBranchName: 'feat/busy' },
+        { refName: 'refs/heads/feat/free', localBranchName: 'feat/free' }
+      ],
+      { excludedBranchNames: new Set(['feat/busy']) }
+    )
 
-  it('keeps the exact Linear URL result ahead of provider result caps', () => {
-    const exactIssue = {
-      id: 'stably-issue',
-      identifier: 'STA-4084',
-      url: issueUrl
-    } as never
-    const rows = buildSmartWorkspaceSourceRows({
-      mode: 'smart',
-      value: issueUrl,
-      branches: Array.from({ length: 12 }, (_, index) => ({
-        refName: `origin/provider-result-${index}`,
-        localBranchName: `provider-result-${index}`
-      })),
-      githubItems: Array.from({ length: 12 }, (_, index) => ({
-        repoId: 'repo-1',
-        type: 'issue',
-        number: index + 1
-      })) as never,
-      gitlabItems: [],
-      linearIssues: [exactIssue],
-      gitlabAvailable: false,
-      linearAvailable: true,
-      linearUrlIntentOwnsResults: true,
+    expect(rows.map((row) => (row.kind === 'branch' ? row.refName : row.kind))).toEqual([
+      'refs/remotes/origin/feat/busy',
+      'refs/heads/feat/free'
+    ])
+  })
+
+  it('returns an empty list when all returned local branches are busy', () => {
+    const rows = buildBranchRows(
+      [
+        { refName: 'refs/heads/main', localBranchName: 'main' },
+        { refName: 'refs/heads/feat/a', localBranchName: 'feat/a' },
+        { refName: 'refs/heads/feat/b', localBranchName: 'feat/b' }
+      ],
+      { excludedBranchNames: new Set(['main', 'feat/a', 'feat/b']) }
+    )
+
+    expect(rows).toEqual([])
+  })
+
+  it('does not offer create-branch when the query exactly matches a busy local branch', () => {
+    const rows = buildBranchRows(
+      [{ refName: 'refs/heads/feat/busy', localBranchName: 'feat/busy' }],
+      { excludedBranchNames: new Set(['feat/busy']), value: 'feat/busy' }
+    )
+
+    expect(rows).toEqual([])
+  })
+
+  it('offers create-branch when the query does not match any branch', () => {
+    const rows = buildBranchRows(
+      [{ refName: 'refs/heads/feat/busy', localBranchName: 'feat/busy' }],
+      { excludedBranchNames: new Set(['feat/busy']), value: 'feat/brand-new' }
+    )
+
+    expect(rows).toEqual([
+      { kind: 'create-branch', value: 'create-branch', name: 'feat/brand-new' }
+    ])
+  })
+
+  it('fills up to resultLimit available branches when 30+ branches include many busy ones', () => {
+    const busy = Array.from({ length: 25 }, (_, i) => `feat/busy-${i}`)
+    const free = Array.from({ length: 15 }, (_, i) => `feat/free-${i}`)
+    const branches: BaseRefSearchResult[] = [...busy, ...free].map((name) => ({
+      refName: `refs/heads/${name}`,
+      localBranchName: name
+    }))
+
+    const rows = buildBranchRows(branches, {
+      excludedBranchNames: new Set(busy),
       resultLimit: 12
     })
 
-    expect(rows.map((row) => row.kind)).toEqual(['use-name', 'linear'])
-    expect(rows[0]).toMatchObject({ kind: 'use-name', value: 'use-name', name: issueUrl })
-    expect(rows[1]).toMatchObject({ value: 'linear-stably-issue', issue: exactIssue })
-  })
-
-  it('prioritizes only the issue from the URL organization', () => {
-    const otherWorkspace = {
-      id: 'other-issue',
-      identifier: 'STA-4084',
-      url: 'https://linear.app/other/issue/STA-4084'
-    } as never
-    const exactIssue = {
-      id: 'stably-issue',
-      identifier: 'STA-4084',
-      url: issueUrl
-    } as never
-    const unrelatedIssue = {
-      id: 'unrelated-issue',
-      identifier: 'STA-9999',
-      url: 'https://linear.app/stably/issue/STA-9999'
-    } as never
-
+    expect(rows).toHaveLength(13)
     expect(
-      prioritizeSmartWorkspaceLinearIssueResults(issueUrl, [
-        otherWorkspace,
-        unrelatedIssue,
-        exactIssue
-      ]).map((issue) => issue.id)
-    ).toEqual(['stably-issue', 'other-issue', 'unrelated-issue'])
-    expect(
-      isSmartWorkspaceLinearIssueIntentMatch(
-        parseBoundedSmartWorkspaceLinearIssueInput(issueUrl)!,
-        otherWorkspace
-      )
-    ).toBe(false)
+      rows.every((row) => row.kind === 'branch' && row.localBranchName.startsWith('feat/free-'))
+    ).toBe(true)
   })
 })

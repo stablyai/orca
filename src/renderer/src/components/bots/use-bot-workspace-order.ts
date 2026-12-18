@@ -1,17 +1,19 @@
 import { useEffect, useMemo, useRef } from 'react'
 import { useAppStore } from '@/store'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { getIndexedRepoMap } from '@/store/repos/repository-catalog-index'
 import { useOrderHeldWhileEngaged } from '@/components/sidebar/worktree-list/listing/use-order-hold'
 import type { Worktree } from '../../../../shared/worktree/types'
 import { rankWorktreesForSort } from '../../../../shared/sidebar-list/sorting/smart-sort'
 import { ranksFollowPersistedOrder } from '../../../../shared/sidebar-list/sorting/smart-sort-phase'
 import { getWorktreeHostIdentity } from '../../../../shared/worktree/host-qualified-identity'
+import { botSmartSortSources } from './bot-smart-sort-sources'
 
 /** A bot's workspaces in the project list's Smart order, held still while the pointer is on the bots list. */
 export function useBotWorkspaceOrder(worktrees: readonly Worktree[]): Worktree[] {
   // Re-rank when the project list does, so a bot's lines never move more often than its rows.
-  const settledSortEpoch = useAppStore((s) => s.settledSortEpoch)
-  const sortOrderEpoch = useAppStore((s) => s.sortOrderEpoch)
+  const settledSortEpoch = useAppStoreKey('settledSortEpoch')
+  const sortOrderEpoch = useAppStoreKey('sortOrderEpoch')
   // Latched like the project list: once live, Smart stays live after the activity ends.
   const latchedRef = useRef(false)
   const persistedRankTrigger = ranksFollowPersistedOrder('smart', latchedRef.current)
@@ -24,8 +26,9 @@ export function useBotWorkspaceOrder(worktrees: readonly Worktree[]): Worktree[]
       sortBy: 'smart',
       latched: latchedRef.current,
       repoMap: getIndexedRepoMap(state.repos),
+      // oxlint-disable-next-line react/purity -- smart-sort intentionally snapshots wall time on each recompute.
       now: Date.now(),
-      sources: state
+      sources: botSmartSortSources(state)
     })
     return {
       ids: ranked.sorted.map(getWorktreeHostIdentity),

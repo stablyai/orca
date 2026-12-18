@@ -22,14 +22,18 @@ const JUSTIFY: Readonly<Record<string, string>> = {
   between: 'justify-between'
 }
 const OVERFLOW: Readonly<Record<string, string>> = {
-  clip: 'overflow-hidden',
+  // Why: `clip` clips only the x axis for every template box, so a dense label's taller line box can paint past its row instead of cropping CJK glyphs.
+  clip: 'overflow-x-clip',
   visible: 'overflow-visible'
 }
 // Markers Orca's own code and tests select on; a template may only reuse these.
 const MARKERS: Readonly<Record<string, string>> = {
   'parent-content': 'data-worktree-card-parent-content',
   'meta-row': 'data-worktree-card-meta-row',
-  'hover-trigger': 'data-worktree-card-hover-trigger'
+  'hover-trigger': 'data-worktree-card-hover-trigger',
+  'delete-covers-status': 'data-worktree-card-delete-covers-status',
+  'delete-covers-end': 'data-worktree-card-delete-covers-end',
+  'delete-covers-trailing': 'data-worktree-card-delete-covers-trailing'
 }
 
 const BOX_PROPS = [
@@ -43,6 +47,7 @@ const BOX_PROPS = [
   'inset',
   'overflow',
   'hoverGroup',
+  'anchor',
   'marker'
 ] as const
 
@@ -68,11 +73,16 @@ function boxAttrs(
       props.grow === true && 'flex-1',
       props.keep === true && 'shrink-0',
       props.push === true && 'ml-auto',
+      props.push === true &&
+        props.keep === true &&
+        '@max-[260px]/card-body:has-[>[data-worktree-card-host-badge][data-drop-at-narrow]:only-child]:hidden',
       props.inset === 'end' && 'pr-1.5',
       props.inset === 'start' && 'pl-1',
       props.inset === 'hair' && 'pr-px',
       pick(OVERFLOW, props.overflow),
-      props.hoverGroup === true && 'group/worktree-card'
+      props.hoverGroup === true && 'group/worktree-card',
+      props.anchor === true && 'relative',
+      props.marker === 'hover-trigger' && '@container/card-body'
     ),
     ...(marker ? { [marker]: '' } : {})
   }

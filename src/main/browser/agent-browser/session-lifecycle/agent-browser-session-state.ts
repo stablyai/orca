@@ -16,4 +16,7 @@ export type SessionState = {
   activeProcess: ChildProcess | null
   // agent-browser keeps the `snapshot --delta` baseline in this session's daemon.
   hasDeltaBaseline?: boolean
+  // True while `exec frame` has scoped agent-browser to a child iframe; clears on cross-document did-navigate or `frame main`.
+  scopedToChildFrame?: boolean
+  clearChildFrameNavListener?: () => void
 }

@@ -1,10 +1,9 @@
-import { readPiSessionHeader, samePiDirectory } from './pi-session-header'
+import { piConversationFiles, readPiSessionHeader, samePiDirectory } from './pi-session-header'
 export { readPiSessionHeader, samePiDirectory } from './pi-session-header'
 import { isAbsolute } from 'node:path'
 import { agentSessionRefusalError } from '../../../../shared/agent-session/failures/agent-session-wire-refusals'
 import {
   agentSessionProviderHandleChainHead,
-  type AgentSessionProviderHandleChain,
   type AgentSessionProviderHandleLink
 } from '../../../../shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle'
 import { agentSessionProviderHandleKey } from '../../../../shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle-encoding'
@@ -29,7 +28,7 @@ import type { StructuredAgentLaunchPartResolver } from '../../../runtime/agent-s
 import { isWindowsProcessStartTimeAvailable } from '../../../windows/windows-process-table'
 import { sessionIdFromFileName } from '../../../ai-vault/parsing/session-scanner-accumulator'
 import {
-  PI_RPC_SESSION_ENV_TO_DELETE,
+  withPiVisualsEnv,
   piToolLimit,
   withoutPiCallerEnv,
   type PiRpcLaunchOptions
@@ -38,11 +37,13 @@ import {
   ensurePiBackgroundWorkBridge,
   type PiBackgroundWorkLaunch
 } from '../background-work/rpc-background-work-bridge'
+import { piBackgroundCompactionLaunchFields } from '../compaction/rpc-background-compaction-extension'
 import { piTitlebarExtensionService } from '../../managed-extensions/titlebar-extension-service'
 import type { StructuredAgentSessionLogger } from '../../../native-chat/agent-session-wire/host/structured-agent-session-logger'
 import { linkedSkillsSection } from '../../../native-chat/native-chat-skill-roots'
 import { writeAcpInstructionsFile } from '../../../acp/launch/acp-instructions'
-import { withBotLaunchToolsEnv } from '../../../bots/bot-launch-tools'
+import { deliverHostMcpServersBesideConfig } from '../../../mcp-servers/session-host-mcp-delivery'
+import { withSessionMcpToolsEnv } from '../../../mcp-servers/session-mcp-tools'
 import {
   PI_BOT_TOOLS_EXTENSION_FILE,
   PI_BOT_TOOLS_EXTENSION_SOURCE,
@@ -57,6 +58,8 @@ export type PiRpcResolvedLaunch = PiRpcLaunchOptions & {
   lineage?: readonly string[]
   /** Pi shrinks every image it is sent, including ones queued mid-turn. */
   shrinksImages?: true
+  /** Pi >= 1.0.4 accepts `--no-tools --no-mcp` (used by isolated background-compaction helpers). */
+  supportsLimitedTools?: true
 }
 export type PiRpcLaunchPartDeps = {
   resolveCommand?: typeof resolveCliCommand
@@ -198,9 +201,17 @@ export function piRpcLaunchPart(
     if (launchVersion.status === 'tooOld') {
       throw AgentCliInstallationError.tooOld('pi', launchVersion)
     }
+    const visuals = await basis.visuals()
     const linked = await basis.linkedSkills()
     // Only a folder with skills; Pi loads every SKILL.md under it, links included.
     const linkedRoot = linked.projects.length > 0 ? linked.root : null
+    // A bot's own skills too: Pi skips its home's .agents/skills links until the user trusts the
+    // folder, and drops a skill it reaches both ways because both resolve to the same file.
+    const skillDirs = [
+      ...(visuals ? [visuals.skill.skillsRoot] : []),
+      ...(await basis.ownSkills()),
+      ...(linkedRoot ? [linkedRoot.skillsRoot] : [])
+    ]
     const instructions = await basis.instructions(
       linkedSkillsSection(linked.projects, linkedRoot ? [] : linked.projects)
     )
@@ -208,7 +219,8 @@ export function piRpcLaunchPart(
       ? await writeAcpInstructionsFile(deps.dataDirectory, identity.sessionId, instructions)
       : undefined
     const tools = piToolLimit(basis.readOnly, launchVersion)
-    const botTools = await basis.toolServers()
+    // Pi registers each server beside its own; a host-list server named like one of them stays out.
+    const botTools = await deliverHostMcpServersBesideConfig(basis, 'pi', { env, cwd })
     const botServers = piBotToolsConfig(botTools)
     // Chat loads extensions from its agent dir, so subagent rows need the current status extension there.
     if (deps.managedExtensionsEnabled?.()) {
@@ -224,6 +236,13 @@ export function piRpcLaunchPart(
           })
         ))
     )()
+    const bgCompaction = await piBackgroundCompactionLaunchFields({
+      tools,
+      hasBackgroundWork: backgroundWork !== null,
+      launchVersion,
+      prefixArgs,
+      logger: deps.logger
+    })
     return {
       launch: {
         command,
@@ -237,8 +256,9 @@ export function piRpcLaunchPart(
         ...(forkFile ? { forkFile } : {}),
         ...(replacement ? { replacement } : {}),
         ...(backgroundWork ? { backgroundWork } : {}),
+        ...bgCompaction,
         ...(instructionsFile ? { instructionsFile } : {}),
-        ...(linkedRoot ? { skillDirs: [linkedRoot.skillsRoot] } : {}),
+        ...(skillDirs.length > 0 ? { skillDirs } : {}),
         ...(tools ? { tools } : {}),
         ...(botServers
           ? {
@@ -257,25 +277,9 @@ export function piRpcLaunchPart(
           ? { shrinksImages: true as const }
           : {})
       },
-      env: withBotLaunchToolsEnv(withoutPiCallerEnv(env), botTools),
-      inheritedEnvToDelete: PI_RPC_SESSION_ENV_TO_DELETE
+      ...withPiVisualsEnv(withSessionMcpToolsEnv(withoutPiCallerEnv(env), botTools), visuals)
     }
   }
-}
-
-/** Follow resumes and directory forks to the original session; forks preserve entry IDs. */
-function piConversationFiles(chain: AgentSessionProviderHandleChain): string[] {
-  const files: string[] = []
-  for (const link of chain.toReversed()) {
-    if (link.handle.transport !== 'jsonl-rpc' || link.handle.agent !== 'pi') {
-      break
-    }
-    files.push(link.handle.nativeId)
-    if (link.origin !== 'resumed' && link.origin !== 'forked') {
-      break
-    }
-  }
-  return files
 }
 
 export function piRpcProviderLink(

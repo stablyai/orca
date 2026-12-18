@@ -1,595 +1,435 @@
-import { describe, expect, it, vi } from 'vitest'
-import { agentJournalSubmissionKey } from '../../shared/agent-session/journal/agent-session-journal-item-key'
-import type { AgentSessionTurnCompletionEvent } from '../../shared/agent-session/view/agent-session-turn-completion-wire'
-import { CONNECTOR_PATHS } from '../../shared/connectors/connector-cloud-contract'
-import { postConnectorBotMessage } from '../connector-cloud/connector-replies'
+import { describe, expect, it } from 'vitest'
+import type { AutomationRun } from '../../shared/automations/history/automation-run'
+import { normalizeLoadedAutomationRuns } from '../persistence/loading-store/profile-loading/normalize-loaded-state-collections'
+import type { PersistedState } from '../../shared/orca-profiles/persisted-state-types'
+import type { OwnerNotice } from '../runtime/push/notifications/runtime-mobile-notification-controller'
+import type { AutomationResultNote } from '../../shared/bots/bot-automation-result-note'
 import { makeTestBot } from './bot.test-fixture'
-import { BOT_QUIET_MARKER } from '../../shared/bot-quiet-result'
+import {
+  createBotAutomationDispatcher,
+  type BotAutomationSessions
+} from '../automations/bot-automation-launch'
+import { createAutomationLaunchGate } from '../automations/launch/automation-launch-gate'
+import type { Automation } from '../../shared/automations/automation-definition'
+import { parseAgentSessionOperationTimestamp } from '../../shared/agent-session/lifecycle/operations/agent-session-host-authority'
+import { automationRunOperationId } from '../automations/launch/automation-run-operation'
 import {
   deliverBotRunResult,
   type BotRunDeliveryDependencies,
   type BotRunResult
 } from './bot-run-results'
-import { watchBotTurnEnds } from './bot-run-turn-watch'
 
-const SESSION = 'session-1'
+const NOTICE =
+  "This run's message was answered together with another message, so its result wasn't posted."
 
-function deps(overrides: Partial<BotRunDeliveryDependencies> = {}) {
-  return {
-    sendToChat: vi.fn<BotRunDeliveryDependencies['sendToChat']>(async () => undefined),
-    noteToChat: vi.fn<BotRunDeliveryDependencies['noteToChat']>(async () => undefined),
-    postAsBot: vi.fn<BotRunDeliveryDependencies['postAsBot']>(async () => ({
-      ok: true as const,
-      value: undefined
-    })),
-    notify: vi.fn<BotRunDeliveryDependencies['notify']>(),
+const BOT = makeTestBot({ name: 'Ada', chatSessionId: 'owner-home' })
+
+function harness(overrides?: Partial<BotRunDeliveryDependencies>) {
+  const notices: OwnerNotice[] = []
+  const notes: AutomationResultNote[] = []
+  const runNotes: string[] = []
+  const deps: BotRunDeliveryDependencies = {
+    sendToChat: async () => {},
+    noteToChat: async (_bot, _home, note) => {
+      notes.push(note)
+    },
+    homeOf: () => 'owner',
+    postAsBot: async () => ({ ok: true, value: {} }),
     cloudSignedOut: () => false,
-    noteToRun: vi.fn<BotRunDeliveryDependencies['noteToRun']>(async () => undefined),
-    replyInThread: vi.fn<BotRunDeliveryDependencies['replyInThread']>(async () => ({
-      ok: true as const,
-      value: {}
-    })),
-    turnForOf: vi.fn<BotRunDeliveryDependencies['turnForOf']>(async () => 'owner' as const),
+    noteToRun: async (_sessionId, _noteId, text) => {
+      runNotes.push(text)
+    },
+    replyInThread: async () => ({ ok: true, value: {} }),
+    postToOwner: async () => ({
+      ok: true,
+      target: {
+        source: 'lark',
+        externalId: 'cli_1:open_id:ou_owner',
+        label: 'your Feishu / Lark DM',
+        lastUsedAt: 0
+      }
+    }),
+    turnForOf: async () => 'owner',
+    notify: (notice) => {
+      notices.push(notice)
+    },
     ...overrides
   }
+  return { deps, notices, notes, runNotes }
 }
 
-function result(overrides: Partial<BotRunResult> = {}): BotRunResult {
+function makeResult(overrides?: {
+  automation?: Partial<BotRunResult['automation']>
+  run?: Partial<BotRunResult['run']>
+  target?: Partial<BotRunResult['target']>
+  ended?: BotRunResult['ended']
+}): BotRunResult {
   return {
-    automation: { id: 'auto-1', name: 'Morning digest', dtstart: 1 },
-    run: { id: 'run-1', trigger: 'scheduled' },
-    bot: makeTestBot(),
-    target: { runsIn: 'new', resultsTo: 'chat' },
-    sessionId: SESSION,
-    ended: { outcome: 'success', message: 'Two PRs merged overnight.' },
-    ...overrides
+    automation: {
+      id: 'auto-1',
+      name: 'Morning check',
+      dtstart: 1,
+      bot: { botId: BOT.id, runsIn: 'new', resultsTo: { channel: 'C123' } },
+      ...overrides?.automation
+    },
+    run: { id: 'run-1', trigger: 'scheduled', createdAt: 1_700_000_000_000, ...overrides?.run },
+    bot: BOT,
+    target: {
+      runsIn: 'new',
+      resultsTo: { channel: 'C123' },
+      letBotReact: false,
+      ...overrides?.target
+    },
+    sessionId: 'orca_session_id:run-session-1',
+    ended: overrides?.ended ?? { outcome: 'success', message: 'All green.' }
   }
 }
 
-describe('deliverBotRunResult', () => {
-  it("posts the result to the event's thread and leaves its delivery notice on the run", async () => {
-    const notice = "Scout won't take this as a request."
-    const delivery = deps({
-      replyInThread: vi.fn<BotRunDeliveryDependencies['replyInThread']>(async () => ({
-        ok: true as const,
-        value: { notices: [notice] }
-      }))
-    })
-    const thread = { source: 'slack' as const, externalId: 'trigger:abc' }
-
+describe('a run answered together with another message', () => {
+  it('completes: its prompt was handled in the turn that answered it', async () => {
     const completion = await deliverBotRunResult(
-      delivery,
-      result({ target: { runsIn: 'chat', resultsTo: 'thread', threadPost: thread } })
+      {} as BotRunDeliveryDependencies,
+      {
+        ended: { unavailable: 'shared' }
+      } as BotRunResult
     )
-
-    expect(completion).toMatchObject({ status: 'completed' })
-    expect(delivery.replyInThread).toHaveBeenCalledWith(
-      thread,
-      'run-result:run-1',
-      'Two PRs merged overnight.',
-      'owner'
-    )
-    expect(delivery.noteToRun).toHaveBeenCalledWith(SESSION, 'result-notices:run-1', notice)
+    expect(completion).toEqual({ status: 'completed', outputSnapshot: null, error: NOTICE })
   })
 
-  it("leaves a new conversation's result in the bot's Chat as a note, starting no turn", async () => {
-    const delivery = deps()
-
-    const completion = await deliverBotRunResult(delivery, result())
-
-    expect(completion).toMatchObject({ status: 'completed' })
-    expect(delivery.noteToChat).toHaveBeenCalledWith(
-      expect.objectContaining({ id: 'bot-1' }),
-      expect.objectContaining({
-        automationId: 'auto-1',
-        automationName: 'Morning digest',
-        runId: 'run-1',
-        sessionId: SESSION,
-        trigger: 'schedule',
-        outcome: 'finished',
-        result: 'Two PRs merged overnight.'
-      })
-    )
-    expect(delivery.sendToChat).not.toHaveBeenCalled()
-  })
-
-  it("leaves a failure note and saves the provider's error on the run", async () => {
-    const delivery = deps()
-
-    const completion = await deliverBotRunResult(
-      delivery,
-      result({
-        automation: { id: 'auto-2', name: 'Hook echo', dtstart: Number.MAX_SAFE_INTEGER },
-        ended: { outcome: 'failure', message: '', error: 'API Error: 503 Service unavailable' }
-      })
-    )
-
-    expect(completion).toEqual({
+  it('reads as completed when an older build stored it as failed', () => {
+    const run = {
+      id: 'r1',
+      automationId: 'a1',
+      runNumber: 25,
       status: 'dispatch_failed',
-      error: 'API Error: 503 Service unavailable'
-    })
-    expect(delivery.noteToChat).toHaveBeenCalledWith(
-      expect.anything(),
-      expect.objectContaining({
-        trigger: 'event',
-        outcome: 'couldNotFinish',
-        result: "The bot's turn ended without finishing (failure)."
-      })
+      error: NOTICE,
+      createdAt: 1,
+      scheduledFor: 1
+    } as AutomationRun
+    const other = { ...run, id: 'r2', runNumber: 26, error: 'Could not start.' }
+    let saved = false
+    const runs = normalizeLoadedAutomationRuns(
+      { automationRuns: [run, other] } as PersistedState,
+      () => (saved = true)
     )
-    expect(delivery.sendToChat).not.toHaveBeenCalled()
+    expect(runs.map((r) => r.status)).toEqual(['completed', 'dispatch_failed'])
+    expect(saved).toBe(true)
   })
+})
 
-  it('says on the run when the note could not be added', async () => {
-    const completion = await deliverBotRunResult(
-      deps({
+describe('deliverBotRunResult status table', () => {
+  type Case = {
+    name: string
+    result: BotRunResult
+    deps?: Partial<BotRunDeliveryDependencies>
+    status: 'completed' | 'dispatch_failed'
+    alert: boolean
+    homeNote: 'couldNotFinish' | 'finished' | null
+    errorMatch?: RegExp
+  }
+
+  const cases: Case[] = [
+    {
+      name: 'empty reply to Slack channel',
+      result: makeResult({ ended: { outcome: 'success', message: '   ' } }),
+      status: 'dispatch_failed',
+      alert: true,
+      homeNote: 'couldNotFinish',
+      errorMatch: /no message to deliver/
+    },
+    {
+      name: 'empty reply to Linear issue',
+      result: makeResult({
+        target: { runsIn: 'new', resultsTo: { linearIssue: 'STA-1' }, letBotReact: false },
+        ended: { outcome: 'success', message: '' }
+      }),
+      status: 'dispatch_failed',
+      alert: true,
+      homeNote: 'couldNotFinish'
+    },
+    {
+      name: 'empty reply to thread',
+      result: makeResult({
+        target: { runsIn: 'new', resultsTo: 'thread', letBotReact: false },
+        ended: { outcome: 'success', message: '' }
+      }),
+      status: 'dispatch_failed',
+      alert: true,
+      homeNote: 'couldNotFinish'
+    },
+    {
+      name: 'empty reply to Chat from new conversation',
+      result: makeResult({
+        target: { runsIn: 'new', resultsTo: 'chat', letBotReact: false },
+        ended: { outcome: 'success', message: '' }
+      }),
+      status: 'dispatch_failed',
+      alert: true,
+      homeNote: 'couldNotFinish'
+    },
+    {
+      name: 'postFailed on channel',
+      result: makeResult(),
+      deps: {
+        postAsBot: async () => ({ ok: false, status: 500, error: 'boom', retryAfterMs: null })
+      },
+      status: 'dispatch_failed',
+      alert: true,
+      homeNote: 'couldNotFinish',
+      errorMatch: /couldn't be posted/
+    },
+    {
+      name: 'cloudOff on channel',
+      result: makeResult(),
+      deps: { postAsBot: () => null },
+      status: 'dispatch_failed',
+      alert: true,
+      homeNote: 'couldNotFinish',
+      errorMatch: /Orca Cloud isn't connected/
+    },
+    {
+      name: 'signedOut on channel',
+      result: makeResult(),
+      deps: { cloudSignedOut: () => true },
+      status: 'dispatch_failed',
+      alert: true,
+      homeNote: 'couldNotFinish',
+      errorMatch: /Not posted to Slack/
+    },
+    {
+      name: 'chatFailed when sending to Chat',
+      result: makeResult({
+        target: { runsIn: 'new', resultsTo: 'chat', letBotReact: true }
+      }),
+      deps: {
+        sendToChat: async () => {
+          throw new Error('chat down')
+        }
+      },
+      status: 'dispatch_failed',
+      alert: true,
+      homeNote: 'couldNotFinish',
+      errorMatch: /couldn't be sent to the bot's Chat/
+    },
+    {
+      name: 'noteToChat failed when leaving finished note',
+      result: makeResult({
+        target: { runsIn: 'new', resultsTo: 'chat', letBotReact: false }
+      }),
+      deps: {
         noteToChat: async () => {
-          throw new Error('journal_read_only')
+          throw new Error('journal down')
+        }
+      },
+      status: 'dispatch_failed',
+      alert: true,
+      homeNote: null,
+      errorMatch: /couldn't be added to the bot's Chat/
+    },
+    {
+      name: 'notInThread when event run missed its thread',
+      result: makeResult({
+        automation: { bot: { botId: BOT.id, runsIn: 'new', resultsTo: 'thread' } },
+        run: { id: 'run-1', trigger: 'event' },
+        target: { runsIn: 'new', resultsTo: 'none', letBotReact: false }
+      }),
+      status: 'dispatch_failed',
+      alert: true,
+      homeNote: 'couldNotFinish',
+      errorMatch: /didn't link this event to a thread/
+    },
+    {
+      name: 'postFailed on threadPost',
+      result: makeResult({
+        target: {
+          runsIn: 'new',
+          resultsTo: 'thread',
+          letBotReact: false,
+          threadPost: { source: 'slack', externalId: 'T1' }
         }
       }),
-      result()
-    )
-
-    expect(completion).toMatchObject({
-      status: 'completed',
-      error: "The result couldn't be added to the bot's Chat."
-    })
-  })
-
-  it("sends the result to the bot's Chat as a message from the run when the bot is to react", async () => {
-    const delivery = deps()
-
-    const completion = await deliverBotRunResult(
-      delivery,
-      result({ target: { runsIn: 'new', resultsTo: 'chat', letBotReact: true } })
-    )
-
-    expect(completion).toMatchObject({
-      status: 'completed',
-      outputSnapshot: { content: 'Two PRs merged overnight.' }
-    })
-    expect(delivery.sendToChat).toHaveBeenCalledWith(
-      expect.objectContaining({ id: 'bot-1' }),
-      'Result of "Morning digest":\n\nTwo PRs merged overnight.',
-      expect.objectContaining({ kind: 'agent' })
-    )
-    expect(delivery.postAsBot).not.toHaveBeenCalled()
-    expect(delivery.noteToChat).not.toHaveBeenCalled()
-  })
-
-  it('says so when an event run meant for its thread got none, and posts nothing', async () => {
-    const delivery = deps()
-    const threaded = { botId: 'bot-1', runsIn: 'new' as const, resultsTo: 'thread' as const }
-    const missed = await deliverBotRunResult(
-      delivery,
-      result({
-        automation: { id: 'auto-1', name: 'Morning digest', dtstart: 1, bot: threaded },
-        run: { id: 'run-1', trigger: 'event' },
-        target: { runsIn: 'new', resultsTo: 'none' }
-      })
-    )
-    expect(missed.error).toBe(
-      "Orca Cloud didn't link this event to a thread, so the result stayed in this run's conversation."
-    )
-    const manual = await deliverBotRunResult(
-      delivery,
-      result({
-        automation: { id: 'auto-1', name: 'Morning digest', dtstart: 1, bot: threaded },
-        run: { id: 'run-2', trigger: 'manual' },
-        target: { runsIn: 'new', resultsTo: 'none' }
-      })
-    )
-    expect(manual.error).toBeUndefined()
-    expect(delivery.postAsBot).not.toHaveBeenCalled()
-    expect(delivery.sendToChat).not.toHaveBeenCalled()
-    expect(delivery.noteToChat).not.toHaveBeenCalled()
-  })
-
-  it("leaves a run answered in its event's thread there, with no note in the Chat", async () => {
-    const delivery = deps()
-    const threaded = { botId: 'bot-1', runsIn: 'new' as const, resultsTo: 'thread' as const }
-    const completion = await deliverBotRunResult(
-      delivery,
-      result({
-        automation: { id: 'auto-1', name: 'Morning digest', dtstart: 1, bot: threaded },
-        run: { id: 'run-1', trigger: 'event' },
-        target: { runsIn: 'new', resultsTo: 'thread' }
-      })
-    )
-    expect(completion).toMatchObject({ status: 'completed' })
-    expect(completion.error).toBeUndefined()
-    expect(delivery.noteToChat).not.toHaveBeenCalled()
-    expect(delivery.sendToChat).not.toHaveBeenCalled()
-    expect(delivery.postAsBot).not.toHaveBeenCalled()
-  })
-
-  it("leaves a Chat run's result where it already is", async () => {
-    const delivery = deps()
-
-    await deliverBotRunResult(delivery, result({ target: { runsIn: 'chat', resultsTo: 'chat' } }))
-
-    expect(delivery.sendToChat).not.toHaveBeenCalled()
-    expect(delivery.noteToChat).not.toHaveBeenCalled()
-  })
-
-  it('posts the channel result and leaves its delivery notice on the run', async () => {
-    const notice = "Scout won't take this as a request."
-    const delivery = deps({
-      postAsBot: vi.fn<BotRunDeliveryDependencies['postAsBot']>(async () => ({
-        ok: true as const,
-        value: { notices: [notice] }
-      }))
-    })
-    const completion = await deliverBotRunResult(
-      delivery,
-      result({ target: { runsIn: 'new', resultsTo: { channel: 'C123' } } })
-    )
-    expect(completion.error).toBeUndefined()
-    expect(delivery.postAsBot).toHaveBeenCalledWith(expect.objectContaining({ id: 'bot-1' }), {
-      postId: 'run-1',
-      channelId: 'C123',
-      text: 'Two PRs merged overnight.',
-      turnFor: 'owner'
-    })
-    expect(delivery.noteToRun).toHaveBeenCalledWith(SESSION, 'result-notices:run-1', notice)
-  })
-
-  it('says in the run, signed out, that its result was not posted to Slack', async () => {
-    const delivery = deps({ cloudSignedOut: () => true })
-
-    const completion = await deliverBotRunResult(
-      delivery,
-      result({ target: { runsIn: 'new', resultsTo: { channel: 'C123' } } })
-    )
-
-    expect(delivery.postAsBot).not.toHaveBeenCalled()
-    expect(completion.error).toBe('Not posted to Slack: this computer is signed out of Orca.')
-    expect(delivery.noteToRun).toHaveBeenCalledWith(
-      SESSION,
-      'result-not-posted:run-1',
-      'Not posted to Slack: this computer is signed out of Orca.'
-    )
-  })
-
-  it('posts to a place named by ref through the actions route, once per run', async () => {
-    const postAsBot = vi.fn<BotRunDeliveryDependencies['postAsBot']>(async () => ({
-      ok: true as const,
-      value: undefined
-    }))
-    const delivery = deps({ postAsBot })
-    for (const resultsTo of [
-      { channel: 'C123', ref: 'slack:T1:C123', label: '#eng' },
-      { linearIssue: 'ENG-7', ref: 'linear:org-1:issue-7', label: 'ENG-7 Flaky login' }
-    ]) {
-      await deliverBotRunResult(delivery, result({ target: { runsIn: 'new', resultsTo } }))
-    }
-    expect(postAsBot.mock.calls.map(([, body]) => body)).toEqual([
-      {
-        postId: 'run-1',
-        ref: 'slack:T1:C123',
-        text: 'Two PRs merged overnight.',
-        turnFor: 'owner'
+      deps: {
+        replyInThread: async () => ({ ok: false, status: 503, error: 'down', retryAfterMs: null })
       },
-      { postId: 'run-1', ref: 'linear:org-1:issue-7', text: 'Two PRs merged overnight.' }
-    ])
-  })
-
-  it('comments on the Linear issue once per run', async () => {
-    const delivery = deps()
-
-    const completion = await deliverBotRunResult(
-      delivery,
-      result({ target: { runsIn: 'new', resultsTo: { linearIssue: 'ENG-123' } } })
-    )
-
-    expect(completion.error).toBeUndefined()
-    expect(delivery.postAsBot).toHaveBeenCalledWith(expect.objectContaining({ id: 'bot-1' }), {
-      postId: 'run-1',
-      issue: 'ENG-123',
-      text: 'Two PRs merged overnight.'
-    })
-  })
-
-  it('posts nothing when the cloud is off, and says so on the run', async () => {
-    const completion = await deliverBotRunResult(
-      deps({ postAsBot: () => null }),
-      result({ target: { runsIn: 'new', resultsTo: { channel: 'C123' } } })
-    )
-
-    expect(completion).toMatchObject({
+      status: 'dispatch_failed',
+      alert: true,
+      homeNote: 'couldNotFinish',
+      errorMatch: /couldn't be posted/
+    },
+    {
+      name: 'backgroundTimedOut',
+      result: makeResult({
+        ended: { outcome: 'success', message: 'Still working...', backgroundTimedOut: true }
+      }),
+      status: 'dispatch_failed',
+      alert: true,
+      homeNote: 'couldNotFinish',
+      errorMatch: /Background work did not finish within 30 minutes/
+    },
+    {
+      name: 'non-delivery in runsIn chat alerts without Home Chat note',
+      result: makeResult({
+        target: { runsIn: 'chat', resultsTo: { channel: 'C123' }, letBotReact: false },
+        ended: { outcome: 'success', message: '' }
+      }),
+      status: 'dispatch_failed',
+      alert: true,
+      homeNote: null
+    },
+    {
+      name: 'quiet marker (NO_REPLY) completes silently',
+      result: makeResult({ ended: { outcome: 'success', message: 'NO_REPLY' } }),
       status: 'completed',
-      error: "Orca Cloud isn't connected, so the result wasn't posted."
-    })
-  })
-
-  it('delivers nothing for a quiet result or for Nowhere', async () => {
-    for (const run of [
-      result({ ended: { outcome: 'success', message: `Nothing new.\n${BOT_QUIET_MARKER}\n` } }),
-      result({ target: { runsIn: 'new', resultsTo: 'none' } })
-    ]) {
-      const delivery = deps()
-      expect(await deliverBotRunResult(delivery, run)).toMatchObject({ status: 'completed' })
-      expect(delivery.sendToChat).not.toHaveBeenCalled()
-      expect(delivery.noteToChat).not.toHaveBeenCalled()
-      expect(delivery.postAsBot).not.toHaveBeenCalled()
-    }
-  })
-
-  it('posts nothing anywhere when its own reply is unavailable, and says why', async () => {
-    for (const resultsTo of ['chat', { channel: 'C123' }, { linearIssue: 'ENG-123' }] as const) {
-      const delivery = deps()
-
-      const completion = await deliverBotRunResult(
-        delivery,
-        result({ target: { runsIn: 'new', resultsTo }, ended: { unavailable: 'removed' } })
-      )
-
-      expect(completion).toEqual({
-        status: 'dispatch_failed',
-        error:
-          "This run's message was removed from the Chat before it was sent, so no result was sent."
-      })
-      expect(delivery.sendToChat).not.toHaveBeenCalled()
-      expect(delivery.postAsBot).not.toHaveBeenCalled()
-      expect(delivery.notify).not.toHaveBeenCalled()
-    }
-  })
-
-  it("tells the owner when a run couldn't finish, if they asked to be told", async () => {
-    const delivery = deps()
-
-    const completion = await deliverBotRunResult(
-      delivery,
-      result({ ended: { outcome: 'failure', message: 'partial' } })
-    )
-
-    expect(completion.status).toBe('dispatch_failed')
-    // Banner only: the failed turn already pushed to the phone.
-    expect(delivery.notify).toHaveBeenCalledWith(
-      expect.objectContaining({
-        id: 'bot-could-not-finish:bot-1:Morning digest',
-        title: "Reviewer couldn't finish",
-        body: '"Morning digest" ended before it finished.',
-        phone: false
-      })
-    )
-    expect(delivery.sendToChat).not.toHaveBeenCalled()
-
-    const quiet = deps()
-    await deliverBotRunResult(
-      quiet,
-      result({
-        bot: makeTestBot({
-          notifications: { needsPermission: true, taskComplete: true, couldNotFinish: false }
-        }),
-        ended: { outcome: 'cancellation', message: '' }
-      })
-    )
-    expect(quiet.notify).not.toHaveBeenCalled()
-  })
-})
-
-describe('watchBotTurnEnds', () => {
-  const SEND = { sessionId: SESSION, clientMessageId: 'message-1', fingerprint: '' }
-  const TURN_ITEM = 'turn-item-1'
-  const opener = agentJournalSubmissionKey(SEND.clientMessageId)
-  const row = { revision: 1, observedAt: 1 }
-
-  /** The run's journal: its message, the turn it opened, and that turn's answer. Mutable. */
-  function feed() {
-    let emit: (event: AgentSessionTurnCompletionEvent) => void = () => {}
-    const dispose = vi.fn()
-    const state: {
-      turn: Record<string, unknown>
-      question: 'pending' | 'answered' | null
-      submission: Record<string, unknown>
-      /** Whether the agent that asked is still running. */
-      live: boolean
-    } = {
-      turn: { state: 'completed', outcome: 'success' },
-      question: null,
-      submission: { dispatchState: 'accepted', reason: null },
-      live: true
-    }
-    const host = {
-      subscribeTurnCompletions: vi.fn(
-        (subscriber: { emit: (event: AgentSessionTurnCompletionEvent) => void }) => {
-          emit = subscriber.emit
-          return dispose
-        }
-      ),
-      subscribe: vi.fn(async () => () => {}),
-      currentWork: vi.fn(() => ({
-        scope: { isCurrentItem: () => state.live, owesSend: () => false }
-      })),
-      history: vi.fn(async () => ({ ok: true, page: { queuedMessages: [] } })),
-      journalReads: async () => ({
-        operationWindow: async () => ({
-          complete: true,
-          snapshot: {
-            submissions: [
-              {
-                clientMessageId: SEND.clientMessageId,
-                fence: 1,
-                payloadFingerprint: '',
-                providerItemId: null,
-                submittedAt: 1,
-                resolvedAt: 1,
-                ...state.submission
-              }
-            ],
-            items: [
-              {
-                ...row,
-                itemId: opener,
-                sequence: 1,
-                turnScope: { kind: 'thread' },
-                body: { kind: 'message', role: 'user', blocks: [{ type: 'text', text: 'Go' }] }
-              },
-              ...(state.submission.dispatchState === 'rejected'
-                ? []
-                : [
-                    {
-                      ...row,
-                      itemId: TURN_ITEM,
-                      sequence: 2,
-                      turnScope: { kind: 'thread' },
-                      body: { kind: 'turn', turnId: 't1', userItemId: opener, ...state.turn }
-                    },
-                    {
-                      ...row,
-                      itemId: 'i1',
-                      sequence: 3,
-                      turnScope: { kind: 'turn', turnItemId: TURN_ITEM },
-                      body: {
-                        kind: 'message',
-                        role: 'assistant',
-                        blocks: [{ type: 'text', text: 'Done.' }]
-                      }
-                    }
-                  ]),
-              ...(state.question
-                ? [
-                    {
-                      ...row,
-                      itemId: 'q1',
-                      sequence: 4,
-                      turnScope: { kind: 'turn', turnItemId: TURN_ITEM },
-                      body: {
-                        kind: 'question',
-                        question: 'Which branch?',
-                        options: [],
-                        resolution: { state: state.question === 'pending' ? 'pending' : 'answered' }
-                      }
-                    }
-                  ]
-                : [])
-            ]
-          }
+      alert: false,
+      homeNote: null
+    },
+    {
+      name: 'resultsTo none with empty reply completes silently',
+      result: makeResult({
+        automation: { bot: { botId: BOT.id, runsIn: 'new', resultsTo: 'none' } },
+        target: { runsIn: 'new', resultsTo: 'none', letBotReact: false },
+        ended: { outcome: 'success', message: '' }
+      }),
+      status: 'completed',
+      alert: false,
+      homeNote: null
+    },
+    {
+      name: 'owner delivery succeeds even when Orca Cloud is signed out',
+      result: makeResult({
+        automation: { bot: { botId: BOT.id, runsIn: 'new', resultsTo: 'owner' } },
+        target: { runsIn: 'new', resultsTo: 'owner', letBotReact: false }
+      }),
+      deps: { cloudSignedOut: () => true },
+      status: 'completed',
+      alert: false,
+      homeNote: null
+    },
+    {
+      name: 'owner delivery failure fails the run and alerts owner',
+      result: makeResult({
+        automation: { bot: { botId: BOT.id, runsIn: 'new', resultsTo: 'owner' } },
+        target: { runsIn: 'new', resultsTo: 'owner', letBotReact: false }
+      }),
+      deps: {
+        postToOwner: async () => ({
+          ok: false,
+          reason: 'no_owner_connector',
+          message: 'No paired owner DM is connected.'
         })
+      },
+      status: 'dispatch_failed',
+      alert: true,
+      homeNote: 'couldNotFinish',
+      errorMatch: /No paired owner DM is connected/
+    },
+    {
+      name: 'runsIn chat with resultsTo chat and empty reply completes silently',
+      result: makeResult({
+        target: { runsIn: 'chat', resultsTo: 'chat', letBotReact: false },
+        ended: { outcome: 'success', message: '' }
+      }),
+      status: 'completed',
+      alert: false,
+      homeNote: null
+    }
+  ]
+
+  it.each(cases)(
+    '$name',
+    async ({ result, deps: depOverrides, status, alert, homeNote, errorMatch }) => {
+      const h = harness(depOverrides)
+      const completion = await deliverBotRunResult(h.deps, result)
+      expect(completion.status).toBe(status)
+      if (errorMatch) {
+        expect(completion.error).toMatch(errorMatch)
+      }
+      if (alert) {
+        expect(h.notices).toHaveLength(1)
+        expect(h.notices[0]).toMatchObject({
+          title: "Ada couldn't finish",
+          body: '"Morning check" couldn\'t deliver its result.'
+        })
+        expect(h.notices[0]?.phone).toBeUndefined()
+      } else {
+        expect(h.notices).toHaveLength(0)
+      }
+      if (homeNote) {
+        expect(h.notes).toHaveLength(1)
+        expect(h.notes[0]?.outcome).toBe(homeNote)
+      } else {
+        expect(h.notes).toHaveLength(0)
+      }
+    }
+  )
+
+  it('reconciles a released run session as failed when delivery fails despite a successful turn', async () => {
+    const released: ({ succeeded: boolean } | undefined)[] = []
+    const send = { sessionId: 's-1', clientMessageId: 'm-1', fingerprint: 'f' }
+    const sessions: BotAutomationSessions = {
+      startConversation: async () => send,
+      sendToBotChat: async () => send,
+      sendToSession: async () => send,
+      release: async (_sessionId, reconcile) => {
+        released.push(reconcile ? { succeeded: reconcile.succeeded } : undefined)
+      },
+      sendToChat: async () => send,
+      homeOf: () => 'owner'
+    }
+    const h = harness({ cloudSignedOut: () => true })
+    const dispatch = createBotAutomationDispatcher(sessions, {
+      watch: async () => ({
+        next: async () => ({ outcome: 'success', message: 'Report ready.' }),
+        dispose: () => {}
+      }),
+      deliver: (result) => deliverBotRunResult(h.deps, result),
+      couldNotStart: () => {}
+    })
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: createBotAutomationDispatcher reads only these automation fields.
+    const automation = {
+      id: 'auto-1',
+      name: 'Morning check',
+      prompt: 'Check status.',
+      enabled: true,
+      dtstart: 1,
+      bot: { botId: BOT.id, runsIn: 'new', resultsTo: { channel: 'C123' } }
+    } as Automation
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: createBotAutomationDispatcher reads only these run fields.
+    const run = {
+      id: 'run-1',
+      trigger: 'scheduled',
+      title: 'Morning check',
+      scheduledFor: 100
+    } as AutomationRun
+    const launched = await dispatch({
+      automation,
+      run,
+      target: { ok: true, cwd: '/', bot: BOT, workspaceId: 'w1', runsIn: 'new' },
+      gate: createAutomationLaunchGate(() => true)
+    })
+    const completion = await launched.completion
+    expect(completion?.status).toBe('dispatch_failed')
+    expect(released).toEqual([{ succeeded: false }])
+  })
+
+  it('sends Chat results with a valid run-derived operation id for idempotent retries', async () => {
+    const messageIds: string[] = []
+    const h = harness({
+      sendToChat: async (_bot, _home, _text, _from, messageId) => {
+        messageIds.push(messageId)
+      }
+    })
+    const run = { id: 'run-chat-42', createdAt: 1_700_000_000_000 }
+    const completion = await deliverBotRunResult(
+      h.deps,
+      makeResult({
+        run,
+        target: { runsIn: 'new', resultsTo: 'chat', letBotReact: true }
       })
-    }
-    const end = (sessionId: string) =>
-      emit({
-        type: 'completion',
-        completion: {
-          scope: {
-            executionHostId: 'local',
-            wslDistro: null,
-            workspaceId: 'folder:w1',
-            workspaceKind: 'folder'
-          },
-          sessionId,
-          turnId: 't1',
-          outcome: 'success',
-          completedAt: 1
-        }
-      })
-    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the fake implements the host members the watch reads.
-    const watch = watchBotTurnEnds(host as unknown as Parameters<typeof watchBotTurnEnds>[0])
-    return {
-      watch,
-      state,
-      end,
-      emit: (event: AgentSessionTurnCompletionEvent) => emit(event),
-      dispose
-    }
-  }
-
-  it('reads a turn that ended before the run asked, and only its own answer', async () => {
-    const { watch, end, dispose } = feed()
-    end('other-session')
-
-    expect(await watch.next(SEND)).toEqual({ outcome: 'success', message: 'Done.' })
-    expect(dispose).toHaveBeenCalled()
-  })
-
-  it('waits past a turn that stopped on a question for the user', async () => {
-    const { watch, state, end } = feed()
-    state.question = 'pending'
-    const next = watch.next(SEND)
-    let settled = false
-    void next.then(() => (settled = true))
-    await vi.waitFor(() => expect(settled).toBe(false))
-
-    state.question = 'answered'
-    end(SESSION)
-    await expect(next).resolves.toMatchObject({ outcome: 'success' })
-  })
-
-  it('does not wait on a question an agent that has since stopped left behind', async () => {
-    const { watch, state } = feed()
-    state.question = 'pending'
-    state.live = false
-
-    await expect(watch.next(SEND)).resolves.toEqual({ outcome: 'success', message: 'Done.' })
-  })
-
-  it('ends on a failure even while a question waits', async () => {
-    const { watch, state } = feed()
-    state.question = 'pending'
-    state.turn = { state: 'completed', outcome: 'failure' }
-
-    await expect(watch.next(SEND)).resolves.toMatchObject({ outcome: 'failure' })
-  })
-
-  it('fails a run whose message the agent refused before any turn', async () => {
-    const { watch, state } = feed()
-    state.submission = {
-      dispatchState: 'rejected',
-      reason: "You've hit your usage limit.",
-      answeredInTurn: null
-    }
-
-    await expect(watch.next(SEND)).resolves.toEqual({ outcome: 'failure', message: '' })
-  })
-
-  it('fails the run when the feed ends before its turn does', async () => {
-    const { watch, state, emit } = feed()
-    state.turn = { state: 'running' }
-    emit({ type: 'end' })
-
-    await expect(watch.next(SEND)).rejects.toThrow('Orca stopped watching this run')
-  })
-})
-
-describe('postConnectorBotMessage', () => {
-  it("posts to the bot's posts route and reads its empty answer", async () => {
-    const call = vi.fn()
-    call.mockResolvedValue({ ok: true, value: undefined })
-
-    await postConnectorBotMessage(
-      { call },
-      'bot-1',
-      { postId: 'run-1', channelId: 'C123', text: 'hi' },
-      new AbortController().signal,
-      Math.random
     )
-
-    expect(call).toHaveBeenCalledWith(
-      `${CONNECTOR_PATHS.bots}/bot-1/posts`,
-      { v: 1, postId: 'run-1', channelId: 'C123', text: 'hi' },
-      expect.anything(),
-      expect.anything()
-    )
-  })
-
-  it("comments on a Linear issue through the bot's Linear comments route", async () => {
-    const call = vi.fn()
-    call.mockResolvedValue({ ok: true, value: undefined })
-
-    await postConnectorBotMessage(
-      { call },
-      'bot-1',
-      { postId: 'run-1', issue: 'ENG-123', text: 'hi' },
-      new AbortController().signal,
-      Math.random
-    )
-
-    expect(call).toHaveBeenCalledWith(
-      `${CONNECTOR_PATHS.bots}/bot-1/linear/comments`,
-      { v: 1, postId: 'run-1', issue: 'ENG-123', text: 'hi' },
-      expect.anything(),
-      expect.anything()
-    )
+    expect(completion.status).toBe('completed')
+    const expectedId = automationRunOperationId(run, 'run-result')
+    expect(messageIds).toEqual([expectedId])
+    expect(parseAgentSessionOperationTimestamp(expectedId)).toBe(run.createdAt)
   })
 })

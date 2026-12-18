@@ -1,4 +1,9 @@
 // Which paired servers list bots here, kept in step with the server catalog and each server's connection.
+import {
+  runtimeStatusSubscriptionsFor,
+  subscribeStoreWithStatuses,
+  type RuntimeStatuses
+} from '@/store/slices/runtime-status/views/runtime-status-subscriptions'
 import { BOTS_MOBILE_RUNTIME_CAPABILITY } from '../../../shared/bot-runtime-capabilities'
 import type { BotChangeScope } from '../../../shared/bots/bot-change-scope'
 import {
@@ -6,6 +11,17 @@ import {
   toRuntimeExecutionHostId,
   type ExecutionHostId
 } from '../../../shared/execution-host/execution-host'
+import {
+  readAnsweredRelayedWslMachines,
+  readRelayedWslHosts,
+  subscribeRelayedWslHosts
+} from '../../../shared/remote-runtime/relay/relayed-wsl-hosts'
+import type { RelayedWslHostView } from '../../../shared/remote-runtime/relay/relayed-wsl-host-view'
+import {
+  hostInvalidatedByRepair,
+  listRelayedWslBotHosts,
+  relayedWslHostPairing
+} from './bot-host-listing-relayed'
 import { lastVerifiedRuntimeStatus } from '../../../shared/remote-runtime/host-status/runtime-host-status'
 import { runtimeHostConnectionStateForEntry } from '@/runtime/hosts/connections/runtime-host-connection-state'
 import type { AppState } from '@/store/types'
@@ -27,18 +43,36 @@ import {
 import { keptBotHomes } from './bot-host-kept-homes'
 import { retainListedBotGroupHosts } from './bot-group-catalog-snapshot'
 import { emitBotsChangedWindowEvent } from './bots-changed-window-event'
+import { advanceBotHostGeneration, noteBotHostCameBack } from './bot-host-link-read'
+import type { SharedBotHostView } from '../../../shared/bots/shared-bot-hosts'
+import { sharedBotPlaceholder } from './shared-bot-placeholder'
+import {
+  readSharedBotHosts,
+  sharedBotHostsHydrated,
+  subscribeSharedBotHosts
+} from '@/runtime/hosts/shared-bot-hosts/shared-bot-host-catalog'
 
-export type BotHostListingInput = Pick<
+type BotHostListingStoreState = Pick<
   AppState,
-  | 'runtimeEnvironments'
-  | 'runtimeStatusByEnvironmentId'
-  | 'runtimeEnvironmentCatalogHydrated'
-  | 'folderWorkspaces'
+  'runtimeEnvironments' | 'runtimeEnvironmentCatalogHydrated' | 'folderWorkspaces'
 >
+
+export type BotHostListingInput = BotHostListingStoreState & {
+  runtimeStatusByEnvironmentId: RuntimeStatuses
+  /** Agents other people shared with this account: listed live while their relay link is. */
+  sharedBotHosts?: readonly SharedBotHostView[]
+  /** Whether `sharedBotHosts` is main's answer yet; before it, no shared agent's kept list is dropped. */
+  sharedBotHostsHydrated?: boolean
+  /** Paired machines' own WSL hosts, reached through those machines (relayed-wsl-hosts.ts). */
+  relayedWslHosts?: readonly RelayedWslHostView[]
+  /** Paired machines that have answered a WSL host list this session; omitted hosts on them are gone. */
+  answeredRelayedMachines?: ReadonlySet<string>
+}
 
 type HostRead = {
   state: (hostId: ExecutionHostId) => BotHostState | null
   updateNeeded: readonly ExecutionHostId[]
+  keptHostIds?: readonly ExecutionHostId[]
 }
 
 /**
@@ -73,43 +107,95 @@ export function computeBotHostListing(
       updateNeeded.push(hostId)
     }
   }
+  const pairedMachineIds = new Set((input.runtimeEnvironments ?? []).map((env) => env.id))
+  listRelayedWslBotHosts(input, pairedMachineIds, previous, hosts, updateNeeded)
+  const sharedBotHosts = input.sharedBotHosts ?? []
+  for (const shared of sharedBotHosts) {
+    hosts.push({
+      hostId: toRuntimeExecutionHostId(shared.environmentId),
+      state: shared.link === 'live' ? 'live' : shared.accepting ? 'connecting' : 'offline',
+      placeholder: sharedBotPlaceholder(shared)
+    })
+  }
   return { hosts, updateNeeded }
 }
+
+const NO_DROPPED_HOSTS: ReadonlySet<ExecutionHostId> = new Set()
+let lastMachinePairings: ReadonlyMap<string, string> = new Map()
 
 /**
  * Keeps the bot hosts in step with the app store. A server that comes back, or is newly listed,
  * re-reads through its own bots-changed event, so every bot view reads that one server again.
  */
 export function syncBotHostListing(input: BotHostListingInput, webClient: boolean): void {
-  if (input.runtimeEnvironmentCatalogHydrated) {
-    retainKeptBotHostLists(
-      new Map(
-        (input.runtimeEnvironments ?? []).map((env) => [
-          toRuntimeExecutionHostId(env.id),
-          // The server's key and its pairing: a re-pair to another server under the same id changes it.
-          `${env.hostKeyFingerprint ?? ''}|${env.pairingRevision ?? ''}`
-        ])
-      )
+  let keptHostIds: readonly ExecutionHostId[] | undefined
+  let droppedHostIds: ReadonlySet<ExecutionHostId> = NO_DROPPED_HOSTS
+  const repairedMachines = new Set<string>()
+  if (input.runtimeEnvironmentCatalogHydrated && (input.sharedBotHostsHydrated ?? true)) {
+    const machines = new Map(
+      (input.runtimeEnvironments ?? []).map((env): [string, string] => [
+        env.id,
+        // The server's key and its pairing: a re-pair to another server under the same id changes it.
+        `${env.hostKeyFingerprint ?? ''}|${env.pairingRevision ?? ''}`
+      ])
     )
+    for (const [id, pairing] of machines) {
+      const previousPairing = lastMachinePairings.get(id)
+      if (previousPairing !== undefined && previousPairing !== pairing) {
+        repairedMachines.add(id)
+      }
+    }
+    lastMachinePairings = machines
+    const paired = new Map([
+      ...[...machines].map(([id, pairing]): [ExecutionHostId, string] => [
+        toRuntimeExecutionHostId(id),
+        pairing
+      ]),
+      ...(input.sharedBotHosts ?? []).map((shared): [ExecutionHostId, string] => [
+        toRuntimeExecutionHostId(shared.environmentId),
+        `share|${shared.shareId}`
+      ])
+    ])
+    const listedRelayed = new Set(
+      (input.relayedWslHosts ?? []).map((host) => toRuntimeExecutionHostId(host.environmentId))
+    )
+    const retained = retainKeptBotHostLists(
+      (hostId) =>
+        paired.get(hostId) ??
+        relayedWslHostPairing(hostId, machines, listedRelayed, input.answeredRelayedMachines)
+    )
+    keptHostIds = retained.keptHostIds
+    droppedHostIds = retained.droppedHostIds
   }
   const listing = computeBotHostListing(
     input,
     {
-      // A server not listed yet this session, but read before, is listed from that read.
+      // A server not listed yet this session, but read before, is listed from that read unless its
+      // pairing just changed or its kept record was dropped.
       state: (hostId) =>
-        readBotHostState(hostId) ?? (readKeptBotHostList(hostId) ? 'offline' : null),
-      updateNeeded: readUpdateNeededBotHosts()
+        droppedHostIds.has(hostId) || hostInvalidatedByRepair(hostId, repairedMachines)
+          ? null
+          : (readBotHostState(hostId) ?? (readKeptBotHostList(hostId) ? 'offline' : null)),
+      updateNeeded: readUpdateNeededBotHosts(),
+      keptHostIds
     },
     { webClient }
   )
-  const becameLive = setBotHostListing(listing)
+  // It may have changed while away: no view acts on a read from before, or one still out from then.
+  // Counted before the listing shows it live, so a read sent as it publishes is one of this return.
+  const becameLive = setBotHostListing(
+    listing,
+    (hosts) => hosts.forEach(advanceBotHostGeneration),
+    input.runtimeEnvironmentCatalogHydrated && (input.sharedBotHostsHydrated ?? true)
+  )
   retainListedBotGroupHosts()
   for (const hostId of becameLive) {
+    noteBotHostCameBack(hostId, true)
     emitBotsChangedWindowEvent(hostId)
   }
 }
 
-/** A paired server's bots changed, or its stream came back: every bot view re-reads that server, if listed. */
+/** A paired server's bots changed: every bot view re-reads that server, if listed. */
 export function emitPairedBotsChanged(environmentId: string, scope?: BotChangeScope): void {
   const hostId = toRuntimeExecutionHostId(environmentId)
   if (readBotHostState(hostId) === 'live') {
@@ -117,33 +203,82 @@ export function emitPairedBotsChanged(environmentId: string, scope?: BotChangeSc
   }
 }
 
+/**
+ * A paired server's event stream came back after changes were lost, though the server stayed listed:
+ * as when it comes back from offline, nothing acts on a read from before, or one still out from then,
+ * and every bot view re-reads it.
+ */
+export function emitPairedBotsStreamCameBack(environmentId: string): void {
+  const hostId = toRuntimeExecutionHostId(environmentId)
+  if (readBotHostState(hostId) === 'live') {
+    noteBotHostCameBack(hostId)
+    emitBotsChangedWindowEvent(hostId)
+  }
+}
+
 /** Starts following the store; local-only windows never pass the reference gate, so they do no work. */
+type BotHostListingStore = Omit<BotHostListingInput, 'sharedBotHosts' | 'sharedBotHostsHydrated'>
+
 export function installBotHostListing(
   store: {
-    getState: () => BotHostListingInput
+    getState: () => BotHostListingStore
     subscribe: (
-      listener: (state: BotHostListingInput, previous: BotHostListingInput) => void
+      listener: (state: BotHostListingStore, previous: BotHostListingStore) => void
     ) => () => void
   },
   webClient: boolean
 ): () => void {
-  syncBotHostListing(store.getState(), webClient)
+  const sync = (state: BotHostListingStoreState, statuses: RuntimeStatuses): void =>
+    syncBotHostListing(
+      {
+        ...pickListingState(state),
+        runtimeStatusByEnvironmentId: statuses,
+        sharedBotHosts: readSharedBotHosts(),
+        sharedBotHostsHydrated: sharedBotHostsHydrated(),
+        relayedWslHosts: readRelayedWslHosts(),
+        answeredRelayedMachines: readAnsweredRelayedWslMachines()
+      },
+      webClient
+    )
+  const statusReads = runtimeStatusSubscriptionsFor(store)
+  sync(store.getState(), statusReads.readStatuses())
   // Homes are read once per flush; a catalog change only marks the connected servers dirty.
   setKeptBotHomesReader((hostId, list) =>
     keptBotHomes(hostId, list, selectFolderWorkspaces(store.getState()) ?? [])
   )
-  const stopStore = store.subscribe((state, previous) => {
-    if (selectFolderWorkspaces(state) !== selectFolderWorkspaces(previous)) {
-      readLiveBotHostIds().forEach(markKeptBotHostDirty)
+  const stopShared = subscribeSharedBotHosts(() =>
+    sync(store.getState(), statusReads.readStatuses())
+  )
+  const stopRelayed = subscribeRelayedWslHosts(() =>
+    sync(store.getState(), statusReads.readStatuses())
+  )
+  const stopStore = subscribeStoreWithStatuses(
+    store,
+    (state, previous, statuses, previousStatuses) => {
+      if (selectFolderWorkspaces(state) !== selectFolderWorkspaces(previous)) {
+        readLiveBotHostIds().forEach(markKeptBotHostDirty)
+      }
+      if (
+        state.runtimeEnvironments === previous.runtimeEnvironments &&
+        statuses === previousStatuses &&
+        state.runtimeEnvironmentCatalogHydrated === previous.runtimeEnvironmentCatalogHydrated
+      ) {
+        return
+      }
+      sync(state, statuses)
     }
-    if (
-      state.runtimeEnvironments === previous.runtimeEnvironments &&
-      state.runtimeStatusByEnvironmentId === previous.runtimeStatusByEnvironmentId &&
-      state.runtimeEnvironmentCatalogHydrated === previous.runtimeEnvironmentCatalogHydrated
-    ) {
-      return
-    }
-    syncBotHostListing(state, webClient)
-  })
-  return stopStore
+  )
+  return () => {
+    stopShared()
+    stopRelayed()
+    stopStore()
+  }
+}
+
+function pickListingState(state: BotHostListingStoreState): BotHostListingStoreState {
+  return {
+    runtimeEnvironments: state.runtimeEnvironments,
+    runtimeEnvironmentCatalogHydrated: state.runtimeEnvironmentCatalogHydrated,
+    folderWorkspaces: selectFolderWorkspaces(state)
+  }
 }

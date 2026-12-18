@@ -39,9 +39,46 @@ export type AgentHookInstallStatus = {
   agent: AgentHookTarget
   state: AgentHookInstallState
   configPath: string
+  /** Other files carrying this agent's managed hooks; configPath is the one state and detail describe. */
+  additionalConfigPaths?: string[]
   managedHooksPresent: boolean
   detail: string | null
   skipReason?: AgentHookInstallSkipReason
+}
+
+export function getAgentHookConfigPaths(
+  status: Pick<AgentHookInstallStatus, 'configPath' | 'additionalConfigPaths'>
+): string[] {
+  return [status.configPath, ...(status.additionalConfigPaths ?? [])].filter(Boolean)
+}
+
+export type ManagedHostAgentHookState = 'available' | 'unavailable' | 'unsupported'
+
+/** Forward-compatible hook row from a remote server that may know newer agents, states, or skip reasons. */
+export type RemoteAgentHookInstallStatus = {
+  agent: string
+  state: string
+  configPath: string
+  additionalConfigPaths?: string[]
+  managedHooksPresent: boolean
+  detail: string | null
+  skipReason?: string
+}
+
+export type ManagedHostAgentHookStatus = {
+  environmentId: string
+  environmentName: string
+  sshTargetId: string
+  state: ManagedHostAgentHookState
+  enabled?: boolean
+  statuses?: RemoteAgentHookInstallStatus[]
+  detail?: string
+}
+
+export type AgentHooksStatusResult = {
+  enabled: boolean
+  statuses: RemoteAgentHookInstallStatus[]
+  managedHosts?: ManagedHostAgentHookStatus[]
 }
 
 // Reserve version bumps for wire changes. Endpoint files are additive; no durable pre-rollout v1 fleet needs distinguishing, and Cursor scripts rewrite on install. Mismatches warn about stale scripts.

@@ -3,24 +3,25 @@ import type { OnMount } from '@monaco-editor/react'
 import { useAppStore } from '@/store/index'
 import { registerFileSearchSelectedTextProvider } from '@/lib/files/search/file-search-selection'
 import { syncContentOnMount } from '../model-lifetime/buffer-text/monaco-content-sync'
+import { getModelText } from '../model-lifetime/buffer-text/monaco-model-file-text'
 import { toEditorModelUri } from '../model-lifetime/identity/editor-model-uri'
-import {
-  beginProgrammaticContentSync,
-  endProgrammaticContentSync
-} from '../model-lifetime/buffer-text/monaco-programmatic-sync'
+import { withProgrammaticContentSync } from '../model-lifetime/buffer-text/monaco-programmatic-sync'
 import { createMarkdownDocLinkDecorationController } from '../markdown-source-tools/monaco/monaco-markdown-doc-link-decorations'
 import { ensureMarkdownDocCompletionProvider } from '../markdown-source-tools/monaco/monaco-markdown-doc-completions'
 import { clampMonacoAutoHeight } from './monaco-auto-height'
 import { installMonacoE2EProbe } from './monaco-e2e-probe'
-import { matchesPendingEditorFocusRequest } from '../commands/pending-editor-focus-request'
+import { modelRevealPosition } from './monaco-reveal-range'
+import { useEditorAutoFocusOwnerRef } from '../commands/editor-command-owner-context'
 import { installMonacoEditorInputBindings } from './monaco-editor-input-bindings'
 import type { MonacoEditorMountParams } from './monaco-editor-mount-params'
 import {
   installMonacoViewStateTracking,
+  resolveMountedEditorAutoFocus,
   restoreMonacoViewState
 } from './monaco-view-state-persistence'
 import {
   isStaleCachedEditorText,
+  isTabShowingDiskText,
   mayPushTabTextIntoModel,
   requestStaleCacheReload,
   settleStaleCacheReload
@@ -73,6 +74,7 @@ export function useMonacoEditorMount(params: MonacoEditorMountParams): OnMount {
   } = params
   // Why: retained listeners must follow committed ownership, never an abandoned render.
   const fileIdRef = useRef(fileId)
+  const autoFocusOwnerRef = useEditorAutoFocusOwnerRef()
   useLayoutEffect(() => {
     fileIdRef.current = fileId
   }, [fileId])
@@ -105,10 +107,12 @@ export function useMonacoEditorMount(params: MonacoEditorMountParams): OnMount {
         updateAutoHeight()
         autoHeightSub = editorInstance.onDidContentSizeChange(updateAutoHeight)
       }
-      markdownDocLinkDecorationsRef.current = createMarkdownDocLinkDecorationController(
+      markdownDocLinkDecorationsRef.current?.dispose()
+      const markdownDocLinkDecorations = createMarkdownDocLinkDecorationController(
         editorInstance,
         () => languageRef.current
       )
+      markdownDocLinkDecorationsRef.current = markdownDocLinkDecorations
       ensureMarkdownDocCompletionProvider(monaco)
       updateMarkdownCompletionDocuments()
 
@@ -118,7 +122,8 @@ export function useMonacoEditorMount(params: MonacoEditorMountParams): OnMount {
       if (!staleCache) {
         settleStaleCacheReload(fileIdRef.current)
       }
-      const currentContentSnapshot = editorInstance.getModel()?.getValue()
+      const liveModel = editorInstance.getModel()
+      const currentContentSnapshot = liveModel ? getModelText(liveModel) : undefined
       const liveTextDiffers = currentContentSnapshot !== contentRef.current
       if (
         (staleCache && liveTextDiffers) ||
@@ -130,23 +135,23 @@ export function useMonacoEditorMount(params: MonacoEditorMountParams): OnMount {
         // Why: no live model holds the truth, so drop the stale cache once to reload from disk.
         requestStaleCacheReload(fileIdRef.current, contentRef.current)
       } else {
-        beginProgrammaticContentSync(modelKey)
-        isApplyingProgrammaticContentRef.current = true
-        try {
+        withProgrammaticContentSync(modelKey, isApplyingProgrammaticContentRef, () => {
           if (
             syncContentOnMount(
               editorInstance,
               contentRef.current,
               contentSyncModeRef.current,
-              currentContentSnapshot
+              currentContentSnapshot,
+              {
+                diskText:
+                  contentSyncModeRef.current === 'undoable' &&
+                  isTabShowingDiskText(fileIdRef.current)
+              }
             )
           ) {
             lastSyncedContentRef.current = contentRef.current
           }
-        } finally {
-          isApplyingProgrammaticContentRef.current = false
-          endProgrammaticContentSync(modelKey)
-        }
+        })
       }
 
       setupCopy(editorInstance, monaco, filePath, propsRef)
@@ -167,6 +172,7 @@ export function useMonacoEditorMount(params: MonacoEditorMountParams): OnMount {
       const { disposeInputBindings } = installMonacoEditorInputBindings({
         editorInstance,
         worktreeId,
+        passiveMirror,
         editorContainerRef,
         propsRef,
         readOnlyRef,
@@ -212,6 +218,10 @@ export function useMonacoEditorMount(params: MonacoEditorMountParams): OnMount {
         }
         conflictDecorationsRef.current?.clear()
         conflictDecorationsRef.current = null
+        markdownDocLinkDecorations.dispose()
+        if (markdownDocLinkDecorationsRef.current === markdownDocLinkDecorations) {
+          markdownDocLinkDecorationsRef.current = null
+        }
         uninstallE2EProbe()
         editorRef.current = null
         setMountedEditor(null)
@@ -223,19 +233,28 @@ export function useMonacoEditorMount(params: MonacoEditorMountParams): OnMount {
       const revealMatchesEditor = reveal?.fileId
         ? reveal.fileId === fileId
         : reveal?.filePath === filePath
-      if (
-        reveal &&
-        revealMatchesEditor &&
-        (!reveal.viewStateId || reveal.viewStateId === viewStateId)
-      ) {
-        if (reveal.canApply?.() === false) {
-          restoreMonacoViewState(editorInstance, viewStateKey, () => false)
-          return
-        }
+      const revealTargetsSelf = Boolean(
+        reveal && revealMatchesEditor && (!reveal.viewStateId || reveal.viewStateId === viewStateId)
+      )
+      if (revealTargetsSelf && reveal?.canApply?.() === false) {
+        restoreMonacoViewState(editorInstance, viewStateKey, () => false)
+        return
+      }
+      const canFocus = resolveMountedEditorAutoFocus({
+        fileId,
+        worktreeId,
+        viewStateId,
+        suppressedBySiblingReveal: Boolean(
+          reveal?.viewStateId && revealMatchesEditor && !revealTargetsSelf
+        ),
+        autoFocusOwnerRef
+      })
+      if (revealTargetsSelf && reveal) {
+        const target = modelRevealPosition(contentRef.current, reveal)
         queueReveal(
           editorInstance,
-          reveal.line,
-          reveal.column,
+          target.line,
+          target.column,
           reveal.matchLength,
           () => {
             reveal.onApplied?.()
@@ -247,23 +266,11 @@ export function useMonacoEditorMount(params: MonacoEditorMountParams): OnMount {
             ? () =>
                 useAppStore.getState().pendingEditorReveal === reveal &&
                 reveal.canApply?.() !== false
-            : undefined
+            : undefined,
+          canFocus
         )
       } else {
-        restoreMonacoViewState(
-          editorInstance,
-          viewStateKey,
-          reveal?.viewStateId && revealMatchesEditor ? () => false : undefined
-        )
-      }
-
-      // Retire satisfied open handoffs so later rich-mode remounts cannot steal focus back.
-      const focusRequest = useAppStore.getState().pendingEditorFocusRequest
-      if (
-        focusRequest &&
-        matchesPendingEditorFocusRequest(focusRequest, { fileId, worktreeId, viewStateId })
-      ) {
-        useAppStore.getState().consumeEditorFocusRequest(focusRequest.token)
+        restoreMonacoViewState(editorInstance, viewStateKey, canFocus)
       }
     },
     [
@@ -285,6 +292,7 @@ export function useMonacoEditorMount(params: MonacoEditorMountParams): OnMount {
       languageRef,
       propsRef,
       readOnlyRef,
+      autoFocusOwnerRef,
       scrollThrottleTimerRef,
       unregisterFileSearchSelectionRef,
       setMountedEditor,

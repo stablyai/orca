@@ -1,13 +1,13 @@
 import { useCallback } from 'react'
+import { getWorkspaceMarkerWindowKey } from '@/lib/workspace/ownership/window-ownership-index'
 import { useAppStore } from '@/store'
-import {
-  clearSidebarFilters,
-  selectSidebarFilterState,
-  sidebarHasActiveFilters,
-  sidebarWorkspaceRowFilters
-} from '../controls/sidebar-filter-actions'
-import { useShallow } from 'zustand/react/shallow'
+import { sidebarWorkspaceRowFilters } from '../controls/sidebar-filter-actions'
+import { useSidebarListFilters } from './use-sidebar-list-filters'
 import type { AppState } from '@/store/types'
+import {
+  readRuntimeStatuses,
+  type RuntimeStatuses
+} from '@/store/slices/runtime-status/views/runtime-status-owner'
 import type { Repo } from '../../../../../../shared/repository/repo-types'
 import {
   activeWorkspaceRowFilterKeys,
@@ -39,6 +39,7 @@ export type SidebarWorktreeFilters = ReturnType<typeof useSidebarWorktreeFilters
 
 type RevealContext = {
   state: AppState
+  statuses: RuntimeStatuses
   worktree: Worktree
   repo: Repo | undefined
   targetHostId: ExecutionHostId
@@ -80,11 +81,8 @@ const REVEAL_WORKSPACE: Record<keyof WorkspaceRowFilters, (context: RevealContex
       state.setHideDetachedHeadWorkspaces(false)
     }
   },
-  hideWorkspacesFromOtherDevices: ({ state, worktree }) => {
-    const pairedDeviceIds = getPairedDeviceIdsByEnvironment(
-      state.runtimeEnvironments,
-      state.runtimeStatusByEnvironmentId
-    )
+  hideWorkspacesFromOtherDevices: ({ state, statuses, worktree }) => {
+    const pairedDeviceIds = getPairedDeviceIdsByEnvironment(state.runtimeEnvironments, statuses)
     if (isWorkspaceOwnedBySomeoneElse(worktree, pairedDeviceIds)) {
       state.setHideWorkspacesFromOtherDevices(false)
     }
@@ -119,31 +117,35 @@ function getRevealTargetHostId(state: AppState, worktree: Worktree, repo: Repo |
 }
 
 export function useSidebarWorktreeFilters() {
-  const filterState = useAppStore(useShallow(selectSidebarFilterState))
-
-  const revealWorkspaceFilters = useCallback((worktree: Worktree) => {
-    const state = useAppStore.getState()
-    const repo = state.repos.find((candidate) => candidate.id === worktree.repoId)
-    const context = {
-      state,
-      worktree,
-      repo,
-      targetHostId: getRevealTargetHostId(state, worktree, repo)
-    }
-    for (const key of activeWorkspaceRowFilterKeys(sidebarWorkspaceRowFilters(state))) {
-      REVEAL_WORKSPACE[key](context)
-    }
-  }, [])
-
-  const clearFilters = useCallback(
-    () => clearSidebarFilters(filterState, useAppStore.getState()),
-    [filterState]
+  const { filterState, hasFilters, clearFilters, projectScoped, ignorePoppedOut } =
+    useSidebarListFilters()
+  const revealWorkspaceFilters = useCallback(
+    (worktree: Worktree) => {
+      const state = useAppStore.getState()
+      const repo = state.repos.find((candidate) => candidate.id === worktree.repoId)
+      const targetHostId = getRevealTargetHostId(state, worktree, repo)
+      const context = {
+        state,
+        statuses: readRuntimeStatuses(),
+        worktree,
+        repo,
+        targetHostId
+      }
+      for (const key of activeWorkspaceRowFilterKeys(
+        sidebarWorkspaceRowFilters(state, { ignoreProjectAndHost: projectScoped })
+      )) {
+        REVEAL_WORKSPACE[key](context)
+      }
+      if (
+        !ignorePoppedOut &&
+        state.hidePoppedOutWorkspaces &&
+        getWorkspaceMarkerWindowKey(worktree.id, targetHostId) !== null
+      ) {
+        state.setHidePoppedOutWorkspaces(false)
+      }
+    },
+    [ignorePoppedOut, projectScoped]
   )
 
-  return {
-    filterState,
-    hasFilters: sidebarHasActiveFilters(filterState),
-    clearFilters,
-    revealWorkspaceFilters
-  }
+  return { filterState, hasFilters, clearFilters, revealWorkspaceFilters }
 }

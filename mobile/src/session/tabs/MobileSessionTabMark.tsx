@@ -1,31 +1,21 @@
 import { useState } from 'react'
 import { Image } from 'react-native'
-import { Bell, File, FileText, Globe, SquareTerminal } from 'lucide-react-native'
+import { File, FileText, Globe, SquareTerminal } from 'lucide-react-native'
+import { MobileBotAvatar } from '../../bots/MobileBotAvatar'
 import { MobileAgentIcon } from '../../components/icons/MobileAgentIcon'
-import { colors } from '../../theme/mobile-theme'
-import { useMobileColorScheme } from '../../theme/use-mobile-color-scheme'
-import { useMobileTranslation } from '../../i18n/use-mobile-translation'
+import { useMobileColors } from '../../theme/use-mobile-color-scheme'
 import type { MobileSessionTabRow } from './mobile-session-tab-rows'
 
-/** A bell while the tab's agent is unread, else its agent icon, else the page's favicon, else the tab kind's icon. */
+/** The bot's avatar for its Home chat, else the tab's agent icon, else the page's favicon, else the tab kind's icon. */
 export function MobileSessionTabMark({
   row,
   size
 }: {
-  row: Pick<MobileSessionTabRow, 'tab' | 'agentId' | 'unread'>
+  row: Pick<MobileSessionTabRow, 'tab' | 'agentId' | 'botAvatar'>
   size: number
 }) {
-  useMobileColorScheme()
-  const t = useMobileTranslation()
-  if (row.unread) {
-    return (
-      <Bell
-        size={size}
-        color={colors.statusAmber}
-        fill={colors.statusAmber}
-        accessibilityLabel={t('agents.list.unread', 'Unread')}
-      />
-    )
+  if (row.botAvatar) {
+    return <MobileBotAvatar avatar={row.botAvatar} size={size} />
   }
   if (row.agentId) {
     return <MobileAgentIcon agentId={row.agentId} size={size} />
@@ -44,6 +34,7 @@ function MobileSessionTabKindIcon({
   type: MobileSessionTabRow['tab']['type']
   size: number
 }) {
+  const colors = useMobileColors()
   const Icon =
     type === 'browser'
       ? Globe

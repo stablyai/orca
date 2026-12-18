@@ -1,7 +1,8 @@
 import {
   QUICK_OPEN_SEARCH_VERSION,
-  QuickOpenPathRanker,
-  isQuickOpenQueryTooLarge
+  getPreparedQuickOpenFiles,
+  isQuickOpenQueryTooLarge,
+  rankQuickOpenFilesWithTotalCount
 } from '../../../../shared/quick-open/quick-open-path-search'
 import type { RuntimeFileListResult } from '../../../../shared/file-listing/runtime-file-list'
 import type { SearchOptions, SearchResult } from '../../../../shared/file-search/code-search-types'
@@ -18,7 +19,7 @@ import {
   type RuntimeLocalFileHost,
   type ResolvedRuntimeFileTarget
 } from '../file-target'
-import { basenameFromRelativePath } from '../file-paths'
+import { getRuntimePathBasename } from '../../../../shared/file-access/cross-platform-path'
 import { RuntimeMobileFilePathSearchCache } from './mobile-path-search'
 
 const MOBILE_FILE_LIST_LIMIT = 5000
@@ -72,7 +73,7 @@ export class RuntimeFileSearch {
       .slice(0, MOBILE_FILE_LIST_LIMIT)
       .map((relativePath) => ({
         relativePath,
-        basename: basenameFromRelativePath(relativePath),
+        basename: getRuntimePathBasename(relativePath, 'posix'),
         kind: isMobileBinaryPath(relativePath) ? ('binary' as const) : ('text' as const)
       }))
 
@@ -116,18 +117,18 @@ export class RuntimeFileSearch {
         truncated: safePaths.length > MOBILE_FILE_PATH_SEARCH_CACHE_LIMIT
       }
     })
-    // Rank the cached inventory with desktop's Quick Open rule, so every phone version gets it without a walk per query.
-    const ranker = new QuickOpenPathRanker(query, limit)
-    for (const path of inventory.paths) {
-      ranker.consider(path)
-    }
-    const matches = ranker.result()
+    // The prepared index and prefix narrowing are keyed by this cached array, so a reloaded inventory starts fresh.
+    const matches = rankQuickOpenFilesWithTotalCount(
+      query,
+      getPreparedQuickOpenFiles(inventory.paths),
+      limit
+    )
     return {
       worktree: worktree.id,
       rootPath: worktree.path,
-      files: matches.paths.map((relativePath) => ({
+      files: matches.results.map(({ path: relativePath }) => ({
         relativePath,
-        basename: basenameFromRelativePath(relativePath),
+        basename: getRuntimePathBasename(relativePath, 'posix'),
         kind: isMobileBinaryPath(relativePath) ? ('binary' as const) : ('text' as const)
       })),
       totalCount: matches.totalCount,
@@ -166,7 +167,7 @@ export class RuntimeFileSearch {
       rootPath: worktree.path,
       files: result.paths.map((relativePath) => ({
         relativePath,
-        basename: basenameFromRelativePath(relativePath),
+        basename: getRuntimePathBasename(relativePath, 'posix'),
         kind: isMobileBinaryPath(relativePath) ? ('binary' as const) : ('text' as const)
       })),
       totalCount: result.totalCount,

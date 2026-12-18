@@ -1,5 +1,6 @@
 import { readPRCheckRefreshOwner } from '@/lib/source-control/checks/pr-check-refresh-owner'
 import { toast } from 'sonner'
+import { readIpcErrorDetail } from '@/runtime/errors/ipc-error'
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
 import {
   getGitHubRuntimeRepoId,
@@ -111,11 +112,7 @@ export async function refreshPullRequestChecks(args: {
     }
     args.setChecksState((current) =>
       current.contextOwner === refreshContextOwner
-        ? updateGitHubChecksTabLocalChecks(
-            resetGitHubChecksTabForSource(current),
-            nextChecks,
-            observation.owner
-          )
+        ? updateGitHubChecksTabLocalChecks(resetGitHubChecksTabForSource(current), nextChecks)
         : current
     )
     args.onChecksUpdated(nextChecks)
@@ -127,9 +124,8 @@ export async function refreshPullRequestChecks(args: {
       args.activeChecksRefreshRequestIdRef.current === refreshRequestId
     ) {
       toast.error(
-        err instanceof Error
-          ? err.message
-          : translate('auto.components.PullRequestPage.246b2c6456', 'Failed to refresh checks')
+        readIpcErrorDetail(err) ??
+          translate('auto.components.PullRequestPage.246b2c6456', 'Failed to refresh checks')
       )
     }
     return null

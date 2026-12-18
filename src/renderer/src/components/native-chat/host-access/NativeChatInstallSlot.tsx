@@ -1,4 +1,5 @@
 import { translate } from '@/i18n/i18n'
+import { structuredAgentLabel } from '@/lib/agent-session/launch/structured-agent-session-launch-label'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
 import {
   managedRuntimeInstallCard,
@@ -12,17 +13,13 @@ import type { ManagedRuntimeInstallState } from '../../../../../shared/agent-lau
 import { NativeChatInstallStrip } from './NativeChatInstallStrip'
 import {
   NativeChatSignInStrip,
-  nativeChatSignInTitle,
+  useAntigravityChatSignInStrip,
   type NativeChatSignInStripState
 } from './NativeChatSignInStrip'
-import { useAntigravityChatSignIn } from '@/components/provider-accounts/use-antigravity-chat-sign-in'
-import {
-  antigravityChatSignInPrompt,
-  antigravityOrcaRuntimeSignsIn
-} from '@/components/provider-accounts/antigravity-chat-runtime-sign-in-policy'
-import { useStructuredAgentSessionHostProgram } from '../session/status/structured-agent-session-status-hooks'
+import { useStructuredAgentSessionOwnLogin } from '../session/status/structured-agent-session-status-hooks'
 import type { NativeChatStructuredViewProps } from '../native-chat-view-types'
 import type { NativeChatAntigravityAuthTarget } from '../antigravity-auth/native-chat-antigravity-auth'
+import type { NativeChatHarnessSwitchControl } from '../session/options/structured/use-native-chat-harness-switch'
 
 export type NativeChatInstallSlotState =
   | { kind: 'none' }
@@ -43,62 +40,58 @@ const RESERVED: NativeChatInstallSlotState = { kind: 'reserved' }
 /** Reserve unknown readiness with an editable composer and held sends; missing runtimes show installation, while read failures leave it alone. */
 export function useNativeChatInstallSlot(
   props: Pick<NativeChatStructuredViewProps, 'target' | 'agent' | 'isVisible' | 'sessionId'>,
-  agentLabel: string,
-  layout: ManagedRuntimeInstallLayout
+  layout: ManagedRuntimeInstallLayout,
+  sessionActive: boolean,
+  /** The gate follows a pick for the next message, so its send can carry the switch. */
+  harnessSwitch: Pick<NativeChatHarnessSwitchControl, 'pendingSwitch'> | null
 ): {
+  /** The agent the slot is about: the pick when there is one, else the chat's own. */
+  agent: string
+  agentLabel: string
   slot: NativeChatInstallSlotState
   signIn: NativeChatSignInStripState | null
   sendBlockedReason: string | null
   unavailableHint: string | undefined
-  /** How this Antigravity chat signs in on its host; null for every other chat. */
+  /** How Antigravity signs in on its host when the chat runs it or picked it; null otherwise. */
   antigravityAuth: NativeChatAntigravityAuthTarget | null
 } {
   const t = useTranslate()
-  const hostProgram = useStructuredAgentSessionHostProgram(props.sessionId, props.target)
-  const observation = useManagedRuntimeInstall(
-    props.target,
-    props.agent,
-    props.isVisible && !hostProgram
+  const ownLogin = useStructuredAgentSessionOwnLogin(props.sessionId, props.target)
+  const installAgent = harnessSwitch?.pendingSwitch?.agent ?? props.agent
+  const agentLabel = structuredAgentLabel(installAgent)
+  const observation = useManagedRuntimeInstall(props.target, installAgent, props.isVisible)
+  const slot = nativeChatInstallSlotState(observation, layout)
+  // The chat's own Antigravity keeps its auth chip and recovery rows while another agent is picked.
+  const antigravity =
+    (props.agent === 'antigravity' || installAgent === 'antigravity') && props.isVisible
+  // Advisory, as the host's other verdicts: a login agy gets elsewhere isn't seen at once.
+  const signIn = useAntigravityChatSignInStrip(
+    installAgent === 'antigravity' && props.isVisible && slot.kind === 'none' ? props.target : null,
+    installAgent,
+    // The running session is the chat's own agent; it doesn't vouch for a picked one.
+    sessionActive && installAgent === props.agent
   )
-  const slot = nativeChatInstallSlotState(observation, layout, hostProgram)
-  // Once Orca's own runtime is ready, chats still need its sign-in; the host's agy signs itself in.
-  const signsIn =
-    props.agent === 'antigravity' &&
-    props.isVisible &&
-    !hostProgram &&
-    slot.kind === 'none' &&
-    observation.kind === 'active' &&
-    antigravityOrcaRuntimeSignsIn(observation)
-  const signInView = useAntigravityChatSignIn(signsIn ? props.target : null)
-  const prompt = signsIn ? antigravityChatSignInPrompt(signInView) : null
-  const signIn =
-    prompt === null ? null : { prompt, view: signInView, agent: props.agent, host: props.target }
   const unavailableHint =
     slot.kind === 'install'
       ? managedRuntimeInstallCard(slot.state, agentLabel, slot.layout, undefined, t).title
-      : signIn
-        ? nativeChatSignInTitle(agentLabel, t)
-        : undefined
+      : undefined
   return {
+    agent: installAgent,
+    agentLabel,
     slot,
     signIn,
     sendBlockedReason: unavailableHint ?? installSlotSendBlockedReason(slot, agentLabel, t),
     unavailableHint,
-    antigravityAuth: signsIn
-      ? { host: props.target, backend: 'managed' }
-      : props.agent === 'antigravity' && props.isVisible && hostProgram
-        ? { host: props.target, backend: 'agy' }
-        : null
+    antigravityAuth: antigravity ? { host: props.target, ownLogin } : null
   }
 }
 
-/** A chat running the host's own program needs no managed install, whatever its state. */
+/** An agent Orca downloads needs an install until the host reports one. */
 export function nativeChatInstallSlotState(
   observation: ManagedRuntimeInstallObservation,
-  layout: ManagedRuntimeInstallLayout,
-  hostProgram: boolean
+  layout: ManagedRuntimeInstallLayout
 ): NativeChatInstallSlotState {
-  if (hostProgram || observation.kind === 'inactive') {
+  if (observation.kind === 'inactive') {
     return NONE
   }
   if (observation.kind === 'pending') {
@@ -133,16 +126,20 @@ function installSlotSendBlockedReason(
 
 /** Setup stays reachable whenever the empty pane is not showing the hero. */
 export function NativeChatInstallSlot(props: {
-  install: { slot: NativeChatInstallSlotState; signIn: NativeChatSignInStripState | null }
-  agentLabel: string
+  install: {
+    slot: NativeChatInstallSlotState
+    signIn: NativeChatSignInStripState | null
+    agentLabel: string
+  }
+  /** A new bot's setup card offers the install and the sign-in itself. */
+  inCard?: boolean
 }): React.JSX.Element | null {
-  const { slot, signIn } = props.install
-  const strip =
-    slot.kind === 'install' && slot.layout === 'strip' ? (
-      <NativeChatInstallStrip slot={slot} agentLabel={props.agentLabel} />
-    ) : signIn ? (
-      <NativeChatSignInStrip state={signIn} agentLabel={props.agentLabel} />
-    ) : null
+  const { slot, signIn, agentLabel } = props.install
+  const strip = props.inCard ? null : slot.kind === 'install' && slot.layout === 'strip' ? (
+    <NativeChatInstallStrip slot={slot} agentLabel={agentLabel} />
+  ) : signIn ? (
+    <NativeChatSignInStrip state={signIn} agentLabel={agentLabel} />
+  ) : null
   if (!strip) {
     return null
   }

@@ -2,6 +2,12 @@ import type { EditorGet, EditorSet } from '../types/editor-set-get'
 import type { EditorSlice } from '../types/editor-slice'
 import { gitOperationExecutionHostId, resolveGitOperationTarget } from './git-operation-target'
 import { toast } from 'sonner'
+import { refreshUpstreamAfterRemoteMutation } from './git-remote-mutation-upstream-refresh'
+import { warnPullAutostashConflict } from './git-pull-autostash-warning'
+import { beginRemoteMutationUpstreamRefresh } from '@/components/right-sidebar/source-control/sync/git-status-refresh-ordering'
+import { localizedDivergedTwinsNextStep } from '@/components/right-sidebar/source-control/review/source-control-primary-action'
+import { translate } from '@/i18n/i18n'
+import type { RebaseFromBaseResult } from '../../../../../../shared/git/status/git-status-types'
 import {
   fetchRuntimeGit,
   getRuntimeGitUpstreamStatus,
@@ -10,10 +16,14 @@ import {
   rebaseRuntimeGitFromBase
 } from '@/runtime/source-control/git/runtime-git-sync-client'
 import {
+  SyncRequiresReviewError,
   markSyncPushStageError,
   resolveRemoteOperationErrorMessage
 } from '@/lib/source-control/remote/source-control-remote-error'
-import { shouldForcePushWithLeaseForUpstream } from '../../../../../../shared/git/remotes/git-upstream-status'
+import {
+  hasUpstreamPatchIdCollision,
+  shouldForcePushWithLeaseForUpstream
+} from '../../../../../../shared/git/remotes/git-upstream-status'
 
 export function createGitRemoteSync(
   _set: EditorSet,
@@ -22,63 +32,54 @@ export function createGitRemoteSync(
   return {
     syncBranch: async (worktreeId, worktreePath, connectionId, pushTarget, options) => {
       const runtimeTarget = resolveGitOperationTarget(get(), worktreeId, options)
-      // Why: like pushBranch — fire-and-forget the post-op upstream refresh so the primary button label rotates immediately.
       const endRemoteOperation = get().beginRemoteOperation('sync', worktreeId)
-      // Why: the inner push stage toasts as Sync and marks the error so the outer catch skips toasting, avoiding a double-toast.
-      let pushStageToastShown = false
-      let pushed = false
+      let inPushStage = false
+      let autostashConflict = false
       try {
         const context = { target: runtimeTarget, worktreeId, worktreePath, connectionId }
-        await fetchRuntimeGit(context, pushTarget)
+        await fetchRuntimeGit(context, pushTarget, true)
         const upstreamStatusBeforePull = await getRuntimeGitUpstreamStatus(context, pushTarget)
-        if (shouldForcePushWithLeaseForUpstream(upstreamStatusBeforePull)) {
-          try {
-            await pushRuntimeGit(context, { pushTarget, forceWithLease: true })
-            pushed = true
-          } catch (error) {
-            toast.error(
-              resolveRemoteOperationErrorMessage(error, {
-                isSync: true,
-                isSyncPushStage: true
-              })
-            )
-            pushStageToastShown = true
-            throw markSyncPushStageError(error)
-          }
-        } else {
-          await pullRuntimeGit(context, pushTarget)
-          // Why: push only if the pull left local commits ahead of the remote; skip the no-op push after a pure fast-forward.
-          const upstreamStatus = await getRuntimeGitUpstreamStatus(context, pushTarget)
-          if (upstreamStatus.ahead > 0) {
-            try {
-              await pushRuntimeGit(context, { pushTarget })
-              pushed = true
-            } catch (error) {
-              // Why: frame as Sync, not the inner push — the user clicked Sync and didn't directly invoke this push.
-              toast.error(
-                resolveRemoteOperationErrorMessage(error, {
-                  isSync: true,
-                  isSyncPushStage: true
-                })
-              )
-              pushStageToastShown = true
-              throw markSyncPushStageError(error)
-            }
-          }
+        const divergedTwins = hasUpstreamPatchIdCollision(upstreamStatusBeforePull)
+        if (shouldForcePushWithLeaseForUpstream(upstreamStatusBeforePull) || divergedTwins) {
+          // Keep the comparison that stopped Sync even if a pre-fetch poll finishes later.
+          beginRemoteMutationUpstreamRefresh(worktreeId)
+          get().setUpstreamStatus(worktreeId, upstreamStatusBeforePull)
+          throw new SyncRequiresReviewError(
+            divergedTwins
+              ? localizedDivergedTwinsNextStep('pull', upstreamStatusBeforePull.upstreamName)
+              : undefined
+          )
+        }
+        autostashConflict =
+          (await pullRuntimeGit(context, pushTarget, true)).autostashConflict === true
+        // Skip a no-op push after a pure fast-forward; only ahead count is read here.
+        const upstreamStatus = await getRuntimeGitUpstreamStatus(context, pushTarget, {
+          divergedProbeMode: 'fast'
+        })
+        if (upstreamStatus.ahead > 0) {
+          inPushStage = true
+          await pushRuntimeGit(context, { pushTarget })
         }
       } catch (error) {
-        if (!pushStageToastShown) {
-          // Why: frame fetch/pull/upstream failures as "Sync failed..." since the user invoked Sync, not the inner step.
-          toast.error(resolveRemoteOperationErrorMessage(error, { isSync: true }))
-        }
-        throw error
+        toast.error(
+          resolveRemoteOperationErrorMessage(error, { isSync: true, isSyncPushStage: inPushStage })
+        )
+        throw inPushStage ? markSyncPushStageError(error) : error
       } finally {
         endRemoteOperation()
+        // The pull already landed, so a later push failure must not hide where the edits went.
+        if (autostashConflict) {
+          warnPullAutostashConflict()
+        }
       }
-      void get().fetchUpstreamStatus(worktreeId, worktreePath, connectionId, pushTarget, {
-        runtimeTarget
+      void refreshUpstreamAfterRemoteMutation(get, {
+        runtimeTarget,
+        worktreeId,
+        worktreePath,
+        connectionId,
+        pushTarget
       })
-      if (pushed) {
+      if (inPushStage) {
         const refreshGitHubForWorktree = get().refreshGitHubForWorktree
         if (typeof refreshGitHubForWorktree === 'function') {
           refreshGitHubForWorktree(
@@ -98,8 +99,9 @@ export function createGitRemoteSync(
     ) => {
       const runtimeTarget = resolveGitOperationTarget(get(), worktreeId, options)
       const endRemoteOperation = get().beginRemoteOperation('rebase', worktreeId)
+      let result: RebaseFromBaseResult
       try {
-        await rebaseRuntimeGitFromBase(
+        result = await rebaseRuntimeGitFromBase(
           { target: runtimeTarget, worktreeId, worktreePath, connectionId },
           baseRef
         )
@@ -109,8 +111,12 @@ export function createGitRemoteSync(
       } finally {
         endRemoteOperation()
       }
-      void get().fetchUpstreamStatus(worktreeId, worktreePath, connectionId, pushTarget, {
-        runtimeTarget
+      void refreshUpstreamAfterRemoteMutation(get, {
+        runtimeTarget,
+        worktreeId,
+        worktreePath,
+        connectionId,
+        pushTarget
       })
       const refreshGitHubForWorktree = get().refreshGitHubForWorktree
       if (typeof refreshGitHubForWorktree === 'function') {
@@ -119,6 +125,16 @@ export function createGitRemoteSync(
           gitOperationExecutionHostId(runtimeTarget, connectionId)
         )
       }
+      if (result.autostashConflict) {
+        // The rebase landed, so this is not a failure, but it is not a clean success either.
+        toast.warning(
+          translate(
+            'auto.components.right.sidebar.SourceControl.rebaseAutostashConflict',
+            "Rebased. Your uncommitted changes didn't reapply cleanly; they're saved in the stash."
+          )
+        )
+      }
+      return result
     },
     fetchBranch: async (worktreeId, worktreePath, connectionId, pushTarget, options) => {
       const runtimeTarget = resolveGitOperationTarget(get(), worktreeId, options)
@@ -135,8 +151,12 @@ export function createGitRemoteSync(
       } finally {
         endRemoteOperation()
       }
-      void get().fetchUpstreamStatus(worktreeId, worktreePath, connectionId, pushTarget, {
-        runtimeTarget
+      void refreshUpstreamAfterRemoteMutation(get, {
+        runtimeTarget,
+        worktreeId,
+        worktreePath,
+        connectionId,
+        pushTarget
       })
     }
   }

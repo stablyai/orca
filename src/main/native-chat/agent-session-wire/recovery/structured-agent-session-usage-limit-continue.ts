@@ -1,22 +1,46 @@
-import type { UsageLimitContinueDeps } from './structured-agent-session-usage-limit-continue-deps'
-import { AgentSessionPreDispatchError } from '../operations/structured-agent-session-operation-settlement'
-import { randomUUID } from 'node:crypto'
-import { NATIVE_CHAT_USAGE_LIMIT_CONTINUE_MESSAGE } from '../../../../shared/native-chat/transcript/continuation/native-chat-usage-limit-cut'
 import {
-  USAGE_LIMIT_CONTINUE_CHAIN_LIMIT,
+  UsageLimitSweepSchedule,
+  publishScheduledUsageLimits
+} from './structured-agent-session-usage-limit-schedule'
+import type {
+  AccountSwitchVerdict,
+  UsageLimitSweepDeps
+} from './structured-agent-session-host-background'
+import {
   usageLimitContinueIdentity as identity,
-  usageLimitContinueMessageId,
-  usageLimitContinueTag,
   type HostUsageLimitCut
 } from './structured-agent-session-usage-limit-chain'
-import { structuredAgentSessionMessageSendMutation } from '../../../../shared/agent-session/requests/structured-agent-session-send-mutation'
-import type { AgentSessionStatusSummary } from '../../../../shared/agent-session/agent-session-wire'
-import { RestartContinuationSupersededError } from './structured-agent-session-restart-continuation'
+import {
+  resolveUsageLimitReadState,
+  retainUsageLimitShown,
+  runUsageLimitContinueSweep,
+  subscribeUsageLimitSettings,
+  updateUsageLimitCancel
+} from './structured-agent-session-usage-limit-sweep'
+import {
+  AutomaticSwitchLimitReachedDeduper,
+  noteChatUsageLimitReached
+} from '../../../telemetry/automatic-account-switch-limit-telemetry'
+import { UsageLimitProviderTracker } from './structured-agent-session-usage-limit-providers'
+import { followMove, timedQuota } from './structured-agent-session-usage-limit-account-cache'
 import { UsageLimitAccountHolds } from './structured-agent-session-usage-limit-account-hold'
 import { UsageLimitColdCuts } from './structured-agent-session-usage-limit-cold-cuts'
-
-type Cut = HostUsageLimitCut & { resetsAt: number; turnEndedAt: number }
-type Attempt = { identity: string; count: number; at: number; unconfirmed?: boolean }
+import { isSignedOutContinueAllowed } from '../../../providers/accounts/automatic-switch-onward'
+import type {
+  UsageLimitContinueSendCut as Cut,
+  UsageLimitRestart as Restart,
+  UsageLimitTrackedAttempt as Attempt
+} from './structured-agent-session-usage-limit-send'
+import {
+  activeUsageLimitCut,
+  isUsageLimitCutStillBlocked,
+  openUsageLimitChats,
+  isUsageLimitChatOpen,
+  readCleanupUsageLimitWaitForController,
+  readUsageLimitCutDispositionForController,
+  usageLimitCutContinuable,
+  type UsageLimitCutDisposition
+} from './structured-agent-session-usage-limit-disposition'
 
 export { readSavedUsageLimitCut } from './structured-agent-session-usage-limit-chain'
 
@@ -24,307 +48,259 @@ export { readSavedUsageLimitCut } from './structured-agent-session-usage-limit-c
 export class StructuredAgentSessionUsageLimitContinue {
   private timer: ReturnType<typeof setInterval> | undefined
   private stopSettings: (() => void) | undefined
-  private running = false
+  private stopAccounts?: () => void
   private disposed = false
   private readonly attempts = new Map<string, Attempt>()
-  private readonly holds = new UsageLimitAccountHolds()
+  private readonly restarts = new Map<string, Restart>()
+  private readonly cancelling = new Set<string>()
+  private readonly holds: UsageLimitAccountHolds
   private readonly cold: UsageLimitColdCuts
+  private readonly schedule: UsageLimitSweepSchedule
+  private shown = new Set<string>()
+  private readonly limitedProviders: UsageLimitProviderTracker
+  private readonly limitReached = new AutomaticSwitchLimitReachedDeduper()
+  private readonly startedAt: number
+  private readonly told = new Set<(sessionId?: string) => void>()
 
-  constructor(private readonly deps: UsageLimitContinueDeps) {
-    this.cold = new UsageLimitColdCuts({ ...deps, logger: deps.host.logger })
+  recoverUnopenedRoots = (ids?: readonly string[]) =>
+    this.deps.unopenedRoots?.recoverNow(ids) ?? Promise.resolve()
+
+  onDispositionChange(listener: (sessionId?: string) => void): () => void {
+    this.told.add(listener)
+    return () => this.told.delete(listener)
   }
 
-  start(): void {
-    this.timer = setInterval(() => void this.tick(), 10_000)
-    this.timer.unref?.()
-    let enabled = this.enabled()
-    this.stopSettings = this.deps.host.usageLimitAutoContinue?.subscribe(() => {
-      // Other settings writes change nothing published here.
-      if (this.enabled() !== enabled) {
-        enabled = !enabled
-        void this.publishScheduled().catch((error: unknown) =>
-          this.deps.host.logger.warn('publishing usage-limit schedules failed', {
-            scope: 'usage-limit-continue',
-            error
-          })
-        )
-      }
+  constructor(private readonly deps: UsageLimitSweepDeps) {
+    this.startedAt = deps.now()
+    this.holds = new UsageLimitAccountHolds(deps.agentHasOpenWork, deps.accountSwitch?.isMoved)
+    const switchReset = (id: string, cut: HostUsageLimitCut) =>
+      this.holds.withSwitchReset(id, timedQuota(deps, id, cut))
+    this.cold = new UsageLimitColdCuts({
+      ...deps,
+      logger: deps.host.logger,
+      switchReset,
+      isOpen: (id) => !this.disposed && isUsageLimitChatOpen(deps.host.store, id)
+    })
+    this.limitedProviders = new UsageLimitProviderTracker(
+      deps.host.usageLimitAutoContinue?.setUsageLimitedProviders
+    )
+    this.schedule = new UsageLimitSweepSchedule({
+      store: deps.host.store,
+      cold: this.cold,
+      unopenedRoots: deps.unopenedRoots,
+      warn: this.warn,
+      retainShown: (visible) => this.retainShown(visible),
+      isSessionCachedOrLoaded: this.isSessionCachedOrLoaded,
+      sweep: (candidates, scopedIds, onSwept) =>
+        runUsageLimitContinueSweep({
+          deps: this.deps,
+          holds: this.holds,
+          cold: this.cold,
+          attempts: this.attempts,
+          restarts: this.restarts,
+          candidates,
+          scopedIds,
+          onSwept,
+          activeCut: this.activeCut,
+          noteLimitReached: this.noteLimitReached,
+          noteLimitedCut: this.noteLimitedCut,
+          continuable: this.continuable,
+          eligible: this.eligible,
+          publishScheduled: this.publishScheduled
+        })
+    })
+    deps.accountSwitch?.bind({
+      running: () => !this.disposed,
+      cancelling: (id, cut) => this.cancelling.has(JSON.stringify([id, identity(cut)])),
+      readCut: async (id) => {
+        const c = await this.cold.readForSweep(id, true)
+        return c === 'unreadable' ? null : this.activeCut(id, c)
+      },
+      onHold: (sessionId) => this.schedule.wakeForHold(sessionId)
     })
   }
 
-  private enabled = (): boolean => this.deps.host.usageLimitAutoContinue?.isEnabled() === true
+  tick = (): Promise<void> => this.schedule.tick()
 
-  /** Only a loaded chat with a known reset has a schedule whose state can change. */
-  private async publishScheduled(): Promise<void> {
-    for (const id of this.deps.sessions.keys()) {
-      const cut = await this.cold.readForSweep(id)
-      if (cut !== 'unreadable' && cut?.resetsAt !== undefined) {
-        this.deps.publish(id)
-      }
-    }
+  start(): void {
+    this.shown = new Set(openUsageLimitChats(this.deps.host.store))
+    this.shown.forEach((id) => this.deps.unopenedRoots?.mark(id))
+    this.deps.unopenedRoots?.tick()
+    this.timer = setInterval(() => void this.tick(), 10_000)
+    this.timer.unref?.()
+    this.stopAccounts = this.deps.host.usageLimitAutoContinue?.subscribeAccounts?.(this.tick)
+    this.stopSettings = subscribeUsageLimitSettings({
+      subscribe: this.deps.host.usageLimitAutoContinue?.subscribe,
+      enabled: this.enabled,
+      switchingOn: this.switchingOn,
+      onEnabledChanged: () => this.told.forEach((listener) => listener()),
+      onDisabled: () => void this.tick(),
+      onPublish: () =>
+        void this.publishScheduled().catch((error: unknown) =>
+          this.warn('publishing usage-limit schedules failed', error)
+        )
+    })
   }
+
+  private warn = (message: string, error: unknown): void =>
+    void this.deps.host.logger.warn(message, { scope: 'usage-limit-continue', error })
+
+  private enabled = (): boolean => this.deps.host.usageLimitAutoContinue?.isEnabled() === true
+  private switchingOn = (): boolean =>
+    this.deps.host.usageLimitAutoContinue?.isAutomaticAccountSwitchingOn?.() === true
+  private activeCut = (id: string, read: HostUsageLimitCut | null) =>
+    activeUsageLimitCut(this.deps.host.store.getRecord(id), read && timedQuota(this.deps, id, read))
+
+  private publishScheduled = (): Promise<void> =>
+    publishScheduledUsageLimits(this.deps, this.cold, this.activeCut)
 
   dispose(): void {
     this.disposed = true
     clearInterval(this.timer)
     this.stopSettings?.()
+    this.stopAccounts?.()
+    this.deps.stopRootCommits?.()
+    this.deps.unopenedRoots?.dispose()
+    this.schedule.dispose()
+    this.limitedProviders.clear()
+    this.limitReached.clear()
     this.cold.clear()
     this.attempts.clear()
+    this.restarts.clear()
     this.holds.clear()
+    this.deps.accountSwitch?.clear()
   }
 
-  /** An opened chat reads its cut from the loaded journal; its hold stays until it is hidden. */
+  private noteLimitReached = (id: string, read: HostUsageLimitCut | null): void => {
+    if (
+      !this.disposed &&
+      read &&
+      !read.signedOut &&
+      !read.switchOnly &&
+      read.turnEndedAt !== undefined &&
+      read.turnEndedAt >= this.startedAt
+    ) {
+      noteChatUsageLimitReached(
+        this.limitReached,
+        id,
+        read.turnItemId,
+        this.deps.host.store,
+        this.switchingOn()
+      )
+    }
+  }
+
+  private noteLimitedCut = (id: string, read: HostUsageLimitCut | null): void => {
+    if (!this.disposed) {
+      const blocked = isUsageLimitCutStillBlocked(id, read, this.holds, this.deps.now())
+      this.limitedProviders.noteCut(id, blocked, this.deps.host.store)
+    }
+  }
+
   forget = (id: string): void => {
     this.cold.forget(id)
+    this.deps.unopenedRoots?.clear(id)
+    this.deps.unopenedRoots?.mark(id)
   }
 
-  /** Chats still open: those with a tab, and tabless ones nobody closed (bot and worker chats). */
-  private listOpen(): string[] {
-    const { store } = this.deps.host
-    return [...new Set([...store.listVisibleSessionIds(), ...store.listBackgroundSessionIds()])]
+  evicted = (id: string): void => this.deps.unopenedRoots?.mark(id)
+
+  invalidateSavedCut = (id: string): void => this.cold.forget(id)
+
+  recovered = (id: string): void => {
+    this.cold.forget(id)
+    this.schedule.wakeForHold(id, true)
   }
 
-  private isOpen(id: string): boolean {
-    const { store } = this.deps.host
-    return store.isSessionTabVisible(id) || store.isSessionInBackground(id)
-  }
-
-  /** Drops what the sweep keeps for chats no longer open. */
   private retainShown(visible: readonly string[]): void {
-    const shown = new Set(visible)
-    for (const id of this.attempts.keys()) {
-      if (!shown.has(id)) {
-        this.attempts.delete(id)
-      }
-    }
-    this.cold.retain(shown)
-    this.holds.retain(shown)
+    this.shown = retainUsageLimitShown({
+      visible,
+      prevShown: this.shown,
+      onShown: this.deps.unopenedRoots?.mark,
+      onHidden: this.deps.unopenedRoots?.clear,
+      told: this.told,
+      attempts: this.attempts,
+      retainables: [this.limitedProviders, this.cold, this.holds, this.deps.accountSwitch]
+    })
   }
 
-  readState = (
-    id: string,
-    cut: HostUsageLimitCut | null
-  ): AgentSessionStatusSummary['usageLimitContinue'] => {
-    // A cut Orca can never continue shows only the manual actions, whatever the setting.
-    if (!cut || !this.holds.schedulable(id, cut, this.deps.now())) {
-      return undefined
-    }
-    const hold = this.holds.verdict(id, cut, this.deps.now())
-    const cancel = this.deps.host.store.getRecord(id)?.usageLimitContinueCancel
-    const attempt = this.attempts.get(id)
-    const state =
-      cancel?.turnItemId === cut.turnItemId && cancel.resetsAt === cut.resetsAt
-        ? 'cancelled'
-        : cut.chain >= USAGE_LIMIT_CONTINUE_CHAIN_LIMIT ||
-            (attempt?.identity === identity(cut) && (attempt.count >= 5 || attempt.unconfirmed))
-          ? 'failed'
-          : this.eligible(id, cut)
-            ? 'scheduled'
-            : 'off'
-    // An unknown reset has no time to promise, yet fresh room still releases it: say nothing.
-    if (hold.unknownReset && state === 'scheduled') {
-      return undefined
-    }
-    return {
-      turnItemId: cut.turnItemId,
-      resetsAt: cut.resetsAt,
-      // While the reset is unknown, `hold.resetsAt` is a reading time, not a reset.
-      ...(!hold.unknownReset && hold.resetsAt !== cut.resetsAt
-        ? { continueAt: hold.resetsAt }
-        : {}),
-      state
-    }
+  readState = (id: string, read: HostUsageLimitCut | null) => {
+    const active = this.activeCut(id, read)
+    this.noteLimitReached(id, active)
+    this.noteLimitedCut(id, active?.signedOut || active?.switchOnly ? null : active)
+    return resolveUsageLimitReadState({
+      deps: this.deps,
+      holds: this.holds,
+      attempts: this.attempts,
+      id,
+      active,
+      eligible: this.eligible
+    })
   }
 
-  private eligible(id: string, cut: HostUsageLimitCut): cut is Cut {
-    const record = this.deps.host.store.getRecord(id)
-    return (
-      !this.disposed &&
-      cut.chain < USAGE_LIMIT_CONTINUE_CHAIN_LIMIT &&
-      this.deps.host.usageLimitAutoContinue?.isEnabled() === true &&
-      this.holds.schedulable(id, cut, this.deps.now()) &&
-      record !== null &&
-      record.location.executionHostId === this.deps.host.store.hostId &&
-      !this.deps.host.usageLimitAutoContinue?.isWorkspaceAsleep(record.location.workspaceId) &&
-      this.isOpen(id) &&
-      !(
-        record.usageLimitContinueCancel?.turnItemId === cut.turnItemId &&
-        record.usageLimitContinueCancel.resetsAt === cut.resetsAt
-      )
+  isSessionCachedOrLoaded = (id: string): boolean => this.deps.sessions.has(id) || this.cold.has(id)
+
+  readCleanupUsageLimitWait = (id: string, options?: { signal?: AbortSignal }) =>
+    readCleanupUsageLimitWaitForController(
+      id,
+      options,
+      this.deps,
+      this.cold,
+      this.holds,
+      this.attempts,
+      this.readState,
+      this.eligible
+    )
+
+  switchHoldsEnd = (id: string, cut: HostUsageLimitCut | null | undefined) =>
+    this.deps.accountSwitch?.holdsEnd(id, this.activeCut(id, cut ?? null)) ?? false
+
+  awaitLimitSwitch = (id: string, turnItemId: string): Promise<AccountSwitchVerdict | null> =>
+    this.deps.accountSwitch?.awaitSwitch(id, turnItemId) ?? Promise.resolve(null)
+
+  disposition = (id: string, turnItemId: string): Promise<UsageLimitCutDisposition> =>
+    readUsageLimitCutDispositionForController(
+      id,
+      turnItemId,
+      this.deps,
+      this.cold,
+      this.holds,
+      this.attempts,
+      this.enabled
+    )
+
+  private eligible = (id: string, cut: HostUsageLimitCut): cut is Cut =>
+    this.continuable(id, cut) && this.holds.schedulable(id, cut, this.deps.now())
+
+  private continuable = (id: string, cut: HostUsageLimitCut): boolean =>
+    !this.disposed &&
+    usageLimitCutContinuable(this.deps.host, id, cut) &&
+    (!cut.switchOnly || (this.holds.isSwitchedMove(id, cut) && followMove(this.deps, id, cut))) &&
+    isSignedOutContinueAllowed(this.deps.host, id, cut)
+
+  private updateCancel = (
+    input: { sessionId: string; turnItemId: string; resetsAt: number },
+    write: (id: string, cut: { turnItemId: string; resetsAt: number }) => Promise<unknown>,
+    allowSwitch = false
+  ): Promise<void> =>
+    updateUsageLimitCancel({
+      deps: this.deps,
+      holds: this.holds,
+      cold: this.cold,
+      activeCut: this.activeCut,
+      input,
+      write,
+      allowSwitch
+    })
+
+  cancel = (input: { sessionId: string; turnItemId: string; resetsAt: number }): Promise<void> => {
+    const key = JSON.stringify([input.sessionId, identity(input)])
+    this.cancelling.add(key)
+    return this.updateCancel(input, this.deps.host.store.cancelUsageLimitContinue).finally(() =>
+      this.cancelling.delete(key)
     )
   }
 
-  cancel = (input: { sessionId: string; turnItemId: string; resetsAt: number }): Promise<void> =>
-    this.deps.serialize(input.sessionId, async () => {
-      const cut = await this.cold.read(input.sessionId, true)
-      if (!cut || identity(cut) !== identity(input)) {
-        return
-      }
-      await this.deps.host.store.cancelUsageLimitContinue(input.sessionId, {
-        turnItemId: input.turnItemId,
-        resetsAt: input.resetsAt
-      })
-      this.deps.publish(input.sessionId)
-    })
-
-  async tick(): Promise<void> {
-    if (this.running || this.disposed) {
-      return
-    }
-    // Off, nothing is sent, but an account switch still moves when Continue applies.
-    this.running = true
-    try {
-      const visible = this.listOpen()
-      this.retainShown(visible)
-      // Visibility and workspace sleep can change without a journal or settings commit.
-      await this.publishScheduled()
-      await this.cold.readUnread(visible)
-      this.holds.beginPass()
-      const due: { id: string; cut: Cut; at: number }[] = []
-      for (const id of visible) {
-        if (!this.deps.sessions.has(id) && !this.cold.has(id)) {
-          continue
-        }
-        const cut = await this.cold.readForSweep(id)
-        // Unreadable is not "no cut": its attempt record must survive to guard a repeat send.
-        if (cut === 'unreadable') {
-          continue
-        }
-        const previous = this.attempts.get(id)
-        if (!cut || previous?.identity !== identity(cut)) {
-          this.attempts.delete(id)
-        }
-        // Before the overdue check: after a restart only the reading still knows a later reset,
-        // and a switched account frees the chat before it.
-        if (cut?.resetsAt !== undefined) {
-          await this.attribute(id, cut)
-        }
-        const attempt = this.attempts.get(id)
-        if (!cut || !this.eligible(id, cut) || attempt?.unconfirmed || (attempt?.count ?? 0) >= 5) {
-          continue
-        }
-        const retryAt = attempt ? attempt.at + 60_000 * 2 ** Math.max(0, attempt.count - 1) : 0
-        if (this.holds.ready(id, cut, this.deps.now(), retryAt)) {
-          due.push({ id, cut, at: attempt?.at ?? 0 })
-        }
-      }
-      due.sort((a, b) => a.at - b.at || a.cut.resetsAt - b.cut.resetsAt)
-      // Every due chat goes this pass; one at a time, since a cold send can start an agent process.
-      for (const next of due) {
-        await this.send(next.id, next.cut)
-      }
-    } catch (error) {
-      this.deps.host.logger.warn('usage-limit continue sweep failed', {
-        scope: 'usage-limit-continue',
-        error
-      })
-    } finally {
-      this.running = false
-    }
-  }
-
-  /** The account a cut hit is the one its turn's runtime launched under, when the record names it. */
-  private attribute(id: string, cut: HostUsageLimitCut): Promise<void> {
-    const launched = this.deps.host.store.getRecord(id)?.launchedAccount
-    const home = launched && launched.fence === cut.fence ? launched.accountHome : null
-    return this.holds.attribute(id, this.deps.host, { cut: identity(cut), home }, this.deps.now())
-  }
-
-  private async deferUnchangedCut(id: string, cut: Cut, at: number): Promise<void> {
-    const current = await this.cold.read(id)
-    // Admission also refuses temporary backlog; yield the next passes without spending a failure.
-    if (current && identity(current) === identity(cut)) {
-      this.attempts.set(id, {
-        identity: identity(cut),
-        count: this.attempts.get(id)?.count ?? 0,
-        at
-      })
-    } else {
-      this.attempts.delete(id)
-    }
-  }
-
-  private async send(id: string, cut: Cut): Promise<void> {
-    // Earlier sends take time; moved sources resolve again, once per new witness for every chat.
-    if (!this.holds.attributionCurrent(id, this.deps.host)) {
-      await this.attribute(id, cut)
-    }
-    const record = this.deps.host.store.getRecord(id)
-    if (!record) {
-      return
-    }
-    // Still moving: yield without spending an attempt; a later pass resolves on settled sources.
-    if (!this.holds.attributionCurrent(id, this.deps.host)) {
-      await this.deferUnchangedCut(id, cut, this.deps.now())
-      return
-    }
-    // The reading is live: one that arrived during earlier sends holds this one.
-    if (!this.holds.ready(id, cut, this.deps.now())) {
-      this.deps.publish(id)
-      return
-    }
-    const witness = this.holds.attributionWitness(id)
-    const at = this.deps.now()
-    const attempt: Attempt = {
-      identity: identity(cut),
-      count: (this.attempts.get(id)?.count ?? 0) + 1,
-      at
-    }
-    const tag = usageLimitContinueTag(cut)
-    try {
-      const result = await this.deps.send({
-        ...structuredAgentSessionMessageSendMutation({
-          sessionId: id,
-          clientOperationId: usageLimitContinueMessageId(
-            at,
-            tag,
-            randomUUID().replaceAll('-', '').slice(0, 16)
-          ),
-          expectedRuntimeFence: record.lease.runtimeFence,
-          body: {
-            kind: 'message',
-            role: 'user',
-            blocks: [{ type: 'text', text: NATIVE_CHAT_USAGE_LIMIT_CONTINUE_MESSAGE }]
-          },
-          usageLimitContinuationOfTurnItemId: cut.turnItemId
-        }),
-        beforeRun: async () => {
-          const current = await this.cold.read(id)
-          if (
-            !current ||
-            identity(current) !== identity(cut) ||
-            !this.eligible(id, current) ||
-            !this.holds.witnessHolds(id, this.deps.host, witness) ||
-            !this.holds.ready(id, current, this.deps.now())
-          ) {
-            throw new RestartContinuationSupersededError()
-          }
-        }
-      })
-      if (result.ok) {
-        return
-      }
-      if (result.refusal.details?.reason === 'continuationSuperseded') {
-        await this.deferUnchangedCut(id, cut, at)
-        return
-      }
-      this.attempts.set(id, attempt)
-    } catch (error) {
-      if (error instanceof RestartContinuationSupersededError) {
-        await this.deferUnchangedCut(id, cut, at)
-        return
-      }
-      // An exception cannot prove the message was refused before acceptance; never send it twice.
-      this.attempts.set(
-        id,
-        error instanceof AgentSessionPreDispatchError ? attempt : { ...attempt, unconfirmed: true }
-      )
-      this.deps.host.logger.warn('automatic continue could not be confirmed', {
-        scope: 'usage-limit-continue',
-        sessionId: id,
-        error
-      })
-    }
-    this.deps.publish(id)
-  }
+  resume = (input: { sessionId: string; turnItemId: string; resetsAt: number }): Promise<void> =>
+    this.updateCancel(input, this.deps.host.store.clearUsageLimitContinueCancel, true)
 }

@@ -8,8 +8,11 @@ import {
 } from '../../native-chat/agent-session-wire/providers/structured-agent-session-adapter-errors'
 import type { AcpRequestPresentation } from '../acp-dialects/acp-dialect'
 import { AcpRpcError } from '../transport/acp-errors'
+import { ACP_FORM_ELICITATION_METHOD } from './acp-form-elicitation'
+import { acpUrlElicitationPresentation, isAcpUrlElicitation } from './acp-url-elicitation'
 import type { AcpRequestContext } from '../transport/acp-json-rpc-peer'
 import type { AcpStructuredLane } from '../journal/acp-structured-lane'
+import type { ProviderTimelineWithdrawalCause } from '../../native-chat/agent-session-timeline/provider-timeline-event'
 
 type OpenRequest = {
   key: string
@@ -17,6 +20,8 @@ type OpenRequest = {
   /** Protocol cancellation can answer permissions immediately, even while a claim is saved. */
   permission: boolean
   signal: AbortSignal
+  /** The prompt whose end abandons this request on the agent's side. */
+  abandonedWithPrompt: string | undefined
   claimed: boolean
   /** Deferred withdrawal applies if the claimed answer fails to save. */
   withdrawing: boolean
@@ -25,6 +30,7 @@ type OpenRequest = {
 
 export class AcpStructuredPrompts {
   private readonly open = new Map<string, OpenRequest>()
+  private _withdrawalGeneration = 0
 
   constructor(
     private readonly lane: () => AcpStructuredLane | null,
@@ -36,8 +42,22 @@ export class AcpStructuredPrompts {
     return this.open.size
   }
 
+  /** Advances on every Stop, prompt-end withdrawal, or clear so pre-await requests cannot outlive it. */
+  get withdrawalGeneration(): number {
+    return this._withdrawalGeneration
+  }
+
   handle(method: string, params: unknown, context: AcpRequestContext): Promise<unknown> {
     const lane = this.lane()
+    // No session can show a sign-in page yet; cancelling lets the agent report that sign-in is needed.
+    if (
+      !lane &&
+      context.id !== null &&
+      method === ACP_FORM_ELICITATION_METHOD &&
+      isAcpUrlElicitation(params)
+    ) {
+      return Promise.resolve(acpUrlElicitationPresentation(params).reply(null))
+    }
     if (!lane || context.id === null) {
       throw new AcpRpcError(-32603, 'ACP request arrived with no session to show it')
     }
@@ -52,19 +72,34 @@ export class AcpStructuredPrompts {
       // Reply cancelled without opening a card when nobody can answer.
       return Promise.resolve(translated.presentation.reply(null))
     }
-    lane.apply(translated.events)
-    const opened = translated.events.find((event) => event.type === 'request.open')
+    const openedIndex = translated.events.findIndex((event) => event.type === 'request.open')
+    const opened = openedIndex === -1 ? undefined : translated.events[openedIndex]
     if (!translated.presentation || opened?.type !== 'request.open') {
+      lane.apply(translated.events)
       throw new AcpRpcError(-32601, `Unsupported ACP client method: ${method}`)
     }
     const key = opened.request
     const presentation = translated.presentation
+    let dropped = false
+    let onDropped = (): void => {
+      dropped = true
+    }
+    const events = translated.events.map((event, index) =>
+      index === openedIndex && event.type === 'request.open'
+        ? { ...event, onDropped: () => onDropped() }
+        : event
+    )
+    lane.apply(events)
+    if (dropped) {
+      return Promise.resolve(presentation.reply(null))
+    }
     return new Promise((resolve) => {
       const entry: OpenRequest = {
         key,
         presentation,
         permission: method === 'session/request_permission',
         signal: context.signal,
+        abandonedWithPrompt: lane.translator.abandoningPrompt(method, params),
         claimed: false,
         withdrawing: false,
         settle: (reply) => {
@@ -77,6 +112,11 @@ export class AcpStructuredPrompts {
       }
       this.open.set(key, entry)
       lane.agentTurn.awaitRequests(true)
+      onDropped = () => {
+        if (this.open.get(key) === entry && !entry.claimed) {
+          entry.settle(entry.presentation.reply(null))
+        }
+      }
       // Unclaimed requests withdraw immediately; claimed answers finish their commit.
       context.signal.addEventListener(
         'abort',
@@ -132,22 +172,42 @@ export class AcpStructuredPrompts {
   }
 
   /** Cancel unclaimed requests; let claimed answers finish saving. */
-  withdrawAll(): void {
+  withdrawAll(cause?: ProviderTimelineWithdrawalCause): void {
+    this._withdrawalGeneration += 1
+    this.withdrawWhere(() => true, cause)
+  }
+
+  /** Cancel requests the agent abandoned when this prompt ended. */
+  withdrawPrompt(clientMessageId: string): void {
+    this._withdrawalGeneration += 1
+    this.withdrawWhere((entry) => entry.abandonedWithPrompt === clientMessageId)
+  }
+
+  private withdrawWhere(
+    matches: (entry: OpenRequest) => boolean,
+    cause?: ProviderTimelineWithdrawalCause
+  ): void {
     for (const entry of this.open.values()) {
+      if (!matches(entry)) {
+        continue
+      }
       if (entry.claimed) {
         entry.withdrawing = true
       } else {
-        this.withdraw(entry)
+        this.withdraw(entry, cause)
       }
     }
   }
 
-  private withdraw(entry: OpenRequest): void {
+  private withdraw(entry: OpenRequest, cause?: ProviderTimelineWithdrawalCause): void {
     entry.settle(entry.presentation.reply(null))
-    this.lane()?.apply([{ type: 'request.withdrawn', request: entry.key }])
+    this.lane()?.apply([
+      { type: 'request.withdrawn', request: entry.key, ...(cause ? { cause } : {}) }
+    ])
   }
 
   clear(): void {
+    this._withdrawalGeneration += 1
     this.open.clear()
     this.lane()?.agentTurn.awaitRequests(false)
   }

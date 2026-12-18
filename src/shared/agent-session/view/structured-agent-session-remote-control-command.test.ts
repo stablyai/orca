@@ -67,7 +67,7 @@ describe('/remote-control in a chat', () => {
 
   it('is offered in the / menu only where the host saves the choice', () => {
     const offered = (remoteControl: boolean) =>
-      structuredSessionSlashCommands('claude', [], [], false, false, false, remoteControl)
+      structuredSessionSlashCommands('claude', [], [], { remoteControl })
         .map(({ name }) => name)
         .filter((name) => name === 'rc' || name === 'remote-control')
 

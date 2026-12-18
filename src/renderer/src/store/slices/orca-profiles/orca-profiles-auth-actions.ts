@@ -1,6 +1,8 @@
 import type { StateCreator } from 'zustand'
 import { toast } from 'sonner'
 import { translate } from '@/i18n/i18n'
+import { hostCopyCodeText } from '@/lib/host-copy/host-copy-text'
+import { readIpcErrorDetail } from '@/runtime/errors/ipc-error'
 import type {
   ConnectCurrentOrcaProfileResult,
   CreateCloudLinkedOrcaProfileResult,
@@ -9,6 +11,19 @@ import type {
   SignOutCurrentOrcaProfileResult
 } from '../../../../../shared/orca-profiles/orca-profiles'
 import type { AppState } from '../../types'
+import { SIGN_IN_FAILED_TOAST_ID } from './orca-sign-in-failed-toast-id'
+
+function showSignInFailedToast(description: string): void {
+  toast.error(
+    translate('auto.store.slices.orca.profiles.33290e88ed', 'Failed to connect profile'),
+    {
+      id: SIGN_IN_FAILED_TOAST_ID,
+      // Why: it lands while the person is still in the browser, so it waits for them.
+      duration: Infinity,
+      description
+    }
+  )
+}
 
 export type OrcaProfilesAuthActions = {
   createCloudLinkedOrcaProfile: (args: {
@@ -17,7 +32,9 @@ export type OrcaProfilesAuthActions = {
   }) => Promise<CreateCloudLinkedOrcaProfileResult | null>
   connectCurrentOrcaProfile: () => Promise<ConnectCurrentOrcaProfileResult | null>
   refreshCurrentOrcaProfileAuth: () => Promise<RefreshCurrentOrcaProfileAuthResult | null>
-  signOutCurrentOrcaProfile: () => Promise<SignOutCurrentOrcaProfileResult | null>
+  signOutCurrentOrcaProfile: (options?: {
+    suppressSuccessToast?: boolean
+  }) => Promise<SignOutCurrentOrcaProfileResult | null>
   selectOrcaProfileOrg: (orgId: string) => Promise<SelectOrcaProfileOrgResult | null>
 }
 
@@ -66,7 +83,7 @@ export const createOrcaProfilesAuthActions: StateCreator<
         toast.error(
           translate('auto.store.slices.orca.profiles.f0c9e11a6d', 'Failed to create cloud profile'),
           {
-            description: err instanceof Error ? err.message : String(err)
+            description: readIpcErrorDetail(err) ?? String(err)
           }
         )
         return null
@@ -80,6 +97,11 @@ export const createOrcaProfilesAuthActions: StateCreator<
         const result = await window.api.orcaProfiles.connectCurrent()
         if (attempt < appliedConnectAttempt) {
           return result
+        }
+        // Why: a new failure updates the toast in place; dismissing first can swallow it mid-exit.
+        // A superseded attempt's late result must not clear a newer attempt's failure.
+        if (attempt === nextConnectAttempt && result.status !== 'failed') {
+          toast.dismiss(SIGN_IN_FAILED_TOAST_ID)
         }
         const alreadyConnected = get().orcaProfileAuthStatus?.state === 'connected'
         set({
@@ -117,9 +139,8 @@ export const createOrcaProfilesAuthActions: StateCreator<
           !alreadyConnected &&
           result.auth.state !== 'connected'
         ) {
-          toast.error(
-            translate('auto.store.slices.orca.profiles.33290e88ed', 'Failed to connect profile'),
-            { description: result.error }
+          showSignInFailedToast(
+            hostCopyCodeText(result.errorCode, translate, result.errorParams) ?? result.error
           )
         }
         return result
@@ -129,12 +150,7 @@ export const createOrcaProfilesAuthActions: StateCreator<
           attempt >= appliedConnectAttempt &&
           get().orcaProfileAuthStatus?.state !== 'connected'
         ) {
-          toast.error(
-            translate('auto.store.slices.orca.profiles.33290e88ed', 'Failed to connect profile'),
-            {
-              description: err instanceof Error ? err.message : String(err)
-            }
-          )
+          showSignInFailedToast(readIpcErrorDetail(err) ?? String(err))
         }
         return null
       }
@@ -171,16 +187,17 @@ export const createOrcaProfilesAuthActions: StateCreator<
         toast.error(
           translate('auto.store.slices.orca.profiles.2f6c78a039', 'Failed to refresh profile auth'),
           {
-            description: err instanceof Error ? err.message : String(err)
+            description: readIpcErrorDetail(err) ?? String(err)
           }
         )
         return null
       }
     },
 
-    signOutCurrentOrcaProfile: async () => {
+    signOutCurrentOrcaProfile: async (options) => {
       nextConnectAttempt += 1
       appliedConnectAttempt = nextConnectAttempt
+      toast.dismiss(SIGN_IN_FAILED_TOAST_ID)
       try {
         const result = await window.api.orcaProfiles.signOutCurrent()
         set({
@@ -188,7 +205,7 @@ export const createOrcaProfilesAuthActions: StateCreator<
           orcaProfiles: result.profiles,
           orcaProfileAuthStatus: result.auth
         })
-        if (result.auth.state !== 'connected') {
+        if (!options?.suppressSuccessToast && result.auth.state !== 'connected') {
           toast.success(
             translate('auto.store.slices.orca.profiles.a37b5e6d37', 'Signed out of Orca')
           )
@@ -197,7 +214,7 @@ export const createOrcaProfilesAuthActions: StateCreator<
       } catch (err) {
         console.error('Failed to sign out of Orca profile:', err)
         toast.error(translate('auto.store.slices.orca.profiles.83600521e7', 'Failed to sign out'), {
-          description: err instanceof Error ? err.message : String(err)
+          description: readIpcErrorDetail(err) ?? String(err)
         })
         return null
       }
@@ -234,7 +251,7 @@ export const createOrcaProfilesAuthActions: StateCreator<
         toast.error(
           translate('auto.store.slices.orca.profiles.76deec8f58', 'Failed to switch organization'),
           {
-            description: err instanceof Error ? err.message : String(err)
+            description: readIpcErrorDetail(err) ?? String(err)
           }
         )
         return null

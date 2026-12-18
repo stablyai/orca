@@ -1,7 +1,7 @@
 import { useSyncExternalStore } from 'react'
 import type { NativeChatDefaultSettings } from '../../../../../shared/agent-launch/choices/structured-native-chat-launch-route'
 import { isWebClientLocation } from '@/app-shell/platform/web-client-location'
-import { useAppStore } from '@/store/index'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { restoreLocalStructuredSessionTabsOnce } from '../../local-structured-session-tabs-sync/inventory-refresh'
 
 // Mirror existing local chats regardless of new-launch settings. Host construction alone proves no chats (history/phone also builds it); only held records justify mirror cost. Browser clients have no own runtime.
@@ -85,7 +85,9 @@ function chatsInUse(launchesChats: boolean, holds: boolean): boolean {
 /** Structured chats can exist on this machine: new launches open them, or the runtime holds some. */
 export function useLocalStructuredChatsInUse(): boolean {
   const holds = useLocalStructuredAgentSessionsHeld()
-  const launchesChats = useAppStore((state) => newAgentLaunchesMayOpenChats(state.settings))
+  const launchesChats = useAppStoreKey('settings', (settings) =>
+    newAgentLaunchesMayOpenChats(settings)
+  )
   return chatsInUse(launchesChats, holds)
 }
 
@@ -113,13 +115,4 @@ export async function restoreLocalStructuredChatsAtStartup(
   if (await localStructuredChatsInUse(settings)) {
     await runStep(() => restoreLocalStructuredSessionTabsOnce())
   }
-}
-
-/** @internal - tests need a clean module between cases. */
-export function resetLocalStructuredChatsForTests(): void {
-  stopListening?.()
-  stopListening = null
-  held = false
-  pushes = 0
-  listeners.clear()
 }

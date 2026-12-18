@@ -1,6 +1,7 @@
 import { useState, type MutableRefObject } from 'react'
 import { toast } from 'sonner'
 import { useTranslate } from '@/i18n/use-translate'
+import { readIpcErrorDetail } from '@/runtime/errors/ipc-error'
 import { useAppStore } from '@/store/index'
 import type { GlobalSettings } from '../../../../../../shared/settings/global-settings-types'
 import type { PublicKnownRuntimeEnvironment } from '../../../../../../shared/remote-runtime/host-catalog/runtime-environments'
@@ -107,8 +108,8 @@ export function useRuntimeEnvironmentMutationActions({
         if (mountedRef.current) {
           toast.success(
             t(
-              'auto.components.settings.RuntimeEnvironmentsPane.connectedNewProjectsHint',
-              'Connected to {{value0}}. To create new projects there by default, choose it under New projects open on.',
+              'auto.components.settings.RuntimeEnvironmentsPane.connectedNewProjectsRowMenuHint',
+              'Connected to {{value0}}. To create new projects there by default, choose Open new projects here in its ⋯ menu.',
               { value0: result.environment.name }
             )
           )
@@ -120,12 +121,11 @@ export function useRuntimeEnvironmentMutationActions({
     } catch (error) {
       if (mountedRef.current) {
         toast.error(
-          error instanceof Error
-            ? error.message
-            : t(
-                'auto.components.settings.RuntimeEnvironmentsPane.6cb6eae14f',
-                'Failed to save runtime environment.'
-              )
+          readIpcErrorDetail(error) ??
+            t(
+              'auto.components.settings.RuntimeEnvironmentsPane.6cb6eae14f',
+              'Failed to save runtime environment.'
+            )
         )
       }
     } finally {
@@ -145,8 +145,8 @@ export function useRuntimeEnvironmentMutationActions({
         if (mountedRef.current) {
           setRemoveError(
             t(
-              'auto.components.settings.RuntimeEnvironmentsPane.removeDefaultServerBlocked',
-              'This server is the default host for new projects. Choose another one under New projects open on before removing it.'
+              'auto.components.settings.RuntimeEnvironmentsPane.removeDefaultServerRowMenuBlocked',
+              'This server is the default host for new projects. Change the default from a server’s ⋯ menu before removing it.'
             )
           )
         }
@@ -166,7 +166,11 @@ export function useRuntimeEnvironmentMutationActions({
       return true
     } catch (error) {
       const message =
-        error instanceof Error ? error.message : 'Failed to remove runtime environment.'
+        readIpcErrorDetail(error) ??
+        t(
+          'auto.components.settings.RuntimeEnvironmentsPane.actionErrors.removeFailed',
+          'Failed to remove runtime environment.'
+        )
       if (mountedRef.current) {
         setRemoveError(message)
         toast.error(message)

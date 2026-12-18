@@ -2,6 +2,7 @@ import { agentSessionProviderRemoteControlsEqual } from '../../../../shared/agen
 import type { StructuredAgentSessionLogger } from '../../../native-chat/agent-session-wire/host/structured-agent-session-logger'
 import type { StructuredAgentSessionProviderRemoteControlEvent } from '../../../native-chat/agent-session-wire/providers/structured-agent-session-provider-remote-control-event'
 import type {
+  ClaudeAcquireCallbacks,
   ClaudeSession,
   ClaudeStructuredSessionAdapterDeps
 } from '../claude-structured-session-state'
@@ -131,14 +132,17 @@ export function observeClaudeBridgeState(
   frame: Record<string, unknown>,
   sessionId: string,
   deps: Pick<ClaudeStructuredSessionAdapterDeps, 'requestTimeoutMs' | 'logger'>,
-  emit: (session: ClaudeSession, event: StructuredAgentSessionProviderRemoteControlEvent) => void
+  callbacks: Pick<ClaudeAcquireCallbacks, 'emit'>,
+  events: Parameters<ClaudeAcquireCallbacks['emit']>[1]
 ): void {
   const bridge = claudeBridgeStateEvent(frame)
   if (bridge) {
     driveClaudeRemoteControl(
       session,
       bridge,
-      claudeRemoteControlLinkDeps(sessionId, deps, (event) => emit(session, event))
+      claudeRemoteControlLinkDeps(sessionId, deps, (event) =>
+        callbacks.emit(session, events, event)
+      )
     )
   }
 }

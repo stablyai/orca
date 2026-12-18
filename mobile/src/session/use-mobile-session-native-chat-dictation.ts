@@ -1,6 +1,18 @@
-import { useEffect } from 'react'
+import { readListedHostBots, subscribeHostBots } from '../bots/host-bot-store'
+import { botHomeWorktreeId, hostBotsKey } from '../bots/host-bots-read'
+import { useCallback, useEffect, useSyncExternalStore } from 'react'
+import Constants from 'expo-constants'
 import type { MobileSessionItemLink } from './mobile-session-item-target'
-import { useMobileSessionDictation } from './use-mobile-session-dictation'
+import { readRuntimeStatusProbe } from '../transport/connection/runtime-status-probe'
+import { noteExplicitTerminalOpen } from '../terminal/session/streaming/mobile-terminal-stream-subscribe'
+import { botItemsPageKey, useBotItemsPageInFront } from '../bots/bot-items-page-host'
+import { useMobileScreenDictation } from './use-mobile-screen-dictation'
+import { HOST_SESSION_ROUTE } from '../navigation/host-stack-navigation'
+import {
+  useWorkspaceExecutionHost,
+  workspaceRouteHref
+} from '../navigation/workspace-execution-host'
+import { sessionTabPaneKey } from '../../../src/shared/remote-runtime/session-graph/session-tab-pane-key'
 import { useMobileNativeChatController } from './native-chat/use-mobile-native-chat-controller'
 import { useMobileNativeChatReadability } from './native-chat/transcript/viewport/use-mobile-native-chat-readability'
 import { useMobileNativeChatInputLease } from './native-chat/composer/field/use-mobile-native-chat-input-lease'
@@ -32,6 +44,14 @@ export function useMobileSessionNativeChatDictation(
     showToast,
     resetLiveInputFocus
   } = scope
+  const handleSelectTerminalView = useCallback((tabId: string) => {
+    const t = scope.sessionTabsRef.current.find((entry) => entry.id === tabId)
+    const fb = tabId === scope.activeSessionTabIdRef.current ? activeHandleRef.current : null
+    const h = t?.type === 'terminal' && typeof t.terminal === 'string' ? t.terminal : fb
+    if (h) {
+      noteExplicitTerminalOpen(scope, h, { intent: 'user' })
+    }
+  }, [])
   const nativeChatScopeKey = mobileNativeChatScopeKey(hostId, worktreeId, activeSessionTabId)
   const nativeChatSendError = useMobileNativeChatSendError({
     scopeKey: nativeChatScopeKey,
@@ -48,7 +68,18 @@ export function useMobileSessionNativeChatDictation(
     activeHandle,
     connected: connState === 'connected'
   })
+  const runtimeProbe = client ? readRuntimeStatusProbe(client) : null
+  const executionHost = useWorkspaceExecutionHost()
+  const botHost = scope.isFolderWorkspaceRoute ? hostBotsKey(hostId, executionHost) : null
+  const botChat = useSyncExternalStore(
+    subscribeHostBots,
+    () =>
+      botHost !== null &&
+      readListedHostBots(botHost).some((bot) => botHomeWorktreeId(bot) === worktreeId),
+    () => false
+  )
   const nativeChatController = useMobileNativeChatController({
+    botChat,
     itemLink,
     client,
     pairedHostClient,
@@ -62,6 +93,10 @@ export function useMobileSessionNativeChatDictation(
     nativeChatInputLeaseReady,
     connState,
     agentSessionHostSupport,
+    hostCapabilities: runtimeProbe?.capabilities ?? null,
+    hostAppVersion: runtimeProbe?.appVersion ?? null,
+    clientAppVersion: Constants.expoConfig?.version ?? null,
+    onSelectTerminalView: handleSelectTerminalView,
     onSendError: nativeChatSendError.show,
     onQueuedEditNotice: showToast,
     onSendResolved: nativeChatSendError.clear
@@ -80,10 +115,26 @@ export function useMobileSessionNativeChatDictation(
     surfaceKey: JSON.stringify([routeKey, activeHandle, showNativeChat])
   })
 
-  const sessionDictation = useMobileSessionDictation(
+  const paneKey = sessionTabPaneKey(activeSessionTab)
+  // Its agent's Items page shows over it; an item's comment there dictates with this screen's mic.
+  const itemsInFront = useBotItemsPageInFront(
+    botItemsPageKey(hostId, worktreeId, executionHost, scope.botItemsPageSlot)
+  )
+  const sessionDictation = useMobileScreenDictation(
     scope,
     nativeChatController,
-    sendLiveTerminalInput
+    sendLiveTerminalInput,
+    {
+      key: JSON.stringify([hostId, executionHost ?? null, worktreeId]),
+      name: HOST_SESSION_ROUTE,
+      title: activeSessionTab?.title ?? '',
+      paneKey,
+      href: workspaceRouteHref(
+        `/h/${encodeURIComponent(hostId)}/session/${encodeURIComponent(worktreeId)}${paneKey ? `?paneKey=${encodeURIComponent(paneKey)}` : ''}`,
+        executionHost
+      )
+    },
+    itemsInFront
   )
 
   useEffect(() => {

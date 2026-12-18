@@ -4,10 +4,10 @@ import { ExternalLink, RadioTower, RotateCw } from 'lucide-react-native'
 import type { AgentSessionProviderRemoteControl } from '../../../../../src/shared/agent-session/remote-control/agent-session-provider-remote-control'
 import { useMobileTranslation } from '../../../i18n/use-mobile-translation'
 import { openExternalLink } from '../../../platform/external-links/external-link'
-import { colors, radii, spacing, typography } from '../../../theme/mobile-theme'
-import { themedStyleSheet } from '../../../theme/themed-styles'
-import { useMobileColorScheme } from '../../../theme/use-mobile-color-scheme'
-import { queuedMessageStyles } from '../input/queued-messages/mobile-native-chat-queued-message-styles'
+import { radii, spacing, typography } from '../../../theme/mobile-theme'
+import { themedStyleSheet, useThemedStyles } from '../../../theme/themed-styles'
+import { useMobileColors } from '../../../theme/use-mobile-color-scheme'
+import { queuedMessageStylesSheet } from '../input/queued-messages/mobile-native-chat-queued-message-styles'
 import { MobileClaudeRemoteControlIcon } from './MobileClaudeRemoteControlIcon'
 import type { MobileStructuredRemoteControl } from './use-mobile-structured-remote-control'
 
@@ -39,7 +39,9 @@ export function MobileNativeChatRemoteControlStrip({
 }: {
   remoteControl: MobileStructuredRemoteControl | null | undefined
 }): React.JSX.Element | null {
-  useMobileColorScheme()
+  const colors = useMobileColors()
+  const styles = useThemedStyles(stylesSheet)
+  const queuedMessageStyles = useThemedStyles(queuedMessageStylesSheet)
   const t = useMobileTranslation()
   const [busy, setBusy] = useState(false)
   const [failed, setFailed] = useState(false)
@@ -110,6 +112,7 @@ function StripAction(props: {
   disabled?: boolean
   onPress: () => void
 }): React.JSX.Element {
+  const styles = useThemedStyles(stylesSheet)
   return (
     <Pressable
       accessibilityRole="button"
@@ -130,7 +133,7 @@ function StripAction(props: {
   )
 }
 
-const styles = themedStyleSheet(() => ({
+const stylesSheet = themedStyleSheet((colors) => ({
   strip: {
     minHeight: 34,
     flexDirection: 'row',

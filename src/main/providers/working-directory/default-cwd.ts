@@ -1,6 +1,6 @@
 import { homedir } from 'node:os'
 
-import { isRootLikePath } from './path-safety'
+import { isRootLikePath, isWindowsDriveRoot } from './path-safety'
 
 function homeDrivePath(env: NodeJS.ProcessEnv): string | null {
   if (!env.HOMEDRIVE || !env.HOMEPATH) {
@@ -31,8 +31,16 @@ export function resolveSafePtyDefaultCwd(env: NodeJS.ProcessEnv = process.env): 
   return selected
 }
 
-export function assertSafeAgentStartupCwd(cwd: string | undefined, command: string): void {
+export function assertSafeAgentStartupCwd(
+  cwd: string | undefined,
+  command: string,
+  options: { allowExplicitWindowsDriveRoot?: boolean } = {}
+): void {
   if (isSafeImplicitPtyCwd(cwd)) {
+    return
+  }
+  // Explicit Windows drive-root workspaces (e.g. D:\, mapped shares) are user-chosen, not implicit fallbacks (#35193).
+  if (options.allowExplicitWindowsDriveRoot && isWindowsDriveRoot(cwd)) {
     return
   }
   throw new Error(

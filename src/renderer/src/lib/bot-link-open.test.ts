@@ -1,171 +1,303 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest'
-import type { Bot } from '../../../shared/bot-types'
-import { publishBots, setBotHostListing } from './bot-catalog-snapshot'
-import { openAccessRequestLink, openBotLinkHome } from './bot-link-open'
+// @vitest-environment happy-dom
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { BotSchema, type Bot } from '../../../shared/bot-types'
+import {
+  LOCAL_EXECUTION_HOST_ID,
+  type ExecutionHostId
+} from '../../../shared/execution-host/execution-host'
 
-const mocks = vi.hoisted(() => ({
-  openBotHomeTab: vi.fn(async () => true),
-  redeem: vi.fn(),
-  review: vi.fn(),
-  info: vi.fn(),
-  error: vi.fn(),
-  activateChat: vi.fn(async () => true),
-  fetchFolderWorkspaces: vi.fn(async () => {})
-}))
-vi.mock('./agent-session/open/activate-ai-vault-structured-session', () => ({
-  activateAiVaultStructuredSession: mocks.activateChat
-}))
-// The server bot's home as its server lists it, linked to one Slack thread.
-const SERVER_HOME = {
-  id: 'fw-triage',
-  executionHostId: 'runtime:m4',
-  externalConversations: [{ source: 'slack', externalId: 'T1:C1:1', sessionId: 'thread-chat' }]
+type StoreSlice = {
+  activeWorktreeId: string | null
+  activeWorkspaceExecutionHostId: ExecutionHostId | null
+  activeView: string
+  groupsByWorktree: Record<string, never[]>
+  activeGroupIdByWorktree: Record<string, string | undefined>
+  unifiedTabsByWorktree: Record<string, never[]>
+  fetchFolderWorkspaces: ReturnType<typeof vi.fn>
+  setRightSidebarTab: ReturnType<typeof vi.fn>
+  setRightSidebarOpen: ReturnType<typeof vi.fn>
 }
 
-vi.mock('./bot-catalog', () => ({
-  openBotHomeTab: mocks.openBotHomeTab,
-  refreshBots: async () => {}
-}))
-vi.mock('./bot-access-requests', () => ({ reviewAccessRequest: mocks.review }))
-vi.mock('@/runtime/rpc/calls/runtime-rpc-call', () => ({
-  callRuntimeRpc: (target: unknown, method: string) =>
-    method === 'bots.access.redeem' ? mocks.redeem(target) : Promise.reject(new Error(method))
-}))
+const mocks = vi.hoisted(() => {
+  const listeners = new Set<(state: StoreSlice, prev: StoreSlice) => void>()
+  const fetchFolderWorkspaces = vi.fn().mockResolvedValue(undefined)
+  const setRightSidebarTab = vi.fn()
+  const setRightSidebarOpen = vi.fn()
+  const initialState = (): StoreSlice => ({
+    activeWorktreeId: 'folder:other',
+    activeWorkspaceExecutionHostId: 'local',
+    activeView: 'terminal',
+    groupsByWorktree: {},
+    activeGroupIdByWorktree: {},
+    unifiedTabsByWorktree: {},
+    fetchFolderWorkspaces,
+    setRightSidebarTab,
+    setRightSidebarOpen
+  })
+  let state = initialState()
+  return {
+    listeners,
+    getState: () => state,
+    updateState: (patch: Partial<StoreSlice>) => {
+      const prev = state
+      state = { ...state, ...patch }
+      listeners.forEach((listener) => listener(state, prev))
+    },
+    resetState: () => {
+      listeners.clear()
+      state = initialState()
+    },
+    fetchFolderWorkspaces,
+    setRightSidebarTab,
+    setRightSidebarOpen,
+    callRuntimeRpc: vi.fn(),
+    openBotHome: vi.fn(),
+    openBotHomeTab: vi.fn(),
+    toastInfo: vi.fn()
+  }
+})
+
+vi.mock('sonner', () => ({ toast: { info: mocks.toastInfo, error: vi.fn(), success: vi.fn() } }))
+vi.mock('@/runtime/rpc/calls/runtime-rpc-call', () => ({ callRuntimeRpc: mocks.callRuntimeRpc }))
 vi.mock('@/store', () => ({
   useAppStore: {
-    getState: () => ({
-      settings: null,
-      fetchFolderWorkspaces: mocks.fetchFolderWorkspaces,
-      folderWorkspaces: [SERVER_HOME],
-      runtimeEnvironments: [
-        { id: 'm4', name: 'm4 air' },
-        { id: 'linux', name: 'linux 1' }
-      ]
-    })
+    getState: () => mocks.getState(),
+    subscribe: (listener: (state: StoreSlice, prev: StoreSlice) => void) => {
+      mocks.listeners.add(listener)
+      return () => mocks.listeners.delete(listener)
+    }
   }
 }))
-vi.mock('sonner', () => ({ toast: { info: mocks.info, error: mocks.error } }))
-vi.mock('@/i18n/i18n', () => ({
-  translate: (_key: string, fallback: string, values?: Record<string, string>) =>
-    fallback.replace(/\{\{(\w+)\}\}/g, (_match, name: string) => values?.[name] ?? '')
+vi.mock('./bot-home-open', () => ({
+  openBotHome: mocks.openBotHome,
+  openBotHomeTab: mocks.openBotHomeTab,
+  openBotChat: vi.fn(),
+  openBotHomeTabById: vi.fn(),
+  openBotWorkspace: vi.fn()
 }))
 
-function bot(id: string): Bot {
-  return {
+import { hasPendingBotItemOpenRequest } from '@/components/bots/items/bot-item-open'
+import { cancelPendingBotThreadOpen } from './agent-session/open/bot-thread-open-lifecycle'
+import { publishBots, setBotHostListing } from './bot-catalog-snapshot'
+import { openBotLinkHome, openBotLinkItem } from './bot-link-open'
+
+function makeBot(id: string): Bot {
+  return BotSchema.parse({
     id,
-    name: id,
-    hostId: 'local',
+    hostId: LOCAL_EXECUTION_HOST_ID,
+    name: `Bot ${id}`,
     folder: id,
-    folderWorkspaceId: `fw-${id}`,
+    folderWorkspaceId: `home-${id}`,
     agent: 'claude',
     avatar: null,
     paused: false,
-    notifications: { needsPermission: true, taskComplete: true, couldNotFinish: true },
+    notifications: { needsPermission: false, taskComplete: false, couldNotFinish: false },
     members: [],
     slack: null,
-    linear: null,
-    github: null,
-    chatSessionId: null,
     createdAt: 1,
     updatedAt: 1
-  }
+  })
 }
 
+function deferred<T>(): { promise: Promise<T>; resolve: (value: T) => void } {
+  let resolve!: (value: T) => void
+  const promise = new Promise<T>((r) => {
+    resolve = r
+  })
+  return { promise, resolve }
+}
+
+const pendingCleanup: (() => void)[] = []
+
 beforeEach(() => {
-  vi.clearAllMocks()
+  cancelPendingBotThreadOpen()
+  mocks.resetState()
+  mocks.callRuntimeRpc.mockReset()
+  mocks.fetchFolderWorkspaces.mockReset().mockResolvedValue(undefined)
+  mocks.setRightSidebarTab.mockReset()
+  mocks.setRightSidebarOpen.mockReset()
+  mocks.openBotHome.mockReset().mockImplementation((bot: Bot) => {
+    mocks.updateState({
+      activeWorktreeId: `folder:${bot.folderWorkspaceId}`,
+      activeWorkspaceExecutionHostId: bot.hostId,
+      activeView: 'terminal'
+    })
+    return true
+  })
+  mocks.openBotHomeTab.mockReset().mockResolvedValue(true)
+  mocks.toastInfo.mockReset()
   setBotHostListing({
-    hosts: [
-      { hostId: 'local', state: 'live' },
-      { hostId: 'runtime:m4', state: 'live' }
-    ],
+    hosts: [{ hostId: LOCAL_EXECUTION_HOST_ID, state: 'live' }],
     updateNeeded: []
   })
-  publishBots([bot('mine')], { threadReplies: false, webhooks: undefined }, 'local')
-  publishBots([bot('triage')], { threadReplies: false, webhooks: undefined }, 'runtime:m4')
+  publishBots([], { threadReplies: true, webhooks: false }, LOCAL_EXECUTION_HOST_ID)
 })
 
-describe('openBotLinkHome', () => {
-  it("opens the server's chat for a server bot's thread, read fresh from that server", async () => {
-    await openBotLinkHome('triage', { source: 'slack', externalId: 'T1:C1:1' })
-    expect(mocks.fetchFolderWorkspaces).toHaveBeenCalledWith({ runtimeEnvironmentId: 'm4' })
-    expect(mocks.activateChat).toHaveBeenCalledWith(
-      { structuredSession: { workspaceId: 'folder:fw-triage', sessionId: 'thread-chat' } },
-      undefined,
-      { kind: 'environment', environmentId: 'm4' }
-    )
-    expect(mocks.openBotHomeTab).not.toHaveBeenCalled()
-  })
-
-  it("opens a server bot's Home for a bare link", async () => {
-    await openBotLinkHome('triage', null)
-    expect(mocks.activateChat).not.toHaveBeenCalled()
-    expect(mocks.openBotHomeTab).toHaveBeenCalledWith(
-      expect.objectContaining({ id: 'triage', hostId: 'runtime:m4' })
-    )
-  })
-
-  // A thread whose message never reached the computer has no chat; its bot's Home is a different one.
-  it('opens no Home for a thread no computer has a chat for', async () => {
-    await openBotLinkHome('mine', { source: 'slack', externalId: 'T1:C1:1' })
-    await openBotLinkHome('triage', { source: 'slack', externalId: 'T1:C1:2' })
-    expect(mocks.activateChat).not.toHaveBeenCalled()
-    expect(mocks.openBotHomeTab).not.toHaveBeenCalled()
-    expect(mocks.info).toHaveBeenCalledTimes(2)
-  })
-
-  it('names a disconnected server that may have the bot, before an older one', async () => {
-    setBotHostListing({
-      hosts: [
-        { hostId: 'local', state: 'live' },
-        { hostId: 'runtime:m4', state: 'offline' }
-      ],
-      updateNeeded: ['runtime:linux']
-    })
-    await openBotLinkHome('triage', null)
-    expect(mocks.openBotHomeTab).not.toHaveBeenCalled()
-    expect(mocks.info).toHaveBeenCalledWith(
-      "Couldn't reach m4 air. The bot may be there; open the link again once it's back."
-    )
-  })
-
-  it('asks for an update when only an older server could have the bot', async () => {
-    setBotHostListing({
-      hosts: [{ hostId: 'local', state: 'live' }],
-      updateNeeded: ['runtime:linux']
-    })
-    await openBotLinkHome('elsewhere', null)
-    expect(mocks.info).toHaveBeenCalledWith('Update Orca on linux 1 to open this bot here.')
-  })
+afterEach(() => {
+  cancelPendingBotThreadOpen()
+  while (pendingCleanup.length > 0) {
+    pendingCleanup.pop()?.()
+  }
+  vi.restoreAllMocks()
 })
 
-describe('openAccessRequestLink', () => {
-  it('reviews the request on the computer that took the token', async () => {
-    const request = { requestId: 'req-1', botId: 'triage' }
-    mocks.redeem
-      .mockResolvedValueOnce({ kind: 'not-here' })
-      .mockResolvedValueOnce({ kind: 'redeemed', botId: 'triage', request })
-    await openAccessRequestLink('tok')
-    expect(mocks.redeem.mock.calls).toEqual([
-      [{ kind: 'local' }],
-      [{ kind: 'environment', environmentId: 'm4' }]
-    ])
-    expect(mocks.review).toHaveBeenCalledWith({ ...request, hostId: 'runtime:m4' })
-  })
-
-  it('names a disconnected server when no connected one has the request', async () => {
+describe('bot deep-link open reliability', () => {
+  it('opens a cached local bot item and home immediately while a paired peer is stalled', async () => {
+    const peerHost: ExecutionHostId = 'runtime:peer-stalled-1'
+    const localBot = makeBot('bot-local-1')
     setBotHostListing({
       hosts: [
-        { hostId: 'local', state: 'live' },
-        { hostId: 'runtime:m4', state: 'offline' }
+        { hostId: LOCAL_EXECUTION_HOST_ID, state: 'live' },
+        { hostId: peerHost, state: 'live' }
       ],
       updateNeeded: []
     })
-    mocks.redeem.mockResolvedValueOnce({ kind: 'not-here' })
-    await openAccessRequestLink('tok')
-    expect(mocks.redeem).toHaveBeenCalledTimes(1)
-    expect(mocks.review).not.toHaveBeenCalled()
-    expect(mocks.info).toHaveBeenCalledWith(
-      "Couldn't reach m4 air. The bot may be there; open the link again once it's back."
+    publishBots([localBot], { threadReplies: true, webhooks: false }, LOCAL_EXECUTION_HOST_ID)
+
+    const stalledPeerList = deferred<{ bots: Bot[] }>()
+    pendingCleanup.push(() => stalledPeerList.resolve({ bots: [] }))
+
+    mocks.callRuntimeRpc.mockImplementation((target: { kind: string }, method: string) => {
+      if (method === 'bots.list' && target.kind === 'environment') {
+        return stalledPeerList.promise
+      }
+      if (method === 'bots.items.owner.show') {
+        return Promise.resolve({
+          item: { uid: 'uid-42', number: 42, owner: { botId: localBot.id } }
+        })
+      }
+      return Promise.resolve({ bots: [localBot] })
+    })
+
+    await openBotLinkItem(localBot.id, 42)
+    expect(mocks.callRuntimeRpc).not.toHaveBeenCalledWith(
+      expect.anything(),
+      'bots.list',
+      undefined,
+      expect.any(Object)
     )
+    expect(mocks.openBotHome).toHaveBeenCalledWith(expect.objectContaining({ id: localBot.id }))
+    expect(mocks.setRightSidebarTab).toHaveBeenCalledWith('bot-activity')
+    expect(mocks.setRightSidebarOpen).toHaveBeenCalledWith(true)
+    expect(hasPendingBotItemOpenRequest({ hostId: LOCAL_EXECUTION_HOST_ID, id: localBot.id })).toBe(
+      true
+    )
+
+    await openBotLinkHome(localBot.id, null)
+    expect(mocks.openBotHomeTab).toHaveBeenCalledWith(expect.objectContaining({ id: localBot.id }))
+    expect(mocks.callRuntimeRpc).not.toHaveBeenCalledWith(
+      expect.anything(),
+      'bots.list',
+      undefined,
+      expect.any(Object)
+    )
+  })
+
+  it('refreshes the host once when a cached bot item was reassigned to an uncached owner bot', async () => {
+    const oldBot = makeBot('bot-old-1')
+    const newOwnerBot = makeBot('bot-new-2')
+    publishBots([oldBot], { threadReplies: true, webhooks: false }, LOCAL_EXECUTION_HOST_ID)
+
+    mocks.callRuntimeRpc.mockImplementation((_target: unknown, method: string) => {
+      if (method === 'bots.items.owner.show') {
+        return Promise.resolve({
+          item: { uid: 'uid-55', number: 55, owner: { botId: newOwnerBot.id } }
+        })
+      }
+      return Promise.resolve({ bots: [oldBot, newOwnerBot] })
+    })
+
+    await openBotLinkItem(oldBot.id, 55)
+
+    expect(mocks.callRuntimeRpc).toHaveBeenCalledWith(
+      { kind: 'local' },
+      'bots.list',
+      undefined,
+      expect.any(Object)
+    )
+    expect(mocks.openBotHome).toHaveBeenCalledWith(expect.objectContaining({ id: newOwnerBot.id }))
+    expect(
+      hasPendingBotItemOpenRequest({ hostId: LOCAL_EXECUTION_HOST_ID, id: newOwnerBot.id })
+    ).toBe(true)
+    expect(mocks.toastInfo).not.toHaveBeenCalled()
+  })
+
+  it('supersedes a stuck open on re-click of the same link without opening twice', async () => {
+    const localBot = makeBot('bot-reclick-1')
+    publishBots([localBot], { threadReplies: true, webhooks: false }, LOCAL_EXECUTION_HOST_ID)
+
+    const stuckShow = deferred<{
+      item: { uid: string; number: number; owner: { botId: string } }
+    }>()
+    pendingCleanup.push(() =>
+      stuckShow.resolve({ item: { uid: 'uid-99', number: 99, owner: { botId: localBot.id } } })
+    )
+
+    let showCalls = 0
+    mocks.callRuntimeRpc.mockImplementation((_target: unknown, method: string) => {
+      if (method === 'bots.items.owner.show') {
+        showCalls += 1
+        return showCalls === 1
+          ? stuckShow.promise
+          : Promise.resolve({ item: { uid: 'uid-99', number: 99, owner: { botId: localBot.id } } })
+      }
+      return Promise.resolve({ bots: [localBot] })
+    })
+
+    const first = openBotLinkItem(localBot.id, 99)
+    await vi.waitFor(() => expect(showCalls).toBe(1))
+
+    await openBotLinkItem(localBot.id, 99)
+    expect(showCalls).toBe(2)
+    expect(mocks.openBotHome).toHaveBeenCalledTimes(1)
+    expect(mocks.setRightSidebarTab).toHaveBeenCalledWith('bot-activity')
+
+    stuckShow.resolve({ item: { uid: 'uid-99', number: 99, owner: { botId: localBot.id } } })
+    await first
+    expect(mocks.openBotHome).toHaveBeenCalledTimes(1)
+  })
+
+  it('cancels a cache-miss refresh when the user switches views before it finishes', async () => {
+    const peerHost: ExecutionHostId = 'runtime:peer-slow-2'
+    const lateBot = makeBot('bot-late-77')
+    setBotHostListing({
+      hosts: [
+        { hostId: LOCAL_EXECUTION_HOST_ID, state: 'live' },
+        { hostId: peerHost, state: 'live' }
+      ],
+      updateNeeded: []
+    })
+
+    const slowPeerList = deferred<{ bots: Bot[] }>()
+    pendingCleanup.push(() => slowPeerList.resolve({ bots: [] }))
+
+    mocks.callRuntimeRpc.mockImplementation((target: { kind: string }, method: string) => {
+      if (method === 'bots.list' && target.kind === 'environment') {
+        return slowPeerList.promise
+      }
+      if (method === 'bots.items.owner.show') {
+        return Promise.resolve({
+          item: { uid: 'uid-12', number: 12, owner: { botId: lateBot.id } }
+        })
+      }
+      return Promise.resolve({ bots: [] })
+    })
+
+    const open = openBotLinkItem(lateBot.id, 12)
+    await vi.waitFor(() =>
+      expect(mocks.callRuntimeRpc).toHaveBeenCalledWith(
+        { kind: 'environment', environmentId: 'peer-slow-2' },
+        'bots.list',
+        undefined,
+        expect.any(Object)
+      )
+    )
+
+    mocks.updateState({ activeView: 'settings' })
+    slowPeerList.resolve({ bots: [lateBot] })
+    await open
+
+    expect(mocks.openBotHome).not.toHaveBeenCalled()
+    expect(mocks.toastInfo).not.toHaveBeenCalled()
   })
 })

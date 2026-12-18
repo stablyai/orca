@@ -1,5 +1,6 @@
 // What a bot's looks found, and what the owner did with it. Pure: the store persists it.
 import type { BotTidyUpState } from './bot-memory-tidy-up'
+import { botRunFailure } from './bot-run-failure-code'
 import { randomUUID } from 'node:crypto'
 import { containsSecretLike } from '../../shared/crash-reporting/crash-report-redaction'
 import type { Bot } from '../../shared/bot-types'
@@ -94,10 +95,16 @@ function inRun(state: BotLookState, sessionId: string): LookAroundRun | undefine
   return state.runs.find((run) => run.sessionId === sessionId)
 }
 
-/** The newest look, stopped by its usage limit: continuing its session (at the reset, or by the
- *  owner) finishes that look, so it may still suggest. An older one would replace a newer list. */
-export function continuable(state: BotLookState, run: LookAroundRun): boolean {
-  return run.endedAt !== undefined && run.usageLimited !== undefined && state.runs.at(-1) === run
+/** The newest saved look stopped by its usage limit: continuing its session finishes that look,
+ *  so it may still suggest. Ephemeral looks have no saved provider thread to resume. */
+export function continuable(state: BotLookState, run?: LookAroundRun): run is LookAroundRun {
+  return Boolean(
+    run &&
+    run.endedAt !== undefined &&
+    run.usageLimited &&
+    !run.ephemeral &&
+    state.runs.at(-1) === run
+  )
 }
 
 /** Open suggestions past their age become replaced; resolved ones past the dismiss window go. */
@@ -118,7 +125,7 @@ export function expired(state: BotLookState, now: number): BotLookState {
 }
 
 export function beginRun(state: BotLookState, sessionId: string, now: number): BotLookState {
-  return withBackgroundRun(state, sessionId, now, MAX_RUNS)
+  return withBackgroundRun(state, sessionId, now, MAX_RUNS, { ephemeral: true })
 }
 
 /** A finished look replaces the open list with what it suggested; a failed one only adds. */
@@ -285,7 +292,7 @@ export function upNextState(state: BotLookState, nextAt: number | undefined): Up
       ? { lastLookedAt: last.endedAt, tookMs: last.endedAt - last.startedAt }
       : {}),
     ...(last ? { lastSessionId: last.sessionId } : {}),
-    ...(last?.error ? { error: last.error } : {}),
+    ...(last?.error ? { error: last.error, failure: botRunFailure(last.error) } : {}),
     ...(nextAt !== undefined ? { nextAt } : {})
   }
 }

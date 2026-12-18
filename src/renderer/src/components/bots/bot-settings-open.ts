@@ -1,5 +1,7 @@
 import { useAppStore } from '@/store'
 import { openBotHome, readBots } from '@/lib/bot-catalog'
+import { routeBotOpen } from '@/lib/workspace/ownership/route-bot-open'
+import { botConnectorRowKey, openBotConnectorPage } from './bot-connector-page'
 import type { Bot } from '../../../../shared/bot-types'
 import {
   type BotSettingsHost,
@@ -49,16 +51,32 @@ function linkHost(): BotSettingsHost {
  */
 export function openBotSettings(botId: string, place?: BotSettingsPlace): void {
   const bot = readBots().find((entry) => entry.id === botId)
+  if (
+    linkHost() !== 'page' &&
+    bot &&
+    routeBotOpen(bot, place ? { kind: 'settings', place } : { kind: 'settings' })
+  ) {
+    return
+  }
   if (linkHost() === 'page' || !bot || !openBotSettingsPanel(bot, place)) {
     openBotSettingsPage(botId, place)
   }
 }
 
 /** The bot's page with its Connectors tab showing; false when its page can't open. */
-export function openBotConnectorsTab(bot: Bot): boolean {
+export function openBotConnectorsTab(bot: Bot, entryKey?: string): boolean {
+  if (
+    routeBotOpen(
+      bot,
+      entryKey && entryKey.length > 0 ? { kind: 'connectors', entryKey } : { kind: 'connectors' }
+    )
+  ) {
+    return true
+  }
   if (!openBotHome(bot)) {
     return false
   }
+  openBotConnectorPage(entryKey === undefined ? null : botConnectorRowKey(bot, entryKey))
   const { setRightSidebarTab, setRightSidebarOpen } = useAppStore.getState()
   setRightSidebarTab('bot-connectors')
   setRightSidebarOpen(true)

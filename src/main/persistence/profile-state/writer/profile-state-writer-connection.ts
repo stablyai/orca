@@ -3,6 +3,7 @@ import {
   createProfileStateWriterRequest,
   isExpectedProfileStateWriterSuccess,
   type PendingProfileStateWriterRequest,
+  type ProfileStateWriterConnectionOptions,
   type SuccessfulProfileStateWriterResponse
 } from './profile-state-writer-request'
 import {
@@ -22,16 +23,7 @@ import {
 } from './profile-state-writer-slow-warning'
 import { ProfileStateWriterThread } from './profile-state-writer-thread'
 
-export type ProfileStateWriterConnectionOptions = {
-  workerPath?: string
-  /** One diagnostic warning; delay alone never fails the request. */
-  slowWarningMs?: number
-  onFailure?: (error: Error) => void
-  onSaveDelayChanged?: (delayed: boolean) => void
-  reportInitializationFailure?: boolean
-  /** Monotonic clock; replace in tests to model stalled main loops. */
-  clock?: () => number
-}
+export type { ProfileStateWriterConnectionOptions } from './profile-state-writer-request'
 
 /** Store coalesces snapshots; this connection admits one materialized command. */
 export class ProfileStateWriterConnection {
@@ -93,9 +85,9 @@ export class ProfileStateWriterConnection {
     this.draining = true
   }
 
-  close(options: { refreshLegacyDocuments?: boolean } = {}): Promise<void> {
+  close(options: { compactOnClose?: boolean } = {}): Promise<void> {
     this.stopAdmission()
-    this.closePromise ??= this.finishClose(options.refreshLegacyDocuments === true)
+    this.closePromise ??= this.finishClose(options.compactOnClose === true)
     return this.closePromise
   }
 
@@ -118,12 +110,12 @@ export class ProfileStateWriterConnection {
     return this.thread?.exited ?? true
   }
 
-  private async finishClose(refreshLegacyDocuments: boolean): Promise<void> {
+  private async finishClose(compactOnClose: boolean): Promise<void> {
     await this.active?.promise.catch(() => {})
     if (!this.failure && !this.didExit) {
       const closeRequestId = this.nextId
       try {
-        await this.dispatch({ command: 'close', refreshLegacyDocuments })
+        await this.dispatch({ command: 'close', compactOnClose })
       } finally {
         // Ownership requires observed exit, not timeout or termination request.
         await this.awaitExit(closeRequestId)
@@ -213,8 +205,13 @@ export class ProfileStateWriterConnection {
       now: this.options.clock,
       acknowledgedRevision: this.lastAcknowledgedRevision,
       onSlow: () => {
-        // Reads/exports share the worker and can delay later saves.
-        if (this.active?.id === id && command !== 'initialize' && command !== 'close') {
+        if (this.active?.id !== id || command === 'close') {
+          return
+        }
+        if (command === 'initialize') {
+          // The authority keeps the warning active across retryable starts.
+          this.options.onSlowInitialization?.()
+        } else {
           this.reportSaveDelay(true)
         }
       }

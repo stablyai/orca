@@ -1,9 +1,8 @@
 import { View } from 'react-native'
 import { RadioTower } from 'lucide-react-native'
 import { MobileAgentIcon } from '../../../components/icons/MobileAgentIcon'
-import { colors } from '../../../theme/mobile-theme'
-import { themedStyleSheet } from '../../../theme/themed-styles'
-import { useMobileColorScheme } from '../../../theme/use-mobile-color-scheme'
+import { themedStyleSheet, useThemedStyles } from '../../../theme/themed-styles'
+import { useMobileColors } from '../../../theme/use-mobile-color-scheme'
 
 /** Claude's logo with the desktop's broadcast badge, for a Claude chat's Remote Control. */
 export function MobileClaudeRemoteControlIcon({
@@ -14,7 +13,8 @@ export function MobileClaudeRemoteControlIcon({
   /** What the badge sits on, so its disc reads as a cut-out of that surface. */
   surface: 'chat' | 'panel'
 }): React.JSX.Element {
-  useMobileColorScheme()
+  const colors = useMobileColors()
+  const styles = useThemedStyles(stylesSheet)
   return (
     <View style={{ width: size, height: size }}>
       <MobileAgentIcon agentId="claude" size={size} />
@@ -27,7 +27,7 @@ export function MobileClaudeRemoteControlIcon({
 
 const BADGE_SIZE = 11
 
-const styles = themedStyleSheet(() => ({
+const stylesSheet = themedStyleSheet((colors) => ({
   badge: {
     position: 'absolute',
     right: -5,

@@ -1,6 +1,8 @@
-// The four measured windows. Each drives the app the way a user or agent does, then the probes read the counters.
+// The measured windows. Each drives the app the way a user or agent does, then the probes read the counters.
 import fs from 'node:fs'
 import path from 'node:path'
+import { measureCombinedLoadWindow, runCombinedLoad } from './fleet-gate-combined-load.mjs'
+import { windowMetrics } from './fleet-gate-report.mjs'
 
 const STREAM_PANES = 10
 const STREAM_EVENTS_PER_SECOND = 20
@@ -11,23 +13,22 @@ const MAX_MISSED_SHARE = 0.2
 
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms))
 
+// A cloned seed keeps the seeding launch's endpoint beside this launch's; only the newest has a live token.
 function findHookEndpoint(root) {
   if (!fs.existsSync(root)) {
     return null
   }
-  for (const entry of fs.readdirSync(root, { withFileTypes: true })) {
-    const full = path.join(root, entry.name)
+  let newest = null
+  for (const entry of fs.readdirSync(root, { withFileTypes: true, recursive: true })) {
     if (entry.isFile() && (entry.name === 'endpoint.env' || entry.name === 'endpoint.cmd')) {
-      return full
-    }
-    if (entry.isDirectory()) {
-      const nested = findHookEndpoint(full)
-      if (nested) {
-        return nested
+      const full = path.join(entry.parentPath, entry.name)
+      const mtimeMs = fs.statSync(full).mtimeMs
+      if (!newest || mtimeMs > newest.mtimeMs) {
+        newest = { full, mtimeMs }
       }
     }
   }
-  return null
+  return newest?.full ?? null
 }
 
 function readHookEndpoint(userDataDir) {
@@ -521,5 +522,82 @@ export const SCENARIOS = {
   },
   typing: typeIntoComposer,
   streaming: streamAgentStatus,
-  switch: switchWorkspaces
+  switch: switchWorkspaces,
+  'combined-load': runCombinedLoad
+}
+
+/** Runs one measured window (standard or multi-segment combined-load) and records its metrics. */
+export async function measureScenarioWindow({
+  name,
+  app,
+  page,
+  userDataDir,
+  windowMs,
+  runDir,
+  stub,
+  renderer,
+  storeMeasured,
+  resetMainProbe,
+  snapshotMainProbe
+}) {
+  let driven
+  let elapsed
+  let main
+  let rendererSnapshot
+  if (name === 'combined-load') {
+    const outcome = await measureCombinedLoadWindow({
+      app,
+      page,
+      windowMs,
+      runDir,
+      stub,
+      renderer,
+      resetMainProbe,
+      snapshotMainProbe
+    })
+    driven = outcome.undriven ? { ...outcome.driven, undriven: outcome.undriven } : outcome.driven
+    elapsed = outcome.elapsedMs
+    main = outcome.main
+    rendererSnapshot = outcome.renderer
+  } else {
+    await SCENARIO_SETUP[name]?.(page)
+    await resetMainProbe(app)
+    await renderer.reset()
+    const started = Date.now()
+    driven = await SCENARIOS[name]({ page, userDataDir, windowMs })
+    elapsed = Date.now() - started
+    main = await snapshotMainProbe(app)
+    rendererSnapshot = await renderer.snapshot()
+    // After the snapshot, so a scenario's cleanup (e.g. typing's backspaces) is never measured or counted.
+    await driven.cleanup?.()
+  }
+  const ptyWrites = main?.inByChannel?.['pty:write']?.n ?? 0
+  const undriven =
+    driven.undriven ??
+    (ptyWrites < (driven.ptyWritesNeeded ?? 0)
+      ? `${String(ptyWrites)} of ${String(driven.ptyWritesNeeded)} needed keys reached the terminal`
+      : null)
+  const rendererForMetrics = storeMeasured
+    ? rendererSnapshot
+    : rendererSnapshot && {
+        ...rendererSnapshot,
+        pubs: Number.NaN,
+        noop: Number.NaN,
+        wakeups: Number.NaN
+      }
+  return {
+    driven: { ...driven, cleanup: undefined },
+    undriven,
+    elapsedMs: elapsed,
+    metrics:
+      main && rendererForMetrics && elapsed > 0
+        ? windowMetrics(main, rendererForMetrics, elapsed)
+        : null,
+    topOut: Object.entries(main?.outByChannel ?? {})
+      .slice(0, 3)
+      .map(([channel, row]) => `${channel} ${row.n} (${row.noop} no-op)`),
+    topIn: Object.entries(main?.inByChannel ?? {})
+      .slice(0, 3)
+      .map(([channel, row]) => `${channel} ${row.n}`)
+  }
 }

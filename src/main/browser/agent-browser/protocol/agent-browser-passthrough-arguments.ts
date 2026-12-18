@@ -1,9 +1,16 @@
 import { BrowserError } from '../../browser-error'
 
-/** Splits a command line the way agent-browser splits each `batch` command (backslash escapes, quotes). */
-export function splitAgentBrowserCommandLine(input: string): string[] {
+/**
+ * Splits an agent-browser command line (backslash escapes, quotes).
+ * `keepEmptyWords` keeps `""` as a word, as a shell does for argv; batch steps drop it like agent-browser.
+ */
+export function splitAgentBrowserCommandLine(
+  input: string,
+  { keepEmptyWords = false }: { keepEmptyWords?: boolean } = {}
+): string[] {
   const args: string[] = []
   let value = ''
+  let quotedWord = false
   let quote: '"' | "'" | null = null
   let escaped = false
   for (const char of input.trim()) {
@@ -15,15 +22,17 @@ export function splitAgentBrowserCommandLine(input: string): string[] {
     } else if (quote) {
       if (char === quote) {
         quote = null
+        quotedWord = keepEmptyWords
       } else {
         value += char
       }
     } else if (char === '"' || char === "'") {
       quote = char
     } else if (/\s/.test(char)) {
-      if (value) {
+      if (value || quotedWord) {
         args.push(value)
         value = ''
+        quotedWord = false
       }
     } else {
       value += char
@@ -33,7 +42,7 @@ export function splitAgentBrowserCommandLine(input: string): string[] {
   if (quote) {
     throw new BrowserError('invalid_argument', 'Browser command has an unclosed quote.')
   }
-  if (value) {
+  if (value || quotedWord) {
     args.push(value)
   }
   return args
@@ -113,6 +122,8 @@ const GLOBAL_OPTIONS = new Set([
 const TAB_HINT = 'Use the typed tab commands (tab list, tab create, tab switch, tab close).'
 const VIEWPORT_HINT = 'Use the typed viewport or set device command.'
 const NOT_THE_PAGE = 'It acts outside the selected Orca page.'
+const COOKIE_CLEAR_HINT =
+  "It clears every site's cookies and signs the user out everywhere. Use `orca cookie delete --name <name> --domain <domain>`."
 
 // Commands that leave Orca's page: connect/tab/window/close retarget or create targets behind
 // Orca's tab model; inspect opens the system browser; stream serves an unguarded command relay;
@@ -145,24 +156,43 @@ function refuse(what: string, hint: string): never {
 }
 
 /** Refuses raw agent-browser lines that would move the helper off Orca's selected page. */
-export function assertAgentBrowserPassthroughStaysOnPage(args: readonly string[]): void {
+export function assertAgentBrowserPassthroughStaysOnPage(
+  args: readonly string[],
+  options?: { blockCookies?: boolean }
+): void {
   for (const arg of args) {
     const option = arg.split('=')[0]
     if (GLOBAL_OPTIONS.has(option)) {
       refuse(`agent-browser's global option ${option}`, 'Orca sets global options itself.')
     }
   }
+  if (args.length === 0) {
+    return
+  }
   const [command, subcommand] = args
   if (!command) {
-    return
+    refuse('an empty command', 'Put the agent-browser command first.')
   }
   const refusal = REFUSED_COMMANDS.get(command)
   if (refusal) {
     refuse(`\`${command}\``, refusal)
   }
+  if (options?.blockCookies && command === 'cookies') {
+    throw new BrowserError(
+      'browser_cookie_access_disabled',
+      'Agent cookie access is turned off by your team.'
+    )
+  }
   // Both resize the real window around the page (Browser.setContentsSize).
   if (command === 'set' && (subcommand === 'viewport' || subcommand === 'device')) {
     refuse(`\`set ${subcommand}\``, VIEWPORT_HINT)
+  }
+  if (command === 'set' && subcommand === 'credentials') {
+    refuse('`set credentials`', 'Use the typed `set credentials` command.')
+  }
+  // It ignores --name/--domain and clears every site's cookies in the profile.
+  if (command === 'cookies' && subcommand === 'clear') {
+    refuse('`cookies clear`', COOKIE_CLEAR_HINT)
   }
   if (command === 'click' && args.includes('--new-tab')) {
     refuse('`click --new-tab`', TAB_HINT)
@@ -171,7 +201,7 @@ export function assertAgentBrowserPassthroughStaysOnPage(args: readonly string[]
     // agent-browser runs every operand except `--bail` as its own command line.
     for (const step of args.slice(1)) {
       if (step !== '--bail') {
-        assertAgentBrowserPassthroughStaysOnPage(splitAgentBrowserCommandLine(step))
+        assertAgentBrowserPassthroughStaysOnPage(splitAgentBrowserCommandLine(step), options)
       }
     }
   }

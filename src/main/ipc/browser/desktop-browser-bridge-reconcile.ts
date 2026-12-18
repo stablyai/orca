@@ -2,6 +2,8 @@
 type DesktopBrowserBridgeControl = {
   reconcile(): void
   resetEnvironment(environmentId: string): void
+  onSharedControlReady?(environmentId: string): void
+  dispose?(): void
 }
 
 let control: DesktopBrowserBridgeControl | null = null
@@ -24,6 +26,23 @@ export function resetDesktopBrowserBridgeEnvironment(environmentId: string): voi
     control?.resetEnvironment(environmentId)
   } catch (error) {
     console.warn('[desktop-browser-bridge] reset failed:', error)
+  }
+}
+
+/** Lets the bridge declare advisory unrouted status on an already-open control socket without dialing a new one. */
+export function notifyDesktopBrowserBridgeSharedControlReady(environmentId: string): void {
+  try {
+    control?.onSharedControlReady?.(environmentId)
+  } catch (error) {
+    console.warn('[desktop-browser-bridge] shared-control sync failed:', error)
+  }
+}
+
+export function disposeDesktopBrowserBridgeControl(): void {
+  try {
+    control?.dispose?.()
+  } catch (error) {
+    console.warn('[desktop-browser-bridge] dispose failed:', error)
   }
 }
 

@@ -1,6 +1,23 @@
 // Environment tokens override keyring credentials and cannot be refreshed through gh auth refresh.
 import { ghExecFileAsync } from '../../git/command-runner/hosted-cli/gh-exec-file'
-import type { GhAuthDiagnostic, GhAuthAccount } from '../../../shared/github/accounts/auth-types'
+import { ghTokenEnvVarForHost } from '../../../shared/github/accounts/account-binding'
+import type {
+  GhAuthDiagnostic,
+  GhAuthAccount,
+  GhAuthEnvToken
+} from '../../../shared/github/accounts/auth-types'
+
+function toGhAuthEnvToken(label: string): GhAuthEnvToken | null {
+  if (
+    label === 'GITHUB_TOKEN' ||
+    label === 'GH_TOKEN' ||
+    label === 'GITHUB_ENTERPRISE_TOKEN' ||
+    label === 'GH_ENTERPRISE_TOKEN'
+  ) {
+    return label
+  }
+  return null
+}
 
 // ProjectV2 and surrounding repository/organization queries require these scopes.
 const REQUIRED_SCOPES = ['project', 'read:org', 'repo'] as const
@@ -26,8 +43,7 @@ export function parseAuthStatus(text: string): GhAuthAccount[] {
       // Inline host labels survive unfamiliar section-header formats.
       const host = loggedIn[1] || currentHost || 'github.com'
       const sourceLabel = (loggedIn[3] ?? '').trim()
-      const envToken =
-        sourceLabel === 'GITHUB_TOKEN' || sourceLabel === 'GH_TOKEN' ? sourceLabel : null
+      const envToken = toGhAuthEnvToken(sourceLabel)
       current = {
         host,
         user: loggedIn[2],
@@ -58,6 +74,16 @@ export function parseAuthStatus(text: string): GhAuthAccount[] {
     accounts.push(current)
   }
   return accounts
+}
+
+// Unpinned gh calls use go-gh's defaultHost: GH_HOST, else the only hosts.yml host, else github.com.
+function ghDefaultHost(accounts: GhAuthAccount[]): string {
+  const envHost = process.env.GH_HOST?.trim().toLowerCase()
+  if (envHost) {
+    return envHost
+  }
+  const hosts = new Set(accounts.filter((a) => !a.envToken).map((a) => a.host.toLowerCase()))
+  return hosts.size === 1 ? [...hosts][0] : 'github.com'
 }
 
 export async function diagnoseGhAuth(
@@ -94,18 +120,21 @@ export async function diagnoseGhAuth(
   const accounts = parseAuthStatus(raw)
   // Diagnose only the requested host's account; other hosts' scopes do not apply.
   const normalizedRequiredHost = requiredHost?.trim().toLowerCase() || null
-  const hostAccounts = normalizedRequiredHost
-    ? accounts.filter((a) => a.host.toLowerCase() === normalizedRequiredHost)
-    : accounts
-  const active =
-    hostAccounts.find((a) => a.active) ??
-    hostAccounts[0] ??
-    (normalizedRequiredHost ? null : (accounts.find((a) => a.active) ?? accounts[0] ?? null))
-  const envTokenInProcess: 'GITHUB_TOKEN' | 'GH_TOKEN' | null = process.env.GH_TOKEN
-    ? 'GH_TOKEN'
-    : process.env.GITHUB_TOKEN
-      ? 'GITHUB_TOKEN'
-      : null
+  const diagnosedHost = normalizedRequiredHost ?? ghDefaultHost(accounts)
+  const hostAccounts = accounts.filter((a) => a.host.toLowerCase() === diagnosedHost)
+  const active = hostAccounts.find((a) => a.active) ?? hostAccounts[0] ?? null
+  const envTokenInProcess: GhAuthEnvToken | null =
+    ghTokenEnvVarForHost(diagnosedHost) === 'GH_ENTERPRISE_TOKEN'
+      ? process.env.GH_ENTERPRISE_TOKEN
+        ? 'GH_ENTERPRISE_TOKEN'
+        : process.env.GITHUB_ENTERPRISE_TOKEN
+          ? 'GITHUB_ENTERPRISE_TOKEN'
+          : null
+      : process.env.GH_TOKEN
+        ? 'GH_TOKEN'
+        : process.env.GITHUB_TOKEN
+          ? 'GITHUB_TOKEN'
+          : null
   const missingScopes = active
     ? REQUIRED_SCOPES.filter((s) => !active.scopes.includes(s))
     : [...REQUIRED_SCOPES]

@@ -1,4 +1,4 @@
-import { useEffect, useState, useSyncExternalStore } from 'react'
+import { useEffect, useState } from 'react'
 import {
   DEFAULT_DICTATION_METER,
   analyzeDictationAudioChunk,
@@ -159,10 +159,4 @@ export function useMobileDictationMeter(
     }
   }, [capture, meter, recording])
   return meter
-}
-
-export function useMobileDictationMeterState(
-  meter: MobileDictationMeter
-): MobileDictationMeterState {
-  return useSyncExternalStore(meter.subscribe, meter.getSnapshot)
 }

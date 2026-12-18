@@ -40,6 +40,8 @@ export type BridgeElement = {
   localizedControlType?: string
   className?: string
   value?: string
+  /** Windows: a check box or switch as 'on', 'off' or 'mixed'; empty or absent otherwise. */
+  toggleState?: string
   isSelected?: boolean
   isDisabled?: boolean
   nativeWindowHandle?: number

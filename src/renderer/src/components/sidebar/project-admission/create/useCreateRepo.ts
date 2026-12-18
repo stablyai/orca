@@ -36,12 +36,13 @@ export function useCreateRepo(
   options: {
     hostId?: string | null
     runtimeEnvironmentId?: string | null
-    onWindowsDriveRefusal?: (refusal: WslHostWindowsDriveRefusal) => void
+    onWindowsDriveRefusal?: (refusal: WslHostWindowsDriveRefusal, kind: 'git' | 'folder') => void
   } = {}
 ) {
   const { onWindowsDriveRefusal } = options
   const [createName, setCreateName] = useState('')
   const [createParent, setCreateParent] = useState('')
+  const [createKindChoice, setCreateKindChoice] = useState<'git' | 'folder' | null>(null)
   const [createError, setCreateError] = useState<string | null>(null)
   const [isCreating, setIsCreating] = useState(false)
   const mountedRef = useMountedRef()
@@ -56,8 +57,14 @@ export function useCreateRepo(
     createGenRef.current++
     setCreateName('')
     setCreateParent('')
+    setCreateKindChoice(null)
     setCreateError(null)
     setIsCreating(false)
+  }, [])
+
+  const handleCreateKindChange = useCallback((kind: 'git' | 'folder') => {
+    setCreateKindChoice(kind)
+    setCreateError(null)
   }, [])
 
   const handlePickParent = useCallback(async (): Promise<string | null> => {
@@ -81,147 +88,152 @@ export function useCreateRepo(
     return null
   }, [mountedRef, options.runtimeEnvironmentId])
 
-  const handleCreate = useCallback(async () => {
-    const name = createName.trim()
-    const parentPath = createParent.trim()
-    // Block unresolved hosts so creation cannot silently fall back to this computer.
-    if (!name || !parentPath || options.hostId === null) {
-      return
-    }
-    const requestHostToken = hostTokenRef.current
-    const gen = ++createGenRef.current
-    const isCurrent = (): boolean =>
-      gen === createGenRef.current &&
-      requestHostToken === hostTokenRef.current &&
-      mountedRef.current
-    setIsCreating(true)
-    setCreateError(null)
-    try {
-      const target = resolveAddRepoRuntimeTarget(options.runtimeEnvironmentId)
-      const createKind = 'git' as const
-      const result =
-        target.kind === 'environment'
-          ? await callRuntimeRpc<
-              { repo: Repo } | (RepoCreateFailure & { windowsDriveRefusal?: unknown })
-            >(
-              target,
-              'repo.create',
-              {
+  const handleCreate = useCallback(
+    async (kind: 'git' | 'folder') => {
+      const name = createName.trim()
+      const parentPath = createParent.trim()
+      // Block unresolved hosts so creation cannot silently fall back to this computer.
+      if (!name || !parentPath || options.hostId === null) {
+        return
+      }
+      const requestHostToken = hostTokenRef.current
+      const gen = ++createGenRef.current
+      const isCurrent = (): boolean =>
+        gen === createGenRef.current &&
+        requestHostToken === hostTokenRef.current &&
+        mountedRef.current
+      setIsCreating(true)
+      setCreateError(null)
+      try {
+        const target = resolveAddRepoRuntimeTarget(options.runtimeEnvironmentId)
+        const result =
+          target.kind === 'environment'
+            ? await callRuntimeRpc<
+                { repo: Repo } | (RepoCreateFailure & { windowsDriveRefusal?: unknown })
+              >(
+                target,
+                'repo.create',
+                {
+                  parentPath,
+                  name,
+                  kind
+                },
+                // Creating a repo is the user's act: it may wake an idle-stopped WSL host (#46567).
+                { timeoutMs: 60_000, wake: true }
+              )
+            : await window.api.repos.create({
                 parentPath,
                 name,
-                kind: createKind
-              },
-              { timeoutMs: 60_000 }
-            )
-          : await window.api.repos.create({
-              parentPath,
-              name,
-              kind: createKind
-            })
-      if (!isCurrent()) {
-        return
-      }
-      if ('error' in result) {
-        const refusal =
-          'windowsDriveRefusal' in result
-            ? readWslHostWindowsDriveRefusal(result.windowsDriveRefusal)
-            : null
-        if (refusal && onWindowsDriveRefusal) {
-          onWindowsDriveRefusal(refusal)
+                kind
+              })
+        if (!isCurrent()) {
+          return
+        }
+        if ('error' in result) {
+          const refusal =
+            'windowsDriveRefusal' in result
+              ? readWslHostWindowsDriveRefusal(result.windowsDriveRefusal)
+              : null
+          if (refusal && onWindowsDriveRefusal) {
+            onWindowsDriveRefusal(refusal, kind)
+          } else {
+            setCreateError(repoCreateErrorText(result))
+          }
+          return
+        }
+        const { alreadyPresent: wasDeduped, repo } = upsertAddedRepoWithProjectHostSetup(
+          result.repo,
+          {
+            runtimeEnvironmentId: options.runtimeEnvironmentId
+          }
+        )
+        // Existing host-qualified store identity indicates path deduplication; do not claim a new project was created.
+        if (wasDeduped) {
+          toast.info(
+            translate(
+              'auto.components.sidebar.AddRepoCreateStep.2c12db1511',
+              'Project already added'
+            ),
+            {
+              description: repo.displayName
+            }
+          )
         } else {
-          setCreateError(repoCreateErrorText(result))
+          toast.success(
+            translate('auto.components.sidebar.AddRepoCreateStep.5e97f0c4b9', 'Project created'),
+            {
+              description: repo.displayName
+            }
+          )
         }
-        return
-      }
-      const { alreadyPresent: wasDeduped, repo } = upsertAddedRepoWithProjectHostSetup(
-        result.repo,
-        {
-          runtimeEnvironmentId: options.runtimeEnvironmentId
-        }
-      )
-      // Existing host-qualified store identity indicates path deduplication; do not claim a new project was created.
-      if (wasDeduped) {
-        toast.info(
-          translate(
-            'auto.components.sidebar.AddRepoCreateStep.2c12db1511',
-            'Project already added'
-          ),
-          {
-            description: repo.displayName
+        const ownerOptions = worktreeRefreshOptions(options.runtimeEnvironmentId)
+        if (isGitRepoKind(repo)) {
+          // Reveal persisted projects even after transient non-authoritative refreshes.
+          await fetchWorktrees(repo.id, ownerOptions)
+          if (!isCurrent()) {
+            return
           }
-        )
-      } else {
-        toast.success(
-          translate('auto.components.sidebar.AddRepoCreateStep.5e97f0c4b9', 'Project created'),
-          {
-            description: repo.displayName
+          await onGitRepoReady?.(repo.id, ownerOptions.executionHostId)
+        } else {
+          // Folder projects activate their synthetic root before close, matching the add-folder path.
+          await (ownerOptions.executionHostId
+            ? fetchWorktrees(repo.id, {
+                executionHostId: ownerOptions.executionHostId
+              })
+            : fetchWorktrees(repo.id))
+          if (!isCurrent()) {
+            return
           }
-        )
-      }
-      const ownerOptions = worktreeRefreshOptions(options.runtimeEnvironmentId)
-      if (isGitRepoKind(repo)) {
-        // Reveal persisted projects even after transient non-authoritative refreshes.
-        await fetchWorktrees(repo.id, ownerOptions)
-        if (!isCurrent()) {
-          return
-        }
-        await onGitRepoReady?.(repo.id, ownerOptions.executionHostId)
-      } else {
-        // Folder projects activate their synthetic root before close, matching the add-folder path.
-        await (ownerOptions.executionHostId
-          ? fetchWorktrees(repo.id, {
-              executionHostId: ownerOptions.executionHostId
+          const folderWorktree = selectWorktreesByRepo(useAppStore.getState())[repo.id]?.find(
+            (worktree) =>
+              ownerOptions.executionHostId === undefined ||
+              worktree.hostId === ownerOptions.executionHostId
+          )
+          if (folderWorktree) {
+            activateAndRevealWorktree(folderWorktree.id, {
+              sidebarRevealBehavior: 'auto',
+              ...(ownerOptions.executionHostId
+                ? { executionHostId: ownerOptions.executionHostId }
+                : {})
             })
-          : fetchWorktrees(repo.id))
+          }
+          await markOnboardingProjectAdded('addedFolder')
+          closeModal()
+        }
+      } catch (err) {
         if (!isCurrent()) {
           return
         }
-        const folderWorktree = selectWorktreesByRepo(useAppStore.getState())[repo.id]?.find(
-          (worktree) =>
-            ownerOptions.executionHostId === undefined ||
-            worktree.hostId === ownerOptions.executionHostId
-        )
-        if (folderWorktree) {
-          activateAndRevealWorktree(folderWorktree.id, {
-            sidebarRevealBehavior: 'auto',
-            ...(ownerOptions.executionHostId
-              ? { executionHostId: ownerOptions.executionHostId }
-              : {})
-          })
+        setCreateError(extractIpcErrorMessage(err, String(err)))
+      } finally {
+        // Only the current invocation may clear loading; stale results must not hide a newer create flow.
+        if (isCurrent()) {
+          setIsCreating(false)
         }
-        await markOnboardingProjectAdded('addedFolder')
-        closeModal()
       }
-    } catch (err) {
-      if (!isCurrent()) {
-        return
-      }
-      setCreateError(extractIpcErrorMessage(err, String(err)))
-    } finally {
-      // Only the current invocation may clear loading; stale results must not hide a newer create flow.
-      if (isCurrent()) {
-        setIsCreating(false)
-      }
-    }
-  }, [
-    createName,
-    createParent,
-    fetchWorktrees,
-    mountedRef,
-    closeModal,
-    onGitRepoReady,
-    onWindowsDriveRefusal,
-    options.hostId,
-    options.runtimeEnvironmentId
-  ])
+    },
+    [
+      createName,
+      createParent,
+      fetchWorktrees,
+      mountedRef,
+      closeModal,
+      onGitRepoReady,
+      onWindowsDriveRefusal,
+      options.hostId,
+      options.runtimeEnvironmentId
+    ]
+  )
 
   return {
     createName,
     createParent,
+    createKindChoice,
     createError,
     isCreating,
     setCreateName,
     setCreateParent,
+    setCreateKind: handleCreateKindChange,
     setCreateError,
     resetCreateState,
     handlePickParent,

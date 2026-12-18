@@ -1,192 +1,80 @@
-import { app, nativeTheme } from 'electron'
-import { randomUUID } from 'node:crypto'
+import { app, nativeTheme, powerMonitor, shell } from 'electron'
 import { performance } from 'node:perf_hooks'
-import { StarNagService } from '../star-nag/service'
-import { AgentBrowserBridge } from '../browser/agent-browser/agent-browser-bridge'
-import { EmulatorBridge } from '../emulator/emulator-bridge'
-import { RpcDispatcher } from '../runtime/rpc/dispatcher'
+import { initializeSharedCodexServerRollout } from '../codex/app-server/shared-servers/codex-shared-server-rollout'
+import { prepareBunAotRuntimeForBoot, startBunAotRuntimeLifecycle } from '../ipc/bun-aot-runtime'
+import { shouldLoadRealtimeSchedulingGuard } from './linux-runtime/linux-rttime-limit'
 import {
-  DESKTOP_RPC_CALLER,
-  LOCAL_CLI_RPC_CALLER
-} from '../runtime/rpc/callers/rpc-caller-identity'
-import { browserManager } from '../browser/guest-lifecycle/manager/browser-manager'
-import { configureBrowserClientPageAutomationRuntime } from '../browser/client-pages/execution/browser-client-page-automation-runtime'
-import { BrowserExpectedUrlMismatch } from '../../shared/browser/client-hosting/browser-expected-url'
-import { BrowserClientPageCommandError } from '../browser/client-pages/execution/browser-client-page-command-failure'
-import { startPreGoneCrashSampling } from '../crash-reporting/process-exits/process-gone-diagnostics'
-import { refuseRealtimeSchedulingUnderZeroRtTime } from './linux-runtime/linux-realtime-scheduling-guard'
+  attachRuntimeBrowserHost,
+  configureBrowserAutomationWhenHubLoads,
+  createAgentBrowserBridgeWithHub
+} from './browser-hub-startup'
+import {
+  readLiveProcessMetricDetails,
+  startPreGoneCrashSampling
+} from '../crash-reporting/process-exits/process-gone-diagnostics'
+import {
+  setMainMemorySpikeCounts,
+  setMainMemorySpikeProcessMetrics
+} from '../memory/main-memory-spike-capture'
+import { registeredPtyCount } from '../memory/pty-registry'
+import { getStructuredAgentSessionHost } from '../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import { recordProcessGoneCrash } from './main-window/main-window-lifecycle-flags'
-import { handleGpuChildCrash } from './gpu-recovery/gpu-lifecycle'
 import { isGpuFallbackCrashCandidate } from '../crash-reporting/recovery/gpu-crash-fallback-decision'
-import { startCodexHooks } from '../codex/hooks/reconciliation/codex-hook-reconcile'
-import { startCodexStateDbBackfillRecoveryInBackground } from '../codex/history/index/codex-state-db-backfill-recovery'
-import { getOrcaManagedCodexHomePath } from '../codex/configuration/homes/codex-home-paths'
-import { hydrateAgentCliShellPath } from '../agent-hooks/installation/local-agent-cli-presence'
-import { isAgentStatusHooksEnabledForAgent } from '../../shared/agent-hook-listener/configuration/agent-status-hooks-setting'
-import { reconcileStartupManagedAgentHooks } from '../agent-hooks/installation/managed-agent-hook-startup'
-import { shouldInstallManagedHooks } from './configure-process'
 import { mainProcessState as state } from './main-process-state'
-import { initializeMainProcessObservers } from './main-process-observers'
-import { installFirstWorkRenameHookSubscription } from '../agent-hooks/first-work/first-work-rename-hook-subscription'
-import { firstWorkRenameDeps } from '../agent-hooks/first-work/first-work-rename-runtime'
-import { initializeMainProcessAccountServices } from './agent-accounts/main-process-account-services'
-import {
-  initializeMainProcessRuntime,
-  configureRuntimeServices
-} from './runtime-startup/main-process-runtime-service'
-import { initializeMainProcessAutomations } from './runtime-startup/main-process-automations'
-import { initializeMainProcessPlugins } from './plugin-startup/main-process-plugins'
-import {
-  collectWorktreeTrashSweepRoots,
-  sweepStaleWorktreeTrash
-} from '../workspaces/removal/worktree-trash'
-import { prepareWorktreeRemovalsForStore } from '../workspaces/removal/worktree-removal-records-load'
-import { worktreeRemovalLifetime } from '../workspaces/removal/worktree-removal-lifetime'
+import { mainWindow } from '../window/app-window-registry'
+import { resolvePtyHolderWindow } from '../ipc/pty/delivery/pty-window-holder'
+import { noteGpuProcessGone } from '../diagnostics/gpu-process-activity'
+import { isNativeUpdateInstallUnderWay } from '../updater/updater-service-slot'
+import { initializeMainProcessObservers, startUsageBackend } from './main-process-observers'
 import { runAfterFirstWindowShown } from './main-window/first-window-deferral'
-import { startSpeechModelWarmup } from '../speech/speech-model-warmup'
-import { logStartupMilestone } from './diagnostics/startup-diagnostics'
-import { refreshInstalledOpenCodeStatusPlugins } from '../opencode/status-hooks/opencode-status-plugin-startup-refresh'
-import { pruneDesktopOrcadArtifactCache } from '../orcad/artifact-slots/orcad-artifact-cache-retention'
-import { runGatedWslMoveDesktopRewritePass } from '../persistence/moving-wsl-projects/desktop-state/wsl-move-desktop-rewrite'
-import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../shared/workspace-layout/layout-owner-switch'
-import { reapLeftoverMacOSPermissionStatusHelpers } from '../computer/macos-permissions/macos-permission-status-leftover-reap'
-import { repairDuplicatePtyPanesOnStart } from '../runtime/terminal/identity/moved-pane-owner-rekey'
-import { WslUsageReporter } from '../telemetry/wsl-usage-reporter'
-import { ALL_RPC_METHODS } from '../runtime/rpc/methods/rpc-method-registry'
-import { startClaudeCodeThemeSync } from '../claude/theme-sync/claude-code-theme-sync-schedule'
-import { startWorkspaceCleanupRunner } from '../workspaces/cleanup/workspace-cleanup-runner-startup'
+import {
+  composeDesktopCore,
+  type DesktopCoreNative
+} from '../core-desktop/desktop-core-composition'
+import { WORKTREE_TRASH_SWEEP_FALLBACK_MS } from '../core-desktop/desktop-core-deferred-maintenance'
+import { recordDurableCrashBreadcrumb } from '../crash-reporting/breadcrumbs/durable-crash-breadcrumb'
+import {
+  showMainWindowFromTray,
+  showMessageBoxOnMainWindow
+} from './main-window/main-window-actions'
+import { readInstalledBundleChange } from './quit/installed-bundle-replacement'
+import { installedBundleRestart, isQuittingOrUpdating } from './quit/installed-bundle-restart'
+import { createElectronRuntimeDesktopHostPorts } from '../host/electron-runtime-host-ports'
+import type { Store } from '../persistence/loading-store/store'
+import type { RuntimeDesktopWindowStatus } from '../../shared/remote-runtime/session-graph/runtime-session-contracts'
+import { windowHearsPty } from '../runtime/client/events/window-relay-guard'
+import { getWslHostService } from '../wsl/host-lifecycle/wsl-host-service-instance'
 
-// Headless serve has no first window; timer fallback must still sweep trash.
-const WORKTREE_TRASH_SWEEP_FALLBACK_MS = 15_000
+function getDesktopWindowStatus(): RuntimeDesktopWindowStatus {
+  const activation = state.desktopActivationGate
+  if (!activation) {
+    return 'available'
+  }
+  const value = activation.getState()
+  return value === 'ready' ? 'openable' : value
+}
 
-export async function initializeReadyRuntimeServices(): Promise<void> {
-  const store = state.store
-  if (!store) {
-    throw new Error('Store must be initialized before ready services')
-  }
-  // Renderers fork from zygotes that exist already, so this must land before the first window.
-  await refuseRealtimeSchedulingUnderZeroRtTime()
-  // Load interrupted deletion records before listings so first paint shows Deleting.
-  await prepareWorktreeRemovalsForStore(store)
-  initializeMainProcessObservers()
-  await initializeMainProcessAccountServices()
-  const runtime = initializeMainProcessRuntime()
-  initializeMainProcessAutomations()
-  startWorkspaceCleanupRunner(runtime, store)
-  configureRuntimeServices(runtime)
-  installFirstWorkRenameHookSubscription(firstWorkRenameDeps(store, runtime))
-  await initializeMainProcessPlugins(runtime)
-  state.starNag = new StarNagService(store, state.stats!)
-  state.starNag.start()
-  state.starNag.registerIpcHandlers()
-  state.agentBrowserBridge = new AgentBrowserBridge(browserManager, {
-    onTabsChanged: (worktreeId) => runtime.notifyMobileSessionTabsChanged(worktreeId)
-  })
-  runtime.setAgentBrowserBridge(state.agentBrowserBridge)
-  // Reclaim browser daemons orphaned by prior crashes/SIGKILL.
-  void state.agentBrowserBridge.sweepOrphanedSessions()
-  const browserClientAutomationDispatcher = new RpcDispatcher({ runtime, methods: ALL_RPC_METHODS })
-  configureBrowserClientPageAutomationRuntime({
-    browserManager,
-    getAgentBrowserBridge: () => state.agentBrowserBridge,
-    executeRpc: async (method, params, agent, signal) => {
-      const response = await browserClientAutomationDispatcher.dispatch(
-        { id: randomUUID(), authToken: 'local-browser-client-automation', method, params },
-        // Why: the cursor, glow and tab badge key off an agent caller; relayed people are not one.
-        { signal, caller: agent ? LOCAL_CLI_RPC_CALLER : DESKTOP_RPC_CALLER }
-      )
-      if (!response.ok) {
-        const mismatch = BrowserExpectedUrlMismatch.safeParse(response.error.data)
-        throw new BrowserClientPageCommandError(response.error.code, {
-          expectedUrlMismatch: mismatch.success ? mismatch.data : undefined,
-          detail: response.error.message
-        })
-      }
-      return response.result
-    }
-  })
-  // Only Orca-managed emulator helpers belong to workspaces; external serve-sim stays independent. macOS capability gates live in CLI/runtime.
-  state.emulatorBridge = new EmulatorBridge()
-  runtime.setEmulatorBridge(state.emulatorBridge)
-  let releaseProviderMaintenance: () => void
-  const providerMaintenanceReady = new Promise<void>((resolve) => {
-    releaseProviderMaintenance = resolve
-  })
-  // Finish recorded deletes and old trash left across crashes; defer disk sweeps so they do not compete with first paint/catalog hydration.
-  runAfterFirstWindowShown(() => {
-    releaseProviderMaintenance()
-    void sweepStaleWorktreeTrash(
-      collectWorktreeTrashSweepRoots(store.getRepos(), store.getSettings())
-    ).catch((error) => {
-      console.warn('[worktrees] Failed to sweep leftover worktree directories:', error)
-    })
-    worktreeRemovalLifetime.resume(() => runtime.finishInterruptedWorktreeRemovals())
-  }, WORKTREE_TRASH_SWEEP_FALLBACK_MS)
-  // Defer noncritical plugin-file refresh past first paint.
-  runAfterFirstWindowShown(() => {
-    refreshInstalledOpenCodeStatusPlugins(store.getSettings())
-  }, WORKTREE_TRASH_SWEEP_FALLBACK_MS)
-  runAfterFirstWindowShown(() => {
-    new WslUsageReporter(store, app.getPath('userData')).start()
-  }, WORKTREE_TRASH_SWEEP_FALLBACK_MS)
-  // Suspended permission probes left by older builds hold LaunchServices slots until every app launch hangs.
-  runAfterFirstWindowShown(() => {
-    void reapLeftoverMacOSPermissionStatusHelpers()
-  }, WORKTREE_TRASH_SWEEP_FALLBACK_MS)
-  runAfterFirstWindowShown(() => {
-    void pruneDesktopOrcadArtifactCache(app.getPath('userData')).catch((error) => {
-      console.warn('[orcad-artifacts] Failed to bound the slot cache:', error)
-    })
-  }, WORKTREE_TRASH_SWEEP_FALLBACK_MS)
-  // The startup pass ran before browser sessions and any window existed, so `browser-cookies` paused.
-  runAfterFirstWindowShown(() => {
-    void runGatedWslMoveDesktopRewritePass({ userDataPath: app.getPath('userData') })
-  }, WORKTREE_TRASH_SWEEP_FALLBACK_MS)
-  // Load the dictation model after first paint; coming back to Orca re-warms one the idle timer unloaded.
-  runAfterFirstWindowShown(() => {
-    app.on('browser-window-focus', startSpeechModelWarmup(store))
-  }, WORKTREE_TRASH_SWEEP_FALLBACK_MS)
-  runAfterFirstWindowShown(() => {
-    startClaudeCodeThemeSync({
-      getSettings: () => store.getSettings(),
-      onSettingsChanged: (listener) => store.onSettingsChanged(listener),
-      systemPrefersDark: () => nativeTheme.shouldUseDarkColors,
-      onSystemThemeChanged: (listener) => nativeTheme.on('updated', listener),
-      onAppFocused: (listener) => app.on('browser-window-focus', listener),
-      userDataPath: app.getPath('userData')
-    })
-  }, WORKTREE_TRASH_SWEEP_FALLBACK_MS)
-  nativeTheme.themeSource = store.getSettings().theme ?? 'system'
-  void providerMaintenanceReady.then(() =>
-    startCodexStateDbBackfillRecoveryInBackground(getOrcaManagedCodexHomePath())
-  )
-  // Register launch reconciliation now; defer background probes and scratch cleanup until first paint.
-  startCodexHooks({
-    startAfter: providerMaintenanceReady,
-    pathReady: app.isPackaged ? hydrateAgentCliShellPath() : Promise.resolve(),
-    isEnabled: () => isAgentStatusHooksEnabledForAgent(store.getSettings(), 'codex'),
-    resolveLaunchHome: () => {
-      if (!state.codexRuntimeHome) {
-        throw new Error('Codex runtime home service is not initialized')
-      }
-      return state.codexRuntimeHome.resolveHostCodexHomePathForLaunchReadOnly()
-    }
-  })
-  if (shouldInstallManagedHooks(!app.isPackaged)) {
-    reconcileStartupManagedAgentHooks({
-      getSettings: () => store.getSettings(),
-      isQuitting: () => state.isQuitting,
-      shouldHydrateShellPath: app.isPackaged
-    })
-  }
+function startProcessCrashObservers(): void {
+  setMainMemorySpikeCounts(() => ({
+    openChats: getStructuredAgentSessionHost()?.reads.openConversationCount() ?? 0,
+    workspaces: Object.keys(state.store?.getAllWorktreeMeta() ?? {}).length,
+    projects: state.store?.getRepos().length ?? 0,
+    bots: state.store?.getBots().length ?? 0,
+    terminals: registeredPtyCount()
+  }))
+  setMainMemorySpikeProcessMetrics(readLiveProcessMetricDetails)
   // Sample live processes: gone-time metrics omit dead children and already-released memory.
   startPreGoneCrashSampling()
   app.on('child-process-gone', (_event, details) => {
     recordProcessGoneCrash('child', details.type, details.reason, details.exitCode ?? null, {
       name: details.name,
       serviceName: details.serviceName,
+      systemErrorCode: details.systemErrorCode,
       type: details.type
     })
+    if (details.type === 'GPU' && details.reason !== 'clean-exit') {
+      noteGpuProcessGone()
+    }
     if (
       isGpuFallbackCrashCandidate({
         platform: process.platform,
@@ -196,12 +84,187 @@ export async function initializeReadyRuntimeServices(): Promise<void> {
     ) {
       const crashedAt = performance.now()
       void state.gpuCrashDiagnostics?.record()
-      void handleGpuChildCrash(details.reason, details.exitCode ?? null, crashedAt)
+      void import('./gpu-recovery/gpu-lifecycle')
+        .then(({ handleGpuChildCrash }) =>
+          handleGpuChildCrash(details.reason, details.exitCode ?? null, crashedAt)
+        )
+        .catch((error: unknown) =>
+          console.warn('[gpu] Could not load GPU child crash handler:', error)
+        )
     }
   })
-  // Await duplicate-pane repair behind queued writes; all later phases must read the repaired tree.
-  if (ORCA_LAYOUT_OWNER_IS_MAIN) {
-    await repairDuplicatePtyPanesOnStart(store, runtime)
+}
+
+function startThemeAndSpeech(store: Store, fallbackMs: number): void {
+  // Load the dictation model after first paint only when voice dictation is enabled.
+  runAfterFirstWindowShown(() => {
+    let warmupStarted = false
+    const startWarmupOnce = (): void => {
+      if (warmupStarted) {
+        return
+      }
+      const voice = store.getSettings().voice
+      if (!voice?.enabled || !voice.sttModel) {
+        return
+      }
+      warmupStarted = true
+      void import('../speech/speech-model-warmup')
+        .then(({ startSpeechModelWarmup }) => {
+          app.on('browser-window-focus', startSpeechModelWarmup(store))
+        })
+        .catch((error: unknown) => {
+          warmupStarted = false
+          console.warn('[speech] Could not load speech model warmup:', error)
+        })
+    }
+    store.onSettingsChanged((updates) => {
+      if ('voice' in updates) {
+        startWarmupOnce()
+      }
+    })
+    startWarmupOnce()
+  }, fallbackMs)
+  runAfterFirstWindowShown(() => {
+    void import('../claude/theme-sync/claude-code-theme-sync-schedule')
+      .then(({ startClaudeCodeThemeSync }) => {
+        startClaudeCodeThemeSync({
+          getSettings: () => store.getSettings(),
+          onSettingsChanged: (listener) => store.onSettingsChanged(listener),
+          systemPrefersDark: () => nativeTheme.shouldUseDarkColors,
+          onSystemThemeChanged: (listener) => nativeTheme.on('updated', listener),
+          onAppFocused: (listener) => app.on('browser-window-focus', listener),
+          userDataPath: app.getPath('userData')
+        })
+      })
+      .catch((error: unknown) =>
+        console.warn('[claude] Could not load Claude Code theme sync:', error)
+      )
+  }, fallbackMs)
+  nativeTheme.themeSource = store.getSettings().theme ?? 'system'
+}
+
+function getMaintenanceActiveWorktreeIds(): readonly (string | undefined)[] {
+  const awake = state.agentAwakeService
+  const active = [...(awake?.getMaintenanceActiveWorktreeIds() ?? [])]
+  // When keep-awake is Off/On on Windows, the WSL watcher is stopped; treat a ready WSL host as active so idle-only maintenance never races unobserved WSL agents on shared drives.
+  if (
+    process.platform === 'win32' &&
+    awake?.getStatus().mode !== 'auto' &&
+    (getWslHostService()
+      ?.getStatuses()
+      .some((host) => host.state === 'ready') ??
+      false)
+  ) {
+    active.push(undefined)
   }
-  logStartupMilestone('services-initialized')
+  return active
+}
+
+function desktopCoreNative(store: Store): DesktopCoreNative {
+  return {
+    isQuitting: () => state.isQuitting,
+    isNativeUpdateInstallUnderWay,
+    isServeMode: () => state.isServeMode,
+    servedOrcaProfileId: () => state.activeOrcaProfile?.profile.id,
+    openExternal: (url) => shell.openExternal(url),
+    startObservers: () => initializeMainProcessObservers(store),
+    getWorkingAgentCount: () => getMaintenanceActiveWorktreeIds().length,
+    getMaintenanceActiveWorktreeIds,
+    isOnBatteryPower: () => powerMonitor.isOnBatteryPower(),
+    subscribeBattery: (listener) => {
+      powerMonitor.on('on-battery', listener)
+      return () => powerMonitor.off('on-battery', listener)
+    },
+    startUsageBackend,
+    desktopHost: createElectronRuntimeDesktopHostPorts({
+      getDesktopWindowStatus,
+      sendTerminalSideEffects: (batch) => {
+        if (!windowHearsPty(batch.ptyId)) {
+          return
+        }
+        ;(resolvePtyHolderWindow(batch.ptyId) ?? mainWindow())?.webContents.send(
+          'pty:sideEffect',
+          batch
+        )
+      },
+      attachBrowserHost: attachRuntimeBrowserHost
+    }),
+    createAgentBrowserBridge: createAgentBrowserBridgeWithHub,
+    configureBrowserAutomation: configureBrowserAutomationWhenHubLoads,
+    afterFirstWindowShown: runAfterFirstWindowShown,
+    startThemeAndSpeech: (fallbackMs) => startThemeAndSpeech(store, fallbackMs),
+    startCrashObservers: startProcessCrashObservers
+  }
+}
+
+function startInstalledBundleReplacedWatch(fallbackMs: number): void {
+  if (!app.isPackaged) {
+    return
+  }
+  runAfterFirstWindowShown(() => {
+    void import('./quit/installed-bundle-replaced-prompt')
+      .then(({ createInstalledBundleReplacedWatch }) => {
+        const watch = createInstalledBundleReplacedWatch({
+          readChange: readInstalledBundleChange,
+          isQuitting: isQuittingOrUpdating,
+          showMessageBox: (options) => {
+            const win = mainWindow()
+            if (win && !win.isDestroyed()) {
+              showMainWindowFromTray()
+            }
+            return showMessageBoxOnMainWindow(options)
+          },
+          restart: () => {
+            // Shares the renderer-exit relaunch guard so accepting during its quit cannot register twice.
+            void installedBundleRestart.requestRestart().catch((error: unknown) => {
+              console.warn('[app] Failed to restart for replaced bundle:', error)
+            })
+          },
+          recordBreadcrumb: (change) =>
+            recordDurableCrashBreadcrumb('installed_bundle_replaced', {
+              runningVersion: change.runningVersion,
+              installedVersion: change.installedVersion
+            })
+        })
+        app.on('browser-window-focus', watch.onAppFocused)
+      })
+      .catch((error: unknown) =>
+        console.warn('[startup] Could not load installed bundle replaced watch:', error)
+      )
+  }, fallbackMs)
+}
+
+export async function initializeReadyRuntimeServices(): Promise<void> {
+  const store = state.store
+  if (!store) {
+    throw new Error('Store must be initialized before ready services')
+  }
+  const codexRolloutReady = initializeSharedCodexServerRollout(
+    app.getVersion(),
+    store.getSettings().telemetry?.installId ?? null
+  )
+  // Renderers fork from zygotes that exist already, so this must land before the first window.
+  if (process.platform === 'linux' && (await shouldLoadRealtimeSchedulingGuard())) {
+    const { refuseRealtimeSchedulingUnderZeroRtTime } =
+      await import('./linux-runtime/linux-realtime-scheduling-guard')
+    await refuseRealtimeSchedulingUnderZeroRtTime()
+  }
+  await codexRolloutReady
+  // Resolve installed Bun AOT binary before composeDesktopCore spawns the usage backend or daemons.
+  await prepareBunAotRuntimeForBoot(store)
+  await composeDesktopCore(state.core, {
+    store,
+    paths: {
+      userData: app.getPath('userData'),
+      home: app.getPath('home'),
+      isPackaged: app.isPackaged
+    },
+    native: desktopCoreNative(store),
+    awaitLocalPtyProviderStartup: () => state.localPtyProviderStartupReady,
+    registerCleanup: (cleanup) => app.once('will-quit', cleanup)
+  })
+  // Start Bun AOT boot telemetry, pruning, update pre-staging, and self-heal on both desktop and serve.
+  await startBunAotRuntimeLifecycle(store)
+  // Offer a restart once the bundle on disk stops matching this process, before a lazy chunk fails.
+  startInstalledBundleReplacedWatch(WORKTREE_TRASH_SWEEP_FALLBACK_MS)
 }

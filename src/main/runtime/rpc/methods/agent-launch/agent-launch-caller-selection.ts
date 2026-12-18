@@ -1,11 +1,8 @@
-/** Paired launches move only the requesting connection's view.
- * Existing/folder targets select the tab; worktree creates provision setup/default tabs in the background.
- * In-process callers retain host navigation; folder creation activates nothing. */
+/** Paired launches move the requesting connection's view, whatever the target.
+ * A created workspace's Setup tab is the window's own active tab, so its chat is also selected in the window, in place.
+ * In-process callers retain host navigation. */
 
-import type {
-  AgentLaunchTarget,
-  AgentLaunchResult as AgentLaunchPublishedSurface
-} from '../../../../../shared/agent-launch/contracts/agent-launch-intent'
+import type { AgentLaunchResult as AgentLaunchPublishedSurface } from '../../../../../shared/agent-launch/contracts/agent-launch-intent'
 
 import { parsePaneKey } from '../../../../../shared/workspace-layout/stable-pane-id'
 import type { OrcaRuntimeService } from '../../../orca-runtime'
@@ -15,13 +12,8 @@ import type { AgentLaunchParams } from '../../../../../shared/rpc-contract/agent
 import { agentLaunchTabViewerRule } from './agent-launch-tab-publication'
 
 /** The paired client whose view this launch should move, or null when it moves the host's. */
-export function agentLaunchCallerNavigationId(
-  target: AgentLaunchTarget,
-  context: Pick<RpcContext, 'caller'>
-): string | null {
-  return target.kind !== 'create-worktree' && context.caller?.kind === 'paired-device'
-    ? context.caller.deviceId
-    : null
+export function agentLaunchCallerNavigationId(context: Pick<RpcContext, 'caller'>): string | null {
+  return context.caller?.kind === 'paired-device' ? context.caller.deviceId : null
 }
 
 /** Bookkeeping, never a gate: the agent already runs, so a failure here only leaves the view as it was. */
@@ -61,11 +53,20 @@ export async function selectLaunchedTab(
   context: Pick<RpcContext, 'runtime' | 'caller' | 'clientKind'>,
   surface: AgentLaunchPublishedSurface,
   presentation: AgentLaunchParams['presentation'],
-  callerNavigationId: string | null
+  callerNavigationId: string | null,
+  createdWorkspace = false
 ): Promise<void> {
   if (callerNavigationId !== null) {
     if (presentation !== 'background') {
       await selectAgentLaunchTabForCaller(context.runtime, surface, callerNavigationId)
+      // As a window's own create opens on its chat; in place, so the window stays where it is.
+      if (createdWorkspace && surface.outcome.kind === 'structured') {
+        context.runtime.focusLaunchedChatInHostWindow(
+          surface.worktreeId,
+          surface.outcome.sessionId,
+          { inPlace: true }
+        )
+      }
     }
     return
   }

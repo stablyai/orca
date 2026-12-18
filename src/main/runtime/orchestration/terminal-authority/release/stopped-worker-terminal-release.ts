@@ -1,11 +1,13 @@
 import type { WorkerTerminalReleaseRuntime } from './worker-terminal-release-runtime'
 import {
   isMintedPtyIncarnation,
-  type WorkerTerminalProcessIndex
+  type WorkerTerminalHostInventory
 } from './worker-terminal-process-liveness'
 import type { WorkerTerminalResourceRow } from './worker-terminal-ownership'
 import { archiveWorkerOutputBeforeStop } from '../../../rpc/methods/orchestration/worker/stop/worker-stop-archive'
 import type { OrchestrationDb } from '../../db/orchestration-db'
+import { readWorkerTerminalReleaseAttempt } from '../../db/worker-terminal/worker-terminal-release-attempt'
+import type { SweptDeadWorkerTerminalRelease } from '../../db/worker-terminal/worker-terminal-still-owned-listing'
 import { setImmediate as yieldToEventLoop } from 'node:timers/promises'
 
 // Rows handled between yields, so a long backlog never holds main for long.
@@ -56,14 +58,22 @@ async function releaseExitedWorkerTerminals(
   const fence = readSqliteNow(db)
   // Every row is listed before any host is: a process alive when its row was read is in the listing.
   // Yields while listing are fine: the fence keeps out rows written since, and hosts are listed after.
-  const candidates: { resource: WorkerTerminalResourceRow; processIncarnation: string }[] = []
+  const candidates: {
+    resource: WorkerTerminalResourceRow
+    processIncarnation: string
+    expectedAttempt: number
+  }[] = []
   for (let after = ''; ;) {
     const page = db.listSettledWorkerTerminalsStillOwned(after, ROWS_PER_SLICE, fence)
     for (const resource of page) {
       after = resource.owner_dispatch_id
       const processIncarnation = resource.process_incarnation
       if (resource.eligible && processIncarnation && isMintedPtyIncarnation(processIncarnation)) {
-        candidates.push({ resource, processIncarnation })
+        candidates.push({
+          resource,
+          processIncarnation,
+          expectedAttempt: readWorkerTerminalReleaseAttempt(db, resource.id)
+        })
       }
     }
     if (page.length < ROWS_PER_SLICE) {
@@ -74,7 +84,7 @@ async function releaseExitedWorkerTerminals(
       return 0
     }
   }
-  const inventories = new Map<string, Promise<WorkerTerminalProcessIndex | null>>()
+  const inventories = new Map<string, Promise<WorkerTerminalHostInventory | null>>()
   let released = 0
   for (let start = 0; start < candidates.length; start += ROWS_PER_SLICE) {
     if (start > 0) {
@@ -97,20 +107,24 @@ async function releaseExitedWorkerTerminals(
 async function releaseExitedSlice(
   runtime: WorkerTerminalReleaseRuntime,
   db: OrchestrationDb,
-  candidates: { resource: WorkerTerminalResourceRow; processIncarnation: string }[],
-  inventories: Map<string, Promise<WorkerTerminalProcessIndex | null>>,
+  candidates: {
+    resource: WorkerTerminalResourceRow
+    processIncarnation: string
+    expectedAttempt: number
+  }[],
+  inventories: Map<string, Promise<WorkerTerminalHostInventory | null>>,
   stopped: () => boolean
 ): Promise<number> {
-  const exited: {
-    requestingDispatchId: string
-    resourceId: string
-    processIncarnation: string
+  const exited: (SweptDeadWorkerTerminalRelease & {
     terminalHandle: string
     attachedAt: string
-  }[] = []
-  for (const { resource, processIncarnation } of candidates) {
+  })[] = []
+  for (const { resource, processIncarnation, expectedAttempt } of candidates) {
     if (stopped()) {
       return 0
+    }
+    if (resource.release_state !== 'not_requested' && resource.release_state !== 'retained') {
+      continue
     }
     const liveness = await runtime
       .inspectTerminalProcessIncarnationLiveness(
@@ -126,6 +140,10 @@ async function releaseExitedSlice(
       requestingDispatchId: resource.owner_dispatch_id,
       resourceId: resource.id,
       processIncarnation,
+      hostScope: resource.host_scope,
+      expectedReleaseState: resource.release_state,
+      expectedRetainedReason: resource.retained_reason,
+      expectedAttempt,
       terminalHandle: resource.terminal_handle,
       attachedAt:
         db.getWorkerDispatch(resource.owner_dispatch_id)?.created_at ?? resource.created_at
@@ -141,7 +159,8 @@ async function releaseExitedSlice(
       db,
       dispatchId: release.requestingDispatchId,
       terminalHandle: release.terminalHandle,
-      attachedAt: release.attachedAt
+      attachedAt: release.attachedAt,
+      exitProven: true
     })
   }
   // One write per slice, so Crew readers wake once per slice; it re-checks owner, incarnation and archive.

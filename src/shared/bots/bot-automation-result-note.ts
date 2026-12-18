@@ -40,17 +40,8 @@ export const AUTOMATION_RESULT_NOTE_COPY = {
   notRead: "{{name}} hasn't read this yet. It goes with your next message.",
   read: '{{name}} read this with your next message.',
   cleared: "Arrived before the chat was cleared. It won't go to {{name}}.",
-  openRun: 'Open run',
-  sentWithOne: 'Sent with 1 automation result',
-  sentWithMany: 'Sent with {{count}} automation results'
+  openRun: 'Open run'
 } as const
-
-/** The caption under a person's message that carried results; desktop translates the same copy. */
-export function automationResultsCarriedText(count: number): string {
-  return count === 1
-    ? AUTOMATION_RESULT_NOTE_COPY.sentWithOne
-    : AUTOMATION_RESULT_NOTE_COPY.sentWithMany.replace('{{count}}', String(count))
-}
 
 function clip(text: string, max: number): string {
   return text.length > max ? `${sliceAtCodeUnitLimit(text, max - 1).trimEnd()}…` : text
@@ -161,7 +152,11 @@ export function automationResultsPreamble(
     )
   const compose = (): string => {
     const earlier = ordered.length - lines.length
-    return [head, ...(earlier > 0 ? [`+${earlier} earlier results`] : []), ...lines].join('\n')
+    return [
+      head,
+      ...(earlier > 0 ? [`+${earlier} earlier result${earlier === 1 ? '' : 's'}`] : []),
+      ...lines
+    ].join('\n')
   }
   // Past the total, the oldest shown results are only counted, so no line is cut twice.
   while (compose().length + 1 > total && lines.length > 1) {

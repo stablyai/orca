@@ -4,10 +4,12 @@ import type {
   AgentJournalRenderItem,
   AgentJournalSubmission
 } from '../journal/agent-session-journal-types'
-import { STRUCTURED_AGENT_SESSION_SUBMISSION_MISSING } from '../requests/structured-agent-session-send-evidence'
 import { agentJournalSubmissionKey } from '../journal/agent-session-journal-item-key'
 import { selectAgentSessionCurrentRequests } from '../requests/agent-session-current-requests'
-import { isQueuedAgentJournalSubmission } from '../requests/agent-session-queued-submission'
+import {
+  agentJournalSubmissionReturnedToCard,
+  isQueuedAgentJournalSubmission
+} from '../requests/agent-session-queued-submission'
 import { collapseProviderRetryRuns } from '../../native-chat/transcript/notices/native-chat-provider-retry-runs'
 import {
   keepStoppedSendsInSendOrder,
@@ -21,9 +23,14 @@ import { isStructuredAgentSessionStartFailureRow } from '../failures/structured-
 import { isRootAgentJournalItem } from '../journal/agent-session-journal-producer'
 import { projectStructuredItemsToNativeChat } from './structured-agent-session-projection'
 import {
-  automationResultMarks,
+  deliveredAgentMailRow,
+  structuredAgentSessionEchoRows
+} from './structured-agent-session-echo-rows'
+import {
+  clearedAutomationResultIds,
   withAutomationResultMarks
 } from '../../bots/bot-automation-result-marks'
+import { structuredAgentSessionUnreadSteers } from './structured-agent-session-unread-steers'
 import { isActionableStructuredAgentSessionPrompt } from './structured-agent-session-live-turn'
 import {
   agentSessionContextSequenceFor,
@@ -43,6 +50,8 @@ export type StructuredAgentSessionOptimisticMessage = {
   options?: Readonly<Record<string, string>>
   /** Sent while the chat read Stopping: drawn after the turn being stopped. */
   sentWhileStopping?: true
+  /** A steer the host holds until the running turn takes it in. */
+  steers?: true
 }
 
 export function structuredAgentSessionCommandItemIds(
@@ -84,9 +93,8 @@ export function structuredAgentSessionRejectedShownInPlace(
     if (
       submission.dispatchState !== 'rejected' ||
       dispatchWasWithdrawn(submission) ||
-      submission.queuedMessageId !== undefined ||
       // Persist card ownership on the send so editing/deleting the card cannot resurrect its row.
-      submission.keptAsQueuedMessageId !== undefined ||
+      agentJournalSubmissionReturnedToCard(submission) ||
       commandItemIds.has(agentJournalSubmissionKey(submission.clientMessageId))
     ) {
       continue
@@ -120,6 +128,22 @@ function startFailureRowsAfter(
     }
   }
   return rows
+}
+
+/** Start-failure rows hidden because a later resend replaced the rejected send they answered. */
+export function structuredAgentSessionReplacedStartFailureRowIds(
+  items: readonly AgentJournalRenderItem[],
+  submissions: readonly AgentJournalSubmission[]
+): Set<string> {
+  if (!submissions.some((submission) => submission.dispatchState === 'rejected')) {
+    return new Set()
+  }
+  const { resent } = structuredAgentSessionRejectedShownInPlace(
+    submissions,
+    structuredAgentSessionCommandItemIds(items),
+    items.filter((item) => isAgentSessionContextClear(item.body)).map((item) => item.sequence)
+  )
+  return resent.size > 0 ? startFailureRowsAfter(items, resent) : resent
 }
 
 export function projectStructuredAgentSessionMessages(
@@ -189,7 +213,8 @@ export function projectStructuredAgentSessionMessageRows(
       submission
     ])
   )
-  const marks = automationResultMarks(visibleItems)
+  const unreadSteers = structuredAgentSessionUnreadSteers(visibleItems, submissions)
+  const clearedNotes = clearedAutomationResultIds(visibleItems)
   const delivered: NativeChatMessage[] = []
   const held: NativeChatMessage[] = []
   const shownStopped = new Set<string>()
@@ -201,9 +226,12 @@ export function projectStructuredAgentSessionMessageRows(
         ? {
             ...row,
             deliveryState: submission.dispatchState,
+            ...(unreadSteers.has(row.id) ? { unreadSteer: true as const } : {}),
             ...(submission.queuedMessageId ? { queuedMessageId: submission.queuedMessageId } : {})
           }
-        : row
+        : submission?.queuedMessageId && row.from
+          ? deliveredAgentMailRow(row, submission.queuedMessageId)
+          : withNotAnswered(row, submission)
     // Until handover, queued sends have no conversation position.
     if (
       submission &&
@@ -212,7 +240,7 @@ export function projectStructuredAgentSessionMessageRows(
     ) {
       held.push({ ...message, queued: true })
     } else if (!placement || !stoppedBeforeStart.has(message.id)) {
-      delivered.push(withAutomationResultMarks(message, marks))
+      delivered.push(withAutomationResultMarks(message, clearedNotes))
     } else {
       const { opensTurn, position } = placement(message.id)
       moved ||= position !== undefined
@@ -248,41 +276,7 @@ export function projectStructuredAgentSessionMessageRows(
     // Held cards follow the conversation outside its runs.
     ...held,
     // Host rows supersede client echoes under either client or provider IDs.
-    ...optimistic
-      .filter((entry) => {
-        const key = agentJournalSubmissionKey(entry.clientMessageId)
-        const submission = submissionsByItemId.get(key)
-        return (
-          !journalled.has(key) &&
-          (!submission ||
-            submission.dispatchState === 'pending' ||
-            submission.reason === STRUCTURED_AGENT_SESSION_SUBMISSION_MISSING)
-        )
-      })
-      .map((entry): NativeChatMessage => {
-        const id = agentJournalSubmissionKey(entry.clientMessageId)
-        const submission = submissionsByItemId.get(id)
-        const hostPending =
-          submission?.dispatchState === 'pending' &&
-          submission.reason !== STRUCTURED_AGENT_SESSION_SUBMISSION_MISSING
-        return {
-          id,
-          role: 'user',
-          source: 'transcript',
-          deliveryState:
-            hostPending || entry.phase === 'recorded' || entry.recordedCursor !== undefined
-              ? 'pending'
-              : 'unknown',
-          timestamp: entry.queuedAt,
-          blocks: entry.body.blocks,
-          ...(entry.afterSequence !== undefined
-            ? {
-                journalPosition: { sequence: entry.afterSequence + 0.5, index: entry.queuedAt ?? 0 }
-              }
-            : {}),
-          ...(entry.sentWhileStopping ? { sentWhileStopping: true as const } : {})
-        }
-      })
+    ...structuredAgentSessionEchoRows(optimistic, journalled, submissionsByItemId)
   ]
   return {
     output,
@@ -328,4 +322,13 @@ export function pendingStructuredSessionPrompts({
       item.body.resolution.state === 'pending' &&
       isActionableStructuredAgentSessionPrompt(item.itemId, actionablePromptIds)
   )
+}
+
+/** A steer a Stop or a close cut off before the agent read it; other marker values are ignored. */
+function withNotAnswered(
+  row: NativeChatMessage,
+  submission: AgentJournalSubmission | undefined
+): NativeChatMessage {
+  const notAnswered = submission?.dispatchState === 'accepted' ? submission.notAnswered : undefined
+  return notAnswered === 'stop' || notAnswered === 'close' ? { ...row, notAnswered } : row
 }

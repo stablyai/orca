@@ -65,7 +65,10 @@ export type SessionTabsPublicationEpochHistory = RetiredValueHistory
 
 export type WebSessionTabsSnapshotApplyOptions = {
   contentScope?: 'all' | 'agent-session'
+  requestReceivedFrame?: number
   preserveLocalLayout?: boolean
+  /** Leave pending focus intent intact for frame-drawn workspaces whose snapshot tab patch is dropped. */
+  preserveFocusIntent?: boolean
   terminalPtyMode?: 'local' | 'remote'
   reconcileBrowserPage?: {
     page: BrowserPage
@@ -220,6 +223,9 @@ export type MirroredBrowserTab = {
   previousPage?: BrowserPage
   preservesLoading: boolean
   certificateFailure: BrowserCertificateFailure | null
+  audible: boolean
+  audioMuted: boolean
+  sourceTab: ReadyBrowserSurface
   remotePageId: string
   browserProfileId?: string
   placement?: RuntimeBrowserPlacement
@@ -246,6 +252,8 @@ export type WebSessionTabsSyncState = Pick<
   | 'agentStatusEpoch'
   | 'browserPagesByWorkspace'
   | 'browserCertificateFailuresByPageId'
+  | 'browserAudiblePageIds'
+  | 'browserAudioMutedTabIds'
   | 'browserTabsByWorktree'
   | 'editorBuffers'
   | 'groupsByWorktree'
@@ -287,6 +295,8 @@ export type WebSessionTabsBatchRecordKey =
   | 'agentStatusByPaneKey'
   | 'automaticAgentResumeClaimsByTabId'
   | 'browserCertificateFailuresByPageId'
+  | 'browserAudiblePageIds'
+  | 'browserAudioMutedTabIds'
   | 'browserPagesByWorkspace'
   | 'browserTabsByWorktree'
   | 'groupsByWorktree'

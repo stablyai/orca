@@ -2,7 +2,8 @@ import { OrcaRuntimeWithGetRuntimeId } from '../../workspaces/session-hosts/get-
 import type { RuntimePtyController } from './runtime-pty-controller-contract'
 import type {
   AutomaticWorkResumeOutcome,
-  AutomaticWorkStatus
+  AutomaticWorkResumePreview,
+  AutomaticWorkStatusOutcome
 } from '../../../../shared/terminal/pty/admission/spawn-admission-contract'
 import type {
   TerminalLimitStatus,
@@ -14,7 +15,10 @@ export abstract class OrcaRuntimeWithPtyController extends OrcaRuntimeWithGetRun
     // Why: CLI terminal writes must go through the main-owned PTY registry
     // instead of tunneling back through renderer IPC, or live handles could
     // drift from the process they are supposed to control during reloads.
-    this.ptyController = controller
+    if (this.ptyController !== controller) {
+      this.ptyControllerGeneration++
+      this.ptyController = controller
+    }
   }
 
   /** Null when the local terminal owner has no fork gate (in-process fallback, older daemon). */
@@ -22,11 +26,13 @@ export abstract class OrcaRuntimeWithPtyController extends OrcaRuntimeWithGetRun
     return (await this.ptyController?.terminalLimit?.(update)) ?? null
   }
 
-  async getAutomaticWorkStatus(): Promise<AutomaticWorkStatus | null> {
+  async getAutomaticWorkStatus(): Promise<AutomaticWorkStatusOutcome> {
     return (await this.ptyController?.getAutomaticWorkStatus?.()) ?? null
   }
 
-  async resumeAutomaticWork(): Promise<AutomaticWorkResumeOutcome> {
-    return (await this.ptyController?.resumeAutomaticWork?.()) ?? null
+  async resumeAutomaticWork(
+    preview: AutomaticWorkResumePreview
+  ): Promise<AutomaticWorkResumeOutcome> {
+    return (await this.ptyController?.resumeAutomaticWork?.(preview)) ?? null
   }
 }

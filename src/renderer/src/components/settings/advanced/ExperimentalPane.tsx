@@ -1,56 +1,108 @@
 import type { GlobalSettings } from '../../../../../shared/settings/global-settings-types'
 import { Label } from '../../ui/label'
 import { Switch } from '../../ui/switch'
-import { useAppStore } from '../../../store/index'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { SearchableSetting } from '../section-layout/SearchableSetting'
-import { SettingsGroup } from '../section-layout/SettingsGroup'
+import { SettingsGroup, SettingsGroupNestedRows } from '../section-layout/SettingsGroup'
 import { matchesSettingsSearch } from '../search/settings-search'
-import { getExperimentalSearchEntry } from './experimental-search'
+import {
+  getExperimentalSearchEntry,
+  sharedCodexServersSettingAvailable,
+  type OptInOnlyExperimentVisibility
+} from './experimental-search'
 import { HiddenExperimentalGroup } from './HiddenExperimentalGroup'
-import { NumberField, SettingsSegmentedControl } from '../form-controls/SettingsFormControls'
+import { NumberField } from '../form-controls/SettingsFormControls'
 import { useTranslate } from '@/i18n/use-translate'
 import { AgentDashboardExperimentalSetting } from '../../dashboard/settings/AgentDashboardExperimentalSetting'
 import { EphemeralVmsExperimentalSetting } from '../virtual-machines/recipes/EphemeralVmsExperimentalSetting'
+import { BunAotRuntimeExperimentalSetting } from './BunAotRuntimeExperimentalSetting'
 import { AppRailExperimentalSetting } from '../../app-rail/AppRailExperimentalSetting'
-import { WslHostsExperimentalSetting } from '../wsl/hosts/WslHostsExperimentalSetting'
-import { wslHostsAvailable } from '../../../runtime/hosts/wsl/use-wsl-hosts-enabled'
+import { ActivityCenterExperimentalSetting } from '../../activity/settings/ActivityCenterExperimentalSetting'
+import {
+  LOCAL_SETTINGS_HOST_SCOPE,
+  type SettingsHostScope
+} from '../host-scope/settings-host-scope'
+import {
+  getHostSettingUnsupportedNote,
+  getHostSettingUpdateFailedMessage,
+  useHostSetting,
+  useSettingsHostLabel
+} from '../host-scope/use-host-setting'
 import {
   MAX_AGENT_HIBERNATION_IDLE_MS,
   MIN_AGENT_HIBERNATION_IDLE_MS,
   getEffectiveAgentHibernationIdleMs
 } from '@/lib/agent-session/hibernation/agent-hibernation-planner'
-import { trackWorktreeCardStyleChanged } from '@/components/sidebar/workspace-card/template/worktree-card-style-telemetry'
 
 const MS_PER_MINUTE = 60 * 1000
 
 type ExperimentalPaneProps = {
   settings: GlobalSettings
   updateSettings: (updates: Partial<GlobalSettings>) => void | Promise<void>
+  /** Host picked in Settings; host-owned experimental rows read and write this host. */
+  hostScope?: SettingsHostScope
   /** Unlocked by Option-clicking the Experimental title. */
   hiddenExperimentalUnlocked?: boolean
+  /** From useOptInOnlyExperimentRows, held by the Settings page for the whole visit. */
+  optInOnlyExperimentRows: OptInOnlyExperimentVisibility
 }
 
 export function ExperimentalPane({
   settings,
   updateSettings,
-  hiddenExperimentalUnlocked = false
+  hostScope = LOCAL_SETTINGS_HOST_SCOPE,
+  hiddenExperimentalUnlocked = false,
+  optInOnlyExperimentRows
 }: ExperimentalPaneProps): React.JSX.Element {
   const t = useTranslate()
-  const searchQuery = useAppStore((s) => s.settingsSearchQuery)
+  const searchQuery = useAppStoreKey('settingsSearchQuery')
   const showPet = matchesSettingsSearch(searchQuery, [getExperimentalSearchEntry().pet])
-  const showAgentDashboard = matchesSettingsSearch(searchQuery, [
-    getExperimentalSearchEntry().agentDashboard
-  ])
-  const showTerminalAttention = matchesSettingsSearch(searchQuery, [
-    getExperimentalSearchEntry().terminalAttention
-  ])
+  const showAgentDashboard =
+    optInOnlyExperimentRows.agentDashboard &&
+    matchesSettingsSearch(searchQuery, [getExperimentalSearchEntry().agentDashboard])
   const showAgentHibernation = matchesSettingsSearch(searchQuery, [
     getExperimentalSearchEntry().agentHibernation
   ])
-  const showNewWorktreeCardStyle = matchesSettingsSearch(searchQuery, [
-    getExperimentalSearchEntry().newWorktreeCardStyle
-  ])
+  const showSharedCodexServers =
+    sharedCodexServersSettingAvailable() &&
+    matchesSettingsSearch(searchQuery, [getExperimentalSearchEntry().sharedCodexServers])
+  const sharedCodexServersEnabled = settings.experimentalSharedCodexServers === true
   const showAppRail = matchesSettingsSearch(searchQuery, [getExperimentalSearchEntry().appRail])
+  const showActivityCenter = matchesSettingsSearch(searchQuery, [
+    getExperimentalSearchEntry().activityCenter
+  ])
+  const showSlackQuestionCards = matchesSettingsSearch(searchQuery, [
+    getExperimentalSearchEntry().slackQuestionCards
+  ])
+  const hostLabel = useSettingsHostLabel(hostScope.target)
+  const slackQuestionCards = useHostSetting({
+    owner: hostScope.target,
+    available: hostScope.available,
+    settingKey: 'experimentalSlackQuestionCards',
+    localSettings: settings,
+    updateLocalSettings: updateSettings,
+    updateFailedMessage: getHostSettingUpdateFailedMessage(hostLabel, t)
+  })
+  const slackQuestionCardsTitle = t(
+    'settings.experimental.slackQuestionCards.title',
+    'Slack question cards for Bots'
+  )
+  const slackQuestionCardsDescription = t(
+    'settings.experimental.slackQuestionCards.description',
+    'Bots ask in Slack with a card when an item needs your answer.'
+  )
+  const slackQuestionCardsCopy =
+    slackQuestionCards.setting.state === 'error' || !hostScope.available
+      ? t('components.settings.hostScope.loadFailed', 'Could not load settings for this host.')
+      : slackQuestionCards.setting.state === 'unsupported' || slackQuestionCards.readOnly
+        ? getHostSettingUnsupportedNote(hostLabel, t)
+        : slackQuestionCardsDescription
+  const slackQuestionCardsEnabled =
+    slackQuestionCards.setting.state === 'ready' && slackQuestionCards.setting.value
+  const slackQuestionCardsDisabled =
+    !hostScope.available ||
+    slackQuestionCards.setting.state !== 'ready' ||
+    slackQuestionCards.readOnly
   const agentHibernationEnabled = settings.experimentalAgentHibernation === true
   // Use the planner’s clamped millisecond value/default while editing minutes.
   const agentHibernationIdleMinutes = Math.round(
@@ -58,7 +110,7 @@ export function ExperimentalPane({
   )
 
   return (
-    <div className="space-y-8">
+    <div className="space-y-10">
       <SettingsGroup>
         {showAgentDashboard ? (
           <AgentDashboardExperimentalSetting settings={settings} updateSettings={updateSettings} />
@@ -81,7 +133,7 @@ export function ExperimentalPane({
                 <p className="text-xs text-muted-foreground">
                   {t(
                     'auto.components.settings.ExperimentalPane.ca2219fe5e',
-                    'Shows a small animated pet pinned to the bottom-right corner. Pick a character (Claudino, OpenCode, Gremlin) or upload your own PNG, APNG, GIF, WebP, JPG, or SVG from the status-bar pet menu. Hide it any time from the same menu without disabling this setting.'
+                    'Show a pet in the bottom right. Use the status bar pet menu to change it, upload an image or hide it.'
                   )}
                 </p>
               </div>
@@ -96,53 +148,15 @@ export function ExperimentalPane({
           </SearchableSetting>
         ) : null}
 
-        {showTerminalAttention ? (
-          <SearchableSetting
-            title={t('auto.components.settings.ExperimentalPane.ec897e8d89', 'Terminal attention')}
-            description={t(
-              'auto.components.settings.ExperimentalPane.88b7613afb',
-              'Persistent pane highlight for terminal bell and agent-completion events.'
-            )}
-            keywords={getExperimentalSearchEntry().terminalAttention.keywords}
-            className="space-y-3 py-3"
-          >
-            <div className="flex items-start justify-between gap-4">
-              <div className="min-w-0 shrink space-y-0.5">
-                <Label>
-                  {t('auto.components.settings.ExperimentalPane.ec897e8d89', 'Terminal attention')}
-                </Label>
-                <p className="text-xs text-muted-foreground">
-                  {t(
-                    'auto.components.settings.ExperimentalPane.a20d5ea365',
-                    'Keeps a pane-level highlight visible after terminal bell or agent-completion events until you interact with that pane. Experimental while we tune the signal.'
-                  )}
-                </p>
-              </div>
-              <Switch
-                aria-label={t(
-                  'auto.components.settings.ExperimentalPane.ec897e8d89',
-                  'Terminal attention'
-                )}
-                checked={settings.experimentalTerminalAttention}
-                onCheckedChange={(checked) =>
-                  updateSettings({
-                    experimentalTerminalAttention: checked
-                  })
-                }
-              />
-            </div>
-          </SearchableSetting>
-        ) : null}
-
         {showAgentHibernation ? (
           <SearchableSetting
             title={t(
               'auto.components.settings.ExperimentalPane.agentHibernation.title',
-              'Agent sleep'
+              'Put idle agents to sleep'
             )}
             description={t(
               'auto.components.settings.ExperimentalPane.agentHibernation.description',
-              'Stops idle background agent terminals after the configured idle window and resumes supported sessions when you open them again.'
+              'Stop idle background agent terminals after a delay. Reopen to resume supported sessions.'
             )}
             keywords={getExperimentalSearchEntry().agentHibernation.keywords}
             className="space-y-3 py-3"
@@ -153,13 +167,13 @@ export function ExperimentalPane({
                 <Label>
                   {t(
                     'auto.components.settings.ExperimentalPane.agentHibernation.title',
-                    'Agent sleep'
+                    'Put idle agents to sleep'
                   )}
                 </Label>
                 <p className="text-xs text-muted-foreground">
                   {t(
                     'auto.components.settings.ExperimentalPane.agentHibernation.copy',
-                    'Stops idle background agent terminals after the configured idle window and resumes supported sessions when you open them again. Agent sleep preserves launch options for agents started by Orca. Manually started agents may resume with your current Orca defaults. Experimental while we tune the safety model.'
+                    'Stop idle background agent terminals after a delay. Reopen to resume supported sessions. Agents started by Orca keep their launch options. Others may use current defaults. Experimental.'
                   )}
                 </p>
               </div>
@@ -177,7 +191,7 @@ export function ExperimentalPane({
               />
             </div>
             {agentHibernationEnabled ? (
-              <div className="ml-4 space-y-3 border-l border-border pl-4">
+              <SettingsGroupNestedRows className="space-y-3">
                 <NumberField
                   className="py-0"
                   label={t(
@@ -186,7 +200,7 @@ export function ExperimentalPane({
                   )}
                   description={t(
                     'auto.components.settings.ExperimentalPane.agentHibernation.idleMinutesDescription',
-                    'How many idle minutes a completed background agent must wait before Orca can sleep it.'
+                    'Idle time after a background agent finishes.'
                   )}
                   value={agentHibernationIdleMinutes}
                   min={MIN_AGENT_HIBERNATION_IDLE_MS / MS_PER_MINUTE}
@@ -202,83 +216,52 @@ export function ExperimentalPane({
                     })
                   }
                 />
-              </div>
+              </SettingsGroupNestedRows>
             ) : null}
           </SearchableSetting>
         ) : null}
 
-        {showNewWorktreeCardStyle ? (
+        {showSharedCodexServers ? (
           <SearchableSetting
             title={t(
-              'auto.components.settings.ExperimentalPane.worktreeCardStyle.title',
-              'Card style'
+              'auto.components.settings.ExperimentalPane.sharedCodexServers.title',
+              'Shared Codex servers'
             )}
             description={t(
-              'auto.components.settings.ExperimentalPane.worktreeCardStyle.copy',
-              'Choose how workspace cards look in the sidebar.'
+              'auto.components.settings.ExperimentalPane.sharedCodexServers.description',
+              'Run Codex chats with matching settings in one process.'
             )}
-            keywords={getExperimentalSearchEntry().newWorktreeCardStyle.keywords}
+            keywords={getExperimentalSearchEntry().sharedCodexServers.keywords}
             className="space-y-3 py-3"
-            id="experimental-new-worktree-card-style"
+            id="experimental-shared-codex-servers"
           >
             <div className="flex items-start justify-between gap-4">
               <div className="min-w-0 shrink space-y-0.5">
                 <Label>
                   {t(
-                    'auto.components.settings.ExperimentalPane.worktreeCardStyle.title',
-                    'Card style'
+                    'auto.components.settings.ExperimentalPane.sharedCodexServers.title',
+                    'Shared Codex servers'
                   )}
                 </Label>
                 <p className="text-xs text-muted-foreground">
                   {t(
-                    'auto.components.settings.ExperimentalPane.worktreeCardStyle.copy',
-                    'Choose how workspace cards look in the sidebar.'
+                    'auto.components.settings.ExperimentalPane.sharedCodexServers.copy',
+                    'New local chats start faster and use less memory. If the process crashes, all shared chats reconnect. Remote and WSL chats keep separate processes.'
                   )}
                 </p>
               </div>
-              <SettingsSegmentedControl<'classic' | 'experimental'>
-                size="sm"
-                value={
-                  settings.experimentalNewWorktreeCardStyle === true ? 'experimental' : 'classic'
-                }
-                onChange={(style) => {
-                  const experimental = style === 'experimental'
-                  void Promise.resolve(
-                    updateSettings({ experimentalNewWorktreeCardStyle: experimental })
-                  ).then(() => {
-                    const state = useAppStore.getState()
-                    if (
-                      (state.settings?.experimentalNewWorktreeCardStyle === true) !==
-                      experimental
-                    ) {
-                      return
-                    }
-                    state.setWorktreeCardsIntroChoice(null)
-                    if (experimental !== (settings.experimentalNewWorktreeCardStyle === true)) {
-                      trackWorktreeCardStyleChanged(experimental, 'settings')
-                    }
-                  })
-                }}
-                ariaLabel={t(
-                  'auto.components.settings.ExperimentalPane.worktreeCardStyle.ariaLabel',
-                  'Card style'
+              <Switch
+                checked={sharedCodexServersEnabled}
+                aria-label={t(
+                  'auto.components.settings.ExperimentalPane.sharedCodexServers.toggleLabel',
+                  'Toggle shared Codex servers'
                 )}
-                options={[
-                  {
-                    value: 'classic',
-                    label: t(
-                      'auto.components.settings.ExperimentalPane.worktreeCardStyle.classic',
-                      'Classic'
-                    )
-                  },
-                  {
-                    value: 'experimental',
-                    label: t(
-                      'auto.components.settings.ExperimentalPane.worktreeCardStyle.experimental',
-                      'Experimental'
-                    )
-                  }
-                ]}
+                onCheckedChange={(checked) =>
+                  updateSettings({
+                    experimentalSharedCodexServers: checked,
+                    experimentalSharedCodexServersUserSet: true
+                  })
+                }
               />
             </div>
           </SearchableSetting>
@@ -288,10 +271,37 @@ export function ExperimentalPane({
           <AppRailExperimentalSetting settings={settings} updateSettings={updateSettings} />
         ) : null}
 
+        {showActivityCenter ? (
+          <ActivityCenterExperimentalSetting settings={settings} updateSettings={updateSettings} />
+        ) : null}
+
         <EphemeralVmsExperimentalSetting settings={settings} updateSettings={updateSettings} />
 
-        {wslHostsAvailable() ? (
-          <WslHostsExperimentalSetting settings={settings} updateSettings={updateSettings} />
+        {optInOnlyExperimentRows.bunAotRuntime ? (
+          <BunAotRuntimeExperimentalSetting settings={settings} updateSettings={updateSettings} />
+        ) : null}
+
+        {showSlackQuestionCards ? (
+          <SearchableSetting
+            title={slackQuestionCardsTitle}
+            description={slackQuestionCardsDescription}
+            keywords={getExperimentalSearchEntry().slackQuestionCards.keywords}
+            className="space-y-3 py-3"
+            id="experimental-slack-question-cards"
+          >
+            <div className="flex items-start justify-between gap-4">
+              <div className="min-w-0 shrink space-y-0.5">
+                <Label>{slackQuestionCardsTitle}</Label>
+                <p className="text-xs text-muted-foreground">{slackQuestionCardsCopy}</p>
+              </div>
+              <Switch
+                aria-label={slackQuestionCardsTitle}
+                checked={slackQuestionCardsEnabled}
+                disabled={slackQuestionCardsDisabled}
+                onCheckedChange={(checked) => void slackQuestionCards.update(checked)}
+              />
+            </div>
+          </SearchableSetting>
         ) : null}
       </SettingsGroup>
 

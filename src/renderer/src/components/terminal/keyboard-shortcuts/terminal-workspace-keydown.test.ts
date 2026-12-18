@@ -1,169 +1,210 @@
 // @vitest-environment happy-dom
-
-import type * as WorktreeActivation from '@/lib/workspace/activation/worktree-activation'
-
-import { beforeEach, describe, expect, it, vi } from 'vitest'
-import '../../../lib/workspace/tabs/ipc-tab-switch'
-import '@/components/floating-terminal/workspace/floating-workspace-terminal-actions'
-import '@/components/floating-terminal/workspace/floating-workspace-tab-creation'
-import '@/lib/notifications/terminal-shortcut-capture-notification'
-import '@/lib/workspace/tabs/workspace-tab-commands'
-
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { FLOATING_TERMINAL_WORKTREE_ID } from '../../../../../shared/workspace/identity/floating-workspace-id'
-import {
-  ORCA_EDITOR_REQUEST_CMD_SAVE_EVENT,
-  type EditorRequestCmdSaveDetail
-} from '../../editor/autosave/editor-autosave'
-import '@/store/testing/app-store-test-fixture'
-import '@/store/repos/repo.test-fixture'
-import '@/store/slices/worktrees/worktree.test-fixture'
-
-import '../../agent/launch-menu/agent-menu-shortcut-labels'
-import { handleTerminalWorkspaceKeyDown } from './terminal-workspace-keydown'
+import { useAppStore } from '../../../store/index'
 import type { TerminalActivationController } from '../tab-lifecycle/use-terminal-activation-actions'
-import type * as AgentTabShortcuts from './terminal-agent-tab-shortcut'
+import { handleTerminalWorkspaceKeyDown } from './terminal-workspace-keydown'
+import { TOGGLE_FLOATING_TERMINAL_EVENT } from '@/components/floating-terminal/workspace/floating-workspace-open-intent'
 
-import type { TerminalAgentTabShortcut } from './terminal-agent-tab-shortcut'
-import '../tab-lifecycle/use-terminal-bulk-close-actions'
+const { dispatchWorkspaceTabCommand } = vi.hoisted(() => ({
+  dispatchWorkspaceTabCommand: vi.fn(() => true)
+}))
+vi.mock('@/lib/workspace/tabs/workspace-tab-commands', () => ({ dispatchWorkspaceTabCommand }))
 
-const confirmBulkClose = vi.hoisted(() => vi.fn<() => Promise<boolean>>())
-vi.mock('../../dismiss/confirmation/confirmation-dialog-context', () => ({
-  useConfirmationDialog: () => confirmBulkClose
-}))
+const MAIN_WORKTREE_ID = 'repo1::/path/main'
 
-const mocks = vi.hoisted(() => ({
-  state: {} as Record<string, unknown>,
-  closeTerminalTab: vi.fn(),
-  closeStructuredAgentSession: vi.fn(async () => 'closed'),
-  callRuntimeRpc: vi.fn(async () => ({ ok: true })),
-  cancelStructuredAgentLaunch: vi.fn(),
-  structuredSessionBusy: vi.fn<() => boolean>(),
-  floatingFocused: false,
-  targetInsideFloatingPanel: false,
-  resolveAgentShortcut: vi.fn<
-    (
-      args: Parameters<typeof AgentTabShortcuts.resolveTerminalAgentTabShortcut>[0]
-    ) => TerminalAgentTabShortcut
-  >(() => ({ actionId: null, agent: null })),
-  actualResolveAgentShortcut: vi.fn<typeof AgentTabShortcuts.resolveTerminalAgentTabShortcut>(),
-  launchAgentInNewTab: vi.fn()
-}))
-
-vi.mock('@/lib/agent-session/structured-agent-session-busy', async () => ({
-  admitStructuredAgentSession: (
-    await import('@/store/slices/agent-status/structured-sessions/structured-session-admission.test-fixture')
-  ).admissionFromBusy(mocks.structuredSessionBusy)
-}))
-
-vi.mock('@/lib/workspace/activation/worktree-activation', async (importOriginal) => ({
-  ...(await importOriginal<typeof WorktreeActivation>()),
-  activateAndRevealWorkspace: vi.fn()
-}))
-
-vi.mock('../../../store/index', () => ({ useAppStore: { getState: () => mocks.state } }))
-vi.mock('../../../lib/workspace/tabs/ipc-tab-switch', () => ({
-  handleSwitchRecentTab: vi.fn(),
-  handleSwitchTab: vi.fn(),
-  handleSwitchTabAcrossAllTypes: vi.fn(),
-  handleSwitchTerminalTab: vi.fn()
-}))
-vi.mock('@/components/floating-terminal/workspace/floating-workspace-terminal-actions', () => ({
-  handleEmptyFloatingWorkspacePanelCloseShortcut: () => false,
-  isEventTargetInsideFloatingWorkspacePanel: () => mocks.targetInsideFloatingPanel,
-  isFloatingWorkspacePanelFocused: () => mocks.floatingFocused,
-  switchFloatingWorkspaceTab: vi.fn()
-}))
-vi.mock('@/components/floating-terminal/workspace/floating-workspace-tab-creation', () => ({
-  createFloatingWorkspaceBrowserTab: vi.fn(),
-  createFloatingWorkspaceMarkdownTab: vi.fn(),
-  createFloatingWorkspaceTerminalTab: vi.fn()
-}))
-vi.mock('@/lib/notifications/terminal-shortcut-capture-notification', () => ({
-  showTerminalShortcutCaptureNotification: vi.fn()
-}))
-vi.mock('./terminal-agent-tab-shortcut', async (importOriginal) => {
-  const actual = await importOriginal<typeof AgentTabShortcuts>()
-  mocks.actualResolveAgentShortcut.mockImplementation(actual.resolveTerminalAgentTabShortcut)
-  return { ...actual, resolveTerminalAgentTabShortcut: mocks.resolveAgentShortcut }
-})
-vi.mock('@/lib/agent-session/launch/new-tab/launch-agent-in-new-tab', () => ({
-  launchAgentInNewTabWithOutcome: mocks.launchAgentInNewTab
-}))
-
-vi.mock('../tab-lifecycle/terminal-tab-actions', () => ({
-  closeTerminalTab: mocks.closeTerminalTab
-}))
-vi.mock('@/runtime/native-chat/requests/structured-agent-session-close', () => ({
-  closeStructuredAgentSession: mocks.closeStructuredAgentSession
-}))
-vi.mock('@/runtime/rpc/calls/runtime-rpc-call', () => ({ callRuntimeRpc: mocks.callRuntimeRpc }))
-vi.mock('@/lib/agent-session/launch/structured-agent-session-launch', () => ({
-  cancelStructuredAgentLaunch: mocks.cancelStructuredAgentLaunch
-}))
-vi.mock('@/runtime/rpc/targets/runtime-worktree-selector', () => ({
-  toRuntimeWorktreeSelector: (id: string) => `id:${id}`
-}))
-vi.mock('@/runtime/browser/closing/browser-workspace-tab-close', () => ({
-  closeBrowserWorkspaceTabOnHosts: () => ({ closesLocally: true, removesVisibleTab: true })
-}))
-vi.mock('../../../store/slices/browser/cleanup/browser-webview-cleanup', () => ({
-  destroyWorkspaceWebviews: vi.fn()
-}))
-vi.mock('../../../runtime/web-session-tabs-sync/placement/web-runtime-tab-move-mirror', () => ({
-  mirrorWebRuntimeTabMove: vi.fn()
-}))
-
-const controller = {
-  activeWorktreeId: 'repo-1::/repo/worktree',
-  handleCloseAllFiles: vi.fn(),
-  handleCloseBrowserTab: vi.fn(),
-  handleCloseFile: vi.fn(),
-  handleNewBrowserTab: vi.fn(),
-  handleNewFile: vi.fn(),
-  handleNewSimulatorTab: vi.fn(),
-  handleNewTab: vi.fn(),
-  keybindings: undefined,
-  mobileEmulatorEnabled: false,
-  terminalShortcutPolicy: 'orca-first'
-} as unknown as TerminalActivationController
-
-function pressCmdS(): (EditorRequestCmdSaveDetail | undefined)[] {
-  const details: (EditorRequestCmdSaveDetail | undefined)[] = []
-  const listener = (event: Event): void => {
-    details.push((event as CustomEvent<EditorRequestCmdSaveDetail>).detail ?? undefined)
-  }
-  window.addEventListener(ORCA_EDITOR_REQUEST_CMD_SAVE_EVENT, listener)
-  const target = document.createElement('div')
-  document.body.appendChild(target)
-  const event = new KeyboardEvent('keydown', { key: 's', metaKey: true, cancelable: true })
-  Object.defineProperty(event, 'target', { value: target })
-  try {
-    handleTerminalWorkspaceKeyDown(event, controller, 'darwin')
-  } finally {
-    window.removeEventListener(ORCA_EDITOR_REQUEST_CMD_SAVE_EVENT, listener)
-    target.remove()
-  }
-  return details
+function shortcut(target: EventTarget, init: KeyboardEventInit): KeyboardEvent {
+  const event = new KeyboardEvent('keydown', { ...init, bubbles: true, cancelable: true })
+  Object.defineProperty(event, 'target', { configurable: true, value: target })
+  return event
 }
 
-describe('handleTerminalWorkspaceKeyDown editor.save', () => {
-  beforeEach(() => {
-    mocks.floatingFocused = false
-    mocks.targetInsideFloatingPanel = false
-    mocks.state = {
-      activeView: 'terminal',
-      activeTabType: 'editor',
-      activeFileId: 'file-1',
-      getActiveTab: () => null
-    }
+function reopenShortcut(target: EventTarget): KeyboardEvent {
+  return shortcut(target, { key: 'T', code: 'KeyT', metaKey: true, shiftKey: true })
+}
+
+function controller(
+  overrides: Partial<TerminalActivationController> = {}
+): TerminalActivationController {
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: these paths read only the active worktree id, shortcut policy and close handlers.
+  return {
+    activeWorktreeId: MAIN_WORKTREE_ID,
+    terminalShortcutPolicy: 'orca-first',
+    ...overrides
+  } as TerminalActivationController
+}
+
+describe('tab.reopenClosed workspace target', () => {
+  const originalReopen = useAppStore.getState().reopenClosedTab
+  let reopened: string[] = []
+
+  afterEach(() => {
+    document.body.replaceChildren()
+    useAppStore.setState({ reopenClosedTab: originalReopen })
   })
 
-  it('resolves the floating panel editor when the panel owns the event', () => {
-    mocks.targetInsideFloatingPanel = true
-    mocks.state.getActiveTab = (worktreeId: string) =>
-      worktreeId === FLOATING_TERMINAL_WORKTREE_ID
-        ? { contentType: 'editor', entityId: 'floating-file' }
-        : null
-    expect(pressCmdS()).toEqual([{ fileId: 'floating-file' }])
+  function installSpy(): void {
+    reopened = []
+    useAppStore.setState({
+      reopenClosedTab: (worktreeId: string) => {
+        reopened.push(worktreeId)
+        return false
+      }
+    })
+  }
+
+  it('reopens the floating workspace stack when that panel is the key target', () => {
+    installSpy()
+    const panel = document.createElement('div')
+    panel.setAttribute('data-floating-terminal-panel', '')
+    const target = document.createElement('div')
+    panel.append(target)
+    document.body.append(panel)
+
+    handleTerminalWorkspaceKeyDown(reopenShortcut(target), controller(), 'darwin')
+
+    expect(reopened).toEqual([FLOATING_TERMINAL_WORKTREE_ID])
+  })
+
+  it('reopens the active workspace when the key target is outside the floating panel', () => {
+    installSpy()
+    const target = document.createElement('div')
+    document.body.append(target)
+
+    handleTerminalWorkspaceKeyDown(reopenShortcut(target), controller(), 'darwin')
+
+    expect(reopened).toEqual([MAIN_WORKTREE_ID])
+  })
+})
+
+describe('workspace tab shortcuts under a modal dialog', () => {
+  const initialFloatingState = {
+    floatingWorkspaceEnabledForWindow: useAppStore.getState().floatingWorkspaceEnabledForWindow,
+    floatingWorkspacePanelOpen: useAppStore.getState().floatingWorkspacePanelOpen
+  }
+
+  afterEach(() => {
+    document.body.replaceChildren()
+    dispatchWorkspaceTabCommand.mockClear()
+    useAppStore.setState(initialFloatingState)
+  })
+
+  function appendModal(parent: HTMLElement, state = 'open'): HTMLElement {
+    const backdrop = document.createElement('div')
+    backdrop.setAttribute('data-slot', 'dialog-overlay')
+    backdrop.setAttribute('data-state', state)
+    const dialog = document.createElement('div')
+    dialog.setAttribute('role', 'dialog')
+    dialog.setAttribute('data-state', state)
+    dialog.tabIndex = -1
+    parent.append(backdrop, dialog)
+    return dialog
+  }
+
+  // Native chat portals its overlays, like the image viewer, into a per-pane container.
+  function openPortalContainerModal(): { container: HTMLElement; target: HTMLElement } {
+    const container = document.createElement('div')
+    container.setAttribute('data-activity-portal-container', '')
+    document.body.append(container)
+    return { container, target: appendModal(container) }
+  }
+
+  function workspaceTarget(): HTMLElement {
+    const target = document.createElement('div')
+    document.body.append(target)
+    return target
+  }
+
+  function closeShortcut(target: EventTarget): KeyboardEvent {
+    return shortcut(target, { key: 'w', code: 'KeyW', metaKey: true })
+  }
+
+  it('leaves every hidden tab alone while a portal-container modal covers the workspace', () => {
+    const { target } = openPortalContainerModal()
+    const handlers = {
+      handleCloseAllFiles: vi.fn(),
+      handleNewTab: vi.fn(),
+      handleNewFile: vi.fn(async () => {}),
+      handleNewBrowserTab: vi.fn()
+    }
+    const reopenClosedTab = vi.fn(() => false)
+    const originalReopen = useAppStore.getState().reopenClosedTab
+    useAppStore.setState({ reopenClosedTab })
+    const events = [
+      closeShortcut(target),
+      shortcut(target, { key: 'w', code: 'KeyW', metaKey: true, altKey: true }),
+      shortcut(target, { key: 't', code: 'KeyT', metaKey: true }),
+      shortcut(target, { key: 'M', code: 'KeyM', metaKey: true, shiftKey: true }),
+      shortcut(target, { key: 'B', code: 'KeyB', metaKey: true, shiftKey: true }),
+      reopenShortcut(target),
+      shortcut(target, { key: '}', code: 'BracketRight', metaKey: true, shiftKey: true }),
+      shortcut(target, { key: 'PageDown', code: 'PageDown', ctrlKey: true })
+    ]
+
+    try {
+      for (const event of events) {
+        handleTerminalWorkspaceKeyDown(event, controller(handlers), 'darwin')
+      }
+    } finally {
+      useAppStore.setState({ reopenClosedTab: originalReopen })
+    }
+
+    expect(dispatchWorkspaceTabCommand).not.toHaveBeenCalled()
+    expect(reopenClosedTab).not.toHaveBeenCalled()
+    for (const handler of Object.values(handlers)) {
+      expect(handler).not.toHaveBeenCalled()
+    }
+    // Tab switches stay claimed so a terminal inside the modal never gets their bytes; the rest
+    // reach the modal's own key handling.
+    expect(events.filter((event) => event.defaultPrevented)).toEqual(events.slice(-2))
+  })
+
+  it('leaves the tab alone under a body-level dialog such as the editor image viewer', () => {
+    const target = appendModal(document.body)
+
+    handleTerminalWorkspaceKeyDown(
+      shortcut(target, { key: 'w', code: 'KeyW', ctrlKey: true }),
+      controller(),
+      'win32'
+    )
+
+    expect(dispatchWorkspaceTabCommand).not.toHaveBeenCalled()
+  })
+
+  it('ignores a modal left open in a hidden pane', () => {
+    const { container } = openPortalContainerModal()
+    container.style.display = 'none'
+
+    handleTerminalWorkspaceKeyDown(closeShortcut(workspaceTarget()), controller(), 'darwin')
+
+    expect(dispatchWorkspaceTabCommand).toHaveBeenCalledOnce()
+  })
+
+  it('ignores a backdrop fading out after its dialog closed', () => {
+    appendModal(document.body, 'closed')
+
+    handleTerminalWorkspaceKeyDown(closeShortcut(workspaceTarget()), controller(), 'darwin')
+
+    expect(dispatchWorkspaceTabCommand).toHaveBeenCalledOnce()
+  })
+
+  it('keeps an empty floating panel open under a modal', () => {
+    useAppStore.setState({
+      floatingWorkspaceEnabledForWindow: true,
+      floatingWorkspacePanelOpen: true
+    })
+    const toggled = vi.fn()
+    window.addEventListener(TOGGLE_FLOATING_TERMINAL_EVENT, toggled)
+    try {
+      const { target } = openPortalContainerModal()
+      handleTerminalWorkspaceKeyDown(closeShortcut(target), controller(), 'darwin')
+      expect(toggled).not.toHaveBeenCalled()
+
+      document.body.replaceChildren()
+      handleTerminalWorkspaceKeyDown(closeShortcut(workspaceTarget()), controller(), 'darwin')
+      expect(toggled).toHaveBeenCalledOnce()
+    } finally {
+      window.removeEventListener(TOGGLE_FLOATING_TERMINAL_EVENT, toggled)
+    }
   })
 })

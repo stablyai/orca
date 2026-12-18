@@ -33,6 +33,7 @@ export function GitHubMarkdownImageInput({
       <ImageIcon className="size-3.5 shrink-0 text-muted-foreground" />
       <Input
         ref={imageInputRef}
+        aria-label={t('auto.components.editor.RichMarkdownToolbar.e935c6b61e', 'Image')}
         value={imageUrl}
         onChange={(event) => setImageUrl(event.target.value)}
         onKeyDown={(event) => {

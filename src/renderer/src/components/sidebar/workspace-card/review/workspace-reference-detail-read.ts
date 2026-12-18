@@ -21,21 +21,24 @@ import {
 type Entry<T> = { data: T | null; fetchedAt: number; stale?: boolean }
 const reads = new PrioritySemaphore(3)
 
-type ReferenceCache =
-  | 'hostedReviewCache'
-  | 'linearIssueCache'
-  | 'jiraIssueSummaryCache'
-  | 'issueCache'
+export const WORKSPACE_REFERENCE_CACHES = [
+  'hostedReviewCache',
+  'linearIssueCache',
+  'jiraIssueSummaryCache',
+  'issueCache'
+] as const
+type ReferenceCache = (typeof WORKSPACE_REFERENCE_CACHES)[number]
+type ReferenceCacheState = Pick<AppState, ReferenceCache>
 
 // Keep long-lived readers out of the read closures' store-snapshot scope.
 function cacheEntryReader<K extends ReferenceCache>(cache: K, key: string) {
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: both sides index the same cache K; TypeScript loses that correlation at the second index.
-  return (state: AppState) => state[cache]?.[key] as AppState[K][string] | undefined
+  return (state: ReferenceCacheState) => state[cache]?.[key] as AppState[K][string] | undefined
 }
 
 function lookup<T>(
   state: AppState,
-  getRawEntry: (state: AppState) => Entry<T> | undefined,
+  getRawEntry: (state: ReferenceCacheState) => Entry<T> | undefined,
   read: (signal?: AbortSignal) => Promise<T | null>,
   project: (value: T) => WorkspaceReferenceDetails | null
 ) {
@@ -65,6 +68,7 @@ export function getWorkspaceReferenceLookup(request: WorkspaceReferenceRequest, 
           repoId: repo.id,
           repoOwnerExecutionHostId: getRepoExecutionHostId(repo),
           admissionTier: request.admissionTier ?? 'interactive',
+          background: request.background,
           linkedGitHubPR: item.provider === 'github' ? item.number : null,
           linkedGitLabMR: item.provider === 'gitlab' ? item.number : null,
           linkedBitbucketPR: item.provider === 'bitbucket' ? item.number : null,

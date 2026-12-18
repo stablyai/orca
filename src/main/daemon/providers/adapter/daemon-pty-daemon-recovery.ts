@@ -1,3 +1,6 @@
+import * as restart from '../lifecycle/daemon-restart-state'
+import * as host from '../../../startup/quit/host-shutdown-state'
+import { daemonConnectionOrdinal } from './daemon-connection-ordinal'
 import { emitPtyListeners } from './daemon-pty-listener-emission'
 import { existsSync } from 'node:fs'
 import { getMacDaemonSystemResolverHealth } from '../../health/daemon-health'
@@ -9,7 +12,10 @@ import {
 } from '../../endpoint/identity/daemon-endpoint-errors'
 import { DaemonPtyCheckpointPersistence } from '../checkpointing/daemon-pty-checkpoint-persistence'
 import type { DaemonRespawnReason } from './daemon-pty-adapter-options'
-import type { ListSessionsResult } from '../../protocol/daemon-rpc-contract'
+import {
+  countLiveDaemonSessions,
+  type ListSessionsResult
+} from '../../protocol/daemon-rpc-contract'
 import type { PtyBackgroundStreamEvent } from '../../../providers/pty/events'
 import type {
   TerminalLimitStatus,
@@ -54,8 +60,7 @@ export abstract class DaemonPtyDaemonRecovery extends DaemonPtyCheckpointPersist
     try {
       return await fn()
     } catch (err) {
-      const missingRetiredEndpointToken = this.isRetiredEndpointTokenMissing()
-      if (missingRetiredEndpointToken) {
+      if (this.isRetiredEndpointTokenMissing()) {
         this.observeAuditFailure(
           'token_missing_after_authenticated_disconnect',
           this.exactDaemonIncarnation,
@@ -65,12 +70,7 @@ export abstract class DaemonPtyDaemonRecovery extends DaemonPtyCheckpointPersist
       if (this.respawnAdoptionClosed || !this.respawnFn || !isDaemonGoneError(err)) {
         throw err
       }
-      if (!this.respawnPromise) {
-        this.respawnPromise = this.doRespawn().finally(() => {
-          this.respawnPromise = null
-        })
-      }
-      await this.respawnPromise
+      await this.respawnOnce()
       try {
         return await fn()
       } finally {
@@ -81,26 +81,43 @@ export abstract class DaemonPtyDaemonRecovery extends DaemonPtyCheckpointPersist
   }
 
   protected reconnectAfterWriteFailure(): void {
-    if (
-      this.writeRecoveryPromise ||
-      this.writeRecoveryAttempted ||
-      this.respawnAdoptionClosed ||
-      !this.respawnFn
-    ) {
+    if (this.writeRecoveryPromise || this.writeRecoveryAttempted) {
+      return
+    }
+    if (this.respawnAdoptionClosed || !this.respawnFn || host.isHostShuttingDown()) {
+      return
+    }
+    // Recheck surviving sessions and all fences after each reversible operation settles.
+    const pending =
+      restart.settledDaemonRestart() ??
+      host.pendingHostQuitVeto() ??
+      host.pendingHostUninstallValidation()
+    const signal = host.getHostDaemonLaunchSignal()
+    const finish = (error?: unknown): void => {
+      this.writeRecoveryPromise = null
+      // A restart or validation may have settled before the respawn rejection arrives.
+      if (pending || signal.aborted || error instanceof restart.LocalPtyProviderChangedError) {
+        this.writeRecoveryAttempted = false
+        if (this.sessionsAwaitingDaemonRecovery.size > 0) {
+          this.recoverAfterEndpointLoss()
+        }
+      } else if (error) {
+        console.warn('[daemon] Failed to recover after rejected PTY input:', error)
+      }
+    }
+    if (pending) {
+      this.writeRecoveryPromise = pending.then(finish)
+      return
+    }
+    if (host.isHostUninstallFenced()) {
       return
     }
     this.writeRecoveryAttempted = true
     // Notify every pane before clearing active IDs so sibling recovery passes the renderer's liveness gate.
     this.notifyActiveSessionsWriteUnavailable()
-    const recovery = this.withDaemonRetry(() => this.ensureConnected())
-      .catch((error) => console.warn('[daemon] Failed to recover after rejected PTY input:', error))
-      .finally(() => {
-        this.releasePendingRespawnAdoptionLease()
-        if (this.writeRecoveryPromise === recovery) {
-          this.writeRecoveryPromise = null
-        }
-      })
-    this.writeRecoveryPromise = recovery
+    this.writeRecoveryPromise = this.withDaemonRetry(() => this.ensureConnected())
+      .finally(() => this.releasePendingRespawnAdoptionLease())
+      .then(finish, finish)
   }
 
   // Reconnect on endpoint loss without waiting for input; only daemon-gone errors permit respawn.
@@ -113,9 +130,13 @@ export abstract class DaemonPtyDaemonRecovery extends DaemonPtyCheckpointPersist
   protected notifyActiveSessionsWriteUnavailable(): void {
     // Snapshot IDs before callbacks mutate the set so no sibling misses recovery.
     const ids = [...this.activeSessionIds]
+    // A live connection that refused input lost no stream, so only a dropped one is named.
+    const lostConnection = this.client.isConnected()
+      ? undefined
+      : daemonConnectionOrdinal(this.client)
     for (const id of ids) {
       this.sessionsAwaitingDaemonRecovery.add(id)
-      this.emitWriteUnavailable(id)
+      this.emitWriteUnavailable(id, lostConnection)
     }
   }
 
@@ -181,16 +202,14 @@ export abstract class DaemonPtyDaemonRecovery extends DaemonPtyCheckpointPersist
 
     // Replacement has no exit fanout; notify panes before their PTYs disappear.
     this.fanoutSyntheticExits(-1)
-    if (!this.respawnPromise) {
-      this.respawnPromise = this.doRespawn(
-        '[daemon] macOS system resolver unavailable - respawning daemon',
-        'unhealthy_resolver'
-      ).finally(() => {
-        this.respawnPromise = null
-      })
-    }
-    await this.respawnPromise
+    await this.respawnOnce(
+      '[daemon] macOS system resolver unavailable - respawning daemon',
+      'unhealthy_resolver'
+    )
   }
+
+  /** Re-checks a stale daemon kept for its sessions until it drains (DaemonPtyPreservedHostLoss). */
+  abstract watchStaleBundleDaemon(): void
 
   /** Replace a stale packaged daemon only after its live sessions drain. */
   protected async replaceStaleBundleDaemonBeforeNewPty(): Promise<void> {
@@ -231,19 +250,15 @@ export abstract class DaemonPtyDaemonRecovery extends DaemonPtyCheckpointPersist
           ? '[daemon] Packaged daemon is stale - preserving it because live session state could not be verified'
           : `[daemon] Packaged daemon is stale - preserving it because it owns ${liveSessionCount} live session${liveSessionCount === 1 ? '' : 's'}`
       )
+      this.watchStaleBundleDaemon()
       return
     }
 
     this.fanoutSyntheticExits(-1)
-    if (!this.respawnPromise) {
-      this.respawnPromise = this.doRespawn(
-        '[daemon] Packaged daemon is stale - respawning from the current app bundle',
-        'stale_bundle'
-      ).finally(() => {
-        this.respawnPromise = null
-      })
-    }
-    await this.respawnPromise
+    await this.respawnOnce(
+      '[daemon] Packaged daemon is stale - respawning from the current app bundle',
+      'stale_bundle'
+    )
   }
 
   /** Replace a TCC-severed daemon only after its live sessions drain. */
@@ -275,22 +290,17 @@ export abstract class DaemonPtyDaemonRecovery extends DaemonPtyCheckpointPersist
     }
 
     this.fanoutSyntheticExits(-1)
-    if (!this.respawnPromise) {
-      this.respawnPromise = this.doRespawn(
-        '[daemon] macOS TCC attribution severed - respawning daemon under the current app binary',
-        'severed_tcc_attribution'
-      ).finally(() => {
-        this.respawnPromise = null
-      })
-    }
-    await this.respawnPromise
+    await this.respawnOnce(
+      '[daemon] macOS TCC attribution severed - respawning daemon under the current app binary',
+      'severed_tcc_attribution'
+    )
   }
 
   protected async getDaemonLiveSessionCount(): Promise<number | null> {
     try {
       await this.client.ensureConnected()
       const result = await this.client.request<ListSessionsResult>('listSessions', undefined)
-      return result.sessions.filter((session) => session.isAlive).length
+      return countLiveDaemonSessions(result)
     } catch {
       return null
     }
@@ -298,6 +308,12 @@ export abstract class DaemonPtyDaemonRecovery extends DaemonPtyCheckpointPersist
 
   protected emitBackgroundStreamEvent(payload: PtyBackgroundStreamEvent): void {
     emitPtyListeners(this.backgroundStreamListeners, (listener) => listener(payload))
+  }
+
+  private respawnOnce(message?: string, reason?: DaemonRespawnReason): Promise<void> {
+    return (this.respawnPromise ??= this.doRespawn(message, reason).finally(() => {
+      this.respawnPromise = null
+    }))
   }
 
   protected async doRespawn(

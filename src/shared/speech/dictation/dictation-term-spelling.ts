@@ -10,6 +10,16 @@ const EDGE_JOINERS_RE = /^([-_./]*)[\s\S]*?([-_./]*)$/u
 // Scripts written without spaces, where a phrase can only be found inside a longer run of letters.
 const UNSPACED_SCRIPT_RE =
   /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Thai}\p{Script=Lao}\p{Script=Khmer}\p{Script=Myanmar}]/u
+// Korean particles and copula endings, written onto the noun before them ("수파베이스를", "깃허브에서는").
+const KOREAN_PARTICLES = new Set(
+  '은 는 이 가 을 를 의 에 엔 에서 에선 에게 에게서 한테 께 께서 로 으로 로서 으로서 와 과 랑 이랑 하고 도 만 까지 부터 보다 처럼 만큼 마다 밖에 조차 마저 나 이나 라도 이라도 란 이란 요 야 이야 이다 입니다 이에요 예요 이고 인데 라고 이라고 라는 이라는'.split(
+    ' '
+  )
+)
+const KOREAN_PARTICLE_ENDS = new Set(
+  [...KOREAN_PARTICLES].map((particle) => particle.charCodeAt(particle.length - 1))
+)
+const MAX_PARTICLE_LENGTH = Math.max(...[...KOREAN_PARTICLES].map((particle) => particle.length))
 const MAX_WORDS_PER_TERM = 8
 
 // "Use Audio Capture", "use-audio-capture" and "useAudioCapture" all key as "useaudiocapture".
@@ -18,6 +28,52 @@ function wordKey(text: string): string {
 }
 
 type Spelling = { term: string; lead: string; trail: string }
+// keyEnds: the last letter of each key, as a char code.
+type Dictionary = { byKey: Map<string, Spelling>; longestKey: number; keyEnds: Set<number> }
+
+// One Korean particle, or two written together ("에서는").
+function isKoreanParticles(text: string): boolean {
+  if (KOREAN_PARTICLES.has(text)) {
+    return true
+  }
+  for (let n = 1; n < text.length && n <= MAX_PARTICLE_LENGTH; n++) {
+    if (KOREAN_PARTICLES.has(text.slice(0, n)) && KOREAN_PARTICLES.has(text.slice(n))) {
+      return true
+    }
+  }
+  return false
+}
+
+// The term that prefix + key names once one or two Korean particles at the end of key are set aside, with
+// those particles. The stem keeps at least two letters of key: one letter before a particle is too often
+// just the start of another word ("고" in "고가", "바" in "자 바로").
+function termBeforeParticles(
+  dictionary: Dictionary,
+  prefix: string,
+  key: string
+): { spelling: Spelling; particles: string } | null {
+  if (!KOREAN_PARTICLE_ENDS.has(key.charCodeAt(key.length - 1))) {
+    return null
+  }
+  const longestCut = Math.min(2 * MAX_PARTICLE_LENGTH, key.length - 2)
+  // The stem is no longer than the longest key.
+  for (
+    let cut = Math.max(1, prefix.length + key.length - dictionary.longestKey);
+    cut <= longestCut;
+    cut++
+  ) {
+    if (
+      dictionary.keyEnds.has(key.charCodeAt(key.length - cut - 1)) &&
+      isKoreanParticles(key.slice(-cut))
+    ) {
+      const found = dictionary.byKey.get(prefix + key.slice(0, -cut))
+      if (found) {
+        return { spelling: found, particles: key.slice(-cut) }
+      }
+    }
+  }
+  return null
+}
 
 function spelling(term: string): Spelling {
   const [, lead = '', trail = ''] = EDGE_JOINERS_RE.exec(term) ?? []
@@ -63,21 +119,25 @@ export function createDictationDictionary(
     return null
   }
   const nearMiss = createNearMissMatcher(typedTerms, languages)
-  const longestKey = Math.max(0, ...[...byKey.keys()].map((key) => key.length))
+  const keys = [...byKey.keys()]
+  const dictionary: Dictionary = {
+    byKey,
+    longestKey: Math.max(0, ...keys.map((key) => key.length)),
+    keyEnds: new Set(keys.map((key) => key.charCodeAt(key.length - 1)))
+  }
   return (text) => {
     for (const [alias, term] of unspacedAliases) {
       text = text.split(alias).join(term)
     }
-    return byKey.size > 0 ? replaceWordRuns(text, byKey, longestKey, nearMiss) : text
+    return byKey.size > 0 ? replaceWordRuns(text, dictionary, nearMiss) : text
   }
 }
 
-// At each word, the longest run of joined words whose key is a term's becomes that term; failing
-// that, the word alone when it is a near miss of one.
+// At each word, the longest run of joined words whose key is a term's becomes that term, keeping Korean
+// particles written onto its last word; failing that, the word alone when it is a near miss of one.
 function replaceWordRuns(
   text: string,
-  byKey: Map<string, Spelling>,
-  longestKey: number,
+  dictionary: Dictionary,
   nearMiss: NearMissMatcher<Spelling> | null
 ): string {
   const words = [...text.matchAll(WORD_RE)].map((word) => ({
@@ -90,43 +150,51 @@ function replaceWordRuns(
     (word, i) => i + 1 < words.length && JOINING_GAP_RE.test(text.slice(word.to, words[i + 1].from))
   )
   const nearMisses = nearMiss?.(words.map((word) => word.key)) ?? null
+  const { byKey, longestKey } = dictionary
   let out = ''
   let cursor = 0
   for (let start = 0; start < words.length;) {
     let key = ''
-    let match: { end: number; spelling: Spelling } | null = null
+    let match: { end: number; spelling: Spelling; particles: string } | null = null
     for (let end = start; end < words.length && end - start < MAX_WORDS_PER_TERM; end++) {
       if (end > start && !joinsNext[end - 1]) {
         break
       }
+      const prefix = key
       key += words[end].key
+      const found = key.length <= longestKey && byKey.get(key)
+      if (found) {
+        match = { end, spelling: found, particles: '' }
+      } else {
+        const beforeParticles = termBeforeParticles(dictionary, prefix, words[end].key)
+        if (beforeParticles) {
+          match = { end, ...beforeParticles }
+        }
+      }
       if (key.length > longestKey) {
         break
-      }
-      const found = byKey.get(key)
-      if (found) {
-        match = { end, spelling: found }
       }
     }
     // Only a single word: in ordinary speech, words run together sound like terms ("is to" and "Istio").
     const nearMissOf = match ? undefined : nearMisses?.[start]
     if (nearMissOf) {
-      match = { end: start, spelling: nearMissOf }
+      match = { end: start, spelling: nearMissOf, particles: '' }
     }
     if (!match) {
       start++
       continue
     }
     const { term, lead, trail } = match.spelling
+    const { particles } = match
     let from = words[start].from
     let to = words[match.end].to
     if (lead && from - lead.length >= cursor && text.slice(from - lead.length, from) === lead) {
       from -= lead.length
     }
-    if (trail && text.startsWith(trail, to)) {
+    if (trail && !particles && text.startsWith(trail, to)) {
       to += trail.length
     }
-    out += text.slice(cursor, from) + term
+    out += text.slice(cursor, from) + term + particles
     cursor = to
     start = match.end + 1
   }

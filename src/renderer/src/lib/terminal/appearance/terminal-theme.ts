@@ -15,6 +15,13 @@ import type { ITheme } from '@xterm/xterm'
 import type { GlobalSettings } from '../../../../../shared/settings/global-settings-types'
 import type { PluginTerminalThemeRegistration } from '../../../../../shared/plugins/artifacts/plugin-terminal-theme-artifact'
 import type { Translate } from '../../../i18n/use-translate'
+import { getForcedColorsPalette } from '@/hooks/theme/use-forced-colors-palette'
+import {
+  FORCED_COLORS_MINIMUM_CONTRAST_RATIO,
+  withForcedColors,
+  type ForcedColorsPalette
+} from './forced-colors-terminal-theme'
+import { resolveTerminalMinimumContrastRatio } from '../../../../../shared/terminal-themes/terminal-contrast-correction'
 
 export const BUILTIN_TERMINAL_THEME_NAMES = getThemeNames()
 
@@ -28,6 +35,7 @@ export type EffectiveTerminalAppearance = {
   dividerColor: string
   theme: ITheme | null
   systemPrefersDark: boolean
+  forcedColors: boolean
 }
 
 export type TerminalThemeOption = {
@@ -98,24 +106,67 @@ export function resolveEffectiveTerminalAppearance(
     | 'terminalDividerColorLight'
   > &
     TerminalPaletteSettings,
-  systemPrefersDark = getSystemPrefersDark()
+  systemPrefersDark = getSystemPrefersDark(),
+  forcedColors: ForcedColorsPalette | null = getForcedColorsPalette()
 ): EffectiveTerminalAppearance {
+  // Why: forced colors pick the mode from the OS canvas and drop plugin palettes; ANSI stays.
   const { mode, useLightVariant, themeName, theme } = resolveTerminalPalette(
-    settings,
+    forcedColors
+      ? {
+          ...settings,
+          theme: forcedColors.dark ? 'dark' : 'light',
+          terminalPluginPalettes: []
+        }
+      : settings,
     systemPrefersDark
   )
   const dividerColor = useLightVariant
-    ? normalizeColor(settings.terminalDividerColorLight, DEFAULT_TERMINAL_DIVIDER_LIGHT)
-    : normalizeColor(settings.terminalDividerColorDark, DEFAULT_TERMINAL_DIVIDER_DARK)
+    ? validDividerColor(settings.terminalDividerColorLight, DEFAULT_TERMINAL_DIVIDER_LIGHT)
+    : validDividerColor(settings.terminalDividerColorDark, DEFAULT_TERMINAL_DIVIDER_DARK)
 
   return {
     mode,
     sourceTheme: settings.theme,
     themeName,
     dividerColor,
-    theme,
-    systemPrefersDark
+    theme: forcedColors ? withForcedColors(theme, forcedColors) : theme,
+    systemPrefersDark,
+    forcedColors: forcedColors !== null
   }
+}
+
+export function resolveAppearanceMinimumContrastRatio(
+  appearance: Pick<EffectiveTerminalAppearance, 'mode' | 'forcedColors'>,
+  background: string | undefined,
+  override: unknown
+): number {
+  return appearance.forcedColors
+    ? FORCED_COLORS_MINIMUM_CONTRAST_RATIO
+    : resolveTerminalMinimumContrastRatio(background, appearance.mode, override)
+}
+
+type TerminalOpacitySettings = Pick<
+  GlobalSettings,
+  | 'terminalBackgroundOpacity'
+  | 'terminalCursorOpacity'
+  | 'terminalActivePaneOpacity'
+  | 'terminalInactivePaneOpacity'
+>
+
+// Why undefined: the theme keeps its opaque hex colors, which the contrast gate measures against.
+const FORCED_COLORS_OPAQUE_TERMINAL: TerminalOpacitySettings = {
+  terminalBackgroundOpacity: undefined,
+  terminalCursorOpacity: undefined,
+  terminalActivePaneOpacity: 1,
+  terminalInactivePaneOpacity: 1
+}
+
+/** Forced colors paint opaque OS colors, so terminal translucency and pane dimming are off meanwhile. */
+export function terminalSettingsUnderForcedColors<T extends TerminalOpacitySettings>(
+  settings: T,
+  appearance: Pick<EffectiveTerminalAppearance, 'forcedColors'>
+): T {
+  return appearance.forcedColors ? { ...settings, ...FORCED_COLORS_OPAQUE_TERMINAL } : settings
 }
 
 export function normalizeColor(value: string | undefined, fallback: string): string {
@@ -124,6 +175,18 @@ export function normalizeColor(value: string | undefined, fallback: string): str
     return fallback
   }
   return trimmed
+}
+
+const HEX_COLOR_RE = /^#(?:[0-9a-f]{3,4}|[0-9a-f]{6}|[0-9a-f]{8})$/i
+
+/** A divider color CSS can paint, else the mode default; an invalid one (a half-typed `#f`) would drop the line. */
+function validDividerColor(value: string | undefined, fallback: string): string {
+  const color = normalizeColor(value, fallback)
+  const valid =
+    typeof CSS !== 'undefined' && typeof CSS.supports === 'function'
+      ? CSS.supports('color', color)
+      : HEX_COLOR_RE.test(color)
+  return valid ? color : fallback
 }
 
 export function clampNumber(value: number, min: number, max: number): number {

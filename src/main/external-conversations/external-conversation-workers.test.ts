@@ -1,286 +1,844 @@
 import { describe, expect, it, vi } from 'vitest'
+import { z } from 'zod'
+import { makeStructuredAgentStatusSubject } from '../../shared/agent-status/contracts/agent-status-subject'
+import { CONNECTOR_CLOUD_WORKERS_STATUS_FEATURE } from '../../shared/connector-cloud-features'
+import { CONNECTOR_CLIENT_LIMITS } from '../../shared/connectors/connector-cloud-contract'
 import type { ExternalConversationLink } from '../../shared/connectors/external-conversation-link'
-import type { OrchestrationSessionWorkerState } from '../../shared/orchestration-session-workers'
+import { LOCAL_EXECUTION_HOST_ID } from '../../shared/execution-host/execution-host'
+import { AgentHookServer } from '../agent-hooks/server/agent-hook-server'
+import { ClaudeTaskInvocations } from '../claude/background-tasks/claude-task-invocations'
+import { ClaudeChildWorkDecoder } from '../claude/child-work/claude-child-work-decoder'
+import { ConnectorActiveConversations } from '../connector-cloud/connector-active-conversations'
+import { toConnectorEvent } from '../connector-cloud/connector-event-wire'
+import { connectorSnapshot } from '../connector-cloud/connector-snapshot'
+import { chatPaneKey } from './external-conversation-chat'
 import type { ConversationEvent } from './external-conversation-events'
 import type { LinkedConversation } from './external-conversation-links'
+import { countClaudeBackgroundTasks } from './external-conversation-runtime-host'
 import {
   CONVERSATION_WORKERS_MAX_RUNNING_MS,
   CONVERSATION_WORKERS_MAX_UNVERIFIABLE_MS,
   CONVERSATION_WORKERS_POLL_MS,
   ConversationWorkers,
   conversationWorkerActivities,
-  type ConversationWorkerActivity
+  type ConversationWorkersHost
 } from './external-conversation-workers'
 
-const PANE = 'chat:s1'
-const LINK: ExternalConversationLink = {
+const START = 1_800_000_000_000
+
+const makeLink = (overrides: Partial<ExternalConversationLink> = {}): ExternalConversationLink => ({
   source: 'slack',
-  externalId: 'T1:C1:1',
-  paneKey: PANE,
-  sessionId: 's1',
+  externalId: 'T9ACME:C9PAY:1800000000.000100:U9AGENT',
+  sessionId: 'sess-thread-1',
   agent: 'claude',
-  createdAt: 0,
-  bot: { kind: 'bot', botId: 'b1' }
-}
-
-function tracker(initial: ConversationWorkerActivity | null) {
-  let activity: ConversationWorkerActivity | null | Error = initial
-  let now = 1_000
-  let linked = true
-  const timers: { run: () => void; at: number }[] = []
-  const told: boolean[] = []
-  // Reads held here answer only when released.
-  let held: (() => void)[] | null = null
-  const workers = new ConversationWorkers({
-    workerActivities: async (links) => {
-      // A read answers with the state when it began, however long it then waits.
-      const answer = activity
-      if (held) {
-        await new Promise<void>((resolve) => held!.push(resolve))
-      }
-      if (answer instanceof Error) {
-        throw answer
-      }
-      return answer === null ? null : new Map(links.map((link) => [link.sessionId, answer]))
-    },
-    linkedFor: (paneKey): LinkedConversation | null =>
-      paneKey === PANE && linked
-        ? { workspace: { worktreeId: 'wt', sshHostId: null }, link: LINK }
-        : null,
-    emit: (event: ConversationEvent) => {
-      if (event.kind === 'workers') {
-        told.push(event.running)
-      }
-    },
-    setTimer: (run, delayMs) => {
-      const timer = { run, at: now + delayMs }
-      timers.push(timer)
-      return { cancel: () => timers.splice(timers.indexOf(timer), 1) }
-    },
-    now: () => now
-  })
-  return {
-    workers,
-    told,
-    timers,
-    set: (next: ConversationWorkerActivity | null | Error) => {
-      activity = next
-    },
-    unlink: () => {
-      linked = false
-    },
-    hold: () => {
-      held = []
-    },
-    /** Answers the held reads, then reads freely. */
-    release: async () => {
-      const waiting = held ?? []
-      held = null
-      for (const resolve of waiting) {
-        resolve()
-      }
-      await new Promise((resolve) => setImmediate(resolve))
-    },
-    /** Moves the clock and runs the poll if it is due. */
-    advance: async (ms: number) => {
-      now += ms
-      for (const timer of timers.filter((entry) => entry.at <= now)) {
-        timers.splice(timers.indexOf(timer), 1)
-        timer.run()
-      }
-      // Let the polled reads settle.
-      await new Promise((resolve) => setImmediate(resolve))
-    }
-  }
-}
-
-describe('a chat conversation’s workers', () => {
-  it('stay running past the turn that started them, and end with the last worker', async () => {
-    const t = tracker('working')
-    await t.workers.check(PANE, 'turn-ended')
-    expect(t.told).toEqual([true])
-    expect(t.workers.runningOf(PANE)).toBe(true)
-
-    await t.advance(CONVERSATION_WORKERS_POLL_MS)
-    expect(t.told).toEqual([true])
-
-    t.set('none')
-    await t.advance(CONVERSATION_WORKERS_POLL_MS)
-    expect(t.told).toEqual([true, false])
-    // Nothing runs, so nothing is polled until the next turn end.
-    expect(t.timers).toEqual([])
-  })
-
-  it('tell nothing at a turn end when none ran', async () => {
-    const t = tracker('none')
-    await t.workers.check(PANE, 'turn-ended')
-    expect(t.told).toEqual([])
-    expect(t.workers.runningOf(PANE)).toBe(false)
-  })
-
-  it('tell a watch’s first read either way, since a process before this one may have said running', async () => {
-    const stopped = tracker('none')
-    await stopped.workers.check(PANE, 'watch')
-    expect(stopped.told).toEqual([false])
-
-    const running = tracker('working')
-    await running.workers.check(PANE, 'watch')
-    expect(running.told).toEqual([true])
-  })
-
-  it('keep a worker out of contact running for a while, never forever', async () => {
-    const t = tracker('working')
-    await t.workers.check(PANE, 'turn-ended')
-    t.set('unverifiable')
-    await t.advance(CONVERSATION_WORKERS_POLL_MS)
-    expect(t.told).toEqual([true])
-
-    await t.advance(CONVERSATION_WORKERS_MAX_UNVERIFIABLE_MS)
-    expect(t.told).toEqual([true, false])
-  })
-
-  it('stop holding a worker that never settles, until the bot’s next turn ends', async () => {
-    const t = tracker('working')
-    await t.workers.check(PANE, 'turn-ended')
-    await t.advance(CONVERSATION_WORKERS_MAX_RUNNING_MS)
-    expect(t.told).toEqual([true, false])
-    expect(t.timers).toEqual([])
-
-    await t.workers.check(PANE, 'turn-ended')
-    expect(t.told).toEqual([true, false, true])
-  })
-
-  it('keep running through failed reads, but only as long as lost contact may', async () => {
-    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
-    const t = tracker('working')
-    await t.workers.check(PANE, 'turn-ended')
-    t.set(new Error('db closed'))
-    await t.advance(CONVERSATION_WORKERS_POLL_MS)
-    expect(t.told).toEqual([true])
-    await t.advance(CONVERSATION_WORKERS_MAX_UNVERIFIABLE_MS)
-    expect(t.told).toEqual([true, false])
-
-    // With nothing running before, a failed read stays none.
-    const idle = tracker('none')
-    await idle.workers.check(PANE, 'turn-ended')
-    idle.set(new Error('db closed'))
-    await idle.workers.check(PANE, 'turn-ended')
-    expect(idle.told).toEqual([])
-    warn.mockRestore()
-  })
-
-  it('tell nothing where the host reads no workers', async () => {
-    const t = tracker(null)
-    await t.workers.check(PANE, 'watch')
-    await t.workers.check(PANE, 'turn-ended')
-    expect(t.told).toEqual([])
-    expect(t.workers.runningOf(PANE)).toBeUndefined()
-  })
-
-  it('forget a conversation that is no longer linked, telling it stopped if it ran', async () => {
-    const t = tracker('working')
-    await t.workers.check('chat:gone', 'turn-ended')
-    expect(t.told).toEqual([])
-    expect(t.workers.isKnown('chat:gone')).toBe(false)
-
-    await t.workers.check(PANE, 'turn-ended')
-    t.unlink()
-    await t.advance(CONVERSATION_WORKERS_POLL_MS)
-    expect(t.told).toEqual([true, false])
-    expect(t.timers).toEqual([])
-  })
-
-  it('answer a check made during a read with a read begun after it', async () => {
-    const t = tracker('working')
-    t.hold()
-    const first = t.workers.check(PANE, 'turn-ended')
-    await new Promise((resolve) => setImmediate(resolve))
-    // A worker ends while the first read waits on the database.
-    t.set('none')
-    const second = t.workers.check(PANE, 'poll')
-    await t.release()
-    await Promise.all([first, second])
-    expect(t.workers.runningOf(PANE)).toBe(false)
-  })
-
-  it('keep a turn end’s running bound when a newer read answers it', async () => {
-    const t = tracker('working')
-    await t.workers.check(PANE, 'turn-ended')
-    await t.advance(CONVERSATION_WORKERS_MAX_RUNNING_MS - CONVERSATION_WORKERS_POLL_MS)
-    t.hold()
-    const ended = t.workers.check(PANE, 'turn-ended')
-    await new Promise((resolve) => setImmediate(resolve))
-    const polled = t.workers.check(PANE, 'poll')
-    await t.release()
-    await Promise.all([ended, polled])
-
-    await t.advance(CONVERSATION_WORKERS_POLL_MS * 2)
-    expect(t.told).toEqual([true])
-    expect(t.workers.runningOf(PANE)).toBe(true)
-  })
-
-  it('apply only the newest read', async () => {
-    const t = tracker('working')
-    const first = t.workers.check(PANE, 'turn-ended')
-    t.set('none')
-    const second = t.workers.check(PANE, 'turn-ended')
-    await Promise.all([first, second])
-    expect(t.told).toEqual([])
-    expect(t.workers.runningOf(PANE)).toBe(false)
-  })
+  paneKey: 'chat:sess-thread-1',
+  bot: { kind: 'bot', botId: 'agent-patch' },
+  createdAt: START,
+  ...overrides
 })
 
-describe('what a conversation’s workers are doing', () => {
-  const host = (
-    states: OrchestrationSessionWorkerState[],
-    refusal: 'bot_paused' | null = null
-  ) => ({
-    workers: {
-      read: async (sessionIds: readonly string[]) =>
-        new Map(sessionIds.map((id) => [id, states.map((state) => ({ state }))]))
-    },
-    bots: { refusal: () => refusal, open: vi.fn(), workLinks: async () => [] }
-  })
-  const activity = async (h: Parameters<typeof conversationWorkerActivities>[0]) =>
-    (await conversationWorkerActivities(h, [LINK]))?.get(LINK.sessionId) ?? null
+const makeLinked = (link: ExternalConversationLink): LinkedConversation => ({
+  workspace: { worktreeId: 'wt-1', sshHostId: null },
+  link
+})
 
-  it('is working while any works, else unverifiable while any is out of contact', async () => {
-    await expect(activity(host(['completed', 'unverifiable', 'working']))).resolves.toBe('working')
-    await expect(activity(host(['completed', 'unverifiable']))).resolves.toBe('unverifiable')
-    await expect(activity(host(['completed', 'failed']))).resolves.toBe('none')
-  })
-
-  it('is none once the bot is paused', async () => {
-    await expect(activity(host(['working'], 'bot_paused'))).resolves.toBe('none')
-  })
-
-  it('cannot be read without a workers host', async () => {
-    await expect(activity({})).resolves.toBeNull()
-  })
-
-  it('is none for a paused bot even when the other conversations’ read fails', async () => {
-    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
-    const paused: ExternalConversationLink = {
-      ...LINK,
-      sessionId: 's2',
-      bot: { kind: 'bot', botId: 'paused' }
+describe('desktop conversation workers status counts', () => {
+  it('counts open dispatches and active workers including background waits', async () => {
+    const threadLink = makeLink()
+    const host: { workers: ConversationWorkersHost } = {
+      workers: {
+        read: async () =>
+          new Map([
+            [
+              threadLink.sessionId,
+              [
+                // Mid-turn working
+                { state: 'working', activity: 'working', pendingQuestion: false },
+                // Turn ended but running background task -> still active
+                {
+                  state: 'working',
+                  activity: 'done',
+                  pendingQuestion: false,
+                  backgroundWait: { since: START, commands: ['pnpm test'] }
+                },
+                // Finished turn without reporting -> open, not active
+                { state: 'working', activity: 'done', pendingQuestion: false },
+                // Waiting on coordinator question -> open, not active
+                { state: 'working', activity: 'working', pendingQuestion: true },
+                // Closed dispatch -> not open
+                { state: 'completed', activity: 'done', pendingQuestion: false },
+                { state: 'stopped', activity: 'done', pendingQuestion: false }
+              ]
+            ]
+          ])
+      }
     }
-    const read = await conversationWorkerActivities(
-      {
-        workers: {
-          read: async () => {
-            throw new Error('database locked')
+
+    const result = await conversationWorkerActivities(host, [threadLink])
+    expect(result?.get(threadLink.sessionId)).toEqual({
+      activity: 'working',
+      open: 4,
+      active: 2,
+      tasks: 0
+    })
+  })
+
+  it('skips Home chat (bot-chat) links completely', async () => {
+    const homeLink = makeLink({
+      sessionId: 'sess-home-1',
+      paneKey: 'chat:sess-home-1',
+      bot: { kind: 'bot-chat', botId: 'agent-patch' }
+    })
+    const read = vi.fn(
+      async () =>
+        new Map([
+          [homeLink.sessionId, [{ state: 'working' as const, activity: 'working' as const }]]
+        ])
+    )
+    const emitted: ConversationEvent[] = []
+    let timerCallback: (() => void) | null = null
+
+    const activities = await conversationWorkerActivities({ workers: { read } }, [homeLink])
+    expect(read).not.toHaveBeenCalled()
+    expect(activities?.get(homeLink.sessionId)).toEqual({
+      activity: 'none',
+      open: 0,
+      active: 0,
+      tasks: 0
+    })
+
+    const tracker = new ConversationWorkers({
+      workerActivities: (links, options) =>
+        conversationWorkerActivities({ workers: { read } }, links, options),
+      linkedFor: () => makeLinked(homeLink),
+      emit: (event) => emitted.push(event),
+      setTimer: (run) => {
+        timerCallback = run
+        return {
+          cancel: () => {
+            timerCallback = null
           }
-        },
-        bots: {
-          refusal: (botId: string) => (botId === 'paused' ? 'bot_paused' : null),
-          open: vi.fn(),
-          workLinks: async () => []
         }
       },
-      [LINK, paused]
+      now: () => START
+    })
+
+    await tracker.check(homeLink.paneKey, 'turn-ended')
+    await tracker.check(homeLink.paneKey, 'watch')
+    expect(read).not.toHaveBeenCalled()
+    expect(emitted).toEqual([])
+    expect(tracker.snapshotOf(homeLink.paneKey)).toEqual({})
+    expect(timerCallback).toBeNull()
+  })
+
+  it('polls every 10s and emits count transitions 2 -> 1 -> waiting -> 0, and respects the 6h cap', async () => {
+    const link = makeLink()
+    let now = START
+    let currentWorkers: {
+      state: 'working' | 'completed'
+      activity: 'working' | 'done'
+      pendingQuestion?: boolean
+    }[] = [
+      { state: 'working', activity: 'working' },
+      { state: 'working', activity: 'working' }
+    ]
+    const emitted: ConversationEvent[] = []
+    let scheduledDelay: number | null = null
+    let scheduledRun: (() => void) | null = null
+
+    const tracker = new ConversationWorkers({
+      workerActivities: (links, options) =>
+        conversationWorkerActivities(
+          { workers: { read: async () => new Map([[link.sessionId, currentWorkers]]) } },
+          links,
+          options
+        ),
+      linkedFor: (paneKey) => (paneKey === link.paneKey ? makeLinked(link) : null),
+      emit: (event) => emitted.push(event),
+      setTimer: (run, delayMs) => {
+        scheduledDelay = delayMs
+        scheduledRun = run
+        return {
+          cancel: () => {
+            scheduledRun = null
+          }
+        }
+      },
+      now: () => now
+    })
+
+    await tracker.check(link.paneKey, 'turn-ended')
+    expect(emitted).toEqual([
+      expect.objectContaining({ kind: 'workers', running: true, open: 2, active: 2 })
+    ])
+    expect(scheduledDelay).toBe(CONVERSATION_WORKERS_POLL_MS)
+    expect(tracker.snapshotOf(link.paneKey)).toEqual({
+      workersRunning: true,
+      workers: { open: 2, active: 2, tasks: 0 }
+    })
+
+    const runScheduledPoll = async () => {
+      const run = scheduledRun
+      expect(run).not.toBeNull()
+      scheduledRun = null
+      run!()
+      await tracker.check(link.paneKey, 'poll')
+    }
+
+    // 2 -> 1 working
+    currentWorkers = [
+      { state: 'working', activity: 'working' },
+      { state: 'completed', activity: 'done' }
+    ]
+    now += CONVERSATION_WORKERS_POLL_MS
+    await runScheduledPoll()
+    expect(emitted.at(-1)).toMatchObject({ kind: 'workers', running: true, open: 1, active: 1 })
+
+    // 1 working -> 1 waiting (active: 0)
+    currentWorkers = [{ state: 'working', activity: 'done' }]
+    now += CONVERSATION_WORKERS_POLL_MS
+    await runScheduledPoll()
+    expect(emitted.at(-1)).toMatchObject({ kind: 'workers', running: false, open: 1, active: 0 })
+
+    // 6-hour cap expires open count to 0 and stops scheduling polls
+    now += CONVERSATION_WORKERS_MAX_RUNNING_MS
+    await runScheduledPoll()
+    expect(emitted.at(-1)).toMatchObject({ kind: 'workers', running: false, open: 0, active: 0 })
+    expect(scheduledRun).toBeNull()
+  })
+
+  it('keeps open count non-zero past the 15-minute unverifiable bound and recovers when the host returns', async () => {
+    const link = makeLink()
+    let now = START
+    let currentWorkers: { state: 'working' | 'unverifiable'; activity: 'working' | 'done' }[] = [
+      { state: 'working', activity: 'working' },
+      { state: 'working', activity: 'working' }
+    ]
+    const emitted: ConversationEvent[] = []
+    let scheduledRun: (() => void) | null = null
+
+    const tracker = new ConversationWorkers({
+      workerActivities: (links, options) =>
+        conversationWorkerActivities(
+          { workers: { read: async () => new Map([[link.sessionId, currentWorkers]]) } },
+          links,
+          options
+        ),
+      linkedFor: (paneKey) => (paneKey === link.paneKey ? makeLinked(link) : null),
+      emit: (event) => emitted.push(event),
+      setTimer: (run) => {
+        scheduledRun = run
+        return {
+          cancel: () => {
+            scheduledRun = null
+          }
+        }
+      },
+      now: () => now
+    })
+
+    await tracker.check(link.paneKey, 'turn-ended')
+    expect(emitted.at(-1)).toMatchObject({ kind: 'workers', running: true, open: 2, active: 2 })
+
+    // Paired host becomes unreachable -> unverifiable for 16 minutes (> 15m bound).
+    currentWorkers = [
+      { state: 'unverifiable', activity: 'done' },
+      { state: 'unverifiable', activity: 'done' }
+    ]
+    now += CONVERSATION_WORKERS_POLL_MS
+    await tracker.check(link.paneKey, 'poll')
+    expect(emitted.at(-1)).toMatchObject({ kind: 'workers', running: true, open: 2, active: 0 })
+
+    now += CONVERSATION_WORKERS_MAX_UNVERIFIABLE_MS + 60_000
+    await tracker.check(link.paneKey, 'poll')
+    // Legacy `running` drops to false, but `open` stays 2 so the cloud does not permanently latch.
+    expect(emitted.at(-1)).toMatchObject({ kind: 'workers', running: false, open: 2, active: 0 })
+    expect(scheduledRun).not.toBeNull()
+
+    // Host returns at 20 minutes: resumes active spinning.
+    currentWorkers = [
+      { state: 'working', activity: 'working' },
+      { state: 'working', activity: 'working' }
+    ]
+    now += 4 * 60_000
+    await tracker.check(link.paneKey, 'poll')
+    expect(emitted.at(-1)).toMatchObject({ kind: 'workers', running: true, open: 2, active: 2 })
+  })
+
+  it('does not reset the 6-hour cap on follow-up turns while workers remain open', async () => {
+    const link = makeLink()
+    let now = START
+    const currentWorkers = [{ state: 'working' as const, activity: 'working' as const }]
+    const emitted: ConversationEvent[] = []
+
+    const tracker = new ConversationWorkers({
+      workerActivities: (links, options) =>
+        conversationWorkerActivities(
+          { workers: { read: async () => new Map([[link.sessionId, currentWorkers]]) } },
+          links,
+          options
+        ),
+      linkedFor: (paneKey) => (paneKey === link.paneKey ? makeLinked(link) : null),
+      emit: (event) => emitted.push(event),
+      setTimer: () => ({ cancel: () => {} }),
+      now: () => now
+    })
+
+    await tracker.check(link.paneKey, 'turn-ended')
+    expect(emitted.at(-1)).toMatchObject({ kind: 'workers', open: 1, active: 1 })
+
+    // 5 hours in: a follow-up turn ends while the worker is still open.
+    now += 5 * 60 * 60 * 1000
+    await tracker.check(link.paneKey, 'turn-ended')
+    expect(tracker.snapshotOf(link.paneKey)).toEqual({
+      workersRunning: true,
+      workers: { open: 1, active: 1, tasks: 0 }
+    })
+
+    // 1 hour later (6 hours from original start): cap expires open to 0.
+    now += 60 * 60 * 1000
+    await tracker.check(link.paneKey, 'poll')
+    expect(emitted.at(-1)).toMatchObject({ kind: 'workers', running: false, open: 0, active: 0 })
+  })
+
+  it('gates { open, active, tasks } behind workers.status and produces payloads accepted by old clouds', () => {
+    const link = makeLink()
+    const event: ConversationEvent = {
+      kind: 'workers',
+      conversation: { source: 'slack', externalId: link.externalId },
+      paneKey: link.paneKey,
+      worktreeId: 'wt-1',
+      running: true,
+      open: 2,
+      active: 1,
+      tasks: 3
+    }
+
+    // New desktop + new cloud (lists workers.status); preserves event.running and separate tasks count
+    const toNew = toConnectorEvent(
+      event,
+      new Set(['workers', CONNECTOR_CLOUD_WORKERS_STATUS_FEATURE])
     )
-    expect(Object.fromEntries(read ?? [])).toEqual({ s1: 'unread', s2: 'none' })
-    warn.mockRestore()
+    expect(toNew).toEqual({
+      kind: 'workers',
+      conversation: { source: 'slack', externalId: link.externalId },
+      paneKey: link.paneKey,
+      running: true,
+      open: 2,
+      active: 1,
+      tasks: 3
+    })
+
+    // Tasks-only event never folds tasks into worker open/active or legacy running
+    const tasksOnlyWire = toConnectorEvent(
+      { ...event, running: false, open: 0, active: 0, tasks: 2 },
+      new Set(['workers', CONNECTOR_CLOUD_WORKERS_STATUS_FEATURE])
+    )
+    expect(tasksOnlyWire).toMatchObject({ running: false, open: 0, active: 0, tasks: 2 })
+
+    // Old #1503 cloud (knows workers.status, predates `tasks`): strips unknown `tasks` and sees open=0, active=0
+    const oldCloudWorkersEventSchema = z.object({
+      kind: z.literal('workers'),
+      conversation: z.object({ source: z.literal('slack'), externalId: z.string().min(1) }),
+      paneKey: z.string().min(1),
+      running: z.boolean(),
+      open: z.number().int().min(0).max(1_000).optional(),
+      active: z.number().int().min(0).max(1_000).optional()
+    })
+    const oldCloudWorkerCountsSchema = z.looseObject({
+      open: z.number().int().min(0).max(1_000),
+      active: z.number().int().min(0).max(1_000)
+    })
+    const parsedOldEvent = oldCloudWorkersEventSchema.safeParse(tasksOnlyWire)
+    expect(parsedOldEvent.success).toBe(true)
+    expect(parsedOldEvent.data).toMatchObject({ running: false, open: 0, active: 0 })
+    expect(oldCloudWorkerCountsSchema.safeParse(tasksOnlyWire).success).toBe(true)
+
+    // Pre-#1503 cloud (lists only legacy workers): receives running only, never mislabeling tasks as workers
+    const toLegacyTasksOnly = toConnectorEvent(
+      { ...event, running: false, open: 0, active: 0, tasks: 2 },
+      new Set(['workers'])
+    )
+    expect(toLegacyTasksOnly).toEqual({
+      kind: 'workers',
+      conversation: { source: 'slack', externalId: link.externalId },
+      paneKey: link.paneKey,
+      running: false
+    })
+    expect('open' in toLegacyTasksOnly!).toBe(false)
+    expect('active' in toLegacyTasksOnly!).toBe(false)
+    expect('tasks' in toLegacyTasksOnly!).toBe(false)
+
+    // Snapshot keeps tasks-only conversations active and gates counts behind workers.status
+    const rawSnapshot = {
+      kind: 'snapshot' as const,
+      conversations: [
+        {
+          conversation: { source: 'slack' as const, externalId: link.externalId },
+          paneKey: link.paneKey,
+          worktreeId: 'wt-1',
+          agent: 'claude' as const,
+          working: false,
+          prompt: null,
+          turnId: START,
+          activeAt: START - CONNECTOR_CLIENT_LIMITS.snapshotActiveWindowMs - 60_000,
+          workersRunning: false,
+          workers: { open: 0, active: 0, tasks: 2 }
+        }
+      ]
+    }
+    const snapNew = connectorSnapshot(
+      rawSnapshot,
+      START,
+      new Set([CONNECTOR_CLOUD_WORKERS_STATUS_FEATURE])
+    )
+    expect(snapNew.snapshot.conversations[0]?.workers).toEqual({ open: 0, active: 0, tasks: 2 })
+    expect(
+      oldCloudWorkerCountsSchema.safeParse(snapNew.snapshot.conversations[0]?.workers).success
+    ).toBe(true)
+
+    const snapOld = connectorSnapshot(rawSnapshot, START, new Set(['workers']))
+    expect(snapOld.snapshot.conversations[0]?.workers).toBeUndefined()
+
+    // Active conversation tracker stays non-idle while waiting workers or background tasks are open
+    const active = new ConnectorActiveConversations()
+    active.observe({ ...event, running: false, open: 1, active: 0, tasks: 0 })
+    expect(active.idle).toBe(false)
+    active.observe({ ...event, running: false, open: 0, active: 0, tasks: 0 })
+    expect(active.idle).toBe(true)
+    active.observe(rawSnapshot)
+    expect(active.idle).toBe(false)
+    active.observe({ ...event, running: false, open: 0, active: 0, tasks: 0 })
+    expect(active.idle).toBe(true)
+    active.observe({ ...event, running: false, open: 0, active: 0, tasks: 1 })
+    expect(active.idle).toBe(false)
+    active.observe({ ...event, running: false, open: 0, active: 0, tasks: 0 })
+    expect(active.idle).toBe(true)
+  })
+
+  it('counts live top-level Claude background commands and subagents, clears on finish, and excludes monitors and worker commands', async () => {
+    const link = makeLink({
+      sessionId: 'sess-thread-bg-1',
+      paneKey: chatPaneKey('sess-thread-bg-1')
+    })
+    const subject = makeStructuredAgentStatusSubject(
+      {
+        executionHostId: LOCAL_EXECUTION_HOST_ID,
+        wslDistro: null,
+        workspaceId: 'wt-1',
+        workspaceKind: 'git-worktree'
+      },
+      link.sessionId
+    )
+    const server = new AgentHookServer()
+    server.ingestStructuredStatus(
+      {
+        sessionId: link.sessionId,
+        workspaceId: 'wt-1',
+        agent: 'claude',
+        status: 'idle',
+        latestPrompt: '',
+        hostExecutionOwned: true,
+        updatedAt: START
+      },
+      subject
+    )
+
+    const monitorCalls = new Set<string>(['toolu_monitor'])
+    const invocations = new ClaudeTaskInvocations(undefined, (id) => monitorCalls.has(id))
+    const decoder = new ClaudeChildWorkDecoder(invocations)
+    let tick = START
+    const feed = (message: Record<string, unknown>, provider: 'claude' | 'codex' = 'claude') => {
+      decoder.observe(message)
+      const evidence = decoder.drain((tick += 10))
+      if (evidence.length > 0) {
+        server.ingestStructuredChildWork(subject, evidence, provider)
+      }
+    }
+
+    // Monitor (announced as local_bash and as monitor), worker-start, worker-wait, and foreground work
+    feed({
+      type: 'assistant',
+      session_id: 'claude-sess-1',
+      uuid: 'frame-1',
+      message: {
+        role: 'assistant',
+        content: [
+          {
+            type: 'tool_use',
+            id: 'toolu_monitor',
+            name: 'Monitor',
+            input: { command: 'tail -f app.log' }
+          },
+          {
+            type: 'tool_use',
+            id: 'toolu_worker_start',
+            name: 'Bash',
+            input: {
+              command: 'orca orchestration worker-start --spec "audit"',
+              run_in_background: true
+            }
+          },
+          {
+            type: 'tool_use',
+            id: 'toolu_worker_start_cmd',
+            name: 'Bash',
+            input: {
+              command: 'orca.cmd orchestration worker-start --spec "audit"',
+              run_in_background: true
+            }
+          },
+          {
+            type: 'tool_use',
+            id: 'toolu_worker_wait',
+            name: 'Bash',
+            input: { command: 'orca orchestration check --wait', run_in_background: true }
+          },
+          {
+            type: 'tool_use',
+            id: 'toolu_bg_cmd',
+            name: 'Bash',
+            input: { command: 'pnpm test', run_in_background: true }
+          },
+          {
+            type: 'tool_use',
+            id: 'toolu_bg_agent',
+            name: 'Agent',
+            input: { description: 'Inspect logs', run_in_background: true }
+          }
+        ]
+      }
+    })
+    feed({
+      type: 'system',
+      subtype: 'task_started',
+      task_id: 'task_mon_bash',
+      tool_use_id: 'toolu_monitor',
+      task_type: 'local_bash',
+      is_backgrounded: true,
+      description: 'Watch logs'
+    })
+    feed({
+      type: 'system',
+      subtype: 'task_started',
+      task_id: 'task_mon_explicit',
+      task_type: 'monitor',
+      is_backgrounded: true,
+      description: 'Watch builds'
+    })
+    feed({
+      type: 'system',
+      subtype: 'task_started',
+      task_id: 'task_worker_start',
+      tool_use_id: 'toolu_worker_start',
+      task_type: 'local_bash',
+      is_backgrounded: true,
+      description: 'Launch helper'
+    })
+    feed({
+      type: 'system',
+      subtype: 'task_started',
+      task_id: 'task_worker_start_cmd',
+      tool_use_id: 'toolu_worker_start_cmd',
+      task_type: 'local_bash',
+      is_backgrounded: true,
+      description: 'Launch Windows helper'
+    })
+    feed({
+      type: 'system',
+      subtype: 'task_started',
+      task_id: 'task_workflow',
+      task_type: 'local_workflow',
+      is_backgrounded: true,
+      description: 'Background workflow'
+    })
+    feed({
+      type: 'system',
+      subtype: 'task_started',
+      task_id: 'task_worker_wait',
+      tool_use_id: 'toolu_worker_wait',
+      task_type: 'local_bash',
+      is_backgrounded: true,
+      description: 'Wait for worker'
+    })
+    feed({
+      type: 'system',
+      subtype: 'task_started',
+      task_id: 'task_fg_cmd',
+      task_type: 'local_bash',
+      is_backgrounded: false,
+      description: 'Foreground check'
+    })
+    feed(
+      {
+        type: 'system',
+        subtype: 'task_started',
+        task_id: 'task_codex_bg',
+        task_type: 'local_bash',
+        is_backgrounded: true,
+        description: 'Non-Claude background task'
+      },
+      'codex'
+    )
+
+    // None of the excluded tasks count
+    expect(countClaudeBackgroundTasks(server.getStructuredChildWorkForPane(link.paneKey))).toBe(0)
+
+    // Start a real background command, a background subagent, and a nested grandchild under the subagent
+    feed({
+      type: 'system',
+      subtype: 'task_started',
+      task_id: 'task_bg_cmd',
+      tool_use_id: 'toolu_bg_cmd',
+      task_type: 'local_bash',
+      is_backgrounded: true,
+      description: 'Run test suite'
+    })
+    feed({
+      type: 'system',
+      subtype: 'task_started',
+      task_id: 'task_bg_agent',
+      tool_use_id: 'toolu_bg_agent',
+      task_type: 'local_agent',
+      is_backgrounded: true,
+      description: 'Inspect retry logs'
+    })
+    feed({
+      type: 'system',
+      subtype: 'task_started',
+      task_id: 'task_grandchild',
+      parent_task_id: 'task_bg_agent',
+      task_type: 'local_bash',
+      is_backgrounded: true,
+      description: 'Nested grep'
+    })
+
+    let now = START
+    let currentWorkers: { state: 'working'; activity: 'working' }[] = []
+    let readTasksCalls = 0
+    const emitted: ConversationEvent[] = []
+    let scheduledRun: (() => void) | null = null
+    const tracker = new ConversationWorkers({
+      workerActivities: (links, options) =>
+        conversationWorkerActivities(
+          {
+            workers: {
+              read: async () => new Map([[link.sessionId, currentWorkers]]),
+              readTasks: () => {
+                readTasksCalls += 1
+                return new Map([
+                  [
+                    link.sessionId,
+                    countClaudeBackgroundTasks(server.getStructuredChildWorkForPane(link.paneKey))
+                  ]
+                ])
+              }
+            }
+          },
+          links,
+          options
+        ),
+      linkedFor: (paneKey) => (paneKey === link.paneKey ? makeLinked(link) : null),
+      emit: (event) => emitted.push(event),
+      setTimer: (run) => {
+        scheduledRun = run
+        return {
+          cancel: () => {
+            scheduledRun = null
+          }
+        }
+      },
+      now: () => now
+    })
+
+    const runScheduledPoll = async () => {
+      const run = scheduledRun
+      expect(run).not.toBeNull()
+      scheduledRun = null
+      run!()
+      await new Promise<void>((resolve) => setTimeout(resolve, 0))
+    }
+
+    // Both background command and subagent count (grandchild excluded); worker counts stay 0
+    await tracker.check(link.paneKey, 'turn-ended')
+    expect(readTasksCalls).toBe(1)
+    expect(emitted.at(-1)).toMatchObject({
+      kind: 'workers',
+      running: false,
+      open: 0,
+      active: 0,
+      tasks: 2
+    })
+    expect(tracker.snapshotOf(link.paneKey)).toEqual({
+      workersRunning: false,
+      workers: { open: 0, active: 0, tasks: 2 }
+    })
+    expect(scheduledRun).not.toBeNull()
+
+    // Starting an orchestration worker on a follow-up turn preserves both counts independently
+    currentWorkers = [{ state: 'working', activity: 'working' }]
+    now += CONVERSATION_WORKERS_POLL_MS
+    await tracker.check(link.paneKey, 'turn-ended')
+    expect(readTasksCalls).toBe(2)
+    expect(emitted.at(-1)).toMatchObject({
+      kind: 'workers',
+      running: true,
+      open: 1,
+      active: 1,
+      tasks: 2
+    })
+    expect(scheduledRun).not.toBeNull()
+
+    // Background command finishes -> scheduled poll reads count, drops 2 -> 1, and re-schedules
+    currentWorkers = []
+    feed({
+      type: 'system',
+      subtype: 'task_notification',
+      task_id: 'task_bg_cmd',
+      tool_use_id: 'toolu_bg_cmd',
+      status: 'completed'
+    })
+    now += CONVERSATION_WORKERS_POLL_MS
+    await runScheduledPoll()
+    expect(readTasksCalls).toBe(3)
+    expect(emitted.at(-1)).toMatchObject({
+      kind: 'workers',
+      running: false,
+      open: 0,
+      active: 0,
+      tasks: 1
+    })
+    expect(scheduledRun).not.toBeNull()
+
+    // Background subagent finishes -> scheduled poll reads count, drops 1 -> 0, and stops polling
+    feed({
+      type: 'system',
+      subtype: 'task_notification',
+      task_id: 'task_bg_agent',
+      tool_use_id: 'toolu_bg_agent',
+      status: 'completed'
+    })
+    now += CONVERSATION_WORKERS_POLL_MS
+    await runScheduledPoll()
+    expect(readTasksCalls).toBe(4)
+    expect(emitted.at(-1)).toMatchObject({
+      kind: 'workers',
+      running: false,
+      open: 0,
+      active: 0,
+      tasks: 0
+    })
+    expect(scheduledRun).toBeNull()
+  })
+
+  it('carries fresh task counts when workers.read rejects and keeps worker and task 6-hour caps independent', async () => {
+    const link = makeLink({
+      sessionId: 'sess-thread-cap-1',
+      paneKey: chatPaneKey('sess-thread-cap-1')
+    })
+    let now = START
+    let failWorkerRead = true
+    let currentWorkers: { state: 'working'; activity: 'working' }[] = []
+    let currentTasks = 1
+    const emitted: ConversationEvent[] = []
+    let scheduledRun: (() => void) | null = null
+
+    const tracker = new ConversationWorkers({
+      workerActivities: (links, options) =>
+        conversationWorkerActivities(
+          {
+            workers: {
+              read: async () => {
+                if (failWorkerRead) {
+                  throw new Error('orchestration reader busy')
+                }
+                return new Map([[link.sessionId, currentWorkers]])
+              },
+              readTasks: () => new Map([[link.sessionId, currentTasks]])
+            }
+          },
+          links,
+          options
+        ),
+      linkedFor: (paneKey) => (paneKey === link.paneKey ? makeLinked(link) : null),
+      emit: (event) => emitted.push(event),
+      setTimer: (run) => {
+        scheduledRun = run
+        return {
+          cancel: () => {
+            scheduledRun = null
+          }
+        }
+      },
+      now: () => now
+    })
+
+    const runScheduledPoll = async () => {
+      const run = scheduledRun
+      expect(run).not.toBeNull()
+      scheduledRun = null
+      run!()
+      await new Promise<void>((resolve) => setTimeout(resolve, 0))
+    }
+
+    // First read: workers.read rejects, yet fresh task count=1 is emitted and schedules polling
+    await tracker.check(link.paneKey, 'turn-ended')
+    expect(emitted.at(-1)).toMatchObject({
+      kind: 'workers',
+      running: false,
+      open: 0,
+      active: 0,
+      tasks: 1
+    })
+    expect(scheduledRun).not.toBeNull()
+
+    // Task starts at t=0; worker read recovers and first worker starts at t=5h59m
+    failWorkerRead = false
+    currentWorkers = [{ state: 'working', activity: 'working' }]
+    now = START + CONVERSATION_WORKERS_MAX_RUNNING_MS - 60_000
+    await runScheduledPoll()
+    expect(emitted.at(-1)).toMatchObject({
+      kind: 'workers',
+      running: true,
+      open: 1,
+      active: 1,
+      tasks: 1
+    })
+
+    // At t=6h: task cap expires to 0, while the 1-minute-old worker stays open/active and polling
+    now = START + CONVERSATION_WORKERS_MAX_RUNNING_MS
+    await runScheduledPoll()
+    expect(emitted.at(-1)).toMatchObject({
+      kind: 'workers',
+      running: true,
+      open: 1,
+      active: 1,
+      tasks: 0
+    })
+    expect(scheduledRun).not.toBeNull()
+
+    // Start a fresh task at t=6h+10s, then finish it while workers.read rejects -> tasks clears to 0, open stays 1
+    currentTasks = 1
+    now += CONVERSATION_WORKERS_POLL_MS
+    await runScheduledPoll()
+    expect(emitted.at(-1)).toMatchObject({
+      kind: 'workers',
+      running: true,
+      open: 1,
+      active: 1,
+      tasks: 1
+    })
+
+    currentTasks = 0
+    failWorkerRead = true
+    now += CONVERSATION_WORKERS_POLL_MS
+    await runScheduledPoll()
+    expect(emitted.at(-1)).toMatchObject({
+      kind: 'workers',
+      running: true,
+      open: 1,
+      active: 0,
+      tasks: 0
+    })
   })
 })

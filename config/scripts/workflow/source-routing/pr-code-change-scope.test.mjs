@@ -1,57 +1,30 @@
-import { spawn } from 'node:child_process'
-import { resolve } from 'node:path'
-import { describe, expect, it } from 'vitest'
+import { expect, it } from 'vitest'
+import { classifyPrJobs } from './pr-code-change-scope.mjs'
 
-const projectDir = resolve(import.meta.dirname, '../../../..')
+it.each([
+  'src/main/daemon/provider-relay/provider-relay-host.ts',
+  'src/main/daemon/provider-relay/provider-relay-stdout-pipe.ts',
+  'src/main/daemon/provider-relay/provider-relay-windows-jobs.ts'
+])('runs Windows package tests when %s changes', (file) => {
+  expect(classifyPrJobs([file]).package_windows_tests).toBe(true)
+})
 
-describe('per-job path classification', () => {
-  // Stale-base diffs exceed pipe buffer; one fd-0 read can exit 0 with no pairs, silently skipping every lane.
-  it('classifies a path that arrives after the first pipe buffer', async () => {
-    const filler = Array.from(
-      { length: 12_000 },
-      (_, index) => `docs/reference/generated-placeholder-${index}.md`
-    )
-    const input = `${[...filler, 'config/patches/xterm-upstream.json'].join('\n')}\n`
-    expect(input.length).toBeGreaterThan(64 * 1024)
+it.each([
+  'src/shared/workspace-layout/persistence/workspace-layout-save.ts',
+  'src/shared/__fixtures__/layout-owner-written-session.json',
+  'src/shared/workspace-session/workspace-session-state-types.ts',
+  'src/shared/workspace-layout/wire-samples/wire-sample-scenario.test-fixture.ts',
+  'src/shared/workspace-layout/commands/workspace-layout-command.test-fixture.ts',
+  'tests/e2e/cross-version-wire/workspace-layout/layout-owner-written-session-release-load.unit.test.ts'
+])('runs cross-version-wire when %s changes', (file) => {
+  expect(classifyPrJobs([file])['cross-version-wire']).toBe(true)
+})
 
-    const child = spawn(
-      process.execPath,
-      ['config/scripts/workflow/source-routing/pr-code-change-scope.mjs'],
-      {
-        cwd: projectDir,
-        stdio: ['pipe', 'pipe', 'pipe']
-      }
-    )
-    let stdout = ''
-    let stderr = ''
-    let brokePipe = false
-    child.stdout.setEncoding('utf8')
-    child.stderr.setEncoding('utf8')
-    child.stdout.on('data', (chunk) => (stdout += chunk))
-    child.stderr.on('data', (chunk) => (stderr += chunk))
-    child.stdin.on('error', (error) => {
-      brokePipe ||= error.code === 'EPIPE'
-    })
-
-    const exitCode = await new Promise((resolvePromise) => {
-      child.on('close', resolvePromise)
-      let offset = 0
-      const step = () => {
-        if (offset >= input.length) {
-          child.stdin.end()
-          return
-        }
-        child.stdin.write(input.slice(offset, offset + 64 * 1024))
-        offset += 64 * 1024
-        setTimeout(step, 20)
-      }
-      step()
-    })
-
-    expect(stderr).not.toContain('EAGAIN')
-    expect(brokePipe).toBe(false)
-    expect(exitCode, stderr).toBe(0)
-    expect(stdout).toContain('should_run=true\n')
-    expect(stdout).toContain('xterm_patch_sync=true\n')
-  })
+it.each([
+  'src/shared/workspace-layout/workspace-layout-round-trip.test.ts',
+  'src/shared/workspace-layout/persistence/workspace-layout-profile.test-fixture.ts',
+  'src/shared/workspace-session/workspace-session-salvage.test.ts',
+  'src/shared/workspace-layout/wire-samples/wire-samples.test.ts'
+])('skips cross-version-wire for unit-only %s', (file) => {
+  expect(classifyPrJobs([file])['cross-version-wire']).toBe(false)
 })

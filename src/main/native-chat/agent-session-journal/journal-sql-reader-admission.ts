@@ -135,6 +135,7 @@ export class JournalReaderAdmission {
 /** Releases free reader state others wait on, and the record set opens every chat. */
 export function journalReaderOperationAdmitted(operation: JournalSqlReaderOperation): boolean {
   switch (operation.kind) {
+    case 'history-release':
     case 'fork-release':
     case 'conversion-release':
       return false
@@ -142,7 +143,9 @@ export function journalReaderOperationAdmitted(operation: JournalSqlReaderOperat
       return operation.operation.kind !== 'records'
     case 'conversion-page':
     case 'conversion-prepare':
+    case 'conversion-storage':
     case 'domain-history':
+    case 'history-page':
     case 'fork-next':
     case 'fork-prepare':
     case 'import-state':

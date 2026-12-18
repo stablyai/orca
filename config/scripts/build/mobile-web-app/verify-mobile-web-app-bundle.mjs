@@ -1,26 +1,32 @@
-import { readFileSync } from 'node:fs'
-import { mkdtemp, rm } from 'node:fs/promises'
+import { mkdtemp, readFile, readdir, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import * as esbuild from 'esbuild'
-import ts from 'typescript-api'
+import { brotliDecompressSync } from 'node:zlib'
 import { buildMobileWebAppBundle } from './build-mobile-web-app-bundle.mjs'
 import { isDirectInvocation } from '../../tool-invocation/script-entry-detection.mjs'
 import { assertNoCarriageReturnsInSource } from './mobile-web-source-line-endings.mjs'
 import {
+  loadMobileWebManifestContract,
+  MOBILE_WEB_MANIFEST_CONTRACT
+} from './mobile-web-manifest-contract.mjs'
+import {
+  entryIosMinimum,
+  findFeaturesPastIosMinimum,
+  readMobileIosMinimum
+} from './mobile-web-ios-minimum.mjs'
+import {
   MOBILE_WEB_BUNDLE_DIR as defaultBundleDir,
   assertMobileWebBundleBuilt
 } from '../../desktop-distribution/runtime-verification/verify-packaged-mobile-web-bundle.cjs'
+import {
+  contentAssetName,
+  MOBILE_WEB_BUNDLE_ENTRYPOINT,
+  mobileWebBundleBrotliPath,
+  sha256Hex
+} from './mobile-web-bundle-manifest.mjs'
 
 const projectDir = fileURLToPath(new URL('../../../..', import.meta.url))
-const manifestContract = join(
-  projectDir,
-  'src',
-  'shared',
-  'mobile-web-bundle',
-  'manifest-contract.ts'
-)
 
 // Derive asset ceiling as chunks+images+document so chunk overflow reports splitting cause before generic count; flat ceiling drifts as routes grow.
 export function mobileWebAppBundleMaxAssets(routeCount, imageCount, catalogChunkCount = 0) {
@@ -29,16 +35,72 @@ export function mobileWebAppBundleMaxAssets(routeCount, imageCount, catalogChunk
 
 // UI-language catalogs have their own allowance, like the font: one chunk per non-English locale,
 // fetched only for the active language, never before the first route. Code keeps its own fence.
+// 4.5 MiB covers the 10 translated locale chunks: ~4.11 MiB as of 2026-12-11, ~3.73 MiB once each was
+// scoped to the keys the page's own modules name (mobile-web-locale-catalog-scope.mjs).
 export const MOBILE_WEB_APP_BUNDLE_MAX_CATALOG_CHUNKS = 10
-export const MOBILE_WEB_APP_BUNDLE_MAX_CATALOG_BYTES = 3 * 1024 * 1024
-// The host sends a catalog's JSON in one reply, which must fit a 1 MiB relay frame once encrypted.
-export const MOBILE_WEB_APP_HOST_CATALOG_MAX_BYTES = 384 * 1024
+export const MOBILE_WEB_APP_BUNDLE_MAX_CATALOG_BYTES = 4.5 * 1024 * 1024
+// A budget, not a frame limit: the host sends a catalog as plain JSON in one reply (gzipped when the phone
+// reads compressed frames) under the 4 MiB REMOTE_RUNTIME_MAX_OUTBOUND_JSON_BYTES. This keeps the first-paint
+// read short and the page's gzipped stored copy under DEVICE_STORE_MAX_VALUE_LENGTH.
+export const MOBILE_WEB_APP_HOST_CATALOG_MAX_BYTES = 1024 * 1024
 
 // Our own fence on the page's code, well inside the phone contract (32 MiB total, 10 MiB per asset in
 // manifest-contract.ts); routes are split and the entry is capped below, so no one asset nears 10 MiB.
-// 10.75 MiB: dropping duplicate package builds took the page to 10,815,616 bytes (2026-11-19). The fence
-// drops with it so those 198 KiB stay saved; the 446 KiB left is about what the phone parity round had.
-export const MOBILE_WEB_APP_BUNDLE_MAX_TOTAL_BYTES = 10.75 * 1024 * 1024
+// Split by startup cost vs assets loaded on use: the eager budget holds everything the page may load
+// to open (all code, fonts outside the terminal allowance, images the document names); the on-demand
+// budget holds only files outfitSheetsOnDemand proves are fetched when used, and any that the document
+// names count as eager. The phone shell still downloads each on-demand file to disk once per bundle
+// update (shellDownloadedAssets), so this budget also bounds that download.
+// Eager: main's own fence. 11 MiB since reverting #48282 put the diagram engine back in it, at 11,479,156
+// bytes (2026-11-24); +16 KiB when main reached 11,534,272 and item reply targets added ~1.8 KB (2026-11-26).
+// +1 MiB when React Compiler's memo caches took it from 11,530,494 to 12,657,291 (2026-11-27);
+// +16 KiB for main's growth since, 94 merges touching mobile code, to 12,699,706 (2026-11-28);
+// +240 KiB of room at 12,700,609 while the compiler's memo-cache cost is trimmed (2026-11-28);
+// +32 KiB when main reached 12,960,875 after message replies (#42650) crossed the 12,959,744 fence (2026-12-04);
+// +128 KiB for the teammate shared-agent screens (~70 KB) on top of that.
+export const MOBILE_WEB_APP_BUNDLE_MAX_EAGER_BYTES = 12 * 1024 * 1024 + 528 * 1024
+export const MOBILE_WEB_APP_BUNDLE_MAX_ON_DEMAND_BYTES = 1024 * 1024
+export const MOBILE_WEB_APP_BUNDLE_MAX_ON_DEMAND_FILE_BYTES = 128 * 1024
+
+const OUTFIT_SHEET_DIR = join(projectDir, 'src', 'shared', 'bot-mascots', 'outfits')
+
+// Each outfit's sheet ships as its own image, fetched only when a picture wears that outfit, never
+// inlined in code. Returns the sheets the page document never names, so a page with no outfits loads none.
+export async function outfitSheetsOnDemand(manifest, bundleDir) {
+  const document = await readFile(join(bundleDir, MOBILE_WEB_BUNDLE_ENTRYPOINT), 'utf8')
+  const sheets = (await readdir(OUTFIT_SHEET_DIR)).filter((name) => name.endsWith('.webp'))
+  const onDemand = []
+  for (const name of sheets) {
+    const file = contentAssetName(sha256Hex(await readFile(join(OUTFIT_SHEET_DIR, name))), 'webp')
+    const asset = manifest.assets.find((entry) => entry.path === `assets/${file}`)
+    if (!asset) {
+      fail(`outfit sheet ${name} is not its own image in the bundle, so it was inlined or dropped`)
+    }
+    if (!document.includes(file)) {
+      onDemand.push({ name, byteLength: asset.byteLength })
+    }
+  }
+  return onDemand
+}
+
+export function assertOnDemandFits(onDemand) {
+  const tooBig = onDemand.find(
+    (file) => file.byteLength > MOBILE_WEB_APP_BUNDLE_MAX_ON_DEMAND_FILE_BYTES
+  )
+  if (tooBig) {
+    fail(
+      `on-demand file ${tooBig.name} is ${String(tooBig.byteLength)} bytes, over the per-file budget of ` +
+        `${String(MOBILE_WEB_APP_BUNDLE_MAX_ON_DEMAND_FILE_BYTES)}`
+    )
+  }
+  const bytes = onDemand.reduce((total, file) => total + file.byteLength, 0)
+  if (bytes > MOBILE_WEB_APP_BUNDLE_MAX_ON_DEMAND_BYTES) {
+    fail(
+      `on-demand files are ${String(bytes)} bytes, over the budget of ${String(MOBILE_WEB_APP_BUNDLE_MAX_ON_DEMAND_BYTES)}`
+    )
+  }
+  return bytes
+}
 
 // Only these licensed terminal fonts have their own allowance; other fonts (KaTeX's) and code count.
 // The page fetches each only when the terminal draws with it, so none weighs on first open.
@@ -60,7 +122,7 @@ export function mobileWebAppBundleBudgetBytes(manifest) {
     .filter((asset) =>
       APPROVED_TERMINAL_FONTS.some(
         ([sha256, byteLength]) =>
-          asset.path === `assets/${sha256}.woff2` &&
+          asset.path === `assets/${contentAssetName(sha256, 'woff2')}` &&
           asset.sha256 === sha256 &&
           asset.contentType === 'font/woff2' &&
           asset.byteLength === byteLength
@@ -75,22 +137,26 @@ export function mobileWebAppBundleBudgetBytes(manifest) {
 export const MOBILE_WEB_APP_BUNDLE_SCRIPT_SWEEP = [
   ['./_layout.tsx', 4],
   ['./h/[hostId]/[...page].tsx', 6],
-  ['./h/[hostId]/accounts.tsx', 7],
-  ['./h/[hostId]/agent-history/[worktreeId].tsx', 9],
-  ['./h/[hostId]/automations.tsx', 13],
-  ['./h/[hostId]/edit.tsx', 14],
-  ['./h/[hostId]/files/[worktreeId].tsx', 19],
-  ['./h/[hostId]/files/preview/[worktreeId].tsx', 24],
-  ['./h/[hostId]/group/[groupId].tsx', 30],
-  ['./h/[hostId]/history/[worktreeId].tsx', 31],
-  ['./h/[hostId]/index.tsx', 39],
-  ['./h/[hostId]/new-workspace.tsx', 42],
-  ['./h/[hostId]/pr/[worktreeId].tsx', 43],
-  ['./h/[hostId]/review/[worktreeId].tsx', 52],
-  ['./h/[hostId]/session/[worktreeId].tsx', 73],
-  ['./h/[hostId]/source-control/[worktreeId].tsx', 75],
-  ['./h/[hostId]/tasks.tsx', 80],
-  ['./h/_layout.tsx', 85]
+  ['./h/[hostId]/accounts.tsx', 8],
+  ['./h/[hostId]/agent-history/[worktreeId].tsx', 11],
+  ['./h/[hostId]/automations.tsx', 16],
+  ['./h/[hostId]/edit.tsx', 18],
+  ['./h/[hostId]/files/[worktreeId].tsx', 21],
+  ['./h/[hostId]/files/preview/[worktreeId].tsx', 28],
+  ['./h/[hostId]/group/[groupId].tsx', 35],
+  ['./h/[hostId]/history/[worktreeId].tsx', 36],
+  ['./h/[hostId]/index.tsx', 46],
+  ['./h/[hostId]/items/[worktreeId].tsx', 46],
+  ['./h/[hostId]/mcp.tsx', 48],
+  ['./h/[hostId]/new-workspace.tsx', 53],
+  ['./h/[hostId]/pr/[worktreeId].tsx', 54],
+  ['./h/[hostId]/review/[worktreeId].tsx', 62],
+  ['./h/[hostId]/session/[worktreeId].tsx', 83],
+  ['./h/[hostId]/shared/[environmentId]/[sessionId].tsx', 92],
+  ['./h/[hostId]/shared/[environmentId]/index.tsx', 93],
+  ['./h/[hostId]/source-control/[worktreeId].tsx', 95],
+  ['./h/[hostId]/tasks.tsx', 100],
+  ['./h/_layout.tsx', 103]
 ]
 
 const sweptScripts = MOBILE_WEB_APP_BUNDLE_SCRIPT_SWEEP.map(([, scripts]) => scripts)
@@ -104,7 +170,7 @@ export const MOBILE_WEB_APP_BUNDLE_ROUTE_SCRIPT_SPREAD = sweptScripts
 export const MOBILE_WEB_APP_BUNDLE_SCRIPT_MARGIN = 4
 
 // Ceiling is swept maximum+margin, flat below sweep length, growing by worst measured route beyond it; test both excess and unused headroom.
-// Route count remains sole term: deferred engine must be one artifact, not admit mermaid’s 103 diagram chunks through a new allowance. Entry closure budget below catches collapsed splitting.
+// Route count remains sole term: a deferred engine must be one artifact, not admit a library's per-type chunks through a new allowance. Entry closure budget below catches collapsed splitting.
 export function mobileWebAppBundleMaxChunks(routeCount) {
   const beyondTheSweep = Math.max(0, routeCount - MOBILE_WEB_APP_BUNDLE_SCRIPT_SWEEP.length)
   return (
@@ -131,149 +197,13 @@ function fail(message) {
   throw new VerificationError(message)
 }
 
-const REGEX_LOOKBEHIND = /\(\?<[=!]/
-// marked builds its lookbehind only after this probe compiles inside a try.
-const MARKED_LOOKBEHIND_PROBE = '(?<=1)(?<!1)'
-const MARKED_PROBE_GATED_LOOKBEHIND = '(?<!`)()'
-
-// Escapes and character classes hold `(?<=` as plain characters.
-function hasLookbehindGroup(pattern) {
-  let inClass = false
-  for (let index = 0; index < pattern.length; index++) {
-    const char = pattern[index]
-    if (char === '\\') {
-      index++
-    } else if (char === '[' || char === ']') {
-      inClass = char === '['
-    } else if (
-      !inClass &&
-      (pattern.startsWith('(?<=', index) || pattern.startsWith('(?<!', index))
-    ) {
-      return true
-    }
-  }
-  return false
-}
-
-function isGuardedMarkedProbe(node) {
-  const construct = node.parent
-  if (
-    node.text !== MARKED_LOOKBEHIND_PROBE ||
-    !ts.isNewExpression(construct) ||
-    construct.arguments?.[0] !== node ||
-    !ts.isIdentifier(construct.expression) ||
-    construct.expression.text !== 'RegExp'
-  ) {
-    return false
-  }
-  for (
-    let inner = construct;
-    inner.parent !== undefined && !ts.isFunctionLike(inner.parent);
-    inner = inner.parent
-  ) {
-    if (ts.isTryStatement(inner.parent) && inner.parent.tryBlock === inner) {
-      return inner.parent.catchClause !== undefined
-    }
-  }
-  return false
-}
-
-// A bundler that lazily initializes marked assigns the probe's result instead of declaring it.
-function probeVariableName(node) {
-  for (let ancestor = node.parent; ancestor !== undefined; ancestor = ancestor.parent) {
-    if (ts.isVariableDeclaration(ancestor)) {
-      return ts.isIdentifier(ancestor.name) ? ancestor.name.text : undefined
-    }
-    if (
-      ts.isBinaryExpression(ancestor) &&
-      ancestor.operatorToken.kind === ts.SyntaxKind.EqualsToken
-    ) {
-      return ts.isIdentifier(ancestor.left) ? ancestor.left.text : undefined
-    }
-  }
-  return undefined
-}
-
-function isGatedByMarkedProbe(node, probeNames) {
-  const conditional = node.parent
-  return (
-    node.text === MARKED_PROBE_GATED_LOOKBEHIND &&
-    ts.isConditionalExpression(conditional) &&
-    conditional.whenTrue === node &&
-    ts.isIdentifier(conditional.condition) &&
-    probeNames.has(conditional.condition.text)
-  )
-}
-
-// WebKit before Safari 16.4 (iOS 16.0-16.3) has no regex lookbehind: a literal stops its chunk from
-// loading, and one in a string throws once a RegExp is built from it, so every string counts.
-export function findRegexLookbehinds(source, assetPath) {
-  const sourceFile = ts.createSourceFile(
-    assetPath,
-    source,
-    ts.ScriptTarget.Latest,
-    true,
-    ts.ScriptKind.JS
-  )
-  const [diagnostic] = sourceFile.parseDiagnostics
-  if (diagnostic !== undefined) {
-    fail(
-      `${assetPath} could not be parsed to look for regex lookbehind: ${ts.flattenDiagnosticMessageText(diagnostic.messageText, '\n')}`
-    )
-  }
-  const found = []
-  const visit = (node) => {
-    if (ts.isRegularExpressionLiteral(node)) {
-      const pattern = node.text.slice(1, node.text.lastIndexOf('/'))
-      if (hasLookbehindGroup(pattern)) {
-        found.push({ node, text: pattern })
-      }
-    } else if (
-      (ts.isStringLiteralLike(node) || ts.isTemplateLiteralToken(node)) &&
-      REGEX_LOOKBEHIND.test(node.text)
-    ) {
-      found.push({ node, text: node.text })
-    }
-    ts.forEachChild(node, visit)
-  }
-  visit(sourceFile)
-  const probes = new Set(found.map(({ node }) => node).filter(isGuardedMarkedProbe))
-  const probeNames = new Set([...probes].map(probeVariableName))
-  return found
-    .filter(({ node }) => !probes.has(node) && !isGatedByMarkedProbe(node, probeNames))
-    .map(({ text }) => text)
-}
-
-function assertNoRegexLookbehind(bundleDir, manifest) {
-  for (const asset of manifest.assets.filter(({ path }) => path.endsWith('.js'))) {
-    const [lookbehind] = findRegexLookbehinds(
-      readFileSync(join(bundleDir, asset.path), 'utf8'),
-      asset.path
-    )
-    if (lookbehind !== undefined) {
-      fail(
-        `${asset.path} carries the regex lookbehind ${JSON.stringify(lookbehind)}, which iOS before 16.4 cannot run`
-      )
-    }
-  }
-}
-
 // Load phone’s manifest asset ceiling from contract through esbuild, which resolves extensionless TS imports; never copy native shell count.
 export async function readMobileWebBundleMaxAssets() {
-  const { outputFiles } = await esbuild.build({
-    entryPoints: [manifestContract],
-    bundle: true,
-    write: false,
-    format: 'esm',
-    platform: 'node',
-    logLevel: 'silent'
-  })
-  const source = Buffer.from(outputFiles[0].contents).toString('base64')
-  const { MOBILE_WEB_BUNDLE_MAX_ASSETS: ceiling } = await import(
-    `data:text/javascript;base64,${source}`
-  )
+  const { MOBILE_WEB_BUNDLE_MAX_ASSETS: ceiling } = await loadMobileWebManifestContract()
   if (typeof ceiling !== 'number') {
-    fail(`${manifestContract} exports no MOBILE_WEB_BUNDLE_MAX_ASSETS to bound the build with`)
+    fail(
+      `${MOBILE_WEB_MANIFEST_CONTRACT} exports no MOBILE_WEB_BUNDLE_MAX_ASSETS to bound the build with`
+    )
   }
   return ceiling
 }
@@ -295,6 +225,39 @@ export function assertAssetCeilingFitsShell(
   return ceiling
 }
 
+// Every phone the App Store installs on loads this page; a feature its WebKit lacks fails the chunk or the call.
+async function assertWithinIosMinimum(bundleDir, manifest, entryStaticAssets) {
+  const minimum = readMobileIosMinimum()
+  const entryMinimum = entryIosMinimum(minimum)
+  const entry = new Set(entryStaticAssets)
+  const scripts = manifest.assets.filter((asset) => asset.contentType.startsWith('text/javascript'))
+  const found = []
+  for (const asset of scripts) {
+    // Shipped builds keep only the .br copy of compressed scripts; inflate when declared.
+    const source =
+      asset.brotliByteLength !== undefined
+        ? brotliDecompressSync(
+            await readFile(join(bundleDir, mobileWebBundleBrotliPath(asset.path)))
+          ).toString('utf8')
+        : await readFile(join(bundleDir, asset.path), 'utf8')
+    const floor = entry.has(asset.path) ? entryMinimum : minimum
+    for (const feature of findFeaturesPastIosMinimum(source, asset.path, floor)) {
+      found.push({ ...feature, path: asset.path, floor })
+    }
+  }
+  if (found.length > 0) {
+    fail(
+      `the page uses ${String(found.length)} feature(s) older iOS lacks. app.json's ios.deploymentTarget ` +
+        `is ${minimum}, and the scripts that run before any route must also run on ${entryMinimum}:\n${found
+          .map(
+            ({ path, floor, feature, since, text }) =>
+              `  ${path} (held to iOS ${floor}): ${feature} needs iOS ${since}: ${text}`
+          )
+          .join('\n')}`
+    )
+  }
+}
+
 async function buildIntoScratch() {
   const scratch = await mkdtemp(join(tmpdir(), 'orca-mobile-web-app-verify-'))
   try {
@@ -311,7 +274,6 @@ export async function verifyMobileWebAppBundle({ bundleDir = defaultBundleDir } 
   }
 
   const manifest = assertMobileWebBundleBuilt(bundleDir)
-  assertNoRegexLookbehind(bundleDir, manifest)
 
   const first = await buildIntoScratch()
   const second = await buildIntoScratch()
@@ -323,6 +285,8 @@ export async function verifyMobileWebAppBundle({ bundleDir = defaultBundleDir } 
       `${bundleDir} is stale: it carries buildId ${manifest.buildId}, a fresh build produces ${first.manifest.buildId}`
     )
   }
+  // After the buildId check, so the fresh build's entry closure names these very bytes.
+  await assertWithinIosMinimum(bundleDir, manifest, first.entryStaticAssets)
   if (
     first.catalogChunkCount > MOBILE_WEB_APP_BUNDLE_MAX_CATALOG_CHUNKS ||
     first.catalogBytes > MOBILE_WEB_APP_BUNDLE_MAX_CATALOG_BYTES
@@ -347,14 +311,15 @@ export async function verifyMobileWebAppBundle({ bundleDir = defaultBundleDir } 
   if (oversized) {
     fail(
       `the ${oversized.locale} host catalog is ${String(oversized.byteLength)} bytes, over the ` +
-        `${String(MOBILE_WEB_APP_HOST_CATALOG_MAX_BYTES)} one reply carries`
+        `host catalog budget of ${String(MOBILE_WEB_APP_HOST_CATALOG_MAX_BYTES)}`
     )
   }
-  const budgetBytes = mobileWebAppBundleBudgetBytes(manifest) - first.catalogBytes
-  if (budgetBytes > MOBILE_WEB_APP_BUNDLE_MAX_TOTAL_BYTES) {
+  const onDemandBytes = assertOnDemandFits(await outfitSheetsOnDemand(manifest, bundleDir))
+  const eagerBytes = mobileWebAppBundleBudgetBytes(manifest) - first.catalogBytes - onDemandBytes
+  if (eagerBytes > MOBILE_WEB_APP_BUNDLE_MAX_EAGER_BYTES) {
     fail(
-      `bundle excluding the approved fonts and locale catalogs is ${String(budgetBytes)} bytes, over the Phase C budget of ` +
-        `${String(MOBILE_WEB_APP_BUNDLE_MAX_TOTAL_BYTES)}`
+      `bundle excluding the approved fonts, locale catalogs and on-demand files is ${String(eagerBytes)} bytes, ` +
+        `over the Phase C eager budget of ${String(MOBILE_WEB_APP_BUNDLE_MAX_EAGER_BYTES)}`
     )
   }
   // Read chunk/entry bounds and image count from fresh verified build: they are not manifest fields, while buildId binds on-disk bytes.
@@ -385,7 +350,7 @@ export async function verifyMobileWebAppBundle({ bundleDir = defaultBundleDir } 
         `budget of ${String(MOBILE_WEB_APP_BUNDLE_MAX_ENTRY_BYTES)}`
     )
   }
-  return { ...manifest, catalogBytes: first.catalogBytes }
+  return { ...manifest, catalogBytes: first.catalogBytes, eagerBytes, onDemandBytes }
 }
 
 if (isDirectInvocation(import.meta.url, process.argv[1])) {
@@ -394,7 +359,8 @@ if (isDirectInvocation(import.meta.url, process.argv[1])) {
     console.log(
       `[verify-mobile-web-app-bundle] OK — ${String(manifest.assets.length)} asset(s), ` +
         `${String(manifest.totalBytes)} total bytes, ` +
-        `${String(mobileWebAppBundleBudgetBytes(manifest) - manifest.catalogBytes)}/${String(MOBILE_WEB_APP_BUNDLE_MAX_TOTAL_BYTES)} bytes excluding the approved fonts, ` +
+        `${String(manifest.eagerBytes)}/${String(MOBILE_WEB_APP_BUNDLE_MAX_EAGER_BYTES)} eager bytes excluding the approved fonts, ` +
+        `${String(manifest.onDemandBytes)}/${String(MOBILE_WEB_APP_BUNDLE_MAX_ON_DEMAND_BYTES)} on-demand bytes, ` +
         `${String(manifest.catalogBytes)}/${String(MOBILE_WEB_APP_BUNDLE_MAX_CATALOG_BYTES)} bytes of language catalogs, ` +
         `reproducible buildId ${manifest.buildId}`
     )

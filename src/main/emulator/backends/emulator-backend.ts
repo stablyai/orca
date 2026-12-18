@@ -42,6 +42,9 @@ export type EmulatorTargetOpts = {
   worktreeId?: string
 }
 
+/** `onlyIfBootedByOrca` leaves a device the user booted running; backends that cannot tell ignore it. */
+export type EmulatorShutdownOptions = { onlyIfBootedByOrca?: boolean }
+
 // The bridge owns active-workspace state; backends own device, helper, and input operations.
 export type EmulatorBackend = {
   readonly kind: EmulatorBackendKind
@@ -62,7 +65,7 @@ export type EmulatorBackend = {
     deviceId: string,
     options?: { helperPid?: number; includeOrphaned?: boolean }
   ): Promise<void>
-  shutdownDevice(deviceId: string): Promise<void>
+  shutdownDevice(deviceId: string, options?: EmulatorShutdownOptions): Promise<void>
   isSessionReusable(info: EmulatorSessionInfo): Promise<boolean>
 
   tap(deviceId: string, x: number, y: number): Promise<void>
@@ -72,6 +75,7 @@ export type EmulatorBackend = {
   type(deviceId: string, text: string, paste?: boolean): Promise<void>
   /** Points the device's hardware keyboard at the host's layout; true when physical keys now match it. */
   syncHardwareKeyboardLayout?(deviceId: string): Promise<boolean>
+  restoreHardwareKeyboardLayout?(deviceId: string): Promise<void>
   button(deviceId: string, name: string): Promise<void>
   rotate(deviceId: string, orientation: string): Promise<void>
   exec(deviceId: string, command: string): Promise<unknown>

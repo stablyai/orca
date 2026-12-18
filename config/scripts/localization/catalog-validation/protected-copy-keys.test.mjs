@@ -1,57 +1,91 @@
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
-import { tmpdir } from 'node:os'
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import os from 'node:os'
 import path from 'node:path'
-import { afterEach, describe, expect, it, vi } from 'vitest'
-import { main, PROTECTED_COPY_KEYS_PATH } from './protected-copy-keys.mjs'
-import { LOCALIZATION_SOURCE_ROOTS } from './verify-localization-catalog.mjs'
+import { describe, expect, it } from 'vitest'
+import {
+  collectProtectedCopyKeys,
+  findPinViolations,
+  PINNED_PROTECTED_COPY,
+  protectedCopyMarker
+} from './protected-copy-keys.mjs'
 
-let dirs = []
-afterEach(() => {
-  vi.restoreAllMocks()
-  for (const dir of dirs) {
-    rmSync(dir, { recursive: true, force: true })
-  }
-  dirs = []
+const root = path.join(path.sep, 'repo')
+const pin = PINNED_PROTECTED_COPY[0]
+const generated = { keys: pin.keys, prefixes: [] }
+
+describe('protected copy pins', () => {
+  it('fails when a pinned file is missing instead of scanning it as empty', () => {
+    const sources = new Map(pin.files.slice(1).map((file) => [path.join(root, file), '']))
+
+    expect(findPinViolations(sources, new Set(pin.keys), generated, root)).toEqual([
+      `pinned file ${pin.files[0]} not found; update its path in PINNED_PROTECTED_COPY`
+    ])
+  })
 })
 
-function sourcesFrom(files) {
-  const root = mkdtempSync(path.join(tmpdir(), 'orca-protected-copy-'))
-  dirs.push(root)
-  const sources = new Map()
-  for (const [name, text] of Object.entries(files)) {
-    const file = path.join(root, ...name.split('/'))
-    mkdirSync(path.dirname(file), { recursive: true })
-    writeFileSync(file, text)
-    sources.set(file, text)
+describe('protected copy pragma scope', () => {
+  function protectedKeys(marker) {
+    const dir = mkdtempSync(path.join(os.tmpdir(), 'protected-copy-'))
+    try {
+      const marked = path.join(dir, 'Marked.tsx')
+      const sibling = path.join(dir, 'sibling.ts')
+      const sources = new Map([
+        [marked, `${marker}\nimport { label } from './sibling'\nt('marked.title')\n`],
+        [sibling, "export const label = t('sibling.label')\n"]
+      ])
+      for (const [file, text] of sources) {
+        writeFileSync(file, text)
+      }
+      const english = new Set(['marked', 'marked.title', 'sibling', 'sibling.label'])
+      return collectProtectedCopyKeys(sources, english).keys
+    } finally {
+      rmSync(dir, { recursive: true, force: true })
+    }
   }
-  return sources
-}
 
-describe('protected copy check', () => {
-  it('fails when a security dialog uses a key the generated list lacks, until synced', async () => {
-    sourcesFrom({
-      'src/renderer/src/i18n/locales/en.json': JSON.stringify({ trust: { allow: 'Allow' } }),
-      'src/renderer/src/Dialog.tsx': `<SecuritySurface>{translate('trust.allow', 'Allow')}`,
-      'src/main/ready.ts': '',
-      ...Object.fromEntries(
-        LOCALIZATION_SOURCE_ROOTS.filter((root) => path.extname(root)).map((root) => [
-          root.split(path.sep).join('/'),
-          ''
-        ])
-      ),
-      'src/shared/agent-usage/status-copy/empty.ts': '',
-      [PROTECTED_COPY_KEYS_PATH.split(path.sep).join('/')]: '{}'
-    })
-    const root = dirs.at(-1)
-    vi.spyOn(console, 'error').mockImplementation(() => {})
-    vi.spyOn(console, 'log').mockImplementation(() => {})
+  it.each([
+    ['// @protected-copy', ['marked.title', 'sibling.label']],
+    ['// @protected-copy: reason', ['marked.title', 'sibling.label']],
+    ['// @protected-copy scope=file', ['marked.title']],
+    ['// @protected-copy scope=file\n// Why: reason', ['marked.title']],
+    // A reason after `scope=file` makes it a plain pragma that also protects siblings.
+    ['// @protected-copy scope=file: reason', ['marked.title', 'sibling.label']],
+    ['/** @protected-copy */', []]
+  ])('%j protects %j', (marker, keys) => {
+    expect(protectedKeys(marker)).toEqual(keys)
+  })
+})
 
-    expect(await main(root, [])).toBe(1)
-    expect(await main(root, ['--fix'])).toBe(0)
-    expect(await main(root, [])).toBe(0)
-    expect(JSON.parse(readFileSync(path.join(root, PROTECTED_COPY_KEYS_PATH), 'utf8'))).toEqual({
-      keys: ['trust.allow'],
-      prefixes: []
-    })
+describe('plugin trust copy files', () => {
+  const plugins = path.join('src', 'renderer', 'src', 'components', 'plugins')
+  const read = (file) => readFileSync(path.join(plugins, file), 'utf8')
+
+  it.each([
+    'presentation/plugin-capability-presentation.ts',
+    'presentation/plugin-consent-copy.ts',
+    'presentation/plugin-error-presentation.ts',
+    'presentation/plugin-git-install-presentation.ts',
+    'presentation/plugin-status-presentation.ts',
+    'presentation/plugin-custom-editor-takeover.ts'
+  ])('%s protects its copy and its sibling copy modules', (file) => {
+    const source = read(file)
+    expect(source.split('\n')[0]).toMatch(/^\/\/ @protected-copy: /)
+    expect(protectedCopyMarker(source)).toBeTruthy()
+  })
+
+  it.each([
+    'page/PluginAuthor.tsx',
+    'list/PluginChips.tsx',
+    'state/use-plugin-install-action.ts',
+    'page/PluginContributionActionEvents.tsx',
+    'catalog/PluginCardAction.tsx',
+    'page/PluginPageAction.tsx',
+    'page/PluginContributionActionLanguage.tsx',
+    'state/plugin-theme-apply.ts',
+    'state/plugin-try-action.ts'
+  ])('%s protects only its own copy', (file) => {
+    const [pragma, reason] = read(file).split('\n')
+    expect(pragma).toBe('// @protected-copy scope=file')
+    expect(reason).toMatch(/^\/\/ Why: /)
   })
 })

@@ -1,79 +1,120 @@
-import { powerMonitor } from 'electron'
-import type { ConnectorCloud } from '../../connector-cloud/connector-cloud'
-import { installConnectorHost } from '../../connector-cloud/connector-host-install'
-import { registerGoogleSetupHandlers } from '../../ipc/google-setup'
-import { registerSlackHandOffHandlers } from '../../ipc/slack-hand-off'
-import { registerAvatarGenerationHandlers } from '../../avatar-generation/avatar-generation-ipc'
-import { browserManager } from '../../browser/guest-lifecycle/manager/browser-manager'
-import { getGoogleConnect } from '../../google/google-connect'
-import {
-  googleSetupKeyDownloadClaim,
-  googleSetupWithholdsPageText
-} from '../../google/google-setup-key-download'
-import { googleSetupRuns } from '../../google/google-setup-runs'
-import { setPageTextWithheld } from '../../browser/agent-browser/agent-browser-withheld-page-text'
-import {
-  answerGoogleSetupCard,
-  recordGoogleSetupKeyMissed
-} from '../../runtime/rpc/methods/bots-google-setup'
+import { teamSharingOn } from '../../bots/team-share/team-sharing-switch'
+import { app } from 'electron'
+import { SharedBotHostStore } from '../../bots/shared-with-me/shared-bot-host-store'
+import { keptSharedHostRegistry } from '../../bots/shared-with-me/shared-bot-host-key'
+import { setSharedHosts } from '../../../shared/remote-runtime/pairing/shared-host-keys'
+import { join } from 'node:path'
+import type { ConnectorHost } from '../../connector-cloud/connector-host-install'
+import { registerSharedBotHostsHandlers } from '../../ipc/shared-bot-hosts'
+import { getLoadedBrowserHub, whenBrowserHubLoaded } from '../../browser/hub/browser-hub-loader'
+import { installGoogleSetupHostWatch } from '../../google/google-setup-host-watch'
 import { getProfileUserDataPath } from '../../orca-profiles/profile-storage-paths'
+import { onSystemResume } from '../../power/system-power-lifecycle'
+import { whenBotSubsystemsLoaded } from '../../runtime/construction/bot-subsystems-slot'
 import { mainProcessState as state } from '../main-process-state'
+import {
+  isMainProcessCloudFenced,
+  mainProcessConnectorCloud,
+  refreshSharedBotHosts,
+  setMainProcessSharedBotHosts
+} from './cloud-lifecycle'
 
 /**
  * The desktop's or Electron `orca serve`'s connector, as this process's own Orca account.
  * Created before the window exists, so its sign-in and sign-out hooks always find it.
  */
 export function installMainProcessConnectorCloud(serve: boolean): void {
-  if (!state.runtime || !state.store) {
+  if (isMainProcessCloudFenced() || !state.core.runtime || !state.store) {
     return
   }
-  const runtime = state.runtime
+  const runtime = state.core.runtime
   const userDataPath = getProfileUserDataPath()
-  const host = installConnectorHost({
-    runtime,
-    store: state.store,
-    userDataPath,
-    kind: serve ? 'serve' : 'desktop',
-    isFenced: () => state.isQuitting
+  let host: ConnectorHost | null = null
+  // Now for a profile that loaded the bot subsystems before its runtime; else once they load on demand.
+  whenBotSubsystemsLoaded(({ installConnectorHost }) => {
+    if (isMainProcessCloudFenced() || !state.store) {
+      return
+    }
+    const deferred = connectAsked
+    host = installConnectorHost({
+      runtime,
+      store: state.store,
+      userDataPath,
+      kind: serve ? 'serve' : 'desktop',
+      isFenced: isMainProcessCloudFenced
+    })
+    if (deferred) {
+      connectWhenProxyReady()
+      // Shares read while no connector ran found none.
+      refreshSharedBotHosts()
+    }
+  })
+  // `orca serve` runs agents too, with its own offscreen browser or a paired desktop's.
+  installGoogleSetupHostWatch(runtime, {
+    setStandingDownloadClaim: (resolver) =>
+      whenBrowserHubLoaded(({ browserManager }) =>
+        browserManager.setStandingDownloadClaim(resolver)
+      ),
+    getWorktreeIdForTab: (id) => getLoadedBrowserHub()?.browserManager.getWorktreeIdForTab(id),
+    keyStagingDir: join(userDataPath, 'google-setup-keys')
   })
   if (serve) {
+    // Its profile's kept shares, read only, so their mail is never taken for a share that ended.
+    const kept = new SharedBotHostStore(userDataPath)
+    const loaded = kept.load()
+    setSharedHosts(
+      keptSharedHostRegistry(
+        kept,
+        () => kept.list(),
+        () => loaded,
+        teamSharingOn
+      )
+    )
     return
   }
-  powerMonitor.on('resume', host.refreshLinearLogins)
-  registerGoogleSetupHandlers()
-  registerSlackHandOffHandlers(() => runtime.getConnectorCloud())
-  registerAvatarGenerationHandlers(() => runtime.getCommitMessageAgentEnvironmentResolvers())
-  browserManager.setStandingDownloadClaim(
-    googleSetupKeyDownloadClaim({
-      runs: () => googleSetupRuns().list(),
-      importKey: async (text) => {
-        const connect = getGoogleConnect()
-        if (!connect) {
-          throw new Error("Google isn't available on this computer.")
-        }
-        await connect.importClient(text)
-      },
-      keyArrived: (botId) =>
-        answerGoogleSetupCard(runtime, botId, 'owner', 'step', ['done', 'client']),
-      keyRefused: (botId, reason) => recordGoogleSetupKeyMissed(runtime, botId, reason)
-    })
-  )
-  // The Create dialog shows the client secret: no click's effects may read that page back.
-  setPageTextWithheld((page) => googleSetupWithholdsPageText(googleSetupRuns().list(), page))
+  const store = state.store
+  const sharedBotHosts = registerSharedBotHostsHandlers({
+    userDataPath,
+    cloud: () => runtime.getConnectorCloud(),
+    isFenced: isMainProcessCloudFenced,
+    // Old homes go through the runtime's own delete, as a bot home's do.
+    homes: {
+      folderWorkspaceIds: () => store.getFolderWorkspaces().map((home) => home.id),
+      deleteFolderWorkspace: (id) =>
+        runtime.deleteFolderWorkspace(id, { discardUnsavedDrafts: true })
+    },
+    phoneSharesChanged: () => runtime.notifySharedBotsChanged()
+  })
+  setMainProcessSharedBotHosts(sharedBotHosts)
+  onSystemResume(() => {
+    host?.refreshLinearLogins()
+    refreshSharedBotHosts()
+  })
+  // A share made while this window was in the background shows on return, not at the next idle read.
+  let readOnFocusAt = 0
+  app.on('browser-window-focus', () => {
+    // The invite wake already said whether anything changed.
+    if (mainProcessConnectorCloud()?.invites.up) {
+      return
+    }
+    if (Date.now() - readOnFocusAt >= SHARED_BOT_HOSTS_FOCUS_READ_GAP_MS) {
+      readOnFocusAt = Date.now()
+      refreshSharedBotHosts()
+    }
+  })
 }
 
-/** This process's connector, for the startup, auth and quit hooks. */
-export function mainProcessConnectorCloud(): ConnectorCloud | null {
-  return state.runtime?.getConnectorCloud() ?? null
-}
+// At most one focus read a minute: switching windows must not poll the cloud.
+const SHARED_BOT_HOSTS_FOCUS_READ_GAP_MS = 60_000
 
-/** Quit and relaunch: the relay host and the connector stop taking cloud work before teardown. */
-export function fenceMainProcessCloudOnQuit(): void {
-  state.relayHost?.fence()
-  mainProcessConnectorCloud()?.fence()
+let connectAsked = false
+
+function connectWhenProxyReady(): void {
+  void state.initialProxyApplicationReady.then(() => mainProcessConnectorCloud()?.connect())
 }
 
 // Registered with the relay; like it, the first request waits for the persisted proxy.
 export function connectMainProcessConnectorCloud(): void {
-  void state.initialProxyApplicationReady.then(() => mainProcessConnectorCloud()?.connect())
+  connectAsked = true
+  connectWhenProxyReady()
 }

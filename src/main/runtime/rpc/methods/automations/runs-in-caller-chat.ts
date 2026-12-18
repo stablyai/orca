@@ -1,26 +1,82 @@
 import type { AutomationBotTarget } from '../../../../../shared/automations/automation-definition'
-import type { BotRequestAsker } from '../../../../../shared/bots/bot-acts-for'
 import { botOfSession } from '../../../../bots/bot-session-tabs'
+import { botGroupRoomChat } from '../../../../bots/bot-group-automation-run'
+import { runtimeBotGroups } from '../../../../bots/bot-group-runtime'
+import {
+  botGroupRoomSeatOfTarget,
+  isBotGroupMemberSession
+} from '../../../../../shared/bots/bot-group'
 import { runtimeChatHost } from '../../../../external-conversations/external-conversation-chat'
 import type { OrcaRuntimeService } from '../../../orca-runtime'
-import { readBotChats } from '../bots-chats'
-import { readBotTurn } from '../orchestration/messaging/bot-recipient'
+import { InvalidArgumentError, type RpcContext } from '../../core'
+import { isAgentRpcCaller } from '../../callers/rpc-caller-identity'
+import { callerBotChat } from '../bots-chats'
+import { botHomeOfChat } from '../../../../bots/bot-conversation-acts-for'
 
-// Anyone the record doesn't name as the owner, a person whose role the cloud didn't say included.
-const isTeammate = (asker: BotRequestAsker) => asker.kind === 'person' && asker.role !== 'owner'
+const GROUP_ROOM_SEAT_AUTOMATION_REFUSAL =
+  "Only the human owner or that seat's own bot can schedule or edit an automation that runs in a group room seat. Do it in the Orca app as the human owner, or from that bot's own chats."
 
-/** Whether the chat's turn is a teammate's request; one Orca can't read is not. */
-async function askedByTeammate(runtime: OrcaRuntimeService, sessionId: string): Promise<boolean> {
-  return readBotTurn(runtime, runtime.getOrchestrationDb(), sessionId)
-    .then(({ turn, actsFor }) => (turn.askers.length > 0 ? turn.askers : actsFor).some(isTeammate))
-    .catch(() => false)
+/** Group room runs post as the owner, so only the human owner or that seat's own bot may schedule or edit them. */
+export function assertBotGroupRoomAutomationCaller(
+  target: AutomationBotTarget | undefined,
+  caller: string | undefined,
+  context: Pick<RpcContext, 'caller' | 'runtime'>
+): void {
+  const seat = botGroupRoomSeatOfTarget(target)
+  if (!target || !seat) {
+    return
+  }
+  if (context.caller !== undefined && !isAgentRpcCaller(context.caller)) {
+    return
+  }
+  if (
+    context.caller?.kind === 'local-cli' &&
+    caller !== undefined &&
+    isSeatBotChat(context.runtime, target.botId, seat, caller)
+  ) {
+    return
+  }
+  throw new InvalidArgumentError(GROUP_ROOM_SEAT_AUTOMATION_REFUSAL)
+}
+
+/** `caller` is the seat itself or one of its bot's owner chats (another room's seat is not), and the bot still sits in that room. */
+function isSeatBotChat(
+  runtime: OrcaRuntimeService,
+  botId: string,
+  seat: string,
+  caller: string
+): boolean {
+  if (botGroupRoomChat(runtimeBotGroups(runtime), { id: botId }, seat) === null) {
+    return false
+  }
+  if (caller === seat) {
+    return true
+  }
+  const bot = isBotGroupMemberSession(caller) ? null : botOfSession(runtime.bots, caller)
+  return bot?.id === botId && botHomeOfChat(runtime, bot, caller) === 'owner'
+}
+
+/** An automation made from a teammate's chat of its agent is theirs, whatever it runs in: stamped with
+ *  their account, so its runs use their Home and act for them. The owner's are left as they are. */
+export function withCallerHome(
+  runtime: OrcaRuntimeService,
+  caller: string | undefined,
+  target: AutomationBotTarget
+): AutomationBotTarget {
+  const bot = caller ? botOfSession(runtime.bots, caller) : null
+  if (!caller || bot?.id !== target.botId) {
+    return target
+  }
+  const home = botHomeOfChat(runtime, bot, caller)
+  return home === 'owner' ? target : { ...target, home: home.accountId }
 }
 
 /**
- * With no --runs-in, a wait made from one of its bot's chats other than its Home Chat runs in that
- * chat, and so does a teammate's recurring automation, whose results then reach them there; the
- * owner's own keep a new conversation each run. Gone by the time it runs, it runs in the Home Chat.
- * A wait a thread's turn made answers in that thread, as that turn's workers report there.
+ * With no --runs-in, a wait or recurring automation made from one of its agent's chats other than a
+ * Home Chat runs in that chat, whoever asked. Gone by the time it runs, it runs in the Home Chat of
+ * the person it is for.
+ * A wait a thread's turn made answers in that thread, as that turn's workers report there. One
+ * made from a group room the bot is a member of runs in that room, and is refused once it left.
  */
 export async function targetInCallerChat(
   runtime: OrcaRuntimeService,
@@ -28,27 +84,33 @@ export async function targetInCallerChat(
   target: AutomationBotTarget,
   once: boolean
 ): Promise<AutomationBotTarget> {
-  // A new conversation is what a thread answer and an automation's own agent need.
+  // A recurring thread answer or own agent needs a new conversation; a wait runs in the chat that made it.
   const movable = once
     ? target.runsIn === 'chat'
     : target.runsIn === 'new' && target.resultsTo !== 'thread' && !target.agentSetup
   if (!caller || target.chat || !movable) {
     return target
   }
+  if (isBotGroupMemberSession(caller)) {
+    const room = botGroupRoomChat(runtimeBotGroups(runtime), { id: target.botId }, caller)
+    return room ? { ...target, runsIn: 'chat', chat: { sessionId: caller } } : target
+  }
   const bot = botOfSession(runtime.bots, caller)
   if (bot?.id !== target.botId) {
     return target
   }
-  const self = (await readBotChats(runtime, bot, caller)).find((chat) => chat.self)
-  if (!self || self.home || (!once && !(await askedByTeammate(runtime, caller)))) {
+  const chat = await callerBotChat(runtime, bot, caller)
+  if (!chat) {
     return target
   }
   const toConversation =
     once &&
-    runtime.getExternalConversationSeam()?.conversationTurn(runtimeChatHost(runtime), self.id)
+    runtime
+      .getExternalConversationSeam()
+      ?.conversationTurn(runtimeChatHost(runtime), chat.sessionId)
   return {
     ...target,
     runsIn: 'chat',
-    chat: { sessionId: self.id, homeIfGone: true, ...(toConversation ? { toConversation } : {}) }
+    chat: { sessionId: chat.id, homeIfGone: true, ...(toConversation ? { toConversation } : {}) }
   }
 }

@@ -28,7 +28,8 @@ import {
   isNativeChatSideChatCommand,
   withNativeChatSideChatCommands
 } from '../../../../../../src/shared/native-chat/input/commands/native-chat-side-chat-command'
-import { translate } from '../../../../i18n/mobile-i18n'
+import type { Translate } from '../../../../i18n/mobile-i18n'
+import { localizeMobileStructuredSlashCommands } from './mobile-structured-slash-command-descriptions'
 
 // Why: the menu is a plain ScrollView right above a streaming transcript, so it mounts a bounded
 // number of rows; typing narrows the rest.
@@ -37,7 +38,8 @@ export const MENU_ROWS_PER_GROUP = 10
 export type MobileComposerStructuredCatalog = {
   /** What the session reported for its `/` menu; undefined until read or on an older host. */
   reported: readonly AgentSessionSlashCommand[] | undefined
-  conversationCommands: readonly AgentSessionConversationCommand[]
+  /** Undefined until the host reports which conversation commands it runs. */
+  conversationCommands: readonly AgentSessionConversationCommand[] | undefined
   compactInstructions?: boolean
   /** `/mcp` opens the chat's MCP tray. */
   mcpPanel?: boolean
@@ -45,7 +47,7 @@ export type MobileComposerStructuredCatalog = {
   remoteControl?: boolean
   /** `/fork` forks the chat, and `/side` and `/btw` are Orca's, as on desktop. */
   fork?: boolean
-  /** `/usage` opens the chat's Codex account usage. */
+  /** `/usage` opens the chat's account usage. */
   accountUsage?: boolean
 }
 
@@ -64,34 +66,46 @@ export function mobileComposerCatalog({
   agent,
   structured,
   discovery = NO_DISCOVERY,
-  interactionModeSupported = false
+  interactionModeSupported = false,
+  t
 }: {
   agent: string | null
   structured: MobileComposerStructuredCatalog | undefined
   discovery?: NativeChatSkillDiscoverySnapshot
   interactionModeSupported?: boolean
+  t: Translate
 }): MobileComposerCatalog {
   if (!agent) {
     return { profile: null, commands: [], discovery: NO_DISCOVERY, sessionSkills: [] }
   }
   const reported = structured?.reported
+  const classified = nativeChatPickerCommands(
+    agent,
+    structured
+      ? structuredSessionSlashCommands(agent, structured.conversationCommands, reported, {
+          compactInstructions: structured.compactInstructions,
+          interactionModeSupported,
+          mcpPanel: structured.mcpPanel,
+          remoteControl: structured.remoteControl
+        })
+      : getAgentAnsweredNativeChatCommands(agent),
+    discovery.skills
+  )
   const commands = structured
     ? withMobileOrcaCommands(
-        structuredSessionSlashCommands(
-          agent,
+        localizeMobileStructuredSlashCommands(
+          classified,
+          t,
           structured.conversationCommands,
-          reported,
-          structured.compactInstructions,
-          interactionModeSupported,
-          structured.mcpPanel,
-          structured.remoteControl
+          agent
         ),
-        structured
+        structured,
+        t
       )
-    : getAgentAnsweredNativeChatCommands(agent)
+    : classified
   return {
     profile: getNativeChatAgentProfile(agent),
-    commands: nativeChatPickerCommands(agent, commands, discovery.skills),
+    commands,
     discovery,
     sessionSkills: nativeChatSessionSkills(agent, reported)
   }
@@ -100,22 +114,23 @@ export function mobileComposerCatalog({
 /** Desktop's Orca rows: `/fork` and `/usage` run here; `/resume`, `/side` and `/btw` say they are desktop-only. */
 function withMobileOrcaCommands(
   commands: readonly SlashCommandSuggestion[],
-  structured: MobileComposerStructuredCatalog
+  structured: MobileComposerStructuredCatalog,
+  t: Translate
 ): SlashCommandSuggestion[] {
-  const desktopOnly = mobileDesktopOnlyCommandNotice()
+  const desktopOnly = mobileDesktopOnlyCommandNotice(t)
   const rows = withNativeChatOrcaCommands(commands, {
     resume: desktopOnly,
     ...(structured.accountUsage
       ? {
-          usage: translate(
+          usage: t(
             'components.native-chat.usage.description',
-            'Show usage for this chat’s Codex account'
+            'Show account and usage for this chat'
           )
         }
       : {}),
     ...(structured.fork
       ? {
-          fork: translate(
+          fork: t(
             'components.native-chat.fork.commandDescription',
             'Fork this chat from its latest response'
           )
@@ -136,8 +151,8 @@ function withMobileOrcaCommands(
   return [...sideRows.filter((row) => !own.includes(row)), ...own]
 }
 
-export function mobileDesktopOnlyCommandNotice(): string {
-  return translate('session.orcaCommands.desktopOnly', 'Available in the desktop app')
+export function mobileDesktopOnlyCommandNotice(t: Translate): string {
+  return t('session.orcaCommands.desktopOnly', 'Available in the desktop app')
 }
 
 /** Orca commands the phone lists but leaves to the desktop app, never sending them as text. */

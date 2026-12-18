@@ -1,22 +1,28 @@
+import { MobileNativeChatImageRowContext } from '../message-actions/mobile-native-chat-row-overlays'
 import {
   sameNativeChatTurnDiff,
   type NativeChatTurnDiff
 } from '../../../../../../src/shared/native-chat/tools/native-chat-turn-diffs'
 import { MobileNativeChatTurnDiffRollup } from '../tool-results/MobileNativeChatTurnDiffRollup'
 import { memo, useContext, useMemo, type ComponentProps } from 'react'
+import { View } from 'react-native'
 import {
   MobileNativeChatItemSourceContext,
   MobileNativeChatRootItemSourceContext
 } from './mobile-native-chat-item-read'
 import { MobileNativeChatMessage } from '../messages/MobileNativeChatMessage'
-import { MobileNativeChatItemNoteJoinContext } from '../messages/MobileNativeChatBotItemNoteRow'
+import { mobileNativeChatRowIsBarOnly } from '../messages/mobile-native-chat-message-props'
+import { MobileNativeChatWorkerApprovalReceipts } from '../messages/MobileNativeChatWorkerApprovalReceipts'
+import { useMobileFoldedIntoBotRequest } from '../bot-cards/mobile-bot-request-folded-mail'
+import { MOBILE_NATIVE_CHAT_GAP, mobileNativeChatTurnDiffGap } from './mobile-native-chat-row-gaps'
+import { deriveNativeChatRowContent } from '../../../../../../src/shared/native-chat/transcript/row-content/native-chat-row-content'
 import { MobileNativeChatQuietTurnContext } from '../message-content/MobileNativeChatAnswerProse'
-import type { BotItemNoteJoin } from '../../../../../../src/shared/bots/bot-item-note-runs'
 import {
   resolveMobileNativeChatRowProps,
   type MobileNativeChatRowLookups
 } from './use-mobile-native-chat-row-props'
 import { equalMobileNativeChatRowContent } from './mobile-native-chat-row-projection'
+import { mobileNativeChatRowId } from '../viewport/mobile-native-chat-reading-place'
 import type { MobileNativeChatVisualSource } from '../../visual/mobile-native-chat-visual-read'
 import type { MobileNativeChatMessageDetail } from './use-mobile-native-chat-message-detail'
 import type { NativeChatMessage } from '../../../../../../src/shared/native-chat/native-chat-types'
@@ -32,8 +38,8 @@ type Recovery = MobileNativeChatVisualSource & {
 export type MobileNativeChatRowContentProps = ComponentProps<typeof MobileNativeChatMessage> & {
   scope: string
   turnDiff?: NativeChatTurnDiff
-  /** The sides where this item-note row touches another. */
-  itemNoteJoin?: BotItemNoteJoin
+  /** The list's gap above the row. */
+  rowGap?: number
   inAutomationTurn?: true
   inActingTurn?: true
   source: Recovery | null
@@ -42,7 +48,9 @@ export type MobileNativeChatRowContentProps = ComponentProps<typeof MobileNative
 const TurnDiffOutcome = memo(
   MobileNativeChatTurnDiffRollup,
   (previous, next) =>
-    sameNativeChatTurnDiff(previous.diff, next.diff) && previous.fontScale === next.fontScale
+    sameNativeChatTurnDiff(previous.diff, next.diff) &&
+    previous.fontScale === next.fontScale &&
+    previous.inRow === next.inRow
 )
 
 // React's mounted content props are the sole reuse baseline.
@@ -50,7 +58,7 @@ export const MobileNativeChatRowContent = memo(function MobileNativeChatRowConte
   source,
   scope: _scope,
   turnDiff,
-  itemNoteJoin,
+  rowGap,
   inAutomationTurn,
   inActingTurn,
   ...props
@@ -70,18 +78,65 @@ export const MobileNativeChatRowContent = memo(function MobileNativeChatRowConte
       }
     }
   }, [source])
+  const { message } = props
+  // Mail a request card already shows draws nothing, so it keeps no gap either.
+  const folded = useMobileFoldedIntoBotRequest(
+    message.role === 'user' || message.agentStart ? message.from : undefined
+  )
+  // The turn's last words end on their copy and ⋯, so the turn's changes sit above those, not below.
+  // A row that draws no reply (folded, or only its turn line) keeps the diff on its own.
+  const diffBeforeActions =
+    turnDiff !== undefined &&
+    message.role === 'assistant' &&
+    props.withoutMeta !== true &&
+    !props.receipt &&
+    !mobileNativeChatRowIsBarOnly(props) &&
+    deriveNativeChatRowContent(message.blocks).hasText
   const quietTurn = useMemo(
     () => ({ inAutomationTurn: inAutomationTurn === true, inActingTurn: inActingTurn === true }),
     [inAutomationTurn, inActingTurn]
   )
   return (
     <MobileNativeChatItemSourceContext.Provider value={value}>
-      <MobileNativeChatItemNoteJoinContext.Provider value={itemNoteJoin}>
+      {/* Always this View, so a row a new one joins keeps its mounted content. It carries the
+          row's tag because the reading place reads it on the row box's direct children. */}
+      <View
+        style={rowGap && !folded ? { paddingTop: rowGap } : undefined}
+        testID={mobileNativeChatRowId(props.rowKey ?? props.message.id)}
+      >
         <MobileNativeChatQuietTurnContext.Provider value={quietTurn}>
-          <MobileNativeChatMessage {...props} />
+          <MobileNativeChatImageRowContext.Provider value={props.rowKey ?? props.message.id}>
+            <MobileNativeChatMessage
+              {...props}
+              foldedIntoRequest={folded}
+              beforeActions={
+                diffBeforeActions ? (
+                  <View style={{ paddingTop: MOBILE_NATIVE_CHAT_GAP.inTurn }}>
+                    <TurnDiffOutcome diff={turnDiff} fontScale={props.fontScale ?? 1} inRow />
+                  </View>
+                ) : undefined
+              }
+            />
+          </MobileNativeChatImageRowContext.Provider>
         </MobileNativeChatQuietTurnContext.Provider>
-      </MobileNativeChatItemNoteJoinContext.Provider>
-      {turnDiff ? <TurnDiffOutcome diff={turnDiff} fontScale={props.fontScale ?? 1} /> : null}
+      </View>
+      {turnDiff && !diffBeforeActions ? (
+        <View
+          style={{
+            paddingTop: mobileNativeChatTurnDiffGap({
+              message,
+              hidden: (props.foldedAway === true && !props.receipt) || props.joinsWorkRun === true,
+              bar: props.turnStatus ? (props.turnStatusAbove ? 'above' : 'below') : undefined,
+              receipt: props.receipt !== undefined,
+              workRun: props.workRun,
+              actions: message.role === 'assistant' && !props.withoutMeta,
+              liveReasoning: props.reasoningIsLive === true
+            })
+          }}
+        >
+          <TurnDiffOutcome diff={turnDiff} fontScale={props.fontScale ?? 1} />
+        </View>
+      ) : null}
     </MobileNativeChatItemSourceContext.Provider>
   )
 }, equalMobileNativeChatRowContent)
@@ -113,7 +168,15 @@ export function MobileNativeChatRow({
         })
       }
     : null
-  return <MobileNativeChatRowContent {...props} {...outer} source={source} />
+  return (
+    <>
+      <MobileNativeChatRowContent {...props} {...outer} source={source} />
+      <MobileNativeChatWorkerApprovalReceipts
+        messageId={message.id}
+        fontScale={outer.fontScale ?? 1}
+      />
+    </>
+  )
 }
 async function unavailable(): Promise<void> {
   throw new Error('Message unavailable')

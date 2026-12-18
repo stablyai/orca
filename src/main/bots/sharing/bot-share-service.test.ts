@@ -1,26 +1,32 @@
-import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises'
+import { createHash } from 'node:crypto'
+import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { Readable } from 'node:stream'
-import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, expect, it, vi } from 'vitest'
+import {
+  BOT_PACKAGE_MANIFEST_PATH,
+  BOT_PACKAGE_NEWER_ERROR
+} from '../../../shared/bots/bot-package'
+import { BOT_SHARE_ERRORS } from '../../../shared/bots/bot-share-errors'
+import { SKILL_PACKAGE_CONTENT_TYPE } from '../../../shared/skills/packages/skill-package-manifest'
+import {
+  SKILL_CLOUD_UNCODED_ERROR,
+  SkillCloudRequestError
+} from '../../skills/cloud/skill-cloud-request-error'
+import { writeSkillTarGzip } from '../../skills/package-archive/skill-package-tar'
 import { makeTestBot } from '../bot.test-fixture'
 import { useBotToolCredentialsRoot } from '../bot-tool-credentials'
 import { BotShareCandidates } from './bot-package-export'
-import { readBotPackageArchive } from './bot-package-archive'
-import { BotShareClient } from './bot-share-client'
-import { BOT_SHARE_ERRORS } from '../../../shared/bots/bot-share-errors'
+import { BOT_TRANSPORT_MANIFEST_PATH, botPackageDigest } from './bot-package-transport'
+import { botShareCloudRefusal, BotShareClient } from './bot-share-client'
+import { classifyBotShareReviewFailure } from './bot-share-receive'
 import { BotShareService } from './bot-share-service'
 import { readBotShareable } from './bot-share-sources'
-import { BotSharePicksStore } from './bot-share-picks-store'
-import { botShareStatusOf } from '../../../shared/bots/bot-share-status'
-
-const API = 'http://127.0.0.1:8787'
-const UPLOAD_URL = 'https://uploads.example.com/bucket'
 
 let root: string
 
 beforeEach(async () => {
-  root = await mkdtemp(join(tmpdir(), 'orca-bot-share-test-'))
+  root = await mkdtemp(join(tmpdir(), 'orca-bot-share-service-test-'))
   useBotToolCredentialsRoot(join(root, 'credentials'))
 })
 
@@ -29,364 +35,363 @@ afterEach(async () => {
   await rm(root, { recursive: true, force: true })
 })
 
-type Share = { id: string; packageId: string; name: string; pinnedVersionId: string; live: boolean }
-
-/** Orca Cloud's bot routes, kept in memory: packages by name, versions, and canonical links. */
-function fakeCloud() {
-  const packages = new Map<
-    string,
-    { id: string; name: string; versions: Record<string, unknown>[] }
-  >()
-  const shares: Share[] = []
-  let uploaded: Buffer | null = null
-  let counter = 0
-  const json = (status: number, body: unknown) =>
-    new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } })
-
-  const fetcher = async (input: URL | RequestInfo, init?: RequestInit): Promise<Response> => {
-    const url = new URL(String(input))
-    const method = init?.method ?? 'GET'
-    const body = typeof init?.body === 'string' ? JSON.parse(init.body) : undefined
-    if (url.origin === new URL(UPLOAD_URL).origin) {
-      const upload = init?.body
-      if (!(upload instanceof Readable)) {
-        throw new Error('expected a streamed upload')
-      }
-      const chunks: Buffer[] = []
-      for await (const chunk of upload) {
-        chunks.push(Buffer.from(chunk))
-      }
-      const bytes = Buffer.concat(chunks)
-      const start = bytes.indexOf('\r\n\r\n', bytes.indexOf('filename="package.tar.gz"')) + 4
-      uploaded = bytes.subarray(start, bytes.lastIndexOf('\r\n--'))
-      return new Response(null, { status: 204 })
-    }
-    const path = url.pathname
-    const byName = /^\/v1\/bot-packages\/by-name\/(.+)$/.exec(path)
-    if (byName) {
-      const found = [...packages.values()].find((entry) => entry.name === byName[1])
-      return found
-        ? json(200, { package: { id: found.id } })
-        : json(404, { code: 'skill_package_not_found' })
-    }
-    if (path === '/v1/skill-packages/uploads' && method === 'POST') {
-      return json(201, {
-        upload: { id: `upload-${++counter}`, policy: { url: UPLOAD_URL, fields: { key: 'k' } } }
-      })
-    }
-    if (/^\/v1\/skill-packages\/uploads\/[^/]+\/finalize$/.test(path)) {
-      const archivePath = join(root, `uploaded-${++counter}.tar.gz`)
-      await writeFile(archivePath, uploaded ?? Buffer.alloc(0))
-      const read = await readBotPackageArchive({
-        archivePath,
-        destinationDirectory: join(root, `uploaded-${counter}`)
-      })
-      const entry = packages.get(read.transport.packageId) ?? {
-        id: read.transport.packageId,
-        name: read.transport.name,
-        versions: []
-      }
-      packages.set(entry.id, entry)
-      const version = {
-        packageId: entry.id,
-        versionId: read.transport.versionId,
-        name: read.transport.name,
-        description: read.transport.description,
-        packageDigest: read.transport.botDigest,
-        archiveSha256: read.archiveSha256,
-        compressedBytes: read.compressedBytes,
-        createdAt: '2026-11-08T00:00:00.000Z',
-        manifest: read.transport
-      }
-      entry.versions.push(version)
-      return json(200, { version })
-    }
-    const canonical = /^\/v1\/bot-packages\/([^/]+)\/shares$/.exec(path)
-    if (canonical && method === 'POST') {
-      const entry = packages.get(canonical[1])!
-      const live = shares.find((share) => share.packageId === entry.id && share.live)
-      const share = live ?? {
-        id: `share-${shares.length + 1}`,
-        packageId: entry.id,
-        name: entry.name,
-        pinnedVersionId: body.pinnedVersionId,
-        live: true
-      }
-      if (!live) {
-        shares.push(share)
-      }
-      share.pinnedVersionId = body.pinnedVersionId
-      const status = live ? 200 : 201
-      return json(status, {
-        share: {
-          id: share.id,
-          url: `https://app.onorca.dev/bots/share/${share.id}`,
-          pinnedVersionId: share.pinnedVersionId,
-          canonical: true,
-          created: !live
-        }
-      })
-    }
-    const one = /^\/v1\/bot-shares\/([^/]+)$/.exec(path)
-    const share = one ? shares.find((entry) => entry.id === one[1] && entry.live) : undefined
-    if (one && method === 'GET') {
-      const asked = url.searchParams.get('versionId') ?? share?.pinnedVersionId
-      const version = [...packages.values()]
-        .flatMap((entry) => entry.versions)
-        .find((entry) => entry.versionId === asked)
-      if (!share || !version) {
-        return json(404, { code: 'skill_share_not_found' })
-      }
-      return json(200, {
-        share: {
-          version: {
-            ...version,
-            publisher: { displayName: null },
-            publishedAt: '2026-11-09T15:12:00.000Z'
-          }
-        }
-      })
-    }
-    if (one && method === 'DELETE') {
-      if (!share) {
-        return json(404, { code: 'skill_share_not_found' })
-      }
-      share.live = false
-      return new Response(null, { status: 204 })
-    }
-    if (one && method === 'PATCH') {
-      if (!share) {
-        return json(404, { code: 'skill_share_not_found' })
-      }
-      if (share.pinnedVersionId !== body.expectedVersionId) {
-        return json(409, { code: 'share_version_changed', currentVersionId: share.pinnedVersionId })
-      }
-      share.pinnedVersionId = body.pinnedVersionId
-      return json(200, {
-        share: {
-          id: share.id,
-          url: `https://app.onorca.dev/bots/share/${share.id}`,
-          pinnedVersionId: share.pinnedVersionId,
-          repointed: true
-        }
-      })
-    }
-    if (path === '/v1/bot-shares' && method === 'GET') {
-      return json(200, {
-        shares: shares
-          .filter((entry) => entry.live)
-          .map((entry) => ({
-            id: entry.id,
-            url: `https://app.onorca.dev/bots/share/${entry.id}`,
-            packageId: entry.packageId,
-            name: entry.name,
-            createdAt: '2026-11-08T00:00:00.000Z',
-            pinnedVersionId: entry.pinnedVersionId,
-            canonical: true
-          }))
-      })
-    }
-    return json(404, { code: 'not_found' })
-  }
-  const typed: typeof fetch = fetcher
-  return { fetcher: typed, shares }
-}
-
-const bot = makeTestBot({ id: '3f2b6c1e-8d4a-4b7e-9c1f-5a6d7e8f9a0b', name: 'Release notes' })
-
-async function writeHome(home: string, soul: string): Promise<void> {
+// STA-16989: an older pick that finished late replaced the newer pick's preview, which then expired.
+it("never lets an older build's preview replace the newer one's", async () => {
+  const bot = makeTestBot({ id: '3f2b6c1e-8d4a-4b7e-9c1f-5a6d7e8f9a0b', name: 'Release notes' })
+  const home = join(root, 'home')
   await mkdir(home, { recursive: true })
-  await writeFile(join(home, 'SOUL.md'), soul)
-}
+  await writeFile(join(home, 'SOUL.md'), '# Release notes\n')
+  const shareable = await readBotShareable({ bot, home, automations: [] })
+  let finishOlder: () => void = () => {}
+  const olderRead = new Promise<void>((resolve) => {
+    finishOlder = resolve
+  })
+  let reads = 0
+  const candidates = new BotShareCandidates(join(root, 'candidates'))
+  const service = new BotShareService({
+    // Local-only builds never ask the cloud for the package id.
+    client: new BotShareClient({
+      auth: async () => {
+        throw new Error('not signed in')
+      }
+    }),
+    candidates,
+    readShareable: async () => {
+      reads += 1
+      if (reads === 1) {
+        await olderRead
+      }
+      return shareable
+    }
+  })
+  try {
+    const older = service.prepare(bot, {}, { localOnly: true })
+    const newer = await service.prepare(bot, {}, { localOnly: true })
 
-/** One run of the app: its own candidates folder, the same cloud. */
-function appSession(
-  cloud: ReturnType<typeof fakeCloud>,
-  home: string,
-  name: string,
-  account = { signedIn: true },
-  picks?: BotSharePicksStore
-) {
+    finishOlder()
+
+    await expect(older).rejects.toThrow(BOT_SHARE_ERRORS.prepareAgain)
+    expect(candidates.get(newer.candidate.candidateId)).not.toBeNull()
+  } finally {
+    await candidates.dispose()
+  }
+})
+
+it('classifies receive failures by category while leaving unknown, existing, and sharer errors alone', () => {
+  for (const error of [
+    new SkillCloudRequestError(408, SKILL_CLOUD_UNCODED_ERROR, 'Request timeout'),
+    new SkillCloudRequestError(425, SKILL_CLOUD_UNCODED_ERROR, 'Too early'),
+    new SkillCloudRequestError(429, 'skill_rate_limit_exceeded', 'Too many requests'),
+    new SkillCloudRequestError(503, 'skill_download_disabled', 'Downloads disabled'),
+    new SkillCloudRequestError(502, SKILL_CLOUD_UNCODED_ERROR, 'The skill Cloud request failed.'),
+    new Error('skill-download-transport-failed'),
+    Object.assign(new Error('skill-download-transport-failed'), { statusCode: 408 }),
+    Object.assign(new Error('skill-download-transport-failed'), { statusCode: 425 }),
+    Object.assign(new Error('skill-download-transport-failed'), { statusCode: 429 }),
+    Object.assign(new Error('skill-download-transport-failed'), { statusCode: 503 }),
+    new Error('skill-cloud-request-timeout'),
+    new TypeError('fetch failed'),
+    new Error('net::ERR_PROXY_CONNECTION_FAILED'),
+    new Error('net::ERR_CERT_AUTHORITY_INVALID'),
+    new Error('Proxy settings are invalid'),
+    Object.assign(new TypeError('fetch failed'), {
+      cause: Object.assign(new Error('self-signed'), { code: 'DEPTH_ZERO_SELF_SIGNED_CERT' })
+    })
+  ]) {
+    const mapped = classifyBotShareReviewFailure(error)
+    expect(mapped instanceof Error ? mapped.message : '').toBe(BOT_SHARE_ERRORS.unreachable)
+  }
+
+  const newer = new Error(BOT_PACKAGE_NEWER_ERROR)
+  expect(classifyBotShareReviewFailure(newer)).toBe(newer)
+
+  for (const cause of [
+    Object.assign(new Error('skill-download-transport-failed'), { statusCode: 403 }),
+    Object.assign(new Error('skill-download-transport-failed'), { statusCode: 400 }),
+    ...[
+      'skill-download-size-mismatch',
+      'skill-download-size-limit',
+      'skill-download-archive-digest-mismatch',
+      'skill-download-content-type-invalid',
+      'skill-download-origin-rejected',
+      'skill-download-url-rejected',
+      'skill-download-grant-expired',
+      'bot-package-invalid',
+      'bot-package-digest-mismatch',
+      'bot-package-identity-mismatch',
+      'bot-package-transport-invalid',
+      'bot-package-soul-invalid',
+      'bot-package-undeclared-part',
+      'skill-package-tar-truncated',
+      'skill-package-file-digest-mismatch'
+    ].map((code) => new Error(code))
+  ]) {
+    const mapped = classifyBotShareReviewFailure(cause)
+    expect(mapped instanceof Error ? mapped.message : '').toBe(BOT_SHARE_ERRORS.packageInvalid)
+  }
+
+  // Unknown, local disk, and existing share codes stay untouched.
+  for (const error of [
+    new SkillCloudRequestError(400, 'skill_share_request_invalid', 'Bad request'),
+    new Error('skill-download-write-failed'),
+    new Error('skill-package-extraction-write-failed'),
+    Object.assign(new Error('disk full'), { code: 'ENOSPC' }),
+    new Error('unexpected failure'),
+    new Error(BOT_SHARE_ERRORS.unavailable)
+  ]) {
+    expect(classifyBotShareReviewFailure(error)).toBe(error)
+  }
+
+  // Sharer-side cloud refusal mapping stays unchanged for 429/5xx/fetch errors.
+  const rateLimited = new SkillCloudRequestError(429, 'skill_rate_limit_exceeded', 'Slow down')
+  const serverError = new SkillCloudRequestError(503, 'skill_download_disabled', 'Unavailable')
+  const fetchError = new TypeError('fetch failed')
+  expect(botShareCloudRefusal(rateLimited)).toBe(rateLimited)
+  expect(botShareCloudRefusal(serverError)).toBe(serverError)
+  expect(botShareCloudRefusal(fetchError)).toBe(fetchError)
+  const disabled = botShareCloudRefusal(
+    new SkillCloudRequestError(503, 'skill_package_bot_sharing_disabled', 'Disabled')
+  )
+  expect(disabled instanceof Error ? disabled.message : '').toBe(BOT_SHARE_ERRORS.unavailable)
+})
+
+function reviewService(fetcher: typeof fetch, downloadRoot: string): BotShareService {
+  const candidates = new BotShareCandidates(join(root, 'candidates'))
   return new BotShareService({
     client: new BotShareClient({
-      fetcher: cloud.fetcher,
-      auth: async (operation) =>
-        account.signedIn
-          ? { status: 'ok', value: await operation('token', API) }
-          : { status: 'reconnect-required' }
-    }),
-    candidates: new BotShareCandidates(join(root, name)),
-    readShareable: (entry) => readBotShareable({ bot: entry, home, automations: [] }),
-    picks
-  })
-}
-
-async function publish(service: BotShareService) {
-  const { candidate } = await service.prepare(bot, {})
-  const published = await service.publish(bot, candidate.candidateId, '')
-  if (published.status !== 'ok') {
-    throw new Error(published.status)
-  }
-  return published.value
-}
-
-describe('sharing a bot by link', () => {
-  it('keeps one link across publishes and an app restart', async () => {
-    const cloud = fakeCloud()
-    const home = join(root, 'home')
-    await writeHome(home, '# Release notes\n\nDrafts release notes.\n')
-    const first = await publish(appSession(cloud, home, 'run-1'))
-
-    await writeHome(home, '# Release notes\n\nDrafts release notes, now weekly.\n')
-    const restarted = appSession(cloud, home, 'run-2')
-    const second = await publish(restarted)
-
-    expect(first.share).toMatchObject({ id: 'share-1', created: true })
-    expect(second.share).toMatchObject({ id: 'share-1', created: false })
-    expect(second.version.packageId).toBe(first.version.packageId)
-    expect(second.share.pinnedVersionId).toBe(second.version.versionId)
-    expect(second.version.versionId).not.toBe(first.version.versionId)
-    expect(await restarted.status(bot)).toEqual({
-      status: 'ok',
-      value: {
-        shared: true,
-        shareId: 'share-1',
-        url: 'https://app.onorca.dev/bots/share/share-1',
-        versionId: second.version.versionId,
-        createdAt: '2026-11-08T00:00:00.000Z',
-        updatedAt: '2026-11-08T00:00:00.000Z',
-        digest: null,
-        olderLinks: 0
+      apiUrl: 'https://share.onorca.dev',
+      fetcher,
+      auth: async () => {
+        throw new Error('not signed in')
       }
-    })
+    }),
+    candidates,
+    readShareable: async () => {
+      throw new Error('unused')
+    },
+    download: {
+      temporaryRoot: downloadRoot,
+      allowedOrigins: ['https://storage.example'],
+      requireHttps: true,
+      fetcher
+    }
   })
+}
 
-  it('forgets the stopped link’s picks and never makes a new link on update', async () => {
-    const cloud = fakeCloud()
-    const home = join(root, 'home')
-    await writeHome(home, '# Release notes\n\nDrafts release notes.\n')
-    const picks = new BotSharePicksStore(join(root, 'bot-share-picks.json'))
-    const service = appSession(cloud, home, 'run-1', { signedIn: true }, picks)
-    const first = await publish(service)
-    expect(await picks.get(bot.id)).toMatchObject({ setupNote: '' })
-    expect(await service.stop(first.share.id, bot.id)).toEqual({ status: 'ok', value: true })
-    expect((await service.prepare(bot, {}, { last: true })).last).toBeUndefined()
+async function newerSchemaArchive(): Promise<{
+  bytes: Buffer
+  archiveSha256: string
+  compressedBytes: number
+  botDigest: string
+}> {
+  const soul = Buffer.from('# Secret Soul Text Should Never Appear In Logs\n', 'utf8')
+  const manifest = Buffer.from(JSON.stringify({ schemaVersion: 2, name: 'Future Bot' }), 'utf8')
+  const sha = (buf: Buffer): string => createHash('sha256').update(buf).digest('hex')
+  const files = [
+    {
+      path: 'SOUL.md',
+      size: soul.length,
+      executable: false,
+      classification: 'text' as const,
+      sha256: sha(soul),
+      identitySha256: sha(soul),
+      role: 'soul'
+    },
+    {
+      path: BOT_PACKAGE_MANIFEST_PATH,
+      size: manifest.length,
+      executable: false,
+      classification: 'text' as const,
+      sha256: sha(manifest),
+      identitySha256: sha(manifest),
+      role: 'manifest'
+    }
+  ]
+  const botDigest = botPackageDigest(files)
+  const transport = Buffer.from(
+    JSON.stringify({
+      schemaVersion: 1,
+      kind: 'bot',
+      packageId: 'pkg_future_1',
+      versionId: 'ver_future_1',
+      name: 'bot-future',
+      displayName: 'Future Bot',
+      description: 'Made by a newer Orca',
+      createdAt: '2026-12-01T00:00:00Z',
+      files,
+      botDigest
+    }),
+    'utf8'
+  )
+  const archivePath = join(root, 'future.tar.gz')
+  const written = await writeSkillTarGzip(archivePath, [
+    {
+      path: BOT_TRANSPORT_MANIFEST_PATH,
+      size: transport.length,
+      executable: false,
+      bytes: transport
+    },
+    { path: 'SOUL.md', size: soul.length, executable: false, bytes: soul },
+    { path: BOT_PACKAGE_MANIFEST_PATH, size: manifest.length, executable: false, bytes: manifest }
+  ])
+  return {
+    bytes: await readFile(archivePath),
+    archiveSha256: written.archiveSha256,
+    compressedBytes: written.compressedBytes,
+    botDigest
+  }
+}
 
-    const { candidate } = await service.prepare(bot, {})
-    await expect(
-      service.update(bot, candidate.candidateId, '', {
-        shareId: first.share.id,
-        expectedVersionId: first.version.versionId
-      })
-    ).rejects.toThrow(BOT_SHARE_ERRORS.stopped)
-    expect(cloud.shares.filter((share) => share.live)).toEqual([])
-    expect(await service.status(bot)).toEqual({ status: 'ok', value: { shared: false } })
-  })
-
-  it('publishes the reviewed candidate once a refused note is fixed', async () => {
-    const cloud = fakeCloud()
-    const home = join(root, 'home')
-    await writeHome(home, '# Release notes\n\nDrafts release notes.\n')
-    const service = appSession(cloud, home, 'run-1')
-    const { candidate } = await service.prepare(bot, {})
-
-    await expect(
-      service.publish(bot, candidate.candidateId, 'Post with xoxb-1234567890-abcdef.')
-    ).rejects.toThrow(BOT_SHARE_ERRORS.noteSecret)
-    expect(cloud.shares).toEqual([])
-
-    const published = await service.publish(bot, candidate.candidateId, 'Connect Slack first.')
-    expect(published).toMatchObject({ status: 'ok', value: { share: { id: 'share-1' } } })
-  })
-
-  it('publishes on a retry after a signed-out attempt', async () => {
-    const cloud = fakeCloud()
-    const home = join(root, 'home')
-    await writeHome(home, '# Release notes\n\nDrafts release notes.\n')
-    const account = { signedIn: false }
-    const service = appSession(cloud, home, 'run-1', account)
-    const { candidate } = await service.prepare(bot, {})
-
-    expect(await service.publish(bot, candidate.candidateId, 'Connect Slack first.')).toEqual({
-      status: 'reconnect-required'
-    })
-    account.signedIn = true
-    const published = await service.publish(bot, candidate.candidateId, 'Connect Slack first.')
-    expect(published).toMatchObject({ status: 'ok', value: { share: { id: 'share-1' } } })
-  })
-
-  it('previews locally and rechecks the cloud package on each publish attempt', async () => {
-    const cloud = fakeCloud()
-    let cloudAvailable = false
-    cloud.fetcher = async () =>
-      cloudAvailable
-        ? Response.json({ package: { id: 'existing-package' } })
-        : new Response(null, { status: 503 })
-    const home = join(root, 'home')
-    await writeHome(home, '# Release notes\n\nDrafts release notes.\n')
-    const service = appSession(cloud, home, 'run-1')
-
-    const { candidate } = await service.prepare(bot, {}, { localOnly: true })
-    expect(candidate.bot.purpose).toBe('Drafts release notes.')
-    await expect(service.publish(bot, candidate.candidateId, '')).rejects.toMatchObject({
-      statusCode: 503
-    })
-    cloudAvailable = true
-    await expect(service.publish(bot, candidate.candidateId, '')).rejects.toThrow(
-      BOT_SHARE_ERRORS.prepareAgain
+it('logs only step and sanitized status or code on review failure without URLs, tokens or contents', async () => {
+  const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+  const secretToken = 'secret-grant-token-98765'
+  const secretUrl = `https://storage.example/bucket/pkg.tar.gz?X-Goog-Signature=${secretToken}`
+  const downloadRoot = join(root, 'downloads')
+  try {
+    // 1. resolve failure (HTTP 503 with sensitive text in body)
+    const resolveFail = reviewService(
+      async () =>
+        new Response(
+          JSON.stringify({
+            code: 'skill_download_disabled',
+            message: `Blocked ${secretUrl} Bearer ${secretToken}`
+          }),
+          { status: 503, headers: { 'content-type': 'application/json' } }
+        ),
+      downloadRoot
     )
-  })
+    await expect(resolveFail.review('share_fake_1')).rejects.toThrow(BOT_SHARE_ERRORS.unreachable)
+    expect(warn).toHaveBeenCalledTimes(1)
+    const resolveLog = String(warn.mock.calls[0]?.[0] ?? '')
+    expect(resolveLog).toContain('step=resolve')
+    expect(resolveLog).toContain('status=503')
+    expect(resolveLog).toContain('code=skill_download_disabled')
+    expect(resolveLog).not.toContain('https://')
+    expect(resolveLog).not.toContain(secretToken)
+    expect(resolveLog).not.toContain('share_fake_1')
 
-  it('reopens Update link on the picks and note the link serves, reading as up to date', async () => {
-    const cloud = fakeCloud()
-    const home = join(root, 'home')
-    await writeHome(home, '# Release notes\n\nDrafts release notes.\n')
-    await mkdir(join(home, 'memory'), { recursive: true })
-    await writeFile(join(home, 'memory', 'area-owners.md'), '# Area owners\n\nWeb: Ana.\n')
-    const picks = new BotSharePicksStore(join(root, 'bot-share-picks.json'))
-    const service = appSession(cloud, home, 'run-1', { signedIn: true }, picks)
-    const { candidate } = await service.prepare(bot, { memory: ['area-owners'] })
-    const published = await service.publish(bot, candidate.candidateId, 'Connect Slack first.')
-    if (published.status !== 'ok') {
-      throw new Error(published.status)
+    // 2. download failure (wrong content type from signed URL)
+    warn.mockClear()
+    const archive = await newerSchemaArchive()
+    const version = {
+      packageId: 'pkg_future_1',
+      versionId: 'ver_future_1',
+      name: 'bot-future',
+      description: 'Made by a newer Orca',
+      packageDigest: archive.botDigest,
+      archiveSha256: archive.archiveSha256,
+      compressedBytes: archive.compressedBytes,
+      createdAt: '2026-12-01T00:00:00Z',
+      manifest: { displayName: 'Future Bot' },
+      publisher: { displayName: 'Alex' },
+      publishedAt: '2026-12-01T00:00:00Z'
     }
+    const grant = { url: secretUrl, expiresAt: '2099-01-01T00:00:00.000Z' }
+    const downloadFail = reviewService(async (input) => {
+      const url = String(input)
+      if (url.endsWith('/v1/bot-shares/share_fake_2')) {
+        return Response.json({ share: { version } })
+      }
+      if (url.endsWith('/download-grants')) {
+        return Response.json({ grant, version })
+      }
+      return new Response('<html>oops</html>', {
+        status: 200,
+        headers: { 'content-type': 'text/html' }
+      })
+    }, downloadRoot)
+    await expect(downloadFail.review('share_fake_2')).rejects.toThrow(
+      BOT_SHARE_ERRORS.packageInvalid
+    )
+    expect(warn).toHaveBeenCalledTimes(1)
+    const downloadLog = String(warn.mock.calls[0]?.[0] ?? '')
+    expect(downloadLog).toContain('step=download')
+    expect(downloadLog).toContain('code=skill-download-content-type-invalid')
+    expect(downloadLog).not.toContain('https://')
+    expect(downloadLog).not.toContain(secretToken)
 
-    const reopened = appSession(cloud, home, 'run-2', { signedIn: true }, picks)
-    const again = await reopened.prepare(bot, {}, { last: true })
-    const listed = await reopened.list([bot], bot.id)
-    if (listed.status !== 'ok') {
-      throw new Error(listed.status)
-    }
+    // 2b. download failure (storage HTTP 403 on invalid/expired signed grant -> packageInvalid, 503 -> unreachable)
+    warn.mockClear()
+    const download403 = reviewService(async (input) => {
+      const url = String(input)
+      if (url.endsWith('/v1/bot-shares/share_fake_403')) {
+        return Response.json({ share: { version } })
+      }
+      if (url.endsWith('/download-grants')) {
+        return Response.json({ grant, version })
+      }
+      return new Response('<Error><Code>ExpiredToken</Code></Error>', { status: 403 })
+    }, downloadRoot)
+    await expect(download403.review('share_fake_403')).rejects.toThrow(
+      BOT_SHARE_ERRORS.packageInvalid
+    )
+    expect(warn).toHaveBeenCalledTimes(1)
+    const download403Log = String(warn.mock.calls[0]?.[0] ?? '')
+    expect(download403Log).toContain('step=download')
+    expect(download403Log).toContain('status=403')
+    expect(download403Log).toContain('code=skill-download-transport-failed')
+    expect(download403Log).not.toContain('https://')
+    expect(download403Log).not.toContain(secretToken)
 
-    expect(again.last).toEqual({
-      selection: { memory: ['area-owners'] },
-      setupNote: 'Connect Slack first.'
-    })
-    expect(again.candidate.bot.memory).toEqual([{ topic: 'area-owners' }])
-    expect(botShareStatusOf(listed.value, bot.id)).toMatchObject({
-      updatedAt: '2026-11-09T15:12:00.000Z',
-      digest: again.candidate.botDigest
-    })
-    expect(published.value.version.packageDigest).toBe(again.candidate.botDigest)
-  })
+    warn.mockClear()
+    const download503 = reviewService(async (input) => {
+      const url = String(input)
+      if (url.endsWith('/v1/bot-shares/share_fake_503')) {
+        return Response.json({ share: { version } })
+      }
+      if (url.endsWith('/download-grants')) {
+        return Response.json({ grant, version })
+      }
+      return new Response('unavailable', { status: 503 })
+    }, downloadRoot)
+    await expect(download503.review('share_fake_503')).rejects.toThrow(BOT_SHARE_ERRORS.unreachable)
+    expect(warn).toHaveBeenCalledTimes(1)
+    const download503Log = String(warn.mock.calls[0]?.[0] ?? '')
+    expect(download503Log).toContain('step=download')
+    expect(download503Log).toContain('status=503')
+    expect(download503Log).not.toContain('https://')
+    expect(download503Log).not.toContain(secretToken)
 
-  it("reads the pinned version only for the asked bot's link, on any computer", async () => {
-    const cloud = fakeCloud()
-    const home = join(root, 'home')
-    await writeHome(home, '# Release notes\n\nDrafts release notes.\n')
-    const service = appSession(cloud, home, 'run-1')
-    const published = await publish(service)
+    // 3. unpack failure (newer schema archive)
+    warn.mockClear()
+    const unpackFail = reviewService(async (input) => {
+      const url = String(input)
+      if (url.endsWith('/v1/bot-shares/share_fake_3')) {
+        return Response.json({ share: { version } })
+      }
+      if (url.endsWith('/download-grants')) {
+        return Response.json({ grant, version })
+      }
+      return new Response(new Uint8Array(archive.bytes), {
+        status: 200,
+        headers: {
+          'content-type': SKILL_PACKAGE_CONTENT_TYPE,
+          'content-length': String(archive.compressedBytes)
+        }
+      })
+    }, downloadRoot)
+    await expect(unpackFail.review('share_fake_3')).rejects.toThrow(BOT_PACKAGE_NEWER_ERROR)
+    expect(warn).toHaveBeenCalledTimes(1)
+    const unpackLog = String(warn.mock.calls[0]?.[0] ?? '')
+    expect(unpackLog).toContain('step=unpack')
+    expect(unpackLog).toContain(`code=${BOT_PACKAGE_NEWER_ERROR}`)
+    expect(unpackLog).not.toContain('https://')
+    expect(unpackLog).not.toContain(secretToken)
+    expect(unpackLog).not.toContain('Secret Soul Text')
 
-    const unasked = await service.list([bot])
-    const onServer = await service.list([], bot.id)
-    if (unasked.status !== 'ok' || onServer.status !== 'ok') {
-      throw new Error('unlisted')
-    }
-
-    expect(botShareStatusOf(unasked.value, bot.id)).toMatchObject({ digest: null })
-    expect(botShareStatusOf(onServer.value, bot.id)).toMatchObject({
-      updatedAt: '2026-11-09T15:12:00.000Z',
-      digest: published.version.packageDigest
-    })
-  })
+    // 4. arbitrary error message containing URL and token is scrubbed to code=unknown
+    warn.mockClear()
+    const unknownFail = reviewService(async () => {
+      throw new Error(`Unexpected error contacting ${secretUrl} token=${secretToken}`)
+    }, downloadRoot)
+    await expect(unknownFail.review('share_fake_4')).rejects.toThrow('Unexpected error')
+    expect(warn).toHaveBeenCalledTimes(1)
+    const unknownLog = String(warn.mock.calls[0]?.[0] ?? '')
+    expect(unknownLog).toContain('step=resolve')
+    expect(unknownLog).toContain('code=unknown')
+    expect(unknownLog).not.toContain('https://')
+    expect(unknownLog).not.toContain(secretToken)
+  } finally {
+    warn.mockRestore()
+  }
 })

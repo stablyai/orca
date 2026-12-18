@@ -15,7 +15,8 @@ import {
 } from '../../../../../../shared/terminal/protocol/input-modes/terminal-focus-reports'
 import {
   parsedViewportShowsParkedCursorAgentScreen,
-  terminalHasFocusReportingEnabled
+  terminalHasFocusReportingEnabled,
+  terminalOwnsDomFocus
 } from '../reattach/cursor-agent-reattach-screen'
 
 import type { ConnectPanePtySession } from '../connect-pane-pty-session'
@@ -52,12 +53,13 @@ export function bindReplayDataDrain(session: ConnectPanePtySession): void {
           return
         }
       }
-      // Reattach preserves DOM focus, so live TUIs may miss focus-in needed to unpark their cursor; inject only with ?1004h to spare bare shells.
-      const sendFocusMode = terminalHasFocusReportingEnabled(session.pane.terminal)
-      if (!session.shouldSendFocusedAgentReattachFocusIn(imageTitle) || !sendFocusMode) {
-        return
+      // The host sent ESC[O on detach, and xterm's ESC[I for the replayed ?1004h was dropped as replay input; only live-owner resets keep ?1004h.
+      if (
+        terminalOwnsDomFocus(session.pane.terminal) &&
+        terminalHasFocusReportingEnabled(session.pane.terminal)
+      ) {
+        session.transport.sendInput(TERMINAL_FOCUS_IN_SEQUENCE, 'query-reply')
       }
-      session.transport.sendInput(TERMINAL_FOCUS_IN_SEQUENCE, 'query-reply')
     })
   }
 
@@ -222,6 +224,11 @@ export function bindReplayDataDrain(session: ConnectPanePtySession): void {
   }
 
   session.scheduleReplayDataDrain = (): void => {
+    if (session.disposed) {
+      // A disposed coordinator skips the drain, so this payload would keep requeuing itself.
+      session.pendingReplayData = null
+      return
+    }
     if (replayDrainQueued) {
       return
     }

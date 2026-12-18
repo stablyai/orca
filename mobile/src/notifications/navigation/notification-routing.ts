@@ -1,7 +1,11 @@
-import { parseExecutionHostId } from '../../../../src/shared/execution-host/execution-host'
+import {
+  LOCAL_EXECUTION_HOST_ID,
+  parseExecutionHostId
+} from '../../../../src/shared/execution-host/execution-host'
 import { HOST_GROUP_ROUTE, type HostStackRouteTarget } from '../../navigation/host-stack-navigation'
-import { botGroupIdOfRoomPaneKey } from '../../../../src/shared/bots/bot-group-room-pane-key'
+import { botGroupIdOfRoomPaneKey } from '../../../../src/shared/bots/bot-notification-pane-keys'
 import { mobileSessionRouteTarget } from '../../session/mobile-session-route'
+import { mobileSessionAccessTarget } from '../../session/mobile-session-item-target'
 import type { HostCredentialStatus } from '../../host-catalog/host-profile'
 
 export type NotificationNavigationOptions = {
@@ -49,18 +53,38 @@ export function getNotificationNavigationTarget(
   const worktreeId = readNonEmptyString(record.worktreeId)
   const paneKey = readNonEmptyString(record.paneKey)
   const groupId = botGroupIdOfRoomPaneKey(paneKey)
-  // Accept only relayed servers; unknown execution hosts retain the paired desktop route.
-  const executionHost = parseExecutionHostId(readNonEmptyString(record.executionHost))
+  const rawExecutionHost = readNonEmptyString(record.executionHost)
+  const executionHost = parseExecutionHostId(rawExecutionHost)
+  const hasExecutionHost =
+    record.executionHost !== undefined &&
+    record.executionHost !== null &&
+    !(typeof record.executionHost === 'string' && rawExecutionHost === null)
+  const invalidGroupExecutionHost =
+    hasExecutionHost &&
+    rawExecutionHost?.trim() !== LOCAL_EXECUTION_HOST_ID &&
+    executionHost?.kind !== 'runtime'
+  const accessRequestId = readNonEmptyString(record.accessRequestId)
   const credentialStatus = options.credentialStatusByHostId?.get(hostId)
   return {
     hostId,
     sessionTarget: groupId
-      ? { name: HOST_GROUP_ROUTE, params: { hostId, groupId } }
+      ? invalidGroupExecutionHost
+        ? null
+        : {
+            name: HOST_GROUP_ROUTE,
+            params: {
+              hostId,
+              groupId,
+              ...(executionHost?.kind === 'runtime' ? { executionHost: executionHost.id } : {})
+            }
+          }
       : worktreeId
         ? mobileSessionRouteTarget({
             hostId,
             worktreeId,
             paneKey: paneKey ?? undefined,
+            // An access request's push opens its decision in the bot's panel.
+            ...(accessRequestId ? { botItem: mobileSessionAccessTarget(accessRequestId) } : {}),
             ...(executionHost?.kind === 'runtime' ? { executionHost: executionHost.id } : {})
           })
         : null,

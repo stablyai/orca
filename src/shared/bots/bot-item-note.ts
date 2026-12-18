@@ -8,6 +8,7 @@ import {
   type BotItemStatus
 } from './bot-items'
 import { botItemLinkNames } from './bot-item-link-names'
+import type { BotItemOwner } from './bot-item-owner'
 import type { AgentJournalPosition } from '../agent-session/journal/agent-session-journal-types'
 
 export type BotItemNoteItem = { uid: string; number: number; title: string; status: BotItemStatus }
@@ -16,7 +17,12 @@ export type BotItemNoteChange =
   | { event: 'made' }
   | { event: 'status'; from: BotItemStatus; to: BotItemStatus; note?: string }
   | { event: 'edited'; fields: string[]; doneMeans?: string | null }
-  | { event: 'commented'; text: string; images?: BotItemCommentImage[] }
+  | {
+      event: 'commented'
+      text: string
+      images?: BotItemCommentImage[]
+      question?: { id: string; text: string }
+    }
   /** `names`: each new link's short name, read against the item's links when the note was made. */
   | { event: 'linked'; refs: string[]; names?: Record<string, string> }
 
@@ -26,9 +32,9 @@ export type BotItemNoteEntry = BotItemNoteItem & BotItemNoteChange
 /** The bot's chat that made a change another chat's note shows; `title` as it was then. */
 export type BotItemNoteChat = { kind: 'chat'; chatId: string; title: string | null; home?: true }
 
-/** Who made the changes: this chat's bot, the owner, or another of the bot's chats (`'other-chat'`:
- *  one gone by then, or a note written before notes named it). */
-export type BotItemNoteBy = 'bot' | 'owner' | 'other-chat' | BotItemNoteChat
+/** Who made the changes: this chat's bot, the owner, another of the bot's chats (`'other-chat'`:
+ *  one gone by then, or a note written before notes named it), or another agent. */
+export type BotItemNoteBy = 'bot' | 'owner' | 'other-chat' | 'other-agent' | BotItemNoteChat
 
 /** Display-only journal card. `noteId` names it once, so a retried write draws it once. */
 export type AgentJournalBotItemNoteItem = {
@@ -36,6 +42,8 @@ export type AgentJournalBotItemNoteItem = {
   noteId: string
   by: BotItemNoteBy
   entries: BotItemNoteEntry[]
+  /** Owning bot of the item(s) when one known owner covers the note. */
+  owner?: BotItemOwner
 }
 
 /** A note as a chat draws it: with the quick changes folded into it (`run`, oldest first, itself
@@ -45,6 +53,31 @@ export type BotItemNoteView = Omit<AgentJournalBotItemNoteItem, 'kind'> & {
   run?: Omit<AgentJournalBotItemNoteItem, 'kind'>[]
   at?: number
   position?: AgentJournalPosition
+}
+
+/** True only for the agent's own item creation or status change (never owner/teammate writes). */
+export function isAgentOwnItemStatusNote(note: BotItemNoteView): boolean {
+  return (
+    note.by === 'bot' &&
+    note.entries.some((entry) => entry.event === 'made' || entry.event === 'status')
+  )
+}
+
+/** Each item whose status or creation a note recorded, as of its last entry in the note. */
+export function botItemNoteStatusItems(note: BotItemNoteView): BotItemNoteItem[] {
+  const statusUids = new Set<string>()
+  const latest = new Map<string, BotItemNoteItem>()
+  for (const entry of note.entries) {
+    if (entry.event === 'made' || entry.event === 'status') {
+      statusUids.add(entry.uid)
+    }
+    const { uid, number, title, status } = entry
+    latest.set(uid, { uid, number, title, status })
+  }
+  return [...statusUids].flatMap((uid) => {
+    const item = latest.get(uid)
+    return item ? [item] : []
+  })
 }
 
 function statusOf(value: unknown, fallback: BotItemStatus): BotItemStatus {

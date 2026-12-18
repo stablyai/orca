@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { startTransition, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { useAppStore } from '@/store/index'
 import { getCachedTerminalTabForWorktree } from '../controller/tab-state/terminal-tab-lookup'
 import { sanitizeTerminalLayoutPaneTitles } from '../../../../../shared/workspace-layout/terminal-topology/terminal-pane-title-sanitization'
@@ -15,9 +15,7 @@ import { isTerminalTabParked } from '../parking/output-watchers/terminal-parked-
 import { prepareTerminalPaneMount } from './terminal-pane-mount-preparation'
 import { createTerminalPaneManagerOptions } from './terminal-pane-manager-options'
 import { restoreTerminalPaneLayout } from '../layout/terminal-pane-layout-restore'
-import { runTerminalPaneBootstrapSplits } from './terminal-pane-mount-bootstrap'
 import { runBootstrapSplitInMain } from '../layout/split/terminal-pane-bootstrap-split-in-main'
-import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../../shared/workspace-layout/layout-owner-switch'
 import { installTerminalPaneMountEvents } from './terminal-pane-mount-events'
 import { cleanupTerminalPaneMount } from './terminal-pane-mount-cleanup'
 import type { UseTerminalPaneLifecycleDeps } from './terminal-pane-lifecycle-types'
@@ -62,7 +60,23 @@ export function useTerminalPaneMountLifecycle(
       Boolean(
         getCachedTerminalTabForWorktree(useAppStore.getState().tabsByWorktree, worktreeId, tabId)
       )
+    // Why: tabs mount from staggered microtasks; a pending Default-lane update makes every
+    // store-driven SyncLane commit count toward React's nested-update limit (#185).
+    // startTransition reports and swallows sync throws; rethrow so failures reach the boundary.
     const commit = (snapshots: LocalScrollbackSnapshots): void => {
+      let failure: { error: unknown } | undefined
+      startTransition(() => {
+        try {
+          mountNow(snapshots)
+        } catch (error) {
+          failure = { error }
+        }
+      })
+      if (failure) {
+        throw failure.error
+      }
+    }
+    const mountNow = (snapshots: LocalScrollbackSnapshots): void => {
       const current = latest.current
       const state = useAppStore.getState()
       if (!isCurrent()) {
@@ -94,7 +108,7 @@ export function useTerminalPaneMountLifecycle(
     )
     const retire = pending?.retire
     if (pending) {
-      setMount({ tabId, worktreeId, cwd, manager: null, phase: 'local' })
+      startTransition(() => setMount({ tabId, worktreeId, cwd, manager: null, phase: 'local' }))
       void pending.ready.catch((error) => {
         if (isCurrent()) {
           setMount({ tabId, worktreeId, cwd, manager: null, phase: 'local', failure: { error } })
@@ -103,7 +117,9 @@ export function useTerminalPaneMountLifecycle(
       void pending.local.then(
         (needsHost) => {
           if (isCurrent() && needsHost) {
-            setMount({ tabId, worktreeId, cwd, manager: null, phase: 'host' })
+            startTransition(() =>
+              setMount({ tabId, worktreeId, cwd, manager: null, phase: 'host' })
+            )
           }
         },
         () => {}
@@ -182,7 +198,7 @@ function mountTerminalPane(
     requestOpenLinksInAppPreference: deps.requestOpenLinksInAppPreference,
     onShowSessionRestoredBanner: deps.onShowSessionRestoredBanner,
     releaseWebviewDragPassthrough: releaseWebviewDragPassthrough,
-    shouldPersistLayout: () => shouldPersistLayout,
+    shouldPersistLayout: () => shouldPersistLayout && !deps.suppressLayoutPersistRef?.current,
     osc7UncHost: preparation.osc7UncHost
   }
   const manager = new PaneManager(container, createTerminalPaneManagerOptions(managerContext))
@@ -194,27 +210,18 @@ function mountTerminalPane(
   restoreTerminalPaneLayout({
     manager,
     deps,
-    refs,
-    ptyDeps,
-    initialLayoutHadBuffers: preparation.initialLayoutHadBuffers
+    ptyDeps
   })
-  if (ORCA_LAYOUT_OWNER_IS_MAIN) {
-    runBootstrapSplitInMain({
-      manager,
-      worktreeId: deps.worktreeId,
-      tabId: deps.tabId,
-      ptyDeps,
-      issueCommandSplit: deps.issueCommandSplit,
-      isActive: deps.isActive
-    })
-  } else {
-    runTerminalPaneBootstrapSplits({
-      manager,
-      ptyDeps,
-      issueCommandSplit: deps.issueCommandSplit,
-      isActive: deps.isActive
-    })
-  }
+
+  runBootstrapSplitInMain({
+    manager,
+    worktreeId: deps.worktreeId,
+    tabId: deps.tabId,
+    ptyDeps,
+    issueCommandSplit: deps.issueCommandSplit,
+    isActive: deps.isActive
+  })
+
   if (deps.issueCommandSplit) {
     deps.consumeTabIssueCommandSplit(deps.tabId)
   }

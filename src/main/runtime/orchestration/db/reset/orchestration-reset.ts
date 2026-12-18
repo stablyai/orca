@@ -1,5 +1,6 @@
 import { ORCHESTRATION_LEGACY_RUN_ID as LEGACY_RUN_ID } from '../../../../../shared/orchestration/orchestration-rpc-contract'
 import type { OrchestrationDb } from '../orchestration-db'
+import { clearWorkerMailCutoffs } from '../messages/worker-mail-cutoff'
 import { notifyPeerMailQueued } from '../../federation/peer-mail/peer-mail-waiters'
 import type { ResetRemovedWork } from '../../../../../shared/orchestration/orchestration-removed-work'
 import {
@@ -24,6 +25,9 @@ export function runResetTransaction(
     }
     this.db.exec(statements)
     this.db.exec('COMMIT')
+    if (removesDispatches) {
+      clearWorkerMailCutoffs(this.db)
+    }
     notifyPeerMailQueued(this.db)
     return watermark
   } catch (error) {
@@ -42,6 +46,7 @@ export function resetAll(this: OrchestrationDb): void {
     `
     ${OWE_REMOTE_RUN_CANCELS_SQL}
     DELETE FROM coordinator_runs;
+    DELETE FROM worker_dock_delegations;
     DELETE FROM decision_gates;
     DELETE FROM remote_questions;
     DELETE FROM question_threads;
@@ -83,7 +88,7 @@ export function resetTasks(this: OrchestrationDb): ResetRemovedWork | undefined 
     DELETE FROM decision_gates;
     DELETE FROM remote_questions;
     UPDATE question_threads
-      SET status = 'closed', closed_at = COALESCE(closed_at, datetime('now'))
+      SET status = 'closed', closed_at = COALESCE(closed_at, datetime('now')), awaiting = NULL
       WHERE status = 'pending';
     DELETE FROM legacy_mail_receipts;
     DELETE FROM legacy_operation_receipts;
@@ -116,6 +121,7 @@ export function resetMessages(this: OrchestrationDb): void {
     DELETE FROM messages;
     DELETE FROM message_dispatch_provenance;
     DELETE FROM structured_pointer_operations;
+    DELETE FROM worker_dock_delegations;
   `)
 }
 

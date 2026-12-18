@@ -7,6 +7,7 @@ import { Button } from '@/components/ui/button'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
 import type { BotAutomationRow } from '../../../../shared/bots/bot-automation-rows'
+import type { BotOnHost } from '@/lib/bot-hosts'
 import { openBotAutomation } from './bot-automation-open'
 import { BotItemNumberColumn } from './items/BotItemNumberColumn'
 import { BotRowHoverCard } from './BotPanelRow'
@@ -17,6 +18,8 @@ import { BotItemRowFace } from './items/BotItemRowFace'
 
 /** The bot an ask is from, in a group's merged Needs you; the rows under it show its face. */
 export const NeedRowBot = createContext<Bot | null>(null)
+/** The chat or place an outside ask is from in a group's Everything view. */
+export const NeedRowPlace = createContext<string | null>(null)
 
 export type NeedKind = 'approval' | 'question' | 'sign-in' | 'access' | 'stopped'
 
@@ -75,6 +78,7 @@ export function NeedRow({
   const t = useTranslate()
   useNeedsYouRowCommit()
   const face = useContext(NeedRowBot)
+  const place = useContext(NeedRowPlace)
   const descriptionId = useId()
   // One line like every row; who asks and what sits in the hover card and the description.
   const facts = (
@@ -105,7 +109,14 @@ export function NeedRow({
       </p>
     </>
   )
-  const text = <span className="block truncate text-[13px] leading-5 text-foreground">{title}</span>
+  const text = (
+    <>
+      <span className="block truncate text-[13px] leading-5 text-foreground">{title}</span>
+      {place ? (
+        <span className="block truncate text-xs leading-4 text-muted-foreground">{place}</span>
+      ) : null}
+    </>
+  )
   const body =
     number === null ? (
       text
@@ -140,6 +151,7 @@ export function NeedRow({
         )}
       </BotRowHoverCard>
       <span id={descriptionId} hidden>
+        {place ? `${place} · ` : null}
         {facts}
       </span>
       {action || skip ? (
@@ -179,14 +191,17 @@ export function actionFor(t: Translate, action: string, title: string): string {
   return t('bots.needs.actionFor', '{{action}}: {{title}}', { action, title })
 }
 
+/** An automation a sign-in stopped, stamped with its bot's host: a group lists several hosts' runs. */
+export type StoppedForSignIn = BotAutomationRow & BotOnHost
+
 /** An automation a sign-in stopped: listed beside the connector needs as context, never counted. */
 export const StoppedForSignInRow = memo(function StoppedForSignInRow({
   row
 }: {
-  row: BotAutomationRow
+  row: StoppedForSignIn
 }): React.JSX.Element {
   const t = useTranslate()
-  const { automation, latestRunId } = row
+  const { automation, latestRunId, hostId } = row
   return (
     <NeedRow
       kind="stopped"
@@ -194,7 +209,7 @@ export const StoppedForSignInRow = memo(function StoppedForSignInRow({
       detail={t('bots.needs.runSignIn', 'Couldn’t run until you sign in.')}
       action={{
         label: t('bots.needs.openRun', 'Open run'),
-        onOpen: () => openBotAutomation(automation.id, latestRunId ?? null)
+        onOpen: () => openBotAutomation(hostId, automation.id, latestRunId ?? null)
       }}
     />
   )

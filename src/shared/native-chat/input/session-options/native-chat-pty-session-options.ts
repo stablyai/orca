@@ -4,14 +4,16 @@ import type { AgentType } from '../../../agent-status/contracts/agent-status-typ
 import type {
   SessionOptionDescriptor,
   SessionOptionsSurface,
-  SessionOptionValue
+  SessionOptionValue,
+  SessionOptionValueSource
 } from '../native-chat-session-options'
 import { recordNativeChatSessionOptionCommand } from './native-chat-session-option-commands'
 import {
   applyNativeChatReportedSessionOptions,
   clearNativeChatSessionModel,
   createNativeChatSessionOptionRecord,
-  setTrackedSessionOption
+  setTrackedSessionOption,
+  type NativeChatSessionOptionRecord
 } from './native-chat-session-option-state'
 import {
   readNativeChatSessionOptionCache,
@@ -20,10 +22,11 @@ import {
 import { createSessionOptionAppliers } from './native-chat-session-option-apply'
 import {
   buildNativeChatSessionOptionSnapshot,
-  resolveEffectiveNativeChatModelId,
   withTrackedNativeChatModel,
   type NativeChatSessionOptionMode
 } from './native-chat-session-option-snapshot'
+import { adoptNativeChatValuesWithoutModel } from './native-chat-session-option-values-without-model'
+import { fillNativeChatLaunchSessionOptionGaps } from './native-chat-session-option-launch-fill'
 import type { NativeChatSessionOptionDispatchCommand } from './native-chat-session-option-dispatch'
 
 type PersistSelection = (args: {
@@ -36,7 +39,14 @@ type PersistSelection = (args: {
 
 export type NativeChatPtySessionOptionsSurface = SessionOptionsSurface & {
   recordOutgoingCommand(command: string): void
-  reportSessionOptions(values: Record<string, SessionOptionValue>): void
+  /** Fills what the chat holds no value for with the options Orca launched its agent with. */
+  fillAppliedSessionOptions(values: Readonly<Record<string, SessionOptionValue>>): void
+  /** Applies what the running agent reports. `forNewModel` holds values that are not news on their
+   *  own (an unchanged effort) but describe a model the session switches to. */
+  reportSessionOptions(
+    values: Record<string, SessionOptionValue>,
+    forNewModel?: Record<string, SessionOptionValue>
+  ): void
   replaceModels(models: CatalogModel[]): void
   /** The context window the host's model listing states for `modelId`, or null. */
   contextWindowTokens(modelId: string): number | null
@@ -51,9 +61,9 @@ export type CreateNativeChatPtySessionOptionsArgs = {
   /** The model row's name in the reader's language. */
   modelLabel: string
   canSwitchOmpModel?: boolean
-  reportedValues?: Record<string, SessionOptionValue> | null
   dispatchCommand: NativeChatSessionOptionDispatchCommand
   onAgentPicker?: () => void
+  demandModelCatalog?: () => void
   persistSelection?: PersistSelection
   onDraftValuesChanged?: (values: Record<string, SessionOptionValue>) => void
 }
@@ -79,10 +89,8 @@ export function createNativeChatPtySessionOptions(
     record = createNativeChatSessionOptionRecord(args.agent)
   }
 
-  if (args.reportedValues && applyNativeChatReportedSessionOptions(record, args.reportedValues)) {
-    writeNativeChatSessionOptionCache(args.scopeKey, record)
-  }
-  const activeModels = (): CatalogModel[] => withTrackedNativeChatModel(catalog, models, record)
+  const activeModels = (): readonly CatalogModel[] =>
+    withTrackedNativeChatModel(catalog, models, record)
   let snapshot = buildNativeChatSessionOptionSnapshot({
     catalog,
     models: activeModels(),
@@ -115,19 +123,11 @@ export function createNativeChatPtySessionOptions(
     clearNativeChatSessionModel(record)
   }
 
-  /** Resolve at commit so discovery replaces untracked seed guesses with the model the CLI actually used. */
   const setTrackedValue = (
     optionId: string,
     value: SessionOptionValue,
     source: 'applied' | 'dispatched'
-  ): string | null =>
-    setTrackedSessionOption(
-      record,
-      optionId,
-      value,
-      source,
-      resolveEffectiveNativeChatModelId(catalog, activeModels(), record)
-    )
+  ): string | null => setTrackedSessionOption(record, optionId, value, source)
 
   /** Persist only listed, selected or discovered ids; authoritative omissions prove retirement. Recheck after awaits to avoid fatal -m flags. */
   const modelIsAdoptableAsLaunchDefault = (modelId: string): boolean => {
@@ -166,9 +166,24 @@ export function createNativeChatPtySessionOptions(
     setTrackedValue
   })
 
+  const pendingOptions = new Map<string, number>()
+
   return {
+    ...(args.demandModelCatalog ? { demandModelCatalog: args.demandModelCatalog } : {}),
     getSnapshot: () => snapshot,
-    setOption: appliers.setOption,
+    setOption: async (id, value) => {
+      pendingOptions.set(id, (pendingOptions.get(id) ?? 0) + 1)
+      try {
+        return await appliers.setOption(id, value)
+      } finally {
+        const next = (pendingOptions.get(id) ?? 1) - 1
+        if (next <= 0) {
+          pendingOptions.delete(id)
+        } else {
+          pendingOptions.set(id, next)
+        }
+      }
+    },
     invokeAction: appliers.invokeAction,
     subscribe: (listener) => {
       listeners.add(listener)
@@ -189,8 +204,23 @@ export function createNativeChatPtySessionOptions(
         args.onAgentPicker?.()
       }
     },
-    reportSessionOptions: (values) => {
-      if (applyNativeChatReportedSessionOptions(record, values)) {
+    fillAppliedSessionOptions: (values) => {
+      const filled = fillNativeChatLaunchSessionOptionGaps(record, catalog, values, () => {
+        adoptOfferedValuesWithoutModel(record, activeModels(), record.model?.value)
+      })
+      if (filled) {
+        publish()
+      }
+    },
+    reportSessionOptions: (values, forNewModel) => {
+      const targetModel = typeof values.model === 'string' ? values.model : record.model?.value
+      const reported = {
+        ...carriedValues(record, values, forNewModel, pendingOptions),
+        ...values
+      }
+      const offered = offeredValues(activeModels(), targetModel, reported)
+      const changed = applyNativeChatReportedSessionOptions(record, offered)
+      if (adoptOfferedValuesWithoutModel(record, activeModels(), offered.model) || changed) {
         publish()
       }
     },
@@ -202,4 +232,64 @@ export function createNativeChatPtySessionOptions(
     contextWindowTokens: (modelId) =>
       models.find((model) => model.id === modelId)?.contextWindowTokens ?? null
   }
+}
+
+/** Known values describe the reported model where the session switches to it, or where it already
+ *  runs it (a chip pick just confirmed) without a value the user chose. */
+function carriedValues(
+  record: NativeChatSessionOptionRecord,
+  values: Record<string, SessionOptionValue>,
+  forNewModel: Record<string, SessionOptionValue> | undefined,
+  pendingOptions: ReadonlyMap<string, number>
+): Record<string, SessionOptionValue> {
+  const targetModel = typeof values.model === 'string' ? values.model : record.model?.value
+  if (!forNewModel || typeof targetModel !== 'string' || !targetModel) {
+    return {}
+  }
+  const switches = typeof values.model === 'string' && values.model !== record.model?.value
+  const tracked = record.valuesByModel[targetModel]
+  return Object.fromEntries(
+    Object.entries(forNewModel).filter(
+      ([id]) => switches || (!pendingOptions.has(id) && !isUserChoice(tracked?.[id]?.source))
+    )
+  )
+}
+
+function isUserChoice(source: SessionOptionValueSource | undefined): boolean {
+  return source === 'applied' || source === 'dispatched'
+}
+
+function adoptOfferedValuesWithoutModel(
+  record: NativeChatSessionOptionRecord,
+  models: readonly CatalogModel[],
+  modelId: SessionOptionValue | undefined
+): boolean {
+  const slot = record.valuesWithoutModel
+  if (!slot || typeof modelId !== 'string' || !modelId) {
+    return false
+  }
+  const slotValues = Object.fromEntries(Object.entries(slot).map(([id, { value }]) => [id, value]))
+  const offeredIds = Object.keys(offeredValues(models, modelId, slotValues))
+  return adoptNativeChatValuesWithoutModel(record, modelId, offeredIds)
+}
+
+/** Keeps the reported values the receiving model offers; a hook can name a model the user already
+ *  switched away from, so values are checked against the model they land on. */
+function offeredValues(
+  models: readonly CatalogModel[],
+  modelId: SessionOptionValue | undefined,
+  values: Record<string, SessionOptionValue>
+): Record<string, SessionOptionValue> {
+  const options = models.find((model) => model.id === modelId)?.options ?? []
+  return Object.fromEntries(
+    Object.entries(values).filter(([id, value]) => {
+      if (id === 'model') {
+        return true
+      }
+      const kind = options.find((option) => option.id === id)?.kind
+      return kind?.type === 'select'
+        ? kind.choices.some((choice) => choice.value === value)
+        : kind?.type === 'boolean' && typeof value === 'boolean'
+    })
+  )
 }

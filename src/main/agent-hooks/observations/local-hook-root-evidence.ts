@@ -7,6 +7,7 @@ import {
 import { createLocalHookRootEvidenceReader } from '../../../shared/agent-hook-listener/presence/hook-process-root-evidence-reader'
 import { getPtyIdForPaneKey } from '../../ipc/pty/pane/key-state'
 import { getLocalPtyProvider } from '../../ipc/pty/provider/registry'
+import { createWindowsHookRootEvidenceReader } from './windows-hook-root-evidence'
 
 /** Hooks posted on this host name panes its own provider owns; their roots come from that
  *  provider's inventory, read lazily because daemon swaps replace the provider. */
@@ -15,10 +16,11 @@ export function installLocalHookRootEvidence(server: AgentHookServer): LocalPtyI
     getPtyId: getPtyIdForPaneKey,
     listProcesses: () => getLocalPtyProvider().listProcesses()
   })
-  if (process.platform !== 'win32') {
-    server.setHookRootEvidenceReader(
-      createLocalHookRootEvidenceReader(createLocalHookPaneRootResolver(readInventory))
-    )
-  }
+  const resolveRoot = createLocalHookPaneRootResolver(readInventory)
+  server.setHookRootEvidenceReader(
+    process.platform === 'win32'
+      ? createWindowsHookRootEvidenceReader(resolveRoot)
+      : createLocalHookRootEvidenceReader(resolveRoot)
+  )
   return readInventory
 }

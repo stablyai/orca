@@ -22,6 +22,15 @@ export type AgentSessionProviderRemoteControl = {
 /** The person's saved choice for one chat; absent follows the global setting. */
 export type AgentSessionProviderRemoteControlChoice = 'on' | 'off'
 
+/** A chat status summary's Remote Control fields. */
+export type AgentSessionProviderRemoteControlStatus = {
+  /** The provider's own remote link for the running child (Claude Code's Remote Control); absent
+   *  while off, while no child runs, and from older hosts. */
+  providerRemoteControl?: AgentSessionProviderRemoteControl
+  /** The person's saved Remote Control choice for this chat; absent follows the global setting. */
+  providerRemoteControlChoice?: AgentSessionProviderRemoteControlChoice
+}
+
 export function isAgentSessionProviderRemoteControlChoice(
   value: unknown
 ): value is AgentSessionProviderRemoteControlChoice {

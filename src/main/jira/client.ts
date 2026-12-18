@@ -14,7 +14,6 @@ import {
   deleteToken,
   getSiteFile,
   inSiteRegistryOrder,
-  hasStoredToken,
   readToken,
   saveToken,
   writeSiteFile,
@@ -73,12 +72,14 @@ async function readClients(
 
 export async function getStatus(): Promise<JiraConnectionStatus> {
   const file = await getSiteFile()
-  const presence = await Promise.all(file.sites.map((site) => hasStoredToken(site.id)))
-  const sites = file.sites.filter((_, index) => presence[index])
+  // getSiteFile already filters out sites without a stored token.
+  const sites = file.sites
   const activeSite = sites.find((site) => site.id === file.activeSiteId) ?? sites[0] ?? null
-  const credentialError = (
-    await Promise.all(sites.map((site) => getCredentialError(site.id)))
-  ).find((message) => message !== undefined)
+  const credentialError = sites.length
+    ? (await Promise.all(sites.map((site) => getCredentialError(site.id)))).find(
+        (message) => message !== undefined
+      )
+    : undefined
   let credentialProtection: 'plaintext' | null = null
   for (const site of sites) {
     if ((await getSiteTokenProtection(site.id)) === 'plaintext') {
@@ -220,8 +221,21 @@ export async function testConnection(
   }
 }
 
-export async function clearToken(siteId: string): Promise<void> {
+export async function clearToken(failedClient: JiraClientForSite): Promise<void> {
   await inSiteRegistryOrder(async () => {
+    const siteId = failedClient.site.id
+    let currentClient: JiraClientForSite | undefined
+    try {
+      currentClient = (await readClients(siteId))[0]
+    } catch (error) {
+      if (error instanceof CredentialDecryptionError) {
+        return
+      }
+      throw error
+    }
+    if (!currentClient || currentClient.authorization !== failedClient.authorization) {
+      return
+    }
     await deleteToken(siteId)
     clearAttachmentImagesForSite(siteId)
     const file = await getSiteFile()

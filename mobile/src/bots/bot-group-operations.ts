@@ -1,5 +1,13 @@
+import { randomV4Uuid } from '../platform/random-v4-uuid'
 import * as z from 'zod'
-import { BotGroupSchema, BotGroupMessageSchema } from '../../../src/shared/bots/bot-group-schema'
+import { isAdmissibleAgentJournalRenderItem } from '../../../src/shared/agent-session/journal/agent-session-journal-schemas'
+import type { AgentJournalRenderItem } from '../../../src/shared/agent-session/journal/agent-session-journal-types'
+import {
+  BotGroupSchema,
+  BotGroupMessageSchema,
+  BotGroupPostedReplySchema
+} from '../../../src/shared/bots/bot-group-schema'
+import { BotGroupReplyPosition } from '../../../src/shared/bots/bot-group-command-schemas'
 import { bindDeferredRpcOperation, defineRpcOperation } from '../transport/rpc/rpc-operation'
 import { rpcResultVariant } from '../transport/rpc/rpc-operation-result-reader'
 
@@ -23,7 +31,24 @@ export const groupRead = bindDeferredRpcOperation(
       z.object({
         group: BotGroupSchema,
         messages: z.array(BotGroupMessageSchema),
+        replies: z.array(BotGroupPostedReplySchema).optional(),
+        nextReply: BotGroupReplyPosition.optional(),
+        replyCursor: z.number().int().nonnegative().optional(),
         hasEarlier: z.boolean()
+      })
+    )
+  })
+)
+export const groupTurnRows = bindDeferredRpcOperation(
+  defineRpcOperation({
+    name: 'bot-groups.turn-rows',
+    method: 'bots.groups.turnRows',
+    acceptance: 'require-result-or-throw-message',
+    barrier: 'after-caller-barrier',
+    read: rpcResultVariant(
+      'group-turn-rows',
+      z.object({
+        items: z.array(z.custom<AgentJournalRenderItem>(isAdmissibleAgentJournalRenderItem))
       })
     )
   })
@@ -71,6 +96,28 @@ export const groupStop = bindDeferredRpcOperation(
     )
   })
 )
+export const groupNewThread = bindDeferredRpcOperation(
+  defineRpcOperation({
+    name: 'bot-groups.new-thread',
+    method: 'bots.groups.newThread',
+    acceptance: 'require-result-or-throw-message',
+    barrier: 'after-caller-barrier',
+    read: rpcResultVariant(
+      'group-thread',
+      z.object({ group: BotGroupSchema, threadId: z.string().min(1) })
+    )
+  })
+)
+/** A group's place among the Bots section's rows, as a drag on the desktop saves it. */
+export const groupReorder = bindDeferredRpcOperation(
+  defineRpcOperation({
+    name: 'bot-groups.reorder',
+    method: 'bots.groups.reorder',
+    acceptance: 'require-result-or-throw-message',
+    barrier: 'after-caller-barrier',
+    read: rpcResultVariant('group-reordered', z.object({ ok: z.literal(true) }))
+  })
+)
 export const groupDelete = bindDeferredRpcOperation(
   defineRpcOperation({
     name: 'bot-groups.delete',
@@ -96,3 +143,22 @@ export const botRoster = bindDeferredRpcOperation(
     )
   })
 )
+
+export async function sendGroupPost(
+  client: Parameters<typeof groupSend.request>[0],
+  post: Omit<Parameters<typeof groupSend.request>[1], 'messageId' | 'followUps'> & {
+    queueFollowUps: boolean | null
+  }
+) {
+  const { images, queueFollowUps, ...fields } = post
+  return groupSend.interpret(
+    await groupSend.request(client, {
+      ...fields,
+      messageId: randomV4Uuid(),
+      ...(queueFollowUps === null
+        ? {}
+        : { followUps: queueFollowUps ? ('queue' as const) : ('steer' as const) }),
+      ...(images?.length ? { images } : {})
+    })
+  )
+}

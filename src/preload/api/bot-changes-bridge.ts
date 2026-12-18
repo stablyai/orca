@@ -1,11 +1,11 @@
-import { ipcRenderer } from 'electron'
+import { subscribeToIpc } from './subscribe-to-ipc'
 import type { PreloadApi } from '../api-types'
-import { readBotChangeScope } from '../../shared/bots/bot-change-scope'
+import { readBotChangeScopeWithItems } from '../../shared/bots/bot-change-scope'
 
 export const botChangesApi = {
   onChanged: (callback) => {
-    const listener = (_event: unknown, scope?: unknown): void => callback(readBotChangeScope(scope))
-    ipcRenderer.on('bots:changed', listener)
-    return () => ipcRenderer.removeListener('bots:changed', listener)
+    const listener = (_event: unknown, scope?: unknown): void =>
+      callback(readBotChangeScopeWithItems(scope))
+    return subscribeToIpc('bots:changed', listener)
   }
 } satisfies PreloadApi['botChanges']

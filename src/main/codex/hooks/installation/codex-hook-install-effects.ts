@@ -26,11 +26,11 @@ import type { CodexHookHashes } from '../../trust/hooks/codex-hook-trust-derivat
 import { writeCodexHookApprovalsBeforeEntries } from '../../trust/hooks/codex-hook-approval-first-write'
 import { removeStaleRuntimeHookTrustEntries } from '../../trust/hooks/codex-hook-trust-cleanup'
 import {
+  invalidateCodexRuntimeHookTrustProvenance,
   promoteCodexRuntimeHookApprovalsToSystem,
   snapshotCodexRuntimeHookTrustProvenance
 } from '../../trust/hooks/hook-trust-promotion'
 import {
-  applyMirroredRuntimeUserHookTrustStates,
   getRuntimeHooksWithSystemUserHooks,
   moveMirroredRuntimeUserTrustAfterManagedStatusHook
 } from '../../trust/hooks/codex-hook-user-mirroring'
@@ -107,7 +107,10 @@ export function writeCodexHookInstallEffects(
     hookPlan.trustEntries,
     listedLabels
   )
-  const mirroredTrustEntries: CodexTrustEntry[] = mirroredUserTrustEntries.map(({ entry }) => entry)
+  // The enabled state goes in the first write so an interrupted pass never leaves a disable enabled.
+  const mirroredTrustEntries: CodexTrustEntry[] = mirroredUserTrustEntries.map(
+    ({ entry, enabled }) => ({ ...entry, enabled })
+  )
   const managedTrustEntries: CodexTrustEntry[] = []
   const trustSourcePath = getCodexExplicitHomeHookSourcePath(configPath)
   for (const eventName of CODEX_EVENTS) {
@@ -150,6 +153,7 @@ export function writeCodexHookInstallEffects(
   config.hooks = nextHooks
   writeManagedScript(scriptPath, getManagedScript())
   try {
+    invalidateCodexRuntimeHookTrustProvenance(runtimeHomePath)
     // Config mirroring and approvals need the home before hooks.json creates it.
     mkdirSync(runtimeHomePath, { recursive: true })
     const mirrored = syncSystemConfigIntoManagedCodexHome({
@@ -170,7 +174,6 @@ export function writeCodexHookInstallEffects(
     // Reconcile revoked system approvals too; retaining old runtime trust would leave hooks approved.
     upsertHookTrustEntries(tomlPath, mirroredTrustEntries)
     removeStaleRuntimeHookTrustEntries(tomlPath, configPath, trustEntries)
-    applyMirroredRuntimeUserHookTrustStates(tomlPath, mirroredUserTrustEntries)
   } catch (error) {
     return { kind: 'status', status: trustWriteError(configPath, true, error) }
   }

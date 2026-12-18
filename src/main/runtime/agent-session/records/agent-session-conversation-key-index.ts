@@ -9,11 +9,12 @@ import {
   listAgentSessionConversations,
   type AgentSessionStoreState
 } from './agent-session-store-state'
+import { clearSuccessor } from './agent-session-sender-identity-revision'
 
 /** What keys may depend on: a write that leaves these alone (a lease renewal) moves no key. */
 type AgentSessionConversationKeyInputs = Pick<
   AgentSessionConversationView,
-  'provider' | 'location' | 'providerHandleChain'
+  'provider' | 'location' | 'providerHandleChain' | 'conversationCommand'
 >
 
 /** The lookup keys one chat answers to. Pass a module-level function: the store keeps one index
@@ -26,6 +27,17 @@ const nativeIdKeys: AgentSessionConversationKeys = (view) =>
   view.providerHandleChain.map(({ handle }) => handle.nativeId)
 
 const scopeKeys: AgentSessionConversationKeys = (view) => [agentSessionScopeKey(view.location)]
+
+/** A chat's workspace id: the one key function every per-workspace read shares, so the store keeps one
+ *  workspace index. */
+export const workspaceConversationKeys: AgentSessionConversationKeys = (view) => [
+  view.location.workspaceId
+]
+
+const clearedIntoKeys: AgentSessionConversationKeys = (view) => {
+  const successor = clearSuccessor(view)
+  return successor !== null ? [successor] : []
+}
 
 type MovedChat = {
   before: AgentSessionConversationView | null
@@ -78,6 +90,11 @@ export class AgentSessionConversationKeyIndexes {
   /** The chat whose handle chain names `nativeId`; with several, the first in listing order. */
   providerAliasOwner(state: AgentSessionStoreState, nativeId: string): string | null {
     return this.get(state, nativeIdKeys).first(nativeId)
+  }
+
+  /** The chats a committed `/clear` continued into `sessionId`, in listing order. */
+  clearedFrom(state: AgentSessionStoreState, sessionId: string): string[] {
+    return this.get(state, clearedIntoKeys).sessionIds(sessionId)
   }
 
   applyCommitted(
@@ -217,6 +234,7 @@ function sameKeyInputs(
     !!before &&
     !!after &&
     before.provider === after.provider &&
+    clearSuccessor(before) === clearSuccessor(after) &&
     agentSessionExecutionLocationsEqual(before.location, after.location) &&
     before.providerHandleChain.length === after.providerHandleChain.length &&
     before.providerHandleChain.every((link, index) => {
