@@ -19,10 +19,11 @@ export class AgyAccountProcessTracker {
   otherAccountRunning = (sel: string | null): boolean =>
     [...this.confirmedCounts.keys(), ...this.unconfirmedCounts.keys()].some((k) => k !== sel)
   beginSwitch = (target: string | null) => {
+    const openedAt = this.driftGen
     const active = { target, drifted: new Map<string, number>() }
     this.pendingSwitch = active
     return {
-      confirmReadback: (at: number) =>
+      confirmReadback: (at = openedAt) =>
         this.pendingSwitch === active &&
         active.drifted.forEach((g, k) => g <= at && active.drifted.delete(k)),
       end: () => {

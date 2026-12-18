@@ -214,15 +214,18 @@ async function prepareLogin(
       }
       return settledNow
     }
+    const readAt =
+      quietNow && 'credential' in quietNow ? observedAt : deps.launchRestore?.driftGeneration?.()
     const { vault, current, fingerprint, identifiedByLookup } = await deps.reconcile(
       undefined,
       quietNow
     )
+    outerSwitch?.confirmReadback(readAt)
     seen.login = current
     const selected = vault.accounts.find((account) => account.id === vault.selectedAccountId)
     if (!vault.selectedAccountId || (selected && current && deps.matches(selected, current))) {
       if (vault.selectedAccountId) {
-        deps.launchRestore?.onLoginObserved?.(vault.selectedAccountId, observedAt)
+        deps.launchRestore?.onLoginObserved?.(vault.selectedAccountId, readAt)
       }
       return vault.selectedAccountId ?? ''
     }

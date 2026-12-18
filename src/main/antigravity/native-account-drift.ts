@@ -1,6 +1,6 @@
 import type { AntigravityAccountStore, AntigravityAccountVault } from './native-account-store'
 import type { AntigravityNativeCredential } from './native-credential-codec'
-export type SwitchHandle = { confirmReadback: (at: number) => void; end: () => void }
+export type SwitchHandle = { confirmReadback: (at?: number) => void; end: () => void }
 export type AntigravityLaunchRestore = {
   signInHoldsLogin: () => boolean
   mayHaveDrifted: (accountId: string) => boolean
@@ -14,11 +14,8 @@ export const sanitizeDriftingAccountIds = (
   sel: string | null,
   saved: ReadonlySet<string>
 ): string[] => {
-  if (sel === null || !Array.isArray(raw)) {
-    return []
-  }
   const ok = (id: unknown): id is string => typeof id === 'string' && saved.has(id) && id !== sel
-  return [...new Set(raw.filter(ok))]
+  return sel === null || !Array.isArray(raw) ? [] : [...new Set(raw.filter(ok))]
 }
 export const restoresAtLaunch = (
   restore: AntigravityLaunchRestore | undefined,
@@ -40,10 +37,8 @@ export const openSwitchTracker = (
     onReadback: () => {
       const readAt = restore?.driftGeneration?.()
       return () => {
-        if (readAt !== undefined) {
-          sw?.confirmReadback(readAt)
-          at = readAt
-        }
+        sw?.confirmReadback(readAt)
+        at = readAt
       }
     },
     rethrow: (promote: boolean, error: unknown): never => {
@@ -101,10 +96,7 @@ export async function syncAntigravityDriftingAccounts(
     if (prev.length === next.length && next.every((id) => prev.includes(id))) {
       return
     }
-    delete v.driftingAccountIds
-    if (next.length) {
-      v.driftingAccountIds = next
-    }
-    await store.write(v)
+    const { driftingAccountIds: _, ...rest } = v
+    await store.write(next.length ? { ...rest, driftingAccountIds: next } : rest)
   })
 }

@@ -289,7 +289,7 @@ export async function commitAntigravityAccountSelection(
       applied.finish()
       return next
     })
-    .catch((error: unknown) => sw.rethrow(reported && previousSelected === id, error))
+    .catch((error: unknown) => sw.rethrow(previousSelected === id, error))
     .finally(sw.end)
   if (!reported && latestPrevious !== id) {
     switched?.(latestPrevious)
