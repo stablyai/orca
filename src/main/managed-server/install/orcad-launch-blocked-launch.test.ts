@@ -1,5 +1,5 @@
 // Any launch the slot guard refuses reads as its check, on every path, and counts toward the cap.
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type * as ExecModule from '../../ssh/remote-exec/remote-exec-command'
 import { getRemoteHostPlatform } from '../../ssh/remote-host/ssh-remote-platform'
 import type { OrcadHostTransport } from './orcad-host-transport'
@@ -10,9 +10,9 @@ import { readyLine } from '../activation/orcad-activation-host-test-harness'
 import { recoverInterruptedOrcadActivation } from '../activation/orcad-activation-recovery'
 import { orcadActivationTransactionRoot } from '../activation/orcad-activation-transaction'
 import {
-  endOrcadLaunchBlockStreak,
+  endOrcadLaunchBlockStreaksOn,
   OrcadLaunchBlockedError,
-  orcadLaunchBlockStreakKey
+  setOrcadLaunchBlockClockForTests
 } from '../activation/orcad-launch-blocked'
 
 const host = vi.hoisted((): { blocked: string | null; liveness: string | null } => ({
@@ -53,10 +53,21 @@ const target = {
 // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the mocked execCommand answers every command.
 const conn = target as unknown as OrcadHostTransport
 
+// The streak's time floor reads this clock; tests move it by hand, never by waiting.
+let clockMs = 0
+const SECOND = 1_000
+
+beforeEach(() => {
+  clockMs = 0
+  setOrcadLaunchBlockClockForTests(() => clockMs)
+})
+
 afterEach(() => {
+  setOrcadLaunchBlockClockForTests(null)
   host.blocked = null
   host.liveness = null
-  endOrcadLaunchBlockStreak(orcadLaunchBlockStreakKey(conn, ACTIVATION_ROOT))
+  // Not through endOrcadLaunchBlockStreak, so a broken reset there can't pass by a clean slate.
+  endOrcadLaunchBlockStreaksOn(conn)
 })
 
 function launch(blocked: string | null): ReturnType<typeof launchOrcadAndAwaitReadiness> {
@@ -75,7 +86,9 @@ function launch(blocked: string | null): ReturnType<typeof launchOrcadAndAwaitRe
   )
 }
 
-async function refusal(blocked: string): Promise<OrcadLaunchBlockedError> {
+/** A refusal `afterSeconds` after the previous one. */
+async function refusal(blocked: string, afterSeconds = 0): Promise<OrcadLaunchBlockedError> {
+  clockMs += afterSeconds * SECOND
   const error = await launch(blocked).catch((caught: unknown) => caught)
   if (!(error instanceof OrcadLaunchBlockedError)) {
     throw new Error(`expected a launch refusal, got ${String(error)}`)
@@ -95,12 +108,25 @@ describe('a launch the slot guard refuses, outside any activation recovery', () 
     expect(error.message).not.toMatch(/orcad_|ORCAD_LAUNCH_BLOCKED|Command "/u)
   })
 
-  it('retries self-clearing checks until three refuse without a start in between', async () => {
+  // A reconnect ladder strikes 3 times within seconds; BAD_META only clears after 30 s.
+  it('keeps retrying self-clearing checks until 35 s have passed since the first', async () => {
     expect((await refusal('M2')).retry).toBe(true)
-    expect((await refusal('M1')).retry).toBe(true)
-    const third = await refusal('S1')
-    expect(third.retry).toBe(false)
-    expect(third.message).toContain('refused 3 times without a successful start in between')
+    expect((await refusal('M1', 1)).retry).toBe(true)
+    const third = await refusal('U:BAD_META', 2)
+    expect(third.retry).toBe(true)
+    expect(third.message).toContain('This usually clears by itself')
+    expect((await refusal('M1', 31.9)).retry).toBe(true)
+    const surfaced = await refusal('S1', 0.1)
+    expect(surfaced.retry).toBe(false)
+    expect(surfaced.message).toContain(
+      'kept refusing for over 35 seconds (3 times or more) without a successful start in between'
+    )
+  })
+
+  it('needs 3 refusals even after 35 s', async () => {
+    expect((await refusal('M2')).retry).toBe(true)
+    expect((await refusal('M2', 60)).retry).toBe(true)
+    expect((await refusal('M2', 1)).retry).toBe(false)
   })
 
   // Every WSL and SSH connect runs recovery right before it launches; with nothing to recover
@@ -119,28 +145,32 @@ describe('a launch the slot guard refuses, outside any activation recovery', () 
     const retries: boolean[] = []
     for (let attempt = 0; attempt < 4; attempt += 1) {
       await nothingToRecover()
-      retries.push((await refusal('M1')).retry)
+      retries.push((await refusal('M1', 20)).retry)
     }
     expect(retries).toEqual([true, true, false, false])
   })
 
   it('starts counting again after a connect that found the active server live and ready', async () => {
     expect((await refusal('M1')).retry).toBe(true)
-    expect((await refusal('M1')).retry).toBe(true)
+    expect((await refusal('M1', 40)).retry).toBe(true)
     const installDir = '/home/u/.orca-remote/orcad-0.1.0+aa01'
     host.liveness = orcadLivenessProbeCommand(getRemoteHostPlatform('linux-x64'), installDir)
     await probeActiveOrcadReadiness(
       { conn, host: getRemoteHostPlatform('linux-x64'), remoteInstallDir: installDir },
       { fullVersion: '0.1.0+aa01', buildHash: 'abc123def4567890' }
     )
-    expect((await refusal('M1')).retry).toBe(true)
+    // Without the reset this third refusal, 40 s after the first, would surface.
+    expect((await refusal('M1', 1)).retry).toBe(true)
   })
 
   it('starts counting again after a launch that became ready', async () => {
     expect((await refusal('M2')).retry).toBe(true)
-    expect((await refusal('M2')).retry).toBe(true)
+    expect((await refusal('M2', 40)).retry).toBe(true)
     await expect(launch(null)).resolves.toMatchObject({ state: 'ready' })
-    expect((await refusal('M2')).retry).toBe(true)
-    expect((await refusal('M2')).retry).toBe(true)
+    // Both the count and the time start again: 3 refusals within 20 s of the new first one retry.
+    expect((await refusal('M2', 10)).retry).toBe(true)
+    expect((await refusal('M2', 10)).retry).toBe(true)
+    expect((await refusal('M2', 10)).retry).toBe(true)
+    expect((await refusal('M2', 15)).retry).toBe(false)
   })
 })

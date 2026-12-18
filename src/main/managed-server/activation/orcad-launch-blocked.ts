@@ -70,11 +70,23 @@ export function describeOrcadLaunchCheck(reason: string): string {
 
 /** Self-clearing refusals on one host, since its last settled launch or recovery, before they are surfaced as lasting. */
 export const ORCAD_LAUNCH_BLOCK_RETRY_LIMIT = 3
+/**
+ * ...and how long they must have kept refusing since the first: past the guard's 30 s old-lock
+ * pass (BAD_META), so a reconnect ladder gives a self-clearing check about as long as before.
+ */
+export const ORCAD_LAUNCH_BLOCK_RETRY_FLOOR_MS = 35_000
 
 const RESTART_WSL =
   'for WSL, run wsl --shutdown, which also stops every other distro and Docker Desktop'
 
-const streaks = new Map<string, number>()
+const streaks = new Map<string, { count: number; firstAt: number }>()
+// Monotonic, so a wall-clock jump can neither end a streak early nor stretch it.
+let streakClock = (): number => performance.now()
+
+/** Test seam: the clock the streak's time floor reads; null restores the monotonic clock. */
+export function setOrcadLaunchBlockClockForTests(clock: (() => number) | null): void {
+  streakClock = clock ?? ((): number => performance.now())
+}
 
 /** One streak per host and activation root, shared by every launch and recovery there. */
 export function orcadLaunchBlockStreakKey(
@@ -95,15 +107,21 @@ export function orcadLaunchBlockStreakKey(
 /**
  * Counts this refusal on `hostKey` and says whether it should still be retried silently: a
  * self-clearing code is, until ORCAD_LAUNCH_BLOCK_RETRY_LIMIT of them (any mix, such as M1 then
- * M2) have refused since the host's last settled recovery.
+ * M2) have refused since the host's last settled start AND the first of them is at least
+ * ORCAD_LAUNCH_BLOCK_RETRY_FLOOR_MS old.
  */
 export function retryOrcadLaunchBlock(hostKey: string, reason: string): boolean {
   if (!orcadLaunchBlockClearsItself(reason)) {
     return false
   }
-  const count = (streaks.get(hostKey) ?? 0) + 1
-  streaks.set(hostKey, count)
-  return count < ORCAD_LAUNCH_BLOCK_RETRY_LIMIT
+  const now = streakClock()
+  const prior = streaks.get(hostKey)
+  const streak = { count: (prior?.count ?? 0) + 1, firstAt: prior?.firstAt ?? now }
+  streaks.set(hostKey, streak)
+  return (
+    streak.count < ORCAD_LAUNCH_BLOCK_RETRY_LIMIT ||
+    now - streak.firstAt < ORCAD_LAUNCH_BLOCK_RETRY_FLOOR_MS
+  )
 }
 
 /** Only a settled start ends that host's streak: a ready launch, or a recovery that relaunched and finished. */
@@ -149,7 +167,7 @@ export function describeOrcadLaunchBlocked(
   const transient = orcadLaunchBlockClearsItself(reason)
   const since = context === 'recovery' ? 'a recovery' : 'a successful start'
   const repeated = transient
-    ? `Launch checks that usually clear by themselves refused ${ORCAD_LAUNCH_BLOCK_RETRY_LIMIT} times without ${since} in between, so this is not clearing by itself. `
+    ? `Launch checks that usually clear by themselves kept refusing for over ${ORCAD_LAUNCH_BLOCK_RETRY_FLOOR_MS / 1000} seconds (${ORCAD_LAUNCH_BLOCK_RETRY_LIMIT} times or more) without ${since} in between, so this is not clearing by itself. `
     : ''
   const then =
     context === 'recovery'

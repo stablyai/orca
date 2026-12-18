@@ -1,6 +1,6 @@
 // A recovery launch the slot guard refuses must say why, and only a mutex wait stays a silent retry.
 import { spawnSync } from 'node:child_process'
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type * as ExecCommandModule from '../../ssh/remote-exec/remote-exec-command'
 import { getRemoteHostPlatform } from '../../ssh/remote-host/ssh-remote-platform'
 import { sshCommandExitError } from '../../ssh/remote-exec/remote-exec-command'
@@ -27,7 +27,8 @@ import {
   orcadLaunchBlockClearsItself,
   orcadLaunchBlockedReason,
   OrcadLaunchBlockedError,
-  orcadRecoveryRefusalError
+  orcadRecoveryRefusalError,
+  setOrcadLaunchBlockClockForTests
 } from './orcad-launch-blocked'
 import { orcadLaunchCommand } from '../install/orcad-remote-launch'
 
@@ -77,7 +78,15 @@ const slot = {
   sleep: async () => undefined
 }
 
+// The streak's time floor reads this clock; tests move it by hand, never by waiting.
+let clockMs = 0
+beforeEach(() => {
+  clockMs = 0
+  setOrcadLaunchBlockClockForTests(() => clockMs)
+})
+
 afterEach(() => {
+  setOrcadLaunchBlockClockForTests(null)
   transport.host = null
   transport.launchBlocked = null
   // The streak is per process: clear every host these tests use.
@@ -184,11 +193,16 @@ describe('recovery whose relaunch the slot guard refuses', () => {
     expect(await attempt('GENERIC')).toBe(retried)
     // Alternating codes still add up.
     expect(await attempt('M2')).toBe(retried)
+    // Three or more, yet all within 35 s of the first: still retried.
+    expect(await attempt('S1')).toBe(retried)
+    clockMs += 35_000
     expect(await attempt('S1')).toBe(surfaced)
     transport.launchBlocked = 'M1'
     const last = await recoverInterruptedOrcadActivation(named)
     const reason = 'reason' in last ? last.reason : ''
-    expect(reason).toContain('refused 3 times without a recovery in between')
+    expect(reason).toContain(
+      'kept refusing for over 35 seconds (3 times or more) without a recovery in between'
+    )
     expect(reason).toContain('wsl --shutdown')
     expect(host.journal).not.toBeNull()
     // Each host counts on its own.
@@ -224,6 +238,8 @@ describe('recovery whose relaunch the slot guard refuses', () => {
     transport.launchBlocked = null
     await expect(wakeStoppedManagedOrcad(named)).resolves.toMatchObject({ outcome: 'serving' })
     interruptedHost('M1')
+    // Without the reset this third refusal, 40 s after the first, would surface.
+    clockMs += 40_000
     expect(await attempt()).toBe('orcad_recovery_unverifiable')
   })
 
