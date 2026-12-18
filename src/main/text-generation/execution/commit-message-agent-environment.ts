@@ -1,5 +1,5 @@
 import type { ClaudeRuntimeAuthPreparation } from '../../claude-accounts/runtime-auth/runtime-auth-types'
-import { applyClaudeEnvPatch } from '../../claude-accounts/runtime-auth/environment'
+import { applyClaudeLaunchPreparation } from '../../claude-accounts/runtime-auth/environment'
 import { readShellStartupEnvVar } from '../../pty/shell-startup/shell-startup-env'
 import { parseWslUncPath } from '../../../shared/file-access/wsl-paths'
 import {
@@ -161,7 +161,8 @@ export async function prepareLocalCommitMessageAgentEnv(
 
     if (agentId === 'claude' && resolvers.prepareForClaudeLaunch) {
       const preparation = await resolvers.prepareForClaudeLaunch(target)
-      const env = applyClaudeEnvPatch({ ...base }, preparation.envPatch)
+      const env = { ...base }
+      applyClaudeLaunchPreparation(env, preparation)
       return { ok: true, env }
     }
   } catch (error) {

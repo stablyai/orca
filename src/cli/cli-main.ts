@@ -293,9 +293,12 @@ async function runClaudeTeams(argv: string[], cwd: string): Promise<void> {
   }
 }
 
+// Serialized parallel teammate splits/respawns share a per-team queue, so leave headroom past one split.
+const AGENT_TEAMS_TMUX_SHIM_TIMEOUT_MS = 30_000
+
 async function runAgentTeamsTmuxShim(argv: string[]): Promise<void> {
   try {
-    const client = new (await loadRuntimeClientClass())(undefined, 10_000)
+    const client = new (await loadRuntimeClientClass())(undefined, AGENT_TEAMS_TMUX_SHIM_TIMEOUT_MS)
     const response = await client.call<{
       tmux: { stdout: string; stderr: string; exitCode: number }
     }>(
@@ -307,7 +310,7 @@ async function runAgentTeamsTmuxShim(argv: string[]): Promise<void> {
         cwd: process.cwd(),
         argv
       },
-      { timeoutMs: 10_000 }
+      { timeoutMs: AGENT_TEAMS_TMUX_SHIM_TIMEOUT_MS }
     )
     process.stdout.write(response.result.tmux.stdout)
     process.stderr.write(response.result.tmux.stderr)

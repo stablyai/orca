@@ -1,10 +1,11 @@
-import { useCallback, useLayoutEffect, useRef, type MutableRefObject, type RefObject } from 'react'
+import { useLayoutEffect, useRef, type MutableRefObject, type RefObject } from 'react'
 import {
   isTabStripPointerGestureActive,
   isTabStripPointerGestureRevealOnRelease,
   onTabStripPointerGestureRelease
 } from './tab-strip-pointer-gesture'
 import { findTabStripSlot, revealTabStripSlot } from './tab-strip-slot-geometry'
+import { useTabStripFrame } from './use-tab-strip-frame'
 import { isTabStripScrolledToEnd } from './tab-strip-scroll-controls'
 
 export function useRevealFocusedTabStripSlot({
@@ -28,80 +29,62 @@ export function useRevealFocusedTabStripSlot({
   recordScrollAnchor: () => void
   updateTabStripOverflowState: () => void
 }): void {
-  const activeDockSlotIdRef = useRef(activeDockSlotId)
-  const activeVisibleTabIdRef = useRef(activeVisibleTabId)
-  const isFocusedRef = useRef(isFocused)
+  const scheduleFrame = useTabStripFrame()
   const previousFocusRef = useRef(isFocused)
 
   useLayoutEffect(() => {
-    activeDockSlotIdRef.current = activeDockSlotId
-    activeVisibleTabIdRef.current = activeVisibleTabId
-    isFocusedRef.current = isFocused
-  }, [activeDockSlotId, activeVisibleTabId, isFocused])
-
-  const revealFocusedSlot = useCallback((): void => {
-    const strip = tabStripRef.current
-    const activeSlotId = activeDockSlotIdRef.current ?? activeVisibleTabIdRef.current
-    if (!strip || !activeSlotId) {
-      recordScrollAnchor()
+    if (!tabStripRef.current) {
       return
-    }
-    const activeSlot = findTabStripSlot(strip, activeSlotId)
-    if (!activeSlot) {
-      recordScrollAnchor()
-      return
-    }
-    revealTabStripSlot(strip, activeSlot)
-    stickToEndRef.current = isTabStripScrolledToEnd(strip)
-    requestAnimationFrame(updateTabStripOverflowState)
-    recordScrollAnchor()
-  }, [recordScrollAnchor, stickToEndRef, tabStripRef, updateTabStripOverflowState])
-
-  useLayoutEffect(() => {
-    const strip = tabStripRef.current
-    if (!strip) {
-      return undefined
     }
     const focusChanged = previousFocusRef.current !== isFocused
     previousFocusRef.current = isFocused
     if (focusChanged && !isFocused) {
       recordScrollAnchor()
-      return undefined
+      return
     }
-    if (isTabStripPointerGestureActive()) {
-      requestAnimationFrame(updateTabStripOverflowState)
+    const revealFocusedSlot = (): (() => void) | undefined => {
+      const strip = tabStripRef.current
+      const activeSlotId = activeDockSlotId ?? activeVisibleTabId
+      const activeSlot = strip && activeSlotId && findTabStripSlot(strip, activeSlotId)
+      if (!strip || !activeSlot) {
+        recordScrollAnchor()
+        return
+      }
+      revealTabStripSlot(strip, activeSlot)
+      stickToEndRef.current = isTabStripScrolledToEnd(strip)
       recordScrollAnchor()
-      if (!isTabStripPointerGestureRevealOnRelease()) {
-        return undefined
-      }
-      if (tabClosedThisCommitRef.current) {
-        return undefined
-      }
-      let removeReleaseListener = (): void => {}
-      const closeGeneration = tabCloseGenerationRef.current
-      removeReleaseListener = onTabStripPointerGestureRelease(() => {
-        removeReleaseListener()
-        requestAnimationFrame(() => {
-          if (isFocusedRef.current && closeGeneration === tabCloseGenerationRef.current) {
-            revealFocusedSlot()
-          }
-        })
+      return scheduleFrame(updateTabStripOverflowState)
+    }
+    const dragging = isTabStripPointerGestureActive()
+    if (!dragging && !tabClosedThisCommitRef.current) {
+      return revealFocusedSlot()
+    }
+    recordScrollAnchor()
+    const cancel = scheduleFrame(updateTabStripOverflowState)
+    if (!dragging || !isTabStripPointerGestureRevealOnRelease() || tabClosedThisCommitRef.current) {
+      return cancel
+    }
+    const closeGeneration = tabCloseGenerationRef.current
+    const removeReleaseListener = onTabStripPointerGestureRelease(() => {
+      removeReleaseListener()
+      scheduleFrame(() => {
+        updateTabStripOverflowState()
+        if (isFocused && closeGeneration === tabCloseGenerationRef.current) {
+          revealFocusedSlot()
+        }
       })
-      return removeReleaseListener
+    })
+    return () => {
+      removeReleaseListener()
+      cancel()
     }
-    if (tabClosedThisCommitRef.current) {
-      requestAnimationFrame(updateTabStripOverflowState)
-      recordScrollAnchor()
-      return undefined
-    }
-    revealFocusedSlot()
-    return undefined
   }, [
     activeDockSlotId,
     activeVisibleTabId,
     isFocused,
     recordScrollAnchor,
-    revealFocusedSlot,
+    scheduleFrame,
+    stickToEndRef,
     tabClosedThisCommitRef,
     tabCloseGenerationRef,
     tabStripRef,

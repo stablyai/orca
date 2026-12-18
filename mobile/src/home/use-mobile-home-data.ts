@@ -20,6 +20,7 @@ import type { AccountsSnapshot } from '../accounts/accounts-snapshot'
 import {
   HOST_LIST_TARGET,
   homeWorktreeCountsKey,
+  hostRepoCatalogQuery,
   NO_HOST_LIST_INPUT
 } from '../host-screen/catalog/host-list-queries'
 import { useNow } from '../hooks/use-now'
@@ -231,19 +232,14 @@ export function useMobileHomeData() {
         if (entry.client.getState() !== 'connected') {
           return
         }
-        // Pull-to-refresh also recovers missed active WSL relayHostRowsChanged notices or failed row reads.
+        // Recover missed notifications and failed reads only for lists on screen.
         await Promise.all([
           refetchHostAgents(entry.hostId, false),
-          queryClient.refetchQueries(
-            { queryKey: [...hostScopeKey(entry.hostId), homeWslHostsQuery.family], type: 'active' },
-            { cancelRefetch: false, throwOnError: false }
-          ),
-          queryClient.refetchQueries(
-            {
-              queryKey: [...hostScopeKey(entry.hostId), homeWslHostRowsQuery.family],
-              type: 'active'
-            },
-            { cancelRefetch: false, throwOnError: false }
+          ...[hostRepoCatalogQuery, homeWslHostsQuery, homeWslHostRowsQuery].map(({ family }) =>
+            queryClient.refetchQueries(
+              { queryKey: [...hostScopeKey(entry.hostId), family], type: 'active' },
+              { cancelRefetch: false, throwOnError: false }
+            )
           )
         ])
       })
@@ -320,6 +316,7 @@ export function useMobileHomeData() {
     hostCatalogAuthoritative,
     hostCatalogLoaded,
     hostConnections,
+    homeFocused,
     hostsConnecting,
     needsYouByHost,
     refreshAgents,

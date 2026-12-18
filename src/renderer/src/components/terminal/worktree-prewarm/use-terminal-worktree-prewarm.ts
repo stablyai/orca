@@ -182,19 +182,17 @@ export function useTerminalWorktreePrewarm(controller: TerminalColdActivationCon
       const restrictions = c.backgroundMountTabIdsByWorktreeRef.current
       const parked = c.effectiveParkedTerminalWorktreeIds.has(worktreeId)
       // A retained surface can hold individually parked tabs; measuring bypasses tab parking, so admit only what the reveal needs.
-      const hasNonLiveTab = (state.tabsByWorktree[worktreeId] ?? []).some(
-        (tab) => !hasRegisteredRuntimeTerminalTab(tab.id, worktreeId)
-      )
+      const tabs = state.tabsByWorktree[worktreeId] ?? []
+      const isTabLive = (id: string): boolean => hasRegisteredRuntimeTerminalTab(id, worktreeId)
+      const waiting = c.probeHoldsByWorktreeRef.current.get(worktreeId)?.tabIds
+      const hasNonLiveTab = tabs.some((tab) => !waiting?.has(tab.id) && !isTabLive(tab.id))
       const needsTabPlan = !mounted || restrictions.has(worktreeId) || parked || hasNonLiveTab
       // Narrowing a live unrestricted mount is temporary (undone on release).
       const narrowsLiveMount = mounted && !restrictions.has(worktreeId) && !parked && hasNonLiveTab
       let narrowedLiveMount: PrewarmLease['narrowedLiveMount'] = null
       if (needsTabPlan) {
         const sleepingTabIds = selectSleepingTabIds(state, worktreeId)
-        const tabs = state.tabsByWorktree[worktreeId] ?? []
         const revealTabIds = selectRevealTerminalTabIds(state, worktreeId)
-        const isTabLive = (tabId: string): boolean =>
-          hasRegisteredRuntimeTerminalTab(tabId, worktreeId)
         const isTabRestorable = (tab: TerminalTab): boolean =>
           canWatcherCoverParkedTerminalTab(worktreeId, tab)
         if (confirmedPtyIdsByTabId === undefined) {
