@@ -43,6 +43,10 @@ export function recordHostInstallation(
   }
   const known = pairingByHost.get(hostId)
   if (known?.installationId === installationId && known.runtimeId === runtimeId) {
+    // Re-pair can report the same runtime after a prior restart marked an older id stale.
+    if (options?.endpointReplacement && staleRuntimeIdsByInstallation.delete(installationId)) {
+      changed()
+    }
     return
   }
   if (options?.endpointReplacement) {
