@@ -2,6 +2,8 @@ import { resolveProfileStateWriterWorkerPath } from './profile-state-writer-work
 import {
   createProfileStateWriterRequest,
   isExpectedProfileStateWriterSuccess,
+  profileStateWriterTimeoutError,
+  resolveProfileStateWriterRequestTimeoutMs,
   type PendingProfileStateWriterRequest,
   type ProfileStateWriterConnectionOptions,
   type SuccessfulProfileStateWriterResponse
@@ -201,9 +203,16 @@ export class ProfileStateWriterConnection {
     id: number,
     command: PendingProfileStateWriterRequest['command']
   ): PendingProfileStateWriterRequest {
+    const timeoutMs = this.options.requestTimeoutMs ?? resolveProfileStateWriterRequestTimeoutMs()
     return createProfileStateWriterRequest(id, command, this.slowWarningMs, {
       now: this.options.clock,
       acknowledgedRevision: this.lastAcknowledgedRevision,
+      requestTimeoutMs: timeoutMs,
+      onTimeout: () => {
+        if (this.active?.id === id && !this.didExit) {
+          this.fault(profileStateWriterTimeoutError(command, timeoutMs))
+        }
+      },
       onSlow: () => {
         if (this.active?.id !== id || command === 'close') {
           return
@@ -272,16 +281,13 @@ export class ProfileStateWriterConnection {
       return
     }
     pending.clearSlowWarning()
+    pending.clearRequestTimeout()
     this.reportSaveDelay(false)
     if (response) {
       pending.resolve(response)
     } else {
       pending.reject(error ?? new Error('Profile state request failed'))
     }
-  }
-
-  private dispatchedOutcome(): ProfileStateWriterFailureOutcome {
-    return this.active?.command === 'initialize' ? 'known-failure' : 'indeterminate'
   }
 
   private invalidResponse(): void {
@@ -294,7 +300,7 @@ export class ProfileStateWriterConnection {
     {
       cause,
       exitCode,
-      outcome = this.dispatchedOutcome()
+      outcome = this.active?.command === 'initialize' ? 'known-failure' : 'indeterminate'
     }: { cause?: unknown; exitCode?: number; outcome?: ProfileStateWriterFailureOutcome } = {}
   ): void {
     const options = cause === undefined ? undefined : { cause }
