@@ -35,7 +35,9 @@ export function applyPairedClientActivityChange(
       state.acknowledgeAgents(paneKeys, undefined, 'explicit')
     }
   } else if (change.kind === 'unread') {
-    state.unacknowledgeAgents(change.paneKeys)
+    if (paneKeys.length > 0) {
+      state.unacknowledgeAgents(paneKeys)
+    }
   } else {
     const selected = new Set(paneKeys)
     let cleared = 0

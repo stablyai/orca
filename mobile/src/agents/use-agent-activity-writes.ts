@@ -57,7 +57,7 @@ export async function sendAgentActivity(
           {
             paneKeys: chunk,
             read: !change.unread,
-            ...(!change.unread && upToTimestamp !== undefined ? { upToTimestamp } : {})
+            ...(upToTimestamp !== undefined ? { upToTimestamp } : {})
           },
           requestOptions
         )
@@ -67,17 +67,11 @@ export async function sendAgentActivity(
 }
 
 // The RPC applies one cutoff to every pane in a batch. A later turn on another pane is not evidence of a view.
-function* activityBatches(
-  rows: readonly AgentListRow[],
-  change: AgentActivityChange
-): Generator<[number | undefined, string[]]> {
-  const batches = new Map<number | undefined, string[]>()
+function* activityBatches(rows: readonly AgentListRow[]): Generator<[number, string[]]> {
+  const batches = new Map<number, string[]>()
   for (const row of rows) {
     // Match withFallbackActivity even when a session boundary postdates the last event.
-    const cutoff =
-      'unread' in change && change.unread
-        ? undefined
-        : Math.max(row.timeAt, row.entry.agent.stateStartedAt)
+    const cutoff = Math.max(row.timeAt, row.entry.agent.stateStartedAt)
     const keys = batches.get(cutoff) ?? []
     keys.push(row.entry.agent.paneKey)
     batches.set(cutoff, keys)
@@ -178,7 +172,7 @@ export function useAgentActivityWrites(
               ? scopeRpcClientToExecutionHost(client, executionHost)
               : client
             let refused = false
-            for (const [upToTimestamp, paneKeys] of activityBatches(placeRows, change)) {
+            for (const [upToTimestamp, paneKeys] of activityBatches(placeRows)) {
               if (client.getGeneration?.() !== generation) {
                 throw new Error('desktop reconnected')
               }

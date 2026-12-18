@@ -251,6 +251,9 @@ const MARK = defineMethod({
           ? prunedBotItemActivityMarks(stored, marked, facts, Date.now())
           : stored
         const marks = mergeBotItemActivityMarks(pruned, params.marks, itemsSeenOf(context, current))
+        if (mobile && Object.keys(stored).some((uid) => !Object.hasOwn(marks, uid))) {
+          throw new Error('mobile_item_mark_limit')
+        }
         return itemMarksChange(context, current, marks, clearTo)
       })
       // The edits landed either way; an unverified prune is left for the device to ask again.

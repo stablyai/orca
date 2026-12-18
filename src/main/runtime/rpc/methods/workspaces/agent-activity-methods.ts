@@ -130,9 +130,7 @@ export const AGENT_ACTIVITY_METHODS = [
       const change = {
         kind: params.read ? ('read' as const) : ('unread' as const),
         paneKeys: params.paneKeys,
-        ...(params.read && params.upToTimestamp !== undefined
-          ? { upToTimestamp: params.upToTimestamp }
-          : {})
+        ...(params.upToTimestamp !== undefined ? { upToTimestamp: params.upToTimestamp } : {})
       }
       await applyOrMarkWithoutWindow(context, change, (requestedAt, marks) =>
         // Read up to the turn the phone showed; the host clamps to its own clock either way.

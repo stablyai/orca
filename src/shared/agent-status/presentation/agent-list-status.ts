@@ -76,7 +76,7 @@ export type AgentListVerdictUpdate =
 export type AgentPaneActivityChange = {
   kind: 'read' | 'unread' | 'clear'
   paneKeys: string[]
-  /** When set on a read or clear, skip panes that already received a newer turn than this timestamp. */
+  /** When set, skip panes that already received a newer turn than this timestamp. */
   upToTimestamp?: number
 }
 

@@ -11,7 +11,7 @@ export const AgentActivitySetReadParams = lazyZodSchema(() =>
   z.object({
     paneKeys: AgentActivityPaneKeys,
     read: z.boolean(),
-    /** When set on a read, ignore panes whose latest turn is newer than what the client displayed. */
+    /** When set, ignore panes whose latest turn is newer than what the client displayed. */
     upToTimestamp: z.number().finite().positive().optional()
   })
 )
