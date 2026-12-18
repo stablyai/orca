@@ -59,7 +59,7 @@ export type UsageOverviewDailyPoint = {
 
 export type UsageHeatmapDay = UsageOverviewDailyPoint | { day: string; totalTokens: null }
 
-type UsageSummary = NonNullable<UsageOverviewInput[keyof UsageOverviewInput]['summary']>
+type UsageSummary = NonNullable<Required<UsageOverviewInput>[UsageProviderId]['summary']>
 
 export type UsageOverviewModel = {
   providers: UsageProviderOverview[]
@@ -105,7 +105,7 @@ export type UsageOverviewInput = {
     summary: MuseUsageSummary | null
     daily: MuseUsageDailyPoint[]
   }
-  lumo: {
+  lumo?: {
     scanState: LumoUsageSnapshot['scanState'] | null
     summary: LumoUsageSnapshot['summary'] | null
     daily: LumoUsageSnapshot['daily']

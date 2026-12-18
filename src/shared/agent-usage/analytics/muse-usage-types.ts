@@ -4,9 +4,7 @@ export type {
   TokenUsageScope as MuseUsageScope,
   TokenUsageRange as MuseUsageRange,
   TokenUsageBreakdownKind as MuseUsageBreakdownKind,
-  TokenUsageDailyPoint as MuseUsageDailyPoint,
-  TokenUsageBreakdownRow as MuseUsageBreakdownRow,
-  TokenUsageSessionRow as MuseUsageSessionRow
+  TokenUsageDailyPoint as MuseUsageDailyPoint
 } from './token-usage-types'
 
 export type MuseUsageSnapshot = TokenUsageSnapshot<'hasAnyMuseData'>

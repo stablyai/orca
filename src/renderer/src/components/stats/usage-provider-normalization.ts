@@ -122,11 +122,13 @@ export function createOpenCodeProvider(
 
 export function createTokenProvider(
   id: 'muse' | 'lumo',
-  overview: UsageOverviewInput,
+  usage: NonNullable<UsageOverviewInput['muse' | 'lumo']>,
   t: Translate = translate
 ): UsageProviderOverview {
-  const { summary, scanState, daily } = overview[id]
+  const { scanState } = usage
+  const summary = scanState?.enabled ? usage.summary : null
   const data = scanState?.enabled ? (summary ?? scanState) : null
+  const daily = scanState?.enabled ? usage.daily : []
   const dailyActiveDays = daily.filter((entry) => entry.totalTokens > 0).map((entry) => entry.day)
   return {
     id,

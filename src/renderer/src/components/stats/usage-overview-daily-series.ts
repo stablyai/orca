@@ -69,7 +69,11 @@ export function buildDailyOverview(input: UsageOverviewInput): UsageOverviewDail
   }
 
   for (const provider of ['muse', 'lumo'] as const) {
-    for (const entry of input[provider].daily) {
+    const usage = input[provider]
+    if (!usage?.scanState?.enabled) {
+      continue
+    }
+    for (const entry of usage.daily) {
       const current = byDay.get(entry.day) ?? emptyDailyTotals(entry.day)
       current.totalTokens += entry.totalTokens
       current[`${provider}Tokens`] += entry.totalTokens

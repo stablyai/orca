@@ -54,6 +54,7 @@ export function UsageOverviewPane(): React.JSX.Element {
   const museScanState = useAppStoreKey('museUsageScanState')
   const museSummary = useAppStoreKey('museUsageSummary')
   const museDaily = useAppStoreKey('museUsageDaily')
+  const supportsLumo = useAppStoreKey('statsHostSupportsLumoUsage')
   const lumoFailure = useAppStoreKey('lumoUsageFailure')
   const lumoScanState = useAppStoreKey('lumoUsageScanState')
   const lumoSummary = useAppStoreKey('lumoUsageSummary')
@@ -81,7 +82,7 @@ export function UsageOverviewPane(): React.JSX.Element {
   useUsageObservation(observeCodexUsage)
   useUsageObservation(observeOpenCodeUsage)
   useUsageObservation(observeMuseUsage)
-  useUsageObservation(observeLumoUsage)
+  useUsageObservation(observeLumoUsage, supportsLumo)
 
   const overview = useMemo(
     () =>
@@ -106,11 +107,9 @@ export function UsageOverviewPane(): React.JSX.Element {
           summary: museSummary,
           daily: museDaily
         },
-        lumo: {
-          scanState: lumoScanState,
-          summary: lumoSummary,
-          daily: lumoDaily
-        }
+        ...(supportsLumo && {
+          lumo: { scanState: lumoScanState, summary: lumoSummary, daily: lumoDaily }
+        })
       }),
     [
       claudeDaily,
@@ -119,6 +118,7 @@ export function UsageOverviewPane(): React.JSX.Element {
       codexDaily,
       codexScanState,
       codexSummary,
+      supportsLumo,
       lumoDaily,
       lumoScanState,
       lumoSummary,
@@ -138,7 +138,7 @@ export function UsageOverviewPane(): React.JSX.Element {
     { name: 'Codex', message: usageFailureMessage(codexFailure, t) },
     { name: 'OpenCode', message: usageFailureMessage(openCodeFailure, t) },
     { name: 'Muse', message: usageFailureMessage(museFailure, t) },
-    { name: 'Lumo Code', message: usageFailureMessage(lumoFailure, t) }
+    { name: 'Lumo Code', message: supportsLumo && usageFailureMessage(lumoFailure, t) }
   ]
   const failureGroups = new Map<string, string[]>()
   for (const { name, message } of failures) {
@@ -151,7 +151,7 @@ export function UsageOverviewPane(): React.JSX.Element {
     codex: codexScanState,
     opencode: openCodeScanState,
     muse: museScanState,
-    lumo: lumoScanState
+    ...(supportsLumo && { lumo: lumoScanState })
   }
   const allProvidersKnown = Object.values(knownProviders).every(Boolean)
   const canRefresh =
@@ -173,7 +173,7 @@ export function UsageOverviewPane(): React.JSX.Element {
       museScanState?.enabled || museFailure || !museScanState
         ? refreshMuseUsage()
         : Promise.resolve(),
-      lumoScanState?.enabled || lumoFailure || !lumoScanState
+      supportsLumo && (lumoScanState?.enabled || lumoFailure || !lumoScanState)
         ? refreshLumoUsage()
         : Promise.resolve()
     ])
@@ -281,17 +281,19 @@ export function UsageOverviewPane(): React.JSX.Element {
                 >
                   {t('auto.components.stats.UsageOverviewPane.enableMuse', 'Enable Muse')}
                 </Button>
-                <Button
-                  variant="outline"
-                  size="sm"
-                  onClick={() => {
-                    recordFeatureInteraction('usage-tracking')
-                    void enableUsage.lumo()
-                  }}
-                  disabled={!lumoScanState}
-                >
-                  {t('auto.components.stats.UsageOverviewPane.enableLumo', 'Enable Lumo Code')}
-                </Button>
+                {supportsLumo && (
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    onClick={() => {
+                      recordFeatureInteraction('usage-tracking')
+                      void enableUsage.lumo()
+                    }}
+                    disabled={!lumoScanState}
+                  >
+                    {t('auto.components.stats.UsageOverviewPane.enableLumo', 'Enable Lumo Code')}
+                  </Button>
+                )}
               </div>
             </div>
           </div>
@@ -322,10 +324,12 @@ export function UsageOverviewPane(): React.JSX.Element {
 
             {!overview.hasAnyData && allProvidersKnown ? (
               <div className="mt-4 rounded-lg border border-dashed border-border/60 bg-card/30 px-4 py-5 text-sm text-muted-foreground">
-                {t(
-                  'auto.components.stats.UsageOverviewPane.noLocalUsageYet',
-                  'No local Claude, Codex, OpenCode, Muse, or Lumo Code usage found yet. The overview will populate after the next agent session writes token logs.'
-                )}
+                {supportsLumo
+                  ? t(
+                      'auto.components.stats.UsageOverviewPane.noLocalUsageYet',
+                      'No local Claude, Codex, OpenCode, Muse, or Lumo Code usage found yet. The overview will populate after the next agent session writes token logs.'
+                    )
+                  : t('auto.components.status.bar.UsageRosterPanel.noUsageData', 'No usage data')}
               </div>
             ) : overview.hasAnyData ? (
               <div className="mt-4 grid gap-4 @min-[580px]:grid-cols-[minmax(0,1.2fr)_minmax(0,0.8fr)]">

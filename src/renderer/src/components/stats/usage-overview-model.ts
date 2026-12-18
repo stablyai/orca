@@ -21,9 +21,11 @@ export function buildUsageOverview(input: UsageOverviewInput, t?: Translate): Us
     createClaudeProvider(input.claude, t),
     createCodexProvider(input.codex, t),
     createOpenCodeProvider(input.opencode, t),
-    createTokenProvider('muse', input, t),
-    createTokenProvider('lumo', input, t)
+    createTokenProvider('muse', input.muse, t)
   ]
+  if (input.lumo) {
+    providers.push(createTokenProvider('lumo', input.lumo, t))
+  }
   const daily = buildDailyOverview(input)
   const bestDay =
     daily.length === 0
