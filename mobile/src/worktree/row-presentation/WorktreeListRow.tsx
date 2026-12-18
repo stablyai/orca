@@ -110,7 +110,8 @@ function WorktreeListRowComponent({
   // A paused bot's rows already fade whole; dimming their text too would double it.
   const dimSleeping = isSleeping && !view.dimmed
   const sleepingMuted = dimSleeping ? styles.textSleepingMuted : null
-  const lineageToggleColor = dimSleeping ? colors.textSleepingMuted : colors.textSecondary
+  const sleepingMutedColor = dimSleeping ? colors.textSleepingMuted : undefined
+  const lineageToggleColor = sleepingMutedColor ?? colors.textSecondary
   const isFolderWorkspace = item.workspaceKind === 'folder-workspace'
   const folderMeta =
     item.comment?.trim() || item.path || t('components.worktreeListRow.folder', 'Folder')
@@ -272,11 +273,7 @@ function WorktreeListRowComponent({
                     t('components.worktreeListRow.remoteHost', 'Remote host')
                   }
                 >
-                  <HostKindIcon
-                    hostId={hostId}
-                    size={11}
-                    color={dimSleeping ? colors.textSleepingMuted : undefined}
-                  />
+                  <HostKindIcon hostId={hostId} size={11} color={sleepingMutedColor} />
                 </View>
               )}
               {showRepoChip && (
@@ -330,7 +327,7 @@ function WorktreeListRowComponent({
                   ...getWorktreeMetaGlyphPresence(item, cardDetails),
                   ...(view.botWorkspace ? { gitLabMR: false } : {})
                 }}
-                color={dimSleeping ? colors.textSleepingMuted : undefined}
+                color={sleepingMutedColor}
               />
               {item.liveTerminalCount > 0 ? (
                 <Text style={[styles.terminalCount, sleepingMuted]}>{item.liveTerminalCount}</Text>
@@ -340,10 +337,7 @@ function WorktreeListRowComponent({
               <View style={styles.worktreeMetaRow}>
                 {lineageDepth > 0 && !view.botWorkspace && (
                   <View style={styles.childBadge}>
-                    <GitBranch
-                      size={10}
-                      color={dimSleeping ? colors.textSleepingMuted : colors.textMuted}
-                    />
+                    <GitBranch size={10} color={sleepingMutedColor ?? colors.textMuted} />
                     <Text style={[styles.childBadgeText, sleepingMuted]}>
                       {t('components.worktreeListRow.child', 'Child')}
                     </Text>
