@@ -142,9 +142,12 @@ export function TitlebarLeftControls({ layout }: { layout: AppChromeLayout }): R
     leftTitlebarChromeLayout,
     isFullScreen,
     showSidebar,
+    savedSidebarOpen,
     showTitlebarAppName,
     activeView
   } = layout
+  // Collapsed hands the wordmark's width to the toggle and tabs; saved state keeps rail pages from shifting the toggle.
+  const showAppName = showTitlebarAppName && savedSidebarOpen
 
   return (
     // Measure the whole row for tab-strip spacing. w-max prevents the collapsed w-0 wrapper shrinking Windows text to one glyph.
@@ -185,7 +188,7 @@ export function TitlebarLeftControls({ layout }: { layout: AppChromeLayout }): R
           // controls stay aligned with rail pages and the open sidebar.
           <div className="pl-2" />
         )}
-        {showSidebar && !hasCustomTitleBar && showTitlebarAppName && !isSecondaryWindow && (
+        {showSidebar && !hasCustomTitleBar && showAppName && !isSecondaryWindow && (
           <ContextMenu onOpenChange={setAppNameMenuOpen}>
             <ContextMenuTrigger asChild>
               <div className="titlebar-app-name" aria-label={t('auto.App.5096cbbc86', 'Orca')}>
