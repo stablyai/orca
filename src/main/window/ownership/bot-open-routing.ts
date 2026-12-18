@@ -107,8 +107,9 @@ async function deliverBotOpenToOwner(
   }
   const webContentsId = window.webContents.id
   const pending = pendingByWebContentsId.get(webContentsId)
-  if (pending && Date.now() <= pending.until) {
-    return isDeepStrictEqual(pending.request, request)
+  const hasPending = pending && Date.now() <= pending.until
+  if (hasPending && !isDeepStrictEqual(pending.request, request)) {
+    return false
   }
   if (options.focus) {
     if (process.platform === 'darwin' && !isBackgroundLaunch()) {
@@ -122,6 +123,9 @@ async function deliverBotOpenToOwner(
   }
   if (window.isDestroyed() || window.webContents.isDestroyed()) {
     return false
+  }
+  if (hasPending) {
+    return true
   }
 
   if (

@@ -1,6 +1,7 @@
 import { EventEmitter } from 'node:events'
 import type { BrowserWindow } from 'electron'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
+import { safelyRevealWindow } from '../activation/focus-existing-window'
 import { registerAppWindow } from '../app-window-registry'
 import { ownerOf } from '../app-window-routing'
 import { setSelectWorkspaceMainWindowOpener } from './workspace-selection'
@@ -12,7 +13,7 @@ import {
 
 vi.mock('electron', () => ({ app: {} }))
 vi.mock('../app-window-routing', () => ({ ownerOf: vi.fn(() => 'main') }))
-vi.mock('../activation/focus-existing-window', () => ({ safelyRevealWindow: () => {} }))
+vi.mock('../activation/focus-existing-window', () => ({ safelyRevealWindow: vi.fn() }))
 const request = {
   hostId: 'local',
   homeWorkspaceKey: 'folder:home',
@@ -86,17 +87,23 @@ it.each([false, true])(
   }
 )
 
-it('protects the pending URL through its exact deadline without extending it on retry', async () => {
-  vi.useFakeTimers()
-  vi.setSystemTime(0)
-  await routeBotOpenInMain(request)
-  vi.setSystemTime(30_000)
-  expect(await routeBotOpenInMain(request)).toBe(true)
-  expect(await routeBotOpenInMain(other)).toBe(false)
-  vi.setSystemTime(30_001)
-  expect(await routeBotOpenInMain(other)).toBe(true)
-  expect(consumePendingBotOpen(owner.webContents)).toEqual(other)
-})
+it.each([false, true])(
+  'preserves focus intent and the original deadline on retry (background: %s)',
+  async (background) => {
+    vi.useFakeTimers()
+    vi.setSystemTime(0)
+    const link = { ...request, target: { ...request.target, background } }
+    await routeBotOpenInMain(link)
+    vi.mocked(safelyRevealWindow).mockClear()
+    vi.setSystemTime(30_000)
+    expect(await routeBotOpenInMain(structuredClone(link))).toBe(true)
+    expect(safelyRevealWindow).toHaveBeenCalledTimes(background ? 0 : 1)
+    expect(await routeBotOpenInMain(other)).toBe(false)
+    vi.setSystemTime(30_001)
+    expect(await routeBotOpenInMain(other)).toBe(true)
+    expect(consumePendingBotOpen(owner.webContents)).toEqual(other)
+  }
+)
 
 it('keeps independent pending URLs for different owners', async () => {
   const secondary = makeWindow(2)
