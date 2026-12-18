@@ -10,7 +10,8 @@ import { ClaudeAccountService } from '../service'
 import { CLAUDE_SIGN_IN_NOT_FINISHED_MESSAGE } from './claude-account-registration'
 import type { ClaudeCommandConfig } from './claude-command-process'
 
-vi.mock('../../macos-keychain/generic-password', () => ({
+vi.mock('../../macos-keychain/generic-password', async (importOriginal) => ({
+  ...(await importOriginal<object>()),
   readKeychainPassword: async () => null,
   execSecurityCommand: async () => {
     throw Object.assign(new Error('not found'), { code: 44 })

@@ -27,20 +27,37 @@ export const isPlainRecord = (v: unknown): v is Record<string, unknown> =>
   typeof v === 'object' && v !== null && !Array.isArray(v)
 
 /** Preserve sibling keys (e.g. `mcpOAuth`) on same-account re-auth; replace wholesale on mismatch. */
-function mergeCredentials(existingRaw: string | null, freshRaw: string, preserve: boolean): string {
-  if (!preserve || !existingRaw) {
+function mergeCredentials(
+  existingSources: readonly (string | null)[],
+  freshRaw: string,
+  preserve: boolean
+): string {
+  if (!preserve) {
     return freshRaw
   }
   try {
-    const existing: unknown = parseJsonWithoutByteOrderMark(existingRaw)
     const fresh: unknown = parseJsonWithoutByteOrderMark(freshRaw)
-    if (isPlainRecord(existing) && isPlainRecord(fresh)) {
-      return JSON.stringify({ ...existing, ...fresh })
+    if (!isPlainRecord(fresh)) {
+      return freshRaw
     }
+    const merged: Record<string, unknown> = {}
+    for (const source of existingSources) {
+      if (!source) {
+        continue
+      }
+      try {
+        const parsed: unknown = parseJsonWithoutByteOrderMark(source)
+        if (isPlainRecord(parsed)) {
+          Object.assign(merged, parsed)
+        }
+      } catch {
+        // Ignore unparseable prior store entries and keep the remaining valid keys.
+      }
+    }
+    return Object.keys(merged).length > 0 ? JSON.stringify({ ...merged, ...fresh }) : freshRaw
   } catch {
-    // Fall back to fresh payload when existing credentials are unparseable.
+    return freshRaw
   }
-  return freshRaw
 }
 
 const hasSecureStorageOverride = async (): Promise<boolean> =>
@@ -91,27 +108,36 @@ async function transferDarwinCredentials(
   stagingDir: string,
   realDir: string,
   realCredsPath: string,
-  mergedFile: string | null,
+  stagingFileRaw: string | null,
   prevCreds: Buffer | null,
   preserveExisting: boolean
 ): Promise<(() => Promise<void>) | null> {
   const stagingKc = await readClaudeKeychainCredentialsAllSpellings(stagingDir)
+  if (!stagingKc && !stagingFileRaw) {
+    return null
+  }
   const prevKc = await readActiveClaudeKeychainCredentialsStrict(realDir)
     .then((v) => ({ ok: true as const, value: v ? decodeKeychainPasswordText(v) : null }))
     .catch(() => ({ ok: false as const, value: null }))
-  if (preserveExisting && !prevKc.ok) {
+  if (!prevKc.ok) {
     throw new Error('Could not read the existing macOS Keychain login before updating it.')
   }
-  if (!stagingKc && !mergedFile) {
-    return null
-  }
+  const prevFileRaw = prevCreds?.toString('utf8') ?? null
+  let kcTouched = false
+  let fileTouched = false
   const restoreBoth = async (): Promise<void> => {
-    const kcOp = !prevKc.ok
-      ? Promise.resolve()
-      : prevKc.value
-        ? writeActiveClaudeKeychainCredentials(realDir, prevKc.value)
-        : deleteClaudeKeychainCredentials(realDir)
-    for (const r of await Promise.allSettled([kcOp, restoreSecretFile(realCredsPath, prevCreds)])) {
+    const ops: Promise<unknown>[] = []
+    if (kcTouched) {
+      ops.push(
+        prevKc.value
+          ? writeActiveClaudeKeychainCredentials(realDir, prevKc.value)
+          : deleteClaudeKeychainCredentials(realDir)
+      )
+    }
+    if (fileTouched) {
+      ops.push(restoreSecretFile(realCredsPath, prevCreds))
+    }
+    for (const r of await Promise.allSettled(ops)) {
       if (r.status === 'rejected') {
         console.warn('[claude-accounts] Could not restore previous credentials:', r.reason)
       }
@@ -119,12 +145,25 @@ async function transferDarwinCredentials(
   }
   try {
     if (stagingKc) {
-      const merged = mergeCredentials(prevKc.ok ? prevKc.value : null, stagingKc, preserveExisting)
-      await writeActiveClaudeKeychainCredentials(realDir, merged)
+      const mergedKc = mergeCredentials([prevFileRaw, prevKc.value], stagingKc, preserveExisting)
+      const mergedFile = stagingFileRaw
+        ? mergeCredentials([prevKc.value, prevFileRaw], stagingFileRaw, preserveExisting)
+        : null
+      await writeActiveClaudeKeychainCredentials(realDir, mergedKc, () => {
+        kcTouched = true
+      })
       await deleteClaudeKeychainCredentials(realDir, undefined, true)
+      fileTouched = true
       await restoreSecretFile(realCredsPath, mergedFile ? Buffer.from(mergedFile, 'utf8') : null)
     } else {
-      await writeSecretFileAtomically(realCredsPath, Buffer.from(mergedFile!, 'utf8'))
+      const mergedFile = mergeCredentials(
+        [prevKc.value, prevFileRaw],
+        stagingFileRaw!,
+        preserveExisting
+      )
+      fileTouched = true
+      await writeSecretFileAtomically(realCredsPath, Buffer.from(mergedFile, 'utf8'))
+      kcTouched = true
       await deleteClaudeKeychainCredentials(realDir)
     }
   } catch (error) {
@@ -146,18 +185,17 @@ export async function transferStagedClaudeCredentials(
     readFileIfPresent(join(stagingFolder.readPath, CREDENTIALS_FILE)),
     readFileIfPresent(realCredsPath)
   ])
-  const mergedFile = stagingCreds
-    ? mergeCredentials(
-        prevCreds?.toString('utf8') ?? null,
-        stagingCreds.toString('utf8'),
-        preserveExisting
-      )
-    : null
+  const stagingFileRaw = stagingCreds?.toString('utf8') ?? null
 
   if (wslDistro) {
-    if (!mergedFile) {
+    if (!stagingFileRaw) {
       throw new Error(MISSING_CREDENTIALS_ERROR)
     }
+    const mergedFile = mergeCredentials(
+      [prevCreds?.toString('utf8') ?? null],
+      stagingFileRaw,
+      preserveExisting
+    )
     const guestCreds = posix.join(realFolder.configDir, CREDENTIALS_FILE)
     await writeGuestSecretFile(wslDistro, guestCreds, mergedFile)
     return () =>
@@ -170,14 +208,19 @@ export async function transferStagedClaudeCredentials(
       stagingFolder.configDir,
       realFolder.configDir,
       realCredsPath,
-      mergedFile,
+      stagingFileRaw,
       prevCreds,
       preserveExisting
     )
     if (rollback) {
       return rollback
     }
-  } else if (mergedFile) {
+  } else if (stagingFileRaw) {
+    const mergedFile = mergeCredentials(
+      [prevCreds?.toString('utf8') ?? null],
+      stagingFileRaw,
+      preserveExisting
+    )
     await writeSecretFileAtomically(realCredsPath, Buffer.from(mergedFile, 'utf8'))
     return () => restoreSecretFile(realCredsPath, prevCreds)
   }

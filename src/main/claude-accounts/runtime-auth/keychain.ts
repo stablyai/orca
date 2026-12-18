@@ -2,7 +2,11 @@ import { createHash } from 'node:crypto'
 import { lstat, realpath } from 'node:fs/promises'
 import { homedir, userInfo } from 'node:os'
 import { basename, dirname, join } from 'node:path'
-import { execSecurityCommand, readKeychainPassword } from '../../macos-keychain/generic-password'
+import {
+  execSecurityCommand,
+  isKeychainNotFoundError,
+  readKeychainPassword
+} from '../../macos-keychain/generic-password'
 
 const ACTIVE_CLAUDE_SERVICE = 'Claude Code-credentials'
 const KEYCHAIN_WRITE_TIMEOUT_MS = 15_000
@@ -158,12 +162,13 @@ export async function claudeConfigDirSpellings(
 async function deleteKeychainService(service: string): Promise<void> {
   // Each delete removes only one Keychain item for this service.
   for (let attempt = 0; attempt < 4; attempt += 1) {
-    const deleted = await execSecurityCommand(['delete-generic-password', '-s', service]).then(
-      () => true,
-      () => false
-    )
-    if (!deleted) {
-      break
+    try {
+      await execSecurityCommand(['delete-generic-password', '-s', service])
+    } catch (error) {
+      if (isKeychainNotFoundError(error)) {
+        break
+      }
+      throw new Error('Could not remove the macOS Keychain item for the Claude login.')
     }
   }
 }
@@ -230,7 +235,8 @@ function compactKeychainCredentials(credentials: string): string {
 /** Write OAuth credentials to the config-scoped macOS Keychain item. */
 export async function writeActiveClaudeKeychainCredentials(
   configDir: string,
-  credentials: string
+  credentials: string,
+  beforeWrite?: () => void
 ): Promise<void> {
   if (process.platform !== 'darwin') {
     return
@@ -243,25 +249,23 @@ export async function writeActiveClaudeKeychainCredentials(
   const payload = compactKeychainCredentials(credentials)
   const hex = Buffer.from(payload, 'utf8').toString('hex')
   const command = `add-generic-password -U -a "${account}" -s "${service}" -X ${hex}\n`
+  // Keep secrets off process argv; refuse payloads that exceed security -i's 4096-byte line buffer.
+  if (Buffer.byteLength(command) > SECURITY_INTERACTIVE_MAX_BYTES) {
+    throw new Error('Claude credentials exceed the macOS Keychain interactive command limit.')
+  }
+  beforeWrite?.()
   try {
-    // Larger blobs (e.g. preserved mcpOAuth) exceed security -i's 4096-byte line buffer; match Claude CLI.
-    await (Buffer.byteLength(command) <= SECURITY_INTERACTIVE_MAX_BYTES
-      ? execSecurityCommand(
-          ['-i'],
-          ({ stdin }) => {
-            if (!stdin) {
-              throw new Error('Could not open macOS Keychain command streams.')
-            }
-            stdin.on('error', () => {})
-            stdin.end(command)
-          },
-          KEYCHAIN_WRITE_TIMEOUT_MS
-        )
-      : execSecurityCommand(
-          ['add-generic-password', '-U', '-a', account, '-s', service, '-X', hex],
-          undefined,
-          KEYCHAIN_WRITE_TIMEOUT_MS
-        ))
+    await execSecurityCommand(
+      ['-i'],
+      ({ stdin }) => {
+        if (!stdin) {
+          throw new Error('Could not open macOS Keychain command streams.')
+        }
+        stdin.on('error', () => {})
+        stdin.end(command)
+      },
+      KEYCHAIN_WRITE_TIMEOUT_MS
+    )
   } catch {
     throw new Error('Could not update the macOS Keychain item for the Claude login.')
   }

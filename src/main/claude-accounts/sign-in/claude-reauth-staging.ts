@@ -49,7 +49,9 @@ async function invalidateStagingCache(readPath: string): Promise<void> {
 
 async function removeHostStagingDir(dirPath: string): Promise<void> {
   await invalidateStagingCache(dirPath)
-  await deleteClaudeKeychainCredentials(dirPath)
+  await deleteClaudeKeychainCredentials(dirPath).catch((error: unknown) => {
+    console.warn('[claude-accounts] Could not remove staged Keychain credentials:', error)
+  })
   await rm(dirPath, {
     recursive: true,
     force: true,

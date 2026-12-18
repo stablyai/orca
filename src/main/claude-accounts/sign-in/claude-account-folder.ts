@@ -272,12 +272,18 @@ export async function removeClaudeAccountFolder(
     executionHostId: 'local',
     runtime: 'host'
   })
-  await deleteClaudeKeychainCredentials(home, homedir())
+  await deleteClaudeKeychainCredentials(home, homedir()).catch((error: unknown) => {
+    console.warn('[claude-accounts] Could not remove Keychain credentials:', error)
+  })
   const folder = dirname(home)
   if (process.platform === 'darwin') {
     for (const name of await readdir(folder).catch(() => [])) {
       if (name.startsWith('.reauth-')) {
-        await deleteClaudeKeychainCredentials(join(folder, name), homedir())
+        await deleteClaudeKeychainCredentials(join(folder, name), homedir()).catch(
+          (error: unknown) => {
+            console.warn('[claude-accounts] Could not remove staged Keychain credentials:', error)
+          }
+        )
       }
     }
   }

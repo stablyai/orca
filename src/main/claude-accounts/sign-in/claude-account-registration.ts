@@ -97,7 +97,9 @@ export class ClaudeAccountRegistration {
     if (!saved) {
       return { accountId, target, folder: real }
     }
-    await this.cleanupStagedReauth(accountId)
+    await this.cleanupStagedReauth(accountId).catch((error: unknown) => {
+      console.warn('[claude-accounts] Could not delete previous re-auth staging folder:', error)
+    })
     const staging = await createClaudeReauthStagingFolder(real, target)
     this.stagedReauths.set(accountId, { staging, real, target })
     return { accountId, target, folder: staging }
@@ -204,6 +206,7 @@ export class ClaudeAccountRegistration {
           )
         })
       }
+      this.forgetStagedReauth(signIn.accountId)
     }
     const latestAccounts = store.getSettings().claudeManagedAccounts
     const now = Date.now()
@@ -232,7 +235,20 @@ export class ClaudeAccountRegistration {
     return selection.list()
   }
 
-  discardStagedReauth(accountId: string): void {
+  async removeWithStagedCleanup<T>(accountId: string, remove: () => Promise<T>): Promise<T> {
+    await this.cleanupStagedReauth(accountId).catch((error: unknown) => {
+      console.warn('[claude-accounts] Could not delete staged re-auth folder:', error)
+    })
+    try {
+      return await remove()
+    } finally {
+      if (!this.deps.selection.findAccount(accountId)) {
+        this.forgetStagedReauth(accountId)
+      }
+    }
+  }
+
+  forgetStagedReauth(accountId: string): void {
     this.stagedReauths.delete(accountId)
   }
 
@@ -241,8 +257,10 @@ export class ClaudeAccountRegistration {
     if (!staged) {
       return false
     }
-    this.stagedReauths.delete(accountId)
     await removeClaudeReauthStagingFolder(staged.staging, staged.target)
+    if (this.stagedReauths.get(accountId) === staged) {
+      this.stagedReauths.delete(accountId)
+    }
     return true
   }
 }

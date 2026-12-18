@@ -185,10 +185,9 @@ export class ClaudeAccountService {
   removeAccount(accountId: string): Promise<ClaudeRateLimitAccountsState> {
     this.supersedePendingLogin()
     return this.mutateAccounts(() =>
-      this.trackSelection(async () => {
-        this.registration.discardStagedReauth(accountId)
-        return this.selection.remove(accountId)
-      })
+      this.trackSelection(() =>
+        this.registration.removeWithStagedCleanup(accountId, () => this.selection.remove(accountId))
+      )
     )
   }
 
