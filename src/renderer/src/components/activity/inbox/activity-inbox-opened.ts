@@ -1,5 +1,6 @@
 import type { AgentPaneThread } from '../threads/activity-thread-types'
 import { activityInboxKind } from './activity-inbox'
+import { isRunningActivityState } from '../events/activity-event-state'
 import type { ActivityInboxEntry } from './activity-inbox-entries'
 import type { Bot } from '../../../../../shared/bot-types'
 
@@ -32,7 +33,10 @@ export function withOpenedEntry(
     return [...entries, { ...opened, gone: true }]
   }
   // Listed again only once it no longer waits on you, so it is no to-do now.
-  const { todo: _wasToDo, running: _wasRunning, liveOnly: wasLiveOnly, ...rest } = opened
+  const { todo: _wasToDo, running: wasRunning, liveOnly: wasLiveOnly, ...rest } = opened
+  const kind = activityInboxKind(thread)
+  // Still running after Show all chats turns off in another window: a progress row, with nothing to read yet.
+  const stillRunning = wasRunning === true && kind === null && isRunningActivityState(thread.currentAgentState)
   return [
     ...entries,
     {
@@ -41,8 +45,9 @@ export function withOpenedEntry(
       thread,
       bot: botOfThread ? botOfThread(thread) : opened.bot,
       at: thread.latestTimestamp,
-      ask: activityInboxKind(thread) === 'ask',
-      read: !thread.unread,
+      ask: kind === 'ask',
+      read: stillRunning || !thread.unread,
+      ...(stillRunning ? { running: true as const } : {}),
       // Still nothing to read or clear, even after Show all chats turns off in another window.
       ...(wasLiveOnly && thread.events.length === 0 ? { liveOnly: true as const } : {})
     }
