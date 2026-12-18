@@ -25,6 +25,7 @@ import { translate } from '@/i18n/i18n'
 import { createLocalizedCatalog } from '@/i18n/localized-catalog'
 import { getNativeChatSplitQuickActions } from './native-chat-split-quick-actions'
 import { getEditorReloadQuickAction } from './editor-reload-quick-action'
+import { getQuiboFactoryLayoutQuickAction } from './quibo-factory-layout-quick-action'
 
 export type CmdJQuickActionRunResult =
   | { status: 'ok' }
@@ -203,6 +204,7 @@ export const getCmdJQuickActions = createLocalizedCatalog((): CmdJQuickAction[] 
   },
   ...getNativeChatSplitQuickActions(),
   getEditorReloadQuickAction(),
+  getQuiboFactoryLayoutQuickAction(),
   {
     id: CREATE_WORKSPACE_QUICK_ACTION_ID,
     kind: 'action',
