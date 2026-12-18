@@ -133,6 +133,7 @@ export function RichMarkdownReviewNoteLayer({
                   owner={owner}
                   worktreeId={worktreeId}
                   groupId={worktreeId}
+                  filePath={filePath}
                   modeIdParts={['markdown-notes', worktreeId, filePath, 'note', comment.id]}
                   scopes={[
                     {

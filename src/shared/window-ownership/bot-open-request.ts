@@ -51,6 +51,9 @@ export type BotOpenFileTarget = {
   readonly column?: number
   readonly confined: boolean
   readonly destination?: 'editor' | 'orca-browser'
+  /** When the open came from a bot item, notes can post back to that item. */
+  readonly itemUid?: string
+  readonly itemTitle?: string
 }
 
 export type BotOpenTargetKind = BotOpenTarget['kind']
@@ -80,13 +83,15 @@ function isPositiveSafeInteger(value: unknown): value is number {
 }
 
 function parseBotOpenFileTarget(raw: Record<string, unknown>): BotOpenFileTarget | null {
-  const { path, line, column, confined, destination } = raw
+  const { path, line, column, confined, destination, itemUid, itemTitle } = raw
   if (
     !isOpenableAbsolutePath(path) ||
     typeof confined !== 'boolean' ||
     (line !== undefined && !isPositiveSafeInteger(line)) ||
     (column !== undefined && (line === undefined || !isPositiveSafeInteger(column))) ||
-    (destination !== undefined && destination !== 'editor' && destination !== 'orca-browser')
+    (destination !== undefined && destination !== 'editor' && destination !== 'orca-browser') ||
+    (itemUid !== undefined && !isNonEmptyString(itemUid)) ||
+    (itemTitle !== undefined && typeof itemTitle !== 'string')
   ) {
     return null
   }
@@ -96,7 +101,9 @@ function parseBotOpenFileTarget(raw: Record<string, unknown>): BotOpenFileTarget
     ...(line !== undefined ? { line } : {}),
     ...(column !== undefined ? { column } : {}),
     confined,
-    ...(destination !== undefined ? { destination } : {})
+    ...(destination !== undefined ? { destination } : {}),
+    ...(itemUid !== undefined ? { itemUid } : {}),
+    ...(itemTitle !== undefined && itemTitle.length > 0 ? { itemTitle } : {})
   }
 }
 

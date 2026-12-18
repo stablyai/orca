@@ -38,6 +38,7 @@ export function MarkdownPreviewSingleNoteSendMenu({
       owner={owner}
       worktreeId={worktreeId}
       groupId={worktreeId}
+      filePath={filePath}
       modeIdParts={['markdown-notes', worktreeId, filePath, modeSlot, note.id]}
       scopes={[
         {

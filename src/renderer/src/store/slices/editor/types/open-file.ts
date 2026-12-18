@@ -1,4 +1,12 @@
 import type { ExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
+
+/** Bot item a file was opened from; "Send notes to" can post back as an item comment. */
+export type OpenFileSourceBotItem = {
+  botId: string
+  hostId: ExecutionHostId
+  itemUid: string
+  title?: string
+}
 import type { RecentlyClosedTabPosition } from '../../tabs/recently-closed-tab-position'
 import type { EditorFileOperationProvenance } from '@/lib/editor/file-operations/editor-file-operation-provenance'
 import type {
@@ -49,6 +57,8 @@ export type OpenFile = {
   terminalArtifactGrantId?: string
   /** Host provenance captured when the tab opened; mutations reject replacement owners. */
   operationProvenance?: EditorFileOperationProvenance
+  /** When the tab opened from a bot item attachment/link, notes can target that item. */
+  sourceBotItem?: OpenFileSourceBotItem
   /** Why: preview tabs mirror a source file's live draft; storing its ID lets the preview follow unsaved edits without becoming editable. */
   markdownPreviewSourceFileId?: string
   /** Hash fragment to reveal when a preview tab opens from a link (`./guide.md#setup`); kept on tab state so repeat opens can retarget it. */

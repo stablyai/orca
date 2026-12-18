@@ -11,6 +11,10 @@ import type {
   EditorOpenResult
 } from '@/store/slices/editor/types/editor-open-link-intent'
 import type { ExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
+import {
+  inheritActiveBotItemFileNoteSource,
+  rememberBotItemFileNoteSource
+} from '@/components/bots/items/bot-item-file-note-source'
 
 /** An explicit group request may only end in an editor in the scope it was captured from. */
 export function isExplicitEditorScopeKept(
@@ -78,13 +82,35 @@ export function openLinkedFileInEditor(
       }
     )
   }
-  return useAppStore
-    .getState()
-    .openFileForLink(
-      { ...file, language, mode: 'edit' },
-      { forceContentReload: true },
-      intent,
-      reveal,
-      isCurrentRequest
-    )
+  const inherited = file.sourceBotItem
+    ? file.sourceBotItem
+    : inheritActiveBotItemFileNoteSource(file.worktreeId, file.filePath)
+  const sourceBotItem = inherited
+    ? {
+        botId: inherited.botId,
+        hostId: inherited.hostId,
+        itemUid: inherited.itemUid,
+        ...(inherited.title ? { title: inherited.title } : {})
+      }
+    : undefined
+  if (file.sourceBotItem && sourceBotItem) {
+    // Explicit open-deps stamps still need the path registry for notes menus.
+    rememberBotItemFileNoteSource(file.worktreeId, file.filePath, {
+      ...sourceBotItem,
+      botWorktreeId: file.worktreeId,
+      botWorktreePath: ''
+    })
+  }
+  return useAppStore.getState().openFileForLink(
+    {
+      ...file,
+      language,
+      mode: 'edit',
+      ...(sourceBotItem ? { sourceBotItem } : {})
+    },
+    { forceContentReload: true },
+    intent,
+    reveal,
+    isCurrentRequest
+  )
 }

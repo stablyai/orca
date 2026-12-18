@@ -65,6 +65,8 @@ export type NotesSendMenuProps<TNote> = {
   modeIdParts: readonly string[]
   scopes: readonly NotesSendMenuScope<TNote>[]
   defaultScopeId?: string
+  /** Absolute path of the reviewed file; used to offer a bot-item notes target when present. */
+  filePath?: string
   source?: AgentSendPopoverTargetMode['source']
   targetModeLabel?: string
   triggerClassName?: string
@@ -98,6 +100,7 @@ export function NotesSendMenu<TNote extends DiffCommentDeliverySnapshot>({
   modeIdParts,
   scopes,
   defaultScopeId,
+  filePath,
   source = 'diff-notes',
   targetModeLabel,
   triggerClassName,
@@ -358,6 +361,7 @@ export function NotesSendMenu<TNote extends DiffCommentDeliverySnapshot>({
                         prompt={openPrompts?.get(scope.id) ?? ''}
                         promptDelivery="submit-after-ready"
                         launchSource="notes_send"
+                        filePath={filePath}
                         canSendPrompt={canSendNotes(scope.notes)}
                         onPromptDelivered={() => markDelivered(scope.notes)}
                         onPromptHandedOff={holdInFlight(scope.notes)}
@@ -375,6 +379,7 @@ export function NotesSendMenu<TNote extends DiffCommentDeliverySnapshot>({
                 prompt={(defaultScope && openPrompts?.get(defaultScope.id)) ?? ''}
                 promptDelivery="submit-after-ready"
                 launchSource="notes_send"
+                filePath={filePath}
                 canSendPrompt={canSendNotes(defaultScope?.notes ?? [])}
                 onPromptDelivered={() => {
                   if (defaultScope) {

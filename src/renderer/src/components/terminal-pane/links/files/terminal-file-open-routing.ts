@@ -311,7 +311,8 @@ export function openDetectedFilePath(
         fileContext.target.kind === 'local' &&
         fileContext.connectionId
           ? { externalSshTargetId: fileContext.connectionId }
-          : {})
+          : {}),
+        ...(deps.sourceBotItem ? { sourceBotItem: deps.sourceBotItem } : {})
       },
       linkIntent,
       { line, column },

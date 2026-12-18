@@ -75,6 +75,7 @@ export function RichMarkdownReviewRailActions({
               owner={owner}
               worktreeId={worktreeId}
               groupId={worktreeId}
+              filePath={filePath}
               modeIdParts={['markdown-notes', worktreeId, filePath, 'rail']}
               scopes={unsentScope}
               batchTrigger={{}}

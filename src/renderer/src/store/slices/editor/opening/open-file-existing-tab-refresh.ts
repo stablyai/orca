@@ -30,6 +30,8 @@ export function refreshExistingOpenFile(args: {
   // Normal open explicitly enables editing of a View Log; View Log must never downgrade an already writable tab.
   const nextReadOnly = existing.readOnly === true && file.readOnly === true ? true : undefined
   const nextLiveTail = file.liveTail === true && nextReadOnly === true ? true : undefined
+  // Re-open from a bot item refreshes the notes target; an open without one keeps the prior stamp.
+  const nextSourceBotItem = file.sourceBotItem ?? existing.sourceBotItem
   const needsExistingUpdate =
     existing.mode !== file.mode ||
     existing.diffSource !== file.diffSource ||
@@ -50,7 +52,8 @@ export function refreshExistingOpenFile(args: {
     existing.operationProvenance !== nextOperationProvenance ||
     existing.fileContentReloadNonce !== fileContentReloadNonce ||
     existing.readOnly !== nextReadOnly ||
-    existing.liveTail !== nextLiveTail
+    existing.liveTail !== nextLiveTail ||
+    existing.sourceBotItem !== nextSourceBotItem
   if (!needsExistingUpdate) {
     return null
   }
@@ -63,6 +66,7 @@ export function refreshExistingOpenFile(args: {
     externalSshTargetId: nextExternalSshTargetId,
     terminalArtifactGrantId: nextGrantId,
     operationProvenance: nextOperationProvenance,
+    sourceBotItem: nextSourceBotItem,
     mode: file.mode,
     diffSource: file.diffSource,
     branchCompare: file.branchCompare,

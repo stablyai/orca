@@ -59,6 +59,7 @@ export function MarkdownPreviewReviewToolbar({
             owner={notesKnown ? commentOwner : null}
             worktreeId={sourceWorktree.id}
             groupId={sourceWorktree.id}
+            filePath={filePath}
             modeIdParts={['markdown-notes', sourceWorktree.id, filePath, 'preview-toolbar']}
             scopes={unsentMarkdownReviewScope}
             batchTrigger={{}}

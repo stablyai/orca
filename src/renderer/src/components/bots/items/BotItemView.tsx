@@ -9,6 +9,7 @@ import { Button } from '@/components/ui/button'
 import { useLatestHandler } from '@/lib/use-latest-handler'
 import { useTranslate } from '@/i18n/use-translate'
 import { useBotItemViewFileContext, useBotItemWebLinkSource } from './bot-item-link-context'
+import { useBotItemFileNoteSource } from './use-bot-item-file-note-source'
 import { runtimeTargetEnvironmentId } from '@/runtime/rpc/targets/runtime-client-target'
 import type { Bot } from '../../../../../shared/bot-types'
 import type { BotItem } from '../../../../../shared/bots/bot-items'
@@ -208,6 +209,7 @@ export function BotItemBody({
   const fileContext = useBotItemViewFileContext(bot)
   const resolveWebLinkSource = useBotItemWebLinkSource(bot.hostId)
   const runtimeContext = fileContext?.runtimeContext
+  useBotItemFileNoteSource(bot, item, runtimeContext)
   const attachTo = useMemo(
     () =>
       runtimeContext?.worktreeId

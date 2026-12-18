@@ -27,6 +27,16 @@ it.each(['/notes.md', 'C:/notes.md', 'C:\\notes.md', '\\\\server\\share\\notes.m
     expect(parsed).not.toBe(raw)
   }
 )
+it('parses optional bot item provenance on file opens', () => {
+  const target = {
+    ...file,
+    path: '/bots/cos/report.md',
+    itemUid: 'item-1',
+    itemTitle: 'Draft report'
+  }
+  expect(parseBotOpenTarget({ ...target, grantId: 'ignored' })).toEqual(target)
+  expect(parseBotOpenTarget({ ...file, path: '/bots/cos/report.md', itemUid: '' })).toBeNull()
+})
 it('rejects invalid file paths and options', () => {
   for (const path of [
     '/',

@@ -44,6 +44,10 @@ import type { NativeChatLinkActionRequestHost } from '../../native-chat/links/ac
 import { resolveNativeChatHttpLinkSourceOwner } from '../../native-chat/links/actions/native-chat-http-link-source-owner'
 import type { Bot } from '../../../../../shared/bot-types'
 import type { BotOpenFileTarget } from '../../../../../shared/window-ownership/bot-open-request'
+import {
+  getActiveBotItemFileNoteSource,
+  rememberBotItemFileNoteSource
+} from './bot-item-file-note-source'
 
 export type BotItemFileContext = {
   /** Where opens land: the bot's folder, or a group room's home with the bot's folder as pathBase. */
@@ -119,12 +123,19 @@ export function createBotItemOwnerRoute(
       line !== null && line > 0
         ? { line, ...(column !== null && column > 0 ? { column } : {}) }
         : {}
+    const noteSource = getActiveBotItemFileNoteSource()
     const target: BotOpenFileTarget = {
       kind: 'file',
       path: filePath,
       ...position,
       confined,
-      ...(destination ? { destination } : {})
+      ...(destination ? { destination } : {}),
+      ...(noteSource?.itemUid
+        ? {
+            itemUid: noteSource.itemUid,
+            ...(noteSource.title ? { itemTitle: noteSource.title } : {})
+          }
+        : {})
     }
     return routeBotOpen(bot, target, (ok) => {
       if (!ok) {
@@ -285,8 +296,24 @@ export function openRoutedBotItemFile(
     refuse(target.path)
     return
   }
+  const sourceBotItem = target.itemUid
+    ? {
+        botId: bot.id,
+        hostId: bot.hostId,
+        itemUid: target.itemUid,
+        ...(target.itemTitle ? { title: target.itemTitle } : {})
+      }
+    : undefined
+  if (sourceBotItem) {
+    rememberBotItemFileNoteSource(resolved.confineTo.worktreeId, resolved.filePath, {
+      ...sourceBotItem,
+      botWorktreeId: context.runtimeContext.worktreeId,
+      botWorktreePath: context.runtimeContext.worktreePath
+    })
+  }
   openDetectedFilePath(resolved.filePath, line, column, {
     ...botItemFileDeps(target.path, resolved, context),
-    ...destination
+    ...destination,
+    ...(sourceBotItem ? { sourceBotItem } : {})
   })
 }

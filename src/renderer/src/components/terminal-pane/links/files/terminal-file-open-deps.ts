@@ -18,6 +18,7 @@ import {
   type HostWorkspaceFile
 } from '../../host-files/terminal-host-workspace-file'
 import type { ExplicitFileOpenDestination, FileOpenFailure } from './terminal-file-open-failure'
+import type { OpenFileSourceBotItem } from '@/store/slices/editor/types/open-file'
 
 /** How openDetectedFilePath opens one detected path: its owner, gesture and destination. */
 export type TerminalFileOpenDeps = {
@@ -55,6 +56,8 @@ export type TerminalFileOpenDeps = {
   onContainmentRefused?: (reason: 'outside-worktree' | 'is-directory') => void
   /** Opens the file in the window that shows deps.worktreeId instead; true when it went there. */
   openInOwnerWindow?: (open: OwnerWindowFileOpen) => boolean
+  /** Bot item this open came from; stamped on the editor tab for "Send notes to". */
+  sourceBotItem?: OpenFileSourceBotItem
 }
 
 export type ConfinedFolder = { worktreeId: string; worktreePath: string }
