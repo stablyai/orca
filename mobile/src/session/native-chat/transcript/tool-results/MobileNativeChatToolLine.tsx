@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react'
+import { memo, useMemo, useState } from 'react'
 import { Pressable, Text, View } from 'react-native'
 import { ChevronRight } from 'lucide-react-native'
 import {
@@ -180,7 +180,7 @@ function MobileNativeChatToolLineSheetHost({
   )
 }
 
-export function MobileNativeChatToolLine({
+export const MobileNativeChatToolLine = memo(function MobileNativeChatToolLine({
   memberId,
   block,
   result,
@@ -356,4 +356,4 @@ export function MobileNativeChatToolLine({
       ) : null}
     </View>
   )
-}
+})
