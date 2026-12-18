@@ -38,9 +38,9 @@ import {
   mobileNativeChatStepDuration,
   mobileNativeChatStepExitCode,
   mobileNativeChatStepHasHiddenCommand,
-  mobileNativeChatSubagentReport,
-  mobileNativeChatTidyCommand
+  mobileNativeChatSubagentReport
 } from './mobile-native-chat-step-words'
+import { nativeChatTidyCommand } from '../../../../../../src/shared/native-chat/tools/native-chat-tidy-command'
 
 function subagentPrompt(input: unknown): string | null {
   const prompt =
@@ -205,7 +205,7 @@ export function MobileNativeChatToolLine({
     ? description
     : label
       ? label.command
-        ? mobileNativeChatTidyCommand(label.target)
+        ? nativeChatTidyCommand(label.target)
         : label.target
       : resultPreview
   const commandAlone = label?.command === true && verb !== null && target.length > 0

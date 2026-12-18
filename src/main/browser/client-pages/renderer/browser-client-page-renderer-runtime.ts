@@ -46,9 +46,9 @@ export function selectBrowserClientPageRenderer(id?: number): BrowserClientPageR
   return getRendererBridges().selectRenderer(id)
 }
 
-export function readBrowserClientGuestUrl(webContentsId: number): string | undefined {
+export function readBrowserClientGuest(webContentsId: number): WebContents | undefined {
   const guest = webContents.fromId(webContentsId)
-  return guest && !guest.isDestroyed() ? guest.getURL() : undefined
+  return guest && !guest.isDestroyed() ? guest : undefined
 }
 
 /** Registers a full window (main or secondary) so client-hosted browser pages can mount there. */

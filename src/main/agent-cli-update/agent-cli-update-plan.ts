@@ -61,6 +61,9 @@ function managedPackageOf(
   if (!managedPackage || (packaged && asCliReports(agent, packaged) !== version)) {
     return undefined
   }
+  if (managedPackage.ownsCommand) {
+    return managedPackage
+  }
   const plan = agentCliUpdateDefinition(agent).plan(version, cli.realPath)
   return writesInstall(agent, cli, plan) || addsSecondCopy(agent, plan) ? managedPackage : undefined
 }

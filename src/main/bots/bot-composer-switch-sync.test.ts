@@ -8,6 +8,7 @@ import type { AgentSessionRecord } from '../../shared/agent-session/lifecycle/ag
 import { BotController } from './bot-controller'
 import { localBotHomeFilesystem, writeBotHome } from './bot-home'
 import { botStructuredSessionWiring } from './bot-structured-session-wiring'
+import { NO_BOT_CHAT_JOURNAL } from './bot-turn-rows'
 import { botSessionInstructions } from './bot-session-instructions'
 import { botConversations } from './bot-conversations'
 import { deliverBotRunResult } from './bot-run-results'
@@ -71,11 +72,7 @@ async function createBotHarness(initial: Bot) {
   const wiring = botStructuredSessionWiring({
     store: () => store,
     bots,
-    chats: {
-      sourcesAfter: async () => ({ places: [], urls: [] }),
-      latestTurn: async () => [],
-      turnRanSince: async () => false
-    },
+    chats: NO_BOT_CHAT_JOURNAL,
     work: {
       turnNote: async () => null,
       handedOver: () => {},

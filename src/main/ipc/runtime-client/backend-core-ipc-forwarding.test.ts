@@ -1,3 +1,4 @@
+import type * as Owner from '../../../shared/backend/desktop-core-owner-switch'
 import type * as AppWindowRouting from '../../window/app-window-routing'
 import { execFileSync } from 'node:child_process'
 import { EventEmitter } from 'node:events'
@@ -34,6 +35,12 @@ const {
     ipcRendererInvoke: vi.fn<(channel: string, args: unknown) => Promise<unknown>>()
   }
 })
+
+vi.mock('../../../shared/backend/desktop-core-owner-switch', async (importOriginal) => ({
+  ...(await importOriginal<typeof Owner>()),
+  TOPO_DESKTOP_CORE_OWNER: 'backend',
+  TOPO_DESKTOP_CORE_OWNER_IS_BACKEND: true
+}))
 
 vi.mock('../preflight/preflight-wsl-refusal-retry', () => ({
   broadcastWhenWslDistroRunning

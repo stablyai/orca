@@ -127,10 +127,14 @@ const unseenDriveFile = (api: GoogleApi, id: string) =>
     `No Drive file ${id} that ${api.email} can see. Check the id, or whether it was shared with this account.`
   )
 
+const MAX_FOLDER_LIST_PAGES = 20
+const MAX_FOLDER_CANDIDATES = 5
+
 /** A folder by id, link, name, or "root" for My Drive; a name matching several is refused. */
 export async function resolveFolder(
   api: GoogleApi,
-  ref: string
+  ref: string,
+  purpose: 'destination' | 'search' = 'destination'
 ): Promise<{ id: string; name: string }> {
   const trimmed = ref.trim()
   if (/^(root|my drive)$/i.test(trimmed)) {
@@ -152,29 +156,61 @@ export async function resolveFolder(
     'q',
     `mimeType = '${FOLDER_TYPE}' and name = ${driveQuoted(trimmed)} and trashed = false`
   )
-  url.searchParams.set('fields', 'files(id,name)')
-  url.searchParams.set('pageSize', '5')
+  url.searchParams.set(
+    'fields',
+    purpose === 'search' ? 'files(id,name)' : 'nextPageToken,incompleteSearch,files(id,name)'
+  )
+  url.searchParams.set('pageSize', String(MAX_FOLDER_CANDIDATES))
   url.searchParams.set('includeItemsFromAllDrives', 'true')
   url.searchParams.set('corpora', 'allDrives')
-  const found = await api.get(
-    'drive',
-    url.toString(),
-    parseGoogleJson(
-      z.object({ files: z.array(z.object({ id: z.string(), name: z.string() })).default([]) })
-    )
+  const readPage = parseGoogleJson(
+    z.object({
+      files: z.array(z.object({ id: z.string(), name: z.string() })).default([]),
+      nextPageToken: z.string().optional(),
+      incompleteSearch: z.boolean().optional()
+    })
   )
-  const [only, ...others] = found.files
+  const matches = new Map<string, { id: string; name: string }>()
+  const tokens = new Set<string>()
+  for (;;) {
+    const page = await api.get('drive', url.toString(), readPage)
+    for (const folder of page.files) {
+      matches.set(folder.id, folder)
+      if (matches.size === MAX_FOLDER_CANDIDATES) {
+        break
+      }
+    }
+    if (matches.size > 1) {
+      throw new GoogleToolError(
+        `Several folders are named "${inlineName(trimmed)}". Pass one of their ids (${[...matches.keys()].join(', ')}).`
+      )
+    }
+    // A read-only search can show partial results. A write needs an unambiguous target.
+    if (purpose === 'search') {
+      break
+    }
+    const token = page.nextPageToken
+    if (
+      page.incompleteSearch ||
+      (token && (tokens.has(token) || tokens.size + 1 >= MAX_FOLDER_LIST_PAGES))
+    ) {
+      throw new GoogleToolError(
+        `Drive returned an incomplete folder search for "${inlineName(trimmed)}". Pass the folder id or link.`
+      )
+    }
+    if (!token) {
+      break
+    }
+    tokens.add(token)
+    url.searchParams.set('pageToken', token)
+  }
+  const [only] = matches.values()
   if (!only) {
     if (id) {
       throw unseenDriveFile(api, id)
     }
     throw new GoogleToolError(
       `No folder named "${inlineName(trimmed)}" in ${api.email}'s Drive. \`topo drive search\` finds it; \`topo drive mkdir\` makes one.`
-    )
-  }
-  if (others.length > 0) {
-    throw new GoogleToolError(
-      `Several folders are named "${inlineName(trimmed)}": ${found.files.map((folder) => folder.id).join(', ')}. Pass the id.`
     )
   }
   return only

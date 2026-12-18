@@ -208,7 +208,7 @@ export const HERMES_LAUNCH_SPEC: AcpLaunchSpec = {
   // own CLI deletes the listing session once the process exits.
   modelDiscovery: {
     kind: 'session',
-    listingNamesConfiguredModel: false,
+    listingNamesConfiguredModel: true,
     inPrivateFolder: true,
     listsOnDemand: true,
     discardSession: async ({ sessionId, runAgent }) => {

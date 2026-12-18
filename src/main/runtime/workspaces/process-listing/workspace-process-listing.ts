@@ -21,9 +21,10 @@ import {
   runtimeVisibleRepos,
   withoutHiddenHosts
 } from '../catalog/runtime-visible-catalog'
-import { isWorkspaceNotificationMuted } from '../../push/notifications/workspace-notification-mute'
 import { WorkerAutoReleaseActivity } from '../../orchestration/terminal-authority/release/worker-auto-release-activity'
 import type { TabPerson } from '../../../bots/team-share/teammate-rules'
+import { isWorkspaceNotificationMuted } from '../../push/notifications/workspace-notification-mute'
+import type { RuntimeWorktreeScanResult } from '../catalog/repo-worktree-resolution-scan'
 import { loadWorktreePsHelpers, worktreePsView } from './worktree-ps-viewer'
 import { structuredHostBotChatSweeps } from './structured-host-bot-chat-sweeps'
 
@@ -205,10 +206,24 @@ export abstract class TopoRuntimeWithGetWorktreePs extends RuntimeChatWorkerEven
     })
   }
 
+  protected abstract getCachedSuccessfulScan(
+    repo: Repo,
+    purpose: 'listing' | 'notification'
+  ): RuntimeWorktreeScanResult | undefined
+
   isWorkspaceNotificationMuted(workspaceId: string): boolean {
     const store = this.store
-    const resolvedWorktrees = this.resolvedWorktrees.peek()?.worktrees ?? null
-    return !!store && isWorkspaceNotificationMuted({ store, resolvedWorktrees }, workspaceId)
+    if (!store) {
+      return false
+    }
+    return isWorkspaceNotificationMuted(
+      {
+        store,
+        resolvedWorktrees: this.resolvedWorktrees.peek()?.worktrees ?? null,
+        cachedGitRows: (repo) => this.getCachedSuccessfulScan(repo, 'notification')?.worktrees
+      },
+      workspaceId
+    )
   }
 
   /** Admission needs only the ledger; a later chat host must reuse this store. */

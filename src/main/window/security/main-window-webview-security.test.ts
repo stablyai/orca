@@ -78,6 +78,8 @@ vi.mock('electron', async () => {
   }
 })
 
+vi.mock('../../browser/hub/browser-hub-loader', () => import('./browser-hub-loader.test-support'))
+
 type WebRtcPolicy = 'default' | 'default_public_interface_only' | 'disable_non_proxied_udp'
 
 let nextWebContentsId = 100

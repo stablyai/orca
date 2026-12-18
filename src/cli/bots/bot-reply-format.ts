@@ -1,6 +1,17 @@
 // What `topo bot reply` prints for each thing it did.
 import type { ActionResult } from '../slack/slack-action-format'
 
+// Each says what was true and what to do instead; a Home chat or automation run is the common case.
+export const REPLY_REFUSALS: Readonly<Record<string, string>> = {
+  not_a_cloud_conversation:
+    "Nothing was posted: this chat isn't attached to a Slack, GitHub, Linear, Discord, Telegram, Feishu / Lark or iMessage conversation on this host. A reply works only in a conversation someone started by messaging the bot there, or an event's run that answers in its thread. Your Home chat has none, and an automation run has one only when its results go to the event's thread (--results-to thread); put it in your final message, which goes wherever this chat's results go.",
+  bot_chat_reply:
+    'Nothing was posted: this is your Chat, which has no one conversation to post into. Your final message is posted when you finish.',
+  not_this_bots_conversation:
+    "Nothing was posted: this chat's conversation doesn't belong to this bot.",
+  reply_not_saved: 'Nothing was posted: the reply could not be saved.'
+}
+
 // notices: why the reply can't wake a Topo bot it mentions.
 // local: queued on this host for a Telegram, Feishu / Lark or iMessage chat.
 export type ConnectorReply = {

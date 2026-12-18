@@ -22,19 +22,20 @@ import { RelayRegionRefresh } from '../region-selection/relay-region-refresh'
 import { relayRenewalDelayMs } from './relay-renewal-jitter'
 import * as renewalOrigin from './relay-renewal-origin'
 import { RelayWallClockTimer } from './relay-wall-clock-timer'
+import { singleFlight } from './relay-single-flight'
 
 export class RelaySessionBroker {
-  private readonly options: RelaySessionBrokerOptions
   private readonly relayHostId: string
   private readonly originPool: RelayOriginPool
   private readonly regionRefresh: RelayRegionRefresh | null
   private authorization: RelayAuthorization | null = null
   private readonly refreshTimer: RelayWallClockTimer
   private readonly renewalOrigin = new renewalOrigin.RelayRenewalOrigin()
+  // A 4401 recovery forcing a refresh shares the renewal timer's exchange.
+  private readonly refreshAuthorization = singleFlight(() => this.renewAuthorization())
   private closed = false
 
-  private constructor(options: RelaySessionBrokerOptions) {
-    this.options = options
+  private constructor(private readonly options: RelaySessionBrokerOptions) {
     this.refreshTimer = new RelayWallClockTimer(options.now)
     this.relayHostId = deriveRelayHostId(options.keypair.publicKey)
     this.originPool = new RelayOriginPool({
@@ -47,6 +48,7 @@ export class RelaySessionBroker {
       isCurrent: () => this.isCurrent(),
       onStatus: (status) => this.publishStatus(status),
       resolvePreferredRegion: options.resolvePreferredRegion,
+      renewAuthorization: () => this.refreshAuthorization(),
       fetch: options.fetch,
       createControlSocket: options.createControlSocket,
       createDataSocket: options.createDataSocket,
@@ -265,7 +267,8 @@ export class RelaySessionBroker {
     this.refreshTimer.schedule(delay, () => void this.refreshAuthorization())
   }
 
-  private async refreshAuthorization(): Promise<void> {
+  /** True once the new token reached the origin pool. */
+  private async renewAuthorization(): Promise<boolean> {
     // After an unanswered relay-token exchange, retries alternate with the director's authOrigin.
     const authOrigin = this.originPool.activeAssignment?.authOrigin
     const retry = () => void this.refreshAuthorization()
@@ -273,19 +276,19 @@ export class RelaySessionBroker {
       const via = this.renewalOrigin.next(authOrigin)
       const result = await renewalOrigin.renewRelayAuthorization(this.options, via)
       this.assertCurrent()
+      if (result.kind === 'renewed') {
+        this.renewalOrigin.succeeded()
+        this.originPool.refreshAuthorization(result.authorization.relayToken)
+        this.authorization = result.authorization
+        this.regionRefresh?.checkDeadline()
+        this.scheduleRefresh()
+        return true
+      }
       if (result.kind === 'deferred') {
         this.refreshTimer.schedule(0, retry)
-        return
-      }
-      if (result.kind === 'refused') {
+      } else {
         this.closeNow(result.hostCloseReason)
-        return
       }
-      this.renewalOrigin.succeeded()
-      this.originPool.refreshAuthorization(result.authorization.relayToken)
-      this.authorization = result.authorization
-      this.regionRefresh?.checkDeadline()
-      this.scheduleRefresh()
     } catch (error) {
       this.renewalOrigin.failed(error, authOrigin)
       const exp = this.authorization?.expiresAt ?? 0
@@ -294,11 +297,12 @@ export class RelaySessionBroker {
         : null
       if (delay !== null) {
         this.refreshTimer.schedule(delay, retry)
-        return
+      } else {
+        this.closeNow()
+        this.options.onSelfClose?.()
       }
-      this.closeNow()
-      this.options.onSelfClose?.()
     }
+    return false
   }
 
   private assertCurrent(): void {

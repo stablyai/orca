@@ -8945,7 +8945,6 @@
           "0eb643f07f": "Geri Bildirim Gönder",
           "60b721e857": "Geri bildirim gönderilemedi. Lütfen tekrar deneyin.",
           "7a46c228b8": "Geri bildiriminiz için teşekkürler.",
-          "a2fd890d9e": "Göndermeden önce lütfen geri bildirim girin.",
           "f2e42e1307": "Gönder",
           "69969ba364": "Gönderiliyor…",
           "imageReadFailed": "Eklenen görseller okunamadı. Tekrar eklemeyi deneyin.",
@@ -9722,7 +9721,6 @@
           "sshPortInvalid": "Port 1 ile 65535 arasında olmalıdır.",
           "sshSaved": "SSH sunucusu eklendi.",
           "sshSaveFailed": "SSH sunucusu eklenemedi.",
-          "serverFieldsRequired": "Sunucu adı ve eşleştirme kodu gereklidir.",
           "serverSaved": "Uzak sunucu eklendi.",
           "serverAlreadyPaired": "Bu sunucu zaten {{value0}} olarak eşleştirilmiş; bağlantısı güncellendi.",
           "serverSaveFailed": "Uzak sunucu eklenemedi.",
@@ -10264,7 +10262,6 @@
           "e4a28e8894": "Yeni oturumlar başlatmadan önce {{value0}} üzerinde Codex’te yeniden oturum açın.",
           "75ca9b718e": "Codex, etkin hesabın yeni bir oturum açma gerektirdiğini bildirdi. Yeni Codex oturumları başlatmadan önce yeniden kimlik doğrulaması yapın.",
           "e05d0ff737": "{{value0}} üzerindeki Claude oturumunu kullanın.",
-          "2f24f244a4": "MiniMax çerezi gereklidir.",
           "8e6f0cb1d8": "MiniMax çerezi kaydedilmedi.",
           "8d61637a77": "MiniMax çerezi kaydedildi.",
           "b43e761fe5": "MiniMax çerezi güncellemesi başarısız oldu.",
@@ -10312,7 +10309,6 @@
           "codexLoginLinkCopy": "Bağlantıyı kopyala",
           "codexLoginLinkOpen": "Aç",
           "codexLoginLinkCopyFailed": "Bağlantı kopyalanamadı.",
-          "d6f1b9b6a2": "MiniMax API anahtarı gereklidir.",
           "7c5d8a4e1b": "MiniMax API anahtarı kaydedilmedi.",
           "4d2c7b9e83": "MiniMax API anahtarı kaydedildi.",
           "f8a4b9d210": "MiniMax uç noktası",
@@ -20913,7 +20909,6 @@
           "moveOriginalUnverified": "{host} üzerinde oluşturuldu, ancak orijinalin silindiği doğrulanamadı. Yeniden denemeden önce eski sunucuyu kontrol edin.",
           "32534e7c9c": "Kaydetmeden önce kullanılabilir bir çalışma alanı seçin.",
           "2360ffc956": "Kaydetmeden önce etkin bir ajan seçin.",
-          "6e91dab317": "Kaydetmeden önce geçerli bir gelişmiş zamanlama girin.",
           "64bdb2304f": "Kaydetmeden önce desteklenen bir zamanlama seçin.",
           "2430fecf53": "Kaydetmeden önce bir çalıştırma konumu seçin ve bir istem girin.",
           "376631ef2b": "Sürdür",
@@ -28600,7 +28595,8 @@
       "comment": "Yorum",
       "back": "Geri",
       "apply": "Durumu değiştir",
-      "empty": "Kullanılabilir durum değişikliği yok."
+      "empty": "Kullanılabilir durum değişikliği yok.",
+      "leadingWhitespace": "Yorumun başındaki boşlukları kaldırın."
     },
     "board": {
       "currentSprint": "Mevcut sprint",
@@ -28632,6 +28628,9 @@
       "truncated": "Bazı favoriler listelenemedi. Listeyi daraltmak için favorilerinizi Jira'da düzenleyin.",
       "clear": "Jira favorisini temizle",
       "activeLabel": "Jira favorileri: {{name}}"
+    },
+    "filters": {
+      "tooLong": "JQL sorgusunu kısaltın."
     }
   },
   "workspaceSpace": {
@@ -31969,7 +31968,8 @@
       "import": "İçe aktar",
       "importing": "İçe aktarılıyor…",
       "fromExport": "Dışa aktarımdan",
-      "copyFailed": "Mesaj kopyalanamadı"
+      "copyFailed": "Mesaj kopyalanamadı",
+      "chooseExport": "Bir klasör seçin veya dışa aktarılan dosyaları buraya bırakın."
     },
     "section": {
       "collapse": "Topos'u daralt"
@@ -34667,6 +34667,7 @@
     "readsBehindLatest": "Topo, {{agent}} {{version}} sürümünü {{location}} konumundan okuyor; en son sürüm {{latest}}.",
     "unwritableInstall": "Topo, {{agent}} programını güncelleyemiyor: {{directory}} konumuna kurulu ve bu hesabın oraya yazma izni yok. Onu kuran araçla güncelleyin.",
     "npmReleaseTooNew": "npm yapılandırmanızda {{settings}} ayarlı; bu yüzden npm çok yeni sürümleri yüklemiyor ve en son {{agent}} sürümü çok yeni. Şimdi güncellemek için bu ayarı değiştirin.",
+    "npmDependencyTooNew": "npm yapılandırmanızda {{settings}} ayarlı; bu yüzden npm çok yeni sürümleri yüklemiyor ve {{agent}} güncellemesi için gereken bir paket ({{package}}) çok yeni. Şimdi güncellemek için bu ayarı değiştirin.",
     "failedStatus": "Başarısız",
     "cliOnHost": "{{host}} üzerindeki {{cli}}",
     "openInstructions": "Güncelleme talimatlarını aç",
@@ -35151,5 +35152,9 @@
     "destinationLinkUnconfirmed": "Hedef ana bilgisayardaki klasör bağlantısı doğrulanamadı.",
     "sourceLinkUnconfirmed": "Hedef eklendi ancak kaynak bağlantısı doğrulanamadı. Kaynağa yeniden bağlanıp bu kurulumu tekrar deneyin.",
     "folderLinkUpdateRequired": "Klasör projelerini bağlamak için bu ana bilgisayarda Topo’yı güncelleyin."
+  },
+  "forms": {
+    "required": "Bu alan zorunludur.",
+    "port": "1 ile 65535 arasında bir bağlantı noktası girin."
   }
 }

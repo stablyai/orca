@@ -5,7 +5,7 @@ import {
   MAIN_WINDOW_KEY,
   type WorkspaceIdentity
 } from '../../../shared/window-ownership/window-claims'
-import { browserManager } from '../../browser/guest-lifecycle/manager/browser-manager'
+import { getLoadedBrowserHub } from '../../browser/hub/browser-hub-loader'
 import type { TopoRuntimeService } from '../../runtime/topo-runtime'
 import { appWindowByKey, fullAppWindows } from '../app-window-registry'
 import type { RuntimeTrackedWindowSet } from '../runtime-tracked-windows'
@@ -140,7 +140,7 @@ export function createRuntimeNotifierTargets(
     if (!runtime.windowOwnership.hasNonMainOwners()) {
       return sendToMain(channel, payload)
     }
-    const worktreeId = browserManager.getWorktreeIdForTab(browserPageId)
+    const worktreeId = getLoadedBrowserHub()?.browserManager.getWorktreeIdForTab(browserPageId)
     const ws = worktreeId
       ? runtime.resolveWorkspaceIdentity(worktreeId)
       : runtime.findWorkspaceForBrowserPage(browserPageId)

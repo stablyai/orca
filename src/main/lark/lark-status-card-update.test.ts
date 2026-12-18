@@ -12,10 +12,9 @@ import type {
 } from '../external-conversations/external-conversation-events'
 import type { ExternalConversationSeam } from '../external-conversations/external-conversation-seam'
 import { FakeLarkServer } from './__tests__/fake-lark-server'
-import { larkReplyAccount } from './lark-bridge'
 import { LarkCredentialStore } from './lark-credential-store'
 import { LarkHostService } from './lark-host-service'
-import { larkConversationExternalId } from './lark-message-text'
+import { larkConversationExternalId, larkReplyAccount } from './lark-message-text'
 import { LarkStateStore } from './lark-state-store'
 
 const APP_SCOUT = 'cli_a1b2c3d4e5f60001'

@@ -5,8 +5,7 @@ import { resolveEnvironment } from '../../../shared/remote-runtime/host-store/ru
 import { findWslHostDeployment } from '../../../shared/remote-runtime/host-store/runtime-environment-wsl-host-store'
 import { topodMigrationDestinationFor } from '../../managed-server/lifecycle/topod-runtime-conversion-wiring'
 import { ensureWslMoveDestinationBrowserLogins } from '../../persistence/moving-wsl-projects/desktop-state/wsl-move-browser-cookie-copy'
-import { activeBrowserRoutePartitionTopoProfileId } from '../../browser/routing/partitions/browser-route-partition-binding-runtime'
-import { wslHostBrowserRouteStorage } from '../../browser/routing/local-host-partitions/wsl-host-browser-route-partition'
+import { loadBrowserHub } from '../../browser/hub/browser-hub-loader'
 import type { WslMoveHost } from '../../persistence/moving-wsl-projects/execution/wsl-move-driver-ports'
 import { commitRemoteTopodMigrationCatalog } from '../../managed-server/migration/catalog/topod-migration-catalog-client'
 import { listRemoteTopodRepositories } from '../../managed-server/migration/linking/topod-server-repositories'
@@ -32,6 +31,8 @@ export async function connectWslMoveHost(
   if (!service || !(await connectWslMoveHostService(service, userDataPath, distro, mode))) {
     return null
   }
+  const { activeBrowserRoutePartitionTopoProfileId, wslHostBrowserRouteStorage } =
+    await loadBrowserHub()
   const { environment, notCarried } = await ensureWslMoveDestinationBrowserLogins({
     resolveEnvironment: async () => await resolveEnvironment(userDataPath, environmentId),
     resaveConnection: () => service.resaveConnection(environmentId),

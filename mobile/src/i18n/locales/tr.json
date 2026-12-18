@@ -2991,6 +2991,12 @@
     },
     "computers": {
       "pairComputer": "Bir bilgisayar eşleştir"
+    },
+    "hostCard": {
+      "activeCount": "{{count}} etkin",
+      "workspaceCount_one": "{{count}} çalışma alanı",
+      "workspaceCount_other": "{{count}} çalışma alanı",
+      "workspaceListUnavailable": "Çalışma alanı listesi kullanılamıyor"
     }
   },
   "hooks": {

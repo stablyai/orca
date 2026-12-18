@@ -28,6 +28,10 @@ type TestRuntimeInternals = {
     recordedAtGraphSequence: number
   }
   getPtyIdsForExplicitTabClose: (...args: unknown[]) => string[]
+  getLivePtyForHandle: (handle: string) => null
+  getLiveLeafForHandle: (handle: string) => {
+    leaf: { worktreeId: string; tabId: string; leafId: string; ptyId: string }
+  }
   isTabPinnedInAnySession: (worktreeId: string, tabId: string) => boolean
   recordPtyWorktree: (
     ptyId: string,
@@ -103,6 +107,127 @@ async function createPtyRuntime(options: {
   })
   return { runtime, handle, stoppedPtyIds, closeTerminal }
 }
+
+describe('TopoRuntimeService.closeTerminalTab missing-tab verdict (#18191)', () => {
+  it('returns the PTY stop verdict when the tab is already missing from the host session', async () => {
+    for (const code of ['terminal_handle_stale', 'tab_not_found'] as const) {
+      const { runtime, handle, stoppedPtyIds, closeTerminal } = await createPtyRuntime({
+        windowHasTab: false,
+        tabCloseError: new Error(code),
+        siblingPtyIds: ['pty-other-sibling']
+      })
+      await expect(runtime.closeTerminalTab(handle)).resolves.toEqual({
+        handle,
+        tabId: TAB_ID,
+        ptyKilled: true,
+        closeMode: 'tab'
+      })
+      expect(stoppedPtyIds).toEqual([PTY_ID])
+      expect(closeTerminal).not.toHaveBeenCalled()
+    }
+  })
+
+  it('refuses to stop a pinned tab and rethrows a successor incarnation on closeTab', async () => {
+    const pinned = await createPtyRuntime({
+      windowHasTab: false,
+      tabCloseError: new Error('terminal_handle_stale'),
+      tabPinned: true
+    })
+    await expect(pinned.runtime.closeTerminalTab(pinned.handle)).rejects.toThrow(
+      'terminal_tab_pinned'
+    )
+    expect(pinned.stoppedPtyIds).toEqual([])
+
+    const successor = await createPtyRuntime({
+      windowHasTab: false,
+      tabCloseError: new Error('terminal_handle_stale')
+    })
+    const internals = asInternals(successor.runtime)
+    internals.closeHostTerminalTab = vi.fn(async () => {
+      internals.recordPtyWorktree(PTY_ID, WORKTREE_ID, {
+        connected: true,
+        incarnationId: 'inc-successor'
+      })
+      throw new Error('terminal_handle_stale')
+    })
+    await expect(successor.runtime.closeTerminalTab(successor.handle)).rejects.toThrow(
+      'terminal_handle_stale'
+    )
+    expect(successor.stoppedPtyIds).toEqual([])
+  })
+})
+
+describe('TopoRuntimeService.closeTerminalTab stale authority while the window shows the tab', () => {
+  it('rethrows terminal_handle_stale and stops nothing', async () => {
+    const { runtime, handle, stoppedPtyIds } = await createPtyRuntime({
+      windowHasTab: true,
+      tabCloseError: new Error('terminal_handle_stale'),
+      siblingPtyIds: ['pty-other-sibling']
+    })
+    await expect(runtime.closeTerminalTab(handle)).rejects.toThrow('terminal_handle_stale')
+    expect(stoppedPtyIds).toEqual([])
+  })
+})
+
+describe('TopoRuntimeService.closeTerminalTab leaf whose tab the host session lost', () => {
+  async function createLeafRuntime(windowCloseError: Error | null) {
+    const created = await createPtyRuntime({
+      windowHasTab: true,
+      tabCloseError: new Error('tab_not_found'),
+      siblingPtyIds: ['pty-other-sibling']
+    })
+    const internals = asInternals(created.runtime)
+    const closeWindowTab = vi.fn(async () => {
+      if (windowCloseError) {
+        throw windowCloseError
+      }
+    })
+    internals.notifier = { closeTerminalTab: closeWindowTab, closeTerminal: created.closeTerminal }
+    internals.getLivePtyForHandle = () => null
+    internals.getLiveLeafForHandle = () => ({
+      leaf: { worktreeId: WORKTREE_ID, tabId: TAB_ID, leafId: LEAF_ID, ptyId: PTY_ID }
+    })
+    return { ...created, closeWindowTab }
+  }
+
+  it('closes the tab the window still shows and stops its PTYs', async () => {
+    const { runtime, handle, stoppedPtyIds, closeWindowTab } = await createLeafRuntime(null)
+    await expect(runtime.closeTerminalTab(handle)).resolves.toEqual({
+      handle,
+      tabId: TAB_ID,
+      ptyKilled: true,
+      closeMode: 'tab'
+    })
+    expect(closeWindowTab).toHaveBeenCalledWith(TAB_ID, WORKTREE_ID, {
+      localPtyTeardownOwnedExternally: true
+    })
+    expect(stoppedPtyIds).toEqual([PTY_ID, 'pty-other-sibling'])
+  })
+
+  it('closeTerminal rethrows terminal_handle_stale when a successor took the PTY id before the window lost the tab', async () => {
+    const { runtime, handle, stoppedPtyIds, closeWindowTab } = await createLeafRuntime(null)
+    closeWindowTab.mockImplementation(async () => {
+      asInternals(runtime).recordPtyWorktree(PTY_ID, WORKTREE_ID, {
+        connected: true,
+        incarnationId: 'inc-successor'
+      })
+      throw new Error('tab_not_found')
+    })
+    await expect(runtime.closeTerminal(handle)).rejects.toThrow('terminal_handle_stale')
+    expect(stoppedPtyIds).toEqual([])
+  })
+
+  it('stops only the addressed PTY when the window lost the tab too', async () => {
+    const { runtime, handle, stoppedPtyIds } = await createLeafRuntime(new Error('tab_not_found'))
+    await expect(runtime.closeTerminalTab(handle)).resolves.toEqual({
+      handle,
+      tabId: TAB_ID,
+      ptyKilled: true,
+      closeMode: 'tab'
+    })
+    expect(stoppedPtyIds).toEqual([PTY_ID])
+  })
+})
 
 describe('TopoRuntimeService.closeTerminal tab_not_found verdict (#18191)', () => {
   it('returns the PTY stop verdict and spares siblings (and skips tab-wide window close when siblings exist)', async () => {

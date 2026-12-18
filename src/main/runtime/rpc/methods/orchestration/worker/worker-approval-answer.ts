@@ -20,9 +20,20 @@ import type {
   DispatchContextRow,
   MessageRow
 } from '../../../../orchestration/db/orchestration-records'
+import type { OrchestrationDb } from '../../../../orchestration/db/orchestration-db'
+import { isEquivalentPaneKey } from '../../../../orchestration/db/pane-key-match'
+import { currentRunCoordinatorTopoSessionId } from '../../../../orchestration/db/runs/run-coordinator-topo-session'
+import {
+  runBoundToCoordinator,
+  sessionCallerOf
+} from '../../../../orchestration/addressing/orchestration-caller-identity'
+import { activeCreatorDispatch } from '../../../../orchestration/workers/reports/dispatch-report-mailbox'
 import type { RpcContext } from '../../../core'
 import { workerApprovalAccess, type WorkerApprovalAccess } from '../access/worker-approval-access'
-import { formatTopoSessionAddress } from '../../../../../../shared/agent-session/identity/topo-session-address'
+import {
+  formatTopoSessionAddress,
+  parseTopoSessionAddress
+} from '../../../../../../shared/agent-session/identity/topo-session-address'
 import { replaceWrappedDispatchCapabilities } from '../../../../orchestration/terminal-authority/views/worker-terminal-redaction'
 
 export type WorkerApprovalAnswerReceipt = {
@@ -78,6 +89,13 @@ export async function answerWorkerApproval(
     )
   }
   const notify = (handle: string, type: string): void => runtime.notifyMessageArrived(handle, type)
+  const selfAnswered = isReportMailboxCaller(
+    db,
+    dispatch,
+    params.from,
+    ctx.orchestrationCaller,
+    access
+  )
   const custody = structuredMailboxCustody(`dispatch:${dispatch.id}`, db)
   // Topo can't tell whether this is a chat worker: answering or closing either way could be wrong.
   if (custody === 'unverifiable' && !runtime.terminalWorkerApprovals.isHeld(params.prompt)) {
@@ -122,6 +140,7 @@ export async function answerWorkerApproval(
       dispatch,
       {
         from: worker,
+        selfAnswered,
         approval: closedApproval(answered.approval, {
           by: access.answeredBy,
           decision: params.decision,
@@ -173,6 +192,7 @@ export async function answerWorkerApproval(
     dispatch,
     {
       from: worker,
+      selfAnswered,
       approval: workerApprovalPayload({
         approvalId: params.prompt,
         item: answered.prompt.body,
@@ -243,4 +263,52 @@ function mailApprovalReason(
     })
   runtime.notifyMessageArrived(message.to_handle, message.type)
   return message
+}
+
+/** True only when the answering caller owns the mailbox that receives this approval's close note. */
+function isReportMailboxCaller(
+  db: OrchestrationDb,
+  dispatch: DispatchContextRow,
+  from: string | undefined,
+  orchestrationCaller: RpcContext['orchestrationCaller'],
+  access: WorkerApprovalAccess
+): boolean {
+  if (access.answeredBy !== 'coordinator' || orchestrationCaller?.kind === 'peer') {
+    return false
+  }
+  const sessionCaller = sessionCallerOf(orchestrationCaller)
+  const creator = activeCreatorDispatch(db, dispatch)
+  if (creator) {
+    if (sessionCaller) {
+      return (
+        creator.assignee_handle === sessionCaller.address ||
+        (sessionCaller.terminalHandle !== null &&
+          creator.assignee_handle === sessionCaller.terminalHandle) ||
+        (sessionCaller.paneKey !== null &&
+          creator.assignee_pane_key !== null &&
+          isEquivalentPaneKey(creator.assignee_pane_key, sessionCaller.paneKey))
+      )
+    }
+    return from !== undefined && creator.assignee_handle === from
+  }
+  const run = db.getRun(dispatch.run_id)
+  if (!run || run.legacy === 1) {
+    return false
+  }
+  if (sessionCaller) {
+    return (
+      runBoundToCoordinator(run, sessionCaller) ||
+      run.coordinator_handle === sessionCaller.address ||
+      (sessionCaller.terminalHandle !== null &&
+        run.coordinator_handle === sessionCaller.terminalHandle)
+    )
+  }
+  if (!from) {
+    return false
+  }
+  const fromSession = parseTopoSessionAddress(from)
+  return (
+    (fromSession !== null && currentRunCoordinatorTopoSessionId(run) === fromSession) ||
+    run.coordinator_handle === from
+  )
 }

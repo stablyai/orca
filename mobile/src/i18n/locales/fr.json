@@ -3066,6 +3066,13 @@
     },
     "computers": {
       "pairComputer": "Appairer un ordinateur"
+    },
+    "hostCard": {
+      "activeCount": "{{count}} actif(s)",
+      "workspaceCount_one": "{{count}} espace de travail",
+      "workspaceCount_other": "{{count}} espaces de travail",
+      "workspaceListUnavailable": "Liste des espaces de travail indisponible",
+      "workspaceCount_many": "{{count}} espaces de travail"
     }
   },
   "hooks": {

@@ -8,14 +8,21 @@ import type { ProcessSpec } from '@topo/process-host/process-spec'
 import { detachInheritedReadable } from '../provider-process/provider-child'
 import type { WindowsJobObjectApi } from './windows-job-object'
 
+const ERROR_FILE_NOT_FOUND = 2
+const ERROR_PATH_NOT_FOUND = 3
+const ERROR_DIRECTORY = 267
+const MISSING_PATH_ERRORS: ReadonlySet<number> = new Set([
+  ERROR_FILE_NOT_FOUND,
+  ERROR_PATH_NOT_FOUND,
+  ERROR_DIRECTORY
+])
+
 /** Top-level so an inherited output socket retains no reference to its departed child. */
 function destroyEndedSocket(this: Socket): void {
   this.destroy()
 }
 
-type SuspendedSpawnApi = Required<
-  Pick<WindowsJobObjectApi, 'spawnSuspendedInJob' | 'resumeSpawned' | 'terminateSpawned'>
->
+type SuspendedSpawnApi = Required<Pick<WindowsJobObjectApi, 'resumeSpawned' | 'terminateSpawned'>>
 
 export type SuspendedJobSpawn = {
   child: ChildProcess
@@ -88,7 +95,6 @@ class SuspendedJobChild extends EventEmitter {
   killed = false
   connected = false
   private process: unknown = null
-  private running = false
   private killSignal: NodeJS.Signals | null = null
   private releasedAtMs: number | null = null
   // The exit, stdout's close and stderr's close.
@@ -115,11 +121,15 @@ class SuspendedJobChild extends EventEmitter {
     this.stderr = stderr
     this.stdio = [stdin, stdout, stderr]
     let pending = 3
+    let startupFailed = false
     const failed = (error: Error): void => {
-      if (!this.running) {
-        this.api.terminateSpawned(handle)
-        this.emit('error', error)
+      // All three pipes can fail, but Process Host handles one child error.
+      if (startupFailed || this.killed || this.process === null) {
+        return
       }
+      startupFailed = true
+      this.api.terminateSpawned(handle)
+      this.emit('error', error)
     }
     for (const socket of this.stdio) {
       socket?.once('error', failed)
@@ -153,8 +163,7 @@ class SuspendedJobChild extends EventEmitter {
     if (this.killed || this.exitCode !== null || this.process === null) {
       return
     }
-    this.running = this.api.resumeSpawned(this.process)
-    if (this.running) {
+    if (this.api.resumeSpawned(this.process)) {
       this.emit('spawn')
     } else {
       this.api.terminateSpawned(this.process)
@@ -223,19 +232,21 @@ class SuspendedJobChild extends EventEmitter {
   }
 }
 
-/** Starts a piped child suspended in `job` and outside Topo's own jobs, then lets it run once its
- *  pipes are connected. Null when it can't (another stdio shape, or Windows refused), so the
- *  caller starts it the usual way. */
+/** Resume only after pipe connection. Strict callers must treat null as launch failure. */
 export function spawnSuspendedChildInJob(
   api: WindowsJobObjectApi,
   job: unknown,
   spec: ProcessSpec,
-  pipePrefix = `\\\\.\\pipe\\topo-agent-${process.pid}-${randomUUID()}`
+  {
+    pipePrefix = `\\\\.\\pipe\\topo-agent-${process.pid}-${randomUUID()}`,
+    requireNestedJob = false
+  }: { pipePrefix?: string; requireNestedJob?: boolean } = {}
 ): SuspendedJobSpawn | null {
-  const { spawnSuspendedInJob, resumeSpawned, terminateSpawned } = api
+  const { resumeSpawned, terminateSpawned } = api
+  const spawn = requireNestedJob ? api.spawnSuspendedWithJobList : api.spawnSuspendedInJob
   const stdio = spec.stdio ?? ['pipe', 'pipe', 'pipe']
   if (
-    !spawnSuspendedInJob ||
+    typeof spawn !== 'function' ||
     !resumeSpawned ||
     !terminateSpawned ||
     !Array.isArray(stdio) ||
@@ -256,12 +267,8 @@ export function spawnSuspendedChildInJob(
       resolved.options.windowsVerbatimArguments ? arg : quoteWindowsArgumentLikeLibuv(arg)
     )
     .join(' ')
-  const child = new SuspendedJobChild(
-    { spawnSuspendedInJob, resumeSpawned, terminateSpawned },
-    resolved.file,
-    argv
-  )
-  const result = spawnSuspendedInJob(
+  const child = new SuspendedJobChild({ resumeSpawned, terminateSpawned }, resolved.file, argv)
+  const result = spawn(
     job,
     resolved.file,
     commandLine,
@@ -272,6 +279,19 @@ export function spawnSuspendedChildInJob(
     (code, releasedAtMs) => child.exited(code, releasedAtMs)
   )
   if (!result.ok) {
+    if (requireNestedJob) {
+      const error = new Error(
+        `Suspended process launch failed at ${result.step} (Windows error ${result.code})`
+      )
+      // Match libuv's ENOENT so a missing program or removed hidden probe cwd is handled as on main.
+      if (
+        (result.step === 'search' || result.step === 'create-process') &&
+        MISSING_PATH_ERRORS.has(result.code)
+      ) {
+        throw Object.assign(error, { code: 'ENOENT' })
+      }
+      throw error
+    }
     return null
   }
   child.start(result.pid, result.process, pipePrefix)

@@ -3172,6 +3172,13 @@
       "showFewer": "Ver menos",
       "showMore": "Ver {{count}} más",
       "heading": "Proyectos"
+    },
+    "hostCard": {
+      "activeCount": "{{count}} en actividad",
+      "workspaceCount_one": "{{count}} espacio de trabajo",
+      "workspaceCount_other": "{{count}} espacios de trabajo",
+      "workspaceListUnavailable": "Lista de espacios de trabajo no disponible",
+      "workspaceCount_many": "{{count}} espacios de trabajo"
     }
   },
   "hooks": {

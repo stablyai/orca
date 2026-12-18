@@ -2991,6 +2991,12 @@
     },
     "computers": {
       "pairComputer": "Computer koppeln"
+    },
+    "hostCard": {
+      "activeCount": "{{count}} aktiv",
+      "workspaceCount_one": "{{count}} Arbeitsbereich",
+      "workspaceCount_other": "{{count}} Arbeitsbereiche",
+      "workspaceListUnavailable": "Liste der Arbeitsbereiche nicht verfügbar"
     }
   },
   "hooks": {

@@ -161,7 +161,12 @@ export function connectorAccount(userDataPath: string): string | null {
 
 /** That account's name as people see it, as a mirrored Slack post names its author. */
 export function connectorAccountName(userDataPath: string): string {
-  const cloud = ensureActiveTopoProfile(userDataPath).profile.cloud
+  return accountDisplayName(ensureActiveTopoProfile(userDataPath).profile.cloud)
+}
+
+export function accountDisplayName(
+  cloud: { displayName?: string | null; email: string } | undefined
+): string {
   return cloud?.displayName?.trim() || cloud?.email.split('@')[0] || ''
 }
 

@@ -1,3 +1,4 @@
+import { useSubmitAttempt, useFieldError } from '@/components/ui/field-error'
 import { useRef, useState } from 'react'
 import { Loader2, RefreshCw, Trash2 } from 'lucide-react'
 import type { PluginMarketplaceHostSourceState } from '../../../../../preload/api/plugins/plugin-host-api'
@@ -35,9 +36,12 @@ export function PluginMarketplaceSourceDialog({
   onChanged
 }: PluginMarketplaceSourceDialogProps): React.JSX.Element {
   const t = useTranslate()
+  const [attempted, setAttempted] = useSubmitAttempt(open)
   const urlRef = useRef<HTMLInputElement>(null)
   const [url, setUrl] = useState('')
   const [gitRef, setGitRef] = useState('main')
+  const refError = useFieldError(attempted && !gitRef.trim())
+  const urlError = useFieldError(attempted && !url.trim())
   const [busyAction, setBusyAction] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
 
@@ -51,6 +55,7 @@ export function PluginMarketplaceSourceDialog({
   }
 
   const add = async (): Promise<void> => {
+    setAttempted(true)
     if (!url.trim() || !gitRef.trim() || busyAction) {
       return
     }
@@ -165,6 +170,7 @@ export function PluginMarketplaceSourceDialog({
           <Input
             ref={urlRef}
             id="plugin-marketplace-url"
+            {...urlError.props}
             value={url}
             disabled={Boolean(busyAction)}
             placeholder={t(
@@ -173,6 +179,7 @@ export function PluginMarketplaceSourceDialog({
             )}
             onChange={(event) => setUrl(event.target.value)}
           />
+          {urlError.hint}
           <div className="space-y-1">
             <Label htmlFor="plugin-marketplace-ref">
               {t('auto.components.settings.PluginMarketplaceSourceDialog.refLabel', 'Git ref')}
@@ -187,21 +194,19 @@ export function PluginMarketplaceSourceDialog({
           <div className="flex gap-2">
             <Input
               id="plugin-marketplace-ref"
+              {...refError.props}
               value={gitRef}
               disabled={Boolean(busyAction)}
               onChange={(event) => setGitRef(event.target.value)}
             />
-            <Button
-              type="submit"
-              className="w-28"
-              disabled={Boolean(busyAction) || !url.trim() || !gitRef.trim()}
-            >
+            <Button type="submit" className="w-28" disabled={Boolean(busyAction)}>
               {busyAction === 'add' ? <Loader2 className="animate-spin" /> : null}
               {busyAction === 'add'
                 ? t('auto.components.settings.PluginMarketplaceSourceDialog.adding', 'Adding…')
                 : t('auto.components.settings.PluginMarketplaceSourceDialog.add', 'Add source')}
             </Button>
           </div>
+          {refError.hint}
         </form>
         <div className="space-y-2">
           <p className="text-[11px] font-semibold uppercase tracking-[0.05em] text-muted-foreground">

@@ -3,10 +3,7 @@ import type {
   AutomationRunCompletionObservation,
   AutomationRunTerminalObserver
 } from './run-completion-watcher'
-import type {
-  AutomationRun,
-  AutomationRunOutputSnapshot
-} from '../../../shared/automations/history/automation-run'
+import type { AutomationRunOutputSnapshot } from '../../../shared/automations/history/automation-run'
 import {
   createInputWait,
   endRestoredWait,
@@ -22,14 +19,14 @@ import {
 } from './terminal-run-probes'
 import {
   AUTOMATION_RUN_FAILURE_COPY,
-  automationRunFailure,
-  type AutomationRunFailure
+  automationRunFailure
 } from '../../../shared/automations/history/automation-run-failure-copy'
 import {
   judgeHeldRunTurn,
   judgeIdleRun,
   captureRunAgentTurn,
   judgeRunExit,
+  type RunAgentReply,
   type AutomationRunAgentEvidence,
   type JudgedRun,
   type IdleRunVerdict
@@ -75,9 +72,8 @@ function snapshotOf(tail: readonly string[]): AutomationRunOutputSnapshot | null
 /** A finished run keeps what the agent answered; the screen is the fallback for agents without hooks. */
 function completedSnapshot(
   tail: readonly string[],
-  judged: JudgedRun | null
+  reply: RunAgentReply | null
 ): AutomationRunOutputSnapshot | null {
-  const reply = judged?.turn()?.reply ?? null
   const snapshot = snapshotOf(reply ? [reply.text] : tail)
   return snapshot && reply?.truncated ? { ...snapshot, truncated: true } : snapshot
 }
@@ -99,11 +95,12 @@ function observationOf(
   judged: JudgedRun | null
 ): AutomationRunCompletionObservation {
   if (verdict.kind === 'completed') {
-    return {
-      status: 'completed',
-      outputSnapshot: completedSnapshot(tail, judged),
-      error: null
+    const turn = judged?.turn()
+    const outputSnapshot = completedSnapshot(tail, turn?.reply ?? null)
+    if (turn?.needsSignIn) {
+      return blockedObservation('agent-sign-in-prompt', outputSnapshot)
     }
+    return { status: 'completed', outputSnapshot, error: null }
   }
   const { kind: _kind, ...failure } = verdict
   return { status: 'dispatch_failed', outputSnapshot: snapshotOf(tail), ...failure }
@@ -135,24 +132,18 @@ async function settleIdlePane(
 
 export const AGENT_HOOKS_REVIEW_BLOCKED_ERROR = AUTOMATION_RUN_FAILURE_COPY.hooksReviewBlocked
 
-function describeBlockedAgent(blockedReason: string): AutomationRunFailure {
-  return isHooksReviewPrompt(blockedReason)
-    ? automationRunFailure('hooksReviewBlocked')
-    : { error: `Automation agent is blocked: ${blockedReason}.` }
-}
-
-async function readTerminalSnapshot(
-  runtime: AutomationRunTerminalHost,
-  handle: string
-): Promise<AutomationRunOutputSnapshot | null> {
-  const snapshotBuffer = createAutomationOutputSnapshotBuffer()
-  try {
-    const read = await runtime.readTerminal(handle, { limit: TERMINAL_SNAPSHOT_LIMIT })
-    snapshotBuffer.append(read.tail.join('\n'))
-  } catch {
-    // A terminal may exit after the wait succeeds; snapshot failure must not change its outcome.
+function blockedObservation(
+  blockedReason: string,
+  outputSnapshot: AutomationRunOutputSnapshot | null
+): AutomationRunCompletionObservation {
+  return {
+    blockedReason,
+    status: 'dispatch_failed',
+    outputSnapshot,
+    ...(isHooksReviewPrompt(blockedReason)
+      ? automationRunFailure('hooksReviewBlocked')
+      : { error: `Automation agent is blocked: ${blockedReason}.` })
   }
-  return snapshotBuffer.snapshot()
 }
 
 async function buildObservation(
@@ -160,26 +151,23 @@ async function buildObservation(
   handle: string,
   wait: { satisfied: boolean; blockedReason?: string }
 ): Promise<AutomationRunCompletionObservation> {
-  const outputSnapshot = await readTerminalSnapshot(runtime, handle)
+  const outputSnapshot = snapshotOf(await readTail(runtime, handle))
   if (wait.satisfied) {
     return { status: 'completed', outputSnapshot, error: null }
   }
-  return {
-    status: 'dispatch_failed',
-    outputSnapshot,
-    ...(wait.blockedReason
-      ? describeBlockedAgent(wait.blockedReason)
-      : automationRunFailure('agentNoCompletion'))
-  }
+  return wait.blockedReason
+    ? blockedObservation(wait.blockedReason, outputSnapshot)
+    : { status: 'dispatch_failed', outputSnapshot, ...automationRunFailure('agentNoCompletion') }
 }
 
 export function createRuntimeAutomationRunTerminalObserver(
   runtime: AutomationRunTerminalHost,
   /** Agent evidence discounts prior-run idleness; without it, require a busy-to-idle transition. */
   evidence?: AutomationRunAgentEvidence,
-  onBlocked?: (run: AutomationRun, blockedReason: string, error: string) => void
+  onBlocked?: AutomationRunTerminalObserver['onBlocked']
 ): AutomationRunTerminalObserver {
   return {
+    onBlocked,
     resolveRunTerminal: (run) =>
       run.terminalPaneKey ? runtime.getTerminalHandleForPaneKey(run.terminalPaneKey) : null,
     observeCompletion: async (handle, { signal, run, onWaitingForInput, inputWaitTimeoutMs }) => {
@@ -196,9 +184,7 @@ export function createRuntimeAutomationRunTerminalObserver(
           judged,
           startedAt,
           runStartedAt,
-          inputWait,
-          run,
-          onBlocked
+          inputWait
         )
       } finally {
         judged?.stop()
@@ -214,9 +200,7 @@ async function observeTerminalRun(
   judged: JudgedRun | null,
   startedAt: number,
   runStartedAt: number,
-  inputWait: InputWait,
-  run?: AutomationRun,
-  onBlocked?: (run: AutomationRun, blockedReason: string, error: string) => void
+  inputWait: InputWait
 ): Promise<AutomationRunCompletionObservation> {
   // Without agent evidence, require a busy edge to exclude a previous run's idle state.
   if (!judged && (await isTuiIdleSatisfiedNow(runtime, handle, signal))) {
@@ -229,7 +213,7 @@ async function observeTerminalRun(
     if (!started) {
       return {
         status: 'dispatch_failed',
-        outputSnapshot: await readTerminalSnapshot(runtime, handle),
+        outputSnapshot: snapshotOf(await readTail(runtime, handle)),
         ...automationRunFailure('agentNeverStarted')
       }
     }
@@ -247,12 +231,10 @@ async function observeTerminalRun(
         const blockedReason = wait.blockedReason
         const waited = await waitWhileBlocked(runtime, handle, signal, blockedReason, inputWait)
         if ('failure' in waited) {
-          if (run && onBlocked) {
-            onBlocked(run, blockedReason, waited.failure.error)
-          }
           return {
+            blockedReason,
             status: 'dispatch_failed',
-            outputSnapshot: await readTerminalSnapshot(runtime, handle),
+            outputSnapshot: snapshotOf(await readTail(runtime, handle)),
             ...waited.failure
           }
         }
@@ -305,7 +287,7 @@ async function observeTerminalRun(
   }
   return {
     status: 'dispatch_failed',
-    outputSnapshot: await readTerminalSnapshot(runtime, handle),
+    outputSnapshot: snapshotOf(await readTail(runtime, handle)),
     ...automationRunFailure('watchTimedOut')
   }
 }

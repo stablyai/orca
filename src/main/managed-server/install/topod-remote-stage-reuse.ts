@@ -13,12 +13,13 @@ import {
 import type { TopodHostTransport } from './topod-host-transport'
 import { cachedTopodSlotInstalled } from './topod-remote-install-cached-probe'
 import { sweepReusedLocalInstall, type TopodLocalInstallOptions } from './topod-install-artifacts'
-import {
-  hasOrphanRemotePosixStagesCommand,
-  sweepLockedRemotePosixStagesCommand
-} from './topod-remote-stage-commands'
+import { sweepLockedRemotePosixStagesCommand } from './topod-remote-stage-commands'
 import { REMOTE_INSTALL_TIMEOUT_MS } from './remote-deploy-timing'
-import { acquireInstallLock, type InstallLockWait } from './remote-install-lock'
+import {
+  acquireInstallLock,
+  RemoteInstallLockGcClaimBusyError,
+  type InstallLockWait
+} from './remote-install-lock'
 import type { InstallLockOwnerFile } from './remote-install-lock-commands'
 import { INSTALL_LOCK_FENCE_EXIT_CODE } from './remote-install-lock-holder-commands'
 import type { InstallLockHolder } from './remote-install-lock-holder'
@@ -45,27 +46,6 @@ export type InstallTopodBundleOptions = {
   signal?: AbortSignal
 } & TopodLocalInstallOptions
 
-/** Check whether a completed remote POSIX slot still holds orphaned `.stage-*` directories that need locked cleanup. */
-export async function hasOrphanRemotePosixStages(
-  conn: TopodHostTransport,
-  host: RemoteHostPlatform,
-  remoteDir: string,
-  signal?: AbortSignal
-): Promise<boolean> {
-  if (host.os === 'win32') {
-    return false
-  }
-  try {
-    const out = await execCommand(conn, hasOrphanRemotePosixStagesCommand(remoteDir), { signal })
-    return out.trim().split(/\r?\n/u).at(-1)?.trim() === 'FOUND'
-  } catch (error) {
-    if (signal?.aborted || isUnconfirmedSshCommandTermination(error)) {
-      throw error
-    }
-    return false
-  }
-}
-
 /** Check the cached-slot fast path and whether orphaned stages require an opportunistic sweep. */
 export async function checkCachedSlotReuseBeforeLock(
   options: InstallTopodBundleOptions,
@@ -73,18 +53,19 @@ export async function checkCachedSlotReuseBeforeLock(
   isStandaloneSlot: boolean,
   signal?: AbortSignal
 ): Promise<'reused' | 'sweep-only' | 'continue'> {
+  let stages = false
   if (
     options.conn.cleanupTransport ||
     isStandaloneSlot ||
     !options.recordedNodeRuntimeProbe ||
     options.requiredArtifacts ||
-    !(await cachedTopodSlotInstalled(options, remoteDir))
+    !(await cachedTopodSlotInstalled({ ...options, signal }, remoteDir, () => {
+      stages = true
+    }))
   ) {
     return 'continue'
   }
-  return (await hasOrphanRemotePosixStages(options.conn, options.host, remoteDir, signal))
-    ? 'sweep-only'
-    : 'reused'
+  return stages ? 'sweep-only' : 'reused'
 }
 
 /** Decide whether a pre-lock completed remote slot can be reused immediately or needs an opportunistic orphan-stage sweep. */
@@ -96,13 +77,24 @@ export async function checkCompleteSlotReuseBeforeLock(options: {
   isLocalSlot: boolean
   signal?: AbortSignal
 }): Promise<'reused' | 'sweep-only' | 'install'> {
+  let stages = false
   if (
     !(await isRemoteInstallComplete(
       options.conn,
       options.installModel,
       options.remoteDir,
       options.host,
-      { signal: options.signal }
+      {
+        signal: options.signal,
+        // A slot GC is claiming falls through to the lock path, which waits out the claim.
+        checkGcClaim: true,
+        onStages:
+          options.isLocalSlot || options.host.os === 'win32'
+            ? undefined
+            : () => {
+                stages = true
+              }
+      }
     ))
   ) {
     return 'install'
@@ -111,14 +103,7 @@ export async function checkCompleteSlotReuseBeforeLock(options: {
     await sweepReusedLocalInstall(options.conn, options.host, options.remoteDir, options.signal)
     return 'reused'
   }
-  return (await hasOrphanRemotePosixStages(
-    options.conn,
-    options.host,
-    options.remoteDir,
-    options.signal
-  ))
-    ? 'sweep-only'
-    : 'reused'
+  return stages ? 'sweep-only' : 'reused'
 }
 
 /** Sweep orphaned install stages when reusing a completed slot while the caller already holds `.install-lock`. */
@@ -188,14 +173,17 @@ export async function acquireInstallLockOrReuse(options: {
       throw error
     }
     options.onLockState(false)
+    // A cleanup claim means GC may be deleting this slot: never reuse it, and take the full
+    // wait below, which waits out or steals the claim, rather than failing the connect.
     if (
-      await isRemoteInstallComplete(
+      !(error instanceof RemoteInstallLockGcClaimBusyError) &&
+      (await isRemoteInstallComplete(
         options.probeConn,
         options.installModel,
         options.remoteDir,
         options.host,
-        { signal: options.signal }
-      )
+        { signal: options.signal, checkGcClaim: true }
+      ))
     ) {
       return 'reused'
     }

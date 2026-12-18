@@ -73,6 +73,6 @@ export function localConnectorTextOnly(
 export function localTextOnlyRefusal(source: ConnectorSource): ConnectorActError {
   return new ConnectorActError(
     'local_connector_text_only',
-    `Nothing was posted: in ${CONNECTOR_SOURCE_NAMES[source]}, \`topo bot reply\` takes only --text. Files, cards, buttons, reactions and line notes work in Slack, GitHub, Linear and Discord.`
+    `Nothing was posted: in ${CONNECTOR_SOURCE_NAMES[source]}, \`topo bot reply\` takes --text and --file. Cards, buttons, reactions and line notes work in Slack, GitHub and Linear.`
   )
 }

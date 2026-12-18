@@ -1,3 +1,5 @@
+import type { SshFieldError } from './add-remote-host-ssh-actions'
+import { useFieldError } from '@/components/ui/field-error'
 import { useState } from 'react'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
@@ -16,6 +18,7 @@ import {
 import { SshHostAdvancedFields } from '../../../ssh-host-form/SshHostAdvancedFields'
 
 export function SshHostFields({
+  error,
   form,
   disabled,
   preferAdvancedOpen = false,
@@ -24,6 +27,7 @@ export function SshHostFields({
   onSubmit,
   offerProxyConnectionReuse = false
 }: {
+  error: SshFieldError | null
   form: EditingTarget
   disabled: boolean
   /** When true after a config pick, expand Advanced so proxy/jump stay visible. */
@@ -35,9 +39,12 @@ export function SshHostFields({
   offerProxyConnectionReuse?: boolean
 }) {
   const t = useTranslate()
+  const hostError = useFieldError(error?.field === 'host' && error.message)
+  const portError = useFieldError(error?.field === 'port' && error.message)
   const [advancedOpen, setAdvancedOpen] = useState(preferAdvancedOpen)
   return (
     <form
+      noValidate
       className="grid gap-3 sm:grid-cols-2"
       onSubmit={(event) => {
         event.preventDefault()
@@ -65,6 +72,7 @@ export function SshHostFields({
         </Label>
         <Input
           id="add-ssh-host"
+          {...hostError.props}
           value={form.host}
           disabled={disabled}
           autoFocus
@@ -75,6 +83,7 @@ export function SshHostFields({
             'deploy@server:22'
           )}
         />
+        {hostError.hint}
       </div>
       <div className="space-y-1.5">
         <Label htmlFor="add-ssh-username">
@@ -99,6 +108,7 @@ export function SshHostFields({
         </Label>
         <Input
           id="add-ssh-port"
+          {...portError.props}
           value={form.port}
           disabled={disabled}
           type="number"
@@ -107,6 +117,7 @@ export function SshHostFields({
           onChange={(event) => onFormChange((draft) => ({ ...draft, port: event.target.value }))}
           placeholder="22"
         />
+        {portError.hint}
       </div>
       <div className="space-y-1.5 sm:col-span-2">
         <Label htmlFor="add-ssh-identity-file">
@@ -147,6 +158,7 @@ export function SshHostFields({
 }
 
 export function RemoteServerFields({
+  attempted,
   name,
   pairingCode,
   parsedLink,
@@ -158,6 +170,7 @@ export function RemoteServerFields({
   onSubmit
 }: {
   name: string
+  attempted: boolean
   pairingCode: string
   parsedLink: ParseHostAccessLinkResult
   disabled: boolean
@@ -168,7 +181,8 @@ export function RemoteServerFields({
   onSubmit: () => void
 }) {
   const t = useTranslate()
-  const inputError = pairingCode.trim() !== '' && !parsedLink.ok
+  const nameError = useFieldError(attempted && !name.trim())
+  const inputError = (attempted || pairingCode.trim() !== '') && !parsedLink.ok
   const loopbackBlocked =
     parsedLink.ok && parsedLink.value.endpointKind === 'loopback' && !allowLoopback
   const pairingCodeDescriptionId = inputError
@@ -190,6 +204,7 @@ export function RemoteServerFields({
         </Label>
         <Input
           id="add-server-name"
+          {...nameError.props}
           value={name}
           disabled={disabled}
           autoFocus
@@ -199,6 +214,7 @@ export function RemoteServerFields({
             'Dev box'
           )}
         />
+        {nameError.hint}
       </div>
       <div className="space-y-1.5">
         <Label htmlFor="add-server-pairing-code">

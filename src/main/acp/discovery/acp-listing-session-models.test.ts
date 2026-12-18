@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from 'vitest'
 import { DEVIN_LAUNCH_SPEC } from '../../devin/devin-acp-launch-spec'
+import { HERMES_LAUNCH_SPEC } from '../../hermes/hermes-acp-launch-spec'
 import { KIMI_LAUNCH_SPEC } from '../../kimi/kimi-acp-launch-spec'
 import type { InitializeResponse, SessionConfigOption } from '../generated/acp-protocol.generated'
 import type { AcpSessionModelDiscovery } from './acp-model-discovery-policy'
@@ -167,5 +168,44 @@ describe('readSessionModels on-demand effort probing', () => {
         .find((model) => model.id === 'kimi-code/k3.1-pro')
         ?.efforts.map((choice) => choice.value)
     ).toEqual(['low', 'high', 'max'])
+  })
+})
+
+describe('readSessionModels configured default reporting', () => {
+  function hermesConnection(): AcpModelCatalogSessionConnection {
+    return {
+      initialize: async () => DELETABLE_INITIALIZE,
+      start: async () => ({
+        kind: 'new' as const,
+        sessionId: 'hermes-list-1',
+        response: {
+          sessionId: 'hermes-list-1',
+          models: {
+            currentModelId: 'hermes-beta',
+            availableModels: [
+              { modelId: 'hermes-alpha', name: 'Hermes Alpha' },
+              { modelId: 'hermes-beta', name: 'Hermes Beta' }
+            ]
+          }
+        }
+      }),
+      setConfigOption: vi.fn(async () => ({ configOptions: [] })),
+      deleteSession: async () => ({}),
+      close: async () => undefined
+    }
+  }
+
+  it('records the model a Hermes listing session opened on as configured', async () => {
+    const listing = HERMES_LAUNCH_SPEC.modelDiscovery
+    if (listing.kind !== 'session') {
+      throw new Error('Hermes lists models through a session')
+    }
+    const listed = await readSessionModels(HERMES_LAUNCH_SPEC, listing, hermesConnection(), '/repo')
+    expect(listed.configured).toEqual({ model: 'hermes-beta' })
+  })
+
+  it('does not populate configured when the listing does not name the configured model', async () => {
+    const listed = await readSessionModels(HERMES_LAUNCH_SPEC, LISTING, hermesConnection(), '/repo')
+    expect(listed.configured).toBeUndefined()
   })
 })

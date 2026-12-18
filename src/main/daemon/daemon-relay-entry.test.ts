@@ -14,7 +14,9 @@ type CapturedServerOptions = { onShutdownRequested?: () => void; onRpcShutdown?:
 let capturedServerOptions: CapturedServerOptions | null = null
 
 vi.mock('../memory/host-malloc-tunables-claim', () => ({}))
-vi.mock('../ipc/pty/host-env/inherited-topo-identity-claim', () => ({}))
+vi.mock('../ipc/pty/host-env/inherited-topo-identity-env', () => ({
+  dropInheritedTopoIdentityEnv: vi.fn()
+}))
 vi.mock('../cli/appimage/appimage-generation-lease', () => ({
   leaseAppImageGenerationForCurrentProcess: vi.fn()
 }))

@@ -10,44 +10,11 @@ import { join } from 'node:path'
 import type { ConnectorHostOptions } from '../connector-cloud/connector-host-install'
 import { runtimeConversationHost } from '../external-conversations/external-conversation-runtime-host'
 import { getStructuredAgentSessionHost } from '../native-chat/agent-session-wire/host/structured-agent-session-registry'
-import {
-  currentWorkerEntryLayout,
-  resolveWorkerThreadEntryPath
-} from '../worker-threads/worker-thread-entry-path'
-import { WorkerThreadRequestQueue } from '../worker-threads/worker-thread-request-queue'
-import { spawnWorkerThread } from '../worker-threads/worker-thread-spawn'
+import type { OutboundFileItem } from '../local-connectors/outbound-files'
 import { createIMessageSession } from './imessage-session'
-import { imessageWorkerData, imessageConnectorOn } from './imessage-switch'
-import type { Probe, Command, Result, Setup, Transport } from './imessage-transport'
-
-function worker(userData: string, idleTeardownMs = 2_147_483_647) {
-  const unavailable = () => 'IMESSAGE_UNAVAILABLE'
-  return new WorkerThreadRequestQueue<
-    { id: number; command: Command | Probe },
-    Result & { id: number }
-  >({
-    factory: () => {
-      const workerData = imessageWorkerData(userData)
-      if (!workerData) {
-        throw new Error(unavailable())
-      }
-      const path = resolveWorkerThreadEntryPath(
-        currentWorkerEntryLayout(__dirname),
-        'imessage-worker-entry.js'
-      )
-      return spawnWorkerThread(path, { name: 'topo-imessage', workerData })
-    },
-    maxConsecutiveDeaths: 1,
-    idleTeardownMs,
-    awaitRetirement: true,
-    queueCap: { maxQueuedCalls: 8, describeFull: unavailable },
-    createUnavailableError: () => new Error(unavailable()),
-    describeTimeout: unavailable,
-    describeExit: unavailable,
-    describeCrashLoop: unavailable,
-    onUnavailable: () => {}
-  })
-}
+import { imessageConnectorOn } from './imessage-switch'
+import type { Probe, Setup, Transport } from './imessage-transport'
+import { createIMessageWorkerQueue as worker } from './imessage-worker-queue'
 
 export function installIMessageHost(options: ConnectorHostOptions) {
   const { runtime, store, userDataPath, isFenced } = options
@@ -60,12 +27,14 @@ export function installIMessageHost(options: ConnectorHostOptions) {
     | undefined
   let disconnected = true
   let connectedId: string | undefined
+  let connectedGeneration: string | undefined
   const enabled = () => !stopped && !isFenced() && imessageConnectorOn()
   const call: Transport = async (command) => {
     if (!enabled() || !queue) {
       throw new Error('IMESSAGE_UNAVAILABLE')
     }
-    const result = await queue.dispatch((id) => ({ id, command }), 20_000)
+    const timeout = command.kind === 'reply' && command.reply.file ? 100_000 : 20_000
+    const result = await queue.dispatch((id) => ({ id, command }), timeout)
     if (result.error) {
       throw new Error(result.error)
     }
@@ -79,6 +48,7 @@ export function installIMessageHost(options: ConnectorHostOptions) {
     bridge?.stop()
     bridge = undefined
     connectedId = undefined
+    connectedGeneration = undefined
     const retiring = queue
     queue = undefined
     retiring?.dispose()
@@ -175,6 +145,7 @@ export function installIMessageHost(options: ConnectorHostOptions) {
         return
       }
       connectedId = binding.botId
+      connectedGeneration = binding.generation
       bridge = createIMessageSession(binding, {
         accounts: messagesAccounts,
         openMessages,
@@ -289,6 +260,29 @@ export function installIMessageHost(options: ConnectorHostOptions) {
         return { step: 'connected' }
       }
       return setup(action)
+    },
+    async ownerPlace(botId: string) {
+      await restored
+      return enabled() && bridge && connectedId === botId && connectedGeneration
+        ? {
+            source: 'imessage' as const,
+            externalId: `imessage:${connectedGeneration}`,
+            label: 'your iMessage chat',
+            lastUsedAt: 0
+          }
+        : null
+    },
+    repliesFilled() {
+      void bridge?.drain().catch(() => undefined)
+    },
+    bridge: {
+      sendFiles: async (id: string, replyId: string, files: readonly OutboundFileItem[]) => {
+        await restored
+        const active = enabled() ? bridge : undefined
+        await active?.ready()
+        const sent = active?.bridge()?.sendFiles(id, replyId, files)
+        return sent ?? { sent: 0, failed: 'unreachable' as const }
+      }
     },
     disconnect,
 

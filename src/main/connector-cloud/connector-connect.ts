@@ -47,8 +47,9 @@ const FLOW_ERRORS = {
 type LoginKey = ReturnType<typeof createConnectLoginKey>
 /** GitHub: the trip adds access, for the org or user login named if any. */
 export type ConnectAddAccess = { workspace?: string }
-/** The asking device signs in in its own browser, whose "Open Topo" link it hands back to redeem. */
+/** The asking device signs in in its own browser and hands the result back here to redeem. */
 export type ConnectReturnTo = 'client'
+export type ClientLoopback = { port: number; nonce: string }
 // Saves the person's own login a trip handed this computer (Linear), with whom it linked.
 export type KeepConnectLogin = (
   login: ConnectLogin,
@@ -56,8 +57,8 @@ export type KeepConnectLogin = (
 ) => void | Promise<void>
 
 const running = new Map<ConnectorConnectSource, AbortController>()
-// When a trip that ended at "Open Topo" stops accepting its deep link, and the key its login is
-// sealed to; only such a trip redeems one.
+// When a client-return trip stops accepting its result, and the key its login is sealed to; only
+// such a trip redeems.
 const fallbacks = new Map<ConnectorConnectSource, { until: number; loginKey: LoginKey | null }>()
 
 /** Stops a trip still waiting on the browser; its listener closes and its "Open Topo" link is refused. */
@@ -97,7 +98,7 @@ async function keptLogin(
   return { ok: true, value: linked }
 }
 
-/** Redeems an "Open Topo" deep link, but only for a trip this app started without a loopback. */
+/** Redeems an "Open Topo" deep link or client-loopback result for an active client-return trip. */
 export async function redeemConnectorFallback(
   source: ConnectorConnectSource,
   client: Pick<ConnectClient, 'redeemConnect'>,
@@ -140,6 +141,7 @@ export async function connectConnector(
     keepLogin?: KeepConnectLogin
     addAccess?: ConnectAddAccess
     returnTo?: ConnectReturnTo
+    clientLoopback?: ClientLoopback
   }
 ): Promise<BotSlackResult<ConnectorConnectRedeem | null>> {
   running.get(source)?.abort()
@@ -156,7 +158,10 @@ export async function connectConnector(
     }
   }
 
-  const start = async (loopback: { port: number; nonce: string } | null): Promise<void> => {
+  const start = async (
+    loopback: { port: number; nonce: string } | null,
+    clientReturn = loopback === null
+  ): Promise<void> => {
     const started = await client.startConnect(source, {
       loopback,
       switchAccount: options.switchAccount,
@@ -170,7 +175,7 @@ export async function connectConnector(
     if (controller.signal.aborted) {
       throw new Error(FLOW_ERRORS.cancelled)
     }
-    if (loopback === null) {
+    if (clientReturn) {
       fallback = { until: Date.now() + CONNECT_TIMEOUT_MS, loginKey }
       fallbacks.set(source, fallback)
     }
@@ -178,9 +183,9 @@ export async function connectConnector(
   }
 
   if (options.returnTo === 'client') {
-    // This computer's port is out of the device's reach: the trip ends at "Open Topo" there.
+    // The calling device runs the browser and returns the result via its own loopback or "Open Topo".
     try {
-      await start(null)
+      await start(options.clientLoopback ?? null, true)
       return { ok: true, value: null }
     } catch (error) {
       clearFallback()

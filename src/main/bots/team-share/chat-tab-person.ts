@@ -75,7 +75,7 @@ export function chatPersonOf(
     return { starter: botHomeKey(of), tab }
   }
   const person = chatWorkPerson(
-    readBotConversationActsFor(sources, createChatTopoSessionIdResolver()(sessionId))
+    readBotConversationActsFor(sources, createChatTopoSessionIdResolver()(sessionId), db)
   )
   if (person === 'owner') {
     return { starter: 'owner', tab }

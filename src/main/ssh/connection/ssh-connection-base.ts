@@ -118,23 +118,26 @@ export abstract class SshConnectionBase {
     if (!this.useSystemSshTransport) {
       return true
     }
-    return (
-      getTopoControlSocketPath(this.target, {
-        ...this.getSystemSshBuildArgsOptions()
-      }) !== null
-    )
+    return getTopoControlSocketPath(this.target, this.controlMasterOptions()) !== null
+  }
+  private controlMasterOptions(): SystemSshBuildArgsOptions {
+    return {
+      resolvedConfig: this.systemSshResolvedConfig ?? undefined,
+      disableControlMaster: this.systemSshControlMasterDisabledForSession,
+      gssapiOnly: this.systemSshGssapiOnlyForSession
+    }
   }
   /** True when exec channels forward an SSH agent over a persistent SSH session (ssh2 or ControlMaster). */
   hasPersistentAgentForwarding(): boolean {
     if (this.useSystemSshTransport) {
-      const hasPersistentMaster =
-        this.canRunConcurrentExecCommands() ||
-        hasPersistentUserConfiguredControlMaster(this.target, this.getSystemSshBuildArgsOptions())
-      if (!hasPersistentMaster) {
+      const resolved = this.systemSshResolvedConfig ?? this.hostKeyResolvedConfig
+      if (!resolved?.forwardAgent && !resolved?.forwardAgentSocket) {
         return false
       }
-      const resolved = this.systemSshResolvedConfig ?? this.hostKeyResolvedConfig
-      return Boolean(resolved?.forwardAgent || resolved?.forwardAgentSocket)
+      return (
+        this.canRunConcurrentExecCommands() ||
+        hasPersistentUserConfiguredControlMaster(this.target, this.controlMasterOptions())
+      )
     }
     return this.ssh2AgentForwardEnabled
   }

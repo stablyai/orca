@@ -33,6 +33,8 @@ export type PiRpcTurnDeps = {
   failed: (error: Error) => void
   diagnostic?: (error: unknown) => void
   prepareStateObservation?: () => (state: PiRpcState) => void
+  /** Pi's agent dir, whose auth.json lists the credentials /login saved. */
+  accountDir?: string
   reattached?: boolean
   endedReplay?: boolean
 }

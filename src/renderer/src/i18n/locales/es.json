@@ -8353,7 +8353,6 @@
           "0eb643f07f": "Enviar feedback",
           "60b721e857": "No se pudo enviar el feedback. Inténtalo de nuevo.",
           "7a46c228b8": "Gracias por el feedback.",
-          "a2fd890d9e": "Introduce feedback antes de enviarlo.",
           "f2e42e1307": "Enviar",
           "69969ba364": "Envío…",
           "imageReadFailed": "No se pudieron leer las imágenes adjuntas. Intente adjuntarlos nuevamente.",
@@ -9173,7 +9172,6 @@
           "sshPortInvalid": "El puerto debe estar entre 1 y 65535.",
           "sshSaved": "Se agregó el host SSH.",
           "sshSaveFailed": "No se pudo agregar el host SSH.",
-          "serverFieldsRequired": "Se requieren el nombre del servidor y el código de emparejamiento.",
           "serverSaved": "Se agregó servidor remoto.",
           "serverAlreadyPaired": "Este servidor ya está emparejado como {{value0}}; se actualizó su conexión.",
           "serverSaveFailed": "No se pudo agregar el servidor remoto.",
@@ -9713,7 +9711,6 @@
           "e4a28e8894": "Vuelve a iniciar sesión en Codex en {{value0}} antes de iniciar nuevas sesiones.",
           "75ca9b718e": "Codex informó que la cuenta activa requiere un inicio de sesión nuevo. Reautentícala antes de iniciar nuevas sesiones de Codex.",
           "e05d0ff737": "Usar el inicio de sesión de Claude en {{value0}}.",
-          "2f24f244a4": "La cookie de MiniMax es obligatoria.",
           "8e6f0cb1d8": "La cookie de MiniMax no se guardó.",
           "8d61637a77": "Cookie de MiniMax guardada.",
           "b43e761fe5": "No se pudo actualizar la cookie de MiniMax.",
@@ -9776,7 +9773,6 @@
           "codexLoginLinkCopy": "Copiar enlace",
           "codexLoginLinkOpen": "Abierto",
           "codexLoginLinkCopyFailed": "No se pudo copiar el enlace.",
-          "d6f1b9b6a2": "Se requiere la clave API MiniMax.",
           "7c5d8a4e1b": "La clave API MiniMax no se guardó.",
           "4d2c7b9e83": "Clave API MiniMax guardada.",
           "f8a4b9d210": "Punto final MiniMax",
@@ -20484,7 +20480,6 @@
           "moveOriginalUnverified": "Se creó en {host}, pero no se pudo verificar la eliminación de la original. Compruebe el host anterior antes de volver a intentarlo.",
           "32534e7c9c": "Elija un espacio de trabajo disponible antes de guardar.",
           "2360ffc956": "Elija un agente habilitado antes de guardar.",
-          "6e91dab317": "Ingrese un horario avanzado válido antes de guardar.",
           "64bdb2304f": "Elija un horario admitido antes de guardar.",
           "2430fecf53": "Elija una ubicación de ejecución e ingrese un mensaje antes de guardar.",
           "376631ef2b": "Reanudar",
@@ -29851,7 +29846,8 @@
       "comment": "Comentario",
       "back": "Atrás",
       "apply": "Cambiar estado",
-      "empty": "No hay cambios de estado disponibles."
+      "empty": "No hay cambios de estado disponibles.",
+      "leadingWhitespace": "Elimina los espacios en blanco al principio del comentario."
     },
     "board": {
       "currentSprint": "Sprint actual",
@@ -29883,6 +29879,9 @@
       "siteMismatch": "Elige un proyecto del sitio de Jira del favorito o borra el filtro de proyectos.",
       "truncated": "No se pudieron mostrar algunos favoritos. Gestiona tus favoritos en Jira para acortar la lista.",
       "unsupported": "Actualiza el host de Jira para usar los favoritos."
+    },
+    "filters": {
+      "tooLong": "Acorta la consulta JQL."
     }
   },
   "onboarding": {
@@ -34243,7 +34242,8 @@
       "importing": "Importando…",
       "fromExport": "Desde una exportación",
       "back": "Atrás",
-      "copyFailed": "No se pudo copiar el mensaje"
+      "copyFailed": "No se pudo copiar el mensaje",
+      "chooseExport": "Elige una carpeta o suelta aquí los archivos exportados."
     },
     "composio": {
       "connectedAs": "Conectada como {{label}}",
@@ -35863,6 +35863,7 @@
     "readsBehindLatest": "Topo lee {{agent}} {{version}} desde {{location}}; la versión más reciente es {{latest}}.",
     "unwritableInstall": "Topo no puede actualizar {{agent}}: está instalado en {{directory}}, donde esta cuenta no puede escribir. Actualízalo con la herramienta que lo instaló.",
     "npmReleaseTooNew": "Tu configuración de npm establece {{settings}}, lo que impide que npm instale versiones demasiado recientes, y la última versión de {{agent}} lo es. Para actualizar ahora, cambia ese ajuste.",
+    "npmDependencyTooNew": "Tu configuración de npm establece {{settings}}, lo que impide que npm instale versiones demasiado recientes, y un paquete necesario para actualizar {{agent}} ({{package}}) lo es. Para actualizar ahora, cambia ese ajuste.",
     "failedStatus": "Falló",
     "cliOnHost": "{{cli}} en {{host}}",
     "openInstructions": "Abrir instrucciones de actualización",
@@ -36485,5 +36486,9 @@
     "destinationLinkUnconfirmed": "No se pudo confirmar el vínculo de la carpeta en el host de destino.",
     "sourceLinkUnconfirmed": "Se añadió el destino, pero no se pudo confirmar el vínculo del origen. Vuelve a conectar el origen y reintenta esta configuración.",
     "folderLinkUpdateRequired": "Actualiza Topo en este host para vincular proyectos de carpeta."
+  },
+  "forms": {
+    "required": "Este campo es obligatorio.",
+    "port": "Introduce un puerto entre 1 y 65535."
   }
 }

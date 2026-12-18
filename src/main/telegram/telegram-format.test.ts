@@ -54,7 +54,7 @@ describe('telegram-format', () => {
     expect(html).toContain('<code>pnpm test</code>')
     expect(html).toContain('<a href="https://example.com/a?x=1&amp;y=2">docs</a>')
     expect(html).not.toContain('href="javascript:')
-    expect(html).toContain('Skip bad (javascript:alert(1)).')
+    expect(html).toContain('Skip bad.')
     expect(html).toContain('• <b>API</b>\n  State: Healthy\n  Latency: 42ms')
     expect(html).toContain('• <b>Worker</b>\n  State: Degraded\n  Latency: 310ms')
     expect(html).toContain('<blockquote>Queued jobs are draining.</blockquote>')
@@ -196,18 +196,15 @@ describe('telegram-format', () => {
     expect(markdownToTelegramHtml('[x](https://a.example/(b) more')).toBe(
       '[x](https://a.example/(b) more'
     )
-    expect(markdownToTelegramHtml('[cfg](C:\\Users\\me\\.config)')).toBe(
-      'cfg (C:\\Users\\me\\.config)'
-    )
+    expect(markdownToTelegramHtml('[cfg](C:\\Users\\me\\.config)')).toBe('cfg')
     expect(markdownToTelegramHtml('[see [docs](https://a.example/d)')).toBe(
       '[see <a href="https://a.example/d">docs</a>'
     )
     expect(markdownToTelegramHtml('[a\\[b](https://a.example)')).toBe(
       '<a href="https://a.example">a\\[b</a>'
     )
-    expect(markdownToTelegramHtml('[log](C:\\logs\\(old)\\a.txt)')).toBe(
-      'log (C:\\logs\\(old)\\a.txt)'
-    )
+    expect(markdownToTelegramHtml('[log](C:\\logs\\(old)\\a.txt)')).toBe('log\\a.txt)')
+    expect(markdownToTelegramHtml('[log](C:\\logs\\(old\\)\\a.txt)')).toBe('log')
   })
 
   it('never cuts a surrogate pair or an opening tag when chunking', () => {

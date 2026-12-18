@@ -5,13 +5,9 @@ import type { AgentJournalCursor } from '../../shared/agent-session/journal/agen
 import type { AgentPaneChange } from '../agent-hooks/observations/agent-transition-detector'
 import type { PendingPrompt } from '../../shared/agent-status/contracts/agent-pending-prompt'
 import type { AgentStatusIpcPayload } from '../../shared/agent-status/contracts/agent-status-ipc-payload'
-import type { AgentTurnOutcome } from '../../shared/agent-status/lifecycle/agent-turn-outcome'
 import type { ExternalConversationLink } from '../../shared/connectors/external-conversation-link'
 import type {
   ConnectorActsFor,
-  ConnectorEvent,
-  ConnectorFailure,
-  ConnectorPrompt,
   ConnectorTurnOrigin
 } from '../../shared/connectors/connector-cloud-contract'
 import type { ConnectorWorkLink } from '../../shared/connector-work-link-contract'
@@ -26,83 +22,21 @@ import {
 } from './external-conversation-links'
 import { writeLinkFact } from './external-conversation-link-writes'
 import { AnsweredPrompts, type PendingPromptsRead } from './external-conversation-answered-prompts'
-import { ShownPrompts, type SnapshotEntryTrace } from './external-conversation-snapshot-prompts'
+import { ShownPrompts } from './external-conversation-snapshot-prompts'
 import type { StructuredAgentSessionPromptStanding } from '../native-chat/agent-session-wire/observations/structured-agent-session-prompt-standing'
-import type { ConversationWorkersDeps, WorkersSnapshot } from './external-conversation-workers'
-import { ConversationTurnActivity, type ActivityEvent } from './external-conversation-turn-activity'
-import {
-  conversationPane,
-  replyTargetOf,
-  type ConversationPane,
-  type ReplyTarget
-} from './external-conversation-types'
-
-export type ConversationEvent =
-  // actsFor: whom the linked chat acts for, once Topo recorded it.
-  | (ConversationPane & {
-      kind: 'linked'
-      agent: ExternalConversationLink['agent']
-      actsFor?: ConnectorActsFor
-    })
-  // The linked chat was deleted, so its thread is free.
-  | (ConversationPane & { kind: 'unlinked' })
-  // answered: the agent worked past this prompt, so someone answered it in Topo.
-  | (ConversationPane & {
-      kind: 'prompt'
-      prompt: ConnectorPrompt
-      answered?: true
-      answeredWith?: string
-    })
-  // deliveryId: the delivery the turn answers, when exactly one started it.
-  // adopted: of a turn its conversation didn't ask for, shown for its prompt.
-  | (ConversationPane & { kind: 'turn-started'; at: number; deliveryId?: string; adopted?: true })
-  | (ConversationPane & {
-      kind: 'turn-ended'
-      /** The ended turn's turn-started `at`; null when its start predates this watch. The cloud ends
-       *  its open turn when that is no newer, so a restart's end can name this start as a fence. */
-      turnId: number | null
-      /** Host verdict; null means none was recorded. */
-      stopReason: AgentTurnOutcome | null
-      lastAssistantMessage?: string
-      at: number
-      /** Whether a connector delivery or someone in Topo asked for the turn. */
-      origin?: ConnectorTurnOrigin
-      /** Why a failed turn failed. */
-      failure?: ConnectorFailure
-      /** Pull requests the conversation's bot work opened. */
-      links?: ConnectorWorkLink[]
-      /** A Topo-typed turn whose owner's words posted to the Slack thread: its reply posts too. */
-      mirror?: true
-      /** The thread's turn state only: its answer goes through the reply outbox. */
-      stateOnly?: true
-      /** Paused at a usage limit with a known reset: an automatic continue picks it up then. */
-      resumes?: true
-      /** Of a turn its conversation didn't ask for, shown for its prompt. */
-      adopted?: true
-    } & Pick<Extract<ConnectorEvent, { kind: 'turn-ended' }>, 'turnFor' | 'answerDeliveryId'>)
-  // Whether orchestration workers or Claude background tasks the chat started still run, told on each change.
-  | (ConversationPane &
-      NonNullable<WorkersSnapshot['workers']> & { kind: 'workers'; running: boolean })
-  // What a heard turn is doing now (the tool it is inside), a few seconds apart at most.
-  | ActivityEvent
-
-export type ConversationSnapshot = {
-  kind: 'snapshot'
-  conversations: (ConversationPane & {
-    agent: ExternalConversationLink['agent']
-    working: boolean
-    prompt: ConnectorPrompt | null
-    /** The pane's latest turn, as its turn events name it; null before any. */
-    turnId: number | null
-    /** When the conversation last showed activity: its link, or its agent's latest status report. */
-    activeAt: number
-    /** Why the entry reads as it does, for the snapshot's trace and for a watch that must not see a
-     *  turn heard only for its prompt (`heard: 'none'`); never sent. */
-    trace?: SnapshotEntryTrace
-  } & WorkersSnapshot)[]
-}
-
-export type ConversationWatchListener = (event: ConversationSnapshot | ConversationEvent) => void
+import type { ConversationWorkersDeps } from './external-conversation-workers'
+import { ConversationTurnActivity } from './external-conversation-turn-activity'
+import { conversationPane, replyTargetOf, type ReplyTarget } from './external-conversation-types'
+import type {
+  ConversationEvent,
+  ConversationSnapshot,
+  ConversationWatchListener
+} from './external-conversation-event-types'
+export type {
+  ConversationEvent,
+  ConversationSnapshot,
+  ConversationWatchListener
+} from './external-conversation-event-types'
 
 export type ConversationEventsDeps = {
   store: ExternalConversationLinkStore
@@ -143,6 +77,10 @@ export type ConversationEventsDeps = {
   /** Whom a chat's conversation acts for, as Topo recorded it. */
   actsForOf?: (sessionId: string) => ConnectorActsFor | undefined
   replyFill?: () => ConversationReplyFill | null
+  enqueueLocalTurnReply?: (
+    event: Extract<ConversationEvent, { kind: 'turn-ended' }>,
+    mode?: 'watched' | 'unwatched'
+  ) => boolean | Promise<boolean>
   /** The message that opened the chat's running turn; null when none runs. */
   turnOpener: (sessionId: string) => AgentJournalRenderItem | null
   turnPlan?: ConstructorParameters<typeof ConversationTurnActivity>[0]['turnPlan']

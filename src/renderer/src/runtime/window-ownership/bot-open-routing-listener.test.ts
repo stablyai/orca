@@ -132,7 +132,7 @@ it.each([true, false])(
       expect.objectContaining({ worktreeId: home, worktreePath: '/bot', hostFileOnly: true })
     )
     const deps = open.mock.calls[0][3]
-    expect(Boolean(deps.confineToWorktree)).toBe(confined)
+    expect(Boolean(deps.confineTo)).toBe(confined)
     expect(deps.openInOwnerWindow).toBeUndefined()
   }
 )

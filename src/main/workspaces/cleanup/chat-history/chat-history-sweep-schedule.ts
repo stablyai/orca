@@ -18,6 +18,7 @@ import { withSpan } from '../../../observability/tracer'
 import { errorMessage } from '../../../../shared/errors/error-message'
 import type { OldTopoChatsDeletion } from '../../../../shared/workspace-cleanup/old-topo-chats'
 import { deleteOldTopoChats, type OldTopoChatSelection } from './old-topo-chats'
+import { enabledChatHistoryCleanupParts } from '../workspace-cleanup-rules-state'
 
 // Listing every transcript costs a stat and a cache read per file, so hourly runs sweep chats less often.
 const HOURLY_SWEEP_INTERVAL_MS = 6 * 60 * 60 * 1000
@@ -65,11 +66,7 @@ export class ChatHistorySweepSchedule {
 
   /** Which parts are on: turning on another part sweeps again, even while one already was. */
   enabledParts(): ReadonlySet<'topo-chats' | 'transcripts'> {
-    const settings = this.store.getSettings()
-    return new Set([
-      ...(settings.deleteTopoChatsWithWorkspace === true ? (['topo-chats'] as const) : []),
-      ...(settings.deleteAgentTranscriptsWithWorkspace === true ? (['transcripts'] as const) : [])
-    ])
+    return enabledChatHistoryCleanupParts(this.store.getSettings())
   }
 
   isOn(): boolean {

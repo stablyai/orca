@@ -127,6 +127,7 @@ if [ "$USE_ELECTRON_ONLY" -eq 0 ] && [ "${TOPO_DISABLE_BUN_AOT_RUNTIME:-}" != "1
 			if [ -f "$AOT_DIR/.cli-enabled" ] && [ -x "$AOT_DIR/topo-runtime" ]; then
 				export TOPO_CLI_ELECTRON_EXECUTABLE="$ELECTRON"
 				export TOPO_CLI_APP_ROOT="$RESOURCES_DIR/app.asar.unpacked"
+				export TOPO_APP_RESOURCES_PATH="$RESOURCES_DIR"
 				unset ELECTRON_RUN_AS_NODE BUN_BE_BUN BUN_OPTIONS
 				exec "$AOT_DIR/topo-runtime" --orca-internal-child cli "$@"
 			fi

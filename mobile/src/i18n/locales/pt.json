@@ -3066,6 +3066,13 @@
     },
     "computers": {
       "pairComputer": "Emparelhe um computador"
+    },
+    "hostCard": {
+      "activeCount": "{{count}} em atividade",
+      "workspaceCount_one": "{{count}} espaço de trabalho",
+      "workspaceCount_other": "{{count}} espaços de trabalho",
+      "workspaceListUnavailable": "Lista de espaços de trabalho indisponível",
+      "workspaceCount_many": "{{count}} espaços de trabalho"
     }
   },
   "hooks": {

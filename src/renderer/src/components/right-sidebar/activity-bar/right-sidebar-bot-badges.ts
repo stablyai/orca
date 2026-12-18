@@ -3,8 +3,6 @@ import type { Bot } from '../../../../../shared/bot-types'
 import { useBotNeedsYouCount, useBotNow } from '../../bots/use-bot-now'
 import type { RightSidebarBotBadges } from './use-right-sidebar-activity-items'
 
-export type RightSidebarReportedBotBadges = { bot: Bot; badges: RightSidebarBotBadges }
-
 /** The shown bot's Needs you count and connectors to finish, for the sidebar's tab badges. */
 export function useRightSidebarBotBadges(bot: Bot | null): RightSidebarBotBadges {
   const now = useBotNow(bot)
@@ -18,12 +16,21 @@ export function useRightSidebarBotBadges(bot: Bot | null): RightSidebarBotBadges
 /** Headless: reports badges before paint, so a loaded sidebar never shows another bot's counts. */
 export function RightSidebarBotBadgeSource({
   bot,
+  displayed,
   onBadges
 }: {
   bot: Bot
-  onBadges: (reported: RightSidebarReportedBotBadges) => void
+  displayed: RightSidebarBotBadges | undefined
+  onBadges: (badges: RightSidebarBotBadges) => void
 }): null {
   const badges = useRightSidebarBotBadges(bot)
-  useLayoutEffect(() => onBadges({ bot, badges }), [bot, badges, onBadges])
+  useLayoutEffect(() => {
+    if (
+      badges.needsYou !== (displayed?.needsYou ?? 0) ||
+      badges.connectorsNeedingOwner !== (displayed?.connectorsNeedingOwner ?? 0)
+    ) {
+      onBadges(badges)
+    }
+  }, [badges, displayed, onBadges])
   return null
 }

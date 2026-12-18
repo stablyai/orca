@@ -6,6 +6,7 @@ import { installFatalSignalListenerGuard } from '../crash-reporting/fatal-signal
 import { stripElectronJsFlagsFromExecArgv } from '../worker-threads/strip-electron-js-flags'
 import { stripInternalCompileCacheEnv } from '../worker-threads/worker-compile-cache-env'
 import { sampleUtilityWorkerHeaps } from './utility-worker-heap-sampler'
+import { resolveBundledBunAotWorkerPath } from '../worker-threads/worker-thread-entry-path'
 import { spawnWorkerThread } from '../worker-threads/worker-thread-spawn'
 import { setWorkerLargeSendLog } from '../worker-threads/worker-send-ledger'
 import {
@@ -46,33 +47,6 @@ if (!parent) {
   throw new Error('The worker host must run as an Electron utility process or IPC child')
 }
 
-function resolveBundledAotWorkerUrl(filename: string): URL | null {
-  switch (basename(filename)) {
-    case 'journal-sql-reader-entry.js':
-      return new URL(
-        '../native-chat/agent-session-journal/journal-sql-reader-entry.ts',
-        import.meta.url
-      )
-    case 'worktree-catalog-worker-entry.js':
-      return new URL(
-        '../workspaces/catalog/worker/worktree-catalog-worker-entry.ts',
-        import.meta.url
-      )
-    case 'workspace-space-scan-worker-entry.js':
-      return new URL(
-        '../workspaces/space-analysis/workspace-space-scan-worker-entry.ts',
-        import.meta.url
-      )
-    case 'claude-conversation-fork-worker-entry.js':
-      return new URL(
-        '../claude/transcripts/claude-conversation-fork-worker-entry.ts',
-        import.meta.url
-      )
-    default:
-      return null
-  }
-}
-
 const LOADED = 'topo-hosted-worker-loaded'
 const control = parent
 const workers = new Map<number, Worker>()
@@ -107,6 +81,13 @@ Object.defineProperty(parentPort, 'postMessage', {
 })
 require(${JSON.stringify(filename)})
 post(${JSON.stringify(LOADED)})`
+}
+
+/** Runs the bundled Bun AOT worker entry and signals LOADED only after module load succeeds. */
+function hostedAotEntrySource(filename: string): string {
+  return `const { parentPort } = require('node:worker_threads')
+require(${JSON.stringify(filename)})
+parentPort.postMessage(${JSON.stringify(LOADED)})`
 }
 
 function relay(id: number, bytes: Uint8Array, seq?: number): void {
@@ -159,16 +140,17 @@ function host(
   port: WorkerPort
 ): void {
   let worker: ReturnType<typeof spawnWorkerThread>
-  const bundledUrl = isIpcParent ? resolveBundledAotWorkerUrl(request.filename) : null
+  const bundledPath = isIpcParent ? resolveBundledBunAotWorkerPath(request.filename) : null
   try {
     if (request.largeSendLog) {
       setWorkerLargeSendLog(request.largeSendLog)
     }
     if (isIpcParent) {
-      if (!bundledUrl) {
+      if (!bundledPath) {
         throw new Error(`Unsupported Bun AOT utility worker entry: ${basename(request.filename)}`)
       }
-      worker = spawnWorkerThread(bundledUrl, {
+      worker = spawnWorkerThread(hostedAotEntrySource(bundledPath), {
+        eval: true,
         name: request.name,
         workerData: request.workerData,
         execArgv: []
@@ -192,8 +174,11 @@ function host(
   }
   ports.set(id, port)
   if (isIpcParent) {
-    worker.once('online', () => budget.after(id, () => send(port, { type: 'loaded' })))
     worker.on('message', (message: unknown) => {
+      if (message === LOADED) {
+        budget.after(id, () => send(port, { type: 'loaded' }))
+        return
+      }
       const encoded = Buffer.from(stringifyStructuredJson(message), 'utf8')
       budget.offer(id, encoded)
     })

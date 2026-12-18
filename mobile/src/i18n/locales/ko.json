@@ -2987,6 +2987,12 @@
     },
     "activeAgents": {
       "seeAll": "모든 에이전트 보기"
+    },
+    "hostCard": {
+      "activeCount": "{{count}}개 활성",
+      "workspaceCount_one": "워크스페이스 {{count}}개",
+      "workspaceCount_other": "워크스페이스 {{count}}개",
+      "workspaceListUnavailable": "워크스페이스 목록을 사용할 수 없음"
     }
   },
   "hooks": {

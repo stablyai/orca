@@ -10,6 +10,7 @@ vi.mock('@topo/process-host', () => ({ spawnProcess }))
 vi.mock('@topo/process-host/fork-process', () => ({ forkProcess }))
 vi.mock('node:fs/promises', () => ({ access: vi.fn(async () => undefined) }))
 vi.mock('../../../shared/runtime/desktop-bun-aot-runtime', () => ({
+  desktopAppResourcesPathEnv: () => ({}),
   resolveDesktopBunAotRuntimePath: () => '/runtime/topo-runtime'
 }))
 vi.mock('../../../shared/runtime/bun-compiled-executable', () => ({

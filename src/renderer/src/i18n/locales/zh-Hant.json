@@ -9154,7 +9154,6 @@
           "0eb643f07f": "傳送回饋",
           "60b721e857": "送出回饋失敗，請再試一次。",
           "7a46c228b8": "感謝你的回饋。",
-          "a2fd890d9e": "請先輸入回饋再送出。",
           "f2e42e1307": "傳送",
           "69969ba364": "正在傳送…",
           "imageReadFailed": "無法讀取附加的圖片。請重新附加。",
@@ -9931,7 +9930,6 @@
           "sshPortInvalid": "連接埠必須介於 1 到 65535 之間。",
           "sshSaved": "已新增 SSH 主機。",
           "sshSaveFailed": "新增 SSH 主機失敗。",
-          "serverFieldsRequired": "必須填寫伺服器名稱和配對碼。",
           "serverSaved": "已新增遠端伺服器。",
           "serverAlreadyPaired": "此伺服器已配對為 {{value0}}；已更新其連線。",
           "serverSaveFailed": "新增遠端伺服器失敗。",
@@ -10465,7 +10463,6 @@
           "e4a28e8894": "開始新工作階段前，請先在 {{value0}} 上重新登入 Codex。",
           "75ca9b718e": "Codex 報告目前使用的帳戶需要重新登入。請先重新進行身分驗證，再啟動新的 Codex 工作階段。",
           "e05d0ff737": "使用 {{value0}} 上的 Claude 登入資訊。",
-          "2f24f244a4": "需要 MiniMax Cookie。",
           "8e6f0cb1d8": "MiniMax Cookie 未儲存。",
           "8d61637a77": "MiniMax Cookie 已儲存。",
           "b43e761fe5": "MiniMax Cookie 更新失敗。",
@@ -10513,7 +10510,6 @@
           "codexLoginLinkCopy": "複製連結",
           "codexLoginLinkOpen": "開啟",
           "codexLoginLinkCopyFailed": "無法複製連結。",
-          "d6f1b9b6a2": "需要 MiniMax API 金鑰。",
           "7c5d8a4e1b": "MiniMax API 金鑰未儲存。",
           "4d2c7b9e83": "MiniMax API 金鑰已儲存。",
           "f8a4b9d210": "MiniMax 端點",
@@ -21233,7 +21229,6 @@
           "moveOriginalUnverified": "已在 {host} 上建立，但無法確認是否刪除了原有自動化。重試前請檢查原主機。",
           "32534e7c9c": "儲存前選擇一個可用的工作區。",
           "2360ffc956": "儲存前選擇已啟用的代理程式。",
-          "6e91dab317": "儲存前輸入有效的進階排程。",
           "64bdb2304f": "儲存前選擇支援的排程。",
           "2430fecf53": "選擇執行位置並在儲存前輸入提示詞。",
           "376631ef2b": "恢復",
@@ -24181,7 +24176,9 @@
         "tooLongToSaveQuoted": "內容太長，無法儲存。請縮短內容或移除引用。",
         "sendAll": "全部傳送",
         "queuedCount_one": "{{count}} 則已排隊",
-        "switchesTo": "會切換至 {{agent}}"
+        "switchesTo": "會切換至 {{agent}}",
+        "automationSender": "自動化",
+        "couldNotSendRetryAfterTurn": "無法傳送 · 本回合結束後可重試"
       },
       "thought": "已思考",
       "thoughtForDuration": "思考了 {{duration}}",
@@ -28950,7 +28947,8 @@
       "comment": "留言",
       "back": "返回",
       "apply": "更改狀態",
-      "empty": "沒有可用的狀態更改。"
+      "empty": "沒有可用的狀態更改。",
+      "leadingWhitespace": "請移除留言開頭的空白。"
     },
     "board": {
       "currentSprint": "目前衝刺",
@@ -28982,6 +28980,9 @@
       "truncated": "部分最愛項目無法列出。請在 Jira 中管理最愛項目以縮小清單。",
       "clear": "清除 Jira 最愛項目",
       "activeLabel": "Jira 我的最愛：{{name}}"
+    },
+    "filters": {
+      "tooLong": "請縮短 JQL 查詢。"
     }
   },
   "workspaceSpace": {
@@ -30696,7 +30697,8 @@
       "removeAllPrompt": "要移除全部 {{count}} 人嗎？",
       "removeAllPrompt_one": "要移除全部 {{count}} 人嗎？",
       "removeAllPrompt_other": "要移除全部 {{count}} 人嗎？",
-      "showLess": "顯示較少"
+      "showLess": "顯示較少",
+      "addSelected": "新增 {{count}} 項"
     },
     "deepLink": {
       "missing": "該對話未在這台電腦上開啟。",
@@ -32749,7 +32751,18 @@
       "summaryMany": "你和其他 {{count}} 人可以向 {{name}} 提問。",
       "reachDiscord": "以 {{name}} 的身分在 Discord 發文",
       "reachTelegram": "以 {{name}} 的身分在 Telegram 發文",
-      "reachLark": "以 {{name}} 的身分在 Feishu / Lark 發文"
+      "reachLark": "以 {{name}} 的身分在 Feishu / Lark 發文",
+      "titleManyGroups": "要授予 {{count}} 個群組存取 {{name}} 的權限嗎？",
+      "titleManyRoles": "要授予 {{count}} 個身分組存取 {{name}} 的權限嗎？",
+      "titleMixed": "要授予存取 {{name}} 的權限嗎？",
+      "confirmApproveOwnerOnly": "只有你可以核准它的請求",
+      "confirmApproveOnlyOne": "只有你和 {{person}} 可以核准它的請求",
+      "confirmApproveOnlyInvited": "只有你和受邀人員可以核准它的請求",
+      "confirmRoleScope": "在 {{server}} 中擁有 {{roles}} 的任何人（包括之後加入的人）都可以向 {{name}} 提問。",
+      "confirmGroupScopeOne": "{{groups}} 中的所有人都可以在該群組中 @ 提及 {{name}} 來提問，但無法透過私訊提問。",
+      "confirmGroupScopeMany": "{{groups}} 中的所有人都可以在這些群組中 @ 提及 {{name}} 來提問，但無法透過私訊提問。",
+      "onlyYouApprove": "如果它請求核准，只有你可以核准。",
+      "peopleOrOwnerApprove": "如果它請求核准，只有你和受邀人員可以核准。"
     },
     "accessRequest": {
       "toast": "{{person}} 申請存取 {{name}}",
@@ -33284,7 +33297,8 @@
       "importing": "匯入中…",
       "fromExport": "使用匯出資料",
       "back": "返回",
-      "copyFailed": "複製訊息失敗"
+      "copyFailed": "複製訊息失敗",
+      "chooseExport": "選取資料夾，或將匯出的檔案拖放到這裡。"
     },
     "composio": {
       "connectedAs": "已以 {{label}} 身分連線",
@@ -34475,7 +34489,19 @@
       "whoCanAsk": {
         "peopleIn": "{{org}} 中的人員",
         "outsiders": "{{org}} 中的其他人會收到提示，說明只有擁有者或受邀人員可以提問。",
-        "notYet": "請重新連線 {{service}}，以從 {{org}} 新增人員。"
+        "notYet": "請重新連線 {{service}}，以從 {{org}} 新增人員。",
+        "groupTag": "群組",
+        "addOneGroup": "新增 1 個群組",
+        "addManyGroups": "新增 {{count}} 個群組",
+        "loadFailedWithGroups": "無法從 {{service}} 載入人員或群組。請再試一次。",
+        "searchInWithGroups": "在 {{org}} 中搜尋群組或人員",
+        "groupsHeading": "{{service}} 群組",
+        "addPeopleOrGroups": "新增人員或群組",
+        "noMatchWithGroups": "找不到符合「{{query}}」的群組或人員",
+        "noMatchWithGroupsDetail": "這裡會顯示 {{name}} 所在的群組，以及它曾在 {{org}} 中見過的人員。",
+        "outsidersWithGroups": "{{org}} 中不屬於 {{groups}} 的其他人會收到提示，說明只有擁有者或受邀人員可以提問。",
+        "groupNoteOne": "{{groups}} 中的所有人都可以在該群組中 @ 提及 {{name}} 來提問，但無法私訊它或核准操作。",
+        "groupNoteMany": "{{groups}} 中的所有人都可以在這些群組中 @ 提及 {{name}} 來提問，但無法私訊它或核准操作。"
       },
       "connection": {
         "diagnosticsCopied": "已將診斷資訊複製到剪貼簿",
@@ -34503,7 +34529,10 @@
         "adminLinkCopied": "已將管理員核准連結複製到剪貼簿",
         "adminLinkCopyFailed": "無法複製管理員核准連結",
         "appNotEnabled": "應用程式未啟用",
-        "appNotEnabledDetail": "{{org}} 的組織管理員必須先啟用 {{name}}，私訊或 <code>@{{name}}</code> 提及才能生效。"
+        "appNotEnabledDetail": "{{org}} 的組織管理員必須先啟用 {{name}}，私訊或 <code>@{{name}}</code> 提及才能生效。",
+        "cantSendReplies": "無法傳送回覆",
+        "cantSendRepliesDetail": "{{name}} 目前無法在 {{service}} 中回覆。請先開啟「以應用的身份發消息」（Send messages as an app）權限並發布應用程式。",
+        "openPermissions": "開啟 {{service}} 權限設定"
       }
     },
     "toolOauth": {
@@ -35043,6 +35072,7 @@
     "readsBehindLatest": "Topo 從 {{location}} 讀取到 {{agent}} {{version}}；最新版本為 {{latest}}。",
     "unwritableInstall": "Topo 無法更新 {{agent}}：它安裝在 {{directory}}，目前帳戶沒有該目錄的寫入權限。請使用安裝它的工具進行更新。",
     "npmReleaseTooNew": "你的 npm 設定指定了 {{settings}}，因此 npm 不會安裝發布時間過近的版本，而 {{agent}} 的最新版本正是如此。若要立即更新，請變更該設定。",
+    "npmDependencyTooNew": "你的 npm 設定指定了 {{settings}}，因此 npm 不會安裝發布時間過近的版本，而更新 {{agent}} 所需的套件（{{package}}）正是如此。若要立即更新，請變更該設定。",
     "statusCount_one": "{{count}} 個 CLI 更新",
     "toastUpdating_one": "正在更新第 {{current}} 個 CLI，共 {{count}} 個",
     "toastDone_one": "已更新 {{count}} 個 CLI",
@@ -35606,5 +35636,9 @@
     "destinationLinkUnconfirmed": "無法確認目標主機上的資料夾連結。",
     "sourceLinkUnconfirmed": "已新增目標資料夾，但無法確認來源資料夾的連結。請重新連線至來源主機，再試一次這項設定。",
     "folderLinkUpdateRequired": "請先更新這台主機上的 Topo，才能連結資料夾專案。"
+  },
+  "forms": {
+    "required": "此欄位為必填。",
+    "port": "請輸入 1 到 65535 之間的連接埠號碼。"
   }
 }

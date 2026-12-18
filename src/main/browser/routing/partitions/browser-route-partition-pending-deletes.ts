@@ -1,17 +1,17 @@
 /**
  * Partition folders whose session this run loaded. Windows keeps a loaded session's files open, so
  * deleting the folder then fails half-way (EBUSY); it is deleted on the next start instead, before
- * any session loads. The session's data is already cleared through Chromium when it is queued.
+ * any route session loads. The session's data is already cleared through Chromium when it is queued.
  */
-import { existsSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
-import { readFile, rename, writeFile } from 'node:fs/promises'
+import { readFile } from 'node:fs/promises'
 import { dirname, join, resolve } from 'node:path'
+import { runKeyedSerializedOperation } from '../../../../shared/concurrency/keyed-serialized-operations'
+import { durableWriteTempPath, writeFileDurable } from '../../../filesystem/durable-file-write'
 import {
   normalizeRuntimePathForComparison,
   relativePathInsideRoot
 } from '../../../../shared/file-access/cross-platform-path'
-
-const PENDING_DELETES_FILE_NAME = 'browser-route-partition-pending-deletes.json'
+import { PENDING_DELETES_FILE_NAME } from './browser-route-partition-files'
 
 // Why per profile: Partitions is shared across Topo profiles but bindings are not, so only the
 // profile that queued a folder can tell whether it was bound again.
@@ -36,66 +36,42 @@ function isStrictlyInside(
   return relative !== null && relative !== ''
 }
 
-function readPending(filePath: string): string[] {
-  if (!existsSync(filePath)) {
-    return []
-  }
-  try {
-    const parsed: unknown = JSON.parse(readFileSync(filePath, 'utf8'))
-    return Array.isArray(parsed) ? parsed.filter((entry) => typeof entry === 'string') : []
-  } catch {
-    // A corrupt list only costs a folder that stays until a later removal queues it again.
-    return []
-  }
-}
+const pendingWrites = new Map<string, Promise<void>>()
 
-function writePending(filePath: string, directories: readonly string[]): void {
-  const temp = `${filePath}.${process.pid}.tmp`
-  writeFileSync(temp, `${JSON.stringify([...new Set(directories)])}\n`)
-  renameSync(temp, filePath)
-}
-
-const asyncWriteQueues = new Map<string, Promise<void>>()
-let asyncTempSeq = 0
-
-async function readPendingAsync(filePath: string): Promise<string[]> {
+async function readPending(filePath: string): Promise<string[]> {
   try {
     const parsed: unknown = JSON.parse(await readFile(filePath, 'utf8'))
     return Array.isArray(parsed) ? parsed.filter((entry) => typeof entry === 'string') : []
-  } catch {
-    return []
+  } catch (error) {
+    if (
+      error instanceof SyntaxError ||
+      (error instanceof Error && 'code' in error && error.code === 'ENOENT')
+    ) {
+      return []
+    }
+    throw error
   }
 }
 
-export function queueBrowserRoutePartitionDirectoryDeleteAsync(
-  filePath: string,
-  directory: string
-): Promise<void> {
-  const previous = asyncWriteQueues.get(filePath) ?? Promise.resolve()
-  const next = previous
-    .catch(() => {})
-    .then(async () => {
-      const directories = [...new Set([...(await readPendingAsync(filePath)), directory])]
-      const temp = `${filePath}.${process.pid}.${++asyncTempSeq}.async.tmp`
-      await writeFile(temp, `${JSON.stringify(directories)}\n`)
-      await rename(temp, filePath)
-    })
-  asyncWriteQueues.set(filePath, next)
-  return next.finally(() => {
-    if (asyncWriteQueues.get(filePath) === next) {
-      asyncWriteQueues.delete(filePath)
-    }
+function updatePending(filePath: string, update: (current: string[]) => string[]): Promise<void> {
+  return runKeyedSerializedOperation(pendingWrites, filePath, async () => {
+    const directories = [...new Set(update(await readPending(filePath)))]
+    await writeFileDurable(
+      durableWriteTempPath(filePath),
+      filePath,
+      `${JSON.stringify(directories)}\n`
+    )
   })
 }
 
 export function queueBrowserRoutePartitionDirectoryDelete(
   filePath: string,
   directory: string
-): void {
-  writePending(filePath, [...readPending(filePath), directory])
+): Promise<void> {
+  return updatePending(filePath, (current) => [...current, directory])
 }
 
-/** Startup, before sessions load. A folder bound again since it was queued is kept: it is in use. */
+/** Startup, before route sessions load. A folder bound again since it was queued is kept: it is in use. */
 export async function deletePendingBrowserRoutePartitionDirectories(input: {
   filePath: string
   partitionDataRoot: string
@@ -103,7 +79,9 @@ export async function deletePendingBrowserRoutePartitionDirectories(input: {
   removeDirectory: (directory: string) => Promise<void>
   resolvePath?: (path: string) => string
 }): Promise<unknown[]> {
-  const pending = readPending(input.filePath)
+  const pending = await runKeyedSerializedOperation(pendingWrites, input.filePath, () =>
+    readPending(input.filePath)
+  )
   if (pending.length === 0) {
     return []
   }
@@ -127,9 +105,9 @@ export async function deletePendingBrowserRoutePartitionDirectories(input: {
   }
   // Keep folders queued while a delete above was awaiting.
   const processed = new Set(pending)
-  writePending(input.filePath, [
+  await updatePending(input.filePath, (current) => [
     ...kept,
-    ...readPending(input.filePath).filter((directory) => !processed.has(directory))
+    ...current.filter((directory) => !processed.has(directory))
   ])
   return failures
 }

@@ -143,7 +143,10 @@ function settleRemovedClientDevice(
 /** A chat that asked agents on paired computers was deleted: asks not taken yet are dropped, and
  *  each one taken is withdrawn there, so a card waiting for a person goes. Its questions are
  *  forgotten, since no one is left to tell. A failure is logged, never thrown: the chat is gone. */
-export function withdrawClientAsksOf(runtime: TopoRuntimeService, askers: readonly string[]): void {
+export function withdrawClientAsksOf(
+  runtime: Pick<TopoRuntimeService, 'getExistingOrchestrationDb'>,
+  askers: readonly string[]
+): void {
   try {
     const db = runtime.getExistingOrchestrationDb()
     if (!db) {

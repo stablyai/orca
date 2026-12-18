@@ -334,13 +334,6 @@ function PullRequestPageItem({
                     setFixChecksRequested(true)
                     setTab('checks')
                   }}
-                  mergeabilityBaseSha={details?.baseSha}
-                  mergeabilityTarget={{
-                    url: statusItem.url,
-                    repoPath,
-                    repoId: effectiveRepoId,
-                    sourceContext
-                  }}
                 />
               ) : null
             }

@@ -14,7 +14,7 @@ import { useNativeChatFileLinkClick } from '@/components/native-chat/links/actio
 import type { LinkActionRequest } from '@/components/link-actions/link-action-request'
 import { useBotGroupFileContexts } from '../BotGroupTranscriptOwner'
 import { BotItemCommentFiles } from './BotItemCommentFiles'
-import { useBotItemFileContext } from './BotItemLinks'
+import { BotItemRoomContext, useBotItemFileContext } from './bot-item-link-context'
 import { handleBotItemFileLinkClick } from './bot-item-file-open'
 
 const sibling = { ...fixtureCos, id: 'sibling', folderWorkspaceId: 'other' }
@@ -175,6 +175,70 @@ it.each([
     expect(openBot).not.toHaveBeenCalled()
     expect(openFileForLink.mock.calls[0]?.at(0)).toMatchObject({ worktreeId: key })
   }
+})
+
+it.each([
+  ['a member file', 'notes.md', '/home/bot/notes.md', false],
+  ['a comment attachment', attachment, attachment, false],
+  ['a member on another host', 'notes.md', '/home/bot/notes.md', true],
+  ['no room file outside the member folder', '../room/notes.md', null, false]
+])("opens %s from a group's panel beside the room", async (_, path, filePath, remote) => {
+  const room: RoutableBotHome = {
+    id: 'room',
+    hostId: remote ? 'runtime:paired' : 'local',
+    folderWorkspaceId: 'fw-room'
+  }
+  useAppStore.setState({
+    folderWorkspaces: [
+      ...useAppStore.getState().folderWorkspaces,
+      makeFolderWorkspace({ id: 'fw-room', name: 'Room', folderPath: '/home/room' })
+    ]
+  })
+  function Open() {
+    const context = useBotItemFileContext(fixtureCos)
+    const click = useNativeChatFileLinkClick(context?.fileLinkContext ?? null)
+    return path === attachment ? (
+      <NativeChatLinkClickContext.Provider value={click}>
+        <BotItemCommentFiles paths={[path]} />
+      </NativeChatLinkClickContext.Provider>
+    ) : (
+      <a onClick={(e) => context && handleBotItemFileLinkClick(path, context, e, null)}>Open</a>
+    )
+  }
+  const view = render(
+    <BotItemRoomContext value={room}>
+      <Open />
+    </BotItemRoomContext>
+  )
+  fireEvent.click(view.getByText(/notes\.md|Open/))
+  await new Promise((resolve) => setTimeout(resolve, 0))
+  if (!filePath) {
+    expect(toast.error).toHaveBeenCalledWith("../room/notes.md isn't in this bot's folder")
+    expect(openFileForLink).not.toHaveBeenCalled()
+  } else if (!remote) {
+    expect(openBot).not.toHaveBeenCalled()
+    expect(openFileForLink.mock.calls[0]?.at(0)).toMatchObject({
+      worktreeId: 'folder:fw-room',
+      filePath
+    })
+  } else {
+    expect(openFileForLink).not.toHaveBeenCalled()
+    expect(openBot).toHaveBeenCalledWith(expect.objectContaining({ homeWorkspaceKey: home }))
+  }
+})
+
+it("keeps a paired group's member files in the member's folder, which can read them", () => {
+  const paired = 'runtime:paired' as const
+  useAppStore.setState({
+    folderWorkspaces: ['fw-cos', 'fw-room'].map((id) =>
+      makeFolderWorkspace({ id, folderPath: `/home/${id}`, executionHostId: paired })
+    )
+  })
+  const room: RoutableBotHome = { id: 'room', hostId: paired, folderWorkspaceId: 'fw-room' }
+  const { result } = renderHook(() => useBotItemFileContext({ ...fixtureCos, hostId: paired }), {
+    wrapper: ({ children }) => <BotItemRoomContext value={room}>{children}</BotItemRoomContext>
+  })
+  expect(result.current?.fileLinkContext.worktreeId).toBe(home)
 })
 
 it.each(['reject', 'refuse'])(

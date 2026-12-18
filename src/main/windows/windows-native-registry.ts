@@ -3,7 +3,8 @@ import { TOPOD_WINDOWS_REGISTRY_FILENAME } from '../../shared/remote-runtime/top
 import { isBunCompiledExecutable } from '../../shared/runtime/bun-compiled-executable'
 import {
   installSiblingDir,
-  installSiblingRequire
+  installSiblingRequire,
+  TOPO_APP_RESOURCES_PATH_ENV
 } from '../../shared/runtime/install-sibling-require'
 
 export type WindowsNativeRegistryValue = {
@@ -107,12 +108,17 @@ export function windowsRegistryAppRoots(
   ]
 }
 
+function appResourcesPathFromEnv(): string | undefined {
+  const resources = process.env[TOPO_APP_RESOURCES_PATH_ENV]?.trim()
+  return resources && isAbsolute(resources) ? resources : undefined
+}
+
 function appRoots(): string[] {
-  // Electron only, so not on Node's Process type; the CLI runs under Electron as Node too.
+  // Electron only, so not on Node's Process type; desktop Bun AOT passes TOPO_APP_RESOURCES_PATH.
   const resources =
     'resourcesPath' in process && typeof process.resourcesPath === 'string'
       ? process.resourcesPath
-      : undefined
+      : appResourcesPathFromEnv()
   return windowsRegistryAppRoots(__dirname, resources)
 }
 
@@ -140,10 +146,12 @@ export function loadWindowsNativeRegistry(): WindowsNativeRegistryModule {
   if (registry) {
     return registry
   }
-  // Topod's Node bundles define this, and a compiled Bun exe is only ever a standalone topod. A slot
-  // always ships the binding, and a bare package lookup from it would walk up to a C:\node_modules
-  // another local user can create.
-  if (process.env.TOPO_TOPOD_SLOT_BUNDLE === '1' || isBunCompiledExecutable()) {
+  // Topod slots always ship the raw binding beside the binary; desktop Bun AOT passes
+  // TOPO_APP_RESOURCES_PATH so packaged @topo/windows-registry stays pinned inside the app.
+  if (
+    process.env.TOPO_TOPOD_SLOT_BUNDLE === '1' ||
+    (isBunCompiledExecutable() && !appResourcesPathFromEnv())
+  ) {
     throw new Error(`This topod slot is missing ${TOPOD_WINDOWS_REGISTRY_FILENAME}; reinstall it`)
   }
   // Non-Windows installs omit this optional dependency; resolve it only when called.

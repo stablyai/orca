@@ -471,6 +471,123 @@ fn ctrl_c_interrupts_conpty_child_of_host_started_in_new_process_group() {
     assert!(host.close_stdin_and_wait().success());
 }
 
+#[cfg(windows)]
+#[test]
+fn early_ctrl_c_during_shell_startup_does_not_kill_powershell() {
+    use std::os::windows::process::CommandExt;
+    const CREATE_NEW_PROCESS_GROUP: u32 = 0x0000_0200;
+
+    let mut host = HostHarness::start_with(|command| {
+        command.creation_flags(CREATE_NEW_PROCESS_GROUP);
+    });
+    // Exercise both -NoLogo (first visible byte is the prompt) and default logo banner
+    // (where PowerShell prints its banner before binding its break handler).
+    let cases: &[(&[&str], u64)] = &[
+        (&["-NoLogo", "-NoProfile"], 0),
+        (&["-NoLogo", "-NoProfile"], 20),
+        (&["-NoProfile"], 0),
+    ];
+    for (idx, (args, delay_ms)) in cases.iter().enumerate() {
+        let pty_id = (idx + 1) as u32;
+        let spawned = host.call(json!({
+            "op": "spawn",
+            "ptyId": pty_id,
+            "file": "powershell.exe",
+            "args": args,
+            "cols": 80,
+            "rows": 24
+        }));
+        assert_eq!(spawned["ok"], true, "spawn failed: {spawned}");
+        if *delay_ms > 0 {
+            std::thread::sleep(Duration::from_millis(*delay_ms));
+        }
+        host.write_pty(pty_id, b"\x03");
+        host.wait_for_output(pty_id, "PS ", Duration::from_secs(15));
+        // Allow the post-visible settle window (100ms) to flush the deferred Ctrl+C before typing
+        // the liveness command so Ctrl+C neither kills the shell nor cancels the probe line.
+        std::thread::sleep(Duration::from_millis(250));
+        while let Ok(msg) = host.rx.try_recv() {
+            host.record(msg);
+        }
+        assert!(
+            !host.exits.contains_key(&pty_id),
+            "PowerShell ({args:?}) exited early after {delay_ms}ms Ctrl+C: {:?}",
+            host.exits.get(&pty_id)
+        );
+        // Evaluate an expression so raw command echo cannot satisfy the output check.
+        host.write_pty(pty_id, b"echo (\"STARTUP_\" + \"CTRL_C_ALIVE\")\r");
+        host.wait_for_output(pty_id, "STARTUP_CTRL_C_ALIVE", Duration::from_secs(15));
+        let disposed = host.call(json!({ "op": "dispose", "ptyId": pty_id }));
+        assert_eq!(disposed["ok"], true);
+    }
+
+    let shut = host.call(json!({ "op": "shutdown" }));
+    assert_eq!(shut["ok"], true);
+    assert!(host.close_stdin_and_wait().success());
+}
+
+#[cfg(windows)]
+#[test]
+fn early_ctrl_c_still_interrupts_ping_and_silent_sleep_at_zero_delay() {
+    use std::os::windows::process::CommandExt;
+    const CREATE_NEW_PROCESS_GROUP: u32 = 0x0000_0200;
+    const STATUS_CONTROL_C_EXIT: u32 = 0xC000_013A;
+
+    let mut host = HostHarness::start_with(|command| {
+        command.creation_flags(CREATE_NEW_PROCESS_GROUP);
+    });
+
+    // 1. Visible command (`ping`): Ctrl+C flushes shortly after `127.0.0.1` appears (locale-independent) and stops it.
+    let spawned = host.call(json!({
+        "op": "spawn",
+        "ptyId": 1,
+        "file": "cmd.exe",
+        "args": ["/c", "ping", "-n", "60", "127.0.0.1"],
+        "cols": 80,
+        "rows": 24
+    }));
+    assert_eq!(spawned["ok"], true, "spawn failed: {spawned}");
+    host.write_pty(1, b"\x03");
+    host.wait_for_output(1, "127.0.0.1", Duration::from_secs(10));
+    let (ping_code, _) = host.wait_for_exit(1, Duration::from_secs(10));
+    assert_eq!(
+        ping_code, STATUS_CONTROL_C_EXIT,
+        "expected ping to exit with STATUS_CONTROL_C_EXIT (0xC000013A), got {ping_code:#x}"
+    );
+
+    // 2. Silent command (`Start-Sleep`): bounded 5s startup grace still releases Ctrl+C and stops it.
+    let spawned_sleep = host.call(json!({
+        "op": "spawn",
+        "ptyId": 2,
+        "file": "powershell.exe",
+        "args": ["-NoLogo", "-NoProfile", "-Command", "Start-Sleep -Seconds 60"],
+        "cols": 80,
+        "rows": 24
+    }));
+    assert_eq!(spawned_sleep["ok"], true, "spawn failed: {spawned_sleep}");
+    let sleep_started = Instant::now();
+    host.write_pty(2, b"\x03");
+    let (sleep_code, _) = host.wait_for_exit(2, Duration::from_secs(12));
+    let sleep_elapsed = sleep_started.elapsed();
+    assert_ne!(
+        sleep_code, 0,
+        "expected Start-Sleep to be interrupted, got exit 0"
+    );
+    assert!(
+        sleep_elapsed >= Duration::from_secs(4),
+        "Start-Sleep exited too early ({sleep_elapsed:?}, code {sleep_code:#x}); expected 5s startup grace before interrupt"
+    );
+    let sleep_out = String::from_utf8_lossy(host.output.get(&2).map(Vec::as_slice).unwrap_or(&[]));
+    assert!(
+        !sleep_out.contains("Exception") && !sleep_out.contains("CategoryInfo"),
+        "Start-Sleep failed with PowerShell error instead of Ctrl+C: {sleep_out}"
+    );
+
+    let shut = host.call(json!({ "op": "shutdown" }));
+    assert_eq!(shut["ok"], true);
+    assert!(host.close_stdin_and_wait().success());
+}
+
 #[test]
 fn rapid_spawn_cancellations_never_wedge_spawn_workers() {
     let mut host = HostHarness::start();

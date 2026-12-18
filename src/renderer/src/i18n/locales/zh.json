@@ -7889,7 +7889,6 @@
           "0eb643f07f": "发送反馈",
           "60b721e857": "提交反馈失败，请再试一次",
           "7a46c228b8": "感谢你的反馈",
-          "a2fd890d9e": "请在提交前输入反馈",
           "f2e42e1307": "发送",
           "69969ba364": "正在发送...",
           "imageReadFailed": "无法读取附加的图片，请重新附加",
@@ -8724,7 +8723,6 @@
           "sshPortInvalid": "端口必须介于 1 到 65535 之间",
           "sshSaved": "已添加 SSH 主机",
           "sshSaveFailed": "添加 SSH 主机失败",
-          "serverFieldsRequired": "必须填写服务器名称和配对码",
           "serverSaved": "已添加远程服务器",
           "serverAlreadyPaired": "此服务器已作为 {{value0}} 配对，已更新其连接",
           "serverSaveFailed": "添加远程服务器失败",
@@ -9221,7 +9219,6 @@
           "e4a28e8894": "请先在 {{value0}} 上重新登录 Codex，再开始新会话。",
           "75ca9b718e": "Codex 报告活动账户需要重新登录，在开始新的 Codex 会话之前重新对其进行身份验证",
           "e05d0ff737": "使用 {{value0}} 上的 Claude 登录信息。",
-          "2f24f244a4": "需要 MiniMax Cookie",
           "8e6f0cb1d8": "MiniMax Cookie 未保存",
           "8d61637a77": "MiniMax Cookie 已保存",
           "b43e761fe5": "MiniMax Cookie 更新失败",
@@ -9264,7 +9261,6 @@
           "codexConfigSyncBlankSource": "由于 {{value0}} 为空，Codex 仍在使用上次同步的设置，同步文件夹完成下载前出现这种情况是正常的",
           "codexConfigSyncManagedHomeUnavailable": "Topo 暂时无法读取此账户的 Codex 文件，因此设置可能尚未同步，这通常会自行恢复——防病毒软件或备份工具可能只是短暂锁定了这些文件",
           "codexConfigSyncUnreadableSource": "由于无法读取 {{value0}}，Codex 仍在使用上次同步的设置，请检查该文件的权限",
-          "d6f1b9b6a2": "请填写 MiniMax API 密钥",
           "7c5d8a4e1b": "MiniMax API 密钥未保存",
           "4d2c7b9e83": "MiniMax API 密钥已保存",
           "f8a4b9d210": "MiniMax 端点",
@@ -19917,7 +19913,6 @@
           "moveOriginalUnverified": "已在 {host} 上创建，但无法确认是否删除了原有自动化，重试前请检查原主机",
           "32534e7c9c": "保存前选择一个可用的工作区",
           "2360ffc956": "保存前选择已启用的智能体",
-          "6e91dab317": "保存前输入有效的高级计划",
           "64bdb2304f": "保存前选择支持的计划",
           "2430fecf53": "选择运行位置并在保存前输入提示",
           "376631ef2b": "恢复",
@@ -28498,7 +28493,8 @@
       "comment": "评论",
       "back": "返回",
       "apply": "更改状态",
-      "empty": "没有可用的状态更改"
+      "empty": "没有可用的状态更改",
+      "leadingWhitespace": "请删除评论开头的空白字符。"
     },
     "board": {
       "currentSprint": "当前冲刺",
@@ -28530,6 +28526,9 @@
       "siteMismatch": "请选择该收藏所属 Jira 站点中的项目，或清除项目筛选",
       "truncated": "部分收藏无法列出，请在 Jira 中管理收藏以缩小列表",
       "unsupported": "请更新 Jira 主机以使用收藏"
+    },
+    "filters": {
+      "tooLong": "请缩短 JQL 查询。"
     }
   },
   "updates": {
@@ -33124,7 +33123,8 @@
       "import": "导入",
       "importing": "导入中…",
       "fromExport": "使用导出副本",
-      "copyFailed": "复制消息失败"
+      "copyFailed": "复制消息失败",
+      "chooseExport": "选择文件夹，或将导出的文件拖放到此处。"
     },
     "avatar": {
       "intake": {
@@ -34644,6 +34644,7 @@
     "readsBehindLatest": "Topo 从 {{location}} 读取到 {{agent}} {{version}}；最新版本为 {{latest}}",
     "unwritableInstall": "Topo 无法更新 {{agent}}：它安装在 {{directory}}，当前账户没有该目录的写入权限。请使用安装它的工具进行更新。",
     "npmReleaseTooNew": "你的 npm 配置设置了 {{settings}}，因此 npm 不会安装发布时间过近的版本，而 {{agent}} 的最新版本正是如此。要立即更新，请更改该设置",
+    "npmDependencyTooNew": "你的 npm 配置设置了 {{settings}}，因此 npm 不会安装发布时间过近的版本，而更新 {{agent}} 所需的包（{{package}}）正是如此。要立即更新，请更改该设置",
     "showList": "展开列表",
     "toastClose": "关闭",
     "toastDone_other": "已更新 {{count}} 个 CLI",
@@ -35167,5 +35168,9 @@
     "destinationLinkUnconfirmed": "无法确认目标主机上的文件夹关联",
     "sourceLinkUnconfirmed": "已添加目标，但无法确认源的关联。请重新连接源后重试此设置",
     "folderLinkUpdateRequired": "请更新此主机上的 Topo 以关联文件夹项目"
+  },
+  "forms": {
+    "required": "此项为必填项。",
+    "port": "请输入 1 到 65535 之间的端口号。"
   }
 }

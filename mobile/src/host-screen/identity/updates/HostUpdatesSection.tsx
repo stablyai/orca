@@ -16,7 +16,6 @@ import { REMOTE_SERVER_UPDATE_MOBILE_CAPABILITY } from '../../../../../src/share
 import { canUpdateTopoFromPhone } from '../../../host-descriptors/host-topo-update-support'
 import { hasReachedAppVersion } from '../../../../../src/shared/app-lifecycle/identity/app-version'
 import { useRpcClientContext } from '../../../transport/connection/client-context'
-import { subscribeSharedClientEvents } from '../../../transport/connection/shared-client-events'
 import { useHostProtocolGates } from '../../../components/host-connection/host-protocol-gates-context'
 import { LIST_LEADING_INSET, ListRow } from '../../../components/list/ListGroup'
 import { TopoLogo } from '../../../components/icons/TopoLogo'
@@ -49,6 +48,7 @@ import {
   checkHostAgentCliUpdates,
   forgetDoneHostAgentCliUpdates,
   runHostAgentCliUpdate,
+  subscribeHostAgentCliUpdateEvents,
   useHostAgentCliUpdates
 } from './host-agent-cli-updates'
 import { triggerError, triggerSelection } from '../../../platform/haptics/haptics'
@@ -103,11 +103,7 @@ export function HostUpdatesSection(props: {
     if (!cliUpdates || !online || !client) {
       return
     }
-    return subscribeSharedClientEvents(client, (event) => {
-      if (event.type === 'agentCliUpdateFinished') {
-        void checkHostAgentCliUpdates(hostId, client, { force: true })
-      }
-    })
+    return subscribeHostAgentCliUpdateEvents(hostId, client)
   }, [cliUpdates, online, client, hostId])
   // Only while Edit computer is in front: a screen pushed over it must not re-check on a reconnect.
   useFocusEffect(

@@ -26,10 +26,8 @@ import {
   nativeChatToolRunClauses,
   nativeChatToolRunSentence
 } from '../../../../../../src/shared/native-chat/tools/native-chat-tool-run-sentence'
-import {
-  mobileNativeChatStepDescription,
-  mobileNativeChatTidyCommand
-} from './mobile-native-chat-step-words'
+import { mobileNativeChatStepDescription } from './mobile-native-chat-step-words'
+import { nativeChatTidyCommand } from '../../../../../../src/shared/native-chat/tools/native-chat-tidy-command'
 import { buildEditCards } from '../../../../../../src/shared/native-chat/tools/native-chat-edit-cards'
 import {
   isToolCallBlock,
@@ -203,7 +201,7 @@ export function ToolRun({
   const latestCall = live ? calls.at(-1) : undefined
   const latestWords =
     (latestCall ? mobileNativeChatStepDescription(latestCall.input) : null) ??
-    (latestCallLabel ? mobileNativeChatTidyCommand(latestCallLabel) || null : null)
+    (latestCallLabel ? nativeChatTidyCommand(latestCallLabel) || null : null)
   const failed = header.failedCallCount > 0
   const fallbackLabel =
     header.fallbackLabel === 'result'

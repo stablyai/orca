@@ -143,6 +143,8 @@ export type GlobalSettingsBase = AntigravityChatAuthSettings &
   FanControlGlobalSettings & {
     /** Experimental: download and run Desktop helper processes via the compiled Bun AOT runtime. */
     experimentalBunAotRuntime?: boolean
+    /** Experimental: bots post Slack question cards for qualifying Needs you items. Host-owned; default off. */
+    experimentalSlackQuestionCards?: boolean
   } & WslDriveRuntimeAskSetting &
   WslBridgeRemovalNoticeSetting &
   WslRuntimeRetiredNoticeSetting & {

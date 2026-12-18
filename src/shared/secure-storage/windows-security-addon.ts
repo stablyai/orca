@@ -6,6 +6,7 @@ import { pathToFileURL } from 'node:url'
 import type * as WindowsSecurityModule from '@topo/windows-security'
 import { TOPOD_WINDOWS_SECURITY_FILENAME } from '../remote-runtime/topod-distribution/topod-artifacts'
 import { isBunCompiledExecutable } from '../runtime/bun-compiled-executable'
+import { installSiblingDir } from '../runtime/install-sibling-require'
 
 export type WindowsSecurityAddon = typeof WindowsSecurityModule
 /** Raw staged `.node` binaries omit `index.js`'s `hasNativeExport` wrapper, and stale builds may lack newer exports. */
@@ -37,7 +38,7 @@ export const WINDOWS_FILE_READ_EXECUTE = 0x1200a9
 
 const compiledExecutable = isBunCompiledExecutable()
 const nativeLookupDirectory = compiledExecutable
-  ? dirname(process.execPath)
+  ? installSiblingDir(dirname(process.execPath))
   : basename(__dirname) === 'secure-storage' &&
       (basename(__filename) === 'windows-security-addon.ts' ||
         basename(__filename) === 'windows-security-addon.js')

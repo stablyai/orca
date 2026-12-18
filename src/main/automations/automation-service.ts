@@ -102,7 +102,7 @@ export class AutomationService {
           observer: opts.terminalObserver,
           readRun: (automationId, runId) =>
             this.store.listAutomationRuns(automationId).find((entry) => entry.id === runId) ?? null,
-          markDispatchResult: (result) => this.markDispatchResult(result),
+          markDispatchResult: (result, onAccepted) => this.markDispatchResult(result, onAccepted),
           isHostQuitting: opts.isHostQuitting,
           readAutomation: (id) => this.store.listAutomations().find((a) => a.id === id) ?? null
         })
@@ -214,14 +214,21 @@ export class AutomationService {
     )
   }
 
-  async markDispatchResult(result: AutomationDispatchResult): Promise<AutomationRun> {
-    return await commitAutomationDispatchResult(result, {
-      store: this.store,
-      runs: this.runs,
-      completionWatcher: this.completionWatcher,
-      claudeUsage: this.claudeUsage,
-      codexUsage: this.codexUsage
-    })
+  async markDispatchResult(
+    result: AutomationDispatchResult,
+    onAccepted?: (run: AutomationRun) => void
+  ): Promise<AutomationRun> {
+    return await commitAutomationDispatchResult(
+      result,
+      {
+        store: this.store,
+        runs: this.runs,
+        completionWatcher: this.completionWatcher,
+        claudeUsage: this.claudeUsage,
+        codexUsage: this.codexUsage
+      },
+      onAccepted
+    )
   }
 
   /** A tick during a pass queues one more pass at that tick's time; later ticks replace it, so a pass spanning two or more ticks catches up only the newest one. */

@@ -2,7 +2,10 @@
 import type { NodeRuntimeTarget } from '../../../shared/node-runtime/node-runtime-pin'
 import type { TopodHostTransport } from './topod-host-transport'
 import { REMOTE_NODE_RUNTIME_READY } from './topod-remote-node-runtime-report'
-import { probeRemoteInstallCompleteCommand } from './remote-install-completeness-command'
+import {
+  completeProbeSucceeded,
+  probeRemoteInstallCompleteCommand
+} from './remote-install-completeness-command'
 import {
   execCommand,
   isUnconfirmedSshCommandTermination
@@ -13,6 +16,7 @@ import {
 } from '../../ssh/remote-host/ssh-remote-platform'
 import { NODE_RUNTIME_PROMOTE_TIMEOUT_MS, remoteNodeRuntimeDir } from './topod-remote-node-runtime'
 import { recordedRemoteNodeRuntimeProbeCommand } from './topod-remote-node-runtime-recorded-probe'
+import { relayGcClaimPath } from './remote-install-gc-claim'
 import { TOPOD_INSTALL_MODEL } from './remote-install-model'
 
 const SECTION_END = '__TOPO_CACHED_SLOT_PROBE_END__'
@@ -20,16 +24,24 @@ const SECTION_END = '__TOPO_CACHED_SLOT_PROBE_END__'
 export function cachedTopodSlotProbeCommand(
   host: RemoteHostPlatform,
   remoteDir: string,
-  target: NodeRuntimeTarget
+  target: NodeRuntimeTarget,
+  checkStages = false
 ): string {
   const runtimeDir = remoteNodeRuntimeDir(host, remoteDir, target)
   return [
     recordedRemoteNodeRuntimeProbeCommand(host, runtimeDir, target),
     `printf '\\n%s\\n' ${SECTION_END}`,
-    probeRemoteInstallCompleteCommand(host, remoteDir, [
-      ...TOPOD_INSTALL_MODEL.requiredArtifacts(host, target),
-      TOPOD_INSTALL_MODEL.installCompleteFilename
-    ])
+    probeRemoteInstallCompleteCommand(
+      host,
+      remoteDir,
+      [
+        ...TOPOD_INSTALL_MODEL.requiredArtifacts(host, target),
+        TOPOD_INSTALL_MODEL.installCompleteFilename
+      ],
+      checkStages,
+      // A held cleanup claim means GC may be deleting the slot: never report it reusable.
+      relayGcClaimPath(remoteDir)
+    )
   ].join('; ')
 }
 
@@ -44,7 +56,8 @@ export async function cachedTopodSlotInstalled(
     target: NodeRuntimeTarget
     signal?: AbortSignal
   },
-  remoteDir: string
+  remoteDir: string,
+  onStages?: () => void
 ): Promise<boolean> {
   if (isWindowsRemoteHost(options.host)) {
     return false
@@ -52,12 +65,14 @@ export async function cachedTopodSlotInstalled(
   try {
     const output = await execCommand(
       options.conn,
-      cachedTopodSlotProbeCommand(options.host, remoteDir, options.target),
+      cachedTopodSlotProbeCommand(options.host, remoteDir, options.target, Boolean(onStages)),
       { signal: options.signal, timeoutMs: NODE_RUNTIME_PROMOTE_TIMEOUT_MS, wrapCommand: true }
     )
     const [runtime, install, ...rest] = output.split(`\n${SECTION_END}\n`)
     return (
-      rest.length === 0 && runtime?.trim() === REMOTE_NODE_RUNTIME_READY && install?.trim() === 'OK'
+      rest.length === 0 &&
+      runtime?.trim() === REMOTE_NODE_RUNTIME_READY &&
+      completeProbeSucceeded(install ?? '', onStages)
     )
   } catch (error) {
     if (isUnconfirmedSshCommandTermination(error)) {

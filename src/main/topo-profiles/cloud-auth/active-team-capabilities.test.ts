@@ -120,6 +120,64 @@ it('discovers new policies on a connected account and cancels discovery at sign-
   }
 })
 
+it('refreshes personal account capabilities 15 s after start, then hourly', async () => {
+  vi.useFakeTimers()
+  const cloud = {
+    userId: 'user_personal',
+    cloudProfileId: 'cloud_personal',
+    email: 'personal@example.test',
+    linkedAt: 1
+  }
+  const profile = { ...createDefaultLocalTopoProfile(1), cloud }
+  const connect = initializeActiveTeamProfile('/topo-personal', profile)
+  const session = {
+    accessToken: 'access',
+    refreshToken: 'refresh',
+    expiresAt: 2,
+    identity: cloud,
+    capabilities: { flags: {}, refreshedAt: 1 },
+    organizations: []
+  }
+  const updated = {
+    flags: { 'feature.example': true },
+    refreshedAt: 2
+  }
+  const refreshAuth = vi.fn<TopoAccountService['refreshAuth']>().mockImplementation(async () => {
+    observeActiveTeamSession('/topo-personal', profile.id, { ...session, capabilities: updated })
+    return {
+      status: 'refreshed',
+      activeProfileId: profile.id,
+      profiles: [profile],
+      auth: {
+        activeProfileId: profile.id,
+        configured: true,
+        state: 'connected',
+        persistence: 'encrypted',
+        cloud,
+        capabilities: updated
+      }
+    }
+  })
+  const stop = scheduleTeamPolicyRefresh({ refreshAuth })
+  try {
+    connect(session)
+    await vi.advanceTimersByTimeAsync(14_999)
+    expect(refreshAuth).toHaveBeenCalledTimes(0)
+    await vi.advanceTimersByTimeAsync(1)
+    expect(refreshAuth).toHaveBeenCalledTimes(1)
+    expect(refreshAuth).toHaveBeenCalledWith({ notifyUnchanged: false })
+    expect(isActiveCloudFlagOn('feature.example')).toBe(true)
+
+    await vi.advanceTimersByTimeAsync(15 * 60_000)
+    expect(refreshAuth).toHaveBeenCalledTimes(1)
+    await vi.advanceTimersByTimeAsync(45 * 60_000)
+    expect(refreshAuth).toHaveBeenCalledTimes(2)
+  } finally {
+    stop()
+    vi.useRealTimers()
+  }
+})
+
 it('reads an account flag as off when the session has no flags', () => {
   const cloud = {
     userId: 'user_f',

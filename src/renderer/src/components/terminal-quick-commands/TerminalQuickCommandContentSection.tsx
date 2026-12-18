@@ -42,6 +42,7 @@ type TerminalQuickCommandContentSectionProps = {
   draft: TerminalQuickCommand
   isAgentAction: boolean
   selectedAgent: TuiAgent
+  attempted: boolean
   bodySize: TerminalQuickCommandBodySize
   draftMemoryRef: MutableRefObject<TerminalQuickCommandDialogDraftMemory>
   setDraft: Dispatch<SetStateAction<TerminalQuickCommand>>
@@ -89,6 +90,7 @@ export function TerminalQuickCommandContentSection({
   draft,
   isAgentAction,
   selectedAgent,
+  attempted,
   bodySize,
   draftMemoryRef,
   setDraft,
@@ -170,14 +172,16 @@ export function TerminalQuickCommandContentSection({
     },
     [draftMemoryRef, setDraft]
   )
+  const commandText = isTerminalAgentQuickCommand(draft) ? draft.prompt : draft.command
+  const empty = attempted && !commandText.trim()
   const bodyTooLong = bodySize.used > bodySize.max
   const showBodyLength = bodySize.used >= bodySize.max * BODY_LENGTH_COUNTER_THRESHOLD
   const lengthId = useId()
   const refusalId = useId()
   const describedBy =
-    [showBodyLength ? lengthId : null, bodyTooLong ? refusalId : null].filter(Boolean).join(' ') ||
-    undefined
-  const commandText = isTerminalAgentQuickCommand(draft) ? draft.prompt : draft.command
+    [showBodyLength ? lengthId : null, bodyTooLong || empty ? refusalId : null]
+      .filter(Boolean)
+      .join(' ') || undefined
   // Why: the frame header is a plain span, so the textarea carries the accessible name itself.
   const commandFieldLabel = isAgentAction
     ? t('auto.components.terminal.quick.commands.TerminalQuickCommandDialog.dc921c17ee', 'Prompt')
@@ -233,7 +237,7 @@ export function TerminalQuickCommandContentSection({
       <div
         className={cn(
           'overflow-hidden rounded-md border border-border bg-[var(--editor-surface)] transition-[color,box-shadow] focus-within:border-ring focus-within:ring-[3px] focus-within:ring-ring/50',
-          bodyTooLong &&
+          (bodyTooLong || empty) &&
             'border-destructive ring-destructive/20 focus-within:border-destructive focus-within:ring-destructive/20 dark:ring-destructive/40 dark:focus-within:ring-destructive/40'
         )}
       >
@@ -251,10 +255,15 @@ export function TerminalQuickCommandContentSection({
           ) : null}
         </div>
 
+        {empty ? (
+          <p id={refusalId} role="alert" className="px-3 pt-2 text-xs text-destructive">
+            {t('forms.required', 'This field is required.')}
+          </p>
+        ) : null}
         <textarea
           value={commandText}
           aria-label={commandFieldLabel}
-          aria-invalid={bodyTooLong || undefined}
+          aria-invalid={bodyTooLong || empty || undefined}
           aria-describedby={describedBy}
           onChange={(event) => {
             const text = event.target.value

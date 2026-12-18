@@ -8947,7 +8947,6 @@
           "0eb643f07f": "Feedback senden",
           "60b721e857": "Feedback konnte nicht gesendet werden. Bitte erneut versuchen.",
           "7a46c228b8": "Danke für das Feedback.",
-          "a2fd890d9e": "Vor dem Senden bitte Feedback eingeben.",
           "f2e42e1307": "Senden",
           "69969ba364": "Wird gesendet…",
           "imageReadFailed": "Die angehängten Bilder konnten nicht gelesen werden. Erneut anhängen.",
@@ -9724,7 +9723,6 @@
           "sshPortInvalid": "Der Port muss zwischen 1 und 65535 liegen.",
           "sshSaved": "SSH-Host hinzugefügt.",
           "sshSaveFailed": "SSH-Host konnte nicht hinzugefügt werden.",
-          "serverFieldsRequired": "Servername und Kopplungscode sind erforderlich.",
           "serverSaved": "Entfernter Server hinzugefügt.",
           "serverAlreadyPaired": "Dieser Server ist bereits als {{value0}} gekoppelt; seine Verbindung wurde aktualisiert.",
           "serverSaveFailed": "Entfernter Server konnte nicht hinzugefügt werden.",
@@ -10258,7 +10256,6 @@
           "e4a28e8894": "Melde dich auf {{value0}} erneut bei Codex an, bevor du neue Sitzungen startest.",
           "75ca9b718e": "Codex meldet, dass für das aktive Konto eine erneute Anmeldung erforderlich ist. Vor dem Start neuer Codex-Sitzungen erneut authentifizieren.",
           "e05d0ff737": "Die Claude-Anmeldung auf {{value0}} verwenden.",
-          "2f24f244a4": "Ein MiniMax-Cookie ist erforderlich.",
           "8e6f0cb1d8": "MiniMax-Cookie wurde nicht gespeichert.",
           "8d61637a77": "MiniMax-Cookie gespeichert.",
           "b43e761fe5": "MiniMax-Cookie konnte nicht aktualisiert werden.",
@@ -10306,7 +10303,6 @@
           "codexLoginLinkCopy": "Link kopieren",
           "codexLoginLinkOpen": "Öffnen",
           "codexLoginLinkCopyFailed": "Der Link konnte nicht kopiert werden.",
-          "d6f1b9b6a2": "Ein MiniMax-API-Schlüssel ist erforderlich.",
           "7c5d8a4e1b": "MiniMax-API-Schlüssel wurde nicht gespeichert.",
           "4d2c7b9e83": "MiniMax-API-Schlüssel gespeichert.",
           "f8a4b9d210": "MiniMax-Endpunkt",
@@ -20914,7 +20910,6 @@
           "moveOriginalUnverified": "Auf {host} erstellt, aber das Löschen des Originals konnte nicht bestätigt werden. Vor einem erneuten Versuch den alten Host prüfen.",
           "32534e7c9c": "Vor dem Speichern einen verfügbaren Arbeitsbereich auswählen.",
           "2360ffc956": "Vor dem Speichern einen aktivierten Agenten auswählen.",
-          "6e91dab317": "Vor dem Speichern einen gültigen erweiterten Zeitplan eingeben.",
           "64bdb2304f": "Vor dem Speichern einen unterstützten Zeitplan auswählen.",
           "2430fecf53": "Vor dem Speichern einen Ausführungsort auswählen und einen Prompt eingeben.",
           "376631ef2b": "Fortsetzen",
@@ -28613,7 +28608,8 @@
       "comment": "Kommentar",
       "back": "Zurück",
       "apply": "Status ändern",
-      "empty": "Keine Statusänderungen verfügbar."
+      "empty": "Keine Statusänderungen verfügbar.",
+      "leadingWhitespace": "Entferne die Leerzeichen am Anfang des Kommentars."
     },
     "board": {
       "currentSprint": "Aktueller Sprint",
@@ -28645,6 +28641,9 @@
       "truncated": "Einige Favoriten konnten nicht aufgelistet werden. Die Favoriten in Jira verwalten, um die Liste zu verkürzen.",
       "clear": "Auswahl des Jira-Favoriten aufheben",
       "activeLabel": "Jira-Favoriten: {{name}}"
+    },
+    "filters": {
+      "tooLong": "Kürze die JQL-Abfrage."
     }
   },
   "workspaceSpace": {
@@ -32926,7 +32925,8 @@
       "importing": "Wird importiert…",
       "fromExport": "Aus einem Export",
       "back": "Zurück",
-      "copyFailed": "Nachricht konnte nicht kopiert werden"
+      "copyFailed": "Nachricht konnte nicht kopiert werden",
+      "chooseExport": "Wähle einen Ordner aus oder lege die exportierten Dateien hier ab."
     },
     "composio": {
       "connectedAs": "Verbunden als {{label}}",
@@ -34664,6 +34664,7 @@
     "readsBehindLatest": "Topo verwendet {{agent}} {{version}} aus {{location}}; die neueste Version ist {{latest}}.",
     "unwritableInstall": "Topo kann {{agent}} nicht aktualisieren: Es ist in {{directory}} installiert, und dieses Konto hat dort keine Schreibrechte. Aktualisiere es mit dem Tool, mit dem es installiert wurde.",
     "npmReleaseTooNew": "Deine npm-Konfiguration setzt {{settings}}. Dadurch installiert npm keine zu neuen Versionen, und die neueste Version von {{agent}} ist zu neu. Ändere diese Einstellung, um jetzt zu aktualisieren.",
+    "npmDependencyTooNew": "Deine npm-Konfiguration setzt {{settings}}. Dadurch installiert npm keine zu neuen Versionen, und ein für die Aktualisierung von {{agent}} benötigtes Paket ({{package}}) ist zu neu. Ändere diese Einstellung, um jetzt zu aktualisieren.",
     "failedStatus": "Fehlgeschlagen",
     "cliOnHost": "{{cli}} auf {{host}}",
     "openInstructions": "Update-Anleitung öffnen",
@@ -35176,5 +35177,9 @@
     "destinationLinkUnconfirmed": "Die Ordnerverknüpfung auf dem Zielhost konnte nicht bestätigt werden.",
     "sourceLinkUnconfirmed": "Das Ziel wurde hinzugefügt, aber die Verknüpfung der Quelle konnte nicht bestätigt werden. Verbinde die Quelle erneut und wiederhole diese Einrichtung.",
     "folderLinkUpdateRequired": "Aktualisiere Topo auf diesem Host, um Ordnerprojekte zu verknüpfen."
+  },
+  "forms": {
+    "required": "Dieses Feld ist erforderlich.",
+    "port": "Gib einen Port zwischen 1 und 65535 ein."
   }
 }

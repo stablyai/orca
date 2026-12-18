@@ -94,6 +94,7 @@
 1 src/main/bots/bot-look-around-store.ts
 1 src/main/bots/bot-memory-history.ts
 1 src/main/bots/bot-package-apply.ts
+1 src/main/bots/bot-subsystems.ts # one-shot installConnectorHost, moved from topod-connector.ts and main-process-connector-startup.ts (1 each); net -1
 14 src/main/bots/bot-tool-credentials.ts # +1 botToolCredentialFingerprints: botToolCredentialsFingerprint split so one store read serves every credential; +1 botToolCredentialsReader: one store read serves every sign-in and saved-value lookup of a list, check or write
 5 src/main/bots/bot-tool-details.ts # +1 botToolDetailsOf: readBotToolDetails split so the host MCP list masks one id-keyed read; +2 withSavedBotToolHeaders moved from bot-tool-credentials.ts (its row went 16 to 14), read per edit
 2 src/main/bots/bot-tool-secret-scrub.ts
@@ -140,8 +141,6 @@
 5 src/main/browser/cookies/sources/browser-cookie-key.ts
 5 src/main/browser/cookies/sources/browser-cookie-safari-import.ts
 1 src/main/browser/cookies/sources/resolve-cookie-import-browser.ts # one-shot per browser-import attempt: detectInstalledBrowserByFamily reads the profile dir once to confirm the browser is installed
-6 src/main/browser/cookies/staging/browser-cookie-staged-import.ts
-16 src/main/browser/cookies/staging/browser-session-cookie-staging.ts
 3 src/main/browser/extensions/api-runtime/browser-extension-worker-shim-source.ts
 3 src/main/browser/extensions/browser-extension-management.ts
 6 src/main/browser/extensions/installation/browser-extension-load-directory.ts
@@ -161,12 +160,10 @@
 1 src/main/browser/network/egress/browser-route-egress-electron-launch.ts
 1 src/main/browser/network/execution-routes/ssh-browser-network-execution-route.ts
 4 src/main/browser/routing/partitions/browser-route-partition-binding-store.ts
-5 src/main/browser/routing/partitions/browser-route-partition-pending-deletes.ts
-1 src/main/browser/routing/partitions/browser-route-partition-storage-runtime.ts
 1 src/main/browser/sessions/browser-session-frame-preloads.ts
 1 src/main/browser/sessions/profiles/browser-session-meta-store.ts
 1 src/main/browser/sessions/profiles/browser-session-profile-retirement.ts
-5 src/main/browser/sessions/profiles/browser-session-registry.ts
+3 src/main/browser/sessions/profiles/browser-session-registry.ts
 1 src/main/browser/site-settings/browser-profile-site-store.ts
 1 src/main/browser/site-settings/display/browser-site-display-store.ts
 1 src/main/browser/site-settings/permissions/browser-site-permission-store.ts
@@ -1185,7 +1182,6 @@
 3 src/main/ssh/targets/ssh-target-route-resolution.ts
 1 src/main/startup/agent-accounts/codex-launch-preparation.ts
 1 src/main/startup/agent-accounts/codex-session-resume-launch.ts
-1 src/main/startup/cloud-startup/main-process-connector-startup.ts
 1 src/main/startup/cloud-startup/main-process-web-sessions-startup.ts # one-shot web bundle probe at startup
 7 src/main/startup/configure-process.ts
 1 src/main/startup/diagnostics/event-loop-stall-probe.ts
@@ -1346,7 +1342,6 @@
 6 src/main/topod/serve-startup/topod-cli-launcher.ts
 3 src/main/topod/serve-startup/topod-command-startup.ts
 2 src/main/topod/serve-startup/topod-ws-port-policy.ts
-1 src/main/topod/topod-connector.ts
 4 src/main/topod/updates/topod-remote-updater-staging.ts # user-started update staging and its collector only, never startup or a poll: charged for installTopodBundle (held-fence token file) and the per-generation daemon probes
 1 src/main/topod/updates/topod-terminal-restart-safety.ts # user-started update install only, never startup or a poll: the per-generation daemon probe before the server stops
 1 src/main/tray/system-tray.ts
@@ -1449,7 +1444,7 @@
 1 src/main/wsl/topod/wsl-topod-failed-install-removal.ts
 2 src/main/wsl/topod/wsl-topod-host-transport.ts
 5 src/main/wsl/topod/wsl-topod-instance-adoption.ts
-1 src/main/wsl/topod/wsl-topod-liveness-wiring.ts
+1 src/main/wsl/topod/wsl-topod-liveness-transport.ts # moved from wsl-topod-liveness-wiring.ts (its row is gone): the liveness transport's only sync step is the cached wsl.exe existsSync
 1 src/main/wsl/topod/wsl-topod-pairing-repair.ts
 1 src/main/zcode/hook-config-json.ts # the .bak is read only when a crash NUL-filled the hook config (#53927)
 7 src/main/zcode/hook-service.ts # zcode-app-cli setting.json is read on the same one-shot startup, toggle and uninstall paths as config.json

@@ -1,7 +1,14 @@
 // Quiesce and held-input settlement for tab/group transfers (§6.1 step 2).
 
 import { randomUUID } from 'node:crypto'
-import type { WorkspaceIdentity } from '../../../shared/window-ownership/window-claims'
+import {
+  isTabWindowClaims,
+  MAIN_WINDOW_KEY,
+  workspaceIdentityOf,
+  type WorkspaceIdentity
+} from '../../../shared/window-ownership/window-claims'
+import type { OwnershipMoveFailedRetry } from '../../../shared/window-ownership/window-ownership-contracts'
+import type { WorkspaceLayout } from '../../../shared/workspace-layout/workspace-layout-model'
 import {
   appendMainHeldPtyInput,
   settleHeldPtyInput,
@@ -26,7 +33,38 @@ export type HeldInput = {
 
 export type QuiesceTabsFailure = {
   readonly windowKey: string
-  readonly reason: 'release_timeout' | 'draft_flush_incomplete'
+  readonly reason: 'release_timeout' | 'draft_flush_incomplete' | 'unsaved_browser_page'
+}
+
+function isClosingTabWindow(
+  state: WindowOwnershipState,
+  ws: WorkspaceIdentity,
+  windowKey: string,
+  moving: ReadonlySet<string>,
+  layout: WorkspaceLayout | undefined
+): boolean {
+  if (!layout || windowKey === MAIN_WINDOW_KEY) {
+    return false
+  }
+  const claims = state.claimsByWindow.get(windowKey)
+  if (!claims || claims.length === 0 || !isTabWindowClaims(claims)) {
+    return false
+  }
+  for (const claim of claims) {
+    if (claim.kind !== 'group' || workspaceIdentityOf(claim.hostId, claim.workspaceKey) !== ws) {
+      return false
+    }
+    const group = layout.groups.find((g) => g.id === claim.groupId)
+    if (group && group.tabOrder.some((id) => !moving.has(id))) {
+      return false
+    }
+  }
+  return true
+}
+
+export type QuiesceTabsOptions = {
+  readonly discardUnsavedBrowserPages?: boolean
+  readonly closingWindows?: ReadonlySet<string>
 }
 
 /** Quiesce each live window that holds some of `tabIds` now (§6.1 step 2): only their panes hold input. */
@@ -34,11 +72,13 @@ export async function quiesceTabs(
   ctx: GroupTransferContext,
   ws: WorkspaceIdentity,
   tabIds: readonly string[],
-  skipWindows: ReadonlySet<string>
+  skipWindows: ReadonlySet<string>,
+  options?: QuiesceTabsOptions
 ): Promise<
   HeldInput & {
     readonly transfers: { windowKey: string; transferId: string }[]
     readonly failedSources: QuiesceTabsFailure[]
+    readonly closingSources: ReadonlySet<string>
   }
 > {
   const { state, ports } = ctx
@@ -47,12 +87,30 @@ export async function quiesceTabs(
   const byPty = new Map<string, MainHeldPtyInputSegment[]>()
   const transfers: { windowKey: string; transferId: string }[] = []
   const failedSources: QuiesceTabsFailure[] = []
+  const closingSources = new Set<string>()
   const moving = new Set(tabIds)
-  const tabOf = ptyTabResolver(state, read(ws))
+  const layout = read(ws)
+  const tabOf = ptyTabResolver(state, layout)
+  const checkProtected = options?.discardUnsavedBrowserPages !== true
   await Promise.all(
     [...sources].map(async (windowKey) => {
       if (skipWindows.has(windowKey) || !ports.windows.isLive(windowKey)) {
         return
+      }
+      const closing =
+        options?.closingWindows?.has(windowKey) === true ||
+        isClosingTabWindow(state, ws, windowKey, moving, layout)
+      if (closing) {
+        closingSources.add(windowKey)
+        // A tab window whose last tabs are leaving will be destroyed at commit; protect unsaved client-hosted pages first.
+        if (
+          checkProtected &&
+          ports.windows.hasProtectedClientPages &&
+          (await ports.windows.hasProtectedClientPages(windowKey))
+        ) {
+          failedSources.push({ windowKey, reason: 'unsaved_browser_page' })
+          return
+        }
       }
       const transferId = randomUUID()
       transfers.push({ windowKey, transferId })
@@ -84,6 +142,20 @@ export async function quiesceTabs(
         }
         if (response.flushIncomplete && ports.windows.isLive(windowKey)) {
           failedSources.push({ windowKey, reason: 'draft_flush_incomplete' })
+        } else if (checkProtected && ports.windows.isLive(windowKey)) {
+          // Re-evaluate closing state after requestRelease in case another tab in this window closed mid-move.
+          const closingNow = closing || isClosingTabWindow(state, ws, windowKey, moving, read(ws))
+          if (closingNow) {
+            closingSources.add(windowKey)
+            const syncProtected = ports.windows.hasSyncProtectedClientPages?.(windowKey) === true
+            const asyncProtected =
+              !syncProtected &&
+              ports.windows.hasProtectedClientPages !== undefined &&
+              (await ports.windows.hasProtectedClientPages(windowKey))
+            if (syncProtected || asyncProtected) {
+              failedSources.push({ windowKey, reason: 'unsaved_browser_page' })
+            }
+          }
         }
       } catch {
         // A crashed or closing source skips quiesce; a live source that fails aborts.
@@ -93,7 +165,68 @@ export async function quiesceTabs(
       }
     })
   )
-  return { byPty, delivered: new Set(), transfers, failedSources }
+  return { byPty, delivered: new Set(), transfers, failedSources, closingSources }
+}
+
+/** Synchronous pre-commit guard checking closing windows (including any emptied mid-move) and notifying all sources. */
+export function createClosingBrowserPageCommitGuard(
+  ctx: GroupTransferContext,
+  ws: WorkspaceIdentity,
+  targetWindowKey: string,
+  closingSources: ReadonlySet<string>,
+  options?: {
+    readonly discardUnsavedBrowserPages?: boolean
+    readonly retry?: OwnershipMoveFailedRetry
+    readonly allSources?: readonly string[]
+    readonly movingTabIds?: readonly string[]
+  }
+): ((windowsToClose: readonly string[]) => boolean) | undefined {
+  if (
+    options?.discardUnsavedBrowserPages === true ||
+    !ctx.ports.windows.hasSyncProtectedClientPages
+  ) {
+    return undefined
+  }
+  return (windowsToClose) => {
+    const candidates = new Set([...closingSources, ...windowsToClose])
+    if (options?.movingTabIds && options.movingTabIds.length > 0) {
+      const moving = new Set(options.movingTabIds)
+      const layout = ctx.state.readWorkspace(ws)
+      for (const source of options.allSources ?? []) {
+        if (isClosingTabWindow(ctx.state, ws, source, moving, layout)) {
+          candidates.add(source)
+        }
+      }
+    }
+    const protectedSources: string[] = []
+    for (const source of candidates) {
+      if (
+        source !== MAIN_WINDOW_KEY &&
+        ctx.ports.windows.isLive(source) &&
+        ctx.ports.windows.hasSyncProtectedClientPages?.(source)
+      ) {
+        protectedSources.push(source)
+      }
+    }
+    if (protectedSources.length === 0) {
+      return true
+    }
+    const protectedSet = new Set(protectedSources)
+    const notifySources = new Set([...protectedSources, ...(options?.allSources ?? [])])
+    for (const source of notifySources) {
+      if (!ctx.ports.windows.isLive(source)) {
+        continue
+      }
+      const isProtected = protectedSet.has(source)
+      ctx.ports.windows.sendMoveFailed(source, {
+        workspaces: [ws],
+        targetWindowKey,
+        reason: isProtected ? 'unsaved_browser_page' : 'other_window_unsaved_browser_page',
+        ...(isProtected && options?.retry ? { retry: options.retry } : {})
+      })
+    }
+    return false
+  }
 }
 
 export function reportQuiesceTabsFailure(
@@ -101,21 +234,30 @@ export function reportQuiesceTabsFailure(
   ws: WorkspaceIdentity,
   targetWindowKey: string,
   transfers: readonly { windowKey: string }[],
-  failedSources: readonly QuiesceTabsFailure[]
+  failedSources: readonly QuiesceTabsFailure[],
+  retry?: OwnershipMoveFailedRetry
 ): void {
   const reason = failedSources[0]?.reason ?? 'release_timeout'
+  const reasonBySource = new Map(
+    failedSources.map((failure) => [failure.windowKey, failure.reason])
+  )
   const sources = new Set([
     ...failedSources.map((failure) => failure.windowKey),
     ...transfers.map((transfer) => transfer.windowKey)
   ])
   for (const source of sources) {
-    if (ctx.ports.windows.isLive(source)) {
-      ctx.ports.windows.sendMoveFailed(source, {
-        workspaces: [ws],
-        targetWindowKey,
-        reason
-      })
+    if (!ctx.ports.windows.isLive(source)) {
+      continue
     }
+    const sourceReason =
+      reasonBySource.get(source) ??
+      (reason === 'unsaved_browser_page' ? 'other_window_unsaved_browser_page' : reason)
+    ctx.ports.windows.sendMoveFailed(source, {
+      workspaces: [ws],
+      targetWindowKey,
+      reason: sourceReason,
+      ...(sourceReason === 'unsaved_browser_page' && retry ? { retry } : {})
+    })
   }
 }
 

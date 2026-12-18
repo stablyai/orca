@@ -43,6 +43,15 @@ const binaryFileName = isReleaseAsset
   : `topo-runtime${exeSuffix}`
 const runtimeBinPath = join(outDir, binaryFileName)
 const entryPoint = join(ROOT, 'config/scripts/desktop-build/topo-runtime-bun-entry.ts')
+const bundledWorkerEntries = [
+  join(ROOT, 'src/main/usage/scan-worker/usage-scan-worker-entry.ts'),
+  join(ROOT, 'src/main/ai-vault-search/worker/session-search-worker-entry.ts'),
+  join(ROOT, 'src/main/foreign-sqlite-readers/foreign-sqlite-reader-entry.ts'),
+  join(ROOT, 'src/main/native-chat/agent-session-journal/journal-sql-reader-entry.ts'),
+  join(ROOT, 'src/main/workspaces/catalog/worker/worktree-catalog-worker-entry.ts'),
+  join(ROOT, 'src/main/workspaces/space-analysis/workspace-space-scan-worker-entry.ts'),
+  join(ROOT, 'src/main/claude/transcripts/claude-conversation-fork-worker-entry.ts')
+]
 
 const { version: cliVersion } = JSON.parse(readFileSync(join(ROOT, 'package.json'), 'utf8'))
 
@@ -53,6 +62,7 @@ const externalModules = ['electron', 'node-pty', '@parcel/watcher', 'fsevents', 
 const bunArgs = [
   'build',
   entryPoint,
+  ...bundledWorkerEntries,
   '--compile',
   '--minify',
   '--no-compile-autoload-dotenv',
@@ -65,6 +75,8 @@ const bunArgs = [
   `__TOPO_CLI_VERSION__=${JSON.stringify(cliVersion)}`,
   '--define',
   '__TOPO_BUN_AOT__=true',
+  '--define',
+  '__TOPO_BUNDLED_AOT_WORKERS__=true',
   '--outfile',
   runtimeBinPath,
   ...externalModules.flatMap((mod) => ['--external', mod])
@@ -226,8 +238,68 @@ if (shouldSmoke) {
       })
     })
     const backendMs = (performance.now() - backendStart).toFixed(1)
+    const utilityStart = performance.now()
+    await new Promise((resolveUtility, rejectUtility) => {
+      const child = spawn(runtimeBinPath, ['--orca-internal-child', 'utility-worker-host-entry'], {
+        cwd: isolatedCwd,
+        stdio: ['ignore', 'ignore', 'pipe', 'ipc']
+      })
+      let stderr = ''
+      let settled = false
+      const timer = setTimeout(() => {
+        if (!settled) {
+          settled = true
+          child.kill('SIGKILL')
+          rejectUtility(new Error(`utility-worker-host-entry smoke timed out. stderr=${stderr}`))
+        }
+      }, 15_000)
+      child.stderr.on('data', (chunk) => {
+        stderr += chunk.toString('utf8')
+      })
+      child.on('message', (raw) => {
+        if (settled || !raw || typeof raw !== 'object') {
+          return
+        }
+        if (raw.__topoBackendIpc === 'child' && raw.data?.type === 'ready') {
+          child.send({
+            __topoBackendIpc: 'parent',
+            portIds: [1],
+            data: {
+              type: 'spawn',
+              id: 1,
+              name: 'topo-worktree-catalog',
+              filename: '/nonexistent/worktree-catalog-worker-entry.js'
+            }
+          })
+        } else if (raw.__topoBackendIpc === 'port-msg' && raw.data?.type === 'loaded') {
+          settled = true
+          clearTimeout(timer)
+          child.kill('SIGTERM')
+          child.once('exit', () => resolveUtility())
+        } else if (raw.__topoBackendIpc === 'port-msg' && raw.data?.type === 'error') {
+          settled = true
+          clearTimeout(timer)
+          child.kill('SIGKILL')
+          rejectUtility(
+            new Error(
+              `utility-worker-host-entry worker failed to load: ${JSON.stringify(raw.data.error)} stderr=${stderr}`
+            )
+          )
+        }
+      })
+      child.once('exit', (code) => {
+        if (!settled) {
+          settled = true
+          clearTimeout(timer)
+          rejectUtility(
+            new Error(`utility-worker-host-entry exited early (code=${code}). stderr=${stderr}`)
+          )
+        }
+      })
+    })
+    const utilityMs = (performance.now() - utilityStart).toFixed(1)
     console.log(
-      `[build-desktop-bun-aot] Smoke PASSED: cli=${directVer.ms}ms, internal-cli=${cliVer.ms}ms, daemon-load=${daemonCheck.ms}ms, relay-load=${relayCheck.ms}ms, backend-usage-ready=${backendMs}ms`
+      `[build-desktop-bun-aot] Smoke PASSED: cli=${directVer.ms}ms, internal-cli=${cliVer.ms}ms, daemon-load=${daemonCheck.ms}ms, relay-load=${relayCheck.ms}ms, backend-usage-ready=${backendMs}ms, utility-worker-load=${utilityMs}ms`
     )
   } finally {
     rmSync(isolatedCwd, { recursive: true, force: true })

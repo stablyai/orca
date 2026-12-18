@@ -23,7 +23,7 @@ export function firedWaits(
 }
 
 // Compute against the full host inventory, but only return rules in the CLI's visible rows.
-export function triggerOmissions(
+export async function triggerOmissions(
   context: RpcContext,
   rows: readonly Automation[],
   fired?: string[]
@@ -44,7 +44,7 @@ export function triggerOmissions(
     return {}
   }
   try {
-    const omitted = context.runtime.getConnectorCloud()?.omittedTriggers()
+    const omitted = await context.runtime.getConnectorCloud()?.omittedTriggers()
     if (!omitted?.length) {
       return {}
     }

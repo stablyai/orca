@@ -19,9 +19,8 @@ import {
   topicMentionEvent,
   type TopicHarnessTracker
 } from './__tests__/lark-topic-test-harness'
-import { larkReplyAccount } from './lark-bridge'
 import { LarkHostService } from './lark-host-service'
-import { larkConversationExternalId } from './lark-message-text'
+import { larkConversationExternalId, larkReplyAccount } from './lark-message-text'
 import { LarkStateStore } from './lark-state-store'
 
 const SECRET_STORE_SLOT = Symbol.for('topo.host.secretStore')

@@ -119,7 +119,6 @@ async function turnText(
       ),
     activeWork: (botId, scope, sessionAgent) =>
       readBotActiveWork(runtime(), botId, scope, sessionAgent),
-    endedTurns: async () => 0,
     bot: () => ({ shares: [KIM_SHARE] }),
     // Each fixture chat is its own session.
     routeIdleItems: () => (chatId) => chatId

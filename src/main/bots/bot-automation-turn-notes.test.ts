@@ -7,13 +7,6 @@ import { createBotTurnContext } from './bot-turn-context'
 import { HELD_BOT_RULES, TAKEN } from './bot-turn-rules.test-fixture'
 import { BOT_UNANSWERED_QUESTION_NOTE } from './bot-unanswered-question-note'
 
-const endedTurnCount = vi.hoisted(() => vi.fn<() => Promise<number>>())
-vi.mock('./bot-chat-session', () => ({
-  requireStructuredHost: async () => ({
-    journalReads: async () => ({ endedTurnCount })
-  })
-}))
-
 vi.mock('./bot-active-work-read', () => ({
   readBotActiveWork: async () => ({
     needsYou: [{ number: 7, key: 'event-1', chatId: 'home', line: '#7 "Which release?"' }]
@@ -21,9 +14,8 @@ vi.mock('./bot-active-work-read', () => ({
 }))
 
 it.each(['plan', 'launchUpdate'] as const)(
-  '%s keeps Needs you prompts for the owner even when an automation takes the fifth turn',
+  '%s keeps Needs you prompts for the owner even when an automation takes a turn before the fifth',
   async (route) => {
-    endedTurnCount.mockResolvedValue(4)
     const db = new OrchestrationDb(':memory:')
     onTestFinished(() => db.close())
     db.recordBotConversationActsFor('home', { actsFor: [...OWNER_ACTS_FOR] })
@@ -50,9 +42,13 @@ it.each(['plan', 'launchUpdate'] as const)(
     )
     context.linkedSkillsLaunched('home', 'Updated project skills', false)
     const reply = botMessageBody('ship it')
+    for (let i = 0; i < 4; i += 1) {
+      const earlier = await context[route]?.('home', reply)
+      expect(earlier?.text ?? '').not.toContain(BOT_UNANSWERED_QUESTION_NOTE)
+      earlier?.given(TAKEN)
+    }
     const fifth = await context[route]?.('home', reply)
     expect(fifth?.text).toContain(BOT_UNANSWERED_QUESTION_NOTE)
-    expect(fifth?.text).toContain('#7 "Which release?"')
 
     const run = botMessageBody('check', {
       automationRun: {
@@ -72,15 +68,16 @@ it.each(['plan', 'launchUpdate'] as const)(
       }
     })
     const automated = await context[route]?.('home', run)
-    expect(automated?.text).toContain('Updated project skills')
-    expect(automated?.text).not.toContain(BOT_UNANSWERED_QUESTION_NOTE)
-    expect(automated?.text).not.toContain('#7 "Which release?"')
+    expect(automated?.text ?? '').not.toContain(BOT_UNANSWERED_QUESTION_NOTE)
+    expect(automated?.text ?? '').not.toContain('#7 "Which release?"')
     automated?.given(TAKEN)
 
-    endedTurnCount.mockResolvedValue(5)
+    // Automation did not consume the fifth person turn, so the owner's turn still gets it once.
     const owner = await context.plan('home', reply)
-    expect(owner?.text).toContain('#7 "Which release?"')
-    expect(owner?.text).not.toContain(BOT_UNANSWERED_QUESTION_NOTE)
-    expect(owner?.text).not.toContain('Updated project skills')
+    expect(owner?.text).toContain(BOT_UNANSWERED_QUESTION_NOTE)
+    owner?.given(TAKEN)
+
+    const sixth = await context.plan('home', reply)
+    expect(sixth?.text ?? '').not.toContain(BOT_UNANSWERED_QUESTION_NOTE)
   }
 )

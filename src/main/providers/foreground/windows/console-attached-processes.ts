@@ -1,5 +1,6 @@
 import { forkProcess } from '@topo/process-host/fork-process'
 import type { ChildProcess } from 'node:child_process'
+import { installSiblingRequire } from '../../../../shared/runtime/install-sibling-require'
 import type { WindowsPaneProcessInventory, WindowsProcessCandidate } from './process-rows'
 
 const CONPTY_PROCESS_LIST_TIMEOUT_MS = 3_000
@@ -21,8 +22,10 @@ type WindowsConsoleAttachedProcessDeps = {
   timeoutMs?: number
 }
 
+const requireFromForeground = installSiblingRequire(__filename)
+
 function resolveNodePtyConsoleListAgent(): string {
-  return require.resolve('node-pty/lib/conpty_console_list_agent.js')
+  return requireFromForeground.resolve('node-pty/lib/conpty_console_list_agent.js')
 }
 
 /** GetConsoleProcessList needs an attached helper because one process can own only one console.

@@ -28,6 +28,11 @@ function inertWatch(signal: 'refused' | 'unverifiable'): WslTopodWatch {
   return { signal, onExit: () => {}, close: () => {}, proving: () => false }
 }
 
+/** No watch, and no verdict: what a liveness probe answers when it may not touch the distro. */
+export function unverifiableWslTopodWatch(): WslTopodWatch {
+  return inertWatch('unverifiable')
+}
+
 export async function openWslTopodWatch(
   transport: TopodHostTransport,
   port: number,

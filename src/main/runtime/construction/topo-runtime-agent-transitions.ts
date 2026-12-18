@@ -177,6 +177,11 @@ export abstract class TopoRuntimeWithAgentTransitions extends TopoRuntimeWithTer
     this.botChangeNotices.changed({ kinds: ['threads'] })
   }
 
+  /** A Slack conversation link was dropped or reassigned: retire open Slack cards by original cycle. */
+  onConversationUnlinked(dropped: { source: string; externalId: string; botId?: string }): void {
+    void this.botItems.slackDrain?.onUnlinked(dropped)
+  }
+
   private connectorCloud: ConnectorCloud | null = null
 
   declare protected readonly getPairedDeviceAccountFn: PairedDeviceAccountLookup

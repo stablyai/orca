@@ -63,6 +63,7 @@ const HostOwnedSettingsSchema = z.object({
   cloudWebSessionMirrorSettings: z.boolean(),
   cloudWebSessionMirrorLayout: z.boolean(),
   cloudWebSessionRepoIds: z.array(z.string().min(1).max(300)).max(200).nullable(),
+  experimentalSlackQuestionCards: z.boolean(),
   giteaApiBaseUrl: z.string().nullable()
 } satisfies { [K in keyof GlobalSettings]?: z.ZodType<Exclude<GlobalSettings[K], undefined>> })
 
@@ -107,6 +108,7 @@ const HOST_OWNED_SETTING_FALLBACKS: HostOwnedSettings = {
   cloudWebSessionMirrorSettings: true,
   cloudWebSessionMirrorLayout: true,
   cloudWebSessionRepoIds: null,
+  experimentalSlackQuestionCards: false,
   giteaApiBaseUrl: null
 }
 

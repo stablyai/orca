@@ -7196,7 +7196,6 @@
           "e4a28e8894": "Faça login novamente no Codex em {{value0}} antes de iniciar novas sessões.",
           "75ca9b718e": "O Codex informou que a conta ativa precisa de um novo login. Reautentique-a antes de iniciar novas sessões do Codex.",
           "e05d0ff737": "Usar o login do Claude em {{value0}}.",
-          "2f24f244a4": "O cookie do MiniMax é obrigatório.",
           "8e6f0cb1d8": "O cookie do MiniMax não foi salvo.",
           "8d61637a77": "Cookie do MiniMax salvo.",
           "b43e761fe5": "Falha ao atualizar o cookie do MiniMax.",
@@ -7244,7 +7243,6 @@
           "codexLoginLinkCopy": "Copiar link",
           "codexLoginLinkOpen": "Abrir",
           "codexLoginLinkCopyFailed": "Não foi possível copiar o link.",
-          "d6f1b9b6a2": "A chave de API do MiniMax é obrigatória.",
           "7c5d8a4e1b": "A chave de API do MiniMax não foi salva.",
           "4d2c7b9e83": "Chave de API do MiniMax salva.",
           "f8a4b9d210": "Endpoint do MiniMax",
@@ -14705,7 +14703,6 @@
           "sshPortInvalid": "A porta deve estar entre 1 e 65535.",
           "sshSaved": "Host SSH adicionado.",
           "sshSaveFailed": "Falha ao adicionar o host SSH.",
-          "serverFieldsRequired": "O nome do servidor e o código de pareamento são obrigatórios.",
           "serverSaved": "Servidor remoto adicionado.",
           "serverSaveFailed": "Falha ao adicionar o servidor remoto.",
           "serverTitle": "Adicionar servidor remoto",
@@ -15156,7 +15153,6 @@
           "0eb643f07f": "Enviar Feedback",
           "60b721e857": "Falha ao enviar o feedback. Tente novamente.",
           "7a46c228b8": "Obrigado pelo feedback.",
-          "a2fd890d9e": "Digite um feedback antes de enviar.",
           "f2e42e1307": "Enviar",
           "69969ba364": "Enviando…",
           "imageReadFailed": "Não foi possível ler as imagens anexadas. Tente anexá-las novamente.",
@@ -17733,7 +17729,6 @@
           "moveOriginalUnverified": "Criada em {host}, mas a exclusão da original não pôde ser verificada. Verifique o host antigo antes de tentar novamente.",
           "32534e7c9c": "Escolha um espaço de trabalho disponível antes de salvar.",
           "2360ffc956": "Escolha um agente habilitado antes de salvar.",
-          "6e91dab317": "Digite uma programação avançada válida antes de salvar.",
           "64bdb2304f": "Escolha uma programação suportada antes de salvar.",
           "2430fecf53": "Escolha um local de execução e digite um prompt antes de salvar.",
           "376631ef2b": "Retomar",
@@ -29135,7 +29130,8 @@
       "comment": "Comentário",
       "back": "Voltar",
       "apply": "Alterar status",
-      "empty": "Nenhuma alteração de status disponível."
+      "empty": "Nenhuma alteração de status disponível.",
+      "leadingWhitespace": "Remova os espaços em branco no início do comentário."
     },
     "board": {
       "currentSprint": "Sprint atual",
@@ -29167,6 +29163,9 @@
       "truncated": "Alguns favoritos não puderam ser listados. Gerencie seus favoritos no Jira para reduzir a lista.",
       "clear": "Limpar favorito do Jira",
       "activeLabel": "Favoritos do Jira: {{name}}"
+    },
+    "filters": {
+      "tooLong": "Encurte a consulta JQL."
     }
   },
   "workspaceSpace": {
@@ -33050,7 +33049,8 @@
       "import": "Importar",
       "importing": "Importando…",
       "fromExport": "Usar uma exportação",
-      "copyFailed": "Falha ao copiar a mensagem"
+      "copyFailed": "Falha ao copiar a mensagem",
+      "chooseExport": "Selecione uma pasta ou solte aqui os arquivos exportados."
     },
     "composio": {
       "key": {
@@ -35262,6 +35262,7 @@
     "readsBehindLatest": "O Topo lê o {{agent}} {{version}} de {{location}}; a versão mais recente é {{latest}}.",
     "unwritableInstall": "O Topo não consegue atualizar o {{agent}}: está instalado em {{directory}}, onde esta conta não pode gravar. Atualize-o com a ferramenta que o instalou.",
     "npmReleaseTooNew": "Sua configuração do npm define {{settings}}, o que impede o npm de instalar versões recentes demais, e a versão mais recente do {{agent}} é uma delas. Para atualizar agora, altere essa configuração.",
+    "npmDependencyTooNew": "Sua configuração do npm define {{settings}}, o que impede o npm de instalar versões recentes demais, e um pacote necessário para atualizar o {{agent}} ({{package}}) é uma delas. Para atualizar agora, altere essa configuração.",
     "failedStatus": "Falhou",
     "cliOnHost": "{{cli}} em {{host}}",
     "openInstructions": "Abrir instruções de atualização",
@@ -35789,5 +35790,9 @@
     "destinationLinkUnconfirmed": "Não foi possível confirmar o vínculo da pasta no host de destino.",
     "sourceLinkUnconfirmed": "O destino foi adicionado, mas não foi possível confirmar o vínculo da origem. Reconecte a origem e tente esta configuração novamente.",
     "folderLinkUpdateRequired": "Atualize o Topo neste host para vincular projetos de pasta."
+  },
+  "forms": {
+    "required": "Este campo é obrigatório.",
+    "port": "Insira uma porta entre 1 e 65535."
   }
 }

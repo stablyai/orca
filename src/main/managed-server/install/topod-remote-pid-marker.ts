@@ -187,7 +187,7 @@ export function posixSlotLaunchGuardCommands(args: {
   const flockAcquire =
     args.host.os === 'darwin'
       ? ''
-      : 'if topod_path_is_local "$topod_sd" && command -v flock >/dev/null 2>&1 && { command exec 9>>"$topod_llock.flk"; } 2>/dev/null; then while :; do topod_fe=$(LC_ALL=C flock -x -n 9 2>&1); topod_fr=$?; if [ "$topod_fr" -eq 0 ]; then topod_flk=flock; break; elif [ "$topod_fr" -eq 1 ] && [ -z "$topod_fe" ]; then [ "$(date +%s)" -ge "$topod_lend" ] && topod_guard_abort; sleep "$topod_wstep"; else exec 9>&-; break; fi; done; fi; '
+      : 'if topod_path_is_local "$topod_sd" && command -v flock >/dev/null 2>&1 && { command exec 9>>"$topod_llock.flk"; } 2>/dev/null; then while :; do topod_fe=$(LC_ALL=C flock -x -n 9 2>&1); topod_fr=$?; if [ "$topod_fr" -eq 0 ]; then topod_flk=flock; break; elif [ "$topod_fr" -eq 1 ] && [ -z "$topod_fe" ]; then [ "$(date +%s)" -ge "$topod_lend" ] && topod_guard_abort; topod_wstep; else exec 9>&-; break; fi; done; fi; '
   const localRebootCheck =
     `topod_pm_mt=$(${fileMtimeExpr('topod_need_reboot_check')}); ` +
     'topod_is_local_fs=0; topod_path_is_local "$topod_need_reboot_check" && topod_is_local_fs=1; ' +
@@ -249,7 +249,7 @@ export function posixSlotLaunchGuardCommands(args: {
     'topod_lock_claim() { topod_oc=$(ls -1 "$1" 2>/dev/null | grep -c "^owner\\."); [ "${topod_oc:-0}" -eq 1 ] && [ -e "$1/$topod_ofile" ]; }; ' +
       'topod_pstart() { if topod_ps=$(cat "/proc/$1/stat" 2>/dev/null); then printf "%s\\n" "${topod_ps##*") "}" | { read -r _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ topod_p20 _ && printf "%s" "$topod_p20"; }; else TZ=UTC LC_ALL=C ps -o lstart= -p "$1" 2>/dev/null; fi; }; ' +
       `topod_guard_abort() { printf "%s\\n" ${TOPOD_LAUNCH_BLOCKED_MARKER}; exit 1; }; topod_fin_boot() { [ -n "$topod_lboot" ] && [ "$topod_flk" = flock ] || return 0; topod_pbt="$topod_pid-boot.tmp.$$"; printf "%s\\n%s\\n" "$topod_lboot" "$topod_lmid" > "$topod_pbt" 2>/dev/null && command mv -f "$topod_pbt" "$topod_pid-boot" 2>/dev/null || { rm -f "$topod_pbt" 2>/dev/null; return 1; }; }; ` +
-      'if sleep 0.05 2>/dev/null; then topod_wstep=0.05; else topod_wstep=1; fi; ' +
+      'topod_wstep() { sleep 0.05 2>/dev/null || sleep 1; }; ' +
       `${posixLaunchBootIdentityAssignment(args.host)} ${bootTimeAssignment} ${machineIdAssignment} ${localPathCheckFn} ` +
       'topod_lnode=$(uname -n 2>/dev/null || :); topod_lid=${topod_lmid:-$topod_lnode}; topod_self_start=$(topod_pstart "$$" 2>/dev/null || :); ' +
       'topod_otag=$(printf "%s" "${topod_lid:-local}_${topod_lboot:-noboot}" | tr -c "A-Za-z0-9_-" "_"); topod_ofile="owner.${topod_otag}.$$"; ' +
@@ -283,7 +283,7 @@ export function posixSlotLaunchGuardCommands(args: {
       'if [ "$topod_seen" = 0 ] && [ -d "$topod_ldir" ]; then ' +
       'topod_lempty=$((topod_lempty + 1)); [ "$topod_lempty" -ge 5 ] && { rmdir "$topod_ldir" 2>/dev/null; topod_lempty=0; }; fi; fi; ' +
       '[ "$(date +%s)" -ge "$topod_lend" ] && topod_guard_abort; ' +
-      'sleep "$topod_wstep"; done;',
+      'topod_wstep; done;',
     // Never replace markers from another host or isolated PID namespace; verify boot+PID-ns identity independently of hostname.
     `topod_pm_file="$topod_pid${TOPOD_PID_MACHINE_FILENAME.slice(TOPOD_PID_FILENAME.length)}";`,
     'topod_pm_boot_file="$topod_pid-boot";',
@@ -330,7 +330,7 @@ export function posixSlotLaunchGuardCommands(args: {
 export function posixWaitForSlotExecCommand(pidExpr: string): string {
   return (
     'topod_eend=$(($(date +%s) + 10)); ' +
-    `while [ "$(date +%s)" -lt "$topod_eend" ] && topod_alive ${pidExpr} && ! topod_matches_slot ${pidExpr}; do sleep "\${topod_wstep:-0.05}"; done; ` +
+    `while [ "$(date +%s)" -lt "$topod_eend" ] && topod_alive ${pidExpr} && ! topod_matches_slot ${pidExpr}; do topod_wstep; done; ` +
     `if topod_matches_slot ${pidExpr}; then :; ` +
     `elif ! topod_alive ${pidExpr}; then [ ! -e "$topod_inst_lock" ] && [ ! -e "$topod_meta_file" ] && [ ! -s "$topod_rfile" ] && rm -f "$topod_pid-boot" "$topod_data_boot" 2>/dev/null || :; ` +
     `else topod_ea=$(topod_args ${pidExpr} 2>/dev/null); ` +

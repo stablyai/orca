@@ -188,6 +188,7 @@ import { initDataPath } from '../persistence/loading-store/user-data-path'
 import { botHomeFolder, localBotHomeFilesystem } from './bot-home'
 import { createBotMemoryRecord } from './bot-memory-record'
 import { botStructuredSessionWiring } from './bot-structured-session-wiring'
+import { NO_BOT_CHAT_JOURNAL } from './bot-turn-rows'
 import { makeTestBot } from './bot.test-fixture'
 
 const emptyReadItems = async () => ({ items: [], openerIds: new Map<string, string>(), head: 0 })
@@ -290,11 +291,7 @@ describe('bot own-skills turn sync performance contracts (STA-29799)', () => {
         memory: createBotMemoryRecord(localBotHomeFilesystem),
         setHome: async () => bot
       },
-      chats: {
-        sourcesAfter: async () => ({ places: [], urls: [] }),
-        latestTurn: async () => [],
-        turnRanSince: async () => false
-      },
+      chats: NO_BOT_CHAT_JOURNAL,
       work: { turnNote: async () => null, handedOver: () => {}, turnEnded: () => {} },
       lookAround: {
         botOfLook: () => null,

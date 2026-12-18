@@ -19,9 +19,10 @@ export async function commitAutomationDispatchResult(
     completionWatcher: AutomationRunCompletionWatcher | null
     claudeUsage: AutomationUsageClient | null
     codexUsage: AutomationUsageClient | null
-  }
+  },
+  onAccepted?: (run: AutomationRun) => void
 ): Promise<AutomationRun> {
-  const { run, committed } = await ctx.runs.commitRun(result)
+  const { run, committed } = await ctx.runs.commitRun(result, onAccepted)
   if (!committed) {
     return run
   }

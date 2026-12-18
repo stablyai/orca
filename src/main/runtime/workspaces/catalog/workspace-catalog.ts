@@ -206,6 +206,19 @@ export abstract class RuntimeWorkspaceCatalog extends TopoRuntimeWithReadKittyFi
       : null
   }
 
+  protected getCachedSuccessfulScan(repo: Repo, purpose: 'listing' | 'notification') {
+    const known = this.peekRepoWorktreeObservation(repo)
+    if (
+      !known?.current ||
+      (purpose === 'notification' && !ScanCache.isFreshForNotification(repo, known))
+    ) {
+      return undefined
+    }
+    const result = runtimeResultForObservation(known.observation)
+    const listing = runtimeWorktreeListingFor(result) ?? result
+    return listing.ok ? listing : undefined
+  }
+
   /** The listing a client last saw for this repo, current or not, for path spelling. */
   protected peekRepoWorktreeListing(repo: Repo): RuntimeWorktreeScanResult | undefined {
     const known = this.peekRepoWorktreeObservation(repo)
@@ -235,15 +248,7 @@ export abstract class RuntimeWorkspaceCatalog extends TopoRuntimeWithReadKittyFi
       store,
       scanRepo: (repo, projectRuntimeByRepoId) =>
         this.listRepoWorktreesForListing(repo, projectRuntimeByRepoId),
-      getCachedSuccessfulScan: (repo) => {
-        const known = this.peekRepoWorktreeObservation(repo)
-        if (!known?.current) {
-          return undefined
-        }
-        const result = runtimeResultForObservation(known.observation)
-        const listing = runtimeWorktreeListingFor(result) ?? result
-        return listing.ok ? listing : undefined
-      },
+      getCachedSuccessfulScan: (repo) => this.getCachedSuccessfulScan(repo, 'listing'),
       claimLineagePrune: claimRuntimeLineagePrune,
       listFolderWorkspaces: (repo, repoOwnerCount) =>
         listRuntimeFolderWorkspaces(store, repo, repoOwnerCount),

@@ -69,12 +69,12 @@ export const AUTOMATION_METHODS = [
     share: 'not-shared',
     params: AutomationList,
     // The projection retains `automations`, so old clients ignore the added owner metadata.
-    handler: (params, context) => {
+    handler: async (params, context) => {
       const listed = context.runtime.listAutomationsForScope(params)
       const fired = firedWaits(context.runtime, listed.automations)
       return {
         ...listed,
-        ...triggerOmissions(context, listed.automations, fired),
+        ...(await triggerOmissions(context, listed.automations, fired)),
         ...(readsGoogleRules(context)
           ? {}
           : {
@@ -90,14 +90,18 @@ export const AUTOMATION_METHODS = [
     share: 'not-shared',
     params: AutomationId,
     // Return optional owner metadata for CLI mutations; older hosts omit it and older clients ignore it.
-    handler: (params, context) => {
+    handler: async (params, context) => {
       const { runtime } = context
       const automation = automationForClient(
         runtime.showAutomation(params.id, params.expectedOwner),
         context
       )
       const owner = runtime.automationOwnerPrecondition(params.id)
-      return { automation, ...(owner ? { owner } : {}), ...triggerOmissions(context, [automation]) }
+      return {
+        automation,
+        ...(owner ? { owner } : {}),
+        ...(await triggerOmissions(context, [automation]))
+      }
     }
   }),
   defineMethod({
@@ -130,7 +134,7 @@ export const AUTOMATION_METHODS = [
       recordAutomationSavedCard(caller, 'created', automation)
       return {
         automation: automationForClient(automation, context),
-        ...triggerOmissions(context, [automation])
+        ...(await triggerOmissions(context, [automation]))
       }
     }
   }),
@@ -155,7 +159,7 @@ export const AUTOMATION_METHODS = [
       recordAutomationSavedCard(caller, 'updated', automation)
       return {
         automation: automationForClient(automation, context),
-        ...triggerOmissions(context, [automation])
+        ...(await triggerOmissions(context, [automation]))
       }
     }
   }),

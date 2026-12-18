@@ -3141,6 +3141,14 @@
     },
     "computers": {
       "pairComputer": "Сопрячь компьютер"
+    },
+    "hostCard": {
+      "activeCount": "Активных: {{count}}",
+      "workspaceCount_one": "{{count}} рабочее пространство",
+      "workspaceCount_other": "{{count}} рабочего пространства",
+      "workspaceListUnavailable": "Список рабочих пространств недоступен",
+      "workspaceCount_few": "{{count}} рабочих пространства",
+      "workspaceCount_many": "{{count}} рабочих пространств"
     }
   },
   "hooks": {

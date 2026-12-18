@@ -1,5 +1,5 @@
 import '../memory/host-malloc-tunables-claim'
-import '../ipc/pty/host-env/inherited-topo-identity-claim'
+import { dropInheritedTopoIdentityEnv } from '../ipc/pty/host-env/inherited-topo-identity-env'
 import { leaseAppImageGenerationForCurrentProcess } from '../cli/appimage/appimage-generation-lease'
 import { readCurrentProcessMacSystemResolverHealth } from '../network/macos-system-resolver-health'
 import { probeMacosLoginSessionAlive } from '../providers/shell-launch/macos/tcc-login-shell'
@@ -36,6 +36,7 @@ function canHostProviderSpawn(): boolean {
 }
 
 export async function runRelayDaemonEntry(argv = process.argv.slice(2)): Promise<void> {
+  dropInheritedTopoIdentityEnv()
   process.stderr.on('error', () => {})
   setDaemonProcessName()
 

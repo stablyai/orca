@@ -1,4 +1,4 @@
-import { withClaudeAgentViewPlugin } from '../../../../shared/agent-hook-listener/providers/claude/view/claude-agent-view-launch'
+import type { PtyCellSize } from '../../../../shared/terminal/pty/pty-cell-size'
 import { resolveStartupShell } from '../../../../shared/agent-launch/startup/tui-agent-startup-shell'
 import {
   resolveAvailableWindowsTerminalShell,
@@ -33,6 +33,7 @@ export type PtySpawnLaunchOptionsInput = {
   args: {
     cols: number
     rows: number
+    cell?: PtyCellSize
     launchAgent?: unknown
     command?: string
     commandDelivery?: PtySpawnOptions['commandDelivery']
@@ -133,14 +134,10 @@ export async function assemblePtySpawnLaunchOptions(input: PtySpawnLaunchOptions
     shell,
     connectionId
   })
-  const pluginDir = !connectionId ? env.TOPO_CLAUDE_AGENT_VIEW_PLUGIN_DIR : undefined
-  const pluginCommand =
-    pluginDir && mcp.command
-      ? withClaudeAgentViewPlugin(mcp.command, pluginDir, shell)
-      : mcp.command
   const viewedCommand = await withSpawnWorkspaceExtras(input, {
     launchAgent,
-    command: pluginCommand,
+    command: mcp.command,
+    pluginDir: !connectionId ? env.TOPO_CLAUDE_AGENT_VIEW_PLUGIN_DIR : undefined,
     env,
     shell
   })
@@ -157,6 +154,7 @@ export async function assemblePtySpawnLaunchOptions(input: PtySpawnLaunchOptions
   const spawnOptions: PtySpawnOptions = {
     cols: args.cols,
     rows: args.rows,
+    ...(!connectionId && process.platform !== 'win32' && args.cell ? { cell: args.cell } : {}),
     cwd: input.cwd,
     ...(input.prevalidatedCwd && !input.isDaemonHostSpawn
       ? { prevalidatedCwd: input.prevalidatedCwd }

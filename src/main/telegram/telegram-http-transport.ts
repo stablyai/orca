@@ -12,6 +12,7 @@ export const DEFAULT_TELEGRAM_API_BASE_URL = 'https://api.telegram.org'
 export const TELEGRAM_API_BASE_URL_ENV = 'TOPO_TELEGRAM_API_BASE_URL'
 export const TELEGRAM_MAX_INBOUND_FILE_BYTES = 20 * 1024 * 1024
 export const DEFAULT_TELEGRAM_REQUEST_TIMEOUT_MS = 30_000
+export const TELEGRAM_UPLOAD_TIMEOUT_MS = 120_000
 
 export type TelegramFetchFn = (input: string | URL, init?: RequestInit) => Promise<Response>
 
@@ -108,7 +109,7 @@ export class TelegramHttpTransport {
   callMultipart<T>(
     method: 'sendPhoto' | 'sendDocument',
     fieldName: 'photo' | 'document',
-    bytes: Uint8Array,
+    bytes: Uint8Array | Blob,
     params: {
       chatId: number | string
       chatType?: TelegramChatType
@@ -119,6 +120,7 @@ export class TelegramHttpTransport {
       messageThreadId?: number
       replyToMessageId?: number
       signal?: AbortSignal
+      timeoutMs?: number
     }
   ): Promise<T> {
     const form = new FormData()
@@ -136,11 +138,12 @@ export class TelegramHttpTransport {
     if (replyParameters !== undefined) {
       form.append('reply_parameters', JSON.stringify(replyParameters))
     }
-    const blob = new Blob([Buffer.from(bytes)], {
-      type: params.mimeType ?? 'application/octet-stream'
-    })
+    const blob =
+      bytes instanceof Blob
+        ? bytes
+        : new Blob([Buffer.from(bytes)], { type: params.mimeType ?? 'application/octet-stream' })
     form.append(fieldName, blob, params.filename)
-    return this.callFormData(method, form, params.signal)
+    return this.callFormData(method, form, params.signal, params.timeoutMs)
   }
 
   callFormData<T>(

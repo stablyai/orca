@@ -1,12 +1,7 @@
-import { SHARE_ENV, type Worker } from 'node:worker_threads'
 import { assertWslNotLatchedAbsent } from '@topo/process-host/wsl-not-installed-latch'
-import { spawnWorkerThread } from '../worker-threads/worker-thread-spawn'
 import { LazyWorkerThreadHost } from '../worker-threads/lazy-worker-thread-host'
 import type { WorkerThreadFactory } from '../worker-threads/worker-thread-transport'
-import {
-  currentWorkerEntryLayout,
-  resolveWorkerThreadEntryPath
-} from '../worker-threads/worker-thread-entry-path'
+import { createChildProcessWorker } from './child-process-worker-factory'
 import type {
   DiscoveryQuery,
   DiscoveryResult,
@@ -27,8 +22,6 @@ export { isWorkerChildStdinWriteError, WorkerThreadChildProcess }
 
 // Amortize worker startup across nearby probes without holding an idle isolate for minutes.
 export const IDLE_TEARDOWN_MS = 45_000
-
-const WORKER_ENTRY_FILENAME = 'worker-thread-child-process-entry.js'
 
 /** Error code for a child whose worker died: its pipes closed with the worker, but no close event will arrive. */
 export const WORKER_CHILD_ABANDONED_CODE = 'ERR_TOPO_WORKER_CHILD_ABANDONED'
@@ -57,7 +50,7 @@ export class WorkerThreadChildProcessHost {
   // Settles true on the current worker's 'ready', false if it exits first.
   private ready: { promise: Promise<boolean>; settle: (ready: boolean) => void } | null = null
 
-  constructor(factory: WorkerThreadFactory) {
+  constructor(factory: WorkerThreadFactory = createChildProcessWorker) {
     this.host = new LazyWorkerThreadHost<WorkerThreadServerEvent>({
       factory,
       idleTeardownMs: IDLE_TEARDOWN_MS,
@@ -303,35 +296,28 @@ export class WorkerThreadChildProcessHost {
   }
 }
 
-function defaultWorkerFactory(): Worker {
-  const workerPath = resolveWorkerThreadEntryPath(
-    currentWorkerEntryLayout(__dirname),
-    WORKER_ENTRY_FILENAME
-  )
-  // A missing entry surfaces as the worker's own error before it answers, which retires the host (failedToStart).
-  // SHARE_ENV shares main's live process.env so worker spawns see runtime PATH hydration without cloning process.env on main.
-  return spawnWorkerThread(workerPath, { name: 'topo-child-process-spawner', env: SHARE_ENV })
-}
-
 let sharedHost: WorkerThreadChildProcessHost | null = null
 const shared = (): WorkerThreadChildProcessHost =>
-  (sharedHost ??= new WorkerThreadChildProcessHost(defaultWorkerFactory))
+  (sharedHost ??= new WorkerThreadChildProcessHost())
 export const workerDisabled = (): boolean => process.env.TOPO_CHILD_PROCESS_WORKER_DISABLED === '1'
 
-export function spawnProcessOnWorkerThread(spec: WorkerThreadChildSpec): WorkerThreadChildProcess {
+export function spawnProcessOnWorkerThread(
+  spec: WorkerThreadChildSpec,
+  host?: WorkerThreadChildProcessHost
+): WorkerThreadChildProcess {
   // The worker has its own module state, so only main knows WSL was proven absent.
   assertWslNotLatchedAbsent(spec.program)
-  return shared().spawn(spec)
+  return (host ?? shared()).spawn(spec)
 }
 
 /** Resolves true once a spawn would reach a worker that loaded its entry; false means spawn locally. */
-export function whenSpawnWorkerReady(): Promise<boolean> {
-  return workerDisabled() ? Promise.resolve(false) : shared().whenReady()
+export function whenSpawnWorkerReady(host?: WorkerThreadChildProcessHost): Promise<boolean> {
+  return workerDisabled() ? Promise.resolve(false) : (host ?? shared()).whenReady()
 }
 
 /** Never waits: false while the worker boots (the boot starts), so the caller spawns locally meanwhile. */
-export function spawnWorkerReadyNow(): boolean {
-  return !workerDisabled() && shared().isReady()
+export function spawnWorkerReadyNow(host?: WorkerThreadChildProcessHost): boolean {
+  return !workerDisabled() && (host ?? shared()).isReady()
 }
 
 export function spawnProviderOwnerOnWorkerThread(

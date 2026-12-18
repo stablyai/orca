@@ -49,8 +49,37 @@ describe('Windows install commands sent inline', () => {
         ...TOPOD_STANDALONE_INSTALL_MODEL.requiredArtifacts(host),
         TOPOD_STANDALONE_INSTALL_MODEL.installCompleteFilename
       ]),
+      // Pre-lock reuse adds a cleanup-claim check to every batch.
+      ...probeRemoteInstallCompleteCommands(
+        host,
+        `${base}/topod-0.1.0+0123456789ab`,
+        [
+          ...TOPOD_INSTALL_MODEL.requiredArtifacts(host),
+          TOPOD_INSTALL_MODEL.installCompleteFilename
+        ],
+        false,
+        `${base}/topod-0.1.0+0123456789ab.gc-claim`
+      ),
       powerShellScriptFileCommand(`${base}/topo-script-${'0'.repeat(36)}.txt`)
     ]
     expect(Math.max(...commands.map((command) => command.length))).toBeLessThanOrEqual(8_000)
+  })
+
+  it('checks the cleanup claim in every Windows completeness batch', () => {
+    const host = getRemoteHostPlatform('win32-x64')
+    const slot = `C:/Users/${'u'.repeat(64)}/.topo-remote/topod-0.1.0+0123456789ab`
+    const files = [
+      ...TOPOD_INSTALL_MODEL.requiredArtifacts(host),
+      TOPOD_INSTALL_MODEL.installCompleteFilename
+    ]
+    const claimed = probeRemoteInstallCompleteCommands(host, slot, files, false, `${slot}.gc-claim`)
+    expect(claimed.length).toBeGreaterThan(0)
+    for (const command of claimed) {
+      const encoded = command.split(' -EncodedCommand ')[1] ?? ''
+      const script = Buffer.from(encoded, 'base64').toString('utf16le')
+      expect(script).toContain(`Test-Path -LiteralPath '${slot}.gc-claim'`)
+      expect(script).toContain("'CLAIMED'")
+      expect(command.length).toBeLessThanOrEqual(8_000)
+    }
   })
 })

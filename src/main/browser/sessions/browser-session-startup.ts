@@ -7,6 +7,7 @@ import { isLocalExecutionHost } from '../../../shared/execution-host/execution-h
 import { browserRouteSessionRegistry } from '../routing/sessions/browser-route-session-runtime'
 import { localSshBrowserPartitionForSession } from '../routing/local-host-partitions/local-ssh-browser-partitions'
 import { setBrowserSessionClassifier } from '../../host/electron-app-environment'
+import { startBrowserRoutePartitionCleanup } from '../routing/partitions/browser-route-partition-retirement-gate'
 import { configureBrowserRoutePartitionBindingsForTopoProfile } from '../routing/partitions/browser-route-partition-binding-runtime'
 import { configureBrowserSitePermissionStore } from '../site-settings/permissions/browser-site-permission-store'
 import { configureBrowserSiteDisplayStore } from '../site-settings/display/browser-site-display-store'
@@ -23,29 +24,32 @@ import { listenForBrowserGuestPageVisibility } from '../guest-lifecycle/visibili
 import { ensureLocalBrowserWebRtcGuard } from '../network/egress/local-browser-webrtc-policy'
 import { setLoadedBrowserSessionRegistry } from '../loaded-browser-singletons'
 
+let listenersInstalled = false
 let initialized = false
 let profilesRead = false
 
 export async function initializeBrowserSessionsForApp(
   activeProfile?: BrowserSessionRegistryProfileOptions & {
     listLocalSshTargetIds?: () => string[]
+    routeMaintenance: boolean
   }
 ): Promise<void> {
   if (initialized) {
     return
   }
-  listenForBrowserPasskeyRequests({
-    resolveRendererContext: (guestId) => browserManager.getRendererContextForGuest(guestId),
-    onCancelPage: cancelBrowserWebAuthnAccountRequests
-  })
-  listenForBrowserSystemDialogs()
-  listenForBrowserGuestPageVisibility()
+  if (!listenersInstalled) {
+    listenForBrowserPasskeyRequests({
+      resolveRendererContext: (guestId) => browserManager.getRendererContextForGuest(guestId),
+      onCancelPage: cancelBrowserWebAuthnAccountRequests
+    })
+    listenForBrowserGuestPageVisibility()
+    listenForBrowserSystemDialogs()
+    listenersInstalled = true
+  }
   ensureLocalBrowserWebRtcGuard()
 
-  const configuredMeta = activeProfile
-    ? browserSessionRegistry.configureForTopoProfile(activeProfile)
-    : undefined
   if (activeProfile) {
+    browserSessionRegistry.configureForTopoProfile(activeProfile)
     configureBrowserSitePermissionStore(activeProfile.profileDirectory)
     configureBrowserSiteDisplayStore(activeProfile.profileDirectory)
     configureBrowserExtensionProfileDataDirectory(activeProfile.profileDirectory)
@@ -59,18 +63,16 @@ export async function initializeBrowserSessionsForApp(
     configurePairedRuntimeBrowserClientHostsForTopoProfile({
       topoProfileId: activeProfile.topoProfileId
     })
-    void import('../routing/partitions/browser-route-partition-storage-runtime')
-      .then(({ collectOrphanedBrowserRoutePartitionStorage }) =>
-        collectOrphanedBrowserRoutePartitionStorage(activeProfile.listLocalSshTargetIds)
-      )
-      .catch((error) => {
-        console.warn('[browser-route-partition] orphan collection failed:', error)
+    if (activeProfile.routeMaintenance) {
+      startBrowserRoutePartitionCleanup(async () => {
+        const { collectOrphanedBrowserRoutePartitionStorage } =
+          await import('../routing/partitions/browser-route-partition-storage-runtime')
+        await collectOrphanedBrowserRoutePartitionStorage(activeProfile.listLocalSshTargetIds)
       })
+    }
   }
 
-  // Replay cookies before Chromium opens the live DB via session.fromPartition.
-  await browserSessionRegistry.applyPendingCookieImport(configuredMeta)
-  profilesRead = browserSessionRegistry.initializeBrowserSessionsFromPersistedState()
+  profilesRead = await browserSessionRegistry.initializeBrowserSessionsFromPersistedState()
   setBrowserSessionClassifier(
     (candidate) =>
       browserSessionRegistry.profileIdForSession(candidate) !== null ||

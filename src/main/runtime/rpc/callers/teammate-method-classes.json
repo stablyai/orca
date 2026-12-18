@@ -984,6 +984,7 @@
     "computer.typeText",
     "connector.act",
     "connector.leaveThread",
+    "connector.postOwner",
     "connector.react",
     "connector.reply",
     "connector.slackMirror.post",

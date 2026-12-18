@@ -25,6 +25,9 @@ import {
 } from './bot-item-slack-origin'
 import type { BotItemBotActor, BotItemOwnerActor } from './bot-items-input'
 import { BotItemsStore } from './bot-items-store'
+import { BotsDbWorkerClient } from './db-worker/bots-db-worker-client'
+import { closeBotsDbStores, handleBotsDbRequest } from './db-worker/bots-db-worker-entry'
+import { inProcessWorker } from '../worker-threads/in-process-worker.test-fixture'
 
 const mockHost: { items: AgentJournalRenderItem[]; calls: boolean[] } = { items: [], calls: [] }
 vi.mock('./bot-chat-session', () => ({
@@ -151,7 +154,7 @@ describe('bot item Slack origin provenance and transactional intents', () => {
       1000
     ).uid
 
-  it('keeps cards off by default and validates canonical Slack external IDs strictly', () => {
+  it('defaults cards off and validates canonical Slack external IDs strictly', () => {
     expect(BOT_ITEM_QUESTION_ORIGIN_CARD_ENABLED).toBe(false)
     expect(canonicalSlackConversationUrl(parseCanonicalSlackExternalId(THREAD_ID)!)).toBe(
       THREAD_URL
@@ -233,7 +236,7 @@ describe('bot item Slack origin provenance and transactional intents', () => {
   })
 
   it('creates zero intents for null/missing origin or legacy URL-only items and stays off when disabled', () => {
-    const { store: offStore } = openDb()
+    const { store: offStore } = openDb({ slackIntentsEnabled: false })
     const uidOff = addItem(offStore)
     expect(offStore.itemSlackOrigin(uidOff)).toEqual(MATCHING_ORIGIN)
     offStore.set(uidOff, { status: 'needs_you', comment: 'Should we deploy?' }, BOT, 2000)
@@ -644,5 +647,107 @@ describe('bot item Slack origin provenance and transactional intents', () => {
     ]
     expect([(await start(chLink)).slackOrigin, await suppress(chLink)]).toEqual([null, true])
     store.dispose()
+  })
+
+  it('creates zero intents by default, updates live in the DB worker without retroactive spam, and retires open intents on disable', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'topo-slack-intents-worker-'))
+    dirs.push(dir)
+    const dbPath = join(dir, 'bot-items.sqlite')
+    let enabled = false
+    const client = new BotsDbWorkerClient(
+      inProcessWorker(handleBotsDbRequest).factory,
+      undefined,
+      () => enabled
+    )
+    const remote = client.items(dbPath)
+    try {
+      // Default OFF: asking an item creates zero intents.
+      const earlierUid = (
+        await remote.add(
+          {
+            ownerBotId: BOT.botId,
+            chatId: BOT.chatId,
+            source: { kind: 'thread', title: '#eng' },
+            title: 'Asked while off',
+            status: 'working',
+            links: [],
+            startedIn: THREAD_URL,
+            slackOrigin: MATCHING_ORIGIN
+          },
+          BOT,
+          1000
+        )
+      ).uid
+      await remote.set(earlierUid, { status: 'needs_you', comment: 'Earlier ask?' }, BOT, 1100)
+      expect(await remote.slackIntentsDirty()).toEqual([])
+
+      // Toggle OFF -> ON: updates live in DB worker; earlier open item is NOT retroactively spammed, new ask creates intent.
+      enabled = true
+      const liveUid = (
+        await remote.add(
+          {
+            ownerBotId: BOT.botId,
+            chatId: BOT.chatId,
+            source: { kind: 'thread', title: '#eng' },
+            title: 'Asked while on',
+            status: 'working',
+            links: [],
+            startedIn: THREAD_URL,
+            slackOrigin: MATCHING_ORIGIN
+          },
+          BOT,
+          1200
+        )
+      ).uid
+      await remote.set(liveUid, { status: 'needs_you', comment: 'Live ask?' }, BOT, 1300)
+      expect(await remote.slackIntentsForItem(earlierUid)).toEqual([])
+      expect(await remote.slackIntentsForItem(liveUid)).toEqual([
+        expect.objectContaining({ itemUid: liveUid, state: 'open', revision: 1 })
+      ])
+
+      // Toggle ON -> OFF: stops new intents live and retires open intents for this host with continue_in_topo.
+      enabled = false
+      const retired = await remote.retireSlackIntents(
+        { hostId: MATCHING_ORIGIN.hostId, all: true },
+        'continue_in_topo',
+        1400
+      )
+      expect(retired).toBe(1)
+      expect(await remote.slackIntentsForItem(liveUid)).toEqual([
+        expect.objectContaining({
+          itemUid: liveUid,
+          state: 'terminal',
+          terminalReason: 'continue_in_topo',
+          revision: 2
+        })
+      ])
+
+      const afterOffUid = (
+        await remote.add(
+          {
+            ownerBotId: BOT.botId,
+            chatId: BOT.chatId,
+            source: { kind: 'thread', title: '#eng' },
+            title: 'Asked after turning off',
+            status: 'working',
+            links: [],
+            startedIn: THREAD_URL,
+            slackOrigin: MATCHING_ORIGIN
+          },
+          BOT,
+          1500
+        )
+      ).uid
+      await remote.set(
+        afterOffUid,
+        { status: 'needs_you', comment: 'Should not create?' },
+        BOT,
+        1600
+      )
+      expect(await remote.slackIntentsForItem(afterOffUid)).toEqual([])
+    } finally {
+      client.dispose()
+      closeBotsDbStores()
+    }
   })
 })

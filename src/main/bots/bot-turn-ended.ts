@@ -93,12 +93,6 @@ export function botSessionHooks(runtime: TopoRuntimeService): BotSessionHooks {
       import('./bot-active-work-read').then(({ readBotActiveWork }) =>
         readBotActiveWork(runtime, botId, scope, agent)
       ),
-    endedTurns: async (sessionId) =>
-      (
-        await (
-          await (await import('./bot-chat-session')).requireStructuredHost(runtime)
-        ).journalReads(sessionId)
-      ).endedTurnCount(),
     bot: (botId) => runtime.bots.list().find((bot) => bot.id === botId) ?? null,
     routeIdleItems: (botId, sessionId, candidates) => {
       const bot = bots.byId(botId)

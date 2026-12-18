@@ -129,7 +129,8 @@ type Request = {
 
 export async function googleApi(
   wantedAccount: string | undefined,
-  deps: GoogleTokenDeps = defaultGoogleTokenDeps
+  deps: GoogleTokenDeps = defaultGoogleTokenDeps,
+  beforeRequestSignal?: AbortSignal
 ): Promise<GoogleApi> {
   const email = await resolveGoogleAccount(wantedAccount)
   const projectId = (await readGoogleAccount(email))?.projectId
@@ -149,7 +150,10 @@ export async function googleApi(
   }
 
   async function call(request: Request, retried = false): Promise<Response> {
+    // Folder lookup can outlive the caller. Never interrupt a write already submitted to Google.
+    beforeRequestSignal?.throwIfAborted()
     const bearer = await token(retried)
+    beforeRequestSignal?.throwIfAborted()
     let response: Response
     try {
       response = await deps.http(request.url, {

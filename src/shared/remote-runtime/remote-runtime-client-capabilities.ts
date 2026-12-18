@@ -30,6 +30,7 @@ import { TOPO_SIDEBAR_INPUTS_IS_MAIN } from '../sidebar-list/feed/sidebar-inputs
 import { WORKSPACE_UNREAD_HOST_RAISES_CAPABILITY } from '../worktree/metadata/workspace-unread-raise-capability'
 import { GOOGLE_TRIGGERS_RUNTIME_CAPABILITY } from '../google/google-connect-types'
 import {
+  BOTS_CHAT_TREE_CONNECTOR_ORIGINS_CAPABILITY,
   BOTS_ITEM_REASSIGN_CAPABILITY,
   ITEM_WAIT_ENDED_CAPABILITY,
   BOTS_ITEM_WAITING_CAPABILITY,
@@ -72,6 +73,8 @@ export function remoteRuntimeClientCapabilities(
       ITEM_WAIT_ENDED_CAPABILITY,
       // Draws items' reassigned events on paired desktop/CLI; mobile gates separately until supported.
       BOTS_ITEM_REASSIGN_CAPABILITY,
+      // Renders Discord/Telegram/Lark/iMessage chat origins; without it the host sends `side`.
+      BOTS_CHAT_TREE_CONNECTOR_ORIGINS_CAPABILITY,
       // Switch point: every desktop socket, browser hosting's included, leaves the unread flag to
       // a host that raises it.
       ...(TOPO_SIDEBAR_INPUTS_IS_MAIN ? [WORKSPACE_UNREAD_HOST_RAISES_CAPABILITY] : []),

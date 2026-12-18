@@ -2987,6 +2987,12 @@
     },
     "computers": {
       "pairComputer": "コンピュータをペアリング"
+    },
+    "hostCard": {
+      "activeCount": "{{count}} 件アクティブ",
+      "workspaceCount_one": "{{count}} 件のワークスペース",
+      "workspaceCount_other": "{{count}} 件のワークスペース",
+      "workspaceListUnavailable": "ワークスペース一覧を取得できません"
     }
   },
   "hooks": {

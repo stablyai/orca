@@ -1,5 +1,6 @@
 // Each listed host's last bot list, held apart from bot-catalog so store code can read it without importing the store.
 import type { Bot } from '../../../shared/bot-types'
+import { botHasSyncedConnector } from '../../../shared/bots/bot-synced-connector'
 import type { BotListWait, BotListWaits } from '../../../shared/bots/bot-list-waits'
 import {
   LOCAL_EXECUTION_HOST_ID,
@@ -32,6 +33,7 @@ const hosts = new Map<ExecutionHostId, BotHostEntry>([
 let hostIds: readonly ExecutionHostId[] = [...hosts.keys()]
 let liveHostIds: readonly ExecutionHostId[] = hostIds
 let flattened: readonly Bot[] = []
+let hasSyncedBot: boolean | undefined
 // Paired servers whose Topo is too old to list bots, for the sidebar's update line.
 let updateNeeded: readonly ExecutionHostId[] = []
 let listingHydrated = false
@@ -43,6 +45,7 @@ function entryOf(hostId: ExecutionHostId): BotHostEntry | undefined {
 }
 
 function reflatten(): void {
+  hasSyncedBot = undefined
   // One host hands out its own list, so a read never allocates and React sees a stable value.
   flattened =
     hostIds.length === 1
@@ -306,6 +309,10 @@ export function subscribeToBotChanges(listener: () => void): () => void {
 /** Every listed host's bots, for code outside React; the sidebar keeps them loaded. */
 export function readBots(): readonly Bot[] {
   return flattened
+}
+
+export function readHasSyncedBot(): boolean {
+  return (hasSyncedBot ??= flattened.some(botHasSyncedConnector))
 }
 
 const NO_HOST_BOTS: readonly Bot[] = []

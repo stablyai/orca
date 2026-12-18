@@ -23,9 +23,9 @@ import {
 } from './mobile-native-chat-message-styles'
 import { MobileNativeChatElapsed } from './MobileNativeChatElapsed'
 import {
-  mobileNativeChatLooksLikeCommand,
-  mobileNativeChatTidyCommand
-} from '../tool-results/mobile-native-chat-step-words'
+  nativeChatLooksLikeCommand,
+  nativeChatTidyCommand
+} from '../../../../../../src/shared/native-chat/tools/native-chat-tidy-command'
 import { EVENT_GLYPH_SIZE } from './MobileNativeChatEventRow'
 
 export function MobileNativeChatBackgroundTaskRun({
@@ -44,8 +44,8 @@ export function MobileNativeChatBackgroundTaskRun({
   const working = row.dotState === 'working'
   const failed = row.dotState === 'failed'
   // The task's name, or for want of one its command cut to what it runs, in the code face.
-  const command = mobileNativeChatLooksLikeCommand(row.label)
-  const label = command ? mobileNativeChatTidyCommand(row.label) : row.label
+  const command = nativeChatLooksLikeCommand(row.label)
+  const label = command ? nativeChatTidyCommand(row.label) : row.label
   const fullCommand = command && row.label.trim() !== label.trim() ? row.label : null
   // Only a failure says more than its line inline; any outcome, output, or path opens in its sheet.
   const failure = failed ? (row.commandOutputLastLine ?? row.sentence) : null

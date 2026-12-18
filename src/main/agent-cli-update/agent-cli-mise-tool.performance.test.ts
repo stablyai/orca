@@ -58,6 +58,9 @@ describe.skipIf(process.platform === 'win32')('mise CLI update discovery perf co
 
     dir = await realpath(await mkdtemp(join(tmpdir(), 'agent-cli-mise-perf-')))
     launchEnv.HOME = dir
+    const confDir = join(dir, '.config/mise/conf.d')
+    await mkdir(confDir, { recursive: true })
+    await writeFile(join(confDir, 'agents.toml'), '[tools]\n"npm:@openai/codex" = "latest"\n')
     miseBin = join(dir, 'bin/mise')
     await mkdir(dirname(miseBin), { recursive: true })
     await writeFile(miseBin, '#!/bin/sh\n', { mode: 0o755 })

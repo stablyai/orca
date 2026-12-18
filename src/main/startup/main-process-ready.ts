@@ -1,6 +1,8 @@
 import { TOPO_DESKTOP_CORE_OWNER_IS_BACKEND } from '../../shared/backend/desktop-core-owner-switch'
+import { BrowserHubClosedError } from '../browser/hub/browser-hub-loader'
 import { mainProcessState as state } from './main-process-state'
 import { markHostShuttingDown } from './quit/host-shutdown-state'
+import { quitTeardownStartGate } from './quit/quit-teardown-start-gate'
 import { releaseDesktopActivationAfter } from './serve-launch/serve-desktop-activation'
 import type { MainProcessRuntimeLaunchOptions } from './runtime-startup/main-process-runtime-launch'
 
@@ -71,6 +73,9 @@ export async function initializeMainProcessReady(
       }
     }
   } catch (error) {
+    if (quitTeardownStartGate.hasStarted() && error instanceof BrowserHubClosedError) {
+      return
+    }
     // Startup now exits after failure; reopening would use a closing profile writer.
     markHostShuttingDown()
     state.desktopActivationGate = null

@@ -27,6 +27,12 @@ export function isSshTopodHostTarget(target: TopodHostTarget): target is SshTarg
 
 export type TopodHostTransport = RemoteInstallTransport & {
   readonly cleanupTransport?: TopodHostTransport
+  /** Verify bytes in a new private payload. The caller owns publication and cleanup. */
+  readonly uploadPrivatePayload?: (
+    source: string,
+    destination: string,
+    signal?: AbortSignal
+  ) => Promise<void>
   getTarget(): TopodHostTarget
   /** Absent on SSH, which detaches with nohup. */
   readonly topodLaunchDetach?: TopodLaunchDetach

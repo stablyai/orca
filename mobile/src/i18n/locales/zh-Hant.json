@@ -677,7 +677,9 @@
       "queueChangedMove": "佇列已變更。請再試一次移動訊息。",
       "reconnectToEdit": "請重新連線後再編輯。",
       "sendFailedWaitForAgent": "無法傳送 — 請在代理程式完成後點一下「傳送」重試",
-      "stoppedBeforeSent": "在傳送前已停止"
+      "stoppedBeforeSent": "在傳送前已停止",
+      "couldNotSend": "無法傳送",
+      "couldNotSendRetryAfterTurn": "無法傳送 · 本回合結束後可重試"
     },
     "offlineQueue": {
       "failed": "無法傳送 — 點按「傳送」重試",

@@ -184,7 +184,7 @@ function setsidLaunchTail(
       `${PRESERVE_STRIPPED_BUN_CA_POLICY_SH} && unset BUN_BE_BUN BUN_OPTIONS && exec "$@"' topod-launch "$topod_spid"`,
     '"$topod_login_umask" "$topod_ticket" "$topod_lboot" "$topod_lmid" "$topod_flk" "$topod_pid-boot" "$topod_runtime" $topod_runtime_flags $topod_launch_v8_flags ${topod_launch_entry:+"$topod_launch_entry"}',
     `--json --bind ${quotePosixShell(spec.bindHost)} --port ${String(spec.port)} > ${readiness} 2>> ${log} < /dev/null && { printf "%s\\n" ${TOPOD_LAUNCH_SPAWNED_MARKER};`,
-    'topod_send=$(($(date +%s) + 5)); while [ ! -s "$topod_spid" ] && [ "$(date +%s)" -lt "$topod_send" ]; do sleep "${topod_wstep:-0.05}"; done; ' +
+    'topod_send=$(($(date +%s) + 5)); while [ ! -s "$topod_spid" ] && [ "$(date +%s)" -lt "$topod_send" ]; do topod_wstep; done; ' +
       'if [ ! -s "$topod_spid" ]; then rm -f "$topod_ticket" 2>/dev/null; sleep 0.05 2>/dev/null || :; ' +
       'topod_bg=$(cat "$topod_spid" 2>/dev/null); rm -f "$topod_spid" 2>/dev/null; ' +
       `case "$topod_bg" in "" | *[!0-9]* ) ;; * ) printf "%s\\n%s\\n" ${TOPOD_LAUNCH_SPAWNED_MARKER} "$topod_bg"; topod_wait_exec "$topod_bg" ;; esac; false; ` +

@@ -46,15 +46,17 @@ export const AGENT_LAUNCH_COMMAND_SPECS: CommandSpec[] = [
   },
   {
     path: ['agent', 'models'],
-    summary: 'List the provider model IDs an agent can use at launch',
-    usage: 'topo agent models --agent <id> [--worktree <selector>] [--json]',
+    summary: 'List the provider model IDs installed agents can use at launch',
+    usage: 'topo agent models [--agent <id>] [--worktree <selector>] [--json]',
     allowedFlags: [...GLOBAL_FLAGS, 'agent', 'worktree'],
     notes: [
-      'Use a listed model ID with --model in `topo agent launch` or `topo orchestration worker-start`. Find agent IDs with `topo agent installed`.',
+      'Omit --agent to list models across every installed agent that supports model listing, grouped by agent. Pass --agent <id> to query one agent (find IDs with `topo agent installed`).',
+      'Use a listed model ID with --model in `topo agent launch` or `topo orchestration worker-start`.',
       'Pass --worktree to read the catalog where that workspace runs agents. A Topo terminal uses its caller workspace by default. Other shells and explicitly selected remote servers use the connected host catalog.',
-      'On the first query, Topo waits for the provider to list models. Some providers open a temporary discovery session. JSON includes result.models[].id, the catalog origin and its timestamp.'
+      'On the first query, Topo waits for the provider to list models. Some providers open a temporary discovery session. With --agent, JSON includes result.models[].id, the catalog origin and its timestamp; without --agent, JSON returns an array of `{ agent, models }` entries.'
     ],
     examples: [
+      'topo agent models',
       'topo agent models --agent antigravity --json',
       'topo agent models --agent pi --worktree current'
     ]

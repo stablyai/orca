@@ -2987,6 +2987,12 @@
     },
     "computers": {
       "pairComputer": "配对电脑"
+    },
+    "hostCard": {
+      "activeCount": "{{count}} 个活跃",
+      "workspaceCount_one": "{{count}} 个工作区",
+      "workspaceCount_other": "{{count}} 个工作区",
+      "workspaceListUnavailable": "无法获取工作区列表"
     }
   },
   "hooks": {

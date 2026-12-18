@@ -6,10 +6,6 @@ import {
   importCookieFileIntoClientRoutePartition,
   importCookiesIntoClientRoutePartition
 } from '../../browser/cookies/client-route/browser-client-route-cookie-import'
-import {
-  clientRouteCookieImportSources,
-  sshCookieImportRoute
-} from '../../browser/cookies/client-route/client-route-cookie-import-source-store'
 import { pickCookieFile } from '../../browser/cookies/imports/cookie-file-picker'
 import { parseCookieImportSites } from '../../../shared/browser/cookies/cookie-import-sites'
 import { isTrustedBrowserRenderer } from './browser-renderer-trust'
@@ -38,8 +34,7 @@ export function registerClientHostCookieImportHandlers(ipc: IpcHandleRegistrar =
   if (ipc === ipcMain) {
     for (const channel of [
       'browser:session:importFromBrowserForClientHost',
-      'browser:session:importCookiesForClientHost',
-      'browser:session:clientRouteImportSources'
+      'browser:session:importCookiesForClientHost'
     ]) {
       ipcMain.removeHandler(channel)
     }
@@ -86,22 +81,6 @@ export function registerClientHostCookieImportHandlers(ipc: IpcHandleRegistrar =
       return importCookieFileIntoClientRoutePartition(clientHostCookieImportTarget(args), () =>
         pickCookieFile(parent)
       )
-    }
-  )
-
-  // Overlay desktop imports unavailable to the server's profile records, or to an SSH host's.
-  ipc.handle(
-    'browser:session:clientRouteImportSources',
-    (event, args: { environmentId?: unknown; sshTargetId?: unknown }) => {
-      if (!isTrustedBrowserRenderer(event.sender)) {
-        return {}
-      }
-      if (typeof args?.environmentId === 'string') {
-        return clientRouteCookieImportSources(args.environmentId)
-      }
-      return typeof args?.sshTargetId === 'string'
-        ? clientRouteCookieImportSources(sshCookieImportRoute(args.sshTargetId))
-        : {}
     }
   )
 }

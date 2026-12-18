@@ -171,6 +171,53 @@ describe('ended group turn persistence and bounded room reads', () => {
     expect(groups.store.message('third')?.turns[0].reply).toBe('Done')
   })
 
+  it('keeps a mail wake steered into a running turn from saving that turn as its own', async () => {
+    const { groups } = openRuntime()
+    seedGroup(groups)
+    const groupId = 'room-1'
+    const posts = [
+      groups.store.append({
+        id: 'open',
+        groupId,
+        author: { kind: 'owner' },
+        text: 'Plan the release',
+        createdAt: 10,
+        turns: [{ ...TURN, operationId: 'open' }]
+      }),
+      groups.store.append({
+        id: 'mail',
+        groupId,
+        author: { kind: 'bot', id: 'bot-0', name: 'Scout' },
+        text: "Scout read Peer's reply",
+        createdAt: 11,
+        turns: [{ ...TURN, operationId: 'mail', mailbox: true }]
+      })
+    ]
+    const snapshot = turnSnapshot(
+      'open',
+      { outcome: 'success', durationMs: 1_080_821 },
+      { kind: 'message', role: 'user', blocks: [{ type: 'text', text: 'Peer replied' }] },
+      say('Summary')
+    )
+    snapshot.submissions.push(
+      journalSubmission({
+        clientMessageId: 'mail',
+        providerItemId: snapshot.items[2].itemId,
+        answeredInTurn: { via: 'steer', turnItemId: 'open' }
+      })
+    )
+    journal.mockResolvedValueOnce({ snapshot })
+    await completedGroupReplies(groups, posts, { groupId })
+    expect(groups.store.message('open')?.turns[0]).toMatchObject({
+      reply: 'Summary',
+      durationMs: 1_080_821
+    })
+    const mail = groups.store.message('mail')?.turns[0]
+    expect(mail?.durationMs).toBeUndefined()
+    expect(mail?.outcome).toBeUndefined()
+    expect(mail).toMatchObject({ reply: null, openerKeepsTurn: true })
+  })
+
   it('keeps retired turn journals out of a cold room page while preserving their lazy reads and older pages', async () => {
     const { groups } = openRuntime()
     seedGroup(groups)

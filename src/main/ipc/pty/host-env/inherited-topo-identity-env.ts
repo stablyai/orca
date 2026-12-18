@@ -58,6 +58,7 @@ export const INHERITED_TOPO_IDENTITY_ENV_KEYS = [
 export const INHERITED_TOPO_TEAM_ENV_KEYS = ['TOPO_AGENT_TEAMS_SHIM_BIN'] as const
 
 /** Run by each host process before it starts any child, so every spawn path starts from a clean env.
+ *  Call it from the host entry body, never at import time: shared chunks also load into the CLI.
  *  The built Electron main runs the same drop from its banner (config/build-plugins). */
 export function dropInheritedTopoIdentityEnv(env: NodeJS.ProcessEnv = process.env): void {
   if (env[AGENT_TEAMS_TEAM_ID_ENV]) {

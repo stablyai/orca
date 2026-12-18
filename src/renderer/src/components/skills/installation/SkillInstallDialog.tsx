@@ -278,7 +278,11 @@ export function SkillInstallDialog({
         ) : !preview ? (
           <SkillShareLinkInputForm
             link={link}
-            onLinkChange={setLink}
+            error={error}
+            onLinkChange={(next) => {
+              setLink(next)
+              setError(null)
+            }}
             onSubmit={() => void inspect()}
           />
         ) : bundleVersion ? (
@@ -331,7 +335,7 @@ export function SkillInstallDialog({
           </SkillInstallReview>
         )}
 
-        {!bundleVersion && error ? (
+        {!bundleVersion && preview && error ? (
           <p className="text-xs text-destructive wrap-anywhere" role="alert">
             {error}
           </p>
@@ -346,7 +350,6 @@ export function SkillInstallDialog({
           busy={busy}
           hasBundleVersion={Boolean(bundleVersion)}
           hasPreview={Boolean(preview)}
-          link={link}
           resolvingInitialLink={resolvingInitialLink}
           result={result}
           scope={scope}

@@ -30,6 +30,7 @@ If asked, quote the settings line or report unknown. Never infer effort from num
 `TOPO` stands for the executable you used to run `skills get`; type it in its
 place and use it for every command.
 
+Single-quote `--body`, `--subject`, `--question` and `--note` to keep backticks and `$()` literal. In fish, double literal backslashes first. Write an apostrophe as `'\''` in Bash, zsh or fish. In PowerShell double each apostrophe, including curly ones (`'I''m ready'` or `'I’’m ready'`). In cmd.exe use double quotes for simple values, as in `--subject "Blocked" --body "Need access"`, `--question "Which host?"` or `--note "In progress"`. For embedded quotes or trailing backslashes in Windows PowerShell 5.1 or cmd.exe, or `%` or `!` in cmd.exe, put the text in a file and pass `--body-file <path>` or `--note-file <path>`. Keep subjects and questions simple.
 Write multiline text to a file with your file tool, then pass that file: --body-file, --spec-file, git commit -F, gh ... --body-file.
 Never use heredocs (<<) or here-strings (<<<); they can hang the shell.
 If send, reply or worker-start fails, do only what the CLI prints and keep that file unchanged. Never retry on your own or with a new ID.
@@ -94,11 +95,11 @@ that the CLI is installed; a missing one fails as an `agent_readiness` timeout.
   project, or when your workspace has no project: load
   `references/placement-and-remote.md` ("Which machine"). Otherwise your
   current workspace's project runs where you are, with no host check.
-- Add `--model` only if the user named one.
+- Add `--model` only if the user named one. If it is not one of your agent's models, run `TOPO agent models` to find the installed agent that has it, and use that agent.
 - If `worker-start` fails, do not rerun it; read `failedStage` and load
   `references/recovery-and-cleanup.md`.
 - To talk to a worker, use
-  `TOPO orchestration send --to dispatch:<dispatch_id> --subject "<topic>" --body "<message>"`
+  `TOPO orchestration send --to dispatch:<dispatch_id> --subject '<topic>' --body '<message>'`
   in any state. If the provider accepts input mid-turn, mail can steer a busy
   chat without stopping it. Otherwise mail waits for the turn to end.
   A finished or closed worker gets a follow-up Task and reports with
@@ -131,10 +132,10 @@ Never:
 - In a chat, each message arrives whole as its own message: act on it. A wake
   that names a `check` command (a terminal, or one message too large for a chat
   message) means run that command. Answer a `question` with
-  `TOPO orchestration reply --id <message_id> --body "<answer>"` when the answer
+  `TOPO orchestration reply --id <message_id> --body '<answer>'` when the answer
   follows from the task or the user's instructions; otherwise ask the user first.
   While you ask the user, keep the worker (the question's `from`) waiting with
-  `TOPO orchestration send --to dispatch:<dispatch_id> --thread-id <message_id> --subject "Asking the user" --body "<what you asked>"`.
+  `TOPO orchestration send --to dispatch:<dispatch_id> --thread-id <message_id> --subject 'Asking the user' --body '<what you asked>'`.
 - An `escalation` with `stopReason` means the worker stopped without
   `worker_done`: for `lost`, inspect `worker-show` first — the original agent
   may still be running, and `unverifiable` liveness does not authorize sending
