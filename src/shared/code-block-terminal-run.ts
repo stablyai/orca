@@ -174,7 +174,13 @@ export async function runCodeBlockScript(args: {
         return
       }
       waiting = codeBlockRunWaiting(output, Date.now() - changedAt)
-      onUpdate({ status: 'running', output, input, terminal: runTerminal, waiting })
+      // Until the start mark shows, the line may still be queued: Ctrl+C or a reply would hit the
+      // shell, and the block could run after Stop. So Stop, replies and Interact wait for it.
+      onUpdate(
+        started
+          ? { status: 'running', output, input, terminal: runTerminal, waiting }
+          : { status: 'running', output, waiting }
+      )
     }
     onUpdate({ status: 'failed', output, reason: 'timeout' })
   } catch (error) {

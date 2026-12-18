@@ -81,6 +81,42 @@ describe('runCodeBlockScript', () => {
   })
 })
 
+describe('runCodeBlockScript before the block starts', () => {
+  it('offers no Stop, reply or terminal until the start mark shows', async () => {
+    vi.useFakeTimers()
+    try {
+      const mark = `__orca_run_${'b'.repeat(32)}`
+      let tail = ['user@host ~ $']
+      const call: CodeBlockRunCall = async (method) =>
+        JSON.parse(
+          JSON.stringify(
+            method === 'terminal.runCodeBlock'
+              ? { terminal: { handle: 'term-1', ptyId: 'pty-1' }, mark }
+              : { terminal: { tail, status: 'running', truncated: false, limited: false } }
+          )
+        )
+      const states: CodeBlockRunState[] = []
+      const run = runCodeBlockScript({
+        call,
+        worktreeId: 'wt',
+        block: { script: 'sleep 600', shell: 'bash' },
+        onUpdate: (state) => states.push(state)
+      })
+      await vi.advanceTimersByTimeAsync(2000)
+      expect(states.some((state) => 'input' in state || 'terminal' in state)).toBe(false)
+      tail = [...tail, `${mark}_start`]
+      await vi.advanceTimersByTimeAsync(600)
+      const last = states.at(-1)
+      expect(last?.status === 'running' && last.input && last.terminal).toBeTruthy()
+      tail = [...tail, '', `${mark}_done_0`]
+      await vi.advanceTimersByTimeAsync(600)
+      await run
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+})
+
 describe.skipIf(process.platform === 'win32')('codeBlockRunCommand', () => {
   it('runs the block as written and reports its exit, even when it calls exit', () => {
     const script = "printf '%s\\n' \"a\\\\b c'd\"\nprintf 'x\\ty\\n' | od -c | head -1\nexit 3"
