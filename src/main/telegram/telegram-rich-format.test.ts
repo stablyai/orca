@@ -12,6 +12,7 @@ import {
   TELEGRAM_RICH_MAX_CHARS,
   TELEGRAM_RICH_MAX_TABLE_COLUMNS
 } from './telegram-rich-format'
+import { readMarkdownTableBlock, TELEGRAM_RICH_MAX_TABLE_BODY_ROWS } from './telegram-rich-tables'
 
 describe('telegram-rich-format centralized routing policy', () => {
   it('skips empty and whitespace-only markdown', () => {
@@ -429,11 +430,42 @@ describe('telegram-rich-format centralized routing policy', () => {
       shouldFallbackFromRichMessageError(apiErr(403, 'Forbidden: rich messages disabled'))
     ).toBe(true)
     expect(shouldFallbackFromRichMessageError(apiErr(404, 'Not Found'))).toBe(true)
+    expect(shouldFallbackFromRichMessageError(apiErr(405, 'Method Not Allowed'))).toBe(true)
+    expect(
+      shouldFallbackFromRichMessageError(
+        new TelegramApiError({
+          method: 'sendRichMessage',
+          httpStatus: 405,
+          errorCode: 999,
+          description: 'Method Not Allowed'
+        })
+      )
+    ).toBe(true)
     expect(shouldFallbackFromRichMessageError(apiErr(413, 'Payload Too Large'))).toBe(true)
     expect(shouldFallbackFromRichMessageError(apiErr(501, 'Not Implemented'))).toBe(true)
 
     expect(shouldFallbackFromRichMessageError(apiErr(429, 'Too Many Requests'))).toBe(false)
     expect(shouldFallbackFromRichMessageError(apiErr(401, 'Unauthorized'))).toBe(false)
+    expect(
+      shouldFallbackFromRichMessageError(
+        new TelegramApiError({
+          method: 'sendRichMessage',
+          httpStatus: 429,
+          errorCode: 400,
+          description: 'Too Many Requests'
+        })
+      )
+    ).toBe(false)
+    expect(
+      shouldFallbackFromRichMessageError(
+        new TelegramApiError({
+          method: 'sendRichMessage',
+          httpStatus: 401,
+          errorCode: 400,
+          description: 'Unauthorized'
+        })
+      )
+    ).toBe(false)
     expect(shouldFallbackFromRichMessageError(apiErr(0, 'socket hang up', 'network'))).toBe(false)
     expect(shouldFallbackFromRichMessageError(new Error('unexpected'))).toBe(false)
   })
@@ -615,5 +647,126 @@ describe('telegram-rich-format centralized routing policy', () => {
         ]
       ]
     })
+  })
+
+  it('accepts single-column GFM tables while keeping delimiter and width checks', () => {
+    const decision = evaluateTelegramRichMessage('| Key |\n| --- |\n| Value |')
+    expect(decision.useRich).toBe(true)
+    if (decision.useRich) {
+      expect(decision.reason).toBe('table')
+      expect(decision.richMessage.blocks).toEqual([
+        {
+          type: 'table',
+          is_bordered: true,
+          is_striped: true,
+          cells: [
+            [{ text: 'Key', is_header: true, align: 'left', valign: 'middle' }],
+            [{ text: 'Value', align: 'left', valign: 'middle' }]
+          ]
+        }
+      ])
+    }
+    expect(shouldSendRichMessage('| Key |\n| --- | --- |\n| Value |')).toBe(false)
+    expect(shouldSendRichMessage('Key\n---\nValue')).toBe(false)
+  })
+
+  it('bails out of oversized sparse tables before allocating the full cell grid', () => {
+    const sparseLines = [
+      '| A | B |',
+      '| --- | --- |',
+      ...Array.from({ length: 20_000 }, () => '| | |')
+    ]
+    expect(readMarkdownTableBlock(sparseLines, 0)).toEqual({
+      kind: 'over_budget',
+      nextLine: sparseLines.length
+    })
+    expect(evaluateTelegramRichMessage(sparseLines.join('\n'))).toEqual({
+      useRich: false,
+      reason: 'exceeds_block_limit'
+    })
+
+    const withinBudget = [
+      '| A | B |',
+      '| --- | --- |',
+      ...Array.from({ length: TELEGRAM_RICH_MAX_TABLE_BODY_ROWS }, (_, i) => `| row${i} | |`)
+    ].join('\n')
+    const withinDecision = evaluateTelegramRichMessage(withinBudget)
+    expect(withinDecision.useRich).toBe(true)
+    if (withinDecision.useRich) {
+      expect(withinDecision.richMessage.blocks[0]).toMatchObject({ type: 'table' })
+    }
+  })
+
+  it('bounds fenced code blocks inside list items so dedented siblings stay in the outer list', () => {
+    const md = [
+      '| K | V |',
+      '| --- | --- |',
+      '| a | b |',
+      '',
+      '- parent',
+      '  ```txt',
+      '  log',
+      '- sibling'
+    ].join('\n')
+    expect(buildTelegramRichMessage(md)?.blocks.slice(1)).toEqual([
+      {
+        type: 'list',
+        items: [
+          {
+            blocks: [
+              { type: 'paragraph', text: 'parent' },
+              { type: 'pre', text: 'log', language: 'txt' }
+            ]
+          },
+          { blocks: [{ type: 'paragraph', text: 'sibling' }] }
+        ]
+      }
+    ])
+  })
+
+  it('keeps long numeric prefixes as literal text instead of rounding ordered-list values', () => {
+    const md = [
+      '| K | V |',
+      '| --- | --- |',
+      '| a | b |',
+      '',
+      '- before',
+      '',
+      '9007199254740993. Commit ID'
+    ].join('\n')
+    expect(buildTelegramRichMessage(md)?.blocks.slice(1)).toEqual([
+      { type: 'list', items: [{ blocks: [{ type: 'paragraph', text: 'before' }] }] },
+      { type: 'paragraph', text: '9007199254740993. Commit ID' }
+    ])
+  })
+
+  it('keeps blank-separated indented paragraphs inside list items and dedented ones outside', () => {
+    const md = [
+      '| K | V |',
+      '| --- | --- |',
+      '| a | b |',
+      '',
+      '- parent',
+      '',
+      '  second paragraph',
+      '- sibling',
+      '',
+      'dedented paragraph'
+    ].join('\n')
+    expect(buildTelegramRichMessage(md)?.blocks.slice(1)).toEqual([
+      {
+        type: 'list',
+        items: [
+          {
+            blocks: [
+              { type: 'paragraph', text: 'parent' },
+              { type: 'paragraph', text: 'second paragraph' }
+            ]
+          },
+          { blocks: [{ type: 'paragraph', text: 'sibling' }] }
+        ]
+      },
+      { type: 'paragraph', text: 'dedented paragraph' }
+    ])
   })
 })
