@@ -355,6 +355,7 @@ export function BotItemQuickReplyRows({
                 <NativeChatDictationButton
                   compact
                   disabled={dictation.dictationDisabled}
+                  disabledReason={dictation.dictationDisabledReason}
                   isDictating={dictation.isDictating}
                   isHoldMode={dictation.isDictationHoldMode}
                   onToggle={dictation.toggleDictation}

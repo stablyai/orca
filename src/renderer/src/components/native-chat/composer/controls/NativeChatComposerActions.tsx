@@ -23,7 +23,10 @@ import { NativeChatComposerPermissionPicker } from '../../session/options/contro
 import { NativeChatComposerGoalChip } from './NativeChatComposerGoalChip'
 import { NativeChatComposerPrimaryButton } from './NativeChatComposerPrimaryButton'
 import { NativeChatAttachButton } from './NativeChatAttachButton'
-import { NativeChatDictationButton } from './NativeChatDictationButton'
+import {
+  NativeChatDictationButton,
+  type NativeChatDictationDisabledReason
+} from './NativeChatDictationButton'
 import { NativeChatContextUsageRing } from '../../usage/NativeChatContextUsageRing'
 import type { NativeChatContextUsageSummary } from '../../../../../../shared/native-chat/native-chat-context-usage-summary'
 import type { NativeChatOptionPickerRequest } from '../../session/options/controls/native-chat-option-picker-request'
@@ -33,6 +36,7 @@ export type NativeChatComposerActionsProps = {
   editSession?: { cancel: () => void; saveBlockedReason?: string }
   attachDisabled: boolean
   dictationDisabled: boolean
+  dictationDisabledReason?: NativeChatDictationDisabledReason | null
   sendDisabled: boolean
   /** The id of the line saying why Save is disabled, which the message box also points to. */
   saveReasonId?: string
@@ -82,6 +86,7 @@ export const NativeChatComposerActions = memo(function NativeChatComposerActions
   editSession,
   attachDisabled,
   dictationDisabled,
+  dictationDisabledReason,
   sendDisabled,
   saveReasonId,
   sendBlockedReason,
@@ -213,6 +218,7 @@ export const NativeChatComposerActions = memo(function NativeChatComposerActions
   const dictation = (
     <NativeChatDictationButton
       disabled={dictationDisabled}
+      disabledReason={dictationDisabledReason}
       isDictating={isDictating}
       isHoldMode={isDictationHoldMode}
       onToggle={onDictationToggle}

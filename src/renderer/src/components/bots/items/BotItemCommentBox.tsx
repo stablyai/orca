@@ -413,6 +413,7 @@ function BotItemCommentField({
           <span className="ml-auto flex shrink-0">
             <NativeChatDictationButton
               disabled={dictation.dictationDisabled}
+              disabledReason={dictation.dictationDisabledReason}
               isDictating={dictation.isDictating}
               isHoldMode={dictation.isDictationHoldMode}
               onToggle={dictation.toggleDictation}
