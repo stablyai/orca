@@ -130,7 +130,6 @@ export function DragReorderRow({
           dragPointerAbsY.value = event.absoluteY
           activeTop.value = dragStartTop.value
           activeKey.value = rowKey
-          lift.value = liftTo(1)
           runOnJS(onDragActiveChange)(true)
           runOnJS(triggerMediumImpact)()
         })
@@ -147,7 +146,6 @@ export function DragReorderRow({
             return
           }
           activeKey.value = null
-          lift.value = liftTo(0)
           if (success) {
             const orderedKeys = orderedKeysFromDragReorderPositions(positions.value)
             runOnJS(triggerEdgeBump)()
@@ -170,7 +168,6 @@ export function DragReorderRow({
       dragPointerAbsY,
       activeTop,
       activeKey,
-      lift,
       onDragActiveChange,
       updateDragPosition,
       onCommit
@@ -186,6 +183,9 @@ export function DragReorderRow({
       top: activeKey.value === rowKey ? activeTop.value : (layout.value.tops[rowKey] ?? 0)
     }),
     (current, previous) => {
+      if (current.active !== (previous?.active ?? false)) {
+        lift.value = liftTo(current.active ? 1 : 0)
+      }
       const placement =
         !current.placed || !previous?.placed || current.measurementKey !== previous.measurementKey
       if (placement || current.active || reduceMotion) {
@@ -194,7 +194,7 @@ export function DragReorderRow({
         rowTop.value = withSpring(current.top, ROW_SPRING)
       }
     },
-    [ready, layout, measurementKey, activeKey, rowKey, activeTop, rowTop, reduceMotion]
+    [ready, layout, measurementKey, activeKey, rowKey, activeTop, rowTop, reduceMotion, lift]
   )
   // Rows sit at the top and move by transform, so a drag never lays the list out per frame.
   const rowStyle = useAnimatedStyle(() => {
