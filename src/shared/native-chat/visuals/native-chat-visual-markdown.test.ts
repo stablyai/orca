@@ -8,6 +8,7 @@ import {
   collectNativeChatVisualFiles,
   nativeChatMountedDirectives,
   withLegacyNativeChatIdeasAsList,
+  withoutMountedNativeChatVisualDirectiveLines,
   withoutNativeChatVisualDirectiveLines,
   withoutNativeChatVisualDirectiveLinesInBlocks
 } from './native-chat-visual-markdown'
@@ -141,13 +142,13 @@ it('copies the list-fenced example and forks only the following visual (#65263)'
     '- ```text\n  ::orca-visual{file="sample.html"}\n  ```\n\n::orca-visual{file="actual.html"}'
   const files = new Set<string>()
   collectNativeChatVisualFiles(text, files)
-  expect({ copy: withoutNativeChatVisualDirectiveLines(text), files: [...files] }).toEqual({
+  expect({ copy: withoutMountedNativeChatVisualDirectiveLines(text), files: [...files] }).toEqual({
     copy: '- ```text\n  ::orca-visual{file="sample.html"}\n  ```',
     files: ['actual.html']
   })
 })
 
-it('uses Markdown block boundaries to strip mounts but keeps single-line preview separators', () => {
+it('uses Markdown block boundaries to strip directives but keeps single-line preview separators', () => {
   const chart = '::orca-visual{file="chart.html"}'
   expect(withoutNativeChatVisualDirectiveLinesInBlocks(['<div>Summary</div>', chart])).toBe(
     '<div>Summary</div>'
@@ -210,12 +211,26 @@ it('leaves nested and non-flow lines byte-for-byte intact', () => {
   expect([...files]).toEqual([])
 })
 
+it('keeps the ninth directive in transcript copy only and preserves nested examples', () => {
+  const example = `- ~~~\n  ${sample}\n  ~~~`
+  const chunks = [
+    example,
+    ...Array<string>(8).fill(sample),
+    '::orca-webhook{hook="wh_0123456789abcdef"}'
+  ]
+  const text = chunks.join('\n')
+  expect(withoutNativeChatVisualDirectiveLines(text)).toBe(example)
+  expect(withoutNativeChatVisualDirectiveLinesInBlocks(chunks)).toBe(example)
+  expect(withoutMountedNativeChatVisualDirectiveLines(text)).toBe(
+    `${example}\n::orca-webhook{hook="wh_0123456789abcdef"}`
+  )
+})
+
 it('counts duplicate mounts and webhooks per message before deduplicating fork files', () => {
   const text = `::orca-webhook{hook="wh_0123456789abcdef"}\n${sample}\n`.repeat(4) + actual
   const files = new Set<string>()
   collectNativeChatVisualFiles(text, files)
   expect([...files]).toEqual(['sample.html'])
-  expect(withoutNativeChatVisualDirectiveLines(text)).toBe('::orca-visual{file="actual.html"}')
   collectNativeChatVisualFiles(actual, files)
   expect([...files]).toEqual(['sample.html', 'actual.html'])
 })

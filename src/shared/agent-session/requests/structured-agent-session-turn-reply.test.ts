@@ -44,6 +44,11 @@ const answered = (prose: string) => ({ outcome: 'answered', prose })
 const quiet = { outcome: 'quiet' }
 
 describe('structuredAgentSessionTurnReply bot answer', () => {
+  it('returns no answer for nine top-level directives in one message', () => {
+    const text = '::orca-visual{file="chart.html"}\n'.repeat(9)
+    expect(botReply([say(text)])).toEqual({ outcome: 'no_answer' })
+  })
+
   it('omits a visual after an HTML block and keeps a split webhook key intact for redaction', () => {
     const message: AgentJournalItemBody = {
       kind: 'message',
