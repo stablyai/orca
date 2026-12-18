@@ -1563,6 +1563,7 @@
           "indentation": "들여쓰기",
           "long_lines": "긴 줄",
           "about": "정보",
+          "orcaUpdates": "Orca 업데이트",
           "aboutTitle": "정보",
           "nest": "중첩",
           "nonOrca": "Orca 외부",
@@ -1620,7 +1621,7 @@
         "title": "탭"
       },
       "about": {
-        "title": "Orca 업데이트",
+        "title": "업데이트",
         "version": "Orca {{version}}"
       },
       "inlineBlameTitle": "인라인 Git blame",
@@ -7913,8 +7914,10 @@
           "removeWithChildrenFolder_other": "이 워크스페이스와 하위 {{count}}개를 Orca에서 제거합니다. 디스크의 폴더는 유지됩니다.",
           "removeWithChildrenMixed_one": "이 워크스페이스와 하위 {{count}}개를 Orca에서 제거합니다. Git 워크트리와 병합된 브랜치는 디스크에서 삭제되며 폴더 워크스페이스는 디스크에 유지됩니다.",
           "removeWithChildrenMixed_other": "이 워크스페이스와 하위 {{count}}개를 Orca에서 제거합니다. Git 워크트리와 병합된 브랜치는 디스크에서 삭제되며 폴더 워크스페이스는 디스크에 유지됩니다.",
-          "removeWithChildrenGit_one": "이 워크스페이스와 하위 {{count}}개를 디스크에서 삭제합니다. 병합된 브랜치도 함께 삭제됩니다.",
-          "removeWithChildrenGit_other": "이 워크스페이스와 하위 {{count}}개를 디스크에서 삭제합니다. 병합된 브랜치도 함께 삭제됩니다.",
+          "alsoDeletesChildren_one": "하위 워크스페이스 {{count}}개도 삭제합니다.",
+          "alsoDeletesChildren_other": "하위 워크스페이스 {{count}}개도 삭제합니다.",
+          "keepsChildren_one": "하위 워크스페이스 {{count}}개를 유지합니다.",
+          "keepsChildren_other": "하위 워크스페이스 {{count}}개를 유지합니다.",
           "removeSingleFolderFromOrca": "Orca에서 제거합니다. 디스크의 폴더는 유지됩니다.",
           "deleteSingleWorktreeAndBranch": "이 워크스페이스를 디스크에서 삭제합니다. 병합된 브랜치도 함께 삭제됩니다."
         },
@@ -28066,7 +28069,6 @@
       "signIn": "로그인",
       "moreSignInOptions": "추가 로그인 옵션",
       "copySignInLink": "대신 로그인 링크 복사",
-      "signInLinkCopied": "로그인 링크를 복사했습니다. 다른 계정으로 로그인하려면 비공개 창에서 여세요.",
       "signInLinkCopyFailed": "링크를 복사할 수 없습니다.",
       "switchSessions": {
         "busy": "작업 중",

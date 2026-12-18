@@ -1131,6 +1131,7 @@
           "indentation": "缩进",
           "long_lines": "长行",
           "about": "关于",
+          "orcaUpdates": "Orca 更新",
           "aboutTitle": "关于",
           "nest": "嵌套",
           "nonOrca": "非 Orca",
@@ -1188,7 +1189,7 @@
         "title": "标签页"
       },
       "about": {
-        "title": "Orca 更新",
+        "title": "更新",
         "version": "Orca {{version}}"
       },
       "inlineBlameTitle": "行内 Git blame",
@@ -7908,10 +7909,12 @@
           "removeBatchGit_other": "删除 {{count}} 个工作树及其分支（未合并的分支会保留）",
           "removeWithChildrenFolder_other": "从 Orca 中移除此工作区和 {{count}} 个子工作区，保留磁盘文件夹。",
           "removeWithChildrenMixed_other": "从 Orca 中移除此工作区和 {{count}} 个子工作区。Git 工作树和已合并的分支将从磁盘删除；文件夹工作区保留在磁盘上。",
-          "removeWithChildrenGit_other": "从磁盘删除此工作区和 {{count}} 个子工作区。已合并的分支也会一并删除。",
+          "alsoDeletesChildren_one": "同时删除 {{count}} 个子工作区。",
+          "alsoDeletesChildren_other": "同时删除 {{count}} 个子工作区。",
+          "keepsChildren_one": "保留 {{count}} 个子工作区。",
+          "keepsChildren_other": "保留 {{count}} 个子工作区。",
           "removeSingleFolderFromOrca": "将其从 Orca 中移除。磁盘上的文件夹会保留",
           "deleteSingleWorktreeAndBranch": "从磁盘删除此工作区。已合并的分支也会一并删除。",
-          "removeWithChildrenGit_one": "从磁盘删除此工作区和 {{count}} 个子工作区。已合并的分支也会一并删除。",
           "removeWithChildrenFolder_one": "从 Orca 中移除此工作区和 {{count}} 个子工作区，保留磁盘文件夹。",
           "removeWithChildrenMixed_one": "从 Orca 中移除此工作区和 {{count}} 个子工作区。Git 工作树和已合并的分支将从磁盘删除；文件夹工作区保留在磁盘上。",
           "removeBatchFolder_one": "从 Orca 中移除 <target>{{count}} 个工作区</target>。磁盘上的项目文件夹不会被删除。",
@@ -28055,7 +28058,6 @@
       "signIn": "登录",
       "moreSignInOptions": "更多登录选项",
       "copySignInLink": "改为复制登录链接",
-      "signInLinkCopied": "已复制登录链接，请在隐私窗口中打开它以使用其他账户登录",
       "signInLinkCopyFailed": "无法复制链接",
       "switchSessions": {
         "busy": "工作中",

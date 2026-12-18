@@ -17,6 +17,7 @@ import { DEFAULT_CURSOR_PROJECTS_DIR } from '../scanners/cursor/session-scanner-
 import { defaultDevinCliDirectory } from '../scanners/devin/session-scanner-devin-sources'
 import { devinSessionsDbDependencyPath } from '../scanners/devin/session-scanner-devin-db'
 import { droidSettingsPathForTranscript } from '../scanners/droid/session-scanner-droid-settings'
+import { droidFactoryDir } from '../../droid/droid-factory-dir'
 import { resolveKimiSessionsDir } from '../scanners/kimi/session-scanner-kimi-paths'
 import { resolveMuseSessionsDir } from '../../../shared/agent-hook-listener/providers/muse/muse-session-log'
 import { KIRO_AGENT_SOURCE } from '../scanners/kiro/session-scanner-kiro-sources'
@@ -55,8 +56,6 @@ export function piSessionHistorySessionsDir(): string {
   )
 }
 const PRIME_AGENT_SESSIONS_DIR = primeAgentSessionsDirFromEnv()
-const DROID_SESSIONS_DIR = join(homedir(), '.factory', 'sessions')
-const DROID_PROJECTS_DIR = join(homedir(), '.factory', 'projects')
 const CLINE_SESSIONS_DIR =
   process.env.CLINE_SESSION_DATA_DIR?.trim() || join(homedir(), '.cline', 'data', 'sessions')
 
@@ -234,16 +233,19 @@ export const AI_VAULT_AGENT_SOURCES: AiVaultAgentSourceTable = {
   },
   openclaw: OPENCLAW_AGENT_SOURCE,
   droid: {
-    rootDirs: (options, wslHomeDirs) => [
-      ...sessionRootDirs(options.droidSessionsDir ?? DROID_SESSIONS_DIR, wslHomeDirs, [
-        '.factory',
-        'sessions'
-      ]),
-      ...sessionRootDirs(options.droidProjectsDir ?? DROID_PROJECTS_DIR, wslHomeDirs, [
-        '.factory',
-        'projects'
-      ])
-    ],
+    rootDirs: (options, wslHomeDirs) => {
+      const factoryDir = droidFactoryDir()
+      return [
+        ...sessionRootDirs(options.droidSessionsDir ?? join(factoryDir, 'sessions'), wslHomeDirs, [
+          '.factory',
+          'sessions'
+        ]),
+        ...sessionRootDirs(options.droidProjectsDir ?? join(factoryDir, 'projects'), wslHomeDirs, [
+          '.factory',
+          'projects'
+        ])
+      ]
+    },
     extensions: ['.jsonl'],
     // Settings-only model/token updates must refresh sessions without reparsing the transcript.
     contentDependencyPath: droidSettingsPathForTranscript
