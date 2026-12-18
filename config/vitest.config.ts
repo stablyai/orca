@@ -34,6 +34,15 @@ const testEnv = {
 const moduleCachePath = process.env.ORCA_UNIT_MODULE_CACHE_PATH
 const phoneContractPattern = /\/mobile\/src\/.*\.(?:ts|tsx)(?:\?.*)?$/
 const patchedNoTestFoundLoggers = new WeakSet<object>()
+// Unit tests have no asset server, so a wasm `?url` import becomes the package file's path.
+function resolvedWasmUrlModule(specifier: string): string {
+  return [
+    `import { createRequire } from 'node:module'`,
+    `const require = createRequire(import.meta.url)`,
+    `export default require.resolve(${JSON.stringify(specifier)})`
+  ].join('\n')
+}
+
 const transforms = {
   // Auto-discovery climbs past the repo for files no in-repo tsconfig owns, into an enclosing checkout.
   tsconfig: resolve(import.meta.dirname, 'tsconfig.vitest-transform.json'),
@@ -105,18 +114,10 @@ const transforms = {
         }
         if (/\/@vscode\/tree-sitter-wasm\/wasm\/[A-Za-z0-9_-]+\.wasm\?url$/.test(normalized)) {
           const fileName = normalized.slice(normalized.lastIndexOf('/') + 1, -4)
-          return [
-            `import { createRequire } from 'node:module'`,
-            `const require = createRequire(import.meta.url)`,
-            `export default require.resolve(${JSON.stringify(`@vscode/tree-sitter-wasm/wasm/${fileName}`)})`
-          ].join('\n')
+          return resolvedWasmUrlModule(`@vscode/tree-sitter-wasm/wasm/${fileName}`)
         }
         if (normalized.endsWith('/tree-sitter-solidity/tree-sitter-solidity.wasm?url')) {
-          return [
-            `import { createRequire } from 'node:module'`,
-            `const require = createRequire(import.meta.url)`,
-            `export default require.resolve('tree-sitter-solidity/tree-sitter-solidity.wasm')`
-          ].join('\n')
+          return resolvedWasmUrlModule('tree-sitter-solidity/tree-sitter-solidity.wasm')
         }
         if (/\/i18n\/locales\/[A-Za-z-]+\.json\?url$/.test(id)) {
           const catalog = readFileSync(id.slice(0, -4)).toString('base64')

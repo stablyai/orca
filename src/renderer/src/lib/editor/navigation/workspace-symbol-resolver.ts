@@ -40,7 +40,7 @@ const MAX_CANDIDATE_FILES = 16
 const READ_CONCURRENCY = 6
 const DEFAULT_MAX_RESULTS = 50
 const DECLARATION_LINE_HINT =
-  /\b(?:function|class|interface|type|enum|const|let|var|def|func|fn|struct|trait|impl|mod|module|namespace|record|typedef)\b|\w+\s*\([^)\n]{0,160}\)\s*\{/
+  /\b(?:function|class|interface|type|enum|const|let|var|def|func|fn|struct|trait|impl|mod|module|namespace|record|typedef)\b|\b(?:contract|library|modifier|event|error)\s+[A-Za-z_$][\w$]*\s*(?:[({]|\bis\b)|\w+\s*\([^)\n]{0,160}\)\s*\{/
 const TEST_FILE_PENALTY =
   /(?:^|\/)(?:__tests__|__mocks__|tests?|specs?|fixtures?|mocks?)\/|\.(?:test|spec)\.[^/]+$/i
 
@@ -114,7 +114,7 @@ export async function searchWorkspaceSymbols(
 
   const escapedQuery = query.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
   const directDeclPattern = new RegExp(
-    `\\b(?:function|class|interface|type|enum|const|let|var|def|func|fn|struct|trait|mod|module|namespace|record|typedef)\\s+[\\w$]*${escapedQuery}`,
+    `\\b(?:function|class|interface|type|enum|const|let|var|def|func|fn|struct|trait|mod|module|namespace|record|typedef|contract|library|modifier|event|error)\\s+[\\w$]*${escapedQuery}`,
     'i'
   )
 

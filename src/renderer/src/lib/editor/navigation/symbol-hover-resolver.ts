@@ -62,10 +62,11 @@ function extractLineWindow(
   return { lines, targetIdx }
 }
 
-/** Extracts a concise, bounded declaration signature + preceding doc comment at `line` (1-based). */
+/** Extracts a concise, bounded declaration signature + preceding doc comment at `line` (1-based). `requireHeaderTerminator` reads on to `{`, `}` or `;` (Solidity puts modifiers and `returns` on their own lines). */
 export function extractDeclarationSnippet(
   sourceText: string,
-  line: number
+  line: number,
+  requireHeaderTerminator = false
 ): { signature: string; docComment: string | null } | null {
   const windowData = extractLineWindow(sourceText, line)
   if (!windowData) {
@@ -106,13 +107,14 @@ export function extractDeclarationSnippet(
       bounded.endsWith(',') ||
       bounded.endsWith('=') ||
       bounded.endsWith('|')
-    const closesHeader =
-      (!seenParen || openParens === 0) &&
-      (bounded.endsWith('{') ||
+    const endsHeader = requireHeaderTerminator
+      ? /[{};]\s*(?:\/\/.*)?$/.test(bounded)
+      : bounded.endsWith('{') ||
         bounded.endsWith(';') ||
         bounded.endsWith(':') ||
         bounded.endsWith('=>') ||
-        (i === startIdx && !continuesNextLine))
+        (i === startIdx && !continuesNextLine)
+    const closesHeader = (!seenParen || openParens === 0) && endsHeader
 
     if (closesHeader || totalChars >= MAX_SIGNATURE_CHARS) {
       break
@@ -297,7 +299,8 @@ export async function resolveSymbolHoverPreview(
     return null
   }
 
-  const snippet = extractDeclarationSnippet(targetText, primary.line)
+  const isSolidity = resolveGrammarForFile(primary.relativePath)?.family === 'solidity'
+  const snippet = extractDeclarationSnippet(targetText, primary.line, isSolidity)
   if (!snippet) {
     return null
   }

@@ -30,7 +30,7 @@ export function resolveDeclarationNode(captureNode: Node): Node {
   return current
 }
 
-/** Class fields: Java and C# `int count;` / `string _name;` declarators under a `field_declaration`, Java interface constants, C# `event Handler Changed;` fields, C++ and Go `field_declaration`s, PHP `public $name;` elements under a `property_declaration`, and Python class-body `name = ...` assignments. */
+/** Class fields: Java and C# `int count;` / `string _name;` declarators under a `field_declaration`, Java interface constants, C# `event Handler Changed;` fields, C++ and Go `field_declaration`s, PHP `public $name;` elements under a `property_declaration`, Solidity contract state variables, and Python class-body `name = ...` assignments. */
 export function isClassFieldDeclarator(decl: Node): boolean {
   if (decl.type === 'state_variable_declaration') {
     return true
@@ -99,6 +99,10 @@ export function classifyDocumentSymbolKind(declNode: Node): DocumentSymbolKindNa
     if (memberContainer?.type === 'block' && memberContainer.parent?.type === 'class_definition') {
       return 'method'
     }
+    // Solidity contract, interface and library members.
+    if (memberContainer?.type === 'contract_body') {
+      return 'method'
+    }
   }
   if (parentType === 'function_declarator') {
     // C++ member functions; friend, parameter and body scopes stop the walk and stay `function`.
@@ -112,9 +116,6 @@ export function classifyDocumentSymbolKind(declNode: Node): DocumentSymbolKindNa
     ) {
       return 'method'
     }
-  }
-  if (parentType === 'function_definition' && declNode.parent?.type === 'contract_body') {
-    return 'method'
   }
   if (parentType === 'modifier_definition') {
     return 'method'

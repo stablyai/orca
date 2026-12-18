@@ -395,7 +395,7 @@ describe('POSIX literal backslash in navigation paths', () => {
   })
 })
 
-describe('Document Symbols (Cmd+Shift+O) across all 13 grammars', () => {
+describe('Document Symbols (Cmd+Shift+O) across every grammar', () => {
   const SAMPLES: Record<TreeSitterGrammarId, { code: string; expectedNames: string[] }> = {
     typescript: {
       code: `export interface Config { id: string }\nexport const runTask = () => { const localTmp = 1; return localTmp }\nexport const MAX_ITEMS = 10\n`,
@@ -446,7 +446,16 @@ describe('Document Symbols (Cmd+Shift+O) across all 13 grammars', () => {
       expectedNames: ['deploy']
     },
     solidity: {
-      code: `library Math { function add(uint a, uint b) internal pure returns (uint c) { uint tmp = a; c = tmp + b; } }\ninterface IVault { function deposit() external; }\nabstract contract Base { event Moved(uint amount); error Denied(); modifier onlyOwner() { _; } }\ncontract Vault is Base { struct Pos { uint size; } enum Side { Long, Short } uint public total; constructor() {} function deposit() public {} }\ntype Price is uint256;\nuint constant LIMIT = 1;\nfunction free() pure returns (uint) { return 1; }\n`,
+      code: [
+        'library Math { function add(uint a, uint b) internal pure returns (uint c) { uint tmp = a; c = tmp + b; } }',
+        'interface IVault { function pull() external; }',
+        'abstract contract Base { event Moved(uint amount); error Denied(); modifier onlyOwner() { _; } }',
+        'contract Vault is Base { struct Pos { uint size; } enum Side { Long, Short } uint public total; constructor() {} function deposit() public {} }',
+        'type Price is uint256;',
+        'uint constant LIMIT = 1;',
+        'function free() pure returns (uint) { return 1; }',
+        ''
+      ].join('\n'),
       expectedNames: [
         'Math',
         'add',
@@ -459,6 +468,7 @@ describe('Document Symbols (Cmd+Shift+O) across all 13 grammars', () => {
         'Pos',
         'Side',
         'total',
+        'pull',
         'deposit',
         'Price',
         'LIMIT',
@@ -467,11 +477,14 @@ describe('Document Symbols (Cmd+Shift+O) across all 13 grammars', () => {
     }
   }
 
-  it('extracts enclosing ranges across all 13 grammars, excludes local variables, and skips minified blobs', async () => {
+  it('extracts enclosing ranges across every grammar, excludes local variables, and skips minified blobs', async () => {
     for (const spec of GRAMMAR_SPECS) {
       const sample = SAMPLES[spec.id]
       const symbols = await findAllDefinitionsInText(spec.id, sample.code)
       const names = symbols.map((s) => s.name)
+      expect(names.length, `grammar ${spec.id}: wasm load or query compile failed`).toBeGreaterThan(
+        0
+      )
       for (const expected of sample.expectedNames) {
         expect(names, `grammar ${spec.id}`).toContain(expected)
       }
@@ -524,6 +537,8 @@ describe('Document Symbols (Cmd+Shift+O) across all 13 grammars', () => {
     expect(solSymbols.get('total')).toBe('property')
     expect(solSymbols.get('LIMIT')).toBe('constant')
     expect(solSymbols.get('onlyOwner')).toBe('method')
+    expect(solSymbols.get('deposit')).toBe('method')
+    expect(solSymbols.get('pull')).toBe('method')
     expect(solSymbols.get('free')).toBe('function')
     expect(solSymbols.has('tmp')).toBe(false)
 
@@ -574,6 +589,23 @@ describe('Honest Definition-Signature Hover & Markdown injection safety', () => 
     expect(snippet?.docComment).toBe('Computes a weighted score.\n@param value raw input')
     expect(snippet?.signature).toBe(
       ['export function computeScore(', '  value: number,', '  weight = 1', '): number'].join('\n')
+    )
+
+    // Solidity keeps visibility, modifiers and `returns` that sit on their own lines before `{`.
+    const solSource = [
+      'contract Vault {',
+      '  /// @dev Pays out.',
+      '  function pay()',
+      '    external',
+      '    payable',
+      '    returns (uint256)',
+      '  {',
+      '    return 1;',
+      '  }',
+      '}'
+    ].join('\n')
+    expect(extractDeclarationSnippet(solSource, 3, true)?.signature).toBe(
+      ['function pay()', '  external', '  payable', '  returns (uint256)'].join('\n')
     )
 
     // Huge single-line declaration is strictly bounded.
