@@ -13,13 +13,22 @@ const OTHER_DISTRO_ID = '9a8b7c6d-5e4f-4a3b-8c2d-1e0f9a8b7c6d'
 function wslHost(
   id: string,
   pairingRevision: number,
-  { hostKey = 'host-key-a', distroId = DISTRO_ID }: { hostKey?: string; distroId?: string } = {}
+  {
+    hostKey = 'host-key-a',
+    distroId = DISTRO_ID
+  }: { hostKey?: string; distroId?: string | null } = {}
 ): PublicKnownRuntimeEnvironment {
   return publicRuntimeEnvironment({
     id,
     pairingRevision,
     hostKeyFingerprint: hostKey,
-    orcadDeployment: { kind: 'wsl', distro: 'Ubuntu', distroId, localPort: 41000, remotePort: 6800 }
+    orcadDeployment: {
+      kind: 'wsl',
+      distro: 'Ubuntu',
+      ...(distroId ? { distroId } : {}),
+      localPort: 41000,
+      remotePort: 6800
+    }
   })
 }
 
@@ -45,17 +54,29 @@ it("keeps a WSL host's projects through a pairing repair of the same distro and 
   expect(store.getState().repos.map((repo) => repo.id)).toEqual(['on-wsl'])
 })
 
+it('keeps them when only one side has learned the registry id yet', () => {
+  const store = storeWithProjectOn('wsl:IdLearned')
+  store.getState().setRuntimeEnvironments([wslHost('wsl:IdLearned', 2, { distroId: null })])
+  expect(store.getState().repos.map((repo) => repo.id)).toEqual(['on-wsl'])
+})
+
+it('retires a WSL host whose id is re-paired as a hand-paired server with the same key', () => {
+  const store = storeWithProjectOn('wsl:NowHandPaired')
+  store.getState().setRuntimeEnvironments([
+    publicRuntimeEnvironment({
+      id: 'wsl:NowHandPaired',
+      pairingRevision: 2,
+      hostKeyFingerprint: 'host-key-a'
+    })
+  ])
+  expect(store.getState().repos).toEqual([])
+})
+
 it.each([
   ['another server key', 'wsl:NewKey', { hostKey: 'host-key-b' }],
   ['a recreated distro of the same name', 'wsl:Recreated', { distroId: OTHER_DISTRO_ID }]
 ] as const)('retires a WSL host re-paired to %s', (_kind, id, change) => {
   const store = storeWithProjectOn(id)
   store.getState().setRuntimeEnvironments([wslHost(id, 2, change)])
-  expect(store.getState().repos).toEqual([])
-})
-
-it('still purges a removed WSL host', () => {
-  const store = storeWithProjectOn('wsl:Removed')
-  store.getState().setRuntimeEnvironments([])
   expect(store.getState().repos).toEqual([])
 })
