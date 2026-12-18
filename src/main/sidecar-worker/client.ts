@@ -57,8 +57,8 @@ class Connection {
       }
       stream.on('error', () => this.stop('failure'))
     }
-    child.once('exit', () => this.stop(this.operations ? 'failure' : 'unsupported'))
-    child.stdout.on('end', () => this.stop(this.operations ? 'failure' : 'unsupported'))
+    child.once('exit', this.shutdown)
+    child.stdout.once('end', this.shutdown)
     child.stdout.on('data', (chunk: Buffer) => this.receive(chunk))
     process.once('exit', this.shutdown)
   }
@@ -74,10 +74,6 @@ class Connection {
     current = undefined
     process.off('exit', this.shutdown)
     clearTimeout(this.idle)
-    this.child.stdin.destroy()
-    this.child.stdout.destroy()
-    this.child.stderr.destroy()
-    this.child.kill('SIGKILL')
     for (const call of this.calls.values()) {
       if (!culprit || call.op === culprit) {
         failed.add(call.op)
@@ -85,6 +81,14 @@ class Connection {
       call.finish(culprit && call.op !== culprit ? 'failure' : reason)
     }
     this.calls.clear()
+    this.child.stdin.destroy()
+    this.child.stdout.destroy()
+    this.child.stderr.destroy()
+    try {
+      this.child.kill('SIGKILL')
+    } catch {
+      // Closing stdin also ends the worker if the process handle is already gone.
+    }
   }
 
   send(id: number, call: Call): void {

@@ -18,14 +18,33 @@ struct Request {
     input: Value,
 }
 
+#[cfg(windows)]
+fn on_fixed_drive(path: &std::path::Path) -> bool {
+    use std::path::{Component, Prefix};
+
+    #[link(name = "kernel32")]
+    extern "system" {
+        fn GetDriveTypeW(root: *const u16) -> u32;
+    }
+    const DRIVE_FIXED: u32 = 3;
+    let Some(Component::Prefix(prefix)) = path.components().next() else {
+        return false;
+    };
+    let Prefix::Disk(letter) = prefix.kind() else {
+        return false;
+    };
+    let root = [letter as u16, b':' as u16, b'\\' as u16, 0];
+    // SAFETY: root is a NUL-terminated UTF-16 drive root valid for this call.
+    unsafe { GetDriveTypeW(root.as_ptr()) == DRIVE_FIXED }
+}
+
 fn directory(input: Value) -> Option<Value> {
     let path = std::path::Path::new(input.as_str()?);
     if !path.is_absolute() {
         return None;
     }
     #[cfg(windows)]
-    if !matches!(path.components().next(), Some(std::path::Component::Prefix(p)) if matches!(p.kind(), std::path::Prefix::Disk(_)))
-    {
+    if !on_fixed_drive(path) {
         return None;
     }
     let entries = match std::fs::read_dir(path) {
@@ -76,6 +95,7 @@ fn reply(request: Request) -> io::Result<()> {
 }
 
 pub fn run() -> io::Result<()> {
+    // Allow the client's full 16-call window to arrive before any of the four threads run.
     let (tx, rx) = mpsc::sync_channel::<Request>(16);
     let rx = Arc::new(Mutex::new(rx));
     for _ in 0..4 {
