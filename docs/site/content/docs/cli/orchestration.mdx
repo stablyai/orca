@@ -224,6 +224,20 @@ Use `orca orchestration worker-start` (or `dispatch --inject`) when a worker mus
 
 Use `orca orchestration run-create` + tasks + workers when you want a durable Run namespace and supervised multi-agent loop — not the retired `orchestration run` command.
 
+## Blind review
+
+Use `orca orchestration blind-review` to send just a brief and selected text to an independent reviewer. Run it directly on the machine with your Orca login. Choose an exact model ID from `orca agent models --agent codex` or `orca agent models --agent claude`. Both use your active account without a separate endpoint.
+
+```bash
+printf '%s' '{"brief":"Check bounds","artifacts":[{"name":"change.diff","text":"+if (n >= 0)"}]}' > review.json
+orca orchestration blind-review --agent codex --model "$CODEX_MODEL" --effort high --json < review.json
+orca orchestration blind-review --agent claude --model "$CLAUDE_MODEL" --effort high --json < review.json
+```
+
+Set the two model variables first. Compare `result.inputSha256` to verify both reviewers received the same user message. Keep prior verdicts and private traces out of the packet. The selected provider sees the whole packet. Names are labels, and each review runs in a fresh empty directory with tools disabled.
+
+Codex must confirm isolated mode before receiving evidence. Standalone Claude Code requires safe mode and reports its tool inventory after submission. Both rely on trusted providers and managed policies. Unsupported agents and remote selections fail without a fallback.
+
 ## Full guide
 
 Command flags evolve with the app. After install, agents should run:

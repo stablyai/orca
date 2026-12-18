@@ -280,6 +280,15 @@ export abstract class OrcaRuntimeWithStructuredSessionAccountHome extends OrcaRu
     return pushed ? getCompatibleSelectedCodexHomePath({ runtime: 'host' }, pushed) : null
   }
 
+  /** Use catalog command resolution with the active login a new chat would launch under. */
+  blindReviewDependencies() {
+    return {
+      ...this.structuredAgentCatalogDependencies(),
+      resolveAgentAccountHome: (agent: StructuredAgentId) =>
+        this.resolveStructuredAgentAccountHome(agent, 'launch')
+    }
+  }
+
   /** Resolve account home through this host's agent registration when reading catalogs or switching harnesses. */
   async resolveStructuredAgentAccountHome(
     agent: StructuredAgentId,

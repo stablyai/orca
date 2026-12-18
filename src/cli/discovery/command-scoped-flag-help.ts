@@ -204,7 +204,9 @@ const COMMAND_SCOPED_FLAG_HELP: Record<string, Record<string, string>> = {
     from: '--from <handle>        Coordinator handle the --preamble preview names (defaults to this chat or terminal)'
   },
   'orchestration blind-review': {
-    model: '--model <id>          Model served by the configured blind review endpoint'
+    agent: '--agent <id>          Use the active local Orca account for codex or claude',
+    model: '--model <id>          Exact provider model ID',
+    effort: '--effort <level>      Native provider reasoning effort for this model'
   },
   'orchestration worker-start': {
     for: '--for <message_id>     Link the worker to a question you are starting it to answer',

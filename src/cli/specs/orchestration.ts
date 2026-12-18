@@ -15,15 +15,18 @@ export const ORCHESTRATION_COMMAND_SPECS: CommandSpec[] = [
   {
     path: ['orchestration', 'blind-review'],
     summary: 'Send only a brief and inline artifacts to a stateless reviewer',
-    usage: 'orca orchestration blind-review --model <model> [--json]',
-    allowedFlags: [...LOCAL_COMMAND_FLAGS, 'model'],
+    usage:
+      'orca orchestration blind-review [--agent <codex|claude>] --model <id> [--effort <level>] [--json]',
+    allowedFlags: [...LOCAL_COMMAND_FLAGS, 'agent', 'model', 'effort'],
     notes: [
       'Pipe up to 1 MiB of JSON on stdin, e.g. {"brief":"Check the fix","artifacts":[{"name":"change.diff","text":"..."}]}. Names are labels. Orca never opens them.',
-      'Set ORCA_BLIND_REVIEW_URL on the invoking machine to a trusted, stateless Chat Completions endpoint ending in /chat/completions. Use HTTPS or literal loopback HTTP. ORCA_BLIND_REVIEW_API_KEY is optional.',
-      'The endpoint receives the entire packet. Use only a model with no server-side tools or memory. No worker, session, history, tools or fallback. The CLI prints the report and input SHA-256 to stdout.',
+      'With --agent, use the local Orca account and an exact ID from orca agent models --agent <agent>. Use a trusted provider and enforced policies. No chat, tool access or fallback. The CLI prints the report and input SHA-256.',
+      'Only when --agent is omitted, set ORCA_BLIND_REVIEW_URL to a trusted stateless Chat Completions endpoint ending in /chat/completions without server-side tools or memory. Use HTTPS or literal loopback HTTP. ORCA_BLIND_REVIEW_API_KEY is optional.',
       'Run this CLI directly on the intended host. Forwarded shells and paired servers are unsupported.'
     ],
-    examples: ['orca orchestration blind-review --model review-model --json < review.json']
+    examples: [
+      'orca orchestration blind-review --agent codex --model review-model --effort high --json < review.json'
+    ]
   },
   {
     path: ['orchestration', 'run-create'],
