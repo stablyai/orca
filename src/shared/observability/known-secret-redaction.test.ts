@@ -51,7 +51,13 @@ describe('known secret redaction', () => {
   it('never leaves a value rebuilt from mask edges, overlaps or a partial mask', () => {
     rememberKnownSecret('EDGE', ']edgecase')
     rememberKnownSecret('RUN', 'qqqqqqqq')
-    for (const text of ['[redacted]edgecase', ']edgecaseedgecase', 'q'.repeat(15)]) {
+    const pem = '-----BEGIN RSA PRIVATE KEY-----\nkey\n-----END RSA PRIVATE KEY-----'
+    for (const text of [
+      '[redacted]edgecase',
+      ']edgecaseedgecase',
+      'q'.repeat(15),
+      `${pem}edgecase`
+    ]) {
       const out = redactString(text)
       expect(out).not.toContain(']edgecase')
       expect(out).not.toMatch(/q/)

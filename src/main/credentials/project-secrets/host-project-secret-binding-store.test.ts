@@ -78,3 +78,21 @@ describe('HostProjectSecretBindingStore Bitbucket SSH re-key', () => {
     expect((await store.listSummaries(ID)).map((entry) => entry.name)).toEqual(['ONLY_SSH'])
   })
 })
+
+describe('HostProjectSecretBindingStore unreadable file', () => {
+  it('refuses a write rather than replace bindings it could not parse', async () => {
+    const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'orca-secret-bindings-'))
+    const filePath = path.join(dir, 'project-secret-bindings.json')
+    const corrupt = '{"version":1,"bindings":[' // truncated mid-write
+    await fs.writeFile(filePath, corrupt)
+    try {
+      const store = new HostProjectSecretBindingStore(filePath)
+      await expect(
+        store.setBinding({ projectId: ID, name: 'NEW', kind: 'host-env', envVarName: 'NEW' })
+      ).rejects.toThrow()
+      expect(await fs.readFile(filePath, 'utf8')).toBe(corrupt)
+    } finally {
+      await fs.rm(dir, { recursive: true, force: true })
+    }
+  })
+})

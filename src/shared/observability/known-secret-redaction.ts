@@ -1,7 +1,7 @@
 // Shorter values match only as whole tokens, so a PIN can't erase parts of ordinary words.
 const WHOLE_TOKEN_BELOW_LENGTH = 6
 
-type KnownSecret = { value: string; name: string }
+type KnownSecret = { value: string; name: string; table: Int32Array }
 
 // Kept for the process lifetime: a provided value can stay usable from the vault, so no count
 // evicts it. Growth is bounded by values a person typed in.
@@ -9,6 +9,39 @@ let known: KnownSecret[] = []
 
 /** A stretch of text to replace with `mask`. */
 export type RedactionSpan = { start: number; end: number; mask: string }
+
+/** `table[i]`: length of the longest proper prefix of `value` that ends at `value[i]`. */
+export function secretPrefixTable(value: string): Int32Array {
+  const table = new Int32Array(value.length)
+  for (let i = 1, k = 0; i < value.length; i += 1) {
+    while (k > 0 && value[i] !== value[k]) {
+      k = table[k - 1]!
+    }
+    if (value[i] === value[k]) {
+      k += 1
+    }
+    table[i] = k
+  }
+  return table
+}
+
+/** Start of every occurrence of `value` in `text`, overlapping ones included, in linear time. */
+function occurrences(text: string, value: string, table: Int32Array): number[] {
+  const starts: number[] = []
+  for (let i = 0, matched = 0; value.length > 0 && i < text.length; i += 1) {
+    while (matched > 0 && text[i] !== value[matched]) {
+      matched = table[matched - 1]!
+    }
+    if (text[i] === value[matched]) {
+      matched += 1
+    }
+    if (matched === value.length) {
+      starts.push(i + 1 - value.length)
+      matched = table[matched - 1]!
+    }
+  }
+  return starts
+}
 
 /** True when `value` could appear across or inside `mask` once the mask is placed in text. */
 function maskOverlapsValue(mask: string, value: string): boolean {
@@ -23,18 +56,24 @@ function maskOverlapsValue(mask: string, value: string): boolean {
   return false
 }
 
-/** `[redacted:NAME]`, or a run of a character `value` lacks when that mask could rebuild it. */
-export function overlapSafeSecretMask(name: string, value: string): string {
-  const labeled = `[redacted:${name}]`
-  if (!maskOverlapsValue(labeled, value)) {
-    return labeled
-  }
-  // A mask of a character the value lacks can never join the text around it to rebuild the value.
+// A run of a character no value has can never join the text around it to rebuild one.
+function absentCharacterRun(values: readonly string[]): string {
   let code = '*'.charCodeAt(0)
-  while (value.includes(String.fromCharCode(code))) {
+  while (values.some((value) => value.includes(String.fromCharCode(code)))) {
     code += 1
   }
   return String.fromCharCode(code).repeat(3)
+}
+
+/** `[redacted:NAME]`, or a run of a character `value` lacks when that mask could rebuild it. */
+export function overlapSafeSecretMask(name: string, value: string): string {
+  const labeled = `[redacted:${name}]`
+  return maskOverlapsValue(labeled, value) ? absentCharacterRun([value]) : labeled
+}
+
+/** True once any value is remembered; until then masks need no check against known values. */
+export function hasKnownSecrets(): boolean {
+  return known.length > 0
 }
 
 /** Remembers `value` so redaction replaces it with `[redacted:NAME]`. */
@@ -42,7 +81,10 @@ export function rememberKnownSecret(name: string, value: string): void {
   if (value.length === 0) {
     return
   }
-  known = [...known.filter((entry) => entry.value !== value), { value, name }]
+  known = [
+    ...known.filter((entry) => entry.value !== value),
+    { value, name, table: secretPrefixTable(value) }
+  ]
 }
 
 const EXISTING_MASK = /\[redacted(?::([^\]\s[]*))?\]/g
@@ -70,11 +112,11 @@ export function findKnownSecretSpans(
   const insideMask = (start: number, end: number): boolean =>
     masks.some(([from, to]) => start >= from! && end <= to!)
   const spans: RedactionSpan[] = []
-  for (const { value, name } of known) {
+  for (const { value, name, table } of known) {
     const whole = value.length < WHOLE_TOKEN_BELOW_LENGTH
     const mask = overlapSafeSecretMask(name, value)
     // Overlapping occurrences each get a span; the merge covers their union.
-    for (let at = text.indexOf(value); at !== -1; at = text.indexOf(value, at + 1)) {
+    for (const at of occurrences(text, value, table)) {
       const end = at + value.length
       if (
         (!whole || (!isWordChar(text, at - 1) && !isWordChar(text, end))) &&
@@ -87,7 +129,40 @@ export function findKnownSecretSpans(
   return spans
 }
 
-/** Replaces the union of `spans`; each overlapping group takes its longest span's mask (earliest on ties). */
+const LABELED_MASK = /^\[redacted(?::[^\]\s[]*)?\]$/
+
+// A labeled mask may hold a value whole (repeat passes skip it); a value crossing any mask's edge
+// would be rebuilt from the text beside it.
+function rebuildsKnownValue(out: string, start: number, end: number, mask: string): boolean {
+  return known.some(({ value, table }) => {
+    const from = Math.max(0, start - value.length + 1)
+    const window = out.slice(from, Math.min(out.length, end + value.length - 1))
+    return occurrences(window, value, table).some(
+      (at) => !(LABELED_MASK.test(mask) && from + at >= start && from + at + value.length <= end)
+    )
+  })
+}
+
+function placeMasks(text: string, groups: readonly RedactionSpan[]): { out: string; at: number[] } {
+  const parts: string[] = []
+  const at: number[] = []
+  let length = 0
+  let copiedThrough = 0
+  for (const group of groups) {
+    const before = text.slice(copiedThrough, group.start)
+    at.push(length + before.length)
+    parts.push(before, group.mask)
+    length += before.length + group.mask.length
+    copiedThrough = group.end
+  }
+  parts.push(text.slice(copiedThrough))
+  return { out: parts.join(''), at }
+}
+
+/**
+ * Replaces the union of `spans`; each overlapping group takes its longest span's mask (earliest on
+ * ties), or a plain run when that mask would rebuild a known value from the text beside it.
+ */
 export function replaceMergedSpans(text: string, spans: readonly RedactionSpan[]): string {
   if (spans.length === 0) {
     return text
@@ -95,8 +170,7 @@ export function replaceMergedSpans(text: string, spans: readonly RedactionSpan[]
   const ordered = spans
     .map((span, order) => ({ ...span, order }))
     .sort((a, b) => a.start - b.start || a.order - b.order)
-  const parts: string[] = []
-  let copiedThrough = 0
+  const groups: RedactionSpan[] = []
   let index = 0
   while (index < ordered.length) {
     const first = ordered[index]!
@@ -112,9 +186,21 @@ export function replaceMergedSpans(text: string, spans: readonly RedactionSpan[]
       }
       index += 1
     }
-    parts.push(text.slice(copiedThrough, first.start), best.mask)
-    copiedThrough = end
+    groups.push({ start: first.start, end, mask: best.mask })
   }
-  parts.push(text.slice(copiedThrough))
-  return parts.join('')
+  const placed = placeMasks(text, groups)
+  // Swapping a mask for a run only removes matches, so one check of the first layout suffices.
+  const unsafe = new Set(
+    groups.filter((group, i) =>
+      rebuildsKnownValue(placed.out, placed.at[i]!, placed.at[i]! + group.mask.length, group.mask)
+    )
+  )
+  if (unsafe.size === 0) {
+    return placed.out
+  }
+  const run = absentCharacterRun(known.map(({ value }) => value))
+  return placeMasks(
+    text,
+    groups.map((group) => (unsafe.has(group) ? { ...group, mask: run } : group))
+  ).out
 }

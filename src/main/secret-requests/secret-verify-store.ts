@@ -38,15 +38,19 @@ export function createSecretVerifyStore(
       throw error
     }
     const parsed: unknown = JSON.parse(text)
+    // Validated before any write, so a set never rewrites a document this version doesn't understand.
     if (
       parsed &&
       typeof parsed === 'object' &&
+      'version' in parsed &&
+      parsed.version === 1 &&
       'sealed' in parsed &&
       parsed.sealed &&
       typeof parsed.sealed === 'object' &&
-      !Array.isArray(parsed.sealed)
+      !Array.isArray(parsed.sealed) &&
+      Object.values(parsed.sealed).every((blob) => typeof blob === 'string')
     ) {
-      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: checked to be an object; entries are checked on use
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: checked above: an object of strings
       return { version: 1, sealed: parsed.sealed as Record<string, string> }
     }
     throw new Error('secret_verify_store_invalid')

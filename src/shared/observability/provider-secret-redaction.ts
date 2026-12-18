@@ -3,6 +3,7 @@ import { findEnvironmentLines } from './environment-line-redaction'
 import { findJwtSpans, replaceJwts } from './jwt-redaction'
 import {
   findKnownSecretSpans,
+  hasKnownSecrets,
   replaceMergedSpans,
   type RedactionSpan
 } from './known-secret-redaction'
@@ -51,8 +52,8 @@ const BUILT_IN_MASK_TAGS: ReadonlySet<string> = new Set([
 // Redaction tags are stable identifiers used by external NDJSON tools.
 // `assignments` adds credential-assignment and .env value coverage, as redactString applies them.
 export function redactProviderAndKnownSecrets(input: string, assignments: boolean): string {
-  const known = findKnownSecretSpans(input, BUILT_IN_MASK_TAGS)
-  if (known.length === 0) {
+  // Once a value is remembered, every mask goes through the merge so none can rebuild it.
+  if (!hasKnownSecrets()) {
     let out = input
     for (const pattern of PROVIDER_PATTERNS) {
       const marker = `[redacted:${pattern.tag}]`
@@ -61,7 +62,7 @@ export function redactProviderAndKnownSecrets(input: string, assignments: boolea
     return out
   }
   // Found in the original text and merged, so neither kind can leave part of the other visible.
-  const spans: RedactionSpan[] = [...known]
+  const spans: RedactionSpan[] = findKnownSecretSpans(input, BUILT_IN_MASK_TAGS)
   for (const pattern of PROVIDER_PATTERNS) {
     const mask = `[redacted:${pattern.tag}]`
     const found =

@@ -17,6 +17,7 @@ import { getSecretStore, hasSecretStore } from '../../../shared/secure-storage/s
 import { getProfileUserDataPath } from '../../orca-profiles/profile-storage-paths'
 import { ProjectSecretResolver } from './project-secret-resolver'
 import { foldBitbucketSshBindings, takeBindingWithShadows } from './bitbucket-binding-fold'
+import { readBindingsForWrite } from './project-secret-bindings-file-guard'
 import {
   sealProjectSecretString,
   unsealProjectSecretString,
@@ -155,7 +156,7 @@ export class HostProjectSecretBindingStore {
           throw new Error('1Password connector is disconnected for this project')
         }
       }
-      const data = await this.readFile()
+      const data = await readBindingsForWrite(this.getFilePath(), () => this.readFile())
       const existing = data.bindings.find(
         (entry) => entry.projectId === input.projectId && entry.name === name
       )

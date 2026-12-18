@@ -30,4 +30,15 @@ describe('createSecretOutputRedactor', () => {
 
     expect(out).toBe('x[redacted:RUN]')
   })
+
+  it('masks occurrences that overlap across chunks whole', () => {
+    for (const [value, chunks] of [
+      ['aaaa', ['aaaa', 'aaa']],
+      ['abcXYZabc', ['abcXYZabc', 'XYZabc']]
+    ] as const) {
+      const redactor = createSecretOutputRedactor('RUN', value)
+      const out = [...chunks.map((chunk) => redactor.write(Buffer.from(chunk))), redactor.end()]
+      expect(out.join('')).toBe('[redacted:RUN]')
+    }
+  })
 })
