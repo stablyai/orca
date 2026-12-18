@@ -176,7 +176,8 @@ describe('worker-start Antigravity discovered effort validation', () => {
     expect(read).toHaveBeenCalledWith({
       agent: 'antigravity',
       waitForListing: true,
-      progress: false
+      progress: false,
+      verifiedOnly: true
     })
 
     const terminal = resolveAgentLaunchCommand({

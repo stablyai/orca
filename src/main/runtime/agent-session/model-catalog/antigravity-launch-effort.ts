@@ -90,7 +90,7 @@ export async function resolveAntigravityLaunchAcceptedEfforts(args: {
   const catalog = await args.runtime.structuredAgentModelCatalog?.().catch(() => undefined)
   const listing = catalog
     ? await catalog
-        .read({ agent: 'antigravity', waitForListing: true, progress: false })
+        .read({ agent: 'antigravity', waitForListing: true, progress: false, verifiedOnly: true })
         .catch(() => null)
     : null
   if (!listing || listing.origin === 'unknown') {

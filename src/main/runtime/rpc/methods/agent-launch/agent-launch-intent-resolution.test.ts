@@ -164,6 +164,12 @@ describe('resolveUnlaunchedIntent', () => {
           acceptedEfforts: ['low', 'medium', 'high', 'xhigh']
         }
       })
+      expect(terminal.readCatalog).toHaveBeenCalledWith({
+        agent: 'antigravity',
+        waitForListing: true,
+        progress: false,
+        verifiedOnly: true
+      })
 
       const chat = resolveAntigravity({
         surface: 'chat',
