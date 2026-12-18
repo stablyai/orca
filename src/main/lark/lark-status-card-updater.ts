@@ -28,15 +28,12 @@ export function buildLarkStatusCardUpdater(
   appId: string,
   answerDeliveryId: string,
   claimed: ClaimedLarkStatusCard | undefined,
-  patchKind: 'folded' | 'answer' = 'answer'
+  folded = false
 ): ((card: LarkCard2) => Promise<boolean>) | undefined {
   if (!claimed) {
     return undefined
   }
-  const alreadyDone =
-    patchKind === 'folded'
-      ? Boolean(claimed.alreadyFolded || claimed.alreadyPatched)
-      : claimed.alreadyPatched
+  const alreadyDone = folded ? Boolean(claimed.alreadyFolded) : claimed.alreadyPatched
   return alreadyDone
     ? async () => {
         await stateStore.flush({ throwOnError: true })
@@ -45,7 +42,7 @@ export function buildLarkStatusCardUpdater(
     : (card: LarkCard2) =>
         updateOrRecallStatusCard(client, stateStore, appId, claimed.messageId, card, {
           answerDeliveryId,
-          patchKind,
+          ...(folded ? { folded: true } : {}),
           releaseClaim: claimed.release
         })
 }
@@ -65,6 +62,8 @@ export async function deliverLarkTurnReply(params: {
     params
   const { outcome, answerDeliveryId } = fill
   const replyOpts = { replyInThreadDisabled, uuid: answerDeliveryId }
+  const updater = (folded = false) =>
+    buildLarkStatusCardUpdater(client, stateStore, appId, answerDeliveryId, claimed, folded)
   if (outcome === 'cancelled' || outcome === 'withdrawn') {
     const stoppedCard = buildSettledStatusCard({
       kind: 'stopped',
@@ -74,28 +73,13 @@ export async function deliverLarkTurnReply(params: {
     await deliverLarkCard(client, target, stoppedCard, {
       ...replyOpts,
       statusCardMessageId: claimed?.messageId,
-      updateStatusCard: buildLarkStatusCardUpdater(
-        client,
-        stateStore,
-        appId,
-        answerDeliveryId,
-        claimed,
-        'answer'
-      )
+      updateStatusCard: updater()
     })
     return
   }
   let folded = false
   if (claimed && !claimed.alreadyPatched) {
-    const foldCard = buildLarkStatusCardUpdater(
-      client,
-      stateStore,
-      appId,
-      answerDeliveryId,
-      claimed,
-      'folded'
-    )!
-    folded = await foldCard(
+    folded = await updater(true)!(
       buildSettledStatusCard({
         kind: resolveLarkSettledStatusKind(outcome),
         ...resolveLarkSettledTurnFields(fill, claimed)
@@ -103,13 +87,7 @@ export async function deliverLarkTurnReply(params: {
     )
   }
   const legacyInPlace = claimed?.alreadyPatched
-    ? {
-        statusCardMessageId: claimed.messageId,
-        updateStatusCard: async () => {
-          await stateStore.flush({ throwOnError: true })
-          return true
-        }
-      }
+    ? { statusCardMessageId: claimed.messageId, updateStatusCard: updater() }
     : undefined
   if (outcome === 'no_answer') {
     await deliverLarkCard(client, target, buildNoteCard(markdown), {

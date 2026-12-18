@@ -24,13 +24,6 @@ export type LarkCardStep = { title: string; status: 'completed' | 'in_progress' 
 
 export type LarkSettledStatusKind = 'done' | 'failed' | 'stopped'
 
-export type LarkAnswerWorkSummary = {
-  steps: readonly LarkCardStep[]
-  totalSteps?: number
-  totalStepsCapped?: boolean
-  tookMs?: number
-}
-
 export const LARK_CARD_SUMMARY_MAX_BYTES = 120
 const LARK_CARD_SUMMARY_SCAN_MAX_CHARS = 2_048
 export const LARK_STEP_TITLE_MAX_CHARS = 120
@@ -239,14 +232,17 @@ export function formatSettledStatusTitle(input: {
   return duration ? `${prefix} after ${duration}` : prefix
 }
 
-export function formatWorkSummaryTitle(workSummary: LarkAnswerWorkSummary): string {
-  return formatSettledStatusTitle({
-    kind: 'done',
-    stepsCount: workSummary.steps.length,
-    totalSteps: workSummary.totalSteps,
-    totalStepsCapped: workSummary.totalStepsCapped,
-    tookMs: workSummary.tookMs
-  })
+export function fitStepsToCardLimit(
+  steps: readonly LarkCardStep[],
+  make: (visibleSteps: readonly LarkCardStep[]) => LarkCard2
+): LarkCard2 {
+  let card = make(steps)
+  let keep = steps.length
+  while (keep > 0 && serializedCardByteLength(card) > LARK_CARD_MAX_BYTES) {
+    keep = Math.floor(keep / 2)
+    card = make(keep > 0 ? steps.slice(-keep) : [])
+  }
+  return card
 }
 
 export function buildStatusCard(input: {
@@ -307,11 +303,5 @@ export function buildStatusCard(input: {
     }
     return makeCard(elements, undefined, summary, 'compact')
   }
-  let card = make(steps)
-  let keep = steps.length
-  while (keep > 0 && serializedCardByteLength(card) > LARK_CARD_MAX_BYTES) {
-    keep = Math.floor(keep / 2)
-    card = make(keep > 0 ? steps.slice(-keep) : [])
-  }
-  return card
+  return fitStepsToCardLimit(steps, make)
 }

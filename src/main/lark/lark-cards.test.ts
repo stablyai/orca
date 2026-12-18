@@ -164,21 +164,10 @@ describe('Lark Card JSON 2.0 builder', () => {
     expect(JSON.stringify(card)).not.toContain('element_id')
   })
 
-  it('builds a done answer card with folded work summary panel, answer preview summary, and grey footer', () => {
+  it('builds a clean answer card with answer preview summary and grey footer', () => {
     const markdown =
       'The nightly export timed out after **120 s** because the query scans all historical rows.\n\n- **Cause:** Missing date filter.'
-    const card = buildAnswerCard({
-      markdown,
-      footerText: 'Scout',
-      workSummary: {
-        tookMs: 18_000,
-        steps: [
-          { title: 'Reading files', status: 'completed' },
-          { title: 'Searching files', status: 'completed' },
-          { title: 'Running a command', status: 'completed' }
-        ]
-      }
-    })
+    const card = buildAnswerCard({ markdown, footerText: 'Scout' })
 
     expect(card.schema).toBe('2.0')
     expect(card.config).toEqual({
@@ -190,46 +179,8 @@ describe('Lark Card JSON 2.0 builder', () => {
       }
     })
     expect(card.body.elements).toEqual([
-      {
-        tag: 'collapsible_panel',
-        expanded: false,
-        background_color: 'grey',
-        padding: '6px 10px',
-        border: { color: 'grey', corner_radius: '6px' },
-        header: {
-          title: { tag: 'plain_text', content: 'Worked for 18s · 3 steps' },
-          icon: {
-            tag: 'standard_icon',
-            token: 'down-small-ccm_outlined',
-            color: 'grey',
-            size: '14px 14px'
-          },
-          icon_position: 'right',
-          icon_expanded_angle: -180
-        },
-        elements: [
-          {
-            tag: 'markdown',
-            content: '✓ Reading files\n✓ Searching files\n✓ Running a command'
-          }
-        ]
-      },
       { tag: 'markdown', content: markdown },
       { tag: 'markdown', content: '<font color="grey">Scout</font>' }
-    ])
-  })
-
-  it('omits the folded summary panel on done answer cards when 0 steps ran', () => {
-    const card = buildAnswerCard({
-      markdown: 'All checks passed.',
-      footerText: 'Scout · Took 2s',
-      workSummary: { tookMs: 2_000, steps: [] }
-    })
-
-    expect(card.config.summary).toEqual({ content: 'All checks passed.' })
-    expect(card.body.elements).toEqual([
-      { tag: 'markdown', content: 'All checks passed.' },
-      { tag: 'markdown', content: '<font color="grey">Scout · Took 2s</font>' }
     ])
   })
 
@@ -296,14 +247,11 @@ describe('Lark Card JSON 2.0 builder', () => {
     )
 
     const doneSteps = buildLarkTurnSteps(state, { done: true })
-    const doneCard = buildAnswerCard({
-      markdown: 'All 30 files inspected.',
-      footerText: 'Scout',
-      workSummary: {
-        steps: doneSteps,
-        totalSteps: countLarkTurnSteps(state, doneSteps),
-        tookMs: 300_000
-      }
+    const doneCard = buildSettledStatusCard({
+      kind: 'done',
+      steps: doneSteps,
+      totalSteps: countLarkTurnSteps(state, doneSteps),
+      tookMs: 300_000
     })
     expect(doneCard.body.elements[0]).toEqual(
       expect.objectContaining({
@@ -314,34 +262,6 @@ describe('Lark Card JSON 2.0 builder', () => {
         })
       })
     )
-  })
-
-  it('sends an ~18 KB answer inline without the folded summary instead of falling back to reply.md', () => {
-    const markdown = 'a'.repeat(18 * 1024)
-    const steps = Array.from({ length: 40 }, (_, i) => ({
-      title: `检查步骤 ${i} ${'汉'.repeat(80)}`,
-      status: 'completed' as const
-    }))
-    const withSummary = buildAnswerCard({
-      markdown,
-      footerText: 'Scout',
-      workSummary: { steps, totalSteps: 40, tookMs: 42_000 }
-    })
-    expect(serializedCardByteLength(withSummary)).toBeGreaterThan(LARK_CARD_MAX_BYTES)
-
-    const delivery = prepareAnswerDelivery({
-      markdown,
-      footerText: 'Scout',
-      workSummary: { steps, totalSteps: 40, tookMs: 42_000 }
-    })
-    expect(delivery.mode).toBe('card')
-    if (delivery.mode === 'card') {
-      expect(serializedCardByteLength(delivery.card)).toBeLessThanOrEqual(LARK_CARD_MAX_BYTES)
-      expect(delivery.card.body.elements).toEqual([
-        { tag: 'markdown', content: markdown },
-        { tag: 'markdown', content: '<font color="grey">Scout</font>' }
-      ])
-    }
   })
 
   it('clamps top-row status text to one line, escapes markdown in step titles, and cuts step titles at 120 characters', () => {
@@ -461,12 +381,18 @@ describe('Lark Card JSON 2.0 builder', () => {
     expect(serializedCardByteLength(statusCard)).toBeLessThanOrEqual(LARK_CARD_MAX_BYTES)
 
     const startedDelivery = performance.now()
+    const settledCard = buildSettledStatusCard({
+      kind: 'done',
+      steps: buildLarkTurnSteps(state, { done: true }),
+      totalSteps,
+      tookMs: 90_000
+    })
     const delivery = prepareAnswerDelivery({
       markdown: `a\n${' \n'.repeat(1021)}${'x'.repeat(30_000)}`,
-      footerText: 'Scout',
-      workSummary: { steps: buildLarkTurnSteps(state, { done: true }), totalSteps, tookMs: 90_000 }
+      footerText: 'Scout'
     })
     expect(performance.now() - startedDelivery).toBeLessThan(20)
+    expect(serializedCardByteLength(settledCard)).toBeLessThanOrEqual(LARK_CARD_MAX_BYTES)
     expect(delivery.mode).toBe('file_upload')
     if (delivery.mode === 'file_upload') {
       expect(serializedCardByteLength(delivery.summaryCard)).toBeLessThanOrEqual(
@@ -559,15 +485,12 @@ describe('Lark Card JSON 2.0 builder', () => {
       })
     )
     expect(
-      buildAnswerCard({
-        markdown: 'Done.',
-        footerText: 'Scout',
-        workSummary: {
-          steps: buildLarkTurnSteps(largeState, { done: true }),
-          totalSteps: saturated.totalSteps,
-          totalStepsCapped: saturated.capped,
-          tookMs: 6_000_000
-        }
+      buildSettledStatusCard({
+        kind: 'done',
+        steps: buildLarkTurnSteps(largeState, { done: true }),
+        totalSteps: saturated.totalSteps,
+        totalStepsCapped: saturated.capped,
+        tookMs: 6_000_000
       }).body.elements[0]
     ).toEqual(
       expect.objectContaining({

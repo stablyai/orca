@@ -238,7 +238,7 @@ function collectAnswered(
       const confirmedMatch = Boolean(
         card.patchConfirmed && answerId && card.patchedAnswerDeliveryId === answerId
       )
-      const alreadyFolded = confirmedMatch && card.patchKind === 'folded'
+      const alreadyFolded = confirmedMatch && Boolean(card.patchFolded)
       byId.set(card.messageId, {
         appId: card.appId,
         messageId: card.messageId,

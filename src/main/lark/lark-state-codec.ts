@@ -32,7 +32,7 @@ export type LarkPendingStatusCard = {
   createdAt: number
   patchedAnswerDeliveryId?: string
   patchConfirmed?: boolean
-  patchKind?: 'folded' | 'answer'
+  patchFolded?: boolean
   steps?: LarkCardStep[]
   stepCount?: number
   stepCountCapped?: boolean
@@ -84,7 +84,7 @@ const LarkPendingStatusCardSchema = lazyZodSchema(() =>
     createdAt: z.number(),
     patchedAnswerDeliveryId: z.string().optional(),
     patchConfirmed: z.boolean().optional(),
-    patchKind: z.enum(['folded', 'answer']).optional(),
+    patchFolded: z.boolean().optional(),
     steps: z.array(LarkCardStepSchema).optional(),
     stepCount: z.number().int().nonnegative().optional(),
     stepCountCapped: z.boolean().optional()

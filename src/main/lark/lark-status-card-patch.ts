@@ -114,7 +114,7 @@ function findPendingCard(
 type CardPatchState = {
   patchedAnswerDeliveryId?: string
   patchConfirmed?: boolean
-  patchKind?: 'folded' | 'answer'
+  patchFolded?: boolean
 }
 
 function writeCardPatchStateInMemory(
@@ -127,7 +127,7 @@ function writeCardPatchStateInMemory(
   if (!existing) {
     return false
   }
-  const { patchedAnswerDeliveryId: _p, patchConfirmed: _c, patchKind: _k, ...base } = existing
+  const { patchedAnswerDeliveryId: _p, patchConfirmed: _c, patchFolded: _f, ...base } = existing
   stateStore.upsertPendingStatusCard({ ...base, ...patch })
   return true
 }
@@ -153,11 +153,11 @@ export async function updateOrRecallStatusCard(
   card: LarkCard2,
   options: {
     answerDeliveryId?: string
-    patchKind?: 'folded' | 'answer'
+    folded?: boolean
     releaseClaim?: () => void
   } = {}
 ): Promise<boolean> {
-  const { answerDeliveryId, patchKind, releaseClaim } = options
+  const { answerDeliveryId, folded, releaseClaim } = options
   const key = pairKey(appId, messageId)
   if (
     stateStore &&
@@ -175,7 +175,7 @@ export async function updateOrRecallStatusCard(
         await setCardPatchState(stateStore, appId, messageId, {
           patchedAnswerDeliveryId: answerDeliveryId,
           patchConfirmed: false,
-          ...(patchKind ? { patchKind } : {})
+          ...(folded ? { patchFolded: true } : {})
         })
       }
     }
@@ -186,7 +186,7 @@ export async function updateOrRecallStatusCard(
         await setCardPatchState(stateStore, appId, messageId, {
           patchedAnswerDeliveryId: answerDeliveryId,
           patchConfirmed: true,
-          ...(patchKind ? { patchKind } : {})
+          ...(folded ? { patchFolded: true } : {})
         })
       } else {
         stateStore.removePendingStatusCard(appId, messageId)

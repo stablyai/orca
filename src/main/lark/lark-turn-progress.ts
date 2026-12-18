@@ -4,8 +4,7 @@ import {
   LARK_MAX_EXACT_STEP_COUNT,
   LARK_STEP_TITLE_MAX_CHARS,
   clipCardChars,
-  type LarkCardStep,
-  type LarkSettledStatusKind
+  type LarkCardStep
 } from './lark-progress-cards'
 
 export type LarkTurnActivityState = {
@@ -159,10 +158,7 @@ export function buildLarkTurnSteps(
   return steps
 }
 
-export function resolveLarkSettledStatusKind(outcome: string): LarkSettledStatusKind {
-  if (outcome === 'cancelled' || outcome === 'withdrawn') {
-    return 'stopped'
-  }
+export function resolveLarkSettledStatusKind(outcome: string): 'done' | 'failed' {
   if (
     outcome === 'failed' ||
     outcome === 'interrupted' ||
