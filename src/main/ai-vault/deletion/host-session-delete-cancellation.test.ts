@@ -7,7 +7,10 @@ import {
   getRemoteAiVaultSessionDeleteDeps,
   removeAiVaultSessionPathPermanently
 } from './ai-vault-remote-delete-registry'
-import { deleteHostAiVaultSessionsPermanently } from './host-session-delete'
+import {
+  deleteAiVaultSessionForRemoteClient,
+  deleteHostAiVaultSessionsPermanently
+} from './host-session-delete'
 
 it('invalidates an already deleted transcript when the next safety check aborts', async () => {
   const root = mkdtempSync(join(tmpdir(), 'orca-transcript-cancel-'))
@@ -46,6 +49,39 @@ it('invalidates an already deleted transcript when the next safety check aborts'
     expect(existsSync(first)).toBe(false)
     expect(existsSync(second)).toBe(true)
     expect(invalidated).toEqual([first])
+  } finally {
+    configureRemoteAiVaultSessionDelete(previousDeps)
+    vi.unstubAllEnvs()
+    rmSync(root, { recursive: true, force: true })
+  }
+})
+
+it('signals the desktop only after a paired deletion succeeds and its cache is invalidated', async () => {
+  const root = mkdtempSync(join(tmpdir(), 'orca-paired-delete-'))
+  const previousDeps = getRemoteAiVaultSessionDeleteDeps()
+  const events: string[] = []
+  vi.stubEnv('CLAUDE_CONFIG_DIR', root)
+  try {
+    const project = join(root, 'projects', 'example')
+    mkdirSync(project, { recursive: true })
+    const filePath = join(project, '00000003-0000-4000-8000-000000000000.jsonl')
+    writeFileSync(filePath, '{}\n')
+    configureRemoteAiVaultSessionDelete({
+      removePath: removeAiVaultSessionPathPermanently,
+      invalidateBackgroundCache: async () => {
+        events.push('invalidated')
+      },
+      onRemoteDelete: () => {
+        events.push('notify')
+      }
+    })
+    const rejected = await deleteAiVaultSessionForRemoteClient({ agent: 'claude', filePath: '' })
+    expect(rejected.outcome).toBe('rejected')
+    expect(events).toEqual([])
+    const result = await deleteAiVaultSessionForRemoteClient({ agent: 'claude', filePath })
+    expect(result.outcome).toBe('deleted')
+    expect(existsSync(filePath)).toBe(false)
+    expect(events).toEqual(['invalidated', 'notify'])
   } finally {
     configureRemoteAiVaultSessionDelete(previousDeps)
     vi.unstubAllEnvs()

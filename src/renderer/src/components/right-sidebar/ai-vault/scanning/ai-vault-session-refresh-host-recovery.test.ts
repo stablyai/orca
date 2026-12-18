@@ -48,7 +48,6 @@ vi.mock('./ai-vault-association-observation', () => ({
   useAiVaultAssociationObservation: () => harness.associations
 }))
 vi.mock('./use-ai-vault-partial-sessions', () => ({ useAiVaultPartialSessions: () => {} }))
-vi.mock('./ai-vault-new-session-rescan', () => ({ useAiVaultNewSessionRescan: () => {} }))
 vi.mock('./ai-vault-saved-session-lists', () => ({ saveAiVaultSessionList: async () => {} }))
 vi.mock('./ai-vault-session-publication-gate', () => ({
   AiVaultSessionPublicationGate: class {
@@ -278,4 +277,32 @@ describe('useAiVaultSessionRefresh wake intent', () => {
     regainContact()
     expect(sent()).toEqual([asPoll(false), asPoll(true)])
   })
+})
+
+it('hides the sidebar on a paired delete until a post-delete scan publishes', async () => {
+  let deleted: (() => void) | undefined
+  const onLocalSessionDeleted = (listener: () => void) => {
+    deleted = listener
+    return () => {
+      deleted = undefined
+    }
+  }
+  vi.stubGlobal('api', { aiVault: { onLocalSessionDeleted, cancelListSessions: async () => {} } })
+  const view = renderHook(() =>
+    useAiVaultSessionRefresh([], LOCAL_EXECUTION_HOST_ID, 250, false, 'transient-local')
+  )
+  const result = { ...hostIssueResult(), issues: [] }
+  await answerScan(result)
+  expect(view.result.current.scanResult).not.toBeNull()
+  act(() => {
+    void view.result.current.refresh()
+  })
+  act(() => deleted?.())
+  expect(view.result.current.scanResult).toBeNull()
+  await answerScan(result)
+  expect(view.result.current.scanResult).toBeNull()
+  await answerScan(result)
+  expect(view.result.current.scanResult).not.toBeNull()
+  view.unmount()
+  expect(deleted).toBeUndefined()
 })

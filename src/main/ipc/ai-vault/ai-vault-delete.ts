@@ -18,6 +18,7 @@ export type RuntimeAiVaultSessionDeleter = (
 
 // Inject invalidation because ai-vault.ts owns the multi-host cache choice.
 type AiVaultDeleteDeps = {
+  onRemoteDelete?: () => void
   invalidateMultiHostListCache: () => void
   invalidateBackgroundCache?: (paths: string[]) => Promise<void>
   ensureStructuredSessionOwnership?: () => Promise<void>
@@ -40,7 +41,10 @@ const unavailableTrash: AiVaultSessionPathRemover = () =>
 export function registerAiVaultDeleteHandler(
   deps: AiVaultDeleteDeps,
   ipc: IpcHandleRegistrar,
-  options?: Pick<AiVaultDeleteDeps, 'removePath' | 'ensureStructuredSessionOwnership'>
+  options?: Pick<
+    AiVaultDeleteDeps,
+    'removePath' | 'ensureStructuredSessionOwnership' | 'onRemoteDelete'
+  >
 ): void {
   const wiredDeps: AiVaultDeleteDeps = {
     ...deps,
@@ -54,6 +58,7 @@ export function registerAiVaultDeleteHandler(
   // A paired client deleting on this desktop gets the same Trash and cache fencing as a local delete.
   configureRemoteAiVaultSessionDelete({
     removePath: wiredDeps.removePath ?? unavailableTrash,
+    onRemoteDelete: options?.onRemoteDelete ?? deps.onRemoteDelete,
     invalidateMultiHostListCache: wiredDeps.invalidateMultiHostListCache,
     invalidateBackgroundCache: wiredDeps.invalidateBackgroundCache
   })

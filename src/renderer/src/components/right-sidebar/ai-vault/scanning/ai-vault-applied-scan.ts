@@ -62,6 +62,10 @@ function useTransientSessionDeletions(
   enabled: boolean,
   refreshId: RefObject<number>
 ) {
+  // A paired deletion carries no transcript identifiers. Hide the old snapshot, including
+  // any scan already in flight, until a scan started after invalidation succeeds.
+  const [invalidatedAt, setInvalidatedAt] = useState<number | null>(null)
+  const invalidate = useCallback(() => setInvalidatedAt(refreshId.current), [refreshId])
   const [deleted, setDeleted] = useState<ReadonlyMap<string, number>>(() => new Map())
   useEffect(() => {
     if (!enabled) {
@@ -83,11 +87,12 @@ function useTransientSessionDeletions(
 
   // A full scan started after deletion may rediscover a legitimately restored transcript.
   const acceptScan = useCallback((id: number) => {
+    setInvalidatedAt((at) => (at !== null && id > at ? null : at))
     setDeleted((previous) =>
       previous.size ? new Map([...previous].filter(([, at]) => at >= id)) : previous
     )
   }, [])
-  return { visible, acceptScan }
+  return { visible: enabled && invalidatedAt !== null ? null : visible, acceptScan, invalidate }
 }
 
 export function useAppliedAiVaultScan(
@@ -96,6 +101,7 @@ export function useAppliedAiVaultScan(
   initialScan?: () => AiVaultAppliedScan | null
 ): {
   scan: AiVaultAppliedScan | null
+  invalidate: () => void
   acceptScan: (id: number) => void
   applyScan: (applied: AiVaultAppliedScan, onApplied?: (result: AiVaultListResult) => void) => void
 } {
@@ -121,6 +127,10 @@ export function useAppliedAiVaultScan(
     },
     []
   )
-  const { visible, acceptScan } = useTransientSessionDeletions(scan, transient, refreshId)
-  return { scan: visible, applyScan, acceptScan }
+  const { visible, acceptScan, invalidate } = useTransientSessionDeletions(
+    scan,
+    transient,
+    refreshId
+  )
+  return { scan: visible, applyScan, acceptScan, invalidate }
 }

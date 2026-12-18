@@ -37,13 +37,22 @@ export {
 } from './ai-vault-remote-delete-registry'
 
 /** A paired client's delete: never trust its host stamp, only this host's own files. */
-export function deleteAiVaultSessionForRemoteClient(
+export async function deleteAiVaultSessionForRemoteClient(
   args: Omit<AiVaultDeleteSessionArgs, 'executionHostId'>
 ): Promise<AiVaultDeleteSessionResult> {
-  return deleteHostAiVaultSession(
+  const deps = getRemoteAiVaultSessionDeleteDeps()
+  const result = await deleteHostAiVaultSession(
     { ...args, executionHostId: LOCAL_EXECUTION_HOST_ID },
-    getRemoteAiVaultSessionDeleteDeps()
+    deps
   )
+  if (result.outcome === 'deleted') {
+    try {
+      deps.onRemoteDelete?.()
+    } catch (error) {
+      console.warn('[ai-vault] could not notify desktop of session deletion', error)
+    }
+  }
+  return result
 }
 
 /** Validate against this host's roots, delete, then invalidate caches so the row cannot resurrect. */

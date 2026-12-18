@@ -75,6 +75,7 @@ type AiVaultHandlerOptions = AiVaultSessionSources &
   AiVaultResumeHandlerOptions & {
     getUserDataPath?: () => string
     removePath?: AiVaultSessionPathRemover
+    onRemoteDelete?: () => void
     broadcastScanProgress?: (update: AiVaultScanProgressUpdate) => void
     broadcastScanPartialSessions?: (update: AiVaultScanPartialSessionsUpdate) => void
     getActiveRuntimeAiVaultHostInfos?: () =>

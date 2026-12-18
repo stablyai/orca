@@ -26,7 +26,6 @@ import {
   readCachedAiVaultSessionList,
   readLastAiVaultSessionList
 } from './ai-vault-session-list-request'
-import { useAiVaultNewSessionRescan } from './ai-vault-new-session-rescan'
 import { saveAiVaultSessionList } from './ai-vault-saved-session-lists'
 import { useAiVaultAssociationObservation } from './ai-vault-association-observation'
 import { createNonSecureContextUuid as createBrowserUuid } from '../../../../../../shared/identifiers/non-secure-context-uuid'
@@ -53,11 +52,12 @@ export function useAiVaultSessionRefresh(
   const scanScopeKey = `${aiVaultSessionResultCacheKey(executionHostScope, scopePaths, scopeOnly)}\n${sessionLimit}`
   // A return to the panel opens on the list this scope already holds instead of a skeleton.
   const refreshIdRef = useRef(0)
-  const { scan, applyScan, acceptScan } = useAppliedAiVaultScan(transient, refreshIdRef, () => {
+  const appliedScan = useAppliedAiVaultScan(transient, refreshIdRef, () => {
     const request = { scopePaths, scopeOnly, executionHostScope, sessionLimit }
     const result = readCachedAiVaultSessionList({ ...request, transientLocalList: transient })
     return result && { result, limit: sessionLimit, scopeKey: scanScopeKey, scopeOnly }
   })
+  const { scan, applyScan, acceptScan, invalidate } = appliedScan
   const associations = useAiVaultAssociationObservation(executionHostScope)
   const associationsRef = useRef(associations)
   const [loading, setLoading] = useState(false)
@@ -309,9 +309,7 @@ export function useAiVaultSessionRefresh(
 
   // Retry relay-readiness errors and unreachable runtime hosts on host events; otherwise startup/reconnect failures persist.
   const contacts = shown?.runtimeHostIssueContacts
-  useAiVaultSessionHostRefreshEvents(error, refresh, contacts, !transient)
-
-  useAiVaultNewSessionRescan(refresh, mode)
+  useAiVaultSessionHostRefreshEvents(error, refresh, contacts, transient ? invalidate : undefined)
 
   // A stale list keeps the scope pending, so it shows as refreshing until the rescan answers.
   const scopePending =

@@ -174,6 +174,8 @@ export const aiVaultApi = {
     ipcRenderer.invoke('aiVault:getFirstUserPrompt', args),
   deleteSession: (args: AiVaultDeleteSessionArgs): Promise<AiVaultDeleteSessionResult> =>
     ipcRenderer.invoke('aiVault:deleteSession', args),
+  onLocalSessionDeleted: (callback: () => void): (() => void) =>
+    subscribeToIpc('aiVault:localSessionDeleted', () => callback()),
   onWindowFocused: (callback: () => void): (() => void) => {
     const listener = (_event: Electron.IpcRendererEvent) => callback()
     return subscribeToIpc('aiVault:windowFocused', listener)

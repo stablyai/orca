@@ -11,7 +11,7 @@ import {
 export function useAiVaultNewSessionRescan(
   refresh: (args: { background: true; force: true; poll: true }) => Promise<void>,
   mode: AiVaultListMode
-): void {
+): () => void {
   // The budget is shared across remounts so session creation cannot amplify full scans; a throttled
   // rescan waits for budget rather than leaving new sessions invisible.
   const forcedRescanTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
@@ -63,4 +63,6 @@ export function useAiVaultNewSessionRescan(
     }
     requestForcedRescan()
   }, [agentSessionIdsKey, requestForcedRescan])
+
+  return requestForcedRescan
 }
