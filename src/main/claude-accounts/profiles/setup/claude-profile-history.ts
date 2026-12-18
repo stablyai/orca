@@ -27,18 +27,20 @@ export const CLAUDE_PROFILE_HISTORY_DIRS = [
   'transcripts'
 ] as const
 
-const HISTORY_SURFACES: ReadonlySet<string> = new Set([
+// History may stay private (say across filesystems), and `hooks` is also Orca's own hook install,
+// whose result replaces the link's; neither should hold up a folder switch.
+const NON_BLOCKING_SURFACES: ReadonlySet<string> = new Set([
   ...CLAUDE_PROFILE_HISTORY_DIRS,
   'sessions',
   'history.jsonl',
   'hooks'
 ])
 
-/** Whether a configuration surface (a link, copy, settings or state) failed; history may stay private. */
-export function configFailed(report: ClaudeProfileReport): boolean {
-  return Object.entries(report.surfaces).some(
-    ([name, outcome]) => outcome === 'failed' && !HISTORY_SURFACES.has(name)
-  )
+/** Configuration surfaces (links, copies, settings or state) that failed. */
+export function failedConfigSurfaces(report: Pick<ClaudeProfileReport, 'surfaces'>): string[] {
+  return Object.entries(report.surfaces)
+    .filter(([name, outcome]) => outcome === 'failed' && !NON_BLOCKING_SURFACES.has(name))
+    .map(([name]) => name)
 }
 
 /** Link the default home's `name` folder in place of the profile's, moving its entries there. */

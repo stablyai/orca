@@ -5,9 +5,18 @@ import { getClaudeAgentViewService } from '../../../claude/agent-view/agent-view
 import { removeClaudeAccountFolder } from '../../sign-in/claude-account-folder'
 import { claudeProfileMarkerPath, type ClaudeProfileDescriptor } from '../claude-profile-paths'
 import type { ClaudeProfileSetupReport } from '../setup/claude-profile-setup'
+import { failedConfigSurfaces } from '../setup/claude-profile-history'
 import { claudeProfileSetupFailed } from './claude-profile-launch-errors'
 import { isDirectory } from '../claude-profile-homes'
 import type { ClaudeConfigDirRoutes } from './claude-profile-config-dirs'
+
+/** Names what a folder switch could not share, so the user can fix that item. */
+function unsharedMessage(report: ClaudeProfileSetupReport | null): string | undefined {
+  const names = report?.switchPending ? failedConfigSurfaces(report) : []
+  return names.length > 0
+    ? `Can't share ${names.slice(0, 3).join(', ')} from the chosen folder.`
+    : undefined
+}
 
 /** First construction requires setup; a prepared profile keeps its existing bounded refresh behavior. */
 export async function prepareClaudeProfileForLaunch(
@@ -25,7 +34,7 @@ export async function prepareClaudeProfileForLaunch(
     const report = await setUp(profile).catch(() => null)
     // A usable profile still holding links into its old folder has not finished switching.
     if (report?.outcome !== 'prepared' || report.switchPending) {
-      throw claudeProfileSetupFailed()
+      throw claudeProfileSetupFailed(unsharedMessage(report))
     }
     return
   }
@@ -122,7 +131,7 @@ export async function prepareClaudeAccount(args: {
   const report = await args.setUp().catch(() => null)
   // A repoint saves a folder choice, so it must not succeed while the old folder's links remain.
   if (report?.outcome !== 'prepared' || (args.onlyIfExisting && report.switchPending)) {
-    throw new Error(CLAUDE_PROFILE_SETUP_FAILED_MESSAGE)
+    throw new Error(unsharedMessage(report) ?? CLAUDE_PROFILE_SETUP_FAILED_MESSAGE)
   }
   return args.profile.home
 }

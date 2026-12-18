@@ -367,6 +367,20 @@ describe('Managed account config folder', () => {
     expect(await router.configDirs.sourceChanged('acct', home, false)).toBe(false)
   })
 
+  it('names the item it could not share when a folder save is refused', async () => {
+    const { router, store, personal } = managedRouter(async () => ({
+      outcome: 'prepared',
+      switchPending: true,
+      surfaces: { 'notes.md': 'failed', projects: 'failed' },
+      warnings: []
+    }))
+    signIn(router)
+    installClaudeProfileRouter(router)
+    await expect(
+      saveClaudeConfigDir(store, () => ({ accounts: [], activeAccountId: null }), 'acct', personal)
+    ).rejects.toThrow("Can't share notes.md from the chosen folder.")
+  })
+
   it('gives up a launch when the selection keeps moving during its checks', async () => {
     const { router, store } = managedRouter(undefined)
     signIn(router)
