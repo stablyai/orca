@@ -213,4 +213,57 @@ describe('closing unmounted host editor tabs (#72360)', () => {
     expect(store.getWorkspaceSession().unifiedTabs?.[wt] ?? []).toEqual([])
     expect(store.getWorkspaceSession().openFilesByWorktree?.[wt] ?? []).toEqual([])
   })
+
+  it('rethrows the window error instead of reporting committed close when the tab is absent from main layout', async () => {
+    let releaseWindow!: () => void
+    let notifyAwaiting!: () => void
+    const awaitingWindow = new Promise<void>((resolve) => {
+      notifyAwaiting = resolve
+    })
+    const windowGate = new Promise<void>((resolve) => {
+      releaseWindow = resolve
+    })
+    const closeSessionTab = async () => {
+      notifyAwaiting()
+      await windowGate
+      throw new Error(SESSION_TAB_NOT_FOUND_ERROR)
+    }
+    const { dir, store, wt, runtime } = await createHostRuntime(closeSessionTab)
+    const filePath = join(dir, 'GONE.md')
+    const keepPath = join(dir, 'KEEP.md')
+
+    await runtime.applyLayoutCommand({
+      type: 'openEditorTab',
+      workspace: wt,
+      tabId: 'tab-gone',
+      contentType: 'editor',
+      file: { filePath, relativePath: 'GONE.md', language: 'markdown' }
+    })
+    await runtime.applyLayoutCommand({
+      type: 'openEditorTab',
+      workspace: wt,
+      tabId: 'tab-keep',
+      contentType: 'editor',
+      file: { filePath: keepPath, relativePath: 'KEEP.md', language: 'markdown' }
+    })
+    await expect
+      .poll(async () => (await runtime.listMobileSessionTabs(`id:${wt}`)).tabs.map((t) => t.id))
+      .toEqual(['tab-gone', 'tab-keep'])
+
+    const closePromise = runtime.closeMobileSessionTab(`id:${wt}`, 'tab-gone', {
+      reason: 'user',
+      person: 'owner'
+    })
+    await awaitingWindow
+    await runtime.applyLayoutCommand({
+      type: 'closeTabs',
+      workspace: wt,
+      tabIds: ['tab-gone'],
+      force: true
+    })
+    releaseWindow()
+
+    await expect(closePromise).rejects.toThrow(SESSION_TAB_NOT_FOUND_ERROR)
+    expect(store.getWorkspaceSession().unifiedTabs?.[wt]?.map((t) => t.id)).toEqual(['tab-keep'])
+  })
 })

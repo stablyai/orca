@@ -239,12 +239,13 @@ export function keptAfterEditorClose<F extends FileOwner>(
   return (file) => !closed.has(file) || shown.has(file)
 }
 
-/** Whether another editor tab in the workspace holds the same file record as `tabId`. */
+/** Whether another non-preview editor tab in the workspace holds the same file record as `tabId`. */
 export function hasOtherEditorView<F extends FileOwner>(
   workspace: {
     worktreeId: string
     tabs: readonly { id: string; entityId: string; kind?: string; contentType?: string }[]
     editorFiles?: readonly F[]
+    editorViews?: Readonly<Record<string, { view: { mode: string } }>>
   },
   tabId: string,
   entityId: string
@@ -257,6 +258,7 @@ export function hasOtherEditorView<F extends FileOwner>(
     (entry) =>
       entry.id !== tabId &&
       (entry.kind === 'editor' || entry.contentType === 'editor') &&
+      workspace.editorViews?.[entry.id]?.view.mode !== 'markdown-preview' &&
       editorTabNamesFile(workspace, entry.entityId, file)
   )
 }

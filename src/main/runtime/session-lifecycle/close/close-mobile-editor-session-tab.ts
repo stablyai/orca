@@ -19,7 +19,7 @@ export type MobileEditorSessionTab = RuntimeMobileSessionMarkdownTab | RuntimeMo
 
 export type MobileEditorSessionCloseOps = {
   closeSessionTabInWindow?: (tabId: string, worktreeId: string) => void | Promise<void>
-  ownsMainLayoutWorkspace: (worktreeId: string) => boolean
+  ownsMainLayoutTab: (worktreeId: string, tabId: string) => boolean
   applyLayoutCommand: (command: WindowLayoutCommand) => Promise<LayoutApplyReply>
 }
 
@@ -60,7 +60,7 @@ async function closeEditorRowInMainLayout(
   tab: MobileEditorSessionTab,
   force: boolean | undefined
 ): Promise<true | null> {
-  if (!ops.ownsMainLayoutWorkspace(worktreeId)) {
+  if (!ops.ownsMainLayoutTab(worktreeId, tab.id)) {
     return null
   }
   const isDirty =
