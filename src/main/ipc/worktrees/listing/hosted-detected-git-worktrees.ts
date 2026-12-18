@@ -13,7 +13,7 @@ import { projectWorktreeLineageWithHostPeers } from '../../../workspaces/catalog
 import { getRepoOwnedWorktreeMeta } from '../../../workspaces/catalog/worktree-metadata-ownership'
 import {
   isWorktreeCatalogHostAvailable,
-  requestDetectedGitWorktreesFromWorker
+  requestDetectedGitWorktrees
 } from '../../../workspaces/catalog/worker/worktree-catalog-host-transport'
 import {
   computeWorktreeListingMetaFlags,
@@ -126,7 +126,7 @@ export async function buildDetectedGitWorktreesAsync(
     }
   })
   try {
-    const result = await requestDetectedGitWorktreesFromWorker({
+    const result = await requestDetectedGitWorktrees({
       repo: toDetectedListingRepoSnapshot(repo),
       settings: { worktreeVisibilityDefaults, workspaceDir, nestWorkspaces, workspaceDirHistory },
       gitWorktrees,

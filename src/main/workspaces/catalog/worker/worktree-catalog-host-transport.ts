@@ -1,3 +1,4 @@
+import type { trySidecarCatalog } from './worktree-catalog-sidecar'
 import { getRepoExecutionHostId } from '../../../../shared/execution-host/execution-host'
 import { unrefTimer } from '../../../../shared/timers/unref-timer'
 import {
@@ -7,15 +8,12 @@ import {
 import {
   MAX_CACHED_IMPORTED_PATH_REPOS,
   setBoundedLruEntry,
-  type BuildDetectedGitWorktreesRequest,
+  type WorktreeCatalogInput,
   type BuildDetectedGitWorktreesResult,
   type ImportedExternalWorktreePathsSync
 } from './worktree-catalog-worker-protocol'
 
 type WorktreeCatalogWorkerSpawner = () => HostedWorkerThread
-type WorkerInput = Omit<BuildDetectedGitWorktreesRequest, 'type' | 'reqId' | 'importedPaths'> & {
-  importedExternalWorktreePaths?: readonly string[]
-}
 
 const LIMIT_MS = { timeout: 15_000, idle: 15_000, exitWindow: 60_000, cooldown: 5 * 60_000 }
 const MAX_UNEXPECTED_EXITS = 5
@@ -30,6 +28,7 @@ type CatalogWorker = {
   pending: Map<number, PendingRequest>
   syncedImportsByKey: Map<string, number>
 }
+let sidecar: { request: typeof trySidecarCatalog; stop: AbortController } | undefined
 let spawner: WorktreeCatalogWorkerSpawner | null = null
 let worker: CatalogWorker | null = null
 let nextReqId = 0
@@ -134,7 +133,12 @@ function handleMessage(instance: CatalogWorker, raw: unknown, release?: () => vo
   }
 }
 
-export function setWorktreeCatalogWorkerSpawner(next: WorktreeCatalogWorkerSpawner | null): void {
+export function setWorktreeCatalogWorkerSpawner(
+  next: WorktreeCatalogWorkerSpawner | null,
+  request?: typeof trySidecarCatalog
+): void {
+  sidecar?.stop.abort()
+  sidecar = request ? { request, stop: new AbortController() } : undefined
   spawner = next
   shuttingDown = false
   degradedUntilMs = 0
@@ -156,6 +160,7 @@ export function retireWorktreeCatalogWorker(thread: HostedWorkerThread): void {
 }
 
 export function shutdownWorktreeCatalogWorkerTransport(): void {
+  sidecar?.stop.abort()
   shuttingDown = true
   for (const instance of liveWorkers) {
     dropWorker(instance, new Error('Worktree catalog worker shutting down'), false)
@@ -165,8 +170,30 @@ export const isWorktreeCatalogHostAvailable = (): boolean =>
   spawner !== null && !shuttingDown && Date.now() >= degradedUntilMs
 export const hasLiveWorktreeCatalogWorker = (): boolean => worker !== null
 
+export async function requestDetectedGitWorktrees(
+  input: WorktreeCatalogInput
+): Promise<Pick<BuildDetectedGitWorktreesResult, 'rows' | 'collapsedDuplicates'>> {
+  if (sidecar && isWorktreeCatalogHostAvailable()) {
+    const { request, stop } = sidecar
+    try {
+      const pending = request(input, stop.signal)
+      if (pending) {
+        const rows = await pending
+        stop.signal.throwIfAborted()
+        if (rows) {
+          return { rows, collapsedDuplicates: false }
+        }
+      }
+    } catch {
+      // A failed projection may still run on the host unless its owner has shut down.
+      stop.signal.throwIfAborted()
+    }
+  }
+  return requestDetectedGitWorktreesFromWorker(input)
+}
+
 export function requestDetectedGitWorktreesFromWorker(
-  input: WorkerInput
+  input: WorktreeCatalogInput
 ): Promise<BuildDetectedGitWorktreesResult> {
   if (!isWorktreeCatalogHostAvailable() || !spawner) {
     return Promise.reject(new Error('Worktree catalog utility host unavailable'))

@@ -11,6 +11,7 @@ const CAPABILITIES: &[&str] = &[
     "directory",
     #[cfg(target_os = "linux")]
     "socket-holders",
+    "catalog",
 ];
 
 #[derive(Deserialize)]
@@ -60,6 +61,7 @@ fn dispatch(op: &str, input: Value) -> Option<Value> {
         "directory" if !cfg!(target_os = "macos") => directory(input),
         #[cfg(target_os = "linux")]
         "socket-holders" => crate::socket_holders::list(input),
+        "catalog" => crate::catalog::list(input),
         _ => None,
     }
 }

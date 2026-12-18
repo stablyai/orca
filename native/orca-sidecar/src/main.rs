@@ -1,4 +1,5 @@
 mod canary;
+mod catalog;
 mod filter;
 #[cfg(target_os = "linux")]
 mod linux_inotify;
