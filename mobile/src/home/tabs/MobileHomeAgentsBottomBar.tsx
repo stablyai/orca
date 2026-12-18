@@ -176,7 +176,7 @@ function AgentsFilterSheet({
     const names = labelCounts(computers.map((computer) => computer.label))
     const labelKey = (host: AgentExecutionHost) => JSON.stringify([host.computerId, host.label])
     const labels = labelCounts(options.map(labelKey))
-    const keyOf = (host: AgentExecutionHost) => JSON.stringify([host.computerId, host.id])
+    const keyOf = (host: AgentExecutionHost) => JSON.stringify([host.computerId, host.id, host.via])
     const selectedKey = missing ? 'missing' : selected && keyOf(selected)
     function row(host: AgentExecutionHost, subtitle?: string, disabled = false) {
       const key = disabled ? 'missing' : keyOf(host)
@@ -208,7 +208,7 @@ function AgentsFilterSheet({
             computer &&
             t('agents.filterSheet.viaComputer', 'Via {{computer}}', { computer: computer.label })
           const endpoint = computer && names.get(computer.label) !== 1 && computer.subtitle
-          const id = remote && labels.get(labelKey(host)) !== 1 && host.id
+          const id = remote && labels.get(labelKey(host)) !== 1 && (host.via ?? host.id)
           return row(host, [via, endpoint, id].filter(Boolean).join(' · ') || undefined)
         })}
       </ListGroup>

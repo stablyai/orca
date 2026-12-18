@@ -1,8 +1,9 @@
 import { formatAgentTypeLabel } from '../../../src/shared/agent-status/presentation/agent-type-label'
+import { getSshTargetIdForExecutionHost } from '../../../src/shared/execution-host/execution-host'
 import { toComposedSearchQuery } from '../../../src/shared/quick-open/quick-open-path-search'
 import { agentListEntryMatches } from './agent-list-row-text'
 import {
-  agentExecutionHostId,
+  agentHostScope,
   agentHostSources,
   agentStatusGroup,
   asTopLevel,
@@ -123,17 +124,20 @@ function resolveSelection(
     (host) =>
       host.computerId === computerId &&
       host.id === id &&
+      host.via === saved.via &&
       (!installationId || !host.installationId || host.installationId === installationId)
   )
   const live = (key: string) => liveHostAgents(worktreeInfo[key], hostStates[key]) !== undefined
-  if (!installationId || (exact && (live(computerId) || computerId === hostFilter))) {
+  if (!installationId || !runtimeId || (exact && (live(computerId) || computerId === hostFilter))) {
     return exact
   }
   // Home swaps relay and direct routes. Cloned stores can share an installation, so never guess.
+  const target = getSshTargetIdForExecutionHost(id)
   const matches = options.filter(
     (host) =>
       host.installationId === installationId &&
-      (!runtimeId || !host.runtimeId || runtimeId === host.runtimeId) &&
+      host.runtimeId === runtimeId &&
+      getSshTargetIdForExecutionHost(host.id) === target &&
       live(host.computerId)
   )
   return matches.length === 1 ? matches[0] : exact
@@ -159,7 +163,10 @@ export function buildAgentList(
     }
     // A worker can run on another host. Filter before nesting it under its coordinator.
     const rows = selected
-      ? entries.filter((entry) => agentExecutionHostId(entry) === selected.id)
+      ? entries.filter((entry) => {
+          const { id, via } = agentHostScope(entry)
+          return id === selected.id && via === selected.via
+        })
       : entries
     hosts.push(hostAgents(input, id, rows))
   }

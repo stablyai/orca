@@ -1,7 +1,12 @@
 import { CheckCheck, Ellipsis, SquareTerminal, Trash2 } from 'lucide-react-native'
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactElement } from 'react'
 import { RefreshControl, View, type HostInstance } from 'react-native'
-import { agentListRowsIn, buildAgentList, type AgentListView } from '../../agents/agent-list-model'
+import {
+  agentListRowsIn,
+  buildAgentList,
+  DEFAULT_AGENT_LIST_VIEW,
+  type AgentListView
+} from '../../agents/agent-list-model'
 import { useAgentListView } from '../../agents/agent-list-preferences'
 import type { AgentExecutionHost } from '../../agents/agent-list-rows'
 import {
@@ -56,18 +61,38 @@ type AgentsTabProps = {
   onNewWorkspace?: () => void
 }
 
+function useTabFilters() {
+  const [query, setQuery] = useState('')
+  const [pickedHost, setPickedHost] = useState<string | null>(null)
+  return { query, setQuery, pickedHost, setPickedHost }
+}
+
 export function MobileHomeAgentsTab(props: AgentsTabProps) {
   const t = useMobileTranslation()
-  const { view, setView } = useAgentListView()
+  const filters = useTabFilters()
+  const { view, setView, retry } = useAgentListView()
+  if (view === 'error') {
+    return (
+      <MobileStateView
+        title={t('agents.list.preferencesFailed', 'Couldn’t load agent filters')}
+        action={{ label: t('common.retry', 'Retry'), onPress: retry }}
+        secondaryAction={{
+          label: t('agents.filterSheet.reset', 'Reset'),
+          onPress: () => setView(DEFAULT_AGENT_LIST_VIEW)
+        }}
+      />
+    )
+  }
   // Bulk actions must never see all hosts while a saved filter is loading.
   if (!view) {
     return <MobileStateView loading title={t('agents.list.loading', 'Loading agents…')} />
   }
-  return <AgentsTabContent {...props} view={view} setView={setView} />
+  return <AgentsTabContent {...props} view={view} setView={setView} filters={filters} />
 }
 
 function AgentsTabContent(
   props: AgentsTabProps & {
+    filters: ReturnType<typeof useTabFilters>
     view: AgentListView
     setView: (next: AgentListView) => void
   }
@@ -78,13 +103,12 @@ function AgentsTabContent(
   const { isWideLayout, contentMaxWidth } = useResponsiveLayout()
   const { data, view, setView } = props
   const hosts = data.sortedHosts
-  const [query, setQuery] = useState('')
-  const [pickedHost, setPickedHost] = useState<string | null>(null)
+  const { query, setQuery, pickedHost, setPickedHost } = props.filters
   const [menuOpen, setMenuOpen] = useState(false)
   const [barHeight, setBarHeight] = useState(0)
   const [refreshing, setRefreshing] = useState(false)
   const [refreshes, setRefreshes] = useState(0)
-  const [settledQuery, setSettledQuery] = useState('')
+  const [settledQuery, setSettledQuery] = useState(query)
   useEffect(() => {
     const timer = setTimeout(() => setSettledQuery(query), SEARCH_DEBOUNCE_MS)
     return () => clearTimeout(timer)
@@ -135,7 +159,7 @@ function AgentsTabContent(
   const searching = trimmed !== ''
   const { groupBy, unreadOnly, showWorkers } = view
   const grouped = groupBy !== 'status' && !searching
-  const scope = [hostFilter, executionHost?.computerId, executionHost?.id]
+  const scope = [hostFilter, executionHost?.computerId, executionHost?.id, executionHost?.via]
   const latchKey = [groupBy, unreadOnly, showWorkers, ...scope, refreshes].join('\u0000')
   // Normalized as the model matches it, so a trailing space or a capital keeps the pages.
   const resetKey = `${latchKey}\u0000${trimmed.toLowerCase()}`
@@ -219,7 +243,7 @@ function AgentsTabContent(
   ]
 
   const allComputers = t('agents.filterSheet.allComputers', 'All computers')
-  function unavailableHost({ computerId, id }: AgentExecutionHost) {
+  function unavailableHost({ computerId, id, via }: AgentExecutionHost) {
     const desktop = hosts.find((host) => host.id === computerId)?.name
     if (desktop === undefined) {
       return { reason: t('agents.list.unavailableComputer', 'The paired computer is unavailable.') }
@@ -237,7 +261,7 @@ function AgentsTabContent(
       return { reason: t('agents.list.notConnected', 'Not connected to {{desktop}}', { desktop }) }
     }
     const info = data.worktreeInfo[computerId]
-    const tooLarge = info?.tooLargeHosts?.find(({ hostId }) => hostId === id)
+    const tooLarge = info?.tooLargeHosts?.find(({ hostId }) => hostId === (via ?? id))
     if (tooLarge) {
       return {
         reason: t('components.hostCard.serverTooLarge', '{{name}}: too many workspaces to list', {

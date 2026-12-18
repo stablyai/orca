@@ -9824,6 +9824,7 @@
       "showAllHosts": "Show all hosts",
       "otherComputer": "Choose All computers to include this host.",
       "unavailableComputer": "The paired computer is unavailable.",
+      "preferencesFailed": "Couldn’t load agent filters",
       "readFailed": "Unable to load agents from {{desktop}}.",
       "notConnected": "Not connected to {{desktop}}"
     },

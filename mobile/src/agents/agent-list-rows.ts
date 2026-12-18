@@ -76,6 +76,8 @@ export type AgentListRow = Readonly<{
 export type AgentExecutionHost = Readonly<{
   computerId: string
   id: ExecutionHostId
+  /** SSH targets are relative to the server that owns the connection. */
+  via?: ExecutionHostId
   /** Keep the name while the selected host has no sessions. */
   label: string
   installationId?: string
@@ -131,8 +133,11 @@ function listedAgentEntries(input: AgentListInput, hostId: string): HomeAgentEnt
   })
 }
 
-export function agentExecutionHostId(entry: HomeAgentEntry) {
-  return entry.executionHost?.id ?? entry.workspaceHostId ?? LOCAL_EXECUTION_HOST_ID
+export function agentHostScope({ executionHost, workspaceHostId }: HomeAgentEntry) {
+  if (workspaceHostId?.startsWith('ssh:')) {
+    return { id: workspaceHostId, via: executionHost?.id }
+  }
+  return { id: executionHost?.id ?? workspaceHostId ?? LOCAL_EXECUTION_HOST_ID }
 }
 
 export function agentHostSources(
@@ -152,20 +157,27 @@ export function agentHostSources(
     if (included) {
       computers.set(computerId, entries)
     }
-    const seen = new Set<ExecutionHostId>()
+    const seen = new Set<string>()
     for (const entry of entries) {
-      const id = agentExecutionHostId(entry)
-      if (seen.has(id)) {
+      const { id, via } = agentHostScope(entry)
+      const key = via ? JSON.stringify([via, id]) : id
+      if (seen.has(key)) {
         continue
       }
-      seen.add(id)
-      const details = input.agentHostDetails?.(computerId, id)
-      const { installationId, runtimeId } = details ?? {}
-      const label =
-        entry.executionHost?.label ??
-        details?.label ??
-        (id === LOCAL_EXECUTION_HOST_ID ? name : getExecutionHostLabel(id))
-      available.push({ computerId, id, label, installationId, runtimeId })
+      seen.add(key)
+      // SSH target IDs belong to the owning installation, even when reached directly.
+      const owner = via ?? (id.startsWith('ssh:') ? LOCAL_EXECUTION_HOST_ID : id)
+      const { installationId, runtimeId } = input.agentHostDetails?.(computerId, owner) ?? {}
+      let label = entry.executionHost?.label
+      if (via) {
+        label = `${getExecutionHostLabel(id)} · ${label}`
+      } else if (!label) {
+        label =
+          id === LOCAL_EXECUTION_HOST_ID
+            ? name
+            : (input.agentHostDetails?.(computerId, id)?.label ?? getExecutionHostLabel(id))
+      }
+      available.push({ computerId, id, via, label, installationId, runtimeId })
     }
   }
   return { available, computers }

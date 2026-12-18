@@ -164,11 +164,21 @@ it('keeps bulk actions on the selected installation when its relay gives way to 
     ['mac:lead', true, true],
     ['mac:worker', true, true]
   ])
+  const ssh = { ...view.executionHost, id: 'ssh:build', via: relay.id } as const
+  const filtered = buildAgentList(input, { ...options, view: { ...view, executionHost: ssh } })
+  expect(agentListRowsIn(filtered.sections).map((row) => row.key)).toEqual(['mac:ssh-worker'])
   const cloneOnly = { ...input, worktreeInfo: { clone: input.worktreeInfo.clone } }
   expect(buildAgentList(cloneOnly, options).sections).toEqual([])
-  const ambiguous = { ...view, executionHost: relay }
+  const noRuntime = { ...view, executionHost: relay }
+  expect(buildAgentList(cloneOnly, { ...options, view: noRuntime }).sections).toEqual([])
+  const candidateWithoutRuntime = {
+    ...cloneOnly,
+    agentHostDetails: (_computerId: string, id: string) =>
+      id === 'local' ? { installationId: 'shared' } : undefined
+  }
+  expect(buildAgentList(candidateWithoutRuntime, options).sections).toEqual([])
   expect(
-    buildAgentList(input, { ...options, view: ambiguous, hostFilter: 'clone' }).sections
+    buildAgentList(input, { ...options, view: noRuntime, hostFilter: 'clone' }).sections
   ).toEqual([])
 })
 
