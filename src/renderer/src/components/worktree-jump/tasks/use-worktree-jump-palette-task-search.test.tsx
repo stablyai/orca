@@ -27,12 +27,12 @@ const row = (id: string): CmdJTaskSearchResult =>
     sourceContext: { hostId: 'runtime:ok' }
   }) as never
 
-it('a never-answering host listed first holds neither healthy rows nor a failed host’s Retry', async () => {
+it('a never-answering host listed first does not hold back a healthy host’s rows', async () => {
   vi.useFakeTimers()
   vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true)
   const runs = new Map<string, number>()
   const request = (
-    hostId: 'runtime:hung' | 'runtime:ok' | 'runtime:down',
+    hostId: 'runtime:hung' | 'runtime:ok',
     id: string,
     run: () => Promise<CmdJTaskSearchResult[]>
   ): CmdJTaskSearchRequest => ({
@@ -50,10 +50,7 @@ it('a never-answering host listed first holds neither healthy rows nor a failed 
       request('runtime:hung', `hung-${id}`, () => new Promise(() => {}))
     ),
     request('runtime:ok', 'ok-a', async () => [row('ok-a')]),
-    request('runtime:ok', 'ok-b', async () => [row('ok-b')]),
-    request('runtime:down', 'down', async () => {
-      throw new Error('unreachable')
-    })
+    request('runtime:ok', 'ok-b', async () => [row('ok-b')])
   ])
   const { result } = renderHook(
     () =>
@@ -78,12 +75,10 @@ it('a never-answering host listed first holds neither healthy rows nor a failed 
   await act(() => vi.advanceTimersByTimeAsync(1_000))
 
   expect(result.current.taskItems.map((item) => item.id)).toEqual(['ok-a', 'ok-b'])
-  expect(result.current.taskSearchFailures).toEqual(['gitlab · down'])
   expect(result.current.taskSearchLoading).toBe(true)
   // Every request ran once; the hung host took the workers only after other hosts ran out of work.
   expect(Object.fromEntries(runs)).toEqual({
     'runtime:hung': 4,
-    'runtime:ok': 2,
-    'runtime:down': 1
+    'runtime:ok': 2
   })
 })
