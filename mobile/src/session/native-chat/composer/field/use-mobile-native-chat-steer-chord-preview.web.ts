@@ -44,7 +44,11 @@ export function useMobileNativeChatSteerChordPreview({
       structured.threadGoal?.changes === 'host',
       agent ?? undefined,
       snapshot ?? [],
-      structured.mcpPanel != null
+      structured.mcpPanel != null,
+      {
+        conversationCommands: structured.catalog.conversationCommands,
+        sessionCommands: structured.catalog.reported
+      }
     )
   // The keyboard submit's own reading: the other way only where the follow-up offers one.
   const alternateSend =

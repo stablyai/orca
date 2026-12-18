@@ -1673,12 +1673,12 @@
       "tasksSection": "在背景執行",
       "workersSection": "工作者",
       "stopAll": "全部停止",
-      "asks": "需要你：{{value0}}",
+      "asks": "需要你回覆：{{value0}}",
       "working": "執行中",
       "failed": "失敗",
       "failedCount": "{{count}} 個失敗",
-      "needsYou": "需要你",
-      "needYouCount": "{{count}} 個需要你",
+      "needsYou": "需要你處理",
+      "needYouCount": "{{count}} 項需要你處理",
       "running": "執行中",
       "commandCount_one": "{{count}} 個命令",
       "commandCount_other": "{{count}} 個命令",
@@ -3056,7 +3056,8 @@
       "bots": "機器人",
       "chooseComputer": "{{desktop}}，選擇其他電腦",
       "more": "更多",
-      "activity": "活動"
+      "activity": "活動",
+      "sessions": "工作階段"
     },
     "usage": {
       "active": "使用中",
@@ -3118,13 +3119,13 @@
       "newBot": "新機器人",
       "workspaces": "工作區",
       "agents": "代理程式",
-      "noResults": "沒有符合「{{query}}」的機器人、工作區或代理程式。",
-      "hint": "搜尋所有電腦上的機器人、工作區和代理程式。"
+      "noResults": "沒有符合「{{query}}」的 bots、工作區或代理程式。",
+      "hint": "搜尋所有電腦上的 bots、工作區和代理程式。"
     },
     "start": {
       "title": "新建",
       "sideChatWith": "開始旁支聊天",
-      "allBots": "所有機器人"
+      "allBots": "所有 bots"
     },
     "more": {
       "tasksNeedsComputer": "請先連線電腦，才能查看其任務",
@@ -4403,7 +4404,8 @@
       "securing": "建立安全連線中"
     },
     "routeScreen": {
-      "openingWorkspace": "正在開啟工作區"
+      "openingWorkspace": "正在開啟工作區",
+      "openingItem": "正在開啟項目"
     },
     "sheets": {
       "browser": "瀏覽器",
@@ -7209,16 +7211,10 @@
       "actions": "{{title}} 的操作",
       "workers_one": "{{count}} 個工作者",
       "workers_other": "{{count}} 個工作者",
-      "noMatches": "沒有符合「{{query}}」的代理程式",
-      "emptyTitle": "沒有執行中的代理程式",
-      "emptyBody": "在任一工作區啟動代理程式，就會顯示在這裡。",
       "unread": "未讀",
       "hideWorkers": "隱藏 {{workers}}",
       "showWorkers": "顯示 {{workers}}",
-      "pairComputer": "請先配對電腦，才能在這裡查看其代理程式。",
       "noComputerTitle": "沒有已連線的電腦",
-      "noComputerBody": "電腦連線後，代理程式就會顯示在這裡。",
-      "loading": "正在載入代理程式…",
       "showMore": "再顯示 {{shown}} 筆",
       "remaining": "剩餘 {{left}} 筆",
       "showMoreWorkspaces_one": "再顯示 {{count}} 個工作區",
@@ -7255,9 +7251,6 @@
       "markAllRead": "標記全部已讀",
       "clearFinished": "清除已完成",
       "more": "更多"
-    },
-    "search": {
-      "placeholder": "搜尋代理程式"
     },
     "sections": {
       "needsYou": "需要你",
@@ -7469,7 +7462,7 @@
     "section": {
       "title": "機器人",
       "summary": "{{title}}，共 {{total}} 個機器人，{{attention}} 個需要你，{{unread}} 個未讀，{{working}} 個執行中",
-      "loadingStatus": "正在載入機器人…",
+      "loadingStatus": "正在載入 bots…",
       "loadingShort": "載入中…",
       "newBot": "新機器人",
       "reorderTitle": "重新排序機器人",
@@ -8050,7 +8043,7 @@
       "noBotsYet": "還沒有機器人。",
       "offline": "離線",
       "offEnd": "{{host}} 已關閉機器人功能。",
-      "readFailed": "無法載入 {{host}} 上的機器人。下拉即可重試。",
+      "readFailed": "無法載入 {{host}} 上的 bots。下拉即可重試。",
       "updateToSee": "請更新 {{host}} 上的 Orca，以檢視其機器人。",
       "showMore": "再顯示 {{count}} 個",
       "showMoreBots_other": "再顯示 {{count}} 個機器人",
@@ -10209,11 +10202,35 @@
       "loading": "正在載入活動…",
       "noComputerBody": "電腦連線後，活動就會顯示在這裡。",
       "noUnread": "沒有未讀活動",
-      "body": "需要你的代理程式、已完成的回合和 bot 的提問會顯示在這裡。"
+      "body": "需要你處理的代理程式、已完成的回合和 bot 傳來的請求會顯示在這裡。"
     },
     "filter": {
       "unread": "未讀",
       "all": "全部"
     }
+  },
+  "homeSessions": {
+    "search": "搜尋工作階段",
+    "noMatches": "沒有符合「{{query}}」的工作階段",
+    "emptyTitle": "尚無工作階段",
+    "pairComputer": "配對電腦後即可在此查看其工作階段。",
+    "loading": "正在載入工作階段…",
+    "noComputerBody": "電腦連線後,工作階段會顯示在這裡。",
+    "emptyBody": "啟動代理程式後,其工作階段會顯示在這裡。",
+    "segments": {
+      "workspaces": "工作區"
+    }
+  },
+  "homeWorkspaces": {
+    "groupByComputer": "電腦",
+    "noMatches": "沒有符合「{{query}}」的工作區",
+    "emptyTitle": "沒有工作區",
+    "pairComputer": "配對電腦後即可在此查看其工作區。",
+    "loading": "正在載入工作區…",
+    "noComputerBody": "電腦連線後,工作區會顯示在這裡。",
+    "filteredTitle": "沒有符合這些篩選條件的工作區",
+    "clearFilters": "清除篩選",
+    "emptyBody": "建立工作區後會顯示在這裡。",
+    "search": "搜尋工作區"
   }
 }

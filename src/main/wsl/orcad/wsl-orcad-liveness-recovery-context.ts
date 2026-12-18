@@ -3,10 +3,11 @@ import type { WslOrcadConnection } from './wsl-orcad-connection-types'
 import type { WslOrcadConnectionStatus } from './wsl-orcad-connection-status'
 import { cancellableWait } from './wsl-orcad-liveness-monitor'
 import type { WslOrcadRecoveryContext } from './wsl-orcad-liveness-recovery'
-import type {
-  Supervised,
-  WslOrcadLivenessDependencies,
-  WslOrcadTimer
+import {
+  noteSupervisedLaunchRefusal,
+  type Supervised,
+  type WslOrcadLivenessDependencies,
+  type WslOrcadTimer
 } from './wsl-orcad-liveness-state'
 
 export function supervisedRecoveryContext(
@@ -29,7 +30,11 @@ export function supervisedRecoveryContext(
     current: () => entry.generation === generation,
     wait: (delayMs) => cancellableWait(entry, supervisor.schedule, delayMs),
     publish: supervisor.publish,
-    ensure: (options) => deps.manager.ensure(entry.distro, { ...options, requireRunning }),
+    ensure: (options) =>
+      deps.manager.ensure(entry.distro, { ...options, requireRunning }).catch((error: unknown) => {
+        noteSupervisedLaunchRefusal(entry, error, generation)
+        throw error
+      }),
     collectCensus: deps.collectCensus,
     arm: supervisor.arm,
     readRunning: () => deps.readRunning({ distro: entry.distro })
