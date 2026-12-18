@@ -11,6 +11,7 @@ import { useImeEnterGestureOwnership } from '@/lib/text-input/ime/ime-compositio
 import { NativeChatComposerPrimaryButton } from '../../native-chat/composer/controls/NativeChatComposerPrimaryButton'
 import { NativeChatAttachButton } from '../../native-chat/composer/controls/NativeChatAttachButton'
 import { NativeChatDictationButton } from '../../native-chat/composer/controls/NativeChatDictationButton'
+import { useSendAfterDictation } from '../../dictation/use-dictation-queued-send'
 import { useNativeChatDictation } from '../../native-chat/composer/editor/use-native-chat-dictation'
 import { NativeChatComposerNotices } from '../../native-chat/composer/controls/NativeChatComposerNotices'
 import { useNativeChatComposerNotice } from '../../native-chat/composer/controls/use-native-chat-composer-notice'
@@ -250,7 +251,7 @@ function BotItemCommentField({
   // The thumbnails' order numbers their pills, as in chat.
   const imageRow = useMemo(() => images.map(({ id }) => id), [images])
   const pending = nativeChatImageSendBlock(images).holdsSend || attachments.pastedTextSaving
-  const send = (): void => {
+  const sendComment = (): void => {
     if (empty || pending || mentions.sendHeld) {
       return
     }
@@ -280,6 +281,7 @@ function BotItemCommentField({
     }
     setNotice(null)
   }
+  const send = useSendAfterDictation(box, sendComment, scopeKey)
   // Stable identities let the memoized editor skip the per-keystroke render, as in chat.
   const editorChange = useLatestHandler((node: NativeChatComposerInput) => {
     shown.current = node.value
@@ -421,7 +423,7 @@ function BotItemCommentField({
           <NativeChatComposerPrimaryButton
             aria-label={t('bots.items.comment.submit', 'Comment')}
             disabled={empty || pending || mentions.sendHeld}
-            onClick={send}
+            onClick={() => send()}
           >
             <ArrowUp className="size-4" />
           </NativeChatComposerPrimaryButton>

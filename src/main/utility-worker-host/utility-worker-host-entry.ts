@@ -8,7 +8,10 @@ import { stripInternalCompileCacheEnv } from '../worker-threads/worker-compile-c
 import { sampleUtilityWorkerHeaps } from './utility-worker-heap-sampler'
 import { resolveBundledBunAotWorkerPath } from '../worker-threads/worker-thread-entry-path'
 import { spawnWorkerThread } from '../worker-threads/worker-thread-spawn'
-import { setWorkerLargeSendLog } from '../worker-threads/worker-send-ledger'
+import {
+  setUtilityWorkerHostLoadedToken,
+  setWorkerLargeSendLog
+} from '../worker-threads/worker-send-ledger'
 import {
   UTILITY_WORKER_RELAY_EXPIRED,
   UTILITY_WORKER_RELAY_HOLD_LIMIT_MS,
@@ -48,6 +51,9 @@ if (!parent) {
 }
 
 const LOADED = 'orca-hosted-worker-loaded'
+if (isIpcParent) {
+  setUtilityWorkerHostLoadedToken(LOADED)
+}
 const control = parent
 const workers = new Map<number, Worker>()
 const ports = new Map<number, WorkerPort>()
@@ -81,13 +87,6 @@ Object.defineProperty(parentPort, 'postMessage', {
 })
 require(${JSON.stringify(filename)})
 post(${JSON.stringify(LOADED)})`
-}
-
-/** Runs the bundled Bun AOT worker entry and signals LOADED only after module load succeeds. */
-function hostedAotEntrySource(filename: string): string {
-  return `const { parentPort } = require('node:worker_threads')
-require(${JSON.stringify(filename)})
-parentPort.postMessage(${JSON.stringify(LOADED)})`
 }
 
 function relay(id: number, bytes: Uint8Array, seq?: number): void {
@@ -149,8 +148,8 @@ function host(
       if (!bundledPath) {
         throw new Error(`Unsupported Bun AOT utility worker entry: ${basename(request.filename)}`)
       }
-      worker = spawnWorkerThread(hostedAotEntrySource(bundledPath), {
-        eval: true,
+      // Bun 1.5 AOT forbids eval workers from requiring AOT-compiled $bunfs modules; spawn directly.
+      worker = spawnWorkerThread(bundledPath, {
         name: request.name,
         workerData: request.workerData,
         execArgv: []
