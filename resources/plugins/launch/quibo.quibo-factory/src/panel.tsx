@@ -1,4 +1,18 @@
-import { atom, Badge, Button, Heading, plugin, read, Row, set, Stack, Text } from 'orca'
+import {
+  atom,
+  Badge,
+  Box,
+  Button,
+  Grid,
+  Heading,
+  Link,
+  plugin,
+  read,
+  Row,
+  set,
+  Stack,
+  Text
+} from 'orca'
 import { COLUMNS } from './columns'
 import type { Board, TicketCard } from './protocol'
 
@@ -19,6 +33,39 @@ export function setup(): void {
   void load()
 }
 
+function Card({ card, showPhase }: { card: TicketCard; showPhase?: boolean }) {
+  const { pr } = card
+  return (
+    <Box border radius="md" padding="sm" gap="xs" background="card">
+      <Row justify="between" wrap gap="xs">
+        <Text size="sm" weight="semibold">
+          {card.id}
+        </Text>
+        {card.workflow ? <Badge>{card.workflow}</Badge> : null}
+      </Row>
+      {card.title ? <Text size="sm">{card.title}</Text> : null}
+      {showPhase && card.phase ? <Text size="xs" muted>{`Phase: ${card.phase}`}</Text> : null}
+      {card.worker || pr || card.usage ? (
+        <Row wrap gap="sm">
+          {card.worker ? (
+            <Text size="xs" muted>
+              {card.worker}
+            </Text>
+          ) : null}
+          {pr?.href ? <Link href={pr.href}>{pr.label}</Link> : null}
+          {pr && !pr.href ? (
+            <Text size="xs" muted>
+              {pr.label}
+            </Text>
+          ) : null}
+          {card.morePrs > 0 ? <Text size="xs" muted>{`+${card.morePrs}`}</Text> : null}
+          {card.usage ? <Badge>{card.usage}</Badge> : null}
+        </Row>
+      ) : null}
+    </Box>
+  )
+}
+
 type ColumnProps = { title: string; cards: TicketCard[]; showPhase?: boolean }
 
 function Column({ title, cards, showPhase }: ColumnProps) {
@@ -29,11 +76,13 @@ function Column({ title, cards, showPhase }: ColumnProps) {
         <Badge>{cards.length}</Badge>
       </Row>
       {cards.length === 0 ? <Text muted>No tickets</Text> : null}
-      {cards.slice(0, VISIBLE_CARDS).map((card) => (
-        <Text key={card.id} muted>
-          {[card.id, card.title, showPhase && card.phase].filter(Boolean).join(' ')}
-        </Text>
-      ))}
+      {cards.length > 0 ? (
+        <Grid minItemWidth="lg" gap="xs">
+          {cards.slice(0, VISIBLE_CARDS).map((card) => (
+            <Card key={card.id} card={card} showPhase={showPhase} />
+          ))}
+        </Grid>
+      ) : null}
       {cards.length > VISIBLE_CARDS ? (
         <Text muted>{`${cards.length - VISIBLE_CARDS} more`}</Text>
       ) : null}

@@ -6,3 +6,7 @@ run `pnpm generate:quibo-factory-core` after changing it, then update the `conte
 `../bundled-plugins.json`.
 
 After editing any file here, update this plugin's `contentHash` in `../bundled-plugins.json`.
+
+Cards show the ticket's `id`, `title` and `flow`, plus whatever its `body` JSON carries: `worker` (or
+`assignee`, `owner`), `prs` (URL strings or `{url, repo, number}`), `tokens` and `costUsd`. Absent
+fields are left out.
