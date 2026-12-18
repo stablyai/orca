@@ -5,7 +5,7 @@ import { loadBuffer, parseFontFamilies } from '@xterm/addon-ligatures'
 type Font = ReturnType<typeof loadBuffer>
 type Face = { family: string; blob?: () => Promise<Blob> }
 type Subscriber = { family: string; ready: (font: Font) => void }
-type Entry = { subscribers: Set<Subscriber>; font?: Font }
+type Entry = { subscribers: Set<Subscriber>; inFlight: boolean; font?: Font }
 const genericFamilies = new Set([
   'serif',
   'sans-serif',
@@ -27,11 +27,17 @@ let discovery: symbol | undefined
 async function parseFace(face: Face, entry: Entry): Promise<void> {
   try {
     const blob = await face.blob?.()
-    if (!blob || entries.get(face) !== entry) {
+    if (!blob) {
+      if (entries.get(face) === entry) {
+        entries.delete(face)
+      }
+      return
+    }
+    if (entries.get(face) !== entry || !entry.subscribers.size) {
       return
     }
     const buffer = await blob.arrayBuffer()
-    if (entries.get(face) !== entry) {
+    if (entries.get(face) !== entry || !entry.subscribers.size) {
       return
     }
     entry.font = loadBuffer(buffer)
@@ -41,6 +47,17 @@ async function parseFace(face: Face, entry: Entry): Promise<void> {
       entries.delete(face)
     }
     return
+  } finally {
+    entry.inFlight = false
+    if (!entry.subscribers.size) {
+      if (entries.get(face) === entry) {
+        entries.delete(face)
+      }
+      if (!entries.size && !waiting.size) {
+        discovery = undefined
+        inventory = undefined
+      }
+    }
   }
   for (const subscriber of entry.subscribers) {
     subscriber.ready(entry.font)
@@ -80,7 +97,7 @@ function attach(subscriber: Subscriber, faces: Face[]): void {
         })
       }
     } else {
-      const entry = { subscribers: new Set([subscriber]) }
+      const entry: Entry = { subscribers: new Set([subscriber]), inFlight: true }
       entries.set(face, entry)
       void parseFace(face, entry)
     }
@@ -122,7 +139,7 @@ export function subscribeFontLigatures(family: string, ready: Subscriber['ready'
   return () => {
     waiting.delete(subscriber)
     for (const [face, entry] of entries) {
-      if (entry.subscribers.delete(subscriber) && !entry.subscribers.size) {
+      if (entry.subscribers.delete(subscriber) && !entry.subscribers.size && !entry.inFlight) {
         entries.delete(face)
       }
     }

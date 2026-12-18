@@ -209,7 +209,7 @@ patchedDependencies:
   '@vscode/tree-sitter-wasm@0.3.1': 5d0ec04c18c7d6ca0ee781618004b2c3743533ca3e630f64196a5c0623db4ecd
   '@vscode/windows-process-tree@0.8.0': b952a7ddc7edcdb1ddca95c5d1a54a757b42f9a3c9d26c6cd5ad9de0f9823c0b
   '@xterm/addon-image@0.10.0-beta.335': 0e59fbda613df16cdfeaeca8b8d812c87dd612b585ce0a417a41f0848a9ef003
-  '@xterm/addon-ligatures@0.11.0-beta.334': 1d2080bd4f0a37a8fed2fada81dd3f65d2487f90f38c0c12a35537d95dd9da13
+  '@xterm/addon-ligatures@0.11.0-beta.334': 7bb833bea4944ffcd9346491962c193b60290a205956a927c12b495ff8ab86f1
   '@xterm/addon-search@0.17.0-beta.334': e6064766fd7c283b0b7036915fafa0a7713d03bd7eb17db39b2ff52cdc53483b
   '@xterm/addon-serialize@0.15.0-beta.334': 7a09a533ecd8c7ebc6b1292d4356321d0744d00abad71b8e7785e7a3e40a5e3c
   '@xterm/addon-webgl@0.20.0-beta.333': d63c0602c130d3cb26d9b3f2df0bca4103d9cab5de217d130952ab1d3798c703
@@ -427,7 +427,7 @@ importers:
         version: 0.10.0-beta.335(patch_hash=0e59fbda613df16cdfeaeca8b8d812c87dd612b585ce0a417a41f0848a9ef003)(@xterm/xterm@6.1.0-beta.340(patch_hash=2d25a6c3e3757e98ed04bc15582ebc3b2775b27963b56026484e91637704014e))
       '@xterm/addon-ligatures':
         specifier: 0.11.0-beta.334
-        version: 0.11.0-beta.334(patch_hash=1d2080bd4f0a37a8fed2fada81dd3f65d2487f90f38c0c12a35537d95dd9da13)(@xterm/xterm@6.1.0-beta.340(patch_hash=2d25a6c3e3757e98ed04bc15582ebc3b2775b27963b56026484e91637704014e))
+        version: 0.11.0-beta.334(patch_hash=7bb833bea4944ffcd9346491962c193b60290a205956a927c12b495ff8ab86f1)(@xterm/xterm@6.1.0-beta.340(patch_hash=2d25a6c3e3757e98ed04bc15582ebc3b2775b27963b56026484e91637704014e))
       '@xterm/addon-search':
         specifier: 0.17.0-beta.334
         version: 0.17.0-beta.334(patch_hash=e6064766fd7c283b0b7036915fafa0a7713d03bd7eb17db39b2ff52cdc53483b)(@xterm/xterm@6.1.0-beta.340(patch_hash=2d25a6c3e3757e98ed04bc15582ebc3b2775b27963b56026484e91637704014e))
@@ -10952,7 +10952,7 @@ snapshots:
     dependencies:
       '@xterm/xterm': 6.1.0-beta.340(patch_hash=2d25a6c3e3757e98ed04bc15582ebc3b2775b27963b56026484e91637704014e)
 
-  '@xterm/addon-ligatures@0.11.0-beta.334(patch_hash=1d2080bd4f0a37a8fed2fada81dd3f65d2487f90f38c0c12a35537d95dd9da13)(@xterm/xterm@6.1.0-beta.340(patch_hash=2d25a6c3e3757e98ed04bc15582ebc3b2775b27963b56026484e91637704014e))':
+  '@xterm/addon-ligatures@0.11.0-beta.334(patch_hash=7bb833bea4944ffcd9346491962c193b60290a205956a927c12b495ff8ab86f1)(@xterm/xterm@6.1.0-beta.340(patch_hash=2d25a6c3e3757e98ed04bc15582ebc3b2775b27963b56026484e91637704014e))':
     dependencies:
       '@xterm/xterm': 6.1.0-beta.340(patch_hash=2d25a6c3e3757e98ed04bc15582ebc3b2775b27963b56026484e91637704014e)
       lru-cache: 11.5.1
