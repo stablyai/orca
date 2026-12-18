@@ -160,11 +160,11 @@ window.addEventListener('wheel', function (event) {
     if (!event.defaultPrevented) send({ type: C.scroll, input: 'wheel', deltaY: event.deltaY })
   }, 0)
 }, { capture: true, passive: true })
-// Ctrl+wheel and trackpad pinch zoom this visual; uncancelled, Chromium would zoom the whole window.
+// Ctrl+wheel and trackpad pinch zoom this visual at the pointer, in viewport (not document) coordinates: the host scales the frame box.
 window.addEventListener('wheel', function (event) {
   if (!event.ctrlKey || !event.deltaY) return
   event.preventDefault()
-  send({ type: C.zoom, deltaY: event.deltaY, deltaMode: event.deltaMode, x: event.clientX + window.scrollX, y: event.clientY + window.scrollY })
+  send({ type: C.zoom, deltaY: event.deltaY, deltaMode: event.deltaMode, x: event.clientX, y: event.clientY })
 }, { capture: true, passive: false })
 window.addEventListener('touchmove', function () { send({ type: C.scroll, input: 'touch' }) }, { capture: true, passive: true })
 // The transcript never hears a press here; like a press on chat text, it makes the view the reader's.

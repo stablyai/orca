@@ -44,7 +44,7 @@ export function useNativeChatVisualPanZoom({
   onPointerDown: (event: React.PointerEvent<HTMLDivElement>) => void
   onPointerMove: (event: React.PointerEvent<HTMLDivElement>) => void
   onPointerUp: (event: React.PointerEvent<HTMLDivElement>) => void
-  /** Ctrl+wheel or pinch reported from inside the page, at an unscaled page point. */
+  /** Ctrl+wheel or pinch reported from inside the frame, at an unscaled point in the frame's box. */
   zoomAtPagePoint: (deltaY: number, deltaMode: number, page: Point) => void
 } {
   const viewportRef = useRef<HTMLDivElement | null>(null)
@@ -96,7 +96,10 @@ export function useNativeChatVisualPanZoom({
     (deltaY: number, deltaMode: number, page: Point): { zoom: number; focus: Point } => {
       claimNativeChatVisualWheelZoom()
       const latest = latestRef.current
-      const next = clampArtifactZoom(latest.zoom * getPinchZoomFactor(deltaY, deltaMode))
+      const next = clampArtifactZoom(
+        latest.zoom * getPinchZoomFactor(deltaY, deltaMode),
+        latest.zoom
+      )
       const anchor = {
         x: latest.offset.x + page.x * latest.zoom,
         y: latest.offset.y + page.y * latest.zoom

@@ -13,7 +13,7 @@ export type NativeChatVisualFrameMessage =
   | { kind: 'reader-scroll'; input: 'wheel'; deltaY: number }
   | { kind: 'reader-scroll'; input: 'touch' }
   | { kind: 'reader-scroll'; input: 'press' }
-  /** Ctrl+wheel or pinch at a page point (unscaled CSS px). */
+  /** Ctrl+wheel or pinch at a point in the frame's viewport (unscaled CSS px, excluding the page's own scroll). */
   | { kind: 'zoom'; deltaY: number; deltaMode: number; x: number; y: number }
 
 function isFiniteNumber(value: unknown): value is number {

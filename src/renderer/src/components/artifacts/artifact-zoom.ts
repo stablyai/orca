@@ -17,8 +17,8 @@ export function stepArtifactZoom(
   return next ?? (direction === 1 ? max : ARTIFACT_ZOOM_MIN)
 }
 
-export function clampArtifactZoom(zoom: number): number {
+export function clampArtifactZoom(zoom: number, previous: number): number {
   const clamped = Math.min(ARTIFACT_ZOOM_MAX, Math.max(ARTIFACT_ZOOM_MIN, zoom))
-  // Snap to actual size so a pinch can land exactly back on 100%.
-  return Math.abs(clamped - 1) < 0.02 ? 1 : clamped
+  // Snap to actual size only on the way out, so a pinch lands on 100% but slow zoom-in deltas still accumulate.
+  return clamped < previous && Math.abs(clamped - 1) < 0.02 ? 1 : clamped
 }
