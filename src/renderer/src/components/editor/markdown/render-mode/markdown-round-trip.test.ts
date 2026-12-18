@@ -134,6 +134,11 @@ describe('rich markdown round trip', () => {
     )
   })
 
+  it('preserves indentation in code after a numbered step', () => {
+    const source = '10. Run\n    ```py\n    if ready:\n        start()\n    ```'
+    expect(roundTripMarkdown(source)).toBe(source)
+  })
+
   it('keeps a cleared first list item as an empty item after reopening', () => {
     expect(roundTripMarkdown(markdownAfterTextReplace('- a\n- b\n', 'a', ''))).toBe('- \n- b')
   })
