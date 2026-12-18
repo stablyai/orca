@@ -197,3 +197,31 @@ it('charges the unified in-flow action row to both latest and earlier replies', 
   // A subagent's sheet draws no action row, so its replies are not charged one.
   expect(estimateOf([ask, reply], { inSubagentSheet: true })).toBe(24)
 })
+
+it("retires a reasoning block's answer row too when the live line discloses their shared provider row (#64312)", () => {
+  // One provider message id carries both the reasoning block and its answer, as Hermes re-emits them.
+  const rows = [
+    say('ask', 'user', 'Hi.'),
+    { ...say('m:reasoning', 'reasoning', 'Thinking hard.'), state: 'running' as const },
+    say('m', 'assistant', 'The answer.')
+  ]
+  const build = (liveReasoningId: string | null) =>
+    buildNativeChatTranscriptSlots({
+      messages: rows,
+      turnKeys: rows.map(() => 'ask'),
+      liveTurnKey: 'ask',
+      receipts: new Map(),
+      turnStatuses: { active: null, completedByTurn: {} },
+      turnDiffs: new Map(),
+      expandedTurnKeys: new Set(),
+      isWorking: true,
+      lifecycleWorking: false,
+      liveReasoningId
+    })
+  const drawn = (slots: ReturnType<typeof build>) =>
+    slots.flatMap((slot) => (slot.kind === 'message' && slot.drawsMessage ? [slot.message.id] : []))
+  // The line discloses the open block, so neither its row nor its answer's paints below it.
+  expect(drawn(build('m:reasoning'))).toEqual(['ask'])
+  // Once the line stops disclosing, the block's row returns too; the answer paints below the fold.
+  expect(drawn(build(null))).toEqual(['ask', 'm:reasoning', 'm'])
+})

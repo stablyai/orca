@@ -39,6 +39,7 @@ import {
   nativeChatAgentRowHasImages,
   nativeChatAgentRowWords
 } from '../../messages/rows/native-chat-message-row-words'
+import { nativeChatSemanticRowIds } from '../../../../../../shared/native-chat/transcript/row-content/native-chat-semantic-rows'
 
 import type { NativeChatTranscriptSlotsInput } from './native-chat-transcript-input'
 import {
@@ -115,6 +116,7 @@ export type NativeChatMessageSlot = {
 } & BotChatSlotFields
 
 const NO_SUBAGENT_HEADS: readonly NativeChatSubagentHead[] = []
+const EMPTY_SEMANTIC_ROW_IDS: ReadonlySet<string> = new Set()
 
 export function buildNativeChatTranscriptSlots(
   input: NativeChatTranscriptSlotsInput,
@@ -216,6 +218,9 @@ export function buildNativeChatTranscript(
       })
     }
   }
+  // Rows a live line's open reasoning block also retires, when both share the provider's row id.
+  const sharedSemanticRows =
+    liveReasoningId === null ? EMPTY_SEMANTIC_ROW_IDS : nativeChatSemanticRowIds(messages)
   for (const [index, message] of messages.entries()) {
     if (!input.unfoldBotUpdates && quiet.rows.has(index)) {
       continue
@@ -243,7 +248,10 @@ export function buildNativeChatTranscript(
         message.mergedInto === undefined &&
         (isNativeChatOrcaCard(message) || nativeChatRowRendersContent(message.blocks)) &&
         drawsNonSuppressedUsageLimitRow(message, usageLimitNoticeDraws) &&
-        message.id !== liveReasoningId)
+        message.id !== liveReasoningId &&
+        // The line's open block also retires the answer sharing its provider row id, so one reply
+        // paints once around the fold instead of twice (#64312).
+        !sharedSemanticRows.has(message.id))
     if (drawsRow || status || turnDiff || openedPullRequests) {
       slots.push({
         kind: 'message',
