@@ -122,7 +122,6 @@ export function markdownToDocText(markdown: string): MarkdownText {
   const out: string[] = []
   let length = 0
   const fence = createMarkdownFenceTracker()
-  let indentedFence = false
   // A soft-wrapped line continues the paragraph above it.
   let open = false
   const push = (line: string, style: Omit<Paragraph, 'start' | 'end'> = {}, raw = false) => {
@@ -139,12 +138,9 @@ export function markdownToDocText(markdown: string): MarkdownText {
   for (const line of lines) {
     const trimmed = line.trim()
     const inCode = fence.insideFence
-    if (!inCode) {
-      // Docs already accepts deeply indented backticks. New tilde fences follow the shared scanner.
-      indentedFence = /^(?: {4}| {0,3}\t)[ \t]*```/.test(line)
-      fence.consume(indentedFence ? trimmed : line)
-    } else if (/^[ \t]*(?:`+|~+)[ \t]*$/.test(line)) {
-      fence.consume(indentedFence ? trimmed : line.trimEnd())
+    if (!inCode || /^\s*(?:`{3,}|~{3,})[ \t]*$/.test(line)) {
+      // Docs accepts backticks at any indentation. Tildes follow the shared scanner.
+      fence.consume(trimmed.startsWith('```') ? trimmed : line.trimEnd())
     }
     if (inCode !== fence.insideFence) {
       open = false
