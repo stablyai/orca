@@ -78,7 +78,7 @@ export async function listAiVaultSessions(
   const now = Date.now()
   const transient = args?.transientLocalList === true
   if (args?.force === true && !(transient && args.background)) {
-    clearAiVaultBackgroundRestartCircuit()
+    clearAiVaultBackgroundRestartCircuit(transient)
   }
   // A full list for the same paths holds every row a scope-only one would, so All -> Project needs no rescan.
   const fullKey = args?.scopeOnly ? aiVaultLocalScanScopeKey({ ...args, scopeOnly: false }) : key
@@ -140,7 +140,8 @@ export async function listAiVaultSessions(
           cursorAcpSessions: cursorChatAcpSessions()
         },
         scanSignal,
-        scanProgressWithAliases
+        scanProgressWithAliases,
+        transient
       )
       const fresh = { ...attachAiVaultScopeCwdAliases(scanned, scope), scanId }
       // Superseded scans can still read the WSL fallback, but cannot restore deleted rows.

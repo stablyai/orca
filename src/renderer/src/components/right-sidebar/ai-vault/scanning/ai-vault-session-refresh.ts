@@ -257,8 +257,9 @@ export function useAiVaultSessionRefresh(
       publicationGate.cancel()
       pending.clear()
       refreshIdRef.current += 1
-      // Passive collapse must not retire the shared scanner. A remount can join the scan.
+      // Release this waiter only. Transient scans have their own worker and cancellation domain.
       if (transient && refreshInFlightRef.current) {
+        cancelSessionList(requestTokenRef.current)
         requestTokenRef.current = createBrowserUuid()
       }
       refreshInFlightRef.current = false
