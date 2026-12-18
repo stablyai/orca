@@ -49,9 +49,11 @@ export function createCmdJTaskSearchRequests(args: {
   accountBackedTaskSourceHostId: ExecutionHostId
   filter: PaletteFilterState
   hostLabels: ReadonlyMap<string, string>
+  /** Hosts that are not connected: a call there could only fail or hang, holding slots healthy hosts need. */
+  unreachableHostIds: ReadonlySet<string>
   signal: AbortSignal
 }): CmdJTaskSearchRequest[] {
-  const { query, settings, filter, signal, hostLabels } = args
+  const { query, settings, filter, signal, hostLabels, unreachableHostIds } = args
   const state = useAppStore.getState()
   const providers = normalizeVisibleTaskProviders(settings?.visibleTaskProviders)
   const requests: CmdJTaskSearchRequest[] = []
@@ -66,7 +68,7 @@ export function createCmdJTaskSearchRequests(args: {
         continue
       }
       const source = getTaskPageRepoSourceContext(repo, provider)
-      if (!source) {
+      if (!source || unreachableHostIds.has(source.hostId)) {
         continue
       }
       if (
@@ -101,7 +103,8 @@ export function createCmdJTaskSearchRequests(args: {
                   `is:issue is:open ${query}`,
                   {
                     sourceContext: source,
-                    requireComplete: true
+                    requireComplete: true,
+                    signal
                   }
                 ),
               signal
@@ -180,7 +183,7 @@ export function createCmdJTaskSearchRequests(args: {
           : parsed.id
       const requestId = `${provider}:${hostId}`
       const target = ipcOrRuntimeTargetForHostId(hostId)
-      if (!target || accountRequestIds.has(requestId)) {
+      if (!target || accountRequestIds.has(requestId) || unreachableHostIds.has(hostId)) {
         continue
       }
       const hostLabel = hostLabels.get(hostId) ?? hostId

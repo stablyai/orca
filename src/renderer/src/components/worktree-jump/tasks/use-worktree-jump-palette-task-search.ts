@@ -62,6 +62,15 @@ export function useWorktreeJumpPaletteTaskSearch({
     () => new Map(hostOptions.map((host) => [host.id, translateHostDisplayLabel(host, t)])),
     [hostOptions, t]
   )
+  const unreachableHostIds = useMemo(
+    () =>
+      new Set(
+        hostOptions.flatMap((host) =>
+          host.health === 'local' || host.health === 'available' ? [] : [host.id]
+        )
+      ),
+    [hostOptions]
+  )
   const session = useMemo(() => ({ visible }), [visible])
   const effectiveFilter = {
     ...filter,
@@ -87,6 +96,7 @@ export function useWorktreeJumpPaletteTaskSearch({
       repo.kind
     ]),
     connectionScope,
+    [...unreachableHostIds],
     retryNonce
   ])
   const buildRequests = useEffectEvent((signal: AbortSignal) =>
@@ -97,6 +107,7 @@ export function useWorktreeJumpPaletteTaskSearch({
       accountBackedTaskSourceHostId: defaultHostId,
       filter: effectiveFilter,
       hostLabels,
+      unreachableHostIds,
       signal
     })
   )
