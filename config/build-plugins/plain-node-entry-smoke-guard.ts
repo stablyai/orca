@@ -1,6 +1,7 @@
 import { availableParallelism } from 'node:os'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { CLI_INVOCATIONS } from './cli-entry-env-invocations.mts'
 import { runNodeSmokeProcess, type SmokeTimings } from './plain-node-smoke-process'
 import {
   INHERITED_ORCA_IDENTITY_ENV_KEYS,
@@ -70,7 +71,7 @@ export function createCliPreservedEnvSentinels(): Record<string, string> {
 
 const CLI_ENV_SMOKE_SCRIPT = String.raw`
 const { writeSync } = require('node:fs')
-const { file, name, keys, expected, completion } = JSON.parse(process.argv[1])
+const { file, name, keys, expected, completion, invocations, dir } = JSON.parse(process.argv[1])
 const realExit = process.exit
 function fail(message) {
   writeSync(2, message + '\n')
@@ -106,6 +107,7 @@ function verifyEnv() {
   const key = mutation ?? keys.find(key => process.env[key] !== expected[key])
   if (key) fail('CLI_ENV_MUTATED ' + name + ' ' + key)
 }
+let complete = false
 let drained = false
 const emit = process.emit
 // Even an async beforeExit listener can register more exit listeners after the last drain.
@@ -115,19 +117,28 @@ process.emit = function (event, ...args) {
     verifyEnv()
     drained = true
   }
-  if (event === 'exit' && drained && args[0] === 0) {
+  if (event === 'exit' && drained && complete && args[0] === 0) {
     verifyEnv()
     writeSync(1, '\n' + completion + '\n')
   }
   return result
 }
-require(file)
-verifyEnv()
+async function probe() {
+  const entry = require(file)
+  verifyEnv()
+  if (invocations) {
+    await require(invocations).CLI_INVOCATIONS[name](entry, dir)
+    verifyEnv()
+  }
+  complete = true
+}
+probe().catch(error => fail(require('node:util').inspect(error)))
 `
 
 export type CliSmokeRequest = {
   outputDir: string
   entryNames: readonly string[]
+  invocationNames: string[]
   fixtures: Record<string, Record<string, string>>
   keys: string[]
   timings: SmokeTimings
@@ -169,16 +180,21 @@ export async function smokeLoadCliEntriesPreserveEnv(
   // Forking each probe from the memory-heavy bundler serializes seconds of process startup on Linux.
   const pool = fileURLToPath(new URL('./cli-entry-env-smoke-pool.mts', import.meta.url))
   const concurrency = Math.min(12, availableParallelism())
+  const invocationNames = entryNames.filter((name) => Object.hasOwn(CLI_INVOCATIONS, name))
   const request: CliSmokeRequest = {
     outputDir,
     entryNames,
+    invocationNames,
     fixtures,
     keys,
     timings,
     concurrency,
     script: CLI_ENV_SMOKE_SCRIPT
   }
-  const batches = Math.ceil((entryNames.length * Object.keys(fixtures).length) / concurrency)
+  const fixtureCount = Object.keys(fixtures).length
+  const imports = entryNames.length * fixtureCount
+  const invocations = invocationNames.length * fixtureCount
+  const batches = Math.ceil((imports + invocations) / concurrency)
   const result = await runNodeSmokeProcess(
     [pool, JSON.stringify(request)],
     {
@@ -190,7 +206,13 @@ export async function smokeLoadCliEntriesPreserveEnv(
   if (result.error) {
     throw result.error
   }
-  if (result.timedOut || result.status !== 0 || !result.stdout.includes('CLI_PROBES_COMPLETE')) {
+  const coverage = `${imports} imports, ${invocations} invocations`
+  if (
+    result.timedOut ||
+    result.status !== 0 ||
+    !result.stdout.includes(`CLI_PROBES_COMPLETE ${coverage}\n`)
+  ) {
     throw new Error(`[plain-node-entry-guard] CLI environment probes failed.\n${result.stderr}`)
   }
+  console.log(`[plain-node-entry-guard] CLI environment OK — ${coverage}`)
 }

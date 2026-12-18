@@ -4,7 +4,6 @@ import { fileURLToPath } from 'node:url'
 const hostEnv = 'src/main/ipc/pty/host-env'
 const bootstrap = `${hostEnv}/host-process-bootstrap`
 const token = `${hostEnv}/host-process-token`
-const malloc = 'src/main/memory/host-malloc-tunables'
 const hostEntries = new Set([
   'src/main/daemon/daemon-entry.ts',
   'src/main/daemon/daemon-relay-entry.ts',
@@ -67,6 +66,28 @@ function typeOnly(node) {
   return node.importKind === 'type' || node.exportKind === 'type'
 }
 
+function isNodeRequire(context, callee) {
+  if (callee.type === 'Identifier') {
+    return callee.name === 'require' && !definition(context, callee)
+  }
+  if (callee.type !== 'CallExpression') {
+    return false
+  }
+  const factory = unwrap(callee.callee)
+  const member = factory.type === 'MemberExpression'
+  const owner = member ? unwrap(factory.object) : factory
+  if (owner.type !== 'Identifier') {
+    return false
+  }
+  const binding = definition(context, owner)
+  if (!/^(?:node:)?module$/.test(binding?.parent.source?.value)) {
+    return false
+  }
+  return member
+    ? binding.type !== 'ImportSpecifier' && key(factory) === 'createRequire'
+    : binding.imported?.name === 'createRequire'
+}
+
 function entryOnly(context) {
   const file = filename(context)
   if (tests.test(file) || hostEntries.has(file) || !/host|%|\\/i.test(context.sourceCode.text)) {
@@ -80,11 +101,7 @@ function entryOnly(context) {
     if (typeOnly(node) || (path !== bootstrap && path !== token)) {
       return
     }
-    // Only the malloc consumer needs the runtime token assertion.
-    const validates = file === `${malloc}.ts` && path === token && node.type === 'ImportDeclaration'
-    const allowed = (s) =>
-      typeOnly(s) || (validates && s.imported?.name === 'assertLiveHostProcessBootstrap')
-    if (!node.specifiers?.length || !node.specifiers.every(allowed)) {
+    if (!node.specifiers?.length || !node.specifiers.every(typeOnly)) {
       context.report({
         node,
         message: 'Only the three host entries may acquire a host process bootstrap token (#71704).'
@@ -98,8 +115,8 @@ function entryOnly(context) {
     ExportAllDeclaration: check,
     TSImportEqualsDeclaration: check,
     ImportExpression: check,
-    'CallExpression[callee.name="require"]'(node) {
-      if (!definition(context, node.callee)) {
+    CallExpression(node) {
+      if (isNodeRequire(context, unwrap(node.callee))) {
         check(node)
       }
     }
@@ -131,10 +148,10 @@ function key(node) {
   return node.computed ? literal(node.property) : node.property.name
 }
 
-const hostCalls = new Map([
-  ['withHostProcessBootstrap', bootstrap],
-  ['dropInheritedOrcaIdentityEnv', bootstrap],
-  ['claimHostMallocTunables', malloc]
+const hostCalls = new Set([
+  'withHostProcessBootstrap',
+  'dropInheritedOrcaIdentityEnv',
+  'claimHostMallocTunables'
 ])
 const mutators = new Map([
   ['Object', new Set(['assign', 'defineProperty', 'defineProperties'])],
@@ -170,10 +187,23 @@ function noTopLevelMutation(context) {
     return key(node) === 'process' && global.name === 'globalThis' && !definition(context, global)
   }
 
-  function isEnv(node) {
+  function isDirectEnv(node) {
     return node?.type === 'MemberExpression'
       ? key(node) === 'env' && isProcess(unwrap(node.object))
       : processImport(node) === 'env'
+  }
+
+  function isEnv(node) {
+    if (isDirectEnv(node)) {
+      return true
+    }
+    const binding = node?.type === 'Identifier' && definition(context, node)
+    return (
+      binding?.type === 'VariableDeclarator' &&
+      binding.parent.kind === 'const' &&
+      binding.id.type === 'Identifier' &&
+      isDirectEnv(unwrap(binding.init))
+    )
   }
 
   function mutates({ callee, arguments: args }) {
@@ -186,10 +216,7 @@ function noTopLevelMutation(context) {
     const binding = definition(context, owner)
     if (binding?.type === (member ? 'ImportNamespaceSpecifier' : 'ImportSpecifier')) {
       const name = member ? key(target) : (binding.imported.name ?? binding.imported.value)
-      return (
-        hostCalls.has(name) &&
-        hostCalls.get(name) === modulePath(context, binding.parent.source.value)
-      )
+      return hostCalls.has(name) && modulePath(context, binding.parent.source.value) === bootstrap
     }
     const method = member && key(target)
     if (binding || !mutators.get(owner.name)?.has(method)) {

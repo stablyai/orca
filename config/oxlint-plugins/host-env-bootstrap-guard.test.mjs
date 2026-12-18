@@ -40,13 +40,14 @@ check(
       filename,
       code: "import '@/main/ipc/pty/host-env/host-process-bootstrap'"
     })),
-    {
-      filename: 'src/main/memory/host-malloc-tunables.ts',
-      code: "import { assertLiveHostProcessBootstrap, type HostProcessBootstrap } from '../ipc/pty/host-env/host-process-token'"
-    }
+    "import { createRequire } from 'other'; createRequire(__filename)('./host-process-token')",
+    "import { createRequire } from 'node:module'; function read(createRequire) { createRequire(__filename)('./host-process-token') }"
   ],
   [
     "import './host-process-bootstrap'",
+    "import { createRequire } from 'node:module'; createRequire(__filename)('./host-process-token.ts')",
+    "import { createRequire as load } from 'module'; load(import.meta.url)(`./host-process-bootstrap`)",
+    "import * as mod from 'node:module'; mod.createRequire(__filename)('./host-process-token')",
     "import * as host from '@/main/ipc/pty/host-env/host-process-token.js'",
     "import { assertLiveHostProcessBootstrap } from './host-process-token'",
     "import host = require('./host-process-bootstrap')",
@@ -71,7 +72,9 @@ check(
   'no-top-level-process-env-mutation',
   [
     'const env = { ...process.env }; delete env.X',
-    'Object.assign({}, process.env)',
+    'const env = Object.assign({}, process.env); delete env.X',
+    'const env = process.env; { const env = {}; delete env.X }',
+    'const { env } = process.env; delete env.X',
     "Reflect.set(process, 'title', 'orca')",
     'const process = { env: {} }; delete process.env.X',
     "import { env } from 'node:process'; { const env = {}; delete env.X }",
@@ -91,6 +94,10 @@ check(
   ],
   [
     'delete process.env.X',
+    'const env = process.env; delete env.ORCA_PANE_KEY',
+    'const env = process.env; env.ORCA_AGENT_TEAMS_TEAM_ID = "new"',
+    "const env = process.env; Reflect.deleteProperty(env, 'ORCA_TERMINAL_HANDLE')",
+    "const env = process.env; Object.defineProperty(env, 'ORCA_AGENT_SESSION_ID', descriptor)",
     'process.env = {}',
     'process.env.X ??= "1"',
     'process.env[key] ||= "2"',
@@ -113,7 +120,7 @@ check(
     "Object.defineProperty(process, 'env', { value: {} })",
     "import { withHostProcessBootstrap as enter } from './host-process-bootstrap'; enter(kind, fn)",
     "import { dropInheritedOrcaIdentityEnv } from './%68ost-process-bootstrap.ts'; dropInheritedOrcaIdentityEnv(host)",
-    "import { claimHostMallocTunables as claim } from '../../../memory/host-malloc-tunables'; claim(host)",
-    "import * as malloc from '../../../memory/host-malloc-tunables'; malloc.claimHostMallocTunables(host)"
+    "import { claimHostMallocTunables as claim } from './host-process-bootstrap'; claim(host)",
+    "import * as malloc from './host-process-bootstrap'; malloc.claimHostMallocTunables(host)"
   ]
 )

@@ -2,6 +2,7 @@ import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { pathToFileURL } from 'node:url'
+import { build } from 'vite'
 import { afterEach, describe, expect, it } from 'vitest'
 import {
   auditBuiltCliOutMainEntries,
@@ -116,9 +117,72 @@ describe('main-build worker and plain-Node entry isolation', () => {
       'cli: reaches daemon-only chunk chunks/node-daemon-12345678.js'
     ])
     expect(auditBuiltOutMainEntries(dir, ['cli'])).toEqual([
+      'cli: reaches host bootstrap in chunks/node-daemon-12345678.js',
       'cli: reaches electron require/import in chunks/node-daemon-12345678.js'
     ])
   })
+
+  it('follows the deferred createRequire call emitted by minified Rolldown CommonJS', async () => {
+    const dir = makeTempOutMain()
+    const input = join(dir, 'source.mjs')
+    writeFileSync(
+      input,
+      `
+      import { createRequire } from 'node:module'
+      export function load() { return createRequire(__filename)('./chunks/node-daemon-12345678.js') }
+    `
+    )
+    const { output } = await build({
+      configFile: false,
+      logLevel: 'silent',
+      build: {
+        ssr: input,
+        minify: 'oxc',
+        write: false,
+        rollupOptions: { output: { format: 'cjs' } }
+      }
+    })
+    writeFileSync(join(dir, 'worker.js'), output[0].code)
+    writeFileSync(join(dir, 'chunks', 'node-daemon-12345678.js'), '')
+    expect(auditBuiltOutMainEntries(dir, ['worker'])).toEqual([
+      'worker: reaches host bootstrap in chunks/node-daemon-12345678.js'
+    ])
+    expect(auditBuiltCliOutMainEntries(dir, ['worker'])).toEqual([
+      'worker: reaches daemon-only chunk chunks/node-daemon-12345678.js'
+    ])
+  })
+
+  it.each(['backend/node-service-environment', 'usage-scan-worker-entry'])(
+    'rejects a host token in a generically named lazy chunk reached by %s',
+    async (name) => {
+      const dir = makeTempOutMain()
+      const host = join(dir, 'src/main/ipc/pty/host-env')
+      mkdirSync(host, { recursive: true })
+      writeFileSync(join(host, 'host-process-token.ts'), 'export const token = Symbol()')
+      const input = join(dir, 'entry.ts')
+      writeFileSync(
+        input,
+        "export const load = () => import('./src/main/ipc/pty/host-env/host-process-token')"
+      )
+      const { output } = await build({
+        configFile: false,
+        logLevel: 'silent',
+        build: {
+          ssr: true,
+          write: false,
+          rollupOptions: {
+            input: { [name]: input },
+            output: { chunkFileNames: 'chunks/shared-[hash].js' }
+          }
+        }
+      })
+      const bundle = Object.fromEntries(output.map((chunk) => [chunk.fileName, chunk]))
+      const plugin = createPlainNodeEntryGuardPlugin()
+      expect(() => plugin.writeBundle.call({ meta: {} }, {}, bundle)).toThrow(
+        /host bootstrap module.*host-process-token/
+      )
+    }
+  )
 
   it('resolves file URLs, absolute paths and createRequire bases inside the build root', () => {
     const dir = makeTempOutMain()
@@ -202,6 +266,24 @@ describe('main-build worker and plain-Node entry isolation', () => {
     await expect(
       smokeLoadCliEntriesPreserveEnv(dir, ['cli'], { timeoutMs: 10_000, killGraceMs: 1_000 })
     ).rejects.toThrow(error)
+  })
+
+  it('rejects a protected mutation inside an asynchronous CLI invocation', async () => {
+    const dir = makeTempOutMain()
+    const name = 'backend/node-service-environment'
+    mkdirSync(join(dir, 'backend'))
+    writeFileSync(
+      join(dir, `${name}.js`),
+      `
+      exports.createNodeServiceEnvironment = async () => {
+        await new Promise(resolve => setImmediate(resolve))
+        delete process.env.ORCA_PANE_KEY
+      }
+    `
+    )
+    await expect(
+      smokeLoadCliEntriesPreserveEnv(dir, [name], { timeoutMs: 10_000, killGraceMs: 1_000 })
+    ).rejects.toThrow(/CLI_ENV_MUTATED backend\/node-service-environment ORCA_PANE_KEY/)
   })
 
   it('checks each CLI entry with a fresh module cache', async () => {

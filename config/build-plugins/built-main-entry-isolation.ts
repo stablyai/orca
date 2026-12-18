@@ -15,6 +15,16 @@ export const SHARED_DAEMON_CHUNK_NAMES: ReadonlySet<string> = new Set([
   'node-daemon-zod-isolated'
 ])
 
+export function isDaemonHostEntry(name: string): boolean {
+  return name === 'daemon-entry' || name === 'daemon-relay-entry'
+}
+
+export function isHostBootstrapModule(id: string): boolean {
+  return /(?:^|\/)src\/main\/ipc\/pty\/host-env\/host-process-(?:token|bootstrap)\.ts(?:[?#]|$)/.test(
+    id.replaceAll('\\', '/')
+  )
+}
+
 export function isDaemonOnlyChunkFile(relFileName: string): boolean {
   if (!/^chunks\/node-daemon-[^/]+\.[cm]?js$/.test(relFileName)) {
     return false
@@ -45,6 +55,12 @@ function memberObject(node: ESTree.Node | undefined, key: string) {
   return node?.type === 'MemberExpression' && !node.computed && named(node.property, key)
     ? node.object
     : undefined
+}
+
+function isCreateRequire(node: ESTree.Node) {
+  // Rolldown emits (0, e.createRequire)(__filename)(request) in minified CJS.
+  const factory = node.type === 'SequenceExpression' ? node.expressions.at(-1) : node
+  return named(factory, 'createRequire') || !!memberObject(factory, 'createRequire')
 }
 
 function localPath(request: string) {
@@ -104,14 +120,14 @@ function readChunk(file: string, root: string) {
         const nested =
           arg?.type === 'CallExpression' && named(memberObject(arg.callee, 'resolve'), 'require')
         add(nested ? arg.arguments[0] : arg)
-      } else if (callee.type === 'CallExpression' && named(callee.callee, 'createRequire')) {
+      } else if (callee.type === 'CallExpression' && isCreateRequire(callee.callee)) {
         const directory = loaderDirectory(callee.arguments[0], file)
         if (directory) {
           add(arg, directory)
         }
       }
     }
-  }).visit(parseSync(file, readFileSync(file, 'utf8')).program)
+  }).visit(parseSync(file, readFileSync(file, 'utf8'), { preserveParens: false }).program)
   return { targets, electron }
 }
 
@@ -122,7 +138,8 @@ function auditEntries(
   scope: 'plain-node' | 'cli',
   outMainDir: string,
   entryNames: readonly string[],
-  chunks: BuiltChunkCache = new Map()
+  chunks: BuiltChunkCache = new Map(),
+  hostChunks: ReadonlySet<string> = new Set()
 ): string[] {
   const root = resolve(outMainDir)
   const violations: string[] = []
@@ -141,8 +158,14 @@ function auditEntries(
       for (const target of chunk.targets) {
         reachable.add(target)
       }
+      const hostOnly =
+        hostChunks.has(rel) ||
+        /^chunks\/node-daemon-[\w-]{8}\.[cm]?js$/.test(rel) ||
+        isDaemonHostEntry(rel.replace(/\.js$/, ''))
       if (scope === 'cli' && isDaemonOnlyChunkFile(rel)) {
         violations.push(`${name}: reaches daemon-only chunk ${rel}`)
+      } else if (hostOnly && !isDaemonHostEntry(name)) {
+        violations.push(`${name}: reaches host bootstrap in ${rel}`)
       }
       if (scope === 'plain-node' && MAIN_ONLY_CHUNK_RE.test(rel)) {
         violations.push(`${name}: reaches Electron-main chunk ${rel}`)

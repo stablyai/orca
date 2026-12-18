@@ -1,6 +1,9 @@
 import { expect, it } from 'vitest'
-import { claimHostMallocTunables } from '../../../memory/host-malloc-tunables'
-import { dropInheritedOrcaIdentityEnv, withHostProcessBootstrap } from './host-process-bootstrap'
+import {
+  claimHostMallocTunables,
+  dropInheritedOrcaIdentityEnv,
+  withHostProcessBootstrap
+} from './host-process-bootstrap'
 import { stripInheritedOrcaIdentityEnv } from './inherited-orca-identity-env'
 
 it('rejects copied and expired tokens before changing the host environment', () => {

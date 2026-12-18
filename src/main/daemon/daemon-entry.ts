@@ -1,5 +1,5 @@
-import { claimHostMallocTunables } from '../memory/host-malloc-tunables'
 import {
+  claimHostMallocTunables,
   dropInheritedOrcaIdentityEnv,
   withHostProcessBootstrap
 } from '../ipc/pty/host-env/host-process-bootstrap'

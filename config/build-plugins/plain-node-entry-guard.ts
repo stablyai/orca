@@ -6,11 +6,14 @@ import {
   auditBuiltOutMainEntries,
   type BuiltChunkCache,
   ELECTRON_REQUIRE_RE,
+  isDaemonHostEntry,
   isDaemonOnlyChunkFile,
+  isHostBootstrapModule,
   MAIN_ONLY_CHUNK_RE,
   SHARED_DAEMON_CHUNK_NAMES
 } from './built-main-entry-isolation'
 import { CLI_MAIN_ENTRY_NAMES } from './cli-main-entry-names'
+import { collectChunkClosure } from './main-chunk-isolation-guard'
 import {
   DEFAULT_SMOKE_TIMINGS,
   smokeLoadCliEntriesPreserveEnv,
@@ -52,7 +55,8 @@ export const GUARDED_ENTRY_NAMES: readonly string[] = [
   ...WORKER_THREAD_ENTRY_NAMES
 ]
 
-type EntryRuntime = 'plain-Node process' | 'worker thread'
+const workerEntries = new Set<string>(WORKER_THREAD_ENTRY_NAMES)
+const cliEntries = new Set<string>(CLI_MAIN_ENTRY_NAMES)
 
 const ELECTRON_MAIN_ENTRY_NAMES = new Set(['index'])
 
@@ -86,40 +90,31 @@ function assertEntryNamesAreRollupInputs(input: NormalizedInputOptions['input'])
   }
 }
 
-function collectReachableChunks(
-  entry: OutputChunk,
-  byFileName: Map<string, OutputChunk>
-): OutputChunk[] {
-  const seen = new Set<string>()
-  const reachable: OutputChunk[] = []
-  const stack = [entry.fileName]
-  while (stack.length > 0) {
-    const fileName = stack.pop()
-    if (!fileName || seen.has(fileName)) {
-      continue
-    }
-    seen.add(fileName)
-    const chunk = byFileName.get(fileName)
-    if (!chunk) {
-      continue
-    }
-    reachable.push(chunk)
-    for (const imported of [...chunk.imports, ...chunk.dynamicImports]) {
-      stack.push(imported)
-    }
-  }
-  return reachable
-}
-
-function assertNoElectronRequire(
+function assertEntryIsolation(
   entryName: string,
   entry: OutputChunk,
   byFileName: Map<string, OutputChunk>,
   electronFreeChunkCode: Map<OutputChunk, string>,
-  runtime: EntryRuntime = 'plain-Node process'
+  hostModules: ReadonlyMap<string, string>
 ): void {
-  for (const chunk of collectReachableChunks(entry, byFileName)) {
+  const runtime = workerEntries.has(entryName) ? 'worker thread' : 'plain-Node process'
+  for (const chunk of collectChunkClosure(entry, byFileName, true)) {
     const normalizedFileName = chunk.fileName.replaceAll('\\', '/')
+    const hostModule = hostModules.get(normalizedFileName)
+    if (hostModule && !isDaemonHostEntry(entryName)) {
+      throw new Error(
+        `[plain-node-entry-guard] "${entryName}" reaches host bootstrap module "${hostModule}" in "${normalizedFileName}".`
+      )
+    }
+    if (cliEntries.has(entryName)) {
+      const privateDaemonChunk =
+        chunk.name.startsWith('node-daemon') && !SHARED_DAEMON_CHUNK_NAMES.has(chunk.name)
+      if (privateDaemonChunk || isDaemonOnlyChunkFile(normalizedFileName)) {
+        throw new Error(
+          `[plain-node-entry-guard] CLI entry "${entryName}" reaches daemon-only chunk "${normalizedFileName}".`
+        )
+      }
+    }
     if (MAIN_ONLY_CHUNK_RE.test(normalizedFileName)) {
       throw new Error(
         `[plain-node-entry-guard] "${entryName}" reaches Electron-main chunk "${normalizedFileName}". ` +
@@ -155,29 +150,11 @@ function packageOfSpecifier(specifier: string): string {
   return specifier.startsWith('@') ? parts.slice(0, 2).join('/') : parts[0]!
 }
 
-function assertCliEntryAvoidsDaemonOnlyChunks(
-  entryName: string,
-  entry: OutputChunk,
-  byFileName: Map<string, OutputChunk>
-): void {
-  for (const chunk of collectReachableChunks(entry, byFileName)) {
-    const normalizedFileName = chunk.fileName.replaceAll('\\', '/')
-    const isDaemonOnlyName =
-      chunk.name.startsWith('node-daemon') && !SHARED_DAEMON_CHUNK_NAMES.has(chunk.name)
-    if (isDaemonOnlyName || isDaemonOnlyChunkFile(normalizedFileName)) {
-      throw new Error(
-        `[plain-node-entry-guard] CLI entry "${entryName}" reaches daemon-only chunk ` +
-          `"${normalizedFileName}". Keep CLI entries isolated from daemon-only chunks (#71704).`
-      )
-    }
-  }
-}
-
 function assertDaemonExternalsAreMirrored(
   entry: OutputChunk,
   byFileName: Map<string, OutputChunk>
 ): void {
-  for (const chunk of collectReachableChunks(entry, byFileName)) {
+  for (const chunk of collectChunkClosure(entry, byFileName, true)) {
     for (const match of chunk.code.matchAll(BARE_REQUIRE_RE)) {
       const specifier = match[1]!
       if (specifier.startsWith('node:') || isBuiltin(specifier)) {
@@ -197,7 +174,7 @@ function assertDaemonExternalsAreMirrored(
 export function createPlainNodeEntryGuardPlugin(
   smokeTimings: SmokeTimings = DEFAULT_SMOKE_TIMINGS
 ): Plugin {
-  const outputs: { outputDir: string; entries: string[]; cliEntries: string[] }[] = []
+  const outputs: { outputDir: string; entries: string[]; hostChunks: Set<string> }[] = []
 
   return {
     name: 'orca-plain-node-entry-guard',
@@ -214,46 +191,27 @@ export function createPlainNodeEntryGuardPlugin(
       )
       const byFileName = new Map(chunks.map((chunk) => [chunk.fileName, chunk]))
       const entryByName = new Map<string, OutputChunk>()
+      const hostModules = new Map<string, string>()
       for (const chunk of chunks) {
+        const hostModule = chunk.moduleIds.find(isHostBootstrapModule)
+        if (hostModule) {
+          hostModules.set(chunk.fileName.replaceAll('\\', '/'), hostModule)
+        }
         if (chunk.isEntry && chunk.name) {
           entryByName.set(chunk.name, chunk)
         }
       }
 
       const electronFreeChunkCode = new Map<OutputChunk, string>()
-      for (const entryName of PLAIN_NODE_ENTRY_NAMES) {
-        const entry = entryByName.get(entryName)
-        if (entry) {
-          assertNoElectronRequire(
-            entryName,
-            entry,
-            byFileName,
-            electronFreeChunkCode,
-            'plain-Node process'
-          )
-        }
-      }
-
-      for (const entryName of WORKER_THREAD_ENTRY_NAMES) {
-        const entry = entryByName.get(entryName)
-        if (entry) {
-          assertNoElectronRequire(
-            entryName,
-            entry,
-            byFileName,
-            electronFreeChunkCode,
-            'worker thread'
-          )
-        }
-      }
-
-      const cliEntriesPresent: string[] = []
-      for (const entryName of CLI_MAIN_ENTRY_NAMES) {
-        const entry = entryByName.get(entryName)
-        if (entry) {
-          assertCliEntryAvoidsDaemonOnlyChunks(entryName, entry, byFileName)
-          cliEntriesPresent.push(entryName)
-        }
+      const entries = GUARDED_ENTRY_NAMES.filter((name) => entryByName.has(name))
+      for (const name of entries) {
+        assertEntryIsolation(
+          name,
+          entryByName.get(name)!,
+          byFileName,
+          electronFreeChunkCode,
+          hostModules
+        )
       }
 
       const daemonEntry = entryByName.get('daemon-entry')
@@ -264,18 +222,19 @@ export function createPlainNodeEntryGuardPlugin(
       if (options.dir) {
         outputs.push({
           outputDir: options.dir,
-          entries: GUARDED_ENTRY_NAMES.filter((name) => entryByName.has(name)),
-          cliEntries: cliEntriesPresent
+          entries,
+          hostChunks: new Set(hostModules.keys())
         })
       }
     },
     async closeBundle() {
-      for (const { outputDir, entries, cliEntries } of outputs.splice(0)) {
+      for (const { outputDir, entries, hostChunks } of outputs.splice(0)) {
+        const cliNames = entries.filter((name) => cliEntries.has(name))
         // Rollup's import lists omit deferred CommonJS edges like require(require.resolve(...)).
         const chunks: BuiltChunkCache = new Map()
         const violations = [
-          ...auditBuiltOutMainEntries(outputDir, entries, chunks),
-          ...auditBuiltCliOutMainEntries(outputDir, cliEntries, chunks)
+          ...auditBuiltOutMainEntries(outputDir, entries, chunks, hostChunks),
+          ...auditBuiltCliOutMainEntries(outputDir, cliNames, chunks)
         ]
         if (violations.length) {
           throw new Error(`[plain-node-entry-guard] ${violations.join('\n')}`)
@@ -283,8 +242,8 @@ export function createPlainNodeEntryGuardPlugin(
         if (entries.includes('daemon-entry')) {
           await smokeLoadDaemonEntry(outputDir, smokeTimings)
         }
-        if (cliEntries.length) {
-          await smokeLoadCliEntriesPreserveEnv(outputDir, cliEntries, smokeTimings)
+        if (cliNames.length) {
+          await smokeLoadCliEntriesPreserveEnv(outputDir, cliNames, smokeTimings)
         }
       }
     }
