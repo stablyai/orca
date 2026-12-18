@@ -11,6 +11,7 @@ import {
 import type { structuredSessionSelectionController } from '../options/structured-agent-session-selection-controller'
 import type { StructuredLaunchState } from './structured-agent-session-launch-state-store'
 import { StructuredAgentSessionLaunchCancelledError } from './structured-agent-session-launch-recovery'
+import { useAppStore } from '@/store/index'
 
 export type LegacyPrerequisites = {
   intent: StructuredLaunchState['intent']
@@ -27,6 +28,7 @@ export function createLegacyPrerequisites(
   const result = Promise.withResolvers<AgentSessionWriteFailure | undefined>()
   const active: LegacyPrerequisites = { intent: state.intent, decision: result.promise }
   const explicit = state.selection.explicit
+  const persistedOptions = useAppStore.getState().settings?.nativeChatSessionOptions
   const context = new Map<string, SelectionOperation>()
   const direct = new Set<string>()
   const enrolled = new Set<SelectionOperation>()
@@ -108,7 +110,9 @@ export function createLegacyPrerequisites(
     }
     const held = Object.fromEntries([...context].map(([key, operation]) => [key, operation.value]))
     const requested = structuredLaunchRequestedOptions({ explicit, held })
-    const compatible = requested && structuredLaunchCompatibleOptions(state.intent.agent, requested)
+    const compatible =
+      requested &&
+      structuredLaunchCompatibleOptions(state.intent.agent, requested, persistedOptions)
     for (const key of STRUCTURED_LAUNCH_OPTION_IDS) {
       const operation = context.get(key)
       if (operation && !operation.outcome && !enrolled.has(operation)) {

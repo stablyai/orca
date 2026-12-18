@@ -251,11 +251,12 @@ export function structuredLaunchRequestedOptions(selection: {
   }
 }
 
-/** A create without model replacement overlays the remembered effort onto a named Claude/Codex
- *  model; the catalog default approximates omission there. */
+/** A create without model replacement overlays the saved per-model effort onto a named Claude/Codex
+ *  model, falling back to the catalog default; the catalog default approximates omission there. */
 export function structuredLaunchCompatibleOptions(
   agent: AgentType,
-  requested: Readonly<Record<string, string>>
+  requested: Readonly<Record<string, string>>,
+  persisted?: PersistedNativeChatSessionOptions | null
 ): Readonly<Record<string, string>> {
   if (
     (agent !== 'claude' && agent !== 'codex') ||
@@ -263,6 +264,10 @@ export function structuredLaunchCompatibleOptions(
     requested.effort !== undefined
   ) {
     return requested
+  }
+  const saved = persisted?.[agent]?.valuesByModel?.[requested.model]?.effort
+  if (typeof saved === 'string' && sessionOptionValueIsValid(saved)) {
+    return { ...requested, effort: saved }
   }
   const catalog = getAgentSessionOptionCatalog(agent)
   const options =
