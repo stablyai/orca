@@ -9,6 +9,7 @@ import { signInClaudeAccountOnHost } from '@/runtime/provider-accounts/sign-in/r
 import { Button } from '../../../ui/button'
 import { ButtonGroup } from '../../../ui/button-group'
 import {
+  getProviderAccountActiveIdForView,
   getProviderAccountRuntime,
   providerAccountIsActiveInView
 } from '../../../provider-accounts/provider-account-visibility'
@@ -30,6 +31,41 @@ import { AccountCardUsage, AccountUsageDetails, canOfferAccountReset } from '../
 import { getObservedAccountUsage } from '../../../../../../shared/agent-usage/rate-limits/account-usage-observations'
 import { getObservedAccountPlan } from '@/lib/provider-accounts/observed-account-plans'
 import { getClaudeAccountOrganizationLabel } from '@/lib/provider-accounts/claude-account-label'
+import { claudeAccountIdentityKey } from '../../../../../../shared/claude-account-identity'
+
+type ClaudeAccountRow = ClaudeRateLimitAccountsState['accounts'][number]
+
+/** Another saved row signs in as this same account and is kept, so this one is a spare copy to
+ *  remove. Kept, in order: signed in, selected in its own runtime, independent login, newest, as the status
+ *  bar switcher picks. */
+function isSpareClaudeCopy(
+  account: ClaudeAccountRow,
+  selection: ClaudeRateLimitAccountsState
+): boolean {
+  const { accounts } = selection
+  const key = claudeAccountIdentityKey(account)
+  // The selection is per runtime and distro, so resolve it from each row's own runtime.
+  const isSelected = (row: ClaudeAccountRow): boolean =>
+    getProviderAccountActiveIdForView(selection, getProviderAccountRuntime(row)) === row.id
+  const rank = (row: ClaudeAccountRow): [number, number, number, number, string] => [
+    Number(!!row.needsSignIn),
+    Number(!isSelected(row)),
+    Number(!!row.runsOnSystemDefault),
+    -row.updatedAt,
+    row.id
+  ]
+  const keptOver = (row: ClaudeAccountRow): boolean => {
+    const [mine, theirs] = [rank(account), rank(row)]
+    const index = theirs.findIndex((value, at) => value !== mine[at])
+    return index !== -1 && theirs[index] < mine[index]
+  }
+  return (
+    key !== null &&
+    accounts.some(
+      (row) => row.id !== account.id && claudeAccountIdentityKey(row) === key && keptOver(row)
+    )
+  )
+}
 
 export function renderClaudeAccountRow(
   account: ClaudeRateLimitAccountsState['accounts'][number],
@@ -218,6 +254,9 @@ export function renderClaudeAccountRow(
         ) : undefined
       }
       active={isActive}
+      {...(isSpareClaudeCopy(account, claudeAccounts)
+        ? { attention: t('accounts.claude.duplicateAccount', 'Duplicate - remove one') }
+        : {})}
       paused={isPaused}
       editing={isEditing}
       renaming={isRenaming}
