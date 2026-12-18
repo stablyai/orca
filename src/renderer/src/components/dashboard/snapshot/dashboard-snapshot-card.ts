@@ -132,7 +132,7 @@ export function buildDashboardSnapshotCard(args: {
     statusDecaysAt: agentRowStateDecaysAfter(row.entry),
     unseen,
     askSummary:
-      bucket === 'attention'
+      dotState === 'waiting' || dotState === 'blocked'
         ? interactivePromptLabel(
             row.entry.interactivePrompt,
             row.entry.toolName,

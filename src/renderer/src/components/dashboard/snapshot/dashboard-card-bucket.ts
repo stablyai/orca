@@ -8,10 +8,10 @@ export function dashboardBucketForDotState(state: DashboardCardBaseDisplayState)
     case 'working':
     case 'monitoring':
       return 'working'
-    case 'done':
-      return 'done'
     case 'idle':
       return 'idle'
+    // Acknowledged completions already fold to idle. An unread Stop may contain a plain-text question.
+    case 'done':
     case 'blocked':
     case 'waiting':
       return 'attention'
