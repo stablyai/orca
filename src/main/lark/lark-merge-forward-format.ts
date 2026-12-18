@@ -165,11 +165,9 @@ export function prepareForwardChildren(
 ): {
   prepared: PreparedForwardChild[]
   omittedByCount: number
-  attachments: MergeForwardChildAttachment[]
 } {
   const limited = children.slice(0, maxMessages)
   const prepared: PreparedForwardChild[] = []
-  const attachments: MergeForwardChildAttachment[] = []
   for (const msg of limited) {
     const childAttachments = listLarkMessageAttachments(msg.msgType, msg.bodyContent ?? '')
     const rawText = extractChildMessageText(msg)
@@ -177,13 +175,9 @@ export function prepareForwardChildren(
     if (!text && childAttachments.length === 0) {
       continue
     }
-    const childIndex = prepared.length
     prepared.push({ msg, text, attachments: childAttachments })
-    for (const item of childAttachments) {
-      attachments.push({ item, messageId: msg.messageId, childIndex })
-    }
   }
-  return { prepared, omittedByCount: children.length - limited.length, attachments }
+  return { prepared, omittedByCount: children.length - limited.length }
 }
 
 function toQuotedContextItem(

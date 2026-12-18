@@ -3,6 +3,7 @@ import { FetchResponseBodyTooLargeError } from '../../shared/network/fetch-respo
 import {
   formatInboundPromptWithAttachments,
   InboundAttachmentError,
+  releaseInboundAttachmentPaths,
   resolveInboundAttachments,
   type InboundAttachmentItem
 } from '../external-conversations/connector-inbound-attachments'
@@ -78,6 +79,49 @@ export function mapLarkDownloadError(error: unknown): InboundAttachmentError {
   return new InboundAttachmentError('failed')
 }
 
+const isRetryableResourceMiss = (error: unknown): boolean =>
+  error instanceof LarkApiError &&
+  (error.httpStatus === 400 || error.httpStatus === 404) &&
+  mapLarkDownloadError(error).kind === 'failed'
+
+/** Downloads a merge_forward child attachment, falling back to the outer container id on 400/404. */
+export async function downloadLarkChildAttachment(params: {
+  client: LarkRestClient
+  childMessageId: string
+  rootMessageId: string
+  item: InboundAttachmentItem
+  maxBytes: number
+  signal: AbortSignal
+}): Promise<Buffer> {
+  const type = params.item.kind === 'image' ? 'image' : 'file'
+  try {
+    const { bytes } = await params.client.downloadMessageResource({
+      messageId: params.childMessageId,
+      fileKey: params.item.key,
+      type,
+      maxBytes: params.maxBytes,
+      signal: params.signal
+    })
+    return bytes
+  } catch (error) {
+    if (params.childMessageId !== params.rootMessageId && isRetryableResourceMiss(error)) {
+      try {
+        const { bytes } = await params.client.downloadMessageResource({
+          messageId: params.rootMessageId,
+          fileKey: params.item.key,
+          type,
+          maxBytes: params.maxBytes,
+          signal: params.signal
+        })
+        return bytes
+      } catch (fallbackError) {
+        throw mapLarkDownloadError(fallbackError)
+      }
+    }
+    throw mapLarkDownloadError(error)
+  }
+}
+
 export async function prepareLarkInboundMessage(input: {
   client: LarkRestClient
   event: LarkInboundMessageEvent
@@ -85,7 +129,7 @@ export async function prepareLarkInboundMessage(input: {
   agent?: string
   ensureChat?: () => Promise<unknown> | undefined
   signal?: AbortSignal
-}): Promise<{ text: string; images: string[] }> {
+}): Promise<{ text: string; images: string[]; stagedPaths?: string[] }> {
   if (input.signal?.aborted) {
     return { text: '', images: [] }
   }
@@ -111,16 +155,19 @@ export async function prepareLarkInboundMessage(input: {
     { agent: input.agent, ensureChat: input.ensureChat, signal: input.signal }
   )
   if (input.signal?.aborted) {
+    await releaseInboundAttachmentPaths(resolved.storedPaths)
     return { text: '', images: [] }
   }
   if (resolved.notice) {
     await replyLarkNote(input.client, input.event.messageId, resolved.notice)
   }
   if (input.signal?.aborted) {
+    await releaseInboundAttachmentPaths(resolved.storedPaths)
     return { text: '', images: [] }
   }
   return {
     text: formatInboundPromptWithAttachments([input.text], resolved.promptLines),
-    images: resolved.inlineImagePaths
+    images: resolved.inlineImagePaths,
+    ...(resolved.storedPaths.length > 0 ? { stagedPaths: resolved.storedPaths } : {})
   }
 }

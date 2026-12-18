@@ -1,4 +1,4 @@
-import { mkdtempSync, rmSync } from 'node:fs'
+import { mkdtempSync, readdirSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
@@ -6,6 +6,7 @@ import { AgentSessionAttachmentStore } from '../native-chat/agent-session-attach
 import { setAgentSessionAttachmentStore } from '../native-chat/agent-session-attachments/agent-session-attachment-store-registry'
 import { PI_UNSHRUNK_IMAGE_LIMITS } from '../pi/rpc/prompts/rpc-prompt'
 import {
+  releaseInboundAttachmentPaths,
   resolveInboundAttachments,
   type InboundAttachmentItem,
   type PlatformAttachmentAdapter
@@ -61,5 +62,40 @@ describe('resolveInboundAttachments invariants', () => {
       /^\[file: huge\.png \(image\/png, \d+ bytes\), saved at .+huge\.png\]$/
     )
     expect(resolved.notice).toBeNull()
+  })
+
+  it('removes files committed mid-abort and releases unclaimed staged files on caller discard', async () => {
+    dir = mkdtempSync(join(tmpdir(), 'inbound-attach-release-'))
+    const store = new AgentSessionAttachmentStore(dir, { hasSession: () => true })
+    setAgentSessionAttachmentStore(store)
+
+    const controller = new AbortController()
+    const origStoreFile = store.storeFile.bind(store)
+    vi.spyOn(store, 'storeFile').mockImplementation(async (name, bytes) => {
+      const storedPath = await origStoreFile(name, bytes)
+      // Simulate disconnect aborting right as the store write commits.
+      controller.abort()
+      return storedPath
+    })
+    const adapter: PlatformAttachmentAdapter<InboundAttachmentItem[]> = {
+      listAttachments: (list) => list,
+      downloadAttachment: async () => PNG_HEAD
+    }
+    const aborted = await resolveInboundAttachments(
+      adapter,
+      [{ key: 'k1', name: 'late.png', mimeType: 'image/png', kind: 'image' }],
+      { signal: controller.signal }
+    )
+    expect(aborted.storedPaths).toEqual([])
+    expect(readdirSync(dir)).toEqual([])
+
+    vi.restoreAllMocks()
+    const ok = await resolveInboundAttachments(adapter, [
+      { key: 'k2', name: 'keep.png', mimeType: 'image/png', kind: 'image' }
+    ])
+    expect(ok.storedPaths).toHaveLength(1)
+    expect(readdirSync(dir)).toHaveLength(1)
+    await releaseInboundAttachmentPaths(ok.storedPaths)
+    expect(readdirSync(dir)).toEqual([])
   })
 })

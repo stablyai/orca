@@ -194,6 +194,230 @@ describe('botChatFor connector ownership across bots', () => {
     ])
   })
 
+  it('cancels a queued delivery on caller disconnect without disturbing an in-flight turn, and pins link bot/session', async () => {
+    const linkForBotA: ExternalConversationLink = {
+      ...CONNECTOR_KEY,
+      sessionId: SESSION_A,
+      agent: 'claude',
+      paneKey: chatPaneKey(SESSION_A),
+      bot: { kind: 'bot', botId: BOT_A },
+      createdAt: 1_700_000_000_000
+    }
+    const { store } = makeStore({ [FOLDER_A]: [linkForBotA], [FOLDER_B]: [] })
+    const db = new OrchestrationDb(':memory:')
+    const deliveredTo: { sessionId: string; text: string }[] = []
+    let releaseFirstSend!: () => void
+    let firstSendEntered!: () => void
+    const firstEntered = new Promise<void>((resolve) => {
+      firstSendEntered = resolve
+    })
+    const firstGate = new Promise<void>((resolve) => {
+      releaseFirstSend = resolve
+    })
+    let sendCount = 0
+
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: minimal ConversationChat stub for seam queueing tests.
+    const chat = {
+      deps: {
+        store: {
+          getConversation: () => ({ currentFence: 1 })
+        }
+      },
+      send: async (
+        _caller: unknown,
+        req: {
+          envelope: { sessionId: string; clientOperationId: string }
+          body: AgentJournalMessageItem
+        }
+      ) => {
+        sendCount += 1
+        if (sendCount === 1) {
+          firstSendEntered()
+          await firstGate
+        }
+        const text = req.body.blocks
+          .filter((block): block is { type: 'text'; text: string } => block.type === 'text')
+          .map((block) => block.text)
+          .join('\n')
+        deliveredTo.push({ sessionId: req.envelope.sessionId, text })
+        return {
+          ok: true as const,
+          value: {
+            sessionId: req.envelope.sessionId,
+            submission: {
+              clientMessageId: req.envelope.clientOperationId,
+              payloadFingerprint: req.envelope.clientOperationId,
+              fence: 1,
+              dispatchState: 'accepted' as const,
+              providerItemId: null,
+              reason: null,
+              submittedAt: 1_700_000_002_000,
+              resolvedAt: 1_700_000_002_000
+            }
+          }
+        }
+      },
+      conversation: async () => ({
+        sessionId: SESSION_A,
+        title: 'Bot A',
+        items: [],
+        activeTurn: null
+      }),
+      subscribe: () => () => {}
+    } as unknown as ConversationChat
+
+    const bots: ConversationBots = {
+      refusal: () => null,
+      open: async (target) => ({
+        worktreeId: target.botId === BOT_A ? WORKTREE_A : WORKTREE_B,
+        sessionId: 'session-reopened',
+        agent: 'claude',
+        bot: target
+      }),
+      workLinks: async () => []
+    }
+    const host: ExternalConversationHost = {
+      chat: { ensure: async () => chat, current: () => chat } as ConversationChatHost,
+      bots
+    }
+    const seam = new ExternalConversationSeam({
+      store,
+      receipts: new DeliveryReceipts(() => db),
+      readHookRow: () => null,
+      onAgentPaneChange: () => () => {},
+      onWorkspaceRemoved: () => () => {}
+    })
+    cleanups.push(() => {
+      seam.dispose('connectors_disabled')
+      db.close()
+    })
+
+    // 1) Queue a second delivery with a per-app signal while the first is in flight, then disconnect.
+    const firstPromise = deliverLocalMessage(seam, host, CONNECTOR_KEY, 'msg-1', {
+      agent: 'claude',
+      target: { kind: 'bot', botId: BOT_A },
+      prompt: 'already accepted turn'
+    })
+    await firstEntered
+
+    const disconnectController = new AbortController()
+    const queuedPromise = deliverLocalMessage(
+      seam,
+      host,
+      CONNECTOR_KEY,
+      'msg-2',
+      {
+        agent: 'claude',
+        target: { kind: 'bot', botId: BOT_A },
+        prompt: 'forwarded message that must be cancelled'
+      },
+      false,
+      undefined,
+      { signal: disconnectController.signal }
+    )
+    disconnectController.abort()
+    const queuedResult = await queuedPromise
+    expect(queuedResult.outcome).toBe('refused')
+
+    releaseFirstSend()
+    expect(await firstPromise).toEqual({ outcome: 'accepted' })
+    expect(deliveredTo).toEqual([{ sessionId: SESSION_A, text: 'already accepted turn' }])
+
+    // 2) Pin expectedSessionId: if the session changes while queued for the same bot, rebuildOnReset runs.
+    let releaseHold!: () => void
+    let holdEntered!: () => void
+    const holdStarted = new Promise<void>((resolve) => {
+      holdEntered = resolve
+    })
+    const holdGate = new Promise<void>((resolve) => {
+      releaseHold = resolve
+    })
+    const holdDone = seam.queued(CONNECTOR_KEY, async () => {
+      holdEntered()
+      await holdGate
+    })
+    await holdStarted
+
+    let rebuilt = false
+    const relinkedSameBot = deliverLocalMessage(
+      seam,
+      host,
+      CONNECTOR_KEY,
+      'msg-3',
+      {
+        agent: 'claude',
+        target: { kind: 'bot', botId: BOT_A },
+        prompt: 'stale watermark prompt'
+      },
+      false,
+      async () => {
+        rebuilt = true
+        return {
+          agent: 'claude',
+          target: { kind: 'bot', botId: BOT_A },
+          prompt: 'rebuilt full-history prompt'
+        }
+      }
+    )
+    // Relink conversation to a newer session for the same bot while msg-3 is waiting in the queue.
+    store.updateFolderWorkspace?.(FOLDER_A, {
+      externalConversations: [
+        {
+          ...linkForBotA,
+          sessionId: 'session-alpha-2',
+          paneKey: chatPaneKey('session-alpha-2')
+        }
+      ]
+    })
+    releaseHold()
+    await holdDone
+    expect(await relinkedSameBot).toEqual({ outcome: 'accepted' })
+    expect(rebuilt).toBe(true)
+    expect(deliveredTo.at(-1)).toEqual({
+      sessionId: 'session-alpha-2',
+      text: 'rebuilt full-history prompt'
+    })
+
+    // 3) Pin expectedBotId: if the link moves to a different bot while queued, refuse without hijacking it.
+    let releaseBotHold!: () => void
+    let botHoldEntered!: () => void
+    const botHoldStarted = new Promise<void>((resolve) => {
+      botHoldEntered = resolve
+    })
+    const botHoldGate = new Promise<void>((resolve) => {
+      releaseBotHold = resolve
+    })
+    const botHoldDone = seam.queued(CONNECTOR_KEY, async () => {
+      botHoldEntered()
+      await botHoldGate
+    })
+    await botHoldStarted
+
+    const movedBot = deliverLocalMessage(seam, host, CONNECTOR_KEY, 'msg-4', {
+      agent: 'claude',
+      target: { kind: 'bot', botId: BOT_A },
+      prompt: 'must not land in Bot B'
+    })
+    store.updateFolderWorkspace?.(FOLDER_A, { externalConversations: [] })
+    store.updateFolderWorkspace?.(FOLDER_B, {
+      externalConversations: [
+        {
+          ...CONNECTOR_KEY,
+          sessionId: 'session-beta-owned',
+          agent: 'claude',
+          paneKey: chatPaneKey('session-beta-owned'),
+          bot: { kind: 'bot', botId: BOT_B },
+          createdAt: 1_700_000_005_000
+        }
+      ]
+    })
+    releaseBotHold()
+    await botHoldDone
+    expect(await movedBot).toEqual({ outcome: 'refused', reason: 'conversation_cancelled' })
+    expect(deliveredTo.some((d) => d.sessionId === 'session-beta-owned')).toBe(false)
+    expect(findLink(store, CONNECTOR_KEY)?.link.bot?.botId).toBe(BOT_B)
+  })
+
   it('preserves old links with no bot field, bot-chat links, and item-ask button presses', async () => {
     const legacyKey: ConversationKey = { source: 'slack', externalId: 'T1:C1:1.0' }
     const homeKey: ConversationKey = { source: 'telegram', externalId: 'tg-1:chat-9:dm' }

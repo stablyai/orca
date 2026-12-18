@@ -85,15 +85,29 @@ async function resolveAttachmentStore(ensureChat?: () => Promise<unknown> | unde
 }
 
 type StoreFile = (name: string, bytes: Buffer) => Promise<string>
+type ReleaseFile = (path: string) => Promise<void>
 type ItemOutcome =
   | { kind: 'failed'; reason: FailureReason; size?: number }
   | { kind: 'saved'; fileName: string; path: string; size: number; sig: ImageFileSignature | null }
+
+/** Releases staged store files that were omitted or dropped before handing off to a chat turn. */
+export async function releaseInboundAttachmentPaths(paths: readonly string[]): Promise<void> {
+  if (paths.length === 0) {
+    return
+  }
+  const store = getAgentSessionAttachmentStore()
+  if (!store) {
+    return
+  }
+  await Promise.all(paths.map((filePath) => store.releaseStoredFile(filePath)))
+}
 
 async function fetchAndStore<TMessage>(
   adapter: PlatformAttachmentAdapter<TMessage>,
   item: InboundAttachmentItem,
   displayName: string,
   storeFile: StoreFile | null,
+  releaseFile: ReleaseFile | null,
   signal: AbortSignal
 ): Promise<ItemOutcome> {
   if (!item.key) {
@@ -128,6 +142,10 @@ async function fetchAndStore<TMessage>(
     }
     try {
       const path = await storeFile(fileName, bytes)
+      if (signal.aborted) {
+        await releaseFile?.(path)
+        return { kind: 'failed', reason: 'failed', size: bytes.byteLength }
+      }
       return { kind: 'saved', fileName, path, size: bytes.byteLength, sig }
     } catch {
       return { kind: 'failed', reason: 'storage', size: bytes.byteLength }
@@ -151,10 +169,22 @@ export async function resolveInboundAttachments<TMessage>(
     ensureChat?: () => Promise<unknown> | undefined
     signal?: AbortSignal
   } = {}
-): Promise<{ promptLines: string[]; inlineImagePaths: string[]; notice: string | null }> {
+): Promise<{
+  promptLines: string[]
+  inlineImagePaths: string[]
+  storedPaths: string[]
+  promptLinePaths: (string | undefined)[]
+  notice: string | null
+}> {
   const allItems = adapter.listAttachments(message)
   if (allItems.length === 0) {
-    return { promptLines: [], inlineImagePaths: [], notice: null }
+    return {
+      promptLines: [],
+      inlineImagePaths: [],
+      storedPaths: [],
+      promptLinePaths: [],
+      notice: null
+    }
   }
   const limits = askerImageLimits(options.agent)
   let remainingInlineBytes = limits.maxTotalBytes
@@ -181,14 +211,33 @@ export async function resolveInboundAttachments<TMessage>(
 
   const store = downloadable.length > 0 ? await resolveAttachmentStore(options.ensureChat) : null
   const storeFile: StoreFile | null = store ? (n, b) => store.storeFile(n, b) : null
+  const releaseFile: ReleaseFile | null = store ? (p) => store.releaseStoredFile(p) : null
   const timeout = AbortSignal.timeout(INBOUND_ATTACHMENTS_BUDGET_MS)
   const bounded = options.signal ? AbortSignal.any([options.signal, timeout]) : timeout
   const outcomes = await Promise.all(
-    downloadable.map(({ item, name }) => fetchAndStore(adapter, item, name, storeFile, bounded))
+    downloadable.map(({ item, name }) =>
+      fetchAndStore(adapter, item, name, storeFile, releaseFile, bounded)
+    )
   )
+  if (options.signal?.aborted) {
+    await Promise.all(
+      outcomes.flatMap((out) =>
+        out.kind === 'saved' && releaseFile ? [releaseFile(out.path)] : []
+      )
+    )
+    return {
+      promptLines: [],
+      inlineImagePaths: [],
+      storedPaths: [],
+      promptLinePaths: [],
+      notice: null
+    }
+  }
 
   const promptLines: string[] = []
   const inlineImagePaths: string[] = []
+  const storedPaths: string[] = []
+  const promptLinePaths: (string | undefined)[] = []
   for (let i = 0; i < downloadable.length; i += 1) {
     const { item, name } = downloadable[i]!
     const out = outcomes[i]!
@@ -198,8 +247,11 @@ export async function resolveInboundAttachments<TMessage>(
       promptLines.push(
         `[file: ${formatAbout(name, item.mimeType, out.size)}, not attached: ${copy.reason}]`
       )
+      promptLinePaths.push(undefined)
       continue
     }
+    storedPaths.push(out.path)
+    promptLinePaths.push(out.path)
     const inline =
       out.sig !== null && out.size <= limits.maxImageBytes && out.size <= remainingInlineBytes
     if (inline) {
@@ -218,6 +270,8 @@ export async function resolveInboundAttachments<TMessage>(
   return {
     promptLines,
     inlineImagePaths,
+    storedPaths,
+    promptLinePaths,
     notice: notices.size > 0 ? [...notices].join('\n') : null
   }
 }

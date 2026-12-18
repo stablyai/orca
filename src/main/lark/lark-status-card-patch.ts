@@ -251,3 +251,19 @@ export async function deletePendingStatusCard(
   }
   stateStore.removePendingStatusCard(appId, messageId)
 }
+
+/** Persists a newly created status card and immediately retires it (keeping it persisted on transient failure). */
+export async function retireUnregisteredStatusCard(
+  client: LarkRestClient,
+  stateStore: LarkStateStore,
+  card: { appId: string; externalId: string; messageId: string; deliveryId: string; now: number }
+): Promise<void> {
+  stateStore.upsertPendingStatusCard({
+    appId: card.appId,
+    externalId: card.externalId,
+    messageId: card.messageId,
+    deliveryIds: [card.deliveryId],
+    createdAt: card.now
+  })
+  await deletePendingStatusCard(client, stateStore, card.appId, card.messageId)
+}

@@ -10,7 +10,12 @@ import {
   readWorkspaceRecord,
   writeWorkspaceRecord
 } from '../runtime/workspaces/metadata/workspace-activity-records'
-import type { ConversationKey } from './external-conversation-types'
+import {
+  refused,
+  type ConversationKey,
+  type Delivery,
+  type SeamSendOptions
+} from './external-conversation-types'
 import { revokeAgentSessionPublicationFences } from '../runtime/agent-session/agent-session-publication-fence'
 import {
   createExternalConversationLinkIndex,
@@ -138,6 +143,22 @@ export function requireLink(
   const linked = findLink(store, key)
   if (!linked) {
     throw new Error('external_conversation_not_found')
+  }
+  return linked
+}
+
+/** Requires a live link and verifies caller-pinned bot/session identity before admitting a send. */
+export function requirePinnedLink(
+  store: ExternalConversationLinkStore,
+  key: ConversationKey,
+  options?: SeamSendOptions
+): LinkedConversation | Delivery {
+  const linked = requireLink(store, key)
+  if (options?.expectedBotId && linked.link.bot?.botId !== options.expectedBotId) {
+    return refused('conversation_cancelled')
+  }
+  if (options?.expectedSessionId && linked.link.sessionId !== options.expectedSessionId) {
+    return refused('chat_gone')
   }
   return linked
 }

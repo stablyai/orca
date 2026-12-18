@@ -26,25 +26,32 @@ export class ConversationChain {
 
   constructor(private readonly signal: AbortSignal) {}
 
-  enqueue(id: string, run: (signal: AbortSignal) => Promise<Delivery>): Promise<Delivery> {
+  enqueue(
+    id: string,
+    run: (signal: AbortSignal) => Promise<Delivery>,
+    callerSignal?: AbortSignal
+  ): Promise<Delivery> {
     const lane = this.lanes.get(id) ?? this.openLane(id)
-    if (lane.signal.aborted) {
-      return Promise.resolve(refused(refusalOf(lane.signal)))
+    const effectiveSignal = callerSignal
+      ? AbortSignal.any([lane.signal, callerSignal])
+      : lane.signal
+    if (effectiveSignal.aborted) {
+      return Promise.resolve(refused(refusalOf(effectiveSignal)))
     }
     const previous = lane.tail
     const turn = new Promise<void>((resolve) => {
       const onAbort = (): void => resolve()
-      lane.signal.addEventListener('abort', onAbort, { once: true })
+      effectiveSignal.addEventListener('abort', onAbort, { once: true })
       void previous.then(() => {
-        lane.signal.removeEventListener('abort', onAbort)
+        effectiveSignal.removeEventListener('abort', onAbort)
         resolve()
       })
     })
     const result = turn.then(() => {
-      if (lane.signal.aborted) {
-        return refused(refusalOf(lane.signal))
+      if (effectiveSignal.aborted) {
+        return refused(refusalOf(effectiveSignal))
       }
-      const running = run(lane.signal)
+      const running = run(effectiveSignal)
       lane.running = running
       return running.finally(() => {
         lane.running = null
@@ -53,7 +60,8 @@ export class ConversationChain {
         }
       })
     })
-    const tail = result.catch(() => undefined)
+    // Wait on `previous` as well so a caller-aborted follower cannot release a later item early.
+    const tail = Promise.all([previous, result.catch(() => undefined)]).then(() => undefined)
     lane.tail = tail
     void tail.then(() => {
       if (this.lanes.get(id) === lane && lane.tail === tail && !lane.running) {

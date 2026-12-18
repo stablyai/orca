@@ -11,6 +11,7 @@ import type {
 import { isNativeChatAgent } from '../../shared/agent-launch/permissions/agent-chat-permission-support'
 import type { StructuredAgentSessionTargetSelection } from '../../shared/agent-session/requests/structured-agent-session-send-mutation'
 import { linkedChat, type LinkableChat } from './external-conversation-chat-delivery'
+import { refusalOf } from './external-conversation-chain'
 import { findLink, type ExternalConversationLinkStore } from './external-conversation-links'
 import { writeLinkFact } from './external-conversation-link-writes'
 import type { Bot } from '../../shared/bot-types'
@@ -74,7 +75,7 @@ export async function botChatFor(
   const linked = found && (!found.link.bot || found.link.bot.botId === bot.botId) ? found : null
   if (message.deliveryId && isBotItemAskChoicePostId(message.choice)) {
     if (signal?.aborted) {
-      return refused('connectors_disabled')
+      return refused(refusalOf(signal))
     }
     if (bot.kind === 'bot' && linked && bots.pressItemAsk) {
       const pressed = await bots.pressItemAsk({
@@ -139,6 +140,9 @@ export async function botChatFor(
           }
         : {})
     }
+  }
+  if (signal?.aborted) {
+    return refused(refusalOf(signal))
   }
   return { ...(await bots.open(bot, { key, ...message })), bot }
 }

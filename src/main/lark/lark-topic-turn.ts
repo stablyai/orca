@@ -7,10 +7,11 @@ import type { Delivery } from '../external-conversations/external-conversation-t
 import { deliverLocalMessage } from '../external-conversations/local-connector-admission'
 import { localConnectorContextItem } from '../local-connectors/admission'
 import { buildConnectorAsker, openLarkGroupThread } from './lark-bridge-delivery'
-import { larkReplyAccount } from './lark-message-text'
+import { larkConversationExternalId, larkReplyAccount } from './lark-message-text'
 import type { LarkRestClient } from './lark-rest-client'
 import type { LarkRoutedMessage } from './lark-router-types'
 import type { LarkStateStore } from './lark-state-store'
+import { retireUnregisteredStatusCard } from './lark-status-card-patch'
 import { clearLarkTopicHistoryCache, readLarkTopicHistory } from './lark-topic-history'
 
 const loggedHistoryFailure = new Set<string>()
@@ -47,9 +48,10 @@ export async function openOrReuseLarkContainer(params: {
   routed: LarkRoutedMessage
   stateStore: LarkStateStore
   replyInThreadDisabled: Set<string>
+  isConnected?: () => boolean
   now: number
 }) {
-  const { client, routed, stateStore, replyInThreadDisabled, now } = params
+  const { client, routed, stateStore, replyInThreadDisabled, isConnected, now } = params
   const existingThread =
     routed.isGroup && (routed.existingThreadId || routed.event.threadId || routed.event.rootId)
       ? stateStore.findThread(routed.app.appId, {
@@ -66,6 +68,18 @@ export async function openOrReuseLarkContainer(params: {
   } else if (routed.isGroup) {
     const opened = await openLarkGroupThread(client, routed, replyInThreadDisabled)
     ;({ threadId: containerId, statusMessageId } = opened)
+    if (isConnected && !isConnected()) {
+      if (statusMessageId) {
+        await retireUnregisteredStatusCard(client, stateStore, {
+          appId: routed.app.appId,
+          externalId: larkConversationExternalId(routed.app.appId, containerId),
+          messageId: statusMessageId,
+          deliveryId: routed.event.messageId,
+          now
+        })
+      }
+      return null
+    }
     stateStore.upsertThread({
       appId: routed.app.appId,
       threadId: containerId,
@@ -119,6 +133,7 @@ export async function resolveLarkTopicTurnContext(params: {
   let senderName = routed.senderName
   let historyFailed = false
   let incompleteHistory = false
+  let commitExpansionState: (() => void) | undefined
   let usedWatermark = false
   let resettingChat = false
   if (routed.isGroup && routed.event.threadId) {
@@ -140,6 +155,7 @@ export async function resolveLarkTopicTurnContext(params: {
     if (history.status === 'ok') {
       loggedHistoryFailure.delete(routed.app.appId)
       incompleteHistory = history.incompleteExpansion === true
+      commitExpansionState = history.commitExpansionState
       const buffered = routed.teammateContext.filter(
         (line) =>
           !history.items.some(
@@ -184,6 +200,11 @@ export async function resolveLarkTopicTurnContext(params: {
     if (!routed.isGroup) {
       return
     }
+    const thread = stateStore.findThread(routed.app.appId, { threadId: containerId })
+    if (!thread || thread.botId !== routed.bot.id) {
+      return
+    }
+    commitExpansionState?.()
     if (historyFailed || incompleteHistory) {
       if (resettingChat) {
         stateStore.recordThreadHandled(routed.app.appId, containerId, null, params.now())
@@ -256,7 +277,8 @@ export async function deliverLarkTopicTurn(params: {
         throw new DOMException('Lark app disconnected.', 'AbortError')
       }
       return buildInput(topicTurn)
-    }
+    },
+    params.signal ? { signal: params.signal } : undefined
   )
   return { delivery, markAccepted: () => topicTurn.markAccepted() }
 }

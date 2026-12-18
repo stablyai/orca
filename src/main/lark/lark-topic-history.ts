@@ -3,7 +3,10 @@ import { botMemberSource } from '../../shared/bot-types'
 import type { ConnectorContextItem } from '../../shared/connectors/connector-cloud-contract'
 import { localSenderRole } from '../local-connectors/admission'
 import { asLarkRecord, asLarkString } from './lark-http-transport'
-import { expandLarkHistoryMergeForwards } from './lark-merge-forward-history'
+import {
+  clearLarkHistoryMergeForwardRetries,
+  expandLarkHistoryMergeForwards
+} from './lark-merge-forward-history'
 import { extractLarkMessageText } from './lark-message-text'
 import type { LarkListedMessage, LarkRestClient } from './lark-rest-client'
 import type { LarkRoutedMessage } from './lark-router-types'
@@ -40,14 +43,14 @@ export function recordLarkSentReply(messageId: string | undefined, text: string)
 }
 
 export function clearLarkTopicHistoryCache(appId?: string): void {
+  clearLarkHistoryMergeForwardRetries(appId)
   if (!appId) {
     sentReplies.clear()
     chatMembers.clear()
     return
   }
-  const prefix = `${appId}:`
   for (const key of chatMembers.keys()) {
-    if (key.startsWith(prefix)) {
+    if (key.startsWith(`${appId}:`)) {
       chatMembers.delete(key)
     }
   }
@@ -103,6 +106,7 @@ export type LarkTopicHistoryOk = {
   items: ConnectorContextItem[]
   senderName?: string
   incompleteExpansion?: boolean
+  commitExpansionState?: () => void
 }
 export type LarkTopicHistoryResult = LarkTopicHistoryOk | { status: 'failed'; error: unknown }
 
@@ -111,6 +115,7 @@ type HistoryDeps = {
   routed: LarkRoutedMessage
   stateStore: LarkStateStore
   watermarkCreateTime?: string
+  ignoreWatermark?: boolean
   resolveLocalBotName?: (appId: string) => string | undefined
   timeoutMs?: number
   signal?: AbortSignal
@@ -213,11 +218,7 @@ async function fetchHistory(deps: HistoryDeps, deadlineAt: number): Promise<Lark
     const text = formatHistoryMessage(msg)
     return text ? { msg, text } : null
   }
-  const toEntries = (list: LarkListedMessage[]) =>
-    list.flatMap((m) => {
-      const entry = prepare(m)
-      return entry ? [entry] : []
-    })
+  const toEntries = (list: LarkListedMessage[]) => list.flatMap((m) => prepare(m) ?? [])
 
   let selected: { msg: LarkListedMessage; text: string }[]
   let leadMore = false
@@ -249,30 +250,27 @@ async function fetchHistory(deps: HistoryDeps, deadlineAt: number): Promise<Lark
   }
 
   const names = new Map<string, string>()
-  const addName = (id?: string, name?: string) => {
-    if (id && name && name !== id && !names.has(id)) {
-      names.set(id, name)
-    }
-  }
+  const addName = (id?: string, name?: string) =>
+    id && name && name !== id && !names.has(id) ? void names.set(id, name) : undefined
   addName(app.ownerOpenId, app.ownerName)
   bot.members
     .filter((m) => botMemberSource(m) === 'lark' && m.workspaceId === app.appId)
     .forEach((m) => addName(m.id, m.name))
   stateStore.listSeenPeople(app.appId).forEach((p) => addName(p.openId, p.name))
-  ;[
+  for (const m of [
     ...event.mentions,
     ...[...page.items, ...(fetchedRoot ? [fetchedRoot] : [])].flatMap((x) => x.mentions ?? [])
-  ].forEach((m) => addName(m.openId, m.name))
-
-  const humanIds = [
+  ]) {
+    addName(m.openId, m.name)
+  }
+  const needsMembers = [
     event.senderOpenId,
     ...selected.flatMap((e) =>
       e.msg.senderType === 'user' && e.msg.senderId ? [e.msg.senderId] : []
     )
-  ]
-  if (humanIds.some((id) => !names.has(id))) {
-    const fetched = await loadChatMembers(client, app.appId, event.chatId)
-    fetched.forEach((name, id) => addName(id, name))
+  ].some((id) => !names.has(id))
+  if (needsMembers) {
+    ;(await loadChatMembers(client, app.appId, event.chatId)).forEach((n, id) => addName(id, n))
   }
 
   const expansion = await expandLarkHistoryMergeForwards({
@@ -286,6 +284,8 @@ async function fetchHistory(deps: HistoryDeps, deadlineAt: number): Promise<Lark
     maxTotalChars: TOPIC_HISTORY_MAX_MESSAGE_CHARS,
     deadlineAt,
     maxCount: MAX_HISTORY_MERGE_FORWARDS,
+    threadKey: `${app.appId}:${event.threadId!}`,
+    ignoreRetryState: deps.ignoreWatermark,
     signal: deps.signal
   })
 
@@ -314,6 +314,7 @@ async function fetchHistory(deps: HistoryDeps, deadlineAt: number): Promise<Lark
     status: 'ok',
     items,
     senderName: names.get(event.senderOpenId),
-    ...(expansion.incomplete ? { incompleteExpansion: true } : {})
+    ...(expansion.incomplete ? { incompleteExpansion: true } : {}),
+    commitExpansionState: expansion.commitRetryState
   }
 }

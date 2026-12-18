@@ -30,6 +30,7 @@ import {
   findLink,
   findLinkForSession,
   findConversationChat,
+  requirePinnedLink,
   type LinkedConversation
 } from './external-conversation-links'
 import {
@@ -44,7 +45,8 @@ import {
   refused,
   type ConversationKey,
   type ConversationStart,
-  type Delivery
+  type Delivery,
+  type SeamSendOptions
 } from './external-conversation-types'
 
 import { fetchAskerImages } from './connector-asker-images'
@@ -191,23 +193,23 @@ export class ExternalConversationSeam {
     host: ExternalConversationHost,
     key: ConversationKey,
     deliveryId: string,
-    input: ConnectorStartInput
+    input: ConnectorStartInput,
+    options?: Pick<SeamSendOptions, 'signal'>
   ): Promise<ConversationStart> {
     const { agent, target, prompt, ...message } = input
+    const payload = { ...message, text: prompt, deliveryId }
+    const run = async (signal: AbortSignal): Promise<Delivery> => {
+      const chat = isBotAgent(agent)
+        ? await botChatFor(this.deps.store, host.bots, key, target, payload, signal)
+        : refused('unsupported_agent')
+      return 'outcome' in chat ? chat : this.deliverToChat(host, key, chat, payload, signal)
+    }
     const initial = await this.deps.receipts.run(
       key,
       deliveryId,
       'connector.start',
       [agent, target, prompt],
-      () =>
-        this.chain.enqueue(conversationId(key), async (signal) => {
-          if (!isBotAgent(agent)) {
-            return refused('unsupported_agent')
-          }
-          const delivered = { ...message, text: prompt, deliveryId }
-          const chat = await botChatFor(this.deps.store, host.bots, key, target, delivered, signal)
-          return 'outcome' in chat ? chat : this.deliverToChat(host, key, chat, delivered, signal)
-        })
+      () => this.chain.enqueue(conversationId(key), run, options?.signal)
     )
     return { conversation: key, initial }
   }
@@ -216,22 +218,17 @@ export class ExternalConversationSeam {
     host: ExternalConversationHost,
     key: ConversationKey,
     deliveryId: string,
-    message: ConnectorMessage
+    message: ConnectorMessage,
+    options?: SeamSendOptions
   ): Promise<Delivery> {
     const id = conversationId(key)
+    const run = (s: AbortSignal) => this.deliver(host, key, { ...message, deliveryId }, s, options)
     return this.deps.receipts.run(key, deliveryId, 'connector.send', [message.text], () => {
       const queued = findLink(this.deps.store, key)
       if (queued) {
         this.linked.set(id, { key, worktreeId: queued.workspace.worktreeId })
       }
-      return this.chain.enqueue(id, async (signal) => {
-        const linked = findLink(this.deps.store, key)
-        if (!linked) {
-          throw new Error('external_conversation_not_found')
-        }
-        const delivered = await this.deliver(host, key, linked, { ...message, deliveryId }, signal)
-        return this.goneChats.settle(key, delivered)
-      })
+      return this.chain.enqueue(id, run, options?.signal)
     })
   }
 
@@ -330,16 +327,23 @@ export class ExternalConversationSeam {
   private async deliver(
     host: ExternalConversationHost,
     key: ConversationKey,
-    { workspace, link }: LinkedConversation,
     message: ConnectorMessage & { deliveryId: string },
-    signal: AbortSignal
+    signal: AbortSignal,
+    options?: SeamSendOptions
   ): Promise<Delivery> {
-    const chat = link.bot
-      ? await botChatFor(this.deps.store, host.bots, key, link.bot, message, signal)
-      : linkedChat(workspace.worktreeId, link)
-    return 'outcome' in chat
-      ? chat
-      : ((await resumeRefusal(message, host.chat, chat.sessionId, { workspace, link })) ??
-          this.deliverToChat(host, key, chat, message, signal))
+    const found = requirePinnedLink(this.deps.store, key, options)
+    if ('outcome' in found) {
+      return found
+    }
+    const chat = found.link.bot
+      ? await botChatFor(this.deps.store, host.bots, key, found.link.bot, message, signal)
+      : linkedChat(found.workspace.worktreeId, found.link)
+    return this.goneChats.settle(
+      key,
+      'outcome' in chat
+        ? chat
+        : ((await resumeRefusal(message, host.chat, chat.sessionId, found)) ??
+            (await this.deliverToChat(host, key, chat, message, signal)))
+    )
   }
 }

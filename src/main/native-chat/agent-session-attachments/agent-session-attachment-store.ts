@@ -209,6 +209,14 @@ export class AgentSessionAttachmentStore {
     return this.storeWith(name, (partPath) => writeFile(partPath, bytes, { flag: 'wx' }))
   }
 
+  /** Removes an unclaimed `storeFile` artifact discarded by its caller before handoff. */
+  async releaseStoredFile(filePath: string): Promise<void> {
+    const parsed = parseAgentSessionAttachmentStorePath(this.rootDir, filePath)
+    if (parsed && (await this.claimingSessions(filePath).catch(() => [])).length === 0) {
+      await removeQuietly(join(this.rootDir, parsed.uploadId))
+    }
+  }
+
   /** One committed upload whose hidden part file `write` fills, renamed into place; returns its
    *  path. Not in flight meanwhile: the sweep leaves a folder this new alone for an hour. */
   async storeWith(name: string, write: (partPath: string) => Promise<void>): Promise<string> {

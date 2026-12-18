@@ -157,6 +157,12 @@ export type ConnectorStartInput = Pick<
 
 export type ConversationStart = { conversation: ConversationKey; initial: Delivery }
 
+export type SeamSendOptions = {
+  signal?: AbortSignal
+  expectedSessionId?: string
+  expectedBotId?: string
+}
+
 export function refused(reason: ConnectorRefusal, failure?: ConnectorFailure): Delivery {
   return { outcome: 'refused', reason, ...(failure ? { failure } : {}) }
 }
