@@ -10275,7 +10275,9 @@
       "botGone": "{{bot}} is no longer on {{computer}}, so your message wasn’t sent.",
       "tooOld": "Your message to {{bot}} waited more than a day, so it wasn’t sent.",
       "maybeSentTitle": "Message may have been sent",
-      "maybeSent": "Orca lost its connection to {{computer}} while sending your message to {{bot}}. Check the chat before you send it again.",
+      "maybeSent": "Orca didn’t hear back from {{computer}} about your message to {{bot}}. Check the chat before you send it again.",
+      "noAnswerTitle": "No answer yet",
+      "noAnswer": "Orca hasn’t heard back from {{computer}} about your message to {{bot}}. It will check again. Look in the chat before you send it again.",
       "waitingTitle": "Message waiting",
       "waiting": "Orca can’t reach {{computer}} right now. Your message to {{bot}} will be sent when it connects.",
       "botNotReady": "{{bot}} isn’t ready yet. Your message will be sent when its Home chat starts."

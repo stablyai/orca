@@ -51,7 +51,7 @@ const sendParams = z.object({
   envelope: z.object({ clientOperationId: z.string() }),
   body: z.object({ blocks: z.tuple([z.object({ text: z.string() })]) })
 })
-type Heard = 'taken' | 'lost'
+type Heard = 'taken' | 'lost' | 'receipt-unread'
 type Received = { text: string; operation: string }
 
 function queue(botId: string, text: string): void {
@@ -95,8 +95,13 @@ function computer(answer: (text: string) => Heard | Promise<Heard> = () => 'take
     const operation = send.envelope.clientOperationId
     const [{ text }] = send.body.blocks
     received.push({ text, operation })
-    if ((await host.answer(text)) === 'lost') {
+    const heard = await host.answer(text)
+    if (heard === 'lost') {
       throw markRpcDeliveryUnknown(new Error('timed out'))
+    }
+    if (heard === 'receipt-unread') {
+      const refusal = { code: 'agent_session_operation_unknown', message: 'outcome unknown' }
+      return ok({ ok: false, refusal })
     }
     const submission = { dispatchState: 'accepted', reason: null }
     return ok({ ok: true, replayed: false, value: { clientMessageId: operation, submission } })
@@ -211,4 +216,14 @@ it('should retry under the same id when the bots were listed during the failed t
   await vi.advanceTimersByTimeAsync(5_000)
   expect(finished).toEqual(['hello: delivered'])
   expect(new Set(host.received.map(({ operation }) => operation)).size).toBe(1)
+})
+
+it('should keep the message when the computer cannot say whether it took it', async () => {
+  const host = computer(() => (host.received.length > 1 ? 'taken' : 'receipt-unread'))
+  const finished = run(host)
+  queue('ada', 'hello')
+  await vi.advanceTimersByTimeAsync(0)
+  expect(finished).toEqual([])
+  await vi.advanceTimersByTimeAsync(60_000)
+  expect(finished).toEqual(['hello: delivered'])
 })

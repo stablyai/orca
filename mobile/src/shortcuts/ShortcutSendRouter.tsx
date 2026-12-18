@@ -45,7 +45,7 @@ function tellFinished(send: ShortcutSend, outcome: ShortcutSendOutcome): void {
       translate('shortcuts.send.maybeSentTitle', 'Message may have been sent'),
       translate(
         'shortcuts.send.maybeSent',
-        'Orca lost its connection to {{computer}} while sending your message to {{bot}}. Check the chat before you send it again.',
+        'Orca didn’t hear back from {{computer}} about your message to {{bot}}. Check the chat before you send it again.',
         { computer: send.bot.computerName, bot: send.bot.name }
       )
     )
@@ -59,6 +59,17 @@ function tellFinished(send: ShortcutSend, outcome: ShortcutSendOutcome): void {
 
 function tellWaiting(send: ShortcutSend, connected: boolean, reason: string | undefined): void {
   const vars = { computer: send.bot.computerName, bot: send.bot.name }
+  if (send.triedSessionId) {
+    Alert.alert(
+      translate('shortcuts.send.noAnswerTitle', 'No answer yet'),
+      translate(
+        'shortcuts.send.noAnswer',
+        'Orca hasn’t heard back from {{computer}} about your message to {{bot}}. It will check again. Look in the chat before you send it again.',
+        vars
+      )
+    )
+    return
+  }
   const line = connected
     ? translate(
         'shortcuts.send.botNotReady',
@@ -90,8 +101,9 @@ export function ShortcutSendRouter() {
     if (!OrcaShortcuts) {
       return
     }
-    // Once per send, so a retry neither repeats the alert nor takes the user off another screen.
+    // Once per send each launch, so a retry neither repeats the alert nor takes the user off another screen.
     const told = new Set<string>()
+    const toldKey = (send: ShortcutSend) => `${send.id} ${send.triedSessionId ? 'tried' : ''}`
     const homeOpened = new Set<string>()
     let newest: ShortcutSend | null = null
     const openHome = (send: ShortcutSend) => {
@@ -128,9 +140,10 @@ export function ShortcutSendRouter() {
       isConnected,
       subscribeHost: (hostId, listener) => app.current.clients.subscribeHostState(hostId, listener),
       waiting: (sends, reason) => {
-        const latest = sends.findLast((send) => !told.has(send.id))
+        const untold = sends.filter((send) => !told.has(toldKey(send)))
+        const latest = untold.find((send) => send.triedSessionId) ?? untold.at(-1)
         if (latest) {
-          sends.forEach((send) => told.add(send.id))
+          sends.forEach((send) => told.add(toldKey(send)))
           openHome(latest)
           tellWaiting(latest, isConnected(latest.bot.pairedHostId), reason)
         }

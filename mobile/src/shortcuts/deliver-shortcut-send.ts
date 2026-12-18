@@ -1,5 +1,8 @@
 import { AGENT_SESSION_QUEUED_MESSAGES_RUNTIME_CAPABILITY } from '../../../src/shared/agent-session/capabilities/agent-session-runtime-capabilities'
-import type { AgentSessionSendResult } from '../../../src/shared/agent-session/agent-session-wire'
+import {
+  agentSessionSendSubmission,
+  type AgentSessionSendResult
+} from '../../../src/shared/agent-session/agent-session-wire'
 import { AGENT_SESSION_MESSAGE_TOO_LARGE_PARTS } from '../../../src/shared/agent-session/failures/agent-session-refusal-notice'
 import { agentSessionRefusalOperationState } from '../../../src/shared/agent-session/failures/agent-session-refusal-retry'
 import type { AgentSessionWriteFailure } from '../../../src/shared/agent-session/failures/agent-session-write-failure'
@@ -26,12 +29,12 @@ export type ShortcutDelivery =
   | { kind: 'delivered' }
   /** Not taken, but a later try may be; `reason` is the computer's, when it gave one. */
   | { kind: 'waiting'; reason?: string }
-  /** The computer, or the phone before it, will never take this message. */
+  /** Not taken, and trying again under the same id wouldn't help. */
   | { kind: 'refused'; reason: string }
-  /** It may already be in the chat, and no later try can tell. */
+  /** It may already be in the chat, and trying again wouldn't tell. */
   | { kind: 'maybe-sent' }
 
-function neverTaken(failure: AgentSessionWriteFailure): boolean {
+function isFinalRefusal(failure: AgentSessionWriteFailure): boolean {
   return (
     failure.kind === 'refused' &&
     (failure.code === 'structured_agent_session_unsupported' ||
@@ -83,28 +86,27 @@ export async function deliverShortcutSend(
       clientOperationId,
       timeoutMs: DELIVERY_TIMEOUT_MS
     })
-    if (result.status === 'unknown') {
-      return { kind: 'waiting' }
-    }
     const { outcome, error } = mobileStructuredSendDelivery(result)
-    if (outcome === 'accepted' || outcome === 'queued') {
+    if (result.status === 'accepted') {
+      // Queued by an earlier try and since picked up, which the composer's rule calls unknown.
+      const pickedUp =
+        agentSessionSendSubmission(result.value)?.queuedMessageId === clientOperationId
+      return { kind: outcome === 'unknown' && !pickedUp ? 'maybe-sent' : 'delivered' }
+    }
+    if (outcome === 'accepted') {
       return { kind: 'delivered' }
     }
-    if (result.status === 'accepted') {
-      // Withdrawn in the chat, so someone has dealt with it; else the computer can't find it.
-      return { kind: outcome === 'rejected' ? 'delivered' : 'maybe-sent' }
+    if (result.status === 'unknown' || outcome === 'unknown') {
+      return { kind: 'waiting' }
     }
     // A reused id was taken by an earlier try.
-    if (
-      outcome === 'unknown' ||
-      (result.status === 'refused' && result.code === 'agent_session_operation_conflict')
-    ) {
+    if (result.status === 'refused' && result.code === 'agent_session_operation_conflict') {
       return { kind: 'maybe-sent' }
     }
     const reason = error ?? result.message
     const unshared =
       result.status === 'failed' && result.sharedHostCode === SHARED_BOT_HOST_ERRORS.unshared
-    if (unshared || neverTaken(result.failure)) {
+    if (unshared || isFinalRefusal(result.failure)) {
       return { kind: 'refused', reason }
     }
     if (!send.triedSessionId) {
