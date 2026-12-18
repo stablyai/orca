@@ -29,6 +29,7 @@ import type { StructuredPointerTarget } from './structured-mailbox-pointer-deliv
 import { readReportItems } from './structured-mail-report-items'
 import type { StructuredMailRetryHooks } from '../structured-mail/structured-mail-start-retry'
 import { restoredMailNeedsRunningAgent } from './restored-mail-admission'
+import { isStructuredMailResend } from './structured-mail-park-wake'
 
 export type StructuredMailAdmitStep = 'next' | 'park' | 'split'
 
@@ -49,12 +50,6 @@ export type StructuredMailCardAdmission<TWaiter extends OrchestrationMessageWait
   ) => void
 }
 
-function isResend(
-  input: readonly MessageRow[] | readonly mailCustody.StructuredMailResend[]
-): input is readonly mailCustody.StructuredMailResend[] {
-  return input.length > 0 && 'row' in input[0]!
-}
-
 /** One card for these messages, each with its own reservation, under the card's one operation id once
  *  the chat has it.
  *  `again`: rows of an earlier card, made again. 'split' when they don't fit one card, unless
@@ -72,9 +67,9 @@ export async function admitStructuredMailCard<TWaiter extends OrchestrationMessa
   options?: { fitPrefix?: boolean; attempted?: (message: MessageRow) => void }
 ): Promise<StructuredMailAdmitStep> {
   const sessionId = target.sessionId
-  const again = isResend(input) ? input : null
+  const again = isStructuredMailResend(input) ? input : null
   const members = (
-    isResend(input)
+    isStructuredMailResend(input)
       ? input.flatMap(({ row }) => db.getMessageById(row.message_id) ?? [])
       : [...input]
   ).toSorted((a, b) => a.sequence - b.sequence)
@@ -102,6 +97,7 @@ export async function admitStructuredMailCard<TWaiter extends OrchestrationMessa
       }
     }
     if (canRetryStart()) {
+      void ctx.deps.host.wakeQueue(sessionId, mailboxHandle)
       ctx.startRetry?.scheduleRefused(mailboxHandle, sessionId)
     }
     return 'park'
@@ -289,6 +285,7 @@ export async function admitStructuredMailCard<TWaiter extends OrchestrationMessa
         }
       }
       if (canRetryStart()) {
+        void ctx.deps.host.wakeQueue(sessionId, mailboxHandle)
         ctx.startRetry?.scheduleRefused(mailboxHandle, sessionId, 'final' in outcome)
       }
       return 'park'
