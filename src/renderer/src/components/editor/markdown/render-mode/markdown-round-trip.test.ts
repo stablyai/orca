@@ -521,6 +521,11 @@ describe('rich markdown table cell pipes', () => {
     const savedRow = (markdown: string): string | undefined =>
       markdownAfterTextReplace(markdown, 'x', 'y').split('\n').at(-1)
 
+    it('preserves whitespace in inline code across cells', () => {
+      const saved = markdownAfterTextReplace(table('`a  b\tc`'), 'x', 'y')
+      expect(cellTexts(saved).at(-1)).toEqual(['y', 'a  b\tc'])
+    })
+
     it('keeps a superscript link label after a code span holding its source', () => {
       const cell = `\`${superscriptLink('https://x/a\\|b', 'l\\|m')}\` ${superscriptLink('https://x/a|b', 'l|m')}`
       expect(savedRow(table(cell))).toBe(`| y   | ${cell} |`)
