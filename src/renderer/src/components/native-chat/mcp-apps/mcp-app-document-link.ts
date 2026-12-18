@@ -129,7 +129,11 @@ export function attachMcpAppDocumentLink(
         if (typeof probe !== 'number') {
           return
         }
-        const reported = 'gesture' in answer ? answer.gesture : undefined
+        const age =
+          'at' in answer && typeof answer.at === 'number'
+            ? performance.timeOrigin + performance.now() - answer.at
+            : Number.NaN
+        const reported = 'gesture' in answer && age >= 0 && age < 1000 ? answer.gesture : undefined
         if (confirmation?.probe === probe) {
           confirmation.finish(reported)
           return
@@ -156,9 +160,7 @@ export function attachMcpAppDocumentLink(
             data &&
             'reader' in data &&
             'gesture' in data &&
-            (data.gesture !== latestGesture ||
-              !('gesture' in answer) ||
-              answer.gesture !== data.gesture)
+            (data.gesture !== latestGesture || reported !== data.gesture)
           ) {
             return
           }

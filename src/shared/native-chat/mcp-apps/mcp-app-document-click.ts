@@ -2,7 +2,7 @@
 export function mcpAppDocumentClickScript(proof: string): string {
   return `// Bracket synchronous handlers and their zero-delay timers separately on the app's postMessage FIFO.
 var sendToHost=host.postMessage.bind(host), click=0, gesture=0, gestureAt=0;
-var clock=performance.now.bind(performance);
+var timeOrigin=performance.timeOrigin;
 function expireGesture(event){
   if(!event.isTrusted||!gesture||(event.type==='blur'&&event.target!==window))return;
   gesture=0;
