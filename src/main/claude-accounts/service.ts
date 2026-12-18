@@ -186,8 +186,8 @@ export class ClaudeAccountService {
     this.supersedePendingLogin()
     return this.mutateAccounts(() =>
       this.trackSelection(() =>
-        this.registration.removeWithStagedCleanup(accountId, () =>
-          this.selection.remove(accountId, expectedEmail)
+        this.registration.removeWithStagedCleanup(accountId, (cleanupStaged) =>
+          this.selection.remove(accountId, expectedEmail, cleanupStaged)
         )
       )
     )

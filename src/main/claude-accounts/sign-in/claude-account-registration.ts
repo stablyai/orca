@@ -235,12 +235,20 @@ export class ClaudeAccountRegistration {
     return selection.list()
   }
 
-  async removeWithStagedCleanup<T>(accountId: string, remove: () => Promise<T>): Promise<T> {
-    await this.cleanupStagedReauth(accountId).catch((error: unknown) => {
-      console.warn('[claude-accounts] Could not delete staged re-auth folder:', error)
-    })
+  /** `remove` calls the cleanup once its identity check passes, so a refused removal keeps a pending re-auth. */
+  async removeWithStagedCleanup<T>(
+    accountId: string,
+    remove: (cleanupStaged: () => Promise<void>) => Promise<T>
+  ): Promise<T> {
+    const cleanupStaged = (): Promise<void> =>
+      this.cleanupStagedReauth(accountId).then(
+        () => undefined,
+        (error: unknown) => {
+          console.warn('[claude-accounts] Could not delete staged re-auth folder:', error)
+        }
+      )
     try {
-      return await remove()
+      return await remove(cleanupStaged)
     } finally {
       if (!this.deps.selection.findAccount(accountId)) {
         this.forgetStagedReauth(accountId)

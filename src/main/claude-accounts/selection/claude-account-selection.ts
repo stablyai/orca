@@ -3,16 +3,13 @@ import type {
   ClaudeManagedAccountSummary,
   ClaudeRateLimitAccountsState
 } from '../../../shared/agent-accounts/managed-account-types'
-import type { GlobalSettings } from '../../../shared/settings/global-settings-types'
 import {
   normalizeManagedAccountDisplayName,
   withManagedAccountDisplayName
 } from '../../../shared/agent-accounts/managed-account-display-names'
-import type { RateLimitService } from '../../rate-limits/service/rate-limit-service'
 import { claudeStateFile, readClaudeFolderLogin } from '../sign-in/claude-account-folder'
 import { invalidateClaudeLoginRenewalChecks } from '../runtime-auth/claude-login-renewal-due'
 import { savedWslClaudeAccountHome } from '../profiles/wsl/claude-profile-wsl-paths'
-import type { ClaudeRuntimeAuthService } from '../runtime-auth-service'
 import {
   getClaudeSelectionTargetForAccount,
   getClaudeWslSelectionKey,
@@ -39,43 +36,19 @@ import {
   savedClaudeManagedAccountSummary
 } from './observed-claude-managed-login'
 import { assertClaudeRemovalEmail } from './claude-removal-identity'
+import type {
+  ClaudeAccountRuntime,
+  ClaudeAccountSettings,
+  ClaudeAccountStore,
+  ClaudeAccountUsage
+} from './claude-account-selection-types'
 
-export type ClaudeAccountSettings = Pick<
-  GlobalSettings,
-  | 'claudeManagedAccounts'
-  | 'activeClaudeManagedAccountId'
-  | 'activeClaudeManagedAccountIdsByRuntime'
-  | 'managedAccountDisplayNames'
-  | 'automaticAccountSwitchFloors'
->
-
-export type ClaudeAccountStore = {
-  getSettings: () => ClaudeAccountSettings
-  updateSettings: (
-    patch: Partial<ClaudeAccountSettings>,
-    options?: { notifyListeners?: boolean }
-  ) => unknown
-}
-
-export type ClaudeAccountRuntime = Pick<
-  ClaudeRuntimeAuthService,
-  'syncForCurrentSelection' | 'publishAll' | 'removeAccountFolder' | 'prepareAccountFolder'
-> & {
-  router: Pick<
-    ClaudeRuntimeAuthService['router'],
-    | 'accountHome'
-    | 'userConfigDir'
-    | 'systemDefaultHome'
-    | 'copiedLoginIntoSystemDefault'
-    | 'coveredBySystemDefault'
-  >
-}
-
-export type ClaudeAccountUsage = Pick<
-  RateLimitService,
-  'evictInactiveClaudeCache' | 'refreshForClaudeAccountChange'
-> &
-  Partial<Pick<RateLimitService, 'deleteAccountReadings'>>
+export type {
+  ClaudeAccountRuntime,
+  ClaudeAccountSettings,
+  ClaudeAccountStore,
+  ClaudeAccountUsage
+} from './claude-account-selection-types'
 
 export class ClaudeAccountSelection {
   constructor(
@@ -164,13 +137,18 @@ export class ClaudeAccountSelection {
     )
   }
 
-  async remove(accountId: string, expectedEmail?: string): Promise<ClaudeRateLimitAccountsState> {
+  async remove(
+    accountId: string,
+    expectedEmail?: string,
+    afterVerified?: () => Promise<void>
+  ): Promise<ClaudeRateLimitAccountsState> {
     const account = this.requireAccount(accountId)
     const verifiedWslHome = await assertClaudeRemovalEmail(
       expectedEmail,
       account,
       this.runtimeAuth.router.accountHome(accountId)
     )
+    await afterVerified?.()
     const settings = this.store.getSettings()
     const target = getClaudeSelectionTargetForAccount(account)
     const wasSelected = getSelectedClaudeAccountIdForTarget(settings, target) === accountId

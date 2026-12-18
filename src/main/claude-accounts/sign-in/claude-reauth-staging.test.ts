@@ -139,4 +139,13 @@ it('isolates refused/failed re-auth and merges mcpOAuth only on same-account re-
   expect(readJson(join(home('a'), '.credentials.json'))).toEqual({
     claudeAiOauth: { accessToken: 'tok-healed' }
   })
+
+  // A removal refused by its email check must not discard a pending desktop re-auth.
+  const pending = await service.beginSignIn({ accountId: 'b', runtime: 'host' })
+  writeLogin(pending.configDir, oauth('b'), { claudeAiOauth: { accessToken: 'tok-b2' } })
+  await expect(service.removeAccount('b', 'stale@example.test')).rejects.toThrow()
+  await service.finishSignIn({ accountId: 'b', runtime: 'host' })
+  expect(readJson(join(home('b'), '.credentials.json')).claudeAiOauth).toEqual({
+    accessToken: 'tok-b2'
+  })
 })
