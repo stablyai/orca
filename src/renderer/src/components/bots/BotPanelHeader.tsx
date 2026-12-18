@@ -246,10 +246,11 @@ export function BotPanelHeader({
   )
 }
 
-/** The bot's description under its activity line: two lines at most, its whole text in a tooltip. */
+/** The bot's description under its activity line: two lines at most, its whole text in a tooltip
+ *  capped to the viewport and scrollable when the first paragraph is long. */
 function BotPanelHeaderDescription({ description }: { description: string }): React.JSX.Element {
   return (
-    <Tooltip>
+    <Tooltip disableHoverableContent={false}>
       <TooltipTrigger asChild>
         <p
           tabIndex={0}
@@ -259,8 +260,15 @@ function BotPanelHeaderDescription({ description }: { description: string }): Re
           {description}
         </p>
       </TooltipTrigger>
-      <TooltipContent side="bottom" sideOffset={4} className="max-w-72 break-words">
-        {description}
+      <TooltipContent
+        side="bottom"
+        sideOffset={4}
+        collisionPadding={16}
+        className="pointer-events-auto max-w-72"
+      >
+        <div className="max-h-[min(19.25rem,calc(var(--radix-tooltip-content-available-height,20rem)_-_0.75rem))] overflow-y-auto overscroll-contain break-words scrollbar-sleek">
+          {description}
+        </div>
       </TooltipContent>
     </Tooltip>
   )
