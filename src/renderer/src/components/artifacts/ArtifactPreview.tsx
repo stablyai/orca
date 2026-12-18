@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { AlertCircle, Loader2 } from 'lucide-react'
 import { ORCA_BROWSER_GUEST_WEB_PREFERENCES_ATTRIBUTE } from '../../../../shared/browser/guest-lifecycle/browser-guest-web-preferences'
 import { moveFocusToRendererBeforeWebviewDetach } from '@/components/browser-pane/host-guest/webview-registry'
+import { getUIZoomFactor } from '@/app-shell/chrome/ui-zoom'
 import { translate } from '@/i18n/i18n'
 import { useTranslate } from '@/i18n/use-translate'
 
@@ -70,6 +71,15 @@ function attachArtifactWebview({
   }
 }
 
+/** Scale relative to Orca's UI zoom, so 100% matches the app instead of the raw page size. */
+function applyArtifactZoom(webview: Electron.WebviewTag | null, zoom: number): void {
+  try {
+    webview?.setZoomFactor(getUIZoomFactor() * zoom)
+  } catch {
+    // Throws once the guest detaches.
+  }
+}
+
 export function ArtifactPreview({
   shareUrl,
   zoom = 1
@@ -86,8 +96,24 @@ export function ArtifactPreview({
 
   useEffect(() => {
     zoomRef.current = zoom
-    readyWebviewRef.current?.setZoomFactor(zoom)
+    applyArtifactZoom(readyWebviewRef.current, zoom)
   }, [zoom])
+
+  // Electron copies the window zoom onto the guest when Orca's UI zoom changes; restore ours on top of it.
+  useEffect(() => {
+    let frame = 0
+    const onResize = (): void => {
+      cancelAnimationFrame(frame)
+      frame = requestAnimationFrame(() =>
+        applyArtifactZoom(readyWebviewRef.current, zoomRef.current)
+      )
+    }
+    window.addEventListener('resize', onResize)
+    return () => {
+      cancelAnimationFrame(frame)
+      window.removeEventListener('resize', onResize)
+    }
+  }, [])
 
   useEffect(() => {
     let disposed = false
@@ -118,7 +144,7 @@ export function ArtifactPreview({
     }
     const onDomReady = (webview: Electron.WebviewTag): void => {
       readyWebviewRef.current = webview
-      webview.setZoomFactor(zoomRef.current)
+      applyArtifactZoom(webview, zoomRef.current)
     }
     const onLoadFailed = (event: Electron.DidFailLoadEvent): void => {
       if (!event.isMainFrame || event.errorCode === -3) {
