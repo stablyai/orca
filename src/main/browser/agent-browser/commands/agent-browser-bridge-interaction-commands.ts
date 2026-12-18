@@ -31,6 +31,7 @@ import {
 import { parseCdpKeyEvent } from '../../cdp/input/cdp-keyboard-us-layout'
 import { readRemoteCliAdmittedPage } from '../../routing/input-ownership/remote-cli-page-admission'
 import { AgentBrowserBridgeKeyCommands } from './agent-browser-bridge-key-commands'
+import { assertBrowserPasswordAgentMayWait } from '../../../browser-passwords/browser-password-agent-page-guard'
 
 // Three queued waits should leave half the CLI snapshot budget for other work.
 const LONG_SELECTOR_WAIT_SLICE_MS = 10_000
@@ -182,6 +183,7 @@ export abstract class AgentBrowserBridgeInteractionCommands extends AgentBrowser
               ? (options ?? {})
               : { ...options, timeout: Math.min(remaining, LONG_SELECTOR_WAIT_SLICE_MS) }
           )
+          assertBrowserPasswordAgentMayWait(target.webContentsId, options)
           try {
             // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: agent-browser's wait --json answers the BrowserWaitResult shape.
             return (await this.execAgentBrowser(sessionName, args, {
