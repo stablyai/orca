@@ -8,7 +8,7 @@ import {
   simulatorClipboardSyncTicket,
   watchSimulatorClipboard
 } from '../../emulator/simulator-host-clipboard'
-import { isTrustedClipboardTextSender } from '../../window/clipboard/clipboard-ipc-sender-trust'
+import { isTrustedClipboardSender } from '../../window/clipboard/clipboard-ipc-sender-trust'
 import { pairedForwardAvccUrl } from '../../emulator/paired-emulator-video-url'
 import { errorMessage } from '../../../shared/errors/error-message'
 import { abortWhenRendererGone } from '../renderer-requests/renderer-lifetime-abort'
@@ -82,9 +82,9 @@ export function registerEmulatorVideoStreamHandlers(
               owner.send('emulator:frameStreamError', { streamId, message })
             }
           }
-          // Local simulators only, for a window allowed to write clipboard text, from the first shown picture.
+          // Local simulators only, for a full-trust window's pane, from the first shown picture.
           const ticket =
-            pairedForwardAvccUrl(streamUrl) === null && isTrustedClipboardTextSender(event)
+            pairedForwardAvccUrl(streamUrl) === null && isTrustedClipboardSender(event)
               ? simulatorClipboardSyncTicket()
               : null
           let unwatchClipboard: (() => void) | null = null

@@ -12,13 +12,9 @@ export function assertTrustedClipboardSender(event: IpcMainInvokeEvent): void {
   }
 }
 
-// Dashboard popouts need text clipboard authority only; never extend it to images, files or remote operations.
-export function isTrustedClipboardTextSender(event: IpcMainInvokeEvent): boolean {
-  return isTrustedClipboardSender(event) || senderIs(event.sender, 'dashboard')
-}
-
 export function assertTrustedClipboardTextSender(event: IpcMainInvokeEvent): void {
-  if (!isTrustedClipboardTextSender(event)) {
+  // Dashboard popouts need text clipboard authority only; never extend it to images, files or remote operations.
+  if (!isTrustedClipboardSender(event) && !senderIs(event.sender, 'dashboard')) {
     throw new Error('Unauthorized clipboard IPC sender')
   }
 }

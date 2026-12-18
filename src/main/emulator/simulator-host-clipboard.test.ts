@@ -45,7 +45,10 @@ vi.mock('@orca/process-host', () => ({
     }
     device.simulatorReads += 1
     const text = device.simulatorText
-    await device.simulatorReadGate
+    // A gate holds only the next simulator read.
+    const gate = device.simulatorReadGate
+    device.simulatorReadGate = Promise.resolve()
+    await gate
     return { code: 0, stdout: text, stdoutTruncated: false }
   },
   spawnProcess: () => {
@@ -72,11 +75,12 @@ const written: string[] = []
 const decisions: boolean[] = []
 setSimulatorHostClipboard({
   enabled: () => enabled,
-  write: async (text, shouldWrite) => {
+  write: async (text, shouldWrite, afterWrite) => {
     const write = await shouldWrite()
     if (write) {
       written.push(text)
       device.host = { changeCount: device.host.changeCount + 1, text }
+      await afterWrite()
     }
     decisions.push(write)
   }
@@ -209,6 +213,34 @@ describe('watchSimulatorClipboard', () => {
     device.copyReachesSimulator = true
     await pasteFromOrca('confirmed paste')
     copyInSimulator('copied by the person')
+    await vi.waitFor(() => expect(written).toEqual(['copied by the person']))
+    release()
+  })
+
+  it('syncs a simulator copy made after a host copy while an earlier read was running', async () => {
+    const release = showSimulator()
+    const finishFirstRead = await copyTwiceWhileFirstIsRead()
+    device.host = { changeCount: 2, text: 'host copy' }
+    const hostReadsBefore = device.hostReads
+    copyInSimulator('third')
+    await vi.waitFor(() => expect(device.hostReads).toBe(hostReadsBefore + 1))
+    finishFirstRead()
+
+    await vi.waitFor(() => expect(written).toEqual(['third']))
+    release()
+  })
+
+  it('does not sync text Orca pasted while a simulator read was running', async () => {
+    const release = showSimulator()
+    let finishRead = (): void => {}
+    device.simulatorReadGate = new Promise((resolve) => (finishRead = resolve))
+    copyInSimulator('pasted by Orca')
+    await vi.waitFor(() => expect(device.simulatorReads).toBe(1))
+    await pasteFromOrca('pasted by Orca')
+    await pasteFromOrca('pasted later')
+    finishRead()
+    copyInSimulator('copied by the person')
+
     await vi.waitFor(() => expect(written).toEqual(['copied by the person']))
     release()
   })

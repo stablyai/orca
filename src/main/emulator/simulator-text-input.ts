@@ -46,6 +46,8 @@ const MAX_STAGED_TEXTS = 4
 const stagedTextHashesByDevice = new Map<string, string[]>()
 // Past the cap the oldest staged text may still be on the guest, so nothing syncs until a paste is confirmed.
 const untrackedDevices = new Set<string>()
+// Bumped as each paste starts, so a read that overlaps any paste is treated as Orca's.
+const stagingGenerationByDevice = new Map<string, number>()
 
 const STAGED_TEXT_KEY = randomBytes(32)
 
@@ -72,9 +74,11 @@ function setStagedTextHashes(udid: string, hashes: string[]): void {
 export function orcaStagedSimulatorTextCheck(udid: string): (text: string) => boolean {
   const stagedAtRead = stagedTextHashes(udid)
   const untrackedAtRead = untrackedDevices.has(udid)
+  const generationAtRead = stagingGenerationByDevice.get(udid) ?? 0
   return (text) => {
     const hash = textHash(text)
     return (
+      (stagingGenerationByDevice.get(udid) ?? 0) !== generationAtRead ||
       untrackedAtRead ||
       untrackedDevices.has(udid) ||
       stagedAtRead.includes(hash) ||
@@ -98,6 +102,7 @@ export async function readSimulatorPasteboard(udid: string): Promise<string | nu
 
 /** Exit 0 is not proof: simctl pbcopy can leave the guest pasteboard stale, so success needs a matching read-back. */
 async function stageSimulatorPasteboard(udid: string, text: string): Promise<void> {
+  stagingGenerationByDevice.set(udid, (stagingGenerationByDevice.get(udid) ?? 0) + 1)
   const previousStaged = stagedTextHashes(udid)
   const wasUntracked = untrackedDevices.has(udid)
   const hash = textHash(text)

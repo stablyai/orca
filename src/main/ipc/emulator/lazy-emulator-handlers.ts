@@ -28,10 +28,13 @@ export function registerLazyEmulatorHandlers(
   )
   const writeHostClipboard = (
     text: string,
-    shouldWrite?: () => boolean | Promise<boolean>
+    shouldWrite?: () => boolean | Promise<boolean>,
+    afterWrite?: () => unknown
   ): Promise<boolean> =>
     import('../../window/clipboard/clipboard-text-publisher')
-      .then(({ publishClipboardText }) => publishClipboardText(text, 'ordinary', shouldWrite))
+      .then(({ publishClipboardText }) =>
+        publishClipboardText(text, 'ordinary', shouldWrite, afterWrite)
+      )
       .then(
         () => true,
         () => {

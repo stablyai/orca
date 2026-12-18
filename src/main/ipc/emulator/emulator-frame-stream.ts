@@ -6,7 +6,7 @@ import {
   simulatorClipboardSyncTicket,
   watchSimulatorClipboard
 } from '../../emulator/simulator-host-clipboard'
-import { isTrustedClipboardTextSender } from '../../window/clipboard/clipboard-ipc-sender-trust'
+import { isTrustedClipboardSender } from '../../window/clipboard/clipboard-ipc-sender-trust'
 import { abortWhenRendererGone } from '../renderer-requests/renderer-lifetime-abort'
 
 type FrameStreamSession = {
@@ -51,9 +51,8 @@ export function registerEmulatorFrameStreamHandlers(
       // The pane falls back to MJPEG when H.264 fails; a paired server's URL resolves to no local simulator.
       const udid =
         typeof args.streamUrl === 'string' ? resolveIosDeviceForStreamUrl(args.streamUrl) : null
-      // Only a window allowed to write clipboard text may sync; a reconnect reuses this ticket.
-      const ticket =
-        udid && isTrustedClipboardTextSender(event) ? simulatorClipboardSyncTicket() : null
+      // Only a full-trust window's pane may sync; a reconnect reuses this ticket.
+      const ticket = udid && isTrustedClipboardSender(event) ? simulatorClipboardSyncTicket() : null
       // Synced only while frames arrive: a stream that ended or errored is not showing the simulator.
       let unwatchClipboard: (() => void) | null = null
       const releaseClipboard = (): void => {
