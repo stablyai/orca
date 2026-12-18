@@ -12,6 +12,7 @@ import { BROWSER_TAB_CREATE_TARGET_GROUP_RUNTIME_CAPABILITY } from '../../../../
 import { createNonSecureContextUuid } from '../../../../../shared/identifiers/non-secure-context-uuid'
 import type { LayoutApplyReply } from '../../../../../shared/workspace-layout/workspace-layout-command-types'
 import type { WindowLayoutCommand } from '../../workspace-layout/commands/layout-apply-send'
+import { resolveWebSessionVisibleTabId } from '../../web-session-tabs-sync/navigation/web-session-focus-intent'
 
 type BrowserClientTargetGroup = Pick<
   CreateWebRuntimeSessionBrowserTabArgs,
@@ -21,6 +22,12 @@ type BrowserClientTargetGroup = Pick<
   | 'selectWorktree'
   | 'focusOnCreate'
 >
+
+/** Where the user is: workspace, group and tab; any navigation changes it. */
+function foregroundOf(workspaceId: string): string {
+  const state = useAppStore.getState()
+  return `${state.activeWorktreeId}\0${resolveWebSessionVisibleTabId(state, workspaceId)}`
+}
 
 function hostHonorsTargetGroup(environmentId: string): boolean {
   const status = lastVerifiedRuntimeStatus(readRuntimeStatuses().get(environmentId))
@@ -96,7 +103,7 @@ export async function resolveWebRuntimeBrowserClientTargetGroup(
       return sourceGroup
     }
     const groupId = createNonSecureContextUuid()
-    const activeBefore = useAppStore.getState().activeWorktreeId
+    const foregroundBefore = foregroundOf(workspaceId)
     const pending = applyOnLayoutOwner(environmentId, workspaceId, {
       type: 'createEmptyGroup',
       groupId,
@@ -118,8 +125,8 @@ export async function resolveWebRuntimeBrowserClientTargetGroup(
       throw new Error('The browser split could not be created.')
     }
     const { worktreeId: _worktreeId, ...target } = minted
-    // The user moved on while the owner answered; don't pull them back to the link's workspace.
-    return useAppStore.getState().activeWorktreeId === activeBefore
+    // The user navigated while the owner answered; don't pull them back or take focus.
+    return foregroundOf(workspaceId) === foregroundBefore
       ? target
       : { ...target, selectWorktree: false, focusOnCreate: false }
   }
