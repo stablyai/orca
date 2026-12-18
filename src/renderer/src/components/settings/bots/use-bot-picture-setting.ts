@@ -2,7 +2,7 @@
 import { useEffect, useEffectEvent, useRef, useState } from 'react'
 import type { BotPictureCustom, BotPictureValue } from '@/components/bots/BotPicturePicker'
 import { useBotAvatarLook } from '@/components/bots/bot-avatar-image'
-import { botFallback } from '../../../../../shared/bots/bot-avatar-fallback'
+import { botTileFallback } from '../../../../../shared/bots/bot-avatar-fallback'
 import { useTranslate } from '@/i18n/use-translate'
 import { readBotAvatarPng, readHostBots } from '@/lib/bot-catalog'
 import { botRefKey } from '@/lib/bot-hosts'
@@ -315,7 +315,7 @@ export function useBotPictureSetting(
     value: shown,
     custom: kept && {
       src,
-      fallback: botFallback({ name: bot.name, avatar: kept.avatar }),
+      ...botTileFallback({ name: bot.name, avatar: kept.avatar }),
       after: kept.after,
       ...(keptMascot?.kind === 'mascot' ? { mascot: keptMascot.id } : {}),
       // A generated picture's caption is the description that made it.

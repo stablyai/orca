@@ -21,7 +21,7 @@ import {
   type NativeChatSubagentView
 } from '../native-chat/subagents/native-chat-open-subagent'
 import { useBotAvatarLook } from './bot-avatar-image'
-import { botFallback } from '../../../../shared/bots/bot-avatar-fallback'
+import { botTileFallback } from '../../../../shared/bots/bot-avatar-fallback'
 import {
   botGroupSavedTurnNoReplyKind,
   botGroupSavedTurnStatus,
@@ -350,7 +350,7 @@ const BotGroupTurnContent = memo(function BotGroupTurnContent({
           onKeyDown={(event) => closeNativeChatSubagentOnEscape(event, subagentKey)}
         >
           <NativeChatWorkingStatus
-            bot={{ name: turn.botName, src, outfit, fallback: botFallback(bot), showName: true }}
+            bot={{ name: turn.botName, src, outfit, ...botTileFallback(bot), showName: true }}
             {...status}
             pendingLabel={pendingLabel}
             workedSeconds={

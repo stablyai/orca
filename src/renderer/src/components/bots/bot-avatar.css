@@ -1,7 +1,7 @@
 /* At 1x scale, small color emoji bitmaps can rasterize wider than their 1em layout box;
    laying out at 2em and scaling down by 50% keeps painted ink centered without layout reads. */
 @media (max-resolution: 1.1dppx) {
-  [data-bot-avatar-glyph] {
+  [data-bot-avatar-emoji] {
     display: inline-block;
     flex-shrink: 0;
     font-size: 2em;

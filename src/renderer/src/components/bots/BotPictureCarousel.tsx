@@ -22,6 +22,7 @@ export type BotPictureFace =
       src: string | null
       outfit?: BotOutfitArt | null
       fallback: string
+      emojiFallback?: boolean
       /** A mascot, drawn from its bitmap instead of `src`. */
       mascot?: { id: BotMascotId; color: string | null; face?: BotOutfitSprite | null }
       render?: undefined
@@ -213,6 +214,7 @@ export function BotPictureCarousel({
                   src={face.src}
                   outfit={shown ? face.outfit : null}
                   fallback={face.fallback}
+                  emojiFallback={face.emojiFallback}
                   className="size-28 rounded-xl text-4xl"
                 />
               )}

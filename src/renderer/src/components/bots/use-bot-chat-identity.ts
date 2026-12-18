@@ -4,7 +4,7 @@ import { getRuntimeTargetHostId } from '@/runtime/rpc/targets/runtime-client-tar
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../shared/execution-host/execution-host'
 import { useBotAvatarLook } from './bot-avatar-image'
 import type { BotOutfitArt } from './bot-mascot-look'
-import { botFallback } from '../../../../shared/bots/bot-avatar-fallback'
+import { botTileFallback } from '../../../../shared/bots/bot-avatar-fallback'
 import { useNativeChatTabOwnerWorktreeId } from '../native-chat/pane/ownership/use-native-chat-tab-owner'
 import type { NativeChatStructuredViewProps } from '../native-chat/native-chat-view-types'
 import { useBots, useBotsEnabled } from '@/lib/bot-catalog'
@@ -21,6 +21,7 @@ export type BotChatIdentity = {
   /** The outfit's art, drawn over `src`. */
   outfit?: BotOutfitArt | null
   fallback: string
+  emojiFallback?: boolean
 }
 
 // Reads nothing: no upload to load.
@@ -64,10 +65,13 @@ export function useBotChatOwner(
   // Keyed on what it shows, not the Bot object: a re-read bot is a new object, and a new identity here
   // would re-render every mounted row of the chat.
   const name = turnBot?.name ?? null
-  const fallback = turnBot ? botFallback(turnBot) : null
+  const fallbackProps = turnBot ? botTileFallback(turnBot) : null
+  const fallback = fallbackProps?.fallback ?? null
+  const emojiFallback = fallbackProps?.emojiFallback ?? false
   const identity = useMemo<BotChatIdentity | null>(
-    () => (name !== null && fallback !== null ? { name, src, outfit, fallback } : null),
-    [name, src, outfit, fallback]
+    () =>
+      name !== null && fallback !== null ? { name, src, outfit, fallback, emojiFallback } : null,
+    [name, src, outfit, fallback, emojiFallback]
   )
   return { ownerWorktreeId, turnBot: identity, bot: turnBot }
 }

@@ -1,4 +1,4 @@
-import { expect } from '@stablyai/playwright-test'
+import { expect, type Page } from '@stablyai/playwright-test'
 import { PNG } from 'pngjs'
 import { folderWorkspaceKey } from '../../../src/shared/workspace/identity/workspace-scope'
 import { test } from '../desktop/electron-fixtures/orca-app'
@@ -108,11 +108,27 @@ function measureTilePixels(
   }
 }
 
-test('BotAvatarTile centers emoji fallbacks without clipping while preserving tile contours and initials', async ({
-  orcaPage: page
-}) => {
-  await page.setViewportSize({ width: 1280, height: 860 })
+async function verifyAvatarMentionMenu(page: Page, expectedDpr: 1 | 2): Promise<void> {
+  const cdp = await page.context().newCDPSession(page)
+  await cdp.send('Emulation.setDeviceMetricsOverride', {
+    width: 1280,
+    height: 860,
+    deviceScaleFactor: expectedDpr,
+    mobile: false
+  })
+  const capturePng = async (): Promise<PNG> => {
+    const { data } = await cdp.send('Page.captureScreenshot', { format: 'png' })
+    return PNG.sync.read(Buffer.from(data, 'base64'))
+  }
+
   await waitForSessionReady(page)
+
+  const displayEnv = await page.evaluate(() => ({
+    dpr: window.devicePixelRatio || 1,
+    lowResMatches: window.matchMedia('(max-resolution: 1.1dppx)').matches
+  }))
+  expect(displayEnv.dpr).toBe(expectedDpr)
+  expect(displayEnv.lowResMatches).toBe(expectedDpr === 1)
 
   const seeded = await page.evaluate(async () => {
     const isRecord = (value: unknown): value is Record<string, unknown> =>
@@ -209,14 +225,27 @@ test('BotAvatarTile centers emoji fallbacks without clipping while preserving ti
         }
         const ir = icon.getBoundingClientRect()
         const lr = labelEl.getBoundingClientRect()
+        const emojiEl = icon.querySelector('[data-bot-avatar-emoji]')
+        const iconStyle = window.getComputedStyle(icon)
+        const emojiStyle = emojiEl ? window.getComputedStyle(emojiEl) : null
         return {
           text: opt.textContent?.trim() ?? '',
           selected: opt.getAttribute('aria-selected') === 'true',
           icon: { left: ir.left, top: ir.top, width: ir.width, height: ir.height },
+          iconChildCount: icon.children.length,
+          iconFontSize: iconStyle.fontSize,
+          iconTransform: iconStyle.transform,
+          hasEmojiWrapper: emojiEl !== null,
+          emojiFontSize: emojiStyle?.fontSize ?? null,
+          emojiTransform: emojiStyle?.transform ?? null,
           labelLeft: lr.left
         }
       })
-      return { dpr: window.devicePixelRatio || 1, rows }
+      return {
+        dpr: window.devicePixelRatio || 1,
+        lowResMatches: window.matchMedia('(max-resolution: 1.1dppx)').matches,
+        rows
+      }
     })
 
   const verifyTheme = async (theme: 'light' | 'dark') => {
@@ -230,6 +259,8 @@ test('BotAvatarTile centers emoji fallbacks without clipping while preserving ti
 
     // Ensure selection starts on the first row (Atlas), leaving Compass/Delta/Garden/everyone unselected.
     const stateUnselected = await readRows()
+    expect(stateUnselected.dpr).toBe(expectedDpr)
+    expect(stateUnselected.lowResMatches).toBe(expectedDpr === 1)
     const byName = (
       rows: typeof stateUnselected.rows,
       name: string
@@ -255,7 +286,27 @@ test('BotAvatarTile centers emoji fallbacks without clipping while preserving ti
       expect(Math.abs(row.labelLeft - atlas.labelLeft)).toBeLessThanOrEqual(0.5)
     }
 
-    const pngUnselected = PNG.sync.read(await page.screenshot())
+    // Only emoji fallbacks receive the [data-bot-avatar-emoji] wrapper, and only 1x scales it.
+    for (const emojiRow of [compass, garden]) {
+      expect(emojiRow.hasEmojiWrapper).toBe(true)
+      if (expectedDpr === 1) {
+        expect(emojiRow.emojiTransform).toBe('matrix(0.5, 0, 0, 0.5, 0, 0)')
+        expect(Number.parseFloat(emojiRow.emojiFontSize ?? '0')).toBeCloseTo(
+          Number.parseFloat(emojiRow.iconFontSize) * 2,
+          1
+        )
+      } else {
+        expect(emojiRow.emojiTransform).toBe('none')
+        expect(emojiRow.emojiFontSize).toBe(emojiRow.iconFontSize)
+      }
+    }
+
+    // Letter initial fallback (Delta) never receives the emoji wrapper or scale transform.
+    expect(delta.hasEmojiWrapper).toBe(false)
+    expect(delta.iconChildCount).toBe(0)
+    expect(delta.iconTransform).toBe('none')
+
+    const pngUnselected = await capturePng()
 
     // Everyone keeps its frameless 20x20 layout without any added tile background.
     const everyoneMetrics = measureTilePixels(pngUnselected, everyone.icon, stateUnselected.dpr)
@@ -275,19 +326,20 @@ test('BotAvatarTile centers emoji fallbacks without clipping while preserving ti
     }
 
     // Letter fallback (Delta) stays centered, unclipped, with unchanged tile border/corners.
-    const deltaMetrics = measureTilePixels(pngUnselected, delta.icon, stateUnselected.dpr)
-    expect(deltaMetrics.clipped).toBe(false)
-    expect(Math.abs(deltaMetrics.dxCss)).toBeLessThanOrEqual(0.75)
-    expect(Math.abs(deltaMetrics.dyCss)).toBeLessThanOrEqual(0.75)
-    expect(deltaMetrics.maxCornerDiffFromRowBg).toBeLessThanOrEqual(2)
-    expect(deltaMetrics.minBorderInsetStep).toBeGreaterThanOrEqual(8)
+    const unselectedDelta = measureTilePixels(pngUnselected, delta.icon, stateUnselected.dpr)
+    expect(unselectedDelta.clipped).toBe(false)
+    expect(Math.abs(unselectedDelta.dxCss)).toBeLessThanOrEqual(0.75)
+    expect(Math.abs(unselectedDelta.dyCss)).toBeLessThanOrEqual(0.75)
+    expect(unselectedDelta.maxCornerDiffFromRowBg).toBeLessThanOrEqual(2)
+    expect(unselectedDelta.minEdgeDiffFromRowBg).toBeGreaterThanOrEqual(12)
+    expect(unselectedDelta.minBorderInsetStep).toBeGreaterThanOrEqual(8)
 
-    // Move selection onto Compass and verify centering + opaque tile background preservation on selected rows.
+    // Move selection onto Compass (emoji) and verify centering + opaque tile background preservation.
     await page.keyboard.press('ArrowDown')
     await expect(listbox.locator('[role="option"][aria-selected="true"]')).toContainText('Compass')
     const stateCompassSelected = await readRows()
     const selectedCompassRow = byName(stateCompassSelected.rows, 'Compass')
-    const pngCompassSelected = PNG.sync.read(await page.screenshot())
+    const pngCompassSelected = await capturePng()
     const selectedCompass = measureTilePixels(
       pngCompassSelected,
       selectedCompassRow.icon,
@@ -299,10 +351,50 @@ test('BotAvatarTile centers emoji fallbacks without clipping while preserving ti
     expect(selectedCompass.maxCornerDiffFromRowBg).toBeLessThanOrEqual(2)
     expect(rgbDiff(selectedCompass.innerFill, unselectedCompass.innerFill)).toBeLessThanOrEqual(2)
 
+    // Move selection onto Delta (letter initial) and verify unscaled rendering + opaque tile preservation.
+    await page.keyboard.press('ArrowDown')
+    await expect(listbox.locator('[role="option"][aria-selected="true"]')).toContainText('Delta')
+    const stateDeltaSelected = await readRows()
+    const selectedDeltaRow = byName(stateDeltaSelected.rows, 'Delta')
+    expect(selectedDeltaRow.hasEmojiWrapper).toBe(false)
+    expect(selectedDeltaRow.iconChildCount).toBe(0)
+    const pngDeltaSelected = await capturePng()
+    const selectedDelta = measureTilePixels(
+      pngDeltaSelected,
+      selectedDeltaRow.icon,
+      stateDeltaSelected.dpr
+    )
+    expect(selectedDelta.clipped).toBe(false)
+    expect(Math.abs(selectedDelta.dxCss)).toBeLessThanOrEqual(0.75)
+    expect(Math.abs(selectedDelta.dyCss)).toBeLessThanOrEqual(0.75)
+    expect(selectedDelta.maxCornerDiffFromRowBg).toBeLessThanOrEqual(2)
+    expect(rgbDiff(selectedDelta.innerFill, unselectedDelta.innerFill)).toBeLessThanOrEqual(2)
+
+    await page.keyboard.press('ArrowUp')
     await page.keyboard.press('ArrowUp')
     await expect(listbox.locator('[role="option"][aria-selected="true"]')).toContainText('Atlas')
   }
 
   await verifyTheme('light')
   await verifyTheme('dark')
+}
+
+test.describe('BotAvatarTile at 1x scale', () => {
+  test.use({ orcaAppExtraArgs: ['--force-device-scale-factor=1'] })
+
+  test('centers emoji fallbacks without clipping while leaving letter initials unscaled', async ({
+    orcaPage: page
+  }) => {
+    await verifyAvatarMentionMenu(page, 1)
+  })
+})
+
+test.describe('BotAvatarTile at 2x scale', () => {
+  test.use({ orcaAppExtraArgs: ['--force-device-scale-factor=2'] })
+
+  test('leaves emoji and letter fallback rendering untouched on HiDPI displays', async ({
+    orcaPage: page
+  }) => {
+    await verifyAvatarMentionMenu(page, 2)
+  })
 })

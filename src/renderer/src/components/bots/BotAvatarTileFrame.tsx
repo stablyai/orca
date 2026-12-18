@@ -6,12 +6,14 @@ import './bot-avatar.css'
 export function BotAvatarTileFrame({
   src,
   fallback,
+  emojiFallback = false,
   className,
   style,
   children
 }: {
   src: string | null
   fallback: React.ReactNode
+  emojiFallback?: boolean
   className?: string
   style?: React.CSSProperties
   children?: React.ReactNode
@@ -34,8 +36,8 @@ export function BotAvatarTileFrame({
           draggable={false}
           className="size-full object-cover"
         />
-      ) : typeof fallback === 'string' ? (
-        <span data-bot-avatar-glyph>{fallback}</span>
+      ) : emojiFallback && typeof fallback === 'string' ? (
+        <span data-bot-avatar-emoji>{fallback}</span>
       ) : (
         fallback
       )}

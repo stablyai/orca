@@ -3,7 +3,7 @@ import { BotAvatarTileFrame } from './BotAvatarTileFrame'
 import type { Bot } from '../../../../shared/bot-types'
 import { useBotAvatarLook } from './bot-avatar-image'
 import type { BotOnHost } from '@/lib/bot-hosts'
-import { botFallback } from '../../../../shared/bots/bot-avatar-fallback'
+import { botTileFallback } from '../../../../shared/bots/bot-avatar-fallback'
 import { parseBotAvatar, type BotMascotId } from '../../../../shared/bot-avatar'
 import { wornBotOutfit } from '../../../../shared/bots/bot-avatar-outfit'
 import type { BotOutfitArt, BotPictureSize } from './bot-mascot-look'
@@ -59,7 +59,7 @@ function BotCustomAvatar({
     <BotAvatarTile
       src={look.src}
       outfit={look.outfit}
-      fallback={botFallback(bot)}
+      {...botTileFallback(bot)}
       className={className}
       style={style}
       generating={useBotPictureGenerating(bot)}
@@ -111,13 +111,14 @@ export function CarriedBotAvatar({
       />
     )
   }
-  return <BotAvatarTile src={null} fallback={botFallback({ name, avatar })} className={className} />
+  return <BotAvatarTile src={null} {...botTileFallback({ name, avatar })} className={className} />
 }
 
 /** The tile itself, for a picture not yet saved to a bot (the New bot dialog); `outfit` draws over it. */
 export function BotAvatarTile({
   src,
   fallback,
+  emojiFallback = false,
   outfit,
   className,
   style,
@@ -125,6 +126,7 @@ export function BotAvatarTile({
 }: {
   src: string | null
   fallback: React.ReactNode
+  emojiFallback?: boolean
   outfit?: BotOutfitArt | null
   className?: string
   style?: React.CSSProperties
@@ -132,7 +134,13 @@ export function BotAvatarTile({
   generating?: boolean
 }): React.JSX.Element {
   return (
-    <BotAvatarTileFrame src={src} fallback={fallback} className={className} style={style}>
+    <BotAvatarTileFrame
+      src={src}
+      fallback={fallback}
+      emojiFallback={emojiFallback}
+      className={className}
+      style={style}
+    >
       {src && outfit ? <OutfitArt art={outfit} /> : null}
       {generating ? <BotPictureGeneratingVeil /> : null}
     </BotAvatarTileFrame>
