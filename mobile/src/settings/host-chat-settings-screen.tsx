@@ -173,7 +173,11 @@ export default function HostChatSettingsScreen({
     if (reportsSplitCleanup && cleanupRetries.includes('deleteChatHistoryWithWorkspace')) {
       setCleanupRetries(splitLegacyCleanupRetries)
     }
-  }, [reportsSplitCleanup, cleanupRetries])
+    // Resending the combined key would overwrite split values another client may have set.
+    if (reportsSplitCleanup && retryWrite?.key === 'deleteChatHistoryWithWorkspace') {
+      setRetryWrite(null)
+    }
+  }, [reportsSplitCleanup, cleanupRetries, retryWrite])
 
   // One change at a time, so a rollback snapshot never holds another pending change.
   function mutate(run: () => Promise<void>): Promise<void> {
