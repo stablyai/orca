@@ -23,6 +23,10 @@ import {
   preparePluginAppearanceColors,
   type PreparedPluginAppearance
 } from './plugin-appearance-colors'
+import {
+  preparePluginThemeSelection,
+  type PluginInstalledThemes
+} from './plugin-appearance-theme-selection'
 
 export type PluginAppearanceSettingsStore = {
   getSettings(): GlobalSettings
@@ -62,6 +66,7 @@ export class PluginAppearanceService {
       approved: (pluginKey: string) => ValidDiscoveredPlugin | null
       changed: () => void
       warn: (pluginKey: string, message: string) => void
+      installedThemes?: () => PluginInstalledThemes | null
     }
   ) {}
 
@@ -176,6 +181,33 @@ export class PluginAppearanceService {
     }
   }
 
+  /** Selects installed static themes without taking ownership of them. */
+  selectTheme(
+    input: PluginHostParams<'appearance.selectTheme'>,
+    scope: PluginHostCallScope
+  ): PluginHostResult<'appearance.selectTheme'> {
+    assertActive(scope)
+    const themes = this.options.installedThemes?.()
+    if (!themes) {
+      throw new PluginHostCallError('unavailable', 'installed themes are unavailable')
+    }
+    const selection = preparePluginThemeSelection(
+      input,
+      themes,
+      this.options.settings.getSettings()
+    )
+    assertActive(scope)
+    this.options.settings.updateSettings(selection.settings)
+    this.fingerprint = null
+    return {
+      revision: this.read().revision,
+      appThemeId: input.appThemeId,
+      terminalThemeId: input.terminalThemeId ?? null,
+      mode: selection.mode,
+      delivery: 'selected'
+    }
+  }
+
   /** Reloads persisted snapshots at startup and drops owners that are no longer installed. */
   reconcile(discovered: readonly DiscoveredPlugin[]): void {
     const present = new Set<string>()
@@ -280,6 +312,16 @@ export function createPluginAppearanceService(
     settings,
     approved: (key) => plugins()?.findApprovedPlugin(key, true) ?? null,
     changed: () => plugins()?.notifyAppearanceChanged(),
-    warn: (key, message) => plugins()?.captureLog(key)('warn', message)
+    warn: (key, message) => plugins()?.captureLog(key)('warn', message),
+    installedThemes: () => {
+      const service = plugins()
+      return service
+        ? {
+            app: service.contentPacks.themes,
+            terminal: service.contentPacks.terminalThemes,
+            approved: (key) => service.findApprovedPlugin(key) !== null
+          }
+        : null
+    }
   })
 }

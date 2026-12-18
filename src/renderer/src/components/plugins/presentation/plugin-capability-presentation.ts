@@ -76,6 +76,11 @@ export function pluginCapabilityDescription(
         'auto.components.settings.PluginConsentDialog.capability.appearanceWrite',
         PLUGIN_CAPABILITY_DESCRIPTIONS['appearance:write']
       )
+    case 'appearance:select':
+      return t(
+        'auto.components.settings.PluginConsentDialog.capability.appearanceSelect',
+        PLUGIN_CAPABILITY_DESCRIPTIONS['appearance:select']
+      )
     case 'workspace:create':
       return t(
         'auto.components.settings.PluginConsentDialog.capability.workspaceCreate',

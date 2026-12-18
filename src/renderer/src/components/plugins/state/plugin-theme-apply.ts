@@ -7,7 +7,7 @@ import {
   hasTerminalColorOverrides,
   TERMINAL_COLOR_OVERRIDES_SETTING
 } from '../../../../../shared/terminal-themes/terminal-color-overrides'
-import { withTerminalPluginPalettes } from '@/lib/terminal/themes/terminal-plugin-palettes'
+import { withTerminalPluginPalettes } from '../../../../../shared/terminal-themes/terminal-plugin-palettes'
 import { BUILTIN_TERMINAL_THEME_NAMES } from '@/lib/terminal/appearance/terminal-theme'
 import { disambiguatedPluginContentLabels } from '../presentation/plugin-name-disambiguation'
 import type { PluginContentLabelItem } from '../presentation/plugin-name-disambiguation'

@@ -15086,6 +15086,7 @@
             "workspaceWrite": "Open your workspaces and files, and run built-in commands",
             "agentLaunch": "Start agents in your workspaces, including SSH",
             "appearanceWrite": "Publish and select desktop application, editor and terminal colors",
+            "appearanceSelect": "Switch desktop light or dark mode by selecting an app theme from your approved plugins, including its background image or video and optional terminal colors",
             "workspaceCreate": "Create workspaces (new Git branches and worktrees) in your projects, local and SSH; a project's setup script runs as its settings say",
             "automationRead": "Read your automations: their names, prompts, agents, projects, workspaces and schedules",
             "automationWrite": "Create automations that start agents in your projects on a schedule, even when the plugin is not running, and change or delete them (Orca asks you first for ones the plugin did not create, and before it changes what one with extra agent settings runs)",

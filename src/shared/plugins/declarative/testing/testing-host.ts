@@ -21,7 +21,7 @@ export type MockHostCall = { method: string; params: unknown }
 /** A call Orca itself would refuse (not a failure the test configured), even if the code caught it. */
 export type MockHostRefusal = { method: string; code: string; message: string }
 type Surface = 'panel' | 'worker'
-// The checks Orca makes before running a method; a configured `hostError` is not one of them.
+// What Orca itself refuses, including built-in defaults; a configured `hostError` is not one of them.
 class Refusal extends Error {
   constructor(
     readonly code: string,
@@ -66,6 +66,10 @@ const DEFAULT_RESULTS: Record<string, unknown> = {
     hostId: params.hostId ?? 'local',
     hidden: params.hidden
   }),
+  // No plugin themes are installed, so Orca refuses every id; configure a result to model one.
+  'appearance.selectTheme': () => {
+    throw new Refusal('invalid_params', 'installed theme not found')
+  },
   'terminal.list': { terminals: [], truncated: false },
   'terminal.focus': { focused: true },
   'terminal.close': { closed: true },
@@ -165,9 +169,8 @@ export function createMockHost(
   }
 
   async function answer(method: string, params: unknown, surface: Surface): Promise<unknown> {
-    let checkedParams: unknown
     try {
-      checkedParams = await check(method, params, surface)
+      return await answerChecked(method, await check(method, params, surface))
     } catch (error) {
       if (error instanceof Refusal) {
         refusals.push({ method, code: error.code, message: error.message })
@@ -175,6 +178,9 @@ export function createMockHost(
       }
       throw error
     }
+  }
+
+  async function answerChecked(method: string, checkedParams: unknown): Promise<unknown> {
     const spec = getPluginHostMethodSpec(method)
     if (!spec) {
       throw hostError('unknown_method', method)
