@@ -4,6 +4,7 @@ import { BotAvatarColorSchema } from './bot-avatar-color'
 import { BotStoredOutfitSchema } from './bot-avatar-outfit'
 import { lazyZodSchema } from '../schema/lazy-zod-schema'
 import { sliceAtCodeUnitLimit } from '../text/surrogate-safe-text-slice'
+import { TaskGroupBinding } from './task-group-api'
 
 // Read back through readBotFailure, which drops a code this build doesn't know.
 export const StoredBotFailureSchema = lazyZodSchema(() =>
@@ -115,6 +116,8 @@ export const BotGroupSchema = lazyZodSchema(() =>
     folder: z.string().min(1),
     folderWorkspaceId: z.string().min(1),
     createdAt: z.number(),
+    /** Present only for groups launched through the formal task-group facade (ADR-0001). */
+    task: TaskGroupBinding.optional(),
     /** The original room's members; each thread holds its own sessions for the same bots. */
     members: z.array(BotGroupMemberSchema),
     /** Bots on paired computers, asked in every room of the group. An older or unreadable list is

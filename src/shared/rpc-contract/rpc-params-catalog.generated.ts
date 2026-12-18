@@ -29,6 +29,13 @@ import {
   SharedBotsPhoneProvisionParams
 } from '../bots/bot-share-phone'
 import {
+  TaskGroupCreate,
+  TaskGroupDelete,
+  TaskGroupExport,
+  TaskGroupRead,
+  TaskGroupSend
+} from '../bots/task-group-api'
+import {
   BrowserClientFileChannelAbortParams,
   BrowserClientFileChannelBeginParams,
   BrowserClientFileChannelReadParams,
@@ -1637,6 +1644,12 @@ export const RPC_PARAMS_BY_METHOD = {
   'bots.suggestions.dismiss': BotSuggestionAct,
   'bots.suggestions.start': BotSuggestionAct,
   'bots.takeOver': BotTakeOverParams,
+  'bots.taskGroups.create': TaskGroupCreate,
+  'bots.taskGroups.delete': TaskGroupDelete,
+  'bots.taskGroups.export': TaskGroupExport,
+  'bots.taskGroups.list': null,
+  'bots.taskGroups.read': TaskGroupRead,
+  'bots.taskGroups.send': TaskGroupSend,
   'bots.teamShares.add': BotTeamSharesAdd,
   'bots.teamShares.remove': BotTeamSharesRemove,
   'bots.teamShares.resend': BotTeamSharesRemove,
