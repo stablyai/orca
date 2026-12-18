@@ -97,7 +97,7 @@ afterEach(() => {
   vi.useRealTimers()
 })
 
-describe('pasteStartupDraftInCustody hook-added Enter guard', () => {
+describe('pasteStartupDraftInCustody foreground guard', () => {
   it('refuses draft and Enter when foreground proves an exited shell', async () => {
     vi.useFakeTimers()
     registerEnterEnablingHook()
@@ -257,21 +257,18 @@ describe('pasteStartupDraftInCustody hook-added Enter guard', () => {
     expect(writes).toEqual(expectedDraftWrites('fix the bug', true))
   })
 
-  it('keeps non-Enter startup drafts working without requiring foreground proof', async () => {
-    vi.useFakeTimers()
-    const readForeground = vi.fn(async () => 'unknown' as const)
-    const { host, writes, emitData } = createHost({ readForeground })
+  it.each(['unknown', 'shell'] as const)(
+    'protects a plain draft when the foreground is %s',
+    async (foreground) => {
+      vi.useFakeTimers()
+      const { host, writes, emitData } = createHost({ readForeground: async () => foreground })
 
-    pasteStartupDraftInCustody(host, 'term-1', {
-      agent: 'claude',
-      content: 'draft only'
-    })
+      pasteStartupDraftInCustody(host, 'term-1', { agent: 'claude', content: 'draft only' })
+      emitData('\x1b[?2004h')
+      await vi.advanceTimersByTimeAsync(1600)
+      await flushMicrotasks()
 
-    emitData('\x1b[?2004h')
-    await vi.advanceTimersByTimeAsync(1600)
-    await flushMicrotasks()
-
-    expect(readForeground).not.toHaveBeenCalled()
-    expect(writes).toEqual(expectedDraftWrites('draft only'))
-  })
+      expect(writes).toEqual(foreground === 'shell' ? [] : expectedDraftWrites('draft only'))
+    }
+  )
 })

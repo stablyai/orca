@@ -8,7 +8,10 @@ import {
   shouldReleaseOrchestrationPointer,
   type OrchestrationMessageWaiter
 } from './mailbox-pointer-eligibility'
-import { MAILBOX_POINTER_WRITE_ATTEMPTED } from '../../db/messages/mailbox-pointer-enter-state'
+import {
+  MAILBOX_POINTER_RESERVED,
+  MAILBOX_POINTER_WRITE_ATTEMPTED
+} from '../../db/messages/mailbox-pointer-enter-state'
 import {
   isMailboxTerminalTakingInput,
   type OrchestrationMailboxTerminal
@@ -81,10 +84,7 @@ export function stageOrchestrationMailboxPointer<TWaiter extends OrchestrationMe
   flight.mailboxHandle = args.mailboxHandle
   flight.stagedMessageIds = args.messages.map((message) => message.id)
   try {
-    if (
-      !db.stageMailboxPointerEnter(flight.stagedMessageIds, reservationTarget) ||
-      !db.markMailboxPointerWriteAttempted(flight.stagedMessageIds, reservationTarget)
-    ) {
+    if (!db.stageMailboxPointerEnter(flight.stagedMessageIds, reservationTarget)) {
       args.settle(ptyId, flight)
       // A reservation conflict must still drain parks left by earlier flights.
       args.redrive(args.mailboxHandle)
@@ -104,8 +104,29 @@ export function stageOrchestrationMailboxPointer<TWaiter extends OrchestrationMe
     args.heldDeliveryId,
     expectedTarget.terminal.handle
   )
+  let expectedPhase = MAILBOX_POINTER_RESERVED
+  const current = () => args.state.isCurrentFlight(ptyId, flight) && args.deps.getDb() === db
+  const markWriteAttempted = () => {
+    if (!db.markMailboxPointerWriteAttempted(flight.stagedMessageIds, reservationTarget)) {
+      return false
+    }
+    expectedPhase = MAILBOX_POINTER_WRITE_ATTEMPTED
+    return true
+  }
   // Only `refused` proves no bytes left, so only `refused` may release the reservation.
   const settlePointerWrite = (settlement: WriteSettlement): void => {
+    // Direct controllers may report handoff without invoking the queue guard.
+    const handedOff =
+      settlement.outcome === 'accepted' ||
+      (settlement.outcome === 'unverifiable' && settlement.bytesHandedToTransport)
+    if (
+      handedOff &&
+      expectedPhase === MAILBOX_POINTER_RESERVED &&
+      (!current() || !markWriteAttempted())
+    ) {
+      preserveAmbiguousWrite()
+      return
+    }
     if (settlement.outcome === 'unverifiable') {
       preserveAmbiguousWrite()
       return
@@ -116,6 +137,7 @@ export function stageOrchestrationMailboxPointer<TWaiter extends OrchestrationMe
       flight,
       expectedTarget,
       settlement,
+      expectedPhase,
       pointer,
       pointerEnterDelayMs(args.deps.getWindowsPointerEnterDelayMs(ptyId, pointer))
     )
@@ -130,8 +152,8 @@ export function stageOrchestrationMailboxPointer<TWaiter extends OrchestrationMe
   flight.typedInputRevisionAtWrite = args.deps.readTypedInputRevision?.(ptyId)
   try {
     const writeResult = args.deps.writePty(ptyId, pointer, () => {
-      const { deps, state, mailboxHandle } = args
-      if (!state.isCurrentFlight(ptyId, flight)) {
+      const { deps, mailboxHandle } = args
+      if (!current()) {
         return false
       }
       const target = deps.resolveSubmitTarget(ptyId)
@@ -144,18 +166,19 @@ export function stageOrchestrationMailboxPointer<TWaiter extends OrchestrationMe
         deps.isAgentSettledForDelivery(ptyId) === true &&
         terminalOwnsMailbox(deps.mailboxOwner, target.terminal, mailboxHandle) &&
         !shouldReleaseOrchestrationPointer(
-          deps.getDb(),
+          db,
           mailboxHandle,
           args.messages,
           deps.getMessageWaiters(mailboxHandle)
-        )
+        ) &&
+        markWriteAttempted()
       )
     })
     if (isSettledWrite(writeResult)) {
       settlePointerWrite(writeResult)
       return
     }
-    void writeResult.then(settlePointerWrite, preserveAmbiguousWrite).catch(() => undefined)
+    void writeResult.then(settlePointerWrite).catch(preserveAmbiguousWrite)
   } catch {
     preserveAmbiguousWrite()
   }
@@ -167,6 +190,7 @@ function finishPointerWriteAndStageEnter<TWaiter extends OrchestrationMessageWai
   flight: OrchestrationMailboxDeliveryFlight,
   expectedTarget: OrchestrationMailboxPointerSubmitTarget,
   settlement: Extract<WriteSettlement, { outcome: 'accepted' | 'refused' }>,
+  expectedPhase: number,
   pointer: string,
   enterDelayMs: number
 ): void {
@@ -180,7 +204,7 @@ function finishPointerWriteAndStageEnter<TWaiter extends OrchestrationMessageWai
       db?.releaseMailboxPointerEnter(
         flight.stagedMessageIds,
         { ptyId, processIncarnation: expectedTarget.processIncarnation },
-        [MAILBOX_POINTER_WRITE_ATTEMPTED]
+        [expectedPhase]
       )
       args.deps.armDeliveryRecheck?.(ptyId)
       if (args.state.clearWatermark(args.mailboxHandle, args.newestSequence, ptyId, flight)) {

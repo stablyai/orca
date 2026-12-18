@@ -135,9 +135,27 @@ export function createLaunchedAgentWriteGuard(
 export function createWorkerBriefWriteGuard(
   runtime: LaunchedAgentWriteGuardRuntime,
   agent: string | null | undefined,
-  freshLaunch: boolean
-): LaunchedAgentWriteGuard | null {
-  return freshLaunch && isTuiAgent(agent)
-    ? createLaunchedAgentWriteGuard(runtime, agent, { unprovableHost: 'write-unless-shell' })
-    : null
+  freshLaunch: boolean,
+  isStarting: () => boolean
+): LaunchedAgentWriteGuard {
+  const guard =
+    freshLaunch && isTuiAgent(agent)
+      ? createLaunchedAgentWriteGuard(runtime, agent, { unprovableHost: 'write-unless-shell' })
+      : null
+  const assertStarting = () => {
+    if (!isStarting()) {
+      throw new Error('request_aborted')
+    }
+  }
+  const check = async (ptyId: string, phase: 'beforeWrite' | 'afterWait') => {
+    assertStarting()
+    await guard?.[phase](ptyId)
+    // Stop or abandon can hand the terminal back during the foreground read.
+    assertStarting()
+  }
+  return {
+    beforeWrite: (id) => check(id, 'beforeWrite'),
+    afterWait: (id) => check(id, 'afterWait'),
+    dispose: () => guard?.dispose()
+  }
 }

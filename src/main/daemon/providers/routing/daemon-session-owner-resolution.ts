@@ -196,12 +196,19 @@ export class DaemonSessionOwnerResolver<T extends IPtyProvider> {
     this.setRoute(sessionId, provider, incarnationId)
   }
 
-  supportsGracefulFencedShutdown(id: string, incarnation?: string): boolean {
+  supportsGracefulFencedShutdown(id: string, incarnation?: string): boolean | null {
     const route = this.getVerifiedRoute(id)
-    const known = route && (!incarnation || this.getRouteIncarnation(id) === incarnation)
-    const candidates = known ? [route] : this.providers
-    return candidates.every(
-      (provider) => provider.supportsGracefulFencedShutdown?.(id, incarnation) !== false
+    if (route && (!incarnation || this.getRouteIncarnation(id) === incarnation)) {
+      return route.supportsGracefulFencedShutdown
+        ? route.supportsGracefulFencedShutdown(id, incarnation)
+        : true
+    }
+    return (
+      this.providers.every(
+        (provider) =>
+          !provider.supportsGracefulFencedShutdown ||
+          provider.supportsGracefulFencedShutdown(id, incarnation)
+      ) || null
     )
   }
 

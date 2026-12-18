@@ -27,6 +27,7 @@ export function capturePtyControlTarget(
       saved !== null &&
       live !== null &&
       saved?.worktreeId === live?.worktreeId &&
+      saved?.tabId === live?.tabId &&
       saved?.paneKey === live?.paneKey &&
       saved?.incarnationId === live?.incarnationId &&
       incarnation === ptyIncarnationById.get(id) &&

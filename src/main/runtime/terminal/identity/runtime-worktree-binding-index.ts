@@ -36,7 +36,7 @@ export function indexPersistedPtyWorktreeBindings(
 type PersistedPtySurface = {
   worktreeId: string
   tabId: string
-  paneKey: string
+  paneKey: string | undefined
   incarnationId: string | undefined
 }
 
@@ -45,28 +45,35 @@ export function indexPersistedPtySurfaceBindings(
   session: WorkspaceSessionState | null | undefined
 ): ReadonlyMap<string, PersistedPtySurface | null> {
   const bindingByPtyId = new Map<string, PersistedPtySurface | null>()
+  const bind = (ptyId: string, worktreeId: string, tabId: string, paneKey?: string) => {
+    const existing = bindingByPtyId.get(ptyId)
+    if (existing === undefined) {
+      bindingByPtyId.set(ptyId, {
+        worktreeId,
+        tabId,
+        paneKey,
+        incarnationId: paneKey && session?.terminalPtyIncarnationsByPaneKey?.[paneKey]
+      })
+    } else if (
+      existing &&
+      (existing.worktreeId !== worktreeId ||
+        existing.tabId !== tabId ||
+        existing.paneKey !== paneKey)
+    ) {
+      bindingByPtyId.set(ptyId, null)
+    }
+  }
   for (const [worktreeId, tabs] of Object.entries(session?.tabsByWorktree ?? {})) {
     for (const tab of tabs) {
-      for (const [leafId, ptyId] of Object.entries(
-        session?.terminalLayoutsByTabId[tab.id]?.ptyIdsByLeafId ?? {}
-      )) {
-        if (!ptyId || bindingByPtyId.get(ptyId) === null) {
-          continue
+      const layout = session?.terminalLayoutsByTabId?.[tab.id]
+      // Restore synthesizes a pane from the row only when there is no stored layout.
+      if (!layout && tab.ptyId) {
+        bind(tab.ptyId, worktreeId, tab.id)
+      }
+      for (const [leafId, ptyId] of Object.entries(layout?.ptyIdsByLeafId ?? {})) {
+        if (ptyId) {
+          bind(ptyId, worktreeId, tab.id, makePaneKey(tab.id, leafId))
         }
-        const paneKey = makePaneKey(tab.id, leafId)
-        const incarnationId = session?.terminalPtyIncarnationsByPaneKey?.[paneKey]
-        const binding = { worktreeId, tabId: tab.id, paneKey, incarnationId }
-        const existing = bindingByPtyId.get(ptyId)
-        if (
-          existing &&
-          (existing.worktreeId !== worktreeId ||
-            existing.paneKey !== paneKey ||
-            existing.incarnationId !== incarnationId)
-        ) {
-          bindingByPtyId.set(ptyId, null)
-          continue
-        }
-        bindingByPtyId.set(ptyId, binding)
       }
     }
   }

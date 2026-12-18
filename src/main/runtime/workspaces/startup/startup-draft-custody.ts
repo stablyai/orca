@@ -20,7 +20,7 @@ import {
   type WorktreeStartupReadinessHost
 } from './runtime-worktree-startup-readiness'
 
-const HOOK_SUBMIT_FOREGROUND_TIMEOUT_MS = 2_000
+const DRAFT_FOREGROUND_TIMEOUT_MS = 2_000
 
 export type StartupDraftCustodyHost = {
   readiness: WorktreeStartupReadinessHost
@@ -32,7 +32,7 @@ export type StartupDraftCustodyHost = {
   assertRewrittenAllowed?: (text: string) => Promise<void>
 }
 
-async function confirmHookSubmitForeground(
+async function confirmDraftForeground(
   readForeground: StartupDraftCustodyHost['readForeground'],
   ptyId: string,
   agent: TuiAgent,
@@ -51,7 +51,7 @@ async function confirmHookSubmitForeground(
       new Promise<LaunchedAgentForeground>((resolve) => {
         onAbort = (): void => resolve('unknown')
         signal.addEventListener('abort', onAbort, { once: true })
-        timer = setTimeout(() => resolve('unknown'), HOOK_SUBMIT_FOREGROUND_TIMEOUT_MS)
+        timer = setTimeout(() => resolve('unknown'), DRAFT_FOREGROUND_TIMEOUT_MS)
       })
     ])
   } finally {
@@ -139,7 +139,7 @@ export function pasteStartupDraftInCustody(
       }
       const checkForeground = async (enter: boolean): Promise<boolean> => {
         assertWritable()
-        const foreground = await confirmHookSubmitForeground(
+        const foreground = await confirmDraftForeground(
           host.readForeground,
           target.ptyId,
           draft.agent,
@@ -161,7 +161,7 @@ export function pasteStartupDraftInCustody(
       const canSubmit = () => assertWritable() && shouldSubmit && typed() === revision
       if (finalText.length > 0) {
         const checkPaste = () => checkForeground(false)
-        if (shouldSubmit && !(await checkPaste())) {
+        if (!(await checkPaste())) {
           onNotPasted?.()
           return
         }

@@ -27,7 +27,7 @@ export abstract class RoutedPtyOperations<T extends IPtyProvider> {
     this.resolver.getRouteIncarnation(id) === incarnationId &&
     this.resolver.getVerifiedRoute(id) === this.providerFor(id)
 
-  supportsGracefulFencedShutdown = (id: string, incarnation?: string): boolean =>
+  supportsGracefulFencedShutdown = (id: string, incarnation?: string) =>
     this.resolver.supportsGracefulFencedShutdown(id, incarnation)
 
   supportsFencedTermination = (id: string, requireIdle?: true): boolean =>
@@ -50,6 +50,9 @@ export abstract class RoutedPtyOperations<T extends IPtyProvider> {
     if (
       (opts.deadlineMs !== undefined && Date.now() >= opts.deadlineMs) ||
       owner.kind !== 'owner' ||
+      (!opts.immediate &&
+        owner.provider.supportsGracefulFencedShutdown &&
+        !owner.provider.supportsGracefulFencedShutdown(id, opts.expectedIncarnationId)) ||
       this.resolver.getVerifiedRoute(id) !== owner.provider ||
       this.resolver.getRouteIncarnation(id) !== opts.expectedIncarnationId
     ) {

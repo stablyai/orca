@@ -85,12 +85,17 @@ function dispatchKill(
   const connectionId = getPtySshConnectionId(ptyId)
   const saved = connectionId ? undefined : savedPtyBinding(ptyId, store)
   const incarnation = ptyIncarnationById.get(ptyId)
-  const supported = () =>
-    connectionId !== null ||
-    tryGetProviderForPty(ptyId)?.supportsGracefulFencedShutdown?.(
+  const supported = () => {
+    if (connectionId !== null) {
+      return true
+    }
+    const support = tryGetProviderForPty(ptyId)?.supportsGracefulFencedShutdown?.(
       ptyId,
       incarnation ?? saved?.incarnationId
-    ) !== false
+    )
+    // Only replacement awaits the router's final check on the resolved owner.
+    return support === null ? !!paneCurrent : support !== false
+  }
   const startup = deps.getLocalPtyProviderStartupPromise(resolvePtyExecutionHost(ptyId))
   if (saved === null || (!startup && !supported())) {
     return false

@@ -210,9 +210,10 @@ export const ORCHESTRATION_FEDERATION_ATTACH_METHODS = [
         }
         persistFederatedReadinessStage(setupStage)
         failedStage = 'agent_readiness'
+        const reusesTerminal = Boolean(params.terminal)
         const wait = await waitForWorkerAgentReady(runtime, terminalHandle, {
           agent,
-          reusesTerminal: Boolean(params.terminal),
+          reusesTerminal,
           creation: terminalCreation,
           timeoutMs: readinessTimeoutMs
         })
@@ -227,24 +228,21 @@ export const ORCHESTRATION_FEDERATION_ATTACH_METHODS = [
               : `Agent did not become ready (${wait.status}).`
           )
         }
-        prepareFederatedAttachmentAuthority({
-          runtime,
-          db,
-          dispatchId: params.dispatchId,
-          worktreeId: worktree.id,
-          terminalHandle,
-          setup,
-          effects,
-          reusesTerminal: Boolean(params.terminal)
-        })
+        prepareFederatedAttachmentAuthority({ ...setupStage, runtime, reusesTerminal })
         failedStage = 'dispatch_input'
         // A shell back at its prompt also reads as ready, so the brief needs the agent found in front.
-        const briefGuard = createWorkerBriefWriteGuard(runtime, agent, !params.terminal)
+        const briefGuard = createWorkerBriefWriteGuard(
+          runtime,
+          agent,
+          !reusesTerminal,
+          () => db.getRemoteDispatchAttachment(params.dispatchId)?.state === 'starting'
+        )
         const prompt = await sendAgentTurn({
           kind: 'terminal',
           runtime,
           handle: terminalHandle,
-          ...(briefGuard ? { beforeWrite: briefGuard.beforeWrite } : {}),
+          beforeWrite: briefGuard.beforeWrite,
+          revalidateAfterWait: briefGuard.afterWait,
           turn: {
             purpose: 'dispatch-preamble',
             operationId: orchestrationMutation.requestId,
@@ -259,12 +257,12 @@ export const ORCHESTRATION_FEDERATION_ATTACH_METHODS = [
               canDispatchSubWorkers: (params.depth ?? 1) < runtime.getNestedWorkerMaxDepth(),
               subWorkersInOwnRun: true,
               ...(await resolveDeliveryDispatchCliTarget(runtime, terminalHandle, {
-                recheckLiveForeground: Boolean(params.terminal),
-                fallbackAgent: params.terminal ? null : agent
+                recheckLiveForeground: reusesTerminal,
+                fallbackAgent: reusesTerminal ? null : agent
               }))
             })
           }
-        }).finally(() => briefGuard?.dispose())
+        }).finally(briefGuard.dispose)
         effects.push({
           kind: 'dispatch_input',
           role: 'agent',
