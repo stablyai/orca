@@ -335,6 +335,8 @@ export type ProviderRelayExit = {
   stderrTail?: string
   /** No code or signal: the agent's owner process ended without reporting them (see `ProviderProcessExit`). */
   ownerLost?: true
+  /** Stopped by a close request on this relay (chat close, idle/cap stop, lost output, shutdown). */
+  closed?: true
 }
 
 /** One stdout line; `pending` entries are agent requests still unanswered, kept apart from the spool. */

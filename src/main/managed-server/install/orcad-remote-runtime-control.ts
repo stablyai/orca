@@ -28,6 +28,7 @@ import {
 import type { OrcadHostTransport } from './orcad-host-transport'
 import { orcadLaunchBlockTracker } from '../activation/orcad-launch-blocked'
 import { readinessMatchesReusedIncumbent } from './orcad-reused-incumbent-readiness'
+import { isRemoteTransportRefusal } from './remote-install-transport'
 import { prepareOrcadLaunchSshAuth } from './orcad-ssh-auth-sock'
 import { errorMessage } from '../../../shared/errors/error-message'
 import {
@@ -117,6 +118,19 @@ export function withoutAbortSignal<T extends { signal?: AbortSignal }>(
   return rest
 }
 
+/**
+ * A readiness read that failed this way will fail the same way on every retry, so the wait ends.
+ * A refused transport (a WSL no-boot connect whose distro stopped) starts nothing more; retrying
+ * it until the startup deadline only holds up the user connect queued behind it.
+ */
+function endsReadinessWait(error: unknown): boolean {
+  return (
+    isRemoteTransportRefusal(error) ||
+    isUnconfirmedSshCommandTermination(error) ||
+    error instanceof OrcadFenceLostError
+  )
+}
+
 export type OrcadLaunchOwnership = 'launched' | 'reused' | 'blocked'
 export type OrcadLaunchReadinessResult = OrcadReadinessParse & { reusedIncumbent?: boolean }
 
@@ -203,11 +217,7 @@ export async function launchOrcadAndAwaitReadiness(
         orcadReadinessWaitCommand(target.host, spec.remoteInstallDir, waitSeconds)
       )
     } catch (error) {
-      if (
-        (error instanceof Error && error.name === 'AbortError') ||
-        isUnconfirmedSshCommandTermination(error) ||
-        error instanceof OrcadFenceLostError
-      ) {
+      if (endsReadinessWait(error)) {
         throw error
       }
       // Failed reads do not prove launch failure; stopping here could kill a healthy candidate.
@@ -228,11 +238,7 @@ export async function launchOrcadAndAwaitReadiness(
             last.readiness
           )
         } catch (error) {
-          if (
-            (error instanceof Error && error.name === 'AbortError') ||
-            isUnconfirmedSshCommandTermination(error) ||
-            error instanceof OrcadFenceLostError
-          ) {
+          if (endsReadinessWait(error)) {
             throw error
           }
           lastWaitError = error

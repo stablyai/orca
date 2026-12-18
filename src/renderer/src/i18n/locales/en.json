@@ -670,7 +670,8 @@
         "pageChanged": "This page closed or changed profile during the import. Try again.",
         "noCookiesForSites": "No cookies found for {{sites}}.",
         "serverCantImportSites": "Update Orca on this server to import chosen sites.",
-        "noRefreshSource": "There is no browser import to refresh for this profile."
+        "noRefreshSource": "There is no browser import to refresh for this profile.",
+        "blockedByTeamPolicy": "Cookie import is turned off by your team."
       },
       "notice": {
         "failed": "Cookie import failed: {{reason}}",
@@ -10611,8 +10612,7 @@
           "bd16d363ed": "Codex accounts",
           "4d274a02f0": "OpenCode Go session cookie",
           "4d41177f74": "MiniMax session cookie",
-          "109431f707": "OpenCode Go workspace ID",
-          "340d6f7a85": "Each account’s sign-in stays separate and on this device."
+          "109431f707": "OpenCode Go workspace ID"
         },
         "AdvancedPane": {
           "40b29e0bf3": "Restart",
@@ -28140,7 +28140,6 @@
       "restartAgy": "Busy sessions stop their work and restart. Sessions without a saved chat start a new one.",
       "multiple": "{{value0}} active",
       "usageOnly": "Usage only",
-      "copyClaude": "Copy Claude sign-in link",
       "search": "Search all providers and accounts",
       "refresh": "Refresh Claude and Codex usage",
       "more": "More providers",
@@ -28333,7 +28332,17 @@
       "chatsUseKey": "New chats use this key",
       "chatsUseLogin": "New chats use this login",
       "terminalUses": "agy in the terminal uses this account",
-      "chatsUseActive": "New chats use the active account"
+      "chatsUseActive": "New chats use the active account",
+      "verificationTitle": "Account verification required",
+      "verificationOpenedBody": "Finished verifying in your browser? Sign in again to complete setup, or request a fresh link.",
+      "verificationBody": "Google requires verification for this Antigravity plan. Complete Google's check in your browser, then sign in again.",
+      "verificationHelpBody": "Google requires verification for this Antigravity plan. Update agy CLI to get a direct verification link here, or check Google verification help, then sign in again.",
+      "openVerificationAgain": "Open verification link",
+      "verifyGoogleAccount": "Verify Google account",
+      "googleVerificationHelp": "Google verification help",
+      "copyVerificationLink": "Copy link",
+      "verificationLinkMeta": "{{host}} · Verification links expire after a few minutes.",
+      "dismissVerification": "Dismiss"
     },
     "claude": {
       "added": "Account added. Select it to use it for the next Claude you start.",
