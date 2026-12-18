@@ -1,5 +1,5 @@
 import React from 'react'
-import { Check } from 'lucide-react'
+import { Check, LoaderCircle } from 'lucide-react'
 import { cn } from '@/lib/class-names'
 import { useTranslate } from '@/i18n/use-translate'
 import { GitHubUserAvatar } from '@/components/github/github-user-avatar'
@@ -13,6 +13,8 @@ export function ReviewerPickerRow({
   selected,
   activeIndex,
   disabled,
+  locked,
+  sending,
   onHover,
   onRequest
 }: {
@@ -23,6 +25,10 @@ export function ReviewerPickerRow({
   selected: boolean
   activeIndex: number
   disabled: boolean
+  /** Already reviewed: stays checked and can't be removed. */
+  locked?: boolean
+  /** Its write is out: a spinner stands in for the check until it settles. */
+  sending?: boolean
   onHover: (index: number) => void
   onRequest: (reviewer: GitHubAssignableUser) => void
 }): React.JSX.Element {
@@ -33,13 +39,17 @@ export function ReviewerPickerRow({
       type="button"
       disabled={disabled}
       aria-label={
-        selected
-          ? t('auto.components.PullRequestPage.36b514a457', 'Unrequest reviewer {{value0}}', {
+        locked
+          ? t('pullRequestSidebar.reviewerLocked', '{{value0}} already reviewed', {
               value0: reviewer.login
             })
-          : t('auto.components.PullRequestPage.41d275d3ec', 'Request reviewer {{value0}}', {
-              value0: reviewer.login
-            })
+          : selected
+            ? t('auto.components.PullRequestPage.36b514a457', 'Unrequest reviewer {{value0}}', {
+                value0: reviewer.login
+              })
+            : t('auto.components.PullRequestPage.41d275d3ec', 'Request reviewer {{value0}}', {
+                value0: reviewer.login
+              })
       }
       aria-pressed={selected}
       className={cn(
@@ -57,7 +67,11 @@ export function ReviewerPickerRow({
       }}
     >
       <span className="flex size-4 shrink-0 items-center justify-center text-foreground">
-        {selected ? <Check className="size-3.5" /> : null}
+        {sending ? (
+          <LoaderCircle className="size-3.5 animate-spin motion-reduce:animate-none" />
+        ) : selected ? (
+          <Check className="size-3.5" />
+        ) : null}
       </span>
       <GitHubUserAvatar
         login={reviewer.login}
