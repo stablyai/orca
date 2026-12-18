@@ -4,9 +4,11 @@ import { join } from 'node:path'
 import { isTuiAgentEnabled } from '../../../shared/agent-launch/catalog/tui-agent-selection'
 import {
   canRewritePrompt,
+  cleanPromptRewriteOutput,
   type PromptRewriteRequest,
   type PromptRewriteResult
 } from '../../../shared/native-chat/input/composer/prompt-rewrite'
+import { resolvePromptRewriteSourceControlAi } from '../../../shared/native-chat/input/composer/prompt-rewrite-settings'
 import { renderSourceControlActionCommandTemplate } from '../../../shared/source-control/ai/recipes/source-control-ai-actions'
 import type { GlobalSettings } from '../../../shared/settings/global-settings-types'
 import {
@@ -14,8 +16,6 @@ import {
   textGenerationFailureCodeFields
 } from '../../../shared/text-generation/text-generation-failure-copy'
 import { runGenerationRequest } from '../agent-generation-request'
-import { cleanAgentAnswer } from '../failures/source-control-agent-failure'
-import { stripPrefilledReasoningPreamble } from '../../../shared/source-control/ai/generation/commit-message-agent-output'
 import { resolveCommitMessageSettings } from '../commit-message-text-generation'
 import {
   prepareDraftAgentEnv,
@@ -30,17 +30,22 @@ export async function rewritePrompt(
   environment: CommitMessageAgentEnvironmentResolvers | undefined,
   signal: AbortSignal
 ): Promise<PromptRewriteResult> {
-  const agent = settings.sourceControlAi?.actions?.promptRewrite?.agentId
+  const rewriteSettings = resolvePromptRewriteSourceControlAi(settings)
+  const agent = rewriteSettings.actions?.promptRewrite?.agentId
   const setup = { status: 'failed', ...textGenerationFailure('promptRewriteSetup') } as const
   if (
     !agent ||
-    agent === 'copilot' ||
+    (agent !== 'custom' && agent !== 'claude' && agent !== 'codex') ||
     request.agent !== agent ||
     (agent !== 'custom' && !isTuiAgentEnabled(agent, settings.disabledTuiAgents))
   ) {
     return setup
   }
-  const resolved = resolveCommitMessageSettings(settings, undefined, 'promptRewrite')
+  const resolved = resolveCommitMessageSettings(
+    { ...settings, sourceControlAi: rewriteSettings },
+    undefined,
+    'promptRewrite'
+  )
   if (!resolved.ok) {
     return { status: 'failed', ...resolved }
   }
@@ -77,9 +82,7 @@ Draft = ${JSON.stringify(request.text)}`
         ? { status: 'canceled' }
         : { status: 'failed', error: result.error, ...textGenerationFailureCodeFields(result) }
     }
-    const text = stripPrefilledReasoningPreamble(
-      cleanAgentAnswer(result.rawOutput, 'prompt-rewrite')
-    )
+    const text = cleanPromptRewriteOutput(result.rawOutput)
     return canRewritePrompt(text) ? { status: 'ready', text } : { status: 'invalid' }
   } finally {
     signal.removeEventListener('abort', cancel)

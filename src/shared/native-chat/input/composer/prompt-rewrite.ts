@@ -26,3 +26,7 @@ export function canRewritePrompt(text: string): boolean {
     !/\r(?!\n)|\]\((?:orca-image|orca-paste|bot|bot-chat):| \(Orca agent /u.test(text)
   )
 }
+
+export function cleanPromptRewriteOutput(raw: string): string {
+  return raw.replace(/\r\n?/g, '\n').trim()
+}

@@ -2,6 +2,10 @@ import { toast } from 'sonner'
 import { useTranslate } from '@/i18n/use-translate'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import type { GlobalSettings } from '../../../../../shared/settings/global-settings-types'
+import {
+  promptRewriteSettingsFromSourceControlAi,
+  resolvePromptRewriteSourceControlAi
+} from '../../../../../shared/native-chat/input/composer/prompt-rewrite-settings'
 import type { SourceControlAiSettingsPatch } from '../../../../../shared/source-control/ai/settings/source-control-ai-settings-types'
 import { matchesSettingsSearch } from '../search/settings-search'
 import { SettingsGroup } from '../section-layout/SettingsGroup'
@@ -12,6 +16,7 @@ import { getPromptRewriteEntry } from './prompt-rewrite-search'
 
 export function PromptRewriteSetting(props: {
   settings: GlobalSettings
+  updateSettings: (updates: Partial<GlobalSettings>) => void | Promise<void>
   writeSourceControlAiSettings: (patch: SourceControlAiSettingsPatch) => Promise<void>
   onDirtyChange: (dirty: boolean) => void
   forceVisible: boolean
@@ -19,9 +24,36 @@ export function PromptRewriteSetting(props: {
   const t = useTranslate()
   const query = useAppStoreKey('settingsSearchQuery')
   const entry = getPromptRewriteEntry()
+  const editorSettings = {
+    ...props.settings,
+    sourceControlAi: resolvePromptRewriteSourceControlAi(props.settings)
+  }
+  const writePromptRewriteSettings = async (patch: SourceControlAiSettingsPatch): Promise<void> => {
+    const current = resolvePromptRewriteSourceControlAi(props.settings)
+    const next = typeof patch === 'function' ? patch(current) : patch
+    const merged = {
+      ...promptRewriteSettingsFromSourceControlAi(current),
+      ...(next.actions?.promptRewrite
+        ? {
+            agentId: next.actions.promptRewrite.agentId,
+            commandInputTemplate: next.actions.promptRewrite.commandInputTemplate,
+            agentArgs: next.actions.promptRewrite.agentArgs
+          }
+        : {}),
+      ...(next.customAgentCommand !== undefined
+        ? { customAgentCommand: next.customAgentCommand }
+        : {}),
+      ...(next.modelOverridesByOperation?.promptRewrite
+        ? { modelChoice: next.modelOverridesByOperation.promptRewrite }
+        : {})
+    }
+    await props.updateSettings({ nativeChatPromptRewrite: merged })
+  }
   const { clearDirtyOnUnmount, ...editor } = useGlobalTextActionRecipeDraft({
-    ...props,
+    settings: editorSettings,
     actionId: 'promptRewrite',
+    writeSourceControlAiSettings: writePromptRewriteSettings,
+    onDirtyChange: props.onDirtyChange,
     onSaveError: () =>
       toast.error(t('settings.chat.rewrite.saveFailed', 'Could not save prompt settings.'))
   })
@@ -46,7 +78,7 @@ export function PromptRewriteSetting(props: {
       <SourceControlActionRecipeRow
         actionId="promptRewrite"
         source={editor.config}
-        writeSourceControlAiSettings={props.writeSourceControlAiSettings}
+        writeSourceControlAiSettings={writePromptRewriteSettings}
         selectedAgent={editor.recipe?.agentId ?? null}
         defaultAgentLabel={t('settings.chat.rewrite.off', 'Off')}
         draftValue={value}

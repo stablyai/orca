@@ -34,7 +34,9 @@ export function usePromptRewrite(
   const t = useTranslate()
   const agent = useAppStoreKey(
     'settings',
-    (settings) => settings?.sourceControlAi?.actions?.promptRewrite?.agentId
+    (settings) =>
+      settings?.nativeChatPromptRewrite?.agentId ??
+      settings?.sourceControlAi?.actions?.promptRewrite?.agentId
   )
   const bindings = useAppStoreKey('keybindings')
   const pending = useRef<string | null>(null)

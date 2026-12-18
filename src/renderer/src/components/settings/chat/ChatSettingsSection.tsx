@@ -145,6 +145,7 @@ export function ChatSettingsSection({
             <PromptRewriteSetting
               key={`rewrite-${chatPromptDiscardSignal}`}
               settings={settings}
+              updateSettings={updateSettings}
               writeSourceControlAiSettings={writeSourceControlAiSettings}
               onDirtyChange={(dirty) => trackChanges('rewrite', dirty)}
               forceVisible={matchesSettingsSearch(query, [{ title }])}

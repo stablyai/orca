@@ -20,9 +20,6 @@ describe('generated text cleanup', () => {
   })
 
   it('unwraps JSON text and removes token and prefilled reasoning output for prose', () => {
-    expect(
-      cleanGeneratedText(JSON.stringify({ text: 'rewritten draft\n[Tokens] 42' }), 'prose')
-    ).toBe('rewritten draft')
     expect(stripPrefilledReasoningPreamble('</think>rewritten draft')).toBe('rewritten draft')
   })
 

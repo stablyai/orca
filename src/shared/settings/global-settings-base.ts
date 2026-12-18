@@ -20,6 +20,7 @@ import type { NativeChatGlobalSettings } from '../native-chat/settings/native-ch
 import type { NativeChatIdleStopSettings } from '../native-chat/settings/native-chat-idle-stop'
 import type { SharedCodexServersSettings } from '../native-chat/settings/native-chat-shared-codex-servers'
 import type { NativeChatUsageLimitAutoContinueSettings } from '../native-chat/settings/native-chat-usage-limit-auto-continue'
+import type { NativeChatPromptRewriteSettings } from '../native-chat/input/composer/prompt-rewrite-settings'
 import type { EditorTypographySettings } from '../editor/appearance/editor-typography-settings-types'
 import type { PluginAppearanceSettings } from '../plugins/appearance/plugin-appearance-settings-types'
 import type { PluginFileTypeSuggestionSettings } from '../plugins/contributions/plugin-file-type'
@@ -89,8 +90,9 @@ export type GlobalSettingsBase = AntigravityChatAuthSettings &
   NativeChatGlobalSettings &
   NativeChatIdleStopSettings &
   SharedCodexServersSettings &
-  NativeChatUsageLimitAutoContinueSettings &
-  WorktreeDeletionPreferences &
+  NativeChatUsageLimitAutoContinueSettings & {
+    nativeChatPromptRewrite?: NativeChatPromptRewriteSettings
+  } & WorktreeDeletionPreferences &
   WorktreeCardDisplaySettings &
   ClaudeAccountSwitchSettings &
   AntigravityAccountSwitchSettings &

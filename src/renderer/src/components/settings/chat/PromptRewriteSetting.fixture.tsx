@@ -9,6 +9,7 @@ function Preview() {
   return (
     <PromptRewriteSetting
       settings={settings}
+      updateSettings={(updates) => setSettings((previous) => ({ ...previous, ...updates }))}
       forceVisible
       onDirtyChange={() => {}}
       writeSourceControlAiSettings={async (patch) => {
