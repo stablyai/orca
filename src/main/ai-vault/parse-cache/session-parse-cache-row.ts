@@ -1,3 +1,8 @@
+import {
+  CLAUDE_PROJECT_CWD_REVISION,
+  claudeProjectBuckets,
+  claudeTranscriptBucketName
+} from '../scanners/claude/claude-project-dir-encoding'
 import type { AiVaultSession } from '../../../shared/ai-vault/contracts/ai-vault-types'
 import { isRecord } from '../../../shared/agent-status/child-work/agent-status-child-work-value-guards'
 import { parsePersistedSidecar } from './session-sidecar-stat'
@@ -62,6 +67,18 @@ export function parsePersistedSessionParseCacheRow(
         byteOffset: record.byteOffset,
         approximateBytes: record.approximateBytes
       })
+    }
+  }
+  // A previous Orca build may have replaced a repaired row with its original working directory.
+  if (
+    session?.agent === 'claude' &&
+    contentRevision !== CLAUDE_PROJECT_CWD_REVISION &&
+    typeof session.cwd === 'string' &&
+    /\.jsonl$/i.test(path)
+  ) {
+    const bucket = claudeTranscriptBucketName(path)
+    if (bucket && !claudeProjectBuckets(session.cwd).has(bucket)) {
+      return null
     }
   }
   return [

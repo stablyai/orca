@@ -1,3 +1,4 @@
+import { CLAUDE_PROJECT_CWD_REVISION } from '../scanners/claude/claude-project-dir-encoding'
 import type { PrefixHasher } from '../transcripts/transcript-prefix-hasher'
 import type {
   AiVaultAgent,
@@ -278,6 +279,9 @@ export function scopeCwdStampOf(entry: PersistedSessionParseCacheEntry): Session
 
 export function storeSessionParseCacheEntry(path: string, entry: SessionParseCacheEntry): void {
   entry = { ...entry, skippedRecords: entry.resume?.skippedRecords ?? entry.skippedRecords ?? [] }
+  if (entry.session?.agent === 'claude' && /\.jsonl$/i.test(path)) {
+    entry.contentRevision = CLAUDE_PROJECT_CWD_REVISION
+  }
   if (scopeKnowledge.has(path)) {
     scopeKnowledge.set(path, 'changed')
   }

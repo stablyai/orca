@@ -107,10 +107,13 @@ export const LOCALIZATION_SURFACES = {
     ],
     runtimeRequiredPath: path.join('src', 'renderer', 'src', 'i18n', 'en-runtime-required.json'),
     // Keys built at runtime whose every call passes the source's own English (pinned equal to
-    // en.json by bot-template-text.test.ts); omit from boot JSON.
+    // en.json by bot-template-text.test.ts and native-chat-slash-command-descriptions.test.ts);
+    // omit from boot JSON.
     sourceDefaultedKeys: [
       /^bots\.templates\.(?!category\.)[^.]+\./,
-      /^bots\.templateSkills\.lines\./
+      /^bots\.templateSkills\.lines\./,
+      /^components\.native-chat\.slashCommandDescriptions\.(?:omp|opencode)[A-Z]/,
+      /^components\.native-chat\.builtinSkillDescriptions\./
     ],
     // Desktop runtimes load built-in catalogs as-is; plural forms CLDR adds beyond `_other` are committed.
     fillsPluralForms: true,
@@ -139,6 +142,12 @@ export const LOCALIZATION_SURFACES = {
       path.join('src', 'shared', 'bots', 'bot-settings-row-lines.ts'),
       path.join('src', 'shared', 'bots', 'bot-template-text.ts'),
       path.join('src', 'shared', 'bots', 'bot-group-remote-ask-lines.ts'),
+      path.join('src', 'shared', 'bots', 'bot-group-mentions.ts'),
+      path.join('src', 'shared', 'bots', 'bot-item-actor-name.ts'),
+      path.join('src', 'shared', 'bots', 'bot-item-snooze.ts'),
+      path.join('src', 'shared', 'bots', 'bot-memory-history-copy.ts'),
+      path.join('src', 'shared', 'connectors', 'slack-mirror-state.ts'),
+      path.join('src', 'shared', 'connectors', 'slack-mirror-post-line.ts'),
       path.join('src', 'shared', 'bots', 'bot-app-lines.ts'),
       path.join('src', 'shared', 'bots', 'bot-tool-draft.ts'),
       path.join('src', 'shared', 'bot-tools.ts'),

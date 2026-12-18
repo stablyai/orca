@@ -1,34 +1,30 @@
-import { canActOnTerminalLimit, noteFreshOffHostLimit } from './terminal-usage-limit-cooldown'
-import { automaticSwitchCutIdentity } from '../../../providers/accounts/automatic-account-switch'
 import type { AgentStatusIpcPayload } from '../../../../shared/agent-status/contracts/agent-status-ipc-payload'
-import { cutCooldownResetAt } from '../../../../shared/settings/host-owned-settings'
 import type { AgentPaneChange } from '../../../agent-hooks/observations/agent-transition-detector'
 import type {
   AutomaticSwitchAdapter,
   AutomaticSwitchTerminalLimit
 } from '../../../providers/accounts/automatic-switch-adapter'
-import { trackTerminalSwitchContinued } from '../../../telemetry/automatic-account-switch-telemetry'
 import { AutomaticSwitchLimitReachedDeduper } from '../../../telemetry/automatic-account-switch-limit-telemetry'
 import {
   classifyTerminalAdapterLimit,
   noteDisabledOrRemoteTerminalLimit,
   noteLocalTerminalLimit,
   observeTerminalLimitGate,
-  terminalCut,
   isTerminalPaneCurrent,
-  terminalSwitchReasonOutcome,
   type TerminalLimitSwitchOutcome,
   type TerminalUsageLimitDeps
 } from './terminal-usage-limit-detect'
 import {
-  maybeRememberTerminalOnward,
-  moveLimitedTerminalPane,
   resolveTerminalOnwardAccount,
   takeTerminalOnward,
   type ActiveTerminalOnward,
   type PendingTerminalOnward
 } from './terminal-usage-limit-onward'
-import { joinOrRunTerminalSwitch, type InFlightTerminalSwitch } from './terminal-usage-limit-join'
+import {
+  continueLimitedTerminal,
+  UNMOVED,
+  type InFlightTerminalSwitch
+} from './terminal-usage-limit-join'
 import * as outcomes from './terminal-outcome-tracking'
 
 export type { TerminalLimitSwitchOutcome, TerminalUsageLimitDeps }
@@ -37,8 +33,6 @@ import {
   isAgentPaneIdlePhase,
   TERMINAL_LIMIT_FOLLOWUP_TIMEOUT_MS as WAIT
 } from '../../session-lifecycle/projection/automatic-pane-move'
-
-const UNMOVED: TerminalLimitSwitchOutcome = { outcome: 'unmoved' }
 
 /** Event-driven terminal usage-limit trigger and spent-account turn-end mover. */
 export class TerminalUsageLimit {
@@ -220,92 +214,26 @@ export class TerminalUsageLimit {
       !entry.superseded &&
       this.deps.now() < deadline &&
       isTerminalPaneCurrent(this.deps, isAgentPaneIdlePhase, terminal, pane, entry.stateStartedAt)
-    const { turnEndedAt } = entry
-    const prediction = limit.cause === 'prediction-denied'
-    const resetAt = cutCooldownResetAt({ resetsAt: limit.resetsAt, turnEndedAt }, now)
-    const fresh = canActOnTerminalLimit(
-      adapter,
-      account,
-      limit,
-      turnEndedAt,
-      resetAt,
-      now,
-      this.deps
-    )
-    if (!onward && !fresh) {
-      return UNMOVED
-    }
-    const recordOffHost = () =>
-      (!onward || onward.cause === 'quota') &&
-      terminal.hostAccount() !== account &&
-      isCurrent() &&
-      noteFreshOffHostLimit(adapter, account, limit, turnEndedAt, resetAt, this.deps.now())
-    const recorded = recordOffHost()
-    const originalCut = onward?.originalCut ?? terminalCut(turnEndedAt, limit)
-    const switched = await joinOrRunTerminalSwitch({
+    return continueLimitedTerminal({
       inFlightMap: this.inFlightSwitchByProvider,
+      pendingOnwardByPane: this.pendingOnwardByPane,
+      row,
       paneKey,
       pane,
-      row,
       adapter,
+      terminal,
+      agy,
       limit,
-      turnEndedAt,
-      resetAt,
       account,
-      onward: onward ?? undefined,
+      onward,
       onwardAccount: onwardAccount ?? undefined,
+      turnEndedAt: entry.turnEndedAt,
+      stateStartedAt: () => entry.stateStartedAt,
       deps: this.deps,
-      isCurrent,
-      deadline
-    })
-    if (!switched.ok || !isCurrent()) {
-      return UNMOVED
-    }
-    const denied = prediction || onward?.cause === 'quota'
-    const reason = terminalSwitchReasonOutcome(switched.value, adapter.label, denied)
-    const freshLimit = recorded || recordOffHost()
-    if (reason && !freshLimit) {
-      return reason
-    }
-    const root = automaticSwitchCutIdentity(`terminal:${paneKey}`, originalCut)
-    const ack =
-      agy &&
-      !!account &&
-      (fresh || !!onward) &&
-      (adapter.followHostMove?.(root, account, originalCut.turnEndedAt, !!onward, true) ??
-        terminal.hostAccount() !== account)
-    if (agy && !ack) {
-      return UNMOVED
-    }
-    const outcome = await moveLimitedTerminalPane({
-      adapter,
-      pane,
-      account,
-      limit,
-      mover: this.deps.paneMover(),
-      deps: this.deps,
+      now,
       deadline,
       isCurrent,
       canContinue: () => this.outcomeByPane.get(paneKey) === entry && !entry.superseded
     })
-    maybeRememberTerminalOnward(
-      this.pendingOnwardByPane,
-      paneKey,
-      adapter.provider,
-      terminal,
-      pane.pty,
-      account,
-      originalCut,
-      outcome,
-      this.deps.readHookRow(paneKey)?.stateStartedAt,
-      entry.stateStartedAt
-    )
-    trackTerminalSwitchContinued(
-      adapter.provider,
-      switched.value,
-      outcome,
-      this.deps.now() - turnEndedAt
-    )
-    return outcome
   }
 }

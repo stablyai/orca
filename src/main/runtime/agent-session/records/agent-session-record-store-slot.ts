@@ -10,10 +10,9 @@ import {
   journalDomainDatabasePath
 } from '../../../native-chat/agent-session-journal/database/journal-host-database'
 import { journalDatabaseHoldsAgentSessions } from '../../../native-chat/agent-session-journal/database/journal-database'
-import { AgentSessionRecordStore } from './agent-session-record-store'
-import { readDeletedChats } from './agent-session-record-forgets'
+import type { AgentSessionRecordStore } from './agent-session-record-store'
 import type { JournalSqlDatabase } from '../../../native-chat/agent-session-journal/database/journal-sql-database'
-import { openStructuredAgentSessionSqlJournalDatabase } from '../installation/structured-agent-session-journal-open'
+import type { openStructuredAgentSessionSqlJournalDatabase } from '../installation/structured-agent-session-journal-open'
 import type { StructuredAgentSessionLogger } from '../../../native-chat/agent-session-wire/host/structured-agent-session-logger'
 import { setAgentProcessChatReader } from '../../../memory/agent-process-registry'
 
@@ -171,12 +170,20 @@ async function openRecordStore(
 ): Promise<OpenedAgentSessionRecordStore> {
   setStage('closing previous journal database')
   await closeAgentSessionRecordStoreDatabase()
-  const { journalDatabase, records: installed } =
-    await openStructuredAgentSessionSqlJournalDatabase({
-      ...location,
-      onStage: setStage,
-      closeFailedOpen: closeAgentSessionRecordStoreDatabase
-    })
+  const [
+    { openStructuredAgentSessionSqlJournalDatabase: openJournal },
+    { AgentSessionRecordStore },
+    { readDeletedChats }
+  ] = await Promise.all([
+    import('../installation/structured-agent-session-journal-open'),
+    import('./agent-session-record-store'),
+    import('./agent-session-record-forgets')
+  ])
+  const { journalDatabase, records: installed } = await openJournal({
+    ...location,
+    onStage: setStage,
+    closeFailedOpen: closeAgentSessionRecordStoreDatabase
+  })
   try {
     const { deletedChats, hasSavedChats, ...records } = installed
     setStage('reading deleted chats')

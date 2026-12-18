@@ -33,8 +33,9 @@ import { BotNameSuggestion, takeSuggestionOnTab } from './BotNameSuggestion'
 import { BotPickFilter, BotPickRows, FILTER_FROM, filterByName } from './BotPickList'
 import { BotGroupFaceCluster } from './BotGroupFaceCluster'
 import {
+  blocksPick,
   groupMemberKeys,
-  mixable,
+  isRelayedWslBotHost,
   remoteRoster,
   withUnlistedMembers
 } from './bot-group-members-dialog-roster'
@@ -119,8 +120,19 @@ export function BotGroupMembersDialog({
   // The host a pick is held to: anywhere a mixed room can reach, else the first pick's computer.
   const pickHost = group?.hostId ?? picked[0]?.hostId ?? null
   const elsewhere = (bot: Bot) =>
-    canMix ? !mixable(bot.hostId) : pickHost !== null && bot.hostId !== pickHost
-  const someElsewhere = shownBots.some(elsewhere)
+    canMix
+      ? blocksPick(bot.hostId, {
+          picked: selected.includes(botRefKey(bot)),
+          pickHosts,
+          roomHere: group !== undefined
+        })
+      : pickHost !== null && bot.hostId !== pickHost
+  // Held out by a paired computer's WSL host (its own or a pick's), so it has its own reason and is
+  // never told it isn't paired.
+  const pickOnRelayedWsl = [...pickHosts].some(isRelayedWslBotHost)
+  const relayedWsl = (bot: Bot) => canMix && (isRelayedWslBotHost(bot.hostId) || pickOnRelayedWsl)
+  const someElsewhere = shownBots.some((bot) => elsewhere(bot) && !relayedWsl(bot))
+  const someRelayedWsl = shownBots.some((bot) => elsewhere(bot) && relayedWsl(bot))
   const toggle = (bot: Bot) => {
     const key = botRefKey(bot)
     const on = selected.includes(key)
@@ -138,7 +150,13 @@ export function BotGroupMembersDialog({
         on={!unavailable && selected.includes(key)}
         pop={!unavailable && popped === key}
         disabled={saving || unavailable}
-        describedBy={unavailable ? 'bot-group-same-computer' : undefined}
+        describedBy={
+          !unavailable
+            ? undefined
+            : relayedWsl(bot)
+              ? 'bot-group-relayed-wsl'
+              : 'bot-group-same-computer'
+        }
         showHost={group !== undefined && manyHosts}
         hostLabel={hostLabel}
         compact={!group}
@@ -310,6 +328,14 @@ export function BotGroupMembersDialog({
                   'Groups can add bots only from paired computers.'
                 )
               : t('bots.groups.sameComputer', 'Bots in a group must be on the same computer.')}
+          </p>
+        ) : null}
+        {someRelayedWsl ? (
+          <p id="bot-group-relayed-wsl" className="mt-2 text-xs text-muted-foreground">
+            {t(
+              'bots.groups.relayedWslUnsupported',
+              "Bots on another computer's WSL host can only be in a group with bots on that same host."
+            )}
           </p>
         ) : null}
       </div>

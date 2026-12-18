@@ -21,6 +21,7 @@ const COPIED_MS = 1600
 export function MobileNativeChatToolLineSheet({
   visible,
   onClose,
+  onAfterClose,
   title,
   status,
   duration,
@@ -34,6 +35,7 @@ export function MobileNativeChatToolLineSheet({
 }: {
   visible: boolean
   onClose: () => void
+  onAfterClose?: () => void
   title: string
   /** How the step stands; null when the phone can't tell. */
   status: 'running' | 'done' | 'failed' | 'stopped' | null
@@ -106,7 +108,7 @@ export function MobileNativeChatToolLineSheet({
   }
   return (
     <MobileNativeChatSheetLinks onClose={onClose}>
-      <BottomDrawer visible={visible} onClose={onClose}>
+      <BottomDrawer visible={visible} onClose={onClose} onAfterClose={onAfterClose}>
         <SheetHeader title={title} subtitle={subtitle} onClose={onClose} />
         {children}
         {openFile ? (
