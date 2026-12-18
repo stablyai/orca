@@ -57,16 +57,18 @@ export function useAiVaultPanelSessionResume(args: {
         resolveSessionWorktree(session),
         workspaceId
       )
+      const worktreeInfo = preferActiveWorktreeOnTiedOwnership({
+        session,
+        worktreeInfo: baseWorktreeInfo,
+        activeWorktreeId: workspaceId,
+        ownerWorkspaces,
+        repos
+      })
       return {
         session,
-        worktreeInfo: preferActiveWorktreeOnTiedOwnership({
-          session,
-          worktreeInfo: baseWorktreeInfo,
-          activeWorktreeId: workspaceId,
-          ownerWorkspaces,
-          repos
-        }),
-        ownershipFallbackWorktreeId: baseWorktreeInfo?.worktreeId ?? null,
+        worktreeInfo,
+        ownershipFallbackWorktreeInfo:
+          worktreeInfo?.worktreeId !== baseWorktreeInfo?.worktreeId ? baseWorktreeInfo : null,
         activeWorktreeId: workspaceId,
         worktrees: ownerWorkspaces,
         repos,
