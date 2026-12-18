@@ -132,7 +132,7 @@ async function fileExists(target: string): Promise<boolean> {
 }
 
 describe('RewindCheckpointService', () => {
-  it('refuses a saved checkpoint after the chat folder redirects within the same checkout', async () => {
+  it.each(['subfolder', 'root', '.git'])('blocks rewind after replacing %s', async (change) => {
     const repo = await realpath(await createRepo())
     const cwd = path.join(repo, 'api')
     const sibling = path.join(repo, 'web')
@@ -143,7 +143,7 @@ describe('RewindCheckpointService', () => {
     await writeFile(file, 'web')
     await git(repo, ['add', '.'])
     await git(repo, ['commit', '-m', 'add both folders'])
-    const { storage } = createSqliteStorage()
+    const { db, storage } = createSqliteStorage()
     const input = { sessionId: 'chat', itemId: 'turn', isWorkspaceBusy: notBusy }
     const service = new RewindCheckpointService(storage, silentLogger)
     await service.captureTurnBaseline({ ...input, cwd, workspaceRoot: repo, wslDistro: null })
@@ -155,13 +155,29 @@ describe('RewindCheckpointService', () => {
       return
     }
     expect(await service.preflightRestoreForRewind(input)).toBeNull()
+    // Older readers offer file restore for every 'ready' row, ignoring the ref suffix.
+    expect(
+      db.prepare("SELECT 1 FROM journal_rewind_checkpoints WHERE status='ready'").get()
+    ).toBeUndefined()
 
-    await rename(cwd, path.join(repo, 'moved'))
-    await symlink(sibling, cwd, 'junction')
-    await writeFile(file, 'unsaved web edits')
+    if (change === 'subfolder') {
+      await rename(cwd, path.join(repo, 'moved'))
+      await symlink(sibling, cwd, 'junction')
+    } else {
+      const dir = change === 'root' ? repo : path.join(repo, '.git')
+      const old = `${repo}-old`
+      await rename(dir, old)
+      cleanupDirs.push(old)
+      await mkdir(dir)
+      for (const name of await readdir(old)) {
+        await rename(path.join(old, name), path.join(dir, name))
+      }
+    }
+    const edited = change === 'subfolder' ? file : path.join(cwd, 'file')
+    await writeFile(edited, 'unsaved edits')
     const restarted = new RewindCheckpointService(storage, silentLogger)
     const result = await restarted.restoreForRewind({ ...input, operationId: 'attempt' })
-    expect(await readFile(file, 'utf8')).toBe('unsaved web edits')
+    expect(await readFile(edited, 'utf8')).toBe('unsaved edits')
     expect(result).toEqual({ ok: false, reason: 'checkpoint-unavailable' })
     expect(await restarted.preflightRestoreForRewind(input)).toBe('checkpoint-unavailable')
   })

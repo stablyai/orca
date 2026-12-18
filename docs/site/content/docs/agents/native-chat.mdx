@@ -144,7 +144,7 @@ Fenced code blocks and shell commands in chat are syntax-highlighted, and each f
 
 Pause other chats, editor saves, builds and sync tools that can change the checkout. Keep them paused until the rewind and any rollback finish. Orca checks paths before writing, but another process can still redirect a folder between a check and a write. If you cannot stop other writers, clear **Also rewind files in this chat’s starting folder**.
 
-File rewind requires a stable folder identity for chats started with `--cwd` and for older local chats pinned to a workspace subfolder. Orca also checks populated Git submodules inside the starting folder. Replacing a submodule checkout or redirecting it through a link can make a checkpoint unavailable.
+For chats started with `--cwd` and older local chats pinned to a workspace subfolder, Orca checks the starting folder, its worktree root and its Git metadata directories. These directories also need stable identities in populated submodules inside the starting folder. Replacing a directory at the same path or redirecting it through a link can make a checkpoint unavailable.
 
 On Linux, a missing creation time or a blocked `statx` call can prevent new file checkpoints even when the chat opens normally. Restoring workspace registration alone cannot recover a missing checkpoint. You can still rewind the conversation.
 

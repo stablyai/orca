@@ -8,6 +8,7 @@ import type { CheckpointGitTarget } from './git-checkpoint-env'
 import type { RollbackCandidateEntry } from './git-checkpoint-file-identity'
 import { resolveCheckpointCommit } from './git-checkpoint-repo-probe'
 import { listPopulatedSubmodules } from './git-checkpoint-restore-inspect'
+import { CHECKPOINT_DIRECTORY_SUFFIX } from './rewind-checkpoint-schema'
 
 export type BackupDirectoryCheck = (phase: 'move' | 'rollback', baseDir: string) => Promise<void>
 
@@ -65,29 +66,38 @@ export async function createBackupDirectory(parent: string, operationId: string,
   return { dir, startedAt: original.mtimeNs, verify, record, cleanup }
 }
 
-// Git refs are shared across linked checkouts. Persist the local folder identity in the ref name.
-async function checkoutIdentity(cwd: string) {
-  const [folder, repo, info] = await Promise.all([
-    realpath(cwd),
-    findEnclosingGitDir(cwd),
-    lstat(cwd, { bigint: true })
-  ])
-  if (folder !== cwd || !info.isDirectory() || !(await hasStableFolderIdentity(info))) {
+async function stableDirectory(dir: string) {
+  const info = await lstat(dir, { bigint: true })
+  if (!info.isDirectory() || !(await hasStableFolderIdentity(info))) {
     throw new Error('Cannot verify the chat folder for file rewind.')
   }
-  const gitPath = (dir: string) => realpath(dir).catch(() => null)
-  return [
-    cwd,
-    repo?.worktreeRoot ?? null,
-    repo && (await gitPath(repo.gitDir)),
-    repo && (await gitPath(repo.commonDir)),
-    folderIdentity(info)
-  ]
+  return `${dir}\0${folderIdentity(info)}`
+}
+
+// The chat directory can survive a replacement of its enclosing checkout or Git metadata.
+async function checkoutIdentity(cwd: string, savedRoot: string | null = null) {
+  const [physical, repo, folder] = await Promise.all([
+    realpath(cwd),
+    findEnclosingGitDir(cwd),
+    stableDirectory(cwd)
+  ])
+  if (physical !== cwd) {
+    throw new Error('Cannot verify the chat folder for file rewind.')
+  }
+  const worktreeRoot = repo?.worktreeRoot ?? savedRoot
+  const root = worktreeRoot && worktreeRoot !== cwd ? await stableDirectory(worktreeRoot) : folder
+  const gitIdentity = async (dir: string) => {
+    const resolved = await realpath(dir).catch(() => null)
+    return resolved && stableDirectory(resolved)
+  }
+  const git = repo && (await gitIdentity(repo.gitDir))
+  const common = repo && repo.commonDir !== repo.gitDir ? await gitIdentity(repo.commonDir) : git
+  return { worktreeRoot, identity: [folder, root, git, common] }
 }
 
 async function checkpointBinding(target: CheckpointGitTarget, modules?: readonly string[]) {
   const root = await checkoutIdentity(target.cwd)
-  const [, worktreeRoot] = root
+  const { worktreeRoot } = root
   const folders = new Map([[target.cwd, root]])
   if (!modules && worktreeRoot) {
     try {
@@ -103,12 +113,12 @@ async function checkpointBinding(target: CheckpointGitTarget, modules?: readonly
   for (const cwd of modules?.toSorted() ?? []) {
     target.signal?.throwIfAborted()
     const child = await checkoutIdentity(cwd)
-    if (child[1] !== cwd) {
+    if (child.worktreeRoot !== cwd) {
       throw new Error('Cannot verify the submodule checkout for file rewind.')
     }
     folders.set(cwd, child)
   }
-  const identity = [...folders.values()].flat()
+  const identity = [...folders.values()].flatMap((checkout) => checkout.identity)
   if (identity.includes(null)) {
     throw new Error('Cannot verify the checkout for file rewind.')
   }
@@ -125,7 +135,7 @@ export async function verifyCheckpointDirectory(
   ref: string,
   modules?: readonly string[]
 ): Promise<BackupDirectoryCheck | undefined> {
-  const suffix = ref.match(/-dir-[a-f0-9]{24}$/)?.[0]
+  const suffix = ref.match(CHECKPOINT_DIRECTORY_SUFFIX)?.[0]
   if (!suffix) {
     return
   }
@@ -144,10 +154,10 @@ export async function verifyCheckpointDirectory(
       if (!previous) {
         throw new Error('Directory outside the file checkpoint.')
       }
-      const current = await checkoutIdentity(dir)
+      const current = await checkoutIdentity(dir, previous.worktreeRoot)
       if (
-        current.some(
-          (value, i) => value !== previous[i] && !(phase === 'rollback' && value === null)
+        current.identity.some(
+          (value, i) => value !== previous.identity[i] && !(phase === 'rollback' && value === null)
         )
       ) {
         throw new Error('The chat folder or checkout changed during file rewind.')

@@ -1,4 +1,5 @@
 import type Database from '../../sqlite/sync-database'
+import { CHECKPOINT_DIRECTORY_SUFFIX } from './rewind-checkpoint-schema'
 import type {
   RewindCheckpointEffect,
   RewindCheckpointEffectValues,
@@ -35,7 +36,7 @@ CREATE INDEX IF NOT EXISTS journal_rewind_checkpoints_deleting
   ON journal_rewind_checkpoints(captured_at ASC)
   WHERE status = 'deleting';`
 
-/** Additive table without a user_version bump: older builds never read or write it. */
+/** Additive table without a user_version bump. Keep new rows safe for older readers. */
 export function ensureRewindCheckpointsTable(db: Database.Database): void {
   db.exec(REWIND_CHECKPOINTS_SCHEMA)
   const columns = db.prepare('PRAGMA table_info(journal_rewind_checkpoints)').all()
@@ -49,8 +50,15 @@ const SELECT_COLUMNS =
 const SELECT_R_COLUMNS =
   'r.session_id, r.item_id, r.checkpoint_ref, r.cwd, r.wsl_distro, r.git_common_dir, r.status, r.captured_at'
 
+// Older hosts treat unknown statuses as unavailable and only reuse 'ready' refs.
+const SCOPED_READY = 'ready-scoped'
+
 function decodeRow(raw: Record<string, unknown>): RewindCheckpointRow {
-  const status = String(raw.status)
+  const checkpointRef = String(raw.checkpoint_ref)
+  const status =
+    raw.status === SCOPED_READY && CHECKPOINT_DIRECTORY_SUFFIX.test(checkpointRef)
+      ? 'ready'
+      : String(raw.status)
   const validStatus: RewindCheckpointStatus =
     status === 'capturing' ||
     status === 'ready' ||
@@ -63,7 +71,7 @@ function decodeRow(raw: Record<string, unknown>): RewindCheckpointRow {
   return {
     sessionId: String(raw.session_id),
     itemId: String(raw.item_id),
-    checkpointRef: String(raw.checkpoint_ref),
+    checkpointRef,
     cwd: String(raw.cwd),
     wslDistro:
       raw.wsl_distro === null || raw.wsl_distro === undefined ? null : String(raw.wsl_distro),
@@ -170,22 +178,18 @@ export function readRewindCheckpointStorage(
     case 'lookup':
       return lookupCheckpoint(db, operation.sessionId, operation.itemId)
     case 'latest-ready': {
-      const row =
-        operation.wslDistro === null
-          ? db
-              .prepare(
-                `SELECT ${SELECT_COLUMNS} FROM journal_rewind_checkpoints
-                 WHERE session_id=? AND cwd=? AND wsl_distro IS NULL AND status='ready'
-                 ORDER BY captured_at DESC LIMIT 1`
-              )
-              .get(operation.sessionId, operation.cwd)
-          : db
-              .prepare(
-                `SELECT ${SELECT_COLUMNS} FROM journal_rewind_checkpoints
-                 WHERE session_id=? AND cwd=? AND wsl_distro=? AND status='ready'
-                 ORDER BY captured_at DESC LIMIT 1`
-              )
-              .get(operation.sessionId, operation.cwd, operation.wslDistro)
+      const row = db
+        .prepare(
+          `SELECT ${SELECT_COLUMNS} FROM journal_rewind_checkpoints
+           WHERE session_id=? AND cwd=? AND wsl_distro IS ? AND status=?
+           ORDER BY captured_at DESC LIMIT 1`
+        )
+        .get(
+          operation.sessionId,
+          operation.cwd,
+          operation.wslDistro,
+          operation.scoped ? SCOPED_READY : 'ready'
+        )
       return row ? decodeRow(row) : null
     }
     case 'list-session':
@@ -244,7 +248,9 @@ export function applyRewindCheckpointStorage(
         row.cwd,
         row.wslDistro,
         row.gitCommonDir,
-        row.status,
+        row.status === 'ready' && CHECKPOINT_DIRECTORY_SUFFIX.test(row.checkpointRef)
+          ? SCOPED_READY
+          : row.status,
         row.capturedAt
       )
       return undefined

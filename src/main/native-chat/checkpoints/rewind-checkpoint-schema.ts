@@ -1,3 +1,5 @@
+export const CHECKPOINT_DIRECTORY_SUFFIX = /-dir-[a-f0-9]{24}$/
+
 export type RewindCheckpointStatus =
   | 'capturing'
   | 'ready'
@@ -19,7 +21,13 @@ export type RewindCheckpointRow = {
 
 export type RewindCheckpointRead =
   | { kind: 'lookup'; sessionId: string; itemId: string }
-  | { kind: 'latest-ready'; sessionId: string; cwd: string; wslDistro: string | null }
+  | {
+      kind: 'latest-ready'
+      sessionId: string
+      cwd: string
+      wslDistro: string | null
+      scoped: boolean
+    }
   | { kind: 'list-session'; sessionId: string }
   | { kind: 'count-session'; sessionId: string }
   | { kind: 'list-deleting'; limit: number }

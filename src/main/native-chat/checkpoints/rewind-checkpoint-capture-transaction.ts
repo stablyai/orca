@@ -194,7 +194,7 @@ export async function executeRewindCheckpointCapture(input: {
     return
   }
   const latest = await storage
-    .read({ kind: 'latest-ready', sessionId, cwd, wslDistro }, input.signal)
+    .read({ kind: 'latest-ready', sessionId, cwd, wslDistro, scoped: !!suffix }, input.signal)
     .catch(() => null)
   const reuse =
     latest &&

@@ -297,7 +297,7 @@ Absolute paths, `..` segments and links outside the workspace are rejected. Orca
 
 ### Before downgrading an execution host
 
-Older hosts can read saved chats and Git checkpoints without checking the folder selected by `--cwd`. They can resume a chat or restore files in a replacement folder. The CLI checks host support only on new launches.
+Older hosts see new folder-bound checkpoints as unavailable. They can still open saved chats without checking the original workspace and can create or restore ordinary checkpoints in a replacement folder. The CLI checks host support only on new launches.
 
 1. Stop the host and any service that can restart it. Back up the Orca data directory and the affected checkouts, including their shared Git data and uncommitted work.
 2. Run the older host with an empty Orca data directory and fresh, independent clones. Linked worktrees share checkpoint refs. Keep the original data, checkouts and agent sessions off the older host.
