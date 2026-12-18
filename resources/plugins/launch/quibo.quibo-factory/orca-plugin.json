@@ -8,6 +8,16 @@
   "engines": { "orca": ">=1.4.0" },
   "pluginApi": 1,
   "main": "worker/main.mjs",
-  "contributes": {},
+  "contributes": {
+    "panels": [
+      {
+        "id": "kanban",
+        "title": "Kanban",
+        "icon": "layers",
+        "entry": "src/panel.tsx",
+        "ui": "components"
+      }
+    ]
+  },
   "capabilities": [{ "kind": "storage:own" }]
 }
