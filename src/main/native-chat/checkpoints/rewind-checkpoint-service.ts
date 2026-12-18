@@ -56,7 +56,7 @@ export class RewindCheckpointService {
     itemId: string
     cwd: string
     /** A narrower starting folder doesn't restrict where a provider may write. */
-    workspaceRoot?: string
+    workspaceRoot?: string | null
     wslDistro: string | null
     workspaceId?: string
     signal?: AbortSignal

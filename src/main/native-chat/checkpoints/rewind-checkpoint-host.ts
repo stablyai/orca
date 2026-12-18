@@ -83,7 +83,7 @@ export function createStructuredAgentSessionRewindCheckpoints(
     sessionId: string,
     signal?: AbortSignal,
     failClosedOnRestoreTimeout = false
-  ): Promise<{ cwd: string; workspaceRoot: string; wslDistro: string | null } | null> => {
+  ): Promise<{ cwd: string; workspaceRoot: string | null; wslDistro: string | null } | null> => {
     if (signal?.aborted) {
       return null
     }
@@ -97,18 +97,21 @@ export function createStructuredAgentSessionRewindCheckpoints(
       ? createRestoreFenceDeadline(signal, ACTIVE_RESTORE_SCOPE_TIMEOUT_MS)
       : null
     try {
-      const pin = record.launchDirectory
+      const pin = isFloatingWorkspaceId(record.location.workspaceId)
+        ? undefined
+        : record.launchDirectory
       const launch = pin ? launches.get(sessionId) : undefined
       // A running provider already has a verified folder. Don't wait for another catalog scan.
-      const resolved =
-        pin && !isFloatingWorkspaceId(record.location.workspaceId)
-          ? realpath(pin).then(async (cwd) =>
-              cwd === (launch?.cwd ?? pin) && (await stat(cwd)).isDirectory() ? cwd : null
-            )
-          : agentSessionOperationDirectory(deps, record)
+      const resolved = pin
+        ? realpath(pin).then(async (cwd) =>
+            cwd === (launch?.cwd ?? pin) && (await stat(cwd)).isDirectory() ? cwd : null
+          )
+        : agentSessionOperationDirectory(deps, record)
       const waitSignal = deadline?.signal ?? signal
       const cwd = await (waitSignal ? waitForPromiseWithSignal(resolved, waitSignal) : resolved)
-      return cwd ? { cwd, workspaceRoot: launch?.workspaceRoot ?? cwd, wslDistro } : null
+      // A pin alone identifies the checkout, never the full write scope during startup.
+      const workspaceRoot = pin ? (launch?.workspaceRoot ?? null) : cwd
+      return cwd ? { cwd, workspaceRoot, wslDistro } : null
     } catch {
       if (deadline?.timedOut() && !signal?.aborted && service?.hasActiveRestore(sessionId)) {
         throw new WorkspaceRestoreWaitTimeoutError()
@@ -154,13 +157,13 @@ export function createStructuredAgentSessionRewindCheckpoints(
       if (!overlaps) {
         const otherDir = await resolveSessionDirectory(otherId, signal)
         if (
-          otherDir &&
+          otherDir?.workspaceRoot &&
           normalizeWorkspaceWslDistro(otherDir.workspaceRoot, otherDir.wslDistro) !== targetDistro
         ) {
           continue
         }
         // An unresolved folder can still have a live writer.
-        if (!otherDir || otherDir.workspaceRoot === cwd) {
+        if (!otherDir?.workspaceRoot || otherDir.workspaceRoot === cwd) {
           overlaps = true
         } else {
           targetScope ??= await resolveWorkspaceScope(cwd, wslDistro, {

@@ -23027,7 +23027,7 @@
         "action": "回溯到此处",
         "confirmationBase": "此消息及之后的所有内容都将被丢弃。此消息会回到输入框，你可以编辑后重新发送。",
         "confirmWithFiles": "回退聊天和文件",
-        "restoreFilesLabel": "同时回退工作区文件",
+        "restoreFilesLabel": "同时回退此聊天启动目录中的文件",
         "restoreFilesDescription": "撤销自该回合以来智能体和你手动对文件所做的更改。",
         "checkingSnapshot": "正在检查文件快照…",
         "checkpointUnavailable": "此消息的文件快照已失效。未做任何更改。",

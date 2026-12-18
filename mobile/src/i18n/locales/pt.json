@@ -1102,7 +1102,7 @@
       "unavailableExpired": "O snapshot de arquivos desta mensagem não está mais disponível.",
       "confirmationBase": "Descarta esta mensagem e tudo o que veio depois dela. A mensagem volta para a caixa de mensagem para você editar e reenviar.",
       "confirmWithFiles": "Voltar chat e arquivos",
-      "restoreFilesLabel": "Também reverter arquivos do espaço de trabalho",
+      "restoreFilesLabel": "Também reverter os arquivos da pasta onde este chat foi iniciado",
       "restoreFilesDescription": "Desfaz edições de arquivos feitas pelo agente e manualmente desde este turno.",
       "checkingSnapshot": "Verificando snapshot de arquivos...",
       "filesRestoreFailedAfterRewind": "O chat foi revertido, mas não foi possível restaurar os arquivos do espaço de trabalho. As alterações nos arquivos em disco foram mantidas.",

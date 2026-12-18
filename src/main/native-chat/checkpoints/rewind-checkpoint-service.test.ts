@@ -176,6 +176,11 @@ describe('RewindCheckpointService', () => {
     })
     expect(await readFile(file, 'utf8')).toBe('in progress')
 
+    // After restart the provider is starting and hasn't reported the shared root yet.
+    const sibling = await realpath(await createRepo(workspace))
+    writer.launchDirectory = sibling
+    expect(await checkpoints.preflightRestoreForRewind('target', item)).toBe('workspace-busy')
+
     const separate = await realpath(await createRepo())
     const alias = path.join(separate, 'legacy')
     await symlink(pin, alias, 'junction')
@@ -203,7 +208,6 @@ describe('RewindCheckpointService', () => {
     expect(await checkpoints.preflightRestoreForRewind('target', item)).toBeNull()
 
     // A starting folder inside one member doesn't restrict writes to its sibling.
-    const sibling = await realpath(await createRepo(workspace))
     writer.launchDirectory = sibling
     await launch(workspace)
     await checkpoints.captureTurnBaseline('writer', 'scoped')

@@ -293,6 +293,8 @@ Use `--surface chat --cwd services/api` to start a native chat in an existing su
 
 Absolute paths, `..` segments and links outside the workspace are rejected. Orca rechecks the saved folder before resuming the chat. A bot chat must start at the root of its registered home, where the bot reads its identity and memory. If the host cannot open a chat in the requested folder, the command fails without starting a terminal. The starting folder does not restrict which files the agent can access.
 
+File rewind is limited to the starting folder in its Git checkout. For example, with `--cwd services/api`, edits in `services/web` or the workspace root stay on disk, even if the same agent made them.
+
 ## Agents by ID
 
 ```bash

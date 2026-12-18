@@ -1,7 +1,9 @@
 import { access, constants, realpath, stat } from 'node:fs/promises'
 import { isAbsolute, join, relative, sep, win32 } from 'node:path'
 import type { AgentLaunchTarget } from '../../../../shared/agent-launch/contracts/agent-launch-intent'
+import { waitForPromiseWithSignal } from '../../../../shared/concurrency/abort-signal-reason'
 import { isWslUncPath } from '../../../../shared/file-access/wsl-paths'
+import { WORKSPACE_ON_OTHER_RUNTIME } from '../../../../shared/remote-runtime/protocol/preflight-runtime-capabilities'
 import {
   isRepoOnCatalogHost,
   LOCAL_EXECUTION_HOST_ID
@@ -11,7 +13,7 @@ import { isFolderRepo } from '../../../../shared/repository/repo-kind'
 import {
   folderCatalogOf,
   resolveKeyedFolderWorkspace,
-  WORKSPACE_SELECTOR_NOT_FOUND
+  WorkspaceSelectorAmbiguousError
 } from '../../workspaces/catalog/workspace-selector-candidates'
 import { readRuntimeWorktreeMetadata } from '../../workspaces/catalog/runtime-listing-metadata'
 import { isRuntimeFolderWorkspaceIdForRepo } from '../../workspaces/catalog/runtime-folder-workspace'
@@ -31,16 +33,19 @@ export function localBotLaunchDirectory(store: RuntimeStore, folderId: string): 
 
 /** A cold scan can miss a checkout. Only use a host-owned, saved root to recheck a pin. */
 function savedChatWorkspaceRoot(store: RuntimeStore, id: string): string | undefined {
-  const folder = resolveKeyedFolderWorkspace(folderCatalogOf(store), id, LOCAL_EXECUTION_HOST_ID)
+  const folder = resolveKeyedFolderWorkspace(folderCatalogOf(store), id)
   if (folder) {
-    return folder.folderPath
+    return isRepoOnCatalogHost(folder) ? folder.folderPath : undefined
   }
   const parsed = splitWorktreeIdForFilesystem(id)
   if (!parsed || !isAbsolute(parsed.worktreePath)) {
     return undefined
   }
-  const repo = store.getRepos().find((row) => row.id === parsed.repoId && isRepoOnCatalogHost(row))
-  if (!repo || (isFolderRepo(repo) && !isRuntimeFolderWorkspaceIdForRepo(repo, id))) {
+  const [repo, duplicate] = store.getRepos().filter((row) => row.id === parsed.repoId)
+  if (!repo || duplicate || !isRepoOnCatalogHost(repo)) {
+    return undefined
+  }
+  if (isFolderRepo(repo) && !isRuntimeFolderWorkspaceIdForRepo(repo, id)) {
     return undefined
   }
   const meta = readRuntimeWorktreeMetadata(store, repo, id)
@@ -52,22 +57,35 @@ function savedChatWorkspaceRoot(store: RuntimeStore, id: string): string | undef
 
 export function chatWorkspacePathResolver(
   store: () => RuntimeStore,
-  lookup: (id: string) => Promise<{ worktree: { path: string; taskFolderRoot?: string | null } }>
+  lookup: (id: string) => Promise<{
+    worktree: { path: string; taskFolderRoot?: string | null }
+    executionHostId: string
+  }>
 ) {
   return async (id: string, fallback?: 'saved'): Promise<string> => {
+    // A stalled catalog scan must not hold the Codex account lock indefinitely.
+    const signal = fallback === 'saved' ? AbortSignal.timeout(2_000) : undefined
     try {
-      const { worktree } = await lookup(id)
+      const { worktree, executionHostId } = await waitForPromiseWithSignal(lookup(id), signal)
+      if (fallback === 'saved' && executionHostId !== LOCAL_EXECUTION_HOST_ID) {
+        throw new Error('worktree_execution_host_unresolved')
+      }
       return worktree.taskFolderRoot ?? worktree.path
     } catch (error) {
       if (
-        fallback === 'saved' &&
-        error instanceof Error &&
-        error.message === WORKSPACE_SELECTOR_NOT_FOUND
+        fallback !== 'saved' ||
+        !(error instanceof Error) ||
+        error instanceof WorkspaceSelectorAmbiguousError ||
+        error.message === WORKSPACE_ON_OTHER_RUNTIME ||
+        error.message === 'selector_ambiguous' ||
+        error.message === 'worktree_execution_host_unresolved' ||
+        error.message.startsWith('folder_workspace_')
       ) {
-        const saved = savedChatWorkspaceRoot(store(), id)
-        if (saved) {
-          return saved
-        }
+        throw error
+      }
+      const saved = savedChatWorkspaceRoot(store(), id)
+      if (saved && isAbsolute(saved) && !isWslUncPath(saved)) {
+        return saved
       }
       throw error
     }

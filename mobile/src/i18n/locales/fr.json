@@ -1070,7 +1070,7 @@
       "unavailableExpired": "L’instantané des fichiers de ce message n’est plus disponible.",
       "confirmationBase": "Supprime ce message et tout ce qui le suit. Le message revient dans la zone de saisie afin que vous puissiez le modifier et le renvoyer.",
       "confirmWithFiles": "Revenir en arrière (chat et fichiers)",
-      "restoreFilesLabel": "Restaurer aussi les fichiers de l’espace de travail",
+      "restoreFilesLabel": "Restaurer aussi les fichiers du dossier de départ de ce chat",
       "restoreFilesDescription": "Annule les modifications de fichiers effectuées par l’agent et manuellement depuis ce tour.",
       "checkingSnapshot": "Vérification de l’instantané des fichiers…",
       "filesRestoreFailedAfterRewind": "Le chat a été ramené en arrière, mais les fichiers de l’espace de travail n’ont pas pu être restaurés. Les modifications sur le disque ont été conservées.",

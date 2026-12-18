@@ -65,7 +65,10 @@ function MobileNativeChatFileRewindSheet({
   const isChecking = availability === 'checking'
   const canRestoreFiles = !isChecking && availability.canRestoreFiles
   const willRestoreFiles = canRestoreFiles && restoreFiles
-  const toggleLabel = t('chat.rewind.restoreFilesLabel', 'Also rewind workspace files')
+  const toggleLabel = t(
+    'chat.rewind.restoreFilesLabel',
+    'Also rewind files in this chat’s starting folder'
+  )
   const toggleNote = isChecking
     ? t('chat.rewind.checkingSnapshot', 'Checking file snapshot...')
     : canRestoreFiles

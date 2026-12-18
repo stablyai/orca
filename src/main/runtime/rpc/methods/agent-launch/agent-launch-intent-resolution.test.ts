@@ -108,7 +108,7 @@ describe('workspace-relative chat launches', () => {
     await expect(resume()).rejects.toMatchObject({ reason: 'launchFolderMissing' })
   })
 
-  it('rechecks cold Codex probes against the saved local workspace after a scan miss', async () => {
+  it('rechecks cold Codex probes against the saved local workspace when a scan fails', async () => {
     const { root, api, sibling } = await workspace()
     const folder = storeFolderWorkspace({
       id: 'parent',
@@ -117,10 +117,11 @@ describe('workspace-relative chat launches', () => {
       executionHostId: 'local'
     })
     const catalog = partialRuntimeStore({ getFolderWorkspaces: () => [folder] })
+    let failure = 'selector_not_found'
     const resolveWorkspacePath = chatWorkspacePathResolver(
       () => catalog,
       async () => {
-        throw new Error('selector_not_found')
+        throw new Error(failure)
       }
     )
     const fixture = agentSessionRecordFixture()
@@ -139,6 +140,13 @@ describe('workspace-relative chat launches', () => {
         resolveLaunchArgs: () => []
       })
     await expect(probe()).resolves.toEqual({ cwd: api, workspaceCwd: api })
+    failure = 'selector_ambiguous'
+    await expect(probe()).rejects.toThrow('selector_ambiguous')
+    failure = 'worktree_execution_host_unresolved'
+    await expect(probe()).rejects.toThrow('worktree_execution_host_unresolved')
+    failure = 'catalog unavailable'
+    await expect(probe()).resolves.toEqual({ cwd: api, workspaceCwd: api })
+    failure = 'selector_not_found'
     folder.executionHostId = 'ssh:elsewhere'
     await expect(probe()).rejects.toThrow('selector_not_found')
     folder.executionHostId = 'local'

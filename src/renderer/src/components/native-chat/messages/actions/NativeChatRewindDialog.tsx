@@ -183,7 +183,10 @@ function NativeChatRewindDialog({
           />
           <span className="min-w-0 flex-1">
             <span className="block text-sm font-medium text-foreground">
-              {t('components.native-chat.rewind.restoreFilesLabel', 'Also rewind workspace files')}
+              {t(
+                'components.native-chat.rewind.restoreFilesLabel',
+                'Also rewind files in this chat’s starting folder'
+              )}
             </span>
             <span className="mt-0.5 block text-xs leading-relaxed text-muted-foreground">
               {toggleNote}

@@ -23433,7 +23433,7 @@
         "confirmation": "¿Descartar este mensaje y todo lo que viene después? El mensaje vuelve al compositor para que puedas editarlo y reenviarlo. Los cambios de archivos en disco se conservan.",
         "confirmationBase": "Descarta este mensaje y todo lo que le sigue. El mensaje vuelve al cuadro de redacción para que puedas editarlo y reenviarlo.",
         "confirmWithFiles": "Rebobinar chat y archivos",
-        "restoreFilesLabel": "Rebobinar también los archivos del espacio de trabajo",
+        "restoreFilesLabel": "Rebobinar también los archivos de la carpeta donde se inició este chat",
         "restoreFilesDescription": "Deshace los cambios de archivos realizados por el agente y de forma manual desde este turno.",
         "checkingSnapshot": "Comprobando instantánea de archivos...",
         "checkpointUnavailable": "La instantánea de archivos de este mensaje ya no está disponible. No se cambió nada.",

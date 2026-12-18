@@ -114,13 +114,16 @@ export class WorkspaceLockMap {
   }
 
   async hasOverlappingActiveRestore(
-    cwd: string,
+    cwd: string | null,
     wslDistro: string | null,
     excludingSessionId?: string,
     options?: WorkspaceOverlapCheckOptions
   ): Promise<boolean> {
     if (options?.signal?.aborted || !this.hasOtherActiveRestore(excludingSessionId)) {
       return false
+    }
+    if (cwd === null) {
+      return true
     }
     if (
       options?.workspaceId !== undefined &&

@@ -1081,7 +1081,7 @@
       "unavailableExpired": "此訊息的檔案快照已無法使用。",
       "confirmationBase": "捨棄此訊息及其之後的所有內容。此訊息會回到輸入框，以便你編輯並重新傳送。",
       "confirmWithFiles": "回溯聊天與檔案",
-      "restoreFilesLabel": "一併回溯工作區檔案",
+      "restoreFilesLabel": "一併回溯此聊天啟動資料夾中的檔案",
       "restoreFilesDescription": "復原自此回合起的所有檔案變更，包括代理程式和你手動所做的編輯。",
       "checkingSnapshot": "正在檢查檔案快照...",
       "filesRestoreFailedAfterRewind": "聊天已回溯，但無法還原工作區檔案。磁碟上的檔案變更已保留。",

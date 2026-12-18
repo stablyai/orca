@@ -23138,7 +23138,7 @@
         "action": "ここに巻き戻す",
         "confirmationBase": "このメッセージとそれ以降のやり取りを破棄します。メッセージは入力欄に戻るため、編集して再送信できます。",
         "confirmWithFiles": "チャットとファイルを巻き戻す",
-        "restoreFilesLabel": "ワークスペースのファイルも巻き戻す",
+        "restoreFilesLabel": "このチャットを開始したフォルダー内のファイルも巻き戻す",
         "restoreFilesDescription": "このターン以降の Agent および手動によるファイル編集を元に戻します。",
         "checkingSnapshot": "ファイルスナップショットを確認中…",
         "checkpointUnavailable": "このメッセージのファイルスナップショットは利用できなくなっています。変更は行われていません。",

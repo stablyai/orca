@@ -24062,7 +24062,7 @@
         "confirmation": "Abandonner ce message et tout ce qui suit ? Le message revient dans le composer pour que vous puissiez le modifier et le renvoyer. Les modifications de fichiers sur le disque sont conservées.",
         "confirmationBase": "Supprime ce message et tout ce qui le suit. Le message revient dans la zone de saisie afin que vous puissiez le modifier et le renvoyer.",
         "confirmWithFiles": "Revenir en arrière (chat et fichiers)",
-        "restoreFilesLabel": "Restaurer aussi les fichiers de l’espace de travail",
+        "restoreFilesLabel": "Restaurer aussi les fichiers du dossier de départ de ce chat",
         "restoreFilesDescription": "Annule les modifications de fichiers effectuées par l’agent et manuellement depuis ce tour.",
         "checkingSnapshot": "Vérification de l’instantané des fichiers…",
         "checkpointUnavailable": "L’instantané des fichiers de ce message n’est plus disponible. Rien n’a été modifié.",

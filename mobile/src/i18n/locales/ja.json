@@ -1056,7 +1056,7 @@
       "unavailableExpired": "このメッセージのファイルスナップショットは利用できなくなっています。",
       "confirmationBase": "このメッセージとそれ以降のやり取りを破棄します。メッセージは入力欄に戻るため、編集して再送信できます。",
       "confirmWithFiles": "チャットとファイルを巻き戻す",
-      "restoreFilesLabel": "ワークスペースのファイルも巻き戻す",
+      "restoreFilesLabel": "このチャットを開始したフォルダー内のファイルも巻き戻す",
       "restoreFilesDescription": "このターン以降の Agent および手動によるファイル編集を元に戻します。",
       "checkingSnapshot": "ファイルスナップショットを確認中…",
       "filesRestoreFailedAfterRewind": "チャットは巻き戻されましたが、ワークスペースファイルを復元できませんでした。ディスク上のファイル変更は保持されています。",

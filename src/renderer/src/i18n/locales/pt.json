@@ -25330,7 +25330,7 @@
         "confirmation": "Descartar esta mensagem e tudo depois dela? A mensagem volta ao campo de texto para você editar e enviar novamente. As alterações nos arquivos em disco são mantidas.",
         "confirmationBase": "Descarta esta mensagem e tudo o que veio depois dela. A mensagem volta para a caixa de mensagem para você editar e reenviar.",
         "confirmWithFiles": "Voltar chat e arquivos",
-        "restoreFilesLabel": "Também reverter arquivos do espaço de trabalho",
+        "restoreFilesLabel": "Também reverter os arquivos da pasta onde este chat foi iniciado",
         "restoreFilesDescription": "Desfaz edições de arquivos feitas pelo agente e manualmente desde este turno.",
         "checkingSnapshot": "Verificando snapshot de arquivos...",
         "checkpointUnavailable": "O snapshot de arquivos desta mensagem não está mais disponível. Nada foi alterado.",

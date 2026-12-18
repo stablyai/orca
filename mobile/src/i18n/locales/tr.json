@@ -1022,7 +1022,7 @@
       "unavailableExpired": "Bu mesajın dosya anlık görüntüsü artık kullanılamıyor.",
       "confirmationBase": "Bu mesajı ve sonrasındaki her şeyi silin. Mesaj, düzenleyip yeniden gönderebilmeniz için yazma alanına geri döner.",
       "confirmWithFiles": "Sohbeti ve dosyaları geri al",
-      "restoreFilesLabel": "Çalışma alanı dosyalarını da geri al",
+      "restoreFilesLabel": "Bu sohbetin başlatıldığı klasördeki dosyaları da geri al",
       "restoreFilesDescription": "Bu turdan bu yana hem ajan tarafından hem de elle yapılan dosya düzenlemelerini geri alır.",
       "checkingSnapshot": "Dosya anlık görüntüsü kontrol ediliyor…",
       "filesRestoreFailedAfterRewind": "Sohbet geri alındı ancak çalışma alanı dosyaları geri yüklenemedi. Diskteki dosya değişiklikleri korundu.",

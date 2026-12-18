@@ -24067,7 +24067,7 @@
         "action": "Rewind to here",
         "confirmationBase": "Discard this message and everything after it. The message returns to the composer so you can edit and resend it.",
         "confirmWithFiles": "Rewind chat & files",
-        "restoreFilesLabel": "Also rewind workspace files",
+        "restoreFilesLabel": "Also rewind files in this chat’s starting folder",
         "restoreFilesDescription": "Undoes both agent and manual file edits made since this turn.",
         "checkingSnapshot": "Checking file snapshot...",
         "checkpointUnavailable": "The file snapshot for this message is no longer available. Nothing was changed.",
