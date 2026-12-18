@@ -1,7 +1,7 @@
 // An app the bot has as a tool, as a row of its connectors. Orca holds the sign-in of an app added
 // now, whichever agent the bot runs; an older one's is held by the bot's agent's CLI.
-import React, { useState } from 'react'
-import { Pencil, Wrench } from 'lucide-react'
+import React, { useContext, useState } from 'react'
+import { Pencil } from 'lucide-react'
 import { toast } from 'sonner'
 import { useConfirmationDialog } from '@/components/dismiss/confirmation/confirmation-dialog-context'
 import { useTranslate } from '@/i18n/use-translate'
@@ -18,42 +18,20 @@ import type { BotConnectorTitle } from '../bot-connector-titles'
 import { BotToolFinishSignIn } from '../BotToolFinishSignIn'
 import { BotToolKeyEntry, useBotToolKeyFix } from '../BotToolKeyEntry'
 import { AddBotToolDialog } from '../AddBotToolDialog'
-import { BotAppBrandLogo } from './BotAppBrandLogo'
-import { BotAppLogo } from './BotAppRow'
+import {
+  BotConnectorPageShown,
+  BotConnectorRowKey,
+  botConnectorRowKey,
+  openBotConnectorPage
+} from '../bot-connector-page'
 import type { BotToolApp } from './bot-tool-apps'
-import { botAppLogoSource } from './bot-app-logo-source'
+import { BotToolLogo } from './BotToolLogo'
 import { botMcpAppLine } from '../../../../../shared/bots/bot-app-lines'
-import { botToolAppSignsIn } from '../../../../../shared/bots/bot-connector-entries'
+import {
+  botToolAppEntryKey,
+  botToolAppSignsIn
+} from '../../../../../shared/bots/bot-connector-entries'
 import { botToolProblemOwnWords, botToolProblemText } from '../../../../../shared/bot-tools'
-
-/** A tool's or app's tile: its brand or Composio logo when one is known, else the generic tool icon. */
-export function BotToolLogo({
-  name,
-  detail,
-  size = 'md'
-}: {
-  /** The tool's name on the bot, or an app's name or slug. */
-  name: string
-  /** The tool's server URL, whose host can name the app. */
-  detail?: string
-  /** lg: a server page's header. */
-  size?: 'sm' | 'md' | 'lg'
-}): React.JSX.Element {
-  const source = botAppLogoSource(name, detail)
-  if (source?.kind === 'brand') {
-    return <BotAppBrandLogo app={{ id: source.id }} size={size} />
-  }
-  if (source?.kind === 'composio') {
-    return <BotAppLogo slug={source.slug} size={size} />
-  }
-  return (
-    <BotAppLogo
-      plain
-      size={size}
-      icon={<Wrench className={size === 'sm' ? 'size-3' : size === 'lg' ? 'size-5' : 'size-4'} />}
-    />
-  )
-}
 
 export function BotToolAppRow({
   bot,
@@ -72,6 +50,8 @@ export function BotToolAppRow({
   const { tool, app, problem } = entry
   const [busy, setBusy] = useState(false)
   const [editing, setEditing] = useState(false)
+  const rowKey = useContext(BotConnectorRowKey)
+  const shownPage = useContext(BotConnectorPageShown)
   const name = app?.name ?? botToolTitle(tool.name)
   const line = app ? botMcpAppLine(app, t) : botToolSubtitle(tool)
   const run = (action: () => Promise<unknown>): void => {
@@ -184,7 +164,19 @@ export function BotToolAppRow({
         }
       }}
     >
-      <AddBotToolDialog bot={bot} name={tool.name} open={editing} onOpenChange={setEditing} />
+      <AddBotToolDialog
+        bot={bot}
+        name={tool.name}
+        open={editing}
+        onOpenChange={setEditing}
+        onSaved={(saved) => {
+          setEditing(false)
+          // A rename changes the row's key; its page follows so it doesn't fall back to the list.
+          if (rowKey !== null && shownPage === rowKey && saved.name !== tool.name) {
+            openBotConnectorPage(botConnectorRowKey(bot, botToolAppEntryKey(saved.name)))
+          }
+        }}
+      />
       <BotConnectorDetails
         rows={[
           ...(app ? [{ label: t('bots.toolApp.uses', 'Uses'), value: botMcpAppLine(app, t) }] : []),

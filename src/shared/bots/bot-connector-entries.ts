@@ -132,6 +132,11 @@ export function isBotAppTool(tool: AppTool): boolean {
   return isBotUrlTool(tool) && !COMPOSIO_SESSION_MCP_URL.test(tool.detail)
 }
 
+/** A tool's connector entry key, which follows its name. */
+export function botToolAppEntryKey(name: string): string {
+  return `app:${name}`
+}
+
 /** Saved values go through Orca's relay, so neither Orca nor its agent's CLI signs in. */
 export function botToolAppSignsIn({
   tool,
@@ -313,7 +318,12 @@ export function botConnectorEntries<Connection extends ComposioSignIn, Tool exte
   }
   for (const app of facts.tools ? botToolAppsOf(facts.tools.own, facts.tools.problems) : []) {
     add(
-      { kind: 'app', key: `app:${app.tool.name}`, ...app, needsOwner: botToolAppNeedsOwner(app) },
+      {
+        kind: 'app',
+        key: botToolAppEntryKey(app.tool.name),
+        ...app,
+        needsOwner: botToolAppNeedsOwner(app)
+      },
       {
         service: app.app?.name ?? botToolTitle(app.tool.name),
         hints: [botToolSubtitle(app.tool)]

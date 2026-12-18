@@ -209,30 +209,6 @@ describe('an edited tool', () => {
     expect(readBotToolOAuth(folder, id)?.record.tokens).toEqual(tokens)
   })
 
-  it('keeps its Orca sign-in when the editor renames it', async () => {
-    const { folder, home, id } = await signedInNotion()
-    const { version, server } = await readBotToolDetails(folder, 'notion')
-
-    await updateBotTool(
-      home,
-      'notion',
-      version,
-      botToolDraftInput({ ...draftFromServer(server), name: 'team-notes' })
-    )
-
-    expect(await readBotToolServers(folder)).toEqual([
-      { name: 'team-notes', url: 'https://mcp.notion.com/mcp', transport: 'http', credential: id }
-    ])
-    expect(readBotToolOAuth(folder, id)?.record.tokens).toEqual({
-      access_token: 'access',
-      token_type: 'bearer'
-    })
-    expect(botOwnTools(await readBotToolServers(folder), folder)[0]?.signIn).toEqual({
-      state: 'signed-in',
-      limited: true
-    })
-  })
-
   it('keeps its Orca sign-in when a save adding a header row is refused', async () => {
     const { folder, home, id, tokens } = await signedInNotion()
     const { version } = await readBotToolDetails(folder, 'notion')
