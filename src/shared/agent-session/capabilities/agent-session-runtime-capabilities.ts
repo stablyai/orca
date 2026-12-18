@@ -141,6 +141,7 @@ export const AGENT_SESSION_PHONE_THREAD_GOAL_RUNTIME_CAPABILITY =
 // The host answers agentSession.mcp, from desktops and phones alike.
 export const AGENT_SESSION_MCP_RUNTIME_CAPABILITY = 'agent-session.mcp.v1' as const
 export const MCP_APP_CONTEXT_INSPECTION_CAPABILITY = 'agent-session.mcp-app-context.v1' as const
+export const MCP_APP_CHAT_OUTCOMES_CAPABILITY = 'agent-session.mcp-app-chat-outcomes.v1' as const
 export const MCP_APP_RECEIPT_CAPABILITY = 'agent-session.mcp-app-receipt.v1' as const
 export const MCP_APP_ROW_CAPABILITY = 'agent-session.mcp-app-row.v1' as const
 // Why: hosts before this report accountUsage in options but refuse agentSession.accountUsage from a phone.
@@ -255,6 +256,7 @@ export const AGENT_SESSION_RUNTIME_CAPABILITIES = /* @__PURE__ */ (() =>
     MCP_APP_CONTEXT_INSPECTION_CAPABILITY,
     MCP_APP_ROW_CAPABILITY,
     MCP_APP_RECEIPT_CAPABILITY,
+    MCP_APP_CHAT_OUTCOMES_CAPABILITY,
     AGENT_SESSION_PHONE_ACCOUNT_USAGE_RUNTIME_CAPABILITY,
     AGENT_SESSION_PHONE_USAGE_LIMIT_CONTINUE_CANCEL_RUNTIME_CAPABILITY,
     AGENT_SESSION_PHONE_USAGE_LIMIT_CONTINUE_RESUME_RUNTIME_CAPABILITY,

@@ -19,6 +19,7 @@ import {
   checkMcpAppCall,
   checkMcpAppAdmission,
   reserveMcpAppAdmission,
+  recoverMcpAppCalls,
   invokeMcpAppTool,
   runMcpAppCall
 } from './mcp-app-tool-outcome'
@@ -188,6 +189,55 @@ it('releases legacy successes but keeps unknown effects inspectable without repl
   })
 })
 
+it('settles a replaced view by chat and receipt without clearing active or newer calls', async () => {
+  const list = (session = 'chat') =>
+    recoverMcpAppCalls(session, { inspectChatOutcomes: true }, () => {})
+  const settle = (session: string, slot: string, receipt: string, check = () => {}) =>
+    recoverMcpAppCalls(session, { slot, acknowledgeChatOutcome: receipt }, check)
+  const { receipt } = await callTool('replaced', 'send', async () => {
+    const [active] = (await list()).calls
+    assert.isDefined(active)
+    expect(active.running).toBe(true)
+    await expect(settle('chat', active.slot, active.receipt)).rejects.toThrow(/running/)
+    return { content: [] }
+  })
+  assert.isDefined(receipt)
+  install(getAgentSessionAttachmentStore()!.rootDir)
+  const [old] = (await list()).calls
+  assert.isDefined(old)
+  expect(old).toMatchObject({ tool: 'send', receipt, running: false })
+  expect((await list('other')).calls).toEqual([])
+  await expect(settle('other', old.slot, receipt)).rejects.toThrow()
+  let checks = 0
+  await expect(
+    settle('chat', old.slot, receipt, () => {
+      if (++checks > 1) {
+        throw new Error('Chat removed')
+      }
+    })
+  ).rejects.toThrow('Chat removed')
+  const newer = await callTool('replacement', 'send', async () => ({ content: [] }))
+  {
+    using _validation = reserveMcpAppAdmission('unresolved alias', 'chat')
+    await expect(settle('chat', old.slot, receipt)).rejects.toThrow(/running/)
+    await expect(callTool('replaced', 'send', async () => ({ content: [] }))).rejects.toMatchObject(
+      { receipt }
+    )
+  }
+  const clearing = settle('chat', old.slot, receipt)
+  expect(() => reserveMcpAppAdmission('unresolved alias', 'chat')).toThrow(/cleared/)
+  await clearing
+  await checkMcpAppCall(viewKey('replaced'))
+  await expect(checkMcpAppCall(viewKey('replacement'))).rejects.toMatchObject({
+    receipt: newer.receipt
+  })
+  const later = await callTool('replaced', 'pay', async () => ({ content: [] }))
+  await expect(settle('chat', old.slot, receipt)).rejects.toThrow(/changed/)
+  await expect(checkMcpAppCall(viewKey('replaced'))).rejects.toMatchObject({
+    receipt: later.receipt
+  })
+})
+
 it('blocks a second client after a lost mobile reply until that exact attempt is acknowledged', async () => {
   let effects = 0
   const call = (mobile: boolean) =>
@@ -297,9 +347,9 @@ it('blocks inspection and retries through validation and identifies malformed ou
   const key = 'admission'
   const attempt = 'e140344e-3e77-49f1-b614-4456cec26d81'
   {
-    using _validation = reserveMcpAppAdmission(key)
+    using _validation = reserveMcpAppAdmission(key, 'chat')
     expect(() => checkMcpAppAdmission(key)).toThrow(/still running/)
-    expect(() => reserveMcpAppAdmission(key)).toThrow(/still running/)
+    expect(() => reserveMcpAppAdmission(key, 'chat')).toThrow(/still running/)
     expect(() => checkMcpAppAdmission('another view')).not.toThrow()
   }
   checkMcpAppAdmission(key)

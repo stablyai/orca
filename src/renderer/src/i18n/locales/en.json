@@ -24795,6 +24795,15 @@
         "noQuota": "Quota isn't available for this account."
       },
       "mcpApp": {
+        "callRunning": "Call in progress",
+        "clearCall": "I verified this call. Clear receipt",
+        "keepCall": "Keep receipt",
+        "nextCalls": "Next calls",
+        "noCalls": "No unconfirmed calls on this page.",
+        "reviewCall": "Review call",
+        "reviewCalls": "Check unconfirmed app calls",
+        "reviewFailed": "Some calls could not be verified. Check again.",
+        "verifyCall": "Verify this call with the provider first. Clearing its receipt allows another call. It does not undo or repeat the action.",
         "back": "Back to chat",
         "collapse": "Collapse",
         "context": "Context for next message",

@@ -1,6 +1,6 @@
 import type { AfterMcpAppDelivery } from '../../../../../shared/native-chat/mcp-apps/mcp-app-host-types'
 import { readMcpAppPages } from '../../../../../shared/native-chat/mcp-apps/mcp-app-document-pages'
-import type { AgentJournalRenderItem } from '../../../../../shared/agent-session/journal/agent-session-journal-types'
+import { verifyLegacyRow, type McpAppRow } from './mcp-app-row'
 import { supportsStructuredAgentSessionItemDetail } from '@/runtime/native-chat/host-capabilities/structured-agent-session-host-support'
 import { callStructuredAgentSession } from '@/runtime/native-chat/requests/structured-agent-session-call'
 import {
@@ -15,29 +15,18 @@ import {
   MCP_APP_RECEIPT_CAPABILITY,
   MCP_APP_ROW_CAPABILITY
 } from '../../../../../shared/agent-session/capabilities/agent-session-runtime-capabilities'
-import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import type {
   McpAppContextInspection,
   AgentSessionMcpAppCallToolResult,
   AgentSessionMcpAppDocumentResult,
   AgentSessionMcpAppRequestResult
 } from '../../../../../shared/rpc-contract/structured-agent-session/structured-agent-session-mcp-app-params'
-import {
-  mcpAppLegacyRow,
-  type McpAppSnapshot,
-  type McpAppToolResult
+import type {
+  McpAppSnapshot,
+  McpAppToolResult
 } from '../../../../../shared/native-chat/mcp-apps/native-chat-mcp-app'
 
-export type McpAppRow = {
-  target: RuntimeClientTarget
-  sessionId: string
-  itemId: string
-  legacyRow?: string
-  viewId?: string
-  revision?: string
-  tabId?: string
-}
-
+export type { McpAppRow } from './mcp-app-row'
 const rowPairings = new WeakMap<McpAppRow, number>()
 
 function pairingRevision(row: McpAppRow) {
@@ -116,30 +105,6 @@ async function rowAccess(
 }
 
 export class McpAppHostUpgradeRequired extends Error {}
-
-// Older hosts expose the row generation through item detail, outside the document reply.
-async function verifyLegacyRow(
-  row: McpAppRow,
-  options: Parameters<typeof callStructuredAgentSession>[3]
-) {
-  const { item } = await callStructuredAgentSession<{ item: AgentJournalRenderItem | null }>(
-    row.target,
-    'agentSession.item',
-    { sessionId: row.sessionId, itemId: row.itemId },
-    options
-  )
-  const app = item?.body.kind === 'tool-call' && !item.body.mcpAppView && item.body.mcpApp
-  if (
-    !item ||
-    item.itemId !== row.itemId ||
-    !app ||
-    app.viewId ||
-    mcpAppLegacyRow(item) !== row.legacyRow
-  ) {
-    throw new Error('The app row has changed.')
-  }
-  return JSON.stringify([app.server, app.tool, app.resourceUri, app.documentPath, app.snapshotPath])
-}
 
 // Snapshots run to megabytes; keep the few a reader scrolls back and forth between.
 const KEPT_DOCUMENTS = 8

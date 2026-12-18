@@ -4,9 +4,11 @@ import { join } from 'node:path'
 import { bestEffortFsyncDirectory } from '../../../shared/secure-storage/secure-file-async-write'
 import {
   mcpAppCallDirectoryName,
+  mcpAppCallOwner,
   mcpAppOutcomeRoot,
   updateMcpAppCalls
 } from './mcp-app-call-directories'
+import { nativeChatScratchFolderName } from '../conversation-files/native-chat-scratch-folder'
 import { z } from 'zod'
 import { lazyZodSchema } from '../../../shared/schema/lazy-zod-schema'
 import { getAgentSessionAttachmentStore } from '../agent-session-attachments/agent-session-attachment-store-registry'
@@ -15,6 +17,7 @@ const pendingCall = lazyZodSchema(() =>
   z.object({
     receipt: z.string().uuid(),
     tool: z.string().min(1).max(512),
+    startedAt: z.number().int().nonnegative().optional(),
     attemptId: z.string().uuid().optional()
   })
 )
@@ -35,38 +38,106 @@ async function files(directory: string): Promise<string[]> {
   }
 }
 
-export function mcpAppCallRecord({ sessionId, view }: McpAppCallKey) {
+async function readAt(folder: string, legacy = false): Promise<PendingCall | null> {
+  const entries = await files(folder)
+  const name = entries[0]
+  if (!name) {
+    return null
+  }
+  if (entries.length !== 1 || !pendingCall.shape.receipt.safeParse(name).success) {
+    throw unavailable()
+  }
+  try {
+    const saved = pendingCall.parse(JSON.parse(await readFile(join(folder, name), 'utf8')))
+    if (saved.receipt === name) {
+      return { ...saved, legacy }
+    }
+  } catch {
+    throw unavailable()
+  }
+  throw unavailable()
+}
+
+async function releaseAt(folder: string, receipt: string, root: string) {
+  await unlink(join(folder, receipt)).catch(() => {
+    throw unavailable()
+  })
+  // Unlink committed the release. A later sync failure cannot make a known result unknown.
+  try {
+    await rmdir(folder).catch(() => bestEffortFsyncDirectory(folder))
+    await bestEffortFsyncDirectory(root)
+  } catch {
+    console.warn('[mcp-apps] Receipt removed, but cleanup may not survive a host crash.')
+  }
+}
+
+function attachmentRoot() {
   const store = getAgentSessionAttachmentStore()
   if (!store) {
     throw unavailable()
   }
+  return store.rootDir
+}
+
+export type ChatCallRequest =
+  | { inspectChatOutcomes: true; after?: string }
+  | { acknowledgeChatOutcome: string; slot: string }
+
+// Only the chat-scoped layout proves ownership without consulting a live app row.
+export async function recoverChatCalls(
+  sessionId: string,
+  request: ChatCallRequest,
+  active: ReadonlySet<string>,
+  check: () => void
+) {
+  const root = mcpAppOutcomeRoot(attachmentRoot())
+  const owner = nativeChatScratchFolderName(sessionId)
+  if ('acknowledgeChatOutcome' in request) {
+    const id = mcpAppCallDirectoryName(sessionId, request.slot)
+    if (mcpAppCallOwner(id) !== owner) {
+      throw unavailable()
+    }
+    await updateMcpAppCalls(async () => {
+      const folder = join(root, id)
+      const call = await readAt(folder)
+      check()
+      if (!call || call.receipt !== request.acknowledgeChatOutcome || active.has(call.receipt)) {
+        throw new Error('The tool call is running or has changed. Check again.')
+      }
+      await releaseAt(folder, call.receipt, root)
+    })
+    return { calls: [] }
+  }
+  const slots = (await files(root))
+    .filter((id) => mcpAppCallOwner(id) === owner)
+    .map((id) => id.slice(owner.length + 1))
+    .filter((slot) => !request.after || slot > request.after)
+    .sort()
+  const page = slots.slice(0, 12)
+  const calls = []
+  let unreadable = false
+  for (const slot of page) {
+    const call = await readAt(join(root, mcpAppCallDirectoryName(sessionId, slot))).catch(() => {
+      unreadable = true
+      return null
+    })
+    if (call) {
+      const { receipt, tool, startedAt } = call
+      calls.push({ slot, receipt, tool, startedAt, running: active.has(receipt) })
+    }
+  }
+  check()
+  return { calls, unreadable, next: slots.length > page.length ? page.at(-1) : undefined }
+}
+
+export function mcpAppCallRecord({ sessionId, view }: McpAppCallKey) {
   // Non-upload directories are outside the attachment sweep. No call arguments or results on disk.
-  const storeRoot = store.rootDir
+  const storeRoot = attachmentRoot()
   const root = mcpAppOutcomeRoot(storeRoot)
   const hash = createHash('sha256').update(view).digest('hex')
   const legacyDirectory = join(root, hash)
   const id = mcpAppCallDirectoryName(sessionId, hash)
   const directory = join(root, id)
-
-  async function readAt(folder: string): Promise<PendingCall | null> {
-    const entries = await files(folder)
-    const name = entries[0]
-    if (!name) {
-      return null
-    }
-    if (entries.length !== 1 || !pendingCall.shape.receipt.safeParse(name).success) {
-      throw unavailable()
-    }
-    try {
-      const saved = pendingCall.parse(JSON.parse(await readFile(join(folder, name), 'utf8')))
-      if (saved.receipt === name) {
-        return { ...saved, legacy: folder === legacyDirectory }
-      }
-    } catch {
-      throw unavailable()
-    }
-    throw unavailable()
-  }
 
   async function persist(call: PendingCall) {
     // A crash after unlink may leave an empty directory. Windows cannot rename over it.
@@ -122,7 +193,7 @@ export function mcpAppCallRecord({ sessionId, view }: McpAppCallKey) {
 
   return {
     async read() {
-      return (await readAt(directory)) ?? readAt(legacyDirectory)
+      return (await readAt(directory)) ?? readAt(legacyDirectory, true)
     },
     hold(call: PendingCall) {
       return updateMcpAppCalls(() => persist(pendingCall.parse(call)))
@@ -131,16 +202,7 @@ export function mcpAppCallRecord({ sessionId, view }: McpAppCallKey) {
       // A late acknowledgement can only remove its own file.
       const folder = call.legacy ? legacyDirectory : directory
       return updateMcpAppCalls(async () => {
-        await unlink(join(folder, call.receipt)).catch(() => {
-          throw unavailable()
-        })
-        // Unlink committed the release. A later sync failure cannot make a known result unknown.
-        try {
-          await rmdir(folder).catch(() => bestEffortFsyncDirectory(folder))
-          await bestEffortFsyncDirectory(root)
-        } catch {
-          console.warn('[mcp-apps] Receipt removed, but cleanup may not survive a host crash.')
-        }
+        await releaseAt(folder, call.receipt, root)
       })
     }
   }

@@ -1,5 +1,11 @@
 import type { PreparedMcpAppTool } from '../agent-session-wire/providers/structured-agent-session-adapter'
-import { mcpAppCallRecord, type McpAppCallKey, type PendingCall } from './mcp-app-call-record'
+import {
+  mcpAppCallRecord,
+  recoverChatCalls,
+  type ChatCallRequest,
+  type McpAppCallKey,
+  type PendingCall
+} from './mcp-app-call-record'
 import { randomUUID } from 'node:crypto'
 import {
   readMcpAppToolResult,
@@ -19,9 +25,31 @@ export class McpAppToolOutcomeUnknown extends Error {
 
 const MAX_TRACKED_CALLS = 4096
 const running = new Set<string>()
+const activeReceipts = new Set<string>()
 
-// Legacy callers may omit the row generation. Hold the logical view before resolving that alias.
-const validating = new Set<string>()
+// Before a legacy alias is resolved we only know which chat owns the call.
+const validating = new Map<string, string>()
+const settling = new Set<string>()
+
+export async function recoverMcpAppCalls(
+  sessionId: string,
+  request: ChatCallRequest,
+  check: () => void
+) {
+  check()
+  if ('inspectChatOutcomes' in request) {
+    return recoverChatCalls(sessionId, request, activeReceipts, check)
+  }
+  if (settling.has(sessionId) || Array.from(validating.values()).includes(sessionId)) {
+    throw new Error('A tool call in this chat is still running.')
+  }
+  settling.add(sessionId)
+  try {
+    return await recoverChatCalls(sessionId, request, activeReceipts, check)
+  } finally {
+    settling.delete(sessionId)
+  }
+}
 
 export function checkMcpAppAdmission(view: string) {
   if (validating.has(view)) {
@@ -29,12 +57,15 @@ export function checkMcpAppAdmission(view: string) {
   }
 }
 
-export function reserveMcpAppAdmission(view: string) {
+export function reserveMcpAppAdmission(view: string, sessionId: string) {
+  if (settling.has(sessionId)) {
+    throw new Error('A receipt in this chat is being cleared.')
+  }
   checkMcpAppAdmission(view)
   if (validating.size >= MAX_TRACKED_CALLS) {
     throw new Error('Too many pending tool calls.')
   }
-  validating.add(view)
+  validating.set(view, sessionId)
   return {
     [Symbol.dispose]() {
       validating.delete(view)
@@ -82,7 +113,9 @@ export async function runMcpAppCall(
 ): Promise<{ result: McpAppToolResult; receipt?: string }> {
   requireSettled(key)
   const record = mcpAppCallRecord(key)
+  const receipt = randomUUID()
   running.add(key.view)
+  activeReceipts.add(receipt)
   try {
     const prior = await record.read()
     if (prior) {
@@ -91,7 +124,7 @@ export async function runMcpAppCall(
     const prepared = await prepare()
     check()
     prepared.check()
-    const call = { receipt: randomUUID(), tool, attemptId }
+    const call = { receipt, tool, attemptId, startedAt: Date.now() }
     await record.hold(call)
     try {
       check()
@@ -111,6 +144,7 @@ export async function runMcpAppCall(
     }
     return { result, receipt: call.receipt }
   } finally {
+    activeReceipts.delete(receipt)
     running.delete(key.view)
   }
 }

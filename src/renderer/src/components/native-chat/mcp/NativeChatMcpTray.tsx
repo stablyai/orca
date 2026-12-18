@@ -31,6 +31,7 @@ import {
 } from '@/components/settings/mcp-servers/McpServerSignInDialog'
 import { useStableMcpTarget } from '@/components/settings/mcp-servers/use-mcp-servers'
 import { useSettingsHostLabel } from '@/components/settings/host-scope/use-host-setting'
+import { McpAppOutcomeReview } from '../mcp-apps/McpAppOutcomeReview'
 import { NativeChatComposerTabStrip } from '../composer/controls/NativeChatComposerTabStrip'
 import { useStructuredAgentSessionHostExecutionPhase } from '../session/status/structured-agent-session-status-hooks'
 import { isTrayAtRest, mcpSourceLabel, mcpTraySummary } from './native-chat-mcp-server-text'
@@ -129,6 +130,7 @@ export function NativeChatMcpTray({
     <>
       <NativeChatMcpTrayView
         state={servers === panel.servers ? panel : { ...panel, servers }}
+        outcomes={<McpAppOutcomeReview sessionId={sessionId} target={host} />}
         hostName={hostName}
         signInWithOrca={signInWithOrca}
         agentLabel={agentLabel}
@@ -156,6 +158,7 @@ export function NativeChatMcpTray({
 }
 
 type McpTrayViewProps = {
+  outcomes?: React.ReactNode
   state: AgentSessionMcpPanelState
   agentLabel: string
   runtime: 'local' | 'remote'
@@ -280,6 +283,7 @@ export function NativeChatMcpTrayView(props: McpTrayViewProps): React.JSX.Elemen
             )}
           </p>
         ) : null}
+        {props.outcomes}
         {listed ? <McpTrayList {...props} /> : null}
         {props.manageServers ? (
           <div className="flex h-8 items-center border-t border-border px-3">

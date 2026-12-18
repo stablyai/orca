@@ -15,8 +15,7 @@ import {
   type AgentSessionMcpAppCallToolResult,
   type AgentSessionMcpAppDocumentResult,
   type AgentSessionMcpAppModelContextResult,
-  type AgentSessionMcpAppReadResourceResult,
-  type AgentSessionMcpAppRequestResult
+  type AgentSessionMcpAppReadResourceResult
 } from '../../../../../../shared/rpc-contract/structured-agent-session/structured-agent-session-mcp-app-params'
 import { mcpAppDocumentPage } from '../../../../../../shared/native-chat/mcp-apps/mcp-app-document-pages'
 import { guardMcpAppAction } from '../../../../../native-chat/mcp-apps/mcp-app-action-guard'
@@ -29,43 +28,21 @@ import { readMcpAppSnapshot } from '../../../../../native-chat/mcp-apps/mcp-app-
 import {
   acknowledgeMcpAppCall,
   checkMcpAppCall,
+  recoverMcpAppCalls,
   reserveMcpAppAdmission,
-  runMcpAppCall,
-  McpAppToolOutcomeUnknown
+  runMcpAppCall
 } from '../../../../../native-chat/mcp-apps/mcp-app-tool-outcome'
-import { McpAppConfirmationRequired } from '../../../../../native-chat/mcp-apps/mcp-app-confirmation'
+import { answerMcpAppRequest } from './structured-agent-session-mcp-app-answer'
 import {
   inspectMcpAppModelContext,
   MCP_APP_MODEL_CONTEXT_MAX_BYTES,
   setMcpAppModelContext
 } from '../../../../../native-chat/mcp-apps/mcp-app-model-context'
 import { defineMethod } from '../../../core'
-import { requireStructuredSessionHost } from '../creation/structured-agent-session-gate'
-
-async function answer<T>(
-  run: () => Promise<T>
-): Promise<
-  AgentSessionMcpAppRequestResult<T> | Extract<AgentSessionMcpAppCallToolResult, { ok: false }>
-> {
-  try {
-    return { ok: true, value: await run() }
-  } catch (error) {
-    if (error instanceof McpAppToolOutcomeUnknown) {
-      return {
-        ok: false,
-        message: error.message,
-        unknownOutcome: true,
-        ...(error.previousTool && { previousTool: error.previousTool }),
-        ...(error.attemptId && { attemptId: error.attemptId }),
-        ...(error.receipt && { receipt: error.receipt })
-      }
-    }
-    if (error instanceof McpAppConfirmationRequired) {
-      return { ok: false, message: error.message, confirm: { tool: error.tool } }
-    }
-    return { ok: false, message: error instanceof Error ? error.message : String(error) }
-  }
-}
+import {
+  requireInstalledStructuredHost,
+  requireStructuredSessionHost
+} from '../creation/structured-agent-session-gate'
 
 // Only HTML is needed beyond page one. Retain at most four bounded documents, never tool data.
 const pagedHtml = new BoundedMap<string, string>({
@@ -162,8 +139,22 @@ export const STRUCTURED_AGENT_SESSION_MCP_APP_METHODS = [
     share: 'not-shared',
     params: AgentSessionMcpAppCallToolParams,
     handler: async (params, ctx): Promise<AgentSessionMcpAppCallToolResult> => {
-      const { sessionId, itemId, viewId } = params
-      const reply = await answer(async () => {
+      const { sessionId } = params
+      if ('inspectChatOutcomes' in params || 'acknowledgeChatOutcome' in params) {
+        const host = await requireInstalledStructuredHost(ctx, sessionId)
+        const outcomes = await recoverMcpAppCalls(sessionId, params, () => {
+          if (
+            host !== requireStructuredSessionHost(ctx, sessionId) ||
+            !host.deps.store.getRecord(sessionId) ||
+            host.deps.store.deletedChats.hasSession(sessionId)
+          ) {
+            notAnApp()
+          }
+        })
+        return { ok: true, value: { content: [] }, outcomes }
+      }
+      const { itemId, viewId } = params
+      const reply = await answerMcpAppRequest(async () => {
         // Receipts settle an existing effect even while new provider actions are paused.
         const viewKey = (legacyRow?: string) => ({
           sessionId,
@@ -175,13 +166,13 @@ export const STRUCTURED_AGENT_SESSION_MCP_APP_METHODS = [
           if (params.legacyRow !== undefined && params.legacyRow !== app.legacyRow) {
             return notAnApp()
           }
-          using _inspection = reserveMcpAppAdmission(viewKey().view)
+          using _inspection = reserveMcpAppAdmission(viewKey().view, sessionId)
           await ('inspectOutcome' in params
             ? checkMcpAppCall(viewKey(app.legacyRow))
             : acknowledgeMcpAppCall(viewKey(app.legacyRow), params.acknowledge))
           return { result: { content: [] }, receipt: undefined }
         }
-        using _admission = reserveMcpAppAdmission(viewKey().view)
+        using _admission = reserveMcpAppAdmission(viewKey().view, sessionId)
         using action = guardMcpAppAction(sessionId, itemId, viewId)
         const { app, agent, legacyRow } = await actionableApp(
           ctx,
@@ -243,7 +234,7 @@ export const STRUCTURED_AGENT_SESSION_MCP_APP_METHODS = [
       },
       ctx
     ) =>
-      answer(async () => {
+      answerMcpAppRequest(async () => {
         using action = guardMcpAppAction(sessionId, itemId, viewId)
         if (inspect || removeIf !== undefined) {
           const app = (await appOfRow(ctx, sessionId, itemId, viewId)) ?? notAnApp()
@@ -289,7 +280,7 @@ export const STRUCTURED_AGENT_SESSION_MCP_APP_METHODS = [
     share: 'not-shared',
     params: AgentSessionMcpAppReadResourceParams,
     handler: ({ sessionId, itemId, viewId, legacyRow, uri }, ctx) =>
-      answer(async () => {
+      answerMcpAppRequest(async () => {
         using action = guardMcpAppAction(sessionId, itemId, viewId)
         const { app, agent } = await actionableApp(
           ctx,
