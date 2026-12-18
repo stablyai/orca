@@ -1,6 +1,9 @@
 import { useEffect, useMemo } from 'react'
 import { create } from 'zustand'
-import type { PluginHostListEntry } from '../../../../../shared/plugins/plugin-list-entry'
+import type {
+  PluginHostListEntry,
+  PluginHostPanel
+} from '../../../../../shared/plugins/plugin-list-entry'
 import type { PluginStatusBarItemAlignment } from '../../../../../shared/plugins/contributions/plugin-status-bar-item-contribution'
 import type { PluginStatusBarOverrides } from '../../../../../shared/plugins/contributions/plugin-status-bar-state'
 import type { PluginDeclarativeTone } from '../../../../../shared/plugins/declarative/plugin-declarative-catalog'
@@ -20,6 +23,7 @@ export type ActivePluginStatusBarItem = {
   pluginName: string
   text?: string
   icon?: string
+  iconPath?: PluginHostPanel['iconPath']
   alignment: PluginStatusBarItemAlignment
   tone: PluginDeclarativeTone
   tooltip: string
@@ -56,7 +60,7 @@ export function collectPluginStatusBarItems(
   return plugins.filter(isLivePlugin).flatMap((plugin) =>
     (plugin.statusBarItems ?? []).flatMap((declared) => {
       const item = { ...declared, ...overrides[plugin.pluginKey]?.[declared.id] }
-      if (item.visible === false || (!item.text && !item.icon)) {
+      if (item.visible === false || (!item.text && !item.icon && !item.iconPath)) {
         return []
       }
       const command = plugin.commands.find((candidate) => candidate.id === declared.command)
@@ -68,6 +72,7 @@ export function collectPluginStatusBarItems(
           pluginName,
           ...(item.text ? { text: item.text } : {}),
           ...(item.icon ? { icon: item.icon } : {}),
+          ...(item.iconPath ? { iconPath: item.iconPath } : {}),
           alignment: declared.alignment ?? 'right',
           tone: item.tone ?? 'neutral',
           tooltip: item.tooltip || pluginName,

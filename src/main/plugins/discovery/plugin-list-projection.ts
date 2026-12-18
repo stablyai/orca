@@ -96,7 +96,8 @@ export function projectPluginPanelRetention(
   return panel.whenHidden === 'keep' && panel.ui !== 'components' ? { retainWhenHidden: true } : {}
 }
 
-/** A name stays in `icon`; a path icon goes to `iconPath` so older clients never see an object. */
+/** A name stays in `icon`; a path icon goes to `iconPath` so older clients never see an object.
+ *  Status bar items split theirs the same way. */
 export function projectPluginPanelIcon(
   icon: PluginPanelContribution['icon']
 ): Pick<PluginHostPanel, 'icon' | 'iconPath'> {
@@ -270,7 +271,10 @@ export async function buildPluginList(
           keybindings: command.keybindings,
           ...(command.replaces ? { replaces: command.replaces } : {})
         })),
-        statusBarItems: plugin.manifest.contributes.statusBarItems,
+        statusBarItems: plugin.manifest.contributes.statusBarItems.map(({ icon, ...item }) => ({
+          ...item,
+          ...projectPluginPanelIcon(icon)
+        })),
         hooks: plugin.manifest.contributes.hooks.map((hook) => hook.event),
         hasWorker: Boolean(plugin.manifest.main),
         mcpServers: plugin.manifest.contributes.mcpServers.map(pluginMcpServerListing),
