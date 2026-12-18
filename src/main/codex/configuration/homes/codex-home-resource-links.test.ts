@@ -261,12 +261,22 @@ describe('syncSystemCodexResourcesIntoManagedHome source switching', () => {
       code: 'UNKNOWN'
     })
     vi.mocked(fsPromises.realpath).mockRejectedValue(nativeError)
-    vi.spyOn(realpath, 'native').mockImplementation((...args: unknown[]) => {
-      const callback = args.at(-1)
-      if (typeof callback === 'function') {
-        ;(callback as (error: NodeJS.ErrnoException) => void)(nativeError)
+    type RealpathCallback = (err: NodeJS.ErrnoException | null, resolvedPath: string) => void
+    vi.spyOn(realpath, 'native').mockImplementation(
+      (
+        _path,
+        optionsOrCallback:
+          | RealpathCallback
+          | string
+          | { encoding?: string | null }
+          | null
+          | undefined,
+        maybeCallback?: RealpathCallback
+      ) => {
+        const callback = typeof optionsOrCallback === 'function' ? optionsOrCallback : maybeCallback
+        callback?.(nativeError, '')
       }
-    })
+    )
 
     try {
       await syncSystemCodexResourcesIntoManagedHome(managed, source)
