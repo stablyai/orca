@@ -77,3 +77,13 @@ export function repoAgentAccountsEqual(
   }
   return left.mode === 'ask' || (right.mode === 'account' && left.accountId === right.accountId)
 }
+
+export function claudeAccountPinningUnsupportedReason(input: {
+  connectionId?: string | null
+  wsl: boolean
+}): 'ssh' | 'wsl' | null {
+  if (input.connectionId) {
+    return 'ssh'
+  }
+  return input.wsl ? 'wsl' : null
+}

@@ -1,4 +1,5 @@
 import { bindWorkerRuntime } from '../../orchestration/workers/launch/worker-runtime'
+import { isClaudeChatBlockedByProjectPin } from '../../../claude-accounts/project-claude-account-chat-block'
 import { crewChatStatusChange } from '../../orchestration/crew/crew-changes'
 import { resolveHostStructuredAgentLaunchEnvironment } from '../launch/structured-agent-launch-support'
 import {
@@ -160,6 +161,8 @@ export async function ensureRuntimeStructuredAgentSessionHost(
       ),
       claudeCliFlags: claudeCliFlagSupport,
       usageLimitAutoContinue: context.usageLimitAutoContinueHostDeps(),
+      isClaudeProjectAccountPinned: (location) =>
+        isClaudeChatBlockedByProjectPin({ repos: context.requireStore().getRepos(), ...location }),
       isWorkspaceGone: (workspaceId, hostId) =>
         workspaceRecordGone(context.requireStore(), workspaceId, hostId),
       idleSweep: {

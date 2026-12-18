@@ -1,6 +1,9 @@
 import type { Repo } from '../../../../shared/repository/repo-types'
 import type { ClaudeManagedAccountSummary } from '../../../../shared/agent-accounts/managed-account-types'
-import type { ProjectClaudeAccountPreference } from '../../../../shared/claude/project-claude-account-preference'
+import {
+  claudeAccountPinningUnsupportedReason as pinningUnsupportedReason,
+  type ProjectClaudeAccountPreference
+} from '../../../../shared/claude/project-claude-account-preference'
 import type { ProjectExecutionRuntimeResolution } from '../../../../shared/execution-host/project-execution-runtime'
 import { translate } from '@/i18n/i18n'
 import { getLocalRepoProjectExecutionRuntimeContext } from '@/runtime/hosts/preflight/local-preflight-context'
@@ -70,10 +73,10 @@ export function claudeAccountPinningUnsupportedReason(
   repo: Repo,
   projectRuntime?: ProjectExecutionRuntimeResolution
 ): 'ssh' | 'wsl' | null {
-  if (repo.connectionId) {
-    return 'ssh'
-  }
-  return targetsWsl(projectRuntime) ? 'wsl' : null
+  return pinningUnsupportedReason({
+    connectionId: repo.connectionId,
+    wsl: targetsWsl(projectRuntime)
+  })
 }
 
 export const CLAUDE_PINNING_SUPPORT_FIELDS = [
