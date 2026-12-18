@@ -263,7 +263,10 @@ export function editIpynbJson(
       if (restore) {
         changes.attachments = restore.json ?? null
         const value = restore.guard ? JSON.stringify(restore.guard) : null
-        changes.metadata = (pos, d) => object(pos, { [restore.key]: value }, d)
+        changes.metadata = (pos, d) =>
+          text[pos] === '{'
+            ? object(pos, { [restore.key]: value }, d)
+            : { end: pos < 0 ? 0 : afterValue(text, pos), text: null }
       }
     }
     return object(start, changes, depth)

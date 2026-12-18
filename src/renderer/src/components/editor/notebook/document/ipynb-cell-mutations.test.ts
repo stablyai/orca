@@ -103,6 +103,18 @@ it('keeps attachments through a code edit without leaving them on an ID-less cod
   })
 })
 
+it('round-trips a readable image next to a malformed attachment', () => {
+  const attachments = { 'chart.png': { 'image/png': 'YWJj' }, other: null }
+  const cell = {
+    cell_type: 'markdown',
+    source: ['![chart](attachment:chart.png)'],
+    metadata: {},
+    attachments
+  }
+  const code = updateIpynbCellKind(bashNotebook([cell]), 0, 'code')
+  expect(cellAt(updateIpynbCellKind(code, 0, 'markdown'), 0).attachments).toEqual(attachments)
+})
+
 it('leaves attachment-like metadata on a text cell that never had attachments', () => {
   const metadata = {
     'orca.textCellAttachments': { version: 1, json: '{}' },

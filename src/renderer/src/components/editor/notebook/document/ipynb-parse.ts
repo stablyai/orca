@@ -176,7 +176,11 @@ function cellAttachments(
 ): Pick<IpynbCell, 'attachments' | 'textAttachmentStorage'> {
   const metadata = cell.metadata
   const attachments = isRecord(cell.attachments) ? cell.attachments : undefined
-  if (!isRecord(metadata) || (!attachments && Object.hasOwn(cell, 'attachments'))) {
+  // Keep partially readable bundles in place if we could not restore them.
+  if (
+    !isRecord(metadata) ||
+    (Object.hasOwn(cell, 'attachments') && !isAttachmentBundle(attachments))
+  ) {
     return attachments ? { attachments } : {}
   }
 
@@ -261,28 +265,29 @@ export function restoreTextAttachments(
   return { key: guard.key, guard: depth ? { version: 1, preserve: saved.key, depth } : undefined }
 }
 
+function isAttachmentBundle(attachments: unknown): attachments is Record<string, unknown> {
+  return (
+    isRecord(attachments) &&
+    Object.values(attachments).every(
+      (bundle) =>
+        isRecord(bundle) &&
+        Object.entries(bundle).every(
+          ([mime, data]) =>
+            /^application\/(?:.*\+)?json$/.test(mime) ||
+            typeof data === 'string' ||
+            (Array.isArray(data) && data.every((part) => typeof part === 'string'))
+        )
+    )
+  )
+}
+
 function parseTextCellAttachments(json: string): Record<string, unknown> | undefined {
   try {
     const attachments: unknown = JSON.parse(json)
-    if (
-      isRecord(attachments) &&
-      Object.values(attachments).every(
-        (bundle) =>
-          isRecord(bundle) &&
-          Object.entries(bundle).every(
-            ([mime, data]) =>
-              /^application\/(?:.*\+)?json$/.test(mime) ||
-              typeof data === 'string' ||
-              (Array.isArray(data) && data.every((part) => typeof part === 'string'))
-          )
-      )
-    ) {
-      return attachments
-    }
+    return isAttachmentBundle(attachments) ? attachments : undefined
   } catch {
     return undefined
   }
-  return undefined
 }
 
 function parseCell(rawCell: unknown, fallbackLanguage: string): IpynbCell | null {
