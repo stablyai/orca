@@ -35833,7 +35833,8 @@
     "mergeOptions": "Merge options",
     "mergeMethod": "Merge method",
     "inMergeQueue": "In merge queue",
-    "leaveQueue": "Leave queue"
+    "leaveQueue": "Leave queue",
+    "loadingDescription": "Loading description…"
   },
   "projectSetup": {
     "absolutePath": "Project path must be an absolute path",

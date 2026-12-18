@@ -32,6 +32,7 @@ export type ChecksPanelActiveContentModel = Pick<
   | 'editingTitle'
   | 'gitLabPipelineCheck'
   | 'isFixingChecksWithAI'
+  | 'isPanelVisible'
   | 'isRefreshing'
   | 'isResolvingConflictsWithAI'
   | 'pendingCommentResolutionRef'
