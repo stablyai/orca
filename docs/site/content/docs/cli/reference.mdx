@@ -359,7 +359,7 @@ Refs such as `@e3` come from `snapshot`. Re-snapshot after navigation, tab switc
 
 `snapshot --interactive` lists only controls and links, `--delta` returns only what changed since the last `--delta` snapshot, and `--selector <css>` or `--depth <n>` narrow the tree. `screenshot`, `full-screenshot` and `pdf` save the file where the CLI runs and print its path; `screenshot` is in CSS pixels in Orca's desktop browser.
 
-`record start` and `record stop` save a `.webm` or `.mp4` video of the tab on the Orca host, which needs ffmpeg on its PATH. Both need `--page`, the same id for each, so `record stop` reaches the tab that is recording. Run `record stop` within 10 minutes (Orca's default idle limit) of the last command on that page; commands on other pages don't count, and Orca closes a page's browser session left idle that long, which can end the take before it is saved.
+`record start` and `record stop` save a `.webm` or `.mp4` video of the tab on the Orca host, which needs ffmpeg on its PATH. Both need `--page`, the same id for each, so `record stop` reaches the tab that is recording. While a take runs, Orca keeps that page's browser session open for up to an hour; a take left running longer than that can end before it is saved.
 
 Tab and capture commands:
 

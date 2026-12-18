@@ -255,6 +255,12 @@ export class AgentBrowserBridge extends AgentBrowserBridgeInteractionCommands {
     })
   }
 
+  protected async pingRecordingSession(sessionName: string): Promise<void> {
+    await this.enqueueDesktopPageWork(sessionName, async () => {
+      await this.execAgentBrowser(sessionName, ['get', 'url'])
+    })
+  }
+
   async exec(
     command: string,
     worktreeId?: string,
@@ -271,9 +277,11 @@ export class AgentBrowserBridge extends AgentBrowserBridgeInteractionCommands {
         try {
           const result = await this.execAgentBrowser(sessionName, args, { cliArgv: true })
           this.notePassthroughFrameScope(sessionName, target.webContentsId, args, result)
+          this.recordingKeepalive.noteCommand(sessionName, args, true)
           return result
         } catch (error) {
           this.notePassthroughFrameScope(sessionName, target.webContentsId, args, undefined, true)
+          this.recordingKeepalive.noteCommand(sessionName, args, false)
           throw error
         }
       },

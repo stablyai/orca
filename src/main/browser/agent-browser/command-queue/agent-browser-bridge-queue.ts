@@ -287,7 +287,10 @@ export abstract class AgentBrowserBridgeQueue extends AgentBrowserBridgeActionEf
   }
 
   /** Serialize desktop cleanup with commands on the same page. */
-  private enqueueDesktopPageWork(sessionName: string, work: () => Promise<void>): Promise<unknown> {
+  protected enqueueDesktopPageWork(
+    sessionName: string,
+    work: () => Promise<void>
+  ): Promise<unknown> {
     return new Promise((resolve, reject) => {
       let queue = this.commandQueues.get(sessionName)
       if (!queue) {

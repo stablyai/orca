@@ -6,8 +6,18 @@ import type { AgentBrowserCleanupOptions } from './agent-browser-cleanup-options
 import { AGENT_BROWSER_CLEANUP_TIMEOUT_MS } from './agent-browser-cleanup-options'
 import { waitForAgentBrowserSessionExit } from './agent-browser-session-reset'
 import { runOutsideRemoteCliBrowserScope } from '../../../runtime/desktop-browser-bridge/remote-cli-browser-scope'
+import { AgentBrowserRecordingKeepalive } from './agent-browser-recording-keepalive'
 
 export abstract class AgentBrowserBridgeLifecycle extends AgentBrowserBridgeRawProcess {
+  protected readonly recordingKeepalive = new AgentBrowserRecordingKeepalive({
+    idleTimeoutMs: this.agentBrowserIdleTimeoutMs,
+    lastCommandAt: (sessionName) => this.sessions.get(sessionName)?.lastCommandAt,
+    ping: (sessionName) => this.pingRecordingSession(sessionName)
+  })
+
+  /** A read-only command in the page's turn, which resets the daemon's idle timer. */
+  protected abstract pingRecordingSession(sessionName: string): Promise<void>
+
   async onTabClosed(webContentsId: number): Promise<void> {
     const browserPageId = this.resolveTabIdSafe(webContentsId)
     const owningWorktreeId = browserPageId
@@ -174,6 +184,8 @@ export abstract class AgentBrowserBridgeLifecycle extends AgentBrowserBridgeRawP
     sessionName: string,
     options: AgentBrowserCleanupOptions = { closeTimeoutMs: AGENT_BROWSER_CLEANUP_TIMEOUT_MS }
   ): Promise<void> {
+    // Closing the daemon ends any take in it.
+    this.recordingKeepalive.stop(sessionName)
     const pendingDestruction = this.pendingSessionDestruction.get(sessionName)
     if (pendingDestruction) {
       await pendingDestruction
