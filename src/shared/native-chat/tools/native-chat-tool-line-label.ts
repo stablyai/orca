@@ -13,7 +13,6 @@ import {
 } from './native-chat-tool-input-text'
 import {
   createNormalizedToolInputDisplay,
-  createToolInputDisplay,
   normalizeToolInput,
   summarizeToolInput
 } from './native-chat-tool-summary'
@@ -153,6 +152,25 @@ function markdownOpeningLine(field: 'plan' | 'reason') {
 const planOpeningLine = markdownOpeningLine('plan')
 const reasonOpeningLine = markdownOpeningLine('reason')
 
+/** What a call says about itself when it names no path and no command: why it runs. */
+function readableArgument(input: unknown): string | null {
+  if (!isRecord(input)) {
+    return null
+  }
+  const entries = Object.entries(input)
+  const inner =
+    entries.length === 1 && entries[0][0] === 'Arguments' ? normalizeToolInput(entries[0][1]) : null
+  const envelope = isRecord(inner) ? inner : input
+  for (const key of ['toolSummary', 'thought', 'current_step']) {
+    const text = envelope[key]
+    const summary = typeof text === 'string' && text.trim() ? summarizeToolInput(text.trim()) : ''
+    if (summary) {
+      return summary
+    }
+  }
+  return null
+}
+
 type NativeChatTaskRow = {
   running: NativeChatToolRowVerb
   completed: NativeChatToolRowVerb
@@ -204,28 +222,21 @@ export function nativeChatToolLineLabel(
     (call.state === 'completed' || result !== undefined)
   const failed = call.state === 'failed' || result?.isError === true
 
+  const input = normalizeToolInput(call.input)
+
   if (taskRow) {
     const verb = running ? taskRow.running : completed ? taskRow.completed : null
-    const input = normalizeToolInput(call.input)
     const taskTarget = isRecord(input) ? taskRow.target(input) : null
-    if (taskTarget !== null) {
-      const target = taskTarget ? clipAtWord(taskTarget, MAX_TOOL_PREVIEW_LENGTH) : ''
-      return {
-        verb,
-        target,
-        title: target,
-        command: false,
-        filePath: null,
-        fullCommand: null,
-        commandDetail: null,
-        commandLanguage: null
-      }
-    }
-    const fallback = createNormalizedToolInputDisplay(input)
+    const fallback = taskTarget === null ? createNormalizedToolInputDisplay(input) : null
+    const target = fallback
+      ? fallback.label
+      : taskTarget
+        ? clipAtWord(taskTarget, MAX_TOOL_PREVIEW_LENGTH)
+        : ''
     return {
       verb,
-      target: fallback.label,
-      title: fallback.filePath ?? fallback.label,
+      target,
+      title: fallback?.filePath ?? target,
       command: false,
       filePath: null,
       fullCommand: null,
@@ -234,7 +245,7 @@ export function nativeChatToolLineLabel(
     }
   }
 
-  const display = createToolInputDisplay(call.input)
+  const display = createNormalizedToolInputDisplay(input)
   const phase = { running, completed, failed }
   let fullCommand: string | null = null
   let commandDetail: string | null = null
@@ -303,6 +314,19 @@ export function nativeChatToolLineLabel(
     if (plainCommand && plainCommand !== target) {
       commandDetail = plainCommand
       title = plainCommand
+    }
+  }
+  // A call no branch or primary argument named still names itself: an envelope or MCP summary beats JSON.
+  if (
+    display.filePath === null &&
+    fullCommand === null &&
+    target === display.label &&
+    display.label === summarizeToolInput(input)
+  ) {
+    const summary = readableArgument(input)
+    if (summary !== null) {
+      target = summary
+      title = display.filePath ?? summary
     }
   }
   return { verb, target, title, command, filePath, fullCommand, commandDetail, commandLanguage }
