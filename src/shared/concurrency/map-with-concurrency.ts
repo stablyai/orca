@@ -113,6 +113,45 @@ export function forEachWithConcurrency<T>(
   ).then(() => undefined)
 }
 
+/** Each free worker takes the next item of the key with the fewest running, so a key whose items
+ * never settle holds at most its share of workers while other keys still have work. */
+export function forEachFairlyWithConcurrency<T>(
+  items: readonly T[],
+  limit: number,
+  keyOf: (item: T) => string,
+  fn: (item: T) => Promise<void>
+): Promise<void> {
+  const groups = new Map<string, { queued: T[]; running: number }>()
+  for (const item of items) {
+    const key = keyOf(item)
+    const group = groups.get(key) ?? { queued: [], running: 0 }
+    group.queued.push(item)
+    groups.set(key, group)
+  }
+  const nextGroup = () => {
+    let best: { queued: T[]; running: number } | undefined
+    for (const group of groups.values()) {
+      if (group.queued.length > 0 && (!best || group.running < best.running)) {
+        best = group
+      }
+    }
+    return best
+  }
+  return Promise.all(
+    Array.from({ length: concurrencyWorkerCount(limit, items.length) }, async () => {
+      for (let group = nextGroup(); group; group = nextGroup()) {
+        const item = group.queued.shift() as T
+        group.running += 1
+        try {
+          await fn(item)
+        } finally {
+          group.running -= 1
+        }
+      }
+    })
+  ).then(() => undefined)
+}
+
 // Why: a worker that throws before returning must reject like the queued path; an async wrapper
 // would cost an extra promise per item.
 function startWorker<T, R>(
