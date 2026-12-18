@@ -128,6 +128,8 @@ export const PeerMailRelayPayload = lazyZodSchema(() =>
     fromAddress: z.string().min(1),
     subject: z.string(),
     body: z.string(),
+    /** Optional urgency; an older Orca omits it. */
+    priority: z.enum(['normal', 'high', 'urgent']).optional(),
     threadId: z.string().nullable(),
     /** The message this answers. Every reply an Orca sends names it; an older Orca omits it. */
     replyTo: LINE.optional(),

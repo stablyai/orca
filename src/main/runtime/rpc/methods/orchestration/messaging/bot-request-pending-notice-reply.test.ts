@@ -14,6 +14,8 @@ import { testOrcaSessionId } from '../../../../../../shared/agent-session/identi
 import { setStructuredAgentSessionHost } from '../../../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import { OrchestrationStructuredMailboxPointerDelivery } from '../../../../orchestration/mailbox/structured-pointer/structured-mailbox-pointer-delivery'
 import { orchestrationMailNotice } from '../../../../../../shared/agent-session/journal/agent-session-message-source'
+import { storePulledPeerReply } from '../../../../orchestration/federation/peer-mail/peer-reply-store'
+import { PeerMailRelayPayload } from '../../../../../../shared/rpc-contract/orchestration/orchestration-peer-mail-params'
 
 // The pending notice's advice must start the failed chat's turn when its sender follows it, from
 // whichever mailbox Orca's own routing delivered the notice to.
@@ -126,7 +128,7 @@ it('a worker replies to the notice in its Dispatch mailbox', async () => {
   await replyPromptsDocs(WORKER, request, notice)
 })
 
-it('tellSenderNotStarted and tellSenderHeld wake an idle asking chat immediately without parking', async () => {
+function idleRangerDelivery() {
   const rangerMailbox = `orca_session_id:${RANGER_THREAD}`
   const delivered: string[][] = []
   const delivery = new OrchestrationStructuredMailboxPointerDelivery({
@@ -155,6 +157,11 @@ it('tellSenderNotStarted and tellSenderHeld wake an idle asking chat immediately
       watchJournal: () => () => {}
     }
   })
+  return { rangerMailbox, delivered, delivery }
+}
+
+it('tellSenderNotStarted and tellSenderHeld wake an idle asking chat immediately without parking', async () => {
+  const { rangerMailbox, delivered, delivery } = idleRangerDelivery()
 
   const { notice: notStarted } = await notStartedNotice(RANGER_THREAD)
   expect(notStarted.priority).toBe('high')
@@ -177,4 +184,74 @@ it('tellSenderNotStarted and tellSenderHeld wake an idle asking chat immediately
   expect(heldNotice.priority).toBe('high')
   await new Promise<void>((resolve) => delivery.deliverForHandle(rangerMailbox, undefined, resolve))
   expect(delivered).toEqual([[notStarted.id], [heldNotice.id]])
+})
+
+it('pulled paired tellSenderNotStarted and tellSenderHeld wake an idle opener chat even from an older peer', async () => {
+  const { rangerMailbox, delivered, delivery } = idleRangerDelivery()
+  const home = mail.db.openHomePeerMailConversation({
+    environmentId: 'env_peer',
+    peerFingerprint: 'fp_peer',
+    localParty: rangerMailbox,
+    localPaneKey: null
+  })
+  const peerConv = 'peerconv_remote_pending'
+  const ask = async (body: string) => {
+    const asked = await mail.sent(RANGER_THREAD, { to: 'bot:Docs', type: 'question', body })
+    const request = mail.db.getMessageById(asked.message.id)!
+    mail.db.linkPeerMailMessage({
+      conversationId: peerConv,
+      peerFingerprint: 'fp_peer',
+      messageId: request.id,
+      senderLabel: 'Ranger on Opener'
+    })
+    return request
+  }
+
+  const req1 = await ask('first paired question')
+  mail.db.reserveStructuredMailSend({
+    mailbox_handle: docsChat,
+    message_id: req1.id,
+    session_id: DOCS_CHAT,
+    operation_id: 'op-p1',
+    minted_at_ms: 1
+  })
+  expect(
+    tellSenderNotStarted(
+      mail.runtime,
+      mail.db,
+      req1,
+      { sessionId: DOCS_CHAT, operationId: 'op-p1' },
+      { card: false }
+    )
+  ).toBe('told')
+  const req2 = await ask('second paired question')
+  expect(tellSenderHeld(mail.runtime, mail.db, req2)).toBe('told')
+
+  const relayed = mail.db.listFederationRelay({
+    dispatchId: peerConv,
+    direction: 'to_home',
+    afterSequence: 0
+  })
+  expect(relayed).toHaveLength(2)
+  const first = PeerMailRelayPayload.parse(JSON.parse(relayed[0]!.payload))
+  const second = PeerMailRelayPayload.parse(JSON.parse(relayed[1]!.payload))
+  expect(first.priority).toBe('high')
+  expect(second.priority).toBe('high')
+
+  // First notice keeps wire priority (new peer -> new host); second omits it (older peer -> new host).
+  const { priority: _omitted, ...legacyPayload } = second
+  const stored1 = storePulledPeerReply(mail.runtime, mail.db, 'env_peer', {
+    conversationId: home.conversation_id,
+    messageId: relayed[0]!.message_id,
+    payload: relayed[0]!.payload
+  })
+  const stored2 = storePulledPeerReply(mail.runtime, mail.db, 'env_peer', {
+    conversationId: home.conversation_id,
+    messageId: relayed[1]!.message_id,
+    payload: JSON.stringify(legacyPayload)
+  })
+  expect(stored1?.priority).toBe('high')
+  expect(stored2?.priority).toBe('high')
+  await new Promise<void>((resolve) => delivery.deliverForHandle(rangerMailbox, undefined, resolve))
+  expect(delivered).toEqual([[stored1!.id, stored2!.id]])
 })

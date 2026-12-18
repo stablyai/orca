@@ -190,7 +190,7 @@ function deliverNotice(
           notice: { requestId: request.id }
         })
       } else {
-        queuePeerMailNotice(db, conversation.conversation_id, id, reply)
+        queuePeerMailNotice(db, conversation.conversation_id, id, { ...reply, priority: 'high' })
       }
       return true
     })

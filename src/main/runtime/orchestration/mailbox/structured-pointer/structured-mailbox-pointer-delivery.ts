@@ -48,7 +48,9 @@ export class OrchestrationStructuredMailboxPointerDelivery<
     canJoinTurn: async (id) =>
       this.deps.host.canJoinTurn
         ? this.deps.host.canJoinTurn(id)
-        : Boolean(this.deps.host.idle && !(await this.deps.host.idle(id)))
+        : this.deps.host.idle
+          ? !(await this.deps.host.idle(id))
+          : true
   })
   readonly retryEscalation = retryStructuredEscalation({
     getAdmission: () => this.admission,
