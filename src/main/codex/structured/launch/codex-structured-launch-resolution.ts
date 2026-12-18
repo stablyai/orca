@@ -58,6 +58,13 @@ import {
   nothingExchangedOn,
   type SavedProviderTurnReads
 } from '../../../native-chat/agent-session-journal/journal-provider-turn-saved'
+import { codexProfileHomeBinding } from '../../configuration/homes/codex-profile-home-binding'
+import {
+  CODEX_PROFILE_HOME_BINDING_OPTION_ID,
+  CODEX_PROFILE_SESSION_OPTION_ID
+} from '../../../../shared/agent-launch/startup/codex-profile'
+import { readCodexProfileThreadConfig } from './codex-profile-thread-config'
+import { asRecord } from '../../../ai-vault/parsing/session-record-fields'
 
 export type CodexStructuredLaunchPartDeps = {
   resolveLaunchArgs: () => Promise<string[]> | string[]
@@ -177,16 +184,30 @@ export function codexStructuredLaunchPart(
     const preparedSelection = await deps.prepareLaunchAccountHome?.(record, launchDirectory)
     const preparedAccount: CodexPreparedLaunchAccount | null =
       preparedSelection && 'home' in preparedSelection ? preparedSelection : null
-    const selectedHome: AgentSessionAccountHome | null | undefined = preparedAccount
-      ? preparedAccount.home
-      : preparedSelection && !('home' in preparedSelection)
-        ? preparedSelection
-        : null
+    const selectedHome =
+      preparedSelection && 'home' in preparedSelection ? preparedSelection.home : preparedSelection
     const accountHome = selectedHome
       ? requireLegacyAgentSessionAccountHome(selectedHome)
       : recordHome
     const codexHome = accountHome.path || environment?.CODEX_HOME || getSystemCodexHomePath()
     const launchAccount = verifyCodexLaunchAccountBinding(preparedAccount, codexHome)
+    const moving =
+      resumeThreadId &&
+      selectedHome &&
+      !agentSessionAccountHomesEqual(selectedHome, record.accountHome)
+    const profile = record.options?.[CODEX_PROFILE_SESSION_OPTION_ID]
+    const binding = record.options?.[CODEX_PROFILE_HOME_BINDING_OPTION_ID]
+    if (
+      profile &&
+      !resumeThreadId &&
+      binding !== undefined &&
+      binding !== codexProfileHomeBinding(codexHome, launchAccount.accountId)
+    ) {
+      throw new Error('The Codex account changed. Choose the profile again before launching.')
+    }
+    const profileConfig = profile
+      ? await readCodexProfileThreadConfig(codexHome, profile, moving ? recordHome.path : undefined)
+      : null
     const placed = codexPooledRunOf(record.sessionId)
     const kept =
       placed !== null &&
@@ -201,13 +222,7 @@ export function codexStructuredLaunchPart(
     if (basis.start?.current() === false) {
       throw new Error('Codex launch superseded')
     }
-    if (
-      !kept &&
-      !basis.start?.passive &&
-      resumeThreadId &&
-      selectedHome &&
-      !agentSessionAccountHomesEqual(selectedHome, record.accountHome)
-    ) {
+    if (moving && !kept && !basis.start?.passive) {
       if (!(await waitForConfirmedCodexThreadUnload(resumeThreadId))) {
         throw new KeptProviderRelayUnreachableError(record.sessionId, 'tree-close-unproven')
       }
@@ -224,6 +239,11 @@ export function codexStructuredLaunchPart(
     const developerInstructions = await basis.instructions(
       linkedSkillsSection(linkedSkills.projects, [])
     )
+    // The profile's servers reach the thread as its config, so they are the owner's as config.toml's are.
+    const profileServers = asRecord(profileConfig?.mcp_servers) ?? {}
+    const profileStdioNames = Object.keys(profileServers).filter(
+      (name) => asRecord(profileServers[name])?.command !== undefined
+    )
     // Codex merges a same-named server from Orca into one of its own, so that one runs alone.
     // Its tools may take the daemon's front unless the run is kept on a shared server, which has
     // none; a launch given one runs on its own relayed app-server even with sharing on (opener).
@@ -234,7 +254,8 @@ export function codexStructuredLaunchPart(
         { ...environment, CODEX_HOME: codexHome, ORCA_CODEX_HOME: undefined },
         launchDirectory
       )),
-      ...codexArgsMcpServerNames(args)
+      ...codexArgsMcpServerNames(args),
+      ...Object.keys(profileServers)
     ])
     // A front only the skipped host servers needed isn't this launch's: it may share a server.
     if (offered.front !== null && !tools.usesRelay) {
@@ -244,8 +265,12 @@ export function codexStructuredLaunchPart(
       ? codexReadOnlyThreadConfig(basis.readOnly)
       : tools.servers.length > 0
         ? await import('../../../bots/bot-tools-codex').then(
+            // A bot's own servers stay beside the owner's, so one may still be a url server named like the profile's.
             async ({ codexBotToolsThreadConfig, readCodexStdioToolNames }) =>
-              codexBotToolsThreadConfig(tools, await readCodexStdioToolNames(codexHome))
+              codexBotToolsThreadConfig(
+                tools,
+                new Set([...(await readCodexStdioToolNames(codexHome)), ...profileStdioNames])
+              )
           )
         : null
     // Codex saves a thread at its first turn; one that exchanged a turn lost its history, not nothing.
@@ -280,6 +305,7 @@ export function codexStructuredLaunchPart(
           ? {}
           : { permissionPolicy: codexStructuredPermissionPolicy(basis.permissionMode ?? 'ask') }),
         ...(model ? { model } : {}),
+        ...(profileConfig ? { profileConfig } : {}),
         ...(developerInstructions ? { developerInstructions } : {}),
         ...(visuals ? { visuals } : {}),
         // Refused even empty: a project linked later must then reach it as a list with paths.

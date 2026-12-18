@@ -32,6 +32,7 @@ type InstalledAgentsRuntime = Pick<
 type AgentHostRead =
   | { method: 'preflight.installedAgents' }
   | { method: 'preflight.agentModels'; agent: string }
+  | { method: 'preflight.codexProfiles' }
 
 export async function readOnWorkspaceAgentHost(
   runtime: InstalledAgentsRuntime,
@@ -97,7 +98,9 @@ export async function readOnWorkspaceAgentHost(
             'incompatible_runtime',
             read.method === 'preflight.agentModels'
               ? 'Update Orca on the workspace host to list its agent models.'
-              : 'Update Orca on the workspace host to list its installed agents.'
+              : read.method === 'preflight.codexProfiles'
+                ? 'Update Orca on the workspace host to list its Codex profiles.'
+                : 'Update Orca on the workspace host to list its installed agents.'
           )
         }
         if (

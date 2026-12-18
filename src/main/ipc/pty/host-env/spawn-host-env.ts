@@ -16,9 +16,9 @@ import {
   awaitWslAgentPluginGuestReadiness,
   loadWslHookRelayManager
 } from '../../../agent-hooks/wsl-relay/lazy-wsl-hook-relay'
-import type { CodexSessionResumePreparation } from '../../../codex/history/resume/codex-session-resume-home'
 import type { CodexAccountSelectionTarget } from '../../../../shared/agent-accounts/codex/codex-selection-lane'
 import { isSafePtySessionId } from '../../../daemon/sessions/pty-session-id'
+import { codexProfileLaunchEnv, type CodexProfileLaunchHost } from './codex-profile-launch-check'
 import type { IPtyProvider } from '../../../providers/pty/provider-contract'
 import { stampWslOrchestrationCompatibilityHost } from '../../../pty/shell-startup/wsl-orca-env'
 import { getRuntimeSourceStamp } from '../../../runtime/hosts/platform-probe/host-descriptor'
@@ -34,49 +34,15 @@ import {
   shouldSkipCodexHomeEnvForWindowsShell,
   shouldStripInheritedOrcaCodexHome
 } from './codex-home'
-import {
-  bindCodexResumeDispatchValidator,
-  shouldSkipCodexResumePrep,
-  type CodexResumeLaunch,
-  type PrepareCodexResumeHomeArgs,
-  type PreparedCodexResumeHome
-} from './codex-resume'
+import { bindCodexResumeDispatchValidator, isLiveCodexReattach } from './codex-resume'
 import { inheritOmpLaunchEnvironment } from './omp-launch-environment'
 import { promoteAgentTeamsShimPath } from './path'
-import type { GetSelectedCodexHomePath } from './types'
+import type { GetSelectedCodexHomePath, PtySpawnCodexResumeDeps, PtySpawnHostEnv } from './types'
 import { clearProviderPtyState } from '../provider/state-cleanup'
 
-export type PtySpawnCodexResumeDeps = {
-  prepareCodexResumeHome: (args: PrepareCodexResumeHomeArgs) => PreparedCodexResumeHome | null
-  resolveCodexResumeLaunch: (
-    command: string | undefined,
-    prepared: PreparedCodexResumeHome
-  ) => Promise<CodexResumeLaunch>
-  noCodexResumeLaunch: (command: string | undefined) => CodexResumeLaunch
-  reconcileSharedRuntimeResumeHome: (
-    resumeHome: Extract<CodexSessionResumePreparation, { outcome: 'resume' }>,
-    resolveCurrent: () => string | null | Promise<string | null>
-  ) => Promise<string>
-  stripSequencedStartupResumeArgv: <T extends Record<string, string> | undefined>(
-    env: T,
-    launch: CodexResumeLaunch
-  ) => T
-}
+export type { PtySpawnCodexResumeDeps, PtySpawnHostEnv } from './types'
 
-export type PtySpawnHostEnv = {
-  codexResumeLaunch: CodexResumeLaunch
-  launchCommand: string | undefined
-  /** Environment before host injection; window commits report this snapshot. */
-  baseEnv: Record<string, string> | undefined
-  env: Record<string, string> | undefined
-  selectedCodexHomePath: string | null
-  codexResumeHomeSelected: boolean
-  skipCodexHomeEnv: boolean
-  stripInheritedOrcaCodexHome: boolean
-  validateCodexResumeDispatch?: () => void
-}
-
-type PtySpawnHostEnvArgs = {
+type PtySpawnHostEnvArgs = CodexProfileLaunchHost & {
   launchAgent: TuiAgent | undefined
   command: string | undefined
   resumeProviderSession: AgentProviderSessionMetadata | undefined
@@ -132,8 +98,14 @@ export async function resolvePtySpawnHostEnv(args: PtySpawnHostEnvArgs): Promise
 
 async function resolvePtySpawnHostEnvForAct(args: PtySpawnHostEnvArgs): Promise<PtySpawnHostEnv> {
   const { deps, codexSelectionTarget: target } = args
-  const skipPrepCheck = shouldSkipCodexResumePrep(args)
-  const skipResumePrep = skipPrepCheck instanceof Promise ? await skipPrepCheck : skipPrepCheck
+  const probe = isLiveCodexReattach(args)
+  const live = probe instanceof Promise ? await probe : probe
+  const skipResumePrep =
+    live ||
+    args.preAdopted ||
+    args.attachOnlyView ||
+    args.launchAgent !== 'codex' ||
+    !args.resumeProviderSession
   const codexResumePreparation = skipResumePrep
     ? null
     : deps.prepareCodexResumeHome({
@@ -172,10 +144,7 @@ async function resolvePtySpawnHostEnvForAct(args: PtySpawnHostEnvArgs): Promise<
       requiredCodexHomePath: codexResumeHome?.codexHomePath,
       target,
       resolveCurrent: async () =>
-        getCompatibleSelectedCodexHomePath(
-          target,
-          (await deps.getSelectedCodexHomePath?.(target, baseEnv, { launchesCodex })) ?? null
-        ),
+        getCompatibleSelectedCodexHomePath(target, await selectLaunchCodexHome()),
       resolveAfterUnavailable: async (unavailableManagedHomePath) =>
         getCompatibleSelectedCodexHomePath(
           target,
@@ -187,6 +156,18 @@ async function resolvePtySpawnHostEnvForAct(args: PtySpawnHostEnvArgs): Promise<
     })
     selectedCodexHomePath = resolution instanceof Promise ? await resolution : resolution
   }
+  const codexResumeHomeSelected = Boolean(
+    codexResumeHome && codexHomePathsEqual(selectedCodexHomePath, codexResumeHome.codexHomePath)
+  )
+  const launchEnv = live
+    ? baseEnv
+    : await codexProfileLaunchEnv(
+        args,
+        launchCommand,
+        selectedCodexHomePath,
+        baseEnv,
+        codexResumeHomeSelected
+      )
   const validateCodexResumeDispatch = skipResumePrep
     ? undefined
     : bindCodexResumeDispatchValidator(codexResumeHome, selectedCodexHomePath)
@@ -207,12 +188,10 @@ async function resolvePtySpawnHostEnvForAct(args: PtySpawnHostEnvArgs): Promise<
   const hostEnv: PtySpawnHostEnv = {
     codexResumeLaunch,
     launchCommand,
-    baseEnv,
-    env: baseEnv,
+    baseEnv: launchEnv,
+    env: launchEnv,
     selectedCodexHomePath,
-    codexResumeHomeSelected: Boolean(
-      codexResumeHome && codexHomePathsEqual(selectedCodexHomePath, codexResumeHome.codexHomePath)
-    ),
+    codexResumeHomeSelected,
     skipCodexHomeEnv,
     stripInheritedOrcaCodexHome:
       args.isDaemonHostSpawn &&
@@ -242,7 +221,7 @@ async function resolvePtySpawnHostEnvForAct(args: PtySpawnHostEnvArgs): Promise<
   }
   const wslDistro = target.runtime === 'wsl' ? args.expectedWslDistro : null
   // Preserve caller environment for reused renderer/split requests.
-  const env = { ...baseEnv }
+  const env = { ...launchEnv }
   try {
     await inheritOmpLaunchEnvironment(env, {
       isWsl,

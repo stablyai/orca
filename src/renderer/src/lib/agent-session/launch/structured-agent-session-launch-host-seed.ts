@@ -2,6 +2,7 @@ import {
   notifyStructuredLaunchListeners,
   type StructuredLaunchState
 } from './structured-agent-session-launch-state-store'
+import { profileLaunchSeed } from './structured-agent-session-launch-intent'
 
 /** Each attempt's probe names the seed the paired server's create will use; the picker shows it. */
 export function adoptPairedHostSeed(
@@ -12,6 +13,7 @@ export function adoptPairedHostSeed(
   if (state.intent.params.resumeFrom || state.intent.params.forkFrom) {
     seedOptions = undefined
   }
+  seedOptions = profileLaunchSeed(state.intent, seedOptions)
   const { seedPending, ...selection } = state.selection
   if (!seedPending && JSON.stringify(seedOptions) === JSON.stringify(state.intent.seedOptions)) {
     return

@@ -21,6 +21,58 @@ export const SETUP_WAIT_TIMEOUT_MESSAGE = 'Timed out waiting for setup before st
 export const SETUP_AGENT_SEQUENCE_STARTUP_COMMAND_ENV = 'ORCA_SEQUENCED_STARTUP_COMMAND'
 export const SETUP_AGENT_SEQUENCE_STARTUP_SCRIPT_ENV = 'ORCA_SEQUENCED_STARTUP_SCRIPT'
 export const SETUP_AGENT_SEQUENCE_SETUP_SCRIPT_ENV = 'ORCA_SEQUENCED_SETUP_SCRIPT'
+// Numbered env pairs keep paths as data, including spaces, quotes and newlines.
+export const SETUP_AGENT_SEQUENCE_CODEX_PROFILE_FILE_ENV = 'ORCA_SEQUENCED_CODEX_PROFILE_FILE'
+const changedProfile = `${SETUP_FAILED_MESSAGE_PREFIX}1). Codex profile missing, unreadable or stale after setup. Orca stopped the launch:`
+const posixProfileRecheck = [
+  `for ((i=0; ; i++)); do key=${SETUP_AGENT_SEQUENCE_CODEX_PROFILE_FILE_ENV}_$i; sourceKey=${SETUP_AGENT_SEQUENCE_CODEX_PROFILE_FILE_ENV}_SOURCE_$i;`,
+  'file="${!key-}"; original="${!sourceKey-}"; [ -n "$file" ] || break;',
+  'if [ ! -f "$file" ] || [ ! -r "$file" ] || { [ -n "$original" ] && { [ ! -f "$original" ] || ! cmp -s "$file" "$original"; }; }; then',
+  `echo '${changedProfile}' "$file" >&2; exit 1; fi; done;`
+].join(' ')
+// Keep this in the env script so the encoded gate stays under the pane's command-line budget.
+const POWERSHELL_CODEX_PROFILE_RECHECK = `for ($i = 0; ; $i++) {
+  $file = [Environment]::GetEnvironmentVariable("${SETUP_AGENT_SEQUENCE_CODEX_PROFILE_FILE_ENV}_$i")
+  if (!$file) { break }; $original = [Environment]::GetEnvironmentVariable("${SETUP_AGENT_SEQUENCE_CODEX_PROFILE_FILE_ENV}_SOURCE_$i")
+  try { if (Test-Path -LiteralPath $file -PathType Leaf -ErrorAction Stop) {
+      $actual = (Get-FileHash -LiteralPath $file -ErrorAction Stop).Hash
+      if (!$original -or ($actual -eq (Get-FileHash -LiteralPath $original -ErrorAction Stop).Hash)) { continue }
+    }
+  } catch { [Console]::Error.WriteLine($_.Exception.Message) }
+  [Console]::Error.WriteLine('${changedProfile} ' + $file); exit 1
+}
+`
+
+const posixStartupCommand = `bash -c 'eval "$${SETUP_AGENT_SEQUENCE_STARTUP_SCRIPT_ENV}"'`
+const sequenceGate = 'ORCA_SEQUENCED_GATE'
+const missingStartup = 'Missing sequenced startup command.'
+
+export function isPosixSetupAgentSequenceLaunchCommand(command: string | undefined): boolean {
+  return command === posixStartupCommand
+}
+
+export function matchesSetupAgentGate(
+  env: Record<string, string>,
+  command: string | undefined
+): boolean {
+  try {
+    const gate: unknown = JSON.parse(env[sequenceGate])
+    if (!Array.isArray(gate) || gate.length !== 3) {
+      return false
+    }
+    const [marker, nonce, timeout] = gate
+    if (typeof marker !== 'string' || typeof nonce !== 'string' || !Number.isFinite(timeout)) {
+      return false
+    }
+    const script = env[SETUP_AGENT_SEQUENCE_STARTUP_SCRIPT_ENV]
+    return isPosixSetupAgentSequenceLaunchCommand(command)
+      ? script === buildPosixStartupScript(marker, nonce, timeout)
+      : command === buildWindowsStartupCommand(marker, nonce, timeout) &&
+          script === POWERSHELL_CODEX_PROFILE_RECHECK + getPowerShellAgentWrappers()
+  } catch {
+    return false
+  }
+}
 
 export type SequencedSetupAgentCommands = {
   setupCommand: string
@@ -73,19 +125,15 @@ export function createSequencedSetupAgentCommands(args: {
       ),
       startupCommand: buildWindowsStartupCommand(markerPath, nonce, waitTimeoutSeconds),
       startupEnv: {
+        [sequenceGate]: JSON.stringify([markerPath, nonce, waitTimeoutSeconds]),
         [SETUP_AGENT_SEQUENCE_STARTUP_COMMAND_ENV]: args.startupCommand,
         // Why env: inlined, the wrappers push the encoded gate past the pane's command-line budget.
-        [SETUP_AGENT_SEQUENCE_STARTUP_SCRIPT_ENV]: getPowerShellAgentWrappers()
+        [SETUP_AGENT_SEQUENCE_STARTUP_SCRIPT_ENV]:
+          POWERSHELL_CODEX_PROFILE_RECHECK + getPowerShellAgentWrappers()
       }
     }
   }
 
-  const startupScript = buildPosixStartupScript(
-    args.startupCommand,
-    markerPath,
-    nonce,
-    waitTimeoutSeconds
-  )
   return {
     // Why: long worktree paths can push typed wrappers past a PTY's canonical input cap and drop their submit byte.
     // Not -l: /etc/profile reorders PATH, and the agent must see what setup installed.
@@ -98,10 +146,15 @@ export function createSequencedSetupAgentCommands(args: {
         args.completionToken
       )
     },
-    startupCommand: `bash -c 'eval "$${SETUP_AGENT_SEQUENCE_STARTUP_SCRIPT_ENV}"'`,
+    startupCommand: posixStartupCommand,
     startupEnv: {
+      [sequenceGate]: JSON.stringify([markerPath, nonce, waitTimeoutSeconds]),
       [SETUP_AGENT_SEQUENCE_STARTUP_COMMAND_ENV]: args.startupCommand,
-      [SETUP_AGENT_SEQUENCE_STARTUP_SCRIPT_ENV]: startupScript
+      [SETUP_AGENT_SEQUENCE_STARTUP_SCRIPT_ENV]: buildPosixStartupScript(
+        markerPath,
+        nonce,
+        waitTimeoutSeconds
+      )
     }
   }
 }
@@ -132,7 +185,6 @@ function buildPosixSetupScript(
 }
 
 function buildPosixStartupScript(
-  startupCommand: string,
   markerPath: string,
   nonce: string,
   waitTimeoutSeconds: number
@@ -141,9 +193,8 @@ function buildPosixStartupScript(
   const tmp = quotePosixShellUnlessPlainNoAt(`${markerPath}.tmp`)
   const nonceValue = quotePosixShellUnlessPlainNoAt(nonce)
   const timeout = Math.max(1, Math.floor(waitTimeoutSeconds))
-  const startupSuccessCommand = buildPosixStartupSuccessCommand(startupCommand)
   // Keep the interactive wrapper one line to avoid visible quote-continuation prompts.
-  const script = [
+  return [
     `deadline=$((SECONDS + ${timeout}));`,
     `echo ${quotePosixShellUnlessPlainNoAt(SETUP_WAIT_MESSAGE)} >&2;`,
     'while :; do',
@@ -153,7 +204,11 @@ function buildPosixStartupScript(
     `rm -f ${marker} ${tmp} 2>/dev/null;`,
     // Announce success so “Waiting for setup...” does not linger. Install launch functions only after setup
     // may have supplied codex; a fresh bash does not read Orca’s wrapper.
-    `if [ "$status" = "0" ]; then echo ${quotePosixShellUnlessPlainNoAt(SETUP_COMPLETE_MESSAGE)} >&2;\n${getPosixCodexShellLaunchPreflight() + getPosixClaudeShellFunction()}if [ -n "\${${SETUP_AGENT_SEQUENCE_STARTUP_COMMAND_ENV}:-}" ]; then eval "\$${SETUP_AGENT_SEQUENCE_STARTUP_COMMAND_ENV}"; exit "$?"; else ${startupSuccessCommand}; fi; fi;`,
+    `if [ "$status" = "0" ]; then`,
+    `startup="\${${SETUP_AGENT_SEQUENCE_STARTUP_COMMAND_ENV}:-}";`,
+    `if [ -z "$startup" ]; then echo '${missingStartup}' >&2; exit 1; fi;`,
+    posixProfileRecheck,
+    `echo ${quotePosixShellUnlessPlainNoAt(SETUP_COMPLETE_MESSAGE)} >&2;\n${getPosixCodexShellLaunchPreflight() + getPosixClaudeShellFunction()}eval "$startup"; exit "$?"; fi;`,
     `echo "${SETUP_FAILED_MESSAGE_PREFIX}\${status:-1}); skipping agent startup. See the Setup terminal for details." >&2;`,
     'exit "${status:-1}";',
     'fi;',
@@ -165,51 +220,6 @@ function buildPosixStartupScript(
     'sleep 1;',
     'done'
   ].join(' ')
-
-  return script
-}
-
-function buildPosixStartupSuccessCommand(startupCommand: string): string {
-  if (
-    hasUnquotedPosixCommandSeparator(startupCommand) ||
-    hasLeadingPosixEnvAssignment(startupCommand)
-  ) {
-    return `eval ${quotePosixShellUnlessPlainNoAt(startupCommand)}; exit "$?"`
-  }
-  return `exec ${startupCommand}`
-}
-
-function hasLeadingPosixEnvAssignment(command: string): boolean {
-  return /^[A-Za-z_][A-Za-z0-9_]*=/.test(command.trimStart())
-}
-
-function hasUnquotedPosixCommandSeparator(command: string): boolean {
-  let quote: "'" | '"' | null = null
-  let escaped = false
-  for (const char of command) {
-    if (escaped) {
-      escaped = false
-      continue
-    }
-    if (char === '\\') {
-      escaped = true
-      continue
-    }
-    if (quote) {
-      if (char === quote) {
-        quote = null
-      }
-      continue
-    }
-    if (char === "'" || char === '"') {
-      quote = char
-      continue
-    }
-    if (char === ';' || char === '&' || char === '|' || char === '\n' || char === '\r') {
-      return true
-    }
-  }
-  return false
 }
 
 function buildWindowsSetupCommand(
@@ -286,14 +296,14 @@ function buildWindowsStartupCommand(
     '      }',
     `      $startup = $env:${SETUP_AGENT_SEQUENCE_STARTUP_COMMAND_ENV}`,
     '      if ([string]::IsNullOrWhiteSpace($startup)) {',
-    '        [Console]::Error.WriteLine("Missing sequenced startup command.")',
+    `        [Console]::Error.WriteLine('${missingStartup}')`,
     '        exit 1',
     '      }',
-    `      [Console]::Error.WriteLine(${quotePowerShellLiteral(SETUP_COMPLETE_MESSAGE)})`,
     // This powershell.exe lacks the pane bootstrap's agent wrappers, so 5.1 would split prompts at embedded quotes.
     // Define them after setup, which may install the agent. No FullLanguage guard: setup already needs it.
     `      $wrappers = $env:${SETUP_AGENT_SEQUENCE_STARTUP_SCRIPT_ENV}`,
     `      if ($wrappers) { Invoke-Expression $wrappers; Remove-Item Env:${SETUP_AGENT_SEQUENCE_STARTUP_SCRIPT_ENV} }`,
+    `      [Console]::Error.WriteLine(${quotePowerShellLiteral(SETUP_COMPLETE_MESSAGE)})`,
     '      Invoke-Expression $startup',
     '      if ($global:LASTEXITCODE -ne $null) { exit $global:LASTEXITCODE }',
     '      if (-not $?) { exit 1 }',

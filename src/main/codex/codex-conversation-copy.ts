@@ -1,6 +1,6 @@
 import { TEXT_GENERATION_FAILURE_COPY } from '../../shared/text-generation/text-generation-failure-copy'
 import { codexForkHistory } from './codex-fork-history'
-import { codexForkModelOverrides } from './codex-fork-model-overrides'
+import { codexForkThreadOverrides } from './codex-fork-model-overrides'
 import {
   AgentConversationCopyError,
   AgentConversationCopyStartError,
@@ -197,6 +197,7 @@ export async function copyCodexConversation(
           unit: 'codex-turn' as const,
           ids: sourceTurns.slice(0, prefix.length).map((turn) => turn.id)
         }
+        const overrides = await codexForkThreadOverrides(home, record.options, metadata)
         rpc.signal?.throwIfAborted()
         signal.throwIfAborted()
         dispatched = true
@@ -208,7 +209,7 @@ export async function copyCodexConversation(
             cwd,
             // A copy is a user thread too, so its Full Access turns show a server's form.
             threadSource: 'user',
-            ...codexForkModelOverrides(record.options?.model, metadata)
+            ...overrides
           })
         )
         const thread = asRecord(fork?.thread)

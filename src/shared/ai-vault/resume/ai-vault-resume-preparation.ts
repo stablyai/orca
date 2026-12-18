@@ -17,11 +17,18 @@ export type AiVaultPrepareSessionResumeArgs = Pick<
   }
 
 export const AI_VAULT_CHAT_FORK_SOURCE_CAPABILITY = 'ai-vault.chat-fork-source.v1' as const
+export const CODEX_PROFILE_LAUNCH_FINGERPRINT_ENV = 'ORCA_CODEX_PROFILE_LAUNCH_FINGERPRINT'
 
 export type AiVaultChatForkSource = Pick<
   AiVaultSession,
   'agent' | 'sessionId' | 'filePath' | 'cwd' | 'codexHome'
-> & { executionHostPlatform: NodeJS.Platform; sourceAgent: AiVaultAgent }
+> & {
+  executionHostPlatform: NodeJS.Platform
+  sourceAgent: AiVaultAgent
+  /** The Codex profile of the source chat; its thread runs on that profile's provider. */
+  profile?: string
+  profileFingerprint?: string
+}
 
 export type AiVaultPrepareChatForkArgs = {
   sourceChat: { sessionId: string; workspaceId: string }
@@ -42,8 +49,13 @@ export type AiVaultPrepareSessionResumeResult = {
   forkedSession?: AiVaultConversationCopy & { agent: AiVaultAgent }
 }
 
+// Only the host preparing a saved chat can authorize writes based on its profile.
+export const VALIDATE_CODEX_CHAT_FORK_DESTINATION = Symbol('validateCodexChatForkDestination')
+
 export type AiVaultSessionResumePreparation = (
-  args: AiVaultPrepareSessionResumeArgs
+  args: AiVaultPrepareSessionResumeArgs & {
+    [VALIDATE_CODEX_CHAT_FORK_DESTINATION]?: (codexHome: string) => Promise<void>
+  }
 ) => Promise<AiVaultPrepareSessionResumeResult>
 
 const LEGACY_MOBILE_PREPARATION_FORBIDDEN_MESSAGE =

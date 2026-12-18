@@ -1,3 +1,4 @@
+import { forgetStoppedPaneBinding } from './stopped-pane-binding'
 import { OrcaRuntimeWithResumeAgentSessionInWorkspace } from './resume-agent-session-in-workspace'
 import { retireReplacedPaneBinding } from '../../../ipc/pty/pane/pane-owner-replacement'
 import { stopAgentPaneWithOptionalCodexAccountPrep } from '../../../ipc/pty/host-env/codex-restart-runtime'
@@ -70,20 +71,30 @@ export abstract class OrcaRuntimeWithRestartAgentPaneInPlace extends OrcaRuntime
     let held: AgentSessionResumeClaim | null = null
     let dispatched = false
     try {
-      // Resolved before the stop, so nothing after it can leave the pane without its agent.
+      // Resolve and verify the replacement command before stopping the live terminal.
       const { providerSession } = session
       const resume = await this.resolveTerminalWorkspaceLaunchScope(
         `id:${physicalWorkspaceOf(pty.worktreeId)}`
       )
-        .then((workspace) =>
-          providerSession
+        .then(async (workspace) => {
+          const launch = providerSession
             ? this.resolveMobileSessionResumeCommand(workspace, {
                 ...session,
                 providerSession,
                 launchConfig: pty.launchConfig ?? undefined
               })
-            : this.resolveMobileSessionTerminalCommand(workspace, { agent: session.agent })
-        )
+            : await this.resolveMobileSessionTerminalCommand(workspace, { agent: session.agent })
+          if (launch?.launchAgent === 'codex') {
+            await this.ptyController?.verifyCodexRestartProfile?.({
+              workspace,
+              pty,
+              tabId,
+              launch,
+              session
+            })
+          }
+          return launch
+        })
         .catch(() => null)
       if (!resume) {
         return { ok: false, reason: 'no_resume_command' }
@@ -208,6 +219,7 @@ export abstract class OrcaRuntimeWithRestartAgentPaneInPlace extends OrcaRuntime
           {
             command: resume.command,
             env: resume.env,
+            envToDelete: resume.envToDelete,
             startupCommandDelivery: resume.startupCommandDelivery,
             ...(prompt &&
               followup && {
@@ -295,26 +307,8 @@ export abstract class OrcaRuntimeWithRestartAgentPaneInPlace extends OrcaRuntime
     ptyId: string
   ): void {
     const snapshot = this.mobileSessionTabsByWorktree.get(worktreeId)
-    let changed = false
-    const tabs = snapshot?.tabs.map((tab) => {
-      if (tab.type !== 'terminal' || tab.parentTabId !== tabId) {
-        return tab
-      }
-      const own = tab.leafId === leafId && tab.ptyId === ptyId
-      const layout = tab.parentLayout
-      const inLayout = layout?.ptyIdsByLeafId?.[leafId] === ptyId
-      if (!own && !inLayout) {
-        return tab
-      }
-      changed = true
-      const { [leafId]: _stopped, ...ptyIdsByLeafId } = layout?.ptyIdsByLeafId ?? {}
-      return {
-        ...tab,
-        ...(own ? { ptyId: null, incarnationId: null } : {}),
-        ...(layout && inLayout ? { parentLayout: { ...layout, ptyIdsByLeafId } } : {})
-      }
-    })
-    if (snapshot && tabs && changed) {
+    const tabs = snapshot && forgetStoppedPaneBinding(snapshot.tabs, tabId, leafId, ptyId)
+    if (snapshot && tabs) {
       this.storeMobileSessionSnapshot(worktreeId, { ...snapshot, tabs })
       this.scheduleMobileSessionTabsChanged(worktreeId)
     }

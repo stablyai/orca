@@ -16,7 +16,7 @@ import type {
 import {
   callAgentLaunch,
   formatAgentLaunch,
-  hasLaunchModelFlags,
+  hasLaunchPreferenceFlags,
   getAgentLaunchCapabilities,
   type CliAgentLaunch,
   SURFACE_UNSUPPORTED_MESSAGE
@@ -59,10 +59,10 @@ export async function createWorktreeWithAgent(args: {
         'This host cannot replay the earlier launch. Return to the original execution host; do not retry without --retry-launch.'
       )
     }
-    if (hasLaunchModelFlags(flags)) {
+    if (hasLaunchPreferenceFlags(flags)) {
       throw new RuntimeClientError(
         'incompatible_runtime',
-        'This Orca host cannot start an agent on a chosen model or effort. Update Orca on the execution host, or omit --model and --effort.'
+        'This Orca host cannot start an agent on a chosen model, effort or profile. Update Orca on the execution host, or omit --model, --effort and --profile.'
       )
     }
     if (launch.surface) {

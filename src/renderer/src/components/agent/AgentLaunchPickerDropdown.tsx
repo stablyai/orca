@@ -28,6 +28,7 @@ import type {
   AgentPickerEntry,
   AgentPickerSurface
 } from '../../../../shared/agent-launch/picker/agent-launch-picker'
+import { codexProfileLaunchSurface } from '@/lib/agent-session/launch/codex-profile-chat-support'
 
 type Agent = AgentPickerEntry['agent']
 
@@ -267,6 +268,15 @@ export function AgentLaunchPickerDropdown(props: AgentLaunchPickerDropdownProps)
         <AgentLaunchPickerPane
           key={pane.agent}
           {...props}
+          onPick={(picked, draft, from, surface, permissionPicked) =>
+            props.onPick(
+              picked,
+              draft,
+              from,
+              codexProfileLaunchSurface(draft, surface, from),
+              permissionPicked
+            )
+          }
           choices={underChoices}
           leadingChoices={leadingChoices}
           initialQuery={switched ? '' : props.initialQuery}
