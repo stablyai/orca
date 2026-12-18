@@ -1,5 +1,5 @@
 import { uniqueSourceArgValue } from '../choices/agent-choice-args'
-import { getAgentResumeLaunchModelArgs } from './agent-resume-argv'
+import { getAgentResumeLaunchModelArgs, getAgentResumeProfileArgs } from './agent-resume-argv'
 import {
   removeOverriddenAgentSessionArgs,
   resolveAgentSessionOptionLaunch
@@ -178,6 +178,7 @@ export function resolveAgentLaunchCommand(args: {
   // Claude resumes keep the launch model; agy also needs it, but must not replay --effort (#39556).
   const resumeOptionArgs = [
     ...getAgentResumeLaunchModelArgs(args.agent, resolvedOptions.args),
+    ...getAgentResumeProfileArgs(args.agent, resolvedOptions.appliedValues),
     ...(resolvedOptions.permissionArgs ?? [])
   ]
   const resumeArgs = render(insertBeforeTerminator(args.agent, keptTokens, resumeOptionArgs))

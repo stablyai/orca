@@ -129,7 +129,7 @@ export function optionName(agent: TuiAgent, token: string): string {
   // Why: Go flags like agy's -mode are multi-letter single-dash names, not packed -m<value>.
   if (
     agent !== 'antigravity' &&
-    ((agent === 'codex' && /^-[acs].+/.test(token)) || /^-m.+/.test(token))
+    ((agent === 'codex' && /^-[acsp].+/.test(token)) || /^-m.+/.test(token))
   ) {
     return token.slice(0, 2)
   }

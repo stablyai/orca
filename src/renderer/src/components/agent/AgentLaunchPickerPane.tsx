@@ -11,6 +11,8 @@ import {
 import type { AgentPickerSetup } from '../../../../shared/agent-launch/picker/agent-launch-picker-search'
 import {
   agentPickerDraft,
+  agentPickerLaunchSurface,
+  agentPickerSelectedProfile,
   type AgentPickerDraft,
   type AgentPickerEntry,
   type AgentPickerSurface
@@ -57,17 +59,23 @@ export function AgentLaunchPickerPane(
   const commit = (close: boolean, surface?: AgentPickerSurface, modelPicked = false) => {
     const draft = setup.getDraft()
     const accepted = draft && acceptAgentPickerArguments(entry, draft)
-    const picked = accepted && (surface ? { ...accepted, surface } : accepted)
+    const launchSurface = accepted && agentPickerLaunchSurface(accepted, surface)
+    const picked = accepted && (launchSurface ? { ...accepted, surface: launchSurface } : accepted)
     if (!picked || !setup.accept(picked, !close)) {
       return
     }
-    onPick(entry.agent, picked, entry, surface, permissionPicked.current, modelPicked)
+    onPick(entry.agent, picked, entry, launchSurface, permissionPicked.current, modelPicked)
     if (close) {
       onClose()
     }
   }
+  const profileSelected = Boolean(agentPickerSelectedProfile(setup.draft))
+  const openEntry: AgentPickerEntry =
+    profileSelected && entry.surfaces.includes('terminal')
+      ? { ...entry, surfaces: ['terminal'], defaultSurface: 'terminal' }
+      : entry
   // The surface Enter and a model pick open with: the one switched on under Open in, if offered here.
-  const openSurface = offeredSurface(entry, selected?.surface ?? setup.draft.surface)
+  const openSurface = offeredSurface(openEntry, selected?.surface ?? setup.draft.surface)
   /** A model pick applies at once; `close` (Enter) also opens it the default way, as the filled button does. */
   const pickModel = (draft: AgentPickerDraft, close: boolean) => {
     setup.change(draft)
@@ -182,7 +190,7 @@ export function AgentLaunchPickerPane(
     >
       {props.selectAgentOnTab || entry.textGeneration ? null : (
         <AgentLaunchOpenIn
-          entry={entry}
+          entry={openEntry}
           surface={openSurface}
           disabled={props.disabled}
           onChoose={(surface) => commit(true, surface)}

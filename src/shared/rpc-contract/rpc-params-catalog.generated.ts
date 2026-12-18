@@ -890,6 +890,7 @@ import {
 import {
   PreflightAgentDetection,
   PreflightAgentModels,
+  PreflightAgentProfiles,
   PreflightAgentRefresh,
   PreflightCheck,
   PreflightDetectRemoteAgents,
@@ -2373,6 +2374,7 @@ export const RPC_PARAMS_BY_METHOD = {
   'plugins.uninstall': PluginUninstallParams,
   'plugins.update': PluginUpdateParams,
   'preflight.agentModels': PreflightAgentModels,
+  'preflight.agentProfiles': PreflightAgentProfiles,
   'preflight.check': PreflightCheck,
   'preflight.detectAgents': PreflightProjectAgentDetection,
   'preflight.detectRemoteAgents': PreflightDetectRemoteAgents,

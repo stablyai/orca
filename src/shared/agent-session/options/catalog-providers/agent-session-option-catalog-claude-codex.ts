@@ -5,6 +5,7 @@ import type {
 } from './agent-session-option-catalog-types'
 import { englishTranslate, type CopyTranslate } from '../../../i18n/english-translate'
 import { agentChoiceCliApply } from '../../../agent-launch/choices/agent-choice-cli-apply'
+import { agentProfileCatalogOption } from '../../../agent-launch/profiles/agent-profile-option'
 import {
   CLAUDE_MODEL_LIST_ARGS,
   CLAUDE_MODEL_LIST_STDIN,
@@ -206,6 +207,8 @@ function codexEffort(ceiling: 'xhigh' | 'max' | 'ultra' | 'persistent'): Catalog
   }
 }
 
+const CODEX_PROFILE_OPTION = agentProfileCatalogOption('codex')
+
 const CODEX_SERVICE_TIER: CatalogOption = {
   id: 'serviceTier',
   label: 'Speed',
@@ -262,7 +265,7 @@ export const CODEX_SESSION_OPTION_CATALOG: AgentSessionOptionCatalog = {
     midSession: { kind: 'agent-picker', command: '/model', delivery: 'type' }
   },
   // New models may support efforts up to persistent; unsupported efforts fall back to the model default instead of failing.
-  unknownModelOptions: [codexEffort('persistent'), CODEX_SERVICE_TIER]
+  unknownModelOptions: [codexEffort('persistent'), CODEX_SERVICE_TIER, CODEX_PROFILE_OPTION]
 }
 
 export function translateClaudeBuiltinModelDescription(

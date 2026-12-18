@@ -103,12 +103,14 @@ export function AgentLaunchSurfaceButtons({
 /** The optional first prompt and the Launch buttons, which send whatever it holds. */
 export function AgentLaunchSetupFooter({
   entry,
+  profileRow,
   ref,
   disabled,
   terminalBlocked,
   onLaunch
 }: {
   entry: AgentPickerEntry
+  profileRow?: ReactNode
   ref?: Ref<AgentLaunchSetupFooterHandle>
   disabled?: boolean
   terminalBlocked?: boolean
@@ -143,6 +145,7 @@ export function AgentLaunchSetupFooter({
   useImperativeHandle(ref, () => ({ launch }))
   return (
     <>
+      {profileRow ? <div className="shrink-0 px-2.5 py-1.5">{profileRow}</div> : null}
       <div
         className="border-t border-border px-3 pt-3 pb-2"
         onKeyDownCapture={(event) => {
@@ -206,6 +209,7 @@ export function AgentLaunchSetupSelectFooter({
   optionWriteInFlight,
   density = 'model',
   effortSlot,
+  profileRow,
   onEdit,
   children
 }: {
@@ -220,6 +224,7 @@ export function AgentLaunchSetupSelectFooter({
   density?: 'model' | 'switcher'
   /** The column beside the models; effort and speed go there, so the tray holds only the rest. */
   effortSlot?: HTMLElement | null
+  profileRow?: ReactNode
   onEdit: (edit: AgentPickerEdit) => void
   children?: ReactNode
 }): React.JSX.Element | null {
@@ -254,6 +259,7 @@ export function AgentLaunchSetupSelectFooter({
   const hasFooter =
     showOptions &&
     ((!optionsDocked && optionRows.length > 0) ||
+      Boolean(profileRow) ||
       Boolean(entry.keptSetup?.permissions) ||
       Boolean(children))
   if (!hasFooter) {
@@ -277,6 +283,7 @@ export function AgentLaunchSetupSelectFooter({
               onEdit={onEdit}
             />
           )}
+          {profileRow ? <div className="px-0.5 py-0.5">{profileRow}</div> : null}
           <AgentLaunchSetupPermission {...{ entry, draft, disabled }} onEdit={onEdit} />
         </>
       ) : null}

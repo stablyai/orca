@@ -16,7 +16,6 @@ import { useScrollRevealScrollbar } from './agent-picker-rail-scroll'
 import { offeredSurface } from './AgentLaunchOpenIn'
 import { AgentPickerCatalogStatus, AgentPickerModelSkeleton } from './AgentPickerCatalogStatus'
 import {
-  AgentPickerChoiceRows,
   AgentPickerEmptySearch,
   AgentPickerSearchResults,
   focusSetupSearch,
@@ -27,17 +26,15 @@ import { Command, CommandList, CommandGroup } from '@/components/ui/command'
 import { useTranslate } from '@/i18n/use-translate'
 import { isScreenSubmitShortcut } from '@/lib/keyboard/screen-submit-shortcut'
 import { isImeOwnedKeyboardEvent } from '@/lib/text-input/ime/ime-composition-keyboard-event'
-import {
-  AgentLaunchSetupFooter,
-  AgentLaunchSetupOptionBar,
-  AgentLaunchSetupSelectFooter,
-  type AgentLaunchSetupFooterHandle
-} from './AgentLaunchSetupFooter'
+import type { AgentLaunchSetupFooterHandle } from './AgentLaunchSetupFooter'
+import { AgentLaunchSetupPanelFooter } from './launch-settings/AgentLaunchSetupPanelFooter'
 import {
   acceptAgentPickerArguments,
   applyAgentPickerEdit,
   type AgentPickerEdit
 } from '../../../../shared/agent-launch/picker/agent-launch-picker-edits'
+import { useAgentLaunchProfile } from './launch-settings/use-agent-launch-profile'
+import { AgentLaunchSetupModelRow } from './launch-settings/AgentLaunchSetupModelRow'
 import { agentPickerCatalogAuthoritative } from '../../../../shared/agent-launch/picker/agent-launch-picker-authority'
 import type {
   AgentPickerDraft,
@@ -160,26 +157,35 @@ export function AgentLaunchSetupPanel(props: AgentLaunchSetupPanelProps) {
   }
   const use = (surface: AgentPickerSurface) =>
     mode === 'select' ? handleUse(surface) : footer.current?.launch(surface)
+  const profile = useAgentLaunchProfile({
+    entry,
+    state,
+    disabled,
+    browsing,
+    switcher: isSwitcher,
+    installed,
+    searching,
+    optionWriteInFlight: props.optionWriteInFlight,
+    onEdit: editDraft
+  })
   // Enter opens the surface switched on under Open in; the launch card's filled button is its default.
-  const enterSurface = offeredSurface(entry, mode === 'select' ? draft.surface : undefined)
-  const renderModelRow = (model: (typeof modelRows.rows)[number]) => {
-    const current =
-      !browsing && (model.unlisted || (currentModel === model.id && !modelInArguments))
-    return (
-      <AgentPickerModelRow
-        key={model.id}
-        value={model.id}
-        label={model.label}
-        detail={modelRows.details.get(model.id)}
-        legacy={Boolean(modelQuery.trim() && model.legacy)}
-        current={current}
-        disabled={modelPicksDisabled}
-        onSelect={() =>
-          (!browsing && model.unlisted) || pickModel({ kind: 'choice', patch: { model: model.id } })
-        }
-      />
-    )
-  }
+  const enterSurface = offeredSurface(
+    profile.launchEntry,
+    mode === 'select' ? draft.surface : undefined
+  )
+  const renderModelRow = (model: (typeof modelRows.rows)[number]) => (
+    <AgentLaunchSetupModelRow
+      key={model.id}
+      model={model}
+      detail={modelRows.details.get(model.id)}
+      currentModel={currentModel}
+      modelInArguments={modelInArguments}
+      browsing={browsing}
+      query={modelQuery}
+      disabled={modelPicksDisabled}
+      onPick={(id) => pickModel({ kind: 'choice', patch: { model: id } })}
+    />
+  )
   // Hidden while searching in the launch picker; the switcher keeps its effort footer fixed.
   const optionRows = installed && (isSwitcher || !searching) ? state.optionRows : []
   const searchInput = (
@@ -366,51 +372,33 @@ export function AgentLaunchSetupPanel(props: AgentLaunchSetupPanelProps) {
       {catalogBannerOutsideList && (
         <div className="shrink-0 border-t border-border">{catalogStatus}</div>
       )}
-      {mode === 'select' ? (
-        <>
-          <AgentLaunchSetupSelectFooter
-            {...{ entry, draft, optionRows, currentModel, installed, searching, disabled }}
-            {...{ density, onEdit: editDraft, optionWriteInFlight: props.optionWriteInFlight }}
-            effortSlot={isSwitcher ? null : props.effortSlot}
-          >
-            {props.children}
-          </AgentLaunchSetupSelectFooter>
-          {choices.length && !searching ? (
-            <AgentPickerChoiceRows
-              ref={choiceList}
-              {...{ choices, disabled }}
-              onLeaveUp={() => focusSetupSearch(modelList.current)}
-            />
-          ) : null}
-        </>
-      ) : (
-        <>
-          {installed && !searching && optionRows.length > 0 ? (
-            <div className="shrink-0 px-2.5 py-1.5">
-              <AgentLaunchSetupOptionBar
-                {...{ entry, optionRows, currentModel }}
-                onEdit={editDraft}
-              />
-            </div>
-          ) : null}
-          <AgentLaunchSetupFooter
-            ref={footer}
-            entry={entry}
-            terminalBlocked={props.terminalBlocked}
-            disabled={disabled}
-            onLaunch={(surface, prompt) => {
-              const current = getDraft()
-              return current
-                ? props.onUse({
-                    ...acceptAgentPickerArguments(entry, current),
-                    surface,
-                    ...(prompt ? { prompt } : {})
-                  })
-                : false
-            }}
-          />
-        </>
-      )}
+      <AgentLaunchSetupPanelFooter
+        mode={mode}
+        {...{
+          entry,
+          draft,
+          optionRows,
+          currentModel,
+          installed,
+          searching,
+          disabled,
+          isSwitcher,
+          density,
+          choices,
+          choiceList,
+          footer,
+          profile,
+          optionWriteInFlight: props.optionWriteInFlight,
+          effortSlot: props.effortSlot,
+          terminalBlocked: props.terminalBlocked,
+          onEdit: editDraft,
+          onUse: props.onUse,
+          getDraft,
+          onFocusSearchInput: () => focusSetupSearch(modelList.current)
+        }}
+      >
+        {props.children}
+      </AgentLaunchSetupPanelFooter>
     </div>
   )
 }

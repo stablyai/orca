@@ -10,6 +10,11 @@ import {
   composeAgentLaunchModel,
   hasIndependentAgentLaunchOptions
 } from '../../agent-session/options/launch/agent-session-option-launch'
+import {
+  AGENT_PROFILE_OPTION_ID,
+  isAgentProfileName,
+  supportsAgentProfiles
+} from '../profiles/agent-profiles'
 
 /** Compose model/effort for this terminal; send permission mode only where the agent has a flag. */
 export function toAgentLaunchPreferences(
@@ -27,10 +32,18 @@ export function toAgentLaunchPreferences(
       ? sessionOptions.effort.trim()
       : undefined
   const mode = readLaunchPermissionChoice(sessionOptions)
+  const rawProfile = sessionOptions[AGENT_PROFILE_OPTION_ID]
+  const profile =
+    typeof rawProfile === 'string' &&
+    supportsAgentProfiles(agent) &&
+    isAgentProfileName(agent, rawProfile)
+      ? rawProfile
+      : undefined
   const preferences: AgentLaunchPreferences = {
     ...(model ? { model } : {}),
     ...(effort ? { effort } : {}),
-    ...(mode && isTuiAgent(agent) && agentPermissionHasTerminalChoice(agent, mode) ? { mode } : {})
+    ...(mode && isTuiAgent(agent) && agentPermissionHasTerminalChoice(agent, mode) ? { mode } : {}),
+    ...(profile ? { profile } : {})
   }
   return Object.keys(preferences).length > 0 ? preferences : undefined
 }

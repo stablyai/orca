@@ -19,6 +19,7 @@ import {
   findCatalogModel,
   getAgentSessionOptionLaunchCatalog
 } from '../../agent-session/options/agent-session-option-catalog'
+import { AGENT_PROFILE_OPTION_ID, supportsAgentProfiles } from '../profiles/agent-profiles'
 
 export type AgentPickerEdit =
   | { kind: 'choice'; patch: AgentChoicePatch }
@@ -256,7 +257,7 @@ export function applyAgentPickerEdit(
             visible.choices.model ?? edit.model
           )
         : undefined
-  return publishAccepted(
+  const next = publishAccepted(
     entry,
     draft,
     result,
@@ -264,4 +265,10 @@ export function applyAgentPickerEdit(
     false,
     domain ? domain.arguments : draft.arguments !== undefined ? result.userArgs || null : undefined
   )
+  const profilePicked =
+    edit.kind === 'choice' &&
+    typeof edit.patch.options?.[AGENT_PROFILE_OPTION_ID] === 'string' &&
+    supportsAgentProfiles(entry.agent) &&
+    entry.surfaces.includes('terminal')
+  return profilePicked ? { ...next, surface: 'terminal' } : next
 }
