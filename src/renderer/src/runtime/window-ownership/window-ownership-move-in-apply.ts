@@ -7,6 +7,7 @@ import {
 import { collectLeafIds } from '../../../../shared/workspace-layout/terminal-topology/terminal-pane-layout-tree'
 import type { WorkspaceSessionState } from '../../../../shared/workspace-session/workspace-session-state-types'
 import type { AppState } from '@/store/types'
+import { getWorktreeIdFromVisitKey } from '@/lib/workspace/activation/worktree-visit-recency'
 import { isFrameDrawnServerWorkspace } from '../web-session-tabs-sync/frame-drawn/frame-drawn-server-workspace-set'
 import type { MovedInRuntimeWorkspace } from './window-ownership-move-in-detection'
 
@@ -136,10 +137,10 @@ function mergeNonClobberingFrameDrawnState(
   if (session.lastVisitedAtByWorktreeId) {
     let nextVisited: AppState['lastVisitedAtByWorktreeId'] | null = null
     // A runtime read carries the whole partition: only the moved-in workspaces' visits apply.
-    for (const key of allStillOwned) {
-      const ts = session.lastVisitedAtByWorktreeId[key]
+    const owned = new Set(allStillOwned)
+    for (const [key, ts] of Object.entries(session.lastVisitedAtByWorktreeId)) {
       const existing = fresh.lastVisitedAtByWorktreeId[key] ?? 0
-      if (ts !== undefined && ts > existing) {
+      if (owned.has(getWorktreeIdFromVisitKey(key)) && ts > existing) {
         nextVisited ??= { ...fresh.lastVisitedAtByWorktreeId }
         nextVisited[key] = ts
       }
