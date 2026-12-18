@@ -97,6 +97,7 @@ export function nativeChatComposerSendState(
         input.agent,
         transport.optionSnapshot,
         transport.mcpPanel !== undefined,
+        undefined,
         transport.swarmBoard !== undefined
       ) &&
       !structuredAgentSessionCommandChangesConversation(input.draft, input.agent))
