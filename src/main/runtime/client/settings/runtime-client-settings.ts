@@ -18,7 +18,7 @@ import { getHostDisplayLabelOverrides } from '../../../../shared/execution-host/
 import { getSettingsFocusedExecutionHostId } from '../../../../shared/execution-host/execution-host'
 import { normalizeDefaultWorktreeHostId } from '../../../../shared/execution-host/default-worktree-host'
 import { getDefaultWorkspaceCleanupRules } from '../../../../shared/workspace-cleanup/workspace-cleanup-policy'
-import { turnsOffHistoryCleanup } from '../../../../shared/settings/workspace-chat-history-settings'
+import { touchesHistoryCleanup } from '../../../../shared/settings/workspace-chat-history-settings'
 import { projectChatPreferences } from '../../agent-session/launch/runtime-native-chat-preference-events'
 import { normalizeDesktopTerminalScrollbackRows } from '../../../../shared/terminal/replay/terminal-scrollback-policy'
 import { TERMINAL_DEFAULT_WORD_SEPARATOR } from '../../../../shared/terminal/input/terminal-word-separator'
@@ -188,8 +188,8 @@ export class RuntimeClientSettingsController {
     const beforeSettings = this.store.getSettings()
     // Legacy clients can select an agent or a shell, but cannot select None.
     const patch = buildRuntimeClientSettingsPatch(beforeSettings, updates, process.platform)
-    // A restart before the save lands would bring cleanup back and sweep history the caller kept.
-    await (turnsOffHistoryCleanup(updates) && this.store.updateSettingsAndFlush
+    // Flushed so a restart can't revive cleanup, and On and Off share one queue that keeps arrival order.
+    await (touchesHistoryCleanup(updates) && this.store.updateSettingsAndFlush
       ? this.store.updateSettingsAndFlush(patch, { notifyListeners: true })
       : this.store.updateSettings(patch, { notifyListeners: true }))
     const settings = this.store.getSettings()

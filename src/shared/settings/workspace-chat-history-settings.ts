@@ -47,11 +47,11 @@ export function chatHistoryDeletionUpdates(
   }
 }
 
-/** Whether an update turns off any part of history cleanup. */
-export function turnsOffHistoryCleanup(updates: WorkspaceChatHistorySettings): boolean {
+/** Whether an update names any history cleanup switch. */
+export function touchesHistoryCleanup(updates: WorkspaceChatHistorySettings): boolean {
   return (
-    updates.deleteChatHistoryWithWorkspace === false ||
-    updates.deleteOrcaChatsWithWorkspace === false ||
-    updates.deleteAgentTranscriptsWithWorkspace === false
+    updates.deleteChatHistoryWithWorkspace !== undefined ||
+    updates.deleteOrcaChatsWithWorkspace !== undefined ||
+    updates.deleteAgentTranscriptsWithWorkspace !== undefined
   )
 }

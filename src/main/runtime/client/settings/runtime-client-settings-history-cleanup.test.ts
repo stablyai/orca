@@ -65,3 +65,18 @@ it.each([
       : update)
   })
 })
+
+it('applies opposing history cleanup writes in the order they arrive', async () => {
+  const store = createStore()
+  await store.flushPendingOrThrowAsync()
+  const controller = new RuntimeClientSettingsController(store)
+
+  // An unrelated durable write is in flight, so the Off below waits behind it.
+  const earlier = store.updateSettingsAndFlush({ deleteAgentTranscriptsWithWorkspace: true })
+  const off = controller.update({ deleteOrcaChatsWithWorkspace: false })
+  const on = controller.update({ deleteOrcaChatsWithWorkspace: true })
+  await Promise.all([earlier, off, on])
+
+  expect(store.getSettings().deleteOrcaChatsWithWorkspace).toBe(true)
+  expect(readPersistedState().settings.deleteOrcaChatsWithWorkspace).toBe(true)
+})

@@ -176,6 +176,8 @@ export default function HostChatSettingsScreen({
     // Resending the combined key would overwrite split values another client may have set.
     if (reportsSplitCleanup && retryWrite?.key === 'deleteChatHistoryWithWorkspace') {
       setRetryWrite(null)
+      // Its "Try again" notice goes too; other pending opt-outs still show theirs.
+      setWriteNotice((notice) => (notice === 'failed' ? null : notice))
     }
   }, [reportsSplitCleanup, cleanupRetries, retryWrite])
 
@@ -230,7 +232,10 @@ export default function HostChatSettingsScreen({
         // Revert only this key, then reread: this write may have discarded a pending read.
         showSettings({ ...(settingsRef.current ?? previous), [key]: previous[key] })
         setWriteNotice('failed')
-        setRetryWrite({ key, value })
+        // A reread may have replaced the shown value, so only an opt-out is safe to resend.
+        if (isCleanupOptOut(key, value)) {
+          setRetryWrite({ key, value })
+        }
         setReadAttempt((attempt) => attempt + 1)
       }
     })
