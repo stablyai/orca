@@ -84,7 +84,6 @@ export class BotShareDeviceStore {
   /** Rows this build couldn't read, written back as they were: they may be another build's devices. */
   private unparsedRows: unknown[] = []
   private writing: Promise<void> = Promise.resolve()
-  private readonly unclaimed = new WeakSet<BotShareDevice>()
 
   constructor(
     userDataPath: string,
@@ -101,13 +100,6 @@ export class BotShareDeviceStore {
 
   get(deviceId: string): BotShareDevice | null {
     return this.devices.find((device) => device.deviceId === deviceId) ?? null
-  }
-
-  /** Only the first ask can abandon an ID, and only until another ask or credential claims it. */
-  isUnclaimed(device: BotShareDevice): boolean {
-    return (
-      this.ownsStore() && this.unclaimed.has(device) && !this.get(device.deviceId)?.relayBinding
-    )
   }
 
   lookupDeviceKey(deviceId: string): BotShareDeviceLookup {
@@ -149,11 +141,9 @@ export class BotShareDeviceStore {
     await this.save((devices) => {
       found = devices.find(match)
       if (found) {
-        this.unclaimed.delete(found)
         return null
       }
       added = { ...input, deviceId: randomUUID(), pairedAt: Date.now() }
-      this.unclaimed.add(added)
       return [...devices, added]
     }, assertCurrent)
     const device = found ?? added

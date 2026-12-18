@@ -1,7 +1,5 @@
-import type {
-  RelayDeviceBinding,
-  RelayRevokeOutboxItem
-} from '../../mobile-cloud-relay/pairing/relay-revoke-outbox'
+import { retryFileWriterLock } from '../../../sqlite/file-writer-lock'
+import type { RelayDeviceBinding } from '../../mobile-cloud-relay/pairing/relay-revoke-outbox'
 import {
   isPairedMobileDevice,
   isSupersededMobileTokenRow,
@@ -263,18 +261,31 @@ export class RuntimeRpcMobileDevices extends RuntimeRpcBinaryRouting {
   }
 
   protected queueRelayDeviceRevoke(binding: RelayDeviceBinding): boolean {
-    let item: RelayRevokeOutboxItem
     try {
-      item = this.relayRevokeOutbox.enqueue(binding)
+      this.enqueueRelayDeviceRevoke(binding)
+      return true
     } catch (error) {
       console.error('[runtime] Failed to persist Relay device cleanup:', error)
       return false
     }
+  }
+
+  protected async queueRelayDeviceRevokeWithRetry(binding: RelayDeviceBinding): Promise<boolean> {
+    try {
+      await retryFileWriterLock(() => this.enqueueRelayDeviceRevoke(binding))
+      return true
+    } catch (error) {
+      console.error('[runtime] Failed to persist Relay device cleanup:', error)
+      return false
+    }
+  }
+
+  private enqueueRelayDeviceRevoke(binding: RelayDeviceBinding): void {
+    const item = this.relayRevokeOutbox.enqueue(binding)
     try {
       this.mobileRelayPairingProvider?.onDeviceRevokeQueued(item)
     } catch (error) {
       console.warn('[runtime] Failed to notify Relay cleanup worker:', error)
     }
-    return true
   }
 }

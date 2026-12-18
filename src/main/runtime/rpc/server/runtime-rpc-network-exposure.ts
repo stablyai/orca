@@ -1,3 +1,4 @@
+import { pendingHostQuitVeto } from '../../../startup/quit/host-shutdown-state'
 import { WebSocketTransport } from '../transports/websocket/ws-transport'
 import { writeWsFallbackPort } from '../transports/websocket/ws-fallback-port-store'
 import { matchesStoredE2EEKeypair } from './pairing/e2ee-keypair'
@@ -46,22 +47,29 @@ export class RuntimeRpcNetworkExposure extends RuntimeRpcWebSocketLifecycle {
       })
   }
 
+  protected isPairingSessionCurrent(signal: AbortSignal): boolean {
+    return !signal.aborted && signal === this.local.listenerShutdown.signal
+  }
+
   async ensurePairingListener(): Promise<void> {
-    if (
-      this.local.metadataDirty &&
-      !this.stopping &&
-      (await this.local.revalidateWebSocket?.()) !== false
-    ) {
-      this.refreshMetadata()
+    const { signal } = this.local.listenerShutdown
+    if (this.local.metadataDirty && !this.stopping) {
+      const valid = await this.local.revalidateWebSocket?.()
+      if (!this.isPairingSessionCurrent(signal)) {
+        return
+      }
+      if (valid !== false) {
+        this.refreshMetadata()
+      }
     }
     if (!this.registryActive || this.stopping || this.wsBoundHost || !this.lastBinding) {
       return
     }
     this.local.assertPairingAllowed()
-    this.networkExposurePromise ??= this.restoreWebSocket().finally(() => {
-      this.networkExposurePromise = null
+    this.local.networkExposurePromise ??= this.restoreWebSocket().finally(() => {
+      this.local.networkExposurePromise = null
     })
-    await this.networkExposurePromise
+    await this.local.networkExposurePromise
   }
 
   // Advertise addresses the widened listener will answer, not its current loopback bind.
@@ -76,7 +84,11 @@ export class RuntimeRpcNetworkExposure extends RuntimeRpcWebSocketLifecycle {
 
   // LAN opt-in rebinds loopback and disconnects local clients; reuse their already-issued port so all endpoints can reconnect (STA-2370).
   async ensureNetworkExposure(): Promise<void> {
+    const { signal } = this.local.listenerShutdown
     await this.ensurePairingListener()
+    if (!this.isPairingSessionCurrent(signal)) {
+      throw new Error('Runtime RPC server is stopping')
+    }
     // A pinned bind is the operator's exposure choice: never widen it; offers advertise only what it answers.
     if (this.pinnedBindHost) {
       return
@@ -90,10 +102,10 @@ export class RuntimeRpcNetworkExposure extends RuntimeRpcWebSocketLifecycle {
     }
     this.local.assertPairingAllowed()
     // Coalesce pairing rebinds or competing stop/start races can strand the listener on another port.
-    this.networkExposurePromise ??= this.widenWebSocketBind().finally(() => {
-      this.networkExposurePromise = null
+    this.local.networkExposurePromise ??= this.widenWebSocketBind().finally(() => {
+      this.local.networkExposurePromise = null
     })
-    return this.networkExposurePromise
+    return this.local.networkExposurePromise
   }
 
   private async identityMatches(): Promise<boolean> {
@@ -119,15 +131,49 @@ export class RuntimeRpcNetworkExposure extends RuntimeRpcWebSocketLifecycle {
       await this.bindWebSocket(WS_BIND_HOST_ALL_INTERFACES, port)
     } catch (error) {
       if (!this.stopping) {
-        await this.restoreWebSocket().catch((recoveryError) => {
-          console.error('[runtime] Failed to restore WebSocket transport:', recoveryError)
-        })
+        await this.recoverWebSocket()
         if (!this.wsBoundHost) {
           this.refreshMetadata()
         }
       }
       throw error
     }
+  }
+
+  private async recoverWebSocket(): Promise<void> {
+    let veto = pendingHostQuitVeto()
+    if (!veto) {
+      try {
+        await this.restoreWebSocket()
+        return
+      } catch (error) {
+        veto = pendingHostQuitVeto()
+        if (!veto) {
+          console.error('[runtime] Failed to restore WebSocket transport:', error)
+          return
+        }
+      }
+    }
+    const { signal } = this.local.listenerShutdown
+    const binding = this.lastBinding
+    const interrupted = this.local.networkExposurePromise
+    void veto
+      .then(async () => {
+        if (this.local.networkExposurePromise === interrupted) {
+          await interrupted?.catch(() => {})
+        }
+        if (
+          this.isPairingSessionCurrent(signal) &&
+          this.local.pairingAllowed &&
+          !this.wsBoundHost &&
+          this.lastBinding === binding
+        ) {
+          await this.ensurePairingListener()
+        }
+      })
+      .catch((error) =>
+        console.error('[runtime] Failed to restore WebSocket after quit veto:', error)
+      )
   }
 
   private async restoreWebSocket(): Promise<void> {

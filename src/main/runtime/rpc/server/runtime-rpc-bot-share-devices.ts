@@ -41,7 +41,10 @@ export class RuntimeRpcBotShareDevices extends RuntimeRpcMobileDevices {
     try {
       for (const device of plan) {
         // Keep the row until its Relay cleanup is durable, so a retry finds it again.
-        if (device.relayBinding && !this.queueRelayDeviceRevoke(device.relayBinding)) {
+        if (
+          device.relayBinding &&
+          !(await this.queueRelayDeviceRevokeWithRetry(device.relayBinding))
+        ) {
           return false
         }
         if (!(await this.queuePhoneCredentialRemoval(device))) {

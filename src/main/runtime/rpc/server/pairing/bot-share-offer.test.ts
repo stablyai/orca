@@ -43,8 +43,7 @@ function setup() {
     relay: { createPairingRelay },
     hostPublicKeyB64: Buffer.from(nacl.box.keyPair().publicKey).toString('base64'),
     bindRelay: (deviceId: string, binding: RelayDeviceBinding) =>
-      store.setRelayBinding(deviceId, binding),
-    revokeRelay: vi.fn()
+      store.setRelayBinding(deviceId, binding)
   }
   return { store, deps, createPairingRelay }
 }

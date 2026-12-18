@@ -55,8 +55,6 @@ export class RuntimeRpcState {
   protected readonly webClientRoot: string | undefined
   // Track actual WS bind host for pairing exposure transitions (STA-2370).
   protected wsBoundHost: string | null = null
-  // Share one pending rebind across concurrent pairing offers (STA-2370).
-  protected networkExposurePromise: Promise<void> | null = null
   // Stop fences new exposure and waits pending rebind before taking transport snapshots (STA-2370).
   protected stopping = false
   protected readonly relayRevokeOutbox: RelayRevokeOutbox

@@ -65,11 +65,7 @@ export class RuntimeRpcBotShareOffers extends RuntimeRpcPairing {
       assertCurrent,
       relay,
       hostPublicKeyB64,
-      bindRelay: (deviceId, binding) =>
-        this.setRelayDeviceBinding(deviceId, binding, assertCurrent),
-      revokeRelay: (binding) => {
-        this.queueRelayDeviceRevoke(binding)
-      }
+      bindRelay: (deviceId, binding) => this.setRelayDeviceBinding(deviceId, binding, assertCurrent)
     }
   }
 }

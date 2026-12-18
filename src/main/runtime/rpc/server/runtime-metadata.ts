@@ -1,45 +1,19 @@
 import { mkdirSync, readFileSync, rmSync } from 'node:fs'
 import { readFile } from 'node:fs/promises'
-import { setTimeout as delay } from 'node:timers/promises'
-import { isTransientSqliteContention } from '../../../sqlite/sqlite-read-failure'
 import {
   getRuntimeMetadataPath,
   type RuntimeMetadata
 } from '../../../../shared/remote-runtime/bootstrap/runtime-bootstrap'
 import { writeSecureJsonFile } from '../../../../shared/secure-storage/secure-file'
-import { loadDatabaseSync } from '../../../sqlite/sync-database-runtime'
+import {
+  retryFileWriterLock as retryMetadataLock,
+  withFileWriterLock
+} from '../../../sqlite/file-writer-lock'
 import { clearRuntimeRestartMarker } from './runtime-restart-marker-file'
 
 export type RuntimeMetadataOwner = Pick<RuntimeMetadata, 'pid' | 'runtimeId'>
 
-// SQLite holds the OS writer lock across replacement retries and releases it even on process death.
-function withMetadataLock<T>(path: string, update: () => T): T {
-  const DatabaseSync = loadDatabaseSync()
-  const lock = new DatabaseSync(`${path}.lock`, { timeout: 0 })
-  try {
-    lock.exec('BEGIN IMMEDIATE')
-    return update()
-  } finally {
-    lock.close()
-  }
-}
-
-// Never wait inside SQLite on the main thread. Recheck session and ownership on each attempt.
-export async function retryMetadataLock<T>(
-  attempt: (retry: boolean) => T | Promise<T>
-): Promise<T> {
-  const deadline = performance.now() + 1_000
-  for (let count = 0; ; count++) {
-    try {
-      return await attempt(count > 0)
-    } catch (error) {
-      if (!isTransientSqliteContention(error) || performance.now() >= deadline) {
-        throw error
-      }
-      await delay(Math.min(4 * 2 ** count, 64))
-    }
-  }
-}
+export { retryMetadataLock }
 
 // Startup claims unconditionally. Refresh and reclaim replace only the owner they observed.
 export function writeRuntimeMetadata(
@@ -49,7 +23,7 @@ export function writeRuntimeMetadata(
 ): boolean {
   mkdirSync(userDataPath, { recursive: true, mode: 0o700 })
   const path = getRuntimeMetadataPath(userDataPath)
-  return withMetadataLock(path, () => {
+  return withFileWriterLock(path, () => {
     if (expected !== undefined) {
       const current = readRuntimeMetadata(userDataPath, expected === null)
       if (current?.pid !== expected?.pid || current?.runtimeId !== expected?.runtimeId) {
@@ -103,7 +77,7 @@ export function clearRuntimeMetadataIfOwned(
 ): Promise<void> {
   const path = getRuntimeMetadataPath(userDataPath)
   return retryMetadataLock(() =>
-    withMetadataLock(path, () => {
+    withFileWriterLock(path, () => {
       const current = readRuntimeMetadata(userDataPath)
       if (current?.pid === ownedPid && current.runtimeId === ownedRuntimeId) {
         rmSync(path, { force: true })

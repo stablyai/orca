@@ -4,9 +4,9 @@ import { existsSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import {
   hardenExistingSecureFile,
-  isUnreadableError,
   writeSecureJsonFile
 } from '../../../../shared/secure-storage/secure-file'
+import { retryFileWriterLock, withFileWriterLock } from '../../../sqlite/file-writer-lock'
 
 export type RelayDeviceBinding = {
   relayHostId: string
@@ -39,68 +39,77 @@ function isItem(value: unknown): value is RelayRevokeOutboxItem {
 
 export class RelayRevokeOutbox {
   private readonly path: string
-  private items: RelayRevokeOutboxItem[]
-  /** Unreadable disk state must never be treated as an empty outbox. */
-  private outboxUnreadable = false
 
   constructor(userDataPath: string) {
     this.path = join(userDataPath, RELAY_REVOKE_OUTBOX_FILENAME)
-    this.items = this.load()
   }
 
   enqueue(binding: RelayDeviceBinding): RelayRevokeOutboxItem {
-    const existing = this.items.find(
-      (item) =>
-        item.relayHostId === binding.relayHostId &&
-        item.relayDeviceId === binding.relayDeviceId &&
-        item.ownerIdentityKey === binding.ownerIdentityKey
-    )
-    if (existing) {
-      return existing
-    }
-    const item = { ...binding, reqId: randomUUID(), createdAt: Date.now() }
-    const next = [...this.items, item]
-    this.save(next)
-    this.items = next
-    return item
+    return withFileWriterLock(this.path, () => {
+      const items = this.read()
+      const existing = items.find(
+        (item): item is RelayRevokeOutboxItem =>
+          isItem(item) &&
+          item.relayHostId === binding.relayHostId &&
+          item.relayDeviceId === binding.relayDeviceId &&
+          item.ownerIdentityKey === binding.ownerIdentityKey
+      )
+      if (existing) {
+        return existing
+      }
+      const item = { ...binding, reqId: randomUUID(), createdAt: Date.now() }
+      this.save([...items, item])
+      return item
+    })
   }
 
   pendingFor(ownerIdentityKey: string, relayHostId: string): readonly RelayRevokeOutboxItem[] {
-    return this.items.filter(
-      (item) => item.ownerIdentityKey === ownerIdentityKey && item.relayHostId === relayHostId
-    )
-  }
-
-  remove(reqId: string): void {
-    const next = this.items.filter((item) => item.reqId !== reqId)
-    if (next.length === this.items.length) {
-      return
-    }
-    this.save(next)
-    this.items = next
-  }
-
-  private load(): RelayRevokeOutboxItem[] {
     if (!existsSync(this.path)) {
       return []
     }
     try {
-      hardenExistingSecureFile(this.path)
-      const parsed: unknown = JSON.parse(readFileSync(this.path, 'utf-8'))
-      return Array.isArray(parsed) ? parsed.filter(isItem) : []
-    } catch (error) {
-      // Saving [] over an unreadable outbox loses pending revocations and leaves revoked devices live.
-      this.outboxUnreadable = isUnreadableError(error)
+      return this.read().filter(
+        (item): item is RelayRevokeOutboxItem =>
+          isItem(item) &&
+          item.ownerIdentityKey === ownerIdentityKey &&
+          item.relayHostId === relayHostId
+      )
+    } catch {
       return []
     }
   }
 
-  private save(items: readonly RelayRevokeOutboxItem[]): void {
-    if (this.outboxUnreadable) {
-      throw new Error(
-        `Cannot read the relay revoke outbox at ${this.path}: the read failed. Refusing to overwrite it, which would drop pending revocations.`
-      )
-    }
+  remove(reqId: string): Promise<void> {
+    return retryFileWriterLock(() =>
+      withFileWriterLock(this.path, () => {
+        const items = this.read()
+        const next = items.filter((item) => !isItem(item) || item.reqId !== reqId)
+        if (next.length !== items.length) {
+          this.save(next)
+        }
+      })
+    )
+  }
+
+  private save(items: readonly unknown[]): void {
     writeSecureJsonFile(this.path, items)
+  }
+
+  // Preserve unknown rows on mutation and refuse to replace an unreadable outbox.
+  private read(): unknown[] {
+    try {
+      hardenExistingSecureFile(this.path)
+      const parsed: unknown = JSON.parse(readFileSync(this.path, 'utf-8'))
+      if (Array.isArray(parsed)) {
+        return parsed
+      }
+    } catch (error) {
+      if (error instanceof Error && 'code' in error && error.code === 'ENOENT') {
+        return []
+      }
+    }
+    throw new Error(
+      `Cannot read the relay revoke outbox at ${this.path}. Refusing to overwrite it.`
+    )
   }
 }

@@ -74,17 +74,24 @@ export class RuntimeRpcMobilePairing extends RuntimeRpcBotShareOffers {
   }
 
   async createMobilePairingOffer(args: MobilePairingOfferArgs): Promise<MobilePairingOffer> {
+    const { signal } = this.local.listenerShutdown
     // Network pairing opts into LAN exposure before advertising a direct endpoint.
     try {
       await (args.exposure === 'as-bound'
         ? this.ensurePairingListener()
         : this.ensureNetworkExposure())
     } catch (error) {
+      if (!this.isPairingSessionCurrent(signal)) {
+        return this.relayPairingRequestSuperseded()
+      }
       console.error(
         '[runtime] Network exposure failed while creating a mobile pairing offer:',
         error
       )
       return pairingUnavailable('network_exposure_failed', NETWORK_EXPOSURE_FAILED_GUIDANCE)
+    }
+    if (!this.isPairingSessionCurrent(signal) || !this.local.pairingAllowed) {
+      return this.relayPairingRequestSuperseded()
     }
     const reach = args.reach ?? 'network'
     const offerArgs = { ...args, reach }
@@ -107,7 +114,7 @@ export class RuntimeRpcMobilePairing extends RuntimeRpcBotShareOffers {
     // Why: every request that is not coalesced above supersedes the older one, rotating or not.
     const generation = ++this.mobilePairingOfferGeneration
     const request = this.mobileRelayPairingOfferQueue.then(() =>
-      generation === this.mobilePairingOfferGeneration
+      generation === this.mobilePairingOfferGeneration && this.isPairingSessionCurrent(signal)
         ? this.createMobilePairingOfferSerial(offerArgs, generation)
         : this.relayPairingRequestSuperseded()
     )
@@ -229,11 +236,7 @@ export class RuntimeRpcMobilePairing extends RuntimeRpcBotShareOffers {
         setRelayDeviceBinding: (deviceId, binding) => this.setRelayDeviceBinding(deviceId, binding),
         queuePendingRelayRevokes: (createdByDeviceId) =>
           this.queuePendingMobileRelayRevokes(createdByDeviceId),
-        queueRelayDeviceRevoke: (binding) => this.queueRelayDeviceRevoke(binding),
-        queueOrRetainRelayDeviceRevoke: (deviceId, binding) =>
-          this.queueOrRetainRelayDeviceRevoke(deviceId, binding),
-        discardPendingDevice: (deviceId, registry) =>
-          this.discardPendingMobilePairingDevice(deviceId, registry),
+        queueRelayDeviceRevoke: (binding) => this.queueRelayDeviceRevokeWithRetry(binding),
         superseded: () => this.relayPairingRequestSuperseded()
       },
       args,
@@ -267,7 +270,8 @@ export class RuntimeRpcMobilePairing extends RuntimeRpcBotShareOffers {
   }
 
   /** Drop a never-scanned mobile pending credential after a failed Anywhere mint. */
-  discardPendingMobilePairingDevice(deviceId: string, registry = this.deviceRegistry): void {
+  discardPendingMobilePairingDevice(deviceId: string): void {
+    const registry = this.deviceRegistry
     const device = registry?.getDevice(deviceId)
     if (!device || device.scope !== 'mobile' || device.lastSeenAt !== 0) {
       return

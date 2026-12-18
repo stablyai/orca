@@ -275,7 +275,7 @@ export class DesktopRelayService {
   ): Promise<void> {
     try {
       await broker.revokeDevice(item.relayDeviceId, item.reqId)
-      this.revokeOutbox.remove(item.reqId)
+      await this.revokeOutbox.remove(item.reqId)
       this.refreshDemand()
     } catch {
       // Durable revoke reqId survives reconnect; remote retry must not delay local revocation.

@@ -243,6 +243,7 @@ export class RuntimeRpcRequestAdmission extends RuntimeRpcLocalState {
     return errorResponse(id, { runtimeId: this.runtime.getRuntimeId() }, code, message)
   }
 
+  networkExposurePromise: Promise<void> | null = null
   metadataDirty = false
   revalidateWebSocket?: () => Promise<boolean>
 
@@ -256,6 +257,7 @@ export class RuntimeRpcRequestAdmission extends RuntimeRpcLocalState {
       ownedPid: this.pid,
       ownedRuntimeId: this.runtime.getRuntimeId(),
       pollIntervalMs: this.metadataOwnershipPollMs,
+      pendingRebind: () => this.networkExposurePromise,
       needsRefresh: () => this.metadataDirty,
       republish: async (previous) => {
         if (

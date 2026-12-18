@@ -1,9 +1,14 @@
 import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, describe, expect, it, onTestFinished, vi } from 'vitest'
 import { decodePairingOffer } from '../../../../../shared/remote-runtime/pairing/pairing'
+import {
+  clearHostQuitPending,
+  markHostQuitPending
+} from '../../../../startup/quit/host-shutdown-state'
 import { OrcaRuntimeService } from '../../../orca-runtime'
+import type { MobileRelayPairingProvider } from '../runtime-rpc-pairing-types'
 import { OrcaRuntimeRpcServer } from '../runtime-rpc'
 import { DEVICE_REGISTRY_FILENAME } from './mobile-pairing-files'
 import { createOwnerPairingOffer } from './pairing-offer-requests'
@@ -233,4 +238,58 @@ describe('automatic mobile Relay pairing persistence', () => {
       rmSync(userDataPath, { recursive: true, force: true })
     }
   })
+
+  it.each(['quit', 'provider'])(
+    'keeps a pending QR usable after %s interrupts a refresh',
+    async (cause) => {
+      vi.useFakeTimers({ toFake: ['Date'] })
+      vi.setSystemTime(NOW)
+      const userDataPath = mkdtempSync(join(tmpdir(), 'orca-rpc-'))
+      const server = new OrcaRuntimeRpcServer({
+        runtime: new OrcaRuntimeService(),
+        userDataPath,
+        enableWebSocket: true,
+        wsPort: 0
+      })
+      onTestFinished(async () => {
+        clearHostQuitPending()
+        await server.stop()
+        rmSync(userDataPath, { recursive: true, force: true })
+      })
+      let interrupt = false
+      const provider: MobileRelayPairingProvider = {
+        createPairingRelay: async (id) => {
+          if (interrupt && cause === 'quit') {
+            markHostQuitPending()
+          }
+          return makeRelayInvite(id)
+        },
+        onDemandStateChanged: () => {
+          if (interrupt && cause === 'provider') {
+            server.setMobileRelayPairingProvider(null)
+          }
+        },
+        onDeviceRevokeQueued: () => {},
+        getEndpoints: vi.fn(),
+        provisionRelay: vi.fn()
+      }
+      server.setMobileRelayPairingProvider(provider)
+      await server.start()
+      const mint = () => server.createMobilePairingOffer({ exposure: 'as-bound', reach: 'relay' })
+      const first = await mint()
+      if (!first.available) {
+        throw new Error('Expected a pending QR')
+      }
+      interrupt = true
+      await expect(mint()).resolves.toMatchObject({
+        available: false,
+        relayFailure: { code: 'relay_request_superseded' }
+      })
+      interrupt = false
+      clearHostQuitPending()
+      server.setMobileRelayPairingProvider(provider)
+      await expect(mint()).resolves.toMatchObject({ available: true, deviceId: first.deviceId })
+      expect(server.getRelayRevokeOutbox().pendingFor('owner', RELAY_HOST_ID)).toEqual([])
+    }
+  )
 })

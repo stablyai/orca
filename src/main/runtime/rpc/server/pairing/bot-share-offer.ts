@@ -21,7 +21,6 @@ export type BotShareOfferDeps = {
   relay: Pick<MobileRelayPairingProvider, 'createPairingRelay'>
   hostPublicKeyB64: string
   bindRelay: (deviceId: string, binding: RelayDeviceBinding) => Promise<boolean>
-  revokeRelay: (binding: RelayDeviceBinding) => void
 }
 
 export async function mintBotShareOffer(
@@ -64,24 +63,17 @@ export async function inviteBotShareDevice(
 ): Promise<BotTeamShareOffer> {
   deps.assertCurrent()
   const { relay, binding } = await deps.relay.createPairingRelay(device.deviceId)
-  try {
+  // Canceled invites expire. A revoke would also invalidate retries and sibling runtimes' bindings.
+  deps.assertCurrent()
+  const current = deps.store.get(device.deviceId)
+  if (!current) {
+    throw new Error('share_device_revoked')
+  }
+  if (!holdsResumeCredential(current, binding)) {
+    if (!(await deps.bindRelay(device.deviceId, binding))) {
+      throw new Error('relay_binding_failed')
+    }
     deps.assertCurrent()
-    const current = deps.store.get(device.deviceId)
-    if (!current) {
-      throw new Error('share_device_revoked')
-    }
-    if (!holdsResumeCredential(current, binding)) {
-      if (!(await deps.bindRelay(device.deviceId, binding))) {
-        throw new Error('relay_binding_failed')
-      }
-      deps.assertCurrent()
-    }
-  } catch (error) {
-    // Relay revokes every credential and invite for this device.
-    if (binding.relayDeviceId === device.deviceId && deps.store.isUnclaimed(device)) {
-      deps.revokeRelay(binding)
-    }
-    throw error
   }
   return {
     v: 1,

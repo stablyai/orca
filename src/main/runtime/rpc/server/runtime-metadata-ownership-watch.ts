@@ -19,6 +19,7 @@ export type RuntimeMetadataOwnershipWatchOptions = {
   ownedPid: number
   ownedRuntimeId: string
   republish: (previous: RuntimeMetadata | null) => Promise<boolean>
+  pendingRebind: () => Promise<void> | null
   needsRefresh: () => boolean
   pollIntervalMs?: number
   isProcessRunning?: (pid: number) => boolean
@@ -51,6 +52,8 @@ export function watchRuntimeMetadataOwnership(
   let inFlight: Promise<void> | null = null
   const runCheck = async (): Promise<void> => {
     const current = await tryReadRuntimeMetadata(options.userDataPath)
+    // Discovery must reflect the settled listener, including a loopback restore after a quit veto.
+    await options.pendingRebind()?.catch(() => {})
     const refresh =
       current?.pid === options.ownedPid && current.runtimeId === options.ownedRuntimeId
     if (

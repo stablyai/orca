@@ -138,7 +138,7 @@ export class OrcaRuntimeRpcServer extends RuntimeRpcMobilePairing {
     if (!keepLocal) {
       this.local.listenerShutdown.abort()
     }
-    const pendingExposure = this.networkExposurePromise
+    const pendingExposure = this.local.networkExposurePromise
     if (pendingExposure) {
       await pendingExposure.catch(() => {
         // Failed widening already logged/recovered; await only its transport-array mutations.

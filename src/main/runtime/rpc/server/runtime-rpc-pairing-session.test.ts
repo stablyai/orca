@@ -170,9 +170,9 @@ it.each(['installation', 'mint'])(
       expect(stored.list()).toEqual([])
     } else {
       expect(stored.get(id)?.relayBinding).toBeUndefined()
-      expect(server.getRelayRevokeOutbox().pendingFor('owner', host)).toMatchObject([
-        { relayDeviceId: id }
-      ])
+      clearHostQuitPending()
+      expect((await server.mintBotShareOffer(ask)).deviceId).toBe(id)
+      expect(server.getRelayRevokeOutbox().pendingFor('owner', host)).toEqual([])
     }
   }
 )
