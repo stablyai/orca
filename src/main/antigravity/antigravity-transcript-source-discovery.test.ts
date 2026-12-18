@@ -1,4 +1,4 @@
-import { chmod, mkdir, mkdtemp, rm } from 'node:fs/promises'
+import { chmod, mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
@@ -50,6 +50,26 @@ describe.skipIf(process.platform === 'win32' || process.getuid?.() === 0)(
       await expect(
         findAntigravityTranscriptSource(chat, conversationId, AbortSignal.timeout(5000))
       ).resolves.toEqual({ kind: 'missing' })
+    })
+
+    it('rejects, rather than return a compact transcript, when the full one could not be read', async () => {
+      await setup()
+      await writeFile(join(logs, 'transcript.jsonl'), '{}\n')
+      const fullChunks = join(logs, 'chunks', 'transcript_full')
+      await mkdir(fullChunks, { recursive: true })
+      await chmod(fullChunks, 0o000)
+      try {
+        await expect(
+          findAntigravityTranscriptSource(chat, conversationId, AbortSignal.timeout(5000), {
+            rejectOnIoError: true
+          })
+        ).rejects.toMatchObject({ code: 'EACCES' })
+        await expect(
+          findAntigravityTranscriptSource(chat, conversationId, AbortSignal.timeout(5000))
+        ).resolves.toMatchObject({ kind: 'found' })
+      } finally {
+        await chmod(fullChunks, 0o700)
+      }
     })
   }
 )
