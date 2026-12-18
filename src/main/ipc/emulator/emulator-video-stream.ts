@@ -4,7 +4,11 @@ import { randomUUID } from 'node:crypto'
 import { AvccFrameStream } from '../../emulator/avcc-frame-stream'
 import { scrcpyVideoRegistry } from '../../emulator/scrcpy-video-registry'
 import { emulatorProbe } from '../../emulator/emulator-probe'
-import { watchSimulatorClipboard } from '../../emulator/simulator-host-clipboard'
+import {
+  simulatorClipboardSyncTicket,
+  watchSimulatorClipboard
+} from '../../emulator/simulator-host-clipboard'
+import { isTrustedClipboardTextSender } from '../../window/clipboard/clipboard-ipc-sender-trust'
 import { pairedForwardAvccUrl } from '../../emulator/paired-emulator-video-url'
 import { errorMessage } from '../../../shared/errors/error-message'
 import { abortWhenRendererGone } from '../renderer-requests/renderer-lifetime-abort'
@@ -78,21 +82,25 @@ export function registerEmulatorVideoStreamHandlers(
               owner.send('emulator:frameStreamError', { streamId, message })
             }
           }
-          // simctl only reaches simulators on this computer, not a paired server's. Synced only from the
-          // first keyframe, the first picture the pane can show; an error releases the watch.
-          const local = pairedForwardAvccUrl(streamUrl) === null
+          // simctl only reaches simulators on this computer, not a paired server's, and only a window
+          // allowed to write clipboard text may sync. Synced from the first keyframe, the first picture
+          // the pane can show; an error releases the watch.
+          const ticket =
+            pairedForwardAvccUrl(streamUrl) === null && isTrustedClipboardTextSender(event)
+              ? simulatorClipboardSyncTicket()
+              : null
           let unwatchClipboard: (() => void) | null = null
           const stream = new AvccFrameStream(iosVideoStreamUrl, {
             onFrame: (frame) => {
               if (!owner.isDestroyed()) {
                 if (
-                  local &&
+                  ticket !== null &&
                   !frame.config &&
                   frame.keyFrame &&
                   !unwatchClipboard &&
                   subscriptions.get(streamId) === pendingSubscription
                 ) {
-                  unwatchClipboard = watchSimulatorClipboard(args.deviceId)
+                  unwatchClipboard = watchSimulatorClipboard(args.deviceId, ticket)
                 }
                 owner.send('emulator:videoStreamFrame', {
                   streamId,

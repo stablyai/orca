@@ -55,4 +55,29 @@ describe('createSecretClipboardClearer', () => {
 
     expect(clipboardText).toBe('device copy')
   })
+
+  it('retries a clear the full clipboard queue refused while the secret is still there', async () => {
+    let clipboardText = 'secret'
+    const timers: (() => void)[] = []
+    let refuse = true
+    const clearSecret = createSecretClipboardClearer<number>({
+      readText: async () => clipboardText,
+      clear: async () => {
+        if (refuse) {
+          throw new Error('Too many pending clipboard writes')
+        }
+        clipboardText = ''
+      },
+      setTimer: (run) => timers.push(run),
+      clearTimer: () => {}
+    })
+
+    clearSecret('secret')
+    timers[0]?.()
+    await vi.waitFor(() => expect(timers).toHaveLength(2))
+    refuse = false
+    timers[1]?.()
+
+    await vi.waitFor(() => expect(clipboardText).toBe(''))
+  })
 })

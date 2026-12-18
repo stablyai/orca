@@ -26,11 +26,18 @@ export function setSimulatorHostClipboard(next: SimulatorHostClipboard | null): 
 
 type Watch = { viewers: number; stop: () => void }
 const watches = new Map<string, Watch>()
+// Bumped when sync is turned off, so a stream opened before that cannot start syncing again.
+let syncGeneration = 0
+
+/** Take when a pane's stream starts; null when sync is off then, so the stream never syncs. */
+export function simulatorClipboardSyncTicket(): number | null {
+  return hostClipboard?.enabled() ? syncGeneration : null
+}
 
 /** Copies text from `udid`'s pasteboard to the host while any caller holds the returned release. */
-export function watchSimulatorClipboard(udid: string): () => void {
+export function watchSimulatorClipboard(udid: string, ticket: number | null): () => void {
   const clipboard = hostClipboard
-  if (!clipboard?.enabled()) {
+  if (ticket !== syncGeneration || !clipboard?.enabled()) {
     return () => {}
   }
   let watch = watches.get(udid)
@@ -56,6 +63,7 @@ export function watchSimulatorClipboard(udid: string): () => void {
 
 /** Turning sync off stops every watch: a simulator already showing syncs again only once reopened. */
 export function stopSimulatorClipboardWatches(): void {
+  syncGeneration += 1
   for (const watch of watches.values()) {
     watch.stop()
   }

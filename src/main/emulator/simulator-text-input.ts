@@ -47,6 +47,8 @@ function runPasteboard(
 // on the device is not synced.
 const MAX_STAGED_TEXTS = 4
 const stagedTextHashesByDevice = new Map<string, string[]>()
+// Past the cap the oldest staged text may still be on the guest, so nothing syncs until a paste is confirmed.
+const untrackedDevices = new Set<string>()
 
 function textHash(text: string): string {
   return createHash('sha256').update(text).digest('hex')
@@ -57,6 +59,9 @@ function stagedTextHashes(udid: string): string[] {
 }
 
 function setStagedTextHashes(udid: string, hashes: string[]): void {
+  if (hashes.length > MAX_STAGED_TEXTS) {
+    untrackedDevices.add(udid)
+  }
   if (hashes.length === 0) {
     stagedTextHashesByDevice.delete(udid)
   } else {
@@ -70,9 +75,15 @@ function setStagedTextHashes(udid: string, hashes: string[]): void {
  */
 export function orcaStagedSimulatorTextCheck(udid: string): (text: string) => boolean {
   const stagedAtRead = stagedTextHashes(udid)
+  const untrackedAtRead = untrackedDevices.has(udid)
   return (text) => {
     const hash = textHash(text)
-    return stagedAtRead.includes(hash) || stagedTextHashes(udid).includes(hash)
+    return (
+      untrackedAtRead ||
+      untrackedDevices.has(udid) ||
+      stagedAtRead.includes(hash) ||
+      stagedTextHashes(udid).includes(hash)
+    )
   }
 }
 
@@ -92,6 +103,7 @@ export async function readSimulatorPasteboard(udid: string): Promise<string | nu
 /** Exit 0 is not proof: simctl pbcopy can leave the guest pasteboard stale, so success needs a matching read-back. */
 async function stageSimulatorPasteboard(udid: string, text: string): Promise<void> {
   const previousStaged = stagedTextHashes(udid)
+  const wasUntracked = untrackedDevices.has(udid)
   const hash = textHash(text)
   // Set before the copy, since the watcher can see its change before the command exits. Until the
   // read-back confirms it, the guest may hold this text or still the earlier one.
@@ -106,6 +118,7 @@ async function stageSimulatorPasteboard(udid: string, text: string): Promise<voi
     const readBack = await run('paste')
     if (readBack.code === 0 && readBack.stdout === text) {
       pasteboardRoutes = [route, ...pasteboardRoutes.filter((other) => other !== route)]
+      untrackedDevices.delete(udid)
       setStagedTextHashes(udid, [hash])
       return
     }
@@ -114,6 +127,9 @@ async function stageSimulatorPasteboard(udid: string, text: string): Promise<voi
   // person's. After an unconfirmed copy, either text may be there, so both stay.
   if (!copied) {
     setStagedTextHashes(udid, previousStaged)
+    if (!wasUntracked) {
+      untrackedDevices.delete(udid)
+    }
   }
   throw new EmulatorError(
     'emulator_error',

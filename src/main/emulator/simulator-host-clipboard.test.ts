@@ -10,11 +10,15 @@ const device = vi.hoisted(() => ({
   simulatorText: 'simulator',
   simulatorReads: 0,
   simulatorReadGate: Promise.resolve(),
+  copyReachesSimulator: true,
+  readBackFails: false,
   children: new Array<FakeChild>()
 }))
 
+vi.mock('./emulator-gesture-sender', () => ({ sendServeSimFrameSequence: async () => {} }))
+
 vi.mock('@orca/process-host', () => ({
-  runProcess: async (spec: { program: string }) => {
+  runProcess: async (spec: { program: string; input?: string }) => {
     if (spec.program === '/usr/bin/osascript') {
       device.hostReads += 1
       return {
@@ -23,6 +27,15 @@ vi.mock('@orca/process-host', () => ({
         timedOut: false,
         stdoutTruncated: false
       }
+    }
+    if (spec.input !== undefined) {
+      if (device.copyReachesSimulator) {
+        device.simulatorText = spec.input
+      }
+      return { code: 0, stdout: '' }
+    }
+    if (device.readBackFails) {
+      return { code: 1, stdout: '' }
     }
     device.simulatorReads += 1
     const text = device.simulatorText
@@ -40,8 +53,13 @@ vi.mock('@orca/process-host', () => ({
   }
 }))
 
-const { setSimulatorHostClipboard, stopSimulatorClipboardWatches, watchSimulatorClipboard } =
-  await import('./simulator-host-clipboard')
+const {
+  setSimulatorHostClipboard,
+  simulatorClipboardSyncTicket,
+  stopSimulatorClipboardWatches,
+  watchSimulatorClipboard
+} = await import('./simulator-host-clipboard')
+const { typeSimulatorText } = await import('./simulator-text-input')
 
 let enabled = true
 const written: string[] = []
@@ -57,6 +75,20 @@ setSimulatorHostClipboard({
     decisions.push(write)
   }
 })
+
+const showSimulator = (): (() => void) =>
+  watchSimulatorClipboard('UDID', simulatorClipboardSyncTicket())
+
+const pasteFromOrca = (text: string): Promise<void> =>
+  typeSimulatorText({
+    udid: 'UDID',
+    text,
+    paste: true,
+    wsUrl: 'ws://serve-sim',
+    usHardwareKeyboard: async () => false,
+    typeKeys: async () => {},
+    pasteKeyCode: async () => 'KeyV'
+  }).catch(() => {})
 
 const copyInSimulator = (text: string, watcher = device.children.at(-1)): void => {
   device.simulatorText = text
@@ -86,10 +118,12 @@ describe('watchSimulatorClipboard', () => {
     device.hostReads = 0
     device.simulatorReads = 0
     device.simulatorReadGate = Promise.resolve()
+    device.copyReachesSimulator = true
+    device.readBackFails = false
   })
 
   it('keeps a host copy made after a simulator copy that waited for an earlier read', async () => {
-    const release = watchSimulatorClipboard('UDID')
+    const release = showSimulator()
     const finishFirstRead = await copyTwiceWhileFirstIsRead()
     device.host = { changeCount: 2, text: 'newer host copy' }
     finishFirstRead()
@@ -100,7 +134,7 @@ describe('watchSimulatorClipboard', () => {
   })
 
   it('syncs a simulator copy made while the previous one was being written', async () => {
-    const release = watchSimulatorClipboard('UDID')
+    const release = showSimulator()
     const finishFirstRead = await copyTwiceWhileFirstIsRead()
     finishFirstRead()
 
@@ -109,22 +143,27 @@ describe('watchSimulatorClipboard', () => {
   })
 
   it('stays off after sync is turned off and on, until a pane opens the simulator again', async () => {
-    const oldPaneRelease = watchSimulatorClipboard('UDID')
+    const oldPaneTicket = simulatorClipboardSyncTicket()
+    const oldPaneRelease = watchSimulatorClipboard('UDID', oldPaneTicket)
     const oldWatcher = device.children.at(-1)
     enabled = false
     stopSimulatorClipboardWatches()
     enabled = true
     expect(oldWatcher?.killed).toBe(true)
+    // A reconnecting stream of the old pane reuses its ticket and must not start a watch.
+    const watchersAfterStop = device.children.length
+    watchSimulatorClipboard('UDID', oldPaneTicket)()
+    expect(device.children.length).toBe(watchersAfterStop)
     const delivered = new Promise((resolve) => oldWatcher?.stdout.once('data', resolve))
     copyInSimulator('ignored', oldWatcher)
     await delivered
     expect(device.hostReads).toBe(0)
 
-    const newPaneRelease = watchSimulatorClipboard('UDID')
+    const newPaneRelease = showSimulator()
     const newWatcher = device.children.at(-1)
     oldPaneRelease()
     const watchersBefore = device.children.length
-    const otherViewerRelease = watchSimulatorClipboard('UDID')
+    const otherViewerRelease = showSimulator()
     expect(device.children.length).toBe(watchersBefore)
     copyInSimulator('synced', newWatcher)
     await vi.waitFor(() => expect(written).toEqual(['synced']))
@@ -132,5 +171,25 @@ describe('watchSimulatorClipboard', () => {
     otherViewerRelease()
     newPaneRelease()
     expect(newWatcher?.killed).toBe(true)
+  })
+
+  it('does not sync text Orca pasted once more unconfirmed pastes followed than it tracks', async () => {
+    const release = showSimulator()
+    device.readBackFails = true
+    await pasteFromOrca('pasted by Orca')
+    device.copyReachesSimulator = false
+    for (const later of ['later 1', 'later 2', 'later 3', 'later 4']) {
+      await pasteFromOrca(later)
+    }
+    device.readBackFails = false
+    const simulatorReadsBefore = device.simulatorReads
+    copyInSimulator('pasted by Orca')
+    await vi.waitFor(() => expect(device.simulatorReads).toBe(simulatorReadsBefore + 1))
+
+    device.copyReachesSimulator = true
+    await pasteFromOrca('confirmed paste')
+    copyInSimulator('copied by the person')
+    await vi.waitFor(() => expect(written).toEqual(['copied by the person']))
+    release()
   })
 })
