@@ -7,10 +7,7 @@ import type { VoiceSettings } from '../speech/speech-types'
 import { DEFAULT_TERMINAL_FONT_WEIGHT_BOLD } from '../terminal/appearance/terminal-fonts'
 import { getDefaultTerminalQuickCommands } from '../terminal/quick-commands/terminal-quick-commands'
 import { TASK_PROVIDERS } from '../work-items/task-providers'
-import {
-  getDefaultCommitMessageAiSettings,
-  getDefaultSourceControlAiSettings
-} from '../source-control/ai/settings/source-control-ai-settings'
+import * as sourceControlAiSettings from '../source-control/ai/settings/source-control-ai-settings'
 import { DEFAULT_APP_ICON_ID } from '../app-lifecycle/identity/app-icon'
 import { DEFAULT_OPEN_IN_APPLICATIONS } from '../editor/launch/open-in-applications'
 import { DEFAULT_BROWSER_MEMORY_SAVER_HOURS } from '../browser/guest-lifecycle/browser-memory-saver'
@@ -237,6 +234,7 @@ export function buildDefaultSettings(args: {
     skipCloseTerminalWithRunningProcessConfirm: false,
     skipDeleteAutomationConfirm: false,
     skipDeleteArtifactConfirm: false,
+    skipForcePushConfirm: false,
     skipDeleteChatConfirm: false,
     skipCodexRateLimitResetConfirm: false,
     skipClaudeRateLimitResetConfirm: false,
@@ -272,6 +270,7 @@ export function buildDefaultSettings(args: {
     confirmClosePinnedTab: true,
     editorPreviewTabsEnabled: true,
     keepComputerAwakeWhileAgentsRun: false,
+    keepScreenOn: false,
     // Why: 'auto' probes keyboard layout so non-US users can type Option chars like @/€/[ out of the box (issue #903). See src/renderer/src/lib/keyboard-layout/*.
     terminalMacOptionAsAlt: 'auto',
     terminalMacOptionAsAltMigrated: false,
@@ -281,6 +280,7 @@ export function buildDefaultSettings(args: {
     botsEnabled: true,
     mobileEmulatorDefaultDeviceUdid: null,
     androidSdkPath: null,
+    mobileEmulatorAndroidClipboardSync: true,
     // Why: indefinite hold — the "Restore" banner is the explicit return action, no wall-clock guess. See docs/mobile-fit-hold.md.
     mobileAutoRestoreFitMs: null,
     // Why: Anywhere (Relay + local) is the default; local-only is written only on explicit same-network choice.
@@ -297,8 +297,8 @@ export function buildDefaultSettings(args: {
     // Why: hydrate a stable empty shape so renderer optional-chained reads never hit undefined.
     githubProjects: { pinned: [], recent: [], lastViewByProject: {}, activeProject: null },
     // Why: keep agent/model maps empty so first use follows the default agent's model, not a frozen stale choice.
-    commitMessageAi: getDefaultCommitMessageAiSettings(),
-    sourceControlAi: getDefaultSourceControlAiSettings(),
+    commitMessageAi: sourceControlAiSettings.getDefaultCommitMessageAiSettings(),
+    sourceControlAi: sourceControlAiSettings.getDefaultSourceControlAiSettings(),
     voice: args.voice,
     voiceDictationModeDefaultedToAuto: true
   }

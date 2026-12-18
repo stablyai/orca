@@ -1,6 +1,5 @@
-import { browserPopupPageWebContentsId } from '../../../browser/guest-lifecycle/popups/browser-popup-page-id'
 import { OrcaRuntimeWithCloseMobileRowInMainLayout } from './close-mobile-row-in-main-layout'
-import { toWireWorkspaceId, windowOwns } from '../../session-tabs/person/person-workspace-target'
+import { windowOwns } from '../../session-tabs/person/person-workspace-target'
 import { findAddressedSessionTab } from '../../session-tabs/layout/addressed-session-tab'
 import type { RuntimeMobileSessionTerminalTab } from '../../../../shared/remote-runtime/session-graph/runtime-mobile-session-tab-contracts'
 import {
@@ -15,12 +14,9 @@ import {
   type MobileSessionTabCloseOutcome,
   type MobileSessionTabCloseOptions
 } from './mobile-session-tab-close-outcome'
-import { getRuntimeBrowserPageRegistry } from '../../browser/client-pages/runtime-browser-page-registry'
-import { tryCloseRuntimeBrowserEngineTab } from '../../browser/installation/runtime-browser-commands-factory'
 import type { RuntimeEdgeCommandSurface } from '../../construction/runtime-edge-command-controller'
 import { getRuntimeDesktopSurface } from '../../construction/runtime-desktop-surface'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../shared/execution-host/execution-host'
-import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../shared/workspace-layout/layout-owner-switch'
 import { closeMobileStructuredSessionPresentation } from '../../session-tabs/chat/structured-session-tab-presentation'
 import type { OrcaRuntimeWithCloseStructuredAgentSessionTab as ChatPresentation } from '../../session-tabs/chat/structured-session-tab-close'
 
@@ -69,7 +65,7 @@ export abstract class OrcaRuntimeWithCloseMobileSessionTab extends OrcaRuntimeWi
       })
     }
     if (
-      // COMPAT(layout-owner): session.tabs clients' publication fence on closes; remove once no supported client (phone or older desktop) speaks session.tabs.
+      // COMPAT(session-tabs-clients): session.tabs clients' publication fence on closes; remove once no supported client (phone or older desktop) speaks session.tabs.
       options.expectedPublicationEpoch !== undefined &&
       snapshot?.publicationEpoch !== options.expectedPublicationEpoch
     ) {
@@ -94,6 +90,15 @@ export abstract class OrcaRuntimeWithCloseMobileSessionTab extends OrcaRuntimeWi
       observedPtyIds
     })
     if (!snapshot || !tab) {
+      if (
+        options.expectedTerminalHandle === undefined &&
+        options.expectedPtyCloseAuthority === undefined &&
+        (!windowOwns(worktreeId) || !this.notifier?.closeSessionTab) &&
+        (options.reason === undefined || options.reason === 'user') &&
+        (await this.closeHeadlessBrowserRow(worktreeId, tabId, options.force))
+      ) {
+        return committedMobileSessionTabClose(this.clientSessionTabSelections, worktreeId, [tabId])
+      }
       return adjudicateAbsentMobileSessionTabClose({
         host: this.getMobileSessionLifecycleCloseHost(),
         context: lifecycleClose,
@@ -159,10 +164,7 @@ export abstract class OrcaRuntimeWithCloseMobileSessionTab extends OrcaRuntimeWi
           return refusedMobileSessionTabClose('retirement-owner')
         }
       }
-      if (
-        ORCA_LAYOUT_OWNER_IS_MAIN &&
-        (await this.closeMobileRowInMainLayout(worktreeId, tabId, tab, options))
-      ) {
+      if (await this.closeMobileRowInMainLayout(worktreeId, tabId, tab, options)) {
         return finishCommittedClose()
       }
       // Headless parents need local kill/de-persist or relay acknowledgments resurrect them; renderer-owned parents retain its pin guard/durable close.
@@ -265,29 +267,15 @@ export abstract class OrcaRuntimeWithCloseMobileSessionTab extends OrcaRuntimeWi
       await this.closeMobileSessionTerminalPane(worktreeId, tab)
       return finishCommittedClose()
     } else if (tab.type === 'browser') {
-      // Client-hosted, offscreen and renderer browser pages each own their retirement path.
-      const pageId = tab.browserPageId
-      const clientPage = pageId ? getRuntimeBrowserPageRegistry(this).getPage(pageId) : undefined
-      if (clientPage) {
-        // The workspace the page runs in: a teammate's page runs in the Home.
-        await this.browserTabClose({
-          worktree: `id:${toWireWorkspaceId(clientPage.workspaceId)}`,
-          page: clientPage.browserPageId
-        })
-      } else if (await tryCloseRuntimeBrowserEngineTab(this, worktreeId, pageId)) {
-        return finishCommittedClose()
-      } else if (pageId && browserPopupPageWebContentsId(pageId) !== null) {
-        if (this.agentBrowserBridge?.getRegisteredTabs(worktreeId).has(pageId)) {
-          await this.agentBrowserBridge.closePopupPage?.(pageId).catch(() => {})
-        }
-        this.retireRuntimeOwnedBrowserSessionTab(worktreeId, pageId)
-      } else if (this.isOffscreenMobileSessionBrowserTab(snapshot, tab)) {
-        await this.offscreenBrowserBackend!.closeTab(pageId!).catch(() => {})
-        this.retireRuntimeOwnedBrowserSessionTab(worktreeId, pageId!)
-      } else if (!windowOwns(worktreeId) || !this.notifier?.closeSessionTab) {
-        throw new Error('runtime_unavailable')
-      } else {
-        await this.notifier.closeSessionTab(tab.id, worktreeId)
+      const closed = await this.closeMobileBrowserSessionTab(
+        worktreeId,
+        snapshot,
+        tab,
+        options,
+        (p) => this.browserTabClose(p)
+      )
+      if (!closed) {
+        return refusedMobileSessionTabClose('retirement-owner')
       }
     } else if (tab.type === 'agent-session') {
       const committed = await closeMobileStructuredSessionPresentation({

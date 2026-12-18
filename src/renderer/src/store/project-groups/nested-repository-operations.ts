@@ -45,7 +45,8 @@ export function createNestedRepositoryActions(
               await window.api.projectGroups.scanNested({
                 path,
                 connectionId,
-                scanId: controls.scanId
+                scanId: controls.scanId,
+                options: { reportProgress: Boolean(unsubscribe) }
               })
             )
           } finally {

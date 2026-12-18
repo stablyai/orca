@@ -14,6 +14,7 @@ export {
   botGroupTurnItems,
   botGroupTurnOperation,
   createBotGroupJournalIndexer,
+  type BotGroupLiveReader,
   indexBotGroupJournal,
   type BotGroupJournalLookup
 } from './bot-group-journal'
@@ -32,6 +33,7 @@ export {
 } from './bot-group-command-schemas'
 
 export {
+  readBotGroupDisplayTurn,
   botGroupSavedTurnNoReplyKind,
   botGroupSavedTurnStatus,
   botGroupTurnEndFields,
@@ -166,14 +168,19 @@ export function botGroupCompletedReply(
 export function botGroupContext(
   messages: readonly BotGroupMessage[],
   completed: ReadonlyMap<string, string>,
-  member: Pick<BotGroupMember, 'botId' | 'sessionId'> | { remoteKey: string }
+  member: Pick<BotGroupMember, 'botId' | 'sessionId'> | { remoteKey: string },
+  neverReached?: ReadonlySet<string>
 ): string {
   const local = 'sessionId' in member ? member : null
   const remoteKey = 'remoteKey' in member ? member.remoteKey : null
   const seen = messages.findLastIndex((message) =>
     local
       ? message.turns.some(
-          (turn) => turn.sessionId === local.sessionId && !turn.mailbox && !turn.error
+          (turn) =>
+            turn.sessionId === local.sessionId &&
+            !turn.mailbox &&
+            !turn.error &&
+            !neverReached?.has(turn.operationId)
         )
       : remoteMemberAsked(message, remoteKey)
   )

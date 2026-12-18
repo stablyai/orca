@@ -6,6 +6,7 @@ import { SshHostNodeMirrorAction } from '@/components/ssh-host-recovery/SshHostN
 import { SshHostMoveAnywayButton } from '@/components/ssh-host-recovery/SshHostMoveAnywayAction'
 import { OpenPlainSshTerminalButton } from '@/components/plain-ssh-terminal/OpenPlainSshTerminalButton'
 import { useAppStore } from '@/store/index'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import type { SshConnectionStatus } from '../../../../../../../shared/remote-runtime/ssh/ssh-types'
 import {
   toRuntimeExecutionHostId,
@@ -93,8 +94,9 @@ export function TerminalSshReconnectOverlay({
 }: TerminalSshReconnectOverlayProps): React.JSX.Element {
   const t = useTranslate()
   const setSshConnectionState = appStoreActions.setSshConnectionState
-  const managedServer = useAppStore(
-    (store) => store.sshConnectionStates.get(targetId)?.managedServer
+  const managedServer = useAppStoreKey(
+    'sshConnectionStates',
+    (sshConnectionStates) => sshConnectionStates.get(targetId)?.managedServer
   )
   // Share in-flight state with sidebar controls because store status trails clicks by one IPC hop.
   const connecting = useSshConnectInFlight(targetId)

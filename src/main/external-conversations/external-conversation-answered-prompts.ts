@@ -1,9 +1,27 @@
 import type { AgentJournalRenderItem } from '../../shared/agent-session/journal/agent-session-journal-types'
 import { agentSessionPromptQuestions } from '../../shared/agent-session/requests/prompts/agent-session-question-answer'
-import type { ConversationEvent, ConversationSnapshot } from './external-conversation-events'
+import type {
+  ConversationEvent,
+  ConversationEventsDeps,
+  ConversationSnapshot
+} from './external-conversation-events'
+import { findLinkForPane } from './external-conversation-links'
+import { conversationWorking } from './external-conversation-turn-state'
 import { sliceAtCodeUnitLimit } from '../../shared/text/surrogate-safe-text-slice'
+import { PROMPT_ATTENTION_HOLD_MS } from '../native-chat/agent-session-wire/observations/structured-agent-session-prompt-hold'
+import { chatPaneKey, type ChatNews } from './external-conversation-chat'
 
 type ShownPrompt = Extract<ConversationEvent, { kind: 'prompt' }>
+export type PendingPromptsRead = (
+  sessionId: string
+) => readonly Pick<AgentJournalRenderItem, 'itemId' | 'observedAt'>[]
+type AnsweredPromptsDeps = Pick<
+  ConversationEventsDeps,
+  'store' | 'readHookRow' | 'pendingPrompts' | 'resolvedPrompt' | 'now'
+> & {
+  news: (news: ChatNews) => void
+  emit: (event: ConversationEvent) => void
+}
 
 function answeredWith(item: AgentJournalRenderItem | null): string | undefined {
   const body = item?.body
@@ -37,22 +55,45 @@ function answeredWith(item: AgentJournalRenderItem | null): string | undefined {
   return sliceAtCodeUnitLimit(labels.join(', '), 80) || undefined
 }
 
-/** Prompts told to the cloud, by pane, until the agent works past one: someone answered it in Orca. */
+/** Prompts told to the cloud, by pane, until the agent works past one: someone answered it in Orca.
+ *  A conversation is shown its chat's first pending prompt, then the next once that is answered. */
 export class AnsweredPrompts {
   private readonly shown = new Map<string, ShownPrompt>()
+  // The prompt each pane's conversation was last told of live (a snapshot's tells none).
+  private readonly told = new Map<string, string>()
+  private readonly settling = new Set<string>()
   private generation = 0
 
-  constructor(
-    private readonly deps: {
-      /** The pane's turn is working again, as the watch's snapshot judges it. */
-      working: (paneKey: string) => boolean
-      emit: (event: ConversationEvent) => void
-      resolvedPrompt?: (
-        sessionId: string,
-        itemId: string
-      ) => AgentJournalRenderItem | null | Promise<AgentJournalRenderItem | null>
+  constructor(private readonly deps: AnsweredPromptsDeps) {}
+
+  /** The pane's turn is working again, as the watch's snapshot judges it. */
+  private working(paneKey: string): boolean {
+    return (
+      findLinkForPane(this.deps.store, paneKey) !== null &&
+      conversationWorking(this.deps.readHookRow(paneKey))
+    )
+  }
+
+  /** The pane's chat's pending prompts, the one connectors show first. */
+  private pending(paneKey: string) {
+    const sessionId = findLinkForPane(this.deps.store, paneKey)?.link.sessionId
+    return (sessionId && this.deps.pendingPrompts(sessionId)) || []
+  }
+
+  /**
+   * The chat's news, passed on. Prompt news names the prompt whose attention hold ended: told only
+   * when that prompt is the first pending, and never before an answer given in Orca is.
+   */
+  tell(news: ChatNews): void {
+    const paneKey = chatPaneKey(news.sessionId)
+    if (
+      news.kind !== 'prompt' ||
+      !news.promptId ||
+      (!this.settling.has(paneKey) && this.pending(paneKey)[0]?.itemId === news.promptId)
+    ) {
+      this.deps.news(news)
     }
-  ) {}
+  }
 
   /**
    * Every prompt the watch tells, live or in a snapshot. One a turn end already dropped needs no
@@ -67,6 +108,7 @@ export class AnsweredPrompts {
       }
     } else if (event.kind === 'prompt' && !event.answered) {
       this.shown.set(event.paneKey, event)
+      this.told.set(event.paneKey, event.prompt.promptId)
     }
   }
 
@@ -78,6 +120,7 @@ export class AnsweredPrompts {
       return () => {}
     }
     this.shown.delete(paneKey)
+    this.told.set(paneKey, promptId)
     return () => {
       if (!this.shown.has(paneKey)) {
         this.shown.set(paneKey, shown)
@@ -87,15 +130,27 @@ export class AnsweredPrompts {
 
   settle(paneKey: string): void {
     const shown = this.shown.get(paneKey)
-    if (shown && this.deps.working(paneKey)) {
+    if (!shown && !this.told.has(paneKey)) {
+      return
+    }
+    const first = this.pending(paneKey)[0]?.itemId
+    if (!shown) {
+      this.next(paneKey)
+      return
+    }
+    // Working again, or on to another prompt (they leave the list only answered): answered in Orca.
+    if (this.working(paneKey) || (first !== undefined && first !== shown.prompt.promptId)) {
       this.shown.delete(paneKey)
+      this.settling.add(paneKey)
       const generation = this.generation
       const emit = (item: AgentJournalRenderItem | null) => {
         if (generation !== this.generation) {
           return
         }
+        this.settling.delete(paneKey)
         const label = answeredWith(item)
         this.deps.emit({ ...shown, answered: true, ...(label ? { answeredWith: label } : {}) })
+        this.next(paneKey)
       }
       if (shown.prompt.open && this.deps.resolvedPrompt) {
         void Promise.resolve(
@@ -109,8 +164,29 @@ export class AnsweredPrompts {
     }
   }
 
+  /** After an answer, the next pending prompt is told once its attention hold is over; one still
+   *  in its hold is told by its own news. */
+  private next(paneKey: string): void {
+    const first = this.pending(paneKey)[0]
+    if (!first) {
+      this.told.delete(paneKey)
+      return
+    }
+    const sessionId = findLinkForPane(this.deps.store, paneKey)?.link.sessionId
+    if (
+      sessionId &&
+      !this.settling.has(paneKey) &&
+      this.told.get(paneKey) !== first.itemId &&
+      this.deps.now() - first.observedAt >= PROMPT_ATTENTION_HOLD_MS
+    ) {
+      this.deps.news({ kind: 'prompt', sessionId })
+    }
+  }
+
   clear(): void {
     this.generation += 1
     this.shown.clear()
+    this.told.clear()
+    this.settling.clear()
   }
 }

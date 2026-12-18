@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { toast } from 'sonner'
 import { emitBrowserCookieImportToast } from '@/lib/browser/cookies/browser-cookie-import-toast'
 import { useAppStore } from '@/store/index'
+import { useAppStoreEntry, useAppStoreFields, useAppStoreKey } from '@/store/use-app-store-keys'
 import { useMountedRef } from '@/hooks/useMountedRef'
 import { shouldShowBrowserImportHint } from '../profile-routing/browser-import-hint-visibility'
 import type {
@@ -90,7 +91,7 @@ export function BrowserToolbarMenu({
     ? toRuntimeExecutionHostId(profileEnvironmentId)
     : LOCAL_EXECUTION_HOST_ID
   const showsCookieImport = !streamedPage
-  const listedProfiles = useAppStore((s) => s.browserSessionProfilesByHostId[profileHostId])
+  const listedProfiles = useAppStoreEntry('browserSessionProfilesByHostId', profileHostId)
   const browserSessionProfiles = listedProfiles ?? NO_PROFILES
   const fetchBrowserSessionProfiles = appStoreActions.fetchBrowserSessionProfiles
   const switchBrowserTabProfile = appStoreActions.switchBrowserTabProfile
@@ -103,12 +104,13 @@ export function BrowserToolbarMenu({
         .browserPagesByWorkspace[workspaceId]?.find((page) => page.id === browserPageId)?.url
     )
   const importCookiesToProfile = appStoreActions.importCookiesToProfile
-  const browserSessionImportState = useAppStore((s) => s.browserSessionImportState)
-  const browserCookieTourStepActive = useAppStore(
+  const browserSessionImportState = useAppStoreKey('browserSessionImportState')
+  const browserCookieTourStepActive = useAppStoreFields(
+    ['activeContextualTourId', 'activeContextualTourStepIndex'],
     (s) => s.activeContextualTourId === 'browser' && s.activeContextualTourStepIndex === 1
   )
-  const browserImportHintHidden = useAppStore((s) => s.browserImportHintHidden)
-  const persistedUIReady = useAppStore((s) => s.persistedUIReady)
+  const browserImportHintHidden = useAppStoreKey('browserImportHintHidden')
+  const persistedUIReady = useAppStoreKey('persistedUIReady')
   // Force the menu open for the tour unless a new tab page is already showing the Import hint.
   const importHintOnPage =
     isBlankTab && shouldShowBrowserImportHint({ persistedUIReady, browserImportHintHidden })

@@ -43,7 +43,7 @@ export type McpAppHostOptions = {
   csp: McpAppCsp | undefined
   post: (message: unknown) => void
   hostContext: () => McpAppHostContext
-  callTool: (name: string, args: Params) => Promise<McpAppToolResult>
+  callTool: (name: string, args: Params, signal?: AbortSignal) => Promise<McpAppToolResult>
   readResource: (uri: string) => Promise<unknown>
   openLink: (url: string) => Promise<void>
   onSizeChanged: (height: number) => void
@@ -76,7 +76,7 @@ export function createMcpAppHost(options: McpAppHostOptions): McpAppHost {
   let disposed = false
   let toolCall: { input: unknown; result: McpAppToolResult | null } | null = null
   let toolCallSent = false
-  let pending = 0
+  const pending = new Set<{ id: JsonRpcId; controller: AbortController }>()
   let sentContext: McpAppHostContext | null = null
   let nextHostRequest = 0
   let appDisplayModes: string[] | undefined
@@ -106,21 +106,22 @@ export function createMcpAppHost(options: McpAppHostOptions): McpAppHost {
     }
   }
 
-  const answer = (id: JsonRpcId, run: () => Promise<unknown>): void => {
-    if (pending >= MAX_PENDING_REQUESTS) {
+  const answer = (id: JsonRpcId, run: (signal: AbortSignal) => Promise<unknown>): void => {
+    if (pending.size >= MAX_PENDING_REQUESTS) {
       fail(id, -32000, 'Too many requests in flight.')
       return
     }
-    pending += 1
-    void run().then(
-      (result) => {
-        pending -= 1
-        respond(id, result)
-      },
-      (error: unknown) => {
-        pending -= 1
-        fail(id, -32000, errorMessage(error))
+    const request = { id, controller: new AbortController() }
+    pending.add(request)
+    const settle = (send: () => void): void => {
+      pending.delete(request)
+      if (!request.controller.signal.aborted) {
+        send()
       }
+    }
+    void run(request.controller.signal).then(
+      (result) => settle(() => respond(id, result)),
+      (error: unknown) => settle(() => fail(id, -32000, errorMessage(error)))
     )
   }
 
@@ -159,7 +160,7 @@ export function createMcpAppHost(options: McpAppHostOptions): McpAppHost {
           fail(id, -32602, 'tools/call needs a tool name and object arguments.')
           return
         }
-        answer(id, () => options.callTool(name, args))
+        answer(id, (signal) => options.callTool(name, args, signal))
         return
       }
       case 'resources/read': {
@@ -196,7 +197,14 @@ export function createMcpAppHost(options: McpAppHostOptions): McpAppHost {
   }
 
   const handleNotification = (method: string, params: Params): void => {
-    if (method === 'ui/notifications/initialized' && !initialized) {
+    if (method === 'notifications/cancelled' && isId(params.requestId)) {
+      // The app dropped its response handler; keep the in-flight slot occupied until work settles.
+      pending.forEach((request) => {
+        if (request.id === params.requestId) {
+          request.controller.abort()
+        }
+      })
+    } else if (method === 'ui/notifications/initialized' && !initialized) {
       initialized = true
       sendToolCall()
       host.updateHostContext()
@@ -205,6 +213,11 @@ export function createMcpAppHost(options: McpAppHostOptions): McpAppHost {
     } else if (method === 'ui/notifications/request-teardown') {
       options.onRequestTeardown()
     }
+  }
+
+  const abortPending = (): void => {
+    pending.forEach((request) => request.controller.abort())
+    pending.clear()
   }
 
   const host: McpAppHost = {
@@ -286,6 +299,7 @@ export function createMcpAppHost(options: McpAppHostOptions): McpAppHost {
         const finish = (): void => {
           clearTimeout(timer)
           disposed = true
+          abortPending()
           resolve()
         }
         // An app that never initialized has nothing to save and may not be listening.
@@ -303,9 +317,8 @@ export function createMcpAppHost(options: McpAppHostOptions): McpAppHost {
       }),
     dispose: () => {
       disposed = true
-      for (const finish of hostRequests.values()) {
-        finish()
-      }
+      abortPending()
+      hostRequests.forEach((finish) => finish())
       hostRequests.clear()
     }
   }

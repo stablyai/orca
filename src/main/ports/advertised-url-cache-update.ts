@@ -12,12 +12,18 @@ import {
 } from './advertised-url-parsing'
 import type { AdvertisedUrl, AdvertisedUrlChangeEvent } from './advertised-url-watcher'
 
+export type CachedAdvertisedUrl = AdvertisedUrl & {
+  snapshotListenerPid?: number
+  reprintListenerPid?: number
+  pendingReprint?: boolean
+}
+
 export function considerAdvertisedUrl(args: {
   url: URL
   ptyId: string
   worktreeId: string
   timestamp: number
-  cache: Map<CacheKey, AdvertisedUrl>
+  cache: Map<CacheKey, CachedAdvertisedUrl>
   validationBaselines: Map<CacheKey, ListenerScanState>
   startupAbsentAllowances: Set<CacheKey>
   currentScanState: ListenerScanState | undefined
@@ -32,22 +38,39 @@ export function considerAdvertisedUrl(args: {
   if (isUnspecifiedHost(hostname)) {
     return []
   }
-  const candidate: AdvertisedUrl = {
+  const candidate: CachedAdvertisedUrl = {
     origin: `${protocol}://${formatHostForOrigin(args.url)}${isDefaultPort(protocol, port) ? '' : `:${port}`}`,
     host: hostname,
     hostKind: classifyHost(hostname),
     protocol,
     port,
     ptyId: args.ptyId,
-    lastSeenAt: args.timestamp
+    lastSeenAt: args.timestamp,
+    snapshotListenerPid:
+      args.currentScanState?.kind === 'present' ? args.currentScanState.pid : undefined
   }
   const key = cacheKey(args.worktreeId, port)
   const existing = args.cache.get(key)
-  if (existing && !shouldReplace(existing, candidate)) {
+  const reprint = existing?.ptyId === candidate.ptyId && existing.origin === candidate.origin
+  if (
+    existing &&
+    (reprint
+      ? existing.validatedListenerPid !== undefined &&
+        existing.validatedListenerPid === candidate.snapshotListenerPid
+      : !shouldReplace(existing, candidate))
+  ) {
+    if (reprint) {
+      // Late scans still need the validated PID until a live lookup checks the reprint.
+      existing.pendingReprint = true
+    }
     existing.lastSeenAt = args.timestamp
     return []
   }
 
+  if (reprint) {
+    // A partial validation can serve read-only results without consuming the new startup allowance.
+    candidate.reprintListenerPid = existing.validatedListenerPid ?? existing.reprintListenerPid
+  }
   args.cache.set(key, candidate)
   if (args.currentScanState) {
     args.validationBaselines.set(key, args.currentScanState)

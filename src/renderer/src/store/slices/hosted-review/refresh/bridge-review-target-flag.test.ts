@@ -42,7 +42,6 @@ function seeded(): AppState {
   seedStore(store, {
     repos,
     worktreesByRepo: Object.fromEntries(worktrees.map((w) => [w.repoId, [w]])),
-    visibleReviewWorktreeIds: worktrees.map((w) => w.id),
     // An open browser tab keeps each workspace awake, so its references are polled.
     browserTabsByWorktree: Object.fromEntries(
       worktrees.map((w) => [
@@ -66,6 +65,7 @@ function seeded(): AppState {
       ])
     )
   })
+  store.getState().reviewVisibility.setState({ reported: worktrees.map((w) => w.id) })
   return store.getState()
 }
 

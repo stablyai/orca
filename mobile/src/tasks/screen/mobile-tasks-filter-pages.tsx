@@ -25,9 +25,11 @@ import {
   selectMobileTasksGitHubProjectView
 } from '../project-board/mobile-tasks-github-project-pickers'
 import { selectMobileTasksLinearWorkspace } from './mobile-tasks-filter-selection'
+import { GitLabInboxSourceChoices } from './mobile-tasks-filter-sections'
 
 export type MobileTasksFilterPageKey =
   | 'repos'
+  | 'gitlabInbox'
   | 'sort'
   | 'issueSource'
   | 'project'
@@ -45,6 +47,8 @@ function pageTitle(page: MobileTasksFilterPageKey, t: Translate): string {
   switch (page) {
     case 'repos':
       return t('tasks.filterSheet.repositories', 'Repositories')
+    case 'gitlabInbox':
+      return t('tasks.filterSheet.gitlabInbox', 'Inbox source')
     case 'sort':
       return t('tasks.filterSheet.sort', 'Sort')
     case 'issueSource':
@@ -275,6 +279,8 @@ function FilterPageBody({
   switch (page) {
     case 'repos':
       return <ReposPage model={model} />
+    case 'gitlabInbox':
+      return <GitLabInboxSourceChoices model={model} />
     case 'sort':
       return (
         <ChoiceRows

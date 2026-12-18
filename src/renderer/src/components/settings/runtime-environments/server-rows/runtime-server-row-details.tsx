@@ -74,12 +74,17 @@ export function RuntimeServerRowDetails({
                   'auto.components.settings.serverList.tailscaleTip',
                   'This is a Tailscale address, so both computers need to be signed in to the same tailnet.'
                 )
-              : kind === 'loopback'
+              : kind === 'vpn'
                 ? t(
-                    'auto.components.settings.serverList.loopbackTip',
-                    'A 127.0.0.1 address works only through an SSH tunnel.'
+                    'auto.components.settings.serverList.vpnTip',
+                    'This is a VPN address, such as Tailscale, so both computers need to be on the same VPN.'
                   )
-                : ''
+                : kind === 'loopback'
+                  ? t(
+                      'auto.components.settings.serverList.loopbackTip',
+                      'A 127.0.0.1 address works only through an SSH tunnel.'
+                    )
+                  : ''
           ])}
         </p>
       ) : null}
@@ -117,7 +122,7 @@ export function RuntimeServerRowDetails({
       {rawError ? (
         <div className="space-y-1.5">
           {errorOpen ? (
-            <pre className="max-h-32 overflow-y-auto whitespace-pre-wrap break-words rounded bg-muted px-2 py-1.5 font-mono text-2xs text-muted-foreground scrollbar-sleek">
+            <pre className="max-h-32 overflow-y-auto overscroll-contain whitespace-pre-wrap break-words rounded bg-muted px-2 py-1.5 font-mono text-2xs text-muted-foreground scrollbar-sleek">
               {rawError}
             </pre>
           ) : null}

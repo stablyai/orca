@@ -1,4 +1,3 @@
-import { ipcMain } from 'electron'
 import type { IpcHandleRegistrar } from '../../lazy-ipc-handle-group'
 import type { WorkspaceSleepRequest } from '../../../../shared/workspace/lifecycle/workspace-sleep'
 import type { WorktreeIpcContext } from '../worktree-ipc-context'
@@ -19,7 +18,7 @@ function isRestoredPane(value: unknown): value is RestoredPane {
 
 export function registerWorktreeSleepHandlers(
   context: WorktreeIpcContext,
-  ipc: IpcHandleRegistrar = ipcMain
+  ipc: IpcHandleRegistrar
 ): void {
   ipc.handle('worktrees:sleep', (_event, request: WorkspaceSleepRequest) =>
     context.runtime.sleepWorkspaces({

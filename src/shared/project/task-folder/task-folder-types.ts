@@ -43,7 +43,7 @@ export type TaskFolderMemberCheckout = {
   branch?: string
   /** Canonical Git administrative directory (`git rev-parse --git-dir`) captured when created; verified before teardown. */
   gitdirPath?: string
-  /** Device+inode stamp (`dev:ino`) of the checkout's `.git` marker file captured at creation; distinguishes reused gitdirs. */
+  /** Device+inode stamp (`dev:ino`) of the checkout's `.git` marker file captured at creation; only the inode is compared because st_dev changes across reboots/remounts. */
   gitMarkerInode?: string
   /** Proves `gitMarkerInode` was captured at worktree creation rather than inferred during teardown. */
   gitMarkerIdentityOrigin?: 'creation'
@@ -59,7 +59,7 @@ export type TaskFolderRecord = {
   branchName: string
   members: TaskFolderMemberCheckout[]
   extraRoots: string[]
-  /** Loose top-level entries symlinked from a plain-folder anchor into taskRootPath. */
+  /** Slash-separated relative paths linked from a plain-folder anchor into taskRootPath. */
   linkedRootEntries?: string[]
   createdAt: number
   updatedAt: number

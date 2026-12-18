@@ -16,7 +16,7 @@ const MISSING = Symbol('chunked-snapshot-missing')
 const SNAPSHOT_TARGET: Record<PropertyKey, unknown> = {}
 
 type SnapshotInternals = {
-  readonly owner: symbol
+  readonly owner: ChunkedSnapshotTable<object>
   readonly chunks: readonly (readonly unknown[])[]
   readonly extraKeys: ReadonlyMap<SnapshotKey, unknown> | null
   readonly keyOrder: readonly SnapshotKey[] | null
@@ -26,6 +26,17 @@ const snapshotRegistry = new WeakMap<object, SnapshotInternals>()
 
 export function isManagedChunkedSnapshot(value: unknown): boolean {
   return value !== null && typeof value === 'object' && snapshotRegistry.has(value)
+}
+
+/** Read a pending store update without publishing it or copying every field. */
+export function projectSnapshot<T extends object>(current: T, patch: Partial<NoInfer<T>>): T {
+  const table = snapshotRegistry.get(current)?.owner
+  if (!table) {
+    return { ...current, ...patch }
+  }
+  const update = table.applyMaterializedPartial(current, materializeOwnEnumerable(patch))
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the table created current and applied only a Partial<T>.
+  return (update?.snapshot ?? current) as T
 }
 
 export type SnapshotTransition<T extends object> = {
@@ -39,7 +50,6 @@ export type SnapshotTransition<T extends object> = {
  * ECMAScript CopyDataProperties, OrdinaryOwnPropertyKeys, and immutable (state, prevState) parity.
  */
 export class ChunkedSnapshotTable<T extends object> {
-  private readonly owner = Symbol('chunked-snapshot-owner')
   private readonly keyToSlot = new Map<SnapshotKey, number>()
   private readonly slotToKey: SnapshotKey[]
   private readonly numChunks: number
@@ -76,7 +86,7 @@ export class ChunkedSnapshotTable<T extends object> {
       return false
     }
     const internals = snapshotRegistry.get(value)
-    return internals !== undefined && internals.owner === this.owner
+    return internals !== undefined && internals.owner === this
   }
 
   /** Return a fresh Proxy identity sharing the exact same immutable chunks (for projection-only publishes). */
@@ -196,7 +206,7 @@ export class ChunkedSnapshotTable<T extends object> {
     }
     const nextKeyOrder = sameKeyOrder(keys, this.slotToKey) ? null : keys
     const changedKeys = this.diffInternals(current, {
-      owner: this.owner,
+      owner: this,
       chunks: nextChunks,
       extraKeys: nextExtra,
       keyOrder: nextKeyOrder
@@ -209,7 +219,7 @@ export class ChunkedSnapshotTable<T extends object> {
 
   private internalsOf(proxy: T): SnapshotInternals {
     const internals = snapshotRegistry.get(proxy)
-    if (!internals || internals.owner !== this.owner) {
+    if (!internals || internals.owner !== this) {
       throw new TypeError('ChunkedSnapshotTable received a snapshot not owned by this store')
     }
     return internals
@@ -248,7 +258,7 @@ export class ChunkedSnapshotTable<T extends object> {
     extraKeys: ReadonlyMap<SnapshotKey, unknown> | null,
     keyOrder: readonly SnapshotKey[] | null
   ): T {
-    const { owner, keyToSlot, slotToKey } = this
+    const { keyToSlot, slotToKey } = this
     const proxy = new Proxy(SNAPSHOT_TARGET, {
       get(_target, prop, receiver) {
         const slot = keyToSlot.get(prop)
@@ -290,7 +300,7 @@ export class ChunkedSnapshotTable<T extends object> {
       isExtensible: () => true,
       getPrototypeOf: () => Object.prototype
     })
-    snapshotRegistry.set(proxy, { owner, chunks, extraKeys, keyOrder })
+    snapshotRegistry.set(proxy, { owner: this, chunks, extraKeys, keyOrder })
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: Proxy presents every own enumerable key of T.
     return proxy as unknown as T
   }

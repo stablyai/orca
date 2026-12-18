@@ -8,6 +8,7 @@ import {
 } from '../../shared/avatar-generation/avatar-generation-contract'
 import { resolveGrokHomeDir } from '../../shared/agent-hook-listener/providers/grok/grok-session-paths'
 import { withCliCommandLookupPass } from '../../shared/shell/command-resolution/node-cli-command-async-resolution'
+import { readEnvironmentVariable } from '../../shared/shell/launch/environment-overlay'
 import {
   findSourceControlAgentBinary,
   spawnSourceControlAgent
@@ -83,10 +84,11 @@ async function probeGrok(env: NodeJS.ProcessEnv | undefined): Promise<AgentProbe
   if ((await quickOutput('grok', ['--version'], env)) === null) {
     return 'unavailable'
   }
-  if ((env ?? process.env).XAI_API_KEY) {
+  const launchEnv = env ?? process.env
+  if (readEnvironmentVariable(launchEnv, 'XAI_API_KEY')) {
     return 'ready'
   }
-  return access(join(resolveGrokHomeDir(env ?? process.env), 'auth.json')).then(
+  return access(join(resolveGrokHomeDir(launchEnv), 'auth.json')).then(
     () => 'ready',
     () => 'signed-out'
   )

@@ -3,7 +3,7 @@ import CloseTerminalDialog, { type CloseTerminalDialogCopyKind } from './CloseTe
 
 function dialogFixture(
   copyKind: CloseTerminalDialogCopyKind,
-  options: { workspaceName?: string; sleep?: boolean } = {}
+  options: { workspaceName?: string } = {}
 ) {
   return defineFixture({
     width: 640,
@@ -13,7 +13,6 @@ function dialogFixture(
           open
           copyKind={copyKind}
           workspaceName={options.workspaceName}
-          {...(options.sleep ? { onSleepInstead: () => {} } : {})}
           onCancel={() => {}}
           onConfirm={() => {}}
         />
@@ -22,11 +21,8 @@ function dialogFixture(
   })
 }
 
-export const agentWithSleep = dialogFixture('agent', { workspaceName: 'fix-login', sleep: true })
-
-export const agentLongNameWithSleep = dialogFixture('agent', {
-  workspaceName: 'Support editable .excalidraw.svg and .excalidraw.png files in the preview pane',
-  sleep: true
+export const agentLongName = dialogFixture('agent', {
+  workspaceName: 'Support editable .excalidraw.svg and .excalidraw.png files in the preview pane'
 })
 
 export const agent = dialogFixture('agent', { workspaceName: 'fix-login' })

@@ -1,5 +1,4 @@
 import { randomUUID } from 'node:crypto'
-import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../shared/workspace-layout/layout-owner-switch'
 import {
   normalizeBrowserNavigationUrl,
   redactKagiSessionToken
@@ -72,6 +71,7 @@ export class RuntimeBrowserTabCreation {
       | 'getAvailableAuthoritativeWindowId'
       | 'getOffscreenBrowserBackend'
       | 'getAuthoritativeWindowId'
+      | 'ownerWindowKeyForBrowserTarget'
       | 'markHeadlessBrowserSessionTabActive'
       | 'notifyHeadlessBrowserSessionTabsChanged'
       | 'notifyBrowserPageList'
@@ -179,10 +179,8 @@ export class RuntimeBrowserTabCreation {
       undefined,
       params.split ? { direction: params.split, fromTabId: params.splitFromTabId } : undefined,
       undefined,
-      // Switch point: a window's page joins, or follows, the tab a paired desktop named.
-      ORCA_LAYOUT_OWNER_IS_MAIN
-        ? { browserTabId: params.browserTabId, afterTabId: params.afterTabId }
-        : undefined
+      // A window's page joins, or follows, the tab a paired desktop named.
+      { browserTabId: params.browserTabId, afterTabId: params.afterTabId, hostId: worktree?.hostId }
     )
 
     // Wait for operability, but retain the created id if mounting times out.
@@ -246,8 +244,8 @@ export class RuntimeBrowserTabCreation {
         ...(browserPageId ? { browserPageId } : {})
       })
     const serveTabs = this.host.serveBrowserTabs
-    // Switch point: main writes the tab under the page's id before the page starts.
-    if (ORCA_LAYOUT_OWNER_IS_MAIN && worktreeId && serveTabs) {
+    // Main writes the tab under the page's id before the page starts.
+    if (worktreeId && serveTabs) {
       const pageId = params.page ?? randomUUID()
       const created = await serveTabs.openThenStart(
         {

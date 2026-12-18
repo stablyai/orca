@@ -24,6 +24,7 @@ import { watcherLifecycleState } from './filesystem-watcher-lifecycle-state'
 import {
   isWatcherCrashFuseFailure,
   isWatcherSubscribeTimeoutFailure,
+  isWatcherWatchLimitFailure,
   WATCHER_ROOT_DELETED
 } from '../watcher-process/parcel-watcher-process-failure'
 import {
@@ -344,6 +345,7 @@ export async function createLocalWatcher(
       void trackDetachedLocalUnsubscribe(rootKey, root)
       // Retryable errors must keep their reason when they arrive before subscription setup finishes.
       throw isWatcherCrashFuseFailure(cleanedUpError) ||
+        isWatcherWatchLimitFailure(cleanedUpError) ||
         isWatcherSubscribeTimeoutFailure(cleanedUpError) ||
         (cleanedUpError instanceof Error && cleanedUpError.message === WATCHER_ROOT_DELETED)
         ? cleanedUpError

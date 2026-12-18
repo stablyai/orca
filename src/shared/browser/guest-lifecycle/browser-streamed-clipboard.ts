@@ -2,6 +2,7 @@ import { isClipboardTextByteLengthOverLimit } from '../../clipboard/clipboard-te
 
 export const STREAMED_BROWSER_CLIPBOARD_CHANNEL = 'browser:streamedClipboardWrite'
 export const STREAMED_BROWSER_CLIPBOARD_ENABLED_CHANNEL = 'browser:streamedClipboardEnabled'
+export const STREAMED_BROWSER_CLIPBOARD_ACK_CHANNEL = 'browser:streamedClipboardAck'
 export const STREAMED_BROWSER_CLIPBOARD_MAX_BYTES = 256 * 1024
 
 export function isStreamedBrowserClipboardTextWithinLimit(text: string): boolean {

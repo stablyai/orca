@@ -77,6 +77,8 @@ export function addChangedLayoutWorkspaces(
     return false
   }
   forEachChangedKey(before.unifiedTabsByWorktree, after.unifiedTabsByWorktree, (worktreeId) => {
+    // A terminal can change its stamped execution host without a chat tab changing.
+    result.add(worktreeId)
     const previous = getStructuredAgentSessionTabsByPaneKey(
       before.unifiedTabsByWorktree?.[worktreeId]
     )
@@ -88,13 +90,10 @@ export function addChangedLayoutWorkspaces(
       scoped = false
       return
     }
-    for (const [paneKey, tab] of next) {
+    for (const paneKey of next.keys()) {
       if (!previous.has(paneKey)) {
         scoped = false
         return
-      }
-      if (previous.get(paneKey) !== tab) {
-        result.add(worktreeId)
       }
     }
   })

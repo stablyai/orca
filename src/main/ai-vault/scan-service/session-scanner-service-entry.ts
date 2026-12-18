@@ -30,7 +30,10 @@ import {
   type CachedAiVaultSessionTitle
 } from '../session-titles/session-title-file-reader'
 import { resolveHostReadableAiVaultTitleRequests } from '../session-titles/session-title-request-paths'
-import { mergeOpenCodeWslReaders } from '../scanners/opencode/reader-transport/session-scanner-opencode-wsl-client'
+import {
+  closeOpenCodeWslReaders,
+  mergeOpenCodeWslReaders
+} from '../scanners/opencode/reader-transport/session-scanner-opencode-wsl-client'
 import { listLocalAiVaultSubagentSessions } from './session-subagent-reader'
 import {
   noteWslDistroMayHaveStopped,
@@ -170,13 +173,17 @@ async function computeRequest(
     return { operation: 'firstPrompt', value: await readAiVaultFirstUserPrompt(request.request) }
   }
   const startedAt = performance.now()
-  const { result, work } = await runScanReportingProgress({
+  const { result, work, pages } = await runScanReportingProgress({
     options: request.options,
     signal,
     onProgress: (nextWork) => send({ type: 'progress', id: request.id, work: nextWork }),
     onPartialSessions: (sessions) => send({ type: 'partialSessions', id: request.id, sessions })
   })
-  return { operation: 'scan', value: { result, durationMs: performance.now() - startedAt, work } }
+  return {
+    operation: 'scan',
+    value: { result, durationMs: performance.now() - startedAt, work },
+    ...(pages ? { pages } : {})
+  }
 }
 
 async function handleRequest(request: AiVaultServiceRequest): Promise<void> {
@@ -230,7 +237,7 @@ async function shutdown(): Promise<void> {
   }
   await sessionSearch.close()
   await Promise.allSettled([cacheLane, interactiveLane])
-  await flushSessionParseCachePersist()
+  await Promise.all([flushSessionParseCachePersist(), closeOpenCodeWslReaders()])
   if (process.connected) {
     process.disconnect?.()
   }
@@ -256,11 +263,7 @@ process.on('message', (raw: AiVaultServiceParentMessage) => {
     if (raw.sessionSearch) {
       sessionSearch.apply(raw.sessionSearch)
     }
-    send({
-      type: 'ready',
-      protocol: AI_VAULT_SERVICE_PROTOCOL_VERSION,
-      pid: process.pid
-    })
+    send({ type: 'ready', protocol: AI_VAULT_SERVICE_PROTOCOL_VERSION, pid: process.pid })
     return
   }
   if (!initialized || shuttingDown) {

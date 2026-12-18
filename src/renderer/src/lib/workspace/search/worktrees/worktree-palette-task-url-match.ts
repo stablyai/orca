@@ -134,7 +134,8 @@ function repoMatchesGitHubSlug(repo: Repo | undefined, slug: RepoSlug): boolean 
 
 export function parseCmdJTaskSourceUrl(query: string): CmdJTaskSourceUrl | null {
   const trimmed = query.trim()
-  if (!trimmed || isWorktreePaletteQueryTooLarge(trimmed)) {
+  // All supported links are absolute. Skip four URL constructor exceptions for plain searches.
+  if (isWorktreePaletteQueryTooLarge(trimmed) || !trimmed.includes(':')) {
     return null
   }
 

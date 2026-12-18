@@ -175,7 +175,7 @@ export class AcpSharedServerPool {
     this.guard.recordRetire(scope)
     for (const server of Array.from(this.servers.values())) {
       if (predicate(server.spec)) {
-        server.drain(true)
+        server.drain(true, scope === 'auth')
       }
     }
     for (const [key, entry] of Array.from(this.starting.entries())) {
@@ -185,7 +185,7 @@ export class AcpSharedServerPool {
       entry.state.retired = true
       this.evictStart(key, entry)
     }
-    this.guard.drainMatching(predicate)
+    this.guard.drainMatching(predicate, scope === 'auth')
   }
 
   /** Subscribes this pool to a login-invalidation source, auto-unsubscribed on `closeAll()`. */

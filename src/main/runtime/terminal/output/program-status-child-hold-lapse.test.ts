@@ -1,10 +1,8 @@
 import { afterEach, expect, it, vi } from 'vitest'
 import { OrcaRuntimeService } from '../../orca-runtime'
+import { partialRuntimeStore } from '../../construction/test-context/runtime-store-partial-fixture'
+import { registerBoundPty } from '../layout/bind-first-pane.test-fixture'
 import type { RuntimeTerminalAgentStatusEvent } from './terminal-agent-status-events'
-
-vi.mock('../../../../shared/workspace-layout/layout-owner-switch', () => ({
-  ORCA_LAYOUT_OWNER_IS_MAIN: false
-}))
 
 afterEach(() => {
   vi.useRealTimers()
@@ -13,7 +11,7 @@ afterEach(() => {
 it('marks the done a lease tick settles from an unrefreshed child hold as a lapse', async () => {
   vi.useFakeTimers()
   const events: RuntimeTerminalAgentStatusEvent[] = []
-  const runtime = new OrcaRuntimeService(null, undefined, {
+  const runtime = new OrcaRuntimeService(partialRuntimeStore({}), undefined, {
     onTerminalAgentStatus: (event) => events.push(event)
   })
   runtime.setPtyController({
@@ -24,7 +22,7 @@ it('marks the done a lease tick settles from an unrefreshed child hold as a laps
   })
   const ptyId = 'pty-pi-held'
   try {
-    runtime.registerPty(ptyId, 'repo::/wt', null, {
+    registerBoundPty(runtime, ptyId, 'repo::/wt', null, {
       tabId: 'tab_pi',
       leafId: 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',
       terminalHandle: 'term_pi'

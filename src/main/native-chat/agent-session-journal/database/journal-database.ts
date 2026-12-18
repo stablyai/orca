@@ -29,8 +29,15 @@ export function journalPragmaNumber(db: Database.Database, name: string): number
   return Number(db.pragma(name, { simple: true }) ?? 0)
 }
 
-export function journalDatabaseHoldsAgentSessions(dbPath: string): boolean {
-  const db = new Database(dbPath, { readonly: true, fileMustExist: true })
+export function journalDatabaseHoldsAgentSessions(source: string | Database.Database): boolean {
+  const db =
+    typeof source === 'string'
+      ? new Database(source, {
+          readonly: true,
+          fileMustExist: true,
+          timeout: JOURNAL_BUSY_TIMEOUT_MS
+        })
+      : source
   try {
     const tables = new Set(
       db
@@ -47,12 +54,14 @@ export function journalDatabaseHoldsAgentSessions(dbPath: string): boolean {
       (tables.has('agent_session_store_meta') && readForgottenJournalChats(db, null).length > 0)
     )
   } finally {
-    db.close()
+    if (typeof source === 'string') {
+      db.close()
+    }
   }
 }
 
 export function openJournalDatabase(dbPath: string): OpenJournalDatabase {
-  const probe = new Database(dbPath)
+  const probe = new Database(dbPath, { timeout: JOURNAL_BUSY_TIMEOUT_MS })
   let stored: number
   try {
     stored = journalPragmaNumber(probe, 'user_version')
@@ -63,7 +72,11 @@ export function openJournalDatabase(dbPath: string): OpenJournalDatabase {
   if (stored > JOURNAL_DB_SCHEMA_VERSION) {
     probe.close()
     return {
-      db: new Database(dbPath, { readonly: true, fileMustExist: true }),
+      db: new Database(dbPath, {
+        readonly: true,
+        fileMustExist: true,
+        timeout: JOURNAL_BUSY_TIMEOUT_MS
+      }),
       readOnly: true
     }
   }
@@ -101,12 +114,12 @@ export function ensureJournalAdditiveTables(db: Database.Database): void {
 }
 
 function configureJournalPragmas(db: Database.Database, stored: number): void {
+  db.pragma(`busy_timeout = ${JOURNAL_BUSY_TIMEOUT_MS}`)
   if (stored === 0) {
     // INCREMENTAL must precede WAL/table creation to permit later bounded page reclamation.
     db.pragma('auto_vacuum = INCREMENTAL')
   }
   db.pragma('journal_mode = WAL')
-  db.pragma(`busy_timeout = ${JOURNAL_BUSY_TIMEOUT_MS}`)
   db.pragma('foreign_keys = ON')
   // WAL commits survive app crashes; OS crashes or power loss may roll back uncheckpointed commits.
   db.pragma(`synchronous = ${JOURNAL_SYNCHRONOUS}`)

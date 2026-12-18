@@ -1,3 +1,4 @@
+import { useFieldError, useSubmitAttempt } from '@/components/ui/field-error'
 import { useId } from 'react'
 import { Check, LoaderCircle, Pencil, X } from 'lucide-react'
 import CommentMarkdown from '@/components/comment-markdown/CommentMarkdown'
@@ -74,6 +75,8 @@ export function GitLabDescriptionTab({ item, state, detailsEditing, reviewAction
   } = state
   const { handleCancelDetailsEdit, handleSaveDetails, handleStartDetailsEdit } = detailsEditing
   const { handleSetReviewers, loadGitLabReviewerOptions } = reviewActions
+  const [attempted, setAttempted] = useSubmitAttempt(editingDetails)
+  const titleField = useFieldError(attempted && !titleDraft.trim())
   const isMR = item.type === 'mr'
   const visibleLabels = normalizeGitLabLabels(details?.item.labels ?? item.labels ?? [])
   const labelSuggestionOptions = normalizeGitLabLabels([
@@ -156,6 +159,7 @@ export function GitLabDescriptionTab({ item, state, detailsEditing, reviewAction
                 value={reviewerDraftId}
                 disabled={reviewerUpdating || reviewerOptionRows.length === 0}
                 onChange={(event) => setReviewerDraftId(event.target.value)}
+                aria-label={t('auto.components.GitLabItemDialog.05939e977d', 'Add reviewer')}
                 className="h-8 min-w-0 flex-1 rounded-md border border-input bg-background px-2 text-xs text-foreground"
               >
                 <option value="">
@@ -220,12 +224,14 @@ export function GitLabDescriptionTab({ item, state, detailsEditing, reviewAction
               {t('auto.components.GitLabItemDialog.89f3f19368', 'Title')}
             </label>
             <input
+              {...titleField.props}
               id={titleFieldId}
               value={titleDraft}
               onChange={(event) => setTitleDraft(event.target.value)}
               disabled={detailsSaving}
-              className="h-9 w-full rounded-md border border-input bg-transparent px-2.5 text-sm shadow-xs focus:border-ring focus:outline-none focus:ring-[3px] focus:ring-ring/50"
+              className="h-9 w-full rounded-md border border-input bg-transparent px-2.5 text-sm shadow-xs focus:border-ring focus:outline-none focus:ring-[3px] focus:ring-ring/50 aria-invalid:border-destructive aria-invalid:focus:ring-destructive/20"
             />
+            {titleField.hint}
           </div>
           <div>
             <label
@@ -305,8 +311,13 @@ export function GitLabDescriptionTab({ item, state, detailsEditing, reviewAction
             <Button
               type="button"
               size="sm"
-              disabled={detailsSaving || !titleDraft.trim()}
-              onClick={() => void handleSaveDetails()}
+              disabled={detailsSaving}
+              onClick={() => {
+                setAttempted(true)
+                if (titleDraft.trim()) {
+                  void handleSaveDetails()
+                }
+              }}
             >
               {detailsSaving ? (
                 <LoaderCircle className="size-3.5 animate-spin" />
