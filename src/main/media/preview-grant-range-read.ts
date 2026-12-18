@@ -1,4 +1,8 @@
-import { PREVIEW_RANGE_READ_MAX_BYTES } from '../../shared/file-preview/preview-range-read-limit'
+import { MAX_FILE_RANGE_READ_BYTES } from '../../shared/file-content/file-range-read'
+import {
+  PREVIEW_RANGE_READ_MAX_BYTES,
+  PREVIEW_RANGE_VERSION_CHANGED_MESSAGE
+} from '../../shared/file-preview/preview-range-read-limit'
 import { isDocumentPreview } from '../../shared/file-preview/file-preview-kind'
 import { openLocalPreviewGrantFile } from './local-preview-grant-file'
 import {
@@ -31,7 +35,7 @@ function remoteVersionKey({ size, mtime, ctime }: RemotePreviewFileSnapshot): st
 
 function assertPinnedVersion(version: string, expected: unknown): string {
   if (expected !== undefined && version !== expected) {
-    throw new Error('The file changed while it was being read.')
+    throw new Error(PREVIEW_RANGE_VERSION_CHANGED_MESSAGE)
   }
   return version
 }
@@ -68,10 +72,10 @@ export async function readPreviewGrantRange(
       const bytes = await read((remote) =>
         readRemotePreviewRange(remote, offset, length, version.snapshot.size, lifetime.signal)
       )
-      if (expectedVersion !== undefined) {
-        // Why: the version above may be a reused stat; only one taken after the read proves these bytes.
+      // Why: the version above may be a reused stat, and a multi-chunk read can tear; a later stat proves the bytes.
+      if (expectedVersion !== undefined || bytes.byteLength > MAX_FILE_RANGE_READ_BYTES) {
         const after = await read((remote) => statRemotePreviewFile(remote, lifetime.signal))
-        assertPinnedVersion(remoteVersionKey(after), expectedVersion)
+        assertPinnedVersion(remoteVersionKey(after), pinned)
       }
       return { bytes, version: pinned }
     } catch (error) {

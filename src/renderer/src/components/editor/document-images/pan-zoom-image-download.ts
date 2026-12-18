@@ -2,7 +2,10 @@ import { toast } from 'sonner'
 import { translate } from '@/i18n/i18n'
 import type { PanZoomSize } from '../../../../../shared/document-preview/pan-zoom-view'
 import { renderImagePngDataUrl } from './image-png-export'
-import { PREVIEW_RANGE_READ_MAX_BYTES } from '../../../../../shared/file-preview/preview-range-read-limit'
+import {
+  PREVIEW_RANGE_READ_MAX_BYTES,
+  PREVIEW_RANGE_VERSION_CHANGED_MESSAGE
+} from '../../../../../shared/file-preview/preview-range-read-limit'
 import { detectBrowserImageMimeType } from '../../../../../shared/file-content/image-file-signature'
 import { isWebClientLocation } from '@/app-shell/platform/web-client-location'
 
@@ -76,7 +79,13 @@ async function readPreviewImageBlob(src: string): Promise<Blob> {
 async function fetchImageBlob(src: string): Promise<Blob | null> {
   if (src.startsWith('orca-media:')) {
     // A revoked grant can still be on screen; the PNG fallback saves what is shown.
-    return readPreviewImageBlob(src).catch(() => null)
+    return readPreviewImageBlob(src).catch((error: unknown) => {
+      // A replaced file must fail the download, not save a render of different bytes.
+      if (error instanceof Error && error.message.includes(PREVIEW_RANGE_VERSION_CHANGED_MESSAGE)) {
+        throw error
+      }
+      return null
+    })
   }
   let response: Response
   try {
@@ -90,10 +99,14 @@ async function fetchImageBlob(src: string): Promise<Blob | null> {
   return response.blob()
 }
 
-function saveAs(href: string, fileName: string): void {
+function saveAs(href: string, fileName: string, newTab = false): void {
   const link = document.createElement('a')
   link.href = href
   link.download = fileName
+  if (newTab) {
+    link.target = '_blank'
+    link.rel = 'noopener noreferrer'
+  }
   link.click()
 }
 
@@ -113,11 +126,18 @@ export async function downloadImage(
       setTimeout(() => URL.revokeObjectURL(url), 60_000)
       return
     }
-    // The web client's missing desktop methods are callable no-op proxies, so test the host.
-    if (/^https?:/i.test(src) && !isWebClientLocation() && window.api.shell.downloadUrl) {
-      // A server without CORS headers still displays; main downloads it without them.
-      await window.api.shell.downloadUrl(src, safeBaseName(title))
-      return
+    if (/^https?:/i.test(src)) {
+      // The web client's missing desktop methods are callable no-op proxies, so test the host.
+      if (isWebClientLocation()) {
+        // A browser can't read a server without CORS headers; it downloads or opens the URL itself.
+        saveAs(src, safeBaseName(title), true)
+        return
+      }
+      if (window.api.shell.downloadUrl) {
+        // A server without CORS headers still displays; main downloads it without them.
+        await window.api.shell.downloadUrl(src, safeBaseName(title))
+        return
+      }
     }
     // Other sources fetch can't read save the same PNG that Copy makes.
     const png = await renderImagePngDataUrl(src, size, background ?? null, false)
