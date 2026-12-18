@@ -19,10 +19,9 @@ import { BotToolFinishSignIn } from '../BotToolFinishSignIn'
 import { BotToolKeyEntry, useBotToolKeyFix } from '../BotToolKeyEntry'
 import { AddBotToolDialog } from '../AddBotToolDialog'
 import {
-  BotConnectorPageShown,
   BotConnectorRowKey,
   botConnectorRowKey,
-  openBotConnectorPage
+  followBotConnectorPage
 } from '../bot-connector-page'
 import type { BotToolApp } from './bot-tool-apps'
 import { BotToolLogo } from './BotToolLogo'
@@ -51,7 +50,6 @@ export function BotToolAppRow({
   const [busy, setBusy] = useState(false)
   const [editing, setEditing] = useState(false)
   const rowKey = useContext(BotConnectorRowKey)
-  const shownPage = useContext(BotConnectorPageShown)
   const name = app?.name ?? botToolTitle(tool.name)
   const line = app ? botMcpAppLine(app, t) : botToolSubtitle(tool)
   const run = (action: () => Promise<unknown>): void => {
@@ -172,8 +170,8 @@ export function BotToolAppRow({
         onSaved={(saved) => {
           setEditing(false)
           // A rename changes the row's key; its page follows so it doesn't fall back to the list.
-          if (rowKey !== null && shownPage === rowKey && saved.name !== tool.name) {
-            openBotConnectorPage(botConnectorRowKey(bot, botToolAppEntryKey(saved.name)))
+          if (rowKey !== null && saved.name !== tool.name) {
+            followBotConnectorPage(rowKey, botConnectorRowKey(bot, botToolAppEntryKey(saved.name)))
           }
         }}
       />
