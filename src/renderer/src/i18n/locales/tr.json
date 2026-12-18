@@ -23609,7 +23609,7 @@
         "uploadTooLarge": "{{name}} çok büyük (en fazla {{limit}})",
         "uploadMissing": "{{name}} bulunamıyor",
         "uploadUnreadable": "{{name}} okunamıyor",
-        "uploadOldHost": "{{host}} dosya alamıyor. Orca'yı bu bilgisayarda güncelleyin.",
+        "uploadOldHost": "{{host}} dosya alamıyor. Orca'yı o bilgisayarda güncelleyin.",
         "uploadMoreNotAttached": "{{count}} ek dosya eklenemedi"
       },
       "tool": {
