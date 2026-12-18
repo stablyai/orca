@@ -1,10 +1,12 @@
 import {
   useCallback,
   useRef,
+  useState,
   type KeyboardEvent as ReactKeyboardEvent,
   type PointerEvent as ReactPointerEvent,
   type RefObject
 } from 'react'
+import { createKeyboardDoubleTapReader } from '@/hooks/app-commands/keyboard-double-tap-reader'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import type { NativeChatSessionHistoryScope } from './native-chat-session-history-scope'
 import { formatShortcutLabel } from '@/lib/keyboard/useShortcutLabel'
@@ -24,6 +26,7 @@ import { useNativeChatFind } from './viewport/find/use-native-chat-find'
 import { useNativeChatFontSize } from './appearance/use-native-chat-font-size'
 import { useNativeChatStoreAppearanceStyle } from './appearance/use-native-chat-store-appearance-style'
 import {
+  matchNativeChatMessageShortcut,
   matchNativeChatPaneShortcut,
   type NativeChatPaneShortcut
 } from './pane/routing/native-chat-pane-shortcut'
@@ -31,7 +34,10 @@ import type { NativeChatFileLinkContext } from './links/actions/native-chat-file
 
 export type NativeChatSurfaceTranscript = Pick<NativeChatMessageListHandle, 'revealFindMatch'> &
   Partial<
-    Pick<NativeChatMessageListHandle, 'messageCopyText' | 'messageReplyBot' | 'revealFindRow'>
+    Pick<
+      NativeChatMessageListHandle,
+      'messageCopyText' | 'messageReplyBot' | 'revealFindRow' | 'stepUserMessage'
+    >
   >
 
 /** A screen's own context-menu rows; the surface supplies find, paste, and the transcript targets. */
@@ -96,6 +102,7 @@ export function useNativeChatSurface({
   const questionAnswerInputRef = answerInputRef ?? noAnswerInputRef
   const active = isVisible && isFocusedGroup
   const keybindings = useAppStoreKey('keybindings')
+  const [messageTaps] = useState(createKeyboardDoubleTapReader)
   const appearance = useNativeChatStoreAppearanceStyle(undefined, isVisible)
   useNativeChatFontSize(conversationShown && active, rootRef)
   const findKey = JSON.stringify([tabId, sessionId])
@@ -141,7 +148,12 @@ export function useNativeChatSurface({
     [keybindings, onSplit]
   )
   const rootProps = {
+    onBlurCapture: messageTaps.reset,
+    onKeyUpCapture: (event: ReactKeyboardEvent<HTMLDivElement>) => {
+      messageTaps.readKeyUp(event.nativeEvent)
+    },
     onPointerDownCapture: (event: ReactPointerEvent<HTMLDivElement>) => {
+      messageTaps.reset()
       contextMenu.onPointerDownCapture(event)
       screenPointerDownCapture?.(event)
       rootInput.onPointerDownCapture(event)
@@ -149,6 +161,16 @@ export function useNativeChatSurface({
     onKeyDownCapture: (event: ReactKeyboardEvent<HTMLDivElement>) => {
       find.onKeyDownCapture(event)
       onSplitKey(event)
+      const step = transcriptRef.current?.stepUserMessage
+      if (active && conversationShown && step) {
+        const direction = matchNativeChatMessageShortcut(event, keybindings, messageTaps)
+        if (direction !== null) {
+          event.preventDefault()
+          event.stopPropagation()
+          step(direction)
+          return
+        }
+      }
       rootInput.onKeyDownCapture(event)
     },
     onKeyDown,

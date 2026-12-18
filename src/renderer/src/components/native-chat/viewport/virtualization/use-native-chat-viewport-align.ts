@@ -3,9 +3,7 @@
 import { useCallback, useLayoutEffect, useRef } from 'react'
 import type { VirtualItem, Virtualizer } from '@tanstack/react-virtual'
 import type { ProgrammaticScrollMarks } from '@/lib/list-interaction/virtualized-scrolling/programmatic-scroll-marks'
-
-/** How close to its target a jump counts as arrived: sub-pixel and zoom rounding. */
-export const ALIGN_ARRIVED_PX = 2
+import { ALIGN_ARRIVED_PX } from '../scroll/native-chat-autoscroll'
 
 /** Sum container-relative offsetTop; rows use top positioning so offsets remain valid through virtualization. Null without an offset-parent chain. */
 export function nativeChatScrollOffsetWithin(

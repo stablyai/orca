@@ -45,6 +45,9 @@ export function shouldShowJumpToLatest(
 /** Allow bottom rounding noise without following a reader who moved up a line. */
 export const NATIVE_CHAT_FOLLOW_REARM_PX = 4
 
+/** How close to its target a jump counts as arrived: sub-pixel and zoom rounding. */
+export const ALIGN_ARRIVED_PX = 2
+
 export type FollowIntent = {
   following: boolean
   /** Whether the scroll event matches an offset the application registered. */

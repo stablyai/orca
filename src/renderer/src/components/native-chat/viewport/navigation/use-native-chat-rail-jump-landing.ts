@@ -1,6 +1,7 @@
 // Pin before layout; scrollMessageToTop releases the bottom pin so streaming cannot undo the jump; release once to avoid repeated scrolling or blocking diff reveals.
 
 import { useEffectEvent, useLayoutEffect, useMemo, useRef } from 'react'
+import { isNativeChatPromptTarget } from '@/lib/text-input/focus/editable-target'
 import { nativeChatSlotIndexOf } from '../../conversation/slots/native-chat-transcript-slot-selection'
 import type { NativeChatTranscriptSlot } from '../../conversation/slots/native-chat-transcript-slots'
 import { botUpdateMemberIds } from '../../conversation/slots/native-chat-bot-chat-folds'
@@ -131,7 +132,7 @@ export function useNativeChatRailJumpLanding({
         : row
     }
     const finish = (target: HTMLElement | null): void => {
-      if (target && memberId) {
+      if (target && memberId && !isNativeChatPromptTarget(root.ownerDocument.activeElement)) {
         target.focus({ preventScroll: true })
       }
       complete(railJump, target !== null)

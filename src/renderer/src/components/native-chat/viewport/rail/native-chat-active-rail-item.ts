@@ -1,6 +1,11 @@
 // Resolve ticks from virtual offsets because windowed rows may have no DOM; all offsets share scrollTop’s coordinate space.
 
-import { NATIVE_CHAT_FOLLOW_REARM_PX } from '../scroll/native-chat-autoscroll'
+import {
+  ALIGN_ARRIVED_PX,
+  isNearBottom,
+  NATIVE_CHAT_FOLLOW_REARM_PX,
+  type ScrollGeometry
+} from '../scroll/native-chat-autoscroll'
 import type { NativeChatRailItem } from './native-chat-message-rail-items'
 
 type NativeChatRailTick = Pick<NativeChatRailItem, 'id' | 'slotIndex'>
@@ -13,6 +18,46 @@ export type NativeChatRailVirtualItem = {
 
 export type NativeChatRailSlot = {
   turnKey: string | undefined
+}
+
+export function adjacentNativeChatRailItem({
+  items,
+  virtualItems,
+  viewport,
+  direction,
+  pendingId,
+  landed
+}: {
+  items: readonly NativeChatRailItem[]
+  virtualItems: readonly NativeChatRailVirtualItem[]
+  viewport: ScrollGeometry
+  direction: -1 | 1
+  pendingId: string | null
+  landed: { id: string; scrollTop: number } | null
+}): NativeChatRailItem | undefined {
+  // Repeated jumps can share an offset while paging, inside a fold or at the end.
+  const { scrollTop } = viewport
+  const anchorId =
+    pendingId ??
+    (landed && Math.abs(scrollTop - landed.scrollTop) <= ALIGN_ARRIVED_PX ? landed.id : null)
+  const anchor = anchorId === null ? -1 : items.findIndex((item) => item.id === anchorId)
+  if (anchor !== -1) {
+    return items[anchor + direction]
+  }
+
+  // Read the live top edge even before the rail's idle highlight catches up.
+  if (virtualItems.length === 0) {
+    return
+  }
+  if (direction === 1) {
+    if (isNearBottom(viewport, ALIGN_ARRIVED_PX)) {
+      return
+    }
+    const row = virtualItems.findLast((item) => item.start <= scrollTop + ALIGN_ARRIVED_PX)
+    return items.find((item) => item.slotIndex !== null && item.slotIndex > (row?.index ?? -1))
+  }
+  const row = virtualItems.findLast((item) => item.start < scrollTop - ALIGN_ARRIVED_PX)
+  return items.findLast((item) => item.slotIndex === null || item.slotIndex <= (row?.index ?? -1))
 }
 
 function railTickOf(

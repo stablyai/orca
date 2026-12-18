@@ -57,6 +57,7 @@ export type NativeChatMessageListHandle = {
   /** After the reader's own send, follow the latest; with that setting off, only for a reader at the end. */
   revealLatest: (readerWasAtEnd?: boolean) => void
   readerAtEnd: () => boolean
+  stepUserMessage?: (direction: -1 | 1) => void
   /** Bring a find match into view, clear of the find bar; the reader stops following the latest. */
   revealFindMatch: (match: Range, bar: DOMRectReadOnly | null) => void
   /** Scroll a loaded message's row into the drawn window, for Find to pick its match there. */
@@ -117,8 +118,9 @@ export function useNativeChatMessageListHandle(
     scrollToBottom,
     onSent,
     revealFindMatch,
+    stepUserMessage,
     slots
-  }: Pick<NativeChatMessageListHandle, 'readerAtEnd' | 'revealFindMatch'> & {
+  }: Pick<NativeChatMessageListHandle, 'readerAtEnd' | 'revealFindMatch' | 'stepUserMessage'> & {
     /** `returnToLive` is set while an older window shows: a send goes back to the live tail. */
     navigation: {
       beginNavigation: () => void
@@ -149,10 +151,11 @@ export function useNativeChatMessageListHandle(
     () => ({
       revealLatest,
       readerAtEnd,
+      stepUserMessage,
       revealFindMatch,
       revealFindRow: revealItem,
       messageCopyText: (messageId) => nativeChatSlotCopyText(slots, messageId)
     }),
-    [readerAtEnd, revealLatest, revealFindMatch, revealItem, slots]
+    [readerAtEnd, revealLatest, stepUserMessage, revealFindMatch, revealItem, slots]
   )
 }

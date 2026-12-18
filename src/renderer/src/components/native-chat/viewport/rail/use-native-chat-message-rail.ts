@@ -6,8 +6,11 @@ import {
 } from '../../../../../../shared/agent-session/view/structured-agent-session-streamed-text-rows'
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { flushSync } from 'react-dom'
-import { findActiveNativeChatRailItem } from './native-chat-active-rail-item'
-import { ALIGN_ARRIVED_PX } from '../virtualization/use-native-chat-viewport-align'
+import {
+  adjacentNativeChatRailItem,
+  findActiveNativeChatRailItem
+} from './native-chat-active-rail-item'
+import { ALIGN_ARRIVED_PX } from '../scroll/native-chat-autoscroll'
 import {
   buildNativeChatRailItems,
   mergeNativeChatRailOutline,
@@ -35,6 +38,7 @@ export type NativeChatMessageRailState = {
   /** Ticks the list pane's height allows; longer threads are sampled down to this. */
   maxTicks: number
   activeId: string | null
+  adjacentItem: (direction: -1 | 1, pendingId: string | null) => NativeChatRailItem | undefined
   /** Light a tick now, ahead of the scroll that is taking the reader to it. */
   onActivate: (id: string) => void
   visible: boolean
@@ -89,7 +93,7 @@ export function useNativeChatMessageRail({
   const slotsRef = useRef(slots)
   slotsRef.current = slots
   // Keep a clicked tick lit at its settled row offset; clamped jumps cannot place the row at the fold.
-  const clickedRef = useRef<{ id: string; offset: number | null } | null>(null)
+  const clickedRef = useRef<{ id: string; scrollTop: number; offset: number | null } | null>(null)
 
   const readActiveId = useCallback(() => {
     const element = scrollRef.current
@@ -189,11 +193,11 @@ export function useNativeChatMessageRail({
   // Jumps that do not move the view fire no scroll event; schedule their landing read here.
   const onActivate = useCallback(
     (id: string) => {
-      clickedRef.current = { id, offset: null }
+      clickedRef.current = { id, scrollTop: scrollRef.current?.scrollTop ?? 0, offset: null }
       setActiveId(id)
       scheduleRead()
     },
-    [scheduleRead]
+    [scheduleRead, scrollRef]
   )
   // The hovered turn is found on the saved rows, then its reply read from the newest rows within it.
   const savedRows = projectionBesideStreamedText(turnRows.messages)
@@ -210,12 +214,26 @@ export function useNativeChatMessageRail({
     [previewTurn, turnRows]
   )
 
-  return useMemo(
+  return useMemo<NativeChatMessageRailState>(
     () => ({
       items,
       listMode: items.length > maxTicks,
       maxTicks,
       activeId,
+      adjacentItem(direction, pendingId) {
+        const viewport = scrollRef.current
+        if (!viewport) {
+          return
+        }
+        return adjacentNativeChatRailItem({
+          items,
+          virtualItems: virtualItemsRef.current,
+          viewport,
+          direction,
+          pendingId,
+          landed: clickedRef.current
+        })
+      },
       onActivate,
       visible: wideEnough && items.length > 0,
       previewId,
@@ -224,6 +242,6 @@ export function useNativeChatMessageRail({
       focusId,
       onFocusItem: setFocusId
     }),
-    [items, activeId, onActivate, wideEnough, maxTicks, previewId, previewReply, focusId]
+    [items, activeId, onActivate, scrollRef, wideEnough, maxTicks, previewId, previewReply, focusId]
   )
 }
