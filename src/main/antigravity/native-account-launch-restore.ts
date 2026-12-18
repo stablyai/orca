@@ -17,9 +17,10 @@ import {
 import { AntigravityKeychainAccessError, withBriefKeychainAccess } from './native-macos-credentials'
 import {
   finalizeAdoptedLogin,
-  restoreWithDriftPromotion,
+  openSwitchTracker,
   withSwitchWindow,
-  type AntigravityLaunchRestore
+  type AntigravityLaunchRestore,
+  type SwitchHandle
 } from './native-account-drift'
 
 export {
@@ -62,7 +63,9 @@ export type AntigravityLaunchPrepareDeps = {
   switchNative: (
     selected: StoredAntigravityAccount,
     current: AntigravityNativeCredential | null,
-    wrote?: () => void
+    wrote?: () => void,
+    beforeWrite?: () => void,
+    onReadback?: () => () => void
   ) => Promise<unknown>
   serialize: <T>(operation: () => Promise<T>, mayPrompt?: boolean) => Promise<T>
 }
@@ -91,14 +94,15 @@ function logNativeAccountMismatch(
 async function nativeLoginStillMatches(
   deps: AntigravityLaunchPrepareDeps,
   contents: string,
-  fingerprint: string | null
+  fingerprint: string | null,
+  requireFingerprint = true
 ): Promise<boolean> {
   if (deps.readWithoutPrompt) {
     const after = await deps.readWithoutPrompt()
     if ('credential' in after) {
       return after.credential?.contents === contents
     }
-    return fingerprint !== null && after.fingerprint === fingerprint
+    return fingerprint !== null ? after.fingerprint === fingerprint : !requireFingerprint
   }
   return (await deps.readNative())?.contents === contents
 }
@@ -145,7 +149,10 @@ async function adoptSavedNativeLogin(
   identifiedByLookup: boolean,
   replacing: string
 ) {
-  if (identifiedByLookup && !(await nativeLoginStillMatches(deps, current.contents, fingerprint))) {
+  if (
+    (identifiedByLookup || Boolean(deps.readWithoutPrompt)) &&
+    !(await nativeLoginStillMatches(deps, current.contents, fingerprint, identifiedByLookup))
+  ) {
     return { status: 'changed' as const }
   }
   const latest = await deps.store.read()
@@ -197,7 +204,7 @@ async function prepareLogin(
       "Checking agy's login for the selected account could ask for keychain access, so it was left as it is."
     )
   }
-  const restore = async (): Promise<string | null> => {
+  const restore = async (outerSwitch?: SwitchHandle): Promise<string | null> => {
     const observedAt = deps.launchRestore?.driftGeneration?.()
     const quietNow = await deps.readWithoutPrompt?.()
     const settledNow = await deps.logins.settlesLaunch(quietNow, true)
@@ -273,14 +280,20 @@ async function prepareLogin(
       return finalizeAdoptedLogin(deps, adopted, fingerprint, warn, 'adopted-saved-native')
     }
     delete seen.login
-    const restoreAt = deps.launchRestore.driftGeneration?.()
-    await restoreWithDriftPromotion(deps.launchRestore, selected.id, (wrote) =>
-      deps.switchNative(selected, current, wrote)
-    )
-    if ((await deps.store.read()).selectedAccountId !== selected.id) {
-      throw new Error('Antigravity snapshots changed during selection; refresh before retrying.')
+    const sw = openSwitchTracker(deps.launchRestore, selected.id, outerSwitch)
+    let wrote = false
+    const markWrote = () => {
+      wrote = true
     }
-    deps.launchRestore.onLoginObserved?.(selected.id, restoreAt)
+    try {
+      await deps.switchNative(selected, current, markWrote, undefined, sw.onReadback)
+      if ((await deps.store.read()).selectedAccountId !== selected.id) {
+        throw new Error('Antigravity snapshots changed during selection; refresh before retrying.')
+      }
+    } catch (error) {
+      sw.rethrow(wrote, error)
+    }
+    deps.launchRestore.onLoginObserved?.(selected.id, sw.observedAt())
     await deps.persistVerifiedLogin()
     return selected.id
   }

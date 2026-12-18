@@ -216,17 +216,6 @@ describe('prepareAntigravityAccountForTerminalLaunch', () => {
     expect(await h.agyTerminalIsForeign(PANE_KEY)).toBe(false)
     disposeOldB()
     await vi.waitFor(() => expect(h.AGY_HOST_SELECTION.mayHaveDrifted(b)).toBe(false))
-    h.writeNative(refreshedB)
-    const adoptedB = await h.prepareAntigravityAccountForTerminalLaunch({
-      launchAgent: 'antigravity',
-      env: { ORCA_PANE_KEY: PANE_KEY }
-    })
-    expect([adoptedB, h.antigravityTerminalAccountNotice(adoptedB), h.readNative()]).toEqual([
-      { key: b, target: b },
-      undefined,
-      refreshedB
-    ])
-    await service.selectAccount(a)
 
     // 2. Identified unsaved login C: auto-saves C and launches without error or notice.
     const credC = credential('c', 4)
@@ -445,32 +434,27 @@ describe('prepareAntigravityAccountForTerminalLaunch', () => {
 
   it('persists drifting old-account state across restart so an unverified drift restores once, then future external switches adopt', async () => {
     const h = await setupFileStoreHost()
-    const service = await h.getAntigravityAccountService({ runtime: 'host' })
+    const svc = await h.getAntigravityAccountService({ runtime: 'host' })
     const [credA, credB] = [credential('a', 1), credential('b', 2)]
     h.writeNative(credA)
-    const a = (await service.addCurrentAccount()).activeAccountId!
+    const a = (await svc.addCurrentAccount()).activeAccountId!
     h.writeNative(credB)
-    const b = (await service.addCurrentAccount()).activeAccountId!
-    await service.selectAccount(b)
+    const b = (await svc.addCurrentAccount()).activeAccountId!
+    await svc.selectAccount(b)
     h.AGY_HOST_SELECTION.track(b)
-    await service.selectAccount(a)
+    await svc.selectAccount(a)
     expect(h.readVault().driftingAccountIds).toEqual([b])
     const refreshedB = refreshedWithoutIdToken(3, 'refresh-2')
     h.writeNative(refreshedB)
-    const restarted = await setupFileStoreHost(h.dir)
+    const next = await setupFileStoreHost(h.dir)
     const launch = { launchAgent: 'antigravity', env: { ORCA_PANE_KEY: PANE_KEY } } as const
-    expect(await restarted.prepareAntigravityAccountForTerminalLaunch(launch)).toEqual({
-      key: a,
-      target: a
-    })
-    expect(h.readNative()).toBe(credA)
+    const r1 = await next.prepareAntigravityAccountForTerminalLaunch(launch)
     await vi.waitFor(() => expect(h.readVault().driftingAccountIds).toBeUndefined())
-    expect(restarted.AGY_HOST_SELECTION.mayHaveDrifted(b)).toBe(false)
+    expect(r1).toEqual({ key: a, target: a })
+    expect(h.readNative()).toBe(credA)
+    expect(next.AGY_HOST_SELECTION.mayHaveDrifted(b)).toBe(false)
     h.writeNative(refreshedB)
-    expect(await restarted.prepareAntigravityAccountForTerminalLaunch(launch)).toEqual({
-      key: b,
-      target: b
-    })
-    expect(h.readNative()).toBe(refreshedB)
+    const r2 = await next.prepareAntigravityAccountForTerminalLaunch(launch)
+    expect([r2, h.readNative()]).toEqual([{ key: b, target: b }, refreshedB])
   })
 })

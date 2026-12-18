@@ -1,4 +1,4 @@
-import type { AntigravityLaunchRestore } from './native-account-drift'
+import { openSwitchTracker, type AntigravityLaunchRestore } from './native-account-drift'
 import type { AntigravityLoginReader } from './native-account-login-view'
 import type { AntigravityAccountVault, StoredAntigravityAccount } from './native-account-store'
 import type { AntigravityUsageReadDeps } from './native-account-usage-reading'
@@ -127,7 +127,8 @@ export async function writeAndVerifyAntigravitySelection(
   matches: (account: StoredAntigravityAccount, login: AntigravityNativeCredential) => boolean,
   logins: Pick<AntigravityLoginReader, 'read' | 'note' | 'forget'>,
   wrote?: () => void,
-  beforeWrite?: () => void
+  beforeWrite?: () => void,
+  onReadback?: () => () => void
 ): Promise<AntigravityNativeCredential> {
   let didWrite = false
   if (!current || !matches(selected, current)) {
@@ -137,6 +138,7 @@ export async function writeAndVerifyAntigravitySelection(
     didWrite = true
   }
   try {
+    const confirm = onReadback?.()
     const { current: readback, fingerprint, createdAt } = await logins.read()
     logins.note(fingerprint, readback, createdAt)
     if (!readback || !matches(selected, readback)) {
@@ -144,6 +146,7 @@ export async function writeAndVerifyAntigravitySelection(
         'Antigravity account switching could not be verified; refresh before retrying.'
       )
     }
+    confirm?.()
     return readback
   } catch (error) {
     throw didWrite ? markPublishedError(error) : error
@@ -193,7 +196,8 @@ export async function commitAntigravityAccountSelection(
       selected: StoredAntigravityAccount,
       current: AntigravityNativeCredential | null,
       wrote?: () => void,
-      beforeWrite?: () => void
+      beforeWrite?: () => void,
+      onReadback?: () => () => void
     ) => Promise<AntigravityNativeCredential>
     updateSnapshot: (vault: AntigravityAccountVault, readback: AntigravityNativeCredential) => void
     withVaultWrite: <T>(operation: () => Promise<T>) => Promise<T>
@@ -250,8 +254,7 @@ export async function commitAntigravityAccountSelection(
       publishing = true
     }
   }
-  const observedAt = deps.launchRestore?.driftGeneration?.()
-  const endSwitch = deps.launchRestore?.beginSwitch?.(id)
+  const sw = openSwitchTracker(deps.launchRestore, id)
   const rollback = async (error: unknown): Promise<never> => {
     if (guard && (!publishing || (!reported && isDefinitePrePublishFailure(error)))) {
       const { verifiedLogin: _verifiedLogin, ...restored } = vault
@@ -259,14 +262,11 @@ export async function commitAntigravityAccountSelection(
     } else if (guard && publishing && !reported) {
       wrote()
     }
-    if (reported && previousSelected === id) {
-      deps.launchRestore?.onLoginObserved?.(id, null)
-    }
-    throw error
+    return sw.rethrow(reported && previousSelected === id, error)
   }
   const readback = await deps
-    .switchNative(selected, current, wrote, beforeWrite)
-    .catch((error: unknown) => rollback(error).finally(endSwitch))
+    .switchNative(selected, current, wrote, beforeWrite, sw.onReadback)
+    .catch((error: unknown) => rollback(error).finally(sw.end))
   let latestPrevious: string | null = null
   const latest = await deps
     .withVaultWrite(async () => {
@@ -283,13 +283,14 @@ export async function commitAntigravityAccountSelection(
         delete next.verifiedLogin
       }
       if (latestPrevious === id) {
-        deps.launchRestore?.onLoginObserved?.(id, observedAt, { sync: false })
+        deps.launchRestore?.onLoginObserved?.(id, sw.observedAt(), { sync: false })
       }
       await deps.store.write(next)
       applied.finish()
       return next
     })
-    .finally(endSwitch)
+    .catch((error: unknown) => sw.rethrow(reported && previousSelected === id, error))
+    .finally(sw.end)
   if (!reported && latestPrevious !== id) {
     switched?.(latestPrevious)
   }

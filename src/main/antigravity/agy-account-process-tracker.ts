@@ -12,18 +12,23 @@ export class AgyAccountProcessTracker {
   private pendingSwitch: { target: string | null; drifted: Map<string, number> } | null = null
   private driftGen = 0
   hasProcesses = (): boolean => this.processes.size > 0
-  hasProcess = (process: TrackedAgyProcess): boolean => this.processes.has(process)
+  hasProcess = (p: TrackedAgyProcess): boolean => this.processes.has(p)
   driftGeneration = (): number => this.driftGen
-  hasTrackedProcess = (key: string): boolean =>
-    (this.confirmedCounts.get(key) ?? 0) + (this.unconfirmedCounts.get(key) ?? 0) > 0
-  otherAccountRunning = (selected: string | null): boolean =>
-    [...this.confirmedCounts.keys(), ...this.unconfirmedCounts.keys()].some((k) => k !== selected)
-  beginSwitch = (target: string | null): (() => void) => {
+  hasTrackedProcess = (k: string): boolean =>
+    (this.confirmedCounts.get(k) ?? 0) + (this.unconfirmedCounts.get(k) ?? 0) > 0
+  otherAccountRunning = (sel: string | null): boolean =>
+    [...this.confirmedCounts.keys(), ...this.unconfirmedCounts.keys()].some((k) => k !== sel)
+  beginSwitch = (target: string | null) => {
     const active = { target, drifted: new Map<string, number>() }
     this.pendingSwitch = active
-    return () => {
-      if (this.pendingSwitch === active) {
-        this.pendingSwitch = null
+    return {
+      confirmReadback: (at: number) =>
+        this.pendingSwitch === active &&
+        active.drifted.forEach((g, k) => g <= at && active.drifted.delete(k)),
+      end: () => {
+        if (this.pendingSwitch === active) {
+          this.pendingSwitch = null
+        }
       }
     }
   }
@@ -38,17 +43,13 @@ export class AgyAccountProcessTracker {
     persistedIds?: readonly string[]
   ): boolean {
     const saved = new Set(ids)
-    for (const prev of this.savedIds) {
-      if (!saved.has(prev) && this.hasTrackedProcess(prev)) {
-        this.removedIds.add(prev)
-      }
-    }
+    this.savedIds.forEach(
+      (p) => !saved.has(p) && this.hasTrackedProcess(p) && this.removedIds.add(p)
+    )
     this.savedIds = saved
-    for (const id of this.removedIds) {
-      if (saved.has(id) || !this.hasTrackedProcess(id)) {
-        this.removedIds.delete(id)
-      }
-    }
+    this.removedIds.forEach(
+      (id) => (saved.has(id) || !this.hasTrackedProcess(id)) && this.removedIds.delete(id)
+    )
     if (saved.size === 0 && sel === null && this.processes.size === 0) {
       this.driftingAccounts.clear()
       return false
@@ -56,30 +57,27 @@ export class AgyAccountProcessTracker {
     if (before === undefined || before !== sel) {
       const gen = before === undefined ? 0 : ++this.driftGen
       const persisted = new Set(persistedIds ?? [])
-      const extra = [...(persistedIds ?? []), ...this.pendingDrifted(sel)].filter((id) =>
-        saved.has(id)
-      )
+      const all = [
+        ...this.confirmedCounts.keys(),
+        ...[...(persistedIds ?? []), ...this.pendingDriftedMap(sel).keys()].filter((id) =>
+          saved.has(id)
+        )
+      ]
       this.driftingAccounts = new Map(
-        [...this.confirmedCounts.keys(), ...extra]
-          .filter((id) => this.isCandidate(id, sel))
-          .map((id) => [id, gen])
+        all.filter((id) => this.isCandidate(id, sel)).map((id) => [id, gen])
       )
       return [...this.driftingAccounts.keys()].some((id) => saved.has(id) && !persisted.has(id))
     }
-    for (const id of this.driftingAccounts.keys()) {
-      if (!saved.has(id) && !this.hasTrackedProcess(id)) {
-        this.driftingAccounts.delete(id)
-      }
-    }
+    this.driftingAccounts.forEach(
+      (_, id) => !saved.has(id) && !this.hasTrackedProcess(id) && this.driftingAccounts.delete(id)
+    )
     return false
   }
   noteRemoved(id: string): boolean {
     this.savedIds.delete(id)
-    if (this.hasTrackedProcess(id)) {
-      this.removedIds.add(id)
-      return false
-    }
-    return this.driftingAccounts.delete(id)
+    return this.hasTrackedProcess(id)
+      ? (this.removedIds.add(id), false)
+      : this.driftingAccounts.delete(id)
   }
   mayHaveDrifted = (id: string, sel: string | null | undefined): boolean =>
     this.isCandidate(id, sel) &&
@@ -95,12 +93,11 @@ export class AgyAccountProcessTracker {
     const list =
       cur === target
         ? [...this.driftingAccounts.keys()]
-        : [...this.confirmedCounts.keys(), ...this.pendingDrifted(target)]
-    if (list.length === 0) {
-      return []
-    }
-    const saved = new Set(accounts.map((a) => a.id))
-    return [...new Set(list.filter((id) => this.isCandidate(id, target) && saved.has(id)))]
+        : [...this.confirmedCounts.keys(), ...this.pendingDriftedMap(target).keys()]
+    const saved = list.length ? new Set(accounts.map((a) => a.id)) : null
+    return saved
+      ? [...new Set(list.filter((id) => this.isCandidate(id, target) && saved.has(id)))]
+      : []
   }
   noteObservedLogin(
     id: string | null,
@@ -110,21 +107,18 @@ export class AgyAccountProcessTracker {
     let changed = false
     const cutoff = at === null ? null : (at ?? this.driftGen)
     if (cutoff !== null) {
-      for (const [k, gen] of this.driftingAccounts) {
+      this.driftingAccounts.forEach((gen, k) => {
         if (k !== id && !this.hasTrackedProcess(k) && gen <= cutoff) {
           this.driftingAccounts.delete(k)
           changed = true
         }
-      }
+      })
     }
     if (id !== null && id === sel) {
-      const promote = [
-        ...this.confirmedCounts.keys(),
-        ...[...this.pendingDriftedMap(sel)]
-          .filter(([, exitGen]) => cutoff === null || exitGen > cutoff)
-          .map(([k]) => k)
-      ]
-      for (const k of promote) {
+      const pending = [...this.pendingDriftedMap(sel)]
+        .filter(([, g]) => cutoff === null || g > cutoff)
+        .map(([k]) => k)
+      for (const k of [...this.confirmedCounts.keys(), ...pending]) {
         if (this.isCandidate(k, sel) && !this.driftingAccounts.has(k)) {
           this.driftingAccounts.set(k, ++this.driftGen)
           changed = true
@@ -151,9 +145,9 @@ export class AgyAccountProcessTracker {
     if (tentative || !markDrifting || !this.isCandidate(key, sel)) {
       return false
     }
-    const existed = this.driftingAccounts.has(key)
+    const added = !this.driftingAccounts.has(key)
     this.driftingAccounts.set(key, ++this.driftGen)
-    return !existed
+    return added
   }
   deleteProcess(
     proc: TrackedAgyProcess,
@@ -164,28 +158,22 @@ export class AgyAccountProcessTracker {
     if (!entry) {
       return { previous: undefined, driftingAdded: false }
     }
+    const { key, tentative } = entry
     this.processes.delete(proc)
-    this.adjust(entry.tentative, entry.key, -1)
+    this.adjust(tentative, key, -1)
     if (!exited) {
-      return { previous: entry.key, driftingAdded: false }
+      return { previous: key, driftingAdded: false }
     }
     const ps = this.pendingSwitch
-    if (
-      ps &&
-      (ps.target === null
-        ? entry.key !== NONE && entry.key !== UNNAMED_LOGIN
-        : this.isCandidate(entry.key, ps.target))
-    ) {
-      ps.drifted.set(entry.key, ++this.driftGen)
+    if (ps && this.isNamed(key) && (ps.target === null || key !== ps.target)) {
+      ps.drifted.set(key, ++this.driftGen)
     }
-    let driftingAdded = false
-    if (this.driftingAccounts.has(entry.key)) {
-      this.driftingAccounts.set(entry.key, ++this.driftGen)
-    } else if (entry.tentative && this.isCandidate(entry.key, sel)) {
-      this.driftingAccounts.set(entry.key, ++this.driftGen)
-      driftingAdded = true
+    const existed = this.driftingAccounts.has(key)
+    const add = !existed && tentative && this.isCandidate(key, sel)
+    if (existed || add) {
+      this.driftingAccounts.set(key, ++this.driftGen)
     }
-    return { previous: entry.key, driftingAdded }
+    return { previous: key, driftingAdded: add }
   }
   releaseRemovedIfUnused = (key: string): boolean =>
     this.removedIds.has(key) && !this.hasTrackedProcess(key)
@@ -194,18 +182,13 @@ export class AgyAccountProcessTracker {
   private adjust(tentative: boolean, key: string, delta: 1 | -1): void {
     const counts = tentative ? this.unconfirmedCounts : this.confirmedCounts
     const next = (counts.get(key) ?? 0) + delta
-    if (next > 0) {
-      counts.set(key, next)
-    } else {
-      counts.delete(key)
-    }
+    void (next > 0 ? counts.set(key, next) : counts.delete(key))
   }
   private pendingDriftedMap = (sel: string | null): ReadonlyMap<string, number> =>
     this.pendingSwitch && (this.pendingSwitch.target === null || this.pendingSwitch.target === sel)
       ? this.pendingSwitch.drifted
       : EMPTY_DRIFT
-  private pendingDrifted = (sel: string | null): Iterable<string> =>
-    this.pendingDriftedMap(sel).keys()
+  private isNamed = (key: string): boolean => key !== NONE && key !== UNNAMED_LOGIN
   private isCandidate = (key: string, sel: string | null | undefined): boolean =>
-    key !== NONE && key !== UNNAMED_LOGIN && sel != null && key !== sel
+    this.isNamed(key) && sel != null && key !== sel
 }

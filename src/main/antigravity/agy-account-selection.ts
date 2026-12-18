@@ -134,7 +134,7 @@ export class AgyAccountSelection {
   }
 
   readonly driftGeneration = (): number => this.tracked.driftGeneration()
-  readonly beginSwitch = (target: string | null): (() => void) => this.tracked.beginSwitch(target)
+  readonly beginSwitch = (target: string | null) => this.tracked.beginSwitch(target)
   readonly mayHaveDrifted = (id: string): boolean => this.tracked.mayHaveDrifted(id, this.selected)
   readonly driftingAccountIdsFor = (
     sel: string | null,

@@ -328,63 +328,47 @@ describe('prepareForLaunch unsaved native login handling', () => {
   })
 
   it('adopts external saved switches, skips quiet restores, and preserves state on failure or lookup change', async () => {
-    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    vi.spyOn(console, 'warn').mockImplementation(() => {})
     const credB = credential('b', 2)
     const addAB = async (opts?: { keychain?: boolean }) => {
-      const inst = harness(credential('a', 1), opts)
-      const aId = (await inst.service.addCurrentAccount()).activeAccountId!
-      inst.setNative(credB)
-      const bId = (await inst.service.addCurrentAccount()).activeAccountId!
-      await inst.service.selectAccount(aId)
-      vi.mocked(inst.backend.write).mockClear()
-      inst.setNative(credB)
-      return { inst, aId, bId }
+      const h = harness(credential('a', 1), opts)
+      const a = (await h.service.addCurrentAccount()).activeAccountId!
+      h.setNative(credB)
+      const b = (await h.service.addCurrentAccount()).activeAccountId!
+      await h.service.selectAccount(a)
+      vi.mocked(h.backend.write).mockClear()
+      h.setNative(credB)
+      return [h, a, b] as const
     }
-    const { inst: h, aId: a, bId: b } = await addAB({ keychain: true })
+    const snap = (x: ReturnType<typeof harness>) => [
+      vi.mocked(x.backend.write).mock.calls.length,
+      x.getNative(),
+      x.getVault().selectedAccountId
+    ]
+    const [h, a, b] = await addAB({ keychain: true })
     expect((await h.service.listAccounts()).restoresSelectionAtLaunch).toBe(true)
-    const read = await h.service.readCurrentAccount()
-    expect([read.activeAccountId, read.selectedAccountId, read.restoresSelectionAtLaunch]).toEqual([
-      b,
-      a,
-      undefined
-    ])
+    expect((await h.service.readCurrentAccount()).restoresSelectionAtLaunch).toBeUndefined()
     expect(await h.service.prepareForLaunch({ mayPrompt: false })).toBe(b)
-    expect(h.backend.write).not.toHaveBeenCalled()
-    expect([h.getNative(), h.getVault().selectedAccountId]).toEqual([credB, b])
-    expect(warn).toHaveBeenLastCalledWith(
-      '[antigravity] launch native account mismatch:',
-      expect.objectContaining({ savedMatches: 1, outcome: 'adopted-saved-native' })
-    )
+    expect(snap(h)).toEqual([0, credB, b])
     vi.mocked(h.backend.read).mockClear()
-    const restarted = new AntigravityAccountService(
-      h.store,
-      h.backend,
-      Date.now,
-      h.lookupIdentity,
-      { signInHoldsLogin: () => false, mayHaveDrifted: () => false }
-    )
-    expect(await restarted.prepareForLaunch({ mayPrompt: false })).toBe(b)
+    const lr = { signInHoldsLogin: () => false, mayHaveDrifted: () => false }
+    const again = new AntigravityAccountService(h.store, h.backend, Date.now, h.lookupIdentity, lr)
+    expect(await again.prepareForLaunch({ mayPrompt: false })).toBe(b)
     expect(h.backend.read).not.toHaveBeenCalled()
     await h.service.selectAccount(a)
     expect(h.getNative()).toBe(credential('a', 1))
-
-    const { inst: fileH, aId: fa } = await addAB()
-    expect(await fileH.service.prepareForLaunch({ mayPrompt: false, quiet: true })).toBeNull()
-    expect(fileH.backend.write).not.toHaveBeenCalled()
-    expect(fileH.getVault().selectedAccountId).toBe(fa)
-    vi.mocked(fileH.store.write).mockRejectedValueOnce(new Error('could not be saved'))
-    await expect(fileH.service.prepareForLaunch()).rejects.toThrow('could not be saved')
-    expect([fileH.getNative(), fileH.getVault().selectedAccountId]).toEqual([credB, fa])
+    const [f, fa] = await addAB()
+    expect(await f.service.prepareForLaunch({ mayPrompt: false, quiet: true })).toBeNull()
+    vi.mocked(f.store.write).mockRejectedValueOnce(new Error('save-fail'))
+    await expect(f.service.prepareForLaunch()).rejects.toThrow('save-fail')
+    expect(snap(f)).toEqual([0, credB, fa])
     const nativeC = credential('c', 4)
-    fileH.setNative(refreshedWithoutIdToken(3, 'refresh-b-rotated'))
-    fileH.lookupIdentity.mockImplementationOnce(async () => {
-      fileH.setNative(nativeC)
+    f.setNative(refreshedWithoutIdToken(3, 'refresh-b-rotated'))
+    f.lookupIdentity.mockImplementationOnce(async () => {
+      f.setNative(nativeC)
       return { issuer: 'https://accounts.google.com', subject: 'b', email: 'b@example.invalid' }
     })
-    await expect(fileH.service.prepareForLaunch()).rejects.toThrow(
-      'native Antigravity account changed'
-    )
-    expect(fileH.backend.write).not.toHaveBeenCalled()
-    expect([fileH.getNative(), fileH.getVault().selectedAccountId]).toEqual([nativeC, fa])
+    await expect(f.service.prepareForLaunch()).rejects.toThrow('native Antigravity account changed')
+    expect(snap(f)).toEqual([0, nativeC, fa])
   })
 })

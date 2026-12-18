@@ -109,9 +109,9 @@ export function harness(
       lookupIdentity,
       {
         signInHoldsLogin: () => signInHeld,
-        mayHaveDrifted: (accountId) => driftingAccounts.has(accountId),
-        onLoginObserved: (accountId) => {
-          driftingAccounts = new Set([...driftingAccounts].filter((id) => id === accountId))
+        mayHaveDrifted: (id) => driftingAccounts.has(id),
+        onLoginObserved: (id) => {
+          driftingAccounts = new Set([...driftingAccounts].filter((x) => x === id))
         }
       },
       accountSwitchingEnabled
@@ -119,9 +119,7 @@ export function harness(
     setSignInHeld: (held: boolean) => {
       signInHeld = held
     },
-    setDriftingAccounts: (ids: Iterable<string>) => {
-      driftingAccounts = new Set(ids)
-    },
+    setDriftingAccounts: (ids: Iterable<string>) => void (driftingAccounts = new Set(ids)),
     setNative: (contents: string | null, nextCdat?: string) => {
       native = contents
       if (nextCdat !== undefined) {

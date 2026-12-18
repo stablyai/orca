@@ -244,7 +244,8 @@ export class AntigravityAccountService {
     selected: StoredAntigravityAccount,
     current: AntigravityNativeCredential | null,
     wrote?: () => void,
-    beforeWrite?: () => void
+    beforeWrite?: () => void,
+    onReadback?: () => () => void
   ) =>
     commit.writeAndVerifyAntigravitySelection(
       this.backend,
@@ -253,7 +254,8 @@ export class AntigravityAccountService {
       this.matches,
       this.logins,
       wrote,
-      beforeWrite
+      beforeWrite,
+      onReadback
     )
 
   private matches = (account: StoredAntigravityAccount, current: AntigravityNativeCredential) =>

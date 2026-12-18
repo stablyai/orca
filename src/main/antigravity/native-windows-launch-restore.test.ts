@@ -187,7 +187,9 @@ it('restores the selected Windows agy account across PTY, chat, and exit-time re
 
   // Exit of the last old-account agy process restores B quietly on Windows.
   disposeLingeringA()
-  await vi.waitFor(() => expect(readNative()).toBe(bTyped))
+  await vi.waitFor(() => expect(AGY_HOST_SELECTION.mayHaveDrifted(a)).toBe(false))
+  await service.settled()
+  expect(readNative()).toBe(bTyped)
 
   // Once no old A process can drift, an external switch back to saved A is adopted instead of overwritten.
   writeNative(refreshedA3)
