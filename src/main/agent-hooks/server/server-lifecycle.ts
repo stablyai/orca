@@ -18,7 +18,7 @@ import { readRequestBody } from '../../../shared/agent-hook-listener/request-bod
 import { hookPathname, resolveHookSource } from '../../../shared/agent-hook-listener/source-routing'
 import { HOOK_REQUEST_SLOWLORIS_MS } from '../../../shared/agent-hook-listener/listener-limits'
 import { isMatchingAgentHookToken } from '../../../shared/agent-hook-listener/transport/agent-hook-token-check'
-import { isHookRequestTruncatedError } from '../../../shared/agent-hook-listener/transport/agent-hook-transport-interference'
+import { respondToHookRequestError } from './server-hook-request-error'
 import { clearAllListenerCaches } from '../../../shared/agent-hook-listener/listener-state'
 import { trackEmptyPaneKeyHook } from './server-transport-rules'
 import { AgentHookServerClaudeStatusLineModel } from './server-claude-statusline-model'
@@ -181,23 +181,14 @@ export abstract class AgentHookServerLifecycle extends AgentHookServerClaudeStat
         }
         await this.respondToHook(req, res, source, aliasedBody, toolCallOwner)
       } catch (error) {
-        if (pathname === OPENCODE_STARTUP_PROMPT_CLAIM_PATH) {
-          if (isHookRequestTruncatedError(error) && !destroyedBySlowlorisCap) {
-            res.writeHead(503)
-            res.end()
-            return
-          }
-          res.writeHead(200, { 'content-type': 'application/json' })
-          res.end('{"allowed":false}')
-          return
-        }
-        // Authenticated body truncation can interrupt all hook status; record it despite fail-open handling (#11217).
-        if (isHookRequestTruncatedError(error) && !destroyedBySlowlorisCap) {
-          this.transportInterference.record({ source: resolveHookSource(pathname) ?? null, error })
-        }
-        // Malformed hooks must not block the agent.
-        res.writeHead(204)
-        res.end()
+        respondToHookRequestError({
+          error,
+          req,
+          res,
+          pathname,
+          destroyedBySlowlorisCap,
+          transportInterference: this.transportInterference
+        })
       }
     }
     // Held, there is no server object yet, and the owner was loaded without draining the offline hook spool.
