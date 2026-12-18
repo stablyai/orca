@@ -51,11 +51,29 @@ export function AgentLaunchPickerPane(
     open: true,
     discardOnUnmount: browsing
   })
+  // A model write can settle with a different effort. Edit from the same selection the composer shows.
+  const settled =
+    props.variant === 'switcher' &&
+    current &&
+    !props.optionWriteInFlight &&
+    !props.disabled &&
+    selected?.choices.model === setup.draft.choices.model
+      ? selected
+      : undefined
+  const getEditDraft = () => {
+    const draft = setup.getDraft()
+    return draft && (settled ?? draft)
+  }
   // Why: a form that keeps a permission apart from the agent must tell a chosen one from one only shown.
   const permissionPicked = useRef(false)
   /** Takes the pane's setup into the form; `surface` when the user named where it opens. */
-  const commit = (close: boolean, surface?: AgentPickerSurface, modelPicked = false) => {
-    const draft = setup.getDraft()
+  const commit = (
+    close: boolean,
+    surface?: AgentPickerSurface,
+    modelPicked = false,
+    submitted?: AgentPickerDraft
+  ) => {
+    const draft = submitted ?? setup.getDraft()
     const accepted = draft && acceptAgentPickerArguments(entry, draft)
     const picked = accepted && (surface ? { ...accepted, surface } : accepted)
     if (!picked || !setup.accept(picked, !close)) {
@@ -76,7 +94,7 @@ export function AgentLaunchPickerPane(
   const pickSearchResult = (result: AgentPickerSetup, close: boolean) => {
     const edit = { kind: 'choice' as const, patch: result.choices }
     if (result.entry.agent === entry.agent) {
-      const draft = setup.getDraft()
+      const draft = getEditDraft()
       if (draft) {
         pickModel(applyAgentPickerEdit(entry, draft, edit), close)
       }
@@ -135,8 +153,8 @@ export function AgentLaunchPickerPane(
     <AgentLaunchSetupPanel
       {...{ entry, browseOnTab: props.browseOnTab, browsing }}
       mode="select"
-      draft={setup.draft}
-      getDraft={setup.getDraft}
+      draft={settled ?? setup.draft}
+      getDraft={getEditDraft}
       disabled={props.disabled}
       optionWriteInFlight={props.optionWriteInFlight}
       autoFocus={Boolean(props.focusSearch)}
@@ -178,7 +196,7 @@ export function AgentLaunchPickerPane(
         }
       }}
       onPickModel={pickModel}
-      onUse={(draft) => commit(true, draft.surface, true)}
+      onUse={(draft) => commit(true, draft.surface, true, draft)}
     >
       {props.selectAgentOnTab || entry.textGeneration ? null : (
         <AgentLaunchOpenIn

@@ -2216,6 +2216,7 @@
           "indentation": "indentation",
           "long_lines": "lignes longues",
           "about": "à propos",
+          "orcaUpdates": "Mises à jour d’Orca",
           "aboutTitle": "À propos",
           "nest": "imbriquer",
           "nonOrca": "hors Orca",
@@ -2273,7 +2274,7 @@
         "title": "Onglets"
       },
       "about": {
-        "title": "Mises à jour d’Orca",
+        "title": "Mises à jour",
         "version": "Orca {{version}}"
       },
       "inlineBlameTitle": "Git blame en ligne",
@@ -2963,19 +2964,17 @@
       "bunAotRuntime": {
         "title": "Runtime Bun AOT",
         "description": "Téléchargez un runtime natif pour un démarrage plus rapide et une consommation mémoire réduite.",
-        "copy": "Exécute les processus auxiliaires sur le runtime natif Bun AOT pour démarrer plus vite et consommer moins de mémoire. Désactivez pour revenir à Electron ; cette option expérimentale sera masquée après le redémarrage.",
+        "copy": "Téléchargez Bun AOT (~88 Mo) pour accélérer les processus auxiliaires en arrière-plan et réduire leur consommation mémoire. Redémarrez pour appliquer. Désactivez pour revenir à Electron.",
         "active": "Actif dans cette session.",
         "toggleLabel": "Activer ou désactiver le runtime Bun AOT",
         "restartBanner": "Redémarrez Orca pour appliquer le changement de runtime.",
-        "restartDisableBanner": "Redémarrez Orca pour revenir à Electron. Cette option expérimentale sera masquée après le redémarrage.",
-        "hiddenOnCloseBanner": "Cette expérience est mise en pause pour les nouvelles activations et cette option sera masquée après la fermeture des Paramètres.",
         "restarting": "Redémarrage…",
         "restartNow": "Redémarrer maintenant",
         "dialog": {
           "disableTitle": "Redémarrer pour restaurer le runtime standard",
           "readyTitle": "Runtime Bun AOT prêt",
           "downloadTitle": "Téléchargement du runtime Bun AOT",
-          "disableDesc": "Orca reviendra au runtime auxiliaire Electron standard au redémarrage. Cette expérience est mise en pause pour les nouvelles activations et l’option sera masquée après le redémarrage.",
+          "disableDesc": "Orca reviendra au runtime auxiliaire Electron standard au redémarrage.",
           "readyDesc": "Redémarrez Orca pour lancer les processus auxiliaires avec le runtime Bun AOT compilé.",
           "downloadDesc": "Récupération du binaire auxiliaire natif Bun AOT pour votre machine. Vous pouvez annuler à tout moment pour rester sur le runtime standard."
         },
@@ -2994,6 +2993,17 @@
           "memory": "mémoire",
           "performance": "performance",
           "startup": "démarrage"
+        }
+      },
+      "slackQuestionCards": {
+        "title": "Cartes de questions Slack pour Bots",
+        "description": "Lorsqu’un élément nécessite une réponse de votre part, les bots vous posent la question dans une carte Slack.",
+        "kw": {
+          "slack": "slack",
+          "question": "question",
+          "cards": "cartes",
+          "bots": "bots",
+          "items": "éléments"
         }
       }
     },
@@ -3580,6 +3590,7 @@
         "nonConnectableDestination": "Ce lien d'accès contient une destination non joignable.",
         "loopback": "Boucle locale",
         "tailscale": "Adresse Tailscale",
+        "vpn": "Adresse VPN",
         "lan": "Adresse LAN privée",
         "public": "Adresse publique",
         "custom": "Nom d'hôte personnalisé",
@@ -8745,9 +8756,12 @@
           "removeWithChildrenMixed_one": "Retire cet espace de travail et {{count}} enfant d'Orca. Les worktrees Git et les branches fusionnées sont supprimés du disque ; les espaces de travail de dossier restent sur le disque.",
           "removeWithChildrenMixed_other": "Retire cet espace de travail et {{count}} enfants d'Orca. Les worktrees Git et les branches fusionnées sont supprimés du disque ; les espaces de travail de dossier restent sur le disque.",
           "removeWithChildrenMixed_many": "Retire cet espace de travail et {{count}} enfants d'Orca. Les worktrees Git et les branches fusionnées sont supprimés du disque ; les espaces de travail de dossier restent sur le disque.",
-          "removeWithChildrenGit_one": "Supprime cet espace de travail et {{count}} enfant du disque. Les branches fusionnées sont également supprimées.",
-          "removeWithChildrenGit_other": "Supprime cet espace de travail et {{count}} enfants du disque. Les branches fusionnées sont également supprimées.",
-          "removeWithChildrenGit_many": "Supprime cet espace de travail et {{count}} enfants du disque. Les branches fusionnées sont également supprimées.",
+          "alsoDeletesChildren_one": "Supprime aussi {{count}} espace de travail enfant.",
+          "alsoDeletesChildren_many": "Supprime aussi {{count}} espaces de travail enfants.",
+          "alsoDeletesChildren_other": "Supprime aussi {{count}} espaces de travail enfants.",
+          "keepsChildren_one": "Conserve {{count}} espace de travail enfant.",
+          "keepsChildren_many": "Conserve {{count}} espaces de travail enfants.",
+          "keepsChildren_other": "Conserve {{count}} espaces de travail enfants.",
           "removeSingleFolderFromOrca": "Le retire d'Orca. Le dossier sur le disque est conservé.",
           "deleteSingleWorktreeAndBranch": "Supprime cet espace de travail du disque. Les branches fusionnées sont également supprimées."
         },
@@ -10361,8 +10375,7 @@
           "bd16d363ed": "Comptes Codex",
           "4d274a02f0": "Cookie de session OpenCode Go",
           "4d41177f74": "Cookie de session MiniMax",
-          "109431f707": "ID d’espace de travail OpenCode Go",
-          "340d6f7a85": "Chaque compte garde sa propre connexion sur cet appareil."
+          "109431f707": "ID d’espace de travail OpenCode Go"
         },
         "AdvancedPane": {
           "40b29e0bf3": "Redémarrer",
@@ -12397,7 +12410,8 @@
                 "dsh": "dsh",
                 "balance": "solde"
               }
-            }
+            },
+            "claudePolling": "interrogation périodique"
           }
         },
         "advanced": {
@@ -15988,6 +16002,7 @@
           "updateFailedLead": "La dernière mise à jour n’a pas abouti.",
           "unreachableHint": "Vérifiez qu’Orca tourne sur le serveur et que cet ordinateur peut joindre son adresse.",
           "tailscaleTip": "C’est une adresse Tailscale : les deux ordinateurs doivent être connectés au même tailnet.",
+          "vpnTip": "Il s’agit d’une adresse VPN, par exemple une adresse Tailscale. Les deux ordinateurs doivent donc être connectés au même VPN.",
           "loopbackTip": "Une adresse 127.0.0.1 ne fonctionne que via un tunnel SSH.",
           "lastSeen": "Vu pour la dernière fois {{when}}",
           "retry": "Réessayer",
@@ -23329,7 +23344,13 @@
           "triedSearchWeb": "A tenté de rechercher sur le web",
           "task": "Tâche",
           "scheduling": "Planification",
-          "scheduled": "Planifié"
+          "scheduled": "Planifié",
+          "checkingSubagents": "Vérification des sous-agents",
+          "checkedSubagents": "Sous-agents vérifiés",
+          "stoppingSubagent": "Arrêt d’un sous-agent",
+          "stoppedSubagent": "Sous-agent arrêté",
+          "stoppingSubagents": "Arrêt de tous les sous-agents",
+          "stoppedSubagents": "Tous les sous-agents arrêtés"
         },
         "runBrowserOne": "Navigateur utilisé",
         "runPlanOne": "Plan mis à jour",
@@ -23982,6 +24003,8 @@
         "paused": "En pause",
         "resume": "Reprendre",
         "fromSender": "De",
+        "automationSender": "Automatisation",
+        "couldNotSendRetryAfterTurn": "Échec de l’envoi · Réessayez après ce tour",
         "pausedSendFailedWaiting": "Envoi impossible. Quand l'agent aura terminé, appuyez sur Envoyer pour réessayer.",
         "save": "Enregistrer",
         "editChanged": "Ce message a changé pendant que vous le modifiiez. Votre modification se trouve dans le champ de discussion.",
@@ -25658,8 +25681,6 @@
       },
       "agentSurface": {
         "chat": {
-          "shortLabel": "Chat",
-          "shortDescription": "Messages et diffs mis en forme",
           "label": "Interface de chat",
           "description": "Les agents répondent dans un chat, avec des messages et des diffs mis en forme.",
           "recommended": "Recommandé",
@@ -25667,7 +25688,6 @@
           "noneDetected": "Aucun des agents détectés ne fonctionne dans l'interface de chat."
         },
         "terminal": {
-          "shortDescription": "La CLI propre à chaque agent",
           "label": "Terminal",
           "description": "Le CLI propre à chaque agent, tel qu'il est livré. Fonctionne avec tous les agents CLI."
         },
@@ -25847,7 +25867,13 @@
         "claudeArtifactToolSearchTokens": "jetons",
         "claudeArtifactToolTitle": "Claude Artifacts",
         "continueInTerminalButtonTitle": "Afficher le bouton « Continuer dans le terminal »",
-        "continueInTerminalButtonSearchCli": "CLI"
+        "continueInTerminalButtonSearchCli": "CLI",
+        "backgroundCompactionToggleLabel": "Activer ou désactiver la compaction en arrière-plan",
+        "backgroundCompactionTitle": "Compaction en arrière-plan",
+        "backgroundCompactionCopy": "Prépare des résumés du contexte pendant que l’agent travaille dans Codex, Claude, Pi et OpenCode 2.3.1 ou version ultérieure. Ces résumés sont décomptés de votre quota même si le chat se termine avant la compaction du contexte.",
+        "backgroundCompactionSearchCompact": "compacter",
+        "backgroundCompactionSearchBackground": "arrière-plan",
+        "backgroundCompactionSearchContext": "contexte"
       },
       "voice": {
         "dictationLanguage": {
@@ -28548,7 +28574,6 @@
       "signIn": "Se connecter",
       "moreSignInOptions": "Plus d'options de connexion",
       "copySignInLink": "Copier plutôt le lien de connexion",
-      "signInLinkCopied": "Lien de connexion copié. Ouvrez-le dans une fenêtre privée pour vous connecter avec un autre compte.",
       "signInLinkCopyFailed": "Impossible de copier le lien.",
       "switchSessions": {
         "busy": "En activité",
@@ -28717,7 +28742,6 @@
       "busy": "Attendez la fin de la mise à jour du compte.",
       "checkWsl": "Vérification de la disponibilité de WSL…",
       "codexSessions": "Seules les nouvelles sessions Codex utilisent le compte sélectionné.",
-      "copyClaude": "Copier le lien de connexion Claude",
       "details": "Détails",
       "done": "Terminé",
       "include": "Inclure dans le basculement automatique",
@@ -33148,6 +33172,9 @@
       "place": "{{connector}} ({{workspace}})",
       "titleOne": "Donner à {{person}} l’accès à {{name}} ?",
       "titleMany": "Donner à {{count}} personnes l’accès à {{name}} ?",
+      "titleManyGroups": "Donner à {{count}} groupes l’accès à {{name}} ?",
+      "titleManyRoles": "Donner à {{count}} rôles l’accès à {{name}} ?",
+      "titleMixed": "Donner accès à {{name}} ?",
       "confirm": "Donner l’accès",
       "reject": "Refuser",
       "confirmWarning": "Cet accès permet d’agir en votre nom sur {{computer}}.",
@@ -33156,9 +33183,15 @@
       "confirmMaySkipApprovals": "Peut agir sans demander d’abord",
       "confirmApproveOne": "{{person}} peut approuver ses demandes",
       "confirmApproveMany": "Ces personnes peuvent approuver ses demandes",
+      "confirmApproveOwnerOnly": "Vous seul pouvez approuver les demandes du bot",
+      "confirmApproveOnlyOne": "Seuls vous et {{person}} pouvez approuver les demandes du bot",
+      "confirmApproveOnlyInvited": "Seuls vous et les personnes invitées pouvez approuver les demandes du bot",
       "confirmGoogle": "Utiliser votre compte Google",
       "confirmGitHub": "Commenter et pousser sur GitHub en votre nom",
       "confirmLinear": "Mettre à jour des issues Linear en votre nom",
+      "confirmRoleScope": "Toute personne ayant l’un des rôles suivants sur {{server}} peut solliciter {{name}}, même si elle est ajoutée plus tard : {{roles}}.",
+      "confirmGroupScopeOne": "Les membres de {{groups}} peuvent solliciter {{name}} en le mentionnant avec @ dans ce groupe, mais pas par message privé.",
+      "confirmGroupScopeMany": "Les membres de {{groups}} peuvent solliciter {{name}} en le mentionnant avec @ dans ces groupes, mais pas par message privé.",
       "whoCanAsk": "Qui peut solliciter {{name}}",
       "summaryOnlyYou": "Vous êtes la seule personne à pouvoir solliciter {{name}}.",
       "summaryOne": "Vous et {{person}} pouvez solliciter {{name}}.",
@@ -33215,6 +33248,8 @@
       "codexOwnSandbox": "Codex utilise sa sandbox configurée.",
       "codexNoSandbox": "Aucune sandbox Codex.",
       "whoeverAskedApproves": "Si une approbation est demandée, la personne à l’origine de la requête peut l’accorder.",
+      "onlyYouApprove": "Si le bot demande une approbation, vous seul pouvez la donner.",
+      "peopleOrOwnerApprove": "Si le bot demande une approbation, seuls vous et les personnes invitées pouvez la donner.",
       "reachLinear": "Commenter, mettre à jour et créer des issues Linear en votre nom",
       "yourComputer": "votre ordinateur",
       "reachDiscord": "Publier sur Discord en tant que {{name}}",
@@ -34742,7 +34777,8 @@
       "removeAllPrompt_one": "Retirer {{count}} ?",
       "removeAllPrompt_many": "Retirer les {{count}} ?",
       "removeAllPrompt_other": "Retirer les {{count}} ?",
-      "showLess": "Afficher moins"
+      "showLess": "Afficher moins",
+      "addSelected": "Ajouter {{count}}"
     },
     "composio": {
       "connectedAs": "Connecté en tant que {{label}}",
@@ -35291,12 +35327,29 @@
         "qrGeneric": "Impossible de se connecter à {{service}}.",
         "appAlreadyLinkedHost": "Cette application {{service}} est déjà connectée sur {{host}}. Déconnectez-la là-bas ou utilisez une autre application.",
         "appAlreadyLinkedLocal": "Cette application {{service}} est déjà connectée sur cet ordinateur. Déconnectez-la d’abord ou utilisez une autre application.",
-        "appAlreadyLinked": "Cette application {{service}} est déjà connectée sur un autre ordinateur. Déconnectez-la là-bas ou utilisez une autre application."
+        "appAlreadyLinked": "Cette application {{service}} est déjà connectée sur un autre ordinateur. Déconnectez-la là-bas ou utilisez une autre application.",
+        "manualGeneric": "Impossible de se connecter à {{service}}. Réessayez.",
+        "apiRefused": "{{service}} a refusé la connexion : {{reason}}",
+        "platformPolicy": "{{service}} a bloqué cette application (politique de la plateforme).",
+        "botFeatureDisabled": "Activez la fonctionnalité de bot pour cette application dans la console développeur {{service}}.",
+        "network": "Impossible de joindre {{service}} (réseau ou proxy)."
       },
       "whoCanAsk": {
         "peopleIn": "Personnes dans {{org}}",
         "outsiders": "Toutes les autres personnes dans {{org}} sont informées que seuls le propriétaire ou les personnes invitées peuvent solliciter le bot.",
-        "notYet": "Reconnectez {{service}} pour ajouter des personnes depuis {{org}}."
+        "notYet": "Reconnectez {{service}} pour ajouter des personnes depuis {{org}}.",
+        "groupTag": "Groupe",
+        "addOneGroup": "Ajouter 1 groupe",
+        "addManyGroups": "Ajouter {{count}} groupes",
+        "loadFailedWithGroups": "Impossible de charger les personnes ou les groupes de {{service}}. Réessayez.",
+        "searchInWithGroups": "Rechercher des groupes ou des personnes dans {{org}}",
+        "groupsHeading": "Groupes de {{service}}",
+        "addPeopleOrGroups": "Ajouter des personnes ou des groupes",
+        "noMatchWithGroups": "Aucun groupe ni aucune personne ne correspond à « {{query}} »",
+        "noMatchWithGroupsDetail": "Vous trouverez ici les groupes dont {{name}} fait partie et les personnes que le bot a vues dans {{org}}.",
+        "outsidersWithGroups": "Les autres personnes de {{org}} qui ne font pas partie de {{groups}} sont informées que seuls le propriétaire et les personnes invitées peuvent solliciter le bot.",
+        "groupNoteOne": "Les membres de {{groups}} peuvent solliciter {{name}} en le mentionnant avec @ dans ce groupe. Ils ne peuvent ni lui envoyer de messages privés ni approuver des actions.",
+        "groupNoteMany": "Les membres de {{groups}} peuvent solliciter {{name}} en le mentionnant avec @ dans ces groupes. Ils ne peuvent ni lui envoyer de messages privés ni approuver des actions."
       },
       "connection": {
         "diagnosticsCopied": "Diagnostics copiés dans le presse-papiers",
@@ -35324,7 +35377,10 @@
         "adminLinkCopied": "Lien d’approbation administrateur copié dans le presse-papiers",
         "adminLinkCopyFailed": "Impossible de copier le lien d’approbation administrateur",
         "appNotEnabled": "Application non activée",
-        "appNotEnabledDetail": "Un administrateur d’organisation dans {{org}} doit activer {{name}} avant que les messages privés ou les mentions <code>@{{name}}</code> ne fonctionnent."
+        "appNotEnabledDetail": "Un administrateur d’organisation dans {{org}} doit activer {{name}} avant que les messages privés ou les mentions <code>@{{name}}</code> ne fonctionnent.",
+        "cantSendReplies": "Impossible d’envoyer des réponses",
+        "cantSendRepliesDetail": "{{name}} ne pourra pas répondre dans {{service}} tant que vous n’aurez pas activé l’autorisation « Send messages as an app » et publié la modification.",
+        "openPermissions": "Ouvrir les autorisations de {{service}}"
       }
     },
     "toolOauth": {

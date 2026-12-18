@@ -102,9 +102,12 @@ export async function startCodexSharedServer(
       if (!initialized && exit?.expected === false) {
         initializeExit = { error, exit }
       }
+      const expectedDaemonStop =
+        !exit?.endedBy && (exit?.relayStop === 'idle-stopped' || exit?.relayStop === 'cap-stopped')
       if (
         initialized &&
         (exit?.expected !== true || exit.endedBy !== undefined) &&
+        !expectedDaemonStop &&
         !server.exited &&
         !providerRelayQuitting() &&
         !server.keep.toDaemon &&
