@@ -46,39 +46,21 @@ describe('main-build worker and plain-Node entry isolation', () => {
 
   it('rejects unguarded non-index rollup inputs in buildStart', () => {
     const plugin = createPlainNodeEntryGuardPlugin()
-    expect(() =>
-      plugin.buildStart.call(
-        {},
-        {
-          input: {
-            ...MAIN_BUILD_ENTRY_POINTS,
-            'unregistered-worker-entry': '/tmp/unregistered-worker-entry.ts'
-          }
-        }
-      )
-    ).toThrow(/unregistered-worker-entry/)
+    const input = {
+      ...MAIN_BUILD_ENTRY_POINTS,
+      'unregistered-worker-entry': '/tmp/unregistered-worker-entry.ts'
+    }
+    expect(() => plugin.buildStart.call({}, { input })).toThrow(/unregistered-worker-entry/)
   })
 
   it('rejects transitive electron requires and main-startup/main-lazy chunks in built out/main graphs', () => {
     const outMain = makeTempOutMain()
-    writeFileSync(
-      join(outMain, 'clean-worker.js'),
-      'const shared = require("./chunks/packed-workers-1234.js"); module.exports = shared;'
-    )
-    writeFileSync(join(outMain, 'chunks', 'packed-workers-1234.js'), 'module.exports = { ok: 1 };')
-
-    writeFileSync(
-      join(outMain, 'leaking-worker.js'),
-      'module.exports = require("./chunks/main-lazy-agents-abcd.js");'
-    )
-    writeFileSync(
-      join(outMain, 'chunks', 'main-lazy-agents-abcd.js'),
-      'module.exports = require("./main-startup-efgh.js");'
-    )
-    writeFileSync(
-      join(outMain, 'chunks', 'main-startup-efgh.js'),
-      'module.exports = require("node:electron");'
-    )
+    const write = (file, code) => writeFileSync(join(outMain, file), code)
+    write('clean-worker.js', 'module.exports = require("./chunks/packed-workers-1234.js")')
+    write('chunks/packed-workers-1234.js', 'module.exports = { ok: 1 }')
+    write('leaking-worker.js', 'module.exports = require("./chunks/main-lazy-agents-abcd.js")')
+    write('chunks/main-lazy-agents-abcd.js', 'module.exports = require("./main-startup-efgh.js")')
+    write('chunks/main-startup-efgh.js', 'module.exports = require("node:electron")')
 
     expect(auditBuiltOutMainEntries(outMain, ['clean-worker'])).toEqual([])
     expect(auditBuiltOutMainEntries(outMain, ['leaking-worker'])).toEqual([
@@ -106,6 +88,7 @@ describe('main-build worker and plain-Node entry isolation', () => {
     'export * from "./chunks/node-daemon-12345678.js"',
     'import(/* chunk */ "./chunks/node-daemon-12345678.js")',
     'require(require.resolve("./chunks/node-daemon-12345678.js"))',
+    'function get() { const load = createRequire(__filename); return load("./chunks/node-daemon-12345678.js") }',
     'createRequire((0, require("node:url").pathToFileURL)(__filename).href)("./chunks/node-daemon-12345678.js")',
     'createRequire(import.meta.url)("./chunks/node-daemon-12345678.js")',
     'createRequire(__filename)(`./chunks/node-daemon-12345678.js`)'
@@ -123,15 +106,19 @@ describe('main-build worker and plain-Node entry isolation', () => {
     ])
   })
 
-  it.each(['__filename', 'import.meta.url'])('audits built createRequire(%s)', async (base) => {
+  it.each([
+    ['createRequire(__filename)', ''],
+    ['createRequire(import.meta.url)', ''],
+    ['load', 'const load = createRequire(import.meta.url)'],
+    ['module.require', '']
+  ])('audits compiled calls to %s', async (loader, declaration) => {
     const dir = makeTempOutMain()
     const input = join(dir, 'source.mjs')
     writeFileSync(
       input,
-      `
-      import { createRequire } from 'node:module'
-      export function load() { return createRequire(${base})('./chunks/node-daemon-12345678.js') }
-    `
+      `import { createRequire } from 'node:module'
+       ${declaration}
+       export function getHost() { return ${loader}('./chunks/node-daemon-12345678.js') }`
     )
     const { output } = await build({
       configFile: false,
@@ -151,6 +138,20 @@ describe('main-build worker and plain-Node entry isolation', () => {
     expect(auditBuiltCliOutMainEntries(dir, ['worker'])).toEqual([
       'worker: reaches daemon-only chunk chunks/node-daemon-12345678.js'
     ])
+  })
+
+  it('ignores shadowed and reassigned loader names', () => {
+    const dir = makeTempOutMain()
+    writeFileSync(
+      join(dir, 'cli.js'),
+      `
+      var e = createRequire(__filename), f = createRequire(__filename)
+      function read(e) { return e('electron') }
+      f = other
+      f('electron')
+    `
+    )
+    expect(auditBuiltOutMainEntries(dir, ['cli'])).toEqual([])
   })
 
   it.each(['backend/node-service-environment', 'usage-scan-worker-entry'])(
@@ -188,17 +189,20 @@ describe('main-build worker and plain-Node entry isolation', () => {
   it('resolves file URLs, absolute paths and createRequire bases inside the build root', () => {
     const dir = makeTempOutMain()
     const target = join(dir, 'chunks', 'bridge.cjs')
+    const base = JSON.stringify(target)
     writeFileSync(target, 'require("electron")')
     writeFileSync(join(dir, 'url.js'), `export {} from "${pathToFileURL(target).href}?q#h"`)
-    writeFileSync(join(dir, 'absolute.js'), `require(${JSON.stringify(target)})`)
+    writeFileSync(join(dir, 'absolute.js'), `require(${base})`)
+    writeFileSync(join(dir, 'loader.js'), `createRequire(${base})('./bridge.cjs')`)
     writeFileSync(
-      join(dir, 'loader.js'),
-      `createRequire(${JSON.stringify(target)})('./bridge.cjs')`
+      join(dir, 'saved.js'),
+      `function run() { return load('./bridge.cjs') } const load = createRequire(${base})`
     )
-    expect(auditBuiltOutMainEntries(dir, ['url', 'absolute', 'loader'])).toEqual([
+    expect(auditBuiltOutMainEntries(dir, ['url', 'absolute', 'loader', 'saved'])).toEqual([
       'url: reaches electron require/import in chunks/bridge.cjs',
       'absolute: reaches electron require/import in chunks/bridge.cjs',
-      'loader: reaches electron require/import in chunks/bridge.cjs'
+      'loader: reaches electron require/import in chunks/bridge.cjs',
+      'saved: reaches electron require/import in chunks/bridge.cjs'
     ])
   })
 

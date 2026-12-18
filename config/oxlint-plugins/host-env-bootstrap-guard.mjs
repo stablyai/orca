@@ -57,6 +57,9 @@ function literal(node) {
 }
 
 function definition(context, id) {
+  if (id?.type !== 'Identifier') {
+    return
+  }
   for (let scope = context.sourceCode.getScope(id); scope; scope = scope.upper) {
     const variable = scope.set.get(id.name)
     if (variable) {
@@ -69,28 +72,53 @@ function typeOnly(node) {
   return node.importKind === 'type' || node.exportKind === 'type'
 }
 
-function constBinding(context, node) {
-  const binding = node?.type === 'Identifier' && definition(context, node)
-  if (binding?.type === 'VariableDeclarator' && binding.parent.kind === 'const') {
-    return binding
-  }
+function constBinding(node) {
+  return node?.type === 'VariableDeclarator' && node.parent.kind === 'const' ? node : undefined
+}
+
+function isGlobal(context, node, name) {
+  return node?.type === 'Identifier' && node.name === name && !definition(context, node)
+}
+
+function isGlobalMember(context, node, owner, member) {
+  return (
+    node?.type === 'MemberExpression' &&
+    key(node) === member &&
+    isGlobal(context, unwrap(node.object), owner)
+  )
 }
 
 function isRequire(context, node) {
-  return node.type === 'Identifier' && node.name === 'require' && !definition(context, node)
+  return isGlobal(context, node, 'require') || isGlobalMember(context, node, 'module', 'require')
 }
 
-function requiredModule(context, node) {
-  if (node?.type === 'CallExpression' && isRequire(context, unwrap(node.callee))) {
-    return literal(unwrap(node.arguments[0]))
+function destructuredKey(pattern, name) {
+  const property = pattern.properties.find((p) => p.value?.name === name)
+  return property && key(property)
+}
+
+function builtinImport(context, node, builtin) {
+  const binding = definition(context, node)
+  const variable = constBinding(binding)
+  const call = variable ? unwrap(variable.init) : node
+  const source =
+    call?.type === 'CallExpression' && isRequire(context, unwrap(call.callee))
+      ? literal(unwrap(call.arguments[0]))
+      : binding?.parent.source?.value
+  if (source !== builtin && source !== `node:${builtin}`) {
+    return
   }
+  if (variable && variable.id.type !== 'Identifier') {
+    return variable.id.type === 'ObjectPattern' && destructuredKey(variable.id, node.name)
+  }
+  return binding?.imported?.name ?? binding?.imported?.value ?? 'default'
 }
 
 function requireBase(context, callee) {
   if (isRequire(context, callee)) {
     return context.filename
   }
-  const loader = constBinding(context, callee)
+  const loader = constBinding(definition(context, callee))
   const call = loader?.id.type === 'Identifier' ? unwrap(loader.init) : callee
   if (call?.type !== 'CallExpression') {
     return
@@ -98,14 +126,10 @@ function requireBase(context, callee) {
   const factory = unwrap(call.callee)
   const member = factory.type === 'MemberExpression'
   const owner = member ? unwrap(factory.object) : factory
-  const binding = owner.type === 'Identifier' ? definition(context, owner) : undefined
-  const source = binding?.parent.source?.value ?? requiredModule(context, owner)
-  if (!/^(?:node:)?module$/.test(source)) {
-    return
-  }
+  const imported = builtinImport(context, owner, 'module')
   const matches = member
-    ? binding?.type !== 'ImportSpecifier' && key(factory) === 'createRequire'
-    : binding?.imported?.name === 'createRequire'
+    ? imported === 'default' && key(factory) === 'createRequire'
+    : imported === 'createRequire'
   if (matches) {
     return literal(unwrap(call.arguments[0])) ?? context.filename
   }
@@ -140,9 +164,15 @@ function entryOnly(context) {
     ImportExpression: check,
     CallExpression(node) {
       const base = requireBase(context, unwrap(node.callee))
-      if (base) {
-        check(node, base)
+      if (!base) {
+        return
       }
+      const arg = unwrap(node.arguments[0])
+      const nested = arg?.type === 'CallExpression' && unwrap(arg.callee)
+      if (isGlobalMember(context, nested, 'require', 'resolve')) {
+        return check(arg)
+      }
+      check(node, base)
     }
   }
 }
@@ -175,7 +205,7 @@ function key(node) {
 
 function hasEnvProperty(node) {
   const source = unwrap(node)
-  return source.type === 'ObjectExpression' && source.properties.some((p) => key(p) === 'env')
+  return source?.type === 'ObjectExpression' && source.properties.some((p) => key(p) === 'env')
 }
 
 const hostCalls = new Set([
@@ -199,38 +229,28 @@ function noTopLevelMutation(context) {
     return {}
   }
 
-  function processImport(id) {
-    const binding = id?.type === 'Identifier' ? definition(context, id) : undefined
-    if (!binding && id?.name === 'process') {
-      return 'default'
-    }
-    const source = binding?.parent.source?.value ?? requiredModule(context, id)
-    if (/^(?:node:)?process$/.test(source)) {
-      return binding?.imported?.name ?? binding?.imported?.value ?? 'default'
-    }
-  }
-
   function isProcess(node) {
-    if (node?.type !== 'MemberExpression') {
-      return processImport(node) === 'default'
-    }
-    const global = unwrap(node.object)
-    return key(node) === 'process' && global.name === 'globalThis' && !definition(context, global)
+    return (
+      isGlobal(context, node, 'process') ||
+      isGlobalMember(context, node, 'globalThis', 'process') ||
+      isGlobalMember(context, node, 'global', 'process') ||
+      builtinImport(context, node, 'process') === 'default'
+    )
   }
 
   function isDirectEnv(node) {
     return node?.type === 'MemberExpression'
       ? key(node) === 'env' && isProcess(unwrap(node.object))
-      : processImport(node) === 'env'
+      : builtinImport(context, node, 'process') === 'env'
   }
 
   function isEnv(node) {
     if (isDirectEnv(node)) {
       return true
     }
-    const binding = constBinding(context, node)
+    const binding = constBinding(definition(context, node))
     if (binding?.id.type === 'ObjectPattern' && isProcess(unwrap(binding.init))) {
-      return binding.id.properties.some((p) => key(p) === 'env' && p.value.name === node.name)
+      return destructuredKey(binding.id, node.name) === 'env'
     }
     return binding?.id.type === 'Identifier' && isDirectEnv(unwrap(binding.init))
   }
@@ -258,9 +278,12 @@ function noTopLevelMutation(context) {
     if (!isProcess(receiver)) {
       return false
     }
-    return method === 'assign'
-      ? args.slice(1).some(hasEnvProperty)
-      : method !== 'defineProperties' && literal(unwrap(args[1])) === 'env'
+    if (method === 'assign') {
+      return args.slice(1).some(hasEnvProperty)
+    }
+    return method === 'defineProperties'
+      ? hasEnvProperty(args[1])
+      : literal(unwrap(args[1])) === 'env'
   }
 
   function check(node) {

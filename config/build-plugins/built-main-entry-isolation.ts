@@ -61,10 +61,15 @@ function unsequence(node: ESTree.Node) {
   return node.type === 'SequenceExpression' ? node.expressions.at(-1) : node
 }
 
-function isCreateRequire(node: ESTree.Node) {
-  // Rolldown emits (0, e.createRequire)(__filename)(request) in minified CJS.
-  const factory = unsequence(node)
-  return named(factory, 'createRequire') || !!memberObject(factory, 'createRequire')
+function createdLoader(node: ESTree.Node | null, file: string) {
+  if (node?.type !== 'CallExpression') {
+    return undefined
+  }
+  // Rolldown emits (0, e.createRequire)(__filename) in minified CJS.
+  const factory = unsequence(node.callee)
+  return named(factory, 'createRequire') || memberObject(factory, 'createRequire')
+    ? loaderDirectory(node.arguments[0], file)
+    : undefined
 }
 
 function localPath(request: string) {
@@ -100,6 +105,117 @@ function loaderDirectory(base: ESTree.Node | undefined, file: string) {
   return path.endsWith('/') || path.endsWith(sep) ? path : dirname(path)
 }
 
+// Minified names are reused across scopes. Resolve deferred calls after seeing all declarations.
+function addSavedLoads(
+  program: ESTree.Program,
+  loaders: Map<ESTree.BindingIdentifier, string>,
+  add: (arg: ESTree.Node, directory: string) => void
+) {
+  type Scope = { parent?: Scope; block?: boolean; bindings: Map<string, string | undefined> }
+  type Reference = { scope: Scope; name: string }
+  let scope: Scope = { bindings: new Map() }
+  const names = new Set(Array.from(loaders.keys(), (id) => id.name))
+  const calls: (Reference & { arg: ESTree.Node })[] = []
+  const writes: Reference[] = []
+
+  function bind(id: ESTree.ParamPattern | ESTree.BindingRestElement | null, target = scope) {
+    if (id?.type === 'Identifier' && names.has(id.name)) {
+      target.bindings.set(id.name, target.bindings.has(id.name) ? undefined : loaders.get(id))
+    } else if (id?.type === 'AssignmentPattern') {
+      bind(id.left, target)
+    } else if (id?.type === 'RestElement') {
+      bind(id.argument, target)
+    } else if (id?.type === 'ArrayPattern') {
+      for (const item of id.elements) {
+        bind(item, target)
+      }
+    } else if (id?.type === 'ObjectPattern') {
+      for (const prop of id.properties) {
+        bind(prop.type === 'Property' ? prop.value : prop, target)
+      }
+    }
+  }
+
+  function enterFunction(node: ESTree.Function | ESTree.ArrowFunctionExpression) {
+    if (node.type === 'FunctionDeclaration') {
+      bind(node.id)
+    }
+    scope = { parent: scope, bindings: new Map() }
+    if (node.type === 'FunctionExpression') {
+      bind(node.id)
+    }
+    for (const param of node.params) {
+      bind(param)
+    }
+  }
+
+  function enterBlock() {
+    scope = { parent: scope, block: true, bindings: new Map() }
+  }
+
+  function leave() {
+    scope = scope.parent!
+  }
+
+  function owner({ scope, name }: Reference) {
+    while (!scope.bindings.has(name) && scope.parent) {
+      scope = scope.parent
+    }
+    return scope.bindings
+  }
+
+  new Visitor({
+    FunctionDeclaration: enterFunction,
+    'FunctionDeclaration:exit': leave,
+    FunctionExpression: enterFunction,
+    'FunctionExpression:exit': leave,
+    ArrowFunctionExpression: enterFunction,
+    'ArrowFunctionExpression:exit': leave,
+    BlockStatement: enterBlock,
+    'BlockStatement:exit': leave,
+    ForStatement: enterBlock,
+    'ForStatement:exit': leave,
+    ForInStatement: enterBlock,
+    'ForInStatement:exit': leave,
+    ForOfStatement: enterBlock,
+    'ForOfStatement:exit': leave,
+    CatchClause({ param }) {
+      enterBlock()
+      bind(param)
+    },
+    'CatchClause:exit': leave,
+    VariableDeclaration({ kind, declarations }) {
+      let target = scope
+      while (kind === 'var' && target.block && target.parent) {
+        target = target.parent
+      }
+      for (const decl of declarations) {
+        bind(decl.id, target)
+      }
+    },
+    AssignmentExpression({ left }) {
+      if (left.type === 'Identifier' && names.has(left.name)) {
+        writes.push({ scope, name: left.name })
+      }
+    },
+    CallExpression({ callee, arguments: [arg] }) {
+      if (callee.type === 'Identifier' && names.has(callee.name) && literal(arg)) {
+        calls.push({ scope, name: callee.name, arg })
+      }
+    }
+  }).visit(program)
+
+  for (const write of writes) {
+    owner(write).set(write.name, undefined)
+  }
+  for (const call of calls) {
+    const directory = owner(call).get(call.name)
+    if (directory) {
+      add(call.arg, directory)
+    }
+  }
+}
+
 // Audit Rolldown's emitted static and literal module edges, including deferred requires.
 // plain-node-entry-smoke-guard.ts checks runtime env preservation across all 33 built CLI entries.
 function readChunk(file: string, root: string) {
@@ -125,24 +241,35 @@ function readChunk(file: string, root: string) {
     }
   }
 
+  const program = parseSync(file, readFileSync(file, 'utf8'), { preserveParens: false }).program
+  const loaders = new Map<ESTree.BindingIdentifier, string>()
   new Visitor({
     ImportDeclaration: (node) => add(node.source),
     ExportNamedDeclaration: (node) => add(node.source),
     ExportAllDeclaration: (node) => add(node.source),
     ImportExpression: (node) => add(node.source),
+    VariableDeclarator(node) {
+      const directory = createdLoader(node.init, file)
+      if (directory && node.id.type === 'Identifier') {
+        loaders.set(node.id, directory)
+      }
+    },
     CallExpression({ callee, arguments: [arg] }) {
-      if (named(callee, 'require')) {
+      if (named(callee, 'require') || named(memberObject(callee, 'require'), 'module')) {
         const nested =
           arg?.type === 'CallExpression' && named(memberObject(arg.callee, 'resolve'), 'require')
         add(nested ? arg.arguments[0] : arg)
-      } else if (callee.type === 'CallExpression' && isCreateRequire(callee.callee)) {
-        const directory = loaderDirectory(callee.arguments[0], file)
+      } else {
+        const directory = createdLoader(callee, file)
         if (directory) {
           add(arg, directory)
         }
       }
     }
-  }).visit(parseSync(file, readFileSync(file, 'utf8'), { preserveParens: false }).program)
+  }).visit(program)
+  if (loaders.size) {
+    addSavedLoads(program, loaders, add)
+  }
   return { targets, electron }
 }
 
