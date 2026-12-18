@@ -108,7 +108,6 @@ export const BROWSER_PROFILE_HANDLERS: Record<string, CommandHandler> = {
     } catch (error) {
       const code = error instanceof RuntimeClientError ? error.code : undefined
       if (
-        code !== 'browser_unavailable' &&
         code !== 'browser_profile_unavailable' &&
         code !== 'forbidden' &&
         code !== 'method_not_found'

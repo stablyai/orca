@@ -1,5 +1,6 @@
 import type { BrowserSlice, BrowserSliceGet, BrowserSliceSet } from '../browser-slice-contract'
 import type { BrowserProfileSetDefaultResult } from '../../../../../../shared/browser/runtime/runtime-browser-contracts'
+import { runKeyedSerializedOperation } from '../../../../../../shared/concurrency/keyed-serialized-operations'
 import { hasRuntimeRpcErrorCode } from '../../../../../../shared/remote-runtime/rpc/runtime-rpc-error-code'
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
 import {
@@ -19,37 +20,46 @@ import {
   type ExecutionHostId
 } from '../../../../../../shared/execution-host/execution-host'
 
-export async function persistDefaultBrowserProfileOnHost(
+const hostPersistQueues = new Map<string, Promise<void>>()
+
+export function persistDefaultBrowserProfileOnHost(
   hostId: ExecutionHostId,
-  profileId: string | null
-): Promise<'persisted' | 'unsupported' | 'invalid_profile' | 'failed'> {
-  const normalized = !profileId || profileId === 'default' ? null : profileId
-  const parsed = parseExecutionHostId(hostId)
-  if (parsed?.kind === 'runtime') {
-    try {
-      await callRuntimeRpc<BrowserProfileSetDefaultResult>(
-        { kind: 'environment', environmentId: parsed.environmentId },
-        'browser.profileSetDefault',
-        { profileId: normalized },
-        { timeoutMs: 15_000 }
-      )
-      return 'persisted'
-    } catch (error) {
-      if (hasRuntimeRpcErrorCode(error, 'method_not_found')) {
-        return 'unsupported'
-      }
-      return hasRuntimeRpcErrorCode(error, 'invalid_argument') ? 'invalid_profile' : 'failed'
+  profileId: string | null,
+  expectedEpoch?: number
+): Promise<'persisted' | 'unsupported' | 'invalid_profile' | 'failed' | 'stale'> {
+  return runKeyedSerializedOperation(hostPersistQueues, hostId, async () => {
+    if (expectedEpoch !== undefined && getDefaultBrowserProfileEpoch(hostId) !== expectedEpoch) {
+      return 'stale'
     }
-  }
-  const setLocal = window.api.browser?.sessionSetDefaultProfile
-  if (typeof setLocal !== 'function') {
-    return 'unsupported'
-  }
-  try {
-    return (await setLocal({ profileId: normalized })) ? 'persisted' : 'invalid_profile'
-  } catch {
-    return 'failed'
-  }
+    const normalized = !profileId || profileId === 'default' ? null : profileId
+    const parsed = parseExecutionHostId(hostId)
+    if (parsed?.kind === 'runtime') {
+      try {
+        await callRuntimeRpc<BrowserProfileSetDefaultResult>(
+          { kind: 'environment', environmentId: parsed.environmentId },
+          'browser.profileSetDefault',
+          { profileId: normalized },
+          { timeoutMs: 15_000 }
+        )
+        return 'persisted'
+      } catch (error) {
+        return hasRuntimeRpcErrorCode(error, 'method_not_found')
+          ? 'unsupported'
+          : hasRuntimeRpcErrorCode(error, 'invalid_argument')
+            ? 'invalid_profile'
+            : 'failed'
+      }
+    }
+    const setLocal = window.api.browser?.sessionSetDefaultProfile
+    if (typeof setLocal !== 'function') {
+      return 'unsupported'
+    }
+    try {
+      return (await setLocal({ profileId: normalized })) ? 'persisted' : 'invalid_profile'
+    } catch {
+      return 'failed'
+    }
+  })
 }
 
 export function createBrowserHostActions(
@@ -106,13 +116,14 @@ export function createBrowserHostActions(
       const hostId = getBrowserProfileHostId(getBrowserSettingsHostId(get()))
       const normalized = !profileId || profileId === 'default' ? null : profileId
       const epoch = bumpDefaultBrowserProfileEpoch(hostId)
-      const outcome = await persistDefaultBrowserProfileOnHost(hostId, normalized)
+      const outcome = await persistDefaultBrowserProfileOnHost(hostId, normalized, epoch)
       if (
         (outcome !== 'persisted' && outcome !== 'unsupported') ||
         getDefaultBrowserProfileEpoch(hostId) !== epoch
       ) {
         return
       }
+      bumpDefaultBrowserProfileEpoch(hostId)
       setDefaultBrowserProfileSynced(hostId, outcome === 'persisted')
       await updateDefaultBrowserProfileForHost(get, hostId, () => normalized)
     }

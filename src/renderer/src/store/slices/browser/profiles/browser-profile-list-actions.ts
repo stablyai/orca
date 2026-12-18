@@ -53,61 +53,53 @@ export function createBrowserProfileListActions(
     hostId: ExecutionHostId,
     profiles: BrowserSessionProfile[],
     hostDefaultProfileId: string | null | undefined,
-    defaultProfileEpoch: number
+    epoch: number
   ): Promise<void> => {
     set((s) => profileListByHostUpdate(s, profiles, hostId))
     if (profiles.length === 0 || !get().settings) {
       return
     }
-    const profileHostId = getBrowserProfileHostId(hostId)
-    const hasProfile = (id: string): boolean => profiles.some((p) => p.id === id)
+    const pHost = getBrowserProfileHostId(hostId)
+    const has = (id: string): boolean => profiles.some((p) => p.id === id)
     if (hostDefaultProfileId === undefined) {
-      if (getDefaultBrowserProfileEpoch(profileHostId) === defaultProfileEpoch) {
-        setDefaultBrowserProfileSynced(profileHostId, false)
+      if (getDefaultBrowserProfileEpoch(pHost) === epoch) {
+        setDefaultBrowserProfileSynced(pHost, false)
       }
-      await forgetDefaultProfileUnless(profileHostId, hasProfile)
+      await forgetDefaultProfileUnless(pHost, has)
       return
     }
-    if (getDefaultBrowserProfileEpoch(profileHostId) !== defaultProfileEpoch) {
+    if (getDefaultBrowserProfileEpoch(pHost) !== epoch) {
       return
     }
     const hostDefault =
-      hostDefaultProfileId && hostDefaultProfileId !== 'default' && hasProfile(hostDefaultProfileId)
+      hostDefaultProfileId && hostDefaultProfileId !== 'default' && has(hostDefaultProfileId)
         ? hostDefaultProfileId
         : null
-    const saved = getDefaultBrowserProfileForHost(get(), profileHostId)
+    const saved = getDefaultBrowserProfileForHost(get(), pHost)
     const syncSaved = (next: string | null) =>
       saved === next
         ? Promise.resolve()
-        : updateDefaultBrowserProfileForHost(get, profileHostId, (c) => (c === saved ? next : c))
-    if (
-      hostDefault === null &&
-      !hasSyncedDefaultBrowserProfile(profileHostId) &&
-      saved &&
-      hasProfile(saved)
-    ) {
-      if (migratingDefaultProfileHosts.has(profileHostId)) {
+        : updateDefaultBrowserProfileForHost(get, pHost, (c) => (c === saved ? next : c))
+    if (hostDefault === null && !hasSyncedDefaultBrowserProfile(pHost) && saved && has(saved)) {
+      if (migratingDefaultProfileHosts.has(pHost)) {
         return
       }
-      migratingDefaultProfileHosts.add(profileHostId)
+      migratingDefaultProfileHosts.add(pHost)
       try {
-        const outcome = await persistDefaultBrowserProfileOnHost(profileHostId, saved)
+        const res = await persistDefaultBrowserProfileOnHost(pHost, saved, epoch)
         const removed = isRemovedRuntimeHostId(hostId, get().removedRuntimeEnvironmentIds)
-        if ((outcome === 'persisted' || outcome === 'invalid_profile') && !removed) {
-          setDefaultBrowserProfileSynced(profileHostId, true)
-          if (
-            outcome === 'invalid_profile' &&
-            getDefaultBrowserProfileEpoch(profileHostId) === defaultProfileEpoch
-          ) {
+        if ((res === 'persisted' || res === 'invalid_profile') && !removed) {
+          setDefaultBrowserProfileSynced(pHost, true)
+          if (res === 'invalid_profile' && getDefaultBrowserProfileEpoch(pHost) === epoch) {
             await syncSaved(null)
           }
         }
       } finally {
-        migratingDefaultProfileHosts.delete(profileHostId)
+        migratingDefaultProfileHosts.delete(pHost)
       }
       return
     }
-    setDefaultBrowserProfileSynced(profileHostId, true)
+    setDefaultBrowserProfileSynced(pHost, true)
     await syncSaved(hostDefault)
   }
   const dropDeletedProfile = async (hostId: ExecutionHostId, profileId: string): Promise<void> => {

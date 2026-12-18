@@ -40,8 +40,7 @@ export class ElectronSidecarDefaultProfileCache {
         this.value = readDefaultId(res)
       } else if (method === 'browserProfileDelete' && isObj(res) && res.deleted === true) {
         this.epoch += 1
-        this.value =
-          typeof res.profileId === 'string' && res.profileId === this.value ? null : this.value
+        this.value = undefined
       }
       return res
     } catch (error) {
