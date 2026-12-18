@@ -182,7 +182,10 @@ export function toLarkAppStatus(
     ...(state.pairingCode ? { pairingCode: state.pairingCode } : {}),
     ...(state.lastInboundMessageAt !== undefined && {
       lastInboundMessageAt: state.lastInboundMessageAt
-    })
+    }),
+    ...(state.chatSessionId ? { chatSessionId: state.chatSessionId } : {}),
+    ...(state.review ? { review: state.review } : {}),
+    ...(state.streaming ? { streaming: state.streaming } : {})
   }
 }
 

@@ -61,6 +61,7 @@ export function buildSettledStatusCard(input: {
   totalStepsCapped?: boolean
   tookMs?: number
   footerText?: string
+  thinking?: string
 }): LarkCard2 {
   const steps = input.steps?.filter((step) => step.title.trim().length > 0) ?? []
   const title = formatSettledStatusTitle({
@@ -76,10 +77,16 @@ export function buildSettledStatusCard(input: {
     : undefined
   const footer = footerText ? [footerElement(footerText)] : []
   const icon = SETTLED_STATUS_ICONS[input.kind]
+  const thinking = input.thinking?.trim()
   const make = (visibleSteps: readonly LarkCardStep[]): LarkCard2 => {
     const primary: Record<string, unknown> =
-      visibleSteps.length > 0
-        ? buildStepsPanel({ title, steps: visibleSteps, expanded: false })
+      visibleSteps.length > 0 || thinking
+        ? buildStepsPanel({
+            title,
+            steps: visibleSteps,
+            expanded: false,
+            ...(thinking ? { thinking } : {})
+          })
         : {
             tag: 'div',
             icon: { tag: 'standard_icon', token: icon.token, color: icon.color },

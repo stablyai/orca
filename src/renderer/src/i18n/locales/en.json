@@ -25073,6 +25073,10 @@
         "waiting": "Waiting",
         "waitsFor": "Waits for"
       },
+      "larkDm": {
+        "only": "Only in Orca",
+        "tooltip": "Your Lark DM gets replies to what you send there. What you type here stays in Orca."
+      },
       "slackMirror": {
         "ownDm": "Also posts to your DM with {{bot}}",
         "theirDm": "Also posts to {{name}}'s DM with {{bot}}",
@@ -34777,7 +34781,22 @@
         "appNotEnabledDetail": "An org admin in {{org}} must enable {{name}} before direct messages or <code>@{{name}}</code> mentions work.",
         "cantSendReplies": "Can’t send replies",
         "cantSendRepliesDetail": "{{name}} can’t reply in {{service}} until “Send messages as an app” is turned on and published.",
-        "openPermissions": "Open {{service}} permissions"
+        "openPermissions": "Open {{service}} permissions",
+        "openConversation": "Open conversation"
+      },
+      "review": {
+        "retryable": "{{count}} Feishu/Lark messages didn’t reach a chat. Retry sends them again; Dismiss drops them.",
+        "retryable_one": "A Feishu/Lark message didn’t reach a chat. Retry sends it again; Dismiss drops it.",
+        "unknown": "{{count}} Feishu/Lark messages may not have been answered. Check the DM and the chat, then dismiss.",
+        "unknown_one": "A Feishu/Lark message may not have been answered. Check the DM and the chat, then dismiss.",
+        "retry": "Retry",
+        "dismiss": "Dismiss"
+      },
+      "streaming": {
+        "cards": "Replies show Orca’s steps and answer in one {{service}} card as it works.",
+        "missing": "Live replies are off: the app lacks {{scopes}}. {{service}} gets a notice, then the final answer. Grant it and publish a new app version.",
+        "permission": "Live replies are off: {{service}} says the app lacks permission to edit the live card. {{service}} gets a notice, then the final answer.",
+        "denied": "Live replies are off: {{service}} refused the live card edits. {{service}} gets the final answer as a normal reply."
       }
     },
     "toolOauth": {

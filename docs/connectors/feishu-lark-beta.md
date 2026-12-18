@@ -37,12 +37,14 @@ Open **Connectors → Add → Feishu / Lark** and choose your region. Feishu set
 
 ### Core Verification Checklist
 
-1. **Direct message:** Send `Summarize today's deploy` to your newly created app (for example `Scout`). Verify the `👀` reaction, live-updating status card with **Stop**, and final answer card.
+1. **Direct message:** Send `Summarize today's deploy` to your newly created app (for example `Scout`). Verify the `👀` reaction, a live card that updates with what Orca is thinking, the tools it runs and the answer so far (with **Stop**), and the final answer card with the process folded away.
 2. **Group `@mention` & threads:** Add the app to a test group and send `@Scout check staging logs`. Confirm a thread opens, then send an unmentioned follow-up inside that thread.
 3. **Interactive cards:** Trigger an approval or question prompt and click a button on both desktop and mobile. Confirm the card resolves within 3 seconds, invited **Who can ask** members can answer or approve prompts, and uninvited people are refused.
 4. **Who can ask:** Have an uninvited teammate `@mention` the app (expect one plain-text decline per hour, no thread). Add them under **Who can ask** in Orca and confirm their next mention succeeds.
-5. **Long replies:** Trigger a response larger than 24 KB and confirm Orca posts a summary card plus a `reply.md` file attachment.
-6. **Sleep / reconnect:** Sleep your computer for a few minutes and wake it; verify WebSocket reconnects automatically with no duplicate replies.
+5. **Long replies:** Trigger a response larger than 20 KB and confirm the final card carries the first part and the rest arrives as numbered continuation replies (`(2/N)`).
+6. **Review actions:** With the app connected, trigger a refused inbound delivery (for example while the linked agent is unreachable). Confirm the connector row lists the message that did not reach a chat with **Retry** / **Dismiss**, and that a retried message lands in the DM and its linked Orca chat.
+7. **Open conversation:** From the connector row, open the linked Orca chat and confirm the composer shows **Only in Orca**.
+8. **Sleep / reconnect:** Sleep your computer for a few minutes and wake it; verify WebSocket reconnects automatically with no duplicate replies.
 
 ### Exporting Redacted Diagnostics
 

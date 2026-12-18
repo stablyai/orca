@@ -8,31 +8,38 @@ import {
   readSnapshotFile,
   serializeSnapshot,
   writeSnapshotFile,
+  type LarkPendingReview,
   type LarkPendingStatusCard,
   type LarkSeenPerson,
   type LarkThreadRecord
 } from './lark-state-codec'
+import {
+  LARK_SEEN_MESSAGE_TTL_MS,
+  listLarkSeenPeople,
+  latestLarkInboundAt,
+  markLarkMessageSeen,
+  pruneLarkSeenMessages,
+  recordLarkSeenPerson,
+  type LarkSeenMessage
+} from './lark-state-seen'
 
-export type { LarkPendingStatusCard, LarkSeenPerson, LarkThreadRecord }
+export type { LarkPendingReview, LarkPendingStatusCard, LarkSeenPerson, LarkThreadRecord }
 
-export const LARK_SEEN_MESSAGE_TTL_MS = 7 * 24 * 60 * 60 * 1_000
-const PRUNE_EVERY_INSERTS = 100
+export { LARK_SEEN_MESSAGE_TTL_MS }
+
 const MAX_THREADS_PER_APP = 1_000
-const MAX_SEEN_PEOPLE_PER_APP = 2_000
-const MAX_SEEN_MESSAGES = 50_000
 const MAX_PENDING_CARDS_PER_APP = 500
+const MAX_REVIEWS_PER_APP = 50
 const DEFAULT_PERSIST_DEBOUNCE_MS = 50
 
 export class LarkStateStore {
   private readonly filePath: string
   private readonly threads = new Map<string, LarkThreadRecord>()
   private readonly seenPeople = new Map<string, LarkSeenPerson>()
-  private readonly seenMessages = new Map<
-    string,
-    { appId: string; messageId: string; seenAt: number }
-  >()
+  private readonly seenMessages = new Map<string, LarkSeenMessage>()
   private readonly pendingStatusCards = new Map<string, LarkPendingStatusCard>()
-  private insertsSincePrune = 0
+  private readonly reviews = new Map<string, LarkPendingReview>()
+  private readonly seenInsertState = { insertsSincePrune: 0 }
   private dirty = false
   private closed = false
   // Nothing is written until a load succeeds, so an unreadable file is never overwritten.
@@ -67,79 +74,50 @@ export class LarkStateStore {
       return
     }
     if (res.status === 'ok') {
-      const { threads, seenPeople, seenMessages, pendingStatusCards = [] } = res.snapshot
+      const {
+        threads,
+        seenPeople,
+        seenMessages,
+        pendingStatusCards = [],
+        reviews = []
+      } = res.snapshot
       threads.forEach((t) => this.threads.set(pairKey(t.appId, t.threadId), t))
       seenPeople.forEach((p) => this.seenPeople.set(pairKey(p.appId, p.openId), p))
       seenMessages.forEach((m) => this.seenMessages.set(pairKey(m.appId, m.messageId), m))
       pendingStatusCards.forEach((c) =>
         this.pendingStatusCards.set(pairKey(c.appId, c.messageId), clonePendingStatusCard(c))
       )
+      reviews.forEach((r) => this.reviews.set(pairKey(r.appId, r.messageId), { ...r }))
     }
     this.loaded = true
   }
 
-  /** Returns true on first sight of `(appId, messageId)`, false on duplicate within 7-day TTL. */
   markMessageSeen(appId: string, messageId: string, now: number = Date.now()): boolean {
-    const cutoff = now - LARK_SEEN_MESSAGE_TTL_MS
-    const key = pairKey(appId, messageId)
-    const existing = this.seenMessages.get(key)
-    if (existing && existing.seenAt >= cutoff) {
-      return false
-    }
-    this.seenMessages.delete(key)
-    this.seenMessages.set(key, { appId, messageId, seenAt: now })
-    while (this.seenMessages.size > MAX_SEEN_MESSAGES) {
-      this.seenMessages.delete(this.seenMessages.keys().next().value!)
-    }
-    this.insertsSincePrune += 1
-    this.schedulePersist()
-    if (this.insertsSincePrune >= PRUNE_EVERY_INSERTS) {
-      this.insertsSincePrune = 0
-      this.pruneSeenMessages(now)
-    }
-    return true
+    return markLarkMessageSeen(
+      this.seenMessages,
+      this.seenInsertState,
+      appId,
+      messageId,
+      now,
+      () => this.schedulePersist(),
+      (time) => this.pruneSeenMessages(time)
+    )
   }
 
   getLastInboundMessageAt(appId: string): number | undefined {
-    let latest: number | undefined
-    for (const entry of this.seenMessages.values()) {
-      if (entry.appId === appId && (latest === undefined || entry.seenAt > latest)) {
-        latest = entry.seenAt
-      }
-    }
-    return latest
+    return latestLarkInboundAt(this.seenMessages.values(), appId)
   }
 
   pruneSeenMessages(now: number = Date.now()): number {
-    const cutoff = now - LARK_SEEN_MESSAGE_TTL_MS
-    let removed = 0
-    for (const [key, entry] of this.seenMessages) {
-      if (entry.seenAt < cutoff) {
-        this.seenMessages.delete(key)
-        removed += 1
-      }
-    }
-    if (removed > 0) {
-      this.schedulePersist()
-    }
-    return removed
+    return pruneLarkSeenMessages(this.seenMessages, now, () => this.schedulePersist())
   }
 
   recordSeenPerson(appId: string, openId: string, name = '', now = Date.now()): void {
-    const key = pairKey(appId, openId)
-    const existing = this.seenPeople.get(key)
-    this.seenPeople.set(key, {
-      appId,
-      openId,
-      name: name !== '' ? name : (existing?.name ?? ''),
-      lastSeenAt: now
-    })
-    capForApp(this.seenPeople, appId, MAX_SEEN_PEOPLE_PER_APP, (person) => person.lastSeenAt)
-    this.schedulePersist()
+    recordLarkSeenPerson(this.seenPeople, appId, openId, name, now, () => this.schedulePersist())
   }
 
   listSeenPeople(appId: string): LarkSeenPerson[] {
-    return listForApp(this.seenPeople.values(), appId, (entry) => entry.lastSeenAt)
+    return listLarkSeenPeople(this.seenPeople.values(), appId)
   }
 
   upsertThread(input: {
@@ -248,9 +226,30 @@ export class LarkStateStore {
       .sort((a, b) => a.createdAt - b.createdAt)
   }
 
+  upsertReview(review: LarkPendingReview): void {
+    this.reviews.set(pairKey(review.appId, review.messageId), { ...review })
+    capForApp(this.reviews, review.appId, MAX_REVIEWS_PER_APP, (entry) => entry.createdAt)
+    this.schedulePersist()
+  }
+
+  listReviews(appId: string): LarkPendingReview[] {
+    return [...this.reviews.values()]
+      .filter((entry) => entry.appId === appId)
+      .map((entry) => ({ ...entry }))
+      .sort((a, b) => a.createdAt - b.createdAt)
+  }
+
+  removeReview(appId: string, messageId: string): boolean {
+    const removed = this.reviews.delete(pairKey(appId, messageId))
+    if (removed) {
+      this.schedulePersist()
+    }
+    return removed
+  }
+
   purgeApp(appId: string): void {
     if (
-      [this.threads, this.seenPeople, this.seenMessages, this.pendingStatusCards]
+      [this.threads, this.seenPeople, this.seenMessages, this.pendingStatusCards, this.reviews]
         .map((m) => deleteForApp(m, appId))
         .some(Boolean)
     ) {
@@ -321,7 +320,8 @@ export class LarkStateStore {
         threads: this.threads.values(),
         seenPeople: this.seenPeople.values(),
         seenMessages: this.seenMessages.values(),
-        pendingStatusCards: [...this.pendingStatusCards.values()]
+        pendingStatusCards: [...this.pendingStatusCards.values()],
+        reviews: [...this.reviews.values()]
       })
     )
   }

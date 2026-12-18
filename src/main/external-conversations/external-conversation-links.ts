@@ -3,6 +3,7 @@ import { isConversationReport } from './external-conversation-turn-opener'
 import {
   conversationPlaceText,
   type ChatMailPlace,
+  type ConnectorSource,
   type ExternalConversationLink
 } from '../../shared/connectors/external-conversation-link'
 import type { AgentPaneWorkspace } from '../agent-hooks/observations/agent-transition-detector'
@@ -92,6 +93,21 @@ export const findLink = index.findLink
 export const findLinkForPane = index.findLinkForPane
 export const findLinksForSession = index.findLinksForSession
 export const findLinkForSession = index.findLinkForSession
+
+/** Reads every link on this host for one connector. */
+export function linksForSourceOf(
+  store: ExternalConversationLinkStore
+): (source: ConnectorSource) => ExternalConversationLink[] {
+  return (source) =>
+    [...allLinks(store)].filter((entry) => entry.link.source === source).map((entry) => entry.link)
+}
+
+/** A link reader for a store that may only be ready when called. */
+export function lazyLinksForSourceOf(
+  getStore: () => ExternalConversationLinkStore
+): (source: ConnectorSource) => ExternalConversationLink[] {
+  return (source) => linksForSourceOf(getStore())(source)
+}
 
 /** Whether the chat answers a Slack thread, so its replies are written in Slack's markup. */
 export function sessionRepliesInSlack(

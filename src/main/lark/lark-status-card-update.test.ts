@@ -321,7 +321,7 @@ describe('LarkHostService in-place status card updates against FakeLarkServer', 
       }
     }
 
-    // 3) >24KB answer folds the status card and POSTs a new preview card + reply.md file.
+    // 3) >24KB answer folds the status card and sends an answer card + numbered text continuation.
     await pushDm('oc_dm_inplace', 'om_dm_long', 'write a very long report')
     const longCard = await waitForPendingCard(service, 'om_dm_long')
     const sendsBeforeLong = server.ops.filter((op) => op.kind === 'send').length
@@ -332,7 +332,7 @@ describe('LarkHostService in-place status card updates against FakeLarkServer', 
       filledAt: 1_700_000_020_000
     })
     service.repliesFilled()
-    await vi.waitFor(() => expect(server.ops.some((op) => op.msgType === 'file')).toBe(true))
+    await vi.waitFor(() => expect(server.ops.some((op) => op.msgType === 'text')).toBe(true))
     const longPatch = server.ops.find(
       (op) => op.kind === 'patch' && op.messageId === longCard.messageId
     )!
@@ -340,8 +340,15 @@ describe('LarkHostService in-place status card updates against FakeLarkServer', 
     expect(longPatch.content).not.toContain('reply.md')
     expect(longPatch.content).not.toContain('"tag":"button"')
     const longNewSends = server.ops.filter((op) => op.kind === 'send').slice(sendsBeforeLong)
-    expect(longNewSends.map((op) => op.msgType)).toEqual(['interactive', 'file'])
-    expect(longNewSends[0]!.content).toContain('reply.md')
+    expect(longNewSends.map((op) => op.msgType)).toEqual(['interactive', 'text'])
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the text message content sent by the test server is JSON { text }
+    const continuation = JSON.parse(longNewSends[1]!.content!) as { text: string }
+    expect(continuation.text).toContain('(2/2)\n')
+    expect(
+      (longNewSends[0]!.content!.match(/L/g) ?? []).length +
+        (continuation.text.match(/L/g) ?? []).length
+    ).toBeGreaterThanOrEqual(26_000)
+    expect(continuation.text.replace(/^\(2\/2\)\n/, '')).toMatch(/^L+$/)
 
     // 4) Group @mention topic folds the initial threaded status card and POSTs the answer as a reply in the same topic.
     await server.pushEvent(APP_SCOUT, 'im.message.receive_v1', {
@@ -435,11 +442,12 @@ describe('LarkHostService in-place status card updates against FakeLarkServer', 
     )
   })
 
-  it('does not post a second summary card when a >24KB reply.md send fails after the status card was folded', async () => {
+  it('retries a failed >24KB continuation after folding without sending a second answer card', async () => {
     vi.spyOn(console, 'warn').mockImplementation(() => undefined)
     const { server, service, pushDm, pushFill, starts, rows } = await createHarness({
       persistState: true,
-      sendErrors: [{ msgType: 'file', httpStatus: 503, code: 503, msg: 'service unavailable' }]
+      sendErrors: [{ msgType: 'text', httpStatus: 503, code: 503, msg: 'service unavailable' }],
+      outboxRetryBaseMs: 5
     })
     const externalId = larkConversationExternalId(APP_SCOUT, 'oc_dm_b1')
 
@@ -455,20 +463,21 @@ describe('LarkHostService in-place status card updates against FakeLarkServer', 
     })
     service.repliesFilled()
 
-    await vi.waitFor(() =>
-      expect(server.ops.some((op) => op.kind === 'send' && op.msgType === 'file')).toBe(true)
+    await vi.waitFor(
+      () => expect(server.ops.some((op) => op.kind === 'send' && op.msgType === 'text')).toBe(true),
+      { timeout: 5000 }
     )
     await vi.waitFor(() => expect(rows).toEqual([]))
     await vi.waitFor(() => expect(service.stateStore.listPendingStatusCards(APP_SCOUT)).toEqual([]))
 
-    // One fold PATCH + two interactive sends (Thinking + preview) + one reply.md file, zero recalls.
+    // One fold PATCH + two interactive sends (Thinking + answer card) + one retried continuation, zero recalls.
     expect(
       server.ops.filter((op) => op.kind === 'patch' && op.messageId === statusCard.messageId)
     ).toHaveLength(1)
     expect(
       server.ops.filter((op) => op.kind === 'send' && op.msgType === 'interactive')
     ).toHaveLength(2)
-    expect(server.ops.filter((op) => op.kind === 'send' && op.msgType === 'file')).toHaveLength(1)
+    expect(server.ops.filter((op) => op.kind === 'send' && op.msgType === 'text')).toHaveLength(1)
     expect(server.ops.filter((op) => op.kind === 'delete')).toEqual([])
   })
 

@@ -291,7 +291,7 @@ describe('LarkReplyDrainer', () => {
     store.close()
   })
 
-  it('marks documented permanent Feishu refusals done and keeps retrying rate limits, file-upload scope refusals, and codeless 403/404', async () => {
+  it('marks documented permanent Feishu refusals done and keeps retrying rate limits and codeless 403/404', async () => {
     const server = new FakeLarkServer()
     await server.start()
     server.registerApp({
@@ -312,13 +312,6 @@ describe('LarkReplyDrainer', () => {
         { httpStatus: 403, code: null, msg: 'Forbidden', rawBody: '<html>Proxy 403</html>' },
         { httpStatus: 404, code: null, msg: 'Not Found', rawBody: '<html>Proxy 404</html>' },
         { httpStatus: 400, code: 230006, msg: 'bot ability is not activated' }
-      ],
-      fileUploadErrors: [
-        {
-          httpStatus: 400,
-          code: 99991672,
-          msg: 'Access denied. One of the following scopes is required: [im:resource].'
-        }
       ]
     })
     const answerRow = (
@@ -335,7 +328,6 @@ describe('LarkReplyDrainer', () => {
       queued: false,
       fill: { outcome: 'answered', prose, answerDeliveryId: id, filledAt: 1 }
     })
-    const longProse = 'x'.repeat(26_000)
     const owed = [
       answerRow('d_01_perm_99991672', 'oc_perm1'),
       answerRow('d_02_perm_230027', 'oc_perm2'),
@@ -344,8 +336,7 @@ describe('LarkReplyDrainer', () => {
       answerRow('d_05_rate_230020', 'oc_rate'),
       answerRow('d_06_proxy_403', 'oc_403'),
       answerRow('d_07_proxy_404', 'oc_404'),
-      answerRow('d_08_bot_off', 'oc_off'),
-      answerRow('d_09_file_perm', 'oc_file', longProse)
+      answerRow('d_08_bot_off', 'oc_off')
     ]
     const sent = new Set<string>()
     const journal: ConnectorReplyJournal = {
@@ -388,27 +379,25 @@ describe('LarkReplyDrainer', () => {
       expect(sent.has(sentKey('d_04_dissolved'))).toBe(true)
       expect(outcomes).toEqual(['missing_permission'])
 
-      // 230027 (can be external-group capability), rate limit 230020, codeless 403/404, 230006,
-      // and file-upload 99991672 stay owed and retry without flipping the app-wide card.
+      // 230027 (can be external-group capability), rate limit 230020, codeless 403/404, and 230006
+      // stay owed and retry without flipping the app-wide card.
       for (const id of [
         'd_02_perm_230027',
         'd_05_rate_230020',
         'd_06_proxy_403',
         'd_07_proxy_404',
-        'd_08_bot_off',
-        'd_09_file_perm'
+        'd_08_bot_off'
       ]) {
         expect(sent.has(sentKey(id))).toBe(false)
       }
 
-      // Scheduled retry delivers all 6 retried rows cleanly.
+      // Scheduled retry delivers all 5 retried rows cleanly.
       await vi.waitFor(() => expect(sent.size).toBe(owed.length))
       expect(server.ops.map((op) => op.targetId)).toContain('oc_perm2')
       expect(server.ops.map((op) => op.targetId)).toContain('oc_rate')
       expect(server.ops.map((op) => op.targetId)).toContain('oc_403')
       expect(server.ops.map((op) => op.targetId)).toContain('oc_404')
       expect(server.ops.map((op) => op.targetId)).toContain('oc_off')
-      expect(server.ops.map((op) => op.targetId)).toContain('oc_file')
       expect(outcomes.at(-1)).toBe('sent')
     } finally {
       warnSpy.mockRestore()

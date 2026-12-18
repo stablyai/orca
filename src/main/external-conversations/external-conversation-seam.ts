@@ -30,6 +30,7 @@ import {
   findLink,
   findLinkForSession,
   findConversationChat,
+  lazyLinksForSourceOf,
   type LinkedConversation
 } from './external-conversation-links'
 import {
@@ -70,7 +71,10 @@ export class ExternalConversationSeam {
   /** Links whose chat was deleted: dropped, and the cloud told the thread is free. */
   readonly goneChats: GoneChats
 
+  readonly receipts: DeliveryReceipts
+
   constructor(private readonly deps: ExternalConversationSeamDeps) {
+    this.receipts = deps.receipts
     this.goneChats = new GoneChats({ ...deps, released: (dropped) => this.unlinked(dropped) })
     // Cancel removed-workspace lanes; surviving links distinguish same-path twins on other hosts.
     this.releaseRemovals = deps.onWorkspaceRemoved((worktreeId) => {
@@ -235,15 +239,12 @@ export class ExternalConversationSeam {
     })
   }
 
-  /** Its delivery receipts: what an earlier process's received delivery came to (never run again),
-   *  and the receipts a batch's later sends settle through (connector-delivery-batches). */
-  get receipts(): DeliveryReceipts {
-    return this.deps.receipts
-  }
-
   /** The chat a conversation is linked to on this host, if any. */
   linkedChat = (key: ConversationKey, botId?: string) =>
     findConversationChat(this.deps.store, key, botId)
+
+  /** Every conversation link on this host for one connector. */
+  linksForSource = lazyLinksForSourceOf(() => this.deps.store)
 
   /** Resolved Slack coordinates for a linked conversation (persisted `slackPlace` or parsed `externalId`). */
   slackPlaceOf = (key: ConversationKey): SlackPlace | null => readSlackPlace(this.deps.store, key)

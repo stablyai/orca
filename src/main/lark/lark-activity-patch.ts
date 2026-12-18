@@ -90,6 +90,7 @@ export async function dispatchLarkActivityPatch<
   patchThrottleMs: number
   getClient: (appId: string) => TClient | null
   isWatching: () => boolean
+  isCardStreaming?: (appId: string, messageId: string) => boolean
   patchCard: (client: TClient, appId: string, messageId: string, card: LarkCard2) => Promise<void>
 }): Promise<void> {
   const { turns, externalId, event, stateStore, now, patchThrottleMs, getClient, patchCard } =
@@ -116,6 +117,10 @@ export async function dispatchLarkActivityPatch<
     totalSteps,
     capped
   )
+  if (params.isCardStreaming?.(slot.accountId, slot.statusRef) === true) {
+    clearTrailingPatchTimer(turn)
+    return
+  }
   if (client && nowMs - slot.lastUpdatedAt >= patchThrottleMs) {
     slot.lastUpdatedAt = nowMs
     clearTrailingPatchTimer(turn)
@@ -138,7 +143,8 @@ export async function dispatchLarkActivityPatch<
       !liveClient ||
       !slot.statusRef ||
       !params.isWatching() ||
-      !(turns.get(externalId)?.includes(slot) ?? false)
+      !(turns.get(externalId)?.includes(slot) ?? false) ||
+      params.isCardStreaming?.(slot.accountId, slot.statusRef) === true
     ) {
       return
     }

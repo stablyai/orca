@@ -38,6 +38,18 @@ export type LarkPendingStatusCard = {
   stepCountCapped?: boolean
 }
 
+/** An inbound message that needs the owner's attention: it either never reached a chat (retryable)
+ *  or may already have run (dismiss only). The payload holds the routed message without secrets. */
+export type LarkPendingReview = {
+  appId: string
+  messageId: string
+  botId: string
+  payload: string
+  excerpt: string
+  status: 'retryable' | 'uncertain'
+  createdAt: number
+}
+
 const LarkThreadRecordSchema = lazyZodSchema(() =>
   z.object({
     appId: z.string(),
@@ -91,13 +103,26 @@ const LarkPendingStatusCardSchema = lazyZodSchema(() =>
   })
 )
 
+const LarkPendingReviewSchema = lazyZodSchema(() =>
+  z.object({
+    appId: z.string(),
+    messageId: z.string(),
+    botId: z.string(),
+    payload: z.string(),
+    excerpt: z.string(),
+    status: z.enum(['retryable', 'uncertain']),
+    createdAt: z.number()
+  })
+)
+
 const LarkStateSnapshotSchema = lazyZodSchema(() =>
   z.object({
     version: z.literal(1),
     threads: z.array(LarkThreadRecordSchema),
     seenPeople: z.array(LarkSeenPersonSchema),
     seenMessages: z.array(LarkSeenMessageSchema),
-    pendingStatusCards: z.array(z.unknown()).optional()
+    pendingStatusCards: z.array(z.unknown()).optional(),
+    reviews: z.array(LarkPendingReviewSchema).optional()
   })
 )
 
@@ -226,6 +251,7 @@ export function serializeSnapshot(snapshot: {
   seenPeople: Iterable<LarkSeenPerson>
   seenMessages: Iterable<{ appId: string; messageId: string; seenAt: number }>
   pendingStatusCards: LarkPendingStatusCard[]
+  reviews?: LarkPendingReview[]
 }): string {
   return JSON.stringify({
     version: 1,
@@ -234,7 +260,8 @@ export function serializeSnapshot(snapshot: {
     seenMessages: [...snapshot.seenMessages],
     ...(snapshot.pendingStatusCards.length > 0
       ? { pendingStatusCards: snapshot.pendingStatusCards }
-      : {})
+      : {}),
+    ...(snapshot.reviews?.length ? { reviews: snapshot.reviews } : {})
   })
 }
 

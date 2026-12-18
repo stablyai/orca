@@ -4,12 +4,12 @@ import type { ConversationEvent } from '../external-conversations/external-conve
 import type { ExternalConversationHost } from '../external-conversations/external-conversation-host'
 import type { ExternalConversationSeam } from '../external-conversations/external-conversation-seam'
 import {
-  deliverLarkAnswer,
   deliverLarkCard,
   resolveLarkDeliveryTarget,
   type ActiveLarkTurnUi,
   type LarkDeliveryTarget
 } from './lark-bridge-delivery'
+import { deliverLarkAnswer } from './lark-answer-delivery'
 import { buildNoteCard, buildSettledStatusCard, type LarkCard2 } from './lark-cards'
 import { larkConversationExternalId, parseLarkConversationExternalId } from './lark-message-text'
 import type { LarkReplyDrainer } from './lark-reply-drainer'
@@ -27,6 +27,7 @@ import {
   type LarkTurnUi
 } from './lark-status-cards'
 import { recordLarkSentReply } from './lark-topic-history'
+import { mergeLarkProcessWorkSummary, type LarkProcess } from './lark-stream-cards'
 import {
   buildDirectLarkTurnReply,
   doneLarkTurnStepFields,
@@ -71,10 +72,31 @@ export async function deliverLarkTurnReply(params: {
   replyInThreadDisabled: Set<string>
   claimed?: ClaimedLarkStatusCard
   persistPatch?: boolean
+  process?: LarkProcess | null
+  isActive?: () => boolean
 }): Promise<void> {
   const { client, stateStore, appId, target, fill, markdown, replyInThreadDisabled, claimed } =
     params
   const { outcome, answerDeliveryId } = fill
+  const baseFields = resolveLarkSettledTurnFields(fill, claimed)
+  const baseSummary = baseFields.steps
+    ? {
+        steps: baseFields.steps,
+        ...(baseFields.totalSteps !== undefined ? { totalSteps: baseFields.totalSteps } : {}),
+        ...(baseFields.totalStepsCapped ? { totalStepsCapped: true } : {}),
+        ...(baseFields.tookMs !== undefined ? { tookMs: baseFields.tookMs } : {})
+      }
+    : undefined
+  const merged = mergeLarkProcessWorkSummary(baseSummary, params.process)
+  const settledFields = merged
+    ? {
+        steps: merged.steps,
+        ...(merged.totalSteps !== undefined ? { totalSteps: merged.totalSteps } : {}),
+        ...(merged.totalStepsCapped ? { totalStepsCapped: true } : {}),
+        ...(merged.tookMs !== undefined ? { tookMs: merged.tookMs } : {}),
+        ...(merged.thinking ? { thinking: merged.thinking } : {})
+      }
+    : baseFields
   const patchId = params.persistPatch === false ? undefined : answerDeliveryId
   const replyOpts = { replyInThreadDisabled, uuid: answerDeliveryId }
   const updater = (folded = false) =>
@@ -82,7 +104,7 @@ export async function deliverLarkTurnReply(params: {
   if (outcome === 'cancelled' || outcome === 'withdrawn') {
     const stoppedCard = buildSettledStatusCard({
       kind: 'stopped',
-      ...resolveLarkSettledTurnFields(fill, claimed),
+      ...settledFields,
       footerText: `${markdown} · ${target.botName}`
     })
     await deliverLarkCard(client, target, stoppedCard, {
@@ -97,7 +119,7 @@ export async function deliverLarkTurnReply(params: {
     folded = await updater(true)!(
       buildSettledStatusCard({
         kind: resolveLarkSettledStatusKind(outcome),
-        ...resolveLarkSettledTurnFields(fill, claimed)
+        ...settledFields
       })
     )
   }
@@ -114,7 +136,8 @@ export async function deliverLarkTurnReply(params: {
   const footerText = resolveLarkAnswerFooter(target.botName, fill, folded)
   const sentId = await deliverLarkAnswer(client, target, markdown, footerText, {
     ...replyOpts,
-    ...legacyInPlace
+    ...legacyInPlace,
+    ...(params.isActive ? { isActive: params.isActive } : {})
   })
   recordLarkSentReply(sentId, markdown)
 }
@@ -132,6 +155,7 @@ export async function deliverDirectLarkTurnEnd(params: {
   onSendOutcome?: (appId: string, outcome: LarkSendOutcome) => void
   clearAckReactions?: (appId: string, messageIds: readonly string[]) => Promise<void>
   drainOutbox?: () => Promise<void>
+  isActive?: () => boolean
 }): Promise<void> {
   const { client, stateStore, appId, event, ended, nowMs, replyInThreadDisabled } = params
   const target =
@@ -180,7 +204,8 @@ export async function deliverDirectLarkTurnEnd(params: {
       markdown: direct.markdown,
       replyInThreadDisabled,
       claimed,
-      persistPatch: false
+      persistPatch: false,
+      ...(params.isActive ? { isActive: params.isActive } : {})
     })
     if (!ended) {
       params.onSendOutcome?.(appId, 'sent')

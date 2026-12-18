@@ -352,7 +352,7 @@ describe('Feishu/Lark connector end-to-end (fake WS + REST + QR registration)', 
       starts.some((s) => s.botId === 'bot-pip' && s.prompt === 'cross app daniel attempt')
     ).toBe(false)
 
-    // 3) Group @mention -> native thread + approval card (stranger rejected, invited member accepted) + >24 KB reply.md upload.
+    // 3) Group @mention -> native thread + approval card (stranger rejected, invited member accepted) + >20 KB continuation reply.
     await server.pushEvent(APP_SCOUT, 'im.message.receive_v1', {
       sender: { sender_id: { open_id: 'ou_member_daniel' }, sender_type: 'user' },
       message: {
@@ -415,7 +415,7 @@ describe('Feishu/Lark connector end-to-end (fake WS + REST + QR registration)', 
     expect(memberApprove.ackData).toEqual({ toast: { type: 'success', content: 'Response sent.' } })
     expect(answers).toHaveLength(1)
 
-    // >24 KB answer via shared outbox triggers summary card + reply.md file upload.
+    // >20 KB answer via shared outbox patches the final card and posts continuation replies.
     rows.push({
       account: larkReplyAccount(APP_SCOUT),
       deliveryId: 'om_e2e_root',
@@ -433,8 +433,10 @@ describe('Feishu/Lark connector end-to-end (fake WS + REST + QR registration)', 
       }
     })
     service.repliesFilled()
-    await vi.waitFor(() => expect(server.ops.some((op) => op.msgType === 'file')).toBe(true))
-    expect(server.uploads.some((u) => u.fileName === 'reply.md')).toBe(true)
+    const hasContinuation = () =>
+      server.ops.some((op) => op.msgType === 'text' && op.content?.includes('(2/2)'))
+    await vi.waitFor(() => expect(hasContinuation()).toBe(true))
+    expect(server.ops.some((op) => op.msgType === 'file')).toBe(false)
 
     // 4) Probe separates inactive app (pending_enable) from missing group-read (pending_admin) and active.
     const restClient = new LarkRestClient({

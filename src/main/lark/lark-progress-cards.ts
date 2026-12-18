@@ -20,7 +20,11 @@ export type LarkCard2 = {
   body: { elements: Record<string, unknown>[] }
 }
 
-export type LarkCardStep = { title: string; status: 'completed' | 'in_progress' | 'pending' }
+export type LarkCardStep = {
+  title: string
+  status: 'completed' | 'in_progress' | 'pending'
+  failed?: true
+}
 
 export type LarkSettledStatusKind = 'done' | 'failed' | 'stopped'
 
@@ -171,6 +175,9 @@ const statusIconToken = (statusText: string): string =>
 
 function formatStepLine(step: LarkCardStep): string {
   const text = escapeCardMarkdown(clipCardChars(step.title, LARK_STEP_TITLE_MAX_CHARS))
+  if (step.failed) {
+    return `✗ ${text}`
+  }
   return step.status === 'in_progress'
     ? `• **${text}**`
     : step.status === 'pending'
@@ -182,7 +189,19 @@ export function buildStepsPanel(input: {
   title: string
   steps: readonly LarkCardStep[]
   expanded: boolean
+  thinking?: string
 }): Record<string, unknown> {
+  const elements: Record<string, unknown>[] = []
+  const thinking = input.thinking?.trim()
+  if (thinking) {
+    elements.push({
+      tag: 'div',
+      text: { tag: 'plain_text', content: `💭 ${thinking}`, text_color: 'grey' }
+    })
+  }
+  if (input.steps.length > 0) {
+    elements.push({ tag: 'markdown', content: input.steps.map(formatStepLine).join('\n') })
+  }
   return {
     tag: 'collapsible_panel',
     expanded: input.expanded,
@@ -200,7 +219,7 @@ export function buildStepsPanel(input: {
       icon_position: 'right',
       icon_expanded_angle: -180
     },
-    elements: [{ tag: 'markdown', content: input.steps.map(formatStepLine).join('\n') }]
+    elements
   }
 }
 
