@@ -35,6 +35,17 @@ import type {
   AcpLaunchSpec
 } from './acp-launch-contract'
 
+// Custom ACP agents have no Command setting to override their launch.
+const hasBuiltinCommandSetting = (
+  settings: StructuredAgentCommandSettings,
+  agent: AcpLaunchSpec['agent']
+): boolean => isBuiltinAcpAgent(agent) && hasExplicitTuiLaunchCommand(settings, agent)
+
+const withCommandSettingArgs = (spec: AcpLaunchSpec, resolved: StructuredAgentCommand) =>
+  spec.commandSettingArgs
+    ? { ...resolved, prefixArgs: spec.commandSettingArgs(resolved.prefixArgs) }
+    : resolved
+
 /** Prefer explicit commands, then managed releases, then complete pinned copies on PATH. */
 export function resolveAcpLaunchCommand(
   spec: AcpLaunchSpec,
@@ -52,20 +63,20 @@ export function resolveAcpLaunchCommand(
     .join(delimiter)
   const settings = spec.ignoreAgentCommandSetting ? {} : (options.commandSettings ?? {})
   const resolve = (searchPath: string) =>
-    resolveStructuredAgentCommand(
-      spec.agent,
-      settings,
-      { pathEnv: searchPath, homePath },
-      {
-        command: spec.command,
-        ...(options.resolveCommand ? { resolve: options.resolveCommand } : {})
-      }
+    withCommandSettingArgs(
+      spec,
+      resolveStructuredAgentCommand(
+        spec.agent,
+        settings,
+        { pathEnv: searchPath, homePath },
+        {
+          command: spec.command,
+          ...(options.resolveCommand ? { resolve: options.resolveCommand } : {})
+        }
+      )
     )
   const { managedRuntime } = spec
-  if (
-    !managedRuntime ||
-    (isBuiltinAcpAgent(spec.agent) && hasExplicitTuiLaunchCommand(settings, spec.agent))
-  ) {
+  if (!managedRuntime || hasBuiltinCommandSetting(settings, spec.agent)) {
     return resolve(pathEnv)
   }
   const pin = managedRuntime.pin()
@@ -95,21 +106,21 @@ export async function resolveAcpLaunchCommandAsync(
     .filter((entry): entry is string => Boolean(entry))
     .join(delimiter)
   const settings = spec.ignoreAgentCommandSetting ? {} : (options.commandSettings ?? {})
-  const resolve = (searchPath: string) =>
-    resolveStructuredAgentCommandAsync(
-      spec.agent,
-      settings,
-      { pathEnv: searchPath, homePath },
-      {
-        command: spec.command,
-        ...(options.resolveCommand ? { resolve: options.resolveCommand } : {})
-      }
+  const resolve = async (searchPath: string) =>
+    withCommandSettingArgs(
+      spec,
+      await resolveStructuredAgentCommandAsync(
+        spec.agent,
+        settings,
+        { pathEnv: searchPath, homePath },
+        {
+          command: spec.command,
+          ...(options.resolveCommand ? { resolve: options.resolveCommand } : {})
+        }
+      )
     )
   const { managedRuntime } = spec
-  if (
-    !managedRuntime ||
-    (isBuiltinAcpAgent(spec.agent) && hasExplicitTuiLaunchCommand(settings, spec.agent))
-  ) {
+  if (!managedRuntime || hasBuiltinCommandSetting(settings, spec.agent)) {
     return resolve(pathEnv)
   }
   const pin = managedRuntime.pin()
@@ -250,8 +261,7 @@ export async function acpHostBackendInput(
   let commandResolutionError: Error | undefined
   const explicitCommand =
     !backend.spec.ignoreAgentCommandSetting &&
-    isBuiltinAcpAgent(backend.spec.agent) &&
-    hasExplicitTuiLaunchCommand(settings, backend.spec.agent)
+    hasBuiltinCommandSetting(settings, backend.spec.agent)
   if (explicitCommand) {
     try {
       const resolved = await resolveAcpLaunchCommandAsync(backend.spec, env, {

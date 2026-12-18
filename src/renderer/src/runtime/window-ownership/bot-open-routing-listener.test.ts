@@ -17,6 +17,14 @@ import type {
 import * as routing from '@/components/terminal-pane/links/files/terminal-file-open-routing'
 import { applyBotOpenRequest } from './bot-open-routing-listener'
 import * as browser from '@/lib/browser/navigation/http-link-routing'
+import {
+  setWindowOwnershipSnapshot,
+  startWindowOwnershipClientSync
+} from '@/lib/workspace/ownership/window-ownership-client'
+import {
+  workspaceIdentityOf,
+  type WindowOwnershipSnapshot
+} from '../../../../shared/window-ownership/window-claims'
 
 vi.mock('@/runtime/rpc/calls/runtime-rpc-call', async (orig) =>
   (
@@ -41,6 +49,46 @@ vi.mock('@/components/terminal-pane/host-files/terminal-host-workspace-file', ()
 }))
 
 const home = 'folder:fw-cos'
+it.each(['secondary', 'other'])(
+  'checks the initial %s claim before opening a routed URL',
+  async (owner) => {
+    const initial = Promise.withResolvers<WindowOwnershipSnapshot>()
+    const open = vi.spyOn(browser, 'openOwnedHttpLink').mockReturnValue('orca-browser')
+    vi.stubGlobal('api', {
+      ...window.api,
+      ownership: {
+        windowKey: 'secondary',
+        windowKind: 'workspace',
+        get: () => initial.promise,
+        onChanged: () => () => {}
+      }
+    })
+    const unsubs: (() => void)[] = []
+    onTestFinished(() => {
+      unsubs.forEach((unsubscribe) => unsubscribe())
+      setWindowOwnershipSnapshot({ claims: [], ownerByWorkspace: {} }, { hydrated: false })
+      vi.unstubAllGlobals()
+    })
+    startWindowOwnershipClientSync(unsubs)
+    const opening = applyBotOpenRequest({
+      botId: fixtureCos.id,
+      hostId: 'local',
+      homeWorkspaceKey: home,
+      target: { kind: 'web', url: 'https://example.org/', background: false }
+    })
+    await vi.waitFor(() => expect(readHostBots).toHaveBeenCalled())
+    initial.resolve({
+      claims: [
+        { windowKey: owner, claims: [{ kind: 'workspace', hostId: 'local', workspaceKey: home }] }
+      ],
+      ownerByWorkspace: { [workspaceIdentityOf('local', home)]: owner }
+    })
+    await opening
+    expect(open).toHaveBeenCalledTimes(owner === 'secondary' ? 1 : 0)
+    expect(toast.error).toHaveBeenCalledTimes(owner === 'secondary' ? 0 : 1)
+  }
+)
+
 it('opens a routed web link once in the current home and rejects a stale home', async () => {
   const open = vi.spyOn(browser, 'openOwnedHttpLink').mockReturnValue('orca-browser')
   const request: BotOpenRequest = {

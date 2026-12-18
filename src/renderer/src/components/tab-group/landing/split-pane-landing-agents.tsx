@@ -2,6 +2,7 @@ import { Suspense } from 'react'
 import { Bot, ChevronDown } from 'lucide-react'
 import { lazyWithRetry as lazy } from '@/app-shell/startup/lazy-with-retry'
 import { useLatchedOpen } from '@/app-shell/root-surfaces/use-latched-open'
+import { restoreFocusOnClose } from '@/lib/overlay-interaction/overlay-focus-ownership'
 import { useAppStore } from '../../../store/index'
 import { useAppStoreWithHostStatuses } from '@/store/slices/runtime-status/views/use-runtime-status-view'
 import { useOptionalShortcutLabel } from '@/lib/keyboard/useShortcutLabel'
@@ -121,10 +122,7 @@ export function LandingDefaultAgentItem({
             className="w-64"
             // Why: the portaled menu still bubbles through React to the row, whose click launches the default.
             onClick={(event) => event.stopPropagation()}
-            onCloseAutoFocus={(event) => {
-              event.preventDefault()
-              onPickerClosed()
-            }}
+            onCloseAutoFocus={(event) => restoreFocusOnClose(event, onPickerClosed)}
           >
             <Suspense fallback={null}>
               <QuickLaunchAgentMenuItems
