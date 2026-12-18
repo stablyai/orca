@@ -23,7 +23,7 @@ import {
 } from './push-registration/mobile-push-registration-operations'
 import {
   loadPushNotificationsEnabled,
-  loadRemotePushHostRegistrations,
+  readRemotePushHostRegistrations,
   savePushNotificationsEnabled,
   saveRemotePushHostRegistrations
 } from '../storage/preferences'
@@ -74,7 +74,8 @@ function hostState(hostId: string): HostPushState {
 
 async function readRecords(): Promise<RegistrationRecords> {
   if (!registrationRecords) {
-    const stored = await loadRemotePushHostRegistrations()
+    // A failed read stays uncached: caching it empty would let the next write erase saved hosts.
+    const stored = await readRemotePushHostRegistrations()
     registrationRecords ??= {
       registered: new Set(stored.registeredHostIds),
       pending: new Set(stored.pendingUnregisterHostIds)
@@ -248,8 +249,12 @@ export async function setRemotePushEnabled(enabled: boolean): Promise<void> {
   consentGeneration++
   await savePushNotificationsEnabled(enabled)
   try {
-    const allowed = enabled && !(await readNotificationDeliveryPreferences()).localOnly
-    await mutateRecords((current) => applyRemotePushIntent(current, allowed))
+    // An unreadable delivery mode leaves records as they are; reconcile retries once it reads.
+    const delivery = await readNotificationDeliveryPreferences().catch(() => null)
+    if (delivery) {
+      const allowed = enabled && !delivery.localOnly
+      await mutateRecords((current) => applyRemotePushIntent(current, allowed))
+    }
   } finally {
     void reconcileAllHosts()
   }
@@ -269,8 +274,11 @@ export async function setNotificationDeliveryPreferences(
     await saveNotificationDeliveryPreferences(value)
     // A reconcile that read the old mode during the save must not keep its registration.
     consentGeneration++
+    // The mode is committed; stale pending entries only cost an extra unregister on reconnect.
     if (changed && allowed) {
-      await mutateRecords((current) => applyRemotePushIntent(current, true))
+      await mutateRecords((current) => applyRemotePushIntent(current, true)).catch(() => {
+        console.warn('[push] Failed to clear pending unregisters')
+      })
     }
   } finally {
     await reconcileAllHosts()

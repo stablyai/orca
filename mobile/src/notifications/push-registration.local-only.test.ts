@@ -181,6 +181,86 @@ it('does not register a host while the saved delivery mode cannot be read', asyn
   }
 })
 
+it('does not overwrite saved host registrations after a failed first read', async () => {
+  const AsyncStorage = (await import('@react-native-async-storage/async-storage')).default
+  await AsyncStorage.setItem(
+    'orca:remotePushHostRegistrations',
+    JSON.stringify({ registeredHostIds: ['offline-host'], pendingUnregisterHostIds: [] })
+  )
+  await registration.setRemotePushEnabled(true).catch(() => {})
+  const getItem = AsyncStorage.getItem
+  let failed = false
+  const failOnce = vi.spyOn(AsyncStorage, 'getItem').mockImplementation(async (key) => {
+    if (key === 'orca:remotePushHostRegistrations' && !failed) {
+      failed = true
+      throw new Error('storage unavailable')
+    }
+    return getItem(key)
+  })
+  vi.resetModules()
+  registration = await import('./push-registration')
+  preferences = await import('./delivery-policy/notification-delivery-preferences')
+  const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+  try {
+    registration.attachPushRegistration('host-1', fakeClient())
+    await vi.waitFor(() => expect(failed).toBe(true))
+    await setLocalOnly(true).catch(() => {})
+    await setLocalOnly(true)
+  } finally {
+    failOnce.mockRestore()
+    warn.mockRestore()
+  }
+  expect((await storage.loadRemotePushHostRegistrations()).pendingUnregisterHostIds).toContain(
+    'offline-host'
+  )
+})
+
+it('keeps turning local-only off saved when only the registration write fails afterwards', async () => {
+  await registration.setRemotePushEnabled(true)
+  const detach = registration.attachPushRegistration('host-1', fakeClient())
+  await vi.waitFor(async () =>
+    expect((await storage.loadRemotePushHostRegistrations()).registeredHostIds).toEqual(['host-1'])
+  )
+  detach()
+  await setLocalOnly(true)
+  const AsyncStorage = (await import('@react-native-async-storage/async-storage')).default
+  const setItem = AsyncStorage.setItem
+  vi.spyOn(AsyncStorage, 'setItem').mockImplementation(async (key, value) => {
+    if (key === 'orca:remotePushHostRegistrations') {
+      throw new Error('disk full')
+    }
+    await setItem(key, value)
+  })
+  const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+  try {
+    // The mode is committed, so the caller must not report it as unsaved.
+    await expect(setLocalOnly(false)).resolves.toBeUndefined()
+  } finally {
+    vi.mocked(AsyncStorage.setItem).mockRestore()
+    warn.mockRestore()
+  }
+  expect((await preferences.loadNotificationDeliveryPreferences()).localOnly).toBe(false)
+})
+
+it('enables notifications when the delivery mode cannot be read, without registering', async () => {
+  await setLocalOnly(true)
+  const AsyncStorage = (await import('@react-native-async-storage/async-storage')).default
+  const getItem = AsyncStorage.getItem
+  vi.spyOn(AsyncStorage, 'getItem').mockImplementation(async (key) => {
+    if (key === 'orca:notificationDeliveryPreferences') {
+      throw new Error('storage unavailable')
+    }
+    return getItem(key)
+  })
+  try {
+    await expect(registration.setRemotePushEnabled(true)).resolves.toBeUndefined()
+  } finally {
+    vi.mocked(AsyncStorage.getItem).mockRestore()
+  }
+  expect(await storage.loadPushNotificationsEnabled()).toBe(true)
+  expect(rpc.sendRegister).not.toHaveBeenCalled()
+})
+
 it('reads stored delivery preferences from before local-only as push delivery', async () => {
   const AsyncStorage = (await import('@react-native-async-storage/async-storage')).default
   await AsyncStorage.setItem(

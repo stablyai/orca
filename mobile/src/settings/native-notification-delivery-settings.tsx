@@ -4,7 +4,7 @@ import { useFocusEffect } from 'expo-router'
 import { NotificationDeliverySection } from '../notifications/delivery-policy/NotificationDeliverySection'
 import {
   DEFAULT_NOTIFICATION_DELIVERY,
-  loadNotificationDeliveryPreferences,
+  readNotificationDeliveryPreferences,
   type NotificationDeliveryPreferences
 } from '../notifications/delivery-policy/notification-delivery-preferences'
 import { setNotificationDeliveryPreferences } from '../notifications/push-registration'
@@ -52,7 +52,8 @@ export function NativeNotificationDeliverySettings({
     }
     const revision = ++refreshRevision.current
     try {
-      const value = await loadNotificationDeliveryPreferences()
+      // Edits submit the whole record, so fallback defaults must never become editable.
+      const value = await readNotificationDeliveryPreferences()
       if (revision !== refreshRevision.current) {
         return
       }
