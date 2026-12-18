@@ -1,3 +1,4 @@
+import { watchFloatingEditorDocuments } from '../components/editor/external-changes/watching/floating-editor-documents'
 import { useSourceControlWatchConsumers } from '../components/editor/external-changes/watching/source-control-watch-consumers'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { useAppStore } from '@/store'
@@ -40,6 +41,7 @@ function warnExternalWatchFailure(target: EditorExternalWatchTarget, err: unknow
 }
 
 export function useEditorExternalWatch(): void {
+  useEffect(watchFloatingEditorDocuments, [])
   const sectionTargets = useSourceControlWatchConsumers()
   const snapshot = useAppStore(
     useCallback(

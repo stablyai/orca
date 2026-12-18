@@ -6,3 +6,8 @@ export type FileDocument = {
 }
 
 export type MarkdownDocument = FileDocument
+
+export function isMarkdownExtension(extension: string): boolean {
+  const normalized = extension.toLowerCase()
+  return normalized === '.md' || normalized === '.mdx' || normalized === '.markdown'
+}

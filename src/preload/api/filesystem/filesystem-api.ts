@@ -274,6 +274,8 @@ export type FilesystemApi = {
     onAgentSessionAttachmentUploadProgress: (
       callback: (payload: AgentSessionAttachmentUploadProgressEvent) => void
     ) => () => void
+    watchFloatingDocuments?: (paths: string[]) => Promise<void>
+    onFloatingDocumentsChanged?: (callback: (paths: string[]) => void) => () => void
     /** Local roots resolve with the outcome; remote roots resolve undefined. */
     watchWorktree: (args: {
       worktreePath: string

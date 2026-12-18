@@ -25,6 +25,7 @@ export type CancelledInstallWaiter = { token: symbol; sender: WebContents }
 export type CancelledInstallWaiters = Map<string, Map<number, CancelledInstallWaiter>>
 
 export const watcherLifecycleState = {
+  floatingDocuments: new Map<number, Map<string, () => void>>(),
   watchedRoots: new Map<string, WatchedRoot>(),
   unwatchableRoots: new Set<string>(),
   // One lifetime per WebContents avoids per-root MaxListeners warnings.

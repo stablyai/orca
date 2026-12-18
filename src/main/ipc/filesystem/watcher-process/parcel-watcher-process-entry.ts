@@ -5,6 +5,7 @@ import type * as ParcelWatcher from '@parcel/watcher'
 import { withMacosProtectedWatchExclusions } from './root-paths/macos-protected-watch-exclusions'
 import { withDefaultParcelWatcherBackend } from './native-subscriptions/parcel-watcher-backend'
 import { loadParcelWatcher } from './native-subscriptions/parcel-watcher-module-loader'
+import { startShallowFileWatcher } from './native-subscriptions/parcel-watcher-shallow-file-subscription'
 import { startShallowWatcher } from './native-subscriptions/parcel-watcher-shallow-subscription'
 import { globIgnoreToRegExp, isGlobIgnoreEntry } from './native-subscriptions/shallow-ignore-glob'
 import { detectShallowWatchDelivery } from './native-subscriptions/shallow-watch-delivery-probe'
@@ -120,6 +121,7 @@ function main(): void {
     delivery: WatcherProcessDeliveryOptions | undefined
   ): Promise<WatcherSubscription | null> => {
     let rootDeleted = false
+    let documentSetupFailure: Error | undefined
     const eventDelivery = createWatcherProcessEventDeliveryQueue(
       delivery,
       async (events) => {
@@ -137,7 +139,9 @@ function main(): void {
         if (!subscriptions.has(id)) {
           return null
         }
-        activeSubscriptionCrawlId = id
+        // Closing a floating tab during the delivery probe can wait for setup without killing project watches.
+        const documents = opts.mode === 'shallow' && opts.localDocuments
+        activeSubscriptionCrawlId = documents ? null : id
         beginSubscriptionCrawl()
         send({ op: 'subscribe-started', id })
         try {
@@ -146,12 +150,17 @@ function main(): void {
             if (!(await detectShallowWatchDelivery())) {
               throw new Error('Shallow watcher delivery unavailable on this host')
             }
-            return startShallowWatcher(
-              dir,
-              filterShallowIncludes(dir, opts),
-              eventDelivery.enqueue,
-              (error) => send({ op: 'watch-error', id, message: errorMessage(error) })
-            )
+            if (documents && !subscriptions.has(id)) {
+              return null
+            }
+            const start = documents ? startShallowFileWatcher : startShallowWatcher
+            return start(dir, filterShallowIncludes(dir, opts), eventDelivery.enqueue, (error) => {
+              if (documents && !liveSubscriptionIds.has(id)) {
+                documentSetupFailure = error
+              } else {
+                send({ op: 'watch-error', id, message: errorMessage(error) })
+              }
+            })
           }
           const watcher = await loadParcelWatcher()
           return await watcher.subscribe(
@@ -185,6 +194,11 @@ function main(): void {
           finishSubscriptionCrawl()
         }
       })
+      // A synchronous open error during replay must reject this subscription without restarting the shared child.
+      if (documentSetupFailure) {
+        await subscription?.unsubscribe()
+        throw documentSetupFailure
+      }
       // Unsubscribe may have removed ownership while subscribe was crawling.
       const stillOwned = subscriptions.has(id)
       if (stillOwned) {
@@ -254,7 +268,7 @@ function main(): void {
         handleSubscribe(
           message.id,
           message.dir,
-          // The host sends the canonical root; decide exclusions here, off Electron main.
+          // The host resolves recursive roots; decide exclusions here, off Electron main.
           withMacosProtectedWatchExclusions(message.dir, message.opts, {
             realpath: realpathSync.native
           }),

@@ -5,6 +5,8 @@ import type { GitDiffResult } from '../../../../../shared/git/diff/git-diff-comp
 import type { CsvFilePreview } from '../csv/preview/csv-file-content'
 import type { RuntimeFileReadArgs } from '@/runtime/files/runtime-file-client-types'
 
+export const FILE_LOAD_RETRY_DELAYS_MS = [250, 1000, 2500]
+
 /** Transient owner hydration/connection failure; retry instead of reading remote paths locally and latching access errors. */
 export const WORKTREE_OWNER_NOT_READY_ERROR =
   'Connecting to the remote host… retrying once the workspace is ready.'
