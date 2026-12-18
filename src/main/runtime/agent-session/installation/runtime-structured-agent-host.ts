@@ -33,6 +33,7 @@ import {
   hostShellEnvironment,
   hostShellEnvironmentRevision
 } from '../environment/structured-agent-shell-environment'
+import { createHostAccountRecovery } from './account-recovery-turn-feed'
 import {
   usageLimitAccountSources,
   usageLimitAutoContinueSwitchDeps,
@@ -51,9 +52,6 @@ import {
   peekCodexPaneAccount,
   warmCodexPaneAccounts
 } from '../../../codex/configuration/homes/codex-pane-account-registry'
-import { AGY_HOST_SELECTION } from '../../../antigravity/agy-account-selection'
-import type { TerminalUsageLimit } from '../../terminal/recovery/terminal-usage-limit'
-import { subscribeTerminalLimitAvailability } from '../../terminal/recovery/terminal-limit-availability'
 import { createHostAutomaticSwitchAdapters } from './automatic-switch-host-adapters'
 import { isWslGuestProcessAsync } from '../../../wsl/filesystem/wsl-guest-windows-drive-path'
 
@@ -62,10 +60,6 @@ type CreateSupport = OrcaRuntimeWithGetStructuredAgentSessionCreateSupport
 
 export abstract class RuntimeStructuredAgentHost extends OrcaRuntimeWithStartTuiIdleVisibleReadProbe {
   abstract readonly agentTransitions: Pick<AgentTransitionDetector, 'subscribe' | 'phaseOf'>
-  protected abstract readonly terminalUsageLimit: Pick<
-    TerminalUsageLimit,
-    'notePtyExited' | 'notifyAvailabilityChanged' | 'registerDisposer'
-  >
   private cachedAutomaticSwitch?: ReturnType<
     RuntimeStructuredAgentHost['buildAutomaticSwitchRuntime']
   >
@@ -143,7 +137,6 @@ export abstract class RuntimeStructuredAgentHost extends OrcaRuntimeWithStartTui
 
   protected override retirePtyAgentLaunchAuthority(ptyId: string, confirmedExit?: boolean): void {
     this.cachedAutomaticSwitch?.paneMover.notePtyExited(ptyId)
-    this.terminalUsageLimit.notePtyExited(ptyId)
     super.retirePtyAgentLaunchAuthority(ptyId, confirmedExit)
   }
 
@@ -164,14 +157,13 @@ export abstract class RuntimeStructuredAgentHost extends OrcaRuntimeWithStartTui
       claudeLaunchEnv: (value) => this.structuredAgentLaunchEnv('claude', value)
     })
     const accountSources = withSavedAccounts(sources, () => settings().antigravityChatAuth)
-    const stateKey = (provider: AutomaticAccountSwitchProvider, now: number, extra = '') => {
-      const activeCooldowns = Object.entries(settings().accountCooldowns?.[provider] ?? {})
-        .filter(([, until]) => Number.isFinite(until) && until > now)
-        .map(([key]) => key)
-        .sort()
-        .join(',')
-      return `${accountSources.accountWitness(provider)}:${activeCooldowns}${extra}`
-    }
+    const recovery = createHostAccountRecovery(
+      settings,
+      (provider) => this.structuredAgentLaunchEnv(provider, settings()),
+      this.accounts
+    )
+    const stateKey = (provider: AutomaticAccountSwitchProvider, now: number, extra = '') =>
+      `${accountSources.accountWitness(provider)}:${recovery.activeCooldownKeys(provider, now).join(',')}${extra}`
     const paneMover = new AutomaticPaneMover({
       isSwitchingEnabled: () => settings().automaticAccountSwitching === true,
       continuesAfterUsageLimit: () => continuesAfterUsageLimit(settings()),
@@ -179,13 +171,17 @@ export abstract class RuntimeStructuredAgentHost extends OrcaRuntimeWithStartTui
       restartRefusalBeforeStop: (pty) => this.restartRefusalBeforeStop(pty),
       restartAgentPaneInPlace: (...args) => this.restartAgentPaneInPlace(...args)
     })
-    subscribeTerminalLimitAvailability(
-      this.requireStore(),
-      AGY_HOST_SELECTION,
-      this.terminalUsageLimit,
-      paneMover,
-      () => this.claudeSelectionEpoch++
-    )
+    this.requireStore().onSettingsChanged?.((updates) => {
+      if (
+        'activeClaudeManagedAccountId' in updates ||
+        'activeClaudeManagedAccountIdsByRuntime' in updates
+      ) {
+        this.claudeSelectionEpoch += 1
+      }
+      if ('automaticAccountSwitching' in updates && updates.automaticAccountSwitching !== true) {
+        paneMover.clearHolderSnapshots()
+      }
+    })
     const adapters = createHostAutomaticSwitchAdapters({
       settings,
       isAgyHost: () => agyHost,
@@ -194,6 +190,7 @@ export abstract class RuntimeStructuredAgentHost extends OrcaRuntimeWithStartTui
       launchAccountId: accountSources.launchAccountId,
       hostAccountSelection: (provider) => this.accounts.hostAccountSelection(provider),
       usageRateLimits: () => this.accounts.usageRateLimits(),
+      hasRecoveredAfter: recovery.hasRecoveredAfter,
       structuredAgentLaunchEnv: (provider, value) => this.structuredAgentLaunchEnv(provider, value),
       launchHome: (record) => this.resolveStructuredAgentLaunchAccountHome(record, 'identity'),
       hostLaunchHome: (provider) => this.resolveStructuredAgentAccountHome(provider, 'read'),
@@ -252,18 +249,20 @@ export abstract class RuntimeStructuredAgentHost extends OrcaRuntimeWithStartTui
       adapters,
       paneMover,
       accountSources,
-      readCooldowns: (provider: AutomaticSwitchProvider) => settings().accountCooldowns?.[provider]
+      recovery,
+      readCooldowns: (p: AutomaticSwitchProvider) => recovery.readCooldowns(p)
     }
   }
 
   /** Read the setting live so turning it off stops every pending automatic continuation. */
   protected usageLimitAutoContinueHostDeps(): StructuredAgentSessionHostDeps['usageLimitAutoContinue'] {
-    const { adapters: automaticSwitchAdapters, accountSources } = this.getAutomaticSwitchRuntime()
+    const rt = this.getAutomaticSwitchRuntime()
     return {
       ...usageLimitAutoContinueSwitchDeps(
         () => this.requireStore().getSettings(),
         () => this.accounts.usageRateLimits(),
-        (patch) => this.requireStore().updateSettings?.(patch)
+        (patch) => this.requireStore().updateSettings?.(patch),
+        rt.recovery.options
       ),
       isAccountSwitchingEnabled: () => true,
       subscribe: (changed) => this.requireStore().onSettingsChanged?.(changed) ?? (() => {}),
@@ -272,8 +271,8 @@ export abstract class RuntimeStructuredAgentHost extends OrcaRuntimeWithStartTui
           ? this.isWorktreeTerminalSleepHeld(workspaceId)
           : this.terminalSleepStateByHostWorktree.has(hostSleepKey(hostId, workspaceId)),
       isSupersededRun: createSupersededRunCheck(() => this.store?.getAutomationRunsSnapshot?.()),
-      automaticSwitchAdapters,
-      ...accountSources
+      automaticSwitchAdapters: rt.adapters,
+      ...rt.accountSources
     }
   }
 

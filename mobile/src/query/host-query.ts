@@ -52,6 +52,7 @@ export type HostQuerySignal = {
   floorMs?: number
   // Narrows a listed event to the queries it names; without it every query in the family is stale.
   matches?: (event: HostSignalEvent, target: HostQueryTarget, key?: QueryKey) => boolean
+  catchUp?: (key: QueryKey, duplicate: boolean) => boolean
 }
 
 type HostQueryFetch<TInput extends HostQueryParams, TData> = (
@@ -263,11 +264,7 @@ export function useHostQuery<TInput extends HostQueryParams, TData, TSelected = 
 ): UseQueryResult<TSelected> {
   const { hostId, client } = host
   const enabled = client !== null && options?.enabled !== false
-  const refetchInterval = options?.refetchInterval
-  const staleTime = options?.staleTime
-  const subscribed = options?.subscribed
-  const notifyOnChangeProps = options?.notifyOnChangeProps
-  const select = options?.select
+  const { refetchInterval, staleTime, subscribed, notifyOnChangeProps, select } = options ?? {}
   const isRefetchIntervalFn = typeof refetchInterval === 'function'
   const refetchIntervalFnRef = useRef<((data: TData | undefined) => number | false) | undefined>(
     isRefetchIntervalFn ? refetchInterval : undefined

@@ -30,7 +30,8 @@ function queuedMessageCardCaption(
   agentName: string | undefined,
   statedFailures: readonly AgentSessionFailureFact[],
   t: Translate,
-  hostUpdate: string | undefined
+  hostUpdate: string | undefined,
+  agentWorking: boolean
 ): string | null {
   switch (card.hold) {
     case 'returned': {
@@ -46,6 +47,15 @@ function queuedMessageCardCaption(
       // Absent or unknown (newer host) marker: a plain pause, promising no release rule.
       if (card.pausedReason !== QUEUED_MESSAGE_PAUSED_SEND_FAILED) {
         return t('chat.queuedMessages.pausedState', 'Paused')
+      }
+      // A run's send shows only while the agent is idle, so its caption names no button.
+      if (card.automationRun) {
+        return agentWorking
+          ? t(
+              'chat.queuedMessages.couldNotSendRetryAfterTurn',
+              "Couldn't send · retry after this turn"
+            )
+          : t('chat.queuedMessages.couldNotSend', "Couldn't send")
       }
       return card.waitsForAgent
         ? t(
@@ -100,7 +110,8 @@ export function mobileQueuedMessageCards(
       facts.agentName,
       facts.statedFailures ?? [],
       t,
-      facts.hostUpdate
+      facts.hostUpdate,
+      facts.agentWorking === true
     )
   }))
 }
