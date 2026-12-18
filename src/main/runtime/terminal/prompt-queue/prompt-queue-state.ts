@@ -156,7 +156,8 @@ export function applyPromptQueueOp(
       if (!item) {
         return 'not-found'
       }
-      if (!EDITABLE.has(item.state) || editedByOther(queue, op.itemId, op.subscriberId)) {
+      // Only the live hold saves; a save that outlived its hold could overwrite a later one.
+      if (!EDITABLE.has(item.state) || !heldBy(queue, op.itemId, op.subscriberId)) {
         return 'locked'
       }
       const invalid = validateQueuedText(op.text)
@@ -164,16 +165,11 @@ export function applyPromptQueueOp(
         return invalid
       }
       item.text = op.text
-      if (queue.editing?.itemId === op.itemId) {
-        queue.editing = null
-      }
+      queue.editing = null
       return null
     }
     case 'cancel-edit': {
-      if (
-        queue.editing?.itemId === op.itemId &&
-        !editedByOther(queue, op.itemId, op.subscriberId)
-      ) {
+      if (heldBy(queue, op.itemId, op.subscriberId)) {
         queue.editing = null
       }
       return null
@@ -219,8 +215,8 @@ export function applyPromptQueueOp(
   }
 }
 
-function editedByOther(queue: PromptQueueRecord, itemId: string, subscriberId: string): boolean {
-  return queue.editing?.itemId === itemId && queue.editing.subscriberId !== subscriberId
+function heldBy(queue: PromptQueueRecord, itemId: string, subscriberId: string): boolean {
+  return queue.editing?.itemId === itemId && queue.editing.subscriberId === subscriberId
 }
 
 /** Every pending item queued for another session can never be sent: the session it named is gone. */

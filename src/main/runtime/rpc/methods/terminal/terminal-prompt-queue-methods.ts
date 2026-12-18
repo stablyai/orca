@@ -25,14 +25,7 @@ export const TERMINAL_PROMPT_QUEUE_METHODS = [
       if (stream.isClosed()) {
         return
       }
-      const engine = ctx.runtime.terminalPromptQueues
-      const unsubscribe = engine.subscribe(emit)
-      dispose = () => {
-        unsubscribe()
-        if (params.subscriberId) {
-          engine.releaseSubscriber(params.subscriberId)
-        }
-      }
+      dispose = ctx.runtime.terminalPromptQueues.subscribe(emit, params.subscriberId)
       if (stream.isClosed()) {
         dispose()
       }

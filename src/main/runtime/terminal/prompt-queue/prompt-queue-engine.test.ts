@@ -120,8 +120,20 @@ describe('TerminalPromptQueueEngine', () => {
     await settle()
     expect(agent.sent).toEqual(['A'])
 
+    // Only a subscribed client takes an edit, and only the hold it took can save.
+    engine.subscribe(() => {}, 'window-1')
+    engine.subscribe(() => {}, 'window-2')
+    expect(
+      engine.update(PANE, { kind: 'begin-edit', itemId: b!.id, subscriberId: 'gone' }).ok
+    ).toBe(false)
+    expect(
+      engine.update(PANE, { kind: 'save-edit', itemId: b!.id, text: 'X', subscriberId: 'window-1' })
+        .ok
+    ).toBe(false)
     // An open edit holds the whole queue even after the turn ends, and only its own client ends it.
     engine.update(PANE, { kind: 'begin-edit', itemId: b!.id, subscriberId: 'window-1' })
+    // A second stream of the same client closing (a reconnect) keeps the hold.
+    engine.subscribe(() => {}, 'window-1')()
     expect(
       engine.update(PANE, { kind: 'begin-edit', itemId: b!.id, subscriberId: 'window-2' }).ok
     ).toBe(false)

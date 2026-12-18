@@ -34,6 +34,8 @@ export class TerminalPromptQueueEngine implements PromptQueueDriver {
   private readonly listeners = new Set<Listener>()
   private readonly dirty = new Set<string>()
   private readonly removed = new Set<string>()
+  // Open streams per client: a client can hold an edit only while one is open.
+  private readonly liveSubscribers = new Map<string, number>()
   private publishScheduled = false
 
   constructor(
@@ -50,11 +52,22 @@ export class TerminalPromptQueueEngine implements PromptQueueDriver {
     return entry ? projectPromptQueueSnapshot(entry.record) : null
   }
 
-  subscribe(listener: Listener): () => void {
+  subscribe(listener: Listener, subscriberId?: string): () => void {
     this.listeners.add(listener)
+    if (subscriberId) {
+      this.liveSubscribers.set(subscriberId, (this.liveSubscribers.get(subscriberId) ?? 0) + 1)
+    }
     listener({ queues: this.snapshots(), removedPaneKeys: [], reset: true })
+    let open = true
     return () => {
+      if (!open) {
+        return
+      }
+      open = false
       this.listeners.delete(listener)
+      if (subscriberId) {
+        this.leave(subscriberId)
+      }
     }
   }
 
@@ -66,6 +79,10 @@ export class TerminalPromptQueueEngine implements PromptQueueDriver {
     }
     if (!existing && !this.host.resolvePane(paneKey)) {
       return { ok: false, refused: 'no-terminal', snapshot: null }
+    }
+    // A hold needs a client whose leaving releases it.
+    if (op.kind === 'begin-edit' && !this.liveSubscribers.has(op.subscriberId)) {
+      return { ok: false, refused: 'locked', snapshot: this.snapshot(paneKey) }
     }
     let binding: PromptQueueBinding | null = null
     if (op.kind === 'enqueue') {
@@ -119,8 +136,14 @@ export class TerminalPromptQueueEngine implements PromptQueueDriver {
     }
   }
 
-  /** A client that held an edit open went away; its lock must not hold the queue forever. */
-  releaseSubscriber(subscriberId: string): void {
+  /** A client's last stream closed; an edit it held must not hold the queue forever. */
+  private leave(subscriberId: string): void {
+    const open = (this.liveSubscribers.get(subscriberId) ?? 1) - 1
+    if (open > 0) {
+      this.liveSubscribers.set(subscriberId, open)
+      return
+    }
+    this.liveSubscribers.delete(subscriberId)
     for (const entry of this.entries.values()) {
       if (entry.record.editing?.subscriberId === subscriberId) {
         entry.record.editing = null

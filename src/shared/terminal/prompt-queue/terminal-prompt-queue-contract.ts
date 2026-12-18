@@ -84,7 +84,7 @@ export type TerminalPromptQueueOp =
   | { kind: 'enqueue'; text: string }
   | { kind: 'remove'; itemId: string }
   | { kind: 'move-to-front'; itemId: string }
-  /** `subscriberId`: the client that holds the edit; only it can save or cancel while it holds it. */
+  /** `subscriberId`: the client that holds the edit, taken only while it subscribes; only the holder saves or cancels. */
   | { kind: 'begin-edit'; itemId: string; subscriberId: string }
   | { kind: 'save-edit'; itemId: string; text: string; subscriberId: string }
   | { kind: 'cancel-edit'; itemId: string; subscriberId: string }
