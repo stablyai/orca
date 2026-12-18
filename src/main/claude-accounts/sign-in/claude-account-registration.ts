@@ -34,6 +34,8 @@ import {
 
 export const CLAUDE_SIGN_IN_NOT_FINISHED_MESSAGE =
   'Claude has not finished signing in to this account yet. Finish the sign-in in the terminal, then try again.'
+const CLAUDE_STAGED_FOLDER_LEFT_MESSAGE =
+  'Removed the account, but Orca could not delete the folder of its unfinished sign-in. Orca deletes it during the next re-sign-in.'
 const CLAUDE_LOGIN_WITHOUT_ACCOUNT_MESSAGE =
   'Claude login completed, but Orca could not resolve the account email.'
 
@@ -238,8 +240,9 @@ export class ClaudeAccountRegistration {
 
   /** Checks before a removal cancels a pending re-auth; `remove` repeats it once queued. */
   async assertRemovalEmail(accountId: string, expectedEmail: string | undefined): Promise<void> {
-    const account = expectedEmail !== undefined && this.deps.selection.findAccount(accountId)
-    if (account) {
+    if (expectedEmail !== undefined) {
+      // A confirmed removal of a vanished row must fail before it cancels another account's re-auth.
+      const account = this.deps.selection.requireAccount(accountId)
       const home = this.deps.runtimeAuth.router.accountHome(accountId)
       await assertClaudeRemovalEmail(expectedEmail, account, home)
     }
@@ -250,15 +253,21 @@ export class ClaudeAccountRegistration {
     accountId: string,
     expectedEmail: string | undefined
   ): Promise<ClaudeRateLimitAccountsState> {
+    let stagedLeft = false
     const cleanupStaged = (): Promise<void> =>
       this.cleanupStagedReauth(accountId).then(
         () => undefined,
         (error: unknown) => {
+          stagedLeft = true
           console.warn('[claude-accounts] Could not delete staged re-auth folder:', error)
         }
       )
     try {
-      return await this.deps.selection.remove(accountId, expectedEmail, cleanupStaged)
+      const state = await this.deps.selection.remove(accountId, expectedEmail, cleanupStaged)
+      // The next re-auth sweeps leftover staging folders, so reporting it is enough.
+      return stagedLeft
+        ? { ...state, cleanupWarning: state.cleanupWarning ?? CLAUDE_STAGED_FOLDER_LEFT_MESSAGE }
+        : state
     } finally {
       if (!this.deps.selection.findAccount(accountId)) {
         this.forgetStagedReauth(accountId)

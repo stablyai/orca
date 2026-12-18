@@ -183,9 +183,10 @@ export class ClaudeAccountService {
   }
 
   removeAccount(accountId: string, expectedEmail?: string): Promise<ClaudeRateLimitAccountsState> {
-    // A refused removal must not cancel a pending re-auth; the queued remove checks again.
+    // A refused removal must not cancel a pending re-auth, and a login started later is not ours to cancel.
+    const pendingCancel = this.cancelPendingClaudeLogin
     return this.registration.assertRemovalEmail(accountId, expectedEmail).then(() => {
-      this.supersedePendingLogin()
+      this.supersedePendingLogin(pendingCancel)
       return this.mutateAccounts(() =>
         this.trackSelection(() =>
           this.registration.removeWithStagedCleanup(accountId, expectedEmail)
@@ -348,11 +349,9 @@ export class ClaudeAccountService {
   }
 
   // User actions cancel before queueing because the pending login holds the queue slot.
-  private supersedePendingLogin(): void {
-    if (this.cancelPendingLogin()) {
-      console.info(
-        '[claude-accounts] Cancelled a pending Claude login superseded by a new request.'
-      )
+  private supersedePendingLogin(cancel = this.cancelPendingClaudeLogin): void {
+    if (cancel?.()) {
+      console.info('[claude-accounts] Cancelled a pending Claude login superseded by a request.')
     }
   }
 }
