@@ -9,4 +9,6 @@ export type WorktreeCardDisplaySettings = {
   experimentalWorktreeCardV2?: boolean
   /** Main-owned cohort flag: existing profiles keep the Card style switcher; new profiles stay on Minimal (v2). */
   worktreeCardStyleInSettings?: boolean
+  /** Hides branch, PR and review detail on sidebar workspace cards; off when unset. */
+  hideGitDetails?: boolean
 }

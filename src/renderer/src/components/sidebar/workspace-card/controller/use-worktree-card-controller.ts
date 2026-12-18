@@ -9,6 +9,7 @@ import { useWorktreeCardActivationActions } from './use-worktree-card-activation
 import { useWorktreeCardFoundation } from './use-worktree-card-foundation'
 import { useWorktreeCardLifecycleEffects } from './use-worktree-card-lifecycle-effects'
 import { useWorktreeCardLinkedDetails } from '../details/use-worktree-card-linked-details'
+import { useWorktreeCardTerminalTitle } from '../details/use-worktree-card-terminal-title'
 import { useWorktreeCardReviewDetails } from '../details/use-worktree-card-review-details'
 import { useWorktreeCardSecondaryDetails } from '../details/use-worktree-card-secondary-details'
 import { useWorktreeCardWorkspaceActions } from './use-worktree-card-workspace-actions'
@@ -28,6 +29,8 @@ export function useWorktreeCardController(props: ResolvedWorktreeCardProps) {
     cardProps: foundation.cardProps,
     newCardStyle: foundation.newCardStyle
   })
+  const hiddenGit = foundation.settings?.hideGitDetails === true
+  const terminalTitle = useWorktreeCardTerminalTitle(worktree, repo, hiddenGit)
   const linked = useWorktreeCardLinkedDetails({
     worktree,
     newCardStyle: foundation.newCardStyle,
@@ -36,7 +39,8 @@ export function useWorktreeCardController(props: ResolvedWorktreeCardProps) {
     issueEntry: review.issueEntry,
     linearIssueEntry: review.linearIssueEntry,
     linearIssueFallbackEntry: review.linearIssueFallbackEntry,
-    prDisplay: review.prDisplay
+    prDisplay: review.prDisplay,
+    terminalTitle
   })
 
   // A bot's worker line on a disconnected server can't know its live state, so it shows none.
@@ -53,8 +57,9 @@ export function useWorktreeCardController(props: ResolvedWorktreeCardProps) {
     ports: showPorts
   } = foundation.cardDetails
   // Why: PR focused (v1) draws the PR in its status lane, so the Status toggle owns its refresh.
+  // Hidden Git details never start hosted-review requests.
   const shouldRefreshHostedReview =
-    foundation.newCardStyle && !foundation.newCardStyleV2 ? showStatus : showPR
+    hiddenGit || (foundation.newCardStyle && !foundation.newCardStyleV2 ? showStatus : showPR)
   const detailsHoverControl = useWorktreeCardDetailsHoverControl()
   // Counted: a card's PR and Linear icon hovers each read reference details while open.
   const [openReferenceHovers, setOpenReferenceHovers] = useState(0)
@@ -161,7 +166,7 @@ export function useWorktreeCardController(props: ResolvedWorktreeCardProps) {
   const secondary = useWorktreeCardSecondaryDetails({
     worktree,
     repo,
-    statusPrDisplay: props.statusPrDisplay,
+    statusPrDisplay: hiddenGit ? null : props.statusPrDisplay,
     showStatus,
     showIssue,
     showLinearIssue,
@@ -177,7 +182,7 @@ export function useWorktreeCardController(props: ResolvedWorktreeCardProps) {
     linearIssue: linked.linearIssue,
     linearIssueDisplay: linked.linearIssueDisplay,
     jiraIssueDisplay: linked.jiraIssueDisplay,
-    prDisplay: review.prDisplay,
+    prDisplay: hiddenGit ? null : review.prDisplay,
     linkedGitLabMR: review.linkedGitLabMR,
     linkedBitbucketPR: review.linkedBitbucketPR,
     linkedAzureDevOpsPR: review.linkedAzureDevOpsPR,
@@ -219,7 +224,8 @@ export function useWorktreeCardController(props: ResolvedWorktreeCardProps) {
     ...activation,
     showDeleteQuickAction,
     ...workspaceActions,
-    ...secondary
+    ...secondary,
+    ...(hiddenGit ? { branch: '', prDisplay: null } : {})
   }
 }
 

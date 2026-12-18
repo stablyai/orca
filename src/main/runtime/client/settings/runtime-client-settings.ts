@@ -118,6 +118,7 @@ export class RuntimeClientSettingsController {
       experimentalWorktreeCardV2: settings.experimentalWorktreeCardV2 === true,
       worktreeCardStyleInSettings: settings.worktreeCardStyleInSettings === true,
       worktreeCardDetailsRow: settings.worktreeCardDetailsRow !== false,
+      hideGitDetails: settings.hideGitDetails === true,
       compactWorktreeCards: settings.compactWorktreeCards === true,
       showPinnedWorktreesInGroups: settings.showPinnedWorktreesInGroups === true,
       minimaxGroupId: settings.minimaxGroupId ?? '',

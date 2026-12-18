@@ -58,9 +58,10 @@ export function useWorktreeCardFoundation({
   // A compact line keeps its own layout but takes the Minimal card's borderless active paint.
   const v2ActivePaint = drawnCardStyle === 'v2' && compactLine
   const compactWorktreeCards = compactLine || settings?.compactWorktreeCards === true
+  const hideGitDetails = settings?.hideGitDetails === true
   const cardDetails = useMemo(
-    () => getWorktreeCardDetails(cardProps, { compactWorktreeCards, newCardStyle }),
-    [cardProps, compactWorktreeCards, newCardStyle]
+    () => getWorktreeCardDetails(cardProps, { compactWorktreeCards, newCardStyle, hideGitDetails }),
+    [cardProps, compactWorktreeCards, newCardStyle, hideGitDetails]
   )
   const { compactCards } = cardDetails
   const handleEditIssue = useCallback(

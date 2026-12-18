@@ -37,7 +37,11 @@ function showOptions(cardProps: readonly WorktreeCardProperty[]): WorkspaceCardS
 
 /** Projects the card controller into the documented fact model a template reads. */
 export function buildWorkspaceCardFacts(card: WorktreeCardController): WorkspaceCardFacts {
-  const { worktree, repo, hoverReview } = card
+  const { worktree, repo } = card
+  // Why: Hide Git details also covers attachment-based PR badges and folder paths, which the
+  // template builds from the raw facts rather than the controller's cleared fields.
+  const hideGit = card.settings?.hideGitDetails === true
+  const hoverReview = hideGit ? null : card.hoverReview
   const attachments = getReadonlyWorkspaceAttachments(worktree)
   let nonReviewCount = 0
   let reviewAttachmentCount = 0
@@ -58,7 +62,7 @@ export function buildWorkspaceCardFacts(card: WorktreeCardController): Workspace
       kind: card.isFolder ? 'folder' : 'git',
       path: worktree.path,
       branch: card.branch,
-      identity: card.identityDisplay ?? null,
+      identity: hideGit ? null : (card.identityDisplay ?? null),
       isMain: worktree.isMainWorktree,
       isSparse: worktree.isSparse === true,
       detachedHead: card.detachedHeadDisplay !== null,
@@ -105,9 +109,9 @@ export function buildWorkspaceCardFacts(card: WorktreeCardController): Workspace
       pending: card.reviewChecks.pending
     },
     links: {
-      count: attachments.length,
+      count: hideGit ? nonReviewCount : attachments.length,
       nonReviewCount,
-      hasReview: reviewAttachmentCount > 0 || card.statusLaneReview != null,
+      hasReview: !hideGit && (reviewAttachmentCount > 0 || card.statusLaneReview != null),
       issue: Boolean(card.hoverIssue),
       linearIssue: Boolean(card.hoverLinearIssue),
       jiraIssue: Boolean(card.hoverJiraIssue)
@@ -151,7 +155,9 @@ export function buildWorkspaceCardFacts(card: WorktreeCardController): Workspace
           : card.compactCards
             ? 'compact'
             : 'classic',
-      show: showOptions(card.cardProps),
+      show: hideGit
+        ? { ...showOptions(card.cardProps), branch: false, pr: false }
+        : showOptions(card.cardProps),
       detailsRow: card.newCardStyleV2 ? true : card.settings?.worktreeCardDetailsRow !== false,
       projectBadge: card.settings?.worktreeCardProjectBadge !== false,
       projectName: card.settings?.worktreeCardProjectName !== false,

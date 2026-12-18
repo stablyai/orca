@@ -353,9 +353,9 @@ export const CARD_IDENTITY_PARTS = {
       </span>
     ) : null
   ),
-  FolderPath: part([], (_props, _children, { worktree }) => (
-    <WorktreeCardFolderPath path={worktree.path} />
-  )),
+  FolderPath: part([], (_props, _children, { worktree, settings }) =>
+    settings?.hideGitDetails === true ? null : <WorktreeCardFolderPath path={worktree.path} />
+  ),
   DetachedHead: part(['hasHoverDetails'], (props, _children, card) =>
     card.detachedHeadDisplay ? (
       <WorktreeCardDetachedHeadBadge
