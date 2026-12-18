@@ -20,6 +20,7 @@ async function inventory(context: RpcContext, project: AndroidProjectContext) {
     throw new Error('Project device discovery requires a paired host.')
   }
   const store = context.runtime.requireStore()
+  const devices = await context.runtime.emulatorListDevices({})
   const settings = store.getSettings()
   const projects = new Set(
     store
@@ -28,7 +29,6 @@ async function inventory(context: RpcContext, project: AndroidProjectContext) {
       .map((repo) => repo.gitRemoteIdentity?.canonicalKey)
       .filter((key): key is string => !!key)
   )
-  const devices = await context.runtime.emulatorListDevices({})
   return [...devices, ...sharedAndroidDevices.list()].filter((device) => {
     const key = device.detail === 'avd' || device.detail === 'emulator' ? device.name : device.id
     return (

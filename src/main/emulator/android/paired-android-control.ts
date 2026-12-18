@@ -73,6 +73,9 @@ export function servePairedAndroidControl(
       clearTimeout(timer)
       void pollScreen()
       let held: Extract<z.infer<typeof input>, { type: string }> | undefined
+      const simulatorReleases = new Map<number, Uint8Array>()
+      const forwardSimulator = (bytes: Uint8Array) =>
+        relayInput?.(JSON.stringify({ simulatorInput: Buffer.from(bytes).toString('base64') }))
       const monitor = startRemoteRuntimeSocketLiveness({
         ping: () => {
           ws.ping()
@@ -84,6 +87,9 @@ export function servePairedAndroidControl(
       ws.once('close', monitor.stop)
       ws.on('error', () => ws.terminate())
       ws.on('close', () => {
+        for (const release of simulatorReleases.values()) {
+          forwardSimulator(release)
+        }
         const point = held
         if (point && relayInput) {
           relayInput(JSON.stringify({ ...point, type: 'end' }))
@@ -98,8 +104,7 @@ export function servePairedAndroidControl(
               ws.close(1003)
               return
             }
-            const bytes = pairedSimulatorInput(data)
-            relayInput(JSON.stringify({ simulatorInput: Buffer.from(bytes).toString('base64') }))
+            forwardSimulator(pairedSimulatorInput(data, simulatorReleases))
             return
           }
           if (binary || path.endsWith('/control.simulator')) {

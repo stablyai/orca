@@ -73,6 +73,26 @@ export function EmulatorDevicePicker({
             hub: device.viaHost || localHost
           })
         : t('emulator.share.hosted', 'Hosted on {{host}}', { host })
+    const state = device.androidUnavailableState
+    const unavailable =
+      state === 'unauthorized'
+        ? t(
+            'emulator.picker.allowDebugging',
+            'Unlock the phone and allow USB debugging on its screen.'
+          )
+        : state === 'no permissions'
+          ? t(
+              'emulator.picker.usbPermissions',
+              'The device host needs USB permissions to access this device.'
+            )
+          : state === 'stream-busy'
+            ? t(
+                'emulator.picker.streamBusy',
+                'Another Orca instance on the device host is using this device. Connect through that instance or close its stream.'
+              )
+            : state
+              ? t('emulator.picker.adbState', 'ADB reports this device as {{state}}.', { state })
+              : device.availabilityError
     const description = emulatorDeviceDescription(device)
     const duplicate = (duplicateKeys.get(`${device.name} ${description}`) ?? 0) > 1
     const status =
@@ -85,7 +105,7 @@ export function EmulatorDevicePicker({
       <CommandItem
         key={device.udid}
         value={device.udid}
-        keywords={[device.name, location, description, device.udid, device.availabilityError ?? '']}
+        keywords={[device.name, location, description, device.udid, unavailable ?? '']}
         disabled={disabled || device.isAvailable === false}
         selection="palette"
         data-current={device.udid === selectedUdid || undefined}
@@ -109,8 +129,7 @@ export function EmulatorDevicePicker({
           <div className="text-xs text-muted-foreground">{location}</div>
           {device.isAvailable === false && (
             <div className="text-xs text-muted-foreground">
-              {device.availabilityError ||
-                t('emulator.picker.runtimeUnavailable', 'Runtime unavailable')}
+              {unavailable || t('emulator.picker.runtimeUnavailable', 'Runtime unavailable')}
             </div>
           )}
         </div>

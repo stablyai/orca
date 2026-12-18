@@ -17,7 +17,13 @@ export function useAndroidApkDrop(worktreeId: string, device: string | undefined
   const t = useTranslate()
   const root = useRef<HTMLElement | null>(null)
   const active = useRef<AbortController | null>(null)
-  useEffect(() => () => active.current?.abort(), [worktreeId, device])
+  useEffect(
+    () => () => {
+      active.current?.abort()
+      active.current = null
+    },
+    [worktreeId, device]
+  )
   return useOsFileDropOwner(root, {
     kind: 'files',
     canAccept: !!device,
@@ -73,6 +79,7 @@ export function useAndroidApkDrop(worktreeId: string, device: string | undefined
           id: status
         })
         await send({ action: 'install' })
+        controller.signal.throwIfAborted()
         toast.success(t('emulator.apk.done', 'Installed {{file}}.', { file: file.name }), {
           id: status
         })
@@ -83,8 +90,11 @@ export function useAndroidApkDrop(worktreeId: string, device: string | undefined
         } else {
           toast.error(error instanceof Error ? error.message : String(error), { id: status })
         }
+      } finally {
+        if (active.current === controller) {
+          active.current = null
+        }
       }
-      active.current = null
     }
   })
 }

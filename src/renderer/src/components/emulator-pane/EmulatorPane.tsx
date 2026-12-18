@@ -163,12 +163,12 @@ export default function EmulatorPane({ tab, worktreeId, isActive = true }: Emula
             visualOrientation={visualOrientation}
             isActive={isActive}
             onTap={(x, y) => {
-              if (!shared) {
+              if (!shared && !sharedIos) {
                 void sendTap(x, y)
               }
             }}
             onGesture={(points) => {
-              if (!shared) {
+              if (!shared && !sharedIos) {
                 void sendGesture(points)
               }
             }}

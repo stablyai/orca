@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto'
-import { mkdir, readFile, rename, stat, writeFile } from 'node:fs/promises'
+import { mkdir, readFile, rename, rm, stat, writeFile } from 'node:fs/promises'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
 import { acquireStreamLease, STREAM_LOCK_STALE_MS } from './android-stream-lease'
@@ -37,6 +37,7 @@ export async function lockAndroidStream(serial: string, lost: () => void) {
   return {
     release,
     async prepareForward(runner: AndroidCommandRunner, adb: string) {
+      await release.assertOwned()
       const previous = await readFile(file, 'utf8').catch((error: NodeJS.ErrnoException) => {
         if (error.code === 'ENOENT') {
           return ''
@@ -55,6 +56,7 @@ export async function lockAndroidStream(serial: string, lost: () => void) {
             /^tcp:\d+$/.test(local) &&
             remote === `localabstract:scrcpy_${previous}`
           ) {
+            await release.assertOwned()
             ensureAdbOk(
               await runner(adb, scrcpyRemoveForwardArgs(serial, Number(local.slice(4)))),
               'Remove abandoned Android forward'
@@ -64,9 +66,15 @@ export async function lockAndroidStream(serial: string, lost: () => void) {
       }
       // Persist the exact socket before adb can create a mapping that outlives a crashed desktop.
       const scid = newScid()
-      const temporary = `${file}.tmp`
-      await writeFile(temporary, scid, { mode: 0o600 })
-      await rename(temporary, file)
+      const temporary = `${file}.${scid}.tmp`
+      try {
+        await writeFile(temporary, scid, { mode: 0o600 })
+        await release.assertOwned()
+        await rename(temporary, file)
+        await release.assertOwned()
+      } finally {
+        await rm(temporary, { force: true })
+      }
       return scid
     }
   }

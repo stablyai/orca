@@ -1,6 +1,6 @@
 import { maintainDirectoryLock } from '../../../shared/filesystem/file-lock'
 import { randomUUID } from 'node:crypto'
-import { mkdtemp, readdir, rename, rm, rmdir, stat, writeFile } from 'node:fs/promises'
+import { mkdir, readdir, unlink, rmdir, stat, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { errnoCodeOrUnknown } from '../../../shared/errors/errno-code'
 
@@ -11,7 +11,14 @@ const STREAM_BUSY =
 
 async function removeLease(directory: string, marker?: string) {
   if (marker) {
-    await rm(join(directory, marker), { force: true })
+    try {
+      await unlink(join(directory, marker))
+    } catch (error) {
+      if (errnoCodeOrUnknown(error) === 'ENOENT') {
+        return
+      }
+      throw error
+    }
   }
   try {
     await rmdir(directory)
@@ -30,7 +37,6 @@ async function reclaimIfStale(directory: string) {
       throw new Error(STREAM_BUSY)
     }
     const info = await stat(directory)
-    // POSIX rename would replace an empty directory held by an older desktop.
     if (Date.now() - info.mtimeMs <= STREAM_LOCK_STALE_MS) {
       throw new Error(STREAM_BUSY)
     }
@@ -45,13 +51,12 @@ async function reclaimIfStale(directory: string) {
 
 export async function acquireStreamLease(directory: string, lost: () => void) {
   await reclaimIfStale(directory)
-  const staging = await mkdtemp(`${directory}-`)
+
   const marker = `${randomUUID()}.lease`
   try {
-    await writeFile(join(staging, marker), '', { mode: 0o600 })
-    await rename(staging, directory)
+    // mkdir cannot replace an empty lock just acquired by a legacy desktop.
+    await mkdir(directory, { mode: 0o700 })
   } catch (error) {
-    await removeLease(staging, marker)
     if (['EEXIST', 'ENOTEMPTY', 'EPERM', 'EACCES'].includes(errnoCodeOrUnknown(error))) {
       throw new Error(STREAM_BUSY)
     }
@@ -59,12 +64,18 @@ export async function acquireStreamLease(directory: string, lost: () => void) {
   }
 
   try {
-    return await maintainDirectoryLock(directory, {
+    const path = join(directory, marker)
+    await writeFile(path, '', { mode: 0o600, flag: 'wx' })
+    const assertOwned = async () => {
+      await stat(path)
+    }
+    const release = await maintainDirectoryLock(directory, {
       filePath: directory,
       updateMs: STREAM_LOCK_STALE_MS / 3,
       onCompromised: lost,
       remove: () => removeLease(directory, marker)
     })
+    return Object.assign(release, { assertOwned })
   } catch (error) {
     await removeLease(directory, marker)
     throw error

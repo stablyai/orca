@@ -6,6 +6,7 @@ import type { AndroidApkPart } from '../../../shared/emulator/android-apk-transf
 type StagedApk = { file: FileHandle; path: string; directory: string }
 type Upload = {
   owner: string
+  install: (path: string) => Promise<void>
   id: string
   size: number
   offset: number
@@ -21,7 +22,7 @@ async function stage(): Promise<StagedApk> {
   try {
     return { directory, path, file: await open(path, 'wx', 0o600) }
   } catch (error) {
-    await rm(directory, { recursive: true, force: true })
+    await rm(directory, { recursive: true, force: true, maxRetries: 3 })
     throw error
   }
 }
@@ -43,6 +44,7 @@ export class AndroidApkTransfers {
       }
       upload = {
         owner,
+        install,
         id,
         size: part.size,
         offset: 0,
@@ -88,7 +90,7 @@ export class AndroidApkTransfers {
         if (upload.cancelled) {
           throw new Error('APK transfer cancelled.')
         }
-        await install(staged.path)
+        await upload.install(staged.path)
         upload.cancelled = true
       }
     } catch (error) {
@@ -99,7 +101,13 @@ export class AndroidApkTransfers {
       if (upload.cancelled) {
         await this.cancel(device)
       } else {
-        upload.timer = setTimeout(() => void this.cancel(device), 60_000).unref()
+        upload.timer = setTimeout(
+          () =>
+            void this.cancel(device).catch((error) =>
+              console.warn('Failed to clean up expired APK', error)
+            ),
+          60_000
+        ).unref()
       }
     }
   }
@@ -120,7 +128,7 @@ export class AndroidApkTransfers {
       try {
         await staged.file.close()
       } finally {
-        await rm(staged.directory, { recursive: true, force: true })
+        await rm(staged.directory, { recursive: true, force: true, maxRetries: 3 })
       }
     }
   }

@@ -88,6 +88,7 @@ export async function listAndroidDevices(
         state: 'shutdown',
         detail: d.isEmulator ? 'emulator' : 'device',
         isAvailable: false,
+        androidUnavailableState: d.state,
         availabilityError:
           d.state === 'unauthorized'
             ? 'Unlock the phone and allow USB debugging on its screen.'
@@ -113,6 +114,7 @@ export async function listAndroidDevices(
         return {
           ...device,
           isAvailable: false,
+          androidUnavailableState: 'stream-busy',
           availabilityError:
             'Another Orca instance on the device host is using this device. Connect through that instance or close its stream.'
         }

@@ -10,6 +10,7 @@ export type RawEmulatorDevice = {
   isAvailable?: boolean
   lastUsedAt?: string
   availabilityError?: string
+  androidUnavailableState?: string
   osVersion?: string
   apiLevel?: string
 }
@@ -20,6 +21,7 @@ export function toSimulatorDeviceRows(raw: RawEmulatorDevice[]): SimulatorDevice
     backend: device.backend,
     lastUsedAt: device.lastUsedAt,
     availabilityError: device.availabilityError,
+    androidUnavailableState: device.androidUnavailableState,
     osVersion: device.osVersion,
     apiLevel: device.apiLevel,
     udid: device.id,

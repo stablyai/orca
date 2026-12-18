@@ -41,8 +41,7 @@ export class AndroidStreamController {
     if (this.handles.has(serial) && scrcpyVideoRegistry.has(serial)) {
       return androidStreamSessionInfo(serial)
     }
-    await this.handles.get(serial)?.close()
-    this.handles.delete(serial)
+    await this.closeHandle(serial)
     const jarPath = await this.deps.ensureJar()
     const { info, handle } = await this.deps.startStreamSession({
       runner: this.deps.runner,
@@ -60,11 +59,18 @@ export class AndroidStreamController {
     if (pending) {
       await pending.catch(() => {})
     }
+    await this.closeHandle(serial)
+  }
+
+  private async closeHandle(serial: string) {
     const handle = this.handles.get(serial)
     if (handle) {
-      await handle.close()
-      if (this.handles.get(serial) === handle) {
-        this.handles.delete(serial)
+      try {
+        await handle.close()
+      } finally {
+        if (this.handles.get(serial) === handle) {
+          this.handles.delete(serial)
+        }
       }
     }
   }

@@ -54,6 +54,9 @@ export const startAndroidStreamSession: StartAndroidStream = async ({
   )
   try {
     const scid = await lease.prepareForward(runner, sdk.adb)
+    if (released) {
+      throw new Error('The Android stream ended before startup. Reconnect to the device.')
+    }
     session = await ScrcpyStreamSession.start(
       {
         scid,

@@ -41,11 +41,13 @@ function HostEmulatorSettingsContent({
   const [error, setError] = useState('')
   const [attempt, setAttempt] = useState(0)
   const generation = useRef(0)
+  const writes = useRef(Promise.resolve())
   const id = target.kind === 'environment' ? target.environmentId : null
   useEffect(() => {
     if (!id) {
       return undefined
     }
+    const request = generation.current
     let active = true
     setError('')
     void callRuntimeRpc<Snapshot>(
@@ -54,12 +56,12 @@ function HostEmulatorSettingsContent({
       {}
     ).then(
       (snapshot) => {
-        if (active) {
+        if (active && request === generation.current) {
           setRemote(snapshot)
         }
       },
       (cause) => {
-        if (active) {
+        if (active && request === generation.current) {
           setError(String(cause))
         }
       }
@@ -69,17 +71,19 @@ function HostEmulatorSettingsContent({
     }
   }, [id, attempt])
   const settings = id ? remote?.settings : local
-  const updateRemote = async (method: string, params: unknown) => {
-    const request = ++generation.current
-    try {
-      const saved = await callRuntimeRpc<EmulatorHostPreferences>(target, method, params)
-      if (request === generation.current) {
+  const updateRemote = (method: string, params: unknown) => {
+    writes.current = writes.current.then(async () => {
+      generation.current++
+      try {
+        const saved = await callRuntimeRpc<EmulatorHostPreferences>(target, method, params)
+        generation.current++
         setRemote((previous) => (previous ? { ...previous, settings: saved } : null))
+      } catch (cause) {
+        toast.error(cause instanceof Error ? cause.message : String(cause))
+        setAttempt((n) => n + 1)
       }
-    } catch (cause) {
-      toast.error(cause instanceof Error ? cause.message : String(cause))
-      setAttempt((n) => n + 1)
-    }
+    })
+    return writes.current
   }
   if (!settings) {
     return (

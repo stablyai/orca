@@ -26,8 +26,8 @@ export async function uploadDeviceApk(
     if (!before.isFile() || before.size < 1 || before.size > MAX_APK_BYTES) {
       throw new Error('Choose a nonempty APK up to 512 MiB.')
     }
-    await send({ action: 'start', size: before.size })
     try {
+      await send({ action: 'start', size: before.size })
       const buffer = Buffer.alloc(APK_CHUNK_BYTES)
       let offset = 0
       while (offset < before.size) {
