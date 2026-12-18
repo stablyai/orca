@@ -10,6 +10,7 @@ import {
 export const UNPACKED_MAIN_WORKER_ENTRY_NAMES = [
   'daemon-entry',
   'daemon-relay-entry',
+  'libproc-helper-entry',
   'session-scanner-service-entry',
   'wsl-transcript-fs-process-entry',
   'foreign-sqlite-reader-entry',
