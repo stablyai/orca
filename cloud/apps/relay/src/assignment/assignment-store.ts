@@ -6301,6 +6301,53 @@ export class RelayAssignmentStore {
     return { admitMode, candidates }
   }
 
+  // The edge host census (edge-host-census.ts): every row on the edge, in key order, with its
+  // epoch. Bounded like dormantAssignmentPage: at most DORMANT_PAGE_SCAN_MAX keys read per call,
+  // so a stretch of rows on other cells answers an empty page and a cursor. Read-only.
+  async edgeAssignmentCensusPage(
+    after: AssignmentIdentity | undefined,
+    limit: number
+  ): Promise<{ rows: (AssignmentIdentity & { assignmentEpoch: number })[]; next?: AssignmentIdentity }> {
+    const afterSql = after ? 'AND (user_id, relay_host_id) > (?, ?)' : ''
+    const afterArgs = after ? [after.userId, after.relayHostId] : []
+    const windowEndRow = (
+      await this.database.query(
+        `SELECT user_id, relay_host_id FROM relay_assignments
+         WHERE TRUE ${afterSql}
+         ORDER BY user_id ASC, relay_host_id ASC
+         LIMIT 1 OFFSET ?`,
+        [...afterArgs, DORMANT_PAGE_SCAN_MAX - 1]
+      )
+    )[0]
+    const windowEnd = windowEndRow
+      ? { userId: text(windowEndRow, 'user_id'), relayHostId: text(windowEndRow, 'relay_host_id') }
+      : undefined
+    const found = await this.database.query(
+      `SELECT user_id, relay_host_id, assignment_epoch FROM relay_assignments
+       WHERE cell_id = ? ${afterSql}
+         ${windowEnd ? 'AND (user_id, relay_host_id) <= (?, ?)' : ''}
+       ORDER BY user_id ASC, relay_host_id ASC
+       LIMIT ?`,
+      [
+        EDGE_CELL_ID,
+        ...afterArgs,
+        ...(windowEnd ? [windowEnd.userId, windowEnd.relayHostId] : []),
+        limit + 1
+      ]
+    )
+    const rows = found.slice(0, limit).map((row) => ({
+      userId: text(row, 'user_id'),
+      relayHostId: text(row, 'relay_host_id'),
+      assignmentEpoch: Number(row.assignment_epoch)
+    }))
+    const last = rows.at(-1)
+    if (found.length > limit && last) {
+      return { rows, next: { userId: last.userId, relayHostId: last.relayHostId } }
+    }
+    if (windowEnd) return { rows, next: windowEnd }
+    return { rows }
+  }
+
   async inspectRegionalRehomeControl(): Promise<RegionalRehomeControl> {
     const now = this.now()
     return await this.database.transaction(async (transaction) => {

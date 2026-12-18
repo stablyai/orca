@@ -77,6 +77,13 @@ import {
   edgeMoveStaleUnitsAsk
 } from './edge-relay-control.js'
 import { edgeAlternateCellUrls, edgeAuthOrigin, edgeRoute } from './edge-relay-route.js'
+import {
+  EDGE_CENSUS_PAGE_MAX,
+  EDGE_CENSUS_RATE_MAX,
+  EdgeCensusInspectUnavailableError,
+  type EdgeCensusMode,
+  type EdgeHostCensus
+} from './edge-host-census.js'
 import { requestCountry } from './ip-country.js'
 import {
   DRAIN_RETURN_MIN_RETRY_AFTER_SECONDS,
@@ -175,6 +182,8 @@ export function createRelayApp(
     reservePlacement?: ReserveAssignment
     // Relay edge on directors; absent (no edge URL) keeps today's path for every request.
     edgeAssignments?: EdgeAssignments
+    // Edge host census and index backfill on directors with an edge admin key (edge-host-census.ts).
+    edgeHostCensus?: EdgeHostCensus
     // Longest wait for a fresh seat feed poll in edge-move-dormant (tests shorten it).
     edgeDormantFeedWaitMs?: number
     cellReserve?: (request: ReserveRequest) => ReserveOutcome[]
@@ -1666,6 +1675,63 @@ export function createRelayApp(
       return rejectAdminOperation(context, error, 409)
     }
   })
+  // The edge host census before /v1/assign moves to the edge-native director: one page of the
+  // edge's relay_assignments rows, each checked against its host object (the edge's read-only
+  // inspect, or verify) and its user's erasure index (read-only list-hosts). Answers counts and a
+  // sealed cursor only, never an identity. Deploy identity only, like dormant-assignments.
+  // edge-host-index-backfill is the one mutating mode: it adds every host its user's index does
+  // not list (index-host), behind a typed confirmation, and never inspects.
+  const edgeHostCensusRoute = (mode: EdgeCensusMode) => async (context: Context) => {
+    const bearer = readBearer(context.req.header('authorization'))
+    if (config.role !== 'director') { return context.json({ error: 'director_only' }, 404) }
+    if (!bearer || !(await verifyAdminToken(bearer))) {
+      return context.json({ error: 'invalid_token' }, 401)
+    }
+    if (requestTooLarge(context.req.header('content-length'))) {
+      return context.json({ error: 'request_too_large' }, 413)
+    }
+    const body = (mode === 'census' ? AdminEdgeHostCensusSchema : AdminEdgeHostIndexBackfillSchema).safeParse(
+      await context.req.json().catch(() => null)
+    )
+    if (!body.success) { return context.json({ error: 'invalid_request' }, 400) }
+    const census = operations.edgeHostCensus
+    if (!census) { return context.json({ error: 'edge_not_configured' }, 409) }
+    try {
+      const page = await census.page({
+        mode,
+        objectCheck: 'objectCheck' in body.data ? (body.data.objectCheck ?? 'inspect') : 'inspect',
+        ...(body.data.cursor === undefined ? {} : { cursor: body.data.cursor }),
+        limit: body.data.limit ?? EDGE_CENSUS_PAGE_MAX,
+        ratePerSecond: body.data.ratePerSecond ?? EDGE_CENSUS_RATE_MAX
+      })
+      console.warn(
+        JSON.stringify({
+          event: 'orca_relay_edge_host_census_page',
+          mode,
+          rows: page.rows,
+          objectRow: page.objectRow,
+          index: page.index,
+          edgeCalls: page.edgeCalls
+        })
+      )
+      return context.json({ v: 1, ...page })
+    } catch (error) {
+      if (error instanceof Error && error.message === 'edge_census_cursor_invalid') {
+        return context.json({ error: 'invalid_request' }, 400)
+      }
+      if (error instanceof EdgeCensusInspectUnavailableError) {
+        return context.json({ error: 'edge_inspect_unavailable' }, 409)
+      }
+      if (isRelayDatabaseTransientError(error)) {
+        context.header('Retry-After', String(config.publicAssignmentRetryAfterSeconds))
+        return context.json({ error: 'database_temporarily_unavailable' }, 503)
+      }
+      // Never the error's own text: it may carry a row's key.
+      return context.json({ error: 'edge_census_failed' }, 409)
+    }
+  }
+  app.post('/v1/admin/edge-host-census', edgeHostCensusRoute('census'))
+  app.post('/v1/admin/edge-host-index-backfill', edgeHostCensusRoute('backfill-index'))
   app.post('/v1/admin/admission-selector/apply', async (context) => {
     const bearer = readBearer(context.req.header('authorization'))
     if (config.role !== 'director') return context.json({ error: 'director_only' }, 404)
@@ -2408,6 +2474,27 @@ function decodeDormantCursor(cursor: string): { userId: string; relayHostId: str
     return null
   }
 }
+
+const AdminEdgeHostCensusSchema = z
+  .object({
+    v: z.literal(1),
+    objectCheck: z.enum(['inspect', 'verify']).optional(),
+    limit: z.number().int().min(1).max(EDGE_CENSUS_PAGE_MAX).optional(),
+    cursor: z.string().min(1).max(1024).optional(),
+    ratePerSecond: z.number().int().min(1).max(EDGE_CENSUS_RATE_MAX).optional()
+  })
+  .strict()
+
+const EDGE_HOST_INDEX_BACKFILL_CONFIRMATION = 'INDEX_EDGE_HOSTS'
+const AdminEdgeHostIndexBackfillSchema = z
+  .object({
+    v: z.literal(1),
+    confirmation: z.literal(EDGE_HOST_INDEX_BACKFILL_CONFIRMATION),
+    limit: z.number().int().min(1).max(EDGE_CENSUS_PAGE_MAX).optional(),
+    cursor: z.string().min(1).max(1024).optional(),
+    ratePerSecond: z.number().int().min(1).max(EDGE_CENSUS_RATE_MAX).optional()
+  })
+  .strict()
 
 const RuntimeStatusSchema = z.object({ v: z.literal(1) }).strict()
 

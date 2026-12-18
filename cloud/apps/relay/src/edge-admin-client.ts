@@ -67,6 +67,21 @@ export type EdgeVerifyResult =
   | { outcome: 'none' }
   | { outcome: 'not_here' }
 
+// The census read (POST /__admin/inspect, read-only on the edge): whether the host's object holds
+// its assignment row, at which epoch, for the expected user and on the edge. The answer names no
+// user. An edge from before the op answers 404 (EdgeAdminUnavailableError status_404).
+export type EdgeInspectResult =
+  | { outcome: 'none' }
+  | { outcome: 'assigned'; sameUser: boolean; onThisCell: boolean; frozen: boolean; assignmentEpoch: number }
+
+// The edge's per-user host index (erasure): list-hosts is read-only; index-host adds one host
+// (the backfill). Both answer null on an edge without the index (404).
+export interface EdgeHostIndexAdmin {
+  inspect(body: { relayHostId: string; userId: string }): Promise<EdgeInspectResult>
+  listHosts(userId: string): Promise<string[] | null>
+  indexHost(userId: string, relayHostId: string): Promise<'indexed' | null>
+}
+
 export interface EdgeAdmin {
   assign(body: EdgeAssignBody, options?: EdgeAdminCallOptions): Promise<EdgeAssignResult>
   exportHost(relayHostId: string): Promise<EdgeExportResult>
@@ -95,12 +110,14 @@ export function createEdgeAdmin(options: {
   issuer: string
   fetch?: typeof fetch
   timeoutMs?: number
-}): EdgeAdmin {
+}): EdgeAdmin & EdgeHostIndexAdmin {
   const send = options.fetch ?? fetch
   const call = async (
-    op: 'assign' | 'export' | 'drain' | 'verify',
+    op: 'assign' | 'export' | 'drain' | 'verify' | 'inspect' | 'list-hosts' | 'index-host',
     body: unknown,
-    timeoutMs = options.timeoutMs ?? EDGE_ADMIN_TIMEOUT_MS
+    timeoutMs = options.timeoutMs ?? EDGE_ADMIN_TIMEOUT_MS,
+    // The index ops: 404 is an answer (an edge without the index), not an outage.
+    allowNotFound = false
   ): Promise<{ status: number; json: unknown }> => {
     const raw = JSON.stringify(body)
     const token = await new SignJWT({
@@ -126,6 +143,10 @@ export function createEdgeAdmin(options: {
       })
     } catch {
       throw new EdgeAdminUnavailableError('network')
+    }
+    if (allowNotFound && response.status === 404) {
+      await response.body?.cancel()
+      return { status: 404, json: null }
     }
     // 409 carries a decision (stale, conflict, busy); anything else that is not 200 is unusable.
     if (response.status !== 200 && response.status !== 409) {
@@ -182,6 +203,45 @@ export function createEdgeAdmin(options: {
         relayDeviceId: result.relayDeviceId,
         assignmentEpoch: result.assignmentEpoch as number
       }
+    },
+    async inspect(body) {
+      const { status, json } = await call('inspect', { relayHostId: body.relayHostId, userId: body.userId })
+      const result = json as Partial<{ outcome: string; sameUser: unknown; onThisCell: unknown; frozen: unknown; assignmentEpoch: unknown }>
+      if (status === 200 && result.outcome === 'none') return { outcome: 'none' }
+      if (
+        status !== 200 ||
+        result.outcome !== 'assigned' ||
+        typeof result.sameUser !== 'boolean' ||
+        typeof result.onThisCell !== 'boolean' ||
+        typeof result.frozen !== 'boolean' ||
+        !Number.isSafeInteger(result.assignmentEpoch)
+      ) {
+        throw new EdgeAdminUnavailableError('inspect_answer')
+      }
+      return {
+        outcome: 'assigned',
+        sameUser: result.sameUser,
+        onThisCell: result.onThisCell,
+        frozen: result.frozen,
+        assignmentEpoch: result.assignmentEpoch as number
+      }
+    },
+    async listHosts(userId) {
+      const { status, json } = await call('list-hosts', { userId }, undefined, true)
+      if (status === 404) return null
+      const ids = (json as { relayHostIds?: unknown } | null)?.relayHostIds
+      if (status !== 200 || !Array.isArray(ids) || !ids.every((id) => typeof id === 'string')) {
+        throw new EdgeAdminUnavailableError('list_hosts_answer')
+      }
+      return ids as string[]
+    },
+    async indexHost(userId, relayHostId) {
+      const { status, json } = await call('index-host', { userId, relayHostId }, undefined, true)
+      if (status === 404) return null
+      if (status !== 200 || (json as { outcome?: unknown } | null)?.outcome !== 'indexed') {
+        throw new EdgeAdminUnavailableError('index_host_answer')
+      }
+      return 'indexed'
     },
     async drain(relayHostId) {
       const { status, json } = await call('drain', { relayHostId })
