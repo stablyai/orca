@@ -57,11 +57,7 @@ export type AgentSessionLatestTurn = {
 
 export const AGENT_SESSION_ID_MAX_LENGTH = 512
 
-/** Use 40 rows to match mobile's rendered page without visible fill-in. */
-export const AGENT_SESSION_HISTORY_DEFAULT_LIMIT = 40
-/** Initial desktop chat open window; older history pages in on scroll. */
-export const AGENT_SESSION_INITIAL_HISTORY_LIMIT = 75
-export const AGENT_SESSION_HISTORY_MAX_LIMIT = 200
+export * from './agent-session-history-limits'
 
 export const AGENT_SESSION_HISTORY_DIRECTIONS = ['tail', 'before', 'after'] as const
 /** tail/before read reduced history and survive compaction; after catches up from replayable rows. */
@@ -242,6 +238,8 @@ export type AgentSessionStatusSummary = {
   reportedModel?: string
   /** The current child's provider fallback model; moving it makes clients re-read options. */
   fallbackModel?: string
+  /** Live steering mode when negotiated dynamically (e.g. Hermes /steer); moving it makes clients re-read options. */
+  steering?: 'inject' | 'queue'
   /** The chat's saved effort, Fast and speed picks, encoded; another device's pick moves them so a
    *  client re-reads options. Absent from older hosts. */
   effort?: string

@@ -26,6 +26,7 @@ import {
   type NativeChatSessionOptionMode
 } from './native-chat-session-option-snapshot'
 import { adoptNativeChatValuesWithoutModel } from './native-chat-session-option-values-without-model'
+import { fillNativeChatLaunchSessionOptionGaps } from './native-chat-session-option-launch-fill'
 import type { NativeChatSessionOptionDispatchCommand } from './native-chat-session-option-dispatch'
 
 type PersistSelection = (args: {
@@ -38,6 +39,8 @@ type PersistSelection = (args: {
 
 export type NativeChatPtySessionOptionsSurface = SessionOptionsSurface & {
   recordOutgoingCommand(command: string): void
+  /** Fills what the chat holds no value for with the options Orca launched its agent with. */
+  fillAppliedSessionOptions(values: Readonly<Record<string, SessionOptionValue>>): void
   /** Applies what the running agent reports. `forNewModel` holds values that are not news on their
    *  own (an unchanged effort) but describe a model the session switches to. */
   reportSessionOptions(
@@ -199,6 +202,14 @@ export function createNativeChatPtySessionOptions(
       }
       if (result.opensAgentPicker) {
         args.onAgentPicker?.()
+      }
+    },
+    fillAppliedSessionOptions: (values) => {
+      const filled = fillNativeChatLaunchSessionOptionGaps(record, catalog, values, () => {
+        adoptOfferedValuesWithoutModel(record, activeModels(), record.model?.value)
+      })
+      if (filled) {
+        publish()
       }
     },
     reportSessionOptions: (values, forNewModel) => {

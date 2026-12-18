@@ -11,7 +11,7 @@ import {
   ContextMenuSeparator
 } from '@/components/ui/context-menu'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
-import { useAppStore } from '@/store/index'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import type { ActivityBarItem } from './activity-bar-buttons'
 import { moveStripActivity, reorderActivityOrders } from './activity-bar-arrangement'
 import { scheduleActivityBarFocusHandoff } from './activity-bar-focus-handoff'
@@ -57,10 +57,10 @@ export function ActivityBarPositionMenu({
   stripItemIds
 }: ActivityBarPositionMenuProps): React.JSX.Element {
   const t = useTranslate()
-  const hidden = useAppStore((s) => s.activityBarHidden)
+  const hidden = useAppStoreKey('activityBarHidden')
   const setHidden = appStoreActions.setActivityBarHidden
-  const order = useAppStore((s) => s.activityBarOrder)
-  const botOrder = useAppStore((s) => s.activityBarBotOrder)
+  const order = useAppStoreKey('activityBarOrder')
+  const botOrder = useAppStoreKey('activityBarBotOrder')
   const setOrder = appStoreActions.setActivityBarOrder
   const setBotOrder = appStoreActions.setActivityBarBotOrder
   const shown = items.filter((item) => !item.pluginKey || !hidden.includes(item.id))
@@ -71,7 +71,7 @@ export function ActivityBarPositionMenu({
   // A tab under More has no strip neighbour to move past, so its Move items are not offered.
   const showMoves = !stripItemIds || index !== -1
   const selected = items.find((item) => item.id === itemId)
-  const activeTab = useAppStore((s) => s.rightSidebarEffectiveTab)
+  const activeTab = useAppStoreKey('rightSidebarEffectiveTab')
   const selectTab = appStoreActions.setRightSidebarTab
   const move = (offset: number): void => {
     const neighbour = strip[index + offset]

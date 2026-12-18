@@ -3,6 +3,7 @@ import {
   escapeTrailBs,
   oddTrailBs,
   hasRawUnder,
+  isWrapBreak,
   trimEdges
 } from './html-emphasis-delimiter'
 import {
@@ -13,10 +14,12 @@ import {
   imgMd,
   markTag,
   oneLine,
+  textAfterBareUrl,
   textContent,
   type InlineLineBreaks
 } from './html-inline-elements'
 import { finalizeMarks } from './html-mark-boundaries'
+import { encodeLinkLabelText, encodeLiteralEntitiesOutsideCode } from './markdown-escaping'
 import { UNDERSCORE_DELIMITER_ATTRIBUTE } from './markdown-inline-render'
 
 const PART_PLAIN = 0
@@ -29,7 +32,8 @@ const M_PRESERVED = 2
 const M_BLOCKED = 4
 
 // Single-pass closure serializer: keeps all state in lexical locals (zero per-call state object).
-export function runInline(nodes: Iterable<Node>, breaks: InlineLineBreaks): string {
+// `spell` writes brackets as references, for a link label the reader would not take back as written.
+export function runInline(nodes: Iterable<Node>, breaks: InlineLineBreaks, spell = false): string {
   const parts: string[] = []
   const kinds: number[] = []
   let marks: number[] | null = null
@@ -97,7 +101,9 @@ export function runInline(nodes: Iterable<Node>, breaks: InlineLineBreaks): stri
       ws += oneLine(raw)
       return
     }
-    let value = breaks === 'newline' ? raw : oneLine(raw)
+    // Before oneLine: the `&lt;br>` it writes is markup, not text to encode.
+    const literal = spell ? encodeLinkLabelText(raw) : encodeLiteralEntitiesOutsideCode(raw)
+    let value = breaks === 'newline' ? literal : oneLine(literal)
     if (underDepth > 0 && value.includes('_') && hasRawUnder(value)) {
       hasUnder = true
     }
@@ -240,7 +246,7 @@ export function runInline(nodes: Iterable<Node>, breaks: InlineLineBreaks): stri
       if (child.nodeType === Node.TEXT_NODE) {
         if (child.textContent) {
           flushCode()
-          text += child.textContent
+          text += textAfterBareUrl(child, parts)
         }
         continue
       }
@@ -259,20 +265,21 @@ export function runInline(nodes: Iterable<Node>, breaks: InlineLineBreaks): stri
         continue
       } else if (tag === 'br') {
         flushPending()
+        const wrap = breaks === 'item' && isWrapBreak(child)
         emitChunk(
-          breaks === 'newline' ? '\n' : LINE_BREAK_TAG,
+          breaks === 'newline' || wrap ? '\n' : LINE_BREAK_TAG,
           false,
-          breaks === 'item',
+          breaks === 'item' && !wrap,
           PART_BREAK
         )
       } else if (tag === 'img') {
         flushPending()
-        emitChunk(imgMd(child), false, false, PART_OTHER)
+        emitChunk(imgMd(child, spell), false, false, PART_OTHER)
       } else if (tag === 'a') {
         flushPending()
         const [md, resetBsAt] = anchorMd(
           child,
-          runInline(child.childNodes, breaks),
+          (spell) => runInline(child.childNodes, breaks, spell),
           parts,
           kinds,
           !ws && !(prevBlock && emitted && !prevBreak),
@@ -283,7 +290,7 @@ export function runInline(nodes: Iterable<Node>, breaks: InlineLineBreaks): stri
         }
         emitChunk(md, false, false, PART_OTHER)
       } else if (breaks === 'item' && (tag === 'p' || tag === 'div')) {
-        const md = runInline(child.childNodes, breaks).trim()
+        const md = runInline(child.childNodes, breaks, spell).trim()
         if (md) {
           flushPending()
           emitChunk(md, true, endsBreak(child), PART_OTHER)
