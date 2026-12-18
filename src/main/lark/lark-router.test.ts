@@ -703,4 +703,36 @@ describe('LarkRouter', () => {
       text: '@all status update?'
     })
   })
+
+  it('keeps admitting bound-topic mentions when botOpenId is unavailable on the credential', async () => {
+    const { router, stateStore, routed } = setup([makeApp({ appId: APP_A, botOpenId: undefined })])
+    stateStore.upsertThread({
+      appId: APP_A,
+      threadId: 'omt_missing_id',
+      rootMessageId: 'om_root_missing_id',
+      chatId: 'oc_grp_missing_id',
+      botId: 'bot-scout',
+      now: 1_700_000_000_000
+    })
+
+    await router.handleMessage({
+      appId: APP_A,
+      messageId: 'om_self_no_bot_open_id',
+      chatId: 'oc_grp_missing_id',
+      chatType: 'group',
+      threadId: 'omt_missing_id',
+      rootId: 'om_root_missing_id',
+      msgType: 'text',
+      content: JSON.stringify({ text: '@_user_1 check logs' }),
+      senderOpenId: 'ou_owner_ada',
+      senderType: 'user',
+      mentions: [{ key: '@_user_1', openId: 'ou_bot_scout', name: 'Scout' }]
+    })
+
+    expect(routed).toHaveLength(1)
+    expect(routed[0]).toMatchObject({
+      mentionedBot: false,
+      text: '@Scout check logs'
+    })
+  })
 })

@@ -137,8 +137,9 @@ export function isLarkAddressedToOther(
   botOpenId?: string
 ): boolean {
   if (
+    !botOpenId ||
     mentions.length === 0 ||
-    (botOpenId && mentions.some((m) => m.openId === botOpenId)) ||
+    mentions.some((m) => m.openId === botOpenId) ||
     mentions.some(isLarkBroadcastMention)
   ) {
     return false
