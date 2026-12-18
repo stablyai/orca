@@ -9,7 +9,7 @@ import { workspaceRenameUnsupportedReason } from './workspace-rename-target'
 import { requestVirtualizedScrollAnchorRecord } from '@/lib/list-interaction/virtualized-scrolling/requestVirtualizedScrollAnchorRecord'
 import { setShowSleepingWorkspacesKeepingActiveRow } from '@/components/sidebar/worktree-list/controls/sleeping-workspaces-visibility'
 import { showTerminalShortcutCaptureNotification } from '@/lib/notifications/terminal-shortcut-capture-notification'
-import { canNavigateWorktreeHistory } from '../../app-shell/chrome/titlebar-worktree-history-controls'
+import { worktreeNavigationShortcutHandlers } from './worktree-navigation-shortcut-handlers'
 import { TOGGLE_WORKSPACE_BOARD_EVENT } from '../../components/sidebar/workspace-board/surface/useWorkspaceBoardPanel'
 import {
   getRenderedLineageChipKeys,
@@ -131,26 +131,7 @@ export function createAppCommandHandlers(
       : false
 
   return new Map<KeybindingActionId, () => boolean>([
-    [
-      'worktree.history.back',
-      () => {
-        const { activeModal } = useAppStore.getState()
-        if (creationLayoutActive || !canNavigateWorktreeHistory({ activeView, activeModal })) {
-          return false
-        }
-        return claim('worktree.history.back', () => useAppStore.getState().goBackWorktree())
-      }
-    ],
-    [
-      'worktree.history.forward',
-      () => {
-        const { activeModal } = useAppStore.getState()
-        if (creationLayoutActive || !canNavigateWorktreeHistory({ activeView, activeModal })) {
-          return false
-        }
-        return claim('worktree.history.forward', () => useAppStore.getState().goForwardWorktree())
-      }
-    ],
+    ...worktreeNavigationShortcutHandlers(activeView, creationLayoutActive, claim),
     [
       'sidebar.left.toggle',
       () =>
