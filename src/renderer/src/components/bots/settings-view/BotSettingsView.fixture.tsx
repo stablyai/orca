@@ -180,7 +180,7 @@ const payments: Project = {
   id: 'payments',
   displayName: 'payments-reconciliation-service',
   badgeColor: '#737373',
-  sourceRepoIds: [],
+  sourceRepoIds: ['orca'],
   createdAt: 1,
   updatedAt: 1
 }

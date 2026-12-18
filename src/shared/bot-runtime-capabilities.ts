@@ -169,7 +169,7 @@ export const BOTS_ITEM_CLEAR_CURSOR_RUNTIME_CAPABILITY = 'bots.item-clear-cursor
 // Host accepts `projectId` on `bots.create` and remote offer creation (`bots.offer.reserve`/`bots.offer.create`).
 export const BOTS_PROJECT_BINDING_RUNTIME_CAPABILITY = 'bots.project-binding.v1' as const
 
-export const BOTS_PROJECT_AGENTS_MD_RUNTIME_CAPABILITY = 'bots.project-agents-md.v1' as const
+export const BOTS_PROJECT_AGENTS_MD_RUNTIME_CAPABILITY = 'bots.project-agents-md.v2' as const
 
 // Host stores a custom Memory upkeep start time (`bots.update` `tidyUp.at`); an older host strips it,
 // so clients enable the time picker only where this is advertised.

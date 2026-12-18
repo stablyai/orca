@@ -1,4 +1,7 @@
+import fs from 'node:fs/promises'
 import path from 'node:path'
+import { isCanonicalPathContained } from '../runtime/workspaces/task-folder/task-folder-symlink'
+import { isWslBackedPath } from '../wsl/filesystem/wsl-mapped-drive-last-known-read'
 import { shouldPreTrustAgentWorkspace } from '../../shared/agent-launch/permissions/agent-workspace-trust-decision'
 import {
   isRepoOnCatalogHost,
@@ -23,6 +26,7 @@ export function canDiscoverAgentsMd(
     repo.kind === 'folder' ||
     !isRepoOnCatalogHost(repo) ||
     !path.isAbsolute(repo.path) ||
+    isWslBackedPath(repo.path) ||
     !shouldPreTrustAgentWorkspace(
       store.getSettings?.()?.agentWorkspaceTrustEnabled,
       repo.agentWorkspaceTrust
@@ -59,4 +63,44 @@ export function canDiscoverAgentsMd(
           setup.setupState === 'ready' &&
           setup.path === repo.path)
     )
+}
+
+const MAX_PROJECT_INSTRUCTIONS_BYTES = 32_768
+
+export async function readBoundedProjectInstructions(
+  primaryRootPath: string,
+  instructionsPath: string,
+  discovered: boolean
+): Promise<string | null> {
+  const trimmed = instructionsPath.trim()
+  if (!trimmed || path.isAbsolute(trimmed)) {
+    return null
+  }
+  const canonicalRoot = await fs.realpath(primaryRootPath).catch(() => null)
+  if (!canonicalRoot || (discovered && isWslBackedPath(canonicalRoot))) {
+    return null
+  }
+  const candidatePath = path.resolve(canonicalRoot, trimmed)
+  const stat = await fs.lstat(candidatePath).catch(() => null)
+  if (!stat || stat.isSymbolicLink() || !stat.isFile()) {
+    return null
+  }
+  const canonicalCandidate = await fs.realpath(candidatePath).catch(() => null)
+  if (!canonicalCandidate || !isCanonicalPathContained(canonicalCandidate, canonicalRoot)) {
+    return null
+  }
+  const fh = await fs.open(canonicalCandidate, 'r').catch(() => null)
+  if (!fh) {
+    return null
+  }
+  try {
+    const buffer = Buffer.allocUnsafe(MAX_PROJECT_INSTRUCTIONS_BYTES)
+    const { bytesRead } = await fh.read(buffer, 0, MAX_PROJECT_INSTRUCTIONS_BYTES, 0)
+    const text = buffer.subarray(0, bytesRead).toString('utf8').trim()
+    return text.length > 0 ? text : null
+  } catch {
+    return null
+  } finally {
+    await fh.close().catch(() => undefined)
+  }
 }

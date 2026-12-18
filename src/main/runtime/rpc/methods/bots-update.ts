@@ -1,5 +1,7 @@
 // `bots.update`: the owner-only fields refused to anyone else, then the update and what follows it.
 import type { BotUpdateParams } from '../../../../shared/rpc-contract/bots-params'
+import { matchesAgentsMdBinding } from '../../../../shared/bots/bot-project-agents-md'
+import { currentAgentsMdBinding } from '../../../bots/bot-project-session-context'
 import { ownerOnly } from './bots-caller-gates'
 import { botShareScopedView } from '../../../bots/team-share/bot-share-scoped-view'
 import { dropUnreadBotRequests } from './orchestration/messaging/bot-request-outcome'
@@ -71,6 +73,19 @@ export async function updateBot(params: BotUpdateParams, context: RpcContext) {
   let projectChanged = false
   const prior: { setup: Pick<Bot, 'agent' | 'launch'> | null } = { setup: null }
   const bot = await context.runtime.bots.update(params.botId, (current) => {
+    // Check inside the controller queue. A previously rendered switch may now refer to another checkout.
+    if (
+      u.loadProjectAgentsMd &&
+      ((u.projectId !== undefined && u.projectId !== current.projectId) ||
+        !matchesAgentsMdBinding(
+          u.loadProjectAgentsMd,
+          currentAgentsMdBinding(current, context.runtime.requireStore())
+        ))
+    ) {
+      throw new InvalidArgumentError(
+        'The bound repository changed or is unavailable. Refresh the project before enabling AGENTS.md.'
+      )
+    }
     prior.setup = { agent: current.agent, ...(current.launch ? { launch: current.launch } : {}) }
     const normalized = normalizeBotProjectUpdate(current.projectId, params.updates)
     projectChanged =

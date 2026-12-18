@@ -7,7 +7,7 @@ import type { Repo } from '../../shared/repository/repo-types'
 import { makeTestBot } from './bot.test-fixture'
 import { appendBotBoundProjectInstructions } from './bot-project-session-context'
 
-it('does not discover local AGENTS.md when a second host owns the same repo ID', async ({
+it('only delivers discovered AGENTS.md while the same local repository remains trusted and unambiguous', async ({
   onTestFinished
 }) => {
   const path = await mkdtemp(join(tmpdir(), 'orca-bot-instructions-'))
@@ -25,22 +25,23 @@ it('does not discover local AGENTS.md when a second host owns the same repo ID',
   const { projects, setups } = projectHostSetupProjectionFromRepos(repos)
   const bot = makeTestBot({
     projectId: projects[0].id,
-    loadProjectAgentsMd: true,
+    loadProjectAgentsMd: { projectId: projects[0].id, repoId: 'api', path, addedAt: 1 },
     chatSessionId: 'home'
   })
   const instructions = () =>
     appendBotBoundProjectInstructions(
       'base',
       bot,
-      {
+      () => ({
         getBots: () => [bot],
         getRepo: (id) => repos.find((entry) => entry.id === id),
         getRepos: () => repos,
         getProjects: () => [...projects],
         getProjectHostSetups: () => [...setups]
-      },
+      }),
       {
         sessionId: 'home',
+        providerHandleChain: [],
         location: {
           workspaceId: 'folder:w1',
           workspaceKind: 'folder',
@@ -51,6 +52,14 @@ it('does not discover local AGENTS.md when a second host owns the same repo ID',
     )
 
   expect(await instructions()).toContain('local-only guidance')
+  // Re-registering a checkout under the same project and repo IDs needs fresh consent.
+  repo.addedAt = 2
+  expect(await instructions()).not.toContain('local-only guidance')
+  repo.addedAt = 1
+  const pending = instructions()
+  repo.agentWorkspaceTrust = 'agent-asks'
+  expect(await pending).not.toContain('local-only guidance')
+  delete repo.agentWorkspaceTrust
   repos.push({ ...repo, executionHostId: 'ssh:other' })
   expect(await instructions()).not.toContain('local-only guidance')
 })

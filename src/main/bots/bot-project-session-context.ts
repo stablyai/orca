@@ -1,7 +1,6 @@
-import fs from 'node:fs/promises'
-import path from 'node:path'
 import type { NewChatPermissionSettings } from '../../shared/agent-launch/permissions/agent-chat-permission-mode'
 import type { AgentSessionRecord } from '../../shared/agent-session/lifecycle/agent-session-record'
+import { agentsMdBinding, matchesAgentsMdBinding } from '../../shared/bots/bot-project-agents-md'
 import { botHomeOfSession } from '../../shared/bots/bot-home-of'
 import type { Bot } from '../../shared/bot-types'
 import {
@@ -12,9 +11,8 @@ import {
 import type { Project, ProjectHostSetup } from '../../shared/project/project-types'
 import type { Repo } from '../../shared/repository/repo-types'
 import { folderWorkspaceKey } from '../../shared/workspace/identity/workspace-scope'
-import { isCanonicalPathContained } from '../runtime/workspaces/task-folder/task-folder-symlink'
 import type { botEffectiveLaunchOptions } from './bot-start-options'
-import { canDiscoverAgentsMd } from './bot-project-agents-md'
+import { canDiscoverAgentsMd, readBoundedProjectInstructions } from './bot-project-agents-md'
 import type { BotProjectRuntimeEnvStore } from './bot-project-runtime-env'
 
 export type BotSessionStore = BotProjectRuntimeEnvStore & {
@@ -25,8 +23,6 @@ export type BotSessionStore = BotProjectRuntimeEnvStore & {
       agentWorkspaceTrustEnabled?: boolean
     }
 }
-
-const MAX_PROJECT_INSTRUCTIONS_BYTES = 32_768
 
 function findBoundProject(
   bot: Pick<Bot, 'projectId'>,
@@ -191,51 +187,45 @@ function isLocalMemberSource(member: { sourcePath?: string; sourceHostId?: strin
   )
 }
 
-async function readBoundedProjectInstructions(
-  primaryRootPath: string,
-  instructionsPath: string
-): Promise<string | null> {
-  const trimmed = instructionsPath.trim()
-  if (!trimmed || path.isAbsolute(trimmed)) {
-    return null
+export function currentAgentsMdBinding(bot: Pick<Bot, 'projectId'>, store: BotSessionStore) {
+  const project = findBoundProject(bot, store)
+  if (!project) {
+    return undefined
   }
-  const canonicalRoot = await fs.realpath(primaryRootPath).catch(() => null)
-  if (!canonicalRoot) {
-    return null
-  }
-  const candidatePath = path.resolve(canonicalRoot, trimmed)
-  const stat = await fs.lstat(candidatePath).catch(() => null)
-  if (!stat || stat.isSymbolicLink() || !stat.isFile()) {
-    return null
-  }
-  const canonicalCandidate = await fs.realpath(candidatePath).catch(() => null)
-  if (!canonicalCandidate || !isCanonicalPathContained(canonicalCandidate, canonicalRoot)) {
-    return null
-  }
-  const fh = await fs.open(canonicalCandidate, 'r').catch(() => null)
-  if (!fh) {
-    return null
-  }
-  try {
-    const buffer = Buffer.allocUnsafe(MAX_PROJECT_INSTRUCTIONS_BYTES)
-    const { bytesRead } = await fh.read(buffer, 0, MAX_PROJECT_INSTRUCTIONS_BYTES, 0)
-    const text = buffer.subarray(0, bytesRead).toString('utf8').trim()
-    return text.length > 0 ? text : null
-  } catch {
-    return null
-  } finally {
-    await fh.close().catch(() => undefined)
-  }
+  const repos = collectProjectLocalRepos(project, store)
+  return canDiscoverAgentsMd(project, repos, store)
+    ? agentsMdBinding(project.id, repos[0])
+    : undefined
+}
+
+type HomeLaunch = Pick<
+  AgentSessionRecord,
+  'sessionId' | 'location' | 'providerHandleChain' | 'forkedFrom' | 'providerSwitchedAtFence'
+>
+
+// Agents that rebuild their preamble on restart still resume the previous conversation.
+function newOwnerHome(
+  bot: Bot,
+  record: HomeLaunch,
+  rootOfSession?: (id: string) => string
+): boolean {
+  return (
+    record.providerHandleChain.length === 0 &&
+    !record.forkedFrom &&
+    record.providerSwitchedAtFence === undefined &&
+    isNativeLocalLocation(record.location) &&
+    record.location.workspaceId === folderWorkspaceKey(bot.folderWorkspaceId) &&
+    botHomeOfSession(bot, record.sessionId, rootOfSession) === 'owner'
+  )
 }
 
 /** Builds a concise Bound Project section (+ optional fenced instructionsPath content) for a bot session's instructions. */
 async function buildBotBoundProjectInstructions(
   project: Project,
-  store: BotSessionStore,
-  explicitPath: string | undefined,
-  discoverAgentsMd: boolean
+  localRepos: Repo[],
+  instructionsPath: string | undefined,
+  discovered: boolean
 ): Promise<string> {
-  const localRepos = collectProjectLocalRepos(project, store)
   const repoById = new Map(localRepos.map((repo) => [repo.id, repo]))
 
   const memberLines: string[] = []
@@ -266,15 +256,12 @@ async function buildBotBoundProjectInstructions(
     sections.push(`Repositories & folders:\n${memberLines.join('\n')}`)
   }
 
-  const instructionsPath =
-    explicitPath ||
-    (discoverAgentsMd && canDiscoverAgentsMd(project, localRepos, store) ? 'AGENTS.md' : null)
   const primaryRoot =
     localRepos[0]?.path ??
     project.members?.find((member) => isLocalMemberSource(member))?.sourcePath ??
     null
   if (instructionsPath && primaryRoot) {
-    const content = await readBoundedProjectInstructions(primaryRoot, instructionsPath)
+    const content = await readBoundedProjectInstructions(primaryRoot, instructionsPath, discovered)
     if (content) {
       sections.push(
         `### Project Instructions (\`${instructionsPath}\`)\n<project-instructions>\n${content}\n</project-instructions>`
@@ -288,33 +275,45 @@ async function buildBotBoundProjectInstructions(
 export async function appendBotBoundProjectInstructions(
   base: string | null,
   bot: Bot | null,
-  store: BotSessionStore,
-  record: Pick<AgentSessionRecord, 'sessionId' | 'location'>,
+  getStore: () => BotSessionStore,
+  record: HomeLaunch,
   rootOfSession?: (id: string) => string
 ): Promise<string | null> {
   if (!base || !bot?.projectId) {
     return base
   }
+  const store = getStore()
   const project = findBoundProject(bot, store)
   if (!project) {
     return base
   }
-  const explicitPath = project.config?.instructionsPath?.trim()
-  const discoverAgentsMd =
-    !explicitPath &&
-    bot.loadProjectAgentsMd === true &&
-    isNativeLocalLocation(record.location) &&
-    botHomeOfSession(bot, record.sessionId, rootOfSession) === 'owner'
+  const repos = collectProjectLocalRepos(project, store)
+  const explicit = project.config?.instructionsPath?.trim()
+  const source =
+    !explicit &&
+    bot.loadProjectAgentsMd &&
+    newOwnerHome(bot, record, rootOfSession) &&
+    canDiscoverAgentsMd(project, repos, store)
+      ? agentsMdBinding(project.id, repos[0])
+      : undefined
+  const discover = matchesAgentsMdBinding(bot.loadProjectAgentsMd, source)
   const projectBlock = await buildBotBoundProjectInstructions(
     project,
-    store,
-    explicitPath,
-    discoverAgentsMd
+    repos,
+    discover ? 'AGENTS.md' : explicit,
+    discover
   )
-  // The owner may have switched projects or withdrawn consent while the file was being read.
-  if (discoverAgentsMd) {
-    const current = store.getBots?.().find((entry) => entry.id === bot.id)
-    if (current?.projectId !== bot.projectId || !current.loadProjectAgentsMd) {
+  if (discover) {
+    // Re-read the entire decision after I/O. The same project ID can now point at another checkout.
+    const latest = getStore()
+    const current = latest.getBots?.().find((entry) => entry.id === bot.id)
+    if (
+      !current ||
+      !newOwnerHome(current, record, rootOfSession) ||
+      !matchesAgentsMdBinding(current.loadProjectAgentsMd, source) ||
+      !matchesAgentsMdBinding(currentAgentsMdBinding(current, latest), source) ||
+      findBoundProject(current, latest)?.config?.instructionsPath?.trim()
+    ) {
       return base
     }
   }

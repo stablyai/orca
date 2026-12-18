@@ -1,4 +1,5 @@
 import * as z from 'zod'
+import { BotProjectAgentsMdSchema } from './bot-project-agents-md'
 import { BotImportedFromSchema } from './bot-import'
 import { BotSharedFromSchema } from './bot-shared-from'
 import { AGENT_CHAT_PERMISSION_MODES } from '../agent-launch/permissions/agent-chat-permission-mode'
@@ -232,7 +233,7 @@ export const BotSchema = lazyZodSchema(() =>
     /** Optional bound Project id; absent keeps the bot as a standalone folder bot. Older hosts drop it. */
     projectId: z.string().min(1).max(256).optional().catch(undefined),
     /** Discover root AGENTS.md for the owner's Home Chat on this binding only. */
-    loadProjectAgentsMd: z.boolean().optional().catch(undefined),
+    loadProjectAgentsMd: BotProjectAgentsMdSchema.optional().catch(undefined),
     /** Explicit owner-approved subset of the bound Project's declared secret names this bot may use.
      *  Absent or malformed reads as none — never ambient inheritance. */
     projectSecretGrants: z.array(z.string().min(1).max(128)).max(100).optional().catch([]),

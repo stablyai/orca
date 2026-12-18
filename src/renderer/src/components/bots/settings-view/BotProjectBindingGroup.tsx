@@ -3,7 +3,12 @@ import { BOTS_PROJECT_AGENTS_MD_RUNTIME_CAPABILITY } from '../../../../../shared
 import { useBotHostHas } from '@/lib/bot-host-status'
 import type { Bot } from '../../../../../shared/bot-types'
 import type { BotUpdateParams } from '../../../../../shared/rpc-contract/bots-params'
-import { useAppStoreKey } from '@/store/use-app-store-keys'
+import {
+  agentsMdBinding,
+  matchesAgentsMdBinding
+} from '../../../../../shared/bots/bot-project-agents-md'
+import { getRepoExecutionHostId } from '../../../../../shared/execution-host/execution-host'
+import { useAppStoreFields, useAppStoreKey } from '@/store/use-app-store-keys'
 import { useTranslate } from '@/i18n/use-translate'
 import {
   Select,
@@ -32,6 +37,28 @@ export function BotProjectBindingGroup({
   const agentsLabel = t('bots.settingsView.loadProjectAgentsMd', 'Load project AGENTS.md')
   const projects = useAppStoreKey('projects')
   const boundProject = projects.find((entry) => entry.id === bot.projectId) ?? null
+  const repo = useAppStoreFields(['repos', 'projectHostSetups'], ({ repos, projectHostSetups }) => {
+    if (!boundProject || !supportsAgentsMd) {
+      return undefined
+    }
+    const ids = new Set(boundProject.sourceRepoIds)
+    for (const member of boundProject.members ?? []) {
+      if (member.repoId) {
+        ids.add(member.repoId)
+      }
+    }
+    for (const setup of projectHostSetups) {
+      if (setup.projectId === boundProject.id) {
+        ids.add(setup.repoId)
+      }
+    }
+    const candidates = repos.filter(
+      (row) => ids.has(row.id) && getRepoExecutionHostId(row) === bot.hostId
+    )
+    return ids.size === 1 && candidates.length === 1 ? candidates[0] : undefined
+  })
+  const binding = boundProject && repo ? agentsMdBinding(boundProject.id, repo) : undefined
+  const granted = matchesAgentsMdBinding(bot.loadProjectAgentsMd, binding)
   const declaredSecrets = boundProject?.config?.secretDeclarations ?? []
   const grantedSet = new Set(bot.projectSecretGrants ?? [])
 
@@ -98,9 +125,14 @@ export function BotProjectBindingGroup({
           end={
             <Switch
               size="compact"
-              checked={bot.loadProjectAgentsMd === true}
+              checked={binding ? granted : !!bot.loadProjectAgentsMd}
+              disabled={!binding && !bot.loadProjectAgentsMd}
               aria-label={agentsLabel}
-              onCheckedChange={(checked) => void update({ loadProjectAgentsMd: checked })}
+              onCheckedChange={(checked) => {
+                if (!checked || binding) {
+                  void update({ loadProjectAgentsMd: checked ? binding : false })
+                }
+              }}
             />
           }
         />
