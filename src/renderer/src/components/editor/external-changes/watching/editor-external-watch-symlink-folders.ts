@@ -27,7 +27,10 @@ export class SymlinkedTabFolderWatches {
   private readonly plan: SymlinkWatchPlan
   private handOver: ((payload: FsChangedPayload) => void) | undefined
 
-  constructor(onWatchError: (target: EditorExternalWatchTarget, error: unknown) => void) {
+  constructor(
+    onWatchError: (target: EditorExternalWatchTarget, error: unknown) => void,
+    private readonly onLinked: () => void = () => {}
+  ) {
     this.plan = new SymlinkWatchPlan(
       (key) => this.openPaths.has(key),
       onWatchError,
@@ -95,9 +98,16 @@ export class SymlinkedTabFolderWatches {
           // Why: the tab may have closed, or the hook unmounted, while main answered.
           if (link && this.folders.get(key) === folder) {
             this.plan.link(folder, link, heldWatchRoots)
+            this.onLinked()
           }
         })
     }
+  }
+
+  /** Whether this tab folder sits behind a link, so a watch here reports changes to its files. */
+  watchesFolder(folderPath: string): boolean {
+    const key = normalizeRuntimePathForComparison(folderPath)
+    return [...this.folders.values()].some((f) => f.key === key && f.candidates !== undefined)
   }
 
   /** Workspaces whose tabs a payload from one of these folder watches belongs to. */

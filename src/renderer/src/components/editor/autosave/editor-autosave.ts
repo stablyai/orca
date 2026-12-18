@@ -35,6 +35,8 @@ export type EditorPathMutationTarget = {
   relativePath: string
   runtimeEnvironmentId?: string | null
   allowLocalWindowsWslAliases?: true
+  /** Set for a single-file watch: only tabs on this path match, never diffs keyed by `relativePath`. */
+  documentPath?: string
   indexedOpenFiles?: {
     matches: (openFiles: OpenFile[]) => OpenFile[]
   }
@@ -171,7 +173,7 @@ export function getOpenFilesForExternalFileChange(
           areLocalWindowsWslPathAliases(file.filePath, absolutePath))
       )
     }
-    if (file.mode === 'diff') {
+    if (file.mode === 'diff' && !target.documentPath) {
       return (
         (file.diffSource === 'unstaged' || file.diffSource === 'staged') &&
         file.relativePath === target.relativePath

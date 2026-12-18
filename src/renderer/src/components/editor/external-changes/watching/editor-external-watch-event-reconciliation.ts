@@ -67,6 +67,8 @@ export function buildEditorExternalWatchEventHandler(
     runtimeEnvironmentId?: string | null,
     onlyTarget?: EditorExternalWatchTarget
   ) => void
+  /** A single-file watch's change: only its tab reconciles, without workspace consumers or link copies. */
+  reconcileFileWatch: (payload: FsChangedPayload, target: EditorExternalWatchTarget) => void
   dispose: () => void
 } {
   const pendingDeletes = new Map<string, PendingDelete>()
@@ -148,6 +150,7 @@ export function buildEditorExternalWatchEventHandler(
       worktreeId: target.worktreeId,
       worktreePath: target.worktreePath,
       runtimeEnvironmentId: target.runtimeEnvironmentId,
+      documentPath: target.documentPath,
       ...getLocalWindowsWslAliasOption(target)
     })
     supersedeOverflowProbesForBatch(batchPaths, openFilesAtStart)
@@ -262,6 +265,7 @@ export function buildEditorExternalWatchEventHandler(
         worktreePath: target.worktreePath,
         relativePath: change.relativePath,
         runtimeEnvironmentId: target.runtimeEnvironmentId,
+        documentPath: target.documentPath,
         ...getLocalWindowsWslAliasOption(target)
       }
       Object.defineProperty(notification, 'indexedOpenFiles', {
@@ -315,15 +319,11 @@ export function buildEditorExternalWatchEventHandler(
   }
 
   const dispose = (): void => {
-    for (const pending of pendingDeletes.values()) {
-      clearTimeout(pending.timer)
-    }
+    pendingDeletes.forEach((pending) => clearTimeout(pending.timer))
     pendingDeletes.clear()
-    for (const timer of folderDeleteTimers) {
-      clearTimeout(timer)
-    }
+    folderDeleteTimers.forEach((timer) => clearTimeout(timer))
     folderDeleteTimers.clear()
   }
 
-  return { handleFsChanged, dispose }
+  return { handleFsChanged, reconcileFileWatch: reconcileTarget, dispose }
 }

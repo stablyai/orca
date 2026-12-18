@@ -1,0 +1,232 @@
+// @vitest-environment happy-dom
+// Guards #69640: only on-screen files outside the workspace watch get a file watch, and showing one reloads it only when it changed.
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { useAppStore } from '@/store'
+import { makeWorktree } from '@/store/slices/worktrees/worktree.test-fixture'
+import {
+  getOpenFilesForExternalFileChange,
+  ORCA_EDITOR_EXTERNAL_FILE_CHANGE_EVENT,
+  type EditorPathMutationTarget
+} from '@/components/editor/autosave/editor-autosave'
+import {
+  countIo,
+  expectIoAtScale
+} from '../../../../../../shared/testing/operation-count.test-support'
+import type {
+  FileChangedPayload,
+  FileWatchApi,
+  FileWatchSnapshot
+} from '../../../../../../shared/file-watch/file-watch-types'
+import type { Tab } from '../../../../../../shared/workspace-layout/tab-groups/tab-types'
+import { buildEditorExternalWatchEventHandler } from './editor-external-watch-event-reconciliation'
+import { selectVisibleFileWatchTargets } from './editor-visible-file-watch-targets'
+import { VisibleFileWatches } from './editor-visible-file-watches'
+
+const WORKSPACE = 'R1::/repo'
+const initial = useAppStore.getState()
+const io = countIo()
+const disk = new Map<string, FileWatchSnapshot>()
+let listener: ((payload: FileChangedPayload) => void) | undefined
+let reloads: string[][] = []
+let watches: VisibleFileWatches
+let dispose: () => void
+
+const bound = (stamp: string, identity = 'ino-1'): FileWatchSnapshot => ({
+  state: 'bound',
+  identity,
+  stamp
+})
+
+const fsApi: FileWatchApi = {
+  watchFile: io.wrap('rpc', async ({ filePath }) => ({
+    status: 'watching' as const,
+    snapshot: disk.get(filePath) ?? bound('initial')
+  })),
+  unwatchFile: io.wrap('rpc', async () => undefined),
+  onFileChanged: (callback) => {
+    listener = callback
+    return () => (listener = undefined)
+  }
+}
+
+function onReload(event: Event): void {
+  const detail = (event as CustomEvent<EditorPathMutationTarget>).detail
+  const files = getOpenFilesForExternalFileChange(useAppStore.getState().openFiles, detail)
+  reloads.push(files.map((file) => file.filePath))
+}
+
+function tab(id: string, groupId: string, entityId: string): Tab {
+  return {
+    id,
+    entityId,
+    groupId,
+    worktreeId: WORKSPACE,
+    contentType: 'editor',
+    label: id,
+    customLabel: null,
+    color: null,
+    sortOrder: 0,
+    createdAt: 0
+  }
+}
+
+/** Opens these outside files as tabs, and shows the given one in each editor group. */
+function openFiles(paths: string[], shown: string[]): void {
+  useAppStore.setState({
+    repos: [{ id: 'R1', path: '/repo', displayName: 'R1', badgeColor: '#000', addedAt: 0 }],
+    worktreesByRepo: { R1: [makeWorktree({ id: WORKSPACE, repoId: 'R1', path: '/repo' })] },
+    activeWorktreeId: WORKSPACE,
+    openFiles: paths.map((filePath) => ({
+      id: filePath,
+      filePath,
+      relativePath: filePath,
+      worktreeId: WORKSPACE,
+      language: 'markdown',
+      isDirty: false,
+      mode: 'edit' as const
+    })),
+    unifiedTabsByWorktree: {
+      [WORKSPACE]: shown.flatMap((_shownPath, group) =>
+        paths.map((filePath) => tab(`g${group}:${filePath}`, `g${group}`, filePath))
+      )
+    }
+  })
+  show(shown)
+}
+
+function show(shown: string[]): void {
+  useAppStore.setState({
+    groupsByWorktree: {
+      [WORKSPACE]: shown.map((path, group) => ({
+        id: `g${group}`,
+        worktreeId: WORKSPACE,
+        activeTabId: `g${group}:${path}`,
+        tabOrder: []
+      }))
+    }
+  })
+  syncWatches()
+}
+
+function syncWatches(): void {
+  const state = useAppStore.getState()
+  watches.sync(
+    selectVisibleFileWatchTargets(state, () => false, 0),
+    state.openFiles
+  )
+}
+
+async function settle(): Promise<void> {
+  await vi.advanceTimersByTimeAsync(1_000)
+}
+
+beforeEach(() => {
+  vi.useFakeTimers()
+  vi.stubGlobal('navigator', { userAgent: 'Mozilla/5.0 (X11; Linux x86_64)' })
+  ;(window as unknown as { api: { fs: FileWatchApi } }).api = { fs: fsApi }
+  window.addEventListener(ORCA_EDITOR_EXTERNAL_FILE_CHANGE_EVENT, onReload)
+  const handler = buildEditorExternalWatchEventHandler(() => [])
+  dispose = handler.dispose
+  watches = new VisibleFileWatches(handler.reconcileFileWatch)
+  reloads = []
+  disk.clear()
+})
+
+afterEach(() => {
+  watches.dispose()
+  dispose()
+  window.removeEventListener(ORCA_EDITOR_EXTERNAL_FILE_CHANGE_EVENT, onReload)
+  useAppStore.setState(initial, true)
+  vi.unstubAllGlobals()
+  vi.useRealTimers()
+})
+
+describe('visible file watches', () => {
+  it('watches only the shown file of N open outside files', async () => {
+    await expectIoAtScale(
+      (size) => Array.from({ length: size + 1 }, (_, index) => `/outside/f${index}.md`),
+      async (paths) => {
+        openFiles(paths, [paths[0]])
+        await settle()
+      },
+      { n: 200, ceiling: { fs: 0, rpc: 1, sql: 0 }, io, cleanup: () => watches.sync(new Map(), []) }
+    )
+  })
+
+  it('reloads a shown file once on first show, then only when it changed', async () => {
+    const paths = Array.from({ length: 201 }, (_, index) => `/outside/f${index}.md`)
+    openFiles(paths, [paths[0]])
+    await settle()
+    // First show: the panel's own read, plus one reload because no earlier snapshot proves it fresh.
+    expect(reloads).toEqual([[paths[0]]])
+
+    let before = io.read()
+    useAppStore.setState({
+      activeWorktreeId: WORKSPACE,
+      openFiles: [...useAppStore.getState().openFiles]
+    })
+    syncWatches()
+    await settle()
+    expect(io.delta(before).rpc).toBe(0)
+
+    show([paths[1]])
+    await settle()
+    reloads = []
+    before = io.read()
+    show([paths[0]])
+    await settle()
+    // Shown again unchanged: one watch and one release, no reload.
+    expect(io.delta(before).rpc).toBe(2)
+    expect(reloads).toEqual([])
+
+    disk.set(paths[1], bound('written while hidden'))
+    show([paths[1]])
+    await settle()
+    expect(reloads).toEqual([[paths[1]]])
+  })
+
+  it('reloads once per write and per atomic save, with one watch for two splits', async () => {
+    const path = '/outside/notes.md'
+    const before = io.read()
+    openFiles([path], [path, path])
+    await settle()
+    expect(io.delta(before).rpc).toBe(1)
+    reloads = []
+
+    listener?.({ filePath: path, kind: 'update', snapshot: bound('write') })
+    await settle()
+    expect(reloads).toEqual([[path]])
+    for (const identity of ['ino-2', 'ino-3']) {
+      listener?.({ filePath: path, kind: 'update', snapshot: bound('save', identity) })
+      await settle()
+    }
+    expect(reloads).toHaveLength(3)
+  })
+
+  it('shows a deleted file as deleted and clears it when the file returns', async () => {
+    const path = '/outside/gone.md'
+    openFiles([path], [path])
+    await settle()
+    reloads = []
+
+    listener?.({ filePath: path, kind: 'delete', snapshot: { state: 'missing' } })
+    await settle()
+    expect(useAppStore.getState().openFiles[0].externalMutation).toBe('deleted')
+
+    listener?.({ filePath: path, kind: 'update', snapshot: bound('back', 'ino-9') })
+    await settle()
+    expect(useAppStore.getState().openFiles[0].externalMutation).toBeFalsy()
+    expect(reloads).toEqual([[path]])
+  })
+
+  it('releases every watch when the workspace no longer shows the file', async () => {
+    const path = '/outside/a.md'
+    openFiles([path], [path])
+    await settle()
+    const before = io.read()
+    useAppStore.setState({ activeWorktreeId: null })
+    syncWatches()
+    expect(io.delta(before).rpc).toBe(1)
+    expect(selectVisibleFileWatchTargets(useAppStore.getState(), () => false, 0).size).toBe(0)
+  })
+})

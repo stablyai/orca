@@ -6,6 +6,7 @@ import {
 } from '../../../../../../shared/file-access/cross-platform-path'
 import { isWslUncPath } from '../../../../../../shared/file-access/wsl-paths'
 import type { FsChangedPayload } from '../../../../../../shared/file-watch/filesystem-change-event'
+import { isCoveredByRecursiveWatch } from './editor-external-watch-symlink-coverage'
 import {
   getOpenFileRuntimeOwner,
   type EditorExternalWatchTarget
@@ -29,6 +30,16 @@ export class SymlinkedTabFiles {
   private readonly pendingByRoot = new Map<string, [tabId: string, entry: LinkEntry][]>()
   private rootsTargets: readonly EditorExternalWatchTarget[] | null = null
   private rootsByWorktreeId = new Map<string, string[]>()
+
+  constructor(private readonly onResolved: () => void = () => {}) {}
+
+  /** Whether this tab is a link whose target the workspace watch reports on, copied to the tab here. */
+  watchesTab(tabId: string): boolean {
+    const entry = this.links.get(tabId)
+    return (
+      entry?.targetKey !== undefined && isCoveredByRecursiveWatch(entry.targetKey, entry.rootPath)
+    )
+  }
 
   /** Checks each newly opened local tab once and forgets closed ones. */
   sync(openFiles: AppState['openFiles'], targets: readonly EditorExternalWatchTarget[]): void {
@@ -174,6 +185,7 @@ export class SymlinkedTabFiles {
               this.links.delete(tabId)
             }
           }
+          this.onResolved()
         })
     }
     this.pendingByRoot.clear()

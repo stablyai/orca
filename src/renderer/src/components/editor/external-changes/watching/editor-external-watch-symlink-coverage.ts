@@ -14,6 +14,20 @@ const IGNORED_WATCH_DIRS = new Set([
   'Group Containers'
 ])
 const IGNORED_WATCH_DIRS_FOLDED = new Set([...IGNORED_WATCH_DIRS].map((name) => name.toLowerCase()))
+const RECURSIVE_IGNORE_DIRS = new Set(WATCHER_IGNORE_DIRS)
+const RECURSIVE_IGNORE_DIRS_FOLDED = new Set(WATCHER_IGNORE_DIRS.map((name) => name.toLowerCase()))
+
+/** Whether a workspace watch on `rootPath` reports changes to `filePath`: inside it and below no folder it skips. */
+export function isCoveredByRecursiveWatch(filePath: string, rootPath: string): boolean {
+  const relative = relativePathInsideRoot(rootPath, filePath)
+  // Why WSL: its watcher has its own coverage rules, and main cannot watch a WSL file on its own.
+  if (!relative || isWslUncPath(filePath)) {
+    return relative !== null
+  }
+  const foldCase = isCaseInsensitiveRuntimeRoot(rootPath)
+  const ignored = foldCase ? RECURSIVE_IGNORE_DIRS_FOLDED : RECURSIVE_IGNORE_DIRS
+  return !relative.split('/').some((name) => ignored.has(foldCase ? name.toLowerCase() : name))
+}
 
 /**
  * Folders from `from` down to `path`, outermost first and in `path`'s own spelling, whose recursive watch reports

@@ -24,6 +24,8 @@ type WatchScope = {
   worktreePath: string
   runtimeEnvironmentId: string | null
   allowLocalWindowsWslAliases?: true
+  /** A single-file watch: only edit and preview tabs on that path match, never diffs keyed by a relative path. */
+  documentPath?: string
 }
 
 type IndexedOpenFile = {
@@ -109,6 +111,9 @@ class IndexedOpenFileLookup {
         file.worktreeId !== scope.worktreeId ||
         openFileRuntimeOwner(file) !== scope.runtimeEnvironmentId
       ) {
+        continue
+      }
+      if (file.mode === 'diff' && scope.documentPath !== undefined) {
         continue
       }
       if (
