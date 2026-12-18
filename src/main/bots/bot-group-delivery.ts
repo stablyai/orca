@@ -3,7 +3,6 @@ import type { z } from 'zod'
 import type { BotGroupMessage, BotGroupSend, BotGroupTurn } from '../../shared/bots/bot-group'
 import { isBotGroupPersonPost } from '../../shared/bots/bot-group-turn-takeovers'
 import { botGroupAudience } from '../../shared/bots/bot-group-mentions'
-import { titleThread } from './bot-group-thread-rename'
 import { stripSentImagePromptMarkers } from '../../shared/native-chat/transcript/images/native-chat-sent-image-prompt-markers'
 import { runKeyedSerializedOperation } from '../../shared/concurrency/keyed-serialized-operations'
 import { agentSessionSendBodyFingerprint } from '../../shared/agent-session/requests/structured-agent-session-send-mutation'
@@ -23,6 +22,7 @@ import { settleDeadGroupMailTurns } from './bot-group-dead-mail-turns'
 import { reserveGroupTurns } from './bot-group-turn-reservation'
 import { assertTurnActive, recordTurnError } from './bot-group-stopped-turn'
 import { botGroupTurnBody } from './bot-group-turn-body'
+import { seedBotGroupThreadTitle } from './bot-group-thread-ai-title'
 import { sendGroupTurnInMode } from './bot-group-follow-up-delivery'
 import { deliverRemoteAsks } from './bot-group-remote'
 import { collectRemoteAnswers, presentPageAnswers } from './bot-group-remote-answers'
@@ -116,7 +116,7 @@ export async function sendBotGroupMessage(
       botGroupMessageSummary
     )
     if (input.threadId) {
-      titleThread(groups, input.threadId, stored)
+      seedBotGroupThreadTitle(groups, input.threadId, stored)
     }
     remoteBodies = remote?.bodies ?? null
     return stored

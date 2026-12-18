@@ -1,9 +1,8 @@
 import type { z } from 'zod'
-import { cutBotGroupThreadTitle, type BotGroupMessage } from '../../shared/bots/bot-group-schema'
 import { botGroupRoom, type BotGroup, type BotGroupRenameThread } from '../../shared/bots/bot-group'
 import { runKeyedSerializedOperation } from '../../shared/concurrency/keyed-serialized-operations'
-import { botGroupMessageSummary } from './bot-group-attachments'
 import type { BotGroupRuntime } from './bot-group-runtime'
+import { dropPendingThreadTitle } from './bot-group-thread-ai-title'
 
 /** A thread's own name, which its first post then keeps. Like that name, it is no roster change,
  *  so the revision stays and posts composed before it still send. */
@@ -15,6 +14,7 @@ export function renameBotGroupThread(
     const previous = groups.store.get(input.groupId)
     // Refuses a thread that is no longer in the group.
     botGroupRoom(previous, input.threadId)
+    dropPendingThreadTitle(groups, input.groupId, input.threadId)
     const group: BotGroup = {
       ...previous,
       threads: previous.threads?.map((thread) =>
@@ -25,25 +25,4 @@ export function renameBotGroupThread(
     groups.changed(input.groupId)
     return group
   })
-}
-
-/** A thread is named by its first post, cut to one line, unless its owner named it first. */
-export function titleThread(
-  groups: BotGroupRuntime,
-  threadId: string,
-  message: BotGroupMessage
-): void {
-  const group = groups.store.get(message.groupId)
-  if (group.threads?.find((thread) => thread.id === threadId)?.title) {
-    return
-  }
-  const title = cutBotGroupThreadTitle(botGroupMessageSummary(message))
-  const titled = {
-    ...group,
-    threads: group.threads?.map((thread) =>
-      thread.id === threadId ? { ...thread, title } : thread
-    )
-  }
-  groups.store.put(titled)
-  groups.named(titled)
 }
