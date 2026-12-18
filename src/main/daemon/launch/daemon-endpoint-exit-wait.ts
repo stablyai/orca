@@ -18,14 +18,14 @@ export async function isDaemonProcessConfirmedExited(
   options?: {
     acceptUnlinkedAfterRetire?: boolean
     onLiveOwner?: (owner: incarnation.DaemonPidOwner) => void
+    onKnownPidExited?: () => void
   }
 ): Promise<boolean> {
-  if (
-    !options?.acceptUnlinkedAfterRetire &&
-    knownPid !== undefined &&
-    procInspect.inspectProcessLiveness(knownPid).status !== 'exited'
-  ) {
-    return false
+  if (!options?.acceptUnlinkedAfterRetire && knownPid !== undefined) {
+    if (procInspect.inspectProcessLiveness(knownPid).status !== 'exited') {
+      return false
+    }
+    options?.onKnownPidExited?.()
   }
   // Always inspect pidPath too so a concurrent fresh replacement daemon's live PID is never treated as exited,
   // and fenced-unlink any leftover exited record so publishDaemonPidFile (flag: 'wx') cannot hit EEXIST.
@@ -141,7 +141,8 @@ async function confirmPidDeadOrReplaced(
   knownPid: number | undefined,
   target: incarnation.DaemonPidOwner | null | undefined,
   acceptUnlinkedAfterRetire?: boolean,
-  anyLiveIsReplaced = false
+  anyLiveIsReplaced = false,
+  onKnownPidExited?: () => void
 ): Promise<{ status: 'exited' | 'replaced' | null; owner?: incarnation.DaemonPidOwner }> {
   const liveOther = await readDifferentLiveOwnerInPidFile(pidPath, knownPid, target)
   if (liveOther) {
@@ -156,7 +157,8 @@ async function confirmPidDeadOrReplaced(
   if (
     await isDaemonProcessConfirmedExited(pidPath, knownPid, {
       acceptUnlinkedAfterRetire,
-      onLiveOwner
+      onLiveOwner,
+      onKnownPidExited
     })
   ) {
     return { status: 'exited' }
@@ -204,7 +206,11 @@ export async function waitForShutdownExitOrTakeover(
       pidPath,
       observedPid,
       target,
-      options.acceptUnlinkedAfterRetire
+      options.acceptUnlinkedAfterRetire,
+      false,
+      () => {
+        targetExitedConfirmed = true
+      }
     )
     if (first.status === 'exited') {
       return { status: 'exited', targetExited: true }

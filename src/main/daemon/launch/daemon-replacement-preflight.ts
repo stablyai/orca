@@ -48,18 +48,24 @@ export async function prepareDaemonReplacement(
       blockedByRestart ||= blocked
       return !blocked
     }
-    if (options.restartOwnerStopped) {
-      return false
-    }
     return (
+      !options.restartOwnerStopped &&
       !!options.restartOwner &&
       !!incumbent &&
       incarnation.sameEndpointIdentity(options.restartOwner, incumbent)
     )
   }
-  const isCanceled = () => !mayReplace()
   const pidPath = getDaemonPidPath(runtimeDir)
-  const probeHealth = () => checkDaemonHealth(socketPath, tokenPath)
+  const observedProbeOwners: incarnation.DaemonPidOwner[] = []
+  const noteProbeOwner = (owner: incarnation.DaemonPidOwner): void => {
+    if (!observedProbeOwners.some((prev) => incarnation.sameEndpointIdentity(prev, owner))) {
+      observedProbeOwners.push(owner)
+    }
+    if (!incumbent || !incarnation.sameEndpointIdentity(incumbent, owner)) {
+      options.onIncumbentReplaced?.(owner, { unprovenLiveOwner: true })
+    }
+  }
+  const probeHealth = () => checkDaemonHealth(socketPath, tokenPath, noteProbeOwner)
   const ownershipError = (message: string) =>
     new DaemonEndpointOwnershipError(
       message,
@@ -125,7 +131,7 @@ export async function prepareDaemonReplacement(
           stalePackagedBundle: reason === 'stale_bundle',
           expectedOwner: expected,
           pidRecordPid: pid,
-          isCanceled,
+          isCanceled: () => !mayReplace(),
           releaseAdoptionClient: options.releaseAdoptionClient,
           takeAdoptionClient: options.takeAdoptionClient,
           preserveDaemon: preserveObserved,
@@ -137,7 +143,7 @@ export async function prepareDaemonReplacement(
     }
     const { cleaned } = await cleanupDaemonForProtocol(runtimeDir, PROTOCOL_VERSION, expected, {
       idleOnly: true,
-      isCanceled,
+      isCanceled: () => !mayReplace(),
       existingClient: options.takeAdoptionClient() ?? undefined,
       onShutdownAccepted: () => {
         trackDaemonReplaced(
@@ -233,7 +239,6 @@ export async function prepareDaemonReplacement(
   }
 
   // Health checks can time out on live daemons; ask for sessions before replacing.
-  let observedSessionOwner: incarnation.DaemonPidOwner | null = null
   const { liveSessionCount, graceRetry } = await preflightGuard.countDaemonSessionsWithGrace({
     countSessions: () =>
       launchPaths.getAliveDaemonSessionCount(
@@ -241,12 +246,7 @@ export async function prepareDaemonReplacement(
         tokenPath,
         recoveryDeadlineMs,
         undefined,
-        (owner) => {
-          observedSessionOwner = owner
-          if (!incumbent || !incarnation.sameEndpointIdentity(incumbent, owner)) {
-            options.onIncumbentReplaced?.(owner, { unprovenLiveOwner: true })
-          }
-        }
+        noteProbeOwner
       ),
     probeSocket: (timeoutMs) => launchPaths.probeDaemonSocket(socketPath, timeoutMs),
     probeTimeoutMs: launchPaths.DAEMON_SOCKET_PROBE_TIMEOUT_MS,
@@ -255,15 +255,14 @@ export async function prepareDaemonReplacement(
     healthRejected: health === 'rejected'
   })
   if (liveSessionCount !== null && liveSessionCount > 0) {
-    const plural = liveSessionCount === 1 ? '' : 's'
     if (health === 'pty-spawn-unhealthy') {
       console.warn(
-        `[daemon] DEGRADED MODE: preserving daemon that failed the PTY spawn health check because it owns ${liveSessionCount} live session${plural}. Existing sessions keep working; fresh terminals run on the local provider WITHOUT daemon persistence until you restart the daemon (Manage Sessions → Restart).`
+        `[daemon] DEGRADED MODE: preserving daemon that failed the PTY spawn health check because it owns ${liveSessionCount} live session${liveSessionCount === 1 ? '' : 's'}. Existing sessions keep working; fresh terminals run on the local provider WITHOUT daemon persistence until you restart the daemon (Manage Sessions → Restart).`
       )
       return preserveObserved('degraded-new-pty-fallback')
     }
     console.warn(
-      `[daemon] Preserving daemon that failed the health check because it owns ${liveSessionCount} live session${plural}`
+      `[daemon] Preserving daemon that failed the health check because it owns ${liveSessionCount} live session${liveSessionCount === 1 ? '' : 's'}`
     )
     return preserveObserved()
   }
@@ -275,8 +274,8 @@ export async function prepareDaemonReplacement(
   if (liveSessionCount === 0) {
     return retireIdle('failed_health_check')
   }
-  if (adoptionIdentity || observedSessionOwner || health === 'pty-spawn-unhealthy') {
-    return reprobeOwner(adoptionIdentity ?? observedSessionOwner ?? pidRecord ?? incumbent)
+  if (adoptionIdentity || observedProbeOwners.length > 0 || health === 'pty-spawn-unhealthy') {
+    return reprobeOwner(...observedProbeOwners, adoptionIdentity, pidRecord, incumbent)
   }
   options.releaseAdoptionClient()
   options.signal?.throwIfAborted()

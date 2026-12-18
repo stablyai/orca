@@ -400,6 +400,83 @@ it('retains live owners across idle [B, missing] waits, lease mismatches, [B, X,
       probe9.mockRestore()
       kill9.mockRestore()
     }
+
+    // 10) Round 47 (2, 3, 4): checkDaemonHealth hello-then-close reports B; reconcileDaemonPidOwnership
+    //     reports live pidPath B even when canonical auth fails; waitForShutdownExitOrTakeover carries
+    //     ESRCH exit proof from isDaemonProcessConfirmedExited across PID reuse when pidPath has live B.
+    const r47HealthB = { pid: 9_570, startedAtMs: 2_000, launchNonce: 'r47-health-B' }
+    await rm(socketPath, { force: true })
+    await writeFile(tokenPath, 'r47-token')
+    const healthSrv = createServer((sock) => {
+      sock.once('data', () => {
+        sock.write(`${JSON.stringify({ type: 'hello', ok: true, daemonIdentity: r47HealthB })}\n`)
+        sock.end()
+      })
+    })
+    await new Promise<void>((resolve) => healthSrv.listen(socketPath, resolve))
+    try {
+      const healthObserved: unknown[] = []
+      expect(
+        await daemonHealth.checkDaemonHealth(
+          socketPath,
+          tokenPath,
+          (owner) => void healthObserved.push(owner)
+        )
+      ).toBe('unreachable')
+      expect(healthObserved).toEqual([expect.objectContaining(r47HealthB)])
+    } finally {
+      await new Promise<void>((resolve) => healthSrv.close(() => resolve()))
+    }
+
+    await rm(socketPath, { force: true })
+    await rm(pidPath, { force: true })
+    publishDaemonPidFile(pidPath, r47HealthB)
+    const kill10 = vi.spyOn(process, 'kill').mockReturnValue(true)
+    const recObs10: unknown[] = []
+    try {
+      await reconcileDaemonPidOwnership(
+        {
+          getDaemonIdentity: () => r46TargetA,
+          socketPath,
+          tokenPath,
+          protocolVersion: 74
+        },
+        pidPath,
+        (owner) => void recObs10.push(owner)
+      )
+      expect(recObs10).toEqual([expect.objectContaining(r47HealthB)])
+    } finally {
+      kill10.mockRestore()
+    }
+
+    let kill10bCalls = 0
+    const kill10b = vi.spyOn(process, 'kill').mockImplementation((pid) => {
+      if (pid === r46TargetA.pid && ++kill10bCalls === 1) {
+        publishDaemonPidFile(pidPath, r47HealthB)
+        throw Object.assign(new Error('ESRCH'), { code: 'ESRCH' })
+      }
+      return true
+    })
+    const probe10b = vi.spyOn(endpointProbe, 'probeSocketConnect').mockResolvedValue('missing')
+    await rm(pidPath, { force: true })
+    try {
+      const res = await waitForShutdownExitOrTakeover(
+        socketPath,
+        pidPath,
+        r46TargetA.pid,
+        r46TargetA,
+        50,
+        { waitForProcessExit: true }
+      )
+      expect(res).toEqual({
+        status: 'replaced',
+        targetExited: true,
+        observedLiveOwner: expect.objectContaining(r47HealthB)
+      })
+    } finally {
+      kill10b.mockRestore()
+      probe10b.mockRestore()
+    }
   } finally {
     cleanupRelocatedSocketDir(dir)
     await rm(dir, { recursive: true, force: true })

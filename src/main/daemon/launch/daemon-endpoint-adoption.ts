@@ -1,5 +1,5 @@
 import { readFile } from 'node:fs/promises'
-import { hasErrorCode } from '../endpoint/identity/daemon-process-inspection'
+import * as procInspect from '../endpoint/identity/daemon-process-inspection'
 import { parseDaemonPidFile } from '../endpoint/identity/daemon-pid-file-parse'
 import { authenticateDaemonEndpoint } from '../transport/client/daemon-endpoint-authentication'
 import { DaemonClient } from '../transport/client/daemon-client'
@@ -80,7 +80,7 @@ export async function beginDaemonAdoption(
   tokenPath: string,
   pidPath: string,
   recoveryDeadlineMs: number,
-  onLiveOwnerObserved?: (owner: DaemonEndpointIdentity) => void
+  onLiveOwnerObserved?: (owner: incarnation.DaemonPidOwner) => void
 ) {
   const initialOwner = await incarnation.readDaemonPidRecordAsync(pidPath)
   let adoptionIdentity: DaemonEndpointIdentity | null = null
@@ -94,9 +94,7 @@ export async function beginDaemonAdoption(
       if (!adoptionIdentity || !incarnation.sameEndpointIdentity(adoptionIdentity, identity)) {
         onLiveOwnerObserved?.(identity)
       }
-      return
-    }
-    if (!observedControlOwners.some((prev) => incarnation.sameEndpointIdentity(prev, identity))) {
+    } else if (!observedControlOwners.some((p) => incarnation.sameEndpointIdentity(p, identity))) {
       observedControlOwners.push(identity)
     }
   }
@@ -142,7 +140,7 @@ export async function holdDaemonAdoptionLease(
     pidPath: string
     connectedClient?: DaemonClient
     expectedIdentity?: DaemonEndpointIdentity
-    onLiveOwnerObserved?: (owner: DaemonEndpointIdentity) => void
+    onLiveOwnerObserved?: (owner: incarnation.DaemonPidOwner) => void
   }
 ): Promise<spawner.DaemonProcessHandle> {
   const { socketPath, tokenPath, pidPath, connectedClient, expectedIdentity } = options
@@ -192,7 +190,7 @@ export async function holdDaemonAdoptionLease(
 export async function reconcileDaemonPidOwnership(
   client: Pick<DaemonClient, 'getDaemonIdentity' | 'socketPath' | 'tokenPath' | 'protocolVersion'>,
   pidPath?: string,
-  onLiveOwnerObserved?: (owner: DaemonEndpointIdentity) => void
+  onLiveOwnerObserved?: (owner: incarnation.DaemonPidOwner) => void
 ): Promise<void> {
   const endpointIdentity = readDaemonEndpointIdentity(client)
   if (!pidPath || !endpointIdentity) {
@@ -202,12 +200,19 @@ export async function reconcileDaemonPidOwnership(
   try {
     observed = await readFile(pidPath, 'utf8')
   } catch (error) {
-    if (!hasErrorCode(error, 'ENOENT')) {
+    if (!procInspect.hasErrorCode(error, 'ENOENT')) {
       return
     }
     observed = null
   }
   const record = observed === null ? null : parseDaemonPidFile(observed)
+  if (
+    record &&
+    !incarnation.sameEndpointIdentity(record, endpointIdentity) &&
+    procInspect.inspectProcessLiveness(record.pid).status !== 'exited'
+  ) {
+    onLiveOwnerObserved?.(record)
+  }
   if (
     record &&
     incarnation.sameEndpointIdentity(record, endpointIdentity) &&
@@ -224,11 +229,10 @@ export async function reconcileDaemonPidOwnership(
   // The original connection can still reach A after B has published the canonical endpoint.
   const canonical = await authenticateDaemonEndpoint(client).catch(() => null)
   const authenticated = readDaemonEndpointIdentity(client)
-  if (canonical && !incarnation.sameEndpointIdentity(endpointIdentity, canonical)) {
-    onLiveOwnerObserved?.(canonical)
-  }
-  if (authenticated && !incarnation.sameEndpointIdentity(endpointIdentity, authenticated)) {
-    onLiveOwnerObserved?.(authenticated)
+  for (const other of [canonical, authenticated]) {
+    if (other && !incarnation.sameEndpointIdentity(endpointIdentity, other)) {
+      onLiveOwnerObserved?.(other)
+    }
   }
   if (
     !canonical ||
@@ -279,10 +283,9 @@ export function takeDaemonAdoptionLeaseRelease(
   handle: spawner.DaemonProcessHandle | null
 ): (() => void) | undefined {
   const release = handle?.releaseAdoptionLease
-  if (!release || !handle) {
-    return undefined
+  if (release && handle) {
+    delete handle.releaseAdoptionLease
   }
-  delete handle.releaseAdoptionLease
   return release
 }
 

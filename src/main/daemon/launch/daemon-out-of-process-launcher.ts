@@ -58,7 +58,7 @@ export function createOutOfProcessLauncher(
       const launchNonce = nonce ?? randomUUID()
       // Prove endpoint directories private and ours before adoption or health probes.
       ensureDaemonSocketDir(socketPath)
-      const onLiveOwnerObserved = (o: DaemonEndpointIdentity) =>
+      const onLiveOwnerObserved: NonNullable<Parameters<typeof beginDaemonAdoption>[4]> = (o) =>
         onIncumbentReplaced?.(o, { unprovenLiveOwner: true })
       const { initialOwner, adoptionIdentity, takeAdoptionClient, releaseAdoptionClient } =
         await beginDaemonAdoption(
