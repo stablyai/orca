@@ -4,10 +4,6 @@ import { WORKTREE_SET_COMMAND_SPEC } from '../specs/worktree-set'
 import { printResult } from '../output/command-result-output'
 import { annotateShown } from './worktree-address-annotation'
 import { formatWorktreeShow } from './workspace-format'
-import {
-  folderIdOfSelector,
-  folderWorkspaceKey
-} from '../../shared/workspace/identity/workspace-scope'
 import type { RuntimeClient } from '../runtime/client'
 import { RuntimeClientError } from '../runtime/connection/types'
 
@@ -39,22 +35,6 @@ export function getNotificationMuteFlag(flags: Map<string, string | boolean>): b
   return mute ? true : unmute ? false : undefined
 }
 
-/** The key the per-workspace mute map uses: the sidebar id, `folder:<id>` for a folder workspace. */
-export async function resolveNotificationMuteKey(
-  client: RuntimeClient,
-  selector: string
-): Promise<string> {
-  const folderId = folderIdOfSelector(selector)
-  if (folderId !== undefined) {
-    return folderWorkspaceKey(folderId)
-  }
-  const shown = await client.call<{ worktree: RuntimeWorktreeRecord }>('worktree.show', {
-    worktree: selector,
-    matchFolderWorkspaces: true
-  })
-  return shown.result.worktree.id
-}
-
 /** Mutes or unmutes on the Orca this CLI talks to; refuses clearly on an Orca without the method. */
 export async function setWorkspaceNotificationMuted(
   client: RuntimeClient,
@@ -74,36 +54,41 @@ export async function setWorkspaceNotificationMuted(
   }
 }
 
-/** `worktree set`'s mute, first so an older Orca refuses before any metadata changes. True once
- *  nothing else is left to set and the workspace was printed. */
-export async function applyWorktreeSetMute(
+/** `worktree set` with only a mute flag: mutes and prints the workspace, writing no metadata.
+ *  Also refuses --mute-notifications with --unmute-notifications before anything changes. */
+export async function muteOnlySet(
   client: RuntimeClient,
   flags: Map<string, string | boolean>,
   worktree: string,
   json: boolean
 ): Promise<boolean> {
   const muted = getNotificationMuteFlag(flags)
-  if (muted === undefined) {
-    return false
-  }
-  await setWorkspaceNotificationMuted(
-    client,
-    await resolveNotificationMuteKey(client, worktree),
-    muted
-  )
-  if (hasWorktreeSetChanges(flags)) {
+  if (muted === undefined || hasWorktreeSetChanges(flags)) {
     return false
   }
   const shown = await client.call<{ worktree: RuntimeWorktreeRecord }>('worktree.show', {
     worktree,
     matchFolderWorkspaces: true
   })
+  await setWorkspaceNotificationMuted(client, shown.result.worktree.id, muted)
   printResult(await annotateShown(client, shown), json, formatWorktreeShow)
   return true
 }
 
+/** `worktree set` with metadata and a mute flag: mutes after the metadata write, so a refused write mutes nothing. */
+export async function muteAfterSet(
+  client: RuntimeClient,
+  flags: Map<string, string | boolean>,
+  worktreeId: string
+): Promise<void> {
+  const muted = getNotificationMuteFlag(flags)
+  if (muted !== undefined) {
+    await setWorkspaceNotificationMuted(client, worktreeId, muted)
+  }
+}
+
 /** After a create: reports failure as a warning, never throws, since a retry would create or launch twice. */
-export async function muteCreatedWorkspace(
+export async function muteCreated(
   client: RuntimeClient,
   worktreeId: string | undefined,
   flags: Map<string, string | boolean>
@@ -121,7 +106,7 @@ export async function muteCreatedWorkspace(
   } catch (error) {
     const reason = error instanceof Error ? error.message : String(error)
     console.error(
-      `warning: notifications not muted: ${reason} The workspace was created; do not retry the create.`
+      `warning: notifications not muted (${reason}). The workspace was created; do not retry the create.`
     )
     return { notificationsMuted: false }
   }
