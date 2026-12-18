@@ -360,6 +360,28 @@ describeOnPosix('a background wsl.exe after a stop nothing reported yet', () => 
     }
   })
 
+  it("takes a live loop's answer as the proof, with no list read", async () => {
+    const tempDir = await mkdtemp(join(tmpdir(), 'orca-wsl-witness-'))
+    const { target, spawned, createTransport } = wslStandIn(distro, 'no-note', { tempDir })
+    const fence = openWslConnectStopFence(distro)
+    holdBackgroundStopFence(distro, fence)
+    const base = createTransport({ target })
+    const fenced = fenceTransportOnStop(base, fence)
+    try {
+      expect((await execCommand(fenced, 'echo first')).trim()).toBe('first')
+      // A list read now would refuse: the direct command passes only on the idle loop's answer.
+      wsl.listed = []
+      const direct = await fenced.exec('echo direct')
+      direct.resume()
+      await once(direct, 'close')
+      expect(spawned).toEqual(['loop', 'sh -c echo direct'])
+    } finally {
+      fence.dispose()
+      base.dispose()
+      await rm(tempDir, { recursive: true, force: true })
+    }
+  })
+
   it("refuses a listener dial while a background sequence's fence is held", async () => {
     const { target, spawned, createTransport } = wslStandIn(distro)
     const fence = openWslConnectStopFence(distro)

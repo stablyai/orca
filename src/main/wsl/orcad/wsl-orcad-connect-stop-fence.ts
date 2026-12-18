@@ -152,9 +152,13 @@ export function fenceHolderOnStop(
     ...holder,
     ensureHeld: async (distro, options) => {
       const held = await holder.ensureHeld(distro, {
+        // The fence's fresh proof last, right before the holder's spawn.
         requireRunning: async () => {
+          if (options?.requireRunning && !(await options.requireRunning())) {
+            return false
+          }
           await fence.proveRunningSince(performance.now())
-          return options?.requireRunning ? options.requireRunning() : true
+          return true
         }
       })
       // A holder spawned here reports its own exit; an adopted one is only seen in the table.

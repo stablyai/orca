@@ -11,6 +11,11 @@ import {
 export type WslCommandLoopPool = {
   /** A channel on an idle loop, or null when the caller should start its own wsl.exe. */
   run(command: string, signal?: AbortSignal): Promise<RemoteCommandChannel | null>
+  /**
+   * Whether an idle live loop answered a no-op sent now (within `timeoutMs`); false, starting
+   * nothing, when no loop is idle. See wsl-running-witness.
+   */
+  witness(timeoutMs: number): Promise<boolean>
   dispose(): void
 }
 
@@ -42,8 +47,11 @@ export type WslCommandLoopPoolOptions = {
   /**
    * Awaited before a command starts a new loop's wsl.exe (spawnLoop itself is synchronous); a
    * rejection fails the command. `requestedAt`: when the command asked for it (performance.now()).
+   * null when nothing needs proving: no await, so same-tick commands share one new loop as before.
    */
-  proveSpawn?: (requestedAt: number) => Promise<void>
+  proveSpawn?: (requestedAt: number) => Promise<void> | null
+  /** While true, the last live loop outlives its idle timeout (a witness that the distro runs). */
+  keepWarm?: () => boolean
 }
 
 /** A cold first boot can outlast the self-test; later uses retry it at most twice, spaced out. */
@@ -135,11 +143,22 @@ export function createWslCommandLoopPool(options: WslCommandLoopPoolOptions): Ws
         retire(loop)
         return
       }
-      const timer = setTimeout(() => retire(loop), idleMs)
-      timer.unref?.()
-      idleTimers.set(loop, timer)
+      armIdleRetire(loop)
     })
     return loop
+  }
+
+  const armIdleRetire = (loop: WslCommandLoop): void => {
+    const timer = setTimeout(() => {
+      const lastLive = ![...loops].some((other) => other !== loop && other.alive)
+      if (!disposed && lastLive && loop.alive && options.keepWarm?.()) {
+        armIdleRetire(loop)
+        return
+      }
+      retire(loop)
+    }, idleMs)
+    timer.unref?.()
+    idleTimers.set(loop, timer)
   }
 
   const hasIdleLoop = (): boolean =>
@@ -184,9 +203,12 @@ export function createWslCommandLoopPool(options: WslCommandLoopPoolOptions): Ws
       }
       // Dead loops are retired by reserve() below, so they leave room for a new one.
       const liveLoops = [...loops].filter((loop) => loop.alive).length
-      if (options.proveSpawn && !hasIdleLoop() && liveLoops < maxLoops) {
-        await options.proveSpawn(performance.now())
-        if (disposed) {
+      const proving =
+        !hasIdleLoop() && liveLoops < maxLoops ? options.proveSpawn?.(performance.now()) : null
+      if (proving) {
+        await proving
+        // Another command may have started a self-test (or the pool gone) meanwhile.
+        if (unavailable || disposed || now() < retryAt || (!verified && selfTestsInFlight > 0)) {
           return null
         }
         if (signal?.aborted) {
@@ -226,6 +248,31 @@ export function createWslCommandLoopPool(options: WslCommandLoopPoolOptions): Ws
         return null
       }
       return loop.run(command)
+    },
+    async witness(timeoutMs) {
+      const loop = disposed
+        ? undefined
+        : [...loops].find((idle) => idle.alive && !idle.busy && !reserved.has(idle))
+      if (!loop) {
+        return false
+      }
+      clearTimeout(idleTimers.get(loop))
+      idleTimers.delete(loop)
+      const channel = loop.run(':')
+      channel.resume()
+      channel.stderr.resume()
+      return new Promise<boolean>((resolve) => {
+        const timer = setTimeout(() => resolve(false), timeoutMs)
+        timer.unref?.()
+        channel.once('exit', (code: number | null) => {
+          clearTimeout(timer)
+          resolve(code === 0)
+        })
+        channel.once('error', () => {
+          clearTimeout(timer)
+          resolve(false)
+        })
+      })
     },
     dispose() {
       disposed = true

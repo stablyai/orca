@@ -401,6 +401,45 @@ describe('an unasked death mark', () => {
     }
   )
 
+  it("proves the distro runs after the caller's own holder re-check, right before the spawn", async () => {
+    reset([])
+    const distro = 'HolderProofLast'
+    const started: string[] = []
+    const holder: WslDistroHolder = {
+      ensureHeld: async (_distro, options) => {
+        if (await options?.requireRunning?.()) {
+          started.push('holder')
+        }
+        throw new Error('no holder record in this test')
+      },
+      adoptHolders: async () => [],
+      release: async () => 'exited',
+      releaseAll: async () => [],
+      holderState: async () => 'exited'
+    }
+    const { gated, fence } = gatedDials(distro)
+    const spawns = wslConnectDeploySpawns(
+      distro,
+      gated,
+      { holder },
+      { requireRunning: async () => true }
+    )
+    try {
+      // `wsl --terminate` lands while the caller's own re-check runs.
+      const callerCheck = async (): Promise<boolean> => {
+        reads.fresh = 'stopped'
+        return true
+      }
+      await expect(
+        spawns.options.holder!.ensureHeld(distro, { requireRunning: callerCheck })
+      ).rejects.toBeInstanceOf(WslDistroConfirmedStoppedError)
+      expect(started).toEqual([])
+    } finally {
+      spawns.dispose()
+      fence.dispose()
+    }
+  })
+
   it("treats an adopted holder's exit as an unproven stop, noted once", async () => {
     reset(['running', 'running'])
     vi.useFakeTimers()

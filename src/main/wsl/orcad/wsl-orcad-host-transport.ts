@@ -17,6 +17,10 @@ import { resolveWslInteropSpawnCwd } from '../execution/wsl-interop-spawn-direct
 import { wrapWslCommandProcess } from '../execution/wsl-command-channel'
 import { WSL_COMMAND_LOOP_ARGV0, WSL_COMMAND_LOOP_SCRIPT } from '../execution/wsl-command-loop'
 import {
+  isWslRunningWitnessWanted,
+  registerWslRunningWitness
+} from '../execution/wsl-running-witness'
+import {
   createWslCommandLoopPool,
   type WslCommandLoopPoolOptions
 } from '../execution/wsl-command-loop-pool'
@@ -79,6 +83,8 @@ export const WSL_STDIN_COMMAND_SCRIPT =
   '[ "$(printf %s "$c" | wc -c | tr -d \' \')" = "$1" ] || exit 99; ' +
   'exec sh -c "$c" </dev/null'
 export const WSL_STDIN_COMMAND_ARGV0 = 'orca-wsl-stdin-exec'
+
+const WSL_LOOP_WITNESS_TIMEOUT_MS = 1_000
 
 /** Reuse loops for stdin-free probes; stdin consumers get dedicated wsl.exe children. WSL is a Linux host without SFTP, so transfers use exec. */
 export function createWslOrcadHostTransport(
@@ -153,9 +159,13 @@ export function createWslOrcadHostTransport(
           },
           spawnRefused: (error) =>
             isNoBootRefusal(error) || (error instanceof Error && error.name === 'AbortError'),
-          proveSpawn: (requestedAt) =>
-            spawnProofs.size > 0 ? proveSpawn(requestedAt) : Promise.resolve()
+          proveSpawn: (requestedAt) => (spawnProofs.size > 0 ? proveSpawn(requestedAt) : null),
+          keepWarm: () => isWslRunningWitnessWanted(target.distro)
         })
+  // A healthy loop answers in milliseconds; past this the proof lists instead.
+  const unregisterWitness = loops
+    ? registerWslRunningWitness(target.distro, () => loops.witness(WSL_LOOP_WITNESS_TIMEOUT_MS))
+    : null
   const open = async (
     shellArgs: string[],
     execOptions?: SshExecOptions,
@@ -164,7 +174,9 @@ export function createWslOrcadHostTransport(
     if (execOptions?.signal?.aborted || options.signal?.aborted) {
       throw createSshOperationAbortError()
     }
-    await proveSpawn(performance.now())
+    if (spawnProofs.size > 0) {
+      await proveSpawn(performance.now())
+    }
     const child = spawnWsl(shellArgs)
     const channel = wrapWslCommandProcess(child)
     if (stdinPayload !== undefined) {
@@ -221,7 +233,12 @@ export function createWslOrcadHostTransport(
             )
       },
       // The base transport owns the loops; a fenced one shares them.
-      dispose: () => (fence ? undefined : loops?.dispose()),
+      dispose: () => {
+        if (!fence) {
+          unregisterWitness?.()
+          loops?.dispose()
+        }
+      },
       withCommandFence: (next) => build(next),
       gateSpawns: (check, prove) => {
         spawnGates.add(check)
