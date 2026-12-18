@@ -116,13 +116,14 @@ export function useAiVaultSessionLaunchActions({
     [buildResumeCommand]
   )
 
+  const pendingResumes = useRef(new Set<string>())
   const launchInTerminal = useCallback(
-    async (
+    (
       session: AiVaultSession,
       targetWorktreeId: string | undefined,
       prepareStartup: (worktreeId: string) => Promise<AiVaultResumeStartup>,
       describeFailure: (message: string) => string = (message) => message
-    ): Promise<void> => {
+    ): void => {
       const targetId = resolveAiVaultSessionLaunchTargetOrNotify({
         sessionFilePath: session.filePath,
         sessionExecutionHostId: session.executionHostId,
@@ -133,37 +134,40 @@ export function useAiVaultSessionLaunchActions({
       if (!targetId) {
         return
       }
-      try {
-        const startup = await prepareStartup(targetId.worktreeId)
-        await launchAiVaultSessionAndReveal(
-          { agent: session.agent, worktreeId: targetId.worktreeId, ...startup },
-          describeFailure
-        )
-      } catch (error) {
-        notifyAiVaultSessionPreparationFailure(error, session.agent, describeFailure)
+      // Opening native chat in a new CLI forks a copy. Only resume requests share a launch.
+      const pending = session.structuredSession ? null : pendingResumes.current
+      const key = JSON.stringify([
+        session.executionHostId,
+        session.agent,
+        session.id,
+        targetId.worktreeId
+      ])
+      if (pending?.has(key)) {
+        return
       }
+      pending?.add(key)
+      void prepareStartup(targetId.worktreeId)
+        .then((startup) =>
+          launchAiVaultSessionAndReveal(
+            { agent: session.agent, worktreeId: targetId.worktreeId, ...startup },
+            describeFailure
+          )
+        )
+        .catch((error: unknown) =>
+          notifyAiVaultSessionPreparationFailure(error, session.agent, describeFailure)
+        )
+        .finally(() => pending?.delete(key))
     },
     [activeWorktree?.id, activeWorktreeId, targetState]
   )
 
-  const pendingResumes = useRef(new Set<string>())
   const handleResume = useCallback(
     (session: AiVaultSession, targetWorktreeId?: string): void => {
       if (session.structuredSession) {
         void activateAiVaultStructuredSession(session)
         return
       }
-      const key = JSON.stringify([
-        session.executionHostId,
-        session.agent,
-        session.id,
-        targetWorktreeId
-      ])
-      if (pendingResumes.current.has(key)) {
-        return
-      }
-      pendingResumes.current.add(key)
-      void launchInTerminal(
+      launchInTerminal(
         session,
         targetWorktreeId,
         (worktreeId) =>
@@ -171,7 +175,7 @@ export function useAiVaultSessionLaunchActions({
             .then(dropDeletedRemoteResumeCwd)
             .then((preparedSession) => buildResumeStartup(preparedSession, worktreeId)),
         (message) => describeAiVaultResumeFailure(new Error(message), session.agent)
-      ).finally(() => pendingResumes.current.delete(key))
+      )
     },
     [buildResumeStartup, launchInTerminal]
   )
@@ -207,12 +211,7 @@ export function useAiVaultSessionLaunchActions({
         }
         return startup
       }
-      void launchInTerminal(
-        session,
-        targetWorktreeId,
-        prepareStartup,
-        describeAiVaultCliForkFailure
-      )
+      launchInTerminal(session, targetWorktreeId, prepareStartup, describeAiVaultCliForkFailure)
     },
     [launchInTerminal]
   )
