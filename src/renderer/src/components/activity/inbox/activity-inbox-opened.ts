@@ -36,7 +36,8 @@ export function withOpenedEntry(
   const { todo: _wasToDo, running: wasRunning, liveOnly: wasLiveOnly, ...rest } = opened
   const kind = activityInboxKind(thread)
   // Still running after Show all chats turns off in another window: a progress row, with nothing to read yet.
-  const stillRunning = wasRunning === true && kind === null && isRunningActivityState(thread.currentAgentState)
+  const stillRunning =
+    wasRunning === true && kind === null && isRunningActivityState(thread.currentAgentState)
   return [
     ...entries,
     {
