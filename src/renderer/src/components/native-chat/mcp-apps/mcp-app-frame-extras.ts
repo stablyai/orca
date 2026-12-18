@@ -33,6 +33,7 @@ export type McpAppFrameExtrasDeps = {
   /** Commits at once, so a prompt that follows is not hidden under the full-screen app. */
   setDisplayMode: (mode: McpAppDisplayMode) => void
   isCurrent: () => boolean
+  canMessage: () => boolean
   contextChanged: () => void
 }
 
@@ -88,9 +89,15 @@ export function createMcpAppFrameExtras(deps: McpAppFrameExtrasDeps): McpAppHost
       throw new Error('The app was closed.')
     }
   }
+  const requireMessage = (): void => {
+    requireCurrent()
+    if (!deps.canMessage()) {
+      throw new Error('App messages require a successful tool result.')
+    }
+  }
   return {
     sendMessage: async (text) => {
-      requireCurrent()
+      requireMessage()
       const chat = deps.chat()
       if (!chat) {
         throw new Error("Messages aren't available here.")
@@ -144,7 +151,7 @@ export function createMcpAppFrameExtras(deps: McpAppFrameExtrasDeps): McpAppHost
               "Don't ask again for this app in this chat"
             ),
             onConfirmed: () => {
-              if (!edit && deps.isCurrent() && !pairingChanged(deps.row)) {
+              if (!edit && deps.isCurrent() && !pairingChanged(deps.row) && deps.canMessage()) {
                 trustedMessageApps.add(trustKey)
               }
             }
@@ -154,7 +161,7 @@ export function createMcpAppFrameExtras(deps: McpAppFrameExtrasDeps): McpAppHost
           throw new Error('Declined by the user.')
         }
         if (edit && deps.row.tabId) {
-          requireCurrent()
+          requireMessage()
           const scope = structuredAgentSessionDraftScopeKey(sessionId)
           const draft = stripNativeChatAddedText(scope, text)
           if (!draft.trim()) {
@@ -166,7 +173,7 @@ export function createMcpAppFrameExtras(deps: McpAppFrameExtrasDeps): McpAppHost
           return 'draft' as const
         }
       }
-      requireCurrent()
+      requireMessage()
       if (!(await chat.send(text))) {
         throw new Error("The chat didn't take the message.")
       }

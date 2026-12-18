@@ -1,5 +1,6 @@
 // What a chat's MCP Apps told its agent since the last turn: the next turn carries it once, after which it is in the agent's history.
 
+import { getStructuredAgentSessionHost } from '../agent-session-wire/host/structured-agent-session-registry'
 import { StructuredAgentSessionInputNotAdmitted } from '../agent-session-wire/delivery/structured-agent-session-input-admission'
 import { agentSessionFailureFact } from '../../../shared/agent-session/failures/agent-session-failure'
 import { agentSessionFailureWords } from '../../../shared/agent-session/failures/agent-session-failure-words'
@@ -143,6 +144,7 @@ class McpAppModelContext {
 
   /** `delivered` clears what was read, not what an app set since. */
   async reserve(sessionId: string, owns: CurrentView): Promise<McpAppModelContextSend | null> {
+    const host = getStructuredAgentSessionHost()
     const read = new Map(this.latest)
     const current = await Promise.all(
       [...read.values()].map(async (entry) => {
@@ -201,7 +203,10 @@ class McpAppModelContext {
     return reserveContextEntries(
       read,
       this.latest,
-      () => contexts.get(sessionId) === this && !replacingMcpAppEpoch(sessionId)
+      () =>
+        host === getStructuredAgentSessionHost() &&
+        contexts.get(sessionId) === this &&
+        !replacingMcpAppEpoch(sessionId)
     )
   }
 }

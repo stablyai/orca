@@ -311,6 +311,10 @@ export function NativeChatMcpAppFrame({
           displayMode: () => live.current.displayMode,
           setDisplayMode: (mode) => flushSync(() => setDisplayMode(mode)),
           contextChanged: () => live.current.onContextChanged(),
+          canMessage: () => {
+            const { result, cancelled, unavailable } = live.current.snapshot
+            return !!result && !result.isError && !cancelled && !unavailable
+          },
           isCurrent: () => hostRef.current === host
         }),
         onRequestTeardown: () => {

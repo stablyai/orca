@@ -213,7 +213,7 @@ export async function checkMcpAppPreview(row: McpAppRow) {
     row.target,
     'agentSession.mcpAppDocument',
     { ...rowParams(row), revision: row.revision, checkPreview: true },
-    { expectedEnvironmentPairingRevision: pairingRevision(row) }
+    pairingOptions(row)
   )
   return reply.ok && !pairingChanged(row) ? reply.snapshot : undefined
 }

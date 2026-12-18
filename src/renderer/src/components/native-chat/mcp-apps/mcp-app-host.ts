@@ -10,6 +10,7 @@ import {
   readerExtras
 } from './mcp-app-host-extras'
 import type { McpAppHost, McpAppHostOptions, McpAppHostContext } from './mcp-app-host-types'
+import { createPreviewResourceGate } from '../../../../../shared/native-chat/mcp-apps/mcp-app-preview-resources'
 import { jsonFitsBudget } from './mcp-app-json-budget'
 
 // Measured in JSON characters: counting UTF-8 bytes would encode every message once more.
@@ -47,6 +48,7 @@ export function createMcpAppHost(options: McpAppHostOptions): McpAppHost {
   let disposed = false
   let toolCall: { input: unknown; result: McpAppToolResult | null; cancelled?: string } | null =
     null
+  const resources = createPreviewResourceGate(options.readResource)
   let toolCallSent = false
   const pending = new Set<{ id: JsonRpcId; controller: AbortController }>()
   let sentContext: McpAppHostContext | null = null
@@ -160,7 +162,7 @@ export function createMcpAppHost(options: McpAppHostOptions): McpAppHost {
           fail(id, -32602, 'resources/read needs a uri.')
           return
         }
-        answer(id, () => options.readResource(uri))
+        answer(id, (signal) => resources.read(uri, signal))
         return
       }
       case 'ui/open-link': {
@@ -259,6 +261,7 @@ export function createMcpAppHost(options: McpAppHostOptions): McpAppHost {
     setToolCall: (call) => {
       if (!toolCall?.result && !toolCall?.cancelled) {
         toolCall = call
+        resources.update(call)
         sendToolCall()
       }
     },
