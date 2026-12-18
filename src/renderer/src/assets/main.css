@@ -2264,6 +2264,18 @@ html.native-shell .app-layout {
   height: 100%;
 }
 
+/* On Landing, keep the status bar's stacking order without allocating a separate layer. */
+html.native-shell .app-layout[data-landing] > [data-orca-status-bar] {
+  will-change: auto;
+  isolation: isolate;
+}
+
+/* Sharing the page's tiles relies on a non-scrolling native shell with no positioned ancestors. */
+html.native-shell .app-layout[data-landing] > .app-shell-frame > [data-floating-terminal-toggle],
+html.native-shell body > .status-bar-change-notice-card {
+  position: absolute;
+}
+
 /* Tab-group split resize handle — wide hit area, visible center line. */
 .tab-group-split-resize-handle {
   flex-shrink: 0;
