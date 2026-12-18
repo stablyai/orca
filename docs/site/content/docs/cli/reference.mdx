@@ -314,9 +314,12 @@ Bot commands run against the host selected by the current runtime. See [Bots qui
 ```bash
 orca bot list --json
 orca bot set --bot <name> --model <provider/model-id> --effort high --json
+orca bot set --bot <name> --devin-account <id|default>
 orca bot chats --bot <name> --json
 orca bot chats open <chat-id> --bot <name> --json
 ```
+
+Use `orca bot set --bot <name> --devin-account <id>` with a saved ID from `orca account list --agent devin`. New Devin chats in that bot's home use the saved profile without changing the computer's selection. A missing or signed-out profile stops the chat. Conversations stay in their original profile. If it differs from the bot's choice, start a new chat. Use `--devin-account default` to clear the choice for new chats. Set the account separately from model and effort. Terminals and workspaces outside the bot's home keep their own settings.
 
 `orca bot set` changes an existing bot's model, reasoning effort, or both. Omit a flag to keep its current value; pass `--model`, `--effort`, or both. On hosts that sync bot settings to open chats, chats using the bot's defaults pick up the change on their next turn.
 

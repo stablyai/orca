@@ -214,6 +214,7 @@ export function applyBotMemberUpdates(
 /** A null permission mode clears the override, so the bot's chats follow the native chat default. */
 export function applyBotUpdates(bot: Bot, updates: BotHostUpdates): Bot {
   const {
+    devinAccountId,
     permissionMode,
     launch,
     projectId,
@@ -314,6 +315,11 @@ export function applyBotUpdates(bot: Bot, updates: BotHostUpdates): Bot {
         member.workspaceId === undefined ||
         appIds.has(member.workspaceId)
     )
+  }
+  if (devinAccountId === null) {
+    delete next.devinAccountId
+  } else if (devinAccountId !== undefined) {
+    next.devinAccountId = devinAccountId.toLowerCase()
   }
   if (permissionMode === null) {
     delete next.permissionMode

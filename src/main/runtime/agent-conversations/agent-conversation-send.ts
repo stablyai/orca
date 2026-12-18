@@ -181,6 +181,18 @@ async function admitTarget(
   }
   const host = await requireInstalledStructuredHost(ctx, sessionId)
   const writable = host.deps.store.requireWritableRecord(sessionId)
+  // Refuse before returning a receipt. Dispatch checks again if the profile changes in the queue.
+  const accountCheck = host.deps.turnContext?.assertSessionAccount?.(writable)
+  if (accountCheck) {
+    try {
+      await accountCheck
+    } catch (error) {
+      throw new AgentConversationRefusal(
+        CODES.unavailable,
+        error instanceof Error ? error.message : 'The chat account is unavailable.'
+      )
+    }
+  }
   if (isBareStructuredAgentSessionClearCommand(request.text, writable.provider)) {
     const command = request.text.trimEnd().toLowerCase()
     throw new AgentConversationRefusal(

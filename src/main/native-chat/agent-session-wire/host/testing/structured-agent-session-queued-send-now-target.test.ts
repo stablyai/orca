@@ -98,6 +98,33 @@ async function dividers(current: QueuedMessageTestRig) {
     : []
 }
 
+it('rejects a queued send if the account becomes unavailable before delivery', async () => {
+  let available = true
+  const current = await createQueuedMessageTestRig({
+    hostDeps: {
+      turnContext: {
+        plan: async () => null,
+        assertSessionAccount: async () => {
+          if (!available) {
+            throw new Error('Profile removed')
+          }
+        }
+      }
+    }
+  })
+  rig = current
+  const running = await current.workingSend()
+  const { id, result } = current.send('queued', 'queue-if-active')
+  expect(await result).toMatchObject({ ok: true, value: { queued: { messageId: id } } })
+  available = false
+  current.dispatch.mockClear()
+  await current.settleAccepted(running, 'running')
+  await eventually(async () => {
+    expect((await current.handoff(id))?.dispatchState).toBe('rejected')
+  })
+  expect(current.dispatch).not.toHaveBeenCalled()
+})
+
 it('retries a held pick on its own agent, switching first', async () => {
   let signedIn = false
   const { current, running, messageId } = await queueCodexPick(async () => {

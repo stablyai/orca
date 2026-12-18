@@ -37,6 +37,16 @@ it('changes only the requested launch choices and preserves them when an edit is
         socket.end(`${JSON.stringify({ ...meta, ok: true, result: { bots: [bot] } })}\n`)
         return
       }
+      const pin = request.params?.updates.devinAccountId
+      if (
+        request.method === 'bots.update' &&
+        request.params?.botId === bot.id &&
+        pin !== undefined
+      ) {
+        Object.assign(bot, { devinAccountId: pin ?? undefined })
+        socket.end(`${JSON.stringify({ ...meta, ok: true, result: { bot } })}\n`)
+        return
+      }
       const launch = request.params?.updates.launch
       if (
         request.method === 'bots.update' &&
@@ -81,6 +91,11 @@ it('changes only the requested launch choices and preserves them when an edit is
       return JSON.parse(output.mock.lastCall![0])
     }
 
+    const account = randomUUID()
+    expect(await set('--devin-account', account)).toMatchObject({ ok: true })
+    expect(bot).toMatchObject({ devinAccountId: account, launch: { model: 'fixture/old-model' } })
+    expect(await set('--devin-account', 'default')).toMatchObject({ ok: true })
+    expect(bot).toMatchObject({ devinAccountId: undefined })
     await set('--model', 'fixture/new-model')
     expect(bot.launch).toEqual({ model: 'fixture/new-model', options: { effort: 'low' } })
     await set('--effort', 'high')

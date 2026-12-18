@@ -1,3 +1,4 @@
+import { agentSessionRecordFixture } from '../native-chat/testing/agent-session-record-test-fixture'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { mkdirSync, mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -45,7 +46,8 @@ async function harness(
     label: string
     integrations: string[]
     signedOutAt?: number
-  }[]
+  }[],
+  pinned?: ManagedDataSwitchDeps['pinned']
 ) {
   for (const { id } of accounts) {
     mkdirSync(join(root, provider, id, 'data'), { recursive: true })
@@ -74,6 +76,7 @@ async function harness(
     }
   }
   const adapter = createManagedDataSwitchAdapter(provider, provider, {
+    pinned,
     settings: () => state.settings,
     saveState: (patch) => {
       state.settings = { ...state.settings, ...patch }
@@ -393,6 +396,29 @@ describe.skipIf(process.platform === 'win32')(
       const windows = { XDG_DATA_HOME: '/inherited/share', APPDATA: '/profile/data' }
       expect(launchDataHome('devin', windows, 'win32')).toBe('/profile/data')
       expect(launchDataHome('devin', windows, 'linux')).toBe('/inherited/share')
+    })
+
+    it('keeps the host selection when only a pinned bot hits its limit', async () => {
+      const { service, run, limited } = await harness(
+        'devin',
+        [
+          { id: A, label: 'First', integrations: ['devin'] },
+          { id: B, label: 'Second', integrations: ['devin'] }
+        ],
+        (id) => id === 'folder:bot'
+      )
+      const cut = limited({ variable: 'XDG_DATA_HOME', path: join(root, 'devin', A, 'data') })
+      await run([
+        {
+          ...cut,
+          record: agentSessionRecordFixture({
+            sessionId: cut.id,
+            provider: 'devin',
+            location: { workspaceId: 'folder:bot' }
+          })
+        }
+      ])
+      expect(service.list('devin').activeAccountId).toBe(A)
     })
 
     it('charges a Devin limit to the profile whose data folder the chat launched in', async () => {

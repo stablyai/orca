@@ -1,5 +1,7 @@
 // `bots.update`: the owner-only fields refused to anyone else, then the update and what follows it.
+import { requireDevinBotHome } from '../../../devin/devin-bot-account'
 import type { BotUpdateParams } from '../../../../shared/rpc-contract/bots-params'
+import { assertIntegrationCredentialCaller } from '../callers/integration-credential-caller'
 import { ownerOnly } from './bots-caller-gates'
 import { botShareScopedView } from '../../../bots/team-share/bot-share-scoped-view'
 import { dropUnreadBotRequests } from './orchestration/messaging/bot-request-outcome'
@@ -26,6 +28,16 @@ import { telegramConnectorOn } from '../../../telegram/telegram-switch'
 export async function updateBot(params: BotUpdateParams, context: RpcContext) {
   const u = params.updates
   const isTeammate = Boolean(botShareScopeOf(context))
+  if (u.devinAccountId !== undefined) {
+    const refusal = 'Only the owner can set a bot’s Devin account.'
+    assertIntegrationCredentialCaller(context, refusal)
+    if (isTeammate || context.plugin || context.orchestrationCaller) {
+      throw new InvalidArgumentError(refusal)
+    }
+    if (u.devinAccountId !== null) {
+      await requireDevinBotHome(u.devinAccountId)
+    }
+  }
   if (u.slackMirror !== undefined) {
     const refusal = 'Only the owner can change what posts to Slack'
     ownerOnly(context, refusal)

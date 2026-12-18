@@ -1,4 +1,5 @@
 // A host's structured-session wiring for bots: preambles, own tools, the turn context, and look-around turns.
+import { devinBotGuards } from '../devin/devin-bot-account'
 import type { Bot, BotAgent } from '../../shared/bot-types'
 import {
   createBotProviderSwitchWiring,
@@ -131,10 +132,9 @@ export function botStructuredSessionWiring(
     scrubToolSecrets: deps.scrubToolSecrets,
     platform: deps.platform ?? process.platform
   })
-  const launchScans = new Map<
-    string,
-    { ids: readonly string[] | null; disabled?: ReadonlySet<string> }
-  >()
+  const guards = devinBotGuards(botOfRecord, ownSkills.prepareSessionLaunch)
+  type Scan = { ids: readonly string[] | null; disabled?: ReadonlySet<string> }
+  const launchScans = new Map<string, Scan>()
   const launchedTools = createSessionLaunchedToolsStore()
   const launchedBotIds = new BoundedMap<string, string>({ maxEntries: 2_000 })
   const botKey = (id: string) => {
@@ -225,7 +225,7 @@ export function botStructuredSessionWiring(
       }
     },
     // Every launch of a bot's chat, Look around too: a copy left in its config would be readable by it.
-    prepareSessionLaunch: ownSkills.prepareSessionLaunch,
+    prepareSessionLaunch: guards.prepareSessionLaunch,
     ...createBotProviderSwitchWiring({
       ...deps,
       botOfRecord,
@@ -300,6 +300,7 @@ export function botStructuredSessionWiring(
     },
     turnContext: {
       ...turnContext,
+      assertSessionAccount: guards.assertSessionAccount,
       mentions,
       handedOver: (sessionId, message) => {
         deps.work.handedOver(sessionId, message)

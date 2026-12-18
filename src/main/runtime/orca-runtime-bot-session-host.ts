@@ -52,6 +52,10 @@ export abstract class OrcaRuntimeWithBotSessionHost extends OrcaRuntimeWithBots 
 
   private readonly wiredBotLookup = createBotLookupIndex(() => this.wiredBots())
 
+  protected devinBotAccountId(workspaceId: string | null | undefined): string | undefined {
+    return this.wiredBotLookup.byHome(workspaceId)?.devinAccountId
+  }
+
   /** The linked-project skills folder every chat of the bot homed at this workspace loads. */
   botLinkedSkillsFolderOfHome(workspaceId: string | null | undefined): string | null {
     const bot = this.wiredBotLookup.byHome(workspaceId)

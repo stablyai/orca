@@ -82,6 +82,18 @@ function auditOpenCodeCredentials(database: SyncDatabase): string[] {
   })
 }
 
+export function validateDevinCredentials(content: string): void {
+  let parsed: unknown
+  try {
+    parsed = parse(content)
+  } catch {
+    throw new Error('Unsupported Devin credential format.')
+  }
+  if (!z.object({ windsurf_api_key: z.string().trim().min(1) }).safeParse(parsed).success) {
+    throw new Error('Devin login did not save supported credentials.')
+  }
+}
+
 export async function captureDataAccountCredentials(
   provider: ManagedDataAccountProvider,
   sourceDataHome: string,
@@ -91,15 +103,7 @@ export async function captureDataAccountCredentials(
     const source = join(sourceDataHome, 'devin', 'credentials.toml')
     requireRegularFile(source)
     const content = readFileSync(source, 'utf8')
-    let parsed: unknown
-    try {
-      parsed = parse(content)
-    } catch {
-      throw new Error('Unsupported Devin credential format.')
-    }
-    if (!z.object({ windsurf_api_key: z.string().trim().min(1) }).safeParse(parsed).success) {
-      throw new Error('Devin login did not save supported credentials.')
-    }
+    validateDevinCredentials(content)
     if (!writeSecureFile(join(destinationDataHome, 'devin', 'credentials.toml'), content)) {
       throw new Error('Could not restrict Devin credential file permissions.')
     }

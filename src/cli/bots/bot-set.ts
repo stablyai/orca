@@ -9,6 +9,28 @@ import { callBots, findBot } from './bot'
 export const BOT_SET_HANDLERS: Record<string, CommandHandler> = {
   'bot set': async ({ flags, client, json }) => {
     const selector = getRequiredStringFlag(flags, 'bot')
+    if (flags.has('devin-account')) {
+      if (flags.has('model') || flags.has('effort')) {
+        throw new RuntimeClientError('invalid_argument', 'Set the Devin account separately.')
+      }
+      const value = getRequiredStringFlag(flags, 'devin-account').toLowerCase()
+      const devinAccountId = value === 'default' ? null : value
+      const bot = await findBot(client, selector)
+      const result = await callBots<{ bot: Bot }>(client, 'bots.update', {
+        botId: bot.id,
+        updates: { devinAccountId }
+      })
+      if ((result.result.bot.devinAccountId ?? null) !== devinAccountId) {
+        throw new RuntimeClientError('invalid_argument', 'The host did not save the Devin account.')
+      }
+      printResult(
+        result,
+        json,
+        () =>
+          'Updated the Devin account for new chats in the bot’s home. Existing chats keep their original account.'
+      )
+      return
+    }
     const edit = getBotAgentSetupEdit(flags)
     if (edit?.kind !== 'set') {
       throw new RuntimeClientError('invalid_argument', 'Pass --model, --effort or both.')

@@ -183,6 +183,7 @@ export abstract class RuntimeStructuredAgentHost extends OrcaRuntimeWithStartTui
       }
     })
     const adapters = createHostAutomaticSwitchAdapters({
+      devinBotAccountId: (id) => this.devinBotAccountId(id),
       settings,
       isAgyHost: () => agyHost,
       isAgyHostReady: () => agyHostReady,

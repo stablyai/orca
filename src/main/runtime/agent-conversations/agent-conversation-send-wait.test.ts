@@ -188,6 +188,23 @@ it('mints the chat its own operation ID and saves it before the chat is called',
   expect(refused).toMatchObject({ ok: false, refusal: { code: 'agent_session_operation_invalid' } })
 })
 
+it('refuses an unavailable account before issuing a send receipt', async () => {
+  const { send, db, rig: current } = await start()
+  current.host.deps.turnContext = {
+    plan: async () => null,
+    assertSessionAccount: async () => {
+      throw new Error('Profile removed')
+    }
+  }
+  expect(await send(REQUEST_A, 'hello')).toMatchObject({
+    ok: false,
+    error: { code: 'agent_unavailable', data: { effectsApplied: false } }
+  })
+  const caller = db.getOrCreateLocalMutationCallerFingerprint()
+  expect(db.getMutationReceipt(caller, REQUEST_A)).toBeUndefined()
+  expect(current.dispatch).not.toHaveBeenCalled()
+})
+
 it('refuses a terminal agent before anything is woken or written', async () => {
   const { dispatch, db, rig: current } = await start()
   const terminalAgent = testOrcaSessionId('0a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d')
