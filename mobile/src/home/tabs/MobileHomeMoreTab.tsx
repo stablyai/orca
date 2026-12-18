@@ -1,8 +1,10 @@
 import { useRouter } from 'expo-router'
 import { useRef, useState } from 'react'
 import type { HostInstance } from 'react-native'
-import { Bell, ListTodo, Settings, Zap } from 'lucide-react-native'
+import { Bell, Files, ListTodo, Settings, Zap } from 'lucide-react-native'
 import Svg, { Path } from 'react-native-svg'
+import { MobileArtifacts } from '../../artifacts/MobileArtifacts'
+import { useArtifactHosts } from '../../artifacts/use-artifact-hosts'
 import { PullDownMenu } from '../../components/nav-bar/PullDownMenu'
 import { PickerModal } from '../../components/sheets/PickerModal'
 import { useConnectedHostPicker } from '../../host-catalog/selection/use-connected-host-picker'
@@ -24,6 +26,10 @@ export function MobileHomeMoreTab(props: {
   const anchorRef = useRef<HostInstance | null>(null)
   const [open, setOpen] = useState(false)
   const hostPicker = useConnectedHostPicker(props.connectedHosts)
+  const artifactHosts = useArtifactHosts(props.connectedHosts, open)
+  const artifactPicker = useConnectedHostPicker(artifactHosts)
+  const [artifactHostId, setArtifactHostId] = useState<string | null>(null)
+  const artifactHost = props.connectedHosts.find((host) => host.id === artifactHostId)
   const router = useRouter()
   const openTasks = useOpenMobileTasks()
   const tasksDisabled = props.connectedHosts.length === 0
@@ -71,6 +77,17 @@ export function MobileHomeMoreTab(props: {
               closeBeforePress: true,
               onPress: () => hostPicker.pickHost((hostId) => openTasks(hostId))
             },
+            ...(artifactHosts.length
+              ? [
+                  {
+                    id: 'artifacts',
+                    label: t('home.more.artifacts', 'Artifacts'),
+                    icon: Files,
+                    closeBeforePress: true,
+                    onPress: () => artifactPicker.pickHost(setArtifactHostId)
+                  }
+                ]
+              : []),
             {
               id: 'settings',
               label: t('home.more.settings', 'Settings'),
@@ -80,6 +97,13 @@ export function MobileHomeMoreTab(props: {
             }
           ]
         ]}
+      />
+      {artifactHostId ? (
+        <MobileArtifacts host={artifactHost} onClose={() => setArtifactHostId(null)} />
+      ) : null}
+      <PickerModal
+        title={t('home.more.artifactsOn', 'Open Artifacts on')}
+        {...artifactPicker.pickerProps}
       />
       <PickerModal
         title={t('home.listFooter.openTasksOn', 'Open Tasks on')}

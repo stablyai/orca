@@ -15,6 +15,9 @@ import type {
 } from '../../../shared/browser/runtime/runtime-browser-contracts'
 import { BrowserError } from '../browser-error'
 import { parseShellArgs } from '../../../shared/shell-args'
+import { getActiveRpcCaller } from '../../runtime/rpc/callers/active-call'
+import { isAgentRpcCaller } from '../../runtime/rpc/callers/rpc-caller-identity'
+import { isTeamBrowserAgentCookieAccessBlocked } from '../browser-team-policy'
 import { assertAgentBrowserPassthroughStaysOnPage } from './protocol/agent-browser-passthrough-arguments'
 import {
   resolveCallerPassthroughPaths,
@@ -263,19 +266,6 @@ export class AgentBrowserBridge extends AgentBrowserBridgeInteractionCommands {
     })
   }
 
-  /**
-   * Runs work in the page's command turn, between the agent's commands, without starting an
-   * agent-browser session. A saved-login fill runs here, so a capture, route, screenshot or download
-   * queued before it has ended, and published its state, before the fill checks for one.
-   */
-  async runInPageTurn<T>(
-    worktreeId: string | undefined,
-    browserPageId: string,
-    work: () => Promise<T>
-  ): Promise<T> {
-    return this.enqueueTargetedCommand(worktreeId, browserPageId, work, { ensureSession: false })
-  }
-
   async exec(
     command: string,
     worktreeId?: string,
@@ -283,7 +273,10 @@ export class AgentBrowserBridge extends AgentBrowserBridgeInteractionCommands {
     caller?: AgentBrowserPassthroughCaller
   ): Promise<unknown> {
     const parsed = parseShellArgs(command.trim())
-    assertAgentBrowserPassthroughStaysOnPage(parsed)
+    assertAgentBrowserPassthroughStaysOnPage(parsed, {
+      blockCookies:
+        isTeamBrowserAgentCookieAccessBlocked() && isAgentRpcCaller(getActiveRpcCaller())
+    })
     const args = resolveCallerPassthroughPaths(parsed, caller)
     return this.enqueueTargetedCommand(
       worktreeId,

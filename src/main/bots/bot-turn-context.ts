@@ -7,7 +7,7 @@ import {
   readBotMemoryTopics
 } from './bot-turn-memory-update'
 import type { BotRecentChatsSection } from './bot-recent-chats'
-import { type BotTurnNoteRead, withNoteGiven } from './bot-active-work'
+import { type BotTurnNote, type BotTurnNoteRead, withNoteGiven } from './bot-active-work'
 import {
   type BotTurnLinkedSkills,
   linkedProjectsKey,
@@ -38,6 +38,10 @@ export { BOT_MEMORY_UPDATED_NOTE } from '../../shared/bots/bot-memory-updated-no
 export type { BotTurnContext, BotFirstRun } from './bot-turn-context-types'
 
 const NO_FIRST_RUN: BotFirstRun = { active: () => false, turnReplied: () => null }
+const noteContextKeys = (note: BotTurnNote | null) => ({
+  ...(note?.idleKey ? { idleItems: note.idleKey } : {}),
+  ...(note?.turns ? { personTurns: note.turns } : {})
+})
 
 export function createBotTurnContext(
   fs: Pick<BotHomeFilesystem, 'readText' | 'replaceText' | 'writeText'> &
@@ -173,13 +177,13 @@ export function createBotTurnContext(
       }
       const gen = compactions.get(sessionId) ?? 0
       update(sessionId, rewoundBotTurnFiles(stored, held))
-      const recordedIdle = (given.get(sessionId) ?? stored).idleItems
+      const recorded = given.get(sessionId) ?? stored
       const receiptVersion = record.version(stored.botId)
       const [entry, files, topics, unanswered] = await Promise.all([
         relinked(sessionId, stored),
         readBotHomeFiles(fs, stored.folder),
         readTopics(stored.folder),
-        unansweredQuestionNote(sessionId, stored.botId, message, undefined, recordedIdle).catch(
+        unansweredQuestionNote(sessionId, stored.botId, message, undefined, recorded).catch(
           () => null
         )
       ])
@@ -195,10 +199,10 @@ export function createBotTurnContext(
         : null
       const skillsNow = skillsUpdate(entry)
       const text = [rules, ...home.updates, skillsNow?.text, unanswered?.text].filter(Boolean)
-      const idleKey = unanswered?.idleKey
+      const noteKeys = noteContextKeys(unanswered)
       const botContextKeys =
-        home.contextKeys || idleKey
-          ? { ...home.contextKeys, ...(idleKey ? { idleItems: idleKey } : {}) }
+        home.contextKeys || Object.keys(noteKeys).length > 0
+          ? { ...home.contextKeys, ...noteKeys }
           : undefined
       const taken = withNoteGiven(unanswered, () => {
         if ((compactions.get(sessionId) ?? 0) !== gen) {
@@ -206,8 +210,9 @@ export function createBotTurnContext(
         }
         update(sessionId, {
           ...home.given(),
+          ...(rules ? { firstRunRulesGiven: true } : {}),
           ...(skillsNow ? { skills: skillsNow.skills } : {}),
-          ...(idleKey ? { idleItems: idleKey } : {})
+          ...noteKeys
         })
       })
       const plan =
@@ -228,7 +233,7 @@ export function createBotTurnContext(
       }
       const gen = compactions.get(sessionId) ?? 0
       update(sessionId, rewoundBotTurnFiles(stored, held))
-      const recordedIdle = (given.get(sessionId) ?? stored).idleItems
+      const recorded = given.get(sessionId) ?? stored
       const receiptVersion = record.version(stored.botId)
       const [entry, files, work, topics, recent, unanswered] = await Promise.all([
         relinked(sessionId, stored),
@@ -236,13 +241,9 @@ export function createBotTurnContext(
         workNote(sessionId, message).catch(() => null),
         readTopics(stored.folder),
         recentChats(stored.botId, sessionId).catch(() => null),
-        unansweredQuestionNote(
-          sessionId,
-          stored.botId,
-          message,
-          clientMessageId,
-          recordedIdle
-        ).catch(() => null)
+        unansweredQuestionNote(sessionId, stored.botId, message, clientMessageId, recorded).catch(
+          () => null
+        )
       ])
       update(sessionId, {
         memoryAtStart: fingerprint(files.memory),
@@ -259,10 +260,10 @@ export function createBotTurnContext(
       const others = recent && recentKey !== entry.recentChats ? recent.text : null
       const nextRecent =
         recentKey && recentKey !== entry.recentChats ? { recentChats: recentKey } : undefined
-      const idleKey = unanswered?.idleKey
+      const noteKeys = noteContextKeys(unanswered)
       const botContextKeys =
-        home.contextKeys || nextRecent || idleKey
-          ? { ...home.contextKeys, ...nextRecent, ...(idleKey ? { idleItems: idleKey } : {}) }
+        home.contextKeys || nextRecent || Object.keys(noteKeys).length > 0
+          ? { ...home.contextKeys, ...nextRecent, ...noteKeys }
           : undefined
       const workNotes = [work, unanswered?.text].filter(Boolean)
       const updates = [...home.updates, skillsNow?.text, others].filter(Boolean)
@@ -279,9 +280,10 @@ export function createBotTurnContext(
           }
           update(sessionId, {
             ...home.given(),
+            ...(rules ? { firstRunRulesGiven: true } : {}),
             ...(recentKey ? { recentChats: recentKey } : {}),
             ...(skillsNow ? { skills: skillsNow.skills } : {}),
-            ...(idleKey ? { idleItems: idleKey } : {})
+            ...noteKeys
           })
         })
       })
@@ -291,7 +293,9 @@ export function createBotTurnContext(
     turnRunning: (sessionId) => markTurnActive(sessionId),
     turnReplied: (sessionId, turnId, readItems) => {
       const entry = given.get(sessionId)
-      const done = entry ? firstRun.turnReplied(entry.botId, sessionId, turnId, readItems) : null
+      const done = entry?.firstRunRulesGiven
+        ? firstRun.turnReplied(entry.botId, sessionId, turnId, readItems)
+        : null
       if (done) {
         firstRunEnd.track(sessionId, done)
       }
