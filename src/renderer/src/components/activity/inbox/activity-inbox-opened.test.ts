@@ -42,4 +42,15 @@ describe('withOpenedEntry', () => {
     const item = { kind: 'item', key: 'item:x', at: 2 } as ActivityInboxEntry
     expect(withOpenedEntry([], item, [])).toEqual([{ ...item, gone: true }])
   })
+
+  it('keeps an opened live-only row live-only while its chat still has no events', () => {
+    const base = agent(thread({ events: [] }))
+    const opened = base.kind === 'agent' ? { ...base, liveOnly: true as const } : base
+    const [kept] = withOpenedEntry([], opened, [thread({ events: [] })])
+    expect(kept).toMatchObject({ key: 'agent:a', liveOnly: true })
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: only the event count is read.
+    const withEvent = thread({ events: [{}] as AgentPaneThread['events'] })
+    const [read] = withOpenedEntry([], opened, [withEvent])
+    expect(read).not.toHaveProperty('liveOnly')
+  })
 })
