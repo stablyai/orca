@@ -42,6 +42,75 @@ function getEffectiveFileExplorerIgnoredPaths({
   return result?.paths ?? EMPTY_IGNORED_PATHS
 }
 
+type Query = {
+  context: Parameters<typeof getRuntimeGitIgnoredPaths>[0]
+  paths: readonly string[]
+  show: (paths: string[]) => void
+}
+
+type Batch = { owner: string; paths: Set<string>; callers: Set<Query> }
+type Queue = { running?: Batch; pending: Set<Query> }
+const queries = new Map<string, Queue>()
+
+function ownerKey({ target, connectionId }: Query['context']): string {
+  return JSON.stringify([target.kind === 'environment' ? target.environmentId : null, connectionId])
+}
+
+async function drain(key: string, queue: Queue): Promise<void> {
+  for (const first of queue.pending) {
+    const owner = ownerKey(first.context)
+    const paths = new Set<string>()
+    const callers = new Set<Query>()
+    for (const next of queue.pending) {
+      if (ownerKey(next.context) === owner) {
+        queue.pending.delete(next)
+        callers.add(next)
+        for (const path of next.paths) {
+          paths.add(path)
+        }
+      }
+    }
+    queue.running = { owner, paths, callers }
+    const ignored = new Set<string>()
+    const requested = [...paths]
+    // A merged tree and search request can exceed the git.checkIgnored RPC limit.
+    const limit = 2000
+    for (let start = 0; start < requested.length; start += limit) {
+      const chunk = requested.slice(start, start + limit)
+      const result = await getRuntimeGitIgnoredPaths(first.context, chunk).catch(() => [])
+      for (const path of result) {
+        ignored.add(path)
+      }
+    }
+    for (const caller of callers) {
+      caller.show(caller.paths.filter((path) => ignored.has(path)))
+    }
+  }
+  queries.delete(key)
+}
+
+function requestIgnoredPaths(key: string, query: Query): () => void {
+  const queue: Queue = queries.get(key) ?? { pending: new Set() }
+  const batch = queue.running
+  if (
+    batch &&
+    batch.owner === ownerKey(query.context) &&
+    query.paths.every((path) => batch.paths.has(path))
+  ) {
+    batch.callers.add(query)
+  } else {
+    queue.pending.add(query)
+    if (!batch) {
+      queries.set(key, queue)
+      void drain(key, queue)
+    }
+  }
+  return () => {
+    queue.pending.delete(query)
+    queue.running?.callers.delete(query)
+  }
+}
+
 export function useFileExplorerIgnoredPaths({
   activeWorktreeId,
   canLoadIgnoredPaths,
@@ -62,7 +131,7 @@ export function useFileExplorerIgnoredPaths({
       return
     }
 
-    let canceled = false
+    let cancel: (() => void) | undefined
     const show = (paths: string[]): void => {
       const result = { activeWorktreeId, paths, worktreePath }
       lastIgnoredPathResults.keep(
@@ -77,40 +146,24 @@ export function useFileExplorerIgnoredPaths({
       if (!target) {
         return
       }
-      void getRuntimeGitIgnoredPaths(
+      cancel = requestIgnoredPaths(
+        fileExplorerWorktreeSnapshotKey(activeWorktreeId, worktreePath),
         {
-          target,
-          worktreeId: activeWorktreeId,
-          worktreePath,
-          connectionId
-        },
-        [...relativePaths]
+          context: { target, worktreeId: activeWorktreeId, worktreePath, connectionId },
+          paths: relativePaths,
+          show
+        }
       )
-        .then((paths) => {
-          if (!canceled) {
-            show(paths)
-          }
-        })
-        .catch(() => {
-          if (!canceled) {
-            show([])
-          }
-        })
     }
-
     // Debounce filter changes before launching uncancellable Git query chains; visible name filtering stays immediate.
-    const timer = shouldDebounceIgnoredQuery
-      ? window.setTimeout(refresh, FILE_EXPLORER_IGNORED_QUERY_DEBOUNCE_MS)
-      : null
-    if (timer === null) {
+    if (!shouldDebounceIgnoredQuery) {
       refresh()
+      return cancel
     }
-
+    const timer = window.setTimeout(refresh, FILE_EXPLORER_IGNORED_QUERY_DEBOUNCE_MS)
     return () => {
-      canceled = true
-      if (timer !== null) {
-        window.clearTimeout(timer)
-      }
+      window.clearTimeout(timer)
+      cancel?.()
     }
   }, [
     activeWorktreeId,
