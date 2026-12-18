@@ -310,4 +310,243 @@ describe('Antigravity undelivered parent inbox messages', () => {
     ).toBe(true)
     observer.dispose()
   })
+
+  it('excludes a later Swarm worker admitted before an older inbox stop notice is flushed', async () => {
+    const brainDir = makeTempBrain()
+    const rootId = 'bbbbbbbb-1111-4222-8333-cccccccccccc'
+    const firstChild = '11111111-2222-4333-8444-555555555555'
+    const laterChild = '66666666-7777-4888-8999-aaaaaaaaaaaa'
+    const { parentTranscript, translator, evidence, observer } = setupObserver(brainDir, rootId)
+
+    await observer.flushForTest!()
+    appendJsonLines(parentTranscript, [
+      {
+        step_index: 1,
+        type: 'GENERIC',
+        content: `Created the following subagent:\n{"conversationId": "${firstChild}"}`
+      }
+    ])
+    await observer.flushForTest!()
+    expect(translator.subagents.openIds).toEqual([firstChild])
+
+    const stopNotice =
+      '[Notice] All your subagents and background tasks have been stopped due to user force cancellation.'
+    writeInboxMessage(brainDir, rootId, '11112222-3333-4444-8555-666666666666', {
+      sender: 'system',
+      timestamp: '2026-12-17T03:25:01.833099Z',
+      content: stopNotice
+    })
+
+    // Later Swarm worker lands in members.json BEFORE the observer flushes the older inbox stop notice.
+    const swarmDir = join(brainDir, rootId, '.system_generated', 'swarm')
+    mkdirSync(swarmDir, { recursive: true })
+    writeFileSync(
+      join(swarmDir, 'members.json'),
+      JSON.stringify({
+        members: {
+          reviewer: {
+            conversation_id: laterChild,
+            role: 'worker',
+            phase: 'RUNNING',
+            wake_mode: 'working'
+          }
+        }
+      })
+    )
+    await observer.flushForTest!()
+
+    expect(
+      evidence.some(
+        (ev) => ev.type === 'ended' && ev.handle.id === firstChild && ev.outcome === 'cancelled'
+      )
+    ).toBe(true)
+    expect(translator.subagents.openIds).toEqual([laterChild])
+    expect(evidence.some((ev) => ev.type === 'ended' && ev.handle.id === laterChild)).toBe(false)
+
+    // Delayed transcript echo of that same older stop notice also leaves the later worker running.
+    appendJsonLines(parentTranscript, [
+      { step_index: 2, type: 'USER_INPUT', content: 'Continue' },
+      {
+        step_index: 3,
+        type: 'SYSTEM_MESSAGE',
+        content: systemMessage('system', '2026-12-17T03:25:01Z', stopNotice)
+      }
+    ])
+    await observer.flushForTest!()
+    expect(translator.subagents.openIds).toEqual([laterChild])
+
+    // Once the older fence clears, a genuinely newer force-cancel notice still settles laterChild.
+    writeInboxMessage(brainDir, rootId, '77778888-9999-4aaa-8bbb-cccccccccccc', {
+      sender: 'system',
+      timestamp: '2026-12-17T03:26:00.000000Z',
+      content: stopNotice
+    })
+    await observer.flushForTest!()
+    expect(translator.subagents.openIds).toEqual([])
+    expect(
+      evidence.some(
+        (ev) => ev.type === 'ended' && ev.handle.id === laterChild && ev.outcome === 'cancelled'
+      )
+    ).toBe(true)
+    observer.dispose()
+  })
+
+  it('does not record dedupe credit when an unresolved inbox failure retires while the child is absent', async () => {
+    const brainDir = makeTempBrain()
+    const rootId = 'cccccccc-1111-4222-8333-dddddddddddd'
+    const delayedChild = '22222222-3333-4444-8555-666666666666'
+    const { parentTranscript, translator, evidence, observer } = setupObserver(brainDir, rootId)
+
+    await observer.flushForTest!()
+    const detail = 'Quota exhausted before wrap-up.'
+    writeInboxMessage(brainDir, rootId, 'aaaaaaaa-0000-4111-8222-333333333333', {
+      sender: 'system',
+      timestamp: '2026-12-18T13:30:00.123456Z',
+      content: failureNotice('Reviewer', delayedChild, detail)
+    })
+
+    // Retire the inbox notice after MAX_MESSAGE_FILE_RETRIES while the transcript has not yet revealed the spawn.
+    await observer.flushForTest!()
+    await observer.flushForTest!()
+    await observer.flushForTest!()
+    expect(translator.subagents.openIds).toEqual([])
+
+    // Transcript later catches up with both spawn and matching failure echo; child must settle as failed.
+    appendJsonLines(parentTranscript, [
+      {
+        step_index: 1,
+        type: 'GENERIC',
+        content: `Created the following subagent:\n{"conversationId": "${delayedChild}"}`
+      },
+      {
+        step_index: 2,
+        type: 'SYSTEM_MESSAGE',
+        content: systemMessage(
+          'system',
+          '2026-12-18T13:30:00Z',
+          failureNotice('Reviewer', delayedChild, detail)
+        )
+      }
+    ])
+    await observer.flushForTest!()
+
+    expect(translator.subagents.openIds).toEqual([])
+    expect(
+      evidence.some(
+        (ev) => ev.type === 'ended' && ev.handle.id === delayedChild && ev.outcome === 'failed'
+      )
+    ).toBe(true)
+    observer.dispose()
+  })
+
+  it('keeps inbox stop-all dedupe credit intact across >256 other messages before the delayed transcript echo', async () => {
+    const brainDir = makeTempBrain()
+    const rootId = 'dddddddd-1111-4222-8333-eeeeeeeeeeee'
+    const firstChild = '33333333-4444-4555-8666-777777777777'
+    const laterChild = '88888888-9999-4aaa-8bbb-cccccccccccc'
+    const noisyChild = '99999999-aaaa-4bbb-8ccc-dddddddddddd'
+    const { parentTranscript, translator, observer } = setupObserver(brainDir, rootId)
+
+    await observer.flushForTest!()
+    appendJsonLines(parentTranscript, [
+      {
+        step_index: 1,
+        type: 'GENERIC',
+        content: `Created the following subagent:\n{"conversationId": "${firstChild}"}`
+      }
+    ])
+    await observer.flushForTest!()
+
+    const stopNotice =
+      '[Notice] All your subagents and background tasks have been stopped due to user force cancellation.'
+    writeInboxMessage(brainDir, rootId, '12340000-5678-49ab-8cde-f01234567890', {
+      sender: 'system',
+      timestamp: '2026-12-17T03:25:01.833099Z',
+      content: stopNotice
+    })
+    await observer.flushForTest!()
+    expect(translator.subagents.openIds).toEqual([])
+
+    const swarmDir = join(brainDir, rootId, '.system_generated', 'swarm')
+    mkdirSync(swarmDir, { recursive: true })
+    writeFileSync(
+      join(swarmDir, 'members.json'),
+      JSON.stringify({
+        members: {
+          reviewer: {
+            conversation_id: laterChild,
+            role: 'worker',
+            phase: 'RUNNING',
+            wake_mode: 'working'
+          }
+        }
+      })
+    )
+    await observer.flushForTest!()
+    expect(translator.subagents.openIds).toEqual([laterChild])
+
+    // Saturate the 256-entry ordinary message dedupe bucket before the delayed stop-all echo lands.
+    const filler: Record<string, unknown>[] = []
+    for (let i = 0; i < 260; i += 1) {
+      const ts = new Date(Date.parse('2026-12-17T04:00:00Z') + i * 1_000).toISOString()
+      filler.push({
+        step_index: 10 + i,
+        type: 'SYSTEM_MESSAGE',
+        content: systemMessage(noisyChild, ts, `Progress ${i}`)
+      })
+    }
+    filler.push({
+      step_index: 300,
+      type: 'SYSTEM_MESSAGE',
+      content: systemMessage('system', '2026-12-17T03:25:01Z', stopNotice)
+    })
+    appendJsonLines(parentTranscript, filler)
+    await observer.flushForTest!()
+
+    expect(translator.subagents.openIds).toEqual([laterChild])
+    observer.dispose()
+  })
+
+  it('excludes a subagent spawned with a newer created_at timestamp from an older inbox stop notice', async () => {
+    const brainDir = makeTempBrain()
+    const rootId = 'eeeeeeee-1111-4222-8333-ffffffffffff'
+    const oldSub = '44444444-5555-4666-8777-888888888888'
+    const newSub = '55555555-6666-4777-8888-999999999999'
+    const { parentTranscript, translator, evidence, observer } = setupObserver(brainDir, rootId)
+
+    await observer.flushForTest!()
+    appendJsonLines(parentTranscript, [
+      {
+        step_index: 1,
+        type: 'GENERIC',
+        created_at: '2026-12-17T03:20:00.000000Z',
+        content: `Created the following subagent:\n{"conversationId": "${oldSub}"}`
+      }
+    ])
+    await observer.flushForTest!()
+
+    writeInboxMessage(brainDir, rootId, 'abcd1234-5678-49ab-8cde-f01234567890', {
+      sender: 'system',
+      timestamp: '2026-12-17T03:25:01.833099Z',
+      content:
+        '[Notice] All your subagents and background tasks have been stopped due to user force cancellation.'
+    })
+    appendJsonLines(parentTranscript, [
+      {
+        step_index: 2,
+        type: 'GENERIC',
+        created_at: '2026-12-17T03:25:05.000000Z',
+        content: `Created the following subagent:\n{"conversationId": "${newSub}"}`
+      }
+    ])
+    await observer.flushForTest!()
+
+    expect(
+      evidence.some(
+        (ev) => ev.type === 'ended' && ev.handle.id === oldSub && ev.outcome === 'cancelled'
+      )
+    ).toBe(true)
+    expect(translator.subagents.openIds).toEqual([newSub])
+    observer.dispose()
+  })
 })

@@ -25,6 +25,7 @@ import {
   type AntigravityChildRoster,
   type TrackedAntigravityChild
 } from './antigravity-child-roster'
+import type { ParentStopAllWatermark } from './antigravity-child-state'
 import { parseTranscriptLine } from './antigravity-child-transcript-codec'
 import type { CachedFileStat } from './antigravity-racy-stat'
 import {
@@ -59,7 +60,7 @@ export type DirectiveApplyContext = {
   roster: AntigravityChildRoster
   pendingInvokeLabels: PendingInvokeLabel[]
   killWatch?: SubagentKillWatch
-  readParentStopAllWatermark?: () => Promise<number | null | undefined>
+  readParentStopAllWatermark?: () => Promise<ParentStopAllWatermark | null | undefined>
   isDisposed: () => boolean
   isPaused: () => boolean
   emitStatus: (child: TrackedAntigravityChild, forceStarted?: boolean) => void
@@ -104,6 +105,7 @@ export async function applyAntigravityParentDirective(
       'working'
     )
     if (child) {
+      child.startedAtMs = directive.createdAtMs
       startWorking(ctx, child)
     }
     return
@@ -152,13 +154,16 @@ export async function applyAntigravityParentDirective(
       }
     }
     if (child && child.state !== 'working') {
+      child.startedAtMs = directive.createdAtMs
       startWorking(ctx, child)
     }
     return
   }
   for (const stopped of ctx.roster.stopWorkingSubagents(
     directive.kind === 'stop-ids' ? directive.ids : undefined,
-    directive.kind === 'stop-all' ? directive.endOffset : undefined
+    directive.kind === 'stop-all' ? directive.endOffset : undefined,
+    directive.kind === 'stop-all' ? directive.inboxFile : undefined,
+    directive.kind === 'stop-all' ? directive.timestampMs : undefined
   )) {
     if (ctx.isDisposed() || ctx.isPaused()) {
       return

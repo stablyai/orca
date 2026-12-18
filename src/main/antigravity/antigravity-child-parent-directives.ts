@@ -1,10 +1,15 @@
-// Parent transcript and inbox directive parsing, deduplication, and invoke-label queue helpers.
+// Parent transcript and inbox directive parsing and invoke-label queue helpers.
 
 import { isSafeAntigravityConversationId } from './antigravity-brain-paths'
+import {
+  consumeOrRecordMessageDedupe,
+  messageDirectiveDedupeKey,
+  parseIsoTimestampMs,
+  type ParentMessageDedupe
+} from './antigravity-child-message-dedupe'
 import { unquoteTranscriptArg, type TranscriptLine } from './antigravity-child-transcript-codec'
 
 const MAX_PENDING_INVOKE_LABELS = 64
-const MAX_DEDUPE_ENTRIES = 256
 const MESSAGE_HEADER_LINE = /^\[Message\](?=\s|$)/m
 const SYSTEM_MESSAGE_CLOSE = '</system_message>'
 // Line-anchored so a file view or grep hit quoting the phrase is not read as a spawn.
@@ -21,20 +26,24 @@ export type ParentTranscriptDirective =
   | { kind: 'clear-pending-labels' }
   | { kind: 'pending-label'; label: string; expectedStepIndex?: number }
   | { kind: 'tool-result-settled'; stepIndex: number }
-  | { kind: 'spawned'; id: string; stepIndex?: number }
+  | { kind: 'spawned'; id: string; stepIndex?: number; createdAtMs?: number }
   | { kind: 'child-message'; id: string }
-  | { kind: 'wake'; id: string }
+  | { kind: 'wake'; id: string; createdAtMs?: number }
   | { kind: 'idle'; id: string }
   | { kind: 'failed'; id: string; error?: string }
-  | { kind: 'stop-all'; endOffset?: number }
+  | { kind: 'stop-all'; endOffset?: number; inboxFile?: string; timestampMs?: number }
   | { kind: 'stop-ids'; ids: ReadonlySet<string> }
 
-export type ParentDirectiveSource = 'transcript' | 'messages'
-
-export type ParentMessageDedupe = Map<string, { source: ParentDirectiveSource; count: number }>
-
-const stopAllDirective = (endOffset?: number): ParentTranscriptDirective =>
-  endOffset === undefined ? { kind: 'stop-all' } : { kind: 'stop-all', endOffset }
+const stopAllDirective = (
+  endOffset?: number,
+  inboxFile?: string,
+  timestampMs?: number
+): ParentTranscriptDirective => ({
+  kind: 'stop-all',
+  ...(endOffset !== undefined ? { endOffset } : {}),
+  ...(inboxFile !== undefined ? { inboxFile } : {}),
+  ...(timestampMs !== undefined ? { timestampMs } : {})
+})
 
 function stripSystemMessageClose(body: string): string {
   const trimmed = body.trim()
@@ -66,84 +75,12 @@ function parseSystemMessageEnvelope(content: string): {
   return { sender, timestamp, body }
 }
 
-function normalizeMessageTimestamp(timestamp?: string): string | undefined {
-  const trimmed = timestamp?.trim()
-  if (!trimmed) {
-    return undefined
-  }
-  return trimmed.replace(/\.\d+(?=(?:Z|[+-]\d{2}:\d{2})$)/i, '')
-}
-
-export function messageDirectiveDedupeKey(
-  timestamp: string | undefined,
-  sender: string | undefined,
-  directive: ParentTranscriptDirective
-): string | undefined {
-  const normalizedTs = normalizeMessageTimestamp(timestamp)
-  const normalizedSender = sender?.trim().toLowerCase()
-  if (!normalizedTs || !normalizedSender) {
-    return undefined
-  }
-  if (directive.kind === 'child-message') {
-    return `${normalizedTs}|${normalizedSender}|msg:${directive.id}`
-  }
-  if (directive.kind === 'idle') {
-    return `${normalizedTs}|${normalizedSender}|idle:${directive.id}`
-  }
-  if (directive.kind === 'failed') {
-    return `${normalizedTs}|${normalizedSender}|failed:${directive.id}`
-  }
-  if (directive.kind === 'stop-all') {
-    return `${normalizedTs}|${normalizedSender}|stop-all`
-  }
-  return undefined
-}
-
-export function hasOppositeSourceDedupeCredit(
-  dedupe: ParentMessageDedupe,
-  source: ParentDirectiveSource,
-  key?: string
-): boolean {
-  if (!key) {
-    return false
-  }
-  const existing = dedupe.get(key)
-  return existing !== undefined && existing.source !== source && existing.count > 0
-}
-
-export function consumeOrRecordMessageDedupe(
-  dedupe: ParentMessageDedupe,
-  source: ParentDirectiveSource,
-  key?: string
-): boolean {
-  if (!key) {
-    return true
-  }
-  const existing = dedupe.get(key)
-  if (existing && existing.source !== source && existing.count > 0) {
-    existing.count -= 1
-    if (existing.count <= 0) {
-      dedupe.delete(key)
-    }
-    return false
-  }
-  const nextCount = existing && existing.source === source ? existing.count + 1 : 1
-  dedupe.delete(key)
-  dedupe.set(key, { source, count: nextCount })
-  while (dedupe.size > MAX_DEDUPE_ENTRIES) {
-    const oldest = dedupe.keys().next().value
-    if (oldest === undefined) {
-      break
-    }
-    dedupe.delete(oldest)
-  }
-  return true
-}
-
 export function parseAntigravityMessageDirective(input: {
   sender?: string
   body: string
   lineEndOffset?: number
+  inboxFile?: string
+  timestampMs?: number
   requireExplicitSender?: boolean
 }): ParentTranscriptDirective | null {
   const sender = input.sender?.trim()
@@ -170,7 +107,7 @@ export function parseAntigravityMessageDirective(input: {
     body.includes('stopped due to user force cancellation') ||
     body.includes('stopped due to server restart')
   ) {
-    return stopAllDirective(input.lineEndOffset)
+    return stopAllDirective(input.lineEndOffset, input.inboxFile, input.timestampMs)
   }
   if (lowerSender === 'system') {
     const failed = SUBAGENT_ERROR_NOTICE.exec(body)
@@ -255,7 +192,12 @@ export function parseParentTranscriptEntry(
         } else if (call.name === 'send_message' && call.args) {
           const recipient = unquoteTranscriptArg(call.args.Recipient).trim()
           if (recipient) {
-            directives.push({ kind: 'wake', id: recipient })
+            const createdAtMs = parseIsoTimestampMs(entry.created_at)
+            directives.push({
+              kind: 'wake',
+              id: recipient,
+              ...(createdAtMs !== undefined ? { createdAtMs } : {})
+            })
           }
         } else if (call.name === 'manage_subagents' && call.args) {
           const action = unquoteTranscriptArg(call.args.Action)
@@ -280,10 +222,12 @@ export function parseParentTranscriptEntry(
       ? /"conversationId"\s*:\s*"([^"]+)"/.exec(content.slice(marker.index + marker[0].length))?.[1]
       : undefined
     if (id) {
+      const createdAtMs = parseIsoTimestampMs(entry.created_at)
       directives.push({
         kind: 'spawned',
         id,
-        ...(entry.step_index !== undefined ? { stepIndex: entry.step_index } : {})
+        ...(entry.step_index !== undefined ? { stepIndex: entry.step_index } : {}),
+        ...(createdAtMs !== undefined ? { createdAtMs } : {})
       })
     } else if (entry.step_index !== undefined) {
       directives.push({ kind: 'tool-result-settled', stepIndex: entry.step_index })

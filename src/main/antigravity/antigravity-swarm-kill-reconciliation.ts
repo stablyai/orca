@@ -10,7 +10,7 @@ import {
   readAntigravitySubagentKilled,
   type SubagentKilledStat
 } from './antigravity-subagent-metadata'
-import { isTerminalChildState } from './antigravity-child-state'
+import { isTerminalChildState, type ParentStopAllWatermark } from './antigravity-child-state'
 import type { AntigravityChildRoster } from './antigravity-child-roster'
 import type { DirectiveApplyContext, SwarmSyncState } from './antigravity-child-directive-handler'
 import { readSwarmMembersFile, type SwarmMemberSnapshot } from './antigravity-swarm-members'
@@ -82,7 +82,7 @@ async function syncOneSwarmMember(
   ctx: DirectiveApplyContext,
   member: SwarmMemberSnapshot,
   ignoreNewStopped: boolean,
-  getParentWatermark?: () => Promise<number | null | undefined>
+  getParentWatermark?: () => Promise<ParentStopAllWatermark | null | undefined>
 ): Promise<'ok' | 'blocked' | 'aborted'> {
   const isNew = getParentWatermark !== undefined
   if (!isTerminalChildState(member.state)) {
@@ -93,7 +93,7 @@ async function syncOneSwarmMember(
     if (!reconciled || ctx.isDisposed() || ctx.isPaused()) {
       return 'aborted'
     }
-    let watermark: number | undefined
+    let watermark: ParentStopAllWatermark | undefined
     if (isNew && !isTerminalChildState(reconciled.member.state)) {
       const nextWatermark = await getParentWatermark()
       if (nextWatermark === null || ctx.isDisposed() || ctx.isPaused()) {
@@ -115,7 +115,8 @@ async function syncOneSwarmMember(
       ctx.killWatch?.requeueIds([synced.child.id])
     }
     if (watermark !== undefined) {
-      synced.child.stopAllFenceOffset = watermark
+      synced.child.stopAllFenceOffset = watermark.offset
+      synced.child.stopAllInboxFence = watermark.inboxFiles && new Set(watermark.inboxFiles)
     }
     if (synced.becameTerminal) {
       await ctx.pollChildTranscript(synced.child)
@@ -135,25 +136,27 @@ export async function syncSwarmSnapshotMembers(
   members: readonly SwarmMemberSnapshot[],
   ignoreNewStopped: boolean
 ): Promise<{ completed: boolean; blocked: boolean }> {
+  let watermarkLoaded = false
+  let cachedWatermark: ParentStopAllWatermark | null | undefined
+  const getParentWatermark = async (): Promise<ParentStopAllWatermark | null | undefined> => {
+    if (!watermarkLoaded) {
+      watermarkLoaded = true
+      cachedWatermark = await ctx.readParentStopAllWatermark?.()
+    }
+    return cachedWatermark
+  }
+
   const tracked = members.filter((member) => ctx.roster.has(member.id))
   const untracked = members.filter((member) => !ctx.roster.has(member.id))
   for (const member of tracked) {
     if (ctx.isDisposed() || ctx.isPaused()) {
       return { completed: false, blocked: false }
     }
-    if ((await syncOneSwarmMember(ctx, member, ignoreNewStopped)) === 'aborted') {
+    const existing = ctx.roster.get(member.id)
+    const fence = existing && isTerminalChildState(existing.state) ? getParentWatermark : undefined
+    if ((await syncOneSwarmMember(ctx, member, ignoreNewStopped, fence)) === 'aborted') {
       return { completed: false, blocked: false }
     }
-  }
-
-  let watermarkLoaded = false
-  let cachedWatermark: number | null | undefined
-  const getParentWatermark = async (): Promise<number | null | undefined> => {
-    if (!watermarkLoaded) {
-      watermarkLoaded = true
-      cachedWatermark = await ctx.readParentStopAllWatermark?.()
-    }
-    return cachedWatermark
   }
 
   let blocked = false

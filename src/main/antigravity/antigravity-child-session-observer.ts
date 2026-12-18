@@ -21,6 +21,7 @@ import {
 } from './antigravity-child-directive-handler'
 import {
   hasPendingParentDirectiveWork,
+  readParentStopAllWatermark,
   resetParentDirectiveQueue
 } from './antigravity-child-parent-messages'
 import type { PendingInvokeLabel } from './antigravity-child-parent-directives'
@@ -29,7 +30,6 @@ import { isChildTriggerUpdate } from './antigravity-child-transcript-codec'
 import { createAntigravityChildTranscriptEmitter } from './antigravity-child-transcript-emitter'
 import {
   createSubagentKillWatch,
-  readParentTranscriptWatermark,
   stopKilledSwarmChildren
 } from './antigravity-swarm-kill-reconciliation'
 
@@ -112,7 +112,7 @@ export function createAntigravityChildSessionObserver(
     pendingInvokeLabels,
     killWatch,
     readParentStopAllWatermark: () =>
-      readParentTranscriptWatermark(parentTranscriptPath, parentTail),
+      readParentStopAllWatermark(directiveCtx, parentTail, parentDirectiveQueue),
     isDisposed: () => disposed,
     isPaused: () => paused,
     emitStatus: childEmitter.emitStatus,

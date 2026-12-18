@@ -8,27 +8,57 @@ import { lazyZodSchema } from '../../shared/schema/lazy-zod-schema'
 import { DIFF_STAMP_RACY_WRITE_MARGIN_MS } from '../git/source-control/input-stamps/worktree-diff-stamp'
 import {
   antigravityMessagesDirPath,
+  antigravityTranscriptPath,
   isMissingFsError,
-  isSafeAntigravityConversationId
+  isSafeAntigravityConversationId,
+  type FileTail
 } from './antigravity-brain-paths'
 import type {
   DirectiveApplyContext,
   ParentDirectiveQueue
 } from './antigravity-child-directive-handler'
 import {
+  clearParentMessageDedupe,
   consumeOrRecordMessageDedupe,
+  createParentMessageDedupe,
   hasOppositeSourceDedupeCredit,
   messageDirectiveDedupeKey,
+  parseIsoTimestampMs,
+  type ParentMessageDedupe
+} from './antigravity-child-message-dedupe'
+import {
   parseAntigravityMessageDirective,
-  type ParentMessageDedupe,
   type ParentTranscriptDirective
 } from './antigravity-child-parent-directives'
 import type { AntigravityChildRoster } from './antigravity-child-roster'
+import {
+  clearSettledStopAllInboxFences,
+  hasStopAllInboxFences,
+  type ParentStopAllWatermark
+} from './antigravity-child-state'
 import { readBoundedUtf8 } from './antigravity-subagent-metadata'
+import { readParentTranscriptWatermark } from './antigravity-swarm-kill-reconciliation'
 
 const MAX_MESSAGE_FILE_BYTES = 2 * 1024 * 1024
 const MAX_MESSAGE_FILES_PER_TICK = 32
 const MAX_MESSAGE_FILE_RETRIES = 3
+type ReadParentMessagesResult = {
+  directives: ParentTranscriptDirective[]
+  scanned: boolean
+  pendingFiles: ReadonlySet<string>
+}
+
+const EMPTY_FILES: ReadonlySet<string> = new Set()
+const UNSCANNED_RESULT: ReadParentMessagesResult = {
+  directives: [],
+  scanned: false,
+  pendingFiles: EMPTY_FILES
+}
+const EMPTY_SCANNED_RESULT: ReadParentMessagesResult = {
+  directives: [],
+  scanned: true,
+  pendingFiles: EMPTY_FILES
+}
 
 const parentMessageFileSchema = lazyZodSchema(() =>
   z.looseObject({
@@ -45,14 +75,12 @@ export type ParentMessagesState = {
   dedupe: ParentMessageDedupe
 }
 
-export function createParentMessagesState(): ParentMessagesState {
-  return {
-    seenFiles: new Set(),
-    retryCounts: new Map(),
-    dirMtimeMs: null,
-    dedupe: new Map()
-  }
-}
+export const createParentMessagesState = (): ParentMessagesState => ({
+  seenFiles: new Set(),
+  retryCounts: new Map(),
+  dirMtimeMs: null,
+  dedupe: createParentMessageDedupe()
+})
 
 export const ensureParentMessagesState = (queue: ParentDirectiveQueue): ParentMessagesState =>
   (queue.messages ??= createParentMessagesState())
@@ -68,12 +96,17 @@ export function resetParentDirectiveQueue(queue: ParentDirectiveQueue): void {
     queue.messages.seenFiles.clear()
     queue.messages.retryCounts.clear()
     queue.messages.dirMtimeMs = null
-    queue.messages.dedupe.clear()
+    clearParentMessageDedupe(queue.messages.dedupe)
   }
 }
 
 const isCandidateMessageFile = (name: string): boolean =>
   name.endsWith('.json') && name !== 'read.json'
+
+const retireFile = (state: ParentMessagesState, name: string): void => {
+  state.retryCounts.delete(name)
+  state.seenFiles.add(name)
+}
 
 export async function seedAntigravityParentMessages(
   brainDir: string,
@@ -83,17 +116,37 @@ export async function seedAntigravityParentMessages(
   if (!isSafeAntigravityConversationId(rootSessionId)) {
     return
   }
-  const dir = antigravityMessagesDirPath(brainDir, rootSessionId)
-  let entries: string[]
   try {
-    entries = await readdir(dir)
-  } catch {
-    return
-  }
-  for (const name of entries) {
-    if (isCandidateMessageFile(name)) {
-      state.seenFiles.add(name)
+    for (const name of await readdir(antigravityMessagesDirPath(brainDir, rootSessionId))) {
+      if (isCandidateMessageFile(name)) {
+        state.seenFiles.add(name)
+      }
     }
+  } catch {
+    // Directory may not exist yet at attach time.
+  }
+}
+
+export async function readParentStopAllWatermark(
+  ctx: Pick<DirectiveApplyContext, 'brainDir' | 'providerSessionId'>,
+  tail: FileTail,
+  queue: ParentDirectiveQueue
+): Promise<ParentStopAllWatermark | null> {
+  const transcriptPath = antigravityTranscriptPath(ctx.brainDir, ctx.providerSessionId)
+  const offset = await readParentTranscriptWatermark(transcriptPath, tail)
+  if (offset === null) {
+    return null
+  }
+  if (!isSafeAntigravityConversationId(ctx.providerSessionId)) {
+    return { offset }
+  }
+  const seenFiles = queue.messages?.seenFiles
+  try {
+    const entries = await readdir(antigravityMessagesDirPath(ctx.brainDir, ctx.providerSessionId))
+    const unseen = entries.filter((name) => isCandidateMessageFile(name) && !seenFiles?.has(name))
+    return unseen.length > 0 ? { offset, inboxFiles: new Set(unseen) } : { offset }
+  } catch (error) {
+    return isMissingFsError(error) ? { offset } : null
   }
 }
 
@@ -103,21 +156,14 @@ function recordRetryOrRetire(state: ParentMessagesState, name: string): boolean 
     state.retryCounts.set(name, next)
     return true
   }
-  state.retryCounts.delete(name)
-  state.seenFiles.add(name)
+  retireFile(state, name)
   return false
 }
 
-function targetedChildId(directive: ParentTranscriptDirective): string | undefined {
-  if (
-    directive.kind === 'failed' ||
-    directive.kind === 'idle' ||
-    directive.kind === 'child-message'
-  ) {
-    return directive.id
-  }
-  return undefined
-}
+const targetedChildId = (directive: ParentTranscriptDirective): string | undefined =>
+  directive.kind === 'failed' || directive.kind === 'idle' || directive.kind === 'child-message'
+    ? directive.id
+    : undefined
 
 export async function readNewAntigravityParentMessages(
   brainDir: string,
@@ -125,9 +171,9 @@ export async function readNewAntigravityParentMessages(
   roster: AntigravityChildRoster,
   state: ParentMessagesState,
   isDisposed: () => boolean
-): Promise<ParentTranscriptDirective[]> {
+): Promise<ReadParentMessagesResult> {
   if (!isSafeAntigravityConversationId(rootSessionId)) {
-    return []
+    return UNSCANNED_RESULT
   }
   const dir = antigravityMessagesDirPath(brainDir, rootSessionId)
   const statStartedAt = Date.now()
@@ -138,27 +184,32 @@ export async function readNewAntigravityParentMessages(
     if (isMissingFsError(error)) {
       state.dirMtimeMs = null
       state.retryCounts.clear()
+      return EMPTY_SCANNED_RESULT
     }
-    return []
+    return UNSCANNED_RESULT
   }
   if (!st.isDirectory()) {
     state.dirMtimeMs = null
     state.retryCounts.clear()
-    return []
+    return EMPTY_SCANNED_RESULT
   }
   const racy = st.mtimeMs >= statStartedAt - DIFF_STAMP_RACY_WRITE_MARGIN_MS
-  if (!racy && state.dirMtimeMs === st.mtimeMs && state.retryCounts.size === 0) {
-    return []
+  if (
+    !racy &&
+    state.dirMtimeMs === st.mtimeMs &&
+    state.retryCounts.size === 0 &&
+    !hasStopAllInboxFences(roster.values())
+  ) {
+    return UNSCANNED_RESULT
   }
-
   let entries: string[]
   try {
     entries = await readdir(dir)
   } catch {
-    return []
+    return UNSCANNED_RESULT
   }
   if (isDisposed()) {
-    return []
+    return UNSCANNED_RESULT
   }
   const unseen = entries.filter(
     (name) => isCandidateMessageFile(name) && !state.seenFiles.has(name)
@@ -166,18 +217,19 @@ export async function readNewAntigravityParentMessages(
   if (unseen.length === 0) {
     state.retryCounts.clear()
     state.dirMtimeMs = racy ? null : st.mtimeMs
-    return []
+    return EMPTY_SCANNED_RESULT
   }
 
   const batch = unseen.slice(0, MAX_MESSAGE_FILES_PER_TICK)
-  let deferredAny = unseen.length > batch.length
+  const overflow = unseen.slice(MAX_MESSAGE_FILES_PER_TICK)
+  let deferredAny = overflow.length > 0
   const collected: { timestampMs: number; name: string; directive: ParentTranscriptDirective }[] =
     []
 
   for (const name of batch) {
     const read = await readBoundedUtf8(join(dir, name), MAX_MESSAGE_FILE_BYTES)
     if (isDisposed()) {
-      return []
+      return UNSCANNED_RESULT
     }
     if (read.kind !== 'ok') {
       if (read.kind === 'missing') {
@@ -185,8 +237,7 @@ export async function readNewAntigravityParentMessages(
       } else if (read.kind === 'error') {
         deferredAny = recordRetryOrRetire(state, name) || deferredAny
       } else {
-        state.retryCounts.delete(name)
-        state.seenFiles.add(name)
+        retireFile(state, name)
       }
       continue
     }
@@ -199,46 +250,45 @@ export async function readNewAntigravityParentMessages(
     }
     const parsed = parentMessageFileSchema.safeParse(parsedJson)
     if (!parsed.success) {
-      state.retryCounts.delete(name)
-      state.seenFiles.add(name)
+      retireFile(state, name)
       continue
     }
+    const parsedTime = parseIsoTimestampMs(parsed.data.timestamp)
     const directive = parseAntigravityMessageDirective({
       sender: parsed.data.sender,
       body: parsed.data.content ?? '',
+      inboxFile: name,
+      timestampMs: parsedTime,
       requireExplicitSender: true
     })
     if (!directive) {
-      state.retryCounts.delete(name)
-      state.seenFiles.add(name)
+      retireFile(state, name)
       continue
     }
     const key = messageDirectiveDedupeKey(parsed.data.timestamp, parsed.data.sender, directive)
     const childId = targetedChildId(directive)
-    if (
-      childId &&
-      !roster.has(childId) &&
-      !hasOppositeSourceDedupeCredit(state.dedupe, 'messages', key) &&
-      recordRetryOrRetire(state, name)
-    ) {
-      deferredAny = true
+    if (childId && !roster.has(childId)) {
+      if (hasOppositeSourceDedupeCredit(state.dedupe, 'messages', key)) {
+        retireFile(state, name)
+        consumeOrRecordMessageDedupe(state.dedupe, 'messages', key)
+      } else if (recordRetryOrRetire(state, name)) {
+        deferredAny = true
+      }
       continue
     }
-    state.retryCounts.delete(name)
-    state.seenFiles.add(name)
+    retireFile(state, name)
     if (consumeOrRecordMessageDedupe(state.dedupe, 'messages', key)) {
-      const parsedTime = parsed.data.timestamp ? Date.parse(parsed.data.timestamp) : Number.NaN
-      collected.push({
-        timestampMs: Number.isFinite(parsedTime) ? parsedTime : Number.MAX_SAFE_INTEGER,
-        name,
-        directive
-      })
+      collected.push({ timestampMs: parsedTime ?? Number.MAX_SAFE_INTEGER, name, directive })
     }
   }
 
   state.dirMtimeMs = racy || deferredAny || state.retryCounts.size > 0 ? null : st.mtimeMs
   collected.sort((a, b) => a.timestampMs - b.timestampMs || a.name.localeCompare(b.name))
-  return collected.map((item) => item.directive)
+  const pendingFiles =
+    overflow.length > 0 || state.retryCounts.size > 0
+      ? new Set([...overflow, ...state.retryCounts.keys()])
+      : EMPTY_FILES
+  return { directives: collected.map((item) => item.directive), scanned: true, pendingFiles }
 }
 
 export async function pollAntigravityParentMessages(
@@ -250,18 +300,23 @@ export async function pollAntigravityParentMessages(
   if (ctx.isDisposed() || ctx.isPaused()) {
     return
   }
-  const directives = await readNewAntigravityParentMessages(
+  const result = await readNewAntigravityParentMessages(
     ctx.brainDir,
     ctx.providerSessionId,
     ctx.roster,
     ensureParentMessagesState(queue),
     ctx.isDisposed
   )
-  if (ctx.isDisposed() || directives.length === 0) {
+  if (ctx.isDisposed()) {
     return
   }
-  queue.items = directives
-  queue.index = 0
-  queue.endOffset = undefined
-  await drainPending(ctx, queue)
+  if (result.directives.length > 0) {
+    queue.items = result.directives
+    queue.index = 0
+    queue.endOffset = undefined
+    await drainPending(ctx, queue)
+  }
+  if (result.scanned && !ctx.isDisposed() && !ctx.isPaused() && queue.index >= queue.items.length) {
+    clearSettledStopAllInboxFences(ctx.roster.values(), result.pendingFiles)
+  }
 }
