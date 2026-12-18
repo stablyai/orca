@@ -82,10 +82,11 @@ export function manageCodexSessionMcp(
 
   const cold = <T>(
     record: AgentSessionRecord,
-    body: (request: CodexMcpRequest, cwd: string) => Promise<T>,
-    codexHome = requireLegacyAgentSessionAccountHome(record.accountHome).path
-  ): Promise<T> =>
-    withCodexHomeProcessLock(resolveCodexHomeProcessLockKey(codexHome), () =>
+    body: (request: CodexMcpRequest, cwd: string | null) => Promise<T>,
+    writeHome?: string
+  ): Promise<T> => {
+    const codexHome = writeHome ?? requireLegacyAgentSessionAccountHome(record.accountHome).path
+    return withCodexHomeProcessLock(resolveCodexHomeProcessLockKey(codexHome), () =>
       runCodexProviderAppServer(
         record,
         invocationFor(),
@@ -93,21 +94,17 @@ export function manageCodexSessionMcp(
           timeoutMs: COLD_MCP_TIMEOUT_MS,
           experimentalApi: true,
           codexHome,
-          workspaceOptional: true
+          workspaceOptional: writeHome !== undefined
         },
-        (rpc, cwd) => body(rpc.request, cwd)
+        (rpc, { workspaceCwd }) => body(rpc.request, workspaceCwd)
       )
     )
+  }
 
   const list = (
     record: AgentSessionRecord,
     live: CodexSession | null
-  ): Promise<AgentSessionMcpServer[]> => {
-    if (live) {
-      return listLive(live)
-    }
-    return cold(record, (request, cwd) => listCodexMcpServers(request, { threadId: null, cwd }))
-  }
+  ): Promise<AgentSessionMcpServer[]> => (live ? listLive(live) : cold(record, listCold))
 
   const toggle = async (
     record: AgentSessionRecord,
@@ -125,10 +122,14 @@ export function manageCodexSessionMcp(
       await writeCodexMcpEnabled(liveRequest(live), server, enabled)
       return listLive(live)
     }
-    return cold(record, async (request, cwd) => {
-      await writeCodexMcpEnabled(request, server, enabled)
-      return listCodexMcpServers(request, { threadId: null, cwd })
-    })
+    return cold(
+      record,
+      async (request, cwd) => {
+        await writeCodexMcpEnabled(request, server, enabled)
+        return listCold(request, cwd, true)
+      },
+      codexHome
+    )
   }
 
   const manage: NonNullable<StructuredAgentSessionAdapter['manageMcp']> = async (
@@ -234,6 +235,21 @@ const listLive = (live: CodexSession): Promise<AgentSessionMcpServer[]> =>
     threadId: live.threadId,
     cwd: live.permissions?.cwd ?? null
   })
+
+function listCold(
+  request: CodexMcpRequest,
+  cwd: string | null,
+  saved = false
+): Promise<AgentSessionMcpServer[]> {
+  if (!cwd) {
+    throw new Error(
+      saved
+        ? "The setting was saved. Refresh the server list when the chat's folder is accessible."
+        : "The chat's folder is unavailable. Try again when it is accessible."
+    )
+  }
+  return listCodexMcpServers(request, { threadId: null, cwd })
+}
 
 async function requestLogin(
   request: CodexMcpRequest,

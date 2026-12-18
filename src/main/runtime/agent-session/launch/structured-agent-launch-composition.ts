@@ -34,6 +34,7 @@ export type StructuredAgentLaunchSources = {
     'selectWritableRecord' | 'requireWritableRecord' | 'pinLaunchDirectory'
   >
   resolveWorkspacePath: (workspaceId: string) => Promise<string>
+  rememberLaunchDirectory?: (sessionId: string, cwd: string) => void
   resolveBaseEnvironment: () => Promise<Record<string, string>>
   /** The base environment with the user's overlay for `agent` laid over it. */
   resolveAgentEnvironment: (agent: string) => Promise<Record<string, string>>
@@ -288,6 +289,7 @@ export function composeStructuredLaunch<L>(
       logger: sources.logger
     })
     admittedRecord(definition, sources.store, identity.sessionId)
+    sources.rememberLaunchDirectory?.(identity.sessionId, resolved.cwd)
     return {
       ...resolved.launch,
       cwd: resolved.cwd,
@@ -317,12 +319,14 @@ export function composeStructuredLaunchRead<L>(
 
 /** The shared launch inputs of the runtime an agent's adapter is built in. */
 export function structuredAgentLaunchSources(
-  context: Pick<StructuredAgentAdapterContext, 'deps' | 'store' | 'environment'>
+  context: Pick<StructuredAgentAdapterContext, 'deps' | 'store' | 'environment' | 'host'>
 ): StructuredAgentLaunchSources {
   const { deps } = context
   return {
     store: context.store,
     resolveWorkspacePath: deps.resolveWorkspacePath,
+    rememberLaunchDirectory: (id, cwd) =>
+      context.host()?.deps.rewindCheckpoints?.rememberLaunchDirectory(id, cwd),
     resolveBaseEnvironment: context.environment.resolveBaseEnvironment,
     resolveAgentEnvironment: context.environment.resolveAgentEnvironment,
     refreshAfterMissingProgram: context.environment.refreshAfterMissingProgram,

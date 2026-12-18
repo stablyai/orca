@@ -125,7 +125,7 @@ export async function copyCodexConversation(
         resolveLaunchArgs: () => record.launchArgs ?? invocation.resolveLaunchArgs()
       },
       { timeoutMs: 60_000, signal, experimentalApi: true },
-      async (rpc, cwd) => {
+      async (rpc, { cwd }) => {
         starting = false
         let metadata
         try {

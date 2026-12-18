@@ -22,6 +22,7 @@ import {
 } from './rewind-checkpoint-workspace-scope'
 
 export type StructuredAgentSessionRewindCheckpoints = {
+  rememberLaunchDirectory: (sessionId: string, cwd: string) => void
   captureTurnBaseline: (
     sessionId: string,
     clientMessageId: string,
@@ -63,6 +64,8 @@ export function createStructuredAgentSessionRewindCheckpoints(
   }
 ): StructuredAgentSessionRewindCheckpoints {
   let service: RewindCheckpointService | null = null
+  // Legacy pins may be aliases. Only trust the target verified for this launch.
+  const launchAliases = new Map<string, string>()
   const getService = (): RewindCheckpointService => {
     if (!service) {
       const { deps, now } = readHost()
@@ -96,7 +99,13 @@ export function createStructuredAgentSessionRewindCheckpoints(
       const resolved = agentSessionOperationDirectory(deps, record).catch(async () => {
         // A running chat can outlive a catalog scan. Never follow a redirected pin.
         const pin = record.launchDirectory
-        return pin && (await realpath(pin)) === pin && (await stat(pin)).isDirectory() ? pin : null
+        if (!pin) {
+          return null
+        }
+        const cwd = await realpath(pin)
+        return cwd === (launchAliases.get(sessionId) ?? pin) && (await stat(cwd)).isDirectory()
+          ? cwd
+          : null
       })
       const waitSignal = deadline?.signal ?? signal
       const cwd = await (waitSignal ? waitForPromiseWithSignal(resolved, waitSignal) : resolved)
@@ -190,6 +199,14 @@ export function createStructuredAgentSessionRewindCheckpoints(
   }
 
   return {
+    rememberLaunchDirectory: (sessionId, cwd) => {
+      const pin = readHost().deps.store.getRecord(sessionId)?.launchDirectory
+      if (pin && pin !== cwd) {
+        launchAliases.set(sessionId, cwd)
+      } else {
+        launchAliases.delete(sessionId)
+      }
+    },
     captureTurnBaseline: async (sessionId, clientMessageId, signal, skipSnapshot) => {
       const { deps } = readHost()
       const record = deps.store.getRecord(sessionId)
@@ -222,7 +239,7 @@ export function createStructuredAgentSessionRewindCheckpoints(
         return
       }
       if (!dir) {
-        if (service?.hasActiveRestore(sessionId) && workspaceId !== undefined) {
+        if (service?.hasActiveRestore(sessionId)) {
           await service.waitForWorkspaceRestore(null, null, signal, sessionId, workspaceId)
         }
         return
@@ -269,6 +286,9 @@ export function createStructuredAgentSessionRewindCheckpoints(
         }
       }
     },
-    deleteSessionCheckpoints: (sessionId) => getService().deleteSessionCheckpoints(sessionId)
+    deleteSessionCheckpoints: (sessionId) => {
+      launchAliases.delete(sessionId)
+      return getService().deleteSessionCheckpoints(sessionId)
+    }
   }
 }

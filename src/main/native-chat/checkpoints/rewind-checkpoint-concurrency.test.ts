@@ -470,7 +470,7 @@ describe('RewindCheckpointService bounded restore fence wait and abort-aware sco
         }
       )
     const workspaceOnlySend = service
-      .waitForWorkspaceRestore(null, null, undefined, 'sess-ws-only', 'ws-stalled')
+      .waitForWorkspaceRestore(null, null, undefined, 'sess-ws-only', 'ws-unknown')
       .then(
         () => {
           workspaceOnlyOutcome = 'resolved'

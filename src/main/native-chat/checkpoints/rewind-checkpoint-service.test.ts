@@ -16,6 +16,7 @@ import path from 'node:path'
 import { promisify } from 'node:util'
 import { afterEach, describe, expect, it, onTestFinished, vi } from 'vitest'
 import { agentJournalSubmissionKey } from '../../../shared/agent-session/journal/agent-session-journal-item-key'
+import { resolveAgentSessionLaunchDirectory } from '../../runtime/agent-session/launch/agent-session-launch-directory'
 import { agentSessionRecordFixture } from '../testing/agent-session-record-test-fixture'
 import { createRestTestRig } from '../agent-session-wire/host/testing/structured-agent-session-rest-test-rig.test-fixture'
 import { claudeAndCodexDeclared } from '../agent-session-wire/providers/testing/structured-agent-session-adapter-router.test-fixture'
@@ -174,6 +175,18 @@ describe('RewindCheckpointService', () => {
     expect(await readFile(file, 'utf8')).toBe('in progress')
 
     const separate = await realpath(await createRepo())
+    const alias = path.join(separate, 'legacy')
+    await symlink(pin, alias, 'junction')
+    writer.launchDirectory = alias
+    const launched = await resolveAgentSessionLaunchDirectory(
+      { store: rig.store, resolveWorkspacePath: async () => repo },
+      writer
+    )
+    checkpoints.rememberLaunchDirectory('writer', launched)
+    await checkpoints.captureTurnBaseline('writer', 'legacy')
+    expect(
+      await checkpoints.preflightRestoreForRewind('writer', agentJournalSubmissionKey('legacy'))
+    ).toBeNull()
     await rm(pin, { recursive: true })
     await symlink(separate, pin, 'junction')
     await checkpoints.captureTurnBaseline('writer', 'redirected')
@@ -182,6 +195,7 @@ describe('RewindCheckpointService', () => {
     ).toMatchObject({ reason: 'no-checkpoint' })
     expect(await checkpoints.preflightRestoreForRewind('target', item)).toBe('workspace-busy')
     writer.launchDirectory = separate
+    checkpoints.rememberLaunchDirectory('writer', separate)
     expect(await checkpoints.preflightRestoreForRewind('target', item)).toBeNull()
   })
 

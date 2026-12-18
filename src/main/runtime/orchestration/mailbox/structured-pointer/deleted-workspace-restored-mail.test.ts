@@ -86,7 +86,10 @@ it('a removed workspace fails its chat start finally; an unreachable one fails a
     await expect(launch(notFound, twins, chat)).rejects.toBe(notFound)
     await expect(launch(offline, removed, chat)).rejects.toBe(offline)
   }
-  await expect(launch(notFound, removed, pinned, true)).resolves.toBe(resolveHiddenProbeCwd())
+  await expect(launch(notFound, removed, pinned, true)).resolves.toEqual({
+    cwd: resolveHiddenProbeCwd(),
+    workspaceCwd: null
+  })
   await expect(launch(notFound, twins, pinned, true)).rejects.toBe(notFound)
   expect(
     dispatchRejectedByTransientStartFailure({

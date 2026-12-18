@@ -73,7 +73,7 @@ export class WorkspaceLockMap {
   }
 
   private collectBlockingRestores(
-    scope: WorkspaceScope | null,
+    scope: WorkspaceScope | null | 'id-only',
     excludingSessionId?: string,
     workspaceId?: string
   ): Promise<void>[] {
@@ -86,7 +86,12 @@ export class WorkspaceLockMap {
         workspaceId !== undefined &&
         entry.workspaceId !== undefined &&
         entry.workspaceId === workspaceId
-      if (sameWorkspace || (scope !== null && workspaceScopesOverlap(scope, entry.scope))) {
+      // A send without a resolved folder cannot rule out overlap across workspace IDs.
+      if (
+        sameWorkspace ||
+        scope === null ||
+        (scope !== 'id-only' && workspaceScopesOverlap(scope, entry.scope))
+      ) {
         blocking.push(entry.done)
       }
     }
@@ -119,7 +124,7 @@ export class WorkspaceLockMap {
     }
     if (
       options?.workspaceId !== undefined &&
-      this.collectBlockingRestores(null, excludingSessionId, options.workspaceId).length > 0
+      this.collectBlockingRestores('id-only', excludingSessionId, options.workspaceId).length > 0
     ) {
       return true
     }
@@ -183,7 +188,7 @@ export class WorkspaceLockMap {
           throw error
         }
       }
-      if (signal?.aborted || (scope === null && workspaceId === undefined)) {
+      if (signal?.aborted) {
         return
       }
       for (;;) {

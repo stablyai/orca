@@ -111,10 +111,10 @@ describe('workspace-relative chat launches', () => {
         resolveWorkspacePath: async () => root,
         resolveLaunchArgs: () => []
       })
-    await expect(probe()).resolves.toBe(api)
+    await expect(probe()).resolves.toEqual({ cwd: api, workspaceCwd: api })
     await rm(api, { recursive: true })
     await symlink(sibling, api, 'junction')
-    await expect(probe()).resolves.toBe(resolveHiddenProbeCwd())
+    await expect(probe()).resolves.toEqual({ cwd: resolveHiddenProbeCwd(), workspaceCwd: null })
   })
 
   it('checks a folder pin against its own workspace even when it looks like a bot home', async () => {
@@ -164,7 +164,10 @@ describe('workspace-relative chat launches', () => {
     await expect(resolveAgentSessionLaunchDirectory(deps, record)).rejects.toMatchObject({
       reason: 'launchFolderMissing'
     })
-    await expect(codexProviderProbeCwd(record, deps)).resolves.toBe(resolveHiddenProbeCwd())
+    await expect(codexProviderProbeCwd(record, deps)).resolves.toEqual({
+      cwd: resolveHiddenProbeCwd(),
+      workspaceCwd: null
+    })
   })
 
   it('keeps a registered bot in the folder that supplies its identity', async () => {
@@ -190,8 +193,11 @@ describe('workspace-relative chat launches', () => {
       resolveLaunchArgs: () => []
     }
     await expect(codexProviderProbeCwd(record, deps)).rejects.toBe(offline)
-    await expect(codexProviderProbeCwd(record, deps, { workspaceOptional: true })).resolves.toBe(
-      resolveHiddenProbeCwd()
+    await expect(codexProviderProbeCwd(record, deps, { workspaceOptional: true })).resolves.toEqual(
+      {
+        cwd: resolveHiddenProbeCwd(),
+        workspaceCwd: null
+      }
     )
   })
 

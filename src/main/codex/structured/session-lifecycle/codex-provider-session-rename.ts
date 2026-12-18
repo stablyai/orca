@@ -26,14 +26,16 @@ export type CodexProviderInvocationDeps = CodexStructuredInvocationDeps & {
   resolveWorkspacePath: (workspaceId: string) => Promise<string>
 }
 
-/** A probe can use the hidden directory when the chat's own folder is no longer usable. */
+/** The hidden process directory is never a substitute for a chat's project configuration. */
+type CodexProbeDirectory = { cwd: string; workspaceCwd: string | null }
+
 export async function codexProviderProbeCwd(
   record: AgentSessionRecord,
   deps: CodexProviderInvocationDeps,
   options?: { workspaceOptional?: boolean }
-): Promise<string> {
-  const cwd = await existingAgentSessionDirectory(deps, record, options)
-  return cwd ?? resolveHiddenProbeCwd()
+): Promise<CodexProbeDirectory> {
+  const workspaceCwd = await existingAgentSessionDirectory(deps, record, options)
+  return { cwd: workspaceCwd ?? resolveHiddenProbeCwd(), workspaceCwd }
 }
 
 const RENAME_TIMEOUT_MS = 15_000
@@ -120,14 +122,15 @@ export async function runCodexProviderAppServer<T>(
     /** Another home than the chat's, e.g. the source of a mirrored home's config. */
     codexHome?: string
   },
-  body: (rpc: CodexAppServerRpc, cwd: string) => Promise<T>
+  body: (rpc: CodexAppServerRpc, directory: CodexProbeDirectory) => Promise<T>
 ): Promise<T> {
   const {
     codexHome = requireLegacyAgentSessionAccountHome(record.accountHome).path,
     workspaceOptional,
     ...session
   } = options
-  const cwd = await codexProviderProbeCwd(record, invocation, { workspaceOptional })
+  const directory = await codexProviderProbeCwd(record, invocation, { workspaceOptional })
+  const { cwd } = directory
   const { command, prefixArgs, environment } = await resolveCodexStructuredInvocation({
     ...invocation,
     ...(options.signal ? { signal: options.signal } : {}),
@@ -149,6 +152,6 @@ export async function runCodexProviderAppServer<T>(
       envToDelete: [NATIVE_CHAT_SCRATCH_DIR_ENV, LEGACY_NATIVE_CHAT_VISUALS_DIR_ENV],
       ...session
     },
-    (rpc) => body(rpc, cwd)
+    (rpc) => body(rpc, directory)
   )
 }
