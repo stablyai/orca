@@ -1,6 +1,10 @@
 // The setup cards Orca writes into a bot's chat as its Google setup run moves. Each is written once,
 // on the change that calls for it; the card then draws from the run, so it locks and updates itself.
-import { googleSetupCardBody, type GoogleSetupCardRef } from '../../shared/google/google-setup-card'
+import {
+  googleSetupCardBody,
+  googleSetupCardKey,
+  type GoogleSetupCardRef
+} from '../../shared/google/google-setup-card'
 import {
   GOOGLE_SETUP_STEPS,
   googleSetupAwaitsPath,
@@ -126,14 +130,15 @@ export function googleSetupWaitingCard(run: GoogleSetupRun): GoogleSetupCardRef 
 const rewrittenAt = new Map<string, { runId: string; revision: number; chat: string }>()
 
 // The chat each bot's run last had a card written in, so a chat that never got one (a Home Chat
-// replaced mid-setup) is told apart from one that did. Not kept across a restart: the first call
-// then writes one copy, and older copies go quiet.
-const cardsIn = new Map<string, { runId: string; chat: string; write: number }>()
+// replaced mid-setup) is told apart from one that did. `landed`: an append to that chat and run
+// went through, so a later write failing does not take the record away. Not kept across a restart:
+// the first call then writes one copy, and older copies go quiet.
+const cardsIn = new Map<string, { runId: string; chat: string; write: number; landed: boolean }>()
 let writes = 0
 
-/** Writes a card and records it; one that didn't land is forgotten, so the next call writes it
- *  again. Only the newest write of the bot answers for the record: a late failure of an older one,
- *  or of one card in a batch, leaves it as it is. */
+/** Writes a card and records it; one that didn't land is forgotten unless an earlier write to the
+ *  same chat and run did, so the next call writes it again. Only the newest write of the bot answers
+ *  for the record: a late failure of an older one, or of one card in a batch, leaves it as it is. */
 function writeCard(
   chatSessionId: string | undefined,
   card: GoogleSetupCardRef,
@@ -144,14 +149,25 @@ function writeCard(
     return
   }
   const write = ++writes
-  cardsIn.set(botId, { runId, chat: chatSessionId, write })
+  const before = cardsIn.get(botId)
+  const landedBefore = before?.runId === runId && before.chat === chatSessionId && before.landed
+  cardsIn.set(botId, { runId, chat: chatSessionId, write, landed: landedBefore })
   void writeInChatChecked(chatSessionId, googleSetupCardBody(card), 'google-setup').then(
     (landed) => {
-      if (landed || cardsIn.get(botId)?.write !== write) {
+      const record = cardsIn.get(botId)
+      if (!record) {
         return
       }
-      cardsIn.delete(botId)
-      rewrittenAt.delete(botId)
+      if (landed) {
+        if (record.runId === runId && record.chat === chatSessionId) {
+          record.landed = true
+        }
+        return
+      }
+      if (record.write === write && !record.landed) {
+        cardsIn.delete(botId)
+        rewrittenAt.delete(botId)
+      }
     }
   )
 }
@@ -199,12 +215,14 @@ export function ensureGoogleSetupWaitingCard(
   if (there?.runId === run.id && there.chat === chatSessionId) {
     return
   }
-  // Saving the run can fail; that must not undo the change or skip what follows it.
-  try {
-    rewriteGoogleSetupWaitingCard(chatSessionId, run)
-  } catch (error) {
-    console.warn('[google] could not write the setup card into this chat', error)
+  const card = googleSetupWaitingCard(run)
+  if (!card) {
+    return
   }
+  // At the copy the run already names: nothing is saved first, so an interruption cannot leave the
+  // run naming a card the journal lacks, and the card an older copy of it keeps working.
+  const copy = run.cardCopies?.[googleSetupCardKey(card)] ?? 0
+  writeCard(chatSessionId, copy > 0 ? { ...card, copy } : card, run.botId, run.id)
 }
 
 /** Writes the cards a change calls for into the bot's chat and returns them; a failed write is

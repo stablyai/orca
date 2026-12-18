@@ -11,6 +11,7 @@ import { GoogleSetupRuns } from './google-setup-runs'
 const state = vi.hoisted(() => ({
   runs: null as GoogleSetupRuns | null,
   appends: [] as string[],
+  bodies: [] as unknown[],
   failAppend: true,
   appendResult: true,
   hold: null as null | { release: (ok: boolean) => void }
@@ -23,7 +24,7 @@ vi.mock('./google-setup-runs', async (importOriginal) => ({
 vi.mock('../native-chat/agent-session-wire/host/structured-agent-session-registry', () => ({
   getStructuredAgentSessionHost: () => ({
     captureAgentStartDestination: async (sessionId: string) => ({ sessionId }),
-    appendAgentStart: async (destination: { sessionId: string }) => {
+    appendAgentStart: async (destination: { sessionId: string }, entry: { body: unknown }) => {
       if (state.hold) {
         const held = state.hold
         state.hold = null
@@ -40,6 +41,7 @@ vi.mock('../native-chat/agent-session-wire/host/structured-agent-session-registr
         return false
       }
       state.appends.push(destination.sessionId)
+      state.bodies.push(entry.body)
       return true
     }
   })
@@ -55,6 +57,7 @@ describe('a Google setup card whose journal append fails afterwards', () => {
     runs = new GoogleSetupRuns(() => join(dir, 'runs.json'))
     state.runs = runs
     state.appends = []
+    state.bodies = []
     state.failAppend = true
     state.appendResult = true
     state.hold = null
@@ -126,16 +129,55 @@ describe('a Google setup card whose journal append fails afterwards', () => {
     expect(state.appends).toEqual(['chat-B'])
   })
 
-  it('does not throw when saving the run fails, so the change around it still goes on', () => {
-    const run = runs.apply('bot-save-fails', 'bot', {
+  it('saves nothing in the run before it writes, so an interruption leaves it as it was', () => {
+    const run = runs.apply('bot-no-save', 'bot', {
       action: 'start',
       mode: 'guide-browser',
       home: 'owner'
     })
-    vi.spyOn(runs, 'stampCards').mockImplementation(() => {
-      throw new Error('disk full')
+    const stamp = vi.spyOn(runs, 'stampCards')
+    ensureGoogleSetupWaitingCard('chat-B', run)
+    expect(stamp).not.toHaveBeenCalled()
+    expect(runs.get('bot-no-save')).toEqual(run)
+  })
+
+  it('writes the card at the copy the run already names', async () => {
+    runs.apply('bot-copy', 'bot', { action: 'start', mode: 'guide-browser', home: 'owner' })
+    // Two earlier copies of the path card: the run names copy 1.
+    runs.stampCards('bot-copy', [
+      { botId: 'bot-copy', runId: runs.get('bot-copy')!.id, card: 'path' }
+    ])
+    runs.stampCards('bot-copy', [
+      { botId: 'bot-copy', runId: runs.get('bot-copy')!.id, card: 'path' }
+    ])
+    const named = runs.get('bot-copy')!
+    state.failAppend = false
+    ensureGoogleSetupWaitingCard('chat-B', named)
+    await settle()
+    expect(state.bodies.at(-1)).toMatchObject({ googleSetup: { copy: 1 } })
+    expect(runs.get('bot-copy')).toEqual(named)
+  })
+
+  it('keeps the record of a card that landed when a newer write to the chat fails', async () => {
+    const run = runs.apply('bot-keep-landed', 'bot', {
+      action: 'start',
+      mode: 'guide-browser',
+      home: 'owner'
     })
-    expect(() => ensureGoogleSetupWaitingCard('chat-B', run)).not.toThrow()
-    expect(state.appends).toEqual([])
+    state.failAppend = false
+    ensureGoogleSetupWaitingCard('chat-B', run)
+    await settle()
+    expect(state.appends).toEqual(['chat-B'])
+
+    // A newer write (the card put back at the bottom) fails after the first one landed.
+    state.failAppend = true
+    runs.apply('bot-keep-landed', 'bot', { action: 'step', step: 'account', status: 'active' })
+    rewriteGoogleSetupWaitingCard('chat-B', runs.get('bot-keep-landed')!)
+    await settle()
+
+    state.failAppend = false
+    ensureGoogleSetupWaitingCard('chat-B', runs.get('bot-keep-landed'))
+    await settle()
+    expect(state.appends).toEqual(['chat-B'])
   })
 })
