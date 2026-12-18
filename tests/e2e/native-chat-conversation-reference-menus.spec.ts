@@ -1,7 +1,8 @@
 import { randomUUID } from 'node:crypto'
 import { mkdirSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { test, expect } from './desktop/electron-fixtures/orca-app'
+import { expect } from '@stablyai/playwright-test'
+import { test } from './desktop/electron-fixtures/orca-app'
 import {
   ensureTerminalVisible,
   waitForActiveWorktree,
@@ -15,6 +16,7 @@ test('real sidebar and history menus insert readable references without sending 
   orcaPage,
   electronApp
 }, testInfo) => {
+  // Cold terminal startup, a real transcript scan and seven CDP captures share this deadline.
   test.setTimeout(180_000)
   await orcaPage.emulateMedia({ reducedMotion: 'reduce' })
   await waitForSessionReady(orcaPage)

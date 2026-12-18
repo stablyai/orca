@@ -1,3 +1,4 @@
+import { lazyZodSchema } from '../../shared/schema/lazy-zod-schema'
 import { randomUUID } from 'node:crypto'
 import { mkdir, readFile, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
@@ -10,13 +11,15 @@ import {
   type ConversationReferenceCreate
 } from '../../shared/conversation-reference'
 
-const StoredConversationReference = z
-  .object({
-    source: ConversationSourceSchema,
-    title: z.string().min(1).max(1024),
-    agent: z.string().min(1).max(128)
-  })
-  .strict()
+const StoredConversationReference = lazyZodSchema(() =>
+  z
+    .object({
+      source: ConversationSourceSchema,
+      title: z.string().min(1).max(1024),
+      agent: z.string().min(1).max(128)
+    })
+    .strict()
+)
 
 export type StoredConversationReference = z.infer<typeof StoredConversationReference>
 

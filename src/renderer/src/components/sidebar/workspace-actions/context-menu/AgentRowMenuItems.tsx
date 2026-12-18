@@ -1,11 +1,10 @@
-import { MessageSquareQuote } from 'lucide-react'
 import {
   agentRowConversationReference,
   canReferenceAgentRow
 } from '@/lib/agent-row-conversation-reference'
 import { referenceConversationInFocusedChat } from '@/components/native-chat/conversation-reference-insertion'
 import { useEffect, useRef, useState } from 'react'
-import { Bell, BellOff, Folder, SquareArrowOutUpRight } from 'lucide-react'
+import { Bell, BellOff, MessageSquareQuote, Folder, SquareArrowOutUpRight } from 'lucide-react'
 import {
   DropdownMenuContent,
   DropdownMenuItem,

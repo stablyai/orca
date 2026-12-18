@@ -1,3 +1,4 @@
+import { lazyZodSchema } from './schema/lazy-zod-schema'
 import { z } from 'zod'
 import { AI_VAULT_AGENTS } from './ai-vault/contracts/ai-vault-types'
 import { parseExecutionHostId } from './execution-host/execution-host'
@@ -7,73 +8,85 @@ export const CONVERSATION_REFERENCE_DRAG_TYPE = 'application/x-orca-conversation
 export const CONVERSATION_REFERENCE_NODE = 'nativeChatConversationReference'
 export const CONVERSATION_REFERENCE_SCHEME = 'orca-conversation:'
 
-export const ConversationSourceSchema = z.discriminatedUnion('kind', [
+export const ConversationSourceSchema = lazyZodSchema(() =>
+  z.discriminatedUnion('kind', [
+    z
+      .object({
+        kind: z.literal('transcript'),
+        agent: z.enum(AI_VAULT_AGENTS),
+        sessionId: z.string().min(1).max(512),
+        filePath: z.string().min(1).max(32_768).optional(),
+        codexHome: z.string().max(32_768).nullable().optional()
+      })
+      .strict(),
+    z
+      .object({
+        kind: z.literal('structured'),
+        sessionId: z.string().min(1).max(512),
+        workspaceId: z.string().min(1).max(4096)
+      })
+      .strict()
+  ])
+)
+
+export const ConversationReferenceCreateParams = lazyZodSchema(() =>
   z
     .object({
-      kind: z.literal('transcript'),
-      agent: z.enum(AI_VAULT_AGENTS),
-      sessionId: z.string().min(1).max(512),
-      filePath: z.string().min(1).max(32_768).optional(),
-      codexHome: z.string().max(32_768).nullable().optional()
-    })
-    .strict(),
-  z
-    .object({
-      kind: z.literal('structured'),
-      sessionId: z.string().min(1).max(512),
-      workspaceId: z.string().min(1).max(4096)
+      source: ConversationSourceSchema,
+      title: z.string().min(1).max(1024),
+      executionHostId: z
+        .string()
+        .max(4096)
+        .refine((value) => parseExecutionHostId(value) !== null, 'Invalid conversation host')
+        .optional()
     })
     .strict()
-])
+)
 
-export const ConversationReferenceCreateParams = z
-  .object({
-    source: ConversationSourceSchema,
-    title: z.string().min(1).max(1024),
-    executionHostId: z
-      .string()
-      .max(4096)
-      .refine((value) => parseExecutionHostId(value) !== null, 'Invalid conversation host')
-      .optional()
-  })
-  .strict()
-
-export const ConversationReferenceReadParams = z
-  .object({
-    reference: z.string().min(1).max(8192),
-    cursor: z.string().min(1).max(4096).optional(),
-    query: z.string().min(1).max(512).optional(),
-    limit: z.number().int().min(1).max(100).optional(),
-    fromMessage: z.number().int().nonnegative().optional(),
-    localOnly: z.boolean().optional()
-  })
-  .strict()
+export const ConversationReferenceReadParams = lazyZodSchema(() =>
+  z
+    .object({
+      reference: z.string().min(1).max(8192),
+      cursor: z.string().min(1).max(4096).optional(),
+      query: z.string().min(1).max(512).optional(),
+      limit: z.number().int().min(1).max(100).optional(),
+      fromMessage: z.number().int().nonnegative().optional(),
+      localOnly: z.boolean().optional()
+    })
+    .strict()
+)
 
 export type ConversationSource = z.infer<typeof ConversationSourceSchema>
 export type ConversationReferenceCreate = z.infer<typeof ConversationReferenceCreateParams>
 export type ConversationReferenceRead = z.infer<typeof ConversationReferenceReadParams>
-export const ConversationReferenceSchema = z.object({
-  uri: z
-    .string()
-    .max(8192)
-    .refine((value) => parseConversationReferenceUri(value) !== null),
-  title: z.string().min(1).max(1024),
-  agent: z.string().min(1).max(128)
-})
-export const ConversationReferenceMessageSchema = z.object({
-  role: z.enum(['user', 'assistant', 'tool']),
-  text: z.string(),
-  timestamp: z.string().nullable(),
-  messageIndex: z.number().int().nonnegative(),
-  textOffset: z.number().int().nonnegative(),
-  continued: z.boolean()
-})
-export const ConversationReferencePageSchema = z.object({
-  reference: ConversationReferenceSchema,
-  messages: z.array(ConversationReferenceMessageSchema).max(100),
-  nextCursor: z.string().nullable(),
-  warnings: z.array(z.string())
-})
+export const ConversationReferenceSchema = lazyZodSchema(() =>
+  z.object({
+    uri: z
+      .string()
+      .max(8192)
+      .refine((value) => parseConversationReferenceUri(value) !== null),
+    title: z.string().min(1).max(1024),
+    agent: z.string().min(1).max(128)
+  })
+)
+export const ConversationReferenceMessageSchema = lazyZodSchema(() =>
+  z.object({
+    role: z.enum(['user', 'assistant', 'tool']),
+    text: z.string(),
+    timestamp: z.string().nullable(),
+    messageIndex: z.number().int().nonnegative(),
+    textOffset: z.number().int().nonnegative(),
+    continued: z.boolean()
+  })
+)
+export const ConversationReferencePageSchema = lazyZodSchema(() =>
+  z.object({
+    reference: ConversationReferenceSchema,
+    messages: z.array(ConversationReferenceMessageSchema).max(100),
+    nextCursor: z.string().nullable(),
+    warnings: z.array(z.string())
+  })
+)
 export type ConversationReference = z.infer<typeof ConversationReferenceSchema>
 export type ConversationReferenceMessage = z.infer<typeof ConversationReferenceMessageSchema>
 export type ConversationReferencePage = z.infer<typeof ConversationReferencePageSchema>

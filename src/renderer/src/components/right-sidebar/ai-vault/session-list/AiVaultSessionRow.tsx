@@ -240,12 +240,22 @@ export function VaultSessionRow({
             detailsExpanded ? 'line-clamp-2 [overflow-wrap:anywhere]' : 'line-clamp-1'
           )}
           title={
-            !draggable
-              ? undefined
-              : t(
-                  'components.native-chat.conversationReference.drag',
-                  'Drag into a message to reference this conversation'
-                )
+            draggable
+              ? [
+                  t(
+                    'components.native-chat.conversationReference.drag',
+                    'Drag into a message to reference this conversation'
+                  ),
+                  ...(!resumeDisabled
+                    ? [
+                        t(
+                          'auto.components.right.sidebar.AiVaultSessionRow.dragToResume',
+                          'Drag to resume in a new tab'
+                        )
+                      ]
+                    : [])
+                ].join(' · ')
+              : undefined
           }
         >
           {forked ? <ForkMarkedName name={title} /> : title}

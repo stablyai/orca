@@ -9,7 +9,7 @@ import {
 } from '@/components/ui/dialog'
 import { Button } from '@/components/ui/button'
 import { NativeChatPromptPill } from './composer/editor/NativeChatPromptPill'
-import { translate } from '@/i18n/i18n'
+import { useTranslate } from '@/i18n/use-translate'
 import type { ConversationReferenceMessage } from '../../../../shared/conversation-reference'
 
 export function NativeChatConversationReference({
@@ -21,6 +21,7 @@ export function NativeChatConversationReference({
   title: string
   selected?: boolean
 }): React.JSX.Element {
+  const t = useTranslate()
   const [open, setOpen] = useState(false)
   const [messages, setMessages] = useState<ConversationReferenceMessage[]>([])
   const [cursor, setCursor] = useState<string | null>(null)
@@ -47,10 +48,9 @@ export function NativeChatConversationReference({
       if (generation.current === request) {
         setError(failure instanceof Error ? failure.message : String(failure))
       }
-    } finally {
-      if (generation.current === request) {
-        setLoading(false)
-      }
+    }
+    if (generation.current === request) {
+      setLoading(false)
     }
   }
   useEffect(
@@ -93,10 +93,7 @@ export function NativeChatConversationReference({
           <DialogHeader>
             <DialogTitle>{title}</DialogTitle>
             <DialogDescription>
-              {translate(
-                'components.native-chat.conversationReference.source',
-                'Referenced conversation'
-              )}
+              {t('components.native-chat.conversationReference.source', 'Referenced conversation')}
             </DialogDescription>
           </DialogHeader>
           <div className="space-y-4 text-sm">
@@ -107,13 +104,10 @@ export function NativeChatConversationReference({
               >
                 <div className="text-xs font-medium text-muted-foreground">
                   {message.role === 'user'
-                    ? translate('components.native-chat.conversationReference.user', 'User')
+                    ? t('components.native-chat.conversationReference.user', 'User')
                     : message.role === 'assistant'
-                      ? translate(
-                          'components.native-chat.conversationReference.assistant',
-                          'Assistant'
-                        )
-                      : translate('components.native-chat.conversationReference.tool', 'Tool')}
+                      ? t('components.native-chat.conversationReference.assistant', 'Assistant')
+                      : t('components.native-chat.conversationReference.tool', 'Tool')}
                 </div>
                 <div className="whitespace-pre-wrap break-words select-text">{message.text}</div>
               </div>
@@ -134,15 +128,12 @@ export function NativeChatConversationReference({
                   aria-hidden="true"
                   className="size-4 animate-spin motion-reduce:animate-none"
                 />
-                {translate(
-                  'components.native-chat.conversationReference.loading',
-                  'Reading conversation'
-                )}
+                {t('components.native-chat.conversationReference.loading', 'Reading conversation')}
               </div>
             ) : null}
             {!loading && !error && messages.length === 0 ? (
               <p className="text-xs text-muted-foreground">
-                {translate(
+                {t(
                   'components.native-chat.conversationReference.empty',
                   'This conversation has no readable text.'
                 )}
@@ -155,8 +146,8 @@ export function NativeChatConversationReference({
                 onClick={() => void load(error ? undefined : (cursor ?? undefined))}
               >
                 {error
-                  ? translate('components.native-chat.conversationReference.retry', 'Retry')
-                  : translate('components.native-chat.conversationReference.more', 'Load more')}
+                  ? t('components.native-chat.conversationReference.retry', 'Retry')
+                  : t('components.native-chat.conversationReference.more', 'Load more')}
               </Button>
             ) : null}
           </div>

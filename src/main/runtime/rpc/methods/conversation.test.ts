@@ -172,7 +172,7 @@ describe('conversation reference RPC', () => {
       listAiVaultSessions: async () => ({
         sessions: [session],
         issues: [],
-        scannedAt: new Date().toISOString()
+        scannedAt: new Date(1).toISOString()
       }),
       ensureStructuredAgentSessionHost: async () => {}
     } as unknown as OrcaRuntimeService

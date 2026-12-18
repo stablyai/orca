@@ -1,3 +1,4 @@
+import type { AiVaultServiceClientOptions } from './session-scanner-service-client-state'
 import type { ConversationTranscriptRead } from '../conversation-transcript-reader'
 import type { ConversationReferencePage } from '../../../shared/conversation-reference'
 import { localSessionSearchScanRoots } from '../discovery/ai-vault-scan-roots'
@@ -138,17 +139,18 @@ export function setAiVaultServiceIdleTimeoutMs(timeoutMs: number): void {
   idleTimeoutMs = timeoutMs
 }
 
+const scannerOptions: AiVaultServiceClientOptions = {
+  processFactory: spawnAiVaultServiceProcess,
+  resolveSessionSearchRoots: localSessionSearchScanRoots,
+  init: () => ({
+    sessionParseCache: getSessionParseCachePersistenceOptions(),
+    sessionSearch: sessionSearchServiceInit()
+  }),
+  onStderr: (text) => console.error('[ai-vault-service]', text.trimEnd())
+}
+
 function getSharedClient(): AiVaultScannerServiceClient {
-  sharedClient ??= new AiVaultScannerServiceClient({
-    processFactory: spawnAiVaultServiceProcess,
-    resolveSessionSearchRoots: localSessionSearchScanRoots,
-    init: () => ({
-      sessionParseCache: getSessionParseCachePersistenceOptions(),
-      sessionSearch: sessionSearchServiceInit()
-    }),
-    onStderr: (text) => console.error('[ai-vault-service]', text.trimEnd()),
-    idleTimeoutMs
-  })
+  sharedClient ??= new AiVaultScannerServiceClient({ ...scannerOptions, idleTimeoutMs })
   return sharedClient
 }
 

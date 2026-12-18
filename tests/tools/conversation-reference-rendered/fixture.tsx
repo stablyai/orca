@@ -15,7 +15,7 @@ import { AgentRowAwareMenuContent } from '@/components/sidebar/workspace-actions
 import {
   AgentRowMenuTargetContext,
   type AgentRowMenuTarget
-} from '@/components/sidebar/workspace-actions/context-menu/agent-row-menu-target'
+} from '../../../src/renderer/src/components/sidebar/workspace-actions/context-menu/agent-row-menu-target'
 import { DropdownMenu, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { useAppStore } from '@/store'
 import {
