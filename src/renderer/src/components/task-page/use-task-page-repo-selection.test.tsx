@@ -290,4 +290,128 @@ describe('useTaskPageRepoSelection', () => {
     })
     expect([...result.current.repoSelection]).toEqual(['repo-c'])
   })
+
+  it('preserves saved defaultRepoSelection on history-restored remount when replaceRepoSelection is cleared', () => {
+    const repoA = makeRepo('repo-a', 'github.com/org/repo-a')
+    const repoB = makeRepo('repo-b', 'github.com/org/repo-b')
+    useAppStore.setState({
+      repos: [repoA, repoB],
+      taskPageData: { preselectedRepoId: 'repo-a', replaceRepoSelection: undefined },
+      settings: {
+        ...useAppStore.getInitialState().settings,
+        defaultRepoSelection: ['repo-a', 'repo-b']
+      }
+    })
+
+    const { result } = renderHook(() => useTaskPageRepoSelection(useTaskPageStoreBindings()))
+
+    expect([...result.current.repoSelection].sort()).toEqual(['repo-a', 'repo-b'])
+    expect([...result.current.resolvedInitialSelection].sort()).toEqual(['repo-a', 'repo-b'])
+  })
+
+  it('preserves saved defaultRepoSelection on detail-navigation mount without replaceRepoSelection', () => {
+    const repoA = makeRepo('repo-a', 'github.com/org/repo-a')
+    const repoB = makeRepo('repo-b', 'github.com/org/repo-b')
+    useAppStore.setState({
+      repos: [repoA, repoB],
+      taskPageData: {
+        taskSource: 'github',
+        preselectedRepoId: 'repo-a',
+        openGitHubWorkItem: makeGitHubWorkItem('repo-a')
+      },
+      settings: {
+        ...useAppStore.getInitialState().settings,
+        defaultRepoSelection: ['repo-a', 'repo-b']
+      }
+    })
+
+    const { result } = renderHook(() => useTaskPageRepoSelection(useTaskPageStoreBindings()))
+
+    expect([...result.current.repoSelection].sort()).toEqual(['repo-a', 'repo-b'])
+    expect([...result.current.resolvedInitialSelection].sort()).toEqual(['repo-a', 'repo-b'])
+  })
+
+  it('keeps explicit pending shortcut selection scoped when the target arrives alone before other repos', () => {
+    const repoA = makeRepo('repo-a', 'github.com/org/repo-a')
+    const repoB = makeRepo('repo-b', 'github.com/org/repo-b')
+    useAppStore.setState({
+      repos: [],
+      taskPageData: { preselectedRepoId: 'repo-b', replaceRepoSelection: true }
+    })
+
+    const { result } = renderHook(() => useTaskPageRepoSelection(useTaskPageStoreBindings()))
+    expect([...result.current.repoSelection]).toEqual([])
+
+    act(() => {
+      useAppStore.setState({ repos: [repoB] })
+    })
+    expect([...result.current.repoSelection]).toEqual(['repo-b'])
+
+    act(() => {
+      useAppStore.setState({ repos: [repoB, repoA] })
+    })
+    expect([...result.current.repoSelection]).toEqual(['repo-b'])
+  })
+
+  it('keeps explicit singleton shortcut selection scoped on mount when another repo arrives later', () => {
+    const repoA = makeRepo('repo-a', 'github.com/org/repo-a')
+    const repoB = makeRepo('repo-b', 'github.com/org/repo-b')
+    useAppStore.setState({
+      repos: [repoB],
+      taskPageData: { preselectedRepoId: 'repo-b', replaceRepoSelection: true }
+    })
+
+    const { result } = renderHook(() => useTaskPageRepoSelection(useTaskPageStoreBindings()))
+    expect([...result.current.repoSelection]).toEqual(['repo-b'])
+
+    act(() => {
+      useAppStore.setState({ repos: [repoB, repoA] })
+    })
+    expect([...result.current.repoSelection]).toEqual(['repo-b'])
+  })
+
+  it('restores sticky-all expansion after a manual setRepoSelection on a singleton repo', () => {
+    const repoA = makeRepo('repo-a', 'github.com/org/repo-a')
+    const repoB = makeRepo('repo-b', 'github.com/org/repo-b')
+    useAppStore.setState({
+      repos: [repoB],
+      taskPageData: { preselectedRepoId: 'repo-b', replaceRepoSelection: true }
+    })
+
+    const { result } = renderHook(() => useTaskPageRepoSelection(useTaskPageStoreBindings()))
+    expect([...result.current.repoSelection]).toEqual(['repo-b'])
+
+    act(() => {
+      result.current.setRepoSelection(new Set(['repo-b']))
+    })
+    expect([...result.current.repoSelection]).toEqual(['repo-b'])
+
+    act(() => {
+      useAppStore.setState({ repos: [repoB, repoA] })
+    })
+    expect([...result.current.repoSelection].sort()).toEqual(['repo-a', 'repo-b'])
+  })
+
+  it('falls back to sticky-all expansion when an explicit shortcut target repo is removed from the catalog', () => {
+    const repoA = makeRepo('repo-a', 'github.com/org/repo-a')
+    const repoB = makeRepo('repo-b', 'github.com/org/repo-b')
+    const repoC = makeRepo('repo-c', 'github.com/org/repo-c')
+    useAppStore.setState({
+      repos: [repoB],
+      taskPageData: { preselectedRepoId: 'repo-b', replaceRepoSelection: true }
+    })
+
+    const { result } = renderHook(() => useTaskPageRepoSelection(useTaskPageStoreBindings()))
+    expect([...result.current.repoSelection]).toEqual(['repo-b'])
+
+    act(() => {
+      useAppStore.setState({ repos: [repoA] })
+    })
+    expect([...result.current.repoSelection]).toEqual(['repo-a'])
+
+    act(() => {
+      useAppStore.setState({ repos: [repoA, repoC] })
+    })
+    expect([...result.current.repoSelection].sort()).toEqual(['repo-a', 'repo-c'])
+  })
 })

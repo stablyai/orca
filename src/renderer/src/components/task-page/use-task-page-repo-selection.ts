@@ -43,14 +43,17 @@ export function useTaskPageRepoSelection(model: TaskPageStoreBindingsModel) {
   } = model
   const eligibleRepos = useMemo(() => getTaskEligibleRepos(repos), [repos])
 
+  const initialPreselectedRepoId = pageData.replaceRepoSelection
+    ? pageData.preselectedRepoId
+    : undefined
   const resolvedInitialSelection = useMemo<ReadonlySet<string>>(
     () =>
       getInitialTaskRepoSelection(
         eligibleRepos,
-        pageData.preselectedRepoId,
+        initialPreselectedRepoId,
         settings?.defaultRepoSelection
       ),
-    [eligibleRepos, pageData.preselectedRepoId, settings?.defaultRepoSelection]
+    [eligibleRepos, initialPreselectedRepoId, settings?.defaultRepoSelection]
   )
   const [repoSelection, setRepoSelectionState] =
     useState<ReadonlySet<string>>(resolvedInitialSelection)
@@ -58,8 +61,12 @@ export function useTaskPageRepoSelection(model: TaskPageStoreBindingsModel) {
   const pendingPreselectedRepoIdRef = useRef<string | null>(
     pageData.replaceRepoSelection && pageData.preselectedRepoId ? pageData.preselectedRepoId : null
   )
+  const explicitShortcutSelectionRef = useRef<boolean>(
+    Boolean(pageData.replaceRepoSelection && pageData.preselectedRepoId)
+  )
   const setRepoSelection = useCallback((next: SetStateAction<ReadonlySet<string>>) => {
     pendingPreselectedRepoIdRef.current = null
+    explicitShortcutSelectionRef.current = false
     setRepoSelectionState(next)
   }, [])
   const taskPickerGroups = useMemo(
@@ -77,7 +84,8 @@ export function useTaskPageRepoSelection(model: TaskPageStoreBindingsModel) {
     const prevCount = prevTaskPickerCountRef.current
     prevTaskPickerCountRef.current = taskPickerRepos.length
     const eligibleIds = new Set(eligibleRepos.map((r) => r.id))
-    const wasAll = repoSelection.size === prevCount && prevCount > 0
+    const wasAll =
+      !explicitShortcutSelectionRef.current && repoSelection.size === prevCount && prevCount > 0
     const pruned = new Set<string>()
     for (const id of repoSelection) {
       if (eligibleIds.has(id)) {
@@ -94,6 +102,9 @@ export function useTaskPageRepoSelection(model: TaskPageStoreBindingsModel) {
     if (pruned.size === 0 && eligibleIds.size === 0) {
       return
     }
+    if (pruned.size === 0 && !pendingPreselectedRepoIdRef.current) {
+      explicitShortcutSelectionRef.current = false
+    }
     const normalized = normalizeTaskRepoSelection(eligibleRepos, pruned)
     if (!areStringSetsEqual(normalized, repoSelection)) {
       setRepoSelectionState(normalized)
@@ -103,10 +114,12 @@ export function useTaskPageRepoSelection(model: TaskPageStoreBindingsModel) {
   useEffect(() => {
     if (pageData !== lastPageDataRef.current) {
       lastPageDataRef.current = pageData
-      pendingPreselectedRepoIdRef.current =
-        pageData.replaceRepoSelection && pageData.preselectedRepoId
-          ? pageData.preselectedRepoId
-          : null
+      if (pageData.replaceRepoSelection && pageData.preselectedRepoId) {
+        pendingPreselectedRepoIdRef.current = pageData.preselectedRepoId
+        explicitShortcutSelectionRef.current = true
+      } else {
+        pendingPreselectedRepoIdRef.current = null
+      }
     }
     const pendingRepoId = pendingPreselectedRepoIdRef.current
     if (!pendingRepoId || !eligibleRepos.some((repo) => repo.id === pendingRepoId)) {
