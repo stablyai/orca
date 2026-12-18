@@ -57,9 +57,13 @@ function memberObject(node: ESTree.Node | undefined, key: string) {
     : undefined
 }
 
+function unsequence(node: ESTree.Node) {
+  return node.type === 'SequenceExpression' ? node.expressions.at(-1) : node
+}
+
 function isCreateRequire(node: ESTree.Node) {
   // Rolldown emits (0, e.createRequire)(__filename)(request) in minified CJS.
-  const factory = node.type === 'SequenceExpression' ? node.expressions.at(-1) : node
+  const factory = unsequence(node)
   return named(factory, 'createRequire') || !!memberObject(factory, 'createRequire')
 }
 
@@ -77,6 +81,17 @@ function loaderDirectory(base: ESTree.Node | undefined, file: string) {
   const meta = memberObject(base, 'url')
   if (named(base, '__filename') || (meta?.type === 'MetaProperty' && meta.meta.name === 'import')) {
     return dirname(file)
+  }
+  const url = memberObject(base, 'href')
+  if (url?.type === 'CallExpression' && named(url.arguments[0], '__filename')) {
+    const mod = memberObject(unsequence(url.callee), 'pathToFileURL')
+    if (
+      mod?.type === 'CallExpression' &&
+      named(mod.callee, 'require') &&
+      /^(?:node:)?url$/.test(literal(mod.arguments[0]) ?? '')
+    ) {
+      return dirname(file)
+    }
   }
   const path = localPath(literal(base) ?? '')
   if (!path || !isAbsolute(path)) {

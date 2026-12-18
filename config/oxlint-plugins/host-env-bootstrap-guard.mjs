@@ -11,8 +11,9 @@ const hostEntries = new Set([
   `${bootstrap}.ts`,
   `${token}.ts`
 ])
+const packagedCli = 'src/cli/runtime/app-launch/packaged-cli-interpreter.ts'
+const launcherKeys = new Set(['ORCA_CLI_ELECTRON_EXECUTABLE', 'ORCA_CLI_APP_ROOT'])
 const launchEnvOwners = new Set([
-  'src/cli/runtime/app-launch/packaged-cli-interpreter.ts',
   'src/main/plugins/workers/plugin-host-entry.ts',
   'src/main/updater/serve-update-handoff.ts',
   'src/main/orcad/host-lifecycle/orcad-lifecycle.ts'
@@ -23,7 +24,7 @@ function filename(context, path = context.filename) {
   return relative(context.cwd, resolve(context.cwd, path)).replaceAll('\\', '/')
 }
 
-function modulePath(context, source) {
+function modulePath(context, source, base = context.filename) {
   try {
     const path = /^file:/i.test(source)
       ? fileURLToPath(source)
@@ -31,9 +32,11 @@ function modulePath(context, source) {
     if (!path.startsWith('@/') && !path.startsWith('.') && !isAbsolute(path)) {
       return
     }
+    const file = /^file:/i.test(base) ? fileURLToPath(base) : base
+    const directory = /[\\/]$/.test(file) ? file : dirname(file)
     const target = path.startsWith('@/')
       ? resolve(context.cwd, 'src', path.slice(2))
-      : resolve(context.cwd, dirname(context.filename), path)
+      : resolve(context.cwd, directory, path)
     return filename(context, target).replace(/\.[cm]?[jt]sx?$/, '')
   } catch {
     return undefined
@@ -66,26 +69,46 @@ function typeOnly(node) {
   return node.importKind === 'type' || node.exportKind === 'type'
 }
 
-function isNodeRequire(context, callee) {
-  if (callee.type === 'Identifier') {
-    return callee.name === 'require' && !definition(context, callee)
+function constBinding(context, node) {
+  const binding = node?.type === 'Identifier' && definition(context, node)
+  if (binding?.type === 'VariableDeclarator' && binding.parent.kind === 'const') {
+    return binding
   }
-  if (callee.type !== 'CallExpression') {
-    return false
+}
+
+function isRequire(context, node) {
+  return node.type === 'Identifier' && node.name === 'require' && !definition(context, node)
+}
+
+function requiredModule(context, node) {
+  if (node?.type === 'CallExpression' && isRequire(context, unwrap(node.callee))) {
+    return literal(unwrap(node.arguments[0]))
   }
-  const factory = unwrap(callee.callee)
+}
+
+function requireBase(context, callee) {
+  if (isRequire(context, callee)) {
+    return context.filename
+  }
+  const loader = constBinding(context, callee)
+  const call = loader?.id.type === 'Identifier' ? unwrap(loader.init) : callee
+  if (call?.type !== 'CallExpression') {
+    return
+  }
+  const factory = unwrap(call.callee)
   const member = factory.type === 'MemberExpression'
   const owner = member ? unwrap(factory.object) : factory
-  if (owner.type !== 'Identifier') {
-    return false
+  const binding = owner.type === 'Identifier' ? definition(context, owner) : undefined
+  const source = binding?.parent.source?.value ?? requiredModule(context, owner)
+  if (!/^(?:node:)?module$/.test(source)) {
+    return
   }
-  const binding = definition(context, owner)
-  if (!/^(?:node:)?module$/.test(binding?.parent.source?.value)) {
-    return false
+  const matches = member
+    ? binding?.type !== 'ImportSpecifier' && key(factory) === 'createRequire'
+    : binding?.imported?.name === 'createRequire'
+  if (matches) {
+    return literal(unwrap(call.arguments[0])) ?? context.filename
   }
-  return member
-    ? binding.type !== 'ImportSpecifier' && key(factory) === 'createRequire'
-    : binding.imported?.name === 'createRequire'
 }
 
 function entryOnly(context) {
@@ -94,10 +117,10 @@ function entryOnly(context) {
     return {}
   }
 
-  function check(node) {
+  function check(node, base) {
     const source = node.source ?? node.moduleReference?.expression ?? node.arguments?.[0]
     const name = literal(unwrap(source))
-    const path = typeof name === 'string' && modulePath(context, name)
+    const path = typeof name === 'string' && modulePath(context, name, base)
     if (typeOnly(node) || (path !== bootstrap && path !== token)) {
       return
     }
@@ -116,8 +139,9 @@ function entryOnly(context) {
     TSImportEqualsDeclaration: check,
     ImportExpression: check,
     CallExpression(node) {
-      if (isNodeRequire(context, unwrap(node.callee))) {
-        check(node)
+      const base = requireBase(context, unwrap(node.callee))
+      if (base) {
+        check(node, base)
       }
     }
   }
@@ -145,7 +169,13 @@ function eager(node) {
 }
 
 function key(node) {
-  return node.computed ? literal(node.property) : node.property.name
+  const name = node.property ?? node.key
+  return !node.computed && name?.type === 'Identifier' ? name.name : literal(name)
+}
+
+function hasEnvProperty(node) {
+  const source = unwrap(node)
+  return source.type === 'ObjectExpression' && source.properties.some((p) => key(p) === 'env')
 }
 
 const hostCalls = new Set([
@@ -170,12 +200,13 @@ function noTopLevelMutation(context) {
   }
 
   function processImport(id) {
-    const binding = id?.type === 'Identifier' && definition(context, id)
-    if (!binding) {
-      return id?.name === 'process' ? 'default' : undefined
+    const binding = id?.type === 'Identifier' ? definition(context, id) : undefined
+    if (!binding && id?.name === 'process') {
+      return 'default'
     }
-    if (/^(?:node:)?process$/.test(binding.parent.source?.value)) {
-      return binding.imported?.name ?? binding.imported?.value ?? 'default'
+    const source = binding?.parent.source?.value ?? requiredModule(context, id)
+    if (/^(?:node:)?process$/.test(source)) {
+      return binding?.imported?.name ?? binding?.imported?.value ?? 'default'
     }
   }
 
@@ -197,13 +228,11 @@ function noTopLevelMutation(context) {
     if (isDirectEnv(node)) {
       return true
     }
-    const binding = node?.type === 'Identifier' && definition(context, node)
-    return (
-      binding?.type === 'VariableDeclarator' &&
-      binding.parent.kind === 'const' &&
-      binding.id.type === 'Identifier' &&
-      isDirectEnv(unwrap(binding.init))
-    )
+    const binding = constBinding(context, node)
+    if (binding?.id.type === 'ObjectPattern' && isProcess(unwrap(binding.init))) {
+      return binding.id.properties.some((p) => key(p) === 'env' && p.value.name === node.name)
+    }
+    return binding?.id.type === 'Identifier' && isDirectEnv(unwrap(binding.init))
   }
 
   function mutates({ callee, arguments: args }) {
@@ -223,8 +252,15 @@ function noTopLevelMutation(context) {
       return false
     }
     const receiver = unwrap(args[0])
-    const setsKey = method !== 'assign' && method !== 'defineProperties'
-    return isEnv(receiver) || (setsKey && isProcess(receiver) && literal(unwrap(args[1])) === 'env')
+    if (isEnv(receiver)) {
+      return method !== 'assign' || args.length > 1
+    }
+    if (!isProcess(receiver)) {
+      return false
+    }
+    return method === 'assign'
+      ? args.slice(1).some(hasEnvProperty)
+      : method !== 'defineProperties' && literal(unwrap(args[1])) === 'env'
   }
 
   function check(node) {
@@ -232,6 +268,9 @@ function noTopLevelMutation(context) {
       return
     }
     const target = unwrap(node.left ?? node.argument)
+    if (file === packagedCli && node.operator === 'delete' && launcherKeys.has(key(target))) {
+      return
+    }
     const write =
       target?.type === 'MemberExpression' && (isEnv(target) || isEnv(unwrap(target.object)))
     if (write || (node.type === 'CallExpression' && mutates(node))) {

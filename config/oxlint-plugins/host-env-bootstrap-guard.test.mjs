@@ -1,3 +1,4 @@
+import { resolve } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { RuleTester } from 'oxlint/plugins-dev'
 import { describe, it } from 'vitest'
@@ -8,6 +9,12 @@ RuleTester.it = it
 const tester = new RuleTester()
 const dir = 'src/main/ipc/pty/host-env'
 const filename = `${dir}/shared.ts`
+const cli = 'src/cli/runtime/app-launch/packaged-cli-interpreter.ts'
+
+function loadFrom(filename, base) {
+  const code = `import { createRequire } from 'node:module'; createRequire(${JSON.stringify(base)})('./host-process-token.ts')`
+  return { filename, cwd: process.cwd(), code }
+}
 
 function check(rule, valid, invalid) {
   const example = (input) => (typeof input === 'string' ? { filename, code: input } : input)
@@ -28,6 +35,9 @@ check(
     "import type host = require('./host-process-token')",
     "import './other/host-process-bootstrap'",
     "function read(require) { require('./host-process-bootstrap') }",
+    "function read(require) { require('node:module').createRequire(__filename)('./host-process-token.ts') }",
+    "import { createRequire } from 'module'; const load = createRequire(import.meta.url); function read(load) { load('./host-process-token') }",
+    loadFrom(filename, pathToFileURL(cli).href),
     ...[
       'src/main/daemon/daemon-entry.ts',
       'src/main/daemon/daemon-relay-entry.ts',
@@ -45,6 +55,11 @@ check(
   ],
   [
     "import './host-process-bootstrap'",
+    "require('node:module').createRequire(__filename)('./host-process-token.ts')",
+    "require('module').createRequire(__filename)('./host-process-bootstrap')",
+    "import { createRequire } from 'module'; const load = createRequire(import.meta.url); load('./host-process-token.ts')",
+    loadFrom(cli, pathToFileURL(filename).href),
+    loadFrom(cli, resolve(filename)),
     "import { createRequire } from 'node:module'; createRequire(__filename)('./host-process-token.ts')",
     "import { createRequire as load } from 'module'; load(import.meta.url)(`./host-process-bootstrap`)",
     "import * as mod from 'node:module'; mod.createRequire(__filename)('./host-process-token')",
@@ -71,6 +86,14 @@ check(
 check(
   'no-top-level-process-env-mutation',
   [
+    {
+      filename: cli,
+      code: 'delete process.env.ORCA_CLI_ELECTRON_EXECUTABLE; delete process.env.ORCA_CLI_APP_ROOT'
+    },
+    'Object.assign(process.env)',
+    'Object.assign(process, { title: "orca" })',
+    'const { env } = process; { const env = {}; delete env.X }',
+    "const require = mock; delete require('node:process').env.X",
     'const env = { ...process.env }; delete env.X',
     'const env = Object.assign({}, process.env); delete env.X',
     'const env = process.env; { const env = {}; delete env.X }',
@@ -93,6 +116,13 @@ check(
     "import { withHostProcessBootstrap as enter } from './host-process-bootstrap'; ((enter) => enter())(log)"
   ],
   [
+    { filename: cli, code: 'delete process.env.ORCA_PANE_KEY' },
+    { filename: cli, code: 'process.env.ORCA_CLI_APP_ROOT = "other"' },
+    'const { env } = process; delete env.ORCA_PANE_KEY',
+    'const { env: vars } = process; delete vars.ORCA_PANE_KEY',
+    "delete require('node:process').env.ORCA_PANE_KEY",
+    "delete require('process').env.ORCA_PANE_KEY",
+    'Object.assign(process, { env: {} })',
     'delete process.env.X',
     'const env = process.env; delete env.ORCA_PANE_KEY',
     'const env = process.env; env.ORCA_AGENT_TEAMS_TEAM_ID = "new"',

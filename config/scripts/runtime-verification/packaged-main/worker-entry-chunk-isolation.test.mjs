@@ -106,6 +106,7 @@ describe('main-build worker and plain-Node entry isolation', () => {
     'export * from "./chunks/node-daemon-12345678.js"',
     'import(/* chunk */ "./chunks/node-daemon-12345678.js")',
     'require(require.resolve("./chunks/node-daemon-12345678.js"))',
+    'createRequire((0, require("node:url").pathToFileURL)(__filename).href)("./chunks/node-daemon-12345678.js")',
     'createRequire(import.meta.url)("./chunks/node-daemon-12345678.js")',
     'createRequire(__filename)(`./chunks/node-daemon-12345678.js`)'
   ])('follows a literal module edge through %s', (source) => {
@@ -122,14 +123,14 @@ describe('main-build worker and plain-Node entry isolation', () => {
     ])
   })
 
-  it('follows the deferred createRequire call emitted by minified Rolldown CommonJS', async () => {
+  it.each(['__filename', 'import.meta.url'])('audits built createRequire(%s)', async (base) => {
     const dir = makeTempOutMain()
     const input = join(dir, 'source.mjs')
     writeFileSync(
       input,
       `
       import { createRequire } from 'node:module'
-      export function load() { return createRequire(__filename)('./chunks/node-daemon-12345678.js') }
+      export function load() { return createRequire(${base})('./chunks/node-daemon-12345678.js') }
     `
     )
     const { output } = await build({
