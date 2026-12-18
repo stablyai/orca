@@ -2528,6 +2528,7 @@
           "indentation": "отступы",
           "long_lines": "длинные строки",
           "about": "о программе",
+          "orcaUpdates": "Обновления Orca",
           "aboutTitle": "О приложении",
           "nest": "вложить",
           "nonOrca": "вне Orca",
@@ -2585,7 +2586,7 @@
         "title": "Вкладки"
       },
       "about": {
-        "title": "Обновления Orca",
+        "title": "Обновления",
         "version": "Orca {{version}}"
       },
       "inlineBlameTitle": "Встроенный Git blame",

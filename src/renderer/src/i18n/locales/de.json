@@ -1800,7 +1800,7 @@
         }
       },
       "about": {
-        "title": "Orca-Updates",
+        "title": "Updates",
         "version": "Orca {{version}}"
       },
       "confirmations": {
@@ -1856,6 +1856,7 @@
           "indentation": "Einrückung",
           "long_lines": "lange Zeilen",
           "about": "über",
+          "orcaUpdates": "Orca-Updates",
           "aboutTitle": "Info",
           "nest": "verschachteln",
           "nonOrca": "Nicht-Orca",

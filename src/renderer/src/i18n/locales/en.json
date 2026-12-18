@@ -1946,6 +1946,7 @@
           "indentation": "indentation",
           "long_lines": "long lines",
           "about": "about",
+          "orcaUpdates": "Orca Updates",
           "aboutTitle": "About",
           "nest": "nest",
           "nonOrca": "non-Orca",
@@ -2003,7 +2004,7 @@
         "title": "Tabs"
       },
       "about": {
-        "title": "Orca Updates",
+        "title": "Updates",
         "version": "Orca {{version}}"
       },
       "inlineBlameTitle": "Inline Git blame",

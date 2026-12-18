@@ -2144,6 +2144,7 @@
           "tab_characters": "sekme karakterleri",
           "command_line": "komut satırı",
           "about": "hakkında",
+          "orcaUpdates": "Orca Güncellemeleri",
           "aboutTitle": "Hakkında",
           "update": "güncelleme",
           "version": "sürüm",
@@ -2242,7 +2243,7 @@
         }
       },
       "about": {
-        "title": "Orca Güncellemeleri",
+        "title": "Güncellemeler",
         "version": "Orca {{version}}"
       },
       "inlineBlameTitle": "Satır içi Git blame",

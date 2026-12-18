@@ -1563,6 +1563,7 @@
           "indentation": "들여쓰기",
           "long_lines": "긴 줄",
           "about": "정보",
+          "orcaUpdates": "Orca 업데이트",
           "aboutTitle": "정보",
           "nest": "중첩",
           "nonOrca": "Orca 외부",
@@ -1620,7 +1621,7 @@
         "title": "탭"
       },
       "about": {
-        "title": "Orca 업데이트",
+        "title": "업데이트",
         "version": "Orca {{version}}"
       },
       "inlineBlameTitle": "인라인 Git blame",

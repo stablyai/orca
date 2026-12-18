@@ -851,6 +851,7 @@
           "indentation": "インデント",
           "long_lines": "長い行",
           "about": "バージョン情報",
+          "orcaUpdates": "Orca のアップデート",
           "aboutTitle": "バージョン情報",
           "nest": "ネスト",
           "nonOrca": "Orca 以外",
@@ -908,7 +909,7 @@
         "title": "タブ"
       },
       "about": {
-        "title": "Orca のアップデート",
+        "title": "アップデート",
         "version": "Orca {{version}}"
       },
       "inlineBlameTitle": "Git blame を行内に表示",

@@ -3070,7 +3070,7 @@
         }
       },
       "about": {
-        "title": "Atualizações do Orca",
+        "title": "Atualizações",
         "version": "Orca {{version}}"
       },
       "confirmations": {
@@ -3126,6 +3126,7 @@
           "indentation": "indentação",
           "long_lines": "linhas longas",
           "about": "sobre",
+          "orcaUpdates": "Atualizações do Orca",
           "aboutTitle": "Sobre",
           "nest": "aninhar",
           "nonOrca": "fora do Orca",

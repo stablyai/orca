@@ -2846,6 +2846,7 @@
           "indentation": "縮排",
           "long_lines": "長行",
           "about": "關於",
+          "orcaUpdates": "Orca 更新",
           "aboutTitle": "關於",
           "nest": "巢狀",
           "nonOrca": "非 Orca",
@@ -2903,7 +2904,7 @@
         "title": "分頁"
       },
       "about": {
-        "title": "Orca 更新",
+        "title": "更新",
         "version": "Orca {{version}}"
       },
       "inlineBlameTitle": "行內 Git blame",
