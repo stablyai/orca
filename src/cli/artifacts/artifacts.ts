@@ -62,9 +62,9 @@ async function rejectArtifactRemoteSelectionFlags(ctx: HandlerContext): Promise<
   const server = await readPublishingServerName(ctx)
   rejectRemoteSelectionFlags(
     ctx.flags,
-    server == null
+    server === null
       ? 'artifact commands; artifacts use the signed-in desktop account.'
-      : `artifact commands. Publishes as the Orca account signed in on ${server}.`
+      : `artifact commands. Publishes as the Orca account signed in on ${server ?? 'this host'}.`
   )
 }
 

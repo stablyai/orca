@@ -78,3 +78,18 @@ it('keeps the device wording on a desktop and names a headless server when publi
     }
   })
 })
+
+it('does not call an unreadable host a desktop when rejecting --environment', async () => {
+  const call = vi.fn().mockRejectedValue(new Error('status unavailable'))
+  await expect(
+    ARTIFACT_HANDLERS['artifacts list']({
+      flags: new Map([['environment', 'x']]),
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the handler only calls client.call.
+      client: { call } as unknown as HandlerContext['client'],
+      cwd: dir,
+      json: true
+    })
+  ).rejects.toThrow(
+    '`--environment` does not retarget artifact commands. Publishes as the Orca account signed in on this host.'
+  )
+})

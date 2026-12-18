@@ -54,10 +54,13 @@ export class SkillCloudService {
       : share
   }
 
+  /** `beforeWrite` runs after sign-in refresh, right before the public write. */
   publishVersion(
-    request: SkillCloudPublishRequest
+    request: SkillCloudPublishRequest,
+    beforeWrite?: () => Promise<void>
   ): Promise<SkillCloudOperation<SkillCloudVersion>> {
     return this.withAuth(request, async (token, apiUrl) => {
+      await beforeWrite?.()
       let upload: {
         upload: {
           id: string
@@ -157,9 +160,11 @@ export class SkillCloudService {
       pinnedVersionId?: string
       idempotencyKey?: string
       signal?: AbortSignal
-    }
+    },
+    beforeWrite?: () => Promise<void>
   ): Promise<SkillCloudOperation<SkillCloudShare>> {
     return this.withAuth(request, async (token, apiUrl) => {
+      await beforeWrite?.()
       const shared = await skillCloudRequest<{ share: SkillCloudShare }>({
         apiUrl,
         authToken: token,

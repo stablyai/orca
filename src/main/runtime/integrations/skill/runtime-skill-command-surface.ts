@@ -93,15 +93,9 @@ export class RuntimeSkillCommands
         join(this.userDataPath(), 'agent-skill-share-operations'),
         {
           findOwnedPackageId: (name, input) => cloud.findOwnedPackageId(name, input),
-          // Upload can outlast a switch or account change, so each public write rechecks.
-          publishVersion: async (input) => {
-            await assertWritable()
-            return cloud.publishVersion(input)
-          },
-          createShare: async (packageId, input) => {
-            await assertWritable()
-            return cloud.createShare(packageId, input)
-          }
+          // Upload and sign-in refresh can outlast a switch or account change, so each public write rechecks.
+          publishVersion: (input) => cloud.publishVersion(input, assertWritable),
+          createShare: (packageId, input) => cloud.createShare(packageId, input, assertWritable)
         },
         { installStateDirectory: join(this.userDataPath(), 'skill-installs') }
       )
