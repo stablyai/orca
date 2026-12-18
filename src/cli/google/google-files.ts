@@ -122,6 +122,7 @@ export const GOOGLE_FILES_HANDLERS: Record<string, CommandHandler> = {
     const result = await callGoogle<DriveListView>(client, 'google.drive.search', {
       ...googleCallParams(flags),
       ...(query ? { query } : {}),
+      ...on(flags, 'trashed'),
       ...optional(flags, { in: 'in' }),
       ...(page ? { pageToken: page } : {}),
       ...(limit !== undefined ? { limit } : {})
@@ -130,6 +131,7 @@ export const GOOGLE_FILES_HANDLERS: Record<string, CommandHandler> = {
     const again = [
       `${resolveInvokedCliCommand()} drive search`,
       ...(query ? [quoteCliCommandArgument(query)] : []),
+      ...(flags.get('trashed') === true ? ['--trashed'] : []),
       ...(inFolder ? [`--in ${quoteCliCommandArgument(inFolder)}`] : [])
     ]
     printResult(result, json, (view) =>

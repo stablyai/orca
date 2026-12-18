@@ -143,6 +143,12 @@ export const BOT_HANDLER_GROUPS: HandlerGroup[] = [
     load: async () => (await import('../google/google-files.js')).GOOGLE_FILES_HANDLERS
   },
   {
+    name: 'google-drive-actions',
+    keys: ['drive rename', 'drive copy', 'drive trash', 'drive restore', 'drive shortcut'],
+    load: async () =>
+      (await import('../google/google-drive-actions.js')).GOOGLE_DRIVE_ACTION_HANDLERS
+  },
+  {
     name: 'google-write',
     keys: [
       'gmail draft',
