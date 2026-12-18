@@ -24,7 +24,7 @@ import {
 } from './host-chat-settings-model'
 import { hostChatSettingsRead, hostChatSettingWrite } from './host-chat-settings-operations'
 import { useHostChatQueueFollowUps } from './host-chat-queue-follow-ups'
-import { WriteFailedNote, WriteUnconfirmedNote } from './host-chat-settings-write-notes'
+import { WriteNoticeSection, type WriteNotice } from './host-chat-settings-write-notes'
 import {
   isCleanupOptOut,
   useHostWorkspaceSettingsSections
@@ -116,10 +116,11 @@ export default function HostChatSettingsScreen({
   const [settings, setSettings] = useState<HostChatSettings | null>(null)
   const [readAttempt, setReadAttempt] = useState(0)
   const [readFailed, setReadFailed] = useState(false)
-  const [writeNotice, setWriteNotice] = useState<
-    'failed' | 'unconfirmed' | 'unconfirmedReported' | null
-  >(null)
-  // Resends a refused change or a lost cleanup opt-out: a reread showing Off can't establish it.
+  const [writeNotice, setWriteNotice] = useState<WriteNotice | null>(null)
+  const [rereadPending, setRereadPending] = useState(false)
+  // Lost cleanup opt-outs outlive unrelated writes: a reread showing Off can't establish them.
+  const [cleanupRetries, setCleanupRetries] = useState<readonly HostChatSettingKey[]>([])
+  // Resends a refused change.
   const [retryWrite, setRetryWrite] = useState<{
     key: HostChatSettingKey
     value: HostChatSettings[HostChatSettingKey]
@@ -151,10 +152,14 @@ export default function HostChatSettingsScreen({
         if (!cancelled && writesAtStart === writesStarted.current) {
           showSettings(verdict.accepted ? (verdict.value ?? {}) : {})
         }
+        if (!cancelled) {
+          setRereadPending(false)
+        }
       })
       .catch(() => {
         if (!cancelled) {
           setReadFailed(true)
+          setRereadPending(false)
         }
       })
     return () => {
@@ -179,6 +184,10 @@ export default function HostChatSettingsScreen({
     if (!client || !settings) {
       return Promise.resolve()
     }
+    const settleCleanupRetry = () => setCleanupRetries((keys) => keys.filter((k) => k !== key))
+    if (!isCleanupOptOut(key, value)) {
+      settleCleanupRetry()
+    }
     return mutate(async () => {
       const previous = settingsRef.current
       if (!previous) {
@@ -194,12 +203,14 @@ export default function HostChatSettingsScreen({
           throw new Error('refused')
         }
         showSettings(verdict.value)
+        settleCleanupRetry()
       } catch (error) {
         if (isRpcDeliveryUnknown(error)) {
           // The host may have saved it; show what it kept rather than guessing.
           setWriteNotice('unconfirmed')
+          setRereadPending(true)
           if (isCleanupOptOut(key, value)) {
-            setRetryWrite({ key, value })
+            setCleanupRetries((keys) => (keys.includes(key) ? keys : [...keys, key]))
           }
           setReadAttempt((attempt) => attempt + 1)
           return
@@ -355,37 +366,20 @@ export default function HostChatSettingsScreen({
             </SettingsSection>
           ) : null}
           {workspace.sections}
-          {writeNotice !== null && retryWrite ? (
-            <SettingsSection
-              footer={
-                writeNotice === 'failed' ? (
-                  <WriteFailedNote t={t} />
-                ) : (
-                  <WriteUnconfirmedNote
-                    t={t}
-                    reported={writeNotice === 'unconfirmedReported'}
-                    stale={readFailed}
-                  />
-                )
-              }
-            >
-              <ListRow
-                title={t('common.retry', 'Retry')}
-                accent
-                disabled={saving}
-                onPress={() => void write(retryWrite.key, retryWrite.value)}
-                testID="host-chat-settings-write-retry"
-              />
-            </SettingsSection>
-          ) : writeNotice === 'failed' ? (
-            <WriteFailedNote t={t} />
-          ) : writeNotice !== null ? (
-            <WriteUnconfirmedNote
-              t={t}
-              reported={writeNotice === 'unconfirmedReported'}
-              stale={readFailed}
-            />
-          ) : null}
+          <WriteNoticeSection
+            t={t}
+            notice={writeNotice ?? (cleanupRetries.length > 0 ? 'unconfirmed' : null)}
+            rereadPending={rereadPending}
+            readFailed={readFailed}
+            saving={saving}
+            retries={[
+              ...(retryWrite ? [retryWrite] : []),
+              ...cleanupRetries
+                .filter((key) => key !== retryWrite?.key)
+                .map((key) => ({ key, value: false }))
+            ]}
+            onRetry={(retries) => retries.forEach(({ key, value }) => void write(key, value))}
+          />
         </>
       )}
     </SettingsScreen>

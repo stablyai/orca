@@ -1,4 +1,4 @@
-import { useEffect, useState, type ReactNode } from 'react'
+import { useState, type ReactNode } from 'react'
 import { ListRow } from '../components/list/ListGroup'
 import { MobileSwitch } from '../components/controls/MobileSwitch'
 import { ConfirmModal } from '../components/sheets/ConfirmModal'
@@ -23,7 +23,7 @@ type DeletionKey = (typeof DELETION_KEYS)[number]
 
 /** Turning cleanup off deletes nothing and repeats safely, so even a lost reply may resend it. */
 export function isCleanupOptOut(key: HostChatSettingKey, value: unknown): boolean {
-  return value === false && (DELETION_KEYS as readonly string[]).includes(key)
+  return value === false && DELETION_KEYS.some((deletionKey) => deletionKey === key)
 }
 type Write = <K extends HostChatSettingKey>(key: K, value: HostChatSettings[K]) => void
 
@@ -171,13 +171,15 @@ export function useHostWorkspaceSettingsSections({
   const [customPrefixOpen, setCustomPrefixOpen] = useState(false)
   const [invalidPrefix, setInvalidPrefix] = useState(false)
   const [confirming, setConfirming] = useState<DeletionKey | null>(null)
-  useEffect(() => {
+  const [wasConnected, setWasConnected] = useState(connected)
+  if (connected !== wasConnected) {
+    setWasConnected(connected)
     if (!connected) {
       setPrefixPickerOpen(false)
       setCustomPrefixOpen(false)
       setConfirming(null)
     }
-  }, [connected])
+  }
 
   const nest = settings?.nestWorkspaces
   const refreshBase = settings?.refreshLocalBaseRefOnWorktreeCreate

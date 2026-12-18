@@ -11,6 +11,7 @@ describe('publishSettingsChanges', () => {
     ) => void = () => {}
     const events: RuntimeClientEvent[] = []
     publishSettingsChanges(
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the test stub implements only the two methods publishSettingsChanges calls.
       {
         getSettings: () => settings,
         onSettingsChanged: (next) => {
