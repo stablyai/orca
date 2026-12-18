@@ -1,4 +1,5 @@
 import { AgentHookServerQuestionAnswered } from './server-question-answered'
+import { lumoRowAfterInputWaitChange } from '../../../shared/agent-hook-listener/providers/lumo/lumo-events'
 import type { RemoteAgentInterruptDispatch } from '../../../shared/agent-hook-listener/transport/agent-hook-interrupt-reconciliation'
 import { markClaudeLeadTurnDone } from '../../../shared/agent-hook-listener/providers/claude/lifecycle/claude-roster-state'
 import {
@@ -132,6 +133,13 @@ export abstract class AgentHookServerStatusInference extends AgentHookServerQues
       this.programStatusFacets.noteInput(paneKey)
     }
     this.claudeTerminalInterrupts.observe(paneKey, evidence)
+  }
+
+  observeLumoInputWaitChange(paneKey: string, state: 'waiting' | 'working'): void {
+    const row = lumoRowAfterInputWaitChange(this.state, paneKey, state)
+    if (row) {
+      this.applyRestatedStatus(row)
+    }
   }
 
   inferInterrupt(request: AgentInterruptInferenceRequest): boolean {

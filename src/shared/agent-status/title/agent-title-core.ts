@@ -8,6 +8,7 @@ import {
 
 import { isDeepSeekBuildTerminalTitle } from './providers/dsb-terminal-title'
 import { isDshTerminalTitle } from './providers/dsh-terminal-title'
+import { isLumoTerminalTitle } from './providers/lumo-terminal-title'
 
 import { isQoderTerminalTitle } from './providers/qoder-terminal-title'
 import {
@@ -61,7 +62,7 @@ const GEMINI_STATUS_GLYPH_RE = new RegExp(
 
 export function leadingGeminiGlyphStatus(title: string): AgentStatus | null {
   const glyph = GEMINI_STATUS_GLYPH_RE.exec(title)?.[1]
-  if (!glyph) {
+  if (!glyph || isLumoTerminalTitle(title)) {
     return null
   }
   if (glyph === GEMINI_PERMISSION) {
@@ -81,7 +82,7 @@ function isDecoratedNonGeminiFrameSegment(segment: string): boolean {
 
 function computeIsGeminiTerminalTitle(title: string): boolean {
   // Why: native Qoder and DSH markers own titles before the shared Gemini glyphs.
-  if (isQoderTerminalTitle(title)) {
+  if (isLumoTerminalTitle(title) || isQoderTerminalTitle(title)) {
     return false
   }
   if (isDshTerminalTitle(title) || isDeepSeekBuildTerminalTitle(title)) {

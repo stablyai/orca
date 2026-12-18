@@ -1,5 +1,6 @@
 import { collectExplicitAgentTitleEvidence, observerFrameStart } from './agent-title-evidence'
 import { isMCodeTerminalTitle } from './providers/mcode-terminal-title'
+import { isLumoTerminalTitle } from './providers/lumo-terminal-title'
 import { isQoderTerminalTitle } from './providers/qoder-terminal-title'
 import { isJcodeIdentityTerminalTitle } from './providers/jcode-terminal-title'
 import {
@@ -99,6 +100,9 @@ export function isClaudeManagementTitle(title: string): boolean {
 }
 
 function computeAgentLabel(title: string): string | null {
+  if (isLumoTerminalTitle(title)) {
+    return 'Lumo Code'
+  }
   if (isClaudeManagementTitle(title)) {
     return null
   }
@@ -215,6 +219,7 @@ const TITLE_LABEL_TO_AGENT: Partial<Record<string, TerminalAgent>> = {
   'Qoder CLI CN': 'qoder-cn',
   'Qoder CLI China': 'qoder-cn',
   'Gemini CLI': 'gemini',
+  'Lumo Code': 'lumo',
   'GitHub Copilot': 'copilot',
   Grok: 'grok',
   Devin: 'devin',

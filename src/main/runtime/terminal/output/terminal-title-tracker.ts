@@ -1,5 +1,6 @@
 import { OrcaRuntimeWithEmitDaemonPtyTransientFact } from './terminal-transient-facts'
 import { getDecorativeTitleGateKey } from '../../../../shared/agent-status/title/agent-decorative-title-signature'
+import { lumoInputWaitChange } from '../../../../shared/agent-status/title/providers/lumo-terminal-title'
 import { shouldEmitTitleFactForFrame } from './decorative-title-fact-emission'
 import type { RuntimePtyTitleTrackerEntry } from '../records/runtime-terminal-state-records'
 import {
@@ -80,7 +81,13 @@ export abstract class OrcaRuntimeWithGetUnpersistedTrackedTitleForPty extends Or
           if (live) {
             live.lastMobileTitleGateKey = gateKey
             if (!meta?.staleWorkingTitleClear) {
+              const waitChange = lumoInputWaitChange(live.lastTitle?.raw, rawTitle)
               live.lastTitle = { raw: rawTitle, normalized: normalizedTitle }
+              if (waitChange && this.onLumoInputWaitChange) {
+                for (const paneKey of this.collectAgentStatusPaneKeysForPty(ptyId)) {
+                  this.onLumoInputWaitChange(paneKey, waitChange)
+                }
+              }
             }
           }
           // Suppress decorative side-effect churn one hop before renderer dedupe; repeats still heartbeat (decorative-title-fact-emission.ts).

@@ -29,6 +29,7 @@ import {
   isLegacyPiCompatibleTitle
 } from './providers/pi-compatible-synthetic-title'
 import { isDshTerminalTitle } from './providers/dsh-terminal-title'
+import { isLumoTerminalTitle } from './providers/lumo-terminal-title'
 import { hasQoderTitleLabelPayload, isQoderTerminalTitle } from './providers/qoder-terminal-title'
 import { isJcodeIdentityTerminalTitle } from './providers/jcode-terminal-title'
 import {
@@ -297,16 +298,19 @@ function collectTitleEvidence(title: string, nativeFrames: boolean): AgentTitleE
     return { ...empty, agent: null, reason: 'no-evidence' }
   }
 
+  if (isLumoTerminalTitle(title)) {
+    const evidence = { ...empty, freeTextNames: namesIn(title) }
+    return { ...evidence, anchoredNames: ['lumo'], agent: 'lumo', reason: 'anchored' }
+  }
+
   const segments = getEvidenceTitleSegments(title)
   const vendorMarkers = collectVendorMarkers(segments)
   const anchoredNames = nativeFrames
     ? collectObserverAnchors(title)
     : collectAnchoredNames(segments, vendorMarkers)
-  const anchoredSet = new Set(anchoredNames)
-  const anchoredLabelNames = namesConsumedByAnchoredLabels(segments, anchoredSet)
-  const freeTextNames = namesIn(title).filter(
-    (agent) => !anchoredSet.has(agent) && !anchoredLabelNames.has(agent)
-  )
+  const anchored = new Set(anchoredNames)
+  const consumed = namesConsumedByAnchoredLabels(segments, anchored)
+  const freeTextNames = namesIn(title).filter((name) => !anchored.has(name) && !consumed.has(name))
   const evidence = { vendorMarkers, anchoredNames, freeTextNames } as const
 
   if (anchoredNames.length === 1) {
@@ -323,11 +327,8 @@ function collectTitleEvidence(title: string, nativeFrames: boolean): AgentTitleE
     // Free-text names cannot veto a vendor glyph (✳ Fix Codex… is Claude); a conflicting anchored name already outranks it.
     return { ...evidence, agent: vendorMarkers[0], reason: 'vendor-marker' }
   }
-  return {
-    ...evidence,
-    agent: null,
-    reason: freeTextNames.length > 0 ? 'free-text-only' : 'no-evidence'
-  }
+  const reason = freeTextNames.length > 0 ? 'free-text-only' : 'no-evidence'
+  return { ...evidence, agent: null, reason }
 }
 
 /** Canonical host evidence retains its existing conservative title vocabulary. */

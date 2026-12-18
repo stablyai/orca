@@ -6,7 +6,7 @@ import type {
 } from '../../../../../shared/workspace-layout/tab-groups/tab-types'
 import type { TerminalTab } from '../../../../../shared/workspace-layout/terminal-tab-types'
 import {
-  applyPlainShellDisambiguation,
+  resolveTerminalTabStripTitle,
   type PlainShellDisambiguatedLabel
 } from '../../../../../shared/workspace-layout/tab-groups/tab-title-resolution'
 import type { OpenFile } from '../../../store/slices/editor/types/open-file'
@@ -59,7 +59,7 @@ export function resolveTerminalItemTab(
 ): TerminalTab & { unifiedTabId?: string } {
   return {
     ...tab,
-    title: applyPlainShellDisambiguation(tab, generatedTitlesEnabled, disambiguated, tab.title)
+    title: resolveTerminalTabStripTitle(tab, generatedTitlesEnabled, disambiguated)
   }
 }
 

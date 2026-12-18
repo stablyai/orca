@@ -2880,6 +2880,7 @@
           "dsh_label": "DeepSeek Harness",
           "qoder_label": "Qoder CLI",
           "qoder_cn_label": "Qoder CLI China",
+          "lumo_label": "Lumo Code",
           "minimax_code_label": "MiniMax Code",
           "reasonix_label": "Reasonix"
         },
@@ -7126,7 +7127,8 @@
           "c760c481c5": "使用方法の概要",
           "55c910f4f1": "- 一部のモデルの価格は利用できません",
           "enableMuse": "Muse を有効にする",
-          "noLocalUsageYet": "ローカルの Claude、Codex、OpenCode、Muse の使用状況はまだ見つかりません。次の Agent セッションがトークンログを書き込むと、概要に反映されます。",
+          "enableLumo": "Lumo Code を有効にする",
+          "noLocalUsageYet": "ローカルの Claude、Codex、OpenCode、Muse、Lumo Code の使用状況はまだ見つかりません。次の Agent セッションがトークンログを書き込むと、概要に反映されます。",
           "providersEnabledWithData": "{{enabled}} 件が有効 - {{withData}} 件にデータあり",
           "sessionCount_other": "{{formatted}} セッション",
           "sessionCount_one": "{{formatted}} 件のセッション"
@@ -7193,7 +7195,7 @@
               "7f270458af": "出力",
               "9365b14a4e": "新規入力",
               "3de9bf87fc": "まだモデルがありません",
-              "recentCombinedActivity": "最近の Claude、Codex、OpenCode、Muse のトークンアクティビティの組み合わせ。",
+              "recentCombinedActivity": "最近の Claude、Codex、OpenCode、Muse、Lumo Code のトークンアクティビティの組み合わせ。",
               "usageUnavailableForDay": "{{day}} の使用状況データは利用できません。",
               "statusScanning": "走査",
               "statusEnabled": "有効",
@@ -7224,16 +7226,16 @@
           "f6b7c8d9e0": "請求期間のリセット",
           "a7b8c9d0e1": "Grok アカウント設定"
         },
-        "MuseUsagePane": {
-          "title": "Muse 使用状況のトラッキング",
-          "enableLabel": "Muse の使用状況分析を有効にする",
-          "disabledDescription": "ローカルの Muse セッションログを読み取り、トークン、モデル、セッションの統計を表示します。",
-          "scopeAll": "ローカルの Muse 使用状況すべて",
-          "optionsLabel": "Muse 使用状況のオプション",
-          "refreshAriaLabel": "Muse の使用状況を更新",
-          "emptyMessage": "このスコープではローカルの Muse 使用状況がまだ見つかりません。",
-          "noCostNote": "Muse のセッションログにはトークンは記録されますがコストは記録されないため、コストの見積もりは表示されません。",
-          "recentSessionsDescription": "このスコープ内の最新のローカル Muse セッション。"
+        "TokenUsagePane": {
+          "title": "{{agent}} 使用状況のトラッキング",
+          "enableLabel": "{{agent}} の使用状況分析を有効にする",
+          "disabledDescription": "ローカルの {{agent}} セッションログを読み取り、トークン、モデル、セッションの統計を表示します。",
+          "scopeAll": "ローカルの {{agent}} 使用状況すべて",
+          "optionsLabel": "{{agent}} 使用状況のオプション",
+          "refreshAriaLabel": "{{agent}} の使用状況を更新",
+          "emptyMessage": "このスコープではローカルの {{agent}} 使用状況がまだ見つかりません。",
+          "noCostNote": "{{agent}} の推定コストは利用できません。",
+          "recentSessionsDescription": "このスコープ内の最新のローカル {{agent}} セッション。"
         },
         "usageFormatters": {
           "notScannedYet": "未スキャン",

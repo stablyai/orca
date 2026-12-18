@@ -42,6 +42,7 @@ export const AGENT_KIND_VALUES = [
   'cursor',
   'droid',
   'kimi',
+  'lumo',
   'mistral-vibe',
   'qwen-code',
   'rovo',

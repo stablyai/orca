@@ -3,6 +3,7 @@ import { createAntigravitySessionResumeState } from '../scanners/antigravity/ses
 import { createDshSessionResumeState } from '../scanners/dsh/session-scanner-dsh-parser'
 import { createSnapshottableCodexResumeState } from '../scanners/codex/session-scanner-codex-resume-restore'
 import { createDroidSessionResumeState } from '../scanners/droid/session-scanner-droid-parser'
+import { createLumoSessionResumeState } from '../scanners/lumo/session-scanner-lumo-parser'
 import { createMessageGraphSessionResumeState } from '../scanners/session-scanner-graph-parsers'
 import { createClaudeSessionResumeState } from '../scanners/claude/session-scanner-primary-parsers'
 import { createCodebuddySessionResumeState } from '../scanners/codebuddy/session-scanner-codebuddy-parser'
@@ -40,6 +41,8 @@ export function resumableStateFactoryFor(
       return (messages) => createCopilotSessionResumeState(candidate.file, messages)
     case 'droid':
       return (messages) => createDroidSessionResumeState(candidate.file, messages)
+    case 'lumo':
+      return (messages) => createLumoSessionResumeState(candidate.file, messages)
     case 'openclaw':
     case 'pi':
     case 'omp':

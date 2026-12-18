@@ -18,8 +18,9 @@ import type {
   MuseUsageScanState,
   MuseUsageSummary
 } from '../../../../shared/agent-usage/analytics/muse-usage-types'
+import type { LumoUsageSnapshot } from '../../../../shared/agent-usage/analytics/lumo-usage-types'
 
-export type UsageProviderId = 'claude' | 'codex' | 'opencode' | 'muse'
+export type UsageProviderId = keyof UsageOverviewInput
 
 export type UsageProviderOverview = {
   id: UsageProviderId
@@ -52,6 +53,7 @@ export type UsageOverviewDailyPoint = {
   codexTokens: number
   openCodeTokens: number
   museTokens: number
+  lumoTokens: number
   intensity: 0 | 1 | 2 | 3 | 4
 }
 
@@ -102,5 +104,10 @@ export type UsageOverviewInput = {
     scanState: MuseUsageScanState | null
     summary: MuseUsageSummary | null
     daily: MuseUsageDailyPoint[]
+  }
+  lumo: {
+    scanState: LumoUsageSnapshot['scanState'] | null
+    summary: LumoUsageSnapshot['summary'] | null
+    daily: LumoUsageSnapshot['daily']
   }
 }

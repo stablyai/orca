@@ -12,6 +12,7 @@ import { parseJsonObject } from '../../../ai-vault/parsing/session-json-object'
 import { asRecord } from '../../../ai-vault/parsing/session-record-fields'
 
 import { extractCopilotSessionRecordIdentity } from '../../../copilot/copilot-session-identity'
+import { lumoSessionHeader } from '../../../lumo/lumo-session-transcript'
 import { readKimiWireSessionWorkDir } from '../../../ai-vault/scanners/kimi/session-scanner-kimi-paths'
 import { parseHermesSqliteSessionViaWorker } from '../../../ai-vault/scanners/hermes/session-scanner-hermes-worker'
 import { readOpenCodeTranscriptSignalViaWorker } from '../../../ai-vault/scanners/opencode/reader-transport/session-scanner-opencode-sqlite-worker-spawn'
@@ -130,6 +131,10 @@ export function adoptedTranscriptSourceObserver(input: {
     ) {
       sessionId = extractString(record.id)
       cwd = extractString(record.cwd)
+    } else if (input.agent === 'lumo' && record.kind === 'session') {
+      const header = lumoSessionHeader(record)
+      sessionId = header?.sessionId ?? null
+      cwd = header?.cwd ?? null
     } else if (input.agent === 'copilot') {
       const copilot = extractCopilotSessionRecordIdentity(record)
       sessionId ??= copilot?.sessionId ?? null
@@ -203,7 +208,7 @@ const ADOPTED_SUMMARY_BYTES = 1024 * 1024
 
 function folderCheckedTranscriptAgent(agent: AgentType) {
   // Droid, Kimi, and DSH load a session only in the folder it was saved in.
-  if (agent === 'droid' || agent === 'kimi' || agent === 'dsh') {
+  if (agent === 'droid' || agent === 'kimi' || agent === 'dsh' || agent === 'lumo') {
     return agent
   }
   const transcriptAgent = agent === 'pi' ? 'omp' : resolveNativeChatTranscriptAgent(agent)

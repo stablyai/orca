@@ -3951,6 +3951,7 @@
           "qoder_cn_label": "Qoder CLI China",
           "jcode_label": "Jcode",
           "reasonix_label": "Reasonix",
+          "lumo_label": "Lumo Code",
           "minimax_code_label": "MiniMax Code"
         },
         "skill": {
@@ -8211,7 +8212,8 @@
           "c760c481c5": "Usage Overview",
           "55c910f4f1": "- some model prices are unavailable",
           "enableMuse": "Enable Muse",
-          "noLocalUsageYet": "No local Claude, Codex, OpenCode, or Muse usage found yet. The overview will populate after the next agent session writes token logs.",
+          "enableLumo": "Enable Lumo Code",
+          "noLocalUsageYet": "No local Claude, Codex, OpenCode, Muse, or Lumo Code usage found yet. The overview will populate after the next agent session writes token logs.",
           "providersEnabledWithData": "{{enabled}} enabled - {{withData}} with data",
           "sessionCount_one": "{{formatted}} session",
           "sessionCount_other": "{{formatted}} sessions"
@@ -8281,7 +8283,7 @@
               "statusScanning": "Scanning",
               "statusEnabled": "Enabled",
               "statusOff": "Off",
-              "recentCombinedActivity": "Recent combined Claude, Codex, OpenCode, and Muse token activity.",
+              "recentCombinedActivity": "Recent combined Claude, Codex, OpenCode, Muse, and Lumo Code token activity.",
               "usageUnavailableForDay": "Usage data is unavailable for {{day}}.",
               "sessionCount_one": "{{formatted}} session",
               "sessionCount_other": "{{formatted}} sessions",
@@ -8309,16 +8311,16 @@
           "f6b7c8d9e0": "Billing period reset",
           "a7b8c9d0e1": "Grok account settings"
         },
-        "MuseUsagePane": {
-          "title": "Muse Usage Tracking",
-          "enableLabel": "Enable Muse usage analytics",
-          "disabledDescription": "Reads local Muse session logs to show token, model, and session stats.",
-          "scopeAll": "All local Muse usage",
-          "optionsLabel": "Muse usage options",
-          "refreshAriaLabel": "Refresh Muse usage",
-          "emptyMessage": "No local Muse usage found yet for this scope.",
-          "noCostNote": "Muse session logs record tokens but not cost, so no cost estimate is shown.",
-          "recentSessionsDescription": "Most recent local Muse sessions in this scope."
+        "TokenUsagePane": {
+          "title": "{{agent}} Usage Tracking",
+          "enableLabel": "Enable {{agent}} usage analytics",
+          "disabledDescription": "Reads local {{agent}} session logs to show token, model, and session stats.",
+          "scopeAll": "All local {{agent}} usage",
+          "optionsLabel": "{{agent}} usage options",
+          "refreshAriaLabel": "Refresh {{agent}} usage",
+          "emptyMessage": "No local {{agent}} usage found yet for this scope.",
+          "noCostNote": "Cost estimates are unavailable for {{agent}}.",
+          "recentSessionsDescription": "Most recent local {{agent}} sessions in this scope."
         },
         "usageFormatters": {
           "notScannedYet": "Not scanned yet",

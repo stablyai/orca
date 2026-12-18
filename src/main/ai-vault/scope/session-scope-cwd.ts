@@ -156,6 +156,10 @@ export const AI_VAULT_SCOPE_CWD_SOURCES: Record<AiVaultAgent, SessionScopeCwdSou
   'prime-agent': SESSION_HEADER,
   openclaw: SESSION_HEADER,
   dsh: SESSION_HEADER,
+  lumo: head(
+    (record) => (record.kind === 'session' ? asRecord(record.body)?.cwd : undefined),
+    64 * 1024
+  ),
   droid: head((record) => (record.type === 'session_start' ? record.cwd : undefined)),
   gemini: GEMINI,
   grok: {
