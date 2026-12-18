@@ -68,6 +68,47 @@ describe('exceedsMarkdownMathExpressionLimit', () => {
     expect(exceedsMarkdownMathExpressionLimit(content, 1)).toBe(false)
     expect(exceedsMarkdownMathExpressionLimit(content, 0)).toBe(true)
   })
+
+  it('counts single-dollar inline math spanning soft line breaks within a paragraph', () => {
+    const softBreak = '$x\n+y$\n\n'.repeat(11)
+    expect(exceedsMarkdownMathExpressionLimit(softBreak, 10)).toBe(true)
+    expect(exceedsMarkdownMathExpressionLimit(softBreak, 11)).toBe(false)
+    // A blank line ends the paragraph, so unclosed dollars across paragraphs do not pair.
+    expect(exceedsMarkdownMathExpressionLimit('$x\n\n+y$', 0)).toBe(false)
+  })
+
+  it('ignores math delimiters inside multiline inline code spans within a paragraph', () => {
+    const multilineCode = [
+      '`start $a$',
+      ...Array.from({ length: 20 }, (_, i) => `$x_${i}$`),
+      'end`'
+    ].join('\n')
+    expect(exceedsMarkdownMathExpressionLimit(multilineCode, 0)).toBe(false)
+    // A list item ends the paragraph so an unclosed backtick does not hide later math.
+    expect(exceedsMarkdownMathExpressionLimit('`unclosed $a$\n- item $b$', 1)).toBe(true)
+  })
+
+  it('counts display math blocks inside single, nested, and interrupted block quotes', () => {
+    const quoted = Array.from({ length: 11 }, (_, i) => `> $$\n> x_${i}\n> $$`).join('\n\n')
+    expect(exceedsMarkdownMathExpressionLimit(quoted, 10)).toBe(true)
+    expect(exceedsMarkdownMathExpressionLimit(quoted, 11)).toBe(false)
+
+    const nested = Array.from({ length: 6 }, (_, i) => `> > $$\n> > y_${i}\n> > $$`).join('\n\n')
+    expect(exceedsMarkdownMathExpressionLimit(nested, 5)).toBe(true)
+    expect(exceedsMarkdownMathExpressionLimit(nested, 6)).toBe(false)
+
+    // Dropping below the blockquote depth closes the flow math block (no lazy continuation).
+    const interrupted = '> $$\nx = 1\n> $$'
+    expect(exceedsMarkdownMathExpressionLimit(interrupted, 1)).toBe(true)
+    expect(exceedsMarkdownMathExpressionLimit(interrupted, 2)).toBe(false)
+  })
+
+  it('stays linear-time on decreasing unmatched dollar runs', () => {
+    const adversarial = `a${Array.from({ length: 999 }, (_, i) => `${'$'.repeat(1000 - i)}x`).join('')}`
+    const startedAt = performance.now()
+    expect(exceedsMarkdownMathExpressionLimit(adversarial, 0)).toBe(false)
+    expect(performance.now() - startedAt).toBeLessThan(100)
+  })
 })
 
 describe('math-heavy markdown rich/preview render limits', () => {
