@@ -298,9 +298,82 @@ if (shouldSmoke) {
       })
     })
     const utilityMs = (performance.now() - utilityStart).toFixed(1)
+    const scannerStart = performance.now()
+    await new Promise((resolveScanner, rejectScanner) => {
+      const child = spawn(
+        runtimeBinPath,
+        ['--orca-internal-child', 'session-scanner-service-entry'],
+        {
+          cwd: isolatedCwd,
+          stdio: ['ignore', 'ignore', 'pipe', 'ipc'],
+          env: { ...process.env, HOME: isolatedCwd, USERPROFILE: isolatedCwd }
+        }
+      )
+      let stderr = ''
+      let settled = false
+      const timer = setTimeout(() => {
+        if (!settled) {
+          settled = true
+          child.kill('SIGKILL')
+          rejectScanner(
+            new Error(`session-scanner-service-entry smoke timed out. stderr=${stderr}`)
+          )
+        }
+      }, 15_000)
+      child.stderr.on('data', (chunk) => {
+        stderr += chunk.toString('utf8')
+      })
+      child.on('message', (raw) => {
+        if (settled || !raw || typeof raw !== 'object') {
+          return
+        }
+        if (raw.type === 'ready') {
+          child.send({ type: 'request', id: 1, operation: 'searchStatus' })
+        } else if (raw.type === 'result' && raw.id === 1) {
+          settled = true
+          clearTimeout(timer)
+          child.kill('SIGTERM')
+          child.once('exit', () => resolveScanner())
+        } else if (raw.type === 'error' && raw.id === 1) {
+          settled = true
+          clearTimeout(timer)
+          child.kill('SIGKILL')
+          rejectScanner(
+            new Error(
+              `session-scanner-service-entry failed: ${JSON.stringify(raw)} stderr=${stderr}`
+            )
+          )
+        }
+      })
+      child.once('exit', (code) => {
+        if (!settled) {
+          settled = true
+          clearTimeout(timer)
+          rejectScanner(
+            new Error(`session-scanner-service-entry exited early (code=${code}). stderr=${stderr}`)
+          )
+        }
+      })
+      child.send({
+        type: 'init',
+        protocol: 2,
+        sessionParseCache: { enabled: false },
+        sessionSearch: {
+          dbPath: join(isolatedCwd, 'search.db'),
+          settings: { enabled: true, retentionDays: 30 }
+        }
+      })
+    })
+    const scannerMs = (performance.now() - scannerStart).toFixed(1)
     console.log(
-      `[build-desktop-bun-aot] Smoke PASSED: cli=${directVer.ms}ms, internal-cli=${cliVer.ms}ms, daemon-load=${daemonCheck.ms}ms, relay-load=${relayCheck.ms}ms, backend-usage-ready=${backendMs}ms, utility-worker-load=${utilityMs}ms`
+      `[build-desktop-bun-aot] Smoke PASSED: cli=${directVer.ms}ms, internal-cli=${cliVer.ms}ms, daemon-load=${daemonCheck.ms}ms, relay-load=${relayCheck.ms}ms, backend-usage-ready=${backendMs}ms, utility-worker-load=${utilityMs}ms, scanner-search=${scannerMs}ms`
     )
+  } catch (error) {
+    // Never leave a smoke-failed binary behind for optional CI release uploaders.
+    rmSync(runtimeBinPath, { force: true })
+    rmSync(`${runtimeBinPath}.sha256`, { force: true })
+    rmSync(join(outDir, '.build-hash'), { force: true })
+    throw error
   } finally {
     rmSync(isolatedCwd, { recursive: true, force: true })
   }
