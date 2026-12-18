@@ -28,7 +28,7 @@ export function MobilePushModeSetting({
       .getMobilePushModeOverride?.()
       .then((mode) => {
         if (!cancelled) {
-          setOverride(mode)
+          setOverride(isMobilePushMode(mode) ? mode : null)
         }
       })
       .catch(() => undefined)
