@@ -34635,7 +34635,12 @@
         "qrGeneric": "无法连接到 {{service}}。",
         "appAlreadyLinkedHost": "此 {{service}} 应用已在 {{host}} 上连接。请先在那里断开连接，或使用单独的应用。",
         "appAlreadyLinkedLocal": "此 {{service}} 应用已在此电脑上连接。请先断开连接，或使用单独的应用。",
-        "appAlreadyLinked": "此 {{service}} 应用已在另一台电脑上连接。请先在那里断开连接，或使用单独的应用。"
+        "appAlreadyLinked": "此 {{service}} 应用已在另一台电脑上连接。请先在那里断开连接，或使用单独的应用。",
+        "manualGeneric": "无法连接到 {{service}}。请重试。",
+        "apiRefused": "{{service}} 拒绝了连接：{{reason}}",
+        "platformPolicy": "{{service}} 已拦截此应用（平台策略）。",
+        "botFeatureDisabled": "请在 {{service}} 开发者后台为此应用开启机器人功能。",
+        "network": "无法连接到 {{service}}（网络或代理）。"
       },
       "whoCanAsk": {
         "peopleIn": "{{org}} 中的用户",

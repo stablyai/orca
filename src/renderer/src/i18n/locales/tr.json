@@ -34495,7 +34495,12 @@
         "qrGeneric": "{{service}} ile bağlantı kurulamadı.",
         "appAlreadyLinkedHost": "Bu {{service}} uygulaması {{host}} üzerinde zaten bağlı. Orada bağlantısını kesin veya ayrı bir uygulama kullanın.",
         "appAlreadyLinkedLocal": "Bu {{service}} uygulaması bu bilgisayarda zaten bağlı. Önce bağlantısını kesin veya ayrı bir uygulama kullanın.",
-        "appAlreadyLinked": "Bu {{service}} uygulaması başka bir bilgisayarda zaten bağlı. Orada bağlantısını kesin veya ayrı bir uygulama kullanın."
+        "appAlreadyLinked": "Bu {{service}} uygulaması başka bir bilgisayarda zaten bağlı. Orada bağlantısını kesin veya ayrı bir uygulama kullanın.",
+        "manualGeneric": "{{service}} ile bağlantı kurulamadı. Yeniden deneyin.",
+        "apiRefused": "{{service}} bağlantıyı reddetti: {{reason}}",
+        "platformPolicy": "{{service}} bu uygulamayı engelledi (platform politikası).",
+        "botFeatureDisabled": "{{service}} Developer Console'da bu uygulama için bot özelliğini açın.",
+        "network": "{{service}} ile iletişim kurulamadı (ağ veya proxy)."
       },
       "whoCanAsk": {
         "peopleIn": "{{org}} içindeki kişiler",

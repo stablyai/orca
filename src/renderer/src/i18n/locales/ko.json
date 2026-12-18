@@ -34733,7 +34733,12 @@
         "qrGeneric": "{{service}}에 연결하지 못했습니다.",
         "appAlreadyLinkedHost": "이 {{service}} 앱은 이미 {{host}}에 연결되어 있습니다. 그곳에서 연결을 해제하거나 별도의 앱을 사용하세요.",
         "appAlreadyLinkedLocal": "이 {{service}} 앱은 이미 이 컴퓨터에 연결되어 있습니다. 먼저 연결을 해제하거나 별도의 앱을 사용하세요.",
-        "appAlreadyLinked": "이 {{service}} 앱은 이미 다른 컴퓨터에 연결되어 있습니다. 그곳에서 연결을 해제하거나 별도의 앱을 사용하세요."
+        "appAlreadyLinked": "이 {{service}} 앱은 이미 다른 컴퓨터에 연결되어 있습니다. 그곳에서 연결을 해제하거나 별도의 앱을 사용하세요.",
+        "manualGeneric": "{{service}}에 연결하지 못했습니다. 다시 시도하세요.",
+        "apiRefused": "{{service}}에서 연결을 거부했습니다: {{reason}}",
+        "platformPolicy": "{{service}}에서 이 앱을 차단했습니다(플랫폼 정책).",
+        "botFeatureDisabled": "{{service}} 개발자 콘솔에서 이 앱의 봇 기능을 켜세요.",
+        "network": "{{service}}에 연결할 수 없습니다(네트워크 또는 프록시)."
       },
       "whoCanAsk": {
         "peopleIn": "{{org}}의 사람",
