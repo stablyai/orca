@@ -3,6 +3,11 @@
 import { botItemAnswerWords } from '../../../../src/shared/bots/bot-item-answer-lines'
 import { botItemQuestionLine, botItemQuestionShape } from '../../../../src/shared/bots/bot-item-ask'
 import type { BotItemActivityEntry } from '../../../../src/shared/bots/bot-item-activity'
+import {
+  DEFAULT_BOT_ITEM_INITIAL_SCROLL_POSITION,
+  lastOwnerCommentIndex,
+  type BotItemInitialScrollPosition
+} from '../../../../src/shared/bots/bot-item-scroll-position'
 import { botItemCommentImages } from '../../../../src/shared/bots/bot-items'
 import type { BotItemAskEnd } from '../../../../src/shared/bots/bot-item-question-answers'
 
@@ -15,10 +20,13 @@ export type BotItemFoldedAskSummary = {
 }
 
 /** Splits visible Activity entries around the active waiting ask. When the live ask has no body or
- *  images of its own, keeps one immediately preceding bot context comment visible above it. */
+ *  images of its own, keeps one immediately preceding bot context comment visible above it.
+ *  Under 'last-reply', never folds entries from the owner's last comment onward (or anything when
+ *  the owner hasn't commented yet). */
 export function splitBotItemActivityBeforeLiveAsk(
   entries: readonly BotItemActivityEntry[],
-  liveAsk: string | null
+  liveAsk: string | null,
+  initialScrollPosition: BotItemInitialScrollPosition = DEFAULT_BOT_ITEM_INITIAL_SCROLL_POSITION
 ): { earlier: BotItemActivityEntry[]; recent: BotItemActivityEntry[] } {
   if (!liveAsk) {
     return { earlier: [], recent: [...entries] }
@@ -39,7 +47,14 @@ export function splitBotItemActivityBeforeLiveAsk(
     prev?.kind === 'comment' &&
     prev.event.actor.kind !== 'owner' &&
     botItemQuestionShape(prev.event.data).decisions.length === 0
-  const cut = keepPrevContext ? liveIndex - 1 : liveIndex
+  let cut = keepPrevContext ? liveIndex - 1 : liveIndex
+  if (initialScrollPosition === 'last-reply') {
+    const ownerIndex = lastOwnerCommentIndex(entries)
+    if (ownerIndex === -1) {
+      return { earlier: [], recent: [...entries] }
+    }
+    cut = Math.min(cut, ownerIndex)
+  }
   return { earlier: entries.slice(0, cut), recent: entries.slice(cut) }
 }
 

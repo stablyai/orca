@@ -19,15 +19,17 @@ let follow: Follow | null = null
 afterEach(() => {
   platform.OS = 'ios'
   scopeKey = 'host\0bot\0item-1'
+  followOnOpen = true
   act(() => renderer?.unmount())
   renderer = null
   follow = null
 })
 
 let scopeKey = 'host\0bot\0item-1'
+let followOnOpen = true
 
 function Harness() {
-  follow = useBotItemActivityFollow({ scopeKey, hasItems: true })
+  follow = useBotItemActivityFollow({ scopeKey, hasItems: true, followOnOpen })
   return null
 }
 
@@ -238,4 +240,90 @@ it("on web, a centring scroll begun on one item does not claim the next item's s
   readerScrollsTo(view, 900)
   grow(view, 2300)
   expect(view.y).toBe(900)
+})
+
+it('does not pin to tail on open when followOnOpen is false and aligns to top or target entry', () => {
+  followOnOpen = false
+  const view = mount()
+  view.contentHeight = 2000
+  layout(view, VIEW_HEIGHT)
+  expect(view.y).toBe(0)
+
+  act(() => follow!.alignToTop(450, false))
+  settle(view)
+  expect(view.y).toBe(442)
+  grow(view, 2400)
+  expect(view.y).toBe(442)
+
+  act(() => follow!.scrollToTop(false))
+  settle(view)
+  expect(view.y).toBe(0)
+})
+
+it('aborts pending async initial entry alignment when user drags before measureInWindow resolves, while keeping explicit alignToTop working', () => {
+  followOnOpen = false
+  const pendingMeasures: ((x: number, y: number, w: number, h: number) => void)[] = []
+  const view = mount()
+  view.contentHeight = 2000
+  view.measureInWindow = (callback) => {
+    pendingMeasures.push(callback)
+  }
+  const scrollToSpy = vi.spyOn(view, 'scrollTo')
+  layout(view, VIEW_HEIGHT)
+
+  // Initial entry alignment begins measuring asynchronously.
+  act(() => follow!.applyInitialScroll({ kind: 'entry', y: 450 }))
+  expect(pendingMeasures).toHaveLength(1)
+
+  // Reader drags before measureInWindow completes.
+  act(() => follow!.beginUserScroll())
+  view.y = 300
+  settle(view)
+
+  // Stale initial measurement resolves and must not override the reader's position.
+  act(() => pendingMeasures.shift()!(0, 0, 400, VIEW_HEIGHT))
+  expect(scrollToSpy).not.toHaveBeenCalled()
+  expect(view.y).toBe(300)
+
+  // Explicit alignToTop after user scroll must still work.
+  act(() => follow!.alignToTop(600, false))
+  expect(pendingMeasures).toHaveLength(1)
+  act(() => pendingMeasures.shift()!(0, 0, 400, VIEW_HEIGHT))
+  expect(scrollToSpy).toHaveBeenCalledTimes(1)
+  expect(view.y).toBe(892)
+})
+
+it('on web, a user scroll cancels a pending initial entry scroll without false-firing on programmatic scrolls', () => {
+  platform.OS = 'web'
+  followOnOpen = false
+  const view = mount()
+  view.contentHeight = 2000
+  layout(view, VIEW_HEIGHT)
+
+  // Zero-delta initial scroll and programmatic scrollToTop must not mark user scroll.
+  settle(view)
+  act(() => follow!.scrollToTop(false))
+  settle(view)
+
+  // Programmatic tail scroll must not mark user scroll either.
+  act(() => follow!.jumpToTail())
+  settle(view)
+  expect(view.y).toBe(2000 - VIEW_HEIGHT)
+
+  // Because none of the above were user scrolls, initial entry scroll still applies.
+  act(() => follow!.applyInitialScroll({ kind: 'entry', y: -500 }))
+  settle(view)
+  expect(view.y).toBe(892)
+
+  // Switch to a fresh scope where the web reader scrolls manually before initial entry scroll runs.
+  scopeKey = 'host\0bot\0item-2'
+  act(() => renderer!.update(createElement(Harness)))
+  view.y = 0
+  settle(view)
+  readerScrollsTo(view, 350)
+
+  const scrollToSpy = vi.spyOn(view, 'scrollTo')
+  act(() => follow!.applyInitialScroll({ kind: 'entry', y: 800 }))
+  expect(scrollToSpy).not.toHaveBeenCalled()
+  expect(view.y).toBe(350)
 })

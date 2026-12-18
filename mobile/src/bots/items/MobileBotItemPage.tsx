@@ -36,6 +36,7 @@ import type { BotItemQuestionStepsSend } from '../../../../src/shared/bots/use-b
 import { mobileBotAvatarSource } from '../host-bot-row-facts'
 import type { PhoneBot } from '../host-bots-operations'
 import { MobileBotItemActivity } from './MobileBotItemActivity'
+import { useBotItemInitialScrollPosition } from './bot-item-scroll-position-preference'
 import { ItemWaitChatOpener } from './MobileItemWaitLines'
 import { MobileBotItemCommentBox } from './MobileBotItemCommentBox'
 import {
@@ -137,7 +138,8 @@ export function MobileBotItemPage({
   // From the comment box or the answer card: shown at once, then sent to the host.
   const jump = useBotItemActivityFollow({
     scopeKey: itemKey,
-    hasItems: view.events.length + pending.shown.length > 0
+    hasItems: view.events.length + pending.shown.length > 0,
+    followOnOpen: useBotItemInitialScrollPosition() === 'bottom'
   })
   const answered = useBotItemAnsweredThisVisit(itemKey)
   const sendComment: BotItemQuestionStepsSend = (text, paths = [], questionId, ...rest) => {
@@ -236,7 +238,7 @@ export function MobileBotItemPage({
               onLayout={jump.onLayout}
               onScroll={titleScroll.onScroll}
               onScrollToTop={jump.tail.releaseFollow}
-              onScrollBeginDrag={jump.tail.beginUserScroll}
+              onScrollBeginDrag={jump.beginUserScroll}
               onScrollEndDrag={jump.tail.endUserDrag}
               onMomentumScrollBegin={jump.tail.beginMomentum}
               onMomentumScrollEnd={jump.tail.endMomentum}
@@ -343,6 +345,7 @@ export function MobileBotItemPage({
                   hasEarlier={view.hasEarlier}
                   onLoadEarlier={view.loadEarlier}
                   onExpandEarlier={jump.tail.releaseFollow}
+                  onInitialScroll={jump.applyInitialScroll}
                 />
               </ItemWaitChatOpener>
             </ScrollView>

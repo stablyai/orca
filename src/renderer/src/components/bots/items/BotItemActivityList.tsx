@@ -2,6 +2,7 @@ import { useCallback } from 'react'
 import { Play } from 'lucide-react'
 import { AgentIcon } from '@/components/agent/icons/AgentIcon'
 import { useTranslate } from '@/i18n/use-translate'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { getAgentLabel } from '@/lib/agent-catalog/agent-catalog'
 import { agentTypeToIconAgent } from '../../../../../shared/agent-status/presentation/agent-type-icon-agent'
 import { formatAgentTypeLabel } from '../../../../../shared/agent-status/presentation/agent-type-label'
@@ -14,6 +15,11 @@ import {
   botItemWorkerStopReason,
   type BotItemActivityEntry
 } from '../../../../../shared/bots/bot-item-activity'
+import {
+  normalizeBotItemInitialScrollPosition,
+  resolveBotItemInitialScrollTarget,
+  type BotItemInitialScrollPosition
+} from '../../../../../shared/bots/bot-item-scroll-position'
 import { showsBotItemSenderHeader } from '../../../../../shared/bots/bot-item-actor-name'
 import { BotItemCommentCard } from './BotItemCommentCard'
 import { BotItemWaitCard } from './BotItemWaitCard'
@@ -145,7 +151,8 @@ export function BotItemActivityList({
   item,
   events,
   pending,
-  quickReplies
+  quickReplies,
+  initialScrollPosition: initialScrollPositionProp
 }: {
   bot: Bot
   item: BotItem
@@ -154,8 +161,16 @@ export function BotItemActivityList({
   pending?: BotItemPendingComments
   /** What the waiting question's quick replies do; absent where the item takes no comment (deleted). */
   quickReplies?: BotItemQuickReplyActions
+  /** Where Activity opens initially; keeps the target region drawn when scrolled away from the tail. */
+  initialScrollPosition?: BotItemInitialScrollPosition
 }): React.JSX.Element {
   const t = useTranslate()
+  const storedScrollPosition = useAppStoreKey(
+    'settings',
+    (settings) => settings?.botItemInitialScrollPosition
+  )
+  const initialScrollPosition =
+    initialScrollPositionProp ?? normalizeBotItemInitialScrollPosition(storedScrollPosition)
   const entries = botItemActivity(item, events)
   const waitKey = botItemWaitEntryKey(item, entries)
   const waitEntry = waitKey === null ? undefined : entries.find((entry) => entry.key === waitKey)
@@ -165,6 +180,13 @@ export function BotItemActivityList({
       ?.key ?? null
   // The waiting entry shows last, as its card.
   const shown = entries.filter((entry) => entry.kind === 'comment' || entry.key !== waitKey)
+  const initialTarget = resolveBotItemInitialScrollTarget(shown, initialScrollPosition)
+  const initialAnchorIndex =
+    initialTarget.kind === 'top'
+      ? 0
+      : initialTarget.kind === 'entry'
+        ? initialTarget.index
+        : undefined
   const askId = item.waitingAsk ?? item.question?.eventId
   const wait = item.status === 'waiting' ? item.wait : null
   const rows = shown.map((entry) => ({
@@ -184,7 +206,12 @@ export function BotItemActivityList({
         entry.event.id === liveAskId ||
         entry.event.id === quickReplies?.steps?.askId)
   }))
-  const { listRef: list, isDrawn, gapHeight, keepTouched } = useBotItemActivityWindow(rows)
+  const {
+    listRef: list,
+    isDrawn,
+    gapHeight,
+    keepTouched
+  } = useBotItemActivityWindow(rows, initialAnchorIndex)
   // A reply's quote leads to its question, focused so Tab goes on from there.
   const jump = useCallback(
     (eventId: string) => revealBotItemComment(list.current, eventId, 'focus'),

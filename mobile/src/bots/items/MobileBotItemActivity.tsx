@@ -11,6 +11,12 @@ import {
   botItemWaitEntryKey,
   type BotItemActivityEntry
 } from '../../../../src/shared/bots/bot-item-activity'
+import {
+  DEFAULT_BOT_ITEM_INITIAL_SCROLL_POSITION,
+  resolveBotItemInitialScrollTarget,
+  type BotItemInitialScrollPosition
+} from '../../../../src/shared/bots/bot-item-scroll-position'
+import { useBotItemInitialScrollPosition } from './bot-item-scroll-position-preference'
 import type { Bot } from '../../../../src/shared/bot-types'
 import type { BotItem, BotItemEvent } from '../../../../src/shared/bots/bot-items'
 import type { BotItemPendingComments } from '../../../../src/shared/bots/bot-item-pending-comments'
@@ -38,6 +44,11 @@ import { useMobileMessageTime } from '../../session/native-chat/transcript/messa
 
 const ICON = 14
 
+export type MobileBotItemInitialScrollInstruction =
+  | { kind: 'bottom' }
+  | { kind: 'top' }
+  | { kind: 'entry'; y: number }
+
 export function MobileBotItemActivity({
   viewer,
   item,
@@ -52,7 +63,10 @@ export function MobileBotItemActivity({
   asking,
   hasEarlier = false,
   onLoadEarlier,
-  onExpandEarlier
+  onExpandEarlier,
+  scopeKey,
+  initialScrollPosition: initialScrollPositionProp,
+  onInitialScroll
 }: {
   /** The bot as this phone has it: a teammate's copy names who is looking. */
   viewer: Pick<Bot, 'shareViewer'>
@@ -77,13 +91,26 @@ export function MobileBotItemActivity({
   onLoadEarlier?: () => void
   /** Called when the reader opens collapsed earlier activity so tail-follow stops pulling them down. */
   onExpandEarlier?: () => void
+  /** Identifies the current item visit for one-shot initial scroll positioning. */
+  scopeKey?: string
+  /** Where Activity opens initially: at the bottom (default) or right after the owner's last reply. */
+  initialScrollPosition?: BotItemInitialScrollPosition
+  /** Called once per item visit under 'last-reply' once the initial scroll target is measurable. */
+  onInitialScroll?: (instruction: MobileBotItemInitialScrollInstruction) => void
 }) {
+  const storedInitialScrollPosition = useBotItemInitialScrollPosition()
+  const initialScrollPosition =
+    initialScrollPositionProp ??
+    storedInitialScrollPosition ??
+    DEFAULT_BOT_ITEM_INITIAL_SCROLL_POSITION
   const colors = useMobileColors()
   const styles = useThemedStyles(stylesSheet)
   const t = useMobileTranslation()
   const time = useMobileMessageTime()
   const still = useReduceMotion()
   const cards = useRef(new Map<string, HostInstance>())
+  const entryNodes = useRef(new Map<string, HostInstance>())
+  const initialScrolledScope = useRef<string | null>(null)
   const [flash, setFlash] = useState<{ id: string; at: number } | null>(null)
   // Latch fold once initial activity (and any paged-back waiting ask) loads; open once that ask stops waiting.
   const [foldVisit, setFoldVisit] = useState<'pending' | 'open' | { askId: string }>('pending')
@@ -95,7 +122,11 @@ export function MobileBotItemActivity({
   const waitKey = botItemWaitEntryKey(item, entries)
   const visibleEntries = waitKey ? entries.filter((entry) => entry.key !== waitKey) : entries
   const liveAsk = botItemLiveAskKey(visibleEntries)
-  const { earlier, recent } = splitBotItemActivityBeforeLiveAsk(visibleEntries, liveAsk)
+  const { earlier, recent } = splitBotItemActivityBeforeLiveAsk(
+    visibleEntries,
+    liveAsk,
+    initialScrollPosition
+  )
   const waitingOn = item.waitingAsk ?? item.question?.eventId
   const waitingLoading =
     hasEarlier === true &&
@@ -115,6 +146,48 @@ export function MobileBotItemActivity({
   const earlierKeys = new Set(earlier.map((entry) => entry.key))
   const earlierFolded = typeof nextFold === 'object' && earlier.length > 0
   const shownEntries = earlierFolded ? recent : visibleEntries
+  const initialTarget = resolveBotItemInitialScrollTarget(shownEntries, initialScrollPosition)
+  const initialTargetKey = initialTarget.kind === 'entry' ? initialTarget.entryKey : null
+  const scrollScope = scopeKey ?? item.uid
+  useEffect(() => {
+    if (
+      initialScrollPosition !== 'last-reply' ||
+      !onInitialScroll ||
+      events.length === 0 ||
+      waitingLoading ||
+      initialScrolledScope.current === scrollScope
+    ) {
+      return
+    }
+    if (initialTarget.kind === 'bottom' || initialTarget.kind === 'top') {
+      initialScrolledScope.current = scrollScope
+      onInitialScroll({ kind: initialTarget.kind })
+      return
+    }
+    const entryKey = initialTargetKey
+    if (!entryKey) {
+      return
+    }
+    const frame = requestAnimationFrame(() => {
+      const node = entryNodes.current.get(entryKey)
+      if (!node) {
+        return
+      }
+      initialScrolledScope.current = scrollScope
+      node.measureInWindow((_x, y) => {
+        onInitialScroll({ kind: 'entry', y })
+      })
+    })
+    return () => cancelAnimationFrame(frame)
+  }, [
+    initialScrollPosition,
+    onInitialScroll,
+    events.length,
+    waitingLoading,
+    scrollScope,
+    initialTarget.kind,
+    initialTargetKey
+  ])
   const comments = new Set(
     visibleEntries.flatMap((entry) => (entry.kind === 'comment' ? [entry.key] : []))
   )
@@ -168,6 +241,13 @@ export function MobileBotItemActivity({
       return (
         <View
           key={entry.key}
+          ref={(node) => {
+            if (node) {
+              entryNodes.current.set(entry.key, node)
+            } else {
+              entryNodes.current.delete(entry.key)
+            }
+          }}
           style={[
             styles.event,
             entry.kind === 'worker' && entry.phase === 'started' && styles.workerStart
@@ -202,12 +282,22 @@ export function MobileBotItemActivity({
     const foldedSummary = botItemFoldedAskSummary(effective, { keepExpanded })
     if (foldedSummary) {
       return (
-        <MobileBotItemFoldedAskCard
+        <View
           key={entry.key}
-          summary={foldedSummary}
-          at={entry.at}
-          onExpand={() => expandAsk(entry.key)}
-        />
+          ref={(node) => {
+            if (node) {
+              entryNodes.current.set(entry.key, node)
+            } else {
+              entryNodes.current.delete(entry.key)
+            }
+          }}
+        >
+          <MobileBotItemFoldedAskCard
+            summary={foldedSummary}
+            at={entry.at}
+            onExpand={() => expandAsk(entry.key)}
+          />
+        </View>
       )
     }
     return (
@@ -222,8 +312,10 @@ export function MobileBotItemActivity({
         ref={(node) => {
           if (node) {
             cards.current.set(entry.key, node)
+            entryNodes.current.set(entry.key, node)
           } else {
             cards.current.delete(entry.key)
+            entryNodes.current.delete(entry.key)
           }
         }}
         onShowQuestion={showQuestion(entry.replyTo?.eventId)}

@@ -2164,6 +2164,10 @@
       "permissionHostUnreadableOnHost": "Default: can’t read {{host}} right now · From {{link}} on {{host}}",
       "enable": "Enable bots",
       "enableDescription": "Show local and remote bots and let local bots receive messages and run automations. Turning this off hides bots but keeps files, memory and chats.",
+      "itemInitialScroll": "Open item activity at",
+      "itemInitialScrollDescription": "Choose whether opening a bot item starts at the latest activity or right after your last reply.",
+      "itemInitialScrollBottom": "Bottom",
+      "itemInitialScrollLastReply": "After last reply",
       "slackStatus": {
         "unknown": "Can’t check",
         "notInstalled": "Not installed",
