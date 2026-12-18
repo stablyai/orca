@@ -35,7 +35,8 @@ export function useProviderAppChatsByRepo(
       if (document.visibilityState !== 'visible') {
         return
       }
-      const request = ++latestRequest
+      latestRequest += 1
+      const request = latestRequest
       void window.api.aiVault
         .listProviderAppChats?.()
         .then((list) => {
