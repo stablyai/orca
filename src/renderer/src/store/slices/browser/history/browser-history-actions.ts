@@ -23,6 +23,7 @@ import {
 import { browserPageDocLocationsEqual } from '../../../../../../shared/browser/workspaces/browser-page-doc-location'
 import '../../../../../../shared/orca-profiles/constants'
 import { ORCA_BROWSER_BLANK_URL } from '../../../../../../shared/browser/browser-blank-page'
+import { clearPartitionHistory, partitionAttribution } from './browser-history-partition'
 
 export function createBrowserHistoryActions(
   set: BrowserSliceSet,
@@ -98,6 +99,7 @@ export function createBrowserHistoryActions(
 
     addBrowserHistoryEntry: (url, title, faviconUrl, options) => {
       const bump = options?.bump ?? true
+      const partition = options?.partition
       const safeUrl = redactKagiSessionToken(url)
       const safeMetadata = redactBrowserMetadata({ title, faviconUrl })
       if (safeUrl === ORCA_BROWSER_BLANK_URL || safeUrl === 'about:blank' || !safeUrl) {
@@ -126,6 +128,8 @@ export function createBrowserHistoryActions(
         if (existing) {
           const updated: BrowserHistoryEntry = {
             ...existing,
+            // Why: a visit records which partition saw the page, so Clear browsing data can scope history.
+            ...(bump ? partitionAttribution(existing, partition) : {}),
             title: safeMetadata.title,
             ...(faviconUrl !== undefined ? { faviconUrl: safeMetadata.faviconUrl } : {}),
             ...(bump ? { lastVisitedAt: now, visitCount: existing.visitCount + 1 } : {})
@@ -137,6 +141,7 @@ export function createBrowserHistoryActions(
         } else {
           next = [
             {
+              ...(partition ? { partitions: [partition] } : {}),
               url: safeUrl,
               normalizedUrl: normalized,
               title: safeMetadata.title,
@@ -278,7 +283,17 @@ export function createBrowserHistoryActions(
     },
 
     // One clear for both sources: the dropdown presents them as one history.
-    clearBrowserHistory: (since = -Infinity) => {
+    clearBrowserHistory: (since = -Infinity, partition) => {
+      if (partition) {
+        const { kept, removed } = clearPartitionHistory(
+          get().browserUrlHistory,
+          since,
+          partition,
+          markRemoved
+        )
+        set({ browserUrlHistory: kept })
+        return { browserUrlHistory: removed, workspaceDocHistory: [] }
+      }
       const { browserUrlHistory, workspaceDocHistory } = get()
       const removed: RemovedBrowserHistory = {
         browserUrlHistory: browserUrlHistory.filter((entry) => entry.lastVisitedAt >= since),

@@ -73,3 +73,37 @@ describe('addBrowserHistoryEntry', () => {
     ])
   })
 })
+
+describe('clearBrowserHistory with a partition', () => {
+  it('clears only history attributed to the selected partition, retaining shared visits and documents', () => {
+    const s = useAppStore.getState()
+    const visit = (url: string, title: string, partition?: string): void =>
+      s.addBrowserHistoryEntry(url, title, undefined, partition ? { partition } : undefined)
+    visit('https://legacy.example', 'Legacy')
+    visit('https://one.example', 'One', 'persist:one')
+    visit('https://two.example', 'Two', 'persist:two')
+    visit('https://shared.example', 'Shared', 'persist:one')
+    visit('https://shared.example', 'Shared', 'persist:two')
+    visit('https://legacy.example', 'Legacy', 'persist:one')
+    const docs = useAppStore.getState().workspaceDocHistory
+    const removed = useAppStore.getState().clearBrowserHistory(undefined, 'persist:one')
+    expect(removed.browserUrlHistory.map((e) => e.title).sort()).toEqual([
+      'Legacy',
+      'One',
+      'Shared'
+    ])
+    expect(removed.workspaceDocHistory).toEqual([])
+    const titles = (): string[] =>
+      useAppStore
+        .getState()
+        .browserUrlHistory.map((e) => e.title)
+        .sort()
+    expect(titles()).toEqual(['Legacy', 'Shared', 'Two'])
+    expect(
+      useAppStore.getState().browserUrlHistory.find((e) => e.title === 'Shared')?.partitions
+    ).toEqual(['persist:two'])
+    expect(useAppStore.getState().workspaceDocHistory).toBe(docs)
+    useAppStore.getState().clearBrowserHistory(undefined, 'persist:two')
+    expect(titles()).toEqual(['Legacy'])
+  })
+})

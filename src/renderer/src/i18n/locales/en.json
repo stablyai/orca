@@ -1025,6 +1025,18 @@
         "sourceMissingDescription": "Choose where to refresh from.",
         "chooseSource": "Choose source…"
       }
+    },
+    "clearData": {
+      "title": "Clear browsing data",
+      "scope": "Clear saved data for this browser profile, from all time.",
+      "cookies": "Cookies and site data",
+      "cookiesDescription": "Signs you out of sites in this profile.",
+      "cache": "Cached images and files",
+      "history": "Browsing history",
+      "legacyHistory": "Older entries are managed in History.",
+      "error": "Could not finish clearing data. Reopen this browser page and try again. Some data may already be cleared.",
+      "clearing": "Clearing…",
+      "clear": "Clear data"
     }
   },
   "editor": {

@@ -3,6 +3,8 @@ import type { BrowserCookieImportFailure } from '../cookies/browser-cookie-impor
 import type { GoogleCookieClearLocalReceipt } from '../cookies/browser-google-cookie-clear'
 import type { ManagedBrowserProfileOwner } from '../profiles/browser-profile-scope'
 export type BrowserHistoryEntry = {
+  partitions?: string[]
+  hasUnscopedVisits?: boolean
   url: string
   normalizedUrl: string
   title: string

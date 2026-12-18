@@ -219,6 +219,12 @@ export const browserPageInteractionAndSessionsApi = {
       callback(data)
     return subscribeToIpc('browser:guestEscape', listener)
   },
+  clearBrowsingData: (args: {
+    browserPageId: string
+    partition: string
+    cookies: boolean
+    cache: boolean
+  }): Promise<string> => ipcRenderer.invoke('browser:clearBrowsingData', args),
   sessionListProfiles: () => ipcRenderer.invoke('browser:session:listProfiles'),
   onSessionProfilesChanged: (callback: () => void): (() => void) => {
     const listener = (): void => callback()

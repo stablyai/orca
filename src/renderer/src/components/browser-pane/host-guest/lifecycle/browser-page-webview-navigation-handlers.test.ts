@@ -26,9 +26,10 @@ function ref<T>(current: T): MutableRefObject<T> {
 }
 
 function createHandlers() {
+  const webview = document.createElement('webview')
+  webview.setAttribute('partition', 'persist:test')
   return createBrowserPageWebviewNavigationHandlers({
-    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the guest metadata cache is mocked, so the handlers never read the element.
-    webview: {} as Electron.WebviewTag,
+    webview,
     browserTabId: 'page-1',
     browserTabUrl: guest.url,
     invalidateBrowserAnnotationDocumentRef: ref(vi.fn()),

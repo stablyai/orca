@@ -2,6 +2,7 @@ import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { useDeferredValue, useMemo, useRef, useState } from 'react'
 import { FileText, Trash2 } from 'lucide-react'
 import { BrowserFavicon } from '@/components/browser-pane/describe-page/browser-favicon'
+import { ClearBrowsingDataForm } from './ClearBrowsingDataForm'
 import { Button } from '@/components/ui/button'
 import {
   CommandDialog,
@@ -81,6 +82,7 @@ function BrowserHistoryDialogContent({
   const removeHistoryRow = useRemoveHistoryRow()
   const [query, setQuery] = useState('')
   const [visibleLimit, setVisibleLimit] = useState(INITIAL_VISIBLE_HISTORY_ROWS)
+  const [clearDataOpen, setClearDataOpen] = useState(false)
   // Why in the footer and not a toast: the modal overlay covers the app's toaster.
   const [cleared, setCleared] = useState<RemovedBrowserHistory | null>(null)
   const deferredQuery = useDeferredValue(query)
@@ -112,6 +114,16 @@ function BrowserHistoryDialogContent({
       return
     }
     setCleared(removed)
+  }
+
+  if (clearDataOpen) {
+    return (
+      <ClearBrowsingDataForm
+        pageId={pageId}
+        onClose={() => setClearDataOpen(false)}
+        onClearHistory={(partition) => clearBrowserHistory(undefined, partition)}
+      />
+    )
   }
 
   const hasHistory = browserUrlHistory.length > 0 || workspaceDocHistory.length > 0
@@ -238,40 +250,45 @@ function BrowserHistoryDialogContent({
         // Keep footer keys away from cmdk row navigation; Tab still reaches the dialog focus loop.
         onKeyDown={(event) => event.key !== 'Tab' && event.stopPropagation()}
       >
-        {cleared ? (
-          <div className="flex items-center gap-2">
-            <span>{t('browser.history.cleared', 'Cleared browsing history')}</span>
-            <Button
-              variant="ghost"
-              size="xs"
-              onClick={() => {
-                restoreBrowserHistory(cleared)
-                setCleared(null)
-              }}
-            >
-              {t('browser.newTab.undo', 'Undo')}
-            </Button>
-          </div>
-        ) : (
-          <DropdownMenu modal={false}>
-            <DropdownMenuTrigger asChild>
-              <Button variant="ghost" size="xs" disabled={!hasHistory}>
-                <Trash2 />
-                {t('browser.history.clear', 'Clear history')}
+        <div className="flex items-center gap-1">
+          {cleared ? (
+            <div className="flex items-center gap-2">
+              <span>{t('browser.history.cleared', 'Cleared browsing history')}</span>
+              <Button
+                variant="ghost"
+                size="xs"
+                onClick={() => {
+                  restoreBrowserHistory(cleared)
+                  setCleared(null)
+                }}
+              >
+                {t('browser.newTab.undo', 'Undo')}
               </Button>
-            </DropdownMenuTrigger>
-            <DropdownMenuContent align="start" side="top">
-              <DropdownMenuLabel>
-                {t('browser.history.clearRange', 'Clear history from')}
-              </DropdownMenuLabel>
-              {CLEAR_RANGES.map((range) => (
-                <DropdownMenuItem key={range} onSelect={() => clear(range)}>
-                  {clearRangeLabel(range, t)}
-                </DropdownMenuItem>
-              ))}
-            </DropdownMenuContent>
-          </DropdownMenu>
-        )}
+            </div>
+          ) : (
+            <DropdownMenu modal={false}>
+              <DropdownMenuTrigger asChild>
+                <Button variant="ghost" size="xs" disabled={!hasHistory}>
+                  <Trash2 />
+                  {t('browser.history.clear', 'Clear history')}
+                </Button>
+              </DropdownMenuTrigger>
+              <DropdownMenuContent align="start" side="top">
+                <DropdownMenuLabel>
+                  {t('browser.history.clearRange', 'Clear history from')}
+                </DropdownMenuLabel>
+                {CLEAR_RANGES.map((range) => (
+                  <DropdownMenuItem key={range} onSelect={() => clear(range)}>
+                    {clearRangeLabel(range, t)}
+                  </DropdownMenuItem>
+                ))}
+              </DropdownMenuContent>
+            </DropdownMenu>
+          )}
+          <Button variant="ghost" size="xs" onClick={() => setClearDataOpen(true)}>
+            {t('browser.clearData.title', 'Clear browsing data')}
+          </Button>
+        </div>
         <div className="flex items-center gap-2">
           <FooterKey>{t('browser.history.enterKey', 'Enter')}</FooterKey>
           <span>{t('browser.history.open', 'Open')}</span>

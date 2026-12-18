@@ -12,6 +12,12 @@ import type {
 } from '../../../shared/browser/workspaces/browser-workspace-types'
 
 export type BrowserSessionCookieApi = {
+  clearBrowsingData: (args: {
+    browserPageId: string
+    partition: string
+    cookies: boolean
+    cache: boolean
+  }) => Promise<string>
   /** Null when the environment's pages are not client-hosted on this desktop. */
   sessionImportCookiesForClientHost: (
     args: BrowserClientHostCookieImportArgs

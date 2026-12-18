@@ -168,6 +168,8 @@ export function createBrowserApi(): NonNullable<Partial<PreloadApi>['browser']> 
       }),
     sessionGoogleCookieClearTarget: () => Promise.resolve(null),
     sessionClearGoogleCookies: () => Promise.resolve('unverified' as const),
+    clearBrowsingData: () =>
+      Promise.reject(new Error('Clear browsing data requires the desktop browser host.')),
     sessionClearCookies: () => Promise.resolve(false),
     sessionClearCookiesForClientHost: () => Promise.resolve(null),
     sessionClearCookiesForSshHost: () => Promise.resolve(false),
