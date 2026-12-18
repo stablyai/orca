@@ -14,6 +14,7 @@ import type { ComposerAutocomplete } from '../../../../../../shared/native-chat/
 import type { NativeChatPickerItem } from '../../../../../../shared/native-chat/input/composer/native-chat-picker-items'
 import { isMacPlatform } from '../../pane/routing/native-chat-shortcut'
 import type { NativeChatMentionFiles } from '../pickers/use-native-chat-mention-files'
+import type { NativeChatFollowUpBehavior } from '../../../../../../shared/native-chat/input/composer/native-chat-follow-up-behavior'
 import type { NativeChatComposerSendIntent } from '../submit/native-chat-composer-send-intent'
 import {
   isNativeChatRecallActive,
@@ -43,8 +44,10 @@ export type UseNativeChatComposerKeyDownArgs = {
   send: (intent?: NativeChatComposerSendIntent) => void
   /** Cmd/Ctrl+Shift+Enter steers the head queued card, whatever the composer holds. */
   steerHead?: (() => boolean) | undefined
-  /** Cmd/Ctrl+Enter on an empty composer sends the head card now: where its other way is a steer, or no turn runs (a stopped, paused queue). */
+  /** Cmd/Ctrl+Enter on an empty composer sends the head card now: in either follow-up mode, or when no turn runs (a stopped, paused queue). */
   chordSteersHead?: boolean
+  /** What Cmd/Ctrl+Enter does for a typed draft, when it differs from plain Enter. */
+  alternateSend?: NativeChatFollowUpBehavior | undefined
   setActiveSuggestion: Dispatch<SetStateAction<number>>
   setDraft: Dispatch<SetStateAction<string>>
   setCaret: Dispatch<SetStateAction<number>>
@@ -68,6 +71,7 @@ export function useNativeChatComposerKeyDown({
   send,
   steerHead,
   chordSteersHead = false,
+  alternateSend,
   setActiveSuggestion,
   setDraft,
   setCaret
@@ -75,6 +79,7 @@ export function useNativeChatComposerKeyDown({
   // Read through a ref: the transcript changes on every streamed frame.
   const recallRef = useRef(recall)
   recallRef.current = recall
+  const chordQueuedRef = useRef(false)
   return useCallback(
     (event) => {
       if (isComposing() || event.nativeEvent.isComposing || event.keyCode === 229) {
@@ -155,6 +160,10 @@ export function useNativeChatComposerKeyDown({
         event.preventDefault()
         return
       }
+      if (event.key === (isMacPlatform() ? 'Meta' : 'Control') && !event.repeat) {
+        chordQueuedRef.current = false
+        return
+      }
       const modified = event.key === 'Enter' && (isMacPlatform() ? event.metaKey : event.ctrlKey)
       // Why before Shift+Enter: that adds a newline, and this chord leaves the draft alone.
       if (modified && event.shiftKey) {
@@ -171,10 +180,12 @@ export function useNativeChatComposerKeyDown({
           send()
         } else if (draft.trim() !== '' || hasAttachments) {
           // The other thing than the setting, for this one message.
+          if (alternateSend === 'queue') {
+            chordQueuedRef.current = true
+          }
           send({ alternate: true })
-        } else if (chordSteersHead && !event.repeat) {
-          // Nothing of its own to steer, so the head card goes; never where the chord means queue,
-          // or a second press would steer the card the first one just queued.
+        } else if (chordSteersHead && !event.repeat && !chordQueuedRef.current) {
+          // Nothing of its own to steer, so the head card goes; skip if this hold just queued a draft.
           steerHead?.()
         }
         return
@@ -225,6 +236,7 @@ export function useNativeChatComposerKeyDown({
       send,
       steerHead,
       chordSteersHead,
+      alternateSend,
       setActiveSuggestion,
       setCaret,
       setDraft

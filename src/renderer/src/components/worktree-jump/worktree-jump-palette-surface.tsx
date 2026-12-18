@@ -1,10 +1,11 @@
+import { handlePaletteButtonKeyDown } from '@/components/cmd-j/palette-button-keydown'
 import { ShortcutKeyCombo } from '../ui/ShortcutKeyCombo'
 import { WorktreeJumpPaletteTaskSearchStatus } from './tasks/worktree-jump-palette-task-search-status'
 import { useRef } from 'react'
+import { flushSync } from 'react-dom'
 import type React from 'react'
 import { X } from 'lucide-react'
-import { CommandDialog, CommandEmpty, CommandInput, CommandList } from '@/components/ui/command'
-import { Button } from '@/components/ui/button'
+import { CommandDialog, CommandEmpty, CommandInput } from '@/components/ui/command'
 import { TooltipProvider } from '@/components/ui/tooltip'
 import PaletteFilterMenu, {
   type PaletteFilterMenuHandle
@@ -18,10 +19,14 @@ import { isImeCompositionKeyDown } from '@/lib/text-input/ime/ime-composition-ke
 import { usePalettePendingEnter } from './selection/use-palette-pending-enter'
 import { WorkspaceEmojiSuggestionPopover } from '@/components/workspace-emoji/WorkspaceEmojiSuggestionPopover'
 import type { WorktreeJumpPaletteController } from './use-worktree-jump-palette-controller'
-import { WorktreeJumpPaletteEntry } from './rows/worktree-jump-palette-entry'
+import { PaletteList, WorktreeJumpPaletteEntry } from './rows/worktree-jump-palette-entry'
 import { WorktreeJumpPaletteLoadingSkeleton } from './rows/worktree-jump-palette-loading-skeleton'
 import { usePaletteKeyboardSelectionReveal } from './selection/use-palette-keyboard-selection-reveal'
-import { FooterKey, PaletteState } from './rows/worktree-jump-palette-row-content'
+import {
+  FooterKey,
+  PaletteRetryButton,
+  PaletteState
+} from './rows/worktree-jump-palette-row-content'
 import {
   getWorktreeJumpPaletteEmptyState,
   getWorktreeJumpPaletteResultCount
@@ -38,12 +43,13 @@ export function WorktreeJumpPaletteSurface({
 }): React.JSX.Element {
   const t = useTranslate()
   const filterMenuRef = useRef<PaletteFilterMenuHandle>(null)
-  const { resultsReady, settingsStatus, visible, waitingForSettings } = controller
+  const { resultsReady, settingsStatus, visible, includesSettings } = controller
   const pendingEnter = usePalettePendingEnter(controller)
-  const keyboardSelectionReveal = usePaletteKeyboardSelectionReveal(controller)
-  const selectedTask =
-    resultsReady &&
-    controller.taskItems.find((item) => item.id === controller.commandSelectedItemId)
+  const handleFilterChange = (filter: typeof controller.filter): void => {
+    pendingEnter.cancel()
+    controller.setFilter(filter)
+  }
+  const keyboardSelectionReveal = usePaletteKeyboardSelectionReveal(controller, pendingEnter.cancel)
   const modKey = navigator.userAgent.includes('Mac') ? '⌘' : 'Ctrl'
   const emptyState = getWorktreeJumpPaletteEmptyState(controller, t)
   const resultCount = getWorktreeJumpPaletteResultCount(controller)
@@ -84,16 +90,31 @@ export function WorktreeJumpPaletteSurface({
       commandProps={{
         loop: true,
         inert: !visible,
-        value: resultsReady ? controller.commandSelectedItemId : '',
-        onValueChange: controller.handleCommandSelectionChange,
+        value: visible ? keyboardSelectionReveal.value : undefined,
+        onValueChange: keyboardSelectionReveal.onValueChange,
         className:
           'jump-palette-command bg-transparent [&_[cmdk-item]]:px-3 [&_[cmdk-item]]:py-2.5',
-        onKeyDown: waitingForSettings ? pendingEnter.onKeyDown : keyboardSelectionReveal.onKeyDown,
-        onKeyDownCapture: (event: React.KeyboardEvent) => {
+        onBlur: keyboardSelectionReveal.onBlur,
+        onKeyDown: (event) => {
           if (
-            !visible ||
-            (event.key === 'Enter' && event.repeat && !isImeCompositionKeyDown(event))
+            event.defaultPrevented ||
+            isImeCompositionKeyDown(event) ||
+            (event.target !== event.currentTarget &&
+              event.target !== controller.inputRef.current &&
+              event.target !== controller.listRef.current)
           ) {
+            return
+          }
+          pendingEnter.onKeyDown(event, showLoadingSkeleton)
+          if (!event.defaultPrevented) {
+            keyboardSelectionReveal.onKeyDown(event)
+          }
+        },
+        onKeyDownCapture: (event: React.KeyboardEvent) => {
+          if (visible && isImeCompositionKeyDown(event)) {
+            return
+          }
+          if (!visible || (event.key === 'Enter' && event.repeat)) {
             event.preventDefault()
             event.stopPropagation()
             return
@@ -101,19 +122,10 @@ export function WorktreeJumpPaletteSurface({
           if (event.key === 'Escape') {
             pendingEnter.cancel()
           }
+          keyboardSelectionReveal.onKeyDownCapture(event)
           // Ctrl/Cmd chords include cmdk's Ctrl+N/J/P/K list navigation.
           if (!resultsReady && (RESULT_KEYS.has(event.key) || event.ctrlKey || event.metaKey)) {
-            revealResultsNow()
-          }
-          if (
-            selectedTask &&
-            event.target === controller.inputRef.current &&
-            event.key === 'Enter' &&
-            (navigator.userAgent.includes('Mac') ? event.metaKey : event.ctrlKey)
-          ) {
-            event.preventDefault()
-            event.stopPropagation()
-            controller.handleSelectTask(selectedTask.result, true)
+            flushSync(revealResultsNow)
           }
         }
       }}
@@ -126,7 +138,7 @@ export function WorktreeJumpPaletteSurface({
         aria-label={scoped ? t('bots.palette.scopedLabel', 'Search bots') : placeholder}
         aria-describedby={botsEnabled && !scoped ? scopeHintId : undefined}
         value={controller.query}
-        onBlur={pendingEnter.cancel}
+        onCompositionStart={pendingEnter.cancel}
         onValueChange={(value) => {
           pendingEnter.cancel()
           controller.emojiInput.handleValueChange(value)
@@ -157,6 +169,7 @@ export function WorktreeJumpPaletteSurface({
               type="button"
               // Backspace is the keyboard path; Tab doesn't stop here.
               tabIndex={-1}
+              onKeyDown={handlePaletteButtonKeyDown}
               aria-label={t('bots.palette.chipLabel', 'Bots, show everything')}
               className="mr-2 inline-flex shrink-0 items-center gap-1 rounded-md bg-accent px-1.5 py-0.5 text-[12px] font-medium text-foreground hover:bg-accent/80"
               onMouseDown={(event) => event.preventDefault()}
@@ -170,10 +183,11 @@ export function WorktreeJumpPaletteSurface({
         trailing={
           <div ref={controller.setDialogElementFromNode} className="shrink-0">
             <PaletteFilterMenu
+              key={controller.openingKey}
               ref={filterMenuRef}
               model={controller.filterModel}
               filter={controller.filter}
-              onFilterChange={controller.setFilter}
+              onFilterChange={handleFilterChange}
               onRequestInputFocus={controller.focusPaletteInput}
               portalContainer={controller.dialogElement}
               pausedReason={
@@ -208,13 +222,15 @@ export function WorktreeJumpPaletteSurface({
         <PaletteFilterChips
           model={controller.filterModel}
           filter={controller.filter}
-          onFilterChange={controller.setFilter}
+          onFilterChange={(filter) => {
+            handleFilterChange(filter)
+            controller.focusPaletteInput()
+          }}
         />
       )}
-      <CommandList
+      <PaletteList
+        visible={visible}
         ref={controller.listRef}
-        variant="palette"
-        animateHeight
         aria-busy={showLoadingSkeleton || undefined}
         onPointerMoveCapture={keyboardSelectionReveal.onPointerSelection}
         onPointerDownCapture={keyboardSelectionReveal.onPointerSelection}
@@ -249,36 +265,33 @@ export function WorktreeJumpPaletteSurface({
           <WorktreeJumpPaletteTaskSearchStatus
             loading={controller.taskSearchLoading || awaitingTaskResults}
             failures={controller.taskSearchFailures}
-            onRetry={controller.retryTaskSearch}
+            onRetry={() => {
+              controller.retryTaskSearch()
+              controller.focusPaletteInput()
+            }}
           />
         )}
-      </CommandList>
-      {settingsStatus === 'slow' || settingsStatus === 'retrying' ? (
+      </PaletteList>
+      {includesSettings && (settingsStatus === 'slow' || settingsStatus === 'retrying') ? (
         <div className="mx-6 mb-2 text-xs text-muted-foreground" role="status">
           {t('onboarding.language.loadingSettings', 'Loading settings…')}
         </div>
       ) : null}
-      {settingsStatus === 'failed' && !scoped ? (
+      {includesSettings && controller.settingsUnavailable ? (
         <div
           className="mx-6 mb-2 flex items-center justify-between gap-2 text-xs text-muted-foreground"
           role="status"
         >
-          {t('worktreeJumpPalette.settingsSearchFailed', 'Settings could not be searched')}
-          <Button
-            variant="ghost"
-            size="sm"
-            onKeyDown={(event) => {
-              if (event.key !== 'Tab') {
-                event.stopPropagation()
-              }
-            }}
-            onClick={() => {
+          {settingsStatus === 'timed-out'
+            ? t('worktreeJumpPalette.settingsSearchTimedOut', 'Settings search timed out')
+            : t('worktreeJumpPalette.settingsSearchFailed', 'Settings could not be searched')}
+          <PaletteRetryButton
+            source={settingsStatus === 'timed-out' ? 'wait' : 'settings'}
+            onRetry={() => {
               controller.setSettingsState('retrying')
               controller.focusPaletteInput()
             }}
-          >
-            {t('common.retry', 'Retry')}
-          </Button>
+          />
         </div>
       ) : null}
       {/* 25px padding + 1px dialog border + list scrollbar gutter = unified right inset with Filter and rows. */}
@@ -288,7 +301,7 @@ export function WorktreeJumpPaletteSurface({
       >
         {/* Wraps on narrow windows and long translations instead of clipping its first keys. */}
         <div className="flex flex-wrap items-center justify-end gap-x-1.5 gap-y-1">
-          {selectedTask ? (
+          {pendingEnter.selectedTask ? (
             <span
               data-slot="palette-footer-create-hint"
               className="hidden items-center gap-[3px] whitespace-nowrap @[441px]/palette:inline-flex"
