@@ -58,7 +58,7 @@ import {
   noteUserConnectRunning
 } from './wsl-orcad-background-stop-fences'
 import { runAsWslUserAct } from '../discovery/wsl-user-act-scope'
-import { openWslConnectStopFence } from './wsl-orcad-connect-stop-fence'
+import { ADOPTED_HOLDER_POLL_MS, openWslConnectStopFence } from './wsl-orcad-connect-stop-fence'
 import {
   WslDistroConfirmedStoppedError,
   WslDistroNotRunningError,
@@ -296,6 +296,26 @@ describe('an unasked death mark', () => {
       expect(() => fence.assertNotStopped()).not.toThrow()
     } finally {
       fence.dispose()
+    }
+  })
+
+  it("treats an adopted holder's exit as an unproven stop, noted once", async () => {
+    reset(['running', 'running'])
+    vi.useFakeTimers()
+    const fence = openWslConnectStopFence('AdoptedHolderDistro')
+    try {
+      fence.watchAdoptedHolder(async () => 'exited')
+      await vi.advanceTimersByTimeAsync(ADOPTED_HOLDER_POLL_MS)
+      expect(() => fence.assertNotStopped()).not.toThrow()
+      expect(() => fence.assertMaySpawn()).toThrow(WslDistroUnverifiableConnectError)
+      await fence.proveRunning()
+      // Still exited on the next poll: no second note, so spawns pass without another read.
+      await vi.advanceTimersByTimeAsync(ADOPTED_HOLDER_POLL_MS)
+      expect(() => fence.assertMaySpawn()).not.toThrow()
+      expect(reads.startedAfter).toHaveLength(2)
+    } finally {
+      fence.dispose()
+      vi.useRealTimers()
     }
   })
 
