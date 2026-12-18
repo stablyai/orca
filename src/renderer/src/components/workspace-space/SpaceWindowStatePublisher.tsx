@@ -5,6 +5,7 @@ import {
   beginWorkspaceNavigation,
   navigateWithActivation
 } from '@/lib/workspace/activation/deferred-workspace-navigation'
+import { workspaceRevealGuard } from '@/lib/workspace/activation/workspace-navigation-target'
 import {
   pickSpaceWindowState,
   spaceWindowStateChanged,
@@ -96,9 +97,16 @@ export function SpaceWindowStatePublisher(): null {
         void revealWorkspaceSpaceChangeLazy(worktreeId, executionHostId, change, controller.signal)
         return
       }
-      navigateWithActivation(({ activateAndRevealWorktree }) => {
-        activateAndRevealWorktree(worktreeId, { navigationIntent: 'user-open', executionHostId })
-      }, controller.signal)
+      navigateWithActivation(
+        ({ activateAndRevealWorktree }) => {
+          activateAndRevealWorktree(worktreeId, { navigationIntent: 'user-open', executionHostId })
+        },
+        workspaceRevealGuard(
+          useAppStore.getState,
+          { worktreeId, executionHostId },
+          controller.signal
+        )
+      )
     })
     const offRefresh = api.onWorktreeRefreshRequested?.(() => {
       void useAppStore.getState().fetchAllWorktrees()

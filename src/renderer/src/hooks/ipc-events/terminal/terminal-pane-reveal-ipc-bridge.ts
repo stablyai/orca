@@ -1,4 +1,5 @@
 import { beginWorkspaceNavigation } from '@/lib/workspace/activation/deferred-workspace-navigation'
+import { workspaceRevealGuard } from '@/lib/workspace/activation/workspace-navigation-target'
 import { loadChunkWithRetry } from '@/app-shell/startup/lazy-with-retry'
 import { runtimeEnvironmentIdUnlessTwin } from '@/lib/workspace/ownership/resolve-owner'
 import { useAppStore } from '../../../store/index'
@@ -31,9 +32,10 @@ export function registerTerminalPaneRevealIpcBridge(unsubs: (() => void)[]): voi
       const isCurrent = beginWorkspaceNavigation(controller.signal)
       let revealed = false
       try {
+        const isLive = workspaceRevealGuard(useAppStore.getState, target)
         const { revealTerminalPane } = await loadChunkWithRetry(
           () => import('@/lib/workspace/activation/reveal-terminal-pane'),
-          { reloadKey: 'reveal-terminal-pane', canRecover: isCurrent }
+          { reloadKey: 'reveal-terminal-pane', canRecover: () => isCurrent() && isLive() }
         )
         if (isCurrent()) {
           revealed = revealTerminalPane({ ...target, tabId: toWindowTabId(target) })

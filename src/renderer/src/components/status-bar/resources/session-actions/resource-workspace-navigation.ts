@@ -68,10 +68,10 @@ export function navigateToWorktree(worktreeId: string): void {
 export function navigateToTab(tabId: string, paneKey: string | null): void {
   const owner = () => locateTerminalTab(useAppStore.getState().tabsByWorktree, tabId)?.worktreeId
   const worktreeId = owner()
-  const navigation = worktreeId ? navigationFor(worktreeId) : null
-  if (worktreeId && !isOrphan(worktreeId) && !navigation) {
+  if (!worktreeId) {
     return
   }
+  const navigation = navigationFor(worktreeId)
   const reveal = (activation?: Activation) => {
     const { tabsByWorktree, terminalLayoutsByTabId } = useAppStore.getState()
     navigateResourceSessionToTab(tabId, paneKey, {
@@ -84,7 +84,7 @@ export function navigateToTab(tabId: string, paneKey: string | null): void {
   }
   if (navigation) {
     navigateWithActivation(reveal, () => owner() === worktreeId && navigation.isCurrent())
-  } else {
+  } else if (isOrphan(worktreeId)) {
     invalidateWorkspaceNavigation()
     reveal()
   }

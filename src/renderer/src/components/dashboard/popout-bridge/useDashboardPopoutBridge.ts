@@ -15,6 +15,7 @@ import {
 } from '@/runtime/native-chat/naming/structured-chat-name-observation'
 import { loadChunkWithRetry } from '@/app-shell/startup/lazy-with-retry'
 import { beginWorkspaceNavigation } from '@/lib/workspace/activation/deferred-workspace-navigation'
+import { workspaceRevealGuard } from '@/lib/workspace/activation/workspace-navigation-target'
 import type { RepoIcon } from '../../../../../shared/repository/appearance/repo-icon'
 import {
   buildDashboardSnapshot,
@@ -118,9 +119,10 @@ export function useDashboardPopoutBridge(enabled: boolean): void {
     const unsubscribe = window.api.dashboard.onRevealAgent(async (args) => {
       const isCurrent = beginWorkspaceNavigation(controller.signal)
       try {
+        const isLive = workspaceRevealGuard(useAppStore.getState, args)
         const { revealDashboardAgent } = await loadChunkWithRetry(loadDashboardReveal, {
           reloadKey: 'reveal-dashboard-agent',
-          canRecover: isCurrent
+          canRecover: () => isCurrent() && isLive()
         })
         if (isCurrent()) {
           revealDashboardAgent(args)

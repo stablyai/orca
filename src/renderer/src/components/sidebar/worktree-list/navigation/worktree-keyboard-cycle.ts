@@ -1,4 +1,8 @@
 import {
+  workspaceVisitKey,
+  type WorkspaceCatalog
+} from '@/store/slices/ui/workspace-navigation-live-entry'
+import {
   isViewEntry,
   type WorktreeNavHistoryEntry
 } from '@/store/slices/ui/workspace-navigation-history'
@@ -70,6 +74,7 @@ type CycleOrigin = {
   activeWorktreeId: string | null
   activeWorkspaceExecutionHostId: ExecutionHostId | null
   lastActiveWorkspace?: LastActiveCycleWorkspace | null
+  catalog?: WorkspaceCatalog
   navHistory: readonly WorktreeNavHistoryEntry[]
   navHistoryIndex: number
   direction: 'up' | 'down'
@@ -85,30 +90,22 @@ function cycleAnchor(args: CycleOrigin, keys: readonly string[]): string | null 
       : (keys.find((key) => getWorktreeIdFromVisitKey(key) === activeWorktreeId) ?? null)
   }
   const identities = new Set(keys)
-  let legacy: Map<string, string | null> | undefined
   for (let i = Math.min(args.navHistoryIndex, args.navHistory.length - 1); i >= 0; i--) {
     const entry = args.navHistory[i]
     if (isViewEntry(entry)) {
       continue
     }
-    if (identities.has(entry)) {
-      return entry
-    }
-    if (getExecutionHostIdFromWorktreeHostIdentity(entry)) {
-      continue
-    }
-    // A legacy bare id cannot distinguish two computers in the cycle.
-    if (!legacy) {
-      legacy = new Map()
-      for (const key of identities) {
-        const id = getWorktreeIdFromVisitKey(key)
-        legacy.set(id, legacy.has(id) ? null : key)
-      }
-    }
-    const match = legacy.get(entry)
+    // A collapsed host can still make a legacy visit ambiguous.
+    const match = getExecutionHostIdFromWorktreeHostIdentity(entry)
+      ? entry
+      : args.catalog && workspaceVisitKey(args.catalog, entry, null)
     const lastHost =
       lastActiveWorkspace?.worktreeId === entry && lastActiveWorkspace.executionHostId
-    if (match && (!lastHost || match === composeWorktreeHostIdentity(lastHost, entry))) {
+    if (
+      match &&
+      identities.has(match) &&
+      (!lastHost || match === composeWorktreeHostIdentity(lastHost, entry))
+    ) {
       return match
     }
   }

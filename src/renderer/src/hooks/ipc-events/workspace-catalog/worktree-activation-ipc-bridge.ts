@@ -4,6 +4,7 @@ import {
   invalidateWorkspaceNavigation,
   navigateWithActivation
 } from '@/lib/workspace/activation/deferred-workspace-navigation'
+import { workspaceRevealGuard } from '@/lib/workspace/activation/workspace-navigation-target'
 import { selectRevealedTabInWorktree } from '@/runtime/window-ownership/window-ownership-tab-reveal'
 import type { createWorktreeEventRuntime } from './worktree-event-runtime'
 import { useAppStore } from '@/store/index'
@@ -37,16 +38,19 @@ export function registerWorktreeActivationIpcBridge(
         }
       }
       if (parseWorkspaceKey(worktreeId)?.type === 'folder' || !repoId) {
-        navigateWithActivation(({ activateAndRevealWorkspace }) => {
-          const activated = activateAndRevealWorkspace(worktreeId, {
-            ...(executionHostId ? { executionHostId } : {}),
-            ...(providesInitialSurface ? { providesInitialSurface } : {}),
-            fromOwnerRouting: true
-          })
-          if (tabId && activated !== false) {
-            selectRevealedTabInWorktree(worktreeId, tabId)
-          }
-        }, controller.signal)
+        navigateWithActivation(
+          ({ activateAndRevealWorkspace }) => {
+            const activated = activateAndRevealWorkspace(worktreeId, {
+              ...(executionHostId ? { executionHostId } : {}),
+              ...(providesInitialSurface ? { providesInitialSurface } : {}),
+              fromOwnerRouting: true
+            })
+            if (tabId && activated !== false) {
+              selectRevealedTabInWorktree(worktreeId, tabId)
+            }
+          },
+          workspaceRevealGuard(useAppStore.getState, request, controller.signal)
+        )
         return
       }
       const allowRuntimeEnvironment = Boolean(executionHostId?.startsWith('runtime:'))

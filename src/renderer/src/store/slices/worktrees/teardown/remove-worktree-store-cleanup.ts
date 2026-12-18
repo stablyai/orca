@@ -5,9 +5,8 @@ import { forgetCombinedDiffViewsForWorktrees } from '@/components/editor/combine
 import { forgetDisplayedPanesForWorktrees } from '@/components/sidebar/workspace-card/slots/worktree-card-slot-pane-index'
 import { forgetDiffCommentFailureOwners } from '../../diff-comments/diff-comment-failure-owners'
 import type { ExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
-import { selectWorktreesByRepo } from '@/store/workspaces/catalog/workspace-record-fields'
+import { removeWorktreeCatalogRows } from './host-qualified-worktree-row-removal'
 import type { WorktreeSliceSet } from '../listing/worktree-slice-types'
-import { removeDeleteStatesForWorktreeIds } from './worktree-delete-state'
 import { removeWorktreeVisitEntries } from '@/lib/workspace/activation/worktree-visit-recency'
 import { forgetAmbiguousOwnerWarnings } from '@/lib/workspace/ownership/ambiguous-owner-warning'
 import { omitRecordKeys } from './record-key-omission'
@@ -37,16 +36,6 @@ export function applyRemoveWorktreeSuccessState(
     const worktreeIds = [worktreeId]
     const omitByWorktree = <T>(m: Record<string, T> | undefined) => omitRecordKeys(m, worktreeIds)
     const omitByTabId = <T>(m: Record<string, T> | undefined) => omitRecordKeys(m, tabIds)
-    const currentWorktreesByRepo = selectWorktreesByRepo(s)
-    let nextWorktreesByRepo = currentWorktreesByRepo
-    for (const [repoId, list] of Object.entries(currentWorktreesByRepo)) {
-      if (list.some((w) => w.id === worktreeId)) {
-        if (nextWorktreesByRepo === currentWorktreesByRepo) {
-          nextWorktreesByRepo = { ...currentWorktreesByRepo }
-        }
-        nextWorktreesByRepo[repoId] = list.filter((w) => w.id !== worktreeId)
-      }
-    }
     // Why: clean up per-file editor state for the removed worktree so stale drafts/view modes don't accumulate.
     const removedFileIds = new Set<string>()
     for (const file of s.openFiles) {
@@ -73,7 +62,7 @@ export function applyRemoveWorktreeSuccessState(
         tabIds,
         activeFileCleared
       }),
-      worktreesByRepo: nextWorktreesByRepo,
+      ...removeWorktreeCatalogRows(s, worktreeId, executionHostId),
       worktreeLineageById: omitByWorktree(s.worktreeLineageById),
       workspaceLineageByChildKey: omitRecordKeys(s.workspaceLineageByChildKey, [
         worktreeWorkspaceKey(worktreeId)
@@ -98,10 +87,6 @@ export function applyRemoveWorktreeSuccessState(
       // Why: closeTab deletes these per-tab maps but removeWorktree missed them, leaking a split pane's expand flags.
       expandedPaneByTabId: omitByTabId(s.expandedPaneByTabId),
       canExpandPaneByTabId: omitByTabId(s.canExpandPaneByTabId),
-      deleteStateByWorktreeId: removeDeleteStatesForWorktreeIds(
-        s.deleteStateByWorktreeId,
-        new Set(worktreeIds)
-      ),
       baseStatusByWorktreeId: omitByWorktree(s.baseStatusByWorktreeId),
       remoteBranchConflictByWorktreeId: omitByWorktree(s.remoteBranchConflictByWorktreeId),
       fileSearchStateByWorktree: omitByWorktree(s.fileSearchStateByWorktree),

@@ -8,12 +8,11 @@ import {
 } from '@/lib/workspace/activation/lazy-worktree-activation'
 import type { WorkspaceRevealOptions } from '@/lib/workspace/activation/worktree-activation-outcome'
 import type { ExecutionHostId } from '../../../../shared/execution-host/execution-host'
-import { getDeleteStateForWorktreeHost } from '@/components/sidebar/workspace-actions/deletion/worktree-delete-state-host-match'
+import { canActivateWorktree } from '@/lib/workspace/activation/workspace-navigation-target'
 import { getWorktreeVisitTimestamp } from '@/lib/workspace/activation/worktree-visit-recency'
 import { isWorkspaceOwnedByThisWindow } from '@/lib/workspace/ownership/window-ownership-client'
 import type { AppState } from '@/store/types'
 import { selectWorktreesByRepo } from '@/store/workspaces/catalog/workspace-record-fields'
-import { isWorktreeRetiredByRemoval } from '../../../../shared/worktree/removal/removal-visibility'
 import type { Worktree } from '../../../../shared/worktree/types'
 
 export function pickOwnedWorktree(
@@ -30,8 +29,7 @@ export function pickOwnedWorktree(
         if (
           row.id === excludedId ||
           row.isArchived ||
-          isWorktreeRetiredByRemoval(row) ||
-          getDeleteStateForWorktreeHost(row, state.deleteStateByWorktreeId)?.isDeleting ||
+          !canActivateWorktree(state, row) ||
           !isWorkspaceOwnedByThisWindow(row.id, row.hostId)
         ) {
           continue

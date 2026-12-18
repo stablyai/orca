@@ -78,6 +78,7 @@ function resolveSidebarStop(
   const state = useAppStore.getState()
   return resolveCycledSidebarStop({
     ...args,
+    catalog: state,
     botsEntries: args.withBots ? readBotsKeyboardCycleEntries() : [],
     botsFirst: !state.sidebarProjectsFirst,
     projectsShown: selectSidebarProjectsShown(state),

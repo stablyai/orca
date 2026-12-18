@@ -1,3 +1,4 @@
+import { canActivateWorktree } from '@/lib/workspace/activation/workspace-navigation-target'
 import {
   currentWindowBotClaims,
   currentWindowKey,
@@ -118,6 +119,9 @@ export function installSetWindowSelectionSync(unsubs: (() => void)[]): void {
           }
           const homeKnown = state.getKnownWorktreeById(claim.homeWorkspaceKey, claim.hostId)
           if (homeKnown) {
+            if (!canActivateWorktree(state, homeKnown)) {
+              continue
+            }
             activate(claim.homeWorkspaceKey, claim.hostId, {
               // Home Chat is opened by BotHomeChat; never seed a bare terminal in a bot's home.
               providesInitialSurface: true
@@ -145,10 +149,11 @@ export function installSetWindowSelectionSync(unsubs: (() => void)[]): void {
           state.setActiveView('terminal')
         }
         for (const rootClaim of currentWindowWorkspaceClaims()) {
-          if (
-            isWorkspaceOwnedByThisWindow(rootClaim.workspaceKey, rootClaim.hostId) &&
-            state.getKnownWorktreeById(rootClaim.workspaceKey, rootClaim.hostId)
-          ) {
+          if (!isWorkspaceOwnedByThisWindow(rootClaim.workspaceKey, rootClaim.hostId)) {
+            continue
+          }
+          const row = state.getKnownWorktreeById(rootClaim.workspaceKey, rootClaim.hostId)
+          if (row && canActivateWorktree(state, row)) {
             activate(rootClaim.workspaceKey, rootClaim.hostId, {
               fromOwnerRouting: true
             })

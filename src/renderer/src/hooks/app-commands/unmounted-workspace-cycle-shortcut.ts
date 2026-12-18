@@ -102,6 +102,7 @@ export function registerUnmountedWorkspaceCycleShortcutListener(): () => void {
       const target = resolveCycleTarget(
         {
           canOpen,
+          catalog: store,
           activeWorktreeId: pending?.worktreeId ?? activeSidebarWorkspaceId,
           activeWorkspaceExecutionHostId: pending
             ? pending.executionHostId
@@ -127,6 +128,7 @@ export function registerUnmountedWorkspaceCycleShortcutListener(): () => void {
     }
     const target = resolveCycledSidebarTarget({
       canOpen,
+      catalog: store,
       rows: computeUnmountedSidebarRows(),
       pinnedDisplayPolicy: getPinnedWorktreeDisplayPolicy(store.settings),
       activeWorktreeId: pending?.worktreeId ?? store.activeWorktreeId,

@@ -45,7 +45,7 @@ export function worktreeOwnerIdentity(
 }
 
 export function worktreeOwnerHostIds(
-  owner: Pick<Worktree, 'repoId' | 'hostId' | 'runtimeOwnerEnvironmentId'>
+  owner: Pick<Worktree, 'hostId' | 'runtimeOwnerEnvironmentId'>
 ): ExecutionHostId[] {
   const physicalHostId = parseExecutionHostId(owner.hostId)?.id
   const runtimeEnvironmentId = owner.runtimeOwnerEnvironmentId?.trim()
