@@ -59,6 +59,7 @@ type EditorPanelHeaderProps = {
   markdownFrontmatterVisible: boolean
   sideBySide: boolean
   openFileState: EditorHeaderOpenFileState
+  onDownload?: () => void
   onCopyPath: () => void
   onOpenDiffTargetFile: (preferredMarkdownViewMode?: 'rich') => void
   onOpenPreview: () => void
@@ -97,6 +98,7 @@ export function EditorPanelHeader({
   markdownFrontmatterVisible,
   sideBySide,
   openFileState,
+  onDownload,
   onCopyPath,
   onOpenDiffTargetFile,
   onOpenPreview,
@@ -364,7 +366,11 @@ export function EditorPanelHeader({
           activeFile.mode === 'edit' ||
           activeFile.mode === 'markdown-preview' ||
           (isSingleDiff && openFileState.canOpen) ? (
-            <EditorFileLocationMenuItems file={activeFile} onCopyPath={onCopyPath} />
+            <EditorFileLocationMenuItems
+              file={activeFile}
+              onDownload={onDownload}
+              onCopyPath={onCopyPath}
+            />
           ) : undefined
         }
         reloadAction={reloadControls.menuItem}

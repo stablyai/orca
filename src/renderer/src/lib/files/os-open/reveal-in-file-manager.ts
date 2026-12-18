@@ -51,7 +51,7 @@ export function getWorkspaceFileRevealOwner(
 
 /** Owner of an open editor file, as the editor header resolves it for Reveal and Copy Path. */
 export function getOpenFileRevealOwner(
-  state: AppState,
+  state: Pick<AppState, keyof WorktreeRuntimeOwnerState>,
   file: {
     worktreeId: string
     externalSshTargetId?: string | null

@@ -141,7 +141,6 @@
 1 src/renderer/src/components/editor/monaco/MonacoEditor.tsx:wildcard
 2 src/renderer/src/components/editor/notebook/document/IpynbViewer.tsx:wildcard
 1 src/renderer/src/components/editor/notebook/kernel/ipynb-kernel-session.ts:wildcard
-1 src/renderer/src/components/editor/panel/header/EditorFileLocationMenuItems.tsx:wildcard
 1 src/renderer/src/components/editor/panel/open-editor-html-preview.ts:wildcard
 1 src/renderer/src/components/editor/review-note-delivery/NotesSendMenu.tsx:wildcard
 3 src/renderer/src/components/editor/review-note-delivery/ReviewNotesSendMenuContent.tsx:wildcard
