@@ -74,6 +74,13 @@ async function keep(
   }
 }
 
+// Fixed text: the error names the file, and nothing about the value belongs in a log.
+function removeStaged(path: string): Promise<void> {
+  return rm(path, { force: true }).catch(() => {
+    console.warn('[secret-requests] Could not remove a staged secret file; the next sweep retries.')
+  })
+}
+
 async function sweep(folder: string, now: number): Promise<void> {
   const names = await readdir(folder).catch(() => [])
   await Promise.all(
@@ -81,7 +88,7 @@ async function sweep(folder: string, now: number): Promise<void> {
       const path = join(folder, name)
       const info = await stat(path).catch(() => null)
       if (info && now - info.mtimeMs > SECRET_REQUEST_FILE_TTL_MS) {
-        await rm(path, { force: true })
+        await removeStaged(path)
       }
     })
   )
@@ -89,11 +96,8 @@ async function sweep(folder: string, now: number): Promise<void> {
 
 /** Removes files an earlier run left, now and once the newest of them is past its time. */
 export function sweepSecretRequestFiles(folder: string = secretRequestFolder()): void {
-  void sweep(folder, Date.now()).catch(() => undefined)
-  const later = setTimeout(
-    () => void sweep(folder, Date.now()).catch(() => undefined),
-    SECRET_REQUEST_FILE_TTL_MS + 1_000
-  )
+  void sweep(folder, Date.now())
+  const later = setTimeout(() => void sweep(folder, Date.now()), SECRET_REQUEST_FILE_TTL_MS + 1_000)
   later.unref?.()
 }
 
@@ -119,14 +123,10 @@ export function createSecretRequestDelivery(
     try {
       await keep(keepers, target, card.name, value)
     } catch (error) {
-      await rm(file, { force: true }).catch(() => undefined)
+      await removeStaged(file)
       throw error
     }
-    // A failed removal is retried by the sweep the next request or start runs.
-    const forget = setTimeout(
-      () => void rm(file, { force: true }).catch(() => undefined),
-      SECRET_REQUEST_FILE_TTL_MS
-    )
+    const forget = setTimeout(() => void removeStaged(file), SECRET_REQUEST_FILE_TTL_MS)
     forget.unref?.()
     return file
   }
