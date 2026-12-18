@@ -483,7 +483,9 @@ it('preserves denied/unknown probes, keeps live owners across retries and reclai
       launchSpy.mockRestore()
       leaseSpy.mockRestore()
       if (liveChildB.exitCode === null && liveChildB.signalCode === null) {
+        const exited = new Promise<void>((resolve) => liveChildB.once('exit', () => resolve()))
         liveChildB.kill('SIGKILL')
+        await exited
       }
     }
 
