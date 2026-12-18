@@ -1,5 +1,8 @@
 import { botPreviewFacts } from '../../../src/shared/bots/bot-collapsed-preview'
-import { getBotHiddenWorktreeIdentities } from '../../../src/shared/bots/bot-homes'
+import {
+  getBotHiddenWorktreeIdentities,
+  isTopLevelBotWorkspace
+} from '../../../src/shared/bots/bot-homes'
 import { hostBotActivity } from './host-bot-activity'
 import { accessRequestPerson } from '../../../src/shared/bots/bot-access-request'
 import { getBotSidebarEntries } from '../../../src/shared/bots/bot-sidebar-entries'
@@ -120,6 +123,9 @@ export function drawHostBotEntries(
       paused: bot.paused,
       ...(othersWork ? { others: othersWork } : {})
     })
+    if (listing.hideBotCreated) {
+      allLines.forEach((line) => listed.add(identity(line.row)))
+    }
 
     const groupKey = hostBotFoldKey(hostId, home.id)
     // The bot's own workspaces count, as on the desktop; their children only show under them.
@@ -256,32 +262,28 @@ export function drawHostBotEntries(
     })
   }
   if (listing.hideBotCreated) {
-    const botEntries = entries.filter((entry) => entry.kind === 'bot')
-    if (botEntries.length > 0) {
+    const topLevelRows = inputs.rows.flatMap((row) =>
+      isTopLevelBotWorkspace(row) && !row.botOwner?.released
+        ? [asHostWorktree(row, hostOf(row))]
+        : []
+    )
+    if (topLevelRows.length > 0) {
       const hostInstallationId =
         hostId === LOCAL_EXECUTION_HOST_ID
           ? inputs.lineageStores?.ownInstallationId
           : inputs.lineageStores?.servers.find((server) => server.hostId === hostId)?.installationId
-      const stampedRows = inputs.rows.flatMap((row) =>
-        row.botOwner && !row.botOwner.released ? [asHostWorktree(row, hostOf(row))] : []
+      const owners = entries.flatMap((entry) =>
+        entry.kind === 'bot'
+          ? [{ botId: entry.bot.id, hostId, installationId: hostInstallationId }]
+          : []
       )
-      for (const id of getBotHiddenWorktreeIdentities(
-        botEntries.map(({ home }) => ({
-          id: home.id,
-          connectionId: null,
-          executionHostId: hostId
-        })),
-        lineageOf().childrenByParentIdentity,
-        {
-          rows: stampedRows,
-          owners: botEntries.map(({ bot }) => ({
-            botId: bot.id,
-            hostId,
-            installationId: hostInstallationId
-          }))
+      if (owners.length > 0) {
+        for (const id of getBotHiddenWorktreeIdentities([], lineageOf().childrenByParentIdentity, {
+          rows: topLevelRows,
+          owners
+        })) {
+          listed.add(id)
         }
-      )) {
-        listed.add(id)
       }
     }
   }

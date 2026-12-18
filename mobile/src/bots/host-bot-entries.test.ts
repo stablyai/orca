@@ -129,7 +129,7 @@ describe('drawHostBotEntries', () => {
     expect(drawn()).toEqual(['Bot', 'home', 'mine-live'])
   })
 
-  it('hides top-level agent workspaces from Projects only when hideBotCreated is on, keeping normal rows visible', () => {
+  it('hides only top-level stamped rows and lineage children on hideBotCreated, avoiding duplicates and invisible rows', () => {
     const home = row('folder:home', {
       displayName: 'Alpha',
       workspaceKind: 'folder-workspace',
@@ -153,8 +153,50 @@ describe('drawHostBotEntries', () => {
         placement: 'top-level'
       }
     })
+    const stampedNoLineage = row('repo::/work/stamped-no-lineage', {
+      botOwner: {
+        installationId: 'inst-alpha',
+        botId: 'agent-alpha',
+        how: 'created'
+      }
+    })
+    const lineageForeign = row('repo::/work/lineage-foreign', {
+      botOwner: {
+        installationId: 'inst-alpha',
+        botId: 'agent-other',
+        how: 'created'
+      }
+    })
+    const lineageReleased = row('repo::/work/lineage-released', {
+      botOwner: {
+        installationId: 'inst-alpha',
+        botId: 'agent-alpha',
+        how: 'created',
+        released: true
+      }
+    })
     const normal = row('repo::/work/normal')
-    const allRows = [home, topLocal, topPaired, normal]
+    const allRows = [
+      home,
+      topLocal,
+      topPaired,
+      stampedNoLineage,
+      lineageForeign,
+      lineageReleased,
+      normal
+    ]
+    const workspaceLineage: Record<string, WorkspaceLineage> = Object.fromEntries(
+      [lineageForeign, lineageReleased].map((r) => [
+        `worktree:${r.worktreeId}`,
+        {
+          childWorkspaceKey: `worktree:${r.worktreeId}`,
+          parentWorkspaceKey: 'folder:home',
+          origin: 'cli',
+          capture: { source: 'explicit-cli-flag', confidence: 'explicit' },
+          createdAt: 1
+        }
+      ])
+    )
     const build = (hideBotCreated: boolean) =>
       buildHostBotSections({
         rows: allRows,
@@ -175,7 +217,7 @@ describe('drawHostBotEntries', () => {
             ],
             hideBotCreated,
             view: DEFAULT_BOT_SIDEBAR_VIEW,
-            workspaceLineage: {},
+            workspaceLineage,
             worktreeLineage: {}
           }
         ],
@@ -195,19 +237,32 @@ describe('drawHostBotEntries', () => {
       })
 
     const on = build(true)
+    // Top-level stamped rows and lineage children (even with foreign/released stamps) leave Projects;
+    // non-top-level stamped rows with no lineage stay reachable in Projects alongside normal rows.
     expect(
       allRows
         .filter((r) => isProjectListRow(r, on.listedIdentities, new Map()))
         .map((r) => r.worktreeId)
-    ).toEqual([normal.worktreeId])
-    // Top-level rows stay out of the bot's own section.
-    expect(on.sections[0].data.map((item) => item.row.worktreeId)).toEqual([home.worktreeId])
+    ).toEqual([stampedNoLineage.worktreeId, normal.worktreeId])
+    // Bot's own section stays lineage-only (never includes top-level rows).
+    expect(on.sections[0].data.map((item) => item.row.worktreeId)).toEqual([
+      home.worktreeId,
+      lineageForeign.worktreeId,
+      lineageReleased.worktreeId
+    ])
 
     const off = build(false)
     expect(
       allRows
         .filter((r) => isProjectListRow(r, off.listedIdentities, new Map()))
         .map((r) => r.worktreeId)
-    ).toEqual([topLocal.worktreeId, topPaired.worktreeId, normal.worktreeId])
+    ).toEqual([
+      topLocal.worktreeId,
+      topPaired.worktreeId,
+      stampedNoLineage.worktreeId,
+      lineageForeign.worktreeId,
+      lineageReleased.worktreeId,
+      normal.worktreeId
+    ])
   })
 })
