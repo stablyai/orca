@@ -19,6 +19,7 @@ import { createProfileStateStoreForStartup } from '../persistence/profile-state/
 import { getProfileUserDataPath } from '../orca-profiles/profile-storage-paths'
 import { initializeBrowserClientHostId } from '../browser/client-hosts/lifecycle/browser-client-host-id'
 import { scheduleSecretProtectionGapReport } from '../host/deferred-secret-protection-report'
+import { scheduleWindowsToastActivatorRegistration } from '../ipc/notifications/windows-toast-activator-registration'
 import { initSshHostKeyStoreFile } from '../ssh/host-keys/ssh-host-key-store'
 import { initOrcadHeldFenceTokenFile } from '../managed-server/activation/orcad-held-fence-tokens'
 import { neutralizeLegacyTerminalShimDir } from '../pty/shell-startup/legacy-terminal-shim-dir'
@@ -44,6 +45,7 @@ import { reportProfileStateWriteFailure } from './profile-startup/profile-state-
 import { reportProfileStateSaveDelay } from './profile-startup/profile-state-save-delay'
 import { loadWslMappedDriveStartup } from '../wsl/filesystem/wsl-mapped-drive-startup'
 import { startWslMoveStartupIfNeeded } from './wsl-move-startup-probe'
+import { getWindowsNotificationAppUserModelId } from '../notifications/windows-notification-app-user-model-id'
 
 export async function initializeReadyFoundation(): Promise<void> {
   logStartupMilestone('app-ready')
@@ -94,8 +96,9 @@ export async function initializeReadyFoundation(): Promise<void> {
     throw new Error('Development identity is unavailable')
   }
   if (process.platform === 'win32') {
-    app.setAppUserModelId(app.isPackaged ? identity.appUserModelId : process.execPath)
+    app.setAppUserModelId(getWindowsNotificationAppUserModelId())
   }
+  scheduleWindowsToastActivatorRegistration()
   // Post-ready naming preserves packaged Keychain identity; dev already renamed before ready.
   app.setName(identity.appName)
   // Older builds put an unread count on the dock icon; clear any that is still showing.

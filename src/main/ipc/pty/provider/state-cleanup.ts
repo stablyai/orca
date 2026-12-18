@@ -26,7 +26,8 @@ import {
   providerSnapshotRequiredPtys,
   ptySizes,
   rendererVisibilityKnownPtys,
-  visibleRendererPtys
+  visibleRendererPtys,
+  visibleRendererPtySince
 } from '../delivery/visibility-state'
 
 /** Clear provider-scoped state while preserving requested claim fences across reconnect. */
@@ -66,6 +67,7 @@ export function clearProviderPtyState(
   interactiveOutputCharsByPty.delete(id)
   const activeChanged = activeRendererPtys.delete(id)
   visibleRendererPtys.delete(id)
+  visibleRendererPtySince.delete(id)
   rendererVisibilityKnownPtys.delete(id)
   // Hidden/interest state must not gate a later PTY reusing this ID.
   const deliveryPolicyChanged = isHiddenRendererPty(id)

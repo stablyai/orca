@@ -10,12 +10,15 @@ import { installMainThreadHangWatchdog } from '../hang-watchdog/main-thread-hang
 import { preservePreviousHangDetection } from '../hang-watchdog/previous-hang-detection'
 import { registerLazyDocPreviewGrantHandlers } from '../ipc/register-lazy-doc-preview-grant-handlers'
 import { registerLazyWorkspaceSpaceWindowHandlers } from '../ipc/register-core-handlers/lazy-secondary-ipc-handlers'
+import { scheduleWindowsToastActivatorRegistration } from '../ipc/notifications/windows-toast-activator-registration'
 import { installBackendWorktreeVisibility } from '../ipc/runtime-client/backend-worktree-visibility'
 import { createBackendCoreIpcForwarder } from '../ipc/runtime-client/backend-core-ipc-forwarding'
 import { registerBackendRepoPickers } from '../ipc/repos/repo-folder-picker-handlers'
 import { createBackendRuntimeForwarder } from '../ipc/runtime-client/backend-runtime-forwarding'
 import { createBackendTerminalForwarder } from '../ipc/runtime-client/backend-terminal-forwarding'
 import { sendToAllFullWindows } from '../window/app-window-routing'
+import { createBackendWindowHostBridge } from '../window/ownership/backend-window-host-bridge'
+import { appWindowList } from '../window/window-list/app-window-list-coordinator'
 import { configureMacMenuDeadKeyGuard } from '../menu/macos-menu-dead-key'
 import { createBackendJiraImageReader } from '../jira/attachments/backend-image-reader'
 import { handleElectronProxyLogin } from '../network/electron-proxy-credentials'
@@ -29,11 +32,13 @@ import { mainWindow } from '../window/app-window-registry'
 import { logStartupMilestone } from './diagnostics/startup-diagnostics'
 import { updateGpuAccelerationAboutPanel } from './gpu-recovery/gpu-lifecycle'
 import { mainProcessState as state } from './main-process-state'
+import { abortMainProcessQuit } from './quit/main-process-quit'
 import { clearClosedMainEffectDelegateState } from './main-window/closed-main-effect-delegate'
 import { initializeMainProcessI18nAndMenu } from './main-window/main-process-i18n-menu'
 import { installPreviewProtocolHandlers } from './preview-protocol-handlers'
 import { shouldLoadRealtimeSchedulingGuard } from './linux-runtime/linux-rttime-limit'
 import type { MainProcessRuntimeLaunchOptions } from './runtime-startup/main-process-runtime-launch'
+import { getWindowsNotificationAppUserModelId } from '../notifications/windows-notification-app-user-model-id'
 
 /**
  * Starts desktop main when `ORCA_DESKTOP_CORE_OWNER=backend`: skips main's Store and runtime,
@@ -88,8 +93,9 @@ export async function initializeBackendOwnedMainProcessReady(
     throw new Error('Development identity is unavailable')
   }
   if (process.platform === 'win32') {
-    app.setAppUserModelId(app.isPackaged ? identity.appUserModelId : process.execPath)
+    app.setAppUserModelId(getWindowsNotificationAppUserModelId())
   }
+  scheduleWindowsToastActivatorRegistration()
   app.setName(identity.appName)
   if (process.platform === 'darwin') {
     app.dock?.setBadge('')
@@ -140,6 +146,14 @@ export async function initializeBackendOwnedMainProcessReady(
     getMainWindow: () => mainWindow() ?? undefined,
     trackSender: (sender) => forwarder.trackSender(sender)
   })
+  const windowHostBridge = createBackendWindowHostBridge({
+    backend,
+    nativeSettings,
+    isQuitting: () => state.isQuitting,
+    onQuitAborted: abortMainProcessQuit,
+    getKeybindings: () => state.core.keybindings?.getOverrides()
+  })
+  const windowListReady = appWindowList.initialize(profile.profileDirectory)
   handleRuntimeControl = forwarder.handleRuntimeControl
   forwarder.register()
   coreIpcForwarder.register()
@@ -155,12 +169,14 @@ export async function initializeBackendOwnedMainProcessReady(
     }
   }
   const visibility = installBackendWorktreeVisibility(backend)
-  const publishConnection = (connected: boolean) => {
+  const publishConnection = (connected: boolean, incarnation?: string | null) => {
     visibility.connectionChanged(connected, forwarder.onCatalogConnectionChanged(connected))
+    windowHostBridge.onBackendConnectionChanged(connected, incarnation)
   }
-  publishConnection(backend.getConnectionState().connected)
+  const initialConnection = backend.getConnectionState()
+  publishConnection(initialConnection.connected, initialConnection.incarnation)
   const unsubscribeBackendState = backend.onConnectionStateChanged((next) => {
-    publishConnection(next.connected)
+    publishConnection(next.connected, next.incarnation)
     if (!next.connected) {
       forwarder.clearActiveAiVaultScanProgress()
       forwarder.advancePRRefreshSequenceEpoch()
@@ -178,6 +194,7 @@ export async function initializeBackendOwnedMainProcessReady(
     jiraImages.clear()
     unsubscribeBackendState()
     visibility.dispose()
+    windowHostBridge.dispose()
     app.off('browser-window-focus', onAiVaultWindowFocus)
     terminalForwarder.dispose()
     coreIpcForwarder.dispose()
@@ -192,10 +209,15 @@ export async function initializeBackendOwnedMainProcessReady(
 
   const i18nAndMenuReady = initializeMainProcessI18nAndMenu()
   state.mainProcessI18nReady = i18nAndMenuReady.catch(() => {})
-  const results = await Promise.allSettled([i18nAndMenuReady, options.openMainWindow()])
-  for (const result of results) {
-    if (result.status === 'rejected') {
-      throw result.reason
-    }
+  const [i18nResult, mainWinResult] = await Promise.allSettled([
+    i18nAndMenuReady,
+    options.openMainWindow()
+  ])
+  if (i18nResult.status === 'rejected') {
+    throw i18nResult.reason
   }
+  if (mainWinResult.status === 'rejected') {
+    throw mainWinResult.reason
+  }
+  void windowHostBridge.restoreStartupWindows(mainWinResult.value, windowListReady)
 }

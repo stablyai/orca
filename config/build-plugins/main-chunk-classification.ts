@@ -1,7 +1,8 @@
 import {
   PACKED_BACKEND_AGENT_SESSION_CHUNK,
   PACKED_BACKEND_ORCHESTRATION_DB_CHUNK,
-  PACKED_BACKEND_WORKSPACE_CLEANUP_CHUNK
+  PACKED_BACKEND_WORKSPACE_CLEANUP_CHUNK,
+  TERMINAL_EMULATION_CHUNK
 } from './main-chunk-classification-rules'
 import {
   classifyMainLazyChunk,
@@ -22,6 +23,7 @@ export type MainChunkGraphSets = {
   agentSessionStartupRpcIds: Set<string>
   orchestrationDbIds: Set<string>
   workspaceCleanupRunnerIds: Set<string>
+  terminalEmulationIds: Set<string>
   workerCoreIds: Set<string>
   lightweightWorkerIds: Set<string>
   watchdogWorkerIds: Set<string>
@@ -145,6 +147,17 @@ export function classifyMainBuildModule(
     return isMainStatic || sets.zodIsolatedStaticIds.has(id)
       ? `${UNPACKED_CHUNK_PREFIX}workers-zod-light-startup`
       : `${UNPACKED_CHUNK_PREFIX}workers-zod-light`
+  }
+  if (
+    sets.terminalEmulationIds.has(id) &&
+    !isMainStatic &&
+    !isDesktopStatic &&
+    !sets.cliIds.has(id) &&
+    !sets.zodIsolatedWorkerIds.has(id) &&
+    !sets.unpackedWorkerIds.has(id) &&
+    !sets.packedWorkerIds.has(id)
+  ) {
+    return TERMINAL_EMULATION_CHUNK
   }
   if (sets.daemonIds.has(id) && sets.zodIsolatedWorkerIds.has(id)) {
     return `${UNPACKED_CHUNK_PREFIX}daemon-zod-isolated`

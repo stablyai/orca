@@ -1,9 +1,15 @@
 import { expect, it } from 'vitest'
 import {
   ANTIGRAVITY_ACCOUNT_INELIGIBLE,
-  ANTIGRAVITY_SUBSCRIPTION_REQUIRED
+  ANTIGRAVITY_SUBSCRIPTION_REQUIRED,
+  ANTIGRAVITY_VERIFICATION_REQUIRED_SIGN_IN
 } from '../../shared/agent-accounts/antigravity/antigravity-sign-in-sentences'
-import { agyLoginFailure, agyLoginLogSummary, SIGN_IN_FAILED } from './antigravity-sign-in-failure'
+import {
+  agyLoginFailure,
+  agyLoginFailureInfo,
+  agyLoginLogSummary,
+  SIGN_IN_FAILED
+} from './antigravity-sign-in-failure'
 
 const MISE_SHIM_ERROR =
   'mise ERROR No version is set for shim: agy. Run `mise use -g antigravity-cli@1.5.24` to set a default,\n' +
@@ -206,4 +212,43 @@ it('surfaces the redacted reason agy gives for a failed sign-in after the link',
   // An `Error:` printed before the link is not why the later step failed.
   const staleError = `Error: could not open a browser: no display\n${link}\npanic: runtime error\n`
   expect(agyLoginFailure(staleError, { beforeLink: false })).toBe(SIGN_IN_FAILED)
+})
+
+it('extracts Google account verification challenge URLs while keeping logs redacted', () => {
+  const link =
+    'https://accounts.google.com/o/oauth2/auth?response_type=code&redirect_uri=https%3A%2F%2Fantigravity.google%2Foauth-callback&state=stateVal99'
+  const verifyUrl =
+    'https://accounts.google.com/v3/signin/continue?plt=AKgnsbSecretToken123&continue=https://developers.google.com/gemini-code-assist/auth/auth_success_gemini&sarp=1&scc=1&flowName=GlifWebSignIn&authuser'
+  const withUrl = [
+    'Open this link in a browser to log in with Google:',
+    link,
+    'Error: Account verification is required for your personal Antigravity plan. Verify your account to continue.',
+    'Verify:',
+    verifyUrl,
+    'Verification links expire after a few minutes. Try again after verifying or to get a fresh link.'
+  ].join('\n')
+
+  expect(agyLoginFailureInfo(withUrl, { beforeLink: false })).toEqual({
+    error: ANTIGRAVITY_VERIFICATION_REQUIRED_SIGN_IN,
+    verificationRequired: true,
+    verificationUrl: verifyUrl
+  })
+  // Host logs must never contain the short-lived plt verification token.
+  expect(agyLoginLogSummary(withUrl)).not.toContain('AKgnsbSecretToken123')
+
+  // Older agy CLIs report verification required without printing a link.
+  const withoutUrl = [
+    link,
+    "Error: couldn't log in: Account verification is required for your personal Antigravity plan. Verify your account to continue.Alternatively, select another available plan, or try signing in with a different personal Google account."
+  ].join('\n')
+  expect(agyLoginFailureInfo(withoutUrl, { beforeLink: false })).toEqual({
+    error: ANTIGRAVITY_VERIFICATION_REQUIRED_SIGN_IN,
+    verificationRequired: true
+  })
+
+  // Fail closed on truncated output: keep verificationRequired, drop the potentially cut URL.
+  expect(agyLoginFailureInfo(withUrl, { beforeLink: false, truncated: true })).toEqual({
+    error: ANTIGRAVITY_VERIFICATION_REQUIRED_SIGN_IN,
+    verificationRequired: true
+  })
 })
