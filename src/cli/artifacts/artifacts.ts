@@ -24,7 +24,7 @@ import {
 } from '../dispatch/remote-selection-flag-rejection'
 import {
   publishingHostSignInError,
-  readPublishingHostName,
+  readPublishingServerName,
   withOldHostRecovery
 } from '../hosts/publishing-host-name'
 import { RuntimeClientError } from '../runtime/connection/types'
@@ -59,10 +59,12 @@ async function rejectArtifactRemoteSelectionFlags(ctx: HandlerContext): Promise<
   if (!REMOTE_SELECTION_FLAGS.some((flag) => ctx.flags.has(flag))) {
     return
   }
-  const host = await readPublishingHostName(ctx)
+  const server = await readPublishingServerName(ctx)
   rejectRemoteSelectionFlags(
     ctx.flags,
-    `artifact commands. Publishes as the Orca account signed in on ${host}.`
+    server === null
+      ? 'artifact commands; artifacts use the signed-in desktop account.'
+      : `artifact commands. Publishes as the Orca account signed in on ${server}.`
   )
 }
 
@@ -111,7 +113,7 @@ async function preflightPublishCapability(ctx: HandlerContext): Promise<void> {
   if (settings.artifactSharingEnabled !== false) {
     return
   }
-  const { message, nextSteps } = artifactSharingDisabledError(await readPublishingHostName(ctx))
+  const { message, nextSteps } = artifactSharingDisabledError(await readPublishingServerName(ctx))
   throw new RuntimeClientError(ARTIFACT_SHARING_DISABLED_CODE, message, { nextSteps })
 }
 
@@ -171,8 +173,7 @@ async function requireOperation<T>(
     return operation.value
   }
   if (operation.status === 'reconnect-required') {
-    const { message, nextSteps } = await publishingHostSignInError(ctx)
-    throw new RuntimeClientError('authentication_required', message, { nextSteps })
+    throw await publishingHostSignInError(ctx)
   }
   throw new RuntimeClientError('authentication_unconfigured', operation.message)
 }

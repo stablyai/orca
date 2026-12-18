@@ -14,7 +14,7 @@ import { getPresentNonBlankRepeatedStringFlag } from '../arguments/flags'
 import { printResult } from '../output/command-result-output'
 import {
   publishingHostSignInError,
-  readPublishingHostName,
+  readPublishingServerName,
   withOldHostRecovery
 } from '../hosts/publishing-host-name'
 import { RuntimeClientError, RuntimeRpcFailureError } from '../runtime/connection/types'
@@ -62,7 +62,9 @@ async function preflightPublishCapability(ctx: HandlerContext): Promise<void> {
     return
   }
   if (enabled === false) {
-    const { message, nextSteps } = agentSkillSharingDisabledError(await readPublishingHostName(ctx))
+    const { message, nextSteps } = agentSkillSharingDisabledError(
+      await readPublishingServerName(ctx)
+    )
     throw new RuntimeClientError(AGENT_SKILL_SHARING_DISABLED_CODE, message, { nextSteps })
   }
 }
@@ -75,8 +77,7 @@ async function requireCloudOperation<T>(
     return operation.value
   }
   if (operation.status === 'reconnect-required') {
-    const { message, nextSteps } = await publishingHostSignInError(ctx)
-    throw new RuntimeClientError('authentication_required', message, { nextSteps })
+    throw await publishingHostSignInError(ctx)
   }
   throw new RuntimeClientError('authentication_unconfigured', operation.message)
 }

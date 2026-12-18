@@ -5,28 +5,38 @@ import {
   sharingUnavailableOnHostError,
   type SharingFeature
 } from '../../shared/remote-runtime/host-status/sharing-unavailable-on-host'
+import {
+  HEADLESS_RUNTIME_WINDOW_ID,
+  type RuntimeStatus
+} from '../../shared/remote-runtime/session-graph/runtime-session-contracts'
 
-/** Names the host that publishes, as paired Settings lists it; older hosts answer without it. */
-export async function readPublishingHostName(ctx: HandlerContext): Promise<string> {
+/** Names the publishing host when it is a headless server; null for a desktop, whose agents keep the device wording. */
+export async function readPublishingServerName(ctx: HandlerContext): Promise<string | null> {
   try {
-    const status = await ctx.client.call<{ machineName?: string }>('status.get')
-    return status.result.machineName || 'this host'
+    const { result } =
+      await ctx.client.call<Pick<RuntimeStatus, 'authoritativeWindowId' | 'machineName'>>(
+        'status.get'
+      )
+    if (result.authoritativeWindowId !== HEADLESS_RUNTIME_WINDOW_ID) {
+      return null
+    }
+    return result.machineName || 'this host'
   } catch {
-    return 'this host'
+    return null
   }
 }
 
-/** Not-signed-in recovery for a publishing host, whether it is this desktop or a server. */
-export async function publishingHostSignInError(
-  ctx: HandlerContext
-): Promise<{ message: string; nextSteps: string[] }> {
-  const host = await readPublishingHostName(ctx)
-  return {
-    message: `${host} isn't signed in to Orca.`,
-    nextSteps: [
-      `In Orca Settings > Orca Account, select ${host} and sign in, or run \`orca auth login\` on ${host}.`
-    ]
+/** Not-signed-in recovery: a server is named with its Settings and CLI steps. */
+export async function publishingHostSignInError(ctx: HandlerContext): Promise<RuntimeClientError> {
+  const server = await readPublishingServerName(ctx)
+  if (server === null) {
+    return new RuntimeClientError('authentication_required', 'Sign in to Orca and try again.')
   }
+  return new RuntimeClientError('authentication_required', `${server} isn't signed in to Orca.`, {
+    nextSteps: [
+      `In Orca Settings > Orca Account, select ${server} and sign in, or run \`orca auth login\` on ${server}.`
+    ]
+  })
 }
 
 /** Names the host and the update step when a server too old to publish refuses. */
@@ -46,7 +56,7 @@ export function withOldHostRecovery(
       }
       const { message, nextSteps } = sharingUnavailableOnHostError(
         feature,
-        await readPublishingHostName(ctx)
+        (await readPublishingServerName(ctx)) ?? 'this host'
       )
       if (error instanceof RuntimeRpcFailureError) {
         throw new RuntimeRpcFailureError({

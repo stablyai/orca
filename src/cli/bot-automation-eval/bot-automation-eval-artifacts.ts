@@ -194,7 +194,7 @@ export function serveDeliveries(
   if (!enabled) {
     throw new RuntimeClientError(
       ARTIFACT_SHARING_DISABLED_CODE,
-      artifactSharingDisabledError('this host').message
+      artifactSharingDisabledError(null).message
     )
   }
   io.record({

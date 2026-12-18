@@ -3,15 +3,27 @@ import type { GlobalSettings } from '../settings/global-settings-types'
 
 export const ARTIFACT_SHARING_DISABLED_CODE = 'artifact_sharing_disabled'
 
-// Main cannot know the name paired Settings shows for it; the CLI names the host before reading a file.
-export function artifactSharingDisabledError(host: string): {
+/** Names a headless server and the Settings step there; null (a desktop) keeps the device-wide wording. */
+export function artifactSharingDisabledError(server: string | null): {
   message: string
   nextSteps: string[]
 } {
+  if (server === null) {
+    return {
+      // The gate has no caller identity and also denies human CLI sharing; wording must describe device-wide permission.
+      message:
+        'Publishing artifacts is off for this device. Nothing running here — agents or the orca CLI — can mint public artifact links until you allow it.',
+      nextSteps: [
+        'Open Settings → Artifacts in the Orca desktop app on this device.',
+        'Turn on "Allow publishing public artifact links".',
+        'Run the share command again.'
+      ]
+    }
+  }
   return {
-    message: `Publishing is off for ${host}.`,
+    message: `Publishing is off for ${server}.`,
     nextSteps: [
-      `In Orca Settings > Artifacts, select ${host} and turn on "Allow publishing public artifact links".`,
+      `In Orca Settings > Artifacts, select ${server} and turn on "Allow publishing public artifact links".`,
       'Run the command again.'
     ]
   }
@@ -34,7 +46,7 @@ export class ArtifactSharingDisabledError extends Error {
   readonly data: { nextSteps: string[] }
 
   constructor() {
-    const { message, nextSteps } = artifactSharingDisabledError('this host')
+    const { message, nextSteps } = artifactSharingDisabledError(null)
     super(message)
     this.data = { nextSteps }
     this.name = 'ArtifactSharingDisabledError'

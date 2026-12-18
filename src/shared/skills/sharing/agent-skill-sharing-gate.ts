@@ -2,15 +2,25 @@ import type { GlobalSettings } from '../../settings/global-settings-types'
 
 export const AGENT_SKILL_SHARING_DISABLED_CODE = 'agent_skill_sharing_disabled'
 
-// Main cannot know the name paired Settings shows for it; the CLI names the host before discovery.
-export function agentSkillSharingDisabledError(host: string): {
+/** Names a headless server and the Settings step there; null (a desktop) keeps the device-wide wording. */
+export function agentSkillSharingDisabledError(server: string | null): {
   message: string
   nextSteps: string[]
 } {
+  if (server === null) {
+    return {
+      message: 'Publishing skill links from agents and the Orca CLI is off for this device.',
+      nextSteps: [
+        'Open Settings → Share Skills in the Orca desktop app on this device.',
+        'Turn on "Allow agents and the Orca CLI to publish skill links".',
+        'Run the share command again.'
+      ]
+    }
+  }
   return {
-    message: `Skill sharing is off for ${host}.`,
+    message: `Skill sharing is off for ${server}.`,
     nextSteps: [
-      `In Orca Settings > Share Skills, select ${host} and turn on "Allow agents and the Orca CLI to publish skill links".`,
+      `In Orca Settings > Share Skills, select ${server} and turn on "Allow agents and the Orca CLI to publish skill links".`,
       'Run the command again.'
     ]
   }
@@ -21,7 +31,7 @@ export class AgentSkillSharingDisabledError extends Error {
   readonly data: { nextSteps: string[] }
 
   constructor() {
-    const { message, nextSteps } = agentSkillSharingDisabledError('this host')
+    const { message, nextSteps } = agentSkillSharingDisabledError(null)
     super(message)
     this.data = { nextSteps }
     this.name = 'AgentSkillSharingDisabledError'
