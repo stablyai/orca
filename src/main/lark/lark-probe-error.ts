@@ -1,5 +1,6 @@
 import { LARK_CONNECT_ERRORS, type LarkRegion } from '../../shared/connector-bot-lark-contract'
 import { LOCAL_CONNECTOR_CREDENTIALS_UNREADABLE } from '../../shared/connectors/local-connector-host-contract'
+import { startSpan } from '../observability/tracer'
 import type { LarkAccessProbeResult, LarkBotInfo } from './lark-rest-client'
 import {
   isLarkAuthError,
@@ -47,6 +48,9 @@ export function reportLarkConnectError(region: LarkRegion, error: unknown, appSe
     error: code,
     message
   }
+  startSpan('lark.connect-manual', {
+    attributes: { region, step: entry.step, code: entry.code ?? 'none', error: code }
+  }).fail(message || code)
   console.warn('[lark] connectManual failed', entry)
   return { ok: false as const, error: code, ...(detail ? { detail } : {}) }
 }

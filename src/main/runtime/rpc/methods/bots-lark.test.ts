@@ -11,6 +11,7 @@ import { LarkCredentialStore } from '../../../lark/lark-credential-store'
 import { LarkHostService } from '../../../lark/lark-host-service'
 import { LarkApiError, LarkRestClient } from '../../../lark/lark-rest-client'
 import { LarkStateStore } from '../../../lark/lark-state-store'
+import { setActiveSink } from '../../../observability/tracer'
 import type { RpcContext } from '../core'
 import { ORCA_CLOUD_LARK_CONNECTOR_FLAG } from '../../../../shared/orca-profiles/orca-cloud-capabilities'
 import { createDefaultLocalOrcaProfile } from '../../../../shared/orca-profiles/orca-profiles'
@@ -812,26 +813,42 @@ describe('BOT_LARK_METHODS', () => {
     }
 
     // Unclassified Feishu API error surfaces reason + code, strips appSecret/Bearer, keeps ordinary prose intact
-    probeSpy.mockRejectedValueOnce(
-      new LarkApiError({
-        httpStatus: 200,
-        code: 10019,
-        apiMessage: `tenant access token: invalid for a-very-long-app-name (${APP_SECRET}, Bearer t-secretToken12345)`,
-        path: '/open-apis/auth/v3/tenant_access_token/internal'
-      })
-    )
-    const refused = await connect()
-    expect(refused).toEqual({
-      ok: false,
-      error: 'api_refused',
-      detail:
-        'tenant access token: invalid for a-very-long-app-name ([redacted], Bearer [redacted]) (10019)'
+    const spans: unknown[] = []
+    setActiveSink({
+      push: (rec) => spans.push(rec),
+      flush: () => undefined,
+      close: () => undefined
     })
-    const logged = JSON.stringify(warnSpy.mock.calls.at(-1))
-    expect(logged).toContain('/open-apis/auth/v3/tenant_access_token/internal')
-    expect(logged).toContain('10019')
-    expect(logged).not.toContain(APP_SECRET)
-    expect(logged).not.toContain('t-secretToken12345')
+    try {
+      probeSpy.mockRejectedValueOnce(
+        new LarkApiError({
+          httpStatus: 200,
+          code: 10019,
+          apiMessage: `tenant access token: invalid for a-very-long-app-name (${APP_SECRET}, Bearer t-secretToken12345)`,
+          path: '/open-apis/auth/v3/tenant_access_token/internal'
+        })
+      )
+      const refused = await connect()
+      expect(refused).toEqual({
+        ok: false,
+        error: 'api_refused',
+        detail:
+          'tenant access token: invalid for a-very-long-app-name ([redacted], Bearer [redacted]) (10019)'
+      })
+      const logged = JSON.stringify(warnSpy.mock.calls.at(-1))
+      expect(logged).toContain('/open-apis/auth/v3/tenant_access_token/internal')
+      expect(logged).toContain('10019')
+      expect(logged).not.toContain(APP_SECRET)
+      expect(logged).not.toContain('t-secretToken12345')
+      expect(spans).toHaveLength(1)
+      const traced = JSON.stringify(spans[0])
+      expect(traced).toContain('lark.connect-manual')
+      expect(traced).toContain('10019')
+      expect(traced).not.toContain(APP_SECRET)
+      expect(traced).not.toContain('t-secretToken12345')
+    } finally {
+      setActiveSink(null)
+    }
 
     // Local non-network error (e.g. keychain) logs sanitized message without leaking raw detail
     probeSpy.mockRejectedValueOnce(new Error(`safeStorage failed for ${APP_SECRET}`))
