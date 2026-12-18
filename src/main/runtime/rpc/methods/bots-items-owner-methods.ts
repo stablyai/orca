@@ -16,7 +16,10 @@ import {
 import { BotItemError } from '../../../bots/bot-item-error'
 import { readOwnerStatusCloseInputs } from '../../../bots/bot-item-passive-wake'
 import { closeFinishedBotChat } from '../../../bots/bot-finished-chat-close'
-import { mergeBotItemActivityMarks } from '../../../../shared/bots/bot-item-activity-marks'
+import {
+  BOT_ITEM_ACTIVITY_MARKS_PER_BOT,
+  mergeBotItemActivityMarks
+} from '../../../../shared/bots/bot-item-activity-marks'
 import { defineMethod } from '../core'
 import {
   currentBotItemMarkFacts,
@@ -223,10 +226,25 @@ const MARK = defineMethod({
       // are read, and a call whose asks name none has nothing to verify.
       const saved = context.runtime.bots.list().find((bot) => bot.id === params.botId)
       const savedMarks = saved ? itemMarksOf(context, saved) : {}
-      const marked = prune.filter((uid) => Object.hasOwn(savedMarks, uid))
+      const needRoom =
+        mobile &&
+        Object.keys(savedMarks).length >= BOT_ITEM_ACTIVITY_MARKS_PER_BOT &&
+        writes.some(([uid]) => !Object.hasOwn(savedMarks, uid))
+      const marked = needRoom
+        ? Object.keys(savedMarks).filter((uid) => !Object.hasOwn(params.marks, uid))
+        : prune.filter((uid) => Object.hasOwn(savedMarks, uid))
       const host = context.runtime.botItems
-      const verify = mobile ? writes.map(([uid]) => uid) : marked
-      const read = verify.length > 0 ? await readBotItemMarkFacts(host, params.botId, verify) : null
+      const verify = mobile ? [...marked, ...writes.map(([uid]) => uid)] : marked
+      const read =
+        verify.length > 0
+          ? await readBotItemMarkFacts(
+              host,
+              params.botId,
+              verify,
+              undefined,
+              mobile ? 'mobile' : 'prune'
+            )
+          : null
       let verified = marked.length === 0
       const bot = await context.runtime.bots.update(params.botId, (current) => {
         // Checked at the write: an item written while this waited (unsnoozed, back in Needs you) may no longer be
@@ -251,7 +269,7 @@ const MARK = defineMethod({
           ? prunedBotItemActivityMarks(stored, marked, facts, Date.now())
           : stored
         const marks = mergeBotItemActivityMarks(pruned, params.marks, itemsSeenOf(context, current))
-        if (mobile && Object.keys(stored).some((uid) => !Object.hasOwn(marks, uid))) {
+        if (mobile && Object.keys(pruned).some((uid) => !Object.hasOwn(marks, uid))) {
           throw new Error('mobile_item_mark_limit')
         }
         return itemMarksChange(context, current, marks, clearTo)
