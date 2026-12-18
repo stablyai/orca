@@ -7,6 +7,7 @@ import { isDsbHeadlessOneShotCommand } from './dsb-headless-command'
 import { isZCodeHeadlessOneShotCommand } from './zcode-headless-command'
 import { isPrimeAgentHeadlessOneShotCommand } from './prime-agent-headless-command'
 import { isReasonixHeadlessOneShotCommand } from './reasonix-headless-command'
+import { isLumoNonInteractiveCommand } from './lumo-non-interactive-command'
 import { isMiniMaxCodeNonInteractiveCommand } from './minimax-code-non-interactive-command'
 import { isPrintModeHeadlessOneShotCommand } from './print-mode-headless-command'
 import type { TerminalAgent } from '../identity/terminal-agent'
@@ -19,6 +20,7 @@ const HEADLESS_ONE_SHOT_MATCHERS: Partial<
   qoder: isQoderHeadlessCommand,
   'qoder-cn': isQoderHeadlessCommand,
   claude: isPrintModeHeadlessOneShotCommand,
+  lumo: isLumoNonInteractiveCommand,
   codebuddy: isCodebuddyNonInteractiveCommand,
   trae: isPrintModeHeadlessOneShotCommand,
   'prime-agent': isPrimeAgentHeadlessOneShotCommand,

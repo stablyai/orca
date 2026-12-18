@@ -15,6 +15,7 @@ import { devinHookService } from '../../devin/hook-service'
 import { dshHookService } from '../../dsh/hook-service'
 import { droidHookService } from '../../droid/hook-service'
 import { geminiHookService } from '../../gemini/hook-service'
+import { lumoHookService } from '../../lumo/hook-service'
 import { grokHookService } from '../../grok/hook-service'
 import { hermesHookService } from '../../hermes/hook-service'
 import { jcodeHookService } from '../../jcode/hook-service'
@@ -59,6 +60,7 @@ export const MANAGED_AGENT_HOOK_INSTALLERS: readonly ManagedAgentHookInstaller[]
   ['openclaude', () => openClaudeHookService.install()],
   ['codex', () => codexHookService.reconcileHooks()],
   ['gemini', () => geminiHookService.install()],
+  ['lumo', (options) => lumoHookService.install(options)],
   ['qoder', () => qoderHookService.install()],
   ['qoder-cn', () => qoderCnHookService.install()],
   ['qwen-code', () => qwenCodeHookService.install()],
@@ -86,6 +88,7 @@ export const MANAGED_AGENT_HOOK_SCRIPT_REFRESHERS: readonly ManagedAgentHookScri
   ['openclaude', () => openClaudeHookService.refreshManagedScripts()],
   ['codex', () => codexHookService.refreshManagedScripts()],
   ['gemini', () => geminiHookService.refreshManagedScripts()],
+  ['lumo', () => lumoHookService.refreshManagedScripts()],
   ['qoder', () => qoderHookService.refreshManagedScripts()],
   ['qoder-cn', () => qoderCnHookService.refreshManagedScripts()],
   ['qwen-code', () => qwenCodeHookService.refreshManagedScripts()],
@@ -110,6 +113,7 @@ export const MANAGED_AGENT_HOOK_REMOVERS: readonly ManagedAgentHookRemover[] = [
   ['openclaude', () => openClaudeHookService.remove()],
   ['codex', () => codexHookService.remove()],
   ['gemini', () => geminiHookService.remove()],
+  ['lumo', () => lumoHookService.remove()],
   ['qoder', () => qoderHookService.remove()],
   ['qoder-cn', () => qoderCnHookService.remove()],
   ['qwen-code', () => qwenCodeHookService.remove()],
@@ -140,6 +144,7 @@ export const MANAGED_AGENT_HOOK_STATUS_READERS: readonly ManagedAgentHookStatusR
   ['openclaude', () => openClaudeHookService.getStatus()],
   ['codex', () => codexHookService.getStatus()],
   ['gemini', () => geminiHookService.getStatus()],
+  ['lumo', () => lumoHookService.getStatus()],
   ['qoder', () => qoderHookService.getStatus()],
   ['qoder-cn', () => qoderCnHookService.getStatus()],
   ['qwen-code', () => qwenCodeHookService.getStatus()],

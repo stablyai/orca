@@ -13,6 +13,35 @@ import {
   type WslFsResult
 } from '../../../shared/agent-hook-listener/transport/wsl-hook-relay-contract'
 import type { AgentHookInstallStatus } from '../../../shared/agent-hook-listener/configuration/agent-hook-types'
+import { runProcess } from '@orca/process-host'
+import {
+  buildWslCapturedLoginShellCommand,
+  buildWslExecArgs
+} from '../../../shared/shell/wsl/wsl-login-shell-command'
+import { signalWslDistroLaunched } from '../../wsl/discovery/wsl-distro-launch-signal'
+import { resolveWslExecutablePathAsync } from '../../wsl/execution/wsl-executable-path'
+import { resolveWslInteropSpawnCwdAsync } from '../../wsl/execution/wsl-interop-spawn-directory'
+
+async function readWslLumoHome(distro: string): Promise<string | null> {
+  const capture = buildWslCapturedLoginShellCommand('printf %s "${LUMO_HOME:-}"')
+  const result = await runProcess({
+    program: await resolveWslExecutablePathAsync(),
+    args: buildWslExecArgs(distro, ['sh', '-c', capture.command]),
+    cwd: await resolveWslInteropSpawnCwdAsync(),
+    env: { ...process.env, WSL_UTF8: '1' },
+    timeoutMs: 5_000,
+    maxOutputBytes: 16 * 1024,
+    terminationBarrier: true
+  })
+  signalWslDistroLaunched(distro)
+  if (result.timedOut || result.outputTruncated || result.code !== 0) {
+    return null
+  }
+  const home = capture.readStdout(result.stdout)
+  return home && (!home.startsWith('/') || home.trim() !== home || /[\r\n]/.test(home))
+    ? null
+    : home
+}
 
 export async function installWslGuestHooks(options: {
   mux: SshChannelMultiplexer
@@ -63,9 +92,17 @@ export async function installWslGuestHooks(options: {
     }
   }
   // Redirected Codex homes use the canonical runtime writer; the relay adapter handles other agents.
-  const remoteAgents = agents.filter((agent) => agent !== 'codex')
+  let remoteAgents = agents.filter((agent) => agent !== 'codex')
+  const lumoHomeDir = remoteAgents.includes('lumo')
+    ? await readWslLumoHome(distro).catch(() => null)
+    : undefined
+  if (lumoHomeDir === null) {
+    warn(`[agent-hooks] Skipping Lumo hook install, could not read LUMO_HOME in '${distro}'`)
+    remoteAgents = remoteAgents.filter((agent) => agent !== 'lumo')
+  }
   const results = await installHooks(createWslHookSftpAdapter(mux), guestHome, {
     agents: remoteAgents,
+    ...(lumoHomeDir ? { lumoHomeDir } : {}),
     ...(claudeVersion ? { claudeVersion } : {}),
     spoolClaudeToolEvents: true
   })

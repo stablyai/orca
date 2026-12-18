@@ -3935,6 +3935,7 @@
           "codebuddy_label": "CodeBuddy",
           "qoder_cn_label": "Qoder CLI China",
           "jcode_label": "Jcode",
+          "lumo_label": "Lumo Code",
           "minimax_code_label": "MiniMax Code",
           "reasonix_label": "Reasonix"
         },
@@ -8196,7 +8197,8 @@
           "c760c481c5": "Kullanım Genel Bakışı",
           "55c910f4f1": "- bazı model fiyatları kullanılamıyor",
           "enableMuse": "Muse'u etkinleştir",
-          "noLocalUsageYet": "Henüz yerel Claude, Codex, OpenCode veya Muse kullanımı bulunamadı. Bir sonraki ajan oturumu token günlüklerini yazdığında genel görünüm doldurulacak.",
+          "enableLumo": "Lumo Code'u etkinleştir",
+          "noLocalUsageYet": "Henüz yerel Claude, Codex, OpenCode, Muse veya Lumo Code kullanımı bulunamadı. Bir sonraki ajan oturumu token günlüklerini yazdığında genel görünüm doldurulacak.",
           "providersEnabledWithData": "{{enabled}} etkin - {{withData}} tanesinde veri var",
           "sessionCount_other": "{{formatted}} oturum",
           "sessionCount_one": "{{formatted}} oturum"
@@ -8266,7 +8268,7 @@
               "statusScanning": "Taranıyor",
               "statusEnabled": "Etkin",
               "statusOff": "Kapalı",
-              "recentCombinedActivity": "Son Claude, Codex, OpenCode ve Muse token etkinliklerinin toplamı.",
+              "recentCombinedActivity": "Son Claude, Codex, OpenCode, Muse ve Lumo Code token etkinliklerinin toplamı.",
               "usageUnavailableForDay": "{{day}} tarihine ait kullanım verileri mevcut değil.",
               "sessionsAndActivity": "{{sessions}} - {{activity}}",
               "tokenTotal": "{{tokens}} token",
@@ -8294,16 +8296,16 @@
           "f6b7c8d9e0": "Fatura dönemi sıfırlanması",
           "a7b8c9d0e1": "Grok hesap ayarları"
         },
-        "MuseUsagePane": {
-          "title": "Muse Kullanım Takibi",
-          "enableLabel": "Muse kullanım analizlerini etkinleştir",
-          "disabledDescription": "Token, model ve oturum istatistiklerini göstermek için yerel Muse oturum günlüklerini okur.",
-          "scopeAll": "Tüm yerel Muse kullanımı",
-          "optionsLabel": "Muse kullanım seçenekleri",
-          "refreshAriaLabel": "Muse kullanımını yenile",
-          "emptyMessage": "Bu kapsam için henüz yerel Muse kullanımı bulunamadı.",
-          "noCostNote": "Muse oturum günlükleri token'ları kaydeder ancak maliyeti kaydetmez; bu nedenle maliyet tahmini gösterilmez.",
-          "recentSessionsDescription": "Bu kapsamdaki en son yerel Muse oturumları."
+        "TokenUsagePane": {
+          "title": "{{agent}} Kullanım Takibi",
+          "enableLabel": "{{agent}} kullanım analizlerini etkinleştir",
+          "disabledDescription": "Token, model ve oturum istatistiklerini göstermek için yerel {{agent}} oturum günlüklerini okur.",
+          "scopeAll": "Tüm yerel {{agent}} kullanımı",
+          "optionsLabel": "{{agent}} kullanım seçenekleri",
+          "refreshAriaLabel": "{{agent}} kullanımını yenile",
+          "emptyMessage": "Bu kapsam için henüz yerel {{agent}} kullanımı bulunamadı.",
+          "noCostNote": "{{agent}} için maliyet tahminleri kullanılamıyor.",
+          "recentSessionsDescription": "Bu kapsamdaki en son yerel {{agent}} oturumları."
         },
         "usageFormatters": {
           "notScannedYet": "Henüz taranmadı",

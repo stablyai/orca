@@ -19,7 +19,8 @@ export type AgentPickerSetup = {
 }
 
 const AGENT_SEARCH_ALIASES: Partial<Record<TuiAgent, readonly string[]>> = {
-  antigravity: ['agy']
+  antigravity: ['agy'],
+  lumo: ['proton']
 }
 
 function agentPickerEntryAliases(

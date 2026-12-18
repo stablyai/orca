@@ -5,6 +5,7 @@ import type { ExtractedPromptText } from './prompt-fields'
 import { extractClaudeToolFields } from './providers/claude/claude-tool-fields'
 import { extractCodexToolFields } from './providers/codex/codex-tool-fields'
 import { extractGeminiToolFields } from './providers/gemini/gemini-tool-fields'
+import { extractLumoToolFields } from './providers/lumo/lumo-events'
 import { extractAntigravityToolFields } from './providers/antigravity/antigravity-tool-fields'
 import { ANTIGRAVITY_TUI_CONVERSATION_EVENT } from './providers/antigravity/antigravity-event-rules'
 import { extractAmpToolFields } from './providers/amp/amp-tool-fields'
@@ -50,6 +51,8 @@ export function isNewTurnEvent(source: AgentHookSource, eventName: unknown): boo
       return eventName === 'SessionStart' || eventName === 'UserPromptSubmit'
     case 'gemini':
       return eventName === 'BeforeAgent'
+    case 'lumo':
+      return eventName === 'user_prompt'
     case 'antigravity':
       return eventName === 'PreInvocation' || eventName === ANTIGRAVITY_TUI_CONVERSATION_EVENT
     case 'amp':
@@ -131,6 +134,7 @@ export function isTurnEndEvent(source: AgentHookSource, eventName: unknown): boo
     case 'hermes':
       return eventName === 'post_llm_call'
     case 'jcode':
+    case 'lumo':
       return eventName === 'turn_end'
     case 'opencode':
     case 'opencode2':
@@ -235,6 +239,8 @@ export function extractToolFields(
       return extractCodexToolFields(eventName, hookPayload)
     case 'gemini':
       return extractGeminiToolFields(eventName, hookPayload)
+    case 'lumo':
+      return extractLumoToolFields(eventName, hookPayload)
     case 'antigravity':
       return extractAntigravityToolFields(eventName, hookPayload)
     case 'amp':

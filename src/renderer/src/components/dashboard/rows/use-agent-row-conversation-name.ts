@@ -13,6 +13,10 @@ import type { AppState } from '@/store/types'
 import type { DashboardAgentRow } from './dashboard-agent-row'
 import { useBotForChatTab } from '@/components/bots/bot-workspace'
 import { isOwnBotHome } from '../../../../../shared/bots/bot-home-of'
+import { resolveTerminalWorkspacePath } from '../../../../../shared/shell/launch/terminal-startup-cwd'
+import { folderIdOfSelector } from '../../../../../shared/workspace/identity/workspace-scope'
+import { findFolderWorkspaceRecord } from '@/store/folder-workspaces/folder-workspace-record-index'
+import { useAppStoreKeyWhen } from '@/store/use-app-store-keys'
 
 type WorktreeTabs = NonNullable<AppState['tabsByWorktree'][string]>
 
@@ -79,6 +83,13 @@ export function useAgentRowConversationNaming(agent: DashboardAgentRow): {
     baselinePaneTitles
   )
   const baseTab = liveTab ?? agent.tab
+  const folderId = agent.agentType === 'lumo' ? folderIdOfSelector(baseTab.worktreeId) : undefined
+  const folderPath = useAppStoreKeyWhen(
+    !!folderId,
+    'folderWorkspaces',
+    (folders) => folderId && findFolderWorkspaceRecord(folders, folderId)?.folderPath,
+    undefined
+  )
   const liveTerminalTitle = useLiveTerminalTabTitle(
     cannotOwnTabName ? null : agent.tab.id,
     baseTab.title
@@ -117,7 +128,13 @@ export function useAgentRowConversationNaming(agent: DashboardAgentRow): {
     agent.agentType,
     generatedTitlesEnabled,
     paneLiveTitle,
-    agent.entry.providerSession?.id
+    agent.entry.providerSession?.id,
+    agent.entry.providerSession?.cwd ??
+      baseTab.startupCwd ??
+      folderPath ??
+      (agent.agentType === 'lumo'
+        ? resolveTerminalWorkspacePath(baseTab.worktreeId, undefined)
+        : null)
   )
   return { name, forked: false }
 }

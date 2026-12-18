@@ -34,6 +34,7 @@ export const MOBILE_AGENT_ICON_ASSETS: Partial<Record<TuiAgent, ImageSourcePropT
   cursor: require('../../../../src/shared/agent-icons/cursor.png'),
   droid: require('../../../../src/shared/agent-icons/droid.png'),
   kimi: require('../../../../src/shared/agent-icons/kimi.png'),
+  lumo: require('../../../../src/shared/agent-icons/lumo.png'),
   'mistral-vibe': require('../../../../src/shared/agent-icons/mistral-vibe.png'),
   'qwen-code': require('../../../../src/shared/agent-icons/qwen-code.png'),
   rovo: require('../../../../src/shared/agent-icons/rovo.png'),

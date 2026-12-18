@@ -1,21 +1,20 @@
-import { highestUsageKey } from '../usage/rollups/highest-usage-key'
+import { highestUsageKey } from '../../rollups/highest-usage-key'
 import type {
-  MuseUsageBreakdownKind,
-  MuseUsageBreakdownRow,
-  MuseUsageDailyPoint,
-  MuseUsageRange,
-  MuseUsageScope,
-  MuseUsageSessionRow,
-  MuseUsageSummary
-} from '../../shared/agent-usage/analytics/muse-usage-types'
-import type { MuseUsageDailyAggregate, MuseUsageSession } from './types'
+  TokenUsageBreakdownKind,
+  TokenUsageBreakdownRow,
+  TokenUsageDailyPoint,
+  TokenUsageRange,
+  TokenUsageScope,
+  TokenUsageSessionRow,
+  TokenUsageSummary,
+  TokenUsageTotals
+} from '../../../../shared/agent-usage/analytics/token-usage-types'
+import type { UsageDailyAggregate, UsageSession } from '../../rollups/usage-rollup-records'
 
-type TokenTotals = Pick<
-  MuseUsageDailyPoint,
-  'inputTokens' | 'cachedInputTokens' | 'outputTokens' | 'reasoningOutputTokens' | 'totalTokens'
->
+type DailyAggregate = UsageDailyAggregate<Record<never, never>>
+type Session = UsageSession<Record<never, never>>
 
-function emptyTotals(): TokenTotals {
+function emptyTotals(): TokenUsageTotals {
   return {
     inputTokens: 0,
     cachedInputTokens: 0,
@@ -25,7 +24,7 @@ function emptyTotals(): TokenTotals {
   }
 }
 
-function addTotals(target: TokenTotals, row: MuseUsageDailyAggregate): void {
+function addTotals(target: TokenUsageTotals, row: DailyAggregate): void {
   target.inputTokens += row.inputTokens
   target.cachedInputTokens += row.cachedInputTokens
   target.outputTokens += row.outputTokens
@@ -33,12 +32,12 @@ function addTotals(target: TokenTotals, row: MuseUsageDailyAggregate): void {
   target.totalTokens += row.totalTokens
 }
 
-export function buildMuseUsageSummary(
-  scope: MuseUsageScope,
-  range: MuseUsageRange,
-  filteredDaily: MuseUsageDailyAggregate[],
-  filteredSessions: MuseUsageSession[]
-): MuseUsageSummary {
+export function buildTokenUsageSummary(
+  scope: TokenUsageScope,
+  range: TokenUsageRange,
+  filteredDaily: DailyAggregate[],
+  filteredSessions: Session[]
+): TokenUsageSummary {
   const totals = emptyTotals()
   let events = 0
   const byModel = new Map<string, number>()
@@ -57,15 +56,14 @@ export function buildMuseUsageSummary(
     events,
     ...totals,
     topModel: highestUsageKey(byModel),
-    topProject: highestUsageKey(byProject),
-    hasAnyMuseData: filteredSessions.length > 0 || filteredDaily.length > 0
+    topProject: highestUsageKey(byProject)
   }
 }
 
-export function buildMuseUsageDailyPoints(
-  filteredDaily: MuseUsageDailyAggregate[]
-): MuseUsageDailyPoint[] {
-  const byDay = new Map<string, MuseUsageDailyPoint>()
+export function buildTokenUsageDailyPoints(
+  filteredDaily: DailyAggregate[]
+): TokenUsageDailyPoint[] {
+  const byDay = new Map<string, TokenUsageDailyPoint>()
   for (const row of filteredDaily) {
     const existing = byDay.get(row.day) ?? { day: row.day, ...emptyTotals() }
     addTotals(existing, row)
@@ -74,13 +72,13 @@ export function buildMuseUsageDailyPoints(
   return [...byDay.values()].sort((left, right) => left.day.localeCompare(right.day))
 }
 
-export function buildMuseUsageBreakdownRows(
-  kind: MuseUsageBreakdownKind,
-  scope: MuseUsageScope,
-  filteredDaily: MuseUsageDailyAggregate[],
-  filteredSessions: MuseUsageSession[]
-): MuseUsageBreakdownRow[] {
-  const rows = new Map<string, MuseUsageBreakdownRow>()
+export function buildTokenUsageBreakdownRows(
+  kind: TokenUsageBreakdownKind,
+  scope: TokenUsageScope,
+  filteredDaily: DailyAggregate[],
+  filteredSessions: Session[]
+): TokenUsageBreakdownRow[] {
+  const rows = new Map<string, TokenUsageBreakdownRow>()
   for (const daily of filteredDaily) {
     const key = kind === 'model' ? (daily.model ?? 'unknown') : daily.projectKey
     const label = kind === 'model' ? (daily.model ?? 'Unknown model') : daily.projectLabel
@@ -110,10 +108,10 @@ export function buildMuseUsageBreakdownRows(
   return [...rows.values()].sort((left, right) => right.totalTokens - left.totalTokens)
 }
 
-export function buildMuseUsageRecentSessions(
-  filteredSessions: MuseUsageSession[],
+export function buildTokenUsageRecentSessions(
+  filteredSessions: Session[],
   limit = 10
-): MuseUsageSessionRow[] {
+): TokenUsageSessionRow[] {
   return filteredSessions.slice(0, limit).map((session) => ({
     sessionId: session.sessionId,
     lastActiveAt: session.lastTimestamp,

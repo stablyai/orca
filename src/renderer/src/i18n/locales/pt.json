@@ -5231,6 +5231,7 @@
           "codebuddy_label": "CodeBuddy",
           "qoder_cn_label": "Qoder CLI China",
           "jcode_label": "Jcode",
+          "lumo_label": "Lumo Code",
           "minimax_code_label": "MiniMax Code",
           "reasonix_label": "Reasonix"
         },
@@ -19597,7 +19598,7 @@
               "statusScanning": "Escaneando",
               "statusEnabled": "Ativado",
               "statusOff": "Desativado",
-              "recentCombinedActivity": "Atividade recente combinada de tokens do Claude, Codex, OpenCode e Muse.",
+              "recentCombinedActivity": "Atividade recente combinada de tokens do Claude, Codex, OpenCode, Muse e Lumo Code.",
               "usageUnavailableForDay": "Os dados de uso de {{day}} estão indisponíveis.",
               "sessionsAndActivity": "{{sessions}} - {{activity}}",
               "tokenTotal": "Tokens: {{tokens}}",
@@ -19653,7 +19654,8 @@
           "c760c481c5": "Visão Geral de Uso",
           "55c910f4f1": "- alguns preços de modelo não estão disponíveis",
           "enableMuse": "Ativar Muse",
-          "noLocalUsageYet": "Nenhum uso local de Claude, Codex, OpenCode ou Muse encontrado ainda. A visão geral será preenchida quando a próxima sessão de agente gravar registros de tokens.",
+          "enableLumo": "Ativar Lumo Code",
+          "noLocalUsageYet": "Nenhum uso local de Claude, Codex, OpenCode, Muse ou Lumo Code encontrado ainda. A visão geral será preenchida quando a próxima sessão de agente gravar registros de tokens.",
           "providersEnabledWithData": "Habilitados: {{enabled}} - com dados: {{withData}}",
           "sessionCount_one": "{{formatted}} sessão",
           "sessionCount_other": "{{formatted}} sessões",
@@ -19728,16 +19730,16 @@
           "7765a4c3e1": "n/d",
           "247c93ca92": "• preço inferido"
         },
-        "MuseUsagePane": {
-          "title": "Acompanhamento de uso do Muse",
-          "enableLabel": "Ativar análise de uso do Muse",
-          "disabledDescription": "Lê registros de sessões locais do Muse para mostrar estatísticas de tokens, modelos e sessões.",
-          "scopeAll": "Todo o uso local do Muse",
-          "optionsLabel": "Opções de uso do Muse",
-          "refreshAriaLabel": "Atualizar uso do Muse",
-          "emptyMessage": "Nenhum uso local do Muse encontrado ainda neste escopo.",
-          "noCostNote": "Os registros de sessões do Muse registram tokens, mas não custos, por isso nenhuma estimativa de custo é exibida.",
-          "recentSessionsDescription": "Sessões locais mais recentes do Muse neste escopo."
+        "TokenUsagePane": {
+          "title": "Acompanhamento de uso do {{agent}}",
+          "enableLabel": "Ativar análise de uso do {{agent}}",
+          "disabledDescription": "Lê registros de sessões locais do {{agent}} para mostrar estatísticas de tokens, modelos e sessões.",
+          "scopeAll": "Todo o uso local do {{agent}}",
+          "optionsLabel": "Opções de uso do {{agent}}",
+          "refreshAriaLabel": "Atualizar uso do {{agent}}",
+          "emptyMessage": "Nenhum uso local do {{agent}} encontrado ainda neste escopo.",
+          "noCostNote": "Não há estimativas de custo disponíveis para {{agent}}.",
+          "recentSessionsDescription": "Sessões locais mais recentes do {{agent}} neste escopo."
         },
         "usageFormatters": {
           "notScannedYet": "Ainda não escaneado",

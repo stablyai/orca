@@ -279,6 +279,13 @@ export const SKILL_INSTALL_PROVIDERS = Object.freeze([
     workspaceSegments: null
   },
   {
+    id: 'lumo',
+    displayName: 'Lumo Code',
+    globalSegments: ['.lumo', 'skills'],
+    workspaceSegments: null,
+    homeEnv: 'LUMO_HOME'
+  },
+  {
     id: 'reasonix',
     displayName: 'Reasonix',
     globalSegments: null,

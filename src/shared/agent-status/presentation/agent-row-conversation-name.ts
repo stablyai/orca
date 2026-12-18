@@ -4,10 +4,12 @@ import { isClaudeManagementTitle } from '../title/agent-title-core'
 import { stripLeadingAgentTitleDecorationOrEmpty } from '../title/agent-title-decoration'
 import { formatAgentTypeLabel } from './agent-type-label'
 import { isJcodeIdentityTerminalTitle } from '../title/providers/jcode-terminal-title'
+import { getLumoTerminalTitleName } from '../title/providers/lumo-terminal-title'
 import { SYNTHETIC_AGENT_TITLE_PROFILES } from '../title/synthetic-agent-title'
 import type { TerminalTab } from '../../workspace-layout/terminal-tab-types'
 import { resolveTabNameSource } from '../../workspace-layout/tab-groups/tab-title-resolution'
 import { aiVaultTitleOfSession } from '../../ai-vault/contracts/ai-vault-session-title'
+import { getRuntimePathBasename } from '../../file-access/cross-platform-path'
 
 export type ConversationNameTab = Pick<
   TerminalTab,
@@ -108,7 +110,8 @@ export function getAgentRowConversationName(
   generatedTitlesEnabled: boolean,
   // Tab live title names the focused pane; split callers supply their own title/null. Undefined retains single-pane behavior; tab-owned names still apply.
   paneLiveTitle?: string | null,
-  providerSessionId?: string
+  providerSessionId?: string,
+  cwd?: string | null
 ): string | null {
   const liveTitle =
     paneLiveTitle === undefined ? (tab.title?.trim() ?? '') : (paneLiveTitle?.trim() ?? '')
@@ -127,6 +130,10 @@ export function getAgentRowConversationName(
   }
   if (!liveTitle) {
     return null
+  }
+  const lumoName = agentType === 'lumo' ? getLumoTerminalTitleName(liveTitle) : null
+  if (lumoName) {
+    return cwd && lumoName === getRuntimePathBasename(cwd) ? null : lumoName
   }
   return conversationNameFromLiveTitle(
     liveTitle,

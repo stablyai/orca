@@ -1,4 +1,5 @@
 import type { AgentChatPermissionChoice } from '../../../shared/agent-launch/permissions/agent-chat-permission-mode'
+import { hasReachedAppVersion } from '../../../shared/app-lifecycle/identity/app-version'
 import { AgentCliInstallationError } from '../../native-chat/agent-launch/agent-cli-installation-error'
 import type { StructuredAgentResolutionOperation } from '../../native-chat/agent-launch/structured-agent-command-resolution'
 import {
@@ -14,12 +15,31 @@ import type { AcpLaunchSpec } from './acp-launch-contract'
 import { resolveAcpPermissionModeSpec } from './acp-launch-permission-modes'
 import type { AcpStructuredLaunch } from './acp-structured-launch-resolution'
 import { noteAcpForkVersion } from '../capabilities/acp-fork-support'
+import { acpAgentName } from '../session/acp-structured-agent-definitions'
 
 /** Chats whose last launch skipped its check for a kept agent; a fresh spawn instead must not. */
 const skippedForKept = new Set<string>()
 
 export function takeAcpKeptVersionSkip(chat: string): boolean {
   return skippedForKept.delete(chat)
+}
+
+export function checkAcpInstructionsVersion(
+  spec: Pick<AcpLaunchSpec, 'agent' | 'instructions'>,
+  version: string | null
+): void {
+  const minimumVersion = spec.instructions?.minimumVersion
+  if (!minimumVersion) {
+    return
+  }
+  if (!version) {
+    throw new Error(
+      `Could not verify the ${acpAgentName(spec.agent)} CLI version. This chat's instructions require ${minimumVersion} or later.`
+    )
+  }
+  if (!hasReachedAppVersion(version, minimumVersion)) {
+    throw AgentCliInstallationError.tooOld(spec.agent, { version, minimumVersion })
+  }
 }
 
 export async function checkAcpLaunchVersion(
@@ -77,6 +97,7 @@ export async function resolveAcpVersionedSpec(
   read?: AgentCliVersionReader
 ): Promise<{
   probedVersion: string | null
+  versionSkippedForKept: boolean
   launchedVersion: string | null
   spec: AcpLaunchSpec
 }> {
@@ -93,7 +114,9 @@ export async function resolveAcpVersionedSpec(
             env: invocation.env,
             chat: context.chat
           },
-          context.wantVersion || spec.permissionModeConfig?.minimumVersion !== undefined,
+          context.wantVersion ||
+            spec.permissionModeConfig?.minimumVersion !== undefined ||
+            spec.instructions?.minimumVersion !== undefined,
           read
         )
   if (checked.status === 'tooOld') {
@@ -102,6 +125,7 @@ export async function resolveAcpVersionedSpec(
   const launchedVersion = invocation.version ?? checked.version
   return {
     probedVersion: checked.version,
+    versionSkippedForKept: invocation.kept === 'only' || skippedForKept.has(context.chat),
     launchedVersion,
     spec: resolveAcpPermissionModeSpec(
       spec,

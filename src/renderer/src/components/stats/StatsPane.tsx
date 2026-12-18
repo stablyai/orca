@@ -6,7 +6,7 @@ import { ClaudeUsagePane } from './ClaudeUsagePane'
 import { CodexUsagePane } from './CodexUsagePane'
 import { GrokUsagePane } from './GrokUsagePane'
 import { OpenCodeUsagePane } from './OpenCodeUsagePane'
-import { MuseUsagePane } from './MuseUsagePane'
+import { TokenUsagePane } from './TokenUsagePane'
 import { UsageOverviewPane } from './UsageOverviewPane'
 import {
   StatsHostCaption,
@@ -68,7 +68,7 @@ function formatTrackingSince(
   })
 }
 
-type UsageTab = 'overview' | 'claude' | 'codex' | 'opencode' | 'muse' | 'grok'
+type UsageTab = 'overview' | 'claude' | 'codex' | 'opencode' | 'muse' | 'lumo' | 'grok'
 
 const USAGE_ANALYTICS_OPTIONS = [
   {
@@ -99,6 +99,12 @@ const USAGE_ANALYTICS_OPTIONS = [
     id: 'muse',
     get label() {
       return translate('auto.lib.agent.catalog.muse_label', 'Muse')
+    }
+  },
+  {
+    id: 'lumo',
+    get label() {
+      return translate('auto.lib.agent.catalog.lumo_label', 'Lumo Code')
     }
   },
   {
@@ -149,13 +155,17 @@ function StatsPaneContent({
   const summary = useAppStoreKey('statsSummary')
   const fetchStatsSummary = appStoreActions.fetchStatsSummary
   const recordFeatureInteraction = appStoreActions.recordFeatureInteraction
-  const [activeUsageTab, setActiveUsageTab] = useState<UsageTab>('overview')
+  const [selectedUsageTab, setSelectedUsageTab] = useState<UsageTab>('overview')
+  const supportsLumo = useAppStoreKey('statsHostSupportsLumoUsage')
   // Grok credits come from this computer's status bar, so a remote host has no Grok tab.
   const usageOptions = hostName
-    ? USAGE_ANALYTICS_OPTIONS.filter((option) => option.id !== 'grok')
+    ? USAGE_ANALYTICS_OPTIONS.filter(
+        (option) => option.id !== 'grok' && (supportsLumo || option.id !== 'lumo')
+      )
     : USAGE_ANALYTICS_OPTIONS
   const activeUsageOption =
-    usageOptions.find((option) => option.id === activeUsageTab) ?? usageOptions[0]
+    usageOptions.find((option) => option.id === selectedUsageTab) ?? usageOptions[0]
+  const activeUsageTab = activeUsageOption.id
 
   useEffect(() => {
     recordFeatureInteraction('usage-tracking')
@@ -234,7 +244,7 @@ function StatsPaneContent({
             </DropdownMenuTrigger>
             <DropdownMenuContent align="end" className="w-44">
               {usageOptions.map((option) => (
-                <DropdownMenuItem key={option.id} onSelect={() => setActiveUsageTab(option.id)}>
+                <DropdownMenuItem key={option.id} onSelect={() => setSelectedUsageTab(option.id)}>
                   <span className="flex min-w-0 items-center gap-2">
                     <UsageAnalyticsOptionIcon tab={option.id} />
                     <span className="truncate">{option.label}</span>
@@ -266,8 +276,12 @@ function StatsPaneContent({
             <CodexUsagePane />
           ) : activeUsageTab === 'opencode' ? (
             <OpenCodeUsagePane />
-          ) : activeUsageTab === 'muse' ? (
-            <MuseUsagePane />
+          ) : activeUsageTab === 'muse' || activeUsageTab === 'lumo' ? (
+            <TokenUsagePane
+              key={activeUsageTab}
+              provider={activeUsageTab}
+              agent={activeUsageOption.label}
+            />
           ) : (
             <GrokUsagePane />
           )}

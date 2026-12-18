@@ -30,6 +30,7 @@ export type TuiAgent =
   | 'cursor'
   | 'droid' // Factory Droid
   | 'kimi'
+  | 'lumo'
   | 'mistral-vibe'
   | 'qwen-code'
   | 'rovo' // Rovo Dev

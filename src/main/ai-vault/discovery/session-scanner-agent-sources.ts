@@ -202,6 +202,20 @@ export const AI_VAULT_AGENT_SOURCES: AiVaultAgentSourceTable = {
     // Exclude live journals and consolidated backups.
     filePredicate: (filePath) => basename(filePath).startsWith('session_')
   },
+  lumo: {
+    rootDirs: (options, wslHomeDirs) =>
+      sessionRootDirs(
+        options.lumoSessionsDir ??
+          join(
+            resolveAbsoluteDirOverride(process.env.LUMO_HOME, join(homedir(), '.lumo')),
+            'sessions'
+          ),
+        wslHomeDirs,
+        ['.lumo', 'sessions']
+      ),
+    extensions: ['.jsonl'],
+    directoryPredicate: (_name, depth) => depth === 0
+  },
   kiro: KIRO_AGENT_SOURCE,
   rovo: {
     rootDirs: (options, wslHomeDirs) =>
