@@ -13,7 +13,10 @@ import {
 } from '@/lib/workspace/ownership/window-ownership-client'
 import { readHostBots, subscribeToBotChanges } from '@/lib/bot-catalog'
 import { readBotHostListed, readBotHostState } from '@/lib/bot-catalog-snapshot'
-import { readBotGroupsOnHost, subscribeToBotGroupChanges } from '@/lib/bot-group-catalog-snapshot'
+import {
+  readAnsweredBotGroupsOnHost,
+  subscribeToBotGroupChanges
+} from '@/lib/bot-group-catalog-snapshot'
 import { isBotHostDown } from '@/lib/bot-host-views'
 import { botHostTarget } from '@/lib/bot-hosts'
 import { runtimeTargetEnvironmentId } from '@/runtime/rpc/targets/runtime-client-target'
@@ -70,7 +73,7 @@ function pickOwnedWorktree(
   return best ? { id: best.id, hostId: best.hostId ?? null } : null
 }
 
-/** A bot claim names a bot or a bot group; it is missing only once the live host listed both and neither has it. */
+/** A bot claim names a bot or a bot group; it is missing only once the live host answered both lists and neither has it. */
 function isListedRemoteBotClaimMissing(claim: BotWindowClaim): boolean {
   if (readBotHostState(claim.hostId) !== 'live' || !readBotHostListed(claim.hostId)) {
     return false
@@ -78,7 +81,7 @@ function isListedRemoteBotClaimMissing(claim: BotWindowClaim): boolean {
   if (readHostBots(claim.hostId).some((entry) => entry.id === claim.botId)) {
     return false
   }
-  const groups = readBotGroupsOnHost(claim.hostId)
+  const groups = readAnsweredBotGroupsOnHost(claim.hostId)
   return groups !== undefined && !groups.some((group) => group.id === claim.botId)
 }
 

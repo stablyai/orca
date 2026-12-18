@@ -201,6 +201,13 @@ export function readBotGroupsOnHost(hostId: ExecutionHostId): readonly BotGroup[
   return byHost.get(hostId)
 }
 
+/** The host's groups only once it answered this session; a kept list shown before that proves nothing absent. */
+export function readAnsweredBotGroupsOnHost(
+  hostId: ExecutionHostId
+): readonly BotGroup[] | undefined {
+  return livePublishedHosts.has(hostId) ? byHost.get(hostId) : undefined
+}
+
 /** Every listed host's groups. */
 export function readBotGroups(): readonly BotGroup[] {
   return groups
