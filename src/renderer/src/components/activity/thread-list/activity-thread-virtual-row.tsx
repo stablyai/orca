@@ -63,6 +63,7 @@ export function ActivityThreadVirtualRow({
       >
         <ActivityStatusGroupHeader
           group={item.group}
+          project={groupBy === 'project' ? item.group.threads[0]?.repo : null}
           collapsed={collapsed}
           onToggle={() => onToggleGroup(item.group.key)}
         />

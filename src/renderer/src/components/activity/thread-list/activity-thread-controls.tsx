@@ -1,5 +1,6 @@
 import React from 'react'
 import { ChevronDown } from 'lucide-react'
+import { RepoMark } from '@/components/repo/RepoMark'
 import { AgentStateDot } from '@/components/agent/status/AgentStateDot'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { useNow } from '@/lib/window-activity/use-now'
@@ -78,16 +79,28 @@ export function ThreadAgentStateIndicator({
 
 export function ActivityStatusGroupHeader({
   group,
+  project,
   collapsed = false,
   onToggle,
   className
 }: {
   group: ActivityThreadGroup
+  project: AgentPaneThread['repo']
   collapsed?: boolean
   onToggle?: () => void
   className?: string
 }): React.JSX.Element {
   const isInteractive = Boolean(onToggle)
+  const label = (
+    <span
+      className={cn(
+        'min-w-0 truncate text-[11px] font-semibold uppercase tracking-[0.05em] text-foreground/80 transition-colors group-hover:text-foreground',
+        project ? 'leading-4' : 'flex-1'
+      )}
+    >
+      {group.label}
+    </span>
+  )
   return (
     <div
       role={isInteractive ? 'button' : undefined}
@@ -115,9 +128,15 @@ export function ActivityStatusGroupHeader({
           <AgentStateDot state={group.state} size="sm" />
         </span>
       ) : null}
-      <span className="min-w-0 flex-1 truncate text-[11px] font-semibold uppercase tracking-[0.05em] text-foreground/80 transition-colors group-hover:text-foreground">
-        {group.label}
-      </span>
+      {project ? (
+        // The name gets the first line. A mark that won't fit wraps out of view.
+        <span className="flex h-4 min-w-0 flex-1 flex-row-reverse flex-wrap content-start items-center justify-end gap-1.5 overflow-clip">
+          {label}
+          <RepoMark repo={project} size="md" />
+        </span>
+      ) : (
+        label
+      )}
       <span className="rounded-full border border-border/80 bg-muted/80 px-1.5 py-0.5 text-[10px] font-semibold tabular-nums leading-none text-foreground/80 shadow-xs">
         {group.threads.length}
       </span>
