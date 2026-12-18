@@ -188,7 +188,11 @@ function OnboardingSidebarFrame(): React.JSX.Element {
 function onboarding({ skipped, width = 300 }: { skipped: boolean; width?: number }) {
   return defineFixture({
     width,
-    store: { settings: { ...getDefaultSettings('/home/me'), botsEnabled: !skipped } },
+    store: {
+      persistedUIReady: true,
+      onboardingSettled: false,
+      settings: { ...getDefaultSettings('/home/me'), botsEnabled: !skipped }
+    },
     setup: () => stubBots([]),
     render: () => (
       <ConfirmationDialogProvider>

@@ -15,22 +15,22 @@
     "typecheck": "pnpm --dir ../.. build:process-host && node ../../scripts/typecheck.mjs -p tsconfig.json"
   },
   "dependencies": {
-    "@hono/node-server": "^2.1.6",
+    "@hono/node-server": "^2.1.11",
     "@orca-cloud/postgres-schema": "workspace:*",
     "@orca-cloud/relay-contract": "workspace:*",
-    "hono": "^4.13.17",
-    "jose": "^6.2.16",
+    "hono": "^4.13.24",
+    "jose": "^6.3.1",
     "pg": "^8.23.1",
     "tweetnacl": "^1.0.3",
-    "ws": "^8.22.2",
+    "ws": "^8.23.2",
     "zod": "^4.6.7"
   },
   "devDependencies": {
-    "@types/node": "^24.19.2",
+    "@types/node": "^24.19.5",
     "@types/pg": "^8.23.1",
     "@types/ws": "^8.18.2",
     "tsx": "^4.23.15",
     "typescript": "^7.0.2",
-    "vitest": "^5.0.5"
+    "vitest": "^5.1.2"
   }
 }

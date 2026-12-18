@@ -1,11 +1,11 @@
 // The connector and what moves with it, on any host: the desktop app, Electron `orca serve` and orcad.
 import { BotAvatarSync } from './bot-avatar-sync'
+import { refreshLinearLoginsIfPresent } from './connector-linear-refresh'
 import { withBotsCloudClient } from './bots-cloud-client'
 import { createConnectorCloud } from './connector-cloud-install'
 import { ConnectorGitHubInstallations } from './connector-github-installations'
 import { ConnectorBotGoogle } from './connector-bot-google'
-import { getGoogleConnect } from '../google/google-connect'
-import { onGoogleAccountWritten } from '../google/google-credential-store'
+import { getGoogleConnect, onGoogleAccountWritten } from '../google/google-connect-slot'
 import type { ConnectorRuntimeKind } from './connector-machine'
 import { connectorAccount, connectorAccountCloudCall } from './connector-token-mint'
 import { botAccessHost } from '../bots/bot-access-host'
@@ -272,15 +272,23 @@ export function installConnectorHost({
     larkInstall.stop()
   })
   // Connect Linear's login lasts a day: refresh it after startup's rush, and on wake where the host says.
+  // Skip importing the Linear OAuth stack when no Linear workspace/token file exists on disk.
+  let stopped = false
+  const isLinearRefreshActive = () => !stopped && !isFenced()
   const refreshLinearLogins = () => {
-    void import('../linear/accounts/linear-login-refresh')
-      .then(({ refreshDueLinearLogins }) => refreshDueLinearLogins())
-      .catch((error: unknown) => console.warn('[linear] login refresh failed', error))
+    void refreshLinearLoginsIfPresent(isLinearRefreshActive).catch((error: unknown) =>
+      console.warn('[linear] login refresh failed', error)
+    )
   }
-  setTimeout(refreshLinearLogins, LINEAR_LOGIN_REFRESH_DELAY_MS).unref?.()
+  const linearRefreshTimer = setTimeout(refreshLinearLogins, LINEAR_LOGIN_REFRESH_DELAY_MS)
+  linearRefreshTimer.unref?.()
+  stops.push(() => clearTimeout(linearRefreshTimer))
   return {
     gitHubInstallations,
     refreshLinearLogins,
-    stop: () => stops.splice(0).forEach((stop) => stop())
+    stop: () => {
+      stopped = true
+      stops.splice(0).forEach((stop) => stop())
+    }
   }
 }

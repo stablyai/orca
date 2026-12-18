@@ -244,17 +244,23 @@ export function connectorTripCalls(
       ? undefined
       : { expectedEnvironmentPairingRevision }
   return {
-    /** The page to open once the host listens for its return; `addAccess` comes back from a host
-     *  that has it. */
-    start: (switchAccount: boolean, addAccess?: { workspace?: string }, returnTo?: 'client') =>
-      call<{ tripId: string; authorizeUrl: string; addAccess?: true }>(
+    /** The page to open once the host listens for its return; `addAccess` / `clientLoopback` come
+     *  back from a host that has them. */
+    start: (
+      switchAccount: boolean,
+      addAccess?: { workspace?: string },
+      returnTo?: 'client',
+      clientLoopback?: { port: number; nonce: string }
+    ) =>
+      call<{ tripId: string; authorizeUrl: string; addAccess?: true; clientLoopback?: true }>(
         hostId,
         'bots.connect.start',
         {
           source,
           switchAccount,
           ...(addAccess ? { addAccess } : {}),
-          ...(returnTo ? { returnTo } : {})
+          ...(returnTo ? { returnTo } : {}),
+          ...(returnTo === 'client' && clientLoopback ? { clientLoopback } : {})
         },
         undefined,
         scope

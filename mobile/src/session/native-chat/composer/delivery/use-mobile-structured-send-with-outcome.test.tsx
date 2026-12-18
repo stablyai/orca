@@ -19,7 +19,9 @@ import { structuredAgentSessionOptionSnapshot } from '../../../../../../src/shar
 import type { RpcClient } from '../../../../transport/rpc/rpc-client-contract'
 import { useMobileStructuredSendWithOutcome } from './use-mobile-structured-send-with-outcome'
 
-const sendMessage = vi.hoisted(() => vi.fn(async () => 'accepted' as const))
+const sendMessage = vi.hoisted(() =>
+  vi.fn(async (_args?: Record<string, unknown>) => 'accepted' as const)
+)
 vi.mock('../../agent-session/mobile-structured-agent-session-send', () => ({
   sendMobileStructuredAgentSessionMessage: sendMessage
 }))
@@ -41,6 +43,10 @@ afterEach(() => {
 function mountSender(options: {
   modeOutcome?: SelectionOutcome
   commandPending?: { current: boolean }
+  queueCapable?: boolean
+  queueFollowUps?: boolean
+  switchProvider?: boolean
+  targetSelection?: { agent: string; options?: Record<string, string> }
 }) {
   const selectionController = createStructuredSessionSelectionController(() => {})
   const baseOptionState: StructuredAgentSessionOptionState = {
@@ -73,14 +79,14 @@ function mountSender(options: {
   const accept = vi.fn()
   const onSendError = vi.fn()
   let send!: ReturnType<typeof useMobileStructuredSendWithOutcome>
-  function Harness(): null {
+  function Harness(props: { sessionId?: string }): null {
     send = useMobileStructuredSendWithOutcome({
       agent: 'claude',
       client,
-      sessionId: 'session-1',
+      sessionId: props.sessionId ?? 'session-1',
       enabled: true,
-      queueCapable: false,
-      queueFollowUps: false,
+      queueCapable: options.queueCapable ?? false,
+      queueFollowUps: options.queueFollowUps ?? false,
       commandsWait: false,
       stateRef: { current: state },
       stopping: false,
@@ -100,14 +106,26 @@ function mountSender(options: {
       },
       onSendError,
       sendSelection: () => structuredAgentSessionMessageSendControl(view(), false),
-      hostSupport: { sendSkills: true, sendsWithoutFence: false }
+      targetSelection: options.targetSelection,
+      hostSupport: {
+        sendSkills: true,
+        sendsWithoutFence: false,
+        switchProvider: options.switchProvider ?? false
+      }
     })
     return null
   }
   act(() => {
     renderer = create(createElement(Harness))
   })
-  return { send, accept, setOption, onSendError }
+  return {
+    send,
+    accept,
+    setOption,
+    onSendError,
+    rerender: (sessionId: string) =>
+      act(() => renderer?.update(createElement(Harness, { sessionId })))
+  }
 }
 
 it('switches mode through the real write owner and selection overlay before capturing sendSelection', async () => {
@@ -172,4 +190,78 @@ it('preserves a picked /plan skill with arguments without switching mode', async
   expect(sendMessage).toHaveBeenCalledWith(
     expect.objectContaining({ text: '/plan describe the architecture', selection: {} })
   )
+})
+
+it('handles cross-agent targetSelection, optionsAgent, legacy rejection, approval pin, and stale scope', async () => {
+  const target = { agent: 'codex', options: { model: 'gpt-6.3-astra' } }
+  const { send } = mountSender({
+    queueCapable: true,
+    queueFollowUps: false,
+    switchProvider: true,
+    targetSelection: target
+  })
+  expect(await send('switch to codex')).toBe('accepted')
+  expect(sendMessage).toHaveBeenCalledWith(
+    expect.objectContaining({
+      text: 'switch to codex',
+      delivery: 'queue-if-active',
+      targetSelection: target
+    })
+  )
+  const sent = sendMessage.mock.calls[0]?.[0]
+  expect([sent?.selection, sent?.options, sent?.optionsAgent]).toEqual([
+    undefined,
+    undefined,
+    undefined
+  ])
+  sendMessage.mockClear()
+  act(() => renderer?.unmount())
+
+  const v2 = mountSender({ switchProvider: true })
+  expect(await v2.send('stay on claude')).toBe('accepted')
+  expect(sendMessage).toHaveBeenCalledWith(
+    expect.objectContaining({ targetSelection: { agent: 'claude' }, optionsAgent: 'claude' })
+  )
+  sendMessage.mockClear()
+  act(() => renderer?.unmount())
+
+  const legacy = mountSender({ switchProvider: false })
+  expect(await legacy.send('legacy send')).toBe('accepted')
+  const legacySent = sendMessage.mock.calls[0]?.[0]
+  expect([legacySent?.targetSelection, legacySent?.optionsAgent]).toEqual([undefined, undefined])
+  sendMessage.mockClear()
+  expect(
+    await legacy.send('q', undefined, undefined, [], [], { targetSelection: { agent: 'codex' } })
+  ).toBe('rejected')
+  expect(sendMessage).not.toHaveBeenCalled()
+  expect(legacy.onSendError).toHaveBeenCalled()
+  expect(
+    await legacy.send('s', undefined, undefined, [], [], { targetSelection: { agent: 'claude' } })
+  ).toBe('accepted')
+  act(() => renderer?.unmount())
+
+  sendMessage.mockClear()
+  const sw = mountSender({
+    switchProvider: true,
+    queueCapable: true,
+    targetSelection: { agent: 'codex' }
+  })
+  expect(await sw.send('/plan design this')).toBe('accepted')
+  expect(sw.setOption).not.toHaveBeenCalled()
+  expect(sendMessage).toHaveBeenCalledWith(
+    expect.objectContaining({
+      text: '/plan design this',
+      targetSelection: { agent: 'codex' },
+      delivery: 'queue-if-active'
+    })
+  )
+  sendMessage.mockClear()
+  expect(await sw.send('no', undefined, undefined, [], [], { message: true })).toBe('accepted')
+  expect(sendMessage).toHaveBeenCalledWith(
+    expect.objectContaining({ targetSelection: { agent: 'claude' } })
+  )
+  sendMessage.mockClear()
+  sw.rerender('session-2')
+  expect(await sw.send('late', undefined, undefined, [], [], { message: true })).toBe('rejected')
+  expect(sendMessage).not.toHaveBeenCalled()
 })

@@ -12,6 +12,10 @@ export const CloudOptions = {
   authToken: z.string().max(16_384).optional()
 }
 
+export const MobileArtifactListParams = lazyZodSchema(() =>
+  z.strictObject({ cursor: z.string().min(1).max(2_048).optional() })
+)
+
 export const ListOptions = lazyZodSchema(() =>
   z.object({
     ...CloudOptions,

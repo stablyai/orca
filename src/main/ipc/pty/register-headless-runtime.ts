@@ -18,17 +18,23 @@ export function registerHeadlessPtyRuntime(
   store?: Store,
   prepareCodexSessionResume?: PrepareCodexSessionResume,
   lifecycle?: {
+    onInstalled?: (session: ReturnType<typeof installPtyIpc>) => void
     onCodexHomePtySpawned?: (args: CodexHomePtySpawnedLifecycleArgs) => void
     onPtyExit?: (id: string, exitSequence: number) => void
   }
 ): Promise<void> {
-  installPtyIpc({
+  const session = installPtyIpc({
     runtime,
     getSelectedCodexHomePath,
     getSettings,
     prepareClaudeAuth,
     store,
-    options: { prepareCodexSessionResume, ...lifecycle }
+    options: {
+      prepareCodexSessionResume,
+      onCodexHomePtySpawned: lifecycle?.onCodexHomePtySpawned,
+      onPtyExit: lifecycle?.onPtyExit
+    }
   })
+  lifecycle?.onInstalled?.(session)
   return store ? hydrateLocalPtyRegistryAtBoot(store) : Promise.resolve()
 }

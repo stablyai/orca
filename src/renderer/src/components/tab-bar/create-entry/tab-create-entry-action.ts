@@ -20,6 +20,10 @@ import {
   type TabEntryActionClassification,
   type TabEntryOptionsContext
 } from './tab-create-entry-classifier'
+import {
+  ensureListedDomainParserLoaded,
+  getHostClassificationReadiness
+} from './tab-create-entry-url-classification'
 import { openAbsoluteTabEntryFile } from './tab-create-entry-absolute-file'
 import {
   getTabEntryCannotOpenDirectoryMessage,
@@ -158,8 +162,24 @@ export async function openTabEntryWithOperations({
   worktreeId
 }: OpenTabEntryWithOperationsArgs): Promise<void> {
   const entryContext: TabEntryOptionsContext = { allowAbsolutePaths, localPlatform, searchEngine }
+  const domainReadiness = getHostClassificationReadiness(query.trim())
+  const checksAmbiguousHost =
+    !selectedClassification ||
+    selectedClassification.kind === 'new-file' ||
+    selectedClassification.kind === 'search'
+  if (checksAmbiguousHost && domainReadiness === 'loading') {
+    if (fileList.loading) {
+      // Never bypass settled workspace file ranking to open an external host while the file index is still loading.
+      return
+    }
+    await ensureListedDomainParserLoaded()
+  }
+  const reclassifyForUnreadyHost =
+    checksAmbiguousHost && (domainReadiness === 'loading' || domainReadiness === 'failed')
   const classification =
-    selectedClassification ?? classifyTabEntryQuery(query, fileList, entryContext)
+    !reclassifyForUnreadyHost && selectedClassification
+      ? selectedClassification
+      : classifyTabEntryQuery(query, fileList, entryContext)
   if (classification.kind === 'empty' || classification.kind === 'blocked') {
     throw new Error(classification.message)
   }

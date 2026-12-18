@@ -1,10 +1,11 @@
 import { describe, expect, it, vi } from 'vitest'
+import type { CodexAppServerConnection } from '../../app-server/codex-app-server-connection-types'
 import type { CodexSession } from '../session-lifecycle/codex-structured-session-state'
 import { CodexComposerPredictions } from './codex-composer-predictions'
 
 const sample = { responseId: 'resp-1', text: 'Continue to step two' }
 
-function setup(request = vi.fn(async () => sample)) {
+function setup(request: CodexAppServerConnection['request'] = vi.fn(async () => sample)) {
   const setPromptSuggestion = vi.fn()
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: predictions reads only these session fields.
   const session = {
@@ -46,7 +47,7 @@ describe('Codex composer predictions', () => {
     expect(request).toHaveBeenCalledWith(
       'thread/sample',
       expect.objectContaining({ threadId: 'thread-1', expectedTurnId: 'turn-9' }),
-      { timeoutMs: 45_000 }
+      expect.objectContaining({ timeoutMs: 45_000 })
     )
   })
 
@@ -72,5 +73,31 @@ describe('Codex composer predictions', () => {
     predictions.interestChanged('session-1', true)
 
     expect(request).not.toHaveBeenCalled()
+  })
+
+  it('cancels only the sample still in flight when a new turn starts', async () => {
+    let sampleId = 0
+    const request = vi.fn<CodexAppServerConnection['request']>((method, _params, options) => {
+      if (method !== 'thread/sample') {
+        return Promise.resolve({})
+      }
+      options?.onRequestId?.(++sampleId)
+      // The first sample finishes; the second is still running when the next turn starts.
+      return sampleId === 1 ? Promise.resolve(sample) : new Promise(() => {})
+    })
+    const { setPromptSuggestion, predictions, notify } = setup(request)
+    predictions.interestChanged('session-1', true)
+    notify('turn/completed')
+    await vi.waitFor(() => {
+      expect(setPromptSuggestion).toHaveBeenCalledWith({ id: 'resp-1', text: sample.text })
+    })
+
+    notify('turn/started')
+    notify('turn/completed')
+    notify('turn/started')
+
+    expect(request.mock.calls.filter(([method]) => method === 'thread/sample/cancel')).toEqual([
+      ['thread/sample/cancel', { requestId: 2 }]
+    ])
   })
 })

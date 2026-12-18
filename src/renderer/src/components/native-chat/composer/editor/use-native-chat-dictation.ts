@@ -1,5 +1,5 @@
 import { useCallback, useState, type RefObject } from 'react'
-import { useAppStore } from '../../../../store/index'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { dispatchDictationControl } from '../../../dictation/dictation-control-events'
 
 export function useNativeChatDictation(
@@ -14,8 +14,8 @@ export function useNativeChatDictation(
   stopHoldDictation: () => void
 } {
   const [dictationPressed, setDictationPressed] = useState(false)
-  const dictationState = useAppStore((store) => store.dictationState)
-  const voiceSettings = useAppStore((store) => store.settings?.voice)
+  const dictationState = useAppStoreKey('dictationState')
+  const voiceSettings = useAppStoreKey('settings', (settings) => settings?.voice)
   const isDictating =
     dictationPressed ||
     dictationState === 'starting' ||

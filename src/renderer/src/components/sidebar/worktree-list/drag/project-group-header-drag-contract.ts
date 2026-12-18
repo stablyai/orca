@@ -33,6 +33,7 @@ export type UseProjectGroupHeaderDragArgs = RootProjectHeaderDrag & {
   getScrollContainer: () => HTMLElement | null
   /** Drag a floating copy of the row, as workspace rows do, rather than lifting it in place. */
   floatingPreview?: boolean
+  onWindowDrop?: (event: globalThis.PointerEvent, groupId: string) => boolean
 }
 
 export type ProjectGroupHeaderDragController = {

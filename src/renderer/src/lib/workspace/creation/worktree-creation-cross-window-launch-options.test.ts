@@ -8,16 +8,20 @@ import type {
   OwnershipWorktreeCreationPreparePayload
 } from '../../../../../shared/window-ownership/window-ownership-contracts'
 import { workspaceIdentityOf } from '../../../../../shared/window-ownership/window-claims'
+import type { TuiAgent } from '../../../../../shared/agent-launch/catalog/tui-agent'
 import type { Tab } from '../../../../../shared/workspace-layout/tab-groups/tab-types'
 import {
   pendingCreationChatDraftScopeKey,
   type PendingWorktreeCreation,
   type WorktreeCreationRequest
 } from './pending-worktree-creation'
+import { projectPendingStructuredWorktreeRequest } from './pending-worktree-structured-request'
+import { resolveStructuredSessionHandoffSource } from './worktree-creation-cross-window-input-sync'
 import { dispatchWorktreeCreationInOwnerWindow } from './worktree-creation-cross-window-launch'
 import { launchCreatedWorktreeFromCrossWindowPayload } from './worktree-creation-flow-launch'
 
 type CapturedPlan = {
+  agent?: string
   prompt?: string
   promptDelivery?: 'draft' | 'auto-submit'
   launchOptions?: Readonly<Record<string, string>>
@@ -438,5 +442,165 @@ describe('cross-window worktree creation final launch options', () => {
     await pendingDispatch
 
     expect(mocks.provisionalLaunch).not.toHaveBeenCalled()
+  })
+
+  it('projects a late harness pick over a stale prepared request with zero leaked options and agent-correct terminal fallback', async () => {
+    const creationId = 'cw-late-harness-switch'
+    const sessionId = 'session-late-harness-switch'
+    const legacy = vi.fn(
+      (
+        _prompt?: string,
+        _delivery?: 'draft' | 'auto-submit',
+        overrides?: {
+          agent?: TuiAgent | null
+          launchInputs?: WorktreeCreationRequest['launchInputs']
+        }
+      ) => {
+        const targetAgent: TuiAgent = overrides?.agent ?? 'claude'
+        const startupPlan: NonNullable<WorktreeCreationRequest['startupPlan']> = {
+          agent: targetAgent,
+          launchCommand: `${targetAgent} --run`,
+          expectedProcess: targetAgent,
+          followupPrompt: null,
+          launchConfig: { agentArgs: '', agentEnv: {} },
+          ...(overrides?.launchInputs?.sessionOptions
+            ? { sessionOptions: overrides.launchInputs.sessionOptions }
+            : {})
+        }
+        return { startupPlan, backendStartup: undefined }
+      }
+    )
+    const initialStartupPlan: NonNullable<WorktreeCreationRequest['startupPlan']> = {
+      agent: 'claude',
+      launchCommand: 'claude --claude-only',
+      expectedProcess: 'claude',
+      followupPrompt: null,
+      launchConfig: { agentArgs: '--claude-only', agentEnv: {} }
+    }
+    const request = makeRequest({
+      agent: 'claude',
+      launchInputs: {
+        agentArgs: '--claude-only',
+        sessionOptions: { model: 'opus', permissionMode: 'full-access' },
+        chatSessionOptions: { model: 'opus' }
+      },
+      legacyLaunchInputs: { agentArgs: '--claude-only' },
+      startupPlan: initialStartupPlan,
+      creationStartup: { legacy, sessionOptions: { model: 'opus' } },
+      quickTelemetry: {
+        agent_kind: 'claude-code',
+        launch_source: 'new_workspace_composer',
+        request_kind: 'new'
+      }
+    })
+    seedWorktreeStore(
+      makePending(creationId, request, {
+        heldChatMessage: 'First message during checkout',
+        queuedChatMessages: [{ id: 'q-1', text: 'Follow-up during checkout' }]
+      })
+    )
+
+    let capturedPlan: CapturedPlan | undefined
+    let capturedDeclinedArgs: string | undefined
+    let capturedPayload: OwnershipWorktreeCreationLaunchPayload | undefined
+    installOwnerWindowTabStub({
+      sessionId,
+      tabId: 'tab-late-harness-switch',
+      onPlan: (plan) => {
+        capturedPlan = plan
+      }
+    })
+    const origProvisional = mocks.provisionalLaunch.getMockImplementation()
+    mocks.provisionalLaunch.mockImplementation((args) => {
+      capturedDeclinedArgs = args.declinedTerminal?.agentArgs
+      return origProvisional ? origProvisional(args) : null
+    })
+
+    const ownerReady = Promise.withResolvers<void>()
+    installTwoWindowDispatchMock({
+      beforeOwnerReady: () => ownerReady.promise,
+      onLaunchPayload: (payload) => {
+        capturedPayload = payload
+      }
+    })
+
+    const pendingDispatch = dispatchWorktreeCreationInOwnerWindow({
+      creationId,
+      request,
+      result: { worktree: makeWorktree({ id: WT_ID, repoId: REPO_ID, path: '/repo/feature' }) },
+      target: TARGET,
+      structuredLaunch: true,
+      creationHostId: 'local'
+    })
+
+    // Simulate a late agent pick followed by a stale hook-preparation request replacement.
+    useAppStore.getState().updatePendingWorktreeCreation(creationId, {
+      chatLaunchPick: { agent: 'codex', options: { model: 'gpt-6.3-astra', effort: 'high' } }
+    })
+    useAppStore.getState().updatePendingWorktreeCreation(creationId, {
+      request: { ...request, setupDecision: 'run' }
+    })
+    ownerReady.resolve()
+    await pendingDispatch
+
+    expect(capturedPayload?.agent).toBe('codex')
+    expect(capturedPayload?.launchInputs).toEqual({
+      chatSessionOptions: { model: 'gpt-6.3-astra', effort: 'high' },
+      sessionOptions: { model: 'gpt-6.3-astra', effort: 'high' }
+    })
+    expect(capturedPayload?.launchInputs?.agentArgs).toBeUndefined()
+    expect(capturedPayload?.startupPlan?.launchCommand).toBe('codex --run')
+    expect(capturedPayload?.quickTelemetry?.agent_kind).toBe('codex')
+    expect(capturedPlan?.agent).toBe('codex')
+    expect(capturedPlan?.chatLaunchOptions).toEqual({ model: 'gpt-6.3-astra', effort: 'high' })
+    expect(capturedPlan?.launchOptions).toEqual({ model: 'gpt-6.3-astra', effort: 'high' })
+    expect(capturedDeclinedArgs).toBeUndefined()
+    expect(capturedPlan?.prompt).toBe('First message during checkout')
+    expect(mocks.sendQueued).toHaveBeenCalledWith(
+      expect.objectContaining({ sessionId, text: 'Follow-up during checkout' })
+    )
+  })
+
+  it('preserves lazy terminal fallback and updates local queuedSource agent when projecting a switched request', () => {
+    const creationId = 'sw-lazy-harness-switch'
+    const legacy = vi.fn(() => ({ startupPlan: null, backendStartup: undefined }))
+    const request = makeRequest({
+      agent: 'claude',
+      launchInputs: {
+        agentArgs: '--claude-only',
+        sessionOptions: { model: 'opus' }
+      },
+      legacyLaunchInputs: { agentArgs: '--claude-only' },
+      startupPlan: null,
+      creationStartup: { legacy, sessionOptions: { model: 'opus' } }
+    })
+    const pending = makePending(creationId, request, {
+      chatLaunchPick: { agent: 'codex', options: { model: 'gpt-6.3-astra' } },
+      queuedChatMessages: [{ id: 'q-local', text: 'Local queued message' }]
+    })
+
+    const projected = projectPendingStructuredWorktreeRequest(pending, request)
+    expect(legacy).not.toHaveBeenCalled()
+    expect(projected.agent).toBe('codex')
+    expect(projected.launchInputs).toEqual({
+      chatSessionOptions: { model: 'gpt-6.3-astra' },
+      sessionOptions: { model: 'gpt-6.3-astra' }
+    })
+    expect(projected.launchInputs?.agentArgs).toBeUndefined()
+    expect(projected.legacyLaunchInputs).toBeUndefined()
+
+    projected.creationStartup?.legacy()
+    expect(legacy).toHaveBeenCalledWith(undefined, undefined, {
+      agent: 'codex',
+      launchInputs: { sessionOptions: { model: 'gpt-6.3-astra' } }
+    })
+
+    const { queuedSource } = resolveStructuredSessionHandoffSource(
+      creationId,
+      projected.agent!,
+      undefined,
+      pending
+    )
+    expect(queuedSource?.request?.agent).toBe('codex')
   })
 })

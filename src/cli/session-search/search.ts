@@ -5,8 +5,7 @@ import {
   formatSessionSearchStatus
 } from './agent-session-search-format'
 import type { CommandHandler } from '../dispatch/dispatch'
-import { isLocalEnvironmentSelector, LOCAL_ENVIRONMENT } from '../hosts/local-environment-selector'
-import { describeRemoteServerSelection } from '../hosts/remote-server-selection'
+import { followUpServerFlag } from '../hosts/remote-server-selection'
 import { printResult } from '../output/command-result-output'
 import type { RuntimeClient } from '../runtime/client'
 import { RuntimeClientError } from '../runtime/connection/types'
@@ -33,16 +32,6 @@ function createCliSessionSearch(client: RuntimeClient) {
   return { search, envelope }
 }
 
-/** The flag that sends the next page to the host this page came from. */
-export function nextPageServerFlag(
-  flags: ReadonlyMap<string, string | boolean>
-): string | undefined {
-  // Why: without the local pin, an inherited ORCA_ENVIRONMENT or pairing code would send page 2 to a paired server.
-  return isLocalEnvironmentSelector(flags.get('environment'))
-    ? `--environment ${LOCAL_ENVIRONMENT}`
-    : describeRemoteServerSelection(flags)?.flag
-}
-
 export const SEARCH_HANDLERS: Record<string, CommandHandler> = {
   search: async ({ client, flags, json }) => {
     const command = parseSearchCommand(flags)
@@ -57,7 +46,7 @@ export const SEARCH_HANDLERS: Record<string, CommandHandler> = {
     }
     const invocation = {
       request: command.request,
-      serverFlag: nextPageServerFlag(flags)
+      serverFlag: followUpServerFlag(flags)
     }
     printResult(envelope(response), json, (value) => formatSessionSearchResponse(value, invocation))
   }

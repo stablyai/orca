@@ -1,9 +1,11 @@
+import { useRequiredField } from '@/components/ui/field-error'
 import { useCallback, useMemo, useState } from 'react'
 import { ArrowUpRight, Plus, Save, Settings } from 'lucide-react'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { useAppStore } from '@/store/index'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { useAllWorktrees } from '@/store/slices/worktrees/listing/use-worktree-catalog'
 import { getDefaultRepoHookSettings } from '../../../../../shared/workspace-setup/repo-hook-settings-defaults'
 import { isGitRepoKind } from '../../../../../shared/repository/repo-kind'
@@ -55,8 +57,8 @@ export function AddReposAction(): React.JSX.Element {
 export function WorkspacesAction(props: { done: boolean }): React.JSX.Element | null {
   const t = useTranslate()
   const openModal = appStoreActions.openModal
-  const activeRepoId = useAppStore((s) => s.activeRepoId)
-  const repos = useAppStore((s) => s.repos)
+  const activeRepoId = useAppStoreKey('activeRepoId')
+  const repos = useAppStoreKey('repos')
   const repo = getSetupGuideGitRepo(repos, activeRepoId)
   if (props.done) {
     return null
@@ -96,8 +98,8 @@ export function WorkspacesAction(props: { done: boolean }): React.JSX.Element | 
 
 export function SetupScriptAction(): React.JSX.Element {
   const t = useTranslate()
-  const repos = useAppStore((s) => s.repos)
-  const activeRepoId = useAppStore((s) => s.activeRepoId)
+  const repos = useAppStoreKey('repos')
+  const activeRepoId = useAppStoreKey('activeRepoId')
   const closeModal = appStoreActions.closeModal
   const openSettingsPage = appStoreActions.openSettingsPage
   const openSettingsTarget = appStoreActions.openSettingsTarget
@@ -107,6 +109,7 @@ export function SetupScriptAction(): React.JSX.Element {
   const canConfigure = repo !== null
   const [setupScript, setSetupScript] = useState('pnpm install')
 
+  const scriptField = useRequiredField(setupScript)
   const [seededFromRepo, setSeededFromRepo] = useState<typeof repo | undefined>(undefined)
   if (seededFromRepo !== repo) {
     setSeededFromRepo(repo)
@@ -137,8 +140,6 @@ export function SetupScriptAction(): React.JSX.Element {
       ...defaults,
       ...current,
       setupRunPolicy: current?.setupRunPolicy ?? defaults.setupRunPolicy,
-      // Why: setup guide edits are local repo commands and must run after save.
-      commandSourcePolicy: current?.commandSourcePolicy ?? 'local-only',
       scripts: {
         ...defaults.scripts,
         ...current?.scripts,
@@ -182,6 +183,7 @@ export function SetupScriptAction(): React.JSX.Element {
     <div className="space-y-4">
       <div className="grid max-w-2xl gap-2 sm:grid-cols-[minmax(0,1fr)_auto]">
         <Input
+          {...scriptField.props}
           value={setupScript}
           onChange={(event) => setSetupScript(event.target.value)}
           placeholder={t(
@@ -198,12 +200,16 @@ export function SetupScriptAction(): React.JSX.Element {
           type="button"
           size="sm"
           className="gap-2"
-          disabled={setupScript.trim().length === 0}
-          onClick={() => void handleSaveSetupScript()}
+          onClick={() => {
+            if (scriptField.validate()) {
+              void handleSaveSetupScript()
+            }
+          }}
         >
           <Save className="size-3.5" />
           {t('auto.components.feature.wall.FeatureWallSetupWorkflowActions.14327073cc', 'Save')}
         </Button>
+        {scriptField.hint}
       </div>
       <Button
         type="button"
@@ -224,7 +230,7 @@ export function SetupScriptAction(): React.JSX.Element {
 
 export function useSetupTargetWorktree(): Worktree | null {
   const allWorktrees = useAllWorktrees()
-  const activeWorktreeId = useAppStore((s) => s.activeWorktreeId)
+  const activeWorktreeId = useAppStoreKey('activeWorktreeId')
   return useMemo(
     () =>
       allWorktrees.find((worktree) => worktree.id === activeWorktreeId) ?? allWorktrees[0] ?? null,

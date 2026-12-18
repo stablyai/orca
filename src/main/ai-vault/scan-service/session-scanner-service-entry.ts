@@ -30,7 +30,10 @@ import {
   type CachedAiVaultSessionTitle
 } from '../session-titles/session-title-file-reader'
 import { resolveHostReadableAiVaultTitleRequests } from '../session-titles/session-title-request-paths'
-import { mergeOpenCodeWslReaders } from '../scanners/opencode/reader-transport/session-scanner-opencode-wsl-client'
+import {
+  closeOpenCodeWslReaders,
+  mergeOpenCodeWslReaders
+} from '../scanners/opencode/reader-transport/session-scanner-opencode-wsl-client'
 import { listLocalAiVaultSubagentSessions } from './session-subagent-reader'
 import {
   noteWslDistroMayHaveStopped,
@@ -234,7 +237,7 @@ async function shutdown(): Promise<void> {
   }
   await sessionSearch.close()
   await Promise.allSettled([cacheLane, interactiveLane])
-  await flushSessionParseCachePersist()
+  await Promise.all([flushSessionParseCachePersist(), closeOpenCodeWslReaders()])
   if (process.connected) {
     process.disconnect?.()
   }

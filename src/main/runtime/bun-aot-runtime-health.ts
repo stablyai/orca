@@ -100,6 +100,24 @@ export function startBunAotHelperHealthProbe(
   }
 }
 
+export function recordBunAotFallback(childRole: BunAotHealthRole, fallbackReason: string): void {
+  const sink = activeSink
+  const key = `${childRole}:fallback`
+  if (reported.has(key) || !sink?.isEnabled()) {
+    return
+  }
+  reported.add(key)
+  if (
+    !sink.track({
+      runtime_mode: 'electron_node',
+      child_role: childRole,
+      fallback_reason: fallbackReason
+    })
+  ) {
+    reported.delete(key)
+  }
+}
+
 export function resetBunAotRuntimeHealthForTests(): void {
   reported.clear()
   activeSink = null

@@ -11,6 +11,9 @@ vi.mock('electron', () => ({ ipcMain: { handle: () => {}, on: () => {} } }))
 vi.mock('../browser/guest-lifecycle/manager/browser-manager', () => ({
   browserManager: { getGuestWebContentsId: () => null }
 }))
+vi.mock('../browser/document-preview/doc-preview-protocol', () => ({
+  installDocPreviewProtocolHandler: () => {}
+}))
 vi.mock('./browser/browser-renderer-trust', () => ({ isTrustedBrowserRenderer: () => true }))
 
 const { registerDocPreviewGrantHandlers } = await import('./doc-preview-grant-ipc')

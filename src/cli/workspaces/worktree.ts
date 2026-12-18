@@ -9,6 +9,7 @@ import type {
 import type { CommandHandler } from '../dispatch/dispatch'
 import { printHookWarning, printPreservedBranchWarning } from './worktree-removal-warnings'
 import { requestWorktreeRemoval } from './worktree-removal-request'
+import { followUpServerFlag } from '../hosts/remote-server-selection'
 import { printWorktreeRemovalOutcome } from './worktree-removal-outcome'
 import { removeIfFolderWorkspace, setIfFolderWorkspace } from './folder-workspace-mutations'
 import { formatWorktreeList, formatWorktreeShow } from './workspace-format'
@@ -283,16 +284,20 @@ export const WORKTREE_HANDLERS: Record<string, CommandHandler> = {
       )
     }
     const caller = await findCallerInRemovalTarget(client, resolved.result.worktree)
-    const result = await requestWorktreeRemoval(client, {
-      worktree,
-      hostId,
-      ...(caller ? { caller } : {}),
-      force: flags.get('force') === true,
-      deleteBranch: flags.get('delete-branch') === true,
-      runHooks: flags.get('run-hooks') === true,
-      // Archive failure waivers protect user data separately from --force's PTY-stop waiver.
-      allowFailedArchiveHook: flags.get('allow-failed-archive-hook') === true
-    })
+    const result = await requestWorktreeRemoval(
+      client,
+      {
+        worktree,
+        hostId,
+        ...(caller ? { caller } : {}),
+        force: flags.get('force') === true,
+        deleteBranch: flags.get('delete-branch') === true,
+        runHooks: flags.get('run-hooks') === true,
+        // Archive failure waivers protect user data separately from --force's PTY-stop waiver.
+        allowFailedArchiveHook: flags.get('allow-failed-archive-hook') === true
+      },
+      followUpServerFlag(flags)
+    )
     printHookWarning(result.result, json)
     printPreservedBranchWarning(result.result, json)
     printWorktreeRemovalOutcome(result, json)

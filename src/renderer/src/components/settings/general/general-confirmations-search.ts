@@ -126,5 +126,18 @@ export const getGeneralConfirmationSearchEntries = createLocalizedCatalog(() => 
         'Ask before deleting artifacts'
       )
     ]
+  },
+  forcePush: {
+    id: 'general-skip-force-push-confirm',
+    title: translate('settings.general.confirmations.forcePush', 'Force pushing a branch'),
+    keywords: [
+      ...translateSearchKeyword('settings.general.search.keywords.confirmations', 'confirmations'),
+      ...translateSearchKeyword('settings.general.search.keywords.force_push', 'force push'),
+      ...translateSearchKeyword('auto.components.settings.general.search.9f8558233a', 'confirm'),
+      ...translateSearchKeyword('auto.components.settings.general.search.ca86dd6e27', 'dialog'),
+      ...translateSearchKeyword('auto.components.settings.general.search.7e9b556873', 'skip'),
+      ...translateSearchKeyword('auto.components.settings.general.search.0efc9d96ad', 'prompt'),
+      ...translateSearchKeyword('settings.general.search.keywords.ask_before', 'ask before')
+    ]
   }
 }))

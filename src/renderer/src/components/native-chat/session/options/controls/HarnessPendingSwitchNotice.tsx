@@ -12,7 +12,7 @@ export function HarnessPendingSwitchNotice({
   onNotePick: () => void
 }): React.JSX.Element | null {
   const t = useTranslate()
-  if (!harnessSwitch.pendingSwitch) {
+  if (!harnessSwitch.pendingSwitch || harnessSwitch.hidePendingSwitchNotice) {
     return null
   }
   return (

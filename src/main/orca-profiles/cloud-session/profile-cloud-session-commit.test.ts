@@ -62,9 +62,14 @@ import {
   sessionFromExchange
 } from './profile-cloud-session-owner'
 import { readFreshOrcaCloudSession } from './profile-cloud-session-refresh'
+import { onOrcaCloudSessionInvalidated } from './profile-cloud-session-invalidation'
 import { saveOrcaCloudSession } from './profile-cloud-session-store'
 import { getOrcaProfileIndexPath } from '../profile-storage-paths'
-import { ensureActiveOrcaProfile } from '../profile-index-store'
+import { ensureActiveOrcaProfile, readProfileIndex } from '../profile-index-store'
+import {
+  getCurrentOrcaProfileAuthStatus,
+  signOutCurrentOrcaProfile
+} from '../cloud-auth/profile-cloud-service'
 
 // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: revoke is mocked; nothing reads an endpoint.
 const config = {} as OrcaCloudAuthConfig
@@ -141,6 +146,7 @@ describe('commitExchangedCloudSession', () => {
   })
 
   afterEach(() => {
+    vi.unstubAllEnvs()
     vi.unstubAllGlobals()
     rmSync(userDataPath, { recursive: true, force: true })
   })
@@ -491,5 +497,93 @@ describe('commitExchangedCloudSession', () => {
     await expect(commit(exchangeFor('user-a', 'a2-token'), { mayCommit })).resolves.toMatchObject({
       status: 'committed'
     })
+  })
+
+  it('persists one unexpectedSignoutEventId per revocation, clears it on sign-in, and skips it on explicit sign-out', async () => {
+    vi.stubEnv('ORCA_CLOUD_API_URL', 'https://auth.example.test')
+    vi.stubEnv('ORCA_CLOUD_CLIENT_ID', 'client-sample')
+
+    const expiredExchange = { ...exchangeFor('user-a', 'a-expired'), expiresAt: 1 }
+    signInAs(expiredExchange)
+    vi.stubGlobal(
+      'fetch',
+      async () =>
+        new Response(JSON.stringify({ error: 'invalid_refresh_token', reason: 'revoked' }), {
+          status: 401,
+          headers: { 'content-type': 'application/json' }
+        })
+    )
+    const observedEvents: (string | undefined)[] = []
+    const unsubscribe = onOrcaCloudSessionInvalidated(() => {
+      observedEvents.push(
+        getCurrentOrcaProfileAuthStatus(userDataPath).cloud?.unexpectedSignoutEventId
+      )
+    })
+    try {
+      const refreshResult = await readFreshOrcaCloudSession(
+        { ...config, refreshEndpoint: 'https://auth.example.test/refresh' },
+        ensureActiveOrcaProfile(userDataPath),
+        userDataPath
+      )
+      expect(refreshResult).toEqual({ status: 'reconnect-required' })
+    } finally {
+      unsubscribe()
+    }
+
+    const firstStatus = getCurrentOrcaProfileAuthStatus(userDataPath)
+    const firstEventId = firstStatus.cloud?.unexpectedSignoutEventId
+    expect(firstStatus.state).toBe('reconnect-required')
+    expect(firstEventId).toMatch(/\S+/)
+    expect(observedEvents).toEqual([firstEventId])
+
+    // A concurrent waiter seeing the same rejected token must not mint a second event id.
+    expect(
+      signOutRevokedCloudSession(profileId, userDataPath, sessionFromExchange(expiredExchange))
+    ).toBe(false)
+    expect(
+      readProfileIndex(getOrcaProfileIndexPath(userDataPath))?.profiles.find(
+        (p) => p.id === profileId
+      )?.cloud?.unexpectedSignoutEventId
+    ).toBe(firstEventId)
+
+    // If session-file deletion failed and the same revoked token is rejected again after restart,
+    // keep the existing event id instead of minting a new one for the same sign-out.
+    signInCloudSession(profileId, userDataPath, expiredExchange)
+    expect(
+      signOutRevokedCloudSession(profileId, userDataPath, sessionFromExchange(expiredExchange))
+    ).toBe(true)
+    expect(getCurrentOrcaProfileAuthStatus(userDataPath).cloud?.unexpectedSignoutEventId).toBe(
+      firstEventId
+    )
+
+    // Signing back in clears the marker; a later revocation mints a distinct event id.
+    await expect(commit(exchangeFor('user-a', 'a-token-2'))).resolves.toMatchObject({
+      status: 'committed'
+    })
+    const reconnectedStatus = getCurrentOrcaProfileAuthStatus(userDataPath)
+    expect(reconnectedStatus.state).toBe('connected')
+    expect(reconnectedStatus.cloud?.unexpectedSignoutEventId).toBeUndefined()
+
+    expect(
+      signOutRevokedCloudSession(
+        profileId,
+        userDataPath,
+        sessionFromExchange(exchangeFor('user-a', 'a-token-2'))
+      )
+    ).toBe(true)
+    const secondStatus = getCurrentOrcaProfileAuthStatus(userDataPath)
+    const secondEventId = secondStatus.cloud?.unexpectedSignoutEventId
+    expect(secondStatus.state).toBe('reconnect-required')
+    expect(secondEventId).toMatch(/\S+/)
+    expect(secondEventId).not.toBe(firstEventId)
+
+    // Explicit sign-out unlinks the profile and never records an unexpected sign-out event.
+    await expect(commit(exchangeFor('user-a', 'a-token-3'))).resolves.toMatchObject({
+      status: 'committed'
+    })
+    const signedOut = await signOutCurrentOrcaProfile(userDataPath)
+    expect(signedOut.status).toBe('signed-out')
+    expect(signedOut.auth.state).toBe('local')
+    expect(signedOut.auth.cloud).toBeUndefined()
   })
 })

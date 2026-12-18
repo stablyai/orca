@@ -9,6 +9,8 @@ import {
 import { journalDomainItemPlacement } from './journal-domain-item-placement'
 import type Database from '../../sqlite/sync-database'
 import type { AgentJournalRenderItem } from '../../../shared/agent-session/journal/agent-session-journal-types'
+import { isAgentSessionLaunchedAccount } from '../../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
+import { isRootAgentJournalItem } from '../../../shared/agent-session/journal/agent-session-journal-producer'
 import { readAgentJournalTurn } from '../../../shared/agent-session/lifecycle/records/agent-session-turn-record'
 import { writeJournalDomainItemNames } from './journal-domain-item-names'
 import { journalDomainStopNote, refreshJournalDomainStopNotes } from './journal-domain-stop-notes'
@@ -37,6 +39,36 @@ import {
   readJournalStoredItem
 } from './journal-stored-output-rows'
 
+/** Reads the session record's proven launch account when pinning a newly created root turn. */
+export function readRootTurnLaunchAccountJson(
+  db: Database.Database,
+  sessionId: string,
+  item: AgentJournalRenderItem,
+  turnFence: number,
+  recovered?: true
+): string | undefined {
+  if (recovered || !isRootAgentJournalItem(item) || readAgentJournalTurn(item.body) === null) {
+    return undefined
+  }
+  const row = db
+    .prepare(
+      `SELECT json_extract(record_json, '$.launchedAccount') AS launched
+       FROM agent_session_records WHERE session_id=? AND json_valid(record_json)`
+    )
+    .get(sessionId)
+  if (typeof row?.launched !== 'string') {
+    return undefined
+  }
+  try {
+    const parsed: unknown = JSON.parse(row.launched)
+    return isAgentSessionLaunchedAccount(parsed) && parsed.fence === turnFence
+      ? row.launched
+      : undefined
+  } catch {
+    return undefined
+  }
+}
+
 export type JournalDomainCurrentItemWrite = {
   item: AgentJournalRenderItem
   previous?: { item: AgentJournalRenderItem; ordinal: number; hidden: boolean }
@@ -44,6 +76,9 @@ export type JournalDomainCurrentItemWrite = {
   hidden: boolean
   ownerFence: number
   executionOwner?: number | null
+  recovered?: true
+  /** Immutable host-only launch account reference pinned once on root turn creation. */
+  launchAccountJson?: string | null
   writtenSequence?: number
   stopSettle?: JournalStopSettleFact
   inputObservation?: JournalDomainInputItemObservation
@@ -135,6 +170,16 @@ export function writeJournalDomainCurrentItem(
   const columns = journalDomainItemColumns(extractedItem.item, payload, extractedNext.item)
   const { metadata } = columns
   const row = journalStoredItemRow(db, prefix, extractedItem.item, payload, columns.values)
+  const launchAccountJson = input.previous
+    ? undefined
+    : (input.launchAccountJson ??
+      readRootTurnLaunchAccountJson(
+        db,
+        target.sessionId,
+        next,
+        input.executionOwner ?? input.ownerFence,
+        input.recovered
+      ))
   writeJournalDomainItemRow(db, prefix, next.itemId, [
     ['ordinal', ordinal],
     ['revision', next.revision],
@@ -142,6 +187,8 @@ export function writeJournalDomainCurrentItem(
     ['sequence_index', next.sequenceIndex ?? 0],
     ['owner_fence', input.ownerFence],
     ['execution_owner', input.executionOwner ?? null],
+    // Pin launch_account_json only on first insert so later revisions and fence updates cannot overwrite it.
+    ...(launchAccountJson != null ? ([['launch_account_json', launchAccountJson]] as const) : []),
     ['payload_json', row.payload],
     ['hidden', Number(input.hidden)],
     ['original_stop_note_json', stopNote.originalStopNoteJson],

@@ -294,14 +294,14 @@ function assertEnvironmentNameUnambiguous(
 export async function resolveEnvironmentSelectorForStore(
   selector: string,
   listSshTargetsForSuggestion: () => Promise<SshTargetSummary[]>
-): Promise<string> {
+): Promise<{ selector: string; id: string }> {
   const environments = await readEnvironmentSummaries()
   if (isPairedRelayedWslSelector(selector, environments)) {
-    return selector
+    return { selector, id: selector }
   }
   const found = findEnvironmentByName(environments, selector)
   if (found) {
-    return found.id === selector || found.name === selector ? selector : found.id
+    return { selector: found.name === selector ? selector : found.id, id: found.id }
   }
   assertEnvironmentNameUnambiguous(environments, selector, `--environment ${selector}`)
   const sshTargets = await listSshTargetsForSuggestion()

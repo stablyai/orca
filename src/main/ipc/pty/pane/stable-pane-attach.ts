@@ -1,3 +1,9 @@
+import {
+  LocalPtyProviderChangedError,
+  settledDaemonRestart
+} from '../../../daemon/providers/lifecycle/daemon-restart-state'
+import { isHostStoppingOrShuttingDown } from '../../../startup/quit/host-shutdown-state'
+import { LocalPtyHostShuttingDownError } from '../provider/local-startup-promises'
 import { PaneOwnerContentionError } from './pane-spawn-operation'
 import {
   isDaemonEndpointGoneError,
@@ -114,10 +120,12 @@ export async function reconcilePaneOwner<T>(args: {
   resolveOwner: () => StablePaneOwner | null
   attach: (owner: StablePaneOwner) => Promise<T | null>
   fresh: () => Promise<T>
+  signal?: AbortSignal
   losses?: number
 }): Promise<T> {
   let owner = args.owner
   let losses = args.losses ?? 0
+  let retriedAttach = false
   for (;;) {
     try {
       if (owner) {
@@ -125,9 +133,27 @@ export async function reconcilePaneOwner<T>(args: {
         if (attached !== null) {
           return attached
         }
+        owner = null
       }
       return await args.fresh()
     } catch (error) {
+      // Pre-RPC refusals can retry under the same reservation. Fresh starts retry in runPtySpawn.
+      if (owner && !retriedAttach && error instanceof LocalPtyProviderChangedError) {
+        retriedAttach = true
+        await settledDaemonRestart()
+        if (args.signal?.aborted) {
+          throw new Error('client_disconnected')
+        }
+        if (isHostStoppingOrShuttingDown()) {
+          throw new LocalPtyHostShuttingDownError()
+        }
+        const current = args.resolveOwner()
+        if (!current || !isSameStablePaneOwner(current, owner)) {
+          throw new PaneOwnerContentionError()
+        }
+        owner = current
+        continue
+      }
       if (!(error instanceof PaneOwnerContentionError) || losses++ >= 1) {
         throw error
       }

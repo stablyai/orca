@@ -5,7 +5,7 @@ import { Input } from '@/components/ui/input'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { useTranslate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
-import { useAppStore } from '@/store'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { botRefKey } from '@/lib/bot-hosts'
 import { holdSidebarBotsHeightForSearch } from '@/components/sidebar/SidebarBotsSplit'
 import type { Bot } from '../../../../shared/bot-types'
@@ -88,11 +88,9 @@ export function BotSidebarSearchHost({
   fillHeight?: boolean
   children: React.ReactNode
 }): React.JSX.Element {
-  const { open, regionRef, select, supersede, cancel } = search
-  const [hasQuery, setHasQuery] = useState(false)
+  const { open, showingResults, setHasQuery, regionRef, select, supersede, cancel } = search
   const { menuActions, shareDialog } = useBotSearchMenuActions(panel)
   const botsById = useMemo(() => buildByIdIndex(panel.bots), [panel.bots])
-  const showingResults = open && hasQuery
   // Cmd+K leaves the list alone while it is hidden behind results.
   useEffect(() => {
     setBotSidebarSearchHasQuery(showingResults)
@@ -103,7 +101,7 @@ export function BotSidebarSearchHost({
       ref={regionRef}
       // With a query it fills the held section, so an empty result can center in it. Not while the
       // list shows: growing around the list as it reappears would clamp the scroll position it kept.
-      className={cn('flex min-h-0 flex-col', fillHeight ? 'flex-1' : open && hasQuery && 'grow')}
+      className={cn('flex min-h-0 flex-col', fillHeight ? 'flex-1' : showingResults && 'grow')}
       onBlur={(event) => {
         // Focus moved to something else: a result still opening leaves the search alone.
         const next = event.relatedTarget
@@ -150,13 +148,9 @@ export function BotSidebarSearchHost({
       ) : null}
       {/* Hidden, not unmounted, while results show: rows keep their chats and keep reading purposes. */}
       <div
-        className={cn(
-          'flex min-h-0 flex-col',
-          fillHeight && 'flex-1',
-          open && hasQuery && 'hidden'
-        )}
+        className={cn('flex min-h-0 flex-col', fillHeight && 'flex-1', showingResults && 'hidden')}
         data-bot-sidebar-list-slot=""
-        data-bot-sidebar-list-under-results={open && hasQuery ? '' : undefined}
+        data-bot-sidebar-list-under-results={showingResults ? '' : undefined}
       >
         {children}
       </div>
@@ -184,7 +178,10 @@ function BotSidebarSearchPanel({
   const [query, setQuery] = useState('')
   const inputRef = useRef<HTMLInputElement>(null)
   const requestedPurposes = useRef(false)
-  const hidePaused = useAppStore((s) => s.botSidebarView.hidePausedBots)
+  const hidePaused = useAppStoreKey(
+    'botSidebarView',
+    (botSidebarView) => botSidebarView.hidePausedBots
+  )
   const setView = appStoreActions.setBotSidebarView
   const readRowPurpose = useBotPurposeReader()
   const hasQuery = query.trim() !== ''

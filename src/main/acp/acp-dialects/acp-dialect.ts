@@ -18,12 +18,13 @@ import type {
 } from '../../../shared/native-chat/native-chat-types'
 import type { ProviderTimelineRequestBody } from '../../native-chat/agent-session-timeline/provider-timeline-event'
 import type { AcpAgentError } from '../transport/acp-errors'
-import type { AcpModelCommand } from './acp-model-command-dialect'
+import type { AcpHiddenCommands } from './acp-context-report-dialect'
+import type { AcpSessionSteering } from './acp-steering-dialect'
 import type {
   StructuredAgentListedSelection,
   StructuredAgentSwitchedEffort
 } from '../../native-chat/agent-session-wire/providers/structured-agent-definition'
-import type { AgentSessionOptionChoice } from '../../../shared/agent-session/agent-session-wire'
+import type { AgentSessionModelOption } from '../../../shared/agent-session/options/model-catalog/agent-session-model-option'
 import type {
   AvailableCommand,
   ClientCapabilities,
@@ -44,12 +45,15 @@ export const pendingAcpResolution = {
   resolvedAt: null
 } as const
 
-export type AcpAdvertisedEfforts = {
-  efforts: AgentSessionOptionChoice[]
-  defaultEffort?: string
-  declaredDefaultEffort?: string | null
-  levelVariants?: true
-}
+export type AcpAdvertisedEfforts = Pick<
+  AgentSessionModelOption,
+  | 'efforts'
+  | 'chatEfforts'
+  | 'effortsKnown'
+  | 'defaultEffort'
+  | 'declaredDefaultEffort'
+  | 'levelVariants'
+>
 
 type AcpListedModel = { id: string; label: string; description?: string }
 export type AcpListedModelChoice = AcpListedModel & { levelVariants?: true }
@@ -93,6 +97,8 @@ export type AcpBackgroundTaskUpdate = Pick<NativeChatBackgroundTaskBlock, 'taskI
     knownOnly?: true
     /** Pinned from a receipt whose agent reports no per-task completion; settled on reactive wake. */
     wakePinned?: true
+    /** OS process id for a wake-pinned command so turn end can settle exited local processes. */
+    pid?: number
   }
 
 export type AcpIdleWorkChange = {
@@ -161,10 +167,7 @@ export type AcpDialectNotification =
       end?: Omit<AcpTurnEnding, 'at' | 'notSignedIn'>
       failureDetail?: string
       /** Replaces the update that reported it. */
-      failure?: Pick<
-        AcpTurnEnding,
-        'stopReason' | 'failureDetail' | 'failureFrame' | 'usageLimit' | 'notSignedIn'
-      >
+      failure?: AcpReportedFailure
       /** Failure came from an assistant reply chunk; hold until turn end and flush as text if more turn output follows. */
       provisionalFailure?: true
       /** A held provisional failure fails the turn only when the prompt fails; any other end
@@ -199,12 +202,19 @@ export type AcpTurnEnding = {
   usageLimit?: AgentSessionUsageLimit
   /** Structured error data shows the model provider failed; runtime only. */
   providerFailure?: boolean
+  /** Exact 403 PERMISSION_DENIED on aiplatform.endpoints.predict, marked before frame truncation. */
+  predictionPermissionDenied?: true
   hookBlock?: AcpHookBlock
   /** Orca asked the agent to stop this prompt, whatever reason it then gave, and why. */
   cancel?: AcpPromptCancel
   /** The concurrent steer opening synchronously after this turn yields, keeping live tasks in the dock. */
   nextTurn?: string
 }
+
+type AcpReportedFailure = Omit<
+  AcpTurnEnding,
+  'at' | 'durationMs' | 'modelNotSelected' | 'hookBlock' | 'cancel' | 'nextTurn'
+>
 
 /** Why Orca cancelled a prompt: a Stop, to take a newer message, or a session close. */
 export type AcpPromptCancel = 'stop' | 'steer' | 'close'
@@ -221,15 +231,19 @@ export type AcpListedChatModel = {
 }
 
 /** Hooks interpret extensions; lifecycle and row identity stay shared. */
-export type AcpDialect = {
-  /** The session steering extension can join a prompt without cancelling it. */
-  sessionSteering?: (initialized: InitializeResponse) => boolean
+export type AcpDialect = AcpHiddenCommands & {
+  /** Session steering can join a prompt without cancelling it. */
+  sessionSteering?: AcpSessionSteering
   /** Dedicated permission config selector when separate from `mode` (e.g. Copilot's `permissions`/`allow_all`). */
   permissionConfig?: { readonly category: string; readonly defaultId: string }
   /** Effort replaces part of the native composite model selection. */
   effortChangesModel?: true
   /** The reported model can differ from execution until a native setter confirms it. */
   requiresModelWrite?: true
+  /** An open that lists no models cannot run a prompt. */
+  needsModelList?: true
+  /** User-facing detail when `needsModelList` rejects an open with no models. */
+  emptyModelListMessage?: string
   /** Model listing switches models to learn each one's effort menu: every model, or only demanded ones. */
   probesModelEfforts?: 'eager' | 'on-demand'
   /** Reversible mapping between DSH-like empty wire effort values and Orca's nonempty option ids. */
@@ -257,7 +271,7 @@ export type AcpDialect = {
    *  requires the agent to reply to the active prompt before emitting the steered prompt's updates. */
   promptSteers?: true
   /** An advertised /steer command answers independently of the running prompt. */
-  steerCommand?: true
+  steerCommand?: { receipt: (text: string) => string }
   /** Calls still running at a prompt's end were backgrounded, and the agent later resumes work
    *  unprompted to report them; that work arrives with no open turn. */
   reactiveWakeups?: true
@@ -293,8 +307,8 @@ export type AcpDialect = {
     tool: AgentJournalToolCallItem,
     at?: number
   ): AcpBackgroundTaskUpdate[]
-  /** A completed receipt that still runs in the background: its background id, or false. */
-  toolReceiptRunning?(update: ToolCallUpdate): string | false
+  /** A completed receipt that still runs in the background: its background id (and optional pid), or false. */
+  toolReceiptRunning?(update: ToolCallUpdate): { taskId: string; pid?: number } | false
   toolSubagents?(update: ToolCallUpdate, tool: AgentJournalToolCallItem): AcpSubagentUpdate[]
   /** Background work whose completion may go unreported after a turn ends (gates idle stop only). */
   toolIdleWork?(
@@ -315,7 +329,7 @@ export type AcpDialect = {
     params: unknown
   ): { sessionId: string; promptId: string; stopReason: string } | undefined
   contextWindow?(models: unknown): number | undefined
-  modelEfforts?(model: ModelInfo): AcpAdvertisedEfforts
+  modelEfforts?(model: ModelInfo, hasModelOption: boolean): AcpAdvertisedEfforts | undefined
   /** Efforts of listed model families that `models` advertises only as per-effort variants, and of
    *  `modelOption` choices that group those variants. */
   familyEfforts?(
@@ -346,12 +360,7 @@ export type AcpDialect = {
   /** A retry of a failed model call this update announces; null when the agent says retrying is over. */
   providerRetry?(update: SessionUpdate): AgentSessionProviderRetry | null | undefined
   promptErrorDetail?(error: AcpAgentError): string | undefined
-  promptFailure?(
-    error: AcpAgentError,
-    at: number
-  ):
-    | Pick<AcpTurnEnding, 'stopReason' | 'usageLimit' | 'providerFailure' | 'failureFrame'>
-    | undefined
+  promptFailure?(error: AcpAgentError, at: number): AcpReportedFailure | undefined
   authenticationRequired?(error: AcpAgentError): boolean
   /** The configured MCP server this start rejection names as why the session could not start. */
   startupMcpServerFailure?(error: AcpAgentError): string | undefined
@@ -359,8 +368,9 @@ export type AcpDialect = {
   sessionLost?(error: AcpAgentError, sessionId: string): boolean
   /** A mapped failure notice says the agent dropped this session, though its prompt ends normally. */
   sessionLostNotice?(notice: string): boolean
-  /** A session loss on a resumed session proves the saved provider session cannot be resumed again. */
-  replacesPoisonedSession?(error: Error): boolean
+  /** This session loss proves the saved provider session cannot take another prompt; `resumed` says
+   *  whether it had been reopened. */
+  replacesPoisonedSession?(error: Error, resumed: boolean): boolean
   /** Some failed turns only make the conversation unusable if it was resumed. */
   sessionLossNeedsResume?(error: Error): boolean
   /** Rejects a config-option value the agent reported (e.g. an internal display enum); returns reason. */
@@ -403,8 +413,6 @@ export type AcpDialect = {
   ): AcpListedChatModel | null
   /** CLI efforts some of the chat server's models spell differently, as those models' ids. */
   chatEffortIds?: ReadonlyMap<string, string>
-  /** The agent's own model command resolves selections its model option cannot name. */
-  modelCommand?: AcpModelCommand
   /** The agent reads a mentioned file only from a resource link, not from `@path` text. */
   linksFileMentions?: true
   /** The agent runs slash commands named mid-prompt; this escapes them in context Orca prepends to

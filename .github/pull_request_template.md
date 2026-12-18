@@ -1,8 +1,10 @@
-> **Outside contributors:** Thanks for contributing! We will always credit you (co-authorship where appropriate + a link back to your PR), even when we don't merge your PR directly—to keep AI-assisted shipping fast, maintainers often adapt or re-implement your idea or fix in a fresh PR rather than going back and forth here first ([details](https://github.com/stablyai/orca/blob/main/.github/CONTRIBUTING.md#community-prs)).
-
 ## ELI5
 
 <!-- Simple high-level explanation, in plain language. No jargon. -->
+
+## Problem
+
+<!-- What goes wrong, for whom? -->
 
 ## What Changed
 

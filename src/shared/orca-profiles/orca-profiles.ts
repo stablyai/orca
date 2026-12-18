@@ -36,6 +36,8 @@ export type OrcaProfileCloudSummary = {
     cloudProfileId: string
     mode: 'not_governed' | 'member' | 'off' | 'remind' | 'auto' | 'unknown'
   }
+  /** Persisted when a revoked/rejected session is cleared; cleared on sign-in or explicit sign-out. */
+  unexpectedSignoutEventId?: string
 }
 
 export type OrcaCloudOrgSummary = {

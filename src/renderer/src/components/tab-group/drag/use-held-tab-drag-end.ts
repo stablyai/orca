@@ -78,6 +78,7 @@ export function useHeldTabDragEnd({
         }
         settled = true
         cleanupInterrupts()
+        releaseWebviewDragPassthrough()
         pendingHeldDropRef.current = {
           handled: true,
           restoreSnapshot,
@@ -121,7 +122,6 @@ export function useHeldTabDragEnd({
       // End gesture listeners now without React/store work so missed-end timers cannot race main's frame.
       tabDragActiveRef.current = false
       releaseMissedEndFallback()
-      releaseWebviewDragPassthrough()
 
       const abort = (flushSynchronously: boolean): void => {
         if (settled) {

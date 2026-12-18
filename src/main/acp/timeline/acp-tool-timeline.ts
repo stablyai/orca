@@ -295,8 +295,9 @@ export class AcpToolTimeline {
     return events
   }
 
-  callState = (toolCallId: string): Pick<ToolSnapshot, 'pending' | 'execute'> | undefined =>
-    this.tools.get(toolCallId)
+  callState = (
+    toolCallId: string
+  ): Pick<ToolSnapshot, 'body' | 'pending' | 'execute'> | undefined => this.tools.get(toolCallId)
 
   running(turn: string): boolean {
     for (const snapshot of this.tools.values()) {

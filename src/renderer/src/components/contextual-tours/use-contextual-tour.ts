@@ -5,6 +5,7 @@ import {
   type FeatureInteractionState
 } from '../../../../shared/feature-education/interactions/feature-interactions'
 import { useAppStore } from '@/store'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import {
   isContextualTourSessionConsumed,
   isContextualTourStartBlockedByProgress
@@ -21,7 +22,8 @@ const TOUR_SOURCES = {
   automations: 'automations_open',
   'floating-workspace': 'floating_workspace_visible',
   'workspace-creation': 'workspace_creation_visible',
-  'projects-collapse-all': 'project_header_collapsed'
+  'projects-collapse-all': 'project_header_collapsed',
+  'app-rail': 'app_rail_intro'
 } satisfies Record<ContextualTourId, string>
 
 export type UseContextualTourOptions = {
@@ -72,21 +74,19 @@ export function useContextualTour(
   const requestContextualTour = appStoreActions.requestContextualTour
   const suppressContextualTour = appStoreActions.suppressContextualTour
   const recordFeatureInteraction = appStoreActions.recordFeatureInteraction
-  const persistedUIReady = useAppStore((s) => s.persistedUIReady)
-  const activeModal = useAppStore((s) => s.activeModal)
-  const activeContextualTourId = useAppStore((s) => s.activeContextualTourId)
-  const activeContextualTourSource = useAppStore((s) => s.activeContextualTourSource)
-  const activeContextualTourSourceDetached = useAppStore(
-    (s) => s.activeContextualTourSourceDetached
+  const persistedUIReady = useAppStoreKey('persistedUIReady')
+  const activeModal = useAppStoreKey('activeModal')
+  const activeContextualTourId = useAppStoreKey('activeContextualTourId')
+  const activeContextualTourSource = useAppStoreKey('activeContextualTourSource')
+  const activeContextualTourSourceDetached = useAppStoreKey('activeContextualTourSourceDetached')
+  const contextualToursSeenIds = useAppStoreKey('contextualToursSeenIds')
+  const contextualToursAutoEligible = useAppStoreKey('contextualToursAutoEligible')
+  const contextualToursStartedThisSession = useAppStoreKey('contextualToursStartedThisSession')
+  const contextualToursOnboardingVisible = useAppStoreKey('contextualToursOnboardingVisible')
+  const contextualToursBlockingSurfaceVisible = useAppStoreKey(
+    'contextualToursBlockingSurfaceVisible'
   )
-  const contextualToursSeenIds = useAppStore((s) => s.contextualToursSeenIds)
-  const contextualToursAutoEligible = useAppStore((s) => s.contextualToursAutoEligible)
-  const contextualToursStartedThisSession = useAppStore((s) => s.contextualToursStartedThisSession)
-  const contextualToursOnboardingVisible = useAppStore((s) => s.contextualToursOnboardingVisible)
-  const contextualToursBlockingSurfaceVisible = useAppStore(
-    (s) => s.contextualToursBlockingSurfaceVisible
-  )
-  const featureInteractions = useAppStore((s) => s.featureInteractions)
+  const featureInteractions = useAppStoreKey('featureInteractions')
   const enabledInteractionSnapshotRef = useRef<{
     id: ContextualTourId
     source: string

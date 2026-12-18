@@ -53,9 +53,12 @@ export const ENVIRONMENT_HANDLERS: Record<string, CommandHandler> = {
     printResult({ ...status, result: describeRuntimeHost(status.result) }, json, formatHostName)
   },
   'environment add': async ({ flags, json }) => {
-    const name = getRequiredStringFlag(flags, 'name')
+    const usage = json
+      ? undefined
+      : 'Choose a local name with --name <name> and supply the server pairing code with --pairing-code <code>.'
+    const name = getRequiredStringFlag(flags, 'name', usage)
     refuseReservedEnvironmentName(name)
-    const pairingCode = getRequiredStringFlag(flags, 'pairing-code')
+    const pairingCode = getRequiredStringFlag(flags, 'pairing-code', usage)
     const probe = await probeCliPairingCode(pairingCode)
     const userDataPath = getDefaultUserDataPath()
     const saved = await addEnvironmentFromPairingCode(userDataPath, { name, pairingCode })
@@ -266,10 +269,18 @@ function requireSshHostFlag(flags: Map<string, string | boolean>): string {
   )
 }
 
-function getRequiredStringFlag(flags: Map<string, string | boolean>, name: string): string {
+function getRequiredStringFlag(
+  flags: Map<string, string | boolean>,
+  name: string,
+  nextStep?: string
+): string {
   const value = flags.get(name)
   if (typeof value !== 'string' || value.length === 0) {
-    throw new RuntimeClientError('invalid_argument', `Missing required --${name}`)
+    throw new RuntimeClientError(
+      'invalid_argument',
+      `Missing required --${name}`,
+      nextStep ? { nextSteps: [nextStep] } : undefined
+    )
   }
   return value
 }

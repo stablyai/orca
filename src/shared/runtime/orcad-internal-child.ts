@@ -14,7 +14,8 @@ export const ORCA_INTERNAL_CHILD_NAMES = [
   'run-script',
   'stdio-bridge',
   'read-readiness-pid',
-  'owner-admission'
+  'owner-admission',
+  'cross-ns-socket-probe'
 ] as const
 
 export type OrcaInternalChildName = (typeof ORCA_INTERNAL_CHILD_NAMES)[number]

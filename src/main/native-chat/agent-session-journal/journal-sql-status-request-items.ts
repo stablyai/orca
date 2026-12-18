@@ -55,10 +55,10 @@ export function* sqlFailedStatusItems(
         i.item_id,i.sequence,i.sequence_index,i.ordinal
         FROM journal_submission_attempts s LEFT JOIN journal_items i
           ON i.session_id=s.session_id AND i.epoch=s.epoch AND i.item_id=s.item_id AND i.hidden=0 AND i.root=1
-        WHERE s.session_id=? AND s.epoch=? AND s.current=1 AND s.request_failure=1
+        WHERE s.session_id=+? AND s.epoch=+? AND s.current=1 AND s.request_failure=1
         AND s.accepted_sequence IS ${missingSequence ? '' : 'NOT '}NULL
         ${after ? `AND (${columns})>(${after.map(() => '?').join(',')})` : ''}
-        ORDER BY ${columns} LIMIT ?`)
+        ORDER BY ${columns} LIMIT +?`)
         .all(...scope.prefix, ...(after ?? []), PAGE)
       for (const row of rows) {
         scope.examined(row)
