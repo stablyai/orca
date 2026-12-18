@@ -6,7 +6,6 @@ import {
 import { claudeSystemDefaultRunsAnotherAccount } from './claude-profile-routed-home'
 import { claudeProfileSelectionHomes } from './claude-profile-selection-homes'
 import * as profileLifecycle from './claude-profile-launch-preparation'
-import { getClaudeAgentViewService } from '../../../claude/agent-view/agent-view-service'
 import { existsSync, rmSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
@@ -291,12 +290,7 @@ export class ClaudeProfileRouter {
         hooks,
         claudeVersion: claudeVersion ?? undefined
       })
-      if (report.outcome === 'prepared') {
-        await getClaudeAgentViewService(this.args.dataRoot).prepareProfile(profile.home)
-      }
-      if (report.outcome === 'refused' || report.warnings.length > 0) {
-        console.warn('[claude-profile] Account setup was incomplete:', report)
-      }
+      await profileLifecycle.finishClaudeProfileSetup(this.args.dataRoot, profile.home, report)
       return report
     } finally {
       this.homesCache.invalidateAccountHomes()

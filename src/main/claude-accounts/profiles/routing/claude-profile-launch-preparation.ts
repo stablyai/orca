@@ -1,3 +1,4 @@
+import { getClaudeAgentViewService } from '../../../claude/agent-view/agent-view-service'
 import { existsSync } from 'node:fs'
 import { removeClaudeAccountFolder } from '../../sign-in/claude-account-folder'
 import { retireClaudeProjectPointer } from './claude-profile-project-pin'
@@ -76,5 +77,19 @@ export function createAccountRemovalLock() {
         }
       }
     }
+  }
+}
+
+/** Prepares the agent view of a set-up account and logs an incomplete setup. */
+export async function finishClaudeProfileSetup(
+  dataRoot: string,
+  home: string,
+  report: ClaudeProfileSetupReport
+): Promise<void> {
+  if (report.outcome === 'prepared') {
+    await getClaudeAgentViewService(dataRoot).prepareProfile(home)
+  }
+  if (report.outcome === 'refused' || report.warnings.length > 0) {
+    console.warn('[claude-profile] Account setup was incomplete:', report)
   }
 }
