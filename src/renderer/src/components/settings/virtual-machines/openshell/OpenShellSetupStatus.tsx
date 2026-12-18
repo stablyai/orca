@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { AlertCircle, CheckCircle2, LoaderCircle, RefreshCw } from 'lucide-react'
 import {
   OPENSHELL_INSTALL_DOCS_URL,
@@ -42,11 +42,17 @@ export function OpenShellSetupStatus({ gateway, onGatewayChange }: Props): React
   const t = useTranslate()
   const [status, setStatus] = useState<SetupStatus | null>(null)
   const [checking, setChecking] = useState(false)
+  // Only the latest check may write, so a slow check for an earlier gateway cannot land last.
+  const latestCheck = useRef(0)
 
   const check = useCallback(async (): Promise<void> => {
+    const request = ++latestCheck.current
     setChecking(true)
-    setStatus(await readSetupStatus(gateway))
-    setChecking(false)
+    const next = await readSetupStatus(gateway)
+    if (request === latestCheck.current) {
+      setStatus(next)
+      setChecking(false)
+    }
   }, [gateway])
 
   useEffect(() => {
