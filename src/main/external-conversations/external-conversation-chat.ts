@@ -325,7 +325,7 @@ export async function stopChat(
       return refused('agent_not_reachable')
     }
     if (targetTurnId !== undefined && result.value?.cancelled === false) {
-      const after = await chat.currentWork(link.sessionId).catch(() => null)
+      const after = await awaitStopWork(chat.currentWork(link.sessionId), signal)
       return after?.activeTurnId?.() === targetTurnId
         ? refused('agent_not_reachable')
         : refused('turn_not_running')

@@ -27,18 +27,15 @@ export async function cancelConversation(
   /** A Stop bound to a turn: false once that turn is no longer current. */
   turnIsCurrent: () => boolean = () => true,
   /** When bound to a specific turn, avoid aborting unrelated queued follow-ups and pass hostTurnId. */
-  target?: { bound?: boolean; hostTurnId?: string }
+  target?: { bound?: boolean; hostTurnId?: string; wide?: boolean }
 ): Promise<Delivery> {
   if (signal.aborted) {
     return refused('connectors_disabled')
   }
-  // A bound Stop without its host turn identity cannot safely take the conversation-wide path.
-  if (target?.bound && !target.hostTurnId) {
-    return refused('turn_not_running')
-  }
   let headRefused = false
   let settling: Promise<boolean> | null = null
-  if (!target?.hostTurnId) {
+  const conversationStop = target?.wide === true || !target?.bound
+  if (conversationStop) {
     const id = conversationId(key)
     settling = seam.chain.cancel(id, 'conversation_cancelled')
     // A queued start links its chat before settling; wait before looking up the chat.
@@ -72,8 +69,6 @@ export async function cancelConversation(
     currentChat(host.chat),
     linked.link,
     signal,
-    target?.bound || target?.hostTurnId !== undefined
-      ? { isCurrent: turnIsCurrent, hostTurnId: target.hostTurnId }
-      : undefined
+    conversationStop ? undefined : { isCurrent: turnIsCurrent, hostTurnId: target?.hostTurnId }
   )
 }

@@ -132,14 +132,25 @@ describe('TelegramBridge live draft streaming integration', () => {
     stateStores.push(stateStore)
     const client = new TelegramBotApiClient({ token: FAKE_TOKEN, apiBaseUrl: baseUrl })
     let draftAckCount = 0
+    let draftGate: Promise<void> | null = null
     const originalDraftSend = client.sendMessageDraftWithHtmlFallback.bind(client)
     const draftSendSpy = vi.spyOn(client, 'sendMessageDraftWithHtmlFallback')
-    draftSendSpy.mockImplementation((params) =>
-      originalDraftSend(params).then((ok) => {
+    draftSendSpy.mockImplementation((params) => {
+      const gate = draftGate
+      draftGate = null
+      return originalDraftSend(params).then(async (ok) => {
+        await gate
         draftAckCount += 1
         return ok
       })
-    )
+    })
+    const holdNextDraftAck = () => {
+      let release = (): void => {}
+      draftGate = new Promise<void>((resolve) => {
+        release = resolve
+      })
+      return () => release()
+    }
     const waitForDraftAck = async (count: number) => {
       await vi.waitFor(() => expect(draftAckCount).toBeGreaterThanOrEqual(count))
       await new Promise<void>((resolve) => setTimeout(resolve, 0))
@@ -312,6 +323,7 @@ describe('TelegramBridge live draft streaming integration', () => {
       subscribers,
       cancelSpy,
       draftSendSpy,
+      holdNextDraftAck,
       waitForDraftAck,
       owedRows,
       emit: (e: ConversationEvent) => watchListener?.(e),
@@ -401,6 +413,8 @@ describe('TelegramBridge live draft streaming integration', () => {
     await vi.waitFor(() =>
       expect(h.fake.recordedCalls.filter((c) => c.method === 'sendMessageDraft')).toHaveLength(2)
     )
+    await h.waitForDraftAck(2)
+    const releaseDraft = h.holdNextDraftAck()
     h.publishLive('msg-1', 'All **checks** passed.')
     await vi.waitFor(() =>
       expect(h.fake.recordedCalls.filter((c) => c.method === 'sendMessageDraft')).toHaveLength(3)
@@ -444,6 +458,13 @@ describe('TelegramBridge live draft streaming integration', () => {
         filledAt: FIXED_NOW_MS
       }
     })
+    const finalSent = () =>
+      h.fake.recordedCalls.some(
+        (c) =>
+          c.method === 'sendMessage' &&
+          c.body.text === 'All <b>checks</b> passed.' &&
+          c.body.message_thread_id === 77
+      )
     h.emit({
       kind: 'turn-ended',
       conversation: { source: 'telegram', externalId: routed.externalId },
@@ -454,16 +475,10 @@ describe('TelegramBridge live draft streaming integration', () => {
       stopReason: 'success',
       at: FIXED_NOW_MS
     })
-    await vi.waitFor(() =>
-      expect(
-        h.fake.recordedCalls.some(
-          (c) =>
-            c.method === 'sendMessage' &&
-            c.body.text === 'All <b>checks</b> passed.' &&
-            c.body.message_thread_id === 77
-        )
-      ).toBe(true)
-    )
+    await new Promise<void>((resolve) => setTimeout(resolve, 20))
+    expect(finalSent()).toBe(false)
+    releaseDraft()
+    await vi.waitFor(() => expect(finalSent()).toBe(true))
     expect(h.subscribers.liveTextReaders('s-1')).toBeNull()
     h.bridge.stopWatching()
   })

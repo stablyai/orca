@@ -13,6 +13,7 @@ import {
   type QueuedMessageTestRig
 } from './structured-agent-session-queued-message-rig.test-fixture'
 import { eventually } from './structured-agent-session-queued-message-rig-provider.test-fixture'
+import { readTestJournalSnapshot } from '../../../agent-session-journal/journal-observation.test-support'
 
 let rig: QueuedMessageTestRig | undefined
 afterEach(async () => {
@@ -60,6 +61,11 @@ it('stops only the named turn and leaves child background work and queued cards 
   expect(stopBackgroundTasks).not.toHaveBeenCalled()
   expect(current.host.collaboratorsForTests().sessions.get(SESSION)!.child).toBe(child)
   expect(await current.journal().queuedMessages.get(messageId)).toMatchObject({ state: 'waiting' })
+  const snapshot = await readTestJournalSnapshot(current.journal())
+  const turn = snapshot.items.find(
+    (item) => item.body.kind === 'turn' && item.body.turnId === turnId
+  )
+  expect(turn?.body).toMatchObject({ state: 'interrupted' })
 
   expect(await current.stop()).toMatchObject({ ok: true })
   await eventually(() => expect(current.closeSession).toHaveBeenCalled())

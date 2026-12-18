@@ -16,6 +16,7 @@ export type DraftStopSlotState = {
   draftTurnId?: number
   hostTurnId?: string
   paneKey?: string
+  stopRetries?: number
   unwatchLiveText?: () => void
   lastLiveItemId?: string
   lastLiveText?: string
@@ -106,13 +107,16 @@ export async function executeTelegramDraftStop(params: {
   ) {
     return
   }
-  await params.stopState(state)
   const seam = params.seam()
   if (seam && !params.ownsBoundTurn(entry.externalId, entry.slot, state)) {
     draftIndex.delete(stop.draftId)
+    if (state.draftId === stop.draftId) {
+      await params.stopState(state)
+    }
     return
   }
-  const receiptId = `tg-draft-stop:${stop.botRef.telegramBotId}:${replyToMessageId}:${entry.slot.stopToken}:${stop.draftId}`
+  const retry = state.stopRetries ?? 0
+  const receiptId = `tg-draft-stop:${stop.botRef.telegramBotId}:${replyToMessageId}:${entry.slot.stopToken}:${stop.draftId}${retry > 0 ? `:${retry}` : ''}`
   let confirmed = false
   let alreadyStopped = false
   if (seam) {
@@ -126,16 +130,23 @@ export async function executeTelegramDraftStop(params: {
     )
     confirmed = result.outcome === 'accepted'
     alreadyStopped = result.outcome === 'refused' && result.reason === 'turn_not_running'
+    if (!confirmed && !alreadyStopped) {
+      state.stopRetries = retry + 1
+    }
   }
-  draftIndex.delete(stop.draftId)
-  if (!confirmed && !alreadyStopped) {
-    await params
-      .getClient(stop.botRef.telegramBotId)
-      ?.sendMessage({
-        chatId: stop.chatId,
-        text: STOP_UNCONFIRMED_NOTICE,
-        messageThreadId: expectedThreadId
-      })
-      .catch(() => undefined)
+  if (confirmed || alreadyStopped) {
+    draftIndex.delete(stop.draftId)
+    if (state.draftId === stop.draftId) {
+      await params.stopState(state)
+    }
+    return
   }
+  await params
+    .getClient(stop.botRef.telegramBotId)
+    ?.sendMessage({
+      chatId: stop.chatId,
+      text: STOP_UNCONFIRMED_NOTICE,
+      messageThreadId: expectedThreadId
+    })
+    .catch(() => undefined)
 }

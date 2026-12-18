@@ -132,7 +132,8 @@ export class ExternalConversationSeam {
     key: ConversationKey,
     id: string,
     turnId?: number,
-    hostTurnId?: string
+    hostTurnId?: string,
+    wide = false
   ): Promise<Delivery> {
     const seam = { ...this.deps, chain: this.chain }
     const args = [turnId, hostTurnId].filter((v): v is number | string => v !== undefined)
@@ -140,7 +141,7 @@ export class ExternalConversationSeam {
     const turnIsCurrent = () =>
       turnId === undefined ||
       this.replyTarget(findLink(this.deps.store, key)?.link.paneKey ?? '')?.turnId === turnId
-    const target = { bound: turnId !== undefined || hostTurnId !== undefined, hostTurnId }
+    const target = { bound: turnId !== undefined || hostTurnId !== undefined, hostTurnId, wide }
     return this.deps.receipts.run(key, id, 'connector.cancel', args, async () =>
       turnIsCurrent()
         ? cancelConversation(host, seam, key, this.abort.signal, turnIsCurrent, target)

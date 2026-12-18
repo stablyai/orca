@@ -20,10 +20,20 @@ import type { TelegramBotCredential } from './telegram-credential-store'
 import { TelegramRecentContext } from './telegram-recent-context'
 import { TelegramRouter } from './telegram-router'
 import { TelegramStateStore } from './telegram-state-store'
+import { cancelTelegramStop } from './telegram-stop-turn'
 
 const BOT_ID = '100001001'
 const FAKE_TOKEN = [BOT_ID, `TEST_ONLY_scout_${'a'.repeat(20)}`].join(':')
 const FIXED_NOW_MS = 1_700_000_100_000
+type CancelSeamFn = (
+  host: ExternalConversationHost,
+  key: { source: 'telegram'; externalId: string },
+  receiptId: string,
+  turnId?: number,
+  hostTurnId?: string,
+  wide?: boolean
+) => Promise<Delivery>
+
 const CRED: TelegramBotCredential = {
   telegramBotId: BOT_ID,
   botToken: FAKE_TOKEN,
@@ -104,7 +114,7 @@ describe('Telegram draft Stop guards', () => {
     }
   })
 
-  async function createHarness(cancelImpl?: () => Promise<Delivery>) {
+  async function createHarness(cancelImpl?: CancelSeamFn) {
     const fake = new FakeTelegramServer()
     servers.push(fake)
     const baseUrl = await fake.start()
@@ -157,7 +167,8 @@ describe('Telegram draft Stop guards', () => {
     const subscribers = new AgentSessionSubscribers()
     const linked = new Set<string>()
     let watchListener: ((e: ConversationEvent | ConversationSnapshot) => void) | null = null
-    const cancelSpy = vi.fn(cancelImpl ?? (async () => ({ outcome: 'accepted' as const })))
+    const defaultCancel: CancelSeamFn = async () => ({ outcome: 'accepted' as const })
+    const cancelSpy = vi.fn(cancelImpl ?? defaultCancel)
     const seamStub = {
       receipts: { known: () => false },
       watch: (_h: unknown, cb: (e: ConversationEvent | ConversationSnapshot) => void) => {
@@ -273,11 +284,37 @@ describe('Telegram draft Stop guards', () => {
       holdNextDraftAck,
       waitForDraftAck,
       setReplyTarget,
+      setActiveHostTurnId: (id: string | null) => {
+        activeHostTurnId = id
+      },
       publishLive,
       startTurn,
       emit: (e: ConversationEvent) => watchListener?.(e)
     }
   }
+
+  it('keeps inline Stop on the legacy conversation-wide seam path without host-turn promotion', async () => {
+    const cancel = vi.fn<CancelSeamFn>(async () => ({ outcome: 'accepted' as const }))
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: narrow seam double for helper routing
+    const seam = {
+      cancel,
+      queued: async () => ({ outcome: 'accepted' as const })
+    } as unknown as ExternalConversationSeam
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: host double only publishes an active turn
+    const host = {
+      chat: {
+        current: () => ({ publishedWork: () => ({ activeTurn: { turnId: 'host-turn-a' } }) })
+      }
+    } as unknown as ExternalConversationHost
+    const key = { source: 'telegram' as const, externalId: 'telegram:100001001:500001:dm' }
+    await cancelTelegramStop(seam, () => host, key, 'receipt-a', 1001)
+    await cancelTelegramStop(seam, () => host, key, 'receipt-b')
+    expect(cancel).toHaveBeenCalledTimes(2)
+    expect(cancel.mock.calls[0]?.[3]).toBe(1001)
+    expect(cancel.mock.calls[0]?.[5]).toBe(true)
+    expect(cancel.mock.calls[1]?.[3]).toBeUndefined()
+    expect(cancel.mock.calls[1]?.[5]).toBe(true)
+  })
 
   it('ignores native Stop before the first draft acknowledgement succeeds', async () => {
     const h = await createHarness()
@@ -308,12 +345,15 @@ describe('Telegram draft Stop guards', () => {
 
   it('keeps Turn B live when a pending inline Stop for Turn A settles', async () => {
     let resolveCancel: ((delivery: Delivery) => void) | null = null
-    const h = await createHarness(
-      () =>
-        new Promise<Delivery>((resolve) => {
-          resolveCancel = resolve
-        })
-    )
+    let cancelCalls = 0
+    const h = await createHarness(() => {
+      cancelCalls += 1
+      return cancelCalls === 1
+        ? new Promise<Delivery>((resolve) => {
+            resolveCancel = resolve
+          })
+        : Promise.resolve({ outcome: 'accepted' as const })
+    })
     const { routed } = await h.startTurn(70, 96, 'Turn A', 5001, true)
     const inlineCb = await h.router.routeUpdate(CRED, {
       update_id: 71,
@@ -329,6 +369,7 @@ describe('Telegram draft Stop guards', () => {
     const handling = h.bridge.handleCallback(inlineCb)
     await vi.waitFor(() => expect(h.cancelSpy).toHaveBeenCalledTimes(1))
 
+    h.setActiveHostTurnId('host-turn-6002')
     h.setReplyTarget('p1', routed.externalId, 6002)
     h.emit({
       kind: 'turn-started',
@@ -349,5 +390,64 @@ describe('Telegram draft Stop guards', () => {
         )
       ).toBe(true)
     )
+    const draftB = Number(
+      h.fake.recordedCalls.findLast(
+        (c) => c.method === 'sendMessageDraft' && c.body.text === 'Turn B prose'
+      )!.body.draft_id
+    )
+    const stopB = await h.router.routeUpdate(CRED, {
+      update_id: 72,
+      stopped_message_generation: { chat: { id: 500001, type: 'private' }, draft_id: draftB }
+    })
+    if (stopB.kind !== 'draft-stop') {
+      throw new Error('expected draft-stop')
+    }
+    await h.bridge.handleDraftStop(stopB)
+    expect(h.cancelSpy).toHaveBeenCalledTimes(2)
+    expect(h.cancelSpy.mock.calls[1]?.[3]).toBe(6002)
+    expect(h.cancelSpy.mock.calls[1]?.[4]).toBe('host-turn-6002')
+  })
+
+  it('keeps the native draft Stop recoverable when cancellation is refused or unconfirmed', async () => {
+    let attempts = 0
+    const h = await createHarness(async () => {
+      attempts += 1
+      if (attempts === 1) {
+        return { outcome: 'refused', reason: 'agent_not_reachable' }
+      }
+      return attempts === 2
+        ? { outcome: 'unknown', reason: 'writer_failed' }
+        : { outcome: 'accepted' }
+    })
+    await h.startTurn(80, 97, 'Retryable run', 7001, true)
+    const draftId = Number(
+      h.fake.recordedCalls.findLast((c) => c.method === 'sendMessageDraft')!.body.draft_id
+    )
+    const stop = await h.router.routeUpdate(CRED, {
+      update_id: 81,
+      stopped_message_generation: { chat: { id: 500001, type: 'private' }, draft_id: draftId }
+    })
+    if (stop.kind !== 'draft-stop') {
+      throw new Error('expected draft-stop')
+    }
+    await h.bridge.handleDraftStop(stop)
+    expect(h.cancelSpy).toHaveBeenCalledTimes(1)
+    expect(h.subscribers.liveTextReaders('s-1')).not.toBeNull()
+    expect(
+      h.fake.recordedCalls.some(
+        (c) =>
+          c.method === 'sendMessage' && String(c.body.text ?? '').includes('may still be running')
+      )
+    ).toBe(true)
+
+    await h.bridge.handleDraftStop(stop)
+    expect(h.cancelSpy).toHaveBeenCalledTimes(2)
+    expect(h.cancelSpy.mock.calls[1]?.[2]).not.toBe(h.cancelSpy.mock.calls[0]?.[2])
+    expect(h.subscribers.liveTextReaders('s-1')).not.toBeNull()
+
+    await h.bridge.handleDraftStop(stop)
+    expect(h.cancelSpy).toHaveBeenCalledTimes(3)
+    expect(h.cancelSpy.mock.calls[2]?.[2]).not.toBe(h.cancelSpy.mock.calls[1]?.[2])
+    expect(h.subscribers.liveTextReaders('s-1')).toBeNull()
   })
 })

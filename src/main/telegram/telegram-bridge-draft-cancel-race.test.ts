@@ -392,15 +392,46 @@ describe('Telegram draft Stop host-turnId propagation & delivery provenance', ()
     )
     const queued = chain.enqueue(id, followUp)
     const cancelLane = vi.spyOn(chain, 'cancel')
+    const chat = {
+      deps: { store: { getConversation: () => ({ currentFence: 1 }) } },
+      currentWork: async () => ({
+        working: () => true,
+        hasActionablePrompt: () => false,
+        activeTurnId: () => null
+      }),
+      cancel: vi.fn()
+    }
     const cancelRes = await cancelConversation(
-      { chat: { current: () => null, ensure: async () => null, onChanged: () => () => {} } },
+      {
+        chat: {
+          // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: narrow ConversationChat test double
+          current: () => chat as unknown as ConversationChat,
+          // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: narrow ConversationChat test double
+          ensure: async () => chat as unknown as ConversationChat,
+          onChanged: () => () => {}
+        }
+      },
       {
         chain,
         // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: narrow ExternalConversationLinkStore test double
         store: {
           getRepos: () => [],
-          getFolderWorkspaces: () => [],
-          getAllWorktreeMeta: () => ({})
+          getFolderWorkspaces: () => [{ id: 'ws-scout', path: '/tmp/ws', name: 'scout' }],
+          getAllWorktreeMeta: () => ({
+            'ws-scout': {
+              externalConversations: [
+                {
+                  source: 'telegram',
+                  externalId: key.externalId,
+                  sessionId: 's-1',
+                  paneKey: 'p1',
+                  agent: 'codex',
+                  createdAt: 1,
+                  updatedAt: 1
+                }
+              ]
+            }
+          })
         } as never
       },
       key,
@@ -437,6 +468,158 @@ describe('Telegram draft Stop host-turnId propagation & delivery provenance', ()
     const timedOutAssertion = expect(timedOut).rejects.toThrow(/timed out/i)
     await vi.advanceTimersByTimeAsync(STOP_CHAT_WORK_TIMEOUT_MS)
     await timedOutAssertion
+  })
+
+  it('resolves a bound numeric Stop to the current host turn and rejects stale turns', async () => {
+    let liveHostTurnId = 'host-turn-a'
+    const cancelCalls: (string | undefined)[] = []
+    const chat = {
+      deps: { store: { getConversation: () => ({ currentFence: 1 }) } },
+      currentWork: async () => ({
+        working: () => true,
+        hasActionablePrompt: () => false,
+        activeTurnId: () => liveHostTurnId
+      }),
+      cancel: vi.fn(async (_caller: unknown, params: { turnId?: string }) => {
+        cancelCalls.push(params.turnId)
+        return { ok: true as const, value: { turnId: params.turnId, cancelled: true } }
+      })
+    }
+    const abort = new AbortController()
+    const key = { source: 'telegram' as const, externalId: 'telegram:100001001:500001:dm' }
+    const seam = {
+      chain: new ConversationChain(abort.signal),
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: narrow ExternalConversationLinkStore test double
+      store: {
+        getRepos: () => [],
+        getFolderWorkspaces: () => [{ id: 'ws-scout', path: '/tmp/ws', name: 'scout' }],
+        getAllWorktreeMeta: () => ({
+          'ws-scout': {
+            externalConversations: [
+              {
+                source: 'telegram',
+                externalId: key.externalId,
+                sessionId: 's-1',
+                paneKey: 'p1',
+                agent: 'codex',
+                createdAt: 1,
+                updatedAt: 1
+              }
+            ]
+          }
+        })
+      } as never
+    }
+    const host = {
+      chat: {
+        // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: narrow ConversationChat test double
+        current: () => chat as unknown as ConversationChat,
+        // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: narrow ConversationChat test double
+        ensure: async () => chat as unknown as ConversationChat,
+        onChanged: () => () => {}
+      }
+    }
+    expect(
+      await cancelConversation(host, seam, key, abort.signal, () => true, { bound: true })
+    ).toEqual({ outcome: 'accepted' })
+    expect(cancelCalls).toEqual(['host-turn-a'])
+    liveHostTurnId = 'host-turn-b'
+    expect(
+      await cancelConversation(host, seam, key, abort.signal, () => false, { bound: true })
+    ).toEqual({ outcome: 'refused', reason: 'turn_not_running' })
+    expect(cancelCalls).toEqual(['host-turn-a'])
+  })
+
+  it('keeps inline conversation-wide Stop authority independent of the published host turn', async () => {
+    const cancel = vi.fn(async (_caller: unknown, _params: { turnId?: string }) => ({
+      ok: true as const,
+      value: { cancelled: true }
+    }))
+    const chat = {
+      deps: { store: { getConversation: () => ({ currentFence: 1 }) } },
+      currentWork: async () => ({
+        working: () => true,
+        hasActionablePrompt: () => false,
+        activeTurnId: () => 'host-turn-a'
+      }),
+      cancel
+    }
+    const abort = new AbortController()
+    const chain = new ConversationChain(abort.signal)
+    const key = { source: 'telegram' as const, externalId: 'telegram:100001001:500001:dm' }
+    const cancelLane = vi.spyOn(chain, 'cancel')
+    const result = await cancelConversation(
+      {
+        chat: {
+          // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: narrow ConversationChat test double
+          current: () => chat as unknown as ConversationChat,
+          // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: narrow ConversationChat test double
+          ensure: async () => chat as unknown as ConversationChat,
+          onChanged: () => () => {}
+        }
+      },
+      {
+        chain,
+        // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: narrow ExternalConversationLinkStore test double
+        store: {
+          getRepos: () => [],
+          getFolderWorkspaces: () => [{ id: 'ws-scout', path: '/tmp/ws', name: 'scout' }],
+          getAllWorktreeMeta: () => ({
+            'ws-scout': {
+              externalConversations: [
+                {
+                  source: 'telegram',
+                  externalId: key.externalId,
+                  sessionId: 's-1',
+                  paneKey: 'p1',
+                  agent: 'codex',
+                  createdAt: 1,
+                  updatedAt: 1
+                }
+              ]
+            }
+          })
+        } as never
+      },
+      key,
+      abort.signal,
+      () => true,
+      { bound: true, wide: true }
+    )
+    expect(result).toEqual({ outcome: 'accepted' })
+    expect(cancelLane).toHaveBeenCalledWith(conversationId(key), 'conversation_cancelled')
+    expect(cancel).toHaveBeenCalledOnce()
+    expect(cancel.mock.calls[0]?.[1]).not.toHaveProperty('turnId')
+  })
+
+  it('reports an unconfirmed Stop when the post-cancel work lookup stalls', async () => {
+    vi.useFakeTimers()
+    let reads = 0
+    const cancel = vi.fn(async () => ({ ok: true as const, value: { cancelled: false } }))
+    const chat = {
+      deps: { store: { getConversation: () => ({ currentFence: 1 }) } },
+      currentWork: vi.fn(() => {
+        reads += 1
+        return reads === 1
+          ? Promise.resolve({
+              working: () => true,
+              hasActionablePrompt: () => false,
+              activeTurnId: () => 'host-turn-a'
+            })
+          : new Promise<never>(() => {})
+      }),
+      cancel
+    }
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: narrow ConversationChat test double
+    const conversationChat = chat as unknown as ConversationChat
+    const pending = stopChat(conversationChat, { sessionId: 's-1' }, undefined, {
+      isCurrent: () => true,
+      hostTurnId: 'host-turn-a'
+    })
+    await vi.advanceTimersByTimeAsync(0)
+    expect(cancel).toHaveBeenCalledOnce()
+    await vi.advanceTimersByTimeAsync(STOP_CHAT_WORK_TIMEOUT_MS)
+    expect(await pending).toEqual({ outcome: 'unknown', reason: 'writer_failed' })
   })
 
   it('refuses a bound stopChat without a live or named host turn instead of a session Stop', async () => {

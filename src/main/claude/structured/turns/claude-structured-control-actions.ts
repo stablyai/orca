@@ -69,13 +69,16 @@ export async function interruptClaudeTurnOnly(
   }
 }
 
+export type ClaudeTurnCancelOptions = { preserveQueued?: boolean }
+
 /** Cancel queued sends atomically when supported; otherwise withdraw UUIDs from the interrupt receipt. */
 export async function cancelClaudeTurn(
   session: ClaudeSession,
   timeoutMs: number | undefined,
   isCurrent: ClaudeTurnCancellationGuard = () => true,
   onDispatchSettledLate?: ClaudeLateDispatchSettlement,
-  stoppedAt?: number
+  stoppedAt?: number,
+  options?: ClaudeTurnCancelOptions
 ): Promise<{ cancelled: boolean }> {
   // Interrupt is session-scoped; recheck ownership immediately before sending.
   const remaining = () =>
@@ -86,7 +89,8 @@ export async function cancelClaudeTurn(
   if (!(await isCurrent()) || (interruptTimeout !== undefined && interruptTimeout <= 0)) {
     return { cancelled: false }
   }
-  const cancelQueued = supportsClaudeQueuedInterruptCancellation(session)
+  const preserveQueued = options?.preserveQueued === true
+  const cancelQueued = !preserveQueued && supportsClaudeQueuedInterruptCancellation(session)
   try {
     const receipt = await interruptMarkingOpenCards(session, () =>
       session.connection.interrupt({
@@ -94,24 +98,30 @@ export async function cancelClaudeTurn(
         timeoutMs: interruptTimeout
       })
     )
-    if (cancelQueued) {
-      settleCancelledClaudeDispatchWaiters(session, receipt?.cancelled ?? [], onDispatchSettledLate)
-    } else {
-      const withdrawn: string[] = []
-      for (const uuid of receipt?.still_queued ?? []) {
-        const withdrawalTimeout = remaining()
-        if (!(await isCurrent()) || (withdrawalTimeout !== undefined && withdrawalTimeout <= 0)) {
-          break
+    if (!preserveQueued) {
+      if (cancelQueued) {
+        settleCancelledClaudeDispatchWaiters(
+          session,
+          receipt?.cancelled ?? [],
+          onDispatchSettledLate
+        )
+      } else {
+        const withdrawn: string[] = []
+        for (const uuid of receipt?.still_queued ?? []) {
+          const withdrawalTimeout = remaining()
+          if (!(await isCurrent()) || (withdrawalTimeout !== undefined && withdrawalTimeout <= 0)) {
+            break
+          }
+          if (
+            await session.connection
+              .cancelAsyncMessage(uuid, { timeoutMs: withdrawalTimeout })
+              .catch(() => false)
+          ) {
+            withdrawn.push(uuid)
+          }
         }
-        if (
-          await session.connection
-            .cancelAsyncMessage(uuid, { timeoutMs: withdrawalTimeout })
-            .catch(() => false)
-        ) {
-          withdrawn.push(uuid)
-        }
+        settleCancelledClaudeDispatchWaiters(session, withdrawn, onDispatchSettledLate)
       }
-      settleCancelledClaudeDispatchWaiters(session, withdrawn, onDispatchSettledLate)
     }
     return { cancelled: true }
   } catch (error) {

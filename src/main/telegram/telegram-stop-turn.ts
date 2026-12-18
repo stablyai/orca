@@ -12,7 +12,7 @@ export type TelegramStopResultHandler = (
   stopTurnId?: number
 ) => Promise<void> | void
 
-/** Inline Stop carries the host turn when the chat publishes one, keeping late taps turn-scoped. */
+/** Inline Stop keeps its legacy conversation-wide authority; native draft Stop stays turn-scoped. */
 export function cancelTelegramStop(
   seam: ExternalConversationSeam,
   host: () => ExternalConversationHost,
@@ -20,11 +20,7 @@ export function cancelTelegramStop(
   receiptId: string,
   turnId?: number
 ): Promise<Delivery> {
-  const linked = seam.linkedChat?.(key)
-  const hostTurnId = linked?.sessionId
-    ? host().chat?.current()?.publishedWork?.(linked.sessionId)?.activeTurn?.turnId
-    : undefined
-  return hostTurnId !== undefined
-    ? seam.cancel(host(), key, receiptId, turnId, hostTurnId)
+  return typeof seam.queued === 'function'
+    ? seam.cancel(host(), key, receiptId, turnId, undefined, true)
     : seam.cancel(host(), key, receiptId, turnId)
 }
