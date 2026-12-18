@@ -11,7 +11,10 @@ import { useAppStore } from '@/store/index'
 import type { TerminalPaneRevealTarget } from '../../../../../shared/workspace-layout/terminal-surfaces/terminal-pane-reveal'
 
 /** Reveal through the workspace dispatcher on local/SSH/server/floating owners. Bare setActiveWorktree skips terminal view, sleeping resume and surface seeding, leaving parked SSH workspaces empty (#16731). Return false for unknown workspaces. */
-export function revealTerminalPane(target: TerminalPaneRevealTarget): boolean {
+export function revealTerminalPane(
+  target: TerminalPaneRevealTarget,
+  options?: { showWorkspaceList?: boolean }
+): boolean {
   // Why: a null hint would key SSH/runtime workspaces as local; resolve it like setActiveWorktree.
   const hostId =
     target.executionHostId ??
@@ -23,10 +26,14 @@ export function revealTerminalPane(target: TerminalPaneRevealTarget): boolean {
   ) {
     return true
   }
-  const activated = activateAndRevealWorkspace(
-    target.worktreeId,
-    target.executionHostId ? { executionHostId: target.executionHostId } : undefined
-  )
+  const activation =
+    target.executionHostId || options?.showWorkspaceList
+      ? {
+          ...(target.executionHostId ? { executionHostId: target.executionHostId } : {}),
+          ...(options?.showWorkspaceList ? { showWorkspaceList: true } : {})
+        }
+      : undefined
+  const activated = activateAndRevealWorkspace(target.worktreeId, activation)
   if (activated === false) {
     return false
   }

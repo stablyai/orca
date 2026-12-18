@@ -23,10 +23,10 @@ export function revealDashboardAgent(args: DashboardRevealAgentArgs): boolean {
       return false
     }
     if (
-      activateAndRevealWorkspace(
-        args.worktreeId,
-        owner ? { executionHostId: owner } : undefined
-      ) === false
+      activateAndRevealWorkspace(args.worktreeId, {
+        showWorkspaceList: true,
+        ...(owner ? { executionHostId: owner } : {})
+      }) === false
     ) {
       return false
     }
@@ -37,10 +37,13 @@ export function revealDashboardAgent(args: DashboardRevealAgentArgs): boolean {
       flashPane: true
     })
   }
-  return revealTerminalPane({
-    worktreeId: args.worktreeId,
-    tabId: args.tabId,
-    leafId: args.leafId,
-    executionHostId: args.executionHostId ?? null
-  })
+  return revealTerminalPane(
+    {
+      worktreeId: args.worktreeId,
+      tabId: args.tabId,
+      leafId: args.leafId,
+      executionHostId: args.executionHostId ?? null
+    },
+    { showWorkspaceList: true }
+  )
 }
