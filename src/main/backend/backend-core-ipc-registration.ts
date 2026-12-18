@@ -211,7 +211,12 @@ export function registerBackendCoreIpcHandlers(opts: RegisterBackendCoreIpcOptio
     getFolderWorkspacePathsById
   })
   configureRemoteAiVaultSessionDelete({ removePath })
-  registerLazyBackendIpcGroup(registrar, channelsByPrefix('aiVault:'), async (ipc) => {
+  const aiVaultChannels = [
+    'conversation:createReference',
+    'conversation:read',
+    ...channelsByPrefix('aiVault:')
+  ]
+  registerLazyBackendIpcGroup(registrar, aiVaultChannels, async (ipc) => {
     const [vault, search, del, scanner, searchCall, groupAccess] = await Promise.all([
       import('../ipc/ai-vault/ai-vault'),
       import('../ipc/ai-vault/ai-vault-search'),

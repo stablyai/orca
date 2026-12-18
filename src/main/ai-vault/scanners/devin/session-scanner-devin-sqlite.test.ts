@@ -9,6 +9,7 @@ import {
 } from '../../scan-lifecycle/ai-vault-scan-progress'
 import { scanAiVaultSessions } from '../../session-scanner'
 import { parseOpenCodeSqliteCaptureValue } from '../opencode/reader-transport/session-scanner-opencode-sqlite-worker-response'
+import { handleOpenCodeSqliteRequest } from '../opencode/reader-transport/session-scanner-opencode-sqlite-dispatch'
 import { devinDatabaseDiscoveries } from './session-scanner-devin-sources'
 import { openDevinSessionsFixture } from './session-scanner-devin-sqlite.test-fixture'
 import {
@@ -247,6 +248,65 @@ it('keeps a bounded preview but does not publish a partial capture for an oversi
       incomplete: true,
       messages: []
     })
+  } finally {
+    writer.close()
+  }
+})
+
+it('rejects incomplete Devin captures on reference-page reads instead of returning an empty page', async () => {
+  const writer = openFixture()
+  try {
+    writer.exec(`INSERT INTO sessions
+      (id, working_directory, backend_type, model, agent_mode, created_at, last_activity_at, main_chain_id)
+      VALUES
+        ('long', '/project', 'cloud', 'devin', 'smart', 1767225600, 1767225660, 20001),
+        ('short', '/project', 'cloud', 'devin', 'smart', 1767225600, 1767225660, 1);
+      WITH RECURSIVE chain(id) AS (SELECT 1 UNION ALL SELECT id+1 FROM chain WHERE id < 20001)
+      INSERT INTO message_nodes (session_id, node_id, parent_node_id, chat_message, created_at)
+      SELECT 'long', id, CASE WHEN id > 1 THEN id-1 END,
+        json_object('role', 'assistant', 'content', 'Turn ' || id), 1767225620 FROM chain;
+      INSERT INTO message_nodes (session_id, node_id, parent_node_id, chat_message, created_at)
+      VALUES ('short', 1, NULL, json_object('role', 'assistant', 'content', 'Complete turn'), 1767225620);`)
+
+    const referenceId = '12345678-1234-4234-8234-123456789abc'
+    const reference = `orca-conversation://reference/${referenceId}?host=local`
+
+    const incompleteResponse = await handleOpenCodeSqliteRequest({
+      id: 1,
+      kind: 'reference-page',
+      agent: 'devin',
+      dbPath,
+      sessionId: 'long',
+      platform: process.platform,
+      referenceId,
+      version: 'v1',
+      request: { reference }
+    })
+    expect(incompleteResponse).toEqual({
+      id: 1,
+      ok: false,
+      error: 'This conversation is too large to read completely from the source database.'
+    })
+
+    const completeResponse = await handleOpenCodeSqliteRequest({
+      id: 2,
+      kind: 'reference-page',
+      agent: 'devin',
+      dbPath,
+      sessionId: 'short',
+      platform: process.platform,
+      referenceId,
+      version: 'v1',
+      request: { reference }
+    })
+    expect(completeResponse.ok).toBe(true)
+    if (!completeResponse.ok) {
+      throw new Error(completeResponse.error)
+    }
+    const completeValue = completeResponse.value as {
+      page: { messages: { text: string }[] }
+    }
+    expect(completeValue.page.messages.map((message) => message.text)).toEqual(['Complete turn'])
   } finally {
     writer.close()
   }

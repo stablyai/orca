@@ -265,8 +265,7 @@ export async function readStreamingSessionFile<T>(args: {
   signal?: AbortSignal
   read: (lines: AsyncIterable<string>) => Promise<T>
 }): Promise<T> {
-  throwIfAiVaultScanCancelled(args.signal)
-  const lines = createInterface({ input: args.stream, crlfDelay: Infinity })
+  let lines: ReturnType<typeof createInterface> | null = null
   let closed = false
   const close = (): void => {
     if (closed) {
@@ -274,15 +273,19 @@ export async function readStreamingSessionFile<T>(args: {
     }
     closed = true
     args.stream.on('error', () => {})
-    lines.close()
-    args.stream.destroy()
     if (args.extraStream && args.extraStream !== args.stream) {
       args.extraStream.on('error', () => {})
+    }
+    lines?.close()
+    args.stream.destroy()
+    if (args.extraStream && args.extraStream !== args.stream) {
       args.extraStream.destroy()
     }
   }
   args.signal?.addEventListener('abort', close, { once: true })
   try {
+    throwIfAiVaultScanCancelled(args.signal)
+    lines = createInterface({ input: args.stream, crlfDelay: Infinity })
     return await args.read(lines)
   } catch (error) {
     throwIfAiVaultScanCancelled(args.signal)

@@ -9,6 +9,7 @@ import {
 } from './drafts/native-chat-composer-draft-store'
 import { clearNativeChatComposerDraftsForTests } from './drafts/native-chat-draft-reset'
 import {
+  CONVERSATION_REFERENCE_DRAG_TYPE,
   conversationReferenceUri,
   type ConversationReference
 } from '../../../../shared/conversation-reference'
@@ -16,7 +17,10 @@ import type {
   AttachmentInsertion,
   NativeChatComposerInput
 } from './composer/editor/native-chat-composer-input'
-import { forwardConversationReferenceDrop } from '@/lib/conversation-reference-drop-target'
+import {
+  conversationReferenceDropTarget,
+  forwardConversationReferenceDrop
+} from '@/lib/conversation-reference-drop-target'
 import AiVaultSessionDropLayer from '../tab-group/drag/AiVaultSessionDropLayer'
 import { AI_VAULT_SESSION_DRAG_TYPE } from '@/lib/agent-session/resume/history/ai-vault-session-drag'
 
@@ -209,6 +213,161 @@ it('shows the terminal pane notice for session-only drags dropped over a compose
     window.dispatchEvent(dropEvent)
     expect(errorToast).toHaveBeenCalledWith('Drop onto a terminal pane to resume this session.')
   } finally {
+    composer.remove()
+  }
+})
+
+function createMockDataTransfer(entries: Record<string, string>): DataTransfer {
+  return {
+    types: Object.keys(entries),
+    dropEffect: 'none',
+    getData: (type: string) => entries[type] ?? ''
+  } as unknown as DataTransfer
+}
+
+function createDragEvent(
+  type: 'dragover' | 'drop',
+  dataTransfer: DataTransfer,
+  x: number,
+  y: number
+): DragEvent {
+  const event = new Event(type, { bubbles: true, cancelable: true }) as DragEvent
+  Object.defineProperties(event, {
+    clientX: { value: x },
+    clientY: { value: y },
+    dataTransfer: { value: dataTransfer }
+  })
+  return event
+}
+
+it('forwards a history reference drop only once when multiple AiVaultSessionDropLayer instances are enabled', () => {
+  const composer = document.createElement('div')
+  composer.setAttribute('data-conversation-reference-drop', 'true')
+  composer.getBoundingClientRect = () =>
+    ({ left: 10, right: 200, top: 10, bottom: 100, width: 190, height: 90 }) as DOMRect
+  const composerChild = document.createElement('div')
+  composer.appendChild(composerChild)
+  document.body.appendChild(composer)
+
+  const receivedDrops: DragEvent[] = []
+  composer.addEventListener('drop', (event) => {
+    receivedDrops.push(event as DragEvent)
+  })
+
+  try {
+    render(
+      <>
+        <AiVaultSessionDropLayer worktreeId="wt-main" enabled />
+        <AiVaultSessionDropLayer worktreeId="wt-floating" enabled />
+      </>
+    )
+
+    const referenceTransfer = createMockDataTransfer({
+      [AI_VAULT_SESSION_DRAG_TYPE]: JSON.stringify({
+        agent: 'claude',
+        sessionId: 's-1',
+        command: 'claude'
+      }),
+      [CONVERSATION_REFERENCE_DRAG_TYPE]: JSON.stringify({
+        source: { kind: 'transcript', agent: 'claude', sessionId: 's-1' },
+        title: 'Earlier work',
+        executionHostId: 'local'
+      })
+    })
+
+    // Dropping on an overlay outside the composer forwards once across both window capture listeners.
+    const overlayDrop = createDragEvent('drop', referenceTransfer, 50, 50)
+    window.dispatchEvent(overlayDrop)
+    expect(receivedDrops).toHaveLength(1)
+    expect(receivedDrops[0]?.dataTransfer).toBe(referenceTransfer)
+
+    // Dropping directly on the composer preserves normal propagation and still delivers once.
+    const directDrop = createDragEvent('drop', referenceTransfer, 50, 50)
+    composerChild.dispatchEvent(directDrop)
+    expect(receivedDrops).toHaveLength(2)
+    expect(receivedDrops[1]).toBe(directDrop)
+  } finally {
+    composer.remove()
+  }
+})
+
+it('ignores a background composer obscured by a floating terminal surface while still matching an unobstructed composer', () => {
+  const composer = document.createElement('div')
+  composer.setAttribute('data-conversation-reference-drop', 'true')
+  composer.getBoundingClientRect = () =>
+    ({ left: 10, right: 300, top: 10, bottom: 200, width: 290, height: 190 }) as DOMRect
+  const composerInput = document.createElement('textarea')
+  composer.appendChild(composerInput)
+
+  const floatingPanel = document.createElement('div')
+  floatingPanel.setAttribute('data-floating-terminal-panel', '')
+  const floatingPane = document.createElement('div')
+  floatingPane.setAttribute('data-tab-group-body-id', 'floating-group-1')
+  floatingPane.setAttribute('data-worktree-id', 'wt-floating')
+  floatingPane.getBoundingClientRect = () =>
+    ({ left: 10, right: 200, top: 10, bottom: 200, width: 190, height: 190 }) as DOMRect
+  floatingPanel.appendChild(floatingPane)
+
+  document.body.appendChild(composer)
+  document.body.appendChild(floatingPanel)
+
+  const { container } = render(
+    <>
+      <AiVaultSessionDropLayer worktreeId="wt-main" enabled />
+      <AiVaultSessionDropLayer worktreeId="wt-floating" enabled />
+    </>
+  )
+  const layers = container.querySelectorAll<HTMLElement>(
+    '[data-ai-vault-session-drop-layer="true"]'
+  )
+  const mainLayer = layers[0]!
+  const floatingLayer = layers[1]!
+  for (const layer of [mainLayer, floatingLayer]) {
+    layer.getBoundingClientRect = () =>
+      ({ left: 0, right: 400, top: 0, bottom: 400, width: 400, height: 400 }) as DOMRect
+  }
+
+  const originalElementsFromPoint = document.elementsFromPoint
+  Object.defineProperty(document, 'elementsFromPoint', {
+    configurable: true,
+    value: (x: number, _y: number) =>
+      x < 200
+        ? [
+            floatingLayer,
+            floatingPane,
+            floatingPanel,
+            mainLayer,
+            composerInput,
+            composer,
+            document.body
+          ]
+        : [mainLayer, composerInput, composer, document.body]
+  })
+
+  try {
+    // Under the floating terminal panel (x=50), the obscured background composer must not match.
+    expect(conversationReferenceDropTarget({ x: 50, y: 50 })).toBeNull()
+
+    // Outside the floating panel (x=250), the unobstructed composer still matches through the drag overlay.
+    expect(conversationReferenceDropTarget({ x: 250, y: 50 })).toBe(composer)
+
+    const sessionTransfer = createMockDataTransfer({
+      [AI_VAULT_SESSION_DRAG_TYPE]: JSON.stringify({
+        agent: 'claude',
+        sessionId: 's-2',
+        command: 'claude'
+      })
+    })
+    const dragOverFloating = createDragEvent('dragover', sessionTransfer, 50, 50)
+    fireEvent(floatingLayer, dragOverFloating)
+    expect(sessionTransfer.dropEffect).toBe('copy')
+    expect(floatingLayer.querySelector('.tab-drop-overlay')).not.toBeNull()
+  } finally {
+    Object.defineProperty(document, 'elementsFromPoint', {
+      configurable: true,
+      value: originalElementsFromPoint
+    })
+    floatingPanel.remove()
     composer.remove()
   }
 })

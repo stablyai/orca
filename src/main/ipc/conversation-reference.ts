@@ -43,13 +43,18 @@ export function registerConversationReferenceHandlers(
   })
   ipc.handle('conversation:read', async (_event, input: unknown) => {
     const request = ConversationReferenceReadParams.parse(input)
-    return (
-      (await readLocalConversationReference(
-        request,
-        undefined,
-        ensureHost,
-        assertStructuredSessionAccess
-      )) ?? forwardConversationReference('conversation.read', request)
+    const page = await readLocalConversationReference(
+      request,
+      undefined,
+      ensureHost,
+      assertStructuredSessionAccess
     )
+    if (page) {
+      return page
+    }
+    if (request.localOnly) {
+      throw new Error('The referenced conversation is unavailable on its source host.')
+    }
+    return forwardConversationReference('conversation.read', request)
   })
 }

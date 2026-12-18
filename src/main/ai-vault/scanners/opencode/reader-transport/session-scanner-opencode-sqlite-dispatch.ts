@@ -134,12 +134,15 @@ export async function handleOpenCodeSqliteRequest(
           agent
         })
       )
-      if (!('incomplete' in capture && capture.incomplete)) {
-        for (const message of capture.messages) {
-          page.push(message)
-          if (page.done()) {
-            break
-          }
+      if ('incomplete' in capture && capture.incomplete) {
+        throw new Error(
+          'This conversation is too large to read completely from the source database.'
+        )
+      }
+      for (const message of capture.messages) {
+        page.push(message)
+        if (page.done()) {
+          break
         }
       }
       return {

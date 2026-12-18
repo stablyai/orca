@@ -4,7 +4,8 @@ import { registerConversationReferenceHandlers } from './conversation-reference'
 const mocks = vi.hoisted(() => ({
   listAiVaultSessions: vi.fn(),
   createLocalConversationReference: vi.fn(),
-  readLocalConversationReference: vi.fn()
+  readLocalConversationReference: vi.fn(),
+  forwardConversationReference: vi.fn()
 }))
 
 vi.mock('../ai-vault/listing/cached-session-list', () => ({
@@ -14,6 +15,10 @@ vi.mock('../ai-vault/listing/cached-session-list', () => ({
 vi.mock('../ai-vault/conversation-reference-reader', () => ({
   createLocalConversationReference: mocks.createLocalConversationReference,
   readLocalConversationReference: mocks.readLocalConversationReference
+}))
+
+vi.mock('../ai-vault/conversation-reference-routing', () => ({
+  forwardConversationReference: mocks.forwardConversationReference
 }))
 
 describe('conversation reference IPC handlers', () => {
@@ -110,5 +115,47 @@ describe('conversation reference IPC handlers', () => {
       ensureHost,
       assertAccess
     )
+  })
+
+  it('honors localOnly on IPC reads by returning local hits and rejecting local misses without forwarding', async () => {
+    mocks.forwardConversationReference.mockReset()
+    const handlers = new Map<string, (event: unknown, input: unknown) => Promise<unknown>>()
+    registerConversationReferenceHandlers({
+      handle: (channel, handler) => {
+        handlers.set(channel, handler as (event: unknown, input: unknown) => Promise<unknown>)
+      }
+    })
+    const read = handlers.get('conversation:read')!
+    const uri =
+      'orca-conversation://reference/12345678-1234-4234-8234-123456789abc?host=runtime:env-1'
+    const localPage = {
+      reference: { uri, title: 'Local copy', agent: 'claude' },
+      messages: [],
+      nextCursor: null,
+      warnings: []
+    }
+
+    mocks.readLocalConversationReference.mockResolvedValueOnce(localPage)
+    await expect(read(null, { reference: uri, localOnly: true })).resolves.toEqual(localPage)
+    expect(mocks.forwardConversationReference).not.toHaveBeenCalled()
+
+    mocks.readLocalConversationReference.mockResolvedValueOnce(null)
+    await expect(read(null, { reference: uri, localOnly: true })).rejects.toThrow(
+      'The referenced conversation is unavailable on its source host.'
+    )
+    expect(mocks.forwardConversationReference).not.toHaveBeenCalled()
+
+    const forwardedPage = {
+      reference: { uri, title: 'Remote copy', agent: 'claude' },
+      messages: [],
+      nextCursor: null,
+      warnings: []
+    }
+    mocks.readLocalConversationReference.mockResolvedValueOnce(null)
+    mocks.forwardConversationReference.mockResolvedValueOnce(forwardedPage)
+    await expect(read(null, { reference: uri })).resolves.toEqual(forwardedPage)
+    expect(mocks.forwardConversationReference).toHaveBeenCalledWith('conversation.read', {
+      reference: uri
+    })
   })
 })
