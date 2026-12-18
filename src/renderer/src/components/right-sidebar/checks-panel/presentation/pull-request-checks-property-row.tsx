@@ -56,12 +56,18 @@ function checkRank(c: PRCheckDetail): number {
 
 type Model = Omit<ChecksPanelActiveContentModel, 'titleInputRef'>
 
+/** Closed until the user opens it, whatever the check states; never opens by itself. */
+export function isChecksRowOpen(userOpen: boolean | null): boolean {
+  return userOpen === true
+}
+
 export function ChecksPropertyRow(p: { model: Model; coldChecks: boolean }) {
   const { model, coldChecks } = p
   const t = useTranslate()
   const listId = useId()
-  // Closed until clicked, whatever the check states; resets per review (this row is keyed per review).
-  const [open, setOpen] = useState(false)
+  // Resets per review (this row is keyed per review).
+  const [userOpen, setUserOpen] = useState<boolean | null>(null)
+  const open = isChecksRowOpen(userOpen)
   const [showAll, setShowAll] = useState(false)
   const [rerunning, setRerunning] = useState(false)
   const err = model.manualRefreshError ? null : model.checksError
@@ -205,7 +211,7 @@ export function ChecksPropertyRow(p: { model: Model; coldChecks: boolean }) {
         className={cn(GHOST_TRIGGER, 'max-w-[calc(100%+0.75rem)]')}
         aria-expanded={open}
         aria-controls={open ? listId : undefined}
-        onClick={() => setOpen(!open)}
+        onClick={() => setUserOpen(!open)}
       >
         <span className="truncate">
           {lead ? (

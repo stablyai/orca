@@ -10,11 +10,9 @@ import {
   isBunCompiledExecutable,
   isBunStandaloneRuntime
 } from '../../../shared/runtime/bun-compiled-executable'
+import { deleteEnvKeys } from '../../../shared/runtime/install-sibling-require'
 import {
-  deleteEnvKeys,
-  ORCA_APP_RESOURCES_PATH_ENV
-} from '../../../shared/runtime/install-sibling-require'
-import {
+  desktopAppResourcesPathEnv,
   ORCA_DESKTOP_BUN_AOT_RUNTIME_ENV,
   resolveDesktopBunAotRuntimePath
 } from '../../../shared/runtime/desktop-bun-aot-runtime'
@@ -38,7 +36,7 @@ import { daemonLogArgs } from './daemon-launch-paths'
 import { TERMINAL_SPAWN_ADMISSION_ARG } from '../admission/terminal-spawn-admission-mode'
 import { FD_CLOSING_EXEC_ARGS } from './daemon-fd-closing-exec'
 
-// Idle terminal polling churns short-lived strings; uncapped, V8 grows the young generation to 64 MB semispaces (~120 MB resident).
+// Cap young generation so idle polling does not grow into a 32-64 MB semi-space pair.
 export const DAEMON_V8_FLAGS = ['--max-semi-space-size=4'] as const
 /** Default readiness IPC budget; callers may allow longer. */
 export const DAEMON_CHILD_STARTUP_TIMEOUT_MS = 10_000
@@ -182,14 +180,6 @@ export function spawnDaemonChildProcess(
     !options.disableDesktopBunAot && !isBunCompiledExecutable() && !appImage && !extractedGeneration
       ? resolveDesktopBunAotRuntimePath()
       : null
-  const appResourcesPath =
-    desktopAotRuntime !== null
-      ? relocatedExecPath && process.platform === 'win32'
-        ? join(dirname(relocatedExecPath), 'resources')
-        : typeof process.resourcesPath === 'string' && process.resourcesPath.length > 0
-          ? process.resourcesPath
-          : undefined
-      : undefined
   const internalChild =
     (isBunAotExecutable() || desktopAotRuntime !== null) && !appImage && !extractedGeneration
       ? resolveOrcaInternalChildName(forkEntryPath)
@@ -206,9 +196,7 @@ export function spawnDaemonChildProcess(
     ...(desktopAotRuntime !== null && options.rustPtyHostBin && !process.env.ORCA_TERMINAL_HOST_BIN
       ? { ORCA_TERMINAL_HOST_BIN: options.rustPtyHostBin }
       : {}),
-    ...(appResourcesPath && !process.env[ORCA_APP_RESOURCES_PATH_ENV]
-      ? { [ORCA_APP_RESOURCES_PATH_ENV]: appResourcesPath }
-      : {})
+    ...(desktopAotRuntime !== null ? desktopAppResourcesPathEnv(relocatedExecPath) : {})
   }
   deleteEnvKeys(daemonEnv, [ORCA_DESKTOP_BUN_AOT_RUNTIME_ENV])
   if (isBunStandaloneRuntime() || desktopAotRuntime !== null) {
