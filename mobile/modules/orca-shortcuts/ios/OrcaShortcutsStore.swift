@@ -27,6 +27,8 @@ public struct OrcaShortcutSend: Codable, Sendable {
   public let bot: OrcaShortcutBot
   public let text: String
   public let createdAt: Double
+  /// The chat an unanswered try went to: the computer may already have the message.
+  public var triedSessionId: String?
 }
 
 public enum OrcaShortcutsStore {
@@ -68,7 +70,8 @@ public enum OrcaShortcutsStore {
     _ = try JSONDecoder().decode(OrcaShortcutBotSnapshot.self, from: data)
     lock.lock()
     defer { lock.unlock() }
-    try write(data, to: botsFile)
+    // Readable while locked: a saved shortcut looks its bot up before the phone is unlocked.
+    try write(data, to: botsFile, protection: .completeFileProtectionUntilFirstUserAuthentication)
   }
 
   public static func queueSend(bot: OrcaShortcutBot, text: String) throws {
@@ -77,8 +80,7 @@ public enum OrcaShortcutsStore {
       id: UUID().uuidString, bot: bot, text: text,
       createdAt: Date().timeIntervalSince1970 * 1000)
     do {
-      let sends = (read([OrcaShortcutSend].self, from: sendsFile) ?? []) + [send]
-      try write(JSONEncoder().encode(sends), to: sendsFile)
+      try writeSends(readSends() + [send])
     } catch {
       lock.unlock()
       throw error
@@ -87,19 +89,28 @@ public enum OrcaShortcutsStore {
     NotificationCenter.default.post(name: sendQueued, object: nil)
   }
 
-  static func pendingSendsJson() -> String {
+  static func pendingSendsJson() throws -> String {
     lock.lock()
     defer { lock.unlock() }
-    return (try? Data(contentsOf: sendsFile)).flatMap { String(data: $0, encoding: .utf8) } ?? "[]"
+    return String(decoding: try JSONEncoder().encode(readSends()), as: UTF8.self)
+  }
+
+  static func noteTry(id: String, sessionId: String?) throws {
+    lock.lock()
+    defer { lock.unlock() }
+    var sends = try readSends()
+    guard let index = sends.firstIndex(where: { $0.id == id }) else { return }
+    sends[index].triedSessionId = sessionId
+    try writeSends(sends)
   }
 
   static func finishSend(id: String) throws {
     lock.lock()
     defer { lock.unlock() }
-    let sends = read([OrcaShortcutSend].self, from: sendsFile) ?? []
+    let sends = try readSends()
     let rest = sends.filter { $0.id != id }
     if rest.count != sends.count {
-      try write(JSONEncoder().encode(rest), to: sendsFile)
+      try writeSends(rest)
     }
   }
 
@@ -108,8 +119,23 @@ public enum OrcaShortcutsStore {
     return try? JSONDecoder().decode(type, from: data)
   }
 
-  private static func write(_ data: Data, to file: URL) throws {
-    try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
-    try data.write(to: file, options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication])
+  /// Throws while the phone is locked, so waiting messages are never taken for an empty queue.
+  private static func readSends() throws -> [OrcaShortcutSend] {
+    guard FileManager.default.fileExists(atPath: sendsFile.path) else { return [] }
+    return try JSONDecoder().decode([OrcaShortcutSend].self, from: Data(contentsOf: sendsFile))
+  }
+
+  private static func writeSends(_ sends: [OrcaShortcutSend]) throws {
+    try write(JSONEncoder().encode(sends), to: sendsFile, protection: .completeFileProtection)
+  }
+
+  private static func write(_ data: Data, to file: URL, protection: Data.WritingOptions) throws {
+    var folder = directory
+    try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+    // Like the pairing keys, messages and bot names stay on this phone.
+    var values = URLResourceValues()
+    values.isExcludedFromBackup = true
+    try folder.setResourceValues(values)
+    try data.write(to: file, options: [.atomic, protection])
   }
 }

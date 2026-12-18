@@ -11,6 +11,8 @@ import type { BotOthersWork } from '../../../src/shared/bots/bot-others-work'
 // Every screen reads a host's bots from here, so the list, a link and a bot's sheet show one answer.
 type HostBotsEntry = {
   bots: readonly PhoneBot[]
+  /** False when the host's Bots switch is off: its list is then empty, though its bots remain. */
+  enabled: boolean
   hideBotCreated: boolean
   /** The status the host list rolled up for each bot, which its header shows too. */
   statusByBotId: ReadonlyMap<string, BotRowStatus>
@@ -56,14 +58,16 @@ export function subscribeHostBots(listener: () => void): () => void {
 export function publishHostBots(
   key: string,
   read: Pick<HostBotsEntry, 'bots' | 'hideBotCreated'> &
-    Partial<Pick<HostBotsEntry, 'needsYou' | 'connectorStatus' | 'threadReplies'>>
+    Partial<Pick<HostBotsEntry, 'enabled' | 'needsYou' | 'connectorStatus' | 'threadReplies'>>
 ): void {
   const { bots, hideBotCreated, needsYou = {}, connectorStatus, threadReplies = false } = read
+  const { enabled = true } = read
   for (const bot of bots) {
     botHostKeys.set(bot, key)
   }
   entries.set(key, {
     bots,
+    enabled,
     hideBotCreated,
     needsYou,
     connectorStatus,
@@ -123,9 +127,10 @@ export function readListedHostBots(key: string): readonly PhoneBot[] {
   return entries.get(key)?.bots ?? []
 }
 
-/** Every host's bots as last read, by listing key; a host not yet read this launch is missing. */
+/** Every host's bots as last read, by listing key; a host not yet read this launch, or with Bots
+ *  switched off, is missing. */
 export function readAllListedHostBots(): ReadonlyMap<string, readonly PhoneBot[]> {
-  return new Map([...entries].map(([key, entry]) => [key, entry.bots]))
+  return new Map([...entries].flatMap(([key, { bots, enabled }]) => (enabled ? [[key, bots]] : [])))
 }
 
 /** The listing key this exact bot object was published under; copies have none. */

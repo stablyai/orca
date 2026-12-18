@@ -1,6 +1,6 @@
 import { OrcaShortcuts } from '../../modules/orca-shortcuts/src/index'
 import { readAllListedHostBots, subscribeHostBots } from '../bots/host-bot-store'
-import { loadHosts } from '../host-catalog/host-store'
+import { loadStoredHostProfiles } from '../host-catalog/host-metadata-store'
 import {
   shortcutBot,
   shortcutBotSnapshotSchema,
@@ -24,7 +24,12 @@ function savedBots(): readonly ShortcutBot[] {
 
 /** Shortcuts' bot list, read as the app has the hosts now; null when it hasn't changed. */
 async function nextShortcutBots(): Promise<ShortcutBot[] | null> {
-  const names = new Map((await loadHosts()).map((host) => [host.id, host.name]))
+  // Saved pairings, so a computer whose key can't be read right now keeps its bots.
+  const paired = await loadStoredHostProfiles()
+  if (!paired) {
+    return null
+  }
+  const names = new Map(paired.map((host) => [host.id, host.name]))
   const listed = readAllListedHostBots()
   const fresh = [...listed].flatMap(([key, bots]) => {
     const place = shortcutBotsPlace(key)
@@ -50,10 +55,10 @@ async function nextShortcutBots(): Promise<ShortcutBot[] | null> {
 }
 
 /** Saves each computer's bots for the Shortcuts bot picker and List Bots, which run without JS. */
-export function startShortcutBotSnapshot(): () => void {
+export function startShortcutBotSnapshot(): { schedule: () => void; stop: () => void } {
   const native = OrcaShortcuts
   if (!native) {
-    return () => {}
+    return { schedule: () => {}, stop: () => {} }
   }
   let timer: ReturnType<typeof setTimeout> | null = null
   let saving = Promise.resolve()
@@ -78,10 +83,13 @@ export function startShortcutBotSnapshot(): () => void {
   const unsubscribe = subscribeHostBots(schedule)
   // Also on launch, so a computer unpaired while Orca was closed leaves the list.
   schedule()
-  return () => {
-    unsubscribe()
-    if (timer !== null) {
-      clearTimeout(timer)
+  return {
+    schedule,
+    stop: () => {
+      unsubscribe()
+      if (timer !== null) {
+        clearTimeout(timer)
+      }
     }
   }
 }

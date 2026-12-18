@@ -50,7 +50,7 @@ struct SendMessageToBotIntent: AppIntent {
     "Send Message to Bot", comment: "Shortcuts action title")
   static var description = IntentDescription(
     LocalizedStringResource(
-      "Opens Orca and sends a message to the bot's Home Chat. If the computer is offline, the message waits in that chat until it's back.",
+      "Opens Orca and sends a message to the bot's Home Chat. If the computer is offline, the message waits in Orca and is sent the next time Orca is open and connected.",
       comment: "Shortcuts action description"))
   // Sending needs the paired connection, which only the running app has.
   static var openAppWhenRun = true
@@ -79,6 +79,8 @@ struct SendMessageToBotIntent: AppIntent {
 }
 
 struct ListBotsIntent: AppIntent {
+  // Bot and computer names aren't for whoever picks up a locked phone.
+  static var authenticationPolicy = IntentAuthenticationPolicy.requiresAuthentication
   static var title = LocalizedStringResource("List Bots", comment: "Shortcuts action title")
   static var description = IntentDescription(
     LocalizedStringResource(

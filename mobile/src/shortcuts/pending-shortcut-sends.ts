@@ -1,4 +1,3 @@
-import { useSyncExternalStore } from 'react'
 import * as z from 'zod'
 import { OrcaShortcuts } from '../../modules/orca-shortcuts/src/index'
 import { shortcutBotSchema } from './shortcut-bots'
@@ -7,7 +6,8 @@ const shortcutSendSchema = z.object({
   id: z.string().min(1),
   bot: shortcutBotSchema,
   text: z.string().min(1),
-  createdAt: z.number()
+  createdAt: z.number(),
+  triedSessionId: z.string().min(1).optional()
 })
 
 const sendIdSchema = z.object({ id: z.string().min(1) })
@@ -16,78 +16,68 @@ export type ShortcutSend = z.output<typeof shortcutSendSchema>
 
 // Held outside React, so a send survives the router remounting.
 let sends: readonly ShortcutSend[] = []
-// Sends whose bot the router has opened and is delivering, or that wait for its computer.
-const opened = new Set<string>()
+// Done with while the phone was locked, when the saved queue couldn't be changed.
+const finished = new Set<string>()
 const listeners = new Set<() => void>()
 
-function notify(): void {
+function changed(next: readonly ShortcutSend[]): void {
+  sends = next
   listeners.forEach((listener) => listener())
 }
 
-// A new list, so the router re-renders and moves its head past a send just opened or reopened.
-function notifyOpenedChanged(): void {
-  sends = [...sends]
-  notify()
-}
-
-function subscribe(listener: () => void): () => void {
+export function subscribeShortcutSends(listener: () => void): () => void {
   listeners.add(listener)
   return () => listeners.delete(listener)
 }
 
-/** Reads what Shortcuts queued natively; one that can't be read is dropped rather than retried forever. */
-export function refreshShortcutSends(): void {
-  const native = OrcaShortcuts
-  if (!native) {
-    return
-  }
-  let raw: unknown
-  try {
-    raw = JSON.parse(native.pendingSends())
-  } catch {
-    raw = []
-  }
-  const next: ShortcutSend[] = []
-  for (const entry of Array.isArray(raw) ? raw : []) {
-    const parsed = shortcutSendSchema.safeParse(entry)
-    const unreadable = parsed.success ? null : sendIdSchema.safeParse(entry)
-    if (parsed.success) {
-      next.push(parsed.data)
-    } else if (unreadable?.success) {
-      native.finishSend(unreadable.data.id)
-    }
-  }
-  sends = next
-  notify()
+/** What Shortcuts queued and isn't done with, oldest first. */
+export function pendingShortcutSends(): readonly ShortcutSend[] {
+  return sends
 }
 
-export function useShortcutSends(): readonly ShortcutSend[] {
-  return useSyncExternalStore(
-    subscribe,
-    () => sends,
-    () => sends
+function dropSaved(id: string): void {
+  try {
+    OrcaShortcuts?.finishSend(id)
+    finished.delete(id)
+  } catch {
+    finished.add(id)
+  }
+}
+
+/** Reads what Shortcuts queued natively; one that can't be parsed is dropped, not retried forever. */
+export function refreshShortcutSends(): void {
+  let saved: unknown
+  try {
+    saved = JSON.parse(OrcaShortcuts?.pendingSends() ?? '[]')
+  } catch {
+    // Locked: read again when Orca is next in front.
+    return
+  }
+  const next: ShortcutSend[] = []
+  for (const entry of Array.isArray(saved) ? saved : []) {
+    const id = sendIdSchema.safeParse(entry).data?.id
+    const send = shortcutSendSchema.safeParse(entry).data
+    if (send && !finished.has(send.id)) {
+      next.push(send)
+    } else if (id) {
+      dropSaved(id)
+    }
+  }
+  changed(next)
+}
+
+/** Saved before the message goes, so a lost answer is remembered even if Orca is closed. */
+export function noteShortcutSendTried(id: string, sessionId: string | null): void {
+  OrcaShortcuts?.noteTry(id, sessionId)
+  changed(
+    sends.map((send) =>
+      send.id === id ? { ...send, triedSessionId: sessionId ?? undefined } : send
+    )
   )
 }
 
-export function markShortcutSendOpened(id: string): void {
-  opened.add(id)
-  notifyOpenedChanged()
-}
-
-export function unmarkShortcutSendOpened(id: string): void {
-  if (opened.delete(id)) {
-    notifyOpenedChanged()
-  }
-}
-
-export function isShortcutSendOpened(id: string): boolean {
-  return opened.has(id)
-}
-
-/** Done with: put in its bot's Home Chat, or refused with an alert. */
+/** Done with: taken by the bot's computer, or given up on with an alert. */
 export function finishShortcutSend(id: string): void {
-  OrcaShortcuts?.finishSend(id)
-  opened.delete(id)
-  sends = sends.filter((send) => send.id !== id)
-  notify()
+  dropSaved(id)
+  changed(sends.filter((send) => send.id !== id))
 }

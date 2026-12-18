@@ -33,8 +33,12 @@ public class OrcaShortcutsModule: Module {
       try OrcaShortcutsStore.saveBotsJson(json)
     }
 
-    Function("pendingSends") { () -> String in
-      OrcaShortcutsStore.pendingSendsJson()
+    Function("pendingSends") { () throws -> String in
+      try OrcaShortcutsStore.pendingSendsJson()
+    }
+
+    Function("noteTry") { (id: String, sessionId: String?) throws in
+      try OrcaShortcutsStore.noteTry(id: id, sessionId: sessionId)
     }
 
     Function("finishSend") { (id: String) throws in

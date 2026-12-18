@@ -16,7 +16,7 @@
     "Message a Bot" : {
       "comment" : "App Shortcut title"
     },
-    "Opens Orca and sends a message to the bot's Home Chat. If the computer is offline, the message waits in that chat until it's back." : {
+    "Opens Orca and sends a message to the bot's Home Chat. If the computer is offline, the message waits in Orca and is sent the next time Orca is open and connected." : {
       "comment" : "Shortcuts action description"
     },
     "Send Message to Bot" : {
