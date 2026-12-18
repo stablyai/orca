@@ -74,5 +74,5 @@ it('connects a running distro without leave to boot it', async () => {
   const prepared = prepareWslMoveHost(deps, distro)
   await vi.advanceTimersByTimeAsync(0)
   expect(await prepared).toBe('ready')
-  expect(connect).toHaveBeenCalledWith(distro, { noBoot: true })
+  expect(connect).toHaveBeenCalledWith(distro, { noBoot: true, background: true })
 })
