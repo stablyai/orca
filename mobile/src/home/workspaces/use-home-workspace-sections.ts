@@ -1,10 +1,12 @@
 import { useQueries, type QueryObserverResult } from '@tanstack/react-query'
 import { useCallback, useMemo } from 'react'
 import { folderWorkspaceKey } from '../../../../src/shared/workspace/identity/workspace-scope'
-import { getRepoExecutionHostId } from '../../../../src/shared/execution-host/execution-host'
+import {
+  getRepoExecutionHostId,
+  LOCAL_EXECUTION_HOST_ID
+} from '../../../../src/shared/execution-host/execution-host'
 import { resolveHostDisplay } from '../../../../src/shared/execution-host/host-display-resolution'
 import { indexHiddenProjects } from '../../../../src/shared/project/catalog/hidden-projects'
-import { LOCAL_EXECUTION_HOST_ID } from '../../../../src/shared/execution-host/execution-host'
 import { summarizeActiveWorkspaceFilters } from '../../../../src/shared/workspace-view/workspace-row-filters'
 import {
   HOST_LIST_TARGET,
