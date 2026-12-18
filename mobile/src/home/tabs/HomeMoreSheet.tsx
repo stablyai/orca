@@ -1,6 +1,6 @@
 import { Lock, Settings } from 'lucide-react-native'
 import { memo, useCallback, useImperativeHandle, useMemo, useRef, useState, type Ref } from 'react'
-import { Text, View } from 'react-native'
+import { Alert, Text, View } from 'react-native'
 import Animated, {
   useAnimatedRef,
   useAnimatedScrollHandler,
@@ -11,6 +11,7 @@ import { LIST_LEADING_INSET, ListGroup, ListRow } from '../../components/list/Li
 import { SheetHeader } from '../../components/nav-bar/SheetHeader'
 import { DragReorderList } from '../../components/reorder/DragReorderList'
 import { setDragReorderScrollEnabled } from '../../components/reorder/drag-reorder-scroll-lock'
+import { translate } from '../../i18n/mobile-i18n'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import { spacing, type } from '../../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
@@ -33,6 +34,12 @@ type Entry = HomeDestinationId | typeof IN_MORE
 
 const entryKey = (entry: Entry) => entry
 const isDestinationEntry = (entry: Entry): entry is HomeDestinationId => entry !== IN_MORE
+
+function saveOrder(order: readonly HomeDestinationId[]) {
+  setHomeTabOrder(order, () => {
+    Alert.alert(translate('home.more.saveFailed', 'Could not save tab order. Previous order restored.'))
+  })
+}
 
 type OpenItem = (id: HomeBarItemId | 'settings') => void
 type SheetProps = {
@@ -96,7 +103,7 @@ export function HomeMoreSheet({
               ? undefined
               : {
                   label: t('home.more.resetOrder', 'Reset'),
-                  onPress: () => setHomeTabOrder(HOME_DESTINATIONS)
+                  onPress: () => saveOrder(HOME_DESTINATIONS)
                 }
           }
           trailing={{ label: t('common.done', 'Done'), onPress: onClose }}
@@ -211,7 +218,7 @@ const DestinationList = memo(function DestinationList({
           scrollContentHeight={scrollContentHeight}
           onDragActiveChange={onDragActiveChange}
           onDragOrderChange={(keys) => onPreview(orderOf(keys))}
-          onReorder={(keys) => setHomeTabOrder(orderOf(keys))}
+          onReorder={(keys) => saveOrder(orderOf(keys))}
           renderRow={(entry) =>
             entry === IN_MORE ? (
               <View style={styles.split}>

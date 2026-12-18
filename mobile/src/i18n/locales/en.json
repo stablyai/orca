@@ -1092,6 +1092,7 @@
       "artifactsNeedsComputer": "Connect a computer with Artifacts to see them",
       "inMore": "In More",
       "reorderExplainer": "Drag to reorder. The top 3 show in your tab bar.",
+      "saveFailed": "Could not save tab order. Previous order restored.",
       "resetOrder": "Reset"
     }
   },

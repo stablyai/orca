@@ -61,7 +61,7 @@ export function MobileHomeNavigation(props: {
     () => () => {
       artifactRequest.current++
     },
-    [props.focused, hostIds]
+    [props.focused, props.active, hostIds]
   )
 
   const open = (id: HomeBarItemId | 'settings') => {

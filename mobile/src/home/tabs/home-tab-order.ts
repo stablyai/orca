@@ -48,7 +48,8 @@ export const isDefaultHomeTabOrder = (order: readonly HomeDestinationId[]): bool
 
 let current: readonly HomeDestinationId[] = HOME_DESTINATIONS
 // A choice made while the saved one is still loading wins over the stale read.
-let chosenThisLaunch = false
+let revision = 0
+let saved = current
 let writeChain: Promise<void> = Promise.resolve()
 const listeners = new Set<() => void>()
 
@@ -63,20 +64,29 @@ function publish(next: readonly HomeDestinationId[]): void {
 export function seedHomeTabOrder(read: Promise<string | null>): void {
   void read.then(
     (raw) => {
-      if (!chosenThisLaunch && raw !== null) {
-        publish(decodeHomeTabOrder(raw))
+      if (revision === 0 && raw !== null) {
+        saved = decodeHomeTabOrder(raw)
+        publish(saved)
       }
     },
     () => undefined
   )
 }
 
-export function setHomeTabOrder(next: readonly HomeDestinationId[]): void {
-  chosenThisLaunch = true
+export function setHomeTabOrder(next: readonly HomeDestinationId[], onFailure: () => void): void {
+  const change = ++revision
   publish(next)
-  writeChain = writeChain
-    .then(() => AsyncStorage.setItem(HOME_TAB_ORDER_KEY, JSON.stringify(next)))
-    .catch((error: unknown) => console.warn('Tab order could not be saved', error))
+  writeChain = writeChain.then(async () => {
+    try {
+      await AsyncStorage.setItem(HOME_TAB_ORDER_KEY, JSON.stringify(next))
+      saved = next
+    } catch {
+      if (change === revision) {
+        publish(saved)
+        onFailure()
+      }
+    }
+  })
 }
 
 function subscribe(listener: () => void): () => void {
