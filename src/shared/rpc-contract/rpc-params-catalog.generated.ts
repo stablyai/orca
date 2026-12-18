@@ -167,6 +167,7 @@ import {
 import {
   ArtifactsDeleteParams,
   ListOptions,
+  MobileArtifactListParams,
   SourceRequest,
   WriteRequest
 } from './artifacts/artifacts-params'
@@ -1467,6 +1468,8 @@ export const RPC_PARAMS_BY_METHOD = {
   'artifacts.delete': ArtifactsDeleteParams,
   'artifacts.getPublishedLink': SourceRequest,
   'artifacts.list': ListOptions,
+  'artifacts.mobileAvailability': null,
+  'artifacts.mobileList': MobileArtifactListParams,
   'artifacts.publish': WriteRequest,
   'artifacts.share': WriteRequest,
   'artifacts.unshare': SourceRequest,
