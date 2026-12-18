@@ -23053,8 +23053,6 @@
       },
       "agentSurface": {
         "chat": {
-          "shortLabel": "Chat",
-          "shortDescription": "Rendered messages and diffs",
           "label": "Chat UI",
           "description": "Agents reply in a chat, with rendered messages and diffs.",
           "recommended": "Recommended",
@@ -23062,7 +23060,6 @@
           "noneDetected": "None of your detected agents work in Chat UI."
         },
         "terminal": {
-          "shortDescription": "Each agent’s own CLI",
           "label": "Terminal",
           "description": "Each agent's own CLI, exactly as it ships. Works with every CLI agent."
         },
@@ -34724,7 +34721,12 @@
         "qrGeneric": "Could not connect to {{service}}.",
         "appAlreadyLinkedHost": "This {{service}} app is already connected on {{host}}. Disconnect it there, or use a separate app.",
         "appAlreadyLinkedLocal": "This {{service}} app is already connected on this computer. Disconnect it first, or use a separate app.",
-        "appAlreadyLinked": "This {{service}} app is already connected on another computer. Disconnect it there, or use a separate app."
+        "appAlreadyLinked": "This {{service}} app is already connected on another computer. Disconnect it there, or use a separate app.",
+        "manualGeneric": "Could not connect to {{service}}. Try again.",
+        "apiRefused": "{{service}} refused the connection: {{reason}}",
+        "platformPolicy": "{{service}} blocked this app (platform policy).",
+        "botFeatureDisabled": "Turn on the bot feature for this app in the {{service}} developer console.",
+        "network": "Couldn't reach {{service}} (network or proxy)."
       },
       "whoCanAsk": {
         "peopleIn": "People in {{org}}",
