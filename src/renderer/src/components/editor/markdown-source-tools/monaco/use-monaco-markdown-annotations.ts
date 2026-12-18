@@ -20,7 +20,10 @@ import type { WorkspaceResource } from '@/lib/workspace/ownership/workspace-copy
 import { toast } from 'sonner'
 import { useTranslate } from '@/i18n/use-translate'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
-import { isMarkdownComment } from '@/lib/source-control/review/comments/diff-comment-compat'
+import {
+  getDiffCommentSource,
+  isMarkdownComment
+} from '@/lib/source-control/review/comments/diff-comment-compat'
 import {
   formatMarkdownReviewNotes,
   getMarkdownReviewHighlightedText
@@ -103,7 +106,7 @@ export function useMonacoMarkdownAnnotations(params: {
     )
     return (allDiffComments ?? []).filter(
       (c) =>
-        (language === 'markdown' ? isMarkdownComment(c) : c.source === 'file') &&
+        getDiffCommentSource(c) === (language === 'markdown' ? 'markdown' : 'file') &&
         matchesPath(c.filePath)
     )
   }, [allDiffComments, language, relativePath, worktreeId])

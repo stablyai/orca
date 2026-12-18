@@ -27,6 +27,13 @@ it('retains a source-file note and its captured text through concurrent metadata
     'File: src/legacy.ts\nSource: file\nLines: 3-5\nExcerpt:\n> const token = read()\n> return token\nUser comment: "Handle \\"missing\\" input.\\nKeep the old format."'
   )
   const edited = { ...restored, body: 'New feedback', updatedAt: 2 }
+  const legacyView = { ...restored, source: 'diff' as const }
+  expect(
+    applyDiffCommentWrite([restored], {
+      diffCommentsBase: [legacyView],
+      diffComments: [{ ...legacyView, body: 'New feedback', updatedAt: 2 }]
+    })
+  ).toEqual([edited])
   expect(
     applyDiffCommentWrite([concurrent, edited], { deliveredDiffCommentSnapshots: [restored] })
   ).toEqual([concurrent, edited])

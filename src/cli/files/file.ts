@@ -1,6 +1,7 @@
 import { getFileOpenPosition } from './file-open-position'
 import type { RuntimeWorktreeRecord } from '../../shared/worktree/catalog/runtime-worktree-contracts'
 import { formatDiffComments } from '../../shared/file-review/diff-comments-format'
+import { getDiffCommentSource } from '../../shared/file-review/diff-comment-source'
 import type { GitStatusEntry } from '../../shared/git/status/git-status-types'
 import { stagedRenameSource } from '../../shared/git/status/git-status-staged-rename-source'
 import type { RuntimeFileOpenResult } from '../../shared/file-access/runtime-editor-file-open'
@@ -141,14 +142,15 @@ export const FILE_HANDLERS: Record<string, CommandHandler> = {
       worktree,
       matchFolderWorkspaces: true
     })
-    const annotations = (result.result.worktree.diffComments ?? []).filter(
-      (note) => !note.sentAt && (note.source === 'file' || note.source === 'markdown')
-    )
+    const annotations = (result.result.worktree.diffComments ?? []).flatMap((note) => {
+      const source = getDiffCommentSource(note)
+      return note.sentAt || source === 'diff' ? [] : [{ ...note, source }]
+    })
     printResult(
       { ...result, result: { worktree: result.result.worktree.id, annotations } },
       ctx.json,
       ({ annotations }) =>
-        annotations.length > 0 ? formatDiffComments(annotations) : 'No unsent file annotations.'
+        annotations.length > 0 ? formatDiffComments(annotations) : 'No file annotations to review.'
     )
   },
   'file open': async (ctx) => {

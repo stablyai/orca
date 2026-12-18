@@ -26840,7 +26840,8 @@
       "notWritable": "The {{target}} agent did not accept the notes.",
       "selectedSubmitFailed": "The notes may already be pasted in the selected terminal, but Orca could not submit them.",
       "activeSubmitFailed": "The notes may already be pasted in the active terminal, but Orca could not submit them.",
-      "notWritableSelection": "The {{target}} agent did not accept the selection."
+      "notWritableSelection": "The {{target}} agent did not accept the selection.",
+      "terminalSubmitted": "Notes submitted to the terminal. Check the conversation to confirm delivery."
     },
     "dictation": {
       "stoppedAfterSilenceSeconds": "Stopped after {{seconds}} seconds of silence",

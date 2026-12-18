@@ -8,7 +8,10 @@ import {
   runningAgentSendTargetAgentType
 } from '../../../lib/agent-session/messaging/running-agent-targets'
 import { translate } from '@/i18n/i18n'
-import { activeAgentNotesSendFailureMessage } from '@/lib/agent-session/messaging/terminal/active-agent-note-send-result'
+import {
+  activeAgentNotesSendFailureMessage,
+  terminalNotesSubmittedMessage
+} from '@/lib/agent-session/messaging/terminal/active-agent-note-send-result'
 import { createUiActivityActions } from './ui-slice-activity-actions'
 import { selectKnownWorktreeById } from '../../workspaces/selection/known-worktree-selection'
 import { combinedUncommittedDiffId } from '../editor/git/open-combined-diff'
@@ -298,7 +301,9 @@ export function createUiAgentActions(
         request_kind: 'followup'
       })
       toast.success(
-        translate('auto.store.slices.ui.66e3bd7ce6', 'Sent to {{value0}}', { value0: label })
+        target.kind === 'terminal'
+          ? terminalNotesSubmittedMessage()
+          : translate('auto.store.slices.ui.66e3bd7ce6', 'Sent to {{value0}}', { value0: label })
       )
       get().closeAgentSendPopoverTargetMode(mode.id, mode.instanceId)
       return true

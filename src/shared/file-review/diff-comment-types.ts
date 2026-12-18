@@ -24,7 +24,7 @@ export type DiffComment = {
   id: string
   worktreeId: string
   filePath: string
-  /** Undefined means a legacy diff note. */
+  /** On disk, 'markdown' is the compatible value for editor notes. Undefined is a legacy diff note. */
   source?: DiffCommentSource
   /** Text captured when creating a source-file or Markdown note, when available. */
   selectedText?: string

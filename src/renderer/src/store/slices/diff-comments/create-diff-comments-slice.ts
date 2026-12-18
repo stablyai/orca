@@ -26,6 +26,7 @@ import {
   showSentNotesStillListedToast
 } from './sent-notes-still-listed-toast'
 import { readOwnedDiffComments, type DiffCommentOwner } from './diff-comment-owner'
+import { getDiffCommentSource } from '../../../../../shared/file-review/diff-comment-source'
 
 export type DiffCommentsSlice = {
   getDiffComments: (worktreeId: string | null | undefined) => DiffComment[]
@@ -115,6 +116,7 @@ export const createDiffCommentsSlice: StateCreator<AppState, [], [], DiffComment
     }
     const comment: DiffComment = normalizeDiffComment({
       ...input,
+      source: input.source === 'file' ? 'markdown' : input.source,
       id: createNonSecureContextUuid(),
       createdAt: Date.now()
     })
@@ -189,7 +191,12 @@ export const createDiffCommentsSlice: StateCreator<AppState, [], [], DiffComment
     }
     // Why: some launch paths report one success twice; only unchanged notes not already being removed need the host.
     const pending = filterRevisionsStillListed(
-      comments.filter((snapshot) => !cleanupsInFlight.has(diffCommentSendKey(owner, snapshot))),
+      comments.filter(
+        (snapshot) =>
+          // Keep the source-file copy: a terminal write doesn't prove the agent recorded the note.
+          getDiffCommentSource(snapshot) !== 'file' &&
+          !cleanupsInFlight.has(diffCommentSendKey(owner, snapshot))
+      ),
       shown
     )
     if (pending.length === 0) {

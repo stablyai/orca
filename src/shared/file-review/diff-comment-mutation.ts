@@ -98,7 +98,11 @@ export function mergeDiffCommentMutation(
     if (!after) {
       return []
     }
-    return [JSON.stringify(before) === JSON.stringify(after) ? comment : after]
+    if (JSON.stringify(before) === JSON.stringify(after)) {
+      return [comment]
+    }
+    // Older phones can submit 'diff' when editing a file note saved by a preview build.
+    return [comment.source === 'file' ? { ...after, source: comment.source } : after]
   })
   const currentIds = new Set(current.map((comment) => comment.id))
   const added = requested.filter(

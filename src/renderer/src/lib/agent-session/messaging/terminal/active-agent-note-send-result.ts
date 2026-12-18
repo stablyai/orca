@@ -52,6 +52,13 @@ export type ActiveAgentNotesSendResult = {
   code?: ActiveAgentNotesSendFailureCode
 }
 
+export function terminalNotesSubmittedMessage(): string {
+  return translate(
+    'components.agentNotes.terminalSubmitted',
+    'Notes submitted to the terminal. Check the conversation to confirm delivery.'
+  )
+}
+
 export function activeAgentNotesSendFailureMessage(
   status: ActiveAgentNotesSendStatus,
   options: {

@@ -1,17 +1,13 @@
-import type {
-  DiffComment,
-  DiffCommentSource
-} from '../../../../../../shared/file-review/diff-comment-types'
+import type { DiffComment } from '../../../../../../shared/file-review/diff-comment-types'
+import { getDiffCommentSource } from '../../../../../../shared/file-review/diff-comment-source'
 
-export function getDiffCommentSource(comment: Pick<DiffComment, 'source'>): DiffCommentSource {
-  return comment.source ?? 'diff'
-}
+export { getDiffCommentSource }
 
 export function isDiffComment(comment: Pick<DiffComment, 'source'>): boolean {
-  return getDiffCommentSource(comment) === 'diff'
+  return !comment.source || comment.source === 'diff'
 }
 
-export function isMarkdownComment<T extends Pick<DiffComment, 'source'>>(
+export function isMarkdownComment<T extends Pick<DiffComment, 'source' | 'filePath'>>(
   comment: T
 ): comment is T & { source: 'markdown' } {
   return getDiffCommentSource(comment) === 'markdown'
