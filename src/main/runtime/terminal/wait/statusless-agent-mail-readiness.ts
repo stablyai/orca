@@ -14,10 +14,14 @@ import { hasQuietReadyScreen } from './tui-idle-evidence'
 import { ptyTuiIdleEvidence, type TuiIdleEvidenceSource } from './tui-idle-evidence-source'
 
 const MAX_DISCOVERY_ATTEMPTS = 3
+// agy omits status titles; Codex reports OSC 7501 only on change, so it is silent at rest after a reattach.
+function isStatuslessAtRestAgent(agent: TerminalAgent | null): agent is 'antigravity' | 'codex' {
+  return agent === 'antigravity' || agent === 'codex'
+}
 
 /** Tracks bounded foreground-agent discovery attempts per PTY with per-attempt tokens so stale
  *  completions never clobber newer attempts and plain shells never poll indefinitely. */
-export class AntigravityDiscoveryRetries {
+export class StatuslessAgentDiscoveryRetries {
   private readonly attemptsByPtyId = new Map<string, number>()
   private readonly inFlightTokenByPtyId = new Map<string, number>()
   private readonly reservedByPtyId = new Map<string, DeferredReservedTypesByMailbox | undefined>()
@@ -85,20 +89,20 @@ export class AntigravityDiscoveryRetries {
   }
 }
 
-export type AntigravityQuietComposerDeps = {
+export type QuietComposerDeps = {
   getPaneTerminalAgent: (ptyId: string) => TerminalAgent | null
   readCaughtUpRuledScreen: (ptyId: string) => RuledScreen | null
   tuiIdleEvidenceSource: TuiIdleEvidenceSource
 }
 
-export type AntigravityMailAdmissionDeps = AntigravityQuietComposerDeps & {
+export type StatuslessMailAdmissionDeps = QuietComposerDeps & {
   getPty: (ptyId: string) => RuntimePtyWorktreeRecord | undefined
   hasDeliverableMail: (ptyId: string, reservedByMailbox?: DeferredReservedTypesByMailbox) => boolean
   refreshForegroundAgent: (ptyId: string) => Promise<boolean>
   isAgentSettledForDelivery: (ptyId: string) => boolean
   markLiveIdleWithoutDelivering: (ptyId: string, title: string) => void
   armDeliveryRecheck: (ptyId: string, reservedByMailbox?: DeferredReservedTypesByMailbox) => void
-  discoveryRetries: AntigravityDiscoveryRetries
+  discoveryRetries: StatuslessAgentDiscoveryRetries
 }
 
 export function isStatuslessPty(
@@ -107,15 +111,13 @@ export function isStatuslessPty(
   return !pty.lastAgentStatusObservedLive || pty.lastAgentStatus === null
 }
 
-/** Whether a statusless Antigravity pane shows its own quiet, caught-up ready composer. */
-export function hasQuietAntigravityComposer(
+/** Whether a statusless agy or Codex pane shows its own quiet, caught-up ready composer. */
+export function hasQuietStatuslessComposer(
   pty: RuntimePtyWorktreeRecord,
-  deps: AntigravityQuietComposerDeps
+  deps: QuietComposerDeps
 ): boolean {
-  if (
-    deps.getPaneTerminalAgent(pty.ptyId) !== 'antigravity' ||
-    !deps.readCaughtUpRuledScreen(pty.ptyId)
-  ) {
+  const agent = deps.getPaneTerminalAgent(pty.ptyId)
+  if (!isStatuslessAtRestAgent(agent) || !deps.readCaughtUpRuledScreen(pty.ptyId)) {
     return false
   }
   const evidence = ptyTuiIdleEvidence(deps.tuiIdleEvidenceSource, pty, () =>
@@ -123,31 +125,31 @@ export function hasQuietAntigravityComposer(
   )
   return hasQuietReadyScreen(
     evidence.record,
-    'antigravity',
+    agent,
     evidence.readQuietReadyBodyEvidence,
     evidence.quiescenceMs
   )
 }
 
-type AntigravityMailPreparationOptions = {
+type StatuslessMailPreparationOptions = {
   freshTrigger: boolean
   reservedByMailbox?: DeferredReservedTypesByMailbox
   onIdentified: (reservedByMailbox?: DeferredReservedTypesByMailbox) => void
 }
 
-/** Admit a statusless Antigravity terminal with deliverable mail once its quiet composer settles,
+/** Admit a statusless agy or Codex terminal with deliverable mail once its quiet composer settles,
  *  or arm a recheck / bounded foreground discovery when it is not ready or not yet identified. */
-export function prepareUnverifiedAntigravityMail(
+export function prepareUnverifiedStatuslessMail(
   ptyId: string,
-  deps: AntigravityMailAdmissionDeps,
-  options: AntigravityMailPreparationOptions
+  deps: StatuslessMailAdmissionDeps,
+  options: StatuslessMailPreparationOptions
 ): void {
   const pty = deps.getPty(ptyId)
   if (!pty?.connected || !isStatuslessPty(pty)) {
     return
   }
   const agent = deps.getPaneTerminalAgent(ptyId)
-  if (agent !== 'antigravity' && agent !== null) {
+  if (agent !== null && !isStatuslessAtRestAgent(agent)) {
     return
   }
   if (!deps.hasDeliverableMail(ptyId, options.reservedByMailbox)) {
@@ -169,7 +171,7 @@ export function prepareUnverifiedAntigravityMail(
         return
       }
       const { shouldRetry, reservedByMailbox } = outcome
-      if (currentAgent === 'antigravity') {
+      if (isStatuslessAtRestAgent(currentAgent)) {
         options.onIdentified(reservedByMailbox)
       } else if (
         shouldRetry &&
@@ -187,20 +189,21 @@ export function prepareUnverifiedAntigravityMail(
     return
   }
   deps.discoveryRetries.reset(ptyId)
-  if (hasQuietAntigravityComposer(pty, deps) && deps.isAgentSettledForDelivery(ptyId)) {
-    // agy can omit status titles; its own ready paint must also authorize the notice's Enter.
+  if (hasQuietStatuslessComposer(pty, deps) && deps.isAgentSettledForDelivery(ptyId)) {
+    // With no live status, the agent's own ready paint must also authorize the notice's Enter.
     deps.markLiveIdleWithoutDelivering(ptyId, pty.lastOscTitle ?? '')
   } else {
+    // Neither agent reports its draft or dialog clearing, so poll the held pane until it reads ready.
     deps.armDeliveryRecheck(ptyId, options.reservedByMailbox)
   }
 }
 
-/** Run Antigravity's pre-delivery announcement dismissal and statusless-pane admission together. */
-export function prepareAntigravityMailForDelivery(
+/** Run agy's pre-delivery announcement dismissal and statusless-pane admission together. */
+export function prepareStatuslessMailForDelivery(
   ptyId: string,
-  deps: AntigravityMailAdmissionDeps & AntigravityMailAnnouncementDismissDeps,
-  options: AntigravityMailPreparationOptions
+  deps: StatuslessMailAdmissionDeps & AntigravityMailAnnouncementDismissDeps,
+  options: StatuslessMailPreparationOptions
 ): void {
   dismissAntigravityMailAnnouncement(ptyId, deps, options.reservedByMailbox)
-  prepareUnverifiedAntigravityMail(ptyId, deps, options)
+  prepareUnverifiedStatuslessMail(ptyId, deps, options)
 }
