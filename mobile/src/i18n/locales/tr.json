@@ -548,7 +548,13 @@
       "scheduling": "Planlanıyor",
       "scheduled": "Planlandı",
       "opensDetails": "Ayrıntıları açar",
-      "loadedSkill": "{{value0}} becerisi yüklendi"
+      "loadedSkill": "{{value0}} becerisi yüklendi",
+      "checkingSubagents": "Alt ajanlar kontrol ediliyor",
+      "checkedSubagents": "Alt ajanlar kontrol edildi",
+      "stoppingSubagent": "Bir alt ajan durduruluyor",
+      "stoppedSubagent": "Bir alt ajan durduruldu",
+      "stoppingSubagents": "Tüm alt ajanlar durduruluyor",
+      "stoppedSubagents": "Tüm alt ajanlar durduruldu"
     },
     "nativeChatUserMessageFold": {
       "loadFailed": "Tam mesajı yeniden yükle",

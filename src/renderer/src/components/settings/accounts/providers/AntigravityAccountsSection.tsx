@@ -134,7 +134,8 @@ export function AntigravityAccountsSection({
   const signIn = useAntigravityChatSignInControls({
     owner,
     label,
-    disabled: !chatsHere || agyInstalled !== true
+    disabled: !chatsHere || agyInstalled !== true,
+    onStart: () => setActionError(null)
   })
   const directory = useContext(ProviderDirectory)
   // A pick moves new chats between agy's own home and Orca's, which the description follows.
