@@ -3,9 +3,13 @@ import { homedir } from 'node:os'
 import { join } from 'node:path'
 import { readdir } from 'node:fs/promises'
 import { isDefinitiveAbsence } from '../../shared/errors/definitive-filesystem-absence'
+import { resolveAbsoluteDirOverride } from '../../shared/file-access/absolute-dir-override'
 
-const CLAUDE_PROJECTS_DIR = join(homedir(), '.claude', 'projects')
-const CLAUDE_TRANSCRIPTS_DIR = join(homedir(), '.claude', 'transcripts')
+function claudeConfigHomeDirs(): string[] {
+  const defaultHome = join(homedir(), '.claude')
+  const configHome = resolveAbsoluteDirOverride(process.env.CLAUDE_CONFIG_DIR, defaultHome)
+  return configHome === defaultHome ? [defaultHome] : [configHome, defaultHome]
+}
 
 async function walkJsonlFiles(dirPath: string): Promise<string[]> {
   const entries = await readdir(dirPath, { withFileTypes: true }).catch((error: unknown) => {
@@ -45,7 +49,13 @@ export function claudeProfileTranscriptDirs(): string[] {
 export async function listClaudeTranscriptFiles(
   profileDirs = claudeProfileTranscriptDirs()
 ): Promise<string[]> {
-  const roots = new Set([CLAUDE_PROJECTS_DIR, CLAUDE_TRANSCRIPTS_DIR, ...profileDirs])
+  const roots = new Set([
+    ...claudeConfigHomeDirs().flatMap((home) => [
+      join(home, 'projects'),
+      join(home, 'transcripts')
+    ]),
+    ...profileDirs
+  ])
   const files = await Promise.all([...roots].map((root) => walkJsonlFiles(root)))
   return [...new Set(files.flat())].sort()
 }
