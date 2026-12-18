@@ -1,6 +1,7 @@
 // @vitest-environment happy-dom
 import { act, cleanup, renderHook } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { emitWorkspaceCleanupRunFinishedWindowEvent } from '@/components/workspace-cleanup/events/workspace-cleanup-run-finished-window-event'
 import type { AiVaultListResult } from '../../../../../../shared/ai-vault/contracts/ai-vault-types'
 import {
   ALL_EXECUTION_HOSTS_SCOPE,
@@ -305,4 +306,38 @@ it('hides the sidebar on a paired delete until a post-delete scan publishes', as
   expect(view.result.current.scanResult).not.toBeNull()
   view.unmount()
   expect(deleted).toBeUndefined()
+})
+
+it('keeps a pre-cleanup snapshot hidden through a late result and a cancelled rescan', async () => {
+  const view = renderHook(() =>
+    useAiVaultSessionRefresh([], LOCAL_EXECUTION_HOST_ID, 250, false, 'transient-local')
+  )
+  const result = { ...hostIssueResult(), issues: [] }
+  await answerScan(result)
+  expect(view.result.current.scanResult).not.toBeNull()
+  act(() => {
+    void view.result.current.refresh()
+    emitWorkspaceCleanupRunFinishedWindowEvent({
+      environmentId: null,
+      run: {
+        id: 'cleanup',
+        trigger: 'run-now',
+        startedAt: 1,
+        finishedAt: 2,
+        counts: { removed: 1, archived: 0, kept: 0, failed: 0 },
+        freedBytes: 10,
+        chatHistory: { deleted: 1, failed: 0, freedBytes: 10 }
+      }
+    })
+  })
+  expect(view.result.current.scanResult).toBeNull()
+  await answerScan(result)
+  expect(view.result.current.scanResult).toBeNull()
+  await answerScan({ ...result, cancelled: true })
+  expect(view.result.current.scanResult).toBeNull()
+  act(() => {
+    void view.result.current.refresh()
+  })
+  await answerScan(result)
+  expect(view.result.current.scanResult).not.toBeNull()
 })

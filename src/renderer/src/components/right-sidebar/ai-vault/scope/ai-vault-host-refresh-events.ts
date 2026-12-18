@@ -104,11 +104,14 @@ export function useAiVaultSessionHostRefreshEvents(
   // Workspace cleanup can delete transcripts of deleted workspaces while this list is open.
   useEffect(
     () =>
-      onWorkspaceCleanupRunFinished(({ run }) => {
+      onWorkspaceCleanupRunFinished(({ environmentId, run }) => {
         if ((run.chatHistory?.deleted ?? 0) > 0) {
+          if (environmentId === null) {
+            invalidateTransient?.()
+          }
           void refresh({ background: true, force: false, poll: true })
         }
       }),
-    [refresh]
+    [invalidateTransient, refresh]
   )
 }
