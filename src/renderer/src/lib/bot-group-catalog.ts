@@ -1,4 +1,4 @@
-import type { BotGroup } from '../../../shared/bots/bot-group'
+import { findBotGroupRoom, type BotGroup } from '../../../shared/bots/bot-group'
 import { waitForPromiseWithSignal } from '../../../shared/concurrency/abort-signal-reason'
 import { botGroupRoomLabel } from './bot-group-room-label'
 import { refreshBotHostGroups } from './bot-group-list'
@@ -15,10 +15,17 @@ import { cancelPendingBotThreadOpen } from './agent-session/open/bot-thread-open
 import { cancelPendingChatOpen } from './agent-session/open/chat-open-intent'
 import { activateAndRevealFolderWorkspaceWithOutcome } from './workspace/activation/worktree-activation'
 import type { AppState } from '../store/types'
-import { selectFrontTab } from '../store/slices/tabs/active-tab-selection'
+import {
+  selectActiveTabForWorktree,
+  selectFrontTab
+} from '../store/slices/tabs/active-tab-selection'
 
 /** The tab of one room in the group: the original room's, or a thread's. */
-function roomTab(state: AppState, group: Pick<BotGroup, 'folderWorkspaceId'>, roomId: string) {
+export function roomTab(
+  state: AppState,
+  group: Pick<BotGroup, 'folderWorkspaceId'>,
+  roomId: string
+) {
   return state.unifiedTabsByWorktree[folderWorkspaceKey(group.folderWorkspaceId)]?.find(
     (tab) => tab.contentType === 'room' && tab.entityId === roomId
   )
@@ -34,12 +41,24 @@ function showRoomTab(workspace: string, tabId: string): void {
   state.setActiveTabType('agent-session', workspace)
 }
 
-/** Opens the group's home and focuses one room's tab there, the original room's unless a thread is
- *  named, adding the tab the first time. */
-export async function openBotGroup(group: BotGroup, threadId?: string): Promise<void> {
+/** Opens the group's home and focuses one room's tab there — the named thread, the thread left in
+ *  front when coming back from elsewhere, else the main room. Resolves with the room it opened. */
+export async function openBotGroup(group: BotGroup, threadId?: string): Promise<string> {
   cancelPendingBotThreadOpen()
   cancelPendingChatOpen()
-  await openBotGroupRoom(group, threadId ?? group.id, botGroupRoomLabel(group, threadId))
+  const state = useAppStore.getState()
+  // Read before activation moves the window here. Already in front, the named room wins.
+  const front =
+    threadId === undefined
+      ? selectActiveTabForWorktree(state, folderWorkspaceKey(group.folderWorkspaceId))
+      : undefined
+  const frontThreadId =
+    front?.contentType === 'room' && front !== selectFrontTab(state)
+      ? findBotGroupRoom([group], front.entityId)?.threadId
+      : undefined
+  const roomId = threadId ?? frontThreadId ?? group.id
+  await openBotGroupRoom(group, roomId, botGroupRoomLabel(group, threadId ?? frontThreadId))
+  return roomId
 }
 
 /** A new thread in the group, opened in its own room tab beside the others. */
