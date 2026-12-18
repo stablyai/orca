@@ -6,7 +6,10 @@ import {
   type AgentTrustLaunchContext,
   type AgentTrustSpawnFields
 } from './agent-workspace-trust'
-import { AGENT_TRUST_KEYED_BY_START_FOLDER } from './execution-host-workspace-trust'
+import {
+  AGENT_TRUST_KEYED_BY_START_FOLDER,
+  shouldPreTrustSessionWorkspace
+} from './execution-host-workspace-trust'
 import type { Repo } from '../../../shared/repository/repo-types'
 import type { AgentSessionExecutionLocation } from '../../../shared/agent-session/lifecycle/agent-session-record'
 import { parseWorkspaceKey } from '../../../shared/workspace/identity/workspace-scope'
@@ -143,4 +146,25 @@ export async function applyStructuredChatWorkspaceTrust(
     connectionId: null,
     ...(args.codexHome ? { codexHome: args.codexHome } : {})
   })
+}
+
+type ChatPreTrustStore = AgentWorkspaceTrustRepoLookup & {
+  getSettings: () => AgentWorkspaceTrustSetting
+  getFolderWorkspace?: (folderWorkspaceId: string) => { folderPath: string } | undefined
+}
+
+/** Orca's chat pre-trust policy for one launch, read from the store when the chat starts. */
+export function chatWorkspacePreTrust(
+  store: () => ChatPreTrustStore
+): (location: AgentSessionExecutionLocation) => Promise<boolean> {
+  return (location) =>
+    shouldPreTrustSessionWorkspace({
+      location,
+      globalEnabled: store().getSettings()?.agentWorkspaceTrustEnabled,
+      repoDecision:
+        location.workspaceKind === 'folder'
+          ? undefined
+          : agentWorkspaceTrustDecisionForWorkspace(location.workspaceId, store()),
+      resolveFolderPath: (folderId) => store().getFolderWorkspace?.(folderId)?.folderPath
+    })
 }

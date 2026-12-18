@@ -11,6 +11,8 @@ import type {
 import { fetchActiveClaudeRateLimits } from '../providers/claude/claude-active-usage-fetch'
 import { fetchCodexRateLimits } from '../providers/codex/codex-fetcher'
 import { fetchKimiRateLimits } from '../providers/kimi/kimi-fetcher'
+import { readKimchiUsageAuth } from '../providers/kimchi/kimchi-auth'
+import { fetchKimchiRateLimits } from '../providers/kimchi/kimchi-fetcher'
 import { RateLimitService } from './rate-limit-service'
 
 const { unavailable } = vi.hoisted(() => ({
@@ -35,6 +37,8 @@ vi.mock('../providers/opencode-go/opencode-go-usage-source-selection', () => ({
   fetchOpenCodeGoUsage: unavailable('opencode-go')
 }))
 vi.mock('../providers/kimi/kimi-fetcher', () => ({ fetchKimiRateLimits: vi.fn() }))
+vi.mock('../providers/kimchi/kimchi-auth', () => ({ readKimchiUsageAuth: vi.fn() }))
+vi.mock('../providers/kimchi/kimchi-fetcher', () => ({ fetchKimchiRateLimits: vi.fn() }))
 vi.mock('../providers/minimax/minimax-fetcher', () => ({
   fetchMiniMaxRateLimits: unavailable('minimax')
 }))
@@ -77,6 +81,13 @@ beforeEach(() => {
   vi.mocked(fetchActiveClaudeRateLimits).mockReset().mockImplementation(unavailable('claude'))
   vi.mocked(fetchCodexRateLimits).mockReset().mockImplementation(unavailable('codex'))
   vi.mocked(fetchKimiRateLimits).mockReset().mockImplementation(unavailable('kimi'))
+  vi.mocked(readKimchiUsageAuth).mockReset()
+  vi.mocked(readKimchiUsageAuth).mockResolvedValue({
+    status: 'missing',
+    error: 'No Kimchi sign-in'
+  })
+  vi.mocked(fetchKimchiRateLimits).mockReset()
+  vi.mocked(fetchKimchiRateLimits).mockImplementation(unavailable('kimchi'))
 })
 
 afterEach(() => {

@@ -110,6 +110,7 @@ const NATIVE_CHAT_AGENT_PROFILES: Record<NativeChatAgent, NativeChatAgentProfile
     skipsSharedSkillFolders: true,
     keepsScannedSkills: true
   },
+  kimchi: null,
   // Both report their user and project skills as `skill:<name>`, at rest too.
   kimi: null,
   // Kiro loads `.kiro/skills` only (never `.agents/skills`) and reports skills once a session starts.

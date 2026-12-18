@@ -209,6 +209,7 @@ function createAcpAdapter(
       ...deps.acpLaunchCommand,
       resolveLaunchArgs: () => deps.resolveLaunchArgs(spec.agent),
       dataDirectory: deps.stateDirectory,
+      ...(deps.preTrustWorkspace ? { preTrustWorkspace: deps.preTrustWorkspace } : {}),
       ...optionalBackgroundCompaction(deps.nativeChatBackgroundCompaction),
       logger: deps.logger
     })

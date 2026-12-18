@@ -46,6 +46,7 @@ const USAGE_PROVIDER_IDS: Record<UsageProviderKey, ProviderRateLimits['provider'
   gemini: 'gemini',
   opencodeGo: 'opencode-go',
   kimi: 'kimi',
+  kimchi: 'kimchi',
   minimax: 'minimax',
   grok: 'grok',
   antigravity: 'antigravity',

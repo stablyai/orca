@@ -21,7 +21,7 @@ export function readTurnlessPost(
 ): TurnlessPost {
   // A transcript session_start carries resume identity while idle.
   if (
-    (source === 'pi' || source === 'prime-agent' || source === 'jcode') &&
+    (source === 'pi' || source === 'kimchi' || source === 'prime-agent' || source === 'jcode') &&
     eventName === 'session_start' &&
     evidence.hasProviderSession
   ) {

@@ -173,7 +173,7 @@ const CASES: Case[] = [
   [AG_GATE, 'antigravitySignedOut', `${NA} Sign in with \`agy\` to report this account’s quota.`],
   [AG_GATE, 'antigravityRefreshCancelled', 'Antigravity usage refresh was cancelled.'],
   [
-    '../service/service-full-cycle-application.ts',
+    '../service/service-zcode-cycle-state.ts',
     'zcodeAccountChanged',
     'ZCode Coding Plan account changed during refresh'
   ]

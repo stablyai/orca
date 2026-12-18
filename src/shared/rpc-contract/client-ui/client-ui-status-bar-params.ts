@@ -9,6 +9,7 @@ export const StatusBarItem = lazyZodSchema(() =>
     'antigravity',
     'opencode-go',
     'kimi',
+    'kimchi',
     'minimax',
     'grok',
     'cursor',
@@ -33,6 +34,7 @@ const StatusBarUsageFormat = lazyZodSchema(() =>
         gemini: z.string().optional(),
         'opencode-go': z.string().optional(),
         kimi: z.string().optional(),
+        kimchi: z.string().optional(),
         minimax: z.string().optional(),
         grok: z.string().optional(),
         antigravity: z.string().optional(),
@@ -52,6 +54,7 @@ export const ClientUiStatusBarFields = {
   statusBarItems: lazyZodSchema(() => z.array(StatusBarItem).optional()),
   _portsStatusBarDefaultAdded: OptionalBoolean,
   _kimiStatusBarDefaultAdded: OptionalBoolean,
+  _kimchiStatusBarDefaultAdded: OptionalBoolean,
   _minimaxStatusBarDefaultAdded: OptionalBoolean,
   // Legacy flag from before PR #50137; older clients still send it.
   _antigravityStatusBarDefaultAdded: OptionalBoolean,

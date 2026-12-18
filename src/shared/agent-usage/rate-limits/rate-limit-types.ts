@@ -148,6 +148,7 @@ export type ProviderRateLimits = {
     | 'gemini'
     | 'opencode-go'
     | 'kimi'
+    | 'kimchi'
     | 'minimax'
     | 'grok'
     | 'antigravity'
@@ -287,6 +288,7 @@ export type RateLimitState = {
   gemini: ProviderRateLimits | null
   opencodeGo: ProviderRateLimits | null
   kimi: ProviderRateLimits | null
+  kimchi: ProviderRateLimits | null
   minimax: ProviderRateLimits | null
   grok: ProviderRateLimits | null
   antigravity: ProviderRateLimits | null

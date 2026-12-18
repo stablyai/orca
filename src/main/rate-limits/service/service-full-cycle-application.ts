@@ -1,5 +1,7 @@
 import { RateLimitServiceFullCyclePreparation } from './service-full-cycle-preparation'
+import { resolveZcodeCycleState } from './service-zcode-cycle-state'
 import { isZcodeUsageCredentialCurrent } from '../providers/zcode/zcode-usage-credentials'
+import { resolveKimchiCycleState, settleKimchiCycleReading } from './service-kimchi-cycle-state'
 import { settleSiblingProviderResult } from './service-sibling-provider-result'
 import { hasKnownProvenanceChange } from './service-result-policy'
 import { resolveMuseCycleState, startMuseUsageFetch } from './service-muse-usage-fetch'
@@ -200,11 +202,13 @@ export abstract class RateLimitServiceFullCycleApplication extends RateLimitServ
             reading: this.state.codex
           }
         : null
-    const [geminiSettled, cursorSettled, zcodeSettled] = await Promise.all([
+    const [geminiSettled, cursorSettled, kimchiSettled, zcodeSettled] = await Promise.all([
       prepared.geminiResultPromise,
       prepared.cursorResultPromise,
+      prepared.kimchiResultPromise,
       prepared.zcodeResultPromise
     ])
+    const kimchi = await settleKimchiCycleReading(kimchiSettled)
     if (signal.aborted) {
       deepseekTask.restoreIfAborted()
       return
@@ -217,33 +221,33 @@ export abstract class RateLimitServiceFullCycleApplication extends RateLimitServ
       prepared.zcodeGeneration === this.zcodeFetchGeneration
     const gemini = settleSiblingProviderResult('gemini', geminiSettled)
     const cursor = settleSiblingProviderResult('cursor', cursorSettled)
-    const settledZcode = settleSiblingProviderResult('zcode', zcodeSettled)
-    const zcode =
-      shouldApplyZcode && !isZcodeUsageCredentialCurrent(settledZcode)
-        ? {
-            ...settledZcode,
-            status: 'unavailable' as const,
-            session: null,
-            weekly: null,
-            monthly: null,
-            error: 'ZCode Coding Plan account changed during refresh'
-          }
-        : settledZcode
     // Discard Cursor stale usage only for a known account change; unidentified transient failures retain their last reading.
     const cursorAccountChanged = hasKnownProvenanceChange(previousState.cursor, cursor)
-    const previousZcodeAccount = previousState.zcode?.usageMetadata?.authProvenance
-    const sameZcodeAccount =
-      previousZcodeAccount !== undefined &&
-      previousZcodeAccount === zcode.usageMetadata?.authProvenance
     if (shouldApplyGemini) {
       this.trackActiveFailureStreak('gemini', gemini)
     }
     if (shouldApplyCursor) {
       this.trackActiveFailureStreak('cursor', cursor)
     }
-    if (shouldApplyZcode) {
-      this.trackActiveFailureStreak('zcode', zcode)
-    }
+    const nextKimchi = resolveKimchiCycleState(
+      prepared.kimchiFetchGated,
+      kimchi,
+      previousState.kimchi,
+      {
+        applyStalePolicy: (fresh, prev) => this.applyStalePolicy(fresh, prev),
+        onSettled: (reading) => this.trackActiveFailureStreak('kimchi', reading)
+      }
+    )
+    const zcode = resolveZcodeCycleState({
+      shouldApply: shouldApplyZcode,
+      configChanged: prepared.zcodeConfigChanged,
+      settled: settleSiblingProviderResult('zcode', zcodeSettled),
+      isCredentialCurrent: isZcodeUsageCredentialCurrent,
+      previous: previousState.zcode,
+      current: this.state.zcode,
+      applyStalePolicy: (fresh, prev) => this.applyStalePolicy(fresh, prev),
+      onSettled: (reading) => this.trackActiveFailureStreak('zcode', reading)
+    })
     this.updateState({
       ...this.state,
       gemini: shouldApplyGemini
@@ -254,13 +258,8 @@ export abstract class RateLimitServiceFullCycleApplication extends RateLimitServ
           ? cursor
           : this.applyStalePolicy(cursor, previousState.cursor)
         : this.state.cursor,
-      zcode: !shouldApplyZcode
-        ? this.state.zcode
-        : prepared.zcodeConfigChanged
-          ? zcode
-          : zcode.status === 'error' && !sameZcodeAccount
-            ? zcode
-            : this.applyStalePolicy(zcode, previousState.zcode)
+      kimchi: nextKimchi,
+      zcode
     })
 
     // Published separately so slow CLI probes never delay the sibling batch above.

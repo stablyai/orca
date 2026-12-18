@@ -39,7 +39,8 @@ const location: AgentSessionExecutionLocation = {
 
 describe('agentSessionSignInAccountEnv', () => {
   it('sets the account home exactly as the chat launch does for a home set in Settings', async () => {
-    const base = { HOME: '/home/u', PATH: '/usr/bin' }
+    // A sign-in terminal inherits this host's HOME, which a pinned home (Kimchi's) is derived from.
+    const base = { HOME: homedir(), PATH: '/usr/bin' }
     const pinned = new Map<string, string>()
     for (const spec of ACP_LAUNCH_SPECS) {
       if (!('accountHomeVariable' in spec.account.pin)) {
@@ -63,6 +64,7 @@ describe('agentSessionSignInAccountEnv', () => {
     expect(pinned.get('kimi')).toBe('/alt/home')
     expect(pinned.get('gemini')).toBe('/alt/home')
     expect(pinned.get('goose')).toBe('/alt/home')
+    expect(pinned.get('kimchi')).toBe(join(homedir(), '.config', 'kimchi', 'harness'))
   })
 
   it("sets Pi's directory as the chat's launch does", () => {

@@ -18,6 +18,7 @@ import {
   isAnyUsageProviderFetching,
   isUsageEmptyState
 } from './status-bar-provider-visibility'
+import { collectStatusRosterProviders } from './status-bar-provider-roster'
 import {
   getUsageProviderAccountsSectionId,
   usageRowSignInOpensSettings
@@ -31,7 +32,6 @@ import {
 import { useProviderUsageRefresh } from '../usage/UsageRefreshButton'
 import { useUsageMachine } from '../usage/use-usage-host-options'
 import { usageAreaSurface } from '../../../../../shared/agent-usage/display/usage-machine'
-import { sortUsageRosterProviders } from '../usage/usage-headline-sections'
 import { useTranslate } from '@/i18n/use-translate'
 import { appStoreActions } from '@/store/actions'
 
@@ -117,6 +117,7 @@ export function useStatusBarController(floatingTerminalOpen: boolean) {
   const visibleCodex = getVisibleUsageProvider('codex', rateLimits.codex, usageSettings)
   const visibleGemini = getVisibleUsageProvider('gemini', rateLimits.gemini, usageSettings)
   const visibleKimi = getVisibleUsageProvider('kimi', rateLimits.kimi, usageSettings)
+  const visibleKimchi = getVisibleUsageProvider('kimchi', rateLimits.kimchi, usageSettings)
   const visibleAntigravity = getVisibleUsageProvider(
     'antigravity',
     rateLimits.antigravity,
@@ -149,6 +150,8 @@ export function useStatusBarController(floatingTerminalOpen: boolean) {
       rateLimits.antigravityTarget,
       usageSettings.antigravityConfigured
     )
+  // Kimchi's saved API key can provide usage independently of CLI detection.
+  const showKimchi = visibleKimchi !== null && statusBarItems.includes('kimchi')
   // MiniMax supports cookie/API-key usage without an installed CLI.
   const showMiniMax = visibleMiniMax !== null && statusBarItems.includes('minimax')
   const showGrok = showCliProvider('grok', visibleGrok)
@@ -176,23 +179,22 @@ export function useStatusBarController(floatingTerminalOpen: boolean) {
   const showFloatingTerminalToggle =
     floatingTerminalEnabled && floatingTerminalTriggerLocation === 'status-bar'
   // Respect per-item visibility and match the Usage popover's order so non-readings clip first.
-  const rosterProviders = sortUsageRosterProviders(
-    [
-      showClaude ? visibleClaude : null,
-      showCodex ? visibleCodex : null,
-      showGemini ? visibleGemini : null,
-      showAntigravity ? visibleAntigravity : null,
-      showOpencodeGo ? visibleOpencodeGo : null,
-      showKimi ? visibleKimi : null,
-      showMiniMax ? visibleMiniMax : null,
-      showGrok ? visibleGrok : null,
-      showCursor ? visibleCursor : null,
-      showCopilot ? visibleCopilot : null,
-      showZcode ? visibleZcode : null,
-      showMuse ? visibleMuse : null,
-      showDeepSeek ? visibleDeepSeek : null
-    ].filter((p): p is ProviderRateLimits => p !== null)
-  )
+  const rosterProviders = collectStatusRosterProviders([
+    { visible: visibleClaude, show: showClaude },
+    { visible: visibleCodex, show: showCodex },
+    { visible: visibleGemini, show: showGemini },
+    { visible: visibleAntigravity, show: showAntigravity },
+    { visible: visibleOpencodeGo, show: showOpencodeGo },
+    { visible: visibleKimi, show: showKimi },
+    { visible: visibleKimchi, show: showKimchi },
+    { visible: visibleMiniMax, show: showMiniMax },
+    { visible: visibleGrok, show: showGrok },
+    { visible: visibleCursor, show: showCursor },
+    { visible: visibleCopilot, show: showCopilot },
+    { visible: visibleZcode, show: showZcode },
+    { visible: visibleMuse, show: showMuse },
+    { visible: visibleDeepSeek, show: showDeepSeek }
+  ])
   const hasVisibleUsageMeters = rosterProviders.length > 0
   const usageSurface = usageAreaSurface({
     pickedMachine: usageMachine.pickedHostId,

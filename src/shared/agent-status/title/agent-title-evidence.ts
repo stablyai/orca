@@ -26,7 +26,8 @@ import { stripLeadingAgentTitleDecorationOrEmpty } from './agent-title-decoratio
 import {
   getPiCompatibleSyntheticAgentLabel,
   getPiCompatibleTitleBrand,
-  isLegacyPiCompatibleTitle
+  isLegacyPiCompatibleTitle,
+  piCompatibleTerminalAgent
 } from './providers/pi-compatible-synthetic-title'
 import { isDshTerminalTitle } from './providers/dsh-terminal-title'
 import { hasQoderTitleLabelPayload, isQoderTerminalTitle } from './providers/qoder-terminal-title'
@@ -194,11 +195,9 @@ function collectAnchoredNames(
       anchored.add('antigravity')
     }
 
-    const piCompatible = getPiCompatibleSyntheticAgentLabel(segment)
-    if (piCompatible === 'Pi') {
-      anchored.add('pi')
-    } else if (piCompatible === 'OMP') {
-      anchored.add('omp')
+    const piCompatible = piCompatibleTerminalAgent(getPiCompatibleSyntheticAgentLabel(segment))
+    if (piCompatible) {
+      anchored.add(piCompatible)
     }
   }
 
@@ -259,7 +258,7 @@ function collectObserverAnchors(title: string): TerminalAgent[] {
   } else if (isQoderTerminalTitle(segment)) {
     agent = segment.includes('Qoder CLI CN') ? 'qoder-cn' : 'qoder'
   } else if (piBrand || isLegacyPiCompatibleTitle(segment)) {
-    agent = piBrand === 'OMP' ? 'omp' : 'pi'
+    agent = piCompatibleTerminalAgent(piBrand) ?? 'pi'
   } else if (GEMINI_GLYPHS.some((glyph) => segment.startsWith(glyph))) {
     agent = 'gemini'
   } else if (genericClaude) {
@@ -276,11 +275,7 @@ function collectObserverAnchors(title: string): TerminalAgent[] {
       agentForWholeTitle(segment) ??
       agentForSyntheticTitle(segment) ??
       (ANTIGRAVITY_MODEL_TITLE_RE.test(undecorated) ? 'antigravity' : null) ??
-      (getPiCompatibleSyntheticAgentLabel(segment) === 'OMP'
-        ? 'omp'
-        : getPiCompatibleSyntheticAgentLabel(segment) === 'Pi'
-          ? 'pi'
-          : null) ??
+      piCompatibleTerminalAgent(getPiCompatibleSyntheticAgentLabel(segment)) ??
       (!suffixAgent ? agentForShellCommand(segment) : null)
   }
   if (agent) {

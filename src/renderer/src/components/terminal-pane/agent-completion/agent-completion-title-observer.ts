@@ -19,6 +19,8 @@ type TitleObserverOptions = {
   dispatchTitleCompletion: (title: string) => void
 }
 
+const LEADING_KIMCHI_TITLE_RE = /^\s*(?:[\u2800-\u28ff]\s+)?kimchi(?:\s|[:!-]|$)/i
+
 export function createAgentCompletionTitleObserver({
   getLastStatus,
   setLastStatus,
@@ -34,6 +36,9 @@ export function createAgentCompletionTitleObserver({
 }: TitleObserverOptions) {
   function titleCompletionAgentIdentity(title: string): string | null {
     const normalized = title.toLowerCase()
+    if (LEADING_KIMCHI_TITLE_RE.test(title)) {
+      return 'kimchi'
+    }
     if (/\bcodex\b/.test(normalized)) {
       return 'codex'
     }
@@ -57,6 +62,9 @@ export function createAgentCompletionTitleObserver({
     }
     if (/\baider\b/.test(normalized)) {
       return 'aider'
+    }
+    if (/\bkimchi\b/.test(normalized)) {
+      return 'kimchi'
     }
     if (/\bpi\b/.test(normalized) || normalized.includes('\u03c0')) {
       return 'pi'

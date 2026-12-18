@@ -21,6 +21,7 @@ import type { AcpStructuredLaunch, AcpToolFreeStore } from './acp-structured-lau
 import type * as acpProtocol from '../generated/acp-protocol.generated'
 import type { AcpAuthErrorClassifier } from './acp-auth-error-classifier'
 import type { AcpConversationBackend } from './acp-conversation-backend-contract'
+import type { AcpLaunchArgsInput } from './acp-launch-args-input'
 
 type AcpAuthObservedLaunch = Pick<AcpStructuredLaunch, 'antigravityChatAuth'> &
   Partial<Pick<AcpStructuredLaunch, 'command' | 'env' | 'envToDelete' | 'defaultEnv'>> & {
@@ -134,14 +135,7 @@ export type AcpLaunchSpec = AcpToolFreeStore & {
   ignoreAgentCommandSetting?: true
   /** Drops Command setting arguments only the terminal agent takes. */
   commandSettingArgs?(prefixArgs: readonly string[]): string[]
-  /** `model` is the chat's saved model, passed only to specs that launch with it; `additionalDirs`
-   *  are per-chat directories (such as the visuals scratch folder) granted on per-chat processes. */
-  args(input: {
-    fullAccess: boolean
-    pluginDirs: readonly string[]
-    additionalDirs?: readonly string[]
-    model?: string
-  }): string[]
+  args(input: AcpLaunchArgsInput): string[]
   /** Filters user `agentDefaultArgs` down to flags compatible with this ACP server subcommand. */
   userLaunchArgs?(
     tokens: readonly string[],

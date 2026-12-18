@@ -24,6 +24,7 @@ export function getUsageProviderAccountsSectionId(
     case 'copilot':
       return 'accounts-copilot'
     case 'kimi':
+    case 'kimchi':
     case 'muse':
       // These CLIs keep their own credentials; Orca has no account settings for them.
       return null

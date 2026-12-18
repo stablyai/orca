@@ -27,6 +27,7 @@ export function collectActiveProviderStates(
     gemini: state.gemini,
     'opencode-go': state.opencodeGo,
     kimi: state.kimi,
+    kimchi: state.kimchi,
     minimax: state.minimax,
     grok: state.grok,
     antigravity: state.antigravity,

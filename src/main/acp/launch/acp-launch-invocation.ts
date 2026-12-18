@@ -14,6 +14,7 @@ import {
 } from '../../native-chat/conversation-files/native-chat-visuals-delivery'
 import type { McpServer } from '../generated/acp-protocol.generated'
 import type { AgentSessionAccountHome } from '../../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
+import type { AgentSessionRecord } from '../../../shared/agent-session/lifecycle/agent-session-record'
 import type { resolveCliCommand } from '../../../shared/shell/command-resolution/node-cli-command-resolution'
 import type { AgentCliVersionReader } from '../../agent-launch/preflight/agent-cli-version-probe'
 import type { SavedProviderTurnReads } from '../../native-chat/agent-session-journal/journal-provider-turn-saved'
@@ -103,6 +104,8 @@ export type AcpStructuredLaunchPartDeps = {
   dataDirectory: string
   /** This host's opt-in to background compaction; when provided and false, disables OpenCode 2.x's default. */
   backgroundCompaction?: () => boolean
+  /** Orca's trust policy for this exact launch; absence keeps the agent fail-closed. */
+  preTrustWorkspace?: (location: AgentSessionRecord['location']) => boolean | Promise<boolean>
 } & Pick<AcpLaunchVisualsDeps, 'logger'>
 
 export type AcpLaunchSettings = StructuredAgentCommandSettings &
