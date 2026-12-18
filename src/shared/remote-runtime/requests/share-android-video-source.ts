@@ -77,6 +77,7 @@ export async function shareAndroidVideoSource(
     }
   })
   let activeUpload: string | undefined
+  let installing: Promise<unknown> | undefined
   let startingUpload: Promise<unknown> | undefined
   let failure: Error | undefined
   async function receive(bytes: Uint8Array) {
@@ -102,8 +103,9 @@ export async function shareAndroidVideoSource(
     const { request } = parsed.apk
     let error: string | undefined
     try {
+      stop.signal.throwIfAborted()
       if (part.action === 'start') {
-        if (startingUpload || stop.signal.aborted) {
+        if (startingUpload) {
           throw new Error('Android upload unavailable.')
         }
         startingUpload = upload(id, part)
@@ -117,7 +119,19 @@ export async function shareAndroidVideoSource(
         if (activeUpload !== id) {
           throw new Error('APK upload expired. Drop the file again.')
         }
-        await upload(id, part)
+        if (part.action === 'install') {
+          if (installing) {
+            throw new Error('An APK install is already in progress.')
+          }
+          installing = upload(id, part)
+          try {
+            await installing
+          } finally {
+            installing = undefined
+          }
+        } else {
+          await upload(id, part)
+        }
         if (part.action !== 'write') {
           activeUpload = undefined
         }
@@ -220,6 +234,7 @@ export async function shareAndroidVideoSource(
     }
     subscription?.close()
     control.terminate()
+    await installing?.catch(() => {})
     signal.removeEventListener('abort', cancel)
   }
 }

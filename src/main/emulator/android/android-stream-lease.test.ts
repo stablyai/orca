@@ -1,7 +1,7 @@
-import { mkdir, mkdtemp, rm, utimes } from 'node:fs/promises'
+import fs, { mkdir, mkdtemp, rm, utimes } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { expect, it } from 'vitest'
+import { expect, it, vi } from 'vitest'
 import { acquireStreamLease } from './android-stream-lease'
 
 it('admits one stale lease successor and protects it from the previous owner’s release', async () => {
@@ -29,6 +29,45 @@ it('admits one stale lease successor and protects it from the previous owner’s
     await reconnect()
   } finally {
     await previous()
+    await rm(root, { recursive: true, force: true })
+  }
+})
+
+it('rejects a delayed marker write into a successor’s replacement directory', async () => {
+  const root = await mkdtemp(join(tmpdir(), 'orca-lease-'))
+  const directory = join(root, 'phone.lock')
+  const acquire = () => acquireStreamLease(directory, () => {})
+  const write = fs.writeFile
+  let successor: Awaited<ReturnType<typeof acquire>> | undefined
+  const marker = vi.spyOn(fs, 'writeFile').mockImplementationOnce(async (...args) => {
+    await utimes(directory, 0, 0)
+    successor = await acquire()
+    await write(...args)
+  })
+  try {
+    await mkdir(directory)
+    await utimes(directory, 0, 0)
+    await expect(acquire()).rejects.toThrow('Another Orca instance')
+    expect(successor).toBeDefined()
+    await successor?.assertOwned()
+    await expect(acquire()).rejects.toThrow('Another Orca instance')
+  } finally {
+    marker.mockRestore()
+    await successor?.()
+    await rm(root, { recursive: true, force: true })
+  }
+})
+
+it('allows an immediate retry when marker creation fails', async () => {
+  const root = await mkdtemp(join(tmpdir(), 'orca-lease-'))
+  const directory = join(root, 'phone.lock')
+  const marker = vi.spyOn(fs, 'writeFile').mockRejectedValueOnce(new Error('EMFILE'))
+  try {
+    await expect(acquireStreamLease(directory, () => {})).rejects.toThrow('EMFILE')
+    const release = await acquireStreamLease(directory, () => {})
+    await release()
+  } finally {
+    marker.mockRestore()
     await rm(root, { recursive: true, force: true })
   }
 })

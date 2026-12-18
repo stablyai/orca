@@ -1,6 +1,6 @@
 import { maintainDirectoryLock } from '../../../shared/filesystem/file-lock'
 import { randomUUID } from 'node:crypto'
-import { mkdir, readdir, unlink, rmdir, stat, writeFile } from 'node:fs/promises'
+import fs, { mkdir, readdir, unlink, rmdir, stat } from 'node:fs/promises'
 import { join } from 'node:path'
 import { errnoCodeOrUnknown } from '../../../shared/errors/errno-code'
 
@@ -63,9 +63,20 @@ export async function acquireStreamLease(directory: string, lost: () => void) {
     throw error
   }
 
+  const path = join(directory, marker)
   try {
-    const path = join(directory, marker)
-    await writeFile(path, '', { mode: 0o600, flag: 'wx' })
+    await fs.writeFile(path, '', { mode: 0o600, flag: 'wx' })
+  } catch (error) {
+    // Only roll back an empty directory before the marker exists.
+    await removeLease(directory)
+    throw error
+  }
+  try {
+    // Two stale reclaimers can replace an empty directory between mkdir and writeFile.
+    const entries = await readdir(directory)
+    if (entries.length !== 1 || entries[0] !== marker) {
+      throw new Error(STREAM_BUSY)
+    }
     const assertOwned = async () => {
       await stat(path)
     }

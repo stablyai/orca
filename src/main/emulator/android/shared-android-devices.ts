@@ -62,7 +62,9 @@ export class SharedAndroidDevices {
     let endpoint: ReturnType<typeof listenForPairedAndroidVideo> | undefined
     const parser = new AvccFrameParser((frame) => frames.pushFrame(id, { ...frame, pts: '0' }))
     let current: { viewer: string; id: string; ownerId: string } | undefined
-    let pending: { request: string; settle(error?: string): void } | undefined
+    let pending:
+      | { request: string; settle(error?: string): void; interrupted(reason: string): void }
+      | undefined
     const entry: SharedDevice = {
       id,
       owner,
@@ -97,12 +99,20 @@ export class SharedAndroidDevices {
               resolve()
             }
           }
+          const interrupted = (reason: string) =>
+            settle(
+              part.action === 'install'
+                ? `${reason} APK installation outcome unknown. Check the device.`
+                : reason
+            )
           const timer = setTimeout(
             () =>
-              settle('The device host did not acknowledge the APK request. Check its connection.'),
+              interrupted(
+                'The device host did not acknowledge the APK request. Check its connection.'
+              ),
             90_000
           ).unref()
-          pending = { request, settle }
+          pending = { request, settle, interrupted }
           try {
             send(JSON.stringify({ apk: { request, device: entry.id, id: session.ownerId, part } }))
           } catch (error) {
@@ -139,7 +149,7 @@ export class SharedAndroidDevices {
       id,
       push: (bytes: Uint8Array) => parser.push(bytes),
       close: () => {
-        pending?.settle('The Android device is no longer shared.')
+        pending?.interrupted('The Android device is no longer shared.')
         this.devices.delete(id)
         frames.stop(id)
         void endpoint?.then(

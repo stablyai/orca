@@ -1,4 +1,4 @@
-import { useEffect, useState, useRef } from 'react'
+import { useEffect, useState } from 'react'
 import { toast } from 'sonner'
 import { appStoreActions } from '@/store/actions'
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
@@ -18,6 +18,18 @@ type Props = {
   hostName: string | null
 }
 type Snapshot = { settings: EmulatorHostPreferences; projects: string[] }
+const pending = new Map<string | null, Promise<void>>()
+
+function enqueue(id: string | null, run: () => Promise<void>) {
+  const next = (pending.get(id) ?? Promise.resolve()).then(run, run)
+  pending.set(id, next)
+  return next.finally(() => {
+    if (pending.get(id) === next) {
+      pending.delete(id)
+    }
+  })
+}
+
 export function HostEmulatorSettings(props: Props) {
   if (!props.scope.available) {
     return <SettingsHostScopeUnavailableNotice />
@@ -40,31 +52,30 @@ function HostEmulatorSettingsContent({
   const [remote, setRemote] = useState<Snapshot | null>(null)
   const [error, setError] = useState('')
   const [attempt, setAttempt] = useState(0)
-  const generation = useRef(0)
-  const writes = useRef(Promise.resolve())
   const id = target.kind === 'environment' ? target.environmentId : null
   useEffect(() => {
     if (!id) {
       return undefined
     }
-    const request = generation.current
     let active = true
     setError('')
-    void callRuntimeRpc<Snapshot>(
-      { kind: 'environment', environmentId: id },
-      'emulator.hostPreferences',
-      {}
-    ).then(
-      (snapshot) => {
-        if (active && request === generation.current) {
-          setRemote(snapshot)
+    void enqueue(id, () =>
+      callRuntimeRpc<Snapshot>(
+        { kind: 'environment', environmentId: id },
+        'emulator.hostPreferences',
+        {}
+      ).then(
+        (snapshot) => {
+          if (active) {
+            setRemote(snapshot)
+          }
+        },
+        (cause) => {
+          if (active) {
+            setError(String(cause))
+          }
         }
-      },
-      (cause) => {
-        if (active && request === generation.current) {
-          setError(String(cause))
-        }
-      }
+      )
     )
     return () => {
       active = false
@@ -72,18 +83,15 @@ function HostEmulatorSettingsContent({
   }, [id, attempt])
   const settings = id ? remote?.settings : local
   const updateRemote = (method: string, params: unknown) => {
-    writes.current = writes.current.then(async () => {
-      generation.current++
+    return enqueue(id, async () => {
       try {
         const saved = await callRuntimeRpc<EmulatorHostPreferences>(target, method, params)
-        generation.current++
         setRemote((previous) => (previous ? { ...previous, settings: saved } : null))
       } catch (cause) {
         toast.error(cause instanceof Error ? cause.message : String(cause))
         setAttempt((n) => n + 1)
       }
     })
-    return writes.current
   }
   if (!settings) {
     return (

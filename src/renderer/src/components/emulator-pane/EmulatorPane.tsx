@@ -60,7 +60,7 @@ export default function EmulatorPane({ tab, worktreeId, isActive = true }: Emula
   const shared = (deviceRoute?.device ?? deviceId)?.startsWith('shared-android:')
   const { inputError, checkOnInteraction } = useEmulatorInputCheck(
     worktreeId,
-    isLive && !deviceRoute && !shared ? (previewUrl ?? null) : null,
+    isLive && !deviceRoute && !shared && !sharedIos ? (previewUrl ?? null) : null,
     streamKey
   )
   const android =
