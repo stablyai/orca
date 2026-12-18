@@ -136,9 +136,11 @@ export async function openSystemHttpLink(url: string): Promise<void> {
 
 /** openSystemHttpLink for a caller that reports success: false when the launch failed, which it
  *  has already reported. */
-export async function openSystemHttpLinkReportingOutcome(url: string): Promise<boolean> {
+export async function openSystemHttpLinkReportingOutcome(
+  ...args: Parameters<typeof window.api.shell.openUrl>
+): Promise<boolean> {
   try {
-    await window.api.shell.openUrl(url)
+    await window.api.shell.openUrl(...args)
     return true
   } catch {
     showBrowserOpenFailure(null)
