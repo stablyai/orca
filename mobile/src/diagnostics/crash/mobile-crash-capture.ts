@@ -37,15 +37,26 @@ function environment(): MobileCrashEnvironment {
   }
 }
 
-// Written twice: a write that fails halfway leaves one whole copy, the new one or the one before it.
+// Kept in two files, each headed by a revision number. A write replaces the staler file first, so
+// whichever write fails or is cut short, one whole file is left: the new revision or the one before.
 // In the cache directory, which no iCloud or Android backup copies: a report leaves the phone only when sent.
 const reportFiles = (): File[] =>
   ['crash-reports.json', 'crash-reports.copy.json'].map((name) => new File(Paths.cache, name))
 
-function wholeFile(file: File): string | null {
+type SavedRevision = { revision: number; text: string }
+
+function savedRevision(file: File): SavedRevision | null {
   try {
-    const text = file.exists ? file.textSync() : null
-    return text !== null && isRecord(JSON.parse(text)) ? text : null
+    if (!file.exists) {
+      return null
+    }
+    const content = file.textSync()
+    const lineEnd = content.indexOf('\n')
+    const revision = Number(content.slice(0, lineEnd))
+    const text = content.slice(lineEnd + 1)
+    return lineEnd > 0 && Number.isSafeInteger(revision) && isRecord(JSON.parse(text))
+      ? { revision, text }
+      : null
   } catch {
     return null
   }
@@ -54,15 +65,18 @@ function wholeFile(file: File): string | null {
 export const mobileCrashStore = createMobileCrashStore({
   file: {
     read: () => {
-      const [saved, copy] = reportFiles()
-      // The copy is written first, so when both are whole it is never the older one.
-      return wholeFile(copy!) ?? wholeFile(saved!)
+      const [first, second] = reportFiles().map(savedRevision)
+      return ((second?.revision ?? -1) > (first?.revision ?? -1) ? second : first)?.text ?? null
     },
     write: (text) => {
-      const [saved, copy] = reportFiles()
-      for (const file of [copy!, saved!]) {
+      const files = reportFiles().map((file) => ({
+        file,
+        revision: savedRevision(file)?.revision ?? -1
+      }))
+      const next = Math.max(...files.map(({ revision }) => revision)) + 1
+      for (const { file } of files.sort((left, right) => left.revision - right.revision)) {
         file.create({ intermediates: true, overwrite: true })
-        file.writeSync(text)
+        file.writeSync(`${next}\n${text}`)
       }
     }
   },
