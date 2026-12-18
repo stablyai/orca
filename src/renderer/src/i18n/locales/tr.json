@@ -28707,7 +28707,7 @@
       "noSlot": "Atanmamış",
       "unavailableSlot": "Kullanılamıyor",
       "slotError": "Bot kısayolu kaydedilemedi.",
-      "slotHint": "Bot sohbetlerinde atanan çalışma alanı numaraları botu değiştirir. Sekme numaraları ana sohbeti (1) ve kayıtlı sohbetleri (2–6) açar.",
+      "slotHint": "Bot sohbetlerinde sohbet kısayollarını etkinleştirmek için en az bir bota numara atayın. Çalışma alanı numaraları botlar arasında geçiş yapar. Sekme 1 ana sohbeti, 2–6 yan sohbetleri açar.",
       "deleteTitle": "{{name}} silinsin mi?",
       "deleteDescription": "Klasörü ruhu ve belleğiyle birlikte {{path}} konumunda kalır.",
       "deleteConfirm": "Botu sil",

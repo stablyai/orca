@@ -29447,7 +29447,7 @@
       "noSlot": "Sin asignar",
       "unavailableSlot": "No disponible",
       "slotError": "No se pudo guardar el atajo del bot.",
-      "slotHint": "En los chats de bots, los números de espacio asignados cambian de bot. Los números de pestaña abren Inicio (1) y los chats guardados (2–6).",
+      "slotHint": "Asigna un número al menos a un bot para activar los atajos de chat en chats de bots. Los números de espacio de trabajo cambian de bot. La pestaña 1 abre el chat principal y las 2–6, los secundarios.",
       "deleteTitle": "¿Eliminar {{name}}?",
       "deleteDescription": "Su carpeta se queda en {{path}}, con su alma y su memoria.",
       "deleteConfirm": "Eliminar bot",

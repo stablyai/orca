@@ -14,12 +14,12 @@ it('keeps side chat numbers across reorder, closure, overflow and a new chat', (
 it('keeps chats with their host and bot when a number moves or changes owners', () => {
   const local = { hostId: 'local', id: 'shared-id' } as const
   const remote = { hostId: 'runtime:other', id: 'shared-id' } as const
-  assignBotSlot(local, 0)
-  assignBotSlot(remote, 1)
-  chatSlots(local, ['a', 'b'])
-  chatSlots(remote, ['b', 'a'])
-  assignBotSlot(local, 6)
-  expect(readBotSlots()).toEqual([
+  assignBotSlot('first', local, 0)
+  assignBotSlot('first', remote, 1)
+  chatSlots('first', local, ['a', 'b'])
+  chatSlots('first', remote, ['b', 'a'])
+  assignBotSlot('first', local, 6)
+  expect(readBotSlots('first')).toEqual([
     null,
     botRefKey(remote),
     null,
@@ -28,10 +28,29 @@ it('keeps chats with their host and bot when a number moves or changes owners', 
     null,
     botRefKey(local)
   ])
-  assignBotSlot(remote, 6)
-  expect(readBotSlots().filter(Boolean)).toEqual([botRefKey(remote)])
-  expect(chatSlots(local, ['b', 'a'])[0]).toBe('a')
-  expect(chatSlots(remote, ['a', 'b'])[0]).toBe('b')
-  assignBotSlot(remote, null)
-  expect(readBotSlots().some(Boolean)).toBe(false)
+  assignBotSlot('first', remote, 6)
+  expect(readBotSlots('first').filter(Boolean)).toEqual([botRefKey(remote)])
+  expect(chatSlots('first', local, ['b', 'a'])[0]).toBe('a')
+  expect(chatSlots('first', remote, ['a', 'b'])[0]).toBe('b')
+  assignBotSlot('first', remote, null)
+  expect(readBotSlots('first').some(Boolean)).toBe(false)
+})
+
+it('isolates the same digit and same hosted bot across profiles without adopting unowned v1 data', () => {
+  const bot = { hostId: 'local', id: 'one' } as const
+  const other = { hostId: 'local', id: 'two' } as const
+  localStorage.setItem('orca:bot-number-slots:v1', JSON.stringify([botRefKey(other)]))
+  localStorage.setItem(`orca:bot-chat-slots:v1:${botRefKey(bot)}`, JSON.stringify(['b', 'a']))
+  expect(readBotSlots('A').some(Boolean)).toBe(false)
+  assignBotSlot('A', bot, 0)
+  expect(readBotSlots('B').some(Boolean)).toBe(false)
+  assignBotSlot('B', other, 0)
+  expect(readBotSlots('A')[0]).toBe(botRefKey(bot))
+  expect(readBotSlots('B')[0]).toBe(botRefKey(other))
+  expect(chatSlots('A', bot, ['a', 'b'])[0]).toBe('a')
+  expect(chatSlots('B', bot, ['b', 'a'])[0]).toBe('b')
+  expect(chatSlots('A', bot, ['b', 'a'])[0]).toBe('a')
+  assignBotSlot('B', other, null)
+  expect(readBotSlots('B').some(Boolean)).toBe(false)
+  expect(readBotSlots('A')[0]).toBe(botRefKey(bot))
 })

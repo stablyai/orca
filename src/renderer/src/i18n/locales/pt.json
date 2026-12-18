@@ -29576,7 +29576,7 @@
       "noSlot": "Não atribuído",
       "unavailableSlot": "Indisponível",
       "slotError": "Não foi possível salvar o atalho do bot.",
-      "slotHint": "Nos chats de bots, os números de espaço de trabalho atribuídos alternam entre bots. Os números de aba abrem o início (1) e os chats salvos (2–6).",
+      "slotHint": "Atribua um número a pelo menos um bot para ativar os atalhos de conversa nos chats de bots. Os números de espaço de trabalho alternam entre bots. A aba 1 abre a conversa principal e as abas 2–6 abrem as secundárias.",
       "deleteTitle": "Excluir {{name}}?",
       "deleteDescription": "A pasta permanece em {{path}}, com sua alma e memória.",
       "deleteConfirm": "Excluir bot",

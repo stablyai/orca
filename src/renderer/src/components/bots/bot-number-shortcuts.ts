@@ -21,14 +21,19 @@ export function registerBotNumberShortcuts(unsubs: (() => void)[]): void {
   if (!isMainWindow()) {
     return
   }
+  // Even a digit handled by the default route (e.g. workspace 8) supersedes a pending Home.
+  let revision = 0
+  unsubs.push(() => {
+    revision++
+  })
   for (const kind of ['workspace', 'tab'] as const) {
     const type = NUMBER_SHORTCUT_EVENTS[kind]
     const handle = (event: Event): void => {
-      if (
-        event instanceof UIEvent &&
-        event.cancelable &&
-        tryBotNumberShortcut(kind, event.detail)
-      ) {
+      if (!(event instanceof UIEvent) || !event.cancelable) {
+        return
+      }
+      const request = ++revision
+      if (tryBotNumberShortcut(kind, event.detail, () => request === revision)) {
         event.preventDefault()
       }
     }
@@ -37,7 +42,11 @@ export function registerBotNumberShortcuts(unsubs: (() => void)[]): void {
   }
 }
 
-function tryBotNumberShortcut(kind: 'workspace' | 'tab', index: number): boolean {
+function tryBotNumberShortcut(
+  kind: 'workspace' | 'tab',
+  index: number,
+  latest: () => boolean
+): boolean {
   if (index < 0 || index >= (kind === 'workspace' ? BOT_SLOT_COUNT : 6)) {
     return false
   }
@@ -52,7 +61,11 @@ function tryBotNumberShortcut(kind: 'workspace' | 'tab', index: number): boolean
   ) {
     return false
   }
-  const slots = readBotSlots()
+  const profileId = state.activeOrcaProfileId
+  if (!profileId) {
+    return false
+  }
+  const slots = readBotSlots(profileId)
   if (!slots.some(Boolean)) {
     return false
   }
@@ -83,6 +96,21 @@ function tryBotNumberShortcut(kind: 'workspace' | 'tab', index: number): boolean
   if (!bot || isBotHostDown(bot.hostId)) {
     return true
   }
+  const openHome = (): void => {
+    void openBotHomeTab(bot, {
+      current: () => {
+        const now = useAppStore.getState()
+        const selected = selectFrontTab(now)
+        return (
+          latest() &&
+          now.activeOrcaProfileId === profileId &&
+          selected?.id === front.id &&
+          selected.worktreeId === front.worktreeId &&
+          selected.executionHostId === front.executionHostId
+        )
+      }
+    })
+  }
   const workspace = folderWorkspaceKey(bot.folderWorkspaceId)
   const local = hostlessChatsAreLocal(state, workspace)
   if (kind === 'workspace') {
@@ -91,12 +119,12 @@ function tryBotNumberShortcut(kind: 'workspace' | 'tab', index: number): boolean
     if (last && isBotSideChatTab(last, bot, local) && !isBotGroupMemberSession(last.entityId)) {
       openBotSession(bot, last.entityId)
     } else {
-      void openBotHomeTab(bot)
+      openHome()
     }
     return true
   }
   if (index === 0) {
-    void openBotHomeTab(bot)
+    openHome()
     return true
   }
   const tabs = state.unifiedTabsByWorktree[workspace] ?? []
@@ -114,7 +142,7 @@ function tryBotNumberShortcut(kind: 'workspace' | 'tab', index: number): boolean
       open.add(tab.entityId)
     }
   }
-  const session = chatSlots(bot, [...open])[index - 1]
+  const session = chatSlots(profileId, bot, [...open])[index - 1]
   if (session) {
     openBotSession(bot, session)
   }
