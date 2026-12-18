@@ -66,17 +66,34 @@ function mostInstalled(
     .map(({ entry }) => entry)
 }
 
+function isOfferableTool(entry: PluginListEntry, orcaVersion: string | null): boolean {
+  return isOfferable(entry, orcaVersion) && !isLook(entry)
+}
+
+export function collectPopularKeys(
+  entries: readonly PluginListEntry[],
+  installCounts: Readonly<Record<string, number>>,
+  orcaVersion: string | null
+): ReadonlySet<string> {
+  const keys = new Set<string>()
+  for (const entry of entries) {
+    if (isOfferableTool(entry, orcaVersion) && installCountOf(entry, installCounts) > 0) {
+      keys.add(entry.pluginKey)
+    }
+  }
+  return keys
+}
+
 /** The most installed tools: everything but themes, icons and language packs, which rank apart. */
 export function pickPopularPlugins(
   entries: readonly PluginListEntry[],
   installCounts: Readonly<Record<string, number>>,
-  orcaVersion: string | null,
-  limit = PLUGIN_POPULAR_LIMIT
+  orcaVersion: string | null
 ): PluginListEntry[] {
   return mostInstalled(
-    entries.filter((entry) => isOfferable(entry, orcaVersion) && !isLook(entry)),
+    entries.filter((entry) => isOfferableTool(entry, orcaVersion)),
     installCounts,
-    limit
+    PLUGIN_POPULAR_LIMIT
   )
 }
 

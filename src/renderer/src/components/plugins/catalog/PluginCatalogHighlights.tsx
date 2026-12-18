@@ -9,6 +9,7 @@ import type { PluginListEntry } from '../list/plugin-list-entries'
 import { pluginListedAt } from '../list/plugin-listed-at'
 import { CatalogCard, type CatalogCardHandlers } from './PluginCatalogGroups'
 import {
+  collectPopularKeys,
   pickNewlyAddedPlugins,
   pickPopularPlugins,
   pickTopThemes,
@@ -68,8 +69,7 @@ export function PluginCatalogHighlights({
       : undefined
   }
   const seePopular = (): void => {
-    const ranked = pickPopularPlugins(entries, installCounts, orcaVersion, Infinity)
-    const popularKeys = new Set(ranked.map((entry) => entry.pluginKey))
+    const popularKeys = collectPopularKeys(entries, installCounts, orcaVersion)
     onSeeAll({ highlight: 'popular', popularKeys })
   }
   const popularTitle = t('auto.components.plugins.PluginCatalogHighlights.popular', 'Popular')
