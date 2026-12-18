@@ -1,6 +1,7 @@
 import type { CodexUsageSummary } from '../../../../shared/agent-usage/analytics/codex-usage-types'
 import type { OpenCodeUsageSummary } from '../../../../shared/agent-usage/analytics/opencode-usage-types'
 import type { MuseUsageSummary } from '../../../../shared/agent-usage/analytics/muse-usage-types'
+import type { OmpUsageSummary } from '../../../../shared/agent-usage/analytics/omp-usage-types'
 import { countActiveDays, getClaudeDailyTotal } from './usage-overview-daily-series'
 import type { UsageOverviewInput, UsageProviderOverview } from './usage-overview-types'
 import { translate } from '@/i18n/i18n'
@@ -14,6 +15,13 @@ function getCodexNewInputTokens(summary: CodexUsageSummary | null): number {
 }
 
 function getMuseNewInputTokens(summary: MuseUsageSummary | null): number {
+  if (!summary) {
+    return 0
+  }
+  return Math.max(summary.inputTokens - summary.cachedInputTokens, 0)
+}
+
+function getOmpNewInputTokens(summary: OmpUsageSummary | null): number {
   if (!summary) {
     return 0
   }
@@ -154,6 +162,39 @@ export function createMuseProvider(
     reasoningTokens: summary?.reasoningOutputTokens ?? 0,
     // Muse logs carry no price.
     estimatedCostUsd: null,
+    hasPartialCost: false,
+    topModel: summary?.topModel ?? null,
+    topProject: summary?.topProject ?? null,
+    activeDays: countActiveDays(dailyActiveDays)
+  }
+}
+
+export function createOmpProvider(
+  input: UsageOverviewInput['omp'],
+  t: Translate = translate
+): UsageProviderOverview {
+  const summary = input.summary
+  const dailyActiveDays = input.daily
+    .filter((entry) => entry.totalTokens > 0)
+    .map((entry) => entry.day)
+  return {
+    id: 'omp',
+    label: t('auto.lib.agent.catalog.09973b4d84', 'OMP'),
+    enabled: input.scanState?.enabled ?? false,
+    isScanning: input.scanState?.isScanning ?? false,
+    hasData: summary?.hasAnyOmpData ?? input.scanState?.hasAnyOmpData ?? false,
+    lastScanCompletedAt: input.scanState?.lastScanCompletedAt ?? null,
+    lastScanError: input.scanState?.lastScanError ?? null,
+    sessions: summary?.sessions ?? 0,
+    activityLabel: 'events',
+    activityCount: summary?.events ?? 0,
+    totalTokens: summary?.totalTokens ?? 0,
+    newInputTokens: getOmpNewInputTokens(summary),
+    outputTokens: summary?.outputTokens ?? 0,
+    cacheTokens: summary?.cachedInputTokens ?? 0,
+    reasoningTokens: summary?.reasoningOutputTokens ?? 0,
+    // OMP records each call's cost itself, so nothing is left unpriced by Orca.
+    estimatedCostUsd: summary?.estimatedCostUsd ?? null,
     hasPartialCost: false,
     topModel: summary?.topModel ?? null,
     topProject: summary?.topProject ?? null,

@@ -8211,10 +8211,11 @@
           "c760c481c5": "Usage Overview",
           "55c910f4f1": "- some model prices are unavailable",
           "enableMuse": "Enable Muse",
-          "noLocalUsageYet": "No local Claude, Codex, OpenCode, or Muse usage found yet. The overview will populate after the next agent session writes token logs.",
           "providersEnabledWithData": "{{enabled}} enabled - {{withData}} with data",
           "sessionCount_one": "{{formatted}} session",
-          "sessionCount_other": "{{formatted}} sessions"
+          "sessionCount_other": "{{formatted}} sessions",
+          "enableOmp": "Enable OMP",
+          "noLocalUsageYetWithOmp": "No local Claude, Codex, OpenCode, Muse, or OMP usage found yet. The overview will populate after the next agent session writes token logs."
         },
         "share": {
           "card": {
@@ -8245,14 +8246,16 @@
             "0bba8ca244": "statistics",
             "0e2a0b6431": "usage",
             "372debfac0": "stats",
-            "26bb901fcd": "Orca stats plus Claude, Codex, OpenCode, Muse token analytics and Grok subscription usage.",
             "cb2430ae6a": "Stats & Usage",
             "f8a1b2c3d4": "grok",
             "e7f0a1b2c3": "subscription",
             "d6e9f0a1b2": "credits",
             "a3b6c7d8e9": "grok usage",
             "9f2a3b4c5d": "xai",
-            "museKeyword": "muse"
+            "museKeyword": "muse",
+            "descriptionWithOmp": "Orca stats plus Claude, Codex, OpenCode, Muse, OMP token analytics and Grok subscription usage.",
+            "ompKeyword": "omp",
+            "ohMyPiKeyword": "oh-my-pi"
           }
         },
         "usage": {
@@ -8281,7 +8284,6 @@
               "statusScanning": "Scanning",
               "statusEnabled": "Enabled",
               "statusOff": "Off",
-              "recentCombinedActivity": "Recent combined Claude, Codex, OpenCode, and Muse token activity.",
               "usageUnavailableForDay": "Usage data is unavailable for {{day}}.",
               "sessionCount_one": "{{formatted}} session",
               "sessionCount_other": "{{formatted}} sessions",
@@ -8290,7 +8292,8 @@
               "eventCount_one": "{{formatted}} event",
               "eventCount_other": "{{formatted}} events",
               "sessionsAndActivity": "{{sessions}} - {{activity}}",
-              "tokenTotal": "{{tokens}} tokens"
+              "tokenTotal": "{{tokens}} tokens",
+              "recentCombinedActivityWithOmp": "Recent combined Claude, Codex, OpenCode, Muse, and OMP token activity."
             }
           }
         },
@@ -8329,6 +8332,46 @@
           "remoteCaption": "Stats and usage recorded on {{value0}}. Enable and Refresh act on {{value0}}.",
           "tooOldTitle": "{{value0}} can't report usage yet",
           "tooOldBody": "It runs an older version of Orca. Update Orca on {{value0}} to see its token usage here."
+        },
+        "OmpUsagePane": {
+          "040c044d39": "By model",
+          "a15206a63a": "Top model:",
+          "0f0a1684bb": "By project",
+          "048ffe4d65": "Top project:",
+          "4799177b1c": "Recent sessions",
+          "81817a641a": "Most recent local OMP sessions in this scope.",
+          "d97bdf6e27": "Last active",
+          "a4738de041": "Project",
+          "08c78441b7": "Model",
+          "d416f5cf92": "Events",
+          "0f2f266c9d": "Input",
+          "dfc4513657": "Output",
+          "349f7c3f5c": "Total",
+          "362231082f": "Unknown",
+          "e04c58327c": "Orca worktrees only",
+          "144a6050e9": "All local OMP usage",
+          "rangeLast7Days": "Last 7 days",
+          "rangeLast30Days": "Last 30 days",
+          "rangeLast90Days": "Last 90 days",
+          "rangeAllTime": "All time",
+          "bea80ceae0": "OMP Usage Tracking",
+          "f04131b3be": "Enable OMP usage analytics",
+          "b8b3522436": "Reads local OMP usage logs to show token, model, and session stats.",
+          "6cc7782458": " • Last scan error: {{value0}}",
+          "230d6de108": "OMP usage options",
+          "01583b30aa": "Filters",
+          "bed558df0b": "Refresh OMP usage",
+          "603cd138dc": "Refresh",
+          "40d283c837": "Scope",
+          "b5ed5c9fd0": "Range",
+          "bb6363e08c": "No local OMP usage found yet for this scope.",
+          "d637a892ed": "Input tokens",
+          "7aa4d8ce35": "Output tokens",
+          "603504ee3b": "Cached input",
+          "5a65d68b77": "Reasoning output",
+          "7e9433469a": "Sessions / Events",
+          "15c34d4b08": "Recorded cost",
+          "e5bb23d85e": "Cost comes from the local OMP session logs when the model call recorded one."
         }
       },
       "sparse": {
