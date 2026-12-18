@@ -93,7 +93,7 @@ export class RuntimeSkillCommands
         join(this.userDataPath(), 'agent-skill-share-operations'),
         {
           findOwnedPackageId: (name, input) => cloud.findOwnedPackageId(name, input),
-          // Upload and sign-in refresh can outlast a switch or account change, so each public write rechecks.
+          // Preparation and sign-in refresh can outlast a switch or account change, so each cloud write rechecks.
           publishVersion: (input) => cloud.publishVersion(input, assertWritable),
           createShare: (packageId, input) => cloud.createShare(packageId, input, assertWritable)
         },

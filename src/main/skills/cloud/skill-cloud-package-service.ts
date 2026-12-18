@@ -54,7 +54,7 @@ export class SkillCloudService {
       : share
   }
 
-  /** `beforeWrite` runs after sign-in refresh, right before the public write. */
+  /** `beforeWrite` runs after sign-in refresh, before the write's first request. */
   publishVersion(
     request: SkillCloudPublishRequest,
     beforeWrite?: () => Promise<void>
