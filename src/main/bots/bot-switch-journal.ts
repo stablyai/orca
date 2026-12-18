@@ -1,4 +1,4 @@
-import { retryWhileWaiting, type Pending } from './bot-switch-retry'
+import { publishSwitchSeats, retryWhileWaiting, type Pending } from './bot-switch-retry'
 import { AGENT_SESSION_WRITE_NOTICE_COPY } from '../../shared/agent-session/failures/agent-session-write-notice-copy'
 import type { StructuredAgentSessionTargetSelection as Picked } from '../../shared/agent-session/requests/structured-agent-session-send-mutation'
 import { randomUUID } from 'node:crypto'
@@ -80,7 +80,7 @@ export async function waitForBotSwitch(store: Store, session: string) {
   if (pending?.sessions.has(session)) {
     pending.waiting = true
     retryWhileWaiting(pending)
-    await pending.released
+    await pending.sessions.get(session)?.promise
   }
   if (slot?.stopped || slot?.blocked?.(session)) {
     throw new BotSwitchStoreRetired(AGENT_SESSION_WRITE_NOTICE_COPY.botSwitchPending)
@@ -264,16 +264,16 @@ async function writeJournal(slot: Slot, batch: Batch, owned: ReturnType<typeof o
 
 type Repair = (bot: string) => Promise<void>
 function ownBatch(store: Store, slot: Slot, batch: Batch, repair?: Repair) {
-  const { promise, resolve } = Promise.withResolvers<void>()
   const pending: Pending = {
     id: batch.id,
-    sessions: new Set(batch.rows.map((row) => row.session)),
-    released: promise,
+    sessions: new Map(batch.rows.map((row) => [row.session, Promise.withResolvers<void>()])),
     release: () => {
       clearTimeout(pending.timer)
       pending.recover = undefined
       slot.pending = undefined
-      resolve()
+      for (const seat of pending.sessions.values()) {
+        seat.resolve()
+      }
     }
   }
   slot.pending = pending
@@ -282,14 +282,7 @@ function ownBatch(store: Store, slot: Slot, batch: Batch, repair?: Repair) {
       await restore(store, batch)
     }
     await repair?.(batch.bot)
-    for (const row of batch.rows) {
-      // Projection failure must not keep durable selections fenced across the fleet.
-      try {
-        await publish(row.session)
-      } catch (error) {
-        console.warn('[bot-switch] Status refresh failed', row.session, error)
-      }
-    }
+    await publishSwitchSeats(pending, committed, publish)
     await retireSwitchJournal(slot, committed)
     pending.release()
   }

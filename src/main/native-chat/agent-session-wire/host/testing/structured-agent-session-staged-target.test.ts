@@ -372,16 +372,28 @@ describe('staged target selection for non-composer wakes', () => {
     expect((await stageTarget(current, AGY_PICK)).ok).toBe(true)
   })
 
-  it('admits a new selection after committed status publication fails', async () => {
+  it('holds only stale seats until committed status publication recovers', async () => {
     const current = await createIdleRig()
     await openBotSwitchJournal(current.store, current.root, () => undefined)
     const batch = await beginBotSwitch(current.store, 'bot', [
-      { session: SESSION, provider: 'claude', before: null, planned: AGY_PICK }
+      { session: SESSION, provider: 'claude', before: null, planned: AGY_PICK },
+      { session: 'other', provider: 'claude', before: null, planned: null }
     ])
     expect((await stageTarget(current, AGY_PICK, undefined, batch!.id)).ok).toBe(true)
-    await batch!.finish(true, () => {
-      throw new Error('status unavailable')
-    })
+    let offline = true
+    await expect(
+      batch!.finish(true, (id) => {
+        if (offline && id === SESSION) {
+          throw new Error('status unavailable')
+        }
+      })
+    ).rejects.toThrow()
+    const leave = enterBotChat(current.store, 'other')
+    expect(leave).toBeTypeOf('function')
+    leave?.()
+    expect(enterBotChat(current.store, SESSION)).toBeNull()
+    offline = false
+    await waitForBotSwitch(current.store, SESSION)
     expect(current.store.getRecord(SESSION)?.stagedTargetSelection).toMatchObject(AGY_PICK)
     expect((await stageTarget(current, null)).ok).toBe(true)
   })

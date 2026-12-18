@@ -1,7 +1,6 @@
 export type Pending = {
   id: string
-  sessions: Set<string>
-  released: Promise<void>
+  sessions: Map<string, PromiseWithResolvers<void>>
   release: () => void
   waiting?: boolean
   timer?: NodeJS.Timeout
@@ -24,4 +23,28 @@ export function retryWhileWaiting(pending: Pending, delay = 250) {
     })
   }, delay)
   pending.timer.unref()
+}
+
+// A committed seat with a fresh projection can resume independently. Rollback must
+// retain every fence until its journal is durably retired.
+export async function publishSwitchSeats(
+  pending: Pending,
+  committed: boolean,
+  publish: (id: string) => void | Promise<void>
+) {
+  const failures: unknown[] = []
+  for (const [id, seat] of pending.sessions) {
+    try {
+      await publish(id)
+      if (committed) {
+        pending.sessions.delete(id)
+        seat.resolve()
+      }
+    } catch (error) {
+      failures.push(error)
+    }
+  }
+  if (failures.length) {
+    throw new AggregateError(failures, 'Bot chat status refresh pending')
+  }
 }

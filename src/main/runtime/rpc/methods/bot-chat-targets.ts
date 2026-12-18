@@ -124,7 +124,11 @@ async function switchBot(ctx: RpcContext, change: Change) {
   const apply = async () => {
     // Older explicit Home cards can still write their selection back to bot defaults.
     const { journal } = await host.conversation(home.id)
-    if ((await unsettledQueuedMessages(journal)).some((card) => card.targetSelection)) {
+    // Check claimed submissions last, including the interval before account lookup finishes.
+    if (
+      (await unsettledQueuedMessages(journal)).some((card) => card.targetSelection) ||
+      (await journal.reads.pendingSubmissions()).length > 0
+    ) {
       return result('busy')
     }
     for (const [index, row] of rows.entries()) {
