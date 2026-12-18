@@ -10,23 +10,18 @@ import {
 } from '../../../wsl/discovery/wsl-default-distro'
 import { runWslProcess } from '../../../wsl/execution/wsl-runner'
 import { isWslDistroRunningForBackgroundWork } from '../../../wsl/discovery/wsl-background-distro-gate'
-import {
-  hasReachedAppVersion,
-  parseCliVersion
-} from '../../../../shared/app-lifecycle/identity/app-version'
 import type { resolveCommandOnLocalPath } from '../../../ipc/command-path/command-path-resolver'
 import type { ProviderRateLimits } from '../../../../shared/agent-usage/rate-limits/rate-limit-types'
 import type { NetworkProxySettings } from '../../../../shared/network/network-proxy'
 import type { AntigravityCredentialSlot } from '../../../antigravity/native-credential-slot'
 import {
-  ANTIGRAVITY_MIN_USAGE_VERSION,
   ANTIGRAVITY_SIGN_IN_HOLD_RETRY_AT_MS,
   ANTIGRAVITY_USAGE_TIMEOUT_MS,
   ANTIGRAVITY_VERSION_ARGS,
   ANTIGRAVITY_VERSION_TIMEOUT_MS,
   antigravityCommandName,
   antigravityUsageArgsForVersion,
-  antigravityUsageVersionGateError
+  parseAntigravityVersionResult
 } from './antigravity-usage-command'
 import {
   antigravityUsageCancelled as cancelled,
@@ -36,6 +31,9 @@ import {
   antigravityUsageUnavailable as unavailable,
   checkHostAntigravityUsageCredentials,
   checkWslAntigravityUsageCredentials,
+  gateAntigravityUsageVersion,
+  recheckAntigravitySlotForVersion,
+  resolveHostAntigravityActiveSlot,
   wslLoginEnvUnavailable,
   type AntigravityActiveSlotResolver,
   type AntigravityCredentialPresenceCheck,
@@ -161,6 +159,7 @@ async function readAntigravityUsage(
   const onSlot = (slot: AntigravityCredentialSlot): void => {
     activeSlot = slot
   }
+  let recheckSlot: () => Promise<ProviderRateLimits | null> = async () => null
   const wslDistro = wsl?.wslDistro
   if (wsl) {
     const checkWslDistroRunning = options.isWslDistroRunning ?? isWslDistroRunningForBackgroundWork
@@ -173,14 +172,9 @@ async function readAntigravityUsage(
         now()
       )
     }
-    const wslBlocked = await checkWslAntigravityUsageCredentials({
-      distro: wslDistro,
-      wslLabel,
-      runWsl,
-      onSlot,
-      signal: options.signal,
-      now
-    })
+    const wslOpts = { distro: wslDistro, wslLabel, runWsl, onSlot, signal: options.signal, now }
+    recheckSlot = () => checkWslAntigravityUsageCredentials(wslOpts)
+    const wslBlocked = await recheckSlot()
     if (wslBlocked) {
       return wslBlocked
     }
@@ -206,7 +200,7 @@ async function readAntigravityUsage(
     if (!hostRunner) {
       return notFound()
     }
-    const hostBlocked = await checkHostAntigravityUsageCredentials({
+    const hostCredentialOpts = {
       homePath: hostRunner.homePath,
       env: hostRunner.env,
       platform: hostRunner.platform,
@@ -215,10 +209,12 @@ async function readAntigravityUsage(
       onSlot,
       signal: options.signal,
       now
-    })
+    }
+    const hostBlocked = await checkHostAntigravityUsageCredentials(hostCredentialOpts)
     if (hostBlocked) {
       return hostBlocked
     }
+    recheckSlot = () => resolveHostAntigravityActiveSlot(hostCredentialOpts)
     run = hostRunner.run
     verifyVersion = hostRunner.verifyVersion
   }
@@ -253,30 +249,32 @@ async function readAntigravityUsage(
         ? wslLoginEnvUnavailable(wslLabel, now())
         : notFound()
     }
-    detectedVersion =
-      versionRun.code === 0 && !versionRun.timedOut && !versionRun.signal
-        ? parseCliVersion(versionRun.stdout.trim() ? versionRun.stdout : versionRun.stderr)
-        : null
-    supportedVersion =
-      detectedVersion !== null &&
-      hasReachedAppVersion(detectedVersion, ANTIGRAVITY_MIN_USAGE_VERSION)
-        ? detectedVersion
-        : null
+    ;({ detectedVersion, supportedVersion } = parseAntigravityVersionResult(versionRun))
   }
-  const versionError = antigravityUsageVersionGateError(
+  const versionBlocked = gateAntigravityUsageVersion(
     detectedVersion,
     supportedVersion,
-    activeSlot
+    activeSlot,
+    now()
   )
-  if (versionError || supportedVersion === null) {
-    return unavailable(versionError ?? '', 'usage-unavailable', now())
+  if (versionBlocked || supportedVersion === null) {
+    return versionBlocked ?? unavailable('', 'usage-unavailable', now())
   }
-
   if (options.beforeUsage) {
     const proceed = await options.beforeUsage(target)
     if (proceed === false || options.signal?.aborted) {
       return cancelled(now())
     }
+  }
+  const recheckBlocked = await recheckAntigravitySlotForVersion({
+    detectedVersion,
+    supportedVersion,
+    recheckSlot,
+    getActiveSlot: () => activeSlot,
+    now
+  })
+  if (recheckBlocked) {
+    return recheckBlocked
   }
   const result = await run(
     antigravityUsageArgsForVersion(supportedVersion),

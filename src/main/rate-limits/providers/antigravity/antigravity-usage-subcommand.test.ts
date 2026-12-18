@@ -4,6 +4,7 @@ import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { expect, it } from 'vitest'
 import { readingNeedsSignIn } from '../../../../shared/agent-usage/rate-limits/usage-sign-out'
+import type { UsageCopyTranslate } from '../../../../shared/agent-usage/status-copy/usage-copy-translate'
 import { getProviderUsageErrorMessage } from '../../../../shared/agent-usage/status-copy/usage-error-copy'
 import { dueScheduledFailureRetryProviders } from '../../service/service-poll-scheduler'
 import {
@@ -151,16 +152,28 @@ it('reports an agy 1.5.22+ missing quota summary like the empty groups of agy -p
 })
 
 it('blocks unified-session usage probes on agy < 1.5.30 (host and WSL) and allows 1.5.30+', async () => {
-  const probeHost = async (version: string) => {
+  const translate: UsageCopyTranslate = (_key, fallback, vars): string =>
+    fallback.replace(/\{\{(\w+)\}\}/g, (_, name: string) =>
+      String(vars ? (Reflect.get(vars, name) ?? '') : '')
+    )
+
+  const probeHost = async (
+    versionStdout: string,
+    resolveSlot: () => Promise<'legacy' | 'unified'> = async () => 'unified'
+  ) => {
     const spawned: string[][] = []
+    let slotCalls = 0
     const limits = await fetchAntigravityRateLimits({
       ...hostProbe,
-      resolveActiveSlot: async () => 'unified',
+      resolveActiveSlot: async () => {
+        slotCalls += 1
+        return resolveSlot()
+      },
       resolveCommand: async () => '/usr/local/bin/agy',
       runCommand: async (spec) => {
         spawned.push([...(spec.args ?? [])])
         if (spec.args?.[0] === '--version') {
-          return { code: 0, signal: null, stdout: `${version}\n`, stderr: '', timedOut: false }
+          return { code: 0, signal: null, stdout: versionStdout, stderr: '', timedOut: false }
         }
         return {
           code: 0,
@@ -171,10 +184,10 @@ it('blocks unified-session usage probes on agy < 1.5.30 (host and WSL) and allow
         }
       }
     })
-    return { limits, spawned }
+    return { limits, spawned, slotCalls }
   }
 
-  const stale = await probeHost('1.5.27')
+  const stale = await probeHost('1.5.27\n')
   expect(stale.spawned).toEqual([['--version']])
   expect(stale.limits.status).toBe('unavailable')
   expect(stale.limits.usageMetadata?.failureKind).toBe('usage-unavailable')
@@ -182,9 +195,7 @@ it('blocks unified-session usage probes on agy < 1.5.30 (host and WSL) and allow
   expect(stale.limits.error).toContain('1.5.27')
   expect(stale.limits.error).toContain('agy update')
   expect(readingNeedsSignIn(stale.limits)).toBe(false)
-  expect(getProviderUsageErrorMessage(stale.limits, (_key, fallback) => fallback)).toBe(
-    stale.limits.error
-  )
+  expect(getProviderUsageErrorMessage(stale.limits, translate)).toBe(stale.limits.error)
   expect(
     dueScheduledFailureRetryProviders({
       activeProviders: [{ provider: 'antigravity', limits: stale.limits }],
@@ -194,7 +205,38 @@ it('blocks unified-session usage probes on agy < 1.5.30 (host and WSL) and allow
     })
   ).toEqual([])
 
-  const updated = await probeHost('1.5.30')
+  // Even when version is unreadable or < 1.1.11, unified sessions require agy 1.5.30.
+  const unreadable = await probeHost('')
+  expect(unreadable.spawned).toEqual([['--version']])
+  expect(unreadable.limits.status).toBe('unavailable')
+  expect(unreadable.limits.error).toContain('1.5.30')
+  expect(unreadable.limits.error).not.toContain('1.1.11')
+  expect(getProviderUsageErrorMessage(unreadable.limits, translate)).toBe(unreadable.limits.error)
+
+  const preUsage = await probeHost('1.0.9\n')
+  expect(preUsage.spawned).toEqual([['--version']])
+  expect(preUsage.limits.status).toBe('unavailable')
+  expect(preUsage.limits.error).toContain('1.5.30')
+  expect(preUsage.limits.error).toContain('1.0.9')
+  expect(preUsage.limits.error).toContain('agy update')
+  expect(preUsage.limits.error).not.toContain('1.1.11')
+  expect(getProviderUsageErrorMessage(preUsage.limits, translate)).toBe(preUsage.limits.error)
+
+  // A unified sign-in completing between credential check and `agy usage` is caught before spawning usage.
+  let hostPhase = 0
+  const racedHost = await probeHost('1.5.29\n', async () => {
+    hostPhase += 1
+    return hostPhase === 1 ? 'legacy' : 'unified'
+  })
+  expect(racedHost.slotCalls).toBe(2)
+  expect(racedHost.spawned).toEqual([['--version']])
+  expect(racedHost.limits.status).toBe('unavailable')
+  expect(racedHost.limits.usageMetadata?.failureKind).toBe('usage-unavailable')
+  expect(racedHost.limits.error).toContain('1.5.30')
+  expect(racedHost.limits.error).toContain('1.5.29')
+
+  const updated = await probeHost('1.5.30\n')
+  expect(updated.slotCalls).toBe(1)
   expect(updated.spawned).toEqual([['--version'], [...ANTIGRAVITY_USAGE_SUBCOMMAND_ARGS]])
   expect(updated.limits.status).toBe('ok')
   expect(updated.limits.weekly?.usedPercent).toBe(20)
@@ -206,12 +248,9 @@ it('blocks unified-session usage probes on agy < 1.5.30 (host and WSL) and allow
   try {
     const cliDir = path.join(home, '.gemini', 'antigravity-cli')
     await mkdir(cliDir, { recursive: true })
-    await writeFile(path.join(cliDir, 'antigravity-oauth-token-unified'), '{}', { mode: 0o600 })
-    await writeFile(path.join(cliDir, 'antigravity-oauth-token-unified-session'), '', {
-      mode: 0o600
-    })
+    await writeFile(path.join(cliDir, 'antigravity-oauth-token'), '{}', { mode: 0o600 })
 
-    const probeWsl = async (version: string) => {
+    const probeWsl = async (version: string, onVersion?: () => Promise<void>) => {
       const spawned: string[][] = []
       const limits = await fetchAntigravityRateLimits({
         target: { runtime: 'wsl', wslDistro: 'Ubuntu' },
@@ -233,6 +272,7 @@ it('blocks unified-session usage probes on agy < 1.5.30 (host and WSL) and allow
           }
           spawned.push([...(spec.args ?? [])])
           if (spec.args?.[0] === '--version') {
+            await onVersion?.()
             return {
               environmentResolved: true,
               code: 0,
@@ -252,6 +292,18 @@ it('blocks unified-session usage probes on agy < 1.5.30 (host and WSL) and allow
       })
       return { limits, spawned }
     }
+
+    // WSL legacy -> unified transition during `--version` must block before spawning `agy usage`.
+    const wslRaced = await probeWsl('1.5.29', async () => {
+      await writeFile(path.join(cliDir, 'antigravity-oauth-token-unified'), '{}', { mode: 0o600 })
+      await writeFile(path.join(cliDir, 'antigravity-oauth-token-unified-session'), '', {
+        mode: 0o600
+      })
+    })
+    expect(wslRaced.spawned).toEqual([['--version']])
+    expect(wslRaced.limits.status).toBe('unavailable')
+    expect(wslRaced.limits.usageMetadata?.failureKind).toBe('usage-unavailable')
+    expect(wslRaced.limits.error).toContain('1.5.30')
 
     const wslStale = await probeWsl('1.5.29')
     expect(wslStale.spawned).toEqual([['--version']])

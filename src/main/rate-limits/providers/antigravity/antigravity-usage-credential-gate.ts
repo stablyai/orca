@@ -1,3 +1,4 @@
+import { hasReachedAppVersion } from '../../../../shared/app-lifecycle/identity/app-version'
 import type {
   ProviderRateLimits,
   UsageRateLimitFailureKind
@@ -13,6 +14,10 @@ import {
 } from '../../../antigravity/native-credential-slot'
 import { antigravityUsesFileStoreAsync } from '../../../antigravity/native-file-credentials'
 import type { WslResult, WslSpec } from '../../../wsl/execution/wsl-runner'
+import {
+  ANTIGRAVITY_MIN_UNIFIED_SESSION_VERSION,
+  antigravityUsageVersionGateError
+} from './antigravity-usage-command'
 
 export const ANTIGRAVITY_SIGNED_OUT_REASON =
   'Antigravity usage is not available. Sign in with `agy` to report this account’s quota.'
@@ -123,8 +128,7 @@ export function antigravityUsageSignInHold(retryAtMs: number, now: number): Prov
   }
 }
 
-/** Check stored host credentials non-interactively so signed-out hosts never launch browser OAuth or keyring prompts. */
-export async function checkHostAntigravityUsageCredentials(options: {
+export type HostAntigravitySlotCheckOptions = {
   homePath: string
   env: NodeJS.ProcessEnv
   platform: NodeJS.Platform
@@ -133,7 +137,47 @@ export async function checkHostAntigravityUsageCredentials(options: {
   onSlot?: (slot: AntigravityCredentialSlot) => void
   signal?: AbortSignal
   now: () => number
-}): Promise<ProviderRateLimits | null> {
+}
+
+export async function resolveHostAntigravityActiveSlot(
+  options: HostAntigravitySlotCheckOptions
+): Promise<ProviderRateLimits | null> {
+  const resolveSlot =
+    options.resolveActiveSlot ??
+    (options.checkCredentialPresence
+      ? null
+      : async ({ homePath, env, platform }: Parameters<AntigravityActiveSlotResolver>[0]) =>
+          resolveActiveAntigravitySlot({
+            userHome: homePath,
+            keyringBypassed: await antigravityUsesFileStoreAsync(env, platform),
+            env,
+            platform
+          }))
+  if (resolveSlot) {
+    const slot = await resolveSlot({
+      homePath: options.homePath,
+      env: options.env,
+      platform: options.platform
+    })
+    if (options.signal?.aborted) {
+      return antigravityUsageCancelled(options.now())
+    }
+    if (slot === 'unreadable') {
+      return antigravityUsageUnavailable(
+        LOCKED_KEYRING_REASON,
+        'keychain-unavailable',
+        options.now()
+      )
+    }
+    options.onSlot?.(slot)
+  }
+  return null
+}
+
+/** Check stored host credentials non-interactively so signed-out hosts never launch browser OAuth or keyring prompts. */
+export async function checkHostAntigravityUsageCredentials(
+  options: HostAntigravitySlotCheckOptions
+): Promise<ProviderRateLimits | null> {
   if (options.signal?.aborted) {
     return antigravityUsageCancelled(options.now())
   }
@@ -180,36 +224,45 @@ export async function checkHostAntigravityUsageCredentials(options: {
   if (presence === 'locked') {
     return antigravityUsageUnavailable(LOCKED_KEYRING_REASON, 'keychain-unavailable', options.now())
   }
-  const resolveSlot =
-    options.resolveActiveSlot ??
-    (options.checkCredentialPresence
-      ? null
-      : async ({ homePath, env, platform }: Parameters<AntigravityActiveSlotResolver>[0]) =>
-          resolveActiveAntigravitySlot({
-            userHome: homePath,
-            keyringBypassed: await antigravityUsesFileStoreAsync(env, platform),
-            env,
-            platform
-          }))
-  if (resolveSlot) {
-    const slot = await resolveSlot({
-      homePath: options.homePath,
-      env: options.env,
-      platform: options.platform
-    })
-    if (options.signal?.aborted) {
-      return antigravityUsageCancelled(options.now())
-    }
-    if (slot === 'unreadable') {
-      return antigravityUsageUnavailable(
-        LOCKED_KEYRING_REASON,
-        'keychain-unavailable',
-        options.now()
-      )
-    }
-    options.onSlot?.(slot)
+  return resolveHostAntigravityActiveSlot(options)
+}
+
+export function gateAntigravityUsageVersion(
+  detectedVersion: string | null,
+  supportedVersion: string | null,
+  activeSlot: AntigravityCredentialSlot,
+  now: number
+): ProviderRateLimits | null {
+  const versionError = antigravityUsageVersionGateError(
+    detectedVersion,
+    supportedVersion,
+    activeSlot
+  )
+  return versionError || supportedVersion === null
+    ? antigravityUsageUnavailable(versionError ?? '', 'usage-unavailable', now)
+    : null
+}
+
+export async function recheckAntigravitySlotForVersion(options: {
+  detectedVersion: string | null
+  supportedVersion: string
+  recheckSlot: () => Promise<ProviderRateLimits | null>
+  getActiveSlot: () => AntigravityCredentialSlot
+  now: () => number
+}): Promise<ProviderRateLimits | null> {
+  if (hasReachedAppVersion(options.supportedVersion, ANTIGRAVITY_MIN_UNIFIED_SESSION_VERSION)) {
+    return null
   }
-  return null
+  const blocked = await options.recheckSlot()
+  if (blocked) {
+    return blocked
+  }
+  return gateAntigravityUsageVersion(
+    options.detectedVersion,
+    options.supportedVersion,
+    options.getActiveSlot(),
+    options.now()
+  )
 }
 
 /** Verify a running WSL distro has stored agy credentials before spawning `agy -p /usage`. */

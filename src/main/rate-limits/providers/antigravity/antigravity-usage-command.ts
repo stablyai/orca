@@ -1,5 +1,8 @@
 import { TUI_AGENT_CONFIG } from '../../../../shared/agent-launch/catalog/tui-agent-config'
-import { hasReachedAppVersion } from '../../../../shared/app-lifecycle/identity/app-version'
+import {
+  hasReachedAppVersion,
+  parseCliVersion
+} from '../../../../shared/app-lifecycle/identity/app-version'
 import type { AntigravityCredentialSlot } from '../../../antigravity/native-credential-slot'
 
 // agy 1.5.22+ `usage` uses silent auth only; print mode can fall back to browser OAuth (#65208).
@@ -73,21 +76,43 @@ export function supportsInactiveAntigravityUsageOnPlatform(
   return platform !== 'win32' && platform !== 'darwin'
 }
 
+export function parseAntigravityVersionResult(versionRun: {
+  code: number | null
+  signal?: string | null
+  stdout: string
+  stderr: string
+  timedOut: boolean
+}): { detectedVersion: string | null; supportedVersion: string | null } {
+  const detectedVersion =
+    versionRun.code === 0 && !versionRun.timedOut && !versionRun.signal
+      ? parseCliVersion(versionRun.stdout.trim() ? versionRun.stdout : versionRun.stderr)
+      : null
+  const supportedVersion =
+    detectedVersion !== null && hasReachedAppVersion(detectedVersion, ANTIGRAVITY_MIN_USAGE_VERSION)
+      ? detectedVersion
+      : null
+  return { detectedVersion, supportedVersion }
+}
+
 export function antigravityUsageVersionGateError(
   detectedVersion: string | null,
   supportedVersion: string | null,
   activeSlot: AntigravityCredentialSlot
 ): string | null {
+  const minVersion =
+    activeSlot === 'unified'
+      ? ANTIGRAVITY_MIN_UNIFIED_SESSION_VERSION
+      : ANTIGRAVITY_MIN_USAGE_VERSION
   if (supportedVersion === null) {
-    return detectedVersion
-      ? `Antigravity usage needs agy ${ANTIGRAVITY_MIN_USAGE_VERSION} or newer (found ${detectedVersion}). Update the agy CLI to show quota in the status bar.`
-      : `Antigravity usage is unavailable because the agy CLI version could not be read. Update agy to ${ANTIGRAVITY_MIN_USAGE_VERSION} or newer.`
+    if (detectedVersion === null) {
+      return `Antigravity usage is unavailable because the agy CLI version could not be read. Update agy to ${minVersion} or newer.`
+    }
+    return activeSlot === 'unified'
+      ? `Antigravity usage needs agy ${minVersion} or newer for the active unified session (found ${detectedVersion}). Run \`agy update\` to show accurate quota.`
+      : `Antigravity usage needs agy ${minVersion} or newer (found ${detectedVersion}). Update the agy CLI to show quota in the status bar.`
   }
-  if (
-    activeSlot === 'unified' &&
-    !hasReachedAppVersion(supportedVersion, ANTIGRAVITY_MIN_UNIFIED_SESSION_VERSION)
-  ) {
-    return `Antigravity usage needs agy ${ANTIGRAVITY_MIN_UNIFIED_SESSION_VERSION} or newer for the active unified session (found ${supportedVersion}). Run \`agy update\` to show accurate quota.`
+  if (activeSlot === 'unified' && !hasReachedAppVersion(supportedVersion, minVersion)) {
+    return `Antigravity usage needs agy ${minVersion} or newer for the active unified session (found ${supportedVersion}). Run \`agy update\` to show accurate quota.`
   }
   return null
 }
