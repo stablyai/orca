@@ -1,3 +1,4 @@
+import { LIVE_ITEM } from '../live-item-pane'
 import { parsePaneKey } from '../../../../src/shared/workspace-layout/stable-pane-id'
 import { structuredSessionIdFromNotificationPane } from '../../../../src/shared/agent-session/view/structured-session-notification-pane'
 import type { MobileSessionTab } from './mobile-session-tabs'
@@ -21,8 +22,6 @@ export function notificationPaneTab(tabs: readonly MobileSessionTab[], paneKey: 
 }
 
 // An item may only select a mounted tab. Keep this key opaque to notification history reveal.
-const LIVE_ITEM = 'live-item:'
-export const isLiveItemPane = (key?: string | null) => key?.startsWith(LIVE_ITEM) === true
 export const liveItemPaneKey = (key: string, handle = '') =>
   LIVE_ITEM + handle.length + ':' + handle + key
 export function liveItemTab(tabs: readonly MobileSessionTab[], key: string) {

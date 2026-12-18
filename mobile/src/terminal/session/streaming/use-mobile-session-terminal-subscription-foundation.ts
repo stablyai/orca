@@ -1,5 +1,5 @@
 import { SESSION_PANE_INTENT_PARAM } from '../../../session/session-pane-intent'
-import { isLiveItemPane } from '../../../session/tabs/notification-pane-tab'
+import { isLiveItemPane } from '../../../session/live-item-pane'
 import { useRef, useCallback, useLayoutEffect, useState } from 'react'
 import { BRIDGE_OPEN_INTENT_ROUTE_PARAM } from '../../../mobile-web-shell/bridge/page-lifecycle/bridge-route-update'
 import { useSessionRouteRequest } from '../../../session/use-session-route-request'

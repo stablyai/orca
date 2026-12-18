@@ -1,4 +1,4 @@
-import { isLiveItemPane } from './tabs/notification-pane-tab'
+import { isLiveItemPane } from './live-item-pane'
 import type { ExecutionHostId } from '../../../src/shared/execution-host/execution-host'
 import {
   HOST_SESSION_ROUTE,

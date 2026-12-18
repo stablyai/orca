@@ -1,4 +1,4 @@
-import { isLiveItemPane } from '../session/tabs/notification-pane-tab'
+import { isLiveItemPane } from '../session/live-item-pane'
 // Where a group's Items rows lead: a member's chat (this group's room in place, its Home, or that chat
 // once its host has the tab ready, else Home, as a card's link does) and a worker where its host finds it.
 import { useEffect, useMemo } from 'react'
