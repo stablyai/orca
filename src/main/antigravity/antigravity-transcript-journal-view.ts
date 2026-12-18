@@ -17,7 +17,7 @@ import { antigravityLegacyRecordKind } from './antigravity-imported-turn-record'
 import {
   clearUnrecordedFailureWithExecutionOutputs,
   emptyAntigravityJournalView as emptyView,
-  isFailedAntigravityTurn,
+  classifyAntigravityTurnResult,
   recordAntigravitySignalItem
 } from './antigravity-transcript-failed-turns'
 import {
@@ -147,7 +147,7 @@ export async function readAntigravityJournalView(input: {
                 sequence: item.sequence,
                 sequenceIndex: item.sequenceIndex ?? 0,
                 turnId: turn.turnId,
-                failed: isFailedAntigravityTurn(turn),
+                ...classifyAntigravityTurnResult(turn),
                 ...(turn.userItemId ? { userItemId: turn.userItemId } : {}),
                 commandTurn: isStructuredAgentSessionCommandTurnId(turn.turnId),
                 ...(ownLegacyTurn ? { importedTurn: true as const } : {}),

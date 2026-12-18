@@ -36,6 +36,7 @@ export type JournalTurnBuilder = {
   notAnswered?: boolean
   hasProviderOutput: boolean
   hasFailedTurn: boolean
+  successWindow?: AntigravityJournalTurn['successWindow']
   hasErrorStatus: boolean
 }
 
@@ -57,12 +58,20 @@ export const emptyAntigravityJournalView = (
   keptStepRevisions: new Map()
 })
 
-export function isFailedAntigravityTurn(turn: AgentJournalTurnLifecycle): boolean {
+export function classifyAntigravityTurnResult(turn: AgentJournalTurnLifecycle) {
   const outcome = readAgentJournalTurnOutcome(turn)
-  return (
+  const failed =
     outcome === 'failure' ||
     ((turn.state === 'interrupted' || turn.state === 'unverifiable') && outcome !== 'cancellation')
-  )
+  const sentAt = turn.requestedAt ?? turn.startedAt
+  const successWindow =
+    turn.state === 'completed' &&
+    outcome === 'success' &&
+    sentAt !== undefined &&
+    turn.completedAt !== undefined
+      ? { sentAt, completedAt: turn.completedAt }
+      : undefined
+  return { failed, successWindow }
 }
 
 export function recordAntigravitySignalItem(
@@ -119,6 +128,7 @@ export function finalizeAntigravityJournalTurn(e: JournalTurnBuilder): Antigravi
     startPosition: e.startPosition,
     endPosition: e.endPosition,
     turnItemIds: e.turnItemIds,
+    successWindow: e.turnItemIds.size === 1 ? e.successWindow : undefined,
     unansweredSteer:
       !hasAssistText &&
       (e.notAnswered === true || (e.sentMidTurn === true && e.answeredSteer !== true)),

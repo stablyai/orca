@@ -40,6 +40,35 @@ export function hasDirtyFailureInPrefix(
   return false
 }
 
+function replyMatchesPreviousStep(
+  aligned: readonly AntigravityJournalTurn[],
+  transcript: readonly AntigravityTranscriptTurn[],
+  index: number,
+  cache: AntigravityPromptMatchCache
+): boolean {
+  const retry = aligned[index]!
+  const window = retry.successWindow
+  const prior = transcript[index - 1]
+  const sentAt = prior?.user?.observedAt
+  const nextAt = transcript[index]!.user?.observedAt
+  return (
+    window !== undefined &&
+    prior !== undefined &&
+    sentAt !== undefined &&
+    sentAt >= window.sentAt &&
+    nextAt !== undefined &&
+    nextAt >= window.completedAt &&
+    !assistMatch(aligned[index - 1]!, prior) &&
+    assistMatch(retry, prior) &&
+    prior.assistants.length > 0 &&
+    prior.assistants.every(
+      ({ observedAt }) =>
+        observedAt !== undefined && observedAt >= sentAt && observedAt <= window.completedAt
+    ) &&
+    promptMatch(retry, prior, cache)
+  )
+}
+
 function matchWithPreserved(
   journalTurns: readonly AntigravityJournalTurn[],
   matchedPrefix: number,
@@ -224,7 +253,18 @@ export function alignOptionalAntigravityTurns(
     if (gapIdx === -1) {
       continue
     }
-    const { tailJ, tailPrefix } = unskipTail(entry.index, keptPos)
+    const { tailJ, tailT, tailPrefix } = unskipTail(entry.index, keptPos)
+    // Keep the retry if the preceding step proves its reply and both paths confirm any later rewind.
+    if (
+      tailJ[tailPrefix] === aligned[gapIdx] &&
+      replyMatchesPreviousStep(aligned, transcript, gapIdx, cache) &&
+      aligned.slice(gapIdx + 1, prefix).every((turn) => turn.importedOnly) &&
+      rewindConfirmed(tailJ, tailT, tailPrefix, cache) &&
+      rewindConfirmed(candidate, transcript, prefix, cache) &&
+      !budget?.exceeded
+    ) {
+      return matchWithPreserved(candidate, prefix, omitted)
+    }
     const nextPrefix = keptPos + tailPrefix
     let losesReplied = Boolean(budget?.exceeded)
     for (let a = gapIdx + 1; a < prefix && !losesReplied; a++) {
