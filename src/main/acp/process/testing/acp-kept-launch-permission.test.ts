@@ -250,10 +250,10 @@ describe('kept ACP launch permission', () => {
 
     registerAcpRelayAgent({
       ...DSH_LAUNCH_SPEC,
-      agent: 'dsh-no-env-test',
+      agent: 'grok',
       fullAccessEnv: undefined
     })
-    expect(providerRelayAgentReattachable('acp:dsh-no-env-test')).toBe(true)
-    expect(providerRelayAgentReattachable('acp-env-grant:dsh-no-env-test')).toBe(false)
+    expect(providerRelayAgentReattachable('acp:grok')).toBe(true)
+    expect(providerRelayAgentReattachable('acp-env-grant:grok')).toBe(false)
   })
 })
