@@ -153,6 +153,77 @@ describe('collectAssistantResponseTargets', () => {
       { slotIndex: 6, messageId: 'unturned-prose-4' }
     ])
   })
+
+  it('returns targets in ascending transcript slotIndex order when assistant turns interleave', () => {
+    const turnATool = makeToolMessage('turn-a-tool')
+    const slots: NativeChatTranscriptSlot[] = [
+      makeMessageSlot(turnATool, { turnKey: 'turn-a', workRun: [turnATool] }),
+      makeMessageSlot(makeTextMessage('turn-b-prose', 'assistant', 'turn B prose'), {
+        turnKey: 'turn-b'
+      }),
+      makeMessageSlot(makeTextMessage('turn-a-prose', 'assistant', 'turn A prose'), {
+        turnKey: 'turn-a'
+      })
+    ]
+
+    const targets = collectAssistantResponseTargets(slots)
+    expect(targets).toEqual([
+      { slotIndex: 1, messageId: 'turn-b-prose' },
+      { slotIndex: 2, messageId: 'turn-a-prose' }
+    ])
+
+    const offsets = (map: Record<number, number>) => (slotIndex: number) => map[slotIndex] ?? null
+
+    expect(
+      resolveAssistantResponseJumpTarget({
+        targets,
+        direction: 'previous',
+        scrollTop: 540,
+        clientHeight: 400,
+        scrollHeight: 1600,
+        virtualItems: [],
+        rowTopOffset: offsets({ 1: -500, 2: -40 })
+      })
+    ).toEqual({ slotIndex: 2, messageId: 'turn-a-prose' })
+
+    expect(
+      resolveAssistantResponseJumpTarget({
+        targets,
+        direction: 'next',
+        scrollTop: 100,
+        clientHeight: 400,
+        scrollHeight: 1600,
+        virtualItems: [],
+        rowTopOffset: offsets({ 1: 100, 2: 300 })
+      })
+    ).toEqual({ slotIndex: 1, messageId: 'turn-b-prose' })
+
+    expect(
+      resolveAssistantResponseJumpTarget({
+        targets,
+        direction: 'previous',
+        scrollTop: 540,
+        clientHeight: 400,
+        scrollHeight: 1600,
+        virtualItems: [],
+        rowTopOffset: () => null,
+        activeJumpMessageId: 'turn-a-prose'
+      })
+    ).toEqual({ slotIndex: 1, messageId: 'turn-b-prose' })
+
+    expect(
+      resolveAssistantResponseJumpTarget({
+        targets,
+        direction: 'next',
+        scrollTop: 100,
+        clientHeight: 400,
+        scrollHeight: 1600,
+        virtualItems: [],
+        rowTopOffset: () => null,
+        activeJumpMessageId: 'turn-b-prose'
+      })
+    ).toEqual({ slotIndex: 2, messageId: 'turn-a-prose' })
+  })
 })
 
 describe('resolveAssistantResponseJumpTarget', () => {

@@ -62,7 +62,9 @@ export function collectAssistantResponseTargets(
     }
   }
 
-  return groups.map((group) => group.prose ?? group.fallback)
+  return groups
+    .map((group) => group.prose ?? group.fallback)
+    .sort((a, b) => a.slotIndex - b.slotIndex)
 }
 
 function targetTopDelta(
