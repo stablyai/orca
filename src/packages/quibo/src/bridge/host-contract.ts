@@ -9,6 +9,8 @@ export type HostAgent = {
   paneId: string
   seatId: string
   name: string | null
+  /** The host's agent CLI label, such as `claude`. */
+  kind: string | null
   cwd: string | null
   status: HostAgentStatus
   /** False when the pane exists but its agent process has exited. */

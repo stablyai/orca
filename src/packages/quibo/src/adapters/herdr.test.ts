@@ -31,6 +31,7 @@ describe('herdr adapter parsing', () => {
         paneId: 'w1:p1',
         seatId: 'w1',
         name: 'builder',
+        kind: 'claude',
         cwd: '/repo/sub',
         status: 'working',
         alive: true
@@ -39,6 +40,7 @@ describe('herdr adapter parsing', () => {
         paneId: 'w2:p3',
         seatId: 'w2',
         name: null,
+        kind: null,
         cwd: 'C:\\repo',
         status: 'unknown',
         alive: true

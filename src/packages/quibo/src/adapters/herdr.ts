@@ -107,6 +107,7 @@ export function parseHerdrAgents(stdout: string): HostAgent[] {
     paneId: agent.pane_id,
     seatId: agent.workspace_id,
     name: agent.name ?? null,
+    kind: agent.agent ?? null,
     cwd: agent.foreground_cwd ?? agent.cwd ?? null,
     status: agent.agent_status,
     // Why: herdr drops an agent from this list when its process exits.
