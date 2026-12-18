@@ -64,6 +64,7 @@ export type HostAutomaticSwitchAdapterDeps = {
   launchHome: (record: AgentSessionRecord) => Promise<AgentSessionAccountHome | null>
   hostLaunchHome: (provider: OrderedAccountProvider) => Promise<AgentSessionAccountHome | null>
   resolveWorkspacePath: (workspaceId: string) => Promise<string>
+  devinBotAccountId?: (workspaceId: string) => string | undefined
   requireStore: () => {
     getSettings: () => AccountSwitchSettings
     onSettingsChanged?: RuntimeStore['onSettingsChanged']
@@ -268,6 +269,9 @@ export function createHostAutomaticSwitchAdapters(
   const dataAdapter = (provider: ManagedDataAccountProvider, label: string) =>
     createManagedDataSwitchAdapter(provider, label, {
       settings: deps.settings,
+      ...(provider === 'devin'
+        ? { pinned: (id: string) => Boolean(deps.devinBotAccountId?.(id)) }
+        : {}),
       saveState: (patch) => deps.requireStore().updateSettings?.(patch),
       service: getManagedDataAccountService,
       stateKey: (now, extra) => deps.stateKey(provider, now, extra),

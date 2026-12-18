@@ -24,6 +24,7 @@ import type { AccountSwitchStatePatch } from '../providers/accounts/automatic-ac
 import type { ManagedDataAccountService } from './service'
 
 export type ManagedDataSwitchDeps = {
+  pinned?: (workspaceId: string) => boolean
   settings: () => AccountSwitchSettings
   saveState: (patch: AccountSwitchStatePatch) => void
   service: () => Pick<
@@ -86,6 +87,7 @@ export function createManagedDataSwitchAdapter(
       const pending = cuts.filter(
         (c) =>
           !c.onward &&
+          !(c.record && deps.pinned?.(c.record.location.workspaceId)) &&
           c.cut.turnEndedAt > after &&
           cutCooldownResetAt(c.cut, now) > now &&
           !handled.has(cutId(c)) &&

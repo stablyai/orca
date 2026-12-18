@@ -35,6 +35,25 @@ export async function dispatchSafely(
   prepare: (fence: number) => Promise<AgentJournalMessageItem>,
   signal?: AbortSignal
 ): Promise<AgentSessionDispatchOutcome> {
+  if (ctx.turnContext?.assertSessionAccount) {
+    const record = ctx.record?.()
+    if (record) {
+      try {
+        const check = ctx.turnContext.assertSessionAccount(record)
+        if (check) {
+          await check
+        }
+      } catch (error) {
+        return {
+          state: 'rejected',
+          ...agentSessionFailureWords(
+            agentSessionFailureFact('providerRejected', { detail: providerDiagnosticOf(error) }),
+            { ...ctx.failureTextContext, surface: 'rejection' }
+          )
+        }
+      }
+    }
+  }
   const { admitFreshInput } = ctx
   try {
     const outcome = await ctx.adapter.dispatch({

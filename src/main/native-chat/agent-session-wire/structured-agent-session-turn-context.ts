@@ -5,7 +5,10 @@ import type {
   AgentJournalMessageItem,
   AgentJournalPlainStatusItem
 } from '../../../shared/agent-session/journal/agent-session-journal-types'
-import type { AgentSessionBotContextKeys } from '../../../shared/agent-session/lifecycle/agent-session-record'
+import type {
+  AgentSessionBotContextKeys,
+  AgentSessionRecord
+} from '../../../shared/agent-session/lifecycle/agent-session-record'
 import type { AgentSessionLaunchedInstructions } from '../../runtime/agent-session/records/agent-session-instructions-receipt'
 import type { AgentSessionTurnCompletion } from '../../../shared/agent-session/view/agent-session-turn-completion-wire'
 import type { JournalSqlReads } from '../agent-session-journal/journal-sql-reads'
@@ -31,6 +34,7 @@ export type StructuredAgentSessionTurnContextPlan = {
 type HeldInstructions = string | null | undefined
 
 export type StructuredAgentSessionTurnContext = {
+  assertSessionAccount?: (record: AgentSessionRecord) => Promise<void> | undefined
   /** Read at handover of a person's message; null adds nothing. */
   plan: (
     sessionId: string,

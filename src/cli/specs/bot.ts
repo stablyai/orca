@@ -55,10 +55,12 @@ export const BOT_COMMAND_SPECS: CommandSpec[] = [
   },
   {
     path: ['bot', 'set'],
-    summary: 'Set the model or reasoning effort an existing bot uses',
-    usage: 'orca bot set --bot <name> [--model <id>] [--effort <level>] [--json]',
-    allowedFlags: [...GLOBAL_FLAGS, 'bot', 'model', 'effort'],
+    summary: 'Set a bot’s model, reasoning effort or saved Devin account',
+    usage:
+      'orca bot set --bot <name> [--model <id>] [--effort <level>] [--devin-account <id|default>] [--json]',
+    allowedFlags: [...GLOBAL_FLAGS, 'bot', 'model', 'effort', 'devin-account'],
     notes: [
+      'Use --devin-account separately with a saved ID from orca account list --agent devin or default to clear. Start a new chat for a different account.',
       'Pass --model, --effort or both. A choice you leave out keeps its current value.',
       'On hosts that sync bot settings to open chats, chats using the bot’s defaults pick up the change on their next turn.'
     ]
