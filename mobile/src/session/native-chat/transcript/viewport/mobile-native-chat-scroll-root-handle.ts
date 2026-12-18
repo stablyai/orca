@@ -90,7 +90,10 @@ export function mobileNativeChatVisible(
   if (box.bottom <= top || box.top >= bottom) {
     return false
   }
-  for (let at = node.parentElement; at && at !== root; at = at.parentElement) {
+  for (let at = node.parentElement; at; at = at.parentElement) {
+    if (at === root) {
+      continue
+    }
     if (owners.has(at) || hasOverflowYClip(at)) {
       const clip = at.getBoundingClientRect()
       top = Math.max(top, clip.top)
