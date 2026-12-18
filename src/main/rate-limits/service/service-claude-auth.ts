@@ -1,26 +1,24 @@
 import { localAccountRuntimeTargetKey } from '../../../shared/agent-accounts/local-account-runtime'
-import type { GlobalSettings } from '../../../shared/settings/global-settings-types'
 import { toWslExecutionSpace } from '../../../shared/file-access/wsl-paths'
 import {
+  claudeSelectionKey,
   currentClaudeTarget,
+  PendingClaudeDefault,
   PendingClaudeReceipts,
   matchesClaudeTarget,
   sameClaudeTarget,
   type ClaudeUsageTarget
 } from './claude-usage-target'
-import { resolveWslDefaultDistro } from '../../wsl/discovery/wsl-default-distro'
 import { providerDisabledUsageSnapshot } from './disabled-usage-snapshot'
 import { RateLimitServiceLiveUsage, matchesClaudeUsageAccount } from './service-live-usage'
 import { hasUsageWindows } from './service-result-policy'
 import type { ClaudeRuntimeAuthPreparation } from '../../claude-accounts/runtime-auth/runtime-auth-types'
 import type { InactiveClaudeAccount } from '../providers/claude/claude-managed-account-usage'
 import {
-  getSelectedClaudeAccountIdForTarget,
   normalizeClaudeAccountSelectionTarget,
   type ClaudeAccountSelectionTarget,
   type NormalizedClaudeAccountSelectionTarget
 } from '../../claude-accounts/selection/runtime-selection'
-import { getInitialClaudeRateLimitTarget } from '../providers/claude/claude-rate-limit-target'
 import {
   claudeOAuthUsageDisabledResult,
   claudeUsageUnavailable
@@ -41,21 +39,18 @@ import {
 } from './service-types'
 
 export abstract class RateLimitServiceClaudeAuth extends RateLimitServiceLiveUsage {
-  protected pendingClaudeReceipts?: PendingClaudeReceipts
-  protected checkingClaudeDefault?: PendingClaudeReceipts
+  private pendingClaudeReceipts?: PendingClaudeReceipts
+  protected checkingClaudeDefault?: PendingClaudeDefault
 
-  claudeSelectionKey(settings: GlobalSettings): string {
-    const target = currentClaudeTarget(
-      normalizeClaudeAccountSelectionTarget(getInitialClaudeRateLimitTarget(settings))
-    )
-    return JSON.stringify([
-      localAccountRuntimeTargetKey(target),
-      getSelectedClaudeAccountIdForTarget(settings, target)
-    ])
+  claudeSelectionKey = claudeSelectionKey
+
+  protected clearPendingClaudeReceipts(): void {
+    this.pendingClaudeReceipts = undefined
+    this.checkingClaudeDefault = undefined
   }
 
-  private selectedClaudeAccountId?: (target: RateLimitRuntimeTarget) => string | null
-  private resolvedClaudeTarget: ClaudeUsageTarget = this.claudeFetchTarget
+  protected selectedClaudeAccountId?: (target: RateLimitRuntimeTarget) => string | null
+  protected resolvedClaudeTarget: ClaudeUsageTarget = this.claudeFetchTarget
 
   setClaudeAuthPreparationResolver(
     resolver: ClaudeAuthPreparationResolver,
@@ -157,12 +152,8 @@ export abstract class RateLimitServiceClaudeAuth extends RateLimitServiceLiveUsa
   protected shouldAllowClaudePtyFallback(
     authPreparation: ClaudeRuntimeAuthPreparation | undefined
   ): boolean {
-    // Hidden Windows PTYs are less reliable; keep this supplement disabled.
-    if (process.platform === 'win32') {
-      return false
-    }
-    // System Default may read OAuth but must not launch Claude auth/browser flows.
-    return !isSystemDefaultClaudeAuth(authPreparation)
+    // Avoid hidden Windows PTYs and launching auth flows for System Default.
+    return process.platform !== 'win32' && !isSystemDefaultClaudeAuth(authPreparation)
   }
 
   protected shouldAllowClaudeUsagePanelSupplement(): boolean {
@@ -183,7 +174,7 @@ export abstract class RateLimitServiceClaudeAuth extends RateLimitServiceLiveUsa
     event: ClaudeStatusLineRateLimits,
     source = claudeStatusLineTarget(event.paneKey)
   ): void {
-    if (this.publicationStopped || !source) {
+    if (this.publicationStopped || !source || !this.isProviderUsageEnabled('claude')) {
       return
     }
     const target = this.reconcileClaudeTarget()
@@ -194,12 +185,9 @@ export abstract class RateLimitServiceClaudeAuth extends RateLimitServiceLiveUsa
         target.wslDistro &&
         matchesClaudeTarget(selection, source, true)
       ) {
-        const pending = this.checkingClaudeDefault ?? new PendingClaudeReceipts()
+        const pending = (this.checkingClaudeDefault ??= new PendingClaudeDefault())
         pending.add(event, { ...source, accountId: this.selectedClaudeAccountId?.(source) })
-        if (!this.checkingClaudeDefault) {
-          this.checkingClaudeDefault = pending
-          void this.checkClaudeDefault(pending)
-        }
+        void this.checkClaudeDefault(pending)
       }
       return
     }
@@ -221,9 +209,13 @@ export abstract class RateLimitServiceClaudeAuth extends RateLimitServiceLiveUsa
   }
 
   // The first report from a different distro may be the only hint of --set-default.
-  private async checkClaudeDefault(pending: PendingClaudeReceipts): Promise<void> {
-    await resolveWslDefaultDistro({ refresh: true }).catch(() => null)
-    if (this.checkingClaudeDefault !== pending) {
+  protected async checkClaudeDefault(pending: PendingClaudeDefault): Promise<void> {
+    const current = () =>
+      this.checkingClaudeDefault === pending && this.isProviderUsageEnabled('claude')
+    if (pending.checking || !current()) {
+      return
+    }
+    if (!(await pending.confirm(current)) || !current()) {
       return
     }
     this.checkingClaudeDefault = undefined
@@ -240,12 +232,19 @@ export abstract class RateLimitServiceClaudeAuth extends RateLimitServiceLiveUsa
     target: ClaudeUsageTarget
   ): Promise<void> {
     const resolve = this.claudeAuthPreparationResolver
-    if (!resolve || (pending.lookup && sameClaudeTarget(pending.lookup, target))) {
+    if (
+      !resolve ||
+      !this.isProviderUsageEnabled('claude') ||
+      (pending.lookup && sameClaudeTarget(pending.lookup, target))
+    ) {
       return
     }
     pending.lookup = target
     try {
       const auth = await resolve(this.claudeFetchTarget)
+      if (this.pendingClaudeReceipts !== pending || !this.isProviderUsageEnabled('claude')) {
+        return
+      }
       this.reconcileClaudeTarget()
       if (this.pendingClaudeReceipts === pending && pending.lookup === target) {
         this.applyClaudeAuthSnapshot(auth)
@@ -317,7 +316,7 @@ export abstract class RateLimitServiceClaudeAuth extends RateLimitServiceLiveUsa
     if (pending) {
       this.pendingClaudeReceipts = undefined
       for (const { event, source } of pending.receipts) {
-        if (matchesClaudeTarget(claudeTarget, source)) {
+        if (matchesClaudeTarget(claudeTarget, source) && this.isProviderUsageEnabled('claude')) {
           this.acceptLiveClaudeRateLimits(event)
         }
       }

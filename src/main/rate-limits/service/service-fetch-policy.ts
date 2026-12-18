@@ -1,7 +1,7 @@
 import { isSameUsageSlot } from '../../../shared/agent-usage/rate-limits/account-usage-observations'
 import { usageSignedOutAt } from '../../../shared/agent-usage/rate-limits/usage-sign-out'
 import { RateLimitServiceClaudeAuth } from './service-claude-auth'
-import { matchesClaudeTarget, sameClaudeTarget } from './claude-usage-target'
+import { ClaudeRetryAfter, matchesClaudeTarget, sameClaudeTarget } from './claude-usage-target'
 import type { FetchAllCyclePrepared } from './full-cycle-prepared'
 import type { ClaudeRuntimeAuthPreparation } from '../../claude-accounts/runtime-auth/runtime-auth-types'
 import {
@@ -20,72 +20,37 @@ import { providerDisabledUsageSnapshot } from './disabled-usage-snapshot'
 import type { ProviderRateLimits } from '../../../shared/agent-usage/rate-limits/rate-limit-types'
 import {
   claudeOAuthUsageDisabledResult,
+  claudeUsageUnavailable,
   isClaudeNonSubscriptionUsage
 } from '../providers/claude/claude-usage-result'
 
-import type {
-  LiveUsageAccountResolver,
-  LiveUsageProvider
-} from '../../providers/accounts/provider-live-usage-accounts'
+import type { LiveUsageProvider } from '../../providers/accounts/provider-live-usage-accounts'
 import { HOST_SYSTEM_DEFAULT_USAGE_IDS } from '../../../shared/agent-accounts/host-system-default-usage'
-import type { ClaudeStatusLineRateLimits } from '../../../shared/agent-usage/rate-limits/claude-statusline-rate-limits'
 import { keepLiveClaudeOnMissingOAuthScope, mergeFetchAlongsideLive } from './service-live-merge'
 
-type LiveUsageAccount = NonNullable<ReturnType<LiveUsageAccountResolver>>
-
 export abstract class RateLimitServiceFetchPolicy extends RateLimitServiceClaudeAuth {
-  setLiveUsageAccountResolver(resolver: LiveUsageAccountResolver): void {
-    this.resolveLiveUsageAccount = resolver
-  }
+  private readonly claudeRetryAfter = new ClaudeRetryAfter()
 
-  private bindUsage<T>(
-    provider: LiveUsageProvider,
-    home: string,
-    receive: (event: T, slot: LiveUsageAccount) => void
-  ): ((event: T) => void) | undefined {
-    const launched = this.resolveLiveUsageAccount(provider, home)
-    if (!launched?.account.accountId) {
-      return undefined
+  protected settlePendingClaudeLoading(): void {
+    if (this.state.claude?.status === 'fetching') {
+      const claude = !this.isProviderUsageEnabled('claude')
+        ? providerDisabledUsageSnapshot('claude')
+        : this.isClaudeOAuthUsageEnabled()
+          ? claudeUsageUnavailable()
+          : this.claudeUsageWithoutOAuth()
+      this.updateState({ ...this.state, claude })
     }
-    return (event) => {
-      if (
-        !this.accountUsageDeltasEnabled() ||
-        this.publicationStopped ||
-        !this.isProviderUsageEnabled(provider)
-      ) {
-        return
-      }
-      const current = this.resolveLiveUsageAccount(provider, home)
-      if (
-        current?.account.accountId === launched.account.accountId &&
-        current.credentialRevision === launched.credentialRevision
-      ) {
-        receive(event, current)
-      }
-    }
-  }
-
-  bindClaudeRateLimits(
-    home: string,
-    accountId: string
-  ): ((event: ClaudeStatusLineRateLimits) => void) | undefined {
-    return this.bindUsage<ClaudeStatusLineRateLimits>('claude', home, (event, slot) => {
-      if (slot.account.accountId === accountId) {
-        this.acceptLiveClaudeRateLimits(event, slot)
-      }
-    })
   }
 
   protected getProviderUsagePolicy(provider: GatedUsageProvider): ProviderUsagePolicy {
     return this.providerUsageGate.getPolicy(provider, this.usageViewers > 0)
   }
 
-  protected isProviderUsageEnabled(provider: GatedUsageProvider): boolean {
-    return this.providerUsageGate.isEnabled(provider, this.usageViewers > 0)
-  }
-
   protected isProviderActiveForPolling(provider: ActiveRateLimitProvider): boolean {
-    return this.providerUsageGate.isActiveForPolling(provider, this.usageViewers > 0)
+    return (
+      this.providerUsageGate.isActiveForPolling(provider, this.usageViewers > 0) &&
+      (provider !== 'claude' || !this.isClaudeFetchHeld(this.state.claude))
+    )
   }
 
   protected providerUsageAbortSignal(provider: GatedUsageProvider): AbortSignal {
@@ -160,7 +125,32 @@ export abstract class RateLimitServiceFetchPolicy extends RateLimitServiceClaude
     provider: ActiveRateLimitProvider,
     limits: ProviderRateLimits | null
   ): boolean {
-    return (provider === 'claude' || provider === 'antigravity') && this.isRetryAfterActive(limits)
+    return provider === 'claude'
+      ? this.isClaudeFetchHeld(limits)
+      : provider === 'antigravity' && this.isRetryAfterActive(limits)
+  }
+
+  protected isClaudeFetchHeld(
+    limits: ProviderRateLimits | null,
+    auth?: ClaudeRuntimeAuthPreparation
+  ): boolean {
+    return (
+      this.isRetryAfterActive(limits) ||
+      this.claudeRetryAfter.active(
+        auth?.readingAccount ?? this.resolvedClaudeTarget,
+        this.selectedClaudeAccountId
+      )
+    )
+  }
+
+  protected heldClaudeUsage(
+    previous: ProviderRateLimits | null,
+    auth?: ClaudeRuntimeAuthPreparation
+  ): ProviderRateLimits | null {
+    if (!this.isClaudeOAuthUsageEnabled() || !this.isClaudeFetchHeld(previous, auth)) {
+      return null
+    }
+    return previous?.updatedAt ? previous : claudeUsageUnavailable()
   }
 
   protected queueClaudeDefaultRetry(
@@ -198,7 +188,14 @@ export abstract class RateLimitServiceFetchPolicy extends RateLimitServiceClaude
     const account = claudeAuthPreparation?.readingAccount
     const attempted =
       fresh.usageMetadata?.attemptedAccount ?? fresh.usageMetadata?.readingAccount ?? account
-    if (claudeGeneration !== this.claudeFetchGeneration) {
+    this.claudeRetryAfter.remember(attempted, fresh.usageMetadata?.retryAtMs)
+    // The first resolution of an unnamed target doesn't invalidate its generation.
+    const discovered =
+      !attempted &&
+      current.wslDistro &&
+      latest?.readingAccount &&
+      matchesClaudeTarget(current, latest.readingAccount)
+    if (claudeGeneration !== this.claudeFetchGeneration || discovered) {
       if (
         current.wslDistro &&
         current.wslDistro.toLowerCase() !== attempted?.wslDistro?.toLowerCase() &&

@@ -159,6 +159,9 @@ export abstract class RateLimitServiceProviderCycles extends RateLimitServiceFul
       this.updateState({ ...this.state, claude: this.claudeUsageWithoutOAuth() })
       return
     }
+    if (!options?.force && this.isClaudeFetchHeld(this.state.claude, claudeAuthPreparation)) {
+      return
+    }
     const claudeProvenance = claudeAuthPreparation?.provenance ?? 'system'
     const previousState = this.state
 

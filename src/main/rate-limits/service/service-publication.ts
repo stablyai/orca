@@ -3,6 +3,7 @@ import type {
   ProviderRateLimits,
   RateLimitState
 } from '../../../shared/agent-usage/rate-limits/rate-limit-types'
+import type { GatedUsageProvider } from './service-types'
 import type { AccountUsageUpdate } from '../../../shared/agent-usage/rate-limits/rate-limit-usage-updates'
 import { AccountUsagePublication } from './account-usage-publication'
 import { RateLimitServiceReadings } from './service-readings'
@@ -119,7 +120,10 @@ export abstract class RateLimitServicePublication extends RateLimitServiceReadin
   }
 
   protected abstract getStateForAccountStream(): Promise<AccountStreamUsage>
-  protected abstract isProviderUsageEnabled(provider: 'antigravity'): boolean
+
+  protected isProviderUsageEnabled(provider: GatedUsageProvider): boolean {
+    return this.providerUsageGate.isEnabled(provider, this.usageViewers > 0)
+  }
 
   protected pushToRenderer(): void {
     const prev = this.lastSwitchState

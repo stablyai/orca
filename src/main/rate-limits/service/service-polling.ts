@@ -182,7 +182,9 @@ export abstract class RateLimitServicePolling extends RateLimitServiceFetchQueue
   ): { reEnabled: boolean; sharedReEnabled: boolean; antigravityReEnabled: boolean } {
     const res = this.providerUsageGate.reconcileState(this.state, this.usageViewers > 0, (p) => {
       this.activeFailureStreakByProvider[p] = 0
-      if (p === 'kimi') {
+      if (p === 'claude') {
+        this.clearPendingClaudeReceipts()
+      } else if (p === 'kimi') {
         this.clearQueuedKimiFetch()
       } else if (p === 'antigravity') {
         this.antigravityFetchQueued = null
@@ -207,9 +209,8 @@ export abstract class RateLimitServicePolling extends RateLimitServiceFetchQueue
             this.fullFetchQueued ??= { force: false }
           }
         } else {
-          void (res.configuredOnlyChanged ? this.fetchAll() : this.refreshIfWatched()).catch(
-            () => {}
-          )
+          const refresh = res.configuredOnlyChanged ? this.fetchAll() : this.refreshIfWatched()
+          void refresh.catch(() => {})
         }
       } else if (
         !res.sharedReEnabled &&

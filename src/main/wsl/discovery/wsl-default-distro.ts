@@ -45,8 +45,10 @@ async function readDefault(): Promise<WslDefaultDistro> {
   const registry = await readRegistryDefault()
   let value: WslDefaultDistro
   if (revision !== getWslDistroCatalogRevision()) {
-    value = getDefaultWslDistro({ cachedOnly: true }) ?? UNRESOLVED_WSL_DEFAULT
-  } else if (registry !== 'unreadable') {
+    // Never extend the TTL of an answer discarded by a concurrent catalog change.
+    return getDefaultWslDistro({ cachedOnly: true }) ?? UNRESOLVED_WSL_DEFAULT
+  }
+  if (registry !== 'unreadable') {
     rememberWslDefaultDistro(registry.distro)
     value = registry.distro
   } else {
@@ -85,6 +87,21 @@ export async function resolveWslDefaultDistro(options?: {
     inFlight = null
   })
   return inFlight
+}
+
+/** A read joined mid-flight can predate the event that requested a refresh. */
+export async function refreshWslDefaultDistro(): Promise<'fresh' | 'joined' | 'invalidated'> {
+  const joined = !!inFlight
+  const revision = getWslDistroCatalogRevision()
+  const value = await resolveWslDefaultDistro({ refresh: true })
+  if (
+    value === UNRESOLVED_WSL_DEFAULT ||
+    revision !== getWslDistroCatalogRevision() ||
+    cached?.revision !== revision
+  ) {
+    return 'invalidated'
+  }
+  return joined ? 'joined' : 'fresh'
 }
 
 /** Runs `act` with the default pinned to `value`, so every gate inside names the same distro. */

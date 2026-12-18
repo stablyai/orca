@@ -91,12 +91,13 @@ export abstract class RateLimitServiceAccountRefresh extends RateLimitServiceCur
     provider: 'claude' | 'codex',
     options: { notWithinMs?: number } = {}
   ): boolean {
-    if (provider === 'claude' && !this.isClaudeOAuthUsageEnabled()) {
-      return false
-    }
     const limits = this.usageReading(provider)
     const now = Date.now()
-    if (this.isFetching || this.isRetryAfterActive(limits)) {
+    const held =
+      provider === 'claude'
+        ? !this.isClaudeOAuthUsageEnabled() || this.isClaudeFetchHeld(limits)
+        : this.isRetryAfterActive(limits)
+    if (this.isFetching || held) {
       return false
     }
     if (limits?.status === 'error' && !this.failureRetryDue(provider, now)) {
@@ -196,15 +197,16 @@ export abstract class RateLimitServiceAccountRefresh extends RateLimitServiceCur
     this.clearAccountObservationState(p)
     this.providerUsageGate.clearSuspendedReading(p)
     const on = this.isProviderUsageEnabled(p)
+    const held = on && p === 'claude' ? this.heldClaudeUsage(null) : null
     const next = on
       ? skip
         ? null
-        : this.withFetchingStatus(null, p)
+        : (held ?? this.withFetchingStatus(null, p))
       : providerDisabledUsageSnapshot(p)
     this.updateState({ ...this.state, [p]: next })
     if (on && skip) {
       this[p === 'claude' ? 'claudeOnlyFetchQueued' : 'codexOnlyFetchQueued'] = false
-    } else if (on) {
+    } else if (on && !held) {
       await (p === 'claude'
         ? this.fetchClaudeOnly({ force: true })
         : this.fetchCodexOnly({ force: true }))
@@ -322,6 +324,11 @@ export abstract class RateLimitServiceAccountRefresh extends RateLimitServiceCur
     if (!explicit && !this.isProviderUsageEnabled('claude')) {
       this.providerUsageGate.suspendReading('claude', previous)
       this.updateState({ ...this.state, claude: providerDisabledUsageSnapshot('claude') })
+      return this.getState()
+    }
+    const held = !explicit && this.heldClaudeUsage(previous)
+    if (held) {
+      this.updateState({ ...this.state, claude: held })
       return this.getState()
     }
     this.updateState({ ...this.state, claude: this.withFetchingStatus(previous, 'claude') })

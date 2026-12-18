@@ -41,7 +41,38 @@ export function matchesClaudeUsageAccount(
 
 export abstract class RateLimitServiceLiveUsage extends RateLimitServiceFetchTargets {
   private readonly claudeSessionReports = new ClaudeLiveUsageSessionReports()
-  protected resolveLiveUsageAccount: LiveUsageAccountResolver = () => undefined
+  private resolveLiveUsageAccount: LiveUsageAccountResolver = () => undefined
+
+  setLiveUsageAccountResolver(resolver: LiveUsageAccountResolver): void {
+    this.resolveLiveUsageAccount = resolver
+  }
+
+  bindClaudeRateLimits(
+    home: string,
+    accountId: string
+  ): ((event: ClaudeStatusLineRateLimits) => void) | undefined {
+    const launched = this.resolveLiveUsageAccount('claude', home)
+    if (!launched?.account.accountId) {
+      return undefined
+    }
+    return (event) => {
+      if (
+        !this.accountUsageDeltasEnabled() ||
+        this.publicationStopped ||
+        !this.isProviderUsageEnabled('claude')
+      ) {
+        return
+      }
+      const current = this.resolveLiveUsageAccount('claude', home)
+      if (
+        current?.account.accountId === launched.account.accountId &&
+        current.account.accountId === accountId &&
+        current.credentialRevision === launched.credentialRevision
+      ) {
+        this.acceptLiveClaudeRateLimits(event, current)
+      }
+    }
+  }
 
   protected acceptLiveClaudeRateLimits(
     event: ClaudeStatusLineRateLimits,

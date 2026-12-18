@@ -270,6 +270,7 @@ export abstract class RateLimitServiceFetchQueue extends RateLimitServiceExplici
       throw error
     } finally {
       this.isFetching = false
+      this.settlePendingClaudeLoading()
       // A request queued after stop() or before a throw would otherwise strand its waiters.
       this.clearSharedQueuedFetches()
       this.resolveFetchIdleWaiters()

@@ -152,12 +152,14 @@ export abstract class RateLimitServiceFullCyclePreparation extends RateLimitServ
     const miniMaxGeneration = this.minimaxFetchGeneration
     const zcodeGeneration = this.zcodeFetchGeneration
     const zcodePlanCredential = resolveZcodePlanCredential(zcodePlanConfigResult)
+    const heldClaude =
+      !force && !claudeDisabled && this.heldClaudeUsage(previousState.claude, claudeAuthPreparation)
     this.updateState(
       buildFullCycleStartState({
         previousState,
         claude: claudeDisabled
           ? previousState.claude
-          : this.claudeStateAtCycleStart(previousState.claude),
+          : heldClaude || this.claudeStateAtCycleStart(previousState.claude),
         codexDisabled,
         codexFetchGated,
         codexStateBeforeFetch,
@@ -186,13 +188,10 @@ export abstract class RateLimitServiceFullCyclePreparation extends RateLimitServ
       claudeDisabled ||
       !this.isClaudeOAuthUsageEnabled() ||
       claudeGeneration !== this.claudeFetchGeneration ||
-      (!options?.force && this.shouldSkipAutomatedFetch('claude', previousState.claude))
+      !!heldClaude
     // A Retry-After hold can expire during preparation, so pace the read from here.
-    if (
-      !claudeFetchGated &&
-      !options?.force &&
-      previousState.claude?.usageMetadata?.retryAtMs !== undefined
-    ) {
+    const retryAt = previousState.claude?.usageMetadata?.retryAtMs
+    if (!claudeFetchGated && !force && retryAt !== undefined) {
       this.lastActiveFailureRetryAtByProvider.claude = Date.now()
     }
     const claudeWatch = {
