@@ -38,7 +38,11 @@ export const AGENT_CONVERSATION_METHODS = [
       if (clientKind !== undefined || plugin || windowKey || pairedDeviceId) {
         throw new Error('Blind review is only available to the local Orca CLI.')
       }
-      if (runtime.requireStore().getSettings().disabledTuiAgents?.includes(params.agent)) {
+      const disabled = runtime.requireStore().getSettings().disabledTuiAgents
+      if (
+        disabled?.includes(params.agent) ||
+        (params.agent === 'claude-agent-teams' && disabled?.includes('claude'))
+      ) {
         throw new Error('The selected review agent is disabled.')
       }
       const { runNativeReview } =

@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { ALL_TUI_AGENTS } from '../agent-launch/catalog/tui-agent-display-names'
 import { lazyZodSchema } from '../schema/lazy-zod-schema'
 
 export const BLIND_REVIEW_BYTES = 1024 * 1024
@@ -19,23 +20,20 @@ export const BlindReviewPacket = lazyZodSchema(() => {
 
 // No session, account, cwd, command, environment, history or tool overrides.
 export const AgentBlindReviewParams = lazyZodSchema(() =>
-  z.discriminatedUnion('agent', [
-    z.strictObject({
-      agent: z.enum(['codex', 'claude']),
+  z
+    .strictObject({
+      agent: z.enum(ALL_TUI_AGENTS),
       model: z
         .string()
         .max(256)
         .regex(/^[a-zA-Z0-9][a-zA-Z0-9._:/+-]*$/),
       effort: z.enum(['low', 'medium', 'high', 'xhigh', 'max']).optional(),
       packet: BlindReviewPacket
-    }),
-    z.strictObject({
-      agent: z.literal('antigravity'),
-      model: z.literal('gemini-4-neon'),
-      effort: z.enum(['low', 'medium', 'high', 'xhigh']).optional(),
-      packet: BlindReviewPacket
     })
-  ])
+    .refine(
+      ({ agent, model, effort }) =>
+        agent !== 'antigravity' || (model === 'gemini-4-neon' && effort !== 'max')
+    )
 )
 export type NativeReview = z.infer<typeof AgentBlindReviewParams>
 export type ReviewReceipt = { model: string; inputSha256: string; report: string }

@@ -18,6 +18,8 @@ import type {
 import { reviewWithAntigravity } from './antigravity-review'
 import { reviewWithClaude } from './claude-review'
 import { reviewWithCodex } from './codex-review'
+import { reviewWithModel } from './model-review'
+import { resolveReviewConnection } from './resolve-model-review'
 
 export type ReviewLaunch = StructuredAgentModelCatalogContext & {
   home: string
@@ -26,6 +28,41 @@ export type ReviewLaunch = StructuredAgentModelCatalogContext & {
   model: string
   effort: NativeReview['effort']
   content: string
+}
+
+async function review(
+  { agent, model, effort }: NativeReview,
+  deps: StructuredAgentModelCatalogDeps,
+  signal: AbortSignal,
+  content: string
+): Promise<string> {
+  // Teams is a launcher for the Claude login. Never start the team wrapper
+  // or give the reviewer a task directory or mailbox.
+  const cli = agent === 'claude-agent-teams' ? 'claude' : agent
+  if (cli !== 'codex' && cli !== 'claude' && cli !== 'antigravity') {
+    const connection = await waitForPromiseWithSignal(
+      resolveReviewConnection(cli, model, deps),
+      signal
+    )
+    return reviewWithModel(connection, content, effort, signal)
+  }
+  if (!deps.resolveAgentAccountHome) {
+    throw new Error('Missing host account resolver.')
+  }
+  const account = await waitForPromiseWithSignal(deps.resolveAgentAccountHome(cli), signal)
+  const home = requireLegacyAgentSessionAccountHome(account).path
+  const environment = createStructuredAgentEnvironmentResolvers({ ...deps, prewarm: false })
+  const cwd = await mkdtemp(join(tmpdir(), 'orca-review-'))
+  try {
+    const run = {
+      codex: reviewWithCodex,
+      claude: reviewWithClaude,
+      antigravity: reviewWithAntigravity
+    }[cli]
+    return await run({ deps, environment, home, cwd, signal, content, model, effort })
+  } finally {
+    await rm(cwd, { recursive: true, force: true })
+  }
 }
 
 export async function runNativeReview(
@@ -38,41 +75,12 @@ export async function runNativeReview(
   try {
     signal.throwIfAborted()
     const { inputSha256, content } = serializeReview(params.packet)
-    if (!deps.resolveAgentAccountHome) {
-      throw new Error('Missing host account resolver.')
+    const report = await review(params, deps, signal, content)
+    signal.throwIfAborted()
+    if (!report.trim() || Buffer.byteLength(report) > BLIND_REVIEW_BYTES) {
+      throw new Error('Invalid review report.')
     }
-    const account = await waitForPromiseWithSignal(
-      deps.resolveAgentAccountHome(params.agent),
-      signal
-    )
-    const home = requireLegacyAgentSessionAccountHome(account).path
-    const environment = createStructuredAgentEnvironmentResolvers({ ...deps, prewarm: false })
-    const cwd = await mkdtemp(join(tmpdir(), 'orca-review-'))
-    try {
-      const launch: ReviewLaunch = {
-        deps,
-        environment,
-        home,
-        cwd,
-        signal,
-        content,
-        model: params.model,
-        effort: params.effort
-      }
-      const review = {
-        codex: reviewWithCodex,
-        claude: reviewWithClaude,
-        antigravity: reviewWithAntigravity
-      }[params.agent]
-      const report = await review(launch)
-      signal.throwIfAborted()
-      if (!report.trim() || Buffer.byteLength(report) > BLIND_REVIEW_BYTES) {
-        throw new Error('Invalid review report.')
-      }
-      return { model: params.model, inputSha256, report }
-    } finally {
-      await rm(cwd, { recursive: true, force: true })
-    }
+    return { model: params.model, inputSha256, report }
   } catch {
     // Neither a provider error nor a validation excerpt can cross the RPC boundary.
     throw new Error('Native review did not produce an isolated report.')

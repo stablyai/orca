@@ -45,7 +45,7 @@ async function requestReview({ flags, client }: HandlerContext): Promise<ReviewR
   if (!selection.success) {
     throw new RuntimeClientError(
       'invalid_argument',
-      'Choose codex or claude with an exact model ID, or antigravity with gemini-4-neon on Linux. Check the requested effort.'
+      'Choose an Orca agent ID and an exact model. Antigravity requires gemini-4-neon on Linux. Check the requested effort.'
     )
   }
   try {
@@ -65,7 +65,7 @@ async function requestReview({ flags, client }: HandlerContext): Promise<ReviewR
   }
   throw new RuntimeClientError(
     'blind_review_failed',
-    'Native blind review failed. Check the local Orca and provider versions, selected account, model ID and isolation support. No fallback was attempted.'
+    'Blind review failed. Check the model ID, isolation support and selected account or agent-specific model connection. No fallback was attempted.'
   )
 }
 

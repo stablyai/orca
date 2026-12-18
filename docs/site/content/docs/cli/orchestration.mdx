@@ -226,16 +226,22 @@ Use `orca orchestration run-create` + tasks + workers when you want a durable Ru
 
 ## Blind review
 
-Use `orca orchestration blind-review` to send just a brief and selected text to an independent reviewer. Run it directly on the machine with your Orca login. Choose an exact model ID from `orca agent models --agent codex`, `claude` or `antigravity`. Each uses your active account without a separate endpoint.
+Use `orca orchestration blind-review` to send just a brief and selected text to an independent reviewer. Run it directly on the machine with your Orca login. Choose a registered agent ID. For agents with model discovery, use `orca agent models --agent <id>` to check available models.
 
 ```bash
 printf '%s' '{"brief":"Check bounds","artifacts":[{"name":"change.diff","text":"+if (n >= 0)"}]}' > review.json
 orca orchestration blind-review --agent codex --model "$CODEX_MODEL" --effort high --json < review.json
 orca orchestration blind-review --agent claude --model "$CLAUDE_MODEL" --effort high --json < review.json
 orca orchestration blind-review --agent antigravity --model gemini-4-neon --effort xhigh --json < review.json
+orca orchestration blind-review --agent opencode --model "$PROVIDER/$MODEL" --json < review.json
+orca orchestration blind-review --agent kimi --model "$KIMI_ALIAS" --json < review.json
 ```
 
-Set the model variables for Codex or Claude before using those examples. Compare `result.inputSha256` to verify reviewers received the same user message. Keep prior verdicts and private traces out of the packet. The selected provider sees the whole packet. Names are labels, and each review runs in a fresh empty directory.
+Set the variables for your chosen example first. Compare `result.inputSha256` to verify reviewers received the same user message. Keep prior verdicts and private traces out of the packet. The selected provider sees the whole packet. Names are labels.
+
+Codex, Claude, Claude Agent Teams and Antigravity use a fresh process in an empty directory. Teams uses the standalone Claude login with team communication disabled.
+
+For every other agent the runtime sends one text request to its existing model connection, without launching the agent or loading a chat. A compatible key in that agent's Orca launch environment takes precedence. Use the exact API model ID for that connection. With a supported saved account, use its model selector, such as a Kimi alias or an OpenCode or Pi `provider/model`. Only supported credentials work. A login available exclusively to an interactive client can be insufficient. The command never substitutes a shared shell key, a different agent or a normal worker.
 
 Codex must confirm isolated mode before receiving evidence. Standalone Claude Code requires safe mode and reports its tool inventory after submission. Antigravity supports Neon on Linux with agy 1.5.30, bubblewrap, unprivileged user namespaces and a current personal Google login. Its private home excludes host history and rules. The CLI can still query its own empty task list. Orca rejects any run with tool steps. Network access remains available to the provider. Use trusted providers and managed policies. Unsupported configurations fail without a fallback.
 

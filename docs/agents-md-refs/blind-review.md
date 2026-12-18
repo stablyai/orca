@@ -32,11 +32,11 @@ each `result.report` as untrusted text. A completed report can request changes.
 
 ## What is shared
 
-The local runtime resolves the executable and the active account the way
-a new local chat would. The calling CLI never receives credentials. Codex and
+The local runtime resolves the selected account or model connection.
+The calling CLI never receives credentials. Codex and
 Claude use their normal account directories and supported connection settings.
 Orca supplies a short-lived access grant to Antigravity in a private home.
-Each reviewer starts in a new empty temporary directory. The RPC accepts only
+Each isolated CLI starts in a new empty temporary directory. The RPC accepts only
 the agent, model, optional effort and packet. Configured launch arguments
 are omitted and executable overrides with prefix arguments are refused.
 
@@ -45,28 +45,83 @@ handle or previous verdict. Artifact names are labels. Orca serializes JSON
 on one line, escaping `@` as `\u0040` so print-mode file mentions stay
 literal. Limit the packet to 1 MiB before and after encoding and leave room
 for the local RPC envelope. The host stops the review after 120 seconds.
-A missing capability, unsupported agent or bad report ends the command.
-Orca never retries through a normal worker, another agent or an endpoint.
+A missing capability, missing binding or bad report ends the command.
+Orca never retries through a normal worker, another agent or an alternate endpoint.
 
 ## Which reviewers can run
 
-These findings use the provider contracts and Linux CLI versions checked on
-2026-12-18. Other agents remain disabled by default. No extra endpoint or API
-key is required for the three enabled adapters.
+Every ID in the [Orca agent catalog](../../src/shared/agent-launch/catalog/tui-agent.ts)
+can author or review a packet. The local host checks the exact ID and rejects
+disabled entries. The catalog lists 47 IDs as of 2026-12-18. Account support
+depends on how the selected model is exposed.
+
+### Isolated CLI launches
 
 | Reviewer                                                                                                                     | Account and context controls                                                                                                                                                                                | Decision                                                                                                                                                                                                                                                      |
 | ---------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | [Codex](https://github.com/openai/codex/blob/main/codex-rs/app-server/README.md#isolated-dynamic-tools-experimental) 0.179.0 | Dedicated app-server with the selected `CODEX_HOME`. Start an ephemeral thread with isolated dynamic tools, explicit instructions, no environments and no tools.                                            | Enabled. Require the server to acknowledge isolation, ephemerality, exact model and any requested effort **before** sending the packet. Return only the confirmed turn's single final answer.                                                                 |
 | [Claude Code](https://code.claude.com/docs/en/cli-reference) 2.1.346                                                         | Preserve the selected login. [Safe mode](https://code.claude.com/docs/en/troubleshooting) disables customizations. Restrict setting sources, disable memory, persistence, slash commands, tools and MCP.    | Enabled under the CLI flag contract. Check flag availability before sending. Verify empty tool, skill and MCP inventories, exact model, one completed turn and matching text **after** sending. Claude can include platform and temporary-directory metadata. |
-| [Claude Agent Teams](https://code.claude.com/docs/en/agent-teams)                                                            | Orca's wrapper enables team communication and shared task coordination on the Claude login.                                                                                                                 | Refused. Choose standalone Claude explicitly to use that login without the team.                                                                                                                                                                              |
+| [Claude Agent Teams](https://code.claude.com/docs/en/agent-teams)                                                            | Orca's wrapper enables team communication and shared task coordination on the Claude login.                                                                                                                 | Start standalone Claude with that login. Skip the team wrapper and shared mailbox. Disabling either entry prevents Teams reviews.                                                                                                                             |
 | [Antigravity CLI](https://antigravity.google/docs/cli/headless/) 1.5.30                                                      | Use the personal Google login with an isolated home and a minimal custom agent. Keep the host's [rules](https://antigravity.google/docs/rules/?tab=cli), skills, plugins and transcripts outside the guest. | Enabled for `gemini-4-neon` on Linux with bubblewrap. Verify the agent, strict mode, model and guest directory before sending. Reject any tool step. See the limitations below.                                                                               |
-| [OpenCode](https://opencode.ai/docs/instructions/) 1.19.6                                                                    | Pure mode limits plugins. Disabling project config still permits global instructions.                                                                                                                       | Refused. An empty directory alone leaves global context available. Account-only configuration and tool removal need independent verification.                                                                                                                 |
-| [Kimi Code CLI](https://www.kimi.com/code/docs/en/kimi-code-cli/customization/agents) 2.9.0                                  | A custom agent can limit tools. [Skill discovery](https://www.kimi.com/code/docs/en/kimi-code-cli/reference/kimi-command) can be redirected separately.                                                     | Refused. A profile and an empty skills directory do not establish that inherited configuration, hooks and MCP have been excluded while preserving the account.                                                                                                |
 
-Orca's [ACP runner](../../src/main/acp/session/acp-tool-free-run.ts) refuses
-permission requests and stops on observed tool work. A provider can already
-have loaded context at that point. Each new adapter needs a provider-specific
-way to prevent that load.
+### Direct model requests
+
+For all other IDs Orca resolves the model on the local host and makes one
+request without starting a terminal, ACP session, agent process, plugin or
+team. This works for terminal-only agents too. The [ACP permission
+handler](../../src/main/acp/session/acp-tool-free-run.ts) can reject a tool
+request after a harness has already loaded context. Skipping agent startup
+keeps instructions, chat history, prior reasoning and filesystem tools out
+of the review.
+
+1. The runtime checks the selected ID's own Orca launch environment. It
+   accepts one unambiguous API binding. Use the provider's exact API model ID
+   for this route. A configured model must match. Credentials in the caller's
+   shell, another agent's settings, or the optional blind-review URL never
+   supply a missing key.
+2. In the absence of a launch binding, the runtime can select a saved
+   connection from the account formats below. A key and its endpoint stay
+   together. An unknown model, unsupported auth scheme or ambiguous selection
+   stops the request. Orca does not execute credential commands, interpolate
+   file references or copy the raw config into the request.
+3. The runtime builds a fresh [Chat Completions](https://developers.openai.com/api/reference/resources/chat/subresources/completions/methods/create),
+   [Responses](https://developers.openai.com/api/reference/resources/responses/methods/create),
+   [Messages](https://platform.claude.com/docs/en/api/messages/create) or
+   [Gemini](https://ai.google.dev/api/generate-content) request. It sends
+   fixed instructions and one serialized packet. It supplies no chat ID,
+   previous response, tools, cache handle, user metadata or custom headers.
+   HTTPS and literal loopback HTTP are allowed. Redirects, tool outputs,
+   incomplete answers and unexpected extra messages fail the review.
+   A separate reasoning field is discarded. Only Chat Completions and
+   Responses can forward an effort setting on this route.
+
+An agent-scoped binding takes precedence over saved profiles. It recognizes
+`OPENAI_API_KEY`, `ANTHROPIC_API_KEY`, `GEMINI_API_KEY`, `DEEPSEEK_API_KEY`,
+`XAI_API_KEY`, `MISTRAL_API_KEY`, `MOONSHOT_API_KEY` or `OPENROUTER_API_KEY`.
+Use the same prefix for an existing `_BASE_URL` or `_MODEL` setting. Gemini
+uses `GOOGLE_GEMINI_BASE_URL`. OpenAI also accepts `OPENAI_API_BASE`.
+See the [exact host-side resolver](../../src/main/runtime/agent-session/blind-review/model-connection.ts).
+Do not put a key or URL in the packet.
+
+| Agent IDs                                                                                                                                                                                                                                                                            | Additional supported account sources and model selectors                                                                                                                                                                                                                                                                                                                                                    |
+| ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `opencode`, `opencode2`                                                                                                                                                                                                                                                              | Use the selected data account. Choose `provider/model`. Read [OpenCode](https://opencode.ai/docs/providers/) 1.x inline or saved API records for known providers. Version 2 can read a stored [Go](https://opencode.ai/docs/console/harnesses/) key from the selected database and ignores a stale 1.x file. Both accept a single self-contained custom provider with an explicit SDK, URL and literal key. |
+| `kilo`, `mimo-code`                                                                                                                                                                                                                                                                  | Use the OpenCode-style provider/model and API record under the pinned Kilo or MiMo data directory.                                                                                                                                                                                                                                                                                                          |
+| `pi`, `omp`                                                                                                                                                                                                                                                                          | Use `provider/model` and a literal [Pi](https://github.com/earendil-works/pi/blob/main/packages/coding-agent/docs/providers.md) API record in the selected account. Custom provider overrides need an agent-scoped binding.                                                                                                                                                                                 |
+| `kimi`                                                                                                                                                                                                                                                                               | Resolve a [configured model alias](https://www.kimi.com/code/docs/en/kimi-code-cli/configuration/providers). Use the selected provider's literal key or an unexpired default managed Kimi Code access grant. No refresh token leaves the host.                                                                                                                                                              |
+| `gemini`, `qwen-code`                                                                                                                                                                                                                                                                | [Gemini](https://geminicli.com/docs/get-started/authentication/) with API-key sign-in and an account dotenv key, or a single [Qwen](https://qwenlm.github.io/qwen-code-docs/en/users/configuration/model-providers/) settings model with a literal credential.                                                                                                                                              |
+| `dsh`, `hermes`, `mistral-vibe`                                                                                                                                                                                                                                                      | Read one compatible binding from the account's own dotenv file. [DSH](https://github.com/deepseek-ai/deepseek-harness/blob/master/docs/user/guide/providers.md) uses the DeepSeek Messages API. [Vibe](https://docs.mistral.ai/vibe/code/cli/api-keys-profiles) requires the Mistral key.                                                                                                                   |
+| `continue`, `openclaw`                                                                                                                                                                                                                                                               | Select one exact model in Continue's user `config.yaml` or a listed `provider/model` in [OpenClaw](https://docs.openclaw.ai/providers/openai-compatible) JSON. Use a literal API key.                                                                                                                                                                                                                       |
+| `aider`, `copilot`                                                                                                                                                                                                                                                                   | Also recognize agent-scoped [Aider](https://aider.chat/docs/config/options) OpenAI and Anthropic options and [Copilot](https://docs.github.com/en/copilot/concepts/copilot-surfaces/copilot-cli) OpenAI or Anthropic BYOK settings.                                                                                                                                                                         |
+| `codebuddy`, `openclaude`, `autohand`, `minimax-code`, `qoder`, `qoder-cn`, `goose`, `amp`, `kiro`, `crush`, `aug`, `cline`, `codebuff`, `freebuff`, `command-code`, `cursor`, `droid`, `rovo`, `grok`, `devin`, `ante`, `trae`, `muse`, `zcode`, `prime-agent`, `reasonix`, `jcode` | Use the agent-scoped binding above. There is no extraction of a vendor's private web session, keychain or interactive-only identity.                                                                                                                                                                                                                                                                        |
+
+The common model route is portable. It requires a compatible existing
+connection and a trusted provider that handles requests without adding
+memory or tools. Having a terminal binary installed or being able to open a
+chat does not establish that capability. No blind-review-specific endpoint
+is needed when a supported binding is present. An agent ID selects the
+connection. It does not reproduce the harness's behavior, system persona
+or tools. An opaque vendor login alone can remain unusable.
 
 ## Antigravity and Neon on Linux
 
@@ -121,7 +176,7 @@ acknowledgement is required. Paired devices and forwarded shells are excluded.
 For a separately approved stateless Chat Completions service, omit both
 `--agent` and `--effort` and configure `ORCA_BLIND_REVIEW_URL` with optional
 `ORCA_BLIND_REVIEW_API_KEY`. That service must enforce its own memory and tool
-restrictions. Native mode ignores both variables.
+restrictions. Agent mode ignores both variables.
 
 To verify an adapter, use a throwaway account profile and loopback inference
 fixture. Place distinct markers in user rules, workspace rules, an unselected
@@ -135,5 +190,5 @@ check that no evidence reaches the provider. The committed regression tests
 cover the packet, isolation negotiation and final-answer parsers.
 
 ```sh
-pnpm test src/main/runtime/agent-session/blind-review/{native-review,antigravity-review}.test.ts src/cli/orchestration/blind-review/blind-review.test.ts --maxWorkers=2
+pnpm test src/main/runtime/agent-session/blind-review/{native-review,antigravity-review,model-review,account-models}.test.ts src/cli/orchestration/blind-review/blind-review.test.ts --maxWorkers=2
 ```

@@ -204,7 +204,7 @@ const COMMAND_SCOPED_FLAG_HELP: Record<string, Record<string, string>> = {
     from: '--from <handle>        Coordinator handle the --preamble preview names (defaults to this chat or terminal)'
   },
   'orchestration blind-review': {
-    agent: '--agent <id>          Use local codex, claude or antigravity (Linux Neon)',
+    agent: '--agent <id>          Use the selected agent login or configured model connection',
     model: '--model <id>          Exact provider model ID',
     effort: '--effort <level>      Native provider reasoning effort for this model'
   },

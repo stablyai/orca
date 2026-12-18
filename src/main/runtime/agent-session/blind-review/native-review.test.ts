@@ -26,7 +26,10 @@ test('native review refuses unsupported agents and chat or launch overrides', ()
   expect(AgentBlindReviewParams.safeParse(request).success).toBe(true)
   for (const extra of [
     { agent: 'antigravity' },
-    { agent: 'claude-agent-teams' },
+    { agent: 'unregistered' },
+    { agent: '__proto__' },
+    { agent: 'constructor' },
+    { endpoint: 'https://other.invalid' },
     { sessionId: 'other' },
     { cwd: 'workspace' },
     { account: 'other' },
