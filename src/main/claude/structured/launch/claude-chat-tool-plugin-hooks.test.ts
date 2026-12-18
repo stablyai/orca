@@ -1,5 +1,5 @@
 import type { HookInput } from '@anthropic-ai/claude-agent-sdk'
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { setPluginHookRunner } from '../../../plugins/hooks/plugin-hook-dispatch'
 import { claudeReadOnlyOptions } from '../../claude-structured-read-only-options'
 import { claudeChatToolPluginHooks, withChatToolPluginHooks } from './claude-chat-tool-plugin-hooks'
@@ -96,5 +96,20 @@ describe('claudeChatToolPluginHooks', () => {
     await expect(
       readOnlyAnswers({ ...preToolUse, tool_input: { command: 'git status' } })
     ).resolves.toContainEqual(denied)
+  })
+  it('refuses a call a fail-closed plugin has not decided when the wait runs out', async () => {
+    vi.useFakeTimers()
+    setPluginHookRunner({
+      wants: () => true,
+      run: () => new Promise(() => {}),
+      failsClosedOn: () => 'guard'
+    })
+    const answered = answer(preToolUse)
+    await vi.advanceTimersByTimeAsync(10_000)
+    vi.useRealTimers()
+
+    await expect(answered).resolves.toMatchObject({
+      hookSpecificOutput: { permissionDecision: 'deny' }
+    })
   })
 })

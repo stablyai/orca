@@ -7,6 +7,7 @@ import {
 import {
   notifyPluginHook,
   PluginHookDeniedError,
+  pluginHookFailingClosed,
   pluginHookWanted,
   runPluginHook
 } from '../../plugins/hooks/plugin-hook-dispatch'
@@ -17,6 +18,7 @@ export const AGENT_TOOL_DECISION_HEADER = 'x-orca-hook-decision'
 export const CLAUDE_PRE_TOOL_USE_DECISION = 'claude-pre-tool-use-v1'
 // Why 6 s: the script waits 8 s at most, so Orca answers (or passes) before it gives up.
 export const AGENT_TOOL_DECISION_BUDGET_MS = 6_000
+const OUT_OF_TIME = Symbol('out of time')
 
 type AgentToolBeforePayload = PluginHookPayload<'agent.tool.before'>
 
@@ -37,20 +39,27 @@ export type AgentToolBeforeDecision =
 
 /**
  * Runs `agent.tool.before` for an agent that waits on the answer. Null lets the call through
- * unchanged: no plugin decided, the budget ran out, or a plugin failed (fails open).
+ * unchanged: no plugin decided, or a plugin failed or ran out of time without `onError: "deny"`.
  */
 export async function decideAgentToolBefore(
   payload: AgentToolBeforePayload
 ): Promise<AgentToolBeforeDecision | null> {
   let timer: ReturnType<typeof setTimeout> | undefined
-  const budget = new Promise<null>((resolve) => {
-    timer = setTimeout(() => resolve(null), AGENT_TOOL_DECISION_BUDGET_MS)
+  const budget = new Promise<typeof OUT_OF_TIME>((resolve) => {
+    timer = setTimeout(() => resolve(OUT_OF_TIME), AGENT_TOOL_DECISION_BUDGET_MS)
   })
   try {
     const decided = await Promise.race([
       runPluginHook('agent.tool.before', PLUGIN_HOOK_SPECS['agent.tool.before'].payload, payload),
       budget
     ])
+    if (decided === OUT_OF_TIME) {
+      // A plugin that fails closed would refuse once its own deadline passed; the agent can't wait.
+      const guard = pluginHookFailingClosed('agent.tool.before')
+      return guard
+        ? { kind: 'deny', reason: `${guard}: did not decide in time (onError: deny)` }
+        : null
+    }
     const input = record(decided?.input)
     // Claude Code takes only an object; any other change is left out.
     return input && JSON.stringify(input) !== JSON.stringify(payload.input)

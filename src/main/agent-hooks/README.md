@@ -96,7 +96,8 @@ The hook server runs plugins' `agent.tool.before` and `.after` on each tool even
 it records status (`tool-events/agent-tool-plugin-hooks.ts`). Only Claude Code's POSIX script waits for the
 answer: it sends `X-Orca-Hook-Decision: claude-pre-tool-use-v1` on PreToolUse, waits at most 8 s
 (Orca answers within 6 s), and prints Orca's `hookSpecificOutput` (a `deny`, or `updatedInput`
-without an approval) or `{}`. A timeout, an error or Orca being down prints `{}`, so the call
+without an approval) or `{}`. When plugins haven't decided in 6 s, Orca denies if one lists the
+hook with `onError: "deny"`, else answers `{}`. A timeout, an error or Orca being down prints `{}`, so the call
 proceeds as if Orca were not there. Every other script discards the reply, so for those agents
 `agent.tool.before` only observes.
 
@@ -115,7 +116,8 @@ Claude chats (bots included) don't use the hook script: their launch registers C
 included, carry the chat's `workspaceId` and `chatId`, and honour `deny` with the same 6 s budget.
 Other chat agents (Codex, ACP agents, pi) report from the chat's saved tool calls
 (`plugins/hooks/chat-tool-plugin-hooks.ts`): `before` once a call is seen running, `after` once it
-finishes; history (catch-up, forks, crash recovery) is never reported.
+finishes, or both at once for a call first written already finished; history (catch-up, forks,
+crash recovery) is never reported.
 
 SSH and WSL agents post to a relay on their host, which answers locally and forwards status
 only, so their tool calls are not hooked yet.
