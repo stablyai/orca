@@ -66,6 +66,7 @@ export function resolveGitCommand(
     if (environment) {
       return resolveCommand('git', wslGitArgs(args, options), options.cwd, distro, {
         wslGitReadEnvironment: environment,
+        wslCheckoutRootOnly: options.wslCheckoutRootOnly,
         env: options.env,
         terminationBarrier: Boolean(options.terminationBarrier)
       })
@@ -96,6 +97,7 @@ function shouldAttemptWslDirectGit(args: string[], options: GitExecOptions): boo
     !Object.entries(options.env ?? {}).some(
       ([key, value]) =>
         key.startsWith('GIT_') &&
+        !(options.wslCheckoutRootOnly && key === 'GIT_CEILING_DIRECTORIES') &&
         !WSL_DIRECT_GIT_FORWARDED_ENV.includes(key) &&
         value !== process.env[key]
     )
@@ -127,6 +129,7 @@ export function resolveGitCommandWithoutProbe(
 ): ResolvedCommand {
   return resolveCommand('git', wslGitArgs(args, options), options.cwd, options.wslDistro, {
     useWslLoginShell: Boolean(options.wslDistro),
+    wslCheckoutRootOnly: options.wslCheckoutRootOnly,
     captureLoginShellOutput,
     env: options.env,
     terminationBarrier: Boolean(options.terminationBarrier)

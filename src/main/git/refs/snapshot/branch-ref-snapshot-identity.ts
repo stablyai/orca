@@ -1,5 +1,5 @@
 import { realpath, stat } from 'node:fs/promises'
-import { dirname } from 'node:path'
+import { delimiter, dirname } from 'node:path'
 import { resolveGitCommonDirectory } from '../../../../shared/git/metadata/git-common-directory'
 import {
   resolveGitPathValue,
@@ -8,7 +8,7 @@ import {
 import { gitRepositoryPathKey } from '../../../../shared/git/metadata/git-repository-path-key'
 import { wslDistroForCommand } from '../../../../shared/file-access/wsl-paths'
 import { gitExecFileAsync } from '../../command-runner/git-exec-file'
-import { gitReadOptionsForWorktree } from '../../command-runner/git-runtime-options'
+import { gitOptionsForWorktree } from '../../command-runner/git-runtime-options'
 import { routeLocalGitOptions } from '../../command-runner/host-routing/local-git-runtime-route'
 import { prepareWslLinkedWorktreeGitRouting } from '../../command-runner/host-routing/wsl-linked-worktree-git-routing'
 import {
@@ -18,7 +18,10 @@ import {
 import type { LocalGitExecOptions } from '../resolution/repo-default-base-ref'
 import { resolveGitDir } from '../../source-control/resolve-git-dir'
 
-export type BranchSnapshotGitOptions = LocalGitExecOptions & { requireCheckoutRoot?: boolean }
+export type BranchSnapshotGitOptions = LocalGitExecOptions & {
+  requireCheckoutRoot?: boolean
+  checkoutParent?: string
+}
 
 export type BranchSnapshotIdentity = {
   key: string
@@ -82,19 +85,36 @@ export async function resolveBranchSnapshotIdentity(
     gitDir: physicalGitDir,
     checkoutKey: `${gitRepositoryPathKey(physicalGitDir)}\0${checkoutStat.dev}:${checkoutStat.ino}:${checkoutStat.birthtimeNs}`,
     cwd,
-    git: routed
+    git: git.requireCheckoutRoot ? { ...routed, checkoutParent: dirname(foundRoot) } : routed
   }
 }
 
-// Explicit --git-dir pins the later reads to this member but bypasses Git's ownership check.
-// Discover without it on every member request, including hits on a warm shared snapshot.
+// Keep normal Git discovery (and its ownership checks) on every child, but never let a
+// missing or replaced .git fall through to the enclosing repository.
+export function snapshotCommandOptions(cwd: string, git: BranchSnapshotGitOptions) {
+  const options = gitOptionsForWorktree(cwd, git)
+  if (!git.requireCheckoutRoot) {
+    return options
+  }
+  const parent = git.checkoutParent
+  if (!parent || parent.includes(delimiter)) {
+    throw new Error('Cannot limit Git discovery to the project checkout')
+  }
+  const env = { ...process.env }
+  for (const key of Object.keys(env)) {
+    if (/^GIT_(DIR|COMMON_DIR|WORK_TREE|CEILING_DIRECTORIES)$/i.test(key)) {
+      delete env[key]
+    }
+  }
+  env.GIT_CEILING_DIRECTORIES = parent
+  return { ...options, env, wslCheckoutRootOnly: true as const }
+}
+
+// Check the checkout even for hits on a warm shared snapshot.
 export async function verifyMemberCheckout(
   { cwd, git, gitDir, commonDir }: BranchSnapshotIdentity,
   unlessStopped: () => void
 ): Promise<void> {
-  if (process.env.GIT_DIR || process.env.GIT_WORK_TREE || process.env.GIT_COMMON_DIR) {
-    throw new Error('Cannot verify the project checkout with Git directory overrides')
-  }
   unlessStopped()
   const { stdout } = await gitExecFileAsync(
     [
@@ -106,7 +126,12 @@ export async function verifyMemberCheckout(
       '--git-common-dir',
       '--is-inside-work-tree'
     ],
-    { ...gitReadOptionsForWorktree(cwd, git), timeout: 5000, maxBuffer: 64 * 1024 }
+    {
+      ...snapshotCommandOptions(cwd, git),
+      preferWslDirectGit: true,
+      timeout: 5000,
+      maxBuffer: 64 * 1024
+    }
   )
   const lines = stdout.replace(/\r?\n$/, '').split(/\r?\n/)
   const [prefix, discoveredGit, discoveredCommon, inside] = lines

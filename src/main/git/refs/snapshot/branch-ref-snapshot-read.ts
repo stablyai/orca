@@ -4,8 +4,10 @@ import {
   readSignedCachedRemoteNames,
   rememberSignedRemoteNames
 } from '../../remotes/remote-name-listing'
-import type { BranchSnapshotGitOptions } from './branch-ref-snapshot-identity'
-import { gitOptionsForWorktree as gitExecOptions } from '../../command-runner/git-runtime-options'
+import {
+  snapshotCommandOptions,
+  type BranchSnapshotGitOptions
+} from './branch-ref-snapshot-identity'
 import {
   BRANCH_REF_SNAPSHOT_ARGS,
   parseBranchRef,
@@ -21,11 +23,6 @@ export type BranchRefSnapshot = {
 export type BranchSnapshotRetention = {
   reserve(bytes: number): boolean
   release(): void
-}
-
-// Pin both commands to the member, even if its .git disappears after identity resolution.
-function snapshotArgs(git: BranchSnapshotGitOptions, args: string[]): string[] {
-  return git.requireCheckoutRoot ? ['--git-dir=.git', ...args] : args
 }
 
 export async function readBranchRefSnapshot(
@@ -88,8 +85,8 @@ export async function readBranchRemoteNames(
   if (cached !== null) {
     return cached
   }
-  const { stdout } = await gitExecFileAsync(snapshotArgs(git, ['remote']), {
-    ...gitExecOptions(path, git),
+  const { stdout } = await gitExecFileAsync(['remote'], {
+    ...snapshotCommandOptions(path, git),
     maxBuffer: 1024 * 1024
   })
   const remotes = stdout
@@ -107,8 +104,8 @@ async function readRefLines(
   onLine: (line: string) => boolean | void
 ): Promise<void> {
   let carry = ''
-  await gitStreamStdout(snapshotArgs(git, args), {
-    ...gitExecOptions(path, git),
+  await gitStreamStdout(args, {
+    ...snapshotCommandOptions(path, git),
     // The parser retains a bounded line/page when a population cannot be retained.
     maxBuffer: Number.MAX_SAFE_INTEGER,
     maxStderrBuffer: 64 * 1024,

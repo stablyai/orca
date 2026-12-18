@@ -19,6 +19,7 @@ import {
   createWslProcessGroupTermination,
   type WslProcessGroupTermination
 } from '../process-capture/wsl-process-group-termination'
+import { wslCommandCwd } from './wsl-command-cwd'
 import { translateUncArgForWsl } from './wsl-path-translation'
 import { wslGuestShellPaths } from '../../../wsl/filesystem/wsl-guest-drive-path'
 import { resolveWslInteropSpawnCwd } from '../../../wsl/execution/wsl-interop-spawn-directory'
@@ -150,6 +151,7 @@ export function resolveCommand(
     useWslLoginShell?: boolean
     captureLoginShellOutput?: boolean
     wslGitReadEnvironment?: WslGitReadEnvironment
+    wslCheckoutRootOnly?: true
     env?: NodeJS.ProcessEnv
     terminationBarrier?: boolean
     /** Pre-quoted shell expression that names the program inside WSL, replacing `command`. */
@@ -216,11 +218,8 @@ export function resolveCommand(
       : ''
   const escapedCommand = options.wslShellCommand ?? quotePosixShell(command)
   const invocation = `${localePrefix}${editorPrefix}${escapedCommand} ${escapedArgs.join(' ')}`
-  const enterCwd = cwdWord
-    ? options.cwdFailureExitCode === undefined
-      ? `cd ${cwdWord} && `
-      : `cd ${cwdWord} || exit ${Math.trunc(options.cwdFailureExitCode)}; `
-    : ''
+  const checkout = command === 'git' && options.wslCheckoutRootOnly
+  const enterCwd = wslCommandCwd(cwdWord, options.cwdFailureExitCode, checkout)
   const shellCmd = `${guest.prelude}${enterCwd}${invocation}`
 
   if (command === 'git' && options.wslGitReadEnvironment) {
@@ -238,14 +237,14 @@ export function resolveCommand(
     ]
     // Plain argv when every path is already a guest path; a drive path needs a non-login shell to expand.
     // WSL before 2.5.4 rejects an empty --exec argument (E_INVALIDARG), so '' also needs the shell.
-    const viaShell = Boolean(guest.prelude) || guestArgs.includes('')
+    const viaShell = Boolean(guest.prelude || checkout) || guestArgs.includes('')
     const guestArgv = viaShell
       ? [
           '/bin/sh',
           '-c',
-          `${guest.prelude}exec ${[
+          `${guest.prelude}${checkout ? enterCwd : ''}exec ${[
             ...directArgv.map(quotePosixShell),
-            ...(cwdWord ? ['-C', cwdWord] : []),
+            ...(cwdWord && !checkout ? ['-C', cwdWord] : []),
             ...escapedArgs
           ].join(' ')}`
         ]

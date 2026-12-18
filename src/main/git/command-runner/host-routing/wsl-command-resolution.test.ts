@@ -1,5 +1,5 @@
 import { execFileSync } from 'node:child_process'
-import { mkdtempSync, mkdirSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdtempSync, mkdirSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
@@ -130,6 +130,50 @@ describe('WSL Git pathspec and lock env forwarding', () => {
     expect(inheritedCmd).not.toContain('GIT_LITERAL_PATHSPECS=')
     expect(inheritedCmd).not.toContain('GIT_INDEX_FILE=')
   })
+
+  it.skipIf(originalPlatform === 'win32')(
+    'bounds guest Git discovery to the member on direct and shell reads regardless of inherited paths',
+    () => {
+      const parent = realpathSync(mkdtempSync(path.join(tmpdir(), 'orca-wsl-member-')))
+      const child = path.join(parent, "member's checkout")
+      try {
+        for (const dir of [parent, child]) {
+          execFileSync('git', ['init', '-q', dir])
+        }
+        stubWin32Wsl()
+        const cwd = `\\\\wsl.localhost\\Ubuntu${child.replaceAll('/', '\\')}`
+        const commands = [false, true].map((forceShell) => {
+          const resolved = resolveGitCommand(
+            ['rev-parse', '--show-toplevel'],
+            {
+              cwd,
+              env: { ...process.env, GIT_CEILING_DIRECTORIES: 'C:\\host' },
+              preferWslDirectGit: true,
+              wslCheckoutRootOnly: true
+            },
+            forceShell
+          )
+          return resolved.args.at(-1)!
+        })
+        Object.defineProperty(process, 'platform', { value: originalPlatform })
+        const run = (script: string) =>
+          execFileSync('/bin/sh', ['-c', script], {
+            env: { ...process.env, GIT_DIR: path.join(parent, '.git'), GIT_WORK_TREE: parent },
+            stdio: ['ignore', 'pipe', 'pipe'],
+            encoding: 'utf8'
+          }).trim()
+        for (const command of commands) {
+          expect(run(command)).toBe(child)
+        }
+        rmSync(path.join(child, '.git'), { recursive: true })
+        for (const command of commands) {
+          expect(() => run(command)).toThrow()
+        }
+      } finally {
+        rmSync(parent, { recursive: true, force: true })
+      }
+    }
+  )
 
   it('pins the offline env in login-shell commands, after profiles run', () => {
     stubWin32Wsl()
