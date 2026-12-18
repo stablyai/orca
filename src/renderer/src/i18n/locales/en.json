@@ -23079,8 +23079,6 @@
       },
       "agentSurface": {
         "chat": {
-          "shortLabel": "Chat",
-          "shortDescription": "Rendered messages and diffs",
           "label": "Chat UI",
           "description": "Agents reply in a chat, with rendered messages and diffs.",
           "recommended": "Recommended",
@@ -23088,7 +23086,6 @@
           "noneDetected": "None of your detected agents work in Chat UI."
         },
         "terminal": {
-          "shortDescription": "Each agent’s own CLI",
           "label": "Terminal",
           "description": "Each agent's own CLI, exactly as it ships. Works with every CLI agent."
         },
@@ -30519,6 +30516,7 @@
     },
     "runFailures": {
       "botProviderErrorNotSaved": "The bot's turn failed, but this run did not save the provider's error. The original Chat may contain more details.",
+      "providerDetail": "Error: {{detail}}",
       "noDispatchHost": "No Orca window was available to launch the automation.",
       "unevaluableSchedule": "Orca could not evaluate this automation and skipped the occurrence.",
       "noRunnableHost": "This automation has no host to run on.",

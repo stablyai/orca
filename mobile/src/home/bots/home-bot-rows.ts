@@ -216,14 +216,9 @@ export function homeBotRows(input: HomeBotRowsInput): HomeBots {
       })
     if (answer.kind === 'no-capability') {
       why('update')
-      continue
-    }
-    if (answer.kind === 'unreachable') {
+    } else if (answer.kind === 'unreachable' && (own || entry.knownBots !== 0)) {
       // A down server its desktop knows holds no bots says nothing (`holdsNoBots`).
-      if (own || entry.knownBots !== 0) {
-        why('unreachable')
-      }
-      continue
+      why('unreachable')
     }
     if (answer.kind !== 'bots') {
       continue
@@ -258,7 +253,9 @@ export function homeBotRows(input: HomeBotRowsInput): HomeBots {
       rows.push(...keptRows(place, answer, entry.mode, groups, lastActivity, input.now, input.t))
     } else {
       const homes = homesOf(pairedHostId)
-      const workersOf = own ? workersByHome(input.worktreeInfo[pairedHostId]) : null
+      const workersOf = own
+        ? workersByHome(input.worktreeInfo[pairedHostId], entry.installationId)
+        : null
       const access = input.botsByHost[pairedHostId]?.accessRequests[entry.key] ?? []
       // Only the paired computer's own agents answered its own-work read.
       const ownWork = own ? input.ownWorkByHost?.[pairedHostId] : undefined
@@ -272,7 +269,7 @@ export function homeBotRows(input: HomeBotRowsInput): HomeBots {
             homes.get(homeAgentsKey(entry.executionHost, home)) ?? NO_AGENTS,
             input.now,
             {
-              workers: workersOf?.(home, ownWork?.othersWork?.[bot.id]),
+              workers: workersOf?.(home, bot, ownWork?.othersWork?.[bot.id]),
               access,
               ...(ownWork
                 ? { own: { chats: ownWork.chats[bot.id], others: ownWork.othersWork?.[bot.id] } }

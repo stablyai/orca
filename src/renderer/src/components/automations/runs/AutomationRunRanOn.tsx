@@ -12,13 +12,25 @@ export function AutomationRunRanOn({
   separator: React.ReactNode
 }): React.JSX.Element | null {
   const t = useTranslate()
-  if (!ranOn) {
-    return null
-  }
-  return (
-    <span title={ranOn.why}>
-      {automationRunRanOnLabel(ranOn, t)}
-      {separator}
+  return ranOn ? (
+    <AutomationRunMetaPart
+      text={automationRunRanOnLabel(ranOn, t)}
+      title={ranOn.why}
+      separator={separator}
+    />
+  ) : null
+}
+
+/** One part of a run's meta line, followed by its separator; nothing when it has no text. */
+export function AutomationRunMetaPart(props: {
+  text: React.ReactNode
+  title?: string
+  separator: React.ReactNode
+}): React.JSX.Element | null {
+  return props.text ? (
+    <span title={props.title}>
+      {props.text}
+      {props.separator}
     </span>
-  )
+  ) : null
 }

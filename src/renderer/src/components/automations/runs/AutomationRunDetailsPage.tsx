@@ -19,7 +19,7 @@ import { sayAutomationRun } from '../../native-chat/automation-run/automation-ru
 import { automationAgentLabel } from '../authoring/automation-bot-runs-in-chat'
 import { getAutomationRunContent } from './automation-run-content'
 import { automationRunErrorText } from './automation-run-error-copy'
-import { AutomationRunRanOn } from './AutomationRunRanOn'
+import { AutomationRunMetaPart, AutomationRunRanOn } from './AutomationRunRanOn'
 import { useFullAutomationRun } from './use-full-automation-run'
 import { pendingAutomationSetupReview } from '../authoring/automation-setup-review'
 import type { SetupTrustMismatch } from '../../../../../shared/worktree/create-types'
@@ -27,6 +27,7 @@ import type { SelectedAutomationRunHistoryOutcome } from './use-selected-automat
 import {
   AUTOMATION_EDITOR_SECTION_LABEL_CLASS,
   AutomationRunErrorNotice,
+  AutomationRunProviderDetails,
   AutomationRunSetupSkippedNotice,
   formatAutomationDateTime,
   formatAutomationDateTimeWithRelative
@@ -247,12 +248,7 @@ export function AutomationRunDetailsPage({
                 {dot}
               </span>
             )}
-            {agentLabel ? (
-              <span>
-                {agentLabel}
-                {dot}
-              </span>
-            ) : null}
+            <AutomationRunMetaPart text={agentLabel} separator={dot} />
             <AutomationRunRanOn ranOn={run.ranOn} separator={dot} />
             {run.outputSnapshot?.truncated ? (
               <span>
@@ -371,6 +367,7 @@ export function AutomationRunDetailsPage({
                 'This run did not start, and no reason was recorded.'
               )
             }
+            details={<AutomationRunProviderDetails key={run.id} run={run} shown={errorText} />}
           />
         ) : null}
 

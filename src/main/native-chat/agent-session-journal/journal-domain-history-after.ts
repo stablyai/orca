@@ -149,7 +149,7 @@ function readJournalDomainEvents(
   }
   const stored = db
     .prepare(`SELECT sequence, changes_json FROM journal_events
-      WHERE session_id=? AND epoch=? AND sequence>? ORDER BY sequence LIMIT ?`)
+      WHERE session_id=+? AND epoch=+? AND sequence>? ORDER BY sequence LIMIT +?`)
     .all(head.sessionId, head.epoch, resume.afterSequence, limit)
   const complete = stored.length < limit
   const sequences = stored.map((row) => Number(row.sequence))
@@ -238,7 +238,7 @@ export function itemSubmissions(
   return db
     .prepare(`SELECT attempt.payload_json, attempt.ordinal, attempt.item_id FROM json_each(?) wanted
       CROSS JOIN journal_submission_attempts attempt
-      WHERE attempt.session_id=? AND attempt.epoch=? AND attempt.current=1 AND attempt.item_id=wanted.value
+      WHERE attempt.session_id=+? AND attempt.epoch=+? AND attempt.current=1 AND attempt.item_id=wanted.value
       ORDER BY attempt.submitted_at, attempt.ordinal`)
     .all(JSON.stringify(itemIds), head.sessionId, head.epoch)
     .map((row) => {
@@ -302,7 +302,7 @@ export function latestTurnItem(
   head: JournalDomainHistoryHead
 ): AgentJournalRenderItem | null {
   const row = db
-    .prepare(`SELECT item_id FROM journal_items item INDEXED BY journal_items_turn_marker WHERE session_id=? AND epoch=? AND hidden=0
+    .prepare(`SELECT item_id FROM journal_items item INDEXED BY journal_items_turn_marker WHERE session_id=+? AND epoch=+? AND hidden=0
       AND turn_marker=1 ORDER BY sequence DESC, sequence_index DESC, ordinal DESC LIMIT 1`)
     .get(head.sessionId, head.epoch)
   return row ? (readJournalDomainClientItems(db, head, [String(row.item_id)])[0] ?? null) : null
