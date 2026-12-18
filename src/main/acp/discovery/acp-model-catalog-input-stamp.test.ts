@@ -106,7 +106,7 @@ describe('ACP model catalog stamp follows the files an agent lists models from',
       agent: 'dsh',
       env: (): Record<string, string> => ({ HOME: home, DSH_HOME: join(home, '.dsh') }),
       files: () => [
-        join(home, '.env'),
+        join(home, 'project', '.env'),
         ...['.env', 'settings.yaml'].map((name) => join(home, '.dsh', name))
       ]
     }

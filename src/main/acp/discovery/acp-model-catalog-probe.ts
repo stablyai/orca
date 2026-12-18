@@ -176,6 +176,10 @@ export function createAcpModelCatalogProbe(
             const folderArgs = listing.argsInSessionFolder
             // Without a chat's folder, the account's models list in an empty private one.
             const inPrivateFolder = listing.inPrivateFolder || !workspace
+            // Chat-folder listings spawn in the workspace so process-cwd layers (like `.env`) match chats.
+            const sessionLaunch = inPrivateFolder
+              ? launch
+              : { ...launch, cwd: await acpProcessCwd({ spec, cwd: workspace, env }) }
             const listInSession = async (
               model: string | undefined
             ): Promise<AcpReadSessionModelsResult> => {
@@ -199,7 +203,7 @@ export function createAcpModelCatalogProbe(
                   () =>
                     (listingProcess = gate.retain(
                       (deps.connectSession ?? createAcpAgentConnection)(
-                        { ...launch, args },
+                        { ...sessionLaunch, args },
                         connectionOptions
                       )
                     )),
@@ -221,7 +225,7 @@ export function createAcpModelCatalogProbe(
                       hooks.onProgress,
                       hooks.deferred,
                       gate.onSession(started),
-                      { ...resolved, launchArgs: args, launchCwd: launch.cwd, launchedAtMs },
+                      { ...resolved, launchArgs: args, launchCwd: sessionLaunch.cwd, launchedAtMs },
                       configEfforts
                     )
                   },
@@ -233,7 +237,7 @@ export function createAcpModelCatalogProbe(
                   listing,
                   accountHome,
                   sessionCwd,
-                  launch: { ...launch, prefixArgs },
+                  launch: { ...sessionLaunch, prefixArgs },
                   runListing: deps.runListing,
                   sessionIds: started,
                   listingProcess,

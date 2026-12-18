@@ -16,6 +16,11 @@ import {
 } from '../native-chat/conversation-adoption/structured-agent-cli-conversations'
 import { DSH_TRANSCRIPT_IMPORT } from './dsh-transcript-import'
 import { readDshConfiguredModel, resolveDshHomeForEnv } from './dsh-configured-model'
+import {
+  DSH_ACP_BOOT_BARRIER_PATCH_ENTRIES,
+  ensureDshAcpBootBarrierPatch,
+  writeDshAcpBootBarrierPlugin
+} from './dsh-acp-boot-barrier'
 
 // Chats and terminals share DSH's session store under `$DSH_HOME/sessions`; `--resume` reopens by id.
 const DSH_SESSION_HISTORY: StructuredAgentSessionHistory = {
@@ -62,14 +67,35 @@ function dshInstallDirectories(input: {
   return [join(homePath, '.local', 'bin'), '/usr/local/bin']
 }
 
-/** Keeps a listing or tool-free session's files in its own Orca run folder, out of user history. */
-async function dshSessionFolderArgs(folder: string, args: string[]): Promise<string[]> {
+function dshSessionStorePatchEntries(sessionsRoot: string) {
+  return [
+    { id: 'session-persistence-jsonl', config: { root: sessionsRoot } },
+    { id: 'session-query-sqlite', disabled: true }
+  ]
+}
+
+/** Keeps a tool-free run's files in its own Orca run folder; `prepareSessionStore` adds the boot barrier. */
+async function dshToolFreeSessionFolderArgs(folder: string): Promise<string[]> {
   const sessionsRoot = join(folder, 'sessions')
   await mkdir(sessionsRoot, { recursive: true, mode: 0o700 })
   const patchPath = join(folder, 'session-persistence.patch.json')
+  await writeFile(patchPath, JSON.stringify(dshSessionStorePatchEntries(sessionsRoot)), {
+    mode: 0o600
+  })
+  return ['--patch', patchPath]
+}
+
+/** Isolates a listing session's storage and ensures credentials finish loading before ACP starts. */
+async function dshListingSessionFolderArgs(folder: string, args: string[]): Promise<string[]> {
+  const sessionsRoot = join(folder, 'sessions')
+  await mkdir(sessionsRoot, { recursive: true, mode: 0o700 })
+  const barrierWritten = await writeDshAcpBootBarrierPlugin(folder)
+    .then(() => true)
+    .catch(() => false)
+  const patchPath = join(folder, 'session-persistence.patch.json')
   const patch = JSON.stringify([
-    { id: 'session-persistence-jsonl', config: { root: sessionsRoot } },
-    { id: 'session-query-sqlite', disabled: true }
+    ...dshSessionStorePatchEntries(sessionsRoot),
+    ...(barrierWritten ? DSH_ACP_BOOT_BARRIER_PATCH_ENTRIES : [])
   ])
   await writeFile(patchPath, patch, { mode: 0o600 })
   return [...args, '--patch', patchPath]
@@ -122,15 +148,16 @@ export const DSH_LAUNCH_SPEC: AcpLaunchSpec = {
   modelDiscovery: {
     kind: 'session',
     listingNamesConfiguredModel: false,
-    inPrivateFolder: true,
     listsOnDemand: true,
-    argsInSessionFolder: dshSessionFolderArgs
+    // DSH ACP does not emit `available_commands_update`.
+    listsCommandsInChatFolder: false,
+    argsInSessionFolder: dshListingSessionFolderArgs
   },
-  modelConfigFiles: ({ env, homePath }) => {
+  modelConfigFiles: ({ env, homePath, directory }) => {
     const dshHome = resolveDshHomeForEnv(env, homePath)
-    // The listing runs in homePath, and DSH loads that directory's .env as well as $DSH_HOME/.env.
+    // DSH loads `<cwd>/.env` (the chat folder, or home when listing without one) plus $DSH_HOME/.env.
     return [
-      join(homePath, '.env'),
+      join(directory, '.env'),
       join(dshHome, '.env'),
       join(dshHome, 'cordis.patch.yml'),
       join(dshHome, '.credentials.yaml'),
@@ -143,11 +170,16 @@ export const DSH_LAUNCH_SPEC: AcpLaunchSpec = {
     ]
   },
   instructions: deliverDshInstructions,
+  prepareSessionStore: async ({ dataDirectory, assertCurrent }) => {
+    const patchPath = await ensureDshAcpBootBarrierPatch(dataDirectory).catch(() => null)
+    assertCurrent()
+    return patchPath ? { args: ['--patch', patchPath] } : undefined
+  },
   absoluteMcpCommands: true,
   transcriptImport: DSH_TRANSCRIPT_IMPORT,
   sessionHistory: DSH_SESSION_HISTORY,
   // DSH ACP implements session/resume without transcript replay and has no session/delete.
   resumePreference: 'resume',
   keepsEverySession: true,
-  toolFreeSessionStoreArgs: (folder) => dshSessionFolderArgs(folder, [])
+  toolFreeSessionStoreArgs: dshToolFreeSessionFolderArgs
 }
