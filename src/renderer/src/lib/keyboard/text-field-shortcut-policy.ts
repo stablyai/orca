@@ -112,12 +112,14 @@ export function textFieldClaimsSplitFocus(
     return true
   }
   const target = event.target
-  if (!isEditableTarget(target)) {
+  const monacoInput =
+    target instanceof Element &&
+    target.matches('.monaco-editor :is(.inputarea, .native-edit-context)')
+  if (!monacoInput && !isEditableTarget(target)) {
     return false
   }
   // Keep custom editing keys with the field. The default arrows still leave the workspace editor and composer.
   const workspaceInput =
-    (target instanceof Element && target.matches('.monaco-editor .inputarea')) ||
-    (isNativeChatPromptTarget(target) && isNativeChatPaneTarget(target))
+    monacoInput || (isNativeChatPromptTarget(target) && isNativeChatPaneTarget(target))
   return !workspaceInput || !keybindingMatchesAction(action, event, platform)
 }
