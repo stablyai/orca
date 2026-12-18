@@ -1945,6 +1945,7 @@
           "indentation": "indentation",
           "long_lines": "long lines",
           "about": "about",
+          "orcaUpdates": "Orca Updates",
           "aboutTitle": "About",
           "nest": "nest",
           "nonOrca": "non-Orca",
@@ -2950,6 +2951,9 @@
       "sharedAgent": "{{agent}} (shared)"
     },
     "about": {
+      "star": {
+        "starred": "Starred"
+      },
       "servers": {
         "readyCount": "{{value0}} ready",
         "updateAll": "Update all",

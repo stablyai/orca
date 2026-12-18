@@ -1591,6 +1591,7 @@
           "indentation": "sangría",
           "long_lines": "líneas largas",
           "about": "acerca de",
+          "orcaUpdates": "Actualizaciones de Orca",
           "aboutTitle": "Acerca de",
           "nest": "anidar",
           "nonOrca": "fuera de Orca",
@@ -1954,6 +1955,9 @@
       "sharedAgent": "{{agent}} (compartido)"
     },
     "about": {
+      "star": {
+        "starred": "Con estrella"
+      },
       "servers": {
         "readyCount": "{{value0}} listos",
         "updateAll": "Actualizar todo",

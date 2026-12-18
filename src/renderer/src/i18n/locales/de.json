@@ -1856,6 +1856,7 @@
           "indentation": "Einrückung",
           "long_lines": "lange Zeilen",
           "about": "über",
+          "orcaUpdates": "Orca-Updates",
           "aboutTitle": "Info",
           "nest": "verschachteln",
           "nonOrca": "Nicht-Orca",
@@ -2961,6 +2962,9 @@
       "sharedAgent": "{{agent}} (geteilt)"
     },
     "about": {
+      "star": {
+        "starred": "Stern vergeben"
+      },
       "servers": {
         "readyCount": "{{value0}} bereit",
         "updateAll": "Alle aktualisieren",

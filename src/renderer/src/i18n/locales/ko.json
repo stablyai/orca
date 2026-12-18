@@ -1563,6 +1563,7 @@
           "indentation": "들여쓰기",
           "long_lines": "긴 줄",
           "about": "정보",
+          "orcaUpdates": "Orca 업데이트",
           "aboutTitle": "정보",
           "nest": "중첩",
           "nonOrca": "Orca 외부",
@@ -1906,6 +1907,9 @@
       "sharedAgent": "{{agent}} (공유됨)"
     },
     "about": {
+      "star": {
+        "starred": "스타 완료"
+      },
       "servers": {
         "readyCount": "{{value0}}개 준비됨",
         "updateAll": "모두 업데이트",

@@ -2216,6 +2216,7 @@
           "indentation": "indentation",
           "long_lines": "lignes longues",
           "about": "à propos",
+          "orcaUpdates": "Mises à jour d’Orca",
           "aboutTitle": "À propos",
           "nest": "imbriquer",
           "nonOrca": "hors Orca",
@@ -2583,6 +2584,9 @@
       "sharedAgent": "{{agent}} (partagé)"
     },
     "about": {
+      "star": {
+        "starred": "Étoile ajoutée"
+      },
       "servers": {
         "readyCount": "{{value0}} prêts",
         "updateAll": "Tout mettre à jour",

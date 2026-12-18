@@ -851,6 +851,7 @@
           "indentation": "インデント",
           "long_lines": "長い行",
           "about": "バージョン情報",
+          "orcaUpdates": "Orca のアップデート",
           "aboutTitle": "バージョン情報",
           "nest": "ネスト",
           "nonOrca": "Orca 以外",
@@ -1906,6 +1907,9 @@
       "sharedAgent": "{{agent}}（共有）"
     },
     "about": {
+      "star": {
+        "starred": "スター済み"
+      },
       "servers": {
         "readyCount": "{{value0}} 件準備完了",
         "updateAll": "すべて更新",

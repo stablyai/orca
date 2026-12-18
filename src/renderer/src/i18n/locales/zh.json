@@ -1131,6 +1131,7 @@
           "indentation": "缩进",
           "long_lines": "长行",
           "about": "关于",
+          "orcaUpdates": "Orca 更新",
           "aboutTitle": "关于",
           "nest": "嵌套",
           "nonOrca": "非 Orca",
@@ -1894,6 +1895,9 @@
       "sharedAgent": "{{agent}}（共享）"
     },
     "about": {
+      "star": {
+        "starred": "已加星标"
+      },
       "servers": {
         "readyCount": "{{value0}} 个就绪",
         "updateAll": "全部更新",

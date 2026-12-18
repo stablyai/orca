@@ -4369,7 +4369,7 @@ html.native-shell .app-layout {
 
 /* Small segmented controls match the 28px selects and buttons beside them (2px inset + 1px border). */
 .settings-view-shell > :not(aside) [data-slot='segmented-control'][data-size='sm'] > button {
-  height: 22px;
+  min-height: 22px;
 }
 
 .settings-view-shell > :not(aside) [data-settings-row]:not(:has([data-settings-row])) {

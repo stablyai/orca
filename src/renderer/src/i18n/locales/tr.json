@@ -2144,6 +2144,7 @@
           "tab_characters": "sekme karakterleri",
           "command_line": "komut satırı",
           "about": "hakkında",
+          "orcaUpdates": "Orca Güncellemeleri",
           "aboutTitle": "Hakkında",
           "update": "güncelleme",
           "version": "sürüm",
@@ -2961,6 +2962,9 @@
       "sharedAgent": "{{agent}} (paylaşılan)"
     },
     "about": {
+      "star": {
+        "starred": "Yıldızlandı"
+      },
       "servers": {
         "readyCount": "{{value0}} hazır",
         "updateAll": "Tümünü güncelle",

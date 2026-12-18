@@ -1,6 +1,9 @@
 import type React from 'react'
 import { useEffect, useState } from 'react'
 import { ExternalLink, Loader2, Star } from 'lucide-react'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
+import { matchesSettingsSearch } from '../search/settings-search'
+import { getGeneralSupportSearchEntries } from './general-support-search'
 import { useMountedRef } from '@/hooks/useMountedRef'
 import { Button } from '../../ui/button'
 import { useTranslate } from '@/i18n/use-translate'
@@ -15,11 +18,16 @@ type SupportState =
   | 'opening-github'
   | 'starring'
   | 'starred'
-  | 'hidden'
+  | 'already-starred'
 
-/** The About group's quiet Star action, on the header's right edge. */
+/** The Updates group's quiet Star action, on the header's right edge. */
 export function GeneralSupportStarAction(): React.JSX.Element | null {
   const t = useTranslate()
+  const searchingForSupport = useAppStoreKey(
+    'settingsSearchQuery',
+    (query) =>
+      Boolean(query.trim()) && matchesSettingsSearch(query, getGeneralSupportSearchEntries())
+  )
   const mountedRef = useMountedRef()
   // Keep gh-derived state local; nothing renders until the starred check returns.
   const [starState, setStarState] = useState<SupportState>('loading')
@@ -33,7 +41,7 @@ export function GeneralSupportStarAction(): React.JSX.Element | null {
       if (result === null) {
         setStarState('web-fallback')
       } else {
-        setStarState(result ? 'starred' : 'not-starred')
+        setStarState(result ? 'already-starred' : 'not-starred')
       }
     })
     return () => {
@@ -68,9 +76,20 @@ export function GeneralSupportStarAction(): React.JSX.Element | null {
     await window.api.starNag.complete()
   }
 
-  // Once starred, the action has nothing left to offer.
-  if (starState === 'loading' || starState === 'hidden' || starState === 'starred') {
+  if (starState === 'loading' || (starState === 'already-starred' && !searchingForSupport)) {
     return null
+  }
+  if (starState === 'starred' || starState === 'already-starred') {
+    return (
+      <span
+        role="status"
+        aria-live="polite"
+        className="inline-flex h-6 items-center gap-1 px-2 text-xs font-medium text-status-warning-text animate-in fade-in duration-300"
+      >
+        <Star className="size-3 fill-current" aria-hidden="true" />
+        {t('settings.about.star.starred', 'Starred')}
+      </span>
+    )
   }
   const pending = starState === 'starring' || starState === 'opening-github'
   return (
