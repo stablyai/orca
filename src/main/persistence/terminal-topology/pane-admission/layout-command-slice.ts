@@ -152,6 +152,7 @@ export function layoutCommandSliceIds(command: LayoutCommand): PaneCommandIds | 
         groupIds: [command.groupId, command.split?.besideGroupId, command.split?.besideLastGroupId],
         pageIds: [command.pageId]
       }
+    case 'openPluginPanelTab':
     case 'openRoomTab':
     case 'openSimulatorTab':
       return {

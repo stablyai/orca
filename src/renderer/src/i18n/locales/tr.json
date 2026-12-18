@@ -35712,6 +35712,7 @@
     "claimFailed": "Yüzen terminal bu pencereye taşınamadı."
   },
   "tabWindow": {
+    "closePanelsFirst": "Sekmeleri geri taşımadan önce ayrı penceredeki eklenti paneli sekmelerini kapatın.",
     "moveToNewWindow": "Yeni Pencereye Taşı",
     "moveToWindow": "Pencereye Taşı",
     "moveGroupToNewWindow": "Grubu Yeni Pencereye Taşı",

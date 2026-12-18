@@ -6,7 +6,14 @@ import { expectTabFacts, type PendingTabFacts } from './layout-owner-pending-tab
 
 type ContentTabOpenCommand = Extract<
   WindowLayoutCommand,
-  { type: 'openBrowserTab' | 'openAgentSessionTab' | 'openSimulatorTab' | 'openRoomTab' }
+  {
+    type:
+      | 'openBrowserTab'
+      | 'openAgentSessionTab'
+      | 'openSimulatorTab'
+      | 'openRoomTab'
+      | 'openPluginPanelTab'
+  }
 >
 
 export type ContentTabOpen = {

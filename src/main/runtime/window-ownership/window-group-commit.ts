@@ -210,6 +210,32 @@ export async function runCommit(
   return { ...committed, reply, result }
 }
 
+export async function closeFoldedTabs(
+  ctx: GroupTransferContext,
+  ws: WorkspaceIdentity,
+  workspace: string,
+  tabIds: readonly string[],
+  held: HeldInput,
+  reason: TransferReason,
+  extra: CommitExtra = {}
+): Promise<Committed> {
+  for (const tabId of tabIds) {
+    const closed = await runCommit(
+      ctx,
+      ws,
+      { type: 'closeTabs', workspace, tabIds: [tabId] },
+      noClaimChange,
+      held,
+      reason,
+      extra
+    )
+    if (!closed.ok) {
+      return closed
+    }
+  }
+  return { ok: true }
+}
+
 export function groupClaim(
   hostId: ExecutionHostId,
   workspaceKey: string,

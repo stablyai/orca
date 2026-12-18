@@ -41,7 +41,10 @@ export function createPanelContext(onRetain?: () => void) {
     hydrate(payload: unknown): void {
       const message = readHostMessage(payload)
       if (typeof message.panelId === 'string') {
-        context.panel = { id: message.panelId }
+        context.panel =
+          typeof message.panelWorkspaceId === 'string'
+            ? { id: message.panelId, workspaceId: message.panelWorkspaceId }
+            : { id: message.panelId }
       }
       setVisibility(payload)
       for (const scope of ['plugin', 'workspace', 'memory'] as const) {

@@ -21,6 +21,7 @@ import type {
 import type { TabBarCreateMenuController } from './tab-bar-create-menu-contract'
 import type { TabBarCreateMenuShell } from './use-tab-bar-create-menu-shell'
 import { usePluginNewFileMenuOptions } from './use-plugin-new-file-menu-options'
+import { usePluginPanelMenuOptions } from './use-plugin-panel-menu-options'
 
 export function useTabBarCreateMenuController({
   worktreeId,
@@ -195,6 +196,7 @@ export function useTabBarCreateMenuController({
         onNewSimulatorTab?.()
         break
       case 'new-plugin-file': // usePluginNewFileMenuOptions handles these first.
+      case 'open-plugin-panel': // usePluginPanelMenuOptions handles these first.
     }
   }
   const pluginCreateMenu = usePluginNewFileMenuOptions(
@@ -202,6 +204,7 @@ export function useTabBarCreateMenuController({
     handleBaseSelectCreateMenuOption,
     resolvedGroupId
   )
+  const createMenu = usePluginPanelMenuOptions(pluginCreateMenu, worktreeId, resolvedGroupId)
   const launchAgentRow = useTabAgentMenuLaunch({
     worktreeId,
     groupId: resolvedGroupId,
@@ -226,10 +229,10 @@ export function useTabBarCreateMenuController({
     selectPickerAgent,
     launchAgentRow,
     setCreateMenuQuery,
-    createMenuOptions: pluginCreateMenu.menuOptions,
+    createMenuOptions: createMenu.menuOptions,
     windowsShellEntries,
     shellLaunchTarget,
-    handleSelectCreateMenuOption: pluginCreateMenu.onSelectMenuOption,
+    handleSelectCreateMenuOption: createMenu.onSelectMenuOption,
     launchAgentFromNewTabEntry,
     showStaticCreateMenuItems: !createMenuHasQuery
   }

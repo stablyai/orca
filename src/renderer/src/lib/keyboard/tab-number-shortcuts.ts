@@ -126,7 +126,7 @@ function selectTabNumberTarget(
     return
   }
 
-  if (target.contentType === 'room') {
+  if (target.contentType === 'room' || target.contentType === 'plugin-panel') {
     store.activateTab(target.id, { worktreeId })
     store.setActiveTabType('agent-session', worktreeId)
     return

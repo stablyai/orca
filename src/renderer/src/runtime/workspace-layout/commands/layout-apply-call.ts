@@ -1,5 +1,6 @@
 // The `layout.apply` call itself: one intent to a main, answered once the frame holding it is in.
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
+import { PLUGIN_TAB_FRAME_WAIT_MS } from '../../../../../shared/plugins/view/plugin-view-protocol'
 import {
   afterLayoutFrame,
   layoutFramePositionKey
@@ -8,7 +9,7 @@ import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/h
 import type { LayoutApplyReply } from '../../../../../shared/workspace-layout/workspace-layout-command-types'
 import type { WindowLayoutCommand } from './layout-apply-send'
 
-/** `answer` gets the reply once the frame holding it is in, or null when the call failed; `replied` runs as the reply arrives. */
+/** `answer` runs after the frame wait, or gets null on failure. `replied` runs as the reply arrives. */
 export function callLayoutApply(
   target: RuntimeClientTarget,
   worktreeId: string,
@@ -25,13 +26,15 @@ export function callLayoutApply(
     })
   )
     .then(
-      (reply) => {
+      async (reply) => {
         replied?.()
-        afterLayoutFrame(
-          reply.frameSeq,
-          () => answer(reply),
-          positionKey ?? layoutFramePositionKey(target)
-        )
+        const key = positionKey ?? layoutFramePositionKey(target)
+        if (command.type === 'openPluginPanelTab') {
+          await waitForPanelFrame(reply.frameSeq, key)
+          answer(reply)
+          return
+        }
+        afterLayoutFrame(reply.frameSeq, () => answer(reply), key)
       },
       (error: unknown) => {
         // Thrown writes roll back; indeterminate disk writes may leave minted panes main’s frames draw. Never replay a possibly applied intent.
@@ -43,6 +46,21 @@ export function callLayoutApply(
     .catch((error: unknown) => {
       console.warn(`[layout-owner] ${command.type} handler threw:`, errorMessage(error))
     })
+}
+
+// Keep resync alive if unrelated progress resets the stall timer past the caller's deadline.
+function waitForPanelFrame(seq: number | undefined, key: string): Promise<void> {
+  return new Promise<void>((resolve) => {
+    const deadline = setTimeout(resolve, PLUGIN_TAB_FRAME_WAIT_MS)
+    afterLayoutFrame(
+      seq,
+      () => {
+        clearTimeout(deadline)
+        resolve()
+      },
+      key
+    )
+  })
 }
 
 function errorMessage(error: unknown): unknown {

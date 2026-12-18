@@ -130,7 +130,7 @@ export function projectSessionTabs(
       : undefined
   return {
     worktree: key,
-    activeGroupId,
+    activeGroupId: tabGroups.some((group) => group.id === activeGroupId) ? activeGroupId : null,
     activeTabId: active?.id ?? null,
     activeTabType: active?.type ?? null,
     ...(tabGroups.length > 0 ? { tabGroups } : {}),
@@ -208,6 +208,9 @@ function projectTab(tab: LayoutTab, scope: Scope): RuntimeMobileSessionSnapshotT
       return []
     // Old clients have no room view; a room reopens from its sidebar row.
     case 'room':
+      return []
+    // Old clients cannot draw a plugin panel; it reopens from the + menu.
+    case 'plugin-panel':
       return []
   }
 }

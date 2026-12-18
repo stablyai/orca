@@ -6,6 +6,7 @@ import {
   workspaceIdentityOf
 } from '../../../shared/window-ownership/window-claims'
 import { wt } from '../../../shared/window-ownership/window-ownership.test-fixture'
+import type { OwnershipReleaseRequest } from '../../../shared/window-ownership/window-ownership-contracts'
 import {
   build,
   testContext,
@@ -46,7 +47,7 @@ function harness() {
   let releaseOverride:
     | ((
         windowKey: string,
-        request: { transferId: string; tabIds?: readonly string[] }
+        request: OwnershipReleaseRequest
       ) => Promise<MainOwnershipReleaseResponse | null>)
     | null = null
 
@@ -167,6 +168,29 @@ function harness() {
 }
 
 describe('tab window transfer failure and crash recovery lifecycle', () => {
+  it('keeps the last tab with its desktop-only panel until the panel is closed', async () => {
+    const h = harness()
+    const tabWindow = await h.popOut(h.b)
+    h.setReleaseOverride(async (_key, request) => ({
+      transferId: request.transferId,
+      heldInput: {},
+      ...(request.returningTabWindow ? { unclaimedPanel: true } : {})
+    }))
+
+    expect(await h.service.handleWindowClosing(tabWindow, null)).toBe(false)
+    const move = await h.service.groups.moveTabs(
+      { hostId: HOST, workspaceKey: WS, tabIds: [h.b], target: { windowKey: MAIN_WINDOW_KEY } },
+      { cause: 'user' }
+    )
+    expect(move.ok).toBe(false)
+    expect(h.live.has(tabWindow)).toBe(true)
+    expect(h.service.groups.ownerOfTab(WS_ID, h.b)).toBe(tabWindow)
+
+    h.setReleaseOverride(null)
+    expect(await h.service.handleWindowClosing(tabWindow, null)).toBe(true)
+    expect(h.service.groups.ownerOfTab(WS_ID, h.b)).toBe(MAIN_WINDOW_KEY)
+  })
+
   it('keeps a tab window open and reports failure when quiesce times out or draft flush is incomplete (Row 68)', async () => {
     const h = harness()
     h.service.bindPty('pty-b', WS_ID, h.b)

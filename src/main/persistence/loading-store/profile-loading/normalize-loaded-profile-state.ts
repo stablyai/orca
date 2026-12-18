@@ -39,6 +39,7 @@ import type { PreparedLoadedTerminalSettings } from './prepare-loaded-terminal-s
 import type { PreparedLoadedProfileSettings } from './prepare-loaded-profile-settings'
 import { normalizeLoadedGlobalSettings } from './normalize-loaded-global-settings'
 import { normalizeLoadedUiState } from './normalize-loaded-ui-state'
+import { restorePanelTabs } from '../workspace-sessions/plugin-panel-tab-recovery'
 import { recordWslDriveLegacyGitProjects } from '../../../wsl/filesystem/wsl-drive-legacy-git-projects'
 import {
   normalizeLoadedAutomationRuns,
@@ -50,7 +51,7 @@ import { normalizeRetiredNameRegistryMap } from '../project-catalog/retired-name
 import { hydrateWorktreeMetaAliasProjection } from '../worktree-metadata/worktree-meta-alias-projection'
 
 export function normalizeLoadedProfileState(
-  parsed: PersistedState,
+  parsed: PersistedState & { pluginPanelTabs?: unknown },
   terminal: PreparedLoadedTerminalSettings,
   profile: PreparedLoadedProfileSettings,
   markNeedsSave: () => void
@@ -59,7 +60,7 @@ export function normalizeLoadedProfileState(
   const { normalizedOnboarding, normalizedProjectGroups, loadedCompactWorktreeCards } = profile
   const projectCatalog = normalizeLoadedProjectCatalog(parsed, markNeedsSave)
   // Normalize local first; host partitions drop global fields already owned here.
-  const workspaceSession = normalizeLoadedLocalSession(parsed, defaults, markNeedsSave)
+  const local = normalizeLoadedLocalSession(parsed, defaults, markNeedsSave)
   const parsedBotOrder = Array.isArray(parsed.botOrder)
     ? parsed.botOrder.filter((id): id is string => typeof id === 'string')
     : undefined
@@ -152,6 +153,7 @@ export function normalizeLoadedProfileState(
   })
 
   const {
+    pluginPanelTabs,
     botsNewerAgents: _parsedBotsNewerAgents,
     botsUnreadable: _parsedBotsUnreadable,
     botOrder: _parsedBotOrder,
@@ -159,6 +161,27 @@ export function normalizeLoadedProfileState(
     ...restParsed
   } = parsed
 
+  const hosts = normalizeLoadedHostSessions(parsed, defaults, local, markNeedsSave)
+  const folderWorkspaces = normalizeFolderWorkspaces(
+    parsed.folderWorkspaces,
+    normalizedProjectGroups
+  )
+  const worktreeMetaByIdentity = hydrateWorktreeMetaAliasProjection(parsed)
+  const { local: workspaceSession, hosts: workspaceSessionsByHostId } = restorePanelTabs(
+    local,
+    hosts,
+    pluginPanelTabs,
+    {
+      worktreeMeta: parsed.worktreeMeta ?? defaults.worktreeMeta,
+      worktreeMetaByIdentity,
+      worktreeIdentityAliases: parsed.worktreeIdentityAliases,
+      folderWorkspaces,
+      projectGroups: normalizedProjectGroups
+    }
+  )
+  if (workspaceSession !== local || workspaceSessionsByHostId !== hosts) {
+    markNeedsSave()
+  }
   const state: PersistedState = {
     ...defaults,
     ...restParsed,
@@ -173,14 +196,12 @@ export function normalizeLoadedProfileState(
     ),
     projects: projectCatalog.projects,
     projectHostSetups: projectCatalog.projectHostSetups,
-    folderWorkspaces: normalizeFolderWorkspaces(parsed.folderWorkspaces, normalizedProjectGroups),
+    folderWorkspaces,
     folderWorkspaceDiffComments: normalizeFolderWorkspaceDiffComments(
       parsed.folderWorkspaceDiffComments
     ),
     // Rehydrate canonical aliases/shared references omitted by serialization; absence stays absent.
-    ...(parsed.worktreeMetaByIdentity === undefined
-      ? {}
-      : { worktreeMetaByIdentity: hydrateWorktreeMetaAliasProjection(parsed) }),
+    ...(worktreeMetaByIdentity === undefined ? {} : { worktreeMetaByIdentity }),
     worktreeLineageById,
     mobileClientTabSelectionsByDeviceId: normalizePersistedMobileClientTabSelections(
       parsed.mobileClientTabSelectionsByDeviceId
@@ -200,12 +221,7 @@ export function normalizeLoadedProfileState(
     ),
     workspaceSession,
     // Keep local in workspaceSession for downgrade compatibility; validate other hosts independently.
-    workspaceSessionsByHostId: normalizeLoadedHostSessions(
-      parsed,
-      defaults,
-      workspaceSession,
-      markNeedsSave
-    ),
+    workspaceSessionsByHostId,
     sshTargets: migrateExistingHostsRemoteCliControl(
       (parsed.sshTargets ?? []).map(normalizeSshTarget),
       parsed.settings?.sshRemoteCliControlExistingHostsMigrated === true,

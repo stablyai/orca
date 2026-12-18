@@ -7,6 +7,7 @@ import type {
   PluginShotReplayParams
 } from '../../../shared/rpc-contract/plugins/plugins-params'
 import {
+  PLUGIN_TAB_FRAME_WAIT_MS,
   PLUGIN_VIEW_NO_WORKSPACE_CODE,
   PLUGIN_VIEW_NOT_SHOWN_CODE,
   type PluginViewColorScheme,
@@ -117,6 +118,7 @@ export type PluginViewDesktopDeps = {
 }
 
 const OPEN_TIMEOUT_MS = 10_000
+const TAB_OPEN_TIMEOUT_MS = OPEN_TIMEOUT_MS + PLUGIN_TAB_FRAME_WAIT_MS
 // Why 15s: a cold components panel transpiles and boots its guest before the first tree.
 const RENDER_TIMEOUT_MS = 15_000
 const REPLY_GRACE_MS = 5_000
@@ -179,7 +181,7 @@ export function createPluginViewDesktop(deps: PluginViewDesktopDeps): PluginView
       const reply = await requestPluginViewFromRenderer(
         requireContents(),
         { kind: 'open-panel', pluginKey, panelId: panel.panelId },
-        OPEN_TIMEOUT_MS
+        panel.opensInTab ? TAB_OPEN_TIMEOUT_MS : OPEN_TIMEOUT_MS
       )
       const error = failed(reply)
       if (error) {

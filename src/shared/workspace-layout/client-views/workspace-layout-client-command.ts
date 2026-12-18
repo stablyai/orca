@@ -175,6 +175,15 @@ export function clientLayoutCommand(
   visible?: LayoutClientVisibility,
   mintId?: () => string
 ): LayoutCommand | RenameTabsCommand | ClientCommandRefusal {
+  if (command.type === 'openPluginPanelTab' && !command.groupId && command.afterTabId) {
+    const { workspace, afterTabId } = command
+    const anchor = model.workspaces[workspace]?.groups.find((group) =>
+      group.tabOrder.includes(afterTabId)
+    )
+    if (anchor) {
+      command = { ...command, groupId: anchor.id }
+    }
+  }
   if (!visible) {
     return command
   }
@@ -185,6 +194,7 @@ export function clientLayoutCommand(
     case 'openBrowserTab':
     case 'openAgentSessionTab':
     case 'openRoomTab':
+    case 'openPluginPanelTab':
       return placement(model.workspaces[command.workspace], command, visible, mintId)
     case 'movePaneToNewTab': {
       const workspace = model.workspaces[command.workspace]

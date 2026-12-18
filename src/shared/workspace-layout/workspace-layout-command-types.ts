@@ -1,7 +1,7 @@
 import type { OpenBrowserTabFields } from './workspace-layout-browser-open-command'
 // Pure commands change layout only; runtime owns catalog/path/host-support/liveness refusals requiring external facts.
 
-import type { DrawnTabPlacement } from './workspace-layout-tab-placement'
+import type { DrawnTabPlacement, PanelTransfer } from './workspace-layout-tab-placement'
 import type { LayoutClientVisibility } from './client-views/workspace-layout-client-visibility'
 import type { LiveTerminalAdoption } from './commands/workspace-layout-terminal-adoption'
 import type { SleepingAgentSessionRecord } from '../agent-session/lifecycle/agent-session-resume'
@@ -72,6 +72,8 @@ export type LayoutCommand =
   | (On & {
       type: 'closeTabs'
       tabIds: string[]
+      /** Desktop window rejoin. Every source must still have its matching survivor. */
+      panelTransfer?: PanelTransfer
       force?: boolean
       /** The sender confirms pinned closes itself (new phones, the CLI without --force). */
       refusePinned?: boolean
@@ -143,7 +145,7 @@ export type LayoutCommand =
       fileId?: string
       contentType: Exclude<
         TabContentType,
-        'terminal' | 'browser' | 'agent-session' | 'simulator' | 'room'
+        'terminal' | 'browser' | 'agent-session' | 'simulator' | 'room' | 'plugin-panel'
       >
       /** Present for edit-mode files, which are restored after restart. */
       file?: LayoutModel.LayoutEditorFile
@@ -233,6 +235,8 @@ export type LayoutCommand =
   | (On & { type: 'setDefaultTabsApplied' })
   /** A workspace's default terminal tabs, in order, and the mark: nothing once it is marked. */
   | (On & { type: 'applyDefaultTabs'; tabs: DefaultTerminalTab[] })
+  /** A plugin panel placed in a tab; `panelTabKey` is the tab's entity. */
+  | (On & DrawnTabPlacement & { type: 'openPluginPanelTab'; tabId?: string; panelTabKey: string })
 
 /** Restore/activation may request the first surface; both become no-ops once any tab exists. */
 export type InitialSurfaceReason = 'restore' | 'activation'

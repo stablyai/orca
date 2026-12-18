@@ -9,6 +9,7 @@ import {
 } from '@/components/native-chat/drafts/native-chat-composer-draft-persistence'
 import { cancelPendingSimulatorPaneShutdown } from '@/lib/simulator/tabs/simulator-pane-shutdown-timers'
 import { useAppStore } from '@/store/index'
+import { setTabWindowReturning } from '@/lib/workspace/ownership/pending-tab-group-moves'
 import type { WorkspaceIdentity } from '../../../../shared/window-ownership/window-claims'
 import { getWorktreeIdFromHostIdentity } from '../../../../shared/worktree/host-qualified-identity'
 import {
@@ -207,14 +208,35 @@ export function installWindowOwnershipReleaseListener(deps: {
     ownership.replyReleased({ transferId, heldInput })
   })
 
+  let returningId: string | undefined
   const unsubRelease = ownership.onRelease((request) => {
+    const workspaceKeys = new Set(
+      request.workspaces.map((ws) => (ws.includes('|') ? getWorktreeIdFromHostIdentity(ws) : ws))
+    )
+    if (request.returningTabWindow) {
+      const { unifiedTabsByWorktree } = useAppStore.getState()
+      const moving = new Set(request.tabIds)
+      for (const key of workspaceKeys) {
+        if (
+          unifiedTabsByWorktree[key]?.some(
+            (tab) => tab.contentType === 'plugin-panel' && !moving.has(tab.id)
+          )
+        ) {
+          ownership.replyReleased({
+            transferId: request.transferId,
+            heldInput: {},
+            unclaimedPanel: true
+          })
+          return
+        }
+      }
+      returningId = request.transferId
+      setTabWindowReturning(true)
+    }
     // A group release keeps the workspace here, so agent launches for it must not wait on this move.
     if (!isGroupScopedRelease(request)) {
       releasingWorkspacesByTransferId.set(request.transferId, new Set(request.workspaces))
     }
-    const workspaceKeys = new Set(
-      request.workspaces.map((ws) => (ws.includes('|') ? getWorktreeIdFromHostIdentity(ws) : ws))
-    )
     // Only the moving groups' terminals stop forwarding keys; the rest of the workspace stays live.
     const workspaceByPtyId = collectPtyWorkspaceMap(workspaceKeys, request)
     beginOwnershipReleaseHold(request.transferId, workspaceByPtyId.keys(), workspaceByPtyId)
@@ -248,6 +270,10 @@ export function installWindowOwnershipReleaseListener(deps: {
   })
 
   const unsubAborted = ownership.onReleaseAborted(({ transferId }) => {
+    if (transferId === returningId) {
+      setTabWindowReturning(false)
+      returningId = undefined
+    }
     releasingWorkspacesByTransferId.delete(transferId)
     abortOwnershipReleaseHold(transferId, (ptyId, segment) =>
       segment.ackId !== undefined
@@ -286,6 +312,9 @@ export function installWindowOwnershipReleaseListener(deps: {
   })
 
   return () => {
+    if (returningId) {
+      setTabWindowReturning(false)
+    }
     releasingWorkspacesByTransferId.clear()
     setOwnershipReleasePostReplyDrain(null)
     clearPendingOwnershipHeldInputAcks()

@@ -180,7 +180,10 @@ export function buildMobileSessionGroupProjection(
   const order: VisibleTabRef[] = []
   const tabGroups: RuntimeMobileSessionTabGroup[] = []
   for (const group of getOrderedTabGroups(groups, inputs.tabGroupLayout)) {
-    const groupTabs = inputs.unifiedTabs.filter((tab) => tab.groupId === group.id)
+    // Panel tabs share the desktop chat surface but have no mobile session.
+    const groupTabs = inputs.unifiedTabs.filter(
+      (tab) => tab.groupId === group.id && tab.contentType !== 'plugin-panel'
+    )
     const visibleOrder = getGroupVisibleTabOrder(
       group,
       groupTabs,

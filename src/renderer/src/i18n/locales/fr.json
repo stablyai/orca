@@ -36359,6 +36359,7 @@
     "claimFailed": "Impossible de déplacer le terminal flottant vers cette fenêtre."
   },
   "tabWindow": {
+    "closePanelsFirst": "Fermez les onglets des panneaux de plugins dans la fenêtre séparée avant de ramener les onglets.",
     "moveToNewWindow": "Déplacer vers une nouvelle fenêtre",
     "moveToWindow": "Déplacer vers la fenêtre",
     "moveGroupToNewWindow": "Déplacer le groupe vers une nouvelle fenêtre",

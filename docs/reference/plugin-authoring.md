@@ -125,6 +125,59 @@ A closed page gets no notice, so save as you go. Do not rely on `document.visibi
 them and keep running at full speed. Keep its polling, animation and other background work light. It
 also holds its memory the whole time it is hidden.
 
+#### A panel in a tab
+
+A panel lives in the right sidebar unless its manifest says `"placement": "tab"` (needs
+`engines.orca` `>=1.4.313`). A tab panel has the width of the central area: it is offered as an icon
+in the tab strip's `+` menu and in that menu's search, and it opens as a tab that can be dragged,
+split beside a terminal, closed, and restored after a restart. In each window, a workspace shows at
+most one tab for each panel. Opening the panel again brings that tab to the front. The panel counts
+as hidden for `whenHidden` while another tab in its group is in front.
+
+Older versions without tab panels omit them when loading a session. After upgrading again, Orca
+can recover the saved tab and its custom label. If you replaced all the surrounding groups in the
+older version, Orca keeps your new layout and places the recovered split to the right of the first
+group. The tab may return in a different position.
+
+```json
+{
+  "capabilities": [{ "kind": "workspace:read" }],
+  "contributes": {
+    "panels": [
+      {
+        "id": "board",
+        "title": "Board",
+        "icon": "layers",
+        "entry": "panel.html",
+        "placement": "tab",
+        "scope": "workspace"
+      }
+    ],
+    "statusBarItems": [{ "id": "open-board", "icon": "layers", "text": "Board", "panel": "board" }]
+  }
+}
+```
+
+`"scope": "workspace"` (needs `workspace:read`) makes Orca tell the panel which workspace its tab was
+opened in. That id never changes while the tab lives, even when another workspace is brought to the
+front, and every workspace method of the host API takes it. An html panel reads it from
+`orca.panel.ready`, a components panel from `ctx.panel.workspaceId`. The HTML API requires Orca
+1.4.313. If your sidebar panel supports older releases, check for `orca.panel` before using it.
+
+```js
+const { workspaceId } = await orca.panel.ready
+```
+
+A workspace Orca cannot name without its path gives no id: `null` in an html panel, and no
+`workspaceId` property at all (`undefined`) in a components panel, as for a global panel. If its id
+becomes known while the tab is open, the panel's page loads again with it, so a page never sees the
+id change.
+
+A panel with the default `"scope": "global"` is told nothing about the workspace. A status bar item
+with `"panel"` shows that panel when pressed, with no command and no worker: a tab panel opens in
+the active workspace, a sidebar panel opens the sidebar on it. With no workspace open the item is
+disabled and says why. See `examples/plugins/hello-tab-panel`.
+
 #### Files and assets
 
 In the desktop app each plugin's frames run in their own isolated process, storage and origin,

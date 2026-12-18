@@ -35712,6 +35712,7 @@
     "claimFailed": "フローティングターミナルをこのウィンドウへ移動できませんでした。"
   },
   "tabWindow": {
+    "closePanelsFirst": "タブを元に戻す前に、別ウィンドウのプラグインパネルのタブを閉じてください。",
     "moveToNewWindow": "新規ウィンドウへ移動",
     "moveToWindow": "ウィンドウへ移動",
     "moveGroupToNewWindow": "グループを新規ウィンドウへ移動",

@@ -35639,6 +35639,7 @@
     "claimFailed": "Could not move floating terminal to this window."
   },
   "tabWindow": {
+    "closePanelsFirst": "Close the plugin panel tabs in the separate window before moving its tabs back.",
     "moveToNewWindow": "Move to New Window",
     "moveToWindow": "Move to Window",
     "moveGroupToNewWindow": "Move Group to New Window",

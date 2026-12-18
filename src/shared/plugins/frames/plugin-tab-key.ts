@@ -1,4 +1,4 @@
-import { isPluginManifestId, isSafePluginId } from '../installation/plugin-id-format'
+import { isSafePluginId } from '../installation/plugin-id-format'
 
 // Pure boot-path predicates avoid pulling Zod and manifest schemas into renderer sidebar startup.
 
@@ -27,6 +27,6 @@ export function isPluginPanelTabKey(tab: string): tab is `plugin:${string}` {
     !!qualifiedKey &&
     !!panelId &&
     isQualifiedPluginKey(qualifiedKey) &&
-    isPluginManifestId(panelId)
+    isSafePluginId(panelId)
   )
 }

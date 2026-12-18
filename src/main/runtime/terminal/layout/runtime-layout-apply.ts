@@ -22,6 +22,11 @@ export type WindowLayoutCommand =
         | { tabId: string }
         | { type: 'setGroupRatios' }
         | { type: 'closeTabs'; tabIds: [string] }
+        | {
+            type: 'closeTabs'
+            tabIds: [string, ...string[]]
+            panelTransfer: NonNullable<CommandOf<'closeTabs'>['panelTransfer']>
+          }
         | { browserTabId: string }
         | { type: 'replaceTabContent' }
         | { type: 'moveTabToWorkspace' }

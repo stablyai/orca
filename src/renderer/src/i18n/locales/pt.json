@@ -36366,6 +36366,7 @@
     "claimFailed": "Não foi possível mover o terminal flutuante para esta janela."
   },
   "tabWindow": {
+    "closePanelsFirst": "Feche as abas de painéis de plugins na janela separada antes de mover as abas de volta.",
     "moveToNewWindow": "Mover para Nova Janela",
     "moveToWindow": "Mover para Janela",
     "moveGroupToNewWindow": "Mover Grupo para Nova Janela",

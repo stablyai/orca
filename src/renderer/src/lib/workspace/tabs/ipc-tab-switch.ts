@@ -1,4 +1,5 @@
 import { useAppStore } from '../../../store/index'
+import { toVisibleTabType } from '../../../../../shared/workspace-layout/tab-groups/tab-types'
 import { displayedTabNavOrder } from '@/components/bots/bot-home-tab-order'
 import {
   getActiveEntityIdForTabType,
@@ -296,12 +297,13 @@ export function handleSwitchTerminalTab(direction: number): boolean {
   }
   // Prefiltered terminal navigation must use the active entity’s domain, never a stale background terminal ID under structured focus.
   const activeTab = store.getActiveTab(worktreeId)
+  const activeType = activeTab && toVisibleTabType(activeTab.contentType)
   const currentId = getActiveEntityIdForTabType(
     store.activeTabType,
     store.activeTabId,
     store.activeFileId,
     store.activeBrowserTabId,
-    activeTab?.contentType === 'agent-session' ? activeTab.entityId : null
+    activeTab && activeType === 'agent-session' ? activeTab.entityId : null
   )
   const next = getNextTerminalCycleTab(
     cycleTabs,
@@ -310,7 +312,7 @@ export function handleSwitchTerminalTab(direction: number): boolean {
       id: currentId ?? '',
       // A runtime-only selection leaves the previous unified group selection behind.
       tabId:
-        activeTab?.contentType === store.activeTabType && activeTab.entityId === currentId
+        activeTab && activeType === store.activeTabType && activeTab.entityId === currentId
           ? activeTab.id
           : undefined
     },

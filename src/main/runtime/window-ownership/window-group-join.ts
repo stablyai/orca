@@ -9,6 +9,7 @@ import { ownerOfGroup } from '../../../shared/window-ownership/window-group-clai
 import {
   activeGroupOf,
   claimedGroupsOf,
+  closeFoldedTabs,
   groupClaim,
   joinable,
   moveSteps,
@@ -19,6 +20,7 @@ import {
   type HeldInput
 } from './window-group-commit'
 import { groupOfTab, ownershipLevelsOf } from './window-group-ownership'
+import { commitPanelTransfer, incomingPanelDuplicates } from './window-group-panel-tabs'
 
 /**
  * §6.3: a whole group moves into a tab window as it is (a new split there, keeping its place and its
@@ -38,39 +40,54 @@ export async function moveIntoTabWindow(
   if (!layout || !target || !claim) {
     return { ok: false, code: 'commit_failed' }
   }
-  const whole = layout.groups.filter(
-    (group) =>
-      group.tabOrder.length > 0 &&
-      group.tabOrder.every((id) => tabIds.includes(id)) &&
-      ownerOfGroup(ownershipLevelsOf(state), ws, group.id) !== windowKey
-  )
-  if (whole.length > 0) {
-    const claims = whole.map((group) => {
-      const holder = state.appliedGroups.get(ws)?.get(group.id)
-      const held = holder
-        ? claimedGroupsOf(state, holder).find((entry) => entry.groupId === group.id)
-        : undefined
-      return held ?? groupClaim(claim.hostId, claim.workspaceKey, group.id)
-    })
-    const moved = await runCommit(
+  const folds = incomingPanelDuplicates(ctx, ws, layout, tabIds, windowKey)
+  const moving = tabIds.filter((id) => !folds.some((fold) => fold.tabId === id))
+  const whole = layout.groups.flatMap((group) => {
+    if (
+      !group.tabOrder.every((id) => tabIds.includes(id)) ||
+      ownerOfGroup(ownershipLevelsOf(state), ws, group.id) === windowKey
+    ) {
+      return []
+    }
+    const tabOrder = group.tabOrder.filter((id) => moving.includes(id))
+    return tabOrder.length ? [{ id: group.id, tabOrder }] : []
+  })
+  const singles = moving.filter((id) => !whole.some((group) => group.tabOrder.includes(id)))
+  const claims = whole.map((group) => {
+    const holder = state.appliedGroups.get(ws)?.get(group.id)
+    const held = holder
+      ? claimedGroupsOf(state, holder).find((entry) => entry.groupId === group.id)
+      : undefined
+    return held ?? groupClaim(claim.hostId, claim.workspaceKey, group.id)
+  })
+  const assign: Parameters<typeof runCommit>[3] = (current) =>
+    claims.reduce(
+      (result, next) => mergeMutations(result, assignWindowClaim(result.windows, windowKey, next)),
+      noClaimChange(current)
+    )
+  if (folds.length) {
+    const moves = moveSteps(singles.filter((id) => groupOfTab(layout, id) !== target))
+    return commitPanelTransfer(
       ctx,
       ws,
-      null,
-      (current) =>
-        claims.reduce(
-          (result, next) =>
-            mergeMutations(result, assignWindowClaim(result.windows, windowKey, next)),
-          noClaimChange(current)
-        ),
+      claim.workspaceKey,
+      windowKey,
+      {
+        folds,
+        moves: [{ toGroupId: target, moves, foldEditors: true }]
+      },
+      whole,
+      assign,
       held,
-      'claim',
-      { liveTarget: windowKey }
+      'claim'
     )
+  }
+  if (whole.length > 0) {
+    const moved = await runCommit(ctx, ws, null, assign, held, 'claim', { liveTarget: windowKey })
     if (!moved.ok) {
       return moved
     }
   }
-  const singles = tabIds.filter((id) => !whole.some((group) => group.tabOrder.includes(id)))
   return singles.length === 0
     ? { ok: true }
     : joinGroup(ctx, ws, claim.workspaceKey, target, singles, held, windowKey)
@@ -121,18 +138,5 @@ export async function joinGroup(
       return moved
     }
   }
-  for (const tabId of folds) {
-    const closed = await runCommit(
-      ctx,
-      ws,
-      { type: 'closeTabs', workspace: workspaceKey, tabIds: [tabId] },
-      noClaimChange,
-      held,
-      'claim'
-    )
-    if (!closed.ok) {
-      return closed
-    }
-  }
-  return { ok: true }
+  return closeFoldedTabs(ctx, ws, workspaceKey, folds, held, 'claim')
 }

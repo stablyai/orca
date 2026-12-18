@@ -71,7 +71,8 @@ const OTHER_KINDS: Record<Exclude<TabContentType, keyof typeof EDITOR_KIND_CASES
   browser: true,
   'agent-session': true,
   simulator: true,
-  room: true
+  room: true,
+  'plugin-panel': true
 }
 
 function workspaceOf(testCase: Case): WorkspaceLayout {

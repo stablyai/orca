@@ -1,6 +1,6 @@
 import { Suspense } from 'react'
 import { lazyWithRetry as lazy } from '@/app-shell/startup/lazy-with-retry'
-import { useAppStoreKey } from '@/store/use-app-store-keys'
+import { useAppStoreEntry, useAppStoreKey } from '@/store/use-app-store-keys'
 import { useClientHostedBrowserRows } from '@/runtime/browser/client-hosting/client-hosted-browser-row-state'
 import { isStructuredTab } from '../../../../../shared/agent-session/view/structured-agent-session-tab'
 import type { ActivityTerminalPortalTarget } from '../../activity/terminal-portal/activity-terminal-portal'
@@ -18,6 +18,9 @@ const LazyEmulatorPaneOverlayLayer = lazy(
 )
 const LazyStructuredAgentSessionPaneOverlayLayer = lazy(
   () => import('../../native-chat/pane/routing/StructuredAgentSessionPaneOverlayLayer')
+)
+const LazyPluginPanelTabOverlayLayer = lazy(
+  () => import('../../plugin-panel-tab/PluginPanelTabOverlayLayer')
 )
 
 /** Share retained pane hosts across group-tree hosts so retention, parking and browser paint have one lifecycle owner. */
@@ -74,6 +77,11 @@ export function WorkspacePaneOverlayLayers({
         (tab) => isStructuredTab(tab) || tab.contentType === 'room'
       ) ?? false
   )
+  const hasPluginPanelTabs = useAppStoreEntry(
+    'unifiedTabsByWorktree',
+    worktreeId,
+    (tabs) => tabs?.some((tab) => tab.contentType === 'plugin-panel') ?? false
+  )
 
   return (
     <>
@@ -112,6 +120,11 @@ export function WorkspacePaneOverlayLayers({
             isWorktreeActive={isVisible}
             useWindowChatSurface={useWindowChatSurface}
           />
+        </Suspense>
+      ) : null}
+      {hasPluginPanelTabs ? (
+        <Suspense fallback={null}>
+          <LazyPluginPanelTabOverlayLayer worktreeId={worktreeId} isWorktreeActive={isVisible} />
         </Suspense>
       ) : null}
       {surfaceReleased ? null : (

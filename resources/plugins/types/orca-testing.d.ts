@@ -154,6 +154,8 @@ declare module 'orca/testing' {
     locale?: string
     visible?: boolean
     panelId?: string
+    /** The workspace a panel with `"scope": "workspace"` is told (`ctx.panel.workspaceId`); none when absent. */
+    workspaceId?: string
     /** Values an earlier run persisted, by atom key; plain values are stored at version 1. */
     persisted?: { plugin?: Record<string, unknown>; workspace?: Record<string, unknown> }
   }
@@ -307,11 +309,15 @@ declare module 'orca/testing' {
     options?: MountWorkerOptions
   ): Promise<TestWorker>
 
-  /** One render `orca plugin check` makes: the host it runs on, persisted values, and Orca events
+  /** One render `orca plugin check` makes: the host it runs on, persisted values, the workspace a
+   *  workspace-scoped panel is told, and Orca events
    *  delivered after it first draws. */
   export type CheckScenario = MockHostOptions & {
     persisted?: MountOptions['persisted']
     theme?: 'light' | 'dark'
+    /** As `mount`'s `workspaceId`: what a `scope: "workspace"` tab panel reads as `ctx.panel.workspaceId`;
+     *  check refuses it for any other panel, which Orca never tells a workspace. */
+    workspaceId?: MountOptions['workspaceId']
     events?: readonly {
       [E in keyof OrcaEvents]: { event: E; payload: OrcaEvents[E] }
     }[keyof OrcaEvents][]

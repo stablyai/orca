@@ -30,6 +30,7 @@ Host API 1.10 (`"pluginApi": 1`). Call `host.call(method, params, { signal })`; 
 - `host: HostApi<'panel' | 'editor'>`
 - `on(event: E, handler: (payload: FrameEvents[E]) => unknown)`
 - `locale: string`: Orca's UI language as a BCP-47 tag.
+- `panel.ready: Promise<{ readonly workspaceId: string | null }>`: Panels only, since Orca 1.4.313. Check `orca.panel` on older hosts. `ready` resolves once per page. A tab with `scope: "workspace"` gets its workspace ID or null while unknown. Orca reloads the page when the ID becomes available. Other panels always get null.
 - `plugin: PluginBridgeApi`: Your plugin's own worker: `request` its handlers, hear what it `post`s.
 - `storage: StorageApi`: The plugin's own storage, the same its worker uses (`storage:own`).
 - `settings: SettingsApi`: The plugin's settings, declared ones with their defaults (`settings:own`).

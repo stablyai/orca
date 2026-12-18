@@ -131,5 +131,8 @@ export const PLUGIN_VIEW_NO_WORKSPACE_CODE = 'no_workspace'
 /** How long an editor frame has, once loaded, to ask for its document before a shot fails. */
 export const PLUGIN_EDITOR_SUBSCRIBE_TIMEOUT_MS = 5_000
 
-/** An `ifShown` capture found another tab, a closed sidebar or another view on screen. */
+/** Allow a stall and resync (5s each) plus progress, bounded even if unrelated frames keep arriving. */
+export const PLUGIN_TAB_FRAME_WAIT_MS = 15_000
+
+/** An accepted tab is not visible yet, or an `ifShown` capture found a different surface. */
 export const PLUGIN_VIEW_NOT_SHOWN_CODE = 'not_shown'

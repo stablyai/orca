@@ -35712,6 +35712,7 @@
     "claimFailed": "无法将浮动终端移至此窗口。"
   },
   "tabWindow": {
+    "closePanelsFirst": "移回标签页前，请先关闭独立窗口中的插件面板标签页。",
     "moveToNewWindow": "移至新窗口",
     "moveToWindow": "移至窗口",
     "moveGroupToNewWindow": "将分组移至新窗口",

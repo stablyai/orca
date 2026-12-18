@@ -86,6 +86,10 @@ declare module 'orca/frame' {
     ): Disposable
     /** Orca's UI language as a BCP-47 tag. */
     readonly locale: string
+    /** Panels only, since Orca 1.4.313. Check `orca.panel` on older hosts. `ready` resolves once
+     *  per page. A tab with `scope: "workspace"` gets its workspace ID or null while unknown.
+     *  Orca reloads the page when the ID becomes available. Other panels always get null. */
+    readonly panel?: { readonly ready: Promise<{ readonly workspaceId: string | null }> }
     /** Your plugin's own worker: `request` its handlers, hear what it `post`s. */
     readonly plugin: PluginBridgeApi
     /** The plugin's own storage, the same its worker uses (`storage:own`). */

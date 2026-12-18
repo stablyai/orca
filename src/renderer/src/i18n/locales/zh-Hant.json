@@ -35538,6 +35538,7 @@
     "claimFailed": "無法將浮動終端機移至此視窗。"
   },
   "tabWindow": {
+    "closePanelsFirst": "移回分頁前，請先關閉獨立視窗中的外掛程式面板分頁。",
     "moveToNewWindow": "移至新視窗",
     "moveToWindow": "移至視窗",
     "moveGroupToNewWindow": "將群組移至新視窗",

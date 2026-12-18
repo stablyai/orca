@@ -35728,6 +35728,7 @@
     "claimFailed": "Schwebendes Terminal konnte nicht in dieses Fenster verschoben werden."
   },
   "tabWindow": {
+    "closePanelsFirst": "Schließe die Plugin-Panel-Tabs im separaten Fenster, bevor du die Tabs zurückverschiebst.",
     "moveToNewWindow": "In neues Fenster verschieben",
     "moveToWindow": "In Fenster verschieben",
     "moveGroupToNewWindow": "Gruppe in neues Fenster verschieben",

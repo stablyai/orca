@@ -206,7 +206,6 @@
 1 src/renderer/src/components/pet/PetOverlay.tsx:wildcard
 1 src/renderer/src/components/plugins/page/PluginAddsSection.tsx:wildcard
 1 src/renderer/src/components/plugins/page/PluginContributionActionNewFile.tsx:wildcard
-1 src/renderer/src/components/plugins/page/PluginContributionActionPanel.tsx:wildcard
 1 src/renderer/src/components/plugins/page/PluginContributionActionSyntax.tsx:wildcard
 1 src/renderer/src/components/plugins/review/PluginInstallConsent.tsx:wildcard
 1 src/renderer/src/components/provider-accounts/account-switch/AccountSwitchSessionTree.tsx:wildcard

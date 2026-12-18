@@ -104,6 +104,8 @@ export type OwnershipReleaseRequest = {
   /** Set for a group transfer: only these groups (or tabs not yet in their own group) of `workspaces` leave. */
   readonly groupIds?: readonly string[]
   readonly tabIds?: readonly string[]
+  /** Returning the last group closes the window, including tabs absent from main's layout. */
+  readonly returningTabWindow?: true
 }
 
 export type HeldPtyInputSegment = {
@@ -125,6 +127,7 @@ export type OwnershipReleaseResponse = {
   readonly heldInput: Readonly<Record<string, readonly HeldPtyInputSegment[]>>
   /** Set when the source renderer could not finish flushing drafts within budget or a flush failed. */
   readonly flushIncomplete?: boolean
+  readonly unclaimedPanel?: true
 }
 
 export type OwnershipMovedNotice = {

@@ -35731,6 +35731,7 @@
     "claimFailed": "플로팅 터미널을 이 창으로 이동할 수 없습니다."
   },
   "tabWindow": {
+    "closePanelsFirst": "탭을 되돌리기 전에 별도 창에서 플러그인 패널 탭을 닫으세요.",
     "moveToNewWindow": "새 창으로 이동",
     "moveToWindow": "창으로 이동",
     "moveGroupToNewWindow": "그룹을 새 창으로 이동",

@@ -1,11 +1,8 @@
 import type { WorkspaceVisibleTabType as TabCycleType } from '../../../../../shared/workspace-layout/tab-groups/tab-types'
 import { sanitizeRecentTabIds } from '../../../store/slices/tabs/tab-selection-history'
+import type { VisibleTabRef } from './order/group-tab-order'
 
-export type TypeCyclableTab = {
-  type: TabCycleType
-  id: string
-  tabId?: string
-}
+export type TypeCyclableTab = VisibleTabRef
 
 export function isTerminalCycleType(type: string): type is 'terminal' | 'agent-session' {
   return type === 'terminal' || type === 'agent-session'
@@ -17,7 +14,12 @@ export function getNextTerminalCycleTab(
   active: TypeCyclableTab,
   direction: number
 ): TypeCyclableTab | null {
-  const eligibleTabs = tabs.filter((tab) => isTerminalCycleType(tab.type))
+  // A selected panel anchors the direction, but terminal shortcuts never land on a panel.
+  const eligibleTabs = tabs.filter(
+    (tab) =>
+      isTerminalCycleType(tab.type) &&
+      (!tab.isPluginPanel || (active.tabId && tab.tabId === active.tabId))
+  )
   const exactIndex = active.tabId ? eligibleTabs.findIndex((tab) => tab.tabId === active.tabId) : -1
   const currentIndex =
     exactIndex !== -1

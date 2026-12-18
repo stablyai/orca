@@ -23,6 +23,7 @@ import { isWebClientLocation } from '@/app-shell/platform/web-client-location'
 
 type PluginPanelProps = {
   tabKey: string
+  placement?: 'sidebar' | 'tab'
   /** False while a kept panel is hidden behind another tab or a closed sidebar. */
   visible?: boolean
   /** Asks the host to close this hidden panel; it loads again when next shown. */
@@ -39,6 +40,7 @@ function PluginPanelMessage({ children }: { children: React.ReactNode }): React.
 
 function PluginPanel({
   tabKey,
+  placement = 'sidebar',
   visible = true,
   onEvict
 }: PluginPanelProps): React.JSX.Element | null {
@@ -46,7 +48,9 @@ function PluginPanel({
   const panels = usePluginPanels()
   const setPanelHealth = usePluginPanelsStore((state) => state.setPanelHealth)
   const panel = isPluginPanelTabKey(tabKey)
-    ? (panels.find((entry) => entry.tabKey === tabKey) ?? null)
+    ? (panels.find(
+        (entry) => entry.tabKey === tabKey && (entry.placement ?? 'sidebar') === placement
+      ) ?? null)
     : null
   const frameRef = useRef<PluginFrameElement | null>(null)
   const { entry, markUnresponsive, remountGone } = usePluginFrameEntry(

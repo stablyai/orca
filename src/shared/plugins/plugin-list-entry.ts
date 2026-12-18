@@ -20,6 +20,12 @@ export type PluginHostPanel = {
   /** The html panel's manifest set `whenHidden: "keep"`. Absent when it did not, and on older
    *  hosts, which close a hidden panel as before. */
   retainWhenHidden?: true
+  /** The manifest places the panel in a tab of the central area. Absent for a sidebar panel, and
+   *  on older hosts, whose panels are all sidebar panels. */
+  placement?: 'tab'
+  /** The tab panel works on a workspace and is told its tab's workspace id. Absent for a global
+   *  panel, and on older hosts. */
+  scope?: 'workspace'
 }
 
 /** pending awaits consent; idle defers worker startup; errored exhausted retries or failed startup. */

@@ -36359,6 +36359,7 @@
     "claimFailed": "No se pudo mover la terminal flotante a esta ventana."
   },
   "tabWindow": {
+    "closePanelsFirst": "Cierra las pestañas de paneles de complementos en la ventana separada antes de devolver las pestañas.",
     "moveToNewWindow": "Mover a una ventana nueva",
     "moveToWindow": "Mover a ventana",
     "moveGroupToNewWindow": "Mover grupo a una ventana nueva",
