@@ -41,9 +41,11 @@ export function openGroupRoomTabs(
         })
         if (!reply.ok) {
           console.warn('[bot-groups] opening room tab refused:', reply.code)
+          return
         }
       } catch (error) {
         console.warn('[bot-groups] opening room tab failed:', error)
+        return
       }
     }
   })
