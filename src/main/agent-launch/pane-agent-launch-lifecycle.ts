@@ -123,7 +123,11 @@ export async function beginPaneAgentLaunch(args: {
   if (intent.target.kind !== 'existing') {
     throw new Error('agent_launch_request_invalid')
   }
-  const launchPreferences = toAgentLaunchPreferences(intent.sessionOptions, intent.agent)
+  const launchPreferences = toAgentLaunchPreferences(
+    intent.sessionOptions,
+    intent.agent,
+    intent.acceptedEfforts
+  )
   return {
     launch: tracked,
     worktree: intent.target.worktree,
@@ -141,6 +145,7 @@ export async function beginPaneAgentLaunch(args: {
           }
         : {}),
       ...(launchPreferences ? { launchPreferences } : {}),
+      ...(intent.acceptedEfforts ? { acceptedEfforts: intent.acceptedEfforts } : {}),
       ...(intent.launchSource ? { launchSource: intent.launchSource } : {}),
       ...(intent.cwd ? { cwd: intent.cwd } : {}),
       ...(suppressStartupUpdatePrompt ? { suppressStartupUpdatePrompt } : {})

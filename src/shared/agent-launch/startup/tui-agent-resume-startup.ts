@@ -60,6 +60,7 @@ export function buildAgentResumeStartupPlan(args: {
   claudeResumeFolder?: ClaudeResumeFolder
   /** The shell typing the launch line, by name (`zsh`, `fish`); unset when unknown. */
   typedLineShell?: string
+  acceptedEfforts?: readonly string[]
 }): AgentStartupPlan | null {
   const sessionArgv = (session: AgentProviderSessionMetadata): string[] | null =>
     args.fork
@@ -126,7 +127,8 @@ export function buildAgentResumeStartupPlan(args: {
           sessionOptions: args.sessionOptions,
           sessionOptionsOverrideAgentArgs: peeled ? true : args.sessionOptionsOverrideAgentArgs,
           isRemote: args.isRemote,
-          agentHostPlatform: args.agentHostPlatform
+          agentHostPlatform: args.agentHostPlatform,
+          acceptedEfforts: args.acceptedEfforts
         })
   if (!baseCommand.ok) {
     return null

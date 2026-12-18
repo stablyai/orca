@@ -47,6 +47,8 @@ export type ResumableAgentSessionSource = {
   launchConfig?: SleepingAgentLaunchConfig
   /** Explicit launch model/effort to carry onto the resumed command (e.g. worker follow-up). */
   launchPreferences?: AgentLaunchPreferences
+  /** Host-verified efforts for this resume's model (e.g. Antigravity discovered catalog). */
+  acceptedEfforts?: readonly string[]
 }
 
 export type MobileTerminalCommand = {
@@ -109,6 +111,7 @@ export abstract class OrcaRuntimeWithResolveMobileSessionTerminalCommand extends
             sessionOptionsOverrideRecordedCommand: true
           }
         : {}),
+      ...(record.acceptedEfforts ? { acceptedEfforts: record.acceptedEfforts } : {}),
       platform: launchRuntime.platform,
       agentHostPlatform: workspace.connectionId
         ? undefined

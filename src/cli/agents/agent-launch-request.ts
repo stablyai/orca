@@ -17,8 +17,10 @@ import {
   AGENT_LAUNCH_REPLAY_REQUIRED_RUNTIME_CAPABILITY,
   AGENT_LAUNCH_SURFACE_RUNTIME_CAPABILITY,
   AGENT_LAUNCH_PI_MODEL_RUNTIME_CAPABILITY,
-  AGENT_LAUNCH_DSH_MODEL_RUNTIME_CAPABILITY
+  AGENT_LAUNCH_DSH_MODEL_RUNTIME_CAPABILITY,
+  AGENT_LAUNCH_ANTIGRAVITY_DISCOVERED_EFFORT_RUNTIME_CAPABILITY
 } from '../../shared/agent-launch/contracts/agent-launch-runtime-capability'
+import { isAntigravityDiscoveredOnlyEffort } from '../../shared/agent-session/options/catalog-providers/agent-session-option-catalog-antigravity'
 import { createStructuredAgentSessionOperationId } from '../../shared/agent-session/lifecycle/operations/structured-agent-session-mutation'
 import { parseAgentSessionOperationTimestamp } from '../../shared/agent-session/lifecycle/operations/agent-session-host-authority'
 import type { RuntimeStatus } from '../../shared/remote-runtime/session-graph/runtime-session-contracts'
@@ -82,7 +84,9 @@ export function readCliAgentLaunch(
     effort: getOptionalStringFlag(flags, 'effort'),
     createsWorktree: target.createsWorktree,
     // The execution host verifies an OpenCode model itself before it starts one.
-    openCodeModelLaunchSupported: true
+    openCodeModelLaunchSupported: true,
+    // The execution host verifies Antigravity discovered-only efforts against its account catalog.
+    deferAntigravityDiscoveredEffort: true
   })
   if ('refusal' in checked) {
     throw new RuntimeClientError(checked.refusal.code, checked.refusal.message)
@@ -160,6 +164,17 @@ export async function callAgentLaunch(
     throw new RuntimeClientError(
       'incompatible_runtime',
       'This Orca host cannot start DeepSeek Harness on a chosen model. Update Orca on the execution host, or omit --model.'
+    )
+  }
+  const antigravityEffort =
+    launch.agent === 'antigravity' ? launch.sessionOptions?.effort : undefined
+  if (
+    isAntigravityDiscoveredOnlyEffort(antigravityEffort) &&
+    !capabilities.includes(AGENT_LAUNCH_ANTIGRAVITY_DISCOVERED_EFFORT_RUNTIME_CAPABILITY)
+  ) {
+    throw new RuntimeClientError(
+      'incompatible_runtime',
+      `This Orca host cannot verify or launch Antigravity with effort ${antigravityEffort}. Update Orca on the execution host, or choose low, medium, or high.`
     )
   }
   if (!capabilities.includes(AGENT_LAUNCH_LOCAL_PRESENTATION_RUNTIME_CAPABILITY)) {

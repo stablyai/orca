@@ -66,6 +66,7 @@ type WorkerAgentPlacementArgs = {
   launch: {
     preferences: AgentLaunchPreferences | undefined
     receipt: OrchestrationWorkerLaunchReceipt
+    acceptedEfforts?: readonly string[]
   }
   effects: WorkerEffect[]
   /** Attributes a throw to the step that was running, the way the caller's own stages do. */
@@ -105,7 +106,12 @@ export async function placeWorkerAgent(
     }
   }
   const reopened =
-    existing && (await args.followUp?.reopen?.(args.dispatchId, args.launch.preferences))
+    existing &&
+    (await args.followUp?.reopen?.(
+      args.dispatchId,
+      args.launch.preferences,
+      args.launch.acceptedEfforts
+    ))
   if (existing && reopened) {
     args.effects.push({
       kind: 'terminal',
@@ -159,6 +165,7 @@ async function launchWorkerAgent(
           ? { kind: 'existing', worktree: existing.id }
           : { kind: 'create-worktree', create: {} },
         ...(args.launch.preferences ? { sessionOptions: args.launch.preferences } : {}),
+        ...(args.launch.acceptedEfforts ? { acceptedEfforts: args.launch.acceptedEfforts } : {}),
         launchSource: 'orchestration'
       },
       decidedMode: args.mode,
@@ -196,6 +203,9 @@ async function launchWorkerAgent(
             promisedAgentChat,
             onWorkspaceCreated,
             ...(args.launch.preferences ? { launchPreferences: args.launch.preferences } : {}),
+            ...(args.launch.acceptedEfforts
+              ? { acceptedEfforts: args.launch.acceptedEfforts }
+              : {}),
             ...(startupPrompt ? { startupPrompt } : {}),
             ...(onStartupPromptCarry ? { onStartupPromptCarry } : {}),
             effects: args.effects

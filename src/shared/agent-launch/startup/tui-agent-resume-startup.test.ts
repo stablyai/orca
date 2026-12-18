@@ -187,3 +187,43 @@ it("records a Claude fork's parent and replays it when the fork's own id resumes
   })
   expect(resumed!.launchConfig.forkParentSessionId).toBe('parent-1')
 })
+
+it('preserves verified Antigravity xhigh on follow-up resume while stripping --effort from recorded agentCommand', () => {
+  const launched = buildAgentStartupPlan({
+    agent: 'antigravity',
+    prompt: '',
+    allowEmptyPromptLaunch: true,
+    cmdOverrides: {},
+    platform: 'linux',
+    shell: 'posix',
+    sessionOptions: { model: 'gemini-4-neon', effort: 'xhigh' },
+    sessionOptionsOverrideAgentArgs: true,
+    acceptedEfforts: ['low', 'medium', 'high', 'xhigh']
+  })
+  const recorded = buildSleepingAgentLaunchConfig(
+    JSON.parse(JSON.stringify(launched!.launchConfig))
+  )
+  const resumed = buildAgentResumeStartupPlan({
+    agent: 'antigravity',
+    providerSession: { key: 'conversation_id', id: 'saved-conv' },
+    cmdOverrides: {},
+    platform: 'linux',
+    shell: 'posix',
+    ...recorded,
+    sessionOptions: { model: 'gemini-4-neon', effort: 'xhigh' },
+    sessionOptionsOverrideAgentArgs: true,
+    sessionOptionsOverrideRecordedCommand: true,
+    acceptedEfforts: ['low', 'medium', 'high', 'xhigh']
+  })
+  const parsed = tokenizeStartupCommand(resumed!.launchCommand, 'posix')
+  expect(parsed.ok && parsed.tokens).toEqual([
+    'agy',
+    '--model',
+    'gemini-4-neon',
+    '--effort',
+    'xhigh',
+    '--conversation',
+    'saved-conv'
+  ])
+  expect(resumed!.launchConfig.agentCommand).toBe("agy '--model' 'gemini-4-neon'")
+})

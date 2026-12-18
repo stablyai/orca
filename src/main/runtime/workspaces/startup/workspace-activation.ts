@@ -177,6 +177,7 @@ export abstract class OrcaRuntimeWithActivateManagedWorktree extends OrcaRuntime
       startupAgentArgs?: string | null
       startupSessionOptions?: Parameters<typeof buildWorktreeStartupForDraft>[0]['sessionOptions']
       startupLaunchPreferences?: AgentLaunchPreferences
+      startupAcceptedEfforts?: readonly string[]
     }
   ): ReturnType<typeof buildWorktreeStartupForDraft> {
     if (!this.store) {
@@ -190,6 +191,7 @@ export abstract class OrcaRuntimeWithActivateManagedWorktree extends OrcaRuntime
       sessionOptions:
         inputs?.startupSessionOptions ??
         this.toAgentSessionOptions(inputs?.startupLaunchPreferences),
+      acceptedEfforts: inputs?.startupAcceptedEfforts,
       ...(requestedAgent ? { requestedAgent } : {}),
       ...(launchSource ? { launchSource } : {}),
       settings: this.store.getSettings(),
@@ -208,6 +210,7 @@ export abstract class OrcaRuntimeWithActivateManagedWorktree extends OrcaRuntime
       extraAgentArgs?: string
       suppressStartupUpdatePrompt?: boolean
       launchSource?: string
+      acceptedEfforts?: readonly string[]
       onPromptCarry?: (carried: boolean) => void
       forceLine?: true
       /** The existing workspace it starts in; absent is a new workspace of `repo`. */

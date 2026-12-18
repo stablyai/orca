@@ -6,6 +6,7 @@ import {
   findCatalogOption,
   getAgentSessionOptionLaunchCatalog
 } from '../../agent-session/options/agent-session-option-catalog'
+import { isAntigravityDiscoveredOnlyEffort } from '../../agent-session/options/catalog-providers/agent-session-option-catalog-antigravity'
 import { piModelOptionIdRefusal } from '../../agent-session/options/catalog-providers/agent-session-option-catalog-pi'
 import {
   launchAcceptsChoice,
@@ -48,6 +49,10 @@ export function checkAgentLaunchModelPreferences(args: {
   surface?: AgentLaunchSurface
   model?: string
   effort?: string
+  /** Host-verified efforts for this model from the execution host's discovered catalog. */
+  acceptedEfforts?: readonly string[]
+  /** Defer Antigravity discovered-only efforts (xhigh/max/none/minimal) to the execution host. */
+  deferAntigravityDiscoveredEffort?: boolean
 }): AgentLaunchModelPreferenceCheck {
   if (args.effort && !args.model) {
     return refuse('invalid_argument', '--effort requires --model.')
@@ -85,6 +90,14 @@ export function checkAgentLaunchModelPreferences(args: {
     return refuse('invalid_argument', piRefusal)
   }
 
+  const acceptedEfforts =
+    args.agent === 'antigravity' &&
+    args.deferAntigravityDiscoveredEffort === true &&
+    args.effort &&
+    isAntigravityDiscoveredOnlyEffort(args.effort)
+      ? [args.effort]
+      : args.acceptedEfforts
+
   if (args.effort) {
     if (args.agent === 'opencode' && args.model.includes('#')) {
       return refuse(
@@ -99,8 +112,10 @@ export function checkAgentLaunchModelPreferences(args: {
         ? catalog.unknownModelOptions?.find((candidate) => candidate.id === 'effort')
         : undefined)
     const accepted = option
-      ? launchAcceptsChoice(catalog, model, option, args.effort)
-      : !model && catalog.unknownModelLaunchOnlyEfforts?.includes(args.effort) === true
+      ? launchAcceptsChoice(catalog, model, option, args.effort, acceptedEfforts)
+      : !model &&
+        (catalog.unknownModelLaunchOnlyEfforts?.includes(args.effort) === true ||
+          acceptedEfforts?.includes(args.effort) === true)
     if (!accepted) {
       return refuse(
         'invalid_argument',
@@ -116,7 +131,16 @@ export function checkAgentLaunchModelPreferences(args: {
   if (structuredOnly) {
     return { preferences: requested }
   }
-  const resolved = resolveAgentSessionOptionLaunch(args.agent, requested, [], false)
+  const resolved = resolveAgentSessionOptionLaunch(
+    args.agent,
+    requested,
+    [],
+    false,
+    [],
+    undefined,
+    undefined,
+    acceptedEfforts
+  )
   // OpenCode applies effort in the execution-host config overlay (2.x terminal) or ACP (chat), not CLI argv.
   if (
     resolved.appliedValues.model !== args.model ||

@@ -14,12 +14,13 @@ import {
 /** Compose model/effort for this terminal; send permission mode only where the agent has a flag. */
 export function toAgentLaunchPreferences(
   sessionOptions: Readonly<Record<string, unknown>> | null | undefined,
-  agent: AgentType
+  agent: AgentType,
+  acceptedEfforts?: readonly string[]
 ): AgentLaunchPreferences | undefined {
   if (!sessionOptions) {
     return undefined
   }
-  const model = composeAgentLaunchModel(agent, sessionOptions)
+  const model = composeAgentLaunchModel(agent, sessionOptions, acceptedEfforts)
   const effort =
     typeof sessionOptions.effort === 'string' &&
     sessionOptions.effort.trim() &&

@@ -141,7 +141,7 @@ export const ORCHESTRATION_FEDERATION_ATTACH_METHODS = [
             db,
             params,
             agent,
-            launchPreferences: launch.preferences,
+            launch,
             ...(existing
               ? { worktree: existing }
               : { creatorProvenance: resolveRpcWorkspaceCreatorProvenance(context) }),

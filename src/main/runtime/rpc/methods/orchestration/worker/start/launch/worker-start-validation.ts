@@ -19,11 +19,27 @@ import type { FederationAttachStartInput } from '../../../../../../../../shared/
 import {
   assertWorkerLaunchPreferencesCreateTerminal,
   createWorkerLaunchReceipt,
+  formatDroppedInheritedLaunchWarning,
   resolveWorkerLaunchPreferences
 } from './worker-launch-preferences'
+import { isAntigravityDiscoveredOnlyEffort } from '../../../../../../../../shared/agent-session/options/catalog-providers/agent-session-option-catalog-antigravity'
+import {
+  resolveAntigravityLaunchAcceptedEfforts,
+  type AntigravityLaunchTarget
+} from '../../../../../../agent-session/model-catalog/antigravity-launch-effort'
 import type { WorkerStartInput } from '../worker-start-input'
 
 type WorkerStartLaunch = ReturnType<typeof resolveWorkerLaunchPreferences>
+type WorkerStartTarget = { repo?: string; worktree?: string }
+
+function toAntigravityLaunchTarget(
+  target: WorkerStartTarget | undefined
+): AntigravityLaunchTarget | undefined {
+  if (target?.repo) {
+    return { kind: 'repo', selector: target.repo }
+  }
+  return target?.worktree ? { kind: 'worktree-selector', selector: target.worktree } : undefined
+}
 
 const inFlightMissingAgentDetection = new Map<string, Promise<string[] | null>>()
 
@@ -93,6 +109,7 @@ export async function prepareLocalWorkerStart(args: {
   createsWorktree: boolean
   runtime: OrcaRuntimeService
   openCodeModelLaunchSupported?: boolean
+  resolveTarget?: () => Promise<WorkerStartTarget>
 }): Promise<{ agent: TuiAgent | undefined; launch: WorkerStartLaunch }> {
   const { params, createsWorktree, runtime } = args
   assertWorkerLaunchPreferencesCreateTerminal(params)
@@ -111,6 +128,13 @@ export async function prepareLocalWorkerStart(args: {
       'Creation and setup options apply only to new-child or new-top-level worktrees.'
     )
   }
+  const fallbackTarget = createsWorktree
+    ? params.repo
+      ? { repo: params.repo }
+      : undefined
+    : params.worktree && params.worktree !== 'current'
+      ? { worktree: params.worktree }
+      : undefined
   return resolveWorkerStartAgent({
     runtime,
     openCodeModelLaunchSupported: args.openCodeModelLaunchSupported,
@@ -120,6 +144,7 @@ export async function prepareLocalWorkerStart(args: {
     model: params.model,
     effort: params.effort,
     inheritedLaunchPreferences: params.inheritedLaunchPreferences,
+    resolveTarget: args.resolveTarget ?? (fallbackTarget ? async () => fallbackTarget : undefined),
     missingAgentMessage: 'A configured --agent is required when worker-start creates a terminal.'
   })
 }
@@ -156,6 +181,11 @@ export async function prepareFederationAttachmentWorkerStart(args: {
   if (params.terminal && params.agent) {
     throw new OrchestrationError('invalid_argument', TERMINAL_WITH_AGENT_REFUSAL)
   }
+  const federatedTarget = createsWorktree
+    ? params.repo
+      ? { repo: params.repo }
+      : undefined
+    : { worktree: params.worktree }
   return resolveWorkerStartAgent({
     runtime,
     openCodeModelLaunchSupported: args.openCodeModelLaunchSupported,
@@ -165,6 +195,7 @@ export async function prepareFederationAttachmentWorkerStart(args: {
     agent: params.agent,
     model: params.model,
     effort: params.effort,
+    resolveTarget: federatedTarget ? async () => federatedTarget : undefined,
     missingAgentMessage:
       'A configured --agent is required when federated worker-start creates a terminal.'
   })
@@ -180,6 +211,7 @@ async function resolveWorkerStartAgent(args: {
   model?: string
   effort?: string
   inheritedLaunchPreferences?: boolean
+  resolveTarget?: () => Promise<WorkerStartTarget>
   missingAgentMessage: string
 }): Promise<{ agent: TuiAgent | undefined; launch: WorkerStartLaunch }> {
   const agent = args.agent
@@ -212,6 +244,35 @@ async function resolveWorkerStartAgent(args: {
   }
   if (agent) {
     args.runtime.validateOrchestrationAgentLauncher(agent)
+    const needsAntigravityCatalog =
+      agent === 'antigravity' &&
+      Boolean(args.model?.trim()) &&
+      isAntigravityDiscoveredOnlyEffort(args.effort?.trim())
+    const antigravityEffort = needsAntigravityCatalog
+      ? await resolveAntigravityLaunchAcceptedEfforts({
+          runtime: args.runtime,
+          agent,
+          model: args.model,
+          effort: args.effort,
+          target: toAntigravityLaunchTarget(await args.resolveTarget?.())
+        })
+      : { kind: 'not-needed' as const }
+    if (antigravityEffort.kind === 'refused') {
+      if (args.inheritedLaunchPreferences && (args.model || args.effort)) {
+        return {
+          agent,
+          launch: {
+            preferences: undefined,
+            receipt: createWorkerLaunchReceipt({ agent }),
+            warning: formatDroppedInheritedLaunchWarning(
+              { model: args.model, effort: args.effort },
+              antigravityEffort.message
+            )
+          }
+        }
+      }
+      throw new OrchestrationError('invalid_argument', antigravityEffort.message)
+    }
     return {
       agent,
       launch: resolveWorkerLaunchPreferences({
@@ -221,6 +282,9 @@ async function resolveWorkerStartAgent(args: {
         ...(args.surface ? { surface: args.surface } : {}),
         model: args.model,
         effort: args.effort,
+        ...(antigravityEffort.kind === 'accepted'
+          ? { acceptedEfforts: antigravityEffort.acceptedEfforts }
+          : {}),
         inheritedLaunchPreferences: args.inheritedLaunchPreferences
       })
     }

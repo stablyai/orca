@@ -59,6 +59,8 @@ export type AgentLaunchIntent = {
   nativeChatDefault?: boolean
   /** `agent.launch`'s `surface`: the user's pick for this launch, ahead of either default. */
   surface?: AgentLaunchSurface
+  /** Host-verified efforts for this launch's model; populated only after host catalog validation. */
+  acceptedEfforts?: readonly string[]
 }
 
 /** Placement cannot fail a launch: missing groups fall back to the anchor's group, then the active group. */

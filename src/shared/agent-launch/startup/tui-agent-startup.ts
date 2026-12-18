@@ -51,6 +51,7 @@ type AgentStartupPlanArgs = {
   isRemote?: boolean
   /** Orca types into this launch after start, so a startup update prompt would take that input. */
   suppressStartupUpdatePrompt?: boolean
+  acceptedEfforts?: readonly string[]
 }
 
 export function buildAgentStartupPlan(args: AgentStartupPlanArgs): AgentStartupPlan | null {
@@ -72,7 +73,8 @@ function planAgentStartup(args: AgentStartupPlanArgs): AgentStartupPlan | null {
     sessionOptions: args.sessionOptions,
     sessionOptionsOverrideAgentArgs: args.sessionOptionsOverrideAgentArgs,
     isRemote: args.isRemote,
-    suppressStartupUpdatePrompt: args.suppressStartupUpdatePrompt
+    suppressStartupUpdatePrompt: args.suppressStartupUpdatePrompt,
+    acceptedEfforts: args.acceptedEfforts
   })
   if (!baseCommand.ok) {
     return null
@@ -237,6 +239,7 @@ export function buildAgentDraftLaunchPlan(args: {
   sessionOptions?: Record<string, SessionOptionValue>
   sessionOptionsOverrideAgentArgs?: boolean
   isRemote?: boolean
+  acceptedEfforts?: readonly string[]
 }): AgentDraftLaunchPlan | null {
   const { agent, draft, cmdOverrides, platform } = args
   const shell = resolveStartupShell(platform, args.shell)
@@ -253,7 +256,8 @@ export function buildAgentDraftLaunchPlan(args: {
     agentArgs: args.agentArgs,
     sessionOptions: args.sessionOptions,
     sessionOptionsOverrideAgentArgs: args.sessionOptionsOverrideAgentArgs,
-    isRemote: args.isRemote
+    isRemote: args.isRemote,
+    acceptedEfforts: args.acceptedEfforts
   })
   if (!baseCommand.ok) {
     return null

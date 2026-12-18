@@ -166,10 +166,11 @@ export function agentLaunchSurfaceFactory(
       options,
       viewMode,
       accountEnv,
+      acceptedEfforts,
       signal
     }) => {
       assertActive?.()
-      const launchPreferences = toAgentLaunchPreferences(options, agent)
+      const launchPreferences = toAgentLaunchPreferences(options, agent, acceptedEfforts)
       const attributedLaunchSource = callerLaunchSource(context, launchSource)
       // Plugin CLI prompts go through the programmatic prompt hook after the agent starts.
       const commandPrompt = context.agentLaunchPolicy?.deliverTerminalPromptAfterStart
@@ -203,6 +204,7 @@ export function agentLaunchSurfaceFactory(
         ...(cwd ? { cwd } : {}),
         // The model the user picked outranks configured args here too, as it does on a chat.
         ...(launchPreferences ? { launchPreferences } : {}),
+        ...(acceptedEfforts ? { acceptedEfforts } : {}),
         // A live reserved pane would be attached, not launched into, so the runtime refuses it.
         ...(paneKey ? { ...paneIdentity(paneKey), requireFreshPane: true } : {}),
         ...(attributedLaunchSource ? { launchSource: attributedLaunchSource } : {}),

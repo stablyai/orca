@@ -85,6 +85,8 @@ export type RuntimeManagedWorktreeCreateArgs = {
   terminalImageViewerSupported?: boolean
   startupSessionOptions?: Readonly<Record<string, SessionOptionValue>>
   startupLaunchPreferences?: AgentLaunchPreferences
+  /** Main-internal: host-verified efforts for `startupAgent`'s model (never sent over wire). */
+  startupAcceptedEfforts?: readonly string[]
   startupPrompt?: string
   /** Main-only: caller delivers any uncarried startupPrompt through a compatible typed line and receives delivery status. */
   onStartupPromptCarry?: (carried: boolean) => void

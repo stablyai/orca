@@ -31,7 +31,12 @@ export async function launchFederatedWorkerAgent(args: {
   db: OrchestrationDb
   params: FederationAttachStartInput
   agent: TuiAgent | undefined
-  launchPreferences: AgentLaunchPreferences | undefined
+  launchPreferences?: AgentLaunchPreferences | undefined
+  acceptedEfforts?: readonly string[]
+  launch?: {
+    preferences?: AgentLaunchPreferences | undefined
+    acceptedEfforts?: readonly string[]
+  }
   /** The workspace to start in; absent creates the new top-level worktree the params describe. */
   worktree?: { id: string }
   /** The paired client that asked, so its own sidebar counts the new worktree as its own. */
@@ -55,6 +60,8 @@ export async function launchFederatedWorkerAgent(args: {
     )
   }
   const agent = args.agent
+  const launchPreferences = args.launchPreferences ?? args.launch?.preferences
+  const acceptedEfforts = args.acceptedEfforts ?? args.launch?.acceptedEfforts
   let created: { id: string } | undefined
   let terminalCreation: RuntimeTerminalCreate | undefined
   let createWarning: string | undefined
@@ -66,7 +73,8 @@ export async function launchFederatedWorkerAgent(args: {
       target: args.worktree
         ? { kind: 'existing', worktree: args.worktree.id }
         : { kind: 'create-worktree', create: {} },
-      ...(args.launchPreferences ? { sessionOptions: args.launchPreferences } : {}),
+      ...(launchPreferences ? { sessionOptions: launchPreferences } : {}),
+      ...(acceptedEfforts ? { acceptedEfforts } : {}),
       launchSource: 'orchestration'
     },
     terminalOnly: true,
@@ -122,7 +130,8 @@ export async function launchFederatedWorkerAgent(args: {
           startupAgent: agent,
           startupLaunchSource: 'orchestration',
           startupSuppressUpdatePrompt: true,
-          ...(args.launchPreferences ? { startupLaunchPreferences: args.launchPreferences } : {}),
+          ...(launchPreferences ? { startupLaunchPreferences: launchPreferences } : {}),
+          ...(acceptedEfforts ? { startupAcceptedEfforts: acceptedEfforts } : {}),
           activate: false,
           ...(args.creatorProvenance ? { creatorProvenance: args.creatorProvenance } : {}),
           ...(params.botOwner ? { botOwner: { ...params.botOwner, how: 'created' as const } } : {}),
@@ -200,7 +209,8 @@ export async function launchFederatedWorkerAgent(args: {
           startupAgent: agent,
           launchSource: 'orchestration',
           suppressStartupUpdatePrompt: true,
-          ...(args.launchPreferences ? { launchPreferences: args.launchPreferences } : {}),
+          ...(launchPreferences ? { launchPreferences } : {}),
+          ...(acceptedEfforts ? { acceptedEfforts } : {}),
           title: `worker-${params.taskId}`,
           presentation: 'background'
         })

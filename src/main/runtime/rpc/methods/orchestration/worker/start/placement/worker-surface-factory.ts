@@ -22,7 +22,10 @@ type WorkerSurfaceFactoryArgs = {
   dispatchId: string
   taskId: string
   parentPermission?: CoordinatorChatPermission
-  launch: { preferences?: AgentLaunchPreferences }
+  launch: {
+    preferences?: AgentLaunchPreferences
+    acceptedEfforts?: readonly string[]
+  }
   effects: WorkerEffect[]
 }
 
@@ -72,6 +75,7 @@ export function workerSurfaceFactory(
         worktreeId,
         agent,
         ...(args.launch.preferences ? { launchPreferences: args.launch.preferences } : {}),
+        ...(args.launch.acceptedEfforts ? { acceptedEfforts: args.launch.acceptedEfforts } : {}),
         ...(startupPrompt ? { startupPrompt } : {}),
         ...(onStartupPromptCarry ? { onStartupPromptCarry } : {}),
         taskId: args.taskId,

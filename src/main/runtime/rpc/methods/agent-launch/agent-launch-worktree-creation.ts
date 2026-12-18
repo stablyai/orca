@@ -53,10 +53,11 @@ export function agentLaunchWorkspaceFactory(
       launchSource,
       paneKey,
       options,
-      accountEnv
+      accountEnv,
+      acceptedEfforts
     }) => {
       const startupLaunchPreferences =
-        startupAgent && toAgentLaunchPreferences(options, startupAgent)
+        startupAgent && toAgentLaunchPreferences(options, startupAgent, acceptedEfforts)
       let promptRodeLaunchCommand = false
       let startupTerminalCreation: RuntimeTerminalCreate | undefined
       // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: already validated by `AgentLaunch`; the executor only removed the reserved agent fields, so the rest of the payload is the parsed shape.
@@ -113,6 +114,7 @@ export function agentLaunchWorkspaceFactory(
             : {}),
           ...(paneKey ? { startupPaneKey: paneKey } : {}),
           ...(startupLaunchPreferences ? { startupLaunchPreferences } : {}),
+          ...(acceptedEfforts ? { startupAcceptedEfforts: acceptedEfforts } : {}),
           ...(startupDraft && startupAgent ? { startupDraftAgent: startupAgent } : {}),
           ...(accountEnv ? { startupAccountEnv: { ...accountEnv } } : {}),
           // Record the launch's agent on the workspace even when it has no startup terminal.
