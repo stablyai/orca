@@ -4,12 +4,14 @@ import { constants, copyFile, mkdir, readdir, stat, symlink } from 'node:fs/prom
 import { dirname, join, resolve } from 'node:path'
 import { errnoCodeOrUnknown } from '../../../../shared/errors/errno-code'
 import { isDefinitiveAbsence } from '../../../../shared/errors/definitive-filesystem-absence'
+import { renameFileWithWindowsRetryAsync } from '../../../../shared/file-write/windows-retry-file-operations'
 import { updateClaudeGlobalConfig } from '../../../claude/configuration/claude-folder-trust-file'
 import { resolveClaudeGlobalConfigFileAsync } from '../../../claude/configuration/claude-folder-trust-file-async'
 import { publishFileWithoutOverwrite } from '../../../filesystem/atomic-file-publication'
 import {
   isLinkedDirectory,
   lstatIfPresent as lstatIfPresentAsync,
+  MERGE_PENDING_SUFFIX,
   removeDirectoryLink
 } from '../../../filesystem/merged-directory-link'
 import { CLAUDE_PROFILE_HISTORY_DIRS, mergeClaudeProfileDirectory } from './claude-profile-history'
@@ -187,7 +189,8 @@ async function sharePluginInstallations(
   source: string,
   target: string,
   platform: NodeJS.Platform,
-  report: ClaudeProfileReport
+  report: ClaudeProfileReport,
+  firstSetup = false
 ): Promise<ClaudeProfileSurfaceOutcome> {
   // Detach only the old whole-directory link to the default home.
   if ((await lstatIfPresentAsync(target))?.isSymbolicLink()) {
@@ -203,10 +206,25 @@ async function sharePluginInstallations(
     }
     const from = join(source, name)
     const to = join(target, name)
-    await runClaudeProfileSurface(report, join('plugins', name), async () => {
+    const surface = join('plugins', name)
+    await runClaudeProfileSurface(report, surface, async () => {
       const entry = await stat(from)
       if (!entry.isFile() && !entry.isDirectory()) {
         return 'absent'
+      }
+      // A pane can start Claude and populate plugins before the first setup.
+      const local = firstSetup ? await lstatIfPresentAsync(to) : undefined
+      if (local?.isDirectory() && entry.isDirectory()) {
+        return mergeClaudeProfileDirectory(target, source, name, platform, report)
+      }
+      if (local?.isFile()) {
+        const saved = `${to}.${randomUUID()}${MERGE_PENDING_SUFFIX}`
+        await renameFileWithWindowsRetryAsync(to, saved)
+        warnClaudeProfile(
+          report,
+          surface,
+          new ClaudeProfileSurfaceError('retained-conflict', `Kept local file at ${saved}`)
+        )
       }
       try {
         if (entry.isDirectory()) {
@@ -261,7 +279,7 @@ export async function provisionClaudeProfile(args: {
       const entry = statSync(source, { throwIfNoEntry: false })
       if (entry?.isDirectory()) {
         if (name.toLowerCase() === 'plugins') {
-          return sharePluginInstallations(source, target, platform, report)
+          return sharePluginInstallations(source, target, platform, report, args.firstSetup)
         }
         const outcome = linkClaudeProfileDirectory(source, target, platform)
         // A pane's Claude can create folders before setup.
