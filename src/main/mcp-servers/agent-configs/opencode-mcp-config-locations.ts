@@ -8,14 +8,19 @@ import type {
   AgentMcpLaunchRead
 } from './agent-mcp-config-locations'
 
+const readEnv = (context: AgentMcpConfigContext, name: string): string | undefined =>
+  readEnvironmentVariable(context.env, name, context.platform)
 const envValue = (context: AgentMcpConfigContext, name: string): string | undefined =>
-  readEnvironmentVariable(context.env, name, context.platform)?.trim() || undefined
+  readEnv(context, name)?.trim() || undefined
 const resolveLaunchPath = (value: string, projectPath?: string): string =>
   projectPath ? resolve(projectPath, value) : value
 const xdgConfigHome = (context: AgentMcpConfigContext): string =>
   envValue(context, 'XDG_CONFIG_HOME') ?? join(context.homeDir, '.config')
-const openCodeProjectConfigDisabled = (context: AgentMcpConfigContext): boolean => {
-  const flag = envValue(context, 'OPENCODE_DISABLE_PROJECT_CONFIG')?.toLowerCase()
+const openCodeProjectConfigDisabled = (context: AgentMcpConfigContext, release: 1 | 2): boolean => {
+  const raw =
+    (release === 2 ? readEnv(context, 'OPENCODE_CONFIG_PROJECT_DISABLE') : undefined) ??
+    readEnv(context, 'OPENCODE_DISABLE_PROJECT_CONFIG')
+  const flag = raw?.trim().toLowerCase()
   return flag === 'true' || flag === '1'
 }
 
@@ -77,13 +82,7 @@ function openCodeManagedConfigLocations(
       : context.platform === 'win32'
         ? join(envValue(context, 'ProgramData') ?? 'C:\\ProgramData', 'opencode')
         : '/etc/opencode'
-  return configFiles(dir).map((path) => ({
-    agent: 'opencode',
-    path,
-    format: 'json',
-    scope: 'user',
-    managed: true
-  }))
+  return asLocations('user', configFiles(dir))
 }
 
 function openCodeInlineLocation(context: AgentMcpConfigContext): AgentMcpConfigLocation[] {
@@ -113,7 +112,7 @@ export async function openCodeLaunchConfigLocations(
   const resolvedExplicit = explicit ? resolveLaunchPath(explicit, projectPath) : undefined
   const resolvedCustom = custom ? resolveLaunchPath(custom, projectPath) : undefined
   const projectDirs =
-    projectPath && !openCodeProjectConfigDisabled(context)
+    projectPath && !openCodeProjectConfigDisabled(context, launch.openCodeRelease)
       ? await openCodeProjectDirs(projectPath, launch.openCodeRelease === 1)
       : []
   const explicitLocs = asLocations('user', resolvedExplicit ? [resolvedExplicit] : [])

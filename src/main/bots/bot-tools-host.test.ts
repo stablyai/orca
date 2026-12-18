@@ -64,8 +64,10 @@ describe('inherited tools and name checks across agent configs', () => {
   })
 
   const remote = { type: 'remote', url: 'https://mcp.example.com/mcp' }
+  const on = { ...remote, enabled: true }
   const off = { ...remote, enabled: false }
-  const names = (list: { name: string }[]) => list.map((item) => item.name)
+  const inherited = (home: BotToolsHome) =>
+    inheritedTools(home).then((list) => list.map((item) => item.name))
   const taken = (home: BotToolsHome, name: string) =>
     botToolNameTaken(home, name).then((err) => err?.data.botFailure ?? null)
 
@@ -76,9 +78,7 @@ describe('inherited tools and name checks across agent configs', () => {
     })
     writeJson(join(folder, 'rel-config.json'), { mcp: { base: off, custom: remote } })
     writeJson(join(folder, 'opencode.json'), { mcp: { docs: remote, projectOverride: off } })
-    writeJson(join(folder, 'opencode.jsonc'), {
-      mcp: { projectOverride: { ...remote, enabled: true } }
-    })
+    writeJson(join(folder, 'opencode.jsonc'), { mcp: { projectOverride: on } })
     writeJson(join(folder, '.orca', 'bot-tools.json'), {
       servers: [{ name: 'own', url: 'https://own.example.com/mcp' }]
     })
@@ -100,7 +100,7 @@ describe('inherited tools and name checks across agent configs', () => {
       })
     }
 
-    expect(names(await inheritedTools(openCodeHome(env)))).toEqual([
+    expect(await inherited(openCodeHome(env))).toEqual([
       'wiki',
       'custom',
       'docs',
@@ -133,6 +133,7 @@ describe('inherited tools and name checks across agent configs', () => {
         }
       }
     })
+    writeJson(join(folder, 'opencode.json'), { mcp: { servers: { projV2: remote } } })
     const env = {
       XDG_CONFIG_HOME: xdg,
       OPENCODE_CONFIG_DIR: customDir,
@@ -141,47 +142,36 @@ describe('inherited tools and name checks across agent configs', () => {
       })
     }
 
-    const v2 = openCodeHome(env, 'opencode2')
-    expect(names(await inheritedTools(v2))).toEqual(['notes', 'bridge-replaced'])
-    expect(names(await inheritedTools(openCodeHome(env, 'opencode', 2)))).toEqual([
-      'notes',
-      'bridge-replaced'
-    ])
+    const v2 = openCodeHome({ ...env, OPENCODE_CONFIG_PROJECT_DISABLE: 'true' }, 'opencode2')
+    expect(await inherited(v2)).toEqual(['notes', 'bridge-replaced'])
+    const v2Enabled = openCodeHome(
+      { ...env, OPENCODE_CONFIG_PROJECT_DISABLE: 'false', OPENCODE_DISABLE_PROJECT_CONFIG: 'true' },
+      'opencode',
+      2
+    )
+    expect(await inherited(v2Enabled)).toEqual(['notes', 'bridge-replaced', 'projV2'])
     for (const name of ['bridge-replaced', 'bridge-kept']) {
-      expect((await botToolNameTaken(v2, name))?.data.botFailure.code).toBe('toolNameTakenByAgent')
+      expect((await taken(v2, name))?.code).toBe('toolNameTakenByAgent')
     }
   })
 
   it('walks ancestor configs, honors OPENCODE_DISABLE_PROJECT_CONFIG, and keeps global before project on duplicate OPENCODE_CONFIG_DIR', async () => {
     const xdg = join(root, 'xdg')
     const globalDir = join(xdg, 'opencode')
-    writeJson(join(globalDir, 'opencode.json'), {
-      mcp: { shared: remote, reloaded: { ...remote, enabled: true } }
-    })
+    writeJson(join(globalDir, 'opencode.json'), { mcp: { shared: remote, reloaded: on } })
     mkdirSync(join(root, '.git'))
     writeJson(join(root, 'opencode.json'), { mcp: { ancestorTool: remote, childOff: remote } })
     const childFile = writeJson(join(folder, 'opencode.json'), {
-      mcp: {
-        childOff: { ...remote, enabled: false },
-        reloaded: { ...remote, enabled: false }
-      }
+      mcp: { childOff: off, reloaded: off }
     })
-    writeJson(join(folder, '.opencode', 'opencode.json'), {
-      mcp: { shared: { ...remote, enabled: false }, dotWin: { ...remote, enabled: false } }
-    })
-    writeJson(join(root, '.opencode', 'opencode.json'), {
-      mcp: { dotWin: { ...remote, enabled: true } }
-    })
+    writeJson(join(folder, '.opencode', 'opencode.json'), { mcp: { shared: off, dotWin: off } })
+    writeJson(join(root, '.opencode', 'opencode.json'), { mcp: { dotWin: on } })
     const env = { XDG_CONFIG_HOME: xdg, OPENCODE_CONFIG: childFile, OPENCODE_CONFIG_DIR: globalDir }
 
-    expect(names(await inheritedTools(openCodeHome(env)))).toEqual([
-      'reloaded',
-      'ancestorTool',
-      'dotWin'
-    ])
-    expect(
-      names(await inheritedTools(openCodeHome({ ...env, OPENCODE_DISABLE_PROJECT_CONFIG: '1' })))
-    ).toEqual(['shared', 'reloaded'])
+    expect(await inherited(openCodeHome(env))).toEqual(['reloaded', 'ancestorTool', 'dotWin'])
+    expect(await inherited(openCodeHome({ ...env, OPENCODE_DISABLE_PROJECT_CONFIG: '1' }))).toEqual(
+      ['shared', 'reloaded']
+    )
   })
 
   it('omits folder-disabled Claude servers from inherited tools while keeping Claude-known names reserved', async () => {
@@ -203,7 +193,7 @@ describe('inherited tools and name checks across agent configs', () => {
     })
 
     const home = cliHome('claude', configDir)
-    expect(names(await inheritedTools(home))).toEqual([
+    expect(await inherited(home)).toEqual([
       'linear',
       'withDisabledFlag',
       'withEnabledFalse',
@@ -227,7 +217,7 @@ describe('inherited tools and name checks across agent configs', () => {
     )
 
     const home = cliHome('codex', accountHome)
-    expect(names(await inheritedTools(home))).toEqual(['linear'])
+    expect(await inherited(home)).toEqual(['linear'])
     expect(await takenAgentToolNames(home)).toEqual(new Set(['linear', 'notes']))
     expect(await taken(home, 'notes')).toEqual({
       code: 'toolNameTakenByAgent',
