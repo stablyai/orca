@@ -3460,15 +3460,15 @@
     "moveWorkspaceToNewWindow": "將工作區移至新視窗",
     "moveTabToNewWindow": "將分頁移至新視窗",
     "moveBackToMainWindow": "移回主視窗",
-    "windowTitleFormat": "{{title}} — Orca"
+    "windowTitleFormat": "{{title}} — Quibo"
   },
   "tray": {
     "openOrca": "開啟 Orca",
     "quit": "結束",
     "minimizeNotice": {
-      "body": "Orca 仍在系統匣中執行"
+      "body": "Quibo 仍在系統匣中執行"
     },
-    "activityWaiting": "Orca - 活動等待中",
+    "activityWaiting": "Quibo - 活動等待中",
     "activityWaitingSuffix": "活動等待中"
   },
   "worktreeJumpPalette": {

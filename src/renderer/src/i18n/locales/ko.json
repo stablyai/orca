@@ -2405,15 +2405,15 @@
     "moveWorkspaceToNewWindow": "워크스페이스를 새 창으로 이동",
     "moveTabToNewWindow": "탭을 새 창으로 이동",
     "moveBackToMainWindow": "기본 창으로 되돌리기",
-    "windowTitleFormat": "{{title}} — Orca"
+    "windowTitleFormat": "{{title}} — Quibo"
   },
   "tray": {
     "openOrca": "Orca 열기",
     "quit": "종료",
     "minimizeNotice": {
-      "body": "Orca가 시스템 트레이에서 계속 실행 중입니다"
+      "body": "Quibo가 시스템 트레이에서 계속 실행 중입니다"
     },
-    "activityWaiting": "Orca - 활동 대기 중",
+    "activityWaiting": "Quibo - 활동 대기 중",
     "activityWaitingSuffix": "활동 대기 중"
   },
   "worktreeJumpPalette": {

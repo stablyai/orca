@@ -3087,15 +3087,15 @@
     "moveWorkspaceToNewWindow": "Déplacer l’espace de travail vers une nouvelle fenêtre",
     "moveTabToNewWindow": "Déplacer l’onglet vers une nouvelle fenêtre",
     "moveBackToMainWindow": "Ramener dans la fenêtre principale",
-    "windowTitleFormat": "{{title}} — Orca"
+    "windowTitleFormat": "{{title}} — Quibo"
   },
   "tray": {
     "openOrca": "Ouvrir Orca",
     "quit": "Quitter",
     "minimizeNotice": {
-      "body": "Orca continue de tourner dans la zone de notification"
+      "body": "Quibo continue de tourner dans la zone de notification"
     },
-    "activityWaiting": "Orca - activité en attente",
+    "activityWaiting": "Quibo - activité en attente",
     "activityWaitingSuffix": "activité en attente"
   },
   "worktreeJumpPalette": {

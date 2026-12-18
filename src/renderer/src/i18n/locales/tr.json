@@ -3460,15 +3460,15 @@
     "moveWorkspaceToNewWindow": "Çalışma Alanını Yeni Pencereye Taşı",
     "moveTabToNewWindow": "Sekmeyi Yeni Pencereye Taşı",
     "moveBackToMainWindow": "Ana Pencereye Geri Taşı",
-    "windowTitleFormat": "{{title}} — Orca"
+    "windowTitleFormat": "{{title}} — Quibo"
   },
   "tray": {
     "openOrca": "Orca'yı Aç",
     "quit": "Çıkış",
     "minimizeNotice": {
-      "body": "Orca sistem tepsisinde çalışmaya devam ediyor"
+      "body": "Quibo sistem tepsisinde çalışmaya devam ediyor"
     },
-    "activityWaiting": "Orca - etkinlik bekleniyor",
+    "activityWaiting": "Quibo - etkinlik bekleniyor",
     "activityWaitingSuffix": "etkinlik bekleniyor"
   },
   "worktreeJumpPalette": {

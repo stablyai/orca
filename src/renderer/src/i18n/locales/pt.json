@@ -953,9 +953,9 @@
     "openOrca": "Abrir Orca",
     "quit": "Sair",
     "minimizeNotice": {
-      "body": "O Orca continua em execução na bandeja do sistema"
+      "body": "O Quibo continua em execução na bandeja do sistema"
     },
-    "activityWaiting": "Orca - atividade em espera",
+    "activityWaiting": "Quibo - atividade em espera",
     "activityWaitingSuffix": "atividade em espera"
   },
   "dashboard": {
@@ -1296,7 +1296,7 @@
     "moveWorkspaceToNewWindow": "Mover Espaço de Trabalho para Nova Janela",
     "moveTabToNewWindow": "Mover Aba para Nova Janela",
     "moveBackToMainWindow": "Mover de Volta para a Janela Principal",
-    "windowTitleFormat": "{{title}} — Orca"
+    "windowTitleFormat": "{{title}} — Quibo"
   },
   "sessionHistory": {
     "status": {

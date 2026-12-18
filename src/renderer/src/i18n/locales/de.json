@@ -3460,15 +3460,15 @@
     "moveWorkspaceToNewWindow": "Arbeitsbereich in neues Fenster verschieben",
     "moveTabToNewWindow": "Tab in neues Fenster verschieben",
     "moveBackToMainWindow": "Zurück ins Hauptfenster verschieben",
-    "windowTitleFormat": "{{title}} — Orca"
+    "windowTitleFormat": "{{title}} — Quibo"
   },
   "tray": {
     "openOrca": "Orca öffnen",
     "quit": "Beenden",
     "minimizeNotice": {
-      "body": "Orca läuft weiterhin im Infobereich"
+      "body": "Quibo läuft weiterhin im Infobereich"
     },
-    "activityWaiting": "Orca - Ausstehende Aktivität",
+    "activityWaiting": "Quibo - Ausstehende Aktivität",
     "activityWaitingSuffix": "ausstehende Aktivität"
   },
   "worktreeJumpPalette": {

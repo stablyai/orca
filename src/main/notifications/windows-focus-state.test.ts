@@ -5,7 +5,10 @@ const { readPriorityOnlyProfile } = vi.hoisted(() => ({
   readPriorityOnlyProfile: vi.fn<() => number[]>()
 }))
 
-vi.mock('electron', () => ({ app: { isPackaged: true } }))
+// The captured registry data below names upstream's app id.
+vi.mock('./windows-notification-app-user-model-id', () => ({
+  getWindowsNotificationAppUserModelId: () => 'com.stablyai.orca'
+}))
 // Priority only, as @orca/windows-notifications reports it.
 vi.mock('node:module', () => ({ createRequire: () => () => ({ getFocusAssistState: () => 1 }) }))
 vi.mock('../windows/windows-native-registry', () => ({

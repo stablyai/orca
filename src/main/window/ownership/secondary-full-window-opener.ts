@@ -249,8 +249,8 @@ export function createSecondaryFullWindowOpener(deps: {
     const defaults = DEFAULT_SECONDARY_WINDOW_SIZE[params.kind]
     const trimmedTitle = params.title?.trim()
     const resolvedTitle = trimmedTitle
-      ? translateMain('menu.windowTitleFormat', '{{title}} — Orca', { title: trimmedTitle })
-      : 'Orca'
+      ? translateMain('menu.windowTitleFormat', '{{title}} — Quibo', { title: trimmedTitle })
+      : 'Quibo'
     const win = openAppWindow({
       kind: params.kind,
       windowKey: params.windowKey,

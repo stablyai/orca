@@ -283,7 +283,7 @@ describe('createDesktopWindowHost without OrcaRuntimeService', () => {
       expect(opened).toBe(true)
       expect(host.windows.isLive('win-sec-1')).toBe(true)
       expect(host.windows.listRegisteredWindowKeys()).toEqual([MAIN_WINDOW_KEY, 'win-sec-1'])
-      expect(harness.openedWindows.get('win-sec-1')?.title).toBe('Override Title — Orca')
+      expect(harness.openedWindows.get('win-sec-1')?.title).toBe('Override Title — Quibo')
 
       const secWin = harness.openedWindows.get('win-sec-1')!.window
       const fakeEvent = asIpcInvokeEvent(mainWin.webContents)
