@@ -342,4 +342,70 @@ describe('frame-drawn remote split browser tab creation', () => {
 
     expect(receivedTargetGroupId).toBeUndefined()
   })
+
+  it('aborts the wait immediately when a newer link request supersedes creation while createEmptyGroup is pending', async () => {
+    const { model, leftGroupId } = seedSingleGroupWorkspace()
+    noteLayoutFramePosition(1, ENV)
+
+    cleanups.push(
+      provideServerLayoutApplyRoutes(ENV, (worktreeId) =>
+        worktreeId === WT
+          ? {
+              environmentId: ENV,
+              serverTabId: (id) => id,
+              desktopTabId: (id) => id,
+              redraw: () => {},
+              holdsEmptyGroups: true,
+              serverLayout: () => publishWorkspaceLayout(model.workspaces[WT]!, HOST_ID)
+            }
+          : null
+      )
+    )
+
+    let releaseCreateEmptyGroup: (() => void) | null = null
+    const createEmptyGroupStarted = new Promise<void>((resolve) => {
+      harness.onLayoutApply = async () => {
+        resolve()
+        await new Promise<void>((done) => {
+          releaseCreateEmptyGroup = done
+        })
+        return { ok: true, frameSeq: 2, result: {} }
+      }
+    })
+    const browserTabCreateCalled = vi.fn()
+    harness.onBrowserTabCreate = async () => {
+      browserTabCreateCalled()
+      return { browserPageId: 'unused', frameSeq: 2 }
+    }
+
+    const { beginLinkOpenRequest } = await import('../../../lib/links/link-open-request')
+    const isCurrentRequest = beginLinkOpenRequest()
+    const targetArgs = resolveWebRuntimeBrowserClientTargetGroup(
+      harness.store!.getState(),
+      {
+        workspaceId: WT,
+        split: { sourceGroupId: leftGroupId, splitDirection: 'right' }
+      },
+      ENV
+    )
+
+    const creating = createWebRuntimeSessionBrowserTabOnHost(
+      {
+        worktreeId: WT,
+        url: 'https://github.com/stablyai/orca/issues/72894',
+        placementPreference: 'server',
+        selectWorktree: false,
+        isCurrentRequest,
+        ...targetArgs
+      },
+      ENV
+    )
+
+    await createEmptyGroupStarted
+    // Supersede the link open while createEmptyGroup is still stalled.
+    beginLinkOpenRequest()
+    await expect(creating).rejects.toThrow()
+    expect(browserTabCreateCalled).not.toHaveBeenCalled()
+    releaseCreateEmptyGroup!()
+  })
 })

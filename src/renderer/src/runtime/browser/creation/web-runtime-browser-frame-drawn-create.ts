@@ -1,13 +1,18 @@
 // A frame-drawn server's main writes the tab under this desktop's page id before the page starts; its frame then lists the placeholder's own ids.
 
+import { subscribeLinkOpenRequests } from '../../../lib/links/link-open-request'
 import { useAppStore } from '../../../store/index'
+import { subscribeAppStoreKeys } from '../../../store/use-app-store-keys'
 import { pendingEmptyGroupCreation } from '../../workspace-layout/commands/empty-group-layout-owner'
 import { afterLayoutFrame } from '../../workspace-layout/frames/layout-frame-position'
 import { serverLayoutApplyRoute } from '../../workspace-layout/server/server-layout-apply-routes'
 import {
   discardStagedWebRuntimeBrowserTab,
-  resolveStagedWebRuntimeBrowserTabGroupId
+  isStagedWebRuntimeBrowserTabLive,
+  resolveStagedWebRuntimeBrowserTabGroupId,
+  StagedWebRuntimeBrowserTabCancelledError
 } from './web-runtime-browser-tab-staging'
+import { assertCurrentNavigationRequest } from './web-runtime-browser-created-tab-goto'
 import { serverTabIdOf } from '../../workspace-layout/server/server-layout-frame-ids'
 import {
   resolveWebRuntimeBrowserClientTargetGroupId,
@@ -38,11 +43,65 @@ export function captureFrameDrawnTargetGroup(
 }
 
 export async function awaitFrameDrawnTargetGroup(
+  context: WebRuntimeBrowserCreationContext,
   targetGroup: FrameDrawnTargetGroupState
 ): Promise<void> {
-  if (targetGroup.pending) {
-    targetGroup.createdOnServer = await targetGroup.pending
+  const isStagedClosed = (): boolean =>
+    context.staged !== null &&
+    !isStagedWebRuntimeBrowserTabLive(context.staged, context.args.worktreeId)
+  const checkActive = (): void => {
+    assertCurrentNavigationRequest(context.args)
+    if (isStagedClosed()) {
+      throw new StagedWebRuntimeBrowserTabCancelledError()
+    }
   }
+  checkActive()
+  const pending = targetGroup.pending
+  if (!pending) {
+    return
+  }
+  const isCancelled = (): boolean =>
+    context.args.isCurrentRequest?.() === false ||
+    context.args.initialNavigationSignal?.aborted === true ||
+    isStagedClosed()
+  await new Promise<void>((resolve) => {
+    let settled = false
+    const signal = context.args.initialNavigationSignal
+    const done = (): void => {
+      if (settled) {
+        return
+      }
+      settled = true
+      unsubscribeRequests()
+      unsubscribeStore()
+      signal?.removeEventListener('abort', onCancel)
+      resolve()
+    }
+    const onCancel = (): void => {
+      if (isCancelled()) {
+        done()
+      }
+    }
+    const unsubscribeRequests = context.args.isCurrentRequest
+      ? subscribeLinkOpenRequests(onCancel)
+      : () => {}
+    const unsubscribeStore = context.staged
+      ? subscribeAppStoreKeys(['browserTabsByWorktree'], onCancel)
+      : () => {}
+    signal?.addEventListener('abort', onCancel, { once: true })
+    if (isCancelled()) {
+      done()
+      return
+    }
+    void pending.then(
+      (created) => {
+        targetGroup.createdOnServer = created
+        done()
+      },
+      () => done()
+    )
+  })
+  checkActive()
 }
 
 /** A frame-drawn tab goes where its placeholder is: the server's group and order are this desktop's. */

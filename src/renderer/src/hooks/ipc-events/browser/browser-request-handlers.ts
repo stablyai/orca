@@ -144,6 +144,12 @@ export function createRequestedBrowserTab(
         )
       : undefined
 
+    const requestedGroupId =
+      data.targetGroupId &&
+      (store.groupsByWorktree[worktreeId] ?? []).some((group) => group.id === data.targetGroupId)
+        ? data.targetGroupId
+        : undefined
+
     const naming = browserCreatePageNaming(data.browserPageId)
     // Foreground explicit user opens; agent/automation/paired-device background opens stay in the browser group without moving this host’s view.
     const workspace = store.createBrowserTab(worktreeId, data.url, {
@@ -155,7 +161,7 @@ export function createRequestedBrowserTab(
         : {
             targetGroupId:
               browserPaneGroupId ??
-              data.targetGroupId ??
+              requestedGroupId ??
               (data.activate ? undefined : activeBrowserUnifiedTab?.groupId)
           }),
       // A split open asked to see the page beside the caller: show it there, keeping focus.
