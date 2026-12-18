@@ -190,7 +190,7 @@ export class RuntimeFileReads {
     return {
       target: {
         boundaryPath: boundary.path,
-        ...resolveTaskFolderDocPreviewBoundaries(boundary.worktree, this.host.requireStore()),
+        ...resolveTaskFolderDocPreviewBoundaries(boundary, this.host.requireStore()),
         entryPath: entry.path,
         implicitRootPath: implicitRoot?.path ?? null,
         authorizedRootPaths: authorizedRoots.map((root) => root.path),
