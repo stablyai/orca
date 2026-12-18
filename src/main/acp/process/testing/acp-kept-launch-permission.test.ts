@@ -1,10 +1,16 @@
 import { describe, expect, it } from 'vitest'
 import { ANTIGRAVITY_LAUNCH_SPEC } from '../../../antigravity/antigravity-acp-launch-spec'
 import { DSH_LAUNCH_SPEC } from '../../../dsh/dsh-acp-launch-spec'
+import {
+  providerRelayAgentOpensEnded,
+  providerRelayAgentReattachable
+} from '../../../provider-relay/provider-relay-agent-capabilities'
 import { acpLaunchPermission } from '../../launch/acp-launch-permission-modes'
 import { acpPermissionModeRequiresAcquisition } from '../../options/acp-deferred-permission-mode'
 import { AcpStructuredOptions } from '../../options/acp-structured-options'
+import { acpRelayLaunchIdentity } from '../acp-kept-agent'
 import { acpLaunchNote, keptAcpLaunchPermission } from '../acp-kept-launch-permission'
+import { registerAcpRelayAgent } from '../acp-relay-work-markers'
 
 // As Grok: full access is only a launch argument.
 const spec = {
@@ -162,7 +168,7 @@ describe('kept ACP launch permission', () => {
     )
     expect(keptAskNowFull).toMatchObject({ permission: 'ask', launchArgsGrantFullAccess: false })
 
-    // Unannotated kept DSH relay fails closed in both directions so neither mode skips restart.
+    // Unannotated kept DSH relay is treated as not granted (Ask stays Ask; Full access restarts).
     const unannotatedAsk = await keptAcpLaunchPermission(
       DSH_LAUNCH_SPEC,
       kept,
@@ -171,8 +177,8 @@ describe('kept ACP launch permission', () => {
       noCommandLineRead
     )
     expect(unannotatedAsk).toMatchObject({
-      permission: 'full-access',
-      launchArgsGrantFullAccess: true
+      permission: 'ask',
+      launchArgsGrantFullAccess: false
     })
     const unannotatedFull = await keptAcpLaunchPermission(
       DSH_LAUNCH_SPEC,
@@ -206,5 +212,48 @@ describe('kept ACP launch permission', () => {
       permission: 'ask',
       launchArgsGrantFullAccess: false
     })
+    const legacyPreChangeAsk = await keptAcpLaunchPermission(
+      DSH_LAUNCH_SPEC,
+      legacyRelay,
+      chat,
+      ask,
+      noCommandLineRead
+    )
+    expect(legacyPreChangeAsk).toMatchObject({
+      permission: 'ask',
+      launchArgsGrantFullAccess: false
+    })
+  })
+
+  it('tags env-granted full-access relays with a distinct rollback-safe agent capability', () => {
+    const dshFull = acpRelayLaunchIdentity(DSH_LAUNCH_SPEC, { fullAccess: true, toolsKey: 't' })
+    expect(dshFull.markers.agent).toBe('acp-env-grant:dsh')
+    expect(dshFull.note).toBe('full-access-env tools=t account=null')
+
+    const dshAsk = acpRelayLaunchIdentity(DSH_LAUNCH_SPEC, { fullAccess: false, toolsKey: 't' })
+    expect(dshAsk.markers.agent).toBe('acp:dsh')
+    expect(dshAsk.note).toBe('ask tools=t account=null')
+
+    const agyFull = acpRelayLaunchIdentity(ANTIGRAVITY_LAUNCH_SPEC, {
+      fullAccess: true,
+      toolsKey: 't'
+    })
+    expect(agyFull.markers.agent).toBe('acp:antigravity')
+    expect(agyFull.note).toBe('full-access tools=t account=null')
+
+    expect(providerRelayAgentReattachable('acp-env-grant:dsh')).toBe(false)
+
+    registerAcpRelayAgent(DSH_LAUNCH_SPEC)
+    expect(providerRelayAgentReattachable('acp:dsh')).toBe(true)
+    expect(providerRelayAgentReattachable('acp-env-grant:dsh')).toBe(true)
+    expect(providerRelayAgentOpensEnded('acp-env-grant:dsh')).toBe(true)
+
+    registerAcpRelayAgent({
+      ...DSH_LAUNCH_SPEC,
+      agent: 'dsh-no-env-test',
+      fullAccessEnv: undefined
+    })
+    expect(providerRelayAgentReattachable('acp:dsh-no-env-test')).toBe(true)
+    expect(providerRelayAgentReattachable('acp-env-grant:dsh-no-env-test')).toBe(false)
   })
 })

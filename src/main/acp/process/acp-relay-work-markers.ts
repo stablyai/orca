@@ -1,6 +1,7 @@
 import type { ProviderRelayWorkMarker } from '../../daemon/protocol/daemon-provider-relay-protocol'
 import type { AcpDialect } from '../acp-dialects/acp-dialect'
 import type { AcpLaunchSpec } from '../launch/acp-launch-contract'
+import { acpLaunchGrantEnvKeys } from '../launch/acp-launch-permission-modes'
 import {
   registerReattachableProviderRelayAgent,
   type ProviderRelayWorkMarkers
@@ -33,15 +34,21 @@ export function acpSpecRelays(
 /** Recorded with each ACP relay, per agent, so a build can stop relaying one and still end its relay. */
 const acpRelayAgent = (agent: string): string => `acp:${agent}`
 
+/** Distinct relay agent tag for env-granted full-access launches so older builds without env-grant
+ *  support retire (same daemon via `keepListedProviderRelays`) or refuse (newer daemon / pre-listing
+ *  open via `provider-relay-run-liveness`) these relays on rollback instead of reusing them under Ask. */
+const acpEnvGrantRelayAgent = (agent: string): string => `acp-env-grant:${agent}`
+
 /** Each ACP agent this build relays reattaches; called as its adapter is registered. */
 export function registerAcpRelayAgent(spec: AcpLaunchSpec): void {
   if (acpSpecRelays(spec)) {
     // An agent that ended while Orca was closed opens once, to show its unread output; its chats
     // may be kept, so an open never settles their run as gone before the reattach.
-    registerReattachableProviderRelayAgent(acpRelayAgent(spec.agent), {
-      opensEnded: true,
-      provider: spec.agent
-    })
+    const options = { opensEnded: true, provider: spec.agent }
+    registerReattachableProviderRelayAgent(acpRelayAgent(spec.agent), options)
+    if (acpLaunchGrantEnvKeys(spec).length > 0) {
+      registerReattachableProviderRelayAgent(acpEnvGrantRelayAgent(spec.agent), options)
+    }
   }
 }
 
@@ -170,9 +177,9 @@ const DIALECT_MARKERS = new Map<string, ProviderRelayWorkMarker[]>([
  * the background tasks and subagents the agent reports: a call's final update ends a task keyed by
  * its call id, and Grok's and OpenCode's own task and subagent lines open and close the others.
  */
-export function acpRelayWorkMarkers(agent: string): ProviderRelayWorkMarkers {
+export function acpRelayWorkMarkers(agent: string, envGrant = false): ProviderRelayWorkMarkers {
   return {
-    agent: acpRelayAgent(agent),
+    agent: envGrant ? acpEnvGrantRelayAgent(agent) : acpRelayAgent(agent),
     markers: [...CALL_END_MARKERS, ...(DIALECT_MARKERS.get(agent) ?? [])],
     requests: PROMPT_REQUESTS
   }

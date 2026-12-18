@@ -36,13 +36,13 @@ export function acpKeptToolsDiffer(
 
 /** Whether the kept process's launch args or env grant full access; null when neither carries it.
  *  Read from the note its app left, else (a relay an older build spawned) from its command line;
- *  env-only specs require `full-access-env` and fail closed on unannotated relays. */
+ *  env-only specs require `full-access-env` and treat unannotated or legacy relays as not granted
+ *  (keeping Ask at Ask with no escalation and forcing Full access to restart). */
 async function keptLaunchFullAccess(
   spec: Spec,
   pid: number,
   note: string | undefined,
-  readCommandLine: (pid: number) => Promise<string | undefined>,
-  launchFullAccess: boolean
+  readCommandLine: (pid: number) => Promise<string | undefined>
 ): Promise<boolean | null> {
   const flags = acpLaunchGrantArgs(spec)
   const hasEnvGrant = acpLaunchGrantEnvKeys(spec).length > 0
@@ -54,11 +54,8 @@ async function keptLaunchFullAccess(
     if (access === FULL_ACCESS_ENV_NOTE) {
       return true
     }
-    if (access === ASK_NOTE || access === FULL_ACCESS_NOTE) {
+    if (access === ASK_NOTE || access === FULL_ACCESS_NOTE || flags.length === 0) {
       return false
-    }
-    if (flags.length === 0) {
-      return !launchFullAccess
     }
   } else {
     if (access === FULL_ACCESS_NOTE || access === FULL_ACCESS_ENV_NOTE) {
@@ -96,8 +93,7 @@ export async function keptAcpLaunchPermission(
         spec,
         relayed.child.pid,
         relayed.child.attachResult?.launchNote,
-        readCommandLine,
-        launch.fullAccess
+        readCommandLine
       )
     : null
   const permission = acquire.permissionMode
