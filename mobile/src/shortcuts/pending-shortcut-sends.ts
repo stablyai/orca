@@ -24,6 +24,12 @@ function notify(): void {
   listeners.forEach((listener) => listener())
 }
 
+// A new list, so the router re-renders and moves its head past a send just opened or reopened.
+function notifyOpenedChanged(): void {
+  sends = [...sends]
+  notify()
+}
+
 function subscribe(listener: () => void): () => void {
   listeners.add(listener)
   return () => listeners.delete(listener)
@@ -65,12 +71,12 @@ export function useShortcutSends(): readonly ShortcutSend[] {
 
 export function markShortcutSendOpened(id: string): void {
   opened.add(id)
-  notify()
+  notifyOpenedChanged()
 }
 
 export function unmarkShortcutSendOpened(id: string): void {
   if (opened.delete(id)) {
-    notify()
+    notifyOpenedChanged()
   }
 }
 
