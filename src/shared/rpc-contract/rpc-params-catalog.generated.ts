@@ -1843,6 +1843,7 @@ export const RPC_PARAMS_BY_METHOD = {
   'connector.wakeReplyPlace': ConnectorWakeReplyPlace,
   'desktop.openMobilePairing': DesktopOpenMobilePairingParamsSchema,
   'desktop.openWindowInBackground': null,
+  'desktop.restartApp': null,
   'desktopBrowserBridge.attach': DesktopBrowserBridgeAttachParams,
   'desktopBrowserBridge.downloadAbort': DesktopBrowserBridgeDownloadAbortParams,
   'desktopBrowserBridge.downloadWrite': DesktopBrowserBridgeDownloadWriteParams,

@@ -68,6 +68,7 @@ import {
   setBackgroundWindowOpener,
   setMobilePairingUiOpener
 } from './window/activation/background-window-open'
+import { installDesktopAppRestarter } from './startup/quit/cli-app-restart'
 import { installFatalSignalListenerGuard } from './crash-reporting/fatal-signal-listener-guard'
 import { installStdioWriteErrorSink } from './startup/process-failure/main-process-error-guards'
 import { installWorkerThreadDiagnostics } from './worker-threads/worker-thread-diagnostics'
@@ -92,6 +93,7 @@ if (process.platform === 'linux') {
 
 setMainWindowOpener(openMainWindow)
 setBackgroundWindowOpener(() => requestDesktopActivation([BACKGROUND_OPEN_ARG]))
+installDesktopAppRestarter()
 ipcMain.handle('ui:consumePendingOpenMobilePairing', (e) =>
   consumePendingOpenMobilePairing(e.sender.id)
 )
