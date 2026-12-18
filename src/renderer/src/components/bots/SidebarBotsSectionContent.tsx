@@ -296,7 +296,7 @@ export function SidebarBotsSectionContent({
         panel={{
           entries,
           allEntries: savedEntries,
-          bots,
+          bots: allBots,
           onRenameEntry: handleRenameEntry,
           onManageGroupMembers: setEditingGroup
         }}
@@ -418,7 +418,7 @@ export function SidebarBotsSectionContent({
       {editingGroup ? (
         <LazyBotGroupMembersDialog
           group={editingGroup === 'new' ? undefined : editingGroup}
-          availableBots={windowScoped ? bots : undefined}
+          availableBots={windowScoped && editingGroup === 'new' ? bots : undefined}
           onClose={() => setEditingGroup(null)}
         />
       ) : null}
