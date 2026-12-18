@@ -736,3 +736,71 @@ describe.skipIf(process.platform === 'win32')('where an updater starts', () => {
     })
   })
 })
+
+// Store paths linked as home-manager, nix-darwin and Nix link them, found through a real PATH.
+describe.skipIf(process.platform === 'win32')('a CLI in the Nix store', () => {
+  const PACKAGE = 'nix/store/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa-omp-1.0.0/bin'
+  const HOME_MANAGER = 'nix/store/bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb-home-manager-path'
+  const ENVIRONMENT = 'nix/store/cccccccccccccccccccccccccccccccc-user-environment'
+  const DARWIN_ETC = 'nix/store/dddddddddddddddddddddddddddddddd-etc'
+  const DARWIN_ENVIRONMENT = 'nix/store/ffffffffffffffffffffffffffffffff-user-environment'
+  const PROFILE = 'nix/store/gggggggggggggggggggggggggggggggg-profile'
+  let dir: string
+  async function link(target: string, at: string): Promise<void> {
+    await mkdir(dirname(join(dir, at)), { recursive: true })
+    await symlink(target, join(dir, at))
+  }
+  beforeAll(async () => {
+    const actual = await vi.importActual<{ resolveCliCommandAsync: (name: string) => unknown }>(
+      '../../shared/shell/command-resolution/node-cli-command-async-resolution'
+    )
+    resolveCliCommandAsync.mockImplementation(actual.resolveCliCommandAsync)
+    dir = await realpath(await mkdtemp(join(tmpdir(), 'agent-cli-own-install-nix-')))
+    await mkdir(join(dir, PACKAGE), { recursive: true })
+    await writeFile(join(dir, PACKAGE, 'omp'), '', { mode: 0o555 })
+    await link(join(dir, PACKAGE, 'omp'), `${HOME_MANAGER}/bin/omp`)
+    // Standalone home-manager: its packages alone in the user's profile, which links their bin/.
+    await link(join(dir, HOME_MANAGER, 'bin'), `${ENVIRONMENT}/bin`)
+    await link(join(dir, ENVIRONMENT), 'home/.local/state/nix/profiles/profile-12-link')
+    await link('profile-12-link', 'home/.local/state/nix/profiles/profile')
+    await link(join(dir, 'home/.local/state/nix/profiles/profile'), 'home/.nix-profile')
+    // home-manager as a nix-darwin module, whose profile is the same file only past macOS's /etc
+    // link; the user's own link to the store comes first on PATH.
+    await link('private/etc', 'etc')
+    await link(join(dir, 'etc/static/profiles/per-user/me'), 'private/etc/profiles/per-user/me')
+    await link(join(dir, DARWIN_ETC, 'etc'), 'private/etc/static')
+    await link(join(dir, DARWIN_ENVIRONMENT), `${DARWIN_ETC}/etc/profiles/per-user/me`)
+    await link(join(dir, HOME_MANAGER, 'bin/omp'), `${DARWIN_ENVIRONMENT}/bin/omp`)
+    await link(join(dir, PACKAGE, 'omp'), 'home/.local/bin/omp')
+    // `nix profile install` links the package itself.
+    await link(join(dir, PACKAGE, 'omp'), `${PROFILE}/bin/omp`)
+    await link(join(dir, PROFILE), 'home/.local/state/nix/profiles/imperative')
+  })
+  afterAll(async () => {
+    launchEnv.PATH = ''
+    await rm(dir, { recursive: true, force: true })
+  })
+  beforeEach(() => {
+    invalidateAgentCliReleaseCache()
+    fetchMock.mockReset()
+    fetchMock.mockImplementation(
+      async () => new Response(JSON.stringify({ version: '9.9.9' }), { status: 200 })
+    )
+  })
+
+  // Only a configuration's rebuild moves what its profile holds, so the installed release is latest.
+  it.each([
+    ["home-manager's profile", ['home/.nix-profile/bin'], '1.0.0'],
+    [
+      "a link to the file nix-darwin's user profile holds",
+      ['home/.local/bin', 'etc/profiles/per-user/me/bin'],
+      '1.0.0'
+    ],
+    ['a `nix profile` install', ['home/.local/state/nix/profiles/imperative/bin'], '9.9.9']
+  ])('%s', async (_layout, path, latest) => {
+    launchEnv.PATH = path.map((folder) => join(dir, folder)).join(':')
+    const cli = await findOwnAgentCli('omp', {})
+    expect(cli?.program).toBe(join(dir, path[0], 'omp'))
+    expect(cli && (await latestReleaseFor('omp', cli, '1.0.0'))).toBe(latest)
+  })
+})
