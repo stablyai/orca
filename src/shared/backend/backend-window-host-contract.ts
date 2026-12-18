@@ -58,7 +58,10 @@ const isRel = (v: unknown): v is OwnershipReleaseRequest =>
 const isMoved = (v: unknown): v is OwnershipMovedNotice =>
   rec(v) && str(v.fromWindowKey) && str(v.toWindowKey) && strs(v.workspaces)
 const isFail = (v: unknown): v is OwnershipMoveFailedNotice =>
-  rec(v) && str(v.targetWindowKey) && typeof v.reason === 'string' && strs(v.workspaces)
+  rec(v) &&
+  typeof v.targetWindowKey === 'string' &&
+  typeof v.reason === 'string' &&
+  strs(v.workspaces)
 const isBot = (v: unknown): v is BotFoldMove =>
   rec(v) &&
   str(v.fromWindowKey) &&

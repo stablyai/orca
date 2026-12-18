@@ -209,9 +209,7 @@ function attachBackend(args: {
     args.mainControl,
     undefined,
     undefined,
-    {
-      limits: BACKEND_RUNTIME_RPC_LIMITS
-    }
+    { limits: BACKEND_RUNTIME_RPC_LIMITS }
   )
   const backendRpc = new BackendPortRpc(
     nodePort(port2),
@@ -248,8 +246,6 @@ function attachBackend(args: {
 }
 
 describe('backend-mode Window menu, localized labels, live OS titles, and restart replacement', () => {
-  let profileDir = ''
-
   beforeEach(async () => {
     resetAppWindowRegistryForTests()
     appWindowList.dispose()
@@ -259,7 +255,6 @@ describe('backend-mode Window menu, localized labels, live OS titles, and restar
     harness.focusedWindow = null
     harness.translations = {}
     testState.dir = await mkdtemp(join(tmpdir(), 'backend-win-menu-'))
-    profileDir = join(testState.dir, 'profile')
   })
 
   afterEach(async () => {
@@ -317,17 +312,14 @@ describe('backend-mode Window menu, localized labels, live OS titles, and restar
   it('populates Window menu, routes Move Workspace / Move Back, updates live OS titles with glyphs, and replaces stale titles on backend restart', async () => {
     let activeRpc: BackendPortRpc | null = null
     let repoTitle = 'Alpha Repo'
-    let mainActive: WindowWorkspaceRef | null = {
+    const wsRef: WindowWorkspaceRef = {
       hostId: LOCAL_EXECUTION_HOST_ID,
       workspaceKey: 'folder::r1'
     }
+    let mainActive: WindowWorkspaceRef | null = wsRef
     const backendClient = {
-      callRuntimeControl: async (m: string, p: unknown, s?: AbortSignal) => {
-        if (!activeRpc) {
-          throw new Error('backend disconnected')
-        }
-        return activeRpc.call(m, p, s)
-      }
+      callRuntimeControl: async (m: string, p: unknown, s?: AbortSignal) =>
+        activeRpc ? activeRpc.call(m, p, s) : Promise.reject(new Error('backend disconnected'))
     }
     const forwarder = createBackendRuntimeForwarder(backendClient)
     const bridge = createBackendWindowHostBridge({
@@ -336,7 +328,7 @@ describe('backend-mode Window menu, localized labels, live OS titles, and restar
       isQuitting: () => false
     })
     const visibility = installBackendWorktreeVisibility(backendClient)
-    await appWindowList.initialize(profileDir)
+    await appWindowList.initialize(join(testState.dir, 'profile'))
     const mainWin = new FakeWindow()
     regWin(mainWin, 'main', MAIN_WINDOW_KEY)
     mainWin.focus()
@@ -407,16 +399,10 @@ describe('backend-mode Window menu, localized labels, live OS titles, and restar
         needsYou: []
       })
       expect(secWin.title).toBe('Alpha Repo — Orca')
-
       appWindowList.setWindowPayload(secKey, {
         v: WINDOW_OWNERSHIP_PAYLOAD_VERSION,
-        claims: [
-          { kind: 'workspace', hostId: LOCAL_EXECUTION_HOST_ID, workspaceKey: 'folder::r1' }
-        ],
-        view: {
-          activeWorkspace: { hostId: LOCAL_EXECUTION_HOST_ID, workspaceKey: 'folder::r1' },
-          activeRepoId: null
-        }
+        claims: [{ kind: 'workspace', ...wsRef }],
+        view: { activeWorkspace: wsRef, activeRepoId: null }
       })
       const focusSpy = vi.spyOn(bridge.host.windows, 'focusWindow')
       buildWindowMenuState().secondaryWindows[0]?.onFocus()
@@ -455,6 +441,14 @@ describe('backend-mode Window menu, localized labels, live OS titles, and restar
         expect(mainWin.webContents.sent).toContainEqual({
           channel: 'ownership:moveRemoteFolderToNewWindow',
           payload: { hostId: remoteHost, workspaceKey: 'folder:remote-1' }
+        })
+      )
+      mainActive = null
+      buildWindowMenuState().onMoveWorkspaceToNewWindow()
+      await vi.waitFor(() =>
+        expect(mainWin.webContents.sent).toContainEqual({
+          channel: 'ownership:moveFailed',
+          payload: { workspaces: [], targetWindowKey: '', reason: 'no_active_workspace' }
         })
       )
 
