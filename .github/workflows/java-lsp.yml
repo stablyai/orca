@@ -1,0 +1,69 @@
+name: Java editor integration
+on:
+  push:
+    branches: [feat/java-lsp]
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - 'src/main/java-lsp/**'
+      - 'src/shared/java-*.ts'
+      - 'src/renderer/src/components/editor/monaco/use-java.ts'
+      - 'config/benchmarks/java-lsp/**'
+      - '.github/workflows/java-lsp.yml'
+permissions:
+  contents: read
+jobs:
+  java:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    env:
+      ORCA_BACKGROUND_LAUNCH: '1'
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '25'
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+      - uses: actions/setup-node@v6
+        with:
+          node-version: '24'
+      - name: Install locked dependencies
+        run: |
+          npm install -g pnpm@12.18.0
+          pnpm install --frozen-lockfile --ignore-scripts
+          pnpm --filter @orca/process-host build
+          python -m pip install psutil==7.2.2
+      - name: Verify and extract Eclipse JDT LS
+        shell: python
+        run: |
+          import hashlib, os, pathlib, tarfile, urllib.request
+          base = pathlib.Path(os.environ['RUNNER_TEMP'])
+          archive = base / 'jdt.tar.gz'
+          target = base / 'Java language server'
+          url = 'https://download.eclipse.org/jdtls/milestones/1.64.0/jdt-language-server-1.64.0-202612071418.tar.gz'
+          urllib.request.urlretrieve(url, archive)
+          if hashlib.sha256(archive.read_bytes()).hexdigest() != '3621cbc4649c676873676bfde8bcf07bf3ed08da19e04bd98ab8aff5debdf6fd':
+              raise RuntimeError('Unexpected JDT LS checksum')
+          with tarfile.open(archive) as bundle:
+              bundle.extractall(target, filter='data')
+          with open(os.environ['GITHUB_ENV'], 'a', encoding='utf-8') as env:
+              print(f'JDTLS_HOME={target}', file=env)
+      - name: Check authorization and runtime discovery
+        run: pnpm exec vitest run --config config/vitest.config.ts src/main/java-lsp --maxWorkers=2
+      - name: Exercise completions, isolation and shutdown
+        shell: bash
+        run: pnpm exec tsx config/benchmarks/java-lsp/measure.ts > java-results.json
+      - uses: actions/upload-artifact@v7
+        with:
+          name: java-results-${{ matrix.os }}
+          path: java-results.json
+          if-no-files-found: error

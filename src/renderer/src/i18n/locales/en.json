@@ -3423,6 +3423,12 @@
       "keyboardShortcuts": "Keyboard shortcuts",
       "privacySecurity": "Privacy & security",
       "usageAccounts": "Usage & accounts"
+    },
+    "java": {
+      "title": "Languages · Java (JDT LS)",
+      "trust": "Enable completion, diagnostics and quick fixes for one trusted local project. Gradle and Maven imports can execute project code. Requires jdtls.",
+      "choose": "Choose trusted folder",
+      "off": "Disable"
     }
   },
   "menu": {
