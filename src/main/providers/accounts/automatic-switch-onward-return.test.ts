@@ -272,13 +272,20 @@ function makeScenario() {
   let beforeSelect: () => Promise<void> = async () => {}
   let afterSelect: () => Promise<void> = async () => {}
   let rateLimits: ManagedSwitchDeps['rateLimits'] = null
+  let beforeAdmit: () => Promise<void> = async () => {}
+  let admission: Promise<unknown> | undefined
+  let selects = 0
   const run = (cut: AutomaticAccountSwitchCut, now: number) =>
     switchAccountAfterLimit(
       {
         provider: 'codex',
         cuts: [cut],
         isCurrent: () => true,
-        commitAtCut: async (_cut, go) => go()
+        commitAtCut: (_cut, go) => {
+          const ran = beforeAdmit().then(go)
+          admission = ran
+          return ran
+        }
       },
       {
         lane: MANAGED_ACCOUNT_LANES.codex,
@@ -286,7 +293,9 @@ function makeScenario() {
         saveState: (patch) => {
           settings = { ...settings, ...patch }
         },
-        rateLimits,
+        get rateLimits() {
+          return rateLimits
+        },
         markSignedOut: (accountId, signedOutAt) =>
           queue.person(async () => {
             settings = {
@@ -300,14 +309,16 @@ function makeScenario() {
         launchHome: async () => homeOf(hostSelectionId('codex', settings)!),
         transcript: async () => undefined,
         canPrepare: queue.idle,
-        select: (id, beforeCommit) =>
-          queue.automaticSwitchIfIdle(async (stillIdle) => {
+        select: (id, beforeCommit) => {
+          selects++
+          return queue.automaticSwitchIfIdle(async (stillIdle) => {
             await beforeSelect()
             beforeCommit(stillIdle)
             pick(id)
             await afterSelect()
             return { activeAccountId: id }
-          }),
+          })
+        },
         now: () => now
       }
     )
@@ -405,7 +416,12 @@ function makeScenario() {
     },
     cacheUsage: (cached: ManagedSwitchDeps['rateLimits']) => {
       rateLimits = cached
-    }
+    },
+    gateAdmission: (gate: () => Promise<void>) => {
+      beforeAdmit = gate
+    },
+    admission: () => admission,
+    selects: () => selects
   }
 }
 
@@ -526,28 +542,33 @@ it('lets a person pick queued behind the return win over it', async () => {
   )
 })
 
+/** A cached usage reading that saw a signed out after it last signed in. */
+const signedOutOnA: ManagedSwitchDeps['rateLimits'] = {
+  cachedAccountUsage: () =>
+    indexAccountUsageObservations<ProviderRateLimits>(null, [
+      {
+        accountId: 'a',
+        rateLimits: {
+          provider: 'codex',
+          updatedAt: NOW,
+          status: 'error',
+          error: 'signed out',
+          session: null,
+          weekly: null,
+          usageMetadata: {
+            readingAccount: { accountId: 'a', runtime: 'host', wslDistro: null },
+            signedOutAt: NOW - 1_000
+          }
+        }
+      }
+    ])
+}
+
 it('login guard: a cached sign-out on the limited origin vetoes the return without reading its login', async () => {
   const s = makeScenario()
   const { turnItemId, cutId } = await s.limitOnA()
   const { onward } = s.failSignInOnB(turnItemId, cutId)
-  const signedOutReading = {
-    provider: 'codex',
-    updatedAt: NOW,
-    status: 'error',
-    error: 'signed out',
-    session: null,
-    weekly: null,
-    usageMetadata: {
-      readingAccount: { accountId: 'a', runtime: 'host', wslDistro: null },
-      signedOutAt: NOW - 1_000
-    }
-  } satisfies ProviderRateLimits
-  s.cacheUsage({
-    cachedAccountUsage: () =>
-      indexAccountUsageObservations<ProviderRateLimits>(null, [
-        { accountId: 'a', rateLimits: signedOutReading }
-      ])
-  })
+  s.cacheUsage(signedOutOnA)
   vi.mocked(readFile).mockClear()
 
   expect(await s.run(onward, NOW + 2_000)).toMatchObject({
@@ -571,9 +592,14 @@ it('login guard: another account cooling down does not open the return for an or
   s.update({ accountCooldowns: { codex: { [cCooldown]: RESET } } })
   writeFileSync(join(s.homeOf('a').path, 'auth.json'), codexAuth('x@example.test', 'x'))
   vi.mocked(readFile).mockClear()
+  // Only c is cooling down and still signed in; a's own limit mark is gone.
+  expect(s.settings().accountCooldowns?.codex).toEqual({ [cCooldown]: RESET })
+  expect(s.settings().codexManagedAccounts.find((a) => a.id === 'c')?.signedOutAt).toBeUndefined()
 
   const result = await s.run(onward, NOW + 2_000)
-  expect(result).toMatchObject({ reasons: [{ onwardFrom: 'b@example.test' }] })
+  expect(result).toMatchObject({
+    reasons: [{ reason: 'all-cooling-down', onwardFrom: 'b@example.test' }]
+  })
   expect(result).not.toHaveProperty('movedTo')
   expect(hostSelectionId('codex', s.settings())).toBe('b')
   expect(s.authReadsOf('a')).toBe(1)
@@ -605,4 +631,60 @@ it('releases the cut at the original deadline when a committed return is still p
   expect(settled).toBe(true)
   expect(await result).toBeUndefined()
   expect(hostSelectionId('codex', s.settings())).toBe('a')
+})
+
+it('login guard: a cached sign-out that lands between the login check and the commit stops the return', async () => {
+  const s = makeScenario()
+  const { turnItemId, cutId } = await s.limitOnA()
+  const { onward } = s.failSignInOnB(turnItemId, cutId)
+  s.gateSelect(async () => {
+    s.cacheUsage(signedOutOnA)
+  })
+  vi.mocked(readFile).mockClear()
+  const selectsBefore = s.selects()
+
+  expect(await s.run(onward, NOW + 2_000)).toMatchObject({
+    reasons: [{ reason: 'all-cooling-down', onwardFrom: 'b@example.test' }]
+  })
+  expect(s.selects()).toBe(selectsBefore + 1)
+  expect(hostSelectionId('codex', s.settings())).toBe('b')
+  expect(s.authReadsOf('a')).toBe(1)
+})
+
+it('releases the cut at the original deadline when admission to the cut comes later, and the late admission selects nothing', async () => {
+  const s = makeScenario()
+  const { turnItemId, cutId } = await s.limitOnA()
+  const { onward } = s.failSignInOnB(turnItemId, cutId)
+  const selectsBefore = s.selects()
+  let queued!: () => void
+  const waiting = new Promise<void>((resolve) => {
+    queued = resolve
+  })
+  let admit!: () => void
+  s.gateAdmission(async () => {
+    queued()
+    await new Promise<void>((resolve) => {
+      admit = resolve
+    })
+  })
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+
+  let settled = false
+  const result = s.run(onward, NOW + 2_000).finally(() => {
+    settled = true
+  })
+  await waiting
+  await vi.advanceTimersByTimeAsync(SWITCH_LOCAL_OP_TIMEOUT_MS - 1)
+  expect(settled).toBe(false)
+  await vi.advanceTimersByTimeAsync(1)
+  expect(settled).toBe(true)
+  expect(await result).toBeUndefined()
+
+  admit()
+  await expect(s.admission()).rejects.toThrow()
+  expect(s.selects()).toBe(selectsBefore)
+  expect(hostSelectionId('codex', s.settings())).toBe('b')
+  expect(s.settings().automaticAccountSwitchHandledCuts?.codex).toContain(
+    automaticSwitchStopMarker(cutId)
+  )
 })

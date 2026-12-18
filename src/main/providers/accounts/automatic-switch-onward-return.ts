@@ -69,7 +69,7 @@ type OnwardReturnDeps = Pick<
 >
 
 const superseded = new Error('Onward return superseded')
-const unsettled = new Error('Onward return still publishing at the deadline')
+const unsettled = new Error('Onward return not settled by the deadline')
 const signedOut = (a: Account | undefined) =>
   a?.signedOutAt !== undefined && a.lastAuthenticatedAt <= a.signedOutAt
 
@@ -149,7 +149,12 @@ export async function returnHostAfterOnwardStop(
       }
       committed = true
     }
-    const moved = await req.commitAtCut(req.trigger, async () => {
+    let late = false
+    const admitted = req.commitAtCut(req.trigger, async () => {
+      // An admission after the deadline (or after the cut moved on) must not select anything.
+      if (late || !req.isCurrent() || deps.now() >= req.deadlineAt) {
+        throw unsettled
+      }
       const selectP = deps.select(account.id, beforeCommit)
       const sel = await (selectP
         ? boundedSwitchAwait(selectP, req.deadlineAt, deps.now).catch((error: unknown) => {
@@ -160,6 +165,12 @@ export async function returnHostAfterOnwardStop(
         : undefined)
       return sel?.activeAccountId === account.id
     })
+    const moved = await boundedSwitchAwait(admitted, req.deadlineAt, deps.now, unsettled).catch(
+      (error: unknown) => {
+        late ||= error === unsettled
+        throw error
+      }
+    )
     if (!moved) {
       return req.stop
     }
@@ -173,7 +184,7 @@ export async function returnHostAfterOnwardStop(
     }
   } catch (error) {
     if (error === unsettled) {
-      // Neither note would be true yet, and the stop marker already keeps this cut from retrying.
+      // Neither note is known to be true, and the stop marker already keeps this cut from retrying.
       return undefined
     }
     if (error !== superseded && error !== SWITCH_BOUNDED_TIMEOUT) {
