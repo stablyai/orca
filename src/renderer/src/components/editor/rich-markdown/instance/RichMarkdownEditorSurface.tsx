@@ -5,6 +5,7 @@ import '@/assets/rich-markdown-editor.css'
 import { EditorContent } from '@tiptap/react'
 import type { Editor } from '@tiptap/react'
 import { RichMarkdownTableOfContentsCollapse } from '../viewport/RichMarkdownTableOfContentsCollapse'
+import { useRichMarkdownCodeWrap } from '../code-blocks/rich-markdown-code-wrap'
 import { RichMarkdownToolbar } from '../commands/RichMarkdownToolbar'
 import { RichMarkdownSearchBar } from '../search/RichMarkdownSearchBar'
 import { RichMarkdownSlashMenu } from '../commands/RichMarkdownSlashMenu'
@@ -198,8 +199,9 @@ export function RichMarkdownEditorSurface({
   onNavigateTableOfContentsItem,
   onCloseTableOfContents
 }: RichMarkdownEditorSurfaceProps): React.JSX.Element {
+  const wrapCode = useRichMarkdownCodeWrap(editor)
   return (
-    <div className="rich-markdown-editor-layout">
+    <div className="rich-markdown-editor-layout" data-wrap-code={wrapCode}>
       <RichMarkdownTableOfContentsCollapse
         open={showTableOfContents}
         editor={editor}

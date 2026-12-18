@@ -206,7 +206,10 @@ export const noMatches = scaleCase({
   unifiedTabsByWorktree: {}
 })
 
+const sidebarFilterHosts = { sshTargetLabels: new Map([['fixture-remote', 'Remote Machine']]) }
+
 export const emptyFilterActive = scaleCase({
+  ...sidebarFilterHosts,
   repos: [repo, secondRepo],
   worktreesByRepo: {
     'repo-1': [
@@ -292,18 +295,21 @@ export const filterNone = scaleCase({
 })
 
 export const filterOne = scaleCase({
+  ...sidebarFilterHosts,
   repos: filterRepos,
   worktreesByRepo: filterWorktreesByRepo,
   filterRepoIds: ['filter-repo-1']
 })
 
 export const filterThree = scaleCase({
+  ...sidebarFilterHosts,
   repos: filterRepos,
   worktreesByRepo: filterWorktreesByRepo,
   filterRepoIds: ['filter-repo-1', 'filter-repo-2', 'filter-repo-3']
 })
 
 export const filterMany = scaleCase({
+  ...sidebarFilterHosts,
   repos: filterRepos,
   worktreesByRepo: filterWorktreesByRepo,
   filterRepoIds: filterRepos.map((filterRepo) => filterRepo.id)

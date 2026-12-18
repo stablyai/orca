@@ -1,44 +1,6 @@
 import type { ExternalConversationHost } from './external-conversation-host'
 import type { ExternalConversationSeam } from './external-conversation-seam'
 import type { ConnectorStartInput, ConversationKey, Delivery } from './external-conversation-types'
-import { botMemberSource, type Bot } from '../../shared/bot-types'
-import type { ConnectorContextItem } from '../../shared/connectors/connector-cloud-contract'
-import type { ConnectorSource } from '../../shared/connectors/external-conversation-link'
-
-export type LocalConnectorContextLine = {
-  userId: string
-  name?: string
-  text: string
-}
-
-export function localConnectorContextItem(
-  line: LocalConnectorContextLine,
-  role: 'owner' | 'member' | null
-): Extract<ConnectorContextItem, { kind: 'earlier' | 'no_access' }> {
-  return {
-    kind: role ? 'earlier' : 'no_access',
-    userId: line.userId,
-    ...(line.name ? { name: line.name } : {}),
-    text: line.text
-  }
-}
-
-export function localSenderRole(
-  bot: Pick<Bot, 'members'>,
-  source: ConnectorSource,
-  workspaceId: string,
-  owner: string | null | undefined,
-  sender: string
-): 'owner' | 'member' | null {
-  if (owner && owner === sender) {
-    return 'owner'
-  }
-  return bot.members.some(
-    (m) => botMemberSource(m) === source && m.id === sender && m.workspaceId === workspaceId
-  )
-    ? 'member'
-    : null
-}
 
 export async function deliverLocalMessage(
   seam: Pick<ExternalConversationSeam, 'start' | 'send' | 'linkedChat'>,
@@ -46,7 +8,8 @@ export async function deliverLocalMessage(
   key: ConversationKey,
   id: string,
   input: ConnectorStartInput,
-  newThread = false
+  newThread = false,
+  rebuildOnReset?: () => Promise<ConnectorStartInput>
 ): Promise<Delivery> {
   const existing = !newThread ? seam.linkedChat?.(key, input.target.botId) : null
   // A DM link still bound to the bot's Chat moves to its own chat via seam.start (botChatFor).
@@ -66,17 +29,8 @@ export async function deliverLocalMessage(
         throw error
       }
     }
+    const fresh = rebuildOnReset ? await rebuildOnReset() : input
+    return (await seam.start(host, key, id, fresh)).initial
   }
   return (await seam.start(host, key, id, input)).initial
-}
-
-// Matches Slack/Discord (owner-controls.ts): owner or invited Who-can-ask members may answer prompts or stop turns.
-export function canActOnLocalConversation(
-  bot: Pick<Bot, 'members'>,
-  source: ConnectorSource,
-  workspaceId: string,
-  owner: string | null | undefined,
-  sender: string
-): boolean {
-  return localSenderRole(bot, source, workspaceId, owner, sender) !== null
 }

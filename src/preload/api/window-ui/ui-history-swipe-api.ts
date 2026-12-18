@@ -1,4 +1,5 @@
 import { ipcRenderer } from 'electron'
+import { subscribeToIpc } from '../subscribe-to-ipc'
 import {
   HISTORY_SWIPE_AVAILABILITY_CHANNEL,
   type HistorySwipeAvailability,
@@ -18,8 +19,7 @@ export const historySwipeUiApi = {
       _event: Electron.IpcRendererEvent,
       indicator: HistorySwipeIndicatorState | null
     ) => callback(indicator)
-    ipcRenderer.on('ui:historySwipe', listener)
-    return () => ipcRenderer.removeListener('ui:historySwipe', listener)
+    return subscribeToIpc('ui:historySwipe', listener)
   },
   setHistorySwipeAvailability: (availability) => {
     ipcRenderer.send(HISTORY_SWIPE_AVAILABILITY_CHANNEL, availability)

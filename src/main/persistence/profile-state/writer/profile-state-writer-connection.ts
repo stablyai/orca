@@ -205,8 +205,13 @@ export class ProfileStateWriterConnection {
       now: this.options.clock,
       acknowledgedRevision: this.lastAcknowledgedRevision,
       onSlow: () => {
-        // Reads/exports share the worker and can delay later saves.
-        if (this.active?.id === id && command !== 'initialize' && command !== 'close') {
+        if (this.active?.id !== id || command === 'close') {
+          return
+        }
+        if (command === 'initialize') {
+          // The authority keeps the warning active across retryable starts.
+          this.options.onSlowInitialization?.()
+        } else {
           this.reportSaveDelay(true)
         }
       }

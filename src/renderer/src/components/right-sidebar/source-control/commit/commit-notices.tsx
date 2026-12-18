@@ -1,4 +1,3 @@
-import { renderPullError } from '@/lib/source-control/remote/render-pull-error'
 import React from 'react'
 import {
   PullPolicyRemoteActionNotice,
@@ -103,7 +102,7 @@ export function CommitNotices({
           aria-live="polite"
           className="mt-1 text-[11px] text-destructive [overflow-wrap:anywhere]"
         >
-          {renderPullError(remoteActionError)}
+          {remoteActionError}
         </p>
       ) : null}
       {createPrIntentNotice && (

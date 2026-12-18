@@ -19,7 +19,6 @@ import {
   createWorkerOutputSourceIdentity,
   decodeWorkerOutputCursor
 } from '../../../../../orchestration/workers/transcripts/worker-output-cursor'
-import { readWorkerTranscript } from '../../../../../orchestration/workers/transcripts/worker-transcript-read'
 import {
   readStructuredWorkerJournal,
   resolveStructuredWorkerForDispatch
@@ -73,6 +72,8 @@ async function readReleasedTranscript(
   if (cursor && (cursor.source !== 'transcript' || !cursor.boundaryCheckpoint)) {
     throw sourceChanged()
   }
+  const { readWorkerTranscript } =
+    await import('../../../../../orchestration/workers/transcripts/worker-transcript-read')
   const transcript = await readWorkerTranscript({
     agent,
     sessionId,

@@ -15,6 +15,7 @@ export function restartContinuationBody(
   return {
     kind: 'message',
     role: 'user',
+    origin: 'restart-continuation',
     blocks: [{ type: 'text', text: restartContinuationMessage(marker) }],
     ...(claim ? { connectorClaim: claim } : {})
   }

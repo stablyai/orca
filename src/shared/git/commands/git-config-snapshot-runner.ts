@@ -18,10 +18,6 @@ function isConfigGetCommand(args: string[]): boolean {
   return args.length === 3 && args[0] === 'config' && args[1] === '--get'
 }
 
-function isConfigListSnapshotCommand(args: string[]): boolean {
-  return args.length === 3 && args[0] === 'config' && args[1] === '--list' && args[2] === '-z'
-}
-
 function canonicalizeGitConfigLookupKey(key: string): string {
   const parts = key.split('.')
   if (parts.length === 1) {
@@ -51,62 +47,49 @@ function parseGitConfigListSnapshot(stdout: string): GitConfigSnapshot {
 }
 
 export function createGitConfigSnapshotRunner(runGit: GitCommandRunner): GitCommandRunner {
-  type LoadedSnapshot = { stdout: string; snapshot: GitConfigSnapshot }
-  type SnapshotLoadResult = { ok: true; entry: LoadedSnapshot } | { ok: false; error: unknown }
-  let snapshotPromise: Promise<SnapshotLoadResult> | null = null
-  let loaded: LoadedSnapshot | null = null
-  let snapshotFailure: { error: unknown } | null = null
+  let snapshotPromise: Promise<GitConfigSnapshot | null> | null = null
+  let snapshot: GitConfigSnapshot | null = null
+  let interceptionDisabled = false
 
-  const readSnapshot = (): Promise<SnapshotLoadResult> => {
-    if (loaded) {
-      return Promise.resolve({ ok: true, entry: loaded })
-    }
-    if (snapshotFailure) {
-      return Promise.resolve({ ok: false, error: snapshotFailure.error })
+  const readSnapshot = (): Promise<GitConfigSnapshot | null> => {
+    if (snapshot) {
+      return Promise.resolve(snapshot)
     }
     if (!snapshotPromise) {
       // Publish the shared promise before any await so parallel resolvers coalesce.
       try {
-        snapshotPromise = runGit(['config', '--list', '-z'])
-          .then(({ stdout }): SnapshotLoadResult => {
-            loaded = { stdout, snapshot: parseGitConfigListSnapshot(stdout) }
-            return { ok: true, entry: loaded }
+        snapshotPromise = readGitConfigSnapshot(runGit)
+          .then((loaded) => {
+            snapshot = loaded
+            return snapshot
           })
-          .catch((error: unknown): SnapshotLoadResult => {
+          .catch(() => {
             // Fall back to real Git this round if snapshot loading fails.
-            snapshotFailure = { error }
+            interceptionDisabled = true
             snapshotPromise = null
-            return { ok: false, error }
+            return null
           })
-      } catch (error: unknown) {
-        snapshotFailure = { error }
+      } catch {
+        interceptionDisabled = true
         snapshotPromise = null
-        return Promise.resolve({ ok: false, error })
+        return Promise.resolve(null)
       }
     }
     return snapshotPromise
   }
 
   return async (args) => {
-    // Share the outer snapshot (and any prior snapshot failure) with nested snapshot runners instead of spawning a second list.
-    if (isConfigListSnapshotCommand(args)) {
-      const result = await readSnapshot()
-      if (!result.ok) {
-        throw result.error
-      }
-      return { stdout: result.entry.stdout }
-    }
-    if (snapshotFailure || !isConfigGetCommand(args)) {
+    if (interceptionDisabled || !isConfigGetCommand(args)) {
       return runGit(args)
     }
 
-    const result = await readSnapshot()
-    if (!result.ok) {
+    const configSnapshot = await readSnapshot()
+    if (!configSnapshot) {
       return runGit(args)
     }
 
     const key = args[2] ?? ''
-    const values = result.entry.snapshot.get(canonicalizeGitConfigLookupKey(key))
+    const values = configSnapshot.get(canonicalizeGitConfigLookupKey(key))
     if (!values?.length) {
       // Missing keys must reject like real config --get; callers branch on rejection.
       throw new GitConfigSnapshotKeyNotFoundError(key)

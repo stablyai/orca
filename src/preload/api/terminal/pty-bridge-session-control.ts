@@ -1,3 +1,4 @@
+import type { PtyCellSize } from '../../../shared/terminal/pty/pty-cell-size'
 import type { PtyMainBufferSnapshot } from '../../../shared/terminal/replay/pty-main-buffer-snapshot'
 import type { TerminalColdRestore } from '../../../shared/terminal/runtime/runtime-terminal-create-contract'
 import type { RuntimeTerminalAttention } from '../../../shared/terminal/runtime/runtime-terminal-contracts'
@@ -9,6 +10,14 @@ import type {
 import type { ResourceViewAdmission } from '../../../shared/diagnostics/resource-view-admission'
 import type { SpawnIntent } from '../../../shared/terminal/pty/admission/spawn-admission-contract'
 import { ipcRenderer } from 'electron'
+import {
+  subscribeToPty,
+  sendPty,
+  invokePty,
+  getPtyDataListenerCount,
+  writePty,
+  ptyReconnectApi
+} from './pty-direct-port-bridge'
 import type { ProjectExecutionRuntimeResolution } from '../../../shared/execution-host/project-execution-runtime'
 import type { StartupCommandDelivery } from '../../../shared/agent-launch/startup/codex-startup-delivery'
 import type { TerminalInputKind } from '../../../shared/terminal/input/terminal-input-kind'
@@ -52,6 +61,7 @@ export const ptySessionControlApi = {
   spawn: (opts: {
     cols: number
     rows: number
+    cell?: PtyCellSize
     cwd?: string
     env?: Record<string, string>
     envToDelete?: string[]
@@ -84,6 +94,7 @@ export const ptySessionControlApi = {
   }): Promise<{
     id: string
     incarnationId?: string
+    appliedCell?: PtyCellSize
     launchConfig?: SleepingAgentLaunchConfig
     launchAgent?: TuiAgent
     snapshot?: string
@@ -116,87 +127,81 @@ export const ptySessionControlApi = {
   ): Promise<PaneAttachReply<Awaited<ReturnType<PtyApi['spawn']>>>> =>
     ipcRenderer.invoke('pty:attachPane', request),
   write: (id: string, data: string, inputKind: TerminalInputKind): void => {
-    ipcRenderer.send('pty:write', { id, data, inputKind })
+    writePty({ id, data, inputKind })
   },
-  noteUserInput: (): void => ipcRenderer.send('pty:noteUserInput'),
+  noteUserInput: (): void => sendPty('pty:noteUserInput'),
   writeAccepted: (
     id: string,
     data: string,
     inputKind: TerminalInputKind,
     options?: { requireWriteSettlement?: true; requireStartupDialog?: string }
-  ): Promise<boolean> =>
-    ipcRenderer.invoke('pty:writeAccepted', { id, data, inputKind, ...options }),
+  ): Promise<boolean> => invokePty('pty:writeAccepted', { id, data, inputKind, ...options }),
   evaluateDraftHook: (
     id: string,
     data: string,
     inputKind: TerminalInputKind,
     enter: boolean
   ): Promise<{ allowed: true; text: string; enter: boolean } | { allowed: false }> =>
-    ipcRenderer.invoke('pty:evaluateDraftHook', { id, data, inputKind, enter }),
+    invokePty('pty:evaluateDraftHook', { id, data, inputKind, enter }),
   onWriteUnavailable: (callback: (payload: { id: string }) => void): (() => void) => {
-    const handler = (_event: Electron.IpcRendererEvent, payload: { id: string }): void =>
-      callback(payload)
-    ipcRenderer.on('pty:writeUnavailable', handler)
-    return () => ipcRenderer.removeListener('pty:writeUnavailable', handler)
+    return subscribeToPty('pty:writeUnavailable', callback)
   },
-  resize: (id: string, cols: number, rows: number): void => {
-    ipcRenderer.send('pty:resize', { id, cols, rows })
+  resize: (id: string, cols: number, rows: number, cell?: PtyCellSize): void => {
+    sendPty('pty:resize', { id, cols, rows, cell })
   },
   claimViewport: (id: string, cols: number, rows: number): void => {
-    ipcRenderer.send('pty:claimViewport', { id, cols, rows })
+    sendPty('pty:claimViewport', { id, cols, rows })
   },
   getTerminalAttention: (ids: string[]): Promise<Record<string, RuntimeTerminalAttention>> =>
     ipcRenderer.invoke('pty:getTerminalAttention', ids),
   reportGeometry: (id: string, cols: number, rows: number): void => {
-    ipcRenderer.send('pty:reportGeometry', { id, cols, rows })
+    sendPty('pty:reportGeometry', { id, cols, rows })
   },
   signal: (id: string, signal: string): void => {
-    ipcRenderer.send('pty:signal', { id, signal })
+    sendPty('pty:signal', { id, signal })
   },
   clearBuffer: (id: string): void => {
-    ipcRenderer.send('pty:clearBuffer', { id })
+    sendPty('pty:clearBuffer', { id })
   },
   resetInputModes: (id: string): void => {
-    ipcRenderer.send('pty:resetInputModes', { id })
+    sendPty('pty:resetInputModes', { id })
   },
   ackColdRestore: (id: string, pane?: PaintedRestorePane): void => {
-    ipcRenderer.send('pty:ackColdRestore', pane ? { id, pane } : { id })
+    sendPty('pty:ackColdRestore', pane ? { id, pane } : { id })
   },
   ackHiddenOutputRestoreApplied: (id: string, hiddenDropEpisode?: number): void => {
-    ipcRenderer.send('pty:hiddenOutputRestoreApplied', { id, hiddenDropEpisode })
+    sendPty('pty:hiddenOutputRestoreApplied', { id, hiddenDropEpisode })
   },
   ackData: (id: string, charCount: number, processedChars?: number): void => {
-    ipcRenderer.send('pty:ackData', {
+    sendPty('pty:ackData', {
       id,
       charCount,
       ...(typeof processedChars === 'number' ? { processedChars } : {})
     })
   },
   onDeliveryResyncRequest: (callback: (payload: { requestId: number }) => void): (() => void) => {
-    const listener = (_event: Electron.IpcRendererEvent, payload: { requestId: number }) =>
-      callback(payload)
-    ipcRenderer.on('pty:requestDeliveryResync', listener)
-    return () => ipcRenderer.removeListener('pty:requestDeliveryResync', listener)
+    return subscribeToPty('pty:requestDeliveryResync', callback)
   },
   respondDeliveryResync: (payload: {
     requestId: number
     processedCharsByPty: Record<string, number>
   }): void => {
-    ipcRenderer.send('pty:deliveryResyncResponse', payload)
+    sendPty('pty:deliveryResyncResponse', payload)
   },
   reportRendererDeliveryState: (
     report: PtyRendererDeliveryStateReport
   ): Promise<PtyRendererDeliveryHealthReply> =>
-    ipcRenderer.invoke('pty:reportRendererDeliveryState', report),
-  getPtyDataListenerCount: (): number => ipcRenderer.listenerCount('pty:data'),
+    invokePty('pty:reportRendererDeliveryState', report),
+  getPtyDataListenerCount,
+  ...ptyReconnectApi,
   rendererDispatcherReady: (): void => {
-    ipcRenderer.send('pty:rendererDispatcherReady')
+    sendPty('pty:rendererDispatcherReady')
   },
   setActiveRendererPty: (id: string, active: boolean): void => {
-    ipcRenderer.send('pty:setActiveRendererPty', { id, active })
+    sendPty('pty:setActiveRendererPty', { id, active })
   },
   setRendererPtyVisible: (id: string, visible: boolean): void => {
-    ipcRenderer.send('pty:setRendererPtyVisible', { id, visible })
+    sendPty('pty:setRendererPtyVisible', { id, visible })
   },
   setHiddenRendererPty: (
     id: string,
@@ -204,18 +209,18 @@ export const ptySessionControlApi = {
     retainGraphics?: boolean,
     retainTail?: boolean
   ): void => {
-    ipcRenderer.send('pty:setHiddenRendererPty', { id, hidden, retainGraphics, retainTail })
+    sendPty('pty:setHiddenRendererPty', { id, hidden, retainGraphics, retainTail })
   },
   setPtyDeliveryInterest: (id: string, interested: boolean): void => {
-    ipcRenderer.send('pty:setPtyDeliveryInterest', { id, interested })
+    sendPty('pty:setPtyDeliveryInterest', { id, interested })
   },
   publishTerminalViewAttributes: (attributes: TerminalViewAttributes): void => {
     ipcRenderer.send('pty:terminalViewAttributes', attributes)
   },
   killFenced: (request: PtyFencedTerminationRequest): Promise<PtyFencedTerminationOutcome> =>
-    ipcRenderer.invoke('pty:killFenced', request),
+    invokePty('pty:killFenced', request),
   kill: (id: string, opts?: { keepHistory?: boolean; replaced?: boolean }): Promise<void> =>
-    ipcRenderer.invoke('pty:kill', {
+    invokePty('pty:kill', {
       id,
       keepHistory: opts?.keepHistory ?? false,
       replaced: opts?.replaced ?? false
@@ -224,7 +229,7 @@ export const ptySessionControlApi = {
     id: string,
     paneKey: string
   ): Promise<{ admitted: boolean; terminalHandle: string | null }> =>
-    ipcRenderer.invoke('pty:sleepAdmitted', { id, paneKey }),
+    invokePty('pty:sleepAdmitted', { id, paneKey }),
   listSessions: (
     scope?: PtySessionListScope,
     admission?: ResourceViewAdmission

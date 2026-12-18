@@ -4,7 +4,6 @@ import { stripAnsiEscapeSequences } from '../../../../../shared/terminal/protoco
 import { sliceAtCodeUnitLimit } from '../../../../../shared/text/surrogate-safe-text-slice'
 import {
   GIT_AUTHENTICATION_FAILED_MESSAGE,
-  GIT_PULL_FAST_FORWARD_ONLY_MESSAGE,
   REMOTE_READ_FAILURE_CAUSE_PATTERN,
   formatSubmodulePushFailureDetail,
   stripCredentialsFromMessage
@@ -207,17 +206,29 @@ export function resolveRemoteOperationErrorMessage(
     return mergeConflictsMessage(pullLikeOperation)
   }
 
-  const pushLikeOperation: PushLikeOperation | null = options?.publish
-    ? 'publish'
-    : options?.isSync
-      ? 'sync'
-      : options?.isForcePush
-        ? 'forcePush'
-        : options?.isPush
-          ? 'push'
-          : null
-  if (pushLikeOperation) {
-    const submoduleMessage = resolveSubmodulePushFailureMessage(message, pushLikeOperation)
+  if (options?.publish) {
+    const submoduleMessage = resolveSubmodulePushFailureMessage(message, 'publish')
+    if (submoduleMessage) {
+      return submoduleMessage
+    }
+  }
+
+  if (options?.isSync) {
+    const submoduleMessage = resolveSubmodulePushFailureMessage(message, 'sync')
+    if (submoduleMessage) {
+      return submoduleMessage
+    }
+  }
+
+  if (options?.isForcePush) {
+    const submoduleMessage = resolveSubmodulePushFailureMessage(message, 'forcePush')
+    if (submoduleMessage) {
+      return submoduleMessage
+    }
+  }
+
+  if (options?.isPush) {
+    const submoduleMessage = resolveSubmodulePushFailureMessage(message, 'push')
     if (submoduleMessage) {
       return submoduleMessage
     }
@@ -307,19 +318,23 @@ export function resolveRemoteOperationErrorMessage(
     )
   }
 
-  if (message.includes(GIT_PULL_FAST_FORWARD_ONLY_MESSAGE)) {
-    return operationFailedWithDetail(
-      options?.isSync ? 'sync' : 'pull',
-      translate(
-        'sourceControl.remoteError.pullFastForwardOnly',
-        'Your git pull is set to fast-forward only. Run git pull --no-rebase --no-ff in a terminal to merge.'
-      )
-    )
+  if (options?.publish) {
+    // Unwrap publish git/IPC errors while preserving actionable fatal reasons.
+    return remoteAccessFailedMessage('publish', extractPublishFailureDetail(message))
   }
 
-  if (pushLikeOperation) {
+  if (options?.isSync) {
+    // Sync reports its own failure, retaining push detail extraction for auth/protected-branch guidance.
+    return remoteAccessFailedMessage('sync', extractPublishFailureDetail(message))
+  }
+
+  if (options?.isForcePush) {
+    return remoteAccessFailedMessage('forcePush', extractPublishFailureDetail(message))
+  }
+
+  if (options?.isPush) {
     // Prefer git fatal/remote detail over generic connection messages for auth/protected-branch failures.
-    return remoteAccessFailedMessage(pushLikeOperation, extractPublishFailureDetail(message))
+    return remoteAccessFailedMessage('push', extractPublishFailureDetail(message))
   }
 
   const verbatimOperation: RemoteOperation | null = options?.isFetch

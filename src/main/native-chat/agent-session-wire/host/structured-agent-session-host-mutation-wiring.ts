@@ -39,7 +39,6 @@ import type { wireStructuredAgentSessionQueuedMessages } from '../delivery/struc
 import type { StructuredAgentSessionRewindCheckpoints } from '../../checkpoints/rewind-checkpoint-host'
 
 type Inputs = {
-  cancelStartRetry: (id: string) => void
   deps: StructuredAgentSessionHostDeps
   sessions: StructuredAgentSessionConversations
   lifetime: StructuredAgentSessionConversationLifetime
@@ -63,6 +62,8 @@ type HostMutationContext = StructuredAgentSessionMutationContext &
 export function createStructuredAgentSessionHostMutationContext(
   input: Inputs
 ): HostMutationContext {
+  const { signal } = input.lifetime
+  const beganBeforeShutdown = !signal.aborted
   return {
     deps: input.deps,
     sessions: input.sessions,
@@ -93,7 +94,16 @@ export function createStructuredAgentSessionHostMutationContext(
     childWorkOpen: input.clientDelivery.childWorkOpen,
     childWorkIncomplete: input.clientDelivery.childWorkIncomplete,
     serialize: input.serialize,
-    openConversation: input.conversationDelivery.open,
+    openConversation: (sessionId) => {
+      // A send queued ahead of child eviction still owns the serialized journal.
+      if (beganBeforeShutdown && signal.aborted) {
+        const open = input.sessions.get(sessionId)
+        if (open?.child && !open.child.close) {
+          return Promise.resolve(open)
+        }
+      }
+      return input.conversationDelivery.open(sessionId, { signal })
+    },
     claimAgent: (sessionId, callerKey) =>
       agentStart.claimOperationStart(input.attachContext(), sessionId, callerKey),
     startFlights: input.runtimeState.startFlights,
@@ -108,7 +118,6 @@ export function createStructuredAgentSessionHostMutationContext(
     stopAgent: (sessionId, ending) => input.lifetime.stopAgent(sessionId, ending),
     wakeQueuedDrain: (sessionId) => input.queued.drain.schedule(sessionId),
     acquireAborts: input.runtimeState.acquireAborts,
-    cancelStartRetry: input.cancelStartRetry,
     now: input.now,
     ...((input.rewindCheckpoints ?? input.deps.rewindCheckpoints)
       ? { rewindCheckpoints: input.rewindCheckpoints ?? input.deps.rewindCheckpoints }
@@ -117,7 +126,7 @@ export function createStructuredAgentSessionHostMutationContext(
 }
 
 /** Resolve context per call so moved maps/fences cannot become stale closures. */
-export function delegates(
+export function structuredAgentSessionMutationDelegates(
   context: () => HostMutationContext,
   attachContext: () => StructuredAgentSessionAttachContext
 ) {
@@ -171,7 +180,12 @@ export function delegates(
     rewind: (caller: StructuredAgentSessionCaller, params: AgentSessionRewindParams) =>
       rewindStructuredAgentSession(context(), attachContext(), caller, params),
     rebindKeptAgent: (sessionId: string) =>
-      rebindKeptStructuredAgentSessionAgent(context().conversation, attachContext(), sessionId),
+      rebindKeptStructuredAgentSessionAgent(
+        context().conversation,
+        attachContext(),
+        sessionId,
+        agentStart.startStructuredAgentSessionAgentForOperation
+      ),
     // Only in-process readers omit client identity.
     readOptions: (
       sessionId: string,

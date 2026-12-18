@@ -1,5 +1,4 @@
 import { describe, expect, it } from 'vitest'
-import { GIT_PULL_FAST_FORWARD_ONLY_MESSAGE } from '../../../../../shared/git/remotes/git-remote-error'
 import { resolveRemoteOperationErrorMessage } from './source-control-remote-error'
 
 describe('resolveRemoteOperationErrorMessage', () => {
@@ -79,19 +78,6 @@ describe('resolveRemoteOperationErrorMessage', () => {
 
     expect(resolveRemoteOperationErrorMessage(summaryOnly, { isPush: true })).toBe(
       resolveRemoteOperationErrorMessage(new Error('Command failed: git push'), { isPush: true })
-    )
-  })
-
-  it('surfaces fast-forward-only refusal copy for both Pull and Sync without connection-error fallback', () => {
-    const wrapped = new Error(
-      `Error invoking remote method 'git:pull': Error: ${GIT_PULL_FAST_FORWARD_ONLY_MESSAGE}`
-    )
-
-    expect(resolveRemoteOperationErrorMessage(wrapped)).toBe(
-      'Pull failed. Your git pull is set to fast-forward only. Run git pull --no-rebase --no-ff in a terminal to merge.'
-    )
-    expect(resolveRemoteOperationErrorMessage(wrapped, { isSync: true })).toBe(
-      'Sync failed. Your git pull is set to fast-forward only. Run git pull --no-rebase --no-ff in a terminal to merge.'
     )
   })
 })

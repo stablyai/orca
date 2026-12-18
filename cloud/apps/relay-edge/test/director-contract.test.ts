@@ -34,8 +34,8 @@ beforeAll(async () => {
 
 // One Worker environment with real host objects; `fetchFrom(country)` is what a client's fetch
 // reaches from that country (the platform's request.cf.country).
-function director() {
-  const env: Record<string, unknown> = { ...baseEnv(signer.jwks), ...DIRECTOR_VARS }
+function director(vars: Record<string, string> = {}) {
+  const env: Record<string, unknown> = { ...baseEnv(signer.jwks), ...DIRECTOR_VARS, ...vars }
   const hosts = hostNamespace((ctx) => new HostRelay(ctx, env))
   env.HOST_RELAY = hosts.namespace
   const bodies: (string | null)[] = []
@@ -115,6 +115,38 @@ describe('desktop: POST /v1/assign through the shipped client', () => {
     const elsewhere = await assign(d).catch((e: unknown) => e)
     expect(elsewhere).toBeInstanceOf(RelayHttpError)
     expect(elsewhere).toMatchObject({ statusCode: 503, retryAfterMs: 30_000 })
+  })
+})
+
+// Parity with the legacy director's edgeAuthOrigin (cloud/apps/relay/src/edge-relay-route.ts).
+describe('desktop: POST /v1/assign authOrigin', () => {
+  const AUTH_ON = { DIRECTOR_FRONT_DOOR_AUTH: 'on' }
+  const rawAssign = async (d: Director, country: string, capabilities?: string) => {
+    const token = await signer.mint({ user: USER, host: HOST })
+    const headers: Record<string, string> = { authorization: `Bearer ${token}`, ...(capabilities ? { 'x-orca-host-capabilities': capabilities } : {}) }
+    const response = await d.fetchFrom(country)(`${DIRECTOR_URL}/v1/assign`, { method: 'POST', headers, body: JSON.stringify({ v: 1, relayHostId: HOST }) })
+    expect(response.status).toBe(200)
+    return response.json()
+  }
+
+  it('a front-door-auth-v1 desktop handed the front door gets it as authOrigin, through the shipped client', async () => {
+    const d = director(AUTH_ON)
+    expect(await assign(d, { fetch: d.fetchFrom('CN') })).toEqual({ v: 1, cellUrl: FRONT_DOOR_URL, assignmentEpoch: 1, lease: expect.any(String), authOrigin: FRONT_DOOR_URL })
+    expect(Object.keys(await rawAssign(d, 'CN', 'origin-alternates-v1, front-door-auth-v1')).sort()).toEqual(['assignmentEpoch', 'authOrigin', 'cellUrl', 'lease', 'v'])
+  })
+
+  it('no authOrigin key without the capability, off the front door, or with the flag off, unset or invalid', async () => {
+    const d = director(AUTH_ON)
+    expect(await rawAssign(d, 'CN')).not.toHaveProperty('authOrigin')
+    expect(await rawAssign(d, 'CN', 'origin-alternates-v1')).not.toHaveProperty('authOrigin')
+    expect(await rawAssign(d, 'US', 'front-door-auth-v1')).not.toHaveProperty('authOrigin')
+    // Invalid: reported, treated as off, and assign still answers.
+    for (const vars of [{}, { DIRECTOR_FRONT_DOOR_AUTH: 'off' }, { DIRECTOR_FRONT_DOOR_AUTH: 'yes' }]) {
+      const off = director(vars)
+      const raw = await rawAssign(off, 'CN', 'front-door-auth-v1')
+      expect(raw).toMatchObject({ cellUrl: FRONT_DOOR_URL })
+      expect(raw).not.toHaveProperty('authOrigin')
+    }
   })
 })
 

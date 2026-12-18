@@ -15,7 +15,7 @@ import { findLink, type ExternalConversationLinkStore } from './external-convers
 import { writeLinkFact } from './external-conversation-link-writes'
 import type { Bot } from '../../shared/bot-types'
 import { folderWorkspaceKey } from '../../shared/workspace/identity/workspace-scope'
-import { parseBotItemAskChoice } from '../bots/bot-item-question-origin-card'
+import { isBotItemAskChoicePostId } from '../bots/bot-item-question-origin-card'
 import {
   refused,
   type ConnectorMessage,
@@ -38,7 +38,10 @@ export type ConversationBots = {
   /** Records a choice press on an item's Needs-you Slack card; null when the press isn't one. */
   pressItemAsk?(input: {
     botId: string
-    link: Pick<ExternalConversationLink, 'source' | 'externalId' | 'sessionId' | 'paneKey' | 'bot'>
+    link: Pick<
+      ExternalConversationLink,
+      'source' | 'externalId' | 'sessionId' | 'paneKey' | 'bot' | 'muted' | 'slackPlace'
+    >
     deliveryId: string
     choice: ConnectorChoiceRef
     asker?: ConnectorAsker
@@ -69,11 +72,11 @@ export async function botChatFor(
   const found = findLink(store, key)
   // Ignore links owned by another bot so a moved connector opens this bot's own chat.
   const linked = found && (!found.link.bot || found.link.bot.botId === bot.botId) ? found : null
-  if (bot.kind === 'bot' && message.deliveryId && parseBotItemAskChoice(message.choice)) {
+  if (message.deliveryId && isBotItemAskChoicePostId(message.choice)) {
     if (signal?.aborted) {
       return refused('connectors_disabled')
     }
-    if (linked && bots.pressItemAsk) {
+    if (bot.kind === 'bot' && linked && bots.pressItemAsk) {
       const pressed = await bots.pressItemAsk({
         botId: bot.botId,
         link: linked.link,
@@ -84,9 +87,8 @@ export async function botChatFor(
       if (pressed) {
         return pressed
       }
-    } else if (!linked) {
-      return { outcome: 'accepted' }
     }
+    return refused('prompt_unsupported')
   }
   if (bot.kind === 'bot' && linked && linked.link.bot?.kind !== 'bot-chat') {
     const readTarget = bots.targetSelection

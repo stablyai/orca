@@ -69,7 +69,8 @@ export function VirtualizedList<TRow>({
   announceListPosition = false,
   hasUnloadedRows,
   stickyRowKeys,
-  stickyRowHeightPx = 0
+  stickyRowHeightPx = 0,
+  fixedRowHeight = false
 }: {
   rows: readonly TRow[]
   getRowKey: (row: TRow) => string
@@ -91,6 +92,8 @@ export function VirtualizedList<TRow>({
   stickyRowKeys?: ReadonlySet<string>
   // Height a pinned heading covers, so revealing a row never parks it underneath.
   stickyRowHeightPx?: number
+  // Skip ResizeObserver measurement when every row renders at estimateRowHeightPx.
+  fixedRowHeight?: boolean
 }): React.JSX.Element {
   const containerRef = useRef<HTMLDivElement>(null)
   // The row last revealed, and in which scroller, so a list that reattaches reveals again.
@@ -183,7 +186,8 @@ export function VirtualizedList<TRow>({
     scrollMargin,
     scrollPaddingStart: stickyIndexes.length > 0 ? stickyRowHeightPx : 0,
     // Threshold crossing first attaches the virtualizer; preserve current scroll position instead of its initial zero.
-    initialOffset: () => scrollElement?.scrollTop ?? 0
+    initialOffset: () => scrollElement?.scrollTop ?? 0,
+    useFlushSync: false
   })
 
   useLayoutEffect(() => {
@@ -242,7 +246,7 @@ export function VirtualizedList<TRow>({
         return (
           <div
             key={item.key}
-            ref={virtualizer.measureElement}
+            ref={fixedRowHeight ? undefined : virtualizer.measureElement}
             data-index={item.index}
             role={announceListPosition ? 'listitem' : undefined}
             aria-setsize={announceListPosition ? announcedSetSize : undefined}
@@ -250,7 +254,16 @@ export function VirtualizedList<TRow>({
             className={pinned ? 'sticky top-0 z-10 w-full' : 'absolute top-0 left-0 w-full'}
             // Item positions include scroller-wide scrollMargin; subtract it for container-relative placement.
             // The pinned heading stays in flow at the container top so `sticky` holds it against the scroller.
-            style={pinned ? undefined : { transform: `translateY(${item.start - scrollMargin}px)` }}
+            style={
+              pinned
+                ? undefined
+                : fixedRowHeight
+                  ? {
+                      height: item.size,
+                      transform: `translateY(${item.start - scrollMargin}px)`
+                    }
+                  : { transform: `translateY(${item.start - scrollMargin}px)` }
+            }
           >
             {renderRow(row)}
           </div>

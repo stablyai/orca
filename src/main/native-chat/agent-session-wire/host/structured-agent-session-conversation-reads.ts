@@ -211,14 +211,11 @@ export function createStructuredAgentSessionConversationReads(context: () => Rea
     supportsCreate: (location: AgentSessionExecutionLocation, agent: string) =>
       providerSupport.adapterSupportsCreate(context().deps.adapter, location, agent),
     knownAgentIds: () => providerSupport.knownAgentIds(context().deps),
-    subscribe: async (
+    subscribe: (
       input: AgentSessionSubscribeInput,
       background: { subscribe: (input: AgentSessionSubscribeInput) => Promise<() => void> }
-    ): Promise<() => void> => {
-      const unsubscribe = await background.subscribe(input)
-      atRestHistory.request(input.sessionId)
-      return unsubscribe
-    },
+    ): Promise<() => void> =>
+      atRestHistory.subscribe(input, (wrapped) => background.subscribe(wrapped)),
     revealSession: (id: string) => revealStructuredAgentSession(context().deps, id, openForReveal),
     sessionAgent: (id: string) => context().deps.store.getConversation(id)?.provider ?? null,
     /** After an out-of-turn options write, so an open tab re-reads the chat's options. */

@@ -409,31 +409,6 @@ it('retries a live gone report when its legacy lookup throws after settlement', 
   expect(readWorkerPresence(db, dispatch.id)?.report).toBeNull()
 })
 
-it.each(['continued', 'exhausted', 'dismissed'])(
-  'defers the cut worker report until retry is %s',
-  async (outcome) => {
-    const retry = Promise.withResolvers<boolean>()
-    const waiting = Promise.withResolvers<void>()
-    const report = runtime.reconcileWorkerStops(db, {
-      cutByLastRun: new Set([WORKER]),
-      lineageRoot: (id) => id,
-      open: async () => {},
-      lastOutput: () => undefined,
-      offeredCuts: async () => new Map([[WORKER, { cause: 'quit', turnId: 'cut' }]]),
-      cutOf: async (id, offered) => offered?.get(id) ?? null,
-      startRetryResult: () => {
-        waiting.resolve()
-        return retry.promise
-      }
-    })
-    await Promise.race([waiting.promise, report])
-    expect(db.getAllMessages(mailbox)).toHaveLength(0)
-    retry.resolve(outcome === 'continued')
-    await report
-    expect(db.getAllMessages(mailbox)).toHaveLength(outcome === 'continued' ? 0 : 1)
-  }
-)
-
 it('retries a report first recorded for a cut chat when its startup send fails', async () => {
   vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
   db.db.exec(`CREATE TEMP TRIGGER fail_cut_report BEFORE INSERT ON messages

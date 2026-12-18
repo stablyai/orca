@@ -1,10 +1,12 @@
 // Telegram attachment adapter (20 MB Bot API limit) on the shared inbound pipeline, and reply.md upload.
+import type { ConnectorStartInput } from '../external-conversations/external-conversation-types'
 import {
   formatInboundPromptWithAttachments,
   InboundAttachmentError,
   resolveInboundAttachments,
   type InboundAttachmentItem
 } from '../external-conversations/connector-inbound-attachments'
+import { telegramReplyAccount, type TelegramRoutedMessage } from './telegram-addressing'
 import { TelegramApiError, type TelegramMessage } from './telegram-api-types'
 import type { TelegramBotApiClient } from './telegram-bot-api'
 import {
@@ -104,7 +106,11 @@ export async function prepareInboundTelegramText(
   target: { chatId: number; kind: 'dm' | 'topic' | 'chain'; threadId?: number },
   parts: (string | undefined)[],
   claimNotices: () => Promise<boolean>,
-  options?: { agent?: string; ensureChat?: () => Promise<unknown> | undefined }
+  options?: {
+    agent?: string
+    ensureChat?: () => Promise<unknown> | undefined
+    signal?: AbortSignal
+  }
 ): Promise<{ text: string; images: string[] }> {
   const resolved = await resolveInboundAttachments(
     {
@@ -128,6 +134,9 @@ export async function prepareInboundTelegramText(
     msg,
     options
   )
+  if (options?.signal?.aborted) {
+    return { text: '', images: [] }
+  }
   const threadId = target.kind === 'topic' ? target.threadId : undefined
   // Claimed once per message, so a retried update does not post its skip notice again.
   if (resolved.notice && (await claimNotices())) {
@@ -171,4 +180,29 @@ export function sendReplyDocument(
     messageThreadId,
     replyToMessageId
   })
+}
+
+export function buildTelegramStartInput(
+  routed: TelegramRoutedMessage,
+  text: string,
+  images: string[]
+): ConnectorStartInput {
+  return {
+    agent: routed.bot.agent,
+    target: { kind: 'bot', botId: routed.bot.id },
+    prompt: text,
+    asker: {
+      userId: routed.senderId,
+      name: routed.senderName,
+      role: routed.role,
+      place: {
+        kind: routed.isDm ? 'direct_message' : 'group_message',
+        id: routed.message.chat.title ?? `@${routed.botRef.botUsername}`
+      },
+      text,
+      context: routed.context
+    },
+    reply: { account: telegramReplyAccount(routed.target.telegramBotId) },
+    ...(images.length > 0 ? { images } : {})
+  }
 }

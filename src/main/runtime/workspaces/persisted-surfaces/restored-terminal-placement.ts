@@ -45,6 +45,11 @@ export abstract class OrcaRuntimeWithRestoredTerminalPlacement extends LegacyWor
     scope: 'all' | ReadonlySet<string>
   } | null = null
   private stopFollowingProviderRebinds: (() => void) | null = null
+  private localPtyProviderStartupAwaiter: (() => Promise<void>) | null = null
+
+  setLocalPtyProviderStartupAwaiter(awaiter: (() => Promise<void>) | null): void {
+    this.localPtyProviderStartupAwaiter = awaiter
+  }
 
   /** Serialize startup, window, attach and provider-rebind placement; a call during a pass queues another so late terminals are included. Optional workspace scope supports sweeps. */
   placeUnshownLiveTerminals(worktreeId?: string): Promise<LiveTerminalPlacement> {
@@ -116,6 +121,13 @@ export abstract class OrcaRuntimeWithRestoredTerminalPlacement extends LegacyWor
     // A sweep's pass leaves other workspaces, and their panes, as they are.
     if (scope === 'all') {
       await this.unbindPanesFromOtherWorkspacesTerminals()
+    }
+    // Wait for local provider startup before concluding this host lacks persistent local PTYs.
+    if (!this.canRecoverPersistentLocalPtysFn()) {
+      const startup =
+        this.localPtyProviderStartupAwaiter?.() ??
+        this.ptyController?.awaitLocalPtyProviderStartup?.()
+      await startup?.catch(() => {})
     }
     // A host that keeps no local terminals across restarts has none to find.
     if (!this.canRecoverPersistentLocalPtysFn()) {

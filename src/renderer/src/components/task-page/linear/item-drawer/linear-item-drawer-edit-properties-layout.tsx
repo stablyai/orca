@@ -7,6 +7,7 @@ import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover
 import { cn } from '@/lib/class-names'
 import { getLinearStateMarkerStyle } from '@/components/task-page/linear/issues/linear-state-pill-style'
 import { LinearPriorityIcon } from '@/components/task-page/linear/issues/linear-priority-icon'
+import { LinearIssueDueDate } from '../issues/linear-issue-due-date'
 import { getLinearPriorityLabel } from '@/components/task-page/task-page-localized-options'
 import { translate } from '@/i18n/i18n'
 import type { Translate } from '@/i18n/use-translate'
@@ -288,6 +289,7 @@ export function renderLinearIssuePropertiesLayout(
               </div>
             </PopoverContent>
           </Popover>
+          <LinearIssueDueDate dueDate={controller.dueDate} stateType={localState.type} expanded />
         </div>
       </section>
 

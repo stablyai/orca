@@ -18,8 +18,6 @@ const NORMALIZED_SUBMODULE_PUSH_FAILURE_PATTERN =
   /(?:^|:\s)((?:Submodule '([^'\n]+)'|A submodule) (?:(has remote changes)\. Pull inside the submodule, then try again\.|could not be pushed\. Resolve the submodule push error, then try again\.))(?:$|\s)/i
 const DIVERGENT_PULL_RECONCILIATION_PATTERN =
   /Need to specify how to reconcile divergent branches|divergent branches and need to specify how to reconcile them/i
-// Why: anchor to Git's fatal: diagnostic line so commit subjects or filenames containing the phrase cannot mask conflicts or overwrite blocks.
-const FAST_FORWARD_ONLY_PULL_REFUSAL_PATTERN = /(?:^|\r?\n)fatal:\s+Not possible to fast-forward\b/i
 // Why: these args already pin a reconcile strategy; the merge fallback must not override an explicit choice like --ff-only.
 const RECONCILIATION_PULL_ARG_PATTERN =
   /^(--rebase|--no-rebase|--ff-only|--ff|--no-ff|--merge|-r)(=|$)/
@@ -228,16 +226,15 @@ export function pullArgsSpecifyReconciliation(pullArgs: string[]): boolean {
 
 // Git 2.27+ divergent-pull refusal without repo policy can retry historical merge behavior.
 // This depends on repo config/branch state, not a stable host capability.
-export async function runPullWithDivergenceFallback(
+export async function runPullWithDivergenceFallback<T>(
   pullArgs: string[],
-  runPull: (effectiveArgs: string[]) => Promise<void>
-): Promise<void> {
+  runPull: (effectiveArgs: string[]) => Promise<T>
+): Promise<T> {
   try {
-    await runPull(pullArgs)
+    return await runPull(pullArgs)
   } catch (error) {
     if (!pullArgsSpecifyReconciliation(pullArgs) && isDivergentPullReconciliationError(error)) {
-      await runPull([...MERGE_RECONCILIATION_PULL_ARGS, ...pullArgs])
-      return
+      return runPull([...MERGE_RECONCILIATION_PULL_ARGS, ...pullArgs])
     }
     throw error
   }
@@ -252,12 +249,10 @@ export function isExecKilledError(error: unknown): boolean {
   return killed === true || (typeof signal === 'string' && signal.length > 0)
 }
 
-export type GitRemoteOperation = 'push' | 'pull' | 'fast-forward' | 'fetch' | 'upstream'
+export type GitRemoteOperation = 'push' | 'pull' | 'fetch' | 'upstream'
 
 export const GIT_AUTHENTICATION_FAILED_MESSAGE =
   'Authentication failed. Check your remote credentials.'
-export const GIT_PULL_FAST_FORWARD_ONLY_MESSAGE =
-  'Your git pull is set to fast-forward only. Run git pull --no-rebase --no-ff in a terminal to merge.'
 
 export function normalizeGitErrorMessage(error: unknown, operation?: GitRemoteOperation): string {
   if (!(error instanceof Error)) {
@@ -319,10 +314,6 @@ export function normalizeGitErrorMessage(error: unknown, operation?: GitRemoteOp
 
   if (raw.includes('untracked working tree files would be overwritten')) {
     return 'Pull would overwrite untracked files. Move, remove, or add them before pulling.'
-  }
-
-  if (operation === 'pull' && FAST_FORWARD_ONLY_PULL_REFUSAL_PATTERN.test(raw)) {
-    return GIT_PULL_FAST_FORWARD_ONLY_MESSAGE
   }
 
   return extractDiagnosticLine(raw)

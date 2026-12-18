@@ -18,14 +18,12 @@ export function dropTabOutsideWindow(event: PointerEvent, data: unknown): boolea
     if (model?.scope !== 'tab') {
       return
     }
-    if (target === null) {
-      return model.canMoveToNewWindow
-        ? moveTabToNewWindow(model.workspace, model.tabId, point)
-        : undefined
-    }
-    if (model.destinations.some(({ windowKey }) => windowKey === target)) {
+    if (target !== null && model.destinations.some(({ windowKey }) => windowKey === target)) {
       return moveTabsToWindow(model.workspace, [model.tabId], target)
     }
-    return undefined
+    // A window that cannot take this tab falls back to opening a new tab window at the drop point.
+    return model.canMoveToNewWindow
+      ? moveTabToNewWindow(model.workspace, model.tabId, point)
+      : undefined
   })
 }

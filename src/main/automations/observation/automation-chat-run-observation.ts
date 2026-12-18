@@ -1,5 +1,6 @@
 import type { AgentJournalSnapshot } from '../../../shared/agent-session/journal/agent-session-journal-types'
 import type { AgentSessionSendResult } from '../../../shared/agent-session/agent-session-wire'
+import { journalRowReplyText } from '../../../shared/agent-session/view/messages/antigravity-invented-user-turn'
 import { agentJournalSubmissionKey } from '../../../shared/agent-session/journal/agent-session-journal-item-key'
 import {
   readAgentJournalTurn,
@@ -88,7 +89,7 @@ function observationForResolvedRun(
     }
     for (const block of item.body.blocks) {
       if (block.type === 'text') {
-        buffer.append(`${block.text}\n`)
+        buffer.append(`${journalRowReplyText(item.itemId, 'assistant', block.text)}\n`)
       }
     }
   }

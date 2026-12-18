@@ -1,5 +1,4 @@
 import type { GitUpstreamStatus } from '../status/git-status-types'
-import { GitConfigSnapshotKeyNotFoundError } from '../commands/git-config-snapshot-runner'
 
 export type GitUpstreamDivergedProbeMode = 'exact' | 'fast'
 
@@ -38,10 +37,7 @@ export function preserveVerifiedDivergenceFields(
     ...next,
     behindCommitsArePatchEquivalent: prev.behindCommitsArePatchEquivalent,
     ...(prev.hasPatchIdCollision ? { hasPatchIdCollision: true } : {}),
-    ...(prev.pushesToUpstream ? { pushesToUpstream: true } : {}),
-    ...(next.pullFastForwardOnly === undefined && prev.pullFastForwardOnly !== undefined
-      ? { pullFastForwardOnly: prev.pullFastForwardOnly }
-      : {})
+    ...(prev.pushesToUpstream ? { pushesToUpstream: true } : {})
   }
 }
 
@@ -69,36 +65,4 @@ export function hasUpstreamPatchIdCollision(status: GitUpstreamStatus | undefine
 // Create PR auto-prepare can fast-forward only behind-only branches with no local unique commits; share eligibility with intent resolution.
 export function isBehindOnlyUpstream(status: GitUpstreamStatus | undefined): boolean {
   return status?.hasUpstream === true && status.ahead === 0 && status.behind > 0
-}
-
-function isMissingGitConfigKeyError(error: unknown): boolean {
-  if (error instanceof GitConfigSnapshotKeyNotFoundError) {
-    return true
-  }
-  if (!error || typeof error !== 'object' || !('code' in error) || error.code !== 1) {
-    return false
-  }
-  const stderr = 'stderr' in error && typeof error.stderr === 'string' ? error.stderr.trim() : ''
-  return stderr.length === 0
-}
-
-/** True when Git refuses divergent merges on pull (pull.ff=only, or merge.ff=only with pull.ff unset); undefined on unreadable config. */
-export async function isPullFastForwardOnly(
-  runGit: (args: string[]) => Promise<{ stdout: string }>
-): Promise<boolean | undefined> {
-  // Check pull.ff key presence first: even empty pull.ff="" overrides merge.ff=only.
-  try {
-    const { stdout } = await runGit(['config', '--get', 'pull.ff'])
-    return stdout.trim() === 'only'
-  } catch (error) {
-    if (!isMissingGitConfigKeyError(error)) {
-      return undefined
-    }
-  }
-  try {
-    const { stdout } = await runGit(['config', '--get', 'merge.ff'])
-    return stdout.trim() === 'only'
-  } catch (error) {
-    return isMissingGitConfigKeyError(error) ? false : undefined
-  }
 }

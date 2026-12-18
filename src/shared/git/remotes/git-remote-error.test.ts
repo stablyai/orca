@@ -1,6 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import {
-  GIT_PULL_FAST_FORWARD_ONLY_MESSAGE,
   formatSubmodulePushFailureDetail,
   isNoUpstreamError,
   normalizeGitErrorMessage,
@@ -60,32 +59,6 @@ describe('normalizeGitErrorMessage', () => {
       )
     }
   )
-
-  it('returns actionable guidance for pull fast-forward-only refusals while keeping fast-forward verbatim', () => {
-    const error = new Error(
-      "Command failed: git pull\nhint: Diverging branches can't be fast-forwarded\nfatal: Not possible to fast-forward, aborting.\n"
-    )
-
-    expect(normalizeGitErrorMessage(error, 'pull')).toBe(GIT_PULL_FAST_FORWARD_ONLY_MESSAGE)
-    expect(normalizeGitErrorMessage(error, 'fast-forward')).toBe(
-      'fatal: Not possible to fast-forward, aborting.'
-    )
-
-    // Unanchored mentions in commit subjects or filenames must not mask rebase conflicts or local-change refusals.
-    const rebaseConflict = new Error(
-      'Command failed: git rebase refs/orca/rebase/test\nerror: could not apply 602bfd4... Handle "Not possible to fast-forward" in pull\n'
-    )
-    expect(normalizeGitErrorMessage(rebaseConflict, 'pull')).toBe(
-      'error: could not apply 602bfd4... Handle "Not possible to fast-forward" in pull'
-    )
-
-    const overwriteBlock = new Error(
-      'Command failed: git pull\nerror: Your local changes to the following files would be overwritten by merge:\n\tNot possible to fast-forward.md\nPlease commit your changes or stash them before you merge.\n'
-    )
-    expect(normalizeGitErrorMessage(overwriteBlock, 'pull')).toBe(
-      'Pull would overwrite local changes. Commit, stash, or discard them before pulling.'
-    )
-  })
 
   it.each([
     'https://user:sec\x1b[1 qret@example.com/repo.git',
@@ -470,9 +443,10 @@ describe('runPullWithDivergenceFallback', () => {
       if (effectiveArgs.length === 0) {
         throw divergentError
       }
+      return 'retry stderr'
     })
 
-    await runPullWithDivergenceFallback([], runPull)
+    await expect(runPullWithDivergenceFallback([], runPull)).resolves.toBe('retry stderr')
 
     expect(calls).toEqual([[], ['--no-rebase']])
     expect(runPull).toHaveBeenCalledTimes(2)

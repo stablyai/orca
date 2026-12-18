@@ -1,5 +1,4 @@
 import { memo } from 'react'
-import { useTranslation } from 'react-i18next'
 import { shallow } from '@/store/shallow'
 import type { GitFileStatus } from '../../../../../shared/git/status/git-status-types'
 import type { OpenFile } from '../../../store/slices/editor/types/open-file'
@@ -105,8 +104,6 @@ function TabBarItemRow({
   gitStatus
 }: TabBarItemRowProps): React.JSX.Element {
   const t = useTranslate()
-  // Why: the tabs' labels come from `translate()`, which a skipped render would leave in the old language.
-  useTranslation()
   const liveTerminalTitle = useLiveTerminalTabTitle(
     item.type === 'terminal' ? item.id : null,
     item.type === 'terminal' ? item.data.title : ''

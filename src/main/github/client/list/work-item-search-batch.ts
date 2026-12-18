@@ -214,12 +214,13 @@ async function executeSearches(batch: PendingSearch[]): Promise<void> {
     const selections = batch.map(({ request }, index) => searchSelection(request, index))
     const query = `query { ${selections.join('\n')} rateLimit { cost } }`
     // One response cache owns age; a gh cache hit would otherwise renew an older response.
-    const args = ['api', 'graphql', '-f', `query=${query}`]
+    const args = ['api', 'graphql', '-F', 'query=@-']
     let envelope: Envelope
     try {
       const { stdout } = await ghExecFileAsync(args, {
         ...options,
         env: batch[0].environment,
+        stdin: query,
         idempotent: true
       })
       envelope = envelopeSchema.parse(JSON.parse(stdout))

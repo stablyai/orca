@@ -55,8 +55,8 @@ function AutoRenameBranchFromWorkControl(): JSX.Element {
         <Switch
           checked={enabled}
           aria-label={t(
-            'auto.components.contextual.tours.ContextualTourControl.186eecc34f',
-            'Auto-name workspace from first agent message'
+            'auto.components.contextual.tours.ContextualTourControl.731c5573df',
+            'Auto-name from first message'
           )}
           onCheckedChange={() => {
             toggleAutoRenameBranchFromWork({
