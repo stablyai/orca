@@ -41,6 +41,10 @@ import {
   agentLaunchTabViewerRule,
   type AgentLaunchView
 } from './agent-launch-tab-publication'
+import {
+  AGENT_PROFILE_OPTION_ID,
+  supportsAgentProfileChat
+} from '../../../../../shared/agent-launch/profiles/agent-profiles'
 
 /** Replay-safe launches keep the nested attach in the same stable caller namespace as the launch. */
 export function agentLaunchSurfaceFactory(
@@ -69,24 +73,39 @@ export function agentLaunchSurfaceFactory(
       signal
     }) => {
       const sessionId = requested ?? createOrcaSessionId(randomUUID)
+      const rawProfile =
+        options?.[AGENT_PROFILE_OPTION_ID] ?? chatOptions?.[AGENT_PROFILE_OPTION_ID]
+      const profile =
+        typeof rawProfile === 'string' && supportsAgentProfileChat(agent) ? rawProfile : undefined
       const supported = supportedStructuredSeedOptions(
         agent,
         narrowStructuredLaunchSeedOptions(options)
       )
       const seeded =
         chatOptions ??
-        (supported.model
-          ? supportedStructuredSeedOptions(
-              agent,
-              structuredLaunchModelSeedOptions(
-                context.runtime.requireStore().getSettings(),
-                agent,
-                { ...supported, model: supported.model }
-              )
-            )
-          : Object.keys(supported).length > 0
+        (profile !== undefined
+          ? Object.keys(supported).length > 0
             ? supported
-            : undefined)
+            : undefined
+          : supported.model
+            ? supportedStructuredSeedOptions(
+                agent,
+                structuredLaunchModelSeedOptions(
+                  context.runtime.requireStore().getSettings(),
+                  agent,
+                  { ...supported, model: supported.model }
+                )
+              )
+            : Object.keys(supported).length > 0
+              ? supported
+              : undefined)
+      const createOptions =
+        seeded || profile !== undefined
+          ? {
+              ...seeded,
+              ...(profile !== undefined ? { [AGENT_PROFILE_OPTION_ID]: profile } : {})
+            }
+          : undefined
       // A client that creates chats without starting them starts this one on its first message.
       const atRest =
         firstMessage !== undefined ||
@@ -120,8 +139,10 @@ export function agentLaunchSurfaceFactory(
         person: callerTabPerson(context.callerScope),
         stampsActsFor: true,
         author: chatAuthorOf(context.callerScope),
-        ...(seeded?.model ? { optionsMode: 'replace-model-selection' as const } : {}),
-        ...(seeded ? { options: seeded } : {}),
+        ...(seeded?.model || profile !== undefined
+          ? { optionsMode: 'replace-model-selection' as const }
+          : {}),
+        ...(createOptions ? { options: createOptions } : {}),
         ...(tabId ? { tabId } : {}),
         ...(atRest ? { atRest: true as const } : {}),
         ...(firstMessage ? { firstMessage } : {}),

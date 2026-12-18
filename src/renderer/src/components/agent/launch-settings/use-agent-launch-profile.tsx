@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react'
 import {
   AGENT_PROFILE_OPTION_ID,
+  supportsAgentProfileChat,
   supportsAgentProfiles
 } from '../../../../../shared/agent-launch/profiles/agent-profiles'
 import type { AgentDedicatedChoices } from '../../../../../shared/agent-launch/choices/agent-launch-choices'
@@ -39,16 +40,17 @@ export function useAgentLaunchProfile({
   onEdit: (edit: AgentPickerEdit) => void
 }): AgentLaunchProfileControl {
   const profileAgent = supportsAgentProfiles(entry.agent) ? entry.agent : undefined
-  const enabled = Boolean(
-    profileAgent && entry.surfaces.includes('terminal') && !switcher && !browsing
-  )
+  const enabled = Boolean(profileAgent && !switcher && !browsing)
   const profiles = useAgentProfiles(entry, enabled)
   const selectedProfile = profileAgent
     ? (state.argumentsView.choices.options?.[AGENT_PROFILE_OPTION_ID] ??
       state.effectiveChoices.options?.[AGENT_PROFILE_OPTION_ID])
     : undefined
   const launchEntry: AgentPickerEntry =
-    profileAgent && selectedProfile && entry.surfaces.includes('terminal')
+    profileAgent &&
+    selectedProfile &&
+    !supportsAgentProfileChat(profileAgent) &&
+    entry.surfaces.includes('terminal')
       ? { ...entry, surfaces: ['terminal'], defaultSurface: 'terminal' }
       : entry
   const profileRow =

@@ -19,7 +19,11 @@ import {
   findCatalogModel,
   getAgentSessionOptionLaunchCatalog
 } from '../../agent-session/options/agent-session-option-catalog'
-import { AGENT_PROFILE_OPTION_ID, supportsAgentProfiles } from '../profiles/agent-profiles'
+import {
+  AGENT_PROFILE_OPTION_ID,
+  supportsAgentProfileChat,
+  supportsAgentProfiles
+} from '../profiles/agent-profiles'
 
 export type AgentPickerEdit =
   | { kind: 'choice'; patch: AgentChoicePatch }
@@ -269,6 +273,7 @@ export function applyAgentPickerEdit(
     edit.kind === 'choice' &&
     typeof edit.patch.options?.[AGENT_PROFILE_OPTION_ID] === 'string' &&
     supportsAgentProfiles(entry.agent) &&
+    !supportsAgentProfileChat(entry.agent) &&
     entry.surfaces.includes('terminal')
   return profilePicked ? { ...next, surface: 'terminal' } : next
 }

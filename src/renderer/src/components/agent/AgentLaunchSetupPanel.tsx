@@ -291,6 +291,11 @@ export function AgentLaunchSetupPanel(props: AgentLaunchSetupPanelProps) {
           ) : (
             <div className={isSwitcher ? 'shrink-0' : 'shrink-0 px-2 pt-2 pb-1'}>{searchInput}</div>
           )}
+          {profile.profileRow ? (
+            <div className="shrink-0 border-b border-border px-2.5 py-1.5">
+              {profile.profileRow}
+            </div>
+          ) : null}
           {!installed && !searching ? (
             <AgentLaunchInstallPrompt entry={entry} />
           ) : (

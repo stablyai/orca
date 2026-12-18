@@ -1,4 +1,12 @@
-import { StructuredAgentSessionCreateUnknownOutcomeError } from './structured-agent-session-launch-errors'
+import {
+  StructuredAgentSessionCreateRefusalError,
+  StructuredAgentSessionCreateUnknownOutcomeError
+} from './structured-agent-session-launch-errors'
+import { abandonStructuredAgentSessionLaunchIntent } from './structured-agent-session-launch-abandon'
+import {
+  AGENT_PROFILE_OPTION_ID,
+  supportsAgentProfileChat
+} from '../../../../../shared/agent-launch/profiles/agent-profiles'
 import {
   structuredLaunchCompatibleOptions,
   structuredLaunchRequestedOptions
@@ -44,14 +52,27 @@ export function prepareStructuredLaunchCreateMessage(
   if (intent.createPrepared) {
     return
   }
+  const profile =
+    !intent.params.forkFrom && supportsAgentProfileChat(intent.agent)
+      ? intent.explicitLaunchOptions?.[AGENT_PROFILE_OPTION_ID]
+      : undefined
+  if (
+    profile !== undefined &&
+    (intent.createMessageSupport !== true || !hostTakesExplicitOptions)
+  ) {
+    abandonStructuredAgentSessionLaunchIntent(intent)
+    throw new StructuredAgentSessionCreateRefusalError(
+      'Update Orca on the execution host to open a chat with a profile.'
+    )
+  }
   if (!hostTakesExplicitOptions) {
     omitStructuredLaunchPermissionMode(state)
   }
   // Options without a model overlay the host's remembered model selection.
   const optionsMode: StructuredAgentSessionCreateParams['optionsMode'] =
     !intent.params.forkFrom &&
-    hostTakesExplicitOptions &&
-    state.selection.explicit?.model !== undefined
+    ((hostTakesExplicitOptions && state.selection.explicit?.model !== undefined) ||
+      profile !== undefined)
       ? 'replace-model-selection'
       : undefined
   if (intent.createMessageSupport !== true) {
@@ -75,10 +96,12 @@ export function prepareStructuredLaunchCreateMessage(
     state,
     firstMessage !== undefined
   )
-  const options =
+  const compatible =
     requested && state.selection.explicit && !optionsMode
       ? structuredLaunchCompatibleOptions(intent.agent, requested)
       : requested
+  const options =
+    profile !== undefined ? { ...compatible, [AGENT_PROFILE_OPTION_ID]: profile } : compatible
   const params = {
     ...intent.params,
     ...(firstMessage

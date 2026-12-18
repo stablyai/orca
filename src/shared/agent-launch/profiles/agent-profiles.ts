@@ -29,6 +29,20 @@ export function supportsAgentProfiles(agent: string): agent is AgentProfileAgent
   return agent === 'hermes' || agent === 'codex' || agent === 'omp'
 }
 
+/** Agents whose native chats take a launch profile; Codex chat profiles belong to #69702. */
+export function supportsAgentProfileChat(agent: string): agent is 'hermes' | 'omp' {
+  return agent === 'hermes' || agent === 'omp'
+}
+
+/** A saved or launch-supplied profile for an agent whose chat can start on it. */
+export function agentChatProfile(agent: string, value: unknown): string | undefined {
+  if (!supportsAgentProfileChat(agent) || typeof value !== 'string') {
+    return undefined
+  }
+  const profile = value.trim()
+  return isAgentProfileName(agent, profile) ? profile : undefined
+}
+
 export function isAgentProfileName(agent: AgentProfileAgent, name: string): boolean {
   switch (agent) {
     case 'hermes':

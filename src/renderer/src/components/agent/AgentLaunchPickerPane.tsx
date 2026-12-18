@@ -17,6 +17,7 @@ import {
   type AgentPickerEntry,
   type AgentPickerSurface
 } from '../../../../shared/agent-launch/picker/agent-launch-picker'
+import { supportsAgentProfileChat } from '../../../../shared/agent-launch/profiles/agent-profiles'
 import type { AgentLaunchPickerDropdownProps } from './AgentLaunchPickerDropdown'
 
 type Agent = AgentPickerEntry['agent']
@@ -71,7 +72,7 @@ export function AgentLaunchPickerPane(
   }
   const profileSelected = Boolean(agentPickerSelectedProfile(setup.draft))
   const openEntry: AgentPickerEntry =
-    profileSelected && entry.surfaces.includes('terminal')
+    profileSelected && !supportsAgentProfileChat(entry.agent) && entry.surfaces.includes('terminal')
       ? { ...entry, surfaces: ['terminal'], defaultSurface: 'terminal' }
       : entry
   // The surface Enter and a model pick open with: the one switched on under Open in, if offered here.

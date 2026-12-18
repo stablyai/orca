@@ -4,14 +4,11 @@ import { agentPickerLaunchChoices } from './agent-launch-picker-effective-choice
 import { codexChatPickDefaults } from './agent-launch-picker-codex-defaults'
 import { agentPickerPanelArguments } from './agent-launch-picker-arguments'
 import { agentPickerArgumentsKnown } from './agent-launch-picker-authority'
+import { withoutAgentProfileInputs } from './agent-launch-picker-profile-inputs'
 
 import { agentPickerOptions } from './agent-launch-picker-catalog'
 import { projectAgentLaunchInputViews } from '../choices/agent-launch-profile'
-import type {
-  AgentChoicePatch,
-  AgentDedicatedChoices,
-  AgentLaunchInputViews
-} from '../choices/agent-launch-choices'
+import type { AgentChoicePatch, AgentDedicatedChoices } from '../choices/agent-launch-choices'
 import {
   reconcileAgentChoiceArgs,
   reconcileAgentChoiceArgsDetailed
@@ -33,6 +30,7 @@ import type { CurrentActionSelection } from '../../source-control/ai/recipes/sou
 import {
   AGENT_PROFILE_OPTION_ID,
   isAgentProfileName,
+  supportsAgentProfileChat,
   supportsAgentProfiles
 } from '../profiles/agent-profiles'
 
@@ -162,24 +160,6 @@ function withoutAgentProfileOptions(choices: AgentDedicatedChoices): AgentDedica
   return { ...rest, ...(Object.keys(options).length > 0 ? { options } : {}) }
 }
 
-function withoutAgentProfileInputs(inputs: AgentLaunchInputViews): AgentLaunchInputViews {
-  const strip = (options: Readonly<Record<string, string>> | undefined) => {
-    if (!options || !(AGENT_PROFILE_OPTION_ID in options)) {
-      return options
-    }
-    const { [AGENT_PROFILE_OPTION_ID]: _profile, ...rest } = options
-    return Object.keys(rest).length > 0 ? rest : undefined
-  }
-  const sessionOptions = strip(inputs.sessionOptions)
-  const chatSessionOptions = strip(inputs.chatSessionOptions)
-  const { sessionOptions: _session, chatSessionOptions: _chat, ...rest } = inputs
-  return {
-    ...rest,
-    ...(sessionOptions ? { sessionOptions } : {}),
-    ...(chatSessionOptions ? { chatSessionOptions } : {})
-  }
-}
-
 /** The named profile a launch draft holds, when the agent and value allow it. */
 export function agentPickerSelectedProfile(draft: AgentPickerDraft): string | undefined {
   const profile = draft.choices.options?.[AGENT_PROFILE_OPTION_ID]
@@ -188,12 +168,17 @@ export function agentPickerSelectedProfile(draft: AgentPickerDraft): string | un
     : undefined
 }
 
-/** Profile launches are terminal-only until a chat host accepts one. */
+/** Agents without chat profiles keep a profile selection on the terminal surface. */
 export function agentPickerLaunchSurface<Surface extends AgentPickerSurface | undefined>(
   draft: AgentPickerDraft | undefined,
   requested: Surface
 ): Surface | 'terminal' {
-  return requested === 'chat' && draft && agentPickerSelectedProfile(draft) ? 'terminal' : requested
+  return requested === 'chat' &&
+    draft &&
+    agentPickerSelectedProfile(draft) &&
+    !supportsAgentProfileChat(draft.agent)
+    ? 'terminal'
+    : requested
 }
 
 export function agentPickerLaunchInputs(draft: AgentPickerDraft, entry?: AgentPickerEntry) {
@@ -232,7 +217,9 @@ export function agentPickerLaunchInputs(draft: AgentPickerDraft, entry?: AgentPi
     sourceKeys: current?.context.literalKeys,
     permissionContext: entry?.terminal.permissionMode
   })
-  return draft.surface === 'chat' ? withoutAgentProfileInputs(inputs) : inputs
+  return draft.surface === 'chat' && !supportsAgentProfileChat(draft.agent)
+    ? withoutAgentProfileInputs(inputs)
+    : inputs
 }
 
 export function agentPickerFreshLaunchInputs(
@@ -241,7 +228,9 @@ export function agentPickerFreshLaunchInputs(
   entry?: AgentPickerEntry
 ) {
   const inputs = agentPickerFreshLaunchSurfaceInputs(draft, destination, entry)
-  return destination.surface === 'chat' ? withoutAgentProfileInputs(inputs) : inputs
+  return destination.surface === 'chat' && !supportsAgentProfileChat(draft.agent)
+    ? withoutAgentProfileInputs(inputs)
+    : inputs
 }
 
 function agentPickerFreshLaunchSurfaceInputs(

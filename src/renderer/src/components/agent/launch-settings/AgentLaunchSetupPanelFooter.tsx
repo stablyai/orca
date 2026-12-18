@@ -68,7 +68,6 @@ export function AgentLaunchSetupPanelFooter({
       <AgentLaunchSetupSelectFooter
         {...{ entry, draft, optionRows, currentModel, installed, searching, disabled }}
         {...{ density, onEdit, optionWriteInFlight }}
-        profileRow={profile.profileRow}
         effortSlot={isSwitcher ? null : effortSlot}
       >
         {children}
@@ -91,7 +90,6 @@ export function AgentLaunchSetupPanelFooter({
       <AgentLaunchSetupFooter
         ref={footer}
         entry={profile.launchEntry}
-        profileRow={profile.profileRow}
         terminalBlocked={terminalBlocked}
         disabled={disabled}
         onLaunch={(surface: AgentPickerSurface, prompt) => {
