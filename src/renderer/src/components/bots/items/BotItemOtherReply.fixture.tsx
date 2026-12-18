@@ -1,10 +1,15 @@
 import { defineFixture } from '../../../component-fixtures/component-fixture'
 import { fixtureCos } from '../../../component-fixtures/fixture-bot-panel'
 import { makeTestBotItem } from '../../../../../shared/bots/bot-item.test-fixture'
+import {
+  getDefaultSettings,
+  getDefaultVoiceSettings
+} from '../../../../../shared/orca-profiles/constants'
 import { BotItemCommentCard } from './BotItemCommentCard'
 
 const bot = { ...fixtureCos, name: 'Release helper' }
 const item = makeTestBotItem(571, { title: 'Prepare the release notes', status: 'needs_you' })
+const defaults = getDefaultSettings('/home/fixture')
 
 function PendingQuestion(): React.JSX.Element {
   return (
@@ -87,6 +92,18 @@ export const otherPasted = defineFixture({
       )
       field.dispatchEvent(new InputEvent('input', { bubbles: true, inputType: 'insertFromPaste' }))
     }
+  },
+  render: () => <PendingQuestion />
+})
+
+/** Other… row with voice on so the compact `NativeChatDictationButton` mounts (focus-ring checks). */
+export const otherDictation = defineFixture({
+  width: 340,
+  store: { settings: { ...defaults, voice: { ...getDefaultVoiceSettings(), enabled: true } } },
+  interact: (frame) => {
+    frame
+      .querySelector<HTMLButtonElement>('button[aria-label="Start dictation"]')
+      ?.focus({ preventScroll: true })
   },
   render: () => <PendingQuestion />
 })
