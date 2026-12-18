@@ -617,3 +617,59 @@ it('recognizes completed own topic writes during overlapping peer turns without 
   ])
   expect((await deletedOrArchiveTopic.plan())?.text).toContain(BOT_FAILED_TURN_LESSON_NOTE)
 })
+
+it('resolves shell apply_patch paths against explicit cwd/workdir and preceding cd commands', async () => {
+  const applyPatchOutput = payload('Success. Updated the following files:\nM memory/deploy.md\n')
+  const topicPatch = (path: string) =>
+    `apply_patch <<'EOF'\n*** Begin Patch\n*** Update File: ${path}\n@@\n-old\n+new\n*** End Patch\nEOF`
+  const shellPatch = (cmd: string, extra: Record<string, unknown> = {}): AgentJournalItemBody => ({
+    kind: 'tool-call',
+    name: 'exec_command',
+    input: { cmd, ...extra },
+    state: 'completed',
+    output: applyPatchOutput
+  })
+
+  // Patch applied with cwd/workdir in another project must NOT suppress the reminder.
+  for (const extra of [{ cwd: '/other/project' }, { workdir: '/other/project' }]) {
+    const otherCwd = harness()
+    await otherCwd.start()
+    await otherCwd.plan()
+    await otherCwd.endTurn([
+      OWNER_MESSAGE,
+      failedTool(),
+      shellPatch(topicPatch('memory/deploy.md'), extra)
+    ])
+    expect((await otherCwd.plan())?.text).toContain(BOT_FAILED_TURN_LESSON_NOTE)
+  }
+
+  // Patch preceded by `cd /other/project`, wrapped `bash -lc`, or a dynamic `cd "$DIR"` must NOT suppress.
+  for (const cmd of [
+    `cd /other/project && ${topicPatch('memory/deploy.md')}`,
+    `bash -lc "cd /other/project && ${topicPatch('memory/deploy.md')}"`,
+    `cd "$OTHER_DIR" && ${topicPatch('memory/deploy.md')}`,
+    `cd .. && ${topicPatch('memory/deploy.md')}`,
+    `env -C /other/project ${topicPatch('memory/deploy.md')}`
+  ]) {
+    const cdAway = harness()
+    await cdAway.start()
+    await cdAway.plan()
+    await cdAway.endTurn([OWNER_MESSAGE, failedTool(), shellPatch(cmd)])
+    expect((await cdAway.plan())?.text).toContain(BOT_FAILED_TURN_LESSON_NOTE)
+  }
+
+  // Patch run inside the bot folder (directly, after a subshell cd, via `cd memory`, or `cd` back) DOES suppress.
+  for (const [cmd, extra] of [
+    [topicPatch('memory/deploy.md'), { cwd: FOLDER }],
+    [`(cd /other/project && ls) && ${topicPatch('memory/deploy.md')}`, {}],
+    [`cd memory && ${topicPatch('deploy.md')}`, {}],
+    [`cd '${FOLDER}' && ${topicPatch('memory/deploy.md')}`, { cwd: '/other/project' }],
+    [`cd /other/project && ${topicPatch(`${FOLDER}/memory/deploy.md`)}`, {}]
+  ] as const) {
+    const inBotHome = harness()
+    await inBotHome.start()
+    await inBotHome.plan()
+    await inBotHome.endTurn([OWNER_MESSAGE, failedTool(), shellPatch(cmd, extra)])
+    expect(await inBotHome.plan()).toBeNull()
+  }
+})

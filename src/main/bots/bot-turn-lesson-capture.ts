@@ -1,6 +1,6 @@
 // Post-turn check for unrecorded tool failures: nudges the next owner turn once to capture any
 // durable lesson in MEMORY.md, memory/<topic>.md, or skills/<name>/SKILL.md.
-import { isAbsolute, relative, resolve, win32 } from 'node:path'
+import { relative, resolve, win32 } from 'node:path'
 import type {
   AgentJournalMessageItem,
   AgentJournalRenderItem
@@ -11,8 +11,12 @@ import { editFilesFromToolPair } from '../../shared/native-chat/tools/native-cha
 import { editFilesFromPatchText } from '../../shared/native-chat/tools/native-chat-edit-patch-files'
 import { comparableLocalPath } from '../filesystem/comparable-local-path'
 import { carriesBotFirstRunRules } from './bot-turn-first-run'
+import {
+  isAbsoluteForContext,
+  isWinPathContext,
+  toolEffectiveBaseDir
+} from './bot-turn-shell-workdir'
 
-const WINDOWS_PATH = /^[a-zA-Z]:[\\/]|^\\\\/
 const DIRECT_PATH_TOOLS = new Set(['Edit', 'MultiEdit', 'Write', 'str_replace'])
 
 export const BOT_FAILED_TURN_LESSON_NOTE =
@@ -31,27 +35,36 @@ const stringField = (record: unknown, key: string): string | null => {
 function relativeSubpathParts(
   folder: string,
   subdir: 'skills' | 'memory',
-  filePath: string | null
+  filePath: string | null,
+  baseDir: string | null = folder
 ): string[] | null {
   if (!filePath) {
     return null
   }
-  const isWin = process.platform === 'win32' || WINDOWS_PATH.test(folder)
+  if (baseDir === null && !isAbsoluteForContext(folder, filePath)) {
+    return null
+  }
+  const isWin = isWinPathContext(folder)
+  const effectiveBase = baseDir ?? folder
   const resolved = isWin
-    ? win32.resolve(folder, filePath).toLowerCase()
-    : comparableLocalPath(resolve(folder, filePath))
+    ? win32.resolve(effectiveBase, filePath).toLowerCase()
+    : comparableLocalPath(resolve(effectiveBase, filePath))
   const root = isWin
     ? win32.resolve(folder, subdir).toLowerCase()
     : comparableLocalPath(resolve(folder, subdir))
   const rel = isWin ? win32.relative(root, resolved) : relative(root, resolved)
-  if (!rel || rel.startsWith('..') || (isWin ? win32.isAbsolute(rel) : isAbsolute(rel))) {
+  if (!rel || rel.startsWith('..') || isAbsoluteForContext(folder, rel)) {
     return null
   }
   return rel.split(/[\\/]/)
 }
 
-function isBotOwnSkillPath(folder: string, filePath: string | null): boolean {
-  const parts = relativeSubpathParts(folder, 'skills', filePath)
+function isBotOwnSkillPath(
+  folder: string,
+  filePath: string | null,
+  baseDir: string | null = folder
+): boolean {
+  const parts = relativeSubpathParts(folder, 'skills', filePath, baseDir)
   return (
     parts !== null &&
     parts.length === 2 &&
@@ -60,8 +73,12 @@ function isBotOwnSkillPath(folder: string, filePath: string | null): boolean {
   )
 }
 
-function isBotOwnTopicPath(folder: string, filePath: string | null): boolean {
-  const parts = relativeSubpathParts(folder, 'memory', filePath)
+function isBotOwnTopicPath(
+  folder: string,
+  filePath: string | null,
+  baseDir: string | null = folder
+): boolean {
+  const parts = relativeSubpathParts(folder, 'memory', filePath, baseDir)
   if (!parts || parts.length !== 1) {
     return false
   }
@@ -78,11 +95,14 @@ export function hasFailedToolCall(rows: readonly AgentJournalRenderItem[]): bool
 
 function touchedBotOwnPath(
   rows: readonly AgentJournalRenderItem[],
+  folder: string,
   allRows: readonly AgentJournalRenderItem[],
-  hits: (path: string | null) => boolean
+  hits: (path: string | null, baseDir: string | null) => boolean
 ): boolean {
-  const landedWrite = (file: { path: string; changeKind: string }): boolean =>
-    file.changeKind !== 'deleted' && hits(file.path)
+  const landedWrite = (
+    file: { path: string; changeKind: string },
+    baseDir: string | null
+  ): boolean => file.changeKind !== 'deleted' && hits(file.path, baseDir)
   // ACP emits companion diff rows before a tool call finishes; require positive completion evidence
   // for the owning call (checked across `allRows` so a completed call opened before `since` counts).
   const completedCalls = new Set(
@@ -103,12 +123,12 @@ function touchedBotOwnPath(
         ? null
         : editFilesFromPatchText(body.patch.head, body.path, true, body.paths)
       if (parsed && parsed.length > 0) {
-        if (parsed.some(landedWrite)) {
+        if (parsed.some((file) => landedWrite(file, folder))) {
           return true
         }
         continue
       }
-      if (body.paths ? body.paths.some(hits) : hits(body.path)) {
+      if (body.paths ? body.paths.some((path) => hits(path, folder)) : hits(body.path, folder)) {
         return true
       }
       continue
@@ -116,6 +136,7 @@ function touchedBotOwnPath(
     if (body.kind !== 'tool-call' || body.state !== 'completed') {
       continue
     }
+    const baseDir = toolEffectiveBaseDir(body.name, body.input, folder)
     const files = editFilesFromToolPair({
       name: body.name,
       input: body.input,
@@ -123,14 +144,14 @@ function touchedBotOwnPath(
       ...(body.output ? { result: { output: body.output.head } } : {})
     })
     if (files && files.length > 0) {
-      if (files.some(landedWrite)) {
+      if (files.some((file) => landedWrite(file, baseDir))) {
         return true
       }
       continue
     }
     if (
       DIRECT_PATH_TOOLS.has(body.name) &&
-      hits(stringField(body.input, 'file_path') ?? stringField(body.input, 'path'))
+      hits(stringField(body.input, 'file_path') ?? stringField(body.input, 'path'), baseDir)
     ) {
       return true
     }
@@ -144,7 +165,9 @@ export function touchedBotOwnSkill(
   folder: string,
   allRows: readonly AgentJournalRenderItem[] = rows
 ): boolean {
-  return touchedBotOwnPath(rows, allRows, (path) => isBotOwnSkillPath(folder, path))
+  return touchedBotOwnPath(rows, folder, allRows, (path, baseDir) =>
+    isBotOwnSkillPath(folder, path, baseDir)
+  )
 }
 
 /** True when the turn wrote or kept a bot-owned topic file strictly under `<folder>/memory/<topic>.md`. */
@@ -153,7 +176,9 @@ export function touchedBotOwnTopic(
   folder: string,
   allRows: readonly AgentJournalRenderItem[] = rows
 ): boolean {
-  return touchedBotOwnPath(rows, allRows, (path) => isBotOwnTopicPath(folder, path))
+  return touchedBotOwnPath(rows, folder, allRows, (path, baseDir) =>
+    isBotOwnTopicPath(folder, path, baseDir)
+  )
 }
 
 /** State transition for `lessonCapturePending` at turn end; empty when stale or unrelated. */
