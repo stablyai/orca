@@ -472,5 +472,25 @@ describe('starting worker terminal observation before handover binding', () => {
 
     readiness.reject(new Error('aborted'))
     await firstStart
+
+    // A definitive readiness failure must not backfill identity over the competing active owner.
+    const fencedAfterFailure = await callFederationMethod(
+      ORCHESTRATION_FEDERATION_CONTROL_METHODS,
+      'orchestration.federationShow',
+      { dispatchId: firstId },
+      showCtx
+    )
+    expect(fencedAfterFailure).toMatchObject({
+      terminal: null,
+      observation: { status: 'identity_changed', exactWorker: false }
+    })
+    await expect(
+      callFederationMethod(
+        ORCHESTRATION_FEDERATION_CONTROL_METHODS,
+        'orchestration.federationReadOutput',
+        { dispatchId: firstId },
+        showCtx
+      )
+    ).rejects.toMatchObject({ code: 'worker_identity_changed' })
   })
 })

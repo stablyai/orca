@@ -9,6 +9,21 @@ const PRE_BIND_OBSERVATION_STATES: ReadonlySet<string> = new Set([
   'abandoned'
 ])
 
+/** True when another active local dispatch or remote attachment already owns this pane. */
+export function hasCompetingActivePaneOwner(
+  db: OrchestrationDb,
+  dispatchId: string,
+  terminalHandle: string,
+  paneKey: string
+): boolean {
+  const activeLocal = db.findActiveDispatchForAssignee(terminalHandle, paneKey)
+  if (activeLocal && activeLocal.id !== dispatchId) {
+    return true
+  }
+  const activeRemote = db.findActiveRemoteAttachmentForPane(paneKey)
+  return Boolean(activeRemote && activeRemote.dispatch_id !== dispatchId)
+}
+
 /** Match owned created-terminal custody for an unbound pre-handover worker without granting bound reporting authority. */
 export function matchesPreBindWorkerCustody(
   db: OrchestrationDb,
@@ -28,16 +43,14 @@ export function matchesPreBindWorkerCustody(
   ) {
     return false
   }
-  // Fence pre-bind custody against any other active local or remote owner of the same pane.
-  const activeLocal = db.findActiveDispatchForAssignee(
-    params.recordedTerminalHandle,
-    params.paneKey
-  )
-  if (activeLocal && activeLocal.id !== params.dispatchId) {
-    return false
-  }
-  const activeRemote = db.findActiveRemoteAttachmentForPane(params.paneKey)
-  if (activeRemote && activeRemote.dispatch_id !== params.dispatchId) {
+  if (
+    hasCompetingActivePaneOwner(
+      db,
+      params.dispatchId,
+      params.recordedTerminalHandle,
+      params.paneKey
+    )
+  ) {
     return false
   }
   const resource = db.getWorkerTerminalResourceByOwner(params.dispatchId)
@@ -74,6 +87,31 @@ export function isObservedWorkerProcessCurrent(
     dispatchId: params.dispatchId,
     state: worker.state,
     recordedTerminalHandle: worker.agent_terminal_handle,
+    paneKey: params.paneKey,
+    processIncarnation: params.processIncarnation
+  })
+}
+
+/** Terminal inspection identity check: accepts bound attachment identity or owned created custody before readiness binds it. */
+export function isObservedRemoteAttachmentProcessCurrent(
+  this: OrchestrationDb,
+  params: {
+    dispatchId: string
+    paneKey: string | null
+    processIncarnation: string | null
+  }
+): boolean {
+  if (this.isRemoteAttachmentProcessCurrent(params)) {
+    return true
+  }
+  const attachment = this.getRemoteDispatchAttachment(params.dispatchId)
+  if (!attachment || attachment.pane_key || attachment.process_incarnation) {
+    return false
+  }
+  return matchesPreBindWorkerCustody(this, {
+    dispatchId: params.dispatchId,
+    state: attachment.state,
+    recordedTerminalHandle: attachment.terminal_handle,
     paneKey: params.paneKey,
     processIncarnation: params.processIncarnation
   })

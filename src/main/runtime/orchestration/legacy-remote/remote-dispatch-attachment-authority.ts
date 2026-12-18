@@ -1,7 +1,10 @@
 import type { RemoteDispatchAttachmentRow } from '../db/orchestration-records'
 import { OrchestrationError } from '../orchestration-error'
 import { isEquivalentPaneKey } from '../db/pane-key-match'
-import { matchesPreBindWorkerCustody } from '../db/worker-dispatch/worker-observed-process'
+import {
+  hasCompetingActivePaneOwner,
+  isObservedRemoteAttachmentProcessCurrent
+} from '../db/worker-dispatch/worker-observed-process'
 import type { OrchestrationDb } from '../db/orchestration-db'
 
 export function prepareRemoteAttachmentAuthority(
@@ -214,7 +217,19 @@ export function failRemoteAttachment(
     const attachment = this.getRemoteDispatchAttachment(dispatchId) as RemoteDispatchAttachmentRow
     if (!unknown) {
       const resource = this.getWorkerTerminalResourceByOwner(dispatchId)
-      if (resource && resource.terminal_handle === attachment.terminal_handle) {
+      if (
+        resource &&
+        resource.ownership_state === 'owned' &&
+        resource.release_state !== 'released' &&
+        resource.terminal_handle === attachment.terminal_handle &&
+        (!resource.pane_key ||
+          !hasCompetingActivePaneOwner(
+            this,
+            dispatchId,
+            resource.terminal_handle,
+            resource.pane_key
+          ))
+      ) {
         this.db
           .prepare(
             `UPDATE remote_dispatch_attachments
@@ -252,31 +267,6 @@ export function isRemoteAttachmentProcessCurrent(
     attachment.process_incarnation &&
     attachment.process_incarnation === params.processIncarnation
   )
-}
-
-/** Terminal inspection identity check: accepts bound attachment identity or owned created custody before readiness binds it. */
-export function isObservedRemoteAttachmentProcessCurrent(
-  this: OrchestrationDb,
-  params: {
-    dispatchId: string
-    paneKey: string | null
-    processIncarnation: string | null
-  }
-): boolean {
-  if (this.isRemoteAttachmentProcessCurrent(params)) {
-    return true
-  }
-  const attachment = this.getRemoteDispatchAttachment(params.dispatchId)
-  if (!attachment || attachment.pane_key || attachment.process_incarnation) {
-    return false
-  }
-  return matchesPreBindWorkerCustody(this, {
-    dispatchId: params.dispatchId,
-    state: attachment.state,
-    recordedTerminalHandle: attachment.terminal_handle,
-    paneKey: params.paneKey,
-    processIncarnation: params.processIncarnation
-  })
 }
 
 export type RemoteDispatchAttachmentAuthorityMethods = {
