@@ -205,6 +205,13 @@
   {
     "filePath": "mobile/src/diagnostics/mobile-feedback-post.ts",
     "kind": "object-property:error",
+    "text": "request failed",
+    "dynamic": false,
+    "count": 1
+  },
+  {
+    "filePath": "mobile/src/diagnostics/mobile-feedback-post.ts",
+    "kind": "object-property:error",
     "text": "status",
     "dynamic": true,
     "count": 1
