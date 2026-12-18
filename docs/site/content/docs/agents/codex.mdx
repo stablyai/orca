@@ -21,7 +21,7 @@ Many Codex users run multiple accounts to stretch rate limits. Orca's account sw
 
 ## System default vs extra accounts
 
-**System default** uses your real `~/.codex` login (the same home a bare `codex` outside Orca would use). Extra accounts Orca manages get their own home under Orca's account data so credentials and rollouts stay isolated. New Codex launches follow the active account. Open Codex chats move to it before their next message; a manual switch leaves already-running terminal sessions on the home they started with until you restart them. With **Switch accounts automatically** enabled, Orca can restart eligible Codex terminals and workers on a confirmed usage limit after the current turn ends.
+**System default** uses your real `~/.codex` login (the same home a bare `codex` outside Orca would use). Each extra account Orca manages has its own home under Orca's account data for credentials. Orca shares session history by default; see [Mirrored Codex home files](#mirrored-codex-home-files) below to turn sharing off. New Codex launches follow the active account. Open Codex chats move to it before their next message; a manual switch leaves already-running terminal sessions on the home they started with until you restart them. With **Switch accounts automatically** enabled, Orca can restart eligible Codex terminals and workers on a confirmed usage limit after the current turn ends.
 
 ## Mirrored Codex home files
 
