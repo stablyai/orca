@@ -4,7 +4,7 @@ import {
   ChecksDetailPollingPolicy,
   nextChecksPollBackoffMs
 } from '../../../../../../shared/github/checks/checks-detail-polling-policy'
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import {
   gitLabPipelineJobsToPRChecks,
   gitLabPipelineToPRCheck
@@ -26,10 +26,24 @@ import { isWslDistroNotRunningRefusal } from '../../../../../../shared/remote-ru
 import { translate } from '@/i18n/i18n'
 import { runWithFinally } from '@/lib/run-with-finally'
 import type { GitLabProjectRef } from '../../../../../../shared/gitlab/gitlab-types'
+import {
+  admitGitLabDetailRead,
+  commitGitLabDetailReadOwner,
+  isLatestGitLabDetailRead,
+  releaseGitLabDetailReadLoading,
+  retireGitLabDetailReadOwner
+} from './gitlab-detail-read-owner'
 
 export type ChecksPanelPollingInput = Pick<
   ChecksPanelContextState,
-  'activeGitLabReview' | 'hostedReviewCacheKey' | 'pr' | 'prCacheKey' | 'prNumber'
+  | 'activeGitLabReview'
+  | 'gitLabDetailReadOwnerKey'
+  | 'gitLabDetailReadOwnerRef'
+  | 'hostedReviewCacheKey'
+  | 'pr'
+  | 'prCacheKey'
+  | 'prNumber'
+  | 'setGitLabDetailLoadingOwnerKey'
 > &
   Pick<
     ChecksPanelControllerState,
@@ -76,7 +90,40 @@ export function useChecksPanelPolling(model: ChecksPanelPollingInput) {
     pr?.prRepo?.host,
     activeGitLabReview ? hostedReviewCacheKey : prCacheKey
   ])
-  const gitLabDetailsLoadingGenerationRef = useRef(0)
+  const {
+    gitLabDetailReadOwnerKey,
+    gitLabDetailReadOwnerRef,
+    gitLabProjectRefRef,
+    setChecksLoading,
+    setCommentsLoading,
+    setGitLabDetailLoadingOwnerKey
+  } = model
+  // Commit-time GitLab read owner: a discarded render can't open an epoch, and cleanup (owner change,
+  // unmount, Strict Mode replay) retires it with no state writes after disposal.
+  useLayoutEffect(() => {
+    const owner = gitLabDetailReadOwnerRef.current
+    const { ownerChanged, clearLoading } = commitGitLabDetailReadOwner(
+      owner,
+      gitLabDetailReadOwnerKey
+    )
+    if (ownerChanged) {
+      // Job traces must not resolve against the previous owner's (possibly fork) project.
+      gitLabProjectRefRef.current = null
+    }
+    if (clearLoading) {
+      setChecksLoading(false)
+      setCommentsLoading(false)
+      setGitLabDetailLoadingOwnerKey(null)
+    }
+    return () => retireGitLabDetailReadOwner(owner)
+  }, [
+    gitLabDetailReadOwnerKey,
+    gitLabDetailReadOwnerRef,
+    gitLabProjectRefRef,
+    setChecksLoading,
+    setCommentsLoading,
+    setGitLabDetailLoadingOwnerKey
+  ])
   const fetchChecks = useCallback(
     async ({
       force = false,
@@ -209,6 +256,8 @@ export function useChecksPanelPolling(model: ChecksPanelPollingInput) {
         asyncResultKeyRef,
         activeWorktree,
         isCurrentAsyncResult,
+        gitLabDetailReadOwnerKey,
+        gitLabDetailReadOwnerRef,
         gitLabProjectRefRef,
         setChecks,
         setChecksError,
@@ -216,6 +265,7 @@ export function useChecksPanelPolling(model: ChecksPanelPollingInput) {
         setComments,
         setCommentsError,
         setCommentsLoading,
+        setGitLabDetailLoadingOwnerKey,
         pollIntervalRef,
         prevChecksRef
       } = modelRef.current
@@ -243,15 +293,26 @@ export function useChecksPanelPolling(model: ChecksPanelPollingInput) {
       ) {
         return
       }
-      if (commitAsCurrent) {
+      // The model this request is routed from must be the committed owner's; a read routed from a
+      // model that owner already replaced still goes out as before but can't publish or own loading.
+      const owner = gitLabDetailReadOwnerRef.current
+      const ticket = admitGitLabDetailRead(owner, gitLabDetailReadOwnerKey)
+      if (ticket && commitAsCurrent) {
         asyncResultKeyRef.current = requestKey
       }
-      const loadingGeneration = gitLabDetailsLoadingGenerationRef.current + 1
-      gitLabDetailsLoadingGenerationRef.current = loadingGeneration
-      setChecksLoading(true)
-      setCommentsLoading(true)
+      if (ticket) {
+        setChecksLoading(true)
+        setCommentsLoading(true)
+        setGitLabDetailLoadingOwnerKey(gitLabDetailReadOwnerKey)
+      }
+      // Only the latest read admitted for the live owner may publish; the caller's guards still apply.
+      const canPublish = (): boolean =>
+        ticket !== null &&
+        isLatestGitLabDetailRead(owner, ticket) &&
+        isRequestCurrent?.() !== false &&
+        isCurrentAsyncResult(requestKey)
       const reportGitLabError = (err: unknown): void => {
-        if (isRequestCurrent?.() === false || !isCurrentAsyncResult(requestKey)) {
+        if (!canPublish()) {
           return
         }
         if (!isWslDistroNotRunningRefusal(err)) {
@@ -275,7 +336,7 @@ export function useChecksPanelPolling(model: ChecksPanelPollingInput) {
               projectRef: targetProjectRef,
               background
             })
-            if (isRequestCurrent?.() === false || !isCurrentAsyncResult(requestKey)) {
+            if (!canPublish()) {
               return
             }
             if (details === null) {
@@ -304,12 +365,12 @@ export function useChecksPanelPolling(model: ChecksPanelPollingInput) {
           }
         },
         () => {
-          if (
-            gitLabDetailsLoadingGenerationRef.current === loadingGeneration &&
-            isCurrentAsyncResult(requestKey)
-          ) {
+          // Loading belongs to the read that claimed it in its still-live owner, whether or not a
+          // caller guard declined its publication; an older or replaced read never clears it.
+          if (ticket && releaseGitLabDetailReadLoading(owner, ticket)) {
             setChecksLoading(false)
             setCommentsLoading(false)
+            setGitLabDetailLoadingOwnerKey(null)
           }
         }
       )
