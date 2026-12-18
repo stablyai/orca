@@ -41,7 +41,7 @@ export async function getCommitCompare(
   if (!isSafeCommitRef(commitId)) {
     return invalidResult()
   }
-  const worktreePath = await resolveNestedRepoPath(worktreeRoot, repoSubpath)
+  const worktreePath = await resolveNestedRepoPath(worktreeRoot, repoSubpath, options)
   if (!worktreePath) {
     return invalidResult()
   }

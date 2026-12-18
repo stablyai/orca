@@ -13,7 +13,14 @@ import { readGitCommandFailureStderr } from '../../../../shared/git/commands/git
 import { GitBlameResultCache } from './git-blame-result-cache'
 import { addWslEnvKeys } from '../../../../shared/shell/wsl/wsl-env'
 import { realpathAcrossWslDriveMount } from '../../../wsl/filesystem/wsl-unc-drive-fs-path'
-import { containedRelativePath } from '../nested-repo/resolve-nested-repo-path'
+import {
+  containedRelativePath,
+  hostGitPath,
+  NON_BARE_PROBE_ARGS,
+  readGitEntryDir,
+  readNonBareProbe,
+  routedGitReadOptions
+} from '../nested-repo/resolve-nested-repo-path'
 
 const UNAVAILABLE: GitBlameResult = { kind: 'unavailable' }
 
@@ -38,7 +45,11 @@ export async function getBlame(
   }
   // Unshallowing keeps HEAD but changes blame, so shallowness is part of the baseline identity.
   const baseline = head.shallow ? `${head.oid}+shallow` : head.oid
-  const repoSubpath = await resolveRepoSubpath(worktreePath, fileDir, head.prefix)
+  const owner = await resolveRepoOwner(worktreePath, fileDir, head, options)
+  if (owner.kind === 'rejected') {
+    return UNAVAILABLE
+  }
+  const { repoSubpath } = owner
   if (baseline === knownHeadOid) {
     return { kind: 'unchanged', repoSubpath }
   }
@@ -67,41 +78,73 @@ function withRepoSubpath(result: GitBlameResult, repoSubpath: string | null): Gi
   return result.kind === 'ready' ? { ...result, repoSubpath } : result
 }
 
+type RepoOwner = { kind: 'ok'; repoSubpath: string | null } | { kind: 'rejected' }
+
 /**
  * The owning repo's root relative to the worktree, '/'-separated. Git reports the prefix from the
  * physical directory, so the root is found there too: an in-tree symlink may lead into a nested
- * repo. Null (the commit opens at the root) when the root is outside the worktree or can't be resolved.
+ * repo. A null subpath (the commit opens at the root) when the root is outside the worktree or
+ * can't be resolved. Rejected when a root inside the worktree has no `.git` entry naming the gitdir
+ * Git found: a tracked bare repo faking a worktree via `core.worktree`, which Git < 2.38 allows.
  */
-async function resolveRepoSubpath(
+async function resolveRepoOwner(
   worktreePath: string,
   fileDir: string,
-  prefix: string
-): Promise<string | null> {
+  head: { prefix: string; gitDir: string },
+  options: GitRuntimeOptions
+): Promise<RepoOwner> {
+  let realRoot: string
+  let repoRoot: string
   try {
-    const [realDir, realRoot] = await Promise.all([
+    const [realDir, root] = await Promise.all([
       realpathAcrossWslDriveMount(fileDir),
       realpathAcrossWslDriveMount(worktreePath)
     ])
-    let repoRoot = realDir
-    for (const segment of prefix.split('/')) {
+    realRoot = root
+    repoRoot = realDir
+    for (const segment of head.prefix.split('/')) {
       if (segment) {
         repoRoot = dirname(repoRoot)
       }
     }
-    return await containedRelativePath(realRoot, repoRoot)
   } catch {
-    return null
+    return { kind: 'rejected' }
   }
+  const entryDir = await readGitEntryDir(repoRoot, options)
+  if (!entryDir) {
+    return { kind: 'rejected' }
+  }
+  try {
+    const [realEntryDir, realGitDir] = await Promise.all([
+      realpathAcrossWslDriveMount(entryDir),
+      realpathAcrossWslDriveMount(head.gitDir)
+    ])
+    if ((await containedRelativePath(realEntryDir, realGitDir)) !== '') {
+      return { kind: 'rejected' }
+    }
+  } catch {
+    return { kind: 'rejected' }
+  }
+  const repoSubpath = await containedRelativePath(realRoot, repoRoot)
+  return { kind: 'ok', repoSubpath }
 }
 
 async function resolveHead(
   fileDir: string,
   options: GitRuntimeOptions
-): Promise<{ oid: string; commonDir: string; prefix: string; shallow: boolean } | null> {
+): Promise<{
+  oid: string
+  commonDir: string
+  gitDir: string
+  prefix: string
+  shallow: boolean
+} | null> {
   try {
+    const routed = routedGitReadOptions(fileDir, options)
     const { stdout } = await gitExecFileAsync(
       [
-        'rev-parse',
+        ...NON_BARE_PROBE_ARGS,
+        '--git-dir',
         '--git-common-dir',
         '--show-prefix',
         '--is-shallow-repository',
@@ -109,20 +152,23 @@ async function resolveHead(
         '--quiet',
         'HEAD^{commit}'
       ],
-      gitReadOptionsForWorktree(fileDir, options)
+      routed
     )
     // The prefix line is empty at the repo root, so split without trimming inner lines.
-    const [commonDir, prefix, shallow, oid] = stdout
-      .replace(/\r/g, '')
-      .replace(/\n$/, '')
-      .split('\n')
-    if (!commonDir || prefix === undefined || !oid) {
+    const answer = readNonBareProbe(stdout)
+    if (answer === null) {
+      return null
+    }
+    const eol = stdout.includes('\r\n') ? '\r\n' : '\n'
+    const [gitDir, commonDir, prefix, shallow, oid] = answer.split(eol)
+    if (!gitDir || !commonDir || prefix === undefined || !oid) {
       return null
     }
     const isAbsolute = /^([a-zA-Z]:)?[\\/]/.test(commonDir)
     return {
       oid,
       prefix,
+      gitDir: hostGitPath(gitDir, fileDir, routed),
       commonDir: isAbsolute ? commonDir : `${fileDir}/${commonDir}`,
       shallow: shallow === 'true'
     }
