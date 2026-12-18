@@ -1,5 +1,6 @@
 import { defineFixture } from '../../../component-fixtures/component-fixture'
 import { stubBots } from '../../../component-fixtures/fixture-bots'
+import { getDefaultSettings } from '../../../../../shared/orca-profiles/constants'
 import type { AutomationBotTarget } from '../../../../../shared/automations/automation-definition'
 import type { Bot } from '../../../../../shared/bot-types'
 import type { BotChatRow } from '../../../../../shared/bots/bot-chat-row'
@@ -46,6 +47,8 @@ const chats: BotChatRow[] = [
   chat('chat-untitled', null, 26 * 60),
   chat('chat-flaky', 'Flaky test triage', 4 * 24 * 60, true)
 ]
+// English whatever the machine's language, so shots compare.
+const store = { settings: { ...getDefaultSettings('/tmp'), uiLanguage: 'en' as const } }
 const base: AutomationBotTarget = { botId: bot.id, runsIn: 'new', resultsTo: 'chat' }
 
 function Form({ target }: { target: AutomationBotTarget }) {
@@ -81,12 +84,14 @@ async function openRunsIn(frame: HTMLElement): Promise<void> {
 
 export const menuOpen = defineFixture({
   width: 340,
+  store,
   setup: withChats(chats),
   render: () => <Form target={base} />,
   interact: openRunsIn
 })
 export const pickedChat = defineFixture({
   width: 340,
+  store,
   setup: withChats(chats),
   render: () => (
     <Form
@@ -100,6 +105,7 @@ export const pickedChat = defineFixture({
 })
 export const deletedChat = defineFixture({
   width: 340,
+  store,
   setup: withChats(chats),
   render: () => (
     <Form
@@ -110,6 +116,7 @@ export const deletedChat = defineFixture({
 })
 export const closedChat = defineFixture({
   width: 340,
+  store,
   setup: withChats(chats),
   render: () => (
     <Form
@@ -123,6 +130,7 @@ export const closedChat = defineFixture({
 })
 export const readFailed = defineFixture({
   width: 340,
+  store,
   setup: withChats(null),
   render: () => <Form target={base} />,
   interact: openRunsIn
