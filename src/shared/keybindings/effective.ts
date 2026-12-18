@@ -12,7 +12,7 @@ import {
   getLegacySearchBindings,
   isDigitIndexActionId
 } from './definitions'
-import { keybindingConflictIdentities } from './matching-key'
+import { getKeybindingConflictIdentity, keybindingConflictIdentities } from './matching-key'
 import {
   normalizeKeybindingWithOptions,
   normalizeOptionsForAction,
@@ -65,6 +65,15 @@ export function getDefaultBindings(
   return normalized.slice()
 }
 
+// macOS routes Cmd+V to Paste even when the terminal paste shortcut is cleared.
+export function isReservedQuitBinding(binding: string, platform: NodeJS.Platform): boolean {
+  return (
+    platform === 'darwin' &&
+    getKeybindingConflictIdentity(binding, platform) ===
+      getKeybindingConflictIdentity('Cmd+V', platform)
+  )
+}
+
 function getConfiguredBindings(
   actionId: KeybindingActionId,
   platform: NodeJS.Platform,
@@ -85,6 +94,9 @@ function getConfiguredBindings(
       return canonical
     }
     return override.flatMap((binding) => {
+      if (actionId === 'app.quit' && isReservedQuitBinding(binding, platform)) {
+        return []
+      }
       const normalized = normalizeKeybindingWithOptions(
         binding,
         normalizeOptionsForAction(actionId)

@@ -1,6 +1,9 @@
 import { BrowserWindow } from 'electron'
-import { isRendererShortcutRecorderFocused } from '../window/renderer-focus-mirror'
-import { appMenuShortcutHint } from './app-menu-shortcut-hint'
+import {
+  isRendererShortcutRecorderFocused,
+  isRendererTerminalInputFocused
+} from '../window/renderer-focus-mirror'
+import { appMenuShortcutHint, menuAccelerators } from './app-menu-shortcut-hint'
 import { translateMain } from '../i18n/main-i18n'
 
 // The label is localized, so E2E finds the item by id.
@@ -8,6 +11,7 @@ const QUIT_AND_STOP_ALL_SESSIONS_MENU_ITEM_ID = 'quit-and-stop-all-sessions'
 
 export type AppMenuQuitHandlers = {
   onQuit: () => void
+  isTerminalFirst?: () => boolean
   /** Confirm, then quit with every terminal session stopped; omitted where the item must not show (serve mode). */
   onQuitAndStopAllSessions?: () => void
 }
@@ -29,30 +33,56 @@ export function quitAndStopAllSessionsMenuText(): Pick<
 /** Quit Completely (when offered) directly above Quit, so Quit stays the last entry. */
 export function createAppMenuQuitItems(
   handlers: AppMenuQuitHandlers,
-  bindings: readonly string[],
+  getBindings: () => readonly string[],
   macAppName?: string
 ): Electron.MenuItemConstructorOptions[] {
   const label =
     macAppName === undefined
       ? translateMain('menu.exit', 'Exit')
       : translateMain('menu.quitApp', `Quit ${macAppName}`, { appName: macAppName })
-  // macOS still needs a key equivalent when every window is minimized or a native panel has focus.
-  const quitItem: Electron.MenuItemConstructorOptions = {
-    ...appMenuShortcutHint(label, bindings, process.platform, process.platform === 'darwin'),
-    click: (_item, window, event) => {
+  const bindings = getBindings()
+  const [primary, ...alternates] =
+    process.platform === 'darwin' ? menuAccelerators(bindings, process.platform) : []
+  const click: NonNullable<Electron.MenuItemConstructorOptions['click']> = (
+    item,
+    window,
+    event
+  ) => {
+    if (event?.triggeredByAccelerator) {
+      // A failed menu rebuild must never leave a cleared Quit shortcut live.
       if (
-        event?.triggeredByAccelerator &&
-        window instanceof BrowserWindow &&
-        isRendererShortcutRecorderFocused(window.webContents)
+        !item.accelerator ||
+        !menuAccelerators(getBindings(), process.platform).includes(item.accelerator)
       ) {
         return
       }
-      handlers.onQuit()
+      if (window instanceof BrowserWindow) {
+        const contents = window.webContents
+        if (
+          isRendererShortcutRecorderFocused(contents) ||
+          (!event.metaKey &&
+            isRendererTerminalInputFocused(contents) &&
+            handlers.isTerminalFirst?.())
+        ) {
+          return
+        }
+      }
     }
+    handlers.onQuit()
   }
+  // macOS needs every key equivalent when no app window can route the shortcut.
+  const quitItems: Electron.MenuItemConstructorOptions[] = [
+    ...alternates.map((accelerator) => ({ label, accelerator, visible: false, click })),
+    {
+      ...(primary
+        ? { label, accelerator: primary }
+        : appMenuShortcutHint(label, bindings, process.platform)),
+      click
+    }
+  ]
   const { onQuitAndStopAllSessions } = handlers
   if (!onQuitAndStopAllSessions) {
-    return [quitItem]
+    return quitItems
   }
   return [
     {
@@ -61,6 +91,6 @@ export function createAppMenuQuitItems(
       // No accelerator: macOS reserves ⌥⌘Q for "Quit and Keep Windows", the opposite intent.
       click: () => onQuitAndStopAllSessions()
     },
-    quitItem
+    ...quitItems
   ]
 }

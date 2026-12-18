@@ -52,23 +52,25 @@ function toMenuAccelerator(binding: string, platform: NodeJS.Platform): string |
   return parts.join('+')
 }
 
-/** Window shortcuts own the key unless the menu explicitly registers it. */
+export function menuAccelerators(bindings: readonly string[], platform: NodeJS.Platform): string[] {
+  const accelerators = bindings.map((binding) => toMenuAccelerator(binding, platform))
+  return [...new Set(accelerators.filter((value) => value !== null))]
+}
+
+/** Display only. Window shortcuts own the key. */
 export function appMenuShortcutHint(
   label: string,
   bindings: readonly string[],
-  platform: NodeJS.Platform,
-  registerAccelerator = false
+  platform: NodeJS.Platform
 ): ShortcutHintMenuItemFields {
   if (!bindings.length) {
     return { label }
   }
   // Chromium views draw a label tab as a literal arrow (#34491). Show the first binding natively.
-  if (platform !== 'darwin' || registerAccelerator) {
-    const accelerator = bindings
-      .map((binding) => toMenuAccelerator(binding, platform))
-      .find((value) => value !== null)
+  if (platform !== 'darwin') {
+    const [accelerator] = menuAccelerators(bindings, platform)
     if (accelerator) {
-      return { label, accelerator, registerAccelerator }
+      return { label, accelerator, registerAccelerator: false }
     }
   }
   const hint = formatKeybindingList(bindings, platform)
