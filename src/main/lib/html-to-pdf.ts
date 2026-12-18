@@ -9,7 +9,6 @@ import { handleElectronProxyLogin } from '../network/electron-proxy-credentials'
 import { installElectronProxyRequestGuard } from '../network/electron-proxy-request-guard'
 import {
   applyProxySettingsToSession,
-  awaitProxySessionApplication,
   clearProxySessionCredentials,
   getProxySessionApplicationReadiness,
   isProxySessionRetired,
@@ -160,7 +159,10 @@ export async function htmlToPdf(html: string, signal?: AbortSignal): Promise<Buf
         callback(false)
       )
       exportSession.setPermissionCheckHandler(() => false)
-      installElectronProxyRequestGuard(exportSession)
+      // Exempt only this export's temp HTML document from proxy gating so offline exports stay unblocked while network requests remain fail-closed.
+      installElectronProxyRequestGuard(exportSession, {
+        shouldBypass: (url) => isAllowedPdfExportNavigationUrl(url, tempPath)
+      })
       activeExportSessions.add(exportSession)
       const initialProxySettings = readNetworkProxySettings() ?? {}
       // Start synchronously so the request guard holds outbound traffic before the first await.
@@ -232,8 +234,6 @@ export async function htmlToPdf(html: string, signal?: AbortSignal): Promise<Buf
       })
 
       const loadAndPrint = (async (): Promise<Buffer> => {
-        signal?.throwIfAborted()
-        await awaitProxySessionApplication(exportSession)
         signal?.throwIfAborted()
         const loadPromise = new Promise<void>((resolve, reject) => {
           const finish = (): void => resolve()

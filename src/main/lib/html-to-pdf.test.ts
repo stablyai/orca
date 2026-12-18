@@ -16,7 +16,7 @@ type PermissionRequestHandler = (
 ) => void
 type PermissionCheckHandler = (webContents: unknown, permission: string) => boolean
 type BeforeRequestListener = (
-  details: object,
+  details: { url: string },
   callback: (response: { cancel?: boolean }) => void
 ) => void
 type ProxyConfig = {
@@ -39,7 +39,7 @@ type RecordedExportWindow = {
   closeAllConnections: ReturnType<typeof vi.fn<() => Promise<void>>>
   destroy: ReturnType<typeof vi.fn<() => void>>
   hasBeforeRequestGuard: () => boolean
-  probeRequest: () => { settled: boolean; response: { cancel?: boolean } | null }
+  probeRequest: (url?: string) => { settled: boolean; response: { cancel?: boolean } | null }
   session: {
     resolveProxy: (url: string) => Promise<string>
     setProxy: (config: ProxyConfig) => Promise<void>
@@ -52,6 +52,7 @@ type MockState = {
   windows: RecordedExportWindow[]
   clearStorageDataError: Error | null
   onSetProxy: ((config: ProxyConfig, window: RecordedExportWindow) => Promise<void> | void) | null
+  beforeLoadFile: ((window: RecordedExportWindow, filePath: string) => Promise<void> | void) | null
   onLoad: ((window: RecordedExportWindow, filePath: string) => Promise<void> | void) | null
 }
 
@@ -61,6 +62,7 @@ const mockState = vi.hoisted(() => {
     windows: [],
     clearStorageDataError: null,
     onSetProxy: null,
+    beforeLoadFile: null,
     onLoad: null
   }
   return state
@@ -147,7 +149,7 @@ vi.mock('electron', () => ({
         closeAllConnections,
         destroy,
         hasBeforeRequestGuard: () => this.beforeRequestListener !== null,
-        probeRequest: () => {
+        probeRequest: (url = 'https://images.example.test/pic.png') => {
           const result: { settled: boolean; response: { cancel?: boolean } | null } = {
             settled: false,
             response: null
@@ -157,7 +159,7 @@ vi.mock('electron', () => ({
             result.response = {}
             return result
           }
-          this.beforeRequestListener({}, (response) => {
+          this.beforeRequestListener({ url }, (response) => {
             result.settled = true
             result.response = response
           })
@@ -192,11 +194,23 @@ vi.mock('electron', () => ({
     }
 
     loadFile = async (filePath: string): Promise<void> => {
+      await mockState.beforeLoadFile?.(this.record, filePath)
       this.record.loadedPath = filePath
       this.record.windowOpenHandlerAtLoad = this.windowOpenHandler
       this.record.permissionRequestHandlerAtLoad = this.permissionRequestHandler
       this.record.permissionCheckHandlerAtLoad = this.permissionCheckHandler
       this.record.proxyConfigsAtLoad = [...this.record.appliedProxyConfigs]
+      const loadResponse = await new Promise<{ cancel?: boolean }>((resolve) => {
+        if (!this.beforeRequestListener) {
+          resolve({})
+          return
+        }
+        this.beforeRequestListener({ url: pathToFileURL(filePath).href }, resolve)
+      })
+      if (loadResponse.cancel) {
+        this.emitter.emit('did-fail-load', {}, -20, 'ERR_BLOCKED_BY_CLIENT')
+        return
+      }
       await mockState.onLoad?.(this.record, filePath)
       this.emitter.emit('did-finish-load')
     }
@@ -335,11 +349,13 @@ describe('htmlToPdf window hardening', () => {
     mockState.windows = []
     mockState.clearStorageDataError = null
     mockState.onSetProxy = null
+    mockState.beforeLoadFile = null
     mockState.onLoad = null
   })
 
   afterEach(async () => {
     mockState.onSetProxy = null
+    mockState.beforeLoadFile = null
     mockState.onLoad = null
     setNetworkProxySettingsSource(null)
     vi.useRealTimers()
@@ -433,7 +449,7 @@ describe('htmlToPdf window hardening', () => {
     expect(win.emitter.listenerCount('will-frame-navigate')).toBe(0)
   })
 
-  it('guards and applies configured proxy before load, answers proxy login, and retires proxy', async () => {
+  it('guards remote traffic during proxy setup, answers proxy login, and retires proxy', async () => {
     setNetworkProxySettingsSource(() => ({
       httpProxyUrl: 'http://alice:secret@corp-proxy.test:8080',
       httpProxyBypassRules: 'localhost'
@@ -441,6 +457,8 @@ describe('htmlToPdf window hardening', () => {
 
     const setProxyStarted = Promise.withResolvers<void>()
     const finishSetProxy = Promise.withResolvers<void>()
+    const loadEntered = Promise.withResolvers<void>()
+    const finishLoad = Promise.withResolvers<void>()
     let loginCallbackArgs: (string | undefined)[] = []
     let loginPrevented = false
 
@@ -450,48 +468,58 @@ describe('htmlToPdf window hardening', () => {
         await finishSetProxy.promise
       }
     }
-    mockState.onLoad = (win) => {
-      expect(win.hasBeforeRequestGuard()).toBe(true)
-      expect(win.proxyConfigsAtLoad).toEqual([
-        {
-          mode: 'fixed_servers',
-          proxyRules: 'http://corp-proxy.test:8080',
-          proxyBypassRules: 'localhost'
-        }
-      ])
-      expect(win.probeRequest()).toEqual({ settled: true, response: {} })
-
-      const event = {
-        defaultPrevented: false,
-        preventDefault: () => {
-          event.defaultPrevented = true
-          loginPrevented = true
-        }
-      }
-      win.emitter.emit(
-        'login',
-        event,
-        { url: 'https://images.example.test/pic.png' },
-        { isProxy: true, host: 'corp-proxy.test', port: 8080, scheme: 'basic', realm: '' },
-        (username?: string, password?: string) => {
-          loginCallbackArgs = [username, password]
-        }
-      )
+    mockState.onLoad = async () => {
+      loadEntered.resolve()
+      await finishLoad.promise
     }
 
     const exportPromise = htmlToPdf('<img src="https://images.example.test/pic.png" />')
-    await setProxyStarted.promise
+    await Promise.all([setProxyStarted.promise, loadEntered.promise])
 
     const win = mockState.windows[0]
-    expect(win.loadedPath).toBeNull()
     expect(win.hasBeforeRequestGuard()).toBe(true)
-    const heldProbe = win.probeRequest()
-    expect(heldProbe.settled).toBe(false)
+    expect(win.loadedPath).not.toBeNull()
+    if (!win.loadedPath) {
+      throw new Error('Expected loaded temp path')
+    }
+    expect(win.probeRequest(pathToFileURL(win.loadedPath).href)).toEqual({
+      settled: true,
+      response: {}
+    })
+    const heldRemoteProbe = win.probeRequest('https://images.example.test/pic.png')
+    expect(heldRemoteProbe.settled).toBe(false)
 
     finishSetProxy.resolve()
+    await vi.waitFor(() => expect(heldRemoteProbe.settled).toBe(true))
+    expect(heldRemoteProbe).toEqual({ settled: true, response: {} })
+    expect(win.appliedProxyConfigs).toEqual([
+      {
+        mode: 'fixed_servers',
+        proxyRules: 'http://corp-proxy.test:8080',
+        proxyBypassRules: 'localhost'
+      }
+    ])
+
+    const event = {
+      defaultPrevented: false,
+      preventDefault: () => {
+        event.defaultPrevented = true
+        loginPrevented = true
+      }
+    }
+    win.emitter.emit(
+      'login',
+      event,
+      { url: 'https://images.example.test/pic.png' },
+      { isProxy: true, host: 'corp-proxy.test', port: 8080, scheme: 'basic', realm: '' },
+      (username?: string, password?: string) => {
+        loginCallbackArgs = [username, password]
+      }
+    )
+
+    finishLoad.resolve()
     await exportPromise
 
-    expect(heldProbe).toEqual({ settled: true, response: {} })
     expect(loginPrevented).toBe(true)
     expect(loginCallbackArgs).toEqual(['alice', 'secret'])
     expect(win.emitter.listenerCount('login')).toBe(0)
@@ -500,33 +528,79 @@ describe('htmlToPdf window hardening', () => {
     expect(win.closeAllConnections).toHaveBeenCalled()
   })
 
-  it('keeps export requests fail-closed when proxy application fails', async () => {
+  it('allows temp document load while keeping remote requests fail-closed when proxy fails', async () => {
     vi.useFakeTimers()
     const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {})
     setNetworkProxySettingsSource(() => ({ httpProxyUrl: 'http://broken-proxy.test:8080' }))
 
     const firstAttempt = Promise.withResolvers<void>()
-    let probeAtLoad: { settled: boolean; response: { cancel?: boolean } | null } | null = null
+    const proxyFailed = Promise.withResolvers<void>()
+    let tempProbeAtLoad: { settled: boolean; response: { cancel?: boolean } | null } | null = null
+    let remoteProbeAtLoad: { settled: boolean; response: { cancel?: boolean } | null } | null = null
+    let siblingFileProbeAtLoad: {
+      settled: boolean
+      response: { cancel?: boolean } | null
+    } | null = null
+
     mockState.onSetProxy = async (config) => {
       if (config.mode === 'fixed_servers') {
         firstAttempt.resolve()
         throw new Error('proxy setup failed')
       }
     }
-    mockState.onLoad = (win) => {
-      probeAtLoad = win.probeRequest()
+    mockState.beforeLoadFile = async () => {
+      await proxyFailed.promise
+    }
+    mockState.onLoad = (win, filePath) => {
+      tempProbeAtLoad = win.probeRequest(pathToFileURL(filePath).href)
+      remoteProbeAtLoad = win.probeRequest('https://example.com/diagram.png')
+      siblingFileProbeAtLoad = win.probeRequest(
+        pathToFileURL(join(mockState.tempDir, 'other.html')).href
+      )
     }
 
     const exportPromise = htmlToPdf('<h1>Offline</h1>')
     await firstAttempt.promise
     await vi.advanceTimersByTimeAsync(200)
+    proxyFailed.resolve()
     const pdf = await exportPromise
 
     expect(pdf.toString('utf8')).toBe('%PDF-1.4')
-    expect(probeAtLoad).toEqual({ settled: true, response: { cancel: true } })
+    expect(tempProbeAtLoad).toEqual({ settled: true, response: {} })
+    expect(remoteProbeAtLoad).toEqual({ settled: true, response: { cancel: true } })
+    expect(siblingFileProbeAtLoad).toEqual({ settled: true, response: { cancel: true } })
     expect(warnSpy).toHaveBeenCalledWith(
       '[export] failed to apply network proxy settings to PDF export session'
     )
+  })
+
+  it('completes text-only export without waiting when proxy initialization stalls', async () => {
+    setNetworkProxySettingsSource(() => ({ httpProxyUrl: 'http://stalled-proxy.test:8080' }))
+
+    const stalledProxy = Promise.withResolvers<void>()
+    let remoteProbeAtLoad: { settled: boolean; response: { cancel?: boolean } | null } | null = null
+    mockState.onSetProxy = async (config) => {
+      if (config.mode === 'fixed_servers') {
+        await stalledProxy.promise
+      }
+    }
+    mockState.onLoad = (win) => {
+      remoteProbeAtLoad = win.probeRequest('https://example.com/diagram.png')
+      expect(remoteProbeAtLoad.settled).toBe(false)
+    }
+
+    const pdf = await htmlToPdf('<h1>Offline text only</h1>')
+    expect(pdf.toString('utf8')).toBe('%PDF-1.4')
+    const win = mockState.windows[0]
+    expect(isProxySessionRetired(win.session)).toBe(true)
+    expect(win.probeRequest('https://example.com/after-retire.png')).toEqual({
+      settled: true,
+      response: { cancel: true }
+    })
+
+    stalledProxy.resolve()
+    await vi.waitFor(() => expect(remoteProbeAtLoad?.settled).toBe(true))
+    expect(remoteProbeAtLoad).toEqual({ settled: true, response: { cancel: true } })
   })
 
   it('applies live proxy updates to active export sessions and holds traffic during transitions', async () => {
@@ -552,10 +626,12 @@ describe('htmlToPdf window hardening', () => {
     await loadEntered.promise
 
     const win = mockState.windows[0]
+    await vi.waitFor(() => expect(win.appliedProxyConfigs).toHaveLength(1))
+
     const updatePromise = applyProxyToPdfExportSessions({
       httpProxyUrl: 'http://proxy-2.test:8080'
     })
-    const heldProbe = win.probeRequest()
+    const heldProbe = win.probeRequest('https://example.com/diagram.png')
     expect(heldProbe.settled).toBe(false)
 
     await secondProxyStarted.promise
