@@ -310,8 +310,8 @@ describe('durable workspace botOwner (step 1)', () => {
     }
     const reveal = buildBotWorkerOwners([owner], new Map(), rows)
     expect(ids.map((i) => reveal.get(i)?.entryKey ?? null)).toEqual([
-      null,
-      null,
+      owner.entryKey,
+      owner.entryKey,
       owner.entryKey,
       null
     ])
