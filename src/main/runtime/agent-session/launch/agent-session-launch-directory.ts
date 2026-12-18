@@ -27,17 +27,27 @@ export type AgentSessionLaunchDirectoryDeps = {
   resolveWorkspacePath: (workspaceId: string) => Promise<string>
 }
 
-async function pinnedFolderExists(path: string, workspaceRoot?: string): Promise<boolean> {
+/** Resume and at-rest helpers must both recheck a pin that may now be a symlink. */
+export async function existingAgentSessionDirectory(
+  deps: Pick<AgentSessionLaunchDirectoryDeps, 'resolveWorkspacePath'>,
+  record: AgentSessionRecord
+): Promise<string | null> {
+  const pinned = agentSessionPinnedLaunchDirectory(record)
+  const { workspaceId, workspaceKind } = record.location
   try {
-    // A workspace subfolder may have been replaced by a symlink since creation.
-    if (workspaceRoot !== undefined) {
-      return (await canonicalWorkspaceDirectory(workspaceRoot, path)) !== null
+    if (
+      pinned !== undefined &&
+      !isFloatingWorkspaceId(workspaceId) &&
+      !(workspaceKind === 'folder' && isLocalBotHomeDirectory(pinned))
+    ) {
+      return await canonicalWorkspaceDirectory(await deps.resolveWorkspacePath(workspaceId), pinned)
     }
-    return (await stat(path)).isDirectory()
+    const path = pinned ?? (await deps.resolveWorkspacePath(workspaceId))
+    return (await stat(path)).isDirectory() ? path : null
   } catch (error) {
     // Only absence means the folder is gone; a permission or I/O failure is reported as itself.
     if (isDefinitiveAbsence(error)) {
-      return false
+      return null
     }
     throw error
   }
@@ -53,14 +63,11 @@ export async function resolveAgentSessionLaunchDirectory(
   const pinned = agentSessionPinnedLaunchDirectory(record)
   const { workspaceId, executionHostId } = record.location
   if (pinned !== undefined) {
-    const independent =
-      isFloatingWorkspaceId(workspaceId) ||
-      (record.location.workspaceKind === 'folder' && isLocalBotHomeDirectory(pinned))
-    const root = independent ? undefined : await deps.resolveWorkspacePath(workspaceId)
-    if (!(await pinnedFolderExists(pinned, root))) {
+    const directory = await existingAgentSessionDirectory(deps, record)
+    if (directory === null) {
       throw agentSessionLaunchFolderMissing(pinned)
     }
-    return pinned
+    return directory
   }
   const resolved = await deps.resolveWorkspacePath(workspaceId).catch((error) => {
     // A failed scan can miss a live checkout too, so the saved catalog must also say it is gone.

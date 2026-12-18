@@ -8,6 +8,8 @@ import {
   AgentLaunch,
   type AgentLaunchParams
 } from '../../../../../shared/rpc-contract/agent-launch/agent-launch-params'
+import { codexProviderProbeCwd } from '../../../../codex/structured/session-lifecycle/codex-provider-session-rename'
+import { resolveHiddenProbeCwd } from '../../../../lib/hidden-probe-cwd'
 import { resolveAgentSessionLaunchDirectory } from '../../../agent-session/launch/agent-session-launch-directory'
 import type { OrcaRuntimeService } from '../../../orca-runtime'
 import { resolveUnlaunchedIntent } from './agent-launch-intent-resolution'
@@ -90,6 +92,20 @@ describe('workspace-relative chat launches', () => {
     await rm(api, { recursive: true })
     await symlink(sibling, api, 'junction')
     await expect(resume()).rejects.toMatchObject({ reason: 'launchFolderMissing' })
+  })
+
+  it('keeps at-rest Codex probes out of a folder redirected outside the workspace', async () => {
+    const { root, api, sibling } = await workspace()
+    const record = { ...agentSessionRecordFixture(), launchDirectory: api }
+    const probe = () =>
+      codexProviderProbeCwd(record, {
+        resolveWorkspacePath: async () => root,
+        resolveLaunchArgs: () => []
+      })
+    await expect(probe()).resolves.toBe(api)
+    await rm(api, { recursive: true })
+    await symlink(sibling, api, 'junction')
+    await expect(probe()).resolves.toBe(resolveHiddenProbeCwd())
   })
 
   it('keeps different folders distinct when retrying a launch in the same workspace', () => {

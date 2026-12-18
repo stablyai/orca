@@ -56,15 +56,14 @@ export async function prepareStructuredAgentSessionAttach(
   if (!opened.ok) {
     return opened
   }
-  // Pinned when the host named a folder (an adopted sub-folder conversation) or the workspace floats.
-  const launchDirectory = priorRecord
-    ? undefined
-    : (options.hostLaunchDirectory ??
-      (isFloatingWorkspaceId(params.location.workspaceId)
-        ? await lock.wait(
-            Promise.resolve(context.deps.resolveWorkspacePath?.(params.location.workspaceId))
-          )
-        : undefined))
+  // Reservation must compare an explicit folder even when a failed create left a record.
+  const launchDirectory =
+    options.hostLaunchDirectory ??
+    (!priorRecord && isFloatingWorkspaceId(params.location.workspaceId)
+      ? await lock.wait(
+          Promise.resolve(context.deps.resolveWorkspacePath?.(params.location.workspaceId))
+        )
+      : undefined)
   if (!priorRecord && isFloatingWorkspaceId(params.location.workspaceId) && !launchDirectory) {
     throw new Error('floating_agent_session_launch_directory_unavailable')
   }

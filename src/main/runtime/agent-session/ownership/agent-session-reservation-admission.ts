@@ -51,7 +51,7 @@ import { assertReservedTabUnheld } from '../records/agent-session-tab-table'
 
 export type AgentSessionReserveRequest = {
   forkedFrom?: AgentSessionRecord['forkedFrom']
-  /** Host-resolved floating directory committed with the first owner reservation. */
+  /** Host-resolved launch folder committed with the first owner reservation. */
   launchDirectory?: string
   sessionId: string
   location: AgentSessionExecutionLocation
@@ -203,6 +203,8 @@ export function applyAgentSessionReservation(
   const recreatable =
     existing.providerHandleChain.length === 0 &&
     !request.adoptedHandleLink &&
+    (request.launchDirectory === undefined ||
+      request.launchDirectory === existing.launchDirectory) &&
     agentSessionLeaseOwnerVerdict(existing.lease) === 'exited'
   if (request.expectedFence === null && !recreatable) {
     throw agentSessionRefusalError('agent_session_conflict', { reason: 'sessionExists' })

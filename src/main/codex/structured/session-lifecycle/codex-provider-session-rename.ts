@@ -4,10 +4,7 @@ import {
   runCodexAppServerSession,
   type CodexAppServerRpc
 } from '../../app-server/codex-app-server-session'
-import { stat } from 'node:fs/promises'
-import { resolve } from 'node:path'
-import { isDefinitiveAbsence } from '../../../../shared/errors/definitive-filesystem-absence'
-import { agentSessionPinnedLaunchDirectory } from '../../../runtime/agent-session/records/agent-session-record-launch-directory'
+import { existingAgentSessionDirectory } from '../../../runtime/agent-session/launch/agent-session-launch-directory'
 import { resolveHiddenProbeCwd } from '../../../lib/hidden-probe-cwd'
 import { isNativeLocalLocation as supportsCodexStructuredLocation } from '../../../../shared/execution-host/execution-host'
 import { agentDrivesSession } from '../../../native-chat/agent-session-wire/providers/structured-agent-session-provider-support'
@@ -29,25 +26,12 @@ export type CodexProviderInvocationDeps = CodexStructuredInvocationDeps & {
   resolveWorkspacePath: (workspaceId: string) => Promise<string>
 }
 
-/** The chat's pinned launch directory when it still exists, else the hidden probe directory. */
+/** A probe can use the hidden directory when the chat's own folder is no longer usable. */
 export async function codexProviderProbeCwd(
   record: AgentSessionRecord,
   deps: CodexProviderInvocationDeps
 ): Promise<string> {
-  const cwd = resolve(
-    agentSessionPinnedLaunchDirectory(record) ??
-      (await deps.resolveWorkspacePath(record.location.workspaceId))
-  )
-  try {
-    if ((await stat(cwd)).isDirectory()) {
-      return cwd
-    }
-  } catch (error) {
-    if (!isDefinitiveAbsence(error)) {
-      throw error
-    }
-  }
-  return resolveHiddenProbeCwd()
+  return (await existingAgentSessionDirectory(deps, record)) ?? resolveHiddenProbeCwd()
 }
 
 const RENAME_TIMEOUT_MS = 15_000
