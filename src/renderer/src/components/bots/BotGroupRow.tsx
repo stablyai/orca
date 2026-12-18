@@ -30,6 +30,8 @@ import {
   getSidebarWorkspaceMarkerWindowKey,
   useWindowOwnershipIndex
 } from '@/lib/workspace/ownership/window-ownership-index'
+import { BotMoveToFolderMenu } from './BotSidebarFolders'
+import { botSidebarEntryKey } from './bot-sidebar-entry-keys'
 
 const createBotGroupStatusSelector = () =>
   createAgentStatusEpochSelector((state: AppState, group: Pick<BotGroup, 'members' | 'threads'>) =>
@@ -146,10 +148,13 @@ export function BotGroupRow({
         ) : null
       }
       menuItems={
-        <ContextMenuItem onSelect={onManageMembers}>
-          <Users className="size-3.5" />
-          {t('bots.groups.manageMembersMenu', 'Manage members…')}
-        </ContextMenuItem>
+        <>
+          <ContextMenuItem onSelect={onManageMembers}>
+            <Users className="size-3.5" />
+            {t('bots.groups.manageMembersMenu', 'Manage members…')}
+          </ContextMenuItem>
+          <BotMoveToFolderMenu entryKey={botSidebarEntryKey(group)} />
+        </>
       }
       menuFooter={
         <>

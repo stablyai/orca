@@ -1,6 +1,10 @@
 import type { UISlice, UISliceGet, UISliceSet } from './ui-slice-contract'
 import { normalizeSidebarBotsHeight } from '../../../../../shared/sidebar-bots-height'
 import { DEFAULT_BOT_SIDEBAR_VIEW } from '../../../../../shared/bots/bot-sidebar-view'
+import {
+  botSidebarFolderKeysFit,
+  DEFAULT_BOT_SIDEBAR_FOLDERS
+} from '../../../../../shared/bots/bot-sidebar-folders'
 import { normalizeVisibleExecutionHostIds } from '../../../../../shared/execution-host/execution-host'
 import { botChatFoldKey, withBotChatFold } from '../../../../../shared/bots/bot-chat-tree'
 import { BOT_ITEM_ACTIVITY_MARKS_MAX } from '../../../../../shared/bots/bot-item-activity-marks'
@@ -26,6 +30,17 @@ export function createUiBotPreferenceActions(set: UISliceSet, get: UISliceGet): 
       const botsVisibleHostIds = normalizeVisibleExecutionHostIds(ids)
       set({ botsVisibleHostIds })
       window.api.ui.set({ botsVisibleHostIds }).catch(console.error)
+    },
+    botSidebarFolders: DEFAULT_BOT_SIDEBAR_FOLDERS,
+    updateBotSidebarFolders: (update) => {
+      const current = get().botSidebarFolders
+      const botSidebarFolders = update(current)
+      // A change loading would cut short is refused, so an accepted assignment survives a restart.
+      if (botSidebarFolders === current || !botSidebarFolderKeysFit(botSidebarFolders)) {
+        return
+      }
+      set({ botSidebarFolders })
+      window.api.ui.set({ botSidebarFolders }).catch(console.error)
     },
     botChatFolds: {},
     botChatFold: (hostId, botId, chatId) =>

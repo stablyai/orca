@@ -53,6 +53,8 @@ import { openBotSettings } from './bot-settings-open'
 import { useBotGroupDelete } from './use-bot-group-delete'
 import { useDeleteBot } from './use-delete-bot'
 import { appStoreActions } from '@/store/actions'
+import { BotMoveToFolderMenu } from './BotSidebarFolders'
+import { botSidebarEntryKey } from './bot-sidebar-entry-keys'
 
 export function BotRowWindowMenuItems({
   bot,
@@ -219,6 +221,7 @@ export function BotRowMenuItems({
         <Settings className="size-3.5" />
         {t('bots.row.settings', 'Bot settings…')}
       </ContextMenuItem>
+      <BotMoveToFolderMenu entryKey={botSidebarEntryKey(bot)} />
       {onShare ? (
         <ContextMenuItem disabled={offline} onSelect={onShare}>
           <UserPlus className="size-3.5" />

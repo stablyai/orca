@@ -35,6 +35,8 @@ export const PAIRING_LOCAL_UI_FIELDS = [
   'botSidebarView',
   'botsVisibleHostIds',
   'botChatFolds',
+  // Custom Bots folders are this device's own arrangement; older hosts reject the unknown key.
+  'botSidebarFolders',
   'botItemActivityMarks',
   'activityMarkSeeds',
   'agentsShowChildAgents',

@@ -25,6 +25,7 @@ import {
 import { startBotsRevealGlow, type BotsRevealGlow } from './bots-sidebar-reveal-glow'
 import type { BotsRevealContextValue, BotsRevealRequest } from './bots-sidebar-reveal-context'
 import { seekDistantBotSidebarRow } from './bot-sidebar-virtual-scroll'
+import { expandBotSidebarFolderOf } from '../../../../shared/bots/bot-sidebar-folders'
 import type { BotHomeWorkersEntry } from './use-bot-sidebar-arrangement'
 
 /** Long enough for a paired server's chat read; past it, the bot row stands as the reveal. */
@@ -221,6 +222,7 @@ export function useBotsSidebarReveal(
           store.toggleCollapsedGroup(key)
         }
       }
+      store.updateBotSidebarFolders((folders) => expandBotSidebarFolderOf(folders, target.entryKey))
       stop(live.current)
       nonceRef.current += 1
       const next: BotsRevealRequest = {

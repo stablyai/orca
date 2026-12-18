@@ -48,7 +48,7 @@ import { findBotsRevealElement } from './bots-sidebar-reveal-dom'
 import { SidebarBotsEmptyState } from './SidebarBotsEmptyState'
 import { BotSidebarVirtualRows } from './BotSidebarVirtualRows'
 import { botSidebarVirtualScrollers } from './bot-sidebar-virtual-scroll'
-import { useBotSidebarReorder } from './use-bot-sidebar-reorder'
+import { useBotFolders } from './use-bot-sidebar-folders'
 import { useBotSidebarSelection } from './use-bot-sidebar-selection'
 import { BotWindowOfflineStrip, BotWindowUnresolvedBotRow } from './BotWindowOfflineRows'
 import {
@@ -191,7 +191,7 @@ export function SidebarBotsSectionContent({
   const factById = new Map(savedFacts.map((fact) => [botSidebarEntryKey(fact.bot), fact]))
   const facts = entries.flatMap((entry) => factById.get(entry.id) ?? [])
   // Bots reorder through the project-group header drag: one root bucket, each bot's order saved on its host.
-  const drag = useBotSidebarReorder(entries, listRef, draggable)
+  const { folders, drag } = useBotFolders(entries, savedEntries, savedFacts, listRef, draggable)
 
   const listShown = !collapsed && entries.length > 0
   const onlyBot = windowScoped && savedEntries.length === 1 && unresolvedClaims.length === 0
@@ -329,11 +329,11 @@ export function SidebarBotsSectionContent({
                 {entries.length > 0 ? (
                   <BotSidebarVirtualRows
                     getPendingEntry={recoveryEnabled ? BotEntry.WithFallback.getPending : undefined}
-                    entries={entries}
+                    entries={folders.rows}
                     draggingId={drag.state.draggingGroupId}
                     revealId={revealId}
                     previewId={keyboardPreview?.botEntryKey}
-                    renderEntry={(entry, index, fallback, previewRef) => {
+                    renderEntry={folders.wrap(openNewBot, (entry, index, fallback, previewRef) => {
                       const rowRef = focusRequest?.refFor(entry.id) ?? previewRef
                       const entryDrag: BotSidebarEntryDrag | undefined =
                         draggable || (windowDrag && entry.kind === 'bot')
@@ -389,7 +389,7 @@ export function SidebarBotsSectionContent({
                       }
                       const loading = { fallback, recoveryEnabled }
                       return <BotEntry.WithFallback {...loading} {...props} />
-                    }}
+                    })}
                   />
                 ) : null}
                 {unresolvedClaims.map(({ claim, bot }) => (
@@ -410,7 +410,7 @@ export function SidebarBotsSectionContent({
       {creation ? (
         <LazyBotCreationDialog
           mode={creation}
-          onClose={() => setCreation(null)}
+          {...folders.newBotDialog(() => setCreation(null))}
           onCreated={onOpenBot}
           onImport={() => setCreation('import')}
         />

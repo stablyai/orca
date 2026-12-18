@@ -37,6 +37,7 @@ import { BotGroupFaces } from './BotGroupFaces'
 import { BotGroupContextMenuBody, BotRowContextMenuBody } from './BotRowContextMenu'
 import { botSidebarEntryKey } from './bot-sidebar-entry-keys'
 import { BotTeamShareDialogHost } from './team-share/BotTeamShareDialogHost'
+import { BotSearchFolderTag } from './BotSidebarFolders'
 
 export type BotSearchEntry =
   | { kind: 'bot'; id: string; bot: Bot; home: FolderWorkspace }
@@ -201,6 +202,7 @@ export const BotSearchResultRow = memo(function BotSearchResultRow({
           >
             <Marked text={name} ranges={nameRanges} />
           </span>
+          <BotSearchFolderTag entryKey={entry.id} />
           {markerWindowKey ? (
             <span className="ml-auto flex shrink-0 items-center">
               <WindowMarkerBadge windowKey={markerWindowKey} variant="icon" focusable={false} />
