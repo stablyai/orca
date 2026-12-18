@@ -225,6 +225,63 @@ describe('qoder-cn display-name probe and live ACP key merging', () => {
     )!
     expect(merged.models.map((m) => m.id)).toEqual(['Auto', 'custom-id'])
 
+    // A keyed probe row (`Auto (custom)`) sharing a label with bare `Auto` makes it ambiguous.
+    const ambiguousProbe = agentModelCatalogEntryWithSuccess(
+      agentModelCatalogEntryWithSuccess(
+        undefined,
+        identity,
+        {
+          origin: 'live-session',
+          models: [{ id: 'auto', label: 'Auto (default)', isDefault: false, efforts: [] }]
+        },
+        'live',
+        1
+      )!,
+      identity,
+      {
+        origin: 'probe',
+        models: [
+          { id: 'Auto', label: 'Auto', isDefault: true, efforts: [], effortsKnown: false as const },
+          {
+            id: 'custom',
+            label: 'Auto',
+            isDefault: false,
+            efforts: [],
+            effortsKnown: false as const
+          }
+        ]
+      },
+      'discovery',
+      2
+    )!
+    expect(ambiguousProbe.models.map((m) => m.id)).toEqual(['Auto', 'custom'])
+
+    // An empty live ACP ID must never overwrite a valid probe display-name row.
+    const emptyLiveId = agentModelCatalogEntryWithSuccess(
+      agentModelCatalogEntryWithSuccess(
+        undefined,
+        identity,
+        {
+          origin: 'live-session',
+          models: [{ id: '', label: 'Auto (default)', isDefault: false, efforts: [] }]
+        },
+        'live',
+        1
+      )!,
+      identity,
+      {
+        origin: 'probe',
+        models: [
+          { id: 'Auto', label: 'Auto', isDefault: true, efforts: [], effortsKnown: false as const }
+        ]
+      },
+      'discovery',
+      2
+    )!
+    expect(emptyLiveId.models.map((m) => ({ id: m.id, isDefault: m.isDefault }))).toEqual([
+      { id: 'Auto', isDefault: true }
+    ])
+
     const otherLive = agentModelCatalogEntryWithSuccess(
       undefined,
       { agent: 'antigravity', fingerprint: 'agy' },

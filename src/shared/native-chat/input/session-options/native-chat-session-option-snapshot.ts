@@ -1,5 +1,6 @@
 import { AGENT_CHAT_PERMISSION_MODE_OPTION_ID } from '../../../agent-launch/permissions/agent-chat-permission-mode-option-id'
 import { unlistedModelLabel } from '../../../agent-session/options/model-catalog/model-id-label'
+import { resolveQoderCnModelId } from '../../../agent-session/options/model-catalog/qoder-cn-model-alias'
 import { classifyAgentModels } from '../../../agent-session/options/model-catalog/legacy-agent-models'
 import type {
   AgentSessionOptionCatalog,
@@ -169,7 +170,8 @@ export function withTrackedNativeChatModel(
   models: readonly CatalogModel[],
   record: Pick<NativeChatSessionOptionRecord, 'agent' | 'model'>
 ): readonly CatalogModel[] {
-  const trackedId = typeof record.model?.value === 'string' ? record.model.value : null
+  const rawId = typeof record.model?.value === 'string' ? record.model.value : null
+  const trackedId = resolveQoderCnModelId(record.agent, models, rawId)
   if (!trackedId || models.some((model) => model.id === trackedId)) {
     return models
   }
@@ -203,7 +205,8 @@ export function resolveEffectiveNativeChatModelId(
   models: readonly CatalogModel[],
   record: NativeChatSessionOptionRecord
 ): string | null {
-  const trackedModelId = typeof record.model?.value === 'string' ? record.model.value : null
+  const rawId = typeof record.model?.value === 'string' ? record.model.value : null
+  const trackedModelId = resolveQoderCnModelId(record.agent, models, rawId)
   return trackedModelId ?? cliDefaultModelId(catalog, models, trackedModelId)
 }
 
@@ -292,12 +295,15 @@ export function buildNativeChatSessionOptionSnapshot(args: {
   if (models.length === 0) {
     return []
   }
-  const trackedModelId = typeof record.model?.value === 'string' ? record.model.value : null
+  const rawTrackedId = typeof record.model?.value === 'string' ? record.model.value : null
+  const trackedModelId = resolveQoderCnModelId(record.agent, models, rawTrackedId)
   const defaultModelId = cliDefaultModelId(catalog, models, trackedModelId)
   const effectiveModelId = trackedModelId ?? defaultModelId
   const model = models.find((candidate) => candidate.id === effectiveModelId)
   const values = trackedModelId
-    ? (record.valuesByModel[trackedModelId] ?? {})
+    ? ((rawTrackedId ? record.valuesByModel[rawTrackedId] : undefined) ??
+      record.valuesByModel[trackedModelId] ??
+      {})
     : (record.valuesWithoutModel ?? {})
   return nativeChatSessionOptionDescriptors({
     ...args,
