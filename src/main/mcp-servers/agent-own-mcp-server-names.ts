@@ -2,12 +2,13 @@
 // launch folder's), which a server from the host's list must not take: Codex merges the two
 // entries, and others replace or shadow one with the other.
 import { homedir } from 'node:os'
-import { resolve } from 'node:path'
+import { isAbsolute, resolve } from 'node:path'
 import { getAppEnvironment, hasAppEnvironment } from '../../shared/app-lifecycle/app-environment'
 import {
   isWindowsAbsolutePathLike,
   normalizeRuntimePathForComparison
 } from '../../shared/file-access/cross-platform-path'
+import { readEnvironmentVariable } from '../../shared/shell/launch/environment-overlay'
 import {
   readAgentMcpServerNames,
   type AgentMcpConfigName
@@ -22,6 +23,19 @@ const configAgentOf = (agent: string): McpConfigAgent | null =>
   CONFIG_AGENT_OF[agent] ?? MCP_CONFIG_AGENTS.find((known) => known === agent) ?? null
 
 export const hasAgentOwnMcpConfig = (agent: string): boolean => configAgentOf(agent) !== null
+
+function launchHomeDir(env: NodeJS.ProcessEnv, platform: NodeJS.Platform): string {
+  const configured = readEnvironmentVariable(
+    env,
+    platform === 'win32' ? 'USERPROFILE' : 'HOME',
+    platform
+  )?.trim()
+  const isAbsoluteHome =
+    configured !== undefined &&
+    configured.length > 0 &&
+    (platform === 'win32' ? isWindowsAbsolutePathLike(configured) : isAbsolute(configured))
+  return isAbsoluteHome ? configured : homedir()
+}
 
 export type AgentOwnMcpConfig = {
   /** Names the agent's files hold here, readable entries or not; a name may repeat. */
@@ -73,7 +87,12 @@ export async function agentOwnMcpConfig(
   if (!configAgent) {
     return NO_CONFIG
   }
-  const context = { homeDir: homedir(), env, platform: process.platform, forLaunch: true }
+  const context = {
+    homeDir: launchHomeDir(env, process.platform),
+    env,
+    platform: process.platform,
+    forLaunch: true
+  }
   const compareKey = (value: string): string =>
     normalizeRuntimePathForComparison(isWindowsAbsolutePathLike(value) ? value : resolve(value))
   const normalizedCwd = cwd === null ? null : compareKey(cwd)

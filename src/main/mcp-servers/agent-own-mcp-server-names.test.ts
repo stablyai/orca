@@ -26,4 +26,20 @@ describe('the server names an agent already uses', () => {
       await agentOwnMcpServerNames('codex', { CODEX_HOME: codexHome }, join(home, 'repo'))
     ).toEqual(['pg'])
   })
+
+  it('reads user MCP config from the launched HOME or USERPROFILE instead of os.homedir()', async () => {
+    const customHome = mkdtempSync(join(tmpdir(), 'agent-names-home-'))
+    dirs.push(customHome)
+    const copilotDir = join(customHome, '.copilot')
+    mkdirSync(copilotDir)
+    writeFileSync(
+      join(copilotDir, 'mcp-config.json'),
+      JSON.stringify({ mcpServers: { docs: { command: 'docs-mcp', args: [] } } })
+    )
+    const launchEnv =
+      process.platform === 'win32' ? { userprofile: customHome } : { HOME: customHome }
+    expect(await agentOwnMcpServerNames('copilot', launchEnv, join(customHome, 'repo'))).toEqual([
+      'docs'
+    ])
+  })
 })
