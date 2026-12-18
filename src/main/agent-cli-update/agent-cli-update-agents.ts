@@ -96,6 +96,13 @@ const CODEX_HOMEBREW: HomebrewDelivery = {
     process.platform === 'darwin' && /^\/(?:opt\/homebrew|usr\/local)\//.test(realPath)
 }
 
+// Codex's npm and standalone builds publish from this release.
+const CODEX_RELEASE: AgentCliReleaseSource = {
+  kind: 'github',
+  repo: 'openai/codex',
+  tagPrefix: 'rust-v'
+}
+
 function manualCodexUpdateCommand(realPath: string): string {
   const path = realPath.replaceAll('\\', '/')
   if (path.includes('/node_modules/@openai/codex/')) {
@@ -131,8 +138,10 @@ const AGENT_CLI_UPDATE_DEFINITIONS: Record<AgentCliUpdateAgent, AgentCliUpdateDe
   }),
   codex: viaHomebrew(CODEX_HOMEBREW, {
     parseVersion: parseCodexCliVersion,
-    // Codex's npm and standalone builds publish from this release.
-    latest: () => ({ kind: 'github', repo: 'openai/codex', tagPrefix: 'rust-v' }),
+    latest: (installed, realPath) =>
+      isCodexDesktopAppBinaryPath(realPath)
+        ? { kind: 'bundled', installed, release: CODEX_RELEASE }
+        : CODEX_RELEASE,
     plan: (installed, realPath) =>
       isCodexDesktopAppBinaryPath(realPath)
         ? { runnable: false, command: 'https://chatgpt.com/codex' }
@@ -259,10 +268,13 @@ const AGENT_CLI_UPDATE_DEFINITIONS: Record<AgentCliUpdateAgent, AgentCliUpdateDe
     }
   ),
   // `devin update` needs a terminal: without one it exits 130 before checking.
-  devin: {
-    latest: () => ({ kind: 'acp-registry', id: 'devin' }),
-    plan: () => ({ runnable: false, command: 'devin update' })
-  },
+  devin: viaHomebrew(
+    { casks: ['devin-cli'] },
+    {
+      latest: () => ({ kind: 'acp-registry', id: 'devin' }),
+      plan: () => ({ runnable: false, command: 'devin update' })
+    }
+  ),
   // `codebuddy update` follows how it was installed (npm, Homebrew or its native installer).
   codebuddy: { latest: () => npm('@tencent-ai/codebuddy-code'), plan: selfUpdate('update') },
   // `agy update` installs the build Google's manifest names, as its own background updater does.
