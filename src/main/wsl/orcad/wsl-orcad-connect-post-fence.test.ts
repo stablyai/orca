@@ -352,21 +352,24 @@ describe("a no-boot connect's pairing repair", () => {
   })
 
   // QA: `wsl --terminate` mid-repair, before Orca heard anything of it; the next wsl.exe booted it.
-  it('reads the running list before a wsl.exe, though no stop was heard', async () => {
-    _resetWslBackgroundStopFencesForTests()
-    runningNow.state = 'stopped'
-    const deps = liveWslOrcadPairingRepairDeps('/tmp/user-data')
-    const fence = openWslConnectStopFence('RepairDistro')
-    holdBackgroundStopFence('RepairDistro', fence)
-    try {
-      repairSpawns.guest.length = 0
-      await expect(deps.readReadiness(await deps.connect(environment))).rejects.toThrow()
-      expect(repairSpawns.guest).toEqual([])
-    } finally {
-      runningNow.state = 'running'
-      fence.dispose()
+  it.each(['stopped', 'unverifiable'] as const)(
+    'reads the running list before a wsl.exe, though no stop was heard (%s)',
+    async (state) => {
+      _resetWslBackgroundStopFencesForTests()
+      runningNow.state = state
+      const deps = liveWslOrcadPairingRepairDeps('/tmp/user-data')
+      const fence = openWslConnectStopFence('RepairDistro')
+      holdBackgroundStopFence('RepairDistro', fence)
+      try {
+        repairSpawns.guest.length = 0
+        await expect(deps.readReadiness(await deps.connect(environment))).rejects.toThrow()
+        expect(repairSpawns.guest).toEqual([])
+      } finally {
+        runningNow.state = 'running'
+        fence.dispose()
+      }
     }
-  })
+  )
 
   it('reads as usual when no background sequence holds a fence', async () => {
     const deps = liveWslOrcadPairingRepairDeps('/tmp/user-data')
