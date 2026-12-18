@@ -1,4 +1,7 @@
-import { detectTerminalComposerDraft } from '../../../shared/terminal/input/terminal-composer-draft'
+import {
+  detectTerminalComposerDraft,
+  readTerminalComposerTypedText
+} from '../../../shared/terminal/input/terminal-composer-draft'
 import type { HeadlessEmulator } from './headless-emulator'
 import type { HeadlessTerminalRow } from './headless-terminal-rows'
 import type { RuntimeTerminalRowMetadata } from '../../../shared/terminal/runtime/runtime-terminal-contracts'
@@ -45,11 +48,18 @@ export function projectTerminalRows(
 export function projectTerminalTailLines(
   emulator: TerminalProjectionEmulator,
   limit: number
-): { lines: string[]; tailRows: RuntimeTerminalRowMetadata[]; draft?: string } {
+): {
+  lines: string[]
+  tailRows: RuntimeTerminalRowMetadata[]
+  draft?: string
+  draftKind?: 'typed' | 'suggestion'
+} {
   const tail = emulator.getBufferTailRows(limit)
   const visible = emulator.getVisibleRows()
   const visibleRange = emulator.getVisibleBufferRange()
-  const draft = detectTerminalComposerDraft(emulator.getCursorLineContext())
+  const context = emulator.getCursorLineContext()
+  const draft = detectTerminalComposerDraft(context)
+  const typedText = draft ? readTerminalComposerTypedText(context) : null
   if (draft && visibleRange.endExclusive === visibleRange.totalLength) {
     visible[draft.promptRow] = {
       text: draft.promptGlyph,
@@ -63,7 +73,10 @@ export function projectTerminalTailLines(
   }
   return {
     ...projectTerminalRows(tail, limit),
-    ...(draft ? { draft: draft.text } : {})
+    ...(draft ? { draft: draft.text } : {}),
+    ...(draft && typedText !== null
+      ? { draftKind: typedText ? ('typed' as const) : ('suggestion' as const) }
+      : {})
   }
 }
 
@@ -74,9 +87,12 @@ export function projectTerminalVisibleLines(
   lines: string[]
   tailRows: RuntimeTerminalRowMetadata[]
   draft?: string
+  draftKind?: 'typed' | 'suggestion'
 } {
   const visible = emulator.getVisibleRows(options)
-  const draft = detectTerminalComposerDraft(emulator.getCursorLineContext(undefined, options))
+  const context = emulator.getCursorLineContext(undefined, options)
+  const draft = detectTerminalComposerDraft(context)
+  const typedText = draft ? readTerminalComposerTypedText(context) : null
   if (draft) {
     visible[draft.promptRow] = {
       text: draft.promptGlyph,
@@ -88,7 +104,10 @@ export function projectTerminalVisibleLines(
   }
   return {
     ...projectTerminalRows(visible),
-    ...(draft ? { draft: draft.text } : {})
+    ...(draft ? { draft: draft.text } : {}),
+    ...(draft && typedText !== null
+      ? { draftKind: typedText ? ('typed' as const) : ('suggestion' as const) }
+      : {})
   }
 }
 

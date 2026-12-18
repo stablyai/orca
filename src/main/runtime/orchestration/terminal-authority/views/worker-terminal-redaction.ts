@@ -205,14 +205,16 @@ export function redactWorkerTerminalLines(
 }
 
 export function redactWorkerTerminalView(
-  terminal: Pick<RuntimeTerminalRead, 'tail' | 'tailRows' | 'draft' | 'source'>
-): { tail: string[]; draft?: string; warnings: string[] } {
+  terminal: Pick<RuntimeTerminalRead, 'tail' | 'tailRows' | 'draft' | 'draftKind' | 'source'>
+): Pick<RuntimeTerminalRead, 'tail' | 'draft' | 'draftKind'> & { warnings: string[] } {
   const tail = redactWorkerTerminalLines(terminal.tail, terminal.tailRows)
   const draft =
     terminal.draft === undefined ? undefined : replaceDispatchCapabilities(terminal.draft)
   return {
     tail: tail.lines,
-    ...(draft ? { draft: draft.value } : {}),
+    ...(draft
+      ? { draft: draft.value, ...(terminal.draftKind ? { draftKind: terminal.draftKind } : {}) }
+      : {}),
     warnings: [
       ...new Set([
         ...tail.warnings,

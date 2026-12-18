@@ -260,6 +260,7 @@ export type RuntimeVisibleTerminalState = {
   lines: string[]
   tailRows?: RuntimeTerminalRowMetadata[]
   draft?: string
+  draftKind?: 'typed' | 'suggestion'
   isAlternateScreen: boolean
   sequence: number
   generation: number

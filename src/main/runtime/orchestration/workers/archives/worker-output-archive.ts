@@ -52,6 +52,7 @@ export type WorkerTranscriptSnapshotArchive = {
 export type WorkerTerminalTailArchive = {
   lines: string[]
   draft?: string
+  draftKind?: 'typed' | 'suggestion'
   truncated: boolean
   terminalStatus: string
   warnings: string[]

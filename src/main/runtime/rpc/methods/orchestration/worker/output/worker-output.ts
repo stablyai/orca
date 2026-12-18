@@ -196,7 +196,12 @@ async function readTerminalOutput(
     terminal: {
       ...terminal,
       tail: redactedTerminal.tail,
-      ...(redactedTerminal.draft ? { draft: redactedTerminal.draft } : {})
+      ...(redactedTerminal.draft
+        ? {
+            draft: redactedTerminal.draft,
+            ...(redactedTerminal.draftKind ? { draftKind: redactedTerminal.draftKind } : {})
+          }
+        : {})
     },
     cursor: nextCursor,
     status: {
