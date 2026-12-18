@@ -2,7 +2,6 @@ import { useEffect, useMemo, useSyncExternalStore } from 'react'
 import { useAppStoreFields, useAppStoreKey } from '@/store/use-app-store-keys'
 import { useAppStore } from '@/store'
 import { useTranslate } from '@/i18n/use-translate'
-import { selectWorktreesByRepo } from '@/store/workspaces/catalog/workspace-record-fields'
 import { getResourceExecutionHostIdForWorktree } from '@/lib/workspace/ownership/worktree-runtime-owner'
 import {
   ensureLocalRuntimeCapabilities,
@@ -92,7 +91,7 @@ export function useNativeChatForkHostWorktrees(
   hostId: ExecutionHostId,
   sourceWorktreeId: string
 ): Worktree[] {
-  const worktreesByRepo = useAppStore(selectWorktreesByRepo)
+  const worktreesByRepo = useAppStoreKey('worktreesByRepo')
   const repos = useAppStoreKey('repos')
   return useMemo(
     () => worktreesOnHost(worktreesByRepo, repos, hostId, sourceWorktreeId),
