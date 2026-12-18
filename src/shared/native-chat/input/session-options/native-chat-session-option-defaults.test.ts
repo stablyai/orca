@@ -1,4 +1,7 @@
 import { describe, expect, it } from 'vitest'
+import { getAgentSessionOptionCatalog } from '../../../agent-session/options/agent-session-option-catalog'
+import { createStructuredAgentSessionOptionState } from '../../../agent-session/options/structured-agent-session-options'
+import { structuredAgentSessionOptionView } from '../../../agent-session/options/view/structured-agent-session-option-view'
 import { agentPickerChoiceSeeds } from '../../../agent-launch/picker/agent-launch-picker-defaults'
 import {
   applyNativeChatSessionOptionSettingsMutation,
@@ -52,7 +55,15 @@ it('keeps the last Codex pair across an independent utility launch and explicit 
   expect(structuredLaunchModelSeedOptions(settings, 'codex', { model: 'utility' })).toEqual({
     model: 'utility'
   })
-  expect(structuredLaunchSeedOptions(settings, 'codex', 'chat')).toEqual({
+  const seed = structuredLaunchSeedOptions(settings, 'codex', 'chat')
+  const state = createStructuredAgentSessionOptionState(
+    'codex',
+    getAgentSessionOptionCatalog('codex')
+  )
+  expect(
+    structuredAgentSessionOptionView(state, seed, { model: 'other' }).record.values.effort
+  ).toBeUndefined()
+  expect(seed).toEqual({
     model: 'gpt-6.3-astra',
     effort: 'medium',
     permissionMode: 'ask'
