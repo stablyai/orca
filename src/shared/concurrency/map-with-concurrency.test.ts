@@ -1,5 +1,6 @@
 import { expect, it } from 'vitest'
 import {
+  forEachFairlyWithConcurrency,
   forEachWithConcurrency,
   mapWithConcurrency,
   mapWithConcurrencyUntilFailure,
@@ -66,4 +67,22 @@ it('waits for every started promise and rejects with the earliest failure', asyn
   await expect(settleAllOrThrowFirst([Promise.resolve(1), Promise.resolve(2)])).resolves.toEqual([
     1, 2
   ])
+})
+
+it('a partition that never settles, listed first, cannot starve another partition', async () => {
+  const started: string[] = []
+  const items = ['hung-a', 'hung-b', 'hung-c', 'hung-d', 'hung-e', 'ok-a', 'ok-b']
+  const done = forEachFairlyWithConcurrency(
+    items,
+    4,
+    (item) => item.split('-')[0],
+    (item) => {
+      started.push(item)
+      return item.startsWith('hung') ? new Promise(() => {}) : Promise.resolve()
+    }
+  )
+  await new Promise((resolve) => setTimeout(resolve, 0))
+  // Healthy items all ran; the hung partition got the rest of the workers, not every one.
+  expect(started).toEqual(['hung-a', 'ok-a', 'hung-b', 'ok-b', 'hung-c', 'hung-d'])
+  void done
 })
