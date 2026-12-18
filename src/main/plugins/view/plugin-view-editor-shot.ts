@@ -235,7 +235,7 @@ export async function shootPluginEditor(
       }
     } catch (error) {
       if (params.inPlace && acted > 0) {
-        throw editorCaptureAfterInputError(acted)
+        throw editorCaptureAfterInputError(acted, error)
       }
       throw error
     } finally {

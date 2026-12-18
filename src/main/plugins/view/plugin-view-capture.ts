@@ -39,16 +39,29 @@ export function requireVerifiedCapture(
   return verdict
 }
 
-export function editorCaptureAfterInputError(acted: number): PluginCliError {
-  return new PluginCliError(
-    'invalid_argument',
-    'Orca could not verify the screenshot after sending input to the original editor. Changes may already be saved.',
-    {
-      reason: 'capture_changed_after_input',
-      acted,
-      nextSteps: ['Inspect the open editor and the file on disk before repeating any actions.']
-    }
-  )
+export function editorCaptureAfterInputError(acted: number, error?: unknown): PluginCliError {
+  const failure =
+    error instanceof Error ? error.message : error === undefined ? null : String(error)
+  const message =
+    failure === null
+      ? 'Orca could not verify the screenshot after sending input to the original editor.'
+      : `${failure} Input was sent to the original editor.`
+  return new PluginCliError('invalid_argument', `${message} Changes may already be saved.`, {
+    reason: 'capture_changed_after_input',
+    acted,
+    ...(failure === null
+      ? {}
+      : {
+          cause: {
+            message: failure,
+            ...(error instanceof PluginCliError ? { code: error.code, data: error.data } : {})
+          }
+        }),
+    nextSteps: [
+      'Inspect the open editor and the file on disk before repeating any actions.',
+      ...(error instanceof PluginCliError ? error.data.nextSteps : [])
+    ]
+  })
 }
 
 // Why 5 MiB: base64 of it still fits the 8 MiB frame remote Orca servers accept.
