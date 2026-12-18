@@ -53,9 +53,10 @@ function shownName(name: string | undefined): string | null {
 
 function placeText(source: ConnectorSource, { kind, id }: ConnectorAsker['place']): string {
   const shown = kind === 'direct_message' ? null : sourceId(id)
-  return shown === null
-    ? PLACE_KINDS[kind]
-    : `${source === 'slack' ? `<#${shown}>` : shown} (${PLACE_KINDS[kind]})`
+  if (shown === null) {
+    return PLACE_KINDS[kind]
+  }
+  return `${source === 'slack' ? `<#${shown}>` : shown} (${PLACE_KINDS[kind]})`
 }
 
 // The cloud's label for who someone is when they aren't a full member (a guest, someone from another
@@ -137,15 +138,12 @@ function contextPart(
     case 'no_access':
       return `[Orca: from ${personText(source, item)}, who does not have access ${CONTEXT}]\n${fenceQuotedText(item.text)}`
     case 'issue':
-      return `[Orca: the issue as written ${CONTEXT}]\n${fenceQuotedText(item.text)}`
     case 'forwarded':
-      return `[Orca: forwarded messages ${CONTEXT}]\n${fenceQuotedText(item.text)}`
+      return `[Orca: ${item.kind === 'issue' ? 'the issue as written' : 'forwarded messages'} ${CONTEXT}]\n${fenceQuotedText(item.text)}`
     case 'unreadable':
       return '[Orca: the earlier messages in this thread couldn’t be read]'
-    case 'bot': {
-      const name = shownName(item.name)
-      return `[Orca: posted in the thread by ${name === null ? 'a bot' : `the bot ${name}`} ${CONTEXT}]\n${fenceQuotedText(item.text)}`
-    }
+    case 'bot':
+      return `[Orca: posted in the thread by ${shownName(item.name) ? `the bot ${shownName(item.name)}` : 'a bot'} ${CONTEXT}]\n${fenceQuotedText(item.text)}`
     case 'more': {
       const read = threadReadCommand(source, asker)
       return `[Orca: more was posted in this thread than fits here; read the rest${read ? ` with \`${read}\`` : ''}]`
@@ -199,8 +197,9 @@ function earlierOwnParts(earlier: ConnectorEarlierOwn): string[] {
 const THREAD_READ_LIMIT = 100
 const THREAD_READS = 3
 
-export const isThreadPost = (item: ConnectorContextItem): boolean =>
-  item.kind === 'earlier' || item.kind === 'no_access' || item.kind === 'bot'
+export function isThreadPost(item: ConnectorContextItem): boolean {
+  return item.kind === 'earlier' || item.kind === 'no_access' || item.kind === 'bot'
+}
 
 /** Orca's note on a chat's first message when it was a reply partway through a Slack thread: where
  *  the thread is, and a bounded way to read it. What the cloud read of the thread can be partial or
@@ -374,5 +373,6 @@ export function connectorMessageShown(message: ShownMessage): {
 }
 
 /** A message's blocks as the chat shows them; see `connectorMessageShown`. */
-export const connectorMessageShownBlocks = (message: ShownMessage): NativeChatBlock[] =>
-  connectorMessageShown(message).blocks
+export function connectorMessageShownBlocks(message: ShownMessage): NativeChatBlock[] {
+  return connectorMessageShown(message).blocks
+}

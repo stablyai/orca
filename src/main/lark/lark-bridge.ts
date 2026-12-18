@@ -10,10 +10,11 @@ import { ConnectorAckReactions } from '../external-conversations/connector-ack-r
 import { rewatchLocal } from '../external-conversations/external-conversation-watch-audiences'
 import type { OutboundFileItem } from '../local-connectors/outbound-files'
 import { clearTrailingPatchTimer, dispatchLarkActivityPatch } from './lark-activity-patch'
+import { hasLarkMessageAttachments, prepareLarkInboundMessage } from './lark-attachments'
 import { notifyLarkDispatchFailed } from './lark-bridge-delivery'
 import { isLarkQuotaExceededError } from './lark-http-transport'
 import { isLarkSendPermissionError, type LarkSendOutcome } from './lark-send-permission'
-import { prepareLarkDispatchContent } from './lark-merge-forward'
+import { expandLarkMergeForward } from './lark-merge-forward'
 import { larkConversationExternalId, parseLarkConversationExternalId } from './lark-message-text'
 import { sendLarkFiles } from './lark-outbound-files'
 import { answerLarkPrompt, handleLarkPromptSeamEvent } from './lark-prompt-delivery'
@@ -162,17 +163,19 @@ export class LarkBridge {
     if (!seam || !client) {
       return
     }
-    const prepared = await prepareLarkDispatchContent({
-      client,
-      routed,
-      stateStore: this.deps.stateStore,
-      resolveLocalBotName: this.deps.resolveLocalBotName,
-      ensureChat: () => this.deps.host().chat?.ensure()
-    })
-    if (!prepared) {
+    const { event, text, bot } = routed
+    const ensureChat = () => this.deps.host().chat?.ensure()
+    const hasAttachments =
+      event.msgType !== 'merge_forward' && hasLarkMessageAttachments(event.msgType, event.content)
+    const prepared =
+      event.msgType === 'merge_forward'
+        ? await expandLarkMergeForward({ ...this.deps, client, routed, ensureChat })
+        : hasAttachments
+          ? await prepareLarkInboundMessage({ client, event, text, agent: bot.agent, ensureChat })
+          : { text, images: [] }
+    if (hasAttachments && !prepared.text) {
       return
     }
-    const { text, images, context: extraContext, note: extraNote } = prepared
     const { appId } = routed.app
     const { messageId } = routed.event
     this.startWatching()
@@ -209,10 +212,7 @@ export class LarkBridge {
       containerId,
       externalId,
       routed,
-      text,
-      images,
-      extraContext,
-      extraNote,
+      ...prepared,
       existingThread,
       timeoutMs: this.deps.topicHistoryTimeoutMs,
       now: this.now

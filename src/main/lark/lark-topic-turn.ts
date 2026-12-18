@@ -172,7 +172,7 @@ export async function resolveLarkTopicTurnContext(params: {
   let note: string | undefined = params.extraNote
   if (routed.isGroup && routed.mentionedBot && !text && !params.hasImages) {
     text = `@${routed.bot.name}`
-    note = [note, bareMentionNote(context)].filter(Boolean).join('\n\n')
+    note = bareMentionNote(context)
   }
   const markAccepted = () => {
     if (!routed.isGroup) {

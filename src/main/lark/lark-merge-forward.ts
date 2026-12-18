@@ -6,19 +6,14 @@ import {
   resolveInboundAttachments,
   type InboundAttachmentItem
 } from '../external-conversations/connector-inbound-attachments'
-import {
-  hasLarkMessageAttachments,
-  listLarkMessageAttachments,
-  mapLarkDownloadError,
-  prepareLarkInboundMessage
-} from './lark-attachments'
+import { listLarkMessageAttachments, mapLarkDownloadError } from './lark-attachments'
 import { replyLarkNote } from './lark-bridge-delivery'
-import { asLarkRecord, asLarkString, LarkApiError } from './lark-http-transport'
+import { LarkApiError } from './lark-http-transport'
 import { extractLarkMessageText } from './lark-message-text'
 import type { LarkListedMessage, LarkRestClient } from './lark-rest-client'
 import type { LarkRoutedMessage } from './lark-router-types'
 import type { LarkStateStore } from './lark-state-store'
-import type { LarkMessageMention } from './lark-ws-events'
+import { clipTopicText, extractCardTitle } from './lark-topic-history'
 
 export const MAX_FORWARD_CHILDREN = 50
 export const MAX_FORWARD_MESSAGE_CHARS = 2_000
@@ -29,20 +24,6 @@ const UNREADABLE_USER_NOTE = "Couldn't read the forwarded messages."
 const UNREADABLE_AGENT_NOTE =
   "This message is a merged-forwarded conversation, but Orca couldn't read the forwarded messages."
 
-export type LarkDispatchContentInput = {
-  client: LarkRestClient
-  routed: LarkRoutedMessage
-  stateStore: LarkStateStore
-  resolveLocalBotName?: (appId: string) => string | undefined
-  ensureChat?: () => Promise<unknown> | undefined
-}
-export type LarkDispatchContent = {
-  text: string
-  images: string[]
-  context?: ConnectorContextItem[]
-  note?: string
-}
-
 const parseMs = (v?: string): number => {
   const ms = v ? Number(v) : Number.NaN
   return Number.isFinite(ms) && ms >= 0 ? ms : 0
@@ -51,30 +32,6 @@ const formatTime = (v?: string): string | undefined => {
   const ms = parseMs(v)
   const d = ms > 0 ? new Date(ms) : null
   return d && !Number.isNaN(d.getTime()) ? d.toISOString() : undefined
-}
-const sliceSafe = (text: string, max: number): string => {
-  if (text.length <= max) {
-    return text
-  }
-  const c = text.charCodeAt(max - 1)
-  return text.slice(0, c >= 0xd800 && c <= 0xdbff ? max - 1 : max)
-}
-const clipChild = (text: string): string => {
-  const s = text.trim()
-  return s.length <= MAX_FORWARD_MESSAGE_CHARS
-    ? s
-    : `${sliceSafe(s, MAX_FORWARD_MESSAGE_CHARS).trimEnd()}…`
-}
-
-function applyMentionNames(text: string, mentions: readonly LarkMessageMention[]): string {
-  let out = text
-  for (const m of mentions) {
-    if (m.name) {
-      const esc = m.key.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
-      out = out.replace(new RegExp(`${esc}(?![A-Za-z0-9_])`, 'g'), `@${m.name}`)
-    }
-  }
-  return out.replace(/<at\b[^>]*>([^<]+)<\/at>/g, '@$1').trim()
 }
 
 const attachmentStub = (item: InboundAttachmentItem): string =>
@@ -90,47 +47,32 @@ function formatChildBody(item: LarkListedMessage): string {
   }
   const content = item.bodyContent ?? ''
   if (item.msgType === 'interactive') {
-    try {
-      return clipChild(asLarkString(asLarkRecord(JSON.parse(content))?.title)?.trim() || '[card]')
-    } catch {
-      return '[card]'
-    }
+    return clipTopicText(extractCardTitle(content), MAX_FORWARD_MESSAGE_CHARS)
   }
-  if (item.msgType === 'text' || item.msgType === 'post') {
-    const mentions = item.mentions ?? []
-    const extracted = extractLarkMessageText(item.msgType, content, mentions)
-    const substituted = extracted ? applyMentionNames(extracted, mentions) : ''
-    if (substituted) {
-      return clipChild(substituted)
-    }
-  }
-  const attachments = listLarkMessageAttachments(item.msgType, content)
-  return attachments.length > 0 ? attachments.map(attachmentStub).join(' ') : `[${item.msgType}]`
+  const text =
+    item.msgType === 'text' || item.msgType === 'post'
+      ? (extractLarkMessageText(item.msgType, content, item.mentions ?? []) ?? '')
+          .replace(/<at\b[^>]*>([^<]+)<\/at>/g, '@$1')
+          .trim()
+      : ''
+  const stubs = listLarkMessageAttachments(item.msgType, content).map(attachmentStub).join(' ')
+  const combined = [text, stubs].filter(Boolean).join(' ')
+  return combined ? clipTopicText(combined, MAX_FORWARD_MESSAGE_CHARS) : `[${item.msgType}]`
 }
 
 export function renderMergeForwardItems(
   items: readonly LarkListedMessage[],
   containerMessageId: string,
-  resolveSenderName?: (item: LarkListedMessage) => string | undefined,
-  limits: { maxChildren?: number; maxTotalChars?: number } = {}
+  resolveSenderName?: (item: LarkListedMessage) => string | undefined
 ): { text: string; selected: LarkListedMessage[] } {
-  const maxChildren = limits.maxChildren ?? MAX_FORWARD_CHILDREN
-  const maxTotalChars = limits.maxTotalChars ?? MAX_FORWARD_TOTAL_CHARS
-  const hasContainer = items.some((item) => item.messageId === containerMessageId)
   const children = items
-    .filter(
-      (item) =>
-        !item.deleted &&
-        (hasContainer
-          ? item.messageId !== containerMessageId
-          : !(item.msgType === 'merge_forward' && !item.upperMessageId))
-    )
+    .filter((item) => !item.deleted && item.messageId !== containerMessageId)
     .sort((a, b) => parseMs(a.createTime) - parseMs(b.createTime))
 
   if (children.length === 0) {
     return { text: '[No readable forwarded messages]', selected: [] }
   }
-  const selected = children.slice(0, maxChildren)
+  const selected = children.slice(0, MAX_FORWARD_CHILDREN)
   const lines = selected.map((child) => {
     const ts = formatTime(child.createTime)
     const sender = child.senderId ? (resolveSenderName?.(child) ?? child.senderId) : undefined
@@ -139,20 +81,18 @@ export function renderMergeForwardItems(
   if (children.length > selected.length) {
     lines.push(`... and ${children.length - selected.length} more messages`)
   }
-  const rendered = lines.join('\n')
-  const text =
-    rendered.length <= maxTotalChars
-      ? rendered
-      : `${sliceSafe(rendered, Math.max(0, maxTotalChars - TRUNCATED_MARKER.length)).trimEnd()}${TRUNCATED_MARKER}`
-  return { text, selected }
+  return {
+    text: clipTopicText(lines.join('\n'), MAX_FORWARD_TOTAL_CHARS, TRUNCATED_MARKER),
+    selected
+  }
 }
 
 const isMissingResourceError = (error: unknown): boolean =>
   error instanceof LarkApiError &&
   (error.httpStatus === 400 || error.httpStatus === 404 || error.code === LARK_FILE_NOT_IN_MSG_CODE)
 
-// Feishu docs state sub-message resource downloads are unsupported without naming child vs
-// container message_id; try the child id first, falling back to container id on 400/404/234003.
+// Per Multica (context_media.go), Feishu addresses forwarded child resource keys via the outer
+// container message_id; try the container id first and fall back to the child id on 400/404/234003.
 async function downloadForwardResource(
   client: LarkRestClient,
   childId: string | undefined,
@@ -163,13 +103,12 @@ async function downloadForwardResource(
   const type = item.kind === 'image' ? 'image' : 'file'
   const fetchBy = (messageId: string) =>
     client.downloadMessageResource({ messageId, fileKey: item.key, type, ...opts })
-  const primaryId = childId || containerId
   try {
-    return (await fetchBy(primaryId)).bytes
+    return (await fetchBy(containerId)).bytes
   } catch (error) {
-    if (primaryId !== containerId && isMissingResourceError(error)) {
+    if (childId && childId !== containerId && isMissingResourceError(error)) {
       try {
-        return (await fetchBy(containerId)).bytes
+        return (await fetchBy(childId)).bytes
       } catch (fallbackError) {
         throw mapLarkDownloadError(fallbackError)
       }
@@ -178,9 +117,18 @@ async function downloadForwardResource(
   }
 }
 
-export async function expandLarkMergeForward(
-  input: LarkDispatchContentInput
-): Promise<LarkDispatchContent> {
+export async function expandLarkMergeForward(input: {
+  client: LarkRestClient
+  routed: LarkRoutedMessage
+  stateStore: LarkStateStore
+  resolveLocalBotName?: (appId: string) => string | undefined
+  ensureChat?: () => Promise<unknown> | undefined
+}): Promise<{
+  text: string
+  images: string[]
+  extraContext?: ConnectorContextItem[]
+  extraNote?: string
+}> {
   const { client, routed, stateStore } = input
   const { app, bot, event } = routed
   let items: LarkListedMessage[]
@@ -196,7 +144,7 @@ export async function expandLarkMergeForward(
     return {
       text: routed.text || 'Merged and Forwarded Message',
       images: [],
-      note: UNREADABLE_AGENT_NOTE
+      extraNote: UNREADABLE_AGENT_NOTE
     }
   }
 
@@ -252,26 +200,6 @@ export async function expandLarkMergeForward(
   return {
     text: formatInboundPromptWithAttachments(['Forwarded messages.'], promptLines),
     images,
-    context: [{ kind: 'forwarded', text: rendered }]
+    extraContext: [{ kind: 'forwarded', text: rendered }]
   }
-}
-
-export async function prepareLarkDispatchContent(
-  input: LarkDispatchContentInput
-): Promise<LarkDispatchContent | null> {
-  const { routed } = input
-  if (routed.event.msgType === 'merge_forward') {
-    return expandLarkMergeForward(input)
-  }
-  if (!hasLarkMessageAttachments(routed.event.msgType, routed.event.content)) {
-    return { text: routed.text, images: [] }
-  }
-  const prepared = await prepareLarkInboundMessage({
-    client: input.client,
-    event: routed.event,
-    text: routed.text,
-    agent: routed.bot.agent,
-    ensureChat: input.ensureChat
-  })
-  return prepared.text ? prepared : null
 }

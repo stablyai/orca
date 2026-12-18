@@ -72,7 +72,6 @@ export type LarkListedMessage = {
   messageId: string
   rootId?: string
   parentId?: string
-  upperMessageId?: string
   threadId?: string
   chatId?: string
   msgType: string
@@ -95,7 +94,6 @@ export function decodeListedLarkMessage(rec: LarkRawRecord): LarkListedMessage |
     messageId,
     rootId: asLarkString(rec.root_id),
     parentId: asLarkString(rec.parent_id),
-    upperMessageId: asLarkString(rec.upper_message_id),
     threadId: asLarkString(rec.thread_id),
     chatId: asLarkString(rec.chat_id),
     msgType: asLarkString(rec.msg_type) ?? 'text',
