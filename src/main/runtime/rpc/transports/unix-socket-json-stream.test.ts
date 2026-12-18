@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto'
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -20,7 +21,7 @@ function makeSocketEndpoint(): string {
   const dir = mkdtempSync(join(tmpdir(), 'orca-local-stream-'))
   tempDirs.push(dir)
   return process.platform === 'win32'
-    ? `\\\\.\\pipe\\orca-local-stream-${Date.now()}-${Math.random().toString(16).slice(2)}`
+    ? `\\\\.\\pipe\\orca-local-stream-${randomUUID()}`
     : join(dir, 'runtime.sock')
 }
 
@@ -82,7 +83,7 @@ describe('local Unix socket JSON streaming round-trip', () => {
         pid: process.pid,
         transports: [{ kind, endpoint }],
         authToken: 'secret-token',
-        startedAt: Date.now()
+        startedAt: 1_700_000_000_000
       }
       const received: unknown[] = []
       let secondFrameResolve: (() => void) | null = null
