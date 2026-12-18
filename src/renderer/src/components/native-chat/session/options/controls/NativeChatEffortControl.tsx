@@ -1,5 +1,4 @@
-import { useContext, useState } from 'react'
-import { displayedEffort, ModelSwitchEffortContext } from './native-chat-harness-switcher-effort'
+import { useState } from 'react'
 import { Zap } from 'lucide-react'
 import { cn } from '@/lib/class-names'
 import { translate } from '@/i18n/i18n'
@@ -74,7 +73,7 @@ export function NativeChatEffortChipPlaceholder({
 
 /** Effort as a stepped slider, with Ultracode as its own chip. */
 export function NativeChatEffortControl({
-  descriptor: original,
+  descriptor,
   gone,
   busy,
   reason,
@@ -89,8 +88,6 @@ export function NativeChatEffortControl({
   part: 'slider' | 'ultracode'
   onSet: (value: string) => void
 }): React.JSX.Element | null {
-  const switcher = useContext(ModelSwitchEffortContext)
-  const descriptor = displayedEffort(original, switcher?.effort)
   const choices = descriptor.kind.type === 'select' ? descriptor.kind.choices : []
   const current =
     descriptor.kind.type === 'select' && !gone ? descriptor.kind.currentValue : undefined
@@ -131,7 +128,6 @@ export function NativeChatEffortControl({
     <NativeChatSessionOptionWriteGroup busy={busy} className="flex min-w-0 flex-1">
       <NativeChatEffortSlider
         stops={sliderStops}
-        holdPick={!switcher}
         value={level}
         onValueChange={onSet}
         ariaLabel={nativeChatSessionOptionLabel(descriptor, say)}

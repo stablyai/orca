@@ -148,8 +148,6 @@ export type SessionOptionsCliUpdate = {
 }
 
 export type SessionOptionsSurface = {
-  /** Display only until the host replies. Null means the model lacks the previous level. */
-  modelSwitchEffort?: string | null
   demandModelCatalog?: () => void
   /** Asks the host whether the chat's own agent CLI is behind; a picker showing another agent asks for that one. */
   checkCliUpdate?: () => void

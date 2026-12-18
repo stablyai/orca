@@ -3,6 +3,7 @@ import { useTranslate } from '@/i18n/use-translate'
 import { AgentLaunchSetupPanel } from './AgentLaunchSetupPanel'
 import { AgentLaunchOpenIn, offeredSurface } from './AgentLaunchOpenIn'
 import type { AgentPickerChoice } from './agent-picker-search-rows'
+import { agentSessionEffortLevels } from '../../../../shared/agent-session/options/model-catalog/agent-session-effort-levels'
 import { useAgentPickerSetup } from './agent-launch-picker-drafts'
 import {
   acceptAgentPickerArguments,
@@ -51,15 +52,30 @@ export function AgentLaunchPickerPane(
     open: true,
     discardOnUnmount: browsing
   })
-  // The running session owns pending picks as well as the final selection.
+  const live = props.variant === 'switcher' && current ? selected : undefined
+  const modelId = setup.draft.choices.model
   const settled =
-    props.variant === 'switcher' &&
-    current &&
-    !props.disabled &&
-    (entry.agent === props.keptAgent ||
-      (!props.optionWriteInFlight && selected?.choices.model === setup.draft.choices.model))
-      ? selected
+    !props.optionWriteInFlight && !props.disabled && live?.choices.model === modelId
+      ? live
       : undefined
+  // A model edit delegates effort. Show the live level only if the target offers it.
+  let shown = settled ?? setup.draft
+  const effort = live?.choices.options?.effort
+  if (
+    live &&
+    entry.agent === props.keptAgent &&
+    effort &&
+    setup.draft.delegated?.includes('effort') &&
+    entry.catalog.origin !== 'unknown'
+  ) {
+    const model = entry.catalog.models.find((row) => row.id === modelId)
+    const levels = agentSessionEffortLevels(model)
+    if (levels) {
+      shown = levels.has(effort)
+        ? { ...live, choices: { ...live.choices, model: modelId } }
+        : setup.draft
+    }
+  }
   const getEditDraft = () => {
     const draft = setup.getDraft()
     return draft && (settled ?? draft)
@@ -153,7 +169,7 @@ export function AgentLaunchPickerPane(
     <AgentLaunchSetupPanel
       {...{ entry, browseOnTab: props.browseOnTab, browsing }}
       mode="select"
-      draft={settled ?? setup.draft}
+      draft={shown}
       getDraft={getEditDraft}
       disabled={props.disabled}
       optionWriteInFlight={props.optionWriteInFlight}

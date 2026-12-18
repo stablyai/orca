@@ -263,15 +263,7 @@ export function useStructuredAgentSessionOptionState(args: {
     args.transportEnabled && conversationSupport?.sessionId === sessionId
       ? conversationSupport
       : null
-  const model = controller.current('model')
-  const effort = controller.current('effort')
   return {
-    switchingModel:
-      model &&
-      model !== readerSnapshot.failedModelRead &&
-      (!effort || effort.identity < model.identity)
-        ? model.value
-        : undefined,
     // What the picker shows and a send carries.
     optionView,
     controller,

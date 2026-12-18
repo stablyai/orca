@@ -13,15 +13,12 @@ import { structuredAgentSessionSeedCatalog } from '../../../../../../../shared/a
 import type { SessionOptionsSurface } from '../../../../../../../shared/native-chat/input/native-chat-session-options'
 import {
   lockedStructuredAgentSessionOptionSnapshot,
-  structuredAgentSessionDescribedModel,
   structuredAgentSessionOptionSnapshot
 } from '../../../../../../../shared/agent-session/options/view/structured-agent-session-option-snapshot'
 import {
   createStructuredAgentSessionOptionsWriteOwner,
   structuredAgentSessionOptionAvailability
 } from '../../../../../../../shared/agent-session/options/reconciliation/structured-agent-session-options-write-owner'
-import { catalogEffortLevels } from '../../../../../../../shared/agent-session/options/reconciliation/structured-agent-session-effective-effort'
-import { structuredAgentSessionOwnValue } from '../../../../../../../shared/agent-session/options/reconciliation/structured-agent-session-option-state'
 import {
   structuredAgentSessionOptionView,
   structuredAgentSessionShownSnapshot
@@ -51,7 +48,6 @@ export function useStructuredAgentSessionOptions(args: StructuredAgentSessionOpt
   const launchSeedOptions = matchingLaunch?.seedOptions
   const optionCatalog = useMemo(() => structuredAgentSessionSeedCatalog(agent), [agent])
   const {
-    switchingModel,
     optionView,
     takesSendOptions,
     optionState,
@@ -96,11 +92,27 @@ export function useStructuredAgentSessionOptions(args: StructuredAgentSessionOpt
     interactionReadyRef.current = acceptsPicks
     lockSnapshotRef.current = lockSnapshot
   })
-  const renderedView = optionView(optionState, launchSeedOptions, launch?.explicitOptions)
+  const explicit = launch?.explicitOptions
+  const renderedView = optionView(optionState, launchSeedOptions, explicit)
+  const shown = structuredAgentSessionShownSnapshot(renderedView)
+  // A model-only pick drops the launch effort before the first host answer.
+  if (newLaunch && !optionState.optionsAnswerPresent && controller.current('model')) {
+    const row = shown.find((option) => option.id === 'effort' && option.valueSource === 'default')
+    if (row?.kind.type === 'select') {
+      const initial = structuredAgentSessionOptionView(optionState, launchSeedOptions, {}, explicit)
+      const effort = initial.record.values.effort?.value
+      if (
+        typeof effort === 'string' &&
+        row.kind.choices.some((choice) => choice.value === effort)
+      ) {
+        row.kind = { ...row.kind, currentValue: effort }
+      }
+    }
+  }
   const optionSnapshot = structuredAgentSessionOptionAvailability({
     controller,
     view: renderedView,
-    snapshot: lockSnapshot(structuredAgentSessionShownSnapshot(renderedView)),
+    snapshot: lockSnapshot(shown),
     ready: acceptsPicks,
     providerStarting,
     isCurrentContext
@@ -191,29 +203,8 @@ export function useStructuredAgentSessionOptions(args: StructuredAgentSessionOpt
     }
   }, [agent, target])
   const surfaceCliUpdate = useMemo(() => sessionOptionsCliUpdateFromView(cliUpdate), [cliUpdate])
-  let effort = switchingModel
-    ? structuredAgentSessionOwnValue(renderedView.record, 'effort')
-    : undefined
-  if (switchingModel && !effort && !optionState.optionsAnswerPresent) {
-    const explicit = matchingLaunch?.explicitOptions
-    const initial = structuredAgentSessionOptionView(optionState, launchSeedOptions, {}, explicit)
-    effort = structuredAgentSessionOwnValue(initial.record, 'effort')
-  }
-  // The snapshot may append a saved level the target model no longer offers.
-  const listed =
-    switchingModel && effort
-      ? structuredAgentSessionDescribedModel(renderedView, switchingModel)
-      : undefined
-  const modelSwitchEffort =
-    listed &&
-    listed.effortsKnown !== false &&
-    effort &&
-    !catalogEffortLevels(listed.options)?.includes(effort)
-      ? null
-      : effort
   const optionSurface = useMemo<SessionOptionsSurface>(
     () => ({
-      modelSwitchEffort,
       getSnapshot: () => optionSnapshot,
       demandModelCatalog,
       checkCliUpdate,
@@ -223,15 +214,7 @@ export function useStructuredAgentSessionOptions(args: StructuredAgentSessionOpt
       invokeAction: async () => ({ snapshot: optionSnapshot }),
       subscribe: () => () => {}
     }),
-    [
-      setOption,
-      optionSnapshot,
-      demandModelCatalog,
-      checkCliUpdate,
-      writer,
-      surfaceCliUpdate,
-      modelSwitchEffort
-    ]
+    [setOption, optionSnapshot, demandModelCatalog, checkCliUpdate, writer, surfaceCliUpdate]
   )
 
   const steerInterrupts =

@@ -4,6 +4,7 @@ import { useState } from 'react'
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, expect, it, vi } from 'vitest'
+import type { AgentPickerEntry } from '../../../../../../../shared/agent-launch/picker/agent-launch-picker'
 import type {
   SessionOptionDescriptor,
   SessionOptionsSurface
@@ -33,7 +34,8 @@ const opt = (
   kind
 })
 
-const LIVE: SessionOptionDescriptor[] = [
+const efforts = ['low', 'medium', 'high', 'xhigh'].map((value) => ({ value, label: value }))
+const liveOptions = (effort: string): SessionOptionDescriptor[] => [
   opt(
     'model',
     {
@@ -47,8 +49,8 @@ const LIVE: SessionOptionDescriptor[] = [
     'effort',
     {
       type: 'select',
-      currentValue: 'low',
-      choices: ['low', 'medium', 'high', 'xhigh'].map((value) => ({ value, label: value }))
+      currentValue: effort,
+      choices: efforts
     },
     'thought_level'
   ),
@@ -58,12 +60,18 @@ const LIVE: SessionOptionDescriptor[] = [
 /** A running Claude chat whose option writes stay in flight until the test settles them. */
 function LiveWriteHarness({
   writes,
-  onSet
+  onSet,
+  catalog,
+  initialEffort = 'low',
+  switchedEffort = 'medium'
 }: {
+  catalog?: AgentPickerEntry['catalog']
+  initialEffort?: string
+  switchedEffort?: string
   writes: (() => void)[]
   onSet: (id: string, value: unknown) => void
 }) {
-  const [snapshot, setSnapshot] = useState(LIVE)
+  const [snapshot, setSnapshot] = useState(() => liveOptions(initialEffort))
   // The session reports each write's value once it settles, as a live agent does.
   const settle = (id: string, value: unknown) =>
     setSnapshot((current) =>
@@ -84,7 +92,7 @@ function LiveWriteHarness({
         writes.push(() => {
           settle(id, value)
           if (id === 'model') {
-            settle('effort', 'medium')
+            settle('effort', switchedEffort)
           }
           resolve()
         })
@@ -98,7 +106,6 @@ function LiveWriteHarness({
     selectedAgent: 'claude',
     pendingSwitch: null,
     switching: false,
-    // An unlisted catalog takes the running session's levels and Fast as its own.
     entries: [
       {
         agent: 'claude',
@@ -108,7 +115,7 @@ function LiveWriteHarness({
         defaultSurface: 'chat',
         terminal: {},
         structured: {},
-        catalog: { origin: 'unknown' },
+        catalog: catalog ?? { origin: 'unknown' },
         catalogRead: 'settled'
       }
     ],
@@ -212,4 +219,32 @@ it('uses the effort reported after a model switch for the next step in the open 
   expect(slider.getAttribute('aria-valuetext')).toBe('Medium')
   await act(async () => fireEvent.keyDown(slider, { key: 'ArrowRight' }))
   expect(onSet).toHaveBeenLastCalledWith('effort', 'high')
+})
+
+it('keeps High while switching to a model that supports High but defaults to Low', async () => {
+  const writes: (() => void)[] = []
+  const models = ['Sonnet 5.5', 'Opus 5.5'].map((id) => ({
+    id,
+    label: id,
+    isDefault: id === 'Sonnet 5.5',
+    efforts,
+    defaultEffort: 'low',
+    declaredDefaultEffort: 'low'
+  }))
+  render(
+    <LiveWriteHarness
+      writes={writes}
+      onSet={vi.fn()}
+      catalog={{ origin: 'probe', fetchedAt: 1, models }}
+      initialEffort="high"
+      switchedEffort="high"
+    />
+  )
+  const effort = () => screen.getByRole('slider', { name: 'Effort' }).getAttribute('aria-valuetext')
+  expect(effort()).toBe('High')
+  await act(async () => fireEvent.click(screen.getByRole('option', { name: 'Opus 5.5' })))
+  expect(writes).toHaveLength(1)
+  expect(effort()).toBe('High')
+  await act(async () => writes.shift()?.())
+  expect(effort()).toBe('High')
 })
