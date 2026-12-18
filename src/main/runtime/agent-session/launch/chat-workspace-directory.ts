@@ -3,6 +3,8 @@ import { isAbsolute, join, relative, sep, win32 } from 'node:path'
 import type { AgentLaunchTarget } from '../../../../shared/agent-launch/contracts/agent-launch-intent'
 import { waitForPromiseWithSignal } from '../../../../shared/concurrency/abort-signal-reason'
 import { isWslUncPath } from '../../../../shared/file-access/wsl-paths'
+import { findLinkedWorktreeGitDirectory } from '../../../../shared/git/worktrees/git-worktree-admin'
+import { isValidGitDirectory, resolveGitDir } from '../../../git/source-control/resolve-git-dir'
 import { WORKSPACE_ON_OTHER_RUNTIME } from '../../../../shared/remote-runtime/protocol/preflight-runtime-capabilities'
 import {
   isRepoOnCatalogHost,
@@ -31,24 +33,49 @@ export function localBotLaunchDirectory(store: RuntimeStore, folderId: string): 
   return isLocalBotHomeDirectory(home) ? home : undefined
 }
 
-/** A cold scan can miss a checkout. Only use a host-owned, saved root to recheck a pin. */
-function savedChatWorkspaceRoot(store: RuntimeStore, id: string): string | undefined {
+/** A discovered worktree can lack Orca metadata. Verify both sides of its Git registration. */
+async function registeredGitRoot(repo: string, checkout: string, signal: AbortSignal) {
+  const [owner, root] = await Promise.all([realpath(repo), realpath(checkout)])
+  if (owner === root) {
+    return (await isValidGitDirectory(await resolveGitDir(root))) ? root : undefined
+  }
+  const admin = await findLinkedWorktreeGitDirectory(owner, root, { signal })
+  return admin && (await realpath(await resolveGitDir(root))) === admin ? root : undefined
+}
+
+async function savedChatWorkspaceRoot(
+  store: RuntimeStore,
+  id: string
+): Promise<string | undefined> {
   const folder = resolveKeyedFolderWorkspace(folderCatalogOf(store), id)
   if (folder) {
     return isRepoOnCatalogHost(folder) ? folder.folderPath : undefined
   }
   const parsed = splitWorktreeIdForFilesystem(id)
-  if (!parsed || !isAbsolute(parsed.worktreePath)) {
+  if (!parsed || !isAbsolute(parsed.worktreePath) || isWslUncPath(parsed.worktreePath)) {
     return undefined
   }
   const [repo, duplicate] = store.getRepos().filter((row) => row.id === parsed.repoId)
-  if (!repo || duplicate || !isRepoOnCatalogHost(repo)) {
+  if (
+    !repo ||
+    duplicate ||
+    !isRepoOnCatalogHost(repo) ||
+    !isAbsolute(repo.path) ||
+    isWslUncPath(repo.path)
+  ) {
     return undefined
   }
   if (isFolderRepo(repo) && !isRuntimeFolderWorkspaceIdForRepo(repo, id)) {
     return undefined
   }
   const meta = readRuntimeWorktreeMetadata(store, repo, id)
+  if (!meta && !isFolderRepo(repo)) {
+    const signal = AbortSignal.timeout(1_000)
+    return waitForPromiseWithSignal(
+      registeredGitRoot(repo.path, parsed.worktreePath, signal),
+      signal
+    ).catch(() => undefined)
+  }
   if (!meta || (meta.hostId && meta.hostId !== LOCAL_EXECUTION_HOST_ID)) {
     return undefined
   }
@@ -83,7 +110,7 @@ export function chatWorkspacePathResolver(
       ) {
         throw error
       }
-      const saved = savedChatWorkspaceRoot(store(), id)
+      const saved = await savedChatWorkspaceRoot(store(), id)
       if (saved && isAbsolute(saved) && !isWslUncPath(saved)) {
         return saved
       }

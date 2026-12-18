@@ -142,10 +142,11 @@ describe('RewindCheckpointService', () => {
       launchDirectory: pin
     })
     const target = agentSessionRecordFixture({ sessionId: 'target' })
+    let online = false
     const rig = await createRestTestRig({
       agents: claudeAndCodexDeclared(),
       resolveWorkspacePath: async (id) => {
-        if (id === 'other') {
+        if (id === 'other' && !online) {
           throw new Error('selector_not_found')
         }
         return repo
@@ -185,6 +186,15 @@ describe('RewindCheckpointService', () => {
     const alias = path.join(separate, 'legacy')
     await symlink(pin, alias, 'junction')
     writer.launchDirectory = alias
+    online = true
+    await checkpoints.captureTurnBaseline('writer', 'unremembered')
+    expect(
+      await checkpoints.preflightRestoreForRewind(
+        'writer',
+        agentJournalSubmissionKey('unremembered')
+      )
+    ).toBeNull()
+    online = false
     const launch = (root: string) =>
       resolveAgentSessionLaunchDirectory(
         { store: rig.store, resolveWorkspacePath: async () => root },

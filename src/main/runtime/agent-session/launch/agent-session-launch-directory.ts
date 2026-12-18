@@ -104,20 +104,22 @@ async function existingSessionFolders(
 export async function existingAgentSessionDirectory(
   deps: WorkspacePathSource,
   record: SessionFolder,
-  options?: DirectoryOptions
+  options?: Pick<DirectoryOptions, 'workspaceOptional'>
 ): Promise<string | null> {
-  return (await existingSessionFolders(deps, record, options))?.cwd ?? null
+  // At-rest operations share one recovery policy. Provider launch still requires a live lookup.
+  return (
+    (await existingSessionFolders(deps, record, { ...options, allowSavedRoot: true }))?.cwd ?? null
+  )
 }
 
 /** Revalidate saved folders without pinning or changing the policy for unpinned workspaces. */
 export async function agentSessionOperationDirectory(
   deps: WorkspacePathSource,
-  record: SessionFolder,
-  options?: Pick<DirectoryOptions, 'allowSavedRoot'>
+  record: SessionFolder
 ): Promise<string | null> {
   return record.launchDirectory === undefined
     ? sessionWorkspaceRoot(deps, record)
-    : existingAgentSessionDirectory(deps, record, options)
+    : existingAgentSessionDirectory(deps, record)
 }
 
 /** Launch also repairs legacy unpinned floating chats and bot homes. */

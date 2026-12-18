@@ -9,6 +9,7 @@ import {
 import { initDataPath } from '../../../../persistence/loading-store/user-data-path'
 import { isLocalBotHomeDirectory } from '../../../../workspaces/cleanup/chat-history/deleted-bot-home-paths'
 import { computeAgentLaunchFingerprint } from '../../../../../shared/agent-launch/contracts/agent-launch-operation'
+import { composeWorktreeId } from '../../../../../shared/worktree/id'
 import { agentSessionRecordFixture } from '../../../../../shared/agent-session/lifecycle/records/agent-session-record.test-fixture'
 import {
   AgentLaunch,
@@ -16,8 +17,12 @@ import {
 } from '../../../../../shared/rpc-contract/agent-launch/agent-launch-params'
 import { codexProviderProbeCwd } from '../../../../codex/structured/session-lifecycle/codex-provider-session-rename'
 import { resolveHiddenProbeCwd } from '../../../../lib/hidden-probe-cwd'
-import { resolveAgentSessionLaunchDirectory } from '../../../agent-session/launch/agent-session-launch-directory'
+import {
+  agentSessionOperationDirectory,
+  resolveAgentSessionLaunchDirectory
+} from '../../../agent-session/launch/agent-session-launch-directory'
 import { chatWorkspacePathResolver } from '../../../agent-session/launch/chat-workspace-directory'
+import { git } from '../../../workspaces/task-folder/project-worktree-companion.test-fixture'
 import {
   partialRuntimeStore,
   storeFolderWorkspace
@@ -153,6 +158,37 @@ describe('workspace-relative chat launches', () => {
     await rm(api, { recursive: true })
     await symlink(sibling, api, 'junction')
     await expect(probe()).resolves.toEqual({ cwd: resolveHiddenProbeCwd(), workspaceCwd: null })
+  })
+
+  it('requires Git ownership to recover a pinned fork without worktree metadata', async () => {
+    const { root, api, sibling } = await workspace()
+    git(root, 'init')
+    git(root, 'commit', '--allow-empty', '-m', 'initial')
+    git(root, 'worktree', 'add', '--detach', sibling)
+    const catalog = partialRuntimeStore({
+      getRepos: () => [{ id: 'r', path: root, displayName: 'r', badgeColor: '', addedAt: 0 }]
+    })
+    const resolveWorkspacePath = chatWorkspacePathResolver(
+      () => catalog,
+      async () => {
+        throw new Error('catalog unavailable')
+      }
+    )
+    const record = agentSessionRecordFixture()
+    const fork = (checkout: string, pin: string) =>
+      agentSessionOperationDirectory(
+        { resolveWorkspacePath },
+        {
+          location: { ...record.location, workspaceId: composeWorktreeId('r', checkout) },
+          launchDirectory: pin
+        }
+      )
+    await expect(fork(root, api)).resolves.toBe(api)
+    await expect(fork(sibling, sibling)).resolves.toBe(sibling)
+    await expect(fork(sibling, api)).resolves.toBeNull()
+    await rm(join(sibling, '.git'))
+    git(sibling, 'init')
+    await expect(fork(sibling, sibling)).rejects.toThrow('catalog unavailable')
   })
 
   it('checks a folder pin against its own workspace even when it looks like a bot home', async () => {

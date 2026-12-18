@@ -103,9 +103,13 @@ export function createStructuredAgentSessionRewindCheckpoints(
       const launch = pin ? launches.get(sessionId) : undefined
       // A running provider already has a verified folder. Don't wait for another catalog scan.
       const resolved = pin
-        ? realpath(pin).then(async (cwd) =>
-            cwd === (launch?.cwd ?? pin) && (await stat(cwd)).isDirectory() ? cwd : null
-          )
+        ? realpath(pin).then(async (cwd) => {
+            // Before the first launch, only the workspace can vouch for a legacy alias.
+            if (!launch && cwd !== pin) {
+              return agentSessionOperationDirectory(deps, record)
+            }
+            return (!launch || cwd === launch.cwd) && (await stat(cwd)).isDirectory() ? cwd : null
+          })
         : agentSessionOperationDirectory(deps, record)
       const waitSignal = deadline?.signal ?? signal
       const cwd = await (waitSignal ? waitForPromiseWithSignal(resolved, waitSignal) : resolved)

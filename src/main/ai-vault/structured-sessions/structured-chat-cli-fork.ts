@@ -94,7 +94,7 @@ export async function prepareStructuredChatCliFork(
     }
   }
   const agent = record.provider
-  const cwd = await agentSessionOperationDirectory(host.deps, record, { allowSavedRoot: true })
+  const cwd = await agentSessionOperationDirectory(host.deps, record)
   if (!cwd || !isAbsolute(cwd) || isWslUncPath(cwd)) {
     throw new Error('The chat workspace is unavailable on this host.')
   }
