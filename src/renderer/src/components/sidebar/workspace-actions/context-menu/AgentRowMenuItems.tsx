@@ -34,10 +34,15 @@ export function AgentRowAwareMenuContent({
     <DropdownMenuContent
       {...props}
       onOpenAutoFocus={(event) => {
-        // Radix misses the key press that mounted this lazy popup; Enter must still act on the first item.
+        // Radix can miss the key press that mounted this lazy popup.
         if (openedFromKeyboard && event.currentTarget instanceof HTMLElement) {
-          event.preventDefault()
-          event.currentTarget.querySelector<HTMLElement>('[role="menuitem"]')?.focus()
+          const firstItem = event.currentTarget.querySelector<HTMLElement>(
+            '[role="menuitem"]:not([data-disabled])'
+          )
+          if (firstItem) {
+            event.preventDefault()
+            firstItem.focus()
+          }
         }
       }}
       onCloseAutoFocus={(event) => {

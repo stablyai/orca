@@ -53,19 +53,16 @@ export function useTabBarCreateMenuShell(worktreeId?: string): TabBarCreateMenuS
     [cancelFocus]
   )
 
-  const queueNewActiveTerminalFocusAfterNewTabMenuClose = useCallback((): void => {
-    const focus = reserveMenuTerminalFocus(undefined, worktreeId)
-    queueFocusAfterNewTabMenuClose(focus)
-    if (transferToPanel) {
-      transferToPanel(focus.request)
-      panelRequest.current = focus.request
-    }
-  }, [queueFocusAfterNewTabMenuClose, transferToPanel, worktreeId])
-
-  const queueTerminalTabFocusAfterNewTabMenuClose = useCallback(
-    (tabId: string): void =>
-      queueFocusAfterNewTabMenuClose(reserveMenuTerminalFocus(tabId, worktreeId)),
-    [queueFocusAfterNewTabMenuClose, worktreeId]
+  const queueTerminalFocus = useCallback(
+    (tabId?: string): void => {
+      const focus = reserveMenuTerminalFocus(tabId, worktreeId)
+      queueFocusAfterNewTabMenuClose(focus)
+      if (transferToPanel) {
+        transferToPanel(focus.request)
+        panelRequest.current = focus.request
+      }
+    },
+    [queueFocusAfterNewTabMenuClose, transferToPanel, worktreeId]
   )
 
   const handleNewTabMenuCloseAutoFocus = useCallback(
@@ -135,16 +132,15 @@ export function useTabBarCreateMenuShell(worktreeId?: string): TabBarCreateMenuS
       setNewTabMenuOpen,
       handleNewTabMenuCloseAutoFocus,
       clearPendingNewTabMenuFocusOnUnmount,
-      queueNewActiveTerminalFocusAfterNewTabMenuClose,
-      queueTerminalTabFocusAfterNewTabMenuClose,
+      queueNewActiveTerminalFocusAfterNewTabMenuClose: queueTerminalFocus,
+      queueTerminalTabFocusAfterNewTabMenuClose: queueTerminalFocus,
       queueFocusAfterNewTabMenuClose
     }),
     [
       clearPendingNewTabMenuFocusOnUnmount,
       newTabMenuOpen,
       queueFocusAfterNewTabMenuClose,
-      queueNewActiveTerminalFocusAfterNewTabMenuClose,
-      queueTerminalTabFocusAfterNewTabMenuClose,
+      queueTerminalFocus,
       handleNewTabMenuCloseAutoFocus
     ]
   )
