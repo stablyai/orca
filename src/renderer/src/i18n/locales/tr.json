@@ -6827,7 +6827,10 @@
             "download": "İndir…",
             "downloadAlreadyLocal": "“{{value0}}” zaten bu bilgisayarda.",
             "downloadFolderUnsupported": "“{{value0}}” klasörü bu cihazdan indirilemiyor.",
-            "openFailed": "'{{value0}}' açılamadı."
+            "openFailed": "'{{value0}}' açılamadı.",
+            "downloadRevealInFinder": "İndir ve Finder'da göster",
+            "downloadRevealInFileExplorer": "İndir ve Dosya Gezgini'nde göster",
+            "downloadOpenContainingFolder": "İndir ve içeren klasörü aç"
           },
           "TerminalSessionStateSaveFailureDialog": {
             "6bee0c8f17": "Disk alanı analizi",

@@ -12,7 +12,7 @@ import { openTerminalHtmlFileInBrowser } from './terminal-file-link-browser-open
 import { openLinkedFileInEditor } from './terminal-file-link-editor-open'
 import {
   downloadAndOpenRemoteTerminalFile,
-  downloadRemoteTerminalFile
+  runTerminalFileDownload
 } from './terminal-remote-file-download-open'
 import { openDetectedFilePath } from './terminal-file-open-routing'
 
@@ -35,8 +35,7 @@ vi.mock('./terminal-file-link-editor-open', () => ({
 }))
 vi.mock('./terminal-remote-file-download-open', () => ({
   downloadAndOpenRemoteTerminalFile: vi.fn(async () => true),
-  downloadRemoteTerminalFile: vi.fn(async () => true),
-  downloadRemoteTerminalFolder: vi.fn(async () => true)
+  runTerminalFileDownload: vi.fn(async () => undefined)
 }))
 
 const flush = async (): Promise<void> => {
@@ -89,7 +88,7 @@ describe('openDetectedFilePath confineTo invariants', () => {
     expect(onOpenFailure).not.toHaveBeenCalled()
     expect(openTerminalHtmlFileInBrowser).not.toHaveBeenCalled()
     expect(openLinkedFileInEditor).not.toHaveBeenCalled()
-    expect(downloadRemoteTerminalFile).not.toHaveBeenCalled()
+    expect(runTerminalFileDownload).not.toHaveBeenCalled()
     expect(downloadAndOpenRemoteTerminalFile).not.toHaveBeenCalled()
   })
 
@@ -124,8 +123,23 @@ describe('openDetectedFilePath confineTo invariants', () => {
     await flush()
 
     expect(onContainmentRefused).toHaveBeenNthCalledWith(1, 'outside-worktree')
+    vi.mocked(statUserOpenedPath).mockResolvedValueOnce({
+      isDirectory: false,
+      escapesWorktree: true
+    })
+    openDetectedFilePath('/bots/cos/symlink-reveal.pdf', null, null, {
+      worktreeId: 'folder:fw-cos',
+      worktreePath: '/bots/cos',
+      runtimeEnvironmentId: null,
+      confineTo: { worktreeId: 'folder:fw-cos', worktreePath: '/bots/cos' },
+      downloadAndReveal: true,
+      onContainmentRefused
+    })
+    await flush()
+
     expect(onContainmentRefused).toHaveBeenNthCalledWith(2, 'is-directory')
-    expect(downloadRemoteTerminalFile).not.toHaveBeenCalled()
+    expect(onContainmentRefused).toHaveBeenNthCalledWith(3, 'outside-worktree')
+    expect(runTerminalFileDownload).not.toHaveBeenCalled()
     expect(openDetectedFolder).not.toHaveBeenCalled()
     expect(openTerminalHtmlFileInBrowser).not.toHaveBeenCalled()
     expect(openLinkedFileInEditor).not.toHaveBeenCalled()
@@ -209,7 +223,20 @@ describe('file opens in the owning window', () => {
     expect(openFilePath).toHaveBeenCalled()
     openDetectedFilePath(path, null, null, { ...deps, downloadOnly: true })
     await flush()
-    expect(downloadRemoteTerminalFile).toHaveBeenCalled()
+    expect(runTerminalFileDownload).toHaveBeenCalledWith(
+      'save',
+      expect.anything(),
+      path,
+      expect.any(Object)
+    )
+    openDetectedFilePath(path, null, null, { ...deps, downloadAndReveal: true })
+    await flush()
+    expect(runTerminalFileDownload).toHaveBeenCalledWith(
+      'reveal',
+      expect.anything(),
+      path,
+      expect.any(Object)
+    )
     vi.mocked(statUserOpenedPath).mockResolvedValueOnce({ ...file, isDirectory: true })
     openDetectedFilePath('/bots/cos/sub', null, null, deps)
     await flush()

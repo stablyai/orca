@@ -5923,7 +5923,10 @@
             "openLinkInThisGroupRefused": "이 그룹에서 링크를 열 수 없습니다",
             "openInNewTab": "새 탭에서 열기",
             "openInThisGroupRefused": "이 그룹에서 {{value0}}을(를) 열 수 없습니다",
-            "openFailed": "'{{value0}}'을(를) 열지 못했습니다."
+            "openFailed": "'{{value0}}'을(를) 열지 못했습니다.",
+            "downloadRevealInFinder": "다운로드 후 Finder에서 보기",
+            "downloadRevealInFileExplorer": "다운로드 후 파일 탐색기에 표시",
+            "downloadOpenContainingFolder": "다운로드 후 포함된 폴더 열기"
           },
           "TerminalQuickCommandsSubmenu": {
             "3ccc7981bb": "호스트를 사용할 수 없음",

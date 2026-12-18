@@ -11,7 +11,9 @@ import {
   showWslHostFileOpenFailedToast,
   wslHostDefaultAppOwner
 } from '@/runtime/files/reads/runtime-file-wsl-host-open'
+import { LOCAL_EXECUTION_HOST_ID } from '../../../../../../shared/execution-host/execution-host'
 import { showDownloadedFileToast } from '@/lib/files/download/downloaded-file-toast'
+import { revealInFileManager } from '@/lib/files/os-open/reveal-in-file-manager'
 import { getRelativePathInsideWorktree } from '@/runtime/files/runtime-file-routing'
 import { hostStreamsGrantedFiles } from '@/runtime/files/grants/runtime-terminal-artifact-grant'
 import { isPairedWebClientWindow } from '@/app-shell/chrome/desktop-window-chrome'
@@ -159,4 +161,65 @@ export function downloadRemoteTerminalFolder(
       { value0: name }
     )
   )
+}
+
+/**
+ * Remote counterpart of "Reveal in Finder": saves the link's file to a path the user picks,
+ * then selects it in this computer's file manager (or reveals it in place when already local).
+ */
+export async function downloadAndRevealRemoteTerminalFile(
+  fileContext: RuntimeFileOperationArgs,
+  filePath: string,
+  { grant, isCurrent = () => true }: { grant?: TerminalFileGrant; isCurrent?: () => boolean } = {}
+): Promise<void> {
+  const name = linkName(filePath)
+  try {
+    const download = await downloadRuntimeFileToClient(
+      linkFileReadSource(fileContext, filePath, grant)
+    )
+    if (!isCurrent()) {
+      return
+    }
+    if (!download) {
+      await revealInFileManager(filePath, LOCAL_EXECUTION_HOST_ID)
+    } else if (!download.canceled) {
+      await revealInFileManager(download.destinationPath, LOCAL_EXECUTION_HOST_ID)
+    }
+  } catch (error) {
+    if (isCurrent()) {
+      showDownloadFailedToast(error, name)
+    }
+  }
+}
+
+/** Dispatches a save-only or save-and-reveal link action for a resolved file or folder. */
+export async function runTerminalFileDownload(
+  mode: 'save' | 'reveal',
+  fileContext: RuntimeFileOperationArgs,
+  targetPath: string,
+  options: {
+    isDirectory: boolean
+    canRevealLocally: boolean
+    grant: TerminalFileGrant
+    isCurrent: () => boolean
+  }
+): Promise<void> {
+  if (mode === 'save') {
+    await (options.isDirectory
+      ? downloadRemoteTerminalFolder(fileContext, targetPath)
+      : downloadRemoteTerminalFile(fileContext, targetPath, options.grant))
+    return
+  }
+  if (options.isDirectory) {
+    if (options.canRevealLocally) {
+      await revealInFileManager(targetPath, LOCAL_EXECUTION_HOST_ID)
+    } else {
+      downloadRemoteTerminalFolder(fileContext, targetPath)
+    }
+    return
+  }
+  await downloadAndRevealRemoteTerminalFile(fileContext, targetPath, {
+    grant: options.grant,
+    isCurrent: options.isCurrent
+  })
 }

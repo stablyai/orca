@@ -20373,7 +20373,10 @@
             "download": "Baixar…",
             "downloadAlreadyLocal": "'{{value0}}' já está neste computador.",
             "downloadFolderUnsupported": "Não é possível baixar a pasta '{{value0}}' deste host.",
-            "openFailed": "Falha ao abrir '{{value0}}'."
+            "openFailed": "Falha ao abrir '{{value0}}'.",
+            "downloadRevealInFinder": "Baixar e mostrar no Finder",
+            "downloadRevealInFileExplorer": "Baixar e mostrar no Explorador de Arquivos",
+            "downloadOpenContainingFolder": "Baixar e abrir pasta contendo o arquivo"
           },
           "MobileDriverOverlay": {
             "c6460cf584": "Retomar",

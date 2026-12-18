@@ -19,6 +19,7 @@ import type { TerminalLinkActionContext } from '../terminal-link-action-request'
 import { resolveKnownWorktreeRootPathLink } from './terminal-worktree-path-link'
 import { translate } from '@/i18n/i18n'
 import {
+  getDownloadAndRevealInFileManagerLabel,
   getRevealInFileManagerLabel,
   revealInFileManager
 } from '@/lib/files/os-open/reveal-in-file-manager'
@@ -167,14 +168,23 @@ export function buildFileLinkActions(
                   openWithSystemDefault: true
                 })
             }
-  // Why: a paired web client has no local disk to save into.
-  const downloadRow =
+  // Why: a paired web client has no local disk or OS file manager to save and reveal into.
+  const canDownloadToClient = Boolean(
     systemDefaultRow && !opensInPlace && !isPairedWebClientWindow()
-      ? {
-          label: t('auto.components.terminal.pane.TerminalLinkActionPopover.download', 'Download…'),
-          run: () => openDetectedFilePath(filePath, line, column, { ...deps, downloadOnly: true })
-        }
-      : null
+  )
+  const downloadRow = canDownloadToClient
+    ? {
+        label: t('auto.components.terminal.pane.TerminalLinkActionPopover.download', 'Download…'),
+        run: () => openDetectedFilePath(filePath, line, column, { ...deps, downloadOnly: true })
+      }
+    : null
+  const downloadRevealRow = canDownloadToClient
+    ? {
+        label: getDownloadAndRevealInFileManagerLabel(t),
+        run: () =>
+          openDetectedFilePath(filePath, line, column, { ...deps, downloadAndReveal: true })
+      }
+    : null
   // Omit remote reveal: rows have no disabled state and the file manager only shows local files.
   const revealOwner = getLocalPathOpenOwnerForRoute({
     runtimeEnvironmentId: deps.runtimeEnvironmentId
@@ -223,7 +233,9 @@ export function buildFileLinkActions(
             })
         }
       : null
-  const secondaryActions = [downloadRow, openInGroupRow, revealRow].filter((row) => row !== null)
+  const secondaryActions = [downloadRow, downloadRevealRow, openInGroupRow, revealRow].filter(
+    (row) => row !== null
+  )
   const canPreviewRemoteHtml =
     !worktreeRoot &&
     !canOpenWithSystemDefault &&

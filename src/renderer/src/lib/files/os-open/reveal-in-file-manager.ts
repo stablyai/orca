@@ -36,6 +36,27 @@ export function getRevealInFileManagerLabel(t: Translate = translate): string {
   }
 }
 
+/** Menu label for saving a remote file locally and showing it in the OS file manager. */
+export function getDownloadAndRevealInFileManagerLabel(t: Translate = translate): string {
+  switch (getLocalFileManager()) {
+    case 'finder':
+      return t(
+        'auto.components.terminal.pane.TerminalLinkActionPopover.downloadRevealInFinder',
+        'Download & reveal in Finder'
+      )
+    case 'file-explorer':
+      return t(
+        'auto.components.terminal.pane.TerminalLinkActionPopover.downloadRevealInFileExplorer',
+        'Download & reveal in File Explorer'
+      )
+    case 'file-manager':
+      return t(
+        'auto.components.terminal.pane.TerminalLinkActionPopover.downloadOpenContainingFolder',
+        'Download & open containing folder'
+      )
+  }
+}
+
 /** Resolve file owner from route and catalog: an unstamped server tab can appear local by route alone. */
 export function getWorkspaceFileRevealOwner(
   state: WorktreeRuntimeOwnerState,

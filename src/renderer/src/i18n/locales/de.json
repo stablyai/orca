@@ -6827,7 +6827,10 @@
             "download": "Herunterladen…",
             "downloadAlreadyLocal": "„{{value0}}“ befindet sich bereits auf diesem Computer.",
             "downloadFolderUnsupported": "Der Ordner „{{value0}}“ kann von diesem Host nicht heruntergeladen werden.",
-            "openFailed": "„{{value0}}“ konnte nicht geöffnet werden."
+            "openFailed": "„{{value0}}“ konnte nicht geöffnet werden.",
+            "downloadRevealInFinder": "Herunterladen und im Finder anzeigen",
+            "downloadRevealInFileExplorer": "Herunterladen und in File Explorer anzeigen",
+            "downloadOpenContainingFolder": "Herunterladen und übergeordneten Ordner öffnen"
           },
           "TerminalSessionStateSaveFailureDialog": {
             "6bee0c8f17": "Speicheranalyse",

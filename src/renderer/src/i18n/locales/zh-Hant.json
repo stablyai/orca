@@ -6828,7 +6828,10 @@
             "openLinkInThisGroupRefused": "無法在此群組中開啟連結",
             "openInNewTab": "在新分頁中開啟",
             "openInThisGroupRefused": "無法在此群組中開啟 {{value0}}",
-            "openFailed": "無法開啟「{{value0}}」。"
+            "openFailed": "無法開啟「{{value0}}」。",
+            "downloadRevealInFinder": "下載並在 Finder 中顯示",
+            "downloadRevealInFileExplorer": "下載並在檔案總管中顯示",
+            "downloadOpenContainingFolder": "下載並開啟所在資料夾"
           },
           "TerminalSessionStateSaveFailureDialog": {
             "6bee0c8f17": "磁碟空間分析",

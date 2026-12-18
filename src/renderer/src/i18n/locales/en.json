@@ -6842,7 +6842,10 @@
             "openLinkInThisGroupRefused": "Couldn't open the link in this group",
             "openInThisGroupRefused": "Couldn't open {{value0}} in this group",
             "openInNewTab": "Open in new tab",
-            "openFailed": "Failed to open '{{value0}}'."
+            "openFailed": "Failed to open '{{value0}}'.",
+            "downloadRevealInFinder": "Download & reveal in Finder",
+            "downloadRevealInFileExplorer": "Download & reveal in File Explorer",
+            "downloadOpenContainingFolder": "Download & open containing folder"
           },
           "TerminalSessionStateSaveFailureDialog": {
             "6bee0c8f17": "Disk Space Analyzer",

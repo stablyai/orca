@@ -29,6 +29,8 @@ export type TerminalFileOpenDeps = {
   openWithSystemDefault?: boolean
   /** Routes like openWithSystemDefault, but only saves a copy of the file or folder; never opens it. */
   downloadOnly?: boolean
+  /** Routes like openWithSystemDefault, but saves a copy and reveals it in the OS file manager instead of opening it. */
+  downloadAndReveal?: boolean
   /** Where a local HTML file opens, chosen from its popover; otherwise link routing decides. */
   browserDestination?: HttpLinkDestination
   /** The paired-server terminal that printed the link; lets its host grant a file outside workspaces. */

@@ -7085,7 +7085,10 @@
             "openLinkInThisGroupRefused": "Не удалось открыть ссылку в этой группе",
             "openInNewTab": "Открыть в новой вкладке",
             "openInThisGroupRefused": "Не удалось открыть {{value0}} в этой группе",
-            "openFailed": "Не удалось открыть «{{value0}}»."
+            "openFailed": "Не удалось открыть «{{value0}}».",
+            "downloadRevealInFinder": "Скачать и показать в Finder",
+            "downloadRevealInFileExplorer": "Скачать и показать в проводнике",
+            "downloadOpenContainingFolder": "Скачать и открыть содержащую папку"
           },
           "TerminalSessionStateSaveFailureDialog": {
             "6bee0c8f17": "Анализ диска",
