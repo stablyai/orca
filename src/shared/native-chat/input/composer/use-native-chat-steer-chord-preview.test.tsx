@@ -225,6 +225,7 @@ describe('createNativeChatSteerChordPreviewHook', () => {
     const { root, editor } = createComposerDom()
     const rootRef = { current: root }
     const sendAlternate = vi.fn()
+    const initialProps: { alternateSend: 'queue' | 'steer' } = { alternateSend: 'queue' }
     const { result, rerender } = renderHook(
       ({ alternateSend }: { alternateSend: 'queue' | 'steer' }) =>
         useSteerChordPreview(
@@ -235,7 +236,7 @@ describe('createNativeChatSteerChordPreviewHook', () => {
           false,
           'Meta'
         ),
-      { initialProps: { alternateSend: 'queue' as 'queue' | 'steer' } }
+      { initialProps }
     )
     act(() => {
       editor.dispatchEvent(keyEvent('keydown', { key: 'Meta', metaKey: true }))
