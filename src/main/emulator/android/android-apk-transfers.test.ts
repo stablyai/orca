@@ -24,3 +24,16 @@ it('only installs a complete upload from its owner and removes the staged file',
   expect(install).toHaveBeenCalledOnce()
   await expect(access(staged)).rejects.toMatchObject({ code: 'ENOENT' })
 })
+
+it('rejects a replayed chunk and discards the partial transfer', async () => {
+  const uploads = new AndroidApkTransfers()
+  const install = vi.fn()
+  const send = (part: Parameters<typeof uploads.accept>[3]) =>
+    uploads.accept('phone', 'viewer', 'upload', part, install)
+  await send({ action: 'start', size: 2 })
+  const chunk = { action: 'write', offset: 0, data: 'YQ==' } as const
+  await send(chunk)
+  await expect(send(chunk)).rejects.toThrow('interrupted')
+  await expect(send({ action: 'install' })).rejects.toThrow('expired')
+  expect(install).not.toHaveBeenCalled()
+})

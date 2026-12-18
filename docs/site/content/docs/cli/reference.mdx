@@ -400,7 +400,7 @@ See [Computer use](/docs/cli/computer-use) for the full workflow and permission 
 
 ## Mobile emulator
 
-The mobile emulator commands control iOS Simulator devices through Orca's worktree-scoped bridge. Use them instead of raw `serve-sim` or `simctl` when an agent is operating from inside Orca, so lifecycle and active-device state stay attached to the current worktree.
+The mobile emulator commands control Android devices and iOS simulators through Orca's worktree-scoped bridge. The examples below use an iOS simulator. Use them instead of raw `serve-sim` or `simctl` when an agent is operating from inside Orca, so lifecycle and active-device state stay attached to the current worktree.
 
 ```bash
 orca emulator list --worktree active --json
@@ -416,6 +416,26 @@ orca emulator shutdown --worktree active --json
 ```
 
 Coordinates are normalized from `0` to `1`. Prefer `tap` for single taps, and use `gesture` for drags or multi-step touch input. Pass `--device <udid-or-name>` or `--emulator <id>` when a script must target a specific simulator instead of the worktree's active emulator.
+
+### Use a phone with a remote workspace
+
+In **Settings → Remote Orca servers → Emulator sharing**, select the computer connected to the device. Its device list refreshes automatically while visible. Use **Refresh** to check immediately after plugging in a phone. Each row lets you choose who can discover that device. Matching Git projects is the host default. Choose **Specific hosts and workspaces** to grant access to individual workspaces.
+
+For a build on a paired server and a USB phone on your desktop, run these commands on the desktop. Use the phone ID from the first command and an APK path relative to the remote worktree.
+
+```bash
+orca emulator devices --environment local --json
+orca emulator install app/build/outputs/apk/debug/app-debug.apk --on-client --environment <build-host> --worktree <workspace> --device <phone-id>
+```
+
+To let another desktop view the phone through a server, choose **Relay through** on the device owner's desktop, select the server, and confirm **Share device**. On the other desktop, use the ID reported by that server. Relay IDs last for the current share.
+
+```bash
+orca emulator devices --environment <relay-host> --json
+orca emulator attach --environment <relay-host> --device <shared-id>
+```
+
+Drop a local APK on the Android viewer to install it. **Disconnect from device** closes that viewer. **Stop sharing** on the owner closes the relay for all viewers.
 
 ## Linear
 

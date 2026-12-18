@@ -51,7 +51,7 @@ Orca returns a clear message when the SDK is missing
 
 ## Share a phone or running AVD through a paired host
 
-A paired server lists its own authorized USB devices in its workspace’s device picker. Select a device there to connect. To relay a client device to other desktops through a server, open Remote hosts → Emulator sharing on its owner, choose the device and relay server, and confirm **Share device**. Choose **Stop sharing** to disconnect relay viewers.
+A paired server lists its own authorized USB devices in its workspace’s device picker. Select a device there to connect. To relay a client device to other desktops through a server, open Remote hosts → Emulator sharing on its owner, find its row under **Devices shared by this computer**, choose the relay server, and confirm **Share device**. Choose **Stop sharing** to disconnect relay viewers.
 
 From a local workspace, open the emulator picker and expand **Shared devices**. Each entry names its device host. Selecting a device opens a viewer over the paired connection. Drop a local APK on the viewer to install it. **Disconnect from device** closes your viewer while other desktops can keep using theirs.
 
