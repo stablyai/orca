@@ -59,6 +59,11 @@ describe('googleSetupWaitingCard', () => {
   it('picks the services card once the path is answered and services are not', () => {
     const answers: GoogleSetupRun['answers'] = { path: { values: ['guide-browser'], at: 2 } }
     expect(googleSetupWaitingCard(run({ answers }))).toEqual({ ...ref, card: 'services' })
+    // Once a step is under way the bot is already working, so it is not the services question.
+    const working: GoogleSetupRun['steps'] = { client: { status: 'active', at: 4 } }
+    expect(
+      googleSetupWaitingCard(run({ mode: 'do-it-for-me', answers, steps: working }))
+    ).toBeNull()
     // Answered, or an imported file (which makes no services card), it is not waiting there.
     expect(
       googleSetupWaitingCard(

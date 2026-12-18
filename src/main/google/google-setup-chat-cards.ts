@@ -107,8 +107,15 @@ export function googleSetupWaitingCard(run: GoogleSetupRun): GoogleSetupCardRef 
   if (googleSetupAwaitsPath(run)) {
     return { ...ref, card: 'path' }
   }
-  // The path is answered and the services question is the owner's: its answer wakes the bot.
-  return run.answers.path && !run.answers.services && run.answers.path.values[0] !== 'import'
+  // The path is answered and the services question is the owner's: its answer wakes the bot, so no
+  // step has started yet.
+  const started = GOOGLE_SETUP_STEPS.some(
+    (step) => (run.steps[step]?.status ?? 'pending') !== 'pending'
+  )
+  return run.answers.path &&
+    !run.answers.services &&
+    run.answers.path.values[0] !== 'import' &&
+    !started
     ? { ...ref, card: 'services' }
     : null
 }
