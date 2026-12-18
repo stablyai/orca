@@ -1,10 +1,15 @@
 import { useCallback, useEffect, useMemo, useRef } from 'react'
 
 /** One thing the user does to the page: type text, press a key, or (any other command) tap. */
-export type PageInputStep = { text: string } | { key: string } | { run: () => Promise<unknown> }
+export type PageInputStep =
+  | { text: string }
+  | { paste: () => Promise<boolean> }
+  | { key: string }
+  | { run: () => Promise<unknown> }
 type QueuedPageInput = PageInputStep & { settle: (delivered: boolean) => void }
 
 export type MobileBrowserPageInput = {
+  preparePaste: () => Promise<(text: string) => Promise<boolean>>
   /** Resolves false when any of the steps didn't reach the page. */
   queue: (steps: readonly PageInputStep[]) => Promise<boolean>
   /** Called as a tap or navigation is queued, since each may move the page's focus to another field. */
@@ -12,6 +17,7 @@ export type MobileBrowserPageInput = {
 }
 
 type PageInputSenders = {
+  preparePaste: MobileBrowserPageInput['preparePaste']
   sendText: (text: string) => Promise<boolean>
   sendKeypress: (key: string) => Promise<boolean>
   mountedRef: { current: boolean }
@@ -22,6 +28,7 @@ type PageInputSenders = {
  * before the text still being typed into this one.
  */
 export function useMobileBrowserPageInputQueue({
+  preparePaste,
   sendText,
   sendKeypress,
   mountedRef
@@ -54,9 +61,11 @@ export function useMobileBrowserPageInputQueue({
           continue
         }
         const delivered =
-          'text' in step
-            ? await sendersRef.current.sendText(step.text)
-            : await sendersRef.current.sendKeypress(step.key)
+          'paste' in step
+            ? await step.paste()
+            : 'key' in step
+              ? await sendersRef.current.sendKeypress(step.key)
+              : await sendersRef.current.sendText(step.text)
         step.settle(delivered)
         // The page no longer matches what was typed after it; drop the rest instead of typing it out of place.
         if (!delivered) {
@@ -108,6 +117,7 @@ export function useMobileBrowserPageInputQueue({
   return useMemo(
     () => ({
       queue: queuePageInput,
+      preparePaste,
       onFocusMove: (listener: () => void) => {
         focusListenersRef.current.add(listener)
         return () => {
@@ -115,6 +125,6 @@ export function useMobileBrowserPageInputQueue({
         }
       }
     }),
-    [queuePageInput]
+    [preparePaste, queuePageInput]
   )
 }

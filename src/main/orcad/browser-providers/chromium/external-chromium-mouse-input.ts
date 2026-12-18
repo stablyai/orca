@@ -1,6 +1,5 @@
 import { isRecord } from '../../../../shared/agent-status/child-work/agent-status-child-work-value-guards'
 import { BrowserError } from '../../../browser/browser-error'
-import type { CdpCommandSender } from '../../../browser/cdp/debugger/cdp-command-sender'
 import { assertFinitePointerValues } from '../../../browser/cdp/input/cdp-pointer-input'
 import {
   cdpPointerButtonMask,
@@ -14,11 +13,12 @@ import {
 } from '../../../browser/agent-browser/observation/agent-browser-snapshot-dom-fallback'
 import { agentBrowserError, type AgentBrowserStep } from './external-chromium-browser-session'
 import type { PageInputSession } from './external-chromium-page-input'
+import type { ExternalChromiumPageCdpSender } from './external-chromium-page-cdp'
 
 export type ExternalChromiumHeldButtonsState = { mask: number }
 
 export type ExternalChromiumCdpContext = {
-  withPageCdp: <T>(run: (send: CdpCommandSender) => Promise<T>) => Promise<T>
+  withPageCdp: <T>(run: (send: ExternalChromiumPageCdpSender) => Promise<T>) => Promise<T>
   verifyExpectedUrl?: () => Promise<void>
   heldButtons?: ExternalChromiumHeldButtonsState
   childFrameScoped?: boolean

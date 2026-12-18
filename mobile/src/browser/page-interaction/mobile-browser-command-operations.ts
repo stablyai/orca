@@ -4,6 +4,7 @@ import { rpcResultVariant } from '../../transport/rpc/rpc-operation-result-reade
 import type { RpcCompatibleReader } from '../../transport/rpc/rpc-operation-contract'
 import {
   browserPagePromptAnswerReplySchema,
+  browserPasteTargetSchema,
   browserCertificateProceedReplySchema,
   browserCommandUnreadReplySchema,
   browserNavigationSettledSchema
@@ -54,6 +55,11 @@ export const browserPointerWheel = browserPageCommand('browser.pointer-wheel', '
 export const browserInsertText = browserPageCommand(
   'browser.insert-text',
   'browser.keyboardInsertText'
+)
+export const browserCapturePasteTarget = browserPageCommandReading(
+  'browser.capture-paste-target',
+  'browser.keyboardInsertText',
+  rpcResultVariant('browser-paste-target', browserPasteTargetSchema)
 )
 export const browserKeypress = browserPageCommand('browser.keypress', 'browser.keypress')
 export const browserDialogAccept = browserPageCommand(
