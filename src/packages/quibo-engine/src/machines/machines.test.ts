@@ -38,7 +38,11 @@ describe.skipIf(!process.env[TEST_DSN_ENV])('machine tokens', () => {
       }
     }
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: machines reads only these members
-    context = { db: temp.db, events, clock: { now: () => new Date() } } as EngineContext
+    context = {
+      db: temp.db,
+      events,
+      clock: { now: () => new Date('2026-01-01T00:00:00Z') }
+    } as EngineContext
   })
   afterEach(async () => {
     await temp.drop()
