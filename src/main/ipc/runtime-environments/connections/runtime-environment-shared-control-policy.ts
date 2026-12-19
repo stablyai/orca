@@ -15,6 +15,14 @@ import {
   noteWslHostIdleStop
 } from '../../../wsl/host-lifecycle/wsl-host-idle-stop'
 
+type SshTunnelPreparation = (environmentId: string) => Promise<void>
+let prepareSshTunnel: SshTunnelPreparation = async () => {}
+
+/** Registered by the desktop so control sockets stay independent of SSH tunnel imports. */
+export function setSharedControlSshTunnelPreparation(prepare: SshTunnelPreparation): void {
+  prepareSshTunnel = prepare
+}
+
 /** When a shared control socket may reconnect, who answers a refused token, and where closes go. */
 export function sharedControlEnvironmentPolicy(
   environmentId: string,
@@ -27,6 +35,7 @@ export function sharedControlEnvironmentPolicy(
   | 'isIdleStopped'
   | 'onIdleStop'
   | 'prepareSleepCheck'
+  | 'prepareTransport'
   | 'onAuthenticationRejected'
   | 'onSocketClosed'
 > {
@@ -42,6 +51,7 @@ export function sharedControlEnvironmentPolicy(
         }
       : {}),
     prepareSleepCheck: () => prepareRecipeVmServerSleepCheck(environmentId),
+    prepareTransport: () => prepareSshTunnel(environmentId),
     onAuthenticationRejected: () => handleSharedControlRefusal(environmentId, pairingKey),
     onSocketClosed: (record) => traceSharedControlSocketClose(environmentId, record)
   }
