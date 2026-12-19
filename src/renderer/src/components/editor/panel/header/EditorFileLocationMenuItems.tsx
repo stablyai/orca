@@ -1,4 +1,5 @@
 import { Copy, ExternalLink } from 'lucide-react'
+import { toast } from 'sonner'
 import { DropdownMenuItem } from '@/components/ui/dropdown-menu'
 import { LocalOnlyMenuHint } from '@/components/ui/local-only-menu-hint'
 import { useAppStore } from '@/store/index'
@@ -36,7 +37,15 @@ export function EditorFileLocationMenuItems({
         <Copy />
         {t('auto.components.editor.EditorPanelHeader.7c08a1f990', 'Copy Path')}
       </DropdownMenuItem>
-      <DropdownMenuItem onSelect={() => void window.api.ui.writeClipboardText(file.relativePath)}>
+      <DropdownMenuItem
+        onSelect={() =>
+          void window.api.ui.writeClipboardText(file.relativePath).catch(() => {
+            toast.error(
+              t('auto.components.skills.skillBackupRefusal.copyFailed', "Couldn't copy the path.")
+            )
+          })
+        }
+      >
         <Copy />
         {t('auto.components.editor.EditorPanelHeader.269ce4842b', 'Copy Relative Path')}
       </DropdownMenuItem>
