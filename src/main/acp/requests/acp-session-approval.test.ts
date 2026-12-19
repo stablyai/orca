@@ -158,6 +158,7 @@ describe('safeExecuteCommandPrefix & acpSessionAllowKey', () => {
       'view'
     ])
     expect(safeExecuteCommandPrefix('git diff src/a.ts')).toEqual(['git', 'diff'])
+    expect(safeExecuteCommandPrefix('git.exe status --short')).toEqual(['git.exe', 'status'])
     expect(safeExecuteCommandPrefix('pnpm test src/a.test.ts')).toEqual(['pnpm', 'test'])
 
     for (const unsafe of [
@@ -165,9 +166,18 @@ describe('safeExecuteCommandPrefix & acpSessionAllowKey', () => {
       'gh pr view 123\nid',
       'gh pr view 123 | sh',
       'gh pr merge 123',
+      'git branch --list',
+      'git branch -D victim',
       'git push origin main',
       'git diff --output /tmp/pwn src/a.ts',
+      'git diff -o/tmp/pwn src/a.ts',
+      'git diff --no-index /etc/passwd /dev/null',
+      'git grep -Osh pattern',
       'git -c core.fsmonitor=evil status',
+      'go test -exec sh ./...',
+      'python3.11 myscript',
+      'rm.exe -rf dist',
+      'bash.exe -c echo',
       'bash -c echo',
       'node script.js',
       'rm -rf dist',
@@ -214,6 +224,9 @@ describe('safeExecuteCommandPrefix & acpSessionAllowKey', () => {
     expect(mcp1).not.toBe(mcpOtherServer)
     expect(
       acpSessionAllowKey(mcpRequest('call_mcp_tool', { name: 'call_mcp_tool', rawInput: {} }))
+    ).toBeNull()
+    expect(
+      acpSessionAllowKey(mcpRequest('MCP Tool', { name: 'call_mcp_tool', rawInput: {} }))
     ).toBeNull()
 
     // Blank warning metadata and missing cwd fail closed.
@@ -316,8 +329,18 @@ describe('acpStructuredPermissionHandler universal session-scoped approval', () 
     })
     await expect(injected).resolves.toEqual(DENY)
 
-    // Entering plan mode clears prior session grants and suppresses allowForSession.
-    options.adoptConfigOptions(modeConfig('plan'))
+    // Entering Copilot's native Plan mode URI clears prior session grants and suppresses allowForSession.
+    const copilotPlanId = COPILOT_LAUNCH_SPEC.dialect.interactionModes!.plan
+    options.adoptConfigOptions([
+      {
+        id: 'mode',
+        name: 'Mode',
+        category: 'mode',
+        type: 'select',
+        currentValue: copilotPlanId,
+        options: ['default', copilotPlanId].map((value) => ({ value, name: value }))
+      }
+    ])
     const inPlan = ask(
       executeRequest('gh pr view 400 -R a/b', '/workspace/app', { toolCallId: 'e5' })
     )
@@ -333,15 +356,42 @@ describe('acpStructuredPermissionHandler universal session-scoped approval', () 
     })
     await expect(inPlan).resolves.toEqual(DENY)
 
-    // Advancing permission pick version also prevents stale reuse.
+    // Returning to default, installing a grant, then round-tripping A -> plan -> A via adoptCurrentMode
+    // with no intervening permission request must still invalidate the prior grant.
     options.adoptConfigOptions(modeConfig('default'))
+    const grantAgain = ask(
+      executeRequest('gh pr view 450 -R a/b', '/workspace/app', { toolCallId: 'e5b' })
+    )
+    const grantAgainCard = await latestApproval()
+    await prompts.answer({
+      itemId: grantAgainCard!.itemId,
+      response: { kind: 'option', optionId: ACP_SESSION_ALLOW_OPTION_ID },
+      commit: async () => {}
+    })
+    await expect(grantAgain).resolves.toEqual(ALLOW)
+
+    options.adoptCurrentMode('plan')
+    options.adoptCurrentMode('default')
+    const afterRoundTrip = ask(
+      executeRequest('gh pr view 460 -R a/b', '/workspace/app', { toolCallId: 'e5c' })
+    )
+    const roundTripCard = await latestApproval()
+    expect(roundTripCard?.itemId).not.toBe(grantAgainCard?.itemId)
+    await prompts.answer({
+      itemId: roundTripCard!.itemId,
+      response: { kind: 'option', optionId: 'deny' },
+      commit: async () => {}
+    })
+    await expect(afterRoundTrip).resolves.toEqual(DENY)
+
+    // Advancing permission pick version also prevents stale reuse.
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: nextAcpPermissionPickVersion only keys child.
     nextAcpPermissionPickVersion(child as never, 'ask')
     const afterMode = ask(
       executeRequest('gh pr view 500 -R a/b', '/workspace/app', { toolCallId: 'e6' })
     )
     const afterCard = await latestApproval()
-    expect(afterCard?.itemId).not.toBe(planCard?.itemId)
+    expect(afterCard?.itemId).not.toBe(roundTripCard?.itemId)
     await prompts.answer({
       itemId: afterCard!.itemId,
       response: { kind: 'option', optionId: 'deny' },
