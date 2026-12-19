@@ -1,6 +1,6 @@
 // Quiet unified status row for the agent's own item creation or status moves inside an update fold.
-// The recorded status is the event's own; a live read that has since moved the item on adds its
-// current status beside it ("Waiting → Now: Done"), so an old row never reads as still current.
+// The recorded status is the event's own; a fresh live read that has since moved the item on adds
+// its current status beside it ("Waiting → Now: Done"), so an old row never reads as still current.
 import { useTranslate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
 import type { BotRef } from '@/lib/bot-hosts'
@@ -20,7 +20,7 @@ import {
   NATIVE_CHAT_TIMELINE_ROW_INTERACTIVE_CLASS,
   NativeChatTimelineRightSlot
 } from '../messages/events/native-chat-timeline-row'
-import { botItemNowStatus, useBotItemLiveRead } from './bot-item-live-read'
+import { useBotItemNowStatus } from './bot-item-live-read'
 
 function StatusItemRow({
   item,
@@ -32,7 +32,7 @@ function StatusItemRow({
   ownerBotId?: string
 }): React.JSX.Element {
   const t = useTranslate()
-  const now = botItemNowStatus(item.status, useBotItemLiveRead(itemBot, item.uid))
+  const now = useBotItemNowStatus(itemBot, item.uid, item.status)
   const recorded = botItemStatusName(item.status, t)
   return (
     <button
