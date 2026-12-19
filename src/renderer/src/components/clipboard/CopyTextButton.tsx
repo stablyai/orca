@@ -33,7 +33,7 @@ export function CopyTextButton({
 }: CopyTextButtonProps): React.JSX.Element {
   const t = useTranslate()
   const mountedRef = useMountedRef()
-  const { canCopy, copyText, status } = useClipboardTextCopyFeedback(text, {
+  const { canCopy, copyText, status, feedbackId } = useClipboardTextCopyFeedback(text, {
     writeText,
     onCopyError
   })
@@ -85,8 +85,9 @@ export function CopyTextButton({
         </Tooltip>
       )}
       <span role="status" className="sr-only">
-        {(status === 'copied' || (status === 'failed' && !onCopyError && !writeText)) &&
-          accessibleLabel}
+        {(status === 'copied' || (status === 'failed' && !onCopyError && !writeText)) && (
+          <span key={feedbackId}>{accessibleLabel}</span>
+        )}
       </span>
     </>
   )

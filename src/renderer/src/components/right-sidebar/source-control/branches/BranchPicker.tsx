@@ -45,6 +45,8 @@ export function BranchPicker({
     }
     return { target: { kind: 'local', name: branch }, label: branch, current: true }
   }, [picker.open, showCopyBranch, branch, picker.rows])
+  // Use the same keyed list so a pending copy survives discovery of the current branch.
+  const rows = fallbackCurrentRow ? [fallbackCurrentRow, ...picker.rows] : picker.rows
   return (
     <Popover open={picker.open} onOpenChange={picker.setOpen}>
       <PopoverTrigger asChild>
@@ -83,18 +85,7 @@ export function BranchPicker({
               )
           )}
           <CommandList>
-            {fallbackCurrentRow && (
-              <BranchRow
-                key={`current-fallback:${branch}`}
-                row={fallbackCurrentRow}
-                branch={branch}
-                openedAt={picker.openedAt}
-                disabled={disabled}
-                onSelect={picker.select}
-                showCopy={showCopyBranch}
-              />
-            )}
-            {picker.rows.map((row) => (
+            {rows.map((row) => (
               <BranchRow
                 key={`${row.target.kind}:${row.target.name}`}
                 row={row}
@@ -149,7 +140,7 @@ const BranchRow = memo(function BranchRow({
       </span>
       {row.current ? (
         <>
-          {showCopy && <BranchCopyButton branch={branch} />}
+          {showCopy && <BranchCopyButton branch={row.target.name} />}
           <Check className="size-3" />
         </>
       ) : row.target.kind === 'remote' ? (
@@ -167,7 +158,7 @@ const BranchRow = memo(function BranchRow({
 
 function BranchCopyButton({ branch }: { branch: string }) {
   const t = useTranslate()
-  const { copyText, status } = useClipboardTextCopyFeedback(branch, {
+  const { copyText, status, feedbackId } = useClipboardTextCopyFeedback(branch, {
     onCopyError: () =>
       toast.error(t('auto.components.editor.CheckRunCopyButton.failed', "Couldn't copy"))
   })
@@ -198,7 +189,11 @@ function BranchCopyButton({ branch }: { branch: string }) {
         )}
       </Button>
       <span role="status" className="sr-only">
-        {status === 'copied' && t('auto.components.editor.CheckRunCopyButton.copied', 'Copied')}
+        {status === 'copied' && (
+          <span key={feedbackId}>
+            {t('auto.components.editor.CheckRunCopyButton.copied', 'Copied')}
+          </span>
+        )}
       </span>
     </>
   )

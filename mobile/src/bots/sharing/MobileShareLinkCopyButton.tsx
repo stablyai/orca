@@ -12,22 +12,25 @@ export function MobileShareLinkCopyButton(props: {
 }) {
   const colors = useMobileColors()
   const t = useMobileTranslation()
-  const { copyText, copiedText, copiedLabel } = useMobileCopyFeedback()
+  const { copyText, copiedText, copiedLabel, copyAnnouncement } = useMobileCopyFeedback()
   const copied = copiedText === props.url
   const Icon = copied ? Check : Copy
   return (
-    <Pressable
-      accessibilityRole="button"
-      accessibilityLabel={copied ? copiedLabel : t('bots.share.copyLink', 'Copy link')}
-      hitSlop={8}
-      style={({ pressed }) => [{ padding: spacing.xs }, pressed && pressedStyle]}
-      onPress={() =>
-        void copyText(props.url, () =>
-          props.showToast(t('bots.share.copyFailed', 'Couldn’t copy the link'))
-        )
-      }
-    >
-      <Icon size={17} color={colors.textSecondary} />
-    </Pressable>
+    <>
+      {copyAnnouncement}
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel={copied ? copiedLabel : t('bots.share.copyLink', 'Copy link')}
+        hitSlop={8}
+        style={({ pressed }) => [{ padding: spacing.xs }, pressed && pressedStyle]}
+        onPress={() =>
+          void copyText(props.url, () =>
+            props.showToast(t('bots.share.copyFailed', 'Couldn’t copy the link'))
+          )
+        }
+      >
+        <Icon size={17} color={colors.textSecondary} />
+      </Pressable>
+    </>
   )
 }

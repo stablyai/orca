@@ -70,7 +70,7 @@ export function HostUpdatesSection(props: {
 }) {
   const t = useMobileTranslation()
   const colors = useMobileColors()
-  const { copyText, copiedText } = useMobileCopyFeedback()
+  const { copyText, copiedText, copyAnnouncement } = useMobileCopyFeedback()
   // The host route already read status; reusing its gates keeps the last version across a drop.
   const { desktopAppVersion, hostCapabilities, hostPlatform, hostUpdateSupport } =
     useHostProtocolGates()
@@ -276,6 +276,7 @@ export function HostUpdatesSection(props: {
   }
   return (
     <>
+      {copyAnnouncement}
       <SettingsSection
         title={t('host.updates.title', 'Updates')}
         separatorInset={LIST_LEADING_INSET}

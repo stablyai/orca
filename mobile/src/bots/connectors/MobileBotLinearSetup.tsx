@@ -75,7 +75,7 @@ export function MobileBotLinearSetup(props: {
   const colors = useMobileColors()
   const t = useMobileTranslation()
   const { bot, linear, hostName } = props
-  const { copyText, copiedText, copiedLabel } = useMobileCopyFeedback()
+  const { copyText, copiedText, copiedLabel, copyAnnouncement } = useMobileCopyFeedback()
   const [picked, setPicked] = useState<string | null>(null)
   const [saving, setSaving] = useState(false)
   /** The workspace it turned on in: Try it shows. */
@@ -343,6 +343,7 @@ export function MobileBotLinearSetup(props: {
   })()
   return (
     <>
+      {copyAnnouncement}
       <SheetHeader
         title={t('bots.linear.setup.connectTitle', 'Connect Linear')}
         subtitle={t('bots.setup.for', 'for {{name}}', { name: bot.name })}

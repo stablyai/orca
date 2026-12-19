@@ -25,7 +25,7 @@ export function MobileBotComputerPage(props: {
   const colors = useMobileColors()
   const styles = useThemedStyles(stylesSheet)
   const t = useMobileTranslation()
-  const { copyText, copiedText, copiedLabel } = useMobileCopyFeedback()
+  const { copyText, copiedText, copiedLabel, copyAnnouncement } = useMobileCopyFeedback()
   const { client, online, folderPath } = props
   // Undefined while checking; null when the host can't say.
   const [account, setAccount] = useState<{ state: string; email?: string } | null | undefined>(
@@ -62,6 +62,7 @@ export function MobileBotComputerPage(props: {
   const icon = (Icon: typeof Laptop) => <Icon size={18} color={colors.textSecondary} />
   return (
     <>
+      {copyAnnouncement}
       <SheetHeader title={t('bots.settings.computer', 'Computer')} onBack={props.onBack} />
       {props.banner}
       <SettingsSection

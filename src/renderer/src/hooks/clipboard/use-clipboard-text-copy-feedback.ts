@@ -5,6 +5,7 @@ export type ClipboardTextCopyStatus = 'idle' | 'copied' | 'failed'
 const FEEDBACK_MS = 1500
 
 type Feedback = {
+  id: number
   text: string
   status: Exclude<ClipboardTextCopyStatus, 'idle'>
 }
@@ -27,6 +28,7 @@ export function useClipboardTextCopyFeedback(
   canCopy: boolean
   copyText: () => Promise<boolean>
   status: ClipboardTextCopyStatus
+  feedbackId: number | undefined
 } {
   const [feedback, setFeedback] = useState<Feedback | null>(null)
   const writes = useRef({ latest: 0 })
@@ -63,10 +65,10 @@ export function useClipboardTextCopyFeedback(
       onCopyError?.(error)
     }
     if (current === writes.current.latest) {
-      setFeedback({ text, status: copied ? 'copied' : 'failed' })
+      setFeedback({ id: current, text, status: copied ? 'copied' : 'failed' })
     }
     return copied
   }, [canCopy, onCopyError, text, writeText])
 
-  return { canCopy, copyText, status }
+  return { canCopy, copyText, status, feedbackId: feedback?.id }
 }

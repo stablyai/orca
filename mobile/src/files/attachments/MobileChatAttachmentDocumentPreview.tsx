@@ -109,7 +109,7 @@ export function MobileChatAttachmentDocumentPreview({
   const locale = useMobileUiLocale()
   const executionHost = useWorkspaceExecutionHost()
   const router = useWorkspaceRouteHandoff()
-  const { copyText, copiedText, copiedLabel } = useMobileCopyFeedback()
+  const { copyText, copiedText, copiedLabel, copyAnnouncement } = useMobileCopyFeedback()
   const { client, state: clientState } = useWorkspaceClient(params.hostId)
   const path = params.absolutePath ?? ''
   const name = chatTextAttachmentName(
@@ -290,6 +290,7 @@ export function MobileChatAttachmentDocumentPreview({
 
   return (
     <View style={styles.container}>
+      {copyAnnouncement}
       <SafeAreaView edges={['top']} style={styles.header}>
         <NavBar
           leading={

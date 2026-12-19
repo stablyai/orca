@@ -21,7 +21,7 @@ export function MobileBrowserClientHostState({
   onToast: (message: string, durationMs?: number) => void
 }) {
   const t = useMobileTranslation()
-  const { copyText, copiedText, copiedLabel } = useMobileCopyFeedback()
+  const { copyText, copiedText, copiedLabel, copyAnnouncement } = useMobileCopyFeedback()
   const copyableUrl = isBlankBrowserUrl(url) ? null : url
   const externalUrl = phoneOpenableBrowserUrl(url)
   const device = clientHost.deviceName
@@ -53,13 +53,16 @@ export function MobileBrowserClientHostState({
       }
     : null
   return (
-    <MobileStateView
-      icon={Laptop}
-      title={title}
-      message={externalUrl ?? url}
-      action={openAction ?? copyAction}
-      secondaryAction={openAction ? copyAction : null}
-      bottomInset={bottomInset}
-    />
+    <>
+      {copyAnnouncement}
+      <MobileStateView
+        icon={Laptop}
+        title={title}
+        message={externalUrl ?? url}
+        action={openAction ?? copyAction}
+        secondaryAction={openAction ? copyAction : null}
+        bottomInset={bottomInset}
+      />
+    </>
   )
 }

@@ -27,13 +27,14 @@ export function MobileConnectorTryIt(props: {
 }) {
   const colors = useMobileColors()
   const t = useMobileTranslation()
-  const { copyText, copiedText, copiedLabel } = useMobileCopyFeedback()
+  const { copyText, copiedText, copiedLabel, copyAnnouncement } = useMobileCopyFeedback()
   const { prompt, showToast } = props
   const copy = prompt.copy
   const copied = copy && copiedText === copy
   const CopyIcon = copied ? Check : Copy
   return (
     <>
+      {copyAnnouncement}
       <SheetHeader
         title={BOT_CONNECTOR_NAMES[props.connector]}
         subtitle={props.subtitle}

@@ -13,6 +13,7 @@ export function useRuntimePairingUrlCopy(mountedRef: { current: boolean }): {
 } {
   const t = useTranslate()
   const [copiedTarget, setCopiedTarget] = useState<CopyTarget | null>(null)
+  const latestWrite = useRef(0)
   const copiedTargetResetTimerRef = useRef<number | null>(null)
 
   const clearCopiedTargetResetTimer = useCallback((): void => {
@@ -27,6 +28,7 @@ export function useRuntimePairingUrlCopy(mountedRef: { current: boolean }): {
     (node: HTMLDivElement | null): void => {
       // Cancel surface-owned copy timers when Settings detaches.
       if (!node) {
+        latestWrite.current++
         clearCopiedTargetResetTimer()
       }
     },
@@ -34,9 +36,10 @@ export function useRuntimePairingUrlCopy(mountedRef: { current: boolean }): {
   )
 
   const copyGeneratedUrl = async (target: CopyTarget, value: string): Promise<void> => {
+    const write = ++latestWrite.current
     try {
       await window.api.ui.writeClipboardText(value)
-      if (mountedRef.current) {
+      if (mountedRef.current && write === latestWrite.current) {
         clearCopiedTargetResetTimer()
         setCopiedTarget(target)
         copiedTargetResetTimerRef.current = window.setTimeout(() => {
@@ -47,7 +50,8 @@ export function useRuntimePairingUrlCopy(mountedRef: { current: boolean }): {
         }, 1400)
       }
     } catch (error) {
-      if (mountedRef.current) {
+      if (mountedRef.current && write === latestWrite.current) {
+        clearCopiedTargetResetTimer()
         setCopiedTarget(null)
         toast.error(
           t(
