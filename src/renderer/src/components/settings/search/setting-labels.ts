@@ -21,6 +21,12 @@ export const SETTING_LABELS: Partial<Record<keyof GlobalSettings, string>> = {
   get terminalLineHeight() {
     return translate('auto.components.settings.settingLabels.terminalLineHeight', 'Line Height')
   },
+  get terminalLetterSpacing() {
+    return translate(
+      'auto.components.settings.settingLabels.terminalLetterSpacing',
+      'Letter Spacing'
+    )
+  },
   get terminalScrollSensitivity() {
     return translate(
       'auto.components.settings.settingLabels.terminalScrollSensitivity',

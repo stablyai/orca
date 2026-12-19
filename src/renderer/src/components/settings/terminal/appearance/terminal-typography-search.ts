@@ -68,6 +68,33 @@ const getTerminalTypographySearchEntryCatalog = createLocalizedCatalog(() => [
     ]
   },
   {
+    title: translate('components.settings.terminal.search.letterSpacing.title', 'Letter spacing'),
+    description: translate(
+      'components.settings.terminal.search.letterSpacing.description',
+      'Extra pixels between characters. Use a negative value to tighten text.'
+    ),
+    keywords: [
+      ...translateSearchKeyword('auto.components.settings.terminal.search.f66a7cf715', 'terminal'),
+      ...translateSearchKeyword(
+        'auto.components.settings.terminal.search.103cdb862f',
+        'typography'
+      ),
+      ...translateSearchKeyword(
+        'components.settings.terminal.search.letterSpacing.keyword',
+        'letter spacing'
+      ),
+      ...translateSearchKeyword(
+        'components.settings.terminal.search.letterSpacing.characterSpacing',
+        'character spacing'
+      ),
+      ...translateSearchKeyword(
+        'components.settings.terminal.search.letterSpacing.kerning',
+        'kerning'
+      ),
+      ...translateSearchKeyword('auto.components.settings.terminal.search.b2f52cb96c', 'spacing')
+    ]
+  },
+  {
     title: translate('auto.components.settings.terminal.search.e3dae5017c', 'Font ligatures'),
     description: translate(
       'auto.components.settings.terminal.search.893aa92997',

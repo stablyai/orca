@@ -16671,7 +16671,8 @@
           "terminalTuiScrollSensitivity": "Vitesse de défilement TUI",
           "terminalUseSeparateLightTheme": "Thème clair distinct",
           "terminalWordSeparator": "Séparateur de mots",
-          "windowMaterial": "Matériau de la fenêtre"
+          "windowMaterial": "Matériau de la fenêtre",
+          "terminalLetterSpacing": "Espacement des lettres"
         },
         "RepositorySourceControlAiLabels": {
           "customizedForRepo": "Personnalisé pour ce dépôt",
@@ -25800,7 +25801,14 @@
           "drop": "déposer",
           "accessibility": "accessibilité",
           "washedOut": "délavé",
-          "fastScroll": "défilement rapide"
+          "fastScroll": "défilement rapide",
+          "letterSpacing": {
+            "title": "Espacement des lettres",
+            "description": "Pixels supplémentaires entre les caractères. Utilisez une valeur négative pour resserrer le texte.",
+            "keyword": "espacement des lettres",
+            "characterSpacing": "espacement des caractères",
+            "kerning": "crénage"
+          }
         },
         "claudeCodeThemeSync": {
           "description": "Synchronisez les couleurs de Claude Code sur cet ordinateur, même hors d’Orca. Désactivez pour restaurer le thème précédent. Choisir un thème dans Claude Code arrête la synchronisation.",
@@ -26536,6 +26544,9 @@
         "styleUnderline": "Souligné",
         "styleDim": "Atténué",
         "styleNone": "Aucun"
+      },
+      "TerminalAdvancedTypographyControls": {
+        "letterSpacing": "Espacement des lettres"
       },
       "accounts": {
         "hostBadgeShowing": "Affichage des comptes depuis {{value0}}.",

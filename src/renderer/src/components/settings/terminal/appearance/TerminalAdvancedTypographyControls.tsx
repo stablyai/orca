@@ -7,6 +7,12 @@ import {
   normalizeTerminalFontWeightBold
 } from '../../../../../../shared/terminal/appearance/terminal-fonts'
 import {
+  DEFAULT_TERMINAL_LETTER_SPACING,
+  MAX_TERMINAL_LETTER_SPACING,
+  MIN_TERMINAL_LETTER_SPACING,
+  normalizeTerminalLetterSpacing
+} from '../../../../../../shared/terminal/appearance/terminal-letter-spacing-settings'
+import {
   fontFamilyHasKnownLigatures,
   resolveTerminalLigaturesEnabled
 } from '../../../../../../shared/terminal/appearance/terminal-ligatures'
@@ -115,9 +121,36 @@ export function TerminalAdvancedTypographyControls({
       </SearchableSetting>
 
       <SearchableSetting
-        title={t('auto.components.settings.TerminalAppearanceSection.e4cccb139e', 'Font ligatures')}
+        title={t(
+          'components.settings.TerminalAdvancedTypographyControls.letterSpacing',
+          'Letter spacing'
+        )}
         description={searchEntries[2]?.description}
         keywords={searchEntries[2]?.keywords}
+      >
+        <NumberField
+          label={t(
+            'components.settings.TerminalAdvancedTypographyControls.letterSpacing',
+            'Letter spacing'
+          )}
+          description=""
+          value={normalizeTerminalLetterSpacing(settings.terminalLetterSpacing)}
+          defaultValue={DEFAULT_TERMINAL_LETTER_SPACING}
+          min={MIN_TERMINAL_LETTER_SPACING}
+          max={MAX_TERMINAL_LETTER_SPACING}
+          step={1}
+          integer
+          suffix="px"
+          onChange={(value) =>
+            updateSettings({ terminalLetterSpacing: normalizeTerminalLetterSpacing(value) })
+          }
+        />
+      </SearchableSetting>
+
+      <SearchableSetting
+        title={t('auto.components.settings.TerminalAppearanceSection.e4cccb139e', 'Font ligatures')}
+        description={searchEntries[3]?.description}
+        keywords={searchEntries[3]?.keywords}
       >
         <SettingsRow
           label={t(
