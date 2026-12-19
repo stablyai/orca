@@ -1981,6 +1981,13 @@
       "dismissNotice": "Hinweis verwerfen"
     },
     "htmlPreview": {
+      "loading": "HTML-Vorschau wird geladen…",
+      "restrictWorkspaceFiles": "Arbeitsbereichszugriff einschränken",
+      "allowWorkspaceFiles": "Alle Arbeitsbereichsdateien erlauben",
+      "workspaceFileAccess": "Dieses HTML kann alle Dateien im Arbeitsbereich lesen, solange die Vorschau geöffnet ist.",
+      "allowWorkspaceFilesConfirm": "Dateizugriff erlauben",
+      "openLink": "Externen Link öffnen?",
+      "openLinkConfirm": "Link öffnen",
       "previewRenderedHtml": "Gerendertes HTML in der Vorschau anzeigen",
       "title": "HTML-Vorschau",
       "viewHtmlSource": "HTML-Quelltext anzeigen"

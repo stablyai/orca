@@ -179,6 +179,8 @@ export function MobileFilePreviewBody({
     ) : (
       <MobileHtmlPreview
         html={content}
+        worktreeId={options.worktreeId}
+        entryRelativePath={content === preview.content ? options.relativePath : undefined}
         mode={options.previewMode}
         notice={notice}
         renderSource={renderSource}

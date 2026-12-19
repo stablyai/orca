@@ -2097,6 +2097,13 @@
       "dismissNotice": "Закрыть сообщение"
     },
     "htmlPreview": {
+      "loading": "Загрузка предпросмотра HTML…",
+      "restrictWorkspaceFiles": "Ограничить доступ к файлам рабочей области",
+      "allowWorkspaceFiles": "Разрешить доступ ко всем файлам рабочей области",
+      "workspaceFileAccess": "Пока открыт предпросмотр, этот HTML может читать любые файлы рабочей области.",
+      "allowWorkspaceFilesConfirm": "Разрешить доступ",
+      "openLink": "Открыть внешнюю ссылку?",
+      "openLinkConfirm": "Открыть ссылку",
       "previewRenderedHtml": "Предпросмотр HTML-страницы",
       "title": "Предпросмотр HTML",
       "viewHtmlSource": "Показать исходный код HTML"

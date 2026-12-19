@@ -1718,7 +1718,14 @@
     "htmlPreview": {
       "previewRenderedHtml": "Preview rendered HTML",
       "viewHtmlSource": "View HTML source",
-      "title": "HTML preview"
+      "title": "HTML preview",
+      "loading": "Loading HTML preview…",
+      "restrictWorkspaceFiles": "Restrict workspace files",
+      "allowWorkspaceFiles": "Allow all workspace files",
+      "workspaceFileAccess": "This HTML can read any file in this workspace while the preview is open.",
+      "allowWorkspaceFilesConfirm": "Allow files",
+      "openLink": "Open external link?",
+      "openLinkConfirm": "Open link"
     },
     "prSidebar": {
       "loading": "Loading pull request…",

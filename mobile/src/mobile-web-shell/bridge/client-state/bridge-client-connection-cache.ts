@@ -10,11 +10,16 @@ export type BridgeSnapshotOutcome = 'applied' | 'stale' | 'unprimed'
 // Prime from init before screens render synchronous RpcClient getters; guessing connecting before the first snapshot would change replay behavior.
 export class BridgeConnectionCache {
   private held: BridgeConnectionSnapshot | null = null
+  private connectionEpoch = 0
   private readonly listeners = new Set<(state: ConnectionState) => void>()
   private readonly pathListeners = new Set<() => void>()
 
   read(): BridgeConnectionSnapshot | null {
     return this.held
+  }
+
+  connectedEpoch(): number | null {
+    return this.held?.state === 'connected' ? this.connectionEpoch : null
   }
 
   // Getters run only after init primed the cache; reading earlier is a page bug, not a disconnect.
@@ -35,12 +40,15 @@ export class BridgeConnectionCache {
     }
   }
 
-  // Repriming identical state is not a transition and must notify nobody.
+  // A replacement init can move the connection even while its state stays connected.
   prime(snapshot: BridgeConnectionSnapshot): void {
     const changed = this.held?.state !== snapshot.state
-    this.held = snapshot
+    const epoch = this.connectionEpoch
+    this.store(snapshot)
     if (changed) {
       this.fanOut(snapshot.state)
+    } else if (this.connectionEpoch !== epoch) {
+      this.fanOutPath()
     }
   }
 
@@ -57,9 +65,7 @@ export class BridgeConnectionCache {
   applyPath(snapshot: BridgeConnectionSnapshot): BridgeSnapshotOutcome {
     const outcome = this.hold(snapshot)
     if (outcome === 'applied') {
-      for (const listener of this.pathListeners) {
-        listener()
-      }
+      this.fanOutPath()
     }
     return outcome
   }
@@ -83,8 +89,28 @@ export class BridgeConnectionCache {
     ) {
       return 'stale'
     }
-    this.held = snapshot
+    this.store(snapshot)
     return 'applied'
+  }
+
+  private store(snapshot: BridgeConnectionSnapshot): void {
+    const previous = this.held
+    if (
+      snapshot.state === 'connected' &&
+      (previous?.state !== 'connected' ||
+        previous.generation !== snapshot.generation ||
+        previous.activePath !== snapshot.activePath ||
+        previous.lastConnectedAt !== snapshot.lastConnectedAt)
+    ) {
+      this.connectionEpoch += 1
+    }
+    this.held = snapshot
+  }
+
+  private fanOutPath(): void {
+    for (const listener of this.pathListeners) {
+      listener()
+    }
   }
 
   onStateChange(listener: (state: ConnectionState) => void): () => void {

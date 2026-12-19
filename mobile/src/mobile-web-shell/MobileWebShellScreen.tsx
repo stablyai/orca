@@ -17,7 +17,8 @@ import type { BridgeClearableRouteParam } from './bridge/page-lifecycle/bridge-r
 import type { MobileWebShellUpdateNotice } from './session/mobile-web-shell-session-contract'
 import { useMobileWebShellDroppedFrames } from './diagnostics/mobile-web-shell-dev-facts'
 import { ShellDevFacts } from './presentation/ShellDevFacts'
-import { cancelledShellNavigationTarget } from './routing/cancelled-navigation-target'
+import { openCancelledShellNavigation } from './routing/open-cancelled-shell-navigation'
+import { nativeDocPreviewSupported } from './native-capabilities/shell-doc-preview'
 import { playPageHaptic } from './native-capabilities/page-haptics'
 import { useMobileWebShellBridge } from './page-document/use-mobile-web-shell-bridge'
 import type { MobileWebShellRuntime } from './session/mobile-web-shell-runtime'
@@ -412,13 +413,12 @@ export function MobileWebShellScreen({
         sessionId={state.sessionId}
         bridgeEnabled={bridge.bridgeEnabled}
         onBridgeMessage={bridge.onBridgeMessage}
+        {...(nativeDocPreviewSupported ? { onDocPreviewRequest: bridge.onDocPreviewRequest } : {})}
         backEdgeSwipe={backClaimed}
         onBackEdgeSwipe={bridge.sendBack}
         onExternalNavigation={(event) => {
-          // Drop schemes outside the three allowed ones; shell-document URLs are already refused before this callback.
-          const target = cancelledShellNavigationTarget(event.nativeEvent.url)
-          if (target !== null) {
-            openUrlForPage(target)
+          if (navigation.isFocused()) {
+            openCancelledShellNavigation(event.nativeEvent, t, openUrlForPage)
           }
         }}
         onLoadState={(event) => {
