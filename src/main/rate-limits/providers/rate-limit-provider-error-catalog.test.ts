@@ -16,6 +16,7 @@ type Case = [file: string, key: string, message: string, source?: string]
 
 const NA = 'Antigravity usage is not available.'
 const AG = 'antigravity/antigravity-usage-error.ts'
+const AG_CMD = 'antigravity/antigravity-usage-command.ts'
 const AG_GATE = 'antigravity/antigravity-usage-credential-gate.ts'
 const COPILOT = 'copilot/copilot-fetcher.ts'
 const GROK = 'grok/grok-cli-usage.ts'
@@ -173,6 +174,24 @@ const CASES: Case[] = [
   [AG_GATE, 'antigravitySignedOut', `${NA} Sign in with \`agy\` to report this account’s quota.`],
   [AG_GATE, 'antigravityRefreshCancelled', 'Antigravity usage refresh was cancelled.'],
   [
+    AG_CMD,
+    'antigravityCliTooOld',
+    'Antigravity usage needs agy 1.1.11 or newer (found 1.0.9). Update the agy CLI to show quota in the status bar.',
+    'Antigravity usage needs agy ${minVersion} or newer (found ${detectedVersion}). Update the agy CLI to show quota in the status bar.'
+  ],
+  [
+    AG_CMD,
+    'antigravityCliVersionUnreadable',
+    'Antigravity usage is unavailable because the agy CLI version could not be read. Update agy to 1.5.30 or newer.',
+    'Antigravity usage is unavailable because the agy CLI version could not be read. Update agy to ${minVersion} or newer.'
+  ],
+  [
+    AG_CMD,
+    'antigravityUnifiedSessionCliTooOld',
+    'Antigravity usage needs agy 1.5.30 or newer for the active unified session (found 1.5.27). Run `agy update` to show accurate quota.',
+    'Antigravity usage needs agy ${minVersion} or newer for the active unified session (found ${detectedVersion}). Run \\`agy update\\` to show accurate quota.'
+  ],
+  [
     '../service/service-full-cycle-application.ts',
     'zcodeAccountChanged',
     'ZCode Coding Plan account changed during refresh'
@@ -180,7 +199,17 @@ const CASES: Case[] = [
 ]
 
 /** Values the host put into a templated sentence; each must survive translation. */
-const PARAMS = ['Ubuntu-24.04', '502', 'TypeError', 'spawn agy ENOENT', 'quota service down']
+const PARAMS = [
+  'Ubuntu-24.04',
+  '502',
+  'TypeError',
+  'spawn agy ENOENT',
+  'quota service down',
+  '1.1.11',
+  '1.0.9',
+  '1.5.30',
+  '1.5.27'
+]
 
 type Catalog = Record<string, unknown>
 

@@ -25,6 +25,7 @@ import { parseWslDistroHold } from '../../../shared/remote-runtime/wsl-hosts/wsl
 import { AwakeDeadlineError, withinAwakeDeadline } from '../../power/awake-deadline'
 import { dispatchStep, precheckStep, type AutomationLaunchStep } from './automation-launch-steps'
 import { createAutomationLaunchGate } from '../launch/automation-launch-gate'
+import type { TrackRunCompletion } from '../run-history/run-writer'
 
 type RunTarget = Extract<AutomationRunTargetResult, { ok: true }>
 
@@ -45,6 +46,8 @@ export type AutomationLaunchContext<Target extends RunTarget = RunTarget> = {
   isDispatching: () => boolean
   /** A launch step outlived its limit and the run failed, so its owner hears of it. */
   onLaunchTimedOut?: () => void
+  /** A cancel accepted while the bot turn runs closes the gate, so its result is never delivered. */
+  trackCompletion: TrackRunCompletion
 }
 
 /** Record dispatch refusals as skips. */
@@ -198,6 +201,7 @@ export async function runAutomationLaunch<Target extends RunTarget>(
       error: null
     })
   } else {
+    const untrack = ctx.trackCompletion(run.id, gate.withdraw)
     void launch.completion
       .then(
         (completion) =>
@@ -222,6 +226,7 @@ export async function runAutomationLaunch<Target extends RunTarget>(
             error: describeDispatchError(error)
           })
       )
+      .finally(untrack)
       .catch((error) => console.error('[automations] Failed to persist run completion:', error))
   }
   return updated.run
