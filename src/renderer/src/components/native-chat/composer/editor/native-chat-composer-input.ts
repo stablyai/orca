@@ -45,7 +45,7 @@ export type NativeChatComposerInput = Pick<
   clearValueAndResetUndoHistory?: () => void
   handleVimKey?: (event: KeyboardEvent) => boolean
   readonly vimRevision?: number
-  enterVimInsertAfterSend?: () => void
+  acceptVimSend?: (revision?: number) => void
   insertText?: (text: string) => void
   insertSkill?: (from: number, to: number, token: string, path?: string) => void
   /** Replaces `from`..`to` with `lead`, a picked mention's token and a space, a bot's token as its

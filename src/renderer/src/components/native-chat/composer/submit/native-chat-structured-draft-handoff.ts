@@ -55,7 +55,7 @@ export function trackNativeChatStructuredDraftHandoff(
   submission: DraftSubmission,
   consume: () => void
 ) {
-  const enterVimInsert = captureNativeChatComposerVimSend(draftScopeKey)
+  const acceptVimSend = captureNativeChatComposerVimSend(draftScopeKey)
   let editedAfterClear = false
   return {
     onPending() {
@@ -80,7 +80,7 @@ export function trackNativeChatStructuredDraftHandoff(
     accept() {
       consume()
       if (submission.draft && submission.clearedDraft && !editedAfterClear) {
-        enterVimInsert()
+        acceptVimSend()
       }
     }
   }

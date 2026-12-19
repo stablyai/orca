@@ -320,7 +320,14 @@ it.each([
     text: '/compact',
     vimKey: 'Escape'
   },
-  { name: 'command accepted with a pending delete', accepted: true, text: '/compact', vimKey: 'd' }
+  { name: 'command accepted with a pending delete', accepted: true, text: '/compact', vimKey: 'd' },
+  {
+    name: 'command accepted before editor sync with a pending delete',
+    accepted: true,
+    text: '/compact',
+    vimKey: 'd',
+    deferEditorSync: true
+  }
 ])(
   'settles a pending structured send and preserves unrelated Vim state ($name)',
   async ({
@@ -403,7 +410,7 @@ it.each([
     expect(mode()).toBe(vimKey === 'Escape' ? 'INSERT' : 'NORMAL')
     if (vimKey) {
       keys(vimKey)
-      expect(input.value).toBe('')
+      expect(input.value).toBe(deferEditorSync ? text : '')
     }
     if (peer === 'edited') {
       sibling?.keys('d')
@@ -436,14 +443,16 @@ it.each([
       expect(sibling.input.value).toBe('other')
     }
 
+    if (deferEditorSync) {
+      input.value = readNativeChatComposerDraft(scope).text
+    }
     if (vimKey) {
       expect(mode()).toBe('NORMAL')
       expect(press('Escape')).toBe(vimKey === 'd')
+      keys('p')
+      expect(input.value).toBe(text)
     } else if (accepted && !newText && !newImage) {
       expect(mode()).toBe('INSERT')
-      if (deferEditorSync) {
-        input.value = readNativeChatComposerDraft(scope).text
-      }
       keys('Escape', 'p')
       expect(input.value).toBe('old')
     } else {

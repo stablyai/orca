@@ -154,9 +154,11 @@ export class NativeChatComposerVim {
     this.enterInsert()
   }
 
-  enterInsertAfterSend(document: Node | undefined): void {
+  acceptSend(document: Node | undefined, revision = this.revision): void {
     this.sentDocument = document
-    this.enterInsert()
+    if (this.revision === revision) {
+      this.enterInsert()
+    }
   }
 
   takeSentDocument(document: Node): boolean {

@@ -133,8 +133,11 @@ export function createNativeChatPromptInput({
     get vimRevision() {
       return vim?.revision
     },
-    enterVimInsertAfterSend:
-      vim && whenLive(() => vim.enterInsertAfterSend(input.value ? editor.state.doc : undefined)),
+    acceptVimSend:
+      vim &&
+      whenLive((revision?: number) =>
+        vim.acceptSend(input.value ? editor.state.doc : undefined, revision)
+      ),
     handleVimKey: vim
       ? (event) => {
           const view = mountedEditorView(editor)
