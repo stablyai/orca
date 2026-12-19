@@ -29,9 +29,9 @@ const BotItemsReader = memo(function BotItemsReader({
   onReport: (key: string, report: BotItemsReport | null) => void
 }): null {
   const key = botRefKey(bot)
-  const { read, landed, state, retry } = useBotItems(bot)
+  const { read, landed, state, refreshFailed, retry } = useBotItems(bot)
   const offline = useBotHostOffline(bot.hostId)
-  const failed = state === 'failed'
+  const failed = state === 'failed' || refreshFailed
 
   useEffect(() => {
     onReport(key, { bot, read, landed, failed, offline, retry })
@@ -62,7 +62,7 @@ export type AllBotTasksState = {
 }
 
 /** Aggregates Bot Items across every local, paired, and relayed bot via live `useBotItems` readers. */
-export function useAllBotTasks(): AllBotTasksState {
+export function useAllBotTasks(now?: number): AllBotTasksState {
   const t = useTranslate()
   const bots = useBots()
   const hostLabels = useBotHostLabels(useMemo(() => bots.map((bot) => bot.hostId), [bots]))
@@ -157,8 +157,8 @@ export function useAllBotTasks(): AllBotTasksState {
         })
       }
     }
-    return dedupeAndSortBotTasks(raw)
-  }, [bots, hostLabels, reports])
+    return dedupeAndSortBotTasks(raw, now)
+  }, [bots, hostLabels, reports, now])
 
   const loading = useMemo(
     () =>

@@ -111,20 +111,18 @@ export function filterAndGroupBotTasks(params: {
     return true
   })
 
-  // Group via `groupBotsItems` per target, then merge by composite key to preserve canonical ordering.
+  // Group via `groupBotsItems` preserving each entry's unseen state for canonical ordering.
   const entryByComposite = new Map<string, BotTaskRowEntry>()
   const groupedItems = groupBotsItems(
-    [
-      {
-        items: scopeEntries.map((entry) => {
-          const syntheticUid = entry.compositeKey
-          entryByComposite.set(syntheticUid, entry)
-          return { ...entry.item, uid: syntheticUid }
-        }),
+    scopeEntries.map((entry) => {
+      const syntheticUid = entry.compositeKey
+      entryByComposite.set(syntheticUid, entry)
+      return {
+        items: [{ ...entry.item, uid: syntheticUid }],
         staleDays: null,
-        seenEventId: ''
+        seenEventId: entry.unseen ? '' : String(entry.item.othersLastEventId ?? '')
       }
-    ],
+    }),
     now
   )
 

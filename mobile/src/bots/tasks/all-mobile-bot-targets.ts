@@ -59,15 +59,15 @@ function botIdentityKey(bot: Pick<PhoneBot, 'id' | 'folderWorkspaceId'>): string
 }
 
 function targetPriority(target: MobileBotTarget): number {
-  const directRank = target.executionHost === LOCAL_EXECUTION_HOST_ID ? 2 : 0
-  const onlineRank = target.online ? 1 : 0
-  return directRank + onlineRank
+  const onlineRank = target.online ? 2 : 0
+  const directRank = target.executionHost === LOCAL_EXECUTION_HOST_ID ? 1 : 0
+  return onlineRank + directRank
 }
 
 /**
  * Aggregates bots across every connected directly paired host and its one-hop relayed servers.
- * Uses `withoutRelayedTwins` (installationId) plus a secondary `(bot.id, folderWorkspaceId)` guard
- * so a host paired both directly and via a relay never duplicates bots.
+ * Prefers online routes before direct-route deduplication (`withoutRelayedTwins`) plus a secondary
+ * `(bot.id, folderWorkspaceId)` guard so a host paired both directly and via a relay never duplicates bots.
  */
 export function aggregateMobileBotTargets(
   inputs: readonly HostBotsSnapshotInput[],
@@ -85,7 +85,42 @@ export function aggregateMobileBotTargets(
     }
   }
 
-  const dedupedAnswers = withoutRelayedTwins(flat)
+  const onlineDirectInstallations = new Set(
+    flat
+      .filter(
+        (entry) =>
+          entry.online && entry.executionHost === LOCAL_EXECUTION_HOST_ID && entry.installationId
+      )
+      .map((entry) => entry.installationId!)
+  )
+  const onlineRelayInstallations = new Set(
+    flat
+      .filter(
+        (entry) =>
+          entry.online && entry.executionHost !== LOCAL_EXECUTION_HOST_ID && entry.installationId
+      )
+      .map((entry) => entry.installationId!)
+  )
+  const filteredFlat = flat.filter((entry) => {
+    if (!entry.installationId) {
+      return true
+    }
+    if (
+      !entry.online &&
+      entry.executionHost === LOCAL_EXECUTION_HOST_ID &&
+      onlineRelayInstallations.has(entry.installationId)
+    ) {
+      return false
+    }
+    if (
+      entry.executionHost !== LOCAL_EXECUTION_HOST_ID &&
+      onlineDirectInstallations.has(entry.installationId)
+    ) {
+      return false
+    }
+    return true
+  })
+  const dedupedAnswers = withoutRelayedTwins(filteredFlat)
   const chosenByIdentity = new Map<string, MobileBotTarget>()
   const machineByHostKey = new Map<string, MobileBotMachine>()
 

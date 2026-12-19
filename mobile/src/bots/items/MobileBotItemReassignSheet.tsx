@@ -2,7 +2,7 @@ import { useMemo, useState } from 'react'
 import { ScrollView, View } from 'react-native'
 import { ArrowRightLeft, Check, WifiOff } from 'lucide-react-native'
 import { BOTS_ITEM_CANCEL_NO_REASON_CAPABILITY } from '../../../../src/shared/bot-runtime-capabilities'
-import type { BotItem } from '../../../../src/shared/bots/bot-items'
+import { botItemAssignee, type BotItem } from '../../../../src/shared/bots/bot-items'
 import { BottomDrawer } from '../../components/bottom-drawer/BottomDrawer'
 import { ListGroup, ListRow, SectionHeader } from '../../components/list/ListGroup'
 import { SheetHeader } from '../../components/nav-bar/SheetHeader'
@@ -78,8 +78,11 @@ export function MobileBotItemReassignSheet({
     return { sameMachine: same, otherMachines: [...otherMap.values()] }
   }, [allBotTargets, sourceHostKey])
 
+  const assignee = item ? botItemAssignee(item) : null
+  const currentAssigneeBotId = assignee?.kind === 'bot' ? assignee.botId : null
+
   const handleSameMachinePick = async (target: MobileBotTarget): Promise<void> => {
-    if (!item || !sourceClient || busy || target.bot.id === sourceBotId) {
+    if (!item || !sourceClient || busy || target.bot.id === currentAssigneeBotId) {
       return
     }
     setBusy(true)
@@ -171,7 +174,7 @@ export function MobileBotItemReassignSheet({
               <SectionHeader title={sourceHostName} />
               <ListGroup>
                 {sameMachine.map((target) => {
-                  const isCurrent = target.bot.id === sourceBotId
+                  const isCurrent = target.bot.id === currentAssigneeBotId
                   return (
                     <ListRow
                       key={target.key}

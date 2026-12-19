@@ -44,6 +44,7 @@ export function MobileBotTasksScreen(): React.JSX.Element {
     entries,
     readers,
     loading: itemsLoading,
+    anyFailed,
     reads,
     bumpReads,
     retryAll
@@ -147,14 +148,22 @@ export function MobileBotTasksScreen(): React.JSX.Element {
 
   const isLoading = botsLoading || itemsLoading
 
+  const resolvedSelectedItem = useMemo<SelectedBotTaskItem | null>(() => {
+    if (!selectedItem) {
+      return null
+    }
+    const liveTarget = targets.find((target) => target.key === selectedItem.target.key)
+    return liveTarget ? { target: liveTarget, uid: selectedItem.uid } : selectedItem
+  }, [selectedItem, targets])
+
   return (
     <View testID="mobile-bot-tasks-screen" style={[styles.screen, { paddingTop: insets.top }]}>
       {readers}
 
-      {selectedItem ? (
+      {resolvedSelectedItem ? (
         <View style={[styles.detailWrap, { paddingBottom: insets.bottom }]}>
           <MobileBotTasksDetailHost
-            selected={selectedItem}
+            selected={resolvedSelectedItem}
             allBotTargets={targets}
             showMachineBadge={showMachineBadges}
             reads={reads}
@@ -230,7 +239,20 @@ export function MobileBotTasksScreen(): React.JSX.Element {
                 )}
               />
             ) : totalShown === 0 ? (
-              hasFiltersActive ? (
+              anyFailed && !hasFiltersActive ? (
+                <MobileStateView
+                  icon={Inbox}
+                  title={t('bots.tasks.loadFailedTitle', 'Couldn’t load bot tasks')}
+                  message={t(
+                    'bots.tasks.loadFailedBody',
+                    'One or more computers couldn’t be reached.'
+                  )}
+                  action={{
+                    label: t('common.retry', 'Retry'),
+                    onPress: retryAll
+                  }}
+                />
+              ) : hasFiltersActive ? (
                 <MobileNoMatchState
                   message={t('bots.tasks.noMatchTitle', 'No matching tasks')}
                   onClear={clearAllFilters}

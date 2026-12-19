@@ -119,9 +119,7 @@ export function MobileNewBotTaskSheet({
     connState: selectedTarget?.online ? 'connected' : 'disconnected'
   })
 
-  const capabilityChecked = targetGates.hostCapabilities.length > 0
-  const hostSupportsAdd =
-    !capabilityChecked || targetGates.hostCapabilities.includes(BOTS_ITEM_OWNER_ADD_CAPABILITY)
+  const hostSupportsAdd = targetGates.hostCapabilities.includes(BOTS_ITEM_OWNER_ADD_CAPABILITY)
 
   const groupedTargets = useMemo(() => {
     const byMachine = new Map<string, { hostName: string; targets: MobileBotTarget[] }>()

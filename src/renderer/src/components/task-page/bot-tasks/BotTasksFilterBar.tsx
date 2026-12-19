@@ -3,6 +3,7 @@ import { Bot as BotIcon, Check, ChevronDown, Monitor, Search, X } from 'lucide-r
 import { Button } from '@/components/ui/button'
 import {
   DropdownMenu,
+  DropdownMenuCheckboxItem,
   DropdownMenuContent,
   DropdownMenuItem,
   DropdownMenuLabel,
@@ -160,7 +161,7 @@ export function BotTasksFilterBar({
           ) : null}
         </div>
 
-        {machines.length > 1 ? (
+        {machines.length > 1 || filter.hostId !== null ? (
           <DropdownMenu>
             <DropdownMenuTrigger asChild>
               <Button variant="outline" size="xs" className="h-7 gap-1.5 text-xs">
@@ -195,7 +196,7 @@ export function BotTasksFilterBar({
           </DropdownMenu>
         ) : null}
 
-        {bots.length > 1 ? (
+        {bots.length > 1 || selectedBotCount > 0 ? (
           <DropdownMenu>
             <DropdownMenuTrigger asChild>
               <Button variant="outline" size="xs" className="h-7 gap-1.5 text-xs">
@@ -230,8 +231,9 @@ export function BotTasksFilterBar({
                     const key = botRefKey(bot)
                     const checked = filter.botKeys?.includes(key) ?? false
                     return (
-                      <DropdownMenuItem
+                      <DropdownMenuCheckboxItem
                         key={key}
+                        checked={checked}
                         onSelect={(event) => {
                           event.preventDefault()
                           toggleBotKey(key)
@@ -239,8 +241,7 @@ export function BotTasksFilterBar({
                       >
                         <BotAvatar bot={bot} className="size-4 shrink-0 rounded text-3xs" />
                         <span className="min-w-0 flex-1 truncate">{bot.name}</span>
-                        {checked ? <Check className="size-3 shrink-0" /> : null}
-                      </DropdownMenuItem>
+                      </DropdownMenuCheckboxItem>
                     )
                   })}
                 </React.Fragment>

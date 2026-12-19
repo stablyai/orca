@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react'
+import React, { useEffect, useMemo, useRef, useState } from 'react'
 import { AlertCircle, ChevronDown, ChevronRight, Play, Clock } from 'lucide-react'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
@@ -98,10 +98,16 @@ export function BotTasksCreateDialog({
     return [...groups.entries()]
   }, [bots, hostLabels, localLabel])
 
+  const initializedRef = useRef(false)
   useEffect(() => {
     if (!open) {
+      initializedRef.current = false
       return
     }
+    if (initializedRef.current) {
+      return
+    }
+    initializedRef.current = true
     setTitle('')
     setDescription('')
     setDoneMeans('')
@@ -141,10 +147,14 @@ export function BotTasksCreateDialog({
         startImmediately
       })
       toast.success(
-        result.woke
-          ? t('botTasks.create.wokeToast', 'Assigned to {{bot}} and started.', {
-              bot: selectedBot.name
-            })
+        result.item.status === 'working'
+          ? result.woke
+            ? t('botTasks.create.wokeToast', 'Assigned to {{bot}} and started.', {
+                bot: selectedBot.name
+              })
+            : t('botTasks.create.workingPausedToast', 'Assigned to {{bot}} (bot is paused).', {
+                bot: selectedBot.name
+              })
           : t('botTasks.create.plannedToast', 'Saved as Planned for {{bot}}.', {
               bot: selectedBot.name
             })

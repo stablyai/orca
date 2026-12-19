@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react'
+import React, { useEffect, useRef, useState } from 'react'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
 import {
@@ -33,21 +33,30 @@ export function BotItemEditDialog({
   const [title, setTitle] = useState(item.title)
   const [description, setDescription] = useState(item.description ?? '')
   const [doneMeans, setDoneMeans] = useState(item.doneMeans ?? '')
+  const [baseItem, setBaseItem] = useState(item)
   const [saving, setSaving] = useState(false)
+  const initializedRef = useRef<string | null>(null)
 
   useEffect(() => {
-    if (open) {
-      setTitle(item.title)
-      setDescription(item.description ?? '')
-      setDoneMeans(item.doneMeans ?? '')
+    if (!open) {
+      initializedRef.current = null
+      return
     }
-  }, [open, item.title, item.description, item.doneMeans])
+    if (initializedRef.current === item.uid) {
+      return
+    }
+    initializedRef.current = item.uid
+    setBaseItem(item)
+    setTitle(item.title)
+    setDescription(item.description ?? '')
+    setDoneMeans(item.doneMeans ?? '')
+  }, [open, item])
 
   const trimmedTitle = title.trim()
   const hasChanges =
-    trimmedTitle !== item.title ||
-    description !== (item.description ?? '') ||
-    doneMeans !== (item.doneMeans ?? '')
+    trimmedTitle !== baseItem.title ||
+    description !== (baseItem.description ?? '') ||
+    doneMeans !== (baseItem.doneMeans ?? '')
 
   const handleSubmit = async (event: React.FormEvent): Promise<void> => {
     event.preventDefault()
@@ -56,13 +65,13 @@ export function BotItemEditDialog({
     }
     setSaving(true)
     try {
-      await editBotItem(bot, item.uid, {
-        expectedVersion: item.version,
-        ...(trimmedTitle !== item.title ? { title: trimmedTitle } : {}),
-        ...(description !== (item.description ?? '') ? { description } : {}),
-        ...(doneMeans !== (item.doneMeans ?? '') ? { doneMeans } : {})
+      await editBotItem(bot, baseItem.uid, {
+        expectedVersion: baseItem.version,
+        ...(trimmedTitle !== baseItem.title ? { title: trimmedTitle } : {}),
+        ...(description !== (baseItem.description ?? '') ? { description } : {}),
+        ...(doneMeans !== (baseItem.doneMeans ?? '') ? { doneMeans } : {})
       })
-      rereadBotItemView(bot, item.uid)
+      rereadBotItemView(bot, baseItem.uid)
       onOpenChange(false)
     } catch (error: unknown) {
       toast.error(botErrorMessage(error))

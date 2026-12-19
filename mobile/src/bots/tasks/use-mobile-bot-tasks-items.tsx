@@ -80,7 +80,9 @@ export function useMobileBotTasksItems({
     const unsubs: (() => void)[] = []
     for (const client of uniqueClients) {
       const unsub = subscribeRuntimeClientEvents(client, {
-        onReady: () => {},
+        onReady: () => {
+          setReads((n) => n + 1)
+        },
         onLost: () => {},
         onEvent: (event) => {
           if (event.type === 'botsChanged') {

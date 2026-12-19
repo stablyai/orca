@@ -1,6 +1,6 @@
 import * as z from 'zod'
 import { BotItemSchema } from '../../../../src/shared/bots/bot-item-schema'
-import type { BotItem } from '../../../../src/shared/bots/bot-items'
+import { BOT_ITEM_LIMITS, type BotItem } from '../../../../src/shared/bots/bot-items'
 import { isRpcDeliveryUnknown } from '../../transport/rpc/rpc-delivery-ambiguity'
 import { RpcRefusedError } from '../../transport/rpc/rpc-refused-error'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
@@ -193,7 +193,11 @@ export function buildCrossHostMoveDescription(
 ): string {
   const note = `Moved from ${sourceBotName} on ${sourceHostLabel} (#${sourceNumber})`
   const trimmed = description?.trim() ?? ''
-  return trimmed ? `${trimmed}\n\n---\n${note}` : note
+  if (!trimmed) {
+    return note
+  }
+  const combined = `${trimmed}\n\n---\n${note}`
+  return combined.length <= BOT_ITEM_LIMITS.description ? combined : trimmed
 }
 
 export type CrossHostMoveOutcome =

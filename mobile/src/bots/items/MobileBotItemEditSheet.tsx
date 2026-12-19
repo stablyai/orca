@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { ScrollView, Text, TextInput, View } from 'react-native'
 import { BOT_ITEM_LIMITS, type BotItem } from '../../../../src/shared/bots/bot-items'
 import { BottomDrawer } from '../../components/bottom-drawer/BottomDrawer'
@@ -36,13 +36,21 @@ export function MobileBotItemEditSheet({
   const [title, setTitle] = useState('')
   const [description, setDescription] = useState('')
   const [doneMeans, setDoneMeans] = useState('')
+  const [baseItem, setBaseItem] = useState<BotItem | null>(null)
   const [saving, setSaving] = useState(false)
   const [errorText, setErrorText] = useState<string | null>(null)
+  const initializedUidRef = useRef<string | null>(null)
 
   useEffect(() => {
     if (!visible || !item) {
+      initializedUidRef.current = null
       return
     }
+    if (initializedUidRef.current === item.uid) {
+      return
+    }
+    initializedUidRef.current = item.uid
+    setBaseItem(item)
     setTitle(item.title)
     setDescription(item.description ?? '')
     setDoneMeans(item.doneMeans ?? '')
@@ -50,32 +58,34 @@ export function MobileBotItemEditSheet({
     setSaving(false)
   }, [visible, item])
 
+  const baseline = baseItem ?? item
   const trimmedTitle = title.trim()
   const changed =
-    item !== null &&
-    (trimmedTitle !== item.title ||
-      description !== (item.description ?? '') ||
-      doneMeans !== (item.doneMeans ?? ''))
-  const canSave = !saving && item !== null && client !== null && trimmedTitle.length > 0 && changed
+    baseline !== null &&
+    (trimmedTitle !== baseline.title ||
+      description !== (baseline.description ?? '') ||
+      doneMeans !== (baseline.doneMeans ?? ''))
+  const canSave =
+    !saving && baseline !== null && client !== null && trimmedTitle.length > 0 && changed
 
   const handleSave = async (): Promise<void> => {
-    if (!canSave || !item || !client) {
+    if (!canSave || !baseline || !client) {
       return
     }
     setSaving(true)
     setErrorText(null)
     const outcome = await editOwnerBotItem(client, {
       botId,
-      item: item.uid,
-      expectedVersion: item.version,
-      ...(trimmedTitle !== item.title ? { title: trimmedTitle } : {}),
-      ...(description !== (item.description ?? '') ? { description } : {}),
-      ...(doneMeans !== (item.doneMeans ?? '') ? { doneMeans } : {})
+      item: baseline.uid,
+      expectedVersion: baseline.version,
+      ...(trimmedTitle !== baseline.title ? { title: trimmedTitle } : {}),
+      ...(description !== (baseline.description ?? '') ? { description } : {}),
+      ...(doneMeans !== (baseline.doneMeans ?? '') ? { doneMeans } : {})
     })
     setSaving(false)
     if (outcome.kind === 'done') {
       triggerSuccess()
-      showToast(t('bots.items.toast.edited', 'Updated #{{number}}', { number: item.number }))
+      showToast(t('bots.items.toast.edited', 'Updated #{{number}}', { number: baseline.number }))
       onSaved()
       onClose()
       return

@@ -2,7 +2,7 @@ import { Text, View } from 'react-native'
 import type { ExecutionHostId } from '../../../../src/shared/execution-host/execution-host'
 import type { Bot } from '../../../../src/shared/bot-types'
 import type { BotChatTreeWorker } from '../../../../src/shared/bots/bot-chat-tree'
-import type { BotItem } from '../../../../src/shared/bots/bot-items'
+import { botItemAssignee, type BotItem } from '../../../../src/shared/bots/bot-items'
 import { ListRow } from '../../components/list/ListRow'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import { radii, spacing, type } from '../../theme/mobile-theme'
@@ -77,15 +77,19 @@ export function MobileBotItemAssigneeRow({
 }): React.JSX.Element {
   const styles = useThemedStyles(stylesSheet)
   const t = useMobileTranslation()
+  const assignee = botItemAssignee(item)
+  const assignedToOwner = assignee.kind === 'owner'
   return (
     <ListRow
       testID="bot-item-assignee-row"
       title={t('bots.items.field.assignedTo', 'Assigned to')}
       accessory={
         <View style={styles.value}>
-          <MobileBotAvatar avatar={mobileBotAvatarSource(bot)} size={16} />
+          {!assignedToOwner ? (
+            <MobileBotAvatar avatar={mobileBotAvatarSource(bot)} size={16} />
+          ) : null}
           <Text style={styles.valueText} numberOfLines={1}>
-            {item.owner.name ?? bot.name}
+            {assignedToOwner ? t('bots.items.assignee.you', 'You') : (item.owner.name ?? bot.name)}
           </Text>
           {showMachineBadge ? (
             <View style={styles.machineBadge}>

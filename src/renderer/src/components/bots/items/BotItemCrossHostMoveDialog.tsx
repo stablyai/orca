@@ -1,4 +1,4 @@
-import React, { useState } from 'react'
+import React, { useEffect, useRef, useState } from 'react'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
 import {
@@ -12,6 +12,7 @@ import {
 import { useTranslate } from '@/i18n/use-translate'
 import type { Bot } from '../../../../../shared/bot-types'
 import { formatBotItemNumber, type BotItem } from '../../../../../shared/bots/bot-items'
+import { createNonSecureContextUuid } from '../../../../../shared/identifiers/non-secure-context-uuid'
 import { botErrorMessage } from '../bot-presentation'
 import { moveBotItemAcrossHosts } from './bot-item-cross-host-move'
 
@@ -36,6 +37,11 @@ export function BotItemCrossHostMoveDialog({
 }): React.JSX.Element {
   const t = useTranslate()
   const [moving, setMoving] = useState(false)
+  const requestIdRef = useRef<string | null>(null)
+
+  useEffect(() => {
+    requestIdRef.current = null
+  }, [open, targetBot?.id, item.uid])
 
   const handleConfirm = async (): Promise<void> => {
     if (!targetBot || moving) {
@@ -43,12 +49,14 @@ export function BotItemCrossHostMoveDialog({
     }
     setMoving(true)
     try {
+      requestIdRef.current ??= createNonSecureContextUuid()
       const created = await moveBotItemAcrossHosts({
         sourceBot,
         sourceHostLabel,
         targetBot,
         targetHostLabel,
-        item
+        item,
+        requestId: requestIdRef.current
       })
       toast.success(
         t('botTasks.move.success', 'Moved to {{bot}} on {{host}} ({{number}}).', {
@@ -67,8 +75,8 @@ export function BotItemCrossHostMoveDialog({
   }
 
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="sm:max-w-[440px]">
+    <Dialog open={open} onOpenChange={(next) => !moving && onOpenChange(next)}>
+      <DialogContent className="sm:max-w-[440px]" busy={moving}>
         <DialogHeader>
           <DialogTitle>
             {t('botTasks.move.title', 'Move to {{host}}?', { host: targetHostLabel })}

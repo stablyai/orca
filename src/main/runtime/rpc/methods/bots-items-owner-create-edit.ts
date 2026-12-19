@@ -12,6 +12,7 @@ import { actingTeammateOf } from '../../../bots/team-share/bot-share-chats'
 import { readAgentSessionRecordStore } from '../../orchestration/addressing/session-lineage/structured-session-lineage'
 import { defineMethod } from '../core'
 import { assertItemsOfBot, itemsViewerOf, ownerActor } from './bots-items-owner-person'
+import { callerHomeOf } from './bots-caller-home'
 import { botItemsForClient } from './bots-items-waiting-compat'
 import { resolveItem } from './bots-items-write-support'
 import { botChatAddress } from './orchestration/messaging/bot-chat-address'
@@ -36,7 +37,7 @@ export const BOT_ITEM_OWNER_ADD_METHOD = defineMethod({
     const rawChat =
       params.chatId !== undefined
         ? await botChatAddress(runtime, `bot:${bot.id}`, params.chatId)
-        : await botHomeMailSession(runtime, bot)
+        : await botHomeMailSession(runtime, bot, callerHomeOf(share))
     const sid = rawChat.replace(/^orca_session_id:/, '')
     if (params.chatId !== undefined) {
       const records = readAgentSessionRecordStore()

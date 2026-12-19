@@ -63,7 +63,7 @@ export function BotTasksPage({
     anyFailed,
     retryFailed,
     readers
-  } = useAllBotTasks()
+  } = useAllBotTasks(now)
 
   const [filter, setFilter] = useState<BotTasksFilterState>(INITIAL_BOT_TASKS_FILTER)
   const [selectedKey, setSelectedKey] = useState<string | null>(null)
@@ -210,9 +210,18 @@ export function BotTasksPage({
           </div>
         </div>
 
-        <div className="hidden min-h-0 flex-1 flex-col bg-background md:flex">
+        <div
+          className={`min-h-0 flex-1 flex-col bg-background ${selectedKey ? 'flex' : 'hidden md:flex'}`}
+        >
           {selectedEntry ? (
-            <BotTaskDetailInspector entry={selectedEntry} />
+            <>
+              <div className="flex items-center border-b border-border/60 px-3 py-1.5 md:hidden">
+                <Button variant="ghost" size="xs" onClick={() => setSelectedKey(null)}>
+                  {t('common.back', 'Back')}
+                </Button>
+              </div>
+              <BotTaskDetailInspector entry={selectedEntry} />
+            </>
           ) : (
             <div className="flex flex-1 flex-col items-center justify-center gap-2 p-8 text-center text-xs text-muted-foreground">
               <ListChecks className="size-6" aria-hidden />
