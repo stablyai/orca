@@ -8,7 +8,6 @@ import { computeUrlEnds } from './markdown-inline-url-ends'
 
 const PART_PLAIN = 0
 const PART_OTHER = 1
-const PART_BREAK = 4
 const PART_CODE = 5
 
 export function recordBacktickRuns(text: string, out: Set<number>, isCode = false): void {
@@ -179,6 +178,9 @@ export function protectCodeBackticks(
       continue
     }
     const kind = partKinds[i]!
+    if (kind !== PART_PLAIN && firstBreak === -1) {
+      firstBreak = i
+    }
     if (kind === PART_CODE) {
       lastCode = i
       for (const dir of [-1, 1] as const) {
@@ -194,17 +196,8 @@ export function protectCodeBackticks(
           }
         }
       }
-    } else if (kind === PART_OTHER) {
-      if (p.includes('`')) {
-        lastCode = i
-      }
-      if (p.includes('&#') && firstBreak === -1) {
-        firstBreak = i
-      }
-    } else if (kind === PART_BREAK) {
-      if (firstBreak === -1) {
-        firstBreak = i
-      }
+    } else if (kind === PART_OTHER && p.includes('`')) {
+      lastCode = i
     } else if (kind === PART_PLAIN && p.includes('`')) {
       lastPlainBacktick = i
     }

@@ -35,8 +35,8 @@ export function runInline(
     text = '',
     ws = ''
   let hasPreservedUnder = false,
-    hasCode = false,
     hasPlainBacktick = false,
+    hasBoundary = false,
     emitted = false,
     prevBlock = false,
     prevBreak = false,
@@ -76,10 +76,7 @@ export function runInline(
     }
     ws = ''
     hasPlainBacktick ||= kind === PART_PLAIN && md.includes('`')
-    hasCode ||=
-      kind === PART_CODE ||
-      (kind === PART_OTHER && (md.includes('`') || md.includes('&#'))) ||
-      (checkPlain && hasPlainBacktick)
+    hasBoundary ||= kind === PART_CODE || kind === PART_OTHER
     pushChunk(md, kind)
     emitted = true
     prevBlock = block
@@ -310,7 +307,7 @@ export function runInline(
   flushPending()
   pushChunk(prevBlock ? '' : ws, PART_PLAIN)
   finalizeMarks(parts, kinds, marks, hasPreservedUnder)
-  if (hasCode || (marks !== null && hasPlainBacktick)) {
+  if (hasPlainBacktick && (checkPlain || marks !== null || hasBoundary)) {
     protectCodeBackticks(parts, kinds, extraRuns, flags, breaks !== 'newline')
   }
   return parts.join('')

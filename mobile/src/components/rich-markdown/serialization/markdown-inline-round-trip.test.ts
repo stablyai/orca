@@ -36,6 +36,8 @@ describe('rich-markdown inline round-trip boundaries', () => {
         'x'
       ],
       ['<p><code>a</code> b `<br>c `</p>', '`a` b &#96;\nc `', 'a'],
+      ['<p><code>x</code> a ` b <em>c</em> d ` e</p>', '`x` a &#96; b *c* d ` e', 'x'],
+      ['<p><em>https://x.test/a`</em><em><code>x</code></em></p>', '*https://x.test/a`*_`x`_', 'x'],
       [
         '<p><a href="u">a `` b</a><span>x`</span><span>` y </span><code>z</code></p>',
         '[a &#96;&#96; b](u)x`` y `z`',
@@ -71,6 +73,7 @@ describe('rich-markdown inline round-trip boundaries', () => {
 
     for (const [html, expected] of [
       ['<ul><li><p>a ` b</p><p>c ` d</p><p>e</p></li></ul>', '- a &#96; b<br />c ` d<br />e'],
+      ['<p><em>a`</em><em>`b</em></p>', '*a&#96;*_`b_'],
       ['<ul><li>a `<em><br></em>` b</li></ul>', '- a &#96;<br />` b'],
       [
         '<table><thead><tr><th>h</th></tr></thead><tbody><tr><td>a ` b<br>c ` d</td></tr></tbody></table>',

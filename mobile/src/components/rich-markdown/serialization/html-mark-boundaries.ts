@@ -72,7 +72,9 @@ export function finalizeMarks(
       const right = afterOpen !== -1 ? parts[afterOpen]! : ''
       const oneCodePlain =
         (partKinds[beforeClose] === PART_CODE && partKinds[afterOpen] === PART_PLAIN) ||
-        (partKinds[beforeClose] === PART_PLAIN && partKinds[afterOpen] === PART_CODE)
+        (partKinds[beforeClose] === PART_PLAIN &&
+          partKinds[afterOpen] === PART_CODE &&
+          !/https?:\/\/\S*$/.test(left))
       const collide =
         (left.endsWith('`') && right.startsWith('`') && !oneCodePlain) ||
         (beforeClose !== -1 &&
