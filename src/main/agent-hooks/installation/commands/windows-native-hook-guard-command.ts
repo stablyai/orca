@@ -71,7 +71,7 @@ export function parseWindowsNativeHookGuard(
   return AGENT_NAME.test(agent) ? { exePath: fromCmdPathArgument(pathArgument), agent } : null
 }
 
-const NATIVE_GUARD_COMMAND = /^([A-Za-z]:\/[A-Za-z0-9_.~/-]+) ([a-z0-9-]+) \|\| echo \{\}$/
+const NATIVE_GUARD_COMMAND = /^([A-Za-z]:\/[A-Za-z0-9_.~/-]+) ([a-z0-9-]+)$/
 const LEGACY_NATIVE_GUARD_COMMAND =
   /^([A-Za-z]:\\(?:[A-Za-z0-9_.~-]+\\)*System32\\cmd\.exe) \/d \/v:off \/c "2>nul ([A-Za-z]:\/[A-Za-z0-9_.~/-]+) ([a-z0-9-]+) \|\| \(echo \{\}& exit 0\)"$/i
 const NATIVE_POWERSHELL_GUARD =
@@ -84,9 +84,10 @@ function unquotePowerShellLiteral(quoted: string): string {
 
 /**
  * A whole command string for hosts that import only `command` and ignore `args`. Safe drive
- * paths stay a bare forward-slash invocation with a shell-neutral fallback (`|| echo {}` works
- * in cmd.exe and Git Bash without invoking PowerShell); other paths use an encoded PowerShell
- * launcher so spaces and metacharacters need no shell-specific quoting.
+ * paths stay a bare forward-slash invocation that works in cmd.exe, Git Bash and Windows
+ * PowerShell 5.1; the native helper prints the neutral `{}` reply itself and never exits
+ * nonzero. Other paths use an encoded PowerShell launcher so spaces and metacharacters need no
+ * shell-specific quoting and a missing helper still answers.
  */
 export function buildWindowsNativeHookGuardCommand(exePath: string, agent: string): string | null {
   if (!AGENT_NAME.test(agent)) {
@@ -94,7 +95,7 @@ export function buildWindowsNativeHookGuardCommand(exePath: string, agent: strin
   }
   const direct = wrapWindowsDirectCmdHookCommand(exePath)
   if (direct) {
-    return `${direct} ${agent} || echo {}`
+    return `${direct} ${agent}`
   }
   const quotedExe = quotePowerShellLiteral(exePath)
   const quotedAgent = quotePowerShellLiteral(agent)
