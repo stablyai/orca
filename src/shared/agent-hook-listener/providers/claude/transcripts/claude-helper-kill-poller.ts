@@ -5,8 +5,12 @@ import {
   claudeRosterHasRuntimeWorkingSubagent,
   stopClaudeSubagent
 } from '../lifecycle/claude-subagent-roster'
-import { stopOwingClaudeAgentTaskNotification } from '../background-tasks/claude-owed-task-notifications'
+import {
+  claudeOwedTaskNotificationDeadline,
+  stopOwingClaudeAgentTaskNotification
+} from '../background-tasks/claude-owed-task-notifications'
 import type { HookListenerState } from '../../../listener-state'
+import { mainAgentIdleSince } from '../../../main-agent-turn-state'
 import type { ParsedAgentStatusPayload } from '../../../../agent-status/contracts/agent-status-types'
 import type { AgentHookEventPayload } from '../../../listener-event'
 import {
@@ -24,6 +28,9 @@ import {
 import {
   applyClaudeHelperEvidence,
   applyClaudeChildPrompt,
+  createClaudeHelperEvidence,
+  resetClaudeHelperEvidence,
+  settleClaudeNoticedTasks,
   type ClaudeChildTranscript,
   type ClaudeHelperTranscriptEvidence
 } from './claude-helper-transcript-evidence'
@@ -79,12 +86,9 @@ export class ClaudeHelperKillPoller {
     if (!entry || !this.owns(entry, row) || row.payload.sessionBoundary) {
       this.clear(row.paneKey)
       entry = {
+        ...createClaudeHelperEvidence(Math.min(receivedAt, Date.now())),
         sessionId,
         launchToken: row.launchToken,
-        observedAt: Math.min(receivedAt, Date.now()),
-        resumedAt: new Map(),
-        launches: new Map(),
-        stoppedAt: new Map(),
         parent: createClaudeTranscriptCursor(path),
         children: new Map()
       }
@@ -113,13 +117,9 @@ export class ClaudeHelperKillPoller {
 
   clearAll(): void {
     this.scheduler.clearAll()
-    for (const entry of this.observations.values()) {
-      clearClaudeTranscriptCursor(entry.parent)
-      for (const child of entry.children.values()) {
-        clearClaudeTranscriptCursor(child.cursor)
-      }
+    for (const paneKey of this.observations.keys()) {
+      this.clear(paneKey)
     }
-    this.observations.clear()
   }
 
   poll(paneKey: string): Promise<void> {
@@ -160,9 +160,16 @@ export class ClaudeHelperKillPoller {
   }
 
   private arm(paneKey: string, entry: Observation): void {
+    const idleSince = mainAgentIdleSince(this.state.claudeLeadStateByPaneKey.get(paneKey))
+    const tasks = this.state.claudeLaunchedBackgroundTasksByPaneKey.get(paneKey)
+    const owed =
+      idleSince !== undefined && claudeOwedTaskNotificationDeadline(tasks, idleSince) !== undefined
     if (
       this.current(paneKey, entry) &&
-      claudeRosterHasRuntimeWorkingSubagent(this.state.claudeSubagentRosterByPaneKey.get(paneKey))
+      (claudeRosterHasRuntimeWorkingSubagent(
+        this.state.claudeSubagentRosterByPaneKey.get(paneKey)
+      ) ||
+        owed)
     ) {
       this.scheduler.schedule(paneKey, entry, entry.parent.path)
     } else {
@@ -179,10 +186,7 @@ export class ClaudeHelperKillPoller {
     const parent = await this.readChunk(entry.parent, undefined, {
       current,
       reset: () => {
-        entry.killedAt = undefined
-        entry.resumedAt.clear()
-        entry.launches.clear()
-        entry.stoppedAt.clear()
+        resetClaudeHelperEvidence(entry)
         for (const child of entry.children.values()) {
           clearClaudeTranscriptCursor(child.cursor)
         }
@@ -194,14 +198,10 @@ export class ClaudeHelperKillPoller {
       return
     }
     const roster = this.state.claudeSubagentRosterByPaneKey.get(paneKey)
-    if (!roster) {
-      entry.stoppedAt.clear()
-      return
-    }
     const killedAt = entry.killedAt
     const ended: string[] = []
     // Most polls see no agents_killed record, so the roster walk is skipped.
-    if (killedAt !== undefined) {
+    if (roster && killedAt !== undefined) {
       for (const [id, tracked] of roster) {
         if (tracked.state !== 'working' || tracked.restoredFromSnapshot) {
           continue
@@ -240,7 +240,7 @@ export class ClaudeHelperKillPoller {
     }
     const stopped: string[] = []
     for (const [id, at] of entry.stoppedAt) {
-      const tracked = roster.get(id)
+      const tracked = roster?.get(id)
       // Only a run this runtime saw start (a restart replays old stops); transcript and hook
       // times share this host's clock, and a later SubagentStart is a resumed run.
       if (
@@ -254,7 +254,9 @@ export class ClaudeHelperKillPoller {
     }
     // Every notice is applied or dropped now; keeping one would retire a revived row again.
     entry.stoppedAt.clear()
-    if (!stopped.length && !ended.length) {
+    const tasks = this.state.claudeLaunchedBackgroundTasksByPaneKey.get(paneKey)
+    const settledIds = settleClaudeNoticedTasks(tasks, entry.noticedAt)
+    if (!stopped.length && !ended.length && !settledIds.length) {
       return
     }
     // A newer hook can replace the row while I/O waits; retire only its still-present generation.
@@ -267,13 +269,10 @@ export class ClaudeHelperKillPoller {
         session_id: entry.sessionId
       })
     }
-    if (ended.length) {
+    if (ended.length && roster) {
       for (const id of ended) {
         stopClaudeSubagent(roster, id)
-        stopOwingClaudeAgentTaskNotification(
-          this.state.claudeLaunchedBackgroundTasksByPaneKey.get(paneKey),
-          id
-        )
+        stopOwingClaudeAgentTaskNotification(tasks, id)
       }
       clearClaudePendingWaitForAgent(this.state, paneKey, (id) => ended.includes(id))
       if (!roster.size) {
@@ -290,16 +289,24 @@ export class ClaudeHelperKillPoller {
         }
       )
     }
+    payload ??= settledIds.length
+      ? buildClaudeCachedLeadStatusPayload(this.state, 'SubagentStop', paneKey, {})
+      : null
     if (!payload) {
       return
     }
     const retired = [...ended, ...stopped]
+    const { toolAgentId: _prev, ...baseAnchor } = anchor
+    const toolAgentId =
+      waitOwner && retired.includes(waitOwner)
+        ? waitOwner
+        : (retired[0] ?? (waitOwner && waitOwner === settledIds[0] ? waitOwner : undefined))
     this.host.publish({
-      ...anchor,
+      ...baseAnchor,
       payload,
       hasExplicitPrompt: undefined,
       hookEventName: 'SubagentStop',
-      toolAgentId: waitOwner && retired.includes(waitOwner) ? waitOwner : retired[0],
+      ...(toolAgentId !== undefined ? { toolAgentId } : {}),
       claudeRunningNonAgentTask: claudeRowHasUnlistedLiveWork(this.state, paneKey)
     })
   }

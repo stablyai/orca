@@ -6,6 +6,10 @@ import type {
 } from './claude-transcript-cursor'
 import { isKnownHarnessInjectedUserTurnText } from '../../../../agent-session/journal/harness-injected-user-turns'
 import { readClaudeTaskNotification } from '../background-tasks/claude-task-notification-text'
+import {
+  settleClaudeTaskNotification,
+  type ClaudeLaunchedBackgroundTasks
+} from '../background-tasks/claude-owed-task-notifications'
 
 export type ClaudeHelperTranscriptEvidence = {
   observedAt: number
@@ -14,24 +18,74 @@ export type ClaudeHelperTranscriptEvidence = {
   launches: Map<string, number>
   /** When the lead was notified that each task stopped, by task id (an agent's id). */
   stoppedAt: Map<string, number>
+  /** When any task notification (including statusless hand-back notices) was enqueued. */
+  noticedAt: Map<string, number>
 }
 
 export type ClaudeChildTranscript = { cursor: ClaudeTranscriptCursor; promptedAt?: number }
 
 const CLAUDE_TASK_STOP_STATUSES = new Set(['completed', 'failed', 'killed'])
 
-/** Claude Code (2.1.332-2.1.337 checked) fires no SubagentStop when a subagent stops at its
- *  `maxTurns` limit or is killed by the lead's TaskStop; the lead transcript still enqueues
- *  that stop's task notification at once. */
-function readClaudeTaskStop(record: Record<string, unknown>): string | undefined {
+export function createClaudeHelperEvidence(observedAt: number): ClaudeHelperTranscriptEvidence {
+  return {
+    observedAt,
+    resumedAt: new Map(),
+    launches: new Map(),
+    stoppedAt: new Map(),
+    noticedAt: new Map()
+  }
+}
+
+export function resetClaudeHelperEvidence(evidence: ClaudeHelperTranscriptEvidence): void {
+  evidence.killedAt = undefined
+  evidence.resumedAt.clear()
+  evidence.launches.clear()
+  evidence.stoppedAt.clear()
+  evidence.noticedAt.clear()
+}
+
+/** Settle any noticed task ids whose notification debt is still owed, then drop all notices. */
+export function settleClaudeNoticedTasks(
+  tasks: ClaudeLaunchedBackgroundTasks | undefined,
+  noticedAt: Map<string, number>
+): string[] {
+  const settledIds: string[] = []
+  if (tasks) {
+    for (const id of noticedAt.keys()) {
+      const task = tasks.get(id)
+      if (task && task.notificationOwedAt !== undefined && task.notificationDelivered !== true) {
+        settleClaudeTaskNotification(tasks, id)
+        settledIds.push(id)
+      }
+    }
+  }
+  noticedAt.clear()
+  return settledIds
+}
+
+function readEnqueuedTaskNotification(
+  record: Record<string, unknown>
+): { taskId: string; status?: string } | null {
   if (
     record.type !== 'queue-operation' ||
     record.operation !== 'enqueue' ||
     typeof record.content !== 'string'
   ) {
-    return undefined
+    return null
   }
-  const notification = readClaudeTaskNotification(record.content)
+  return readClaudeTaskNotification(record.content)
+}
+
+/** Task id of any enqueued task notification, including statusless peer hand-back notices. */
+export function readClaudeTaskNotice(record: Record<string, unknown>): string | undefined {
+  return readEnqueuedTaskNotification(record)?.taskId
+}
+
+/** Claude Code (2.1.332-2.1.337 checked) fires no SubagentStop when a subagent stops at its
+ *  `maxTurns` limit or is killed by the lead's TaskStop; the lead transcript still enqueues
+ *  that stop's task notification at once. */
+function readClaudeTaskStop(record: Record<string, unknown>): string | undefined {
+  const notification = readEnqueuedTaskNotification(record)
   return notification?.status && CLAUDE_TASK_STOP_STATUSES.has(notification.status)
     ? notification.taskId
     : undefined
@@ -51,10 +105,14 @@ function helperOperation(
         ? Math.max(evidence.killedAt ?? 0, at)
         : evidence.killedAt
     const stoppedId = Number.isFinite(at) ? readClaudeTaskStop(record) : undefined
+    const noticedId = Number.isFinite(at) ? readClaudeTaskNotice(record) : undefined
     return () => {
       evidence.killedAt = killedAt
       if (stoppedId !== undefined) {
         evidence.stoppedAt.set(stoppedId, Math.max(evidence.stoppedAt.get(stoppedId) ?? 0, at))
+      }
+      if (noticedId !== undefined) {
+        evidence.noticedAt.set(noticedId, Math.max(evidence.noticedAt.get(noticedId) ?? 0, at))
       }
     }
   }

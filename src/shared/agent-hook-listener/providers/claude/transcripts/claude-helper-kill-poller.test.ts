@@ -10,6 +10,7 @@ import { seedClaudeSubagentRosterFromSnapshots } from '../lifecycle/claude-roste
 
 const SESSION = '00000000-0000-4000-8000-000000000000'
 const AGENT = 'a4bc50c955982de36'
+const OTHER_AGENT = 'b5cd61d066093ef47'
 let dir: string | undefined
 
 afterEach(() => {
@@ -28,6 +29,17 @@ function maxTurnsNotification(timestamp: string): string {
     timestamp,
     sessionId: SESSION,
     content: `<task-notification>\n<task-id>${AGENT}</task-id>\n<tool-use-id>toolu_01</tool-use-id>\n<status>completed</status>\n<summary>Agent "Run limited agent" stopped at its 20-turn limit (partial result; SendMessage to task-id to continue)</summary>\n<result>NOTE: this agent stopped at its 20-turn limit before finishing.</result>\n</task-notification>`
+  })}\n`
+}
+
+function taskNotification(timestamp: string, taskId: string, status?: string): string {
+  const statusLine = status ? `<status>${status}</status>\n` : ''
+  return `${JSON.stringify({
+    type: 'queue-operation',
+    operation: 'enqueue',
+    timestamp,
+    sessionId: SESSION,
+    content: `<task-notification>\n<task-id>${taskId}</task-id>\n<tool-use-id>toolu_01</tool-use-id>\n${statusLine}<summary>Agent "Sleep" finished</summary>\n</task-notification>`
   })}\n`
 }
 
@@ -106,6 +118,75 @@ it('keeps a restored agent working when a restart replays its earlier turn-limit
   })
   await poller.poll('pane')
   expect(working()).toEqual([AGENT])
+  expect(published).toHaveLength(0)
+  poller.clearAll()
+})
+
+it('settles an owed task notification from an enqueued transcript notice after a peer hand-back Stop', async () => {
+  const { transcriptPath, state, published, poller, send } = createHarness()
+  send('2026-12-07T10:19:05.000Z', { hook_event_name: 'UserPromptSubmit', prompt: 'launch it' })
+  send('2026-12-07T10:19:05.500Z', {
+    hook_event_name: 'PostToolUse',
+    tool_name: 'Agent',
+    tool_response: { isAsync: true, agentId: AGENT }
+  })
+  send('2026-12-07T10:19:06.000Z', { hook_event_name: 'SubagentStart', agent_id: AGENT })
+  send('2026-12-07T10:19:07.000Z', {
+    hook_event_name: 'Stop',
+    background_tasks: [
+      { id: AGENT, type: 'subagent', status: 'running', agent_type: 'general-purpose' }
+    ]
+  })
+  send('2026-12-07T10:19:07.500Z', { hook_event_name: 'SubagentStop', agent_id: AGENT })
+  send('2026-12-07T10:19:08.000Z', { hook_event_name: 'Stop', background_tasks: [] })
+
+  await poller.poll('pane')
+  expect(published).toHaveLength(0)
+  const owed = state.claudeLaunchedBackgroundTasksByPaneKey.get('pane')?.get(AGENT)
+  expect(owed?.notificationOwedAt).toBeDefined()
+  expect(owed?.notificationDelivered).toBeUndefined()
+
+  appendFileSync(transcriptPath, taskNotification('2026-12-07T10:19:09.000Z', AGENT, 'completed'))
+  await poller.poll('pane')
+
+  const settled = state.claudeLaunchedBackgroundTasksByPaneKey.get('pane')?.get(AGENT)
+  expect(settled?.notificationOwedAt).toBeUndefined()
+  expect(settled?.notificationDelivered).toBe(true)
+  expect(published).toHaveLength(1)
+  expect(published[0].hookEventName).toBe('SubagentStop')
+  expect(published[0].payload.state).toBe('done')
+  expect(published[0]).not.toHaveProperty('toolAgentId')
+  poller.clearAll()
+})
+
+it('ignores an enqueued transcript notice for an unknown task id', async () => {
+  const { transcriptPath, state, published, poller, send } = createHarness()
+  send('2026-12-07T10:19:05.000Z', { hook_event_name: 'UserPromptSubmit', prompt: 'launch it' })
+  send('2026-12-07T10:19:05.500Z', {
+    hook_event_name: 'PostToolUse',
+    tool_name: 'Agent',
+    tool_response: { isAsync: true, agentId: AGENT }
+  })
+  send('2026-12-07T10:19:06.000Z', { hook_event_name: 'SubagentStart', agent_id: AGENT })
+  send('2026-12-07T10:19:07.000Z', {
+    hook_event_name: 'Stop',
+    background_tasks: [
+      { id: AGENT, type: 'subagent', status: 'running', agent_type: 'general-purpose' }
+    ]
+  })
+  send('2026-12-07T10:19:07.500Z', { hook_event_name: 'SubagentStop', agent_id: AGENT })
+  send('2026-12-07T10:19:08.000Z', { hook_event_name: 'Stop', background_tasks: [] })
+
+  appendFileSync(
+    transcriptPath,
+    taskNotification('2026-12-07T10:19:09.000Z', OTHER_AGENT, 'completed')
+  )
+  await poller.poll('pane')
+
+  const task = state.claudeLaunchedBackgroundTasksByPaneKey.get('pane')?.get(AGENT)
+  expect(task?.notificationOwedAt).toBeDefined()
+  expect(task?.notificationDelivered).toBeUndefined()
+  expect(state.claudeLaunchedBackgroundTasksByPaneKey.get('pane')?.get(OTHER_AGENT)).toBeUndefined()
   expect(published).toHaveLength(0)
   poller.clearAll()
 })
