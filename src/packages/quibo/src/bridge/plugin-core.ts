@@ -1,5 +1,6 @@
 // Entry of the bundle the factory plugin ships as worker/quibo-core.mjs.
 export * from './pg-reader'
+export { createPanelRunner } from '../panels/runner'
 export { createFixtureReader, isFixtureMode } from './fixtures'
 export { createPgFeed } from './pg-feed'
 export { connectMessagesClient, McpToolError } from './mcp-client'

@@ -7,6 +7,7 @@ import { registerNeedsOmar } from './needs-omar.mjs'
 import { createPgFeed, PgReaderError } from './quibo-core.mjs'
 import { createProjects } from './projects.mjs'
 import { bindProjects, MissingDsnError, openReader } from './reader.mjs'
+import { registerPanels } from './panels.mjs'
 import { registerSampleMode, sampleMode } from './sample-mode.mjs'
 import { startHealthStatus } from './health-status.mjs'
 import { createStatusRules, toTicketCard } from './ticket-card.mjs'
@@ -26,6 +27,7 @@ export default async function activate(orca) {
   registerCompose(orca, projects.session)
   registerDetail(orca)
   registerSampleMode(orca)
+  registerPanels(orca, projects.session)
   registerWorktree(orca)
   const monitor = startHealthStatus(orca, projects.health)
   const ticketFeed = createPgFeed({ channel: 'tickets' })

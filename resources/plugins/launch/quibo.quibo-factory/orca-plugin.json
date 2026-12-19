@@ -51,6 +51,13 @@
         "icon": "folder",
         "entry": "src/projects-panel.tsx",
         "ui": "components"
+      },
+      {
+        "id": "panels",
+        "title": "Panels",
+        "icon": "blocks",
+        "entry": "src/panels-panel.tsx",
+        "ui": "components"
       }
     ],
     "settings": [
