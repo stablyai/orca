@@ -1,5 +1,5 @@
 import { StyleSheet } from 'react-native'
-import { radii, spacing, typography } from '../theme/mobile-theme'
+import { feedback, radii, spacing, typography } from '../theme/mobile-theme'
 import { WORKTREE_ROW_LAYOUT } from '../worktree/row-presentation/worktree-list-row-layout'
 import { themedStyleSheet } from '../theme/themed-styles'
 
@@ -71,6 +71,9 @@ export const hostScreenSecondaryStylesSheet = themedStyleSheet((colors) => ({
   },
   confirmBtnPressed: {
     opacity: 0.7
+  },
+  confirmBtnDisabled: {
+    opacity: feedback.disabledOpacity
   },
   confirmBtnCancelText: {
     fontSize: typography.bodySize,

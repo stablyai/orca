@@ -8,7 +8,8 @@ import { MOBILE_RELAY_HOST_WORKTREE_DELTAS_RUNTIME_CAPABILITY } from '../../../.
 import type { MobileRelayHost } from '../../../../src/shared/remote-runtime/relay/mobile-relay-hosts-contract'
 import type { Query, QueryClient } from '@tanstack/react-query'
 import { defineHostQuery } from '../../query/host-query'
-import { hostQueryKey, type HostQueryTarget } from '../../query/host-query-key'
+import { hostQueryKey, hostScopeKey, type HostQueryTarget } from '../../query/host-query-key'
+import { refetchHostQueryAfterInFlight } from '../../query/host-event-router'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
 import {
   applyServerWorkspaces,
@@ -17,6 +18,11 @@ import {
   ServerRowSnapshots,
   type ServerWorkspaces
 } from '../../worktree/execution-hosts/server-workspaces'
+import {
+  serverReadMark,
+  settleServerProjectRemovals,
+  withoutRemovedServerProjects
+} from '../../worktree/execution-hosts/server-project-removals'
 import {
   readWorktreeCatalogSnapshot,
   type WorktreeCatalogSnapshot
@@ -175,12 +181,16 @@ export function hostServerWorkspacesInput(hostCapabilities: readonly string[] | 
 export const hostServerWorkspacesQuery = defineHostQuery<{ deltas: boolean }, ServerWorkspaces>({
   family: 'relayHosts.workspaces',
   fetch: async (client, _target, input, previous) => {
+    // Taken with `previous`: a removal during the yield must still filter those rows.
+    const readMark = serverReadMark()
     // Yield a microtask so relayHostsFeed processes relayHostsChanged before readAll() reads its snapshot.
     await Promise.resolve()
     const snapshots = input.deltas ? serverRowSnapshots.deltas : serverRowSnapshots.full
     const fetched = await fetchServerWorkspaces(client, snapshots)
-    const held = previous ?? NO_SERVER_WORKSPACES
-    return fetched ? applyServerWorkspaces(held, fetched) : held
+    const held = withoutRemovedServerProjects(previous ?? NO_SERVER_WORKSPACES, readMark)
+    return fetched
+      ? applyServerWorkspaces(held, settleServerProjectRemovals(fetched, readMark))
+      : held
   },
   staleTime: HOST_LIST_POLL_MS,
   gcTime: 30 * 60_000,
@@ -312,6 +322,17 @@ const HOST_LIST_FAMILIES: readonly unknown[] = [
 
 export const isHostListQuery = (query: Query): boolean =>
   HOST_LIST_FAMILIES.includes(query.queryKey[2])
+
+/** Server-row reads already out may predate a change, so their answer must not restore what it removed. */
+export function refetchServerRowsAfterInFlight(queryClient: QueryClient, hostId: string): void {
+  const serverRows = queryClient.getQueryCache().findAll({
+    queryKey: hostScopeKey(hostId),
+    predicate: (query) => query.queryKey[2] === hostServerWorkspacesQuery.family
+  })
+  for (const query of serverRows) {
+    refetchHostQueryAfterInFlight(queryClient, query)
+  }
+}
 
 /** The host's repo.list rows as this JS world last read them, or null. */
 export function cachedHostRepos<Repo>(

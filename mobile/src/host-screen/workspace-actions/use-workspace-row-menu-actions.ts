@@ -38,12 +38,22 @@ export function useWorkspaceRowMenuActions(args: {
   server: ReturnType<typeof useWorkspaceServer>
   onRename: (row: Worktree) => void
   onMoveToStatus: (row: Worktree) => void
+  onRemoveProject: (row: Worktree) => void
   /** Absent while this computer's Bots are off or unread. */
   onHandToBot: ((row: Worktree) => void) | null
   /** Both hand-offs are offered: the one Hand off row asks which. */
   onChooseHandOff: (choices: ActionSheetAction[]) => void
 }): ActionSheetAction[] {
-  const { controller, row, server, onRename, onMoveToStatus, onHandToBot, onChooseHandOff } = args
+  const {
+    controller,
+    row,
+    server,
+    onRename,
+    onMoveToStatus,
+    onRemoveProject,
+    onHandToBot,
+    onChooseHandOff
+  } = args
   const { actions, client, connState, hostCapabilities, hostId, state } = controller
   const colors = useMobileColors()
   const t = useMobileTranslation()
@@ -227,7 +237,19 @@ export function useWorkspaceRowMenuActions(args: {
             destructive: true,
             onPress: () => state.setConfirmDelete(row)
           }
-        ])
+        ]),
+    // The project's own checkout stands for the project, as desktop's Remove project; files stay on disk.
+    ...(row.isMainWorktree === true && !isFolder && !serverUnreachable
+      ? [
+          {
+            id: 'removeProject',
+            group: 'end',
+            label: t('hostScreen.removeProject.action', 'Remove project'),
+            destructive: true,
+            onPress: () => onRemoveProject(row)
+          }
+        ]
+      : [])
   ]
   return isFolder ? menu.filter((action) => !GIT_WORKTREE_ONLY_ACTIONS.has(action.id ?? '')) : menu
 }

@@ -10,6 +10,8 @@ export const MOBILE_PROJECT_RPC_METHODS = [
   'repo.gitAvailable',
   'repo.hooks',
   'repo.list',
+  // Remove project (mobile.project-removal.v1): desktop's removal; Orca forgets it, files stay on disk.
+  'repo.rm',
   'repo.saveSparsePreset',
   'repo.searchRefs',
   'repo.sparsePresets',
