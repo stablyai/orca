@@ -27,6 +27,18 @@ export function resolveDeclarationNode(captureNode: Node): Node {
   if (scopeOwner?.type === 'class' || scopeOwner?.type === 'module') {
     current = scopeOwner
   }
+  // Python 3.12 type aliases (`type Alias = ...`, `type Box[T] = ...`) nest their name under `type`/`generic_type`.
+  if (current.type === 'type' || current.type === 'generic_type') {
+    const aliasOwner =
+      current.parent?.type === 'type_alias_statement'
+        ? current.parent
+        : current.parent?.type === 'type' && current.parent.parent?.type === 'type_alias_statement'
+          ? current.parent.parent
+          : null
+    if (aliasOwner) {
+      current = aliasOwner
+    }
+  }
   return current
 }
 
