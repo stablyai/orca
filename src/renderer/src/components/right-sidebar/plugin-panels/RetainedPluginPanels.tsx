@@ -67,7 +67,7 @@ function PluginPanelSlot({ tabKey, visible, onEvict }: PluginPanelSlotProps): Re
   return (
     <div
       ref={slotRef}
-      className="flex min-h-0 flex-1 flex-col overflow-hidden"
+      className="relative flex min-h-0 flex-1 flex-col overflow-hidden"
       // Bot panel rows open their hover cards outside this rect's left edge, covering nothing in it.
       data-right-sidebar-panel={visible ? '' : undefined}
       // `orca plugin shot` captures exactly this rect, so only the shown panel carries it.

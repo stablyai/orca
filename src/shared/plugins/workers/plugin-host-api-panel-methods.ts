@@ -1,7 +1,7 @@
 import { z } from 'zod'
 import { lazyZodSchema } from '../../schema/lazy-zod-schema'
 import { PLUGIN_EVENT_NAMES } from '../contributions/plugin-event-contribution'
-import { ALL_SURFACES, FRAMES_ONLY, spec } from './plugin-host-method-spec'
+import { ALL_SURFACES, FRAMES_ONLY, PANEL_ONLY, spec } from './plugin-host-method-spec'
 import { pluginWorkspaceIdSchema } from './plugin-host-api-workspace-methods'
 import { AGENT_STATUS_STATES } from '../../agent-status/contracts/agent-status-types'
 import { hasUnsafeProviderSessionIdChars } from '../../agent-session/lifecycle/agent-session-resume'
@@ -9,6 +9,11 @@ import {
   PLUGIN_PANEL_REQUEST_MAX_TIMEOUT_MS,
   pluginBridgeNameSchema
 } from './plugin-panel-bridge-protocol'
+import {
+  PANEL_TOAST_BODY_MAX_LENGTH,
+  PANEL_TOAST_TITLE_MAX_LENGTH,
+  PANEL_TOAST_TONES
+} from '../panel-toast'
 
 /** An agent's own session id, as it reports it; `agent.resume` takes it. */
 export const pluginAgentSessionIdSchema = lazyZodSchema(() =>
@@ -78,6 +83,15 @@ const eventsSubscribeParams = lazyZodSchema(() =>
 )
 const eventsSubscribeResult = lazyZodSchema(() => z.object({ ok: z.literal(true) }))
 
+const panelToastParams = lazyZodSchema(() =>
+  z.strictObject({
+    title: z.string().min(1).max(PANEL_TOAST_TITLE_MAX_LENGTH),
+    body: z.string().max(PANEL_TOAST_BODY_MAX_LENGTH).optional(),
+    tone: z.enum(PANEL_TOAST_TONES).optional()
+  })
+)
+const panelToastResult = lazyZodSchema(() => z.object({ shown: z.boolean() }))
+
 /** Panels and their own worker; spread into PLUGIN_HOST_API. */
 export const PLUGIN_PANEL_BRIDGE_API = {
   'plugin.request': spec({
@@ -113,5 +127,17 @@ export const PLUGIN_PANEL_BRIDGE_API = {
     surfaces: FRAMES_ONLY,
     params: eventsSubscribeParams,
     result: eventsSubscribeResult
+  }),
+  'panel.toast': spec({
+    summary:
+      'Shows a short, transient notice at the top of the calling plugin panel, never in the window toast stack. `shown` is false when Orca has no window, that window is hidden or minimized, the panel is not the selected right-sidebar tab, or the renderer could not show it. It means the panel accepted the notice, not that the window was on screen.',
+    since: 11,
+    scope: 'plugin-private',
+    // Why no capability: it only draws inside the plugin's own panel, like `statusBar.update`.
+    capability: null,
+    mutation: false,
+    surfaces: PANEL_ONLY,
+    params: panelToastParams,
+    result: panelToastResult
   })
 }

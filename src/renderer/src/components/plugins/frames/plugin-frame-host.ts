@@ -39,6 +39,7 @@ import {
 
 export type PanelActionCall = {
   sessionToken: string
+  frameInstanceId?: string
   action: string
   params?: unknown
   click?: PluginLinkClick
@@ -69,6 +70,8 @@ export type PluginFrameHostOptions = {
   getFrameWindow: () => PluginFrameWindow | null
   /** Null until main issues one; host calls answer `unavailable` meanwhile. */
   getSessionToken: () => string | null
+  /** The displayed document; a replacement changes it. */
+  getFrameInstanceId: () => string | null
   callHostMethod?: (call: PanelActionCall) => Promise<PluginHostCallOutcome>
   /** False once the frame document/session has been replaced. */
   isActive?: () => boolean
@@ -269,6 +272,7 @@ export function createPluginFrameEnvelopeHandler(
       }
     }
     const sessionToken = options.getSessionToken()
+    const frameInstanceId = options.getFrameInstanceId()
     inFlight.add(request.id)
     // Why here: frame code can post raw envelopes, so the shell's own check is only a fast path.
     if (!admitsGesture(request.method, context)) {
@@ -285,7 +289,12 @@ export function createPluginFrameEnvelopeHandler(
       return
     }
     const settled = options.trackHostCall?.()
-    callHostMethod({ sessionToken, action: request.method, params: request.params })
+    callHostMethod({
+      sessionToken,
+      action: request.method,
+      params: request.params,
+      ...(frameInstanceId ? { frameInstanceId } : {})
+    })
       .then((outcome) => respond(pluginOutcomeResponse(request.id, outcome)))
       .catch((error: unknown) =>
         respond(

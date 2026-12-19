@@ -1,4 +1,4 @@
-import React, { useCallback, useLayoutEffect, useRef, useSyncExternalStore } from 'react'
+import React, { useCallback, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react'
 import { PLUGIN_DECLARATIVE_MESSAGES } from '../../../../../../shared/plugins/declarative/plugin-declarative-message-names'
 import type { PluginFrameGuest } from '../../../../../../shared/plugins/frames/plugin-frame-bridge'
 import { pluginEvent } from '../../../../../../shared/plugins/frames/plugin-protocol'
@@ -23,6 +23,8 @@ import {
   PluginDeclarativeIssueNotice,
   PluginDeclarativeReloadedNotice
 } from './PluginDeclarativePanelNotices'
+import { PluginPanelToast } from '../PluginPanelToast'
+import { newPluginFrameInstanceId } from '../plugin-frame-instance-id'
 
 type PluginDeclarativePanelProps = {
   tabKey: string
@@ -61,6 +63,15 @@ export function PluginDeclarativePanel({
   hotReload = false
 }: PluginDeclarativePanelProps): React.JSX.Element {
   const frameRef = useRef<PluginFrameElement | null>(null)
+  const [instanceId, setInstanceId] = useState(newPluginFrameInstanceId)
+  const lastFrameKeyRef = useRef(frameKey)
+  useLayoutEffect(() => {
+    if (lastFrameKeyRef.current === frameKey) {
+      return
+    }
+    lastFrameKeyRef.current = frameKey
+    setInstanceId(newPluginFrameInstanceId())
+  }, [frameKey])
   const sendToGuest = useCallback((event: string, payload: unknown) => {
     pluginFrameWindowOf(frameRef.current)?.postMessage(pluginEvent(event, payload), '*')
   }, [])
@@ -94,8 +105,12 @@ export function PluginDeclarativePanel({
   useLayoutEffect(() => {
     resetDocument()
     const frame = frameRef.current
-    frame?.addEventListener('did-start-loading', resetDocument)
-    return () => frame?.removeEventListener('did-start-loading', resetDocument)
+    const onStartLoading = (): void => {
+      resetDocument()
+      setInstanceId(newPluginFrameInstanceId())
+    }
+    frame?.addEventListener('did-start-loading', onStartLoading)
+    return () => frame?.removeEventListener('did-start-loading', onStartLoading)
   }, [frameKey, resetDocument])
   const loadImage = usePluginDeclarativeImages(sessionToken)
   const sessionTokenRef = useRef(sessionToken)
@@ -136,11 +151,15 @@ export function PluginDeclarativePanel({
     frameRef,
     frameKey,
     sessionToken,
+    frameInstanceId: instanceId,
     declarative: channel,
     consumeHostActivation: consumePress,
     trackHostCall,
     onUnresponsive,
-    onGuestGone
+    onGuestGone: () => {
+      setInstanceId(newPluginFrameInstanceId())
+      onGuestGone()
+    }
   })
   // A click on Orca's own Link (or a Markdown link): no frame-activation check, but its control
   // must have settled, and main keeps the URL allowlist and rate limit.
@@ -170,6 +189,7 @@ export function PluginDeclarativePanel({
         onLoad={() => {}}
         title={title}
       />
+      {sessionToken ? <PluginPanelToast tabKey={tabKey} instanceId={instanceId} /> : null}
       {issue ? (
         <PluginDeclarativeIssueNotice
           issue={issue}

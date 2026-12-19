@@ -28,6 +28,7 @@ function Harness(props: {
     frameRef,
     frameKey: 'plugin:a/p:1',
     sessionToken: 'session',
+    frameInstanceId: 'instance',
     onUnresponsive: props.onUnresponsive,
     visible: props.visible
   })

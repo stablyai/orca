@@ -39,6 +39,7 @@ export type PluginHostMethodSpec<
 export const ALL_SURFACES = ['worker', 'panel', 'editor'] as const
 export const WORKER_ONLY = ['worker'] as const
 export const FRAMES_ONLY = ['panel', 'editor'] as const
+export const PANEL_ONLY = ['panel'] as const
 
 export const spec = <P extends z.ZodType, R extends z.ZodType>(
   entry: PluginHostMethodSpec<P, R>

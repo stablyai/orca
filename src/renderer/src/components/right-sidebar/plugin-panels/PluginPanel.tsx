@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react'
+import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { isPluginPanelTabKey } from '../../../../../shared/plugins/frames/plugin-tab-key'
 import { PLUGIN_PANEL_FRAME_NAME_PREFIX } from '../../../../../shared/plugins/frames/plugin-frame-bridge'
 import { fillPluginPanelShell } from '../../plugins/frames/plugin-panel-design-token-css'
@@ -8,6 +8,8 @@ import {
   type PluginFrameElement
 } from '../../plugins/frames/plugin-frame-element'
 import { PluginDeclarativePanel } from './declarative/PluginDeclarativePanel'
+import { PluginPanelToast } from './PluginPanelToast'
+import { newPluginFrameInstanceId } from './plugin-frame-instance-id'
 import { usePluginFrameHost } from '../../plugins/frames/use-plugin-frame-host'
 import { usePluginFrameEntry } from '../../plugins/frames/use-plugin-frame-entry'
 import {
@@ -72,8 +74,31 @@ function PluginPanel({
   }
   const staleWhileHidden =
     !visible && (declarative || panelFrameKey === null || panelFrameKey !== shownFrameKey)
+  const [instanceId, setInstanceId] = useState(newPluginFrameInstanceId)
+  const lastFrameKeyRef = useRef(panelFrameKey)
+  useLayoutEffect(() => {
+    if (lastFrameKeyRef.current === panelFrameKey) {
+      return
+    }
+    lastFrameKeyRef.current = panelFrameKey
+    setInstanceId(newPluginFrameInstanceId())
+  }, [panelFrameKey])
+  useEffect(() => {
+    const frame = frameRef.current
+    if (!frame || !guest) {
+      return
+    }
+    const onStartLoading = (): void => setInstanceId(newPluginFrameInstanceId())
+    frame.addEventListener('did-start-loading', onStartLoading)
+    return () => frame.removeEventListener('did-start-loading', onStartLoading)
+  }, [guest, panelFrameKey])
   // Why evict rather than remount: a hidden guest must stay the document the person last saw.
-  const onGuestGone = visible ? remountGone : onEvict
+  const onGuestGone = visible
+    ? () => {
+        setInstanceId(newPluginFrameInstanceId())
+        remountGone()
+      }
+    : onEvict
   const { onFrameLoad } = usePluginFrameHost({
     surface: 'panel',
     frameRef,
@@ -81,6 +106,7 @@ function PluginPanel({
     // hidden panel is about to be closed.
     frameKey: declarative || staleWhileHidden ? null : panelFrameKey,
     sessionToken: entry.status === 'ready' ? entry.sessionToken : null,
+    frameInstanceId: instanceId,
     onUnresponsive: markUnresponsive,
     onGuestGone,
     visible
@@ -191,15 +217,21 @@ function PluginPanel({
   }
 
   return (
-    <PluginFrameView
-      key={panelFrameKey}
-      frameRef={frameRef}
-      guest={guest}
-      name={`${PLUGIN_PANEL_FRAME_NAME_PREFIX}${tabKey}`}
-      srcDoc={panelDocument ?? ''}
-      onLoad={onFrameLoad}
-      title={panel.title}
-    />
+    <>
+      {entry.sessionToken ? <PluginPanelToast tabKey={tabKey} instanceId={instanceId} /> : null}
+      <PluginFrameView
+        key={panelFrameKey}
+        frameRef={frameRef}
+        guest={guest}
+        name={`${PLUGIN_PANEL_FRAME_NAME_PREFIX}${tabKey}`}
+        srcDoc={panelDocument ?? ''}
+        onLoad={() => {
+          setInstanceId(newPluginFrameInstanceId())
+          onFrameLoad()
+        }}
+        title={panel.title}
+      />
+    </>
   )
 }
 
