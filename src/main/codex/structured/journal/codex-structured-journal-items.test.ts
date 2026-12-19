@@ -1,4 +1,4 @@
-import { expect, it } from 'vitest'
+import { expect, it, onTestFinished } from 'vitest'
 import { MAX_CONTEXT_MODEL_ID_CHARS } from '../../../../shared/agent-session/conversation-context/agent-session-context-usage'
 import { agentJournalItemKey } from '../../../../shared/agent-session/journal/agent-session-journal-item-key'
 import { AGENT_SESSION_TURN_NOTICE_PRESENTATION } from '../../../../shared/agent-session/journal/agent-session-turn-notice'
@@ -35,6 +35,7 @@ function openStreamedAnswer(threads = ['t']) {
       publish: () => {}
     }
   })
+  onTestFinished(() => translator.dispose())
   const send = (method: string, params: Record<string, unknown>) => {
     for (const threadId of threads) {
       expect(
@@ -58,7 +59,6 @@ function openStreamedAnswer(threads = ['t']) {
     send('thread/tokenUsage/updated', { turnId })
     send('thread/status/changed', { status: { type: 'idle' } })
     send('turn/completed', { turn: { id: turnId, status: 'completed', items: [item] } })
-    translator.dispose()
   }
   return { rows, send, turnId, original, final, finish, retrying: () => retrying }
 }
@@ -84,10 +84,21 @@ it('clears retry activity when replayed deltas arrive without a new start', () =
   expect([...rows]).toEqual([['codex:t:turn:1', 'answer']])
 })
 
-it('keeps the original row when only the completion changes id', () => {
-  const { rows, finish } = openStreamedAnswer()
+it('keeps the completed answer if the original stream finishes independently after the turn', () => {
+  const { rows, send, turnId, original, final, finish } = openStreamedAnswer()
   finish('answer')
   expect([...rows]).toEqual([['codex:t:turn:1', 'answer']])
+  send('turn/started', { turn: { id: 'next' } })
+  send('item/completed', { turnId: 'next', item: { type: 'userMessage', id: 'user', content: [] } })
+  send('item/completed', { turnId: 'next', item: { ...final, text: 'new answer' } })
+  send('turn/completed', { turn: { id: 'next', status: 'completed' } })
+  send('item/completed', { turnId, item: { ...original, text: 'late answer' } })
+  send('item/completed', { turnId, item: { ...final, text: 'answer' } })
+  expect([...rows]).toEqual([
+    ['codex:t:turn:1', 'answer'],
+    ['codex:t:next:1', 'new answer'],
+    ['codex:t:turn:2', 'late answer']
+  ])
 })
 
 it('keeps overlapping replays in parent and child threads independent', () => {

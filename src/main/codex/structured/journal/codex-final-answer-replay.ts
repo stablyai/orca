@@ -193,8 +193,11 @@ export class CodexFinalAnswerReplays {
 
   wrap(forward: Handle): Handle {
     return (event) => {
-      if (event.type === 'notification' && !this.release.length && this.observe(event)) {
-        return CODEX_JOURNAL_ADMITTED
+      if (event.type === 'notification' && !this.release.length) {
+        const admission = this.observe(event, forward)
+        if (admission) {
+          return admission
+        }
       }
       if (event.type === 'ended') {
         for (const replay of this.pending.values()) {
@@ -215,36 +218,44 @@ export class CodexFinalAnswerReplays {
     }
   }
 
-  private observe(event: Notification): boolean {
+  private observe(event: Notification, forward: Handle): ReturnType<Handle> | undefined {
     const { method, threadId } = event
     const previous = this.pending.get(threadId)
     if (method === 'item/started' || method === 'item/completed' || method === DELTA) {
       const replay = match(this.items, event, previous)
       if (replay) {
-        return !!previous || this.retain(threadId, replay)
+        return previous || this.retain(threadId, replay) ? CODEX_JOURNAL_ADMITTED : undefined
       }
     } else if (
       method !== 'turn/completed' &&
       method !== 'turn/started' &&
       method !== 'thread/closed'
     ) {
-      return false
+      return
     }
-    if (previous) {
-      const { original, id } = previous
-      this.pending.delete(threadId)
-      this.retainedBytes -= previous.bytes
-      if (
-        confirmed(previous, event) &&
-        this.items.streams.snapshot(threadId, original.item.id)?.text === previous.text
-      ) {
-        // Turn settlement commits the original stream. Late completions use the same row.
-        this.items.rememberIdentity(codexStructuredItemKey(threadId, id), original.identity)
-      } else {
-        this.release.push(...previous.frames)
+    if (!previous) {
+      return
+    }
+    const { original, id } = previous
+    if (
+      confirmed(previous, event) &&
+      this.items.streams.snapshot(threadId, original.item.id)?.text === previous.text
+    ) {
+      const admission = forward(event)
+      if (admission.accepted) {
+        this.forget(previous)
+        this.items.confirmReplay(original, id)
       }
+      return admission
     }
-    return false
+    this.forget(previous)
+    this.release.push(...previous.frames)
+    return undefined
+  }
+
+  private forget(replay: Replay): void {
+    this.pending.delete(replay.original.threadId)
+    this.retainedBytes -= replay.bytes
   }
 
   private retain(threadId: string, replay: Replay): boolean {
