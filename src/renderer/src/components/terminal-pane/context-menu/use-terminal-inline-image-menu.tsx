@@ -9,7 +9,12 @@ import type { TerminalMenuInlineImage } from './use-terminal-context-menu-trigge
 
 type Preview = {
   image: TerminalMenuInlineImage
-  Dialog?: typeof TerminalInlineImagePreviewDialog
+  requestId: symbol
+  activePaneId: number | null
+  ready?: {
+    Dialog: typeof TerminalInlineImagePreviewDialog
+    canvas: HTMLCanvasElement
+  }
 }
 
 export function useTerminalInlineImageMenu(
@@ -23,61 +28,74 @@ export function useTerminalInlineImageMenu(
   const t = useTranslate()
   const [preview, setPreview] = useState<Preview | null>(null)
   const pendingPreview = useRef<TerminalMenuInlineImage | null>(null)
-  const requestedPreview = useRef<Preview | null>(null)
+  const requestedPreview = useRef<symbol | null>(null)
   useLayoutEffect(() => {
-    if (!preview || preview.Dialog) {
+    if (!preview || preview.ready) {
       return
     }
-    const { image } = preview
+    const { image, requestId } = preview
     let active = true
-    const isRequested = (): boolean => active && requestedPreview.current === preview
+    const isRequested = (): boolean => active && requestedPreview.current === requestId
+    const ownsPreview = (): boolean =>
+      image.isCurrent() && image.getActivePaneId() === preview.activePaneId
+    const finish = (next: Preview | null): boolean => {
+      if (!isRequested()) {
+        return false
+      }
+      requestedPreview.current = null
+      setPreview((current) => (current?.requestId === requestId ? next : current))
+      return true
+    }
+    const unavailable = (): void => {
+      toast.error(
+        translate(
+          'components.terminalPane.inlineImagePreview.unavailable',
+          'Image preview unavailable'
+        )
+      )
+      image.restoreFocus()
+    }
     // An optional preview must never ask the workbench to reload or restart.
     void import('./TerminalInlineImagePreviewDialog')
       .then(
         ({ default: Dialog }) => {
-          if (isRequested()) {
-            const next = image.isCurrent() ? { image, Dialog } : null
-            setPreview((current) => (current === preview ? next : current))
-          }
-        },
-        () => {
           if (!isRequested()) {
             return
           }
-          setPreview((current) => (current === preview ? null : current))
-          if (image.isCurrent()) {
-            toast.error(
-              translate(
-                'components.terminalPane.inlineImagePreview.unavailable',
-                'Image preview unavailable'
-              )
-            )
-            image.restoreFocus()
+          const ownsPane = ownsPreview()
+          const canvas = ownsPane ? image.readCanvas() : null
+          if (
+            finish(canvas ? { ...preview, ready: { Dialog, canvas } } : null) &&
+            !canvas &&
+            ownsPane
+          ) {
+            unavailable()
+          }
+        },
+        () => {
+          if (finish(null) && ownsPreview()) {
+            unavailable()
           }
         }
       )
-      .catch(() => {
-        if (isRequested()) {
-          setPreview((current) => (current === preview ? null : current))
-        }
-      })
+      .catch(() => finish(null))
     return () => {
       active = false
     }
   }, [preview])
-  const Dialog = preview?.Dialog
+  const ready = preview?.ready
   return {
     hasPendingPreview: () => pendingPreview.current !== null,
     openAfterMenuClose: (allowOpen) => {
       const preview = pendingPreview.current
       pendingPreview.current = null
-      if (!allowOpen || !preview?.isCurrent()) {
+      if (!allowOpen || !preview?.isCurrent() || !preview.readCanvas()) {
         return false
       }
       // A warm lazy chunk must not focus its dialog until the menu has released focus.
-      const request = { image: preview }
-      requestedPreview.current = request
-      setPreview(request)
+      const requestId = Symbol()
+      requestedPreview.current = requestId
+      setPreview({ image: preview, requestId, activePaneId: preview.getActivePaneId() })
       return true
     },
     menuItem: inlineImage ? (
@@ -94,9 +112,9 @@ export function useTerminalInlineImageMenu(
       </DropdownMenuItem>
     ) : null,
     dialog:
-      preview && Dialog ? (
-        <Dialog
-          canvas={preview.image.canvas}
+      preview && ready ? (
+        <ready.Dialog
+          canvas={ready.canvas}
           onRestoreFocus={preview.image.restoreFocus}
           onClose={() => setPreview((current) => (current === preview ? null : current))}
         />

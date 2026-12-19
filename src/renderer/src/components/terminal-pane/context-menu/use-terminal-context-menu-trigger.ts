@@ -22,7 +22,8 @@ type UseTerminalContextMenuTriggerDeps = {
 }
 
 export type TerminalMenuInlineImage = {
-  canvas: HTMLCanvasElement
+  readCanvas: () => HTMLCanvasElement | null
+  getActivePaneId: () => number | null
   isCurrent: () => boolean
   restoreFocus: () => void
 }
@@ -116,11 +117,17 @@ export function useTerminalContextMenuTrigger({
       inlineImageAllowed && terminal?.element?.contains(event.target as Node)
         ? getTerminalBufferPositionForMouseEvent(terminal, event.nativeEvent)
         : null
-    const canvas =
-      terminal && position
-        ? getTerminalInlineImageAtCell(terminal, position.x - 1, position.y - 1)
-        : null
-    if (canvas && terminal && container && paneId !== undefined) {
+    if (terminal && container && paneId !== undefined && position) {
+      const buffer = terminal.buffer.active
+      const readCanvas = (): HTMLCanvasElement | null => {
+        try {
+          return terminal.buffer.active === buffer
+            ? getTerminalInlineImageAtCell(terminal, position.x - 1, position.y - 1)
+            : null
+        } catch {
+          return null
+        }
+      }
       // A menu can outlive its pane, and another pane can reuse its numeric id.
       const isCurrent = (): boolean =>
         managerRef.current === manager &&
@@ -135,15 +142,20 @@ export function useTerminalContextMenuTrigger({
             (pane) =>
               pane.id === paneId && pane.terminal === terminal && pane.container === container
           )
-      setInlineImage({
-        canvas,
-        isCurrent,
-        restoreFocus: () => {
-          if (isCurrent()) {
-            focusPaneIfFocusUnclaimed({ container, terminal })
-          }
-        }
-      })
+      setInlineImage(
+        readCanvas()
+          ? {
+              readCanvas,
+              getActivePaneId: () => manager.getActivePane()?.id ?? null,
+              isCurrent,
+              restoreFocus: () => {
+                if (isCurrent()) {
+                  focusPaneIfFocusUnclaimed({ container, terminal })
+                }
+              }
+            }
+          : null
+      )
     } else {
       setInlineImage(null)
     }
