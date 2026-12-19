@@ -73,8 +73,8 @@ async function claudeSystemDefaultNeedsSignIn(
 }
 
 /** A pin that lost its login meanwhile. A folder whose account signed out would launch signed out
- *  and read as System default's organization; System default lost the account its last awaited
- *  check found, unless another login stands in for it. */
+ *  and read as System default's organization; System default lost the account an earlier check
+ *  found, unless another login stands in for it. */
 function claudePinLostSignIn(
   { pin, accountId }: PinnedAccount,
   host: ClaudeHostFolders,
@@ -162,13 +162,14 @@ export abstract class OrcaRuntimeWithClaudeSessionAccountMove extends OrcaRuntim
       if (choice.pin.kind !== 'system-default' || envLogin) {
         return false
       }
-      const email = this.freshClaudeHostFolders().systemDefaultEmail
+      const host = this.freshClaudeHostFolders()
       const [otherLogin, signedOut] = await Promise.all([
         claudeSystemDefaultHasOtherLogin(targetDir).catch(() => false),
-        claudeSystemDefaultNeedsSignIn(targetDir, email, undefined)
+        claudeSystemDefaultNeedsSignIn(targetDir, host.systemDefaultEmail, undefined)
       ])
-      checked = { email, otherLogin }
-      return signedOut
+      // Keep the account an earlier check found: macOS reports no issue until its CLI fails.
+      checked = { email: host.systemDefaultEmail ?? checked?.email, otherLogin }
+      return signedOut || claudePinLostSignIn(choice, host, checked)
     }
     if (await systemDefaultSignedOut()) {
       return refused('needs_sign_in')
