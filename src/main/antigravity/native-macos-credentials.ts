@@ -15,6 +15,7 @@ import {
   antigravityKeyringAccountForSlot,
   type AntigravityCredentialSlot
 } from './native-credential-slot'
+import { readMacOSKeychainLock } from './macos-keychain-lock-probe'
 
 function requireMacOS(): void {
   if (process.platform !== 'darwin') {
@@ -133,9 +134,6 @@ export type AntigravityKeychainRevision = {
 const CDAT = /"cdat"<timedate>=0x[0-9A-Fa-f]+\s+"(\d{14}Z)/
 const MDAT = /"mdat"<timedate>=0x[0-9A-Fa-f]+\s+"(\d{4})(\d{2})(\d{2})(\d{2})(\d{2})(\d{2})Z/
 const KEYCHAIN_PATH = /^keychain:\s+"(.+)"$/m
-// SecKeychainGetStatus reads kSecUnlockStateStatus (bit 0) without ever showing an unlock dialog.
-const KEYCHAIN_LOCK_CHECK_JXA =
-  'ObjC.import("Security");function run(a){var s=Ref(),e;if(a.length>0&&a[0]){var r=Ref();e=$.SecKeychainOpen(a[0],r);if(e!==0)return"error";e=$.SecKeychainGetStatus(r[0],s)}else{e=$.SecKeychainGetStatus(null,s)}if(e!==0)return"error";return(s[0]&1)?"unlocked":"locked"}'
 
 function modifiedAtMs(attributes: string): number | null {
   const match = MDAT.exec(attributes)
@@ -149,35 +147,6 @@ function modifiedAtMs(attributes: string): number | null {
 function stableFrom(attributes: string): number {
   const modified = modifiedAtMs(attributes)
   return modified === null ? Number.POSITIVE_INFINITY : modified + 1000
-}
-
-async function readMacOSKeychainLock(
-  keychainPath?: string,
-  signal?: AbortSignal
-): Promise<'unlocked' | 'locked' | 'timeout'> {
-  try {
-    const result = await (
-      strictProbeRunner.getStore() ? runProcessSpecOnPosixWorkerStrict : runProcess
-    )({
-      program: '/usr/bin/osascript',
-      args: [
-        '-l',
-        'JavaScript',
-        '-e',
-        KEYCHAIN_LOCK_CHECK_JXA,
-        ...(keychainPath ? ['--', keychainPath] : [])
-      ],
-      timeoutMs: ATTRIBUTE_READ_WAIT_MS,
-      maxOutputBytes: 4 * 1024,
-      signal
-    })
-    if (signal?.aborted || result.timedOut || result.signal) {
-      return 'timeout'
-    }
-    return result.code === 0 && result.stdout.trim() === 'unlocked' ? 'unlocked' : 'locked'
-  } catch {
-    return 'timeout'
-  }
 }
 
 const attributeArgs = ({ service, account, keychainPath }: AntigravityMacOSCredentialTarget) => [
@@ -227,20 +196,12 @@ export type AntigravityMacOSCredentialPresenceDetail = {
   modifiedAtMs: number | null
 }
 
-/** Whether agy's keychain item exists and its keychain is unlocked, without raising any dialog,
- *  along with the item's `mdat` timestamp when attributes were read. */
-export async function readAntigravityMacOSCredentialPresenceDetail(
-  target = nativeTarget,
-  options?: { signal?: AbortSignal }
-): Promise<AntigravityMacOSCredentialPresenceDetail> {
-  requireMacOS()
-  const signal = options?.signal
-  const detail = (
-    presence: AntigravityMacOSCredentialPresenceDetail['presence'],
-    modifiedAtMs: number | null = null
-  ): AntigravityMacOSCredentialPresenceDetail => ({ presence, modifiedAtMs })
+async function readKeychainAttributePresence(
+  target: AntigravityMacOSCredentialTarget,
+  signal?: AbortSignal
+): Promise<AntigravityMacOSCredentialPresenceDetail & { keychainPath?: string }> {
   if (signal?.aborted) {
-    return detail('locked')
+    return { presence: 'locked', modifiedAtMs: null }
   }
   let result: Awaited<ReturnType<typeof runProcess>>
   try {
@@ -252,21 +213,58 @@ export async function readAntigravityMacOSCredentialPresenceDetail(
       strictProbeRunner.getStore()
     )
   } catch {
-    return detail('timeout')
+    return { presence: 'timeout', modifiedAtMs: null }
   }
   if (signal?.aborted || result.timedOut || result.signal) {
-    return detail('timeout')
+    return { presence: 'timeout', modifiedAtMs: null }
   }
   if (result.code === ITEM_NOT_FOUND && !result.outputTruncated) {
-    return detail('absent')
+    return { presence: 'absent', modifiedAtMs: null }
   }
   if (result.outputTruncated || result.code !== 0 || !result.stdout) {
-    return detail('locked')
+    return { presence: 'locked', modifiedAtMs: null }
+  }
+  return {
+    presence: 'present',
+    modifiedAtMs: modifiedAtMs(result.stdout),
+    keychainPath: KEYCHAIN_PATH.exec(result.stdout)?.[1] ?? target.keychainPath
+  }
+}
+
+/** Whether agy's keychain item exists and its keychain is unlocked, without raising any dialog,
+ *  along with the item's `mdat` timestamp when attributes were read. */
+export async function readAntigravityMacOSCredentialPresenceDetail(
+  target = nativeTarget,
+  options?: { signal?: AbortSignal }
+): Promise<AntigravityMacOSCredentialPresenceDetail> {
+  requireMacOS()
+  const signal = options?.signal
+  const first = await readKeychainAttributePresence(target, signal)
+  if (first.presence !== 'present') {
+    return { presence: first.presence, modifiedAtMs: first.modifiedAtMs }
   }
   // Attribute lookups succeed even when the keychain is locked; verify unlock state non-interactively.
-  const keychainPath = KEYCHAIN_PATH.exec(result.stdout)?.[1] ?? target.keychainPath
-  const lock = await readMacOSKeychainLock(keychainPath, signal)
-  return detail(lock === 'unlocked' ? 'present' : lock, modifiedAtMs(result.stdout))
+  const lock = await readMacOSKeychainLock({
+    keychainPath: first.keychainPath ?? target.keychainPath,
+    signal,
+    strict: Boolean(strictProbeRunner.getStore()),
+    delayedThresholdMs: ATTRIBUTE_READ_WAIT_MS
+  })
+  if (lock.state !== 'unlocked') {
+    return { presence: lock.state, modifiedAtMs: first.modifiedAtMs }
+  }
+  if (!lock.delayed) {
+    return { presence: 'present', modifiedAtMs: first.modifiedAtMs }
+  }
+  if (signal?.aborted) {
+    return { presence: 'timeout', modifiedAtMs: first.modifiedAtMs }
+  }
+  // Re-check the verified keychain after a slow or teardown-stalled probe so a deleted item cannot retire stranded-login recovery.
+  const recheck = await readKeychainAttributePresence(
+    { ...target, keychainPath: first.keychainPath ?? target.keychainPath },
+    signal
+  )
+  return { presence: recheck.presence, modifiedAtMs: recheck.modifiedAtMs }
 }
 
 /** Whether agy's keychain item exists and its keychain is unlocked, without raising any dialog.

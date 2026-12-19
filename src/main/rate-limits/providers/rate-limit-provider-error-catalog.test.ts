@@ -174,6 +174,11 @@ const CASES: Case[] = [
   [AG_GATE, 'antigravitySignedOut', `${NA} Sign in with \`agy\` to report this account’s quota.`],
   [AG_GATE, 'antigravityRefreshCancelled', 'Antigravity usage refresh was cancelled.'],
   [
+    AG_GATE,
+    'antigravityKeyringProbeTimedOut',
+    'Antigravity usage could not check the system keyring in time. Try refreshing usage again.'
+  ],
+  [
     AG_CMD,
     'antigravityCliTooOld',
     'Antigravity usage needs agy 1.1.11 or newer (found 1.0.9). Update the agy CLI to show quota in the status bar.',

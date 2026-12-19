@@ -85,8 +85,73 @@ it('reports a locked macOS keychain as locked even when the item attribute looku
   expect(await readAntigravityMacOSCredentialPresence()).toBe('present')
   expect(vi.mocked(runProcess).mock.calls.at(-1)?.[0]).toMatchObject({
     program: '/usr/bin/osascript',
+    timeoutMs: 8000,
     args: expect.arrayContaining(['/Users/someone/Library/Keychains/login.keychain-db'])
   })
+
+  // Teardown stall after osascript already printed its verdict preserves it after rechecking the verified keychain.
+  answer({ code: 0, stdout: attributes('20261127235448') })
+  answer({ code: null, timedOut: true, stdout: 'unlocked\n' })
+  answer({ code: 0, stdout: attributes('20261127235448') })
+  expect(await readAntigravityMacOSCredentialPresence()).toBe('present')
+  expect(vi.mocked(runProcess).mock.calls.at(-1)?.[0]).toMatchObject({
+    program: '/usr/bin/security',
+    args: expect.arrayContaining(['/Users/someone/Library/Keychains/login.keychain-db'])
+  })
+  // If agy moved the login into a slot and deleted the keychain item during the teardown stall, report absent.
+  answer({ code: 0, stdout: attributes('20261127235448') })
+  answer({ code: null, timedOut: true, stdout: 'unlocked\n' })
+  answer({ code: 44 })
+  expect(await readAntigravityMacOSCredentialPresence()).toBe('absent')
+  // A cancellation queued after the delayed probe resolves returns timeout instead of calling security again.
+  vi.mocked(runProcess).mockClear()
+  const abortAfterProbe = new AbortController()
+  answer({ code: 0, stdout: attributes('20261127235448') })
+  vi.mocked(runProcess).mockImplementationOnce(async () => {
+    abortAfterProbe.abort()
+    vi.spyOn(abortAfterProbe.signal, 'aborted', 'get').mockReturnValueOnce(false)
+    return { signal: null, stderr: '', stdout: 'unlocked\n', timedOut: true, code: null }
+  })
+  expect(
+    await readAntigravityMacOSCredentialPresenceDetail(undefined, {
+      signal: abortAfterProbe.signal
+    })
+  ).toEqual({
+    presence: 'timeout',
+    modifiedAtMs: Date.UTC(2026, 10, 27, 23, 54, 48)
+  })
+  expect(runProcess).toHaveBeenCalledTimes(2)
+  // Same recheck when osascript exits cleanly after exceeding the old 3s deadline.
+  const nowSpy = vi.spyOn(Date, 'now').mockReturnValueOnce(1_000).mockReturnValueOnce(4_500)
+  try {
+    answer({ code: 0, stdout: attributes('20261127235448') })
+    answer({ code: 0, stdout: 'unlocked\n' })
+    answer({ code: 44 })
+    expect(await readAntigravityMacOSCredentialPresence()).toBe('absent')
+  } finally {
+    nowSpy.mockRestore()
+  }
+  answer({ code: 0, stdout: attributes('20261127235448') })
+  answer({ code: null, timedOut: true, stdout: 'locked\n' })
+  expect(await readAntigravityMacOSCredentialPresence()).toBe('locked')
+
+  // An aborted caller signal always reports timeout even if stdout already arrived.
+  const abortMidProbe = new AbortController()
+  vi.mocked(runProcess)
+    .mockResolvedValueOnce({
+      signal: null,
+      stderr: '',
+      stdout: attributes('20261127235448'),
+      timedOut: false,
+      code: 0
+    })
+    .mockImplementationOnce(async () => {
+      abortMidProbe.abort()
+      return { signal: null, stderr: '', stdout: 'unlocked\n', timedOut: false, code: 0 }
+    })
+  expect(
+    await readAntigravityMacOSCredentialPresence(undefined, { signal: abortMidProbe.signal })
+  ).toBe('timeout')
 
   // A lock check that didn't answer says nothing about the lock, so a later one may pass.
   answer({ code: 0, stdout: attributes('20261127235448') })

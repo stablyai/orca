@@ -315,7 +315,8 @@ async function readAgySignIn(input: AcpHostBackendInput): Promise<AntigravityAgy
     input.prefixArgs?.length || hasExplicitTuiLaunchCommand(input.settings, 'antigravity')
   )
   const noGoogleOk = personal && (await agyHomeCanAuthWithoutGoogleLogin(homePath, childEnv))
-  if (presence === 'locked' || (presence === 'absent' && !custom && !noGoogleOk)) {
+  const keyringUnverified = presence === 'locked' || presence === 'timeout'
+  if (keyringUnverified || (presence === 'absent' && !custom && !noGoogleOk)) {
     const ok = await checkAntigravityHostAcp(probe, { sessions: false, start: input.startsProgram })
     return ok === 'ready' && presence === 'absent' ? 'signedOut' : 'unknown'
   }

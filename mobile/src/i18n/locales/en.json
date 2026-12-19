@@ -9850,6 +9850,7 @@
           "antigravityCliTooOld": "Antigravity usage needs agy {{minVersion}} or newer (found {{detectedVersion}}). Update the agy CLI to show quota in the status bar.",
           "antigravityCliVersionUnreadable": "Antigravity usage is unavailable because the agy CLI version could not be read. Update agy to {{minVersion}} or newer.",
           "antigravityUnifiedSessionCliTooOld": "Antigravity usage needs agy {{minVersion}} or newer for the active unified session (found {{detectedVersion}}). Run `agy update` to show accurate quota.",
+          "antigravityKeyringProbeTimedOut": "Antigravity usage could not check the system keyring in time. Try refreshing usage again.",
           "zcodeAccountChanged": "ZCode Coding Plan account changed during refresh"
         }
       },
