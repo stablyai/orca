@@ -17,6 +17,7 @@ import {
   parseClaudeModels,
   parseCursorModels,
   parseLineModels,
+  parseOllamaModels,
   parsePiModels,
   withOpenAiThinking
 } from './commit-message-model-parsers'
@@ -147,6 +148,23 @@ export const COMMIT_MESSAGE_AGENT_SPECS: Partial<Record<TuiAgent, CommitMessageA
     modelDiscovery: { binary: 'omp', args: OMP_MODEL_LIST_ARGS, parse: parseOmpModelList },
     models: [{ id: 'default', label: 'Config default' }],
     defaultModelId: 'default'
+  },
+  ollama: {
+    id: 'ollama',
+    label: 'Ollama',
+    binary: 'ollama',
+    // Pipe prompt via stdin so prompts never appear in argv and avoid Windows argv limits.
+    promptDelivery: 'stdin',
+    buildArgs: ({ model }) => ['run', model && model !== 'default' ? model : 'llama3.2'],
+    modelFlag: [],
+    effortFlag: [],
+    modelSource: 'dynamic',
+    modelDiscovery: { binary: 'ollama', args: ['list'], parse: parseOllamaModels },
+    models: [
+      { id: 'llama3.2', label: 'llama3.2' },
+      { id: 'qwen2.5-coder', label: 'qwen2.5-coder' }
+    ],
+    defaultModelId: 'llama3.2'
   },
   ...buildPrimaryCommitMessageAgentSpecs({
     CLAUDE_THINKING_LEVELS,
