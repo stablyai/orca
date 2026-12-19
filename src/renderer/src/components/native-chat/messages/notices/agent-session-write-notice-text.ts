@@ -88,6 +88,18 @@ const SENTENCES: Record<AgentSessionWriteNoticeSentence, () => string> = {
     translate('components.native-chat.writeNotice.notAvailable', COPY.notAvailable),
   cannotRunHere: () =>
     translate('components.native-chat.writeNotice.cannotRunHere', COPY.cannotRunHere),
+  workspaceMissing: () =>
+    translate('components.native-chat.writeNotice.workspaceMissing', COPY.workspaceMissing),
+  workspaceMissingFolder: () =>
+    translate(
+      'components.native-chat.writeNotice.workspaceMissingFolder',
+      COPY.workspaceMissingFolder
+    ),
+  workspaceAccessDenied: () =>
+    translate(
+      'components.native-chat.writeNotice.workspaceAccessDenied',
+      COPY.workspaceAccessDenied
+    ),
   unreachable: () => translate('components.native-chat.writeNotice.unreachable', COPY.unreachable),
   recordFailed: () =>
     translate('components.native-chat.writeNotice.recordFailed', COPY.recordFailed),

@@ -1,8 +1,10 @@
 import {
   botFailure,
   botFailureText,
+  isGenericGroupUnsupportedRefusal,
   readBotFailure,
-  type BotFailure
+  type BotFailure,
+  type BotFailureCode
 } from '../../../../shared/bots/bot-failure-copy'
 import { getAgentLabel } from '@/lib/agent-catalog/agent-catalog'
 import { translate } from '@/i18n/i18n'
@@ -14,7 +16,10 @@ import {
   agentSessionRefusalFailure,
   readAgentSessionErrorRefusal
 } from '../../../../shared/agent-session/failures/agent-session-write-failure'
-import { agentSessionStartRefusalParts } from '../../../../shared/agent-session/failures/agent-session-refusal-notice'
+import {
+  agentSessionRefusalCauseParts,
+  agentSessionStartRefusalParts
+} from '../../../../shared/agent-session/failures/agent-session-refusal-notice'
 import { agentSessionWriteNoticeText } from '@/components/native-chat/messages/notices/agent-session-write-notice-text'
 import { structuredAgentSessionTargetPlace } from '@/components/native-chat/pane/ownership/use-structured-agent-session-host-label'
 import { RuntimeRpcCallError } from '@/runtime/rpc/calls/runtime-rpc-result'
@@ -22,6 +27,7 @@ import { useAppStore } from '@/store'
 import { GoogleAccountsNeedHostUpdate } from './google/set-bot-google'
 import type { AgentSessionRefusalReference } from '../../../../shared/agent-session/failures/agent-session-wire-refusals'
 import { BOT_MEMORY_NO_FACT } from '../../../../shared/bot-memory-quick-add'
+import { joinSentences } from '../../../../shared/text/sentence-joining'
 
 /** Bots name their agent as the product does ("Claude Code"); the shared catalog's "Claude" stays app-wide. */
 export function botAgentLabel(agent: TerminalAgent): string {
@@ -60,16 +66,108 @@ export function botFailureOf(error: unknown): BotFailure | null {
   )
 }
 
+const GROUP_MEMBER_FAILURE_CODES: ReadonlySet<BotFailureCode> = new Set([
+  'groupBotWorkspaceMissing',
+  'groupBotHomeFolderMissing',
+  'groupBotHomeFolderInaccessible',
+  'groupBotSessionRefused',
+  'groupBotSetupFailed'
+])
+
+function refusalCauseText(error: unknown, refusal: AgentSessionRefusalReference): string | null {
+  if (isGenericGroupUnsupportedRefusal(refusal)) {
+    return null
+  }
+  const host = error instanceof RuntimeRpcCallError ? error.target : undefined
+  const hostName = host
+    ? structuredAgentSessionTargetPlace(useAppStore.getState(), host, translate)
+    : undefined
+  const cause = agentSessionRefusalCauseParts(
+    agentSessionRefusalFailure(refusal),
+    hostName ? { hostName } : {}
+  )
+  return cause.length > 0 ? agentSessionWriteNoticeText(cause) : null
+}
+
 /** A bot failure the host sent by code, in this reader's language; null when it sent none. */
 export function botFailureMessage(error: unknown): string | null {
   const failure = botFailureOf(error)
-  return failure ? botFailureText(failure, translate) : null
+  if (!failure) {
+    return null
+  }
+  if (failure.code === 'groupBotSessionRefused') {
+    const refusal = readAgentSessionErrorRefusal(error)
+    if (
+      refusal &&
+      isGenericGroupUnsupportedRefusal(refusal) &&
+      typeof failure.params?.name === 'string'
+    ) {
+      return botFailureText(
+        { code: 'groupBotSetupFailed', params: { name: failure.params.name } },
+        translate
+      )
+    }
+    const reason = refusal ? refusalCauseText(error, refusal) : null
+    if (reason) {
+      return botFailureText(
+        { code: failure.code, params: { ...failure.params, reason } },
+        translate
+      )
+    }
+  }
+  return botFailureText(failure, translate)
 }
 
 /** The host's own words for a refusal, translated when it sent a code. */
 export function botErrorText(error: unknown): string {
   const text = botFailureMessage(error) ?? (error instanceof Error ? error.message : String(error))
   return text.trim() || translate('bots.errors.generic', 'Something went wrong. Try again.')
+}
+
+export type BotGroupSaveError =
+  | { kind: 'member'; heading: string; body: string }
+  | { kind: 'plain'; message: string }
+
+/** Formats a group create/update failure for the member picker: member-setup failures show an
+ *  operation heading and picker-local next step; unrelated errors keep their existing path. */
+export function botGroupSaveError(
+  error: unknown,
+  options: { editing: boolean; needsReplacement: boolean }
+): BotGroupSaveError {
+  const heading = options.editing
+    ? translate('bots.groups.saveFailedHeading', "Couldn't save group")
+    : translate('bots.groups.createFailedHeading', "Couldn't create group")
+  const failure = botFailureOf(error)
+  if (failure && GROUP_MEMBER_FAILURE_CODES.has(failure.code)) {
+    const explanation = botFailureMessage(error) ?? botFailureText(failure, translate)
+    const botName = typeof failure.params?.name === 'string' ? failure.params.name : null
+    const nextStep = !botName
+      ? translate('bots.groups.chooseAnotherBot', 'Choose another bot.')
+      : options.needsReplacement
+        ? translate(
+            'bots.groups.replaceBotToContinue',
+            'Replace {{name}} with another bot to continue.',
+            { name: botName }
+          )
+        : translate('bots.groups.deselectBotToContinue', 'Deselect {{name}} to continue.', {
+            name: botName
+          })
+    return { kind: 'member', heading, body: joinSentences([explanation, nextStep]) }
+  }
+  if (!failure) {
+    const refusal = readAgentSessionErrorRefusal(error)
+    if (refusal) {
+      const explanation =
+        refusalCauseText(error, refusal) ??
+        translate(
+          'bots.groups.memberSetupFailed',
+          'Unable to set up a selected bot for this group.'
+        )
+      const nextStep = translate('bots.groups.chooseAnotherBot', 'Choose another bot.')
+      return { kind: 'member', heading, body: joinSentences([explanation, nextStep]) }
+    }
+  }
+  return { kind: 'plain', message: botErrorText(error) }
 }
 
 // A sentence for people: capital first, end punctuation, and no snake_case code inside.

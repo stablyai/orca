@@ -1850,8 +1850,13 @@
       "groupAttachFailed": "Couldn't attach the files. Try sending again in a moment.",
       "groupAttachmentsUnavailable": "This computer can't take attachments right now. Try sending again in a moment.",
       "groupBotGone": "A selected bot is no longer available.",
+      "groupBotHomeFolderInaccessible": "Unable to access {{name}}'s home folder.",
+      "groupBotHomeFolderMissing": "Unable to find {{name}}'s home folder.",
+      "groupBotSessionRefused": "Unable to set up {{name}}. {{reason}}",
+      "groupBotSetupFailed": "Unable to set up {{name}} for this group.",
       "groupBotTwice": "Choose each bot once.",
       "groupBotUnavailable": "This bot is paused or unavailable. No other bot was substituted.",
+      "groupBotWorkspaceMissing": "Unable to find {{name}}'s workspace.",
       "groupChanged": "The group changed. Reopen this dialog and try again.",
       "groupChangedBeforeSend": "The group changed. Review the current members before sending.",
       "groupEmptyBeforeSend": "Every bot has left this group. Add a bot before sending.",
@@ -3176,7 +3181,10 @@
         "waitForTurn": "Wait for the agent to finish responding, or stop it.",
         "waitForWorkerTask": "Try again after that task ends.",
         "waitMoment": "Wait a moment.",
-        "workerTaskOpen": "This chat still has an open worker task."
+        "workerTaskOpen": "This chat still has an open worker task.",
+        "workspaceAccessDenied": "Unable to access this workspace's folder.",
+        "workspaceMissing": "Unable to find this workspace.",
+        "workspaceMissingFolder": "Unable to find this workspace's folder."
       }
     },
     "notes": {

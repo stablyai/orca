@@ -1,5 +1,11 @@
+import type { Bot } from '../../shared/bot-types'
+import {
+  BotFailureError,
+  isGenericGroupUnsupportedRefusal
+} from '../../shared/bots/bot-failure-copy'
 import { tuiAgentDisplayName } from '../../shared/agent-launch/catalog/tui-agent-display-names'
 import {
+  agentSessionRefusalCauseParts,
   agentSessionStartRefusalParts,
   agentSessionWriteNoticeEnglish
 } from '../../shared/agent-session/failures/agent-session-refusal-notice'
@@ -27,4 +33,39 @@ export class BotSessionRefusedError extends Error {
     this.name = 'BotSessionRefusedError'
     this.data = { refusal: agentSessionRefusalReference(refusal) }
   }
+}
+
+/** Wraps a failing group member's setup error with its bot identity and typed cause. */
+export function botGroupMemberSetupError(bot: Bot, error: unknown): BotFailureError {
+  if (error instanceof BotSessionRefusedError) {
+    const { refusal } = error.data
+    const extra = { botId: bot.id, refusal }
+    if (refusal.code === 'structured_agent_session_unsupported') {
+      if (refusal.details?.reason === 'workspaceMissing') {
+        return new BotFailureError('groupBotWorkspaceMissing', { name: bot.name }, extra)
+      }
+      if (refusal.details?.reason === 'workspaceMissingFolder') {
+        return new BotFailureError('groupBotHomeFolderMissing', { name: bot.name }, extra)
+      }
+      if (refusal.details?.reason === 'workspaceAccessDenied') {
+        return new BotFailureError('groupBotHomeFolderInaccessible', { name: bot.name }, extra)
+      }
+    }
+    if (!isGenericGroupUnsupportedRefusal(refusal)) {
+      const agentName = tuiAgentDisplayName(bot.agent)
+      const cause = agentSessionRefusalCauseParts(
+        agentSessionRefusalFailure(refusal),
+        agentName ? { agentName } : {}
+      )
+      if (cause.length > 0) {
+        return new BotFailureError(
+          'groupBotSessionRefused',
+          { name: bot.name, reason: agentSessionWriteNoticeEnglish(cause) },
+          extra
+        )
+      }
+    }
+    return new BotFailureError('groupBotSetupFailed', { name: bot.name }, extra)
+  }
+  return new BotFailureError('groupBotSetupFailed', { name: bot.name }, { botId: bot.id })
 }

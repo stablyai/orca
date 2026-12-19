@@ -1,4 +1,5 @@
 import { BotFailureError } from '../../shared/bots/bot-failure-copy'
+import { botGroupMemberSetupError } from './bot-session-refused-error'
 import { randomUUID } from 'node:crypto'
 import type { z } from 'zod'
 import {
@@ -309,15 +310,15 @@ async function startMembers(
     }))
   )
   const members = started.flatMap((result) => (result.status === 'fulfilled' ? [result.value] : []))
-  const failed = started.find((result) => result.status === 'rejected')
-  if (failed) {
-    await closeSessions(groups, members)
-    throw failed.reason
+  for (const [index, result] of started.entries()) {
+    if (result.status === 'rejected') {
+      await closeSessions(groups, members)
+      throw botGroupMemberSetupError(bots[index], result.reason)
+    }
   }
   return members
 }
 
-const closeSessions = async (groups: BotGroupRuntime, sessions: readonly BotGroupMember[]) => {
-  // Settled, so one session that will not close never leaves the others open.
-  await Promise.allSettled(sessions.map((member) => closeMemberChat(groups.runtime, member)))
-}
+// Settled, so one session that will not close never leaves the others open.
+const closeSessions = (groups: BotGroupRuntime, sessions: readonly BotGroupMember[]) =>
+  Promise.allSettled(sessions.map((member) => closeMemberChat(groups.runtime, member)))

@@ -1,6 +1,7 @@
 // One English table for bot failures people see: main keeps the English for the CLI and older
 // clients and sends the code with it, and each client translates by code.
 import type { BotChatTranslate } from './bot-chat-tree'
+import type { AgentSessionRefusalReference } from '../agent-session/failures/agent-session-wire-refusals'
 
 export const BOT_FAILURE_COPY = {
   lookUnfinished: "The last look didn't finish.",
@@ -76,6 +77,11 @@ export const BOT_FAILURE_COPY = {
   groupBotUnavailable: 'This bot is paused or unavailable. No other bot was substituted.',
   groupBotTwice: 'Choose each bot once.',
   groupBotGone: 'A selected bot is no longer available.',
+  groupBotWorkspaceMissing: "Unable to find {{name}}'s workspace.",
+  groupBotHomeFolderMissing: "Unable to find {{name}}'s home folder.",
+  groupBotHomeFolderInaccessible: "Unable to access {{name}}'s home folder.",
+  groupBotSessionRefused: 'Unable to set up {{name}}. {{reason}}',
+  groupBotSetupFailed: 'Unable to set up {{name}} for this group.',
   groupLocalOnly: 'Groups currently support bots on this local execution host only.',
   groupChanged: 'The group changed. Reopen this dialog and try again.',
   groupReplierGone: 'Choose a current member in Room replies.',
@@ -163,15 +169,29 @@ export function botFailureEnglishTable<K extends string>(
   return english as Record<K, string>
 }
 
+export type BotFailureErrorData = {
+  botFailure: BotFailure
+  botId?: string
+  refusal?: AgentSessionRefusalReference
+}
+
 /** Thrown in main; RPC sends its English as the message and its code in `data.botFailure`. */
 export class BotFailureError extends Error {
-  readonly data: { botFailure: BotFailure }
+  readonly data: BotFailureErrorData
 
-  constructor(code: BotFailureCode, params?: BotFailureParams) {
+  constructor(
+    code: BotFailureCode,
+    params?: BotFailureParams,
+    extra?: { botId?: string; refusal?: AgentSessionRefusalReference }
+  ) {
     const failure = botFailure(code, params)
     super(botFailureEnglish(failure))
     this.name = 'BotFailureError'
-    this.data = { botFailure: failure }
+    this.data = {
+      botFailure: failure,
+      ...(extra?.botId ? { botId: extra.botId } : {}),
+      ...(extra?.refusal ? { refusal: extra.refusal } : {})
+    }
   }
 }
 
@@ -201,6 +221,18 @@ export function readBotFailure(value: unknown): BotFailure | null {
 /** A failure in the reader's language; English is the catalog's fallback. */
 export function botFailureText(failure: BotFailure, t: BotChatTranslate): string {
   return t(`bots.failures.${failure.code}`, BOT_FAILURE_COPY[failure.code], failure.params)
+}
+
+/** Refusal reasons whose single-chat wording ("Orca can't run this agent in a chat here.")
+ *  does not fit group member setup unless an installation problem names the concrete cause. */
+export function isGenericGroupUnsupportedRefusal(refusal: AgentSessionRefusalReference): boolean {
+  return (
+    refusal.code === 'structured_agent_session_unsupported' &&
+    !refusal.details?.agentInstallation &&
+    (refusal.details?.reason === 'hostUnsupported' ||
+      refusal.details?.reason === 'hostDisabled' ||
+      refusal.details?.reason === 'clientCapabilityMissing')
+  )
 }
 
 /** A status line main sent as English with an optional code: translated when the code is known. */

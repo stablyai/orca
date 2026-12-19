@@ -23300,6 +23300,9 @@
         "unsupported": "This needs a newer Orca on the computer running this chat. Update Orca there, then try again.",
         "notAvailable": "This isn't available in this chat.",
         "cannotRunHere": "Orca can't run this agent in a chat here.",
+        "workspaceMissing": "Unable to find this workspace.",
+        "workspaceMissingFolder": "Unable to find this workspace's folder.",
+        "workspaceAccessDenied": "Unable to access this workspace's folder.",
         "unreachable": "Orca couldn't reach the agent.",
         "recordFailed": "Orca couldn't save this to the chat's history.",
         "attachmentExpired": "This attachment expired.",
@@ -32221,7 +32224,13 @@
       "notStarted": "Not started",
       "continuedInNextMessage": "Continued with your next message",
       "renameThreadNeedsHostUpdate": "Update Orca on {{host}} to rename threads.",
-      "claimWindowFailed": "Could not add this group to this window."
+      "claimWindowFailed": "Could not add this group to this window.",
+      "saveFailedHeading": "Couldn't save group",
+      "createFailedHeading": "Couldn't create group",
+      "chooseAnotherBot": "Choose another bot.",
+      "deselectBotToContinue": "Deselect {{name}} to continue.",
+      "memberSetupFailed": "Unable to set up a selected bot for this group.",
+      "replaceBotToContinue": "Replace {{name}} with another bot to continue."
     },
     "google": {
       "turnOn": {
@@ -34255,6 +34264,11 @@
       "groupBotUnavailable": "This bot is paused or unavailable. No other bot was substituted.",
       "groupBotTwice": "Choose each bot once.",
       "groupBotGone": "A selected bot is no longer available.",
+      "groupBotWorkspaceMissing": "Unable to find {{name}}'s workspace.",
+      "groupBotHomeFolderMissing": "Unable to find {{name}}'s home folder.",
+      "groupBotHomeFolderInaccessible": "Unable to access {{name}}'s home folder.",
+      "groupBotSessionRefused": "Unable to set up {{name}}. {{reason}}",
+      "groupBotSetupFailed": "Unable to set up {{name}} for this group.",
       "groupLocalOnly": "Groups currently support bots on this local execution host only.",
       "groupChanged": "The group changed. Reopen this dialog and try again.",
       "groupReplierGone": "Choose a current member in Room replies.",
