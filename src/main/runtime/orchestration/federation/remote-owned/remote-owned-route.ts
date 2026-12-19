@@ -5,8 +5,6 @@ import {
   checkDeclaredOrchestrationAccess,
   type OrchestrationMethodAccessDeclaration
 } from '../../../rpc/methods/orchestration/access/orchestration-method-access'
-import { emptyWorkerListPage } from '../../../rpc/methods/orchestration/worker/worker-list-method'
-import { ORCHESTRATION_FLEET_PAGE_MAX } from '../../../../../shared/orchestration/fleet/orchestration-fleet-projection'
 import { WorkerStartParams } from '../../../../../shared/rpc-contract/orchestration/orchestration-worker-start-params'
 import { isOrchestrationMutation } from '../../../../../shared/orchestration/orchestration-rpc-contract'
 import type { OrchestrationDb } from '../../db/orchestration-db'
@@ -29,17 +27,15 @@ import {
   answeredWorktreeId,
   inServerTerms,
   isSessionAddress,
-  numberField,
   paramsForServer,
   serverNeverAnswered,
   stringField
 } from './remote-owned-answers'
 import { remoteWorkerShow, remoteServerName } from './remote-owned-reads'
 import { refuseRemoteItemMail } from './remote-owned-item-mail'
-import { OrchestrationError } from '../../orchestration-error'
 import { nameRefusingComputer } from '../../../rpc/methods/orchestration/worker/start/launch/worker-agent-host-preflight'
 import { refuseReplayOnly } from '../../db/mutation-receipts/replay-only-request'
-import { latestRunLink, repairedListError } from './re-paired-run-list'
+import { listPairedRunWorkers } from './re-paired-run-list'
 import { explainRemoteServerFailure } from './remote-server-unreachable'
 import { serverOwnsPlacedWorkers, startRemoteOwnedWorker } from './remote-owned-start'
 import {
@@ -181,44 +177,19 @@ async function routeServerCall(
     }
   }
   if (request.method === 'orchestration.workerList') {
-    const runId = stringField(values, 'run')
-    // A Run lists what it placed there, as its coordinator; no Run lists the server as a whole.
-    const latest = runId ? latestRunLink(db, runId, server.environmentId) : undefined
-    if (latest?.state === 'closed') {
-      throw repairedListError(server.name)
-    }
-    const link = latest?.state === 'open' ? latest : undefined
-    if (runId && !link) {
-      return {
-        handled: true,
-        result: emptyWorkerListPage(numberField(values, 'limit') ?? ORCHESTRATION_FLEET_PAGE_MAX)
-      }
-    }
-    const forwarded = paramsForServer(access, values)
-    try {
-      return {
-        handled: true,
-        result: link
-          ? await forwardToLink(runtime, { link }, request.method, access, values)
-          : await runtime.callOrchestrationWorkerServer(
-              server.environmentId,
-              request.method,
-              forwarded,
-              READ_TIMEOUT_MS,
-              undefined,
-              { expectedEnvironmentPairingRevision: server.pairingRevision }
-            )
-      }
-    } catch (error) {
-      const closed = link && getRemoteRunLink(db, link.conversation_id)?.state === 'closed'
-      if (
-        closed ||
-        (error instanceof OrchestrationError && error.code === 'server_pairing_changed')
-      ) {
-        throw repairedListError(server.name)
-      }
-      throw error
-    }
+    const result = await listPairedRunWorkers(db, server, values, (link) =>
+      link
+        ? forwardToLink(runtime, { link }, request.method, access, values)
+        : runtime.callOrchestrationWorkerServer(
+            server.environmentId,
+            request.method,
+            paramsForServer(access, values),
+            READ_TIMEOUT_MS,
+            undefined,
+            { expectedEnvironmentPairingRevision: server.pairingRevision }
+          )
+    )
+    return { handled: true, result }
   }
   {
     // The server keyed the request by this caller's scoped key, as the forward that sent it did.

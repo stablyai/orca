@@ -154,6 +154,10 @@ export const ORCHESTRATION_WORKER_TERMINAL_HANDLERS: Record<string, CommandHandl
   'orchestration worker-retain': keepWorkerOpen,
 
   'orchestration worker-list': async ({ flags, client, cwd, json }) => {
+    const live = flags.get('live')
+    if (live !== undefined && live !== true) {
+      throw new RuntimeClientError('invalid_argument', '--live does not take a value.')
+    }
     const terminalState = getOptionalStringFlag(flags, 'terminal-state')
     if (
       terminalState &&
@@ -174,13 +178,17 @@ export const ORCHESTRATION_WORKER_TERMINAL_HANDLERS: Record<string, CommandHandl
     const result = await client.call<WorkerListResult>('orchestration.workerList', {
       paginate: true,
       run: scope.run,
+      ...(live ? { live: true } : {}),
       terminalState,
       ...(flags.has('include-remote') ? { includeRemote: true } : {}),
       on: getOptionalStringFlag(flags, 'on'),
       cursor,
       limit
     })
-    if (requiresCurrentListSemantics && !result.result.page) {
+    if (
+      (requiresCurrentListSemantics && !result.result.page) ||
+      (live && result.result.live !== true)
+    ) {
       throw new RuntimeClientError(
         'incompatible_runtime',
         'The connected Orca runtime did not prove support for the requested worker-list flags, so no inventory was printed. Update the connected Orca runtime and retry.'
