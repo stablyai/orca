@@ -16,6 +16,10 @@ import {
 import { isPermissionError } from '../../filesystem/permission-errors'
 import type { ProcessSpec } from '@orca/process-host/process-spec'
 import { windowsDiscovery } from '../../worker-thread-child-process/windows-discovery'
+import {
+  isWindowsNoMemoryExitCode,
+  windowsPathLength
+} from '../../../shared/shell/launch/windows-path-budget'
 
 function warnRefused(program: string, why: string, output = ''): void {
   const said = output.trim().replace(/\s+/g, ' ').slice(0, 200)
@@ -77,7 +81,7 @@ export async function readAgentCliVersion(
 ): Promise<{ version: string | null; started?: false; cwdAccessDenied?: true }> {
   const { prefixArgs = [], operation, timeoutMs = 5_000, ...launch } = input
   assertStructuredAgentResolutionCurrent(operation)
-  const spawnEnv = launch.env ?? process.env
+  const spawnEnv = launch.env ?? (process.platform === 'win32' ? { ...process.env } : process.env)
   // A bare name the spawn's PATH lacks is an agent this host does not have, not a failed start.
   const absent = await bareCommandAbsentFromSpawnPath(
     launch.program,
@@ -89,10 +93,12 @@ export async function readAgentCliVersion(
   if (absent) {
     return { version: null, started: false }
   }
+  const effectivePathLength = process.platform === 'win32' ? windowsPathLength(spawnEnv) : null
   let result
   try {
     result = await (windowsDiscovery?.runVersion ?? runProcess)({
       ...launch,
+      ...(launch.env === undefined && process.platform === 'win32' ? { env: spawnEnv } : {}),
       args: [...prefixArgs, '--version'],
       terminationBarrier: true,
       signal: operation?.signal,
@@ -134,7 +140,9 @@ export async function readAgentCliVersion(
       ? 'timed out'
       : result.outputTruncated
         ? 'printed too much'
-        : `exited ${result.code ?? result.signal}`
+        : process.platform === 'win32' && isWindowsNoMemoryExitCode(result.code)
+          ? `exited ${result.code} (0xC0000017${effectivePathLength !== null ? `; effective PATH length=${effectivePathLength} chars` : ''} — Windows process initialization fails when PATH approaches 32,767 chars)`
+          : `exited ${result.code ?? result.signal}`
     warnRefused(input.program, why, output)
     return { version: null }
   }

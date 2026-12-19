@@ -1,15 +1,22 @@
 import type { execFile, execFileSync } from 'node:child_process'
-import { expandWindowsEnvironmentVariables } from '../../../shared/shell/launch/windows-environment-expansion'
-import { getRegExePath } from '../../windows/windows-command-paths'
-import { decodeRegExeOutput } from '../../windows/reg-exe-output-decoding'
-import { runProcess } from '@orca/process-host'
 import { mergeWindowsPathSegments } from './windows-path-segment-merge'
+import { pruneOversizedWindowsPathSegments } from './windows-path-prune'
 import {
   WindowsPathRegistryFallback,
   type RegistryPathRead
 } from './windows-path-registry-fallback'
-import { readWindowsPathRegistry } from './windows-path-registry-reader'
+import {
+  FAILED_REGISTRY_READS,
+  WINDOWS_PATH_REGISTRY_KEYS,
+  execFileRegQuery,
+  readNativeRegistryPaths,
+  readRegExePathsAsync,
+  readRegExePathsSync,
+  readRegistryHives
+} from './windows-path-registry-query'
 import { windowsDiscovery } from '../../worker-thread-child-process/windows-discovery'
+
+export { readRegistryHives }
 
 type ExecFile = typeof execFile
 type ExecFileSync = typeof execFileSync
@@ -24,39 +31,23 @@ type ReadWindowsPathOptions = {
   platform?: NodeJS.Platform
 }
 
-const WINDOWS_PATH_REGISTRY_KEYS = [
-  ['HKLM\\SYSTEM\\CurrentControlSet\\Control\\Session Manager\\Environment', 'Path'],
-  ['HKCU\\Environment', 'Path']
-] as const
-
 const PERSISTED_WINDOWS_PATH_CACHE_TTL_MS = 30_000
-const PERSISTED_WINDOWS_PATH_QUERY_TIMEOUT_MS = 5_000
 const windowsPathRegistryFallback = new WindowsPathRegistryFallback(
   WINDOWS_PATH_REGISTRY_KEYS.length
 )
 
-let persistedWindowsPathCache:
-  | {
-      readAt: number
-      segments: string[]
-    }
-  | undefined
-let pendingPersistedWindowsPathRefresh: Promise<string[]> | undefined
+type PersistedWindowsPathSnapshot = { segments: string[]; missingKeys: ReadonlySet<string> }
+const EMPTY_MISSING_KEYS: ReadonlySet<string> = new Set()
+const EMPTY_SNAPSHOT: PersistedWindowsPathSnapshot = {
+  segments: [],
+  missingKeys: EMPTY_MISSING_KEYS
+}
+let persistedWindowsPathCache: (PersistedWindowsPathSnapshot & { readAt: number }) | undefined
+let pendingPersistedWindowsPathRefresh: Promise<PersistedWindowsPathSnapshot> | undefined
 let pendingPersistedWindowsPathRefreshStartedAt = 0
 let persistedWindowsPathCacheGeneration = 0
 let persistedWindowsPathReadSequence = 0
 let persistedWindowsPathCommittedSequence = 0
-
-function parseRegistryPathValue(output: string, valueName: string): string | null {
-  const valuePattern = new RegExp(`^\\s*${valueName}\\s+REG_\\w+\\s+(.*)$`, 'i')
-  for (const line of output.split(/\r?\n/)) {
-    const match = valuePattern.exec(line)
-    if (match) {
-      return match[1]?.trim() ?? ''
-    }
-  }
-  return null
-}
 
 function fresh(options: ReadWindowsPathOptions, now: number): boolean {
   return (
@@ -70,123 +61,41 @@ function production({ execFile, execFileSync, env, platform }: ReadWindowsPathOp
   return !execFile && !execFileSync && !env && !platform
 }
 
-export async function readRegistryHives(
-  env: NodeJS.ProcessEnv,
-  delimiter: string
-): Promise<RegistryPathRead[]> {
-  return (
-    readNativeRegistryPaths(env, delimiter) ??
-    readRegExePathsAsync(runProcessRegQuery, env, delimiter)
-  )
+function cachedSnapshot(): PersistedWindowsPathSnapshot {
+  return persistedWindowsPathCache
+    ? {
+        segments: [...persistedWindowsPathCache.segments],
+        missingKeys: persistedWindowsPathCache.missingKeys
+      }
+    : EMPTY_SNAPSHOT
 }
 
-function splitPathSegments(pathValue: string, pathDelimiter: string): string[] {
-  return pathValue
-    .split(pathDelimiter)
-    .map((segment) => segment.trim())
-    .filter(Boolean)
-}
-
-function registryOutputSegments(
-  output: string,
-  valueName: string,
-  env: NodeJS.ProcessEnv,
-  pathDelimiter: string
-): string[] {
-  const value = parseRegistryPathValue(output, valueName)
-  return value
-    ? splitPathSegments(expandWindowsEnvironmentVariables(value, env), pathDelimiter)
-    : []
-}
-
-const FAILED_REGISTRY_READS: RegistryPathRead[] = WINDOWS_PATH_REGISTRY_KEYS.map(() => ({
-  failed: true,
-  segments: []
-}))
-
-/** Null when the native addon cannot load. */
-function readNativeRegistryPaths(
-  env: NodeJS.ProcessEnv,
-  pathDelimiter: string
-): RegistryPathRead[] | null {
-  const reads = readWindowsPathRegistry()
-  if (reads === null) {
-    return null
-  }
-  return reads.map((read) => ({
-    failed: read.failed,
-    segments:
-      read.value === null
-        ? []
-        : splitPathSegments(expandWindowsEnvironmentVariables(read.value, env), pathDelimiter)
-  }))
-}
-
-function cachePersistedWindowsPathReads(reads: RegistryPathRead[], readSequence: number): string[] {
+function commitRawReads(
+  reads: RegistryPathRead[],
+  readSequence: number
+): string[] | null | undefined {
   if (readSequence < persistedWindowsPathCommittedSequence) {
     // An older async read must not overwrite a newer synchronous refresh.
-    return persistedWindowsPathCache ? [...persistedWindowsPathCache.segments] : []
-  }
-  persistedWindowsPathCommittedSequence = readSequence
-  const segments = windowsPathRegistryFallback.commitReads(reads)
-  if (!segments) {
-    // Cache unresolved hives too, preserving ordering without repeated spawn-path reads.
-    persistedWindowsPathCache = { readAt: Date.now(), segments: [] }
-    return []
-  }
-  persistedWindowsPathCache = { readAt: Date.now(), segments: [...segments] }
-  return [...segments]
-}
-
-/** Stdout of `reg query`, or null when the query failed. */
-type RegQuery = (executable: string, args: string[]) => Promise<string | null>
-
-function execFileRegQuery(run: ExecFile): RegQuery {
-  return (executable, args) =>
-    new Promise((resolve) => {
-      run(
-        executable,
-        args,
-        { encoding: 'utf8', timeout: PERSISTED_WINDOWS_PATH_QUERY_TIMEOUT_MS, windowsHide: true },
-        (error, stdout) => resolve(error ? null : String(stdout))
-      )
-    })
-}
-
-async function runProcessRegQuery(executable: string, args: string[]): Promise<string | null> {
-  try {
-    const result = await runProcess({
-      program: executable,
-      args,
-      timeoutMs: PERSISTED_WINDOWS_PATH_QUERY_TIMEOUT_MS,
-      // Only reached without the native addon; reg.exe prints in the console code page.
-      captureStdoutAsBytes: true
-    })
-    return result.code === 0 && !result.timedOut
-      ? await decodeRegExeOutput(result.stdoutBytes ?? Buffer.alloc(0))
-      : null
-  } catch {
     return null
   }
+  persistedWindowsPathCommittedSequence = readSequence
+  return windowsPathRegistryFallback.commitReads(reads)
 }
 
-function readRegExePathsAsync(
-  query: RegQuery,
-  env: NodeJS.ProcessEnv,
-  pathDelimiter: string
-): Promise<RegistryPathRead[]> {
-  return Promise.all(
-    WINDOWS_PATH_REGISTRY_KEYS.map(async ([key, valueName]) => {
-      // Missing /v Path fails reg.exe; querying the key treats an absent value as empty like native reads.
-      const stdout = await query(getRegExePath(env), ['query', key])
-      return stdout === null
-        ? { failed: true, segments: [] }
-        : {
-            failed: false,
-            segments: registryOutputSegments(stdout, valueName, env, pathDelimiter)
-          }
-    })
-  )
+function commitSnapshot(
+  snapshot: PersistedWindowsPathSnapshot,
+  readSequence: number
+): PersistedWindowsPathSnapshot {
+  if (readSequence < persistedWindowsPathCommittedSequence) {
+    return cachedSnapshot()
+  }
+  persistedWindowsPathCommittedSequence = readSequence
+  persistedWindowsPathCache = {
+    readAt: Date.now(),
+    segments: [...snapshot.segments],
+    missingKeys: snapshot.missingKeys
+  }
+  return { segments: [...snapshot.segments], missingKeys: snapshot.missingKeys }
 }
 
 export function readPersistedWindowsPathSegments(options: ReadWindowsPathOptions = {}): string[] {
@@ -215,21 +124,7 @@ export function readPersistedWindowsPathSegments(options: ReadWindowsPathOptions
   const pathDelimiter = ';'
   const readSequence = useProductionCache ? ++persistedWindowsPathReadSequence : 0
   const reads = options.execFileSync
-    ? WINDOWS_PATH_REGISTRY_KEYS.map(([key, valueName]) => {
-        try {
-          const output = options.execFileSync!(getRegExePath(env), ['query', key], {
-            encoding: 'utf8',
-            timeout: PERSISTED_WINDOWS_PATH_QUERY_TIMEOUT_MS,
-            windowsHide: true
-          })
-          return {
-            failed: false,
-            segments: registryOutputSegments(output, valueName, env, pathDelimiter)
-          }
-        } catch {
-          return { failed: true, segments: [] }
-        }
-      })
+    ? readRegExePathsSync(options.execFileSync, env, pathDelimiter)
     : // Never fork synchronous reg.exe on the PTY hot path; async refresh fills the cache.
       (readNativeRegistryPaths(env, pathDelimiter) ?? FAILED_REGISTRY_READS)
   const segments = reads.flatMap((read) => read.segments)
@@ -238,30 +133,34 @@ export function readPersistedWindowsPathSegments(options: ReadWindowsPathOptions
   }
 
   // Short TTL shares native registry reads across terminal bursts while picking up new CLIs.
-  return cachePersistedWindowsPathReads(reads, readSequence)
+  const raw = commitRawReads(reads, readSequence)
+  if (raw === null) {
+    return cachedPersistedWindowsPathSegments()
+  }
+  return commitSnapshot({ segments: raw ?? [], missingKeys: EMPTY_MISSING_KEYS }, readSequence)
+    .segments
 }
 
-export async function readPersistedWindowsPathSegmentsAsync(
+async function readPersistedWindowsPathSnapshotAsync(
   options: ReadWindowsPathOptions = {}
-): Promise<string[]> {
+): Promise<PersistedWindowsPathSnapshot> {
   const platform = options.platform ?? process.platform
   if (platform !== 'win32') {
-    return []
+    return EMPTY_SNAPSHOT
   }
-
   const useProductionCache = production(options)
   const now = Date.now()
   if (useProductionCache && fresh(options, now)) {
-    return cachedPersistedWindowsPathSegments()
+    return cachedSnapshot()
   }
   if (
     useProductionCache &&
     pendingPersistedWindowsPathRefresh &&
     pendingPersistedWindowsPathRefreshStartedAt >= (options.startedAfter ?? -Infinity)
   ) {
-    return [...(await pendingPersistedWindowsPathRefresh)]
+    const pending = await pendingPersistedWindowsPathRefresh
+    return { segments: [...pending.segments], missingKeys: pending.missingKeys }
   }
-
   const env = options.env ?? process.env
   const pathDelimiter = ';'
   const cacheGeneration = persistedWindowsPathCacheGeneration
@@ -275,30 +174,47 @@ export async function readPersistedWindowsPathSegmentsAsync(
             () => FAILED_REGISTRY_READS
           )
         : readRegistryHives(env, pathDelimiter)
-  ).then((reads) => {
-    const segments = reads.flatMap((read) => read.segments)
+  ).then(async (rawReads) => {
     if (!useProductionCache) {
-      return segments
+      return pruneOversizedWindowsPathSegments(
+        rawReads.flatMap((read) => read.segments),
+        env
+      )
     }
     if (cacheGeneration !== persistedWindowsPathCacheGeneration) {
       // Retry snapshots invalidated while registry queries were running.
-      return readPersistedWindowsPathSegmentsAsync()
+      return readPersistedWindowsPathSnapshotAsync()
     }
-    return cachePersistedWindowsPathReads(reads, readSequence)
+    // Commit unpruned hive reads to fallback so temporary ENOENTs cannot poison recovery.
+    const raw = commitRawReads(rawReads, readSequence)
+    if (raw === null) {
+      return cachedSnapshot()
+    }
+    const pruned = await pruneOversizedWindowsPathSegments(raw ?? [], env)
+    if (cacheGeneration !== persistedWindowsPathCacheGeneration) {
+      return readPersistedWindowsPathSnapshotAsync()
+    }
+    return commitSnapshot(pruned, readSequence)
   })
-
   if (!useProductionCache) {
     return refresh
   }
   pendingPersistedWindowsPathRefresh = refresh
   pendingPersistedWindowsPathRefreshStartedAt = now
   try {
-    return [...(await refresh)]
+    const resolved = await refresh
+    return { segments: [...resolved.segments], missingKeys: resolved.missingKeys }
   } finally {
     if (pendingPersistedWindowsPathRefresh === refresh) {
       pendingPersistedWindowsPathRefresh = undefined
     }
   }
+}
+
+export async function readPersistedWindowsPathSegmentsAsync(
+  options: ReadWindowsPathOptions = {}
+): Promise<string[]> {
+  return (await readPersistedWindowsPathSnapshotAsync(options)).segments
 }
 
 export function invalidatePersistedWindowsPathCache(): void {
@@ -310,6 +226,11 @@ export function invalidatePersistedWindowsPathCache(): void {
 /** The last committed registry PATH; reading it never starts or waits for a refresh. */
 export function cachedPersistedWindowsPathSegments(): string[] {
   return persistedWindowsPathCache ? [...persistedWindowsPathCache.segments] : []
+}
+
+/** Confirmed-missing keys pruned from the last cached registry PATH snapshot. */
+export function cachedPrunedWindowsPathMissingKeys(): ReadonlySet<string> {
+  return persistedWindowsPathCache?.missingKeys ?? EMPTY_MISSING_KEYS
 }
 
 /** Whether a persisted Windows registry PATH snapshot is currently cached in memory. */
@@ -328,7 +249,13 @@ export function mergePersistedWindowsPath(
 
   const sourceEnv = options.env ?? process.env
   // Why: append-only merging lets stale entries shadow newly installed executables.
-  mergeWindowsPathSegments(env, readPersistedWindowsPathSegments(options), platform, sourceEnv)
+  mergeWindowsPathSegments(
+    env,
+    readPersistedWindowsPathSegments(options),
+    platform,
+    sourceEnv,
+    production(options) ? cachedPrunedWindowsPathMissingKeys() : undefined
+  )
 }
 
 export async function mergePersistedWindowsPathAsync(
@@ -340,6 +267,6 @@ export async function mergePersistedWindowsPathAsync(
     return
   }
   const sourceEnv = options.env ?? process.env
-  const persistedSegments = await readPersistedWindowsPathSegmentsAsync(options)
-  mergeWindowsPathSegments(env, persistedSegments, platform, sourceEnv)
+  const { segments, missingKeys } = await readPersistedWindowsPathSnapshotAsync(options)
+  mergeWindowsPathSegments(env, segments, platform, sourceEnv, missingKeys)
 }

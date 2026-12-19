@@ -170,3 +170,34 @@ describe('checkAgentCliVersion release-line policies', () => {
     }
   })
 })
+
+describe.runIf(process.platform === 'win32')('readAgentCliVersion 0xC0000017 diagnostic', () => {
+  it('logs exit code and effective PATH length without logging PATH contents', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    const sentinel = 'ORCA_SECRET_PATH_SENTINEL_73610'
+    const prefix = `C:\\${sentinel};C:\\Windows\\System32;`
+    const longPath = `${prefix}${'a'.repeat(32_757 - prefix.length)}`
+    const env: NodeJS.ProcessEnv = {}
+    for (const [key, value] of Object.entries(process.env)) {
+      if (key.toLowerCase() !== 'path') {
+        env[key] = value
+      }
+    }
+    env.Path = longPath
+    try {
+      expect(
+        await readAgentCliVersion({ program: process.execPath, cwd: process.cwd(), env })
+      ).toEqual({
+        version: null
+      })
+      expect(warn).toHaveBeenCalledTimes(1)
+      const message = String(warn.mock.calls[0]?.[0] ?? '')
+      expect(message).toContain('3221225495')
+      expect(message).toContain('0xC0000017')
+      expect(message).toContain('effective PATH length=32757 chars')
+      expect(message).not.toContain(sentinel)
+    } finally {
+      warn.mockRestore()
+    }
+  })
+})

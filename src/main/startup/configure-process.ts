@@ -7,6 +7,11 @@ import { homedir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { getVersionManagerBinPaths } from '../codex-cli/command'
 import { isWindowsAppendOnlySeedDir } from '../../shared/shell/command-resolution/windows-append-only-seed-dirs'
+import {
+  WINDOWS_SAFE_PATH_MAX_CHARS,
+  fitWindowsPathSegments,
+  normalizeWindowsPathSegmentKey
+} from '../../shared/shell/launch/windows-path-budget'
 import { getMainE2EConfig } from './testing/e2e-config'
 import { DISABLED_CHROMIUM_FEATURES } from './chromium-policy/disabled-chromium-features'
 import { readHttp1CompatibilityMarker } from './network-compatibility/http1-compatibility-marker'
@@ -33,17 +38,8 @@ type NetworkCompatibilityOptions = {
 }
 
 function parseBooleanEnvFlag(value: string | undefined): boolean | null {
-  if (value === undefined) {
-    return null
-  }
-  const normalized = value.trim().toLowerCase()
-  if (TRUE_ENV_VALUES.has(normalized)) {
-    return true
-  }
-  if (FALSE_ENV_VALUES.has(normalized)) {
-    return false
-  }
-  return null
+  const normalized = value?.trim().toLowerCase() ?? ''
+  return TRUE_ENV_VALUES.has(normalized) ? true : FALSE_ENV_VALUES.has(normalized) ? false : null
 }
 
 export function shouldDisableHttp2ForElectronNetworking(
@@ -189,12 +185,28 @@ export function patchPackagedProcessPath(): void {
   const currentPath = process.env[pathKey] ?? ''
   const pathDelimiter = getProcessPathDelimiter()
   const currentSegments = currentPath.split(pathDelimiter).filter(Boolean)
-  const existing = new Set(currentSegments)
-  const prepend = prependPaths.filter((path) => !existing.has(path))
-  const append = appendPaths.filter((path) => !existing.has(path) && !prepend.includes(path))
+  const win32 = process.platform === 'win32'
+  const keyOf = win32 ? normalizeWindowsPathSegmentKey : (segment: string): string => segment
+  const existing = new Set(currentSegments.map(keyOf))
+  const prepend = prependPaths.filter((path) => !existing.has(keyOf(path)))
+  const prependKeys = new Set(prepend.map(keyOf))
+  const append = appendPaths.filter(
+    (path) => !existing.has(keyOf(path)) && !prependKeys.has(keyOf(path))
+  )
 
-  if (prepend.length > 0 || append.length > 0) {
-    process.env[pathKey] = [...prepend, ...currentSegments, ...append].join(pathDelimiter)
+  if (
+    prepend.length > 0 ||
+    append.length > 0 ||
+    (win32 && currentPath.length > WINDOWS_SAFE_PATH_MAX_CHARS)
+  ) {
+    const combined = [...prepend, ...currentSegments, ...append]
+    const finalSegments = win32
+      ? fitWindowsPathSegments(combined, {
+          env: process.env,
+          lowPriorityKeys: new Set(append.map(keyOf))
+        })
+      : combined
+    process.env[pathKey] = finalSegments.join(pathDelimiter)
   }
 }
 
@@ -229,11 +241,9 @@ export function configureDevUserDataPath(isDev: boolean): void {
 }
 
 function areSameE2EHomePath(left: string, right: string): boolean {
-  const normalizedLeft = resolve(left)
-  const normalizedRight = resolve(right)
   return process.platform === 'win32'
-    ? normalizedLeft.toLowerCase() === normalizedRight.toLowerCase()
-    : normalizedLeft === normalizedRight
+    ? resolve(left).toLowerCase() === resolve(right).toLowerCase()
+    : resolve(left) === resolve(right)
 }
 
 export function configureOrcaUserDataPathEnv(): void {

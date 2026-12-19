@@ -1,5 +1,6 @@
 import {
   cachedPersistedWindowsPathSegments,
+  cachedPrunedWindowsPathMissingKeys,
   mergePersistedWindowsPathAsync
 } from '../../pty/environment/windows-environment-path'
 import { mergeWindowsPathSegments } from '../../pty/environment/windows-path-segment-merge'
@@ -33,7 +34,13 @@ export async function buildLocalPreflightEnv(
   }
   const env = stringOnlyProcessEnv(process.env)
   if (options?.useCachedWindowsPathOnly) {
-    mergeWindowsPathSegments(env, cachedPersistedWindowsPathSegments(), 'win32', process.env)
+    mergeWindowsPathSegments(
+      env,
+      cachedPersistedWindowsPathSegments(),
+      'win32',
+      process.env,
+      cachedPrunedWindowsPathMissingKeys()
+    )
   } else {
     // Repopulate once if cold/invalidated (e.g. WM_SETTINGCHANGE), otherwise merge persisted Windows PATH.
     await mergePersistedWindowsPathAsync(env)

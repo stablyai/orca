@@ -49,6 +49,8 @@ export function buildPtyHostEnv(
   baseEnv: Record<string, string>,
   opts: BuildPtyHostEnvOptions
 ): Record<string, string> {
+  // Strip inherited legacy shims before the Windows PATH budget merge so they cannot displace real dirs.
+  stripLegacyTerminalShimEnv(baseEnv, process.platform)
   mergePersistedWindowsPath(baseEnv)
   Object.assign(baseEnv, buildConfiguredProxyEnv(opts.networkProxySettings))
 

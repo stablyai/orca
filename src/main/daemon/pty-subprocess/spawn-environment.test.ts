@@ -1,6 +1,7 @@
 import { afterEach, expect, it, vi } from 'vitest'
+import { WINDOWS_SAFE_PATH_MAX_CHARS } from '../../../shared/shell/launch/windows-path-budget'
 import { createPtyShellLaunchPlan } from './shell-launch-plan'
-import { createDaemonPtyEnvironment } from './spawn-environment'
+import { createDaemonPtyEnvironment, finalizeDaemonPtyEnvironment } from './spawn-environment'
 import type { PtySubprocessOptions } from './pty-subprocess'
 
 afterEach(() => {
@@ -69,4 +70,25 @@ it('strips the compatibility layer Windows applied to Orca.exe before spawning a
   const env = createDaemonPtyEnvironment({ sessionId: 'pane', cols: 80, rows: 24 })
 
   expect(env.__COMPAT_LAYER).toBeUndefined()
+})
+
+it('strips expanded legacy terminal shims before bounding Windows PATH so trailing dirs fit', () => {
+  vi.spyOn(process, 'platform', 'get').mockReturnValue('win32')
+  const legacyShim = 'C:\\Users\\dev\\AppData\\Local\\orca-terminal-attribution\\win32'
+  const system = 'C:\\Windows\\System32'
+  const trailingDir = 'C:\\Tools\\KeepMe\\bin'
+  const fillerPrefix = 'C:\\Fill\\'
+  const filler = `${fillerPrefix}${'x'.repeat(WINDOWS_SAFE_PATH_MAX_CHARS - system.length - trailingDir.length - fillerPrefix.length - 2)}`
+  const env: Record<string, string> = {
+    SystemRoot: 'C:\\Windows',
+    OLD_SHIM: legacyShim,
+    PATH: ['%OLD_SHIM%', system, filler, trailingDir].join(';')
+  }
+
+  finalizeDaemonPtyEnvironment(env, undefined)
+
+  const entries = env.PATH.split(';')
+  expect(entries).not.toContain(legacyShim)
+  expect(entries).not.toContain('%OLD_SHIM%')
+  expect(entries).toContain(trailingDir)
 })
