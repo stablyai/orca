@@ -122,4 +122,46 @@ describe('getDefaultPairingAddress', () => {
 
     expect(await getDefaultPairingAddress('0.0.0.0', noDefaultRoutes)).toBe('192.168.0.103')
   })
+
+  it('asks for the default route when two plain adapters tie, and advertises the route holder', async () => {
+    // No Hyper-V, so only a tie can reveal which adapter the LAN reaches.
+    osMock.interfaces = {
+      Ethernet: [ipv4('192.0.2.97')],
+      WLAN: [ipv4('198.51.100.25')]
+    }
+    const routeNames = vi.fn(async () => new Set(['WLAN']))
+
+    await expect(getDefaultPairingAddress('0.0.0.0', routeNames)).resolves.toBe('198.51.100.25')
+    expect(routeNames).toHaveBeenCalledTimes(1)
+  })
+
+  it('skips the route lookup when one adapter cannot lose a tie', async () => {
+    osMock.interfaces = { WLAN: [ipv4('198.51.100.25')] }
+    const routeNames = vi.fn(async () => new Set<string>())
+
+    await expect(getDefaultPairingAddress('0.0.0.0', routeNames)).resolves.toBe('198.51.100.25')
+    expect(routeNames).not.toHaveBeenCalled()
+  })
+
+  it('skips the route lookup when a tailnet address wins every tie', async () => {
+    osMock.interfaces = {
+      Tailscale: [ipv4('100.101.102.103', NO_MAC)],
+      WLAN: [ipv4('198.51.100.25')]
+    }
+    const routeNames = vi.fn(async () => new Set<string>())
+
+    await expect(getDefaultPairingAddress('0.0.0.0', routeNames)).resolves.toBe('100.101.102.103')
+    expect(routeNames).not.toHaveBeenCalled()
+  })
+
+  it('keeps a tunnel out of the tie and advertises the real adapter', async () => {
+    osMock.interfaces = {
+      singbox_tun: [ipv4('172.18.0.1', NO_MAC)],
+      WLAN: [ipv4('198.51.100.25')]
+    }
+
+    await expect(
+      getDefaultPairingAddress('0.0.0.0', async () => new Set(['singbox_tun']))
+    ).resolves.toBe('198.51.100.25')
+  })
 })
