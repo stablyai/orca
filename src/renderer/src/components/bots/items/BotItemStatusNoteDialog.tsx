@@ -1,6 +1,7 @@
 // Waiting asks what it waits on; every other move, Cancel too, happens at once.
 import { useSubmitAttempt, useFieldError } from '@/components/ui/field-error'
-import { createContext, useContext, useState } from 'react'
+import { createContext, useContext, useRef, useState } from 'react'
+import { LoaderCircle } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import {
   Dialog,
@@ -12,16 +13,19 @@ import {
 } from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
 import { useTranslate } from '@/i18n/use-translate'
+import { useAppStoreKeyWhen } from '@/store/use-app-store-keys'
 import {
   BOT_ITEM_LIMITS,
   formatBotItemNumber,
   type BotItem,
   type BotItemStatus
 } from '../../../../../shared/bots/bot-items'
+import type { DictationState } from '../../../../../shared/speech/speech-types'
+import { useSendAfterDictation } from '../../dictation/use-dictation-queued-send'
 
 /** A Waiting move asking what it waits on, the items it moves, and the line to start from (a wait being
- *  edited). */
-type BotItemNoting = { items: readonly BotItem[]; text?: string }
+ *  edited). `opening`: this showing of the dialog, so a press that waited can't save a later one. */
+type BotItemNoting = { items: readonly BotItem[]; opening: symbol; text?: string }
 
 type NoteDraftState = [BotItemNoting | null, (value: BotItemNoting | null) => void]
 const NoteDraft = createContext<NoteDraftState | null>(null)
@@ -51,7 +55,7 @@ export function useBotItemStatusNotes(
       // Waiting again on one Waiting item edits what it waits on.
       const [only] = items
       const text = items.length === 1 ? only?.wait?.text : undefined
-      setNoting({ items, ...(text ? { text } : {}) })
+      setNoting({ items, opening: Symbol(), ...(text ? { text } : {}) })
     },
     dialog: (
       <BotItemStatusNoteDialog
@@ -66,6 +70,8 @@ export function useBotItemStatusNotes(
     )
   }
 }
+
+const isStopping = (state: DictationState): boolean => state === 'stopping'
 
 function BotItemStatusNoteDialog({
   noting,
@@ -86,16 +92,41 @@ function BotItemStatusNoteDialog({
     setShown(noting)
   }
   const note = shown?.text ?? ''
+  const text = note.trim()
+  // Dictation can pass the field's maxLength; the host refuses a longer wait.
+  const tooLong = text.length > BOT_ITEM_LIMITS.wait
   const count = shown?.items.length ?? 0
   const [attempted, setAttempted] = useSubmitAttempt(noting !== null)
-  const noteError = useFieldError(attempted && !note.trim())
+  const noteError = useFieldError(
+    attempted &&
+      (tooLong
+        ? `${t('bots.new.validation.identityTooLong', 'Too long')} · ${text.length}/${BOT_ITEM_LIMITS.wait}`
+        : !text)
+  )
   const item = count === 1 ? shown?.items[0] : undefined
   const prompt = t('bots.items.wait.placeholder', 'Waiting on')
-  const submit = (): void => {
-    setAttempted(true)
-    if (noting && note.trim()) {
-      onDone(noting, note.trim())
+  // The dictation pill is behind this dialog, so the button shows the wait.
+  const stopping = useAppStoreKeyWhen(noting !== null, 'dictationState', isStopping, false)
+  const [pressed, setPressed] = useState(false)
+  if (pressed && !stopping) {
+    setPressed(false)
+  }
+  const finishing = pressed && stopping
+  const field = useRef<HTMLInputElement | null>(null)
+  const sendAfterWords = useSendAfterDictation<symbol>(field, (opening) => {
+    if (!noting || noting.opening !== opening) {
+      return
     }
+    setAttempted(true)
+    if (text && !tooLong) {
+      onDone(noting, text)
+    }
+  })
+  const submit = (): void => {
+    // Words land only in a focused field, and Set Waiting takes focus when pressed.
+    field.current?.focus()
+    sendAfterWords(noting?.opening)
+    setPressed(true)
   }
   return (
     <Dialog open={noting !== null} onOpenChange={(open) => !open && onClose()}>
@@ -125,6 +156,7 @@ function BotItemStatusNoteDialog({
           }}
         >
           <Input
+            ref={field}
             autoFocus
             {...noteError.props}
             value={note}
@@ -139,8 +171,15 @@ function BotItemStatusNoteDialog({
           <Button variant="ghost" size="sm" onClick={onClose}>
             {t('bots.items.wait.keep', 'Cancel')}
           </Button>
-          <Button size="sm" onClick={submit}>
-            {t('bots.items.wait.confirm', 'Set Waiting')}
+          <Button size="sm" aria-busy={finishing || undefined} onClick={submit}>
+            {finishing ? (
+              <>
+                <LoaderCircle aria-hidden className="size-3 animate-spin" />
+                {t('auto.components.dictation.DictationIndicator.finishing', 'Finishing…')}
+              </>
+            ) : (
+              t('bots.items.wait.confirm', 'Set Waiting')
+            )}
           </Button>
         </DialogFooter>
       </DialogContent>

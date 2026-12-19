@@ -87,7 +87,7 @@ export function DictationController() {
     useDictationSpeechModelSetup(voice, isIdle, setPillAnchor)
   const queuedSend = useDictationQueuedSend(sessionRef, keptRef)
   const { clear: clearQueuedSend, release: releaseQueuedSend } = queuedSend
-  const cleanup = useDictationCleanup(keptRef)
+  const cleanup = useDictationCleanup(keptRef, clearQueuedSend)
   const { land: landCleanup, interrupt: interruptCleanup } = cleanup
 
   const dispatch = useCallback(
