@@ -1,7 +1,6 @@
 import { Terminal } from '@xterm/xterm'
 import '@xterm/xterm/css/xterm.css'
 import { defineFixture } from '@/component-fixtures/component-fixture'
-import type { ManagedPaneInternal } from '../pane-manager-types'
 import {
   attachInlineImages,
   captureTerminalInlineImageCell,
@@ -29,7 +28,7 @@ export const retainedRaster = defineFixture({
     }
     await primeTerminalImageAddon()
     const terminal = new Terminal({ allowProposedApi: true, cols: 8, rows: 4, scrollback: 3 })
-    const pane = { terminal, id: 1, imageAddon: null } as ManagedPaneInternal
+    const pane: Parameters<typeof attachInlineImages>[0] = { terminal, id: 1, imageAddon: null }
     terminal.open(container)
     try {
       attachInlineImages(pane)

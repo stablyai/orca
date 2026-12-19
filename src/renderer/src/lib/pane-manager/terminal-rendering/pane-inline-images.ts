@@ -13,12 +13,17 @@ import {
 import { buildInlineImageAddonOptions } from './terminal-inline-image-options'
 import { repaintTerminalAfterImageAdded } from './terminal-image-added-repaint'
 
+type InlineImagePane = Pick<
+  ManagedPaneInternal,
+  'id' | 'terminal' | 'imageAddon' | 'imageAttachmentDeferred'
+>
+
 // Queue enabled panes opened before the lazy chunk resolves; onLoaded drains them.
-const panesAwaitingImageAddon = new Set<ManagedPaneInternal>()
+const panesAwaitingImageAddon = new Set<InlineImagePane>()
 
 // Key by terminal: PTY public pane wrappers lack imageAddon and differ from internal panes.
 const terminalsRenderingInlineImages = new WeakMap<Terminal, ImageAddon>()
-const imageRepaintByPane = new WeakMap<ManagedPaneInternal, { dispose(): void }>()
+const imageRepaintByPane = new WeakMap<InlineImagePane, { dispose(): void }>()
 
 export function terminalRendersInlineImages(terminal: Terminal): boolean {
   return terminalsRenderingInlineImages.has(terminal)
@@ -163,7 +168,7 @@ setTerminalImageAddonLoadHandlers({
   }
 })
 
-export function attachInlineImages(pane: ManagedPaneInternal): void {
+export function attachInlineImages(pane: InlineImagePane): void {
   if (pane.imageAddon) {
     return
   }
@@ -204,7 +209,7 @@ export function attachInlineImages(pane: ManagedPaneInternal): void {
   }
 }
 
-export function detachInlineImages(pane: ManagedPaneInternal): void {
+export function detachInlineImages(pane: InlineImagePane): void {
   panesAwaitingImageAddon.delete(pane)
   pane.imageAttachmentDeferred = false
   terminalsRenderingInlineImages.delete(pane.terminal)
@@ -218,7 +223,7 @@ export function detachInlineImages(pane: ManagedPaneInternal): void {
   }
 }
 
-export function setInlineImagesEnabled(pane: ManagedPaneInternal, enabled: boolean): void {
+export function setInlineImagesEnabled(pane: InlineImagePane, enabled: boolean): void {
   if (enabled) {
     attachInlineImages(pane)
   } else {

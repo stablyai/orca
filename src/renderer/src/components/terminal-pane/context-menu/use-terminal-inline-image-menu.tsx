@@ -8,6 +8,10 @@ import { useTranslate } from '@/i18n/use-translate'
 import type TerminalInlineImagePreviewDialog from './TerminalInlineImagePreviewDialog'
 import type { TerminalMenuInlineImage } from './use-terminal-context-menu-trigger'
 
+function loadPreviewDialog(): Promise<{ default: typeof TerminalInlineImagePreviewDialog }> {
+  return import('./TerminalInlineImagePreviewDialog')
+}
+
 type Selection = {
   image: TerminalMenuInlineImage
   release: () => void
@@ -85,7 +89,7 @@ export function useTerminalInlineImageMenu(
       image.restoreFocus()
     }
     // An optional preview must never ask the workbench to reload or restart.
-    void import('./TerminalInlineImagePreviewDialog')
+    void loadPreviewDialog()
       .then(
         ({ default: Dialog }) => {
           if (!isRequested()) {
