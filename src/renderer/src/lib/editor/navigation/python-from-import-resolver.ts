@@ -11,6 +11,8 @@ import type { SymbolDefinitionTarget } from './symbol-definition-resolver'
 import { MAX_PARSE_BYTES } from './tree-sitter-runtime'
 
 const PYTHON_PACKAGE_INIT_FILE = '__init__.py'
+const PYTHON_STAR_IMPORT_PREFIX = /(^|\n)([^\S\r\n]*from\s+[.\w]+\s+import\s+)\*/g
+const MAX_STAR_REEXPORTS_PER_MODULE = 8
 
 type PythonFromImportMatch = Pick<LanguageImportMatch, 'candidates' | 'importedName'> & {
   pythonSubmoduleCandidates: string[]
@@ -114,6 +116,15 @@ async function followModuleScopeReexport(
   params: ResolveDirectImportParams,
   followReexport: FollowReexport
 ): Promise<SymbolDefinitionTarget[]> {
+  const follow = (importStatementsText: string) =>
+    followReexport({
+      ...params,
+      relativePath: initRelativePath,
+      sourceText: initContent,
+      symbolName: importedName,
+      importStatementsText,
+      reexportAtCursor: null
+    })
   const { importStatementsText } = await scanSameFileDefinitions(
     'python',
     initContent,
@@ -123,19 +134,32 @@ async function followModuleScopeReexport(
     { moduleScopeImportsOnly: true }
   )
   // Without a module-scope import list, the full-source scan could follow a function-local import.
-  if (
-    params.signal?.aborted ||
-    importStatementsText === null ||
-    !pythonPackageImportsName(importStatementsText, importedName, initRelativePath)
-  ) {
+  if (params.signal?.aborted) {
     return []
   }
-  return followReexport({
-    ...params,
-    relativePath: initRelativePath,
-    sourceText: initContent,
-    symbolName: importedName,
-    importStatementsText,
-    reexportAtCursor: null
+  if (
+    importStatementsText !== null &&
+    pythonPackageImportsName(importStatementsText, importedName, initRelativePath)
+  ) {
+    return follow(importStatementsText)
+  }
+  const starScan = await scanSameFileDefinitions('python', initContent, '*', 1, 1, {
+    moduleScopeImportsOnly: true
   })
+  if (params.signal?.aborted || starScan.importStatementsText === null) {
+    return []
+  }
+  const starPrefixes = Array.from(
+    starScan.importStatementsText.matchAll(PYTHON_STAR_IMPORT_PREFIX),
+    (match) => match[2]
+  )
+  const firstStar = Math.max(0, starPrefixes.length - MAX_STAR_REEXPORTS_PER_MODULE)
+  // Later star imports override earlier bindings, so probe them last-first.
+  for (let index = starPrefixes.length - 1; index >= firstStar; index -= 1) {
+    const reexported = await follow(`${starPrefixes[index]}${importedName}`)
+    if (params.signal?.aborted || reexported.length > 0) {
+      return reexported
+    }
+  }
+  return []
 }

@@ -339,6 +339,22 @@ describe('Python import bindings come from the syntax tree', () => {
     ).toEqual(['app/star/impl.py:3'])
   })
 
+  it('resolves an absolute star-import re-export instead of a same-named submodule', async () => {
+    const request = requestAt(
+      'app/main.py',
+      ['from app.star import gadget', 'gadget()'],
+      2,
+      'gadget'
+    )
+    const results = await resolveSymbolDefinitions(
+      { ...request, disableWorkspaceSearch: true },
+      host
+    )
+    expect(results.map((result) => `${result.relativePath}:${result.line}`)).toEqual([
+      'app/star/impl.py:3'
+    ])
+  })
+
   it('still resolves a submodule `__init__.py` binds with `from . import`', async () => {
     expect(
       await resolveAt('app/main.py', ['from .lazy import worker', 'worker.run()'], 2, 'worker')
