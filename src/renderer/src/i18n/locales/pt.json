@@ -30792,11 +30792,14 @@
       "move": "Mover para o host {{distro}}…",
       "remove": "Remover do Orca…",
       "refusal": "Os projetos de {{distro}} abertos pelo Windows estão offline. Mova-os para o host {{distro}} ou remova-os do Orca.",
-      "folderTurnOnWhy": "O Orca não abre mais pastas do WSL pelo Windows. Ative os hosts do WSL e depois mova estes espaços de trabalho de pasta para o host {{distro}} para continuar usando-os, ou remova-os do Orca. Seus arquivos continuam onde estão.",
-      "turnOnWhy": "O Orca não abre mais projetos do WSL pelo Windows. Ative os hosts do WSL e depois mova este projeto para o host {{distro}} para continuar usando, ou remova-o do Orca. Seus arquivos continuam onde estão.",
+      "folderRestartWhy": "Os hosts do WSL estão desativados. Reinicie o Orca para abrir estes espaços de trabalho de pasta pelo Windows novamente, ou remova-os do Orca. Seus arquivos continuam onde estão.",
+      "restartWhy": "Os hosts do WSL estão desativados. Reinicie o Orca para abrir este projeto pelo Windows novamente, ou remova-o do Orca. Seus arquivos continuam onde estão.",
       "folderWsl1": "{{distro}} usa o WSL 1, que não consegue executar um host do Orca. Converta com {{command}} e depois mova estes espaços de trabalho de pasta para o host, ou remova-os do Orca.",
       "folderPausedWhy": "O Orca não abre mais pastas do WSL pelo Windows, e as movimentações para hosts do WSL estão pausadas no momento. Você pode remover estes espaços de trabalho de pasta do Orca. Seus arquivos continuam onde estão.",
-      "pausedWhy": "O Orca não abre mais projetos do WSL pelo Windows, e as movimentações para hosts do WSL estão pausadas no momento. Você pode remover este projeto do Orca. Seus arquivos continuam onde estão."
+      "pausedWhy": "O Orca não abre mais projetos do WSL pelo Windows, e as movimentações para hosts do WSL estão pausadas no momento. Você pode remover este projeto do Orca. Seus arquivos continuam onde estão.",
+      "wayBack": "Para abrir projetos do WSL pelo Windows por enquanto, desative os hosts do WSL nas Configurações e depois reinicie o Orca.",
+      "restart": "Reiniciar o Orca",
+      "openSettings": "Abrir configurações de hosts do WSL"
     },
     "undo": {
       "spawnFenced": "Este projeto está sendo movido de volta para este computador; seus terminais iniciam aqui."
