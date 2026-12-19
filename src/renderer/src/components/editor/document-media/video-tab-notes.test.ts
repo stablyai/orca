@@ -1,3 +1,4 @@
+import { prepareVideoTabSend } from './video-tab-send'
 import { expect, it } from 'vitest'
 import {
   forgetVideoNotes,
@@ -21,4 +22,29 @@ it('keeps each view’s notes through a rename, then releases only the closed vi
   expect(readVideoTabNotes({ fileId: 'new', tabId: 'split' })).toEqual([split])
   forgetVideoNotes('new')
   expect(readVideoTabNotes({ fileId: 'new', tabId: 'split' })).toEqual([])
+})
+
+it('keeps failed sends retryable and clears only the delivered snapshot across a rename', async () => {
+  const owner = { fileId: 'clip', tabId: 'clip' }
+  const renamed = { fileId: 'renamed', tabId: 'renamed' }
+  const notes = [
+    { id: 'pin', number: 1, time: 2, text: 'Trim here', mark: { kind: 'pin', x: 0.25, y: 0.5 } }
+  ] as const
+  saveVideoTabNotes(owner, notes)
+  const attempt = prepareVideoTabSend(owner, notes, () => {})
+  attempt.onPromptHandedOff(Promise.resolve({ delivered: false }))
+  const retry = prepareVideoTabSend(owner, notes, () => {})
+  expect(retry.canSendPrompt()).toBe(false)
+  await Promise.resolve()
+  expect(readVideoTabNotes(owner)).toBe(notes)
+  expect(retry.canSendPrompt()).toBe(true)
+  retry.onPromptHandedOff(Promise.resolve({ delivered: true }))
+  rekeyVideoTabNotes([{ oldFileId: 'clip', newFileId: 'renamed' }])
+  await Promise.resolve()
+  expect(readVideoTabNotes(renamed)).toEqual([])
+  const newer = [{ ...notes[0], text: 'New edit' }]
+  saveVideoTabNotes(renamed, newer)
+  retry.onPromptDelivered()
+  expect(readVideoTabNotes(renamed)).toBe(newer)
+  forgetVideoNotes('renamed')
 })

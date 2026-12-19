@@ -29315,7 +29315,7 @@
   "mediaPreview": {
     "frameLimit": "Até 8 quadros. Remova as notas de um quadro para marcar outro.",
     "notesCount": "Notas ({{count}})",
-    "saveAndReturn": "Salvar e voltar à aba",
+    "saveAndSend": "Salvar e enviar notas",
     "unavailable": "Não foi possível reproduzir este arquivo de mídia. O arquivo pode estar indisponível ou usar um codec incompatível."
   },
   "workspace": {

@@ -1,5 +1,4 @@
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef } from 'react'
-import { useVideoTabSave } from './video/video-tab-composer'
+import { useCallback, useEffect, useLayoutEffect, useRef } from 'react'
 import { toast } from 'sonner'
 import { nativeChatNotesCloseBlockedText } from './native-chat-notes-reasons'
 import { NATIVE_CHAT_NOTES_ERROR_ID } from './NativeChatMediaNotesPanel'
@@ -10,7 +9,7 @@ import { useNativeChatNotesClosePromptTurnedDown } from './use-native-chat-notes
 import {
   copyNativeChatNotesIfUnchanged,
   nativeChatNotesCopiedText,
-  nativeChatNotesWithUnadded
+  useNativeChatNotesSnapshot
 } from './native-chat-notes-copy'
 import type { NativeChatMediaViewerProps } from './native-chat-media-viewer-props'
 import type { NativeChatMediaNote } from './native-chat-media-notes'
@@ -75,8 +74,9 @@ export function useNativeChatNotesDelivery({
   onRestored: () => void
 }) {
   const t = useTranslate()
-  const notes = useMemo(() => nativeChatNotesWithUnadded(editor), [editor])
-  const saveTabNotes = useVideoTabSave(videoTab, notes, opener, t)
+  const notes = useNativeChatNotesSnapshot(editor)
+  // A refresh or rename can remount the tab without going through Close.
+  useLayoutEffect(() => videoTab?.onDraft(notes), [videoTab, notes])
   // One hand-off at a time: Esc or × while Close is still preparing must not start a second one.
   const busyRef = useRef(false)
   // One remembered chat root + original draft scope for the viewer's whole lifetime: captured from
@@ -250,18 +250,16 @@ export function useNativeChatNotesDelivery({
     return resumeClose()
   }
   /** Goes on with the last Close once a prompt it raised is answered. */
-  const resumeClose = async (explicitSave = false): Promise<void> => {
+  const resumeClose = async (includePending = false): Promise<void> => {
     if (busyRef.current || settled.current || gone.current) {
       return
     }
-    if (editor.hasUnadded && !explicitSave) {
+    if (editor.hasUnadded && !includePending) {
       showPanel()
       editor.setConfirm({ reason: 'close' })
       return
     }
-    if (videoTab) {
-      videoTab.onSave(notes)
-    } else if (notes.length > 0) {
+    if (!videoTab && notes.length > 0) {
       const destination = resolveDestination()
       const status = nativeChatNotesDestinationStatus(destination)
       if (!status.ok) {
@@ -283,11 +281,11 @@ export function useNativeChatNotesDelivery({
   }
   const saveAndReturn = (): void => {
     if (!busyRef.current) {
-      afterClose.current = saveTabNotes
+      afterClose.current = null
       void resumeClose(true)
     }
   }
-  return { close, resumeClose, saveAndReturn }
+  return { close, resumeClose, saveAndReturn, notes }
 }
 
 type GoneViewer = {

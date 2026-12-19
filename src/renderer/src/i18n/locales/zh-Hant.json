@@ -28772,7 +28772,7 @@
   "mediaPreview": {
     "frameLimit": "最多可標記 8 個影格。請刪除其中一個影格的所有註記，再標記其他影格。",
     "notesCount": "註記 ({{count}})",
-    "saveAndReturn": "儲存並返回分頁",
+    "saveAndSend": "儲存並傳送註記",
     "unavailable": "無法播放此媒體檔案。檔案可能不可用或使用了不支援的編解碼器。"
   },
   "workspace": {

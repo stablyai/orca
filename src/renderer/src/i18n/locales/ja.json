@@ -28621,7 +28621,7 @@
   "mediaPreview": {
     "frameLimit": "最大8フレームです。別のフレームにメモを付けるには、いずれかのフレームのメモを削除してください。",
     "notesCount": "メモ ({{count}})",
-    "saveAndReturn": "保存してタブに戻る",
+    "saveAndSend": "メモを保存して送信",
     "unavailable": "このメディアファイルを再生できません。ファイルが利用できないか、コーデックが対応していない可能性があります。"
   },
   "projectBoard": {

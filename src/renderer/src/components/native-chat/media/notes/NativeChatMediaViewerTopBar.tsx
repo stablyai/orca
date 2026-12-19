@@ -1,3 +1,4 @@
+import { VideoTabSendMenu, type VideoTabSendProps } from './video/VideoTabSendMenu'
 import { ArrowLeft, Check, X } from 'lucide-react'
 import { toast } from 'sonner'
 import { hasCustomTitleBar, hasMacTrafficLights } from '@/app-shell/chrome/app-window-chrome'
@@ -13,12 +14,16 @@ import type { NativeChatNotesEditor } from './use-native-chat-notes-editor'
 export function NativeChatMediaViewerTopBar({
   title,
   videoContext,
+  videoTab,
+  sendNotes,
   retryImage,
   editor,
   onClose
 }: {
   title: string
   videoContext?: 'chat' | 'tab'
+  videoTab?: VideoTabSendProps['videoTab']
+  sendNotes?: VideoTabSendProps['notes']
   retryImage?: () => void
   editor: NativeChatNotesEditor
   onClose: () => void
@@ -28,10 +33,6 @@ export function NativeChatMediaViewerTopBar({
   const reserveMacTrafficLights = hasMacTrafficLights && !isFullScreen
   const hasChanges =
     editor.hasUnadded || (videoContext === 'tab' ? editor.canUndo : editor.notes.length > 0)
-  const saveLabel =
-    videoContext === 'tab'
-      ? t('mediaPreview.saveAndReturn', 'Save & return to tab')
-      : t('components.native-chat.notes.saveAndReturn', 'Save & return to chat')
   const closeLabel =
     !videoContext && editor.notes.length > 0
       ? t('components.native-chat.notes.closeAndAdd', 'Close and add notes to message')
@@ -81,27 +82,28 @@ export function NativeChatMediaViewerTopBar({
           ) : null}
         </div>
       ) : null}
-      {videoContext ? (
-        <>
-          {hasChanges && !editor.locked ? (
-            <span className="hidden shrink-0 text-xs text-media-paper-muted sm:inline">
-              {t('components.native-chat.notes.unsavedChanges', 'Unsaved changes')}
-            </span>
-          ) : null}
-          <Button
-            type="button"
-            className="pointer-events-auto"
-            variant={hasChanges ? 'default' : 'media-tool'}
-            size="sm"
-            disabled={editor.locked}
-            onClick={onClose}
-          >
-            {hasChanges || videoContext === 'tab' ? <Check /> : <ArrowLeft />}
-            {hasChanges || videoContext === 'tab'
-              ? saveLabel
-              : t('components.native-chat.notes.backToChat', 'Back to chat')}
-          </Button>
-        </>
+      {videoContext && hasChanges && !editor.locked ? (
+        <span className="hidden shrink-0 text-xs text-media-paper-muted sm:inline">
+          {t('components.native-chat.notes.unsavedChanges', 'Unsaved changes')}
+        </span>
+      ) : null}
+      {videoTab && sendNotes?.length ? (
+        <VideoTabSendMenu videoTab={videoTab} notes={sendNotes} onClose={onClose} />
+      ) : null}
+      {videoContext === 'chat' ? (
+        <Button
+          type="button"
+          className="pointer-events-auto"
+          variant={hasChanges ? 'default' : 'media-tool'}
+          size="sm"
+          disabled={editor.locked}
+          onClick={onClose}
+        >
+          {hasChanges ? <Check /> : <ArrowLeft />}
+          {hasChanges
+            ? t('components.native-chat.notes.saveAndReturn', 'Save & return to chat')
+            : t('components.native-chat.notes.backToChat', 'Back to chat')}
+        </Button>
       ) : (
         <Button
           type="button"

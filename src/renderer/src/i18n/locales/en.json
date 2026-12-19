@@ -28834,7 +28834,7 @@
   "mediaPreview": {
     "frameLimit": "Up to 8 frames. Remove notes from a frame to mark another.",
     "notesCount": "Notes ({{count}})",
-    "saveAndReturn": "Save & return to tab",
+    "saveAndSend": "Save & send notes",
     "unavailable": "Unable to play this media file. The file may be unavailable or use an unsupported codec."
   },
   "workspace": {

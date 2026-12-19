@@ -103,7 +103,10 @@ export function notesStatusText(
 }
 
 export function notesCloseHint(t: Translate, videoContext?: 'tab' | 'chat'): string {
-  if (videoContext) {
+  if (videoContext === 'tab') {
+    return t('auto.components.editor.NotesSendMenu.sendNotesToAgent', 'Send notes to an agent')
+  }
+  if (videoContext === 'chat') {
     return t('components.native-chat.notes.draftOnly', 'Notes go to your draft. Nothing is sent.')
   }
   return t('components.native-chat.notes.closeAdds', 'Added to your message when you close')

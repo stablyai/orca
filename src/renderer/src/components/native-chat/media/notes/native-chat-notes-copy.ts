@@ -1,3 +1,4 @@
+import { useMemo } from 'react'
 import type { NativeChatNotesEditor } from './use-native-chat-notes-editor'
 import type { Translate } from '@/i18n/use-translate'
 import { nativeChatNotesText, type NativeChatMediaNote } from './native-chat-media-notes'
@@ -63,4 +64,18 @@ export function nativeChatNotesWithUnadded(
   return editing
     ? editor.notes.map((note) => (note.id === editing.id ? { ...note, text } : note))
     : editor.notes
+}
+
+// A pending note keeps its identity while the agent menu is open across unrelated renders.
+export function useNativeChatNotesSnapshot({
+  notes,
+  pending,
+  editing,
+  draftText,
+  hasUnadded
+}: NativeChatNotesEditor) {
+  return useMemo(
+    () => nativeChatNotesWithUnadded({ notes, pending, editing, draftText, hasUnadded }),
+    [notes, pending, editing, draftText, hasUnadded]
+  )
 }

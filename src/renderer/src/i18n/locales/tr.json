@@ -28791,7 +28791,7 @@
   "mediaPreview": {
     "frameLimit": "En fazla 8 kare. Başka bir kareyi işaretlemek için bir karedeki notları kaldırın.",
     "notesCount": "Notlar ({{count}})",
-    "saveAndReturn": "Kaydet ve sekmeye dön",
+    "saveAndSend": "Notları kaydet ve gönder",
     "unavailable": "Bu medya dosyası oynatılamıyor. Dosya kullanılamıyor olabilir veya desteklenmeyen bir codec kullanıyor olabilir."
   },
   "workspace": {

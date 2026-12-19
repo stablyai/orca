@@ -173,8 +173,7 @@ const noteLine = (note: NativeChatMediaNote): string =>
 export function nativeChatNotesText(
   mediaName: string,
   notes: readonly NativeChatMediaNote[],
-  frameNames: readonly (string | undefined)[] | null = [],
-  timeDigits?: NativeChatNoteTimeDigits
+  frameNames: readonly (string | undefined)[] | null = []
 ): string {
   const groups = groupNativeChatNotesByFrame(notes)
   const media = nativeChatOneLineName(mediaName)
@@ -184,7 +183,7 @@ export function nativeChatNotesText(
       ...groups.flat().map(noteLine)
     ].join('\n')
   }
-  const digits = timeDigits ?? nativeChatNoteTimeDigits(notes)
+  const digits = nativeChatNoteTimeDigits(notes)
   const frames = groups.flatMap((group, index) => {
     const time = group[0]?.time ?? 0
     const at = formatNativeChatNoteTime(time, digits)

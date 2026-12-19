@@ -29298,7 +29298,7 @@
   "mediaPreview": {
     "frameLimit": "8 images maximum. Supprimez les notes d’une image pour en annoter une autre.",
     "notesCount": "Notes ({{count}})",
-    "saveAndReturn": "Enregistrer et revenir à l’onglet",
+    "saveAndSend": "Enregistrer et envoyer les notes",
     "unavailable": "Impossible de lire ce fichier multimédia. Le fichier peut être indisponible ou utiliser un codec non pris en charge."
   },
   "projectBoard": {

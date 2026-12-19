@@ -1,3 +1,4 @@
+import type { EditorTabViewStateOwner } from '@/components/editor/model-lifetime/retention/editor-view-state-cache'
 import type { useNativeChatImageFrame } from '../images/native-chat-image-original'
 import type { DialogContent } from '@/components/ui/dialog'
 import type { NativeChatMediaNote, NativeChatNotesSource } from './native-chat-media-notes'
@@ -35,10 +36,9 @@ export type NativeChatMediaViewerProps = {
   videoTab?: {
     worktreeId: string
     filePath: string
-    tabId?: string
+    owner: EditorTabViewStateOwner
     player: HTMLMediaElement
     onDraft: (notes: readonly NativeChatMediaNote[]) => void
-    onSave: (notes: readonly NativeChatMediaNote[]) => void
   }
   /** A video opened from a link: its editor tab, reached through Close so no note is dropped. */
   onOpenInEditor?: () => void

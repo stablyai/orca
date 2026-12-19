@@ -1,10 +1,11 @@
 import { Button } from '@/components/ui/button'
-import { toast } from 'sonner'
-import { openAddToChatMenuAt } from '@/components/native-chat/selection-quotes/add-to-chat-point-menu'
-import { videoNotesText } from '@/components/native-chat/media/notes/video/video-tab-notes-text'
+import { useAppViewExternalStore } from '@/store/retained-views/app-state-view'
+import {
+  isNoteInFlight,
+  subscribeToNotesInFlight
+} from '@/components/notes/delivery/notes-send-in-flight'
 import type { NativeChatMediaNote } from '@/components/native-chat/media/notes/native-chat-media-notes'
-import { CopyTextButton } from '@/components/clipboard/CopyTextButton'
-import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react'
+import { lazy, Suspense, useEffect, useRef, useState } from 'react'
 import { useTranslate } from '@/i18n/use-translate'
 import { isPairedWebClientWindow } from '@/app-shell/chrome/desktop-window-chrome'
 import { useActiveEditorTransientDraft } from '@/components/diff-comments/active-diff-comment-drafts'
@@ -47,19 +48,29 @@ export default function MediaViewer({
   const [failed, setFailed] = useState(false)
   const [isPlaying, setIsPlaying] = useState(false)
   const audio = mimeType.startsWith('audio/')
-  const [notes, setNotes] = useState<readonly NativeChatMediaNote[]>(() =>
-    !audio && viewStateOwner ? readVideoTabNotes(viewStateOwner) : []
-  )
-  const notesText = useMemo(() => videoNotesText(filePath, notes), [filePath, notes])
+  const [tabPlayer, setTabPlayer] = useState<{
+    player: HTMLMediaElement
+    initial: readonly NativeChatMediaNote[]
+  } | null>(null)
+  const notes = useAppViewExternalStore(subscribeToNotesInFlight, () => {
+    if (tabPlayer || audio || !viewStateOwner) {
+      return undefined
+    }
+    const saved = readVideoTabNotes(viewStateOwner)
+    return isNoteInFlight(saved) ? null : saved
+  })
   const rememberDraft = (next: readonly NativeChatMediaNote[]): void => {
     if (viewStateOwner) {
       saveVideoTabNotes(viewStateOwner, next)
     }
   }
-  const [tabPlayer, setTabPlayer] = useState<HTMLMediaElement | null>(null)
   const opener = useRef<HTMLButtonElement>(null)
   const canAnnotate =
-    worktreeId !== undefined && !audio && !failed && !window.matchMedia('(pointer: coarse)').matches
+    viewStateOwner &&
+    worktreeId !== undefined &&
+    !audio &&
+    !failed &&
+    !window.matchMedia('(pointer: coarse)').matches
   const showDefaultApp = source && !isPairedWebClientWindow()
   useActiveEditorTransientDraft(isPlaying || Boolean(tabPlayer), containerRef)
   useEffect(() => {
@@ -169,57 +180,28 @@ export default function MediaViewer({
           {canAnnotate && (
             <Button
               ref={opener}
+              disabled={notes === null}
               variant="outline"
               size="sm"
               onClick={() => {
                 const media = mediaRef.current
-                if (media) {
+                if (media && notes) {
                   media.pause()
-                  setTabPlayer(media)
+                  setTabPlayer({ player: media, initial: notes })
                 }
               }}
             >
-              {notes.length
-                ? t('mediaPreview.notesCount', 'Notes ({{count}})', { count: notes.length })
-                : t('components.native-chat.notes.annotate', 'Annotate')}
+              {notes === null
+                ? t('components.native-chat.question.sending', 'Sending…')
+                : notes?.length
+                  ? t('mediaPreview.notesCount', 'Notes ({{count}})', { count: notes.length })
+                  : t('components.native-chat.notes.annotate', 'Annotate')}
             </Button>
-          )}
-          {notes.length > 0 && worktreeId !== undefined && (
-            <>
-              <CopyTextButton
-                variant="outline"
-                size="sm"
-                showLabel
-                text={notesText}
-                label={t('components.native-chat.notes.copyNotes', 'Copy notes')}
-                onCopyError={() =>
-                  toast.error(
-                    t('components.native-chat.notes.notesCopyFailed', 'Couldn’t copy the notes.')
-                  )
-                }
-              />
-              <Button
-                variant="outline"
-                size="sm"
-                onClick={(event) => {
-                  const { left, bottom } = event.currentTarget.getBoundingClientRect()
-                  openAddToChatMenuAt({
-                    worktreeId,
-                    quote: notesText,
-                    launchSource: 'notes_send',
-                    x: left,
-                    y: bottom
-                  })
-                }}
-              >
-                {t('components.native-chat.addSelectionToChat', 'Add to chat')}
-              </Button>
-            </>
           )}
           {showDefaultApp && <BinaryFileDefaultAppButton source={source} />}
         </div>
       )}
-      {tabPlayer && worktreeId !== undefined && (
+      {tabPlayer && viewStateOwner && worktreeId !== undefined && (
         <Suspense fallback={null}>
           <VideoNotesViewer
             open
@@ -229,14 +211,13 @@ export default function MediaViewer({
             title={playerProps['aria-label']}
             source={{ path: filePath }}
             opener={opener}
-            initialNotes={notes}
+            initialNotes={tabPlayer.initial}
             videoTab={{
               worktreeId,
               filePath,
-              tabId: viewStateOwner?.tabId,
-              player: tabPlayer,
-              onDraft: rememberDraft,
-              onSave: setNotes
+              owner: viewStateOwner,
+              player: tabPlayer.player,
+              onDraft: rememberDraft
             }}
             onOpenChange={(open) => {
               if (!open) {
