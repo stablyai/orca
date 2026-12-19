@@ -121,6 +121,8 @@ const bunArgs = [
   '__ORCA_BUN_AOT__=true',
   '--define',
   '__ORCA_BUNDLED_AOT_WORKERS__=true',
+  '--define',
+  '__ORCA_DESKTOP_AOT_USAGE_ONLY__=true',
   '--outfile',
   buildBinPath,
   ...externalModules.flatMap((mod) => ['--external', mod])
