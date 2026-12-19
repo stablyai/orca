@@ -166,7 +166,11 @@ export async function gatherWslUsageSnapshotInput(
     moveRecords: orchestrator?.choicesLoaded ? orchestrator.list() : null,
     autoMoveState: wslMoveAutoMoveState(store.getSettings().telemetry?.installId),
     bridgeOfflineState: wslBridgeOfflineState(),
-    moveState: await gatherWslUsageMoveState(store, userDataPath)
+    moveState: await gatherWslUsageMoveState(
+      store,
+      userDataPath,
+      orchestrator?.choicesLoaded ? orchestrator.list() : []
+    )
   }
 }
 

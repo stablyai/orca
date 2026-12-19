@@ -77,13 +77,26 @@ export const wslUsageSnapshotSchema = lazyZodSchema(() =>
       bridge_projects_move_failed: countBucketSchema.optional(),
       /**
        * What finished moves left here, for retiring the mover. Retained local rows (kept for
-       * downgrade until the purge), moves whose journal isn't `retained` yet (omitted while the
-       * journal is unreadable), the moved-chat record's health, and this run's last purge pass
-       * (omitted before one ran). All optional, so older builds' payloads still validate.
+       * downgrade until the purge) and, from a dry run of the purge planner, why each stays:
+       * inside the grace, a folder or mapped-drive move (held until the downgrade floor), no
+       * recorded distro GUID, no fresh answer from the move's host, `other` (unrecorded, unsettled
+       * distro, or no longer held), or `eligible`; omitted while the record is unprovable. Moves
+       * the journal holds before commit (startup resets them) and committed ones not yet
+       * `retained`, both omitted while the journal is unreadable. The moved-chat record's health,
+       * and this run's last purge pass (omitted before one ran). All optional, so older builds'
+       * payloads still validate.
        */
       moved_rows_retained: countBucketSchema.optional(),
+      moved_rows_retained_grace: countBucketSchema.optional(),
+      moved_rows_retained_folder: countBucketSchema.optional(),
+      moved_rows_retained_mapped_drive: countBucketSchema.optional(),
+      moved_rows_retained_no_guid: countBucketSchema.optional(),
+      moved_rows_retained_no_fresh_answer: countBucketSchema.optional(),
+      moved_rows_retained_other: countBucketSchema.optional(),
+      moved_rows_retained_eligible: countBucketSchema.optional(),
       move_journal_readable: z.boolean().optional(),
-      move_journals_unfinished: countBucketSchema.optional(),
+      move_journals_precommit: countBucketSchema.optional(),
+      move_journals_committed_unretained: countBucketSchema.optional(),
       moved_chat_record: z.enum(['ok', 'missing', 'damaged', 'version', 'entry', 'io']).optional(),
       moved_row_purge: z
         .enum([
