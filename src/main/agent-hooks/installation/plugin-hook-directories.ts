@@ -82,12 +82,12 @@ async function dedupeByCanonicalPath<T>(
   })
 }
 
-async function resolveOpenCodeConfigDirs(
+function collectOpenCodeConfigDirs(
   home: string,
   env: NodeJS.ProcessEnv,
   shellEnv: ShellStartupEnv,
   locations: PluginHookLocations
-): Promise<string[]> {
+): string[] {
   if (locations.openCodeConfigDir !== undefined) {
     return [locations.openCodeConfigDir]
   }
@@ -106,17 +106,17 @@ async function resolveOpenCodeConfigDirs(
   for (const value of shellEnv.XDG_CONFIG_HOME ?? []) {
     addXdg(value)
   }
-  return dedupeByCanonicalPath(candidates, (dir) => join(dir, 'plugins'))
+  return candidates
 }
 
 // Default agent homes claim their extensions dir first; relocated overrides deduplicate by
 // canonical path so symlinks and shared PI_CODING_AGENT_DIR targets are never unlinked twice.
-async function resolvePiAgentExtensionDirs(
+function collectPiAgentExtensionDirs(
   home: string,
   env: NodeJS.ProcessEnv,
   shellEnv: ShellStartupEnv,
   launchSettings: AgentLaunchProfileSettings | undefined
-): Promise<{ agent: PluginHookAgent; extensionDirs: string[] }[]> {
+): { agent: PluginHookAgent; dir: string }[] {
   const candidates: { agent: PluginHookAgent; dir: string }[] = PI_HOMES.map(({ agent, dir }) => ({
     agent,
     dir: join(home, dir, 'agent', 'extensions')
@@ -147,12 +147,32 @@ async function resolvePiAgentExtensionDirs(
   for (const value of shellEnv.PRIME_AGENT_CODING_AGENT_DIR ?? []) {
     add('prime-agent', usableAgentDir(value, home))
   }
+  return candidates
+}
 
-  const unique = await dedupeByCanonicalPath(candidates, (entry) => entry.dir)
+function groupPiAgentExtensionDirs(
+  entries: readonly { agent: PluginHookAgent; dir: string }[]
+): { agent: PluginHookAgent; extensionDirs: string[] }[] {
   return PI_HOMES.map(({ agent }) => ({
     agent,
-    extensionDirs: unique.filter((entry) => entry.agent === agent).map((entry) => entry.dir)
+    extensionDirs: entries.filter((entry) => entry.agent === agent).map((entry) => entry.dir)
   }))
+}
+
+export function resolvePluginHookDirectoriesFromEnv(
+  home: string,
+  env: NodeJS.ProcessEnv,
+  locations: PluginHookLocations = {}
+): {
+  openCodeConfigDirs: string[]
+  piAgentDirs: { agent: PluginHookAgent; extensionDirs: string[] }[]
+} {
+  return {
+    openCodeConfigDirs: collectOpenCodeConfigDirs(home, env, {}, locations),
+    piAgentDirs: groupPiAgentExtensionDirs(
+      collectPiAgentExtensionDirs(home, env, {}, locations.launchSettings)
+    )
+  }
 }
 
 export async function resolvePluginHookDirectories(
@@ -169,9 +189,14 @@ export async function resolvePluginHookDirectories(
     env.SHELL,
     env.XDG_CONFIG_HOME
   )
-  const [openCodeConfigDirs, piAgentDirs] = await Promise.all([
-    resolveOpenCodeConfigDirs(home, env, shellEnv, locations),
-    resolvePiAgentExtensionDirs(home, env, shellEnv, locations.launchSettings)
+  const [openCodeConfigDirs, uniquePiDirs] = await Promise.all([
+    dedupeByCanonicalPath(collectOpenCodeConfigDirs(home, env, shellEnv, locations), (dir) =>
+      join(dir, 'plugins')
+    ),
+    dedupeByCanonicalPath(
+      collectPiAgentExtensionDirs(home, env, shellEnv, locations.launchSettings),
+      (entry) => entry.dir
+    )
   ])
-  return { openCodeConfigDirs, piAgentDirs }
+  return { openCodeConfigDirs, piAgentDirs: groupPiAgentExtensionDirs(uniquePiDirs) }
 }
