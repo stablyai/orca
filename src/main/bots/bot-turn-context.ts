@@ -7,7 +7,8 @@ import {
   readBotMemoryTopics
 } from './bot-turn-memory-update'
 import type { BotRecentChatsSection } from './bot-recent-chats'
-import { type BotTurnNote, type BotTurnNoteRead, withNoteGiven } from './bot-active-work'
+import { type BotTurnNoteRead, withNoteGiven } from './bot-active-work'
+import { noteContextKeys } from './bot-turn-context-note-keys'
 import {
   type BotTurnLinkedSkills,
   linkedProjectsKey,
@@ -38,10 +39,6 @@ export { BOT_MEMORY_UPDATED_NOTE } from '../../shared/bots/bot-memory-updated-no
 export type { BotTurnContext, BotFirstRun } from './bot-turn-context-types'
 
 const NO_FIRST_RUN: BotFirstRun = { active: () => false, turnReplied: () => null }
-const noteContextKeys = (note: BotTurnNote | null) => ({
-  ...(note?.idleKey ? { idleItems: note.idleKey } : {}),
-  ...(note?.turns ? { personTurns: note.turns } : {})
-})
 
 export function createBotTurnContext(
   fs: Pick<BotHomeFilesystem, 'readText' | 'replaceText' | 'writeText'> &
@@ -153,6 +150,7 @@ export function createBotTurnContext(
         }
       })
     },
+    botIdForSession: (sessionId) => given.get(sessionId)?.botId,
     linkedSkillsLaunched: (sessionId, section, delivered) =>
       update(sessionId, { skillsNow: section, skills: delivered ? fingerprint(section) : null }),
     // A worker's report or an attachment starts turns too; outside changes to the bot's files and the

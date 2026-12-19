@@ -232,6 +232,7 @@ export async function startPluginWorker(
     tag
   }
 
+  const call = sendPluginWorkerRequest.bind(null, requests)
   return {
     commands,
     invokeCommand(commandId, args) {
@@ -253,15 +254,10 @@ export async function startPluginWorker(
         signal
       )
     },
-    runHook(event, payload, timeoutMs) {
-      return sendPluginWorkerRequest(
-        requests,
-        WORKER_METHODS.runHook,
-        { event, payload },
-        timeoutMs,
-        `hook ${event}`
-      )
-    },
+    runHook: (event, payload, timeoutMs) =>
+      call(WORKER_METHODS.runHook, { event, payload }, timeoutMs, `hook ${event}`),
+    memoryTurn: (phase, botId, text, timeoutMs) =>
+      call(WORKER_METHODS.memoryTurn, { phase, botId, text }, timeoutMs, WORKER_METHODS.memoryTurn),
     notifyDataChanged(change) {
       if (!exited && !disposed) {
         sendToChild(pluginEvent(WORKER_EVENTS.dataChanged, change))

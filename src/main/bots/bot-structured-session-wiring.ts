@@ -22,6 +22,7 @@ import {
   sessionMcpLaunchTools
 } from '../mcp-servers/session-mcp-launch'
 import { sessionHostMcpDelivered } from '../mcp-servers/session-host-mcp-delivery'
+import { withBotPluginMemory } from './bot-plugin-memory'
 import { createBotTurnContext } from './bot-turn-context'
 import type { TurnEndedVerdict } from '../native-chat/agent-session-wire/structured-agent-session-turn-context'
 import type { BotChatJournal } from './bot-turn-rows'
@@ -144,7 +145,7 @@ export function botStructuredSessionWiring(
   const liveSkills = new Set<string>()
   const disabledOf = (bot: Bot | undefined, store = deps.store()) =>
     bot ? getBotProjectDisabledSkills(bot, store) : undefined
-  const turnContext = createBotTurnContext(
+  const baseContext = createBotTurnContext(
     localBotHomeFilesystem,
     botFirstRun(botById, (botId) => deps.bots.endFirstRun(botId)),
     deps.chats,
@@ -202,6 +203,7 @@ export function botStructuredSessionWiring(
       disabled
     }
   }
+  const turnContext = withBotPluginMemory(baseContext, botById)
   const mentions = createBotSessionMentions({ botById, ...deps })
   return {
     resolveSessionInstructions: async (record, launchDirectory, linkedSkills, eachStart) => {
@@ -315,7 +317,7 @@ export function botStructuredSessionWiring(
         turnContext.turnReplied?.(sessionId, turnId, readItems)
         deps.turnReplied(sessionId, turnId)
       },
-      dispose: ownSkills.dispose
+      dispose: () => (ownSkills.dispose(), turnContext.dispose?.())
     },
     readOnlySession,
     quietTurnEnd: (id, outcome, usageLimited) =>

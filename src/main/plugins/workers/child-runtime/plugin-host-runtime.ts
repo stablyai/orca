@@ -43,6 +43,7 @@ import {
   type PluginWorkerOrcaApi
 } from '../../../../shared/plugins/workers/plugin-worker-orca-api'
 import { withTimeout } from '../../../../shared/concurrency/promise-timeout-fallback'
+import { runMemoryTurn } from './plugin-memory-turn'
 import { createPluginWorkerPendingHostCalls } from './plugin-worker-pending-host-calls'
 
 export type PluginWorkerRuntimeOptions = {
@@ -68,8 +69,6 @@ export function createPluginWorkerRuntime(
   const importModule = options.importModule ?? ((specifier: string) => import(specifier))
   const exit = options.exit ?? ((code: number) => process.exit(code))
   const tables = createPluginWorkerApiTables()
-  const commandHandlers = tables.commands
-  const eventHandlers = tables.events
   const pendingHostCalls = createPluginWorkerPendingHostCalls(send)
   const runningCommands = new Map<number, AbortController>()
   const activeHookSignal = new AsyncLocalStorage<AbortSignal>()
@@ -133,13 +132,13 @@ export function createPluginWorkerRuntime(
     await activate(orca)
     // Only after activation: a parent lost mid-activation must not run deactivate alongside it.
     deactivate = deactivateExport === undefined ? null : () => deactivateExport()
-    send(pluginEvent(WORKER_EVENTS.ready, { commands: [...commandHandlers.keys()] }))
+    send(pluginEvent(WORKER_EVENTS.ready, { commands: [...tables.commands.keys()] }))
   }
 
   async function handleRequest(request: PluginRequest): Promise<void> {
     if (request.method === WORKER_METHODS.invokeCommand) {
       const parsed = pluginWorkerInvokeParamsSchema.safeParse(request.params)
-      const handler = parsed.success ? commandHandlers.get(parsed.data.commandId) : undefined
+      const handler = parsed.success ? tables.commands.get(parsed.data.commandId) : undefined
       if (!parsed.success || !handler) {
         const commandId = parsed.success ? parsed.data.commandId : '(invalid)'
         send(
@@ -177,9 +176,20 @@ export function createPluginWorkerRuntime(
       }
       return
     }
+    if (request.method === WORKER_METHODS.memoryTurn) {
+      try {
+        const note = await withCancelSignal(request.id, (signal) =>
+          runMemoryTurn(tables.memoryProvider, request.params, signal)
+        )
+        send(pluginResult(request.id, note))
+      } catch {
+        send(pluginFailure(request.id, pluginError('action_failed', 'Memory provider failed')))
+      }
+      return
+    }
     if (request.method === WORKER_METHODS.deliverEvent) {
       const parsed = pluginWorkerDeliverParamsSchema.safeParse(request.params)
-      for (const handler of parsed.success ? (eventHandlers.get(parsed.data.event) ?? []) : []) {
+      for (const handler of parsed.success ? (tables.events.get(parsed.data.event) ?? []) : []) {
         try {
           await handler(parsed.success ? parsed.data.payload : undefined)
         } catch (error) {

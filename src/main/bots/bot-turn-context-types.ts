@@ -7,6 +7,7 @@ import type { BotHomeFiles } from './bot-preamble'
 import type { BotLaunchedRules } from './bot-turn-rules-update'
 
 export type BotTurnContext = StructuredAgentSessionTurnContext & {
+  botIdForSession: (sessionId: string) => string | undefined
   /** The session's agent started; `delivered` when its instructions carried these files, `resumed`
    *  when it carries on its earlier conversation. */
   launched: (

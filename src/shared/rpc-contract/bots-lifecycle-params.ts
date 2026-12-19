@@ -1,3 +1,4 @@
+import { isQualifiedPluginKey } from '../plugins/frames/plugin-tab-key'
 import { TIDY_UP_EVERY_CHOICES, TidyUpTimeSchema } from '../bots/bot-tidy-up'
 import * as z from 'zod'
 import { lazyZodSchema } from '../schema/lazy-zod-schema'
@@ -192,6 +193,7 @@ export const BotUpdate = lazyZodSchema(() =>
         permissionMode: z.enum(AGENT_CHAT_PERMISSION_MODES).nullable().optional(),
         /** null clears it; a new agent without one clears it too, since it belongs to the old agent. */
         launch: BotLaunchSchema.nullable().optional(),
+        memoryPlugin: z.string().max(256).refine(isQualifiedPluginKey).nullable().optional(),
         notifications: BotNotificationsSchema.optional(),
         members: z.array(BotMemberSchema).max(BOT_MAX_MEMBERS).optional(),
         /** Takes one person off Who can ask, on the host, so a concurrent edit is kept. */

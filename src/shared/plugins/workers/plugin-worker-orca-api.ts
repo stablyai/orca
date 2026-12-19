@@ -12,6 +12,12 @@ import {
   type PluginWorkerPanelPost
 } from './plugin-panel-bridge-protocol'
 
+export type BotMemoryInput = { botId: string; text: string }
+export type BotMemoryProvider = {
+  beforeTurn(input: BotMemoryInput, signal: AbortSignal): Promise<string | null>
+  afterTurn?(input: BotMemoryInput, signal: AbortSignal): Promise<void>
+}
+
 export type PluginDisposable = { dispose(): void }
 
 export type PluginPanelRequestHandler = (
@@ -72,6 +78,7 @@ export type PluginWorkerOrcaApi = {
     set(key: string, value: string): Promise<void>
     delete(key: string): Promise<void>
   }
+  memoryProviders: { register(provider: BotMemoryProvider): PluginDisposable }
   /** Consented capability kinds (informational — the host re-gates). */
   grantedCapabilities: readonly string[]
   log(message: string): void
@@ -101,6 +108,7 @@ const DEV_WORKER_METHOD_NAMES: ReadonlySet<string> = new Set(pluginHostMethodsFo
 
 /** The tables the runtime dispatches from; this module only fills them. */
 export type PluginWorkerApiTables = {
+  memoryProvider?: BotMemoryProvider
   commands: Map<string, (args: unknown, context: { signal: AbortSignal }) => unknown>
   events: Map<string, Set<(payload: unknown) => void | Promise<void>>>
   hooks: Map<PluginHookName, Set<PluginHookHandler>>
@@ -241,6 +249,23 @@ export function createPluginWorkerOrcaApi(input: {
       },
       set: (key: string, value: string) => ok('secrets.set', { key, value }),
       delete: (key: string) => ok('secrets.delete', { key })
+    }),
+    memoryProviders: Object.freeze({
+      register(provider: BotMemoryProvider) {
+        if (typeof provider?.beforeTurn !== 'function' || tables.memoryProvider) {
+          throw new TypeError('Register one memory provider with beforeTurn per worker')
+        }
+        let active = true
+        tables.memoryProvider = provider
+        return {
+          dispose() {
+            if (active && tables.memoryProvider === provider) {
+              active = false
+              delete tables.memoryProvider
+            }
+          }
+        }
+      }
     }),
     grantedCapabilities: Object.freeze([...input.grantedCapabilities]),
     log: (message: string) => input.log(String(message))

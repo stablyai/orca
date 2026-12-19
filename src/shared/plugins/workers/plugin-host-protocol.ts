@@ -39,8 +39,17 @@ export const WORKER_METHODS = {
   /** A panel's `plugin.request`, answered by the handler from `orca.panels.handle`. */
   panelRequest: 'panel.request',
   /** One hook, answered with a decision (plugin-worker-hooks.ts). */
-  runHook: 'hook.run'
+  runHook: 'hook.run',
+  memoryTurn: 'memory.turn'
 } as const
+
+export const pluginMemoryTurnSchema = lazyZodSchema(() =>
+  z.strictObject({
+    phase: z.enum(['beforeTurn', 'afterTurn']),
+    botId: z.string().min(1).max(256),
+    text: z.string().min(1).max(8000)
+  })
+)
 
 export const pluginWorkerInitSchema = lazyZodSchema(() =>
   z.object({
