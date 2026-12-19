@@ -14,6 +14,7 @@ import { focusAtEnd } from '@/lib/text-input/focus/editable-target'
 import { isImeOwnedKeyboardEvent } from '@/lib/text-input/ime/ime-composition-keyboard-event'
 import { ImeTextarea } from '@/lib/text-input/ime/ime-text-field'
 import { botItemPicksText, type BotItemQuickReply } from '../../../../../shared/bots/bot-item-ask'
+import { botItemRepliesInRowOrder } from '../../../../../shared/bots/bot-item-digit-reply'
 import { NativeChatDictationButton } from '../../native-chat/composer/controls/NativeChatDictationButton'
 import { BOT_ITEM_CHOICES_ATTRIBUTE } from './bot-item-comment-typing'
 import { useQuickReplyPaneKeys } from './bot-item-quick-reply-nav'
@@ -41,11 +42,6 @@ function Key({ label }: { label: string }): React.JSX.Element {
       keyCapClassName="min-w-4.5"
     />
   )
-}
-
-/** Recommended first; the others keep the agent's order. */
-function orderedReplies(replies: readonly BotItemQuickReply[]): BotItemQuickReply[] {
-  return [...replies.filter((reply) => reply.recommended), ...replies.filter((r) => !r.recommended)]
 }
 
 export function BotItemQuickReplyRows({
@@ -98,7 +94,7 @@ export function BotItemQuickReplyRows({
   const otherRow = useRef<HTMLDivElement | null>(null)
   const field = useRef<HTMLTextAreaElement | null>(null)
   const isMac = getShortcutPlatform() === 'darwin'
-  const replies = orderedReplies(quickReplies)
+  const replies = botItemRepliesInRowOrder(quickReplies)
   const recommended = replies.find((reply) => reply.recommended) ?? null
   const suggested = t('bots.items.ask.suggested', 'Suggested')
   const otherKey = replies.length + 1

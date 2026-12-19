@@ -24,6 +24,7 @@ import { DiscordSetupMount } from '@/components/bots/discord/DiscordSetupMount'
 import { TelegramSetupMount } from '@/components/bots/telegram/TelegramSetupMount'
 import { SharedBotPendingPage } from '@/components/bots/SharedBotPendingPage'
 import { LazyBotNowProbe } from '@/components/bots/LazyBotNowProbe'
+import { useBotsNeedsYouInboxShortcut } from '@/components/bots/needs-you-inbox/needs-you-inbox-open'
 import {
   clampRightSidebarPanelWidth,
   computeMaxRightSidebarPanelWidth,
@@ -48,6 +49,9 @@ const HandToBotFlow = lazy(() =>
   }))
 )
 const BotTemplatesDialog = lazy(() => import('../components/bots/templates/BotTemplatesDialog'))
+const BotsNeedsYouInboxDialog = lazy(
+  () => import('../components/bots/needs-you-inbox/BotsNeedsYouInboxDialog')
+)
 const BotShareReceiveFlow = lazy(() =>
   import('../components/bots/sharing/BotShareReceiveFlow').then((module) => ({
     default: module.BotShareReceiveFlow
@@ -73,6 +77,16 @@ function BotTemplatesMount(): React.JSX.Element | null {
   return open ? (
     <Suspense fallback={null}>
       <BotTemplatesDialog />
+    </Suspense>
+  ) : null
+}
+
+function BotsNeedsYouInboxMount(): React.JSX.Element | null {
+  const open = useAppStoreKey('activeModal', (activeModal) => activeModal === 'bots-needs-you')
+  useBotsNeedsYouInboxShortcut()
+  return open ? (
+    <Suspense fallback={null}>
+      <BotsNeedsYouInboxDialog />
     </Suspense>
   ) : null
 }
@@ -296,6 +310,7 @@ export const BotDialogMounts = memo(function BotDialogMounts(): React.JSX.Elemen
     <>
       <BotShareReceiveMount />
       <BotTemplatesMount />
+      <BotsNeedsYouInboxMount />
       <HandToBotMount />
       <SlackSetupMount />
       <DiscordSetupMount />
