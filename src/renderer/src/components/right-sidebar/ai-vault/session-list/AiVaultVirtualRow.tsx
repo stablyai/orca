@@ -78,6 +78,8 @@ type AiVaultVirtualRowProps = {
   searchHit?: AiVaultSearchHit
   sourceHostLabel?: string
   /** Set only where rows are keyboard-selectable. */
+  checked?: boolean
+  onCheck?: (id: string) => void
   selected?: boolean
   onSelect?: (index: number) => void
   /** Set in `/resume`'s picker; see VaultSessionRow's `onPick`. */
@@ -127,6 +129,8 @@ export const AiVaultVirtualRow = memo(function AiVaultVirtualRow({
   onRequestDelete,
   searchHit,
   sourceHostLabel,
+  checked,
+  onCheck,
   selected,
   onSelect,
   onPickSession
@@ -226,6 +230,8 @@ export const AiVaultVirtualRow = memo(function AiVaultVirtualRow({
       ) : (
         <VaultSessionRow
           session={row.session}
+          checked={checked}
+          onCheck={onCheck}
           searchHit={searchHit}
           sourceHostLabel={sourceHostLabel}
           liveState={getSessionLiveState(row.session)}

@@ -1,8 +1,3 @@
-import {
-  orcaChatGroupDeleteReason,
-  useOrcaChatDeleteHostReason
-} from '@/lib/agent-session/chat-deletion/orca-chat-delete'
-import { isBotGroupMemberSession } from '../../../../../../shared/bots/bot-group'
 import { isAntigravityReferenceSession } from '../../../../../../shared/agent-session/lifecycle/provider-handles/antigravity-session-origin'
 import type { AiVaultSubagentResumeActions } from './AiVaultSessionSubagents'
 import { useCallback } from 'react'
@@ -24,8 +19,11 @@ import { SessionInlineDetails } from './AiVaultSessionDetails'
 import { latestSessionConversationTurn } from '../../../../../../shared/ai-vault/session-display/ai-vault-session-display'
 import { SessionActionMenuItems } from './AiVaultSessionActionMenuItems'
 import { SessionRowTrailingActions } from './SessionRowTrailingActions'
-import { aiVaultSessionDeleteBlockedReason } from '../session-actions/ai-vault-session-deletability'
-import { useAiVaultSessionDeleteHost } from '../session-actions/ai-vault-session-delete-action'
+import { Checkbox } from '@/components/ui/checkbox'
+import {
+  aiVaultRowDeleteReason,
+  useAiVaultSessionDeleteHost
+} from '../session-actions/ai-vault-session-delete-action'
 import type { AiVaultSessionResumeActions } from '../session-actions/ai-vault-session-resume'
 import type { AiVaultSessionWorktreeInfo } from '../../../../../../shared/ai-vault/session-display/ai-vault-session-worktree'
 import {
@@ -42,6 +40,8 @@ import type { AiVaultOriginalPaneTarget } from '../session-actions/ai-vault-orig
 
 export function VaultSessionRow({
   session,
+  checked,
+  onCheck,
   liveState,
   resumeStartup,
   realHomeResumeStartup,
@@ -77,6 +77,8 @@ export function VaultSessionRow({
   onPick
 }: {
   session: AiVaultSession
+  checked?: boolean
+  onCheck?: (id: string) => void
   liveState: AgentDotState | null
   resumeStartup: AiVaultResumeStartup
   realHomeResumeStartup: AiVaultResumeStartup
@@ -122,25 +124,15 @@ export function VaultSessionRow({
   const detailsId = getSessionDetailsId(session.id)
   const latestTurn = latestSessionConversationTurn(session)
   const deleteHost = useAiVaultSessionDeleteHost(session)
-  const chatDeleteHostReason = useOrcaChatDeleteHostReason(session.executionHostId)
-  // An Orca chat is deleted by the host that owns it; the agent's own transcript stays.
-  const deleteBlockedReason = session.structuredSession
-    ? onRequestDelete
-      ? isBotGroupMemberSession(session.structuredSession.sessionId)
-        ? orcaChatGroupDeleteReason(t)
-        : chatDeleteHostReason
-      : t(
-          'auto.components.right.sidebar.AiVaultSearchEvidence.sourceActionsUnavailable',
-          'The transcript source is unavailable.'
-        )
-    : onRequestDelete
-      ? aiVaultSessionDeleteBlockedReason(session, deleteHost, t)
-      : t(
-          'auto.components.right.sidebar.AiVaultSearchEvidence.sourceActionsUnavailable',
-          'The transcript source is unavailable.'
-        )
+  const selecting = checked !== undefined
+  const deleteBlockedReason = aiVaultRowDeleteReason(session, deleteHost, Boolean(onRequestDelete))
+  const bulkReason =
+    deleteBlockedReason ??
+    (resumeHidden || originalPaneTarget || liveState
+      ? t('aiVault.bulk.open', 'Close this session before selecting it.')
+      : null)
   const requestDelete = (): void => onRequestDelete?.(session)
-  const draggable = !resumeDisabled && !onPick
+  const draggable = !resumeDisabled && !onPick && !selecting
   const detailsTooltip = detailsExpanded
     ? t('auto.components.right.sidebar.AiVaultSessionRow.hideDetails', 'Hide Details')
     : t('auto.components.right.sidebar.AiVaultSessionRow.showDetails', 'Show Details')
@@ -184,7 +176,10 @@ export function VaultSessionRow({
     <div
       className={cn(
         'group/session-row flex w-full min-w-0 cursor-pointer flex-col border-b border-sidebar-border px-3 py-2 text-left transition-colors hover:bg-sidebar-accent/55',
-        !detailsExpanded && 'min-h-[98px]'
+        !detailsExpanded && 'min-h-[98px]',
+        selecting && 'relative pl-9',
+        selecting && !onCheck && 'cursor-default',
+        checked && 'bg-sidebar-accent'
       )}
       onClick={(event) => {
         // Ignore portaled React clicks outside the row DOM so menu actions cannot expand the row.
@@ -192,13 +187,28 @@ export function VaultSessionRow({
         if (target instanceof Node && !event.currentTarget.contains(target)) {
           return
         }
-        if (onPick) {
+        if (selecting) {
+          onCheck?.(session.id)
+        } else if (onPick) {
           onPick()
         } else {
           onToggleDetails()
         }
       }}
     >
+      {selecting && (
+        <Checkbox
+          className="absolute left-3 top-2.5"
+          checked={checked}
+          disabled={!onCheck}
+          aria-description={bulkReason ?? undefined}
+          aria-label={t('aiVault.bulk.pick', 'Select {{title}}', {
+            title: title || session.sessionId
+          })}
+          onClick={(event) => event.stopPropagation()}
+          onCheckedChange={() => onCheck?.(session.id)}
+        />
+      )}
       <div className="grid min-w-0 grid-cols-[minmax(0,1fr)_auto] items-center gap-x-1">
         <div
           className={cn(
@@ -249,7 +259,7 @@ export function VaultSessionRow({
           onRevealArtifacts={onRevealArtifacts}
           deleteBlockedReason={deleteBlockedReason}
           onRequestDelete={requestDelete}
-          actionsHidden={Boolean(onPick)}
+          actionsHidden={Boolean(onPick) || selecting}
         />
       </div>
       {searchHit ? <AiVaultSearchEvidence hit={searchHit} /> : null}
@@ -278,6 +288,9 @@ export function VaultSessionRow({
         vaultScope={vaultScope}
         sourceHostLabel={sourceHostLabel}
       />
+      {selecting && bulkReason && (
+        <p className="mt-1 text-xs text-muted-foreground">{bulkReason}</p>
+      )}
       {detailsExpanded ? (
         <SessionInlineDetails
           id={detailsId}
@@ -287,18 +300,18 @@ export function VaultSessionRow({
           resumeActions={resumeActions}
           onResumeInWorktree={onResumeInWorktree}
           onResumeInNewTab={onResumeInNewTab}
-          subagentResume={onPick ? null : subagentResume}
+          subagentResume={onPick || selecting ? null : subagentResume}
           onContinueInNewSession={onContinueInNewSession}
           onResumeInNewChat={onResumeInNewChat}
           onResumeInNewCli={onResumeInNewCli}
           // The unsaved notice's "open the log" hint needs the button the picker hides.
-          onOpenLog={onPick ? undefined : onOpenLog}
-          actionsHidden={Boolean(onPick)}
+          onOpenLog={onPick || selecting ? undefined : onOpenLog}
+          actionsHidden={Boolean(onPick) || selecting}
         />
       ) : null}
     </div>
   )
-  if (onPick) {
+  if (onPick || selecting) {
     return body
   }
   return (

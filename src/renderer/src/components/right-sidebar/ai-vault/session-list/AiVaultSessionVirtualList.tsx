@@ -1,3 +1,4 @@
+import type { VaultBulkSelection } from './use-ai-vault-bulk-delete'
 import { SubagentExpansionProvider } from './ai-vault-subagent-expansion'
 import { useVirtualizer } from '@tanstack/react-virtual'
 import { useCallback, useLayoutEffect, useMemo, useRef, useState, type Ref } from 'react'
@@ -19,7 +20,6 @@ import {
 import { measureVirtualRowRetainingHiddenSize } from '@/lib/list-interaction/virtualized-hidden-row-measurement'
 import { getActiveStickyHeaderIndexForScroll } from '../../../sidebar/worktree-list/viewport/virtual-rows'
 import { EmptyState, SessionLoadingState } from './AiVaultSessionListStates'
-import type { AiVaultSessionListGroup } from './ai-vault-session-filters'
 import type { AiVaultOriginalPaneTarget } from '../session-actions/ai-vault-original-pane'
 import type {
   AiVaultSessionResumeActions,
@@ -54,7 +54,8 @@ const VAULT_ROW_OVERSCAN = 8
 const VAULT_EXPANDED_SESSION_ROW_ESTIMATED_HEIGHT = 420
 
 export function AiVaultSessionVirtualList({
-  groups,
+  bulk,
+  vaultRows,
   collapsedGroups,
   loading,
   stale = false,
@@ -95,7 +96,8 @@ export function AiVaultSessionVirtualList({
   query = '',
   resumeHere
 }: {
-  groups: readonly AiVaultSessionListGroup[]
+  bulk?: VaultBulkSelection | null
+  vaultRows: AiVaultListRow[]
   collapsedGroups: ReadonlySet<string>
   loading: boolean
   /** Rows answer an older search while a newer one runs. */
@@ -151,22 +153,6 @@ export function AiVaultSessionVirtualList({
   useLayoutEffect(() => {
     listScrollRef.current?.scrollTo({ top: 0 })
   }, [resultsKey])
-
-  const vaultRows = useMemo(() => {
-    const rows: AiVaultListRow[] = []
-    for (const sessionGroup of groups) {
-      const label = sessionGroup.label
-      if (label !== null) {
-        rows.push({ type: 'group', group: { ...sessionGroup, label } })
-      }
-      if (label === null || !collapsedGroups.has(sessionGroup.key)) {
-        for (const session of sessionGroup.sessions) {
-          rows.push({ type: 'session', groupKey: sessionGroup.key, session })
-        }
-      }
-    }
-    return rows
-  }, [collapsedGroups, groups])
 
   const stickyHeaderIndexes = useMemo(() => getVaultStickyHeaderIndexes(vaultRows), [vaultRows])
   const selection = useAiVaultSessionSelection(
@@ -372,6 +358,17 @@ export function AiVaultSessionVirtualList({
                 <AiVaultVirtualRow
                   key={virtualRow.key}
                   row={row}
+                  checked={
+                    bulk && row?.type === 'session' ? bulk.selected.has(row.session.id) : undefined
+                  }
+                  onCheck={
+                    bulk &&
+                    !bulk.busy &&
+                    row?.type === 'session' &&
+                    bulk.candidates.has(row.session.id)
+                      ? bulk.toggle
+                      : undefined
+                  }
                   index={virtualRow.index}
                   start={virtualRow.start}
                   activeStickyHeader={

@@ -27770,6 +27770,20 @@
     }
   },
   "aiVault": {
+    "bulk": {
+      "select": "选择",
+      "all": "全选当前列表中可删除的会话",
+      "selected": "已选 {{count}} 个",
+      "pick": "选择「{{title}}」",
+      "open": "请先关闭此会话再选择它。",
+      "title_one": "删除 {{count}} 个会话？",
+      "title_other": "删除 {{count}} 个会话？",
+      "warning": "删除后，将无法从智能体的命令行恢复这些终端会话。此操作无法撤销。",
+      "progress": "正在删除第 {{current}} 个，共 {{total}} 个…",
+      "success_one": "已删除 {{count}} 个会话",
+      "success_other": "已删除 {{count}} 个会话",
+      "partial": "共 {{total}} 个会话，已删除 {{deleted}} 个，{{remaining}} 个未能删除。"
+    },
     "subagents": {
       "loading": "正在加载子智能体…",
       "loadError": "无法加载所有子智能体",

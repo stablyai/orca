@@ -8,12 +8,19 @@ import { selectExecutionHostDisplayLabel } from '@/runtime/hosts/display/executi
 import { runtimeEnvironmentSupportsCapability } from '@/runtime/rpc/compatibility/runtime-capability-proof'
 import { lastVerifiedRuntimeStatus } from '../../../../../../shared/remote-runtime/host-status/runtime-host-status'
 import { useAppStore } from '@/store/index'
-import { useDeleteOrcaChat } from '@/lib/agent-session/chat-deletion/orca-chat-delete'
+import { AGENT_SESSION_DELETE_RUNTIME_CAPABILITY } from '../../../../../../shared/agent-session/chat-deletion/orca-chat-delete'
+import { isBotGroupMemberSession } from '../../../../../../shared/bots/bot-group'
+import {
+  orcaChatGroupDeleteReason,
+  orcaChatHostUpdateReason,
+  useDeleteOrcaChat
+} from '@/lib/agent-session/chat-deletion/orca-chat-delete'
 import { useRuntimeHostStatusSelector } from '@/store/slices/runtime-status/views/use-runtime-status-view'
 import { forgetAiVaultSessionResult } from '../scanning/ai-vault-session-result-cache'
 import '../session-list/ai-vault-session-filters'
 import { agentLabel } from '../../../../../../shared/ai-vault/session-display/ai-vault-session-filters'
 import {
+  aiVaultSessionDeleteBlockedReason,
   aiVaultSessionDeleteTarget,
   aiVaultSessionHostUpdateRequiredReason,
   aiVaultSessionRuntimeEnvironmentId,
@@ -24,9 +31,38 @@ import {
   executeAiVaultSessionDeleteWithTabClose
 } from './ai-vault-session-delete-tabs'
 
-export function useAiVaultSessionDeleteHost(
-  session: Pick<AiVaultSession, 'executionHostId'>
-): AiVaultSessionDeleteHost {
+export function aiVaultDeleteSupported(
+  session: AiVaultSession,
+  capabilities: readonly string[] | undefined
+): boolean | null {
+  const capability = session.structuredSession
+    ? AGENT_SESSION_DELETE_RUNTIME_CAPABILITY
+    : AI_VAULT_DELETE_SESSION_RUNTIME_CAPABILITY
+  return capabilities?.includes(capability) ?? null
+}
+
+export function aiVaultRowDeleteReason(
+  session: AiVaultSession,
+  host: AiVaultSessionDeleteHost,
+  hasSource: boolean
+): string | null {
+  if (!hasSource) {
+    return translate(
+      'auto.components.right.sidebar.AiVaultSearchEvidence.sourceActionsUnavailable',
+      'The transcript source is unavailable.'
+    )
+  }
+  const chat = session.structuredSession
+  if (!chat) {
+    return aiVaultSessionDeleteBlockedReason(session, host)
+  }
+  if (isBotGroupMemberSession(chat.sessionId)) {
+    return orcaChatGroupDeleteReason()
+  }
+  return host.deleteSupported === false ? orcaChatHostUpdateReason(host.label) : null
+}
+
+export function useAiVaultSessionDeleteHost(session: AiVaultSession): AiVaultSessionDeleteHost {
   const label = useAppStore((s) => selectExecutionHostDisplayLabel(s, session.executionHostId))
   const environmentId = aiVaultSessionRuntimeEnvironmentId(session)
   // Subscribe to the host's verified status so an in-place host update re-enables Delete.
@@ -34,10 +70,7 @@ export function useAiVaultSessionDeleteHost(
     if (!environmentId) {
       return true
     }
-    const status = lastVerifiedRuntimeStatus(entry)
-    return status?.capabilities
-      ? status.capabilities.includes(AI_VAULT_DELETE_SESSION_RUNTIME_CAPABILITY)
-      : null
+    return aiVaultDeleteSupported(session, lastVerifiedRuntimeStatus(entry)?.capabilities)
   })
   return { label, deleteSupported }
 }
@@ -74,13 +107,25 @@ async function runtimeHostLacksDelete(environmentId: string, hostLabel: string):
   }
 }
 
+function requestTranscriptDelete(session: AiVaultSession, pairingRevision: number | undefined) {
+  return window.api.aiVault.deleteSession({
+    agent: session.agent,
+    sessionId: session.sessionId,
+    filePath: session.filePath,
+    executionHostId: session.executionHostId,
+    ...(pairingRevision !== undefined
+      ? { expectedEnvironmentPairingRevision: pairingRevision }
+      : {})
+  })
+}
+
 export function useAiVaultSessionDeleteAction({
   refresh,
   onDeleted
 }: {
   refresh: (options: { force: boolean }) => Promise<void>
   onDeleted?: (session: AiVaultSession) => void
-}): (session: AiVaultSession) => Promise<void> {
+}) {
   const confirm = useConfirmationDialog()
   const pendingSessionIds = useRef(new Set<string>())
 
@@ -137,16 +182,7 @@ export function useAiVaultSessionDeleteAction({
       try {
         const result = await executeAiVaultSessionDeleteWithTabClose({
           session,
-          requestDelete: () =>
-            window.api.aiVault.deleteSession({
-              agent: session.agent,
-              sessionId: session.sessionId,
-              filePath: session.filePath,
-              executionHostId: session.executionHostId,
-              ...(pairingRevision !== undefined
-                ? { expectedEnvironmentPairingRevision: pairingRevision }
-                : {})
-            })
+          requestDelete: () => requestTranscriptDelete(session, pairingRevision)
         })
         if (
           result.outcome === 'rejected' &&
@@ -179,7 +215,7 @@ export function useAiVaultSessionDeleteAction({
     [confirm, refresh, onDeleted, deleteChat]
   )
 
-  return useCallback(
+  const requestDelete = useCallback(
     async (session: AiVaultSession) => {
       // One flow per row: repeated clicks during a slow host check must not stack dialogs.
       if (pendingSessionIds.current.has(session.id)) {
@@ -194,4 +230,47 @@ export function useAiVaultSessionDeleteAction({
     },
     [runDelete]
   )
+
+  const deleteConfirmedChat = useDeleteOrcaChat('confirmed-batch')
+  const deleteConfirmedSession = useCallback(
+    async (session: AiVaultSession): Promise<boolean> => {
+      if (pendingSessionIds.current.has(session.id)) {
+        return false
+      }
+      pendingSessionIds.current.add(session.id)
+      const remove = async (): Promise<boolean> => {
+        const { environmentId, pairingRevision } = aiVaultSessionDeleteTarget(session)
+        if (environmentId && pairingRevision === undefined) {
+          return false
+        }
+        if (
+          environmentId &&
+          !session.structuredSession &&
+          !(await runtimeEnvironmentSupportsCapability(
+            environmentId,
+            AI_VAULT_DELETE_SESSION_RUNTIME_CAPABILITY
+          ).catch(() => true))
+        ) {
+          return false
+        }
+        // Never close a running terminal to release a lock during bulk cleanup.
+        const deleted = session.structuredSession
+          ? await deleteConfirmedChat({
+              hostId: session.executionHostId,
+              sessionId: session.structuredSession.sessionId,
+              pairingRevision
+            })
+          : (await requestTranscriptDelete(session, pairingRevision)).outcome === 'deleted'
+        if (deleted) {
+          forgetAiVaultSessionResult(session.id)
+          onDeleted?.(session)
+        }
+        return deleted
+      }
+      return remove().finally(() => pendingSessionIds.current.delete(session.id))
+    },
+    [deleteConfirmedChat, onDeleted]
+  )
+
+  return { requestDelete, deleteConfirmedSession }
 }

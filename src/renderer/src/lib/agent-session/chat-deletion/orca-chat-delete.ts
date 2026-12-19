@@ -39,7 +39,7 @@ function runtimeEnvironmentOf(hostId: ExecutionHostId): string | null {
   return host?.kind === 'runtime' ? host.environmentId : null
 }
 
-function hostUpdateReason(hostLabel: string, t: Translate = translate): string {
+export function orcaChatHostUpdateReason(hostLabel: string, t: Translate = translate): string {
   return t('chats.delete.updateHost', 'Update {{host}} to delete chats', { host: hostLabel })
 }
 
@@ -56,14 +56,17 @@ export function useOrcaChatDeleteHostReason(hostId: ExecutionHostId): string | n
     const capabilities = environmentId ? lastVerifiedRuntimeStatus(entry)?.capabilities : null
     return capabilities ? !capabilities.includes(AGENT_SESSION_DELETE_RUNTIME_CAPABILITY) : false
   })
-  return lacksDelete ? hostUpdateReason(label) : null
+  return lacksDelete ? orcaChatHostUpdateReason(label) : null
 }
 
-/** Confirms, unless the owner chose not to be asked, then deletes on the chat's host. True once deleted. */
-export function useDeleteOrcaChat(): (target: OrcaChatDeleteTarget) => Promise<boolean> {
+/** The batch caller owns both the confirmation and the result summary. */
+export function useDeleteOrcaChat(
+  mode: 'single' | 'confirmed-batch' = 'single'
+): (target: OrcaChatDeleteTarget) => Promise<boolean> {
   const confirm = useConfirmationDialog()
   return useCallback(
     async (target) => {
+      const single = mode === 'single'
       const state = useAppStore.getState()
       const environmentId = runtimeEnvironmentOf(target.hostId)
       const hostLabel = environmentId ? selectExecutionHostDisplayLabel(state, target.hostId) : null
@@ -80,7 +83,9 @@ export function useDeleteOrcaChat(): (target: OrcaChatDeleteTarget) => Promise<b
         : undefined
       if (environmentId && pairingRevision === undefined) {
         // No pairing to pin (the row's was replaced by another machine, or none is known yet).
-        toast.error(translate('chats.delete.failed', "Couldn't delete the chat"))
+        if (single) {
+          toast.error(translate('chats.delete.failed', "Couldn't delete the chat"))
+        }
         return false
       }
       if (
@@ -91,10 +96,12 @@ export function useDeleteOrcaChat(): (target: OrcaChatDeleteTarget) => Promise<b
           AGENT_SESSION_DELETE_RUNTIME_CAPABILITY
         ).catch(() => true))
       ) {
-        toast.error(hostUpdateReason(hostLabel))
+        if (single) {
+          toast.error(orcaChatHostUpdateReason(hostLabel))
+        }
         return false
       }
-      if (!state.settings?.skipDeleteChatConfirm) {
+      if (single && !state.settings?.skipDeleteChatConfirm) {
         const confirmed = await confirm({
           title: translate('chats.delete.title', 'Delete this chat?'),
           description: hostLabel
@@ -135,12 +142,16 @@ export function useDeleteOrcaChat(): (target: OrcaChatDeleteTarget) => Promise<b
         if (result.outcome === 'deleted' || result.reason === 'not-found') {
           return true
         }
-        toast.error(orcaChatDeleteRefusalText(translate, result.reason))
+        if (single) {
+          toast.error(orcaChatDeleteRefusalText(translate, result.reason))
+        }
       } catch {
-        toast.error(translate('chats.delete.failed', "Couldn't delete the chat"))
+        if (single) {
+          toast.error(translate('chats.delete.failed', "Couldn't delete the chat"))
+        }
       }
       return false
     },
-    [confirm]
+    [confirm, mode]
   )
 }

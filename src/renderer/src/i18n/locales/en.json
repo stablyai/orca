@@ -27873,6 +27873,20 @@
     }
   },
   "aiVault": {
+    "bulk": {
+      "select": "Select",
+      "all": "Select all deletable sessions in the current list",
+      "selected": "{{count}} selected",
+      "pick": "Select {{title}}",
+      "open": "Close this session before selecting it.",
+      "title_one": "Delete {{count}} session?",
+      "title_other": "Delete {{count}} sessions?",
+      "warning": "Deleted terminal sessions can no longer be resumed from the agent’s command line. This can’t be undone.",
+      "progress": "Deleting {{current}} of {{total}}…",
+      "success_one": "Deleted {{count}} session",
+      "success_other": "Deleted {{count}} sessions",
+      "partial": "Deleted {{deleted}} of {{total}} sessions. {{remaining}} could not be deleted."
+    },
     "sessionAccount": "Account",
     "sessionAccountUnknown": "Unknown",
     "antigravityReferenceDescription": "Continues in a new Antigravity CLI conversation using this transcript as a reference.",
