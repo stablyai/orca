@@ -306,3 +306,45 @@ describe('ACP form defaults', () => {
     ])
   })
 })
+
+describe('ACP form choice lists longer than the card shows', () => {
+  const regionForm = (choiceCount: number, extra: Record<string, unknown> = {}) => ({
+    mode: 'form',
+    message: 'Pick a region',
+    requestedSchema: {
+      properties: {
+        region: {
+          type: 'string',
+          enum: Array.from({ length: choiceCount }, (_, index) => `region-${index + 1}`)
+        },
+        ...extra
+      },
+      required: ['region']
+    }
+  })
+
+  it('refuses a form whose choices past the card limit could never be picked', () => {
+    expect(() => acpFormElicitationPresentation(regionForm(64))).not.toThrow()
+    expect(() => acpFormElicitationPresentation(regionForm(65))).toThrow(
+      'Unsupported ACP elicitation form'
+    )
+  })
+
+  it('refuses a long choice list even when it sits past the questions the card shows', () => {
+    const textFields = Object.fromEntries(
+      ['name', 'email', 'team', 'role'].map((key) => [key, { type: 'string' }])
+    )
+    const form = regionForm(65)
+    form.requestedSchema.properties = { ...textFields, ...form.requestedSchema.properties }
+    expect(() => acpFormElicitationPresentation(form)).toThrow('Unsupported ACP elicitation form')
+  })
+
+  it('shows a long choice list when the person can type a value instead', () => {
+    // Copilot and Devin take typed text as the field's value.
+    expect(() => acpFormElicitationPresentation(regionForm(65), { writeIns: true })).not.toThrow()
+    // A text companion takes the value the list could not show.
+    const withCompanion = regionForm(65, { region_other: { type: 'string' } })
+    withCompanion.requestedSchema.required = []
+    expect(() => acpFormElicitationPresentation(withCompanion)).not.toThrow()
+  })
+})

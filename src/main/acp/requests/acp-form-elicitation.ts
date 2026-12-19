@@ -215,12 +215,28 @@ export function acpFormElicitationPresentation(
   if (keys.length === 0) {
     throw unsupportedForm()
   }
+  // A text companion already carries typed text, which the choice field's schema would reject.
+  const hasWriteIn = (key: string): boolean =>
+    writeIns && !otherKeys.has(key) && properties[key]!.type !== 'boolean'
+  // The card lists only the first MAX_JOURNAL_PROMPT_OPTIONS choices. With no box to type a value
+  // in, a choice past them could never be picked, so the form is not one the card can show.
+  // Every field is checked, including ones past the questions shown, so field order cannot hide one.
+  for (const key of keys) {
+    const choices = fieldChoices(properties[key]!, otherKeys.has(key), otherChoiceKeys.has(key))
+    if (
+      choices &&
+      choices.length > MAX_JOURNAL_PROMPT_OPTIONS &&
+      !otherKeys.has(key) &&
+      !hasWriteIn(key)
+    ) {
+      throw unsupportedForm()
+    }
+  }
   const fields: Field[] = keys.slice(0, MAX_JOURNAL_GROUPED_PROMPT_QUESTIONS).map((key, index) => {
     const property = properties[key]!
     const otherKey = otherKeys.get(key)
     const choices = fieldChoices(property, otherKey !== undefined, otherChoiceKeys.has(key))
-    // A text companion already carries typed text, which the choice field's schema would reject.
-    const writeIn = writeIns && !otherKey && property.type !== 'boolean'
+    const writeIn = hasWriteIn(key)
     const id = `q${index + 1}`
     const defaults = defaultChoiceValues(property)
     const ownText = [property.title, property.description].filter(Boolean)
