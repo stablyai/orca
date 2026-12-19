@@ -66,6 +66,7 @@ export function buildDiffHunk(lines: string[], startLine: number, endLine: numbe
 async function dispatchToAgent(to: string, args: Record<string, unknown>): Promise<string | null> {
   let failure: string | null = null
   let messageId = ''
+  let held = false
   try {
     const result = await window.api.plugins.invokeCommand({
       ...PLUGIN_COMMAND,
@@ -74,6 +75,7 @@ async function dispatchToAgent(to: string, args: Record<string, unknown>): Promi
     if (typeof result === 'object' && result !== null && 'error' in result) {
       failure = typeof result.error === 'string' ? result.error : null
     }
+    held = typeof result === 'object' && result !== null && 'held' in result
     if (typeof result === 'object' && result !== null && 'messageId' in result) {
       messageId = typeof result.messageId === 'string' ? result.messageId : ''
     }
@@ -86,6 +88,17 @@ async function dispatchToAgent(to: string, args: Record<string, unknown>): Promi
       { description: failure }
     )
     return null
+  }
+  // Saved by the worker but not delivered yet; the Inbox shows it until it is.
+  if (held) {
+    toast.message(
+      translate(
+        'auto.components.diff.comments.factoryHeld',
+        'Not delivered to {{value0}} yet. Check the Factory Inbox.',
+        { value0: to }
+      )
+    )
+    return messageId
   }
   toast.success(
     translate('auto.components.diff.comments.factorySent', 'Sent to {{value0}}', { value0: to })

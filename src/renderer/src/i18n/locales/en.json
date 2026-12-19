@@ -20600,6 +20600,7 @@
           "restoreDraft": "Restore",
           "discardDraft": "Discard",
           "factorySendFailed": "Could not send to the agent",
+          "factoryHeld": "Not delivered to {{value0}} yet. Check the Factory Inbox.",
           "factorySent": "Sent to {{value0}}",
           "ReviewBundle": {
             "send": "Send Review Bundle ({{value0}})",

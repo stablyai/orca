@@ -49067,13 +49067,195 @@ async function readReviewState(root, paths) {
     )
   };
 }
+
+// src/packages/quibo/src/bridge/outbox.ts
+import { randomUUID } from "node:crypto";
+var OutboxError = class extends Error {
+};
+var MAX_ENTRIES = 100;
+var MIN_RETRY_MS = 1e3;
+var MAX_RETRY_MS = 6e3;
+function createOutbox({
+  store,
+  connect
+}) {
+  let entries = [];
+  let loading;
+  let saving = Promise.resolve();
+  let running = null;
+  let timer;
+  let delay2 = MIN_RETRY_MS;
+  let offline = false;
+  let stopped = false;
+  const sentIds = /* @__PURE__ */ new Map();
+  function load() {
+    loading ??= store.load().then(
+      (saved) => {
+        entries = (Array.isArray(saved) ? saved : []).map(
+          (entry) => entry.state === "sending" ? { ...entry, state: "uncertain" } : entry
+        );
+      },
+      (error62) => {
+        loading = void 0;
+        throw error62;
+      }
+    );
+    return loading;
+  }
+  function persist() {
+    saving = saving.catch(() => {
+    }).then(() => store.save(entries.map((entry) => ({ ...entry }))));
+    return saving;
+  }
+  const remove = (entry) => {
+    entries = entries.filter((other) => other !== entry);
+  };
+  async function deliver(client, entry) {
+    entry.state = "sending";
+    try {
+      await persist();
+    } catch (error62) {
+      entry.state = "queued";
+      throw error62;
+    }
+    const { message } = entry;
+    try {
+      if (message.kind === "send") {
+        const { kind: _, ...outgoing } = message;
+        sentIds.set(entry.id, String((await client.sendMessage(outgoing)).id));
+      } else {
+        await client.reply(message.replyTo, message.text);
+      }
+      remove(entry);
+    } catch (error62) {
+      if (error62 instanceof McpToolError) {
+        entry.state = "failed";
+        entry.error = error62.message;
+      } else {
+        entry.state = "uncertain";
+      }
+    }
+    await persist().catch(() => {
+    });
+  }
+  async function drain() {
+    await load();
+    const unreachable = /* @__PURE__ */ new Set();
+    for (; ; ) {
+      const entry = entries.find((next) => next.state === "queued" && !unreachable.has(next.root));
+      if (!entry) {
+        return;
+      }
+      let client;
+      try {
+        client = await connect(entry.root);
+      } catch {
+        offline = true;
+        unreachable.add(entry.root);
+        continue;
+      }
+      offline = false;
+      try {
+        if (entries.includes(entry)) {
+          await deliver(client, entry);
+        }
+      } catch {
+        unreachable.add(entry.root);
+      } finally {
+        await client.close().catch(() => {
+        });
+      }
+    }
+  }
+  function schedule() {
+    clearTimeout(timer);
+    if (stopped || !entries.some((entry) => entry.state === "queued")) {
+      delay2 = MIN_RETRY_MS;
+      offline = false;
+      return;
+    }
+    timer = setTimeout(() => void flush().catch(() => {
+    }), delay2);
+    timer.unref?.();
+    delay2 = Math.min(delay2 * 2, MAX_RETRY_MS);
+  }
+  function flush() {
+    running ??= drain().finally(() => {
+      running = null;
+      schedule();
+    });
+    return running;
+  }
+  return {
+    flush,
+    async submit(root, message) {
+      await load();
+      if (entries.length >= MAX_ENTRIES) {
+        throw new OutboxError("Too many messages are waiting. Send or discard some first.");
+      }
+      const backlog = entries.some((other) => other.root === root && other.state === "queued");
+      const entry = { id: randomUUID(), root, message, state: "queued" };
+      entries.push(entry);
+      try {
+        await persist();
+      } catch {
+        remove(entry);
+        throw new OutboxError("Could not save the message, so it was not sent.");
+      }
+      const flushed = flush().catch(() => {
+      });
+      if (!backlog) {
+        await flushed;
+      }
+      const messageId = sentIds.get(entry.id) ?? null;
+      sentIds.clear();
+      if (!entries.includes(entry)) {
+        return { status: "sent", messageId };
+      }
+      if (entry.state === "failed") {
+        remove(entry);
+        await persist().catch(() => {
+        });
+        return { status: "failed", error: entry.error ?? "The server rejected the message" };
+      }
+      return { status: entry.state === "uncertain" ? "uncertain" : "queued" };
+    },
+    async status() {
+      await load();
+      const queued = entries.some((entry) => entry.state === "queued");
+      return { reconnecting: offline && queued, entries: entries.map((entry) => ({ ...entry })) };
+    },
+    async resolve(id, action) {
+      await load();
+      const entry = entries.find((other) => other.id === id);
+      if (!entry || entry.state === "sending") {
+        return;
+      }
+      if (action === "discard") {
+        remove(entry);
+      } else {
+        entry.state = "queued";
+        delete entry.error;
+      }
+      await persist();
+      void flush().catch(() => {
+      });
+    },
+    stop() {
+      stopped = true;
+      clearTimeout(timer);
+    }
+  };
+}
 export {
   HubConfigError,
   McpToolError,
+  OutboxError,
   PgReaderError,
   connectMessagesClient,
   createFetchScheduler,
   createFixtureReader,
+  createOutbox,
   createPanelRunner,
   createPgFeed,
   createPgReader,
