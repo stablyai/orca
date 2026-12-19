@@ -37,6 +37,9 @@ function restoredNotice(reasons: SessionRestoredBannerPaneReasons, paneId: numbe
     : SESSION_RESTORED_BANNER_TEXT
 }
 
+/** A covered pane's header takes the cover's surface polarity and, when set, its background. */
+export type CoveredPaneHeader = { surface: 'light' | 'dark'; titleBg?: string }
+
 type TerminalPaneHeaderOverlayProps = {
   tabId: string
   worktreeId: string
@@ -49,7 +52,8 @@ type TerminalPaneHeaderOverlayProps = {
   /** Reserved title row with derived title and actions, keeping controls clear of row-one TUI content. */
   hasPaneHeader: boolean
   activePaneId: number | null | undefined
-  chatPaneHeader?: { paneId: number; surface: 'light' | 'dark'; titleBg?: string } | null
+  /** Headers of panes drawn over by a cover (native chat, TSP surface), keyed by pane id: they follow the cover, not the terminal. */
+  coveredPaneHeaders?: ReadonlyMap<number, CoveredPaneHeader>
   panes: readonly ManagedPane[]
   paneTitles: Readonly<Record<number, string>>
   /** Pane headers cover the pane's restore banner, so they carry its notice instead. */
@@ -95,7 +99,7 @@ export default function TerminalPaneHeaderOverlay({
   paneCount,
   hasPaneHeader,
   activePaneId,
-  chatPaneHeader = null,
+  coveredPaneHeaders,
   panes,
   paneTitles,
   sessionRestoredBannerPaneIds,
@@ -143,7 +147,7 @@ export default function TerminalPaneHeaderOverlay({
     const isEditing = renamingPaneId === pane.id
     const overlayRect = paneTitleOverlayRects[pane.id]
     const isActivePane = activePaneId === pane.id
-    const chatHeader = chatPaneHeader?.paneId === pane.id ? chatPaneHeader : null
+    const coverHeader = coveredPaneHeaders?.get(pane.id)
     const isChromeless = showAlwaysOnHeaders && !title && !isEditing && !hasPaneHeader
     const showHeader =
       overlayRect && (showAlwaysOnHeaders || hasPaneHeader || Boolean(title) || isEditing)
@@ -163,7 +167,7 @@ export default function TerminalPaneHeaderOverlay({
         data-terminal-tab-id={tabId}
         data-pane-title-leaf-id={pane.leafId}
         data-pane-prevent-terminal-focus=""
-        data-pane-title-surface={chatHeader?.surface}
+        data-pane-title-surface={coverHeader?.surface}
         {...(isActivePane ? { 'data-active-pane': '' } : {})}
         {...(isChromeless ? { 'data-chromeless': '' } : {})}
         {...(isEditing ? { 'data-editing': '' } : {})}
@@ -182,7 +186,7 @@ export default function TerminalPaneHeaderOverlay({
           left: overlayRect.left,
           top: overlayRect.top,
           width: overlayRect.width,
-          ['--orca-pane-title-bg' as string]: chatHeader?.titleBg
+          ['--orca-pane-title-bg' as string]: coverHeader?.titleBg
         }}
       >
         {isEditing ? (

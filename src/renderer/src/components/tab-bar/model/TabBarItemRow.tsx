@@ -43,6 +43,7 @@ import { useBotPinRule } from '@/lib/bot-host-status'
 import { sideChatPinRefusedByRule } from '@/store/slices/tabs/bot-side-chat-pin-rule'
 import { hostlessChatsAreLocal } from '@/lib/workspace/ownership/recorded-workspace-owner'
 import { BotAvatar } from '../../bots/BotAvatar'
+import { useTspTabDisplayTitle } from '../../terminal-pane/tsp/tsp-pane-host-registry'
 import { BotGroupTabIcon, useBotGroupTabInfo } from '../../bots/BotGroupTabIcon'
 import { formatSimulatorTabLabel } from '@/lib/simulator/tabs/simulator-tab-label'
 import { botGroupRoomSessions } from '@/lib/bot-group-room-sessions'
@@ -104,10 +105,10 @@ function TabBarItemRow({
   gitStatus
 }: TabBarItemRowProps): React.JSX.Element {
   const t = useTranslate()
-  const liveTerminalTitle = useLiveTerminalTabTitle(
-    item.type === 'terminal' ? item.id : null,
-    item.type === 'terminal' ? item.data.title : ''
-  )
+  const terminalTabId = item.type === 'terminal' ? item.id : null
+  const terminalTitle = item.type === 'terminal' ? item.data.title : ''
+  const liveRawTerminalTitle = useLiveTerminalTabTitle(terminalTabId, terminalTitle)
+  const liveTerminalTitle = useTspTabDisplayTitle(terminalTabId, liveRawTerminalTitle)
   const hasLiveLabel =
     item.type === 'agent-session' || item.type === 'room' || item.type === 'simulator'
   const liveTabLabel = useLiveTabLabel(
@@ -226,7 +227,7 @@ function TabBarItemRow({
           generatedTabTitlesEnabled,
           terminalDisambiguation
         )}
-        signalTitle={effectiveItem.data.title}
+        signalTitle={liveRawTerminalTitle}
         canToggleViewMode={canToggleViewMode}
         isChatView={isChatView}
         onToggleViewMode={viewModeTabId ? () => actions.toggleViewMode(viewModeTabId) : undefined}

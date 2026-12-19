@@ -6,6 +6,7 @@ import type { TerminalIdleCursorReset } from '../emulation/terminal-idle-cursor-
 import type { TerminalStreamPosition } from '../pty-transport/delivery/terminal-stream-position'
 import type { PtyDataMeta } from '../pty-transport/delivery/pty-dispatcher'
 import type { PanePredictiveEchoController } from './predictive-echo/pane-predictive-echo-controller'
+import type { TerminalTspPaneHost } from '../tsp/terminal-tsp-pane-host'
 
 // Extracted installers share the closure’s mutable bindings through this bag without changing call order.
 export type ConnectPanePtySession = {
@@ -33,6 +34,9 @@ export type ConnectPanePtySession = {
   ) => string | null
   admitRecoveryBytes: (data: string) => string
   predictiveEcho?: PanePredictiveEchoController
+  /** Native program surfaces (TSP) for this pane; absent until installed. */
+  tspPaneHost?: TerminalTspPaneHost
+  disposeTspPaneHost?: () => void
   // oxlint-disable-next-line typescript/no-explicit-any -- session bag for mechanical extract
   [key: string]: any
 }
