@@ -1,3 +1,5 @@
+import { usesModelSpecificAcpEfforts } from '../../../shared/agent-session/options/model-catalog/agent-model-catalog-ownership'
+import { qoderCnModelPairs } from '../../../shared/agent-session/options/model-catalog/qoder-cn-models'
 import type { AgentSessionModelOption } from '../../../shared/agent-session/options/model-catalog/agent-session-model-option'
 import { structuredModelEfforts } from '../../../shared/agent-session/options/model-catalog/structured-agent-session-discovered-model'
 import type {
@@ -11,24 +13,36 @@ export function mergedAgentModelCatalogModels(
   discovered: AgentModelCatalogListing | null,
   live: AgentModelCatalogListing | null,
   configured: AgentModelCatalogConfiguredDefault | null,
-  modelSpecificEfforts = false
+  agent: string
 ): AgentSessionModelOption[] {
   const liveIsNewer = live !== null && (discovered === null || live.at >= discovered.at)
   const newer = liveIsNewer ? live : discovered
-  const older = liveIsNewer ? discovered : live
+  const modelSpecificEfforts = usesModelSpecificAcpEfforts(agent)
+  // Keep the newer ID. A probe name can still resolve in a new chat if its old key stopped working.
+  let aliases: Map<string, AgentSessionModelOption> | undefined
+  if (agent === 'qoder-cn' && discovered && live) {
+    aliases = new Map()
+    for (const [probe, chat] of qoderCnModelPairs(discovered.models, live.models)) {
+      aliases.set(liveIsNewer ? chat.id : probe.id, liveIsNewer ? probe : chat)
+    }
+  }
   return (newer?.models ?? []).map((model) => {
-    const listed = discovered?.models.find((entry) => entry.id === model.id)
-    const reported = live?.models.find((entry) => entry.id === model.id)
-    const olderModel = older?.models.find((entry) => entry.id === model.id)
+    const alias = aliases?.get(model.id)
+    const listed =
+      liveIsNewer && alias ? alias : discovered?.models.find((entry) => entry.id === model.id)
+    const reported =
+      !liveIsNewer && alias ? alias : live?.models.find((entry) => entry.id === model.id)
+    const olderModel = liveIsNewer ? listed : reported
     const olderEfforts = olderModel?.efforts ?? []
-    const runsConfigured =
-      configured?.modelId === model.id || configured?.sameModelIds?.includes(model.id) === true
+    const isConfigured =
+      configured?.modelId === model.id || (alias !== undefined && configured?.modelId === alias.id)
+    const runsConfigured = isConfigured || configured?.sameModelIds?.includes(model.id) === true
     const configuredEffort = runsConfigured ? configured?.effort : undefined
     const offersConfigured = (menu: AgentSessionModelOption['efforts']): boolean =>
       menu.some((choice) => choice.value === configuredEffort)
     // Coarser probe menus must not discard a chat-confirmed effort unless a newer chat menu does.
     const keepsChatMenu =
-      older === live && !offersConfigured(model.efforts) && offersConfigured(olderEfforts)
+      !liveIsNewer && !offersConfigured(model.efforts) && offersConfigured(olderEfforts)
     // Chat-only levels belong to the menu they came with.
     const {
       efforts: keptEfforts,
@@ -62,12 +76,13 @@ export function mergedAgentModelCatalogModels(
     } = model
     return {
       ...rest,
+      ...(!liveIsNewer && alias ? { resolvedModel: alias.id } : {}),
       ...(chatEfforts && efforts === keptEfforts ? { chatEfforts } : {}),
       // Efforts stay unknown only when neither listing knows this model's menu.
       ...(effortsKnown === false ? { effortsKnown } : {}),
       // Without discovery/configuration, live flags are the only available default evidence.
       isDefault: configured
-        ? model.id === configured.modelId
+        ? isConfigured
         : discovered
           ? listed?.isDefault === true
           : model.isDefault,

@@ -23,6 +23,7 @@ import {
 } from '../../../../../../../shared/native-chat/input/session-options/native-chat-session-option-labels'
 import { translate } from '@/i18n/i18n'
 import type { Translate } from '@/i18n/use-translate'
+import { liveHarnessModels } from './native-chat-harness-switcher-models'
 import { codexPickerOffersEffort } from './native-chat-harness-switcher-effort'
 
 /** Composer-side summary of a picked target agent before the next send commits the switch. */
@@ -148,11 +149,10 @@ function mergeLiveActiveCatalog(
           .filter((choice) => choice.value !== 'default')
           .map(toChoice)
       : []
-  const currentValue = liveModel.fallbackModel ?? liveModel.kind.currentValue
   const buildLiveOption = (
-    choice: (typeof liveModel.kind.choices)[number]
+    choice: (typeof liveModel.kind.choices)[number],
+    isCurrent: boolean
   ): AgentSessionModelOption => {
-    const isCurrent = choice.value === currentValue
     return {
       id: choice.value,
       label: choice.label,
@@ -168,21 +168,23 @@ function mergeLiveActiveCatalog(
       ...(isCurrent && serviceTiers.length > 0 ? { serviceTiers } : {})
     }
   }
+  const models = liveHarnessModels(
+    entry,
+    liveModel.kind.choices,
+    liveModel.fallbackModel ?? liveModel.kind.currentValue,
+    buildLiveOption
+  )
   if (entry.catalog.origin !== 'unknown') {
-    const existingIds = new Set(entry.catalog.models.map((row) => row.id))
-    const extras = liveModel.kind.choices
-      .filter((choice) => choice.value.length > 0 && !existingIds.has(choice.value))
-      .map(buildLiveOption)
-    return extras.length === 0
+    return entry.catalog.models === models
       ? entry
-      : { ...entry, catalog: { ...entry.catalog, models: [...entry.catalog.models, ...extras] } }
+      : { ...entry, catalog: { ...entry.catalog, models } }
   }
   return {
     ...entry,
     catalog: {
       origin: 'live-session',
       fetchedAt: 0,
-      models: liveModel.kind.choices.map(buildLiveOption)
+      models
     },
     catalogRead: 'settled'
   }
