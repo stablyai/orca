@@ -1,3 +1,4 @@
+import { changesAudience, pendingAudience, trackAudience } from './android-audience'
 import type { OnboardingProgress } from '../../../../shared/orca-profiles/persisted-ui-state-types'
 import { normalizeFeatureTipIds } from '../../../../shared/feature-education/feature-tips'
 import { DEFAULT_STATUS_BAR_ITEMS } from '../../../../shared/status-bar/status-bar-defaults'
@@ -20,7 +21,7 @@ import {
   type FeatureInteractionOperations
 } from '../../applying-settings/feature-interaction-recording'
 
-import type { StoreRuntimeState } from '../store-runtime-state'
+import type { ProfilePreferencesRuntime } from './profile-preferences-runtime'
 import { persistGithubCache } from '../github-cache/github-cache-persistence'
 import type { WriteSchedulingOperations } from '../profile-writing/write-scheduling'
 import { scheduleSave } from '../profile-writing/write-scheduling'
@@ -30,27 +31,6 @@ import {
   type SwitchWrites
 } from './settings-flush-rollback'
 import { bumpLocalWorktreeScanGeneration } from '../../../workspaces/catalog/local-worktree-scan-generation'
-
-type ProfilePreferencesRuntime = Pick<
-  StoreRuntimeState,
-  | 'activeViewPreference'
-  | 'dataFile'
-  | 'githubCacheDirty'
-  | 'githubCachePersistedAt'
-  | 'githubCacheLegacyFileHash'
-  | 'githubCachePersistenceDisabled'
-  | 'githubCachePersistTimer'
-  | 'githubCacheRetryDelayMs'
-  | 'githubCacheWriteListeners'
-  | 'profileMaintenancePending'
-  | 'quitFlushStarted'
-  | 'writesFrozen'
-  | 'protectedSecrets'
-  | 'runDurableMutation'
-  | 'settingsChangeListeners'
-  | 'state'
-  | 'uiChangeListeners'
->
 
 const profilePreferencesContext = Symbol('ProfilePreferences')
 type ProfilePreferencesContext = {
@@ -72,6 +52,10 @@ export class ProfilePreferences {
 
   getSettings(): GlobalSettings {
     return this[profilePreferencesContext].runtime.state.settings
+  }
+
+  getPendingAndroidAudienceBaseline() {
+    return pendingAudience(this[profilePreferencesContext].runtime)
   }
 
   onSettingsChanged(
@@ -98,12 +82,14 @@ export class ProfilePreferences {
   ): GlobalSettings {
     const { runtime, scheduling, switchWrites } = this[profilePreferencesContext]
     const ui = runtime.state.ui
+    const previous = runtime.state.settings
     return updateSettingsOperation(
       {
         state: runtime.state,
         bumpLocalWorktreeScanGeneration,
         removeRetainedBlob: (slot) => runtime.protectedSecrets.removeRetainedBlob(slot),
         scheduleSave: () => {
+          trackAudience(runtime, previous, updates)
           recordSwitchWrites(switchWrites, updates)
           scheduleSave(scheduling, ui === runtime.state.ui ? ['settings'] : ['settings', 'ui'])
         },
@@ -163,7 +149,8 @@ export class ProfilePreferences {
             }
           }
         },
-        rollbackOnIndeterminate: 'agentCliUpdateMode' in updates || enablingRail
+        rollbackOnIndeterminate:
+          'agentCliUpdateMode' in updates || enablingRail || changesAudience(updates)
       }
     })
     publishLiveChanges(options.originWebContentsId)

@@ -30777,6 +30777,32 @@
     }
   },
   "emulator": {
+    "apk": {
+      "invalid": "Drop one APK file, up to 512 MiB.",
+      "busy": "Wait for the current APK install to finish.",
+      "upload": "Uploading {{file}}…",
+      "install": "Installing {{file}}…",
+      "done": "Installed {{file}}."
+    },
+    "share": {
+      "group": "Shared devices",
+      "confirm": "Share this device through {{hub}}?",
+      "audience": "Other desktops paired with this server can view the screen, control the device and install APKs until you stop sharing.",
+      "cancel": "Cancel",
+      "hosted": "Hosted on {{host}}",
+      "relayed": "Hosted on {{host}} · shared through {{hub}}",
+      "thisHost": "this computer",
+      "unknownHost": "another paired computer",
+      "with": "Relay through",
+      "wake": "Wake screen",
+      "server": "Paired server",
+      "stop": "Stop sharing",
+      "start": "Share device",
+      "pair": "Pair a host in Settings → Remote Orca Servers.",
+      "failure": "Device sharing failed.",
+      "disconnect": "Disconnect from device",
+      "simulatorAudience": "Desktops paired with this server can view and control this simulator until you stop sharing."
+    },
     "opening": {
       "when": "When opening",
       "description": "Only new emulator tabs on this computer use this setting.",
@@ -30828,6 +30854,7 @@
       "scrcpyServerInvalid": "Downloaded scrcpy server was invalid or truncated."
     },
     "pane": {
+      "disconnected": "The device host disconnected. Reconnect to continue.",
       "listDevicesFailed": "Could not list emulator devices.",
       "noDevices": "No emulator devices found. Add an iOS Simulator in Xcode, or an Android Virtual Device in Android Studio.",
       "startFailed": "Could not start the emulator. Make sure Xcode (iOS) or Android Studio (Android) is set up, then try another device.",
@@ -30847,7 +30874,46 @@
       "running": "Running",
       "starting": "Starting",
       "stopped": "Stopped",
-      "otherOnServer": "Other devices on {{host}}"
+      "otherOnServer": "Other devices on {{host}}",
+      "unavailableDevices": "Unavailable devices",
+      "allowDebugging": "Unlock the phone and allow USB debugging on its screen.",
+      "usbPermissions": "The device host needs USB permissions to access this device.",
+      "streamBusy": "Another Orca instance on the device host is using this device. Connect through that instance or close its stream.",
+      "adbState": "ADB reports this device as {{state}}."
+    },
+    "project": {
+      "refresh": "Refresh requesting workspaces",
+      "match": "Use host default (matching Git projects)",
+      "select": "Selected Git projects",
+      "exact": "Specific hosts and workspaces",
+      "hidden": "Hidden from paired workspace pickers",
+      "requestCount": "Requesting workspaces: {{count}}",
+      "requestSent": "Request sent. The device owner can approve this workspace in Remote Orca servers settings.",
+      "requested": "Requested from {{host}}",
+      "request": "Request device access from {{host}}",
+      "settings": "Emulator sharing",
+      "discovery": "Automatically discover remote devices",
+      "discoveryDetail": "Look for devices offered by paired hosts when the device picker is open.",
+      "autoShare": "Automatically share with matching Git projects",
+      "autoShareDetail": "Offer devices on this computer to paired desktops working on the same Git project. A device-specific choice overrides this default.",
+      "defaultOff": "Use host default (off)",
+      "paired": "All paired desktops"
+    },
+    "host": {
+      "loading": "Loading device settings…",
+      "sharing": "Emulator sharing on {{host}}",
+      "audience": "Who can use this device",
+      "devicesSharedBy": "Devices shared by {{host}}",
+      "devicesSharedHere": "Devices shared by this computer",
+      "refreshDevices": "Refresh",
+      "unavailable": "Unavailable",
+      "relayConsent": "Start a relay from the Orca desktop connected to this device.",
+      "manage": "Manage device sharing on this host",
+      "empty": "Connect an Android device or create a simulator on this host to configure access.",
+      "audienceTrust": "Paired desktop administrators can change these rules. Other hosts report their own project and workspace names. Choose specific hosts to limit access. Stop relays separately on the device owner."
+    },
+    "sharedSimulator": {
+      "textUnavailable": "This text could not be sent to the shared simulator. Clipboard paste is unavailable."
     }
   },
   "ephemeralVm": {

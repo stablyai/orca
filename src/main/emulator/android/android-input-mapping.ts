@@ -48,6 +48,7 @@ const BUTTON_KEYCODES: Record<string, number> = {
   recent: 187,
   overview: 187,
   power: 26,
+  wake: 224,
   lock: 26,
   volume_up: 24,
   volup: 24,

@@ -184,3 +184,7 @@ to you, so an agent never mails with it. Your mailbox stays on your own Orca:
 `worker-list` with `--environment` show that server's records. A server whose Orca
 is too old answers `server_mail_unsupported` and nothing is sent. Pair servers
 with `orca pair` or in Settings.
+
+## Devices on another host
+
+Use `ORCA emulator devices --environment <device-host-or-hub> --json` before assigning a device to a worker. Include the build host and workspace, device owner, relay host (when present), and exact device ID in the handoff. An unavailable or unauthorized device needs owner action. Avoid substituting another device or starting a second publisher. An existing share can be opened with `ORCA emulator attach --environment <host-or-hub> --device <id> --json`. The Android emulator skill covers APK upload, ADB reverse, launch and logcat. In Remote hosts settings, the host picker selects whose inventory and access defaults you are editing. The owner starts a relay to other server clients from its own desktop.

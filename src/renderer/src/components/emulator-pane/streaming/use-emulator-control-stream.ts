@@ -7,34 +7,11 @@ import {
   encodeServeSimTouchFrame,
   type ServeSimTouchFrame
 } from '../../../../../shared/emulator/emulator-touch-frame'
-import { RotateOrientation } from '../../../../../shared/rpc-contract/emulator/emulator-params'
+import { decodeServeSimOrientation } from './decode-serve-sim-orientation'
 import type { EmulatorStreamOrientation } from '../frame/emulator-device-frame-layout'
 
 const RECONNECT_DELAY_MS = 750
 export const KEYBOARD_FRAME_DELAY_MS = 4
-const SERVE_SIM_CONFIG_MESSAGE_TAG = 130
-
-// serve-sim pushes {width, height, orientation} on connect and on every rotate, fold or resize.
-function decodeServeSimOrientation(data: unknown): EmulatorStreamOrientation | undefined {
-  if (!(data instanceof ArrayBuffer)) {
-    return undefined
-  }
-  const bytes = new Uint8Array(data)
-  if (bytes[0] !== SERVE_SIM_CONFIG_MESSAGE_TAG) {
-    return undefined
-  }
-  try {
-    const config: unknown = JSON.parse(new TextDecoder().decode(bytes.subarray(1)))
-    const orientation =
-      typeof config === 'object' && config !== null && 'orientation' in config
-        ? RotateOrientation.safeParse(config.orientation)
-        : undefined
-    return orientation?.success ? orientation.data : undefined
-  } catch {
-    return undefined
-  }
-}
-
 // Android keycode names (see android-input-mapping.ts) for the named keys; others type as text.
 export const ANDROID_KEY_BUTTONS: Readonly<Record<string, string>> = {
   Enter: 'enter',
@@ -62,10 +39,12 @@ export type ScrcpyKeyboard = {
 
 export type EmulatorControlStream = {
   cancelKeyboardFrames: () => void
+  screenOn?: boolean | null
   connected: boolean
   /** Android keys and text for main's scrcpy control socket; null for serve-sim sessions. */
   scrcpyKeyboard: ScrcpyKeyboard | null
   reportedOrientation: EmulatorStreamOrientation | null
+  sendSimulatorText: (text: string) => boolean
   sendKeyboardFrames: (frames: ServeSimKeyboardFrame[]) => boolean
   sendTouch: (touch: ServeSimTouchFrame) => boolean
 }
@@ -76,10 +55,12 @@ export function useEmulatorControlStream(
   enabled: boolean,
   scrcpyDeviceId: string | null = null
 ): EmulatorControlStream {
+  const remoteAndroid = wsUrl?.endsWith('/control.scrcpy') === true
   const wsRef = useRef<WebSocket | null>(null)
   const lastTouchRef = useRef<ServeSimTouchFrame | null>(null)
   const keyboardTimerIdsRef = useRef<Set<number>>(new Set())
   const pressedKeyboardUsagesRef = useRef<Set<number>>(new Set())
+  const [screenOn, setScreenOn] = useState<boolean | null>(null)
   const [connected, setConnected] = useState(false)
   // Keyed by socket URL so a paused socket keeps the last orientation instead of dropping the picture's turn.
   const [reportedConfig, setReportedConfig] = useState<{
@@ -157,6 +138,7 @@ export function useEmulatorControlStream(
 
     const connect = (): void => {
       clearReconnectTimer()
+      setScreenOn(null)
       const ws = new WebSocket(wsUrl)
       ws.binaryType = 'arraybuffer'
       wsRef.current = ws
@@ -169,6 +151,12 @@ export function useEmulatorControlStream(
       }
 
       ws.onmessage = (event) => {
+        if (remoteAndroid && !disposed && wsRef.current === ws) {
+          setScreenOn(
+            event.data === 'screen:on' ? true : event.data === 'screen:off' ? false : null
+          )
+          return
+        }
         const orientation = decodeServeSimOrientation(event.data)
         if (orientation && !disposed && wsRef.current === ws) {
           setReportedConfig({ wsUrl, orientation })
@@ -205,7 +193,8 @@ export function useEmulatorControlStream(
       const touch = lastTouchRef.current
       if (ws?.readyState === WebSocket.OPEN && touch) {
         try {
-          ws.send(encodeServeSimTouchFrame({ ...touch, type: 'end' }))
+          const end = { ...touch, type: 'end' as const }
+          ws.send(remoteAndroid ? JSON.stringify(end) : encodeServeSimTouchFrame(end))
         } catch {}
       }
       lastTouchRef.current = null
@@ -215,12 +204,19 @@ export function useEmulatorControlStream(
       }
       setConnected(false)
     }
-  }, [cancelKeyboardFrames, clearKeyboardTimers, enabled, releasePressedKeyboardUsages, wsUrl])
+  }, [
+    cancelKeyboardFrames,
+    clearKeyboardTimers,
+    enabled,
+    releasePressedKeyboardUsages,
+    remoteAndroid,
+    wsUrl
+  ])
 
   const sendTouch = useCallback(
     (touch: ServeSimTouchFrame): boolean => {
       // The frame only begins touches while it can interact; later phases must still release.
-      if (scrcpyDeviceId) {
+      if (scrcpyDeviceId && !remoteAndroid) {
         window.api.emulator.sendScrcpyTouch({
           deviceId: scrcpyDeviceId,
           type: touch.type,
@@ -234,14 +230,26 @@ export function useEmulatorControlStream(
         return false
       }
       try {
-        ws.send(encodeServeSimTouchFrame(touch))
+        ws.send(remoteAndroid ? JSON.stringify(touch) : encodeServeSimTouchFrame(touch))
         lastTouchRef.current = touch.type === 'end' ? null : touch
         return true
       } catch {
         return false
       }
     },
-    [getOpenSocket, scrcpyDeviceId]
+    [getOpenSocket, remoteAndroid, scrcpyDeviceId]
+  )
+
+  const sendSimulatorText = useCallback(
+    (text: string) => {
+      const ws = getOpenSocket()
+      if (!ws || text.length > 1024) {
+        return false
+      }
+      ws.send(JSON.stringify({ simulatorText: text }))
+      return true
+    },
+    [getOpenSocket]
   )
 
   const sendKeyboardFrames = useCallback(
@@ -269,35 +277,41 @@ export function useEmulatorControlStream(
     [getOpenSocket, sendKeyboardFrameNow]
   )
 
+  const sendKeyboard = useCallback(
+    async (input: Parameters<typeof window.api.emulator.sendScrcpyKeyboard>[0]) => {
+      if (!remoteAndroid) {
+        return window.api.emulator.sendScrcpyKeyboard(input)
+      }
+      const ws = getOpenSocket()
+      if (!ws) {
+        return false
+      }
+      ws.send(JSON.stringify(input))
+      return true
+    },
+    [getOpenSocket, remoteAndroid]
+  )
+
   const scrcpyKeyboard = useMemo<ScrcpyKeyboard | null>(
     () =>
       scrcpyDeviceId
         ? {
             sendKey: (key, shift) =>
-              void window.api.emulator
-                .sendScrcpyKeyboard({ deviceId: scrcpyDeviceId, key, shift })
-                .catch(() => false),
+              void sendKeyboard({ deviceId: scrcpyDeviceId, key, shift }).catch(() => false),
             sendHidKey: ({ usage, shift, text, button }) => {
               const hid = { usage, shift }
-              void window.api.emulator
-                .sendScrcpyKeyboard(
-                  button === undefined
-                    ? { deviceId: scrcpyDeviceId, hid, text: text ?? '' }
-                    : { deviceId: scrcpyDeviceId, hid, key: button, shift }
-                )
-                .catch(() => false)
+              void sendKeyboard(
+                button === undefined
+                  ? { deviceId: scrcpyDeviceId, hid, text: text ?? '' }
+                  : { deviceId: scrcpyDeviceId, hid, key: button, shift }
+              ).catch(() => false)
             },
-            sendText: (text) =>
-              window.api.emulator
-                .sendScrcpyKeyboard({ deviceId: scrcpyDeviceId, text })
-                .catch(() => false),
+            sendText: (text) => sendKeyboard({ deviceId: scrcpyDeviceId, text }).catch(() => false),
             pasteText: (text) =>
-              window.api.emulator
-                .sendScrcpyKeyboard({ deviceId: scrcpyDeviceId, text, paste: true })
-                .catch(() => false)
+              sendKeyboard({ deviceId: scrcpyDeviceId, text, paste: true }).catch(() => false)
           }
         : null,
-    [scrcpyDeviceId]
+    [scrcpyDeviceId, sendKeyboard]
   )
 
   const reportedOrientation =
@@ -306,7 +320,9 @@ export function useEmulatorControlStream(
     cancelKeyboardFrames,
     connected,
     reportedOrientation,
+    screenOn,
     scrcpyKeyboard,
+    sendSimulatorText,
     sendKeyboardFrames,
     sendTouch
   }

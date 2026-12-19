@@ -109,6 +109,25 @@ function agentWorkspace(reusable: boolean, late = false) {
 }
 
 describe('a backend-limited emulator attach', () => {
+  it('refuses both ordinary reuse and explicit selection before switching a denied Android viewer', async () => {
+    const { attach, stopped } = agentWorkspace(true)
+    const androidAudience = {
+      peer: 'viewer',
+      access: () => ({
+        peer: 'viewer',
+        key: 'denied',
+        allowed: () => false,
+        observe: () => () => {}
+      })
+    }
+    for (const device of [undefined, 'emulator-5554']) {
+      await expect(
+        attach.attach({ worktree: 'wt', device, pairedAndroidVideo: true, androidAudience })
+      ).rejects.toThrow('viewer access')
+    }
+    expect(stopped).toEqual([])
+  })
+
   it.each([true, false])(
     "never switches away another backend's session (stream live: %s)",
     async (reusable) => {

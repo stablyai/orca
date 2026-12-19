@@ -31,13 +31,11 @@ export class EmulatorBridge {
   private tearingDown = false
   private readonly backends: EmulatorBackend[]
   private readonly iosBackend: IosEmulatorBackend
-  private readonly androidBackend: AndroidEmulatorBackend
+  readonly androidBackend: AndroidEmulatorBackend
 
   constructor(options: EmulatorBridgeOptions = {}) {
-    this.iosBackend = new IosEmulatorBackend(
-      options,
-      (udid) => this.sessionRegistry.getSession(udid)?.wsUrl ?? null
-    )
+    const socketFor = (id: string) => this.sessionRegistry.getSession(id)?.wsUrl ?? null
+    this.iosBackend = new IosEmulatorBackend(options, socketFor)
     this.androidBackend = new AndroidEmulatorBackend()
     // Register all backends so explicit targets reach their own host-support errors.
     this.backends = [this.iosBackend, this.androidBackend]
@@ -177,6 +175,10 @@ export class EmulatorBridge {
   async type(text: string, opts?: EmulatorTargetOpts, paste = false): Promise<void> {
     const { backend, device } = await this.resolveTarget(opts)
     await backend.type(device, text, paste)
+  }
+
+  typeSharedSimulator(info: EmulatorSessionInfo, text: string): Promise<void> {
+    return this.iosBackend.type(info.deviceUdid, text, false, info.wsUrl)
   }
 
   async syncKeyboardLayout(opts?: EmulatorTargetOpts): Promise<boolean> {

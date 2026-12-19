@@ -1,3 +1,8 @@
+import { AndroidReverseParams } from '../../../../../shared/rpc-contract/emulator/android-reverse-params'
+import { EMULATOR_HOST_SETTINGS_METHODS } from './emulator-host-settings'
+import { PROJECT_ANDROID_METHODS } from './project-android-devices'
+import { sharedAndroidDevices } from '../../../../emulator/android/shared-android-devices'
+import { SHARED_ANDROID_METHODS } from './shared-android-devices'
 import { defineMethod } from '../../core'
 import path from 'node:path'
 import { z } from 'zod'
@@ -38,6 +43,21 @@ const InstallParams = lazyZodSchema(() =>
 )
 
 export const EMULATOR_METHODS = [
+  ...EMULATOR_HOST_SETTINGS_METHODS,
+  defineMethod({
+    name: 'emulator.androidReverse',
+    permission: 'host-admin',
+    share: 'not-shared',
+    params: AndroidReverseParams,
+    handler: async (params, { runtime }) => {
+      if (runtime.requireStore().getSettings().mobileEmulatorEnabled === false) {
+        throw new Error('Mobile emulator support is disabled on this host.')
+      }
+      return runtime.emulatorAndroidReverse(params)
+    }
+  }),
+  ...PROJECT_ANDROID_METHODS,
+  ...SHARED_ANDROID_METHODS,
   defineMethod({
     name: 'emulator.list',
     permission: 'workspace',
@@ -147,7 +167,13 @@ export const EMULATOR_METHODS = [
     permission: 'workspace',
     share: 'not-shared',
     params: EmulatorListDevicesParams,
-    handler: async (params, { runtime }) => runtime.emulatorListDevices(params)
+    handler: async (params, context) => {
+      const local = await context.runtime.emulatorListDevices(params)
+      const scope = context.callerScope?.kind
+      return !params.includeShared || scope === 'bot-share' || scope === 'mobile'
+        ? local
+        : [...local, ...sharedAndroidDevices.list()]
+    }
   }),
   defineMethod({
     name: 'emulator.install',

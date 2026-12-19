@@ -1,3 +1,4 @@
+import { AndroidApkPart } from '../../emulator/android-apk-transfer'
 import { z } from 'zod'
 import { lazyZodSchema } from '../../schema/lazy-zod-schema'
 
@@ -152,8 +153,8 @@ export const AttachParams = lazyZodSchema(() =>
   z.object({
     userInitiated: z.boolean().optional(),
     device: z.string().optional(),
-    /** Only devices of this backend: a paired desktop can show a server's iOS simulators, not its
-     *  Android emulators. Older servers drop it, so their callers still check what attached. */
+    /** Request the paired video transport when the host advertises Android streaming. */
+    pairedAndroidVideo: z.boolean().optional(),
     backend: z.enum(['ios', 'android']).optional(),
     worktree: z.string().optional(),
     focus: z.boolean().optional()
@@ -184,7 +185,7 @@ export const EmulatorUnregisterActiveParams = lazyZodSchema(() =>
 )
 
 export const EmulatorListDevicesParams = lazyZodSchema(() =>
-  z.object({ worktree: z.string().optional() }).partial()
+  z.object({ worktree: z.string().optional(), includeShared: z.boolean().optional() }).partial()
 )
 
 export const EmulatorAvailabilityParams = lazyZodSchema(() =>
@@ -193,4 +194,39 @@ export const EmulatorAvailabilityParams = lazyZodSchema(() =>
 
 export const EmulatorListSimulatorsParams = lazyZodSchema(() =>
   z.object({ worktree: z.string().optional() }).partial()
+)
+
+export const SharedAndroidScreenParams = lazyZodSchema(() =>
+  z.object({ device: z.string(), screenOn: z.boolean().nullable() })
+)
+export const SharedAndroidDeviceParams = lazyZodSchema(() => z.object({ device: z.string() }))
+export const PublishAndroidDeviceParams = lazyZodSchema(() =>
+  z.object({
+    name: z.string().trim().min(1).max(96),
+    backend: z.enum(['android', 'ios']).optional(),
+    apkInstall: z.boolean().optional(),
+    ownerHost: z.string().trim().min(1).max(253).optional()
+  })
+)
+export const SharedAndroidButtonParams = lazyZodSchema(() =>
+  z.object({ device: z.string(), key: z.literal('home') })
+)
+
+export const AndroidApkUploadParams = lazyZodSchema(() =>
+  z.object({ device: z.string().min(1), id: z.uuid(), part: AndroidApkPart })
+)
+export const AndroidApkReceiptParams = lazyZodSchema(() =>
+  z.object({ device: z.string(), request: z.uuid(), error: z.string().max(1024).optional() })
+)
+
+export const AndroidProjectParams = lazyZodSchema(() =>
+  z.object({
+    workspace: z.string().min(1).max(4096),
+    project: z.string().min(1).max(1024).optional()
+  })
+)
+export const AndroidProjectOpenParams = lazyZodSchema(() =>
+  AndroidProjectParams.extend({
+    device: z.string().min(1)
+  })
 )

@@ -1,4 +1,11 @@
 export type EmulatorApi = {
+  deviceShare: (args: {
+    device: string
+    backend?: 'android' | 'ios'
+    action: 'start' | 'status' | 'stop'
+    environment?: string
+    name?: string
+  }) => Promise<string | null>
   onPaneFocus: (callback: (data: { worktreeId: string }) => void) => () => void
   onAutoAttach: (
     callback: (data: {

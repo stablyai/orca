@@ -180,9 +180,29 @@ export async function lock(
     throw createLockError(`Lock file is already being held: ${lockPath}`, 'ELOCKED', filePath)
   }
 
+  return maintainDirectoryLock(lockPath, {
+    filePath,
+    updateMs,
+    onCompromised: options.onCompromised,
+    remove: () => rm(lockPath, { recursive: true, force: true, maxRetries: 3, retryDelay: 25 })
+  })
+}
+
+/** Refresh a directory already acquired by the caller, using its ownership-aware release. */
+export async function maintainDirectoryLock(
+  lockPath: string,
+  options: {
+    filePath: string
+    updateMs: number
+    ownershipPath?: string
+    onCompromised?: (error: Error) => void
+    remove: () => Promise<void>
+  }
+): Promise<FileLockRelease> {
+  const { filePath, updateMs, ownershipPath = lockPath } = options
   let released = false
   let compromised = false
-  const initialStat = await stat(lockPath)
+  const initialStat = await stat(ownershipPath)
   let expectedMtimeMs = initialStat.mtimeMs
   const initialIno = process.platform === 'win32' ? 0 : initialStat.ino
   let refreshTimer: ReturnType<typeof setTimeout> | undefined
@@ -214,7 +234,10 @@ export async function lock(
       }
       void (async () => {
         try {
-          const current = await stat(lockPath)
+          const current = await stat(ownershipPath)
+          if (released || compromised) {
+            return
+          }
           const inoChanged = initialIno > 0 && current.ino > 0 && current.ino !== initialIno
           const mtimeUnexpected = Math.abs(current.mtimeMs - expectedMtimeMs) > MTIME_TOLERANCE_MS
           if (inoChanged || mtimeUnexpected) {
@@ -229,7 +252,7 @@ export async function lock(
           }
           const now = new Date()
           await utimes(lockPath, now, now)
-          expectedMtimeMs = (await stat(lockPath)).mtimeMs
+          expectedMtimeMs = (await stat(ownershipPath)).mtimeMs
           scheduleRefresh()
         } catch (error) {
           const message =
@@ -254,6 +277,6 @@ export async function lock(
     if (compromised) {
       return
     }
-    await rm(lockPath, { recursive: true, force: true, maxRetries: 3, retryDelay: 25 })
+    await options.remove()
   }
 }

@@ -49,6 +49,29 @@ drive the SDK and devices on the host that runs the Orca runtime, including a he
 Orca returns a clear message when the SDK is missing
 (`Android SDK not found. Install Android Studio and set ANDROID_HOME.`).
 
+## Share a phone or running AVD through a paired host
+
+A paired server lists its own authorized USB devices in its workspace’s device picker. Select a device there to connect. To relay a client device to other desktops through a server, open Remote hosts → Emulator sharing on its owner, find its row under **Devices shared by this computer**, choose the relay server, and confirm **Share device**. Choose **Stop sharing** to disconnect relay viewers.
+
+From a local workspace, open the emulator picker and expand **Shared devices**. Each entry names its device host. Selecting a device opens a viewer over the paired connection. Drop a local APK on the viewer to install it. **Disconnect from device** closes your viewer while other desktops can keep using theirs.
+
+On each desktop, open **Settings → Remote Orca servers → Emulator sharing** to configure discovery and automatic sharing with matching Git projects. Choose an Android device, AVD or iOS simulator and select its audience. **All paired desktops** makes it available to clients paired with this host. For narrower access, choose Git projects or specific hosts and workspaces. Request access from the same settings section on the requesting desktop. A trusted desktop administrator can change rules on a paired host, including the administrator requesting access. Leave approval to the user. The device host resolves its own workspaces. For other hosts, Git keys and workspace names are self-reported discovery metadata. Only the paired peer identity is authenticated. Use specific hosts and workspaces when peer identity matters.
+
+Changing a rule disconnects excluded direct Android viewers. A remote direct `--upload` requires a live viewer on that same paired desktop. A CLI attach alone does not start viewing. ADB may finish an install already submitted. Relays have separate owner consent and remain available until stopped on the owner. These rules do not limit existing administrator shell or device commands.
+
+For agent discovery run `ORCA emulator devices --environment <device-host> --from-workspace <full-local-worktree-id> --json`. For a directly attached phone, address the reported device on its host, for example `ORCA emulator button home --environment <device-host> --device <id>`. Use the viewer for touch on a relayed phone.
+
+For an explicit CLI share on the device owner, run
+`ORCA emulator share --environment <hub> --device <local-id> --name "Test phone"`.
+Choose a label that other users can see. Authorized desktops paired with that hub can open
+the device in the hub workspace’s emulator pane and send touch and keyboard input.
+Leave the sharing command running. Press Ctrl+C to remove the device from the hub and
+disconnect its viewers. The USB debugging authorization stays on the device owner.
+
+To install a build from a paired workspace onto your own connected Android device, run
+`ORCA emulator install <relative-apk-path> --on-client --environment <build-host> --worktree <workspace> --device <local-id>`
+on the device owner. The path is relative to the remote worktree.
+
 ## Operations
 
 Use `--json` for agent-driven calls. Unqualified commands target the worktree's active
@@ -89,6 +112,21 @@ commands target it. Pass a selector only to override that or reach a second devi
 - `ORCA emulator devices` is global and lists every backend; the other verbs route to the
   backend that owns the resolved device.
 
+## Choose the host before using ADB
+
+Record the build workspace, the computer running ADB, the optional relay server, and the device ID from that server’s current inventory. A relay ID is temporary and is valid only on the hub that issued it. After a reconnect, list devices again. The owner and build host may be different.
+
+| Task                                                                         | Command                                                                                                        |
+| ---------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------- |
+| Find attached and explicitly relayed devices                                 | `ORCA emulator devices --environment <host-or-hub> --json`                                                     |
+| Open a specific device                                                       | `ORCA emulator attach --environment <host-or-hub> --device <id> --json`                                        |
+| Install an APK from the CLI machine on an attached or relayed Android viewer | `ORCA emulator install ./app-debug.apk --upload --environment <host-or-hub> --device <id> --json`              |
+| List a handset’s ADB reverse mappings                                        | `ORCA emulator reverse --environment <adb-owner> --device <serial> --json`                                     |
+| Reach Metro or another dev server listening on the ADB host                  | `ORCA emulator reverse --environment <adb-owner> --device <serial> --device-port 8081 --host-port 8081 --json` |
+| Remove that mapping                                                          | `ORCA emulator reverse --environment <adb-owner> --device <serial> --device-port 8081 --remove --json`         |
+
+ADB reverse requires host administrator access and works independently of viewer grants. Administrators can expose a TCP service on the ADB owner to the device or remove another project’s mapping. Confirm the service and port with the owner before making changes. If the dev server runs on the build host, arrange the project’s normal connection to it first. A reverse mapping does not tunnel between computers. Record whether the command created the mapping. Remove a mapping only if your run created it and held exclusive use of that device port throughout. ADB removes by port and cannot distinguish a replacement mapping. If another run could have reused the port, leave it in place and coordinate cleanup with the owner. Use the owner and serial for launch, logcat, permission and ADB commands. For a relay-only grant, the viewer and APK upload are available through the hub. Request additional access through Settings when needed.
+
 ## Constraints
 
 - All coordinates are normalized 0..1 with a top-left origin, never pixels. Orca scales them
@@ -104,7 +142,7 @@ commands target it. Pass a selector only to override that or reach a second devi
   `begin`, `move`, or `end`: send `begin`, then any `move` points, then `end`. There is no
   delay or duration field. With a stream Orca follows every point; without one, adb swipes
   straight from the first point to the last. Either way it is one finger, not multi-touch.
-- Run `kill` when you are done. A helper left running holds the device until Orca quits.
+- Stop helpers your run started once its viewers have left. A shared device can have other active viewers.
 
 ## Examples
 

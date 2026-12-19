@@ -1,3 +1,5 @@
+import type { ResolveEmulatorShareSource } from './emulator-device-sharing'
+import { sharedAndroidDevices } from '../../emulator/android/shared-android-devices'
 import { app, ipcMain, session } from 'electron'
 import { installServeSimControlOriginPolicy } from '../../emulator/serve-sim-control-origin'
 import { registerLazyIpcHandleGroup } from '../lazy-ipc-handle-group'
@@ -8,10 +10,12 @@ export const EMULATOR_IPC_CHANNELS = [
   'emulator:frameStreamStop',
   'emulator:videoStreamStart',
   'emulator:videoStreamStop',
+  'emulator:deviceShare',
   'emulator:scrcpyKeyboard'
 ] as const
 
 export function registerLazyEmulatorHandlers(
+  resolveSource: ResolveEmulatorShareSource,
   resolveIosVideoStreamUrl: (deviceId: string) => string | null | undefined,
   androidClipboardSyncEnabled: () => boolean
 ): void {
@@ -45,9 +49,14 @@ export function registerLazyEmulatorHandlers(
       import('./emulator-scrcpy-keyboard'),
       import('../../emulator/paired-emulator-video-url')
     ])
+    const { registerDeviceSharing } = await import('./emulator-device-sharing')
+    registerDeviceSharing(ipc, resolveSource)
     registerEmulatorFrameStreamHandlers(ipc)
     registerEmulatorVideoStreamHandlers(
-      (id, streamUrl) => pairedForwardAvccUrl(streamUrl) ?? resolveIosVideoStreamUrl(id),
+      (id, streamUrl) =>
+        sharedAndroidDevices.ownsUrl(streamUrl)
+          ? streamUrl
+          : (pairedForwardAvccUrl(streamUrl) ?? resolveIosVideoStreamUrl(id)),
       ipc
     )
     registerEmulatorScrcpyKeyboardHandler(ipc)

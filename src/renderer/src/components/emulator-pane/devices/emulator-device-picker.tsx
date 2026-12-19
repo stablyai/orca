@@ -1,4 +1,5 @@
-import { useState } from 'react'
+import { installWindowVisibilityTimeoutPoller } from '@/lib/window-activity/window-visibility-timeout-poller'
+import { useEffect, useEffectEvent, useState } from 'react'
 import { Check, ChevronDown, ChevronRight } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
@@ -20,6 +21,7 @@ type Props = {
   disabled?: boolean
   /** The paired server that runs these devices; null for this computer. */
   serverLabel?: string | null
+  onOpenPicker?: () => Promise<void> | void
   onSelectDevice: (id: string) => void
 }
 
@@ -28,14 +30,30 @@ export function EmulatorDevicePicker({
   selectedUdid,
   disabled,
   serverLabel,
+  onOpenPicker,
   onSelectDevice
 }: Props) {
   const t = useTranslate()
   const [open, setOpen] = useState(false)
   const [search, setSearch] = useState('')
   const [otherOpen, setOtherOpen] = useState(false)
-  const [unavailableOpen, setUnavailableOpen] = useState(false)
-  const groups = groupEmulatorDevices(devices, selectedUdid)
+  const [unavailableOpen, setUnavailableOpen] = useState(true)
+  const [sharedOpen, setSharedOpen] = useState(false)
+  const refresh = useEffectEvent(async () => {
+    await onOpenPicker?.()
+  })
+  useEffect(() => {
+    if (!open) {
+      return undefined
+    }
+    return installWindowVisibilityTimeoutPoller({ run: () => refresh(), getDelayMs: () => 5000 })
+  }, [open])
+  const shared = devices.filter((device) => device.runtime === 'shared' || device.environmentId)
+  const groups = groupEmulatorDevices(
+    devices.filter((device) => device.runtime !== 'shared' && !device.environmentId),
+    selectedUdid
+  )
+  const localHost = serverLabel || t('emulator.share.thisHost', 'this computer')
   const selected = devices.find((device) => device.udid === selectedUdid)
   const chooseLabel = t('emulator.picker.choose', 'Choose emulator')
   const duplicateKeys = new Map<string, number>()
@@ -44,6 +62,37 @@ export function EmulatorDevicePicker({
     duplicateKeys.set(key, (duplicateKeys.get(key) ?? 0) + 1)
   }
   const renderDevice = (device: SimulatorDeviceRow) => {
+    const host =
+      device.runtime === 'shared'
+        ? device.ownerHost || t('emulator.share.unknownHost', 'another paired computer')
+        : device.viaHost || localHost
+    const location =
+      device.runtime === 'shared'
+        ? t('emulator.share.relayed', 'Hosted on {{host}} · shared through {{hub}}', {
+            host,
+            hub: device.viaHost || localHost
+          })
+        : t('emulator.share.hosted', 'Hosted on {{host}}', { host })
+    const state = device.androidUnavailableState
+    const unavailable =
+      state === 'unauthorized'
+        ? t(
+            'emulator.picker.allowDebugging',
+            'Unlock the phone and allow USB debugging on its screen.'
+          )
+        : state === 'no permissions'
+          ? t(
+              'emulator.picker.usbPermissions',
+              'The device host needs USB permissions to access this device.'
+            )
+          : state === 'stream-busy'
+            ? t(
+                'emulator.picker.streamBusy',
+                'Another Orca instance on the device host is using this device. Connect through that instance or close its stream.'
+              )
+            : state
+              ? t('emulator.picker.adbState', 'ADB reports this device as {{state}}.', { state })
+              : device.availabilityError
     const description = emulatorDeviceDescription(device)
     const duplicate = (duplicateKeys.get(`${device.name} ${description}`) ?? 0) > 1
     const status =
@@ -56,8 +105,8 @@ export function EmulatorDevicePicker({
       <CommandItem
         key={device.udid}
         value={device.udid}
-        keywords={[device.name, description, device.udid, device.availabilityError ?? '']}
-        disabled={device.isAvailable === false}
+        keywords={[device.name, location, description, device.udid, unavailable ?? '']}
+        disabled={disabled || device.isAvailable === false}
         selection="palette"
         data-current={device.udid === selectedUdid || undefined}
         onSelect={() => {
@@ -69,14 +118,18 @@ export function EmulatorDevicePicker({
         <div className="min-w-0 flex-1">
           <div className="truncate">{device.name}</div>
           <div className="text-xs text-muted-foreground">
-            {[description, status, duplicate ? device.udid.slice(0, 8) : '']
+            {[
+              description,
+              device.isAvailable === false ? '' : status,
+              duplicate ? device.udid.slice(0, 8) : ''
+            ]
               .filter(Boolean)
               .join(' · ')}
           </div>
+          <div className="text-xs text-muted-foreground">{location}</div>
           {device.isAvailable === false && (
             <div className="text-xs text-muted-foreground">
-              {device.availabilityError ||
-                t('emulator.picker.runtimeUnavailable', 'Runtime unavailable')}
+              {unavailable || t('emulator.picker.runtimeUnavailable', 'Runtime unavailable')}
             </div>
           )}
         </div>
@@ -91,6 +144,7 @@ export function EmulatorDevicePicker({
         setOpen(value)
         if (!value) {
           setSearch('')
+          setSharedOpen(false)
         }
       }}
     >
@@ -101,7 +155,7 @@ export function EmulatorDevicePicker({
           role="combobox"
           aria-expanded={open}
           aria-label={chooseLabel}
-          disabled={disabled || devices.length === 0}
+          disabled={disabled}
           className="h-7 w-56 min-w-7 shrink justify-between"
         >
           <span className="truncate">
@@ -145,6 +199,22 @@ export function EmulatorDevicePicker({
                 {(search || otherOpen) && groups.other.map(renderDevice)}
               </CommandGroup>
             )}
+            {shared.length > 0 && (
+              <CommandGroup>
+                {!search && (
+                  <CommandItem
+                    value="shared-devices"
+                    aria-expanded={sharedOpen}
+                    selection="palette"
+                    onSelect={() => setSharedOpen(!sharedOpen)}
+                  >
+                    {t('emulator.share.group', 'Shared devices')} ({shared.length})
+                    <ChevronRight className={sharedOpen ? 'ml-auto rotate-90' : 'ml-auto'} />
+                  </CommandItem>
+                )}
+                {(sharedOpen || search) && shared.map(renderDevice)}
+              </CommandGroup>
+            )}
             {groups.unavailable.length > 0 && (
               <CommandGroup>
                 {!search && (
@@ -154,8 +224,10 @@ export function EmulatorDevicePicker({
                     aria-expanded={unavailableOpen}
                     selection="palette"
                   >
-                    {t('emulator.picker.unavailable', 'Unavailable runtimes')} (
-                    {groups.unavailable.length})
+                    {groups.unavailable.some((device) => device.backend === 'android')
+                      ? t('emulator.picker.unavailableDevices', 'Unavailable devices')
+                      : t('emulator.picker.unavailable', 'Unavailable runtimes')}{' '}
+                    ({groups.unavailable.length})
                     <ChevronRight className={unavailableOpen ? 'ml-auto rotate-90' : 'ml-auto'} />
                   </CommandItem>
                 )}

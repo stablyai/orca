@@ -1,11 +1,14 @@
 import type { EmulatorSessionInfo } from '../emulator-types'
 import { scrcpyVideoRegistry } from '../scrcpy-video-registry'
+import { lockAndroidStream } from './android-stream-lock'
+import { installAndroidApk } from './android-capability-operations'
+import { androidApkTransfers } from './android-apk-transfers'
 import { androidHostClipboard } from './android-host-clipboard'
 import type { AndroidCommandRunner } from './android-command-runner'
 import type { AndroidSdkPaths } from './android-sdk-discovery'
 import { ScrcpyStreamSession } from './scrcpy-stream-session'
 
-export type AndroidStreamHandle = { close: () => void }
+export type AndroidStreamHandle = { close: () => void | Promise<void> }
 
 export type StartAndroidStreamParams = {
   runner: AndroidCommandRunner
@@ -34,11 +37,38 @@ export const startAndroidStreamSession: StartAndroidStream = async ({
 }) => {
   let session: ScrcpyStreamSession | null = null
   const hostClipboard = androidHostClipboard()
+  let released: Promise<void> | undefined
+  const hasEnded = () => released !== undefined
+  const lease = await lockAndroidStream(serial, () =>
+    scrcpyVideoRegistry.stop(serial, 'Another Orca instance took ownership of this Android stream.')
+  )
   // Register before startup so early config/keyframes enter the replay cache.
-  scrcpyVideoRegistry.register(serial, () => session?.close())
+  scrcpyVideoRegistry.register(
+    serial,
+    () => {
+      released = lease.release()
+      void released.catch((error) => {
+        console.warn('Failed to release Android stream lease', error)
+      })
+      void androidApkTransfers.cancel(serial).catch(() => {})
+      session?.close()
+    },
+    (path) => installAndroidApk(runner, sdk, serial, path, { reinstall: true })
+  )
   try {
+    const scid = await lease.prepareForward(runner, sdk.adb)
+    if (hasEnded()) {
+      throw new Error('The Android stream ended before startup. Reconnect to the device.')
+    }
     session = await ScrcpyStreamSession.start(
       {
+        scid,
+        assertOwned: async () => {
+          await lease.release.assertOwned()
+          if (hasEnded()) {
+            throw new Error('The Android stream ended during startup. Reconnect to the device.')
+          }
+        },
         runner,
         sdk,
         serial,
@@ -55,11 +85,19 @@ export const startAndroidStreamSession: StartAndroidStream = async ({
             pts: frame.pts.toString(),
             bytes: toArrayBuffer(frame.data)
           }),
-        onError: () => scrcpyVideoRegistry.stop(serial),
-        onClose: () => scrcpyVideoRegistry.stop(serial),
+        onError: (message) => {
+          if (!hasEnded()) {
+            scrcpyVideoRegistry.stop(serial, message)
+          }
+        },
+        onClose: () => {
+          if (!hasEnded()) {
+            scrcpyVideoRegistry.stop(serial)
+          }
+        },
         onClipboard: (text) => {
-          // An agent driving a device nobody has open must not replace the person's clipboard.
-          if (!hostClipboard?.enabled() || !scrcpyVideoRegistry.isWatched(serial)) {
+          // A remote viewer or relay alone must never replace the device owner's clipboard.
+          if (!hostClipboard?.enabled() || !scrcpyVideoRegistry.isWatchedLocally(serial)) {
             return false
           }
           return hostClipboard.write(text)
@@ -67,22 +105,25 @@ export const startAndroidStreamSession: StartAndroidStream = async ({
       }
     )
   } catch (error) {
-    scrcpyVideoRegistry.stop(serial)
+    if (!hasEnded()) {
+      scrcpyVideoRegistry.stop(serial)
+    }
+    await released?.catch(() => {})
     throw error
+  }
+  if (hasEnded()) {
+    session.close()
+    await released
+    throw new Error('The Android stream ended during startup. Reconnect to the device.')
   }
   scrcpyVideoRegistry.attachControl(serial, session)
 
-  let closed = false
   return {
     info: androidStreamSessionInfo(serial),
     handle: {
-      close: () => {
-        if (closed) {
-          return
-        }
-        closed = true
+      close: async () => {
         session?.close()
-        scrcpyVideoRegistry.stop(serial)
+        await released
       }
     }
   }

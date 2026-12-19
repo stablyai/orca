@@ -36,3 +36,10 @@ export function noEmulatorDevicesError(): Error {
     )
   )
 }
+
+export function emulatorDisconnectedText(): string {
+  return translate(
+    'emulator.pane.disconnected',
+    'The device host disconnected. Reconnect to continue.'
+  )
+}

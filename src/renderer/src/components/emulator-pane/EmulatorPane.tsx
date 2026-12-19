@@ -1,3 +1,9 @@
+import { usePairedAndroidDevices } from './devices/use-paired-android-devices'
+import { pairedAndroidRoute } from '@/lib/simulator/runtime/paired-android-project'
+import { useAndroidApkDrop } from './devices/use-android-apk-drop'
+import { toast } from 'sonner'
+import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
+import { emulatorRuntimeTarget } from '@/lib/simulator/runtime/emulator-runtime-target'
 import { emulatorOpeningMessage } from './session/emulator-opening-message'
 import type { Tab } from '../../../../shared/workspace-layout/tab-groups/tab-types'
 import { EmulatorPaneToolbar } from './devices/emulator-pane-toolbar'
@@ -24,8 +30,8 @@ export default function EmulatorPane({ tab, worktreeId, isActive = true }: Emula
   useUiLanguageRevision()
   const {
     devices,
+    refreshDevices,
     selectedUdid,
-    setSelectedUdid,
     loading,
     error,
     selectionRequired,
@@ -48,11 +54,18 @@ export default function EmulatorPane({ tab, worktreeId, isActive = true }: Emula
     tabId: tab?.id,
     autoAttachOnMount: isActive
   })
+  const paired = usePairedAndroidDevices(worktreeId)
+  const deviceRoute = pairedAndroidRoute(deviceId)
+  const sharedIos = (deviceRoute?.device ?? deviceId)?.startsWith('shared-ios:')
+  const shared = (deviceRoute?.device ?? deviceId)?.startsWith('shared-android:')
   const { inputError, checkOnInteraction } = useEmulatorInputCheck(
     worktreeId,
-    isLive ? (previewUrl ?? null) : null,
+    isLive && !deviceRoute && !shared && !sharedIos ? (previewUrl ?? null) : null,
     streamKey
   )
+  const android =
+    !!scrcpyDeviceIdFromStreamUrl(previewUrl) || previewUrl?.endsWith('/stream.scrcpy')
+  const drop = useAndroidApkDrop(worktreeId, isLive && android ? deviceId : undefined)
   const visibleError = error ?? inputError
   const serverLabel = useMemo(() => emulatorServerLabel(worktreeId), [worktreeId])
   // A server workspace's stream forward closed (the server disconnected): offer Connect again.
@@ -68,24 +81,47 @@ export default function EmulatorPane({ tab, worktreeId, isActive = true }: Emula
 
   return (
     <div
+      ref={drop}
       data-emulator-pane
       className="flex h-full min-h-0 flex-col bg-background text-sm text-foreground"
     >
       <EmulatorPaneToolbar
-        displayName={displayName}
+        displayName={paired.rows.find((row) => row.udid === deviceId)?.name ?? displayName}
+        disconnect={!!deviceRoute || !!sharedIos || previewUrl?.endsWith('/stream.scrcpy')}
         isLive={isLive}
         loading={loading}
-        devices={devices}
+        devices={[...devices, ...paired.rows]}
         selectedUdid={selectedUdid}
         serverLabel={serverLabel}
+        onOpenPicker={async () => {
+          await Promise.all([refreshDevices(), paired.refresh()])
+        }}
         onSelectDevice={(udid) => {
-          setSelectedUdid(udid)
           void attach(udid)
         }}
         onAttach={() => void attach(selectedUdid ?? undefined)}
         onShutdown={() => void shutdown(selectedUdid ?? undefined)}
-        onHome={() => void sendButton('home')}
-        onRotate={() => void sendRotate()}
+        onHome={
+          sharedIos
+            ? undefined
+            : () => {
+                if (shared) {
+                  void callRuntimeRpc(
+                    deviceRoute?.target ?? emulatorRuntimeTarget(worktreeId),
+                    'emulator.sharedAndroidButton',
+                    {
+                      device: deviceRoute?.device ?? deviceId,
+                      key: 'home'
+                    }
+                  ).catch((error: unknown) =>
+                    toast.error(error instanceof Error ? error.message : String(error))
+                  )
+                } else {
+                  void sendButton('home')
+                }
+              }
+        }
+        onRotate={shared || sharedIos ? undefined : () => void sendRotate()}
       />
 
       {selectionRequired && (
@@ -116,7 +152,8 @@ export default function EmulatorPane({ tab, worktreeId, isActive = true }: Emula
             </p>
           ) : null}
           <EmulatorDeviceFrame
-            worktreeId={worktreeId}
+            key={deviceId}
+            worktreeId={sharedIos ? null : worktreeId}
             deviceId={deviceId}
             previewUrl={previewUrl}
             wsUrl={wsUrl}
@@ -126,9 +163,23 @@ export default function EmulatorPane({ tab, worktreeId, isActive = true }: Emula
             isLive={isLive}
             visualOrientation={visualOrientation}
             isActive={isActive}
-            onTap={(x, y) => void sendTap(x, y)}
-            onGesture={(points) => void sendGesture(points)}
-            onStreamLost={scrcpyDeviceIdFromStreamUrl(previewUrl) ? markStreamLost : undefined}
+            onTap={(x, y) => {
+              if (!shared && !sharedIos) {
+                void sendTap(x, y)
+              }
+            }}
+            onGesture={(points) => {
+              if (!shared && !sharedIos) {
+                void sendGesture(points)
+              }
+            }}
+            onStreamLost={
+              sharedIos ||
+              scrcpyDeviceIdFromStreamUrl(previewUrl) ||
+              previewUrl?.endsWith('/stream.scrcpy')
+                ? markStreamLost
+                : undefined
+            }
           />
         </MobileEmulatorAgentSetupGuideLayer>
       </div>

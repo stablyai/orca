@@ -1,3 +1,4 @@
+import type { AndroidReverseParams } from '../../../shared/rpc-contract/emulator/android-reverse-params'
 import type { EmulatorBridge, EmulatorEndedSession } from '../../emulator/emulator-bridge'
 import { EmulatorError } from '../../emulator/emulator-errors'
 import { emulatorFailureText } from '../../../shared/emulator/emulator-failure-copy'
@@ -129,12 +130,7 @@ export class RuntimeEmulatorCommands {
     return RuntimeEmulatorCommands.OK
   }
 
-  async emulatorExec(params: {
-    command: string
-    device?: string
-    emulator?: string
-    worktree?: string
-  }): Promise<unknown> {
+  async emulatorExec(params: EmulatorTargetParams & { command: string }): Promise<unknown> {
     const bridge = this.requireEmulatorBridge()
     const worktreeId = await this.resolveWorktreeId(params.worktree)
     return bridge.exec(params.command, {
@@ -184,6 +180,10 @@ export class RuntimeEmulatorCommands {
 
   private async resolveCleanupWorktreeId(worktree?: string): Promise<string | undefined> {
     return worktree ? await this.host.resolveEmulatorCleanupWorkspaceId(worktree) : undefined
+  }
+
+  async emulatorAndroidReverse(params: AndroidReverseParams) {
+    return this.requireEmulatorBridge().androidBackend.reversePort(params)
   }
 
   async emulatorInstall(
@@ -326,12 +326,7 @@ export class RuntimeEmulatorCommands {
       })
     }
   }
-  async emulatorExecRaw(params: {
-    command: string
-    device?: string
-    emulator?: string
-    worktree?: string
-  }): Promise<unknown> {
+  async emulatorExecRaw(params: EmulatorTargetParams & { command: string }): Promise<unknown> {
     return this.emulatorExec(params)
   }
 }

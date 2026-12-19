@@ -1,3 +1,4 @@
+import { Button } from '../../ui/button'
 import { SearchableSetting } from '../section-layout/SearchableSetting'
 import { SettingsGroup } from '../section-layout/SettingsGroup'
 import { SettingsSwitchRow } from '../form-controls/SettingsFormControls'
@@ -105,6 +106,19 @@ export function MobileSettingsPane({
         </SearchableSetting>
       </SettingsGroup>
 
+      <Button
+        size="sm"
+        variant="outline"
+        onClick={() =>
+          appStoreActions.openSettingsTarget({
+            pane: 'servers',
+            repoId: null,
+            sectionId: 'emulator-sharing'
+          })
+        }
+      >
+        {t('emulator.host.manage', 'Manage device sharing on this host')}
+      </Button>
       <SettingsGroup>
         {remoteEnvironmentId !== null ? (
           !hostScope.available ? (

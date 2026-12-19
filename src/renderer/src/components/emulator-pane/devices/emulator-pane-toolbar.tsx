@@ -9,25 +9,29 @@ import { useTranslate } from '@/i18n/use-translate'
 
 type EmulatorPaneToolbarProps = {
   displayName: string
+  disconnect?: boolean
   isLive: boolean
   loading: boolean
   devices: SimulatorDeviceRow[]
   selectedUdid: string | null
   serverLabel: string | null
+  onOpenPicker?: () => Promise<void> | void
   onSelectDevice: (udid: string) => void
   onAttach: () => void
   onShutdown: () => void
-  onHome: () => void
-  onRotate: () => void
+  onHome?: () => void
+  onRotate?: () => void
 }
 
 export function EmulatorPaneToolbar({
   displayName,
+  disconnect,
   isLive,
   loading,
   devices,
   selectedUdid,
   serverLabel,
+  onOpenPicker,
   onSelectDevice,
   onAttach,
   onShutdown,
@@ -41,6 +45,9 @@ export function EmulatorPaneToolbar({
     : loading
       ? t('auto.components.emulator.pane.emulator.pane.toolbar.868c0f2938', 'Working…')
       : t('auto.components.emulator.pane.emulator.pane.toolbar.statusNotConnected', 'Not connected')
+  const shutdownLabel = disconnect
+    ? t('emulator.share.disconnect', 'Disconnect from device')
+    : t('auto.components.emulator.pane.emulator.pane.toolbar.06e10d7356', 'Shut down emulator')
   const subtleStatus = isLive || loading
   const statusClassName = subtleStatus
     ? 'text-muted-foreground'
@@ -61,11 +68,12 @@ export function EmulatorPaneToolbar({
       </span>
       <div className="flex-1" />
       <EmulatorDevicePicker
+        disabled={loading}
         devices={devices}
         selectedUdid={selectedUdid}
         serverLabel={serverLabel}
+        onOpenPicker={onOpenPicker}
         onSelectDevice={onSelectDevice}
-        disabled={loading}
       />
       <Tooltip>
         <TooltipTrigger asChild>
@@ -75,7 +83,7 @@ export function EmulatorPaneToolbar({
             size="sm"
             className="h-7 gap-1 px-2 text-xs"
             onClick={onRotate}
-            disabled={!isLive || loading}
+            disabled={!isLive || loading || !onRotate}
             aria-label={t(
               'auto.components.emulator.pane.emulator.pane.toolbar.6bd8dff42a',
               'Rotate'
@@ -99,7 +107,7 @@ export function EmulatorPaneToolbar({
             size="icon-xs"
             className="size-7"
             onClick={onHome}
-            disabled={!isLive || loading}
+            disabled={!isLive || loading || !onHome}
             aria-label={t('auto.components.emulator.pane.emulator.pane.toolbar.e7a0d1897e', 'Home')}
           >
             <Home className="size-3.5" />
@@ -119,19 +127,13 @@ export function EmulatorPaneToolbar({
               className="size-7 text-muted-foreground hover:text-destructive"
               onClick={onShutdown}
               disabled={loading}
-              aria-label={t(
-                'auto.components.emulator.pane.emulator.pane.toolbar.06e10d7356',
-                'Shut down emulator'
-              )}
+              aria-label={shutdownLabel}
             >
               <Power className="size-3.5" />
             </Button>
           </TooltipTrigger>
           <TooltipContent side="bottom" sideOffset={4}>
-            {t(
-              'auto.components.emulator.pane.emulator.pane.toolbar.06e10d7356',
-              'Shut down emulator'
-            )}
+            {shutdownLabel}
           </TooltipContent>
         </Tooltip>
       ) : (

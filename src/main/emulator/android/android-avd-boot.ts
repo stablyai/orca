@@ -15,12 +15,14 @@ import {
 import { emulatorProbeError } from '../emulator-probe'
 
 export type AndroidBootOptions = {
+  onLaunch?: (serial: string, child: ReturnType<typeof spawn>) => void
   bootTimeoutMs: number
   pollIntervalMs: number
   sleep: (ms: number) => Promise<void>
 }
 
 type AvdLaunch = {
+  child: ReturnType<typeof spawn>
   // Non-null once the launch failed (spawn error, non-zero exit or signal): its last output lines.
   failureDetail: () => string | null
   closeOutput: () => void
@@ -57,7 +59,15 @@ export async function bootAndroidDevice(
   const known = new Set(running.map((device) => device.serial))
   const launch = launchAvd(sdk.emulator, deviceOrName)
   try {
-    return await waitForNewBootedSerial(runner, sdk, deviceOrName, known, launch, options)
+    const serial = await waitForNewBootedSerial(runner, sdk, deviceOrName, known, launch, options)
+    if (
+      launch.child.exitCode === null &&
+      launch.child.signalCode === null &&
+      launch.failureDetail() === null
+    ) {
+      options.onLaunch?.(serial, launch.child)
+    }
+    return serial
   } finally {
     launch.closeOutput()
   }
@@ -87,6 +97,7 @@ function launchAvd(emulatorPath: string, avdName: string): AvdLaunch {
   })
   child.unref()
   return {
+    child,
     failureDetail: () =>
       endReason === null ? null : emulatorExitDetail(output.text()) || endReason,
     closeOutput: () => {

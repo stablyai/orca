@@ -78,18 +78,22 @@ export function registerEmulatorVideoStreamHandlers(
               owner.send('emulator:frameStreamError', { streamId, message })
             }
           }
-          const stream = new AvccFrameStream(iosVideoStreamUrl, {
-            onFrame: (frame) => {
-              if (!owner.isDestroyed()) {
-                owner.send('emulator:videoStreamFrame', {
-                  streamId,
-                  deviceId: args.deviceId,
-                  ...frame
-                })
-              }
+          const stream = new AvccFrameStream(
+            iosVideoStreamUrl,
+            {
+              onFrame: (frame) => {
+                if (!owner.isDestroyed()) {
+                  owner.send('emulator:videoStreamFrame', {
+                    streamId,
+                    deviceId: args.deviceId,
+                    ...frame
+                  })
+                }
+              },
+              onError: fail
             },
-            onError: fail
-          })
+            iosVideoStreamUrl.endsWith('/stream.scrcpy') ? 0 : undefined
+          )
           pendingSubscription.unsubscribe = () => stream.stop()
           try {
             stream.start()
@@ -98,7 +102,7 @@ export function registerEmulatorVideoStreamHandlers(
           }
           return
         }
-        const unsubscribe = scrcpyVideoRegistry.subscribe(args.deviceId, (videoEvent) => {
+        const unsubscribe = scrcpyVideoRegistry.subscribeLocal(args.deviceId, (videoEvent) => {
           if (owner.isDestroyed()) {
             return
           }
@@ -107,7 +111,8 @@ export function registerEmulatorVideoStreamHandlers(
             // Shares the MJPEG error channel; the renderer matches it by stream id.
             owner.send('emulator:frameStreamError', {
               streamId,
-              message: 'The Android video stream ended.'
+              message:
+                videoEvent.message ?? 'The Android video stream ended. Reconnect to the device.'
             })
           } else if (videoEvent.type === 'meta') {
             owner.send('emulator:videoStreamMeta', {

@@ -1,3 +1,4 @@
+import type { ExecutionHostId } from '../../../../../shared/execution-host/execution-host'
 import { useActiveProjectSkillRuntime } from '@/hooks/skills/runtime/useActiveProjectSkillRuntime'
 import { useCallback, useEffect, useState } from 'react'
 import { toast } from 'sonner'
@@ -11,7 +12,10 @@ import { translate } from '@/i18n/i18n'
 import { formatCliUserFacingDetail } from '@/lib/cli/cli-user-facing-detail'
 
 // Why: Orca terminals already provide the `orca` command, so agent control only needs the skill.
-export function useMobileEmulatorAgentSetupState(enabled = true): {
+export function useMobileEmulatorAgentSetupState(
+  enabled = true,
+  hostId?: ExecutionHostId
+): {
   skillRuntime: ReturnType<typeof useActiveProjectSkillRuntime>
   cliSkillError: string | null
   cliSkillInstalled: boolean
@@ -22,7 +26,7 @@ export function useMobileEmulatorAgentSetupState(enabled = true): {
   setupRechecking: boolean
   statusReady: boolean
 } {
-  const skillRuntime = useActiveProjectSkillRuntime()
+  const skillRuntime = useActiveProjectSkillRuntime(hostId)
   const [setupRechecking, setSetupRechecking] = useState(false)
   const mountedRef = useMountedRef()
   const {

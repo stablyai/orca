@@ -1,3 +1,4 @@
+import type { ExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
 import { Import } from 'lucide-react'
 import { ORCA_CLI_SKILL_NAME } from '@/lib/skills/installation/agent-feature-skill-names'
 import { useMobileEmulatorAgentSetupState } from '../../../emulator-pane/agent-setup/use-mobile-emulator-agent-setup-state'
@@ -13,9 +14,13 @@ const EMULATOR_CLI_COMMANDS = [
   'orca emulator type "hello" --json'
 ] as const
 
-export function MobileEmulatorAgentControlRow(): React.JSX.Element {
+export function MobileEmulatorAgentControlRow({
+  hostId
+}: {
+  hostId?: ExecutionHostId
+}): React.JSX.Element {
   const t = useTranslate()
-  const setup = useMobileEmulatorAgentSetupState(true)
+  const setup = useMobileEmulatorAgentSetupState(true, hostId)
   const activeSkillRuntime = setup.skillRuntime
 
   return (
