@@ -36,7 +36,7 @@ function refusesPhones(frame: object): boolean {
  *  failing. `onOpened` runs at the first roster of each stream and connection: the host replays no
  *  redraws, so what was drawn before is asked for again then. Returns the stop. */
 export function openMobileModStream(
-  client: RpcClient,
+  client: Pick<RpcClient, 'getState' | 'onStateChange' | 'subscribe'>,
   sessionId: string,
   handlers: { onEvent: (event: AgentSessionModPaneEvent) => void; onOpened: () => void }
 ): () => void {

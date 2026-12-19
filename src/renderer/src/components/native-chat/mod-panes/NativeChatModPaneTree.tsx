@@ -181,7 +181,7 @@ function ModPaneNodeView({
           size={compact ? 'xs-compact' : node.variant === 'plain' ? 'xs' : 'sm'}
           disabled={node.press === null}
           // Its own width, as on Claude Code's other surfaces, even in a stretching column.
-          className={cn('w-fit max-w-full justify-start', node.card && 'h-auto py-1 text-left')}
+          className={cn('w-fit max-w-full justify-start', node.card && 'h-auto text-left')}
           {...modHotkeyAttributes(node.hotkey, node.press?.plugin)}
           onClick={() => {
             if (node.press) {
@@ -190,7 +190,9 @@ function ModPaneNodeView({
           }}
         >
           {node.card ? (
-            <ModPaneChildren nodes={node.card} paneId={paneId} act={act} />
+            <div className="flex min-w-0 items-center gap-1.5 py-1">
+              <ModPaneChildren nodes={node.card} paneId={paneId} act={act} />
+            </div>
           ) : (
             <span className="truncate">
               <ModPaneInlines inlines={node.label} />

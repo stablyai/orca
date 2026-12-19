@@ -1,6 +1,5 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import type { ConnectionState } from '../../../transport/connection/connection-state'
-import type { RpcClient } from '../../../transport/rpc/rpc-client-contract'
 import { openMobileModStream } from './mobile-mod-stream'
 
 const ROSTER = {
@@ -12,20 +11,20 @@ function host() {
   let state: ConnectionState = 'connected'
   const watchers = new Set<(next: ConnectionState) => void>()
   const streams: { send: (frame: unknown) => void; closed: boolean }[] = []
-  const client = {
+  const client: Parameters<typeof openMobileModStream>[0] = {
     getState: () => state,
-    onStateChange: (watcher: (next: ConnectionState) => void) => {
+    onStateChange: (watcher) => {
       watchers.add(watcher)
       return () => watchers.delete(watcher)
     },
-    subscribe: (_method: string, _params: unknown, send: (frame: unknown) => void) => {
+    subscribe: (_method, _params, send) => {
       const stream = { send, closed: false }
       streams.push(stream)
       return () => {
         stream.closed = true
       }
     }
-  } as unknown as RpcClient
+  }
   return {
     client,
     streams,

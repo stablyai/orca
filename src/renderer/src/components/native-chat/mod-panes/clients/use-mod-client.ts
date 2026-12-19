@@ -27,6 +27,11 @@ function parsed(text: unknown): unknown {
   }
 }
 
+function tell(frame: RefObject<HTMLIFrameElement | null>, message: Record<string, unknown>): void {
+  // '*': the frame's origin is opaque, so no other target can name it.
+  frame.current?.contentWindow?.postMessage(message, '*')
+}
+
 /** Runs one mini-app in its frame: what it draws, and how its region's input reaches it. */
 export function useModClient({
   frame,
@@ -52,11 +57,6 @@ export function useModClient({
   useEffect(() => {
     latest.current = { props, onPost }
   })
-  const tell = useCallback(
-    // '*': the frame's origin is opaque, so no other target can name it.
-    (message: Record<string, unknown>) => frame.current?.contentWindow?.postMessage(message, '*'),
-    [frame]
-  )
   useLayoutEffect(() => {
     const onMessage = ({ data, source }: MessageEvent<unknown>): void => {
       if (source === null || source !== frame.current?.contentWindow || !isRecord(data)) {
@@ -84,20 +84,21 @@ export function useModClient({
       return
     }
     if (startedLoad.current === loads) {
-      tell({ type: 'view', view })
+      tell(frame, { type: 'view', view })
       return
     }
     startedLoad.current = loads
-    tell({ type: 'start', ...module, props: latest.current.props, view })
-  }, [loads, module, tell, view])
+    tell(frame, { type: 'start', ...module, props: latest.current.props, view })
+  }, [frame, loads, module, view])
   useEffect(() => {
     if (startedLoad.current > 0) {
-      tell({ type: 'props', props })
+      tell(frame, { type: 'props', props })
     }
-  }, [props, tell])
+  }, [frame, props])
   const send = useCallback(
-    (kind: 'pointer' | 'key' | 'held', payload: unknown) => tell({ type: 'event', kind, payload }),
-    [tell]
+    (kind: 'pointer' | 'key' | 'held', payload: unknown) =>
+      tell(frame, { type: 'event', kind, payload }),
+    [frame]
   )
   return { ...state, send }
 }

@@ -53,7 +53,13 @@ function phoneOperation(
     case 'input':
     case 'select':
       return { ...operation, surface: 'mobile' }
-    default:
+    case 'answer':
+    case 'client-message':
+    case 'client-module':
+    case 'client-press':
+    case 'close':
+    case 'focus':
+    case 'show':
       return operation
   }
 }

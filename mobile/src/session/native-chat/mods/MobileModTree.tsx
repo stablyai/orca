@@ -280,10 +280,12 @@ function ModNode({
       return (
         <View style={inRow ? { flexGrow: 1, flexShrink: 1, minWidth: 0 } : null}>{engine}</View>
       )
-    // `unsupported`, a mini-app, and any kind newer than this phone.
-    default:
+    case 'client':
+    case 'unsupported':
       return <ModUnsupported />
   }
+  // A kind newer than this phone.
+  return <ModUnsupported />
 }
 
 function ModNodes({

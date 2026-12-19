@@ -146,6 +146,9 @@ const SIZES = {
 
 const WEIGHTS = { regular: '400', medium: '500', semibold: '600', bold: '700' } as const
 
+const ITALIC: TextStyle = { fontStyle: 'italic' }
+const TABULAR: TextStyle = { fontVariant: ['tabular-nums'] }
+
 /** Only what the mod set, so nested words keep their parent's look. */
 export function modTextStyle(style: ModPaneTextStyle, colors: MobilePalette): TextStyle {
   const color = inkOf(style.color, colors)
@@ -163,11 +166,11 @@ export function modTextStyle(style: ModPaneTextStyle, colors: MobilePalette): Te
     ...(style.weight === null ? null : { fontWeight: WEIGHTS[style.weight] }),
     ...(color === undefined ? null : { color }),
     ...(backgroundColor === undefined ? null : { backgroundColor }),
-    ...(style.italic ? { fontStyle: 'italic' as const } : null),
+    ...(style.italic ? ITALIC : null),
     ...(line ? { textDecorationLine: line } : null),
     ...(style.mono ? { fontFamily: type.code.fontFamily } : null),
-    ...(style.tabular ? { fontVariant: ['tabular-nums'] as const } : null)
-  } as TextStyle
+    ...(style.tabular ? TABULAR : null)
+  }
 }
 
 export function modTextLines(style: ModPaneTextStyle): number | undefined {
