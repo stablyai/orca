@@ -187,12 +187,12 @@ export type LinearCreateRequest = {
   teamInput?: string
   teamKey?: string
   state?: string
-  assignee?: string
+  assignee?: string | null
   priority?: number
-  estimate?: number
-  dueDate?: string
+  estimate?: number | null
+  dueDate?: string | null
   labels?: string[]
-  projectInput?: string
+  projectInput?: string | null
   parentInput?: string
   parentCurrent?: boolean
   templateId?: string

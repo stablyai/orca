@@ -247,6 +247,65 @@ describe('RuntimeLinearCreateCommands label confirmation', () => {
     expect(options).not.toHaveProperty('projectId')
   })
 
+  it('pins explicit null clears into the unconfirmed retry command', async () => {
+    const commands = createCommands()
+    vi.spyOn(commands, 'resolveLinearCreateTeam').mockResolvedValue({
+      id: 'team-1',
+      key: 'ENG',
+      name: 'Engineering',
+      workspaceId: 'workspace-1'
+    })
+    failUnconfirmedCreate()
+
+    let error: unknown
+    try {
+      await commands.linearIssueCreate({
+        title: 'Title',
+        teamInput: 'ENG',
+        assignee: null,
+        estimate: null,
+        dueDate: null,
+        projectInput: null,
+        writeId: WRITE_ID
+      })
+    } catch (caught) {
+      error = caught
+    }
+    expect(error).toMatchObject({ code: 'linear_write_unconfirmed' })
+    const nextSteps = (error as { data?: { nextSteps?: string[] } }).data?.nextSteps ?? []
+    expect(nextSteps[0]).toContain('--assignee=null')
+    expect(nextSteps[0]).toContain('--estimate=null')
+    expect(nextSteps[0]).toContain('--due-date=null')
+    expect(nextSteps[0]).toContain('--project=null')
+  })
+
+  it('leaves omitted clearable fields out of the unconfirmed retry command', async () => {
+    const commands = createCommands()
+    vi.spyOn(commands, 'resolveLinearCreateTeam').mockResolvedValue({
+      id: 'team-1',
+      key: 'ENG',
+      name: 'Engineering',
+      workspaceId: 'workspace-1'
+    })
+    failUnconfirmedCreate()
+
+    let error: unknown
+    try {
+      await commands.linearIssueCreate({
+        title: 'Title',
+        teamInput: 'ENG',
+        writeId: WRITE_ID
+      })
+    } catch (caught) {
+      error = caught
+    }
+    const nextSteps = (error as { data?: { nextSteps?: string[] } }).data?.nextSteps ?? []
+    expect(nextSteps[0]).not.toContain('--assignee=')
+    expect(nextSteps[0]).not.toContain('--estimate=')
+    expect(nextSteps[0]).not.toContain('--due-date=')
+    expect(nextSteps[0]).not.toContain('--project=')
+  })
+
   it('pins --no-default-template into the unconfirmed retry command', async () => {
     const commands = createCommands()
     stubCreateResolution(commands)

@@ -127,19 +127,25 @@ export class RuntimeLinearRetryCommands extends RuntimeLinearCommandBase {
     }
     return [
       ...(fields.stateId ? [`--state=${this.commandToken(fields.stateId, 'STATE_ID')}`] : []),
-      ...(fields.assigneeId
-        ? [`--assignee=${this.commandToken(fields.assigneeId, 'ASSIGNEE_ID')}`]
-        : []),
+      ...(fields.assigneeId === null
+        ? ['--assignee=null']
+        : fields.assigneeId
+          ? [`--assignee=${this.commandToken(fields.assigneeId, 'ASSIGNEE_ID')}`]
+          : []),
       ...(fields.priority !== undefined
         ? [`--priority=${this.linearPriorityRetryToken(fields.priority)}`]
         : []),
-      ...(fields.estimate !== undefined && fields.estimate !== null
-        ? [`--estimate=${fields.estimate}`]
-        : []),
-      ...(fields.dueDate ? [`--due-date=${fields.dueDate}`] : []),
-      ...(fields.projectId
-        ? [`--project=${this.commandToken(fields.projectId, 'PROJECT_ID')}`]
-        : []),
+      ...(fields.estimate !== undefined ? [`--estimate=${fields.estimate ?? 'null'}`] : []),
+      ...(fields.dueDate === null
+        ? ['--due-date=null']
+        : fields.dueDate
+          ? [`--due-date=${fields.dueDate}`]
+          : []),
+      ...(fields.projectId === null
+        ? ['--project=null']
+        : fields.projectId
+          ? [`--project=${this.commandToken(fields.projectId, 'PROJECT_ID')}`]
+          : []),
       ...(fields.labelIds ?? []).map(
         (labelId) => `--label=${this.commandToken(labelId, 'LABEL_ID')}`
       )

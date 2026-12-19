@@ -19,6 +19,7 @@ import {
   getOptionalStringFlag,
   getOptionalStringFlagAllowingEmpty,
   getPresentNonBlankRepeatedStringFlag,
+  getPresentNonBlankStringFlag,
   getPresentStringFlag,
   getRequiredStringFlag
 } from '../arguments/flags'
@@ -92,6 +93,37 @@ export function getDueDateFlag(flags: Map<string, string | boolean>, name: strin
     throw new RuntimeClientError('invalid_argument', `--${name} must be a real calendar date`)
   }
   return value
+}
+
+// Literal null clears the field (overriding template defaults); an absent flag stays undefined.
+export function getNullableSelectorFlag(
+  flags: Map<string, string | boolean>,
+  name: string
+): string | null | undefined {
+  const value = getPresentNonBlankStringFlag(flags, name)
+  return value === 'null' ? null : value
+}
+
+export function getNullableNonNegativeIntegerFlag(
+  flags: Map<string, string | boolean>,
+  name: string
+): number | null | undefined {
+  if (!flags.has(name)) {
+    return undefined
+  }
+  return getOptionalStringFlag(flags, name) === 'null'
+    ? null
+    : getRequiredNonNegativeIntegerFlag(flags, name)
+}
+
+export function getNullableDueDateFlag(
+  flags: Map<string, string | boolean>,
+  name: string
+): string | null | undefined {
+  if (!flags.has(name)) {
+    return undefined
+  }
+  return getOptionalStringFlag(flags, name) === 'null' ? null : getDueDateFlag(flags, name)
 }
 
 export function getRequiredRepeatedStringFlag(
