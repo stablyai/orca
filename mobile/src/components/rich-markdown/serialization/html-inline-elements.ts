@@ -4,6 +4,7 @@ import {
 } from '../../../../../src/shared/markdown/markdown-code-span-runs'
 import { encodeStars, isBareUrl, oddBsAt } from './html-emphasis-delimiter'
 import { createParenCloseLookup, scanLink } from './markdown-inline-scanners'
+import { recordBacktickRuns } from './markdown-code-span-boundaries'
 import { codeFenceFor } from './markdown-code-fence'
 import {
   encodeImageAltText,
@@ -104,18 +105,19 @@ function stripDelimAttr(html: string): string {
 }
 
 // A label is written as it is, or with brackets / literal emphasis spelled out only when the reader would change it.
-// `label` flags: bit 1 = emphasis, bit 2 = brackets/backticks.
+// `label` flags: bit 1 = emphasis, bit 2 = brackets/backticks, bit 4 = encode all unmatched plain backticks.
 export function anchorMd(
   el: Element,
-  label: (flags: number) => string,
+  label: (flags: number, extraRuns: ReadonlySet<number> | null) => string,
   allowLineBreaks: boolean,
+  followingRuns: () => ReadonlySet<number> | null,
   parts: string[],
   kinds: number[],
   canTouchPrev: boolean,
   hasOddBs: () => boolean
 ): [string, number] {
   if (isBareUrl(el)) {
-    return [label(0), -1]
+    return [label(0, null), -1]
   }
   let resetBsAt = -1
   if (canTouchPrev) {
@@ -130,18 +132,32 @@ export function anchorMd(
       }
     }
   }
-  const href = encodeLiteralEntities(el.getAttribute('href') ?? '')
+  const target = `${encodeLiteralEntities(el.getAttribute('href') ?? '')}${titleMarkdown(el)}`
   let mode = 0
-  let text = label(0)
+  let runs: ReadonlySet<number> | null = null
+  let text = label(0, null)
+  // Isolate matching-length backticks before bracket and emphasis checks so newly exposed marks are caught too.
+  if (text.includes('`')) {
+    const after = followingRuns()
+    runs = after
+    if (target.includes('`')) {
+      const merged = new Set<number>(after ?? undefined)
+      recordBacktickRuns(target, merged)
+      runs = merged
+    }
+    if (runs) {
+      text = label(0, runs)
+    }
+  }
   // A link inside a link reads back as neither, however it is written.
   if (/[[\]]/.test(text) && !el.querySelector('a') && !readsAsLinkLabel(text)) {
     mode = 2
-    text = label(2)
+    text = label(2, runs)
   }
   if (/[*_]|~~/.test(text)) {
     const rendered = renderInline(text, allowLineBreaks, true)
     if (/<(?:em|strong|s)[ >]/.test(rendered)) {
-      const escaped = label(mode | 1)
+      const escaped = label(mode | 5, null)
       if (
         escaped !== text &&
         stripDelimAttr(rendered) !== stripDelimAttr(renderInline(escaped, allowLineBreaks, true))
@@ -151,7 +167,7 @@ export function anchorMd(
           /[[\]]/.test(escaped) &&
           !el.querySelector('a') &&
           !readsAsLinkLabel(escaped)
-            ? label(3)
+            ? label(7, null)
             : escaped
       }
     }
@@ -159,7 +175,7 @@ export function anchorMd(
   if (oddBsAt(text, text.length)) {
     text = `${text.slice(0, -1)}&#92;`
   }
-  return [`[${text}](${href}${titleMarkdown(el)})`, resetBsAt]
+  return [`[${text}](${target})`, resetBsAt]
 }
 
 // Each bare URL with a `*`, `_` or `~` tail in the write in progress, as the reader must show it again.
