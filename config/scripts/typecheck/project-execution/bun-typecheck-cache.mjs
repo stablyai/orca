@@ -63,10 +63,13 @@ export function bunIncrementalArgs(config, root, threads, cwd = root) {
   const directory = join(bunTypecheckCacheParent(root), readPinnedBunVersion(root))
   const project = relative(root, resolve(root, config)).replaceAll(/[\\/]/g, '-')
   const stem = join(directory, `${project}-${threads}`)
-  mkdirSync(directory, { recursive: true })
-  // Unchanged checks leave build info untouched. Keep the directory out of idle reclamation.
-  const now = new Date()
-  utimesSync(directory, now, now)
+  // Unchanged checks leave build info untouched. Refresh its age or recreate it after cleanup.
+  try {
+    const now = new Date()
+    utimesSync(directory, now, now)
+  } catch {
+    mkdirSync(directory, { recursive: true })
+  }
   // Bun inserts .bun-check before the build info extension.
   seedFromPrimaryWorktree(root, `${stem}.bun-check.tsbuildinfo`)
   return ['--incremental', '--tsBuildInfoFile', relative(cwd, `${stem}.tsbuildinfo`)]
