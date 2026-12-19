@@ -1,6 +1,5 @@
 import { TriangleAlert } from 'lucide-react'
-import { getIntlLocale } from '@/i18n/i18n'
-import { useTranslate } from '@/i18n/use-translate'
+import { useIntlLocale, useTranslate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
 import { clampUsedPercent } from '../../../../../shared/agent-usage/display/usage-percentage-display'
 import type { ProviderRateLimits } from '../../../../../shared/agent-usage/rate-limits/rate-limit-types'
@@ -32,6 +31,7 @@ export function AccountUsageLimitCaption({
   limits: ProviderRateLimits
 }): React.JSX.Element | null {
   const t = useTranslate()
+  const intlLocale = useIntlLocale()
   const sections = usedSections(limits, t)
   const now = useResetCountdownClock(sections.map((section) => section.window.resetsAt))
   if (limits.status === 'error') {
@@ -53,7 +53,7 @@ export function AccountUsageLimitCaption({
       : clampUsedPercent(section.window.usedPercent) >= 100
         ? t('accounts.usageLimit.reached', 'Limit reached')
         : t('accounts.usageLimit.near', 'Near limit')
-  const reset = formatResetsInCaption(section.window.resetsAt, now, getIntlLocale(), t)
+  const reset = formatResetsInCaption(section.window.resetsAt, now, intlLocale, t)
   if (!warning && !reset) {
     return null
   }
