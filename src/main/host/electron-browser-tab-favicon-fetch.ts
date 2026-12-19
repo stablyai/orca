@@ -39,7 +39,11 @@ export function electronBrowserTabFaviconFetch(
     return null
   }
   const { session } = guest
-  return async (url, init) => {
+  // Why: Node's https sends no User-Agent and many sites' WAFs block such requests, so the icon
+  // request carries the page's own agent string, as the pane's requests do.
+  const userAgent = guest.getUserAgent()
+  return async (url, baseInit) => {
+    const init = { ...baseInit, headers: { 'user-agent': userAgent } }
     const pinned = await resolvePublicDestination(session, url)
     // Connecting to the validated addresses closes the window where a rebinding name resolves again.
     return pinned
