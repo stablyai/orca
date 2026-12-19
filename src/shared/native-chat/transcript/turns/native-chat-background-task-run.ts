@@ -38,6 +38,16 @@ function lastOutputLine(output: string): string {
 
 /** A one-line report that says how the command exited ("…failed with exit code 1", "…completed (exit code 0)"). */
 const EXIT_CODE_REPORT = /^[^\n]*\bexit code:? ?(-?\d+)\b[^\n]*$/i
+/** Past this a report is a log, not an outcome sentence; the cap also bounds the pattern's backtracking. */
+const EXIT_CODE_REPORT_MAX_LENGTH = 1024
+
+function reportedExitCode(report: string): number | null {
+  if (report.length > EXIT_CODE_REPORT_MAX_LENGTH || report.includes('\n')) {
+    return null
+  }
+  const match = EXIT_CODE_REPORT.exec(report)
+  return match ? Number(match[1]) : null
+}
 
 /** Read the host's durable task state, never the turn's: background work can outlive the turn that launched it. */
 export function nativeChatBackgroundTaskRun(
@@ -59,8 +69,6 @@ export function nativeChatBackgroundTaskRun(
       : null
   const report = block.summary?.trim() || block.error?.trim() || null
   const commandOutput = report !== null && reportsCommandOutput(block, kind) ? report : null
-  const exitCodeMatch =
-    kind === 'command' && commandOutput === null && report ? EXIT_CODE_REPORT.exec(report) : null
   return {
     kind,
     dotState,
@@ -76,7 +84,8 @@ export function nativeChatBackgroundTaskRun(
       .join(' · '),
     duration,
     // Only from the provider's sentence: stdout may mention an exit code it did not have.
-    exitCode: exitCodeMatch ? Number(exitCodeMatch[1]) : null,
+    exitCode:
+      kind === 'command' && commandOutput === null && report ? reportedExitCode(report) : null,
     // Keep the provider's outcome sentence here because its duplicate is removed from the surrounding prose.
     sentence: commandOutput === null ? report : null,
     // Captured stdout stays behind a disclosure: inline it buries the turn under raw JSON and logs.
