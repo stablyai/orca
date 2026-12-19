@@ -71,6 +71,19 @@ export function supportsWorktreeHeadIdentityRefresh(watch: WorktreeBaseNotificat
   return watch.kind === 'git-common'
 }
 
+export function updateWorktreeWatchPrimaryPath(
+  watch: WorktreeBaseNotificationWatch,
+  primaryWorktreePath: string | undefined
+): void {
+  if (watch.primaryWorktreePath === primaryWorktreePath) {
+    return
+  }
+  watch.primaryWorktreePath = primaryWorktreePath
+  if (supportsWorktreeHeadIdentityRefresh(watch)) {
+    void refreshWorktreeHeadIdentities(watch, watch.headIdentityRefresh, false)
+  }
+}
+
 // HEAD-only bursts can patch heads from spawn-free reads only where those reads reach the renderer's rows.
 function headMovesNeedListing(watch: WorktreeBaseNotificationWatch): boolean {
   return (
@@ -92,8 +105,9 @@ function changedWorktreePaths(
   if (!supportsWorktreeHeadIdentityRefresh(watch)) {
     return null
   }
-  // Like the head reader: only a `.git` common dir has a primary checkout.
-  return allCachedWorktreePaths(watch.headIdentityRefresh.cache, basename(watch.path) === '.git')
+  // Like the head reader: only a resolved primary checkout or a `.git` common dir has a primary row.
+  const hasPrimary = watch.primaryWorktreePath !== undefined || basename(watch.path) === '.git'
+  return allCachedWorktreePaths(watch.headIdentityRefresh.cache, hasPrimary)
 }
 
 // Orca's own write and its echoes end in one listing; hold just its structure and the head moves that

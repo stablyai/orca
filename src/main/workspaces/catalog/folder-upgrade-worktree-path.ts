@@ -49,7 +49,7 @@ type FolderUpgradeRepo = Pick<
   'kind' | 'path' | 'folderUpgradeGitRootPath' | 'connectionId' | 'executionHostId'
 > & { wslBridgeOffline?: boolean }
 
-async function stillNamesRegisteredCheckoutAsync(
+export async function stillNamesRegisteredCheckoutAsync(
   repo: FolderUpgradeRepo,
   gitRoot: string
 ): Promise<boolean> {

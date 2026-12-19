@@ -82,6 +82,15 @@ export async function createOrcadProfileStateStartup(
   try {
     // Before any scan, sweep or restore reads a project's drive: only a known WSL letter is gated.
     await classifyProjectDrives(result.store)
+    if (wsl && typeof result.store.getRepos === 'function') {
+      await import('../../workspaces/catalog/separate-git-dir-startup')
+        .then(({ rekeySeparateGitDirWorktreesAtStartup }) =>
+          rekeySeparateGitDirWorktreesAtStartup(result.store)
+        )
+        .catch((error: unknown) =>
+          console.error('[worktrees] separate-git-dir startup re-key failed:', error)
+        )
+    }
     await wsl?.afterDrives(result.store)
     initSshHostKeyStoreFile(profile.dataFile)
     initOrcadHeldFenceTokenFile(profile.dataFile)

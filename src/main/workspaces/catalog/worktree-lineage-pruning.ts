@@ -13,17 +13,32 @@ import type { Store } from '../../persistence/loading-store/store'
 import { isWslMoveRepoBlocked } from '../../persistence/moving-wsl-projects/orchestration/wsl-move-background-backoff'
 import { hostWorktreeTarget } from '../../../shared/worktree/host-qualified-identity'
 import { isLocalWorktreeScanGenerationCurrent } from './local-worktree-scan-generation'
+import {
+  adoptSeparateGitDirWorktreeMeta,
+  type SeparateGitDirAdoptStore
+} from './separate-git-dir-worktree-meta'
 
 type WorktreeLineagePruningStore = Pick<Store, 'getRepos' | 'getWorktreeMeta' | 'setWorktreeMeta'> &
   Partial<
     Pick<
       Store,
+      | 'getAllWorktreeMeta'
+      | 'getWorktreeMetaForHost'
+      | 'getAllWorktreeMetaForHost'
+      | 'adoptWorktreeIdentity'
+      | 'getWorkspaceSession'
       | 'getAllWorktreeLineage'
       | 'getAllWorkspaceLineage'
       | 'getAllCrossStoreWorkspaceLineage'
       | 'removeWorktreeLineage'
     >
   >
+
+function isAdoptStore(
+  store: WorktreeLineagePruningStore
+): store is WorktreeLineagePruningStore & SeparateGitDirAdoptStore {
+  return typeof store.getAllWorktreeMeta === 'function'
+}
 
 function worktreeIdBelongsToRepo(worktreeId: string, repoPrefix: string): boolean {
   return worktreeId.startsWith(repoPrefix)
@@ -93,6 +108,9 @@ export function pruneLineageForMissingRepoWorktrees(
     typeof store.removeWorktreeLineage !== 'function'
   ) {
     return
+  }
+  if (isAdoptStore(store)) {
+    adoptSeparateGitDirWorktreeMeta(store, repo, gitWorktrees)
   }
   const worktreeLineage = store.getAllWorktreeLineage()
   const workspaceLineage = store.getAllWorkspaceLineage?.() ?? {}

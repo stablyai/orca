@@ -12,7 +12,8 @@ import {
 } from './worktree-head-identity-refresh'
 import {
   clearPendingWorktreeBaseNotifications,
-  supportsWorktreeHeadIdentityRefresh
+  supportsWorktreeHeadIdentityRefresh,
+  updateWorktreeWatchPrimaryPath
 } from './worktree-base-directory-notifications'
 import type { WorktreeBaseWatchTarget } from './worktree-base-directory-event-filter'
 import { EMPTY_HEAD_IDENTITY_SCOPE } from './worktree-head-identity-scope'
@@ -149,6 +150,7 @@ async function replaceWatch(
     previous.subscription.syncRepos?.()
     previous.mainWindow = mainWindow
     applyActiveGitStatusRefBinding(previous)
+    updateWorktreeWatchPrimaryPath(previous, target.primaryWorktreePath)
     return
   }
   try {

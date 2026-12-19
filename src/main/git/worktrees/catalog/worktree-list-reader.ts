@@ -12,6 +12,8 @@ import type { GitWorktreeExecOptions } from '../worktree-operation-options'
 import { WORKTREE_LIST_TIMEOUT_MS, gitExecOptions } from '../worktree-operation-options'
 import {
   areWorktreePathsEqual,
+  canonicalWorktreePath,
+  isWorktreePathForCommonDir,
   resolveRevParsePath,
   translateWorktreePath
 } from './worktree-path-comparison'
@@ -20,6 +22,31 @@ import { gitExecFileAsync } from '../../command-runner/git-exec-file'
 import { throwIfWslStopTripped } from '../../../wsl/filesystem/wsl-stop-tripwire-scope'
 
 type RepoLocation = { topLevel: string; commonDir: string; gitDir: string }
+
+const MAX_LEGACY_SEPARATE_GIT_DIR_PATHS = 256
+const legacySeparateGitDirMainPaths = new Map<string, string>()
+
+function rememberLegacySeparateGitDirMainPath(checkoutPath: string, legacyStorePath: string): void {
+  const key = canonicalWorktreePath(checkoutPath)
+  if (legacySeparateGitDirMainPaths.get(key) === legacyStorePath) {
+    return
+  }
+  if (legacySeparateGitDirMainPaths.size >= MAX_LEGACY_SEPARATE_GIT_DIR_PATHS) {
+    const oldest = legacySeparateGitDirMainPaths.keys().next().value
+    if (oldest !== undefined) {
+      legacySeparateGitDirMainPaths.delete(oldest)
+    }
+  }
+  legacySeparateGitDirMainPaths.set(key, legacyStorePath)
+}
+
+/** Legacy `<store>` main-row path for a checkout normalized from folded `/.git`, if observed. */
+export function getLegacySeparateGitDirMainPath(checkoutPath: string): string | undefined {
+  if (legacySeparateGitDirMainPaths.size === 0) {
+    return undefined
+  }
+  return legacySeparateGitDirMainPaths.get(canonicalWorktreePath(checkoutPath))
+}
 
 function parseRepoLocation(repoPath: string, output: string): RepoLocation | undefined {
   // Older Git echoes unknown flags with exit 0; keep the last three path lines and preserve edge spaces.
@@ -175,14 +202,21 @@ async function normalizeMainWorktreePath(
   }
 
   // Only separate-git-dir/submodule main rows need their common-dir path replaced with the toplevel.
-  if (!areWorktreePathsEqual(mainWorktree.path, location.commonDir)) {
+  // Git folds a trailing `/.git` off separate-git-dir main rows, so accept the folded parent too.
+  if (!isWorktreePathForCommonDir(mainWorktree.path, location.commonDir)) {
     return worktrees
   }
   // A linked caller's toplevel is its own folder; using it would duplicate the main row.
   if (!areWorktreePathsEqual(location.gitDir, location.commonDir)) {
     return worktrees
   }
+  if (areWorktreePathsEqual(mainWorktree.path, location.topLevel)) {
+    return worktrees
+  }
 
+  if (!areWorktreePathsEqual(mainWorktree.path, location.commonDir)) {
+    rememberLegacySeparateGitDirMainPath(location.topLevel, mainWorktree.path)
+  }
   const normalized = [...worktrees]
   normalized[mainIndex] = { ...mainWorktree, path: location.topLevel }
   return normalized
@@ -246,6 +280,15 @@ export async function readTranslatedWorktreeGraph(
 ): Promise<GitWorktreeInfo[]> {
   return (await readWorktreeList(repoPath, options)).map((worktree) => {
     const translatedPath = translateWorktreePath(worktree.path, repoPath, options)
+    if (worktree.isMainWorktree && translatedPath !== worktree.path) {
+      const legacy = getLegacySeparateGitDirMainPath(worktree.path)
+      if (legacy) {
+        rememberLegacySeparateGitDirMainPath(
+          translatedPath,
+          translateWorktreePath(legacy, repoPath, options)
+        )
+      }
+    }
     return translatedPath === worktree.path ? worktree : { ...worktree, path: translatedPath }
   })
 }

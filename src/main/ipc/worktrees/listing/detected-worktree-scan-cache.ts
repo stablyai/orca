@@ -20,6 +20,7 @@ import {
   isLocalWorktreeScanGenerationCurrent
 } from '../../../workspaces/catalog/local-worktree-scan-generation'
 import { pruneLineageForMissingRepoWorktrees } from '../../../workspaces/catalog/worktree-lineage-pruning'
+import { adoptSeparateGitDirWorktreeMeta } from '../../../workspaces/catalog/separate-git-dir-worktree-meta'
 import { requireLocalWorktreeMetadataPrune } from '../../../workspaces/catalog/local-worktree-metadata-prune-gate'
 import { pruneMetadataMissingFromAuthoritativeLocalScan } from './authoritative-local-worktree-metadata-pruning'
 import {
@@ -224,6 +225,7 @@ export async function applyFreshDetectedWorktreeScanSideEffects(
   if (!generationCurrent() || !isCurrent()) {
     return false
   }
+  adoptSeparateGitDirWorktreeMeta(store, repo, gitWorktrees)
   let preservedMetadataCandidateIds: ReadonlySet<string> | undefined
   if (metadataPrune) {
     if (!sideEffectToken) {

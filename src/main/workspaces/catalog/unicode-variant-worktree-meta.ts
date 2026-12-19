@@ -21,6 +21,7 @@ import {
 import type { Store } from '../../persistence/loading-store/store'
 import { isAscii } from './worktree-retention-path-comparison'
 import { adoptWindowsSeparatorWorktreeMeta } from './windows-separator-worktree-meta'
+import { adoptSeparateGitDirWorktreeMeta } from './separate-git-dir-worktree-meta'
 
 type AdoptStore = HostQualifiedWorktreeMetaStore & {
   adoptWorktreeIdentity?: Store['adoptWorktreeIdentity']
@@ -217,7 +218,13 @@ export function adoptUnicodeVariantWorktreeMeta(
   if (!options.oneTarget && getRepoExecutionHostId(repo) === LOCAL_EXECUTION_HOST_ID) {
     progress.pendingSepByRepo.set(repo.id, new Set())
   }
-  return adoptUnicodeSpellings(store, repo, gitWorktrees, options) || separators
+  const separateGitDir = adoptSeparateGitDirWorktreeMeta(
+    store,
+    repo,
+    gitWorktrees,
+    !options.oneTarget
+  )
+  return adoptUnicodeSpellings(store, repo, gitWorktrees, options) || separators || separateGitDir
 }
 
 /** Pre-#51828 NFD keys (#51798). Adopts a time-bounded batch per turn across all repos listed in

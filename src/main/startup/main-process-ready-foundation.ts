@@ -189,6 +189,16 @@ export async function initializeReadyFoundation(): Promise<void> {
   state.nativeSettings = nativeSettings
   // Before any scan reads a project's drive: only a known WSL-mapped letter can be gated.
   await classifyProjectDrives(store)
+  // After drive classification and before hydration: re-key `--separate-git-dir` main rows (#72349).
+  if (!state.isServeMode) {
+    await import('../workspaces/catalog/separate-git-dir-startup')
+      .then(({ rekeySeparateGitDirWorktreesAtStartup }) =>
+        rekeySeparateGitDirWorktreesAtStartup(store)
+      )
+      .catch((error: unknown) =>
+        console.error('[worktrees] separate-git-dir startup re-key failed:', error)
+      )
+  }
   hangWatchdog?.setMenuBarIconSetting(nativeSettings.getSettings().showMenuBarIcon !== false)
   // SSH users keep ssh2 loaded before interactive use, as before #35731; others load it on first connect.
   if (store.getSshTargets().length > 0) {

@@ -1,25 +1,25 @@
-import { readFile, stat } from 'node:fs/promises'
+import { readFile, realpath, stat } from 'node:fs/promises'
 import type { Repo } from '../../../../shared/repository/repo-types'
 import { isUnavailablePathError } from '../../../filesystem/path-availability-watch'
-import {
-  getRuntimePathBasename,
-  normalizeRuntimePathSeparators,
-  resolveRuntimePath
-} from '../../../../shared/file-access/cross-platform-path'
+import { resolveRuntimePath } from '../../../../shared/file-access/cross-platform-path'
+import { isMissingGitAdminEntry } from '../../../../shared/git/metadata/git-common-directory'
+import { resolveGitMetadataPath } from '../../../../shared/git/metadata/git-metadata-path'
+import { parseGitdirMarkerPayload } from '../../../../shared/git/metadata/gitdir-marker-payload'
 
-function runtimeDirname(pathValue: string): string {
-  const normalized = normalizeRuntimePathSeparators(pathValue).replace(/\/+$/, '')
-  const index = normalized.lastIndexOf('/')
-  if (index === -1) {
-    return '.'
+type WorktreeCommonGitDirectory =
+  | { kind: 'resolved'; path: string; isPrimaryCheckout: boolean }
+  | { kind: 'unavailable' }
+
+async function readCommonDirPointer(gitDirPath: string): Promise<string | null> {
+  try {
+    return (await readFile(resolveRuntimePath(gitDirPath, 'commondir'), 'utf8')).trim() || null
+  } catch (error) {
+    if (isMissingGitAdminEntry(error)) {
+      return null
+    }
+    throw error
   }
-  if (index === 0) {
-    return '/'
-  }
-  return normalized.slice(0, index)
 }
-
-type WorktreeCommonGitDirectory = { kind: 'resolved'; path: string } | { kind: 'unavailable' }
 
 export async function resolveWorktreeCommonGitDirectory(
   repo: Repo
@@ -46,25 +46,31 @@ export async function resolveWorktreeCommonGitDirectory(
     return null
   }
   if (dotGitStat.isDirectory()) {
-    return { kind: 'resolved', path: dotGitPath }
+    return { kind: 'resolved', path: dotGitPath, isPrimaryCheckout: true }
   }
   if (!dotGitStat.isFile()) {
     return null
   }
   try {
     const content = await readFile(dotGitPath, 'utf8')
-    const gitDir = content.match(/^gitdir:\s*(.+)\s*$/m)?.[1]?.trim()
+    const gitDir = parseGitdirMarkerPayload(content)
     if (!gitDir) {
       return null
     }
-    const resolvedGitDir = resolveRuntimePath(repo.path, gitDir)
-    return {
-      kind: 'resolved',
-      path:
-        getRuntimePathBasename(runtimeDirname(resolvedGitDir)) === 'worktrees'
-          ? runtimeDirname(runtimeDirname(resolvedGitDir))
-          : resolvedGitDir
+    // Git resolves relative `gitdir:` pointers from the physical checkout, leaving symlinked aliases.
+    const physicalRepoPath = await realpath(repo.path).catch(() => repo.path)
+    const resolvedGitDir = resolveGitMetadataPath(physicalRepoPath, gitDir)
+    if (!resolvedGitDir) {
+      return null
     }
+    const commonDirPointer = await readCommonDirPointer(resolvedGitDir)
+    if (commonDirPointer) {
+      const commonDirPath = resolveGitMetadataPath(resolvedGitDir, commonDirPointer)
+      return commonDirPath
+        ? { kind: 'resolved', path: commonDirPath, isPrimaryCheckout: false }
+        : null
+    }
+    return { kind: 'resolved', path: resolvedGitDir, isPrimaryCheckout: true }
   } catch (error) {
     if (isUnavailablePathError(error)) {
       return { kind: 'unavailable' }
