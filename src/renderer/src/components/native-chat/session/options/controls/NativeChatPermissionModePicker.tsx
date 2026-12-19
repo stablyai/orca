@@ -110,6 +110,7 @@ export type NativeChatPermissionModePickerProps = {
 }
 
 const INHERIT_VALUE = 'inherit'
+const NO_OP = (): void => {}
 
 function NativeChatPermissionModePickerInner({
   current,
@@ -172,6 +173,11 @@ function NativeChatPermissionModePickerInner({
     reported,
     deferred: activeLabel !== null
   })
+  const settingsUsed = t(
+    'components.native-chat.composer.permissionAgentSettingsUsedHint',
+    'Uses your {{agent}} permission settings.',
+    { agent: settingsAgent }
+  )
   const hintLabel =
     hint === 'unnamed-report'
       ? t(
@@ -180,12 +186,11 @@ function NativeChatPermissionModePickerInner({
           { agent: settingsAgent }
         )
       : hint === 'settings'
-        ? t(
-            'components.native-chat.composer.permissionAgentSettingsUsedHint',
-            'Uses your {{agent}} permission settings.',
-            { agent: settingsAgent }
-          )
+        ? settingsUsed
         : null
+  // Own is not one of the modes, so a checked first row names it.
+  const first =
+    inherit ?? (own ? { label: ownSettings, description: settingsUsed, onSelect: NO_OP } : null)
   // The icon-only pill shows no name, so its tooltip always names the mode before any hint.
   const iconOnly = appearance === 'icon'
   const TriggerIcon = isAgentChatPermissionMode(shown)
@@ -257,22 +262,20 @@ function NativeChatPermissionModePickerInner({
       >
         <DropdownMenuRadioGroup
           aria-label={title}
-          value={current ?? (inherit ? INHERIT_VALUE : undefined)}
+          value={own || (first && current === undefined) ? INHERIT_VALUE : current}
         >
-          {inherit ? (
+          {first ? (
             <DropdownMenuRadioItem
               value={INHERIT_VALUE}
               disabled={disabled}
-              onSelect={inherit.onSelect}
+              onSelect={first.onSelect}
             >
               <div className="min-w-0 py-0.5">
                 <span className="flex min-w-0 items-center gap-1.5">
                   <Settings2 className="size-3.5 shrink-0" aria-hidden />
-                  <span>{inherit.label}</span>
+                  <span>{first.label}</span>
                 </span>
-                <div className="text-xs font-normal text-muted-foreground">
-                  {inherit.description}
-                </div>
+                <div className="text-xs font-normal text-muted-foreground">{first.description}</div>
               </div>
             </DropdownMenuRadioItem>
           ) : null}
