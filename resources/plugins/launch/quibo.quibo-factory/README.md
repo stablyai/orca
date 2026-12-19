@@ -2,6 +2,8 @@
 
 Bundled plugin for the factory UI. It contributes the Kanban panel (`src/panel.tsx`), the read-only Inbox
 panel (`src/inbox-panel.tsx`) and the Workers panel (`src/workers-panel.tsx`), all declarative components.
+The Inbox groups messages into threads by ticket ID, or by agent pair when there is none
+(`src/thread-grouping.ts`); ack state is the message's `read_at`, and viewing never sets it.
 The Workers panel lists herdr agents named `<role>[-<ticket>[-<suffix>]]`; `herdr` must be on `PATH`.
 The worker reads tickets and messages through `worker/quibo-core.mjs`, a generated copy of `@quibo/core`'s
 read-only reader. `worker/quibo-herdr.mjs` is generated the same way from the herdr adapter:
