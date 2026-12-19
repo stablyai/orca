@@ -4,7 +4,10 @@ import { NativeChatLinkPeek } from '@/components/native-chat/links/previews/Nati
 import { hasGitHubLinkPeek } from '@/components/native-chat/links/previews/NativeChatGitHubLinkPeek'
 import { NativeChatLinkPeekContext } from '@/components/native-chat/links/previews/native-chat-link-peek-context'
 import { getTaskPageGitHubWorkItemStateLabel } from '@/components/task-page/github/listing/task-page-github-work-item-status'
-import type { BotItemGitHubRow } from '../../../../../shared/bots/bot-item-link-rows'
+import {
+  botItemGitHubRef,
+  type BotItemGitHubRow
+} from '../../../../../shared/bots/bot-item-link-rows'
 import { BotItemChipButton } from './BotItemChipButton'
 import { gitHubIcon, useOpenWeb } from './BotItemLinks'
 import {
@@ -49,7 +52,7 @@ export function BotItemGitHubChip({
     <BotItemChipButton
       icon={gitHubIcon(row)}
       label={label}
-      suffix={row.title ? `#${row.number}` : null}
+      suffix={row.title ? botItemGitHubRef(row) : row.showRepo ? row.repo : null}
       tip={tip}
       tooltip={!card}
       onClick={(event) => openWeb(row.url, event)}
