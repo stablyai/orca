@@ -139,11 +139,16 @@ export function lookAroundAgentPatch(
 
 export function botForLookAround<B extends Pick<Bot, 'agent' | 'launch' | 'lookAround'>>(
   bot: B,
-  routeSettings?: AgentModelRouteSettings | null
+  routeSettings?:
+    | (AgentModelRouteSettings & {
+        agentLaunchChoices?: Partial<Record<string, { model?: string }>>
+      })
+    | null
 ): B {
   const setup = botLookAround(bot).agentSetup
   const effective = setup ? botOnSetup(bot, setup) : bot
-  const model = effective.launch?.model
+  const model =
+    effective.launch?.model ?? routeSettings?.agentLaunchChoices?.[effective.agent]?.model
   if (!routeSettings || !model || effective.launch?.options?.effort) {
     return effective
   }
@@ -179,14 +184,18 @@ export function patchLookAround(
   setting: BotLookAround,
   patch: BotLookAroundPatch,
   now: number,
-  botAgent?: string
+  botAgent?: string,
+  nextBotAgent?: string
 ): BotLookAround {
   const on = patch.on ?? setting.on
   const agentSetup = patch.agentSetup === undefined ? setting.agentSetup : patch.agentSetup
-  const runs = (setup: BotAgentSetup | null | undefined): boolean =>
-    botAgent === undefined || lookAroundSupported(setup?.agent ?? botAgent)
-  const ranBefore = setting.on && runs(setting.agentSetup)
-  const since = on && runs(agentSetup) && !ranBefore ? now : setting.since
+  const runs = (
+    setup: BotAgentSetup | null | undefined,
+    fallbackAgent: string | undefined
+  ): boolean => fallbackAgent === undefined || lookAroundSupported(setup?.agent ?? fallbackAgent)
+  const ranBefore = setting.on && runs(setting.agentSetup, botAgent)
+  const runsAfter = runs(agentSetup, nextBotAgent ?? botAgent)
+  const since = on && runsAfter && !ranBefore ? now : setting.since
   return {
     on,
     every: patch.every ?? setting.every,

@@ -1,5 +1,8 @@
 import { crossesAgentModelRoute } from '../../../../shared/agent-launch/model-routes/agent-model-routes'
-import { agentModelRouteSettings } from '../../../agent-launch/model-routes/agent-model-route-store'
+import {
+  agentModelRouteSettings,
+  sessionLaunchedRouteEndpoint
+} from '../../../agent-launch/model-routes/agent-model-route-store'
 import {
   IN_PROCESS_OPTIONS_READER,
   type StructuredAgentSessionOptionsReader
@@ -107,7 +110,8 @@ export async function recordStructuredAgentSessionOptionIntent(
       agentModelRouteSettings(),
       record.provider,
       record.options?.model,
-      input.value
+      input.value,
+      sessionLaunchedRouteEndpoint(record.sessionId)
     )
   ) {
     return {

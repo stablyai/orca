@@ -1,6 +1,5 @@
 import { isTuiAgent } from '../catalog/tui-agent-config'
 import type { TuiAgent } from '../catalog/tui-agent'
-import type { AgentSessionModelCatalogResult } from '../../agent-session/agent-session-model-catalog-wire'
 import { agentModelRouteNames, type AgentModelRouteLiveModel } from './agent-model-route-labels'
 
 /** A model an agent reaches through its own launch command (a local server's wrapper, say). */
@@ -204,13 +203,6 @@ export function routesFromLiveModels(
   return routes
 }
 
-/** A listed id naming a shadowed model directly or under a provider prefix (`custom:<name>:<id>`). */
-function namesShadow(id: string, shadows: readonly string[]): boolean {
-  return shadows.some(
-    (shadow) => id === shadow || id.endsWith(`:${shadow}`) || id.endsWith(`/${shadow}`)
-  )
-}
-
 export function agentModelRoute(
   settings: RouteSettings | null | undefined,
   agent: string,
@@ -241,7 +233,7 @@ export function withAgentModelRouteCommand<S extends RouteSettings>(
   }
 }
 
-function routeEndpoint(route: AgentModelRoute | undefined): string | undefined {
+export function agentModelRouteEndpoint(route: AgentModelRoute | undefined): string | undefined {
   return route && (route.source ? `source:${route.source}` : `command:${route.command}`)
 }
 
@@ -250,99 +242,28 @@ export function crossesAgentModelRoute(
   settings: RouteSettings | null | undefined,
   agent: string,
   from: string | null | undefined,
-  to: string | null | undefined
+  to: string | null | undefined,
+  launchedEndpoint?: string | null
 ): boolean {
   if (!from || from === to) {
     return false
   }
-  return (
-    routeEndpoint(agentModelRoute(settings, agent, from)) !==
-    routeEndpoint(agentModelRoute(settings, agent, to))
-  )
+  const fromEndpoint =
+    launchedEndpoint !== undefined
+      ? (launchedEndpoint ?? undefined)
+      : agentModelRouteEndpoint(agentModelRoute(settings, agent, from))
+  return fromEndpoint !== agentModelRouteEndpoint(agentModelRoute(settings, agent, to))
 }
 
-/** The model a terminal launch names: its chosen option, else a `--model` in its arguments. */
+/** The model a terminal launch names: its chosen option, else a `--model` or `-m` in its arguments. */
 export function launchModelFromArgs(args: string | null | undefined): string | undefined {
-  const match = /(?:^|\s)--model(?:=|\s+)(?:"([^"]+)"|'([^']+)'|(\S+))/.exec(args ?? '')
+  const match = /(?:^|\s)(?:--model|-m)(?:=|\s+)(?:"([^"]+)"|'([^']+)'|(\S+))/.exec(args ?? '')
   return match ? (match[1] ?? match[2] ?? match[3]) : undefined
 }
 
-/** Lists the routed models `live` holds beside what the agent's own listing found.
- *  Leaves an `unknown` catalog alone while listing is still running or on passive/saved reads,
- *  so routed models never masquerade as a complete probe list and lock out OpenCode/Pi models. */
-export function withAgentModelRouteModels(
-  settings: RouteSettings | null | undefined,
-  agent: string,
-  catalog: AgentSessionModelCatalogResult,
-  live: ReadonlySet<string>,
-  options?: { preserveUnknown?: boolean }
-): AgentSessionModelCatalogResult {
-  if (
-    catalog.origin === 'unknown' &&
-    (options?.preserveUnknown === true || catalog.listingInProgress === true)
-  ) {
-    return catalog
-  }
-  const routes = isTuiAgent(agent)
-    ? normalizeAgentModelRoutes(settings?.agentModelRoutes)[agent]?.filter((route) =>
-        live.has(route.served ?? route.model)
-      )
-    : undefined
-  if (!routes?.length) {
-    return catalog
-  }
-  const shadows = routes.flatMap((route) => route.shadows ?? [])
-  const listed =
-    catalog.origin === 'unknown'
-      ? []
-      : catalog.models.filter((model) => !namesShadow(model.id, shadows))
-  const extra = routes
-    .filter((route) => !listed.some((model) => model.id === route.model))
-    .map((route) => ({
-      id: route.model,
-      label: route.label,
-      isDefault: false,
-      efforts: (route.efforts ?? []).map((value) => ({
-        value,
-        label: value.charAt(0).toUpperCase() + value.slice(1)
-      }))
-    }))
-  if (catalog.origin !== 'unknown') {
-    return { ...catalog, models: [...listed, ...extra] }
-  }
-  const { origin: _unknown, ...rest } = catalog
-  return {
-    ...rest,
-    origin: 'probe',
-    models: extra,
-    fetchedAt: Date.now(),
-    listingNamesConfiguredModel: false
-  }
-}
-
-type RoutedSessionBasis<S> = {
-  record: { provider: string; options?: Readonly<Record<string, string>> }
-  commandSettings(): S
-}
-
-/** A chat's command settings: the model it was saved with pins its endpoint for its whole life. */
-export function routedSessionCommandSettings<S extends RouteSettings>(
-  basis: RoutedSessionBasis<S>
-): () => S {
-  return () =>
-    withAgentModelRouteCommand(
-      basis.commandSettings(),
-      basis.record.provider,
-      basis.record.options?.model
-    )
-}
-
-/** A chat's command settings and the env its route adds, both by the model it was saved with. */
-export function routedSessionLaunch<S extends RouteSettings>(basis: RoutedSessionBasis<S>) {
-  return {
-    resolveCommandSettings: routedSessionCommandSettings(basis),
-    resolveRouteEnv: (): Record<string, string> | undefined =>
-      agentModelRoute(basis.commandSettings(), basis.record.provider, basis.record.options?.model)
-        ?.env
-  }
-}
+export {
+  agentModelRouteLiveKey,
+  routedSessionCommandSettings,
+  routedSessionLaunch,
+  withAgentModelRouteModels
+} from './agent-model-route-catalog'

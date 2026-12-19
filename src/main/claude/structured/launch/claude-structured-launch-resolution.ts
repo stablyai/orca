@@ -1,4 +1,8 @@
-import { routedClaudeCommand } from '../../../agent-launch/model-routes/agent-model-route-claude-command'
+import {
+  overlayRoutedEnv,
+  routedAgentEnv,
+  routedClaudeCommand
+} from '../../../agent-launch/model-routes/agent-model-route-claude-command'
 import { claudeBotSessionOptions } from './claude-bot-session-options'
 import { withSessionMcpToolsEnv } from '../../../mcp-servers/session-mcp-tools'
 import {
@@ -145,9 +149,10 @@ export function claudeStructuredLaunchPart(
           )
     const continuesChain = head?.nativeId === providerSessionId
     const cwd = await basis.launchDirectory()
+    const routeEnv = routedAgentEnv('claude', basis)
     const envDeps: ClaudeEnvDeps & Pick<ClaudeStructuredLaunchPartDeps, 'resolveAuthPolicy'> = {
       ...routedClaudeCommand(basis, deps.resolveCommand),
-      resolveEnv: () => basis.launchEnv(),
+      resolveEnv: () => overlayRoutedEnv(basis.launchEnv(), routeEnv),
       resolveInheritedEnv: basis.baseEnvironment,
       refreshEnvironmentAfterMiss: basis.refreshAfterMissingProgram,
       resolveWorkingDirectory: () => cwd,

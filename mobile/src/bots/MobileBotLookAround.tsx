@@ -107,7 +107,7 @@ export function MobileLookAroundSection(props: {
       <DrillRow
         label={t('bots.lookAround.agent', 'Agent')}
         value={
-          choice
+          runs && choice
             ? agentChoiceLabel(choice, props.bot.agent, t)
             : t('bots.lookAround.agentPlaceholder', 'Choose an agent')
         }
@@ -325,52 +325,56 @@ export function MobileLookAroundPage(props: {
             props.onBack()
           }}
         />
-      ) : props.page === 'model' && modelChoices ? (
-        (() => {
-          const sections = modelPickerSections({
-            models: modelChoices.models,
-            current: selectedModelId || undefined,
-            expanded: legacyExpanded
-          })
-          const renderModel = (choice: (typeof sections.rows)[number]) => (
-            <CheckRow
-              key={choice.id}
-              label={choice.label}
-              detail={choice.description}
-              radio
-              checked={choice.id === selectedModelId}
-              disabled={props.disabled}
-              onPress={() => pickLaunchOption('model', choice.id)}
-            />
-          )
-          return (
-            <ListGroup>
-              {sections.rows.map(renderModel)}
-              {(sections.legacy?.rows ?? []).map(renderModel)}
-              {sections.legacy ? (
-                <ListRow
-                  key="more-models"
-                  title={
-                    legacyExpanded
-                      ? t('chat.sessionOptionRows.fewerModels', 'Fewer models')
-                      : t('chat.sessionOptionRows.moreModels', 'More models')
-                  }
-                  onPress={() => setLegacyToggled(!legacyExpanded)}
-                />
-              ) : null}
-            </ListGroup>
-          )
-        })()
-      ) : props.page === 'effort' && modelChoices?.effort ? (
-        <ChoiceRows
-          choices={modelChoices.effort.option.kind.choices.map((choice) => ({
-            id: choice.value,
-            label: choice.label
-          }))}
-          selected={modelChoices.effort.value}
-          disabled={props.disabled}
-          onSelect={(value) => pickLaunchOption('effort', value)}
-        />
+      ) : props.page === 'model' ? (
+        modelChoices ? (
+          (() => {
+            const sections = modelPickerSections({
+              models: modelChoices.models,
+              current: selectedModelId || undefined,
+              expanded: legacyExpanded
+            })
+            const renderModel = (choice: (typeof sections.rows)[number]) => (
+              <CheckRow
+                key={choice.id}
+                label={choice.label}
+                detail={choice.description}
+                radio
+                checked={choice.id === selectedModelId}
+                disabled={props.disabled}
+                onPress={() => pickLaunchOption('model', choice.id)}
+              />
+            )
+            return (
+              <ListGroup>
+                {sections.rows.map(renderModel)}
+                {(sections.legacy?.rows ?? []).map(renderModel)}
+                {sections.legacy ? (
+                  <ListRow
+                    key="more-models"
+                    title={
+                      legacyExpanded
+                        ? t('chat.sessionOptionRows.fewerModels', 'Fewer models')
+                        : t('chat.sessionOptionRows.moreModels', 'More models')
+                    }
+                    onPress={() => setLegacyToggled(!legacyExpanded)}
+                  />
+                ) : null}
+              </ListGroup>
+            )
+          })()
+        ) : null
+      ) : props.page === 'effort' ? (
+        modelChoices?.effort ? (
+          <ChoiceRows
+            choices={modelChoices.effort.option.kind.choices.map((choice) => ({
+              id: choice.value,
+              label: choice.label
+            }))}
+            selected={modelChoices.effort.value}
+            disabled={props.disabled}
+            onSelect={(value) => pickLaunchOption('effort', value)}
+          />
+        ) : null
       ) : props.page === 'every' ? (
         <ChoiceRows
           choices={LOOK_AROUND_EVERY_CHOICES.map((id) => ({
@@ -384,9 +388,9 @@ export function MobileLookAroundPage(props: {
             props.onBack()
           }}
         />
-      ) : (
+      ) : props.page === 'focus' ? (
         <FocusField focus={focus} onChange={setFocus} onDone={saveFocus} />
-      )}
+      ) : null}
     </>
   )
 }

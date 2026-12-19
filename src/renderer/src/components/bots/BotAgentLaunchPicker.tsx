@@ -335,13 +335,13 @@ function BotAgentLaunchPickerInner({
       }
       if (draft) {
         onChange(botAgentSetupFromDraft(agent, draft), permissionPicked)
-      } else if (agent !== value.agent) {
+      } else if (agent !== value.agent || inherit?.chosen) {
         // Another agent's row: its own defaults, and the bot's permission where it offers it.
         const permissionMode = permissionOn(agent, carried)
         onChange({ agent, ...(permissionMode ? { permissionMode } : {}) })
       }
     },
-    [onChange, value.agent, carried]
+    [onChange, value.agent, inherit?.chosen, carried]
   )
   const resetLabel = t('bots.new.useChatDefaults', 'Use chat defaults')
   const defaults =

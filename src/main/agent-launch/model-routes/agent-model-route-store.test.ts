@@ -4,6 +4,7 @@ import type { AddressInfo } from 'node:net'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
+import { agentModelRouteLiveKey } from '../../../shared/agent-launch/model-routes/agent-model-routes'
 import type { GlobalSettings } from '../../../shared/settings/global-settings-types'
 import { RuntimeClientSettingsController } from '../../runtime/client/settings/runtime-client-settings'
 import type { RuntimeStore } from '../../runtime/construction/runtime-store-contract'
@@ -103,7 +104,9 @@ describe('agentModelRouteStore headless lifecycle', () => {
     cleanups.push(unbind)
 
     const live = await agentModelRouteLiveSync()?.liveModels()
-    expect(live).toEqual(new Set(['Qwen3.8-Flash-Next-Q8_0']))
+    expect(live).toEqual(
+      new Set([agentModelRouteLiveKey('omlx-splash', 'Qwen3.8-Flash-Next-Q8_0')])
+    )
     expect(seenAuth).toContain('Bearer secret-omlx-token')
     expect(agentModelRouteSettings()?.agentModelRoutes?.claude?.map((r) => r.model)).toEqual([
       'Qwen3.8-Flash-Next-Q8_0'
@@ -159,7 +162,7 @@ describe('agentModelRouteStore headless lifecycle', () => {
       'Qwen3.8-Flash-Next-Q8_0'
     ])
     expect(agentModelRouteLiveSync()?.lastLiveModels()).toEqual(
-      new Set(['Qwen3.8-Flash-Next-Q8_0'])
+      new Set([agentModelRouteLiveKey('omlx-splash', 'Qwen3.8-Flash-Next-Q8_0')])
     )
   })
 })

@@ -221,6 +221,7 @@ export function stopAtToolWork(
     return
   }
   const reason = `Orca stopped ${acpAgentName(launch.spec.agent)}: it tried to run a disallowed tool in a read-only Look around run`
+  const seenToolKinds = new Map<string, ReturnType<typeof ToolCallUpdateSchema.parse>['kind']>()
   connection.subscribe((event) => {
     const update = event.kind === 'known' ? event.notification.update : event.raw.update
     if (!isAcpToolWork(update)) {
@@ -230,7 +231,16 @@ export function stopAtToolWork(
     if (!parsed.success) {
       return
     }
-    const toolUpdate = parsed.data
+    const rawUpdate = parsed.data
+    if (rawUpdate.toolCallId && rawUpdate.kind !== undefined) {
+      seenToolKinds.set(rawUpdate.toolCallId, rawUpdate.kind)
+    }
+    const mergedKind =
+      rawUpdate.kind ?? (rawUpdate.toolCallId ? seenToolKinds.get(rawUpdate.toolCallId) : undefined)
+    const toolUpdate =
+      mergedKind !== undefined && rawUpdate.kind === undefined
+        ? { ...rawUpdate, kind: mergedKind }
+        : rawUpdate
     if (
       (toolUpdate.status === 'in_progress' || toolUpdate.status === 'completed') &&
       !acpLookAroundToolAllowed(toolUpdate, launch.spec.dialect)
