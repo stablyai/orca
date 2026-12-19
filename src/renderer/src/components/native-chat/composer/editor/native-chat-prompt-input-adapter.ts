@@ -130,6 +130,9 @@ export function createNativeChatPromptInput({
     return insertion
   }
   const input: NativeChatComposerInput = {
+    get vimRevision() {
+      return vim?.revision
+    },
     resetVim: vim ? whenLive(() => vim.reset()) : undefined,
     handleVimKey: vim
       ? (event) => {

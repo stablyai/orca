@@ -129,6 +129,7 @@ function select(view: EditorView, tr: Transaction, anchor: number, head = anchor
 }
 
 export class NativeChatComposerVim {
+  private stateRevision = 0
   private mode: ComposerVimMode = 'INSERT'
   private pending: 'd' | 'y' | undefined
   private column: number | undefined
@@ -143,7 +144,12 @@ export class NativeChatComposerVim {
     this.onMode(mode)
   }
 
+  get revision(): number {
+    return this.stateRevision
+  }
+
   reset(): void {
+    this.stateRevision++
     this.pending = undefined
     this.column = undefined
     this.register = undefined
@@ -151,6 +157,15 @@ export class NativeChatComposerVim {
   }
 
   handle(view: EditorView, event: KeyboardEvent): boolean {
+    const { pending, column } = this
+    const handled = this.handleKey(view, event)
+    if (handled || this.pending !== pending || this.column !== column) {
+      this.stateRevision++
+    }
+    return handled
+  }
+
+  private handleKey(view: EditorView, event: KeyboardEvent): boolean {
     const { key } = event
     if (this.mode === 'INSERT' && key !== 'Escape') {
       return false

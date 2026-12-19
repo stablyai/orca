@@ -44,6 +44,7 @@ export type NativeChatComposerInput = Pick<
   contains?: (node: Node | null) => boolean
   clearValueAndResetUndoHistory?: () => void
   handleVimKey?: (event: KeyboardEvent) => boolean
+  readonly vimRevision?: number
   resetVim?: () => void
   insertText?: (text: string) => void
   insertSkill?: (from: number, to: number, token: string, path?: string) => void

@@ -4,7 +4,6 @@ import { fireEvent, render, renderHook } from '@testing-library/react'
 import { createElement } from 'react'
 import { expect, it, onTestFinished } from 'vitest'
 import { useNativeChatComposerKeyDown } from './use-native-chat-composer-keydown'
-import { useNativeChatComposerMount } from '../focus/native-chat-composer-mount'
 import {
   readNativeChatReplyTarget,
   releaseNativeChatReplyScope,
@@ -265,12 +264,24 @@ it.each([
   { name: 'accepted with new text', accepted: true, newText: true },
   { name: 'refused with new text', accepted: false, newText: true },
   { name: 'accepted with a new image', accepted: true, newImage: true },
-  { name: 'refused with original text', accepted: false, text: 'old' }
+  { name: 'refused with original text', accepted: false, text: 'old' },
+  { name: 'accepted with original text', accepted: true, text: 'old' },
+  {
+    name: 'command accepted after entering Normal',
+    accepted: true,
+    text: '/compact',
+    vimKey: 'Escape'
+  },
+  { name: 'command accepted with a pending delete', accepted: true, text: '/compact', vimKey: 'd' }
 ])(
   'settles a pending structured send and preserves unrelated Vim state ($name)',
-  async ({ accepted, newText, newImage, refuseRemoval, text = '' }) => {
-    const { input, keys, mode } = composer('old', scope)
+  async ({ accepted, newText, newImage, refuseRemoval, text = '', vimKey }) => {
+    const { input, keys, mode, press } = composer(text || 'old', scope)
     keys('Escape', '0', ...(text ? ['y', 'y'] : ['d', 'd']))
+    if (vimKey === 'Escape') {
+      keys('i')
+    }
+    const inputRef = { current: input }
     const image = { id: 'old', path: '/old.png' }
     const images = text ? [] : [image]
     const admission = Promise.withResolvers<boolean>()
@@ -283,14 +294,21 @@ it.each([
     openNativeChatEditDraft(scope, { text: input.value, images })
     onTestFinished(clearNativeChatComposerDraftsForTests)
     const hook = renderHook(() => {
-      useNativeChatComposerMount(scope, input, () => false, false)
       return useNativeChatStructuredComposerSend({
+        inputRef,
         agent: 'codex',
         draftScopeKey: scope,
         imageAttachments: images,
         structuredTransport: {
           capturePresentation: () => () => true,
-          dispatchCommand: async () => ({ handled: false, accepted: false, error: null }),
+          dispatchCommand: async (_, onPending) => {
+            if (!vimKey) {
+              return { handled: false, accepted: false, error: null }
+            }
+            onPending?.()
+            started.resolve()
+            return { handled: true, accepted: await admission.promise, error: null }
+          },
           send: () => {
             started.resolve()
             return admission.promise
@@ -323,7 +341,11 @@ it.each([
     const pending = hook.result.current(text)
     await started.promise
     expect(readNativeChatComposerDraft(scope)).toMatchObject({ text: '', images: [] })
-    expect(mode()).toBe('NORMAL')
+    expect(mode()).toBe(vimKey === 'Escape' ? 'INSERT' : 'NORMAL')
+    if (vimKey) {
+      keys(vimKey)
+      expect(input.value).toBe('')
+    }
 
     if (refuseRemoval) {
       const settled = nativeChatComposerDraftWriteSettled(scope)
@@ -347,7 +369,10 @@ it.each([
       images: newImage ? [nextImage] : accepted ? [] : images
     })
 
-    if (accepted && !newText && !newImage) {
+    if (vimKey) {
+      expect(mode()).toBe('NORMAL')
+      expect(press('Escape')).toBe(vimKey === 'd')
+    } else if (accepted && !newText && !newImage) {
       expect(mode()).toBe('INSERT')
       keys('Escape', 'p')
       expect(input.value).toBe('')
