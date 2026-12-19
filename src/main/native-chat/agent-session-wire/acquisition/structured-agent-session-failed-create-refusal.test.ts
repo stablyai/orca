@@ -6,6 +6,8 @@ import {
   failedAcquisitionRefusal,
   failedAcquisitionSettlement
 } from './structured-agent-session-failed-create-refusal'
+import { KeptProviderRelayPreSpawnRefusalError } from '../../../provider-relay/provider-relay-kept-rebind'
+import { AgentSessionAcquisitionExitUnprovenError } from './structured-agent-session-acquisition-errors'
 import { reportProviderLaunchFailure } from '../../../provider-process/provider-launch-failure'
 import { claudeStreamJsonExitError } from '../../../claude/sdk-transport/claude-stream-json-exit-error'
 import { claudeAcquisitionCleanupError } from '../../../claude/structured/lifecycle/claude-structured-session-close'
@@ -87,5 +89,27 @@ describe('failed processless start', () => {
     expect(failedAcquisitionRefusal(error, wording)?.refusal.details).toEqual({
       reason: 'cliMissing'
     })
+  })
+})
+
+describe('launch-barrier pre-spawn refusal classification', () => {
+  it('classifies the typed refusal and its ordinary exit-unproven wrapper as relay-pre-spawn', () => {
+    const typed = new KeptProviderRelayPreSpawnRefusalError('chat-1')
+    expect(failedAcquisitionSettlement(typed, wording).exitProof).toBe('relay-pre-spawn')
+    expect(
+      failedAcquisitionSettlement(new AgentSessionAcquisitionExitUnprovenError(typed), wording)
+        .exitProof
+    ).toBe('relay-pre-spawn')
+  })
+
+  it('does not promote an AggregateError reporting cleanup failure to relay-pre-spawn', () => {
+    const typed = new KeptProviderRelayPreSpawnRefusalError('chat-1')
+    const cleanupFailed = new AgentSessionAcquisitionExitUnprovenError(
+      new AggregateError(
+        [typed, new Error('release failed')],
+        'agent session acquisition cleanup failed'
+      )
+    )
+    expect(failedAcquisitionSettlement(cleanupFailed, wording).exitProof).toBe('unproven')
   })
 })

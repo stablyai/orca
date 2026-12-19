@@ -61,6 +61,15 @@ export class KeptProviderRelayUnreachableError extends Error {
   }
 }
 
+/** The launch barrier refused this reservation before any reattach or spawn: no process started for
+ *  it, while the recorded relay's own liveness stays unproven until it is settled separately. */
+export class KeptProviderRelayPreSpawnRefusalError extends KeptProviderRelayUnreachableError {
+  constructor(chatKey: string) {
+    super(chatKey, 'unreachable')
+    this.name = 'KeptProviderRelayPreSpawnRefusalError'
+  }
+}
+
 /** Anywhere in a start failure's causes: the unreachable-kept-agent refusal, if any. */
 export function keptProviderRelayUnreachableErrorWithin(
   error: unknown,

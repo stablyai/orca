@@ -89,6 +89,7 @@ export {
 } from './provider-relay-pooled-chats'
 import {
   KeptProviderRelayEndedError,
+  KeptProviderRelayPreSpawnRefusalError,
   KeptProviderRelayUnreachableError,
   providerRelayRebinding
 } from './provider-relay-kept-rebind'
@@ -225,7 +226,7 @@ async function launchRelayed(
   // Only the last run's own daemon start (or proof) says whether a second agent may start.
   const verdict = await providerRelayRunGate(chatKey, 'gone')
   if (verdict === 'unknown') {
-    throw new KeptProviderRelayUnreachableError(chatKey, 'unreachable')
+    throw new KeptProviderRelayPreSpawnRefusalError(chatKey)
   }
   // Kept but not ours to attach (another app holds it) is as unreachable as an unanswered daemon.
   if (verdict === 'kept' && !keptProviderRelay(chatKey)) {

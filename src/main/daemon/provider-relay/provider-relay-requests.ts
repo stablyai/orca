@@ -108,7 +108,8 @@ export function answerProviderRelayRequest(
         ),
         ...instance,
         listsChats: true,
-        closesFinishedRelays: true
+        closesFinishedRelays: true,
+        inventoryAuthoritative: true
       })
     case 'relayDetach':
       return relays.detach(clientId, relayId, payload.policy).then(() => ({}))
