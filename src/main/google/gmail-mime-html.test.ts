@@ -192,7 +192,7 @@ describe('gmail-html-body helpers', () => {
     ).toBe('<body><div data-note=it\'s data-end="</body>">Hi</div>\n<p>Footer</p>\n</body>')
   })
 
-  it('ignores </body> inside raw-text elements while handling self-closing tags', () => {
+  it('ignores </body> inside raw-text, plaintext, and script elements and handles foreign self-closing tags', () => {
     expect(appendHtmlFragment('<script>const s = "</body>";</script>', '<p>Footer</p>')).toBe(
       '<script>const s = "</body>";</script>\n<p>Footer</p>'
     )
@@ -205,8 +205,97 @@ describe('gmail-html-body helpers', () => {
     expect(appendHtmlFragment('<title></body></title>', '<p>Footer</p>')).toBe(
       '<title></body></title>\n<p>Footer</p>'
     )
-    expect(appendHtmlFragment('<title/><body>Hi</body>', '<p>Footer</p>')).toBe(
-      '<title/><body>Hi\n<p>Footer</p>\n</body>'
+    expect(appendHtmlFragment('<xmp>Example </body></xmp>', '<p>Footer</p>')).toBe(
+      '<xmp>Example </body></xmp>\n<p>Footer</p>'
+    )
+    expect(appendHtmlFragment('<iframe srcdoc="x"></body></iframe>', '<p>Footer</p>')).toBe(
+      '<iframe srcdoc="x"></body></iframe>\n<p>Footer</p>'
+    )
+    expect(appendHtmlFragment('<noembed></body></noembed>', '<p>Footer</p>')).toBe(
+      '<noembed></body></noembed>\n<p>Footer</p>'
+    )
+    expect(appendHtmlFragment('<noframes></body></noframes>', '<p>Footer</p>')).toBe(
+      '<noframes></body></noframes>\n<p>Footer</p>'
+    )
+    expect(appendHtmlFragment('<noscript></body></noscript>', '<p>Footer</p>')).toBe(
+      '<noscript></body></noscript>\n<p>Footer</p>'
+    )
+    expect(appendHtmlFragment('<p>Hi</p><plaintext></body>', '<p>Footer</p>')).toBe(
+      '<p>Hi</p>\n<p>Footer</p>\n<plaintext></body>'
+    )
+    expect(appendHtmlFragment('<title/>Literal </body></title>', '<p>Footer</p>')).toBe(
+      '<title/>Literal </body></title>\n<p>Footer</p>'
+    )
+    expect(appendHtmlFragment('<textarea/>Literal </body></textarea>', '<p>Footer</p>')).toBe(
+      '<textarea/>Literal </body></textarea>\n<p>Footer</p>'
+    )
+    expect(appendHtmlFragment('<svg><title/></svg><body>Hi</body>', '<p>Footer</p>')).toBe(
+      '<svg><title/></svg><body>Hi\n<p>Footer</p>\n</body>'
+    )
+  })
+
+  it('matches HTML5 raw-text end tags, script escaped states, abrupt comments, CDATA, templates, malformed end tags, and unclosed markup', () => {
+    expect(appendHtmlFragment('<textarea>Hi</textarea/></body><!-- tail', '<p>Footer</p>')).toBe(
+      '<textarea>Hi</textarea/>\n<p>Footer</p>\n</body><!-- tail'
+    )
+    expect(appendHtmlFragment('<textarea>Hi</textarea data-x="1"></body>', '<p>Footer</p>')).toBe(
+      '<textarea>Hi</textarea data-x="1">\n<p>Footer</p>\n</body>'
+    )
+    expect(appendHtmlFragment('<textarea>Hi</textareax></body></textarea>', '<p>Footer</p>')).toBe(
+      '<textarea>Hi</textareax></body></textarea>\n<p>Footer</p>'
+    )
+
+    expect(
+      appendHtmlFragment('<script><!--<script></script></body>--></script>', '<p>Footer</p>')
+    ).toBe('<script><!--<script></script></body>--></script>\n<p>Footer</p>')
+    expect(appendHtmlFragment('<script><!--</script><body>Hi</body>', '<p>Footer</p>')).toBe(
+      '<script><!--</script><body>Hi\n<p>Footer</p>\n</body>'
+    )
+
+    expect(appendHtmlFragment('<body><!-->Hi</body><!-- tail', '<p>Footer</p>')).toBe(
+      '<body><!-->Hi\n<p>Footer</p>\n</body><!-- tail'
+    )
+    expect(appendHtmlFragment('<body><!--->Hi</body><!-- tail', '<p>Footer</p>')).toBe(
+      '<body><!--->Hi\n<p>Footer</p>\n</body><!-- tail'
+    )
+    expect(appendHtmlFragment('<body><!-- </body> --!>Hi</body>', '<p>Footer</p>')).toBe(
+      '<body><!-- </body> --!>Hi\n<p>Footer</p>\n</body>'
+    )
+
+    expect(appendHtmlFragment('<body><p>Hi</p><![CDATA[ x ></body>', '<p>Footer</p>')).toBe(
+      '<body><p>Hi</p><![CDATA[ x >\n<p>Footer</p>\n</body>'
+    )
+    expect(appendHtmlFragment('<body><![CDATA[ x <b>hi</body> ]]>', '<p>Footer</p>')).toBe(
+      '<body><![CDATA[ x <b>hi\n<p>Footer</p>\n</body> ]]>'
+    )
+    expect(
+      appendHtmlFragment('<body><svg><![CDATA[ </body> ]]></svg></body>', '<p>Footer</p>')
+    ).toBe('<body><svg><![CDATA[ </body> ]]></svg>\n<p>Footer</p>\n</body>')
+
+    expect(appendHtmlFragment('<p>Hi</p><template></body></template>', '<p>Footer</p>')).toBe(
+      '<p>Hi</p><template></body></template>\n<p>Footer</p>'
+    )
+    expect(
+      appendHtmlFragment(
+        '<body><p>Hi</p><template><template></body></template></body></template></body>',
+        '<p>Footer</p>'
+      )
+    ).toBe(
+      '<body><p>Hi</p><template><template></body></template></body></template>\n<p>Footer</p>\n</body>'
+    )
+
+    expect(
+      appendHtmlFragment('<body><p>Hi</p></div data-x="</body>"></body>', '<p>Footer</p>')
+    ).toBe('<body><p>Hi</p></div data-x="</body>">\n<p>Footer</p>\n</body>')
+    expect(appendHtmlFragment('<p>Hi</p></div data-x="</body>">', '<p>Footer</p>')).toBe(
+      '<p>Hi</p></div data-x="</body>">\n<p>Footer</p>'
+    )
+
+    expect(appendHtmlFragment('<p>Hi</p><!-- tail', '<p>Footer</p>')).toBe(
+      '<p>Hi</p>\n<p>Footer</p>\n<!-- tail'
+    )
+    expect(appendHtmlFragment('<p>Hi</p><div title="open', '<p>Footer</p>')).toBe(
+      '<p>Hi</p>\n<p>Footer</p>\n<div title="open'
     )
   })
 
@@ -221,6 +310,38 @@ describe('gmail-html-body helpers', () => {
       '<p>ASKED BY CAROL VIA SCOUT</p>'
     )
     expect(withAskedByHtml('<p>Draft</p>', null)).toBe('<p>Draft</p>')
+  })
+
+  it('appends visible asked-by attribution when text only appears in hidden, non-root, head, template, or comment markup', () => {
+    const line = 'asked by Ada via Scout'
+    const expectedFooter = '<p>asked by Ada via Scout</p>'
+
+    expect(withAskedByHtml('<template>asked by Ada via Scout</template>', line)).toBe(
+      `<template>asked by Ada via Scout</template>\n${expectedFooter}`
+    )
+    expect(withAskedByHtml('<template><p>asked by Ada via Scout</p></template>', line)).toBe(
+      `<template><p>asked by Ada via Scout</p></template>\n${expectedFooter}`
+    )
+    expect(withAskedByHtml('<p hidden>asked by Ada via Scout</p>', line)).toBe(
+      `<p hidden>asked by Ada via Scout</p>\n${expectedFooter}`
+    )
+    expect(withAskedByHtml('<p style="display:none">asked by Ada via Scout</p>', line)).toBe(
+      `<p style="display:none">asked by Ada via Scout</p>\n${expectedFooter}`
+    )
+    expect(
+      withAskedByHtml('<div style="display:none"><p>asked by Ada via Scout</p></div>', line)
+    ).toBe(`<div style="display:none"><p>asked by Ada via Scout</p></div>\n${expectedFooter}`)
+    expect(
+      withAskedByHtml(
+        '<head><title>asked by Ada via Scout</title></head><body><p>Draft</p></body>',
+        line
+      )
+    ).toBe(
+      `<head><title>asked by Ada via Scout</title></head><body><p>Draft</p>\n${expectedFooter}\n</body>`
+    )
+    expect(withAskedByHtml('<!-- asked by Ada via Scout -->', line)).toBe(
+      `<!-- asked by Ada via Scout -->\n${expectedFooter}`
+    )
   })
 
   it('escapes sender headers and body in quotedHtml and forwardedHtml', () => {
@@ -274,6 +395,33 @@ describe('google.gmail.draft bot attribution for HTML drafts', () => {
     const boundary = /boundary="([^"]+)"/.exec(rfc822)?.[1] ?? ''
     const parts = splitMultipart(rfc822, boundary)
     expect(decodeBase64Part(parts[0] ?? '')).toContain('asked by Carol <carol@x.com> via Scout')
+    expect(decodeBase64Part(parts[1] ?? '')).toContain(
+      '<p>asked by Carol &lt;carol@x.com&gt; via Scout</p>\r\n</body>'
+    )
+  })
+
+  it('still appends asked-by attribution to HTML when plain body already contains it', async () => {
+    hoisted.uploaded.length = 0
+    hoisted.askedBy.mockReset()
+    hoisted.askedBy.mockResolvedValue('asked by Carol <carol@x.com> via Scout')
+    const draftMethod = GOOGLE_WRITE_METHODS[0]
+    const context: RpcContext = Object.create(null)
+
+    const parsed = draftMethod.params.parse({
+      to: ['recipient@example.com'],
+      subject: 'Update',
+      body: 'Plain summary\n\nasked by Carol <carol@x.com> via Scout',
+      html: '<html><body><p>Rich summary</p></body></html>'
+    })
+    await draftMethod.handler(parsed, context)
+
+    const uploaded = hoisted.uploaded[0] ?? ''
+    const rfc822 = uploaded.slice(uploaded.indexOf('Content-Type: message/rfc822\r\n\r\n') + 32)
+    const boundary = /boundary="([^"]+)"/.exec(rfc822)?.[1] ?? ''
+    const parts = splitMultipart(rfc822, boundary)
+    expect(decodeBase64Part(parts[0] ?? '')).toBe(
+      'Plain summary\r\n\r\nasked by Carol <carol@x.com> via Scout'
+    )
     expect(decodeBase64Part(parts[1] ?? '')).toContain(
       '<p>asked by Carol &lt;carol@x.com&gt; via Scout</p>\r\n</body>'
     )
