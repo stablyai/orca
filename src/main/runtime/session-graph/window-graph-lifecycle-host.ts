@@ -7,6 +7,7 @@ import type { SessionTitlePublishers } from '../session-tabs/publication/session
 import type { AcceptedRendererMobileSnapshot } from '../session-tabs/restoration/mobile-session-sync-tracker'
 import type { WindowStatusReplicaPool } from './window-status-replica-pool'
 import type { WindowGraphAuthority } from './window-graph-authority'
+import type { DesktopSessionFocusRuntime } from './desktop-session-focus-runtime'
 
 /** Terminal handles and panes, which a renderer's graph lends and takes back. */
 export type WindowGraphTerminals = {
@@ -42,5 +43,5 @@ export type WindowGraphLifecycleHost = {
   saveWindowlessTerminals(): void
   graphReady(wasReady: boolean): void
   reloadCancelled(wasReady: boolean, restored: boolean): void
-  notifyFocusChanged(): void
+  readonly focus: Pick<DesktopSessionFocusRuntime, 'notify' | 'afterChange'>
 }

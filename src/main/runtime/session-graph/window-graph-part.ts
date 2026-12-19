@@ -20,7 +20,7 @@ export class WindowGraphPart implements WindowGraph {
   constructor(private readonly deps: WindowGraphDeps) {
     this.desktopSessionFocus = new DesktopSessionFocusRuntime(deps.window.graphAuthority)
     this.graphLifecycle = new WindowGraphLifecycle(
-      windowGraphLifecycleHost(deps, () => this.desktopSessionFocus.notify())
+      windowGraphLifecycleHost(deps, this.desktopSessionFocus)
     )
     this.graphSyncReplies = new WindowGraphSyncReplies({
       authority: deps.window.graphAuthority,

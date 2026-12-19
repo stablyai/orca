@@ -60,6 +60,7 @@ export class WindowGraphLifecycle {
   private dropSecondaryOrPromote(windowId: number, remaining: AttachedWindowPublisher): void {
     const { authority, terminals, tabLists } = this.host
     const isPromotion = windowId === authority.windowId
+    this.host.focus.notify()
     const affectedViews = authority.publishers.evictClosedWindow(
       windowId,
       remaining.windowId,
@@ -104,7 +105,7 @@ export class WindowGraphLifecycle {
       return null
     }
     if (publisher && authority.publishers.hasOtherReadyDesktop(windowId)) {
-      return authority.publishers.beginSecondaryReload(publisher)
+      return this.host.focus.afterChange(authority.publishers.beginSecondaryReload(publisher))
     }
     if (windowId !== authority.windowId) {
       return null
@@ -145,7 +146,7 @@ export class WindowGraphLifecycle {
     // Preserve CLI handles and incarnation waiters across reload; graph adoption may rejoin the same PTY.
     terminals.refreshWritable()
     tabLists.titles.republishChanges(titleAuthority)
-    this.host.notifyFocusChanged()
+    this.host.focus.notify()
     return revision
   }
 
@@ -160,7 +161,9 @@ export class WindowGraphLifecycle {
     const { authority, terminals, tabLists } = this.host
     const publisher = authority.publishers.get(windowId)
     if (publisher && publisher.status === 'reloading' && authority.status === 'ready') {
-      return authority.publishers.cancelSecondaryReload(publisher, fence)
+      return this.host.focus.afterChange(
+        authority.publishers.cancelSecondaryReload(publisher, fence)
+      )
     }
     if (
       windowId !== authority.windowId ||
@@ -190,7 +193,7 @@ export class WindowGraphLifecycle {
         tabLists.inventory.markPublished()
       }
       tabLists.titles.republishChanges(titleAuthority)
-      this.host.notifyFocusChanged()
+      this.host.focus.notify()
       return true
     }
     this.reloads.begin(windowId)
@@ -285,7 +288,7 @@ export class WindowGraphLifecycle {
       authority.pendingHeadlessPromotionWindowId = null
       this.headlessFallback.restore()
       tabLists.titles.republishChanges(titleAuthority, this.headlessFallback.republishBrowserTabs())
-      this.host.notifyFocusChanged()
+      this.host.focus.notify()
       return
     }
     // Without an authoritative graph, live-terminal operations must fail closed.
@@ -307,7 +310,7 @@ export class WindowGraphLifecycle {
     this.host.statusReplicas().dropWindow(windowId)
     tabLists.titles.republishChanges(titleAuthority, this.headlessFallback.republishBrowserTabs())
     tabLists.releaseSenderHistoryIfUnobserved()
-    this.host.notifyFocusChanged()
+    this.host.focus.notify()
   }
 
   private handleReloadTimeout(windowId: number): void {

@@ -8,12 +8,13 @@ export class DesktopSessionFocusRuntime {
   constructor(private readonly authority: WindowGraphAuthority) {}
 
   readActiveSessionId(worktreeId: string): string | null | undefined {
-    return this.desktopSessionFocus.read(worktreeId, {
-      ready: this.authority.status === 'ready',
-      windowId: this.authority.windowId,
-      generation: this.authority.rendererGeneration
-    })
+    return this.desktopSessionFocus.read(worktreeId, this.isReadyFocusPublisher)
   }
+
+  /** The publishing window itself, not the authoritative one: authority can move to a pop-out. */
+  private readonly isReadyFocusPublisher = (windowId: number, generation: string): boolean =>
+    this.authority.status === 'ready' &&
+    this.authority.publishers.isCurrentPublisher(windowId, generation)
 
   onActiveSessionChanged(listener: () => void): () => void {
     return this.desktopSessionFocus.subscribe(listener)
@@ -23,6 +24,11 @@ export class DesktopSessionFocusRuntime {
     this.desktopSessionFocus.notify()
   }
 
+  /** Notifies once the step that produced `result` changed which window is ready. */
+  afterChange<T>(result: T): T {
+    this.desktopSessionFocus.notify()
+    return result
+  }
   commitRendererFocus(
     windowId: number,
     generation: string | null | undefined,

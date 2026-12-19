@@ -40,13 +40,11 @@ export class GraphInstallSettlement {
       incoming.isAuthoritative,
       incoming.rendererGeneration
     )
-    if (incoming.isAuthoritative) {
-      this.desktopSessionFocus.commitRendererFocus(
-        incoming.windowId,
-        incoming.rendererGeneration,
-        incoming.rendererGraph
-      )
-    }
+    this.desktopSessionFocus.commitRendererFocus(
+      incoming.windowId,
+      incoming.rendererGeneration,
+      incoming.rendererGraph
+    )
     this.reconcileRendererStatus(incoming, outcome, statusEpoch)
     this.republishTitles(incoming, outcome)
     this.publishTabLists(outcome)

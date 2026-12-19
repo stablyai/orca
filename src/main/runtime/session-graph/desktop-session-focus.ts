@@ -1,4 +1,3 @@
-import { HEADLESS_RUNTIME_WINDOW_ID } from '../../../shared/remote-runtime/session-graph/runtime-session-contracts'
 import type { RuntimeSyncWindowGraph } from '../../../shared/remote-runtime/session-graph/runtime-session-contracts'
 import { isNativeSessionFocusId } from '../../../shared/workspace-layout/selected-native-session-id'
 
@@ -9,12 +8,10 @@ export class DesktopSessionFocus {
 
   read(
     worktreeId: string,
-    current: { ready: boolean; windowId: number | null; generation: string | null | undefined }
+    isCurrentPublisher: (windowId: number, generation: string) => boolean
   ): string | null | undefined {
     const focus = this.publication
-    return current.ready &&
-      focus?.windowId === current.windowId &&
-      focus?.generation === current.generation
+    return focus && isCurrentPublisher(focus.windowId, focus.generation)
       ? focus.ids.get(worktreeId)
       : undefined
   }
@@ -38,16 +35,17 @@ export class DesktopSessionFocus {
     ids: RuntimeSyncWindowGraph['activeSessionIdsByWorkspace']
   ): void {
     const previous = this.publication
-    const next =
-      windowId !== HEADLESS_RUNTIME_WINDOW_ID && typeof generation === 'string' && ids
-        ? {
-            windowId,
-            generation,
-            ids: new Map(
-              Object.entries(ids).filter(([, id]) => id === null || isNativeSessionFocusId(id))
-            )
-          }
-        : undefined
+    // Main's own reinstalls carry no generation, and popped-out windows publish no selection.
+    if (typeof generation !== 'string' || (!ids && previous?.windowId !== windowId)) {
+      return
+    }
+    const next = ids && {
+      windowId,
+      generation,
+      ids: new Map(
+        Object.entries(ids).filter(([, id]) => id === null || isNativeSessionFocusId(id))
+      )
+    }
     this.publication = next
     if (
       previous?.windowId !== next?.windowId ||
