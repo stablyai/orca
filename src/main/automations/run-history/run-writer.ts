@@ -32,8 +32,16 @@ export type AutomationRunWriter = {
 /** Registers how to cancel a dispatched run's pending completion; returns its unregister. */
 export type TrackRunCompletion = (runId: string, cancel: () => void) => () => void
 
+/** Names the replacement Home Chat on a bot run whose queued prompt moved there. */
+export type MoveRunChat = (
+  run: { automationId: string; runId: string },
+  from: string,
+  to: string
+) => Promise<void>
+
 export type CancellableRunWriter = AutomationRunWriter & {
   trackCompletion: TrackRunCompletion
+  moveChat: MoveRunChat
 }
 
 /** Publish after durable writes so clients observe progress without an open Automations page. */
@@ -41,6 +49,7 @@ export function createAutomationRunWriter(
   store: Pick<
     Store,
     | 'createAutomationRun'
+    | 'moveAutomationRunChat'
     | 'updateAutomationRun'
     | 'recordRepeatedAutomationSkip'
     | 'foldAutomationEvent'
@@ -126,6 +135,9 @@ export function createAutomationRunWriter(
     },
     updateRun: async (result: AutomationDispatchResult): Promise<AutomationRun> =>
       (await commitRun(result)).run,
+    moveChat: async ({ automationId, runId }, from, to) => {
+      await folded(automationId, store.moveAutomationRunChat(runId, from, to))
+    },
     commitRun,
     repeatSkip: (automationId, error, scheduledFor, event) =>
       folded(

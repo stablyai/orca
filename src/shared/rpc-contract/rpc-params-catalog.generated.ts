@@ -591,6 +591,7 @@ import {
 import {
   GitHubRepoIssueSource,
   RepoIssueCommandRead,
+  RepoLabelsParams,
   RepoSelector,
   RepoWithGitHubAccountExpectation,
   RepoWithHost,
@@ -1994,7 +1995,7 @@ export const RPC_PARAMS_BY_METHOD = {
   'github.listAssignableUsers': RepoWithGitHubAccountExpectation,
   'github.listBindableAccounts': BindableAccounts,
   'github.listIssues': IssuesList,
-  'github.listLabels': RepoWithGitHubAccountExpectation,
+  'github.listLabels': RepoLabelsParams,
   'github.listWorkItems': WorkItemsList,
   'github.markPRDraft': MarkPrDraft,
   'github.markPRReadyForReview': MarkPrReadyForReview,

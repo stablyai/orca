@@ -1,4 +1,4 @@
-import { highestUsageKey } from '../usage/rollups/highest-usage-key'
+import { highestUsageKey, highestUsageProjectLabel } from '../usage/rollups/highest-usage-key'
 import type {
   MuseUsageBreakdownKind,
   MuseUsageBreakdownRow,
@@ -48,7 +48,7 @@ export function buildMuseUsageSummary(
     events += row.eventCount
     const model = row.model ?? 'Unknown model'
     byModel.set(model, (byModel.get(model) ?? 0) + row.totalTokens)
-    byProject.set(row.projectLabel, (byProject.get(row.projectLabel) ?? 0) + row.totalTokens)
+    byProject.set(row.projectKey, (byProject.get(row.projectKey) ?? 0) + row.totalTokens)
   }
   return {
     scope,
@@ -57,7 +57,7 @@ export function buildMuseUsageSummary(
     events,
     ...totals,
     topModel: highestUsageKey(byModel),
-    topProject: highestUsageKey(byProject),
+    topProject: highestUsageProjectLabel(byProject, filteredDaily),
     hasAnyMuseData: filteredSessions.length > 0 || filteredDaily.length > 0
   }
 }

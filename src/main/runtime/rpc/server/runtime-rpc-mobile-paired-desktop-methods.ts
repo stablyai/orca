@@ -56,6 +56,7 @@ export const PAIRED_DESKTOP_METHODS = [
   'stats.summary',
   'ui.addSetupScriptPromptDismissals',
   'ui.get',
+  'ui.mutateOrcaHookTrust',
   'ui.recordFeatureInteraction',
   'ui.set',
   'ui.setWorkspaceNotificationMuted',
