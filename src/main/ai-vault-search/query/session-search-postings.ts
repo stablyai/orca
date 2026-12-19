@@ -3,6 +3,8 @@ import type { SessionSearchScope } from './session-search-engine-types'
 import type { MessageRow } from './session-search-hit-ranking'
 import { scopedExpression } from './session-search-query-planner'
 
+const CONVERSATION_WINDOW = 128
+const MAX_NEARBY_GAP = 8
 const EXAMINED_POSTINGS_LIMIT = 10_000
 export const SESSION_SEARCH_MESSAGE_CANDIDATES = 2000
 
@@ -55,9 +57,8 @@ export class SessionSearchPostings {
        ORDER BY messages_fts.rowid DESC`
     )
     const values = window.after === null ? [expression] : [expression, window.after]
-    const scoped = this.db.prepare(
-      'SELECT rowid FROM messages_fts WHERE messages_fts MATCH ? AND rowid IN (SELECT ?)'
-    )
+    const matchesConversation =
+      this.scope === 'conversation' ? this.conversationMatcher(expression) : null
     for (const posting of statement.iterate(...values)) {
       if (!this.examinePosting()) {
         return
@@ -66,10 +67,7 @@ export class SessionSearchPostings {
       if (posting.session_row_id === null || !this.acceptsSession(Number(posting.session_row_id))) {
         continue
       }
-      if (
-        this.scope === 'conversation' &&
-        !scoped.get(scopedExpression(this.scope, expression), window.after)
-      ) {
+      if (matchesConversation && !matchesConversation(window.after)) {
         continue
       }
       const match: MessageRow = {
@@ -83,5 +81,42 @@ export class SessionSearchPostings {
       yield match
     }
     window.complete = true
+  }
+
+  // Eligible IDs arrive in descending order. Share a bounded FTS seek only for nearby IDs.
+  private conversationMatcher(expression: string): (id: number) => boolean {
+    const match = scopedExpression(this.scope, expression)
+    const point = this.db.prepare(
+      'SELECT rowid FROM messages_fts WHERE messages_fts MATCH ? AND rowid IN (SELECT ?)'
+    )
+    let range: ReturnType<SyncDatabase['prepare']> | undefined
+    let lower = Infinity
+    let width = 1
+    let previous = Infinity
+    const hits = new Uint8Array(CONVERSATION_WINDOW)
+    return (id) => {
+      const gap = previous - id
+      previous = id
+      if (gap > MAX_NEARBY_GAP) {
+        width = 1
+        if (id < lower) {
+          return !!point.get(match, id)
+        }
+      }
+      if (id < lower) {
+        range ??= this.db.prepare(
+          `SELECT rowid FROM messages_fts WHERE messages_fts MATCH ?
+           AND rowid >= CAST(? AS INTEGER) AND rowid <= CAST(? AS INTEGER)`
+        )
+        // Grow only after repeated nearby probes so isolated pairs stay cheap.
+        width = Math.min(CONVERSATION_WINDOW, width * 2)
+        lower = Math.max(Number.MIN_SAFE_INTEGER, id - width + 1)
+        hits.fill(0)
+        for (const row of range.all(match, lower, id)) {
+          hits[Number(row.rowid) - lower] = 1
+        }
+      }
+      return hits[id - lower] === 1
+    }
   }
 }
