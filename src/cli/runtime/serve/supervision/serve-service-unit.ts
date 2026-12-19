@@ -19,6 +19,10 @@ export type ServeServiceInput = {
   systemdUnitDir: string
   /** Absolute path of the stable `orca` launcher, never a version-specific executable. */
   command: string
+  /** Optional direct executable + entry argv replacing `[command]`. */
+  commandArgs?: readonly string[]
+  /** Optional extra environment variables, overridden by `PATH` and `ORCA_USER_DATA_PATH`. */
+  extraEnv?: Readonly<Record<string, string>>
   userDataPath: string
   /** The profile's userData when no override is set; that profile gets the plain name. */
   defaultUserDataPath: string
@@ -65,9 +69,15 @@ export function renderServeService(input: ServeServiceInput): ServeServiceSpec {
     throw new Error(`No service manager support on ${input.platform}`)
   }
   const suffix = profileSuffix(input)
+  const commandArgv =
+    input.commandArgs && input.commandArgs.length > 0 ? input.commandArgs : [input.command]
   // The manager’s environment may resolve a different default profile.
-  const env: Record<string, string> = { PATH: input.path, ORCA_USER_DATA_PATH: input.userDataPath }
-  const argv = [input.command, ...serveServiceArgs(input)]
+  const env: Record<string, string> = {
+    ...input.extraEnv,
+    PATH: input.path,
+    ORCA_USER_DATA_PATH: input.userDataPath
+  }
+  const argv = [...commandArgv, ...serveServiceArgs(input)]
   if (manager === 'launchd') {
     const name = suffix ? `${SERVE_LAUNCHD_LABEL_PREFIX}.${suffix}` : SERVE_LAUNCHD_LABEL_PREFIX
     const logPath = join(input.homeDir, 'Library', 'Logs', 'Orca', `${name}.log`)
