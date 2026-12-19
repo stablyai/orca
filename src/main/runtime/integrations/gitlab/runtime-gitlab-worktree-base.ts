@@ -1,4 +1,5 @@
-import type { GitPushTarget } from '../../../../shared/worktree/types'
+import type { GitLabMrStartPoint } from '../../../../shared/worktree/types'
+import { isMissingRemoteRefGitError } from '../../../../shared/git/refs/git-missing-remote-ref'
 import type { Repo } from '../../../../shared/repository/repo-types'
 import { isFolderRepo } from '../../../../shared/repository/repo-kind'
 import { requireRepoLocalGitRoute } from '../../../workspaces/execution-host/repo-execution-host'
@@ -27,9 +28,7 @@ export type RuntimeGitLabWorktreeBaseArgs = {
   wakeWslDistro?: boolean
 }
 
-type RuntimeGitLabWorktreeBaseResult =
-  | { baseBranch: string; compareBaseRef?: string; pushTarget?: GitPushTarget }
-  | { error: string }
+type RuntimeGitLabWorktreeBaseResult = GitLabMrStartPoint | { error: string }
 
 export async function resolveRuntimeGitLabWorktreeBase(
   args: RuntimeGitLabWorktreeBaseArgs,
@@ -125,7 +124,7 @@ async function resolveGitLabMrBaseInRepo(
     return { error: error instanceof Error ? error.message : 'Could not resolve git remote.' }
   }
   if (isCrossRepository) {
-    return resolveRuntimeGitLabForkMrBase({
+    const forkResult = await resolveRuntimeGitLabForkMrBase({
       repo,
       remote,
       mrIid: args.mrIid,
@@ -133,6 +132,13 @@ async function resolveGitLabMrBaseInRepo(
       gitExec,
       targetBranch
     })
+    if ('error' in forkResult) {
+      return forkResult
+    }
+    return {
+      ...forkResult,
+      ...(sourceBranch ? { branchNameOverride: sourceBranch } : {})
+    }
   }
   let compareBaseRef: string | undefined
   try {
@@ -144,6 +150,23 @@ async function resolveGitLabMrBaseInRepo(
     })
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error)
+    if (isMissingRemoteRefGitError(error)) {
+      const forkResult = await resolveRuntimeGitLabForkMrBase({
+        repo,
+        remote,
+        mrIid: args.mrIid,
+        localGitExecOptions,
+        gitExec,
+        targetBranch
+      })
+      if (!('error' in forkResult)) {
+        return {
+          ...forkResult,
+          ...(sourceBranch ? { branchNameOverride: sourceBranch } : {})
+        }
+      }
+      return forkResult
+    }
     return reviewStartPointFailure('fetchFailed', {
       ref: `${remote}/${sourceBranch}`,
       detail: message.split('\n')[0]
@@ -158,6 +181,7 @@ async function resolveGitLabMrBaseInRepo(
   return {
     baseBranch: remoteRef,
     ...(compareBaseRef ? { compareBaseRef } : {}),
-    pushTarget: { remoteName: remote, branchName: sourceBranch }
+    pushTarget: { remoteName: remote, branchName: sourceBranch },
+    branchNameOverride: sourceBranch
   }
 }

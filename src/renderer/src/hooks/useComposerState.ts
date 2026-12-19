@@ -1,6 +1,7 @@
 import type { RefObject } from 'react'
 import type { LinkedWorkItemSummary } from '@/lib/workspace/creation/new-workspace'
 import type { GitHubWorkItem } from '../../../shared/github/work-items/work-item-types'
+import type { GitLabWorkItem } from '../../../shared/gitlab/gitlab-types'
 import type { TuiAgent } from '../../../shared/agent-launch/catalog/tui-agent'
 import type { QuickSubmitOptions } from './composer-state/submission/quick-creation-request'
 import type { TaskSourceContext } from '../../../shared/work-items/task-source-context'
@@ -12,11 +13,13 @@ import {
   canResolveFolderSmartGitHubSubmit,
   getInitialAutoManagedWorkspaceName,
   getInitialGitHubPrStartPointSelection,
+  getInitialGitLabMrStartPointSelection,
   getMatchingLinkedTaskSourceContext,
   isExplicitWorkspaceNameInput,
   resolveInitialWorkspaceRunSeed,
   resolveSmartGitHubCreateNames,
   retargetGitHubPrStartPointSelection,
+  retargetReviewStartPointSelection,
   type ComposerDecisions
 } from './composer-state/composer-decisions'
 import { useComposerTargetState } from './composer-state/composer-target-state'
@@ -38,6 +41,7 @@ export type UseComposerStateOptions = {
   initialNote?: string
   initialLinkedWorkItem?: LinkedWorkItemSummary | null
   initialGitHubWorkItem?: GitHubWorkItem | null
+  initialGitLabWorkItem?: GitLabWorkItem | null
   initialTaskSourceContext?: TaskSourceContext | null
   initialWorkspaceTarget?: WorkspaceCreationTargetHint | null
   initialWorkspaceStatus?: WorkspaceStatus
@@ -70,11 +74,13 @@ const COMPOSER_DECISIONS: ComposerDecisions = {
   canResolveFolderSmartGitHubSubmit,
   getInitialAutoManagedWorkspaceName,
   getInitialGitHubPrStartPointSelection,
+  getInitialGitLabMrStartPointSelection,
   getMatchingLinkedTaskSourceContext,
   isExplicitWorkspaceNameInput,
   resolveInitialWorkspaceRunSeed,
   resolveSmartGitHubCreateNames,
-  retargetGitHubPrStartPointSelection
+  retargetGitHubPrStartPointSelection,
+  retargetReviewStartPointSelection
 }
 
 export function useComposerState(options: UseComposerStateOptions): UseComposerStateResult {

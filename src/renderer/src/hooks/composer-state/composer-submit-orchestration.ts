@@ -144,6 +144,7 @@ export function useComposerSubmitOrchestration(
     fallbackCreatureName: target.derivedComposerState.fallbackCreatureName,
     isProjectGroupTarget: target.runtimeTargetSelection.isProjectGroupTarget,
     isSubmissionCancelled: target.composerTargetStore.isSubmissionCancelled,
+    linkedGitLabMR: target.workspaceIdentityState.linkedGitLabMR,
     linkedPR: target.workspaceIdentityState.linkedPR,
     linkedWorkItem: target.sourceContextState.linkedWorkItem,
     name: target.sourceContextState.name,

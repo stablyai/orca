@@ -263,6 +263,15 @@ export type GitHubPrStartPoint = {
   maintainerCanModify?: boolean
 }
 
+export type GitLabMrStartPoint = {
+  baseBranch: string
+  /** Review target branch to use for Source Control compare after creating from an MR head ref or SHA. */
+  compareBaseRef?: string
+  pushTarget?: GitPushTarget
+  /** Exact local branch name to create/reuse for the MR source branch. */
+  branchNameOverride?: string
+}
+
 export type WorktreeOwnership = 'orca-managed' | 'external' | 'unknown-legacy' | 'agent-scratch'
 
 export type DetectedWorktreeListSource = 'git' | 'metadata-fallback' | 'session-fallback'

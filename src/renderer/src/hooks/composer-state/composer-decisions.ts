@@ -3,14 +3,19 @@ import {
   normalizeExecutionHostId,
   type ExecutionHostId
 } from '../../../../shared/execution-host/execution-host'
-import { shouldApplyWorkspaceSourceAutoName } from '../../../../shared/new-workspace/workspace-source'
+import {
+  getWorkspaceSourceProvider,
+  shouldApplyWorkspaceSourceAutoName
+} from '../../../../shared/new-workspace/workspace-source'
 import { resolveGitHubWorkItemIdentity } from '../../../../shared/new-workspace/github-work-item-identity'
 import { isWorkspaceLinkedItemSourceContextMatch } from '../../../../shared/workspace-attachments/workspace-linked-item-source-context'
 import {
   getGitHubLinkedWorkItemIdentity,
-  type SmartGitHubPrStartPointSelection
+  type SmartGitHubPrStartPointSelection,
+  type SmartGitLabMrStartPointSelection
 } from './linked-work-items/source-selection-decisions'
 import type { GitHubWorkItem } from '../../../../shared/github/work-items/work-item-types'
+import type { GitLabWorkItem } from '../../../../shared/gitlab/gitlab-types'
 import type { TaskSourceContext } from '../../../../shared/work-items/task-source-context'
 
 import type { JiraIssueKeyCasing } from '../../../../shared/ui-chrome/ui-chrome-types'
@@ -32,6 +37,11 @@ export type ComposerDecisions = {
     linkedWorkItem: LinkedWorkItemSummary | null | undefined
     repoId: string | null | undefined
   }) => SmartGitHubPrStartPointSelection | null
+  getInitialGitLabMrStartPointSelection: (input: {
+    item: GitLabWorkItem | null | undefined
+    linkedWorkItem: LinkedWorkItemSummary | null | undefined
+    repoId: string | null | undefined
+  }) => SmartGitLabMrStartPointSelection | null
   getMatchingLinkedTaskSourceContext: (
     item: LinkedWorkItemSummary | null | undefined,
     context: TaskSourceContext | null | undefined
@@ -57,6 +67,10 @@ export type ComposerDecisions = {
     selection: SmartGitHubPrStartPointSelection | null,
     repoId: string
   ) => SmartGitHubPrStartPointSelection | null
+  retargetReviewStartPointSelection: (
+    selection: SmartGitHubPrStartPointSelection | SmartGitLabMrStartPointSelection | null,
+    repoId: string
+  ) => SmartGitHubPrStartPointSelection | SmartGitLabMrStartPointSelection | null
 }
 
 export function canResolveFolderSmartGitHubSubmit({
@@ -190,11 +204,45 @@ export function getInitialGitHubPrStartPointSelection({
   }
 }
 
+export function getInitialGitLabMrStartPointSelection({
+  item,
+  linkedWorkItem,
+  repoId
+}: {
+  item: GitLabWorkItem | null | undefined
+  linkedWorkItem: LinkedWorkItemSummary | null | undefined
+  repoId: string | null | undefined
+}): SmartGitLabMrStartPointSelection | null {
+  if (
+    !item ||
+    !repoId ||
+    item.type !== 'mr' ||
+    linkedWorkItem?.type !== 'mr' ||
+    getWorkspaceSourceProvider(linkedWorkItem) !== 'gitlab' ||
+    linkedWorkItem.number !== item.number
+  ) {
+    return null
+  }
+  return { kind: 'gitlab-mr', repoId, item }
+}
+
 export function retargetGitHubPrStartPointSelection(
   selection: SmartGitHubPrStartPointSelection | null,
   repoId: string
 ): SmartGitHubPrStartPointSelection | null {
   return selection ? { kind: 'github-pr', repoId, item: selection.item } : null
+}
+
+export function retargetReviewStartPointSelection(
+  selection: SmartGitHubPrStartPointSelection | SmartGitLabMrStartPointSelection | null,
+  repoId: string
+): SmartGitHubPrStartPointSelection | SmartGitLabMrStartPointSelection | null {
+  if (!selection) {
+    return null
+  }
+  return selection.kind === 'github-pr'
+    ? { kind: 'github-pr', repoId, item: selection.item }
+    : { kind: 'gitlab-mr', repoId, item: selection.item }
 }
 
 export function getMatchingLinkedTaskSourceContext(
