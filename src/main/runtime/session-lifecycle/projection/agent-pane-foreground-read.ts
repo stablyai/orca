@@ -3,6 +3,7 @@ import {
   isAgentForegroundWrapperProcess,
   recognizeAgentProcess
 } from '../../../../shared/agent-status/process/agent-process-recognition'
+import { isShellProcess } from '../../../../shared/agent-status/process/shell-process-detection'
 
 type ForegroundReads = {
   getForegroundProcess: (ptyId: string) => Promise<string | null>
@@ -32,4 +33,24 @@ export async function readAgentPaneForeground(
   // An Agent Teams lead shows as `Orca`; restarting it would orphan its teammates.
   const recognized = recognizeAgentProcess(fresh)?.agent
   return recognized === 'claude-agent-teams' ? 'team' : recognized === agent
+}
+
+/** Whether a program other than `agent` or a shell is in front of the pane, confirmed by a fresh
+ *  read: restarting the pane would stop it. An unread name or a bare node is no evidence. */
+export async function readOtherProgramInFront(
+  controller: ForegroundReads | null | undefined,
+  ptyId: string,
+  agent: TuiAgent
+): Promise<boolean> {
+  const isOther = (name: string | null): boolean => {
+    if (!name || isShellProcess(name.replace(/^-/, '')) || isAgentForegroundWrapperProcess(name)) {
+      return false
+    }
+    const recognized = recognizeAgentProcess(name)?.agent
+    return recognized !== agent && recognized !== 'claude-agent-teams'
+  }
+  if (!controller || !isOther(await controller.getForegroundProcess(ptyId).catch(() => null))) {
+    return false
+  }
+  return isOther((await controller.confirmForegroundProcess?.(ptyId).catch(() => null)) ?? null)
 }
