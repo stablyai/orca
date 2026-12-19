@@ -4,6 +4,7 @@ import type {
   WindowOwnershipListResult
 } from '../../shared/window-ownership/window-ownership-contracts'
 import { getRequiredStringFlag } from '../arguments/flags'
+import { followUpServerFlag } from '../hosts/remote-server-selection'
 import type { CommandHandler } from '../dispatch/dispatch'
 import { printResult } from '../output/command-result-output'
 import { RuntimeClientError } from '../runtime/connection/types'
@@ -24,8 +25,10 @@ export function formatWindowList(result: WindowOwnershipListResult): string {
 
 export function resolveWindowFocusKey(
   windows: readonly WindowListEntry[],
-  selector: string
+  selector: string,
+  serverFlag?: string
 ): { readonly windowKey: string; readonly title: string } {
+  const listCommand = `orca window list${serverFlag ? ` ${serverFlag}` : ''}`
   const trimmed = selector.trim()
   if (trimmed.toLowerCase() === MAIN_WINDOW_KEY) {
     return { windowKey: MAIN_WINDOW_KEY, title: 'Main Window' }
@@ -61,14 +64,14 @@ export function resolveWindowFocusKey(
   if (titleMatches.length > 1) {
     throw new RuntimeClientError(
       'invalid_argument',
-      `Ambiguous window title "${trimmed}": matched ${titleMatches.length} windows. Use the window key from \`orca window list\`.`,
+      `Ambiguous window title "${trimmed}": matched ${titleMatches.length} windows. Use the window key from \`${listCommand}\`.`,
       { matches: titleMatches.map((entry) => ({ windowKey: entry.windowKey, title: entry.title })) }
     )
   }
 
   throw new RuntimeClientError(
     'window_not_found',
-    `Window not found: ${trimmed}. Run \`orca window list\` to see open windows.`
+    `Window not found: ${trimmed}. Run \`${listCommand}\` to see open windows.`
   )
 }
 
@@ -80,7 +83,7 @@ export const WINDOW_HANDLERS: Record<string, CommandHandler> = {
   'window focus': async ({ flags, client, json }) => {
     const selector = getRequiredStringFlag(flags, 'window')
     const listed = await client.call<WindowOwnershipListResult>('window.list')
-    const target = resolveWindowFocusKey(listed.result.windows, selector)
+    const target = resolveWindowFocusKey(listed.result.windows, selector, followUpServerFlag(flags))
     const response = await client.call<{ focused: boolean }>('window.focus', {
       windowKey: target.windowKey
     })
