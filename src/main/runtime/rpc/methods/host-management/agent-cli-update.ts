@@ -1,7 +1,11 @@
+import { getPublishedHostDescriptor } from '../../../hosts/platform-probe/host-descriptor'
 // Updates for the user's own agent CLIs, checked and run on the host they are installed on.
 
 import { captureAgentCliPolicy } from '../../../../orca-profiles/cloud-auth/active-team-capabilities'
+import { AGENT_CLI_UPDATE_FINISH_EVENT_CLIENT_CAPABILITY } from '../../../../../shared/agent-launch/installation/agent-cli-update'
 import {
+  AgentCliConsentGetParams,
+  AgentCliConsentSetParams,
   AgentCliAutoPlanParams,
   AgentCliAutoRunParams,
   AgentCliAutoResultParams,
@@ -13,10 +17,64 @@ import {
   onAgentCliUpdateFinished,
   runAgentCliUpdate
 } from '../../../../agent-cli-update/agent-cli-update-service'
-import { defineMethod, defineStreamingMethod } from '../../core'
+import { defineMethod, defineStreamingMethod, type RpcContext } from '../../core'
 import { bindStructuredAgentSessionStream } from '../structured-sessions/subscriptions/structured-agent-session-status-stream'
+import { isConsentDesktop } from './agent-cli-consent-desktop'
+import { agentCliConsentOwner } from '../../../host-runtime-capabilities'
+import {
+  prepareAgentCliConsent,
+  readAgentCliConsent
+} from '../../../../agent-cli-update/agent-cli-consent'
+
+function consentOwner(context: RpcContext) {
+  if (!isConsentDesktop(context)) {
+    throw new Error('Agent CLI consent requires the desktop app')
+  }
+  const owner = agentCliConsentOwner(context.runtime)
+  if (!owner) {
+    throw new Error('Agent CLI consent unavailable')
+  }
+  return owner
+}
+
+// Older phones have no finish-event listener and consume lost-run reconciliation on one check; wait
+// up to half their 2-minute check timeout so normal updates answer with the post-update state.
+const LEGACY_MOBILE_UPDATE_WAIT_MS = 60_000
 
 export const AGENT_CLI_UPDATE_METHODS = [
+  defineMethod({
+    name: 'agentCliUpdate.consentGet',
+    permission: 'host-admin',
+    share: 'not-shared',
+    params: AgentCliConsentGetParams,
+    handler: (_params, context) =>
+      readAgentCliConsent(consentOwner(context)).then(async (consent) => {
+        if (context.caller?.kind !== 'desktop') {
+          return consent
+        }
+        const { runtime } = context
+        const installationId =
+          getPublishedHostDescriptor(runtime.getRuntimeId())?.installationId ??
+          (await runtime.readStoreInstallationId())
+        return { ...consent, installationId }
+      })
+  }),
+  defineMethod({
+    name: 'agentCliUpdate.consentSet',
+    permission: 'host-admin',
+    share: 'not-shared',
+    params: AgentCliConsentSetParams,
+    handler: async ({ mode, expectedRevision }, context) => {
+      const owner = consentOwner(context)
+      const save = prepareAgentCliConsent(
+        owner.store,
+        { agentCliUpdateMode: mode },
+        { owner, expectedRevision }
+      )
+      await save()
+      return readAgentCliConsent(owner)
+    }
+  }),
   defineMethod({
     name: 'agentCliUpdate.autoPlan',
     permission: 'host-admin',
@@ -38,6 +96,16 @@ export const AGENT_CLI_UPDATE_METHODS = [
     }
   }),
   defineMethod({
+    name: 'agentCliUpdate.autoReceipts',
+    permission: 'host-admin',
+    share: 'not-shared',
+    params: null,
+    handler: async (_params, context) => {
+      consentOwner(context)
+      return (await context.runtime.agentCliAutoUpdate().get()).receipts()
+    }
+  }),
+  defineMethod({
     name: 'agentCliUpdate.autoResult',
     permission: 'host-admin',
     share: 'not-shared',
@@ -50,12 +118,49 @@ export const AGENT_CLI_UPDATE_METHODS = [
     permission: 'workspace',
     share: 'not-shared',
     params: AgentCliUpdateCheckParams,
-    handler: ({ agents, refreshModelList }, { runtime }) =>
-      checkAgentCliUpdates(
+    handler: (
+      { agents, refreshModelList },
+      { runtime, clientKind, pairedDeviceParentId, clientCapabilities, capabilitySource, signal }
+    ) => {
+      const hasFinishEvent = (capabilities: readonly string[] | undefined) =>
+        capabilities?.includes(AGENT_CLI_UPDATE_FINISH_EVENT_CLIENT_CAPABILITY) === true
+      // Relayed phones have runtime.clientEvents.subscribe intercepted by their parent desktop, so
+      // they never receive a remote server's agentCliUpdateFinished events; direct older phones lack it.
+      const relayedPhone = clientKind === 'mobile' && pairedDeviceParentId !== undefined
+      const waitForRunningUpdatesMs =
+        clientKind === 'mobile' &&
+        (relayedPhone || !hasFinishEvent(capabilitySource?.current ?? clientCapabilities))
+          ? LEGACY_MOBILE_UPDATE_WAIT_MS
+          : undefined
+      // Reconnecting newer phones over relay pipeline runtime.clientCapabilities.update beside early
+      // RPCs; stop waiting immediately if the socket advertises finish-event support mid-wait.
+      let cancelWait: AbortController | undefined
+      let stopObserving: (() => void) | undefined
+      if (waitForRunningUpdatesMs !== undefined && !relayedPhone && capabilitySource) {
+        cancelWait = new AbortController()
+        stopObserving = capabilitySource.observe(() => {
+          if (hasFinishEvent(capabilitySource.current)) {
+            cancelWait?.abort()
+          }
+        })
+        if (hasFinishEvent(capabilitySource.current)) {
+          cancelWait.abort()
+        }
+      }
+      const check = checkAgentCliUpdates(
         runtime.requireStore().getSettings(),
         agents,
-        refreshModelList ? { refreshModelList: true } : undefined
+        refreshModelList || waitForRunningUpdatesMs !== undefined
+          ? {
+              ...(refreshModelList ? { refreshModelList: true } : {}),
+              ...(waitForRunningUpdatesMs !== undefined
+                ? { waitForRunningUpdatesMs, signal, cancelWait: cancelWait?.signal }
+                : {})
+            }
+          : undefined
       )
+      return stopObserving ? check.finally(stopObserving) : check
+    }
   }),
   defineMethod({
     name: 'agentCliUpdate.run',

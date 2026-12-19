@@ -1,7 +1,6 @@
 // Stress tests for main-first tab reorder interleaved with pane splits, disconnects, and paired edits.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../../shared/execution-host/execution-host'
-import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../../shared/workspace-layout/layout-owner-switch'
 import type {
   PublishedTab,
   PublishedWorkspaceLayout
@@ -173,7 +172,7 @@ function triggerSplit(sourceLeafId: string): string {
   return String(rpc?.params.newLeafId ?? '')
 }
 
-describe.runIf(ORCA_LAYOUT_OWNER_IS_MAIN)('main-first tab reorder stress', () => {
+describe('main-first tab reorder stress', () => {
   let sync: ReturnType<typeof openWorkspaceLayoutFrameSync> | null = null
 
   beforeEach(() => {

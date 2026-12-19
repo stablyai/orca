@@ -190,20 +190,25 @@ function OpenedPullRequestRow({
           item ? STATE_TEXT_TONE[item.state] : 'text-chat-foreground-faint'
         )
       })}
-      <span className="shrink-0 text-chat-foreground-faint">
-        {pullRequestName(pullRequest, githubRepo)}
-      </span>
-      {item ? (
-        <span className="min-w-0 flex-1 truncate">{item.title}</span>
-      ) : (
-        // Holds the title's place so nothing moves when it arrives.
-        <span className="min-w-0 flex-1">
-          {settled ? null : (
-            <span aria-hidden className="block h-3 w-40 max-w-full rounded bg-chat-code-surface" />
-          )}
+      <span className="flex h-[1lh] min-w-0 flex-1 items-baseline gap-2">
+        <span className="shrink-0 text-chat-foreground-faint">
+          {pullRequestName(pullRequest, githubRepo)}
         </span>
-      )}
-      {item ? <DiffLineCounts added={item.additions} removed={item.deletions} size="sm" /> : null}
+        {item ? (
+          <span className="min-w-0 flex-1 truncate">{item.title}</span>
+        ) : (
+          // Holds the title's place so nothing moves when it arrives.
+          <span className="min-w-0 flex-1 self-center">
+            {settled ? null : (
+              <span
+                aria-hidden
+                className="block h-3 w-40 max-w-full rounded bg-chat-code-surface"
+              />
+            )}
+          </span>
+        )}
+        {item ? <DiffLineCounts added={item.additions} removed={item.deletions} size="sm" /> : null}
+      </span>
     </a>
   )
 }

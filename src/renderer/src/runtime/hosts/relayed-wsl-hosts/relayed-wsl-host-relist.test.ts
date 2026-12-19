@@ -27,6 +27,7 @@ beforeEach(() => {
   machineConnected = true
   setRelayedWslHostStatusStore({
     statusIds: () => [],
+    answered: () => false,
     publish: () => {},
     clear: () => {},
     machineConnected: () => machineConnected

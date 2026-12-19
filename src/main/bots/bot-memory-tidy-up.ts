@@ -2,7 +2,6 @@
 // replies with a draft (see bot-memory-tidy-up-draft.ts), which Orca checks and writes itself.
 import { createHash } from 'node:crypto'
 import { botFailure, botFailureEnglishTable } from '../../shared/bots/bot-failure-copy'
-import type { AgentJournalRenderItem } from '../../shared/agent-session/journal/agent-session-journal-types'
 import type { AgentSessionRecord } from '../../shared/agent-session/lifecycle/agent-session-record'
 import { BOT_MEMORY_INDEX_LINE_CAP } from '../../shared/bot-memory-lines'
 import {
@@ -18,15 +17,19 @@ import {
 import type { BotMemoryHistoryRow } from '../../shared/bots/bot-memory-history'
 import { tidyUpSupported, type Bot } from '../../shared/bot-types'
 import { lookAroundSupported } from '../../shared/bots/bot-look-around'
+import { journalRowReplyText } from '../../shared/agent-session/view/messages/antigravity-invented-user-turn'
 import { nativeChatProseToMarkdown } from '../../shared/native-chat/transcript/row-content/native-chat-prose'
+import type { NativeChatTurnJournal } from '../../shared/native-chat/transcript/turns/native-chat-turn-membership'
 import { fenceQuotedText } from '../../shared/quoted-text-fence'
 import { BOT_MEMORY_ARCHIVE_TOPIC } from '../../shared/bots/bot-memory-archive'
 import {
+  completedScheduledRunSince,
   slotTaken,
   withBackgroundRun,
   type BackgroundRuns,
   type LookAroundRun
-} from './bot-look-around-state'
+} from './bot-background-run-history'
+import { isUntaggedUserMessage, ownerOnlyTurns } from './bot-turn-rows'
 
 /** A tidy-up still going after this long awake is stopped and recorded as failed. */
 export const TIDY_UP_RUN_LIMIT_MS = 10 * 60 * 1000
@@ -139,19 +142,21 @@ export function tidyUpOwed(
   state: BotTidyUpState,
   now: number
 ): boolean {
-  const setting = botTidyUp(bot)
-  const from = tidyUpSlot(now, setting.at)
-  const dayStart = new Date(from).setHours(0, 0, 0, 0)
-  const ranToday = slotTaken(state.runs, dayStart, now) || (state.checkedAt ?? 0) >= dayStart
-  // Offered during tonight's window, or time changed mid-window after today already tidied: wait for the next slot.
-  if ((state.offeredAt ?? 0) > from || ((setting.atSince ?? 0) >= from && ranToday)) {
+  const { on, at, since, every, atSince = 0 } = botTidyUp(bot)
+  const from = tidyUpSlot(now, at)
+  if (!on || (state.offeredAt ?? 0) > from) {
     return false
   }
-  const onSince = Math.max(setting.since ?? bot.createdAt, state.offeredAt ?? 0)
-  return (
-    setting.on &&
-    tidyUpDue(state, now, setting.every, onSince, tidyUpStartOffset(bot.id), setting.at)
-  )
+  const dayStart = new Date(from).setHours(0, 0, 0, 0)
+  const ranToday =
+    atSince >= from
+      ? slotTaken(state.runs, dayStart, now) || (state.checkedAt ?? 0) >= dayStart
+      : atSince >= dayStart && completedScheduledRunSince(state.runs, dayStart)
+  if (ranToday) {
+    return false
+  }
+  const onSince = Math.max(since ?? bot.createdAt, state.offeredAt ?? 0)
+  return tidyUpDue(state, now, every, onSince, tidyUpStartOffset(bot.id), at)
 }
 
 /** Until every agent could tidy, only Look around's agents could; a bot on another agent that never
@@ -208,8 +213,14 @@ export function tidyNowRefusal(
   return null
 }
 
-export function beginTidyUp(state: BotTidyUpState, sessionId: string, now: number): BotTidyUpState {
-  return withBackgroundRun(state, sessionId, now, MAX_RUNS)
+export function beginTidyUp(
+  state: BotTidyUpState,
+  sessionId: string,
+  now: number,
+  scheduled: Pick<Bot, 'tidyUp'> | null
+): BotTidyUpState {
+  const slot = scheduled ? { scheduledAt: tidyUpSlot(now, botTidyUp(scheduled).at) } : {}
+  return withBackgroundRun(state, sessionId, now, MAX_RUNS, slot)
 }
 
 /** A tidy-up that applied moves the chats it read behind it. */
@@ -257,31 +268,22 @@ export function chatsSpokenInSince<T extends Pick<AgentSessionRecord, 'lastTurn'
  * nothing of the bot's, so what an outside sender said never comes back as the bot's own words.
  */
 export function ownerChatLines(
-  items: readonly AgentJournalRenderItem[],
+  journal: Pick<NativeChatTurnJournal, 'items' | 'submissions'>,
   since: number
 ): TidyUpChat['lines'] {
-  const turnOf = (item: AgentJournalRenderItem): string | null =>
-    item.turnScope?.kind === 'turn' ? item.turnScope.turnItemId : null
-  const ownerTurns = new Set<string>()
-  const otherTurns = new Set<string>()
-  for (const item of items) {
-    const { body } = item
-    const turn = turnOf(item)
-    if (body.kind === 'message' && body.role === 'user' && turn !== null) {
-      const owner = !body.from && !body.origin && !body.memorySource
-      ;(owner ? ownerTurns : otherTurns).add(turn)
-    }
-  }
-  return items.flatMap((item) => {
-    const { body } = item
-    if (body.kind !== 'message' || item.observedAt < since) {
+  const ownerTurns = ownerOnlyTurns(journal)
+  return journal.items.flatMap(({ itemId, body, observedAt, turnScope }) => {
+    if (body.kind !== 'message' || observedAt < since) {
       return []
     }
-    const turn = turnOf(item)
-    const owner = body.role === 'user' && !body.from && !body.origin && !body.memorySource
-    const reply =
-      body.role === 'assistant' && turn !== null && ownerTurns.has(turn) && !otherTurns.has(turn)
-    const text = nativeChatProseToMarkdown(body.blocks).trim()
+    const owner = isUntaggedUserMessage(body)
+    const turn = turnScope?.kind === 'turn' ? turnScope.turnItemId : null
+    const reply = body.role === 'assistant' && turn !== null && ownerTurns.has(turn)
+    const text = journalRowReplyText(
+      itemId,
+      body.role,
+      nativeChatProseToMarkdown(body.blocks)
+    ).trim()
     return text && (owner || reply)
       ? [{ by: owner ? ('owner' as const) : ('bot' as const), text }]
       : []
@@ -340,7 +342,7 @@ export function tidyUpPrompt(input: {
 }): string {
   const { topics, archive } = memoryFilesText(input.files)
   return [
-    `${TIDY_UP_PROMPT_OPENING} using your chats since your last tidy-up. You have no tools in this run: everything you need is below, and Orca writes your files from your reply.`,
+    `${TIDY_UP_PROMPT_OPENING} using your chats since your last tidy-up. Orca started this background run. You have no tools in this run: everything you need is below, and Orca writes your files from your reply.`,
     '',
     `- Keep MEMORY.md a short index of about ${TIDY_UP_TARGET_FACTS} lines: what you must know in every chat, one line per fact. Keep each line's date and its " · from: " mark as they are, and keep every line without a date.`,
     `- Move details into a topic file, and leave one pointer line in MEMORY.md for it, like "- ${input.today} Release steps and lessons: memory/release.md". At most ${TIDY_UP_MAX_FILED} lines a night. Only file lines MEMORY.md already has, as they are; anything new goes in MEMORY.md itself. A new topic file starts with a line "# <what it holds>". Topic names are lowercase words joined by "-".`,

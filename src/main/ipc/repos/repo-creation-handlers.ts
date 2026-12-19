@@ -1,4 +1,5 @@
-import { type BrowserWindow, ipcMain } from 'electron'
+import type { BrowserWindow } from 'electron'
+import type { IpcHandleRegistrar } from '../lazy-ipc-handle-group'
 import { randomUUID } from 'node:crypto'
 import { access, mkdir, readdir, rm } from 'node:fs/promises'
 import { isAbsolute, join } from 'node:path'
@@ -42,10 +43,10 @@ export async function probeLocalGitAvailability(): Promise<boolean> {
 }
 
 export function registerRepoCreationHandlers(
-  mainWindow: BrowserWindow,
+  mainWindow: BrowserWindow | null,
   store: Store,
   enqueueMetadata: RepositoryMetadataOwner['enqueueRepositoryMetadata'],
-  ipc: Pick<typeof ipcMain, 'handle'> = ipcMain
+  ipc: IpcHandleRegistrar
 ): void {
   ipc.handle('repos:isGitAvailable', () => probeLocalGitAvailability())
   ipc.handle('repos:getDefaultCreateProjectParent', () =>

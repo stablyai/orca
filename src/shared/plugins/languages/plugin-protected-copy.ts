@@ -2,20 +2,26 @@
 // confirmations, native message boxes and `// @protected-copy` files.
 import protectedCopy from './protected-copy-keys.json'
 
-const PROTECTED_COPY_KEYS: ReadonlySet<string> = new Set(protectedCopy.keys)
+let cachedProtectedCopyKeys: ReadonlySet<string> | null = null
 const PROTECTED_COPY_PREFIXES: readonly string[] = protectedCopy.prefixes
 const PLURAL_SUFFIX_RE = /_(?:zero|one|two|few|many|other)$/
+
+function getProtectedCopyKeys(): ReadonlySet<string> {
+  cachedProtectedCopyKeys ??= new Set(protectedCopy.keys)
+  return cachedProtectedCopyKeys
+}
 
 /** True when `path` (or a plural form or child of it) is a protected copy key. */
 export function isProtectedCopyPath(path: string): boolean {
   if (PROTECTED_COPY_PREFIXES.some((prefix) => path.startsWith(prefix))) {
     return true
   }
+  const keys = getProtectedCopyKeys()
   let candidate = path
   while (candidate) {
     if (
-      PROTECTED_COPY_KEYS.has(candidate) ||
-      (candidate.includes('_') && PROTECTED_COPY_KEYS.has(candidate.replace(PLURAL_SUFFIX_RE, '')))
+      keys.has(candidate) ||
+      (candidate.includes('_') && keys.has(candidate.replace(PLURAL_SUFFIX_RE, '')))
     ) {
       return true
     }
@@ -27,5 +33,5 @@ export function isProtectedCopyPath(path: string): boolean {
 
 /** The generated keys, for tests that pin specific trust copy. */
 export function protectedCopyKeys(): ReadonlySet<string> {
-  return PROTECTED_COPY_KEYS
+  return getProtectedCopyKeys()
 }

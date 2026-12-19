@@ -5,6 +5,7 @@ import { displayedTabNavOrder } from './bot-home-tab-order'
 import { moveActiveTab } from '@/lib/workspace/tabs/workspace-tab-commands'
 import { buildRecentTabSwitcherModel } from '../tab-bar/recent-switcher/recent-tab-switching'
 import type * as BotCatalog from '@/lib/bot-catalog'
+import type * as TabGroupLayoutOwnerCommands from '@/runtime/workspace-layout/commands/tab-group-layout-owner-commands'
 
 const WORKSPACE = 'folder:ws-1'
 
@@ -15,6 +16,20 @@ vi.mock('@/lib/bot-catalog', async (importOriginal) => ({
     { id: 'bot-1', hostId: 'local', chatSessionId: 'home-session', folderWorkspaceId: 'ws-1' }
   ]
 }))
+
+const requested = vi.hoisted((): { tabOrder: string[] | undefined } => ({ tabOrder: undefined }))
+
+// Main owns layout here, so record the order this window asks main for.
+vi.mock(
+  '@/runtime/workspace-layout/commands/tab-group-layout-owner-commands',
+  async (importOriginal) => ({
+    ...(await importOriginal<typeof TabGroupLayoutOwnerCommands>()),
+    reorderTabInGroup: (_worktreeId: string, reorder: { tabOrder: string[] }) => {
+      requested.tabOrder = reorder.tabOrder
+      return true
+    }
+  })
+)
 
 function chatTab(id: string, entityId = `${id}-session`): Tab {
   return {
@@ -50,10 +65,11 @@ function seed(activeTabId: string, tabOrder = ['a', 'home', 'b']): void {
 }
 
 function storedOrder(): string[] | undefined {
-  return useAppStore.getState().groupsByWorktree[WORKSPACE]?.[0]?.tabOrder
+  return requested.tabOrder ?? useAppStore.getState().groupsByWorktree[WORKSPACE]?.[0]?.tabOrder
 }
 
 afterEach(() => {
+  requested.tabOrder = undefined
   useAppStore.setState(useAppStore.getInitialState(), true)
 })
 

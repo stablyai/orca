@@ -29,6 +29,7 @@ import {
 export function useSetupScriptPromptInspection(input: {
   activeRepo: Repo | null
   isDismissed: boolean
+  waitingForWorktree: boolean
   sidebarOpen: boolean
   settings: GlobalSettings | null
   inspectionRetryKey: number
@@ -38,6 +39,7 @@ export function useSetupScriptPromptInspection(input: {
   const {
     activeRepo,
     isDismissed,
+    waitingForWorktree,
     sidebarOpen,
     settings,
     inspectionRetryKey,
@@ -57,9 +59,17 @@ export function useSetupScriptPromptInspection(input: {
     previousRetryKeyRef.current = inspectionRetryKey
     const settingsChanged = syncSetupScriptPromptCacheSettings(settings)
 
+    if (activeRepo && (waitingForWorktree || isDismissed)) {
+      invalidateCachedSetupScriptPromptState(getRepoHostIdentity(activeRepo))
+    }
     if (!sidebarOpen || !activeRepo || !isGitRepoKind(activeRepo) || isDismissed) {
       setPromptState(null)
       setSetupDraftEdit(null)
+      return
+    }
+    if (waitingForWorktree) {
+      // Visiting a single-checkout repo must preserve another repo's unsaved draft.
+      setPromptState(null)
       return
     }
 
@@ -111,6 +121,7 @@ export function useSetupScriptPromptInspection(input: {
     activeRepo,
     inspectionRetryKey,
     isDismissed,
+    waitingForWorktree,
     repoConnectionGeneration,
     settings,
     sidebarOpen,

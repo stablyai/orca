@@ -1,11 +1,19 @@
 import { mkdirSync } from 'node:fs'
 import { join } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
+import type SyncDatabase from '../sqlite/sync-database'
 import { connect, recoverPending, type Reader } from './chat-db-reader'
-import { connectionKey, disconnect } from './imessage-state'
+import {
+  isAccessPause,
+  WAIT_FOR_ACCESS,
+  DELIVERY_UNKNOWN,
+  connectionKey,
+  disconnect
+} from './imessage-state'
 import { requireIMessageHost } from './imessage-switch'
-import { retryRead } from './imessage-retry'
+import { readProblem, retryRead } from './imessage-retry'
 import type { Command, Result } from './imessage-transport'
+import type { SendFile } from './imessage-outbound-files'
 import { attemptReply, digest, readSelfChat, type Send } from './selfchat-engine'
 
 export function lockLogin(profile: string, home?: string): DatabaseSync {
@@ -28,18 +36,38 @@ export function lockLogin(profile: string, home?: string): DatabaseSync {
   }
 }
 
-export function workerCommands(state: DatabaseSync, path: string, send: Send, now = Date.now) {
+export function workerCommands(
+  state: SyncDatabase,
+  path: string,
+  send: Send,
+  now = Date.now,
+  sendFile?: SendFile
+) {
   let reader: Reader | undefined
   return async (command: Command): Promise<Result> => {
     requireIMessageHost()
-    if (command.kind === 'open') {
-      if (command.setup) {
+    if (command.kind === 'open' || command.kind === 'resume') {
+      if (command.kind === 'resume') {
+        const current = reader
+        if (!current || current.connection.generation !== command.generation) {
+          throw new Error('IMESSAGE_CONNECTION_CHANGED')
+        }
+        try {
+          const target = { ...current.target, destinations: command.destinations }
+          retryRead(() => connect(state, path, target, now(), current.connection))
+        } catch (error) {
+          if (error instanceof Error && error.message === 'IMESSAGE_BUSY') {
+            throw error
+          }
+          return { outcome: readProblem(error) ?? 'database' }
+        }
+      } else if (command.setup) {
         if (!command.setup.botId) {
           throw new Error('IMESSAGE_INVALID_TARGET')
         }
         retryRead(() => connect(state, path, command.setup!, now()))
       }
-      const binding = state.prepare('SELECT * FROM binding').get()
+      const binding = state.prepare('SELECT * FROM binding JOIN checkpoint USING(generation)').get()
       if (!binding) {
         return {}
       }
@@ -62,25 +90,77 @@ export function workerCommands(state: DatabaseSync, path: string, send: Send, no
       }
       const connection = { source: 'imessage' as const, generation }
       connectionKey(state, connection, target)
-      reader = { state, path, target, connection }
-      return { binding: { generation, botId: bot, owner, dedicated: dedicated !== null } }
+      reader = {
+        state,
+        path,
+        target,
+        connection,
+        firstScan: command.kind === 'open' && !!command.setup
+      }
+      return {
+        binding: {
+          generation,
+          botId: bot,
+          owner,
+          dedicated: dedicated !== null,
+          address: target.dedicatedAccount ?? owner,
+          accountId: account,
+          deliveryUnknown: binding.paused === DELIVERY_UNKNOWN,
+          pause: binding.paused === 0 ? null : isAccessPause(binding.paused) ? 'access' : 'manual'
+        }
+      }
     }
     const current = reader
     if (!current || current.connection.generation !== command.generation) {
       throw new Error('IMESSAGE_CONNECTION_CHANGED')
     }
+    if (command.kind === 'scan' || command.kind === 'reply') {
+      current.target = { ...current.target, destinations: command.destinations }
+    }
     switch (command.kind) {
+      case 'positions': {
+        const row = state
+          .prepare(
+            'SELECT baseline,cursor,(SELECT count(*) FROM pending) AS pending FROM checkpoint WHERE generation=?'
+          )
+          .get(command.generation)
+        if (
+          typeof row?.baseline !== 'number' ||
+          typeof row.cursor !== 'number' ||
+          typeof row.pending !== 'number'
+        ) {
+          throw new Error('IMESSAGE_CONNECTION_CHANGED')
+        }
+        return { positions: { baseline: row.baseline, cursor: row.cursor, pending: row.pending } }
+      }
+      case 'pause': {
+        const { changes } = state
+          .prepare('UPDATE checkpoint SET paused=? WHERE generation=? AND paused<>?')
+          .run(command.automatic ? WAIT_FOR_ACCESS : 1, command.generation, DELIVERY_UNKNOWN)
+        return changes ? {} : { outcome: 'unknown' }
+      }
       case 'scan': {
-        retryRead(() => readSelfChat(current, now(), command.signature))
-        return { rows: retryRead(() => recoverPending(current, now(), digest)) }
+        try {
+          retryRead(() => readSelfChat(current, now(), command.signature))
+          current.firstScan = false
+          return { rows: retryRead(() => recoverPending(current, now(), digest)) }
+        } catch (error) {
+          const outcome = readProblem(error)
+          if (outcome) {
+            return { outcome }
+          }
+          throw error
+        }
       }
       case 'ack':
-        state.prepare('DELETE FROM pending WHERE key=?').run(command.key)
+        state
+          .prepare('DELETE FROM pending WHERE key IN (SELECT value FROM json_each(?))')
+          .run(JSON.stringify(command.keys))
         return {}
-      case 'reply':
-        return {
-          outcome: await attemptReply(current, command.reply, send, now(), Number.MAX_SAFE_INTEGER)
-        }
+      case 'reply': {
+        const max = Number.MAX_SAFE_INTEGER
+        return { outcome: await attemptReply(current, command.reply, send, now(), max, sendFile) }
+      }
       case 'disconnect':
         disconnect(state, current.connection, current.target)
         reader = undefined

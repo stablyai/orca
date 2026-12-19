@@ -14,6 +14,8 @@ export type LarkCardKind =
   | 'connected'
   | 'reconnecting'
   | 'pending-admin'
+  | 'pending-enable'
+  | 'missing-send-permission'
   | 'auth-error'
   | 'credentials-unreadable'
   | 'host-start-failed'
@@ -137,17 +139,33 @@ export function larkCardFace(app: BotLarkApp, view: BotLarkView): LarkCardFace {
       live
     }
   }
-  if (live.groupMsgStatus === 'pending_admin') {
+  if (
+    live.appEnabled === false ||
+    (live.groupMsgStatus === 'pending_admin' && live.appEnabled !== true)
+  ) {
     return {
-      kind: 'pending-admin',
+      kind: 'pending-enable',
       description: desc,
       status: {
-        label: translate('bots.lark.connection.pendingAdmin', 'Pending admin approval'),
-        tone: 'warning',
-        listOnly: true
+        label: translate('bots.lark.connection.appNotEnabled', 'App not enabled'),
+        tone: 'attention'
       },
       live
     }
+  }
+  if (live.canSendReplies === false) {
+    return {
+      kind: 'missing-send-permission',
+      description: desc,
+      status: {
+        label: translate('bots.lark.connection.cantSendReplies', 'Can’t send replies'),
+        tone: 'attention'
+      },
+      live
+    }
+  }
+  if (live.groupMsgStatus === 'pending_admin') {
+    return { kind: 'pending-admin', description: desc, status: null, live }
   }
   return { kind: 'connected', description: desc, status: null, live }
 }

@@ -22,6 +22,7 @@ import {
   structuredAgentSessionPickReply
 } from './structured-agent-session-pick-reply'
 import type { StructuredAgentSessionAdapter } from '../providers/structured-agent-session-adapter'
+import { queuedPickApprovalRefusal } from '../operations/structured-agent-session-provider-handoff'
 
 function acceptsOptionPick(
   agents: Pick<StructuredAgentRegistry, 'definition'>,
@@ -126,6 +127,20 @@ export async function recordStructuredAgentSessionOptionIntent(
     }
     const permissionMode = input.value
     await deps.store.replaceSessionOptions({ sessionId, fence, permissionMode, now: ctx.now() })
+    if (
+      record.stagedTargetSelection &&
+      queuedPickApprovalRefusal(record.stagedTargetSelection.agent, {
+        provider: record.provider,
+        permissionMode
+      })
+    ) {
+      await deps.store.updateRecord(sessionId, {
+        kind: 'staged-target-selection',
+        targetSelection: null,
+        onlyIfAgent: record.stagedTargetSelection.agent,
+        now: ctx.now()
+      })
+    }
     // Preserve the wire’s permission mode within options.
     options = { ...record.options, [input.key]: input.value }
   } else {

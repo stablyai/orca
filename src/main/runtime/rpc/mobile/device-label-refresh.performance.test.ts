@@ -208,6 +208,7 @@ describe('phone reconnect label refresh performance contract', () => {
       })
       try {
         const writeSpy = vi.spyOn(DeviceRegistryWriter.prototype, 'write')
+        const writeAsyncSpy = vi.spyOn(DeviceRegistryWriter.prototype, 'writeAsync')
         const adoptSpy = vi.spyOn(DeviceRegistryWriter.prototype, 'adoptExternalEdits')
         republishBrowserRows.mockClear()
         relayResolve.mockClear()
@@ -239,14 +240,16 @@ describe('phone reconnect label refresh performance contract', () => {
         })
         expect(server.pairedDeviceName(fork.deviceId)).toBe('iPhone')
 
-        // Coalesced deferred flush persists both the sighting and upgraded label in one write without fan-out.
+        // Coalesced deferred flush persists both the sighting and upgraded label in one async write without fan-out.
         vi.advanceTimersByTime(250)
-        await flushAsyncWork()
-        expect(writeSpy).toHaveBeenCalledTimes(1)
+        await vi.waitFor(() => {
+          expect(writeAsyncSpy).toHaveBeenCalledTimes(1)
+          expect(new DeviceRegistry(userDataPath).getDevice(fork.deviceId)?.name).toBe('iPhone')
+        })
+        expect(writeSpy).toHaveBeenCalledTimes(0)
         expect(republishBrowserRows).toHaveBeenCalledTimes(0)
         expect(relayResolve).toHaveBeenCalledTimes(0)
         expect(uiPairedDevicesChanged).toHaveBeenCalledTimes(1)
-        expect(new DeviceRegistry(userDataPath).getDevice(fork.deviceId)?.name).toBe('iPhone')
 
         // Structural changes (e.g. adding a runtime device) still republish browser rows and notify relay.
         const otherOffer = server.createPairingOffer({

@@ -1,6 +1,5 @@
 // Main-branch Settings › Sharing view when team sharing is off: Share bot… or the live copy link.
 import { Copy, ExternalLink, Link2, Loader2, Share2 } from 'lucide-react'
-import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
 import { useTranslate } from '@/i18n/use-translate'
 import type { Bot } from '../../../../../shared/bot-types'
@@ -8,6 +7,7 @@ import { BotShareOfflineRow, BotShareUpdatedLine } from '../sharing/BotShareDial
 import type { LinkRead } from '../sharing/use-bot-share-link'
 import { SettingsInsetGroup, SettingsInsetRow } from './BotSettingsRows'
 import { appStoreActions } from '@/store/actions'
+import { copyLinkText } from '@/lib/clipboard/copy-link-text'
 
 export function BotCopyLinkOnlySharingView({
   bot,
@@ -74,10 +74,7 @@ export function BotCopyLinkOnlySharingView({
       </>
     )
   }
-  const copy = async (): Promise<void> => {
-    await window.api.ui.writeClipboardText(link.url)
-    toast.success(t('bots.share.linkCopied', 'Link copied'))
-  }
+  const [origin = ''] = link.url.match(/^https?:\/\/[^/]+/) ?? []
   return (
     <>
       <SettingsInsetGroup>
@@ -88,18 +85,24 @@ export function BotCopyLinkOnlySharingView({
         >
           <Link2 className="mt-px size-4 shrink-0 text-muted-foreground" />
           <span className="min-w-0 flex-1">
-            <span className="block truncate leading-[18px] font-medium">
+            <span className="block leading-[18px] font-medium wrap-anywhere">
               {t('bots.share.isShared', '{{name}} is shared', { name: bot.name })}
             </span>
             <span className="block text-xs leading-4 break-words text-muted-foreground">
               <BotShareUpdatedLine updatedAt={link.updatedAt} upToDate={null} />
             </span>
-            <span className="mt-0.5 block truncate font-mono text-xs leading-4 text-muted-foreground">
-              {link.url.replace(/^https:\/\//, '')}
-            </span>
           </span>
-          <div className="flex basis-full gap-1.5 pt-1.5 pl-6.5">
-            <Button variant="outline" size="sm" onClick={() => void copy()}>
+          <span className="basis-full font-mono text-xs leading-4 wrap-anywhere text-muted-foreground select-text">
+            {origin}
+            <wbr />
+            {link.url.slice(origin.length)}
+          </span>
+          <div className="flex basis-full flex-wrap gap-1.5 @max-[320px]/settings-view:flex-col">
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() => void copyLinkText(link.url, t('bots.share.linkCopied', 'Link copied'))}
+            >
               <Copy />
               {t('bots.share.copyLink', 'Copy link')}
             </Button>

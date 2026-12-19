@@ -20,6 +20,11 @@ describe('codexStructuredLaunchArgs', () => {
     ).toEqual(['-m', 'o3'])
   })
 
+  it('drops --full-auto alongside other permission switches so native chat opens', () => {
+    expect(codexStructuredLaunchArgs(['--full-auto', '-m', 'gpt-5'])).toEqual(['-m', 'gpt-5'])
+    expect(codexStructuredLaunchArgs(['--full-auto', '--yolo', '--search'])).toEqual(['--search'])
+  })
+
   it('drops a permission override in every spelling Codex accepts for -c/--config', () => {
     expect(
       codexStructuredLaunchArgs([

@@ -37,7 +37,7 @@ export function TerminalRenderingSection({
         title={t('auto.components.settings.TerminalPane.37389522c6', 'GPU acceleration')}
         description={t(
           'auto.components.settings.TerminalPane.f07dfb4466',
-          'Controls whether the terminal uses xterm.js WebGL rendering. Auto tries WebGL when the renderer is supported, with a conservative Linux fallback for software or unknown GPU renderers.'
+          'Auto tries WebGL and falls back to the DOM on Linux if the GPU is unknown or software-rendered.'
         )}
         keywords={searchKeywords(
           [
@@ -57,6 +57,7 @@ export function TerminalRenderingSection({
         )}
       >
         <SettingsRow
+          className="[&>div:first-child]:basis-48"
           label={t('auto.components.settings.TerminalPane.37389522c6', 'GPU acceleration')}
           description={
             settings.terminalGpuAcceleration === 'off'
@@ -76,6 +77,7 @@ export function TerminalRenderingSection({
           }
           control={
             <SettingsSegmentedControl
+              wrap
               ariaLabel={t('auto.components.settings.TerminalPane.37389522c6', 'GPU acceleration')}
               value={settings.terminalGpuAcceleration ?? 'auto'}
               onChange={(option) => updateSettings({ terminalGpuAcceleration: option })}
@@ -118,7 +120,7 @@ export function TerminalRenderingSection({
         title={t('auto.components.settings.TerminalRenderingSection.08db7947d8', 'Inline images')}
         description={t(
           'auto.components.settings.TerminalRenderingSection.fffab5890b',
-          'Display images directly in the terminal using SIXEL, iTerm2 (IIP), and Kitty graphics protocols.'
+          'Display SIXEL, iTerm2 (IIP) and Kitty graphics in terminals.'
         )}
         keywords={searchKeywords(
           [
@@ -141,7 +143,7 @@ export function TerminalRenderingSection({
           label={t('auto.components.settings.TerminalRenderingSection.08db7947d8', 'Inline images')}
           description={t(
             'auto.components.settings.TerminalRenderingSection.fffab5890b',
-            'Display images directly in the terminal using SIXEL, iTerm2 (IIP), and Kitty graphics protocols.'
+            'Display SIXEL, iTerm2 (IIP) and Kitty graphics in terminals.'
           )}
           checked={resolveTerminalInlineImagesEnabled(settings.terminalInlineImages)}
           onChange={() =>
@@ -154,10 +156,10 @@ export function TerminalRenderingSection({
         />
       </SearchableSetting>
       <SearchableSetting
-        title={t('terminal.recentImages.setting', 'Pasted and dropped image previews')}
+        title={t('terminal.recentImages.setting', 'Image previews in pane headers')}
         description={t(
           'terminal.recentImages.settingDescription',
-          'Show recent local images in the pane header after you paste or drop them.'
+          'Show recent local images you paste or drop.'
         )}
         keywords={searchKeywords(
           [
@@ -175,10 +177,10 @@ export function TerminalRenderingSection({
         className="py-2"
       >
         <SettingsSwitchRow
-          label={t('terminal.recentImages.setting', 'Pasted and dropped image previews')}
+          label={t('terminal.recentImages.setting', 'Image previews in pane headers')}
           description={t(
             'terminal.recentImages.settingDescription',
-            'Show recent local images in the pane header after you paste or drop them.'
+            'Show recent local images you paste or drop.'
           )}
           checked={settings.terminalDroppedImagesPreview !== false}
           onChange={() =>

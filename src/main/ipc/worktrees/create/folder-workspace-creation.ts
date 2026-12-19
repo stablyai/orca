@@ -38,6 +38,7 @@ export async function createFolderWorkspace(
     requestedName: args.branchNameOverride || displayNameRequest.value || args.name,
     baseBranch: args.baseBranch,
     memberBaseBranches: args.memberBaseBranches,
+    selectedGitMemberIds: args.selectedGitMemberIds,
     fallbackId: instanceId
   })
   let meta: ReturnType<Store['setWorktreeMeta']>
@@ -125,10 +126,13 @@ export async function createFolderWorkspace(
     shouldUseSetupRunner: true
   })
   const setup = isPreparedFolderSetup(prepared) ? prepared : undefined
+  const warning = [prepared?.warning, materializedTaskFolder?.staleBaseWarning]
+    .filter(Boolean)
+    .join(' ')
   return {
     worktree,
     ...(setup?.setup ? { setup: setup.setup } : {}),
     ...(setup?.setupTrustMismatch ? { setupTrustMismatch: setup.setupTrustMismatch } : {}),
-    ...(prepared?.warning ? { warning: prepared.warning } : {})
+    ...(warning ? { warning } : {})
   }
 }

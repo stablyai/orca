@@ -1,6 +1,14 @@
 // What a bot's host sends toward Slack, with local paths reduced to file names (slack-local-paths.ts).
 // Files, ids and every other field stay as they are; other sources get the text untouched.
+import { botItemQuestionLine, botItemQuestionShape } from '../../shared/bots/bot-item-ask'
+import { botItemCommentImages } from '../../shared/bots/bot-items'
 import type { ConnectorActionArgs } from '../../shared/connector-action-contract'
+import {
+  CONNECTOR_ITEM_ASK_LIMITS,
+  type ConnectorItemAskContent,
+  type ConnectorItemAskOption,
+  type ConnectorItemAskQuestion
+} from '../../shared/connector-item-ask-contract'
 import {
   SLACK_CARD_LIMITS,
   type SlackCard,
@@ -9,6 +17,7 @@ import {
 import type { ConnectorReview } from '../../shared/connector-review-contract'
 import { isRefOf, slackChannelIdOf } from '../../shared/connector-place-names'
 import { redactLocalPaths } from '../../shared/connectors/slack-local-paths'
+import { stripSentImagePromptMarkers } from '../../shared/native-chat/transcript/images/native-chat-sent-image-prompt-markers'
 
 export const isSlackConversation = (conversation: { source: string } | null | undefined): boolean =>
   conversation?.source === 'slack'
@@ -25,26 +34,11 @@ export function slackReview(review: ConnectorReview): ConnectorReview {
   }
 }
 
-const WSL_UNC_OR_URL =
-  /(?<url>(?<![\w.+-])[A-Za-z][A-Za-z0-9+.-]{0,31}:\/\/[^\s<>[\]{}`"'|*]+)|(?<wsl>(?<![\w./:~$%-])(?:\\\\|\/\/)wsl(?:\$|\.localhost)(?:[\\/][^\s,<>[\]{}`"'|*]+(?:\s+(?![A-Za-z][A-Za-z0-9+.-]*:\/\/)[^\s,<>[\]{}`"'|*]+(?=[\\/]))*)+)/gi
-
-/** Redacts local paths, including Windows WSL UNC paths (`\\wsl$\...`, `\\wsl.localhost\...`). */
-function redactCardText(text: string): string {
-  const withoutWslUnc = text.replace(WSL_UNC_OR_URL, (match, ...args) => {
-    const groups = args.at(-1)
-    if (groups && typeof groups === 'object' && 'url' in groups && groups.url !== undefined) {
-      return match
-    }
-    return match.split(/[\\/]+/).findLast(Boolean) ?? '~'
-  })
-  return redactLocalPaths(withoutWslUnc)
-}
-
 /** Redacts chart keys while preserving uniqueness and the 20-code-point limit if two paths collide. */
 function redactUniqueChartLabels(labels: readonly string[]): string[] {
   const used = new Set<string>()
   return labels.map((raw) => {
-    const base = redactCardText(raw)
+    const base = redactLocalPaths(raw)
     if (!used.has(base)) {
       used.add(base)
       return base
@@ -66,22 +60,22 @@ function redactUniqueChartLabels(labels: readonly string[]): string[] {
 function slackCardBlock(block: SlackCardBlock): SlackCardBlock {
   switch (block.type) {
     case 'text':
-      return { ...block, text: redactCardText(block.text) }
+      return { ...block, text: redactLocalPaths(block.text) }
     case 'fields':
       return {
         ...block,
         fields: block.fields.map((field) => ({
-          label: redactCardText(field.label),
-          value: redactCardText(field.value)
+          label: redactLocalPaths(field.label),
+          value: redactLocalPaths(field.value)
         }))
       }
     case 'table':
       return {
         ...block,
-        caption: redactCardText(block.caption),
-        columns: block.columns.map((column) => redactCardText(column)),
+        caption: redactLocalPaths(block.caption),
+        columns: block.columns.map((column) => redactLocalPaths(column)),
         rows: block.rows.map((row) =>
-          row.map((cell) => (typeof cell === 'string' ? redactCardText(cell) : cell))
+          row.map((cell) => (typeof cell === 'string' ? redactLocalPaths(cell) : cell))
         )
       }
     case 'chart': {
@@ -89,7 +83,7 @@ function slackCardBlock(block: SlackCardBlock): SlackCardBlock {
         const labels = redactUniqueChartLabels(block.chart.segments.map((segment) => segment.label))
         return {
           ...block,
-          title: redactCardText(block.title),
+          title: redactLocalPaths(block.title),
           chart: {
             ...block.chart,
             segments: block.chart.segments.map((segment, index) => ({
@@ -103,7 +97,7 @@ function slackCardBlock(block: SlackCardBlock): SlackCardBlock {
       const names = redactUniqueChartLabels(block.chart.series.map((series) => series.name))
       return {
         ...block,
-        title: redactCardText(block.title),
+        title: redactLocalPaths(block.title),
         chart: {
           ...block.chart,
           categories,
@@ -113,29 +107,29 @@ function slackCardBlock(block: SlackCardBlock): SlackCardBlock {
           })),
           ...(block.chart.xLabel === undefined
             ? {}
-            : { xLabel: redactCardText(block.chart.xLabel) }),
+            : { xLabel: redactLocalPaths(block.chart.xLabel) }),
           ...(block.chart.yLabel === undefined
             ? {}
-            : { yLabel: redactCardText(block.chart.yLabel) })
+            : { yLabel: redactLocalPaths(block.chart.yLabel) })
         }
       }
     }
     case 'image':
-      return { ...block, alt: redactCardText(block.alt) }
+      return { ...block, alt: redactLocalPaths(block.alt) }
     case 'divider':
       return block
     case 'links':
       return {
         ...block,
-        links: block.links.map((link) => ({ ...link, label: redactCardText(link.label) }))
+        links: block.links.map((link) => ({ ...link, label: redactLocalPaths(link.label) }))
       }
   }
 }
 
 function slackCard(card: SlackCard): SlackCard {
   return {
-    title: redactCardText(card.title),
-    ...(card.subtitle === undefined ? {} : { subtitle: redactCardText(card.subtitle) }),
+    title: redactLocalPaths(card.title),
+    ...(card.subtitle === undefined ? {} : { subtitle: redactLocalPaths(card.subtitle) }),
     blocks: card.blocks.map(slackCardBlock)
   }
 }
@@ -206,4 +200,80 @@ export function actionGoesToSlack(input: {
     ref.startsWith('@') ||
     slackChannelIdOf(ref) !== ref
   )
+}
+
+export type SlackItemAskSanitizeResult =
+  | { ok: true; title: string; content: ConnectorItemAskContent }
+  | {
+      ok: false
+      reason:
+        | 'empty_title'
+        | 'empty_content'
+        | 'indistinguishable_options'
+        | 'indistinguishable_prompts'
+        | 'invalid_shape'
+    }
+
+const L = CONNECTOR_ITEM_ASK_LIMITS
+const distinct = (items: readonly string[]) => new Set(items).size === items.length
+const cleanField = (s: string, max: number) => redactLocalPaths(s).trim().slice(0, max).trim()
+
+/** Redacts local paths in every item-ask transport field (title, prompts, labels, details, prose),
+ *  omits structured supplemental context/images/hidden fields, and fails closed on collisions. */
+export function sanitizeSlackItemAskPayload(input: {
+  title: string
+  questionData: Record<string, unknown>
+}): SlackItemAskSanitizeResult {
+  const title = cleanField(input.title, L.maxTitleChars)
+  if (!title) {
+    return { ok: false, reason: 'empty_title' }
+  }
+  const shape = botItemQuestionShape(input.questionData)
+  if (shape.decisions.length > 0) {
+    if (shape.decisions.length > L.maxQuestions) {
+      return { ok: false, reason: 'invalid_shape' }
+    }
+    const questions: ConnectorItemAskQuestion[] = []
+    for (const d of shape.decisions) {
+      const prompt = redactLocalPaths(d.question).trim()
+      if (!prompt || prompt.length > L.maxPromptChars || d.replies.length > L.maxOptions) {
+        return { ok: false, reason: 'invalid_shape' }
+      }
+      const options: ConnectorItemAskOption[] = []
+      for (const r of d.replies) {
+        const label = redactLocalPaths(r.label).trim()
+        if (!label || label.length > L.maxOptionLabelChars) {
+          return { ok: false, reason: 'invalid_shape' }
+        }
+        const detail =
+          typeof r.detail === 'string' ? cleanField(r.detail, L.maxOptionDetailChars) : ''
+        const rawLabelLength = Math.min(L.maxOptionLabelChars, Math.max(1, r.label.trim().length))
+        options.push({ label, ...(detail ? { detail } : {}), rawLabelLength })
+      }
+      if (!distinct(options.map((o) => o.label))) {
+        return { ok: false, reason: 'indistinguishable_options' }
+      }
+      const rec = d.replies.findIndex((r) => r.recommended)
+      const headLength = Math.min(L.maxPromptChars, botItemQuestionLine(d.question).length)
+      questions.push({
+        prompt,
+        headLength,
+        options,
+        ...(rec !== -1 && rec < options.length ? { recommended: rec } : {}),
+        ...(d.multi ? { multi: true } : {})
+      })
+    }
+    return distinct(questions.map((q) => q.prompt))
+      ? { ok: true, title, content: { mode: 'structured', questions } }
+      : { ok: false, reason: 'indistinguishable_prompts' }
+  }
+  const raw = typeof input.questionData.text === 'string' ? input.questionData.text : ''
+  const text = redactLocalPaths(
+    stripSentImagePromptMarkers(raw, botItemCommentImages(input.questionData).length)
+  ).trim()
+  return !text
+    ? { ok: false, reason: 'empty_content' }
+    : text.length > L.maxTextChars
+      ? { ok: false, reason: 'invalid_shape' }
+      : { ok: true, title, content: { mode: 'prose', text } }
 }

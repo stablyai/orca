@@ -68,6 +68,12 @@ describe('sanitizeWorktreeName', () => {
   })
 })
 
+describe('sanitizeWorktreeBranchName', () => {
+  it('rewrites reserved .lock ref components, folding a preceding dash', () => {
+    expect(sanitizeWorktreeBranchName('fix-.lock/item.lock.lock')).toBe('fix-lock/item.lock-lock')
+  })
+})
+
 describe('sanitizeWorktreeDisplayName', () => {
   it('strips bidi override controls from external artifact titles', () => {
     expect(sanitizeWorktreeDisplayName('Review \u202eexe.txt')).toBe('Review exe.txt')

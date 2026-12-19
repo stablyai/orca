@@ -25,8 +25,13 @@ const HINT = { agent: 'claude', providerSession: { key: 'session_id', id: 'saved
 async function call(params: Record<string, unknown>): Promise<unknown> {
   let resumeHint: unknown = 'not-called'
   const context: RpcContext = {
-    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: session.tabs.activate only reaches activateMobileSessionTab on runtime here; the target and projection are mocked.
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: session.tabs.activate only reaches answerLayoutWrite and activateMobileSessionTab on runtime here; the target and projection are mocked.
     runtime: {
+      // Layout writes answer through the runtime on the main-owned layout path; no frames here.
+      answerLayoutWrite: async (request: () => Promise<object>) => ({
+        ...(await request()),
+        frameSeq: 0
+      }),
       activateMobileSessionTab: async (
         _worktree: string,
         _tabId: string,

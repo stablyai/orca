@@ -1,15 +1,22 @@
-// Racy-safe stat fingerprint validation and bounded in-process digest cache for skill trees.
+// Racy-safe stat fingerprint validation and bounded in-process caches for skill trees and SKILL.md admission.
+import type { BigIntStats } from 'node:fs'
+import { lstat } from 'node:fs/promises'
+import { BoundedMap } from '../../shared/collections/bounded-map'
+import { isDefinitiveAbsence } from '../../shared/errors/definitive-filesystem-absence'
+import { admittedSkill, type ScannedSkill } from './bot-skill-projects'
 import {
   digestSkillTree,
   fingerprintSkillTree,
   normalizeSkillEntryKey,
+  sameSkillPath,
   type SkillCopyLimits,
   type TreeStatFingerprint
 } from './bot-skill-copy-tree'
 
 // 2 s margin covers coarse timestamp volumes (FAT/SMB/1 s clocks) so same-tick edits never slip past.
 export const RACY_STAT_WINDOW_MS = 2_000
-const MAX_VERIFIED_STAT_CACHE = 512
+const MAX_VERIFIED_STAT_CACHE = 32_768
+const MAX_ADMITTED_SKILL_CACHE = 65_536
 
 export type RecordedSkillTreeStat = TreeStatFingerprint & {
   verifiedAtMs: number
@@ -106,6 +113,87 @@ export function rememberVerifiedTree(
 export function invalidateVerifiedTreeCache(dir: string, platform: NodeJS.Platform): void {
   verifiedTreeCache.delete(cacheKey(dir, false, platform))
   verifiedTreeCache.delete(cacheKey(dir, true, platform))
+}
+
+type CachedFileValue<T> = { sig: string; maxTimestampMs: number; verifiedAtMs: number; value: T }
+
+const fileStatKey = (s: BigIntStats): string =>
+  `${s.dev}:${s.ino}:${s.mode}:${s.size}:${s.mtimeNs}:${s.ctimeNs}`
+const fileMaxTimestampMs = (s: BigIntStats): number => {
+  const maxNs = s.mtimeNs >= s.ctimeNs ? s.mtimeNs : s.ctimeNs
+  return maxNs === 0n ? 0 : Number((maxNs + 999_999n) / 1_000_000n)
+}
+
+/** Bounded LRU cache keyed by file path and settled `BigIntStats` signature. */
+export function createSettledFileCache<T>(maxEntries = MAX_VERIFIED_STAT_CACHE) {
+  const entries = new BoundedMap<string, CachedFileValue<T>>({ maxEntries })
+  return {
+    get(path: string, stat: BigIntStats, nowMs = Date.now()): T | undefined {
+      const cached = entries.get(path)
+      return cached &&
+        cached.sig === fileStatKey(stat) &&
+        isSettledStat(cached, cached.verifiedAtMs, nowMs)
+        ? cached.value
+        : undefined
+    },
+    async rememberIfUnchanged(
+      path: string,
+      before: BigIntStats,
+      startedAtMs: number,
+      value: T
+    ): Promise<void> {
+      const sig = fileStatKey(before)
+      const maxTimestampMs = fileMaxTimestampMs(before)
+      const after = await lstat(path, { bigint: true }).catch(() => null)
+      if (
+        after?.isFile() &&
+        fileStatKey(after) === sig &&
+        isSettledStat({ maxTimestampMs }, startedAtMs, startedAtMs)
+      ) {
+        entries.set(path, { sig, maxTimestampMs, verifiedAtMs: startedAtMs, value })
+      } else {
+        entries.delete(path)
+      }
+    },
+    delete(path: string): void {
+      entries.delete(path)
+    }
+  }
+}
+
+const admittedSkillCache = createSettledFileCache<ScannedSkill>(MAX_ADMITTED_SKILL_CACHE)
+
+/** Admits a `SKILL.md` under a real folder, reusing a settled stat-verified result to skip
+ *  re-reading and re-parsing unchanged skill files on repeated launches and turns. */
+export async function readAdmittedOwnSkillFast(
+  skillFile: string,
+  expectedFolder: string,
+  platform: NodeJS.Platform = process.platform,
+  onUnreadable?: () => void
+): Promise<ScannedSkill | null> {
+  const before = await lstat(skillFile, { bigint: true }).catch((error: unknown) => {
+    if (!isDefinitiveAbsence(error)) {
+      onUnreadable?.()
+    }
+    return null
+  })
+  if (!before?.isFile()) {
+    admittedSkillCache.delete(skillFile)
+    return null
+  }
+  const cached = admittedSkillCache.get(skillFile, before)
+  if (cached) {
+    return cached
+  }
+  const startedAtMs = Date.now()
+  const skill = await admittedSkill(skillFile, onUnreadable)
+  if (!skill || !sameSkillPath(skill.folder, expectedFolder, platform)) {
+    admittedSkillCache.delete(skillFile)
+    return null
+  }
+  const frozen = Object.freeze(skill)
+  await admittedSkillCache.rememberIfUnchanged(skillFile, before, startedAtMs, frozen)
+  return frozen
 }
 
 /** Verifies a skill tree digest using a metadata-only fast path only when an eligible settled

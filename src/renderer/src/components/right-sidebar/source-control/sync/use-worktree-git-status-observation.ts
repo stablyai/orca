@@ -6,6 +6,7 @@ import {
 } from './worktree-git-owner-target'
 import { useCallback, useEffect, useLayoutEffect, useRef } from 'react'
 import { useAppStore } from '@/store/index'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { useRepoById } from '@/store/repos/use-repository-catalog'
 import { useWorktreeById } from '@/store/workspaces/selection/use-selected-worktree'
 import { isGitRepoKind } from '../../../../../../shared/repository/repo-kind'
@@ -27,6 +28,7 @@ import { useGitStatusFileWatchRefresh } from './git-status-file-watch-refresh'
 import { useGitStatusPushSignalRefresh } from './git-status-push-signal-refresh'
 import { useGitStatusUpstreamRefWatch } from './use-git-status-upstream-ref-watch'
 import { useGitStatusTurnCompletion } from './use-git-status-turn-completion'
+import { selectRightSidebarPanelsShown } from '../../visibility/right-sidebar-visibility'
 import {
   admissionTierForGitStatusRefreshReason,
   createGitStatusRefreshPacing,
@@ -54,7 +56,10 @@ export function useWorktreeGitStatusObservation(
   options: { enabled?: boolean } = {}
 ): () => void {
   const enabled = options.enabled ?? true
-  const activeWorktreeId = useAppStore((s) => owner?.worktreeId ?? s.activeWorktreeId)
+  const activeWorktreeId = useAppStoreKey(
+    'activeWorktreeId',
+    (activeWorktreeId) => owner?.worktreeId ?? activeWorktreeId
+  )
   const selectedWorktree = useWorktreeById(owner ? null : activeWorktreeId)
   const activeWorktree = owner?.worktree ?? selectedWorktree
   const activeExecutionHostId = useAppStore(
@@ -65,8 +70,8 @@ export function useWorktreeGitStatusObservation(
   )
   const updateWorktreeGitIdentity = appStoreActions.updateWorktreeGitIdentity
   const setGitStatus = appStoreActions.setGitStatus
-  const huge = useAppStore((s) =>
-    activeWorktreeId ? s.gitStatusHugeByWorktree[activeWorktreeId] : undefined
+  const huge = useAppStoreKey('gitStatusHugeByWorktree', (gitStatusHugeByWorktree) =>
+    activeWorktreeId ? gitStatusHugeByWorktree[activeWorktreeId] : undefined
   )
   const fetchUpstreamStatus = appStoreActions.fetchUpstreamStatus
   const setUpstreamStatus = appStoreActions.setUpstreamStatus
@@ -76,7 +81,7 @@ export function useWorktreeGitStatusObservation(
       : shouldPollActiveGitStatus({
           activeWorktreeId,
           worktreePath: activeWorktree?.path ?? null,
-          rightSidebarOpen: s.rightSidebarOpen,
+          rightSidebarOpen: selectRightSidebarPanelsShown(s),
           rightSidebarTab: s.rightSidebarEffectiveTab ?? s.rightSidebarTab,
           rightSidebarExplorerView: getExplorerTreeView(s),
           openFiles: s.openFiles
@@ -88,7 +93,7 @@ export function useWorktreeGitStatusObservation(
       : hasInteractiveActiveGitStatusConsumer({
           activeWorktreeId,
           worktreePath: activeWorktree?.path ?? null,
-          rightSidebarOpen: s.rightSidebarOpen,
+          rightSidebarOpen: selectRightSidebarPanelsShown(s),
           rightSidebarTab: s.rightSidebarEffectiveTab ?? s.rightSidebarTab,
           rightSidebarExplorerView: getExplorerTreeView(s),
           openFiles: s.openFiles
@@ -102,9 +107,10 @@ export function useWorktreeGitStatusObservation(
   const activeRepo = owner?.repo ?? selectedRepo
   const activeRepoSupportsGit = activeRepo ? isGitRepoKind(activeRepo) : false
   const activeConnectionId = activeRepo?.connectionId ?? null
-  const isActiveConnectionReady = useAppStore(
-    (s) =>
-      !activeConnectionId || s.sshConnectionStates.get(activeConnectionId)?.status === 'connected'
+  const isActiveConnectionReady = useAppStoreKey(
+    'sshConnectionStates',
+    (sshConnectionStates) =>
+      !activeConnectionId || sshConnectionStates.get(activeConnectionId)?.status === 'connected'
   )
   const canFetchActiveWorktreeGitStatus =
     enabled &&

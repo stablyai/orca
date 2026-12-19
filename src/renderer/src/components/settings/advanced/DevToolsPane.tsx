@@ -8,7 +8,7 @@ import { showLocalBaseRefUpdateSuggestionToast } from '../../sidebar/workspace-c
 import { useOrcaProfileAuthStatusRefresh } from '@/components/orca-profiles/use-orca-profile-auth-status-refresh'
 import { translate } from '@/i18n/i18n'
 import { useTranslate } from '@/i18n/use-translate'
-import { useAppStore } from '@/store/index'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import type { AppState } from '@/store/types'
 import { OrcaSignInButton, OrcaSignInWaitNotice } from '../../orca-profiles/OrcaSignInProgress'
 import { appStoreActions } from '@/store/actions'
@@ -140,7 +140,7 @@ function showDeleteFailureToast(): void {
 // Preview Cloud auth under dev environment flags while packaged account switchers remain hidden.
 function OrcaCloudDevSubsection(): React.JSX.Element {
   const t = useTranslate()
-  const authStatus = useAppStore((s) => s.orcaProfileAuthStatus)
+  const authStatus = useAppStoreKey('orcaProfileAuthStatus')
   const signOut = appStoreActions.signOutCurrentOrcaProfile
   const refresh = appStoreActions.fetchOrcaProfileAuthStatus
   const configured = authStatus?.configured === true
@@ -149,6 +149,7 @@ function OrcaCloudDevSubsection(): React.JSX.Element {
 
   return (
     <SettingsGroup
+      wrapAction
       title={t('auto.components.settings.DevToolsPane.orcaCloud', 'Orca Cloud')}
       description={t(
         'auto.components.settings.DevToolsPane.orcaCloudDescription',
@@ -284,6 +285,7 @@ export function DevToolsPane(): React.JSX.Element {
   return (
     <div className="space-y-10">
       <SettingsGroup
+        wrapAction
         title={t(
           'auto.components.settings.DevToolsPane.notificationPlayground',
           'Notification playground'

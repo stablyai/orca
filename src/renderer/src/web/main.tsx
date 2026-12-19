@@ -3,7 +3,6 @@ import '../assets/renderer.css'
 import { Suspense, useMemo, useState } from 'react'
 import { lazyWithRetry as lazy } from '@/app-shell/startup/lazy-with-retry'
 import ReactDOM from 'react-dom/client'
-import { useTranslation } from 'react-i18next'
 import WebConnect from './pairing/WebConnect'
 import { RecoverableRenderErrorBoundary } from '../components/error-boundaries/RecoverableRenderErrorBoundary'
 import {
@@ -92,7 +91,6 @@ function WebRoot(): React.JSX.Element {
 
 function WebRootBoundary(): React.JSX.Element {
   const t = useTranslate()
-  useTranslation()
   return (
     <RecoverableRenderErrorBoundary
       boundaryId="web.root"
@@ -118,8 +116,3 @@ void initWebDeviceKeySupport()
       </I18nProvider>
     )
   })
-
-// Prime WebGL here because web hosts terminals too; dynamic import keeps the App/pane-manager graph out of startup.
-void import('../lib/pane-manager/terminal-rendering/pane-webgl-renderer').then(
-  ({ primeTerminalWebglAddon }) => primeTerminalWebglAddon()
-)

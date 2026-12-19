@@ -8,6 +8,7 @@ import type { Automation } from '../../shared/automations/automation-definition'
 import type { AutomationRun } from '../../shared/automations/history/automation-run'
 import { automationRunDot } from '../../shared/bots/bot-activity-model'
 import type { BotChatOrigin } from '../../shared/bots/bot-chat-tree'
+import { CONNECTOR_SOURCE_NAMES } from '../../shared/connectors/external-conversation-link'
 import type { BotChatInputs } from './bot-chat-tree-base'
 import type { BotChatFacts } from '../../shared/bots/bot-chat-tree-model'
 
@@ -34,11 +35,9 @@ export function botChatRowOrigins(
     }
   }
   for (const link of inputs.links) {
-    // Connectors without a dedicated tree mark still keep their external provenance.
-    const origin: BotChatOrigin =
-      link.source === 'slack' || link.source === 'github' || link.source === 'linear'
-        ? link.source
-        : 'side'
+    const origin: BotChatOrigin = Object.hasOwn(CONNECTOR_SOURCE_NAMES, link.source)
+      ? link.source
+      : 'side'
     originBySessionId.set(rootOf(link.sessionId), {
       origin,
       external: true,

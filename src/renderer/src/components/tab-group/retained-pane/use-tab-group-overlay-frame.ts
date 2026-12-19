@@ -1,4 +1,4 @@
-import { useAppStore } from '../../../store/index'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import {
   ALL_OUTER_EDGES,
   resolveTabGroupEdgesById,
@@ -20,8 +20,8 @@ export function useTabGroupOverlayFrame(
   groupId?: string
 ): TabGroupPaneFrameAttributes & TabGroupOuterEdgeAttributes {
   // Pack into a single bitmask so Zustand compares by primitive equality and skips unrelated re-renders.
-  const mask = useAppStore((state) => {
-    const layout = state.layoutByWorktree?.[worktreeId]
+  const mask = useAppStoreKey('layoutByWorktree', (layoutByWorktree) => {
+    const layout = layoutByWorktree?.[worktreeId]
     const edges =
       groupId !== undefined
         ? (resolveTabGroupEdgesById(layout).get(groupId) ?? ALL_OUTER_EDGES)

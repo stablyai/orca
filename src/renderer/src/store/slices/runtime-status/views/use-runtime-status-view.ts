@@ -1,7 +1,7 @@
 import { useCallback, useSyncExternalStore } from 'react'
 import { isDisconnectedRuntimeHostState } from '@/runtime/hosts/connections/runtime-host-connection-state'
 import type { RuntimeEnvironmentStatus } from '../../../../../../shared/remote-runtime/host-status/runtime-host-status'
-import { useAppStateView, useAppStateViewActive } from '../../../retained-views/app-state-view'
+import { useAppStateView, useAppViewExternalStore } from '../../../retained-views/app-state-view'
 import { runtimeHostStatusEntry } from './runtime-status-subscriptions'
 import {
   appRuntimeStatusSubscriptions,
@@ -77,12 +77,10 @@ export function useRuntimeHostStatusViewSelector<T>(
   select: (entry: RuntimeEnvironmentStatus | undefined) => T
 ): T {
   const store = useAppStateView()
-  const live = useAppStateViewActive()
   const id = environmentId ?? null
   const subscribe = useCallback(
-    (listener: () => void) =>
-      live ? runtimeStatusSubscriptions.subscribeEntry(id, listener) : () => {},
-    [live, id]
+    (listener: () => void) => runtimeStatusSubscriptions.subscribeEntry(id, listener),
+    [id]
   )
   const read = useCallback(
     () =>
@@ -91,7 +89,7 @@ export function useRuntimeHostStatusViewSelector<T>(
       ),
     [store, id, select]
   )
-  return useSyncExternalStore(subscribe, read, read)
+  return useAppViewExternalStore(subscribe, read, read)
 }
 
 export function usePairedRuntimeParkingEnvironmentIds() {

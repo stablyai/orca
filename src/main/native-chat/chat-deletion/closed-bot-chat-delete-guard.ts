@@ -8,6 +8,7 @@ import { keptProviderRelay } from '../../provider-relay/app-provider-relays'
 import { keptProviderRelayOutstanding } from '../../provider-relay/provider-relay-agent-capabilities'
 import { providerRelayPlacedRun } from '../../provider-relay/provider-relay-placed-records'
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
+import { conversationRecordReader } from '../../runtime/orchestration/addressing/session-lineage/structured-session-lineage'
 import { sessionTabClosedCheck } from '../../runtime/orchestration/mailbox/routing/structured-session-mail-address'
 import type { StructuredAgentSessionHost } from '../agent-session-wire/host/structured-agent-session-host'
 
@@ -72,7 +73,7 @@ export function closedBotChatCanBeDeleted(
   } catch {
     return false
   }
-  const isClosed = sessionTabClosedCheck(host.deps.store)
+  const isClosed = sessionTabClosedCheck(conversationRecordReader(host.deps.store))
   const homes = new Set(botHomes(currentBot).map((home) => home.sessionId))
   return latest.records.every((record) => {
     const id = record.sessionId

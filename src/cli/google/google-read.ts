@@ -28,6 +28,7 @@ import {
   formatGmailSearch
 } from './google-read-format'
 import { refuseForwardedShell, saveDownload } from '../slack/slack-action-files'
+import { followUpServerFlag } from '../hosts/remote-server-selection'
 
 export const GOOGLE_READ_HANDLERS: Record<string, CommandHandler> = {
   'gmail search': async ({ flags, client, json }) => {
@@ -40,7 +41,9 @@ export const GOOGLE_READ_HANDLERS: Record<string, CommandHandler> = {
       ...(page ? { pageToken: page } : {}),
       ...(limit !== undefined ? { limit } : {})
     })
-    printResult(result, json, (view) => formatGmailSearch(view, query))
+    printResult(result, json, (view) =>
+      formatGmailSearch(view, query, limit, followUpServerFlag(flags))
+    )
   },
   'gmail read': async ({ flags, client, json, cwd }) => {
     const download = getOptionalStringFlag(flags, 'download')
@@ -72,7 +75,7 @@ export const GOOGLE_READ_HANDLERS: Record<string, CommandHandler> = {
       ref,
       ...(offset !== undefined ? { offset } : {})
     })
-    printResult(result, json, (view) => formatGmailRead(view, ref))
+    printResult(result, json, (view) => formatGmailRead(view, ref, followUpServerFlag(flags)))
   },
   'calendar list': async ({ flags, client, json }) => {
     if (flags.get('calendars') === true) {
@@ -96,7 +99,7 @@ export const GOOGLE_READ_HANDLERS: Record<string, CommandHandler> = {
       ...optional('to'),
       ...(page ? { pageToken: page } : {})
     })
-    printResult(result, json, formatCalendarList)
+    printResult(result, json, (view) => formatCalendarList(view, followUpServerFlag(flags)))
   },
   'calendar get': async ({ flags, client, json }) => {
     const result = await callGoogle<CalendarEventView>(client, 'google.calendar.get', {

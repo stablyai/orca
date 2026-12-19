@@ -47,7 +47,7 @@ export function MobileNativeChatPullRequestEventLine({
   return (
     <MobileNativeChatEventRow
       icon={<GitPullRequest size={EVENT_GLYPH_SIZE} color={colors.textMuted} strokeWidth={2} />}
-      badge={failing ? 'failed' : null}
+      badge={failing ? 'failed' : 'passed'}
       label={event ? `${lead} ${pullRequestName}` : block.text}
       timestamp={block.ciResultAt ?? timestamp}
       fontScale={fontScale}

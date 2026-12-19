@@ -1,4 +1,9 @@
+import { mkdtempSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import { expect, it, vi } from 'vitest'
+import SyncDatabase from '../sqlite/sync-database'
+import { disconnect, openIMessageState } from './imessage-state'
 import { fixture, rich, start } from './self-chat.test-fixture'
 import { attemptReply, readSelfChat, type Send } from './selfchat-engine'
 
@@ -213,9 +218,144 @@ it.each([4 * 60_000, 9 * 86400_000])(
     expect(r.poll()).toEqual([])
     r.pair('OK')
     const [next] = r.poll()
-    expect(r.counts()).toEqual({ turns: ['question', 'OK'], replies: ['OK'], rows: 4, echoes: 0 })
+    const recovered = offline === 4 * 60_000 ? 2 : 0
+    expect(r.counts()).toEqual({
+      turns: ['question', 'OK'],
+      replies: ['OK'],
+      rows: 4 + recovered,
+      echoes: recovered
+    })
     expect(await r.reply(next, 'OK', (body) => r.pair(body))).toBe('submitted')
     expect(r.poll()).toEqual([])
-    expect(r.counts().echoes).toBe(2)
+    expect(r.counts().echoes).toBe(2 + recovered)
   }
 )
+
+it('posts requestless reports after 7-day request prune, reconciles echoes without pausing, and clears them on disconnect', async () => {
+  const { reader, writer, add } = fixture()
+  const DAY = 86_400_000
+  let now = start
+  add('initial ask', 1, now)
+  add('initial ask', 0, now + 50)
+  expect(readSelfChat(reader, now, '[Scout]').requests).toHaveLength(1)
+
+  // Report sent 1s before the initial request crosses the 7-day retention window.
+  now += 7 * DAY - 1_000
+  const nearExpiryText = '[Scout] Late worker report near expiry'
+  expect(
+    await attemptReply(
+      reader,
+      { id: 'answer:report:near-expiry', text: nearExpiryText },
+      async () => {},
+      now,
+      32
+    )
+  ).toBe('submitted')
+
+  // Unlinked traffic in another chat moves the cursor past the 7-day line and prunes observed/request.
+  now += 2_000
+  const unlinked = add('other chat chatter', 0, now)
+  writer.prepare('UPDATE chat_message_join SET chat_id=99 WHERE message_id=?').run(unlinked)
+  readSelfChat(reader, now, '[Scout]')
+  expect(reader.state.prepare('SELECT count(*) AS n FROM request').get()?.n).toBe(0)
+  expect(reader.state.prepare('SELECT count(*) AS n FROM attempt').get()?.n).toBe(1)
+
+  // The report's echo arrives after its old request was pruned: must reconcile, never pause.
+  add(nearExpiryText, 1, now + 100)
+  add(nearExpiryText, 0, now + 150)
+  const echoScan = readSelfChat(reader, now + 200, '[Scout]')
+  expect(echoScan.echoes).toBe(2)
+  expect(reader.state.prepare('SELECT paused FROM checkpoint').get()?.paused).toBe(0)
+
+  // A brand-new requestless report sent after 8+ days (0 request rows) submits immediately.
+  now += DAY
+  expect(
+    await attemptReply(
+      reader,
+      { id: 'answer:report:after-8d', text: '[Scout] Report after 8 days' },
+      async () => {},
+      now,
+      32
+    )
+  ).toBe('submitted')
+  // Explicitly empty request id is still rejected.
+  expect(
+    await attemptReply(
+      reader,
+      { id: 'answer:empty-req', request: '', text: '[Scout] Should reject' },
+      async () => {},
+      now + 3_000,
+      32
+    )
+  ).toBe('unknown-request')
+
+  // Disconnect clears requestless attempts too (no longer relying on observed cascade).
+  disconnect(reader.state, reader.connection, reader.target)
+  expect(reader.state.prepare('SELECT count(*) AS n FROM attempt').get()?.n).toBe(0)
+})
+
+it('migrates legacy NOT NULL attempt table while preserving existing rows and allowing requestless reports', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'imessage-old-attempt-'))
+  try {
+    const dbPath = join(dir, 'imessage', 'state.sqlite')
+    const initial = openIMessageState(dir)
+    initial.close()
+
+    // Rebuild attempt table with the pre-step-5 NOT NULL ON DELETE CASCADE schema and seed a legacy row.
+    const legacy = new SyncDatabase(dbPath)
+    const { reader } = fixture()
+    const legacyRow = reader.state.prepare('SELECT * FROM connection').get()!
+    const cpRow = reader.state.prepare('SELECT * FROM checkpoint').get()!
+    legacy.exec(`PRAGMA foreign_keys = OFF;
+      DROP TABLE attempt;
+      CREATE TABLE attempt (
+        reply TEXT PRIMARY KEY, request TEXT NOT NULL REFERENCES request(key) ON DELETE CASCADE,
+        digest TEXT NOT NULL, sent INTEGER NOT NULL, outgoing TEXT, incoming TEXT
+      ) STRICT;`)
+    legacy
+      .prepare('INSERT INTO connection VALUES (1, ?, ?, ?)')
+      .run(legacyRow.generation, legacyRow.secret, legacyRow.target)
+    legacy
+      .prepare('INSERT INTO checkpoint VALUES (?, ?, ?, ?, ?, 0)')
+      .run(cpRow.generation, cpRow.file, cpRow.baseline, cpRow.cursor, cpRow.connected)
+    legacy
+      .prepare('INSERT INTO observed VALUES (?, ?, ?, ?)')
+      .run('req-old-1', legacyRow.generation, 1, start)
+    legacy
+      .prepare('INSERT INTO request VALUES (?, ?, 1, ?, NULL)')
+      .run('req-old-1', 'digest-req', start)
+    legacy
+      .prepare('INSERT INTO attempt VALUES (?, ?, ?, ?, NULL, NULL)')
+      .run('reply-old-1', 'req-old-1', 'digest-old-reply', start)
+    legacy.close()
+
+    const migrated = openIMessageState(dir)
+    try {
+      const migratedReader = { ...reader, state: migrated }
+      // Old attempt row is preserved and still blocks duplicate reply ids.
+      expect(
+        await attemptReply(
+          migratedReader,
+          { id: 'reply-old-1', request: 'req-old-1', text: '[Scout] Duplicate' },
+          async () => {},
+          start + 5_000,
+          32
+        )
+      ).toBe('already-attempted')
+      // New requestless report succeeds on the migrated table.
+      expect(
+        await attemptReply(
+          migratedReader,
+          { id: 'answer:report:post-migrate', text: '[Scout] Post-migration report' },
+          async () => {},
+          start + 10_000,
+          32
+        )
+      ).toBe('submitted')
+    } finally {
+      migrated.close()
+    }
+  } finally {
+    rmSync(dir, { recursive: true, force: true })
+  }
+})

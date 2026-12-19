@@ -119,6 +119,10 @@ export class ClaudeProfileRouter {
     return readClaudeFolderLogin(claudeStateFile(this.accountHome(accountId), this.userHome))
   }
 
+  savedAccounts(): readonly ClaudeManagedAccount[] {
+    return this.args.getSettings().claudeManagedAccounts
+  }
+
   systemDefaultLogin(maxAgeMs = 0): ClaudeFolderLogin | null {
     return readClaudeFolderLogin(claudeStateFile(this.userConfigDir(), this.userHome), maxAgeMs)
   }
@@ -349,7 +353,7 @@ export class ClaudeProfileRouter {
   }
 
   /** Async listing of every account folder on this host, cached by claude-profiles dir stat. */
-  accountHomesAsync(): Promise<string[]> {
-    return this.homesCache.accountHomesAsync()
+  accountHomesAsync(options?: { strictErrors?: boolean }): Promise<string[]> {
+    return this.homesCache.accountHomesAsync(options)
   }
 }

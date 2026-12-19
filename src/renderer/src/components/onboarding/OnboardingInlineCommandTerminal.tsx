@@ -2,6 +2,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react'
 import { Loader2 } from 'lucide-react'
 import TerminalPane from '@/components/terminal-pane/TerminalPane'
+import { primeTerminalWebglAddon } from '@/lib/pane-manager/terminal-rendering/terminal-webgl-addon-loader'
 import { PASTE_TERMINAL_TEXT_EVENT, type PasteTerminalTextDetail } from '@/constants/terminal'
 import { focusTerminalTabSurface } from '@/components/terminal-pane/input/focus/focus-terminal-tab-surface'
 import {
@@ -109,6 +110,8 @@ export function OnboardingInlineCommandTerminal({
 
   useEffect(() => {
     let cancelled = false
+    // Overlap the WebGL addon load with the cwd IPC so the pane attaches WebGL on first paint.
+    void primeTerminalWebglAddon()
     void window.api.app.getFloatingTerminalCwd({ path: '~' }).then((nextCwd) => {
       if (!cancelled) {
         setCwd(nextCwd)

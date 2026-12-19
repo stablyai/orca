@@ -1,5 +1,5 @@
 import { useLayoutEffect, useRef, useState } from 'react'
-import { Alert, Platform, Pressable, Text } from 'react-native'
+import { Alert, Platform, Pressable, Text, View } from 'react-native'
 import { Check, Copy } from 'lucide-react-native'
 import { translate } from '../../i18n/mobile-i18n'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
@@ -19,6 +19,8 @@ export const paddedIconButton = {
   alignItems: 'center',
   justifyContent: 'center'
 } as const
+
+const MIRRORED = { transform: [{ scaleX: -1 }] } as const
 
 export const CHAT_ACTION_GLYPH = 16
 export const CHAT_ACTION_GAP = spacing.lg
@@ -164,7 +166,10 @@ export function MobileSourceCopyButton({
       disabled={text.length === 0}
       onPress={() => void copy()}
     >
-      <Icon {...(chatAction || padded ? chatActionIcon : { size: 14 })} color={iconColor} />
+      {/* Copy mirrored, so its back sheet trails to the right. */}
+      <View style={copied ? undefined : MIRRORED}>
+        <Icon {...(chatAction || padded ? chatActionIcon : { size: 14 })} color={iconColor} />
+      </View>
       {partial ? <Text style={styles.label}>{label}</Text> : null}
     </Pressable>
   )

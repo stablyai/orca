@@ -7,11 +7,16 @@ import {
 } from '../../ai-vault/parse-cache/session-scanner-parse-cache'
 import { isTranscriptSourceFailure } from '../../ai-vault/parsing/session-scanner-jsonl-reader'
 import {
+  canonicalCodexRolloutKey,
+  codexRolloutAliasName
+} from '../../ai-vault/scanners/codex/codex-session-root-dedup'
+import {
   physicalSessionCandidates,
   type SessionFileCandidate,
   type SessionFileChoice
 } from '../../ai-vault/session-scanner-types'
 import { fileIdentity } from '../storage/session-search-file-cursor'
+import { isUnderScanRoot } from '../discovery/session-search-scan-roots'
 import { REMOVALS_PER_FLUSH } from '../discovery/session-search-deleted-sources'
 import {
   isCurrentSessionSearchAlias,
@@ -26,6 +31,8 @@ export type SessionSearchIndexPassOptions = {
   signal?: AbortSignal
   /** Snapshot of indexed rows; a missing key means the path has no row. */
   rows: ReadonlyMap<string, SessionSearchFileRow>
+  /** Set by recent passes, which list each of these Codex roots' newest files apart. */
+  recentPassCodexRoots?: readonly string[]
   /** Stop between files once overdue, but always read one file to avoid starving large transcripts. */
   overdue?: () => boolean
   /** Reports the current outer candidate index so lazy summary prefetch starts at the active read. */
@@ -64,6 +71,12 @@ export async function runSessionSearchIndexPass(
     throwIfAiVaultScanCancelled(options.signal)
     if (!acceptsReads()) {
       break
+    }
+    if (
+      options.recentPassCodexRoots &&
+      isIndexedCodexRolloutCopy(choice, options.rows, options.recentPassCodexRoots)
+    ) {
+      continue
     }
     let deferred = false
     let due = false
@@ -171,13 +184,57 @@ function* retirableAliasRows(
         copy.file.path !== preferred.file.path &&
         rows.has(copy.file.path) &&
         // Antigravity aliases are one logs dir's compact and full transcripts, which never share a stamp.
-        (copy.agent === 'antigravity' ||
-          (copy.file.mtimeMs === preferred.file.mtimeMs &&
-            (copy.file.path.endsWith('.zst') !== preferred.file.path.endsWith('.zst') ||
-              copy.file.sizeBytes === preferred.file.sizeBytes)))
+        (copy.agent === 'antigravity' || sameCopyStamp(copy.file, preferred.file))
       ) {
         yield copy.file.path
       }
     }
   }
+}
+
+type CopyStamp = { path: string; mtimeMs: number; sizeBytes?: number | null }
+
+function sameCopyStamp(copy: CopyStamp, kept: CopyStamp): boolean {
+  return (
+    copy.mtimeMs === kept.mtimeMs &&
+    (copy.path.endsWith('.zst') !== kept.path.endsWith('.zst') || copy.sizeBytes === kept.sizeBytes)
+  )
+}
+
+/**
+ * A recent pass lists each Codex root's newest files apart, so a copy can arrive without the alias
+ * the index keeps; reading it would add a row the next sweep retires again (#66578).
+ */
+function isIndexedCodexRolloutCopy(
+  choice: SessionFileChoice,
+  rows: ReadonlyMap<string, SessionSearchFileRow>,
+  roots: readonly string[]
+): boolean {
+  const path = choice.file.path
+  if (choice.agent !== 'codex' || choice.alternatives || rows.has(path)) {
+    return false
+  }
+  const key = canonicalCodexRolloutKey(path)
+  if (key === null) {
+    return false
+  }
+  const root = roots.find((dir) => isUnderScanRoot(path, dir))
+  if (root === undefined) {
+    return false
+  }
+  // Backfill and archives keep a rollout's relative path, under either archive name.
+  const live = codexRolloutAliasName(path.slice(root.length))
+  const names = [live, `${live}.zst`]
+  return roots.some(
+    (other) =>
+      other !== root &&
+      names.some((name) => {
+        const row = rows.get(other + name)
+        return (
+          row?.state === 'current' &&
+          canonicalCodexRolloutKey(row.path) === key &&
+          sameCopyStamp(choice.file, row)
+        )
+      })
+  )
 }
