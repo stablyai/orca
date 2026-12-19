@@ -175,7 +175,9 @@ export async function resolveDirectImportDefinitions(
     importText,
     symbolName,
     host.readFile,
-    cacheScopeKey
+    cacheScopeKey,
+    host.listDir,
+    !params.passive
   )
   if (signal?.aborted) {
     return []

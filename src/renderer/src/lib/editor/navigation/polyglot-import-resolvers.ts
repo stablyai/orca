@@ -46,7 +46,8 @@ export function stripPythonTripleQuotedStrings(sourceText: string): string {
  * `importText` must already exclude docstrings (see `stripPythonTripleQuotedStrings`). */
 export function findPythonAbsoluteSymbolImport(
   importText: string,
-  symbolName: string
+  symbolName: string,
+  importRoots: readonly string[] = []
 ): PolyglotImportMatch | null {
   if (!symbolName || !importText.includes(symbolName)) {
     return null
@@ -58,6 +59,11 @@ export function findPythonAbsoluteSymbolImport(
     pushUniqueCandidate(out, seen, `${slashPath}.py`)
     pushUniqueCandidate(out, seen, `src/${slashPath}/__init__.py`)
     pushUniqueCandidate(out, seen, `src/${slashPath}.py`)
+    // Workspace layouts: each member's own source root (e.g. services/billing/src) holds the packages it serves.
+    for (const root of importRoots) {
+      pushUniqueCandidate(out, seen, `${root}/${slashPath}/__init__.py`)
+      pushUniqueCandidate(out, seen, `${root}/${slashPath}.py`)
+    }
   }
 
   for (const match of importText.matchAll(PY_ABS_FROM_IMPORT)) {
