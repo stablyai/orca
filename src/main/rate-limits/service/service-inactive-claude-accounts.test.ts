@@ -4,8 +4,8 @@ import { fetchClaudeOAuthUsage } from '../providers/claude/claude-oauth-usage-re
 import { RateLimitService } from './rate-limit-service'
 
 const credentials = vi.hoisted(() => ({
-  token: 'expired-token',
-  expiresAt: Date.parse('2026-11-28T11:00:00Z')
+  token: 'idle-token',
+  expiresAt: Date.parse('2026-11-28T16:00:00Z')
 }))
 
 vi.mock('../providers/claude/claude-oauth-credentials', () => ({
@@ -42,64 +42,65 @@ const start = Date.parse('2026-11-28T12:00:00Z')
 afterEach(() => {
   vi.useRealTimers()
   vi.mocked(fetchClaudeOAuthUsage).mockReset()
-  credentials.token = 'expired-token'
-  credentials.expiresAt = Date.parse('2026-11-28T11:00:00Z')
+  credentials.token = 'idle-token'
+  credentials.expiresAt = Date.parse('2026-11-28T16:00:00Z')
 })
 
-it('does not re-send an inactive account token the usage server rejected', async () => {
+it('skips expired inactive credentials even on forced refresh and resumes on renewal', async () => {
   vi.useFakeTimers()
   vi.setSystemTime(start)
+  credentials.expiresAt = start
+  const service = new RateLimitService()
+  service.setInactiveClaudeAccountsResolver(() => [{ id: 'idle' }])
+  await service.fetchInactiveClaudeAccountsOnOpen()
+  await service.fetchInactiveClaudeAccountsOnOpen(false, true)
+  expect(fetchClaudeOAuthUsage).not.toHaveBeenCalled()
+  const { inactiveClaudeAccounts } = await service.getState()
+  expect(inactiveClaudeAccounts[0]?.rateLimits?.usageMetadata).toMatchObject({
+    failureKind: 'stale-token',
+    attemptedSources: []
+  })
+
+  credentials.expiresAt = start + 3_600_000
+  vi.setSystemTime(start + 61_000)
+  vi.mocked(fetchClaudeOAuthUsage).mockResolvedValueOnce({
+    provider: 'claude',
+    session: null,
+    weekly: null,
+    updatedAt: Date.now(),
+    error: null,
+    status: 'ok'
+  })
+  await service.fetchInactiveClaudeAccountsOnOpen()
+  expect(fetchClaudeOAuthUsage).toHaveBeenCalledTimes(1)
+  expect((await service.getState()).inactiveClaudeAccounts[0]?.rateLimits?.status).toBe('ok')
+})
+
+it('holds a rejected inactive token past an hour until the token changes', async () => {
+  vi.useFakeTimers()
+  credentials.token = 'rejected-token'
   vi.mocked(fetchClaudeOAuthUsage).mockRejectedValue(
     new OAuthUsageError('OAuth API returned 401', 401, true)
   )
   const service = new RateLimitService()
   service.setInactiveClaudeAccountsResolver(() => [{ id: 'idle' }])
-
-  for (let pass = 0; pass < 3; pass++) {
-    vi.setSystemTime(start + pass * 61_000)
+  for (const elapsed of [0, 61_000, 3_780_000]) {
+    vi.setSystemTime(start + elapsed)
     await service.fetchInactiveClaudeAccountsOnOpen()
   }
   expect(fetchClaudeOAuthUsage).toHaveBeenCalledTimes(1)
-  const { inactiveClaudeAccounts } = await service.getState()
-  expect(inactiveClaudeAccounts[0]?.rateLimits?.usageMetadata?.failureKind).toBe('stale-token')
-
-  // An explicit forced refresh bypasses the per-read rejected-token hold and renews it on 401.
-  vi.setSystemTime(start + 180_000)
-  await service.fetchInactiveClaudeAccountsOnOpen(false, true)
-  expect(fetchClaudeOAuthUsage).toHaveBeenCalledTimes(2)
-  expect(vi.mocked(fetchClaudeOAuthUsage).mock.calls[1]?.[0]).toBe('expired-token')
-
-  // A wrongly stored expiry still gets one try an hour after the renewed rejection.
-  vi.setSystemTime(start + 3_780_000)
-  await service.fetchInactiveClaudeAccountsOnOpen()
-  expect(fetchClaudeOAuthUsage).toHaveBeenCalledTimes(3)
-
   credentials.token = 'refreshed-token'
   vi.setSystemTime(start + 3_841_000)
   await service.fetchInactiveClaudeAccountsOnOpen()
-  expect(fetchClaudeOAuthUsage).toHaveBeenCalledTimes(4)
-  expect(vi.mocked(fetchClaudeOAuthUsage).mock.calls[3]?.[0]).toBe('refreshed-token')
+  expect(fetchClaudeOAuthUsage).toHaveBeenCalledTimes(2)
+  expect(vi.mocked(fetchClaudeOAuthUsage).mock.calls[1]?.[0]).toBe('refreshed-token')
 })
 
 it.each([
-  [
-    'a server error',
-    new OAuthUsageError('OAuth API returned 500', 500, false),
-    credentials.expiresAt
-  ],
-  [
-    'a missing scope',
-    new OAuthUsageError('requires user:profile scope', 403, true),
-    credentials.expiresAt
-  ],
-  [
-    'a 401 before the stored expiry',
-    new OAuthUsageError('OAuth API returned 401', 401, true),
-    start + 3_600_000
-  ]
-])('keeps re-sending an inactive account token after %s', async (_label, error, expiresAt) => {
+  ['a server error', new OAuthUsageError('OAuth API returned 500', 500, false)],
+  ['a missing scope', new OAuthUsageError('requires user:profile scope', 403, true)]
+])('keeps re-sending an inactive account token after %s', async (_label, error) => {
   vi.useFakeTimers()
-  credentials.expiresAt = expiresAt
   vi.mocked(fetchClaudeOAuthUsage).mockRejectedValue(error)
   const service = new RateLimitService()
   service.setInactiveClaudeAccountsResolver(() => [{ id: 'idle' }])

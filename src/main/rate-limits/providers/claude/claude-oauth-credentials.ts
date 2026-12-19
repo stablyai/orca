@@ -23,7 +23,7 @@ export type ClaudeOAuthCredentialReadResult = {
   hasSubscriptionRecord?: boolean
   /** SHA-256 hex digest of refreshToken for copied-login detection without retaining raw secrets. */
   refreshTokenHash?: string
-  /** Epoch ms Claude Code stored for the access token; never decides validity alone. */
+  /** Epoch ms Claude Code stored for the access token. */
   accessTokenExpiresAt?: number
   /** Epoch ms; Claude Code 2.1.x records it beside the refresh token. */
   refreshTokenExpiresAt?: number
@@ -68,7 +68,6 @@ export function parseClaudeOAuthCredentialsJson(
     const refreshTokenHash = oauth?.refreshToken
       ? createHash('sha256').update(oauth.refreshToken).digest('hex')
       : undefined
-    // Stored expiresAt never decides validity alone; it only gates the rejected-token hold.
     return {
       token: oauth?.accessToken || null,
       hasRefreshableCredentials: Boolean(oauth?.refreshToken),

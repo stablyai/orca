@@ -9,8 +9,15 @@ import { PROXY_ENVIRONMENT_KEYS } from '../../../../shared/network/network-proxy
 import type { ClaudeRateLimitFetchOptions } from './claude-usage-fetch-options'
 import { fetchActiveClaudeRateLimits } from './claude-active-usage-fetch'
 
+const credentials = vi.hoisted(() => ({ accessTokenExpiresAt: 0 }))
+
 vi.mock('./claude-oauth-credentials', () => ({
-  readClaudeOAuthCredentials: async () => ({ token: 'token', source: 'credentials-file' }),
+  readClaudeOAuthCredentials: async () => ({
+    ...credentials,
+    hasRefreshableCredentials: true,
+    token: 'token',
+    source: 'credentials-file'
+  }),
   resolveClaudeOAuthCredentialReadOptions: () => undefined
 }))
 
@@ -42,6 +49,7 @@ function writeSettings(path: string, env: Record<string, string>): void {
 }
 
 beforeEach(() => {
+  credentials.accessTokenExpiresAt = Number.MAX_SAFE_INTEGER
   for (const key of PROXY_ENVIRONMENT_KEYS) {
     vi.stubEnv(key, '')
   }
@@ -188,6 +196,35 @@ it('fails closed without calling the app-wide route when the settings proxy is d
 
 it('keeps WSL accounts on the app-wide path', async () => {
   expect(await routedProxies({}, { runtime: 'wsl' })).toEqual([])
+})
+
+it('skips expired active credentials and holds a 401 only for that credential generation', async () => {
+  writeSettings(join(configDir, 'settings.json'), {})
+  const authPreparation = { configDir, envPatch: {}, provenance: 'system' as const }
+  const read = () => fetchActiveClaudeRateLimits({ authPreparation })
+  let requests = 0
+  setMainHttpClient({
+    fetch: async () =>
+      ++requests === 1
+        ? new Response(null, { status: 401 })
+        : Response.json({ five_hour: { utilization: 12 } }),
+    proxySession: () => null
+  })
+  credentials.accessTokenExpiresAt = Date.now()
+  expect((await read()).usageMetadata).toMatchObject({
+    failureKind: 'stale-token',
+    attemptedSources: []
+  })
+  expect(requests).toBe(0)
+
+  credentials.accessTokenExpiresAt += 3_600_000
+  expect((await read()).usageMetadata?.failureKind).toBe('stale-token')
+  expect((await read()).usageMetadata?.failureKind).toBe('stale-token')
+  expect(requests).toBe(1)
+
+  credentials.accessTokenExpiresAt += 3_600_000
+  expect((await read()).session?.usedPercent).toBe(12)
+  expect(requests).toBe(2)
 })
 
 it('polls once as Orca per account and keeps live usage when access is denied', async () => {

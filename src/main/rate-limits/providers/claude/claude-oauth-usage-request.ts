@@ -191,16 +191,29 @@ export async function requestClaudeOAuthEndpoint(
 
 export async function fetchClaudeOAuthUsage(
   token: string,
-  signal?: AbortSignal,
-  account?: ClaudeUsageAccount
-): Promise<ProviderRateLimits> {
+  signal: AbortSignal | undefined,
+  account: ClaudeUsageAccount | undefined,
+  isBlocked: () => boolean
+): Promise<ProviderRateLimits | null> {
   if (signal?.aborted) {
     return abortedClaudeRateLimitResult()
   }
 
+  // Proxy resolution can outlive the token or race another reader's rejection.
+  let blocked = false
+  const shouldAbortBeforeSend = (): boolean => {
+    blocked = isBlocked()
+    return blocked
+  }
   let data: OAuthUsageResponse
   try {
-    const response = await requestClaudeOAuthEndpoint(OAUTH_USAGE_URL, token, {}, signal, account)
+    const response = await requestClaudeOAuthEndpoint(
+      OAUTH_USAGE_URL,
+      token,
+      { shouldAbortBeforeSend },
+      signal,
+      account
+    )
     if (!response.ok) {
       throw await createOAuthUsageError(response)
     }
@@ -209,6 +222,9 @@ export async function fetchClaudeOAuthUsage(
   } catch (error) {
     if (signal?.aborted) {
       return abortedClaudeRateLimitResult()
+    }
+    if (blocked) {
+      return null
     }
     throw error instanceof OAuthUsageError ? error : new ClaudeUsageRequestError(error)
   }

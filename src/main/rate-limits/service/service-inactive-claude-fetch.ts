@@ -1,7 +1,6 @@
 import type { ProviderRateLimits } from '../../../shared/agent-usage/rate-limits/rate-limit-types'
 import type { NetworkProxySettings } from '../../../shared/network/network-proxy'
 import type { InactiveClaudeAccount } from '../providers/claude/claude-managed-account-usage'
-import type { ClaudeRejectedToken } from '../providers/claude/claude-usage-fetch-options'
 import { INACTIVE_FETCH_DEBOUNCE_MS } from './service-types'
 
 export type InactiveClaudeFetchHost = {
@@ -19,7 +18,6 @@ export type InactiveClaudeFetchHost = {
   readsByHome: () => Map<string, Promise<ProviderRateLimits>>
   allowUsagePanelSupplement: () => boolean
   networkProxySettings: () => NetworkProxySettings | undefined
-  rejectedTokens: Map<string, ClaudeRejectedToken>
   cache: Map<string, ProviderRateLimits>
   fetching: Set<string>
   mergeFetch: (
@@ -209,8 +207,6 @@ export async function runInactiveClaudeAccountsPass(
           allowUsagePanelSupplement: host.allowUsagePanelSupplement(),
           networkProxySettings: host.networkProxySettings(),
           readsByHome,
-          rejectedTokensByHome: host.rejectedTokens,
-          ignoreRejectedTokenHold: force,
           signal
         })
         if (isCancelled()) {
