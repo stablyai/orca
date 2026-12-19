@@ -13,6 +13,9 @@ import type { SecretRequestTarget } from './secret-request-registry'
 // Long enough for the requester to read it; it is in the vault when kept.
 export const SECRET_REQUEST_FILE_TTL_MS = 10 * 60_000
 
+// Removed only by their own timer: the sweep's wall-clock age can jump ahead of it.
+const liveStagedFiles = new Set<string>()
+
 export type SecretRequestKeepers = {
   listProjects: () => Project[]
   updateProject: (projectId: string, updates: ProjectUpdateArgs['updates']) => Project
@@ -84,7 +87,7 @@ async function sweep(folder: string, now: number): Promise<void> {
     names.map(async (name) => {
       const path = join(folder, name)
       const info = await stat(path).catch(() => null)
-      if (info && now - info.mtimeMs > SECRET_REQUEST_FILE_TTL_MS) {
+      if (info && !liveStagedFiles.has(path) && now - info.mtimeMs > SECRET_REQUEST_FILE_TTL_MS) {
         await removeStaged(path)
       }
     })
@@ -120,8 +123,10 @@ export function createSecretRequestDelivery(
     })
     // Timed from staging: however long keeping takes doesn't extend the file's life.
     let removed = false
+    liveStagedFiles.add(file)
     const forget = setTimeout(() => {
       removed = true
+      liveStagedFiles.delete(file)
       void removeStaged(file)
     }, SECRET_REQUEST_FILE_TTL_MS)
     forget.unref?.()
@@ -129,6 +134,7 @@ export function createSecretRequestDelivery(
       await keep(keepers, target, card.name, value)
     } catch (error) {
       clearTimeout(forget)
+      liveStagedFiles.delete(file)
       await removeStaged(file)
       throw error
     }
