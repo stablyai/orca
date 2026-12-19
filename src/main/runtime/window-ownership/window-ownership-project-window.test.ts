@@ -9,6 +9,7 @@ import {
   type WindowClaim
 } from '../../../shared/window-ownership/window-claims'
 import type { WorktreeLineage } from '../../../shared/worktree/lineage-types'
+import { FLOATING_TERMINAL_WORKTREE_ID } from '../../../shared/workspace/identity/floating-workspace-id'
 import type { Worktree } from '../../../shared/worktree/types'
 import { OrcaRuntimeService } from '../orca-runtime'
 import { WindowOwnershipService, type WindowOwnershipServiceOptions } from './window-ownership'
@@ -23,6 +24,7 @@ const WS_B = 'repo-b::/tmp/ws-b'
 const ID_1 = workspaceIdentityOf(HOST, WS_1)
 const ID_2 = workspaceIdentityOf(HOST, WS_2)
 const ID_B = workspaceIdentityOf(HOST, WS_B)
+const ID_FLOAT = workspaceIdentityOf(HOST, FLOATING_TERMINAL_WORKTREE_ID)
 
 function row(id: string, repoId = REPO_A, overrides: Partial<Worktree> = {}): Worktree {
   return {
@@ -107,6 +109,9 @@ function makeHarness(
       }),
       hasProject: () => true,
       findWorkspaceRow: (hostId, key) => {
+        if (key === FLOATING_TERMINAL_WORKTREE_ID) {
+          return { exists: hostId === HOST, isArchived: false, isFloating: true }
+        }
         const found = rows.find((r) => (r.hostId ?? HOST) === hostId && r.id === key)
         return found
           ? { exists: true, isArchived: false, instanceId: found.instanceId }
@@ -471,5 +476,258 @@ describe('WindowOwnershipService project-window invariants (U3)', () => {
     const claimedWin = claimRes.ok ? claimRes.windowKey : ''
     expect(hB.service.ownerOf(ID_1)).toBe(claimedWin)
     expect(hB.service.ownerOf(ID_2)).toBe('win-proj-b')
+  })
+
+  it('keeps project-window ownership through a temporarily empty catalog refresh, but releases archived rows', async () => {
+    const h = makeHarness([row(WS_1), row(WS_2)])
+    const projectRes = await h.service.claim(
+      { kind: 'project', hostId: HOST, repoId: REPO_A },
+      'new-window',
+      { cause: 'user' }
+    )
+    expect(projectRes.ok).toBe(true)
+    const projectWin = projectRes.ok ? projectRes.windowKey : ''
+    expect(h.service.ownerOf(ID_1)).toBe(projectWin)
+    expect(h.service.ownerOf(ID_2)).toBe(projectWin)
+
+    // A refresh briefly omits every worktree row; ownership must not bounce through main.
+    h.rows.splice(0)
+    await h.service.reconcileMembershipNow()
+    expect(h.service.ownerOf(ID_1)).toBe(projectWin)
+    expect(h.service.ownerOf(ID_2)).toBe(projectWin)
+
+    h.rows.push(row(WS_1), row(WS_2))
+    await h.service.reconcileMembershipNow()
+    expect(h.service.ownerOf(ID_1)).toBe(projectWin)
+    expect(h.service.ownerOf(ID_2)).toBe(projectWin)
+
+    // An archived row is present in the listing, so it still leaves the project window.
+    h.rows.splice(0, h.rows.length, row(WS_1, REPO_A, { isArchived: true }), row(WS_2))
+    await h.service.reconcileMembershipNow()
+    expect(h.service.ownerOf(ID_1)).toBe(MAIN_WINDOW_KEY)
+    expect(h.service.ownerOf(ID_2)).toBe(projectWin)
+  })
+
+  it('returns a floating terminal to main when its claim is released from a project window', async () => {
+    const h = makeHarness([row(WS_1), row(WS_2)])
+    const projectRes = await h.service.claim(
+      { kind: 'project', hostId: HOST, repoId: REPO_A },
+      'new-window',
+      { cause: 'user' }
+    )
+    expect(projectRes.ok).toBe(true)
+    const projectWin = projectRes.ok ? projectRes.windowKey : ''
+    const floatingClaim: WindowClaim = {
+      kind: 'workspace',
+      hostId: HOST,
+      workspaceKey: FLOATING_TERMINAL_WORKTREE_ID
+    }
+
+    const attachRes = await h.service.claim(
+      floatingClaim,
+      { windowKey: projectWin },
+      { cause: 'user' }
+    )
+    expect(attachRes).toEqual({ ok: true, windowKey: projectWin })
+    expect(h.service.ownerOf(ID_FLOAT)).toBe(projectWin)
+
+    await h.service.release(projectWin, floatingClaim)
+    expect(h.service.ownerOf(ID_FLOAT)).toBe(MAIN_WINDOW_KEY)
+    expect(h.service.ownerOf(ID_1)).toBe(projectWin)
+    expect(h.service.ownerOf(ID_2)).toBe(projectWin)
+  })
+
+  it('orders recreation after a queued workspace-gone event so a later omission keeps the project owner', async () => {
+    const h = makeHarness([row(WS_1), row(WS_2)])
+    const projectRes = await h.service.claim(
+      { kind: 'project', hostId: HOST, repoId: REPO_A },
+      'new-window',
+      { cause: 'user' }
+    )
+    expect(projectRes.ok).toBe(true)
+    const projectWin = projectRes.ok ? projectRes.windowKey : ''
+    const wsRes = await h.service.claim(
+      { kind: 'workspace', hostId: HOST, workspaceKey: WS_1 },
+      'new-window',
+      { cause: 'user' }
+    )
+    expect(wsRes.ok).toBe(true)
+    const wsWin = wsRes.ok ? wsRes.windowKey : ''
+
+    // Hold the mutation queue so the older gone event is still waiting when recreation clears the mark.
+    h.manualRelease()
+    const releaseRun = h.service.release(wsWin)
+    await flushMicrotasks()
+    expect(h.pendingReleases).toHaveLength(1)
+
+    h.service.itemGone({ kind: 'workspace', hostId: HOST, workspaceKey: WS_1 })
+    const recreated = row(WS_1, REPO_A, { instanceId: `${WS_1}-recreated` })
+    h.rows.splice(0, h.rows.length, recreated, row(WS_2))
+    const createdRun = h.service.reconcileCreatedWorktree(HOST, WS_1, recreated.instanceId)
+
+    const releaseRequest = h.pendingReleases.shift()!
+    releaseRequest.answer({ transferId: releaseRequest.request.transferId, heldInput: {} })
+    await Promise.all([releaseRun, createdRun])
+    await h.service.waitForOwnershipSettled()
+    expect(h.service.ownerOf(ID_1)).toBe(projectWin)
+
+    h.rows.splice(0)
+    await h.service.reconcileMembershipNow()
+    expect(h.service.ownerOf(ID_1)).toBe(projectWin)
+  })
+
+  it('keeps an explicit workspace claim when recreation cancels a queued gone event', async () => {
+    const h = makeHarness([row(WS_1), row(WS_2)])
+    const wsRes = await h.service.claim(
+      { kind: 'workspace', hostId: HOST, workspaceKey: WS_1 },
+      'new-window',
+      { cause: 'user' }
+    )
+    expect(wsRes.ok).toBe(true)
+    const wsWin = wsRes.ok ? wsRes.windowKey : ''
+    const initialClaims =
+      h.service.claimsSnapshot().claims.find((entry) => entry.windowKey === wsWin)?.claims ?? []
+    expect(initialClaims).toContainEqual(
+      expect.objectContaining({ kind: 'workspace', hostId: HOST, workspaceKey: WS_1 })
+    )
+
+    h.service.itemGone({ kind: 'workspace', hostId: HOST, workspaceKey: WS_1 })
+    await h.service.reconcileCreatedWorktree(HOST, WS_1, row(WS_1).instanceId)
+    await h.service.waitForOwnershipSettled()
+
+    const claims =
+      h.service.claimsSnapshot().claims.find((entry) => entry.windowKey === wsWin)?.claims ?? []
+    expect(claims).toContainEqual(
+      expect.objectContaining({ kind: 'workspace', hostId: HOST, workspaceKey: WS_1 })
+    )
+  })
+
+  it('keeps a recreated explicit claim when recreation happens during an in-flight gone quiesce', async () => {
+    const h = makeHarness([row(WS_1), row(WS_2)])
+    const wsRes = await h.service.claim(
+      { kind: 'workspace', hostId: HOST, workspaceKey: WS_1 },
+      'new-window',
+      { cause: 'user' }
+    )
+    expect(wsRes.ok).toBe(true)
+    const wsWin = wsRes.ok ? wsRes.windowKey : ''
+
+    // Let the gone task consume its token and wait for its source window to quiesce.
+    h.manualRelease()
+    h.service.itemGone({ kind: 'workspace', hostId: HOST, workspaceKey: WS_1 })
+    await flushMicrotasks()
+    expect(h.pendingReleases).toHaveLength(1)
+
+    const createdRun = h.service.reconcileCreatedWorktree(HOST, WS_1, row(WS_1).instanceId)
+    const releaseRequest = h.pendingReleases.shift()!
+    releaseRequest.answer({ transferId: releaseRequest.request.transferId, heldInput: {} })
+    await createdRun
+    await h.service.waitForOwnershipSettled()
+
+    const claims =
+      h.service.claimsSnapshot().claims.find((entry) => entry.windowKey === wsWin)?.claims ?? []
+    expect(claims).toContainEqual(
+      expect.objectContaining({ kind: 'workspace', hostId: HOST, workspaceKey: WS_1 })
+    )
+    expect(h.service.ownerOf(ID_1)).toBe(wsWin)
+  })
+
+  it('runtime-level: noteWorkspaceCreated forwards recreation even without secondary claims', async () => {
+    const repo = {
+      id: REPO_A,
+      path: '/repos/repo-a',
+      displayName: 'repo-a',
+      badgeColor: '#3b82f6',
+      addedAt: 1
+    }
+    const store = {
+      getRepos: () => [repo],
+      getRepo: (id: string) => (id === REPO_A ? repo : undefined),
+      getFolderWorkspaces: () => [],
+      getAllWorktreeMeta: () => ({}),
+      getAllWorktreeLineage: () => ({}),
+      getSettings: () => ({}),
+      onStateWritten: () => () => {}
+    }
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: minimal fake Store for runtime-level ownership call test.
+    const runtime = new OrcaRuntimeService(store as never)
+    vi.spyOn(runtime.windowOwnership, 'hasSecondaryClaims').mockReturnValue(false)
+    const reconcile = vi
+      .spyOn(runtime.windowOwnership, 'reconcileCreatedWorktree')
+      .mockResolvedValue(undefined)
+    const restored = row(WS_1)
+
+    await runtime.noteWorkspaceCreated(restored)
+
+    expect(reconcile).toHaveBeenCalledWith(HOST, WS_1, restored.instanceId)
+  })
+
+  it('keeps a restored workspace through a later transient omission after archiving marked it gone', async () => {
+    const h = makeHarness([row(WS_1), row(WS_2)])
+    const projectRes = await h.service.claim(
+      { kind: 'project', hostId: HOST, repoId: REPO_A },
+      'new-window',
+      { cause: 'user' }
+    )
+    expect(projectRes.ok).toBe(true)
+    const projectWin = projectRes.ok ? projectRes.windowKey : ''
+
+    h.rows.splice(0, h.rows.length, row(WS_1, REPO_A, { isArchived: true }), row(WS_2))
+    h.service.itemGone({ kind: 'workspace', hostId: HOST, workspaceKey: WS_1 })
+    await h.service.waitForOwnershipSettled()
+    expect(h.service.ownerOf(ID_1)).toBe(MAIN_WINDOW_KEY)
+    expect(h.service.ownerOf(ID_2)).toBe(projectWin)
+
+    const restored = row(WS_1)
+    h.rows.splice(0, h.rows.length, restored, row(WS_2))
+    await h.service.reconcileCreatedWorktree(HOST, WS_1, restored.instanceId)
+    expect(h.service.ownerOf(ID_1)).toBe(projectWin)
+
+    h.rows.splice(0)
+    await h.service.reconcileMembershipNow()
+    expect(h.service.ownerOf(ID_1)).toBe(projectWin)
+    expect(h.service.ownerOf(ID_2)).toBe(projectWin)
+  })
+
+  it('releases a confirmed-gone workspace from its project window without dropping the project claim', async () => {
+    const h = makeHarness([row(WS_1), row(WS_2)])
+    const projectRes = await h.service.claim(
+      { kind: 'project', hostId: HOST, repoId: REPO_A },
+      'new-window',
+      { cause: 'user' }
+    )
+    expect(projectRes.ok).toBe(true)
+    const projectWin = projectRes.ok ? projectRes.windowKey : ''
+    expect(h.service.ownerOf(ID_1)).toBe(projectWin)
+    expect(h.service.ownerOf(ID_2)).toBe(projectWin)
+
+    h.rows.splice(0, 1)
+    h.service.itemGone({ kind: 'workspace', hostId: HOST, workspaceKey: WS_1 })
+    await h.service.waitForOwnershipSettled()
+    expect(h.service.ownerOf(ID_1)).toBe(MAIN_WINDOW_KEY)
+    expect(h.service.ownerOf(ID_2)).toBe(projectWin)
+    const projectClaims = h.service
+      .claimsSnapshot()
+      .claims.find((entry) => entry.windowKey === projectWin)
+    expect(projectClaims?.claims).toContainEqual({
+      kind: 'project',
+      hostId: HOST,
+      repoId: REPO_A
+    })
+
+    // Repeated refreshes must not resurrect the deleted workspace under its old project window.
+    await h.service.reconcileMembershipNow()
+    expect(h.service.ownerOf(ID_1)).toBe(MAIN_WINDOW_KEY)
+    expect(h.service.ownerOf(ID_2)).toBe(projectWin)
+
+    // Re-creating the same workspace identity clears the gone mark, so transient omissions retain again.
+    h.rows.push(row(WS_1, REPO_A, { instanceId: `${WS_1}-recreated` }))
+    await h.service.reconcileCreatedWorktree(HOST, WS_1, `${WS_1}-recreated`)
+    await h.service.reconcileMembershipNow()
+    expect(h.service.ownerOf(ID_1)).toBe(projectWin)
+    h.rows.splice(0)
+    await h.service.reconcileMembershipNow()
+    expect(h.service.ownerOf(ID_1)).toBe(projectWin)
+    expect(h.service.ownerOf(ID_2)).toBe(projectWin)
   })
 })

@@ -199,6 +199,8 @@ export abstract class RuntimeWorkspaceArchive extends RuntimeNestedWorktreeRemov
     invalidateAuthorizedRootsCacheForRepo(store, repo)
     this.notifyWorktreesChanged(repo.id)
     const worktree = await this.showManagedWorktree(`id:${worktreeId}`, hostId)
+    // Register the restored row so its identity stops being treated as confirmed gone.
+    await this.noteWorkspaceCreated(worktree)
     this.emitWorktreeLifecycle({
       kind: 'created',
       worktreeId,

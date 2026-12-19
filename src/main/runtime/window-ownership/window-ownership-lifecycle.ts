@@ -4,10 +4,8 @@ import {
 } from '../../../shared/window-ownership/project-membership-roots'
 import {
   dropAllBotClaims,
-  dropClaimsForItemGone,
   pruneStaleClaimsForRows,
-  releaseWindowClaims,
-  type ItemGoneEvent
+  releaseWindowClaims
 } from '../../../shared/window-ownership/window-claim-mutations'
 import type { RestoredWindowClaimRecord } from '../../../shared/window-ownership/window-claim-restore'
 import {
@@ -118,7 +116,10 @@ export function reconcileNewProjectWorkspacesSync(
   const roots = hasMembershipClaim(pruned.windows)
     ? resolveWindowClaimMembershipRoots(membershipInput, pruned.windows)
     : EMPTY_WORKSPACE_MEMBERSHIP_ROOTS
-  const diff = diffWorkspaceOwners(state.applied, desiredOwners(pruned.windows, rows, roots))
+  const diff = diffWorkspaceOwners(
+    state.applied,
+    desiredOwners(pruned.windows, rows, roots, state.applied, state.confirmedGoneWorkspaces)
+  )
   const committedCount = commitImmediateNewProjectWorkspaces(state, ports, diff.changes)
   const hasRemainingLiveChange =
     diff.changes.length > committedCount &&
@@ -183,25 +184,6 @@ export async function runFinishRestore(params: {
   params.groups?.noteLayoutCommitted()
 }
 
-export async function runItemGoneMutation(params: {
-  readonly state: WindowOwnershipState
-  readonly ports: WindowOwnershipPorts
-  readonly item: ItemGoneEvent
-  readonly quiesceTimeoutMs: number
-}): Promise<void> {
-  const { state, ports, item, quiesceTimeoutMs } = params
-  if (state.claimsByWindow.size === 0) {
-    return
-  }
-  await executeClaimMutationReconcile({
-    state,
-    ports,
-    mutate: (current) => dropClaimsForItemGone(current, item),
-    reason: 'item-gone',
-    quiesceTimeoutMs
-  })
-}
-
 export async function runDropAllBotClaimsMutation(params: {
   readonly state: WindowOwnershipState
   readonly ports: WindowOwnershipPorts
@@ -254,7 +236,10 @@ export async function runMembershipReconcile(params: {
     ? resolveWindowClaimMembershipRoots(membershipInput, pruned.windows)
     : EMPTY_WORKSPACE_MEMBERSHIP_ROOTS
   const parentChanged = state.syncParentWindowKeys(roots)
-  const diff = diffWorkspaceOwners(state.applied, desiredOwners(pruned.windows, rows, roots))
+  const diff = diffWorkspaceOwners(
+    state.applied,
+    desiredOwners(pruned.windows, rows, roots, state.applied, state.confirmedGoneWorkspaces)
+  )
   // Commit brand-new PTY-less workspaces in a live popped-out project synchronously without quiesce (F8/R3).
   const committedImmediate = commitImmediateNewProjectWorkspaces(state, ports, diff.changes)
   const hasRemainingLiveChange =

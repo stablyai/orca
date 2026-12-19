@@ -1,4 +1,5 @@
 import { WorkspaceTransferLocks } from './workspace-transfer-locks'
+import { WorkspaceGoneTokens } from './window-ownership-gone-tokens'
 import { RuntimeRehydrationBarrier } from './runtime-rehydration-barrier'
 import {
   EMPTY_WORKSPACE_MEMBERSHIP_ROOTS,
@@ -60,6 +61,9 @@ export class WindowOwnershipState {
   readonly holderByPty = new Map<string, string>()
   private readonly transferLocks = new WorkspaceTransferLocks()
   readonly closingWindows = new Set<string>()
+  /** Workspaces explicitly reported gone; a missing row no longer keeps their project-derived owner. */
+  readonly confirmedGoneWorkspaces = new Set<WorkspaceIdentity>()
+  readonly goneTokens = new WorkspaceGoneTokens()
   readonly restoredRecordsByKey = new Map<string, RestoredWindowClaimRecord>()
   readonly runtimeRehydration = new RuntimeRehydrationBarrier()
 
@@ -250,7 +254,7 @@ export class WindowOwnershipState {
     const roots = hasMembershipClaim(windows)
       ? resolveWindowClaimMembershipRoots(membershipInput, windows)
       : EMPTY_WORKSPACE_MEMBERSHIP_ROOTS
-    const desired = desiredOwners(windows, rows, roots)
+    const desired = desiredOwners(windows, rows, roots, this.applied, this.confirmedGoneWorkspaces)
     const diff = diffWorkspaceOwners(this.applied, desired)
     return { rows, roots, desired, diff }
   }
