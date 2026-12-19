@@ -3035,7 +3035,6 @@
         "hide": "Hide",
         "details": "Details",
         "copyDetails": "Copy details",
-        "copied": "Copied",
         "copyFailed": "Could not copy details.",
         "downloadingPercent": "Downloading {{percent}}",
         "browserBlockGuidance": "End the browser process (PID {{pids}}), then retry. Its server keeps running.",
@@ -6020,7 +6019,10 @@
         },
         "shownCount_one": "{{count}} shown",
         "gitlabSearchIssues": "Search GitLab issues or #123",
-        "gitlabSearchMrs": "Search GitLab merge requests"
+        "gitlabSearchMrs": "Search GitLab merge requests",
+        "blockedBadge": "Blocked",
+        "blockedByOpenIssues_one": "Blocked by {{count}} open issue",
+        "blockedByOpenIssues_other": "Blocked by {{count}} open issues"
       },
       "Terminal": {
         "73768427cf": "Close",
@@ -6210,7 +6212,6 @@
             "9c2da6353b": "Copy login command",
             "b436c586d1": "Copy command",
             "8a7f6bf5dc": "Failed to copy",
-            "224c9d0ae8": "Copied to clipboard",
             "891a7d4616": "Unset for this shell",
             "fd17b3019f": "Unset (PowerShell, persistent)",
             "ae43542893": "Find where it’s set",
@@ -8465,7 +8466,6 @@
           "publishCancelled": "Upload cancelled. The prepared copy is still available to retry.",
           "publishFailed": "Could not publish this skill. The prepared copy is still available to retry.",
           "nameTaken": "The skill name “{{name}}” is already in use. Rename your skill to share it.",
-          "copied": "Share link copied",
           "preparing": "Preparing preview…",
           "ready": "Skill link ready",
           "title": "Share skill",
@@ -10250,7 +10250,6 @@
           "developerToolsBody": "Git needs Apple's developer tools. Run this in Terminal, then switch back to Orca. It will check again automatically.",
           "affectedOne": "Worktree scan paused for {{value0}}",
           "copyCommand": "Copy command",
-          "copied": "Command copied",
           "retry": "Retry now",
           "restored": "Git is working again. Worktrees refreshed.",
           "affectedProjects_one": "Worktree scan paused for {{count}} project",
@@ -10666,9 +10665,7 @@
           "hostUnavailable": "Orca can't install skills on this workspace's machine yet.",
           "replaceWithOrcaCopy": "Replace with Orca’s",
           "copyCommandAria": "Copy command",
-          "ed197f59a2": "Copy command",
           "failedToCopyCommand": "Failed to copy command.",
-          "copiedCommand": "Copied command.",
           "5f818f12ab": "Preparing...",
           "setupFailed": "Setup failed",
           "runCommandDescription": "Press Enter to run the command.",
@@ -10836,14 +10833,12 @@
           "ce4d6f80d8": "Enable agent browser use"
         },
         "BrowserUseExamples": {
-          "1199258ace": "Copy",
           "1188e56af4": "Copy example prompt",
           "b84807f228": "\"",
           "59722f31b4": "\"",
           "c5325e91f6": "Paste any of these into Claude Code, Codex, or another agent in a project where the skill is installed.",
           "2a180694f7": "Try it — example prompts",
-          "5ec620ccc4": "Failed to copy.",
-          "a602d43069": "Copied {{value0}}."
+          "5ec620ccc4": "Failed to copy."
         },
         "BrowserUsePane": {
           "67d9a53f47": "Manage profiles",
@@ -11376,14 +11371,12 @@
           "10243e70ff": "Agent mobile emulator control"
         },
         "MobileEmulatorExamples": {
-          "edf13dd03b": "Copy",
           "c12b253997": "Copy example prompt",
           "d151e25078": "\"",
           "b525ff2b12": "\"",
           "4daa95f25a": "Paste any of these into Claude Code, Codex, or another agent in a project where the Orca CLI skill is installed.",
           "0820b3f84f": "Try it — example prompts",
-          "1f608e7d60": "Failed to copy prompt.",
-          "2b077b5544": "Copied prompt."
+          "1f608e7d60": "Failed to copy prompt."
         },
         "MobileEmulatorSettingsPane": {
           "19d39113b6": "Let coding agents control the active mobile emulator with Orca CLI commands.",
@@ -11909,8 +11902,6 @@
           "ff80904fc4": "Create a revocable access grant for browser or desktop clients.",
           "f8500e134a": "Share this Orca server",
           "d6c081adf4": "Failed to copy URL.",
-          "df0aa45a86": "Copied pairing URL.",
-          "13704d635e": "Copied web client URL.",
           "e8d83f2b0f": "Failed to revoke shared access.",
           "9f8e037c4a": "Shared access revoked.",
           "d797f516b1": "Shared access was already revoked.",
@@ -14898,8 +14889,7 @@
                   "notInstalled": "Not installed",
                   "recheck": "Re-check",
                   "copyFailed": "Failed to copy command.",
-                  "copyCommand": "Copy command",
-                  "copiedCommand": "Copied command."
+                  "copyCommand": "Copy command"
                 }
               },
               "search": {
@@ -15576,7 +15566,6 @@
           "searchDescription": "Share your skills with an unlisted link. Anyone who has it can install them.",
           "linksReconnect": "Sign in again to manage shared links.",
           "linksUnavailable": "Shared links are unavailable right now.",
-          "linkCopied": "Share link copied",
           "linkRevoked": "Link revoked",
           "revokeFailed": "Orca could not revoke this link.",
           "activeLinks": "Active shared links",
@@ -16124,7 +16113,6 @@
           "route": "Route",
           "protocol": "Protocol",
           "capabilities": "Capabilities",
-          "copied": "Error copied",
           "copyFailed": "Couldn’t copy the error.",
           "copyError": "Copy error",
           "updateMenu": "Update…",
@@ -19574,9 +19562,7 @@
             "1953e90447": "Press Enter to install the Orca CLI orchestration skill for your agents.",
             "84e9576dac": "Skill setup",
             "43b60ec5c3": "Orca CLI and orchestration skill install terminal",
-            "5c3aee22c0": "Copy command",
-            "5eca672aac": "Copy skill install command",
-            "b8ad063571": "Copied the skill install command."
+            "5eca672aac": "Copy skill install command"
           },
           "feature": {
             "tip": {
@@ -19909,7 +19895,6 @@
           "missingIpykernelTitle": "Install ipykernel?",
           "missingIpykernel": "Running cells with '{{env}}' requires the ipykernel package.",
           "copyCommand": "Copy command",
-          "commandCopied": "Command copied",
           "install": "Install",
           "useAnotherPython": "Use another Python…",
           "venvDescription": "Orca will create a .venv in {{folder}} from '{{env}}', install ipykernel into it, and run this notebook there.",
@@ -22559,7 +22544,6 @@
       "OrcaSignInProgress": {
         "waiting": "Waiting for sign-in in your browser",
         "copyLink": "Copy sign-in link",
-        "copied": "Sign-in link copied",
         "copyFailed": "Could not copy the link.",
         "signingIn": "Signing in…",
         "cancel": "Cancel"
@@ -29567,7 +29551,6 @@
       "agentOwnership": "Agent ownership evidence",
       "observationTime": "Observation time",
       "pid": "PID",
-      "idCopied": "Orca session ID copied",
       "copyFailed": "Could not copy Orca session ID",
       "goToTerminal": "Go to terminal",
       "copyId": "Copy Orca session ID",
@@ -31527,7 +31510,6 @@
         "finishSetup": "Finish setup"
       },
       "setup": {
-        "copied": "Link copied.",
         "copyForAdmin": "Copy admin link",
         "close": "Close",
         "checking": "Checking Linear…",
@@ -33241,7 +33223,6 @@
       "all": "All",
       "previewFile": "Preview {{name}}",
       "memoryLimit": "Up to {{count}} files",
-      "linkCopied": "Link copied",
       "stopped": "Stopped sharing {{name}}",
       "webhookNotShared": "Webhook · not shared",
       "commandNotShared": "Command · not shared",
@@ -33721,7 +33702,6 @@
       "createBotToConnect": "Create a bot on {{host}} to connect this.",
       "botWorkspaceUnavailable": "This agent’s workspace isn’t available here now, so the page can’t open in it.",
       "signIn": {
-        "copied": "Link copied.",
         "copyLink": "Copy link",
         "cancel": "Cancel",
         "again": "Sign {{host}} in again",
@@ -33846,7 +33826,6 @@
       "homeTitle": "Home"
     },
     "settingsView": {
-      "pathCopied": "Path copied",
       "computerOnHostFoot": "Its connectors, tools and files live on {{host}}. Settings for all of {{host}}’s bots are in Settings › Bots.",
       "computerFoot": "Its connectors, tools and files live on this computer.",
       "pairedServer": "Paired server · runs this bot’s chats, tools and automations",

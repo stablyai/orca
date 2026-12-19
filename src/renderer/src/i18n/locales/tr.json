@@ -3032,7 +3032,6 @@
         "hide": "Gizle",
         "details": "Detay",
         "copyDetails": "Ayrıntıları kopyala",
-        "copied": "Kopyalandı",
         "copyFailed": "Ayrıntılar kopyalanamadı.",
         "downloadingPercent": "İndiriliyor {{percent}}"
       },
@@ -6193,7 +6192,6 @@
             "9c2da6353b": "Giriş komutunu kopyala",
             "b436c586d1": "Komutu kopyala",
             "8a7f6bf5dc": "Kopyalanamadı",
-            "224c9d0ae8": "Panoya kopyalandı",
             "891a7d4616": "Bu kabukta kaldır",
             "fd17b3019f": "Kaldır (PowerShell, kalıcı)",
             "ae43542893": "Nerede ayarlandığını bul",
@@ -8444,7 +8442,6 @@
           "publishCancelled": "Yükleme iptal edildi. Hazırlanan kopya yeniden denemek için hala kullanılabilir.",
           "publishFailed": "Bu beceri yayımlanamadı. Hazırlanan kopya yeniden denemek için hala kullanılabilir.",
           "nameTaken": "“{{name}}” beceri adı zaten kullanılıyor. Paylaşmak için becerinizin adını değiştirin.",
-          "copied": "Paylaşım bağlantısı kopyalandı",
           "preparing": "Önizleme hazırlanıyor…",
           "ready": "Beceri bağlantısı hazır",
           "title": "Beceriyi paylaş",
@@ -10224,7 +10221,6 @@
           "developerToolsBody": "Git, Apple'ın geliştirici araçlarına ihtiyaç duyar. Bunu Terminal'de çalıştırıp Orca'ya dönün. Otomatik olarak yeniden kontrol edilecek.",
           "affectedOne": "{{value0}} için worktree taraması duraklatıldı",
           "copyCommand": "Komutu kopyala",
-          "copied": "Komut kopyalandı",
           "retry": "Şimdi tekrar dene",
           "restored": "Git yeniden çalışıyor. Worktree'ler yenilendi.",
           "affectedProjects_other": "{{count}} proje için worktree taraması duraklatıldı",
@@ -10648,9 +10644,7 @@
           "hostUnavailable": "Orca bu çalışma alanının makinesine henüz beceri yükleyemiyor.",
           "replaceWithOrcaCopy": "Orca sürümüyle değiştir",
           "copyCommandAria": "Komutu kopyala",
-          "ed197f59a2": "Komutu kopyala",
           "failedToCopyCommand": "Komut kopyalanamadı.",
-          "copiedCommand": "Komut kopyalandı.",
           "5f818f12ab": "Hazırlanıyor...",
           "setupFailed": "Kurulum başarısız oldu",
           "runCommandDescription": "Komutu çalıştırmak için Enter'a basın.",
@@ -10818,14 +10812,12 @@
           "ce4d6f80d8": "Ajan Tarayıcı Kullanımını Etkinleştir"
         },
         "BrowserUseExamples": {
-          "1199258ace": "Kopyala",
           "1188e56af4": "Örnek istemi kopyala",
           "b84807f228": "\"",
           "59722f31b4": "\"",
           "c5325e91f6": "Bunlardan herhangi birini, becerinin yüklü olduğu bir projede Claude Code, Codex veya başka bir ajana yapıştırın.",
           "2a180694f7": "Deneyin: örnek istemler",
-          "5ec620ccc4": "Kopyalanamadı.",
-          "a602d43069": "{{value0}} kopyalandı."
+          "5ec620ccc4": "Kopyalanamadı."
         },
         "BrowserUsePane": {
           "67d9a53f47": "Profilleri yönet",
@@ -11358,14 +11350,12 @@
           "10243e70ff": "Ajan Mobil Emülatör Kontrolü"
         },
         "MobileEmulatorExamples": {
-          "edf13dd03b": "Kopyala",
           "c12b253997": "Örnek istemi kopyala",
           "d151e25078": "\"",
           "b525ff2b12": "\"",
           "4daa95f25a": "Orca CLI becerisinin yüklü olduğu bir projede bunlardan birini Claude Code, Codex veya başka bir ajana yapıştırın.",
           "0820b3f84f": "Deneyin - örnek istemler",
-          "1f608e7d60": "İstem kopyalanamadı.",
-          "2b077b5544": "İstem kopyalandı."
+          "1f608e7d60": "İstem kopyalanamadı."
         },
         "MobileEmulatorSettingsPane": {
           "19d39113b6": "Kodlama ajanlarının Orca CLI komutlarıyla etkin mobil emülatörü kontrol etmesine izin verin.",
@@ -11891,8 +11881,6 @@
           "ff80904fc4": "Tarayıcı veya masaüstü istemcileri için iptal edilebilir bir erişim izni oluşturun.",
           "f8500e134a": "Bu Orca sunucusunu paylaş",
           "d6c081adf4": "URL kopyalanamadı.",
-          "df0aa45a86": "Eşleştirme URL'si kopyalandı.",
-          "13704d635e": "Web istemci URL'si kopyalandı.",
           "e8d83f2b0f": "Paylaşılan erişim iptal edilemedi.",
           "9f8e037c4a": "Paylaşılan erişim iptal edildi.",
           "d797f516b1": "Paylaşılan erişim zaten iptal edilmişti.",
@@ -14880,8 +14868,7 @@
                   "notInstalled": "Yüklü değil",
                   "recheck": "Yeniden kontrol et",
                   "copyFailed": "Komut kopyalanamadı.",
-                  "copyCommand": "Komutu kopyala",
-                  "copiedCommand": "Komut kopyalandı."
+                  "copyCommand": "Komutu kopyala"
                 }
               },
               "search": {
@@ -15558,7 +15545,6 @@
           "searchDescription": "Becerilerinizi listelenmeyen bir bağlantıyla paylaşın. Bağlantıya sahip herkes bunları yükleyebilir.",
           "linksReconnect": "Paylaşılan bağlantıları yönetmek için tekrar oturum açın.",
           "linksUnavailable": "Paylaşılan bağlantılar şu anda kullanılamıyor.",
-          "linkCopied": "Paylaşım bağlantısı kopyalandı",
           "linkRevoked": "Bağlantı iptal edildi",
           "revokeFailed": "Orca bu bağlantıyı iptal edemedi.",
           "activeLinks": "Etkin paylaşılan bağlantılar",
@@ -16133,7 +16119,6 @@
           "route": "Bağlantı yolu",
           "protocol": "Protokol",
           "capabilities": "Yetenekler",
-          "copied": "Hata kopyalandı",
           "copyFailed": "Hata kopyalanamadı.",
           "copyError": "Hatayı kopyala",
           "updateMenu": "Güncelle…",
@@ -19553,9 +19538,7 @@
             "1953e90447": "Ajanlarınız için Orca CLI orkestrasyon becerisini kurmak üzere Enter'a basın.",
             "84e9576dac": "Beceri kurulumu",
             "43b60ec5c3": "Orca CLI ve orkestrasyon becerisi kurulum terminali",
-            "5c3aee22c0": "Komutu kopyala",
-            "5eca672aac": "Beceri kurulum komutunu kopyala",
-            "b8ad063571": "Beceri kurulum komutu kopyalandı."
+            "5eca672aac": "Beceri kurulum komutunu kopyala"
           },
           "feature": {
             "tip": {
@@ -19888,7 +19871,6 @@
           "missingIpykernelTitle": "ipykernel yüklensin mi?",
           "missingIpykernel": "Hücreleri '{{env}}' ile çalıştırmak için ipykernel paketi gerekir.",
           "copyCommand": "Komutu kopyala",
-          "commandCopied": "Komut kopyalandı",
           "install": "Yükle",
           "useAnotherPython": "Başka bir Python kullan…",
           "venvDescription": "Orca, '{{env}}' kullanarak {{folder}} içinde bir .venv oluşturacak, içine ipykernel yükleyecek ve bu not defterini orada çalıştıracak.",
@@ -22520,7 +22502,6 @@
       "OrcaSignInProgress": {
         "waiting": "Tarayıcınızda oturum açmanız bekleniyor",
         "copyLink": "Oturum açma bağlantısını kopyala",
-        "copied": "Oturum açma bağlantısı kopyalandı",
         "copyFailed": "Bağlantı kopyalanamadı.",
         "signingIn": "Oturum açılıyor…",
         "cancel": "İptal"
@@ -29261,7 +29242,6 @@
       "agentOwnership": "Ajan sahipliği kanıtı",
       "observationTime": "Gözlem zamanı",
       "pid": "PID",
-      "idCopied": "Orca oturum kimliği kopyalandı",
       "copyFailed": "Orca oturum kimliği kopyalanamadı",
       "goToTerminal": "Terminale git",
       "copyId": "Orca oturum kimliğini kopyala",
@@ -32463,7 +32443,6 @@
         "unconfigured": "{{host}} üzerindeki Orca, Orca Cloud oturum açma desteği olmadan derlenmiş. Oturum açmak için oraya Orca'nın yayın sürümünü yükleyin.",
         "unread": "{{host}} üzerindeki Orca oturumu okunamadı.",
         "updateFirst": "{{host}} üzerindeki Orca'yı güncelleyin, ardından buradan oturum açın.",
-        "copied": "Bağlantı kopyalandı.",
         "copyLink": "Bağlantıyı kopyala",
         "cancel": "İptal",
         "again": "{{host}} üzerinde yeniden oturum aç",
@@ -32576,7 +32555,6 @@
       "sharingOn": "Açık",
       "youAndOthers_one": "Siz ve {{count}} kişi daha",
       "youAndOthers_other": "Siz ve {{count}} kişi daha",
-      "pathCopied": "Yol kopyalandı",
       "computerOnHostFoot": "Bağlayıcıları, araçları ve dosyaları {{host}} üzerinde bulunur. {{host}} üzerindeki tüm botların ayarları Ayarlar › Botlar bölümündedir.",
       "computerFoot": "Bağlayıcıları, araçları ve dosyaları bu bilgisayarda bulunur.",
       "pairedServer": "Eşleştirilmiş sunucu · Bu botun sohbetlerini, araçlarını ve otomasyonlarını çalıştırır",
@@ -32674,7 +32652,6 @@
       "all": "Tümü",
       "previewFile": "{{name}} önizlemesi",
       "memoryLimit": "En fazla {{count}} dosya",
-      "linkCopied": "Bağlantı kopyalandı",
       "stopped": "{{name}} için paylaşım durduruldu",
       "webhookNotShared": "Webhook · paylaşılmadı",
       "commandNotShared": "Komut · paylaşılmadı",
@@ -33642,7 +33619,6 @@
         "finishSetup": "Kurulumu tamamla"
       },
       "setup": {
-        "copied": "Bağlantı kopyalandı.",
         "copyForAdmin": "Yönetici bağlantısını kopyala",
         "close": "Kapat",
         "checking": "Linear denetleniyor…",
