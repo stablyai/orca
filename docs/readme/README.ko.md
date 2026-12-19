@@ -24,7 +24,7 @@
 <h3 align="center"><a href="https://orca.dev/download"><ins>Orca 다운로드</ins></a> &nbsp;·&nbsp; <a href="https://orca.dev/bots"><ins>봇 살펴보기 →</ins></a></h3>
 
 <p align="center">
-  <img src="../assets/readme-hero.jpg" alt="병렬 worktree에서 에이전트를 실행 중인 Orca 데스크톱 앱과 한쪽 모서리에 보이는 Orca 모바일 companion 앱" width="960" />
+  <img src="../assets/readme-hero.jpg" alt="사이드바에 봇과 병렬 worktree가 보이는 Orca 데스크톱 앱과 같은 봇 채팅을 연 Orca 모바일 앱" width="960" />
 </p>
 
 ## 기능
