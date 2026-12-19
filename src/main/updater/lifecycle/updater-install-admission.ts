@@ -3,6 +3,7 @@ import {
   isWaitingForMacInstallerReadiness
 } from '../mac-install/updater-mac-install'
 import type { InstallReadiness } from '../../../shared/updater/update-status-types'
+import { isMacStagingStillRunning } from '../../../shared/updater/update-staging-status'
 import { UpdaterRequiredRestart } from './updater-required-restart'
 import { wslMoveInstallHold } from './updater-wsl-move-install-hold'
 
@@ -49,7 +50,8 @@ export abstract class UpdaterInstallAdmission extends UpdaterRequiredRestart {
       installable &&
       (status.state === 'downloaded' ||
         (status.state === 'error' && status.retryAction === 'install') ||
-        isWaitingForMacInstallerReadiness(status, installable))
+        isWaitingForMacInstallerReadiness(status, installable) ||
+        (process.platform === 'darwin' && isMacStagingStillRunning(status)))
     )
   }
 }
