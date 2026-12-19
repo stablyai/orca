@@ -35,7 +35,8 @@ export function toStoredHostProfile(host: HostProfile): StoredHostProfile {
     lastKnownInstallationId,
     endpoint,
     publicKeyB64,
-    lastConnected
+    lastConnected,
+    autoConnect
   } = host
   return {
     id,
@@ -47,7 +48,8 @@ export function toStoredHostProfile(host: HostProfile): StoredHostProfile {
     ...(lastKnownInstallationId !== undefined ? { lastKnownInstallationId } : {}),
     endpoint,
     publicKeyB64,
-    lastConnected
+    lastConnected,
+    ...(autoConnect !== undefined ? { autoConnect } : {})
   }
 }
 

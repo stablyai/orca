@@ -34,7 +34,7 @@ const EMPTY_STALL_STATE: HomeAutoConnectStallState = {
 export const createHomeAutoConnectStallState = (): HomeAutoConnectStallState => EMPTY_STALL_STATE
 
 const isConnectable = (host: HostProfile): boolean =>
-  host.deviceToken.length > 0 && host.publicKeyB64.length > 0
+  host.autoConnect !== false && host.deviceToken.length > 0 && host.publicKeyB64.length > 0
 
 const byRecency = (left: HostProfile, right: HostProfile): number =>
   right.lastConnected - left.lastConnected || left.id.localeCompare(right.id)

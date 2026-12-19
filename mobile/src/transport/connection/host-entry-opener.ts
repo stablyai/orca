@@ -14,6 +14,7 @@ import type { StableLogicalRpcClient } from './stable-logical-rpc-client'
 import type { ConnectionState } from './connection-state'
 import type { HostProfile } from '../../host-catalog/host-profile'
 import { clientIdForStoredToken } from '../../host-credentials/mobile-device-key'
+import { syncDisabledAutoConnectHost } from './host-client-context-state'
 
 export type HostClientStoreEntry = {
   client: RpcClient
@@ -29,10 +30,14 @@ type HostEntryOpenerState = {
   pendingOpens: HostClientOpenRegistry
   pendingAcquisitions: Map<string, number>
   primedHosts: Map<string, HostProfile>
+  disabledAutoConnectHosts?: Set<string>
+  getPreferenceRevision?: (hostId: string) => number
   previouslyConnectedHosts: Set<string>
   retryScheduler: HostOpenRetryScheduler
   notifyHostState: (hostId: string, state: ConnectionState) => void
   notifyAllHosts: () => void
+  shouldOpenHost?: (host: HostProfile) => boolean
+  deferConnectingNotification?: boolean
 }
 
 type HostOpenFailureCategory = 'catalog-unavailable' | 'host-not-found' | 'client-construction'
@@ -85,10 +90,21 @@ export async function openHostClientEntry(
       detail: `${category}; retry ${retry.nextDelayMs}ms (failure ${retry.failureCount})`
     })
   }
-  state.notifyHostState(hostId, 'connecting')
+  let host = state.primedHosts.get(hostId)
+  if (host && state.shouldOpenHost && !state.shouldOpenHost(host)) {
+    settle()
+    state.retryScheduler.cancel(hostId)
+    state.notifyHostState(hostId, 'disconnected')
+    state.notifyAllHosts()
+    return null
+  }
+  const notifiedConnecting = Boolean(host || !state.deferConnectingNotification)
+  if (notifiedConnecting) {
+    state.notifyHostState(hostId, 'connecting')
+  }
 
+  const openedPrefRevision = state.getPreferenceRevision?.(hostId) ?? 0
   try {
-    let host = state.primedHosts.get(hostId)
     if (!host) {
       try {
         const hosts = await loadHosts()
@@ -100,6 +116,35 @@ export async function openHostClientEntry(
       if (!host) {
         failCurrentOpen('host-not-found')
         return null
+      }
+      if (!isCurrent()) {
+        return null
+      }
+      const prefUpdated =
+        state.getPreferenceRevision !== undefined &&
+        state.getPreferenceRevision(hostId) !== openedPrefRevision
+      if (prefUpdated) {
+        // Preserve newer autoConnect preference updates that landed while loadHosts() was in flight.
+        const latestAutoConnect = state.disabledAutoConnectHosts?.has(hostId)
+          ? false
+          : (state.primedHosts.get(hostId)?.autoConnect ?? true)
+        host = { ...host, autoConnect: latestAutoConnect }
+        state.primedHosts.set(hostId, host)
+      } else {
+        state.primedHosts.set(hostId, host)
+        if (state.disabledAutoConnectHosts) {
+          syncDisabledAutoConnectHost(state.disabledAutoConnectHosts, hostId, host.autoConnect)
+        }
+      }
+      if (state.shouldOpenHost && !state.shouldOpenHost(host)) {
+        settle()
+        state.retryScheduler.cancel(hostId)
+        state.notifyHostState(hostId, 'disconnected')
+        state.notifyAllHosts()
+        return null
+      }
+      if (!notifiedConnecting && isCurrent() && isWanted()) {
+        state.notifyHostState(hostId, 'connecting')
       }
     }
     if (!isCurrent() || !isWanted()) {

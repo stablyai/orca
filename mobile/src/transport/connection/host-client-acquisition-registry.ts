@@ -2,31 +2,46 @@
 export type HostClientAcquisition = Record<string, never>
 
 export class HostClientAcquisitionRegistry {
-  private readonly acquisitions = new Map<string, Set<HostClientAcquisition>>()
+  // Value is true for active holders (host screen) and false for passive lists/tabs.
+  private readonly acquisitions = new Map<string, Map<HostClientAcquisition, boolean>>()
 
-  acquire(hostId: string, acquisition: HostClientAcquisition): number {
-    let active = this.acquisitions.get(hostId)
-    if (!active) {
-      active = new Set()
-      this.acquisitions.set(hostId, active)
+  acquire(hostId: string, acquisition: HostClientAcquisition, passive = false): number {
+    let holders = this.acquisitions.get(hostId)
+    if (!holders) {
+      holders = new Map()
+      this.acquisitions.set(hostId, holders)
     }
-    active.add(acquisition)
-    return active.size
+    holders.set(acquisition, !passive)
+    return holders.size
   }
 
   release(hostId: string, acquisition: HostClientAcquisition): number | null {
-    const active = this.acquisitions.get(hostId)
-    if (!active?.delete(acquisition)) {
+    const holders = this.acquisitions.get(hostId)
+    if (!holders?.delete(acquisition)) {
       return null
     }
-    if (active.size === 0) {
+    if (holders.size === 0) {
       this.acquisitions.delete(hostId)
     }
-    return active.size
+    return holders.size
   }
 
   count(hostId: string): number {
     return this.acquisitions.get(hostId)?.size ?? 0
+  }
+
+  activeCount(hostId: string): number {
+    const holders = this.acquisitions.get(hostId)
+    if (!holders) {
+      return 0
+    }
+    let active = 0
+    for (const isActive of holders.values()) {
+      if (isActive) {
+        active += 1
+      }
+    }
+    return active
   }
 
   clear(hostId: string): void {

@@ -13,6 +13,7 @@ import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import { HostSettingsChangeEventsContext } from '../../query/settings-query-signal'
 import { HostStatusGatesContext } from './host-protocol-gates-context'
 import { ProtocolBlockScreen } from './ProtocolBlockScreen'
+import { isHostEditPathname } from '../../host-screen/identity/host-edit-navigation'
 
 type Props = {
   hostId: string | undefined
@@ -22,8 +23,6 @@ type Props = {
   /** In place of the block screen, for a route that hands a blocked host to the host list. */
   blocked?: ReactNode
 }
-
-const NATIVE_HOST_ROUTE = /^\/h\/[^/]+\/edit$/
 
 // Gate all /h/[hostId] UI together while leaving host list/other hosts usable.
 export function HostProtocolGate({
@@ -35,7 +34,10 @@ export function HostProtocolGate({
   const colors = useMobileColors()
   const styles = useThemedStyles(stylesSheet)
   const t = useMobileTranslation()
-  const { client, state } = useHostClient(hostId)
+  const pathname = usePathname()
+  const isEditRoute = isHostEditPathname(pathname)
+  // Opening Edit computer should not dial a disconnected or auto-connect-off host before the user saves.
+  const { client, state } = useHostClient(hostId, { passive: isEditRoute })
   const gates = useHostStatusGates({ hostId, client, connState: state })
   const { compatVerdict, statusPending } = gates
   const resolvedHostIdRef = useRef<string | null>(null)
@@ -45,13 +47,10 @@ export function HostProtocolGate({
   const blocked = compatVerdict.kind === 'blocked'
   // A phone page route renders its cached build at once; its bridge holds desktop-bound frames until the verdict.
   // Edit, the wide native sidebar and remote workspaces (whose gates need the desktop's capabilities) still wait.
-  const pathname = usePathname()
   const { executionHost } = useGlobalSearchParams<{ executionHost?: string | string[] }>()
   const { isWideLayout } = useResponsiveLayout()
   const pageRoute =
-    !isWideLayout &&
-    !NATIVE_HOST_ROUTE.test(pathname) &&
-    !isRemoteExecutionHostId(firstParam(executionHost))
+    !isWideLayout && !isEditRoute && !isRemoteExecutionHostId(firstParam(executionHost))
   const pending = statusPending && resolvedHostIdRef.current !== hostKey && !pageRoute
   const holdBack = pending && mountedHostIdRef.current !== hostKey
   const covered = pending && !transparentWhilePending

@@ -3,7 +3,7 @@ import type { RpcClient } from '../rpc/rpc-client-contract'
 import type { ConnectionState } from './connection-state'
 import type { HostProfile } from '../../host-catalog/host-profile'
 import type { HostClientAcquisition } from './host-client-acquisition-registry'
-import type { ForceReconnect } from './rpc-client-context-contract'
+import type { ForceReconnect, RefreshHostClientOptions } from './rpc-client-context-contract'
 import { useRpcClientContext } from './client-context'
 
 export function useHostClient(
@@ -76,7 +76,10 @@ export function useHostClient(
   }
 }
 
-export function useRefreshHostClient(): (hostId: string) => void {
+export function useRefreshHostClient(): (
+  hostId: string,
+  options?: RefreshHostClientOptions
+) => void {
   return useRpcClientContext().refreshHostClient
 }
 

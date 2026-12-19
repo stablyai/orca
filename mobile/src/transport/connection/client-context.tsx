@@ -28,6 +28,8 @@ import {
   recordConnectionRevival
 } from '../../diagnostics/connection/persisted-connection-log-store'
 import {
+  applyPrimedHostAutoConnect,
+  bumpHostPreferenceRevision,
   createHostClientSelectors,
   listHostClients,
   notifyAllHostListeners,
@@ -35,20 +37,24 @@ import {
   primeHostProfiles,
   subscribeAllHostListener,
   subscribeHostStateListener,
+  syncDisabledAutoConnectHost,
   type CloseEntryOptions
 } from './host-client-context-state'
+import {
+  clearHostClientProviderState,
+  closeHostClientEntry,
+  holdHostClientEntry,
+  releaseHostClientAcquisition,
+  reviveHostClientEntries,
+  type HostClientLifecycleRefs
+} from './host-client-lifecycle'
 import type { ConnectionState } from './connection-state'
 import type { HostProfile } from '../../host-catalog/host-profile'
-import type { RpcClientContextValue } from './rpc-client-context-contract'
+import type { RefreshHostClientOptions, RpcClientContextValue } from './rpc-client-context-contract'
 
 type StoreEntry = HostClientStoreEntry
 
 const Ctx = createContext<RpcClientContextValue | null>(null)
-
-function holdEntry(entry: StoreEntry, acquisitionCount: number): void {
-  entry.refCount = acquisitionCount
-  entry.client.setHeld?.(acquisitionCount > 0)
-}
 
 export function RpcClientProvider({ children }: { children: ReactNode }) {
   // Propagate through per-host listeners; storing entries in React state would rerender the whole tree.
@@ -67,40 +73,45 @@ export function RpcClientProvider({ children }: { children: ReactNode }) {
 
   // Cache loaded profiles to avoid a second keychain/storage pass on cold start.
   const primedHostsRef = useRef<Map<string, HostProfile>>(new Map())
+  // Survives forgetPrimedHost on endpoint refresh so disabled hosts keep 'disconnected' state without flashing.
+  const disabledAutoConnectHostsRef = useRef<Set<string>>(new Set())
+  // Monotonic per-host revision fencing stale cold loadHosts() writes against newer preference updates.
+  const preferenceRevisionByHostRef = useRef<Map<string, number>>(new Map())
   // Remember hosts that connected this session so manual Retry does not demote them to cold Tailnet dormancy.
   const previouslyConnectedHostsRef = useRef<Set<string>>(new Set())
+
+  const hasActiveDemand = (hostId: string): boolean =>
+    acquisitionsRef.current.activeCount(hostId) > 0 || manualDemandRef.current.has(hostId)
+  const canDialHost = (hostId: string): boolean =>
+    hasActiveDemand(hostId) ||
+    (!userDisconnectedRef.current.has(hostId) &&
+      !disabledAutoConnectHostsRef.current.has(hostId) &&
+      primedHostsRef.current.get(hostId)?.autoConnect !== false)
 
   const notifyHostState = (hostId: string, state: ConnectionState) =>
     notifyHostStateListeners(stateListenersRef.current, hostId, state)
   const notifyAllHosts = () => notifyAllHostListeners(allHostsListenersRef.current)
 
-  const closeEntry = useCallback((hostId: string, options: CloseEntryOptions) => {
-    const entry = storeRef.current.get(hostId)
-    const acquisitionCount = acquisitionsRef.current.count(hostId)
-    pendingOpensRef.current.cancel(hostId)
-    retrySchedulerRef.current?.cancel(hostId)
-    if (options.preserveAcquisitions && acquisitionCount > 0) {
-      pendingAcquisitionsRef.current.set(hostId, acquisitionCount)
-    } else {
-      acquisitionsRef.current.clear(hostId)
-      pendingAcquisitionsRef.current.delete(hostId)
-    }
-    if (!options.preserveAcquisitions) {
-      manualDemandRef.current.delete(hostId)
-    }
-    if (options.forgetPrimedHost) {
-      primedHostsRef.current.delete(hostId)
-      if (!options.preserveAcquisitions) {
-        previouslyConnectedHostsRef.current.delete(hostId)
-      }
-    }
-    entry?.unsubState()
-    entry?.unsubConnectionPath()
-    storeRef.current.delete(hostId)
-    entry?.client.close()
-    notifyHostState(hostId, 'disconnected')
-    notifyAllHosts()
-  }, [])
+  const lifecycleRefs = (): HostClientLifecycleRefs => ({
+    store: storeRef.current,
+    pendingOpens: pendingOpensRef.current,
+    retryScheduler: retrySchedulerRef.current,
+    acquisitions: acquisitionsRef.current,
+    pendingAcquisitions: pendingAcquisitionsRef.current,
+    manualDemand: manualDemandRef.current,
+    primedHosts: primedHostsRef.current,
+    disabledAutoConnectHosts: disabledAutoConnectHostsRef.current,
+    preferenceRevisions: preferenceRevisionByHostRef.current,
+    previouslyConnectedHosts: previouslyConnectedHostsRef.current,
+    notifyHostState,
+    notifyAllHosts
+  })
+
+  const closeEntry = useCallback(
+    (hostId: string, options: CloseEntryOptions) =>
+      closeHostClientEntry(lifecycleRefs(), hostId, options),
+    []
+  )
 
   const openEntry = useCallback(
     (hostId: string, allowUnowned = false): Promise<StoreEntry | null> => {
@@ -114,16 +125,27 @@ export function RpcClientProvider({ children }: { children: ReactNode }) {
           pendingOpens: pendingOpensRef.current,
           pendingAcquisitions: pendingAcquisitionsRef.current,
           primedHosts: primedHostsRef.current,
+          disabledAutoConnectHosts: disabledAutoConnectHostsRef.current,
+          getPreferenceRevision: (id) => preferenceRevisionByHostRef.current.get(id) ?? 0,
           previouslyConnectedHosts: previouslyConnectedHostsRef.current,
           retryScheduler,
           notifyHostState,
-          notifyAllHosts
+          notifyAllHosts,
+          shouldOpenHost: (host) =>
+            hasActiveDemand(hostId) ||
+            (!userDisconnectedRef.current.has(hostId) && host.autoConnect !== false),
+          deferConnectingNotification: !allowUnowned && !hasActiveDemand(hostId)
         },
         hostId,
         allowUnowned
       ).then((entry) => {
         if (entry) {
           manualDemandRef.current.delete(hostId)
+          // Recompute held state now that one-shot manual Connect demand has cleared.
+          const current = storeRef.current.get(hostId)
+          if (current) {
+            holdHostClientEntry(current, current.refCount, canDialHost(hostId))
+          }
         }
         return entry
       })
@@ -137,7 +159,7 @@ export function RpcClientProvider({ children }: { children: ReactNode }) {
         pendingOpensRef.current.isGenerationCurrent(hostId, generation) &&
         ((pendingAcquisitionsRef.current.get(hostId) ?? 0) > 0 ||
           manualDemandRef.current.has(hostId)) &&
-        !userDisconnectedRef.current.has(hostId) &&
+        canDialHost(hostId) &&
         !storeRef.current.has(hostId) &&
         pendingOpensRef.current.getActivePromise(hostId) === null,
       open: (hostId) => void openEntry(hostId, manualDemandRef.current.has(hostId))
@@ -154,19 +176,29 @@ export function RpcClientProvider({ children }: { children: ReactNode }) {
     ): RpcClient | null => {
       if (host) {
         primedHostsRef.current.set(hostId, host)
+        syncDisabledAutoConnectHost(disabledAutoConnectHostsRef.current, hostId, host.autoConnect)
+        bumpHostPreferenceRevision(preferenceRevisionByHostRef.current, hostId)
       }
-      const acquisitionCount = acquisitionsRef.current.acquire(hostId, acquisition)
+      const acquisitionCount = acquisitionsRef.current.acquire(hostId, acquisition, passive)
       const existing = storeRef.current.get(hostId)
       if (existing) {
-        holdEntry(existing, acquisitionCount)
-        existing.client.notifyDemand?.()
+        if (!passive) {
+          userDisconnectedRef.current.delete(hostId)
+        }
+        const allowDial = canDialHost(hostId)
+        holdHostClientEntry(existing, acquisitionCount, allowDial)
+        if (!passive || allowDial) {
+          existing.client.notifyDemand?.()
+        }
         return existing.client
       }
       pendingAcquisitionsRef.current.set(hostId, acquisitionCount)
-      if (passive && userDisconnectedRef.current.has(hostId)) {
+      if (passive && !canDialHost(hostId)) {
         return null
       }
-      userDisconnectedRef.current.delete(hostId)
+      if (!passive) {
+        userDisconnectedRef.current.delete(hostId)
+      }
       void openEntry(hostId)
       return null
     },
@@ -174,16 +206,38 @@ export function RpcClientProvider({ children }: { children: ReactNode }) {
   )
 
   const primeHosts = useCallback(
-    (hosts: HostProfile[]) => primeHostProfiles(primedHostsRef.current, hosts),
+    (hosts: HostProfile[]) =>
+      primeHostProfiles(
+        primedHostsRef.current,
+        hosts,
+        disabledAutoConnectHostsRef.current,
+        preferenceRevisionByHostRef.current
+      ),
     []
   )
 
   const refreshHostClient = useCallback(
-    (hostId: string) => {
-      // Re-pairing or editing the computer is a Connect.
-      userDisconnectedRef.current.delete(hostId)
-      closeEntry(hostId, { forgetPrimedHost: true, preserveAcquisitions: true })
-      if ((pendingAcquisitionsRef.current.get(hostId) ?? 0) > 0) {
+    (hostId: string, options?: RefreshHostClientOptions) => {
+      const nextAutoConnect = applyPrimedHostAutoConnect(
+        primedHostsRef.current,
+        disabledAutoConnectHostsRef.current,
+        preferenceRevisionByHostRef.current,
+        hostId,
+        options?.autoConnect
+      )
+      const activeDemand = hasActiveDemand(hostId)
+      const allowReconnect = activeDemand || nextAutoConnect !== false
+      if (allowReconnect) {
+        // Re-pairing or editing a computer that auto-connects (or is actively open) clears any Disconnect hold.
+        userDisconnectedRef.current.delete(hostId)
+      }
+      if (options?.keepActive && activeDemand) {
+        return
+      }
+      // Keep the updated autoConnect:false profile on toggle-off so getKnownState stays 'disconnected'.
+      const forgetPrimedHost = !(options?.keepActive && !allowReconnect)
+      closeEntry(hostId, { forgetPrimedHost, preserveAcquisitions: true })
+      if ((pendingAcquisitionsRef.current.get(hostId) ?? 0) > 0 && allowReconnect) {
         void openEntry(hostId)
       }
     },
@@ -193,6 +247,8 @@ export function RpcClientProvider({ children }: { children: ReactNode }) {
   const forgetHostClient = useCallback(
     (hostId: string) => {
       userDisconnectedRef.current.delete(hostId)
+      disabledAutoConnectHostsRef.current.delete(hostId)
+      preferenceRevisionByHostRef.current.delete(hostId)
       closeEntry(hostId, { forgetPrimedHost: true, preserveAcquisitions: false })
       mobileAgentSenderStore.forgetHost(hostId)
     },
@@ -207,63 +263,36 @@ export function RpcClientProvider({ children }: { children: ReactNode }) {
     [closeEntry]
   )
 
-  // Keep foreground sockets alive at zero references so transient navigation gaps do not flash disconnected.
-  const release = useCallback((hostId: string, acquisition: HostClientAcquisition) => {
-    const acquisitionCount = acquisitionsRef.current.release(hostId, acquisition)
-    if (acquisitionCount === null) {
-      return
-    }
-    const entry = storeRef.current.get(hostId)
-    if (entry) {
-      holdEntry(entry, acquisitionCount)
-      return
-    }
-    if (acquisitionCount > 0) {
-      pendingAcquisitionsRef.current.set(hostId, acquisitionCount)
-    } else {
-      pendingAcquisitionsRef.current.delete(hostId)
-      if (!manualDemandRef.current.has(hostId)) {
-        pendingOpensRef.current.cancel(hostId)
-        retrySchedulerRef.current?.cancel(hostId)
-      }
-    }
-  }, [])
-
-  const releaseAndCloseIfUnused = useCallback(
-    (hostId: string, acquisition: HostClientAcquisition) => {
-      const acquisitionCount = acquisitionsRef.current.release(hostId, acquisition)
-      if (acquisitionCount === null) {
-        if (acquisitionsRef.current.count(hostId) === 0) {
-          closeEntry(hostId, { forgetPrimedHost: false, preserveAcquisitions: false })
-        }
-        return
-      }
-      const entry = storeRef.current.get(hostId)
-      if (entry) {
-        holdEntry(entry, acquisitionCount)
-        if (entry.refCount === 0) {
-          closeEntry(hostId, { forgetPrimedHost: false, preserveAcquisitions: false })
-        }
-        return
-      }
-      if (acquisitionCount > 0) {
-        pendingAcquisitionsRef.current.set(hostId, acquisitionCount)
-      } else {
-        closeEntry(hostId, { forgetPrimedHost: false, preserveAcquisitions: false })
-      }
-    },
+  const releaseAcquisition = useCallback(
+    (hostId: string, acquisition: HostClientAcquisition, closeWhenUnused: boolean) =>
+      releaseHostClientAcquisition(
+        lifecycleRefs(),
+        canDialHost,
+        closeEntry,
+        hostId,
+        acquisition,
+        closeWhenUnused
+      ),
     [closeEntry]
+  )
+
+  const release = useCallback(
+    (hostId: string, acquisition: HostClientAcquisition) =>
+      releaseAcquisition(hostId, acquisition, false),
+    [releaseAcquisition]
+  )
+  const releaseAndCloseIfUnused = useCallback(
+    (hostId: string, acquisition: HostClientAcquisition) =>
+      releaseAcquisition(hostId, acquisition, true),
+    [releaseAcquisition]
   )
 
   const closeIfUnused = useCallback(
     (hostId: string) => {
-      const entry = storeRef.current.get(hostId)
-      const acquisitionCount = acquisitionsRef.current.count(hostId)
-      const hasPendingOpen = pendingOpensRef.current.getActivePromise(hostId) !== null
-      if (!entry && acquisitionCount === 0 && !hasPendingOpen) {
-        return
-      }
-      if (acquisitionCount === 0) {
+      if (
+        acquisitionsRef.current.count(hostId) === 0 &&
+        (storeRef.current.has(hostId) || pendingOpensRef.current.getActivePromise(hostId) !== null)
+      ) {
         closeEntry(hostId, { forgetPrimedHost: false, preserveAcquisitions: false })
       }
     },
@@ -312,7 +341,14 @@ export function RpcClientProvider({ children }: { children: ReactNode }) {
   )
 
   const selectors = useMemo(
-    () => createHostClientSelectors(storeRef.current, pendingOpensRef.current),
+    () =>
+      createHostClientSelectors(
+        storeRef.current,
+        pendingOpensRef.current,
+        userDisconnectedRef.current,
+        primedHostsRef.current,
+        disabledAutoConnectHostsRef.current
+      ),
     []
   )
 
@@ -321,53 +357,34 @@ export function RpcClientProvider({ children }: { children: ReactNode }) {
       subscribeHostStateListener(stateListenersRef.current, hostId, listener),
     []
   )
-
   const getAllClients = useCallback(() => listHostClients(storeRef.current), [])
-
   const subscribeAllHosts = useCallback(
     (listener: () => void) => subscribeAllHostListener(allHostsListenersRef.current, listener),
     []
   )
 
   // Close all clients on provider unmount. Empty deps: [closeEntry] would let Fast Refresh tear down all live sockets.
-  useEffect(() => {
-    const store = storeRef.current
-    return () => {
-      pendingOpensRef.current.cancelAll()
-      retrySchedulerRef.current?.cancelAll()
-      acquisitionsRef.current.clearAll()
-      manualDemandRef.current.clear()
-      pendingAcquisitionsRef.current.clear()
-      for (const [hostId] of store) {
-        closeEntry(hostId, { forgetPrimedHost: true, preserveAcquisitions: false })
-      }
-    }
-  }, [])
+  useEffect(() => () => clearHostClientProviderState(lifecycleRefs(), closeEntry), [])
 
   // Use OS revival signals to recover live sessions without restart.
-  useEffect(() => {
-    return subscribeConnectionRevivalTriggers((reason) => {
-      for (const hostId of pendingAcquisitionsRef.current.keys()) {
-        retrySchedulerRef.current?.expedite(hostId)
-      }
-      for (const [hostId, entry] of storeRef.current) {
-        recordConnectionRevival(hostId, reason)
-        try {
-          entry.client.notifyForeground(reason)
-        } catch {
-          // One broken physical session must not block recovery for other hosts.
-        }
-      }
-      publishConnectionRevival(reason)
-    })
-  }, [])
+  useEffect(
+    () =>
+      subscribeConnectionRevivalTriggers((reason) => {
+        reviveHostClientEntries(
+          pendingAcquisitionsRef.current,
+          retrySchedulerRef.current,
+          storeRef.current,
+          reason,
+          recordConnectionRevival,
+          canDialHost
+        )
+        publishConnectionRevival(reason)
+      }),
+    []
+  )
 
   // Flush failed log writes before background suspension can prevent another append.
-  useEffect(() => {
-    return subscribeConnectionLogBackgroundFlush(() => {
-      void connectionLogStore.flush()
-    })
-  }, [])
+  useEffect(() => subscribeConnectionLogBackgroundFlush(() => void connectionLogStore.flush()), [])
 
   const value = useMemo<RpcClientContextValue>(
     () => ({
@@ -380,8 +397,6 @@ export function RpcClientProvider({ children }: { children: ReactNode }) {
       forgetHostClient,
       disconnectHostClient,
       ...selectors,
-      getKnownState: (hostId) =>
-        userDisconnectedRef.current.has(hostId) ? 'disconnected' : selectors.getKnownState(hostId),
       subscribeHostState,
       getAllClients,
       subscribeAllHosts,
