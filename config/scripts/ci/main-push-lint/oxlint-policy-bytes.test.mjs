@@ -84,7 +84,7 @@ describe('main-push lint policy bytes', { timeout: GIT_TEST_TIMEOUT_MS }, () => 
         policies: [
           {
             paths: [],
-            why: 'm/.oxlintrc.json points at a path that is not valid UTF-8, so its scope is linted on every push'
+            why: 'm/.oxlintrc.json points at a path that is not valid UTF-8, so every push schedules its scope for linting'
           }
         ]
       })
@@ -126,7 +126,9 @@ describe('main-push lint policy bytes', { timeout: GIT_TEST_TIMEOUT_MS }, () => 
       expect(await planPlumbed(origin, base, head)).toMatchObject({
         dirs: ['.'],
         policies: [
-          { why: '1 config path(s) are not valid UTF-8, so the whole tree is linted on every push' }
+          {
+            why: '1 config path(s) are not valid UTF-8, so the plan includes the whole tree on every push'
+          }
         ]
       })
     })
@@ -142,7 +144,9 @@ describe('main-push lint policy bytes', { timeout: GIT_TEST_TIMEOUT_MS }, () => 
       expect(await planPlumbed(origin, base, head)).toMatchObject({
         dirs: ['.'],
         policies: [
-          { why: '1 changed config path(s) are not valid UTF-8, so the whole tree is linted' }
+          {
+            why: '1 changed config path(s) are not valid UTF-8, so the plan includes the whole tree'
+          }
         ]
       })
       // Control: deleting an ordinary file at such a path changes no policy.

@@ -126,13 +126,14 @@ if (paths.includes('big.ts')) { process.stdout.write('x'.repeat(100_000)) } else
     const [long, , pathless] = out.split('\n')
     expect(Buffer.byteLength(long)).toBeLessThan(10 * 1024)
     expect(long).toContain('more characters')
-    expect(pathless).toBe('::error title=r::m')
+    expect(pathless).toMatch(/^::error title=r::p+…p+ \[61ec9a9a3abb\]:1:1: m$/)
   })
 
   it('cites only the unfinished-run details the log really holds', () => {
     const incomplete = Array.from({ length: 11 }, (_, index) => ({
       files: [`f${index}.ts`],
-      reason: 'exit code 2',
+      ran: false,
+      reason: 'could not run oxlint',
       output: 'boom'
     }))
     let logged
@@ -151,11 +152,14 @@ if (paths.includes('big.ts')) { process.stdout.write('x'.repeat(100_000)) } else
       range: 'a..b',
       scope: 's',
       candidates: 11,
+      policies: [{ why: 'config changed' }],
+      dirs: ['.'],
       linted: 0,
       diagnostics: [],
       incomplete,
       loggedIncomplete: logged
     })
+    expect(summary).not.toContain('the whole scope it governs is linted')
     expect(summary).toContain(
       '6 more group(s) of unlinted paths are not shown here; the step log lists none of the 11.'
     )
@@ -179,6 +183,46 @@ if (paths.includes('big.ts')) { process.stdout.write('x'.repeat(100_000)) } else
     expect(out).toContain('diagnostic line, outside the shared budget')
     expect(out.match(/^::error /gm)).toHaveLength(31)
     expect(out).toContain('69 more error annotation(s) were omitted.')
+  })
+
+  it('keeps distinct locations and a common path identifier across bounded reports', () => {
+    const files = ['a', 'b'].map(
+      (tag) => `${'base/'.repeat(220)}${tag}${'/subdir'.repeat(60)}/index.ts`
+    )
+    const diagnostics = files.map((file) => ({
+      file,
+      line: 37,
+      col: 9,
+      rule: 'eslint(no-debugger)',
+      message: 'Unexpected debugger'
+    }))
+    const log = captureStdout(() => reportDiagnostics(diagnostics, 2, createReporter({})))
+    const summary = renderLintSummary({
+      range: 'a..b',
+      scope: 's',
+      candidates: 2,
+      diagnostics,
+      linted: 2,
+      incomplete: []
+    })
+    const attribution = renderAttributionSummary(
+      files.map((file) => ({ file, description: 'commit' }))
+    )
+    const ids = [
+      ...log.matchAll(/\[([a-f0-9]{12})\]:37:9 eslint\(no-debugger\) Unexpected debugger/g)
+    ]
+    expect(new Set(ids.map((match) => match[1])).size).toBe(2)
+    for (const [, id] of ids) {
+      expect(summary).toContain(`&#91;${id}&#93;&#58;37&#58;9`)
+      expect(attribution).toContain(id)
+    }
+  })
+
+  it('keeps non-BMP path characters intact at the attribution cell boundary', () => {
+    const file = `${'𠮷'.repeat(1_200)}/a.js`
+    const summary = renderAttributionSummary([{ file, description: 'commit' }])
+    expect(summary.isWellFormed()).toBe(true)
+    expect(summary).toContain('/a.js</code>')
   })
 
   it('names how many rows the log really holds when the summary leaves some out', () => {
