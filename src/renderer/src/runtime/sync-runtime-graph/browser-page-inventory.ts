@@ -41,11 +41,14 @@ export function buildBrowserPageInventory(
         certificateFailure: null
       })
     }
+    const inferredRuntimeEnvId = workspace.clientHost?.desktopOnly
+      ? null
+      : inputs.browserRuntimeEnvironmentId
     for (const page of pages ?? []) {
       if (
         page.docLocation ||
         isDocPreviewUrl(page.url) ||
-        getBrowserPageRuntimeEnvironmentId(page, inputs.browserRuntimeEnvironmentId)
+        getBrowserPageRuntimeEnvironmentId(page, inferredRuntimeEnvId)
       ) {
         continue
       }

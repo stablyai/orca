@@ -11,8 +11,10 @@ import { startMobileEndpointLifecycle } from './mobile-endpoint-lifecycle'
 import { watchHostRevocation } from './host-revocation-watch'
 import {
   setHostPairingRefused,
-  setHostReachesOffLan
+  setHostReachesOffLan,
+  setHostUsesRelay
 } from '../../host-descriptors/direct-pairing-installations'
+import { clearPersistedHostInstallation } from '../../host-descriptors/host-descriptor-persistence'
 import { isTailscaleEndpoint } from '../../../../src/shared/remote-runtime/remote-runtime-tailscale-hint'
 import { createUndialableDirectClient, skipsDirectEndpoint } from './undialable-direct-endpoint'
 import { readvertiseOnPageChange } from './mobile-runtime-capability-negotiation'
@@ -50,6 +52,7 @@ export function openHostLogicalClient(
   }
 
   setHostReachesOffLan(host.id, host.relay !== undefined || isTailscaleEndpoint(host.endpoint))
+  setHostUsesRelay(host.id, host.relay !== undefined)
   const endpointLifecycle = startMobileEndpointLifecycle(logical, host, onLog)
   let wasBackgrounded = AppState.currentState === 'background'
   endpointLifecycle.setForeground(
@@ -77,6 +80,7 @@ export function openHostLogicalClient(
     setKeptBotsRevoked(host.id, revoked)
     setHostPairingRefused(host.id, revoked)
     if (revoked) {
+      void clearPersistedHostInstallation(host.id)
       void store.wipeHost(host.id, ['cache']).catch(() => undefined)
     }
   })

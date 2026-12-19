@@ -467,6 +467,7 @@
     "hostStatus": {
       "continuedOutside": "このチャットの外で続けられました。",
       "continuedOutsideRewound": "このチャットの外で続けられました。上の以前の返信は、この会話の履歴にはもうありません。",
+      "continuedInNewHome": "新しいホームチャットで続けられました。",
       "antigravityOutdated": "Antigravity CLI が 1.5.15 より古いため、このチャットがアイドル状態になるとバックグラウンドのサブ Agentが停止される可能性があり、終了したバックグラウンドコマンドは次のメッセージを送るまで表示されないことがあります。\"agy update\" を実行してから、新規チャットを開始してください。",
       "antigravityUpdated": "Antigravity CLI を更新しました。新しいバージョンを使うには新規チャットを開始してください。",
       "historyItemTooLarge": "チャットのこの部分は大きすぎるため表示できません。",
@@ -507,6 +508,10 @@
     "nativeChatProse": {
       "attachedImage": "添付画像",
       "openImageHint": "画像をフルサイズで開きます。",
+      "imageUnavailable": "画像を読み込めませんでした",
+      "imageRetry": "画像を読み込めませんでした · タップして再試行",
+      "imageLoading": "画像を読み込み中…",
+      "retryImageHint": "画像の読み込みを再試行します",
       "pastedImage": "貼り付けた画像",
       "imageCount": "{{count}} 枚の画像"
     },
@@ -542,7 +547,14 @@
       "task": "タスク",
       "scheduling": "スケジュール中",
       "scheduled": "スケジュール済み",
-      "opensDetails": "詳細を開く"
+      "opensDetails": "詳細を開く",
+      "loadedSkill": "スキル「{{value0}}」を読み込みました",
+      "checkingSubagents": "サブ Agent を確認中",
+      "checkedSubagents": "サブ Agent を確認しました",
+      "stoppingSubagent": "サブ Agent を停止中",
+      "stoppedSubagent": "サブ Agent を停止しました",
+      "stoppingSubagents": "すべてのサブ Agent を停止中",
+      "stoppedSubagents": "すべてのサブ Agent を停止しました"
     },
     "nativeChatUserMessageFold": {
       "loadFailed": "メッセージ全文を再取得",
@@ -573,6 +585,10 @@
       "accountSwitch": "このターンは {{from}} のまま完了します。次のメッセージでは {{to}} を使用します。",
       "antigravityNativeAccountChanged": "Antigravity のネイティブアカウントが変更されました。agy を起動する前に「アカウント」でアカウントを選び直してください。",
       "accountNotMoved": "このチャットを {{to}} に移せませんでした: {{reason}}",
+      "accountSwitchFromUnknown": "このターンは切り替え前のアカウントで完了します。次のメッセージでは {{to}} を使用します。",
+      "accountSwitchToUnknown": "このターンは {{from}} で完了します。次のメッセージでは選択したアカウントを使用します。",
+      "accountSwitchBothUnknown": "このターンは切り替え前のアカウントで完了します。次のメッセージでは選択したアカウントを使用します。",
+      "accountNotMovedToUnknown": "このチャットを選択したアカウントに移せませんでした: {{reason}}",
       "modelFallback": "Claudeがモデルを切り替えました: {{from}} → {{to}}。",
       "signIn": "サインイン",
       "signInHint": "このチャットを実行しているコンピューターでターミナルを開きます",
@@ -676,6 +692,8 @@
       "editInChatBox": "編集内容はチャット入力欄にあります。",
       "queueChangedMove": "キューが変更されました。もう一度メッセージの移動を試してください。",
       "reconnectToEdit": "編集するには再接続してください。",
+      "couldNotSend": "送信できませんでした",
+      "couldNotSendRetryAfterTurn": "送信できませんでした · このターンの終了後に再試行してください",
       "sendFailedWaitForAgent": "送信できませんでした — Agent の完了後に「送信」をタップして再試行してください",
       "stoppedBeforeSent": "送信前に停止されました"
     },
@@ -928,7 +946,22 @@
       "windowWeeklyModel": "モデル別の週間",
       "switchAccount": "アカウントを切り替え",
       "accounts": "アカウント",
-      "accountUnavailable": "このチャットは別のアカウントに移せません。別の Agent に引き継いでください。"
+      "accountUnavailable": "このチャットは別のアカウントに移せません。別の Agent に引き継いでください。",
+      "title": "使用量の上限",
+      "titleSession": "セッションの上限",
+      "titleWeekly": "週間の上限",
+      "titleWeeklyModel": "モデル別の週間上限",
+      "titleCredits": "追加使用量の上限",
+      "metaReset": "リセット済み",
+      "metaResets": "{{time}} にリセット",
+      "metaLimitedAccount": "{{account}} · {{time}}",
+      "autoContinue": "自動再開",
+      "autoContinueAt": "{{time}} に自動再開",
+      "autoContinueFailed": "自動再開の設定を変更できませんでした。もう一度お試しください。",
+      "providerAccounts": "{{agent}} アカウント",
+      "providerAccountsNote": "このコンピュータ上のすべての {{agent}} チャットで使用するアカウントが変わります。",
+      "accountOutUntil": "上限に到達 · {{time}} に再開可能",
+      "accountPercentUsed": "{{value}}% 使用済み"
     },
     "useImageUpload": {
       "attachFailed": "添付に失敗しました。",
@@ -985,7 +1018,10 @@
         "message": "メッセージ",
         "handedOff": "引き継ぎ済み",
         "task": "タスク"
-      }
+      },
+      "agentWorker": "{{agent}} ワーカー",
+      "openChat": "チャットを開く",
+      "openWorker": "ワーカーを開く"
     },
     "newChat": {
       "busy": "別のチャットまたはターミナルを開いています。少し待ってから、{{agent}} で新しいチャットを開始し直してください。",
@@ -1614,7 +1650,9 @@
       "planUpdated": "プランを更新",
       "tool": "1 件のツール",
       "tools": "{{value0}} 件のツール",
-      "failed": "{{value0}} 件失敗"
+      "failed": "{{value0}} 件失敗",
+      "worker": "ワーカー 1 件",
+      "workers": "ワーカー {{value0}} 件"
     },
     "toolSheet": {
       "failed": "失敗",
@@ -1630,7 +1668,36 @@
       "copyAnswer": "回答をコピー",
       "headOnly": "先頭のみ表示しています。残りを読み込むには再度開いてください。",
       "asked": "依頼",
-      "answer": "回答"
+      "answer": "回答",
+      "taskResult": "バックグラウンドタスク"
+    },
+    "liveRail": {
+      "title": "現在実行中",
+      "failedSection": "失敗",
+      "planSection": "計画",
+      "planProgress": "{{value1}} 件中 {{value0}} 件完了",
+      "tasksSection": "バックグラウンドで実行中",
+      "workersSection": "ワーカー",
+      "stopAll": "すべて停止",
+      "asks": "要確認：{{value0}}",
+      "working": "作業中",
+      "failed": "失敗",
+      "failedCount": "{{count}} 件失敗",
+      "needsYou": "対応が必要",
+      "needYouCount": "{{count}} 件の対応が必要",
+      "running": "実行中",
+      "commandCount_one": "コマンド {{count}} 件",
+      "commandCount_other": "コマンド {{count}} 件",
+      "taskCount_one": "タスク {{count}} 件",
+      "taskCount_other": "タスク {{count}} 件",
+      "workerCount_one": "ワーカー {{count}} 件",
+      "workerCount_other": "ワーカー {{count}} 件"
+    },
+    "liveLine": {
+      "waitingOnCommands_one": "コマンド {{count}} 件の完了待ち",
+      "waitingOnCommands_other": "コマンド {{count}} 件の完了待ち",
+      "waitingOnTasks_one": "バックグラウンドタスク {{count}} 件の完了待ち",
+      "waitingOnTasks_other": "バックグラウンドタスク {{count}} 件の完了待ち"
     }
   },
   "common": {
@@ -1957,7 +2024,9 @@
       "noProjectsYet": "まだプロジェクトがありません"
     },
     "newWorktreeModal": {
-      "remoteRepository": "リモートリポジトリ"
+      "remoteRepository": "リモートリポジトリ",
+      "agentDetectionFailed": "インストール済みの Agent を確認できませんでした",
+      "agentDetectionPending": "インストール済みの Agent を確認中…"
     },
     "newWorktreeModalDrawers": {
       "agent": "Agent",
@@ -2834,6 +2903,10 @@
       "emptyFile": "空のファイル",
       "imageLabel": "{{title}} の画像"
     },
+    "filePreviewShare": {
+      "preparing": "共有するファイルを準備中…",
+      "retry": "共有を再試行"
+    },
     "filePreviewEditableSource": {
       "editorLabel": "{{title}} のエディター"
     },
@@ -2987,7 +3060,10 @@
       "usage": "使用状況",
       "agents": "Agent",
       "bots": "Bots",
-      "chooseComputer": "{{desktop}}、別のデスクトップを選択"
+      "chooseComputer": "{{desktop}}、別のデスクトップを選択",
+      "more": "その他",
+      "activity": "アクティビティ",
+      "sessions": "セッション"
     },
     "usage": {
       "active": "使用中",
@@ -3049,13 +3125,17 @@
       "newBot": "新規ボット",
       "workspaces": "ワークスペース",
       "agents": "Agent",
-      "noResults": "「{{query}}」に一致するボット、ワークスペース、Agent はありません。",
-      "hint": "すべてのコンピューターのボット、ワークスペース、Agent を検索します。"
+      "noResults": "「{{query}}」に一致する Bots、ワークスペース、Agent はありません。",
+      "hint": "すべてのコンピュータの Bots、ワークスペース、Agent を検索します。"
     },
     "start": {
       "title": "新規作成",
       "sideChatWith": "サイドチャットを始める",
-      "allBots": "すべてのボット"
+      "allBots": "すべての Bots"
+    },
+    "more": {
+      "tasksNeedsComputer": "コンピュータに接続すると、そのタスクを確認できます",
+      "settings": "設定"
     }
   },
   "hooks": {
@@ -3144,6 +3224,8 @@
       "terminals_other": "{{count}} 件のターミナル",
       "upToDate": "最新",
       "alreadyCurrent": "Orca は最新バージョンです",
+      "olderThanClient": "このアプリより古い",
+      "olderThanHost": "{{host}} より古い",
       "serverUpdateAnyway": "それでも {{server}} を更新しますか？",
       "updateAnyway": "それでも更新",
       "notNow": "後で",
@@ -4334,7 +4416,8 @@
       "securing": "接続を保護中"
     },
     "routeScreen": {
-      "openingWorkspace": "ワークスペースを開いています…"
+      "openingWorkspace": "ワークスペースを開いています…",
+      "openingItem": "アイテムを開いています"
     },
     "sheets": {
       "browser": "ブラウザ",
@@ -7140,16 +7223,10 @@
       "actions": "「{{title}}」の操作",
       "workers_one": "{{count}} 件のワーカー",
       "workers_other": "{{count}} 件のワーカー",
-      "noMatches": "「{{query}}」に一致する Agent はありません",
-      "emptyTitle": "実行中の Agent はありません",
-      "emptyBody": "いずれかのワークスペースで Agent を開始すると、ここに表示されます。",
       "unread": "未読",
       "hideWorkers": "{{workers}} を非表示",
       "showWorkers": "{{workers}} を表示",
-      "pairComputer": "コンピュータとペアリングすると、そのコンピュータの Agent がここに表示されます。",
       "noComputerTitle": "接続中のコンピュータはありません",
-      "noComputerBody": "コンピュータが接続されると、Agent がここに表示されます。",
-      "loading": "Agent を読み込み中…",
       "showMore": "さらに {{shown}} 件を表示",
       "remaining": "残り {{left}} 件",
       "showMoreWorkspaces_one": "さらに {{count}} 件のワークスペースを表示",
@@ -7186,9 +7263,6 @@
       "markAllRead": "すべて既読にする",
       "clearFinished": "完了済みをクリア",
       "more": "その他"
-    },
-    "search": {
-      "placeholder": "Agent を検索"
     },
     "sections": {
       "needsYou": "確認が必要",
@@ -8089,6 +8163,7 @@
         "copyLink": "リンクをコピー",
         "copyPath": "パスをコピー",
         "fileOutside": "{{path}} はこのボットのフォルダーにありません",
+        "fileInOtherWorkspace": "{{path}} はこの bot のフォルダーにありません。ファイルがあるワークスペースの「ファイル」から開いてください。",
         "automation": "オートメーション",
         "automationOn": "この項目のために Agent を起こします",
         "watchingPr": "PR #{{number}} を監視中"
@@ -9782,7 +9857,7 @@
       "noBotsYet": "ボットはまだありません。",
       "offline": "オフライン",
       "offEnd": "{{host}} のボットはオフです。",
-      "readFailed": "{{host}} のボットを読み込めませんでした。下に引いて再試行してください。",
+      "readFailed": "{{host}} の Bots を読み込めませんでした。下に引いて再試行してください。",
       "updateToSee": "ボットを表示するには、{{host}} の Orca を更新してください。",
       "showMore": "さらに {{count}} 件を表示",
       "showMoreBots_other": "さらに {{count}} 件のボットを表示",
@@ -9798,7 +9873,7 @@
     "section": {
       "title": "Bots",
       "summary": "{{title}}、ボット {{total}} 件、対応が必要 {{attention}} 件、未読 {{unread}} 件、作業中 {{working}} 件",
-      "loadingStatus": "ボットを読み込み中…",
+      "loadingStatus": "Bots を読み込み中…",
       "loadingShort": "読み込み中…",
       "newBot": "新規ボット",
       "reorderTitle": "ボットを並べ替え",
@@ -10097,5 +10172,51 @@
     "claudeUnrenderableContent": "Claude から、Orca がまだ表示できないコンテンツが送信されました",
     "commandNotStarted": "コマンドはまだ開始されていません。",
     "piDialogTooLarge": "Pi が大きすぎるダイアログ、または同時に開けるダイアログの上限を超える要求を行ったため、Orca がキャンセルしました。"
+  },
+  "activity": {
+    "access": {
+      "title": "{{person}} さんが {{bot}} に質問しようとしています"
+    },
+    "options": {
+      "localClear": "この端末では消去しました。他の端末との同期は確認できませんでした。",
+      "clearRead": "既読をクリア"
+    },
+    "empty": {
+      "itemsFailed": "一部の bot アイテムを読み込めませんでした",
+      "retry": "再試行",
+      "caughtUp": "新しいアクティビティはありません",
+      "pairComputer": "コンピュータをペアリングすると、そのアクティビティがここに表示されます。",
+      "loading": "アクティビティを読み込み中…",
+      "noComputerBody": "コンピュータが接続されると、ここにアクティビティが表示されます。",
+      "noUnread": "未読のアクティビティはありません",
+      "body": "対応が必要な Agent、完了したターン、bot からの依頼がここに表示されます。"
+    },
+    "filter": {
+      "unread": "未読"
+    }
+  },
+  "homeSessions": {
+    "search": "セッションを検索",
+    "noMatches": "“{{query}}” に一致するセッションはありません",
+    "emptyTitle": "セッションはまだありません",
+    "pairComputer": "コンピュータをペアリングすると、そのセッションがここに表示されます。",
+    "loading": "セッションを読み込み中…",
+    "noComputerBody": "コンピュータが接続されると、セッションがここに表示されます。",
+    "emptyBody": "Agent を開始すると、そのセッションがここに表示されます。",
+    "segments": {
+      "workspaces": "ワークスペース"
+    }
+  },
+  "homeWorkspaces": {
+    "groupByComputer": "コンピュータ",
+    "noMatches": "“{{query}}” に一致するワークスペースはありません",
+    "emptyTitle": "ワークスペースがありません",
+    "pairComputer": "コンピュータをペアリングすると、そのワークスペースがここに表示されます。",
+    "loading": "ワークスペースを読み込み中…",
+    "noComputerBody": "コンピュータが接続されると、ワークスペースがここに表示されます。",
+    "filteredTitle": "このフィルターに一致するワークスペースはありません",
+    "clearFilters": "フィルターをクリア",
+    "emptyBody": "ワークスペースを作成すると、ここに表示されます。",
+    "search": "ワークスペースを検索"
   }
 }

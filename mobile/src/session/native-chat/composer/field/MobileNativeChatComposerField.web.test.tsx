@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import { act, useState } from 'react'
+import { act, useRef, useState } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
@@ -20,8 +20,11 @@ vi.mock('./MobileNativeChatComposerAllocation', () => ({
 vi.mock('../../../../platform/keyboard/keyboard-occlusion', () => ({
   useKeyboardOcclusion: () => occlusion
 }))
-import { Keyboard } from 'react-native'
+import { Keyboard, View, type HostInstance } from 'react-native'
+import { primaryModifierKey } from '../../../../platform/keyboard/primary-modifier-key'
+import type { NativeChatSteerChordHold } from '../../../../../../src/shared/native-chat/input/composer/use-native-chat-steer-chord-preview'
 import { MobileNativeChatComposerField } from './MobileNativeChatComposerField.web'
+import { useMobileNativeChatSteerChordPreview } from './use-mobile-native-chat-steer-chord-preview.web'
 
 const roots: Root[] = []
 afterEach(() => {
@@ -34,7 +37,11 @@ afterEach(() => {
 
 function mount(opts: {
   initialValue?: string
-  onKeyboardSubmit?: (value: string, setValue: (v: string) => void) => void
+  onKeyboardSubmit?: (
+    value: string,
+    setValue: (v: string) => void,
+    hold: NativeChatSteerChordHold
+  ) => void
   onWebPaste?: (event: ClipboardEvent) => void
   onBlur?: () => void
   rewrite?: (next: string) => { value: string; caret: number } | null
@@ -49,25 +56,44 @@ function mount(opts: {
     const [scope, setScopeState] = useState('tab-a')
     const [selection, setSelection] = useState<{ start: number; end: number } | undefined>()
     const [, setTick] = useState(0)
+    const groupRef = useRef<HostInstance>(null)
+    const steerChord = useMobileNativeChatSteerChordPreview({
+      root: groupRef,
+      value,
+      draftScopeKey: scope,
+      attachmentCount: 0,
+      structured: null,
+      agent: null,
+      snapshot: undefined,
+      followUp: { action: 'steer', offersChoice: true },
+      steerHead: { steers: () => true, run: () => true, interrupts: false, light: () => {} },
+      pickerOpen: false,
+      sendAlternate: () => {}
+    })
     ;[setVal, setScope, bump] = [setValue, setScopeState, () => setTick((n) => n + 1)]
     return (
-      <MobileNativeChatComposerField
-        value={value}
-        selection={selection}
-        skillToken={null}
-        draftScopeKey={scope}
-        onChangeText={(next) => {
-          const r = opts.rewrite?.(next)
-          setValue(r ? r.value : next)
-          if (r) {
-            setSelection({ start: r.caret, end: r.caret })
+      <View ref={groupRef}>
+        <MobileNativeChatComposerField
+          value={value}
+          selection={selection}
+          skillToken={null}
+          draftScopeKey={scope}
+          onChangeText={(next) => {
+            const r = opts.rewrite?.(next)
+            setValue(r ? r.value : next)
+            if (r) {
+              setSelection({ start: r.caret, end: r.caret })
+            }
+          }}
+          onSelectionChange={() => setSelection(undefined)}
+          onKeyboardSubmit={
+            opts.onKeyboardSubmit &&
+            (() => opts.onKeyboardSubmit?.(value, setValue, steerChord.hold))
           }
-        }}
-        onSelectionChange={() => setSelection(undefined)}
-        onKeyboardSubmit={opts.onKeyboardSubmit && (() => opts.onKeyboardSubmit?.(value, setValue))}
-        onWebPaste={opts.onWebPaste}
-        onBlur={opts.onBlur}
-      />
+          onWebPaste={opts.onWebPaste}
+          onBlur={opts.onBlur}
+        />
+      </View>
     )
   }
   act(() => root.render(<Harness />))
@@ -175,5 +201,56 @@ describe('MobileNativeChatComposerField.web', () => {
 
     Keyboard.dismiss()
     expect([document.activeElement === editor, onBlur.mock.calls.length]).toEqual([false, 1])
+  })
+
+  it('keeps the chord hold spent across a Samsung-Hangul mid-composition queue until the hold ends', () => {
+    const onBlur = vi.fn()
+    const actions: string[] = []
+    const { editor } = mount({
+      initialValue: 'abc',
+      onBlur,
+      onKeyboardSubmit: (current, clear, hold) => {
+        if (current.trim() !== '') {
+          hold.spend()
+          actions.push(`queue:${current}`)
+          clear('')
+          return
+        }
+        if (!hold.spent()) {
+          actions.push('steer-head')
+        }
+      }
+    })
+    const modKey = primaryModifierKey()
+    const modFlag = modKey === 'Meta' ? { metaKey: true } : { ctrlKey: true }
+    const press = (init: KeyboardEventInit) =>
+      act(() => {
+        editor.dispatchEvent(
+          new KeyboardEvent('keydown', { bubbles: true, cancelable: true, ...init })
+        )
+      })
+
+    editor.focus()
+    startComp(editor, '한')
+    editor.firstChild!.textContent = 'abc한'
+
+    // Mid-Hangul Mod+Enter queues and runs endActiveComposition's marked synthetic blur/refocus without ending the hold.
+    press({ key: modKey, ...modFlag })
+    press({ key: 'Enter', keyCode: 13, ...modFlag, isComposing: true })
+    expect([
+      document.activeElement === editor,
+      onBlur.mock.calls.length,
+      editor.textContent
+    ]).toEqual([true, 0, ''])
+
+    press({ key: 'Enter', ...modFlag })
+    expect(actions).toEqual(['queue:abc한'])
+
+    // Window blur ends the hold so the next empty Mod+Enter steers once.
+    act(() => {
+      window.dispatchEvent(new Event('blur'))
+    })
+    press({ key: 'Enter', ...modFlag })
+    expect(actions).toEqual(['queue:abc한', 'steer-head'])
   })
 })
