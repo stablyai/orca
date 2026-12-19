@@ -28,6 +28,7 @@ import stripeLogo from '@/assets/connector-brands/stripe.svg'
 import supabaseLogo from '@/assets/connector-brands/supabase.svg'
 import telegramLogo from '@/assets/connector-brands/telegram.svg'
 import todoistLogo from '@/assets/connector-brands/todoist.svg'
+import tregLogo from '@/assets/connector-brands/treg.svg'
 import vercelLogo from '@/assets/connector-brands/vercel.svg'
 import zapierLogo from '@/assets/connector-brands/zapier.svg'
 import { DiscordIcon } from '../../icons/DiscordIcon'
@@ -76,6 +77,7 @@ const BRANDS: Readonly<Record<string, BotAppBrand>> = {
   atlassian: { logo: atlassianLogo },
   notion: { logo: notionLogo },
   stripe: { logo: stripeLogo },
+  treg: { logo: tregLogo, whiteMark: true },
   clickup: { logo: clickupLogo },
   airtable: { logo: airtableLogo },
   todoist: { logo: todoistLogo },

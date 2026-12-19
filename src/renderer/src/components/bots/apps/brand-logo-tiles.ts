@@ -24,6 +24,7 @@ export const LOGO_TILES: {
     context7: '#007a55',
     neon: '#000000',
     supabase: '#1c1c1c',
+    treg: '#1a1a1a',
     granola: '#b2c248',
     intercom: DARK_TILE
   },
