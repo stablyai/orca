@@ -59,6 +59,8 @@ export class ActivityMarkRegistry {
   /** Readers at or below this revision may have missed a dropped deletion; they get a reset. */
   private floor = 0
   private readonly revisionByKey = new Map<string, number>()
+  private ackSeq = 0
+  private readonly ackVersionByPaneKey = new Map<string, number>()
   private current: ActivityMarks
   /** The store's records as last read, so an unchanged store is not diffed again. */
   private seen: Partial<Record<ActivityMarkField, unknown>> = {}
@@ -111,6 +113,20 @@ export class ActivityMarkRegistry {
     return this.current
   }
 
+  /** Monotonic sequence of the latest non-stale read write for `paneKey`, including equal-value writes. */
+  ackVersion(paneKey: string): number {
+    this.refresh(this.readStoreMarks())
+    return this.ackVersionByPaneKey.get(paneKey) ?? 0
+  }
+
+  private noteAck(key: string, value: number | null): void {
+    if (value === null) {
+      this.ackVersionByPaneKey.delete(key)
+    } else {
+      this.ackVersionByPaneKey.set(key, ++this.ackSeq)
+    }
+  }
+
   /**
    * Applies a device's per-key changes; values are capped at this host's clock. `live`: the panes this host's
    * window has open, sent near the cap; eviction never picks one (nor a key just written).
@@ -121,6 +137,11 @@ export class ActivityMarkRegistry {
     }
     // Main's pane remaps write state.ui directly, without a change notice.
     this.refresh(this.readStoreMarks())
+    for (const [key, value] of Object.entries(patch.acknowledgedAgentsByPaneKey ?? {})) {
+      if (value === null || value >= (this.current.acknowledgedAgentsByPaneKey[key] ?? 0)) {
+        this.noteAck(key, value)
+      }
+    }
     const { marks, applied } = applyActivityMarkPatch(this.current, patch, Date.now())
     if (!isActivityMarkPatchEmpty(applied)) {
       const updates: Partial<PersistedUIState> = {}
@@ -222,8 +243,11 @@ export class ActivityMarkRegistry {
     this.revision += 1
     const paneKeys = new Set<string>()
     for (const field of ACTIVITY_MARK_FIELDS) {
-      for (const key of Object.keys(changed[field] ?? {})) {
+      for (const [key, value] of Object.entries(changed[field] ?? {})) {
         paneKeys.add(key)
+        if (field === 'acknowledgedAgentsByPaneKey') {
+          this.noteAck(key, value)
+        }
         const id = trackedKey(field, key)
         this.revisionByKey.delete(id)
         this.revisionByKey.set(id, this.revision)

@@ -31,7 +31,13 @@ it('holds the turn in view on unread, preserves newer reads and manual marks, an
   vi.setSystemTime(2000)
   await r.call('owner-phone', 'agentActivity.mark', {
     patch: {
-      acknowledgedAgentsByPaneKey: { 'p:1': 2000, 's:1': 1000, 'l:1': 1000, 'm:1': 2000 },
+      acknowledgedAgentsByPaneKey: {
+        'p:1': 2000,
+        's:1': 1000,
+        'e:1': 2000,
+        'l:1': 1000,
+        'm:1': 2000
+      },
       manuallyUnreadTurnsByPaneKey: { 'k:1': 2500 }
     }
   })
@@ -43,7 +49,7 @@ it('holds the turn in view on unread, preserves newer reads and manual marks, an
   wireStatusRows(r.runtime, () => rows)
   vi.spyOn(r.runtime, 'applyAgentPaneActivity').mockImplementation(async () => {
     await r.call('owner-desk', 'agentActivity.mark', {
-      patch: { acknowledgedAgentsByPaneKey: { 's:1': 2000 } }
+      patch: { acknowledgedAgentsByPaneKey: { 's:1': 2000, 'e:1': 2000 } }
     })
     vi.setSystemTime(2005)
     rows = [{ paneKey: 'p:1', state: 'working', stateStartedAt: 2500, receivedAt: 2500 }]
@@ -53,12 +59,17 @@ it('holds the turn in view on unread, preserves newer reads and manual marks, an
     throw new Error('agent_activity_needs_desktop_window')
   })
   await r.call('owner-phone', 'agentActivity.setRead', {
-    paneKeys: ['p:1', 's:1', 'l:1', 'm:1', 'k:1'],
+    paneKeys: ['p:1', 's:1', 'e:1', 'l:1', 'm:1', 'k:1'],
     read: false,
     upToTimestamp: 1500
   })
   const ui = r.profile.getUI()
-  expect(ui.acknowledgedAgentsByPaneKey).toEqual({ 's:1': 2000, 'l:1': 2005, 'm:1': 2000 })
+  expect(ui.acknowledgedAgentsByPaneKey).toEqual({
+    's:1': 2000,
+    'e:1': 2000,
+    'l:1': 2005,
+    'm:1': 2000
+  })
   expect(ui.manuallyUnreadTurnsByPaneKey).toEqual({ 'p:1': 1500, 'k:1': 2500 })
 })
 

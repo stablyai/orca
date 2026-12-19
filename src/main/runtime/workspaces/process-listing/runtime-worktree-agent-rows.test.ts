@@ -208,6 +208,7 @@ describe('worktree.ps rows with no desktop window', () => {
       [PANE, { ...row(PANE, state, 900), ...opts }],
       ...(opts.parentInSources ? ([['lead:1', row('lead:1', 'done', 800)]] as const) : [])
     ])
+    const kv = (k: string, v?: number) => (v === undefined ? {} : { [k]: v })
     attachRuntimeWorktreeAgentRows({
       summaries: new Map([['repo::/w', summary]]),
       rowSources,
@@ -216,12 +217,12 @@ describe('worktree.ps rows with no desktop window', () => {
       getSummary: () => summary,
       agentList: opts.agentList ?? null,
       hostMarks: marks && {
-        acknowledgedAgentsByPaneKey: marks.read === undefined ? {} : { [PANE]: marks.read },
+        acknowledgedAgentsByPaneKey: kv(PANE, marks.read),
         activityClearedAtByPaneKey: {
-          ...(marks.cleared === undefined ? {} : { [PANE]: marks.cleared }),
-          ...(marks.parentCleared === undefined ? {} : { 'lead:1': marks.parentCleared })
+          ...kv(PANE, marks.cleared),
+          ...kv('lead:1', marks.parentCleared)
         },
-        manuallyUnreadTurnsByPaneKey: marks.manual === undefined ? {} : { [PANE]: marks.manual }
+        manuallyUnreadTurnsByPaneKey: kv(PANE, marks.manual)
       }
     })
     return summary.agents?.find((r) => r.paneKey === PANE)?.activity

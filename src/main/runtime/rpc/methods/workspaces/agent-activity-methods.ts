@@ -28,9 +28,9 @@ import {
   type AgentAttentionTurn
 } from '../../../../../shared/agent-status/presentation/agent-turn-unread'
 
-function readActivityMarks(runtime: { requireStore: () => RuntimeStore }): ActivityMarks | null {
+function activityMarksRegistry(runtime: { requireStore: () => RuntimeStore }) {
   try {
-    return activityMarkRegistryForStore(runtime.requireStore())?.marks() ?? null
+    return activityMarkRegistryForStore(runtime.requireStore())
   } catch {
     return null
   }
@@ -139,7 +139,8 @@ function windowlessUnreadPatch(
   paneKeys: readonly string[],
   requestedAt: number,
   marks: ActivityMarks,
-  ackBefore: ReadonlyMap<string, number>,
+  ackVersionBefore: ReadonlyMap<string, number>,
+  ackVersionNow: (paneKey: string) => number,
   turnOf: (paneKey: string) => number | undefined,
   upToTimestamp?: number
 ): ActivityMarkPatch {
@@ -150,8 +151,10 @@ function windowlessUnreadPatch(
     if (upToTimestamp !== undefined && turn !== undefined && turn > upToTimestamp) {
       continue
     }
-    const ackNow = marks.acknowledgedAgentsByPaneKey[key] ?? 0
-    if (ackNow > requestedAt || ackNow > (ackBefore.get(key) ?? 0)) {
+    if (
+      (marks.acknowledgedAgentsByPaneKey[key] ?? 0) > requestedAt ||
+      ackVersionNow(key) > (ackVersionBefore.get(key) ?? 0)
+    ) {
       continue
     }
     acknowledged[key] = null
@@ -195,15 +198,15 @@ export const AGENT_ACTIVITY_METHODS = [
         ...(params.upToTimestamp !== undefined ? { upToTimestamp: params.upToTimestamp } : {})
       }
       const canMarkUnreadWithoutWindow = !params.read && ownsHostReadMarks(context.callerScope)
-      // The turns and acks in view when asked: reads or turns arriving while waiting must not be clobbered.
+      // The turns and read versions in view when asked: reads or turns arriving while waiting must not be clobbered.
       const turnOf = canMarkUnreadWithoutWindow
         ? agentTurnsOf(context.runtime, params.paneKeys)
         : undefined
-      const initialAcks = canMarkUnreadWithoutWindow
-        ? readActivityMarks(context.runtime)?.acknowledgedAgentsByPaneKey
-        : undefined
-      const ackBefore = initialAcks
-        ? new Map(params.paneKeys.map((key) => [key, initialAcks[key] ?? 0]))
+      const initialRegistry = canMarkUnreadWithoutWindow
+        ? activityMarksRegistry(context.runtime)
+        : null
+      const ackVersionBefore = initialRegistry
+        ? new Map(params.paneKeys.map((key) => [key, initialRegistry.ackVersion(key)]))
         : undefined
       await applyOrMarkWithoutWindow(context, change, (requestedAt, marks) =>
         // Read up to the turn the phone showed; the host clamps to its own clock either way.
@@ -218,7 +221,8 @@ export const AGENT_ACTIVITY_METHODS = [
                 params.paneKeys,
                 requestedAt,
                 marks,
-                ackBefore ?? new Map(),
+                ackVersionBefore ?? new Map(),
+                (key) => requireActivityMarks(context.runtime).ackVersion(key),
                 turnOf ?? (() => undefined),
                 params.upToTimestamp
               )
