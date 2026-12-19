@@ -48,6 +48,8 @@ export default defineConfig({
   ],
   define: {
     ORCA_BUILD_COMMIT: JSON.stringify(resolveBuildSourceCommit()),
+    // Paired web clients never ask; the host's own desktop does.
+    ORCA_AGENT_HOOK_CONSENT_ACTIVE: 'false',
     ...darkBuildDefines()
   },
   resolve: {

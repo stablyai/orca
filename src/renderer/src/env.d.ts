@@ -141,6 +141,8 @@ declare module 'monaco-editor/esm/vs/editor/browser/widget/diffEditor/utils/edit
 declare global {
   /** Full commit the build was made from, stamped by the renderer build. */
   const ORCA_BUILD_COMMIT: string
+  /** Substituted from agent-hook-consent-switch.ts so an off build emits no consent chunk. */
+  const ORCA_AGENT_HOOK_CONSENT_ACTIVE: boolean | undefined
   var MonacoEnvironment:
     | {
         getWorker(workerId: string, label: string): Worker

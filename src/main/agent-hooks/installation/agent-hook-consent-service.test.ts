@@ -532,4 +532,65 @@ describe('AgentHookConsentService state machine', () => {
     ).toEqual({ status: 'error', error: { stage: 'consent_write', code: 'invalid_request' } })
     expect(pluginMem.store.getSettings().agentHookConsent).toEqual({ opencode: 'granted' })
   })
+
+  it('lets the card retry a granted install and decline only the failed agent under install-all', async () => {
+    const mem = createTestStore({ agentHookAdmission: AGENT_HOOK_BIRTH_ADMISSION })
+    const installs: AgentHookTarget[][] = []
+    const removed: AgentHookTarget[] = []
+    const svc = new AgentHookConsentService(mem.store, {
+      active: true,
+      detectPresence: async () => ({}),
+      installManaged: async (_s, opts) => {
+        const agents = opts?.agents ?? []
+        installs.push([...agents])
+        return agents.map((agent): AgentHookInstallStatus => ({
+          agent,
+          state: agent === 'claude' ? 'error' : 'installed',
+          failureKind: agent === 'claude' ? 'parse' : undefined,
+          configPath: join(testHome, `.${agent}`, 'settings.json'),
+          managedHooksPresent: agent !== 'claude',
+          detail: null
+        }))
+      },
+      removeManaged: async (opts) => {
+        removed.push(...(opts?.agents ?? []))
+        return []
+      }
+    })
+    const offer = await svc.offer('claude', CARD_CTX)
+    if (offer.status !== 'offer') {
+      throw new Error(`expected an offer, got ${offer.status}`)
+    }
+    const all = await svc.answer({
+      choice: 'install_all',
+      agent: 'claude',
+      revision: offer.revision,
+      context: CARD_CTX
+    })
+    if (all.status !== 'answered') {
+      throw new Error(`expected answered, got ${all.status}`)
+    }
+    const retry = await svc.answer({
+      choice: 'install',
+      agent: 'claude',
+      revision: all.snapshot.revision,
+      context: CARD_CTX
+    })
+    if (retry.status !== 'answered') {
+      throw new Error(`expected answered, got ${retry.status}`)
+    }
+    expect(installs.at(-1)).toEqual(['claude'])
+    expect(mem.store.getSettings().agentHookConsent).toBeUndefined()
+    const decline = await svc.answer({
+      choice: 'settings_remove',
+      agent: 'claude',
+      revision: retry.snapshot.revision,
+      context: CARD_CTX
+    })
+    expect(decline.status).toBe('answered')
+    expect(removed).toEqual(['claude'])
+    expect(mem.store.getSettings().agentHookPrompt).toBe('all')
+    expect(isAgentHookInstallAllowed(mem.store.getSettings(), 'claude', true)).toBe(false)
+    expect(isAgentHookInstallAllowed(mem.store.getSettings(), 'codex', true)).toBe(true)
+  })
 })

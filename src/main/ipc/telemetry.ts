@@ -16,6 +16,8 @@ import {
 } from '../../shared/telemetry/telemetry-event-classification'
 import type { EventName, EventProps } from '../../shared/telemetry/telemetry-event-classification'
 import type { OptInVia } from '../../shared/telemetry/schemas/telemetry-property-schemas'
+import { isAgentHookConsentProfile } from '../../shared/agent-hook-listener/configuration/agent-hook-consent'
+import { AGENT_HOOK_CONSENT_RENDERER_SURFACES } from '../../shared/agent-hook-listener/configuration/agent-hook-consent-contract'
 
 // Derive consent provenance synchronously from pre-mutation settings.
 let storeRef: Store | null = null
@@ -24,8 +26,6 @@ let bannerInitializedStore: Store | null = null
 const MAIN_OWNED_TELEMETRY_EVENTS = new Set<EventName>([
   'agent_dashboard_enabled',
   'agent_hook_consent_error',
-  'agent_hook_consent_prompt_action',
-  'agent_hook_consent_prompt_shown',
   'agent_hook_install_failed',
   'agent_hook_install_result',
   'agent_hook_profile_checked',
@@ -117,14 +117,37 @@ export function registerTelemetryHandlers(store: Store): void {
     if (MAIN_OWNED_TELEMETRY_EVENTS.has(eventName)) {
       return false
     }
-    if (eventName === 'agent_dashboard_active') {
+    const isConsentPrompt =
+      eventName === 'agent_hook_consent_prompt_shown' ||
+      eventName === 'agent_hook_consent_prompt_action'
+    if (eventName === 'agent_dashboard_active' || eventName === 'agent_hook_consent_prompt_shown') {
       const window = BrowserWindow.fromWebContents(event.sender)
       if (!window || window.isDestroyed() || !window.isVisible() || window.isMinimized()) {
         return false
       }
     }
     // Inject cohort only where declared; strict event schemas reject extra fields.
-    const baseProps = (props ?? {}) as Record<string, unknown>
+    let baseProps = (props ?? {}) as Record<string, unknown>
+    if (isConsentPrompt) {
+      const surface = baseProps.surface
+      if (
+        // oxlint-disable-next-line unicorn/no-typeof-undefined -- undeclared outside electron-vite builds; a bare read throws.
+        (typeof ORCA_AGENT_HOOK_CONSENT_ACTIVE !== 'undefined' &&
+          !ORCA_AGENT_HOOK_CONSENT_ACTIVE) ||
+        !storeRef ||
+        !isAgentHookConsentProfile(storeRef.getSettings()) ||
+        !AGENT_HOOK_CONSENT_RENDERER_SURFACES.some((allowed) => allowed === surface)
+      ) {
+        return false
+      }
+      // Main stamps the arm so a renderer cannot forge it.
+      baseProps = {
+        ...baseProps,
+        agent_hook_consent_rollout_v1: 'unassigned',
+        agent_hook_consent_active: true,
+        host_kind: 'local'
+      }
+    }
     const withRepoCohort = isCohortExtendedEvent(eventName)
       ? { ...baseProps, ...getCohortAtEmit() }
       : baseProps

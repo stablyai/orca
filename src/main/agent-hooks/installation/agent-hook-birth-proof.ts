@@ -89,7 +89,10 @@ function trackAgentHookBirthProof(proof: Promise<void>): Promise<void> {
 
 export type BirthProofStore = {
   profileBornThisLoad: boolean
-  updateSettings: (updates: { agentHookAdmission: AgentHookAdmission }) => unknown
+  updateSettings: (
+    updates: { agentHookAdmission: AgentHookAdmission },
+    options: { notifyListeners: true }
+  ) => unknown
 }
 
 export type BirthProofAdoptOptions = {
@@ -228,7 +231,11 @@ export function startAgentHookBirthProof(
       console.log(`[agent-hooks] new-profile check: existing hooks ${footprint}`)
       if (result === 'absent') {
         try {
-          store.updateSettings({ agentHookAdmission: AGENT_HOOK_BIRTH_ADMISSION })
+          // Notify so the renderer can mount the hooks question without a reload.
+          store.updateSettings(
+            { agentHookAdmission: AGENT_HOOK_BIRTH_ADMISSION },
+            { notifyListeners: true }
+          )
         } catch (error) {
           emit(durationMs, { outcome: 'unknown', reason: 'store_write_failed' }, { error })
           throw error

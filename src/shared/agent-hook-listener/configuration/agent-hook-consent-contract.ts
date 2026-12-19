@@ -148,4 +148,5 @@ export const isChoiceAllowedForConsentSurface = (
 ): boolean =>
   surface === 'settings'
     ? choice === 'install' || choice === 'settings_remove'
-    : choice !== 'settings_remove'
+    : // The card's failed state declines only the agents it just tried to install.
+      choice !== 'settings_remove' || surface === 'desktop_card'

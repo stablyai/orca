@@ -264,6 +264,7 @@ export const electronViteConfig: UserConfig = {
     cacheDir: resolve('.cache/vite/renderer'),
     define: {
       ORCA_BUILD_COMMIT: ORCA_BUILD_COMMIT_LITERAL,
+      ORCA_AGENT_HOOK_CONSENT_ACTIVE: JSON.stringify(AGENT_HOOK_CONSENT_ACTIVE),
       ...DARK_BUILD_DEFINES
     },
     resolve: {
@@ -293,9 +294,7 @@ export const electronViteConfig: UserConfig = {
     worker: {
       format: 'es',
       plugins: () => [createInlinedWasmAssetsPlugin(), createPierreDiffsShikiStubPlugin()],
-      rollupOptions: {
-        output: { charset: 'ascii' }
-      }
+      rollupOptions: { output: { charset: 'ascii' } }
     },
     build: {
       manifest: true,

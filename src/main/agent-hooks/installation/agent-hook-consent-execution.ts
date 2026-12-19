@@ -158,19 +158,21 @@ export function planConsentAnswer(
   }
   if (choice === 'install') {
     const fromSettings = req.context.surface === 'settings'
-    if (
-      fromSettings
-        ? !isAgentStatusHooksEnabledForAgent(s, agent)
-        : !isConsentQuestionOpen(s, agent, dismissed)
-    ) {
+    if (!isAgentStatusHooksEnabledForAgent(s, agent)) {
       return null
     }
-    return {
-      patch:
-        fromSettings && isAgentHookInstallAllowed(s, agent, active)
-          ? null
-          : { agentHookConsent: withAgentHookConsent(s.agentHookConsent, [agent], 'granted') }
+    // Why the card too: its Try again reruns an install the user already allowed.
+    if (
+      (fromSettings || req.context.surface === 'desktop_card') &&
+      isAgentHookInstallAllowed(s, agent, active)
+    ) {
+      return { patch: null }
     }
+    return fromSettings || isConsentQuestionOpen(s, agent, dismissed)
+      ? {
+          patch: { agentHookConsent: withAgentHookConsent(s.agentHookConsent, [agent], 'granted') }
+        }
+      : null
   }
   const granted = isAgentHookInstallAllowed(s, agent, active)
   return granted || readAgentHookConsent(s, agent) === 'declined'

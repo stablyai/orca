@@ -119,9 +119,10 @@ it('records a new profile only when pristine across Orca roots and local agent f
   expect(pendingAgentHookBirthProof()).toBe(proof)
   await proof
   expect(pendingAgentHookBirthProof()).toBeNull()
-  expect(updateSettings).toHaveBeenCalledExactlyOnceWith({
-    agentHookAdmission: { version: 2, state: 'new' }
-  })
+  expect(updateSettings).toHaveBeenCalledExactlyOnceWith(
+    { agentHookAdmission: { version: 2, state: 'new' } },
+    { notifyListeners: true }
+  )
 })
 
 it('stays legacy and writes nothing when the local footprint reader finds an existing hook', async () => {
@@ -413,9 +414,10 @@ it('adopts login-shell homes before reading footprint and holds launches until s
   await proof
   await launch
   expect(order).toEqual(['adopt', 'read', 'hooks', 'launch'])
-  expect(updateSettings).toHaveBeenCalledExactlyOnceWith({
-    agentHookAdmission: { version: 2, state: 'new' }
-  })
+  expect(updateSettings).toHaveBeenCalledExactlyOnceWith(
+    { agentHookAdmission: { version: 2, state: 'new' } },
+    { notifyListeners: true }
+  )
   // With no pending check, a launch runs synchronously.
   expect(runSyncOrAfterAgentHookBirthProof(() => 'now')).toBe('now')
 })
