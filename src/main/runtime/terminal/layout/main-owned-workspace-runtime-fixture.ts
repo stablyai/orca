@@ -104,6 +104,11 @@ export async function setupMainOwnedWorkspace(
       ) =>
         store
           .runDurableMutation(() => {
+            // As the Store: a command refused at commit time changes and persists nothing.
+            if (run.admit && !run.admit([current])) {
+              const refused = { ok: false as const, code: 'tab_not_found' as const }
+              return { value: { value: refused, session: null }, persist: false }
+            }
             const live = { ...run.live, visibility: run.visibility }
             const change = applyCommandToSession(
               resolveHostId(hostIds[0]),
