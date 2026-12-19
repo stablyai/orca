@@ -4,6 +4,8 @@ import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { isMac } from '@/app-shell/chrome/app-window-chrome'
 import { translate } from '@/i18n/i18n'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
+import { copyClipboardText } from '@/lib/clipboard/copy-clipboard-text'
+import { copyLinkText } from '@/lib/clipboard/copy-link-text'
 import {
   buildSearchUrl,
   DEFAULT_SEARCH_ENGINE,
@@ -175,7 +177,7 @@ function buildMenuSections(
       ),
       item(
         t('auto.components.browser.pane.BrowserPane.efb0e8f7f3', 'Copy Link Address'),
-        () => void window.api.ui.writeClipboardText(linkUrl)
+        () => void copyLinkText(linkUrl)
       )
     ])
   }
@@ -212,7 +214,7 @@ function buildMenuSections(
         : []),
       item(
         t('auto.components.browser.pane.BrowserPane.copyImageAddress', 'Copy Image Address'),
-        () => void window.api.ui.writeClipboardText(image.url)
+        () => void copyLinkText(image.url)
       )
     ])
   }
@@ -225,7 +227,11 @@ function buildMenuSections(
             // Why: copy the native selection directly, bypassing pages that suppress copy via oncopy handlers.
             item(
               t('auto.components.browser.pane.BrowserPane.2a4c4b8e1f', 'Copy'),
-              () => void window.api.ui.writeClipboardText(selectionText)
+              () =>
+                void copyClipboardText({
+                  text: selectionText,
+                  failureMessage: t('browser.grabToast.copyFailed', "Couldn't copy")
+                })
             )
           ]),
       item(
@@ -268,7 +274,7 @@ function buildMenuSections(
       ),
       item(
         t('auto.components.browser.pane.BrowserPane.1b179ab561', 'Copy Page URL'),
-        () => void window.api.ui.writeClipboardText(pageUrl)
+        () => void copyLinkText(pageUrl)
       )
     ])
   }
