@@ -53,6 +53,7 @@ export function useStatusBarController(floatingTerminalOpen: boolean) {
     useAppStoreKey('usagePercentageDisplay')
   )
   const statusBarUsageMode = normalizeStatusBarUsageMode(useAppStoreKey('statusBarUsageMode'))
+  const statusBarShowBothQuotas = useAppStoreKey('statusBarShowBothQuotas') === true
   const [usageMenuOpen, setUsageMenuOpen] = useState(false)
   const usageMenuFocusHandoff = useStatusBarMenuFocusHandoff()
   const statusBarVisible = useAppStoreKey('statusBarVisible')
@@ -304,6 +305,7 @@ export function useStatusBarController(floatingTerminalOpen: boolean) {
     showResourceUsage,
     showSsh,
     statusBarItems,
+    statusBarShowBothQuotas,
     statusBarUsageMode,
     toggleStatusBarItem,
     usageMachine,

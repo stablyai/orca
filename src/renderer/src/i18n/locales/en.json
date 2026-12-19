@@ -12830,6 +12830,8 @@
             "c5b9f8d1e3": "xai",
             "usagePercentageDisplayTitle": "Usage percentages",
             "usagePercentageDisplayDescription": "Show usage as a percentage used or remaining.",
+            "statusBarShowBothQuotasTitle": "Show both quotas",
+            "statusBarShowBothQuotasDescription": "In Compact view, show the session and weekly percentages instead of only the tightest quota.",
             "zcodeUsageDescription": "Show ZCode Coding Plan quota usage in the status bar.",
             "zcode": "zcode",
             "zai": "zai",

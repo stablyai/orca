@@ -57,6 +57,8 @@ export function mergeWebUIState(
     statusBarUsageMode: normalizeStatusBarUsageMode(
       safeUpdates.statusBarUsageMode ?? base.statusBarUsageMode
     ),
+    statusBarShowBothQuotas:
+      (safeUpdates.statusBarShowBothQuotas ?? base.statusBarShowBothQuotas) === true,
     statusBarUsageFormat: normalizeStatusBarUsageFormat(
       safeUpdates.statusBarUsageFormat ?? base.statusBarUsageFormat
     )

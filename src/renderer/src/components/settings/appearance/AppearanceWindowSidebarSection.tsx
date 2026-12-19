@@ -23,6 +23,10 @@ import {
   getUsagePercentageDisplayEntry,
   USAGE_PERCENTAGE_DISPLAY_SETTING_ID
 } from './appearance-usage-percentage-search'
+import {
+  getStatusBarShowBothQuotasEntry,
+  STATUS_BAR_SHOW_BOTH_QUOTAS_SETTING_ID
+} from './appearance-status-bar-show-both-quotas-search'
 
 import { LeftSidebarAppearanceSetting } from './LeftSidebarAppearanceSetting'
 import { getStatusBarUsageFormatEntry } from './appearance-status-bar-usage-format-search'
@@ -64,10 +68,13 @@ export function AppearanceWindowSidebarSection({
   const toggleStatusBarItem = appStoreActions.toggleStatusBarItem
   const usagePercentageDisplay = useAppStoreKey('usagePercentageDisplay')
   const setUsagePercentageDisplay = appStoreActions.setUsagePercentageDisplay
+  const statusBarShowBothQuotas = useAppStoreKey('statusBarShowBothQuotas')
+  const setStatusBarShowBothQuotas = appStoreActions.setStatusBarShowBothQuotas
   const recordFeatureInteraction = appStoreActions.recordFeatureInteraction
   const setWorktreeCardMode = appStoreActions.setWorktreeCardMode
   const visibleStatusBarToggles = useAvailableStatusBarToggles(getStatusBarToggles())
   const usagePercentageDisplayEntry = getUsagePercentageDisplayEntry()
+  const statusBarShowBothQuotasEntry = getStatusBarShowBothQuotasEntry()
   const statusBarUsageFormatEntry = getStatusBarUsageFormatEntry()
   const statusBarUsageFormat = useAppStoreKey('statusBarUsageFormat')
   const setStatusBarUsageFormat = appStoreActions.setStatusBarUsageFormat
@@ -88,6 +95,7 @@ export function AppearanceWindowSidebarSection({
   })
   const statusBarControlMatches =
     matchesSettingsSearch(searchQuery, usagePercentageDisplayEntry) ||
+    matchesSettingsSearch(searchQuery, statusBarShowBothQuotasEntry) ||
     matchesSettingsSearch(searchQuery, statusBarUsageFormatEntry) ||
     visibleStatusBarToggles.some((toggle) =>
       matchesSettingsSearch(searchQuery, {
@@ -188,6 +196,20 @@ export function AppearanceWindowSidebarSection({
                     ]}
                   />
                 }
+              />
+            </SearchableSetting>
+
+            <SearchableSetting
+              id={STATUS_BAR_SHOW_BOTH_QUOTAS_SETTING_ID}
+              title={statusBarShowBothQuotasEntry.title}
+              description={statusBarShowBothQuotasEntry.description}
+              keywords={statusBarShowBothQuotasEntry.keywords}
+            >
+              <SettingsSwitchRow
+                label={statusBarShowBothQuotasEntry.title}
+                description={statusBarShowBothQuotasEntry.description}
+                checked={statusBarShowBothQuotas}
+                onChange={setStatusBarShowBothQuotas}
               />
             </SearchableSetting>
 
