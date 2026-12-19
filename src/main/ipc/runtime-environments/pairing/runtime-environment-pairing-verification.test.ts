@@ -117,9 +117,13 @@ describe('pairing verification cancellation', () => {
         await new Promise((_resolve, reject) => {
           controller.signal.addEventListener(
             'abort',
-            () => reject(Object.assign(new Error('The operation was aborted.'), { name: 'AbortError' })),
+            () =>
+              reject(
+                Object.assign(new Error('The operation was aborted.'), { name: 'AbortError' })
+              ),
             { once: true }
           )
+          queueMicrotask(() => controller.abort())
         })
         return { ok: true, result: HOST_STATUS }
       }
