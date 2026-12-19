@@ -14,13 +14,15 @@ export async function startFileWatcher(
     throw new Error(`File watcher target is not a regular file: ${path}`)
   }
   let ended = false
+  let ready = false
+  let startupError: Error | null = null
   const watch = watchFileAcrossReplacement(
     path,
     (type) => {
       if (ended) {
         return
       }
-      if (type !== 'delete') {
+      if (type !== 'delete' && watch.isBound()) {
         onEvents([{ type: 'update', path }])
         return
       }
@@ -30,12 +32,23 @@ export async function startFileWatcher(
       void flush().then(() => onError(WATCHER_ROOT_DELETED))
     },
     (error) => {
+      if (!ready) {
+        startupError ??= error
+        return
+      }
       if (!ended) {
         ended = true
+        void watch.close()
         onError(error.message)
       }
     }
   )
+  ready = true
+  if (!watch.isBound()) {
+    ended = true
+    await watch.close()
+    throw startupError ?? new Error(WATCHER_ROOT_DELETED)
+  }
   return {
     unsubscribe: () => {
       ended = true

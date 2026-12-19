@@ -25,7 +25,7 @@ export type RestoredPaneTrigger = {
   launchToken?: string
   /** A layout command's start (Restart, wake, startPane): the command already ruled on a spent start. */
   byLayoutCommand?: true
-  /** Record the replacement terminal as this pane's window start (used by restartPane). */
+  /** restartPane's start: records the replacement as this pane's window start and replaces a launch's pane rather than waiting on it. */
   trackAsWindowStart?: true
   /** The local Codex terminal a Restart stopped: its replacement moves accounts only after its exit. */
   replacesPtyId?: string

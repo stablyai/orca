@@ -312,7 +312,7 @@
     "@xterm/headless": "6.1.0-beta.338",
     "@xterm/xterm": "6.1.0-beta.340",
     "agent-browser": "0.45.0",
-    "bun": "1.4.5",
+    "bun": "1.5.0",
     "chardet": "2.2.0",
     "class-variance-authority": "^0.7.1",
     "clsx": "^2.1.1",

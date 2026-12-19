@@ -38,6 +38,7 @@ import { initializeMainProcessI18nAndMenu } from './main-window/main-process-i18
 import { installPreviewProtocolHandlers } from './preview-protocol-handlers'
 import { shouldLoadRealtimeSchedulingGuard } from './linux-runtime/linux-rttime-limit'
 import type { MainProcessRuntimeLaunchOptions } from './runtime-startup/main-process-runtime-launch'
+import { getWindowsNotificationAppUserModelId } from '../notifications/windows-notification-app-user-model-id'
 
 /**
  * Starts desktop main when `ORCA_DESKTOP_CORE_OWNER=backend`: skips main's Store and runtime,
@@ -92,7 +93,7 @@ export async function initializeBackendOwnedMainProcessReady(
     throw new Error('Development identity is unavailable')
   }
   if (process.platform === 'win32') {
-    app.setAppUserModelId(app.isPackaged ? identity.appUserModelId : process.execPath)
+    app.setAppUserModelId(getWindowsNotificationAppUserModelId())
   }
   scheduleWindowsToastActivatorRegistration()
   app.setName(identity.appName)
@@ -215,6 +216,7 @@ export async function initializeBackendOwnedMainProcessReady(
   if (i18nResult.status === 'rejected') {
     throw i18nResult.reason
   }
+  visibility.refresh()
   if (mainWinResult.status === 'rejected') {
     throw mainWinResult.reason
   }
