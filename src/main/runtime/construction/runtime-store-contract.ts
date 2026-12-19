@@ -115,6 +115,7 @@ export type RuntimeStore = {
   applyEditorFileRenamesAcrossPartitions?: Store['applyEditorFileRenamesAcrossPartitions']
   getSshRemotePtyLeases?: Store['getSshRemotePtyLeases']
   getUI?: Store['getUI']
+  getActivityMarkRecords?: Store['getActivityMarkRecords']
   onUIChanged?: Store['onUIChanged']
   updateUI?: Store['updateUI']
   recordFeatureInteraction?: Store['recordFeatureInteraction']

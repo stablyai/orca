@@ -892,7 +892,13 @@
       "scheduling": "예약 중",
       "scheduled": "예약됨",
       "opensDetails": "세부 정보 열기",
-      "loadedSkill": "{{value0}} 스킬을 불러왔습니다"
+      "loadedSkill": "{{value0}} 스킬을 불러왔습니다",
+      "checkingSubagents": "하위 에이전트 확인 중",
+      "checkedSubagents": "하위 에이전트 확인함",
+      "stoppingSubagent": "하위 에이전트 중지 중",
+      "stoppedSubagent": "하위 에이전트 중지함",
+      "stoppingSubagents": "모든 하위 에이전트 중지 중",
+      "stoppedSubagents": "모든 하위 에이전트 중지함"
     },
     "nativeChatUserMessageFold": {
       "loadFailed": "전체 메시지 다시 불러오기",
@@ -3181,7 +3187,6 @@
       "versions": "{{installed}} → {{latest}}",
       "addsModels": "{{versions}} · {{models}} 추가",
       "update": "업데이트",
-      "commandCopied": "명령이 복사됨",
       "commandNotCopied": "명령을 복사하지 못함",
       "title": "업데이트",
       "updateAll": "모두 업데이트",
@@ -7624,7 +7629,6 @@
         "install": "{{workspace}}에 아직 Orca가 설치되지 않았습니다. Linear 관리자가 모두를 위해 한 번 설치하면 됩니다.",
         "copyForAdmin": "관리자용 링크 복사",
         "installing": "설치를 기다리는 중…",
-        "copied": "링크를 복사했습니다.",
         "connectTitle": "Linear 연결",
         "close": "닫기",
         "tryIt": "아무 Linear 이슈에서 사용해 보세요",
@@ -7847,7 +7851,6 @@
       "orcaAccount": "Orca 계정",
       "folder": "폴더",
       "copyPath": "경로 복사",
-      "pathCopied": "경로 복사됨",
       "withAccess": "{{service}}: 접근 가능한 사람 {{people}}명",
       "requests_one": "요청 {{count}}건",
       "requests_other": "요청 {{count}}건",

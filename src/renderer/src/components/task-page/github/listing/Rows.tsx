@@ -33,6 +33,7 @@ import {
 import { Tooltip, TooltipTrigger, TooltipContent } from '@/components/ui/tooltip'
 import { useIntlLocale, useTranslate } from '@/i18n/use-translate'
 import { TaskPageGitHubWorkItemStateBadge } from '@/components/task-page/github/listing/task-page-github-work-item-status-badge'
+import { TaskPageGitHubBlockedBadge } from '@/components/task-page/github/listing/task-page-github-blocked-badge'
 import RepoBadgeLabel from '@/components/repo/RepoBadgeLabel'
 import { GHAssigneesCell } from './AssigneesCell'
 import { PRReviewCell } from '../pull-requests/ReviewCell'
@@ -172,6 +173,7 @@ export function TaskPageGitHubRows({
                       className="shrink-0 px-1.5 py-0"
                     />
                   ) : null}
+                  <TaskPageGitHubBlockedBadge item={item} />
                   {selectedRepos.length > 1 && itemRepo ? (
                     // Why: disambiguate rows in the merged multi-repo list; a single-repo view doesn't need it.
                     <RepoBadgeLabel

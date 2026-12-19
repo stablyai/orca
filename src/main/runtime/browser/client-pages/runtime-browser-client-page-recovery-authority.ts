@@ -5,7 +5,7 @@ import type {
 } from '../../../../shared/browser/client-hosting/browser-client-host-protocol'
 import { isRestoredClientHostedBrowserPlacement } from './client-hosted-browser-page-persistence'
 
-/** Retained pages match client identity across generations. Restored pages match paired device because client ids rotate per process.
+/** Retained pages match paired device and client identity across generations. Restored pages match paired device.
  * Device matching prevents another or revoked/re-paired device from inheriting tabs; unmatched rows stay host-absent and closeable. */
 export function isRecoverableByLease(
   page: RuntimeBrowserClientPage,
@@ -15,6 +15,7 @@ export function isRecoverableByLease(
     return page.pairedDeviceId === lease.pairedDeviceId
   }
   return (
+    page.pairedDeviceId === lease.pairedDeviceId &&
     page.placement.browserHostClientId === lease.browserHostClientId &&
     page.placement.browserHostGeneration <= lease.browserHostGeneration
   )

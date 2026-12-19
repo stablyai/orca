@@ -336,7 +336,6 @@
       "versions": "{{installed}} → {{latest}}",
       "addsModels": "{{versions}} · adds {{models}}",
       "update": "Update",
-      "commandCopied": "Command copied",
       "commandNotCopied": "Couldn’t copy the command",
       "title": "Updates",
       "updateAll": "Update all",
@@ -4355,7 +4354,13 @@
       "scheduling": "Scheduling",
       "scheduled": "Scheduled",
       "opensDetails": "Opens its details",
-      "loadedSkill": "Loaded {{value0}} skill"
+      "loadedSkill": "Loaded {{value0}} skill",
+      "checkingSubagents": "Checking on subagents",
+      "checkedSubagents": "Checked on subagents",
+      "stoppingSubagent": "Stopping a subagent",
+      "stoppedSubagent": "Stopped a subagent",
+      "stoppingSubagents": "Stopping all subagents",
+      "stoppedSubagents": "Stopped all subagents"
     },
     "nativeChatUserMessageFold": {
       "showLess": "Show less",
@@ -6774,7 +6779,6 @@
       "orcaAccount": "Orca account",
       "folder": "Folder",
       "copyPath": "Copy path",
-      "pathCopied": "Path copied",
       "copyFailed": "Couldn’t copy",
       "withAccess": "{{service}} {{people}} with access",
       "requests_one": "{{count}} request",
@@ -8961,7 +8965,6 @@
         "install": "Orca is not installed in {{workspace}} yet. A Linear admin installs it once for everyone.",
         "copyForAdmin": "Copy admin link",
         "installing": "Waiting for the install…",
-        "copied": "Link copied.",
         "connectTitle": "Connect Linear",
         "close": "Close",
         "tryIt": "Try it on any Linear issue",
@@ -9814,6 +9817,9 @@
           "antigravityNoQuotaReportedExit": "Antigravity usage is not available. The Antigravity CLI did not report a quota (exit {{code}}).",
           "antigravitySignedOut": "Antigravity usage is not available. Sign in with `agy` to report this account’s quota.",
           "antigravityRefreshCancelled": "Antigravity usage refresh was cancelled.",
+          "antigravityCliTooOld": "Antigravity usage needs agy {{minVersion}} or newer (found {{detectedVersion}}). Update the agy CLI to show quota in the status bar.",
+          "antigravityCliVersionUnreadable": "Antigravity usage is unavailable because the agy CLI version could not be read. Update agy to {{minVersion}} or newer.",
+          "antigravityUnifiedSessionCliTooOld": "Antigravity usage needs agy {{minVersion}} or newer for the active unified session (found {{detectedVersion}}). Run `agy update` to show accurate quota.",
           "zcodeAccountChanged": "ZCode Coding Plan account changed during refresh"
         }
       },

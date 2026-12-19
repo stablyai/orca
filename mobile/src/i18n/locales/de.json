@@ -548,7 +548,13 @@
       "scheduling": "Wird geplant",
       "scheduled": "Geplant",
       "opensDetails": "Öffnet Details",
-      "loadedSkill": "Skill „{{value0}}“ geladen"
+      "loadedSkill": "Skill „{{value0}}“ geladen",
+      "checkingSubagents": "Prüfe Unteragenten",
+      "checkedSubagents": "Unteragenten geprüft",
+      "stoppingSubagent": "Stoppe einen Unteragenten",
+      "stoppedSubagent": "Einen Unteragenten gestoppt",
+      "stoppingSubagents": "Stoppe alle Unteragenten",
+      "stoppedSubagents": "Alle Unteragenten gestoppt"
     },
     "nativeChatUserMessageFold": {
       "loadFailed": "Ganze Nachricht erneut laden",
@@ -3185,7 +3191,6 @@
       "versions": "{{installed}} → {{latest}}",
       "addsModels": "{{versions}} · neu: {{models}}",
       "update": "Aktualisieren",
-      "commandCopied": "Befehl kopiert",
       "commandNotCopied": "Befehl konnte nicht kopiert werden",
       "title": "Updates",
       "updateAll": "Alle aktualisieren",
@@ -7365,7 +7370,6 @@
       "orcaAccount": "Orca-Konto",
       "folder": "Ordner",
       "copyPath": "Pfad kopieren",
-      "pathCopied": "Pfad kopiert",
       "withAccess": "{{service}}: {{people}} mit Zugriff",
       "requests_one": "{{count}} Anfrage",
       "requests_other": "{{count}} Anfragen",
@@ -9644,7 +9648,6 @@
         "install": "Orca ist in {{workspace}} noch nicht installiert. Ein Linear-Admin installiert es einmal für alle.",
         "copyForAdmin": "Admin-Link kopieren",
         "installing": "Warten auf die Installation…",
-        "copied": "Link kopiert.",
         "connectTitle": "Linear verbinden",
         "close": "Schließen",
         "tryIt": "In jedem Linear-Issue ausprobieren",
