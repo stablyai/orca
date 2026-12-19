@@ -48,6 +48,8 @@ export type JournalSqlStorePreparation = JournalAutomaticAnswers & {
   forkInstall?: JournalForkInstall
   facts?: Omit<JournalWriterHostFacts, 'identity'>
   receipt?: JournalOperationReceipt
+  /** Host-only recheck after asynchronous receipt staging, before submitting the writer command. */
+  assertBeforeWrite?: () => void
   /** Adopt host facts staged by prepare only after the writer acknowledges their commit. */
   settle?: (commit: JournalWriterCommit | undefined) => void
 }
@@ -185,6 +187,7 @@ export class SqlAgentSessionJournal extends SqlJournalAppends {
           }
           staged = await preparation.receipt.stage(context)
         }
+        preparation.assertBeforeWrite?.()
         const command = {
           target: this.target,
           operation,

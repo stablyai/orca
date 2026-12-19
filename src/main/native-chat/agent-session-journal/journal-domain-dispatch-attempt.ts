@@ -70,6 +70,29 @@ export function latestJournalDomainFamilyAttempt(
   return latest?.message_id === messageId
 }
 
+export function retainedDispatchHandover(
+  operation: JournalDomainDispatchOperation,
+  { handover, admission, submission }: JournalDomainSubmissionAttempt
+): JournalDomainSubmissionAttempt['handover'] {
+  const { input } = operation
+  if (
+    operation.kind === 'dispatch' &&
+    input.state === 'rejected' &&
+    input.ownerBlockedBeforeEnqueue === true &&
+    !input.recovered &&
+    !input.answeredInTurn &&
+    input.rejection.kind === 'accountSwitchInProgress' &&
+    input.rejection.neverReachedAgent === true &&
+    submission.dispatchState === 'pending' &&
+    admission.writerTarget &&
+    admission.familyId === submission.queuedMessageId &&
+    handover
+  ) {
+    return { ...handover, ownerBlockedBeforeEnqueue: true }
+  }
+  return handover
+}
+
 export function journalDomainDispatchInput(
   operation: JournalDomainDispatchOperation,
   submission: AgentJournalSubmission | undefined

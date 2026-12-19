@@ -45,6 +45,8 @@ export type JournalDomainSubmissionAdmission = WriterRetryFacts & {
 }
 
 export type JournalDomainSubmissionHandover = {
+  /** Preparation was recorded, but the host blocked the retry before any provider enqueue. */
+  ownerBlockedBeforeEnqueue?: true
   sequence: number
   at: number
   fence: number

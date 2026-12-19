@@ -7,7 +7,6 @@ import type {
   AgentJournalMessageItem,
   AgentJournalSubmission
 } from '../../../../shared/agent-session/journal/agent-session-journal-types'
-import type { AgentSessionRecord } from '../../../../shared/agent-session/lifecycle/agent-session-record'
 import {
   agentSessionAttachmentReferences,
   agentSessionAttachmentStoreRoot,
@@ -28,10 +27,12 @@ import type { QueuedMessageRow } from '../../agent-session-journal/queued-messag
 import type { StructuredAgentSessionMutationContext } from '../operations/structured-agent-session-mutation-context'
 import type { AgentSessionTurnContext } from '../operations/structured-agent-session-turns'
 import { StructuredAgentSessionInputNotAdmitted } from './structured-agent-session-input-admission'
-import { isLocalBotQueue } from './structured-agent-session-queued-gate'
+import { hasWriterOwner, matchesWriterRevision } from './structured-agent-session-writer-ownership'
+import type { StructuredAgentSessionDeliveryLoopDeps } from './structured-agent-session-delivery-loop-deps'
 import {
   isWriterConflictCard,
   refuseAttachmentRetry,
+  refuseWriterDestination,
   writerTarget,
   type WriterRetryFacts
 } from '../../agent-session-journal/queued-messages/journal-writer-intent'
@@ -46,7 +47,7 @@ function originalMessage(
 ) {
   const record = context.deps.store.getRecord?.(ctx.sessionId)
   if (
-    !isLocalBotQueue(context.deps, record) ||
+    !hasWriterOwner(ctx.journal, context.deps, record) ||
     body.role !== 'user' ||
     body.from ||
     body.origin ||
@@ -146,13 +147,13 @@ export async function prepareAttachmentRetry(
   ctx: Context,
   row: QueuedMessageRow,
   revision?: string
-): Promise<AttachmentSnapshot | undefined> {
+): Promise<{ expected: AttachmentSnapshot; assertCurrent: () => void } | undefined> {
   if (!isWriterConflictCard(row)) {
     return
   }
   const key = originalMessage(context, ctx, row.messageId, row.body)
   if (!key) {
-    refuseAttachmentRetry()
+    refuseWriterDestination()
   }
   const check = await readCheck(ctx.journal, {
     mode: 'retry',
@@ -170,7 +171,20 @@ export async function prepareAttachmentRetry(
   ) {
     refuseAttachmentRetry()
   }
-  await verifyRetryIntent(context, key, check, revision)
+  await verifyRetryIntent(context, ctx.journal, key, check, revision)
+  const assertCurrent = () => {
+    const record = context.deps.store.getRecord(ctx.sessionId)
+    if (
+      !hasWriterOwner(ctx.journal, context.deps, record) ||
+      record?.lease.runtimeFence !== ctx.fence ||
+      !isDeepStrictEqual(key, writerScope(ctx.journal, row.messageId, record)) ||
+      (revision !== undefined &&
+        !matchesWriterRevision(ctx.journal, check.expected.retryRevision, revision))
+    ) {
+      refuseWriterDestination()
+    }
+  }
+  assertCurrent()
   const refs = managedMessageAttachments(
     agentSessionAttachmentStoreRoot(key.stateDirectory),
     row.body
@@ -182,41 +196,48 @@ export async function prepareAttachmentRetry(
     if (!(await matchesAttachmentEvidence(key, row.body, check.expected.evidence))) {
       refuseAttachmentRetry()
     }
-    await verifyRetryIntent(context, key, check, revision)
+    await verifyRetryIntent(context, ctx.journal, key, check, revision)
   }
-  const record = context.deps.store.getRecord(ctx.sessionId)
-  if (
-    record?.lease.runtimeFence !== ctx.fence ||
-    !isDeepStrictEqual(key, originalMessage(context, ctx, row.messageId, row.body))
-  ) {
-    refuseAttachmentRetry()
-  }
-  return check.expected
-}
-
-function notAdmitted(
-  kind: 'attachmentInvalid' | 'accountSwitchInProgress' = 'attachmentInvalid'
-): never {
-  throw new StructuredAgentSessionInputNotAdmitted({
-    state: 'rejected',
-    ...agentSessionFailureWords(agentSessionFailureFact(kind, { neverReachedAgent: true }), {
-      surface: 'rejection'
-    })
-  })
+  return { expected: check.expected, assertCurrent }
 }
 
 // Read the consumed card again after a child restart, before handover and at final enqueue.
 export function attachmentHandover(
   journal: SqlAgentSessionJournal,
   send: AgentJournalSubmission,
-  record: () => AgentSessionRecord | null
+  deps: Pick<StructuredAgentSessionDeliveryLoopDeps, 'record' | 'isBotHome'>
 ) {
   const messageId = send.queuedMessageId
   if (!messageId || send.origin !== 'client' || journal.identity.agent !== 'codex') {
     return
   }
   let guarded: boolean | undefined
-  return async (signal?: AbortSignal) => {
+  let verified: ReturnType<typeof writerScope> = null
+  let ownerLost = false
+  let enqueued = false
+  function notAdmitted(
+    kind: 'attachmentInvalid' | 'accountSwitchInProgress' = 'attachmentInvalid'
+  ): never {
+    const fact = agentSessionFailureFact(kind, enqueued ? {} : { neverReachedAgent: true })
+    throw new StructuredAgentSessionInputNotAdmitted({
+      state: 'rejected',
+      ...agentSessionFailureWords(fact, { surface: 'rejection' })
+    })
+  }
+  const current = () => {
+    const record = deps.record(journal.identity.sessionId)
+    if (!hasWriterOwner(journal, deps, record)) {
+      ownerLost = true
+      notAdmitted('accountSwitchInProgress')
+    }
+    return writerScope(journal, messageId, record)
+  }
+  const assertCurrent = () => {
+    if (verified && !isDeepStrictEqual(verified, current())) {
+      notAdmitted('accountSwitchInProgress')
+    }
+  }
+  const verify = async (signal?: AbortSignal) => {
     if (guarded === false) {
       return
     }
@@ -238,7 +259,7 @@ export function attachmentHandover(
       return
     }
     guarded = true
-    const key = writerScope(journal, messageId, record())
+    const key = current()
     if (!key || !check.expected.writerTarget || writerTarget(key) !== check.expected.writerTarget) {
       notAdmitted('accountSwitchInProgress')
     }
@@ -260,8 +281,15 @@ export function attachmentHandover(
     ) {
       notAdmitted()
     }
-    if (!isDeepStrictEqual(key, writerScope(journal, messageId, record()))) {
-      notAdmitted('accountSwitchInProgress')
-    }
+    verified = key
+    assertCurrent()
+  }
+  return {
+    verify,
+    assertCurrent,
+    markEnqueued: () => {
+      enqueued = true
+    },
+    ownerBlockedBeforeEnqueue: () => ownerLost && !enqueued
   }
 }

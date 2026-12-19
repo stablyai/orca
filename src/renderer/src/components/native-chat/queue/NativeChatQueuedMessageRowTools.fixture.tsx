@@ -23,7 +23,7 @@ function Queue({
 }: {
   cards: QueuedMessageCard[]
   fontSize?: number
-  writer?: 'retry' | 'wait' | 'switch' | 'unknown'
+  writer?: 'retry' | 'wait' | 'switch' | 'unknown' | 'unavailable'
 }) {
   const controller: StructuredAgentSessionQueuedMessagesController = {
     cards,
@@ -62,7 +62,7 @@ function Queue({
           controller={controller}
           chatWorktreeId={null}
           botRetry={
-            writer
+            writer && writer !== 'unavailable'
               ? {
                   agent: writer === 'switch' ? 'claude' : 'codex',
                   submissions:
@@ -109,6 +109,15 @@ const conflict = { ...legacyConflict, retryRevision: `v1.${'a'.repeat(64)}` }
 export const writerMissingDestination = defineFixture({
   width: 540,
   render: () => <Queue cards={[legacyConflict]} writer="retry" />
+})
+export const writerDestinationUnavailable = defineFixture({
+  width: 540,
+  render: () => (
+    <Queue
+      cards={[{ ...legacyConflict, writerRetryBlocked: 'destinationUnavailable' }]}
+      writer="unavailable"
+    />
+  )
 })
 export const writerRetry = defineFixture({
   width: 540,

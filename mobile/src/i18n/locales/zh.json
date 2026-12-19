@@ -688,6 +688,7 @@
       "reconnectToEdit": "重新连接后即可编辑。",
       "couldNotSend": "发送失败",
       "couldNotSendRetryAfterTurn": "发送失败 · 请在本轮结束后重试",
+      "writerDestinationUnavailable": "无法核实原 Bot 的归属。请先回到原 Bot，核对消息后再重试。",
       "writerMissingDestination": "无法核实原发送目标。请先查看原 Codex 对话，确认消息未送达后再重新创建。",
       "retryUnavailable": "请刷新对话，核对消息内容后再重试。",
       "sendFailedWaitForAgent": "未能发送——待智能体完成后轻点“发送”重试",

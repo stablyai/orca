@@ -29,7 +29,7 @@ export type MobileQueuedMessageCard = QueuedMessageCard & {
 
 export function mobileWriterRetryBlock(
   card: QueuedMessageCard
-): 'missingDestination' | 'invalid' | undefined {
+): AgentSessionQueuedMessage['writerRetryBlocked'] | 'invalid' {
   const { retryRevision, writerRetryBlocked } = card
   if (writerRetryBlocked === undefined && retryRevision === undefined) {
     return
@@ -38,8 +38,10 @@ export function mobileWriterRetryBlock(
     return 'invalid'
   }
   if (writerRetryBlocked !== undefined) {
-    return writerRetryBlocked === 'missingDestination' && retryRevision === undefined
-      ? 'missingDestination'
+    return (writerRetryBlocked === 'missingDestination' ||
+      writerRetryBlocked === 'destinationUnavailable') &&
+      retryRevision === undefined
+      ? writerRetryBlocked
       : 'invalid'
   }
   if (typeof retryRevision !== 'string' || !WRITER_RETRY_REVISION_PATTERN.test(retryRevision)) {
@@ -60,6 +62,12 @@ function queuedMessageCardCaption(
   agentWorking: boolean
 ): string | null {
   const block = mobileWriterRetryBlock(card)
+  if (block === 'destinationUnavailable') {
+    return t(
+      'chat.queuedMessages.writerDestinationUnavailable',
+      "Orca can't verify the original Bot. Return to that Bot and review this message before retrying."
+    )
+  }
   if (block === 'missingDestination') {
     return t(
       'chat.queuedMessages.writerMissingDestination',

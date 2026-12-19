@@ -127,6 +127,7 @@ export function createStructuredAgentSessionConversationDelivery(input: {
     sessions,
     adapter: deps.adapter,
     agents: deps.agents,
+    isBotHome: deps.isBotHome,
     serialize: input.serialize,
     trackStart: input.trackStart,
     startProviderChild: input.startProviderChild,

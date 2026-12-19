@@ -64,6 +64,12 @@ it('keeps host retry restrictions distinct from legacy ID-only cards across the 
   expect(mobileWriterRetryBlock(read({ writerRetryBlocked: 'missingDestination' }))).toBe(
     'missingDestination'
   )
+  expect(mobileWriterRetryBlock(read({ writerRetryBlocked: 'destinationUnavailable' }))).toBe(
+    'destinationUnavailable'
+  )
+  expect(
+    mobileWriterRetryBlock(read({ retryRevision, writerRetryBlocked: 'destinationUnavailable' }))
+  ).toBe('invalid')
   expect(mobileWriterRetryBlock(read({}))).toBeUndefined()
   const versioned = read({ retryRevision })
   expect(versioned.retryRevision).toBe(retryRevision)

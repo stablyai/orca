@@ -14,6 +14,7 @@ import {
 } from '../../../../shared/agent-session/journal/agent-session-journal-types'
 import { liveInputNotDelivered } from '../providers/structured-agent-session-dispatch-input'
 import { StructuredAgentSessionInputNotAdmitted } from './structured-agent-session-input-admission'
+import type { attachmentHandover } from './structured-agent-session-attachment-retry'
 import type { AgentSessionHandoverContext } from '../host/structured-agent-session-host-types'
 import { agentSessionFailureFact } from '../../../../shared/agent-session/failures/agent-session-failure'
 import { agentSessionFailureWords } from '../../../../shared/agent-session/failures/agent-session-failure-words'
@@ -53,7 +54,8 @@ export async function beginSubmissionHandover(
   ctx: AgentSessionHandoverContext,
   submission: AgentJournalSubmission & { liveTurnId?: string },
   stillCurrent: () => boolean,
-  isBound: () => boolean
+  isBound: () => boolean,
+  guard?: ReturnType<typeof attachmentHandover>
 ): Promise<StructuredAgentSessionPendingHandover | null> {
   const { clientMessageId, liveTurnId } = submission
   const body = await ctx.journal.reads.itemBody(agentJournalSubmissionKey(clientMessageId))
@@ -132,6 +134,7 @@ export async function beginSubmissionHandover(
   const attempt = ctx.acquireAborts?.begin(ctx.sessionId, true, false, isBound)
   const queued = submission.queuedMessageId !== undefined
   const prepare = async (fence: number, scope: typeof turnScope) => {
+    guard?.assertCurrent()
     const prepared = await ctx.journal.prepareHandover({
       clientMessageId,
       fence,
@@ -141,14 +144,6 @@ export async function beginSubmissionHandover(
     carried = prepared.carried
     await loadProviderHandoff()
     await rideAlong.claim(fence, scope, prepared.personal)
-  }
-  try {
-    await prepare(ctx.fence, turnScope)
-  } catch (error) {
-    attempt?.end()
-    release?.()
-    released()
-    throw error
   }
   let baselineCaptured = false
   const ensurePreDispatchBaseline = async (allowSnapshot: boolean): Promise<void> => {
@@ -172,6 +167,7 @@ export async function beginSubmissionHandover(
   // Preserve handover time so turn-open cannot re-anchor elapsed work.
   let requestedAt: number
   try {
+    await prepare(ctx.fence, turnScope)
     requestedAt = await structuredAgentSessionHandoverOrigin(ctx.journal, submission)
   } catch (error) {
     attempt?.end()
@@ -205,6 +201,9 @@ export async function beginSubmissionHandover(
                 }
               }
               unwritten = attempt?.signal.aborted === true
+              if (!unwritten && ownsChild()) {
+                guard?.assertCurrent()
+              }
               outcome = unwritten
                 ? abortedDispatch(ctx, attempt?.signal, queued)
                 : ownsChild()
@@ -268,8 +267,9 @@ export async function beginSubmissionHandover(
           attempt?.end()
         }
         // Provider proof must precede the host tail that may be closing its child.
+        const ownerBlocked = unwritten && guard?.ownerBlockedBeforeEnqueue()
         if (outcome?.state !== 'unknown' && (!unwritten || !closing)) {
-          await resolveHandover(ctx, clientMessageId, outcome)
+          await resolveHandover(ctx, clientMessageId, outcome, ownerBlocked)
         }
         await commit(async () => {
           if (outcome?.state === 'unknown') {
@@ -282,7 +282,7 @@ export async function beginSubmissionHandover(
           if (unwritten && closing) {
             await (closing && ctx.holdClosedInput
               ? ctx.holdClosedInput(clientMessageId, ctx.fence, closing)
-              : resolveHandover(ctx, clientMessageId, outcome))
+              : resolveHandover(ctx, clientMessageId, outcome, ownerBlocked))
           }
           if (!outcome || outcome.state === 'admitted') {
             await ctx.settleEndedInput?.(released)

@@ -23,7 +23,8 @@ import { assertQueuedCardConsumable } from './queued-messages/journal-queue-mail
 import { checkAttachmentRetry } from './queued-messages/journal-attachment-check'
 import {
   isWriterConflictCard,
-  refuseAttachmentRetry
+  refuseAttachmentRetry,
+  refuseWriterDestination
 } from './queued-messages/journal-writer-intent'
 import { agentSessionSendBodyFingerprint } from '../../../shared/agent-session/requests/structured-agent-session-send-mutation'
 import { QueuedMessageNotOwedError } from './queued-messages/queued-message-consume-error'
@@ -259,7 +260,10 @@ export function selectJournalDomainSubmissionCard(
   ) {
     refuseAttachmentRetry()
   }
-  if (consume.botRetry && current && isWriterConflictCard(current.card)) {
+  if (current && (consume.botRetry || current.writerTarget) && isWriterConflictCard(current.card)) {
+    if (!consume.botRetry) {
+      refuseWriterDestination()
+    }
     assertBotWriterRetry(db, target, current, facts, input, savedAt)
     checkAttachmentRetry(db, target, current, stateDirectory, consume.attachmentCheck)
   }

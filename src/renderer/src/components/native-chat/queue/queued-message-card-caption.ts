@@ -37,14 +37,27 @@ export function botWriterRetryNotices(
   agentName?: string,
   statedFailures?: readonly AgentSessionFailureFact[]
 ): Map<string, BotRetryNotice> | undefined {
-  if (!bot) {
-    return
-  }
   let notices: Map<string, BotRetryNotice> | undefined
   for (const card of cards) {
+    // The host can still recognize a protected draft after its Bot leaves the catalog.
+    if (card.writerRetryBlocked !== undefined) {
+      notices ??= new Map()
+      notices.set(card.messageId, {
+        blocked: true,
+        caption:
+          card.writerRetryBlocked === 'missingDestination'
+            ? missingWriterDestination(t)
+            : t(
+                'components.native-chat.queuedMessages.writerDestinationUnavailable',
+                "Orca can't verify the original Bot. Return to that Bot and review this message before retrying."
+              )
+      })
+      continue
+    }
     // A guarded card keeps its revision when a later attempt fails for a different reason.
     const writerConflict = card.returnedRejection?.kind === 'conversationOpenElsewhere'
     if (
+      !bot ||
       card.state !== 'returned' ||
       (!writerConflict && !card.retryRevision) ||
       card.automationRun ||
@@ -55,13 +68,7 @@ export function botWriterRetryNotices(
     }
     notices ??= new Map()
     if (!card.retryRevision) {
-      notices.set(card.messageId, {
-        blocked: true,
-        caption: t(
-          'components.native-chat.queuedMessages.writerMissingDestination',
-          "Orca can't verify the original destination. Check the original Codex conversation before recreating this message."
-        )
-      })
+      notices.set(card.messageId, { blocked: true, caption: missingWriterDestination(t) })
       continue
     }
     const uncertain = bot.submissions.some(
@@ -106,6 +113,13 @@ export function botWriterRetryNotices(
     notices.set(card.messageId, { blocked: reason !== null, caption })
   }
   return notices
+}
+
+function missingWriterDestination(t: Translate): string {
+  return t(
+    'components.native-chat.queuedMessages.writerMissingDestination',
+    "Orca can't verify the original destination. Check the original Codex conversation before recreating this message."
+  )
 }
 
 /** The visible caption under the text; the default waiting hold needs none. */

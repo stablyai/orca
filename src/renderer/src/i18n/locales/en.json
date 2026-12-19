@@ -24230,6 +24230,7 @@
         "automationSender": "Automation",
         "couldNotSendRetryAfterTurn": "Couldn't send · retry after this turn",
         "writerEarlier": "Handle the earlier queued messages before retrying.",
+        "writerDestinationUnavailable": "Orca can't verify the original Bot. Return to that Bot and review this message before retrying.",
         "writerMissingDestination": "Orca can't verify the original destination. Check the original Codex conversation before recreating this message.",
         "writerRetry": "Another Codex client may still be using this conversation. Retry once it releases the conversation.",
         "writerSwitch": "Switch back to Codex to retry this message.",

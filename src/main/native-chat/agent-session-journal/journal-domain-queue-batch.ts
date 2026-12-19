@@ -158,7 +158,11 @@ export function admitJournalQueueBatch(
   ) {
     refuseBatch('changed')
   }
-  if (authority.botHome && rows.some(({ card }) => isWriterConflictCard(card))) {
+  if (
+    rows.some(
+      ({ card, writerTarget }) => (authority.botHome || writerTarget) && isWriterConflictCard(card)
+    )
+  ) {
     refuseBatch('separate')
   }
   if (journalDomainHeldMessageIds(db, target, savedAt).length) {

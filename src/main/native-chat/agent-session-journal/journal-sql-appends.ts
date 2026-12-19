@@ -165,7 +165,8 @@ export abstract class SqlJournalAppends {
   appendSubmission(
     input: JournalSubmissionInput,
     consume?: JournalSubmissionConsume,
-    receipt?: JournalOperationReceipt
+    receipt?: JournalOperationReceipt,
+    assertBeforeWrite?: () => void
   ): Promise<AgentJournalCursor> {
     const owed = consume?.owed
     let selection: (Omit<JournalSubmissionConsume, 'owed'> & { owed?: true }) | undefined
@@ -177,6 +178,7 @@ export abstract class SqlJournalAppends {
       this.write(
         { kind: 'submission', input, ...(selection ? { consume: selection } : {}) },
         () => ({
+          assertBeforeWrite,
           ...(owed ? { facts: { owed: owed() } } : {}),
           ...(receipt ? { receipt } : {})
         })

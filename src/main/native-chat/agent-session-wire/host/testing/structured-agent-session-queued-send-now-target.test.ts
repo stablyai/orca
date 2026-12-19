@@ -1,10 +1,14 @@
 import { afterEach, expect, it, vi } from 'vitest'
+import { agentSessionFailureFact } from '../../../../../shared/agent-session/failures/agent-session-failure'
+import { agentSessionFailureWords } from '../../../../../shared/agent-session/failures/agent-session-failure-words'
 import { AGENT_SESSION_HARNESS_SWITCHED_PRESENTATION } from '../../../../../shared/agent-session/lifecycle/provider-switch/agent-session-provider-switch'
 import { queueBatchCompatibility } from '../../../../../shared/agent-session/view/structured-agent-session-queue-batch'
 import { QUEUE_BATCH_BLOCK_COPY } from '../../../../../shared/agent-session/requests/agent-session-queued-message-wire'
 import { batchRequest } from './structured-agent-session-queue-batch.test-fixture'
+import { retryRequest } from './structured-agent-session-writer-retry.test-fixture'
 import {
   createQueuedMessageTestRig,
+  QUEUED_RIG_CALLER,
   type QueuedMessageTestRig
 } from './structured-agent-session-queued-message-rig.test-fixture'
 import {
@@ -137,12 +141,6 @@ async function writerRefusal(isBotHome: () => boolean) {
       returnedRejection: { kind: 'conversationOpenElsewhere' }
     })
   )
-  return { current, id }
-}
-
-it('keeps a returned card without its original destination blocked only while this is a local Bot queue', async () => {
-  let botHome = false
-  const { current, id } = await writerRefusal(() => botHome)
   const published = async () => {
     const result = await current.host.history({ sessionId: SESSION, direction: 'tail' })
     if (!result.ok) {
@@ -150,6 +148,12 @@ it('keeps a returned card without its original destination blocked only while th
     }
     return result.page.queuedMessages?.find((message) => message.messageId === id)
   }
+  return { current, id, published }
+}
+
+it('keeps a returned card without its original destination blocked only while this is a local Bot queue', async () => {
+  let botHome = false
+  const { current, id, published } = await writerRefusal(() => botHome)
 
   const ordinary = await published()
   expect(ordinary).toMatchObject({ state: 'returned', messageId: id })
@@ -166,41 +170,216 @@ it('keeps a returned card without its original destination blocked only while th
   expect(await published()).toEqual(ordinary)
 })
 
-it('publishes the same separate-only rule that protects a versioned writer draft from Send all', async () => {
-  const { current, id } = await writerRefusal(() => true)
-  const journal = current.journal()
-  const { options, optionsAgent } = (await card(current, id))!
-  await current.host.serialize(SESSION, async () => {
-    await journal.queuedMessages.insert({
-      messageId: hostTestOperationId(),
-      body: hostTestMessage('waiting'),
-      deliveryMode: 'queue',
-      unattended: false,
-      options,
-      optionsAgent
+it('keeps edited writer drafts bound after Bot ownership is lost and restored', async () => {
+  let botHome = true
+  const { current, id, published } = await writerRefusal(() => botHome)
+  const change = {
+    messageId: id,
+    expectedBodyFingerprint: (await card(current, id))!.fingerprint,
+    text: 'edited before ownership changed'
+  }
+  expect(
+    await current.host.queuedMessageUpdate(QUEUED_RIG_CALLER, {
+      ...change,
+      envelope: current.envelope(change, 'agentSession.queuedMessageUpdate', hostTestOperationId())
     })
-    await journal.markQueueReopen(runtimeFence(current), 'close')
-  })
-  const result = await current.host.history({ sessionId: SESSION, direction: 'tail' })
-  if (!result.ok) {
-    throw new Error('History refused')
-  }
-  const cards = result.page.queuedMessages ?? []
-  expect(cards).toHaveLength(2)
-  expect(cards.find((entry) => entry.messageId === id)?.retryRevision).toBeDefined()
-  expect(cards[0]!.batchBlock).toBe('separate')
-  const batch = {
-    revision: cards[0]!.batchRevision!,
-    messageIds: cards.map((entry) => entry.messageId)
-  }
+  ).toMatchObject({ ok: true, value: { status: 'updated' } })
+  const delayed = await retryRequest(current, id)
+  const stale = await retryRequest(current, id)
+  botHome = false
+  const blocked = await published()
   const op = hostTestOperationId()
-  expect(await batchRequest(current, batch, op)()).toMatchObject({
-    ok: false,
-    refusal: { code: 'agent_session_operation_invalid', message: QUEUE_BATCH_BLOCK_COPY.separate }
+  expect(await current.sendNow(id, op)).toMatchObject({ ok: false })
+  expect(await current.host.queuedMessageSend(QUEUED_RIG_CALLER, delayed)).toMatchObject({
+    ok: false
   })
+  expect(blocked).toMatchObject({ state: 'returned', writerRetryBlocked: 'destinationUnavailable' })
+  expect(blocked).not.toHaveProperty('retryRevision')
+  expect(blocked).not.toHaveProperty('writerTarget')
   expect(await current.submission(op)).toBeUndefined()
+  expect(await current.submission(delayed.envelope.clientOperationId)).toBeUndefined()
+  botHome = true
+  expect(await current.host.queuedMessageSend(QUEUED_RIG_CALLER, stale)).toMatchObject({
+    ok: false
+  })
+  expect(await current.sendNow(id)).toMatchObject({ ok: false })
   expect(current.dispatch).not.toHaveBeenCalled()
+  expect((await card(current, id))?.body.blocks).toEqual([{ type: 'text', text: change.text }])
+  const fresh = await retryRequest(current, id)
+  expect(fresh.expectedRetryRevision).not.toBe(stale.expectedRetryRevision)
+  expect(await current.host.queuedMessageSend(QUEUED_RIG_CALLER, fresh)).toMatchObject({ ok: true })
+  await eventually(async () =>
+    expect((await current.submission(fresh.envelope.clientOperationId))?.handedOverAt).toBeDefined()
+  )
+  botHome = false
+  expect(await current.host.queuedMessageSend(QUEUED_RIG_CALLER, fresh)).toMatchObject({
+    ok: true,
+    replayed: true
+  })
+  expect(current.dispatch).toHaveBeenCalledTimes(1)
 })
+
+it('returns the same guarded card without dispatch when Bot ownership changes during startup', async () => {
+  let botHome = true
+  const { current, id, published } = await writerRefusal(() => botHome)
+  const op = hostTestOperationId()
+  const release = current.holdNextStart()
+  try {
+    expect(await current.sendNow(id, op)).toMatchObject({ ok: true })
+    expect(await card(current, id)).toMatchObject({ state: 'dispatched', consumedAs: op })
+    botHome = false
+  } finally {
+    release()
+  }
+  await eventually(async () => {
+    const attempt = await current.submission(op)
+    expect(attempt?.dispatchState === 'rejected' || attempt?.handedOverAt !== undefined).toBe(true)
+  })
+  expect(await current.submission(op)).toMatchObject({
+    dispatchState: 'rejected',
+    rejection: { neverReachedAgent: true }
+  })
+  expect((await current.submission(op))?.handedOverAt).toBeUndefined()
+  expect(current.dispatch).not.toHaveBeenCalled()
+  expect(await current.drafts()).toEqual([{ messageId: id, state: 'returned' }])
+  expect(await published()).toMatchObject({ writerRetryBlocked: 'destinationUnavailable' })
+  expect(await current.sendNow(id)).toMatchObject({ ok: false })
+  botHome = true
+  const fresh = await retryRequest(current, id)
+  expect(await current.host.queuedMessageSend(QUEUED_RIG_CALLER, fresh)).toMatchObject({ ok: true })
+  await eventually(async () =>
+    expect((await current.submission(fresh.envelope.clientOperationId))?.handedOverAt).toBeDefined()
+  )
+  expect(current.dispatch).toHaveBeenCalledTimes(1)
+})
+
+it.each([true, false])(
+  'keeps a versioned writer draft out of Send all (still a Bot home: %s)',
+  async (retained) => {
+    let botHome = true
+    const { current, id, published } = await writerRefusal(() => botHome)
+    const journal = current.journal()
+    const { options, optionsAgent } = (await card(current, id))!
+    await current.host.serialize(SESSION, async () => {
+      await journal.queuedMessages.insert({
+        messageId: hostTestOperationId(),
+        body: hostTestMessage('waiting'),
+        deliveryMode: 'queue',
+        unattended: false,
+        options,
+        optionsAgent
+      })
+      await journal.markQueueReopen(runtimeFence(current), 'close')
+    })
+    const result = await current.host.history({ sessionId: SESSION, direction: 'tail' })
+    if (!result.ok) {
+      throw new Error('History refused')
+    }
+    const cards = result.page.queuedMessages ?? []
+    expect(cards).toHaveLength(2)
+    expect(cards.find((entry) => entry.messageId === id)?.retryRevision).toBeDefined()
+    expect(cards[0]!.batchBlock).toBe('separate')
+    const batch = {
+      revision: cards[0]!.batchRevision!,
+      messageIds: cards.map((entry) => entry.messageId)
+    }
+    const op = hostTestOperationId()
+    botHome = retained
+    expect(await batchRequest(current, batch, op)()).toMatchObject({
+      ok: false,
+      refusal: { code: 'agent_session_operation_invalid', message: QUEUE_BATCH_BLOCK_COPY.separate }
+    })
+    expect(await current.submission(op)).toBeUndefined()
+    expect(current.dispatch).not.toHaveBeenCalled()
+    const observed = await published()
+    expect(observed?.batchBlock).toBe('separate')
+    if (!retained) {
+      expect(observed?.writerRetryBlocked).toBe('destinationUnavailable')
+      expect(observed).not.toHaveProperty('retryRevision')
+    }
+  }
+)
+
+it('does not consume a bound writer card as an ordinary journal submission', async () => {
+  const { current, id } = await writerRefusal(() => true)
+  const draft = (await card(current, id))!
+  const op = hostTestOperationId()
+  await expect(
+    current.journal().appendSubmission(
+      {
+        clientMessageId: op,
+        origin: 'client',
+        body: draft.body,
+        payloadFingerprint: draft.fingerprint,
+        fence: runtimeFence(current),
+        handoverRecorded: true
+      },
+      { messageId: id, expect: 'returned' }
+    )
+  ).rejects.toMatchObject({ refusal: { code: 'agent_session_operation_invalid' } })
+  expect(await current.submission(op)).toBeUndefined()
+  expect(await current.drafts()).toEqual([{ messageId: id, state: 'returned' }])
+})
+
+it.each(['host', 'provider', 'already enqueued'] as const)(
+  'requires host proof of no enqueue before retrying a prepared handover (%s)',
+  async (source) => {
+    let botHome = true
+    let enqueues = 0
+    const { current, id, published } = await writerRefusal(() => botHome)
+    current.dispatch.mockImplementationOnce(async ({ admitFreshInput, signal }) => {
+      const enqueue = () => {
+        enqueues++
+        return { kind: 'sent' as const, response: Promise.resolve() }
+      }
+      if (source === 'already enqueued') {
+        await admitFreshInput!(enqueue, signal, 'steer')
+      }
+      if (source !== 'provider') {
+        botHome = false
+        await admitFreshInput!(enqueue, signal, 'steer')
+        throw new Error('detached retry reached the provider')
+      }
+      return {
+        state: 'rejected' as const,
+        ...agentSessionFailureWords(
+          agentSessionFailureFact('accountSwitchInProgress', { neverReachedAgent: true }),
+          { surface: 'rejection' }
+        )
+      }
+    })
+    const op = hostTestOperationId()
+    expect(await current.sendNow(id, op)).toMatchObject({ ok: true })
+    await eventually(async () =>
+      expect((await current.submission(op))?.dispatchState).toBe('rejected')
+    )
+    expect((await current.submission(op))?.handedOverAt).toBeDefined()
+    expect(enqueues).toBe(source === 'already enqueued' ? 1 : 0)
+    if (source === 'already enqueued') {
+      const refusal = (await current.submission(op))?.rejection
+      expect(refusal).toMatchObject({ kind: 'accountSwitchInProgress' })
+      expect(refusal).not.toHaveProperty('neverReachedAgent')
+    }
+    if (!botHome) {
+      expect(await published()).toMatchObject({ writerRetryBlocked: 'destinationUnavailable' })
+    }
+    botHome = true
+    const fresh = await retryRequest(current, id)
+    const result = await current.host.queuedMessageSend(QUEUED_RIG_CALLER, fresh)
+    if (source === 'host') {
+      expect(result).toMatchObject({ ok: true })
+      await eventually(async () =>
+        expect(
+          (await current.submission(fresh.envelope.clientOperationId))?.handedOverAt
+        ).toBeDefined()
+      )
+    } else {
+      expect(result).toMatchObject({ ok: false })
+      expect(await current.submission(fresh.envelope.clientOperationId)).toBeUndefined()
+      expect(current.dispatch).toHaveBeenCalledTimes(1)
+    }
+  }
+)
 
 it('pins a Bot writer retry to Codex and replays the original handoff after a double send', async () => {
   const { current, id } = await writerRefusal(() => true)

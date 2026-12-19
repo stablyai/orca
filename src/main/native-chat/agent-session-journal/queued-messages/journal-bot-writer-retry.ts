@@ -121,6 +121,15 @@ export function assertBotWriterRetry(
     const facts: JournalDomainSubmissionStoredFacts = JSON.parse(String(row.facts_json))
     const source = facts.admission?.providerHandle
     const sameTarget = !!writerTarget && facts.admission?.writerTarget === writerTarget
+    // A pending marker alone never proves non-delivery, even for an identical provider error.
+    const ownerBlocked =
+      sameTarget &&
+      send.queuedMessageId === card.messageId &&
+      send.rejection?.kind === 'accountSwitchInProgress' &&
+      facts.handover?.ownerBlockedBeforeEnqueue === true &&
+      !facts.handover.recovered &&
+      !facts.rejection &&
+      !send.recovered
     const returnedBeforeHandover =
       send.queuedMessageId === card.messageId &&
       !facts.handover &&
@@ -172,7 +181,7 @@ export function assertBotWriterRetry(
       row.receipt !== null ||
       row.echo_observed ||
       row.codex_turn_id !== null ||
-      facts.normalizedHandOff ||
+      (facts.normalizedHandOff && !ownerBlocked) ||
       !agentJournalSubmissionProvenUnwritten(send) ||
       ((facts.handover || row.handover_fence !== null) &&
         !readAgentSessionFailureFact(send.rejection)?.neverReachedAgent)

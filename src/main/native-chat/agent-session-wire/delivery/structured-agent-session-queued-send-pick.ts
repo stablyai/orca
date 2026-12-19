@@ -1,4 +1,8 @@
-import { isWriterConflictCard } from '../../agent-session-journal/queued-messages/journal-writer-intent'
+import {
+  isWriterConflictCard,
+  refuseWriterDestination
+} from '../../agent-session-journal/queued-messages/journal-writer-intent'
+import { hasWriterOwner } from './structured-agent-session-writer-ownership'
 import { activeProviderContext } from '../../../../shared/agent-session/conversation-context/agent-session-provider-context'
 import { tuiAgentDisplayName } from '../../../../shared/agent-launch/catalog/tui-agent-display-names'
 import { isAgentSessionProviderSwitchReleased } from '../../../../shared/agent-session/lifecycle/provider-switch/agent-session-provider-switch-release'
@@ -192,7 +196,8 @@ export async function prepareQueuedSendDispatch(args: {
   record: AgentSessionRecord | null
   row: QueuedMessageRow
   work: Awaited<ReturnType<typeof contextStructuredAgentSessionCurrentWork>>
-  journal: Pick<SqlAgentSessionJournal, 'queuedMessages' | 'identity'>
+  journal: SqlAgentSessionJournal
+  hasWriterTarget: boolean
 }): Promise<
   | { kind: 'refused'; refusal: AgentSessionWireRefusal }
   | { kind: 'wait'; card: QueuedMessageRow; interruptTurnId: string | null }
@@ -212,8 +217,15 @@ export async function prepareQueuedSendDispatch(args: {
       ? { ...row, targetSelection: record.stagedTargetSelection }
       : row
   const picksOtherAgent = queuedCardPicksOtherAgent(record, retargeted, picksApply)
-  const botRetry = returned && isLocalBotQueue(context.deps, record)
-  if (botRetry && isWriterConflictCard(row)) {
+  const writer = returned && isWriterConflictCard(row)
+  const bound = writer && args.hasWriterTarget
+  const botRetry = bound
+    ? hasWriterOwner(journal, context.deps, context.deps.store.getRecord(sessionId))
+    : returned && isLocalBotQueue(context.deps, record)
+  if (bound && !botRetry) {
+    refuseWriterDestination()
+  }
+  if (writer && botRetry) {
     const head = record && activeProviderContext(record).head
     if (
       picksOtherAgent ||

@@ -81,8 +81,8 @@ export type AgentSessionQueuedMessageMoveResult = {
 export type AgentSessionQueuedMessage = {
   /** When present, echo this version of the displayed writer-conflict card on Retry. */
   retryRevision?: string
-  /** Only the host can distinguish a missing destination from an older, unversioned card. */
-  writerRetryBlocked?: 'missingDestination'
+  /** Only the host can distinguish absent proof from a destination it cannot currently verify. */
+  writerRetryBlocked?: 'missingDestination' | 'destinationUnavailable'
   messageId: string
   position: number
   body: AgentJournalMessageItem

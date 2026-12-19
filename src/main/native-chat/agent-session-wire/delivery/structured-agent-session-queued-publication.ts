@@ -14,10 +14,8 @@ import {
   type DerivedQueuePause
 } from '../../agent-session-journal/queued-messages/queued-message-pause'
 import { structuredQueuePauses } from './structured-agent-session-queued-pause'
-import {
-  isLocalBotQueue,
-  type StructuredQueueGateInput
-} from './structured-agent-session-queued-gate'
+import type { StructuredQueueGateInput } from './structured-agent-session-queued-gate'
+import { hasWriterOwner, localWriterCards } from './structured-agent-session-writer-ownership'
 import type { StructuredAgentSessionHostDeps } from '../host/structured-agent-session-host-types'
 import type { StructuredAgentSessionCurrentWorkHost } from '../observations/structured-agent-session-host-current-work'
 import { captureHostStructuredAgentSessionWork } from '../observations/structured-agent-session-read-work'
@@ -99,6 +97,7 @@ type ListMemo = {
   list: AgentSessionQueuedMessage[]
   rows: QueuedMessageRow[]
   localWriterList?: AgentSessionQueuedMessage[]
+  hasWriterRetry: boolean
   pauses: DerivedQueuePause[]
 }
 /** Stable identity avoids repeated serialization on token frames. */
@@ -179,7 +178,12 @@ async function publishedQueueRows(journal: AgentSessionJournal): Promise<ListMem
   }
   const rows = await journal.queuedMessages.list()
   const pauses = await structuredQueuePauses(journal)
-  const { list, localWriterList } = publishedQueueCardList(journal, rows, pauses, picksApply)
+  const { list, localWriterList, hasWriterRetry } = publishedQueueCardList(
+    journal,
+    rows,
+    pauses,
+    picksApply
+  )
   const serialized = JSON.stringify(localWriterList ?? list)
   const reuse = memo?.serialized === serialized
   const next = {
@@ -188,6 +192,7 @@ async function publishedQueueRows(journal: AgentSessionJournal): Promise<ListMem
     serialized,
     list: reuse ? memo.list : list,
     localWriterList: reuse ? memo.localWriterList : localWriterList,
+    hasWriterRetry,
     rows,
     pauses
   }
@@ -241,10 +246,12 @@ export async function readQueuePublication(
     const nextQueuedMessageId = input.selected?.messageId ?? null
     const record = input.record
     const writerList =
-      memo.localWriterList && isLocalBotQueue(input, record) ? memo.localWriterList : undefined
+      memo.localWriterList && hasWriterOwner(journal, input, record)
+        ? localWriterCards(journal, memo.localWriterList)
+        : undefined
     const batchBlock = !record
       ? 'unavailable'
-      : writerList || isBotGroupMemberSession(record.sessionId)
+      : writerList || memo.hasWriterRetry || isBotGroupMemberSession(record.sessionId)
         ? 'separate'
         : journal.queuedMessages.editLeases.hasActiveLease()
           ? 'editing'

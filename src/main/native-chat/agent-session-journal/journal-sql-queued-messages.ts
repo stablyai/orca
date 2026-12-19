@@ -141,7 +141,11 @@ export class SqlJournalQueuedMessages {
   }
 
   async get(messageId: string): Promise<QueuedMessageRow | null> {
-    return (await this.read({ kind: 'get', messageId }, 'get')).card
+    return (await this.getForSend(messageId)).card
+  }
+
+  getForSend(messageId: string) {
+    return this.read({ kind: 'get', messageId }, 'get')
   }
 
   revision = (): string => this.revisionKey

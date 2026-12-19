@@ -74,5 +74,14 @@ export function publishedQueueCardList(
       localWriterList[index] = { ...published[index]!, writerRetryBlocked: 'missingDestination' }
     }
   }
-  return { list: published, localWriterList }
+  const list: AgentSessionQueuedMessage[] = hasWriterRetry
+    ? published.map((card) => {
+        if (!card.retryRevision) {
+          return card
+        }
+        const { retryRevision: _revision, ...rest } = card
+        return { ...rest, writerRetryBlocked: 'destinationUnavailable' }
+      })
+    : published
+  return { list, localWriterList, hasWriterRetry }
 }

@@ -117,7 +117,7 @@ export async function sendQueuedStructuredAgentMessage(
       if (hold === 'prompt') {
         return invalid('Answer the pending request before sending this message.')
       }
-      const row = await Promise.resolve(ctx.journal.queuedMessages.get(messageId))
+      const { card: row, hasWriterTarget } = await ctx.journal.queuedMessages.getForSend(messageId)
       if (!row || (expectedRetryRevision && row.state !== 'returned')) {
         return invalid('This queued message is no longer available. Review the latest queue.')
       }
@@ -138,6 +138,7 @@ export async function sendQueuedStructuredAgentMessage(
       const prepared = await queuedPick.prepareQueuedSendDispatch({
         context,
         caller,
+        hasWriterTarget,
         sessionId: ctx.sessionId,
         record,
         row,
@@ -157,10 +158,10 @@ export async function sendQueuedStructuredAgentMessage(
       const { botRetry } = prepared
       try {
         const owed = admitQueuedMessage(context.deps, ctx.sessionId, messageId, row.body)
-        const attachmentCheck = botRetry
+        const retry = botRetry
           ? await prepareAttachmentRetry(context, ctx, row, expectedRetryRevision)
           : undefined
-        if (expectedRetryRevision && !attachmentCheck) {
+        if (expectedRetryRevision && !retry) {
           return invalid('The queued message changed. Refresh the conversation before retrying.')
         }
         await ctx.journal.appendSubmission(
@@ -174,8 +175,9 @@ export async function sendQueuedStructuredAgentMessage(
             fence: ctx.fence,
             handoverRecorded: true
           },
-          { messageId, expect: row.state, botRetry, attachmentCheck, owed },
-          ctx.operationReceipt
+          { messageId, expect: row.state, botRetry, attachmentCheck: retry?.expected, owed },
+          ctx.operationReceipt,
+          retry?.assertCurrent
         )
       } catch (error) {
         if (error instanceof QueuedMessageNotConsumableError) {

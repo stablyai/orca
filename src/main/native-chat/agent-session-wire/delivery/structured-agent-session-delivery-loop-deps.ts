@@ -70,6 +70,7 @@ export type StructuredAgentSessionDeliveryLoopDeps = {
   failureTextContext: (sessionId: string) => Promise<AgentSessionFailureWordsContext>
   logger: StructuredAgentSessionLogger
   record: (sessionId: string) => AgentSessionRecord | null
+  isBotHome?: (workspaceId: string) => boolean
   currentWork: (sessionId: string) => Promise<StructuredAgentSessionObservedWork | null>
   readWork: (sessionId: string) => JournalWorkReader
   /** Publish row-free changes in current work. */

@@ -9,6 +9,7 @@ import type { AttachmentScope } from '../../agent-session-attachments/agent-sess
 import type { SqlAgentSessionJournal } from '../../agent-session-journal/journal-sql-store'
 import type { AttachmentSnapshot } from '../../agent-session-journal/queued-messages/journal-attachment-check'
 import { writerTarget } from '../../agent-session-journal/queued-messages/journal-writer-intent'
+import { hasWriterOwner, matchesWriterRevision } from './structured-agent-session-writer-ownership'
 import type { StructuredAgentSessionMutationContext } from '../operations/structured-agent-session-mutation-context'
 import { structuredAgentSessionSendBlock } from '../operations/structured-agent-session-send-preparation'
 
@@ -56,16 +57,26 @@ function refuse(message: string): never {
 
 export async function verifyRetryIntent(
   context: StructuredAgentSessionMutationContext,
+  journal: SqlAgentSessionJournal,
   key: AttachmentScope,
   { expected, requiresRevision }: { expected: AttachmentSnapshot; requiresRevision?: boolean },
   revision?: string
 ): Promise<void> {
   // Older clients can retry only when the journal accounts for every revision without an edit.
-  if (revision === undefined ? requiresRevision !== false : revision !== expected.retryRevision) {
+  if (
+    revision === undefined
+      ? requiresRevision !== false
+      : !matchesWriterRevision(journal, expected.retryRevision, revision)
+  ) {
     refuse('The queued message changed. Refresh the conversation and review it before retrying.')
   }
   const record = context.deps.store.getRecord(key.sessionId)
-  if (!record || !expected.writerTarget || expected.writerTarget !== writerTarget(key)) {
+  if (
+    !hasWriterOwner(journal, context.deps, record) ||
+    !record ||
+    !expected.writerTarget ||
+    expected.writerTarget !== writerTarget(key)
+  ) {
     refuse('Return to the original Codex account and conversation before retrying.')
   }
   // The last run can still name A when the next launch would already select B.

@@ -33,6 +33,15 @@ export function writerRetryMarker(botRetry: boolean | undefined, card: QueuedMes
   return botRetry && isWriterConflictCard(card) ? { kind: 'conversationOpenElsewhere' } : null
 }
 
+export function refuseWriterDestination(): never {
+  throw new AgentSessionRefusalError(
+    refuseUnclassified(
+      'agent_session_operation_invalid',
+      'Return to the original Bot and review this message before retrying.'
+    )
+  )
+}
+
 export function refuseAttachmentRetry(): never {
   throw new AgentSessionRefusalError(
     refuseUnclassified(

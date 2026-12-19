@@ -60,19 +60,22 @@ export async function beginStructuredAgentSessionInputHandover(
   const toolsDue = async () => (await toolsRefresh()) === 'due'
   const accountDue = (signal?: AbortSignal) =>
     accountSwitchRefreshDue(deps, sessionId, next.clientMessageId, signal)
-  const verify = attachmentHandover(session.journal, next, () => deps.record(sessionId))
+  const guard = attachmentHandover(session.journal, next, deps)
   const input = { deps, sessionId, session, next }
   const validate = (signal?: AbortSignal) =>
     assertStructuredAgentSessionInputReady({ ...input, binding, disposed: isDisposed(), signal })
-  try {
-    await validate()
-    await verify?.()
-  } catch (error) {
+  const reject = async (error: unknown) => {
     if (!(error instanceof StructuredAgentSessionInputNotAdmitted) || !error.outcome) {
       throw error
     }
     await rejectUnreadyInput(session, next.clientMessageId, binding.fence, error.outcome)
     return null
+  }
+  try {
+    await validate()
+    await guard?.verify()
+  } catch (error) {
+    return reject(error)
   }
   const failureTextContext = await deps.failureTextContext(sessionId)
   return beginSubmissionHandover(
@@ -82,7 +85,7 @@ export async function beginStructuredAgentSessionInputHandover(
       fence: awaitedChild.fence,
       adapter: deps.adapter,
       agents: deps.agents,
-      failureTextContext: failureTextContext,
+      failureTextContext,
       record: () => deps.record(sessionId),
       turnContext: deps.turnContext,
       ...(deps.clearProviderHandoff
@@ -90,13 +93,7 @@ export async function beginStructuredAgentSessionInputHandover(
         : {}),
       ...(deps.onMessageAdmitted ? { onMessageAdmitted: deps.onMessageAdmitted } : {}),
       ...(deps.captureTurnBaseline
-        ? {
-            captureTurnBaseline: (
-              clientMessageId: string,
-              signal?: AbortSignal,
-              skipSnapshot?: boolean
-            ) => deps.captureTurnBaseline!(sessionId, clientMessageId, signal, skipSnapshot)
-          }
+        ? { captureTurnBaseline: deps.captureTurnBaseline.bind(deps, sessionId) }
         : {}),
       ...(deps.childOnOtherAccount ? { accountRefreshDue: accountDue } : {}),
 
@@ -107,7 +104,7 @@ export async function beginStructuredAgentSessionInputHandover(
         () => binding,
         validate,
         toolsRefresh,
-        verify
+        guard
       ),
       continueInput: async (signal, rebind, reason = 'auto') => {
         const failed = (
@@ -244,9 +241,10 @@ export async function beginStructuredAgentSessionInputHandover(
               }
               binding = current
               recorder = deps.recordRanOptions?.(sessionId, binding.fence, next)
-              await verify?.(signal)
+              await guard?.verify(signal)
               await rebind(current.fence)
               await validate(signal)
+              guard?.assertCurrent()
               return null
             }),
             signal
@@ -306,6 +304,7 @@ export async function beginStructuredAgentSessionInputHandover(
     next,
     // Re-read right before the provider call, which runs outside the serialize.
     isCurrent,
-    isBound
-  )
+    isBound,
+    guard
+  ).catch(reject)
 }

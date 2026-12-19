@@ -123,6 +123,8 @@ export type ResolveDispatchInput = {
     /** Generate both legacy reason text and typed rejection with agentSessionFailureWords. */
     | ({
         state: 'rejected'
+        /** Set only by the host's last ownership check, never by a provider refusal. */
+        ownerBlockedBeforeEnqueue?: true
         keptAsQueuedMessageId?: string
         answeredInTurn?: AgentJournalAnsweredTurnIdentity
       } & AgentJournalDispatchRejection)
