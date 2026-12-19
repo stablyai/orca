@@ -2,6 +2,7 @@ import { createPhaseMapper, COLUMN_IDS } from './phase-columns.mjs'
 import { registerCompose } from './compose.mjs'
 import { registerDetail } from './detail.mjs'
 import { registerInbox } from './inbox.mjs'
+import { registerNeedsOmar } from './needs-omar.mjs'
 import { PgReaderError } from './quibo-core.mjs'
 import { createProjects } from './projects.mjs'
 import { bindProjects, MissingDsnError, openReader } from './reader.mjs'
@@ -19,6 +20,7 @@ export default async function activate(orca) {
   bindProjects(projects.session)
   registerInbox(orca)
   watchUnread(orca)
+  registerNeedsOmar(orca)
   registerCompose(orca, projects.session)
   registerDetail(orca)
   registerSampleMode(orca)

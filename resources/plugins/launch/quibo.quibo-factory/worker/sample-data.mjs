@@ -3,7 +3,13 @@ const HOUR = 3_600_000
 
 const TICKETS = [
   ['DEMO-101', 'Add dark mode to the settings page', 'queued', 'feature', {}],
-  ['DEMO-102', 'Export reports as CSV', 'spec', 'feature', { worker: 'sample-architect' }],
+  [
+    'DEMO-102',
+    'Export reports as CSV',
+    'spec',
+    'feature',
+    { worker: 'sample-architect', humanGates: ['spec-approval'] }
+  ],
   [
     'DEMO-103',
     'Fix the date filter on the activity list',
@@ -39,6 +45,10 @@ const MESSAGES = [
   [-1, 'architect', 'human', 'DEMO-104', 'How long should old uploads be kept?', true, null, 5],
   [-2, 'builder', 'architect', 'DEMO-103', 'The fix is ready for review.', false, 1, 3],
   [-3, 'reviewer', 'builder', 'DEMO-105', 'Please cover the empty result page.', false, null, 2]
+]
+
+export const SAMPLE_BLOCKED_AGENTS = [
+  { paneId: 'sample-pane', name: 'sample-builder', ticketId: 'DEMO-103' }
 ]
 
 export function createSampleReader(now = Date.now()) {

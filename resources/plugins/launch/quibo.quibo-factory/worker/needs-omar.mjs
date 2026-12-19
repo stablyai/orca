@@ -1,0 +1,113 @@
+import { createPhaseMapper } from './phase-columns.mjs'
+import { PgReaderError } from './quibo-core.mjs'
+import { buildWorkerList, createHerdrAdapter, HerdrError } from './quibo-herdr.mjs'
+import { MissingDsnError, openReader } from './reader.mjs'
+import { SAMPLE_BLOCKED_AGENTS } from './sample-data.mjs'
+import { sampleMode } from './sample-mode.mjs'
+import { createStatusRules, isRecord, text, toTicketCard } from './ticket-card.mjs'
+import { humanNames, isFor, isUnread } from './unread.mjs'
+
+const MAX_ITEMS = 50
+const PRIORITY = ['escalation', 'spec', 'blocked']
+
+/** Everything waiting on the human, most pressing first. */
+export function buildQueue({ tickets, messages, agents, names, rules, column }) {
+  const items = []
+  for (const row of messages) {
+    if (row.urgent === true && isUnread(row) && isFor(row, names)) {
+      const ticket = row.ticket ?? ''
+      items.push({
+        key: `message:${row.id}`,
+        reason: 'escalation',
+        title: `${ticket ? `${ticket} · ` : ''}from ${row.sender ?? ''}`,
+        detail: String(row.text ?? '').slice(0, 200),
+        ticket
+      })
+    }
+  }
+  for (const row of tickets) {
+    const card = toTicketCard(row, rules)
+    const target = column(card.phase)
+    if (!card.needsHuman || target === 'done') {
+      continue
+    }
+    const body = isRecord(row.body) ? row.body : {}
+    const gates = Array.isArray(body.humanGates) ? body.humanGates : []
+    const spec = target === 'spec' || gates.some((gate) => /spec/i.test(text(gate)))
+    items.push({
+      key: `ticket:${card.id}`,
+      reason: spec ? 'spec' : 'blocked',
+      title: `${card.id} · ${card.title}`,
+      detail: `Ticket waiting on you${card.phase ? ` in ${card.phase}` : ''}`,
+      ticket: card.id
+    })
+  }
+  for (const agent of agents) {
+    items.push({
+      key: `agent:${agent.paneId}`,
+      reason: 'blocked',
+      title: agent.name,
+      detail: 'Agent is blocked and waiting for input',
+      ticket: agent.ticketId ?? ''
+    })
+  }
+  return items.sort((a, b) => PRIORITY.indexOf(a.reason) - PRIORITY.indexOf(b.reason))
+}
+
+/** @param {import('orca/worker').OrcaWorker} orca */
+export function registerNeedsOmar(orca) {
+  async function setting(key) {
+    return String((await orca.settings.get(key)) ?? '').trim()
+  }
+
+  async function blockedAgents(sample) {
+    if (sample) {
+      return { agents: SAMPLE_BLOCKED_AGENTS, warning: null }
+    }
+    try {
+      const session = await setting('herdrSession')
+      const adapter = createHerdrAdapter({ session: session || undefined })
+      const list = buildWorkerList(await adapter.agents())
+      return { agents: list.groups.waiting, warning: null }
+    } catch (error) {
+      const cause = error instanceof HerdrError ? error.message : 'Cannot read agents from herdr'
+      return { agents: [], warning: `Blocked agents are not listed. ${cause}` }
+    }
+  }
+
+  orca.panels.handle('needs-omar', async () => {
+    const sample = await sampleMode(orca)
+    const { agents, warning } = await blockedAgents(sample)
+    const names = await humanNames(orca)
+    const rules = createStatusRules({
+      waiters: (await setting('needsHumanWaiters')) || 'human',
+      canaryPattern: ''
+    })
+    const column = createPhaseMapper(await setting('phaseColumns'))
+    let tickets = []
+    let messages = []
+    // The Inbox below reports a database failure; agents stay listed without it.
+    let failed = null
+    try {
+      const reader = await openReader(await setting('envFile'), sample)
+      try {
+        ;[tickets, messages] = await Promise.all([
+          reader.tickets(500),
+          reader.messages({ limit: 100 })
+        ])
+      } finally {
+        await reader.close()
+      }
+    } catch (error) {
+      // Other errors may quote the connection string.
+      const safe = error instanceof PgReaderError || error instanceof MissingDsnError
+      failed = `Tickets and escalations are not listed. ${safe ? error.message : 'Cannot connect to the database.'}`
+    }
+    const items = buildQueue({ tickets, messages, agents, names, rules, column })
+    return {
+      items: items.slice(0, MAX_ITEMS),
+      total: items.length,
+      warnings: [failed, warning].filter(Boolean)
+    }
+  })
+}
