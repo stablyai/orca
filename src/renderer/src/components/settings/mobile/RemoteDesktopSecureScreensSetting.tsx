@@ -8,6 +8,18 @@ import { Button } from '../../ui/button'
 import { getRemoteDesktopSecureScreensSearchEntry } from './mobile-settings-search'
 import { useTranslate } from '@/i18n/use-translate'
 
+/** Never throws; a declined UAC prompt is a choice, so it carries no error. */
+async function changeAgentService(
+  enabled: boolean
+): Promise<{ state: RemoteDesktopAgentServiceState } | { error: string | null }> {
+  try {
+    return { state: await window.api.remoteDesktop.setAgentServiceEnabled(enabled) }
+  } catch (error) {
+    const message = error instanceof Error ? error.message : String(error)
+    return { error: message.includes('cancelled') ? null : message }
+  }
+}
+
 /** Windows only: installs Topo's SYSTEM service so remote desktop reaches the lock screen and UAC prompts. */
 export function RemoteDesktopSecureScreensSetting(): React.JSX.Element | null {
   const t = useTranslate()
@@ -28,22 +40,18 @@ export function RemoteDesktopSecureScreensSetting(): React.JSX.Element | null {
   const apply = useCallback(
     async (enabled: boolean) => {
       setBusy(true)
-      try {
-        setState(await window.api.remoteDesktop.setAgentServiceEnabled(enabled))
-      } catch (error) {
-        const message = error instanceof Error ? error.message : String(error)
-        // Declining the UAC prompt is a choice, not a failure.
-        if (!message.includes('cancelled')) {
-          toast.error(
-            t(
-              'auto.components.settings.mobile.RemoteDesktopSecureScreensSetting.failed',
-              'Could not change lock screen access.'
-            ),
-            { description: message }
-          )
-        }
-      } finally {
-        setBusy(false)
+      const result = await changeAgentService(enabled)
+      setBusy(false)
+      if ('state' in result) {
+        setState(result.state)
+      } else if (result.error) {
+        toast.error(
+          t(
+            'auto.components.settings.mobile.RemoteDesktopSecureScreensSetting.failed',
+            'Could not change lock screen access.'
+          ),
+          { description: result.error }
+        )
       }
     },
     [t]

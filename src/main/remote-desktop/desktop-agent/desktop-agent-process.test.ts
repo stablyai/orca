@@ -1,8 +1,12 @@
 import { EventEmitter } from 'node:events'
 import { PassThrough } from 'node:stream'
-import type { spawn } from 'node:child_process'
 import { describe, expect, it, vi } from 'vitest'
-import { openDesktopAgent, parseListening, runDesktopAgentCommand } from './desktop-agent-process'
+import {
+  openDesktopAgent,
+  parseListening,
+  runDesktopAgentCommand,
+  type DesktopAgentSpawner
+} from './desktop-agent-process'
 
 class FakeChild extends EventEmitter {
   stdin = new PassThrough()
@@ -14,7 +18,7 @@ class FakeChild extends EventEmitter {
 function fakeSpawn(child: FakeChild) {
   const spawnAgent = vi.fn(() => child)
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: callers only touch the stdio and events FakeChild provides.
-  return spawnAgent as unknown as typeof spawn & typeof spawnAgent
+  return spawnAgent as unknown as DesktopAgentSpawner & typeof spawnAgent
 }
 
 describe('parseListening', () => {
@@ -43,7 +47,9 @@ describe('openDesktopAgent', () => {
     const opening = openDesktopAgent('/bin/agent', undefined, spawnAgent)
     child.stdout.write('{"type":"listening","port":4242,"password":"pw","mode":"user"}\n')
     const lease = await opening
-    expect(spawnAgent).toHaveBeenCalledWith('/bin/agent', ['open'], expect.any(Object))
+    expect(spawnAgent).toHaveBeenCalledWith(
+      expect.objectContaining({ program: '/bin/agent', args: ['open'] })
+    )
     expect(lease).toMatchObject({ port: 4242, password: 'pw', mode: 'user' })
 
     const ended = vi.fn()

@@ -1,4 +1,6 @@
-import { spawn, type ChildProcess } from 'node:child_process'
+import type { ChildProcess } from 'node:child_process'
+import { spawnProcess } from '@topo/process-host'
+import type { ProcessSpec } from '@topo/process-host/process-spec'
 import { constants as fsConstants } from 'node:fs'
 import { access } from 'node:fs/promises'
 import { createInterface } from 'node:readline'
@@ -19,6 +21,8 @@ export type DesktopAgentLease = {
   mode: DesktopAgentMode
   close: () => void
 }
+
+export type DesktopAgentSpawner = (spec: ProcessSpec) => ChildProcess
 
 let binaryProbe: Promise<string | null> | null = null
 
@@ -49,12 +53,9 @@ export function findDesktopAgentBinary(): Promise<string | null> {
 export function openDesktopAgent(
   binary: string,
   signal?: AbortSignal,
-  spawnAgent: typeof spawn = spawn
+  spawnAgent: DesktopAgentSpawner = spawnProcess
 ): Promise<DesktopAgentLease> {
-  const child = spawnAgent(binary, ['open'], {
-    stdio: ['pipe', 'pipe', 'ignore'],
-    windowsHide: true
-  })
+  const child = spawnAgent({ program: binary, args: ['open'], stdio: ['pipe', 'pipe', 'ignore'] })
   const close = (): void => {
     child.stdin?.end()
     // The agent exits on stdin EOF; this only covers a wedged one.
@@ -88,11 +89,12 @@ export type DesktopAgentServiceStatus = {
 export async function runDesktopAgentCommand(
   binary: string,
   command: string,
-  spawnAgent: typeof spawn = spawn
+  spawnAgent: DesktopAgentSpawner = spawnProcess
 ): Promise<Record<string, unknown>> {
-  const child = spawnAgent(binary, [command], {
-    stdio: ['ignore', 'pipe', 'ignore'],
-    windowsHide: true
+  const child = spawnAgent({
+    program: binary,
+    args: [command],
+    stdio: ['ignore', 'pipe', 'ignore']
   })
   // Elevated commands wait on the UAC prompt, so no timeout for those.
   const line = await readFirstLine(child, command.endsWith('-elevated') ? null : COMMAND_TIMEOUT_MS)
