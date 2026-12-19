@@ -65,6 +65,8 @@ export type NativeChatMessageListHandle = {
   messageCopyText: (messageId: string) => string | null
   /** The group member who wrote this message, whom a Reply to it addresses. */
   messageReplyBot?: (messageId: string) => NativeChatReplyBot | null
+  /** Jump to the current, previous, or next assistant response without leaving the composer. */
+  jumpAssistantResponse?: (direction: 'previous' | 'next') => boolean
 }
 
 /** This pane's own transcript; an unmounted pane's reveal reaches nothing, a hidden one's waits until shown. */
@@ -117,8 +119,12 @@ export function useNativeChatMessageListHandle(
     scrollToBottom,
     onSent,
     revealFindMatch,
+    jumpAssistantResponse,
     slots
-  }: Pick<NativeChatMessageListHandle, 'readerAtEnd' | 'revealFindMatch'> & {
+  }: Pick<
+    NativeChatMessageListHandle,
+    'readerAtEnd' | 'revealFindMatch' | 'jumpAssistantResponse'
+  > & {
     /** `returnToLive` is set while an older window shows: a send goes back to the live tail. */
     navigation: {
       beginNavigation: () => void
@@ -151,8 +157,9 @@ export function useNativeChatMessageListHandle(
       readerAtEnd,
       revealFindMatch,
       revealFindRow: revealItem,
-      messageCopyText: (messageId) => nativeChatSlotCopyText(slots, messageId)
+      messageCopyText: (messageId) => nativeChatSlotCopyText(slots, messageId),
+      jumpAssistantResponse
     }),
-    [readerAtEnd, revealLatest, revealFindMatch, revealItem, slots]
+    [jumpAssistantResponse, readerAtEnd, revealLatest, revealFindMatch, revealItem, slots]
   )
 }

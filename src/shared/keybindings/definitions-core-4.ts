@@ -57,6 +57,44 @@ export const KEYBINDING_DEFINITION_CORE_4: readonly KeybindingDefinition[] = [
     defaultBindings: platformBindings(['Mod+F'])
   },
   {
+    id: 'chat.previousAssistantResponse',
+    title: 'Previous assistant response',
+    group: 'Chat',
+    scope: 'chat',
+    runsInChatPrompt: true,
+    searchKeywords: [
+      'shortcut',
+      'chat',
+      'assistant',
+      'response',
+      'reply',
+      'previous',
+      'jump',
+      'scroll',
+      'up'
+    ],
+    defaultBindings: platformBindings(['Mod+Alt+ArrowUp'])
+  },
+  {
+    id: 'chat.nextAssistantResponse',
+    title: 'Next assistant response',
+    group: 'Chat',
+    scope: 'chat',
+    runsInChatPrompt: true,
+    searchKeywords: [
+      'shortcut',
+      'chat',
+      'assistant',
+      'response',
+      'reply',
+      'next',
+      'jump',
+      'scroll',
+      'down'
+    ],
+    defaultBindings: platformBindings(['Mod+Alt+ArrowDown'])
+  },
+  {
     id: 'terminal.toggleNativeChat',
     title: 'Switch between Chat UI and terminal',
     group: 'Chat',
