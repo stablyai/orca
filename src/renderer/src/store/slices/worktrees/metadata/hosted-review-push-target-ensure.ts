@@ -40,8 +40,7 @@ export function createEnsureHostedReviewPushTarget(
       if (currentLookup?.key !== lookup.key) {
         return
       }
-      const currentBranch = canonicalHostedReviewBranchIdentity(current.branch)
-      if (initiatingBranch && currentBranch !== initiatingBranch) {
+      if (canonicalHostedReviewBranchIdentity(current.branch) !== initiatingBranch) {
         return
       }
       // Why: restore the review head push target so push/status stay aligned after metadata loss.

@@ -126,8 +126,8 @@ export function createUpdateWorktreeMeta(
     )
     const currentResolvedPushTarget =
       normalizedUpdates.linkedPR === linkedPrForPushTarget &&
-      (!initiatingBranch ||
-        worktreeForUpdate?.branch.replace(/^refs\/heads\//, '') === initiatingBranch)
+      worktreeForUpdate !== undefined &&
+      worktreeForUpdate.branch.replace(/^refs\/heads\//, '') === initiatingBranch
         ? resolvedPushTarget
         : undefined
     const existingHostedReviewPushTargetLookup = worktreeForUpdate
