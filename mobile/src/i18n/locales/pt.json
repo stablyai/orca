@@ -8466,10 +8466,11 @@
       },
       "empty": {
         "title": "Nenhum item ainda",
-        "body": "Quando {{bot}} assume algo para você, o item aparece aqui com o que o bot está fazendo e o que ele precisa que você faça.",
         "needsYou": "Nada precisa de você.",
         "allClear": "Nada precisa de você",
-        "filtered": "Nenhum item corresponde."
+        "filtered": "Nenhum item corresponde.",
+        "work": "As tarefas e perguntas de {{bot}} aparecerão aqui.",
+        "openHome": "Abrir chat principal"
       },
       "toast": {
         "markedDone": "Item marcado como concluído: {{title}}",

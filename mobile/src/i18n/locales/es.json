@@ -8466,10 +8466,11 @@
       },
       "empty": {
         "title": "Aún no hay elementos",
-        "body": "Cuando {{bot}} se encargue de algo por ti, aparecerá aquí con lo que está haciendo y lo que necesita de ti.",
         "needsYou": "Nada requiere tu atención.",
         "allClear": "Nada requiere tu atención",
-        "filtered": "Ningún elemento coincide."
+        "filtered": "Ningún elemento coincide.",
+        "work": "Aquí aparecerán las tareas y preguntas de {{bot}}.",
+        "openHome": "Abrir Home Chat"
       },
       "toast": {
         "markedDone": "Se marcó {{title}} como hecho",

@@ -2,6 +2,8 @@ import { Bot, Plus, Users } from 'lucide-react-native'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Animated as ScrollAnimated, View } from 'react-native'
 import type { HostInstance } from 'react-native'
+import { BOT_HERO_FACE } from '../../bots/MobileBotAvatar'
+import { MobileBotFaceStack } from '../../bots/MobileBotFaceStack'
 import { MobileBotsListEnd } from '../../bots/MobileBotsSectionHeader'
 import { pairedHostIdOfBotsKey } from '../../bots/host-bots-read'
 import { ListGroup } from '../../components/list/ListGroup'
@@ -39,6 +41,7 @@ import {
 } from './MobileHomeBotsBottomBar'
 import { MobileHomeTabEmpty } from './MobileHomeTabEmpty'
 import { MobileHomeTabHeader, useMobileHomeTabTitle } from './MobileHomeTabHeader'
+import { useMobileColors } from '../../theme/use-mobile-color-scheme'
 
 /** Every bot on every paired computer and the servers they relay, needs-you first. */
 export function MobileHomeBotsTab(props: {
@@ -55,6 +58,7 @@ export function MobileHomeBotsTab(props: {
   onNewBot?: () => void
   onOpenBot: (row: HomeBotRow, paneKey?: string) => void
 }) {
+  const colors = useMobileColors()
   const styles = useThemedStyles(stylesSheet)
   const list = useThemedStyles(homeListStylesSheet)
   const t = useMobileTranslation()
@@ -211,7 +215,17 @@ export function MobileHomeBotsTab(props: {
         {header}
         <ScrollAnimated.ScrollView {...tabTitle.scrollProps} contentContainerStyle={styles.empty}>
           <MobileStateView
-            icon={Bot}
+            iconElement={
+              <MobileBotFaceStack
+                faces={[
+                  { id: 'A1', avatar: { kind: 'mascot', id: 'A1' } },
+                  { id: 'G1', avatar: { kind: 'mascot', id: 'G1' } },
+                  { id: 'D1', avatar: { kind: 'mascot', id: 'D1' } }
+                ]}
+                slot={BOT_HERO_FACE}
+                ringColor={colors.groupedPage}
+              />
+            }
             title={
               pair
                 ? t('home.bots.pairTitle', 'Bots on your phone')
