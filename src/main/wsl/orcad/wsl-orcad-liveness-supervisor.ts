@@ -334,6 +334,9 @@ export class WslOrcadLivenessSupervisor {
     const gated = await recoverWslOrcad(context, reason)
     if (gated && entry.generation === generation) {
       await this.act(entry, gated)
+    } else if (entry.state === 'failed' && entry.generation === generation) {
+      // Each dial into the dead server's bridge spawns wsl.exe; the next connect relistens.
+      await this.deps.manager.retireListener(entry.distro)
     }
   }
 }

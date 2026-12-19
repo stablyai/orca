@@ -10,7 +10,7 @@ export type MobileNativeChatComposerFieldProps = Omit<
 > & {
   value: string
   skillToken: string | null
-  onKeyboardSubmit?: (afterDraftInHold?: boolean) => boolean | void
+  onKeyboardSubmit?: () => void
   /** Accepts an active ghost prompt suggestion from a hardware keyboard (Tab / ArrowRight). */
   onAcceptSuggestion?: () => void
   /** The page's DOM paste event; native fields have none. */
