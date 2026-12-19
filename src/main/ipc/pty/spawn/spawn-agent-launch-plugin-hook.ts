@@ -1,10 +1,16 @@
-import { PLUGIN_HOOK_SPECS } from '../../../../shared/plugins/events/plugin-hook-payloads'
 import { physicalWorkspaceOf } from '../../../../shared/workspace/identity/person-workspace-key'
+import {
+  LAUNCH_ARGV_MAX_ENTRIES,
+  PLUGIN_HOOK_SPECS
+} from '../../../../shared/plugins/events/plugin-hook-payloads'
 import { isRestoreSpawnIntent } from '../../../../shared/terminal/pty/admission/spawn-admission-contract'
 import type { TuiAgent } from '../../../../shared/agent-launch/catalog/tui-agent'
 import { workspaceKindForWorktreeId } from '../../../../shared/agent-launch/contracts/workspace-launch-kind'
 import { pluginHookWanted, runPluginHook } from '../../../plugins/hooks/plugin-hook-dispatch'
 import { assertLegacyAiVaultResumeCommandAllowed } from '../../../ai-vault/structured-sessions/structured-session-ownership'
+import type { AgentStartupShell } from '../../../../shared/agent-launch/startup/tui-agent-startup-shell'
+import { buildShellCommandFromArgv } from '../../../../shared/agent-launch/startup/tui-agent-startup-shell'
+import { launchCommandArgv } from '../../../../shared/agent-launch/startup/launch-command-argv'
 import { addWslEnvKeys } from '../../../../shared/shell/wsl/wsl-env'
 
 type AgentSpawnArgs = {
@@ -18,6 +24,11 @@ type AgentSpawnArgs = {
   resumeProviderSession?: unknown
 }
 
+// Why refuse: Windows PowerShell 5.1 drops an empty native argument and can re-split a quoted one.
+function isUnsafePowerShellArgv(shell: AgentStartupShell | 'unknown', argv: string[]): boolean {
+  return shell === 'powershell' && argv.some((arg) => arg === '' || arg.includes('"'))
+}
+
 /**
  * `agent.launch.before` at the one place every agent terminal starts (window, runtime, CLI,
  * automation, orchestration), before the spawn goes to its host, so SSH, WSL and daemon terminals
@@ -25,7 +36,8 @@ type AgentSpawnArgs = {
  */
 export async function applyAgentLaunchPluginHook<Args extends AgentSpawnArgs>(
   args: Args,
-  runtime: { ensureStructuredAgentSessionHost(): Promise<void> } | undefined
+  runtime: { ensureStructuredAgentSessionHost(): Promise<void> } | undefined,
+  resolveShell: () => AgentStartupShell | 'unknown'
 ): Promise<Args> {
   const { launchAgent, command } = args
   if (
@@ -42,6 +54,10 @@ export async function applyAgentLaunchPluginHook<Args extends AgentSpawnArgs>(
   const kind = args.worktreeId
     ? workspaceKindForWorktreeId(physicalWorkspaceOf(args.worktreeId))
     : null
+  const shell = resolveShell()
+  const plainArgv = shell === 'unknown' ? null : launchCommandArgv(command)
+  // Why drop it: an argv over the schema limit would make the chain discard every plugin change.
+  const argv = plainArgv && plainArgv.length <= LAUNCH_ARGV_MAX_ENTRIES ? plainArgv : null
   const decided = await runPluginHook(
     'agent.launch.before',
     PLUGIN_HOOK_SPECS['agent.launch.before'].payload,
@@ -51,13 +67,27 @@ export async function applyAgentLaunchPluginHook<Args extends AgentSpawnArgs>(
       workspaceKind: kind === 'folder' ? 'folder' : kind === 'git-worktree' ? 'worktree' : null,
       ...(args.preAllocatedHandle ? { terminalId: args.preAllocatedHandle } : {}),
       command,
+      shell,
+      ...(argv ? { argv } : {}),
       env: {}
     }
   )
-  if (decided.command !== command) {
+  // Why command wins: a plugin that rewrote the whole line meant that line, not the old argv.
+  const argvChanged =
+    decided.argv !== undefined && JSON.stringify(decided.argv) !== JSON.stringify(argv)
+  const finalCommand =
+    decided.command === command &&
+    argv &&
+    argvChanged &&
+    decided.argv &&
+    shell !== 'unknown' &&
+    !isUnsafePowerShellArgv(shell, decided.argv)
+      ? buildShellCommandFromArgv(decided.argv, shell)
+      : decided.command
+  if (finalCommand !== command) {
     // The caller checked its own command; a plugin's must not resume a chat-owned session either.
     await assertLegacyAiVaultResumeCommandAllowed(
-      decided.command,
+      finalCommand,
       () => runtime?.ensureStructuredAgentSessionHost() ?? Promise.resolve()
     )
   }
@@ -67,5 +97,5 @@ export async function applyAgentLaunchPluginHook<Args extends AgentSpawnArgs>(
     // wsl.exe imports only the variables WSLENV names.
     addWslEnvKeys(env, addedKeys)
   }
-  return { ...args, command: decided.command, ...(env ? { env } : {}) }
+  return { ...args, command: finalCommand, ...(env ? { env } : {}) }
 }
