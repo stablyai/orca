@@ -125,7 +125,9 @@ async function removeFromFile(
   mergeKey: string,
   differing: RemovalOptions['differing']
 ): Promise<boolean> {
-  const keepMoveBackup = MCP_FILE_AGENTS.some((agent) => agent === sources[0]?.agent)
+  const keepMoveBackup = sources.some(({ agent }) =>
+    MCP_FILE_AGENTS.some((fileAgent) => fileAgent === agent)
+  )
   for (let attempt = 0; attempt < PUBLISH_ATTEMPTS; attempt++) {
     const raw = await readAgentConfigText(path)
     const next = raw === null ? null : removalFrom(raw, sources, mergeKey, differing)
