@@ -10262,7 +10262,6 @@
           "pairingQrError": "이 페어링 코드를 QR 코드로 표시할 수 없습니다. 대신 Orca Mobile에 복사하세요.",
           "pairingCodeReady": "페어링 코드 준비됨",
           "copyPairingCode": "페어링 코드 복사",
-          "diagnosticsCopied": "진단이 복사되었습니다.",
           "diagnosticsCopyFailed": "진단을 복사하지 못했습니다.",
           "5e2c7a1f84": "레이아웃 재배치를 방지하려면 휴대폰 크기를 유지하거나 데스크톱 크기로 복원하세요. 나중에 배너의 복원 또는 모두 복원으로 크기를 조절할 수 있습니다.",
           "codeRefreshesAutomatically": "코드는 자동으로 새로고침됩니다. 복사한 코드는 최대 10분 동안 사용할 수 있습니다.",
@@ -17812,7 +17811,6 @@
           "4c8bd11c1a": "페어링 코드를 생성하지 못했습니다.",
           "4e1eb5d55c": "기기의 연결 권한을 해제하지 못했습니다.",
           "255372e6e8": "기기의 연결 권한을 해제했습니다.",
-          "diagnosticsCopied": "진단이 복사되었습니다.",
           "diagnosticsCopyFailed": "진단을 복사하지 못했습니다."
         },
         "MobilePageToolbar": {

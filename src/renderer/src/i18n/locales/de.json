@@ -11405,7 +11405,6 @@
           "pairingQrError": "Dieser Kopplungscode konnte nicht als QR-Code dargestellt werden. Stattdessen in Orca Mobile kopieren.",
           "pairingCodeReady": "Kopplungscode bereit",
           "copyPairingCode": "Kopplungscode kopieren",
-          "diagnosticsCopied": "Diagnosedaten kopiert",
           "diagnosticsCopyFailed": "Diagnosedaten konnten nicht kopiert werden",
           "5e2c7a1f84": "Smartphone-Größe beibehalten, um Umbrüche zu vermeiden, oder Desktop-Größe wiederherstellen. Später über „Wiederherstellen“ oder „Alle wiederherstellen“ im Banner anpassen.",
           "codeRefreshesAutomatically": "Der Code wird automatisch erneuert. Ein kopierter Code funktioniert bis zu 10 Minuten.",
@@ -18901,7 +18900,6 @@
           "4c8bd11c1a": "Kopplungscode konnte nicht generiert werden",
           "4e1eb5d55c": "Gerätezugriff konnte nicht widerrufen werden",
           "255372e6e8": "Gerätezugriff widerrufen",
-          "diagnosticsCopied": "Diagnosedaten kopiert",
           "diagnosticsCopyFailed": "Diagnosedaten konnten nicht kopiert werden"
         },
         "MobilePageToolbar": {

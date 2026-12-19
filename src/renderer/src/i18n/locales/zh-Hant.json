@@ -11397,7 +11397,6 @@
           "pairingQrError": "無法將此配對碼呈現為 QR Code。請改為將其複製到 Orca Mobile。",
           "pairingCodeReady": "配對碼已準備就緒",
           "copyPairingCode": "複製配對碼",
-          "diagnosticsCopied": "已複製診斷訊息",
           "diagnosticsCopyFailed": "無法複製診斷訊息",
           "5e2c7a1f84": "保持手機大小以避免重新排版，或還原桌面大小。稍後可使用橫幅中的「還原」或「全部還原」調整大小。",
           "codeRefreshesAutomatically": "配對碼會自動重新整理。複製的配對碼最多可使用 10 分鐘。",
@@ -18893,7 +18892,6 @@
           "4c8bd11c1a": "產生配對碼失敗",
           "4e1eb5d55c": "撤銷裝置失敗",
           "255372e6e8": "裝置已撤銷",
-          "diagnosticsCopied": "已複製診斷資訊",
           "diagnosticsCopyFailed": "無法複製診斷資訊"
         },
         "MobilePageToolbar": {
