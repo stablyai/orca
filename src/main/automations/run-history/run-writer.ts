@@ -2,6 +2,7 @@ import type { Store } from '../../persistence/loading-store/store'
 import {
   automationRunResultIgnored,
   clearAutomationRunUnflushed,
+  hasAutomationRunFinished,
   isAutomationRunUnflushed,
   markAutomationRunUnflushed,
   takeAutomationRunFinished
@@ -49,10 +50,13 @@ export function createAutomationRunWriter(
     | 'advanceAutomationNextRun'
     | 'automationChangeSelector'
     | 'flushPendingOrThrowAsync'
-  >,
+  > &
+    Partial<Pick<Store, 'onDurableWrite' | 'getWriteGeneration' | 'getDurableWriteGeneration'>>,
   publish: PublishAutomationsChanged | null,
   onRunFinished: OnAutomationRunFinished | null = null
 ): AutomationRunWriter {
+  const pendingRecovery = new Map<string, { run: AutomationRun; requiredGeneration: number }>()
+  let stopRecovery: (() => void) | null = null
   // Scope to the run’s host; missing records fall back to an authority-wide event.
   const announce = (automationId: string, reason: 'run' | 'usage'): void => {
     if (!publish) {
@@ -72,6 +76,42 @@ export function createAutomationRunWriter(
       console.warn('[automations] failed to notify about finished run:', error)
     }
   }
+  function syncRecoverySubscription(): void {
+    if (pendingRecovery.size === 0) {
+      stopRecovery?.()
+      stopRecovery = null
+      return
+    }
+    if (!stopRecovery && onRunFinished && store.onDurableWrite) {
+      stopRecovery = store.onDurableWrite(drainRecovered)
+    }
+  }
+  function drainRecovered(durableGeneration: number): void {
+    for (const [runId, entry] of Array.from(pendingRecovery)) {
+      if (durableGeneration < entry.requiredGeneration) {
+        continue
+      }
+      pendingRecovery.delete(runId)
+      clearAutomationRunUnflushed(entry.run)
+      announce(entry.run.automationId, 'run')
+      notifyFinished(entry.run)
+    }
+    syncRecoverySubscription()
+  }
+  const recordPendingRecovery = (run: AutomationRun, requiredGeneration: number): void => {
+    if (!onRunFinished || !hasAutomationRunFinished(run)) {
+      return
+    }
+    pendingRecovery.set(run.id, { run, requiredGeneration })
+    if (
+      store.getDurableWriteGeneration &&
+      store.getDurableWriteGeneration() >= requiredGeneration
+    ) {
+      drainRecovered(store.getDurableWriteGeneration())
+      return
+    }
+    syncRecoverySubscription()
+  }
   const folded = async (
     automationId: string,
     run: AutomationRun | null
@@ -79,8 +119,16 @@ export function createAutomationRunWriter(
     if (!run || (automationRunResultIgnored(run) && !isAutomationRunUnflushed(run))) {
       return run
     }
+    const requiredGeneration = store.getWriteGeneration?.() ?? 0
     markAutomationRunUnflushed(run)
-    await store.flushPendingOrThrowAsync({ drainToStableGeneration: false, trackedOnly: true })
+    pendingRecovery.delete(run.id)
+    syncRecoverySubscription()
+    try {
+      await store.flushPendingOrThrowAsync({ drainToStableGeneration: false, trackedOnly: true })
+    } catch (error) {
+      recordPendingRecovery(run, requiredGeneration)
+      throw error
+    }
     if (clearAutomationRunUnflushed(run)) {
       announce(automationId, 'run')
       notifyFinished(run)
@@ -89,6 +137,7 @@ export function createAutomationRunWriter(
   }
   const commitRun: AutomationRunWriter['commitRun'] = async (result, onAccepted) => {
     const run = store.updateAutomationRun(result)
+    const requiredGeneration = store.getWriteGeneration?.() ?? 0
     // Skip flushing only when an ignored result's run state is already durable on disk.
     const ignored = automationRunResultIgnored(run)
     if (ignored && !isAutomationRunUnflushed(run)) {
@@ -103,7 +152,14 @@ export function createAutomationRunWriter(
         console.warn('[automations] failed to notify about accepted run:', error)
       }
     }
-    await store.flushPendingOrThrowAsync({ drainToStableGeneration: false, trackedOnly: true })
+    pendingRecovery.delete(run.id)
+    syncRecoverySubscription()
+    try {
+      await store.flushPendingOrThrowAsync({ drainToStableGeneration: false, trackedOnly: true })
+    } catch (error) {
+      recordPendingRecovery(run, requiredGeneration)
+      throw error
+    }
     const committed = clearAutomationRunUnflushed(run)
     if (committed) {
       announce(run.automationId, result.usage ? 'usage' : 'run')

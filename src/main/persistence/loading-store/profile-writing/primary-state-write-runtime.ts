@@ -16,6 +16,7 @@ export type PrimaryStateWriteOperationsRuntime = Pick<
   | 'dirtyProfileStateDomains'
   | 'durableSessionDomains'
   | 'durableMutationPhase'
+  | 'durableWriteListeners'
   | 'fatalMutationError'
   | 'flushOrThrow'
   | 'runDurableMutation'
@@ -43,10 +44,20 @@ export type PrimaryStateWriteOperationsRuntime = Pick<
 >
 
 export function markPrimaryStateWriteDurable(
-  runtime: Pick<StoreRuntimeState, 'lastDurableWriteGeneration'>,
+  runtime: Pick<StoreRuntimeState, 'lastDurableWriteGeneration'> &
+    Partial<Pick<StoreRuntimeState, 'durableWriteListeners'>>,
   generation: number
 ): void {
   runtime.lastDurableWriteGeneration = Math.max(runtime.lastDurableWriteGeneration, generation)
+  if (runtime.durableWriteListeners?.size) {
+    for (const listener of Array.from(runtime.durableWriteListeners)) {
+      try {
+        listener(runtime.lastDurableWriteGeneration)
+      } catch (error) {
+        console.error('[store] durable write listener failed:', error)
+      }
+    }
+  }
 }
 
 export function markSessionDomainsDurable(

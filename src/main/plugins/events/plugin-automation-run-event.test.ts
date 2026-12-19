@@ -21,6 +21,7 @@ import {
   createAutomationRunWriter,
   type AutomationRunFinishedNotice
 } from '../../automations/run-history/run-writer'
+import { markPrimaryStateWriteDurable } from '../../persistence/loading-store/profile-writing/primary-state-write-runtime'
 import { foldAutomationEvent } from '../../persistence/scheduling-automations/automation-run-occurrence-folding'
 import {
   createAutomationRun,
@@ -88,9 +89,20 @@ function makeRun(overrides: Partial<AutomationRun> = {}): AutomationRun {
 }
 
 function createWriterHarness() {
+  let writeGeneration = 0
+  let durableWriteGeneration = -1
+  const durableWriteListeners = new Set<(generation: number) => void>()
+  const emitDurableWrite = (generation: number): void => {
+    durableWriteGeneration = Math.max(durableWriteGeneration, generation)
+    for (const listener of Array.from(durableWriteListeners)) {
+      listener(durableWriteGeneration)
+    }
+  }
   const operations: AutomationRunOperations = {
     state: getDefaultPersistedState('/home/test'),
-    flush: () => {},
+    flush: () => {
+      writeGeneration += 1
+    },
     recordManualRun: () => {},
     getWorkspaceDisplayName: () => null
   }
@@ -108,7 +120,18 @@ function createWriterHarness() {
         foldAutomationEvent(operations, automationId, event),
       advanceAutomationNextRun: () => undefined,
       automationChangeSelector: () => undefined,
-      flushPendingOrThrowAsync: () => flushImpl()
+      flushPendingOrThrowAsync: async () => {
+        await flushImpl()
+        emitDurableWrite(writeGeneration)
+      },
+      onDurableWrite: (listener: (generation: number) => void) => {
+        durableWriteListeners.add(listener)
+        return () => {
+          durableWriteListeners.delete(listener)
+        }
+      },
+      getWriteGeneration: () => writeGeneration,
+      getDurableWriteGeneration: () => durableWriteGeneration
     },
     null,
     (notice) => {
@@ -121,7 +144,10 @@ function createWriterHarness() {
     finished,
     setFlush: (next: () => Promise<void>) => {
       flushImpl = next
-    }
+    },
+    emitDurableWrite,
+    getWriteGeneration: () => writeGeneration,
+    durableWriteListenerCount: () => durableWriteListeners.size
   }
 }
 
@@ -156,6 +182,7 @@ function makeDiscoveredPlugin(
 
 afterEach(() => {
   vi.useRealTimers()
+  vi.restoreAllMocks()
 })
 
 describe('automation.run.finished contract', () => {
@@ -500,6 +527,169 @@ describe('automation run-finished durable lifecycle', () => {
       occurredAt: nextSlot + 2_000
     })
     expect(finished).toHaveLength(2)
+  })
+
+  it('delivers finished notice when background persistence recovers after a commitRun flush failure', async () => {
+    vi.useFakeTimers({ toFake: ['Date'], now: SLOT })
+    const {
+      writer,
+      finished,
+      setFlush,
+      emitDurableWrite,
+      getWriteGeneration,
+      durableWriteListenerCount
+    } = createWriterHarness()
+
+    const created = await writer.createRun(BASE_AUTOMATION, SLOT, 'scheduled')
+    vi.setSystemTime(SLOT + 2_000)
+    setFlush(async () => {
+      throw new Error('disk busy')
+    })
+    await expect(writer.commitRun({ runId: created.id, status: 'completed' })).rejects.toThrow(
+      'disk busy'
+    )
+    const requiredGeneration = getWriteGeneration()
+    expect(finished).toHaveLength(0)
+    expect(durableWriteListenerCount()).toBe(1)
+
+    emitDurableWrite(requiredGeneration - 1)
+    expect(finished).toHaveLength(0)
+    expect(durableWriteListenerCount()).toBe(1)
+
+    emitDurableWrite(requiredGeneration)
+    expect(finished).toHaveLength(1)
+    expect(finished[0]).toMatchObject({
+      scheduledFor: SLOT,
+      finishedAt: SLOT + 2_000,
+      run: { id: created.id, status: 'completed' }
+    })
+    expect(durableWriteListenerCount()).toBe(0)
+
+    emitDurableWrite(requiredGeneration + 1)
+    expect(finished).toHaveLength(1)
+  })
+
+  it('delivers finished notice when background persistence recovers after a repeatSkip flush failure', async () => {
+    vi.useFakeTimers({ toFake: ['Date'], now: SLOT })
+    const {
+      writer,
+      finished,
+      setFlush,
+      emitDurableWrite,
+      getWriteGeneration,
+      durableWriteListenerCount
+    } = createWriterHarness()
+
+    const skipped = await writer.createRun(BASE_AUTOMATION, SLOT, 'scheduled')
+    vi.setSystemTime(SLOT + 1_000)
+    await writer.commitRun({
+      runId: skipped.id,
+      status: 'skipped_unavailable',
+      error: 'Host offline'
+    })
+    expect(finished).toHaveLength(1)
+
+    const nextSlot = SLOT + 30 * 60_000
+    vi.setSystemTime(nextSlot + 500)
+    setFlush(async () => {
+      throw new Error('disk busy')
+    })
+    await expect(writer.repeatSkip(BASE_AUTOMATION.id, 'Host offline', nextSlot)).rejects.toThrow(
+      'disk busy'
+    )
+    const requiredGeneration = getWriteGeneration()
+    expect(finished).toHaveLength(1)
+    expect(durableWriteListenerCount()).toBe(1)
+
+    emitDurableWrite(requiredGeneration)
+    expect(finished).toHaveLength(2)
+    expect(finished[1]).toMatchObject({
+      scheduledFor: nextSlot,
+      finishedAt: nextSlot + 500,
+      run: { id: skipped.id, status: 'skipped_unavailable' }
+    })
+    expect(durableWriteListenerCount()).toBe(0)
+
+    emitDurableWrite(requiredGeneration + 1)
+    expect(finished).toHaveLength(2)
+  })
+
+  it('carries pending finished metadata across a changed replacement write after a failed flush', async () => {
+    vi.useFakeTimers({ toFake: ['Date'], now: SLOT })
+    const {
+      writer,
+      finished,
+      setFlush,
+      emitDurableWrite,
+      getWriteGeneration,
+      durableWriteListenerCount
+    } = createWriterHarness()
+
+    const created = await writer.createRun(BASE_AUTOMATION, SLOT, 'scheduled')
+    vi.setSystemTime(SLOT + 1_000)
+    await writer.commitRun({
+      runId: created.id,
+      status: 'dispatched',
+      terminalPtyId: 'pty-1'
+    })
+
+    vi.setSystemTime(SLOT + 2_000)
+    setFlush(async () => {
+      throw new Error('disk busy')
+    })
+    await expect(
+      writer.commitRun({
+        runId: created.id,
+        status: 'completed',
+        terminalPtyId: 'pty-1'
+      })
+    ).rejects.toThrow('disk busy')
+    expect(finished).toHaveLength(0)
+
+    setFlush(async () => {})
+    vi.setSystemTime(SLOT + 4_000)
+    const replaced = await writer.commitRun({
+      runId: created.id,
+      status: 'completed',
+      terminalPtyId: null
+    })
+    expect(replaced.committed).toBe(true)
+    expect(replaced.run.terminalPtyId).toBeNull()
+    expect(finished).toHaveLength(1)
+    expect(finished[0]).toEqual({
+      run: replaced.run,
+      scheduledFor: SLOT,
+      finishedAt: SLOT + 2_000
+    })
+    expect(durableWriteListenerCount()).toBe(0)
+
+    emitDurableWrite(getWriteGeneration() + 1)
+    expect(finished).toHaveLength(1)
+  })
+
+  it('notifies durableWriteListeners in markPrimaryStateWriteDurable and isolates throwing listeners', () => {
+    const errorSpy = vi.spyOn(console, 'error').mockImplementation(() => {})
+    const seenFirst: number[] = []
+    const seenSecond: number[] = []
+    const boom = new Error('listener failed')
+    const durableWriteListeners = new Set<(generation: number) => void>([
+      (generation) => seenFirst.push(generation),
+      () => {
+        throw boom
+      },
+      (generation) => seenSecond.push(generation)
+    ])
+    const runtime = {
+      lastDurableWriteGeneration: 1,
+      durableWriteListeners
+    }
+
+    markPrimaryStateWriteDurable(runtime, 4)
+
+    expect(runtime.lastDurableWriteGeneration).toBe(4)
+    expect(seenFirst).toEqual([4])
+    expect(seenSecond).toEqual([4])
+    expect(errorSpy).toHaveBeenCalledWith('[store] durable write listener failed:', boom)
   })
 })
 

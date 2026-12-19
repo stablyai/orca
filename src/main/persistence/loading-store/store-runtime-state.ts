@@ -197,6 +197,7 @@ export class StoreRuntimeState {
   /** In-memory editor views by partition; layout-owner builds only. */
   readonly heldLayouts = new Map<WorkspaceSessionPartitionId, PartitionHeldLayout>()
   readonly stateWriteListeners = new Set<StateWriteListener>()
+  readonly durableWriteListeners = new Set<(generation: number) => void>()
   readonly worktreeMetaWriteListeners = new Set<WorktreeMetaWriteListener>()
   // This store's workspaceMetadata position: a new epoch per process, one seq per published record.
   readonly workspaceMetadataCursor = { epoch: randomUUID(), seq: 0 }
