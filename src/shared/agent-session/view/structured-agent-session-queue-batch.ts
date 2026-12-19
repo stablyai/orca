@@ -223,7 +223,8 @@ function batchCardOptions(
   const staleOptions =
     (card.optionsAgent !== undefined && card.optionsAgent !== cardAgent) ||
     (switchedAtFence !== undefined && card.optionsAgent === undefined)
-  if (card.optionsInvalid && !staleOptions) {
+  const replaced = picksApply && card.targetSelection?.options !== undefined
+  if (card.optionsInvalid && !staleOptions && !replaced) {
     return { options: null, invalid: true }
   }
   const options = readAgentSessionExecutionOptions(raw)

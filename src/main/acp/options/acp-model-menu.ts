@@ -10,6 +10,10 @@ export {
   resolveAcpOptionWrite,
   type AcpOptionWrite
 } from './acp-option-write-resolution'
+import {
+  isOpenCodeMode,
+  isAgentSessionInteractionMode
+} from '../../../shared/agent-session/options/permissions/agent-session-interaction-mode'
 import type { AcpDialect } from '../acp-dialects/acp-dialect'
 import type { AgentSessionOptionChoice } from '../../../shared/agent-session/agent-session-wire'
 import type { AgentSessionModelOption } from '../../../shared/agent-session/options/model-catalog/agent-session-model-option'
@@ -214,10 +218,12 @@ export function buildAcpOptionsMenu(
   const openCodeAgents = mode
     ? {
         currentValue: encode(mode.currentValue),
-        choices: acpSelectChoices(mode).map(({ value, name }) => ({
-          value: encode(value),
-          label: name
-        }))
+        choices: acpSelectChoices(mode).flatMap(({ value, name }) => {
+          const encoded = encode(value)
+          return isAgentSessionInteractionMode(encoded) || isOpenCodeMode(encoded)
+            ? [{ value: encoded, label: name }]
+            : []
+        })
       }
     : undefined
   const confirmed = [

@@ -18,7 +18,7 @@ it('requires a selected custom OpenCode agent to remain active through dispatch'
   expect(() => assertAcpConfirmedOpenCodeMode(session('default'), selected)).toThrow(
     'selected OpenCode agent could not be confirmed'
   )
-  expect(
-    acpTurnModelGuard(session('default'), undefined, selected).rejectBeforeStart?.()
-  ).not.toBeNull()
+  const guard = acpTurnModelGuard(session('default'), undefined, selected)
+  expect(guard.rejectBeforeStart).toBeDefined()
+  expect(guard.rejectBeforeStart?.()).toMatchObject({ kind: 'providerRejected' })
 })

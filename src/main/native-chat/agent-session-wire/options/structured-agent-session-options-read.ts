@@ -172,10 +172,12 @@ export async function readStructuredAgentSessionOptions(
   const saved: Readonly<Record<string, string>> = effort ? { ...choices, effort } : choices
   const projected = live?.projectCurrent?.({ ...saved, ...(model ? { model } : {}) })
   const reportedEffort = projected?.confirmed?.includes('effort') ? projected.effort : undefined
-  const mode = saved.interactionMode ?? options.current.openCodeAgents?.currentValue
+  const openCodeAgents = options.current.openCodeAgents ?? selected.current.openCodeAgents
+  const mode = saved.interactionMode ?? openCodeAgents?.currentValue
   const current = {
     ...selected.current,
     ...options.current,
+    ...(openCodeAgents ? { openCodeAgents } : {}),
     ...(model !== undefined ? { model } : {}),
     // Another running model's reported effort counts only if the selected model's listing offers it.
     effort:

@@ -13,8 +13,7 @@ import { acpAgentName } from '../session/acp-structured-agent-definitions'
 import type { AcpStructuredChild } from '../session/children/acp-structured-child'
 import type { AcpStructuredSession } from '../session/acp-structured-session-contract'
 import { acpControlsSettled } from '../options/acp-session-option-write'
-import { prepareAcpMessageOptions } from './acp-message-execution-options'
-import { assertAcpConfirmedModel } from './acp-model-confirmation'
+import { assertAcpDispatchOptions, prepareAcpMessageOptions } from './acp-message-execution-options'
 import { rejectedAcpDispatch } from './acp-dispatch-rejection'
 
 export async function compactAcpSession(
@@ -40,15 +39,15 @@ export async function compactAcpSession(
     }
   }
   try {
-    if (!session.spec.dialect.requiresModelWrite) {
+    const { requiresModelWrite, openCodeAgents } = session.spec.dialect
+    const interactionMode = openCodeAgents ? input.executionOptions?.interactionMode : undefined
+    if (!requiresModelWrite && !interactionMode) {
       return await session.turns.compact(input.command, guardCurrent)
     }
-    const modelOnly = input.executionOptions?.model
-      ? { model: input.executionOptions.model }
-      : undefined
+    const model = requiresModelWrite ? input.executionOptions?.model : undefined
     const prepared = await prepareAcpMessageOptions(
       session,
-      modelOnly,
+      { model, interactionMode },
       (key, value) => setOption({ sessionId: input.sessionId, fence: input.fence, key, value }),
       isCurrent
     )
@@ -61,7 +60,7 @@ export async function compactAcpSession(
     }
     return await session.turns.compact(input.command, () => {
       guardCurrent()
-      assertAcpConfirmedModel(session, prepared.confirmedModel)
+      assertAcpDispatchOptions(session, prepared)
     })
   } catch (error) {
     if (error instanceof StructuredAgentSessionInputNotAdmitted && error.outcome) {

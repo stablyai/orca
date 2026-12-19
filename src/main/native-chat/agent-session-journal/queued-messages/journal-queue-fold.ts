@@ -92,7 +92,9 @@ export function queuedCardFromChange(
     consumedAs: null,
     queuedAt: readQueuedAt(change.queuedAt),
     ...(options ? { options } : {}),
-    ...(change.options !== undefined && options === null ? { optionsInvalid: true } : {}),
+    ...(change.optionsInvalid === true || (change.options !== undefined && options === null)
+      ? { optionsInvalid: true }
+      : {}),
     ...(change.targetSelection ? { targetSelection: change.targetSelection } : {}),
     ...(change.deliveryMode !== undefined ? { deliveryMode: change.deliveryMode } : {}),
     ...(change.unattended !== undefined ? { unattended: change.unattended } : {}),

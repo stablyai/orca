@@ -64,6 +64,7 @@ const queuedChange = lazyZodSchema(() =>
     queuedAt: z.object({ epoch: value, sequence: value }).nullable(),
     holdReason: value,
     options: legacyOptions,
+    optionsInvalid: z.literal(true).optional(),
     targetSelection: targetSelection.optional(),
     attempt: value,
     deliveryMode: value,
