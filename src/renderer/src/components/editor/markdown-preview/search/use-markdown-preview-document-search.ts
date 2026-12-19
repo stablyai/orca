@@ -6,6 +6,7 @@ import type { MarkdownPreviewDocumentClient } from '../document-worker/markdown-
 type SearchResult = {
   client: MarkdownPreviewDocumentClient
   query: string
+  matchCase: boolean
   matches: MarkdownPreviewDocumentMatch[]
   truncated: boolean
   failed: boolean
@@ -15,11 +16,11 @@ export function useMarkdownPreviewDocumentSearch(
   client: MarkdownPreviewDocumentClient | null,
   foundation: Pick<
     MarkdownPreviewFoundation,
-    'query' | 'isSearchOpen' | 'setMatchCount' | 'setActiveMatchIndex'
+    'query' | 'matchCase' | 'isSearchOpen' | 'setMatchCount' | 'setActiveMatchIndex'
   >,
   enabled: boolean
 ) {
-  const { query, isSearchOpen, setMatchCount, setActiveMatchIndex } = foundation
+  const { query, matchCase, isSearchOpen, setMatchCount, setActiveMatchIndex } = foundation
   const [result, setResult] = useState<SearchResult | null>(null)
   useEffect(() => {
     if (!enabled || !client) {
@@ -29,7 +30,7 @@ export function useMarkdownPreviewDocumentSearch(
     setMatchCount(0)
     setActiveMatchIndex(-1)
     void client
-      .request({ type: 'search', query: isSearchOpen ? query : '' })
+      .request({ type: 'search', query: isSearchOpen ? query : '', matchCase })
       .then((response) => {
         if (!current || response.type !== 'search') {
           return
@@ -37,6 +38,7 @@ export function useMarkdownPreviewDocumentSearch(
         setResult({
           client,
           query,
+          matchCase,
           matches: response.matches,
           truncated: response.truncated,
           failed: false
@@ -46,15 +48,18 @@ export function useMarkdownPreviewDocumentSearch(
       })
       .catch(() => {
         if (current) {
-          setResult({ client, query, matches: [], truncated: false, failed: true })
+          setResult({ client, query, matchCase, matches: [], truncated: false, failed: true })
         }
       })
     return () => {
       current = false
       client.cancel('search')
     }
-  }, [client, enabled, isSearchOpen, query, setActiveMatchIndex, setMatchCount])
-  const resolved = result?.client === client && result.query === query ? result : null
+  }, [client, enabled, isSearchOpen, query, matchCase, setActiveMatchIndex, setMatchCount])
+  const resolved =
+    result?.client === client && result.query === query && result.matchCase === matchCase
+      ? result
+      : null
   return {
     matches: resolved?.matches ?? [],
     truncated: resolved?.truncated ?? false,

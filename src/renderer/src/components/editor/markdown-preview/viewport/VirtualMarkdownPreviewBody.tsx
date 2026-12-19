@@ -67,6 +67,7 @@ export function VirtualMarkdownPreviewBody({
   bodyRef,
   navigationRef,
   query,
+  matchCase,
   matches,
   activeMatchIndex,
   searchInstance,
@@ -82,6 +83,7 @@ export function VirtualMarkdownPreviewBody({
   bodyRef: RefObject<HTMLDivElement | null>
   navigationRef: RefObject<VirtualMarkdownPreviewNavigation | null>
   query: string
+  matchCase: boolean
   matches: MarkdownPreviewDocumentMatch[]
   activeMatchIndex: number
   searchInstance: MarkdownPreviewSearchInstance
@@ -176,6 +178,7 @@ export function VirtualMarkdownPreviewBody({
   const revealSearchMatch = useMarkdownPreviewSearchReveal({
     client,
     query,
+    matchCase,
     activeMatch,
     blocks: rendered?.client === client ? rendered.blocks : null,
     components,
