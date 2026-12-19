@@ -1,16 +1,27 @@
 // @protected-copy: preserve code controls used by approval prompts.
-import React, { useContext, useEffect, useRef, useState } from 'react'
-import { WrapText } from 'lucide-react'
+import React, { useContext, useEffect, useId, useMemo, useRef, useState } from 'react'
+import { Play, WrapText } from 'lucide-react'
 import { useTranslate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
 import { getCodeFenceLanguageLabel } from './code-fence-language-label'
 import { NativeChatCopyButton } from '../../messages/actions/NativeChatCopyButton'
 import { NativeChatMarkdownCodeBlockContext } from '../native-chat-markdown-code-block-context'
-import { useNativeChatDisclosure } from '../../messages/disclosure/native-chat-disclosure-store'
+import {
+  NativeChatDisclosureContext,
+  useNativeChatDisclosure
+} from '../../messages/disclosure/native-chat-disclosure-store'
 import { NativeChatHighlightedCode } from './NativeChatHighlightedCode'
 import { NativeChatHtmlPreview, NativeChatHtmlViewToggle } from './NativeChatHtmlPreview'
 import { isHtmlDocumentCodeBlock } from '../../../../../../shared/markdown/html-document-fences'
 import { observeTranscriptVisibility } from '../../media/images/native-chat-image-visibility'
+import { useNativeChatHostSetupView } from '../../host-access/native-chat-host-setup'
+import {
+  startNativeChatCodeBlockRun,
+  useNativeChatCodeBlockRun
+} from '../../host-access/native-chat-code-block-run'
+import { codeBlockTerminalScript } from '../../../../../../shared/code-block-terminal-script'
+import { NativeChatCodeBlockRunOutput } from './NativeChatCodeBlockRunOutput'
+import { toRemoteRuntimePtyId } from '../../../../../../shared/remote-runtime/remote-runtime-pty-id'
 
 /** Code fences need their own copy target rather than the whole chat message. */
 export function NativeChatCodeBlock({
@@ -19,7 +30,8 @@ export function NativeChatCodeBlock({
   sourceLine,
   fenceClosed = false,
   plain = false,
-  deferHighlight = false
+  deferHighlight = false,
+  runnable = false
 }: {
   children?: React.ReactNode
   language?: string
@@ -28,6 +40,8 @@ export function NativeChatCodeBlock({
   plain?: boolean
   /** Color only once on screen (an item's clamped, unvirtualized text); chat colors at once. */
   deferHighlight?: boolean
+  /** Only an agent's own reply offers Play; approval prompts and notices never do. */
+  runnable?: boolean
 }): React.JSX.Element {
   const t = useTranslate()
   const code = extractCodeText(children)
@@ -49,9 +63,46 @@ export function NativeChatCodeBlock({
   const content = useRef<HTMLPreElement | null>(null)
   const highlights = Boolean(language && code && !plain)
   const colored = useSeenOnScreen(content, highlights && deferHighlight && !previewing)
+  const setup = useNativeChatHostSetupView()
+  const host = setup?.host
+  const worktreeId = setup?.codeBlockWorktreeId
+  const canRun = runnable && host && worktreeId
+  const script = useMemo(
+    () => (canRun ? codeBlockTerminalScript(code, language) : null),
+    [canRun, code, language]
+  )
+  const fallbackKey = useId()
+  // A fork keeps its source's message ids, so the transcript's own scope keeps the two runs apart.
+  const runScope = useContext(NativeChatDisclosureContext)?.runScope
+  const runKey =
+    blockKey && runScope ? `code-run:${runScope}:${blockKey}` : `code-run:${fallbackKey}`
+  const runState = useNativeChatCodeBlockRun(runKey)
+  const runTerminal = runState?.status === 'running' ? runState.terminal : undefined
+  // A paired host's PTY streams through its mirror id; this app's own by the id it reported.
+  const runPtyId =
+    host && runTerminal
+      ? host.kind === 'environment'
+        ? toRemoteRuntimePtyId(runTerminal.handle, host.environmentId)
+        : runTerminal.ptyId
+      : null
+  const { open: runHidden, setOpen: setRunHidden } = useNativeChatDisclosure(
+    blockKey && `code-run-hidden:${blockKey}`,
+    false
+  )
+  // Play runs what is shown, so a runnable block always wraps: none of it scrolls out of view.
+  const offersRun = Boolean(host && worktreeId && script)
+  const wrapsLines = wrapped || offersRun
   const actions = code ? (
     <>
-      <NativeChatCodeWrapButton wrapped={wrapped} onToggle={() => setWrapped(!wrapped)} />
+      {host && worktreeId && script ? (
+        <NativeChatCodeRunButton
+          running={runState?.status === 'running'}
+          onRun={() => startNativeChatCodeBlockRun(runKey, host, worktreeId, script)}
+        />
+      ) : null}
+      {offersRun ? null : (
+        <NativeChatCodeWrapButton wrapped={wrapped} onToggle={() => setWrapped(!wrapped)} />
+      )}
       <NativeChatCopyButton
         platformLineEndings
         text={code}
@@ -99,7 +150,7 @@ export function NativeChatCodeBlock({
         hidden={previewing}
         className={cn(
           'scrollbar-sleek m-0 max-w-full font-mono text-chat-code text-chat-code-foreground',
-          wrapped ? 'whitespace-pre-wrap [overflow-wrap:anywhere]' : 'overflow-x-auto',
+          wrapsLines ? 'whitespace-pre-wrap [overflow-wrap:anywhere]' : 'overflow-x-auto',
           // Margin, not padding: overflowing text scrolls under padding, so only a margin keeps it out from under the actions.
           htmlDocument ? 'px-3 pt-0.5 pb-3' : language ? 'px-3.5 pt-0.5 pb-3' : 'mr-17 p-3 pr-1.5'
         )}
@@ -120,6 +171,14 @@ export function NativeChatCodeBlock({
           children
         )}
       </pre>
+      {runState ? (
+        <NativeChatCodeBlockRunOutput
+          state={runState}
+          hidden={runHidden}
+          onToggleHidden={() => setRunHidden(!runHidden)}
+          ptyId={runPtyId}
+        />
+      ) : null}
       {code && !language ? (
         <div className="absolute right-1.5 top-1.5 flex items-center gap-0.5 opacity-100 transition-opacity can-hover:pointer-events-none can-hover:opacity-0 group-hover/code:pointer-events-auto group-hover/code:opacity-100 [[class~='group/code']:has(:focus-visible)_&]:pointer-events-auto [[class~='group/code']:has(:focus-visible)_&]:opacity-100">
           {actions}
@@ -179,6 +238,38 @@ export function NativeChatDeferredCodeBlock(props: {
   sourceLine?: number
 }): React.JSX.Element {
   return <NativeChatCodeBlock {...props} deferHighlight />
+}
+
+function NativeChatCodeRunButton({
+  running,
+  onRun
+}: {
+  running: boolean
+  onRun: () => void
+}): React.JSX.Element {
+  const t = useTranslate()
+  const label = t('components.native-chat.runInTerminal', 'Run')
+  return (
+    <button
+      type="button"
+      onClick={onRun}
+      disabled={running}
+      aria-label={label}
+      title={label}
+      className="flex size-6 shrink-0 items-center justify-center rounded-md text-chat-foreground-faint transition-colors hover:bg-accent hover:text-accent-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50"
+    >
+      <Play className="size-3.5" />
+    </button>
+  )
+}
+
+/** An agent reply's code block, which can run in the chat's workspace. */
+export function NativeChatRunnableCodeBlock(props: {
+  children?: React.ReactNode
+  language?: string
+  sourceLine?: number
+}): React.JSX.Element {
+  return <NativeChatCodeBlock {...props} runnable />
 }
 
 /** For dimmed rows: their code keeps the row's faint color, so it is not tokenized at all. */

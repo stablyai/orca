@@ -4,6 +4,7 @@ import {
   createContext,
   useCallback,
   useContext,
+  useId,
   useMemo,
   useState,
   useSyncExternalStore
@@ -25,6 +26,8 @@ export type NativeChatDisclosureStore = {
   /** Opening with `group` (a key prefix) closes that group's other open keys: one open at a time. */
   write: (key: string, open: boolean, group?: string) => void
   toolRunMeasurements: Map<string, VirtualItem[]>
+  /** This transcript across the app, so a fork's copy of a message keys its own code block runs. */
+  runScope?: string
 }
 
 export const NativeChatDisclosureContext = createContext<NativeChatDisclosureStore | null>(null)
@@ -77,6 +80,10 @@ export function useNativeChatDisclosures(
     KEPT_TRANSCRIPTS_PER_TAB
   )
   const [toolRunMeasurements] = useState(() => new Map<string, VirtualItem[]>())
+  const viewId = useId()
+  const runScope = tab
+    ? `${tab.tabId}:${tab.conversation ?? ''}:${memoryKey ?? ''}`
+    : `view:${viewId}:${memoryKey ?? ''}`
   const write = useCallback(
     (key: string, next: boolean, group?: string) => {
       setOpen((current) => {
@@ -109,8 +116,8 @@ export function useNativeChatDisclosures(
   const local = tab ? NO_DISCLOSURES : open
   return useMemo(() => {
     const reader = tab ? observeDisclosures(tab, slot) : { read: (key: string) => local.get(key) }
-    return { ...reader, write, toolRunMeasurements, deferToolRunMount }
-  }, [tab, slot, local, write, toolRunMeasurements, deferToolRunMount])
+    return { ...reader, write, toolRunMeasurements, deferToolRunMount, runScope }
+  }, [tab, slot, local, write, toolRunMeasurements, deferToolRunMount, runScope])
 }
 
 export type NativeChatDisclosure = {

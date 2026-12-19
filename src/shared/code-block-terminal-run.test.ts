@@ -1,0 +1,139 @@
+import { execFileSync } from 'node:child_process'
+import { describe, expect, it, vi } from 'vitest'
+import {
+  codeBlockRunCommand,
+  codeBlockRunOutput,
+  runCodeBlockScript,
+  type CodeBlockRunCall,
+  type CodeBlockRunState
+} from './code-block-terminal-run'
+
+const MARK = '__orca_run_test'
+
+describe('codeBlockRunOutput', () => {
+  it('keeps only the lines between this run’s marks and reads the exit status', () => {
+    const lines = [
+      `user@host ~ $ 'sh' '-c' '...' '${MARK}' 'bash'`,
+      '',
+      `${MARK}_start`,
+      'Tue Nov 24 18:00:00 UTC 2026',
+      '__orca_run_other_done_0',
+      '',
+      `${MARK}_done_3  `,
+      'user@host ~ $'
+    ]
+    expect(codeBlockRunOutput(lines, MARK)).toEqual({
+      output: 'Tue Nov 24 18:00:00 UTC 2026\n__orca_run_other_done_0',
+      exitCode: 3,
+      started: true
+    })
+    expect(codeBlockRunOutput([`${MARK}_start`, 'building'], MARK)).toEqual({
+      output: 'building',
+      exitCode: null,
+      started: true
+    })
+    // Output that pushed the start mark out of the first read still ends at the done mark.
+    expect(codeBlockRunOutput(['line 999', 'line 1000', '', `${MARK}_done_0`], MARK)).toEqual({
+      output: 'line 999\nline 1000',
+      exitCode: 0,
+      started: true
+    })
+  })
+})
+
+describe('runCodeBlockScript', () => {
+  it('reports the output of a run whose start mark scrolled out before the first read', async () => {
+    vi.useFakeTimers()
+    try {
+      const mark = `__orca_run_${'a'.repeat(32)}`
+      const replies: Record<string, unknown> = {
+        'terminal.runCodeBlock': { terminal: { handle: 'term-1' }, mark },
+        // Still running and quiet: neither mark is in the window, and the host dropped lines unread.
+        'terminal.read': {
+          terminal: {
+            tail: ['line 999', 'line 1000'],
+            status: 'running',
+            truncated: true,
+            limited: true
+          }
+        }
+      }
+      // A JSON round trip stands in for the RPC boundary, which hands back untyped replies.
+      const call: CodeBlockRunCall = async (method) =>
+        JSON.parse(JSON.stringify(replies[method] ?? null))
+      const states: CodeBlockRunState[] = []
+      const run = runCodeBlockScript({
+        call,
+        worktreeId: 'wt',
+        block: { script: 'yes | head -5000; sleep 600', shell: 'bash' },
+        onUpdate: (state) => states.push(state)
+      })
+      await vi.advanceTimersByTimeAsync(61 * 60_000)
+      await run
+      expect(states.at(-1)).toEqual({
+        status: 'failed',
+        output: 'line 999\nline 1000',
+        reason: 'timeout'
+      })
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+})
+
+describe('runCodeBlockScript before the block starts', () => {
+  it('offers no Stop, reply or terminal until the start mark shows, past long startup output', async () => {
+    vi.useFakeTimers()
+    try {
+      const mark = `__orca_run_${'b'.repeat(32)}`
+      let tail = ['user@host ~ $']
+      const call: CodeBlockRunCall = async (method) =>
+        JSON.parse(
+          JSON.stringify(
+            method === 'terminal.runCodeBlock'
+              ? { terminal: { handle: 'term-1', ptyId: 'pty-1' }, mark }
+              : { terminal: { tail, status: 'running', truncated: false, limited: true } }
+          )
+        )
+      const states: CodeBlockRunState[] = []
+      const run = runCodeBlockScript({
+        call,
+        worktreeId: 'wt',
+        block: { script: 'sleep 600', shell: 'bash' },
+        onUpdate: (state) => states.push(state)
+      })
+      await vi.advanceTimersByTimeAsync(2000)
+      expect(states.some((state) => 'input' in state || 'terminal' in state)).toBe(false)
+      tail = [...tail, `${mark}_start`]
+      await vi.advanceTimersByTimeAsync(600)
+      const last = states.at(-1)
+      expect(last?.status === 'running' && last.input && last.terminal).toBeTruthy()
+      tail = [...tail, '', `${mark}_done_0`]
+      await vi.advanceTimersByTimeAsync(600)
+      await run
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+})
+
+describe.skipIf(process.platform === 'win32')('codeBlockRunCommand', () => {
+  it('runs the block as written and reports its exit, even when it calls exit', () => {
+    const script = "printf '%s\\n' \"a\\\\b c'd\"\nprintf 'x\\ty\\n' | od -c | head -1\nexit 3"
+    const command = codeBlockRunCommand({ script, shell: 'sh' }, MARK)
+    expect(command).not.toMatch(/[\t\n]/)
+    const lines = execFileSync('sh', ['-c', `${command}; true`], { encoding: 'utf8' }).split('\n')
+    const { output, exitCode } = codeBlockRunOutput(lines, MARK)
+    expect(exitCode).toBe(3)
+    expect(output.split('\n')[0]).toBe("a\\b c'd")
+    expect(output).toContain('x  \\t   y')
+  })
+
+  it('keeps literal tabs in quoted strings and heredocs', () => {
+    const script = "printf '%s\\n' 'a\tb'\ncat <<'EOF'\n\tindented\nEOF"
+    const command = codeBlockRunCommand({ script, shell: 'sh' }, MARK)
+    expect(command).not.toMatch(/[\t\n]/)
+    const lines = execFileSync('sh', ['-c', command], { encoding: 'utf8' }).split('\n')
+    expect(codeBlockRunOutput(lines, MARK).output).toBe('a\tb\n\tindented')
+  })
+})

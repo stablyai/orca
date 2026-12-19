@@ -1,0 +1,81 @@
+import { randomUUID } from 'node:crypto'
+import { defineLayoutWriteMethod } from '../../layout-write-method'
+import { TerminalRunCodeBlock } from '../../../../../shared/rpc-contract/terminal/terminal-unary-params'
+import { codeBlockRunHostCommand } from '../../../../../shared/code-block-terminal-run-request'
+import { CODE_BLOCK_RUN_HARD_TIMEOUT_MS } from '../../../../../shared/code-block-terminal-run'
+import { resolveStartupShell } from '../../../../../shared/agent-launch/startup/tui-agent-startup-shell'
+import { resolveLocalWindowsAgentStartupShell } from '../../../../../shared/shell/launch/windows-terminal-shell'
+import { agentLaunchPlatformForScope } from '../../../terminal/launch/agent-launch-scope-runtime'
+import { isWslUncPath } from '../../../../../shared/file-access/wsl-paths'
+import { resolveWindowsGitBashShellOverrideAsync } from '../../../../pty/shell-startup/git-bash-shell-override'
+
+// A minute past the client's own cap, so a connected client reports the timeout itself first.
+const CODE_BLOCK_RUN_HOST_CAP_MS = CODE_BLOCK_RUN_HARD_TIMEOUT_MS + 60_000
+
+export const TERMINAL_RUN_CODE_BLOCK_METHODS = [
+  defineLayoutWriteMethod({
+    name: 'terminal.runCodeBlock',
+    permission: 'workspace',
+    share: 'not-shared',
+    params: TerminalRunCodeBlock,
+    handler: async (params, { runtime }) => {
+      const store = runtime.requireStore()
+      // Read only: a refused run must not prepare a push target; createTerminal below does that for an accepted one.
+      const workspace = await runtime.resolveTerminalWorkspaceLaunchScope(
+        params.worktree,
+        undefined,
+        {
+          readOnly: true
+        }
+      )
+      // A \\wsl$ cwd opens wsl.exe whatever the project runtime or Terminal shell says.
+      const platform =
+        !workspace.connectionId && isWslUncPath(workspace.path)
+          ? 'linux'
+          : agentLaunchPlatformForScope(store, workspace)
+      // Git Bash goes by its path: one gone by spawn time fails to start instead of opening PowerShell.
+      const windowsShell =
+        platform === 'win32' && !workspace.connectionId
+          ? (
+              await resolveWindowsGitBashShellOverrideAsync(
+                store.getSettings().terminalWindowsShell
+              )
+            )?.trim() || 'powershell.exe'
+          : undefined
+      const shell = resolveStartupShell(
+        platform,
+        resolveLocalWindowsAgentStartupShell({
+          platform,
+          isRemote: Boolean(workspace.connectionId),
+          terminalWindowsShell: windowsShell
+        })
+      )
+      // Per run and made here, so neither the block nor the client can end its read early.
+      const mark = `__orca_run_${randomUUID().replaceAll('-', '')}`
+      const command = codeBlockRunHostCommand(
+        { script: params.script, shell: params.shell },
+        shell,
+        mark
+      )
+      // The workspace and directory checked above: a floating one gone meanwhile fails, not falls back.
+      const terminal = await runtime.createTerminal(`id:${workspace.id}`, {
+        wslUserAct: true,
+        cwd: workspace.path,
+        // Spawned in the shell the script was checked for, even if the setting changes meanwhile.
+        ...(windowsShell ? { shellOverride: windowsShell } : {}),
+        command,
+        startupCommandDelivery: 'shell-ready',
+        title: 'Code block',
+        focus: false,
+        activate: false,
+        presentation: 'background'
+      })
+      // The host's own cap: a client that reloaded or lost its link mid-run never closes the terminal.
+      setTimeout(() => {
+        void runtime.closeTerminal(terminal.handle).catch(() => {})
+      }, CODE_BLOCK_RUN_HOST_CAP_MS).unref()
+      // A local desktop views the run's PTY by its id for Interact; others go through the handle.
+      return { terminal: { handle: terminal.handle, ptyId: terminal.ptyId ?? null }, mark }
+    }
+  })
+]
