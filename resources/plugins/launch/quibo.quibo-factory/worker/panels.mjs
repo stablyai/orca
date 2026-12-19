@@ -62,18 +62,43 @@ async function readPanel(runner, name) {
   return { rows: hasRows || !hasData ? table : null, data: hasData ? details : null }
 }
 
+/** A script that only offers one of `--rows` and `--data` says nothing on the other: not a failure. */
+function shownFailures(failures, content) {
+  const shown = Boolean(content.rows || content.data)
+  return failures.filter(
+    ({ verb, reason, stderr, stdout }) =>
+      !shown || !['rows', 'data'].includes(verb) || stderr || stdout || reason === 'timed out'
+  )
+}
+
 /**
  * @param {import('orca/worker').OrcaWorker} orca
  * @param {() => Promise<{config: object} | null>} session
  */
 export function registerPanels(orca, session) {
+  // The last failure of each panel verb, kept until that verb works again.
+  const failures = new Map()
+  const failuresOf = (root, name) => {
+    const key = JSON.stringify([root, name])
+    return failures.get(key) ?? failures.set(key, new Map()).get(key)
+  }
   // Only the selected hub is ever run from, never a path the view names.
   const runner = async () => {
     const current = await session()
     return current
       ? {
           root: current.config.root,
-          ...createPanelRunner(current.config, { timeoutsMs: { run: RUN_TIMEOUT_MS } })
+          ...createPanelRunner(current.config, {
+            timeoutsMs: { run: RUN_TIMEOUT_MS },
+            onOutcome: (name, verb, failure) => {
+              const known = failuresOf(current.config.root, name)
+              if (failure) {
+                known.set(verb, failure)
+              } else {
+                known.delete(verb)
+              }
+            }
+          })
         }
       : null
   }
@@ -123,7 +148,11 @@ export function registerPanels(orca, session) {
     // Only a request from the open view schedules anything, so a closed view costs nothing.
     scheduler.tick(hubFor(panels, panels.root), listed.panels, name)
     const content = await readPanel(panels, name)
-    return { ...content, fetch: scheduler.status(panels.root, name) }
+    return {
+      ...content,
+      failures: shownFailures([...failuresOf(panels.root, name).values()], content),
+      fetch: scheduler.status(panels.root, name)
+    }
   })
   orca.panels.handle('panel-fetch', async (input) => {
     const panels = await runner()

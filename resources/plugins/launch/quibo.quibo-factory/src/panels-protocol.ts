@@ -34,10 +34,13 @@ export type PanelSection = {
 
 export type PanelList = { hub: boolean; panels: PanelSummary[]; problems: string[] }
 
+export type PanelFailure = { verb: string; reason: string; stderr: string; stdout: string }
+
 export type PanelContent = {
   rows: PanelRows | null
   data: { sections: PanelSection[]; truncated: boolean } | null
   error?: string
+  failures?: PanelFailure[]
   fetch?: { running: boolean; at?: number; error?: string }
 }
 
