@@ -1,11 +1,20 @@
 import { describe, expect, it } from 'vitest'
+import type { Repo } from '../../shared/repository/repo-types'
 import { isClaudeChatBlockedByProjectPin } from './project-claude-account-chat-block'
 
 const WORKSPACE_ID = 'repo-1::/work/repo-1'
-const pinned = { mode: 'account', accountId: 'acct-1' }
-
-function repos(extra: Record<string, unknown> = {}) {
-  return [{ id: 'repo-1', agentAccounts: { claude: pinned }, ...extra }] as never
+function repos(extra: Partial<Repo> = {}): Repo[] {
+  return [
+    {
+      id: 'repo-1',
+      path: '/work/repo-1',
+      displayName: 'repo-1',
+      badgeColor: '#000000',
+      addedAt: 0,
+      agentAccounts: { claude: { mode: 'account', accountId: 'acct-1' } },
+      ...extra
+    }
+  ]
 }
 
 describe('isClaudeChatBlockedByProjectPin', () => {
