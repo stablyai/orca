@@ -57,12 +57,41 @@ export function acpLaunchGrantArgs(spec: Pick<AcpLaunchSpec, 'args'>): string[] 
   return spec.args({ fullAccess: true, pluginDirs: [] }).filter((arg) => !plain.has(arg))
 }
 
+/** The environment keys a full-access launch sets on the agent process. */
+export function acpLaunchGrantEnvKeys(spec: Pick<AcpLaunchSpec, 'fullAccessEnv'>): string[] {
+  return Object.keys(spec.fullAccessEnv ?? {})
+}
+
+/** Whether switching a non-selector agent to `mode` needs a fresh launch to apply its env grant. */
+function acpNeedsFullAccessEnvRestart(
+  session: { spec: Pick<AcpLaunchSpec, 'fullAccessEnv'>; launchArgsGrantFullAccess: boolean },
+  mode: AgentChatPermissionChoice
+): boolean {
+  return (
+    mode === 'full-access' &&
+    !session.launchArgsGrantFullAccess &&
+    acpLaunchGrantEnvKeys(session.spec).length > 0
+  )
+}
+
+/** Whether a non-selector agent can take `mode` live without restarting its process. */
+export function acpNonSelectorModeTakesLive(
+  session: { spec: Pick<AcpLaunchSpec, 'fullAccessEnv'>; launchArgsGrantFullAccess: boolean },
+  mode: AgentChatPermissionChoice
+): boolean {
+  return (
+    !session.launchArgsGrantFullAccess &&
+    mode !== 'auto' &&
+    !acpNeedsFullAccessEnvRestart(session, mode)
+  )
+}
+
 /** The session modes a live pick reads on a shared server that strips every launch grant: there Orca
  *  holds full access per chat, so a Full-access launch moves live to any mode. A launch short of Full
  *  access, whose picks could only loosen it, or a chat off such a server reads its own modes. */
 export function acpSharedLivePermissionModes(
   session: {
-    spec: Pick<AcpLaunchSpec, 'permissionModeConfig' | 'args' | 'sharedServer'>
+    spec: Pick<AcpLaunchSpec, 'permissionModeConfig' | 'args' | 'fullAccessEnv' | 'sharedServer'>
     connection: { readonly shared?: true }
     launchArgsGrantFullAccess: boolean
   },
@@ -74,7 +103,8 @@ export function acpSharedLivePermissionModes(
     !session.launchArgsGrantFullAccess ||
     !session.connection.shared ||
     !spec.permissionModeConfig?.fullAccessAtLaunch ||
-    typeof spec.sharedServer !== 'object'
+    typeof spec.sharedServer !== 'object' ||
+    acpLaunchGrantEnvKeys(spec).length > 0
   ) {
     return undefined
   }
@@ -86,16 +116,17 @@ export function acpSharedLivePermissionModes(
 }
 
 /** A launch's permission facts: Orca's session modes, the starting choice, and whether the agent's
- *  own arguments hold full access, which only a restart can take away. */
+ *  own launch args or env hold full access, which only a restart can take away. */
 export function acpLaunchPermission(
-  spec: Pick<AcpLaunchSpec, 'permissionModeConfig' | 'args'>,
+  spec: Pick<AcpLaunchSpec, 'permissionModeConfig' | 'args' | 'fullAccessEnv'>,
   fullAccess: boolean,
   permission: AgentChatPermissionChoice | undefined
 ) {
   return {
     permissionModes: acpLaunchPermissionModes(spec, fullAccess),
     permission: permission ?? 'ask',
-    launchArgsGrantFullAccess: fullAccess && acpLaunchGrantArgs(spec).length > 0
+    launchArgsGrantFullAccess:
+      fullAccess && (acpLaunchGrantArgs(spec).length > 0 || acpLaunchGrantEnvKeys(spec).length > 0)
   }
 }
 
