@@ -47,12 +47,12 @@ function showRoomTab(workspace: string, tabId: string, executionHostId?: Executi
   state.setActiveTabType('agent-session', workspace)
 }
 
-/** Opens the group's home and focuses one room's tab there, the original room's unless a thread is
- *  named, adding the tab the first time. */
-export async function openBotGroup(group: BotGroup, threadId?: string): Promise<void> {
+/** A group switch keeps its active thread. A Chats menu pick names the room, including the original. */
+export async function openBotGroup(group: BotGroup, roomId?: string): Promise<void> {
   cancelPendingBotThreadOpen()
   cancelPendingChatOpen()
-  await openBotGroupRoom(group, threadId ?? group.id, botGroupRoomLabel(group, threadId))
+  const threadId = roomId === group.id ? undefined : roomId
+  await openBotGroupRoom(group, roomId, botGroupRoomLabel(group, threadId))
 }
 
 /** A new thread in the group, opened in its own room tab beside the others. */
@@ -83,7 +83,7 @@ export class BotGroupRoomUnavailableError extends Error {
 /** Opens one room of the group, the original or a thread, focusing its tab or adding it. */
 export async function openBotGroupRoom(
   group: BotGroup,
-  roomId: string,
+  requestedRoomId: string | undefined,
   label: string,
   current?: () => boolean,
   signal?: AbortSignal
@@ -123,7 +123,14 @@ export async function openBotGroupRoom(
   }
   const workspace = folderWorkspaceKey(group.folderWorkspaceId)
   const state = useAppStore.getState()
-  const existing = roomTab(state, group, roomId)
+  const roomId = requestedRoomId ?? group.id
+  const active = requestedRoomId === undefined ? state.getActiveTab(workspace) : null
+  const existing =
+    active?.contentType === 'room' &&
+    group.threads?.some((thread) => thread.id === active.entityId) &&
+    isTabOwnedByThisWindow(workspace, active.id, group.hostId)
+      ? active
+      : roomTab(state, group, roomId)
   if (existing) {
     showRoomTab(workspace, existing.id, group.hostId)
     return true
