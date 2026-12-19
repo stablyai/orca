@@ -2832,6 +2832,9 @@
           "hostChanged": "이 워크스페이스는 확인한 호스트에 더 이상 존재하지 않습니다. 새로고침한 뒤 다시 확인하세요.",
           "unfinished": "삭제가 완료되지 않았습니다. 다시 시도하세요."
         }
+      },
+      "newFile": {
+        "failed": "파일을 만들 수 없습니다."
       }
     },
     "lib": {
@@ -6124,7 +6127,8 @@
             "1a8af49530": "CMD 프롬프트",
             "2148f65e04": "PowerShell",
             "7a9b4af2af": "탭을 왼쪽으로 스크롤",
-            "232e075b07": "탭을 오른쪽으로 스크롤"
+            "232e075b07": "탭을 오른쪽으로 스크롤",
+            "newFile": "새 파일..."
           },
           "TabBarCreateEntry": {
             "d62d63b807": "파일 생성",
@@ -19066,7 +19070,8 @@
           "folderEmpty": "폴더 경로는 비워 둘 수 없습니다",
           "folderOutsideWorkspace": "폴더는 현재 워크스페이스 안에 있어야 합니다",
           "nameTaken": "같은 이름의 파일이 이미 있습니다",
-          "saveFailed": "파일을 저장하지 못했습니다"
+          "saveFailed": "파일을 저장하지 못했습니다",
+          "invalidName": "파일 이름을 입력하세요"
         },
         "export": {
           "active": {
@@ -19467,6 +19472,12 @@
         },
         "fileOwnership": {
           "remoteExternalFileUnavailable": "원격 워크스페이스에서는 외부 로컬 파일을 사용할 수 없습니다."
+        },
+        "NewFileDialog": {
+          "failed": "파일을 만들 수 없습니다.",
+          "title": "새 파일",
+          "description": "확장자를 포함한 파일 이름을 입력하고 폴더를 선택하세요.",
+          "create": "만들기"
         }
       },
       "diff": {
@@ -29461,7 +29472,8 @@
       "pageSearch": "이 페이지 검색",
       "editorNavigateBack": "뒤로 이동",
       "editorNavigateForward": "앞으로 이동",
-      "editorGoToSymbolInWorkspace": "워크스페이스에서 기호로 이동"
+      "editorGoToSymbolInWorkspace": "워크스페이스에서 기호로 이동",
+      "tabNewFile": "새 파일 탭"
     },
     "group": {
       "global": "글로벌",

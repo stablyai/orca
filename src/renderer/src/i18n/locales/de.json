@@ -3905,6 +3905,9 @@
           "hostChanged": "Dieser Arbeitsbereich befindet sich nicht mehr auf dem bestätigten Host. Aktualisiere die Ansicht und prüfe ihn erneut.",
           "unfinished": "Der Löschvorgang wurde nicht abgeschlossen. Erneut versuchen."
         }
+      },
+      "newFile": {
+        "failed": "Die Datei konnte nicht erstellt werden."
       }
     },
     "lib": {
@@ -7212,7 +7215,8 @@
             "1a8af49530": "CMD-Eingabeaufforderung",
             "2148f65e04": "PowerShell",
             "7a9b4af2af": "Tabs nach links scrollen",
-            "232e075b07": "Tabs nach rechts scrollen"
+            "232e075b07": "Tabs nach rechts scrollen",
+            "newFile": "Neue Datei..."
           },
           "TabBarCreateEntry": {
             "d62d63b807": "Datei erstellen",
@@ -20145,7 +20149,8 @@
           "folderEmpty": "Ordnerpfad darf nicht leer sein",
           "folderOutsideWorkspace": "Ordner muss im aktuellen Arbeitsbereich liegen",
           "nameTaken": "Eine Datei mit diesem Namen existiert bereits",
-          "saveFailed": "Die Datei konnte nicht gespeichert werden"
+          "saveFailed": "Die Datei konnte nicht gespeichert werden",
+          "invalidName": "Dateinamen eingeben"
         },
         "export": {
           "active": {
@@ -20552,6 +20557,12 @@
         },
         "fileOwnership": {
           "remoteExternalFileUnavailable": "Externe lokale Dateien sind für entfernte Arbeitsbereiche nicht verfügbar."
+        },
+        "NewFileDialog": {
+          "failed": "Die Datei konnte nicht erstellt werden.",
+          "title": "Neue Datei",
+          "description": "Dateinamen mit Erweiterung eingeben und einen Ordner auswählen.",
+          "create": "Erstellen"
         }
       },
       "diff": {
@@ -29820,7 +29831,8 @@
       "pageSearch": "Diese Seite durchsuchen",
       "editorNavigateBack": "Zurück navigieren",
       "editorNavigateForward": "Vorwärts navigieren",
-      "editorGoToSymbolInWorkspace": "Zu Symbol im Arbeitsbereich wechseln"
+      "editorGoToSymbolInWorkspace": "Zu Symbol im Arbeitsbereich wechseln",
+      "tabNewFile": "Neuen Datei-Tab öffnen"
     },
     "group": {
       "global": "Global",

@@ -51,6 +51,7 @@ type TabBarNewTabMenuBodyProps = {
   onNewBrowserTab: TabBarStaticCreateMenuActions['onNewBrowserTab']
   onNewSimulatorTab: TabBarStaticCreateMenuActions['onNewSimulatorTab']
   onNewFileTab: TabBarStaticCreateMenuActions['onNewFileTab']
+  onNewNamedFileTab: TabBarStaticCreateMenuActions['onNewNamedFileTab']
   onOpenFileTab: TabBarStaticCreateMenuActions['onOpenFileTab']
   onOpenEntry: TabBarProps['onOpenEntry']
   bot: Bot | null
@@ -88,6 +89,7 @@ export const TabBarNewTabMenuBody = React.memo(function TabBarNewTabMenuBody({
   onNewBrowserTab,
   onNewSimulatorTab,
   onNewFileTab,
+  onNewNamedFileTab,
   onOpenFileTab,
   onOpenEntry,
   bot,
@@ -117,6 +119,7 @@ export const TabBarNewTabMenuBody = React.memo(function TabBarNewTabMenuBody({
     onNewBrowserTab,
     onNewSimulatorTab,
     onNewFileTab,
+    onNewNamedFileTab,
     onOpenFileTab,
     queueNewActiveTerminalFocusAfterNewTabMenuClose,
     queueTerminalTabFocusAfterNewTabMenuClose,
@@ -142,6 +145,7 @@ export const TabBarNewTabMenuBody = React.memo(function TabBarNewTabMenuBody({
     onNewBrowserTab,
     onNewSimulatorTab,
     onNewFileTab,
+    onNewNamedFileTab,
     onOpenFileTab
   }
 

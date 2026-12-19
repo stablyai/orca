@@ -33,6 +33,7 @@ export function useTabGroupCreationCommands({
   const createBrowserTab = appStoreActions.createBrowserTab
   const openNewBrowserTabInActiveWorkspace = appStoreActions.openNewBrowserTabInActiveWorkspace
   const openNewMarkdownInActiveWorkspace = appStoreActions.openNewMarkdownInActiveWorkspace
+  const openNewFileInActiveWorkspace = appStoreActions.openNewFileInActiveWorkspace
 
   return {
     newBrowserTab: () => {
@@ -107,6 +108,9 @@ export function useTabGroupCreationCommands({
     // Why: target the owning group explicitly; the "+" menu can fire from an unfocused panel without updating global group focus.
     newFileTab: async () => {
       await openNewMarkdownInActiveWorkspace(groupId)
+    },
+    newNamedFileTab: async () => {
+      await openNewFileInActiveWorkspace(groupId)
     },
     newTerminalTab: () => {
       void openNewTerminalTabInWorkspace(useAppStore.getState, worktreeId, groupId, {

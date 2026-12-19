@@ -101,6 +101,7 @@ export type EditorFilesSlice = {
     isCurrentRequest?: () => boolean
   ) => EditorOpenResult | null | Promise<EditorOpenResult | null>
   openNewMarkdownInActiveWorkspace: (groupId: string) => Promise<void>
+  openNewFileInActiveWorkspace: (groupId: string) => Promise<void>
   acquireEditorFileOperationProvenance: (
     file: OpenFile,
     selected?: OpenFile['operationProvenance']

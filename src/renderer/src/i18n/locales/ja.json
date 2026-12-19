@@ -2832,6 +2832,9 @@
           "hostChanged": "このワークスペースは確認時のホスト上にもう存在しません。更新して再度確認してください。",
           "unfinished": "削除が完了しませんでした。再試行してください。"
         }
+      },
+      "newFile": {
+        "failed": "ファイルを作成できませんでした。"
       }
     },
     "lib": {
@@ -6124,7 +6127,8 @@
             "1a8af49530": "CMDプロンプト",
             "2148f65e04": "PowerShell",
             "7a9b4af2af": "タブを左にスクロール",
-            "232e075b07": "タブを右にスクロール"
+            "232e075b07": "タブを右にスクロール",
+            "newFile": "新規ファイル..."
           },
           "TabBarCreateEntry": {
             "d62d63b807": "ファイルの作成",
@@ -19069,7 +19073,8 @@
           "folderEmpty": "フォルダーパスを空にすることはできません",
           "folderOutsideWorkspace": "フォルダーは現在のワークスペース内に指定してください",
           "nameTaken": "同じ名前のファイルがすでに存在します",
-          "saveFailed": "ファイルを保存できませんでした"
+          "saveFailed": "ファイルを保存できませんでした",
+          "invalidName": "ファイル名を入力してください"
         },
         "export": {
           "active": {
@@ -19465,6 +19470,12 @@
         },
         "fileOwnership": {
           "remoteExternalFileUnavailable": "リモートワークスペースでは外部のローカルファイルを利用できません。"
+        },
+        "NewFileDialog": {
+          "failed": "ファイルを作成できませんでした。",
+          "title": "新規ファイル",
+          "description": "拡張子を含むファイル名を入力し、フォルダーを選択します。",
+          "create": "作成"
         }
       },
       "diff": {
@@ -29442,7 +29453,8 @@
       "pageSearch": "このページを検索",
       "editorNavigateBack": "戻る",
       "editorNavigateForward": "進む",
-      "editorGoToSymbolInWorkspace": "ワークスペース内のシンボルへ移動"
+      "editorGoToSymbolInWorkspace": "ワークスペース内のシンボルへ移動",
+      "tabNewFile": "新規ファイル タブ"
     },
     "group": {
       "global": "グローバル",

@@ -99,6 +99,7 @@ export function TabBarNewTabMenuContent({
         onNewBrowserTab={props.onNewBrowserTab}
         onNewSimulatorTab={props.onNewSimulatorTab}
         onNewFileTab={props.onNewFileTab}
+        onNewNamedFileTab={floatingPanel ? undefined : props.onNewNamedFileTab}
         onOpenFileTab={
           floatingPanel
             ? () => floatingTerminalCreateActions.openFloatingMarkdownTab(runtime.resolvedGroupId)

@@ -3897,6 +3897,9 @@
           "hostChanged": "此工作區已不在你確認的主機上。請重新整理並再次確認。",
           "unfinished": "刪除未完成。請再試一次。"
         }
+      },
+      "newFile": {
+        "failed": "無法建立檔案。"
       }
     },
     "lib": {
@@ -7207,7 +7210,8 @@
             "1a8af49530": "命令提示字元",
             "2148f65e04": "PowerShell",
             "7a9b4af2af": "向左捲動分頁",
-            "232e075b07": "向右捲動分頁"
+            "232e075b07": "向右捲動分頁",
+            "newFile": "新增檔案..."
           },
           "TabBarCreateEntry": {
             "d62d63b807": "建立檔案",
@@ -20138,7 +20142,8 @@
           "folderEmpty": "資料夾路徑不可為空白",
           "folderOutsideWorkspace": "資料夾必須位於目前的工作區內",
           "nameTaken": "已存在同名檔案",
-          "saveFailed": "無法儲存檔案"
+          "saveFailed": "無法儲存檔案",
+          "invalidName": "請輸入檔案名稱"
         },
         "export": {
           "active": {
@@ -20550,6 +20555,12 @@
         },
         "fileOwnership": {
           "remoteExternalFileUnavailable": "遠端工作區無法使用外部本機檔案。"
+        },
+        "NewFileDialog": {
+          "failed": "無法建立檔案。",
+          "title": "新增檔案",
+          "description": "輸入包含副檔名的檔案名稱並選擇一個資料夾。",
+          "create": "建立"
         }
       },
       "diff": {
@@ -29552,7 +29563,8 @@
       "pageSearch": "搜尋此頁面",
       "editorNavigateBack": "往回導覽",
       "editorNavigateForward": "往前導覽",
-      "editorGoToSymbolInWorkspace": "前往工作區中的符號"
+      "editorGoToSymbolInWorkspace": "前往工作區中的符號",
+      "tabNewFile": "新增檔案分頁"
     },
     "group": {
       "global": "全域",

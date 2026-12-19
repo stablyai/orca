@@ -3906,6 +3906,9 @@
           "hostChanged": "Bu çalışma alanı artık onayladığınız ana makinede değil. Yenileyip tekrar inceleyin.",
           "unfinished": "Silme işlemi tamamlanmadı. Yeniden deneyin."
         }
+      },
+      "newFile": {
+        "failed": "Dosya oluşturulamadı."
       }
     },
     "lib": {
@@ -7213,7 +7216,8 @@
             "1a8af49530": "Komut İstemi",
             "2148f65e04": "PowerShell",
             "7a9b4af2af": "Sekmeleri sola kaydır",
-            "232e075b07": "Sekmeleri sağa kaydır"
+            "232e075b07": "Sekmeleri sağa kaydır",
+            "newFile": "Yeni Dosya..."
           },
           "TabBarCreateEntry": {
             "d62d63b807": "Dosya oluştur",
@@ -20144,7 +20148,8 @@
           "folderEmpty": "Klasör yolu boş olamaz",
           "folderOutsideWorkspace": "Klasör mevcut çalışma alanının içinde olmalı",
           "nameTaken": "Bu adda bir dosya zaten var",
-          "saveFailed": "Dosya kaydedilemedi"
+          "saveFailed": "Dosya kaydedilemedi",
+          "invalidName": "Bir dosya adı girin"
         },
         "export": {
           "active": {
@@ -20556,6 +20561,12 @@
         },
         "fileOwnership": {
           "remoteExternalFileUnavailable": "Harici yerel dosyalar uzak çalışma alanlarında kullanılamaz."
+        },
+        "NewFileDialog": {
+          "failed": "Dosya oluşturulamadı.",
+          "title": "Yeni Dosya",
+          "description": "Uzantısıyla birlikte bir dosya adı girin ve bir klasör seçin.",
+          "create": "Oluştur"
         }
       },
       "diff": {
@@ -29571,7 +29582,8 @@
       "pageSearch": "Bu sayfada ara",
       "editorNavigateBack": "Geri git",
       "editorNavigateForward": "İleri git",
-      "editorGoToSymbolInWorkspace": "Çalışma alanında sembole git"
+      "editorGoToSymbolInWorkspace": "Çalışma alanında sembole git",
+      "tabNewFile": "Yeni dosya sekmesi"
     },
     "group": {
       "global": "Genel",
