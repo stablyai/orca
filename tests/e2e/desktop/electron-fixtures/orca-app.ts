@@ -18,7 +18,8 @@ import { retryTransientMainEvaluate } from './electron-main-evaluate-retry'
 import { getE2ECompletedOnboardingProfile } from './e2e-completed-onboarding-profile'
 import {
   assertElectronResolvedIsolatedHome,
-  createElectronHomeIsolation
+  createElectronHomeIsolation,
+  seedSyntheticAntigravityAuth
 } from './electron-home-isolation'
 import {
   createSeededTestRepo,
@@ -168,6 +169,13 @@ export const test = base.extend<OrcaTestFixtures, OrcaWorkerFixtures>({
       extraEnv: orcaAppExtraEnv,
       userDataDir
     })
+    const syntheticAntigravityAuth = seedSyntheticAntigravityAuth(
+      homeIsolation.isolatedHome,
+      orcaAppExtraEnv.ORCA_E2E_FAKE_ANTIGRAVITY_AUTH === '1'
+    )
+    const { ORCA_E2E_FAKE_ANTIGRAVITY_AUTH: _syntheticAuthMarker, ...isolatedEnv } =
+      homeIsolation.env
+    void _syntheticAuthMarker
     // Use slowMo only for deliberate observation on an isolated display.
     const slowMo = ORCA_E2E_SLOWMO_MS
     // Record video for Electron replay; create outputDir up front or Windows may silently drop recordings.
@@ -181,7 +189,8 @@ export const test = base.extend<OrcaTestFixtures, OrcaWorkerFixtures>({
       ...(recordVideoDir ? { recordVideo: { dir: recordVideoDir } } : {}),
       // Use development/E2E helpers inside an isolated profile; background launch policy keeps automated desktop windows hidden.
       env: {
-        ...homeIsolation.env,
+        ...isolatedEnv,
+        ...(syntheticAntigravityAuth ? { AGY_CLI_FORCE_FILE_TOKEN_STORAGE: '1' } : {}),
         NODE_ENV: 'development',
         ...(headful ? { ORCA_E2E_HEADFUL: '1' } : { ORCA_E2E_HEADLESS: '1' })
       }

@@ -236,6 +236,7 @@ export type RuntimeStore = {
     experimentalWorktreeCardV2?: GlobalSettings['experimentalWorktreeCardV2']
     worktreeCardStyleInSettings?: GlobalSettings['worktreeCardStyleInSettings']
     botsEnabled?: GlobalSettings['botsEnabled']
+    learnFromClosedBotChats?: GlobalSettings['learnFromClosedBotChats']
     worktreeCardDetailsRow?: GlobalSettings['worktreeCardDetailsRow']
     compactWorktreeCards?: GlobalSettings['compactWorktreeCards']
     minimaxGroupId?: GlobalSettings['minimaxGroupId']

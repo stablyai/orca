@@ -74,11 +74,24 @@ const BotLookSchema = lazyZodSchema(() =>
         last: BotTidyUpSummarySchema.optional().catch(undefined),
         offeredAt: z.number().optional()
       })
+      .optional(),
+    closeReviews: z
+      .array(
+        z.object({
+          sourceSessionId: z.string(),
+          sessionId: z.string(),
+          startedAt: z.number(),
+          inputVersion: z.string().max(64).optional(),
+          status: z.enum(['pending', 'completed', 'failed']).optional(),
+          settled: z.boolean().optional()
+        })
+      )
       .optional()
   })
 )
 
 const FileSchema = lazyZodSchema(() => z.object({ bots: z.record(z.string(), BotLookSchema) }))
+const MAX_CLOSE_REVIEW_RESERVATIONS = 128
 
 export type LookAroundStoreIo = {
   read: () => string | null
@@ -104,7 +117,11 @@ export function lookAroundFileIo(path: () => string): LookAroundStoreIo {
 export class BotLookAroundStore {
   private bots: Map<string, BotLookState> | null = null
   /** Each run's session to its bot; every chat read asks per session, so it is built once per change. */
-  private runOwners: { look: Map<string, string>; tidyUp: Map<string, string> } | null = null
+  private runOwners: {
+    look: Map<string, string>
+    tidyUp: Map<string, string>
+    closeReview: Map<string, string>
+  } | null = null
   private writing: Promise<void> = Promise.resolve()
   private saveQueued = false
 
@@ -144,17 +161,89 @@ export class BotLookAroundStore {
     return this.owners().tidyUp.get(sessionId) ?? null
   }
 
-  private owners(): { look: Map<string, string>; tidyUp: Map<string, string> } {
+  botOfCloseReview(sessionId: string): string | null {
+    return this.owners().closeReview.get(sessionId) ?? null
+  }
+
+  beginCloseReview(
+    botId: string,
+    sourceSessionId: string,
+    inputVersion: string,
+    sessionId: string,
+    startedAt: number
+  ): boolean {
+    return this.update(botId, (state) => {
+      const reviews = state.closeReviews ?? []
+      const existing = reviews.filter((review) => review.sourceSessionId === sourceSessionId)
+      const status = (review: (typeof reviews)[number]) =>
+        review.status ?? (review.settled === true ? 'completed' : 'pending')
+      if (
+        existing.some(
+          (review) => review.inputVersion === inputVersion && status(review) === 'completed'
+        )
+      ) {
+        return { state, result: false }
+      }
+      if (existing.some((review) => status(review) === 'pending')) {
+        return { state, result: false }
+      }
+      const retained = [...reviews]
+      if (retained.length >= MAX_CLOSE_REVIEW_RESERVATIONS) {
+        const oldestSettled = retained.findIndex((review) => status(review) !== 'pending')
+        if (oldestSettled === -1) {
+          return { state, result: false }
+        }
+        retained.splice(oldestSettled, 1)
+      }
+      return {
+        state: {
+          ...state,
+          closeReviews: [
+            ...retained,
+            { sourceSessionId, sessionId, startedAt, inputVersion, status: 'pending' }
+          ]
+        },
+        result: true
+      }
+    })
+  }
+
+  finishCloseReview(botId: string, sessionId: string, status: 'completed' | 'failed'): void {
+    this.update(botId, (state) => {
+      const reviews = state.closeReviews ?? []
+      const index = reviews.findIndex((review) => review.sessionId === sessionId)
+      if (
+        index === -1 ||
+        (reviews[index]?.status ?? (reviews[index]?.settled ? 'completed' : 'pending')) !==
+          'pending'
+      ) {
+        return { state, result: undefined }
+      }
+      const next = [...reviews]
+      next[index] = { ...next[index]!, status, settled: status === 'completed' }
+      return { state: { ...state, closeReviews: next }, result: undefined }
+    })
+  }
+
+  private owners(): {
+    look: Map<string, string>
+    tidyUp: Map<string, string>
+    closeReview: Map<string, string>
+  } {
     if (!this.runOwners) {
       const look = new Map<string, string>()
       const tidyUp = new Map<string, string>()
+      const closeReview = new Map<string, string>()
       for (const [botId, state] of this.all()) {
         backgroundRunSessionIds(state).forEach((id) => look.set(id, botId))
         if (state.tidyUp) {
           backgroundRunSessionIds(state.tidyUp).forEach((id) => tidyUp.set(id, botId))
         }
+        for (const review of state.closeReviews ?? []) {
+          closeReview.set(review.sessionId, botId)
+        }
       }
-      this.runOwners = { look, tidyUp }
+      this.runOwners = { look, tidyUp, closeReview }
     }
     return this.runOwners
   }
@@ -170,6 +259,9 @@ export class BotLookAroundStore {
   ): boolean {
     const look = this.botOfLook(sessionId)
     const tidy = look === null ? this.botOfTidyUp(sessionId) : null
+    if (look === null && tidy === null && this.botOfCloseReview(sessionId) !== null) {
+      return true
+    }
     const runs = look !== null ? this.get(look) : tidy !== null ? this.get(tidy).tidyUp : undefined
     return (
       runs !== undefined &&
@@ -201,8 +293,11 @@ export class BotLookAroundStore {
   }
 
   /** Resolves once every change so far is on disk. */
-  flushed(): Promise<void> {
-    return this.writing
+  async flushed(): Promise<void> {
+    await this.writing
+    if (this.writeFailure !== null) {
+      throw this.writeFailure
+    }
   }
 
   private save(): void {
@@ -214,16 +309,24 @@ export class BotLookAroundStore {
     this.writing = this.writing
       .then(() => {
         this.saveQueued = false
+        this.writeFailure = null
         return this.io.write(JSON.stringify({ bots: Object.fromEntries(this.all()) }))
       })
-      .catch((error: unknown) => console.warn('[bots] could not save look-around record', error))
+      .catch((error: unknown) => {
+        this.saveQueued = false
+        this.writeFailure = error
+        console.warn('[bots] could not save look-around record', error)
+      })
   }
+
+  private writeFailure: unknown = null
 }
 
 function runSessionsOf(state: BotLookState): Set<string> {
   return new Set([
     ...backgroundRunSessionIds(state),
-    ...(state.tidyUp ? backgroundRunSessionIds(state.tidyUp) : [])
+    ...(state.tidyUp ? backgroundRunSessionIds(state.tidyUp) : []),
+    ...(state.closeReviews ?? []).map((review) => review.sessionId)
   ])
 }
 

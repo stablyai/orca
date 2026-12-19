@@ -12,6 +12,9 @@ import { assertAgentSessionTabDestructiveMutationSupported } from './session-tab
 import { projectSessionTabsForClient } from './session-tabs-inventory'
 import { resolveSessionTabTarget } from './session-tab-target'
 import { callerTabPerson } from '../../../../bots/team-share/teammate-rules'
+import { botOfSession } from '../../../../bots/bot-session-tabs'
+import { reviewClosedBotChat } from '../../../../bots/bot-close-review'
+import { isAgentRpcCaller } from '../../callers/rpc-caller-identity'
 
 export const SESSION_TAB_CLOSE_METHODS = [
   defineLayoutWriteMethod({
@@ -23,8 +26,8 @@ export const SESSION_TAB_CLOSE_METHODS = [
       const tabTarget = await resolveSessionTabTarget(params, context, {
         allowTeammateWatched: true
       })
+      const raw = await tabTarget.list()
       if (context.clientKind) {
-        const raw = await tabTarget.list()
         const visible = projectSessionTabsForClient(
           raw,
           context.clientKind,
@@ -71,6 +74,29 @@ export const SESSION_TAB_CLOSE_METHODS = [
                 : {})
             }
           )
+          const reviewCandidate = raw.tabs.find((candidate) => candidate.id === params.tabId)
+          if (
+            result.retirementConfirmed === true &&
+            params.reason === 'user' &&
+            context.caller &&
+            !isAgentRpcCaller(context.caller) &&
+            !context.plugin &&
+            context.callerScope?.kind !== 'bot-share'
+          ) {
+            const tab = reviewCandidate
+            if (
+              tab?.type === 'agent-session' &&
+              botOfSession(context.runtime.bots, tab.sessionId)
+            ) {
+              void Promise.resolve()
+                .then(() => reviewClosedBotChat(context.runtime, tab.sessionId))
+                .catch(() =>
+                  console.warn('[bots] close review could not start', {
+                    sourceSessionId: tab.sessionId
+                  })
+                )
+            }
+          }
           span.setAttribute(
             'decision',
             result.refused ? `refused-${result.refusalReason ?? 'unknown'}` : 'allowed'
