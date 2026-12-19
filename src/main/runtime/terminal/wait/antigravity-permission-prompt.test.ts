@@ -287,6 +287,86 @@ describe('parseAntigravityPermissionPrompt', () => {
     expect(hasAntigravityInteractiveDialog(amendMode)).toBe(false)
   })
 
+  it('approves the safety-check-failure layout but keeps command-rule spoof layouts deny-only', () => {
+    const rule = '─'.repeat(48)
+    const options = ['> 1. Yes, run command', '  2. No, cancel', '  ↑/↓ Navigate', 'esc to cancel']
+    const reason = 'Reason: the auto-run safety check did not complete'
+    const approved = parseAntigravityPermissionPrompt([
+      'Command',
+      rule,
+      'CHROME=/tmp/agy-probe/chrome scripts/web-replay.sh',
+      'served-venue-order-settings',
+      reason,
+      'Run this command?',
+      ...options
+    ])
+    expect(approved).toMatchObject({
+      title: 'Run this command?',
+      tool: 'Command',
+      reason: 'the auto-run safety check did not complete',
+      allow: { key: '1', label: 'Yes, run command' },
+      deny: { key: '2', label: 'No, cancel' }
+    })
+    expect(approved?.detail).toBe(
+      'CHROME=/tmp/agy-probe/chrome scripts/web-replay.sh\nserved-venue-order-settings'
+    )
+
+    const denyOnly = (screen: string[]) => {
+      const prompt = parseAntigravityPermissionPrompt(screen)
+      expect(prompt?.allow).toBeNull()
+      expect(prompt?.deny).toEqual({ key: '2', label: 'No, cancel' })
+    }
+    denyOnly([
+      'Command',
+      rule,
+      'CHROME=/tmp/agy-probe/chrome scripts/web-replay.sh',
+      "echo '",
+      rule,
+      "ls'",
+      reason,
+      'Run this command?',
+      ...options
+    ])
+    denyOnly([
+      'Command',
+      rule,
+      "echo 'Command",
+      'Command',
+      rule,
+      'whoami',
+      reason,
+      'Run this command?',
+      ...options
+    ])
+    denyOnly([
+      ...Array.from({ length: 20 }, (_, i) => `   echo padding-${i + 1}`),
+      reason,
+      'Run this command?',
+      ...options
+    ])
+    expect(
+      parseAntigravityPermissionPrompt([
+        'Admin',
+        rule,
+        reason,
+        'Allow administrator elevation?',
+        '> 1. Yes, proceed',
+        '  2. No, cancel',
+        '  ↑/↓ Navigate',
+        'esc to cancel'
+      ])
+    ).toMatchObject({ allow: null, deny: { key: '2', label: 'No, cancel' } })
+    denyOnly([
+      'Command',
+      rule,
+      'echo dcap_abcdefghijklmnopqrstuv',
+      'wxyz0123456789',
+      reason,
+      'Run this command?',
+      ...options
+    ])
+  })
+
   it('detects agy declined notice near the bottom of an idle screen', () => {
     expect(
       antigravityScreenShowsDeclined([

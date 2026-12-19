@@ -8,6 +8,7 @@ import {
 } from '../../orchestration/terminal-authority/views/worker-terminal-redaction'
 
 const REASON_LINE_RE = /^Reason:\s*(.+)$/i
+const SAFETY_CHECK_REASON_RE = /^Reason:\s*the auto-run safety check did not complete\s*$/i
 const LEAD_IN_LINE_RE =
   /^(?:Requesting permission for:|Requested Permission(?:\s*\(Editable\))?:)$/i
 const OPENING_BODY_LINE_RE =
@@ -83,12 +84,27 @@ export function extractAntigravityPromptContext(
       ? headerCandidate
       : undefined
   // An embedded rule inside a clipped command cannot establish where the prompt began.
+  const bodyRows = rows.slice(ruleIndex + 1, questionIndex)
+  const commandOpenings = rows.filter(
+    (line, index) =>
+      index < questionIndex - 1 &&
+      line === 'Command' &&
+      isUnindented(rawRows[index]) &&
+      HORIZONTAL_RULE_RE.test(rows[index + 1] ?? '')
+  ).length
+  const safetyCheckOpening =
+    tool === 'Command' &&
+    commandOpenings === 1 &&
+    bodyRows.length >= 2 &&
+    SAFETY_CHECK_REASON_RE.test(bodyRows.at(-1) ?? '') &&
+    !bodyRows.some((line) => HORIZONTAL_RULE_RE.test(line)) &&
+    isUnindented(rawRows[questionIndex - 1])
   const hasVerifiedOpening =
     ruleIndex > 0 &&
     !overScanWindow &&
     tool !== undefined &&
     ruleIndex + 1 < questionIndex &&
-    OPENING_BODY_LINE_RE.test(rows[ruleIndex + 1]) &&
+    (OPENING_BODY_LINE_RE.test(rows[ruleIndex + 1]) || safetyCheckOpening) &&
     isUnindented(rawRows[ruleIndex - 1]) &&
     isUnindented(rawRows[ruleIndex]) &&
     isUnindented(rawRows[ruleIndex + 1])
