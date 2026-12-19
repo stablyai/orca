@@ -132,6 +132,7 @@ export function applyRemoveWorktreeSuccessState(
       gitStatusReadErrorByWorktree: omitByWorktree(s.gitStatusReadErrorByWorktree),
       // Why: git status/compare caches stop refreshing once the worktree is deleted; remove them so no stale badges/diffs linger.
       gitStatusByWorktree: omitByWorktree(s.gitStatusByWorktree),
+      gitStatusOwnerByWorktree: omitByWorktree(s.gitStatusOwnerByWorktree),
       gitStatusHeadByWorktree: omitByWorktree(s.gitStatusHeadByWorktree),
       gitRebaseIndexObservationByWorktree: omitByWorktree(
         s.gitRebaseIndexObservationByWorktree ?? {}
