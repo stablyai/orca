@@ -1,11 +1,12 @@
-import { useCallback, useLayoutEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import type { OpenFile } from '@/store/slices/editor/types/open-file'
 import type { useAppStore } from '@/store/index'
-import type {
-  DiffContent,
-  FileContent,
-  OutstandingDiffRead,
-  ReloadContentOptions
+import {
+  nextEditorFileReadGeneration,
+  type DiffContent,
+  type FileContent,
+  type OutstandingDiffRead,
+  type ReloadContentOptions
 } from './editor-panel-content-types'
 import {
   useEditorPanelExternalContentEvents,
@@ -61,7 +62,6 @@ export function useEditorPanelContentState({
   // Generation fences keep slow superseded reads from overwriting newer content.
   const fileReadGenerationRef = useRef<Record<string, number>>({})
   const diffReadGenerationRef = useRef<Record<string, number>>({})
-  const fileReadGenerationCounterRef = useRef(0)
   const diffReadGenerationCounterRef = useRef(0)
   const outstandingFileReadsRef = useRef<Record<string, number>>({})
   const outstandingDiffReadsRef = useRef<Record<string, OutstandingDiffRead>>({})
@@ -86,10 +86,26 @@ export function useEditorPanelContentState({
     syncEditorPanelContentCache(fileContents, diffContents, openFiles)
   }, [activeContentFileId, diffContents, editorViewMode, fileContents, isVisible, openFiles])
 
-  const invalidateFileContent = useCallback((fileIds: string[]): void => {
+  const isMountedRef = useRef(true)
+  useEffect(() => {
+    isMountedRef.current = true
+    return () => {
+      isMountedRef.current = false
+    }
+  }, [])
+
+  const invalidateFileContent = useCallback((fileIds: string[], fenceGeneration?: number): void => {
     const uniqueIds = new Set(fileIds)
+    const fence = fenceGeneration ?? nextEditorFileReadGeneration()
     for (const fileId of uniqueIds) {
-      fileReadGenerationRef.current[fileId] = ++fileReadGenerationCounterRef.current
+      const current = fileReadGenerationRef.current[fileId]
+      if (
+        current !== undefined ||
+        fileContentsRef.current[fileId] !== undefined ||
+        outstandingFileReadsRef.current[fileId] !== undefined
+      ) {
+        fileReadGenerationRef.current[fileId] = Math.max(current ?? 0, fence)
+      }
       delete fileLoadRetryAttemptsRef.current[fileId]
     }
     setFileContents((prev) => {
@@ -128,8 +144,8 @@ export function useEditorPanelContentState({
   }, [])
 
   const invalidateContent = useCallback(
-    (fileIds: string[]): void => {
-      invalidateFileContent(fileIds)
+    (fileIds: string[], fenceGeneration?: number): void => {
+      invalidateFileContent(fileIds, fenceGeneration)
       invalidateDiffContent(fileIds)
     },
     [invalidateDiffContent, invalidateFileContent]
@@ -137,8 +153,8 @@ export function useEditorPanelContentState({
 
   const loadFileContent = useEditorPanelFileContentLoader({
     fileLoadRetryAttemptsRef,
-    fileReadGenerationCounterRef,
     fileReadGenerationRef,
+    isMountedRef,
     openFilesRef,
     outstandingFileReadsRef,
     setFileContents
@@ -192,6 +208,20 @@ export function useEditorPanelContentState({
 
   useLocalLogTail({ openFiles, fileContents, setFileContents, reloadContent })
 
+  const cleanReadPanel = useMemo(
+    () => ({
+      fileContentsRef,
+      fileLoadRetryAttemptsRef,
+      fileReadGenerationRef,
+      openFilesRef,
+      outstandingFileReadsRef,
+      setFileContents
+    }),
+    []
+  )
+
+  usePruneClosedEditorContent(openFiles, cleanReadPanel, diffReadGenerationRef, setDiffContents)
+
   useEditorPanelActiveTabContentLoad({
     activeFile,
     selectedConflictReviewFile,
@@ -232,6 +262,7 @@ export function useEditorPanelContentState({
 
   useEditorPanelExternalContentEvents({
     activeContentFileIdRef,
+    cleanReadPanel,
     invalidateContent,
     invalidateDiffContent,
     isVisibleRef,
@@ -242,14 +273,6 @@ export function useEditorPanelContentState({
     setFileContents,
     setDiffContents
   })
-  usePruneClosedEditorContent(
-    openFiles,
-    fileLoadRetryAttemptsRef,
-    fileReadGenerationRef,
-    diffReadGenerationRef,
-    setFileContents,
-    setDiffContents
-  )
 
   return { fileContents, diffContents, reloadContent }
 }

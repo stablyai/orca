@@ -10,6 +10,7 @@ import {
 import { clampNumber } from '@/lib/terminal/appearance/terminal-theme'
 import { isAutosavePausedForNonUtf8File } from './editor-non-utf8-autosave-pause'
 import type { OpenFile } from '@/store/slices/editor/types/open-file'
+import type { FileContent } from '../loading/editor-panel-content-types'
 
 export const ORCA_EDITOR_QUIESCE_FILE_SAVES_EVENT = 'orca:editor-quiesce-file-saves'
 export const ORCA_EDITOR_EXTERNAL_FILE_CHANGE_EVENT = 'orca:editor-external-file-change'
@@ -19,10 +20,34 @@ export const ORCA_EDITOR_FILE_SAVED_EVENT = 'orca:editor-file-saved'
 // Refresh sibling caches when their disk baseline advances.
 export const ORCA_EDITOR_FILE_CACHE_STALE_EVENT = 'orca:editor-file-cache-stale'
 
+export type EditorFileCleanReadDetail = {
+  kind: 'clean-read'
+  fileId: string
+  operationIdentity: OpenFile
+  content: FileContent
+  generation: number
+}
+
+export type EditorFileCacheNotificationDetail =
+  | {
+      kind?: 'stale'
+      fileId: string
+      savedContent?: string
+    }
+  | EditorFileCleanReadDetail
+
 export function notifyEditorFileCacheStale(fileId: string, savedContent?: string): void {
   window.dispatchEvent(
-    new CustomEvent<{ fileId: string; savedContent?: string }>(ORCA_EDITOR_FILE_CACHE_STALE_EVENT, {
+    new CustomEvent<EditorFileCacheNotificationDetail>(ORCA_EDITOR_FILE_CACHE_STALE_EVENT, {
       detail: { fileId, savedContent }
+    })
+  )
+}
+
+export function notifyEditorFileCleanRead(detail: Omit<EditorFileCleanReadDetail, 'kind'>): void {
+  window.dispatchEvent(
+    new CustomEvent<EditorFileCacheNotificationDetail>(ORCA_EDITOR_FILE_CACHE_STALE_EVENT, {
+      detail: { kind: 'clean-read', ...detail }
     })
   )
 }
