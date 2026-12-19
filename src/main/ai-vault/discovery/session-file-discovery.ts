@@ -1,4 +1,4 @@
-import { dirname, extname, relative } from 'node:path'
+import { basename, dirname, extname, relative } from 'node:path'
 import type { AiVaultAgentSource } from './session-scanner-agent-sources'
 
 export function isDiscoverableSessionFile(
@@ -19,7 +19,9 @@ export function isDiscoverableSessionFile(
   // Match walkSessionFiles: root children have depth 0.
   return pathSegments(relative(rootDir, dirname(filePath)))
     .filter(Boolean)
-    .every((name, depth) => directoryPredicate(name, depth))
+    .every((name, depth, names) =>
+      directoryPredicate(name, depth, names[depth - 1] ?? basename(rootDir))
+    )
 }
 
 export function pathSegments(filePath: string): string[] {

@@ -6,6 +6,16 @@ import { throwIfAiVaultScanCancelled } from '../scan-lifecycle/ai-vault-scan-can
 import type { SessionDiscoveredFile } from './session-discovery-stat-cache'
 import { isMissingTranscriptPathError } from './session-path-absence'
 
+export type SessionContentDependencies = {
+  // The content of a separate transcript can change without updating its manifest.
+  contentRevision?: (
+    path: string,
+    sizeBytes: number,
+    signal?: AbortSignal
+  ) => Promise<{ manifestDigest: string; contentRevision?: number; wireStamp?: string } | undefined>
+  contentDependencyPath?: (filePath: string) => string | undefined | Promise<string | undefined>
+}
+
 export type SessionFileObservation =
   | SessionDiscoveredFile
   | { issue: Omit<AiVaultScanIssue, 'agent' | 'kind' | 'executionHostId'> }
@@ -21,11 +31,15 @@ export async function directoryMtime(path: string, signal?: AbortSignal): Promis
 
 export async function observeSessionFile(
   path: string,
-  contentDependencyPath?: (path: string) => string | undefined | Promise<string | undefined>,
+  source?: SessionContentDependencies,
   signal?: AbortSignal
 ): Promise<SessionFileObservation> {
   try {
     const fileStat = await wslGatedStat(path, 'scan', signal)
+    const { contentRevision, contentDependencyPath } = source ?? {}
+    const revision = contentRevision
+      ? await contentRevision(path, fileStat.size, signal)
+      : undefined
     const sidecarPath = contentDependencyPath ? await contentDependencyPath(path) : undefined
     const sidecar = sidecarPath ? await observeSessionSidecar(sidecarPath, signal) : 'none'
     return {
@@ -33,6 +47,7 @@ export async function observeSessionFile(
         path,
         mtimeMs: fileStat.mtimeMs,
         sizeBytes: fileStat.size,
+        ...revision,
         sidecar,
         dev: fileStat.dev,
         ino: fileStat.ino,

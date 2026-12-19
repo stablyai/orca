@@ -20,6 +20,7 @@ type SessionSearchReadDecisionArgs = {
   cursor: SessionSearchIndexedFile | null
   /** Oldest transcript mtime to index; null means all history. */
   cutoffMs: number | null
+  retryWire?: boolean
 }
 
 export function sessionSearchReadDecision(
@@ -35,7 +36,29 @@ export function sessionSearchReadDecision(
     // A parse resume point can outlive the search row, and the index declines an append it holds no cursor for.
     return resumableStateFactoryFor(candidate) ? 'whole' : 'any'
   }
-  if (heldOut(row, file.mtimeMs)) {
+  if (file.contentRevision !== undefined && file.contentRevision !== row.contentRevision) {
+    return 'any'
+  }
+  const failed = row.state === 'failed'
+  // If a refused wire then disappears, its metadata alone cannot replace committed turns.
+  if (
+    failed &&
+    row.contentRevision !== undefined &&
+    file.contentRevision === undefined &&
+    row.sessionRowId != null &&
+    statMatches(row, file)
+  ) {
+    return 'skip'
+  }
+  // Restoring read access can leave both the manifest and the wire stat unchanged.
+  const retryWire =
+    args.retryWire && candidate.agent === 'kimi' && file.contentRevision !== undefined
+  if (
+    failed &&
+    !retryWire &&
+    row.failCount >= SESSION_SEARCH_FAILURES_BEFORE_HELD_OUT &&
+    row.failedMtimeMs === file.mtimeMs
+  ) {
     return 'skip'
   }
   if (row.state === 'due') {
@@ -50,10 +73,7 @@ export function sessionSearchReadDecision(
   if (typeof size === 'number' && cursor.byteOffset !== null && cursor.byteOffset > size) {
     return 'whole'
   }
-  if (row.state === 'failed') {
-    return 'any'
-  }
-  return statMatches(row, file) ? 'skip' : 'any'
+  return !failed && statMatches(row, file) ? 'skip' : 'any'
 }
 
 /** A skipped alias with a current row is the copy the index keeps, so outranked aliases are never read. */
@@ -63,15 +83,6 @@ export function isCurrentSessionSearchAlias(args: SessionSearchReadDecisionArgs)
     (cutoffMs === null || candidate.file.mtimeMs >= cutoffMs) &&
     row?.state === 'current' &&
     cursor !== null
-  )
-}
-
-/** A held-out file is retried only when its mtime changes. */
-function heldOut(row: SessionSearchFileRow, mtimeMs: number): boolean {
-  return (
-    row.state === 'failed' &&
-    row.failCount >= SESSION_SEARCH_FAILURES_BEFORE_HELD_OUT &&
-    row.failedMtimeMs === mtimeMs
   )
 }
 

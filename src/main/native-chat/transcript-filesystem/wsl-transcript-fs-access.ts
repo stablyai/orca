@@ -1,6 +1,7 @@
 import { createReadStream, type Dirent, type Stats } from 'node:fs'
-import { access, lstat, open, readdir, readFile, stat, type FileHandle } from 'node:fs/promises'
-import { Readable } from 'node:stream'
+import { access, lstat, readdir, readFile, stat, type FileHandle } from 'node:fs/promises'
+import { getDefaultHighWaterMark, Readable } from 'node:stream'
+import { openLocalTranscriptFile, type TranscriptFileStats } from './transcript-file-open'
 import { StringDecoder } from 'node:string_decoder'
 import * as abort from '../../../shared/concurrency/abort-signal-reason'
 import { isWslUncPath } from '../../../shared/file-access/wsl-paths'
@@ -29,7 +30,7 @@ import { parseSshTranscriptPath } from './ssh-transcript-path'
 export const WSL_TRANSCRIPT_READ_CHUNK_BYTES = 1024 * 1024
 
 export type TranscriptFileHandle = FileHandle | WslTranscriptFsProcessHandle | SshTranscriptHandle
-export type TranscriptFileStats = Pick<Stats, 'size' | 'mtimeMs' | 'ctimeMs' | 'dev' | 'ino'>
+export type { TranscriptFileStats }
 
 function isSshTranscriptHandle(handle: TranscriptFileHandle): handle is SshTranscriptHandle {
   return 'sshTranscript' in handle
@@ -125,32 +126,24 @@ export function wslGatedReadFile(
 export function openTranscriptFile(
   path: string,
   priority: WslTranscriptFsTaskPriority,
-  signal?: AbortSignal
+  signal?: AbortSignal,
+  expectedStamp?: string
 ): Promise<TranscriptFileHandle> {
   const ssh = parseSshTranscriptPath(path)
   if (ssh) {
     return Promise.resolve({ sshTranscript: ssh })
   }
   if (!isWslUncPath(path)) {
-    abort.throwIfSignalAborted(signal)
-    const pending = open(path, 'r')
-    return abort.waitForPromiseWithSignal(pending, signal).catch((error: unknown) => {
-      void pending
-        .then(
-          (handle) => handle.close(),
-          () => undefined
-        )
-        .catch(() => undefined)
-      throw error
-    })
+    return openLocalTranscriptFile(path, expectedStamp, signal)
   }
-  return openAdmittedWslTranscriptFile(path, priority, signal)
+  return openAdmittedWslTranscriptFile(path, priority, signal, expectedStamp)
 }
 
 async function openAdmittedWslTranscriptFile(
   path: string,
   priority: WslTranscriptFsTaskPriority,
-  signal?: AbortSignal
+  signal?: AbortSignal,
+  expectedStamp?: string
 ): Promise<TranscriptFileHandle> {
   await abort.waitForPromiseWithSignal(admitWslTranscriptPath(path), signal)
   return runWslTranscriptFsTask<TranscriptFileHandle>(
@@ -164,7 +157,12 @@ async function openAdmittedWslTranscriptFile(
     },
     async (taskSignal) => {
       await abort.waitForPromiseWithSignal(admitWslTranscriptPath(path), taskSignal)
-      return openWslTranscriptFsProcess(path, taskSignal, wslTranscriptFsLaneKey(path, priority))
+      return openWslTranscriptFsProcess(
+        path,
+        taskSignal,
+        wslTranscriptFsLaneKey(path, priority),
+        expectedStamp
+      )
     }
   )
 }
@@ -262,6 +260,7 @@ export async function readTranscriptSlice(
 }
 
 export type TranscriptReadStreamOptions = {
+  expectedStamp?: string
   start?: number
   end?: number
   /** Without encoding, decode Buffer chunks incrementally; boundaries may split multibyte codepoints. */
@@ -274,16 +273,18 @@ async function* gatedChunks(
   priority: WslTranscriptFsTaskPriority,
   signal?: AbortSignal
 ): AsyncGenerator<Buffer | string> {
-  const handle = await openTranscriptFile(path, priority, signal)
+  const handle = await openTranscriptFile(path, priority, signal, options.expectedStamp)
+  const chunkBytes =
+    isWslUncPath(path) || isSshTranscriptHandle(handle)
+      ? WSL_TRANSCRIPT_READ_CHUNK_BYTES
+      : getDefaultHighWaterMark(false)
   // Decode across chunk boundaries to avoid replacement characters on split codepoints.
   const decoder = options.encoding ? new StringDecoder(options.encoding) : null
   try {
     let position = options.start ?? 0
     for (;;) {
       const length =
-        options.end === undefined
-          ? WSL_TRANSCRIPT_READ_CHUNK_BYTES
-          : Math.min(WSL_TRANSCRIPT_READ_CHUNK_BYTES, options.end - position + 1)
+        options.end === undefined ? chunkBytes : Math.min(chunkBytes, options.end - position + 1)
       if (length <= 0) {
         break
       }
@@ -329,7 +330,7 @@ export function openTranscriptReadStream(
   priority: WslTranscriptFsTaskPriority,
   signal?: AbortSignal
 ): Readable {
-  if (!isWslUncPath(path) && !parseSshTranscriptPath(path)) {
+  if (options.expectedStamp === undefined && !isWslUncPath(path) && !parseSshTranscriptPath(path)) {
     return createReadStream(path, { ...options, signal })
   }
   return Readable.from(gatedChunks(path, options, priority, signal))

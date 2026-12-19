@@ -33,6 +33,8 @@ export type SessionSearchIndexPassOptions = {
   rows: ReadonlyMap<string, SessionSearchFileRow>
   /** Set by recent passes, which list each of these Codex roots' newest files apart. */
   recentPassCodexRoots?: readonly string[]
+  freshSweep?: boolean
+  retriedKimiWires?: Set<string>
   /** Stop between files once overdue, but always read one file to avoid starving large transcripts. */
   overdue?: () => boolean
   /** Reports the current outer candidate index so lazy summary prefetch starts at the active read. */
@@ -90,7 +92,13 @@ export async function runSessionSearchIndexPass(
       const path = candidate.file.path
       const row = options.rows.get(path)
       const cursor = row ? store.indexedFile(path, fileIdentity(candidate.file)) : null
-      const decision = sessionSearchReadDecision({ candidate, row, cursor, cutoffMs })
+      const decision = sessionSearchReadDecision({
+        candidate,
+        row,
+        cursor,
+        cutoffMs,
+        retryWire: options.freshSweep || options.retriedKimiWires?.has(path) === false
+      })
       if (decision === 'skip') {
         if (isCurrentSessionSearchAlias({ candidate, row, cursor, cutoffMs })) {
           deferred = false
@@ -129,6 +137,9 @@ export async function runSessionSearchIndexPass(
         break
       }
       admitted = true
+      if (candidate.agent === 'kimi' && row?.failCount) {
+        options.retriedKimiWires?.add(path)
+      }
       read += 1
       try {
         await parseAgentSessionFileCached(

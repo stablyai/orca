@@ -1,3 +1,4 @@
+import { WslTranscriptFsError } from '../../native-chat/transcript-filesystem/wsl-transcript-fs-error'
 import { isTranscriptSourceFailure } from './session-scanner-jsonl-reader'
 import {
   physicalSessionCandidates,
@@ -20,6 +21,7 @@ import type { ExecutionHostId } from '../../../shared/execution-host/execution-h
 import { ScannedSessionCollection } from './session-root-dedup'
 import type { AntigravityWorkspaceResolver } from '../scanners/antigravity/session-scanner-antigravity-history'
 import { activeAntigravityScanTitle } from '../scanners/antigravity/antigravity-workspace-scan'
+import { cachedKimiPreview } from '../parse-cache/kimi-session-preview'
 import {
   parseAgentSessionFileCachedWithKey,
   type SessionParseStats
@@ -44,24 +46,29 @@ export const parsedSessionCacheRows = new WeakMap<
   { key: string; cached: AiVaultSession }
 >()
 
-export async function parseSessionCandidates(args: {
-  candidates: SessionFileChoice[]
-  limit: number
+type SessionCandidateContext = {
   platform: NodeJS.Platform
   executionHostId: ExecutionHostId
-  issues: AiVaultScanIssue[]
   parseStats: SessionParseStats
   signal?: AbortSignal
   antigravityWorkspaceResolver?: AntigravityWorkspaceResolver
-  selectCandidate?: (candidate: SessionFileCandidate) => Promise<boolean>
   admitSession?: (session: AiVaultSession) => boolean
-  listed?: boolean
-  // Unlimited fill rows stay count-bounded in the hot cache; the database holds the rest.
-  keepUnlisted?: boolean
-  sessions?: ScannedSessionCollection
-  settled?: (choice: SessionFileChoice, parsed: boolean) => void
-  onSessionFound?: (session: AiVaultSession) => void
-}): Promise<AiVaultSession[]> {
+}
+
+export async function parseSessionCandidates(
+  args: SessionCandidateContext & {
+    candidates: SessionFileChoice[]
+    limit: number
+    issues: AiVaultScanIssue[]
+    selectCandidate?: (candidate: SessionFileCandidate) => Promise<boolean>
+    listed?: boolean
+    // Unlimited fill rows stay count-bounded in the hot cache; the database holds the rest.
+    keepUnlisted?: boolean
+    sessions?: ScannedSessionCollection
+    settled?: (choice: SessionFileChoice, parsed: boolean) => void
+    onSessionFound?: (session: AiVaultSession) => void
+  }
+): Promise<AiVaultSession[]> {
   const sessions = args.sessions ?? new ScannedSessionCollection()
   let nextCutoffIndex = 0
   let nextIndex = 0
@@ -194,17 +201,11 @@ export async function parseSessionCandidates(args: {
 
 export async function parseSessionCandidate(
   candidate: SessionFileCandidate,
-  context: {
-    platform: NodeJS.Platform
-    executionHostId: ExecutionHostId
-    parseStats: SessionParseStats
-    antigravityWorkspaceResolver?: AntigravityWorkspaceResolver
-    admitSession?: (session: AiVaultSession) => boolean
+  context: SessionCandidateContext & {
     // Unlisted parses remain count-bounded in the hot cache.
     listed: boolean
     // Remember the cache row behind the result, for rows reloaded from the cache later.
     keepCacheRow?: boolean
-    signal?: AbortSignal
   }
 ): Promise<SessionParseResult> {
   const { platform, executionHostId, parseStats, antigravityWorkspaceResolver, signal } = context
@@ -245,18 +246,17 @@ export async function parseSessionCandidate(
         )
       }
     }
-    const listed = session ? withSessionExecutionHost(session, executionHostId) : null
-    if (listed && cached && context.keepCacheRow) {
-      parsedSessionCacheRows.set(listed, { key, cached })
-    }
     return {
-      session: listed,
+      session: list(session, key, cached),
       issue: unreadableTranscriptIssue(candidate, session, executionHostId)
     }
   } catch (err) {
+    // Preserve the refusal diagnostic alongside the last confirmed Kimi preview.
+    const cached =
+      err instanceof WslTranscriptFsError ? cachedKimiPreview(candidate, platform) : null
     return {
-      session: null,
-      sourceFailed: isTranscriptSourceFailure(err),
+      session: list(cached, candidate.file.path),
+      sourceFailed: !cached && isTranscriptSourceFailure(err),
       issue: {
         executionHostId,
         agent: candidate.agent,
@@ -264,6 +264,14 @@ export async function parseSessionCandidate(
         ...scanIssueTextFromError(err)
       }
     }
+  }
+
+  function list(session: AiVaultSession | null, key: string, cached = session) {
+    const listed = session ? withSessionExecutionHost(session, executionHostId) : null
+    if (listed && cached && context.keepCacheRow) {
+      parsedSessionCacheRows.set(listed, { key, cached })
+    }
+    return listed
   }
 }
 

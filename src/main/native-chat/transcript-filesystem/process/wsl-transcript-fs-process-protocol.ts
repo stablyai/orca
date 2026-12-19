@@ -2,7 +2,7 @@ export type WslTranscriptFsProcessCall =
   | { operation: 'access'; path: string }
   | { operation: 'stat' | 'lstat' | 'readdir'; path: string }
   // Keep open separate so Exclude removes its whole union member.
-  | { operation: 'open'; path: string }
+  | { operation: 'open'; path: string; expectedStamp?: string }
   | { operation: 'readfile'; path: string; encoding: BufferEncoding }
   | { operation: 'read'; handleId: number; position: number; length: number }
   | { operation: 'close'; handleId: number }

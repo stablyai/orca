@@ -2,7 +2,6 @@ import { removeTree } from '../../../shared/file-write/windows-transient-lock-re
 import { randomUUID } from 'node:crypto'
 import type SyncDatabase from '../../sqlite/sync-database'
 import { openVersionedCacheDatabase } from '../../sqlite/versioned-cache-database'
-import { asRecord } from '../../ai-vault/parsing/session-record-fields'
 import { MAX_TEXT_TASK_REQUEST_MESSAGES } from '../../ai-vault/parsing/text-task-request-sessions'
 import { PARTIAL_FILE_CURSOR } from './session-search-file-cursor'
 import { quoteFtsTerm } from '../query/session-search-query-planner'
@@ -56,7 +55,8 @@ CREATE TABLE IF NOT EXISTS files(
   -- Retry held-out failures only after the source mtime changes.
   failed_mtime_ms REAL,
   -- SHA-256 of bytes [0, byte_offset); lets a reread after restart append instead of replace.
-  prefix_hash TEXT
+  prefix_hash TEXT,
+  content_revision INTEGER
 );
 CREATE INDEX IF NOT EXISTS files_mtime ON files(mtime_ms);
 CREATE INDEX IF NOT EXISTS files_session_mtime ON files(session_row_id, mtime_ms);
@@ -209,23 +209,31 @@ export function openSessionSearchDatabase(path: string): SyncDatabase {
         PRAGMA analysis_limit = 400;
         PRAGMA optimize = 0x10002;
       `)
-      addSessionSearchPrefixHashColumn(db)
+      ensureSessionSearchFileColumns(db)
     }
   })
 }
 
-/** Version 8 indexes predate the column; check under the write lock only when missing. */
-export function addSessionSearchPrefixHashColumn(db: SyncDatabase): void {
+const FILE_COLUMNS = {
+  prefix_hash: 'ALTER TABLE files ADD COLUMN prefix_hash TEXT',
+  content_revision: 'ALTER TABLE files ADD COLUMN content_revision INTEGER'
+}
+
+/** Existing version 8 indexes can lack either column. Keep all indexed sessions on upgrade. */
+function ensureSessionSearchFileColumns(db: SyncDatabase): void {
   const tableInfo = db.prepare('PRAGMA table_info(files)')
-  const hasColumn = (): boolean =>
-    tableInfo.all().some((column) => asRecord(column)?.name === 'prefix_hash')
-  if (hasColumn()) {
+  const missing = () => {
+    const names = new Set(tableInfo.all().map((column) => column.name))
+    return Object.entries(FILE_COLUMNS).filter(([name]) => !names.has(name))
+  }
+  if (missing().length === 0) {
     return
   }
   db.exec('BEGIN IMMEDIATE')
   try {
-    if (!hasColumn()) {
-      db.exec('ALTER TABLE files ADD COLUMN prefix_hash TEXT')
+    // Another process can finish the migration while this connection waits for the lock.
+    for (const [, sql] of missing()) {
+      db.exec(sql)
     }
     db.exec('COMMIT')
   } catch (error) {

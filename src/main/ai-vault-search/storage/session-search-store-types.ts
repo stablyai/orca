@@ -10,6 +10,7 @@ export type SessionSearchFileRow = {
   identity: SessionSearchFileIdentity
   mtimeMs: number
   sizeBytes: number | null
+  contentRevision?: number
   state: SessionSearchFileState
   failCount: number
   failedMtimeMs: number | null

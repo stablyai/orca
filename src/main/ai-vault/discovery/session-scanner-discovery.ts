@@ -1,5 +1,5 @@
 import type { Dirent } from 'node:fs'
-import { extname, join } from 'node:path'
+import { basename, extname, join } from 'node:path'
 import { mapWithConcurrency } from '../../../shared/concurrency/map-with-concurrency'
 import { PrioritySemaphore } from '../../../shared/concurrency/priority-semaphore'
 import { isWslUncPath } from '../../../shared/file-access/wsl-paths'
@@ -30,7 +30,8 @@ import type { SessionDiscoveryStatCache } from './session-discovery-stat-cache'
 import {
   directoryMtime,
   observeSessionFile,
-  type SessionFileObservation
+  type SessionFileObservation,
+  type SessionContentDependencies
 } from './session-file-observation'
 
 const NATIVE_DISCOVERY_CONCURRENCY = 4
@@ -46,7 +47,7 @@ export async function withNativeDiscoverySlot<T>(read: () => Promise<T>): Promis
   }
 }
 
-export async function discoverFiles(args: {
+type DiscoveryOptions = SessionContentDependencies & {
   rootDir: string
   limit: number
   agent: AiVaultAgent
@@ -54,8 +55,7 @@ export async function discoverFiles(args: {
   extensions: string[]
   filePredicate?: (path: string) => boolean
   selectFiles?: (files: readonly FileWithMtime[]) => FileWithMtime[]
-  contentDependencyPath?: (path: string) => string | undefined | Promise<string | undefined>
-  directoryPredicate?: (name: string, depth: number) => boolean
+  directoryPredicate?: SessionFileWalkOptions['directoryPredicate']
   // Sees each listing the walk already made, so callers can read layout without another readdir.
   onDirectoryEntries?: (dirPath: string, entries: readonly Dirent[]) => void
   // A scoped scan walks every file this agent has, not only the newest `limit`.
@@ -64,7 +64,9 @@ export async function discoverFiles(args: {
   overflow?: UnlimitedOverflowSink
   statCache?: SessionDiscoveryStatCache
   signal?: AbortSignal
-}): Promise<SessionFileDiscovery> {
+}
+
+export async function discoverFiles(args: DiscoveryOptions): Promise<SessionFileDiscovery> {
   const selectFiles = args.selectFiles
   const files = new SessionNewestFiles(args.limit)
   const collectedForSelect: FileWithMtime[] | null = selectFiles ? [] : null
@@ -175,15 +177,15 @@ export async function discoverFiles(args: {
     return observations.flat()
   }
 
-  // Sidecars can change without their transcript, so agents with one always restat.
-  const statCache = args.contentDependencyPath ? undefined : args.statCache
+  // A quiet manifest does not prove its other files stayed quiet.
+  const statCache = args.contentDependencyPath || args.contentRevision ? undefined : args.statCache
 
   async function observe(path: string): Promise<SessionFileObservation> {
     const reused = statCache?.reusable(path)
     if (reused) {
       return reused
     }
-    const observation = await observeSessionFile(path, args.contentDependencyPath, args.signal)
+    const observation = await observeSessionFile(path, args, args.signal)
     statCache?.observed(path, 'file' in observation ? observation : null)
     return observation
   }
@@ -307,7 +309,7 @@ export async function forEachSessionFile(
     options.signal?.throwIfAborted()
     const fullPath = join(dirPath, entry.name)
     if (entry.isDirectory()) {
-      if (options.directoryPredicate?.(entry.name, depth) ?? true) {
+      if (options.directoryPredicate?.(entry.name, depth, basename(dirPath)) ?? true) {
         await forEachSessionFile(fullPath, agent, issues, options, onFile, depth + 1)
       }
       continue

@@ -16,9 +16,9 @@ import type { PersistedSessionParseCacheEntry } from './session-parse-cache-stor
 export function serializeSessionDependencies(
   entry: PersistedSessionParseCacheEntry
 ): string | null {
-  const { sidecar, contentRevision } = entry
-  if (contentRevision !== undefined) {
-    return JSON.stringify({ sidecar, contentRevision })
+  const { sidecar, contentRevision, manifestDigest } = entry
+  if (contentRevision !== undefined || manifestDigest !== undefined) {
+    return JSON.stringify({ sidecar, contentRevision, manifestDigest })
   }
   return sidecar === undefined ? null : JSON.stringify(sidecar)
 }
@@ -43,7 +43,9 @@ export function parsePersistedSessionParseCacheRow(
     return null
   }
   const sidecar = parsePersistedSidecar(entry.sidecar)
-  const contentRevision = isRecord(entry.sidecar) ? entry.sidecar.contentRevision : undefined
+  const dependencies = isRecord(entry.sidecar) ? entry.sidecar : undefined
+  const contentRevision = dependencies?.contentRevision
+  const manifestDigest = dependencies?.manifestDigest
   const skippedRecords: SkippedTranscriptRecord[] = []
   if (entry.skippedRecords !== undefined) {
     if (!Array.isArray(entry.skippedRecords)) {
@@ -84,6 +86,9 @@ export function parsePersistedSessionParseCacheRow(
     {
       mtimeMs,
       sizeBytes,
+      ...(typeof manifestDigest === 'string' && /^[0-9a-f]{64}$/.test(manifestDigest)
+        ? { manifestDigest }
+        : {}),
       ...(typeof contentRevision === 'number' && Number.isSafeInteger(contentRevision)
         ? { contentRevision }
         : {}),

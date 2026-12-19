@@ -287,6 +287,10 @@ export class SessionSearchIndexWriter {
           this.scheduleDeferredCommit(candidate, () =>
             runDeferredSessionSearchCommit({
               buffer,
+              priorKimi:
+                candidate.agent === 'kimi' && opened
+                  ? { db, opened, state: batchState }
+                  : undefined,
               commitChars: this.commitChars,
               outcome,
               isAborted: () => this.closed || fenced || lifetime.removed,
