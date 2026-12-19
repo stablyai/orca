@@ -1,5 +1,5 @@
 // Judge legacy machine-less lock records by PID only on local disks; shared homes may belong to other hosts.
-import { readFileSync, statfsSync } from 'node:fs'
+import { readFileSync, realpathSync, statfsSync } from 'node:fs'
 import { resolve } from 'node:path'
 import process from 'node:process'
 
@@ -52,7 +52,8 @@ export function isGvisorGofer9pMount(dataRoot: string, mountInfo: string): boole
     if (target !== prefix && !target.startsWith(prefix === '/' ? '/' : `${prefix}/`)) {
       continue
     }
-    if (bestMountPoint !== undefined && prefix.length <= bestMountPoint.length) {
+    // A later record covering the same path is a stacked mount visible above the earlier one.
+    if (bestMountPoint !== undefined && prefix.length < bestMountPoint.length) {
       continue
     }
     const [fstype, source, superOptions = ''] = fsFields
@@ -72,9 +73,11 @@ export function orcadDataRootIsOnLocalDisk(
     return !/^[\\/]{2}/u.test(dataRoot) || /^[\\/]{2}[?.][\\/][a-z]:/iu.test(dataRoot)
   }
   try {
-    const type = statfsSync(dataRoot).type
+    // Match the physical filesystem: a symlink can point out of the gofer mount.
+    const physicalRoot = realpathSync(dataRoot)
+    const type = statfsSync(physicalRoot).type
     if (platform === 'linux' && type === V9FS_MAGIC) {
-      return isGvisorGofer9pMount(dataRoot, readFileSync('/proc/self/mountinfo', 'utf8'))
+      return isGvisorGofer9pMount(physicalRoot, readFileSync('/proc/self/mountinfo', 'utf8'))
     }
     return filesystemTypeIsLocalDisk(platform, type, () => statfsSync('/').type)
   } catch {

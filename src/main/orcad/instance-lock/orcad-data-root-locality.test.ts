@@ -2,10 +2,17 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import type * as NodeFs from 'node:fs'
 import { isGvisorGofer9pMount, orcadDataRootIsOnLocalDisk } from './orcad-data-root-locality'
 
-const fsState = vi.hoisted((): { statfsType: number | null; mountInfo: string } => ({
-  statfsType: null,
-  mountInfo: ''
-}))
+const fsState = vi.hoisted(
+  (): {
+    statfsType: number | null
+    mountInfo: string
+    resolvePath: ((path: string) => string) | null
+  } => ({
+    statfsType: null,
+    mountInfo: '',
+    resolvePath: null
+  })
+)
 
 vi.mock('node:fs', async (importOriginal) => {
   const actual = await importOriginal<typeof NodeFs>()
@@ -15,6 +22,8 @@ vi.mock('node:fs', async (importOriginal) => {
       fsState.statfsType === null
         ? actual.statfsSync(path)
         : { ...actual.statfsSync('/'), type: fsState.statfsType },
+    realpathSync: (path: NodeFs.PathLike) =>
+      fsState.resolvePath ? fsState.resolvePath(String(path)) : String(path),
     readFileSync: (path: NodeFs.PathLike, options?: NodeFs.ObjectEncodingOptions) =>
       path === '/proc/self/mountinfo' && fsState.mountInfo
         ? fsState.mountInfo
@@ -27,6 +36,7 @@ vi.mock('node:fs', async (importOriginal) => {
 afterEach(() => {
   fsState.statfsType = null
   fsState.mountInfo = ''
+  fsState.resolvePath = null
 })
 
 const mount = (fields: string, mountPoint = '/home/u') => `29 18 0:41 / ${mountPoint} ${fields}`
@@ -64,6 +74,45 @@ describe('gVisor gofer 9p data-root locality', () => {
       false
     )
     expect(isGvisorGofer9pMount('/home/u/other', [goferHome, remoteNested].join('\n'))).toBe(true)
+  })
+
+  it('lets a later stacked mount at the same path cover the earlier one', () => {
+    const goferHome = mount(
+      'rw,nosuid shared:1 - 9p none rw,trans=fd,rfdno=6,wfdno=6,aname=/,directfs'
+    )
+    const remoteStacked = mount('rw - 9p 10.0.0.1:/export rw,trans=fd')
+    expect(isGvisorGofer9pMount('/home/u/.orca/data', [goferHome, remoteStacked].join('\n'))).toBe(
+      false
+    )
+    expect(isGvisorGofer9pMount('/home/u/.orca/data', [remoteStacked, goferHome].join('\n'))).toBe(
+      true
+    )
+  })
+
+  it('resolves symlinks before selecting the covering mount', () => {
+    const goferHome = mount(
+      'rw,nosuid shared:1 - 9p none rw,trans=fd,rfdno=6,wfdno=6,aname=/,directfs'
+    )
+    const remoteShare = mount('rw - 9p 10.0.0.1:/export rw,trans=fd', '/mnt/share')
+    const mountInfo = [goferHome, remoteShare].join('\n')
+    fsState.statfsType = 0x01021997
+    fsState.mountInfo = mountInfo
+    fsState.resolvePath = (path) =>
+      path.startsWith('/home/u/shared/') ? path.replace('/home/u/shared/', '/mnt/share/') : path
+    expect(isGvisorGofer9pMount('/mnt/share/data', mountInfo)).toBe(false)
+    expect(orcadDataRootIsOnLocalDisk('/home/u/shared/data', 'linux')).toBe(false)
+  })
+
+  it('fails closed when resolving the data root fails', () => {
+    const goferHome = mount(
+      'rw,nosuid shared:1 - 9p none rw,trans=fd,rfdno=6,wfdno=6,aname=/,directfs'
+    )
+    fsState.statfsType = 0x01021997
+    fsState.mountInfo = goferHome
+    fsState.resolvePath = () => {
+      throw new Error('ENOENT')
+    }
+    expect(orcadDataRootIsOnLocalDisk('/home/u/.orca/data', 'linux')).toBe(false)
   })
 
   it('decodes escaped mount points', () => {

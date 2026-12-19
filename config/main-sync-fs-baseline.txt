@@ -283,7 +283,7 @@
 1 src/main/orcad/host-lifecycle/managed-stop/orcad-stop-request-listener.ts
 1 src/main/orcad/host-runtime/orcad-app-paths.ts
 1 src/main/orcad/host-runtime/orcad-host-adapters.ts
-3 src/main/orcad/instance-lock/orcad-data-root-locality.ts # one-shot startup gVisor 9p gofer mount check only when the data root stats as 9p
+4 src/main/orcad/instance-lock/orcad-data-root-locality.ts # one-shot startup gVisor 9p gofer mount check only when the data root stats as 9p; realpath resolves a symlink out of the mount
 3 src/main/orcad/instance-lock/orcad-data-root-privacy.ts
 1 src/main/orcad/instance-lock/orcad-instance-lock-hold.ts
 16 src/main/orcad/instance-lock/orcad-instance-lock-reclaim.ts
