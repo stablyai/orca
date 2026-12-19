@@ -6,6 +6,7 @@ import type { SettingsSearchEntry } from '../search/settings-search'
 import { NATIVE_CHAT_RESUME_SETTING_SECTION_ID } from './native-chat-resume-setting-target'
 import { NATIVE_CHAT_USAGE_LIMIT_CONTINUE_SETTING_SECTION_ID } from './native-chat-usage-limit-continue-setting-target'
 import { getChatBehaviorCompactionEntries } from './chat-behavior-compaction-search'
+import { getScreenSubmitShortcutLabel } from '@/lib/keyboard/screen-submit-shortcut'
 
 export const getChatBehaviorTitle = (t: Translate = translate): string =>
   t('components.settings.nativeChat.behaviorTitle', 'Behavior')
@@ -91,12 +92,21 @@ export const getChatBehaviorEntriesByKey = createLocalizedCatalog(() => ({
     title: translate('components.settings.nativeChat.followUpBehaviorTitle', 'Queue follow-ups'),
     description: translate(
       'components.settings.nativeChat.followUpBehaviorCopy',
-      'Hold messages and images until the turn ends. Cmd/Ctrl+Enter reverses this for one message. With an empty box, it sends the first queued message now.'
+      'Hold messages and images until the turn ends. When Enter sends messages, Cmd/Ctrl+Enter reverses this for one message. With an empty box, it sends the first queued message now.'
     ),
     keywords: [
       ...translateSearchKeyword('components.settings.nativeChat.queueSearchQueue', 'queue'),
       ...translateSearchKeyword('components.settings.nativeChat.queueSearchSteer', 'steer')
     ]
+  },
+  enterToSend: {
+    targetSectionId: 'chat-enter-to-send',
+    title: translate('components.settings.nativeChat.enterToSendTitle', 'Send messages with Enter'),
+    description: translate(
+      'components.settings.nativeChat.enterToSendCopy',
+      'When off, Enter inserts a newline and {{shortcut}} sends. Shift+Enter always inserts a newline.',
+      { shortcut: getScreenSubmitShortcutLabel() }
+    )
   },
   scrollToLatestOnSend: {
     targetSectionId: 'chat-scroll-to-latest-on-send',
