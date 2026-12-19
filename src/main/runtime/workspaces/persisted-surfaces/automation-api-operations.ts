@@ -21,6 +21,10 @@ import {
 } from '../../../../shared/automations/ownership/automation-list-scope'
 import type { AutomationService } from '../../../automations/automation-service'
 import type { RuntimeAutomationController } from '../../integrations/automations/runtime-automation-controller'
+import type { AgentUsageClients } from '../../../usage/agent-window/agent-window-usage'
+import type { OrchestrationDb } from '../../orchestration/db/orchestration-db'
+import { watchSettledWorkerUsage } from '../../orchestration/workers/usage/worker-usage-watch'
+import { federatedWorkerUsageReader } from '../../orchestration/workers/usage/federated-worker-usage'
 import type { RuntimeAutomationBatchUpdate } from '../../integrations/automations/runtime-automation-batch-update'
 import type { AutomationBatchUpdateResult } from '../../../persistence/scheduling-automations/automation-definition-update'
 import { OrcaRuntimeWithCrewOperations } from './crew-operations'
@@ -34,6 +38,7 @@ export abstract class OrcaRuntimeWithAutomationApiOperations extends OrcaRuntime
   abstract notifyAutomationsChanged(payload?: AutomationsChangedPayload): void
 
   private deferredAutomations: DeferredAutomationScheduler | null = null
+  private hostUsageClients: AgentUsageClients | null = null
 
   /** Keep runtime-owned automation work ahead of queued external probes. */
   private withAutomationProbePriority<T>(run: () => T): T {
@@ -247,6 +252,26 @@ export abstract class OrcaRuntimeWithAutomationApiOperations extends OrcaRuntime
 
   automationOwnerPrecondition(id: string): AutomationOwnerPrecondition | null {
     return this.automation.ownerPrecondition(id)
+  }
+
+  /** The host's usage stores, available while the automation service is still deferred. */
+  setAgentUsageClients(clients: AgentUsageClients): void {
+    this.hostUsageClients = clients
+  }
+
+  /** Null only until the desktop hands over its usage stores. */
+  agentUsageClients(): AgentUsageClients | null {
+    if (this.hostUsageClients) {
+      return this.hostUsageClients
+    }
+    const opts = this.automation.service?.opts
+    return opts
+      ? { claudeUsage: opts.claudeUsage ?? null, codexUsage: opts.codexUsage ?? null }
+      : null
+  }
+
+  protected watchWorkerUsage(db: OrchestrationDb): void {
+    watchSettledWorkerUsage(db, () => this.agentUsageClients(), federatedWorkerUsageReader(this))
   }
 
   setAutomationService(service: AutomationService): void {

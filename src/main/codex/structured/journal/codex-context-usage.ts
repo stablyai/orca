@@ -17,6 +17,7 @@ import type { CodexJournalActiveTurns } from './codex-structured-journal-transla
 import { readCodexTurnId } from '../../app-server/codex-structured-thread-facts'
 import type { CodexRowAttribution } from '../background-work/codex-subagent-linkage'
 import { codexTurnLifecycleIdentity } from './codex-structured-journal-translation-turns'
+import { recordCodexResponseUsage } from './codex-response-usage'
 
 function positiveCount(value: unknown): number | null {
   return typeof value === 'number' && Number.isFinite(value) && value > 0 ? value : null
@@ -136,6 +137,7 @@ export class CodexContextUsageTracker {
 
   recordPrimary(primaryThreadId: string | null, input: CodexContextUsageRecordInput): void {
     if (input.threadId === primaryThreadId) {
+      recordCodexResponseUsage(input.threadId, input.params, input.capturedAt)
       this.record(input)
     }
   }

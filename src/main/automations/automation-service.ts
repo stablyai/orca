@@ -48,7 +48,8 @@ import type { AutomationServiceOptions } from './automation-service-options'
 const DEFAULT_TICK_MS = 60 * 1000
 
 export class AutomationService {
-  private readonly opts: AutomationServiceOptions
+  /** Public so workers' usage reads the same usage stores. */
+  readonly opts: AutomationServiceOptions
   private readonly store: Store
   private readonly tickMs: number
   private timer: ReturnType<typeof setInterval> | null = null

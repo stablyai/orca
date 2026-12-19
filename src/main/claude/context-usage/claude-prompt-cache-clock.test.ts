@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { ClaudePromptCacheClock } from './claude-prompt-cache-clock'
+import { sumChatResponseUsage } from '../../usage/agent-window/chat-response-usage-ledger'
 import { idleCompactionDue } from '../../native-chat/agent-session-wire/recovery/structured-agent-session-idle-compaction'
 
 type Request = { at: number; read: number; written: number; ttl?: '1h' | '5m'; parent?: string }
@@ -60,5 +61,29 @@ describe('idle compaction timing from the prompt cache Claude reports', () => {
     const fresh = (request: Request) => observe(new ClaudePromptCacheClock(), request)
     expect(fresh({ at: 0, read: 250_000, written: 1_000, ttl: '5m' })).toBeNull()
     expect(fresh({ at: 0, read: 150_000, written: 1_000, ttl: '1h' })).toBeNull()
+  })
+})
+
+describe('per-response usage kept for a chat turn', () => {
+  it("takes a response's prompt from message_start and its final output from message_delta", () => {
+    const clock = new ClaudePromptCacheClock()
+    const frame = (event: Record<string, unknown>) => ({
+      message: { type: 'stream_event', parent_tool_use_id: null, session_id: 'session-out', event },
+      observedAt: 1_000
+    })
+    const usage = {
+      input_tokens: 2,
+      cache_creation_input_tokens: 16_754,
+      cache_read_input_tokens: 0,
+      output_tokens: 16
+    }
+    clock.observe(frame({ type: 'message_start', message: { usage } }))
+    clock.observe(frame({ type: 'message_delta', usage: { ...usage, output_tokens: 81 } }))
+    expect(sumChatResponseUsage(['session-out'], 0, 2_000)).toMatchObject({
+      responses: 1,
+      inputTokens: 2,
+      cacheCreationInputTokens: 16_754,
+      outputTokens: 81
+    })
   })
 })
