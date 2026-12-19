@@ -55,4 +55,38 @@ describe('safePluginThemeTokens', () => {
     expect(lineHover).toContain('var(--split-divider-hover)')
     expect(lineHover).toContain('var(--split-divider-hover-line-mix)')
   })
+
+  it('routes a plugin theme --chat-unread into the chat surface while checking contrast', () => {
+    expect(
+      safePluginThemeTokens(
+        { '--chat-unread': '#b91c1c' },
+        'light',
+        { '--background': '#ffffff', '--foreground': '#0a0a0a' },
+        hexProbe
+      )
+    ).toEqual({ '--chat-unread': '#b91c1c' })
+    expect(
+      safePluginThemeTokens(
+        { '--chat-unread': '#f87171' },
+        'dark',
+        { '--background': '#0a0a0a', '--foreground': '#f0f0f0' },
+        hexProbe
+      )
+    ).toEqual({ '--chat-unread': '#f87171' })
+    expect(
+      safePluginThemeTokens(
+        { '--chat-unread': '#ffffff' },
+        'light',
+        { '--background': '#ffffff', '--foreground': '#0a0a0a' },
+        hexProbe
+      )
+    ).toEqual({})
+
+    const themeVars = ruleBody(mainCss, '@theme inline')
+    const chatVars = ruleBody(mainCss, ':root,\n.dark,\n.native-chat-appearance')
+    expect(themeVars).toContain('--color-chat-unread: var(--chat-unread-color);')
+    expect(chatVars).toContain('--chat-unread-color: var(')
+    expect(chatVars).toContain('--chat-unread,')
+    expect(chatVars).not.toMatch(/^\s*--chat-unread:/m)
+  })
 })

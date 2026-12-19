@@ -193,6 +193,7 @@ function applyTerminalChatColors(
       '--ring': 'color-mix(in srgb, var(--chat-source-foreground) 44%, var(--chat-canvas))',
       // Why: the terminal palette owns a matching chat, so a plugin theme's chat colors yield too.
       '--chat-user-message': 'initial',
+      '--chat-unread': 'initial',
       '--chat-bold-foreground': 'initial',
       '--chat-muted-foreground': 'initial',
       '--chat-inline-code': 'initial',
