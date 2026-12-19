@@ -54,6 +54,29 @@ export function resolveDefaultHermesHome(input: DefaultHermesHomeInput = {}): st
     : localAppDataHome
 }
 
+export type DefaultHermesHomeAsyncInput = Omit<DefaultHermesHomeInput, 'directoryExists'> & {
+  directoryExists: (candidate: string) => Promise<boolean>
+}
+
+/** Same Windows LOCALAPPDATA vs `.hermes` order as {@link resolveDefaultHermesHome}, for async callers. */
+export async function resolveDefaultHermesHomeAsync(
+  input: DefaultHermesHomeAsyncInput
+): Promise<string> {
+  const dotfolderHome = join(input.homeDir ?? homedir(), '.hermes')
+  if ((input.platform ?? process.platform) !== 'win32') {
+    return dotfolderHome
+  }
+  const localAppData = usableLocalAppData((input.env ?? process.env).LOCALAPPDATA)
+  if (!localAppData) {
+    return dotfolderHome
+  }
+  const localAppDataHome = join(localAppData, 'hermes')
+  return !(await input.directoryExists(localAppDataHome)) &&
+    (await input.directoryExists(dotfolderHome))
+    ? dotfolderHome
+    : localAppDataHome
+}
+
 export function getHermesHome(env: NodeJS.ProcessEnv = process.env, homeDir?: string): string {
   const explicit = readEnvironmentVariable(env, 'HERMES_HOME')?.trim()
   return explicit ? explicit : resolveDefaultHermesHome({ env, homeDir })
