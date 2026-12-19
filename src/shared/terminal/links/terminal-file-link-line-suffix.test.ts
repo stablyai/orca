@@ -39,8 +39,17 @@ describe('terminal file-link line suffix', () => {
   )
 
   it.each([
+    ['   Loc: [../tests/tst_math.cpp(12)]', 12, '../tests/tst_math.cpp', 12],
+    ['   Loc: [/home/u/my app/tst_math.cpp(12)]', 20, '/home/u/my app/tst_math.cpp', 12],
+    ['   Loc: [tst_math.cpp(12)]', 12, 'tst_math.cpp', 12]
+  ])('reads the line Qt Test prints in %s', (lineText, hoverColumn, pathText, line) => {
+    expect(readingsAt(lineText, hoverColumn)).toContainEqual({ pathText, line, column: null })
+  })
+
+  it.each([
     ['./Photos(3)', 4],
-    ['see src/report.pdf(3) for more', 6]
+    ['see src/report.pdf(3) for more', 6],
+    ['see [src/report.pdf(3)] for more', 7]
   ])('reads no line from a parenthesized number in %s', (lineText, hoverColumn) => {
     expect(readingsAt(lineText, hoverColumn).map(({ line }) => line)).toEqual([null])
   })
