@@ -27,7 +27,7 @@ export async function savedAgentSessionCatalogModels(
 }
 
 export async function canonicalStructuredSessionModel(
-  deps: { modelCatalog?: Pick<AgentModelCatalogService, 'read'> },
+  deps: { modelCatalog?: Partial<Pick<AgentModelCatalogService, 'read'>> },
   provider: string,
   model: string,
   scope: { sessionId?: string; workspacePath?: string }
@@ -35,9 +35,11 @@ export async function canonicalStructuredSessionModel(
   if (!claudeModelAlias(provider, model)) {
     return model
   }
-  const listing = await deps.modelCatalog
-    ?.read({ agent: provider, ...scope, savedOnly: true, verifiedOnly: true })
-    .catch(() => null)
+  const listing = deps.modelCatalog?.read
+    ? await deps.modelCatalog
+        .read({ agent: provider, ...scope, savedOnly: true, verifiedOnly: true })
+        .catch(() => null)
+    : null
   const row =
     listing?.origin !== 'unknown'
       ? listing?.models.find((entry) => entry.id.toLowerCase() === model.toLowerCase())

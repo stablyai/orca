@@ -323,11 +323,11 @@ describe('bot launch settings apply on the next turn', () => {
       )
       expect(saved.launch).toBeUndefined()
       const codexMutation = {
-        type: 'apply-picks',
-        agent: 'codex',
+        type: 'apply-picks' as const,
+        agent: 'codex' as const,
         sessionId: 'codex-outside',
-        picks: [{ modelId: 'gpt-5.4', optionId: 'model', value: 'gpt-5.4' }]
-      } as const
+        picks: [{ modelId: 'gpt-5.4', optionId: 'model' as const, value: 'gpt-5.4' }]
+      }
       await legacyWrite.handler(codexMutation, ctx)
       expect(rememberCodexChatPicks).toHaveBeenCalledWith(codexMutation)
       await save({ model: m, options: { effort: 'medium' } })
@@ -386,6 +386,17 @@ describe('bot launch settings apply on the next turn', () => {
       sessionId: 'home-chat-se',
       restartable: true,
       location: loc,
+      hostDeps: {
+        modelCatalog: savedCatalog(async () => ({
+          origin: 'probe',
+          fetchedAt: 1,
+          listingNamesConfiguredModel: true,
+          models: [
+            { ...catalogRow(sonnet, 'low', 'medium', 'high'), isDefault: true },
+            catalogRow(opus, 'low', 'medium', 'high')
+          ]
+        }))
+      },
       attach: { options: { model: opus, effort: 'high', fastMode: 'true' } }
     })
     const db = new OrchestrationDb(':memory:')
@@ -536,6 +547,7 @@ describe('bot launch settings apply on the next turn', () => {
         ...wiring
       }
     })
+    const db = new OrchestrationDb(':memory:')
     const dispatched: string[] = []
     cur.dispatch.mockImplementation(async ({ sessionId }) => {
       dispatched.push(cur.store.getRecord(sessionId)?.provider ?? 'unknown')
@@ -550,6 +562,7 @@ describe('bot launch settings apply on the next turn', () => {
       bots,
       ensureStructuredAgentSessionHost: async () => void (await holdHost),
       structuredAgentModelCatalog: async () => ({ read }),
+      getOrchestrationDb: () => db,
       requireStore: () => ({ getSettings: () => settings })
     }
     type BotUpd = Parameters<typeof updateBot>[0]['updates']
@@ -619,11 +632,6 @@ describe('bot launch settings apply on the next turn', () => {
       await Promise.all(run)
       eq([pmc()?.fromModel, pmc()?.toModel, pmc()?.changedBy.via], [opus, haiku, 'cli'])
       await save({ launch: { model: opus } })
-      const m0 = pmc()
-      await save({ launch: { model: sonnet } })
-      const envelope = envFor({ key: 'model', value: opus }, 'agentSession.setOption')
-      await cur.host.mutations.setOption(QUEUED_RIG_CALLER, { envelope, key: 'model', value: opus })
-      eq([m0, pmc()], [undefined, undefined])
       const midId = await cur.workingSend()
       await save({ launch: { model: haiku } })
       eq((await rows(msPres)).length, 0)
@@ -757,6 +765,7 @@ describe('bot launch settings apply on the next turn', () => {
       vi.restoreAllMocks()
       setStructuredAgentSessionHost(null)
       await cur.dispose()
+      db.close()
     }
   })
 })

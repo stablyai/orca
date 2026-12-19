@@ -1,10 +1,10 @@
 import { botOfSession } from '../../../../bots/bot-session-tabs'
 import { withoutSendCheckedEffortPicks } from '../../../../native-chat/agent-session-wire/options/send-checked-effort-picks'
-import type { NativeChatSessionOptionsMutation } from '../../../../../shared/rpc-contract/client-ui/client-settings-params'
+import type { NativeChatSessionOptionSettingsMutation } from '../../../../../shared/native-chat/input/native-chat-session-options'
 import type { RpcContext } from '../../core'
 
 export function mutateNativeChatSessionOptions(
-  params: NativeChatSessionOptionsMutation,
+  params: NativeChatSessionOptionSettingsMutation,
   runtime: RpcContext['runtime']
 ) {
   const mutation = withoutSendCheckedEffortPicks(params)

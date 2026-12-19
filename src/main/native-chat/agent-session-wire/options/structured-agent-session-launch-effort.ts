@@ -7,20 +7,22 @@ import type { AgentModelCatalogService } from '../../agent-model-catalog/agent-m
 import type { StructuredAgentDefinition } from '../providers/structured-agent-definition'
 
 async function targetEffortLevels(
-  catalogService: Pick<AgentModelCatalogService, 'read'> | undefined,
+  catalogService: Partial<Pick<AgentModelCatalogService, 'read'>> | undefined,
   record: AgentSessionRecord,
   rules: StructuredAgentDefinition['restingOptions'],
   model: string | undefined
 ) {
-  const catalog = await catalogService
-    ?.read({
-      agent: record.provider,
-      sessionId: record.sessionId,
-      savedOnly: true,
-      verifiedOnly: true,
-      inSessionWorkspace: true
-    })
-    .catch(() => undefined)
+  const catalog = catalogService?.read
+    ? await catalogService
+        .read({
+          agent: record.provider,
+          sessionId: record.sessionId,
+          savedOnly: true,
+          verifiedOnly: true,
+          inSessionWorkspace: true
+        })
+        .catch(() => undefined)
+    : undefined
   if (catalog && catalog.origin !== 'unknown') {
     const ids = finishedListingIds(catalog)
     if (ids) {
@@ -40,7 +42,7 @@ async function targetEffortLevels(
 }
 
 export async function reconcileBotLaunchEffort(
-  catalog: Pick<AgentModelCatalogService, 'read'> | undefined,
+  catalog: Partial<Pick<AgentModelCatalogService, 'read'>> | undefined,
   record: AgentSessionRecord,
   rules: StructuredAgentDefinition['restingOptions'],
   model: string | undefined,
