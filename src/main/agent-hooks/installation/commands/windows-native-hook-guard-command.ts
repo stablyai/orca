@@ -1,5 +1,8 @@
 import { win32 } from 'node:path'
-import { quotePowerShellLiteral } from '../../../../shared/shell/launch/powershell-native-argument'
+import {
+  POWERSHELL_TYPOGRAPHIC_SINGLE_QUOTES,
+  quotePowerShellLiteral
+} from '../../../../shared/shell/launch/powershell-native-argument'
 import { getSystem32ExePath } from '../../../windows/windows-command-paths'
 import { MANAGED_HOOK_TIMEOUT_SECONDS } from '../configuration/hook-config-schema'
 import type { HookCommandConfig } from '../configuration/hook-config-schema'
@@ -77,8 +80,10 @@ const NATIVE_POWERSHELL_GUARD =
   /^if \(Test-Path -LiteralPath ('(?:[^']|'')+') -PathType Leaf\) \{ try \{ & \1 ('(?:[^']|'')+') \} catch \{\}; if \(\$LASTEXITCODE -eq 0\) \{ exit 0 \} \}; Write-Output '\{\}'; $/
 const NATIVE_POWERSHELL_TAIL = `${WINDOWS_POWERSHELL_HOOK_ENVIRONMENT_GUARD}; [Console]::In.ReadToEnd() | Out-Null; exit 0`
 
+const SINGLE_QUOTES_PAIR = new RegExp(`(['${POWERSHELL_TYPOGRAPHIC_SINGLE_QUOTES}])\\1`, 'gu')
+
 function unquotePowerShellLiteral(quoted: string): string {
-  return quoted.slice(1, -1).replaceAll("''", "'")
+  return quoted.slice(1, -1).replace(SINGLE_QUOTES_PAIR, '$1')
 }
 
 /**

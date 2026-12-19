@@ -108,7 +108,7 @@ describe('Windows guarded cmd.exe batch hook command', () => {
     )
   })
 
-  it('quotes spaced SystemRoot PowerShell launchers and still recognizes legacy unquoted spaced SystemRoot launchers', () => {
+  it('handles spaced SystemRoot PowerShell launchers and still recognizes legacy forms', () => {
     const previousRoot = process.env.SystemRoot
     process.env.SystemRoot = 'D:\\Custom Windows'
     try {
@@ -117,13 +117,21 @@ describe('Windows guarded cmd.exe batch hook command', () => {
         { fallbackStdout: '{"decision":""}', stdinMayStayOpen: true }
       )
       expect(wrapped).toMatch(
-        /^"D:\/Custom Windows\/System32\/WindowsPowerShell\/v1\.0\/powershell\.exe" -NoProfile -EncodedCommand /
+        /^D:\/Custom" "Windows\/System32\/WindowsPowerShell\/v1\.0\/powershell\.exe -NoProfile -EncodedCommand /
       )
       const matchesStop = createManagedCommandMatcher('antigravity-stop.cmd')
       expect(matchesStop(wrapped)).toBe(true)
-      // Legacy unquoted spaced SystemRoot form must still match so reinstall/remove cleans it up.
-      const legacyUnquoted = wrapped.replace(/^"([^"]+)"/, '$1')
+      // Legacy unquoted and whole-quoted spaced SystemRoot forms must still match for cleanup.
+      const legacyUnquoted = wrapped.replace(
+        /^.+? -NoProfile/,
+        'D:/Custom Windows/System32/WindowsPowerShell/v1.0/powershell.exe -NoProfile'
+      )
       expect(matchesStop(legacyUnquoted)).toBe(true)
+      const legacyQuoted = wrapped.replace(
+        /^.+? -NoProfile/,
+        '"D:/Custom Windows/System32/WindowsPowerShell/v1.0/powershell.exe" -NoProfile'
+      )
+      expect(matchesStop(legacyQuoted)).toBe(true)
     } finally {
       if (previousRoot === undefined) {
         delete process.env.SystemRoot

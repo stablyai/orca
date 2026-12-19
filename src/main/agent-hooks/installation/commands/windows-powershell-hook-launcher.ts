@@ -36,13 +36,26 @@ export function encodeWindowsPowerShellHookCommand(
   ).toString('base64')
 }
 
+const SAFE_LAUNCHER_PATH_CHAR = /^[A-Za-z0-9_.:/\\-]$/u
+
+/** Quotes shell metacharacters in place; the drive-letter head stays unquoted so PowerShell 5.1
+ * can invoke the path without a call operator, while cmd.exe and Git Bash keep it one token. */
+export function quoteWindowsPowerShellLauncherPath(exe: string): string {
+  let quoted = ''
+  for (const char of exe) {
+    if (SAFE_LAUNCHER_PATH_CHAR.test(char)) {
+      quoted += char
+    } else {
+      quoted += char === '`' ? `'\`'` : `"${char}"`
+    }
+  }
+  return quoted
+}
+
 export function wrapWindowsPowerShellEncodedCommand(
   command: string,
   options: WindowsPowerShellHookOptions = {}
 ): string {
-  const exe = getWindowsPowerShellExecutablePath()
-  // Quoting is needed for cmd.exe and Git Bash when SystemRoot has spaces; PowerShell hosts cannot
-  // invoke a leading quoted command path without a call operator, so keep SystemRoot unspaced there.
-  const launcher = /\s/.test(exe) ? `"${exe}"` : exe
+  const launcher = quoteWindowsPowerShellLauncherPath(getWindowsPowerShellExecutablePath())
   return `${launcher} ${WINDOWS_POWERSHELL_HOOK_SWITCHES} -EncodedCommand ${encodeWindowsPowerShellHookCommand(command, options)}`
 }
