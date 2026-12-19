@@ -20,10 +20,8 @@ import {
   getSettingsSetupCheckoutKey,
   type SettingsProject
 } from '../navigation/settings-project-list'
-import {
-  selectSettingsCheckoutHostLabel,
-  SettingsCheckoutHostIcon
-} from '../navigation/SettingsProjectNavRow'
+import { selectSettingsCheckoutHostLabel } from '../navigation/use-settings-checkout-labels'
+import { SettingsCheckoutHostIcon } from '../navigation/SettingsProjectNavRow'
 
 type SettingsProjectHostPickerProps = {
   project: SettingsProject
