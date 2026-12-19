@@ -40,8 +40,10 @@ export function mergeClaudeSessions(
       existing.lastTimestamp = session.lastTimestamp
       existing.lastCwd = session.lastCwd
       existing.lastGitBranch = session.lastGitBranch
+      existing.model = session.model ?? existing.model
+    } else {
+      existing.model ??= session.model
     }
-    existing.model = session.model ?? existing.model
     existing.turnCount += session.turnCount
     existing.totalInputTokens += session.totalInputTokens
     existing.totalOutputTokens += session.totalOutputTokens
