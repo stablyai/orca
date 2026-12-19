@@ -602,6 +602,36 @@ describe('WindowOwnershipService project-window invariants (U3)', () => {
     )
   })
 
+  it('keeps a recreated explicit claim when recreation happens during an in-flight gone quiesce', async () => {
+    const h = makeHarness([row(WS_1), row(WS_2)])
+    const wsRes = await h.service.claim(
+      { kind: 'workspace', hostId: HOST, workspaceKey: WS_1 },
+      'new-window',
+      { cause: 'user' }
+    )
+    expect(wsRes.ok).toBe(true)
+    const wsWin = wsRes.ok ? wsRes.windowKey : ''
+
+    // Let the gone task consume its token and wait for its source window to quiesce.
+    h.manualRelease()
+    h.service.itemGone({ kind: 'workspace', hostId: HOST, workspaceKey: WS_1 })
+    await flushMicrotasks()
+    expect(h.pendingReleases).toHaveLength(1)
+
+    const createdRun = h.service.reconcileCreatedWorktree(HOST, WS_1, row(WS_1).instanceId)
+    const releaseRequest = h.pendingReleases.shift()!
+    releaseRequest.answer({ transferId: releaseRequest.request.transferId, heldInput: {} })
+    await createdRun
+    await h.service.waitForOwnershipSettled()
+
+    const claims =
+      h.service.claimsSnapshot().claims.find((entry) => entry.windowKey === wsWin)?.claims ?? []
+    expect(claims).toContainEqual(
+      expect.objectContaining({ kind: 'workspace', hostId: HOST, workspaceKey: WS_1 })
+    )
+    expect(h.service.ownerOf(ID_1)).toBe(wsWin)
+  })
+
   it('runtime-level: noteWorkspaceCreated forwards recreation even without secondary claims', async () => {
     const repo = {
       id: REPO_A,
