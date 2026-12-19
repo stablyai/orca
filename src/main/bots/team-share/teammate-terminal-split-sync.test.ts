@@ -11,7 +11,7 @@ import {
   setTeammateViewHost
 } from '../../ipc/runtime-environments/teammate-view/teammate-view-channel'
 import { RpcDispatcher } from '../../runtime/rpc/dispatcher'
-import { ALL_RPC_METHODS } from '../../runtime/rpc/methods/rpc-method-registry'
+import { DEFAULT_RPC_DISPATCH_CONFIG } from '../../runtime/rpc/methods/eager-rpc-method-registry'
 import { createSessionTabsTabDeltaDecoder } from '../../../shared/remote-runtime/session-graph/session-tabs-tab-delta'
 import { ELECTRON_REMOTE_RUNTIME_CLIENT_CAPABILITIES } from '../../../shared/remote-runtime/protocol/electron-remote-runtime-client-capabilities'
 import { personWorkspaceKey } from '../../../shared/workspace/identity/person-workspace-key'
@@ -36,7 +36,7 @@ const Pane = z.looseObject({
 function viewOn(r: Rig) {
   setTeammateViewHost({
     runtime: r.runtime,
-    dispatcher: new RpcDispatcher({ runtime: r.runtime, methods: ALL_RPC_METHODS })
+    dispatcher: new RpcDispatcher({ runtime: r.runtime, ...DEFAULT_RPC_DISPATCH_CONFIG })
   })
   const K = personWorkspaceKey({ folderWorkspaceId: r.home.slice('folder:'.length), ...TEAMMATE })
   const selector = `teammate-view:${K}`

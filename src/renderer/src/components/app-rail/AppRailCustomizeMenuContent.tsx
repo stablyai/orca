@@ -7,7 +7,7 @@ import {
   DropdownMenuSeparator
 } from '@/components/ui/dropdown-menu'
 import {
-  useAppRailTriggerFocus,
+  refocusTriggerIfFocusLost,
   useMenuHeldInPlace,
   type AppRailCustomizeRow
 } from './app-rail-menu-focus'
@@ -54,14 +54,13 @@ export function AppRailCustomizeMenuContent({
   triggerRef: React.RefObject<HTMLButtonElement | null>
 }): React.JSX.Element {
   const heldInPlace = useMenuHeldInPlace(open, triggerRef, rows)
-  const refocusTrigger = useAppRailTriggerFocus(triggerRef)
   return (
     <DropdownMenuContent
       side="right"
       align="start"
       sideOffset={8}
       {...heldInPlace}
-      onCloseAutoFocus={refocusTrigger}
+      onCloseAutoFocus={() => refocusTriggerIfFocusLost(triggerRef.current)}
     >
       <AppRailCustomizeRows rows={rows} />
     </DropdownMenuContent>

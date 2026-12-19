@@ -28,7 +28,7 @@ import { STATUS_METHODS } from '../../../runtime/rpc/methods/host-management/sta
 import { PAIRING_METHODS } from '../../../runtime/rpc/methods/pairing/pairing'
 import { ticks } from '../../../runtime/rpc/testing/one-link-burst-streams.test-fixtures'
 import { RpcDispatcher } from '../../../runtime/rpc/dispatcher'
-import { ALL_RPC_METHODS } from '../../../runtime/rpc/methods/rpc-method-registry'
+import { DEFAULT_RPC_DISPATCH_CONFIG } from '../../../runtime/rpc/methods/eager-rpc-method-registry'
 import {
   rig,
   settleTeammateRig,
@@ -209,7 +209,7 @@ it('leaves normal paired-server connect, getStatus, call and subscribe byte-iden
     const r = await rig()
     setTeammateViewHost({
       runtime: r.runtime,
-      dispatcher: new RpcDispatcher({ runtime: r.runtime, methods: ALL_RPC_METHODS })
+      dispatcher: new RpcDispatcher({ runtime: r.runtime, ...DEFAULT_RPC_DISPATCH_CONFIG })
     })
     const K = personWorkspaceKey({ folderWorkspaceId: r.folderId, ...TEAMMATE })
     const viewWindow = hostWindow()
@@ -265,8 +265,7 @@ it('reads git.diff on a regular folder workspace over a paired server connection
     runtime: opened.runtime,
     userDataPath: serverDataPath,
     enableWebSocket: true,
-    wsPort: 0,
-    methods: ALL_RPC_METHODS
+    wsPort: 0
   })
   let environmentId = ''
   try {

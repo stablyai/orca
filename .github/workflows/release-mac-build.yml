@@ -83,7 +83,7 @@ jobs:
           WORKFLOW_SHA: ${{ github.workflow_sha }}
         run: |
           set -euo pipefail
-          git fetch --no-tags --depth=1 origin "$WORKFLOW_SHA"
+          git fetch --no-tags --depth=1 --filter=blob:none origin "$WORKFLOW_SHA"
           git checkout "$WORKFLOW_SHA" -- config/scripts/release/publication/assert-github-release-is-draft.mjs
 
       - name: Setup pnpm
@@ -249,7 +249,7 @@ jobs:
           set -euo pipefail
           # #8212: require Node and the exact Electron runtime to survive native SIGSEGV before packaging.
           # Run the workflow ref's harness: an older cut tag's copy may not match its own supervisor layout.
-          git cat-file -e "$WORKFLOW_SHA^{commit}" 2>/dev/null || git fetch --no-tags --depth=1 origin "$WORKFLOW_SHA"
+          git cat-file -e "$WORKFLOW_SHA^{commit}" 2>/dev/null || git fetch --no-tags --depth=1 --filter=blob:none origin "$WORKFLOW_SHA"
           git checkout "$WORKFLOW_SHA" -- "$HARNESS"
           node "$HARNESS"
           ELECTRON_RUN_AS_NODE=1 pnpm exec electron "$HARNESS"

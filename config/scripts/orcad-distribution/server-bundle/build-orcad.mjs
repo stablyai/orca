@@ -3,16 +3,10 @@
 import { fork, spawnSync } from 'node:child_process'
 import { build } from 'esbuild'
 import {
-  buildOrcadEntry,
-  buildOrcadCli,
-  buildOrcadLauncher,
   ORCAD_SERVER_BUILD_TARGET,
-  ORCAD_BUNDLE_PLUGINS,
-  ORCAD_EXTERNAL_MODULES,
   ORCAD_CHILD_ENTRY_POINTS,
   ORCAD_COMMONJS_MODULE_OPTIONS,
-  orcadChildOutputFilename,
-  orcadReleaseVersion
+  orcadChildOutputFilename
 } from './orcad-entry-build.mjs'
 import { createRequire } from 'node:module'
 import {
@@ -74,7 +68,7 @@ import {
 } from '../../../../src/shared/remote-runtime/orcad-distribution/orcad-agent-browser-name.ts'
 import { runProcessSync } from '@orca/process-host'
 import { describeProcessFailure } from '../../tool-invocation/process-failure-message.mjs'
-import { resolveBuildSourceCommit } from '../../build-identity/build-source-commit.mjs'
+import { buildOrcadNodeJavaScript } from './orcad-node-javascript.mjs'
 
 const { darkBuildMarkers } = createRequire(import.meta.url)('../../../dark-build-switches.cjs')
 
@@ -87,7 +81,6 @@ const childOutFile = (role) =>
   join(OUT_DIR, orcadChildOutputFilename(ORCAD_CHILD_ENTRY_POINTS[role]))
 const WATCHER_OUT_FILE = childOutFile('watcher')
 const DAEMON_OUT_FILE = childOutFile('daemon')
-const OUT_FILE = join(OUT_DIR, ORCAD_LAUNCHER_FILENAME)
 const SERVER_OUT_FILE = join(OUT_DIR, ORCAD_SERVER_ENTRY_FILENAME)
 const BUILD_TARGET = process.env.ORCAD_BUILD_TARGET
 if (!BUILD_TARGET) {
@@ -248,110 +241,24 @@ for (const artifact of ORCAD_COMPUTER_USE_RUNTIME_ARTIFACTS) {
 }
 stageOrcadMobileWebBundle(OUT_DIR)
 
-// Build children individually to land flat beside orcad.js; multi-entry outdir mirrors source directories and breaks runtime resolution.
-function buildForkedChild(entryPoint, outfile) {
-  return build({
-    ...ORCAD_COMMONJS_MODULE_OPTIONS,
-    entryPoints: [entryPoint],
-    bundle: true,
-    platform: 'node',
-    target: ORCAD_SERVER_BUILD_TARGET,
-    format: 'cjs',
-    outfile,
-    external: ORCAD_EXTERNAL_MODULES,
-    plugins: ORCAD_BUNDLE_PLUGINS,
-    metafile: true,
-    minify: true,
-    sourcemap: false,
-    define: {
-      ...ORCAD_COMMONJS_MODULE_OPTIONS.define,
-      'process.env.NODE_ENV': '"production"'
-    },
-    logLevel: 'error'
-  })
-}
-
-const childResults = await Promise.all(
-  Object.values(ORCAD_CHILD_ENTRY_POINTS).map((entryPoint) =>
-    buildForkedChild(join(ROOT, entryPoint), join(OUT_DIR, orcadChildOutputFilename(entryPoint)))
-  )
-)
-
-const result = await buildOrcadEntry(SERVER_OUT_FILE)
-const cliResult = await buildOrcadCli(join(OUT_DIR, ORCAD_CLI_ENTRY_FILENAME))
-const cliVersion = orcadReleaseVersion(ROOT)
-// Why commit: the stamp keys one serve-supervisor snapshot per build.
-const cliPackage = {
-  type: 'commonjs',
-  private: true,
-  version: cliVersion,
-  commit: resolveBuildSourceCommit()
-}
-writeFileSync(join(OUT_DIR, ORCAD_CLI_PACKAGE_FILENAME), `${JSON.stringify(cliPackage)}\n`)
-const launcherResult = await buildOrcadLauncher(OUT_FILE)
-
-const output = Object.values(result.metafile.outputs).find(
-  (o) => o.entryPoint === 'src/main/orcad/main.ts'
-)
-// Check metafile original specifiers, not resolved paths, to catch bundled Electron; inspect children too or daemon fork silently fails.
-function collectImporters(metafiles, matches) {
-  const importers = new Set()
-  for (const metafile of metafiles) {
-    for (const [file, info] of Object.entries(metafile.inputs)) {
-      for (const imported of info.imports ?? []) {
-        if (matches(imported.original ?? imported.path)) {
-          importers.add(file)
-        }
-      }
-    }
+const sharedJavaScript = process.env.ORCAD_TEMPLATE_JAVASCRIPT
+if (sharedJavaScript) {
+  for (const file of [
+    ORCAD_SERVER_ENTRY_FILENAME,
+    ORCAD_LAUNCHER_FILENAME,
+    ORCAD_CLI_ENTRY_FILENAME,
+    ORCAD_CLI_PACKAGE_FILENAME,
+    ...Object.values(ORCAD_CHILD_ENTRY_POINTS).map(orcadChildOutputFilename)
+  ]) {
+    const destination = join(OUT_DIR, file)
+    mkdirSync(dirname(destination), { recursive: true })
+    copyFileSync(join(sharedJavaScript, file), destination)
   }
-  return importers
-}
-
-const metafiles = [
-  launcherResult.metafile,
-  result.metafile,
-  cliResult.metafile,
-  ...childResults.map((child) => child.metafile)
-]
-const electronImporters = collectImporters(
-  metafiles,
-  (specifier) => specifier === 'electron' || specifier.startsWith('electron/')
-)
-const sqliteImporters = collectImporters(metafiles, (specifier) => specifier === 'node:sqlite')
-// A bundled UMD factory keeps its relative requires, which fail beside the single-file bundle (#33592).
-const umdInputs = metafiles.flatMap((metafile) =>
-  Object.keys(metafile.inputs).filter((file) => /[\\/]lib[\\/]umd[\\/]/.test(file))
-)
-
-const graphErrors = []
-if (electronImporters.size > 0) {
-  graphErrors.push(
-    `${electronImporters.size} module(s) in the bundle import electron:\n${[...electronImporters]
-      .map((file) => `  - ${file}`)
-      .join('\n')}`
-  )
-}
-if (sqliteImporters.size > 0) {
-  graphErrors.push(
-    `${sqliteImporters.size} module(s) in the bundle import node:sqlite:\n${[...sqliteImporters]
-      .map((file) => `  - ${file}`)
-      .join('\n')}`
-  )
-}
-if (umdInputs.length > 0) {
-  graphErrors.push(
-    `${umdInputs.length} UMD module(s) in the bundle; resolve their ESM build in ORCAD_BUNDLE_PLUGINS:\n${umdInputs
-      .map((file) => `  - ${file}`)
-      .join('\n')}`
-  )
-}
-
-if (graphErrors.length > 0) {
-  console.error(`[build-orcad] ${graphErrors.join('\n')}`)
-  // Entry directly imports ipc/pty beyond runtime ratchet graph; add orcad as ratchet entry to prevent the measurements drifting.
-  process.exitCode = 1
 } else {
+  await buildOrcadNodeJavaScript(OUT_DIR)
+}
+
+async function checkNodeEntries() {
   // Smoke plain-Node resolution beyond Electron-name scans: dynamic requires/natives/top-level throws can still fail.
   // Assert exit code: minified crash reports echo the whole bundle line, falsely matching any expected message.
   const smoke = spawnSync(process.execPath, [SERVER_OUT_FILE, '--orcad-smoke-load-check'], {
@@ -415,6 +322,8 @@ if (graphErrors.length > 0) {
   }
 }
 
+await checkNodeEntries()
+
 /** @type {{ label: string, smoke: (outDir: string, options?: { runtimePath?: string }) => unknown }[]} */
 const workerSmokes = [
   { label: 'profile state worker', smoke: smokeProfileStateWorkers },
@@ -441,9 +350,7 @@ if (process.exitCode !== 1) {
     agentBrowserFilename: AGENT_BROWSER_NAME
   })
   writeFileSync(join(OUT_DIR, ORCAD_VERSION_FILENAME), fullVersion)
-  console.log(
-    `[build-orcad] ok — ${fullVersion}, ${(output.bytes / 1024 / 1024).toFixed(2)} MB, ${Object.keys(output.inputs).length} modules, zero electron and node:sqlite imports, Node ${NODE_RUNTIME_PIN.version} referenced.`
-  )
+  console.log(`[build-orcad] ok — ${fullVersion}, Node ${NODE_RUNTIME_PIN.version} referenced.`)
 }
 
 // Verify the shipped native watcher actually subscribes under the bundled runtime.
