@@ -1,3 +1,4 @@
+import type { ComposerExistingPr } from './use-composer-existing-pr'
 import type {
   AgentPickerDraft,
   AgentPickerEntry
@@ -39,6 +40,7 @@ export type ComposerSetupFailure = {
 }
 
 export type NewWorkspaceComposerCardProps = {
+  existingPr?: ComposerExistingPr
   contextualTourSource?: string
   containerClassName?: string
   contentClassName?: string

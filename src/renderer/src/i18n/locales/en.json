@@ -28956,6 +28956,15 @@
         "provisionFailed": "The VM was not created, or creation was interrupted. Open Settings to destroy or remove it."
       },
       "suspendFailed": "Failed to suspend VM workspace"
+    },
+    "existingPr": {
+      "choose": "Choose existing workspace",
+      "open": "Open workspace",
+      "unavailable": "This workspace is no longer available. Choose another workspace or create a new one.",
+      "title": "Workspace for this pull request",
+      "existing": "Existing workspace",
+      "new": "New workspace",
+      "newHint": "Create another worktree for this pull request."
     }
   },
   "tabHoverCard": {

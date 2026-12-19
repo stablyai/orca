@@ -1,3 +1,5 @@
+import { useComposerPrDialogPosition } from './use-composer-pr-dialog-position'
+import { ComposerExistingPrChoice } from './ComposerExistingPrChoice'
 import React from 'react'
 import { useAppStore } from '@/store/index'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
@@ -77,6 +79,12 @@ export default function NewWorkspaceComposerCard(
     onAddProjectEntryRequest,
     onNestedDialogOpenChange
   } = props
+  const selectGitHubItem = useComposerPrDialogPosition(
+    composerRef,
+    props.existingPr?.visible === true,
+    props.smartNameSelection?.url,
+    props.onSmartGitHubItemSelect
+  )
   const projectOptions = props.projectOptions ?? EMPTY_PROJECT_OPTIONS
   const projectHostSetupOptions = props.projectHostSetupOptions ?? EMPTY_PROJECT_HOST_SETUP_OPTIONS
   const ephemeralVmRecipes = props.ephemeralVmRecipes ?? EMPTY_EPHEMERAL_VM_RECIPES
@@ -96,6 +104,7 @@ export default function NewWorkspaceComposerCard(
   const projectDescriptionId = React.useId()
   const [sparseDraftState, setSparseDraftState] = React.useState<SparsePresetDraftState>('idle')
   const sparseHasUnsavedChanges = sparseDraftState === 'unsaved'
+  const sparseBlocksSubmit = sparseHasUnsavedChanges && !props.existingPr?.opening
   const [addRemoteHostMode, setAddRemoteHostMode] = React.useState<AddRemoteHostMode | null>(null)
   const [addWslDistro, setAddWslDistro] = React.useState<string>()
   const remoteHostDialogOpenRef = React.useRef(false)
@@ -244,11 +253,13 @@ export default function NewWorkspaceComposerCard(
     []
   )
   const handleNamePlainEnter = React.useCallback((): void => {
-    const agentTrigger = composerRef?.current?.querySelector<HTMLElement>(
-      '[data-agent-launch-picker-trigger="true"]'
+    const target = composerRef?.current?.querySelector<HTMLElement>(
+      props.existingPr?.opening
+        ? '[data-existing-pr-picker]:not(:disabled), [data-existing-pr-open="true"]:not(:disabled)'
+        : '[data-agent-launch-picker-trigger="true"]'
     )
-    agentTrigger?.focus()
-  }, [composerRef])
+    target?.focus()
+  }, [composerRef, props.existingPr?.opening])
 
   useContextualTour(
     'workspace-creation',
@@ -262,12 +273,48 @@ export default function NewWorkspaceComposerCard(
   const isFolderWorkspaceTarget = selectedProject?.kind === 'project-group'
   const workspaceComposerKind = !isFolderWorkspaceTarget && selectedRepoIsGit ? 'git' : 'folder'
 
+  const creationSettings = (
+    <>
+      <ComposerMemberBaseBranchesSection
+        key={JSON.stringify([
+          selectedProjectId ?? selectedRepoProjectId,
+          repoId,
+          selectedRepoExecutionHostId,
+          props.selectedEphemeralVmRecipeId
+        ])}
+        isVm={Boolean(props.selectedEphemeralVmRecipeId)}
+        projectId={selectedProjectId ?? selectedRepoProjectId}
+        repoId={repoId}
+        executionHostId={selectedRepoExecutionHostId}
+      />
+      <NewWorkspaceComposerAgentSection
+        {...props}
+        createDisabled={props.createDisabled || sparseHasUnsavedChanges}
+        setupFailed={Boolean(
+          import.meta.env.DEV && setupControlsEnabled && setupConfig && props.setupFailure
+        )}
+      />
+      <NewWorkspaceComposerAdvancedSection
+        {...props}
+        onSparseDraftStateChange={setSparseDraftState}
+        sparseDraftState={sparseDraftState}
+        branchNameInputId={branchNameInputId}
+        showSetupAgentStartupPolicy={showSetupAgentStartupPolicy}
+        parentWorktreeId={parentWorktreeId}
+        onParentWorktreeIdChange={onParentWorktreeIdChange}
+        selectedRepoExecutionHostId={selectedRepoExecutionHostId}
+        selectedRepoProjectId={selectedRepoProjectId}
+        activeFolderWorkspaceId={activeFolderWorkspaceId}
+      />
+    </>
+  )
+
   return (
     <div
       ref={setComposerNode}
       data-workspace-composer-root="true"
       data-workspace-composer-kind={workspaceComposerKind}
-      data-sparse-preset-editing={sparseHasUnsavedChanges ? 'true' : undefined}
+      data-sparse-preset-editing={sparseBlocksSubmit ? 'true' : undefined}
       onDragEnter={dragHandlers.onDragEnter}
       onDragLeave={dragHandlers.onDragLeave}
       className={cn(
@@ -307,45 +354,21 @@ export default function NewWorkspaceComposerCard(
           connectButtonLabel={connectButtonLabel}
           selectedProjectName={selectedProjectName}
         />
-        <NewWorkspaceComposerNameSection {...props} onNamePlainEnter={handleNamePlainEnter} />
-        <ComposerMemberBaseBranchesSection
-          key={JSON.stringify([
-            selectedProjectId ?? selectedRepoProjectId,
-            repoId,
-            selectedRepoExecutionHostId,
-            props.selectedEphemeralVmRecipeId
-          ])}
-          isVm={Boolean(props.selectedEphemeralVmRecipeId)}
-          projectId={selectedProjectId ?? selectedRepoProjectId}
-          repoId={repoId}
-          executionHostId={selectedRepoExecutionHostId}
-        />
-        <NewWorkspaceComposerAgentSection
+        <NewWorkspaceComposerNameSection
           {...props}
-          createDisabled={props.createDisabled || sparseHasUnsavedChanges}
-          setupFailed={Boolean(
-            import.meta.env.DEV && setupControlsEnabled && setupConfig && props.setupFailure
-          )}
+          onSmartGitHubItemSelect={selectGitHubItem}
+          onNamePlainEnter={handleNamePlainEnter}
         />
-        <NewWorkspaceComposerAdvancedSection
-          {...props}
-          onSparseDraftStateChange={setSparseDraftState}
-          sparseDraftState={sparseDraftState}
-          branchNameInputId={branchNameInputId}
-          showSetupAgentStartupPolicy={showSetupAgentStartupPolicy}
-          parentWorktreeId={parentWorktreeId}
-          onParentWorktreeIdChange={onParentWorktreeIdChange}
-          selectedRepoExecutionHostId={selectedRepoExecutionHostId}
-          selectedRepoProjectId={selectedRepoProjectId}
-          activeFolderWorkspaceId={activeFolderWorkspaceId}
-        />
+        <ComposerExistingPrChoice choice={props.existingPr}>
+          {creationSettings}
+        </ComposerExistingPrChoice>
       </div>
       <div className="shrink-0 space-y-1 pt-2.5">
         <NewWorkspaceComposerFooter
           {...props}
-          createDisabled={props.createDisabled || sparseHasUnsavedChanges}
+          createDisabled={props.createDisabled || sparseBlocksSubmit}
           createDisabledReason={
-            sparseHasUnsavedChanges
+            sparseBlocksSubmit
               ? t(
                   'auto.components.NewWorkspaceComposerCard.unsavedPresetCreateHint',
                   'Unsaved preset changes. Save or cancel in Advanced to create.'
