@@ -29,6 +29,8 @@ export type PiRpcTurnDeps = {
   settled: (id: string, outcome: AgentSessionDispatchOutcome) => void
   accepting?: (id: string, opener: boolean) => void
   idle: () => void
+  /** A prompt was refused and no longer holds dispatch. */
+  dispatchReleased?: () => void
   claimHistory?: () => void
   showsIdleRow: () => boolean
   failed: (error: Error) => void

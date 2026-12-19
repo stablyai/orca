@@ -133,6 +133,7 @@ export class PiRpcSession {
         this.dialogs.cancelAll('turnEnded')
         this.reloadCoordinator.flushPending()
       },
+      dispatchReleased: () => this.reloadCoordinator.flushPending(),
       claimHistory: () => this.history.claim(),
       showsIdleRow: this.history.showsIdleRow,
       failed: (error) => this.fail(error),
@@ -216,6 +217,7 @@ export class PiRpcSession {
       )
     }
     this.openedLink = result.link ?? null
+    this.reloadCoordinator.opened()
     this.history.start(this.startup.historyAnchor)
     this.startup.reportAfterOpen(this.generation, result.reportedOptions)
     return result

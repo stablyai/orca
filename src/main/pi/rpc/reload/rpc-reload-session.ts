@@ -34,6 +34,8 @@ export type PiRpcReloadSessionDeps = {
   generation: string
   sessionId: string
   isOpenAndLive: () => boolean
+  /** Live connection whose open has not finished; a reattached child reports /reload in this window. */
+  isOpening: () => boolean
   hasInFlightTurn: () => boolean
   emitStatus: (event: ProviderTimelineEvent) => void
   refreshAfterReload: (generation: string) => Promise<boolean>
@@ -44,14 +46,31 @@ export type PiRpcReloadSessionDeps = {
 /** Handles /reload status frames from the Pi bridge extension and defers post-reload refresh until idle. */
 export class PiRpcReloadCoordinator {
   private pendingRefresh = false
+  private readonly openingStatuses: PiReloadStatus[] = []
   private noticeOrdinal = 0
 
   constructor(private readonly deps: PiRpcReloadSessionDeps) {}
 
   receive(status: PiReloadStatus): void {
     if (!this.deps.isOpenAndLive()) {
+      if (this.deps.isOpening()) {
+        this.openingStatuses.push(status)
+      }
       return
     }
+    this.deliver(status)
+  }
+
+  /** The chat finished opening: report what the kept child announced while it was still attaching. */
+  opened(): void {
+    for (const status of this.openingStatuses.splice(0)) {
+      if (this.deps.isOpenAndLive()) {
+        this.deliver(status)
+      }
+    }
+  }
+
+  private deliver(status: PiReloadStatus): void {
     this.notice(
       status.kind === 'error' ? 'warning' : 'info',
       status.kind === 'error' ? status.message : PI_RELOAD_SUCCESS_TEXT
@@ -126,6 +145,12 @@ export function createPiSessionReloadCoordinator(
     sessionId: session.input.identity.sessionId,
     isOpenAndLive: () =>
       Boolean(session.openedLink) &&
+      !session.requestedClose &&
+      !session.failure &&
+      !session.connection.closed &&
+      isCurrent(),
+    isOpening: () =>
+      !session.openedLink &&
       !session.requestedClose &&
       !session.failure &&
       !session.connection.closed &&

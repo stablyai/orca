@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import type { JsonlRpcRecord } from '../../../jsonl-rpc/peer'
 import type { JsonlRpcAgentConnectionOptions } from '../../../jsonl-rpc/agent-connection'
 import type { StructuredAgentSessionEventSink } from '../../../native-chat/agent-session-wire/journal-ingress/structured-agent-session-event-sink'
@@ -340,6 +340,69 @@ describe('PiRpcSession reload lifecycle', () => {
     expect(JSON.stringify(rig.transitions)).toContain(PI_RELOAD_STALE_CONTROLS_TEXT)
   })
 
+  it('runs the pending reload refresh when a refused prompt releases dispatch', async () => {
+    const rig = await openReloadSession([
+      {
+        name: PI_RELOAD_COMMAND_NAME,
+        description: PI_RELOAD_COMMAND_DESCRIPTION,
+        source: 'extension'
+      }
+    ])
+    void rig.session.submit('msg-reload-refused', 1_000, {
+      type: 'prompt',
+      message: '/reload',
+      images: []
+    })
+    await Promise.resolve()
+    rig.handlers().onRecord?.({
+      type: 'extension_ui_request',
+      id: 'st-refused',
+      method: 'setStatus',
+      statusKey: PI_RELOAD_STATUS_KEY,
+      statusText: 'reloaded'
+    } satisfies JsonlRpcRecord)
+    rig.setCommands([
+      {
+        name: PI_RELOAD_COMMAND_NAME,
+        description: PI_RELOAD_COMMAND_DESCRIPTION,
+        source: 'extension'
+      },
+      { name: 'fresh-prompt', description: 'Added on disk', source: 'prompt' }
+    ])
+    expect(rig.session.startup.commands?.map((c) => c.name)).toEqual(['reload'])
+    rig.handlers().onRecord?.({
+      type: 'response',
+      command: 'prompt',
+      success: false,
+      error: 'Pi rejected the prompt'
+    })
+    await vi.waitFor(() =>
+      expect(rig.session.startup.commands?.map((c) => c.name)).toEqual(['reload', 'fresh-prompt'])
+    )
+  })
+
+  it('keeps a reload status from a chat still attaching and reports it once open', () => {
+    let live = false
+    let notices = 0
+    const coordinator = new PiRpcReloadCoordinator({
+      generation: 'gen-1',
+      sessionId: 'pi-reload-opening',
+      isOpenAndLive: () => live,
+      isOpening: () => !live,
+      hasInFlightTurn: () => false,
+      emitStatus: () => {
+        notices += 1
+      },
+      refreshAfterReload: async () => true,
+      logger: recordingStructuredAgentSessionLogger().logger
+    })
+    coordinator.receive({ kind: 'error', message: 'reload failed while attaching' })
+    expect(notices).toBe(0)
+    live = true
+    coordinator.opened()
+    expect(notices).toBe(1)
+  })
+
   it('keeps a pending post-reload refresh until no turn holds dispatch', () => {
     let inFlight = true
     let refreshes = 0
@@ -348,6 +411,7 @@ describe('PiRpcSession reload lifecycle', () => {
       generation: 'gen-1',
       sessionId: 'pi-reload-coordinator',
       isOpenAndLive: () => true,
+      isOpening: () => false,
       hasInFlightTurn: () => inFlight,
       emitStatus: (event) => {
         if (JSON.stringify(event).includes(PI_RELOAD_STALE_CONTROLS_TEXT)) {

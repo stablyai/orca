@@ -80,6 +80,8 @@ export class PiRpcTurns {
           this.turnSettling = false
           this.idleCheck.schedule(this.revision)
         }
+        // A refused prompt schedules no idle check, so a held reload refresh needs this release to run.
+        this.deps.dispatchReleased?.()
       }
     })
   }
