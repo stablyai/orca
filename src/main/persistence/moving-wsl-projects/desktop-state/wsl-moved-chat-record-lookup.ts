@@ -7,8 +7,8 @@ import {
   isLocalWslMoveRow,
   isWslMoveFenceReadable,
   isWslMoveProjectSessionFrozen,
+  readableWslMoveFence,
   wslMoveHostDistro,
-  wslMoveHostMappedDrives,
   wslMoveProjectRefForWorkspace,
   type WslMoveProjectRef
 } from '../quiescence/wsl-move-scope-guard'
@@ -124,8 +124,12 @@ export function rowlessWslMovedProjectForWorkspace(
   }
   const worktreePath = splitWorktreeIdForFilesystem(workspaceId)?.worktreePath
   const distro = worktreePath
-    ? parseWslUncPath(toWslDistroUncPath(worktreePath, wslMoveHostMappedDrives(project.id) ?? []))
-        ?.distro
+    ? parseWslUncPath(
+        toWslDistroUncPath(
+          worktreePath,
+          readableWslMoveFence()?.hostMappedDrives.get(project.id) ?? []
+        )
+      )?.distro
     : undefined
   return distro?.toLowerCase() === project.distro.toLowerCase() ? project : null
 }
