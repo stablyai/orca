@@ -49,6 +49,12 @@ const isUnsupportedSetupEditError = (error: unknown) =>
   error.code === 'invalid_argument' &&
   /unrecognized key.*setupEdit/i.test(error.message)
 
+const formatLaunchUpdate = (launchUpdated: Bot): string => {
+  const model = launchUpdated.launch?.model ?? 'the default model'
+  const effort = launchUpdated.launch?.options?.effort
+  return `Updated ${launchUpdated.name}'s default for future chats and automations to ${launchUpdated.agent} with ${model}${effort ? ` (effort ${effort})` : ''}. On hosts that sync bot settings to open chats, chats using its defaults switch on their next turn.`
+}
+
 export const BOT_SET_HANDLERS: Record<string, CommandHandler> = {
   'bot set': async ({ flags, client, json }) => {
     const setupEdit = parseBotSetSetupEdit(flags)
@@ -83,17 +89,30 @@ export const BOT_SET_HANDLERS: Record<string, CommandHandler> = {
       }
     }
     // A launch write leaves the picture's revision alone, so the one read above still guards it.
-    const avatarResult = png ? await uploadBotAvatarPng(client, bot, png) : undefined
+    let avatarResult: Awaited<ReturnType<typeof uploadBotAvatarPng>> | undefined
+    if (png) {
+      try {
+        avatarResult = await uploadBotAvatarPng(client, bot, png)
+      } catch (error) {
+        if (launchResult) {
+          const appliedLine = formatLaunchUpdate(launchResult.result.bot)
+          const code = error instanceof RuntimeClientError ? error.code : 'internal_error'
+          const message = error instanceof Error ? error.message : String(error)
+          throw new RuntimeClientError(code, `${appliedLine}\nPicture upload failed: ${message}`, {
+            appliedSetup: { bot: launchResult.result.bot },
+            ...(error instanceof RuntimeClientError && error.data !== undefined
+              ? { uploadErrorData: error.data }
+              : {})
+          })
+        }
+        throw error
+      }
+    }
     const result = avatarResult ?? launchResult!
     printResult(result, json, ({ bot: updated }) => {
       const lines: string[] = []
       if (launchResult) {
-        const launchUpdated = launchResult.result.bot
-        const model = launchUpdated.launch?.model ?? 'the default model'
-        const effort = launchUpdated.launch?.options?.effort
-        lines.push(
-          `Updated ${launchUpdated.name}'s default for future chats and automations to ${launchUpdated.agent} with ${model}${effort ? ` (effort ${effort})` : ''}. On hosts that sync bot settings to open chats, chats using its defaults switch on their next turn.`
-        )
+        lines.push(formatLaunchUpdate(launchResult.result.bot))
       }
       if (avatarResult) {
         lines.push(`Set ${updated.name}'s picture.`)

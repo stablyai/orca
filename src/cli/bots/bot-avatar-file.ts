@@ -1,6 +1,7 @@
 import { readFile, stat } from 'node:fs/promises'
 import { resolve } from 'node:path'
 import { BOT_AVATAR_SIZE, MAX_BOT_AVATAR_SIZE } from '../../shared/bot-avatar'
+import { BOTS_AVATAR_REVISION_RUNTIME_CAPABILITY } from '../../shared/bot-runtime-capabilities'
 import type { Bot } from '../../shared/bot-types'
 import { readPngDimensions } from '../../shared/file-preview/raster-image-dimensions'
 import { pairedRequestFileBudget } from '../../shared/remote-runtime/paired-request-budget'
@@ -28,6 +29,42 @@ function tooBig(bytes: number): RuntimeClientError {
   )
 }
 
+/** Verifies PNG chunk framing (IHDR, at least one non-empty IDAT, and IEND) so truncated headers are rejected. */
+function hasValidPngChunks(bytes: Uint8Array): boolean {
+  if (bytes.byteLength < 33) {
+    return false
+  }
+  const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength)
+  let offset = 8
+  let sawIhdr = false
+  let sawIdat = false
+  while (offset + 12 <= bytes.byteLength) {
+    const length = view.getUint32(offset, false)
+    const type = String.fromCharCode(
+      bytes[offset + 4]!,
+      bytes[offset + 5]!,
+      bytes[offset + 6]!,
+      bytes[offset + 7]!
+    )
+    const next = offset + 12 + length
+    if (next > bytes.byteLength) {
+      return false
+    }
+    if (!sawIhdr) {
+      if (type !== 'IHDR' || length !== 13) {
+        return false
+      }
+      sawIhdr = true
+    } else if (type === 'IDAT' && length > 0) {
+      sawIdat = true
+    } else if (type === 'IEND') {
+      return length === 0 && sawIdat
+    }
+    offset = next
+  }
+  return false
+}
+
 /** The file's bytes as the base64 PNG bots.avatar.upload takes, or why the host would refuse it. */
 export function botAvatarUploadPng(bytes: Uint8Array): string {
   if (bytes.byteLength > BOT_AVATAR_CLI_MAX_BYTES) {
@@ -40,8 +77,8 @@ export function botAvatarUploadPng(bytes: Uint8Array): string {
     )
   }
   const size = readPngDimensions(bytes)
-  if (!size) {
-    throw invalid(`That is not a PNG or JPEG; a bot picture must be ${PICTURE_RULE}.`)
+  if (!size || !hasValidPngChunks(bytes)) {
+    throw invalid(`That is not a valid PNG; a bot picture must be ${PICTURE_RULE}.`)
   }
   if (
     size.width !== size.height ||
@@ -89,6 +126,13 @@ export async function uploadBotAvatarPng(
   bot: Pick<Bot, 'id' | 'name' | 'avatarRevision' | 'avatarRevisionEpoch'>,
   png: string
 ) {
+  const status = await client.call<{ capabilities?: string[] }>('status.get')
+  if (!status.result.capabilities?.includes(BOTS_AVATAR_REVISION_RUNTIME_CAPABILITY)) {
+    throw new RuntimeClientError(
+      'incompatible_runtime',
+      'The host running this bot is on an older Orca build that does not support revision-guarded bot picture uploads yet. Update Orca on that host and try again.'
+    )
+  }
   try {
     return await callBots<{ bot: Bot }>(
       client,

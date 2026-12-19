@@ -60,6 +60,11 @@ it('sends atomic setupEdit for agent/model/effort, handles resets and older-host
       } = JSON.parse(input)
       const meta = { id: request.id, _meta: { runtimeId } }
       const upload = request.params
+      if (request.method === 'status.get') {
+        const capabilities = hostMode === 'older-host' ? [] : ['bots.avatar-revision.v3']
+        socket.end(`${JSON.stringify({ ...meta, ok: true, result: { capabilities } })}\n`)
+        return
+      }
       if (request.method === 'bots.avatar.upload' && upload) {
         uploads.push(upload)
         const changed =
