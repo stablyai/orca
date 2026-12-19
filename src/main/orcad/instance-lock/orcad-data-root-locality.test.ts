@@ -1,0 +1,76 @@
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import type * as NodeFs from 'node:fs'
+import { isGvisorGofer9pMount, orcadDataRootIsOnLocalDisk } from './orcad-data-root-locality'
+
+const fsState = vi.hoisted((): { statfsType: number | null; mountInfo: string } => ({
+  statfsType: null,
+  mountInfo: ''
+}))
+
+vi.mock('node:fs', async (importOriginal) => {
+  const actual = await importOriginal<typeof NodeFs>()
+  return {
+    ...actual,
+    statfsSync: (path: NodeFs.PathLike) =>
+      fsState.statfsType === null
+        ? actual.statfsSync(path)
+        : { ...actual.statfsSync('/'), type: fsState.statfsType },
+    readFileSync: (path: NodeFs.PathLike, options?: NodeFs.ObjectEncodingOptions) =>
+      path === '/proc/self/mountinfo' && fsState.mountInfo
+        ? fsState.mountInfo
+        : options === undefined
+          ? actual.readFileSync(path)
+          : actual.readFileSync(path, options)
+  }
+})
+
+afterEach(() => {
+  fsState.statfsType = null
+  fsState.mountInfo = ''
+})
+
+const mount = (fields: string, mountPoint = '/home/u') => `29 18 0:41 / ${mountPoint} ${fields}`
+
+describe('gVisor gofer 9p data-root locality', () => {
+  it('accepts a data root under a gofer 9p mount with shared fd transport', () => {
+    fsState.statfsType = 0x01021997
+    fsState.mountInfo = [
+      mount('rw - ext4 /dev/sda1 rw', '/'),
+      mount('rw,nosuid shared:1 - 9p none rw,trans=fd,rfdno=6,wfdno=6,aname=/,directfs')
+    ].join('\n')
+    expect(orcadDataRootIsOnLocalDisk('/home/u/.orca/data', 'linux')).toBe(true)
+    expect(isGvisorGofer9pMount('/home/u/.orca/data', fsState.mountInfo)).toBe(true)
+    expect(isGvisorGofer9pMount('/home/u', fsState.mountInfo)).toBe(true)
+  })
+
+  it.each([
+    ['a network 9p source', mount('rw - 9p 10.0.0.1:/export rw,trans=fd')],
+    ['a 9p mount without fd transport', mount('rw - 9p none rw,trans=virtio')],
+    ['a 9p mount missing super options', mount('rw - 9p none')],
+    ['a network 9p source carrying trans=fd', mount('rw - 9p //server/share rw,trans=fd')]
+  ])('rejects %s', (_why, line) => {
+    fsState.statfsType = 0x01021997
+    fsState.mountInfo = line
+    expect(orcadDataRootIsOnLocalDisk('/home/u/.orca/data', 'linux')).toBe(false)
+    expect(isGvisorGofer9pMount('/home/u/.orca/data', line)).toBe(false)
+  })
+
+  it('uses the deepest mount that covers the data root', () => {
+    const goferHome = mount(
+      'rw,nosuid shared:1 - 9p none rw,trans=fd,rfdno=6,wfdno=6,aname=/,directfs'
+    )
+    const remoteNested = mount('rw - 9p 10.0.0.1:/export rw,trans=fd', '/home/u/.orca')
+    expect(isGvisorGofer9pMount('/home/u/.orca/data', [goferHome, remoteNested].join('\n'))).toBe(
+      false
+    )
+    expect(isGvisorGofer9pMount('/home/u/other', [goferHome, remoteNested].join('\n'))).toBe(true)
+  })
+
+  it('decodes escaped mount points', () => {
+    const goferHome = mount(
+      'rw,nosuid shared:1 - 9p none rw,trans=fd,rfdno=6,wfdno=6,aname=/,directfs',
+      '/home/u\\040work'
+    )
+    expect(isGvisorGofer9pMount('/home/u work/.orca', goferHome)).toBe(true)
+  })
+})

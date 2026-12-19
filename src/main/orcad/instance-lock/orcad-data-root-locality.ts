@@ -1,6 +1,9 @@
 // Judge legacy machine-less lock records by PID only on local disks; shared homes may belong to other hosts.
-import { statfsSync } from 'node:fs'
+import { readFileSync, statfsSync } from 'node:fs'
+import { resolve } from 'node:path'
 import process from 'node:process'
+
+const V9FS_MAGIC = 0x01021997
 
 // Local disk/memory filesystem IDs from linux/magic.h.
 const LINUX_LOCAL_FILESYSTEM_MAGICS = new Set([
@@ -22,6 +25,44 @@ const LINUX_LOCAL_FILESYSTEM_MAGICS = new Set([
   0x482b // hfsplus
 ])
 
+function decodeMountInfoPath(value: string): string {
+  return value.replace(/\\([0-7]{3})/gu, (_, octal: string) =>
+    String.fromCharCode(Number.parseInt(octal, 8))
+  )
+}
+
+/** gVisor's runsc home is a gofer 9p mount (`9p none ... trans=fd`), backed by the sandboxed local fs. */
+export function isGvisorGofer9pMount(dataRoot: string, mountInfo: string): boolean {
+  const target = resolve(dataRoot)
+  let bestMountPoint: string | undefined
+  let bestIsGofer = false
+  for (const line of mountInfo.split('\n')) {
+    const separator = line.indexOf(' - ')
+    if (separator === -1) {
+      continue
+    }
+    const mountFields = line.slice(0, separator).split(' ')
+    const fsFields = line.slice(separator + 3).split(' ')
+    const mountPointField = mountFields[4]
+    if (!mountPointField) {
+      continue
+    }
+    const mountPoint = decodeMountInfoPath(mountPointField)
+    const prefix = mountPoint === '/' ? '/' : mountPoint.replace(/\/+$/u, '')
+    if (target !== prefix && !target.startsWith(prefix === '/' ? '/' : `${prefix}/`)) {
+      continue
+    }
+    if (bestMountPoint !== undefined && prefix.length <= bestMountPoint.length) {
+      continue
+    }
+    const [fstype, source, superOptions = ''] = fsFields
+    bestMountPoint = prefix
+    bestIsGofer =
+      fstype === '9p' && source === 'none' && superOptions.split(',').includes('trans=fd')
+  }
+  return bestIsGofer
+}
+
 export function orcadDataRootIsOnLocalDisk(
   dataRoot: string,
   platform: NodeJS.Platform = process.platform
@@ -31,11 +72,11 @@ export function orcadDataRootIsOnLocalDisk(
     return !/^[\\/]{2}/u.test(dataRoot) || /^[\\/]{2}[?.][\\/][a-z]:/iu.test(dataRoot)
   }
   try {
-    return filesystemTypeIsLocalDisk(
-      platform,
-      statfsSync(dataRoot).type,
-      () => statfsSync('/').type
-    )
+    const type = statfsSync(dataRoot).type
+    if (platform === 'linux' && type === V9FS_MAGIC) {
+      return isGvisorGofer9pMount(dataRoot, readFileSync('/proc/self/mountinfo', 'utf8'))
+    }
+    return filesystemTypeIsLocalDisk(platform, type, () => statfsSync('/').type)
   } catch {
     return false
   }
