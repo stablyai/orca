@@ -2,8 +2,11 @@ import * as fs from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import { resolveAndFingerprintAgyBinary } from './agy-isolation-binary'
 import {
+  AGY_PROBE_TRANSIENT_FAILURE_TTL_MS,
   clearAgyIsolationCapabilityCache,
+  parseAgyVersionOutput,
   probeAgyIsolationCapability,
   type AgyProbeRunner
 } from './agy-isolation-capability'
@@ -14,6 +17,12 @@ const makeTemp = async () => {
   dirs.push(dir)
   return dir
 }
+const writeExec = async (filePath: string, body: string) => {
+  await fs.writeFile(filePath, body, { mode: 0o755 })
+  if (process.platform !== 'win32') {
+    await fs.chmod(filePath, 0o755)
+  }
+}
 
 afterEach(async () => {
   vi.restoreAllMocks()
@@ -21,133 +30,221 @@ afterEach(async () => {
   await Promise.all(dirs.splice(0).map((d) => fs.rm(d, { recursive: true, force: true })))
 })
 
-const ok = (stdout: string) => ({ code: 0, stdout, stderr: '', timedOut: false, signal: null })
+const ACP_HELP = 'Usage: agy acp [flags]\n  --app-data-dir path\n  --gemini-dir path\n'
+const ok = (stdout: string, extra: Partial<Awaited<ReturnType<AgyProbeRunner>>> = {}) => ({
+  code: 0,
+  stdout,
+  stderr: '',
+  timedOut: false,
+  signal: null,
+  ...extra
+})
 const fail = (stderr: string) => ({ code: 2, stdout: '', stderr, timedOut: false, signal: null })
+const healthyRunner =
+  (versionOut: string, acpRes = ok(ACP_HELP)): AgyProbeRunner =>
+  async (spec) =>
+    spec.args?.[0] === 'acp' ? acpRes : ok(versionOut)
 
 describe('probeAgyIsolationCapability', () => {
-  it('returns missing-binary when command does not exist', async () => {
+  it('returns missing-binary when command does not exist or is relative', async () => {
     expect(await probeAgyIsolationCapability({ command: '/nonexistent/agy-bin-xyz' })).toEqual({
       status: 'missing-binary',
       binaryPath: null,
       version: null,
       supportsUnified: false
     })
+    expect(await probeAgyIsolationCapability({ command: './agy' })).toMatchObject({
+      status: 'missing-binary',
+      binaryPath: null
+    })
   })
 
-  it('resolves bare agy on POSIX PATH and bare agy.exe on Windows PATH', async () => {
-    const dir = await makeTemp()
-    const posixBin = join(dir, 'agy')
-    const winBin = join(dir, 'agy.exe')
-    await fs.writeFile(posixBin, 'stub')
-    await fs.writeFile(winBin, 'stub')
-    const runner: AgyProbeRunner = async () => ok('1.6.1\n')
+  it('ignores relative PATH entries and non-executables, resolves Windows PATHEXT, and fingerprints shims', async () => {
+    const [badDir, goodDir, winDir] = await Promise.all([makeTemp(), makeTemp(), makeTemp()])
+    await fs.writeFile(join(badDir, 'agy'), 'not-exec', { mode: 0o644 })
+    if (process.platform !== 'win32') {
+      await fs.chmod(join(badDir, 'agy'), 0o644)
+    }
+    const [posixBin, winCmd, winExe] = [
+      join(goodDir, 'agy'),
+      join(winDir, 'agy.cmd'),
+      join(winDir, 'agy.exe')
+    ]
+    await writeExec(posixBin, 'stub')
+    await fs.writeFile(winCmd, '@echo off\r\n"%~dp0\\agy.exe" %*\r\n')
+    await fs.writeFile(winExe, 'exe-v1')
 
     const posixRes = await probeAgyIsolationCapability({
       command: 'agy',
-      env: { PATH: dir },
+      env: { PATH: `.:./bin:${badDir}:${goodDir}` },
       platform: 'linux',
-      runProbe: runner
+      runProbe: healthyRunner('1.6.1\n')
     })
-    expect(posixRes).toMatchObject({ status: 'supported', version: '1.6.1', supportsUnified: true })
-    expect(posixRes.binaryPath).toBe(await fs.realpath(posixBin))
-
-    const winRes = await probeAgyIsolationCapability({
-      command: 'agy.exe',
-      env: { PATH: dir },
-      platform: 'win32',
-      runProbe: runner
-    })
-    expect(winRes).toMatchObject({ status: 'supported', version: '1.6.1', supportsUnified: true })
-    expect(winRes.binaryPath).toBe(await fs.realpath(winBin))
-  })
-
-  it('fails closed on agy < 1.5.16 and on rejected --gemini_dir, and isolates probe env', async () => {
-    const dir = await makeTemp()
-    const bin = join(dir, 'agy')
-    await fs.writeFile(bin, 'stub')
-    const capturedEnvs: NodeJS.ProcessEnv[] = []
-    const makeRunner =
-      (flagged: ReturnType<typeof ok>, versionOnly?: ReturnType<typeof ok>): AgyProbeRunner =>
-      async (spec) => {
-        capturedEnvs.push(spec.env ?? {})
-        return spec.args?.includes('--gemini_dir') ? flagged : (versionOnly ?? flagged)
-      }
-
-    expect(
-      await probeAgyIsolationCapability({
-        command: bin,
-        runProbe: makeRunner(fail('unknown flag'), ok('1.5.15\n'))
-      })
-    ).toMatchObject({
-      status: 'unsupported-version',
-      version: '1.5.15',
-      supportsUnified: false
-    })
-    expect(
-      await probeAgyIsolationCapability({
-        command: bin,
-        runProbe: makeRunner(fail('flags provided but not defined: -gemini_dir'), ok('1.6.0\n'))
-      })
-    ).toMatchObject({
-      status: 'unsupported-flag',
-      version: '1.6.0',
-      supportsUnified: false
-    })
-    expect(
-      await probeAgyIsolationCapability({ command: bin, runProbe: makeRunner(ok('1.5.20\n')) })
-    ).toMatchObject({
-      status: 'supported',
-      version: '1.5.20',
-      supportsUnified: false
-    })
-    expect(
-      await probeAgyIsolationCapability({ command: bin, runProbe: makeRunner(ok('1.6.1\n')) })
-    ).toMatchObject({
+    expect(posixRes).toMatchObject({
       status: 'supported',
       version: '1.6.1',
-      supportsUnified: true
+      supportsUnified: true,
+      binaryPath: await fs.realpath(posixBin)
     })
-    for (const env of capturedEnvs) {
-      expect(env.DBUS_SESSION_BUS_ADDRESS).toBe('none:')
-      expect(env.AGY_CLI_FORCE_FILE_TOKEN_STORAGE).toBe('1')
-      expect(env.HOME).not.toBe(process.env.HOME)
-      expect(env.HOME).toContain('orca-agy-cap-')
+
+    const winEnv = { PATH: `.;${winDir}`, PATHEXT: '.CMD;.EXE' }
+    const winRes = await probeAgyIsolationCapability({
+      command: 'agy',
+      env: winEnv,
+      platform: 'win32',
+      runProbe: healthyRunner('1.6.1\n')
+    })
+    expect(winRes).toMatchObject({
+      status: 'supported',
+      version: '1.6.1',
+      supportsUnified: true,
+      binaryPath: await fs.realpath(winCmd)
+    })
+
+    // Equal-size/mtime target replacement changes agy.cmd's fingerprint; opaque .cmd is non-cacheable.
+    const fp1 = await resolveAndFingerprintAgyBinary('agy', winEnv, 'win32')
+    const oldStat = await fs.stat(winExe)
+    await fs.writeFile(winExe, 'exe-v2')
+    await fs.utimes(winExe, oldStat.atime, oldStat.mtime)
+    const fp2 = await resolveAndFingerprintAgyBinary('agy', winEnv, 'win32')
+    expect(fp1?.cacheable).toBe(true)
+    expect(fp2?.identity).not.toBe(fp1?.identity)
+    await fs.writeFile(winCmd, '@echo off\r\ncall custom-agy.exe %*\r\n')
+    expect((await resolveAndFingerprintAgyBinary('agy', winEnv, 'win32'))?.cacheable).toBe(false)
+  })
+
+  it('probes ACP flags, enforces strict version parsing, isolates env, and uses terminationBarrier', async () => {
+    const bin = join(await makeTemp(), 'agy')
+    await writeExec(bin, 'stub')
+    const specs: Parameters<AgyProbeRunner>[0][] = []
+    const makeRunner =
+      (
+        flagged: ReturnType<typeof ok>,
+        opts?: { versionOnly?: ReturnType<typeof ok>; acp?: ReturnType<typeof ok> }
+      ): AgyProbeRunner =>
+      async (spec) => {
+        specs.push(spec)
+        if (spec.args?.[0] === 'acp') {
+          return opts?.acp ?? ok(ACP_HELP)
+        }
+        return spec.args?.includes('--gemini_dir') ? flagged : (opts?.versionOnly ?? flagged)
+      }
+
+    // Top-level 1.6.1 + ACP rejection or dumb wrapper printing 1.6.1 -> unsupported-flag.
+    for (const acp of [fail('unknown flag: --gemini-dir'), ok('1.6.1\n')]) {
+      expect(
+        await probeAgyIsolationCapability({
+          command: bin,
+          runProbe: makeRunner(ok('1.6.1\n'), { acp })
+        })
+      ).toMatchObject({ status: 'unsupported-flag', version: '1.6.1', supportsUnified: false })
+    }
+    expect(
+      await probeAgyIsolationCapability({
+        command: bin,
+        runProbe: makeRunner(fail('unknown flag'), { versionOnly: ok('1.5.15\n') })
+      })
+    ).toMatchObject({ status: 'unsupported-version', version: '1.5.15', supportsUnified: false })
+    expect(
+      await probeAgyIsolationCapability({
+        command: bin,
+        runProbe: makeRunner(fail('unknown flag'), { versionOnly: ok('1.6.0\n') })
+      })
+    ).toMatchObject({ status: 'unsupported-flag', version: '1.6.0', supportsUnified: false })
+    expect(
+      await probeAgyIsolationCapability({
+        command: bin,
+        runProbe: makeRunner({ ...ok(''), stderr: 'agy 1.5.20\n' })
+      })
+    ).toMatchObject({ status: 'supported', version: '1.5.20', supportsUnified: false })
+    expect(
+      await probeAgyIsolationCapability({ command: bin, runProbe: makeRunner(ok('1.6.1+build\n')) })
+    ).toMatchObject({ status: 'supported', version: '1.6.1+build', supportsUnified: true })
+
+    for (const bad of [
+      ok(`${' '.repeat(16378)}1.5.16`),
+      ok('1.5.16\n', { stdoutTruncated: true, outputTruncated: true }),
+      ok('1.6.0 available\nagy 1.5.15\n'),
+      ok('vv1.5.16\n'),
+      ok('01.05.016\n'),
+      ok('1.5.16-rc.1\n')
+    ]) {
+      expect(
+        (await probeAgyIsolationCapability({ command: bin, runProbe: makeRunner(bad) })).status
+      ).toBe('unsupported-version')
+    }
+    expect(
+      ['1.6.0 available\nagy 1.5.15', 'vv1.5.16', '01.05.016', `${' '.repeat(16378)}1.5.16`].map(
+        parseAgyVersionOutput
+      )
+    ).toEqual([null, null, null, null])
+
+    for (const spec of specs) {
+      expect(spec.terminationBarrier).toBe(true)
+      expect(spec.env?.AGY_CLI_DISABLE_AUTO_UPDATE).toBe('true')
+      expect(spec.env?.DBUS_SESSION_BUS_ADDRESS).toBe('none:')
+      expect(spec.env?.AGY_CLI_FORCE_FILE_TOKEN_STORAGE).toBe('1')
+      expect(spec.env?.HOME).toContain('orca-agy-cap-')
     }
   })
 
   it.skipIf(process.platform === 'win32')(
-    'caches by resolved binary path and mtime, evicts transient mkdtemp failures, and isolates caller aborts',
+    'invalidates cache on equal-size/mtime shim-target changes and bounds transient failure retries',
     async () => {
       const dir = await makeTemp()
-      const [bin, counter] = [join(dir, 'agy'), join(dir, 'count')]
-      await fs.writeFile(bin, `#!/bin/sh\necho x >> "${counter}"\necho "1.6.1"\n`, { mode: 0o755 })
-      await fs.chmod(bin, 0o755)
+      const [wrapper, target, counter] = [
+        join(dir, 'agy'),
+        join(dir, 'agy-real'),
+        join(dir, 'count')
+      ]
+      const makeTarget = (ver: string) =>
+        `#!/bin/sh\necho x >> "${counter}"\nif [ "$1" = "acp" ]; then echo "--gemini-dir --app-data-dir"; else echo "${ver}"; fi\n`
+      await writeExec(target, makeTarget('1.6.1'))
+      await writeExec(wrapper, `#!/bin/sh\nexec "${target}" "$@"\n`)
 
-      // Transient mkdtemp failure must NOT poison the cache for a subsequent retry.
       await expect(
         probeAgyIsolationCapability({
-          command: bin,
+          command: wrapper,
           createTempDir: async () => {
             throw new Error('transient EMFILE')
           }
         })
       ).rejects.toThrow(/EMFILE/)
 
-      // Concurrent caller abort must not cancel another waiter's shared cached probe.
       const abortCtrl = new AbortController()
-      const pAbort = probeAgyIsolationCapability({ command: bin, signal: abortCtrl.signal })
-      const pHealthy = probeAgyIsolationCapability({ command: bin })
+      const pAbort = probeAgyIsolationCapability({ command: wrapper, signal: abortCtrl.signal })
+      const pHealthy = probeAgyIsolationCapability({ command: wrapper })
       abortCtrl.abort()
       const [abortedRes, healthyRes] = await Promise.all([pAbort, pHealthy])
       expect(abortedRes.status).toBe('unsupported-flag')
-      expect(healthyRes.status).toBe('supported')
-      expect(await probeAgyIsolationCapability({ command: bin })).toEqual(healthyRes)
-      expect((await fs.readFile(counter, 'utf8')).trim().split('\n')).toHaveLength(1)
-
-      const future = new Date(Date.now() + 10_000)
-      await fs.utimes(bin, future, future)
-      expect((await probeAgyIsolationCapability({ command: bin })).status).toBe('supported')
+      expect(healthyRes).toMatchObject({ status: 'supported', version: '1.6.1' })
+      expect(await probeAgyIsolationCapability({ command: wrapper })).toEqual(healthyRes)
       expect((await fs.readFile(counter, 'utf8')).trim().split('\n')).toHaveLength(2)
+
+      // Replacing target with equal-size & preserved mtime invalidates the unchanged wrapper cache.
+      const oldStat = await fs.stat(target)
+      await writeExec(target, makeTarget('1.5.5'))
+      await fs.utimes(target, oldStat.atime, oldStat.mtime)
+      expect(await probeAgyIsolationCapability({ command: wrapper })).toMatchObject({
+        status: 'unsupported-version',
+        version: '1.5.5'
+      })
+
+      let clock = 1_000
+      const [failBin, failCount] = [join(dir, 'agy-sig'), join(dir, 'fail-count')]
+      await writeExec(failBin, `#!/bin/sh\necho x >> "${failCount}"\nkill -TERM $$\n`)
+      expect(
+        (await probeAgyIsolationCapability({ command: failBin, now: () => clock })).status
+      ).toBe('unsupported-flag')
+      expect(
+        (await probeAgyIsolationCapability({ command: failBin, now: () => clock + 5_000 })).status
+      ).toBe('unsupported-flag')
+      expect((await fs.readFile(failCount, 'utf8')).trim().split('\n')).toHaveLength(1)
+      clock += AGY_PROBE_TRANSIENT_FAILURE_TTL_MS + 1
+      expect(
+        (await probeAgyIsolationCapability({ command: failBin, now: () => clock })).status
+      ).toBe('unsupported-flag')
+      expect((await fs.readFile(failCount, 'utf8')).trim().split('\n')).toHaveLength(2)
     }
   )
 })
