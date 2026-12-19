@@ -206,11 +206,14 @@ export function DoneHeader({
     <button
       type="button"
       data-thread-target=""
+      disabled={count === 0}
       aria-expanded={expanded}
       onClick={onToggle}
-      className="worktree-agent-row-hover flex h-8 w-full items-center gap-1.5 rounded-md px-3 text-xs font-medium text-muted-foreground focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-worktree-sidebar-ring"
+      className="enabled:hover:bg-worktree-sidebar-accent flex h-8 w-full items-center gap-1.5 rounded-md px-3 text-xs font-medium text-muted-foreground focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-worktree-sidebar-ring"
     >
-      <ChevronRight className={cn('size-3.5', expanded && 'rotate-90')} />
+      <ChevronRight
+        className={cn('size-3.5', count === 0 && 'invisible', expanded && 'rotate-90')}
+      />
       {t('threads.done', 'Done')}
       <span className="ml-auto text-2xs tabular-nums">{count}</span>
     </button>

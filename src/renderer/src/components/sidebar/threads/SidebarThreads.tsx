@@ -13,7 +13,7 @@ import { botOfHomeWorkspace } from '../../../../../shared/bots/bot-homes'
 import { physicalWorkspaceOf } from '../../../../../shared/workspace/identity/person-workspace-key'
 import { useCallback, useMemo, useRef, useState, useEffect } from 'react'
 import { toast } from 'sonner'
-import { ThreadDoneButton, DoneHeader, ThreadCard } from './ThreadCard'
+import { ThreadDoneButton, ThreadCard } from './ThreadCard'
 import { ThreadDisplayMenu } from './ThreadDisplayMenu'
 import { NewThreadButton, ThreadDestinationPicker } from './ThreadDestinationPicker'
 import type { ThreadDestination } from './start-thread'
@@ -24,7 +24,7 @@ import {
   isWorkspaceSelected
 } from '@/lib/workspace/ownership/active-workspace-host'
 import { appStoreActions } from '@/store/actions'
-import { VirtualizedList } from '@/components/ui/virtualized-list'
+import { ThreadList } from './ThreadList'
 import { selectActiveTabForWorktree } from '@/store/slices/tabs/active-tab-selection'
 import { useAppStoreFields, useAppStoreKey } from '@/store/use-app-store-keys'
 import { SidebarSectionSplit } from '../SidebarBotsSplit'
@@ -40,8 +40,6 @@ import { sidebarThreads } from './sidebar-threads'
 
 const loadReopener = () => import('./reopen-thread')
 
-const threadKey = (thread: AgentPaneThread | 'done') =>
-  thread === 'done' ? 'done' : thread.paneKey
 const FOLD_KEY = 'threads-section'
 
 export default function SidebarThreads({
@@ -61,7 +59,7 @@ export default function SidebarThreads({
   const focused = useFocusedAgentPaneKey(workspace ?? '')
   const terminal = useAppStoreKey('activeView', (view) => view === 'terminal')
   const { allThreads, storeData } = useAllAgentPaneThreads({ inbox: true })
-  const [scrollElement, setScrollElement] = useState<HTMLDivElement | null>(null)
+  const listRef = useRef<HTMLDivElement>(null)
   const activeTabId = useAppStoreFields(
     ['activeGroupIdByWorktree', 'groupsByWorktree', 'unifiedTabsByWorktree'],
     (s) => (workspace ? selectActiveTabForWorktree(s, workspace)?.id : null)
@@ -102,26 +100,19 @@ export default function SidebarThreads({
     [allThreads, storeData, names, t, isBotWorkspace]
   )
   const history = useThreadHistory(live, storeData, isBotWorkspace, allThreads)
-  const [expanded, setExpanded] = useState(false)
   const { threads, doneThreads } = history
-  const rows = useMemo(
-    () =>
-      doneThreads.length
-        ? [...threads, 'done' as const, ...(expanded ? doneThreads : [])]
-        : threads,
-    [threads, doneThreads, expanded]
-  )
   const focusAfterMove = useRef<HTMLButtonElement | null>(null)
   useEffect(() => {
     const previous = focusAfterMove.current
     focusAfterMove.current = null
     if (previous && !previous.isConnected && document.activeElement === document.body) {
       const target =
-        scrollElement?.querySelector<HTMLButtonElement>('[data-thread-target][aria-expanded]') ??
-        scrollElement?.querySelector<HTMLButtonElement>('[data-thread-target]')
+        listRef.current?.querySelector<HTMLButtonElement>(
+          '[data-thread-target][aria-expanded]:enabled'
+        ) ?? listRef.current?.querySelector<HTMLButtonElement>('[data-thread-target]')
       target?.focus()
     }
-  }, [rows, scrollElement])
+  }, [threads, doneThreads])
   const selectedKey = terminal
     ? (focused ??
       live.find(
@@ -255,74 +246,56 @@ export default function SidebarThreads({
           </>
         }
       />
-      {!folded && history.ready && rows.length > 0 && (
-        <div
-          ref={setScrollElement}
-          className="worktree-sidebar-scrollbar min-h-0 overflow-y-auto pl-1"
-        >
-          <VirtualizedList
-            rows={rows}
-            getRowKey={threadKey}
-            activeRowKey={selectedKey}
-            revealActiveRowOnKeyChangeOnly
-            scrollElement={scrollElement}
-            estimateRowHeightPx={32}
-            renderRow={(thread) => {
-              if (thread === 'done') {
-                return (
-                  <DoneHeader
-                    expanded={expanded}
-                    count={doneThreads.length}
-                    onToggle={() => setExpanded((value) => !value)}
-                  />
-                )
-              }
-              const record = history.records.get(thread.paneKey)
-              const groupId = projectGroupIdFromRepoId(thread.worktree.repoId)
-              const home = Boolean(
-                groupId &&
-                thread.worktree.displayName === 'Home' &&
-                !storeData.projectGroups.some(
-                  (group) =>
-                    group.id === groupId && getRepoExecutionHostId(group) === thread.worktree.hostId
-                )
+      {!folded && history.ready && (
+        <ThreadList
+          listRef={listRef}
+          threads={threads}
+          doneThreads={doneThreads}
+          selectedKey={selectedKey}
+          renderRow={(thread) => {
+            const record = history.records.get(thread.paneKey)
+            const groupId = projectGroupIdFromRepoId(thread.worktree.repoId)
+            const home = Boolean(
+              groupId &&
+              thread.worktree.displayName === 'Home' &&
+              !storeData.projectGroups.some(
+                (group) =>
+                  group.id === groupId && getRepoExecutionHostId(group) === thread.worktree.hostId
               )
-              const done = Boolean(record?.done || record?.archived)
-              const action = done
-                ? t('threads.reopen', 'Reopen thread')
-                : t('threads.markDone', 'Mark as done')
-              return (
-                <ThreadCard
-                  thread={thread}
-                  home={home}
-                  selected={selectedKey === thread.paneKey}
-                  open={open}
-                  action={
-                    record && history.canSetDone(record.key) ? (
-                      <ThreadDoneButton
-                        done={done}
-                        label={[action, thread.paneTitle].join(' ')}
-                        onClick={async (event) => {
-                          if (
-                            event.detail === 0 &&
-                            document.activeElement === event.currentTarget
-                          ) {
-                            focusAfterMove.current = event.currentTarget
-                          }
-                          try {
-                            await history.setDone(thread.paneKey, !done)
-                          } catch {
-                            toast.error(t('threads.doneError', 'Could not save the thread status.'))
-                          }
-                        }}
-                      />
-                    ) : null
-                  }
-                />
-              )
-            }}
-          />
-        </div>
+            )
+            const done = Boolean(record?.done || record?.archived)
+            const action = done
+              ? t('threads.reopen', 'Reopen thread')
+              : t('threads.markDone', 'Mark as done')
+            return (
+              <ThreadCard
+                key={thread.paneKey}
+                thread={thread}
+                home={home}
+                selected={selectedKey === thread.paneKey}
+                open={open}
+                action={
+                  record && history.canSetDone(record.key) ? (
+                    <ThreadDoneButton
+                      done={done}
+                      label={[action, thread.paneTitle].join(' ')}
+                      onClick={async (event) => {
+                        if (event.detail === 0 && document.activeElement === event.currentTarget) {
+                          focusAfterMove.current = event.currentTarget
+                        }
+                        try {
+                          await history.setDone(thread.paneKey, !done)
+                        } catch {
+                          toast.error(t('threads.doneError', 'Could not save the thread status.'))
+                        }
+                      }}
+                    />
+                  ) : null
+                }
+              />
+            )
+          }}
+        />
       )}
     </SidebarSectionSplit>
   )
