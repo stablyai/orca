@@ -1,3 +1,4 @@
+import type { QuiboProviderStatus } from '../../../shared/quibo-provider-status'
 import type {
   ClaudeAccountSelectionChange,
   ClaudeHostRunningSessionsMove,
@@ -95,6 +96,11 @@ export type AntigravityAccountsApi = {
 
 export type GrokAccountsApi = {
   getStatus: () => Promise<GrokAccountStatus>
+}
+
+export type QuiboProvidersApi = {
+  /** Null where this computer's CLI configs can't be read (web client). */
+  getStatus: () => Promise<QuiboProviderStatus | null>
 }
 
 export type CursorAccountsApi = {

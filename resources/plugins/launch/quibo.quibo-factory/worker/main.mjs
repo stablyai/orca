@@ -1,3 +1,4 @@
+import { registerAgents } from './agents.mjs'
 import { watchNeedsOmar } from './alerts.mjs'
 import { createPhaseMapper, COLUMN_IDS } from './phase-columns.mjs'
 import { registerCompose } from './compose.mjs'
@@ -30,6 +31,7 @@ export default async function activate(orca) {
   registerSampleMode(orca)
   registerPanels(orca, projects.session)
   registerWorktree(orca)
+  registerAgents(orca, projects.session)
   const monitor = startHealthStatus(orca, projects.health)
   const ticketFeed = createPgFeed({ channel: 'tickets' })
 

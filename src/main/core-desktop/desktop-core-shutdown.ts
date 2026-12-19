@@ -259,14 +259,15 @@ export function beginDesktopCoreShutdown(
     structuredAgentSessionShutdown,
     rpcStopAndClear
   ]).then(() => runtime?.closeNotificationDismissals())
-  // Normal quits preserve the detached daemon for warm reattach.
+  // Normal quits preserve the detached daemon for warm reattach; updates always do.
+  const stopTerminals =
+    native.isDevParentShutdown() ||
+    (trigger === 'quit' && profile.store?.getSettings().keepTerminalsAliveOnQuit === false)
   // Chat agents handed to the daemon need their detach to arrive before the client goes.
   const daemonTeardown = Promise.all([
     removalQuiescence,
     providerRelayDetachesSettled(structuredAgentSessionShutdown)
-  ]).then(() =>
-    native.isDevParentShutdown() ? daemon.shutdownDaemon() : daemon.disconnectDaemon()
-  )
+  ]).then(() => (stopTerminals ? daemon.shutdownDaemon() : daemon.disconnectDaemon()))
   return [
     { name: 'worktree-removals', promise: removalShutdown },
     { name: 'state-checkpoint', promise: profileCheckpoint },

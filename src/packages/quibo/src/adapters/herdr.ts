@@ -2,8 +2,10 @@ import { runProcess } from '@orca/process-host'
 import { z } from 'zod'
 import {
   HOST_AGENT_STATUSES,
+  HostError,
   type HostAdapter,
   type HostAgent,
+  type HostErrorKind,
   type HostSeat
 } from '../bridge/host-contract'
 
@@ -68,16 +70,9 @@ const errorSchema = z.looseObject({
   error: z.looseObject({ code: z.string(), message: z.string() })
 })
 
-export type HerdrErrorKind = 'invalid-argument' | 'unavailable' | 'timeout' | 'output' | 'failed'
-
-export class HerdrError extends Error {
-  constructor(
-    readonly kind: HerdrErrorKind,
-    message: string,
-    /** herdr's own error code, such as `agent_not_found`. */
-    readonly code: string | null = null
-  ) {
-    super(message)
+export class HerdrError extends HostError {
+  constructor(kind: HostErrorKind, message: string, code: string | null = null) {
+    super(kind, message, code)
     this.name = 'HerdrError'
   }
 }

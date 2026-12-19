@@ -6817,7 +6817,7 @@ function isRecursive(inst, stack, resolve) {
     }
     return answer;
   };
-  const merge2 = (answer) => {
+  const merge3 = (answer) => {
     if (answer > result)
       result = answer;
   };
@@ -6826,7 +6826,7 @@ function isRecursive(inst, stack, resolve) {
   switch (kind) {
     case "object": {
       const raw = rawShape(def);
-      merge2(raw ? shape(raw, true) : ASSUMED);
+      merge3(raw ? shape(raw, true) : ASSUMED);
       check2(def.catchall);
       break;
     }
@@ -6876,7 +6876,7 @@ function isRecursive(inst, stack, resolve) {
     // `$ZodLazy` caches its inner on the def, so a resolved edge is followed exactly
     case "lazy": {
       const inner = def._cachedInner ?? (resolve ? inst._zod.innerType : void 0);
-      merge2(inner ? isRecursive(inner, stack, false) : ASSUMED);
+      merge3(inner ? isRecursive(inner, stack, false) : ASSUMED);
       break;
     }
     // a leaf by choice: `parts` are regex fragments, not data positions
@@ -21442,6 +21442,16 @@ function date4(params) {
 
 // src/packages/quibo/src/bridge/host-contract.ts
 var HOST_AGENT_STATUSES = ["idle", "working", "blocked", "done", "unknown"];
+var HostError = class extends Error {
+  constructor(kind, message, code = null) {
+    super(message);
+    this.kind = kind;
+    this.code = code;
+    this.name = "HostError";
+  }
+  kind;
+  code;
+};
 
 // src/packages/quibo/src/adapters/herdr.ts
 var DEFAULT_TIMEOUT_MS = 2e4;
@@ -21489,15 +21499,11 @@ var waitSchema = external_exports.looseObject({
 var errorSchema = external_exports.looseObject({
   error: external_exports.looseObject({ code: external_exports.string(), message: external_exports.string() })
 });
-var HerdrError = class extends Error {
+var HerdrError = class extends HostError {
   constructor(kind, message, code = null) {
-    super(message);
-    this.kind = kind;
-    this.code = code;
+    super(kind, message, code);
     this.name = "HerdrError";
   }
-  kind;
-  code;
 };
 function parseOutput(command, stdout, schema) {
   let json2;
@@ -21677,6 +21683,469 @@ function createHerdrAdapter(options = {}) {
   };
 }
 
+// src/packages/quibo/src/sessions/session-registry.ts
+import {
+  closeSync,
+  fsyncSync,
+  mkdirSync,
+  openSync,
+  readFileSync as readFileSync2,
+  renameSync,
+  rmSync,
+  writeFileSync
+} from "node:fs";
+import { dirname, join } from "node:path";
+var REGISTRY_VERSION = 1;
+var sessionNameSchema = external_exports.string().min(1).max(200);
+var entrySchema = external_exports.object({
+  name: sessionNameSchema,
+  // Opaque Orca daemon PTY session ID; docs/quibo/DAEMON.md explains why it is never rewritten.
+  sessionId: external_exports.string().min(1),
+  registeredAt: external_exports.number(),
+  updatedAt: external_exports.number()
+});
+var fileSchema = external_exports.object({
+  version: external_exports.literal(REGISTRY_VERSION),
+  entries: external_exports.array(entrySchema)
+});
+var headerSchema = external_exports.object({ version: external_exports.number() });
+function sessionRegistryPath(userDataDir) {
+  return join(userDataDir, "quibo", "session-registry.json");
+}
+function openSessionRegistry(filePath, options = {}) {
+  const now = options.now ?? Date.now;
+  const load = () => new Map(readEntries(filePath, now).map((entry) => [entry.name, entry]));
+  const save = (entries) => writeEntries(filePath, [...entries.values()]);
+  return {
+    get: (name) => load().get(name),
+    list: () => [...load().values()],
+    set(name, sessionId) {
+      const entries = load();
+      const previous = entries.get(name);
+      const at = now();
+      const entry = entrySchema.parse({
+        name,
+        sessionId,
+        // A new session under the same name restarts its age.
+        registeredAt: previous?.sessionId === sessionId ? previous.registeredAt : at,
+        updatedAt: at
+      });
+      entries.set(name, entry);
+      save(entries);
+      return entry;
+    },
+    remove(name) {
+      const entries = load();
+      if (!entries.delete(name)) {
+        return false;
+      }
+      save(entries);
+      return true;
+    }
+  };
+}
+function readEntries(filePath, now) {
+  let text;
+  try {
+    text = readFileSync2(filePath, "utf8");
+  } catch (error62) {
+    if (errorCode(error62) === "ENOENT") {
+      return [];
+    }
+    throw error62;
+  }
+  let data;
+  try {
+    data = JSON.parse(text);
+  } catch {
+    return quarantine(filePath, now);
+  }
+  const header = headerSchema.safeParse(data);
+  if (header.success && header.data.version > REGISTRY_VERSION) {
+    throw new Error(
+      `Session registry ${filePath} was written by a newer version (${header.data.version})`
+    );
+  }
+  const parsed = fileSchema.safeParse(data);
+  return parsed.success ? parsed.data.entries : quarantine(filePath, now);
+}
+function errorCode(error62) {
+  return error62 instanceof Error && "code" in error62 ? error62.code : void 0;
+}
+function quarantine(filePath, now) {
+  renameSync(filePath, `${filePath}.corrupt-${now()}`);
+  return [];
+}
+function writeEntries(filePath, entries) {
+  mkdirSync(dirname(filePath), { recursive: true });
+  const temporaryPath = `${filePath}.${process.pid}.tmp`;
+  try {
+    const file2 = openSync(temporaryPath, "w", 384);
+    try {
+      writeFileSync(file2, JSON.stringify({ version: REGISTRY_VERSION, entries }, null, 2));
+      fsyncSync(file2);
+    } finally {
+      closeSync(file2);
+    }
+    replaceFile(temporaryPath, filePath);
+  } catch (error62) {
+    rmSync(temporaryPath, { force: true });
+    throw error62;
+  }
+}
+function replaceFile(from, to) {
+  for (let attempt = 0; ; attempt++) {
+    try {
+      renameSync(from, to);
+      return;
+    } catch (error62) {
+      const code = errorCode(error62);
+      const busy = code === "EPERM" || code === "EACCES" || code === "EBUSY";
+      if (process.platform !== "win32" || !busy || attempt >= 5) {
+        throw error62;
+      }
+      Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 20 * (attempt + 1));
+    }
+  }
+}
+
+// src/packages/quibo/src/adapters/orca-reply.ts
+var AGENT_NAME2 = /^[a-z][a-z0-9_-]{0,31}$/;
+var terminalListSchema = external_exports.looseObject({
+  terminals: external_exports.array(
+    external_exports.looseObject({
+      handle: external_exports.string(),
+      ptyId: external_exports.string().nullish(),
+      worktreeId: external_exports.string(),
+      worktreePath: external_exports.string(),
+      tabId: external_exports.string(),
+      leafId: external_exports.string(),
+      title: external_exports.string().nullish(),
+      paneTitle: external_exports.string().nullish(),
+      connected: external_exports.boolean(),
+      agentIdentity: external_exports.string().nullish().catch(null)
+    })
+  )
+});
+var worktreeListSchema = external_exports.looseObject({
+  worktrees: external_exports.array(
+    external_exports.looseObject({
+      worktreeId: external_exports.string(),
+      displayName: external_exports.string(),
+      liveTerminalCount: external_exports.number(),
+      isActive: external_exports.boolean().catch(false),
+      agents: external_exports.array(
+        external_exports.looseObject({
+          paneKey: external_exports.string(),
+          address: external_exports.string().nullish(),
+          state: external_exports.string(),
+          agentType: external_exports.string().nullish()
+        })
+      ).catch([])
+    })
+  )
+});
+var envelopeSchema = external_exports.union([
+  external_exports.looseObject({ ok: external_exports.literal(true), result: external_exports.unknown() }),
+  external_exports.looseObject({
+    ok: external_exports.literal(false),
+    error: external_exports.looseObject({ code: external_exports.string(), message: external_exports.string() })
+  })
+]);
+var OrcaError = class extends HostError {
+  constructor(kind, message, code = null) {
+    super(kind, message, code);
+    this.name = "OrcaError";
+  }
+};
+function parseOrcaResult(command, stdout, schema) {
+  let json2;
+  try {
+    json2 = JSON.parse(stdout);
+  } catch {
+    throw new OrcaError("output", `${command} did not print JSON`);
+  }
+  const envelope = envelopeSchema.safeParse(json2);
+  if (!envelope.success) {
+    throw new OrcaError("output", `${command} printed an unexpected reply`);
+  }
+  if (!envelope.data.ok) {
+    const { code, message } = envelope.data.error;
+    const kind = code === "runtime_unavailable" ? "unavailable" : "failed";
+    throw new OrcaError(kind, message, code);
+  }
+  const parsed = schema.safeParse(envelope.data.result);
+  if (!parsed.success) {
+    throw new OrcaError("output", `${command}: ${external_exports.prettifyError(parsed.error)}`);
+  }
+  return parsed.data;
+}
+function agentStatus(state) {
+  if (state === "working" || state === "done") {
+    return state;
+  }
+  return state === "blocked" || state === "waiting" ? "blocked" : "unknown";
+}
+function parseOrcaAgents(terminalsStdout, worktreesStdout, namesByPtyId = /* @__PURE__ */ new Map()) {
+  const { terminals } = parseOrcaResult("orca terminal list", terminalsStdout, terminalListSchema);
+  const { worktrees } = parseOrcaResult("orca worktree ps", worktreesStdout, worktreeListSchema);
+  const rows = worktrees.flatMap((worktree) => worktree.agents);
+  return terminals.flatMap((terminal) => {
+    const row = rows.find(
+      (agent) => agent.address === terminal.handle || agent.paneKey === `${terminal.tabId}:${terminal.leafId}`
+    );
+    const registered = terminal.ptyId ? namesByPtyId.get(terminal.ptyId) : void 0;
+    if (!row && !terminal.agentIdentity && !registered) {
+      return [];
+    }
+    const titled = [terminal.paneTitle, terminal.title].find(
+      (title) => title && AGENT_NAME2.test(title)
+    );
+    return [
+      {
+        paneId: terminal.handle,
+        seatId: terminal.worktreeId,
+        name: registered ?? titled ?? null,
+        kind: row?.agentType ?? terminal.agentIdentity ?? null,
+        cwd: terminal.worktreePath,
+        status: agentStatus(row?.state),
+        alive: terminal.connected
+      }
+    ];
+  });
+}
+
+// src/packages/quibo/src/adapters/orca.ts
+var DEFAULT_TIMEOUT_MS2 = 2e4;
+var WAIT_POLL_MS = 1e3;
+var MAX_OUTPUT_BYTES2 = 8 * 1024 * 1024;
+var LIST_LIMIT = "1000";
+var SHELL_SAFE_ARG = /^[A-Za-z0-9_.:=/@+-]+$/;
+var HANDLE_PREFIX = "term_";
+var createdSchema = external_exports.looseObject({ terminal: external_exports.looseObject({ handle: external_exports.string() }) });
+function orcaCliName(platform) {
+  return platform === "linux" ? "orca-ide" : platform === "win32" ? "orca.cmd" : "orca";
+}
+function isOrcaPaneId(target) {
+  return target.startsWith(HANDLE_PREFIX);
+}
+function createOrcaAdapter(options = {}) {
+  const env = options.env ?? process.env;
+  const program = options.program ?? orcaCliName(process.platform);
+  const agentCommand = options.agentCommand ?? "claude";
+  const registryPath = options.registryPath ?? (env.ORCA_USER_DATA_PATH ? sessionRegistryPath(env.ORCA_USER_DATA_PATH) : null);
+  const registry2 = registryPath ? openSessionRegistry(registryPath) : null;
+  async function run(args) {
+    const command = `orca ${args.slice(0, 2).join(" ")}`;
+    const result = await runProcess({
+      program,
+      args: [...args, "--json"],
+      env: options.env,
+      timeoutMs: options.timeoutMs ?? DEFAULT_TIMEOUT_MS2,
+      maxOutputBytes: MAX_OUTPUT_BYTES2,
+      killOnOutputLimit: true
+    }).catch((error62) => {
+      throw new OrcaError("unavailable", `${command} could not run: ${String(error62)}`);
+    });
+    if (result.timedOut) {
+      throw new OrcaError("timeout", `${command} timed out`);
+    }
+    if (result.outputTruncated) {
+      throw new OrcaError("output", `${command} printed more than the output limit`);
+    }
+    if (result.code !== 0 && !result.stdout.trim()) {
+      throw new OrcaError("failed", result.stderr.trim() || `${command} exited ${result.code}`);
+    }
+    return result.stdout;
+  }
+  async function call(args) {
+    parseOrcaResult(`orca ${args.slice(0, 2).join(" ")}`, await run(args), external_exports.unknown());
+  }
+  const listTerminals = () => run(["terminal", "list", "--limit", LIST_LIMIT]);
+  const listWorktrees = () => run(["worktree", "ps", "--limit", LIST_LIMIT]);
+  const agents = async () => {
+    const [terminals, worktrees] = await Promise.all([listTerminals(), listWorktrees()]);
+    const names = new Map((registry2?.list() ?? []).map((entry) => [entry.sessionId, entry.name]));
+    return parseOrcaAgents(terminals, worktrees, names);
+  };
+  const seats = async () => parseOrcaResult("orca worktree ps", await listWorktrees(), worktreeListSchema).worktrees.map(
+    (worktree) => ({
+      id: worktree.worktreeId,
+      label: worktree.displayName,
+      paneCount: worktree.liveTerminalCount,
+      focused: worktree.isActive
+    })
+  );
+  async function handle(target) {
+    if (isOrcaPaneId(target)) {
+      return target;
+    }
+    const named = (await agents()).filter((agent) => agent.name === target);
+    if (named.length !== 1) {
+      throw new OrcaError("failed", `${named.length} panes are named ${JSON.stringify(target)}`);
+    }
+    return named[0].paneId;
+  }
+  function commandLine(args) {
+    const unsafe = args.find((arg) => !SHELL_SAFE_ARG.test(arg));
+    if (unsafe !== void 0) {
+      throw new OrcaError(
+        "invalid-argument",
+        `not a plain agent argument: ${JSON.stringify(unsafe)}`
+      );
+    }
+    return [agentCommand, ...args].join(" ");
+  }
+  function requireName(name) {
+    if (!AGENT_NAME2.test(name)) {
+      throw new OrcaError("invalid-argument", `not an agent name: ${JSON.stringify(name)}`);
+    }
+  }
+  async function register(paneId2, name) {
+    const { terminals } = parseOrcaResult(
+      "orca terminal list",
+      await listTerminals(),
+      terminalListSchema
+    );
+    const ptyId = terminals.find((terminal) => terminal.handle === paneId2)?.ptyId;
+    if (ptyId) {
+      registry2?.set(name, ptyId);
+    }
+  }
+  const send = async (target, flags) => {
+    await call(["terminal", "send", "--terminal", await handle(target), ...flags]);
+  };
+  return {
+    kind: "orca",
+    where: async () => ({
+      kind: "orca",
+      session: null,
+      seatId: env.ORCA_WORKTREE_ID ?? null,
+      paneId: env.ORCA_TERMINAL_HANDLE ?? null,
+      inside: Boolean(env.ORCA_TERMINAL_HANDLE),
+      reachable: await seats().then(
+        () => true,
+        () => false
+      )
+    }),
+    agents,
+    seats,
+    spawn: async ({ name, seatId, args = [] }) => {
+      requireName(name);
+      if (!seatId) {
+        throw new OrcaError("invalid-argument", "a seat is required to open a pane");
+      }
+      const stdout = await run([
+        "terminal",
+        "create",
+        `--worktree=id:${seatId}`,
+        `--title=${name}`,
+        `--command=${commandLine(args)}`
+      ]);
+      const { terminal } = parseOrcaResult("orca terminal create", stdout, createdSchema);
+      await register(terminal.handle, name);
+      return terminal.handle;
+    },
+    start: async ({ paneId: paneId2, name, args }) => {
+      requireName(name);
+      const line = commandLine(args);
+      await send(paneId2, [`--text=${line}`, "--enter"]);
+      await register(paneId2, name);
+      return "awaiting-input";
+    },
+    tell: async (target, text) => {
+      if (!text) {
+        throw new OrcaError("invalid-argument", "the text to send is empty");
+      }
+      await send(target, [`--text=${text}`, "--enter"]);
+    },
+    // Escape, not --interrupt: a second Ctrl-C would end the agent's session.
+    interrupt: (target) => send(target, ["--text=\x1B"]),
+    wait: async ({ target, until, timeoutMs }) => {
+      const paneId2 = await handle(target);
+      const deadline = timeoutMs === void 0 ? Infinity : Date.now() + timeoutMs;
+      for (; ; ) {
+        const status = (await agents()).find((agent) => agent.paneId === paneId2)?.status;
+        if (status === void 0) {
+          throw new OrcaError("failed", `no agent in ${paneId2}`);
+        }
+        if (until.includes(status)) {
+          return status;
+        }
+        if (Date.now() >= deadline) {
+          throw new OrcaError("timeout", `waiting for ${target} timed out`);
+        }
+        await new Promise((resolve) => setTimeout(resolve, WAIT_POLL_MS));
+      }
+    },
+    focus: async (target) => {
+      await call(["terminal", "switch", "--terminal", await handle(target)]);
+    },
+    close: async (paneId2) => {
+      if (!isOrcaPaneId(paneId2)) {
+        throw new OrcaError("invalid-argument", `not a pane id: ${JSON.stringify(paneId2)}`);
+      }
+      await call(["terminal", "close", "--terminal", paneId2]);
+    }
+  };
+}
+
+// src/packages/quibo/src/adapters/transition.ts
+async function listIfAvailable(list) {
+  try {
+    return await list();
+  } catch (error62) {
+    if (error62 instanceof HostError && error62.kind === "unavailable") {
+      return error62;
+    }
+    throw error62;
+  }
+}
+async function merge2(daemon, legacy) {
+  const [current, old] = await Promise.all([listIfAvailable(daemon), listIfAvailable(legacy)]);
+  if (current instanceof HostError && old instanceof HostError) {
+    throw old;
+  }
+  return [current, old].flatMap((list) => list instanceof HostError ? [] : list);
+}
+function createTransitionAdapter(daemon, legacy) {
+  const agents = () => merge2(daemon.agents, legacy.agents);
+  async function owner(target) {
+    if (isOrcaPaneId(target)) {
+      return daemon;
+    }
+    const matches = (await agents()).filter(
+      (agent) => agent.paneId === target || agent.name === target
+    );
+    if (matches.length > 1) {
+      throw new HostError(
+        "invalid-argument",
+        `more than one pane is named ${JSON.stringify(target)}`
+      );
+    }
+    return matches[0] && isOrcaPaneId(matches[0].paneId) ? daemon : legacy;
+  }
+  return {
+    kind: "orca",
+    where: daemon.where,
+    agents,
+    seats: () => merge2(daemon.seats, legacy.seats),
+    spawn: async (request) => {
+      if ((await agents()).some((agent) => agent.name === request.name)) {
+        throw new HostError("invalid-argument", `${request.name} is already running`);
+      }
+      return daemon.spawn(request);
+    },
+    start: async (request) => (await owner(request.paneId)).start(request),
+    tell: async (target, text) => (await owner(target)).tell(target, text),
+    interrupt: async (target) => (await owner(target)).interrupt(target),
+    wait: async (request) => (await owner(request.target)).wait(request),
+    focus: async (target) => (await owner(target)).focus(target),
+    // Pane IDs alone say which host they belong to, so an exited pane still closes.
+    close: (paneId2) => (isOrcaPaneId(paneId2) ? daemon : legacy).close(paneId2)
+  };
+}
+
 // src/packages/quibo/src/workers/worker-list.ts
 var MAX_WORKERS = 10;
 var WORKER_ROLES = ["worker", "tester", "coordinator", "retro"];
@@ -21731,16 +22200,25 @@ function buildWorkerList(agents) {
 }
 
 // src/packages/quibo/src/workers/session-context.ts
-var CONTEXT_WARN_TOKENS = 25e4;
-var CONTEXT_ALERT_TOKENS = 3e5;
+var CONTEXT_WARN_TOKENS = 12e4;
+var CONTEXT_HANDOFF_TOKENS = 15e4;
 function contextRuntime(kind) {
   return kind === "claude" || kind === "codex" ? kind : null;
 }
-function contextLevel(tokens) {
-  if (tokens >= CONTEXT_ALERT_TOKENS) {
+function contextThresholds(warn, handoff2) {
+  const parse3 = (value, fallback) => {
+    const match = /^(\d+(?:\.\d+)?)(k?)$/i.exec(String(value ?? "").replaceAll(/[\s,_]/g, ""));
+    const tokens = match ? Number(match[1]) * (match[2] ? 1e3 : 1) : 0;
+    return tokens > 0 ? tokens : fallback;
+  };
+  const limit = parse3(handoff2, CONTEXT_HANDOFF_TOKENS);
+  return { warn: Math.min(parse3(warn, CONTEXT_WARN_TOKENS), limit), handoff: limit };
+}
+function contextLevel(tokens, limits = contextThresholds()) {
+  if (tokens >= limits.handoff) {
     return "alert";
   }
-  return tokens >= CONTEXT_WARN_TOKENS ? "warn" : "ok";
+  return tokens >= limits.warn ? "warn" : "ok";
 }
 function isEntry(value) {
   return typeof value === "object" && value !== null;
@@ -21983,11 +22461,59 @@ function createIdleTracker({ activityAt, now = Date.now }) {
   return { idleWorkers, closeIdle };
 }
 
+// src/packages/quibo/src/workers/orphan-reaper.ts
+var STALE_AFTER_CLOSE_MS = 24 * 60 * 6e4;
+function sessionTicket(agent) {
+  return agent.name && parseWorkerName(agent.name)?.ticketId || null;
+}
+function sessionTicketIds(agents) {
+  return [...new Set(agents.map(sessionTicket).filter((id) => id !== null))].sort();
+}
+function findStaleSessions(agents, tickets, { isClosed, now = Date.now }) {
+  return agents.flatMap((agent) => {
+    const ticketId = sessionTicket(agent);
+    if (!ticketId || agent.status !== "idle" && agent.status !== "done") {
+      return [];
+    }
+    const known2 = tickets.filter((ticket) => ticket.id.toUpperCase() === ticketId);
+    const closedAt = Math.max(...known2.map((ticket) => Date.parse(ticket.updated_at ?? "")));
+    const closed = known2.length > 0 && known2.every((ticket) => isClosed(ticket.phase));
+    if (!closed || !(now() - closedAt > STALE_AFTER_CLOSE_MS)) {
+      return [];
+    }
+    const session = agent.session?.value ?? null;
+    const target = { paneId: agent.paneId, name: agent.name, session, ticketId, closedAt };
+    return [{ target, status: agent.status, cwd: agent.cwd }];
+  });
+}
+async function closeStale(host, targets, options) {
+  const result = { closed: [], skipped: [] };
+  for (const target of targets) {
+    const skip = (reason) => result.skipped.push({ name: target.name, reason });
+    try {
+      const tickets = await options.tickets([target.ticketId]);
+      const still = findStaleSessions(await host.agents(), tickets, options).some(
+        ({ target: live }) => live.paneId === target.paneId && live.name === target.name && live.session === target.session && live.closedAt === target.closedAt
+      );
+      if (!still) {
+        skip("No longer stale");
+        continue;
+      }
+      await host.close(target.paneId);
+      result.closed.push(target.name);
+    } catch (error62) {
+      skip(error62 instanceof Error ? error62.message : "Cannot close the pane");
+    }
+  }
+  return result;
+}
+
 // src/packages/quibo/src/bridge/fixtures.ts
 var HOUR = 36e5;
+var CLOSED_AT = new Date(Date.now() - 48 * HOUR).toISOString();
 var AGENTS = [
-  ["architect", "claude", "idle", 18e4, 0],
-  ["worker-et-9903", "claude", "working", 265e3, 0],
+  ["architect", "claude", "idle", 132e3, 0],
+  ["worker-et-9903", "claude", "working", 165e3, 0],
   ["worker-et-9904", "codex", "blocked", 9e4, 0],
   ["tester-et-9905", "claude", "working", 31e4, 0],
   ["worker-et-9906", "claude", "done", 4e4, 2]
@@ -22019,8 +22545,7 @@ function createFixtureContextReader(now = Date.now) {
   const seed = (agent) => AGENTS.find(([name]) => name === agent.name);
   const read = async (agent) => {
     const tokens = seed(agent)?.[3] ?? 0;
-    const level = tokens > 3e5 ? "alert" : tokens > 25e4 ? "warn" : "ok";
-    return { state: "known", tokens, windowTokens: 1e6, level };
+    return { state: "known", tokens, windowTokens: 1e6, level: contextLevel(tokens) };
   };
   const activityAt = async (agent) => now() - (seed(agent)?.[4] ?? 0) * HOUR;
   return Object.assign(read, { activityAt });
@@ -22060,16 +22585,24 @@ async function runWorkerAction(host, action, target) {
 }
 export {
   HerdrError,
+  HostError,
   MAX_WORKERS,
   buildWorkerList,
+  closeStale,
   compactBlockedReason,
   compactTargetError,
+  contextLevel,
+  contextThresholds,
   createContextReader,
   createFixtureContextReader,
   createFixtureHost,
   createHerdrAdapter,
   createIdleTracker,
+  createOrcaAdapter,
+  createTransitionAdapter,
+  findStaleSessions,
   parseWorkerName,
   runWorkerAction,
+  sessionTicketIds,
   workerTarget
 };

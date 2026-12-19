@@ -1,5 +1,5 @@
 /** The `factory host <verb>` contract. Adapters translate their multiplexer into these neutral types. */
-export const HOST_KINDS = ['herdr', 'rex', 'haive'] as const
+export const HOST_KINDS = ['herdr', 'rex', 'haive', 'orca'] as const
 export type HostKind = (typeof HOST_KINDS)[number]
 
 export const HOST_AGENT_STATUSES = ['idle', 'working', 'blocked', 'done', 'unknown'] as const
@@ -52,6 +52,20 @@ export type HostWaitRequest = {
   target: string
   until: readonly HostAgentStatus[]
   timeoutMs?: number
+}
+
+export type HostErrorKind = 'invalid-argument' | 'unavailable' | 'timeout' | 'output' | 'failed'
+
+export class HostError extends Error {
+  constructor(
+    readonly kind: HostErrorKind,
+    message: string,
+    /** The host's own error code, such as `agent_not_found`. */
+    readonly code: string | null = null
+  ) {
+    super(message)
+    this.name = 'HostError'
+  }
 }
 
 /** `target` is an agent name or a pane ID. */

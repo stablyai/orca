@@ -105,6 +105,12 @@ export async function createPgReader(options: PgReaderOptions) {
          ORDER BY updated_at DESC LIMIT $1`,
         [clampLimit(limit)]
       ),
+    ticketStates: (ids: string[]) =>
+      select(
+        TicketRow.pick({ id: true, phase: true, updated_at: true }),
+        'SELECT id, phase, updated_at FROM tickets WHERE upper(id) = ANY($1::text[])',
+        [ids.map((id) => id.toUpperCase())]
+      ),
     messages: (query: { recipient?: string; ticket?: string; limit?: number } = {}) =>
       select(
         MessageRow,

@@ -6,7 +6,7 @@ Paths are relative to `src/main/daemon/` unless they start with `src/`.
 
 ## How it persists
 
-- The daemon is a detached process that owns the PTYs (`launch/daemon-launched-child-spawn.ts`). A normal app quit only disconnects (`src/main/core-desktop/desktop-core-shutdown.ts`); a dev-parent shutdown stops it.
+- The daemon is a detached process that owns the PTYs (`launch/daemon-launched-child-spawn.ts`). A normal app quit only disconnects (`src/main/core-desktop/desktop-core-shutdown.ts`), unless the "Keep terminals alive on quit" setting (default on) is off; that and a dev-parent shutdown stop it.
 - Each session has a server-side headless emulator (`terminal-host/`). The live window keeps 1000 rows (`sessions/daemon-session-scrollback-window.ts`).
 - Deeper scrollback is on disk (`history/`): a checkpoint plus incremental log per session, scheduled by the main process (`providers/checkpointing/daemon-pty-checkpoint-scheduler.ts`), not by the daemon itself.
 - A `meta.json` with no `endedAt` marks an unclean end and enables cold restore (`history/storage/history-manager.ts`, `history/restoration/`).
@@ -29,13 +29,13 @@ Cold restore recovers the screen and scrollback, not the process. A program that
 
 ## Gaps for Quibo
 
-| Gap                                         | Detail                                                                                                                                                                                                           | Task         |
-| ------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------ |
-| No stable name per session                  | IDs are `<worktreeId><separator><8 hex>` or a UUID (`sessions/pty-session-id.ts`). `SessionInfo` has no agent or ticket name.                                                                                    | Q-071        |
-| No session age                              | `listSessions` reports `createdAt: 0` (`terminal-host/terminal-host-session-listing.ts`). Quibo must record its own timestamps.                                                                                  | Q-071, Q-076 |
-| Reattach is per tab, not per agent          | The renderer reattaches through the `ptyId` saved with each tab (`src/shared/workspace-session/`). Nothing reattaches a session by ticket.                                                                       | Q-072        |
-| Orphan cleanup knows no tickets             | `reconcileOnStartup` kills sessions whose ID has no known worktree prefix (`providers/adapter/daemon-pty-process-inspection.ts`); no caller outside the daemon providers was found. A reaper needs ticket state. | Q-076        |
-| No event stream or blocking wait for agents | Clients get PTY data events and poll `listSessions`; there is no "wait until agent is blocked/done" request (`protocol/daemon-rpc-contract.ts`).                                                                 | later        |
+| Gap                                         | Detail                                                                                                                                                                                                                                                                                                                               | Task         |
+| ------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ------------ |
+| No stable name per session                  | IDs are `<worktreeId><separator><8 hex>` or a UUID (`sessions/pty-session-id.ts`). `SessionInfo` has no agent or ticket name.                                                                                                                                                                                                        | Q-071        |
+| No session age                              | `listSessions` reports `createdAt: 0` (`terminal-host/terminal-host-session-listing.ts`). Quibo must record its own timestamps.                                                                                                                                                                                                      | Q-071, Q-076 |
+| Reattach is per tab, not per agent          | The renderer reattaches through the `ptyId` saved with each tab (`src/shared/workspace-session/`). Nothing reattaches a session by ticket. Quit and relaunch of tab-backed sessions is covered by `tests/e2e/golden-journeys/golden-quit-relaunch-terminal.spec.ts`; reattach by ticket has no caller until sessions are registered. | open         |
+| Orphan cleanup knows no tickets             | `reconcileOnStartup` kills sessions whose ID has no known worktree prefix (`providers/adapter/daemon-pty-process-inspection.ts`); no caller outside the daemon providers was found. A reaper needs ticket state.                                                                                                                     | Q-076        |
+| No event stream or blocking wait for agents | Clients get PTY data events and poll `listSessions`; there is no "wait until agent is blocked/done" request (`protocol/daemon-rpc-contract.ts`).                                                                                                                                                                                     | later        |
 
 ## Rules for Quibo code
 

@@ -10,6 +10,7 @@ import {
   renderResourceUsageSummary
 } from './resource-usage-popover-summary'
 import { renderResourceUsagePopoverBody } from './resource-usage-popover-body'
+import { ResourceRamWarningRow } from './resource-ram-warning-row'
 import { OrphanTerminalsBanner, ResourceUsageCleanupPanel } from './resource-usage-cleanup-panel'
 import { HostRecoveryBlock } from './resource-usage-host-notice-row'
 import { LocalOnlyGate } from './resource-usage-machine-scope'
@@ -63,7 +64,10 @@ export function ResourceUsagePopoverPanel({
     handleKillSession,
     handleKillOrphans,
     endingOrphans,
-    openSpaceResults
+    openSpaceResults,
+    terminalMemoryLabel,
+    ramOverWarning,
+    ramWarningMb
   } = controller
 
   return (
@@ -157,6 +161,12 @@ export function ResourceUsagePopoverPanel({
               )}
             </div>
           )}
+          <ResourceRamWarningRow
+            terminalMemoryLabel={terminalMemoryLabel}
+            ramOverWarning={ramOverWarning}
+            ramWarningMb={ramWarningMb}
+            t={t}
+          />
           <OrphanTerminalsBanner
             orphanCount={orphanCount}
             endingOrphans={endingOrphans}

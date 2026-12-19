@@ -21,7 +21,7 @@ function spaceScanReadyLabel(t: Translate = translate): string {
 
 /** Use stable role IDs for React keys and emphasis flags instead of locale-dependent text matching. */
 export type ResourceManagerTooltipLine = {
-  id: 'summary' | 'space-scan' | 'sessions-hint'
+  id: 'summary' | 'memory' | 'space-scan' | 'sessions-hint'
   text: string
   emphasized: boolean
 }
@@ -30,10 +30,11 @@ export function getResourceManagerTooltipLines(
   args: {
     sessionCount: number | null
     spaceScanReady: boolean
+    terminalMemoryLabel?: string | null
+    ramOverWarning?: boolean
   },
   t: Translate = translate
 ): ResourceManagerTooltipLine[] {
-  // Why: no memory values while closed; sampling is paused, so any figure here would be stale.
   const lines: ResourceManagerTooltipLine[] = [
     {
       id: 'summary',
@@ -45,6 +46,21 @@ export function getResourceManagerTooltipLines(
       emphasized: false
     }
   ]
+
+  if (args.terminalMemoryLabel) {
+    const memory = args.terminalMemoryLabel
+    lines.push({
+      id: 'memory',
+      text: args.ramOverWarning
+        ? t(
+            'resourceManager.terminalMemoryHigh',
+            'Terminals and daemon: {{memory}}, above your warning limit',
+            { memory }
+          )
+        : t('resourceManager.terminalMemory', 'Terminals and daemon: {{memory}}', { memory }),
+      emphasized: Boolean(args.ramOverWarning)
+    })
+  }
 
   if (args.spaceScanReady) {
     lines.push({ id: 'space-scan', text: spaceScanReadyLabel(t), emphasized: true })

@@ -1,7 +1,7 @@
 import type { HostAgent } from '../bridge/host-contract'
 
-export const CONTEXT_WARN_TOKENS = 250_000
-export const CONTEXT_ALERT_TOKENS = 300_000
+export const CONTEXT_WARN_TOKENS = 120_000
+export const CONTEXT_HANDOFF_TOKENS = 150_000
 
 export type ContextLevel = 'ok' | 'warn' | 'alert'
 export type ContextUnknownReason =
@@ -27,11 +27,24 @@ export function contextRuntime(kind: string | null): ContextRuntime | null {
   return kind === 'claude' || kind === 'codex' ? kind : null
 }
 
-export function contextLevel(tokens: number): ContextLevel {
-  if (tokens >= CONTEXT_ALERT_TOKENS) {
+export type ContextThresholds = { warn: number; handoff: number }
+
+/** Settings arrive as free text such as "120000" or "120k"; anything else keeps the default. */
+export function contextThresholds(warn?: unknown, handoff?: unknown): ContextThresholds {
+  const parse = (value: unknown, fallback: number) => {
+    const match = /^(\d+(?:\.\d+)?)(k?)$/i.exec(String(value ?? '').replaceAll(/[\s,_]/g, ''))
+    const tokens = match ? Number(match[1]) * (match[2] ? 1000 : 1) : 0
+    return tokens > 0 ? tokens : fallback
+  }
+  const limit = parse(handoff, CONTEXT_HANDOFF_TOKENS)
+  return { warn: Math.min(parse(warn, CONTEXT_WARN_TOKENS), limit), handoff: limit }
+}
+
+export function contextLevel(tokens: number, limits = contextThresholds()): ContextLevel {
+  if (tokens >= limits.handoff) {
     return 'alert'
   }
-  return tokens >= CONTEXT_WARN_TOKENS ? 'warn' : 'ok'
+  return tokens >= limits.warn ? 'warn' : 'ok'
 }
 
 type Entry = Record<string, unknown>

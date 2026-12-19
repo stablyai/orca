@@ -94,6 +94,8 @@ export type MemorySnapshot = {
   worktrees: WorktreeMemory[]
   /** Registered terminals omitted from the totals because their PID is unknown. Older hosts omit this field. */
   unattributedTerminalCount?: number
+  /** The terminal daemon's own process; not part of totalMemory. Absent without a known daemon. */
+  daemonMemory?: number
   /** Every agent process outside terminals, including the chats listed under worktrees; absent from older hosts. */
   agentProcesses?: UsageValues
   /** Teammates' usage on this computer, counted in no worktree, app or agentProcesses figure; absent

@@ -12,15 +12,20 @@ The Inbox and the status bar count reload every 5 seconds, and within a second w
 The Workers panel lists herdr agents named `<role>[-<ticket>[-<suffix>]]`; `herdr` must be on `PATH`.
 Its top card is for the agent named `architect` (or `architect-*`): unread messages to `architect` are the
 queue depth, the newest `read_at` is the last wake, and the button focuses that pane in herdr.
-Each row also shows the session's context size, amber from 250k tokens and red from 300k. The worker
+Each row also shows the session's context size, amber from 120k tokens and red from 150k, where a
+handoff to a fresh agent is recommended; both are plugin settings. The worker
 takes the session id herdr reports (install the herdr agent integration) and reads the usage numbers
 from the end of that Claude Code or Codex transcript on the same machine, so the figure is as of the
 last response. Claude transcripts do not state the window size, so only Codex rows show a percent.
-A banner at the top lists the Architect and any worker at 300k or more, including ones past the list cap.
+A banner at the top lists the Architect and any worker past the handoff size, including ones past the list cap.
 **Compact** types `/compact` into that row's pane, only when clicked and only while it is idle or done.
 A worker idle or done for over 20 minutes (last transcript write, or time watched without one) shows how
 long. **Close idle workers** lists them and, once confirmed, closes each pane only if a fresh read still
 finds it idle. The Architect is never closed. A background task running under an idle session is not seen.
+**Stale sessions** lists idle or done sessions whose ticket has been in a done column of the selected
+database for over 24 hours (by `updated_at`). **Clean up** asks first, then reads the
+ticket and the panes again before each close. The Architect, running or blocked agents, and names that
+do not point at a ticket in that database are never listed. Only herdr panes are covered.
 Each worker row also has **Pause** (running only; sends Esc), **Resume** (idle only; asks it to continue)
 and **Stop** (closes its pane), each behind a confirmation and re-checked against the live panes. The last
 100 attempts are kept as an audit log in the plugin's storage; the five newest are listed in the panel.
@@ -52,6 +57,10 @@ write to the same database the Inbox reads. The server decides the sender identi
 The Kanban reloads every 10 seconds, and within a second when the database sends `NOTIFY tickets`
 (the worker holds one `LISTEN` session, `src/bridge/pg-feed.ts` in `@quibo/core`). Quibo creates no
 triggers, so without a sender on the engine's side only the 10-second poll applies.
+
+The Agents panel (`src/agents-panel.tsx`, `worker/agents.mjs`) reads the selected project's agent, skill and MCP
+files (hub config key `agents` overrides the Claude Code paths) and shows them read-only, without secret values.
+It reads the folder on this computer only.
 
 **Sample data** (setting `sampleData`, or **Show sample data** on a panel that cannot load) makes Kanban, the
 ticket view and Inbox show invented rows (`src/bridge/fixtures.ts` in `@quibo/core`) without opening any database, and marks

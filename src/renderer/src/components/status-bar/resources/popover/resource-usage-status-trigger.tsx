@@ -19,6 +19,8 @@ export function renderResourceUsageStatusTrigger(
     commitToneClass,
     triggerSessionCount,
     orphanCount,
+    terminalMemoryLabel,
+    ramOverWarning,
     resourceManagerTooltipLines,
     onIntent
   }: {
@@ -28,6 +30,8 @@ export function renderResourceUsageStatusTrigger(
     commitToneClass: string | null
     triggerSessionCount: number | null
     orphanCount: number
+    terminalMemoryLabel?: string | null
+    ramOverWarning?: boolean
     resourceManagerTooltipLines: { id: string; text: string; emphasized: boolean }[]
     /** Hover or focus: load the popover body before the click that opens it. */
     onIntent?: () => void
@@ -61,13 +65,30 @@ export function renderResourceUsageStatusTrigger(
                 aria-hidden="true"
               />
             ) : null}
-            <Activity className={cn('size-3', commitToneClass ?? 'text-muted-foreground')} />
+            <Activity
+              className={cn(
+                'size-3',
+                ramOverWarning
+                  ? 'text-status-warning-text'
+                  : (commitToneClass ?? 'text-muted-foreground')
+              )}
+            />
             <span className="text-[11px] tabular-nums text-muted-foreground empty:hidden">
               {triggerSessionCount}
               {orphanCount > 0 && (
                 <span className="ml-0.5 text-status-warning-text">({orphanCount})</span>
               )}
             </span>
+            {terminalMemoryLabel && (
+              <span
+                className={cn(
+                  'text-[11px] tabular-nums',
+                  ramOverWarning ? 'text-status-warning-text' : 'text-muted-foreground'
+                )}
+              >
+                {terminalMemoryLabel}
+              </span>
+            )}
             {daemonUnreachable && (
               <AlertTriangle
                 className="size-3 text-yellow-500"

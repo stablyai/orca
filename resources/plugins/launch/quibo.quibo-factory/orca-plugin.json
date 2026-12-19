@@ -53,6 +53,13 @@
         "ui": "components"
       },
       {
+        "id": "agents",
+        "title": "Agents",
+        "icon": "bot",
+        "entry": "src/agents-panel.tsx",
+        "ui": "components"
+      },
+      {
         "id": "panels",
         "title": "Panels",
         "icon": "blocks",
@@ -140,6 +147,13 @@
         "default": ""
       },
       {
+        "key": "orcaCliPath",
+        "title": "Quibo CLI path",
+        "description": "Command that lists and controls the app's own agent panes. Empty uses the one on PATH.",
+        "type": "string",
+        "default": ""
+      },
+      {
         "key": "notifyEscalations",
         "title": "Notify on escalations",
         "description": "Desktop notification when an agent escalates to you. The Needs-you list is not affected.",
@@ -171,6 +185,20 @@
         "key": "quietHoursEnd",
         "title": "Quiet hours end",
         "description": "24-hour local time such as 08:00.",
+        "type": "string",
+        "default": ""
+      },
+      {
+        "key": "contextWarnTokens",
+        "title": "Context warning (tokens)",
+        "description": "Context size at which a session's meter turns amber, such as 120000 or 120k. Empty uses 120000.",
+        "type": "string",
+        "default": ""
+      },
+      {
+        "key": "contextHandoffTokens",
+        "title": "Context handoff (tokens)",
+        "description": "Context size at which a fresh-agent handoff is recommended. Empty uses 150000.",
         "type": "string",
         "default": ""
       }

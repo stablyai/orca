@@ -1,10 +1,10 @@
+import { factoryHost } from './factory-host.mjs'
 import { createPhaseMapper } from './phase-columns.mjs'
 import { PgReaderError } from './quibo-core.mjs'
 import {
   buildWorkerList,
   createFixtureHost,
-  createHerdrAdapter,
-  HerdrError
+  HostError
 } from './quibo-herdr.mjs'
 import { MissingDsnError, openReader } from './reader.mjs'
 import { sampleMode } from './sample-mode.mjs'
@@ -66,14 +66,11 @@ function createQueueReader(orca) {
 
   async function blockedAgents(sample) {
     try {
-      const session = await setting('herdrSession')
-      const adapter = sample
-        ? createFixtureHost()
-        : createHerdrAdapter({ session: session || undefined })
+      const adapter = sample ? createFixtureHost() : await factoryHost(orca)
       const list = buildWorkerList(await adapter.agents())
       return { agents: list.groups.waiting, warning: null }
     } catch (error) {
-      const cause = error instanceof HerdrError ? error.message : 'Cannot read agents from herdr'
+      const cause = error instanceof HostError ? error.message : 'Cannot read agents'
       return { agents: [], warning: `Blocked agents are not listed. ${cause}` }
     }
   }

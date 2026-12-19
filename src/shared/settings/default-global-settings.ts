@@ -134,6 +134,7 @@ export function buildDefaultSettings(args: {
     windowBackgroundBlur: false,
     reduceVisualEffects: false,
     minimizeToTrayOnClose: false,
+    keepTerminalsAliveOnQuit: true,
     // Why: default-on everywhere so it round-trips across platforms; only darwin acts on it.
     showMenuBarIcon: true,
     terminalClipboardOnSelect: false,

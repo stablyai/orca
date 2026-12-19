@@ -19,6 +19,7 @@ import type {
   Architect,
   ContextRow,
   IdleWorker,
+  StaleSession,
   Worker,
   Workers,
   WorkerStatus
@@ -53,6 +54,7 @@ async function load(): Promise<void> {
       architect: null,
       context: {},
       idle: [],
+      stale: [],
       targets: {},
       paused: [],
       audit: [],
@@ -66,6 +68,9 @@ async function load(): Promise<void> {
 // The confirmed snapshot: a worker that turns idle later is not closed by this click.
 const confirming = atom<IdleWorker[] | null>(null)
 const closing = atom(false)
+const confirmingStale = atom<StaleSession[] | null>(null)
+const staleReport = atom<{ text: string; failed: boolean } | null>(null)
+const cleaning = atom(false)
 const closeReport = atom<{ text: string; failed: boolean } | null>(null)
 
 const duration = (ms: number) => {
@@ -86,6 +91,22 @@ async function closeIdle(confirmed: IdleWorker[]): Promise<void> {
     set(closeReport, { text: 'The plugin worker did not answer', failed: true })
   }
   set(closing, false)
+  await load()
+}
+
+async function closeStale(confirmed: StaleSession[]): Promise<void> {
+  set(confirmingStale, null)
+  set(cleaning, true)
+  try {
+    const targets = confirmed.map((session) => session.target)
+    const { closed, skipped, error } = await plugin.request('closeStale', targets)
+    const kept = skipped.map((entry) => `${entry.name}: ${entry.reason}`)
+    const text = error ?? [`Closed ${closed.length}`, ...kept].join(' · ')
+    set(staleReport, { text, failed: error !== null || kept.length > 0 })
+  } catch {
+    set(staleReport, { text: 'The plugin worker did not answer', failed: true })
+  }
+  set(cleaning, false)
   await load()
 }
 
@@ -219,6 +240,59 @@ function IdleActions({ idle }: { idle: IdleWorker[] }) {
   )
 }
 
+function StaleSessions({ stale }: { stale: StaleSession[] }) {
+  const confirmed = read(confirmingStale)
+  const report = read(staleReport)
+  const busy = read(cleaning)
+  const listed = confirmed ?? stale
+  return (
+    <Stack gap="xs">
+      {listed.length > 0 ? (
+        <Card
+          title={
+            confirmed ? `Close ${listed.length} stale sessions?` : `Stale sessions (${listed.length})`
+          }
+          description={
+            confirmed
+              ? 'Their panes and anything still running in them end.'
+              : 'Their ticket closed over 24 hours ago.'
+          }
+        >
+          <Stack gap="xs">
+            {listed.map(({ target }) => (
+              <Row key={target.paneId} justify="between" gap="sm" wrap>
+                <Text size="sm">{`${target.name} · ${target.ticketId}`}</Text>
+                <RelativeTime at={target.closedAt} />
+              </Row>
+            ))}
+            {confirmed ? (
+              <Row gap="xs" wrap>
+                <Button tone="danger" onPress={() => void closeStale(confirmed)}>Confirm close</Button>
+                <Button onPress={() => set(confirmingStale, null)}>Cancel</Button>
+              </Row>
+            ) : (
+              <Button
+                disabled={busy}
+                onPress={() => {
+                  set(staleReport, null)
+                  set(confirmingStale, stale)
+                }}
+              >
+                Clean up
+              </Button>
+            )}
+          </Stack>
+        </Card>
+      ) : null}
+      {report ? (
+        <Text size="sm" tone={report.failed ? 'danger' : 'neutral'}>
+          {report.text}
+        </Text>
+      ) : null}
+    </Stack>
+  )
+}
+
 function ArchitectCard({
   architect,
   active,
@@ -259,8 +333,9 @@ function ArchitectCard({
 function CompactBanner({ context }: { context: Record<string, ContextRow> }) {
   const over = Object.values(context).filter((row) => row.level === 'alert')
   return over.length === 0 ? null : (
-    <Callout tone="warning" title="Context over 300k tokens">
+    <Callout tone="warning" title="Hand off to a fresh agent">
       <Stack gap="sm">
+        <Text>These sessions are past the context handoff threshold.</Text>
         {over.map((row) => (
           <Stack key={row.target.paneId} gap="xs">
             <Text weight="semibold">{row.target.name}</Text>
@@ -294,6 +369,7 @@ export default function Panel() {
       </Row>
       {current ? <CompactBanner context={current.context} /> : null}
       {current ? <IdleActions idle={current.idle} /> : null}
+      {current ? <StaleSessions stale={current.stale} /> : null}
       {list || architect ? <SessionFilterBar /> : null}
       {architect && showArchitect ? (
         <ArchitectCard

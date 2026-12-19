@@ -2,17 +2,24 @@ import { readFileSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { z } from 'zod'
+import { agentPathsSchema } from '../agent-definitions/reader'
 
 export const HUB_FILE = 'workspace.json'
 export const HUB_LOCAL_FILE = 'workspace.local.json'
 
 const text = z.string().trim().min(1)
 
-// A reference, never the DSN itself: workspace.json is committed.
-const dsnRef = z.union([
+const envFileRef = z.strictObject({ envFile: text, key: z.string().regex(/^[A-Za-z_]\w*$/) })
+
+// A reference, never the secret itself: workspace.json is committed.
+const secretRef = z.union([
   z.strictObject({ env: text }),
-  z.strictObject({ keychain: z.strictObject({ service: text, account: text.optional() }) }),
-  z.strictObject({ envFile: text, key: z.string().regex(/^[A-Za-z_]\w*$/) })
+  // `keychain` is the OS store: macOS Keychain or the Linux Secret Service.
+  z.strictObject({
+    keychain: z.strictObject({ service: text, account: text.optional() }),
+    fallback: envFileRef.optional()
+  }),
+  envFileRef
 ])
 
 const mcpEndpoint = z.discriminatedUnion('transport', [
@@ -36,14 +43,17 @@ const heartbeat = z.strictObject({
 const hubSchema = z.looseObject({
   engine: text.optional(),
   repos: z.record(z.string(), z.looseObject({ path: text.optional() })).default({}),
-  postgres: z.strictObject({ dsn: dsnRef }).optional(),
+  postgres: z.strictObject({ dsn: secretRef }).optional(),
   mcp: mcpEndpoint.optional(),
   heartbeats: z.array(heartbeat).optional(),
+  // Another tool may use this key, so an unknown shape falls back to the default paths.
+  agents: agentPathsSchema.optional().catch(undefined),
   host: z.looseObject({ adapter: z.enum(['herdr', 'orca']) }).optional()
 })
 
 export type HubConfig = z.infer<typeof hubSchema> & { root: string }
-export type DsnRef = z.infer<typeof dsnRef>
+export type SecretRef = z.infer<typeof secretRef>
+export type DsnRef = SecretRef
 export type McpEndpoint = z.infer<typeof mcpEndpoint>
 
 export class HubConfigError extends Error {
@@ -78,6 +88,17 @@ export function resolveHubPath(root: string, path: string): string {
   return resolve(root, path)
 }
 
+function resolveSecretPaths(root: string, ref: SecretRef): SecretRef {
+  if ('envFile' in ref) {
+    return { ...ref, envFile: resolveHubPath(root, ref.envFile) }
+  }
+  if ('keychain' in ref && ref.fallback) {
+    const envFile = resolveHubPath(root, ref.fallback.envFile)
+    return { ...ref, fallback: { ...ref.fallback, envFile } }
+  }
+  return ref
+}
+
 export function parseHubConfig(root: string, base: unknown, local: unknown = {}): HubConfig {
   if (!isObject(base) || !isObject(local)) {
     throw new HubConfigError(`${HUB_FILE} and ${HUB_LOCAL_FILE} must hold a JSON object`)
@@ -97,10 +118,7 @@ export function parseHubConfig(root: string, base: unknown, local: unknown = {})
         repo.path === undefined ? repo : { ...repo, path: resolveHubPath(root, repo.path) }
       ])
     ),
-    postgres:
-      postgres && 'envFile' in postgres.dsn
-        ? { dsn: { ...postgres.dsn, envFile: resolveHubPath(root, postgres.dsn.envFile) } }
-        : postgres,
+    postgres: postgres && { dsn: resolveSecretPaths(root, postgres.dsn) },
     heartbeats: heartbeats?.map((beat) => ({
       ...beat,
       files: beat.files.map((file) => resolveHubPath(root, file))

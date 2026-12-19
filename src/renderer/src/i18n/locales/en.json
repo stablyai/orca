@@ -26565,6 +26565,12 @@
       },
       "plugins": {
         "localOnlyNotice": "Plugins installed on this computer. {{host}} keeps its own plugins."
+      },
+      "KeepTerminalsAlive": {
+        "title": "Keep terminals alive on quit",
+        "description": "Running terminals and agents continue after you quit and reattach on next launch. Turn off to stop local terminals on quit.",
+        "keywordQuit": "quit",
+        "keywordDaemon": "daemon"
       }
     },
     "agentChildRow": {
@@ -26997,6 +27003,11 @@
     },
     "updates": {
       "localBuild": "Local build (manual updates)"
+    },
+    "titlebarAccountLaunch": {
+      "title": "New Claude session on account",
+      "current": "Current",
+      "note": "The chosen account becomes the current one."
     }
   },
   "dashboardPopout": {
@@ -28560,7 +28571,34 @@
       "oldAgy": "Update agy to read this account's usage",
       "notReadInactive": "Updates when this account is active"
     },
-    "remoteScopeAccountsAddHere": "Accounts are saved on {{value0}}. Finish signing in with this device’s browser."
+    "remoteScopeAccountsAddHere": "Accounts are saved on {{value0}}. Finish signing in with this device’s browser.",
+    "providerStatus": {
+      "ready": "Available",
+      "signedOut": "Not signed in",
+      "checking": "Checking",
+      "noModel": "No Qwen model",
+      "unreachable": "Not running",
+      "defaultModel": "Default model",
+      "localQwen": "Local Qwen",
+      "title": "Provider status"
+    },
+    "usageLimit": {
+      "reached": "Limit reached",
+      "near": "Near limit"
+    },
+    "fallback": {
+      "none": "None",
+      "available": "Available",
+      "usageUnknown": "Usage not checked",
+      "exhausted": "Quota used up",
+      "signedOut": "Not signed in",
+      "gated": "Not allowed",
+      "title": "Account fallback",
+      "export": "Export JSON",
+      "allowClaude": "Preview with Claude workers allowed",
+      "allowClaudeDescription": "The dispatcher uses Claude accounts only when {{value0}}=1.",
+      "preview": "Used now: {{value0}}. Next fallback: {{value1}}."
+    }
   },
   "fileSearch": {
     "failed": "Search failed. Try again.",
@@ -29644,7 +29682,11 @@
     "cleanupLocalOnly": "Cleanup shows {{host}} only",
     "showMachine": "Show {{host}}",
     "killAllLocalSessionsMenu": "Kill all local sessions…",
-    "unknownValue": "Unknown"
+    "unknownValue": "Unknown",
+    "terminalMemoryHigh": "Terminals and daemon: {{memory}}, above your warning limit",
+    "terminalMemory": "Terminals and daemon: {{memory}}",
+    "ramWarningOff": "Off",
+    "ramWarnAbove": "Warn above"
   },
   "browserExtensions": {
     "permission": {

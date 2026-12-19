@@ -29,6 +29,8 @@ import { appStoreActions } from '@/store/actions'
 let lastSelectedResourceTab: 'resources' | 'ptys' | 'cleanup' = 'resources'
 
 const NO_SESSIONS: readonly PtyListedSession[] = []
+// Why: each sample sweeps the process table, so the closed status bar reads it slowly.
+const CLOSED_MEMORY_POLL_MS = 30_000
 
 export function useResourceUsageStatusController() {
   const snapshot = useAppStoreKey('memorySnapshot')
@@ -63,7 +65,10 @@ export function useResourceUsageStatusController() {
   const viewActive = resourceViewActive || ptyViewActive
   const localResourcesActive = resourceViewActive && !serverEnvironmentId
   const bindingsActive = resourceViewActive || ptyViewActive || cleanupViewActive
-  const fetchSnapshot = useResourceMemorySnapshot(localResourcesActive)
+  const fetchSnapshot = useResourceMemorySnapshot(
+    localResourcesActive || (windowVisible && !open && !serverEnvironmentId),
+    open ? undefined : CLOSED_MEMORY_POLL_MS
+  )
   const localPtyInventory = useResourceSessionInventory(workspaceSessionReady, ptyViewActive, true)
   const ptyActions = useResourcePtyActions(localPtyInventory)
   const [sortOption, setSortOption] = useState<SortOption>('memory')
