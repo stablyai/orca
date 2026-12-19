@@ -814,14 +814,9 @@ describe('the share guard', () => {
         'bots.chats',
         'bots.chats.own',
         'bots.chats.search',
-        'bots.items.owner.comment',
-        'bots.items.owner.list',
-        'bots.items.owner.mark',
-        'bots.items.owner.opened',
-        'bots.items.owner.reassign',
-        'bots.items.owner.show',
-        'bots.items.owner.snooze',
-        'bots.items.owner.status',
+        ...'add,comment,edit,list,mark,opened,reassign,show,snooze,status'
+          .split(',')
+          .map((m) => `bots.items.owner.${m}`),
         'bots.list',
         'bots.offer.answer',
         'bots.roster',

@@ -1,4 +1,8 @@
-import React from 'react'
+import React, { useEffect, useState } from 'react'
+import { appStoreActions } from '@/store/actions'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
+import type { TaskProvider } from '../../../../shared/work-items/task-providers'
+import { BotTasksPage } from './bot-tasks/BotTasksPage'
 import { useTaskPageStoreBindings } from './use-task-page-store-bindings'
 import { useTaskPageRepoSelection } from './use-task-page-repo-selection'
 import { useTaskPageRuntimeHosts } from './use-task-page-runtime-hosts'
@@ -41,7 +45,28 @@ import { useTaskPageJiraListEffects } from './jira/listing/use-task-page-jira-li
 import { useTaskPageComposerActions } from './use-task-page-composer-actions'
 import { TaskPageSurface } from './Surface'
 
-export default function TaskPage(): React.JSX.Element {
+function hasExplicitTrackerIntent(
+  data: {
+    taskSource?: TaskProvider
+    openGitHubWorkItem?: unknown
+    openGitLabWorkItem?: unknown
+    openLinearIssue?: unknown
+    openJiraIssue?: unknown
+  } | null
+): boolean {
+  if (!data) {
+    return false
+  }
+  return Boolean(
+    data.taskSource ||
+    data.openGitHubWorkItem ||
+    data.openGitLabWorkItem ||
+    data.openLinearIssue ||
+    data.openJiraIssue
+  )
+}
+
+function ExternalTrackersTaskPage(): React.JSX.Element {
   const stage1 = useTaskPageStoreBindings()
   const stage2 = useTaskPageRepoSelection(stage1)
   const stage3 = useTaskPageRuntimeHosts(stage2)
@@ -83,4 +108,29 @@ export default function TaskPage(): React.JSX.Element {
   const stage39 = useTaskPageJiraListEffects(stage38)
   const stage40 = useTaskPageComposerActions(stage39)
   return <TaskPageSurface model={stage40} />
+}
+
+export default function TaskPage(): React.JSX.Element {
+  const taskPageData = useAppStoreKey('taskPageData')
+  const explicitTracker = hasExplicitTrackerIntent(taskPageData)
+  const [mode, setMode] = useState<'bots' | 'trackers'>(() =>
+    explicitTracker ? 'trackers' : 'bots'
+  )
+
+  useEffect(() => {
+    setMode(explicitTracker ? 'trackers' : 'bots')
+  }, [explicitTracker, taskPageData])
+
+  if (mode === 'bots') {
+    return (
+      <BotTasksPage
+        onOpenTracker={(provider) => {
+          setMode('trackers')
+          appStoreActions.openTaskPage({ taskSource: provider }, { recordTasksInteraction: false })
+        }}
+      />
+    )
+  }
+
+  return <ExternalTrackersTaskPage />
 }

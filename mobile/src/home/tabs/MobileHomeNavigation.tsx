@@ -7,7 +7,6 @@ import { PickerModal } from '../../components/sheets/PickerModal'
 import type { HostProfile } from '../../host-catalog/host-profile'
 import { useConnectedHostPicker } from '../../host-catalog/selection/use-connected-host-picker'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
-import { useOpenMobileTasks } from '../../tasks/use-open-mobile-tasks'
 import { HOME_BAR_SLOTS, useHomeTabOrder } from './home-tab-order'
 import type { HomeBarItemId, HomeTabId } from './home-tabs'
 import { HomeMoreSheet } from './HomeMoreSheet'
@@ -34,8 +33,6 @@ export function MobileHomeNavigation(props: {
     hostIds: string
     offer: ArtifactOffer
   } | null>(null)
-  const openTasks = useOpenMobileTasks()
-  const tasksPicker = useConnectedHostPicker(connectedHosts)
   const artifactsInBar = order.indexOf('artifacts') < HOME_BAR_SLOTS
   const artifactRequest = useRef(0)
   const artifacts = useArtifactHosts(connectedHosts, moreOpen)
@@ -91,11 +88,7 @@ export function MobileHomeNavigation(props: {
     if (id === 'settings') {
       router.push('/settings')
     } else if (id === 'tasks') {
-      if (connectedHosts.length === 0) {
-        Alert.alert(t('home.more.tasksNeedsComputer', 'Connect a computer to see its tasks'))
-      } else {
-        tasksPicker.pickHost((hostId) => openTasks(hostId))
-      }
+      router.push('/bot-tasks')
     } else if (id === 'artifacts') {
       if (artifactsInBar) {
         void artifacts.refresh().then((offer) => {
@@ -151,7 +144,7 @@ export function MobileHomeNavigation(props: {
         onAfterClose={() => {
           const next = afterMore.current
           afterMore.current = null
-          if (next && next.id !== 'settings' && next.hostIds !== hostIds) {
+          if (next && next.id !== 'settings' && next.id !== 'tasks' && next.hostIds !== hostIds) {
             Alert.alert(t('home.more.hostsChanged', 'Connected computers changed. Try again.'))
           } else if (next?.id === 'artifacts' && next.offer.hosts.length > 0) {
             showArtifacts(next.offer)
@@ -170,10 +163,6 @@ export function MobileHomeNavigation(props: {
       <PickerModal
         title={t('home.more.artifactsOn', 'Open Artifacts on')}
         {...artifactPicker.pickerProps}
-      />
-      <PickerModal
-        title={t('home.listFooter.openTasksOn', 'Open Tasks on')}
-        {...tasksPicker.pickerProps}
       />
     </>
   )
