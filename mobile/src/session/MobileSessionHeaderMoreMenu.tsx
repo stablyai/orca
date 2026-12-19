@@ -1,6 +1,7 @@
 import type { MobileSessionGroups } from './mobile-session-groups'
 import { useEffect, useState, type RefObject } from 'react'
 import { useHostUpdateToast } from '../host-update-notice/HostUpdateNotice'
+import { useMobileSessionDocumentSharing } from '../files/session-documents/use-mobile-session-document-sharing'
 import type { HostInstance } from 'react-native'
 import {
   Columns2,
@@ -58,6 +59,7 @@ type Props = {
 export type MobileSessionHeaderMoreMenuController = Pick<
   MobileSessionGroups,
   | 'route'
+  | 'workspace'
   | 'connection'
   | 'tabState'
   | 'terminalState'
@@ -122,6 +124,7 @@ export function MobileSessionHeaderMoreMenu({ controller, tabs, anchorRef, align
     setRenderedTab(menu.tab)
   }
   const menuTab = menu.visible ? menu.tab : renderedTab
+  const documentSharing = useMobileSessionDocumentSharing(controller, menuTab)
   const workspaceOnPairedHost = useWorkspaceOnPairedHost()
   // Hosts that can't take a phone's rename leave the row out.
   const renamesChats = useRouteCapability(AGENT_SESSION_PHONE_RENAME_RUNTIME_CAPABILITY)
@@ -269,6 +272,7 @@ export function MobileSessionHeaderMoreMenu({ controller, tabs, anchorRef, align
           tab.type === 'markdown' ? controller.documents.markdownDocs.get(tab.id) : undefined
         const path = tab.filePath || tab.relativePath
         return [
+          ...documentSharing.actions,
           // Copies what the phone shows, edits included, and leaves the draft in place.
           ...(doc?.status === 'ready'
             ? [
@@ -341,6 +345,7 @@ export function MobileSessionHeaderMoreMenu({ controller, tabs, anchorRef, align
       />
       {thread.sheets}
       {stopConfirm}
+      {documentSharing.sheet}
     </>
   )
 }

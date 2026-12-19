@@ -14,6 +14,7 @@ export type ArtifactShareRecord = Omit<ArtifactShareScope, 'cloudOrganizationId'
   shareUrl: string
   expiresAt?: string
   savedAt?: number
+  createIdempotencyKey?: string
 }
 
 const MAX_ARTIFACT_SHARE_RECORDS = 10_000
