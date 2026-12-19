@@ -101,9 +101,12 @@ export async function adoptLoginShellAgentHomes(
   )
 }
 
+export type LoginShellAgentHomeAdoptResult = 'adopted' | 'home_unknown' | 'timeout'
+
 type LoginShellAgentHomeProbe =
   | { status: 'set'; value: string }
   | { status: 'unset' }
+  | { status: 'timeout' }
   | { status: 'unknown' }
 
 async function probeLoginShellAgentHomeForBirthProof(
@@ -113,7 +116,7 @@ async function probeLoginShellAgentHomeForBirthProof(
   const signal = options.signal
   const timeoutMs = options.timeoutMs ?? AGENT_HOME_PROBE_TIMEOUT_MS
   if (signal?.aborted || timeoutMs <= 0) {
-    return { status: 'unknown' }
+    return { status: 'timeout' }
   }
   try {
     const shell = resolveLoginShell()
@@ -126,7 +129,10 @@ async function probeLoginShellAgentHomeForBirthProof(
       maxOutputBytes: AGENT_HOME_MAX_LENGTH * 2,
       ...(signal ? { signal } : {})
     })
-    if (signal?.aborted || result.timedOut || result.code !== 0) {
+    if (signal?.aborted || result.timedOut) {
+      return { status: 'timeout' }
+    }
+    if (result.code !== 0) {
       return { status: 'unknown' }
     }
     const firstLine = result.stdout.split(/\r?\n/, 1)[0] ?? ''
@@ -136,8 +142,45 @@ async function probeLoginShellAgentHomeForBirthProof(
     const normalized = normalizeAgentHome(firstLine)
     return normalized ? { status: 'set', value: normalized } : { status: 'unknown' }
   } catch {
-    return { status: 'unknown' }
+    return signal?.aborted ? { status: 'timeout' } : { status: 'unknown' }
   }
+}
+
+/**
+ * Birth-proof variant of `adoptLoginShellAgentHomes`: runs the same probe within the deadline,
+ * never mutates `env` after abort, and preserves timeout vs unknown causes.
+ */
+export async function adoptLoginShellAgentHomesForBirthProofWithCause(
+  env: NodeJS.ProcessEnv = process.env,
+  options: { signal?: AbortSignal; timeoutMs?: number } = {}
+): Promise<LoginShellAgentHomeAdoptResult> {
+  if (process.platform === 'win32') {
+    return 'adopted'
+  }
+  const signal = options.signal
+  if (signal?.aborted || (options.timeoutMs !== undefined && options.timeoutMs <= 0)) {
+    return 'timeout'
+  }
+  const names: AgentHomeEnvName[] = ['GROK_HOME', 'KIRO_HOME']
+  const results = await Promise.all(
+    names
+      .filter((name) => !env[name])
+      .map(async (name): Promise<LoginShellAgentHomeAdoptResult> => {
+        const probe = await probeLoginShellAgentHomeForBirthProof(name, options)
+        if (signal?.aborted || probe.status === 'timeout') {
+          return 'timeout'
+        }
+        if (probe.status === 'set' && !env[name]) {
+          env[name] = probe.value
+          return 'adopted'
+        }
+        return probe.status === 'unset' || Boolean(env[name]) ? 'adopted' : 'home_unknown'
+      })
+  )
+  if (signal?.aborted || results.includes('timeout')) {
+    return 'timeout'
+  }
+  return results.every((result) => result === 'adopted') ? 'adopted' : 'home_unknown'
 }
 
 /**
@@ -148,25 +191,5 @@ export async function adoptLoginShellAgentHomesForBirthProof(
   env: NodeJS.ProcessEnv = process.env,
   options: { signal?: AbortSignal; timeoutMs?: number } = {}
 ): Promise<boolean> {
-  if (process.platform === 'win32') {
-    return true
-  }
-  const signal = options.signal
-  const names: AgentHomeEnvName[] = ['GROK_HOME', 'KIRO_HOME']
-  const results = await Promise.all(
-    names
-      .filter((name) => !env[name])
-      .map(async (name) => {
-        const probe = await probeLoginShellAgentHomeForBirthProof(name, options)
-        if (signal?.aborted) {
-          return false
-        }
-        if (probe.status === 'set' && !env[name]) {
-          env[name] = probe.value
-          return true
-        }
-        return probe.status === 'unset' || Boolean(env[name])
-      })
-  )
-  return !signal?.aborted && results.every(Boolean)
+  return (await adoptLoginShellAgentHomesForBirthProofWithCause(env, options)) === 'adopted'
 }

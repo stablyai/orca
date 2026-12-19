@@ -134,6 +134,7 @@ import {
   workspaceCreateFailedSchema
 } from './schemas/telemetry-repository-event-schemas'
 import { pluginInstalledSchema } from './schemas/telemetry-plugin-event-schemas'
+import { agentHookConsentEventSchemas } from './schemas/telemetry-agent-hook-consent-schemas'
 import { browserExtensionsEventSchemas } from '../browser/extensions/browser-extensions-banner'
 import {
   firstAgentInteractionSchema,
@@ -317,5 +318,6 @@ export const eventSchemas = {
   automatic_account_switch_limit_reached: automaticAccountSwitchLimitReachedSchema,
   automatic_account_switching_setting_changed: automaticAccountSwitchingSettingChangedSchema,
 
+  ...agentHookConsentEventSchemas,
   ...browserExtensionsEventSchemas
 } as const

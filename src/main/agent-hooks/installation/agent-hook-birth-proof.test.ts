@@ -5,6 +5,7 @@ import { afterEach, expect, it, vi } from 'vitest'
 import { adoptLoginShellAgentHomesForBirthProof } from './agent-home-login-shell'
 import {
   readLocalAgentHookFootprint,
+  readLocalAgentHookFootprintWithCause,
   type LocalAgentHookFootprint
 } from './local-agent-hook-footprint'
 import {
@@ -12,7 +13,9 @@ import {
   runAfterAgentHookBirthProof,
   runSyncOrAfterAgentHookBirthProof,
   startAgentHookBirthProof,
-  type BirthProofAdoptOptions
+  type AgentHookBirthProofObservation,
+  type BirthProofAdoptOptions,
+  type BirthProofOptions
 } from './agent-hook-birth-proof'
 import {
   desktopOrcaEntryTraceInput,
@@ -385,4 +388,128 @@ it('adopts login-shell homes before reading footprint and holds launches until s
   })
   // With no pending check, a launch runs synchronously.
   expect(runSyncOrAfterAgentHookBirthProof(() => 'now')).toBe('now')
+})
+
+it('reports distinct profile_checked reasons for clean, root traces, footprint unknown, timeouts, errors, and write failure', async () => {
+  const scope = makeTempDir('orca-birth-telemetry-')
+  const observe = async (
+    input: ProveInput & {
+      updateSettings?: () => unknown
+      readFootprintWithCause?: BirthProofOptions['readFootprint']
+    }
+  ): Promise<AgentHookBirthProofObservation[]> => {
+    const observations: AgentHookBirthProofObservation[] = []
+    const proof = startAgentHookBirthProof(
+      { profileBornThisLoad: input.born ?? true, updateSettings: input.updateSettings ?? vi.fn() },
+      {
+        active: input.active ?? true,
+        isServeMode: input.isServeMode ?? false,
+        rootTrace: input.rootTrace ?? 'absent',
+        waitMs: input.waitMs ?? 40,
+        adoptLoginShellHomes: input.adoptLoginShellHomes,
+        readFootprint:
+          input.readFootprintWithCause ??
+          (() => input.footprint?.() ?? Promise.resolve<LocalAgentHookFootprint>('absent')),
+        onObservation: (observation) => observations.push(observation)
+      }
+    )
+    await proof
+    return observations
+  }
+
+  // Inactive, serve, and saved profiles emit nothing.
+  expect(await observe({ active: false })).toEqual([])
+  expect(await observe({ isServeMode: true })).toEqual([])
+  expect(await observe({ born: false })).toEqual([])
+
+  // Root short circuits report without waiting.
+  expect((await observe({ rootTrace: 'present' }))[0]?.profileChecked).toMatchObject({
+    outcome: 'existing',
+    reason: 'root_trace_present',
+    agent_hook_consent_rollout_v1: 'unassigned',
+    agent_hook_consent_active: false,
+    host_kind: 'local',
+    duration_ms: 0
+  })
+  expect((await observe({ rootTrace: 'unknown' }))[0]?.profileChecked).toMatchObject({
+    outcome: 'unknown',
+    reason: 'root_trace_unknown',
+    duration_ms: 0
+  })
+
+  // Clean birth vs footprint present vs footprint unknown vs inner/outer timeouts vs errors.
+  expect((await observe({}))[0]?.profileChecked).toMatchObject({
+    outcome: 'new',
+    reason: 'clean',
+    agent_hook_consent_active: true
+  })
+  expect(
+    (await observe({ footprint: () => Promise.resolve('present') }))[0]?.profileChecked
+  ).toMatchObject({
+    outcome: 'existing',
+    reason: 'footprint_present',
+    agent_hook_consent_active: false
+  })
+  expect(
+    (await observe({ footprint: () => Promise.resolve('unknown') }))[0]?.profileChecked
+  ).toMatchObject({
+    outcome: 'unknown',
+    reason: 'footprint_unknown'
+  })
+  expect(
+    (
+      await observe({
+        readFootprintWithCause: () =>
+          readLocalAgentHookFootprintWithCause({ homeDir: scope, env: {}, timeoutMs: 0 })
+      })
+    )[0]?.profileChecked
+  ).toMatchObject({
+    outcome: 'unknown',
+    reason: 'timeout'
+  })
+
+  let resolveLate!: (value: LocalAgentHookFootprint) => void
+  const outerTimeout = await observe({
+    waitMs: 15,
+    footprint: () =>
+      new Promise<LocalAgentHookFootprint>((resolve) => {
+        resolveLate = resolve
+      })
+  })
+  expect(outerTimeout).toHaveLength(1)
+  expect(outerTimeout[0]?.profileChecked).toMatchObject({ outcome: 'unknown', reason: 'timeout' })
+  // Late settlement after timeout never reports a second time.
+  resolveLate('absent')
+  await Promise.resolve()
+  expect(outerTimeout).toHaveLength(1)
+
+  expect(
+    (await observe({ adoptLoginShellHomes: () => Promise.resolve(false) }))[0]?.profileChecked
+  ).toMatchObject({ outcome: 'unknown', reason: 'home_unknown' })
+  expect(
+    (await observe({ waitMs: 15, adoptLoginShellHomes: () => new Promise(() => {}) }))[0]
+      ?.profileChecked
+  ).toMatchObject({ outcome: 'unknown', reason: 'timeout' })
+  expect(
+    (await observe({ footprint: () => Promise.reject(new Error('boom')) }))[0]?.profileChecked
+  ).toMatchObject({ outcome: 'unknown', reason: 'error' })
+
+  const writeFailed = await observe({
+    updateSettings: () => {
+      throw Object.assign(new Error('readonly'), { code: 'EROFS' })
+    }
+  })
+  expect(writeFailed).toHaveLength(1)
+  expect(writeFailed[0]?.profileChecked).toMatchObject({
+    outcome: 'unknown',
+    reason: 'store_write_failed',
+    agent_hook_consent_active: false
+  })
+  expect(writeFailed[0]?.consentError).toEqual({
+    agent_hook_consent_rollout_v1: 'unassigned',
+    agent_hook_consent_active: false,
+    host_kind: 'local',
+    stage: 'admission_write',
+    reason: 'permission'
+  })
 })

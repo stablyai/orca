@@ -1,9 +1,9 @@
 import { z } from 'zod'
 import { AGENT_HOOK_TARGETS } from '../../agent-hook-listener/configuration/agent-hook-types'
-import { ERRNO_CODE_PATTERN } from '../../errors/errno-code'
 import { errorClassSchema, settingsChangedKeySchema } from './telemetry-property-schemas'
 import { lazyZodSchema } from '../../schema/lazy-zod-schema'
 import { RUST_NATIVE_DAEMON_LAUNCH_DETAILS } from './rust-native-daemon-launch-details'
+export { agentHookInstallFailedSchema } from './telemetry-agent-hook-consent-schemas'
 export {
   RUST_NATIVE_DAEMON_LAUNCH_DETAILS,
   type RustNativeDaemonLaunchDetail
@@ -232,16 +232,6 @@ export const profileStateAuthoritySelectedSchema = lazyZodSchema(() =>
 // Managed-hook installer label from `AGENT_HOOK_TARGETS`, distinct from `AGENT_KIND_VALUES`; `claude` (not `claude-code`) is intentional.
 export const hookInstallAgentSchema = lazyZodSchema(() => z.enum(AGENT_HOOK_TARGETS))
 export type HookInstallAgent = z.infer<typeof hookInstallAgentSchema>
-
-// Why (#21492): field name kept for dashboards, but it holds an errno code or 'unknown', never the raw message (home-dir paths).
-export const agentHookInstallFailedSchema = lazyZodSchema(() =>
-  z
-    .object({
-      agent: hookInstallAgentSchema,
-      error_message: z.union([z.literal('unknown'), z.string().regex(ERRNO_CODE_PATTERN)])
-    })
-    .strict()
-)
 
 // Measure paneKey routing failures; see docs/cli-terminal-hook-pane-key.md.
 export const agentHookUnattributedSchema = lazyZodSchema(() =>
