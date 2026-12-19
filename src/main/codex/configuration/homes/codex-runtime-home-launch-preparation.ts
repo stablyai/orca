@@ -1,4 +1,4 @@
-import { pendingAgentHookBirthProof } from '../../../agent-hooks/installation/agent-hook-birth-proof'
+import { pendingAgentHookBirthProofForLaunch } from '../../../agent-hooks/installation/agent-hook-birth-proof'
 import {
   agentHookSettingsForOtherHost,
   isAgentHookInstallAllowed
@@ -70,7 +70,7 @@ export function createCodexRuntimeHomeLaunchPreparation(deps: {
       if (runtimeHomePath === null && target?.runtime !== 'wsl') {
         // Only terminal Codex launches wait for the scheduled hook reconciliation.
         if (launchesCodex) {
-          const birthProof = pendingAgentHookBirthProof()
+          const birthProof = pendingAgentHookBirthProofForLaunch()
           if (birthProof) {
             // A profile created by this launch has no route yet; never read it as install-by-default or as off.
             await birthProof
@@ -87,7 +87,7 @@ export function createCodexRuntimeHomeLaunchPreparation(deps: {
             }
           : target
       if (hookTarget?.runtime !== 'wsl') {
-        const birthProof = pendingAgentHookBirthProof()
+        const birthProof = pendingAgentHookBirthProofForLaunch()
         if (birthProof) {
           // A profile created by this launch has no route yet; never read it as install-by-default or as off.
           await birthProof

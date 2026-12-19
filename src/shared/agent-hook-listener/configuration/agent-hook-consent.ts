@@ -47,12 +47,27 @@ export type AgentHookConsent = Partial<Record<AgentHookConsentTarget, AgentHookC
 
 export { AGENT_HOOK_CONSENT_ACTIVE }
 
+export type AgentHookRolloutArm = 'treatment' | 'control'
+export type AgentHookConsentRolloutArm = AgentHookRolloutArm | 'unassigned'
+
 /** Version 1 came from builds that still installed by default, so it proves nothing. */
 export type AgentHookAdmission =
   | { version: 1; state: 'candidate' | 'new' }
-  | { version: 2; state: 'new' }
+  | { version: 2; state: 'new'; rolloutV1?: AgentHookRolloutArm }
 
-export const AGENT_HOOK_BIRTH_ADMISSION = { version: 2, state: 'new' } as const
+export function agentHookBirthAdmission(rolloutV1: AgentHookRolloutArm): {
+  readonly version: 2
+  readonly state: 'new'
+  readonly rolloutV1: AgentHookRolloutArm
+} {
+  return { version: 2, state: 'new', rolloutV1 }
+}
+
+export const AGENT_HOOK_BIRTH_ADMISSION = {
+  version: 2,
+  state: 'new',
+  rolloutV1: 'treatment'
+} as const
 
 export function isKnownAgentHookAdmission(value: unknown): value is AgentHookAdmission {
   if (value === null || typeof value !== 'object' || Array.isArray(value)) {
@@ -60,10 +75,14 @@ export function isKnownAgentHookAdmission(value: unknown): value is AgentHookAdm
   }
   const version = Reflect.get(value, 'version')
   const state = Reflect.get(value, 'state')
-  return (
-    (version === 2 && state === 'new') ||
-    (version === 1 && (state === 'candidate' || state === 'new'))
-  )
+  if (version === 1 && (state === 'candidate' || state === 'new')) {
+    return true
+  }
+  if (version !== 2 || state !== 'new') {
+    return false
+  }
+  const rolloutV1 = Reflect.get(value, 'rolloutV1')
+  return rolloutV1 === undefined || rolloutV1 === 'treatment' || rolloutV1 === 'control'
 }
 
 /** The whole-computer answer: never ask again, or install for every agent including ones added later. */
@@ -78,13 +97,22 @@ export type AgentHookConsentGlobalSettings = {
 
 type ConsentSettings = AgentHookConsentGlobalSettings | null | undefined
 
-/** Only a profile born on a clean computer under a consent build is asked; every other profile keeps installing by default. */
+export function readAgentHookRolloutV1(settings: ConsentSettings): AgentHookConsentRolloutArm {
+  const admission = settings?.agentHookAdmission
+  if (admission?.version !== 2 || admission.state !== 'new') {
+    return 'unassigned'
+  }
+  return admission.rolloutV1 === 'treatment' || admission.rolloutV1 === 'control'
+    ? admission.rolloutV1
+    : 'unassigned'
+}
+
+/** Only a profile born on a clean computer and assigned to treatment is asked; every other profile installs by default. */
 export function isAgentHookConsentProfile(
   settings: ConsentSettings,
   active = AGENT_HOOK_CONSENT_ACTIVE
 ): boolean {
-  const admission = settings?.agentHookAdmission
-  return active && admission?.version === 2 && admission.state === 'new'
+  return active && readAgentHookRolloutV1(settings) === 'treatment'
 }
 
 export function readAgentHookPrompt(settings: ConsentSettings): AgentHookPrompt | null {
@@ -142,9 +170,9 @@ export function agentHookSettingsForOtherHost<T extends ConsentSettings>(
 ): T | (Omit<NonNullable<T>, 'agentHookAdmission'> & { agentHookAdmission: undefined })
 export function agentHookSettingsForOtherHost<T extends ConsentSettings>(
   settings: T,
-  active = AGENT_HOOK_CONSENT_ACTIVE
+  _active = AGENT_HOOK_CONSENT_ACTIVE
 ): T | (Omit<NonNullable<T>, 'agentHookAdmission'> & { agentHookAdmission: undefined }) {
-  if (!settings || !isAgentHookConsentProfile(settings, active)) {
+  if (!settings || settings.agentHookAdmission === undefined) {
     return settings
   }
   return { ...settings, agentHookAdmission: undefined }
@@ -225,12 +253,10 @@ export function parseAgentHookRoute(
   value: unknown
 ): Pick<AgentHookConsentGlobalSettings, 'agentHookAdmission' | 'agentHookPrompt'> {
   const settings: ConsentSettings = value !== null && typeof value === 'object' ? value : null
-  const admission = settings?.agentHookAdmission
+  const arm = readAgentHookRolloutV1(settings)
   const prompt = readAgentHookPrompt(settings)
   return {
-    ...(admission?.version === 2 && admission.state === 'new'
-      ? { agentHookAdmission: AGENT_HOOK_BIRTH_ADMISSION }
-      : {}),
+    ...(arm !== 'unassigned' ? { agentHookAdmission: agentHookBirthAdmission(arm) } : {}),
     ...(prompt ? { agentHookPrompt: prompt } : {})
   }
 }

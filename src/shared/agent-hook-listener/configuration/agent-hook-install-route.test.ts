@@ -1,14 +1,18 @@
 import { expect, expectTypeOf, it } from 'vitest'
 import {
   agentHookSettingsForOtherHost,
+  isAgentHookConsentProfile,
   isAgentHookInstallAllowed,
+  isKnownAgentHookAdmission,
   parseAgentHookConsent,
   parseAgentHookRoute,
+  readAgentHookRolloutV1,
   type AgentHookConsentGlobalSettings,
   type AgentHookConsentTarget
 } from './agent-hook-consent'
 
-const born = { version: 2, state: 'new' } as const
+const born = { version: 2, state: 'new', rolloutV1: 'treatment' } as const
+const control = { version: 2, state: 'new', rolloutV1: 'control' } as const
 const answers: AgentHookConsentGlobalSettings[] = [
   {},
   { agentHookConsent: { claude: 'declined' } },
@@ -20,7 +24,13 @@ const answers: AgentHookConsentGlobalSettings[] = [
 it.each([
   ['no birth record', undefined],
   ['a marker from an install-by-default build', { version: 1, state: 'new' } as const],
-  ['an earlier candidate stamp', { version: 1, state: 'candidate' } as const]
+  ['an earlier candidate stamp', { version: 1, state: 'candidate' } as const],
+  ['a control-arm birth record', control],
+  ['a bare v2 record without a rollout arm', { version: 2, state: 'new' } as const],
+  [
+    'a malformed rollout arm',
+    { version: 2, state: 'new', rolloutV1: 'bogus' } as unknown as typeof born
+  ]
 ])('installs by default for a profile with %s, whatever answers it holds', (_name, admission) => {
   for (const answer of answers) {
     expect(
@@ -84,11 +94,24 @@ it('applies grant, decline, all, never and separate OpenCode versions to the fiv
   ).toBe(true)
 })
 
-it('keeps only well-formed consent fields from disk', () => {
+it('keeps only well-formed consent fields and rollout arms from disk', () => {
   expect(parseAgentHookRoute({ agentHookAdmission: born, agentHookPrompt: 'all' })).toEqual({
     agentHookAdmission: born,
     agentHookPrompt: 'all'
   })
+  expect(parseAgentHookRoute({ agentHookAdmission: control })).toEqual({
+    agentHookAdmission: control
+  })
+  expect(
+    parseAgentHookRoute({
+      agentHookAdmission: { version: 2, state: 'new' }
+    })
+  ).toEqual({})
+  expect(
+    parseAgentHookRoute({
+      agentHookAdmission: { version: 2, state: 'new', rolloutV1: 'bogus' }
+    })
+  ).toEqual({})
   expect(
     parseAgentHookRoute({
       agentHookAdmission: { version: 1, state: 'new' },
@@ -96,6 +119,28 @@ it('keeps only well-formed consent fields from disk', () => {
     })
   ).toEqual({})
   expect(parseAgentHookRoute('not settings')).toEqual({})
+
+  expect(isKnownAgentHookAdmission(born)).toBe(true)
+  expect(isKnownAgentHookAdmission(control)).toBe(true)
+  expect(isKnownAgentHookAdmission({ version: 2, state: 'new' })).toBe(true)
+  expect(isKnownAgentHookAdmission({ version: 1, state: 'candidate' })).toBe(true)
+  expect(isKnownAgentHookAdmission({ version: 2, state: 'new', rolloutV1: 'bogus' })).toBe(false)
+  expect(isKnownAgentHookAdmission({ version: 2, state: 'new', rolloutV1: null })).toBe(false)
+  expect(isKnownAgentHookAdmission({ version: 2, state: 'new', rolloutV1: 1 })).toBe(false)
+
+  expect(readAgentHookRolloutV1({ agentHookAdmission: born })).toBe('treatment')
+  expect(readAgentHookRolloutV1({ agentHookAdmission: control })).toBe('control')
+  expect(readAgentHookRolloutV1({ agentHookAdmission: { version: 2, state: 'new' } })).toBe(
+    'unassigned'
+  )
+  expect(
+    readAgentHookRolloutV1({
+      agentHookAdmission: { version: 2, state: 'new', rolloutV1: 'bogus' } as unknown as typeof born
+    })
+  ).toBe('unassigned')
+  expect(isAgentHookConsentProfile({ agentHookAdmission: born }, true)).toBe(true)
+  expect(isAgentHookConsentProfile({ agentHookAdmission: control }, true)).toBe(false)
+
   expect(
     parseAgentHookConsent({
       gemini: 'granted',
@@ -122,21 +167,27 @@ it('keeps only well-formed consent fields from disk', () => {
 })
 
 it("never applies this computer's new-profile record to a WSL guest, SSH host or paired host", () => {
-  // An existing profile's settings pass through untouched, as the same object.
-  for (const admission of [undefined, { version: 1, state: 'candidate' } as const]) {
-    const existing = {
-      agentHookAdmission: admission,
-      agentHookConsent: { claude: 'declined' } as const
-    }
-    const existingForGuest = agentHookSettingsForOtherHost(existing, true)
-    expect(existingForGuest).toBe(existing)
-    expectTypeOf(existingForGuest.agentHookConsent).toEqualTypeOf<{ readonly claude: 'declined' }>()
+  // An existing profile without an admission passes through untouched, as the same object.
+  const existing = {
+    agentHookAdmission: undefined,
+    agentHookConsent: { claude: 'declined' } as const
   }
+  const existingForGuest = agentHookSettingsForOtherHost(existing, true)
+  expect(existingForGuest).toBe(existing)
+  expectTypeOf(existingForGuest.agentHookConsent).toEqualTypeOf<{ readonly claude: 'declined' }>()
+
   const nullForGuest = agentHookSettingsForOtherHost(null, true)
   expect(nullForGuest).toBeNull()
   expectTypeOf(nullForGuest).toEqualTypeOf<null>()
   expectTypeOf(agentHookSettingsForOtherHost(undefined, true)).toEqualTypeOf<undefined>()
-  // A new profile that has not answered still leaves the other host on its own default.
+
+  // Any admission (treatment, control, or legacy) is stripped independently of arm and switch state.
+  for (const admission of [born, control, { version: 1, state: 'candidate' } as const]) {
+    for (const active of [false, true]) {
+      const stripped = agentHookSettingsForOtherHost({ agentHookAdmission: admission }, active)
+      expect(stripped.agentHookAdmission).toBeUndefined()
+    }
+  }
   const forGuest = agentHookSettingsForOtherHost({ agentHookAdmission: born }, true)
   expectTypeOf(forGuest.agentHookAdmission).toEqualTypeOf<typeof born | undefined>()
   expect(isAgentHookInstallAllowed(forGuest, 'claude', true)).toBe(true)

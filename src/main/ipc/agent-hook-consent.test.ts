@@ -46,7 +46,7 @@ const ENV_KEYS = [
 ] as const
 
 const LOCAL_ACTIVE = {
-  agent_hook_consent_rollout_v1: 'unassigned',
+  agent_hook_consent_rollout_v1: 'treatment',
   agent_hook_consent_active: true,
   host_kind: 'local'
 } as const

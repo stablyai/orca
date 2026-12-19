@@ -5,6 +5,8 @@ import { lazyZodSchema } from '../../schema/lazy-zod-schema'
 
 export const AGENT_HOOK_CONSENT_MAX_DURATION_MS = 86_400_000
 const ROLLOUTS = ['treatment', 'control', 'unassigned'] as const
+const ROLLOUT_CONFIG_SOURCES = ['cached', 'fetched', 'timeout', 'failed', 'absent_flag'] as const
+export type AgentHookRolloutConfigSource = (typeof ROLLOUT_CONFIG_SOURCES)[number]
 const HOST_KINDS = ['local', 'ssh', 'wsl', 'paired', 'server'] as const
 const SOURCES = ['desktop', 'cli', 'orchestration', 'mobile', 'automatic', 'unknown'] as const
 const VISIBLE_SURFACES = ['desktop_card', 'settings', 'cli_prompt'] as const
@@ -59,7 +61,12 @@ export const agentHookConsentEventSchemas = {
   agent_hook_profile_checked: lazyZodSchema(() => {
     const base = { ...contextProps(), duration_ms: durationMs() }
     return z.discriminatedUnion('outcome', [
-      z.strictObject({ ...base, outcome: z.literal('new'), reason: z.literal('clean') }),
+      z.strictObject({
+        ...base,
+        outcome: z.literal('new'),
+        reason: z.literal('clean'),
+        rollout_config: z.enum(ROLLOUT_CONFIG_SOURCES).optional()
+      }),
       z.strictObject({
         ...base,
         outcome: z.literal('existing'),
@@ -160,6 +167,9 @@ export const agentHookConsentEventSchemas = {
 type ProfileCheckedProps = z.infer<typeof agentHookConsentEventSchemas.agent_hook_profile_checked>
 export type AgentHookProfileCheckedDetail = ProfileCheckedProps extends infer T
   ? T extends { outcome: unknown; reason: unknown }
-    ? Pick<T, 'outcome' | 'reason'>
+    ? Omit<
+        T,
+        'agent_hook_consent_rollout_v1' | 'agent_hook_consent_active' | 'host_kind' | 'duration_ms'
+      >
     : never
   : never

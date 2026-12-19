@@ -2,6 +2,7 @@ import {
   AGENT_HOOK_CONSENT_ACTIVE,
   isAgentHookConsentProfile,
   isAgentHookInstallFailure,
+  readAgentHookRolloutV1,
   type AgentHookConsentGlobalSettings,
   type AgentHookConsentTarget
 } from '../../../shared/agent-hook-listener/configuration/agent-hook-consent'
@@ -18,7 +19,7 @@ export type AgentHookConsentErrorStage = EventProps<'agent_hook_consent_error'>[
 type InstallFailureKind = NonNullable<EventProps<'agent_hook_install_failed'>['failure_kind']>
 
 export const localConsentContext = (settings: AgentHookConsentGlobalSettings | null) => ({
-  agent_hook_consent_rollout_v1: 'unassigned' as const,
+  agent_hook_consent_rollout_v1: readAgentHookRolloutV1(settings),
   agent_hook_consent_active: isAgentHookConsentProfile(settings, true),
   host_kind: 'local' as const
 })

@@ -41,11 +41,12 @@ import {
   recordAgentHookConsentError,
   recordAgentHookConsentInstallOutcome
 } from './agent-hook-consent-telemetry'
+import { initializeAgentHookConsentTelemetry } from './install-telemetry'
 
 const CARD_CTX: AgentHookConsentContext = { surface: 'desktop_card', launchSource: 'desktop' }
 const SETTINGS_CTX: AgentHookConsentContext = { surface: 'settings', launchSource: 'desktop' }
 const LOCAL_ACTIVE = {
-  agent_hook_consent_rollout_v1: 'unassigned',
+  agent_hook_consent_rollout_v1: 'treatment',
   agent_hook_consent_active: true,
   host_kind: 'local'
 } as const
@@ -272,7 +273,12 @@ describe('agent hook consent telemetry emission', () => {
     })
     mem.setFailRead(null)
     expect(tracked).toEqual([
-      consentErr({ agent_hook_consent_active: false, stage: 'consent_read', reason: 'io' })
+      consentErr({
+        agent_hook_consent_rollout_v1: 'unassigned',
+        agent_hook_consent_active: false,
+        stage: 'consent_read',
+        reason: 'io'
+      })
     ])
 
     tracked.length = 0
@@ -288,5 +294,28 @@ describe('agent hook consent telemetry emission', () => {
     expect((await submit(svc, 'install', 'cursor', rev)).status).toBe('answered')
     expect(tracked).toHaveLength(1)
     expect(eventSchemas[tracked[0].name].safeParse(tracked[0].props).success).toBe(true)
+
+    tracked.length = 0
+    throwOnTrack = false
+    initializeAgentHookConsentTelemetry(
+      {
+        getSettings: () => ({
+          agentHookAdmission: { version: 2, state: 'new', rolloutV1: 'bogus' }
+        })
+      },
+      true
+    )
+    expect(tracked).toEqual([
+      {
+        name: 'agent_hook_consent_error',
+        props: {
+          agent_hook_consent_rollout_v1: 'unassigned',
+          agent_hook_consent_active: false,
+          host_kind: 'local',
+          stage: 'admission_read',
+          reason: 'invalid_data'
+        }
+      }
+    ])
   })
 })

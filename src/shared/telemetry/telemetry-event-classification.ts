@@ -130,7 +130,8 @@ export const commonPropsSchema = lazyZodSchema(() =>
       chat_ui_launch_tip_rollout_v1: z.enum(['control', 'treatment']).optional(),
       chat_ui_launch_tip_targeting_v1: z
         .enum(['all', 'eligible-harnesses', 'not-switched'])
-        .optional()
+        .optional(),
+      agent_hook_consent_rollout_v1: z.enum(['control', 'treatment']).optional()
     })
     .strict()
 )

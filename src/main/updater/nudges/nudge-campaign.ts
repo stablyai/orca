@@ -8,59 +8,69 @@ export type NudgeConfig = {
   maxVersion?: string
 }
 
-export async function fetchNudge(): Promise<NudgeConfig | null> {
+export type NudgeFetchResult = {
+  nudge: NudgeConfig | null
+  ok: boolean
+}
+
+let inFlightNudgeFetch: Promise<NudgeFetchResult> | null = null
+
+function parseNudgeConfig(json: Record<string, unknown>): NudgeConfig | null {
+  const { id, minVersion, maxVersion } = json
+  if (typeof id !== 'string' || !id.trim()) {
+    return null
+  }
+  if (minVersion === undefined && maxVersion === undefined) {
+    return null
+  }
+  if (minVersion !== undefined && (typeof minVersion !== 'string' || !isValidVersion(minVersion))) {
+    return null
+  }
+  if (maxVersion !== undefined && (typeof maxVersion !== 'string' || !isValidVersion(maxVersion))) {
+    return null
+  }
+  if (
+    minVersion !== undefined &&
+    maxVersion !== undefined &&
+    compareVersions(minVersion, maxVersion) > 0
+  ) {
+    return null
+  }
+  return { id: id.trim(), minVersion, maxVersion }
+}
+
+async function runNudgeFetch(): Promise<NudgeFetchResult> {
   try {
     const res = await mainSessionFetch('https://orca.dev/whats-new/nudge.json', {
       signal: AbortSignal.timeout(5000)
     })
     if (!res.ok) {
-      return null
+      return { nudge: null, ok: false }
     }
-
     const json: unknown = await res.json()
     if (!json || typeof json !== 'object' || Array.isArray(json)) {
-      return null
+      return { nudge: null, ok: false }
     }
     // Rides the campaign poll, independent of whether a nudge is active.
-    void recordRolloutPayload(json)
-
-    const { id, minVersion, maxVersion } = json as Record<string, unknown>
-    if (typeof id !== 'string' || !id.trim()) {
-      return null
-    }
-
-    if (minVersion === undefined && maxVersion === undefined) {
-      return null
-    }
-
-    if (minVersion !== undefined && typeof minVersion !== 'string') {
-      return null
-    }
-    if (maxVersion !== undefined && typeof maxVersion !== 'string') {
-      return null
-    }
-    if (minVersion !== undefined && !isValidVersion(minVersion)) {
-      return null
-    }
-    if (maxVersion !== undefined && !isValidVersion(maxVersion)) {
-      return null
-    }
-    if (
-      minVersion !== undefined &&
-      maxVersion !== undefined &&
-      compareVersions(minVersion, maxVersion) > 0
-    ) {
-      return null
-    }
-
-    return {
-      id: id.trim(),
-      minVersion,
-      maxVersion
-    }
+    await recordRolloutPayload(json)
+    return { nudge: parseNudgeConfig(json as Record<string, unknown>), ok: true }
   } catch {
-    return null
+    return { nudge: null, ok: false }
   }
+}
+
+/** Single-flight campaign fetch shared between UpdaterNudge and clean birth proof. */
+export function fetchNudgeWithStatus(): Promise<NudgeFetchResult> {
+  if (!inFlightNudgeFetch) {
+    inFlightNudgeFetch = runNudgeFetch().finally(() => {
+      inFlightNudgeFetch = null
+    })
+  }
+  return inFlightNudgeFetch
+}
+
+export function fetchNudge(): Promise<NudgeConfig | null> {
+  return fetchNudgeWithStatus().then((result) => result.nudge)
 }
 
 export function versionMatchesRange(

@@ -1,3 +1,7 @@
+import {
+  AGENT_HOOK_CONSENT_ACTIVE,
+  readAgentHookRolloutV1
+} from '../../shared/agent-hook-listener/configuration/agent-hook-consent'
 import type { CommonProps } from '../../shared/telemetry/telemetry-event-classification'
 import {
   isTelemetryInstallId,
@@ -7,7 +11,8 @@ import type { Store } from '../persistence/loading-store/store'
 import { ensureChatUiLaunchTipCohort } from './chat-ui-launch-tip-cohort'
 
 export function experimentCohortProps(
-  store: Store
+  store: Store,
+  consentActive = AGENT_HOOK_CONSENT_ACTIVE
 ): Pick<
   CommonProps,
   | 'onboarding_language_v1'
@@ -16,9 +21,11 @@ export function experimentCohortProps(
   | 'chat_ui_launch_tip_rollout_v1'
   | 'chat_ui_launch_tip_targeting_v1'
   | 'chat_ui_launch_tip_button_emphasis_v1'
+  | 'agent_hook_consent_rollout_v1'
 > {
   const cohort = ensureChatUiLaunchTipCohort(store)
-  const telemetry = store.getSettings().telemetry
+  const settings = store.getSettings()
+  const telemetry = settings.telemetry
   // Preserve the original cohort to distinguish old controls from new enrollees in expansion analysis.
   const historical = telemetry?.chatUiLaunchTipCohort
   const rollout = telemetry?.chatUiLaunchTipRolloutCohort
@@ -34,6 +41,7 @@ export function experimentCohortProps(
     cohort === 'treatment-center'
       ? telemetry?.chatUiLaunchTipTargeting?.mode
       : undefined
+  const agentHookRollout = consentActive ? readAgentHookRolloutV1(settings) : 'unassigned'
   return {
     ...(agentSurface ? { onboarding_agent_surface_v1: agentSurface } : {}),
     onboarding_language_v1:
@@ -53,6 +61,10 @@ export function experimentCohortProps(
     chat_ui_launch_tip_targeting_v1:
       targeting === 'all' || targeting === 'eligible-harnesses' || targeting === 'not-switched'
         ? targeting
+        : undefined,
+    agent_hook_consent_rollout_v1:
+      agentHookRollout === 'control' || agentHookRollout === 'treatment'
+        ? agentHookRollout
         : undefined
   }
 }

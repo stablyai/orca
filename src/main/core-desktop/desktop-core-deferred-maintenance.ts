@@ -8,7 +8,7 @@ import { createWorkspaceCleanupRunnerGate } from '../workspaces/cleanup/workspac
 import { worktreeRemovalLifetime } from '../workspaces/removal/worktree-removal-lifetime'
 import { wslHostsServing } from '../wsl/host-lifecycle/wsl-host-gate'
 import { hasWslMoveJournalFiles } from '../startup/wsl-move-startup-probe'
-import { runSyncOrAfterAgentHookBirthProof } from '../agent-hooks/installation/agent-hook-birth-proof'
+import { pendingAgentHookBirthProof } from '../agent-hooks/installation/agent-hook-birth-proof'
 
 const STAR_NAG_IPC_CHANNELS = [
   'star-nag:dismiss',
@@ -116,11 +116,12 @@ export function scheduleDeferredMaintenance(
   // Defer noncritical plugin-file refresh past first paint.
   afterFirstWindow(() => {
     void import('../opencode/status-hooks/opencode-status-plugin-startup-refresh')
-      .then(({ refreshInstalledOpenCodeStatusPlugins }) =>
-        runSyncOrAfterAgentHookBirthProof(() =>
-          refreshInstalledOpenCodeStatusPlugins(store.getSettings())
-        )
-      )
+      .then(({ refreshInstalledOpenCodeStatusPlugins }) => {
+        const birthProof = pendingAgentHookBirthProof()
+        return birthProof
+          ? birthProof.then(() => refreshInstalledOpenCodeStatusPlugins(store.getSettings()))
+          : refreshInstalledOpenCodeStatusPlugins(store.getSettings())
+      })
       .catch((error) => console.warn('[opencode] Failed to refresh status plugins:', error))
   })
   if (process.platform === 'win32') {

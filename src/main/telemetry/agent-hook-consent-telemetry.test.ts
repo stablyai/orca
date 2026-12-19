@@ -1,5 +1,8 @@
 import { describe, expect, it } from 'vitest'
+import { commonPropsSchema } from '../../shared/telemetry/telemetry-event-classification'
 import { eventSchemas } from '../../shared/telemetry/telemetry-event-registry'
+import type { Store } from '../persistence/loading-store/store'
+import { experimentCohortProps } from './experiment-cohort-props'
 
 const baseContext = {
   agent_hook_consent_rollout_v1: 'unassigned',
@@ -17,6 +20,33 @@ describe('agent hook consent telemetry schemas', () => {
         duration_ms: 12
       }).success
     ).toBe(true)
+    expect(
+      eventSchemas.agent_hook_profile_checked.safeParse({
+        ...baseContext,
+        outcome: 'new',
+        reason: 'clean',
+        rollout_config: 'fetched',
+        duration_ms: 12
+      }).success
+    ).toBe(true)
+    expect(
+      eventSchemas.agent_hook_profile_checked.safeParse({
+        ...baseContext,
+        outcome: 'new',
+        reason: 'clean',
+        rollout_config: 'bogus',
+        duration_ms: 12
+      }).success
+    ).toBe(false)
+    expect(
+      eventSchemas.agent_hook_profile_checked.safeParse({
+        ...baseContext,
+        outcome: 'existing',
+        reason: 'footprint_present',
+        rollout_config: 'cached',
+        duration_ms: 12
+      }).success
+    ).toBe(false)
     expect(
       eventSchemas.agent_hook_profile_checked.safeParse({
         ...baseContext,
@@ -197,6 +227,46 @@ describe('agent hook consent telemetry schemas', () => {
         reason: 'io',
         extra: true
       }).success
+    ).toBe(false)
+  })
+
+  it('includes agent_hook_consent_rollout_v1 in common props only when active with a saved arm', () => {
+    const common = {
+      app_version: '1.5.0',
+      platform: 'linux',
+      arch: 'x64',
+      os_release: '6.0.0',
+      install_id: 'install-1',
+      session_id: 'session-1',
+      orca_channel: 'stable' as const
+    }
+    const makeStore = (agentHookAdmission?: unknown) =>
+      ({
+        getSettings: () => ({ telemetry: { installId: 'install-1' }, agentHookAdmission }),
+        getChatUiLaunchTipVariant: () => 'control',
+        updateSettings: () => {}
+      }) as unknown as Store
+
+    const treatmentStore = makeStore({ version: 2, state: 'new', rolloutV1: 'treatment' })
+    const controlStore = makeStore({ version: 2, state: 'new', rolloutV1: 'control' })
+    const existingStore = makeStore(undefined)
+
+    // Switch off emits undefined for every profile.
+    expect(
+      experimentCohortProps(treatmentStore, false).agent_hook_consent_rollout_v1
+    ).toBeUndefined()
+    expect(experimentCohortProps(existingStore, true).agent_hook_consent_rollout_v1).toBeUndefined()
+    expect(experimentCohortProps(treatmentStore, true).agent_hook_consent_rollout_v1).toBe(
+      'treatment'
+    )
+    expect(experimentCohortProps(controlStore, true).agent_hook_consent_rollout_v1).toBe('control')
+    expect(
+      commonPropsSchema.safeParse({ ...common, ...experimentCohortProps(treatmentStore, true) })
+        .success
+    ).toBe(true)
+    expect(
+      commonPropsSchema.safeParse({ ...common, agent_hook_consent_rollout_v1: 'unassigned' })
+        .success
     ).toBe(false)
   })
 })

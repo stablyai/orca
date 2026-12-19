@@ -156,6 +156,34 @@ it('deletes the old chat journal on no build, prerelease included, until the blo
   }
 })
 
+it('bakes agent-hook-consent off on every channel and buckets cleanly around 5%', () => {
+  const resolve = (entry: unknown, appVersion: string, installId: string | null) =>
+    resolveRolloutFlag('agent-hook-consent', {
+      config: parseRolloutConfig({
+        rollout: { version: 1, flags: entry ? { 'agent-hook-consent': entry } : {} }
+      }),
+      appVersion,
+      installId
+    })
+  expect(rolloutBucket('consent-install-3', 'agent-hook-consent')).toBeLessThan(5)
+  expect(rolloutBucket('consent-install-12093', 'agent-hook-consent')).toBe(5)
+  expect(rolloutBucket('consent-install-13', 'agent-hook-consent')).toBeGreaterThan(5)
+  for (const appVersion of ['1.5.0', '1.5.0-rc.1', '1.5.0-hourly.202612010000']) {
+    expect(resolve(undefined, appVersion, 'consent-install-3')).toBe(false)
+    expect(resolve({ state: 'default' }, appVersion, 'consent-install-3')).toBe(false)
+    expect(resolve({ state: 'off' }, appVersion, 'consent-install-3')).toBe(false)
+    expect(resolve({ state: 'on', percent: 0 }, appVersion, 'consent-install-3')).toBe(false)
+    expect(resolve({ state: 'on', percent: 5 }, appVersion, 'consent-install-3')).toBe(true)
+    expect(resolve({ state: 'on', percent: 5 }, appVersion, 'consent-install-12093')).toBe(false)
+    expect(resolve({ state: 'on', percent: 5 }, appVersion, 'consent-install-13')).toBe(false)
+    expect(resolve({ state: 'on', percent: 5 }, appVersion, null)).toBe(false)
+    expect(resolve({ state: 'on', percent: 100 }, appVersion, null)).toBe(true)
+  }
+  expect(
+    resolve({ state: 'on', percent: 100, minVersion: '1.6.0' }, '1.5.0', 'consent-install-3')
+  ).toBe(false)
+})
+
 it('keeps a saved kill switch when the next entry is unreadable, and drops it only when removed', () => {
   const off = flags({ state: 'off' })
   const payload = (entry: unknown) => ({

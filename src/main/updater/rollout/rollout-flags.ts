@@ -20,7 +20,8 @@ export const ROLLOUT_FLAG_NAMES = [
   'shared-codex-servers',
   'journal-stored-output-writes',
   'journal-text-tail-writes',
-  'legacy-journal-delete'
+  'legacy-journal-delete',
+  'agent-hook-consent'
 ] as const
 export type RolloutFlagName = (typeof ROLLOUT_FLAG_NAMES)[number]
 
@@ -31,7 +32,10 @@ const BAKED_ON: ReadonlySet<RolloutFlagName> = new Set([
 ])
 
 // Irreversible work: off on every build, prerelease included, until the block admits a share.
-const BAKED_OFF: ReadonlySet<RolloutFlagName> = new Set(['legacy-journal-delete'])
+const BAKED_OFF: ReadonlySet<RolloutFlagName> = new Set([
+  'legacy-journal-delete',
+  'agent-hook-consent'
+])
 
 /** Prerelease (hourly/team) builds dogfood each flip before any stable percentage. */
 export function bakedRolloutFlag(name: RolloutFlagName, appVersion: string): boolean {
